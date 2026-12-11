@@ -18,7 +18,7 @@ use crate::sys::CSys;
 use crate::{cancel, raw, tb, thread};
 
 /// One broadcast at a time.
-static SERIAL: RawMutex = RawMutex::new();
+pub(crate) static SERIAL: RawMutex = RawMutex::new();
 /// The request's generation: a thread whose served generation is older replays it.
 static GENERATION: AtomicU32 = AtomicU32::new(0);
 /// The request: the system call number and its three arguments.

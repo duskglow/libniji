@@ -182,7 +182,7 @@ impl Env for Glue {
 /// Standard-stream slots left over by a lost set-up race, linked through their `_chain` word.
 static FREE: AtomicUsize = AtomicUsize::new(0);
 /// Serializes the free list and the standard streams' set-up.
-static SLOTS: RawMutex = RawMutex::new();
+pub(crate) static SLOTS: RawMutex = RawMutex::new();
 
 /// Where a slot's memory comes from.
 #[derive(Clone, Copy, PartialEq, Eq)]

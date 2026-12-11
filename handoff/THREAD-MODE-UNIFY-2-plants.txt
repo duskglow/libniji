@@ -1,0 +1,13 @@
+# Plants for THREAD-MODE-UNIFY-2: cargo xtask plants handoff/THREAD-MODE-UNIFY-2-plants.txt
+# stream-reset-dropped: the fork child no longer frees stream locks a gone thread held (s18_fork's hang guard).
+# pool-not-freed: dirtree's free-lists lock stays held in the child.
+# list-not-freed: the thread-list lock is dropped from the registry.
+# dir-not-retired: a DIR whose lock a gone thread held stays usable (its lock still held).
+# registry-not-called: child_reset skips the registry.
+# check-blind: fork-locks no longer reports a lock without a reset.
+stream-reset-dropped | crates/boundary/src/fork.rs | lit:crate::stdio::after_fork_in_child(); ==> let _ = 0; | cargo xtask affected --only conformance:s18_fork --with-exports --run | msg:conformance FAILED: s18_fork
+pool-not-freed | crates/boundary/src/dirtree.rs | lit:POOL.reset(); ==> let _ = 0; | cargo test -p niji-boundary --lib -- fork::tests | msg:a_child_never_waits_for_a_lock_a_gone_thread_held.*FAILED
+list-not-freed | crates/boundary/src/fork.rs | lit:&crate::thread::LIST, ==> &crate::thread::RECYCLE, | cargo test -p niji-boundary --lib -- fork::tests | msg:a_child_never_waits_for_a_lock_a_gone_thread_held.*FAILED
+dir-not-retired | crates/boundary/src/dirtree.rs | lit:s.magic.store(0, Relaxed); ==> let _ = s; | cargo test -p niji-boundary --lib -- fork::tests | msg:a_child_never_waits_for_a_lock_a_gone_thread_held.*FAILED
+registry-not-called | crates/boundary/src/fork.rs | lit:        free_gone_holders(); ==>         if used == u32::MAX { free_gone_holders(); } | cargo test -p niji-boundary --lib -- fork::tests | msg:a_child_never_waits_for_a_lock_a_gone_thread_held.*FAILED
+check-blind | xtask/src/forkalloc.rs | lit:if !named && !s.contains ==> if false && !named && !s.contains | cargo test -p xtask --bin xtask -- forkalloc | msg:a_lock_without_a_fork_child_reset_is_red

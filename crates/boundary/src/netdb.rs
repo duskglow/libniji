@@ -809,7 +809,7 @@ pub fn endnetgrent() {
 /// enumeration is process-wide).
 static NETGR_ADDR: AtomicUsize = AtomicUsize::new(0);
 static NETGR_SIZE: AtomicUsize = AtomicUsize::new(0);
-static NETGR_LOCK: RawMutex = RawMutex::new();
+pub(crate) static NETGR_LOCK: RawMutex = RawMutex::new();
 
 /// Copy a triple's fields into `bytes` (at address `base`): each field's address (0 for an
 /// empty field), or `None` when they do not fit.

@@ -239,7 +239,7 @@ static LAST_MORE: Chunks = Chunks::new();
 static LAST_LEN: AtomicUsize = AtomicUsize::new(NO_LAST);
 static LAST_LINE: AtomicU32 = AtomicU32::new(0);
 /// Serializes the comparison with the remembered location and its replacement.
-static LAST_LOCK: RawMutex = RawMutex::new();
+pub(crate) static LAST_LOCK: RawMutex = RawMutex::new();
 
 /// Up to eight bytes as one word, zero-padded.
 fn word(b: &[u8]) -> u64 {

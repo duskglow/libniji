@@ -68,6 +68,8 @@ struct DirSlot {
     lock: RawMutex,
     state: AtomicUsize,
     next: AtomicUsize,
+    /// The slot made before this one ([`DIR_ALL`]).
+    all: AtomicUsize,
 }
 
 #[derive(Default)]
@@ -102,7 +104,9 @@ struct FtsState {
 static DIR_FREE: AtomicUsize = AtomicUsize::new(0);
 static FTS_FREE: AtomicUsize = AtomicUsize::new(0);
 /// Serializes the free lists.
-static POOL: RawMutex = RawMutex::new();
+pub(crate) static POOL: RawMutex = RawMutex::new();
+/// Every `DIR` slot ever made, newest first, linked through `all` (for [`after_fork_child`]).
+static DIR_ALL: AtomicUsize = AtomicUsize::new(0);
 
 fn dir_slot(a: usize) -> KResult<&'static DirSlot> {
     tb::dir_slot_at::<DirSlot>(a).filter(|s| s.magic.load(Acquire) == MAGIC_DIR).ok_or(Errno::EINVAL)
@@ -125,8 +129,32 @@ fn new_dir_slot() -> KResult<usize> {
         return Ok(reused);
     }
     let state: &'static mut DirState = TryBox::new(DirState::default())?.leak();
-    let slot: &'static mut DirSlot = TryBox::new(DirSlot { magic: AtomicUsize::new(MAGIC_DIR), lock: RawMutex::new(), state: AtomicUsize::new(addr_of(state)), next: AtomicUsize::new(0) })?.leak();
-    Ok(addr_of(slot))
+    let slot: &'static mut DirSlot = TryBox::new(DirSlot { magic: AtomicUsize::new(MAGIC_DIR), lock: RawMutex::new(), state: AtomicUsize::new(addr_of(state)), next: AtomicUsize::new(0), all: AtomicUsize::new(0) })?.leak();
+    let a = addr_of(slot);
+    let mut head = DIR_ALL.load(Relaxed);
+    loop {
+        slot.all.store(head, Relaxed);
+        match DIR_ALL.compare_exchange_weak(head, a, Release, Relaxed) {
+            Ok(_) => return Ok(a),
+            Err(h) => head = h,
+        }
+    }
+}
+
+/// In a `fork` or `_Fork` child of a threaded parent (D-22.38): the free lists' lock is free,
+/// and a `DIR` whose lock a thread held at the fork is retired (refused like a bad handle, its
+/// state never read: that thread may have left it half-updated), so nothing waits for a thread
+/// that does not exist here. `FTS` locks are kept: `with_fts` holds one across the program's
+/// comparison function, which may itself fork.
+pub(crate) fn after_fork_child() {
+    POOL.reset();
+    let mut a = DIR_ALL.load(Acquire);
+    while let Some(s) = tb::dir_slot_at::<DirSlot>(a) {
+        if s.lock.is_locked() {
+            s.magic.store(0, Relaxed);
+        }
+        a = s.all.load(Relaxed);
+    }
 }
 
 fn recycle_dir(a: usize) {
@@ -165,6 +193,12 @@ fn recycle_fts(a: usize) {
     let _g = lock_unless_alone(&POOL);
     s.next.store(FTS_FREE.load(Acquire), Relaxed);
     FTS_FREE.store(a, Release);
+}
+
+/// The lock of the `DIR` at `d` (a test holds it from another thread).
+#[cfg(test)]
+pub(crate) fn dir_lock(d: usize) -> KResult<&'static RawMutex> {
+    dir_slot(d).map(|s| &s.lock)
 }
 
 /// `m` taken, unless the calling thread is the process's only one (design rule P5, the mode

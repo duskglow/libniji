@@ -378,7 +378,7 @@ pub fn wtmp_record(line: &[u8], name: &[u8], host: &[u8], pid: i32, time: (i64, 
 /// The descriptor holding the password-file lock, -1 when not held.
 static PWD_LOCK_FD: AtomicI32 = AtomicI32::new(-1);
 /// Serializes `lckpwdf` and `ulckpwdf`.
-static PWD_LOCK_GUARD: RawMutex = RawMutex::new();
+pub static PWD_LOCK_GUARD: RawMutex = RawMutex::new();
 
 /// `lckpwdf()` on the lock file `file`: `Ok(true)` once locked, `Ok(false)` when this process
 /// holds it already; the open error (privilege), or `EAGAIN` after `timeout_ms`.
@@ -415,7 +415,7 @@ pub fn unlock_passwd<S: Sys>(sys: &S) -> bool {
 /// The index of the next shell `getusershell` returns (process-wide).
 static SHELL_NEXT: AtomicUsize = AtomicUsize::new(0);
 /// Serializes the shell cursor.
-static SHELL_LOCK: RawMutex = RawMutex::new();
+pub static SHELL_LOCK: RawMutex = RawMutex::new();
 
 /// `getusershell()` over `file`: the next shell given to `f` (and the cursor moved past it),
 /// `None` at the end. A file that cannot be read lists `/bin/sh` and `/bin/csh`.

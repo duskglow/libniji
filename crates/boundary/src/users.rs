@@ -733,7 +733,7 @@ pub fn setlogin(_name: usize) -> KResult<()> {
 static PASS_ADDR: AtomicUsize = AtomicUsize::new(0);
 static PASS_SIZE: AtomicUsize = AtomicUsize::new(0);
 /// Serializes `getpass` (it changes the terminal).
-static PASS_LOCK: RawMutex = RawMutex::new();
+pub(crate) static PASS_LOCK: RawMutex = RawMutex::new();
 
 /// `getpass`'s default bound: 0, no bound (D-17.9: the line grows with use, memory permitting).
 pub const PASS_DEFAULT_LIMIT: usize = 0;

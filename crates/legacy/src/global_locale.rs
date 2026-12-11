@@ -130,7 +130,7 @@ const CHARMAP_DIR: &[u8] = b"/usr/share/i18n/charmaps/";
 const CHARMAP_LIMIT: usize = 32 << 20;
 static GLOBAL: AtomicUsize = AtomicUsize::new(0);
 /// Serializes interning, mapping and `setlocale`/`newlocale` (loading may read files).
-static LOCK: RawMutex = RawMutex::new();
+pub static LOCK: RawMutex = RawMutex::new();
 
 /// Address-to-reference conversions for values this module leaked (the POSIX layer), and where
 /// an interned locale's view, item tables and name are kept ([`Permanent`]).

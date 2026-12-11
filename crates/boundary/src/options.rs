@@ -41,7 +41,7 @@ use niji_legacy::lock::SpinLock;
 use crate::{conv, data, errno, process, report, tb};
 
 /// Serializes the C functions' use of the state below.
-static LOCK: SpinLock = SpinLock::new();
+pub(crate) static LOCK: SpinLock = SpinLock::new();
 /// The process-wide parser state (`niji::getopt::State`), under [`LOCK`].
 static NEXT: AtomicUsize = AtomicUsize::new(1);
 static CURSOR: AtomicUsize = AtomicUsize::new(0);

@@ -263,9 +263,98 @@ pub fn fork_child_alloc(root: &Path) -> Result<(), String> {
     report("fork-child-alloc", scanned, errors)
 }
 
+/// The fork child's reset of the library's process-wide locks (D-22.38).
+const FORK_RS: &str = "crates/boundary/src/fork.rs";
+const REGISTRY: &str = "fn free_gone_holders";
+
+/// `(line, name)` of each `static NAME: RawMutex` or `SpinLock` in a stripped source.
+fn lock_statics(s: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    for (i, l) in s.lines().enumerate() {
+        let Some(at) = l.find("static ") else { continue };
+        let rest = &l[at + 7..];
+        let Some((name, ty)) = rest.split_once(':') else { continue };
+        let name = name.trim();
+        let ty = ty.split('=').next().unwrap_or("").trim();
+        let last = ty.rsplit("::").next().unwrap_or(ty);
+        if !name.is_empty() && name.bytes().all(ident) && (last == "RawMutex" || last == "SpinLock") {
+            out.push((i + 1, name.to_string()));
+        }
+    }
+    out
+}
+
+/// The path `fork.rs` names a static of `rel` (`crates/<crate>/src/<module>.rs`) by.
+fn path_of(rel: &str) -> Option<String> {
+    let rest = rel.strip_prefix("crates/")?;
+    let (krate, file) = rest.split_once("/src/")?;
+    let module = file.strip_suffix(".rs")?.trim_end_matches("/mod").replace('/', "::");
+    let root = if krate == "boundary" { "crate".to_string() } else { format!("niji_{}", krate.replace('-', "_")) };
+    Some(if module == "lib" { root } else { format!("{root}::{module}") })
+}
+
+/// Every process-wide lock in `files` (`(path, source)`) is freed in a fork child: named in
+/// `fork`'s [`REGISTRY`] (called from `child_reset`), or reset (`NAME.reset()`) in its own file.
+fn lock_errors(files: &[(String, String)], fork: &str) -> (usize, Vec<String>) {
+    let f = strip(fork);
+    let registry = f.find(REGISTRY).and_then(|at| f.get(at..close_of(f.as_bytes(), at + f[at..].find('{')?))).unwrap_or("");
+    let mut errors = Vec::new();
+    if registry.is_empty() || !f.contains("free_gone_holders();") {
+        errors.push(format!("{FORK_RS}: `{REGISTRY}` is missing or `child_reset` does not call it"));
+    }
+    let mut n = 0;
+    for (rel, src) in files {
+        let s = strip(src);
+        for (line, name) in lock_statics(&s) {
+            n += 1;
+            let named = path_of(rel).is_some_and(|p| {
+                let full = format!("{p}::{name}");
+                registry.match_indices(&full).any(|(at, _)| !registry.as_bytes().get(at + full.len()).is_some_and(|&c| ident(c)))
+            });
+            if !named && !s.contains(&format!("{name}.reset()")) {
+                errors.push(format!("{rel}:{line}: process-wide lock `{name}` has no fork-child reset: name it in fork::free_gone_holders or reset it in its subsystem's after-fork function (D-22.38)"));
+            }
+        }
+    }
+    (n, errors)
+}
+
+/// `fork-locks` (static): no library lock a gone thread held stays held in a fork child.
+pub fn fork_locks(root: &Path) -> Result<(), String> {
+    let mut paths = Vec::new();
+    for e in fs::read_dir(root.join("crates")).map_err(|e| e.to_string())?.flatten() {
+        rust_files(&e.path().join("src"), &mut paths);
+    }
+    paths.sort();
+    let files: Vec<(String, String)> = paths
+        .iter()
+        .filter_map(|p| Some((p.strip_prefix(root).unwrap_or(p).display().to_string(), fs::read_to_string(p).ok()?)))
+        .collect();
+    let fork = fs::read_to_string(root.join(FORK_RS)).map_err(|e| format!("{FORK_RS}: {e}"))?;
+    let (n, errors) = lock_errors(&files, &fork);
+    report("fork-locks", n, errors)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::check_file;
+    use super::{check_file, lock_errors};
+
+    #[test]
+    fn a_lock_without_a_fork_child_reset_is_red() {
+        let fork = "fn other() {}\nfn free_gone_holders() { for l in [&crate::dirtree::POOL] { l.reset(); } }\nfn child_reset() { free_gone_holders(); }\n";
+        let f = |rel: &str, src: &str| vec![(rel.to_string(), src.to_string())];
+        let lock = "pub(crate) static POOL: RawMutex = RawMutex::new();\n";
+        assert_eq!(lock_errors(&f("crates/boundary/src/dirtree.rs", lock), fork), (1, vec![]));
+        // Named for another module, or a longer name: not registered.
+        assert_eq!(lock_errors(&f("crates/boundary/src/stdio.rs", lock), fork).1.len(), 1);
+        assert_eq!(lock_errors(&f("crates/boundary/src/dirtree.rs", &lock.replace("POOL", "POO")), fork).1.len(), 1);
+        let spin = "pub static LOCK: crate::lock::SpinLock = SpinLock::new();\n";
+        assert_eq!(lock_errors(&f("crates/legacy/src/intl.rs", spin), fork).1.len(), 1);
+        let own = format!("{spin}fn after_fork_child() {{ LOCK.reset(); }}\n");
+        assert_eq!(lock_errors(&f("crates/legacy/src/intl.rs", &own), fork), (1, vec![]));
+        // A registry the child reset does not call.
+        assert_eq!(lock_errors(&f("crates/boundary/src/dirtree.rs", lock), &fork.replace("{ free_gone_holders(); }", "{}")).1.len(), 1);
+    }
 
     #[test]
     fn a_planted_allocation_in_a_child_body_fails() {

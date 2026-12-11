@@ -209,9 +209,51 @@ macro_rules! set_if_differs {
 }
 pub(crate) use set_if_differs;
 
+/// The library's process-wide locks no subsystem reset frees, freed in a `fork` or `_Fork`
+/// child of a threaded parent (D-22.38): a thread that held one does not exist there. Every
+/// `static` lock is here or reset by its subsystem's after-fork function (the `fork-locks`
+/// static check). The data a freed lock guards are as that thread left them; [`lock_all`]
+/// takes its locks first, so theirs are whole in a `fork` child.
+#[cold]
+#[inline(never)]
+fn free_gone_holders() {
+    let locks: [&RawMutex; 20] = [
+        &crate::fork::ATFORK_LOCK,
+        &crate::thread::LIST,
+        &crate::thread::RECYCLE,
+        &crate::setxid::SERIAL,
+        &crate::process::ENV_LOCK,
+        &crate::heap::RESERVE_LOCK,
+        &crate::stdio::SLOTS,
+        &crate::locale::PERM_LOCK,
+        &crate::pthread::SCHED,
+        &crate::sync::NAMED_LOCK,
+        &crate::users::PASS_LOCK,
+        &crate::terminal::TTY_LOCK,
+        &crate::netdb::NETGR_LOCK,
+        &crate::report::LAST_LOCK,
+        &crate::fmtmsg::LOCK,
+        &niji_legacy::global_locale::LOCK,
+        &niji_legacy::time_compat::LOCK,
+        &niji_legacy::intl::LOCK,
+        &niji_legacy::accounting::PWD_LOCK_GUARD,
+        &niji_legacy::accounting::SHELL_LOCK,
+    ];
+    for l in locks {
+        l.reset();
+    }
+    for l in [&crate::options::LOCK, &niji_legacy::prng_global::LOCK, &niji_legacy::regex_compat::LOCK, &niji_legacy::printf_registry::LOCK] {
+        l.reset();
+    }
+    crate::dirtree::after_fork_child();
+}
+
 #[inline(never)]
 fn child_reset() {
     let used = USED.load(Acquire);
+    if let niji_rt::thread::mode::Now::Shared(_) = niji_rt::thread::mode::now() {
+        free_gone_holders();
+    }
     thread::after_fork_child();
     crate::stacks::after_fork_child();
     if used & USED_CONTEXT != 0 {
@@ -290,4 +332,94 @@ pub fn clone(f: usize, stack: usize, flags: i32, arg: usize, ptid: usize, tls: u
 /// handlers [`forget_dso`] drops at its `__cxa_finalize` (its `dlclose`, DL-17).
 pub fn register_dso(prepare: usize, parent: usize, child: usize, dso: usize) -> KResult<()> {
     register_with(prepare, parent, child, dso)
+}
+
+#[cfg(test)]
+mod tests {
+    use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::SeqCst};
+    use std::os::fd::IntoRawFd;
+
+    use niji_kernel::sys::Sys;
+    use niji_rt::futex::Scope;
+
+    use crate::sys::CSys;
+
+    /// The holder thread's step: 1 all held, 2 drop the thread list, 3 dropped, 4 drop the rest.
+    static STEP: AtomicU32 = AtomicU32::new(0);
+    /// The `DIR` whose lock the holder keeps, and one the child closes.
+    static HELD_DIR: AtomicUsize = AtomicUsize::new(0);
+    static FREE_DIR: AtomicUsize = AtomicUsize::new(0);
+
+    fn wait_step(n: u32) {
+        while STEP.load(SeqCst) != n {
+            std::thread::yield_now();
+        }
+    }
+
+    /// The child: each lock is checked free before anything takes it, so a lock still held
+    /// ends the child with a code instead of a wait (the hang guard).
+    fn child() -> i32 {
+        if crate::dirtree::POOL.is_locked() {
+            return 1;
+        }
+        if crate::thread::LIST.is_locked() {
+            return 2;
+        }
+        crate::thread::serialized(|| ());
+        // The `DIR` the gone thread was in is retired, so `readdir` refuses it at once.
+        if crate::dirtree::dir_lock(HELD_DIR.load(SeqCst)).is_ok() || crate::dirtree::readdir_addr(HELD_DIR.load(SeqCst)) != 0 {
+            return 3;
+        }
+        // Its slot lock and the free lists' lock are taken.
+        if crate::dirtree::closedir(FREE_DIR.load(SeqCst)).is_err() {
+            return 4;
+        }
+        0
+    }
+
+    /// No spec clause (D-22.38, D-18.6): in a `_Fork` and a `fork` child of a threaded parent, a
+    /// library lock another thread held at the fork (dirtree's free lists, a `DIR`'s lock, the
+    /// thread list) never makes the child wait.
+    #[test]
+    fn a_child_never_waits_for_a_lock_a_gone_thread_held() {
+        // A thread is about to exist: the locks are taken in their atomic forms from here on.
+        niji_rt::thread::mode::leave();
+        let open = || crate::dirtree::fdopendir(std::fs::File::open("/").expect("open /").into_raw_fd()).expect("fdopendir");
+        let (held, free) = (open(), open());
+        HELD_DIR.store(held, SeqCst);
+        FREE_DIR.store(free, SeqCst);
+        let holder = std::thread::spawn(move || {
+            let dir = crate::dirtree::dir_lock(held).expect("the DIR's lock");
+            crate::dirtree::POOL.lock_raw(&CSys, Scope::Private);
+            dir.lock_raw(&CSys, Scope::Private);
+            crate::thread::LIST.lock_raw(&CSys, Scope::Private);
+            STEP.store(1, SeqCst);
+            wait_step(2);
+            crate::thread::LIST.unlock(&CSys, Scope::Private);
+            STEP.store(3, SeqCst);
+            wait_step(4);
+            dir.unlock(&CSys, Scope::Private);
+            crate::dirtree::POOL.unlock(&CSys, Scope::Private);
+        });
+        wait_step(1);
+        // `_Fork` takes no lock; `fork` takes the thread list itself, so the holder drops it first.
+        let raw = super::fork_raw().expect("_Fork");
+        if raw == 0 {
+            CSys.exit_group(child());
+        }
+        let (_, raw_status) = CSys.wait4(raw, 0, None).expect("wait4");
+        STEP.store(2, SeqCst);
+        wait_step(3);
+        let full = super::fork().expect("fork");
+        if full == 0 {
+            CSys.exit_group(child());
+        }
+        let (_, full_status) = CSys.wait4(full, 0, None).expect("wait4");
+        STEP.store(4, SeqCst);
+        holder.join().expect("holder");
+        let _ = crate::dirtree::closedir(held);
+        let _ = crate::dirtree::closedir(free);
+        assert_eq!((raw_status >> 8, raw_status & 0x7f), (0, 0), "_Fork child: 1 dirtree pool, 2 thread list, 3 held DIR not refused, 4 closedir");
+        assert_eq!((full_status >> 8, full_status & 0x7f), (0, 0), "fork child: same codes");
+    }
 }

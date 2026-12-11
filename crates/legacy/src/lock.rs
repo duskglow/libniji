@@ -25,6 +25,19 @@ impl SpinLock {
         }
         Guard(self)
     }
+
+    /// Make the lock free whoever held it: in a `fork` child, for a holder that does not exist
+    /// there. A free lock is left unwritten (its page stays shared with the parent, D-18.8).
+    pub fn reset(&self) {
+        if self.held.load(Ordering::Relaxed) {
+            self.held.store(false, Ordering::Release);
+        }
+    }
+
+    /// The lock is held (by any thread).
+    pub fn is_locked(&self) -> bool {
+        self.held.load(Ordering::Relaxed)
+    }
 }
 
 impl Default for SpinLock {

@@ -39,7 +39,7 @@ pub(crate) static KEYS: KeyTable = KeyTable::new();
 /// `__libc_single_threaded` (§22.1): non-zero until the first thread is created (P5).
 use crate::data::__libc_single_threaded as SINGLE_THREADED;
 
-static LIST: RawMutex = RawMutex::new();
+pub(crate) static LIST: RawMutex = RawMutex::new();
 /// The newest listed descriptor (linked through `next`/`prev`).
 pub(crate) static HEAD: AtomicUsize = AtomicUsize::new(0);
 /// Threads running. In a process libniji started the initial thread counts, and the last one to
@@ -71,7 +71,7 @@ pub(crate) static DEFAULT_STACK: AtomicUsize = AtomicUsize::new(0);
 /// The default guard size.
 pub(crate) static DEFAULT_GUARD: AtomicUsize = AtomicUsize::new(PAGE);
 
-static RECYCLE: RawMutex = RawMutex::new();
+pub(crate) static RECYCLE: RawMutex = RawMutex::new();
 /// Mappings kept for reuse (descriptor addresses, linked through `next`), and their bytes.
 static CACHE: AtomicUsize = AtomicUsize::new(0);
 static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
@@ -959,7 +959,7 @@ pub(crate) fn recycle_lock() -> &'static RawMutex {
 /// decides for `fork::child_reset`; one call per fork.
 #[inline(never)]
 pub(crate) fn after_fork_child() {
-    // The lock was taken before the fork by the forking thread, which is this one.
+    // The list lock is free: `fork` took it before the fork, `fork::free_gone_holders` frees it after `_Fork`.
     // Only the words that change are written (D-18.8).
     fork::set_if_differs!(CACHE, 0);
     fork::set_if_differs!(CACHE_BYTES, 0);

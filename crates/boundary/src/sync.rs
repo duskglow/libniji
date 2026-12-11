@@ -866,7 +866,7 @@ const NAMED_FIRST: usize = 16;
 /// Header words of a chunk: the next (older) chunk's address (0: none), its entry count.
 const CHUNK_HEAD: usize = 2;
 /// Serialises every use of the table (lookups included: nothing reads it without the lock).
-static NAMED_LOCK: niji_rt::sync::RawMutex = niji_rt::sync::RawMutex::new();
+pub(crate) static NAMED_LOCK: niji_rt::sync::RawMutex = niji_rt::sync::RawMutex::new();
 static NAMED: [AtomicUsize; ENTRY * NAMED_FIRST] = [const { AtomicUsize::new(0) }; ENTRY * NAMED_FIRST];
 /// The newest chunk (0: none yet). A chunk is made only when every entry is in use, with twice the
 /// entries of the one before it (the static area counts as the first), from fallible allocation;

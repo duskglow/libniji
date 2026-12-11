@@ -83,7 +83,7 @@ static ADDED: Chunks = Chunks::new();
 /// Entries of [`ADDED`] handed out so far (free ones among them are used again first).
 static USED: AtomicUsize = AtomicUsize::new(0);
 /// Serialises [`ADDED`] and the reading of the environment.
-static LOCK: RawMutex = RawMutex::new();
+pub(crate) static LOCK: RawMutex = RawMutex::new();
 /// Whether the environment was read (at the first `fmtmsg`).
 static ENV_READ: AtomicBool = AtomicBool::new(false);
 /// The fields `MSGVERB` selects.

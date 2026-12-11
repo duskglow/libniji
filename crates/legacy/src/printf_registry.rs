@@ -84,7 +84,7 @@ static TYPE_COUNT: AtomicUsize = AtomicUsize::new(0);
 /// A handler or a modifier was ever registered: formats need the registry.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// Serialises registrations.
-static LOCK: SpinLock = SpinLock::new();
+pub static LOCK: SpinLock = SpinLock::new();
 
 /// `register_printf_specifier(spec, handler, arginfo)` (and `register_printf_function`): a
 /// letter outside 0..=255 is `EINVAL`. A NULL handler removes the registration.

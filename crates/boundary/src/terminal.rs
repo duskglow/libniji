@@ -175,7 +175,7 @@ pub fn forkpty(amaster: Option<&mut i32>, name: usize, termp: Option<&struct_ter
 // ------------------------------------------------------------------------------ /etc/ttys (§19.5)
 
 /// Serializes the enumeration (its cursor is process-wide).
-static TTY_LOCK: RawMutex = RawMutex::new();
+pub(crate) static TTY_LOCK: RawMutex = RawMutex::new();
 
 /// The bytes of `struct ttyent` (six words).
 const TTYENT_SIZE: usize = 48;

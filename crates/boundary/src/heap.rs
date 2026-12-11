@@ -830,7 +830,7 @@ const RESERVE: usize = 64 << 10;
 #[repr(C, align(4096))]
 struct Reserve([AtomicU64; RESERVE / 8]);
 static RESERVE_MEM: Reserve = Reserve([const { AtomicU64::new(0) }; RESERVE / 8]);
-static RESERVE_LOCK: niji_rt::sync::RawMutex = niji_rt::sync::RawMutex::new();
+pub(crate) static RESERVE_LOCK: niji_rt::sync::RawMutex = niji_rt::sync::RawMutex::new();
 /// The first free byte (an offset) and the number of live blocks.
 static RESERVE_TOP: AtomicUsize = AtomicUsize::new(0);
 static RESERVE_LIVE: AtomicUsize = AtomicUsize::new(0);

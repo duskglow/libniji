@@ -30,7 +30,7 @@ pub static EXIT_HANDLERS: Registry = Registry::new();
 /// `at_quick_exit` and `__cxa_at_quick_exit` registrations.
 pub static QUICK_HANDLERS: Registry = Registry::new();
 
-static ENV_LOCK: RawMutex = RawMutex::new();
+pub(crate) static ENV_LOCK: RawMutex = RawMutex::new();
 static ENV_OWNED: AtomicUsize = AtomicUsize::new(0);
 static ENV_CAP: AtomicUsize = AtomicUsize::new(0);
 

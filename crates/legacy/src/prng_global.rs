@@ -28,7 +28,7 @@ pub trait CMem {
     fn bytes(&mut self, addr: usize, len: usize) -> Option<&mut [u8]>;
 }
 
-static LOCK: SpinLock = SpinLock::new();
+pub static LOCK: SpinLock = SpinLock::new();
 
 /// Hold the global generator's lock while the guard lives (`fork`, the AS-safety harness).
 pub fn hold() -> crate::lock::Guard<'static> {

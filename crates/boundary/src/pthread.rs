@@ -610,7 +610,7 @@ pub fn setschedparam(t: pthread_t, policy: c_int, param: Option<&struct_sched_pa
 
 /// The lock over every thread's scheduling record (D-22.35): a change and its record, or a
 /// lookup and its record, are one step.
-static SCHED: RawMutex = RawMutex::new();
+pub(crate) static SCHED: RawMutex = RawMutex::new();
 
 /// `pthread_getschedparam`: (policy, parameters), from the thread's record; a part libniji
 /// neither set nor learned yet is asked of the kernel once and kept (D-22.35).
