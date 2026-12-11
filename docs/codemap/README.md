@@ -39,24 +39,24 @@ exactly which tests a change reaches.
 | 30 | Catalogue of historical accidents and path dependencies |  |  |  |  |  |  |
 | 31 | Utilities |  |  | crates/core/tests/s31_utilities_clauses.rs |  | plan/07-decisions/s31-utilities.md |  |
 
-Differential tests (`crates/*/tests/*_products.rs`): crates/boundary/tests/failinject_products.rs, crates/core/tests/admin_products.rs, crates/core/tests/aio_products.rs, crates/core/tests/argp_products.rs, crates/core/tests/backtrace_products.rs, crates/core/tests/catalogs_products.rs, crates/core/tests/cold_bss_products.rs, crates/core/tests/crt_products.rs, crates/core/tests/cxx_throw_products.rs, crates/core/tests/deb_symbols_products.rs, crates/core/tests/diag_products.rs, crates/core/tests/digits_dots_products.rs, crates/core/tests/dns_products.rs, crates/core/tests/env_contract_products.rs, crates/core/tests/forced_unwind_products.rs, crates/core/tests/fstree_products.rs, crates/core/tests/gai_down_products.rs, crates/core/tests/gai_queue_products.rs, crates/core/tests/getopt_products.rs, crates/core/tests/gmon_products.rs, crates/core/tests/heap_meta_products.rs, crates/core/tests/hostconf_diag_products.rs, crates/core/tests/hostconf_env_products.rs, crates/core/tests/hot_text_products.rs, crates/core/tests/iconv_charmaps_products.rs, crates/core/tests/iconv_codespace_products.rs, crates/core/tests/iconv_listing_products.rs, crates/core/tests/iconv_products.rs, crates/core/tests/iconv_reloc_products.rs, crates/core/tests/langpack_products.rs, crates/core/tests/legacy_default_products.rs, crates/core/tests/libmvec_products.rs, crates/core/tests/locale_products.rs, crates/core/tests/mallocdbg_products.rs, crates/core/tests/mntent_products.rs, crates/core/tests/monetary_products.rs, crates/core/tests/netaddr_products.rs, crates/core/tests/netdb_products.rs, crates/core/tests/noproc_products.rs, crates/core/tests/ns_parse_products.rs, crates/core/tests/nscache_products.rs, crates/core/tests/patterns_products.rs, crates/core/tests/posixipc_products.rs, crates/core/tests/printf_corpus_products.rs, crates/core/tests/printf_products.rs, crates/core/tests/process_products.rs, crates/core/tests/regex_corpus_products.rs, crates/core/tests/registry_products.rs, crates/core/tests/scanf_products.rs, crates/core/tests/sonames_products.rs, crates/core/tests/stdio_products.rs, crates/core/tests/syslog_products.rs, crates/core/tests/terminals_products.rs, crates/core/tests/thread_db_products.rs, crates/core/tests/timefmt_products.rs, crates/core/tests/timers_products.rs, crates/core/tests/tool_symtab_products.rs, crates/core/tests/users_products.rs, crates/core/tests/versions_products.rs, crates/core/tests/wstream_products.rs, crates/core/tests/zones_products.rs, crates/math/tests/complex_f128_products.rs, crates/math/tests/complex_ld_cr_products.rs, crates/math/tests/complex_ld_products.rs, crates/math/tests/complex_products.rs, crates/math/tests/elem_f128_products.rs, crates/math/tests/elem_ld_products.rs, crates/math/tests/elem_products.rs, crates/math/tests/exact_products.rs, crates/math/tests/special_f128_products.rs, crates/math/tests/special_ld_products.rs, crates/math/tests/special_products.rs, crates/math/tests/x87_nan_products.rs
+Differential tests (`*_products.rs`: `crates/*/tests/` and the area binaries' modules, `crates/products/tests/<area>/`): crates/boundary/tests/failinject_products.rs, crates/core/tests/aio_products.rs, crates/core/tests/backtrace_products.rs, crates/core/tests/crt_products.rs, crates/core/tests/cxx_throw_products.rs, crates/core/tests/deb_symbols_products.rs, crates/core/tests/digits_dots_products.rs, crates/core/tests/forced_unwind_products.rs, crates/core/tests/gai_down_products.rs, crates/core/tests/gai_queue_products.rs, crates/core/tests/gmon_products.rs, crates/core/tests/hostconf_diag_products.rs, crates/core/tests/hostconf_env_products.rs, crates/core/tests/iconv_codespace_products.rs, crates/core/tests/legacy_default_products.rs, crates/core/tests/libmvec_products.rs, crates/core/tests/netaddr_products.rs, crates/core/tests/ns_parse_products.rs, crates/core/tests/sonames_products.rs, crates/core/tests/thread_db_products.rs, crates/core/tests/timers_products.rs, crates/products/tests/image/cold_bss_products.rs, crates/products/tests/image/heap_meta_products.rs, crates/products/tests/image/hot_text_products.rs, crates/products/tests/image/iconv_reloc_products.rs, crates/products/tests/image/mallocdbg_products.rs, crates/products/tests/image/tool_symtab_products.rs, crates/products/tests/math/complex_f128_products.rs, crates/products/tests/math/complex_ld_cr_products.rs, crates/products/tests/math/complex_ld_products.rs, crates/products/tests/math/complex_products.rs, crates/products/tests/math/elem_f128_products.rs, crates/products/tests/math/elem_ld_products.rs, crates/products/tests/math/elem_products.rs, crates/products/tests/math/exact_products.rs, crates/products/tests/math/special_f128_products.rs, crates/products/tests/math/special_ld_products.rs, crates/products/tests/math/special_products.rs, crates/products/tests/math/x87_nan_products.rs, crates/products/tests/system/admin_products.rs, crates/products/tests/system/catalogs_products.rs, crates/products/tests/system/dns_products.rs, crates/products/tests/system/fstree_products.rs, crates/products/tests/system/mntent_products.rs, crates/products/tests/system/netdb_products.rs, crates/products/tests/system/noproc_products.rs, crates/products/tests/system/nscache_products.rs, crates/products/tests/system/patterns_products.rs, crates/products/tests/system/posixipc_products.rs, crates/products/tests/system/process_products.rs, crates/products/tests/system/syslog_products.rs, crates/products/tests/system/terminals_products.rs, crates/products/tests/system/users_products.rs, crates/products/tests/text/argp_products.rs, crates/products/tests/text/diag_products.rs, crates/products/tests/text/env_contract_products.rs, crates/products/tests/text/getopt_products.rs, crates/products/tests/text/iconv_charmaps_products.rs, crates/products/tests/text/iconv_listing_products.rs, crates/products/tests/text/iconv_products.rs, crates/products/tests/text/langpack_products.rs, crates/products/tests/text/locale_products.rs, crates/products/tests/text/monetary_products.rs, crates/products/tests/text/printf_corpus_products.rs, crates/products/tests/text/printf_products.rs, crates/products/tests/text/regex_corpus_products.rs, crates/products/tests/text/registry_products.rs, crates/products/tests/text/scanf_products.rs, crates/products/tests/text/stdio_products.rs, crates/products/tests/text/timefmt_products.rs, crates/products/tests/text/versions_products.rs, crates/products/tests/text/wstream_products.rs, crates/products/tests/text/zones_products.rs
 
-Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ldconfig-bin, legacy, libc-so, libm-so, libresolv-so, locale, localedef-bin, math, mathtools, mem, native, rt, spectest
+Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ldconfig-bin, legacy, libc-so, libm-so, libresolv-so, locale, localedef-bin, math, mathtools, mem, native, products, rt, spectest
 
 ## System files the library reads or writes
 
 | Path | Named at (file:line; the first is usually the constant) |
 |---|---|
 | `/dev/` | crates/legacy/src/accounting.rs:470 |
-| `/dev/console` | crates/boundary/src/fmtmsg.rs:300, crates/core/src/log.rs:65, crates/core/src/term.rs:506 |
+| `/dev/console` | crates/boundary/src/fmtmsg.rs:299, crates/core/src/log.rs:65, crates/core/src/term.rs:506 |
 | `/dev/log` | crates/core/src/log.rs:63 |
-| `/dev/null` | crates/boundary/src/selftest.rs:511, crates/boundary/src/spawn.rs:777, crates/boundary/src/spawn.rs:850, crates/rt/src/start.rs:275 |
+| `/dev/null` | crates/boundary/src/selftest.rs:511, crates/boundary/src/spawn.rs:769, crates/boundary/src/spawn.rs:842, crates/rt/src/start.rs:274 |
 | `/dev/ptmx` | crates/core/src/term.rs:335, crates/core/src/term.rs:507 |
 | `/dev/pts/` | crates/core/src/term.rs:391, crates/core/src/term.rs:502 |
 | `/dev/shm/` | crates/boundary/src/mqueue.rs:370, crates/boundary/src/nscache.rs:59 |
-| `/dev/shm/sem.` | crates/boundary/src/sync.rs:929 |
-| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:981 |
-| `/dev/tty` | crates/boundary/src/stdio.rs:2228, crates/boundary/src/users.rs:913, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
+| `/dev/shm/sem.` | crates/boundary/src/sync.rs:926 |
+| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:978 |
+| `/dev/tty` | crates/boundary/src/stdio.rs:2223, crates/boundary/src/users.rs:912, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
 | `/dev/ttyS` | crates/core/src/term.rs:504 |
 | `/etc/.pwd.lock` | crates/legacy/src/accounting.rs:42 |
 | `/etc/aliases` | crates/legacy/src/nss.rs:94 |
@@ -85,36 +85,38 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/etc/shadow` | crates/legacy/src/nss_files.rs:47 |
 | `/etc/shells` | crates/legacy/src/accounting.rs:44 |
 | `/etc/ttys` | crates/legacy/src/accounting.rs:46 |
-| `/proc/loadavg` | crates/core/src/system.rs:191 |
+| `/proc/a` | crates/kernel/src/path.rs:22 |
+| `/proc/ab` | crates/kernel/src/path.rs:15, crates/kernel/src/path.rs:15 |
+| `/proc/loadavg` | crates/core/src/system.rs:191, crates/kernel/src/path.rs:10 |
 | `/proc/self/auxv` | crates/boundary/src/sys.rs:376 |
 | `/proc/self/environ` | crates/boundary/src/ld/exec_stack.rs:330 |
 | `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:184, crates/boundary/src/ld/exec_stack.rs:184, crates/boundary/src/ld/link.rs:713 |
-| `/proc/self/fd` | crates/core/src/process.rs:451, crates/legacy/src/io_compat.rs:40 |
+| `/proc/self/fd` | crates/core/src/process.rs:451, crates/legacy/src/io_compat.rs:39 |
 | `/proc/self/fd/` | crates/boundary/src/ld/exec_stack.rs:353, crates/core/src/term.rs:462, crates/legacy/src/fs_compat.rs:66 |
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:447 |
-| `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:438 |
+| `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:430 |
 | `/proc/self/loginuid` | crates/legacy/src/accounting.rs:48 |
 | `/proc/self/maps` | crates/boundary/src/ld/image.rs:1501, crates/boundary/src/ld/image.rs:1550, crates/boundary/src/pthread.rs:300, crates/mathtools/src/check_cache.rs:192 |
 | `/proc/self/mountinfo` | crates/core/src/system.rs:592 |
 | `/proc/self/ns/user` | crates/legacy/src/nscache.rs:324 |
-| `/proc/self/pagemap` | crates/boundary/src/classed.rs:132 |
-| `/proc/self/status` | crates/legacy/src/cred_compat.rs:55 |
+| `/proc/self/pagemap` | crates/boundary/src/classed.rs:131 |
+| `/proc/self/status` | crates/legacy/src/cred_compat.rs:54 |
 | `/proc/self/task/` | crates/legacy/src/pthread_compat.rs:352 |
 | `/proc/self/task/4321/comm` | crates/legacy/src/pthread_compat.rs:443 |
 | `/proc/stat` | crates/core/src/system.rs:321 |
 | `/proc/sys/kernel/ngroups_max` | crates/core/src/system.rs:492 |
 | `/proc/sys/kernel/random/boot_id` | crates/legacy/src/nscache.rs:352 |
-| `/proc/sys/vm/mmap_min_addr` | crates/boundary/src/dispatch.rs:354 |
+| `/proc/sys/vm/mmap_min_addr` | crates/boundary/src/dispatch.rs:353 |
 | `/proc/thread-self/status` | crates/core/src/system.rs:228 |
 | `/sys/devices/system/cpu` | crates/core/src/system.rs:351 |
 | `/sys/devices/system/cpu/online` | crates/core/src/system.rs:331 |
 | `/usr/` | crates/core/src/catalog/xopen.rs:196 |
-| `/usr/bin/ls` | crates/rt/src/start.rs:607 |
+| `/usr/bin/ls` | crates/rt/src/start.rs:606 |
 | `/usr/bin/prog` | crates/legacy/src/argp.rs:72 |
 | `/usr/lib` | crates/ld/src/arch.rs:334, crates/ld/src/exec_list.rs:195 |
-| `/usr/lib/locale` | crates/core/src/locale/mod.rs:534, crates/locale/src/prog.rs:16 |
-| `/usr/lib/locale/C.utf8/LC_CTYPE` | crates/core/src/locale/mod.rs:952 |
-| `/usr/lib/locale/locale-archive` | crates/core/src/locale/mod.rs:536, crates/locale/src/cmds.rs:21 |
+| `/usr/lib/locale` | crates/core/src/locale/mod.rs:539, crates/locale/src/prog.rs:16 |
+| `/usr/lib/locale/C.utf8/LC_CTYPE` | crates/core/src/locale/mod.rs:957 |
+| `/usr/lib/locale/locale-archive` | crates/core/src/locale/mod.rs:541, crates/locale/src/cmds.rs:21 |
 | `/usr/lib/niji/execstack.d` | crates/ld/src/exec_list.rs:12 |
 | `/usr/lib/x.so` | crates/ld/src/exec_list.rs:195 |
 | `/usr/lib/x86_64-linux-gnu` | crates/ld/src/arch.rs:334 |
@@ -124,7 +126,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/usr/share/i18n/locales` | crates/locale/src/prog.rs:14 |
 | `/usr/share/locale` | crates/legacy/src/intl.rs:62 |
 | `/usr/share/locale-langpack` | crates/legacy/src/intl.rs:66 |
-| `/usr/share/locale/locale.alias` | crates/core/src/locale/mod.rs:538 |
+| `/usr/share/locale/locale.alias` | crates/core/src/locale/mod.rs:543 |
 | `/usr/share/zoneinfo` | crates/core/src/time.rs:44 |
 | `/var/log/wtmp` | crates/legacy/src/accounting.rs:40 |
 | `/var/run/utmp` | crates/legacy/src/accounting.rs:38 |

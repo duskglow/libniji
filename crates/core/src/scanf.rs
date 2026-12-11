@@ -25,7 +25,8 @@ use crate::locale::file::Cat;
 use crate::locale::{Item, Locale};
 use crate::mem::{InlineVec, TryVec};
 use crate::num::float::{Format, Rounding};
-use crate::num::parse::{parse_float_bits, read_integer, Cursor, Dialect, FloatRange, Signals};
+use crate::num::parse::{parse_float_bits, read_integer, Dialect, FloatRange, Signals};
+use crate::text::Source;
 use crate::text::{self, Decoded, Encoding, MbState};
 
 /// The symbol set a call came through (spec §12.7, ⚑ COMPAT).
@@ -42,7 +43,7 @@ pub enum Set {
 
 /// A unit of a format: a byte (the narrow functions) or a `wchar_t` (the wide ones). The input
 /// has the same kind of unit as the format.
-pub trait FmtUnit: Copy + 'static {
+pub trait FmtUnit: crate::bytes::Unit {
     /// True for `wchar_t` formats (and wide input).
     const WIDE: bool;
     /// The unit's value: a byte, or a code point.
@@ -329,7 +330,7 @@ fn spec<F: FmtUnit>(fmt: &[F], start: usize, set: Set) -> Option<(Spec, usize)> 
         b'o' => Conv::Int { base: 8, signed: false, bin: false },
         b'u' => Conv::Int { base: 10, signed: false, bin: false },
         b'x' | b'X' => Conv::Int { base: 16, signed: false, bin: false },
-        b'b' => Conv::Int { base: 2, signed: false, bin: false },
+        b'b' => Conv::Int { base: 2, signed: false, bin: true },
         b'p' => {
             s.len = Len::Max;
             Conv::Int { base: 16, signed: false, bin: false }
@@ -561,7 +562,8 @@ impl<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized> Reader<'_, 's, F, I> {
     }
 }
 
-impl<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized> Cursor for Reader<'_, 's, F, I> {
+impl<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized> Source for Reader<'_, 's, F, I> {
+    type Unit = F;
     #[inline(always)]
     fn peek(&mut self) -> Option<u32> {
         Reader::peek(self)
@@ -569,6 +571,10 @@ impl<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized> Cursor for Reader<'_, 's, 
     #[inline(always)]
     fn bump(&mut self) {
         Reader::bump(self);
+    }
+    #[inline(always)]
+    fn taken(&self) -> usize {
+        self.used()
     }
 }
 
@@ -582,19 +588,20 @@ fn is_space(c: u32, wide: bool, loc: &Locale) -> bool {
 
 /// Where a floating field's units come from: the input (copied, normalised, as they are
 /// taken), or the units already lent (scanned in place, nothing copied).
-trait Src: Cursor {
+trait Src: Source {
     /// Keep a unit of the normalised text.
     fn keep(&mut self, b: u8) -> Result<()>;
 }
 
 /// A floating field read from the input and copied: for a field that straddles what the input
 /// lent, a wide input, or one with group separators.
-struct Copied<'r, R: Cursor + ?Sized> {
+struct Copied<'r, R: Source + ?Sized> {
     r: &'r mut R,
     text: TryVec<u8>,
 }
 
-impl<R: Cursor + ?Sized> Cursor for Copied<'_, R> {
+impl<R: Source + ?Sized> Source for Copied<'_, R> {
+    type Unit = R::Unit;
     #[inline(always)]
     fn peek(&mut self) -> Option<u32> {
         self.r.peek()
@@ -603,9 +610,13 @@ impl<R: Cursor + ?Sized> Cursor for Copied<'_, R> {
     fn bump(&mut self) {
         self.r.bump();
     }
+    #[inline(always)]
+    fn taken(&self) -> usize {
+        self.r.taken()
+    }
 }
 
-impl<R: Cursor + ?Sized> Src for Copied<'_, R> {
+impl<R: Source + ?Sized> Src for Copied<'_, R> {
     fn keep(&mut self, b: u8) -> Result<()> {
         self.text.push(b)
     }
@@ -619,7 +630,12 @@ struct InPlace<'s> {
     short: bool,
 }
 
-impl Cursor for InPlace<'_> {
+impl Source for InPlace<'_> {
+    type Unit = u8;
+    #[inline(always)]
+    fn taken(&self) -> usize {
+        self.i
+    }
     #[inline(always)]
     fn peek(&mut self) -> Option<u32> {
         let u = self.s.get(self.i).map(|&b| u32::from(b));
@@ -645,7 +661,12 @@ struct Limited<'r, C: ?Sized> {
     left: usize,
 }
 
-impl<C: Cursor + ?Sized> Cursor for Limited<'_, C> {
+impl<C: Source + ?Sized> Source for Limited<'_, C> {
+    type Unit = C::Unit;
+    #[inline(always)]
+    fn taken(&self) -> usize {
+        self.c.taken()
+    }
     #[inline(always)]
     fn peek(&mut self) -> Option<u32> {
         if self.left == 0 { None } else { self.c.peek() }
@@ -662,12 +683,12 @@ struct Field(usize);
 
 impl Field {
     #[inline(always)]
-    fn peek<C: Cursor + ?Sized>(&self, r: &mut C) -> Option<u32> {
+    fn peek<C: Source + ?Sized>(&self, r: &mut C) -> Option<u32> {
         if self.0 == 0 { None } else { r.peek() }
     }
 
     #[inline(always)]
-    fn bump<C: Cursor + ?Sized>(&mut self, r: &mut C) {
+    fn bump<C: Source + ?Sized>(&mut self, r: &mut C) {
         self.0 = self.0.saturating_sub(1);
         r.bump();
     }
@@ -690,7 +711,7 @@ fn starts(c: Option<u32>, sep: &[u32]) -> bool {
 
 /// Take the separator `sep`, whose first unit is next: whether the input completes it (the
 /// units that match are taken, the first that does not is not).
-fn take_sep<C: Cursor + ?Sized>(r: &mut C, f: &mut Field, sep: &[u32]) -> bool {
+fn take_sep<C: Source + ?Sized>(r: &mut C, f: &mut Field, sep: &[u32]) -> bool {
     for &s in sep {
         if f.peek(r) != Some(s) {
             return false;

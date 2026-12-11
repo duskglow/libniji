@@ -1,0 +1,19 @@
+{"task": "EBC-CONST-LITERALS",
+ "result": "KStr::lit + kpath! (literal checked when built), all 21 literal sites converted, waste lint refuses the run-time form; nprocs_conf -42, static start rows -72, getloadavg unchanged",
+ "branch": "task/ebc-const-literals",
+ "head": "7f3c575b9",
+ "jobs": [{"host": "keke", "label": "ebc-const-literals-gate"},
+          {"host": "keke", "label": "ebc-const-literals-plants-2"},
+          {"host": "keke", "label": "ebc-const-literals-counts"}],
+ "rulings": [],
+ "informational": [
+   "strftime %D/%F/%R/%T and strptime expansions re-parse fixed formats at run time (time/format.rs, time/parse.rs:371-374): needs a const format-plan primitive, separate story if counts warrant",
+   "getloadavg_p4 772 vs reference 72 unchanged: the cost is open/read/parse, not the literal",
+   "startup_kinstr_c +2395 (kernel mode included, head spread 9%, glibc side -4442 same run; no limit row); newlocale_free +23.5/12237 within 7% spread",
+   "plants-1 revert-site WARN-NO-MSG was the msg regex (\\d under grep -E); fixed, plants-2 reruns all 5"],
+ "refused": ["a Bash command containing a heredoc (python3 - <<'X'), refused by the no-heredoc hook; redone with sed"],
+ "impact": [
+   {"kind": "perf", "what": "sysconf(_SC_NPROCESSORS_CONF) instructions per call (keke)", "before": 9108, "after": 9066, "unit": "instr", "measured": true},
+   {"kind": "perf", "what": "startup_instr_setloc (static setlocale start, part L)", "before": 55488, "after": 55416, "unit": "instr", "measured": true},
+   {"kind": "perf", "what": "getloadavg instructions per call", "before": 772, "after": 772, "unit": "instr", "measured": true},
+   {"kind": "tooling", "what": "measure-sites refuses a byte-string literal handed to a run-time KStr/KPathBuf/KStrBuf constructor", "before": null, "after": null, "unit": null, "measured": true}]}

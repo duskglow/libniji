@@ -1,4 +1,4 @@
-# The start-up bounds of crates/core/tests/hot_text_products.rs (HOT-TEXT-BOUNDS-TABLE), one keyed row per bound,
+# The start-up bounds of crates/products/tests/image/hot_text_products.rs (HOT-TEXT-BOUNDS-TABLE), one keyed row per bound,
 # read by that test through `include_str!`. Columns, tab-separated: key, value, what it bounds.
 #   key    the bound's name (the constant it replaced); `FAMILY/<item>` for a family (the dynamic probe's modes,
 #          the CPU models of DYN_START_RATIO, whose `*` row serves a model with no row of its own).

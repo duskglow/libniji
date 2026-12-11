@@ -14,6 +14,7 @@ use niji::error::{Errno, Result};
 use niji::num::format::{format_u64, Bounded, Case, Sink};
 use niji_abi::layout::{struct_mallinfo, struct_mallinfo2};
 use niji_kernel::sys::Sys;
+use niji_rt::cap::Alloc;
 use niji_rt::heap::{Heap, Misuse, Pages, Stats, ALIGN, PAGE};
 
 use crate::malloc_debug::Debug;
@@ -27,12 +28,14 @@ pub struct Ctx<'a, S: Sys, P: Pages> {
     pub sys: &'a S,
     /// The memory source.
     pub pages: &'a P,
+    /// The right to allocate (`niji_rt::cap`): whoever holds the context may allocate.
+    pub alloc: Alloc<'a>,
 }
 
 impl<S: Sys, P: Pages> Ctx<'_, S, P> {
     #[inline(always)]
     fn alloc(&self, n: usize, align: usize) -> Result<niji_rt::heap::Block> {
-        self.heap.alloc(self.sys, self.pages, n, align).ok_or(Errno::ENOMEM)
+        self.heap.alloc(self.alloc, self.sys, self.pages, n, align).ok_or(Errno::ENOMEM)
     }
 }
 
@@ -75,7 +78,7 @@ pub fn realloc<S: Sys, P: Pages>(c: &Ctx<'_, S, P>, p: usize, n: usize, copy: im
     if n == 0 {
         return free(c, p).map(|()| Ok(0));
     }
-    Ok(c.heap.resize(c.sys, c.pages, p, n, copy)?.map(|b| b.addr).ok_or(Errno::ENOMEM))
+    Ok(c.heap.resize(c.alloc, c.sys, c.pages, p, n, copy)?.map(|b| b.addr).ok_or(Errno::ENOMEM))
 }
 
 /// `reallocarray`: `realloc` with an overflow-checked product.
@@ -135,7 +138,7 @@ pub fn aligned_alloc_secure<S: Sys, P: Pages>(c: &Ctx<'_, S, P>, align: usize, n
     if !align.is_power_of_two() {
         return Err(Errno::EINVAL);
     }
-    c.heap.alloc_secure(c.sys, c.pages, n, align).map(|b| b.addr).ok_or(Errno::ENOMEM)
+    c.heap.alloc_secure(c.alloc, c.sys, c.pages, n, align).map(|b| b.addr).ok_or(Errno::ENOMEM)
 }
 
 /// `memalign`: a non-power-of-two alignment is rounded up.

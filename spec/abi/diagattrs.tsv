@@ -17,7 +17,7 @@ _longjmp			1
 _obstack_memory_used									1	
 a64l	1	fortify							1	
 abort			1							
-abs									const	
+abs		fortify							const	
 access	1									
 adjtimex	1									
 aio_error	1									
@@ -33,7 +33,7 @@ aio_suspend	1
 aio_suspend64	1									
 aio_write	1									
 aio_write64	1									
-aligned_alloc		1			1	2				
+aligned_alloc		fortify			1	2				
 alloca					1	1				
 alphasort	1,2								1	
 alphasort64	1,2								1	
@@ -59,7 +59,7 @@ bcopy	1,2
 brk		fortify								
 bsearch	1,2,5	fortify								
 bzero	1									
-calloc		1			1	1,2				
+calloc		fortify			1	1,2				
 canonicalize_file_name	1	fortify			1					
 catclose	1									
 catgets	1									
@@ -380,7 +380,7 @@ isnanl									const
 jrand48	1									
 jrand48_r	1,2									
 l64a		fortify								
-labs									const	
+labs		fortify							const	
 lchmod	1									
 lchown	1	fortify								
 lcong48	1									
@@ -390,7 +390,7 @@ link	1,2	fortify
 linkat	2,4	fortify								
 lio_listio	2									
 lio_listio64	2									
-llabs									const	
+llabs		fortify							const	
 lldiv		fortify							const	
 lockf		fortify								
 lockf64		fortify								
@@ -400,7 +400,7 @@ lstat	1,2
 lstat64	1,2									
 lutimes	1									
 mallinfo							1			
-malloc		1			1	1				
+malloc		fortify			1	1				
 mbsinit									1	
 memalign		fortify			1	2				
 memccpy	1,2									
@@ -838,7 +838,7 @@ strcoll	1,2								1
 strcoll_l	1,2,3								1	
 strcpy	1,2									
 strcspn	1,2								1	
-strdup	1	1			1					
+strdup	1				1					
 strerror_r	2	fortify								
 strfmon				strfmon:3:4						
 strfmon_l				strfmon:4:5						
@@ -860,7 +860,7 @@ strncasecmp_l	1,2,4								1
 strncat	1,2									
 strncmp	1,2								1	
 strncpy	1,2									
-strndup	1	1			1					
+strndup	1				1					
 strnlen	1								1	
 strpbrk	1,2								1	
 strrchr	1								1	

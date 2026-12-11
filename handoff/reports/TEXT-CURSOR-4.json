@@ -1,0 +1,34 @@
+{
+  "task": "TEXT-CURSOR-4",
+  "result": "TEXT-CURSOR chain final jobs green on code head 28c70d335 (gate3, plants3 9/9 CAUGHT, counts3 all rc 0 on mei); wcschr 43, wcsspn 77, strtok_r 116, strsep 99 below next; wide tails flat; remaining T=0 rows with PERF-WIDE-CURSOR / PERF-NUM-PARSE-CURSOR",
+  "branch": "task/text-cursor-4",
+  "head": "28c70d335",
+  "jobs": [
+    {"host": "mei", "label": "text-cursor-3-gate3"},
+    {"host": "mei", "label": "text-cursor-3-plants3"},
+    {"host": "mei", "label": "text-cursor-3-counts3"}
+  ],
+  "rulings": [],
+  "informational": [
+    "No final-head workload count (coordinator #10828 accepted it): text-cursor-3-wlcount3 never started (queued, gone at the mei role release); shiki text-cursor-4-wlcount rc 1 because shiki has no ~/validation/build trees (wl_prep: no link command for sort); a start in the released mei:~/w/s4 was refused. Last count (7bde28964) passed; nightly wl_kits re-checks after landing (owe #481)",
+    "counts3 bench vs next 40740507d: 252 rows, 9 worse (wcsstr_hit/miss_64 +20.7/+15.9%, strtod_* +11.7%, memset_64k 35.0->37.4, memcpy_64k 88.3->90.7, wcsstr_*_4k +1.1-1.4%), 7 better (wcscmp_diff0_4000 40092->67, wcschr_tail4000 20082->42, wcslen_4000 20030->2357, wcstol_tail200 1282->271, re_mt4_* -18.9/-9.8%)",
+    "Tail fixed rows vs next in counts3: rand 83->88, random 74->81, qsort_8 970->980, strftime_Y 208->212 (fputc_mem 365->355); no changed file touches them; cause unproven (layout suspected)",
+    "Run 3's gate2 rc 143 (killed when the head moved), counts2 rc 124 and wlcount2 rc 2 (wl refused a role synced dirty) were on 37a261fb2; superseded by the *3 jobs on the clean 28c70d335 sync"
+  ],
+  "refused": [
+    "ssh mei \"setsid nohup ~/bin/jobrun text-cursor-4-wlcount2 count -- sh -c '. ~/.cargo/env; cd ~/w/s4 && bash validation/wl_count.sh --base 40740507d27fa62ad70a2947cb40b6eac69c1746 . <30 workloads>' </dev/null >/dev/null 2>&1 &\" (released role)"
+  ],
+  "impact": [
+    {"kind": "perf", "what": "wcschr tailcost T=0/4000 (next 68/24068)", "before": 24068, "after": 43, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "wcsspn tailcost T=4000 (next)", "before": 20126, "after": 77, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "wcscmp_diff0 tailcost T=4000 (next)", "before": 40059, "after": 78, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "wcscoll_C_diff0 tailcost T=4000 (next)", "before": 40093, "after": 99, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "wcstol tailcost T=4000 (next)", "before": 20278, "after": 286, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "strtok_r tailcost T=0 (next)", "before": 163, "after": 116, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "strsep tailcost T=0 (next)", "before": 132, "after": 99, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "wcscmp_diff0 tailcost T=0 vs next; fix-forward PERF-WIDE-CURSOR", "before": 59, "after": 78, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "wcstod tailcost T=0 vs next; fix-forward PERF-NUM-PARSE-CURSOR", "before": 268, "after": 415, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "bench strtod_c vs next; fix-forward PERF-NUM-PARSE-CURSOR", "before": 282.3, "after": 315.2, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "bench wcsstr_hit_64 vs next; fix-forward PERF-WIDE-CURSOR", "before": 305.5, "after": 368.8, "unit": "instr", "measured": true}
+  ]
+}

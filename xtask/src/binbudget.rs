@@ -1,6 +1,6 @@
 //! LAYOUT-BYTE-BUDGETS (owner ruling R2 of `plan/layout-budget-rethink.md`, D-X.136): the per-story gate on the
 //! start-up layout, in bytes and windows read from the link map of the static probe (`page_faults.c` linked as
-//! `crates/core/tests/hot_text_products.rs` links it). No program runs: the verdict is a function of the archive, the
+//! `crates/products/tests/image/hot_text_products.rs` links it). No program runs: the verdict is a function of the archive, the
 //! build's signatures (`hot-text.signatures`) and the probe's link.
 //!
 //! * **Bins.** Every window bin (`.text.sorted.h9<bin>...`, [`crate::bins::section`]) is measured from its first

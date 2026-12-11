@@ -14,6 +14,7 @@ use niji_kernel::sys::Sys;
 use niji_kernel::uapi::Timespec;
 use niji_rt::futex::{Clock, Scope};
 use niji_rt::pthread_sync::{self as ps, Barrier, Cond, Ctx, LockWait, Mutex, RwLock, Sem};
+use niji_rt::thread::mode::{Alone, Shared};
 
 struct T;
 
@@ -95,8 +96,8 @@ fn only_a_recursive_mutex_keeps_a_count() {
         for alone in [true, false] {
             let o = Obj::new(10);
             o.mutex().init(kind, 0);
-            let lock = || if alone { o.mutex().lock(&Alone, LockWait::Block) } else { o.mutex().lock(&T, LockWait::Block) };
-            let unlock = || if alone { o.mutex().unlock(&Alone) } else { o.mutex().unlock(&T) };
+            let lock = || if alone { o.mutex().lock_in(&T, Alone::assume(), LockWait::Block) } else { o.mutex().lock_in(&T, Shared, LockWait::Block) };
+            let unlock = || if alone { o.mutex().unlock_in(&T, Alone::assume()) } else { o.mutex().unlock_in(&T, Shared) };
             let rec = kind == ps::MUTEX_RECURSIVE;
             lock().unwrap();
             assert_eq!(o.w[1].load(SeqCst), u32::from(rec), "kind {kind} alone {alone}: held once");
@@ -113,29 +114,8 @@ fn only_a_recursive_mutex_keeps_a_count() {
     }
 }
 
-/// MUTEX-2: the context of a process's only thread (plain loads and stores on the fast paths).
-struct Alone;
-
-impl Ctx for Alone {
-    type S = CSys;
-    fn sys(&self) -> &CSys {
-        &CSys
-    }
-    fn tid(&self) -> u32 {
-        CSys.gettid() as u32
-    }
-    fn alone(&self) -> bool {
-        true
-    }
-    fn robust(&self) -> Option<&[AtomicUsize; 3]> {
-        None
-    }
-    fn links(&self, _: usize) -> Option<&[AtomicUsize]> {
-        None
-    }
-}
-
-/// One mutex operation, through the only thread's context (`true`) or the general one.
+/// One mutex operation in thread mode `Alone` (`true`: plain loads and stores on the fast paths;
+/// each object is touched by the test's thread only) or `Shared`.
 type Step<'a> = dyn Fn(&Obj, bool) -> Result<(), Errno> + 'a;
 
 #[test]
@@ -148,20 +128,20 @@ fn only_thread_paths_leave_the_words_the_atomic_paths_leave() {
         b.mutex().init(kind, 0);
         // The same sequence through both contexts: lock, try, relock, unlock twice, unlock.
         let steps: [&Step<'_>; 6] = [
-            &|o, al| if al { o.mutex().lock(&Alone, LockWait::Block) } else { o.mutex().lock(&T, LockWait::Block) },
-            &|o, al| if al { o.mutex().lock(&Alone, LockWait::Try) } else { o.mutex().lock(&T, LockWait::Try) },
+            &|o, al| if al { o.mutex().lock_in(&T, Alone::assume(), LockWait::Block) } else { o.mutex().lock_in(&T, Shared, LockWait::Block) },
+            &|o, al| if al { o.mutex().lock_in(&T, Alone::assume(), LockWait::Try) } else { o.mutex().lock_in(&T, Shared, LockWait::Try) },
             &|o, al| {
                 if kind == ps::MUTEX_NORMAL || kind == ps::MUTEX_ADAPTIVE {
                     Ok(()) // relocking would deadlock
                 } else if al {
-                    o.mutex().lock(&Alone, LockWait::Block)
+                    o.mutex().lock_in(&T, Alone::assume(), LockWait::Block)
                 } else {
-                    o.mutex().lock(&T, LockWait::Block)
+                    o.mutex().lock_in(&T, Shared, LockWait::Block)
                 }
             },
-            &|o, al| if al { o.mutex().unlock(&Alone) } else { o.mutex().unlock(&T) },
-            &|o, al| if al { o.mutex().unlock(&Alone) } else { o.mutex().unlock(&T) },
-            &|o, al| if al { o.mutex().unlock(&Alone) } else { o.mutex().unlock(&T) },
+            &|o, al| if al { o.mutex().unlock_in(&T, Alone::assume()) } else { o.mutex().unlock_in(&T, Shared) },
+            &|o, al| if al { o.mutex().unlock_in(&T, Alone::assume()) } else { o.mutex().unlock_in(&T, Shared) },
+            &|o, al| if al { o.mutex().unlock_in(&T, Alone::assume()) } else { o.mutex().unlock_in(&T, Shared) },
         ];
         for (i, s) in steps.iter().enumerate() {
             assert_eq!(s(&a, true), s(&b, false), "kind {kind} step {i}: result");
@@ -172,9 +152,9 @@ fn only_thread_paths_leave_the_words_the_atomic_paths_leave() {
     // A waiter mark (2) is released through the general path, which wakes.
     let m = Obj::new(10);
     m.mutex().init(ps::MUTEX_NORMAL, 0);
-    m.mutex().lock(&Alone, LockWait::Block).unwrap();
+    m.mutex().lock_in(&T, Alone::assume(), LockWait::Block).unwrap();
     m.w[0].store(2, SeqCst);
-    m.mutex().unlock(&Alone).unwrap();
+    m.mutex().unlock_in(&T, Alone::assume()).unwrap();
     assert_eq!(m.w[0].load(SeqCst), 0);
 }
 

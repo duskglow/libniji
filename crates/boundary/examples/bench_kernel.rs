@@ -59,7 +59,7 @@ fn main() {
         black_box(K.cpuid(0, 0));
     });
     let mut buf = [0u8; 64];
-    let fd = K.openat(niji_kernel::Fd::CWD, niji_kernel::KPathBuf::new(b"/dev/zero").unwrap().as_kstr(), 0, 0).unwrap();
+    let fd = K.openat(niji_kernel::Fd::CWD, niji_kernel::kpath!("/dev/zero"), 0, 0).unwrap();
     measure("read_dev_zero_64", || {
         black_box(K.read(fd, &mut buf).unwrap());
     });

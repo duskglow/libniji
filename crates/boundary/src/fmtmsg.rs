@@ -27,7 +27,6 @@ use niji::mem::TryVec;
 use niji::num::parse::{parse_i64, Dialect, Status};
 use niji::text::Encoding;
 use niji_kernel::fd::Fd;
-use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_WRONLY};
 use niji_legacy::stdio_compat as sc;
@@ -182,7 +181,7 @@ fn msgverb(value: &[u8]) -> u32 {
 fn sev_level_element(element: &[u8]) -> Option<(i32, &[u8])> {
     let (_keyword, rest) = split_once(element, b',')?;
     let (level, string) = split_once(rest, b',')?;
-    let parsed = parse_i64(level, 0, Dialect::C99);
+    let parsed = parse_i64(&mut niji::text::Known::new(level), 0, Dialect::C99);
     if !matches!(parsed.status, Status::Ok) || parsed.used != level.len() {
         return None;
     }
@@ -297,9 +296,7 @@ fn write_all(fd: Fd, mut data: &[u8]) -> bool {
 
 /// Write `m` to `/dev/console`: whether it all went.
 fn to_console(m: &Message<'_>) -> bool {
-    let Ok(path) = KStr::from_nul_terminated(b"/dev/console\0") else {
-        return false;
-    };
+    let path = niji_kernel::kpath!("/dev/console");
     let Ok(fd) = CSys.openat(Fd::CWD, path, O_WRONLY | O_NOCTTY | O_CLOEXEC, 0) else {
         return false;
     };
