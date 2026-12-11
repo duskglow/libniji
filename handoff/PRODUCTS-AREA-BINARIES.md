@@ -1,4 +1,4 @@
-# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-4 of 5, merged with next)
+# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-5 of 5)
 
 Branch `task/products-area-binaries` (from next f05720426). Leg 1 head: see the report json. Decision D-X.218.
 Backlog #169, owner ruling #10119 ("net faster"). The measured basis is PRODUCTS-ONE-BINARY -1/-2 (do not redo).
@@ -261,52 +261,62 @@ xtask files), `products-area-binaries-4-plants` (5/5 caught: resolution off, pac
 crate's tests the escalated gate does not run: 846 passed). Precheck GREEN. Not run: the same release run on a next tree (a cold full-profile
 build on a host at load ~40); cargo's lookup of a bare `--test` name is what the `timers_products` check shows.
 
-EXACT NEXT STEP: leg 5 (`runtime`, list below) from this head: `git fetch` and `git merge-tree` against origin/next
+Leg 4's next step (done in leg 5): leg 5 (`runtime`, list below) from this head: `git fetch` and `git merge-tree` against origin/next
 first. Before moving, grep the tests for `read_dir` over `crates/core/tests` (nscache_reach was the leg 3 case). Leg 5
 moves `timers_products` (the last `("niji", ..)` entry of `PASS2_PRODUCTS`), `aio_products` (the nextest priority
 filter `binary_id(niji-products::system) | binary(=aio_products)` in .config/nextest.toml and the system group's
 neighbour) and `failinject_products` (niji-boundary, not niji). Then the final net table with `counts5.sh` (this run's
 scratch, copied to shiki `~/work/PRODUCTS-AREA-BINARIES-3/`; add the runtime scenarios) and route the plants judge.
 
-## Leg 5 (PRODUCTS-AREA-BINARIES-5, branch `task/products-area-binaries-5`, IN PROGRESS: refreshed): the `runtime` area, 21 modules, ~3.4k lines
+## Leg 5 (done, PRODUCTS-AREA-BINARIES-5, branch `task/products-area-binaries-5`): the `runtime` area, 21 modules, ~3.4k lines
 
 aio, backtrace, crt, cxx_throw, deb_symbols, digits_dots, forced_unwind, gai_down, gai_queue, gmon, hostconf_diag,
 hostconf_env, iconv_codespace, legacy_default, libmvec, netaddr, ns_parse, sonames, thread_db, timers (`_products`,
-from niji) and failinject (from niji-boundary). Branch from next ddd83aeee (merge-tree: the branch was next). After
-this leg no `*_products` target is left outside niji-products. `read_dir` over crates/core/tests: only nscache_reach,
-which already reads the areas.
+from niji) and failinject (from niji-boundary). Branch from next ddd83aeee (merge-tree against next d96e9e3c0: clean).
+After this leg no `*_products` target is left outside niji-products. `read_dir` over crates/core/tests: only
+nscache_reach, which already reads the areas.
 
-Done (commits 24842795c, f3ba0c6a4, 6cef8a9c3):
+Done (commits 24842795c, f3ba0c6a4, 6cef8a9c3, f2c3ce846, a6f3ce487):
 * Move; support paths `../../../core/tests/support/`; libmvec's C source `../core/tests/c/libmvec_lanes.c`.
 * `AREAS` gains `runtime`; `PASS2_PRODUCTS`' timers entry is `(PACKAGE, "timers_products")`; nextest.toml: aio's
   priority term `(binary_id(niji-products::runtime) & test(/^aio_products::/))`, iconv_codespace's shard term likewise.
-* New test `products_area::the_nextest_config_names_live_test_binaries_and_area_modules`: every `binary(=x)` names a
-  crates/*/tests target and not a module, every `binary_id(niji-products::a)` an area, every module a test term names
-  is in the area before it (a stale aio term would silently drop its priority; nothing checked this).
+* Test `products_area::the_nextest_config_names_modules_in_their_areas`: every module a test term names is in the
+  area named before it on the line (the binary matches, the filter matches nothing, so nextest accepts it and the
+  override silently stops applying). A stale `binary(=x)` or `binary_id(x)` needs no check: plants
+  `aio-priority-stale` (plants-3) and `area-name-stale` (plants-4) showed nextest refuses the whole config on every
+  run ("operator didn't match any binary names" / "binary IDs"), so the first version's two other checks were
+  dropped (a6f3ce487, then the commit after it).
 * affected GATE-TIER-3b (`support_c_call`): area modules have no support directory (they name C files by full path),
   so since legs 1-4 a printf change did not reach area modules with C oracles. Fixed: the caller passes niji-products
   targets, and `support_c_call` follows a support file the target names by full path (`"crates/...c"`).
+* affected `support_namers` (f2c3ce846): a core oracle file only an area module names (aio_diff.c) fell back to
+  every niji target naming `oracle/` (31). When a target of another crate names the file (or a file naming it) by
+  path, the in-crate namers are the (possibly empty) set; the cross-crate rule selects the area module.
 * Doc, record and comment paths point at crates/products/tests/runtime/; D-X.218 has a leg 5 sentence.
+* The plants judge routing (open question below): dropped, the verdict is already right.
 
-EXACT NEXT STEP (one fix left, then the jobs):
-1. `affected::tests::direct_tier_maps_a_support_file_to_the_targets_naming_it` fails on 6cef8a9c3: a change to
-   `crates/core/tests/oracle/aio_diff.c` now selects every niji target naming `oracle` (31; "the test names the
-   directory `oracle`"), because no niji target names `aio_diff` any more and the in-crate rule
-   (`support_namers`, `select_files`) falls back to the directory. Fix: the fallback must not fire when a target of
-   another crate (an area module) names the file by full path (the cross-crate rule already selects
-   `(niji-products, aio_products)`). Check with `cargo xtask nextest -p xtask -E 'test(/direct_tier_maps_a_support/)'`.
-2. Then on the final head: gate (`cargo xtask affected --run`), plants `~/work/PRODUCTS-AREA-BINARIES-5/plants1.txt`
-   on shiki (5 plants; `products-area-binaries-5-plants` caught runtime-main-off and pass2-timers-niji, then stopped
-   because support-c-by-path-off's baseline test failed, the bug fixed in 6cef8a9c3), precheck, handback-check.
-3. Gate 1 also failed `aio_products::aio_equals_the_reference` once (workers/ENOSYS configuration, `aio_suspend` with a
-   SIGUSR1 handler at 100 ms: libniji `-1 EAGAIN` after the full 600 ms, reference `EINTR`; host load ~50). The C
-   program and libniji are unchanged by this move: check whether gate 2 repeats it; if it does, it is a libniji
-   finding (signal during the worker engine's suspend under load), INFORMATIONAL for this story, not caused by it.
+Jobs on the final code head c3168071a (shiki role sh5; later commits are handoff files only): `-gate-5` rc 0
+(direct tier, 21 suites, 3968 passed, conformance 10; aio_products selected and green; the two near-edge hot_text
+WARNs are next's; FULL: the train's for the xtask and nextest.toml files), `-plants-5` 5/5 caught (`plants4.txt`:
+runtime-main-off, pass2-timers-niji, module-wrong-area, support-c-by-path-off, namers-elsewhere-off), `-relstep-2`
+rc 0 (CI's release step as CI runs it, `relsim.sh` from leg 4: a sibling copy without target/, `NIJI_FULL_PROFILE=1
+cargo xtask so`, then `cargo xtask nextest --test hot_text_products`: 45 passed, 15 other image tests filtered),
+`-counts` (the net table below; measured the move commit 24842795c, later commits change xtask only).
 
-Jobs so far (shiki): `products-area-binaries-5-test` (stopped; first xtask run, found the 3 affected failures),
-`-gate` rc 1 (clippy collapsible_if, the 3 affected tests, the aio diff above), `-plants` exit 2 (2/2 caught before
-the baseline stop), `-test-3` rc 1 (4/5 fixed; item 1 above), `-gate-2`/`-plants-2` stopped (started on 6cef8a9c3
-before item 1 was seen), `-counts` rc 0 (below). Not done: the plants judge routing (open question below).
+Earlier (superseded): `-test` (stopped), `-gate` rc 1 (clippy collapsible_if, 3 affected tests, an aio diff),
+`-plants` rc 2 (baseline stop), `-test-3` rc 1 (the support_namers fallback), `-gate-2`/`-plants-2` stopped (old
+head), on f2c3ce846: `-test-4` rc 0 (`cargo xtask nextest -p xtask`, 891 passed), `-gate-3` rc 0 (21 suites, 3968
+passed; aio_products selected and green), `-plants-3` rc 0 (5 CAUGHT, aio-priority-stale caught by nextest's config
+check, which led to a6f3ce487); on a6f3ce487: `-gate-4` rc 0, `-plants-4` 6/6 (area-name-stale caught by nextest's
+config check, which led to c3168071a), `-relstep` stopped (superseded by the head change).
+
+The gate-1 aio diff (`aio_products::aio_equals_the_reference`, workers/ENOSYS configuration, `aio_suspend` with a
+SIGUSR1 handler at 100 ms: libniji `-1 EAGAIN` after the full 600 ms, reference `EINTR`, host load ~50) did not
+repeat in gate-3 or gate-4. The C program and libniji are unchanged by the move; reported INFORMATIONAL as a possible
+libniji finding under load (signal during the worker engine's suspend), not caused by this story.
+
+EXACT NEXT STEP: none in this series. The ops-side ci_gate_cmd change (above) is applied (ruling #10738); the
+release step resolves `--test hot_text_products` through `cargo xtask nextest` on this head as on next.
 
 ### Net of the series (job `products-area-binaries-5-counts`, shiki role sh5, `counts6.py` in shiki
 `~/work/PRODUCTS-AREA-BINARIES-5/`): before = the pre-series base f05720426 (73 products targets, opt-level 2),
@@ -347,7 +357,8 @@ Against the projection (row by row):
   by an area name, so it answers "may use products" (conservative: the plants tool rebuilds the products). Route it
   through `products_area` in leg 2 (`modules_of(area)`, any module `products`). Leg 4 note: the verdict is already
   right (every products module uses the products); routing only restores `reach::selected_tests_read`'s per-test
-  narrowing for a plant filtered to tests of a products module that read none, which is rare. Leg 5 or drop it.
+  narrowing for a plant filtered to tests of a products module that read none, which is rare. Leg 5:
+  dropped (no plant of the series needed the narrowing; the conservative verdict costs a products rebuild only).
 
 ## Next legs (one area each; keep next green at every push)
 
@@ -356,8 +367,7 @@ Against the projection (row by row):
 4. `image`: done (leg 4 above).
 5. `runtime` (aio, crt, cxx_throw, forced_unwind, backtrace, gmon, thread_db, libmvec, sonames, deb_symbols,
    legacy_default, timers, gai_*, hostconf_*, digits_dots, netaddr, ns_parse, iconv_codespace, failinject) and the
-   final before/after table on next with the warm gate wall time (brief step 3). Also route the plants judge
-   (`test_uses_products` / `test_target_dirs`) through `products_area` for an area name (still open, see above).
+   final before/after table: done (leg 5 above, the net table below); the plants judge routing dropped.
 
 ## Do not redo
 
