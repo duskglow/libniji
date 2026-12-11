@@ -10,7 +10,7 @@
     {"host": "shiki", "label": "layout-dyn-trace-3-counts2"}
   ],
   "rulings": [
-    {"item": "diff --version 103->104 and make --version 135->136 page faults on the merged tree (17 rows fewer, 4 equal; net -31 faults over 23 rows). pages.sh: the group region's text windows are equal (8 both sides); the cold text no trace runs spans one more 64 KiB window because the group grew about one window", "recommendation": "land; follow up with a --version-shaped dynamic probe (getopt_long, version output) so the code those rows share joins the group"}
+    {"item": "diff --version 103->104 and make --version 135->136 page faults on the merged tree (17 rows fewer, 4 equal; net -27 faults over 23 rows). pages.sh: the group region's text windows are equal (8 both sides); the cold text no trace runs spans one more 64 KiB window because the group grew about one window", "recommendation": "land; follow up with a --version-shaped dynamic probe (getopt_long, version output) so the code those rows share joins the group"}
   ],
   "informational": [
     "Coordinator ruling #10736 (merge origin/next) applied: pre-merge head ed6f6088f, merge af8eb7098 of next ec7e27b3f; the merge applied with no textual conflict, as the review predicted.",
