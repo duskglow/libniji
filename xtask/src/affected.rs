@@ -8052,8 +8052,9 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     #[test]
     fn csys_change_is_full() {
         let (_, s) = sel(&["csys/src/machine/x.S"]);
-        // FULL runs everything; the only targets named are the start-up layout tests (rule 9: csys is in libc.a).
-        assert!(!s.no_escalation() && s.tests.keys().all(|(k, t)| LAYOUT_TESTS.contains(&(k.as_str(), t.as_str()))), "{s:?}");
+        // FULL runs everything; the only targets named are the start-up layout tests and the image-wide tests (rule 9:
+        // csys is in libc.a).
+        assert!(!s.no_escalation() && s.tests.keys().all(|(k, t)| LAYOUT_TESTS.iter().chain(IMAGE_WIDE_TESTS).any(|x| *x == (k.as_str(), t.as_str()))), "{s:?}");
     }
 
     #[test]
