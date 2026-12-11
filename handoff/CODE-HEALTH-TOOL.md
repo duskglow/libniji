@@ -1,6 +1,6 @@
 # CODE-HEALTH-TOOL handoff
 
-Branch `task/code-health-tool`, code head 77e8e2938 (on next 1ff4cfa16). `cargo xtask health` (xtask/src/health.rs and
+Branch `task/code-health-tool`, code head f3b625bf6 (on next 1ff4cfa16). `cargo xtask health` (xtask/src/health.rs and
 health/{scan,copies,refs,comments,report,tests}.rs) measures the CODE-HEALTH-BASELINE signals per crate, plus the
 coordinator's comment signals (history narration, one-line comments restating the next line, comment blocks longer
 than their code). Options: `--list <signal>`, `--json F`, `--tsv F [--check]`, `--base <ref>` (git archive, no
@@ -12,6 +12,8 @@ checkout; per-crate deltas, then new/grown sites by fingerprint). Nothing is gat
   it. The old stripper read `b'"'` as a string start. In boundary/conv.rs, a `b'"'` at line 543 hid two `unsafe`
   sites from unsafe-audit. Their comments now say `UNSAFE(slice)` (comment-only; static green). Every audit using
   `strip` sees the corrected text.
+- health takes the walker and stripper as `health::Tools` from `main.rs::health_tools()` (as arch does): the
+  audit modules stay leaves (`affected::tests::audit_modules_are_leaves`).
 - Test code is decided by declaration (`#[cfg(test)] mod x;` with `#[path]`, inline `#[cfg(test)]`/`#[test]` items,
   `#![cfg(test)]`), not by file name. Calls from inline tests count as test uses.
 - The C layer is `csys/src` (area `csys`, in the library total). The prototype did not scan it.
@@ -32,10 +34,17 @@ checkout; per-crate deltas, then new/grown sites by fingerprint). Nothing is gat
 | unreferenced / test-only | 25 / 168 | 16 / 198 | Calls from inline tests are test uses; `#[path]` test files |
 | history comment lines | 1 474 | 1 624 | Different matcher (story-id and date rules ported, not regex-identical); reported only |
 
-## Cost (job `code-health-tool-counts`, kanon, 3 runs, `perf stat -e instructions:u`, via `cargo xtask`)
+## Cost (job `code-health-tool-counts2`, kanon, 3 runs, `perf stat -e instructions:u`, via `cargo xtask`)
 
-`cargo xtask health --json --tsv`: 7 788 530 562 / 7 789 942 156 / 7 791 965 826. `cargo xtask unsafe-audit`:
-9 164 097 394 / 9 164 097 682 / 9 164 097 517. Ratio 0.85 (target under 3). Both include cargo's start-up.
+`cargo xtask health --json --tsv`: 7 775 115 014 / 7 781 110 081 / 7 777 812 369. `cargo xtask unsafe-audit`:
+9 164 142 648 / 9 164 139 445 / 9 164 144 077. Ratio 0.85 (target under 3). Both include cargo's start-up.
+
+## Jobs on f3b625bf6 (kanon)
+
+Plants `code-health-tool-plants3`: 8 of 8 CAUGHT. Gate `code-health-tool-gate2` (direct tier, 225 targets because of
+the conv.rs comment lines). Superseded: `code-health-tool-gate` (77e8e2938) red on `audit_modules_are_leaves` (fixed
+in f3b625bf6) and on products tests that need `unshare -r`, which fails on kanon outside any job (uid_map EPERM;
+flag #10556). `code-health-tool-plants` was refused (plant line syntax), `plants2` and `counts` ran on 77e8e2938.
 
 ## Precision (top 10 sites per gated signal, library and xtask)
 

@@ -1,16 +1,17 @@
 {"task": "CODE-HEALTH-TOOL", "model": "opus",
  "result": "cargo xtask health measures the code-health signals per crate (plus the coordinator's comment signals) at 0.85x unsafe-audit's instructions; the shared stripper's char-literal fix exposed two unaudited unsafe sites in conv.rs, now annotated",
- "branch": "task/code-health-tool", "head": "77e8e2938",
- "jobs": [{"host": "kanon", "label": "code-health-tool-gate"}, {"host": "kanon", "label": "code-health-tool-plants2"}, {"host": "kanon", "label": "code-health-tool-counts"}],
+ "branch": "task/code-health-tool", "head": "f3b625bf6",
+ "jobs": [{"host": "kanon", "label": "code-health-tool-gate2"}, {"host": "kanon", "label": "code-health-tool-plants3"}, {"host": "kanon", "label": "code-health-tool-counts2"}],
  "rulings": [],
  "informational": [
    "policy::strip read b'\"' as a string start: a b'\"' at boundary/conv.rs:543 hid two unsafe sites (copy_at) from unsafe-audit; fixed in the shared stripper, the sites now carry UNSAFE(slice) comments (comment-only change)",
    "docs/plans/CODE-HEALTH-BASELINE.md and measure.py are only on unmerged task/code-health-baseline (flag #10513)",
+   "kanon: unshare -r -m true fails outside any job (uid_map EPERM); it reds products tests langpack_equals_the_reference and s17_2_c_1..3 (flag #10556); not caused by this branch (library change is two in-place comment lines)",
    "renamed-copy library total 1 511 vs prototype 1 543 (ld/elf.rs 32 self-copy lines) and shortcut pairs 14 vs 15: not traced"
  ],
  "refused": [],
  "impact": [
-   {"kind": "tooling", "what": "cargo xtask health: instructions per run vs unsafe-audit (target under 3x)", "before": 9164097517, "after": 7789942156, "unit": "instr (unsafe-audit vs health)", "measured": true},
+   {"kind": "tooling", "what": "cargo xtask health: instructions per run vs unsafe-audit (target under 3x)", "before": 9164142648, "after": 7777812369, "unit": "instr (unsafe-audit vs health)", "measured": true},
    {"kind": "coverage", "what": "plants on health thresholds, test-module rule, generated callers, stripper char literals", "before": 0, "after": 8, "unit": "plants caught", "measured": true},
    {"kind": "correctness", "what": "unsafe-audit now sees code after a b'\"' literal (2 sites in conv.rs were hidden)", "before": null, "after": 2, "unit": "sites newly audited", "measured": true}
  ],
