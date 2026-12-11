@@ -36,7 +36,8 @@
 //!    generated view (`path = "..."` in `records/views.toml`, `crates/math/KERNELS.md`, `docs/codemap/symbols.tsv`,
 //!    `validation/code-health.tsv`) that differs from the merge base is a NOTE here, since the dispatcher restores it
 //!    at hand-back (CI's rule itself stays red). The note names the file, the exact `git checkout <merge-base> --
-//!    <file>` command and what to edit.
+//!    <file>` command and what to edit instead: a records view's records, fragments or prose, or for the other three
+//!    files the code they are rendered from.
 //!    `slice-contract` (plan/headers.md 4.1): a header slice story (`SL-HEADERS-*`, `--story` or the role's `.synced`)
 //!    whose branch changes the shared header generator (`xtask/src/headers.rs`, `xtask/src/headers/*.rs` outside
 //!    `slices/`, `spec/tools/header_check.py`) is red, with a `RULING NEEDED:` line naming the files. A file that an
@@ -736,11 +737,12 @@ pub(crate) fn slice_contract_problems(story: &str, c: &Changes, rulings: &[Gener
 
 /// What a story edits instead of the train-owned view `f`: what the train renders it from. A view of
 /// `records/views.toml` (`views`, from [`records::load_views`]; `None` when it does not load) names its records, its
-/// fragments or its section files, and its head/tail prose; the other two are rendered from code.
+/// fragments or its section files, and its head/tail prose; the other three are rendered from code.
 pub(crate) fn train_owned_source(views: Option<&[View]>, f: &str) -> String {
     match f {
         "crates/math/KERNELS.md" => return "the doc comments of the crates/math/src/fast* kernels (`cargo xtask kernel-index` renders it out of tree)".into(),
         "docs/codemap/symbols.tsv" => return "the code and spec it maps (`cargo xtask codemap` renders it out of tree)".into(),
+        "validation/code-health.tsv" => return "the code it measures (`cargo xtask health --tsv <file>` renders it; the train regenerates it at each landing)".into(),
         _ => {}
     }
     let Some(v) = views.and_then(|vs| vs.iter().find(|v| v.path == f)) else {
@@ -1295,9 +1297,11 @@ mod tests {
             merge_base: Some("0123abcd".into()),
             ..Changes::default()
         };
-        let v = train_owned_verdict(&tmp, &changes(&[h, "crates/math/KERNELS.md", diffs, "xtask/src/main.rs"], &[diffs]));
+        let health = "validation/code-health.tsv";
+        let v = train_owned_verdict(&tmp, &changes(&[h, "crates/math/KERNELS.md", diffs, "xtask/src/main.rs", health], &[diffs]));
         assert_eq!(v.level, Level::Note, "a changed view is a note, never red: {:?}", v.lines);
-        assert_eq!(v.lines.len(), 2, "one note per changed view; a restored one is not named: {:?}", v.lines);
+        assert_eq!(v.lines.len(), 3, "one note per changed view; a restored one is not named: {:?}", v.lines);
+        assert!(v.lines[2].contains(&format!("`git checkout 0123abcd -- {health}`")) && v.lines[2].ends_with("edit the code it measures (`cargo xtask health --tsv <file>` renders it; the train regenerates it at each landing)"), "{:?}", v.lines);
         let l = &v.lines[0];
         assert!(l.contains(&format!("`git checkout 0123abcd -- {h}`; to change it, edit its decision records in records/decisions/ (view h;")), "{l}");
         assert!(l.contains("`ops reserve --story <story> <D-H or D-T>`, then `cargo xtask records new decision <id>`)"), "{l}");

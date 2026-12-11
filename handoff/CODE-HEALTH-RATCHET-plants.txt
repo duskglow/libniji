@@ -11,3 +11,5 @@ fresh-row | xtask/src/health/ratchet.rs | lit:rows.iter().filter(|r| !old.contai
 rare-calls | xtask/src/health/ratchet.rs | lit:was.is_some_and(|w| w >= v) ==> was.is_some_and(|w| w + 1 >= v) | cargo test -p xtask --bin xtask -- health:: | msg:ratchet_names_each_wrong_way_and_a_fresh_row_accepts_it \.\.\. FAILED
 # A row with three fields accepted.
 row-fields | xtask/src/health/ratchet.rs | lit:if f.len() != 4 || ==> if f.len() < 3 || | cargo test -p xtask --bin xtask -- health:: | msg:accepted_rows_need_four_fields_and_a_gated_signal \.\.\. FAILED
+# The train-owned note for validation/code-health.tsv falls back to "its records under records/" (its arm removed).
+health-tsv-source | xtask/src/precheck.rs | lit:"validation/code-health.tsv" => return ==> "validation/code-health.tsv.removed" => return | cargo test -p xtask --bin xtask -- train_owned_view_change | msg:train_owned_view_change_is_a_note_with_the_restore_command \.\.\. FAILED
