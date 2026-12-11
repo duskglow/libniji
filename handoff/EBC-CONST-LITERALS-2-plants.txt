@@ -1,0 +1,8 @@
+# EBC-CONST-LITERALS-2 plants: run with `cargo xtask plants handoff/EBC-CONST-LITERALS-2-plants.txt --dir <new RAM dir>`.
+# A constant handed back to the run-time constructor (the waste lint refuses it), the lint's constant, wrapped-call and
+# run-time `KStr::lit` matchers, and the kpath doctest tied to the constant-evaluation error (E0080), not any error.
+revert-const | crates/core/src/term.rs | lit:sys.openat(Fd::CWD, PTMX, flags, 0) ==> sys.openat(Fd::CWD, KStr::from_nul_terminated(PTMX_BYTES)?, flags, 0) | cargo xtask measure-sites | msg:term\.rs:[0-9]+: `from_nul_terminated` on a literal or constant
+matcher-const | xtask/src/waste.rs | lit:&& after.starts_with([')', ',', '[']) ==> && false | cargo test -p xtask --bin xtask waste::literal_tests | msg:a_constant_handed_to_a_run_time_constructor_is_found.*(FAILED|panicked)
+matcher-wrap | xtask/src/waste.rs | lit:Some(next) if line.trim_end().ends_with('(') => ==> Some(next) if false => | cargo test -p xtask --bin xtask waste::literal_tests | msg:a_literal_handed_to_a_run_time_constructor_is_found.*(FAILED|panicked)
+matcher-runtime-lit | xtask/src/waste.rs | lit:!l.starts_with("//") && l.match_indices("KStr::lit(").any(|(i, _)| !in_const(l.get(..i).unwrap_or(""))) ==> false | cargo test -p xtask --bin xtask waste::literal_tests | msg:a_run_time_lit_call_is_found_and_a_const_one_passes.*(FAILED|panicked)
+doctest-cause | crates/kernel/src/path.rs | lit:const { $crate::KStr::lit(::core::concat!($s, "\0").as_bytes()) } ==> const { $crate::KStr::lit_gone(::core::concat!($s, "\0").as_bytes()) } | cargo test --doc -p niji-kernel kpath | msg:FAILED

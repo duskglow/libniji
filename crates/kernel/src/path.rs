@@ -6,11 +6,12 @@
 
 use crate::errno::{Errno, KResult};
 
-/// A [`KStr`] for a string literal, built when the program is: `kpath!("/proc/loadavg")` appends
-/// the terminator and evaluates [`KStr::lit`] as a constant, so a literal holding a NUL fails the
-/// build and the call costs nothing at run time (no scan, no error arm).
+/// A [`KStr`] for a string literal (a path or any other kernel string, such as a `memfd` name),
+/// built when the program is: `kpath!("/proc/loadavg")` appends the terminator and evaluates
+/// [`KStr::lit`] as a constant, so a literal holding a NUL fails the build (a constant evaluation
+/// error, E0080) and the call costs nothing at run time (no scan, no error arm).
 ///
-/// ```compile_fail
+/// ```compile_fail,E0080
 /// let _ = niji_kernel::kpath!("/proc/a\0b");
 /// ```
 #[macro_export]
@@ -63,8 +64,8 @@ impl core::fmt::Debug for KStr<'_> {
 impl<'a> KStr<'a> {
     /// A literal, checked when the program is built: `bytes` ends with its only NUL, or the
     /// constant evaluation fails and so does the build. Call it in a constant context (the
-    /// [`kpath!`](crate::kpath) macro does). A literal handed to
-    /// [`from_nul_terminated`](Self::from_nul_terminated) instead is refused by
+    /// [`kpath!`](crate::kpath) macro does). A run-time call, and a literal or constant handed to
+    /// [`from_nul_terminated`](Self::from_nul_terminated) instead, are refused by
     /// `cargo xtask static` (step `measure-sites`, `xtask/src/waste.rs`).
     pub const fn lit(bytes: &'static [u8]) -> KStr<'static> {
         assert!(matches!(bytes.last(), Some(0)), "KStr::lit: the literal needs its terminator");
