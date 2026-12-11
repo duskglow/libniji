@@ -423,7 +423,6 @@ pub extern "C" fn daemon(nochdir: c_int, noclose: c_int) -> c_int {
 
 export! { "NIJI_PRIVATE";
 pub extern "C" fn niji_prctl5(option: c_int, a2: c_ulong, a3: c_ulong, a4: c_ulong, a5: c_ulong) -> c_int {
-    crate::heap::before_filter(crate::nr::PRCTL, i64::from(option), i64::try_from(a2).unwrap_or(-1));
     // The result is an `int` (prctl(2)): a wider value is truncated as the C prototype does.
     ret::signed(raw::prctl(option, [a2, a3, a4, a5]).map(|v| i64::from(i32::from_ne_bytes(u32::try_from(v & 0xffff_ffff).unwrap_or(0).to_ne_bytes()))))
 }}

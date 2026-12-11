@@ -297,9 +297,6 @@ delete_module	delete_module	system	ci
 vhangup	vhangup	system	-
 personality	personality	system	i
 prctl	prctl	system	iiiii
-# Its number only: `syscall(SYS_seccomp, ...)` installing a filter asks the heap's deferred
-# questions first (D-3.35). libniji exports no `seccomp`.
-seccomp	seccomp	system	iic
 unshare	unshare	system	i
 setns	setns	system	ii
 ptrace	ptrace	system	iiii

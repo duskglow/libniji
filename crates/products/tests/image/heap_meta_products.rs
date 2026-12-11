@@ -680,8 +680,8 @@ fn the_heap_grows_under_the_openssh_preauth_filter() {
     // list. The program warms the heap, installs a filter of that shape, and then grows the heap
     // every way it grows (segments in place and new, large, aligned, zeroed and resized blocks):
     // every allocation must succeed and nothing may be killed. "sshd-first" installs the filter
-    // before the first allocation (the address-space limit is read at start-up, the allowed nodes
-    // when the filter is installed, D-3.35); "sshd-threads" narrows only `mmap`'s flags
+    // before the first allocation (the heap's first-use questions, the address-space limit and
+    // the allowed nodes, are answered from start-up); "sshd-threads" narrows only `mmap`'s flags
     // and creates a thread that allocates (its stack and its cache are mapped under the filter).
     // Probed: the same program linked against the host's glibc 2.39 passes "sshd" and
     // "sshd-first"; in "sshd-threads" its `pthread_create` fails (exit 17: its stack mapping asks

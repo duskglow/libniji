@@ -2,7 +2,6 @@
 # sandbox tier (crates/products/tests/image/sandbox_products.rs) gives these the profile's own answer (EPERM), so their
 # fallbacks run; any other call outside the profile kills the program.
 #
-# get_mempolicy(MPOL_F_MEMS_ALLOWED): the heap's NUMA question, once per process, on its first slow path
-# (D-3.35; never at start-up: sandbox_products' docker_default_profile_start_makes_no_known_call). Docker
+# get_mempolicy(MPOL_F_MEMS_ALLOWED): the heap's NUMA question, once per process at start-up (D-3.27). Docker
 # grants it only with CAP_SYS_NICE. EPERM is answered as one node (D-3.20): no node affinity, results unchanged.
 expect get_mempolicy

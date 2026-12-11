@@ -132,7 +132,12 @@ impl Pages for KernelPages {
         node_hint()
     }
     fn allowed_nodes(&self) -> usize {
-        allowed_nodes()
+        // The answer read at start-up (D-3.27); asked here only in a process libniji's start
+        // code did not start (the heap asks once per process, D-3.20).
+        match NODES.load(Relaxed) {
+            0 => ask_nodes(),
+            n => n,
+        }
     }
     fn cache_slot(&self) -> Option<&AtomicUsize> {
         crate::thread::heap_cache_slot()
@@ -279,9 +284,9 @@ fn map_plain(err: Errno, hint: usize, len: usize, prot: u32, extra: u32) -> Opti
 /// paths it takes under any limit.
 static AS_LIMIT: AtomicUsize = AtomicUsize::new(0);
 
-/// Whether the process may allocate on more than one NUMA node (D-3.20 as amended by D-3.35): 1
-/// for one, above 1 for several ([`raw::allowed_node_count`] stops at 2); 0 until asked, on the
-/// heap's first slow path or before the process installs a seccomp filter ([`allowed_nodes`]).
+/// Whether the process may allocate on more than one NUMA node (D-3.20 as amended by D-3.27): 1
+/// for one, above 1 for several ([`raw::allowed_node_count`] stops at 2); 0 until read at
+/// start-up ([`read_at_start`]), for the reason [`AS_LIMIT`] gives (`get_mempolicy`).
 static NODES: AtomicUsize = AtomicUsize::new(0);
 
 /// `RLIMIT_AS` (9) in [`AS_LIMIT`]'s form; a refusal is no limit, as `RLIM_INFINITY` is.
@@ -305,37 +310,11 @@ fn ask_nodes() -> usize {
 }
 
 /// At process start (`crate::runtime`), before any code of the program runs and so before it can
-/// install a filter: the address-space limit, a call a sandbox does not expect of an allocator (D-3.27).
+/// install a filter: the two answers the heap needs from calls a sandbox does not expect of an
+/// allocator (D-3.27).
 pub(crate) fn read_at_start() {
     AS_LIMIT.store(ask_address_limit(), Relaxed);
-}
-
-/// The allowed-node answer, asked once (D-3.35): a program that never takes a heap slow path or
-/// installs a filter never makes the call. Racing first calls ask the same set and store the same answer.
-pub(crate) fn allowed_nodes() -> usize {
-    match NODES.load(Relaxed) {
-        0 => ask_nodes_once(),
-        n => n,
-    }
-}
-
-#[cold]
-#[inline(never)]
-fn ask_nodes_once() -> usize {
-    let n = ask_nodes();
-    NODES.store(n, Relaxed);
-    n
-}
-
-/// The process is about to install a seccomp filter through libniji (`prctl(PR_SET_SECCOMP,
-/// SECCOMP_MODE_FILTER)`, `syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER)`, or `SYS_prctl` so):
-/// ask the deferred node question while the filter cannot refuse it (D-3.35).
-pub(crate) fn before_filter(nr: i64, op: i64, mode: i64) {
-    // PR_SET_SECCOMP (22) with SECCOMP_MODE_FILTER (2); SECCOMP_SET_MODE_FILTER (1).
-    let filter = (nr == crate::nr::PRCTL && op == 22 && mode == 2) || (nr == crate::nr::SECCOMP && op == 1);
-    if filter {
-        let _ = allowed_nodes();
-    }
+    NODES.store(ask_nodes(), Relaxed);
 }
 
 /// The process set its own `RLIMIT_AS` soft limit to `cur` through libniji (`setrlimit`,

@@ -298,7 +298,6 @@ pub extern "C" fn getdtablesize() -> c_int {
 
 export! { "NIJI_PRIVATE";
 pub extern "C" fn niji_syscall7(nr: c_long, a: c_long, b: c_long, c: c_long, d: c_long, e: c_long, f: c_long) -> c_long {
-    crate::heap::before_filter(nr, a, b);
     ret::long(raw::syscall(nr, [a, b, c, d, e, f]))
 }}
 
