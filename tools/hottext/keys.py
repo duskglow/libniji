@@ -242,6 +242,17 @@ def key(name):
     return name
 
 
+def stable(name):
+    """Whether `name` (a raw symbol name) has a build-stable key. A compiler-numbered constant (`anon.<hash>.<n>`,
+    `.L<...>`) has none, nor has a split proxy named by section index (`__niji_split.<section>.<offset>`, D-X.242),
+    nor the split alias of a constant (`__niji_split.anon.<hash>.<n>`): judged after the alias prefix drops."""
+    if name.startswith(SPLIT):
+        name = name[len(SPLIT):]
+        if name[:1].isdigit():
+            return False
+    return not name.startswith(("anon.", ".L"))
+
+
 SORTED = re.compile(r"^sorted\.h[0-9]+\.(.+)$")
 COLD_PREFIX, COLD_SUFFIX = "niji_cold.", ".niji_cold"
 
