@@ -1,0 +1,50 @@
+# RESTRICTED-ENV: server seccomp profiles as a standing test setting
+
+Branch `task/restricted-env` (from `next` at ad645802e). Role keke:~/w/r5 (EPYC 7551, Linux 6.8, host glibc 2.39).
+Report: `handoff/reports/RESTRICTED-ENV.json`. Decision: D-X.240 (records/decisions/D-X/D-X.240.toml).
+
+## What is in the branch
+
+- `tools/sandbox/seccomp_run.c`: unprivileged launcher (no_new_privs + seccomp). Modes `real` (the profile's
+  action), `kill` (SIGSYS for any call outside, except `expect`ed calls, which get the profile's action), `log` /
+  `log-errno` (seccomp user notification; one report line per call, program and calling object+file offset).
+  Call numbers from the kernel UAPI (`cc -dM -E -include asm/unistd.h`). `--profile` is repeatable.
+- Profiles (data, `tools/sandbox/profiles/`): `docker-default.txt` (written by `docker_profile.py` from moby
+  `profiles/seccomp/default.json`, Debian trixie golang-github-docker-docker-dev 26.1.5, fetched from the local
+  mirror with `pkgsrc_root.sh` + hook; default container capabilities, x86_64; argument tests dropped = more
+  permissive), `systemd-system-service.txt` (`systemd_profile.py` over `systemd-analyze syscall-filter`, systemd
+  255), `docker-default.expected` (known calls with cause and decision).
+- `conformance/run.sh`: `CONF_SANDBOX` prefix for every run (static; dynamic on reference and libniji).
+- Standing tier `crates/core/tests/sandbox_products.rs` (no section: every libc change selects it): 18 static + 5
+  dynamic conformance programs under both profiles in kill mode; on failure reruns in log mode and names the calls.
+
+## Inventory (job restricted-env-inventory, log mode; the whole conformance suite, 167 programs; every workload of
+## validation/wl_workloads.sh on the static and dynamic kits of 1ff4cfa16 and the glibc kit)
+
+| profile | call | made by | stock (reference dyn runs, glibc kit) | decision |
+|---|---|---|---|---|
+| Docker | `get_mempolicy(MPOL_F_MEMS_ALLOWED)` | libniji start-up, every process, static and dynamic (heap `read_at_start`, D-3.27) | not made | EPERM answered as one node (D-3.20): clean, results unchanged. Listed in `docker-default.expected`; the tier runs the EPERM path at every start. Keep vs avoid: RULING NEEDED |
+| Docker | `unshare` | util-linux `unshare` (RUN-WRAP of s25_mqueue and the s17 tests) | same | the wrapper's call; not ours |
+| systemd | `ptrace` | 4 programs' own instruction counters (s04_classed_memset, s06_mbrtowc_quick_ceiling, s18_exec, s22_cancel_fast) | n/a | the program's call |
+| systemd | `mincore` | s03_keep_empty_tunable's own probe | n/a | the program's call |
+| both | 7 FAILs (s01_secure, s03_mtrace_secure, s23_tz_secure, s17_setxid*, s17_initgroups) | set-ID exec / newuidmap under no_new_privs | same | harness limit; not in the tier |
+
+Kits under systemd's set: nothing outside, all three kits. Under Docker's: only `get_mempolicy` (static, dyn).
+Premise check: `prlimit64(RLIMIT_STACK)` left pthread_create in D-22.31 (now at start-up); `uname` and `prlimit64`
+are in both profiles, so neither shows here (they matter under narrower lists: chrony `-F 1`, sshd preauth).
+
+## Open (follow-up briefs)
+
+1. RULING NEEDED `get_mempolicy` in containers: keep (1 call per start, EPERM = one node, NUMA placement lost in a
+   default Docker container on a multi-node host) or avoid it (e.g. Mems_allowed from /proc/self/status: 3 calls,
+   all in both profiles; start-up cost unmeasured). Recommend keep; it is already proven clean every gate.
+2. Narrow profiles: OpenSSH preauth sandbox and chrony `-F 1` as profiles (premise's uname/prlimit64 cases).
+3. Kits nightly: run the inventory over the kits (the job script is keke:~/work/RESTRICTED-ENV/inventory.sh +
+   analyze.py, lab paths, not in the tree).
+4. `crates/core/tests/oracle/enosys_trap.c` could become a profile for seccomp_run (one launcher).
+5. Stock comparison used the host glibc 2.39 (no 2.41 root found on keke).
+
+## Not to redo
+
+The Docker JSON fetch (keke:/dev/shm/claude/RESTRICTED-ENV/profiles2/src/), the inventory
+(keke:/dev/shm/claude/RESTRICTED-ENV/inv1/summary.txt).
