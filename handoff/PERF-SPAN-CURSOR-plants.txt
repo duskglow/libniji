@@ -4,3 +4,9 @@ span-absent | crates/boundary/src/posix/s04_strings.rs | lit:ByteSet::read(&mut 
 versions-integral-longer | crates/core/src/text/source.rs | lit:(true, false) => return Ordering::Greater, ==> (true, false) => return Ordering::Less, | cargo test -p niji --test s04_strings_clauses s4_3_c_6 | msg:s4_3_c_6.*(FAILED|panicked)
 versions-fraction-zeros | crates/core/src/text/source.rs | lit:(false, true) => return Ordering::Greater, ==> (false, true) => return Ordering::Less, | cargo test -p niji --test s04_strings_clauses s4_3_c_6 | msg:s4_3_c_6.*(FAILED|panicked)
 versionsort-cursor | crates/boundary/src/posix/s13_filesystem.rs | perl:s/(fn versionsort\(.*?)compare_versions\(&mut x, &mut y\)/$1compare_versions(&mut y, &mut x)/s | cargo test -p niji --test s13_filesystem_clauses s13_3_c_1 | msg:s13_3_c_1.*(FAILED|panicked)
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# span-set-cursor: CAUGHT, caught by s04_strings_symbols sym_strspn
+# span-absent: CAUGHT, caught by s04_strings_symbols sym_strcspn
+# versions-integral-longer: CAUGHT, caught by s04_strings_clauses s4_3_c_6
+# versions-fraction-zeros: CAUGHT, caught by s04_strings_clauses s4_3_c_6
+# versionsort-cursor: CAUGHT, caught by s13_filesystem_clauses s13_3_c_1
