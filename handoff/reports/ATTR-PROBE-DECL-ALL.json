@@ -63,7 +63,7 @@
    "measured": true
   },
   {
-   "kind": "cost",
+   "kind": "tooling",
    "what": "s19 column test probe CPU (user+sys), shiki",
    "before": 162.0,
    "after": 144.4,
