@@ -1,0 +1,26 @@
+{
+  "task": "ALLOC-TOKEN-BOUNDARY",
+  "result": "The allocation token is no longer ambient in boundary: private heap contexts, every allocating heap function takes the caller's token, heap::grant() only in entries that may allocate and listed thread/first-use sites (alloc-grant); fork child, async-signal-safe entries and the loader cannot allocate through the heap (compile error); aio close path no longer starts a notification thread; cap.rs and D-22.38 state the guarantee and the two remaining bypasses",
+  "branch": "task/alloc-token-boundary",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "alloc-token-boundary-gate"},
+    {"host": "shiki", "label": "alloc-token-boundary-plants"},
+    {"host": "shiki", "label": "alloc-token-boundary-counts-base"},
+    {"host": "shiki", "label": "alloc-token-boundary-counts-head"},
+    {"host": "shiki", "label": "alloc-token-boundary-counts-head2"},
+    {"host": "shiki", "label": "alloc-token-boundary-startup"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Two paths still allocate without a token and are not statically barred in fork-child / signal / loader contexts: the Rust global allocator (Vec/Box/String/TryVec/TryBox) and caller_alloc::{malloc,calloc,realloc} (C malloc symbol, replaceable). Stated in cap.rs and D-22.38; a follow-up could route boundary's global-allocator users through token-taking collections.",
+    "Process bench rows (fork_exit_wait, vfork_exit_wait, posix_spawn_*) include kernel work and move several percent run to run in both directions, glibc's column included; see the handoff for the numbers."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "close/dup2/close_range/closefrom no longer start a SIGEV_THREAD notification thread (heap allocation) from an async-signal-safe entry; the timers' helper starts it", "before": null, "after": null, "unit": null, "measured": false},
+    {"kind": "coverage", "what": "allocation in a fork child path, an async-signal-safe entry or the loader is a compile error / alloc-grant red (7 plants caught)", "before": 0, "after": 7, "unit": "plants", "measured": true},
+    {"kind": "perf", "what": "startup_instr_c (static libniji instr)", "before": 2106, "after": 2106, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "malloc_free_64 instr/op", "before": 121.2, "after": 121.2, "unit": "instr", "measured": true}
+  ]
+}

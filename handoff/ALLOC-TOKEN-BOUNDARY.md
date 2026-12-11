@@ -1,6 +1,6 @@
-# ALLOC-TOKEN-BOUNDARY: handoff (leg 1)
+# ALLOC-TOKEN-BOUNDARY: handoff (leg 2)
 
-Branch `task/alloc-token-boundary`, head: the WIP commit "WIP: Pass the allocation token through boundary".
+Branch `task/alloc-token-boundary`, code head 7f974248b (later commits: handoff only).
 Role: the story's admitted role (see `ops log ALLOC-TOKEN-BOUNDARY`). State: library and tests compile
 (`cargo check -p niji-boundary --lib --tests`, default features and `export,runtime`); `cargo xtask alloc-grant`
 passes (91 grants). Not yet run: clippy, full static, gate, plants, counts.
@@ -48,16 +48,27 @@ in boundary, about 200 lines: argp, printf, resolv, ...; `GlobalAlloc` takes no 
 calloc,realloc}` (95 uses; they call the C symbol `malloc`, so they can reach a replacement allocator). Not covered
 statically in the no-allocate contexts; the run-time as_safety test still covers the signal-safe entries.
 
-## Exact next steps
+## Done (do not redo)
 
-1. `cargo xtask clippy` and `cargo xtask static` on the role; fix (import order of the inserted
-   `use niji_rt::cap::Alloc;` lines, unused imports).
-2. Docs: cap.rs module text and D-22.38 (plan/07-decisions/s22-threads.md) state the guarantee as above, with the
-   two bypasses; heap.rs comments are current. Release note not needed (no user-visible change) unless the aio
-   close deferral counts: add `docs/release-notes.d/ALLOC-TOKEN-BOUNDARY.md` if the gate's release-notes check asks.
-3. Plants file in `~/work/ALLOC-TOKEN-BOUNDARY/plants.txt` on the role (format: docs/plants.md):
-   fork child (`fn child_reset() {` + `let _ = crate::heap::alloc_words(1);`, cmd `cargo check -p niji-boundary
-   --lib`, msg:E0061); async-signal-safe entry (same in the `close` export body, s11_lowio.rs); a grant in `close`'s
-   body and in `child_reset` (cmd `cargo xtask alloc-grant`, msg:async-signal-safe / not an entry's body).
-4. Commit (squash-free: a new commit on top), push, gate (`cargo xtask affected --run`), plants, counts
-   (start-up, heap bench rows, fork row: before = origin/next, after = head; ZST tokens should be identical).
+- Leg 1: token plumbing and the alloc-grant check (956a0ae58).
+- Leg 2: clippy fix (caller_alloc reallocarray, export build), cap.rs module text and D-22.38 state the guarantee
+  and the two bypasses (7f974248b); cargo xtask clippy and static clean on the role. Plants file on the role at
+  ~/work/ALLOC-TOKEN-BOUNDARY/plants.txt (7 plants: fork child and close allocate without a token (E0061), fork
+  child reaches the context (E0603), a grant in close, fork, child_reset and the aio close path (alloc-grant)).
+- Counts: before = a copy of origin/next 280349348 in RAM on the role host (base/), after = the role; script
+  ~/work/ALLOC-TOKEN-BOUNDARY/counts.sh (cbench_malloc, cbench_startup, cbench_process; --compare --counters).
+
+## Results (shiki, code head 7f974248b)
+
+- gate alloc-token-boundary-gate: rc 0 (direct tier, affected: ok). plants alloc-token-boundary-plants: 7 of 7 CAUGHT.
+- counts (cbench_malloc, cbench_startup, cbench_process; --compare --counters; base = origin/next 280349348):
+  start-up static instr equal (startup_instr_c 2106, printf 59589, setloc 55284, wctype 55763); dynamic
+  145498 -> 145214 (-284). Heap rows equal within 0.1 instr/op (malloc_free_64 121.2/121.2, calloc_free_64
+  172.2/172.2, heap_mix_real 144.0/143.9). Process rows include kernel work and swing both ways in both columns:
+  fork_exit_wait 151618 -> 153574 (+1.3%; dynamic +0.5%), posix_spawn_true 87225 -> 83454 (-4.3%; dynamic +0.5%),
+  glibc posix_spawn_true 87577 -> 84729 between the two runs. A second head sample (counts-head2) gives the spread.
+- start-up checks (developer-flow section 9): alloc-token-boundary-startup, run in a RAM copy of the head tree.
+
+## Exact next step
+
+Read counts-head2 (fork_exit_wait spread) and alloc-token-boundary-startup; both green: nothing left.
