@@ -341,6 +341,11 @@ enum Declared {
 /// The line of [`STATE_LIST_FILE`] after which every entry is first-call state ([`FIRST_CALL_SECTION`]).
 pub const FIRST_CALL_LINE: &str = "cluster first-call";
 
+/// The line of [`STATE_LIST_FILE`] that opens the fork cluster (D-X.235): state every `fork` reads and the locks
+/// a `fork` with threads takes and releases. Placed as the start tier is (in `.data1`, after it), on the pages
+/// such a `fork` writes anyway; it ends at [`FIRST_CALL_LINE`].
+pub const FORK_LINE: &str = "cluster fork";
+
 /// The marker of a [`STATE_LIST_FILE`] entry placed in libc.so.6 only ([`move_relocated_data`]); libc.a
 /// keeps it where the compiler put it ([`move_startup_state`] skips it).
 pub const SO_ONLY: &str = "so-only";
@@ -351,7 +356,7 @@ type Entry = (Declared, String, bool, bool, bool);
 
 /// The entries of a `startup-state.list` text ([`Entry`]).
 fn declared(text: &str) -> Result<Vec<Entry>, String> {
-    let (mut out, mut first) = (Vec::new(), false);
+    let (mut out, mut first, mut fork) = (Vec::new(), false, false);
     for (n, raw) in text.lines().enumerate() {
         let line = raw.split('#').next().unwrap_or("").trim();
         let reason = raw.split_once('#').map_or("", |(_, r)| r.trim());
@@ -363,6 +368,13 @@ fn declared(text: &str) -> Result<Vec<Entry>, String> {
                 return Err(format!("{STATE_LIST_FILE}:{}: a second `{FIRST_CALL_LINE}`", n + 1));
             }
             first = true;
+            continue;
+        }
+        if line == FORK_LINE {
+            if fork || first {
+                return Err(format!("{STATE_LIST_FILE}:{}: `{FORK_LINE}` again or after `{FIRST_CALL_LINE}`", n + 1));
+            }
+            fork = true;
             continue;
         }
         let mut f: Vec<&str> = line.split_whitespace().collect();
@@ -383,10 +395,12 @@ fn declared(text: &str) -> Result<Vec<Entry>, String> {
             }
             _ => return Err(format!("{STATE_LIST_FILE}:{}: not an entry: {line}", n + 1)),
         };
-        // The reason column (D-X.231): a start-tier entry names why the start path writes it, so state the start
-        // never writes cannot join the start-up data bin unexplained.
+        // The reason column (D-X.231): a start-tier entry names why the start path writes it, a fork-cluster
+        // entry why every fork reads or a threaded fork writes it, so nothing else joins the start-up data bin
+        // unexplained.
         if !first && reason.is_empty() {
-            return Err(format!("{STATE_LIST_FILE}:{}: {line} names no reason (end the start-tier entry with `# <why the start path writes it>`)", n + 1));
+            let why = if fork { "why every fork touches it" } else { "why the start path writes it" };
+            return Err(format!("{STATE_LIST_FILE}:{}: {line} names no reason (end the entry with `# <{why}>`)", n + 1));
         }
         out.push((d, f.join(" "), optional, first, so_only));
     }
@@ -679,6 +693,12 @@ mod tests {
         assert!(declared("niji_boundary::heap::HEAP\n").unwrap_err().contains("names no reason"));
         assert!(declared("niji_boundary::heap::HEAP #  \n").unwrap_err().contains("names no reason"));
         assert!(declared("cluster first-call\nniji_legacy::intl::LOCK\n").is_ok());
+        // D-X.235: the fork cluster is placed as the start tier, needs a reason, comes once and before first-call.
+        let fk = declared("niji_boundary::heap::HEAP # w\ncluster fork\nniji_boundary::fork::USED # f\ncluster first-call\nniji_legacy::intl::LOCK\n").unwrap();
+        assert_eq!(fk.iter().map(|e| (e.1.as_str(), e.3)).collect::<Vec<_>>(), [("niji_boundary::heap::HEAP", false), ("niji_boundary::fork::USED", false), ("niji_legacy::intl::LOCK", true)]);
+        assert!(declared("cluster fork\nniji_boundary::fork::USED\n").unwrap_err().contains("why every fork touches it"));
+        assert!(declared("cluster fork\ncluster fork\n").unwrap_err().contains("again or after"));
+        assert!(declared("cluster first-call\ncluster fork\n").unwrap_err().contains("again or after"));
     }
 
     #[test]

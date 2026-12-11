@@ -9,8 +9,9 @@
 #   <crate>::<path>::<STATIC>  a Rust static, and every part LLVM splits it into (`.0`, `.1.llvm.<n>`)
 #   symbol <name>              an object in a section of its own name, `.data.<name>` or `.bss.<name>` (ABI names)
 #   section <name>             an object in a section of another name (C)
-# The reason column (D-X.231): an entry before `cluster first-call` ends with `# <why the start path writes it>`;
-# the build refuses one without (state the start never writes belongs in the first-call tier, not the start-up bin).
+# The reason column (D-X.231): an entry before `cluster first-call` ends with `# <why the start path writes it>`,
+# or after `cluster fork` with `# <why every fork touches it>`; the build refuses one without (other state belongs
+# in the first-call tier, not the start-up bin).
 # An entry must name at least one section in every profile, unless it ends with `fast-only` (the release
 # profile's LTO folds it away). A matched section over 8 KiB is refused (the cluster would spread over pages).
 # An entry ending with `so-only` (after `fast-only` if both) moves in libc.so.6 only (xtask/src/coldbss.rs
@@ -75,9 +76,6 @@ niji_boundary::thread::DEFAULT_STACK  # the default thread stack size, RLIMIT_ST
 symbol __rseq_offset  # written by the initial thread's set-up at every start
 symbol __rseq_size  # written by the initial thread's set-up at every start
 symbol __libc_single_threaded  # written by the initial thread's set-up at every start
-# The fork pillar's own words: every fork reads them (the bits of what to reset, the handler list), 12 bytes.
-niji_boundary::fork::USED  # not written at start: read by every fork, kept on a start-up page (D-X.235)
-niji_boundary::fork::FIRST  # not written at start: read by every fork, kept on a start-up page (D-X.235)
 # stdio: the standard streams and the stream list (printf, exit flush).
 niji_boundary::stdio::FREE  # the standard streams and the stream list: set up at start, read by every exit's flush
 niji_boundary::stdio::SLOTS  # the standard streams and the stream list: set up at start, read by every exit's flush
@@ -105,6 +103,21 @@ niji_boundary::options::ENDED  so-only  # written by a dynamic tool's first geto
 niji_boundary::options::OPTOPT  so-only  # written by a dynamic tool's first getopt; libc.so.6 only, never libc.a's bin
 niji_boundary::options::STARTED  so-only  # written by a dynamic tool's first getopt; libc.so.6 only, never libc.a's bin
 niji_boundary::options::POSIXLY  so-only  # written by a dynamic tool's first getopt; libc.so.6 only, never libc.a's bin
+# The fork cluster (D-X.235): what every fork reads, and the locks fork::lock_all takes before the clone when
+# the process has threads and both sides release after it. Placed as the start tier is, on the `.data1` pages
+# such a fork writes anyway (the heap's, the thread list's and the stream list's locks): a lock word on another
+# page would cost a copy-on-write fault in the child and one in the parent (FORK_MT_BOUND, FORK_MT_PARENT_BOUND).
+# A lock added to lock_all joins this group.
+cluster fork
+niji_boundary::fork::USED  # read by every fork: the subsystems whose state the child resets
+niji_boundary::fork::FIRST  # read by every fork: the atfork handler list
+niji_boundary::fork::ATFORK_LOCK  # taken and released by every fork with threads (lock_all)
+niji_boundary::spawn::POPEN_LOCK  # taken and released by every fork with threads (lock_all)
+niji_boundary::spawn::SHELL_LOCK  # taken and released by every fork with threads (lock_all)
+niji_boundary::thread::RECYCLE  # taken and released by every fork with threads (lock_all)
+niji_boundary::setxid::SERIAL  # taken and released by every fork with threads (lock_all)
+niji_legacy::time_compat::LOCK  # taken and released by every fork with threads (lock_all); localtime_r takes it
+niji_boundary::process::ENV_LOCK  # taken and released by every fork with threads (lock_all); setenv takes it
 # First-call state (LAYOUT-STARTUP-STATE-LOCALE-3, ruling #4942): what the first setlocale, setenv, localtime_r,
 # mktime and catalog lookups touch, never a process that makes none of those calls. The zero-filled objects go to
 # their own page-aligned cluster in `.lbss`, after `.bss` (xtask/src/coldbss.rs FIRST_CALL_SECTION): in `.data1`
@@ -113,7 +126,6 @@ niji_boundary::options::POSIXLY  so-only  # written by a dynamic tool's first ge
 # after the every-process tier. Every entry after the next line is first-call state; hot_text_products names any
 # the `true` probe touches.
 cluster first-call
-niji_legacy::time_compat::LOCK
 # The first setlocale reads, then writes, the table counters and the secure-mode flag `process::secure`
 # caches. LAYOUT-DATA-CLUSTERS-9: once program_invocation_name is in the cluster, start-up no longer touches
 # the last `.bss` page, and the first of these left there costs setlocale a read and a write fault on it
@@ -168,9 +180,7 @@ niji_legacy::time_compat::GENERATION
 niji_boundary::sys::TSC_STATE
 symbol __daylight  # C: __daylight, daylight
 symbol __timezone  # C: __timezone, timezone
-# setenv's environment table (the first setenv builds it) and the environment lock (setenv, and the TZ read of
-# the first localtime_r and mktime, take it).
-niji_boundary::process::ENV_LOCK
+# setenv's environment table (the first setenv builds it).
 niji_boundary::process::TABLE_ON
 niji_boundary::process::ENV_OWNED
 niji_boundary::process::ENV_CAP
