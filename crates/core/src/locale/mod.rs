@@ -13,6 +13,7 @@ pub mod collate;
 pub mod ctype;
 pub mod facts;
 pub mod file;
+pub mod key;
 pub mod name;
 pub mod table3;
 pub mod view;
@@ -21,6 +22,7 @@ use collate::{Collate, Collation};
 use crate::text::{self as source, Held};
 use ctype::CtypeFile;
 use file::{Cat, Category};
+use key::Key;
 
 /// One `nl_langinfo` item: a word (returned as a value) or bytes (returned by address).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,10 +33,23 @@ pub enum Item {
     Bytes(&'static [u8]),
 }
 
-/// One category's item table: the built-in locales' pointer-free records (no dynamic relocations,
-/// LOCALE-ITEMS-RELOC), or `Item`s built from a compiled category.
+/// A category's item table as code outside this module holds it: compared and handed back to a
+/// view ([`view::LocaleView::new`]'s `reuse`), never read (its items are read through a [`Key`]).
 #[derive(Clone, Copy, Debug)]
-pub enum Tab {
+pub struct ItemTable(Tab);
+
+impl ItemTable {
+    /// Whether both are the very same table.
+    pub fn same(self, o: ItemTable) -> bool {
+        self.0.same(o.0)
+    }
+}
+
+/// One category's item table: the built-in locales' pointer-free records (no dynamic relocations,
+/// LOCALE-ITEMS-RELOC), or `Item`s built from a compiled category. Private to this module:
+/// outside it a table is an [`ItemTable`].
+#[derive(Clone, Copy, Debug)]
+enum Tab {
     /// The generated records of "C" / "C.UTF-8".
     Packed(&'static [builtin_items::R]),
     /// Decoded items.
@@ -43,11 +58,11 @@ pub enum Tab {
 
 impl Tab {
     /// No items.
-    pub const EMPTY: Tab = Tab::Items(&[]);
+    const EMPTY: Tab = Tab::Items(&[]);
 
     /// Item `i`, `None` past the end.
     #[inline]
-    pub fn get(self, i: usize) -> Option<Item> {
+    fn get(self, i: usize) -> Option<Item> {
         match self {
             Tab::Items(t) => t.get(i).copied(),
             Tab::Packed(t) => t.get(i).map(|r| r.item()),
@@ -56,20 +71,15 @@ impl Tab {
 
     /// The number of items.
     #[inline]
-    pub fn len(self) -> usize {
+    fn len(self) -> usize {
         match self {
             Tab::Items(t) => t.len(),
             Tab::Packed(t) => t.len(),
         }
     }
 
-    /// Whether the table has no items.
-    pub fn is_empty(self) -> bool {
-        self.len() == 0
-    }
-
     /// Whether both are the very same table.
-    pub fn same(self, o: Tab) -> bool {
+    fn same(self, o: Tab) -> bool {
         match (self, o) {
             (Tab::Items(a), Tab::Items(b)) => core::ptr::eq(a, b),
             (Tab::Packed(a), Tab::Packed(b)) => core::ptr::eq(a, b),
@@ -141,20 +151,20 @@ pub struct Locale {
 #[derive(Debug)]
 pub struct Tables {
     /// The item tables, by [`Cat::index`].
-    pub(crate) cats: [Tab; 12],
+    cats: [Tab; 12],
     /// The facts derived from them.
-    pub(crate) facts: facts::At,
+    facts: facts::At,
 }
 
 /// The built-in `"C"` locale's item tables.
-pub(crate) const C_CATS: [Tab; 12] = [
+const C_CATS: [Tab; 12] = [
     Tab::Packed(&builtin_items::C_0), Tab::Packed(&builtin_items::C_1), Tab::Packed(&builtin_items::C_2), Tab::Packed(&builtin_items::C_3),
     Tab::Packed(&builtin_items::C_4), Tab::Packed(&builtin_items::C_5), Tab::Packed(&builtin_items::C_7), Tab::Packed(&builtin_items::C_8),
     Tab::Packed(&builtin_items::C_9), Tab::Packed(&builtin_items::C_10), Tab::Packed(&builtin_items::C_11), Tab::Packed(&builtin_items::C_12),
 ];
 
 /// The built-in `"C.UTF-8"` locale's item tables.
-pub(crate) const C_UTF8_CATS: [Tab; 12] = [
+const C_UTF8_CATS: [Tab; 12] = [
     Tab::Packed(&builtin_items::C_UTF8_0), Tab::Packed(&builtin_items::C_UTF8_1), Tab::Packed(&builtin_items::C_UTF8_2), Tab::Packed(&builtin_items::C_UTF8_3),
     Tab::Packed(&builtin_items::C_UTF8_4), Tab::Packed(&builtin_items::C_UTF8_5), Tab::Packed(&builtin_items::C_UTF8_7), Tab::Packed(&builtin_items::C_UTF8_8),
     Tab::Packed(&builtin_items::C_UTF8_9), Tab::Packed(&builtin_items::C_UTF8_10), Tab::Packed(&builtin_items::C_UTF8_11), Tab::Packed(&builtin_items::C_UTF8_12),
@@ -292,11 +302,11 @@ impl Locale {
 
     /// `nl_langinfo` item `index` of category `cat` (D-7.10); an unknown item is `""`. Reads the
     /// category's item table when it has one (LV-3), else [`Locale::item_parsed`].
-    /// Private to this crate: a fact a hot path needs is a [`facts`] field;
-    /// the C interfaces that return an item itself use [`Locale::langinfo`].
+    /// Private to the locale module: a fact a hot path needs is a [`facts`] field; other code
+    /// reads an item through a [`Key`] ([`Locale::langinfo`]).
     #[inline]
-    pub(crate) fn item(&self, cat: Cat, index: usize) -> Item {
-        match self.table(cat) {
+    fn item(&self, cat: Cat, index: usize) -> Item {
+        match self.tab(cat) {
             Some(t) => t.get(index).unwrap_or(Item::Bytes(b"\0")),
             None => self.item_parsed(cat, index),
         }
@@ -304,13 +314,18 @@ impl Locale {
 
     /// The category's item table, if the locale has them (built-in, or after [`view::LocaleView::new`]).
     #[inline]
-    pub fn table(&self, cat: Cat) -> Option<Tab> {
+    fn tab(&self, cat: Cat) -> Option<Tab> {
         self.tables?.cats.get(cat.index()).copied()
+    }
+
+    /// [`Locale::tab`] as code outside this module holds it: to compare, or to hand back to a view.
+    pub fn table(&self, cat: Cat) -> Option<ItemTable> {
+        self.tab(cat).map(ItemTable)
     }
 
     /// [`Locale::item`] read from the category itself, per call: what the item tables are
     /// built from, and the oracle that tests them.
-    pub(crate) fn item_parsed(&self, cat: Cat, index: usize) -> Item {
+    fn item_parsed(&self, cat: Cat, index: usize) -> Item {
         let empty = Item::Bytes(b"\0");
         match self.data(cat) {
             Data::C => builtin_items::items(false, cat.number()).get(index).unwrap_or(empty),
@@ -322,7 +337,7 @@ impl Locale {
     }
 
     /// A string item without its terminator (empty for words and unknown items).
-    pub(crate) fn string(&self, cat: Cat, index: usize) -> &'static [u8] {
+    fn string(&self, cat: Cat, index: usize) -> &'static [u8] {
         match self.item(cat, index) {
             Item::Bytes(b) => b.get(..nul_at(b)).unwrap_or(&[]),
             Item::Word(_) => &[],
@@ -334,17 +349,25 @@ impl Locale {
         self.string(Cat::Ctype, 14)
     }
 
-    /// Item `index` of category `cat` as the C interfaces return it (`nl_langinfo`, `localeconv`,
-    /// `rpmatch`'s expressions). Not for a derivation: `cargo xtask static`'s `memo-sites` check
-    /// allows its calls only in the files that implement those interfaces.
+    /// The item `key` names, as the C interfaces return it (`nl_langinfo`, `localeconv`,
+    /// `rpmatch`'s expressions) and the category views read it (`LC_TIME`, `LC_MONETARY`); a key
+    /// that names no category is empty bytes. Not for a derivation: `cargo xtask static`'s
+    /// `memo-sites` check allows its calls only in the files listed there.
     #[inline]
-    pub fn langinfo(&self, cat: Cat, index: usize) -> Item {
-        self.item(cat, index)
+    pub fn langinfo(&self, key: Key) -> Item {
+        match key.cat() {
+            Some(cat) => self.item(cat, key.index()),
+            None => Item::Bytes(&[]),
+        }
     }
 
     /// [`Locale::langinfo`] of a string item, without its terminator (empty for a word).
-    pub fn langinfo_string(&self, cat: Cat, index: usize) -> &'static [u8] {
-        self.string(cat, index)
+    #[inline]
+    pub fn langinfo_string(&self, key: Key) -> &'static [u8] {
+        match key.cat() {
+            Some(cat) => self.string(cat, key.index()),
+            None => &[],
+        }
     }
 
     /// `LC_CTYPE`'s output digit `d` (`outdigit0`..`outdigit9`, the `I` flag of `printf`), empty
@@ -939,7 +962,7 @@ mod tests {
             assert!(mismatches.is_empty(), "{mismatches:#?}");
             let mut unrecorded = std::collections::BTreeMap::new();
             for cat in Cat::ALL {
-                assert_eq!(l.table(cat).unwrap().len(), LENS[cat.index()], "{what}: {cat:?} length");
+                assert_eq!(l.tab(cat).unwrap().len(), LENS[cat.index()], "{what}: {cat:?} length");
                 // Past the table: the empty string.
                 for i in LENS[cat.index()]..LENS[cat.index()] + 4 {
                     assert_eq!(l.item(cat, i), Item::Bytes(b"\0"), "{what}: {cat:?} past the end");

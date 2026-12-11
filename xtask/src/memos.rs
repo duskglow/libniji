@@ -14,8 +14,8 @@
 //!   or `type` it declares (`-` when it declares none);
 //! - `raw-item`: a raw locale item read (`.item(Cat::`, `.string(Cat::`, `.item_parsed(`, `.langinfo(`,
 //!   `.langinfo_string(`) outside the locale module: the category views and C interfaces that read items rather
-//!   than derive facts. The other crates cannot compile such a read (`Locale::item` is `pub(crate)`); this keeps
-//!   the `niji` crate honest too.
+//!   than derive facts. A read by category and index does not compile outside the locale module (the reads take a
+//!   typed key, `locale::key`); this lists where the keyed reads are.
 //!
 //! The record modules ([`RECORDS`]) are exempt. [`LIST`] has one line per instance:
 //! `file<TAB>kind<TAB>name<TAB>reason`, matched as a multiset on file, kind and name (a moved line keeps its row; a

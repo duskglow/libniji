@@ -9,7 +9,7 @@ use super::{Item, Tab};
 /// One recorded item: a word, a string (offset and length in `POOL`) or nothing. No pointers: the
 /// tables of these are plain data in the shared library (no dynamic relocations, LOCALE-ITEMS-RELOC).
 #[derive(Clone, Copy, Debug)]
-pub enum R {
+pub(super) enum R {
     W(u32),
     S(u16, u16),
     No,
@@ -23,7 +23,7 @@ impl R {
     /// The item this record stands for.
     #[inline]
     #[allow(clippy::indexing_slicing, clippy::as_conversions, clippy::arithmetic_side_effects)]
-    pub const fn item(self) -> Item {
+    pub(super) const fn item(self) -> Item {
         match self {
             R::W(v) => Item::Word(v),
             R::S(o, l) => Item::Bytes(POOL.split_at(o as usize).1.split_at(l as usize).0),

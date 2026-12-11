@@ -15,17 +15,16 @@ crates/boundary/src/thread.rs	static	CACHE_BYTES	BASELINE: in place before memo-
 crates/boundary/src/timefmt.rs	once	zone	BASELINE: in place before memo-sites; move it into a record or write its reason
 crates/boundary/src/timefmt.rs	once	zone	BASELINE: in place before memo-sites; move it into a record or write its reason
 crates/core/src/iconv/mod.rs	type	Memo	BASELINE: in place before memo-sites; move it into a record or write its reason
-crates/core/src/monetary.rs	raw-item	item	BASELINE: in place before memo-sites; move it into a record or write its reason
-crates/core/src/monetary.rs	raw-item	string	BASELINE: in place before memo-sites; move it into a record or write its reason
-crates/core/src/monetary.rs	raw-item	string	BASELINE: in place before memo-sites; move it into a record or write its reason
+crates/core/src/monetary.rs	raw-item	langinfo	LOCAL(category view: reads the strings its interface returns through a typed key, locale::key; no derived fact)
+crates/core/src/monetary.rs	raw-item	langinfo_string	LOCAL(category view: reads the strings its interface returns through a typed key, locale::key; no derived fact)
 crates/core/src/pattern/fnmatch.rs	once	compiled	BASELINE: in place before memo-sites; move it into a record or write its reason
 crates/core/src/pattern/fnmatch.rs	once	compiled	BASELINE: in place before memo-sites; move it into a record or write its reason
 crates/core/src/pattern/fnmatch.rs	type	Memo	BASELINE: in place before memo-sites; move it into a record or write its reason
 crates/core/src/printf.rs	type	PlanCache	BASELINE: in place before memo-sites; move it into a record or write its reason
 crates/core/src/system.rs	type	Cache	BASELINE: in place before memo-sites; move it into a record or write its reason
-crates/core/src/time/lctime.rs	raw-item	item	BASELINE: in place before memo-sites; move it into a record or write its reason
-crates/core/src/time/lctime.rs	raw-item	item	BASELINE: in place before memo-sites; move it into a record or write its reason
-crates/core/src/time/lctime.rs	raw-item	string	BASELINE: in place before memo-sites; move it into a record or write its reason
+crates/core/src/time/lctime.rs	raw-item	langinfo	LOCAL(category view: reads the strings its interface returns through a typed key, locale::key; no derived fact)
+crates/core/src/time/lctime.rs	raw-item	langinfo	LOCAL(category view: reads the strings its interface returns through a typed key, locale::key; no derived fact)
+crates/core/src/time/lctime.rs	raw-item	langinfo_string	LOCAL(category view: reads the strings its interface returns through a typed key, locale::key; no derived fact)
 crates/ld/src/cache.rs	type	Cache	BASELINE: in place before memo-sites; move it into a record or write its reason
 crates/ld/src/reloc.rs	type	SymbolMemo	BASELINE: in place before memo-sites; move it into a record or write its reason
 crates/ld/src/search.rs	once	LazyCache	BASELINE: in place before memo-sites; move it into a record or write its reason

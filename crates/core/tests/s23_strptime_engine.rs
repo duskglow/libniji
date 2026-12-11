@@ -360,10 +360,10 @@ fn s23_7_c_1_locale_items() {
     assert_eq!(days[6], (&b"Sat"[..], &b"Saturday"[..]));
     assert_eq!((t.abday(-1), t.abday(7), t.day(-1)), (None, None, None));
     for m in 0..12 {
-        assert_eq!(t.month(lctime::ALTMON, m), t.month(lctime::MON, m), "C: nominative = genitive");
-        assert_eq!(t.month(lctime::ABALTMON, m), t.month(lctime::ABMON, m));
+        assert_eq!(t.month(&lctime::ALTMON, m), t.month(&lctime::MON, m), "C: nominative = genitive");
+        assert_eq!(t.month(&lctime::ABALTMON, m), t.month(&lctime::ABMON, m));
     }
-    assert_eq!((t.month(lctime::ABMON, 0), t.month(lctime::MON, 12)), (Some(&b"Jan"[..]), None));
+    assert_eq!((t.month(&lctime::ABMON, 0), t.month(&lctime::MON, 12)), (Some(&b"Jan"[..]), None));
     assert_eq!((t.string(lctime::AM), t.string(lctime::PM)), (&b"AM"[..], &b"PM"[..]));
     assert_eq!(t.format(lctime::D_FMT, Some(lctime::ERA_D_FMT)), b"%m/%d/%y");
     assert_eq!(t.format(lctime::T_FMT, None), b"%H:%M:%S");

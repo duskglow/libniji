@@ -348,7 +348,7 @@ impl<E: Env> Scan<'_, E> {
             b'b' | b'B' | b'h' => {
                 let t = self.time;
                 let bases = [lctime::ABMON, lctime::MON, lctime::ABALTMON, lctime::ALTMON];
-                set(&mut o.mon, self.longest(pos, (0..12).flat_map(|m| bases.into_iter().filter_map(move |b| t.month(b, m)).map(move |n| (m, n))))?, 0)
+                set(&mut o.mon, self.longest(pos, (0..12).flat_map(|m| bases.into_iter().filter_map(move |b| t.month(&b, m)).map(move |n| (m, n))))?, 0)
             }
             b'p' => {
                 let (am, pm) = (self.time.string(lctime::AM), self.time.string(lctime::PM));
