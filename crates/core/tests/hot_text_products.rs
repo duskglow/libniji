@@ -199,6 +199,9 @@ const RATIO_HOSTS: &str = "Skylake-SP (per-locale directories), Haswell-EP and Z
 const RUNS: usize = 5;
 /// Every mode of `page_faults.c` whose first-call state is start-up state (the bounds below count each).
 const STARTUP_PROBE_MODES: [&str; 10] = ["true", "locale", "tool", "fork", "mktime", "localtime", "localtime_mktime", "float", "strings", "rebind"];
+/// The modes of `page_faults.c` whose state is not start-up state: they create a thread, whose caches and stacks
+/// are first-use state outside the start-up bin (D-X.235). FORK_MT_BOUND and FORK_MT_PARENT_BOUND hold them.
+const THREADED_PROBE_MODES: [&str; 2] = ["forkmt", "forkmt-parent"];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -2295,7 +2298,7 @@ fn isolated_data_script(dir: &Path) -> PathBuf {
 /// LOCALE_BOUND). Every object the list can declare is in scope (up to its `STATE_DECLARED_MAX` row, heap::HEAP's
 /// 5376 bytes included), and a fault in a library member's shared `.data`/`.bss` (a C or assembly object
 /// without a section of its own) is named by the symbol it hit; [`STARTUP_PROBE_MODES`] must list every
-/// mode of `page_faults.c`. Accepted places: `.data1`, and for first calls the `.lbss` cluster (D-X.74).
+/// mode of `page_faults.c` but [`THREADED_PROBE_MODES`]. Accepted places: `.data1`, and for first calls the `.lbss` cluster (D-X.74).
 /// No spec clause (layout of the products).
 #[test]
 fn init_startup_data_accesses_are_in_the_data1_cluster() {
@@ -2304,8 +2307,8 @@ fn init_startup_data_accesses_are_in_the_data1_cluster() {
     // first-call statics unchecked. (`true` is the probe's default, selected by no `strcmp`.)
     let source = std::fs::read_to_string(root().join("crates/core/tests/oracle/page_faults.c")).expect("page_faults.c");
     let modes: std::collections::BTreeSet<&str> = source.split("strcmp(argv[1], \"").skip(1).filter_map(|s| s.split_once('"').map(|(m, _)| m)).filter(|m| *m != "relay").collect();
-    let untraced: Vec<&&str> = modes.iter().filter(|m| !STARTUP_PROBE_MODES.contains(m)).collect();
-    assert!(modes.len() >= 3 && untraced.is_empty(), "STARTUP-DATA-KEYS: page_faults.c modes {untraced:?} are not in STARTUP_PROBE_MODES (found {modes:?})");
+    let untraced: Vec<&&str> = modes.iter().filter(|m| !STARTUP_PROBE_MODES.contains(m) && !THREADED_PROBE_MODES.contains(m)).collect();
+    assert!(modes.len() >= 3 && untraced.is_empty(), "STARTUP-DATA-KEYS: page_faults.c modes {untraced:?} are in neither STARTUP_PROBE_MODES nor THREADED_PROBE_MODES (found {modes:?})");
     let dir = std::env::temp_dir().join(format!("niji-startup-access-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let script = isolated_data_script(&dir);
