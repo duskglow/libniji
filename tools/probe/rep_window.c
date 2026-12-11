@@ -6,7 +6,8 @@
  *   gcc -std=gnu17 -O2 -fno-builtin -static -nostdlib -I <tree>/include <tree>/target/niji/niji-crt1.o \
  *       rep_window.c <tree>/target/niji/libc.a -lgcc -o rep_window
  * Usage: rep_window set|copy. Output lines: <mode> <place> <size> <ns per call> (best of 7 batches).
- * Places, set: a0 (64-byte aligned), a16 (16 mod 64: a malloc block), u7 (+7). Copy: a0 (source and destination
+ * Places, set: a0 (64-byte aligned), a16 (16 mod 64: a malloc block), u7 (+7), all cache-hot (the same buffer
+ * every call); c16 (16 mod 64, cold: see below). Copy: a0 (source and destination
  * agree modulo 64, the placement the rep movsb window takes). */
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -26,9 +27,9 @@ static double now(void) {
     return t.tv_sec * 1e9 + t.tv_nsec;
 }
 
-static const size_t set_sizes[] = {1024, 1152, 1280, 1408, 1536, 1664, 1792, 1920, 2048, 2304, 2560, 3072, 4096,
-    8192, 16384, 24576, 32768, 40960, 49152, 57344, 65536, 81920, 98304, 131072, 163840, 196608, 262144, 327680,
-    393216, 458752, 524288, 655360, 786432, 917504, 1048576, 1572864, 2097152, 4194304, 8388608};
+static const size_t set_sizes[] = {1024, 1280, 1536, 1792, 2048, 2304, 2560, 2816, 3072, 3328, 3584, 3840, 4096,
+    6144, 8192, 16384, 24576, 32768, 34816, 36864, 40960, 49152, 65536, 98304, 131072, 196608, 262144, 327680,
+    393216, 524288, 786432, 1048576, 2097152, 4194304, 8388608};
 static const size_t copy_sizes[] = {2048, 3072, 3584, 4096, 4608, 5120, 5632, 6144, 7168, 8192, 12288, 16384};
 
 int main(int argc, char **argv) {
@@ -40,19 +41,30 @@ int main(int argc, char **argv) {
     char *b = a + span + 4096;
     const size_t *sizes = copy ? copy_sizes : set_sizes;
     unsigned count = copy ? sizeof copy_sizes / sizeof *copy_sizes : sizeof set_sizes / sizeof *set_sizes;
-    static const char *const set_places[] = {"a0", "a16", "u7"};
-    static const unsigned set_off[] = {0, 16, 7};
-    unsigned places = copy ? 1 : 3;
+    /* c16: a cold destination, 16 mod 64, each call at the next 64-byte boundary past the previous fill in a
+     * 64 MiB region (larger than the last-level cache of the classes timed), wrapping. */
+    size_t cold = 64u << 20;
+    char *c = mmap(0, cold + (8u << 20) + 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (c == MAP_FAILED) return 2;
+    memset(c, 1, cold + (8u << 20) + 4096);
+    static const char *const set_places[] = {"a0", "a16", "u7", "c16"};
+    static const unsigned set_off[] = {0, 16, 7, 16};
+    unsigned places = copy ? 1 : 4;
     for (unsigned pl = 0; pl < places; pl++) {
         for (unsigned i = 0; i < count; i++) {
             size_t n = sizes[i];
             char *d = copy ? b + 2048 : b + set_off[pl];
+            size_t step = (n + 63) & ~(size_t)63, pos = 0;
             long iters = (long)(((size_t)8 << 20) / n);
             if (iters < 4) iters = 4;
             double best = 1e30;
             for (int r = 0; r < 7; r++) {
                 double t0 = now();
                 for (long k = 0; k < iters; k++) {
+                    if (pl == 3) {
+                        d = c + pos + set_off[pl];
+                        pos = pos + step >= cold ? 0 : pos + step;
+                    }
                     if (copy) f_cp(d, a, n); else f_st(d, (int)(k & 0xff), n);
                     __asm__ volatile("" ::: "memory");
                 }
