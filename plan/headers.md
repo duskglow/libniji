@@ -231,7 +231,7 @@ No one reads `-E` or `-dM` output or disassembly of the reference headers.
   array, function and incomplete types, C++ keyword character types), `functions.rs`, `objects.rs`,
   `values.rs` (macro values, `@@init` initializers), `enums.rs` (enumerations from `enumerators.tsv`,
   `@@enum TAG`), `types.rs` (type spelling)
-  and `cond.rs` (feature conditions); `headers.rs` keeps the tables, the dispatcher `Gen::item` and the
+  and `cond.rs` (feature conditions); xtask headers keeps the tables (`Tables`), the dispatcher `Gen::item` and the
   markers. The generator is complete for the tables: a construct a new row needs is added here, once.
 * **Generated tests.** For each header, a C TU and a C++ TU of `_Static_assert`s cover sizes,
   alignments, offsets, constant values and types, and prototype identity
