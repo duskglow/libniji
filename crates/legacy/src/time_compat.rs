@@ -95,6 +95,7 @@ pub struct Env<'a> {
     pub default: &'a [u8],
 }
 
+/// Serializes this module's process-wide state (freed in a fork child: `fork::free_gone_holders`).
 pub static LOCK: RawMutex = RawMutex::new();
 static HEAD: AtomicUsize = AtomicUsize::new(0);
 static CURRENT: AtomicUsize = AtomicUsize::new(0);

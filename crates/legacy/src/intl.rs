@@ -125,6 +125,7 @@ pub trait Host {
     fn charmap_at(&self, addr: usize) -> &'static Charmap;
 }
 
+/// Serializes this module's process-wide state (freed in a fork child: `fork::free_gone_holders`).
 pub static LOCK: RawMutex = RawMutex::new();
 /// The check generation: moves with every change of a setting (not with `LANGUAGE`, owner
 /// ruling 2026-10-07); a catalog not checked in the current one is checked at once, a missing one
