@@ -1,7 +1,7 @@
 # XTASK-SPLIT: xtask's largest files become modules
 
-Branch `task/xtask-split-2` (continues `task/xtask-split`). Code head: 96cbc9200 (later commits record only this
-hand-off).
+Branch `task/xtask-split-2` (continues `task/xtask-split`). Code head: c91c8a1d8 (the merge of next; later commits record
+only this hand-off).
 
 ## What was done
 
@@ -62,21 +62,37 @@ Leg 2's gate was red in two direct xtask tests and two of its ten plants survive
 Selection after (`affected --list --files`): `so/tests.rs`, `headers/tests.rs` xtask test code (were FULL on the
 leg-2 head by the rule above); `bench/tests.rs` an xtask tool module (unchanged); `so/ld.rs` FULL (unchanged).
 
+## Merge of next (ruling #10754, c91c8a1d8)
+
+next 07bdbe9f9 (06:31Z train) added a `waste` row to `XTASK_TOOLS` in `affected.rs`: moved to `affected/classify.rs`.
+Its so.rs additions (`products_current`, `Have`, `products_cached`; the `root` argument of `move_relocated_data`)
+merged into the so.rs parent beside `run_so` and `run_so_only`. Clippy and static clean after the merge.
+
+## Test lines: moved, not added (`git diff --stat -M origin/next...HEAD`, inline module vs `<m>/tests.rs`)
+
+| module | inline module on next | `<m>/tests.rs` | moved unchanged | added or changed | dropped or changed |
+|---|---|---|---|---|---|
+| affected | 2,921 | 2,996 | 2,917 | 79 | 4 |
+| so | 1,201 | 1,201 | 1,145 | 56 | 56 |
+| plants | 1,272 | 1,272 | 1,259 | 13 | 13 |
+| bench | 863 | 863 | 863 | 0 | 0 |
+| headers | 477 | 477 | 476 | 1 | 1 |
+| total | 6,734 | 6,809 | 6,660 | 149 | 74 |
+
+Net new: 75 lines, all in affected/tests.rs: the split's three module-rule tests (leg 2) and this leg's
+extensions; each is reached by a caught plant. Equal added/dropped counts are moved lines whose paths changed.
+
 ## Jobs (keke, role r2)
 
-- `xtask-split-2-plants` on 96cbc9200: `handoff/XTASK-SPLIT-2-plants.txt`, 13 of 13 CAUGHT (the 10 of leg 2 with
-  the two commands fixed, plus 3 for `test_module_file`). More than 8: each is a separate rule the split touched.
-- `xtask-split-2-gate3` on 96cbc9200, base origin/next (all 76 changed files of the split): green, every step ok
-  (FULL is the train's: xtask sources escalate; the direct set ran clippy, so, xtask tests, niji, layout-check, static).
-- SUPERSEDED: `xtask-split-2-gate` and `-gate2` (synced against the stacked base, so they saw only this leg's three
-  files; stopped), leg 2's `xtask-split-gate2` and `xtask-split-plants2` (the reds above).
+- On c91c8a1d8 (the merge): `xtask-split-2-gate4` (direct gate, base origin/next) and `xtask-split-2-plants2`
+  (`handoff/XTASK-SPLIT-2-plants.txt`, 13 plants): gate green, every step ok; plants 13 of 13 CAUGHT.
+- SUPERSEDED: `xtask-split-2-gate3` and `xtask-split-2-plants` (green, 13 of 13 CAUGHT, on 96cbc9200, before the
+  merge); `xtask-split-2-gate` and `-gate2` (synced against the stacked base, so they saw only this leg's three
+  files; stopped); leg 2's `xtask-split-gate2` and `xtask-split-plants2` (the reds above).
 
 ## Exact next step
 
-Ruling #10754 first: the branch conflicts with next 07bdbe9f9 (train at 06:31Z added a `waste` row to
-`XTASK_TOOLS` in `affected.rs`; it belongs in `affected/classify.rs`; so.rs +44 auto-merges, check its hunks sit in
-the right module). If a merge is allowed: merge origin/next, move the row, clippy, static, direct gate. Then the
-items under Later, one per story.
+None for the split if gate4 and plants2 are green: it should land. Then the items under Later, one per story.
 
 ## Later
 
