@@ -1171,14 +1171,14 @@ export! { "GLIBC_2.2.5";
 pub extern "C" fn wcsstr(h: *const wchar_t, n: *const wchar_t) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: h and n are wide strings (§4.6). The needle is measured through the
     // cursor's head; the haystack is read by the fused unit scan (`strz::find_wcs`, STRSTR-VEC).
-    ret::found(h, unsafe { strz::wcsz_short(n) }.and_then(|y| unsafe { strz::find_wcs(h, y) }))
+    ret::found(h, unsafe { strz::wide_text(n) }.map(|t| t.whole()).and_then(|y| unsafe { strz::find_wcs(h, y) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcswcs(h: *const wchar_t, n: *const wchar_t) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: h and n are wide strings (§4.6). The needle is measured through the
     // cursor's head; the haystack is read by the fused unit scan (`strz::find_wcs`, STRSTR-VEC).
-    ret::found(h, unsafe { strz::wcsz_short(n) }.and_then(|y| unsafe { strz::find_wcs(h, y) }))
+    ret::found(h, unsafe { strz::wide_text(n) }.map(|t| t.whole()).and_then(|y| unsafe { strz::find_wcs(h, y) }))
 }}
 
 export! { "GLIBC_2.2.5";

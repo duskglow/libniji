@@ -8,5 +8,5 @@ story = "PERF-WIDE-CURSOR"
 date = "2026-12-11"
 tests = ["crates/boundary/tests/wcsstr_find.rs::wcsstr_reads_the_needle_no_further_than_its_terminator_at_a_page_end"]
 body = '''
-**A caller that needs a wide string whole reads it through the cursor's head** (PERF-WIDE-CURSOR; amends D-4.74's head reads). `ZText::whole` (reader `strz::wcsz_short`, known to the measure-sites check as a `wcsz` reader) reads `HEAD` + 1 units in place, so text of up to 8 units ends without the scanner's call, then the scanner measures the rest once. Used for the `wcsstr`/`wcswcs` needle, which is compared whole at each candidate. `wide_len` keeps its line head only: reading 8 units there made every long wide measure dearer (wcslen_4000 +1.4%, SR-91).
+**A caller that needs a wide string whole reads it through the cursor's head** (PERF-WIDE-CURSOR; amends D-4.74's head reads). `ZText::whole` (the source's own read, no second reader; known to the measure-sites check as a `wcsz` reader) reads `HEAD` + 1 units in place, so text of up to 8 units ends without the scanner's call, then the scanner measures the rest once. Used for the `wcsstr`/`wcswcs` needle, which is compared whole at each candidate. `wide_len` keeps its line head only: reading 8 units there made every long wide measure dearer (wcslen_4000 +1.4%, SR-91).
 '''

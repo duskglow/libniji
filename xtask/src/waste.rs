@@ -3,7 +3,7 @@
 //! inputs are short, and one locked operation is one instruction.
 //!
 //! 1. `measure-sites` (static check, pattern a, a whole-input measure): every call of an unbounded reader in
-//!    `crates/boundary/src` ([`READERS`]: `strz`, `strz_opt`, `strz_mut*`, `wcsz*` (with `wcsz_short`), `strz::len`, `CText::text_at`)
+//!    `crates/boundary/src` ([`READERS`]: `strz`, `strz_opt`, `strz_mut*`, `wcsz*`, `ZText::whole`, `strz::len`, `CText::text_at`)
 //!    has a line in [`SITES`]: `file<TAB>function<TAB>reader<TAB>reason`, one line per call (lines are matched as a
 //!    multiset on file, enclosing function and reader, so a moved line keeps its entry and a second call in the same
 //!    function needs a second line). The reason says why the function needs the whole input ("strdup: copies the
@@ -62,7 +62,7 @@ const READERS: &[(&str, &str)] = &[
     ("strz_mut_or_empty", "strz_mut"),
     ("wcsz", "wcsz"),
     ("wcsz_mut", "wcsz"),
-    ("wcsz_short", "wcsz"),
+    ("whole", "wcsz"),
     ("text_at", "text_at"),
 ];
 /// A tail row may grow by this many instructions per call plus [`TAIL_SLACK_REL`] of its limit.

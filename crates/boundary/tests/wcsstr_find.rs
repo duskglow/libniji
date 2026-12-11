@@ -220,7 +220,7 @@ fn wcsstr_never_reads_past_the_terminator_at_a_page_end_or_across_pages() {
 
 #[test]
 fn wcsstr_reads_the_needle_no_further_than_its_terminator_at_a_page_end() {
-    // no spec clause: the needle's read (strz::wcsz_short: the cursor's head, then the wide
+    // no spec clause: the needle's read (ZText::whole: the cursor's head, then the wide
     // scanner), an internal engine.
     // Trace: PERF-WIDE-CURSOR the needle's zero unit is the last mapped unit (next page unmapped),
     // for needles that end in the head, just past it, and in the scanner's reach.
