@@ -158,3 +158,12 @@ there is no choice to tune. Timing requires a booked timing host. From the recor
   (the saturation register). Neither PGO nor BOLT reached a measured gain here that would justify a second profile
   pipeline beside it.
 
+## 6. cargo-pgo (coordinator note, 12-11, after the measurements)
+
+`cargo-pgo` 0.3.0 (crates.io; MIT, compatible; minimum Rust 1.85; not installed on the build hosts). Its
+documentation describes a wrapper around `cargo build` that adds the `-Cprofile-generate` / `-Cprofile-use` flags,
+merges with `llvm-profdata` and drives `llvm-bolt` (not run here). For libniji it would replace two scripted
+steps (the flags and the merge). It would not address what the probe met: the products are linked by `xtask so`,
+not cargo; the staticlib leaves out the profiling runtime; libresolv needs that runtime; and the BOLT failures are in
+`llvm-bolt` and `perf2bolt` themselves. The verdict rests on what PGO did to the code (section 2.1), which does not
+depend on the tool that sets the flags. Worth adopting only if PGO or BOLT is reopened.
