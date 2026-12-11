@@ -135,8 +135,11 @@ pub(crate) fn scan(rel: &str, text: &str) -> Vec<Key> {
         if line.trim() == "#[cfg(test)]" && lines.peek().is_some_and(|n| item_name(n, &["mod"]).is_some()) {
             break;
         }
-        for (kind, name) in instances(code(line), in_locale) {
-            out.push((rel.to_string(), kind, name));
+        // Each statement on its own: an item can follow `{` or `;` (a type local to a one-line body).
+        for part in code(line).split(['{', ';', '}']) {
+            for (kind, name) in instances(part, in_locale) {
+                out.push((rel.to_string(), kind, name));
+            }
         }
     }
     out
@@ -233,12 +236,13 @@ pub(crate) fn print_rows(root: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// No spec clause: each kind is found, comments, imports and test modules are not, and the list is a multiset.
+    /// No spec clause: each kind is found (also after `{` on a line), comments, imports and test modules are not,
+    /// and the list is a multiset.
     #[test]
     fn finds_each_kind() {
-        let src = "pub(crate) struct PlanMemo {\n    full: core::cell::OnceCell<u8>,\n}\nstatic NAME_CACHE: u8 = 0;\nstatic MEMORY: u8 = 0;\n// struct OldCache;\nuse std::sync::OnceLock;\nfn f(l: &Locale) {\n    let x = std::cell::OnceCell::new();\n    l.item(Cat::Time, 3); l.item(i); l.langinfo(c, 1);\n}\n#[cfg(test)]\nmod tests {\n    struct TestCache;\n}\n";
+        let src = "pub(crate) struct PlanMemo {\n    full: core::cell::OnceCell<u8>,\n}\nstatic NAME_CACHE: u8 = 0;\nstatic MEMORY: u8 = 0;\n// struct OldCache;\nuse std::sync::OnceLock;\nfn f(l: &Locale) {\n    let x = std::cell::OnceCell::new();\n    l.item(Cat::Time, 3); l.item(i); l.langinfo(c, 1);\n}\nfn g() { struct LocalCache; let y: OnceLock<u8> = OnceLock::new(); }\n#[cfg(test)]\nmod tests {\n    struct TestCache;\n}\n";
         let got: Vec<(&str, String)> = scan("crates/x/src/a.rs", src).into_iter().map(|(_, k, n)| (k, n)).collect();
-        let want = [("type", "PlanMemo"), ("once", "full"), ("static", "NAME_CACHE"), ("once", "x"), ("raw-item", "item"), ("raw-item", "langinfo")];
+        let want = [("type", "PlanMemo"), ("once", "full"), ("static", "NAME_CACHE"), ("once", "x"), ("raw-item", "item"), ("raw-item", "langinfo"), ("type", "LocalCache"), ("once", "y")];
         assert_eq!(got, want.iter().map(|&(k, n)| (k, n.to_string())).collect::<Vec<_>>());
         assert!(scan("crates/core/src/locale/a.rs", "fn f() { l.item(Cat::Time, 3); }").is_empty());
         let k = |n: &str| ("f".to_string(), "type", n.to_string());
