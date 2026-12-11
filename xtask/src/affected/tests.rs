@@ -795,7 +795,8 @@ fn has_test(s: &Selection, name: &str) -> bool {
 
 // XTASK-AFFECTED-LAYOUT, no spec clause: the start-up layout tests measure the whole static image, so every change
 // linked into libc.a selects them in the direct and wide tiers (a libm change moved start-up pages and its own
-// gate never ran them, CI trains 582/583); code built only into ld.so, a docs change and another crate's test do not.
+// gate never ran them, CI trains 582/583); a docs change and another crate's test do not. Code built only into
+// ld.so selects the image-wide tests alone (D-X.240: the loader's system calls run under the server profiles).
 #[test]
 fn image_changes_select_the_start_up_layout_tests() {
     // The image-wide tests (the sandbox tier) go with them, the direct tier included.
@@ -810,10 +811,18 @@ fn image_changes_select_the_start_up_layout_tests() {
     // target that carries no section, the layout tests among them, for any boundary change.
     {
         let tier = Tier::Direct;
-        for f in ["crates/boundary/src/ld.rs", "crates/boundary/src/ld/link.rs", "crates/boundary/src/arch/mod.rs", "docs/benchmarks.md", "crates/math/tests/fast64.rs", "crates/native/src/aio.rs"] {
+        for f in ["docs/benchmarks.md", "crates/math/tests/fast64.rs", "crates/native/src/aio.rs", "crates/boundary/src/ldconfig.rs"] {
             let s = select_tier(repo(), &[f.to_string()], tier);
             assert!(state(&s).iter().all(|&b| !b), "{f} ({tier:?}) cannot reach libc.a: no start-up layout test: {:?}", state(&s));
         }
+    }
+    // Code built only into ld.so (by its manifest's features, and the product crate itself) moves no libc.a page,
+    // but makes every dynamic program's first system calls: the sandbox tier, without the layout tests.
+    let wide = |s: &Selection| IMAGE_WIDE_TESTS.iter().all(|(k, t)| s.tests.contains_key(&(k.to_string(), t.to_string())));
+    let layout = |s: &Selection| LAYOUT_TESTS.iter().any(|(k, t)| s.tests.contains_key(&(k.to_string(), t.to_string())));
+    for f in ["crates/boundary/src/ld.rs", "crates/boundary/src/ld/link.rs", "crates/boundary/src/arch/mod.rs", "crates/ld-so/src/lib.rs", "crates/ld-so/Cargo.toml"] {
+        let s = select_tier(repo(), &[f.to_string()], Tier::Direct);
+        assert!(wide(&s) && !layout(&s), "{f} is linked into ld.so only: the sandbox tier, no layout test: {:?}", s.tests.keys().collect::<Vec<_>>());
     }
 }
 
@@ -830,6 +839,11 @@ fn image_model_and_layout_test_list_follow_the_tree() {
         assert!(!r.image.dirs.contains(d), "{d} is not linked into libc.a");
     }
     assert!(r.image.off.contains(&("niji-boundary".into(), "ld".into())) && !r.image.off.contains(&("niji-boundary".into(), "runtime".into())), "{:?}", r.image.off);
+    // ld.so by the same reading of its own manifest: boundary with `ld`, not `runtime` or `ldconfig`.
+    assert!(r.loader.own == "crates/ld-so/" && r.image.own == "crates/libc-so/", "{} {}", r.loader.own, r.image.own);
+    assert!(["crates/boundary", "crates/ld", "crates/kernel"].iter().all(|d| r.loader.dirs.contains(*d)) && !r.loader.dirs.contains("crates/native"), "{:?}", r.loader.dirs);
+    let off = |m: &str| r.loader.off.contains(&("niji-boundary".to_string(), m.to_string()));
+    assert!(!off("ld") && !off("arch") && off("runtime") && off("ldconfig"), "{:?}", r.loader.off);
     for (k, t) in LAYOUT_TESTS {
         assert!(r.targets.iter().any(|x| x.krate == *k && x.name == *t && x.products), "{k}::{t} is no products test target");
     }

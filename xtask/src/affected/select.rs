@@ -239,10 +239,14 @@ impl Selection {
                 add(&mut self.tests, (k.to_string(), t.to_string()), &why);
             }
         }
-        let why = format!("{f}: linked into libc.a, any of whose code can make a system call a server's profile refuses");
+        self.image_wide_tests(repo, &format!("{f}: linked into libc.a, any of whose code can make a system call a server's profile refuses"));
+    }
+
+    /// The image-wide tests ([`IMAGE_WIDE_TESTS`]) for a change that reaches `libc.a` or `ld.so`.
+    pub(super) fn image_wide_tests(&mut self, repo: &Repo, why: &str) {
         for (k, t) in IMAGE_WIDE_TESTS {
             if repo.targets.iter().any(|x| x.krate == *k && x.name == *t) {
-                add(&mut self.tests, (k.to_string(), t.to_string()), &why);
+                add(&mut self.tests, (k.to_string(), t.to_string()), why);
             }
         }
     }
@@ -638,6 +642,9 @@ pub(super) fn select_files(repo: &Repo, files: &[String], products: bool, tier: 
         // XTASK-AFFECTED-LAYOUT: whatever else the file selects, a change linked into libc.a can move start-up pages.
         if repo.reaches_image(f) {
             sel.layout_tests(repo, f);
+        } else if repo.reaches_loader(f) {
+            // Not in libc.a, so no layout tests; the loader makes every dynamic program's first system calls.
+            sel.image_wide_tests(repo, &format!("{f}: linked into ld.so, whose system calls start every dynamic program under a server's profile"));
         }
         if f.starts_with("csys/include/") && f.ends_with(".h") && header_map(repo, f, &mut sel) {
             continue;
