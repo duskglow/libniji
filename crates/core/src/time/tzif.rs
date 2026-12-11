@@ -47,12 +47,12 @@ impl<'a> Tzif<'a> {
 
     /// The local time types, in file order.
     pub fn types(&self) -> impl Iterator<Item = TypeRecord> + 'a {
-        self.type_records.chunks_exact(6).map(type_record)
+        self.type_records.as_chunks::<6>().0.iter().map(|r| type_record(r))
     }
 
     /// The number of local time types.
     pub fn type_count(&self) -> usize {
-        self.type_records.chunks_exact(6).len()
+        self.type_records.as_chunks::<6>().0.iter().len()
     }
 }
 

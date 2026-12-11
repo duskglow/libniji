@@ -115,11 +115,10 @@ fn element_end(s: &[u8]) -> usize {
     const LO: u64 = u64::from_ne_bytes([0x01; 8]);
     const HI: u64 = u64::from_ne_bytes([0x80; 8]);
     const COLON: u64 = u64::from_ne_bytes([b':'; 8]);
-    let mut words = s.chunks_exact(8);
+    let (words, tail) = s.as_chunks::<8>();
     let mut at = 0usize;
-    for w in &mut words {
-        // Always 8 bytes (an impossible short word reads as a NUL, ending the element).
-        let w = u64::from_le_bytes(w.try_into().unwrap_or([0; 8]));
+    for w in words {
+        let w = u64::from_le_bytes(*w);
         let c = w ^ COLON;
         // A byte's high bit is set where it is zero in `w` or in `c`; a false mark can only sit
         // above a true one (the borrow runs upward), so the lowest mark is the first match.
@@ -130,7 +129,6 @@ fn element_end(s: &[u8]) -> usize {
         }
         at = at.wrapping_add(8);
     }
-    let tail = words.remainder();
     at.wrapping_add(tail.iter().position(|&b| b == b':' || b == 0).unwrap_or(tail.len()))
 }
 

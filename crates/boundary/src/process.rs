@@ -497,6 +497,19 @@ pub fn secure() -> bool {
     }
 }
 
+/// [`secure`] at the program's start under the loader: the vector's answer stored without reading
+/// the cell first, so its untouched page takes one write fault, not a read fault and then a write
+/// fault (DYN-START-FAULTS-LOADER). The same answer as [`secure`].
+pub(crate) fn secure_at_start() -> bool {
+    match auxval(AT_SECURE) {
+        Some(v) => {
+            SECURE.store(if v != 0 { 2 } else { 1 }, Relaxed);
+            v != 0
+        }
+        None => secure(),
+    }
+}
+
 /// `AT_SECURE` as read once from the vector ([`secure`]).
 static SECURE: AtomicU8 = AtomicU8::new(0);
 

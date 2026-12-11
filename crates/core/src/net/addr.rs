@@ -68,7 +68,7 @@ pub fn parse_v6(text: &[u8]) -> Option<[u8; 16]> {
                 return None;
             }
             let v4 = parse_v4(token)?;
-            for pair in v4.chunks_exact(2) {
+            for pair in v4.as_chunks::<2>().0.iter() {
                 let g = groups.get_mut(n)?;
                 *g = u16::from_be_bytes([*pair.first()?, *pair.get(1)?]);
                 n = n.checked_add(1)?;
@@ -120,7 +120,7 @@ pub fn parse_v6(text: &[u8]) -> Option<[u8; 16]> {
         }
     }
     let mut out = [0u8; 16];
-    for (dst, g) in out.chunks_exact_mut(2).zip(full) {
+    for (dst, g) in out.as_chunks_mut::<2>().0.iter_mut().zip(full) {
         dst.copy_from_slice(&g.to_be_bytes());
     }
     Some(out)
@@ -145,7 +145,7 @@ fn push_v4(t: &mut AddrText, a: [u8; 4]) {
 /// The RFC 5952 text of `a` (see the module documentation for the mixed forms).
 pub fn format_v6(a: [u8; 16]) -> AddrText {
     let mut g = [0u16; 8];
-    for (dst, pair) in g.iter_mut().zip(a.chunks_exact(2)) {
+    for (dst, pair) in g.iter_mut().zip(a.as_chunks::<2>().0.iter()) {
         *dst = u16::from_be_bytes([pair.first().copied().unwrap_or(0), pair.get(1).copied().unwrap_or(0)]);
     }
     let mut t = AddrText::new();

@@ -1268,14 +1268,13 @@ fn same_name(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }
-    let word = |c: &[u8]| <[u8; 8]>::try_from(c).ok().map(u64::from_ne_bytes);
-    let (mut a8, mut b8) = (a.chunks_exact(8), b.chunks_exact(8));
-    for (x, y) in a8.by_ref().zip(b8.by_ref()) {
-        if word(x) != word(y) {
+    let ((a8, a_rest), (b8, b_rest)) = (a.as_chunks::<8>(), b.as_chunks::<8>());
+    for (x, y) in a8.iter().zip(b8) {
+        if u64::from_ne_bytes(*x) != u64::from_ne_bytes(*y) {
             return false;
         }
     }
-    a8.remainder().iter().zip(b8.remainder()).all(|(x, y)| x == y)
+    a_rest.iter().zip(b_rest).all(|(x, y)| x == y)
 }
 
 /// `setlocale(cat, …)` (`cat` `None` is `LC_ALL`). Returns the category's name or the

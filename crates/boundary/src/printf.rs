@@ -282,7 +282,7 @@ fn memstream_units(buf: usize, len: usize, wide: bool) -> KResult<TryVec<u32>> {
     }
     let bytes = stdio::Glue.bytes(buf, len.saturating_mul(if wide { 4 } else { 1 }));
     if wide {
-        for c in bytes.chunks_exact(4) {
+        for c in bytes.as_chunks::<4>().0.iter() {
             units.push(u32::from_ne_bytes([c.first().copied().unwrap_or(0), c.get(1).copied().unwrap_or(0), c.get(2).copied().unwrap_or(0), c.get(3).copied().unwrap_or(0)]))?;
         }
     } else {
@@ -1281,7 +1281,7 @@ impl Out<u32> for ToWideBuffer {
                 crate::ret::chk_fail();
             }
             let dst = conv::out_bytes(self.addr.wrapping_add(self.pos.saturating_mul(4)), k.saturating_mul(4));
-            for (d, &c) in dst.chunks_exact_mut(4).zip(s) {
+            for (d, &c) in dst.as_chunks_mut::<4>().0.iter_mut().zip(s) {
                 d.copy_from_slice(&c.to_ne_bytes());
             }
             self.pos = self.pos.saturating_add(k);

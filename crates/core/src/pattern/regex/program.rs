@@ -195,7 +195,7 @@ fn range_start(r: &[u8], lo: u8, span: u8) -> Option<usize> {
         Some(_) => {}
     }
     let mut base = 0usize;
-    for c in r.chunks_exact(16) {
+    for c in r.as_chunks::<16>().0.iter() {
         if c.iter().fold(false, |acc, &b| acc | hit(b)) {
             break;
         }
@@ -1550,13 +1550,13 @@ impl Built {
         if let Some(c) = self.classes.get(..256) {
             ids.copy_from_slice(c);
         }
-        for q in ids.chunks_exact(4) {
-            nomem(w.push(u32::from_le_bytes(q.try_into().unwrap_or([0; 4]))))?;
+        for q in ids.as_chunks::<4>().0.iter() {
+            nomem(w.push(u32::from_le_bytes(*q)))?;
         }
         self.push_preds(&mut w)?;
         let mut bytes = TryVec::new();
         nomem(bytes.resize(w.len().checked_mul(4).ok_or(ReError::ESpace)?, 0))?;
-        for (q, v) in bytes.chunks_exact_mut(4).zip(w.iter()) {
+        for (q, v) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(w.iter()) {
             q.copy_from_slice(&v.to_le_bytes());
         }
         Ok(bytes)
@@ -1976,8 +1976,7 @@ impl<'a> ProgRef<'a> {
             Some(_) => {}
         }
         let mut base = 0usize;
-        let mut chunks = r.chunks_exact(4);
-        for c in &mut chunks {
+        for c in r.as_chunks::<4>().0 {
             if let &[a, b, d, e] = c
                 && hit(a) | hit(b) | hit(d) | hit(e) {
                     break;

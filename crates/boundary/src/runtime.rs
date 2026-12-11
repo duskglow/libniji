@@ -374,7 +374,7 @@ extern "C" fn asks_exec_stack(info: &struct_dl_phdr_info, _size: usize, _data: *
     // entries of 56 bytes (7 words, 8-aligned) at `dlpi_phdr`, mapped while the object is.
     let w = unsafe { conv::words_at(info.dlpi_phdr, n.saturating_mul(7)) };
     // ELF64 `p_type` and `p_flags` are the first word's low and high halves (little-endian).
-    let heads = w.chunks_exact(7).map(|h| {
+    let heads = w.as_chunks::<7>().0.iter().map(|h| {
         let x = h.first().copied().unwrap_or(0);
         (u32::try_from(x & 0xffff_ffff).unwrap_or(0), u32::try_from(x >> 32).unwrap_or(0))
     });
@@ -493,7 +493,7 @@ fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: 
     if cw != X87_DEFAULT_CONTROL {
         CSys.set_x87_control(cw);
     }
-    let secure = process::secure();
+    let secure = process::secure_at_start();
     crate::heap::perturb_from_start(process::getenv(crate::startup_names::GLIBC_TUNABLES).and_then(|v| crate::heap::tunables_from_start(v, secure)));
     crate::nscache::start(secure);
     // The heap's answers from calls a sandbox does not expect of an allocator, before the
@@ -556,7 +556,7 @@ fn shstk_static_start(tunables: &Tunables, aux: &Auxv<'_>) -> Option<u64> {
     // the process's lifetime.
     let headers = unsafe { crate::conv::bytes_at(phdr, phnum.saturating_mul(PHDR_SIZE)) };
     let word = |h: &[u8], at: usize| h.get(at..at.saturating_add(8)).and_then(|b| b.try_into().ok()).map_or(0, u64::from_le_bytes);
-    let entries = || headers.chunks_exact(PHDR_SIZE).map(|h| (word(h, 0) & 0xffff_ffff, word(h, 16), word(h, 32)));
+    let entries = || headers.as_chunks::<PHDR_SIZE>().0.iter().map(|h| (word(h, 0) & 0xffff_ffff, word(h, 16), word(h, 32)));
     // The load bias: PT_PHDR's address against AT_PHDR (a static PIE), else 0.
     let bias = entries().find(|e| e.0 == u64::from(pt::PHDR)).map_or(0, |e| u64::try_from(phdr).unwrap_or(0).wrapping_sub(e.1));
     let (_, vaddr, filesz) = entries().find(|e| e.0 == u64::from(pt::GNU_PROPERTY))?;

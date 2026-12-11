@@ -64,6 +64,9 @@ pub fn program(heads: &[[u64; PHDR_WORDS]], phdr_addr: usize) -> Program {
 
 /// [`program`] over `phnum` headers in a table of words; a header cut short at the table's end
 /// is not read.
+// `chunks_exact` kept: these program-header walks run at every start-up, where `as_chunks` measured costlier
+// (CLIPPY-MSRV-195-2, hot_text_products dynamic empty main).
+#[allow(clippy::chunks_exact_to_as_chunks)]
 pub fn program_words(words: &[u64], phnum: usize, phdr_addr: usize) -> Program {
     read_headers(words.chunks_exact(PHDR_WORDS).take(phnum).filter_map(|h| h.try_into().ok()), phdr_addr)
 }
@@ -109,6 +112,9 @@ pub fn relro(words: &[u64], phnum: usize, phdr_addr: usize, page: usize) -> Opti
 /// its bias, which `PT_PHDR` cannot supply for an object without one (a shared object run as a
 /// program); for a kernel-started program without `PT_PHDR` it finds the bias from the ELF
 /// header in the image (D-27.18).
+// `chunks_exact` kept: these program-header walks run at every start-up, where `as_chunks` measured costlier
+// (CLIPPY-MSRV-195-2, hot_text_products dynamic empty main).
+#[allow(clippy::chunks_exact_to_as_chunks)]
 pub fn relro_at(words: &[u64], phnum: usize, bias: usize, page: usize) -> Option<(usize, usize)> {
     let field = |h: &[u64], i: usize| h.get(i).copied().map_or(0, |v| usize::try_from(v).unwrap_or(usize::MAX));
     let h = words.chunks_exact(PHDR_WORDS).take(phnum).find(|h| h.first().is_some_and(|w| w & 0xffff_ffff == PT_GNU_RELRO))?;
@@ -125,6 +131,9 @@ pub fn relro_at(words: &[u64], phnum: usize, bias: usize, page: usize) -> Option
 /// header of this table (magic, `e_phoff`, `e_phentsize`, `e_phnum`) or no `PT_LOAD` holds the table.
 /// The one implementation for `ld.so` (`niji_ld::start::bias`) and libc's own lookups of the
 /// executable (DL-LIBC-START-BIAS-3).
+// `chunks_exact` kept: these program-header walks run at every start-up, where `as_chunks` measured costlier
+// (CLIPPY-MSRV-195-2, hot_text_products dynamic empty main).
+#[allow(clippy::chunks_exact_to_as_chunks)]
 pub fn bias(words: &[u64], phnum: usize, phdr: usize, page: usize, header: impl FnOnce(usize) -> [u8; 64]) -> Option<usize> {
     const PHENT: u64 = 56;
     let heads = || words.chunks_exact(PHDR_WORDS).take(phnum);
@@ -163,6 +172,9 @@ pub fn bias(words: &[u64], phnum: usize, phdr: usize, page: usize, header: impl 
 /// # Errors
 ///
 /// The first error `protect` returns.
+// `chunks_exact` kept: these program-header walks run at every start-up, where `as_chunks` measured costlier
+// (CLIPPY-MSRV-195-2, hot_text_products dynamic empty main).
+#[allow(clippy::chunks_exact_to_as_chunks)]
 pub fn relro_pieces<E>(words: &[u64], phnum: usize, bias: usize, page: usize, mut protect: impl FnMut(usize, usize) -> Result<(), E>) -> Result<(), E> {
     const PT_LOAD: u64 = 1;
     let Some((from, len)) = relro_at(words, phnum, bias, page) else { return Ok(()) };
@@ -199,6 +211,9 @@ fn relro_pages(vaddr: usize, memsz: usize, page: usize) -> Option<(usize, usize)
 /// fortified `printf` format, D-12.4): the program headers `words` (`phnum` of them), loaded
 /// `bias` bytes from their link addresses. The caller supplies the bias (D-27.12): a static
 /// PIE has no `PT_PHDR` to take it from.
+// `chunks_exact` kept: these program-header walks run at every start-up, where `as_chunks` measured costlier
+// (CLIPPY-MSRV-195-2, hot_text_products dynamic empty main).
+#[allow(clippy::chunks_exact_to_as_chunks)]
 pub fn read_only(words: &[u64], phnum: usize, bias: usize, addr: usize) -> bool {
     const PT_LOAD: u64 = 1;
     const PF_W: u64 = 2;
@@ -473,7 +488,7 @@ mod tests {
         w.extend(phdr(PT_PHDR, 0x80, 0x1c0, 0x1c0, 8));
         w.extend(phdr(PT_TLS, 0x5000, 16, 32, 8));
         w.extend(phdr(PT_GNU_RELRO, 0x6000, 0x1000, 0x1000, 1));
-        let heads: Vec<[u64; PHDR_WORDS]> = w.chunks_exact(PHDR_WORDS).map(|h| h.try_into().unwrap()).collect();
+        let heads: Vec<[u64; PHDR_WORDS]> = w.as_chunks::<PHDR_WORDS>().0.to_vec();
         let p = program(&heads, 0x5555_0040);
         let tls = Some(TlsImage { addr: 0x5555_2000, filesz: 8, memsz: 64, align: 16 });
         assert_eq!(p, Program { tls, bias: 0x5555_0000, relro: Some((0x5555_3000, 0x2000)) }, "the first of each read type, no lookalike");

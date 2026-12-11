@@ -52,7 +52,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // paths found (address space mapped at the first search hit, so it never runs out); the cache.
     let mut parent: Table<usize, INLINE> = Table::new(0);
     let mut paths: Table<&'static [u8], INLINE> = Table::new(&[]);
-    let mut store = PathStore::default();
+    let mut store = PathStore::at_start();
     let cache: search::LazyCache<'_> = core::cell::OnceCell::new();
     // The mappings released after the start: the dependencies' whole-file views and image views' scratch.
     let mut maps: Table<(usize, usize), INLINE> = Table::new((0, 0));

@@ -1,0 +1,22 @@
+{
+ "task": "MEASURE-LOADER-PROOF",
+ "result": "PERF-GAPS-1210's false dynamic rows: an interpreter rewrite that did not take (no patchelf on shiki/keke/mei) with no check, not a loader hand-off; validation/loader_proof.c now proves by build id at the exec stop (0 cost to measured runs) that libniji's loader starts each measured program, in wl_kits.sh and cargo xtask bench; 5/5 plants caught",
+ "branch": "task/measure-loader-proof",
+ "head": null,
+ "jobs": [
+  {"host": "mei", "label": "measure-loader-proof-gate-3"},
+  {"host": "mei", "label": "measure-loader-proof-plants-3"}
+ ],
+ "rulings": [],
+ "informational": [
+  "Cause on shiki: libniji's loader never hands off (no exec path); a same-length in-place rewrite to a /tmp symlink of libniji's ld.so runs libniji's loader (22,114 instr, rc 127 without LD_LIBRARY_PATH). A rewrite that does not happen leaves the host loader: 135,997 instr / 52 pf vs host 135,996 / 51. PERF-GAPS-1210's log prints 'pg: patched' then 22 equal rows (c-empty 103,270/50 in all columns). Its script is gone: the exact failing command (missing patchelf, or a too-long in-place path) is NOT VERIFIED.",
+  "patchelf is installed on none of shiki, keke, mei. No host change recommended: the proof catches every way to fail.",
+  "Measurements this way on shiki since STARTUP-RELAY-EXEC-SHIKI landed (11-24): only perf-gaps-1210-counts-2 and -3 (already marked INVALID by that story). Same method before the window (LD-START-MAPS, STARTUP-REPROFILE, LD-LOOKUP-RETHINK kits: /tmp/Z or /tmp/Y symlink, same length) runs libniji's loader as shown; not proved per run.",
+  "Not covered: the snapshot start-up tables (off-tree kit startup.sh, copies execcount.c alone): next step is the kit calling loader_proof before each libniji row. startup-pair has no dynamic side. wl_kits.sh's call site has no self-test (VALIDATION_UNCOVERED)."
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "correctness", "what": "dynamic measurement paths (wl_kits dynamic column, xtask bench niji_dyn column) fail before measuring when libniji's loader would not start the program", "before": 0, "after": 2, "unit": "paths proved", "measured": true},
+  {"kind": "coverage", "what": "plants on the loader proof", "before": 0, "after": 5, "unit": "plants caught", "measured": true}
+ ]
+}

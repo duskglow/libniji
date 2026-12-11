@@ -1102,8 +1102,8 @@ fn lconv_words(l: &Locale) -> [usize; 12] {
         lconv_char(l, 13), lconv_char(l, 14), lconv_char(l, 16), lconv_char(l, 17), lconv_char(l, 18), lconv_char(l, 19),
         lconv_char(l, 20), lconv_char(l, 21), 0, 0,
     ];
-    for (slot, bytes) in out.iter_mut().skip(10).zip(chars.chunks_exact(8)) {
-        let word: [u8; 8] = bytes.try_into().unwrap_or([0; 8]);
+    for (slot, bytes) in out.iter_mut().skip(10).zip(chars.as_chunks::<8>().0.iter()) {
+        let word: [u8; 8] = *bytes;
         *slot = usize::from_le_bytes(word);
     }
     out

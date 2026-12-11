@@ -1,0 +1,44 @@
+{
+ "task": "SNAPSHOT-KIT-LOADER-PROOF",
+ "result": "execcount --loader proves libniji loader per snapshot start-up row (stderr only, COUNT rows unchanged; steps.toml requires it); wl_kits.sh proof call self-tested; 8/8 plants caught",
+ "branch": "task/snapshot-kit-loader-proof",
+ "head": "8f95ae1f5",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "snapshot-kit-loader-proof-gate-2"
+  },
+  {
+   "host": "mei",
+   "label": "snapshot-kit-loader-proof-plants-2"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "#10351 steps.toml loader-proved >= 1 on the four startup steps",
+   "recommendation": "accepted by coordinator: keep; next RELEASE-SNAPSHOT brief adopts the off-tree kit change (handoff section a)"
+  }
+ ],
+ "informational": [
+  "Until the off-tree kit copies the new execcount.c and passes --loader on libniji rows, startup-zen1 (blocking) and the other three startup steps fail loader-proved >= 1."
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "coverage",
+   "what": "snapshot start-up libniji rows proved to run libniji loader (once the kit adopts); wl_kits.sh proof call self-tested",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": false
+  },
+  {
+   "kind": "none",
+   "what": "recorded COUNT rows (proof on stderr, separate uncounted start)",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": false
+  }
+ ]
+}

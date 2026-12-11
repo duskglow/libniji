@@ -220,15 +220,28 @@ pub(super) struct PathStore {
     free: &'static mut [u8],
     chunks: Table<(usize, usize), 4>,
     n: usize,
+    /// The first bytes come from the loader's scratch arena ([`PathStore::at_start`]) while it has room.
+    from_arena: bool,
 }
 
 impl Default for PathStore {
     fn default() -> Self {
-        Self { free: &mut [], chunks: Table::new((0, 0)), n: 0 }
+        Self { free: &mut [], chunks: Table::new((0, 0)), n: 0, from_arena: false }
     }
 }
 
 impl PathStore {
+    /// Bytes of the scratch arena the start's store takes first ([`PathStore::at_start`]): the paths
+    /// of a dozen objects found by a search; more go to a mapped chunk as before.
+    const FIRST_START: usize = 512;
+
+    /// The program start's store: its first [`PathStore::FIRST_START`] bytes from the loader's
+    /// scratch arena when it has room (no mapping, and no page the start's views did not touch for a
+    /// start that finds a few objects), then chunks as [`PathStore::default`]'s.
+    pub(super) fn at_start() -> Self {
+        Self { from_arena: true, ..Self::default() }
+    }
+
     /// Address space one chunk takes (touched only as far as written): four full paths, or a few
     /// hundred ordinary ones; a longer path gets a chunk of its own size.
     const CHUNK: usize = 4 * PATH_MAX;
@@ -241,6 +254,15 @@ impl PathStore {
     pub(super) fn keep(&mut self, p: &[u8]) -> Result<&'static [u8], NoMemory> {
         let with_nul = p.len().saturating_add(1);
         if with_nul > self.free.len() {
+            // The start's first paths: in the loader's scratch arena, whose first page the start's
+            // views touched already, not in a mapping of their own (DYN-START-FAULTS-LOADER).
+            if self.from_arena && self.n == 0 {
+                self.from_arena = false;
+                if let Some(first) = super::image::arena_bytes(Self::FIRST_START.max(with_nul)) {
+                    self.free = first;
+                    return self.keep(p);
+                }
+            }
             let len = Self::CHUNK.max(with_nul);
             self.chunks.reserve(self.n.saturating_add(1))?;
             let at = raw::mmap(0, len, map::PROT_READ | map::PROT_WRITE, MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32, -1, 0).map_err(|_| NoMemory)?;

@@ -469,7 +469,7 @@ impl GaiConf {
             let all = t.entries();
             let (head, tail) = all.split_at_checked(INLINE_ENTRIES).unwrap_or((all, &[]));
             let mut bytes = [0u8; TABLE_INLINE];
-            for (chunk, x) in bytes.chunks_exact_mut(ENTRY_BYTES).zip(head) {
+            for (chunk, x) in bytes.as_chunks_mut::<ENTRY_BYTES>().0.iter_mut().zip(head) {
                 chunk.copy_from_slice(&x.encode());
             }
             self.inline.store_at(k.saturating_mul(TABLE_INLINE), bytes.get(..head.len().saturating_mul(ENTRY_BYTES)).unwrap_or(&[]));
@@ -479,8 +479,8 @@ impl GaiConf {
                     *d = s;
                 }
                 if let Some(words) = self.more.get(pages, at, ENTRY_WORDS) {
-                    for (w, c) in words.iter().zip(b.chunks_exact(8)) {
-                        w.store(u64::from_le_bytes(c.try_into().unwrap_or([0; 8])), Relaxed);
+                    for (w, c) in words.iter().zip(b.as_chunks::<8>().0.iter()) {
+                        w.store(u64::from_le_bytes(*c), Relaxed);
                     }
                 }
                 at = at.saturating_add(1);
@@ -507,7 +507,7 @@ impl GaiConf {
             let body = bytes.get_mut(..n.min(INLINE_ENTRIES).saturating_mul(ENTRY_BYTES)).unwrap_or(&mut []);
             self.inline.load_at(k.saturating_mul(TABLE_INLINE), body);
             let mut ok = true;
-            for chunk in body.chunks_exact(ENTRY_BYTES) {
+            for chunk in body.as_chunks::<ENTRY_BYTES>().0.iter() {
                 // In place: cannot fail.
                 ok &= sort::Entry::decode(chunk).is_some_and(|x| t.push(x).is_ok());
             }
@@ -530,7 +530,7 @@ impl GaiConf {
         for i in first..first.saturating_add(n) {
             let Some(words) = self.more.get(pages, i, ENTRY_WORDS) else { return false };
             let mut b = [0u8; ENTRY_WORDS * 8];
-            for (c, w) in b.chunks_exact_mut(8).zip(words) {
+            for (c, w) in b.as_chunks_mut::<8>().0.iter_mut().zip(words) {
                 c.copy_from_slice(&w.load(Relaxed).to_le_bytes());
             }
             if !sort::Entry::decode(&b).is_some_and(|x| t.push(x).is_ok()) {

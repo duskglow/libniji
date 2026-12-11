@@ -68,6 +68,16 @@ pub(super) fn register_rseq(tp: usize) -> usize {
     }
     let at = tp.wrapping_add(niji_rt::tls::RSEQ_OFFSET);
     let size = niji_rt::thread::RSEQ_SIZE;
+    // The area's first word written (with the zeros it holds) before the kernel's registration
+    // reads and then writes it: one write fault for its untouched page, not two
+    // (DYN-START-FAULTS-LOADER).
+    // UNSAFE(slice): the initial thread's rseq area (zero-filled, writable).
+    #[allow(unsafe_code)]
+    // SAFETY: `at` is the rseq area inside the TLS area `map_area` mapped private and read-write for the
+    // process, the word's 8 bytes inside it (the area is `RSEQ_SIZE` bytes); only this thread exists and no
+    // reference to the area is live while the word is written.
+    let mut mem = unsafe { conv::ctext() };
+    mem.set_word(at, 0, 0);
     let ok = crate::ffi_sys::niji_sys_rseq(core::ptr::with_exposed_provenance_mut(at), i64::from(size), 0, i64::from(niji_kernel::uapi::RSEQ_SIG)) == 0;
     if !ok {
         return 0;
@@ -401,7 +411,7 @@ fn program_mode(st: &Start, mode: program::Mode, name: &'static [u8], at: usize,
     let path = file.as_ptr().expose_provenance();
     let (prog, bias) = load(path, env.page, &ld, env.secure);
     let headers = program_headers(&prog);
-    let interp = headers.chunks_exact(PHDR_WORDS).take(prog.phnum).any(|h| h.first().is_some_and(|w| w & 0xffff_ffff == u64::from(niji_ld::elf::pt::INTERP)));
+    let interp = headers.as_chunks::<PHDR_WORDS>().0.iter().take(prog.phnum).any(|h| h.first().is_some_and(|w| w & 0xffff_ffff == u64::from(niji_ld::elf::pt::INTERP)));
     // The vector as `niji_ld_start` left it (nothing since wrote it), rewritten in a copy and stored back.
     let mut copy = [0u64; AUXV_WORDS_MAX];
     if read_auxv(st.auxv, &mut copy) != Some(st.words) {
@@ -510,11 +520,11 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
     let headers = program_headers(prog);
     // R14-13: a program whose PT_GNU_STACK asks for an executable stack is refused (word 0 of a header
     // holds p_type in its low and p_flags in its high half).
-    let types = headers.chunks_exact(PHDR_WORDS).take(prog.phnum).filter_map(|h| h.first()).map(|&w| (lo32(w), lo32(w >> 32)));
+    let types = headers.as_chunks::<PHDR_WORDS>().0.iter().take(prog.phnum).filter_map(|h| h.first()).map(|&w| (lo32(w), lo32(w >> 32)));
     if map::executable_stack(types) && !exec_stack_accepted(env.ld, env.secure, Mapped::Program(path)) {
         refuse_exec_stack_program(sp, path);
     }
-    let has_dynamic = headers.chunks_exact(PHDR_WORDS).take(prog.phnum).any(|h| h.first().is_some_and(|w| w & 0xffff_ffff == u64::from(niji_ld::elf::pt::DYNAMIC)));
+    let has_dynamic = headers.as_chunks::<PHDR_WORDS>().0.iter().take(prog.phnum).any(|h| h.first().is_some_and(|w| w & 0xffff_ffff == u64::from(niji_ld::elf::pt::DYNAMIC)));
     if has_dynamic {
         let img = boot::image(headers, prog.phnum).unwrap_or_else(|_| refuse(b"ld.so: the program's segments are not relocatable\n"));
         let dynamic = bias.wrapping_add(usize::try_from(img.dynamic.0).unwrap_or(0));

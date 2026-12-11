@@ -1339,7 +1339,7 @@ pub fn init(threads: Option<i32>) {
 
 /// The entries of a list, as addresses (0 for NULL).
 fn entries(list: &[u8]) -> impl Iterator<Item = usize> + Clone + '_ {
-    list.chunks_exact(8).map(|c| usize::from_ne_bytes(<[u8; 8]>::try_from(c).unwrap_or([0; 8])))
+    list.as_chunks::<8>().0.iter().map(|c| usize::from_ne_bytes(*c))
 }
 
 fn in_progress(cb: usize) -> bool {

@@ -101,7 +101,7 @@ pub fn program(aux: &Auxv<'_>) -> Result<Program, StartError> {
 /// the kernel starts the loader for a program's `PT_INTERP`). Only entries already present change.
 pub fn rewrite(words: &mut [u64], prog: &Program, base: usize) {
     let as_word = |v: usize| u64::try_from(v).unwrap_or(u64::MAX);
-    for pair in words.chunks_exact_mut(2) {
+    for pair in words.as_chunks_mut::<2>().0.iter_mut() {
         let value = match pair.first().copied() {
             Some(0) | None => return,
             Some(AT_PHDR) => as_word(prog.phdr),
@@ -256,7 +256,7 @@ pub fn preload_ignored<'a>(name: &'a [u8], source: &'a [u8], reason: &'a [u8]) -
 
 /// Whether the dynamic array `words` (tag/value pairs, up to `DT_NULL`) names a `DT_NEEDED` object.
 pub fn needs_objects(words: &[u64]) -> bool {
-    words.chunks_exact(2).map(|p| p.first().copied().unwrap_or(DT_NULL)).take_while(|&t| t != DT_NULL).any(|t| t == DT_NEEDED)
+    words.as_chunks::<2>().0.iter().map(|p| p.first().copied().unwrap_or(DT_NULL)).take_while(|&t| t != DT_NULL).any(|t| t == DT_NEEDED)
 }
 
 /// The diagnostic for a program with dependencies (DL-8 loads them).

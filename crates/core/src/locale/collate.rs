@@ -1385,7 +1385,7 @@ fn prefix_slow(slot: Option<&AsciiSlot>, t: &[AtomicU32; 256], prefix: &[u8]) ->
 fn any_high(p: &[u8]) -> bool {
     const HIGH: u64 = 0x8080_8080_8080_8080;
     if let Some(tail) = p.last_chunk::<8>() {
-        let m = p.chunks_exact(8).fold(u64::from_ne_bytes(*tail), |m, w| {
+        let m = p.as_chunks::<8>().0.iter().fold(u64::from_ne_bytes(*tail), |m, w| {
             m | w.first_chunk::<8>().map_or(HIGH, |w| u64::from_ne_bytes(*w))
         });
         return m & HIGH != 0;

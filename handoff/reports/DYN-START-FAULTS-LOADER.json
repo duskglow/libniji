@@ -1,0 +1,13 @@
+{"task": "DYN-START-FAULTS-LOADER",
+ "result": "3 faults per dynamic start cut (path store in loader arena, rseq page written before registration, AT_SECURE cell written without a read first): bare-name ls 115->108, bash 120->117, printf 77->74, gawk 177->175, instructions flat; target +12 vs glibc not reached (ls +30, bash +20, printf +15), account in handoff",
+ "branch": "task/dyn-start-faults-loader",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "dyn-start-faults-loader-gate-3"}, {"host": "keke", "label": "dyn-start-faults-loader-plants-3"}, {"host": "keke", "label": "dyn-start-faults-loader-counts"}, {"host": "keke", "label": "dyn-start-faults-loader-startup"}],
+ "rulings": [],
+ "informational": ["libc thread start: thread::carry_initial_words touches 5 pages of a 57,344-byte mapping at 4,160-byte strides and foreign_words reads then writes one page (7 faults on bare-name ls): a candidate story, about -5 faults per dynamic start",
+                   "link's 9,128-byte frame sets the start's stack depth (5 pages vs glibc 1); the build-time cache path and one-buffer search cuts (search 8424->4200 B, read_cache 4136->24 B) remove faults only together with a smaller link frame: dropped here by the decision rule, re-apply with that story (code in 1af734b4e/e5441e71b)"],
+ "refused": [],
+ "impact": [{"kind": "faults", "what": "bare-name ls --version start, keke Zen 1, ASLR off, median of 11", "before": 115, "after": 108, "unit": "faults", "measured": true},
+            {"kind": "faults", "what": "bare-name bash --version start", "before": 120, "after": 117, "unit": "faults", "measured": true},
+            {"kind": "faults", "what": "bare-name printf start", "before": 77, "after": 74, "unit": "faults", "measured": true},
+            {"kind": "perf", "what": "bare-name ls --version instructions:u", "before": 531260, "after": 531174, "unit": "instr", "measured": true}]}

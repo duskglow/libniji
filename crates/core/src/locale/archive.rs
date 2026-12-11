@@ -39,17 +39,17 @@ impl Archive {
             return None;
         }
         let table = self.data.get(self.namehash..self.namehash.checked_add(self.namehash_size.checked_mul(12)?)?)?;
-        let mut groups = table.chunks_exact(48);
-        for g in groups.by_ref() {
+        let (groups, rest) = table.as_chunks::<48>();
+        for g in groups {
             let used = name_offset(g, 0) | name_offset(g, 1) | name_offset(g, 2) | name_offset(g, 3);
             if used == 0 {
                 continue;
             }
-            if let Some(r) = g.chunks_exact(12).find_map(|e| self.entry(e, name)) {
+            if let Some(r) = g.as_chunks::<12>().0.iter().find_map(|e| self.entry(e, name)) {
                 return Some(r);
             }
         }
-        groups.remainder().chunks_exact(12).find_map(|e| self.entry(e, name))
+        rest.as_chunks::<12>().0.iter().find_map(|e| self.entry(e, name))
     }
 
     /// The record of the name table entry `e` when it is used and names exactly `name` (which

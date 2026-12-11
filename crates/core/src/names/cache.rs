@@ -232,13 +232,10 @@ pub const MISSING: FileId = [2, 0, 0, 0, 0];
 /// the table's writers are processes of the same user, D-16.10).
 pub fn hash(seed: u64, bytes: &[u8]) -> u64 {
     let mut h = seed ^ 0x243f_6a88_85a3_08d3 ^ u64::try_from(bytes.len()).unwrap_or(0).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    let mut chunks = bytes.chunks_exact(8);
-    for c in &mut chunks {
-        let mut w = [0u8; 8];
-        w.copy_from_slice(c);
-        h = mix(h, u64::from_le_bytes(w));
+    let (chunks, rest) = bytes.as_chunks::<8>();
+    for c in chunks {
+        h = mix(h, u64::from_le_bytes(*c));
     }
-    let rest = chunks.remainder();
     if !rest.is_empty() {
         let mut w = [0u8; 8];
         if let Some(d) = w.get_mut(..rest.len()) {

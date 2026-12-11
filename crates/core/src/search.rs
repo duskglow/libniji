@@ -747,14 +747,11 @@ fn hash_text(s: &[u8]) -> u64 {
     const K1: u64 = 0x9e37_79b9_7f4a_7c15;
     const K2: u64 = 0xff51_afd7_ed55_8ccd;
     let mut h = K1 ^ (s.len() as u64).wrapping_mul(K2);
-    let mut words = s.chunks_exact(8);
-    for w in &mut words {
-        let mut b = [0u8; 8];
-        mem::copy(&mut b, w);
-        h = (h ^ u64::from_le_bytes(b)).wrapping_mul(K2);
+    let (words, tail) = s.as_chunks::<8>();
+    for w in words {
+        h = (h ^ u64::from_le_bytes(*w)).wrapping_mul(K2);
         h ^= h >> 32;
     }
-    let tail = words.remainder();
     if !tail.is_empty() {
         let mut b = [0u8; 8];
         mem::copy(&mut b[..tail.len()], tail);

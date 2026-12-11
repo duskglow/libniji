@@ -1,0 +1,10 @@
+id = "D-27.115"
+section = "s26-29"
+spec = "§27.1"
+ann = "—"
+status = "active"
+story = "DYN-START-INSTR-PROFILE"
+date = "2026-12-10"
+body = '''
+**A relocation's name is hashed eight bytes per step: the bytes before the word's first NUL, moved to the word's top, give their GNU-hash sum by two lane-parallel multiplies, and the hash advances by `33^n` (DYN-START-INSTR-PROFILE).** `name_hash` (`crates/ld/src/elf.rs`) replaces the per-byte fold of `Dynamic::hashed_string`; byte by byte only within eight bytes of the table's end. Measured -5.3k to -70k user instructions per start (-2.0% to -3.6%) on host programs, no row higher; unit test against the byte fold (all byte values, lengths 0 to 24, word and tail paths).
+'''

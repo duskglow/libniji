@@ -2282,8 +2282,18 @@ const VALIDATION_LOCK_TEST: &str = "validation/wl_lock_test.sh";
 const VALIDATION_VERDICT_TEST: &str = "validation/wl_verdict_test.sh";
 /// WL-NIGHTLY-1121: the kit table's output column against wl_known_diffs.tsv (fixture rows, no build; under a second).
 const VALIDATION_KITS_TEST: &str = "validation/wl_kits_test.sh";
-pub(crate) const VALIDATION_SELF_TESTS: &[&str] =
-    &[VALIDATION_RUN_TEST, VALIDATION_STATS_TEST, VALIDATION_MTMEM_TEST, VALIDATION_LOCK_TEST, VALIDATION_VERDICT_TEST, VALIDATION_KITS_TEST];
+/// MEASURE-LOADER-PROOF: the check that libniji's loader starts a measured dynamic program (builds the tool and host
+/// programs with cc; with target/niji built, also libniji's loader against the host's; about a second).
+const VALIDATION_LOADER_PROOF_TEST: &str = "validation/loader_proof_test.sh";
+pub(crate) const VALIDATION_SELF_TESTS: &[&str] = &[
+    VALIDATION_RUN_TEST,
+    VALIDATION_STATS_TEST,
+    VALIDATION_MTMEM_TEST,
+    VALIDATION_LOCK_TEST,
+    VALIDATION_VERDICT_TEST,
+    VALIDATION_KITS_TEST,
+    VALIDATION_LOADER_PROOF_TEST,
+];
 
 /// GATE-VALIDATION-SH-TESTS: a `validation/` script -> the self-tests that exercise it (each self-test also covers
 /// itself). A change to a script here selects those self-tests in every tier. `wl_run.sh` and `wl_count_run.sh` are
@@ -2311,6 +2321,11 @@ const VALIDATION_COVERED: &[(&str, &[&str])] = &[
     ("validation/wl_kits.py", &[VALIDATION_KITS_TEST]),
     ("validation/wl_known_diffs.tsv", &[VALIDATION_KITS_TEST]),
     (VALIDATION_KITS_TEST, &[VALIDATION_KITS_TEST]),
+    // The loader proof every dynamic measurement makes (wl_kits.sh, cargo xtask bench's libniji dynamic column).
+    ("validation/loader_proof.c", &[VALIDATION_LOADER_PROOF_TEST]),
+    // Its call site in wl_kits.sh (section 5 runs the real script beside stand-ins: a refusal measures nothing).
+    ("validation/wl_kits.sh", &[VALIDATION_LOADER_PROOF_TEST]),
+    (VALIDATION_LOADER_PROOF_TEST, &[VALIDATION_LOADER_PROOF_TEST]),
 ];
 
 /// GATE-VALIDATION-SH-TESTS: the `validation/wl_*.sh` scripts with no self-test the gate can run, each with why. The
@@ -2327,7 +2342,6 @@ const VALIDATION_UNCOVERED: &[(&str, &str)] = &[
     ("validation/wl_fallback.sh", "lab queueing fallback; no self-test"),
     ("validation/wl_gate.sh", "the workload gate driver (lab hosts); no self-test"),
     ("validation/wl_install.sh", "installs the lab tools on a host; no self-test"),
-    ("validation/wl_kits.sh", "static vs dynamic vs glibc kit comparison on a lab host (built kits, perf); no self-test"),
     ("validation/wl_launch.sh", "detached lab launcher; no self-test"),
     ("validation/wl_local.sh", "role-directory variant of the lab drivers; no self-test"),
     ("validation/wl_percall.sh", "its check wl_percall_tunables_test.sh is a lab count job (built products, minutes), not a gate step"),

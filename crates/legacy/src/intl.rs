@@ -1130,19 +1130,18 @@ impl Resolution {
 /// The words of `part`: eight bytes to a word, the last zero-padded (built a byte at a time: no
 /// copy call; GETTEXT-3).
 fn part_words(part: &[u8]) -> impl Iterator<Item = u64> + '_ {
-    let chunks = part.chunks_exact(8);
-    let rest = chunks.remainder();
+    let (chunks, rest) = part.as_chunks::<8>();
     let last = (!rest.is_empty()).then(|| tail_word(part));
-    chunks.map(|c| c.try_into().map_or(0, u64::from_ne_bytes)).chain(last)
+    chunks.iter().map(|c| u64::from_ne_bytes(*c)).chain(last)
 }
 
 /// Whether the words of `part` begin `key` (a word at a time, read straight from `part`).
 fn same_part(key: &[AtomicU64], part: &[u8]) -> bool {
     let Some(words) = key.get(..part.len().div_ceil(8)) else { return false };
-    let chunks = part.chunks_exact(8);
-    let tail = !chunks.remainder().is_empty();
+    let (chunks, rest) = part.as_chunks::<8>();
+    let tail = !rest.is_empty();
     for (k, c) in words.iter().zip(chunks) {
-        if k.load(Relaxed) != c.try_into().map_or(0, u64::from_ne_bytes) {
+        if k.load(Relaxed) != u64::from_ne_bytes(*c) {
             return false;
         }
     }

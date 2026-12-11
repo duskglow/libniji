@@ -333,11 +333,10 @@ fn hash(key: &[u8]) -> u64 {
     const K: u64 = 0x9e37_79b9_7f4a_7c15;
     let step = |h: u64, w: u64| (h.rotate_left(5) ^ w).wrapping_mul(K);
     let mut h = u64::try_from(key.len()).unwrap_or(u64::MAX).wrapping_mul(K);
-    let mut chunks = key.chunks_exact(8);
-    for c in &mut chunks {
-        h = step(h, c.try_into().map_or(0, u64::from_le_bytes));
+    let (chunks, rest) = key.as_chunks::<8>();
+    for c in chunks {
+        h = step(h, u64::from_le_bytes(*c));
     }
-    let rest = chunks.remainder();
     if !rest.is_empty() {
         h = step(h, short_word(rest));
     }

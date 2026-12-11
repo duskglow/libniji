@@ -10,7 +10,7 @@
 //! Only placement changes: names, symbols, sizes, alignment and the zero initial contents stay,
 //! and each table keeps its own section, so `--gc-sections` still drops unused ones.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -114,6 +114,7 @@ fn first_order(cold: &BTreeMap<String, Vec<String>>, first: &[&str]) -> Result<B
 }
 
 const SHT_SYMTAB: u32 = 2;
+const SHT_PROGBITS: u32 = 1;
 const SHT_RELA: u32 = 4;
 const SHT_REL: u32 = 9;
 const SHT_GROUP: u32 = 17;
@@ -422,6 +423,46 @@ fn state_sections(members: &[(String, Vec<Shdr>)], list: &[(Declared, String, bo
     Ok(out)
 }
 
+/// LIBC-DATA-STARTUP-PAGES (D-X.224): the `.data.<symbol>` sections of one object's `headers` that carry
+/// relocations (a `.rela<name>` or `.rel<name>` section of that type) or whose `<symbol>` is in `exported`
+/// (the library's exported names), not `.data.rel.ro*` (RELRO). In a shared library the loader's relocation
+/// pass writes every relocated object at each start, whether or not the program uses it, and reads every
+/// exported object a program copy-relocates (`optind`, ...); the library's own start reads `__fpu_control`.
+pub(crate) fn relocated_data(headers: &[Shdr], exported: &BTreeSet<String>) -> Vec<String> {
+    let has_rel = |n: &str| headers.iter().any(|r| (r.kind == SHT_RELA && r.name == format!(".rela{n}")) || (r.kind == SHT_REL && r.name == format!(".rel{n}")));
+    headers.iter().filter(|s| s.kind == SHT_PROGBITS && s.name.starts_with(".data.") && !s.name.starts_with(".data.rel.ro") && (has_rel(&s.name) || exported.contains(&s.name[".data.".len()..]))).map(|s| s.name.clone()).collect()
+}
+
+/// LIBC-DATA-STARTUP-PAGES (D-X.224): rename every relocated `.data.<symbol>` section ([`relocated_data`]) of
+/// `archive` to [`STATE_SECTION`], in place (`work` is scratch). Only for libc.so.6's own input copy: there
+/// they join the written start-up cluster instead of each writing a `.data` page of its own at every
+/// start. Returns the number renamed (each checked afterwards).
+pub fn move_relocated_data(ar: &str, archive: &Path, work: &Path, exported: &BTreeSet<String>) -> Result<usize, String> {
+    let renames: BTreeMap<String, Vec<(String, String)>> = archive_headers(archive)?
+        .into_iter()
+        .map(|(m, h)| (m, relocated_data(&h, exported).into_iter().map(|s| (s, STATE_SECTION.to_string())).collect::<Vec<_>>()))
+        .filter(|(_, l)| !l.is_empty())
+        .collect();
+    rename(ar, archive, work, "relocated data", &renames, None)
+}
+
+/// [`move_relocated_data`] for one relocatable object `obj` outside the archive (libc.so.6's compat object).
+pub fn move_relocated_data_object(obj: &Path, exported: &BTreeSet<String>) -> Result<usize, String> {
+    let read = |p: &Path| fs::read(p).map_err(|e| format!("{}: {e}", p.display())).and_then(|b| crate::hottext::elf_headers(&b).ok_or_else(|| format!("{}: not a well-formed ELF64 object", p.display())));
+    let names = relocated_data(&read(obj)?, exported);
+    if names.is_empty() {
+        return Ok(0);
+    }
+    let mut cmd = Command::new("objcopy");
+    for n in &names {
+        cmd.arg("--rename-section").arg(format!("{n}={STATE_SECTION}"));
+    }
+    run(cmd.arg(obj))?;
+    let m = obj.display().to_string();
+    let renames = BTreeMap::from([(m.clone(), names.into_iter().map(|n| (n, STATE_SECTION.to_string())).collect())]);
+    crate::hottext::check_renames(&[(m, read(obj)?)], &renames).map_err(|e| format!("relocated data: {e}"))
+}
+
 /// Rename the declared start-up state sections of `archive` ([`STATE_LIST_FILE`] under `root`) to
 /// [`STATE_SECTION`] in place; `work` is scratch. Returns the number renamed.
 pub fn move_startup_state(ar: &str, archive: &Path, root: &Path, work: &Path) -> Result<usize, String> {
@@ -636,6 +677,31 @@ mod tests {
 
     fn sec(name: &str, kind: u32, size: u64) -> Shdr {
         Shdr { name: name.to_string(), kind, size, align: 8 }
+    }
+
+    /// LIBC-DATA-STARTUP-PAGES (D-X.224; no spec clause: layout of the products): a `.data.<symbol>` section
+    /// with its own relocation section is picked (RELA or REL); one without, a RELRO `.data.rel.ro.*` one, a
+    /// zero-filled one and a relocation section of another type are not.
+    #[test]
+    fn relocated_data_picks_data_sections_with_relocations() {
+        let h = [
+            sec(".data.h_errlist", SHT_PROGBITS, 40),
+            sec(".rela.data.h_errlist", SHT_RELA, 120),
+            sec(".data.plain", SHT_PROGBITS, 8),
+            sec(".data.rel.ro.table", SHT_PROGBITS, 64),
+            sec(".rela.data.rel.ro.table", SHT_RELA, 24),
+            sec(".data.stdin", SHT_PROGBITS, 8),
+            sec(".rel.data.stdin", SHT_REL, 16),
+            sec(".data.wrongtype", SHT_PROGBITS, 8),
+            sec(".rela.data.wrongtype", SHT_PROGBITS, 24),
+            sec(".bss.zero", SHT_NOBITS, 8),
+            sec(".rela.bss.zero", SHT_RELA, 24),
+        ];
+        let none = BTreeSet::new();
+        assert_eq!(relocated_data(&h, &none), [".data.h_errlist", ".data.stdin"]);
+        // An exported object (a copy relocation's source) is picked without relocations; RELRO never is.
+        let exported = BTreeSet::from(["plain".to_string(), "rel.ro.table".to_string()]);
+        assert_eq!(relocated_data(&h, &exported), [".data.h_errlist", ".data.plain", ".data.stdin"]);
     }
 
     #[test]

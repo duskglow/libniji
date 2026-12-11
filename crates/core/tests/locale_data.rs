@@ -835,7 +835,7 @@ fn ascii_case_run_compare_sees_every_entry() {
         for (k, upper) in [(0usize, true), (1, false)] {
             let t = Table3::parse(f.map_table(k)).unwrap();
             let want = words(upper);
-            let each = want.chunks_exact(4).zip(0u32..).all(|(w, wc)| i32::from_le_bytes(w.try_into().unwrap()) == t.value_i32(wc));
+            let each = want.as_chunks::<4>().0.iter().zip(0u32..).all(|(w, wc)| i32::from_le_bytes(*w) == t.value_i32(wc));
             assert_eq!(t.runs_equal(&want), expect, "{name}: map {k}");
             assert_eq!(each, expect, "{name}: map {k} per character");
             if expect {

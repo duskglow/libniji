@@ -884,7 +884,7 @@ fn named_chunk(at: usize) -> &'static [AtomicUsize] {
 }
 
 /// Under [`NAMED_LOCK`]: every entry, the static area's first, then the chunks', newest first.
-fn named_entries() -> impl Iterator<Item = &'static [AtomicUsize]> {
+fn named_entries() -> impl Iterator<Item = &'static [AtomicUsize; ENTRY]> {
     let mut at = NAMED_MORE.load(Relaxed);
     let chunks = core::iter::from_fn(move || {
         if at == 0 {
@@ -894,7 +894,7 @@ fn named_entries() -> impl Iterator<Item = &'static [AtomicUsize]> {
         at = c.first().map_or(0, |w| w.load(Relaxed));
         Some(c.get(CHUNK_HEAD..).unwrap_or(&[]))
     });
-    NAMED.chunks_exact(ENTRY).chain(chunks.flat_map(|c| c.chunks_exact(ENTRY)))
+    NAMED.as_chunks::<ENTRY>().0.iter().chain(chunks.flat_map(|c| c.as_chunks::<ENTRY>().0.iter()))
 }
 
 /// Under [`NAMED_LOCK`], every entry in use: a new chunk, listed; its first entry. `ENOMEM` when
@@ -1038,7 +1038,7 @@ fn set_word(e: &[AtomicUsize], i: usize, v: usize) {
 /// `sem_close`: the mapping goes when the last open of the name in this process closes.
 pub fn sem_close(addr: usize) -> KResult<()> {
     let _g = NAMED_LOCK.lock(&CSys);
-    let e = named_entries().find(|e| word(e, 2) != 0 && word(e, 1) == addr).ok_or(Errno::EINVAL)?;
+    let e = named_entries().find(|&e| word(e, 2) != 0 && word(e, 1) == addr).ok_or(Errno::EINVAL)?;
     if e.get(2).map_or(0, |n| n.fetch_sub(1, Relaxed)) == 1 {
         let _ = raw::munmap(addr, SEM_SIZE);
         set_word(e, 0, 0);

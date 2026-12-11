@@ -204,7 +204,7 @@ fn store_entry(e: &TtyLine<'_>) -> KResult<usize> {
     let comment = e.comment.map_or(0, |c| put(&mut c.iter().copied()));
     let status = usize::try_from(u32::from_ne_bytes(e.status.to_ne_bytes())).unwrap_or(0);
     let words = [words[0], words[1], words[2], status, words[4], comment];
-    for (d, w) in head.chunks_exact_mut(8).zip(words) {
+    for (d, w) in head.as_chunks_mut::<8>().0.iter_mut().zip(words) {
         d.copy_from_slice(&w.to_ne_bytes());
     }
     Ok(entry)
