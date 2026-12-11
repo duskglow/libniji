@@ -878,11 +878,13 @@ pub fn split_object(data: &[u8], roots: &BTreeSet<String>) -> Result<(Vec<Member
 
 /// The canonical form of one relocation: (offset, type, target, addend).
 type Canon = (u64, u32, Target, i64);
+/// A reference in canonical form: the place it reaches and the addend left to apply.
+type Ref = (Target, i64);
 /// One FDE in canonical form: its start's target, its bytes but the CIE pointer, its relocations, its CIE's bytes and
 /// relocations (offsets from each record's start).
 type FdeCanon = (Target, Vec<u8>, Vec<Canon>, Vec<u8>, Vec<Canon>);
 
-fn fde_canon(d: &[u8], recs: &BTreeMap<usize, Rec>, f: Rec, relas: &[Rela], target: &dyn Fn(&Rela) -> Result<(Target, i64), String>) -> Result<FdeCanon, String> {
+fn fde_canon(d: &[u8], recs: &BTreeMap<usize, Rec>, f: Rec, relas: &[Rela], target: &dyn Fn(&Rela) -> Result<Ref, String>) -> Result<FdeCanon, String> {
     let c = recs.get(&f.cie.ok_or("not an FDE")?).copied().ok_or("an FDE without its CIE")?;
     let canon = |r: Rec| -> Result<(Vec<u8>, Vec<Canon>), String> {
         let mut bytes = d[r.off..r.off + r.len].to_vec();
@@ -950,7 +952,7 @@ fn verify(o: &Obj, members: &[Member]) -> Result<(), String> {
     }
     let undefined_in_object: BTreeSet<&str> = o.syms.iter().filter(|s| s.bind() != STB_LOCAL && s.shndx == SHN_UNDEF).map(|s| s.name.as_str()).collect();
     // References in the object's terms: (place, addend), a place in a mergeable section by its offset ([`merge_place`]).
-    let o_target = |r: &Rela| -> Result<(Target, i64), String> {
+    let o_target = |r: &Rela| -> Result<Ref, String> {
         let s = o.sym(r.sym);
         Ok(if r.sym == 0 || s.shndx == SHN_UNDEF {
             (Target::Name(s.name.clone()), r.addend)
@@ -983,7 +985,7 @@ fn verify(o: &Obj, members: &[Member]) -> Result<(), String> {
     let mut have_fdes = Vec::new();
     for (mi, (m, q)) in members.iter().zip(&parsed).enumerate() {
         // The same canonical (place, addend) in the member's terms; a proxy is a defined global at the place itself.
-        let target = |r: &Rela| -> Result<(Target, i64), String> {
+        let target = |r: &Rela| -> Result<Ref, String> {
             let s = q.sym(r.sym);
             if r.sym == 0 {
                 return Ok((Target::Name(String::new()), r.addend));
