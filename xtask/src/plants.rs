@@ -50,6 +50,7 @@ use std::time::Instant;
 mod clock;
 mod reach;
 mod reset;
+use clock::End;
 use reach::Reader;
 
 /// Exit status: every plant CAUGHT (or EQUIVALENT).
@@ -70,13 +71,17 @@ const DEFAULT_TIMEOUT: u64 = 600;
 /// build takes longer than it on a slow host. A build that runs into this limit says nothing about the mutant.
 const DEFAULT_PREPARE_TIMEOUT: u64 = 3600;
 
-/// The exit status of `timeout(1)` when it ended the command: a mutant that hangs is caught by the limit.
-const TIMED_OUT: i32 = 124;
+/// How a command ended, for a message: a timeout is named with its limit and the flag that sets it.
+fn ended(end: End, limit: u64, flag: &str) -> String {
+    match end {
+        End::Limit => format!("timed out after {limit} s ({flag} <secs>)"),
+        End::Exited(rc) => format!("rc {rc}"),
+    }
+}
 
-/// How a command ended, for a message: a timeout is named with its limit and the flag that sets it, never left as a
-/// bare `rc 124` (TOOLING-PAPERCUTS: a timed-out baseline printed only `rc 124`).
-fn ended(rc: i32, limit: u64, flag: &str) -> String {
-    if rc == TIMED_OUT { format!("timed out after {limit} s ({flag} <secs>)") } else { format!("rc {rc}") }
+/// A plant's command ended at its limit: the one wording for its verdict and its catcher.
+fn past_limit(cmd: &str, limit: u64) -> String {
+    format!("`{cmd}` timed out after {limit} s (--timeout <secs>; time lost waiting for a CPU not counted)")
 }
 
 /// The plants a baseline step serves: every plant of the layout for a product build, else those whose command it is.
@@ -687,9 +692,11 @@ pub fn xtask_unoptimised(cmd: &str) -> Option<String> {
 
 /// Whether an unoptimised baseline that ended with `rc` and wrote `log` keeps its command unoptimised: it passed and
 /// its tests (libtest's `finished in`, summed over the test binaries) took at most [`XTASK_UNOPT_TEST_SECS`].
-pub fn keeps_unoptimised(rc: i32, log: &str) -> Result<f64, String> {
-    if rc != 0 {
-        return Err(if rc == TIMED_OUT { "timed out".into() } else { format!("exit {rc}") });
+pub fn keeps_unoptimised(end: End, log: &str) -> Result<f64, String> {
+    match end {
+        End::Exited(0) => {}
+        End::Exited(rc) => return Err(format!("exit {rc}")),
+        End::Limit => return Err("timed out".into()),
     }
     let secs: Vec<f64> = log.lines().filter(|l| l.starts_with("test result:")).filter_map(|l| l.rsplit_once("finished in ")?.1.trim().strip_suffix('s')?.parse().ok()).collect();
     match secs.iter().sum::<f64>() {
@@ -1016,8 +1023,8 @@ fn warm_build_tag() -> String {
 /// Run `argv` (or `sh -c <cmd>`) in `cwd` under `timeout` seconds counted by [`clock`] (time spent waiting for a CPU
 /// is not counted), its output into `log`, with `NIJI_LAYOUT_TRACE` set for `layout` (a product build, and a command
 /// that builds the products itself, get the plant's layout) and the copy's build `tag` ([`run_build_tag`],
-/// [`warm_build_tag`]); the exit code, [`TIMED_OUT`] at the limit, an error at the wall-clock backstop.
-fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<i32, String> {
+/// [`warm_build_tag`]); how it ended, or an error (not judged at the wall-clock backstop, or not run or ended).
+fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<End, String> {
     let file = fs::File::create(log).map_err(|e| format!("cannot create {}: {e}", log.display()))?;
     let err = file.try_clone().map_err(|e| e.to_string())?;
     // The child leads its own process group, so one group signal reaches every grandchild, such as the gdb and probes
@@ -1030,12 +1037,11 @@ fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: cra
         .env(crate::so::PLANTS_TAG_ENV, tag)
         .stdout(file)
         .stderr(err);
-    let run = clock::run(cmd, std::time::Duration::from_secs(timeout), clock::Source::Cgroup)?;
-    match run.end {
-        clock::End::Exited(rc) => Ok(rc),
-        clock::End::Limit => Ok(TIMED_OUT),
-        clock::End::Backstop => Err(format!("not judged: {argv:?} waited for a CPU {:.0} s of {:.0} s (read from {:?}) and was ended at the backstop ({} x the {timeout} s limit); rerun on a quieter host", run.starved, run.wall, run.source, clock::BACKSTOP)),
+    let run = clock::run(cmd, std::time::Duration::from_secs(timeout), clock::Source::Cgroup).map_err(|e| format!("{argv:?}: {e}"))?;
+    if run.end == End::Limit {
+        println!("plants: {argv:?} ended at its {timeout} s limit after {:.0} s ({:.0} s lost waiting for a CPU, from {:?}, not counted)", run.wall, run.wall - run.counted, run.source);
     }
+    Ok(run.end)
 }
 
 fn sh(cmd: &str) -> Vec<String> {
@@ -1816,7 +1822,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         if let Some(fast) = xtask_unoptimised(&argv[2]).filter(|_| !build) {
             let fast_log = logs.join(format!("{name}-unoptimised.log"));
             let fast_limit = limit.min(XTASK_UNOPT_BASELINE_SECS);
-            let kept = run_logged(&copy, &sh(&fast), &fast_log, fast_limit, *layout, &tag).and_then(|rc| keeps_unoptimised(rc, &fs::read_to_string(&fast_log).unwrap_or_default()));
+            let kept = run_logged(&copy, &sh(&fast), &fast_log, fast_limit, *layout, &tag).and_then(|end| keeps_unoptimised(end, &fs::read_to_string(&fast_log).unwrap_or_default()));
             match kept {
                 Ok(secs) => {
                     println!("{pre} {name} ok ({fast}; layout {}; xtask's tests unoptimised (D-X.212): tests {secs:.1} s, in {:.0}s)", layout_name(*layout), start.elapsed().as_secs_f64());
@@ -1827,7 +1833,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             }
         }
         match run_logged(&copy, argv, &log, limit, *layout, &tag) {
-            Ok(0) if build => {
+            Ok(End::Exited(0)) if build => {
                 held = *layout;
                 println!("{pre} {name} ok ({}; layout {}, NIJI_LAYOUT_TRACE={}, in {:.0}s)", argv.join(" "), layout_name(*layout), layout_env(*layout), start.elapsed().as_secs_f64());
                 if shared.provides(k, *layout) {
@@ -1844,13 +1850,13 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                     }
                 }
             }
-            Ok(0) => println!("{pre} {name} ok ({}; layout {})", argv.join(" "), layout_name(*layout)),
-            Ok(TIMED_OUT) if build => {
+            Ok(End::Exited(0)) => println!("{pre} {name} ok ({}; layout {})", argv.join(" "), layout_name(*layout)),
+            Ok(End::Limit) if build => {
                 println!("{pre} BASELINE FAILED: {name} timed out after {limit} s (prepare timeout; --prepare-timeout <secs>); no plant was applied. Last lines of {}:\n{}", log.display(), tail(&log, 20));
                 return stop(out, EXIT_BASELINE);
             }
             Ok(rc) => {
-                let hint = if *layout == Layout::Ungrouped && !build && rc != TIMED_OUT { " (built ungrouped; a command that measures the start-up layout needs `layout:traced` on its plants, docs/plants.md)" } else { "" };
+                let hint = if *layout == Layout::Ungrouped && !build && rc != End::Limit { " (built ungrouped; a command that measures the start-up layout needs `layout:traced` on its plants, docs/plants.md)" } else { "" };
                 // The plants whose command this baseline is: a failed baseline names them, not only `baseline-N`.
                 let of = baseline_plants(&owned, &layouts, *layout, argv, build);
                 let how = ended(rc, limit, if build { "--prepare-timeout" } else { "--timeout" });
@@ -1888,7 +1894,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             let log = logs.join(format!("{}.so-restore.log", p.id));
             let start = Instant::now();
             match run_logged(&copy, &cfg.prepare, &log, cfg.prepare_timeout, restore_layout, &tag) {
-                Ok(0) => {
+                Ok(End::Exited(0)) => {
                     products_hold_mutant = false;
                     niji_clean = restore_layout == Layout::Ungrouped;
                     held = restore_layout;
@@ -1942,7 +1948,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             continue;
         }
         let mut log = logs.join(format!("{}.log", p.id));
-        let mut built = Ok(0);
+        let mut built = Ok(End::Exited(0));
         // SO-MUTANT-PRODUCTS: only the groups the command reads, on the unmutated full set of this layout.
         let only = narrow.get(i).cloned().flatten().filter(|_| products && niji_clean && layout == Layout::Ungrouped);
         if products {
@@ -1954,16 +1960,16 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             held = layout;
             let what = only.as_ref().map_or(String::new(), |s| format!(" (only {s}; the other products the baseline's)"));
             build = format!("the products, rebuilt with the mutant{what}, layout {}, in {:.0}s (log {})", layout_name(layout), start.elapsed().as_secs_f64(), so_log.display());
-            if !matches!(built, Ok(0)) {
+            if !matches!(built, Ok(End::Exited(0))) {
                 // The mutant does not build: judged on the build's log, the command is not run.
                 build = format!("the products build failed on the mutant: {build}");
                 log = so_log;
             }
         }
-        let mut build_timed_out = products && matches!(built, Ok(TIMED_OUT));
+        let mut build_timed_out = products && matches!(built, Ok(End::Limit));
         // XTASK-PLANT-BUILD-OPT: the command as its baseline kept it (unoptimised xtask tests, D-X.212) or as written.
         let cmd = unoptimised.iter().find(|(c, l, _)| *c == p.cmd && *l == layout).map_or(p.cmd.as_str(), |(_, _, fast)| fast.as_str());
-        let rc = if matches!(built, Ok(0)) { run_watched(&copy, &logs, &p.id, cmd, only.is_some() && products, &log, cfg.timeout, layout, &tag) } else { Ok((built, None)) };
+        let rc = if matches!(built, Ok(End::Exited(0))) { run_watched(&copy, &logs, &p.id, cmd, only.is_some() && products, &log, cfg.timeout, layout, &tag) } else { Ok((built, None)) };
         // SO-MUTANT-PRODUCTS: a command that read a product the partial build left (or ran unwatched) is not judged
         // on it: the products are rebuilt in full with the mutant and the command runs again.
         let rc = match rc {
@@ -1972,8 +1978,8 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                 let start = Instant::now();
                 let full = run_logged(&copy, &cfg.prepare, &so_log, cfg.prepare_timeout, layout, &tag);
                 build = format!("{build}; its command ({}) {why}: the products rebuilt in full with the mutant in {:.0}s (log {}) and the command run again", rc_text(&rc), start.elapsed().as_secs_f64(), so_log.display());
-                build_timed_out = matches!(full, Ok(TIMED_OUT));
-                if matches!(full, Ok(0)) {
+                build_timed_out = matches!(full, Ok(End::Limit));
+                if matches!(full, Ok(End::Exited(0))) {
                     run_logged(&copy, &sh(cmd), &log, cfg.timeout, layout, &tag)
                 } else {
                     build = format!("the products build failed on the mutant: {build}");
@@ -2029,20 +2035,20 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         };
         let (verdict, detail) = match (&p.expect, rc) {
             _ if build_timed_out => (Verdict::BuildTimeout, format!("the products build timed out after {} s (prepare timeout); the mutant was not tested", cfg.prepare_timeout)),
-            (Expect::Equivalent(why), 0) => (Verdict::Equivalent, why.clone()),
-            (_, 0) => (Verdict::Survived, format!("`{}` passed on the mutant", p.cmd)),
-            (_, TIMED_OUT) => (Verdict::CaughtTimeout, format!("`{}` ran {} s without ending (--timeout <secs>; time spent waiting for a CPU not counted)", p.cmd, cfg.timeout)),
-            (Expect::Msg(re), rc) if log_matches(&log, re) => (Verdict::Caught, format!("rc {rc}, /{re}/ in the log")),
-            (Expect::Msg(re), rc) => (Verdict::WarnNoMsg, format!("rc {rc}, but /{re}/ is not in {}", log.display())),
-            (Expect::Equivalent(_), rc) => (Verdict::Caught, format!("rc {rc} (declared equivalent, but caught)")),
-            (Expect::RcOnly, rc) => (Verdict::WarnRcOnly, format!("rc {rc}, no msg: given")),
+            (Expect::Equivalent(why), End::Exited(0)) => (Verdict::Equivalent, why.clone()),
+            (_, End::Exited(0)) => (Verdict::Survived, format!("`{}` passed on the mutant", p.cmd)),
+            (_, End::Limit) => (Verdict::CaughtTimeout, past_limit(&p.cmd, cfg.timeout)),
+            (Expect::Msg(re), End::Exited(rc)) if log_matches(&log, re) => (Verdict::Caught, format!("rc {rc}, /{re}/ in the log")),
+            (Expect::Msg(re), End::Exited(rc)) => (Verdict::WarnNoMsg, format!("rc {rc}, but /{re}/ is not in {}", log.display())),
+            (Expect::Equivalent(_), End::Exited(rc)) => (Verdict::Caught, format!("rc {rc} (declared equivalent, but caught)")),
+            (Expect::RcOnly, End::Exited(rc)) => (Verdict::WarnRcOnly, format!("rc {rc}, no msg: given")),
         };
         println!("{pre} {}: {} ({}; log {}; build: {build}; plant in {:.0}s)", p.id, verdict.label(), detail, log.display(), plant_start.elapsed().as_secs_f64());
         // XTASK-PLANTS-CATCHER: a failed command names what failed, kept beside the plants in results.txt.
-        let line = if rc == 0 || build_timed_out {
+        let line = if rc == End::Exited(0) || build_timed_out {
             format!("# {}: {}", p.id, verdict.label())
         } else {
-            let by = if rc == TIMED_OUT { format!("timeout: `{}` timed out after {} s", p.cmd, cfg.timeout) } else { catcher(&String::from_utf8_lossy(&fs::read(&log).unwrap_or_default())) };
+            let by = if rc == End::Limit { format!("timeout: {}", past_limit(&p.cmd, cfg.timeout)) } else { catcher(&String::from_utf8_lossy(&fs::read(&log).unwrap_or_default())) };
             println!("{pre} {}: caught by {by}", p.id);
             format!("# {}: {}, caught by {by}", p.id, verdict.label())
         };
@@ -2052,9 +2058,10 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
 }
 
 /// `Ok(rc)` or the error, for a log line.
-fn rc_text(rc: &Result<i32, String>) -> String {
+fn rc_text(rc: &Result<End, String>) -> String {
     match rc {
-        Ok(rc) => format!("rc {rc}"),
+        Ok(End::Exited(rc)) => format!("rc {rc}"),
+        Ok(End::Limit) => "timed out".into(),
         Err(e) => e.clone(),
     }
 }
@@ -2062,7 +2069,7 @@ fn rc_text(rc: &Result<i32, String>) -> String {
 /// SO-MUTANT-PRODUCTS: plant `id`'s command `cmd` in `copy`, watched (when `watch`) for opens below `target/niji`; with
 /// its result, why it must run again on a full rebuild: it read products the partial build left, or the watch failed.
 #[allow(clippy::too_many_arguments)]
-fn run_watched(copy: &Path, logs: &Path, id: &str, cmd: &str, watch: bool, log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<(Result<i32, String>, Option<String>), String> {
+fn run_watched(copy: &Path, logs: &Path, id: &str, cmd: &str, watch: bool, log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<(Result<End, String>, Option<String>), String> {
     if !watch {
         return Ok((run_logged(copy, &sh(cmd), log, timeout, layout, tag), None));
     }
@@ -2415,12 +2422,13 @@ mod tests {
     fn an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests() {
         let result = |secs: &str| format!("test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in {secs}s\n");
         let two = format!("running 2 tests\n{}\n     Running tests/website.rs\n{}", result("1.50"), result("3.25"));
-        assert_eq!(keeps_unoptimised(0, &two), Ok(4.75));
-        assert_eq!(keeps_unoptimised(0, &result("20.00")), Ok(20.0));
-        assert_eq!(keeps_unoptimised(0, &format!("{}{}", result("15.00"), result("6.00"))), Err("its tests took 21.0 s, over 20 s".into()));
-        assert_eq!(keeps_unoptimised(0, "   Compiling xtask v0.1.0\n"), Err("no test result line".into()));
-        assert_eq!(keeps_unoptimised(101, &result("0.10")), Err("exit 101".into()));
-        assert_eq!(keeps_unoptimised(TIMED_OUT, ""), Err("timed out".into()));
+        let ok = End::Exited(0);
+        assert_eq!(keeps_unoptimised(ok, &two), Ok(4.75));
+        assert_eq!(keeps_unoptimised(ok, &result("20.00")), Ok(20.0));
+        assert_eq!(keeps_unoptimised(ok, &format!("{}{}", result("15.00"), result("6.00"))), Err("its tests took 21.0 s, over 20 s".into()));
+        assert_eq!(keeps_unoptimised(ok, "   Compiling xtask v0.1.0\n"), Err("no test result line".into()));
+        assert_eq!(keeps_unoptimised(End::Exited(101), &result("0.10")), Err("exit 101".into()));
+        assert_eq!(keeps_unoptimised(End::Limit, ""), Err("timed out".into()));
     }
 
     // no spec clause (XTASK-PLANT-BUILD-OPT, D-X.212): end to end on a toy `xtask` crate (opt-level 1 in its manifest)
@@ -2990,12 +2998,12 @@ mod tests {
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
-    // no spec clause (TOOLING-PAPERCUTS): a timeout is reported as one with its limit and flag, never a bare rc 124,
-    // and a failed baseline names the plants whose command it ran (one command shared by two plants, another not)
+    // no spec clause (TOOLING-PAPERCUTS): a timeout is reported as one with its limit and flag, an exit status as
+    // itself, and a failed baseline names the plants whose command it ran (one command shared by two plants, another not)
     #[test]
     fn a_timeout_names_its_limit_and_the_baseline_names_its_plants() {
-        assert_eq!(ended(TIMED_OUT, 600, "--timeout"), "timed out after 600 s (--timeout <secs>)");
-        assert_eq!(ended(3, 600, "--timeout"), "rc 3");
+        assert_eq!(ended(End::Limit, 600, "--timeout"), "timed out after 600 s (--timeout <secs>)");
+        assert_eq!(ended(End::Exited(124), 600, "--timeout"), "rc 124");
         let ps = parse_plants("a | f | lit:x ==> y | sleep 9 | msg:z\nb | f | lit:x ==> w | sleep 9 | msg:z\nc | f | lit:x ==> v | true | msg:z\n").unwrap();
         use crate::hotlists::Layout::{Traced, Ungrouped};
         let ls = [Ungrouped, Ungrouped, Ungrouped];
@@ -3034,17 +3042,19 @@ mod tests {
     }
 
     // no spec clause: a plant whose command hangs is CAUGHT (timeout), even with a msg: its log cannot match; the
-    // verdict is counted apart in the summary and the record
+    // verdict is counted apart in the summary and the record. A command that exits 124 itself is judged on its log.
     #[test]
     fn a_plant_that_times_out_is_caught() {
         let (src, dir) = toy("timeout");
-        let mut cfg = config(&src, &dir, "h1 | src/value.txt | lit:answer=42 ==> answer=43 | if grep -q answer=43 src/value.txt; then sleep 30; fi | msg:WRONG-ANSWER\n");
+        let plants = "h1 | src/value.txt | lit:answer=42 ==> answer=43 | if grep -q answer=43 src/value.txt; then sleep 30; fi | msg:WRONG-ANSWER\n\
+                      h2 | src/value.txt | lit:answer=42 ==> answer=44 | if grep -q answer=44 src/value.txt; then echo WRONG-ANSWER; exit 124; fi | msg:WRONG-ANSWER\n";
+        let mut cfg = config(&src, &dir, plants);
         cfg.timeout = 1;
         let out = run(&cfg);
-        assert_eq!(out.verdicts, vec![("h1".to_string(), Verdict::CaughtTimeout)]);
+        assert_eq!(out.verdicts, vec![("h1".to_string(), Verdict::CaughtTimeout), ("h2".to_string(), Verdict::Caught)]);
         assert_eq!(out.code, EXIT_OK);
         let results = fs::read_to_string(dir.join("results.txt")).unwrap();
-        assert!(results.contains("1 plants: 0 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED"), "{results}");
+        assert!(results.contains("2 plants: 1 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED"), "{results}");
         assert!(results.contains("\n# h1: CAUGHT (timeout), caught by timeout"), "{results}");
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
@@ -3057,8 +3067,8 @@ mod tests {
         let pidfile = dir.join("grandchild.pid");
         let log = dir.join("step.log");
         let cmd = format!("(trap '' TERM; exec sleep 300) & echo $! > {}; wait", pidfile.display());
-        let rc = run_logged(&dir, &sh(&cmd), &log, 1, crate::hotlists::Layout::Ungrouped, &run_build_tag()).unwrap();
-        assert_eq!(rc, TIMED_OUT);
+        let end = run_logged(&dir, &sh(&cmd), &log, 1, crate::hotlists::Layout::Ungrouped, &run_build_tag()).unwrap();
+        assert_eq!(end, End::Limit);
         let pid = fs::read_to_string(&pidfile).unwrap().trim().to_string();
         let alive = |pid: &str| fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|st| !st.rsplit(')').next().unwrap_or("").trim_start().starts_with('Z'));
         // Reaping by init may lag the kill: poll a bounded number of times.
