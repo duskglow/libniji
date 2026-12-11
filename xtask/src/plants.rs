@@ -43,11 +43,11 @@
 
 use std::fs;
 use std::io::Write as _;
-use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Instant;
 
+mod clock;
 mod reach;
 mod reset;
 use reach::Reader;
@@ -120,6 +120,8 @@ pub struct Plant {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
     Caught,
+    /// Caught only because its command ran into the limit (time spent waiting for a CPU not counted).
+    CaughtTimeout,
     Survived,
     Equivalent,
     WarnRcOnly,
@@ -132,6 +134,7 @@ impl Verdict {
     pub fn label(self) -> &'static str {
         match self {
             Verdict::Caught => "CAUGHT",
+            Verdict::CaughtTimeout => "CAUGHT (timeout)",
             Verdict::Survived => "SURVIVED",
             Verdict::Equivalent => "EQUIVALENT",
             Verdict::WarnRcOnly => "WARN-RC-ONLY",
@@ -1007,41 +1010,28 @@ fn warm_build_tag() -> String {
     "plants-warm".to_string()
 }
 
-/// Run `argv` (or `sh -c <cmd>`) in `cwd` under `timeout`, its output into `log`, with `NIJI_LAYOUT_TRACE` set
-/// for `layout` (a product build, and a command that builds the products itself, get the plant's layout) and the copy's
-/// build `tag` ([`run_build_tag`], [`warm_build_tag`]); the exit code.
+/// Run `argv` (or `sh -c <cmd>`) in `cwd` under `timeout` seconds counted by [`clock`] (time spent waiting for a CPU
+/// is not counted), its output into `log`, with `NIJI_LAYOUT_TRACE` set for `layout` (a product build, and a command
+/// that builds the products itself, get the plant's layout) and the copy's build `tag` ([`run_build_tag`],
+/// [`warm_build_tag`]); the exit code, [`TIMED_OUT`] at the limit, an error at the wall-clock backstop.
 fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<i32, String> {
     let file = fs::File::create(log).map_err(|e| format!("cannot create {}: {e}", log.display()))?;
     let err = file.try_clone().map_err(|e| e.to_string())?;
-    // The child leads its own process group (timeout(1) makes the same group), so one group signal reaches every
-    // grandchild, such as the gdb and probes a build-time trace starts, however the step ended.
-    let mut child = Command::new("timeout")
-        .args(["-k", "10"])
-        .arg(timeout.to_string())
-        .args(argv)
-        .current_dir(cwd)
+    // The child leads its own process group, so one group signal reaches every grandchild, such as the gdb and probes
+    // a build-time trace starts, however the step ended.
+    let mut cmd = clock::command(argv);
+    cmd.current_dir(cwd)
         // A target directory from the environment would build (and test) outside the copy.
         .env_remove("CARGO_TARGET_DIR")
         .env(crate::hotlists::TRACE_ENV, layout_env(layout))
         .env(crate::so::PLANTS_TAG_ENV, tag)
-        .stdin(Stdio::null())
         .stdout(file)
-        .stderr(err)
-        .process_group(0)
-        .spawn()
-        .map_err(|e| format!("cannot run {argv:?}: {e}"))?;
-    let pgid = child.id();
-    let status = child.wait().map_err(|e| format!("cannot wait for {argv:?}: {e}"))?;
-    kill_group(pgid);
-    Ok(status.code().unwrap_or(128))
-}
-
-/// End every process left in group `pgid`: TERM, then KILL when the group is still there after a grace period.
-fn kill_group(pgid: u32) {
-    let signal = |sig: &str| Command::new("kill").args([sig, "--"]).arg(format!("-{pgid}")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
-    if signal("-TERM") {
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        signal("-KILL");
+        .stderr(err);
+    let run = clock::run(cmd, std::time::Duration::from_secs(timeout), clock::Source::Cgroup)?;
+    match run.end {
+        clock::End::Exited(rc) => Ok(rc),
+        clock::End::Limit => Ok(TIMED_OUT),
+        clock::End::Backstop => Err(format!("not judged: {argv:?} waited for a CPU {:.0} s of {:.0} s (read from {:?}) and was ended at the backstop ({} x the {timeout} s limit); rerun on a quieter host", run.starved, run.wall, run.source, clock::BACKSTOP)),
     }
 }
 
@@ -1637,9 +1627,10 @@ fn merge(cfg: &Config, copies: usize, runs: Vec<CopyRun>) -> Outcome {
     let count = |v: Verdict| verdicts.iter().filter(|(_, x)| *x == v).count();
     let survived = count(Verdict::Survived);
     let summary = format!(
-        "{} plants: {} CAUGHT, {} SURVIVED, {} EQUIVALENT, {} WARN-RC-ONLY, {} WARN-NO-MSG, {} BUILD-TIMEOUT{}",
+        "{} plants: {} CAUGHT, {} CAUGHT (timeout), {} SURVIVED, {} EQUIVALENT, {} WARN-RC-ONLY, {} WARN-NO-MSG, {} BUILD-TIMEOUT{}",
         cfg.plants.len(),
         count(Verdict::Caught),
+        count(Verdict::CaughtTimeout),
         survived,
         count(Verdict::Equivalent),
         count(Verdict::WarnRcOnly),
@@ -2037,7 +2028,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             _ if build_timed_out => (Verdict::BuildTimeout, format!("the products build timed out after {} s (prepare timeout); the mutant was not tested", cfg.prepare_timeout)),
             (Expect::Equivalent(why), 0) => (Verdict::Equivalent, why.clone()),
             (_, 0) => (Verdict::Survived, format!("`{}` passed on the mutant", p.cmd)),
-            (_, TIMED_OUT) => (Verdict::Caught, format!("caught by timeout: `{}` timed out after {} s (--timeout <secs>)", p.cmd, cfg.timeout)),
+            (_, TIMED_OUT) => (Verdict::CaughtTimeout, format!("`{}` ran {} s without ending (--timeout <secs>; time spent waiting for a CPU not counted)", p.cmd, cfg.timeout)),
             (Expect::Msg(re), rc) if log_matches(&log, re) => (Verdict::Caught, format!("rc {rc}, /{re}/ in the log")),
             (Expect::Msg(re), rc) => (Verdict::WarnNoMsg, format!("rc {rc}, but /{re}/ is not in {}", log.display())),
             (Expect::Equivalent(_), rc) => (Verdict::Caught, format!("rc {rc} (declared equivalent, but caught)")),
@@ -2678,7 +2669,7 @@ mod tests {
             cfg.timeout = 3;
             let out = run(&cfg);
             let v = |id: &str, v: Verdict| (id.to_string(), v);
-            assert_eq!(out.verdicts, vec![v("A", Verdict::Caught), v("B1", Verdict::Equivalent), v("D", Verdict::Caught), v("B2", Verdict::Equivalent), v("E", Verdict::Caught), v("B3", Verdict::Equivalent)], "run {n}");
+            assert_eq!(out.verdicts, vec![v("A", Verdict::Caught), v("B1", Verdict::Equivalent), v("D", Verdict::CaughtTimeout), v("B2", Verdict::Equivalent), v("E", Verdict::Caught), v("B3", Verdict::Equivalent)], "run {n}");
             assert_eq!(out.code, EXIT_OK, "run {n}");
         }
         // Alone, B gets the same verdict.
@@ -3036,15 +3027,19 @@ mod tests {
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
-    // no spec clause: a plant whose command hangs is CAUGHT by the timeout, even with a msg: its log cannot match
+    // no spec clause: a plant whose command hangs is CAUGHT (timeout), even with a msg: its log cannot match; the
+    // verdict is counted apart in the summary and the record
     #[test]
     fn a_plant_that_times_out_is_caught() {
         let (src, dir) = toy("timeout");
         let mut cfg = config(&src, &dir, "h1 | src/value.txt | lit:answer=42 ==> answer=43 | if grep -q answer=43 src/value.txt; then sleep 30; fi | msg:WRONG-ANSWER\n");
         cfg.timeout = 1;
         let out = run(&cfg);
-        assert_eq!(out.verdicts, vec![("h1".to_string(), Verdict::Caught)]);
+        assert_eq!(out.verdicts, vec![("h1".to_string(), Verdict::CaughtTimeout)]);
         assert_eq!(out.code, EXIT_OK);
+        let results = fs::read_to_string(dir.join("results.txt")).unwrap();
+        assert!(results.contains("1 plants: 0 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED"), "{results}");
+        assert!(results.contains("\n# h1: CAUGHT (timeout), caught by timeout"), "{results}");
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 

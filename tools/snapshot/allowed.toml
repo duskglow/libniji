@@ -594,3 +594,39 @@ change = "row-added|row-removed"
 text = '^diffutils\tac:\.:am_cv_filesystem_timestamp_resolution\t2\.41-only$'
 reason = "A standing entry, as A-33/A-34 (owner #9128): the same diffutils automake timestamp-resolution row, which comes and goes with timing, classed 2.41-only instead of libniji-vs-both because the stock 2.39 side answered 0.1. At 2026-12-10.1 stock 2.41 0.2, libniji 0.1, s239 0.1; at 2026-12-09.2 0.2, 0.1, 0.2. libniji's answer did not change; only a reference side moved, inside the spread A-33 measured (s239 answered 0.1 in 1 of 6 repeated runs; every side answers 0.1 or 0.2). The libniji-vs-both row leaving is A-34. Timing spread of the check, not a change in the libc"
 ref = "RELEASE-SNAPSHOT-1210A"
+
+[[allow]]
+id = "A-67"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|134312|218044|144113|206426|134310|218036|144110|206424) +instr_min +(134332|218187|144132|134330|218179|144130|134312|218044|144112|206426|134310|218036|144110|206424) +instr_max +N +faults_median +(48|52|53|63) '
+serial = '^2026-12-10\.2$'
+reason = "libniji dynamic start-up on Zen 1, 2 to 8 fewer user instructions on every row, page faults unchanged: startup min pie0 134332 -> 134330, pie3 218187 -> 218179, time 144132 -> 144130 (faults 48/63/52); kstart median pie0 134312 -> 134310, pie3 218044 -> 218036, time 144113 -> 144110; rstart pie0 134312 -> 134310, res0 206426 -> 206424 (faults 53); system calls 30, 60, 30 and 42 unchanged. The same runs measured 2026-12-10.1's products at 2026-12-10.1's own values (startup pie0 134332, pie3 218187, time 144132) and the reference's rows did not move, so the move is the libraries, not the host. The start-up-reachable changes between the heads are the loader's TLS set-up (crates/ld and crates/boundary/src/ld tls.rs: GO-TLS-EMPTY-IMAGE), crates/rt/src/heap.rs (RELEASE-WINDOWS-HEADROOM) and the start-up layout (STARTUP-ALIGN-16-2); not measured per story"
+ref = "RELEASE-SNAPSHOT-1210B"
+
+[[allow]]
+id = "A-68"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((602752|603360) bytes\); debug files installed: 26$'
+serial = '^2026-12-10\.2$'
+reason = "the loader's debug file 602752 -> 603360 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (the root's ld-linux-x86-64.so.2 sha256 3f02b67b... at 2026-12-10.1, 5f23dc4e... at 2026-12-10.2; crates/ld/src/tls.rs and crates/boundary/src/ld/tls.rs changed with GO-TLS-EMPTY-IMAGE, crates/rt/src/heap.rs, linked into ld.so, with RELEASE-WINDOWS-HEADROOM), so its debug file changes size"
+ref = "RELEASE-SNAPSHOT-1210B"
+
+[[allow]]
+id = "A-69"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|134516|218263|144287|206818|134514|218255|144285|206816) +instr_min +(134536|218429|144307|134534|218421|144305|134516|218263|144287|206818|134514|218255|144285|206816) +instr_max +N +faults_median +(48|51|53|63) '
+serial = '^2026-12-10\.2$'
+reason = "libniji dynamic start-up on Skylake-SP, 2 to 8 fewer user instructions on every row, page faults unchanged: startup min pie0 134536 -> 134534, pie3 218429 -> 218421, time 144307 -> 144305 (faults 48/63/51); kstart median pie0 134516 -> 134514, pie3 218263 -> 218255, time 144287 -> 144285; rstart pie0 134516 -> 134514, res0 206818 -> 206816 (faults 53); system calls 31, 61, 31 and 44 unchanged. The same runs measured 2026-12-10.1's products at 2026-12-10.1's own values (startup pie0 134536, pie3 218429, time 144307) and the reference rows did not move: the libraries, as A-67 on Zen 1"
+ref = "RELEASE-SNAPSHOT-1210B"
+
+[[allow]]
+id = "A-70"
+steps = '^mint$'
+change = "added|removed"
+text = '^=== MINT fail=0 internal_rows_differing_from_stock=N changed_from_previous=(0|5)$'
+serial = '^2026-12-10\.2$'
+reason = "changed_from_previous counts the rows that differ from the previous snapshot's; at 2026-12-10.1 it was 5 (the asprintf row in five link modes, A-65), at 2026-12-10.2 no row changed, so 0; fail=0 at both"
+ref = "RELEASE-SNAPSHOT-1210B"

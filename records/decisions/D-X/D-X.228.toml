@@ -1,0 +1,8 @@
+id = "D-X.228"
+section = "x"
+status = "active"
+story = "STARTUP-PAIR-DETERMINISTIC"
+date = "2026-12-10"
+body = '''
+**Start-up instruction rows are counted at a fixed address layout; the randomised rows are reported only** (STARTUP-PAIR-DETERMINISTIC, flag #10359, ruling #10399; no spec clause: tooling). `bench/c/cbench_startup.c` turns ADDR_NO_RANDOMIZE on in each counted child before its exec and checks it took (a refusal ends the run; `CBENCH_STARTUP_ASLR=1` counts them randomised instead), so `cargo xtask startup-pair`, `cargo xtask bench` and the CI instruction limits of its 4 rows read one count per program. Randomised, the AVX2 memcpy/memmove/memset counts follow the random stack and heap alignment: one unchanged program read setloc 54067 to 54117 over 200 children, and the pair's median of minimums read equal code +23 WORSE (STATIC-MALLOC-REALLOC-KEY-2). startup-pair judges the fixed pair and prints one randomised unpadded pair after it, never judged. The other judged counts already run fixed (hot_text_products, heap_meta_products, wl_* under `setarch -R`, every cbench program with `cbench_counters.h`).
+'''

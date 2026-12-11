@@ -1,0 +1,11 @@
+{"task": "ATTR-PROBE-DRIFT",
+ "result": "attr_probe reads pure/const from the declaration alone ((F)(..) calls, -fno-builtin); the drift was tgmath.h macros hiding r and builtin knowledge read as the header's; pure column regenerated (96 lose const, 14 lose pure, 76 gain const), check 0 differ",
+ "branch": "task/attr-probe-drift",
+ "head": "b6035d263",
+ "jobs": [{"host": "shiki", "label": "attr-probe-drift-gate"}, {"host": "shiki", "label": "attr-probe-drift-plants"}],
+ "rulings": [{"item": "wur column measured with builtins on: under -fno-builtin the reference's abs/labs/llabs declarations carry warn_unused_result and strdup/strndup do not (libniji the reverse)", "recommendation": "follow-up story: apply the declaration-only rule (-fno-builtin, (F)(..)) to the wur column"}],
+ "informational": ["check run in base only; the gnu, default, fortify2, c++ and c++-fortify3 configurations were not rerun on the new p/e lines", "the e test is redundant with p except where a header expands the call inline (atoi, atol, atoll, atof keep the errno check after a pure declaration): kept as the veto"],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "rows whose const/pure the reference's declaration lacks (cos, sin, tan set errno; others rounding-mode dependent)", "before": 110, "after": 0, "unit": "rows", "measured": true},
+            {"kind": "correctness", "what": "const rows the reference declares and libniji lacked (htonl, isnan, stdc_*)", "before": 76, "after": 0, "unit": "rows", "measured": true},
+            {"kind": "tooling", "what": "pure column pinned to the probe by nonnull_and_pure_columns_are_the_probes", "before": null, "after": null, "unit": null, "measured": true}]}
