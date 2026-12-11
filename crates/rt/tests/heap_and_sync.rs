@@ -296,7 +296,7 @@ fn the_allocation_trace_fuzzer_keeps_every_invariant() {
             0..=4 => {
                 let size = size_mix(&mut g);
                 let align = 1usize << g.below(13);
-                let b = heap.alloc(&CSys, &pages, size, align).unwrap();
+                let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, size, align).unwrap();
                 assert_eq!(b.addr % align.max(ALIGN), 0, "step {step}: alignment");
                 assert!(b.usable >= size, "step {step}: usable");
                 if let Some((&a, &(u, _))) = live.range(..=b.addr).next_back() {
@@ -317,7 +317,7 @@ fn the_allocation_trace_fuzzer_keeps_every_invariant() {
                 let k = *live.keys().nth(g.below(live.len() as u64) as usize).unwrap();
                 let new_size = size_mix(&mut g).max(1);
                 let mut copied = None;
-                let b = heap.resize(&CSys, &pages, k, new_size, |f, t, len| copied = Some((f, t, len))).unwrap().unwrap();
+                let b = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, k, new_size, |f, t, len| copied = Some((f, t, len))).unwrap().unwrap();
                 let (old_usable, _) = live.remove(&k).unwrap();
                 if let Some((f, t, len)) = copied {
                     assert_eq!((f, t, len), (k, b.addr, old_usable.min(new_size)), "step {step}: moved contents");
@@ -355,21 +355,21 @@ fn misuse_is_detected() {
     // Clauses: s3_1_f_3 (D-3.11, D-3.13).
     let heap = Heap::new();
     let pages = FakePages::new();
-    let a = heap.alloc(&CSys, &pages, 40, ALIGN).unwrap().addr;
+    let a = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 40, ALIGN).unwrap().addr;
     assert_eq!(heap.free(&CSys, &pages, a + 8), Err(Misuse::InvalidPointer), "inside a block");
     assert_eq!(heap.free(&CSys, &pages, 0x10), Err(Misuse::InvalidPointer), "not heap memory");
     heap.free(&CSys, &pages, a).unwrap();
     assert_eq!(heap.free(&CSys, &pages, a), Err(Misuse::DoubleFree));
-    let big = heap.alloc(&CSys, &pages, 1 << 20, ALIGN).unwrap().addr;
+    let big = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1 << 20, ALIGN).unwrap().addr;
     heap.free(&CSys, &pages, big).unwrap();
     assert_eq!(heap.free(&CSys, &pages, big), Err(Misuse::DoubleFree), "a kept large block is free (D-3.13)");
     assert_eq!(heap.usable(&CSys, &pages, big), Err(Misuse::DoubleFree));
-    assert_eq!(heap.resize(&CSys, &pages, big, 10, |_, _, _| {}), Err(Misuse::DoubleFree));
+    assert_eq!(heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, big, 10, |_, _, _| {}), Err(Misuse::DoubleFree));
     heap.trim(&CSys, &pages);
     assert_eq!(heap.free(&CSys, &pages, big), Err(Misuse::InvalidPointer), "an unmapped large block is unknown");
     assert_eq!(heap.usable(&CSys, &pages, a), Err(Misuse::DoubleFree));
     // A block freed by another thread and then by its owner is a double free too.
-    let x = heap.alloc(&CSys, &pages, 40, ALIGN).unwrap().addr;
+    let x = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 40, ALIGN).unwrap().addr;
     pages.thread.set(1);
     heap.free(&CSys, &pages, x).unwrap();
     assert_eq!(heap.free(&CSys, &pages, x), Err(Misuse::DoubleFree), "twice remotely");
@@ -385,7 +385,7 @@ fn every_page_request_can_fail_without_damage() {
     let heap = Heap::new();
     let plan: Vec<(usize, usize)> = (0..40).map(|i| (16 + i * 3000, [ALIGN, 64, 8192][i % 3])).collect();
     for &(s, a) in &plan {
-        heap.alloc(&CSys, &probe, s, a).unwrap();
+        heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &probe, s, a).unwrap();
     }
     let requests = *probe.calls.borrow();
     assert!(requests >= 3);
@@ -396,7 +396,7 @@ fn every_page_request_can_fail_without_damage() {
         let mut got = Vec::new();
         let mut failures = 0;
         for &(s, a) in &plan {
-            match heap.alloc(&CSys, &pages, s, a) {
+            match heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, s, a) {
                 Some(b) => got.push(b.addr),
                 None => failures += 1,
             }
@@ -422,7 +422,7 @@ fn an_address_space_limit_sizes_the_registries() {
     let pages = FakePages::new();
     pages.limit.set(Some(20 << 20));
     let heap = Heap::new();
-    let blocks: Vec<usize> = (0..100).map(|i| heap.alloc(&CSys, &pages, 24 + i, ALIGN).unwrap().addr).collect();
+    let blocks: Vec<usize> = (0..100).map(|i| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 24 + i, ALIGN).unwrap().addr).collect();
     let lens: Vec<usize> = pages.maps.borrow().values().map(|m| m.len).collect();
     assert_eq!(lens, [PAGE + (64 << 10) + 17 * (256 << 10)], "small registries, a segment's first slabs: {lens:?}");
     for b in blocks {
@@ -432,7 +432,7 @@ fn an_address_space_limit_sizes_the_registries() {
     let pages = FakePages::new();
     pages.limit.set(Some(1 << 30));
     let heap = Heap::new();
-    let a = heap.alloc(&CSys, &pages, 40, ALIGN).unwrap().addr;
+    let a = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 40, ALIGN).unwrap().addr;
     let lens: Vec<usize> = pages.maps.borrow().values().map(|m| m.len).collect();
     // One mapping: one page of registries sized to 1 GiB, the first cache chunk (D-3.19), then
     // the segment's first part: its 256 KiB of metadata and sixteen 256 KiB slabs.
@@ -450,7 +450,7 @@ fn a_raised_address_space_limit_lets_the_heap_grow() {
     pages.limit.set(Some(20 << 20));
     let heap = Heap::new();
     let mut blocks = Vec::new();
-    while let Some(b) = heap.alloc(&CSys, &pages, 1024, ALIGN) {
+    while let Some(b) = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1024, ALIGN) {
         blocks.push(b.addr);
         assert!(blocks.len() < 1 << 20, "the limit must stop it");
     }
@@ -458,16 +458,16 @@ fn a_raised_address_space_limit_lets_the_heap_grow() {
     assert!(under > 1000, "{under} blocks under 20 MiB");
     pages.limit.set(Some(4 << 30));
     for _ in 0..50_000 {
-        blocks.push(heap.alloc(&CSys, &pages, 1024, ALIGN).unwrap().addr);
+        blocks.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1024, ALIGN).unwrap().addr);
     }
     // Raised again, to no limit at all (the case of setrlimit(RLIM_INFINITY)).
     pages.limit.set(None);
     for i in 0..40 * 1024 {
-        let b = heap.alloc(&CSys, &pages, 1024, ALIGN);
+        let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1024, ALIGN);
         assert!(b.is_some(), "1 KiB block {i} after the limit was removed");
         blocks.push(b.unwrap().addr);
     }
-    let big = heap.alloc(&CSys, &pages, 1 << 20, ALIGN).unwrap();
+    let big = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1 << 20, ALIGN).unwrap();
     blocks.push(big.addr);
     let mut sorted = blocks.clone();
     sorted.sort_unstable();
@@ -492,9 +492,9 @@ fn the_first_allocation_reserves_one_mapping() {
         let pages = FakePages::new();
         pages.limit.set(limit);
         let heap = Heap::new();
-        let first = heap.alloc(&CSys, &pages, 24, ALIGN).unwrap().addr;
+        let first = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 24, ALIGN).unwrap().addr;
         assert_eq!(*pages.calls.borrow(), 1, "{limit:?}: one page request for the first allocation");
-        let blocks: Vec<usize> = (1..100).map(|i| heap.alloc(&CSys, &pages, 24 + i, ALIGN).unwrap().addr).collect();
+        let blocks: Vec<usize> = (1..100).map(|i| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 24 + i, ALIGN).unwrap().addr).collect();
         let maps: Vec<(usize, usize)> = pages.maps.borrow().iter().map(|(&b, m)| (b, m.len)).collect();
         assert_eq!(maps.len(), 1, "{limit:?}: {maps:?}");
         let (base, len) = maps[0];
@@ -524,26 +524,26 @@ fn large_blocks_map_and_unmap_and_remap() {
     let heap = Heap::new();
     let pages = FakePages::new();
     // Warm up: the first large block also maps the heap's large-block table.
-    let w = heap.alloc(&CSys, &pages, 1_000_000, ALIGN).unwrap();
+    let w = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1_000_000, ALIGN).unwrap();
     assert!(w.zeroed && w.usable >= 1_000_000 && w.addr.is_multiple_of(PAGE), "a fresh mapping");
     heap.free(&CSys, &pages, w.addr).unwrap();
     let before = pages.maps.borrow().clone();
-    let b = heap.alloc(&CSys, &pages, 1_000_000, ALIGN).unwrap();
+    let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1_000_000, ALIGN).unwrap();
     assert_eq!((b.addr, b.zeroed), (w.addr, false), "a kept block is reused, not known to be zero (D-3.13)");
     // A kept block more than twice the request plus 1 MiB is not taken (D-3.13).
-    let huge = heap.alloc(&CSys, &pages, 3_200_000, ALIGN).unwrap();
+    let huge = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 3_200_000, ALIGN).unwrap();
     heap.free(&CSys, &pages, huge.addr).unwrap();
-    let small = heap.alloc(&CSys, &pages, 1_000_000, ALIGN).unwrap();
+    let small = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1_000_000, ALIGN).unwrap();
     assert_ne!(small.addr, huge.addr);
     heap.free(&CSys, &pages, small.addr).unwrap();
-    let again = heap.alloc(&CSys, &pages, 1_200_000, ALIGN).unwrap();
+    let again = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1_200_000, ALIGN).unwrap();
     assert_eq!(again.addr, huge.addr, "within the bound it is");
     heap.free(&CSys, &pages, again.addr).unwrap();
     let mut copied = false;
-    let grown = heap.resize(&CSys, &pages, b.addr, 5_000_000, |_, _, _| copied = true).unwrap().unwrap();
+    let grown = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, b.addr, 5_000_000, |_, _, _| copied = true).unwrap().unwrap();
     assert!(!copied, "a large block grows by remapping, without a copy");
     assert!(grown.usable >= 5_000_000);
-    let al = heap.alloc(&CSys, &pages, 100, 1 << 16).unwrap();
+    let al = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, 1 << 16).unwrap();
     assert_eq!(al.addr % (1 << 16), 0, "over-page alignment");
     heap.free(&CSys, &pages, grown.addr).unwrap();
     heap.free(&CSys, &pages, al.addr).unwrap();
@@ -553,7 +553,7 @@ fn large_blocks_map_and_unmap_and_remap() {
     assert_eq!((s.large_blocks, s.large_mapped, s.in_use), (0, 0, 0), "large mappings are gone after a trim");
     let after = pages.maps.borrow().clone();
     assert!(after.iter().all(|(a, l)| before.get(a) == Some(l) || l.len < 1_000_000), "no large block's mapping survives");
-    assert!(heap.alloc(&CSys, &pages, usize::MAX / 2 + 1, ALIGN).is_none(), "above PTRDIFF_MAX");
+    assert!(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, usize::MAX / 2 + 1, ALIGN).is_none(), "above PTRDIFF_MAX");
 }
 
 // ------------------------------------------------------------------------------ secure blocks (D-X.11)
@@ -564,15 +564,15 @@ fn secure_blocks_are_wiped_on_every_release_and_never_kept() {
     let heap = Heap::new();
     let pages = FakePages::new();
     // Ordinary blocks, small and large, are never wiped, and a large one is kept (D-3.13).
-    let s = heap.alloc(&CSys, &pages, 40, ALIGN).unwrap();
-    let l = heap.alloc(&CSys, &pages, 1 << 20, ALIGN).unwrap();
+    let s = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 40, ALIGN).unwrap();
+    let l = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1 << 20, ALIGN).unwrap();
     heap.free(&CSys, &pages, s.addr).unwrap();
     heap.free(&CSys, &pages, l.addr).unwrap();
     assert!(pages.wiped.borrow().is_empty() && pages.undumped.borrow().is_empty(), "ordinary blocks are never wiped");
 
     // A secure block: a fresh mapping of its own (zero, page-aligned), kept out of core dumps,
     // never the kept ordinary block.
-    let a = heap.alloc_secure(&CSys, &pages, 32, ALIGN).unwrap();
+    let a = heap.alloc_secure(niji_rt::cap::Alloc::assume(), &CSys, &pages, 32, ALIGN).unwrap();
     assert!(a.zeroed && a.usable == PAGE && a.addr.is_multiple_of(PAGE));
     assert_ne!(a.addr, l.addr, "a kept ordinary block is not reused for a secure one");
     assert_eq!(*pages.undumped.borrow(), [(a.addr, PAGE)]);
@@ -584,36 +584,36 @@ fn secure_blocks_are_wiped_on_every_release_and_never_kept() {
     assert_eq!(heap.free(&CSys, &pages, a.addr), Err(Misuse::InvalidPointer), "a released secure block is unknown");
 
     // Alignment and size as `alloc`'s.
-    let al = heap.alloc_secure(&CSys, &pages, 100, 1 << 16).unwrap();
+    let al = heap.alloc_secure(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, 1 << 16).unwrap();
     assert_eq!(al.addr % (1 << 16), 0, "over-page alignment");
-    let zero = heap.alloc_secure(&CSys, &pages, 0, ALIGN).unwrap();
+    let zero = heap.alloc_secure(niji_rt::cap::Alloc::assume(), &CSys, &pages, 0, ALIGN).unwrap();
     assert!(zero.usable == PAGE && zero.addr != al.addr, "size 0 is a unique block");
-    assert!(heap.alloc_secure(&CSys, &pages, 16, 3).is_none(), "not a power of two");
-    assert!(heap.alloc_secure(&CSys, &pages, 16, 0).is_none());
-    assert!(heap.alloc_secure(&CSys, &pages, usize::MAX / 2 + 1, ALIGN).is_none(), "above PTRDIFF_MAX");
+    assert!(heap.alloc_secure(niji_rt::cap::Alloc::assume(), &CSys, &pages, 16, 3).is_none(), "not a power of two");
+    assert!(heap.alloc_secure(niji_rt::cap::Alloc::assume(), &CSys, &pages, 16, 0).is_none());
+    assert!(heap.alloc_secure(niji_rt::cap::Alloc::assume(), &CSys, &pages, usize::MAX / 2 + 1, ALIGN).is_none(), "above PTRDIFF_MAX");
 
     // `resize`: within the mapping in place, without a wipe; beyond it into a new secure block,
     // the old one wiped (never remapped, even when large).
-    let b = heap.alloc_secure(&CSys, &pages, 3000, ALIGN).unwrap();
+    let b = heap.alloc_secure(niji_rt::cap::Alloc::assume(), &CSys, &pages, 3000, ALIGN).unwrap();
     let wipes = pages.wiped.borrow().len();
     let mut copied = None;
     for size in [10, PAGE] {
-        let same = heap.resize(&CSys, &pages, b.addr, size, |f, t, n| copied = Some((f, t, n))).unwrap().unwrap();
+        let same = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, b.addr, size, |f, t, n| copied = Some((f, t, n))).unwrap().unwrap();
         assert_eq!(same.addr, b.addr, "in place");
     }
     assert_eq!((copied, pages.wiped.borrow().len()), (None, wipes), "no copy, no wipe in place");
-    let moved = heap.resize(&CSys, &pages, b.addr, 100_000, |f, t, n| copied = Some((f, t, n))).unwrap().unwrap();
+    let moved = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, b.addr, 100_000, |f, t, n| copied = Some((f, t, n))).unwrap().unwrap();
     assert_eq!(copied, Some((b.addr, moved.addr, PAGE)), "the contents moved");
     assert_eq!(pages.wiped.borrow()[wipes..], [(b.addr, PAGE)], "the old block wiped");
     assert!(!pages.maps.borrow().contains_key(&b.addr));
     assert!(pages.undumped.borrow().contains(&(moved.addr, moved.usable)), "the new block is secure");
-    let big = heap.resize(&CSys, &pages, moved.addr, 400_000, |f, t, n| copied = Some((f, t, n))).unwrap().unwrap();
+    let big = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, moved.addr, 400_000, |f, t, n| copied = Some((f, t, n))).unwrap().unwrap();
     assert_eq!(copied, Some((moved.addr, big.addr, moved.usable)), "a large secure block is copied, not remapped");
     assert_eq!(pages.wiped.borrow().last(), Some(&(moved.addr, moved.usable)));
     copied = None;
-    let shrunk = heap.resize(&CSys, &pages, big.addr, 70_000, |f, t, n| copied = Some((f, t, n))).unwrap().unwrap();
+    let shrunk = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, big.addr, 70_000, |f, t, n| copied = Some((f, t, n))).unwrap().unwrap();
     assert_eq!((shrunk.addr, copied), (big.addr, None), "a secure block shrinks in place");
-    assert!(heap.resize(&CSys, &pages, big.addr, usize::MAX / 2 + 1, |_, _, _| {}).unwrap().is_none(), "a failure leaves it");
+    assert!(heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, big.addr, usize::MAX / 2 + 1, |_, _, _| {}).unwrap().is_none(), "a failure leaves it");
 
     // A free from another thread (large blocks have no owner) wipes too.
     pages.thread.set(1);
@@ -623,7 +623,7 @@ fn secure_blocks_are_wiped_on_every_release_and_never_kept() {
 
     // Thread exit (park), a fork child's parking of the other threads, and `trim` never hold a
     // secure block: a live one stays live and mapped, a released one was wiped at its release.
-    let c = heap.alloc_secure(&CSys, &pages, 3 * PAGE, ALIGN).unwrap();
+    let c = heap.alloc_secure(niji_rt::cap::Alloc::assume(), &CSys, &pages, 3 * PAGE, ALIGN).unwrap();
     let wipes = pages.wiped.borrow().len();
     pages.thread.set(1);
     heap.park(&CSys, &pages);
@@ -659,21 +659,21 @@ fn shards_place_their_memory_on_their_node() {
     let pages = FakePages::new();
     heap.set_numa(true);
     pages.shard.set(5);
-    let a = heap.alloc(&CSys, &pages, 100, ALIGN).unwrap();
+    let a = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap();
     // Another thread, on node 9.
     pages.thread.set(1);
     pages.shard.set(9);
-    let b = heap.alloc(&CSys, &pages, 100, ALIGN).unwrap();
+    let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap();
     let segs = segment_nodes(&pages);
     assert_eq!(segs.values().copied().collect::<Vec<_>>(), [Some(5), Some(9)], "one segment per shard, on its node");
     assert_ne!(a.addr / SEG, b.addr / SEG, "shards never share a segment");
     assert_eq!(segs.get(&(a.addr / SEG * SEG)), Some(&Some(5)));
-    let big = heap.alloc(&CSys, &pages, 1 << 20, ALIGN).unwrap();
+    let big = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1 << 20, ALIGN).unwrap();
     assert_eq!(pages.maps.borrow()[&big.addr].node, Some(9), "large blocks too");
     heap.set_numa(false);
     pages.thread.set(2);
     pages.shard.set(11);
-    heap.alloc(&CSys, &pages, 100, ALIGN).unwrap();
+    heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap();
     assert_eq!(segment_nodes(&pages).values().filter(|n| n.is_none()).count(), 1, "without NUMA: the default policy");
 }
 
@@ -690,11 +690,11 @@ fn under_an_address_space_limit_a_moved_thread_takes_held_slabs_before_a_new_seg
             let pages = FakePages::new();
             heap.set_numa(true);
             pages.shard.set(0);
-            let a = heap.alloc(&CSys, &pages, 100, ALIGN).unwrap();
+            let a = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap();
             if empty {
                 // 62 slabs of four 64 KiB blocks fill the segment's other slabs (no never-used
                 // slab is left); freed, they go back to shard 0 as empty slabs.
-                let big: Vec<usize> = (0..62 * 4).map(|_| heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr).collect();
+                let big: Vec<usize> = (0..62 * 4).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr).collect();
                 assert_eq!(segment_nodes(&pages).len(), 1, "the 64 KiB blocks fit the first segment");
                 for p in big {
                     heap.free(&CSys, &pages, p).unwrap();
@@ -703,7 +703,7 @@ fn under_an_address_space_limit_a_moved_thread_takes_held_slabs_before_a_new_seg
             pages.limit.set(limit);
             pages.thread.set(1);
             pages.shard.set(1);
-            let b = heap.alloc(&CSys, &pages, 200, ALIGN).unwrap();
+            let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 200, ALIGN).unwrap();
             let segs = segment_nodes(&pages);
             if limit.is_some() {
                 assert_eq!(segs.len(), 1, "empty slabs {empty}: under a limit node 1 maps no segment while node 0 holds slabs: {segs:?}");
@@ -727,16 +727,16 @@ fn a_segment_after_the_first_maps_one_growth_step_first() {
     let pages = FakePages::new();
     heap.set_numa(true);
     pages.shard.set(0);
-    let a = heap.alloc(&CSys, &pages, 100, ALIGN).unwrap().addr;
+    let a = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap().addr;
     let first = meta + 16 * slab;
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, first, "the first segment: metadata and 16 slabs");
     pages.thread.set(1);
     pages.shard.set(1);
     // 64 KiB blocks, four per slab: 32 fill node 1's first 8 slabs, the 33rd takes a ninth.
-    let mut big: Vec<usize> = (0..8 * 4).map(|_| heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr).collect();
+    let mut big: Vec<usize> = (0..8 * 4).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr).collect();
     assert_eq!(segment_nodes(&pages).values().copied().collect::<Vec<_>>(), [Some(0), Some(1)], "node 1 has a segment of its own");
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 8 * slab, "node 1's segment maps its metadata and 8 slabs first");
-    big.push(heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr);
+    big.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr);
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 16 * slab, "then it grows by 8 slabs");
     // LOCALE-ADDRESS-SPACE-2: another mapping inside the next step (a later segment's head in the
     // window's last page, the locale archive under a limit): the growth maps the 3 slabs below
@@ -744,14 +744,14 @@ fn a_segment_after_the_first_maps_one_growth_step_first() {
     let seg1 = big[0] & !(SEG - 1);
     pages.maps.borrow_mut().insert(seg1 + meta + 19 * slab, Mapping { len: PAGE, slot: usize::MAX, node: None });
     // 31 blocks fill the 16 mapped slabs (the ninth holds one), the next one needs a seventeenth.
-    big.extend((0..31).map(|_| heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr));
+    big.extend((0..31).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr));
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 16 * slab, "16 slabs filled, nothing grown");
-    big.push(heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr);
+    big.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr);
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 19 * slab, "the refused step maps the 3 slabs below the other mapping");
     assert_eq!(big.last().map(|&p| p & !(SEG - 1)), Some(seg1), "the block lies in the grown segment");
-    big.extend((0..11).map(|_| heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr));
+    big.extend((0..11).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr));
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 19 * slab, "19 slabs filled, nothing grown");
-    big.push(heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr);
+    big.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr);
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + 2 * meta + 27 * slab, "no slab fits: a new segment with its metadata and 8 slabs");
     assert_ne!(big.last().map(|&p| p & !(SEG - 1)), Some(seg1), "the block lies in the new segment");
     pages.maps.borrow_mut().remove(&(seg1 + meta + 19 * slab));
@@ -774,11 +774,11 @@ fn one_allowed_node_never_reads_the_node() {
     let mut blocks = Vec::new();
     // Enough 64-byte blocks to fill several slabs: each new slab is a refill (a slow path).
     for _ in 0..20_000 {
-        blocks.push(heap.alloc(&CSys, &pages, 64, ALIGN).unwrap().addr);
+        blocks.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 64, ALIGN).unwrap().addr);
     }
     pages.thread.set(1);
     pages.shard.set(9);
-    blocks.push(heap.alloc(&CSys, &pages, 64, ALIGN).unwrap().addr);
+    blocks.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 64, ALIGN).unwrap().addr);
     assert_eq!(pages.node_asks.get(), 1, "the allowed-node set is asked exactly once");
     assert_eq!(pages.shard_reads.get(), 0, "one node: the thread's node is never read");
     let segs = segment_nodes(&pages);
@@ -795,16 +795,16 @@ fn several_allowed_nodes_place_each_threads_slabs_on_its_node() {
     let pages = FakePages::new();
     pages.nodes.set(2);
     pages.shard.set(0);
-    let a = heap.alloc(&CSys, &pages, 100, ALIGN).unwrap();
+    let a = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap();
     let reads_after_first = pages.shard_reads.get();
     assert!(reads_after_first >= 1, "the first slow path reads the node");
     for _ in 0..100 {
-        heap.alloc(&CSys, &pages, 100, ALIGN).unwrap();
+        heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap();
     }
     assert_eq!(pages.shard_reads.get(), reads_after_first, "no node read on the fast path");
     pages.thread.set(1);
     pages.shard.set(1);
-    let b = heap.alloc(&CSys, &pages, 100, ALIGN).unwrap();
+    let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap();
     assert_eq!(pages.node_asks.get(), 1, "the allowed-node set is asked exactly once");
     let segs = segment_nodes(&pages);
     assert_eq!(segs.get(&(a.addr / SEG * SEG)), Some(&Some(0)), "node 0's slab on node 0: {segs:?}");
@@ -829,11 +829,11 @@ fn borrow_from_another_shard(donor: usize, caller: usize) {
     // A segment maps its slabs as they are used: nine classes leave seven mapped slabs free.
     pages.shard.set(donor);
     for size in [100, 16, 32, 48, 64, 80, 96, 128, 160] {
-        heap.alloc(&CSys, &pages, size, ALIGN).unwrap();
+        heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, size, ALIGN).unwrap();
     }
     pages.thread.set(1);
     pages.shard.set(caller);
-    let big = heap.alloc(&CSys, &pages, 1 << 20, ALIGN).unwrap();
+    let big = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1 << 20, ALIGN).unwrap();
     heap.free(&CSys, &pages, big.addr).unwrap();
     // The limit now leaves no room for another segment.
     let mapped: usize = pages.maps.borrow().values().map(|m| m.len).sum();
@@ -842,7 +842,7 @@ fn borrow_from_another_shard(donor: usize, caller: usize) {
     let mut got = Vec::new();
     // Small, odd-class, aligned and larger-small requests all share the slab refill.
     for (size, align) in [(100, ALIGN), (24, ALIGN), (1000, ALIGN), (64, 64), (200, 256), (5000, ALIGN), (MAX_SMALL, ALIGN)] {
-        let b = heap.alloc(&CSys, &pages, size, align).unwrap(); // no spurious ENOMEM while another shard holds free slabs
+        let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, size, align).unwrap(); // no spurious ENOMEM while another shard holds free slabs
         assert_eq!(b.addr % align, 0);
         assert!(segment_nodes(&pages).contains_key(&(b.addr / SEG * SEG)), "the block lies in an existing segment");
         got.push(b.addr);
@@ -855,12 +855,12 @@ fn borrow_from_another_shard(donor: usize, caller: usize) {
     pages.thread.set(0);
     pages.shard.set(donor);
     for _ in 0..50 {
-        heap.alloc(&CSys, &pages, 100, ALIGN).unwrap();
+        heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap();
     }
     // A request no shard can serve still fails (the fallback is bounded).
     pages.thread.set(1);
     pages.shard.set(caller);
-    assert!(heap.alloc(&CSys, &pages, 1 << 24, ALIGN).is_none());
+    assert!(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1 << 24, ALIGN).is_none());
 }
 
 #[test]
@@ -872,14 +872,14 @@ fn a_thread_whose_cache_cannot_be_made_takes_a_parked_cache_of_another_shard() {
     let pages = FakePages::new();
     // Thread 0 on shard 0 has a cache and a segment; thread 1 on shard 3 gets its segment.
     pages.shard.set(0);
-    heap.alloc(&CSys, &pages, 100, ALIGN).unwrap();
+    heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap();
     pages.thread.set(1);
     pages.shard.set(3);
-    heap.alloc(&CSys, &pages, 100, ALIGN).unwrap();
+    heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap();
     // A segment maps its slabs as they are used (HEAP-ADDRESS-SPACE): 60 slabs of 64 KiB blocks,
     // freed, leave 59 empty slabs on shard 3, more than a cache chunk has caches, so the new
     // threads below run out of cache room, not of slabs.
-    let big: Vec<usize> = (0..240).map(|_| heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr).collect();
+    let big: Vec<usize> = (0..240).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr).collect();
     for p in big {
         heap.free(&CSys, &pages, p).unwrap();
     }
@@ -890,7 +890,7 @@ fn a_thread_whose_cache_cannot_be_made_takes_a_parked_cache_of_another_shard() {
     let mut last = Some(());
     for _ in 0..64 {
         pages.slots[1].store(0, Ordering::Relaxed);
-        last = heap.alloc(&CSys, &pages, 100, ALIGN).map(|_| ());
+        last = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).map(|_| ());
         if last.is_none() {
             break;
         }
@@ -903,11 +903,11 @@ fn a_thread_whose_cache_cannot_be_made_takes_a_parked_cache_of_another_shard() {
     pages.thread.set(1);
     pages.shard.set(3);
     pages.slots[1].store(0, Ordering::Relaxed);
-    let b = heap.alloc(&CSys, &pages, 100, ALIGN).unwrap(); // no spurious ENOMEM
+    let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap(); // no spurious ENOMEM
     heap.free(&CSys, &pages, b.addr).unwrap();
     // Nothing is left to take now: the next new thread fails, bounded.
     pages.slots[1].store(0, Ordering::Relaxed);
-    assert!(heap.alloc(&CSys, &pages, 100, ALIGN).is_none());
+    assert!(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).is_none());
 }
 
 #[test]
@@ -918,7 +918,7 @@ fn blocks_return_to_their_owner_whoever_frees_them() {
     let pages = FakePages::new();
     // Thread 0 on node 3 allocates; thread 1 on node 4 frees everything (remote frees).
     pages.shard.set(3);
-    let mine: Vec<_> = (0..1000).map(|_| heap.alloc(&CSys, &pages, 48, ALIGN).unwrap().addr).collect();
+    let mine: Vec<_> = (0..1000).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 48, ALIGN).unwrap().addr).collect();
     pages.thread.set(1);
     pages.shard.set(4);
     for &p in &mine {
@@ -926,18 +926,18 @@ fn blocks_return_to_their_owner_whoever_frees_them() {
     }
     assert_eq!(heap.free(&CSys, &pages, mine[0]), Err(Misuse::DoubleFree), "detected across threads");
     // Thread 1 allocates from its own slab, on its own node's segment.
-    let again = heap.alloc(&CSys, &pages, 48, ALIGN).unwrap();
+    let again = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 48, ALIGN).unwrap();
     assert!(!mine.contains(&again.addr), "thread 1 allocates from its own slab");
     assert_ne!(again.addr / SEG, mine[0] / SEG);
     // The owner collects the remote frees and reuses the blocks.
     pages.thread.set(0);
     assert_eq!(heap.stats(&CSys, &pages).in_use, 48, "uncollected remote frees count as free (D-3.4)");
     heap.trim(&CSys, &pages);
-    let reused = heap.alloc(&CSys, &pages, 48, ALIGN).unwrap();
+    let reused = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 48, ALIGN).unwrap();
     assert_eq!(reused.addr, mine[0], "thread 0 gets its first block back");
     // realloc moves a block into the calling thread's cache.
     pages.thread.set(1);
-    let moved = heap.resize(&CSys, &pages, reused.addr, 5000, |_, _, _| {}).unwrap().unwrap();
+    let moved = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, reused.addr, 5000, |_, _, _| {}).unwrap().unwrap();
     assert_eq!(moved.addr / SEG, again.addr / SEG);
     heap.free(&CSys, &pages, moved.addr).unwrap();
     heap.free(&CSys, &pages, again.addr).unwrap();
@@ -952,8 +952,8 @@ fn a_remote_free_landing_after_the_owners_scan_is_collected_later() {
     // Clauses: s3_1_f_3 (D-3.15: a late remote free is seen by this collection or queues the slab again).
     let heap = Rc::new(Heap::new());
     let pages = FakePages::new();
-    let x = heap.alloc(&CSys, &pages, 48, ALIGN).unwrap().addr;
-    let y = heap.alloc(&CSys, &pages, 48, ALIGN).unwrap().addr;
+    let x = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 48, ALIGN).unwrap().addr;
+    let y = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 48, ALIGN).unwrap().addr;
     // Thread 1 frees x: the slab goes on thread 0's pending list.
     pages.thread.set(1);
     heap.free(&CSys, &pages, x).unwrap();
@@ -970,7 +970,7 @@ fn a_remote_free_landing_after_the_owners_scan_is_collected_later() {
     // The next collection must see y: both blocks come back (lowest free block first).
     pages.thread.set(0);
     heap.trim(&CSys, &pages);
-    let mut again = [0; 2].map(|_| heap.alloc(&CSys, &pages, 48, ALIGN).unwrap().addr);
+    let mut again = [0; 2].map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 48, ALIGN).unwrap().addr);
     again.sort_unstable();
     let mut want = [x, y];
     want.sort_unstable();
@@ -986,7 +986,7 @@ fn a_remote_double_free_whose_slab_moved_its_bitmap_is_refused() {
     let pages = FakePages::new();
     // Thread 0 fills its first 48-byte slab (5461 blocks) and starts a second one, then frees
     // every block of the first but `x`: the first slab is no longer current and holds one block.
-    let blocks: Vec<_> = (0..6000).map(|_| heap.alloc(&CSys, &pages, 48, ALIGN).unwrap().addr).collect();
+    let blocks: Vec<_> = (0..6000).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 48, ALIGN).unwrap().addr).collect();
     let first = blocks[0] & !((1 << 18) - 1);
     let x = blocks[0];
     for &p in blocks[1..].iter().filter(|&&p| p & !((1 << 18) - 1) == first) {
@@ -1000,7 +1000,7 @@ fn a_remote_double_free_whose_slab_moved_its_bitmap_is_refused() {
     *pages.hook.borrow_mut() = Some(Box::new(move |p: &FakePages| {
         p.thread.set(0);
         h.free(&CSys, p, x).unwrap();
-        let y = h.alloc(&CSys, p, 16, ALIGN).unwrap().addr;
+        let y = h.alloc(niji_rt::cap::Alloc::assume(), &CSys, p, 16, ALIGN).unwrap().addr;
         assert_eq!(y & !((1 << 18) - 1), first, "the emptied slab is taken again");
         p.thread.set(1);
     }));
@@ -1009,7 +1009,7 @@ fn a_remote_double_free_whose_slab_moved_its_bitmap_is_refused() {
     assert!(pages.hook.borrow().is_none(), "the race point was reached");
     // The refused free gave its pin back: the slab's 16-byte blocks still come and go.
     pages.thread.set(0);
-    let z = heap.alloc(&CSys, &pages, 16, ALIGN).unwrap().addr;
+    let z = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 16, ALIGN).unwrap().addr;
     heap.free(&CSys, &pages, z).unwrap();
 }
 
@@ -1020,7 +1020,7 @@ fn a_refused_remote_double_free_leaves_no_pin_behind() {
     let run = |double: bool| {
         let heap = Heap::new();
         let pages = FakePages::new();
-        let mine: Vec<_> = (0..20_000).map(|_| heap.alloc(&CSys, &pages, 48, ALIGN).unwrap().addr).collect();
+        let mine: Vec<_> = (0..20_000).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 48, ALIGN).unwrap().addr).collect();
         pages.thread.set(1);
         for &p in &mine {
             heap.free(&CSys, &pages, p).unwrap();
@@ -1043,10 +1043,10 @@ fn realloc_takes_one_fused_path_and_forecasts_growth() {
     // Trace: no spec clause beyond s3_1_c_7 (REALLOC-FUSE: fused small resize, growth forecast); D-3.11, S6.
     let heap = Heap::new();
     let pages = FakePages::new();
-    let a = |n: usize| heap.alloc(&CSys, &pages, n, ALIGN).unwrap();
+    let a = |n: usize| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap();
     let resize = |p: usize, n: usize| {
         let mut copied = None;
-        let r = heap.resize(&CSys, &pages, p, n, |f, t, len| copied = Some((f, t, len)));
+        let r = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, p, n, |f, t, len| copied = Some((f, t, len)));
         (r, copied)
     };
     // Current slabs for the target classes below, so that the moves take the fused path.
@@ -1114,7 +1114,7 @@ fn every_class_places_blocks_by_index_and_finds_them_again() {
     for (c, &size) in CLASSES.iter().enumerate() {
         // Past the first bitmap word where the slab has the blocks for it.
         let count = (SLAB / size).min(130);
-        let blocks: Vec<usize> = (0..count).map(|_| heap.alloc(&CSys, &pages, size, ALIGN).unwrap().addr).collect();
+        let blocks: Vec<usize> = (0..count).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, size, ALIGN).unwrap().addr).collect();
         let first = blocks[0];
         for (i, &p) in blocks.iter().enumerate() {
             assert_eq!(p - first, i * size, "class {c} ({size} B): block {i} sits at index times size");
@@ -1129,7 +1129,7 @@ fn every_class_places_blocks_by_index_and_finds_them_again() {
                 }
             }
             if size > ALIGN && i % 7 == 0 {
-                let kept = heap.resize(&CSys, &pages, p, size - ALIGN, |_, _, _| {}).unwrap().unwrap();
+                let kept = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, p, size - ALIGN, |_, _, _| {}).unwrap().unwrap();
                 assert_eq!(kept.addr, p, "class {c}: block {i} resized within its class stays in place");
             }
         }
@@ -1138,7 +1138,7 @@ fn every_class_places_blocks_by_index_and_finds_them_again() {
             assert_eq!(heap.free(&CSys, &pages, p), Ok(()), "class {c}: block {i} freed");
             assert_eq!(heap.free(&CSys, &pages, p), Err(Misuse::DoubleFree), "class {c}: block {i} freed twice");
         }
-        assert_eq!(heap.alloc(&CSys, &pages, size, ALIGN).unwrap().addr, first, "class {c}: block 0 reused");
+        assert_eq!(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, size, ALIGN).unwrap().addr, first, "class {c}: block 0 reused");
         heap.free(&CSys, &pages, first).unwrap();
     }
     assert_eq!(heap.stats(&CSys, &pages).in_use, 0);
@@ -1154,23 +1154,23 @@ fn freed_blocks_of_another_slab_are_reused_before_fresh_words() {
     for (freed, switches) in [(300, true), (64, true), (63, false)] {
         let heap = Heap::new();
         let pages = FakePages::new();
-        let a: Vec<usize> = (0..SLAB / SIZE).map(|_| heap.alloc(&CSys, &pages, SIZE, ALIGN).unwrap().addr).collect();
+        let a: Vec<usize> = (0..SLAB / SIZE).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, SIZE, ALIGN).unwrap().addr).collect();
         let a0 = a[0];
         assert!(a.iter().all(|&p| (a0..a0 + SLAB).contains(&p)), "the first slab holds {} blocks", a.len());
         // The second slab: its first four words (256 blocks) are written.
-        let b: Vec<usize> = (0..256).map(|_| heap.alloc(&CSys, &pages, SIZE, ALIGN).unwrap().addr).collect();
+        let b: Vec<usize> = (0..256).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, SIZE, ALIGN).unwrap().addr).collect();
         assert!(b.iter().all(|&p| !(a0..a0 + SLAB).contains(&p)) && b[255] == b[0] + 255 * SIZE);
         for &p in &a[..freed] {
             heap.free(&CSys, &pages, p).unwrap();
         }
-        let next = heap.alloc(&CSys, &pages, SIZE, ALIGN).unwrap().addr;
+        let next = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, SIZE, ALIGN).unwrap().addr;
         if switches {
             assert_eq!(next, a0, "{freed} written blocks free in the first slab: its lowest is reused before a fresh word");
             for (i, &p) in a[1..freed].iter().enumerate() {
-                assert_eq!(heap.alloc(&CSys, &pages, SIZE, ALIGN).unwrap().addr, p, "first slab block {} reused", i + 1);
+                assert_eq!(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, SIZE, ALIGN).unwrap().addr, p, "first slab block {} reused", i + 1);
             }
             // The first slab is full again: the second continues where it stopped.
-            assert_eq!(heap.alloc(&CSys, &pages, SIZE, ALIGN).unwrap().addr, b[0] + 256 * SIZE);
+            assert_eq!(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, SIZE, ALIGN).unwrap().addr, b[0] + 256 * SIZE);
         } else {
             assert_eq!(next, b[0] + 256 * SIZE, "{freed} free blocks (less than a word): the current slab opens its next word");
         }
@@ -1183,7 +1183,7 @@ fn the_free_fast_path_finds_each_blocks_own_slab() {
     const SLAB: usize = 1 << 18;
     let heap = Heap::new();
     let pages = FakePages::new();
-    let a = |n: usize| heap.alloc(&CSys, &pages, n, ALIGN).unwrap().addr;
+    let a = |n: usize| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap().addr;
     // An older slab: fill a 32-byte slab, so the next block opens a new current slab; a free
     // into the old one must not be applied to the new one's bitmap.
     let per = SLAB / 32;
@@ -1243,7 +1243,7 @@ fn malloc_reuses_blocks_freed_into_several_words() {
     let heap = Heap::new();
     let pages = FakePages::new();
     // Five bitmap words of 16-byte blocks in use: the class's first slab, from block 0.
-    let live: Vec<usize> = (0..320).map(|_| heap.alloc(&CSys, &pages, 8, ALIGN).unwrap().addr).collect();
+    let live: Vec<usize> = (0..320).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 8, ALIGN).unwrap().addr).collect();
     for (i, &p) in live.iter().enumerate() {
         assert_eq!(p, live[0] + i * 16, "block {i} of one slab");
     }
@@ -1256,7 +1256,7 @@ fn malloc_reuses_blocks_freed_into_several_words() {
             heap.free(&CSys, &pages, p).unwrap();
         }
         let malloc = |m: usize| {
-            let b = Heap::alloc_fast(&pages, 8, ALIGN).or_else(|| Heap::alloc_group(&pages, 8));
+            let b = Heap::alloc_fast(niji_rt::cap::Alloc::assume(), &pages, 8, ALIGN).or_else(|| Heap::alloc_group(niji_rt::cap::Alloc::assume(), &pages, 8));
             assert!(b.is_some(), "round {round}: malloc {m} left the fast path and alloc_group");
             b.map_or(0, |b| b.addr)
         };
@@ -1267,7 +1267,7 @@ fn malloc_reuses_blocks_freed_into_several_words() {
         assert_eq!(got, want, "round {round}: the freed blocks come back");
     }
     // Words 0-4 are full again: the next block is the lowest free one, block 320.
-    let next = heap.alloc(&CSys, &pages, 8, ALIGN).unwrap().addr;
+    let next = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 8, ALIGN).unwrap().addr;
     assert_eq!(next, live[0] + 320 * 16, "word 5's first block");
     for p in live.into_iter().chain([next]) {
         heap.free(&CSys, &pages, p).unwrap();
@@ -1281,7 +1281,7 @@ fn segments_are_aligned_and_found_from_any_address() {
     let heap = Heap::new();
     let pages = FakePages::new();
     // 64 KiB blocks: four per slab, 252 per segment, so this spans four segments.
-    let blocks: Vec<_> = (0..900).map(|_| heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr).collect();
+    let blocks: Vec<_> = (0..900).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr).collect();
     let segs = segment_nodes(&pages);
     assert_eq!(segs.len(), 4);
     for &p in &blocks {
@@ -1305,21 +1305,21 @@ fn a_large_block_in_a_segments_unmapped_tail_is_found_as_large() {
     // reports any other address there as invalid.
     let heap = Heap::new();
     let pages = FakePages::new();
-    let small = heap.alloc(&CSys, &pages, 40, ALIGN).unwrap().addr;
+    let small = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 40, ALIGN).unwrap().addr;
     // The first large block maps the large-block table too: keep it alive so that the next
     // large block is a fresh mapping, not a kept one (D-3.13).
-    let warm = heap.alloc(&CSys, &pages, 1 << 20, ALIGN).unwrap().addr;
+    let warm = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1 << 20, ALIGN).unwrap().addr;
     let window = small / SEG * SEG;
     let (seg_start, seg_map) = pages.mapping_of(small);
     let tail = seg_start + seg_map.len;
     assert!(tail + (4 << 20) < window + SEG, "the segment is mapped only as far as it is used");
     // The kernel's next mapping goes into the window's free tail.
     *pages.next.borrow_mut() = tail + 4 * PAGE;
-    let big = heap.alloc(&CSys, &pages, 1 << 20, ALIGN).unwrap().addr;
+    let big = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1 << 20, ALIGN).unwrap().addr;
     assert!(big > tail && big + (1 << 20) <= window + SEG, "the large block {big:#x} sits in the segment's window tail");
     assert!(heap.usable(&CSys, &pages, big).is_ok_and(|u| u >= 1 << 20), "a large block in a window tail is found: {:?}", heap.usable(&CSys, &pages, big));
     assert_eq!(heap.free(&CSys, &pages, big + PAGE), Err(Misuse::InvalidPointer), "inside the large block: not a block");
-    let grown = heap.resize(&CSys, &pages, big, 3 << 20, |_, _, _| {});
+    let grown = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, big, 3 << 20, |_, _, _| {});
     assert!(matches!(grown, Ok(Some(_))), "a large block in a window tail grows");
     let grown = grown.unwrap().unwrap();
     assert_eq!(heap.free(&CSys, &pages, grown.addr), Ok(()), "a large block in a window tail is freed");
@@ -1437,12 +1437,12 @@ fn a_mid_size_buffer_grown_by_half_skips_classes() {
     // Trace: no spec clause beyond s3_1_c_7 (HEAP-REUSE: mid-size growth forecast up to MAX_SMALL); D-3.11.
     let heap = Heap::new();
     let pages = FakePages::new();
-    let mut p = heap.alloc(&CSys, &pages, 2187, ALIGN).unwrap().addr;
+    let mut p = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 2187, ALIGN).unwrap().addr;
     // tar's directory buffer: each step half again the last, 2 KiB to 56 KiB.
     let (mut moves, mut usable) = (0, 0);
     for n in [3280, 4920, 7380, 11070, 16605, 24907, 37360, 56040] {
         let mut copied = false;
-        let b = heap.resize(&CSys, &pages, p, n, |_, _, _| copied = true).unwrap().unwrap();
+        let b = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, p, n, |_, _, _| copied = true).unwrap().unwrap();
         assert!(b.usable >= n, "a resized block holds its request");
         if copied {
             moves += 1;
@@ -1453,7 +1453,7 @@ fn a_mid_size_buffer_grown_by_half_skips_classes() {
             assert_eq!(pages.maps.borrow().contains_key(&b.addr), MID_GROWTH * n > MAX_SMALL, "{n}: a large block exactly when the forecast is above MAX_SMALL");
             // Resized again to the request it was forecast for, it stays where it is.
             let mut back = false;
-            let same = heap.resize(&CSys, &pages, b.addr, n, |_, _, _| back = true).unwrap().unwrap();
+            let same = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, b.addr, n, |_, _, _| back = true).unwrap().unwrap();
             assert!(!back && same.addr == b.addr, "a forecast block moved back down: {n}");
         }
         (p, usable) = (b.addr, b.usable);
@@ -1463,20 +1463,20 @@ fn a_mid_size_buffer_grown_by_half_skips_classes() {
     // Past MAX_SMALL the forecast block serves the request where it is; beyond its length the
     // request is exact and the block is remapped, never copied.
     let mut copied = false;
-    let big = heap.resize(&CSys, &pages, p, MAX_SMALL + 1, |_, _, _| copied = true).unwrap().unwrap();
+    let big = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, p, MAX_SMALL + 1, |_, _, _| copied = true).unwrap().unwrap();
     assert!(!copied && big.addr == p, "a forecast block serves MAX_SMALL + 1 in place");
-    let big = heap.resize(&CSys, &pages, big.addr, 2 * MAX_SMALL, |_, _, _| copied = true).unwrap().unwrap();
+    let big = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, big.addr, 2 * MAX_SMALL, |_, _, _| copied = true).unwrap().unwrap();
     assert!(!copied, "a large block grows by remap, not a copy");
     assert!(big.usable < 3 * MAX_SMALL, "no forecast for a large block");
     // Shrunk to a size whose forecast is no longer this long, it moves back into a slab.
-    let small = heap.resize(&CSys, &pages, big.addr, 8000, |_, _, _| copied = true).unwrap().unwrap();
+    let small = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, big.addr, 8000, |_, _, _| copied = true).unwrap().unwrap();
     assert!(copied && !pages.maps.borrow().contains_key(&small.addr), "a large block shrunk to 8000 bytes moves into a slab");
-    let big = heap.resize(&CSys, &pages, small.addr, MAX_SMALL + 1, |_, _, _| {}).unwrap().unwrap();
+    let big = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, small.addr, MAX_SMALL + 1, |_, _, _| {}).unwrap().unwrap();
     // A large block whose remap fails is copied into a new mapping, never kept at its old
     // length while reported grown.
     *pages.fail_at.borrow_mut() = Some(*pages.calls.borrow());
     let mut copied = None;
-    let moved = heap.resize(&CSys, &pages, big.addr, 4 * MAX_SMALL, |f, t, len| copied = Some((f, t, len))).unwrap().unwrap();
+    let moved = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, big.addr, 4 * MAX_SMALL, |f, t, len| copied = Some((f, t, len))).unwrap().unwrap();
     assert_eq!(copied, Some((big.addr, moved.addr, big.usable)), "a failed remap falls back to a copy");
     assert!(moved.usable >= 4 * MAX_SMALL && pages.maps.borrow().get(&moved.addr).is_some_and(|m| m.len >= moved.usable), "the new block is mapped for its length");
     heap.free(&CSys, &pages, moved.addr).unwrap();
@@ -1488,15 +1488,15 @@ fn the_fast_paths_follow_each_free_and_each_filled_word() {
     for size in [8, 200, 1000] {
         let heap = Heap::new();
         let pages = FakePages::new();
-        let fast = || Heap::alloc_fast(&pages, size, ALIGN).map(|b| b.addr);
-        let mut live: Vec<usize> = (0..65).map(|_| heap.alloc(&CSys, &pages, size, ALIGN).unwrap().addr).collect();
+        let fast = || Heap::alloc_fast(niji_rt::cap::Alloc::assume(), &pages, size, ALIGN).map(|b| b.addr);
+        let mut live: Vec<usize> = (0..65).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, size, ALIGN).unwrap().addr).collect();
         // Word 0 filled, so the slow path took block 64 from word 1 and moved the hint there:
         // the fast path alone serves the next block.
         let b = fast();
         assert!(b.is_some(), "{size} B: the fast path missed after the slow path filled into word 1");
         live.push(b.unwrap());
         while live.len() < 256 {
-            live.push(heap.alloc(&CSys, &pages, size, ALIGN).unwrap().addr);
+            live.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, size, ALIGN).unwrap().addr);
         }
         let u = live[1] - live[0];
         for (i, &p) in live.iter().enumerate() {
@@ -1513,7 +1513,7 @@ fn the_fast_paths_follow_each_free_and_each_filled_word() {
         }
         assert_eq!(fast(), Some(live[2 * 64 + 5]), "{size} B: the hint follows the last free");
         assert_eq!(fast(), None, "{size} B: word 2 is full again");
-        assert_eq!(Heap::alloc_group(&pages, size).map(|b| b.addr), Some(live[3 * 64 + 9]), "{size} B: alloc_group serves every common size");
+        assert_eq!(Heap::alloc_group(niji_rt::cap::Alloc::assume(), &pages, size).map(|b| b.addr), Some(live[3 * 64 + 9]), "{size} B: alloc_group serves every common size");
         assert_eq!(fast(), Some(live[3 * 64 + 10]), "{size} B: alloc_group moved the hint to word 3");
     }
 }
@@ -1526,10 +1526,10 @@ fn a_current_slab_takes_back_a_slab_hint_another_slab_overwrote() {
     // One current slab per class, 56 in one segment: slabs 32 apart share a slab-hint word, so
     // the later slab's first block overwrote the earlier slab's hint.
     for &n in &CLASSES {
-        heap.alloc(&CSys, &pages, n, ALIGN).unwrap();
+        heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap();
     }
     for &n in &CLASSES {
-        let b = Heap::alloc_fast(&pages, n, ALIGN);
+        let b = Heap::alloc_fast(niji_rt::cap::Alloc::assume(), &pages, n, ALIGN);
         assert!(b.is_some(), "{n} B: the current slab has a free block");
         assert!(Heap::free_hint(&pages, b.unwrap().addr), "{n} B: a block from the fast path is freed through its slab hint");
     }
@@ -1542,7 +1542,7 @@ fn freed_blocks_are_reused_before_a_new_slab() {
     let heap = Heap::new();
     let pages = FakePages::new();
     // Four full slabs of 64 blocks of 4096 bytes: A, B, C and the current one, D.
-    let live: Vec<usize> = (0..256).map(|_| heap.alloc(&CSys, &pages, 4096, ALIGN).unwrap().addr).collect();
+    let live: Vec<usize> = (0..256).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 4096, ALIGN).unwrap().addr).collect();
     for s in 0..4 {
         assert_eq!(live[s * 64 + 63], live[s * 64] + 63 * 4096, "slab {s} holds 64 blocks");
     }
@@ -1557,7 +1557,7 @@ fn freed_blocks_are_reused_before_a_new_slab() {
         heap.free(&CSys, &pages, p).unwrap();
     }
     pages.thread.set(0);
-    let mut got: Vec<usize> = (0..5).map(|_| heap.alloc(&CSys, &pages, 4096, ALIGN).unwrap().addr).collect();
+    let mut got: Vec<usize> = (0..5).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 4096, ALIGN).unwrap().addr).collect();
     got.sort_unstable();
     let mut want = [here.as_slice(), remote.as_slice()].concat();
     want.sort_unstable();
@@ -1572,8 +1572,8 @@ fn a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent() {
         // Sequential: a remote free of a block that is not live is refused.
         let heap = Heap::new();
         let pages = FakePages::new();
-        let x = heap.alloc(&CSys, &pages, 48, ALIGN).unwrap();
-        heap.alloc(&CSys, &pages, 48, ALIGN).unwrap();
+        let x = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 48, ALIGN).unwrap();
+        heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 48, ALIGN).unwrap();
         heap.free(&CSys, &pages, x.addr).unwrap();
         pages.thread.set(1);
         assert_eq!(heap.free(&CSys, &pages, x.addr), Err(Misuse::DoubleFree), "freed by its owner, then remotely");
@@ -1584,7 +1584,7 @@ fn a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent() {
     for keep in [false, true] {
         let heap = Rc::new(Heap::new());
         let pages = FakePages::new();
-        let a: Vec<usize> = (0..65).map(|_| heap.alloc(&CSys, &pages, 4096, ALIGN).unwrap().addr).collect();
+        let a: Vec<usize> = (0..65).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 4096, ALIGN).unwrap().addr).collect();
         let (x, y) = (a[0], a[1]);
         for &p in &a[if keep { 2 } else { 1 }..64] {
             heap.free(&CSys, &pages, p).unwrap();
@@ -1605,7 +1605,7 @@ fn a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent() {
             assert_eq!(heap.stats(&CSys, &pages).in_use, 2 * 4096, "y and the second slab's block");
         }
         // Every block of the slab is allocated and freed again: no stray remote bit is left.
-        let again: Vec<usize> = (0..128).map(|_| heap.alloc(&CSys, &pages, 4096, ALIGN).unwrap().addr).collect();
+        let again: Vec<usize> = (0..128).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 4096, ALIGN).unwrap().addr).collect();
         assert!(again.contains(&x), "keep {keep}: x is allocated again");
         for p in again {
             assert_eq!(heap.free(&CSys, &pages, p), Ok(()), "keep {keep}: a block allocated again is freed once");
@@ -1620,7 +1620,7 @@ fn remote_frees_collected_into_the_current_slab_are_reused_first() {
     const SLAB: usize = 1 << 18;
     let heap = Heap::new();
     let pages = FakePages::new();
-    let a = || heap.alloc(&CSys, &pages, 8, ALIGN).unwrap().addr;
+    let a = || heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 8, ALIGN).unwrap().addr;
     let per = SLAB / 16;
     // Slab A of 16-byte blocks full, then slab B current; A's first and last blocks freed (A listed).
     let first: Vec<usize> = (0..per).map(|_| a()).collect();
@@ -1651,7 +1651,7 @@ fn emptied_slabs_past_the_kept_count_give_their_pages_back() {
     // A 4 MiB peak of 1 KiB blocks, all freed: the slabs emptied (the current one stays with
     // the thread's cache).
     let peak = |heap: &Heap, pages: &FakePages| {
-        let blocks: Vec<usize> = (0..4096).map(|_| heap.alloc(&CSys, pages, 1024, ALIGN).unwrap().addr).collect();
+        let blocks: Vec<usize> = (0..4096).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, pages, 1024, ALIGN).unwrap().addr).collect();
         for b in blocks {
             heap.free(&CSys, pages, b).unwrap();
         }
@@ -1686,7 +1686,7 @@ fn a_pointer_past_a_slabs_last_block_is_invalid() {
     let heap = Heap::new();
     let pages = FakePages::new();
     for &size in CLASSES.iter().filter(|&&n| !SLAB.is_multiple_of(n)) {
-        let b = heap.alloc(&CSys, &pages, size, ALIGN).unwrap();
+        let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, size, ALIGN).unwrap();
         assert_eq!(b.usable, size);
         // The slab's tail: where block `SLAB / size` would start, inside the slab.
         let tail = (b.addr & !(SLAB - 1)) + SLAB / size * size;

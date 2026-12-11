@@ -3,7 +3,6 @@
 
 use niji::error::{Errno, Result};
 use niji_kernel::fd::Fd;
-use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{O_CLOEXEC, O_RDONLY};
 
@@ -52,7 +51,7 @@ pub fn in_group_buffered<S: Sys, const N: usize>(sys: &S, gid: u32, primary: u32
 /// automaton, so a number or the key split across chunks needs no carry-over.
 fn status_has_group<S: Sys>(sys: &S, gid: u32) -> Result<bool> {
     const KEY: &[u8] = b"\nGroups:";
-    let path = KStr::from_nul_terminated(b"/proc/self/status\0")?;
+    let path = niji_kernel::kpath!("/proc/self/status");
     let fd = sys.openat(Fd::CWD, path, O_RDONLY | O_CLOEXEC, 0)?;
     let mut matched = 0usize; // bytes of KEY seen so far
     let mut in_list = false;

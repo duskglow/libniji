@@ -22,7 +22,7 @@ pub const PREFIX: &str = match option_env!("NIJI_PREFIX") {
 };
 
 /// The prefix of a build that does not set `NIJI_PREFIX` ([`PREFIX`]); the product build's
-/// interpreter trace reads it too (xtask/src/so.rs, LDSO-TRACE-PREFIX).
+/// interpreter trace reads it too (`ldso_prefix` in xtask so).
 pub const DEFAULT_PREFIX: &str = "/";
 
 /// The preload file below the prefix ([`prefixed`]): `<prefix>/etc/ld.so.preload`.

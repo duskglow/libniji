@@ -23,7 +23,6 @@ use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
 use niji_kernel::errno::Errno;
 use niji_kernel::fd::Fd;
-use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{MREMAP_FIXED, MREMAP_MAYMOVE, O_CLOEXEC, O_RDONLY};
 
@@ -129,7 +128,7 @@ pub struct Kernel;
 
 impl SwapOps for Kernel {
     fn pagemap(&self, page0: usize) -> Option<[u64; 2]> {
-        let fd = CSys.openat(Fd::CWD, KStr::from_nul_terminated(b"/proc/self/pagemap\0").ok()?, O_RDONLY | O_CLOEXEC, 0).ok()?;
+        let fd = CSys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/pagemap"), O_RDONLY | O_CLOEXEC, 0).ok()?;
         let mut buf = [0u8; 16];
         let offset = i64::try_from((page0 / PAGE).saturating_mul(8)).ok();
         let read = offset.and_then(|o| CSys.pread(fd, &mut buf, o).ok());

@@ -748,7 +748,7 @@ mod tests {
     use super::*;
 
     // SWEEP-RUN-TOOL: no spec clause (developer tooling). Fixture tables in the bench's own formats
-    // (`ratio_host.tsv`, `rounds.tsv`, `counters.tsv`, `decision.tsv` as bench.rs writes them).
+    // (`ratio_host.tsv`, `rounds.tsv`, `counters.tsv`, `decision.tsv` as `cargo xtask bench` writes them).
     const RH: &str = "cpu\tbench\trow\thost_median\tniji_median\tmedian_ratio\tworst_ratio\tlimit\tstatus\nCPU X\tcbench_x\ta\t10.00\t9.00\t0.900\t0.950\t1.100\tok\nCPU X\tcbench_x\tb\t10.00\t13.00\t1.300\t1.400\t1.100\tFAIL\n";
     const RH_OK: &str = "cpu\tbench\trow\thost_median\tniji_median\tmedian_ratio\tworst_ratio\tlimit\tstatus\nCPU X\tcbench_x\ta\t10.00\t9.00\t0.900\t0.950\t1.100\tok\nCPU X\tcbench_x\tb\t10.00\t10.00\t1.000\t1.100\t1.100\tok\n";
     const RH_NO_B: &str = "cpu\tbench\trow\thost_median\tniji_median\tmedian_ratio\tworst_ratio\tlimit\tstatus\nCPU X\tcbench_x\ta\t10.00\t9.00\t0.900\t0.950\t1.100\tok\n";

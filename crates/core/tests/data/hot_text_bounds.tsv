@@ -225,6 +225,17 @@ FLOAT_RATIO	4000/4000	page faults of the first %.2f (page_faults.c float) agains
 # HOT-TEXT-COUNTS-ON-PASS-2 (ruling #9998): marked exact (`=`), the measured count that may only go down.
 FORK_BOUND	=5	page faults of the fork child at every data pad, absolute (init_data_clusters_hold_at_every_text_phase)
 
+# "forkmt" and "forkmt-parent": the fork above with a second thread alive, so fork takes the library's locks
+# before the clone and both sides release them after it (fork::lock_all, unlock_all). The child's and the
+# parent's minor faults over the second fork; the locks' words share the pages of the `.data1` cluster
+# (startup-state.list `cluster fork`, D-X.235). Measured on the Skylake-SP host, both profiles, every lbss and data pad
+# identical: child 7, parent 4, as with the words in the chain's base layout; at the end of the start tier instead,
+# 8 and 5.
+FORK_MT_BOUND	=7	page faults of a fork child with threads at every data pad, absolute (init_data_clusters_hold_at_every_text_phase)
+
+# The parent's side of the fork above, from just before the fork to the child's reaping.
+FORK_MT_PARENT_BOUND	=4	page faults of a fork parent with threads over the fork, at every data pad (init_data_clusters_hold_at_every_text_phase)
+
 # The fork child's faults against the reference's on the same host, in thousandths (see [`TRUE_RATIO`]).
 FORK_RATIO	715/715	page faults of the fork child (page_faults.c fork) against the reference's, thousandths (init_fork_child_stays_within_its_page_fault_bound)
 

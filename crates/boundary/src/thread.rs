@@ -54,11 +54,6 @@ use crate::ffi::niji_machine_owned as OWNED;
 /// symbol would cost a GOT load first. Both are stored together in `init_initial`, the only
 /// writer, before any other thread exists; a fork child inherits both.
 static OWNED_HERE: AtomicUsize = AtomicUsize::new(0);
-/// MUTEX-2: [`alone`] in one byte for the mutex fast paths: set when the runtime takes the
-/// initial thread (so libniji creates every thread), cleared for good before the first thread is
-/// cloned (not set again in a fork child: sticky, as the probes show glibc's single-thread
-/// mode is). Private, unlike `__libc_single_threaded`, which a program can write.
-static LOCK_ALONE: AtomicBool = AtomicBool::new(false);
 /// Thread creation is unavailable (a dynamically linked program under another `ld.so`,
 /// D-22.10).
 static FORBIDDEN: AtomicBool = AtomicBool::new(false);
@@ -250,7 +245,9 @@ pub(crate) fn init_initial(static_program: bool) {
     // so do the library's own allocations unless they are routed (ruling #7583).
     crate::heap::DEBUG.clear_foreign();
     crate::heap::open_own_fast();
-    LOCK_ALONE.store(SINGLE_THREADED.load(Acquire) != 0, Release);
+    // The thread mode (`niji_rt::thread::mode`) starts alone exactly when no thread
+    // exists yet (D-22.38), here where the runtime takes the initial thread (it then creates every thread).
+    niji_rt::thread::mode::start(SINGLE_THREADED.load(Acquire) != 0);
     LIVE.store(1, Release);
     register_kernel_areas(d, RSEQ_OWNED.load(Acquire));
     list_insert(d);
@@ -305,20 +302,13 @@ pub(crate) fn alone() -> bool {
     owned() && SINGLE_THREADED.load(Acquire) != 0
 }
 
-/// [`alone`] as the mutex fast paths ask it (MUTEX-2): one load of a private byte, and once
-/// false never true again in this process (a fork child keeps its parent's value).
-#[inline]
-pub(crate) fn lock_alone() -> bool {
-    LOCK_ALONE.load(Relaxed)
-}
-
 /// MUTEX-3: a program is about to start a task that shares our memory and runs beside the
 /// caller (`clone(3)` with `CLONE_VM`, not suspended by `CLONE_VFORK`): from here on the mutex
 /// fast paths use atomics, for good. Called before the system call (a failed clone leaves the
 /// byte cleared, which only costs speed). `__libc_single_threaded` stays as it is (the
 /// probes show glibc leaves it set there).
 pub(crate) fn leave_lock_alone() {
-    LOCK_ALONE.store(false, Release);
+    niji_rt::thread::mode::leave();
 }
 
 /// Whether the runtime started this process (so every thread it runs library code in is
@@ -972,6 +962,14 @@ pub(crate) fn recycle_lock() -> &'static RawMutex {
     &RECYCLE
 }
 
+/// `fork`'s child of a process that created a thread: the descriptor caches and the dead list
+/// are empty (D-18.6).
+pub(crate) fn after_fork_caches() {
+    fork::set_if_differs!(CACHE, 0);
+    fork::set_if_differs!(CACHE_BYTES, 0);
+    fork::set_if_differs!(DEAD, 0);
+}
+
 /// `fork`'s child: only the calling thread exists (D-18.6). Never inlined: a fork-tier hot-text
 /// key (crates/libc-so/hot-text.list), so the child's path stays in the hot group whatever LLVM
 /// decides for `fork::child_reset`; one call per fork.
@@ -979,9 +977,6 @@ pub(crate) fn recycle_lock() -> &'static RawMutex {
 pub(crate) fn after_fork_child() {
     // The lock was taken before the fork by the forking thread, which is this one.
     // Only the words that change are written (D-18.8).
-    fork::set_if_differs!(CACHE, 0);
-    fork::set_if_differs!(CACHE_BYTES, 0);
-    fork::set_if_differs!(DEAD, 0);
     let mut head = 0;
     if let Some(d) = current() {
         fork::set_if_differs!(d.next, 0);
@@ -1121,6 +1116,8 @@ pub(crate) fn create_service(a: &Attr, start: usize, arg: usize) -> KResult<usiz
 }
 
 fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KResult<usize> {
+    // Before the thread exists: its end fills the caches a `fork` child resets.
+    fork::mark_used(fork::USED_THREAD);
     if FORBIDDEN.load(Acquire) {
         #[cfg(feature = "selftest")]
         {
@@ -1233,7 +1230,7 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     SINGLE_THREADED.store(0, Release);
     // Before the clone: from here on every mutex operation uses atomics (the new thread reads
     // the cleared byte, written before the clone system call).
-    LOCK_ALONE.store(false, Release);
+    niji_rt::thread::mode::leave();
     {
         let _g = LIST.lock(&CSys);
         // The loader's area (its hook is set exactly when the image address is 0, at start-up):
