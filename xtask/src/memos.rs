@@ -3,8 +3,10 @@
 //! call. A branch that adds one outside a record module fails unless [`LIST`] has its row.
 //!
 //! The source is read as Rust tokens ([`crate::rustlex`]), so comments and literals hold no instance, and as parts:
-//! the items, statements and fields of a body, ended by `;`, `,` or a closed body. A group in `()`, `[]` or `<>` is
-//! part of the part it sits in. What counts, in the library crates' `src/` (not the tool crates [`TOOLS`], not a
+//! the items, statements and fields of a body, ended by `;`, a closed body or a `,` outside `()`, `[]` and `<>`; a
+//! `let`, `static` or `type` part ends only at `;` or a closed body. `<` and `>` are counted as a group in the part,
+//! except in `->`, `=>`, `<=` and `>=`, so a `<` or `<<` comparison before a `,` (a field of a struct literal, a match
+//! arm) joins the next part to its part. What counts, in the library crates' `src/` (not the tool crates [`TOOLS`], not a
 //! `#[cfg(test)]` module, not a `use` item):
 //! - `type`: a `struct`, `enum`, `union` or `type` whose name ends in `Memo` or `Cache`;
 //! - `static`: a `static` whose name has a `MEMO`, `MEMOS`, `CACHE`, `CACHED` or `CACHES` word (`_`-separated);
@@ -94,6 +96,8 @@ struct Frame {
     start: usize,
     /// The current part names a once type.
     once: bool,
+    /// The `<` of the current part not yet closed by a `>`.
+    angle: u32,
 }
 
 /// The instances of one source text, in source order. `Err`: it does not lex or its groups do not balance.
@@ -122,14 +126,18 @@ pub(crate) fn scan(rel: &str, src: &str) -> Result<Vec<Key>, String> {
         }
         f.start = to + 1;
         f.once = false;
+        f.angle = 0;
     };
-    let mut stack = vec![Frame { open: b'{', skip: false, start: 0, once: false }];
+    // Token `k` (a `<` or `>`) is part of `<=`, `>=`, `=>` or `->`, not an angle bracket.
+    let touches = |a: usize, b: usize| toks.get(a).zip(toks.get(b)).is_some_and(|(a, b)| a.end == b.start);
+    let operator = |k: usize| (punct(k + 1, b'=') && touches(k, k + 1)) || (k > 0 && (punct(k - 1, b'=') || punct(k - 1, b'-')) && touches(k - 1, k));
+    let mut stack = vec![Frame { open: b'{', skip: false, start: 0, once: false, angle: 0 }];
     for (k, t) in toks.iter().enumerate() {
         let Some(top) = stack.last_mut() else { return Err(format!("{rel}: unbalanced groups")) };
         match t.kind {
             Kind::Punct(c @ (b'{' | b'(' | b'[')) => {
                 let skip = top.skip || (c == b'{' && top.open == b'{' && matches!(head(&s, &toks, top.start, k), Head::Use | Head::TestMod));
-                stack.push(Frame { open: c, skip, start: k + 1, once: false });
+                stack.push(Frame { open: c, skip, start: k + 1, once: false, angle: 0 });
             }
             Kind::Punct(c @ (b'}' | b')' | b']')) => {
                 let want = match c {
@@ -146,7 +154,14 @@ pub(crate) fn scan(rel: &str, src: &str) -> Result<Vec<Key>, String> {
                     }
                 }
             }
-            Kind::Punct(b';' | b',') if top.open == b'{' => finish(top, k, &mut found),
+            Kind::Punct(b'<') if !operator(k) => top.angle += 1,
+            Kind::Punct(b'>') if !operator(k) => top.angle = top.angle.saturating_sub(1),
+            Kind::Punct(b';') if top.open == b'{' => finish(top, k, &mut found),
+            Kind::Punct(b',')
+                if top.open == b'{' && top.angle == 0 && !matches!(head(&s, &toks, top.start, k), Head::Let(_) | Head::Static(_) | Head::Type("type", _)) =>
+            {
+                finish(top, k, &mut found)
+            }
             Kind::Ident if top.skip => {}
             Kind::Ident if ONCE.contains(&text(k)) => {
                 if let Some(body) = stack.iter_mut().rev().find(|f| f.open == b'{') {
@@ -286,6 +301,21 @@ mod tests {
         let got: Vec<(&str, String)> = scan("crates/x/src/a.rs", src).unwrap().into_iter().map(|(_, k, n)| (k, n)).collect();
         let want = [("type", "PlanMemo"), ("once", "full"), ("static", "NAME_CACHE"), ("once", "x"), ("raw-item", "item"), ("raw-item", "langinfo"), ("type", "LocalCache"), ("once", "y"), ("once", "W"), ("once", "full"), ("type", "AfterCache")];
         assert_eq!(got, want.iter().map(|&(k, n)| (k, n.to_string())).collect::<Vec<_>>());
+        // A `,` inside `<>` ends no part; nor does one in a `let`, `static` or `type` part (a closure's); the `>` of
+        // `->` and the `<` of `<=` are no brackets; a part's count ends with it.
+        let cases: &[(&str, &[&str])] = &[
+            ("static M: OnceLock<HashMap<K, V>> = OnceLock::new();", &["M"]),
+            ("fn c() { let c: OnceCell<Result<u8, E>> = OnceCell::new(); }", &["c"]),
+            ("struct L { a: u8, l: LazyLock<Mutex<HashMap<K, V>>>, b: OnceCell<u8> }", &["l", "b"]),
+            ("struct T { m: HashMap<K, OnceCell<V>>, n: HashMap<fn() -> u8, OnceCell<u8>> }", &["m", "n"]),
+            ("fn k() { let f = |a, b| OnceCell::<u8>::new(); }", &["f"]),
+            ("fn m(x: u8, y: u8) { let s = S { lo: x <= y, hi: OnceCell::new() }; }", &["hi"]),
+            ("fn r(x: u8, y: u8) { let v = S { a: if x < y { 1 } else { 2 }, b: OnceCell::new() }; }", &["b"]),
+        ];
+        for (src, want) in cases {
+            let got: Vec<(&str, String)> = scan("crates/x/src/a.rs", src).unwrap().into_iter().map(|(_, k, n)| (k, n)).collect();
+            assert_eq!(got, want.iter().map(|&n| ("once", n.to_string())).collect::<Vec<_>>(), "{src}");
+        }
         assert!(scan("crates/core/src/locale/a.rs", "fn f() { l.item(Cat::Time, 3); }").unwrap().is_empty());
         assert!(scan("f", "fn f() { ( } )").is_err());
         assert!(scan("f", "/* open").is_err());
