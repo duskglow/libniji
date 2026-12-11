@@ -7,10 +7,10 @@
 //! On a failure the programs run again in log mode, and the message names each call and the object making it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "support/scratch.rs"]
+#[path = "../../../core/tests/support/scratch.rs"]
 mod scratch;
 
 use std::path::{Path, PathBuf};

@@ -50,6 +50,6 @@ than Docker's, never stricter.
 
 ## The standing tier
 
-`crates/core/tests/sandbox_products.rs` runs a chosen set of conformance programs, static and dynamic, under each
+`crates/products/tests/image/sandbox_products.rs` runs a chosen set of conformance programs, static and dynamic, under each
 profile in `kill` mode (selected for every change to libc code). On a failure it runs them again in `log` mode
 and names each call and the object making it.
