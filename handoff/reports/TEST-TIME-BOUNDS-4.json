@@ -1,13 +1,13 @@
 {
   "task": "TEST-TIME-BOUNDS-4",
-  "result": "Merged origin/next into the TEST-TIME-BOUNDS branch: the only conflict, xtask/src/main.rs, resolved keeping next's memo-sites and this branch's time-bounds (list of 53); gate 14447 passed 0 failed, plants 10/10 caught on the merged head",
+  "result": "Merged origin/next twice into the TEST-TIME-BOUNDS branch, each time conflicting only in xtask/src/main.rs: time-bounds now sits in next's one-per-line sorted check list (first merge: gate 14447 passed 0 failed, plants 10/10; second merge: precheck green, gate and plants pending)",
   "branch": "task/test-time-bounds-4",
-  "head": "1dc486421",
-  "jobs": [{"host": "keke", "label": "test-time-bounds-4-gate"}, {"host": "keke", "label": "test-time-bounds-4-plants"}],
+  "head": "77cd6216b",
+  "jobs": [{"host": "keke", "label": "test-time-bounds-4-gate2"}, {"host": "keke", "label": "test-time-bounds-4-plants2"}],
   "rulings": [],
   "informational": [
-    "jobrun refused the brief's label form `<story-id>-gate` for an upper-case story id (TEST-TIME-BOUNDS-4-gate, TEST-TIME-BOUNDS-4-plants); relaunched under the lower-case labels jobrun names. Same refusal as TEST-TIME-BOUNDS-3: the brief template should lower-case the id.",
-    "The static_list conflict will recur for every story that adds a static check until checks self-register (owed after XTASK-SPLIT)."
+    "Superseded: keke test-time-bounds-4-gate (rc 0, 14447 passed, 0 failed) and test-time-bounds-4-plants (10/10 caught) on the first merge 1dc486421; next then landed XTASK-STATIC-LIST-LINES-2 and conflicted again.",
+    "jobrun refused the brief's label form `<story-id>-gate` for an upper-case story id; relaunched under the lower-case labels jobrun names. Same refusal as TEST-TIME-BOUNDS-3: the brief template should lower-case the id."
   ],
   "refused": [
     "setsid nohup ~/bin/jobrun TEST-TIME-BOUNDS-4-gate gate -- sh -c \". ~/.cargo/env; ~/bin/gate 16G sh -c \\\"cd ~/w/r1 && cargo xtask affected --run\\\"\" (label must start with the story id in lower case)",

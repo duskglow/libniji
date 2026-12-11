@@ -84,11 +84,14 @@ None for this story beyond landing. A possible follow-up: let a test name a thre
 SIGEV_THREAD notification thread) so its waits count too.
 
 ## Merge with next (TEST-TIME-BOUNDS-4)
-Branch `task/test-time-bounds-4` (from `task/test-time-bounds-3` c0c527675, the coordinator's D-X.236 text fix), merge
-commit 1dc486421 with origin/next 3a05e4b2b. Only xtask/src/main.rs conflicted (no other file changed on both sides):
-next added `memo-sites` (mod memos, rustlex) where this branch adds `time-bounds`; both kept, `time-bounds` after
-`measure-sites`, list of 53. Clippy and static were green on c0c527675 before the merge; precheck GREEN on the merge.
-Gate and plants (same file, handoff/TEST-TIME-BOUNDS-3-plants.txt; `lint-raw-*` exercise the re-registered check)
-rerun on the merged head: labels test-time-bounds-4-gate, test-time-bounds-4-plants on keke.
-Next step: none in this chain beyond landing. The list conflict recurs until static checks register themselves
-(owed after XTASK-SPLIT).
+Branch `task/test-time-bounds-4` (from `task/test-time-bounds-3` c0c527675, the coordinator's D-X.236 text fix). Clippy
+and static were green on c0c527675 before merging. Two merges, each conflicting only in xtask/src/main.rs (no other
+file changed on both sides):
+- 1dc486421 (next 3a05e4b2b): next added `memo-sites`; both kept, list of 53. Gate (14447 passed, 0 failed) and plants
+  (10/10) passed there: keke test-time-bounds-4-gate, test-time-bounds-4-plants (superseded by the second merge).
+- 77cd6216b (next 4a90a3e8e): next's list is now one entry per line, sorted, a Vec (XTASK-STATIC-LIST-LINES-2);
+  `time-bounds` added in its sorted place after `test-coverage`. main.rs now differs from next only by the branch's
+  mod line, dispatch arm and list entry, so a later check added on next should merge without a conflict.
+  Precheck GREEN; gate and plants (same file, handoff/TEST-TIME-BOUNDS-3-plants.txt; `lint-raw-*` exercise the
+  re-registered check) on keke: test-time-bounds-4-gate2, test-time-bounds-4-plants2.
+Next step: none in this chain beyond landing.
