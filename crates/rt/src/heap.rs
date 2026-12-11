@@ -297,7 +297,7 @@ const SPILL_HINT: u64 = 1 << 63;
 
 // Cache words: identifier, pending-list head (slab id + 1), the remote flag, home shard, pool link (cache identifier), kept large blocks, parked flag; then per class eight words (current
 // slab id + 1, its record address, its first block address, the bitmap word to take from,
-// the partial-list head, the bitmap groups that may have a free block, the bitmap length, one
+// the partial-list head with the spill hint, the bitmap groups that may have a free block, the bitmap length, one
 // unused), then the
 // large-block entries (address, length), then the slab hints.
 const C_ID: usize = 0;
