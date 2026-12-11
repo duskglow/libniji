@@ -7,3 +7,12 @@ wb-over-evict | xtask/src/plants/copies.rs | lit:        if total <= budget { ==
 wb-own-kept | xtask/src/plants/copies.rs | lit:if !fits && fs::symlink_metadata(&own.path).is_ok() { ==> if false && !fits && fs::symlink_metadata(&own.path).is_ok() { | cargo test -p xtask --bin xtask -- plants::tests::a_held_warm_copy | msg:a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold.*(panicked|FAILED)
 wb-unfit-used | xtask/src/plants.rs | lit:Ok(Some((w, f))) if !f.fits => ==> Ok(Some((w, f))) if false && !f.fits => | cargo test -p xtask --bin xtask -- plants::tests::a_held_warm_copy | msg:a cold copy; no warm copy over the budget
 wb-file-ignored | xtask/src/plants/copies.rs | lit:if let Ok(m) = fs::symlink_metadata(&set) { ==> if let Ok(m) = fs::symlink_metadata(set.join("none")) { | cargo test -p xtask --bin xtask -- plants::tests::the_warm_budget | msg:the_warm_budget_is_the_operators_or_a_share_of_the_file_system.*(panicked|FAILED)
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# wb-evict-held: CAUGHT, caught by xtask plants::tests::a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold
+# wb-mru-first: CAUGHT, caught by xtask plants::tests::warm_copies_over_budget_go_least_recently_used_first
+# wb-no-touch: CAUGHT, caught by xtask plants::tests::warm_copies_over_budget_go_least_recently_used_first
+# wb-need-own: CAUGHT, caught by xtask plants::tests::warm_copies_over_budget_go_least_recently_used_first
+# wb-over-evict: CAUGHT, caught by xtask plants::tests::warm_copies_over_budget_go_least_recently_used_first
+# wb-own-kept: CAUGHT, caught by xtask plants::tests::a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold
+# wb-unfit-used: CAUGHT, caught by xtask plants::tests::a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold
+# wb-file-ignored: CAUGHT, caught by xtask plants::tests::the_warm_budget_is_the_operators_or_a_share_of_the_file_system
