@@ -227,6 +227,40 @@ the library's own crates dominate that build). The carried premise figures (libr
 1.9 -> 3.3 s, from a loaded keke) do not hold on current next on this host. The warm gate wall time (leg 5's step)
 decides the net; flagged to the coordinator (ops flag, info).
 
+## CI release step (done, PRODUCTS-AREA-BINARIES-4, branch `task/products-area-binaries-4`)
+
+-3 went CI RED in the release step: ci_gate_cmd runs `cargo xtask nextest -p niji --test hot_text_products`, and
+cargo found no such target after leg 4 (mei log: `cargo test --no-run ... --package niji --test hot_text_products`
+exited 101). `cargo xtask nextest` now resolves each `--test <module>` through `products_area::resolve_test_args`:
+`--test <area>` plus `-E (binary_id(niji-products::<area>) & test(/^<module>::/))`, ANDed with the caller's `-E`;
+non-module `--test`s stay whole (`binary(=t)`); no module named: the arguments pass through unchanged; `-p <other>`
+beside a module: an error naming the area. On a tree before the move, cargo finds `--test hot_text_products` by name
+across the workspace with no `-p` (checked: `cargo nextest list --test timers_products` lists niji::timers_products
+only; next's `xtask nextest` passes its arguments through, identical to af9a58a2f's), so one command serves both.
+
+EXACT ci_gate_cmd change (ops window; it works on next as it is, so apply it BEFORE this branch rides a train, or the
+train goes red the same way; ops/db.py seed and the live setting):
+
+1. `NIJI_FULL_PROFILE=1 cargo xtask nextest -p niji --test hot_text_products --failure-output final`
+   -> `NIJI_FULL_PROFILE=1 cargo xtask nextest --test hot_text_products --failure-output final` (drop `-p niji`).
+2. The failure rewrite: after the move nextest prints `niji-products::image hot_text_products::<test>`; to keep the
+   `test <name>` form (systemic signatures, #8162 start-up values) on both trees, the sed becomes
+   `s/^ +[A-Z-]+ +\[[^]]*\] +(\([ 0-9/]+\) +)?[^ ]+ +([a-z0-9_]+_products::)?([^ ]+).*/FAILED: release start-up check: test \3 ... FAILED/`
+   (`\2` -> `\3`, one optional group added; checked on both line forms).
+3. tests/test_ci_release_step.py asserts the old `-p niji --test hot_text_products` text: update it, and add a sample
+   line in the area form to `LOG`.
+4. rules/developer-flow-reference.md §9 (`cargo test -p niji --test hot_text_products`) ->
+   `NIJI_FULL_PROFILE=1 cargo xtask nextest --test hot_text_products`.
+
+Jobs (shiki, head b8520c29c, all rc 0): `products-area-binaries-4-relstep` (CI's release step as CI runs it, a
+sibling copy without target/, `NIJI_FULL_PROFILE=1 cargo xtask so` then the new command: resolved to `--test image -E
+(binary_id(niji-products::image) & test(/^hot_text_products::/))`, 44 passed, the 15 other image tests filtered out),
+`products-area-binaries-4-gate` (direct tier, 22 suites, 4892 passed, conformance 165; FULL: the train's for the
+xtask files), `products-area-binaries-4-plants` (5/5 caught: resolution off, package check off, caller `-E` dropped,
+`--` ignored, main.rs wiring off), `products-area-binaries-4-test` (`cargo xtask nextest -p xtask`, the changed
+crate's tests the escalated gate does not run: 846 passed). Precheck GREEN. Not run: the same release run on a next tree (a cold full-profile
+build on a host at load ~40); cargo's lookup of a bare `--test` name is what the `timers_products` check shows.
+
 EXACT NEXT STEP: leg 5 (`runtime`, list below) from this head: `git fetch` and `git merge-tree` against origin/next
 first. Before moving, grep the tests for `read_dir` over `crates/core/tests` (nscache_reach was the leg 3 case). Leg 5
 moves `timers_products` (the last `("niji", ..)` entry of `PASS2_PRODUCTS`), `aio_products` (the nextest priority

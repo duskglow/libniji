@@ -1,0 +1,26 @@
+{
+  "task": "PRODUCTS-AREA-BINARIES-4",
+  "result": "CI release-step coupling fixed at its cause: cargo xtask nextest resolves --test <products module> through products_area (area binary + module filterset), so CI's release step can run `cargo xtask nextest --test hot_text_products` on next and on this branch; the release step run as CI runs it passes (44/44) on the branch; exact ci_gate_cmd change in handoff/PRODUCTS-AREA-BINARIES.md",
+  "branch": "task/products-area-binaries-4",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "products-area-binaries-4-gate"},
+    {"host": "shiki", "label": "products-area-binaries-4-plants"},
+    {"host": "shiki", "label": "products-area-binaries-4-relstep"},
+    {"host": "shiki", "label": "products-area-binaries-4-test"}
+  ],
+  "rulings": [
+    {"item": "ci_gate_cmd release step: drop `-p niji` (`NIJI_FULL_PROFILE=1 cargo xtask nextest --test hot_text_products --failure-output final`) and strip an optional `<module>_products::` prefix in the failure sed (`\\2` -> `\\3`); update tests/test_ci_release_step.py and developer-flow-reference.md §9; exact text in handoff/PRODUCTS-AREA-BINARIES.md", "recommendation": "apply in the 22:00Z ops window BEFORE this branch rides a train (the new command works on next as it is; with the old one the branch's train is red again)"}
+  ],
+  "informational": [
+    "FULL: the train's (xtask files); the changed crate's tests ran as products-area-binaries-4-test (cargo xtask nextest -p xtask, 846 passed)",
+    "the same release run on a pre-move next tree was not run (cold full-profile build, host load ~40); evidence that cargo finds a bare --test name across the workspace: `cargo nextest list --test timers_products` lists niji::timers_products only, and next's xtask nextest passes its arguments through unchanged",
+    "cargo xtask nextest ... --no-run prints `test result: FAILED ... no summary line` although it exits 0 (existing summary behaviour; not changed here, scope frozen)",
+    "after the move the release step's nextest lines name `niji-products::image hot_text_products::<test>`: systemic signatures and #8162 start-up values keyed on the test name change unless the sed strips the module prefix (proposed sed checked on both line forms)"
+  ],
+  "refused": ["a heredoc in a Bash command (hook: no heredocs); not worked around, files written instead"],
+  "impact": [
+    {"kind": "unblock", "what": "CI release step no longer names the binary a products test is built in; unblocks landing legs 1-4", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "tooling", "what": "cargo xtask nextest --test <logical products module>", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
