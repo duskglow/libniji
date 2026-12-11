@@ -145,7 +145,7 @@ const P_RULE_DST: u16 = 1;
 const P_BASE: u16 = 2;
 const P_TYPE: u16 = 0x100;
 
-niji_rt::phase! { first_use(localtime);
+niji_kernel::phase! { first_use(localtime);
     /// The number of the next zone ([`Zone::id`]); a counter that wrapped reads as 0 (no caching).
     static NEXT_ID: AtomicU32 = AtomicU32::new(1);
 }
