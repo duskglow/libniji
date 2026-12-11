@@ -23,7 +23,7 @@ Branch `task/plants-timeout-pressure` (head: see the report). Decision D-X.232.
 - Tests: `plants::clock::tests::*`, run under each source (the cgroup source is skipped, with a message, where no child
   cgroup can be made). A run needing 0.5 s of CPU, sharing its CPU with 19 spinners, ends normally (wall > its 5 s
   limit). A sleeping hang under that load and 4 spinning processes on one CPU are both ended at the limit.
-  `plants::tests::a_plant_caught_by_the_limit_is_caught_timeout`.
+  `plants::tests::a_plant_that_times_out_is_caught (extended)`.
 - Plants: handoff/PLANTS-TIMEOUT-PRESSURE-plants.txt (5 plants).
 
 ## Open / not to redo

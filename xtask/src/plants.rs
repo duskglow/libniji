@@ -2639,21 +2639,6 @@ mod tests {
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
-    // no spec clause: a plant caught only by running into --timeout has its own verdict, in the summary and the record
-    #[test]
-    fn a_plant_caught_by_the_limit_is_caught_timeout() {
-        let (src, dir) = toy("caught-timeout");
-        let plants = "hang | src/value.txt | lit:answer=42 ==> answer=43 | grep -q answer=42 src/value.txt || sleep 1000 | msg:never-printed\n";
-        let cfg = Config { timeout: 1, ..config(&src, &dir, plants) };
-        let out = run(&cfg);
-        assert_eq!(out.verdicts, vec![("hang".to_string(), Verdict::CaughtTimeout)]);
-        assert_eq!(out.code, EXIT_OK);
-        let results = fs::read_to_string(dir.join("results.txt")).unwrap();
-        assert!(results.contains("1 plants: 0 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED"), "{results}");
-        assert!(results.contains("\n# hang: CAUGHT (timeout), caught by timeout"), "{results}");
-        let _ = fs::remove_dir_all(src.parent().unwrap());
-    }
-
     // no spec clause (PLANTS-COPY-RESET-OUTPUTS, team finding #29): every file a plant's command wrote in the copy is
     // put back after the plant, however the command ended (failed after writing, killed by --timeout half-way), in the
     // source area (a generated file the tree holds, one a baseline made) and in target/ (a file only the mutant makes),
@@ -2684,7 +2669,7 @@ mod tests {
             cfg.timeout = 3;
             let out = run(&cfg);
             let v = |id: &str, v: Verdict| (id.to_string(), v);
-            assert_eq!(out.verdicts, vec![v("A", Verdict::Caught), v("B1", Verdict::Equivalent), v("D", Verdict::Caught), v("B2", Verdict::Equivalent), v("E", Verdict::Caught), v("B3", Verdict::Equivalent)], "run {n}");
+            assert_eq!(out.verdicts, vec![v("A", Verdict::Caught), v("B1", Verdict::Equivalent), v("D", Verdict::CaughtTimeout), v("B2", Verdict::Equivalent), v("E", Verdict::Caught), v("B3", Verdict::Equivalent)], "run {n}");
             assert_eq!(out.code, EXIT_OK, "run {n}");
         }
         // Alone, B gets the same verdict.
@@ -3042,15 +3027,19 @@ mod tests {
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
-    // no spec clause: a plant whose command hangs is CAUGHT by the timeout, even with a msg: its log cannot match
+    // no spec clause: a plant whose command hangs is CAUGHT (timeout), even with a msg: its log cannot match; the
+    // verdict is counted apart in the summary and the record
     #[test]
     fn a_plant_that_times_out_is_caught() {
         let (src, dir) = toy("timeout");
         let mut cfg = config(&src, &dir, "h1 | src/value.txt | lit:answer=42 ==> answer=43 | if grep -q answer=43 src/value.txt; then sleep 30; fi | msg:WRONG-ANSWER\n");
         cfg.timeout = 1;
         let out = run(&cfg);
-        assert_eq!(out.verdicts, vec![("h1".to_string(), Verdict::Caught)]);
+        assert_eq!(out.verdicts, vec![("h1".to_string(), Verdict::CaughtTimeout)]);
         assert_eq!(out.code, EXIT_OK);
+        let results = fs::read_to_string(dir.join("results.txt")).unwrap();
+        assert!(results.contains("1 plants: 0 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED"), "{results}");
+        assert!(results.contains("\n# h1: CAUGHT (timeout), caught by timeout"), "{results}");
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
