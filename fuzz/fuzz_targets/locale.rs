@@ -64,8 +64,8 @@ impl tf::Env for Zone {
 fn use_locale(loc: &Locale) {
     for cat in Cat::ALL {
         for i in 0..160 {
-            let _ = loc.item(cat, i);
-            let _ = loc.string(cat, i);
+            let _ = loc.langinfo(cat, i);
+            let _ = loc.langinfo_string(cat, i);
         }
     }
     let _ = (loc.codeset(), loc.radix(), loc.thousands_sep(), loc.mb_cur_max(), loc.needs_charmap());
