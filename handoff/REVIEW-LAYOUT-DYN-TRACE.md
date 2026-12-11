@@ -1,6 +1,6 @@
 # Handoff: REVIEW-LAYOUT-DYN-TRACE (planning, review only)
 
-Branch: task/review-layout-dyn-trace. The head is the commit that adds this file.
+Branch: task/review-layout-dyn-trace. Review commit b3a8304a2; the head adds this record.
 Output: plan/reviews/REVIEW-LAYOUT-DYN-TRACE.md. No code changes, no jobs run (JOBS: none).
 
 ## Verdict
