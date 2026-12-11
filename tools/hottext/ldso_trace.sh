@@ -93,7 +93,8 @@ traces_wait
 for m in slow numa1; do
     for t in "" libc.; do
         if ! cmp -s "$work/${t}true.names" "$work/$t$m.names"; then
-            echo "ldso_trace: the ${t:-interpreter's }$m trace differs from its true trace (a host input trace_gdb.py does not answer):" \
+            what=${t:+libc.so.6 }; what=${what:-interpreter }
+            echo "ldso_trace: the $what$m trace differs from its true trace (a host input trace_gdb.py does not answer):" \
                  "$(diff "$work/${t}true.names" "$work/$t$m.names" | grep '^[<>]' | head -20 | tr '\n' ' ')" >&2
             exit 1
         fi
