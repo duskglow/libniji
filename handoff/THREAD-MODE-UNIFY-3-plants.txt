@@ -15,3 +15,12 @@ registry-not-called | crates/boundary/src/fork.rs | lit:        free_gone_holder
 check-blind | xtask/src/forkalloc.rs | lit:if !named && !s.contains ==> if false && !named && !s.contains | cargo test -p xtask --bin xtask -- forkalloc | msg:a_lock_without_a_fork_child_reset_is_red
 mode-gate-blind | crates/boundary/src/fork.rs | lit:    if let niji_rt::thread::mode::Now::Shared(_) = niji_rt::thread::mode::now() { ==>     if used != u32::MAX { | cargo test -p niji-boundary --lib -- fork::tests::every_reset_is_gated | msg:every_reset_is_gated.*FAILED
 group-read-unused | crates/boundary/src/fork.rs | lit:    let used = niji_rt::sync::groups_used(); ==>     let used = u32::MAX; | cargo test -p niji-products --test image -- hot_text_products::init_data_clusters_hold_at_every_text_phase | msg:init_data_clusters_hold_at_every_text_phase
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# stream-reset-dropped: CAUGHT, caught by no test the log names
+# pool-not-freed: CAUGHT, caught by niji_boundary fork::tests::a_child_never_waits_for_a_lock_a_gone_thread_held
+# list-not-freed: CAUGHT, caught by niji_boundary fork::tests::a_child_never_waits_for_a_lock_a_gone_thread_held
+# dir-not-retired: CAUGHT, caught by niji_boundary fork::tests::a_child_never_waits_for_a_lock_a_gone_thread_held
+# registry-not-called: CAUGHT, caught by niji_boundary fork::tests::a_child_never_waits_for_a_lock_a_gone_thread_held
+# check-blind: CAUGHT, caught by xtask forkalloc::tests::a_lock_without_a_fork_child_reset_is_red
+# mode-gate-blind: CAUGHT, caught by niji_boundary fork::tests::every_reset_is_gated
+# group-read-unused: CAUGHT, caught by image hot_text_products::init_data_clusters_hold_at_every_text_phase

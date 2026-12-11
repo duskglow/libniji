@@ -1,7 +1,7 @@
 # THREAD-MODE-UNIFY-3: merge of next, and the fork registry in lock groups
 
 Branch `task/thread-mode-unify-3` (from `task/thread-mode-unify-2` 96fd319e5). Merge commit b0745ed22; code head
-8963262a7 (later commits touch handoff/ only). Scope: merge origin/next (coordinator note); then ruling #11293 (a), in
+fd319b6c5 (later commits touch handoff/ only). Scope: merge origin/next (coordinator note); then ruling #11293 (a), in
 scope: the merge's red gate (FORK_MT_BOUND) fixed by extending the USED pillar to the registry.
 The work itself is in handoff/THREAD-MODE-UNIFY-2.md and handoff/THREAD-MODE-UNIFY.md (not redone).
 
@@ -35,12 +35,35 @@ Fix (ruling (a)):
   fork test's holder also holds `terminal::TTY_LOCK` (a group lock), which both children find free. "Never used
   pays nothing" is FORK_MT_BOUND itself (the products fault test).
 
+## Later commit: the groups run apart (fd319b6c5)
+
+Gate-2 (8963262a7) passed the data-clusters test (FORK_MT_BOUND holds at 7) but went red on `hot_text_products::
+init_zero_fault_calls_hold_at_every_text_phase`: `pre 0x800: strings 1 faults, want 0` (every other text pad 0;
+gate-1 on the merge alone passed it). `free_gone_holders` had grown 992 -> 1104 bytes, and the fork tier is
+packed before strings, so the groups went into the cold `free_used_groups(used)`, called only when a bit is set.
+Gate-3 (fd319b6c5): the SAME single red. So the fork tier's size was not the cause. Unexplained: hot window bin 0 is
+full both times (64492 of 64512 bytes) but has 103 members on gate-1 and 102 after; the build-wide text delta is
++11 KB over 650 symbols, mostly niji_legacy code this change does not touch (mb_compat mbrtowc/mbrtoc16, resolv,
+accounting login_name: codegen units repartitioned after legacy changed). The per-tier comparison stalled because
+the hot list's keys (v0 symbols) do not match `nm -C` names (scratch: hot-text.list, nm.txt = gate-1 build, nm3.txt).
+
 ## Jobs (mei, role s4)
 
-- On 8963262a7: `thread-mode-unify-3-gate-2` (direct), `thread-mode-unify-3-plants-2` (8 plants:
-  handoff/THREAD-MODE-UNIFY-3-plants.txt, results appended). Results: see the report json and the hand-back.
-- Superseded: `thread-mode-unify-3-gate` (b0745ed22, red as above), `thread-mode-unify-3-plants` (b0745ed22, stopped
-  when the code changed).
+- Final head 53fb44ecd (code fd319b6c5): `thread-mode-unify-3-gate-3` RED (1 of 11745, above);
+  `thread-mode-unify-3-plants-3` GREEN: 8 of 8 CAUGHT (handoff/THREAD-MODE-UNIFY-3-plants.txt; group-read-unused caught by
+  FORK_MT_BOUND, mode-gate-blind by every_reset_is_gated).
+- Superseded: `thread-mode-unify-3-gate` (b0745ed22: FORK_MT_BOUND 11), `thread-mode-unify-3-gate-2` (8963262a7:
+  the strings fault), `thread-mode-unify-3-plants` (b0745ed22, stopped), `thread-mode-unify-3-plants-2` (fd319b6c5:
+  7 CAUGHT, group-read-unused SURVIVED: its mutant sat in the cold function the probe never runs; plant replaced).
+
+## Exact next step
+
+Find what moved the strings path at `pre 0x800`: build fd319b6c5 and b0745ed22 (`cargo xtask so`), diff the
+traced hot lists (target/product/fast/hot-text.list: members per tier) and the symbol addresses of the strings
+tier against 64 KiB windows; suspects in order: the inlined `mark_group` in `SpinLock::lock` and the
+`GroupMutex` take paths (every call site grows by a load, test and branch), then legacy's codegen-unit
+repartition. Fix that cause (an out-of-line mark, or the layout input that moved), not the bound. Then the direct
+gate and plants again.
 
 ## Open / not done
 
