@@ -1,6 +1,7 @@
 # xtask registries: merge conflicts (XTASK-CHECK-REGISTRY)
 
-Branch `task/xtask-check-registry` (run 1, leg 2: leg 1 of the registry implemented).
+Branch `task/xtask-check-registry` (run 1, leg 1 of the registry), continued on `task/xtask-check-registry-2`
+(run 2: review CR-XTASK-CHECK-REGISTRY-R1's blocking finding fixed).
 
 ## Step 0: the 12-11 xtask conflicts (ops.db `ci_verdicts`, reproduced with `git merge-tree` against next at the time)
 
@@ -49,9 +50,29 @@ Side effect seen: since LINES-2 changed `static_list` to a `vec!` with one entry
   CAUGHT). The labels without `-2` were leg 1's stopped runs (jobrun refuses a used label).
   affected sees main.rs and build.rs as `FULL: the train's` (Xtask bounded set), so the gate runs the bounded set.
 
+## Done (run 2, XTASK-CHECK-REGISTRY-2, head d6043f6fd and its handoff commit)
+
+- Review blocking 1: the five priority-90 filters in `.config/nextest.toml` that named xtask tests by an exact path
+  (`test(=affected::tests::csys_...)` x2, `bench::tests::counters_...`, `headers::slices::s12::tests::...` x2) matched
+  0 tests after the `modules::` move (`cargo nextest list` on the inherited head). They are now
+  `test(/(^|::)<path>$/)`; `cargo nextest list --workspace -E <filter>` on mei: each matches exactly 1 test
+  (`xtask::bin/xtask modules::<path>`). No other `=` filter in nextest.toml names an xtask test (the `^pattern::`
+  ones are crates/core, `fast32::` is crates/math).
+- Guard (the review's shared cause, consumers outside xtask): main.rs test
+  `nextest_filters_name_xtask_tests_by_their_own_path` lists the binary's own tests (`--list --format terse`) and,
+  for every nextest.toml `test(...)` term whose first segment is an xtask module, refuses `=`/`^` forms and requires
+  the `(^|::)<path>$` form to match exactly one test. Limit: a filter whose module was renamed away is skipped (its
+  first segment is no longer an xtask module). Plants: handoff/XTASK-CHECK-REGISTRY-2-plants.txt (exact-path,
+  stale-name).
+- Not done (review notes, not blocking; scope was the blocking item only): build.rs scan brittleness (comment lines,
+  rustfmt folding a one-entry list), double read of module files, the test comparing MODULES_WITH_CHECKS rather
+  than STATIC_CHECKS, the split `["const ", "STATIC_CHECKS:"]` literal, the affected/run.rs comment wording.
+- Jobs (mei, role s2): `xtask-check-registry-2-gate` (`affected --run`; nextest.toml is `FULL: the train's`, Unknown
+  bounded set), `xtask-check-registry-2-plants`.
+
 ## Exact next step
 
-Leg 1 is done once both jobs are green. Commands, the usage line, the doc table, affected's XTASK_TOOLS/AUDITS and
+Leg 1 is done once run 2's jobs are green and the review notes above are accepted or scheduled. Commands, the usage line, the doc table, affected's XTASK_TOOLS/AUDITS and
 the precheck job list stay shared: the coordinator decides on a later leg after leg 1 lands, based on conflict
 counts. Do not redo the module list or the check move.
 
