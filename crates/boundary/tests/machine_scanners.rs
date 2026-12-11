@@ -2588,7 +2588,8 @@ fn wide_functions_never_read_past_the_page_holding_the_terminator() {
             assert_eq!(s::wcscspn(p, x.as_ptr()), len, "{what}: wcscspn");
             assert!(s::wcspbrk(p, x.as_ptr()).is_null(), "{what}: wcspbrk");
             let mut e = core::ptr::null_mut();
-            let _ = n::wcstol(p, Some(&mut e), 10);
+            let want = text[..len].iter().try_fold(0i64, |v, &d| v.checked_mul(10)?.checked_add(i64::from(d - i32::from(b'0')))).unwrap_or(i64::MAX);
+            assert_eq!(n::wcstol(p, Some(&mut e), 10), want, "{what}: wcstol value (digits read in the head and in windows)");
             assert_eq!(e.cast_const(), if len == 0 { p } else { end }, "{what}: wcstol end");
             let mut e = core::ptr::null_mut();
             let _ = n::wcstod(p, Some(&mut e));

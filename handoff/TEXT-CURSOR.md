@@ -1,78 +1,74 @@
-# TEXT-CURSOR handoff (after leg 2 of run 1)
+# TEXT-CURSOR handoff (after TEXT-CURSOR-2, leg 3)
 
-Branch `task/text-cursor`, code head `66cc62fb4` (base next 7a52806b3). Role shiki:~/w/sh5. NOT LANDABLE YET: bar 4 (T = 0 rows no worse) fails, see the table.
+Branch `task/text-cursor-2` (stacked on `task/text-cursor`), code head `f7b16730f`, base next `1ff4cfa16` (next has
+changed only `csys/src/machine/entry.S` since the chain's base 7a52806b3, so base counts carry over). Role kanon:~/w/kn2.
+NOT LANDABLE YET: bar 4 (T = 0 rows no worse than next) still fails on several rows, see the table.
 
-## Decisions in force (D-4.74)
+## Decisions in force (D-4.74, records/decisions/D-4/D-4.74.toml; leg 3 appended "HEAD READS")
 
-- **One cursor trait, `niji::text::Source`** (crates/core/src/text/source.rs, re-exported from `niji::text`): scanf's
-  `num::parse::Cursor` moved and widened, as the coordinator's 12-10 23:50Z note asked. `peek`/`bump`, `taken()`,
-  bulk hooks with defaults `window()` (none: engines go unit by unit), `take(n)`, `digits(base)` (window-aware).
-  `Held: Source` = text in memory (`known`, `more`, `rest`) for the floating head parse and collation by rules.
-  `Known` = the explicit slice adapter. `bytes::Unit::{as_code, of_code}`. scanf's sources (Reader, Copied, InPlace,
-  Limited) implement Source (`taken` = `used()`; no window yet, so scanf behaves as before).
-- **`strz::ZText`** (boundary) implements Source + Held; `bump` = `take(1)`, `take` clamped to scanner-reported units.
-- **Integer engine = the prototype's** `strto_int` (white space, then `read_integer`), `strto_i64`/`strto_u64`;
-  `parse_i64`/`parse_u64` generic over Source; `0b` only when `bin` (C23 strtol, scanf `%b`). Leg 1's look-ahead
-  `prefix`/`digits` are gone. Narrow strtol keeps `parse_i64_short` (STRTOL_HEAD) until PERF-NUM-PARSE-CURSOR.
-- **One lint**: leg 1's `text-reads` (xtask/src/textreads.rs, docs/text-reads.tsv) is withdrawn; PRECHECK-WASTE-CHECKS'
-  `measure-sites` (handed back, not landed) is the allow-list. Flag #10490 (info) says so.
-- Kept from leg 1: `niji_machine_wcsnlen` (scan.S SSE2/AVX2), `strz::wide_len`, the engines, the adopters, the tests,
-  the four cbench_opt rows.
+- One cursor trait `niji::text::Source` (crates/core/src/text/source.rs): `peek`/`bump`/`taken`, bulk hooks
+  `window`/`take`/`digits`. `Held` (text in memory): `known`, `more`, `rest`, and now `ended()` (the known units reach
+  the end). `Known` = the explicit slice adapter. Rulings #10548 (D-4.74 amends D-4.14: the wide vector scanner under
+  the byte scanners' contract) and #10549 (no 464-site `strz::whole` rename; key `Whole::` reasons in measure-sites
+  once PRECHECK-WASTE-CHECKS lands) stand.
+- `strz::ZText` (boundary) state is `p, known, pos, head, ended` (no slice field). Its first `strz::HEAD` (8) units are
+  read ONE AT A TIME as an engine peeks (no window lent there, engines go unit by unit); past them the scanner lends
+  windows (end of the 64-byte group, then doubling to 4096 bytes). `Held::more` in the head reads a scalar batch up
+  to `HEAD`. The out-of-line part is `strz::learn_at(p, have, head, limit) -> (known, ended)` on plain values, so an
+  inlined engine keeps the cursor in registers (taking `&mut self` there forced it into memory: ~25 instr/unit).
+  ZText implements `digits` itself (peek + in-place take per digit).
+- `strz::wide_len` reads units to the end of the start's 16-byte line before `niji_machine_wcsnlen` (a short
+  `wcsspn` set or `wcsstr` needle pays no scanner call).
+- Engines (`find`, `find_or_end`, `find_where`, `span`, `to_end`, `compare`) are `#[inline(always)]` and peek directly
+  after an empty window (`first()` is gone; it re-called `window()`); `find` skips `find_unit` on an empty window.
+- `parse_float_text` parses once when `ended()` (was: up to three parses of a short text); `parse_float_head` is final
+  when the parse stopped on a unit that starts no continuation (not a letter, digit, `(` or the radix's first unit),
+  computed only when the `8 + radix` room rule did not already decide.
+- Default `Source::digits` returns to the window path once a window appears (a cursor lends none in its head).
 
-## Jobs (shiki) and results
+## Jobs (kanon) on f7b16730f
 
-- Final head (code) `66cc62fb4`: `text-cursor-l2-gate2` (direct gate; running at hand-back: prechecks, products,
-  xtask tests, `-p niji` (+ products), charmaps, legacy, locale ok so far), `text-cursor-l2-plants2` (8 of 8 CAUGHT,
-  rc 0; results in handoff/TEXT-CURSOR-plants.txt), `text-cursor-l2-counts3` (~/work/TEXT-CURSOR/counts.sh: merge base
-  7a52806b3 vs head, each built in RAM; tailcost harness then `bench --compare --counters` of cbench_opt, cbench_locale,
-  cbench_memref, cbench_startup in the release profile; the bench part was still running at hand-back).
-- Superseded: leg 1's `text-cursor-gate2` (stopped at 00:47Z, superseded; had passed -p niji, -p niji-boundary
-  native/interposed/products, charmaps, legacy, locale, math); `text-cursor-l2-clippy1` (2 errors, fixed; clippy2
-  clean); `text-cursor-l2-quick1` (cancelled while queued); `text-cursor-l2-counts1` (refused: script not installed);
-  `text-cursor-l2-gate1`, `text-cursor-l2-counts2` (stopped: head changed); `text-cursor-l2-plants1` (on 9c9a4911d:
-  6 CAUGHT, the AVX2 head plant SURVIVED because the exports settle every answer (D-4.21) and the sweep did not count
-  rescans; the SSE2 found-path plant faulted (SIGSEGV) outside its message; both fixed in 66cc62fb4).
+`text-cursor-2-gate` (direct gate), `text-cursor-2-plants` (handoff/TEXT-CURSOR-2-plants.txt, 6 plants),
+`text-cursor-2-counts` (~/work/TEXT-CURSOR-2/counts.sh: tail.sh then `bench --compare --counters` of cbench_opt,
+cbench_locale, cbench_memref, cbench_startup in next and head, both built in RAM). Results: see "Job results" below.
+Profiling tools (kanon ~/work/TEXT-CURSOR-2): tail.sh (tailcost table glibc | next | head), prof.c/prof.sh (one short
+call in a loop under `perf record -e instructions:u`, per symbol), annot.sh (hot instructions of one symbol).
 
-### Tail cost (counts3, tailcost harness, fast-profile libc.a, static, user instructions per call, run 2 of 2)
+## Tail cost (tailcost, static libc.a fast profile, user instructions per call, T = 0/200/4000; kanon)
 
-    row (T=0/200/4000) | glibc                | base                 | after               
-    wcstol           |  214.0  235.0   235.0 |  268.0 1278.0 20278.0 |  441.0  366.0   366.0
-    wcstoul          |  219.0  240.0   240.0 |  256.0 1267.0 20267.0 |  439.0  360.0   360.0
-    wcstod           |  727.0  727.0   727.0 |  268.0 1287.0 20287.0 |  686.0  504.0   504.0
-    wcscmp_diff0     |   32.0   32.0    32.0 |   59.0 2059.0 40059.0 |  272.0  266.0   266.0
-    wcscoll_C_diff0  |   60.0   60.0    60.0 |   93.0 2093.0 40093.0 |  288.0  282.0   282.0
-    wcschr           |   28.0   28.0    28.0 |   68.0 1268.0 24068.0 |  178.0  175.0   175.0
-    wcsspn           |   57.0   57.0    57.0 |  126.0 1126.0 20126.0 |  254.0  251.0   251.0
-    wcsstr           |   44.0   44.0    44.0 |  145.0  145.0   145.0 |  175.0  175.0   175.0
-    strtok_r         |  124.0  124.0   124.0 |  163.0  203.0   475.0 |  318.0  322.0   322.0
-    strsep           |   72.0   72.0    72.0 |  132.0  172.0   444.0 |  236.0  240.0   240.0
-    strtol           |  194.0  201.0   201.0 |  140.0  141.0   141.0 |  139.0  140.0   140.0
-    strtoul          |  199.0  206.0   206.0 |  225.0  273.0   545.0 |  298.0  341.0   613.0
-    strtoimax        |  194.0  201.0   201.0 |  140.0  141.0   141.0 |  139.0  140.0   140.0
-    atoi             |  195.0  202.0   202.0 |  141.0  142.0   142.0 |  140.0  141.0   141.0
-    atol             |  194.0  201.0   201.0 |  140.0  141.0   141.0 |  139.0  140.0   140.0
-    strtod           |  690.0  690.0   690.0 |  238.0  368.0   368.0 |  465.0  355.0   355.0
-    sscanf_d         |  999.0 1009.0  1307.0 | 1064.0 1052.0  1052.0 | 1055.0 1041.0  1041.0
-    strspn           |   36.0   36.0    36.0 |  127.0  167.0   439.0 |  127.0  167.0   439.0
-    strcmp_diff0     |   28.0   28.0    28.0 |   28.0   28.0    28.0 |   28.0   28.0    28.0
+    row              | glibc            | next                 | leg 2 head       | this head (tail4)
+    wcscmp_diff0     |  34   34   34    |   59 2059 40059      | 272  266  266    |  93   93   93
+    wcscoll_C_diff0  |  62   62   62    |   93 2093 40093      | 288  282  282    | 130  130  130
+    wcschr           |  30   30   30    |   68 1268 24068      | 178  175  175    | 104  104  104
+    wcsspn           |  57   57   57    |  126 1126 20126      | 254  251  251    | 176  176  176
+    wcsstr           |  44   44   44    |  145  145   145      | 175  175  175    | 167  167  167
+    wcstol           | 214  235  235    |  268 1278 20278      | 441  366  366    | 291  290  290
+    wcstoul          | 219  240  240    |  256 1267 20267      | 439  360  360    | 295  294  294
+    wcstod           | 727  727  727    |  268 1287 20287      | 686  504  504    | 407  479  479
+    strtok_r         | 124  124  124    |  163  203   475      | 318  322  322    | 232  232  232
+    strsep           |  72   72   72    |  132  172   444      | 236  240  240    | 189  189  189
+    strtoul (narrow) | 199  206  206    |  225  273   545      | 298  341  613    | 298  341  613
+    strtod (narrow)  | 693  693  693    |  238  368   368      | 465  355  355    | 303  386  386 (*)
+    strptime         | 465  465  465    | 4203 4245  4517      | 4699 4741 5013   | 4204 4246 4518
 
-**Bar 4 is NOT met.** Tails are flat (T = 4000 minus T = 0 <= 0 on every wide row), but the fixed cost rose:
-T = 0 wcscmp_diff0 59 -> 272, wcscoll 93 -> 288, wcschr 68 -> 178, wcsspn 126 -> 254, wcstol 268 -> 441, wcstod
-268 -> 686, strtok_r 163 -> 318, strsep 132 -> 236; narrow strtoul 225 -> 298 and strtod 238 -> 465 (fast profile;
-the release-profile bench rows were not in yet). Short strings are the common case: this must not land as it is.
+(*) measured before the lazy stop rule in f7b16730f; the final counts job has the head's numbers.
+Every wide row is flat in the tail (T = 4000 minus T = 0 <= 4). Leg-by-leg on this run: tail1 (head reads) wcscmp
+141, tail2 (+compact state, peek after empty window, float stop rule) 114, tail3 (+inlined engines, ZText digits)
+100, tail4 (+register-friendly learn_at) 93.
 
-Diagnosis (not yet measured piece by piece): every call now pays a first `learn` (scanner call to the end of the
-64-byte group, then the D-4.21 settle) before the first unit, where the base walked 1-2 units; texts that end inside
-the first window pay a second step (the floating head parse runs twice: `parse_float_head` cannot know the text
-ended, so it says None and `parse_float_bits` runs again).
+## Where the remaining fixed cost is (exact, from prof.sh/objdump on tail3/tail4 builds)
+
+- Head loop per unit is still ~12-14 instructions (window check, peek check, read, zero test, `known += 1`, compare,
+  bump) against the base's ~6-8 (a scalar measure plus a slice search); wcschr reads 3 units, so ~20 of its 36 over.
+- Export entry: 6 pushes/pops and the ZText set-up when the engine is inlined; the base had a smaller frame.
+- Narrow strtoul/strtoul_hex (+73/+78, not an adopter: `Known` over a measured slice): the shared integer digit loop
+  costs ~20 instr/digit (`digit_of`'s letter branch, `checked_mul`+`checked_add` with two flag tests, two counters).
+- wcscoll_C_diff0 rose 115 -> 130 between tail3 and tail4 (inlining shift in `Locale::compare_wide`): unexplained.
 
 ## Open questions / rulings
 
-- RULING NEEDED (flag #10467, from leg 1): D-4.14 says OD-C2 did not cover wide text; the brief ordered the wide
-  scanner. Recommend: amend D-4.14 by D-4.74 (wide text read by aligned vectors under the byte scanners' contract).
-- Not done: `strz::whole(p, Whole::<reason>)`. Recommend doing it inside PRECHECK-WASTE-CHECKS' `measure-sites` once it
-  lands (the lint reads the `Whole::` value; baseline `strz()` rows stay `legacy`), not as a 464-site mass rename.
-- Valgrind: the wide scanner reads whole aligned vectors past the terminator (as the byte scanners do). INFORMATIONAL.
+- none new. Valgrind: the wide scanner reads whole aligned vectors past the terminator, as the byte scanners do
+  (INFORMATIONAL, from leg 1). No release-notes fragment beyond docs/release-notes.d/TEXT-CURSOR.md yet.
 
 ## Adoption guide (for PERF-NUM-PARSE-CURSOR, PERF-SPAN-CURSOR, PRINTF-LITERAL-SPAN, STRPTIME-SETUP-ONCE)
 
@@ -81,22 +77,28 @@ ended, so it says None and `parse_float_bits` runs again).
 2. Give the engine the source (`&mut impl niji::text::Source`): searches, spans and compares use `niji::text::{find,
    find_or_end, find_where, span, compare}`; integers use `num::parse::strto_int` (or `parse_i64`/`parse_u64`); an
    end pointer is `taken()` (or the engine's `used`), never `s.len()`.
-3. A grammar that needs look-ahead peeks one unit and takes a unit only once it continues the text (read_integer's
-   `bare_prefix` shows how to answer "0x" without looking two ahead). Floating text needs `Held` (`parse_float_text`).
+3. A grammar that needs look-ahead peeks one unit and takes a unit only once it continues the text. Never assume a
+   window is lent: within a cursor's head it is empty and the engine peeks. Floating text needs `Held`
+   (`parse_float_text`).
 4. Needing the whole text (a copy, the length as the answer, a set, a key) is `Held::rest()` inside the engine or a
    whole read with its reason row in measure-sites.tsv. A slice already in hand goes in through `Known::new`.
-5. Delete the site's measure-sites.tsv row; prove with a page-end test (text on a page's last units before PROT_NONE,
-   machine_scanners `wide_functions_never_read_past_the_page_holding_the_terminator` is the pattern), a window-split
-   test (text::source's `Drip`, with and without a window), a T = 0/200/4000 tail row (tailcost / cbench_opt), and
-   plants on the engine and the adopter.
+5. Delete the site's measure-sites.tsv row; prove with a page-end test (machine_scanners
+   `wide_functions_never_read_past_the_page_holding_the_terminator` is the pattern), a window-split test (text::source
+   `Drip`: lent, never lent, and lent only past a head), a T = 0/200/4000 tail row, and plants on engine and adopter.
+
+## What not to redo
+
+The per-symbol profile above; the head/vector split; `first()`; the three-parse strtod; a slice field in ZText; an
+`&mut self` out-of-line learn (all measured worse, numbers above).
 
 ## Exact next step
 
-1. Read counts3's bench part (`grep -E "wcstol_tail200|wcscmp_diff0_4000|wcschr_tail4000|wcslen_4000|strtod_"
-   ~/logs/text-cursor-l2-counts3.log` on shiki): release-profile base/after/glibc for the four new rows.
-2. Bring T = 0 back to the base (bar 4) inside the primitive, not per function: (a) `ZText` serves the first units
-   by plain unit reads, each checked non-zero (reading unit k is safe once units 0..k-1 were non-zero), and calls the
-   vector scanner only when an engine asks past them (or past the 16-byte line); (b) `Held` tells an engine that the
-   known units reach the end (`ended()`), so `parse_float_text` passes `whole = true` and parses once; (c) measure
-   each with the tailcost harness (counts.sh) before keeping it. Then gate, plants, counts again.
-3. After PRECHECK-WASTE-CHECKS lands: `Whole::<reason>` keyed in measure-sites, stale rows of the adopters dropped.
+1. Add a bulk SEEK hook to `Source` (advance to the first unit where a predicate holds, or to the end; default: the
+   current window/peek loop). ZText implements it as one tight in-place loop over the head (read, zero test,
+   predicate, `i += 1`: ~5 instr/unit) then windows with `find_unit`/`position`. Rebuild `find`, `find_where`, `span`,
+   `find_or_end`, `to_end` on it. Then a fused unit step for `compare`'s head (both cursors in one loop). Measure each
+   with tail.sh (one build, ~5 min) and keep only what lowers T = 0.
+2. Narrow strtoul: cheaper digit loop in `read_integer`/`Source::digits` (precomputed `u64::MAX / base` cutoff, one
+   counter, decimal fast check before the letter branch); re-measure strtoul, strtoul_hex, wcstol, sscanf_d.
+3. Explain wcscoll_C_diff0 (115 -> 130) and wcsstr (145 -> 167: `find_z`'s `T::len_at` path) with prof.sh.
+4. When every T = 0 row is <= next: gate, plants (this file's 6 plus any for the seek hook), counts.sh; then COMPLETE.
