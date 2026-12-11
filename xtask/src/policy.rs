@@ -7,63 +7,50 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(crate) fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            rust_files(&p, out);
-        } else if p.extension().is_some_and(|x| x == "rs") {
-            out.push(p);
-        }
-    }
+    source_files(dir, &["rs"], out);
 }
 
 /// Remove comments, string and char literals, keeping line structure.
 pub(crate) fn strip(src: &str) -> String {
+    strip_marked(src).0
+}
+
+/// [`strip`], and for each line whether it holds a comment (code-health's comment and reason checks read it).
+/// A string becomes `""`, a char or byte literal `''` (so `'"'` and `'{'` neither open a string nor count as a
+/// brace); a lifetime (`'a`) is kept. Block comments do not nest.
+pub(crate) fn strip_marked(src: &str) -> (String, Vec<bool>) {
     let b = src.as_bytes();
     let mut out = String::with_capacity(src.len());
+    let mut marks = vec![false; src.matches('\n').count() + 1];
+    let mut line = 0;
     let mut i = 0;
     while i < b.len() {
         let c = b[i];
         if c == b'/' && b.get(i + 1) == Some(&b'/') {
+            marks[line] = true;
             while i < b.len() && b[i] != b'\n' {
                 i += 1;
             }
         } else if c == b'/' && b.get(i + 1) == Some(&b'*') {
+            marks[line] = true;
             i += 2;
             while i + 1 < b.len() && !(b[i] == b'*' && b[i + 1] == b'/') {
                 if b[i] == b'\n' {
                     out.push('\n');
+                    line += 1;
+                    marks[line] = true;
                 }
                 i += 1;
             }
             i += 2;
-        } else if c == b'r' && (b.get(i + 1) == Some(&b'#') || b.get(i + 1) == Some(&b'"')) && (i == 0 || !b[i - 1].is_ascii_alphanumeric()) {
-            let mut j = i + 1;
-            let mut hashes = 0;
-            while b.get(j) == Some(&b'#') {
-                hashes += 1;
-                j += 1;
-            }
-            if b.get(j) != Some(&b'"') {
+        } else if c == b'r' && matches!(b.get(i + 1), Some(b'#' | b'"')) && raw_string_start(b, i) {
+            let (j, lines) = skip_raw_string(b, i);
+            if j == i {
                 out.push('r');
                 i += 1;
                 continue;
             }
-            j += 1;
-            loop {
-                if j >= b.len() {
-                    break;
-                }
-                if b[j] == b'"' && b[j + 1..].iter().take(hashes).filter(|&&h| h == b'#').count() == hashes {
-                    j += 1 + hashes;
-                    break;
-                }
-                if b[j] == b'\n' {
-                    out.push('\n');
-                }
-                j += 1;
-            }
+            push_lines(&mut out, &mut line, lines);
             out.push_str("\"\"");
             i = j;
         } else if c == b'"' {
@@ -74,17 +61,91 @@ pub(crate) fn strip(src: &str) -> String {
                 }
                 if b.get(i) == Some(&b'\n') {
                     out.push('\n');
+                    line += 1;
                 }
                 i += 1;
             }
             i += 1;
             out.push_str("\"\"");
+        } else if c == b'\'' && let Some(end) = char_literal_end(b, i) {
+            out.push_str("''");
+            i = end;
         } else {
+            if c == b'\n' {
+                line += 1;
+            }
             out.push(c as char);
             i += 1;
         }
     }
-    out
+    (out, marks)
+}
+
+/// `r` at `i` starts a raw string: not the tail of an identifier (a `b` prefix allowed).
+fn raw_string_start(b: &[u8], i: usize) -> bool {
+    let word = |k: usize| b[k].is_ascii_alphanumeric() || b[k] == b'_';
+    i == 0 || !word(i - 1) || (b[i - 1] == b'b' && (i < 2 || !word(i - 2)))
+}
+
+/// The end of the raw string starting at `b[i] == b'r'` and the newlines it holds; `(i, 0)` when no `"` follows the
+/// hashes (an identifier like `r#type`).
+fn skip_raw_string(b: &[u8], i: usize) -> (usize, usize) {
+    let mut j = i + 1;
+    let mut hashes = 0;
+    while b.get(j) == Some(&b'#') {
+        hashes += 1;
+        j += 1;
+    }
+    if b.get(j) != Some(&b'"') {
+        return (i, 0);
+    }
+    j += 1;
+    let mut lines = 0;
+    while j < b.len() {
+        if b[j] == b'"' && b[j + 1..].iter().take(hashes).filter(|&&h| h == b'#').count() == hashes {
+            return (j + 1 + hashes, lines);
+        }
+        lines += usize::from(b[j] == b'\n');
+        j += 1;
+    }
+    (j, lines)
+}
+
+fn push_lines(out: &mut String, line: &mut usize, n: usize) {
+    for _ in 0..n {
+        out.push('\n');
+    }
+    *line += n;
+}
+
+/// The index after the char literal opening at `b[i] == b'\''` (`'x'`, `'é'`, `'\n'`, `'\u{1F600}'`), or `None`
+/// for a lifetime or label.
+fn char_literal_end(b: &[u8], i: usize) -> Option<usize> {
+    let next = *b.get(i + 1)?;
+    if next == b'\\' {
+        let close = (i + 3..b.len().min(i + 14)).find(|&k| b[k] == b'\'')?;
+        return (!b[i + 2..close].contains(&b'\n')).then_some(close + 1);
+    }
+    let width = match next {
+        0x00..=0x7f => 1,
+        0xc0..=0xdf => 2,
+        0xe0..=0xef => 3,
+        _ => 4,
+    };
+    (next != b'\n' && b.get(i + 1 + width) == Some(&b'\'')).then_some(i + 2 + width)
+}
+
+/// Every file under `dir` (recursively) with one of `exts` as its extension.
+pub(crate) fn source_files(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            source_files(&p, exts, out);
+        } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| exts.contains(&x)) {
+            out.push(p);
+        }
+    }
 }
 
 fn words(line: &str) -> impl Iterator<Item = &str> {
