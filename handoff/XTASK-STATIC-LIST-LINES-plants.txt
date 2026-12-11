@@ -1,0 +1,7 @@
+# XTASK-STATIC-LIST-LINES plants (cargo xtask plants). Each breaks the form of static_list(); the test must fail.
+# An entry out of order.
+unsorted | xtask/src/main.rs | lit:        ("align", align::static_check), ==>         ("zz-align", align::static_check), | cargo test -p xtask --bin xtask -- static_list_is_sorted_one_per_line | msg:must come after
+# A duplicate name (a bad merge that kept both sides).
+duplicate | xtask/src/main.rs | lit:        ("abi-types", abi_types::check), ==>         ("abi-prototypes", abi_types::check), | cargo test -p xtask --bin xtask -- static_list_is_sorted_one_per_line | msg:no duplicate
+# Two entries on one line (the old one-line form).
+two-on-a-line | xtask/src/main.rs | perl:s/\("align", align::static_check\),\n\s+/("align", align::static_check), / | cargo test -p xtask --bin xtask -- static_list_is_sorted_one_per_line | msg:one entry per line
