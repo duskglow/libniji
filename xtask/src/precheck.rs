@@ -21,9 +21,10 @@
 //! 2. `static`: the rest of `cargo xtask static` (the list `~/bin/static-checks` and CI's precheck run), each check by
 //!    name; the ones step 1 already ran are not run twice.
 //!    `waste-counts` (PRECHECK-WASTE-CHECKS, `waste.rs`): the counted waste rows of `bench/waste/tailcost.c` on the
-//!    products (`cargo xtask so` first, a copy from its cache when the tree's products were built): a tail row whose
-//!    T = 4000 minus T = 0 cost exceeds its limit, or a single-thread row with more locked operations, is red. A pass
-//!    is stored by the products' and the program's hash (2.9 s with current products, 0.2 s of it the program).
+//!    products, only when the product cache holds this tree's set (then `cargo xtask so` is a copy; never a product
+//!    build: without them a NOTE names the command that counts): a tail row whose T = 4000 minus T = 0 cost exceeds
+//!    its limit, or a single-thread row with more locked operations, is red. A pass is stored by the products' and
+//!    the program's hash.
 //! 3. `placeholders`: the ops hand-back check's step b (`ops/handback.py` `id_problems`, which reuses CI's
 //!    `CloneGit.placeholders`): a line the branch adds that names a placeholder id (`COMPAT-`, `D-` or `SR-` with `NEW` as its number) is red, except
 //!    under `handoff/`, the placeholder machinery (`xtask/src/records/`, `tools/records_import.py`) and

@@ -9,8 +9,12 @@
 //!    function needs a second line). The reason says why the function needs the whole input ("strdup: copies the
 //!    whole string"); a known instance reads `INSTANCE: <brief id>` until its fixing brief removes the measure; the
 //!    lines in place before this check read `SEED: ...` (no reason written yet). A call with no line, or a line with
-//!    no call left, is red. Exempt: `strz.rs` (it defines the readers), items under `#[cfg(test)]` or a
-//!    `#[cfg(...)]` that needs `feature = "selftest"`, and the block of `if cfg!(feature = "selftest"...) {`.
+//!    no call left, is red. Exempt: `strz.rs` (it defines the readers) and code that builds only into the unit tests
+//!    or the self-test build: the item (statement, field, arm) under a plain `#[cfg(P)]`, and the arm of
+//!    `if cfg!(P) {` up to its closing brace (its `else` is production code), where P is `test`,
+//!    `feature = "selftest"`, an `all(..)` holding one of them or an `any(..)` of only them; never `cfg_attr` (it keeps
+//!    the item), `not(..)` or a condition with more than the `cfg!`. The scan reads the file masked: comments and
+//!    literal contents (multi-line and raw strings too) are blanked in place, so no brace in them counts.
 //!    The same check keeps the tail rows complete: every export (`extern "C" fn`) holding a reader call is named by a
 //!    `tail` row of [`LIMITS`] or by a `norow` line with its reason, so a new parsing export without a row fails.
 //! 2. `waste-counts` tail rows (precheck; patterns a, b and f): [`PROGRAM`] linked against `target/niji/libc.a`
@@ -24,8 +28,10 @@
 //!    1.00 +- [`CALIB_TOL`]; otherwise this part is skipped with the reason "no locked-op counter" (a NOTE). A row
 //!    whose count exceeds its limit by more than [`LOCK_SLACK`] is red.
 //!
-//! The counted part runs on built products (`cargo xtask so` first, which its product cache makes a copy when the
-//! products of the tree were built before). A pass is stored under a key over everything the counts depend on
+//! The counted part runs only on products the product cache holds for this tree (`so::products_cached`, a key
+//! taken without building; then `cargo xtask so` is a copy, seconds): precheck never builds products (minutes). With
+//! no cached products it is a NOTE naming [`NOT_COUNTED`]'s command; a gate run builds the products, so a precheck
+//! after it counts. A pass is stored under a key over everything the counts depend on
 //! ([`counts_key`]: the products, the program, the limits, the checker, the compiler and the CPU), so precheck
 //! counts again only when one of them changed; `NIJI_WASTE_CACHE=0` always counts, the CI train (`NIJI_TRAIN`) too.
 
@@ -76,62 +82,340 @@ pub(crate) struct Site {
     pub reader: &'static str,
 }
 
-/// `line` without comments, string and character literal contents (`block` carries an open `/* */` across lines).
-fn code_of(line: &str, block: &mut bool) -> String {
-    let b: Vec<char> = line.chars().collect();
-    let mut o = String::with_capacity(line.len());
+/// Whether `c` can be part of an identifier.
+fn ident_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// `src` with comments (nested block comments too) and the contents of string, raw string, byte and character
+/// literals replaced by spaces; a literal's delimiters stay, and every newline stays where it was, so lines and
+/// columns of the result are those of `src`, and a literal or comment that spans lines cannot throw the brace depth off.
+pub(crate) fn mask(src: &str) -> Vec<char> {
+    let b: Vec<char> = src.chars().collect();
+    let mut o = b.clone();
+    let blank = |o: &mut Vec<char>, from: usize, to: usize| {
+        for c in &mut o[from..to.min(b.len())] {
+            if *c != '\n' {
+                *c = ' ';
+            }
+        }
+    };
     let mut i = 0;
     while i < b.len() {
-        if *block {
-            if b[i] == '*' && b.get(i + 1) == Some(&'/') {
-                *block = false;
-                i += 2;
-            } else {
-                i += 1;
-            }
-            continue;
-        }
+        let at = |k: usize| b.get(k).copied();
+        let prev_ident = i > 0 && ident_char(b[i - 1]);
         match b[i] {
-            '/' if b.get(i + 1) == Some(&'/') => break,
-            '/' if b.get(i + 1) == Some(&'*') => {
-                *block = true;
-                i += 2;
+            '/' if at(i + 1) == Some('/') => {
+                let end = b[i..].iter().position(|&c| c == '\n').map_or(b.len(), |p| i + p);
+                blank(&mut o, i, end);
+                i = end;
+            }
+            '/' if at(i + 1) == Some('*') => {
+                let (mut j, mut nest) = (i + 2, 1);
+                while j < b.len() && nest > 0 {
+                    if b[j] == '/' && at(j + 1) == Some('*') {
+                        nest += 1;
+                        j += 2;
+                    } else if b[j] == '*' && at(j + 1) == Some('/') {
+                        nest -= 1;
+                        j += 2;
+                    } else {
+                        j += 1;
+                    }
+                }
+                blank(&mut o, i, j);
+                i = j;
+            }
+            // A raw string: `r"..."`, `r#"..."#`, `br#"..."#` (not the `r` ending an identifier).
+            'r' if !prev_ident || (b[i - 1] == 'b' && (i < 2 || !ident_char(b[i - 2]))) => {
+                let hashes = b[i + 1..].iter().take_while(|&&c| c == '#').count();
+                if at(i + 1 + hashes) != Some('"') {
+                    i += 1;
+                    continue;
+                }
+                let open = i + 1 + hashes;
+                let mut j = open + 1;
+                while j < b.len() && !(b[j] == '"' && b[j + 1..].iter().take(hashes).filter(|&&c| c == '#').count() == hashes) {
+                    j += 1;
+                }
+                blank(&mut o, open + 1, j);
+                i = j + 1 + hashes;
             }
             '"' => {
-                o.push('"');
-                i += 1;
-                while i < b.len() && b[i] != '"' {
-                    i += if b[i] == '\\' { 2 } else { 1 };
+                let mut j = i + 1;
+                while j < b.len() && b[j] != '"' {
+                    j += if b[j] == '\\' { 2 } else { 1 };
                 }
-                o.push('"');
-                i += 1;
+                blank(&mut o, i + 1, j);
+                i = j + 1;
             }
-            '\'' if b.get(i + 1) == Some(&'\\') => {
-                // An escaped character literal: up to its closing quote.
-                i += 2;
-                while i < b.len() && b[i] != '\'' {
-                    i += 1;
+            // A character literal (`'x'`, `'\n'`, `'\u{1F}'`, `'\''`); a lifetime or label (`'a`) is kept.
+            '\'' if at(i + 1) == Some('\\') => {
+                let mut j = i + 3;
+                while j < b.len() && b[j] != '\'' && b[j] != '\n' {
+                    j += 1;
                 }
-                o.push_str("' '");
-                i += 1;
+                blank(&mut o, i + 1, j);
+                i = j + 1;
             }
-            '\'' if b.get(i + 2) == Some(&'\'') => {
-                o.push_str("' '");
+            '\'' if at(i + 2) == Some('\'') => {
+                blank(&mut o, i + 1, i + 2);
                 i += 3;
             }
-            c => {
-                o.push(c);
-                i += 1;
-            }
+            _ => i += 1,
         }
     }
     o
 }
 
-/// Whether an attribute or condition (raw text) holds only for the self-test build or the unit tests.
-fn test_only(raw: &str) -> bool {
-    let selftest = raw.contains("feature = \"selftest\"") && !raw.contains("not(feature = \"selftest\")");
-    selftest || raw.contains("#[cfg(test)]")
+/// A `cfg` predicate, as far as the exemption needs it.
+#[derive(Debug, PartialEq)]
+enum Pred {
+    Test,
+    Selftest,
+    All(Vec<Pred>),
+    Any(Vec<Pred>),
+    /// `not(..)` or any other option: true in some production build.
+    Other,
+}
+
+impl Pred {
+    /// Whether the predicate holds only in the unit tests or the self-test build: `test`, `feature = "selftest"`,
+    /// `all(..)` with one such part, `any(..)` whose every part is one. `not(..)` never is.
+    fn test_only(&self) -> bool {
+        match self {
+            Pred::Test | Pred::Selftest => true,
+            Pred::All(v) => v.iter().any(Pred::test_only),
+            Pred::Any(v) => !v.is_empty() && v.iter().all(Pred::test_only),
+            Pred::Other => false,
+        }
+    }
+}
+
+/// Parses the predicate starting at `*i` of `s` (the raw text: option values are read); `None` when it is not one.
+fn parse_pred(s: &[char], i: &mut usize) -> Option<Pred> {
+    let ws = |i: &mut usize| {
+        while *i < s.len() && s[*i].is_whitespace() {
+            *i += 1;
+        }
+    };
+    ws(i);
+    let start = *i;
+    while *i < s.len() && ident_char(s[*i]) {
+        *i += 1;
+    }
+    let name: String = s[start..*i].iter().collect();
+    if name.is_empty() {
+        return None;
+    }
+    ws(i);
+    match s.get(*i) {
+        Some('(') => {
+            *i += 1;
+            let mut parts = Vec::new();
+            loop {
+                ws(i);
+                if s.get(*i) == Some(&')') {
+                    *i += 1;
+                    break;
+                }
+                parts.push(parse_pred(s, i)?);
+                ws(i);
+                match s.get(*i) {
+                    Some(',') => *i += 1,
+                    Some(')') => {}
+                    _ => return None,
+                }
+            }
+            Some(match name.as_str() {
+                "all" => Pred::All(parts),
+                "any" => Pred::Any(parts),
+                _ => Pred::Other,
+            })
+        }
+        Some('=') => {
+            *i += 1;
+            ws(i);
+            if s.get(*i) != Some(&'"') {
+                return None;
+            }
+            let v0 = *i + 1;
+            let end = s[v0..].iter().position(|&c| c == '"')? + v0;
+            *i = end + 1;
+            let value: String = s[v0..end].iter().collect();
+            Some(if name == "feature" && value == "selftest" { Pred::Selftest } else { Pred::Other })
+        }
+        _ => Some(if name == "test" { Pred::Test } else { Pred::Other }),
+    }
+}
+
+/// The index of the bracket closing the one opened at `open` in the masked text `m` (`None`: unbalanced).
+fn closing(m: &[char], open: usize) -> Option<usize> {
+    let mut depth = 0i64;
+    for (k, &c) in m.iter().enumerate().skip(open) {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(k);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The test-only predicate of the attribute `#[cfg(..)]` / `#![cfg(..)]` whose `[` is at `open`: its `]`, when the
+/// attribute is a plain `cfg` (never `cfg_attr`: that keeps the item) and its predicate holds only in tests.
+fn test_only_cfg_attr(raw: &[char], m: &[char], open: usize) -> Option<usize> {
+    let close = closing(m, open)?;
+    let mut i = open + 1;
+    while i < close && m[i].is_whitespace() {
+        i += 1;
+    }
+    let word: String = m[i..close].iter().take_while(|&&c| ident_char(c)).collect();
+    if word != "cfg" {
+        return None;
+    }
+    i += 3;
+    while i < close && m[i].is_whitespace() {
+        i += 1;
+    }
+    if m.get(i) != Some(&'(') {
+        return None;
+    }
+    let mut j = i + 1;
+    let pred = parse_pred(raw, &mut j)?;
+    while j < close && m[j].is_whitespace() {
+        j += 1;
+    }
+    (m.get(j) == Some(&')') && pred.test_only()).then_some(close)
+}
+
+/// Words that start an item: its span ends at its `;` or at the brace closing its body, never at a comma (which an
+/// item's generics or signature may hold).
+const ITEM_WORDS: &[&str] = &["fn", "mod", "impl", "struct", "enum", "union", "trait", "use", "const", "static", "type", "macro_rules", "extern", "pub", "unsafe", "async"];
+
+/// The end (exclusive) of the item, statement, field or arm starting at `from` (after its attribute), in `m`: its
+/// `;` or (not for an item) `,` at depth 0, or the brace closing its first `{` at depth 0; a `}` closing the
+/// enclosing block ends it before that brace.
+fn item_end(m: &[char], from: usize) -> usize {
+    // The first words after any further attributes and a visibility (`pub`, `pub(crate)`): `pub x: T,` is a field.
+    let mut s = from;
+    let mut words = Vec::new();
+    while s < m.len() && words.len() < 2 {
+        if m[s].is_whitespace() {
+            s += 1;
+        } else if m[s] == '#' && m.get(s + 1) == Some(&'[') {
+            s = closing(m, s + 1).map_or(m.len(), |c| c + 1);
+        } else if m[s] == '(' && words == ["pub"] {
+            s = closing(m, s).map_or(m.len(), |c| c + 1);
+        } else {
+            let w: String = m[s..].iter().take_while(|&&c| ident_char(c)).collect();
+            if w.is_empty() {
+                break;
+            }
+            s += w.chars().count();
+            let first = words.is_empty();
+            words.push(w);
+            if !(first && words[0] == "pub") {
+                break;
+            }
+        }
+    }
+    let item = words.last().is_some_and(|w| ITEM_WORDS.contains(&w.as_str()) && w != "pub");
+    let mut depth = 0i64;
+    let mut k = from;
+    while k < m.len() {
+        match m[k] {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            '{' if depth == 0 => return closing(m, k).map_or(m.len(), |c| c + 1),
+            '{' => depth += 1,
+            '}' if depth == 0 => return k,
+            '}' => depth -= 1,
+            ';' if depth == 0 => return k + 1,
+            ',' if depth == 0 && !item => return k + 1,
+            _ => {}
+        }
+        k += 1;
+    }
+    m.len()
+}
+
+/// The spans (start, end exclusive) of `src` that build only into the unit tests or the self-test build: an item,
+/// statement, field or arm under `#[cfg(P)]`, the rest of the block under `#![cfg(P)]`, and the arm of
+/// `if cfg!(P) {` (to its closing brace: an `else` is production code), P test-only ([`Pred::test_only`]).
+fn exempt_spans(raw: &[char], m: &[char]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut k = 0;
+    while k < m.len() {
+        if m[k] == '#' {
+            let inner = m.get(k + 1) == Some(&'!');
+            let open = k + 1 + usize::from(inner);
+            if m.get(open) == Some(&'[')
+                && let Some(close) = test_only_cfg_attr(raw, m, open)
+            {
+                let end = if inner {
+                    // To the brace closing the enclosing block (or the end of the file).
+                    let mut depth = 0i64;
+                    let mut e = close + 1;
+                    while e < m.len() {
+                        match m[e] {
+                            '{' => depth += 1,
+                            '}' if depth == 0 => break,
+                            '}' => depth -= 1,
+                            _ => {}
+                        }
+                        e += 1;
+                    }
+                    e
+                } else {
+                    item_end(m, close + 1)
+                };
+                out.push((k, end));
+                k = end;
+                continue;
+            }
+        }
+        if m[k..].starts_with(&['c', 'f', 'g', '!', '(']) && (k == 0 || !ident_char(m[k - 1])) {
+            // Only `if cfg!(P) {` (or `else if`): the condition is the predicate alone.
+            let mut b = k;
+            while b > 0 && m[b - 1].is_whitespace() {
+                b -= 1;
+            }
+            let is_if = b >= 2 && m[b - 2..b] == ['i', 'f'] && (b == 2 || !ident_char(m[b - 3]));
+            let pclose = closing(m, k + 4);
+            let mut p = k + 5;
+            let pred = parse_pred(raw, &mut p);
+            while p < m.len() && m[p].is_whitespace() {
+                p += 1;
+            }
+            if is_if
+                && let Some(pclose) = pclose
+                && p == pclose
+                && pred.is_some_and(|q| q.test_only())
+            {
+                let mut j = pclose + 1;
+                while j < m.len() && m[j].is_whitespace() {
+                    j += 1;
+                }
+                if m.get(j) == Some(&'{')
+                    && let Some(bclose) = closing(m, j)
+                {
+                    out.push((j, bclose + 1));
+                    k = bclose + 1;
+                    continue;
+                }
+            }
+            k += 5;
+            continue;
+        }
+        k += 1;
+    }
+    out
 }
 
 /// The identifier ending just before byte `end` of `s`, and the text before it.
@@ -171,67 +455,45 @@ fn fn_name(code: &str) -> Option<String> {
     None
 }
 
-/// Every reader call of one source file (`rel` its path from the workspace root).
+/// Every reader call of one source file (`rel` its path from the workspace root): the file is masked ([`mask`]), its
+/// test-only spans ([`exempt_spans`]) blanked, then read line by line for the enclosing functions and the calls.
 pub(crate) fn scan(rel: &str, text: &str) -> Vec<Site> {
+    let raw: Vec<char> = text.chars().collect();
+    let mut m = mask(text);
+    for (a, b) in exempt_spans(&raw, &m) {
+        for c in &mut m[a..b] {
+            if *c != '\n' {
+                *c = ' ';
+            }
+        }
+    }
+    let masked: String = m.into_iter().collect();
     let mut out = Vec::new();
-    let mut block = false;
     let mut depth: i64 = 0;
     // (name, depth outside its body, extern "C")
     let mut fns: Vec<(String, i64, bool)> = Vec::new();
     let mut pending_fn: Option<(String, bool)> = None;
-    let mut exempt: Option<i64> = None;
-    let mut pending_exempt = false;
-    for (i, raw) in text.lines().enumerate() {
-        let code = code_of(raw, &mut block);
+    for (i, (code, raw)) in masked.lines().zip(text.lines()).enumerate() {
         let trimmed = code.trim();
         let before = depth;
-        let opens = code.matches('{').count() as i64;
-        let closes = code.matches('}').count() as i64;
-        depth += opens - closes;
-        if let Some(d) = exempt {
-            if depth <= d {
-                exempt = None;
-                while fns.last().is_some_and(|f| depth <= f.1) {
-                    fns.pop();
+        depth += code.matches('{').count() as i64 - code.matches('}').count() as i64;
+        if !trimmed.is_empty() {
+            if let Some(name) = fn_name(code) {
+                pending_fn = Some((name, code.contains("extern \" \" fn") && raw.contains("extern \"C\" fn")));
+            }
+            if let Some((name, ext)) = pending_fn.take() {
+                if code.contains('{') {
+                    fns.push((name, before, ext));
+                } else if !trimmed.ends_with(';') {
+                    pending_fn = Some((name, ext));
                 }
             }
-            continue;
-        }
-        if trimmed.is_empty() {
-            continue;
-        }
-        let raw_t = raw.trim_start();
-        if raw_t.starts_with("#[") || raw_t.starts_with("#![") {
-            if test_only(raw_t) {
-                pending_exempt = true;
-            }
-            if trimmed.ends_with(']') {
-                continue;
-            }
-        }
-        let cfg_block = raw.contains("if cfg!(") && !raw.contains("!cfg!(") && test_only(raw);
-        if pending_exempt || cfg_block {
-            pending_exempt = false;
-            if depth > before {
-                exempt = Some(before);
-            }
-            continue;
-        }
-        if let Some(name) = fn_name(&code) {
-            pending_fn = Some((name, raw.contains("extern \"C\" fn")));
-        }
-        if let Some((name, ext)) = pending_fn.take() {
-            if code.contains('{') {
-                fns.push((name, before, ext));
-            } else if !trimmed.ends_with(';') {
-                pending_fn = Some((name, ext));
-            }
-        }
-        if rel != DEFINES {
-            for reader in readers_in(&code) {
-                let func = fns.last().map_or("?".to_string(), |f| f.0.clone());
-                let export = fns.iter().rev().find(|f| f.2).map(|f| f.0.clone());
-                out.push(Site { file: rel.to_string(), line: i + 1, func, export, reader });
+            if rel != DEFINES {
+                for reader in readers_in(code) {
+                    let func = fns.last().map_or("?".to_string(), |f| f.0.clone());
+                    let export = fns.iter().rev().find(|f| f.2).map(|f| f.0.clone());
+                    out.push(Site { file: rel.to_string(), line: i + 1, func, export, reader });
+                }
             }
         }
         while fns.last().is_some_and(|f| depth <= f.1) {
@@ -654,8 +916,15 @@ pub(crate) struct CountsVerdict {
     pub ok: String,
 }
 
-/// The counted check (precheck `waste-counts`): products, then a stored pass or a count.
+/// What precheck says when it does not count: how to count.
+pub(crate) const NOT_COUNTED: &str = "`cargo xtask so && cargo xtask precheck --only waste-counts` builds them and counts (minutes); a gate run builds them too";
+
+/// The counted check (precheck `waste-counts`): only on products the product cache holds (never a product build:
+/// precheck stays cheap), then a stored pass or a count.
 pub(crate) fn counts_check(root: &Path) -> Result<CountsVerdict, String> {
+    if let Err(why) = crate::so::products_cached(root) {
+        return Ok(CountsVerdict { red: vec![], notes: vec![format!("not counted: {why}; {NOT_COUNTED}")], ok: "not counted (no products of this tree)".into() });
+    }
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let log = root.join("target/waste-so.log");
     std::fs::create_dir_all(root.join("target")).map_err(|e| e.to_string())?;
@@ -750,15 +1019,52 @@ mod tests {
             (12, "helper".into(), None, "strz_mut"),
             (13, "helper".into(), None, "strz_opt"),
         ]);
+        // Literals and comments that span lines, raw strings and brace characters do not throw the depth off.
+        let src = "fn m(p: *const i8) {\n    let s = \"a { b\n} \\\" strz(p) {\";\n    let r = r#\"x \" { strz(p) \"#;\n    let c = '{';\n    /* strz(p) /* nested */ { */\n    let _ = strz(p);\n}\nfn n(p: *const i8) { let _ = strz(p); }\n";
+        let got: Vec<(usize, String)> = scan("x.rs", src).into_iter().map(|s| (s.line, s.func)).collect();
+        assert_eq!(got, vec![(7, "m".into()), (9, "n".into())]);
     }
 
     #[test]
     fn selftest_and_test_code_is_exempt_but_not_its_negation() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): the brief exempts self-test-only uses; `not(selftest)` is
-        // production code, and the block of `if cfg!(feature = "selftest")` ends at its closing brace.
-        let src = "fn a(p: *const i8) {\n    if cfg!(feature = \"selftest\") {\n        let _ = strz(p);\n    }\n    let _ = strz(p);\n}\n#[cfg(feature = \"selftest\")]\nfn b(p: *const i8) {\n    let _ = strz(p);\n}\n#[cfg(not(feature = \"selftest\"))]\nfn c(p: *const i8) {\n    let _ = strz(p);\n}\n#[cfg(test)]\nmod tests {\n    fn d(p: *const i8) { let _ = strz(p); }\n}\n#[cfg(all(feature = \"selftest\", not(niji_portable_scan)))]\nlet _ = wcsz(q);\nfn e(p: *const i8) { let _ = strz(p); }\n";
+        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): the brief exempts self-test-only uses. Production code in
+        // the shapes the tree uses is never exempt: `not(selftest)`, the `else` of `if cfg!(feature = "selftest")`
+        // (on its own lines or one line), a condition with `||`, `cfg_attr` (it keeps the item) and `any(..)` with a
+        // production option.
+        let src = r#"fn a(p: *const i8) {
+    if cfg!(feature = "selftest") {
+        let _ = strz(p);
+    } else {
+        let _ = strz(p);
+    }
+    if cfg!(feature = "selftest") { let _ = strz(p); } else { let _ = wcsz(p); }
+    if cfg!(feature = "selftest") || p.is_null() { let _ = strz(p); }
+    let _ = strz(p);
+}
+#[cfg(feature = "selftest")]
+fn b(p: *const i8) {
+    let _ = strz(p);
+}
+#[cfg(not(feature = "selftest"))]
+fn c(p: *const i8) {
+    let _ = strz(p);
+}
+#[cfg(test)]
+mod tests {
+    fn d(p: *const i8) { let _ = strz(p); }
+}
+#[cfg(all(feature = "selftest", not(niji_portable_scan)))]
+let _ = wcsz(q);
+#[cfg_attr(feature = "selftest", allow(dead_code))]
+fn f(p: *const i8) { let _ = strz(p); }
+#[cfg(any(feature = "selftest", niji_portable_scan))]
+fn g(p: *const i8) { let _ = strz(p); }
+#[cfg(any(test, feature = "selftest"))]
+fn h<A, B>(p: *const i8) -> Result<(), B> { let _ = strz(p); }
+fn e(p: *const i8) { let _ = strz(p); }
+"#;
         let got: Vec<(usize, String)> = scan("x.rs", src).into_iter().map(|s| (s.line, s.func)).collect();
-        assert_eq!(got, vec![(5, "a".into()), (13, "c".into()), (21, "e".into())]);
+        assert_eq!(got, vec![(5, "a".into()), (7, "a".into()), (8, "a".into()), (9, "a".into()), (17, "c".into()), (26, "f".into()), (28, "g".into()), (31, "e".into())]);
     }
 
     #[test]
