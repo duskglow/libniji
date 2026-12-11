@@ -6,9 +6,11 @@
  * Usage: seccomp_run --nr-defs FILE --profile FILE [--mode real|kill|log|log-errno] [--report FILE]
  *                    -- COMMAND ARGS...
  *   --nr-defs  the x86_64 call numbers: the output of `cc -dM -E -include asm/unistd.h -x c /dev/null`
- *   --profile  a profile under tools/sandbox/profiles (format in the README)
+ *   --profile  a profile under tools/sandbox/profiles (format in the README); repeatable (a .expected
+ *              file after its profile)
  *   --mode     real: a call outside the profile gets the profile's own action (default);
- *              kill: it kills the process (SIGSYS), whatever the profile's action;
+ *              kill: it kills the process (SIGSYS), whatever the profile's action, unless a profile
+ *              file lists it as expected (then the profile's own action);
  *              log: it is recorded and then runs as if allowed (one run lists every such call);
  *              log-errno: it is recorded and fails as the profile's errno action makes it fail
  *   --report   log modes: append one line per distinct (call, program, calling object) to FILE
@@ -42,9 +44,15 @@ static char *nr_name[MAX_NR];
 
 static struct rule {
     unsigned nr;
-    unsigned ret; /* SECCOMP_RET_ALLOW or SECCOMP_RET_ERRNO | n */
+    unsigned ret; /* SECCOMP_RET_ALLOW, SECCOMP_RET_ERRNO | n, or EXPECT */
 } rules[MAX_RULES];
 static unsigned nrules;
+
+/* A call outside the profile that a profile file lists as known (`expect`): kill mode gives it
+ * the profile's own action, so only an unknown call kills; the log modes record it as expected. */
+#define EXPECT 0xffffffffu
+static unsigned char expected[MAX_NR];
+static int have_action;
 
 static unsigned default_errno; /* the profile's errno action; 0 when its action is kill */
 
@@ -81,6 +89,8 @@ static void add_rule(const char *name, unsigned ret)
     int nr = lookup(name);
     if (nr < 0)
         return;
+    if (ret == EXPECT)
+        expected[nr] = 1;
     for (unsigned i = 0; i < nrules; i++)
         if (rules[i].nr == (unsigned)nr)
             return; /* the first rule for a call wins: errno lines come before allow lines */
@@ -95,7 +105,6 @@ static void load_profile(const char *path)
     if (!f)
         die("cannot open --profile file");
     char line[4096];
-    int have_action = 0;
     /* Two passes, so an errno line takes precedence over an allow line wherever it stands. */
     for (int pass = 0; pass < 2; pass++) {
         rewind(f);
@@ -119,21 +128,24 @@ static void load_profile(const char *path)
                 for (char *c; (c = strtok_r(NULL, " \t\n", &save));)
                     if (pass == 0)
                         add_rule(c, SECCOMP_RET_ERRNO | ((unsigned)atoi(n) & SECCOMP_RET_DATA));
+            } else if (strcmp(word, "expect") == 0) {
+                for (char *c; (c = strtok_r(NULL, " \t\n", &save));)
+                    if (pass == 0)
+                        add_rule(c, EXPECT);
             } else if (strcmp(word, "allow") == 0) {
                 for (char *c; (c = strtok_r(NULL, " \t\n", &save));)
                     if (pass == 1)
                         add_rule(c, SECCOMP_RET_ALLOW);
             } else {
-                die("unknown profile line (action, errno, allow)");
+                die("unknown profile line (action, errno, expect, allow)");
             }
         }
     }
     fclose(f);
-    if (!have_action)
-        die("the profile has no action line");
 }
 
-static struct sock_fprog build(unsigned outside)
+/* outside: the answer to a call no rule names; known: the answer to an expected one. */
+static struct sock_fprog build(unsigned outside, unsigned known)
 {
     static struct sock_filter f[8 + 2 * MAX_RULES];
     unsigned k = 0;
@@ -143,7 +155,7 @@ static struct sock_fprog build(unsigned outside)
     f[k++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr));
     for (unsigned i = 0; i < nrules; i++) {
         f[k++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, rules[i].nr, 0, 1);
-        f[k++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, rules[i].ret);
+        f[k++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, rules[i].ret == EXPECT ? known : rules[i].ret);
     }
     f[k++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, outside);
     return (struct sock_fprog){(unsigned short)k, f};
@@ -225,7 +237,8 @@ static void report(const char *path)
         die("cannot open --report file");
     for (unsigned i = 0; i < nseen; i++) {
         const char *name = seen[i].nr < MAX_NR && nr_name[seen[i].nr] ? nr_name[seen[i].nr] : "?";
-        fprintf(out, "outside\t%s\t%u\t%lu\t%s\t%s\n", name, seen[i].nr, seen[i].count, seen[i].exe, seen[i].where);
+        fprintf(out, "%s\t%s\t%u\t%lu\t%s\t%s\n", seen[i].nr < MAX_NR && expected[seen[i].nr] ? "expected" : "outside", name,
+                seen[i].nr, seen[i].count, seen[i].exe, seen[i].where);
     }
     if (dropped)
         fprintf(out, "outside\t(more)\t0\t%u\t?\t?\n", dropped);
@@ -273,16 +286,19 @@ static void supervise(int lfd, int log_only)
 
 int main(int argc, char **argv)
 {
-    const char *defs = NULL, *profile = NULL, *mode = "real", *report_path = NULL;
+    const char *defs = NULL, *profile[8] = {0}, *mode = "real", *report_path = NULL;
     int i = 1;
     for (; i < argc && strcmp(argv[i], "--") != 0; i += 2) {
         if (i + 1 >= argc)
             die("an option lacks its value");
         if (strcmp(argv[i], "--nr-defs") == 0)
             defs = argv[i + 1];
-        else if (strcmp(argv[i], "--profile") == 0)
-            profile = argv[i + 1];
-        else if (strcmp(argv[i], "--mode") == 0)
+        else if (strcmp(argv[i], "--profile") == 0) {
+            unsigned n = 0;
+            while (n < 7 && profile[n])
+                n++;
+            profile[n] = argv[i + 1];
+        } else if (strcmp(argv[i], "--mode") == 0)
             mode = argv[i + 1];
         else if (strcmp(argv[i], "--report") == 0)
             report_path = argv[i + 1];
@@ -290,26 +306,27 @@ int main(int argc, char **argv)
             die("usage: seccomp_run --nr-defs FILE --profile FILE [--mode real|kill|log|log-errno] [--report FILE] "
                 "-- COMMAND ARGS...");
     }
-    if (!defs || !profile || i + 1 >= argc)
+    if (!defs || !profile[0] || i + 1 >= argc)
         die("usage: seccomp_run --nr-defs FILE --profile FILE [--mode real|kill|log|log-errno] [--report FILE] "
             "-- COMMAND ARGS...");
     char **cmd = argv + i + 1;
     load_nr_defs(defs);
-    load_profile(profile);
+    for (unsigned n = 0; profile[n]; n++)
+        load_profile(profile[n]);
+    if (!have_action)
+        die("no profile file has an action line");
     int logging = strcmp(mode, "log") == 0 || strcmp(mode, "log-errno") == 0;
     if (!logging) {
-        unsigned outside;
+        unsigned real = default_errno ? SECCOMP_RET_ERRNO | default_errno : SECCOMP_RET_KILL_PROCESS, outside = real;
         if (strcmp(mode, "kill") == 0)
             outside = SECCOMP_RET_KILL_PROCESS;
-        else if (strcmp(mode, "real") == 0)
-            outside = default_errno ? SECCOMP_RET_ERRNO | default_errno : SECCOMP_RET_KILL_PROCESS;
-        else
+        else if (strcmp(mode, "real") != 0)
             die("unknown --mode");
         /* A process the filter kills leaves no core file behind */
         struct rlimit core = {0, 0};
         if (outside == SECCOMP_RET_KILL_PROCESS)
             setrlimit(RLIMIT_CORE, &core);
-        struct sock_fprog prog = build(outside);
+        struct sock_fprog prog = build(outside, real);
         install(&prog, 0);
         execvp(cmd[0], cmd);
         perror("seccomp_run: exec");
@@ -321,7 +338,7 @@ int main(int argc, char **argv)
     int back[2], go[2];
     if (pipe2(back, O_CLOEXEC) != 0 || pipe2(go, O_CLOEXEC) != 0)
         die("pipe failed");
-    struct sock_fprog prog = build(SECCOMP_RET_USER_NOTIF);
+    struct sock_fprog prog = build(SECCOMP_RET_USER_NOTIF, SECCOMP_RET_USER_NOTIF);
     pid_t pid = fork();
     if (pid < 0)
         die("fork failed");

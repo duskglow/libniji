@@ -2,7 +2,8 @@
 //! servers run under a filter that kills or fails a process making a call outside its list (Docker's default
 //! profile, systemd's SystemCallFilter=@system-service). A chosen set of conformance programs, static and
 //! dynamic (the dynamic ones on the reference too), runs under each profile with every call outside it
-//! killing the process (`seccomp_run --mode kill`): a libc path that starts making such a call fails here.
+//! killing the process (`seccomp_run --mode kill`), except the known ones a `<profile>.expected` file lists,
+//! which get the profile's own answer so their fallbacks run: a libc path that starts making a new call fails here.
 //! On a failure the programs run again in log mode, and the message names each call and the object making it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
@@ -18,7 +19,14 @@ use std::process::Command;
 /// Programs on the paths a server takes: start-up and exit, stdio, the heap, threads, time, locale, the
 /// environment, files, sockets, the loader. Each must make no call outside either profile, on libniji
 /// and (dynamic ones) on the reference.
-const PROGRAMS: &[&str] = &[];
+const PROGRAMS: &[&str] = &[
+    "s01_startup", "s01_env", "s01_exit_threads", "s00_threads", "s03_rlimit_as", "s07_setlocale_first_case",
+    "s12_printf", "s12_stdio_mt_front", "s13_readdir_alone", "s15_accept_seccomp", "s18_fork", "s18_spawn_vm",
+    "s20_pthread_kill", "s22_lifecycle", "s22_cancel", "s22_stack_bounds", "s23_zones", "s24_hostname_chk",
+    "s25_mqueue",
+    // dynamic: the loader, dlopen, a thread under the program's own filter, the self-bound stdio
+    "s27_dlopen_failures", "s27_dlerror_threads", "s22_stack_sandbox", "s22_stack_bounds_dyn", "x_self_bind_stdio",
+];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -48,13 +56,14 @@ fn launcher(dir: &Path) -> Option<(PathBuf, PathBuf)> {
 
 /// Run PROGRAMS under `profile` (tools/sandbox/profiles/<profile>.txt) in `mode`; the suite's output.
 fn suite(exe: &Path, defs: &Path, profile: &str, mode: &str, report: &Path) -> (bool, String) {
-    let prefix = format!(
-        "{} --nr-defs {} --profile {} --mode {mode} --report {} --",
-        exe.display(),
-        defs.display(),
-        root().join("tools/sandbox/profiles").join(format!("{profile}.txt")).display(),
-        report.display()
-    );
+    // The profile, then its known calls outside it (`<profile>.expected`), if any.
+    let dir = root().join("tools/sandbox/profiles");
+    let files: Vec<String> = [dir.join(format!("{profile}.txt")), dir.join(format!("{profile}.expected"))]
+        .iter()
+        .filter(|f| f.exists())
+        .map(|f| format!("--profile {}", f.display()))
+        .collect();
+    let prefix = format!("{} --nr-defs {} {} --mode {mode} --report {} --", exe.display(), defs.display(), files.join(" "), report.display());
     let o = Command::new("sh").arg(root().join("conformance/run.sh")).args(PROGRAMS).env("CONF_SANDBOX", prefix).output().unwrap();
     (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
 }
