@@ -11,8 +11,8 @@ tail	ether_aton	318	ether_aton
 tail	fnmatch_fail0	318	fnmatch
 tail	inet_addr	318	inet_addr
 tail	inet_aton	318	inet_aton
-tail	snprintf_big_fmt_tail	24751	-
-tail	snprintf_fmt_tail	24377	-
+tail	snprintf_big_fmt_tail	2536	-
+tail	snprintf_fmt_tail	2162	-
 tail	sscanf_d	0	-
 tail	strcasecmp_diff0	0	-
 tail	strcasestr	351	__strcasestr,strcasestr
