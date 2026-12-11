@@ -1,0 +1,10 @@
+# LAYOUT-DYN-TRACE: libc.so.6's hot group from a dynamic trace at build. The xtask plants run the unit tests of
+# so_lists (the dynamic keys' signatures) and so_plan_errors (libc.so.6 holds its plan); the tracer plant runs
+# ldso_trace.sh (the build's dynamic traces) against this tree's products copied to RAM on keke, libc.so.6 by path
+# as `cargo xtask so` passes it (/dev/shm/claude/LAYOUT-DYN-TRACE/plantprod); the publish plant builds the traced
+# products, whose relayout step checks the published libc.so.6 against its plan.
+so-lists-no-dyn-tag | xtask/src/hottext.rs | lit:            s.insert(format!("dyn-{mode}")); ==> | cargo test -p xtask --bins -- hottext::tests::so_lists | msg:so_lists_add_dynamic_keys_after_libc_and_tag_signatures.*FAILED|panicked
+so-plan-order-unchecked | xtask/src/so.rs | lit:            && a < p ==>             && a < p && name.is_empty() | cargo test -p xtask --bins -- so::tests::so_plan_errors | msg:so_plan_errors_hold_the_group_to_its_plan.*FAILED|panicked
+so-plan-foreign-unchecked | xtask/src/so.rs | lit:(lo..hi).contains(a) && ==> (lo..lo).contains(a) && | cargo test -p xtask --bins -- so::tests::so_plan_errors | msg:so_plan_errors_hold_the_group_to_its_plan.*FAILED|panicked
+lib-base-off-by-a-page | tools/hottext/trace_gdb.py | lit:        rebase(lib_base()) ==>         rebase(lib_base() + 4096) | d=$(mktemp -d /dev/shm/claude/LAYOUT-DYN-TRACE/pl.XXXXXX) && NIJI_HOT_LISTS=$d bash tools/hottext/ldso_trace.sh . --products /dev/shm/claude/LAYOUT-DYN-TRACE/plantprod --config /etc/ld.so.preload --config /etc/ld.so.cache | msg:never ran __niji_libc_early_init|trace failed|trace_gdb:
+relayout-not-published | xtask/src/so.rs | lit:    publish(&so, &published)?; ==> | NIJI_SO_CACHE=0 cargo xtask so | msg:not laid out from|is before|lies inside the hot group | layout:traced

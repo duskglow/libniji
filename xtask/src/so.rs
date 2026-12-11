@@ -3374,7 +3374,10 @@ pub(crate) fn ldso_config_paths(prefix: &str) -> Vec<String> {
 /// Each of the interpreter's configuration files below `prefix` ([`ldso_config_paths`]) reads as absent
 /// (LDSO-TRACE-PREFIX): the trace reads no host file in either package flavour.
 fn ldso_trace(root: &Path, cc: &str, release: &Path, tdir: &Path, lists: &Path, prefix: &str) -> Result<(), String> {
-    fs::copy(release.join("niji-crt1.o"), tdir.join("niji-crt1.o")).map_err(|e| format!("copy niji-crt1.o: {e}"))?;
+    // LAYOUT-DYN-TRACE: libc_nonshared.a too (the tool probe calls atexit).
+    for f in ["niji-crt1.o", "libc_nonshared.a"] {
+        fs::copy(release.join(f), tdir.join(f)).map_err(|e| format!("copy {f}: {e}"))?;
+    }
     // The programs name libc.so.6 by path (the interpreter takes no libc.so.6 from a run path, #4537).
     let by_path = tdir.join("by-path");
     fs::create_dir_all(&by_path).map_err(|e| format!("{}: {e}", by_path.display()))?;
