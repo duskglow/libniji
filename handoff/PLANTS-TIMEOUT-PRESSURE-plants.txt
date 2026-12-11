@@ -3,3 +3,9 @@ no-cap | xtask/src/plants/clock.rs | lit:.min(wall.saturating_sub(Duration::from
 idle-as-wait | xtask/src/plants/clock.rs | lit:Duration::from_nanos(waited).min(wall.saturating_sub(Duration::from_nanos(ran))) ==> wall.saturating_sub(Duration::from_nanos(ran)) | cargo test -p xtask --bins -- plants::clock | msg:a_sleeping_hang_is_ended_at_the_limit_under_load \.\.\. FAILED
 some-not-full | xtask/src/plants/clock.rs | lit:l.starts_with("full "))?.split_whitespace() ==> l.starts_with("some "))?.split_whitespace() | cargo test -p xtask --bins -- plants::clock | msg:full_total_reads_the_full_line \.\.\. FAILED
 timeout-is-plain-caught | xtask/src/plants.rs | lit:(_, TIMED_OUT) => (Verdict::CaughtTimeout, ==> (_, TIMED_OUT) => (Verdict::Caught, | cargo test -p xtask --bins -- plants::tests::a_plant_that_times_out_is_caught | msg:a_plant_that_times_out_is_caught \.\.\. FAILED
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# starved-counted: CAUGHT, caught by xtask plants::clock::tests::a_run_starved_by_other_load_is_not_ended_at_the_limit
+# no-cap: CAUGHT, caught by xtask plants::clock::tests::a_spinning_hang_with_more_processes_than_cpus_is_ended_at_the_limit
+# idle-as-wait: CAUGHT, caught by xtask plants::clock::tests::a_sleeping_hang_is_ended_at_the_limit_under_load
+# some-not-full: CAUGHT, caught by xtask plants::clock::tests::full_total_reads_the_full_line
+# timeout-is-plain-caught: CAUGHT, caught by xtask plants::tests::a_plant_that_times_out_is_caught
