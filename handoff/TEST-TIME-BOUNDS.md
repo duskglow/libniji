@@ -76,6 +76,8 @@ and xtask/src/plants/clock.rs (next's D-X.238 charge taken unchanged; its `full_
 spectest, whose `group_tasks` took next's CPU-count return; the mask union uses get_mut/push for spectest's lints).
 Plants: handoff/TEST-TIME-BOUNDS-3-plants.txt (next's `affinity-ignored` retargeted at the moved code, two on the
 union, and TEST-TIME-BOUNDS's plants again). `time-bounds` scans 361 test files on the merged head, none raw.
+Gate and plants (10/10) passed on 0f6c8bb52; next then moved 112 commits (new static checks `mode-reads`,
+`alloc-grant`), so a second merge, 378bfc372, conflicted only in main.rs (list of 52); gate and plants rerun there.
 
 ## Next step
 None for this story beyond landing. A possible follow-up: let a test name a thread created during the span (the
