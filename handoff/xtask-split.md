@@ -1,6 +1,6 @@
 # XTASK-SPLIT: xtask's largest files become modules
 
-Branch `task/xtask-split`. Final head: in `handoff/reports/XTASK-SPLIT.json`.
+Branch `task/xtask-split`. Code head: d6d92a19a4ca (the commit after it records only this hand-off).
 
 ## What was done
 
