@@ -32,6 +32,7 @@ const SHT_LLVM_ADDRSIG: u32 = 0x6fff_4c03;
 const SHF_ALLOC: u64 = 0x2;
 const SHF_INFO_LINK: u64 = 0x40;
 const SHF_LINK_ORDER: u64 = 0x80;
+const SHF_MERGE: u64 = 0x10;
 const SHF_GROUP: u64 = 0x200;
 const SHF_TLS: u64 = 0x400;
 const SHF_GNU_RETAIN: u64 = 0x20_0000;
@@ -428,6 +429,23 @@ fn proxy_name(sec: usize, value: u64, ifunc: bool) -> String {
     format!("{PROXY_PREFIX}{sec}.{value:x}{}", if ifunc { ".i" } else { "" })
 }
 
+/// Whether `r` against `s` names a place in a mergeable section by its section symbol: the link editor maps the
+/// place `addend` through the merge, so the proxy must sit at that place (with addend 0), not at the section's start.
+fn merge_place(o: &Obj, s: &Sym) -> bool {
+    s.ty() == STT_SECTION && s.in_section() && o.sh[Obj::idx(s.shndx)].flags & SHF_MERGE != 0
+}
+
+/// The proxy a relocation `r` against the local symbol `s` of another unit goes through: (name, value, addend).
+fn proxy_for(o: &Obj, s: &Sym, r: &Rela) -> Result<(String, u64, i64), String> {
+    let t = Obj::idx(s.shndx);
+    if merge_place(o, s) {
+        let at = u64::try_from(r.addend).ok().filter(|&a| a <= o.sh[t].size).ok_or_else(|| format!("a reference to {} + {} outside the section", o.sh[t].name, r.addend))?;
+        return Ok((format!("{PROXY_PREFIX}{t}.{at:x}.m"), at, 0));
+    }
+    let value = if s.ty() == STT_SECTION { 0 } else { s.value };
+    Ok((proxy_name(t, value, s.ty() == STT_GNU_IFUNC), value, r.addend))
+}
+
 struct Builder<'o, 'a> {
     o: &'o Obj<'a>,
     p: &'o Plan,
@@ -470,7 +488,7 @@ impl<'o, 'a> Builder<'o, 'a> {
                 if tu == u {
                     continue;
                 }
-                let value = if s.ty() == STT_SECTION { 0 } else { s.value };
+                let (name, value, _) = proxy_for(o, s, r)?;
                 let ty = if o.sh[t].flags & SHF_TLS != 0 {
                     STT_TLS
                 } else {
@@ -480,7 +498,7 @@ impl<'o, 'a> Builder<'o, 'a> {
                     }
                 };
                 let size = if s.ty() == STT_SECTION { 0 } else { s.size };
-                b.proxies.entry(proxy_name(t, value, ty == STT_GNU_IFUNC)).or_insert((t, value, ty, size));
+                b.proxies.entry(name).or_insert((t, value, ty, size));
             }
         }
         if let Some(s) = o.syms.iter().find(|s| s.name.starts_with(PROXY_PREFIX) || s.name == KEPT) {
@@ -639,6 +657,7 @@ impl<'o, 'a> Builder<'o, 'a> {
             let mut bytes = Vec::with_capacity(rs.len() * 24);
             for r in rs {
                 let t = o.sym(r.sym);
+                let mut addend = r.addend;
                 let new_sym = if r.sym == 0 {
                     0
                 } else if t.ty() == STT_SECTION && here(t) {
@@ -646,8 +665,8 @@ impl<'o, 'a> Builder<'o, 'a> {
                 } else if let Some(&i) = sym_idx.get(&r.sym) {
                     i
                 } else if t.bind() == STB_LOCAL && t.in_section() {
-                    let value = if t.ty() == STT_SECTION { 0 } else { t.value };
-                    let name = proxy_name(Obj::idx(t.shndx), value, t.ty() == STT_GNU_IFUNC);
+                    let (name, _, a) = proxy_for(o, t, r)?;
+                    addend = a;
                     let ty = if o.sh[Obj::idx(t.shndx)].flags & SHF_TLS != 0 { STT_TLS } else { STT_NOTYPE };
                     add_global((name, (STB_GLOBAL << 4) | ty, STV_HIDDEN, SHN_UNDEF, 0, 0), &mut globals, &mut by_name)?
                 } else if t.bind() != STB_LOCAL {
@@ -660,7 +679,7 @@ impl<'o, 'a> Builder<'o, 'a> {
                 };
                 bytes.extend_from_slice(&r.off.to_le_bytes());
                 bytes.extend_from_slice(&((u64::from(new_sym) << 32) | u64::from(r.ty)).to_le_bytes());
-                bytes.extend_from_slice(&r.addend.to_le_bytes());
+                bytes.extend_from_slice(&addend.to_le_bytes());
             }
             rela_secs.push((*s, bytes));
         }
@@ -868,13 +887,13 @@ fn verify(o: &Obj, members: &[Member]) -> Result<(), String> {
     // Targets in the object's terms.
     let o_target = |r: &Rela| -> Result<Target, String> {
         let s = o.sym(r.sym);
-        Ok(if r.sym == 0 || s.shndx == SHN_UNDEF { Target::Name(s.name.clone()) } else if s.in_section() { Target::At(Obj::idx(s.shndx), if s.ty() == STT_SECTION { 0 } else { s.value }) } else { Target::At(usize::MAX, s.value) })
+        Ok(if r.sym == 0 || s.shndx == SHN_UNDEF { Target::Name(s.name.clone()) } else if s.in_section() { Target::At(Obj::idx(s.shndx), if merge_place(o, s) { r.addend as u64 } else if s.ty() == STT_SECTION { 0 } else { s.value }) } else { Target::At(usize::MAX, s.value) })
     };
     let mut want_relocs: Vec<(usize, Canon)> = Vec::new();
     for m in members {
         for &s in &m.sections {
             for r in o.relas.get(&s).into_iter().flatten() {
-                want_relocs.push((s, (r.off, r.ty, o_target(r)?, r.addend)));
+                want_relocs.push((s, (r.off, r.ty, o_target(r)?, if merge_place(o, o.sym(r.sym)) { 0 } else { r.addend })));
             }
         }
     }
