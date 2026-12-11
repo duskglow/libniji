@@ -6,3 +6,12 @@ ztext-end-of-window | crates/boundary/src/strz.rs | lit:        if n < limit { =
 wcscmp-end-rule | crates/boundary/src/posix/s04_strings.rs | lit:text::compare(&mut x, &mut y, text::End::Zero, |u| u) ==> text::compare(&mut x, &mut y, text::End::First, |u| u) | cargo test -p niji-boundary --test machine_scanners wide_compares_keep_their_end_rules | msg:wide_compares_keep_their_end_rules.*(FAILED|panicked)|panicked at
 strtok-token-start | crates/legacy/src/string_compat.rs | lit:    text.take(start.saturating_sub(text.taken())); ==> | cargo test -p niji --test s04_strings_clauses | msg:leading delimiters skipped|panicked at
 strto-int-bare-prefix | crates/core/src/num/parse.rs | lit:.saturating_sub(usize::from(text.bare_prefix)) ==> | cargo test -p niji --test s08_numeric_clauses | msg:panicked at|FAILED
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# wcsnlen-avx2-head-shift: CAUGHT, caught by machine_scanners wide_scanner_finds_the_first_zero_unit_at_every_alignment_and_length
+# wcsnlen-sse2-found-base: CAUGHT, caught by machine_scanners (the log names no failing test)
+# source-find-index: CAUGHT, caught by niji text::source::tests::engines_give_the_slice_answers_at_every_window_split
+# source-digits-window: CAUGHT, caught by niji text::source::tests::the_number_parsers_give_the_whole_text_answers_at_every_window_split
+# ztext-end-of-window: CAUGHT, caught by machine_scanners wide_functions_never_read_past_the_page_holding_the_terminator
+# wcscmp-end-rule: CAUGHT, caught by machine_scanners wide_compares_keep_their_end_rules
+# strtok-token-start: CAUGHT, caught by s04_strings_clauses s4_11_c_1
+# strto-int-bare-prefix: CAUGHT, caught by s08_numeric_clauses s8_1_c_0
