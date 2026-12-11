@@ -1,6 +1,18 @@
-# LAYOUT-DYN-TRACE: libc.so.6's hot group from a dynamic trace at build (leg 5, LAYOUT-DYN-TRACE-3: done)
+# LAYOUT-DYN-TRACE: libc.so.6's hot group from a dynamic trace at build (leg 6, LAYOUT-DYN-TRACE-4: merge only)
 
-Branch `task/layout-dyn-trace-3` (continues `task/layout-dyn-trace-2`). Its base HOT-TRACER-INT3-2 landed, so
+Leg 6 (LAYOUT-DYN-TRACE-4), branch `task/layout-dyn-trace-4` (same commits as `task/layout-dyn-trace-3` 2e696101e,
+then merge 97fe585b9 of next 949081c67), role mei:~/w/s3, scripts and logs `~/work/LAYOUT-DYN-TRACE-4/` on mei. The
+CI merge conflict was one line: next (TRACE-FORK-EVERY-CLASS) dropped `run_one`'s `first` parameter and selects the
+home inferior before each `starti`; this branch added `lib_base()` right above `run_one`. Kept both; the library-mode
+rebase still runs after `starti`. next's `safe_statics::check_products` runs after `relayout_libc_so`, so it checks
+the relinked library. Proof on the merged tree (mei): precheck GREEN; gate `layout-dyn-trace-4-gate` green (its `so`
+ran the library trace on the merged tracer: libc-dyn-text true 48 names, tool 189); plants
+handoff/LAYOUT-DYN-TRACE-4-plants.txt (`layout-dyn-trace-4-plants`; tracer plant products: the gate's
+target/product/fast/ldso-trace, copied to `/mnt/zram/claude/LAYOUT-DYN-TRACE-4/plantprod`). Counts were not
+re-measured (coordinator: merge only; the leg-5 counts below are against next 5d0a916a6). Both rulings are resolved:
+#10736 (merge next) and #10796 (land; the `--version`-probe follow-up is owed).
+
+Leg 5: branch `task/layout-dyn-trace-3` (continues `task/layout-dyn-trace-2`). Its base HOT-TRACER-INT3-2 landed, so
 origin/next is merged in (coordinator ruling #10736): pre-merge head ed6f6088f, merge af8eb7098 (next ec7e27b3f),
 the fixes, then a second merge of next 5d0a916a6 (2b02f97b8: GETOPT-STATE-SO-PAGE's
 so-only `.data1` entries, D-X.226, now in `prepare_libc_so_input`, so the relink has them too). Role shiki:~/w/sh5. Scripts: `~/work/LAYOUT-DYN-TRACE-3/` on shiki (headbuild.sh,
@@ -33,8 +45,7 @@ other (review CR-LAYOUT-DYN-TRACE-2-R1, blocking 1). `check_so_plan` then holds 
 
 ## Open
 
-- RULING: land with diff/make +1 fault each (recommended), or first widen the dynamic tool probe so the code
-  `--version` paths share (option parsing, version output) is traced.
+- Ruled (#10796): land with diff/make +1 fault each; the `--version`-shaped probe is an owed follow-up.
 - `cargo xtask test` (§9's first start-up check) was not run: it is the FULL gate, which belongs to the train
   (owner 11-19). The second, full-profile `so` plus `hot_text_products`, passed (headbuild).
 
@@ -44,5 +55,5 @@ Gate, plants, counts on this tree. Snapshots on shiki: `/dev/shm/claude/LAYOUT-D
 
 ## Next step
 
-Land through the train. Follow-up if ruled: trace a `--version`-shaped probe (getopt_long, version output) so
+Land `task/layout-dyn-trace-4` through the train. Then the owed follow-up (#10796): trace a `--version`-shaped probe (getopt_long, version output) so
 the code those rows share joins the group.
