@@ -60,16 +60,16 @@ pub(crate) fn debug_prefix_flags(root: &Path, pwd: Option<&Path>) -> Vec<String>
 pub(super) const KEEP_DEBUG_SECTIONS: &str = "--keep-section=.debug_*";
 
 /// What libc.so.6's post-link checks need besides the object and the tree ([`check_libc_so`]).
-struct LibcSoChecks {
-    rodata1_align: u64,
-    compat: Vec<crate::compat::Entry>,
-    have: BTreeSet<String>,
+pub(super) struct LibcSoChecks {
+    pub(super) rodata1_align: u64,
+    pub(super) compat: Vec<crate::compat::Entry>,
+    pub(super) have: BTreeSet<String>,
 }
 
 /// Every check of a linked libc.so.6, and the `.symtab` names it gains ([`name_versioned_defaults`]): one sequence
 /// for both links of the library ([`relayout_libc_so`]), so a check added for one holds the other. Returns the
 /// number of native exports.
-fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<usize, String> {
+pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<usize, String> {
     check_debug_reader_rodata(so)?;
     check_valgrind_string_names(so)?;
     check_rodata1_anchor(so, c.rodata1_align)?;
@@ -103,17 +103,17 @@ fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<usize, Stri
 /// LAYOUT-DYN-TRACE: what [`relayout_libc_so`] needs of libc.so.6's link: the compiler, the link's arguments, the
 /// input it linked (`input`, replaced in a copy of the arguments), its output path, and what the shared input
 /// preparation ([`prepare_libc_so_input`]) and checks ([`check_libc_so`]) take.
-struct LibcRelink {
-    cc: String,
-    args: Vec<std::ffi::OsString>,
-    input: std::path::PathBuf,
-    out: std::path::PathBuf,
-    scopes: BTreeMap<(String, String), String>,
-    checks: LibcSoChecks,
+pub(super) struct LibcRelink {
+    pub(super) cc: String,
+    pub(super) args: Vec<std::ffi::OsString>,
+    pub(super) input: std::path::PathBuf,
+    pub(super) out: std::path::PathBuf,
+    pub(super) scopes: BTreeMap<(String, String), String>,
+    pub(super) checks: LibcSoChecks,
 }
 
 /// The exported names of `scopes` ([`libc_scopes`]).
-fn exported_names(scopes: &BTreeMap<(String, String), String>) -> BTreeSet<String> {
+pub(super) fn exported_names(scopes: &BTreeMap<(String, String), String>) -> BTreeSet<String> {
     scopes.keys().map(|(s, _)| s.clone()).collect()
 }
 
@@ -121,7 +121,7 @@ fn exported_names(scopes: &BTreeMap<(String, String), String>) -> BTreeSet<Strin
 /// glibc's WEAK exports weak ([`weaken_names_in_archive`]), then every `.data` object a dynamic relocation writes or
 /// the library exports moved to the written start-up cluster `.data1` (D-X.224; libc.a keeps its layout), with the
 /// `so-only` entries of startup-state.list (getopt's state, D-X.226). `tag` keeps each link's work directories apart.
-fn prepare_libc_so_input(root: &Path, archive: &Path, product: &Path, tag: &str, input: &Path, scopes: &BTreeMap<(String, String), String>) -> Result<(), String> {
+pub(super) fn prepare_libc_so_input(root: &Path, archive: &Path, product: &Path, tag: &str, input: &Path, scopes: &BTreeMap<(String, String), String>) -> Result<(), String> {
     weaken_names_in_archive(archive, &product.join(format!("weaken-so{tag}")), input, &weak_names(scopes)?)?;
     crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), input, &product.join(format!("reloc-data-work{tag}")), &exported_names(scopes), root)?;
     Ok(())
@@ -136,7 +136,7 @@ fn prepare_libc_so_input(root: &Path, archive: &Path, product: &Path, tag: &str,
 /// archive before grouping is laid out from them as libc's is ([`lay_out_archive`]), and libc.so.6 is linked again
 /// from it with the same arguments, input preparation and checks ([`prepare_libc_so_input`], [`check_libc_so`]).
 /// libc.a keeps libc's list (its layout and contracts do not change).
-fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) -> Result<(), String> {
+pub(super) fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) -> Result<(), String> {
     let product = root.join("target/product");
     let lists = trace_lists_dir(&product, profile);
     let read = |p: std::path::PathBuf| fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()));

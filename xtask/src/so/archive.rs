@@ -552,7 +552,7 @@ pub(super) fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &
 /// The layout steps of [`finish_archive`] on `archive`, in place: the hot-text grouping from `list`, the start-up
 /// read-only data and the link-edge words. LAYOUT-DYN-TRACE: libc.so.6's own layout runs them on a copy of the
 /// archive before grouping, with its own list ([`relayout_libc_so`]).
-fn lay_out_archive(root: &Path, archive: &Path, product: &Path, list: &Path, layout: Layout) -> Result<(), String> {
+pub(super) fn lay_out_archive(root: &Path, archive: &Path, product: &Path, list: &Path, layout: Layout) -> Result<(), String> {
     // The functions short programs run, grouped into `.text.hot.*` (PAGEFAULTS-2: fewer text faults).
     let (hot, _) = crate::hottext::group(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, list, &product.join("hot-work"), layout)?;
     println!("so: {hot} function sections grouped as hot text");

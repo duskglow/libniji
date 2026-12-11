@@ -42,7 +42,7 @@ pub(super) fn warm_build_tag() -> String {
 /// is not counted), its output into `log`, with `NIJI_LAYOUT_TRACE` set for `layout` (a product build, and a command
 /// that builds the products itself, get the plant's layout) and the copy's build `tag` ([`run_build_tag`],
 /// [`warm_build_tag`]); how it ended, or an error (not judged at the wall-clock backstop, or not run or ended).
-fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<End, String> {
+pub(super) fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<End, String> {
     let file = fs::File::create(log).map_err(|e| format!("cannot create {}: {e}", log.display()))?;
     let err = file.try_clone().map_err(|e| e.to_string())?;
     // The child leads its own process group, so one group signal reaches every grandchild, such as the gdb and probes
