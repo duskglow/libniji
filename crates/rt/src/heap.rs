@@ -1612,7 +1612,9 @@ impl Heap {
         uz(pages.words(base, 1)[0].load(Acquire)).saturating_sub(1)
     }
 
-    /// Allocate a block of class `c`, aligned to `align`, from cache `k`.
+    /// Allocate a block of class `c` from cache `k`. Inline in both callers: `alloc_slow` runs it at
+    /// every program's start-up, where a call of its own costs instructions.
+    #[inline(always)]
     fn alloc_small<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<Block> {
         loop {
             if k.class(c, K_CUR) != 0
