@@ -19,7 +19,7 @@ JOBS (rc 0): tooling-eval-callgrind, tooling-eval-metrics, tooling-eval-rca, too
 tooling-eval-sccache-default, tooling-eval-sccache-noinc.
 SUPERSEDED: tooling-eval-mutants (stopped by me, rc 124, after the so.rs shard's 11th mutant, for time; its outcomes
 are the evidence), tooling-eval-dylint (my lint's build error), tooling-eval-dylint2 (driver metadata failure without
-DYLINT_TOML), tooling-eval-sccache (killed by me: CARGO_INCREMENTAL=1 made sccache refuse). Each was rerun as above.
+DYLINT_TOML), tooling-eval-sccache (killed by me: CARGO_INCREMENTAL=1 made sccache refuse). The three setup failures were rerun as above; the mutants run was not.
 Raw outputs: keke `~/work/TOOLING-EVAL/out/`; scripts: chisato `~/w/.scratch/TOOLING-EVAL/bin/`.
 
 ## Open questions
