@@ -194,14 +194,16 @@ the hot-text grouping to the tests that reach it. The CI FULL gate stays the exh
   `docs/release-notes.d/<STORY-ID>.md` (format and sections in that directory's README.md), never
   a line in `docs/RELEASE-NOTES.md`, which holds released sections only; `cargo xtask static`
   checks the fragments, and `cargo xtask release-notes release` assembles them at a snapshot.
-* **Wall-clock bounds in tests scale with the machine load.** Never write `elapsed < N s` or
-  `Duration::from_secs(N)` as a pass/fail limit: a gate that shares a loaded machine fails it
-  (FL-13: a 120 s bound failed at load 20). Prefer an instruction or iteration budget. Where a clock
-  is unavoidable, include `crates/core/tests/support/timeout.rs` and write the idle-machine value:
-  `timeout::assert_within("what", Duration::from_secs(N), t.elapsed())` after the work (the failure
-  names the bound, the load scale and the measured time), `timeout::deadline(d)` / `timeout::limit(d)`
-  for polling loops and `recv_timeout`. The scale is `clamp(1 + ceil(load / cpus), 2, 10)`;
-  `NIJI_TEST_TIMEOUT_SCALE=<n>` overrides it.
+* **Elapsed-time bounds in tests go through `spectest::elapsed`.** Prefer an instruction or iteration
+  budget. Where a clock is unavoidable, a test asserts one of two things, each with its own form:
+  *not too early* (a timeout or sleep must not end before its time) on the wall clock, with
+  `elapsed::assert_not_before(what, start, min)`; *not too late* (the work finished within its
+  allowance) on counted time, with `let s = elapsed::Span::start(); ...; s.end().assert_within(what, max)`,
+  which leaves out the time the calling thread waited for a CPU, so a busy host does not fail it and a
+  hang still does. A Span follows the calling thread only. Never compare a raw `Instant` difference with a
+  bound: `cargo xtask static` (check `time-bounds`) refuses it outside its allow-list. For polling loops and
+  `recv_timeout` (hang guards, not pass/fail bounds), `crates/core/tests/support/timeout.rs`'s
+  `timeout::deadline(d)` / `timeout::limit(d)` remain.
 * `unsafe` is permitted only in `niji-boundary` and the C layer, within the documented
   categories, each use commented `// UNSAFE(<category>) SAFETY:`.
 
