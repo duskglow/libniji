@@ -789,19 +789,14 @@ pub(crate) fn fork_locks(take: bool) {
 }
 
 /// In a `fork` or `_Fork` child (its only thread): both locks free; a `system` call that
-/// another thread of the parent was in does not exist here, so its count is reset and, if it
-/// was counted, `SIGINT` and `SIGQUIT` get the dispositions it saved. The popen list stays:
-/// its streams were copied, and `pclose` of one fails with `ECHILD` (not this process's child).
+/// another thread of the parent was in does not exist here, so its count is reset; `SIGINT` and
+/// `SIGQUIT` keep the dispositions copied at the fork (D-18.5). The popen list stays: its
+/// streams were copied, and `pclose` of one fails with `ECHILD` (not this process's child).
 pub(crate) fn after_fork_child() {
     POPEN_LOCK.reset();
     SHELL_LOCK.reset();
     // Only the words that change are written (D-18.8).
-    if SHELL_USERS.load(Relaxed) != 0 {
-        SHELL_USERS.store(0, Relaxed);
-        for (i, sig) in [SIGINT, SIGQUIT].into_iter().enumerate() {
-            let _ = raw::restore_action(sig, &saved(i));
-        }
-    }
+    crate::fork::set_if_differs!(SHELL_USERS, 0);
 }
 
 /// For the boundary's tests (`selftest`): hold both locks until another thread waits for the
