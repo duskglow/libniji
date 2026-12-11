@@ -71,4 +71,4 @@ statically in the no-allocate contexts; the run-time as_safety test still covers
 
 ## Exact next step
 
-Read counts-head2 (fork_exit_wait spread) and alloc-token-boundary-startup; both green: nothing left.
+Pending at hand-back: counts-head2 (fork_exit_wait spread) and alloc-token-boundary-startup. Both green: nothing left. D-22.38 text is in records/decisions/D-22/D-22.38.toml (the view is train-generated). Head 6cba9b64e = code 7f974248b + prose.
