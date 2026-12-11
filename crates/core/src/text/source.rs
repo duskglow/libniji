@@ -35,8 +35,9 @@ pub trait Source {
     fn taken(&self) -> usize;
 
     /// Bulk hook: the units after the position that the source holds now, none of them the end,
-    /// reading on first when it holds none. Empty at the end, and always for a source that lends
-    /// no window (this default): the engines then go unit by unit.
+    /// reading on first when it holds none. Empty at the end, and wherever the source lends no
+    /// window (always for this default; a C-text cursor's head): the engines then go unit by
+    /// unit, and back to the window once one is lent.
     #[inline(always)]
     fn window(&mut self) -> &[Self::Unit] {
         &[]
@@ -62,12 +63,11 @@ pub trait Source {
         loop {
             let w = self.window();
             if w.is_empty() {
-                while let Some(d) = digit_of(self.peek(), base) {
-                    accumulate(mag, over, base, d);
-                    n = n.saturating_add(1);
-                    self.bump();
-                }
-                return n;
+                let Some(d) = digit_of(self.peek(), base) else { return n };
+                accumulate(mag, over, base, d);
+                n = n.saturating_add(1);
+                self.bump();
+                continue;
             }
             let mut k = 0usize;
             for &u in w {
@@ -94,6 +94,10 @@ pub trait Held: Source {
     /// Learn the next units after the known ones; `false` once the end is known (nothing is read
     /// again after that).
     fn more(&mut self) -> bool;
+
+    /// Whether the known units reach the end of the text (nothing more to learn): an engine that
+    /// decides from a head then knows the head is the whole text.
+    fn ended(&self) -> bool;
 
     /// The units from the position to the end, read to it: for the engines that need the whole
     /// text (a collation key); its length is the length the pass found.
@@ -157,18 +161,15 @@ impl<T: Unit> Held for Known<'_, T> {
     fn more(&mut self) -> bool {
         false
     }
-}
 
-/// The next unit, not taken: the window's first, or the peeked one of a source without one.
-#[inline(always)]
-fn first<C: Source + ?Sized>(t: &mut C) -> Option<C::Unit> {
-    match t.window().first() {
-        Some(&u) => Some(u),
-        None => t.peek().map(C::Unit::of_code),
+    #[inline(always)]
+    fn ended(&self) -> bool {
+        true
     }
 }
 
 /// Take every unit to the end; the text's length (the units taken from the start).
+#[inline(always)]
 pub fn to_end<C: Source + ?Sized>(t: &mut C) -> usize {
     loop {
         let n = t.window().len();
@@ -186,6 +187,7 @@ pub fn to_end<C: Source + ?Sized>(t: &mut C) -> usize {
 /// `strchr`/`wcschr` (spec §4.4): the index of the first `x` from the start, the terminator's
 /// when `x` is zero (the text's length: the terminator is searchable), `None` when the text holds
 /// no `x`. Reads only up to the answer.
+#[inline(always)]
 pub fn find<C: Source + ?Sized>(t: &mut C, x: C::Unit) -> Option<usize> {
     if x == C::Unit::ZERO {
         return Some(to_end(t));
@@ -193,28 +195,30 @@ pub fn find<C: Source + ?Sized>(t: &mut C, x: C::Unit) -> Option<usize> {
     loop {
         let at = t.taken();
         let w = t.window();
-        if let Some(i) = C::Unit::find_unit(w, x) {
-            return Some(at.saturating_add(i));
-        }
         let n = w.len();
         if n == 0 {
-            if first(t)? == x {
+            if t.peek()? == x.as_code() {
                 return Some(at);
             }
             t.bump();
-        } else {
-            t.take(n);
+            continue;
         }
+        if let Some(i) = C::Unit::find_unit(w, x) {
+            return Some(at.saturating_add(i));
+        }
+        t.take(n);
     }
 }
 
 /// `strchrnul`/`wcschrnul`: as [`find`], the terminator's index when the text holds no `x`.
+#[inline(always)]
 pub fn find_or_end<C: Source + ?Sized>(t: &mut C, x: C::Unit) -> usize {
     find_where(t, |c| c == x).unwrap_or_else(|| t.taken())
 }
 
 /// `strpbrk`/`wcspbrk`: the index of the first unit for which `member` holds, `None` when no
 /// unit before the terminator does. Reads only up to the answer.
+#[inline(always)]
 pub fn find_where<C: Source + ?Sized>(t: &mut C, member: impl Fn(C::Unit) -> bool) -> Option<usize> {
     loop {
         let at = t.taken();
@@ -224,7 +228,7 @@ pub fn find_where<C: Source + ?Sized>(t: &mut C, member: impl Fn(C::Unit) -> boo
         }
         let n = w.len();
         if n == 0 {
-            if member(first(t)?) {
+            if member(C::Unit::of_code(t.peek()?)) {
                 return Some(at);
             }
             t.bump();
@@ -237,6 +241,7 @@ pub fn find_where<C: Source + ?Sized>(t: &mut C, member: impl Fn(C::Unit) -> boo
 /// `strspn`/`wcsspn` (and `strcspn`/`wcscspn` with the negated predicate): the length of the
 /// run from the start whose units all satisfy `member`. Reads only up to the first unit that
 /// does not (or the terminator).
+#[inline(always)]
 pub fn span<C: Source + ?Sized>(t: &mut C, member: impl Fn(C::Unit) -> bool) -> usize {
     find_where(t, |c| !member(c)).unwrap_or_else(|| t.taken())
 }
@@ -254,6 +259,7 @@ pub enum End {
 /// The order of two texts unit by unit after `fold` (identity for `wcscmp`, the lower-case
 /// mapping for `wcscasecmp`), the end ordering as `end` says. Reads both texts only up to the
 /// first deciding difference (or both terminators).
+#[inline(always)]
 pub fn compare<A, B>(a: &mut A, b: &mut B, end: End, fold: impl Fn(A::Unit) -> A::Unit) -> Ordering
 where
     A: Source + ?Sized,
@@ -273,7 +279,7 @@ where
         }
         // One side holds nothing now: its end, or a source that lends no window.
         let zero = A::Unit::ZERO;
-        match (first(a), first(b)) {
+        match (a.peek().map(A::Unit::of_code), b.peek().map(A::Unit::of_code)) {
             (None, None) => return Ordering::Equal,
             (None, Some(v)) => return if end == End::Zero { fold(zero).cmp(&fold(v)) } else { Ordering::Less },
             (Some(u), None) => return if end == End::Zero { fold(u).cmp(&fold(zero)) } else { Ordering::Greater },
@@ -294,18 +300,19 @@ where
 mod tests {
     use super::*;
     use crate::bytes;
-    use crate::num::parse::{parse_float_text, parse_i64, parse_u64, Dialect};
+    use crate::num::parse::{parse_float_bits, parse_float_text, parse_i64, parse_u64, Dialect};
     use crate::num::{Format, Rounding};
 
     /// Text revealed `k` units per read, as a C-text cursor reveals it window by window; counts
-    /// its reads. `lend: false` makes it a source without a window (scanf's sources today).
+    /// its reads. It lends no window before position `head` (`usize::MAX`: never, as scanf's
+    /// sources today; a small `head`: as a C-text cursor's head, read unit by unit).
     struct Drip<'a> {
         s: &'a [i32],
         seen: usize,
         pos: usize,
         k: usize,
         reads: usize,
-        lend: bool,
+        head: usize,
     }
 
     impl Source for Drip<'_> {
@@ -325,7 +332,7 @@ mod tests {
             self.pos
         }
         fn window(&mut self) -> &[i32] {
-            if !self.lend {
+            if self.pos < self.head {
                 return &[];
             }
             if self.pos == self.seen {
@@ -350,24 +357,32 @@ mod tests {
             self.seen = (self.seen + self.k).min(self.s.len());
             true
         }
+        fn ended(&self) -> bool {
+            self.seen == self.s.len()
+        }
     }
 
     fn drip(s: &[i32], k: usize) -> Drip<'_> {
-        Drip { s, seen: 0, pos: 0, k, reads: 0, lend: true }
+        Drip { s, seen: 0, pos: 0, k, reads: 0, head: 0 }
     }
 
     fn drip_unlent(s: &[i32], k: usize) -> Drip<'_> {
-        Drip { lend: false, ..drip(s, k) }
+        Drip { head: usize::MAX, ..drip(s, k) }
+    }
+
+    fn drip_head(s: &[i32], k: usize) -> Drip<'_> {
+        Drip { head: 3, ..drip(s, k) }
     }
 
     #[test]
     fn engines_give_the_slice_answers_at_every_window_split() {
         // Clauses: no spec clause (TEXT-CURSOR, D-4.74: the engines' answers equal the
-        // whole-slice functions they replace, whatever the window sizes and for a source that
-        // lends no window; negative units and prefixes order by each end rule).
+        // whole-slice functions they replace, whatever the window sizes, for a source that
+        // lends no window and for one that lends none only in its head; negative units and
+        // prefixes order by each end rule).
         let texts: [&[i32]; 8] = [&[], &[1], &[5], &[1, 2, 3], &[5, -1, 7, 5, 9], &[3; 40], &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17], &[-7, 3]];
         for k in [1, 2, 3, 7, 64] {
-            for make in [drip, drip_unlent] {
+            for make in [drip, drip_unlent, drip_head] {
                 for &a in &texts {
                     for x in [0, 1, 5, 7, 9, 3, 42, -1] {
                         let set = [x, 3];
@@ -418,20 +433,24 @@ mod tests {
         // Clauses: no spec clause (TEXT-CURSOR, D-4.74: strtol's prefix and strtod's head rule
         // hold across window ends; the answer is the one over the whole text).
         let radix = [i32::from(b'.')];
-        for s in ["  -0x1Fz", "0x", "0xg", "0b101", "0b2", "017", "9223372036854775808", "-9223372036854775809", "+", "- 1", " 12345,lorem", "1.5e+3x", "1.5e+", "-inf", "infinity", "nan(12)", "nan(", "0x1p-2", ".5", "x", "        "] {
+        for s in ["  -0x1Fz", "0x", "0xg", "0b101", "0b2", "017", "9223372036854775808", "-9223372036854775809", "+", "- 1", " 12345,lorem", "1.5e+3x", "1.5e+", "-inf", "infinity", "nan(12)", "nan(", "0x1p-2", ".5", "x", "        ", "1.5,lorem", "1.5-3", "1.5.5", "1e5 x", "0x1.8p-3,", "0x1.8p,", "7\u{e9}"] {
             let w: Vec<i32> = s.bytes().map(i32::from).collect();
             for k in [1, 2, 3, 5, 16] {
                 for (base, d) in [(0, Dialect::C99), (10, Dialect::C99), (16, Dialect::C23), (0, Dialect::C23), (2, Dialect::C23), (2, Dialect::C99)] {
-                    for make in [drip, drip_unlent] {
+                    for make in [drip, drip_unlent, drip_head] {
                         let (p, q) = (parse_i64(&mut make(&w, k), base, d), parse_i64(&mut Known::new(&w[..]), base, d));
                         assert_eq!((p.value, p.used, p.status), (q.value, q.used, q.status), "{s:?} k {k} base {base}");
                         let (p, q) = (parse_u64(&mut make(&w, k), base, d), parse_u64(&mut Known::new(&w[..]), base, d));
                         assert_eq!((p.parsed.value, p.parsed.used, p.parsed.status, p.negated), (q.parsed.value, q.parsed.used, q.parsed.status, q.negated), "{s:?} k {k} base {base}");
                     }
                 }
-                let p = parse_float_text(&mut drip(&w, k), &radix, Format::F64, Rounding::Nearest, Dialect::C99);
-                let q = parse_float_text(&mut Known::new(&w[..]), &radix, Format::F64, Rounding::Nearest, Dialect::C99);
-                assert_eq!((p.bits, p.used), (q.bits, q.used), "{s:?} k {k}");
+                let q = parse_float_bits(&w, &radix, Format::F64, Rounding::Nearest, Dialect::C99);
+                let (mut d, mut whole) = (drip(&w, k), Known::new(&w[..]));
+                let sources: [&mut dyn Held<Unit = i32>; 2] = [&mut d, &mut whole];
+                for t in sources {
+                    let p = parse_float_text(t, &radix, Format::F64, Rounding::Nearest, Dialect::C99);
+                    assert_eq!((p.bits, p.used), (q.bits, q.used), "{s:?} k {k}");
+                }
             }
         }
     }

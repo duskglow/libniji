@@ -75,7 +75,7 @@ fn digit_value(b: u8) -> Option<u32> {
 
 /// `mag * base + d`, saturating with `over` set.
 #[inline(always)]
-pub(crate) fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
+pub fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
     match mag.checked_mul(u64::from(base)).and_then(|m| m.checked_add(u64::from(d))) {
         Some(m) => *mag = m,
         None => {
@@ -103,7 +103,7 @@ pub struct IntText {
 
 /// The value of `u` as a digit of `base` (2 to 36).
 #[inline(always)]
-pub(crate) fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
+pub fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
     let u = u?;
     let letter = (u | 0x20).wrapping_sub(u32::from(b'a'));
     let d = if u.wrapping_sub(u32::from(b'0')) < 10 {
@@ -453,13 +453,17 @@ pub fn parse_float_bits<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Roundi
 /// is all of it), so strtod need not measure the text first (D-12.37). `None` when the head
 /// cannot decide the parse: no number in it, a number that stops within `8 + radix.len()` units
 /// of its end (the parse looks that far past the last unit it takes, at most: "inf" before
-/// "inity", an exponent's marker, sign and digit, a hex prefix's `x`, radix and digit), or one
+/// "inity", an exponent's marker, sign and digit, a hex prefix's `x`, radix and digit) on a
+/// letter, a digit or the radix's first unit (any other unit starts no continuation), or one
 /// that stops at a NaN's `(` (a payload runs to its `)`, however far).
 #[inline(always)]
 pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Format, mode: Rounding, dialect: Dialect) -> Option<ParsedBits> {
     let p = parse_float_bits(head, radix, fmt, mode, dialect);
     let room = p.used.saturating_add(8).saturating_add(radix.len()) <= head.len();
-    if whole || (p.used > 0 && room && byte_at(head, p.used) != b'(') {
+    // The parse stopped on a unit in the head that starts no continuation (only a letter, a
+    // digit, `(` or the radix can), so it looked no further.
+    let stopped = || head.get(p.used).is_some_and(|&u| u.as_byte().is_none_or(|b| !b.is_ascii_alphanumeric() && b != b'(') && radix.first() != Some(&u));
+    if whole || (p.used > 0 && (room || stopped()) && byte_at(head, p.used) != b'(') {
         return Some(p);
     }
     // No number: final once the white space and the `8 + radix.len()` units after it are in
@@ -471,16 +475,16 @@ pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Form
 
 /// The `strtod` family on the text at the cursor (TEXT-CURSOR): [`parse_float_head`] on the
 /// known units, reading on while the parse could still reach past them, so the text is read
-/// only about as far as the number (the slice parse is the core, on a head of the text).
+/// only about as far as the number (the slice parse is the core, on a head of the text). Once
+/// the known units reach the end ([`Held::ended`]) they are parsed as the whole text, once.
 pub fn parse_float_text<C: Held + ?Sized>(t: &mut C, radix: &[C::Unit], fmt: Format, mode: Rounding, dialect: Dialect) -> ParsedBits {
     loop {
+        let whole = t.ended();
         let head = t.known();
-        if let Some(p) = parse_float_head(head, false, radix, fmt, mode, dialect) {
+        if (whole || !head.is_empty()) && let Some(p) = parse_float_head(head, whole, radix, fmt, mode, dialect) {
             return p;
         }
-        if !t.more() {
-            return parse_float_bits(t.known(), radix, fmt, mode, dialect);
-        }
+        t.more();
     }
 }
 

@@ -803,28 +803,48 @@ pub(crate) unsafe fn wide_len(p: *const i32, limit: usize) -> usize {
         // UNSAFE(slice) SAFETY: the function's contract.
         return unsafe { scan_unaligned(p, limit) };
     }
+    // Unit reads to the end of the 16-byte line holding `p` (1 to 4 units) cost less than the
+    // scanner's call on short text; the scanner then starts at an aligned line.
+    let line = 4usize.saturating_sub((p.addr() & 15) >> 2);
+    let mut i = 0usize;
+    while i < line {
+        if i == limit {
+            return limit;
+        }
+        // UNSAFE(slice) SAFETY: units 0..i were read as not zero and `i < limit`, so unit `i`
+        // is a unit of the string or its terminator (the contract); `p` is 4-byte aligned.
+        if unsafe { p.wrapping_add(i).read() } == 0 {
+            return i;
+        }
+        i = i.saturating_add(1);
+    }
+    if i == limit {
+        return limit;
+    }
+    let q = p.wrapping_add(line);
+    let rest = limit.saturating_sub(line);
     #[cfg(any(feature = "runtime", not(feature = "libresolv")))]
     let n = {
         crate::cpu::ready();
-        ffi::niji_machine_wcsnlen(p, limit)
+        ffi::niji_machine_wcsnlen(q, rest)
     };
     // The libresolv product has no use of wide text; its unit loop keeps it free of the scanner.
     #[cfg(all(feature = "libresolv", not(feature = "runtime")))]
-    // UNSAFE(slice) SAFETY: the function's contract.
-    let n = unsafe { scan(p, limit) };
-    if n > limit {
+    // UNSAFE(slice) SAFETY: the function's contract; `q`'s units before it were not zero.
+    let n = unsafe { scan(q, rest) };
+    if n > rest {
         scanner_fault();
     }
-    if n < limit {
+    if n < rest {
         // UNSAFE(slice) SAFETY: the scanner reported the zero unit at `n`: a unit of the string
-        // (the contract), and `p` is 4-byte aligned.
-        let u = unsafe { p.wrapping_add(n).read() };
+        // (the contract), and `q` is 4-byte aligned.
+        let u = unsafe { q.wrapping_add(n).read() };
         if u != 0 {
-            // UNSAFE(slice) SAFETY: unit `n < limit` was just read as not zero (the contract).
-            return unsafe { rescan_wide(p, limit, n) };
+            // UNSAFE(slice) SAFETY: unit `n < rest` was just read as not zero (the contract).
+            return line.saturating_add(unsafe { rescan_wide(q, rest, n) });
         }
     }
-    n
+    line.saturating_add(n)
 }
 
 /// `wide_len`'s rescan: `n` plus the units after it up to the first zero unit, within `limit`.
@@ -899,17 +919,22 @@ impl Scanned for i32 {
 
 /// C text read in place, forward on demand (TEXT-CURSOR, D-4.74): the engines'
 /// [`niji::text::Source`] over a C string of bytes or `wchar_t`. Nothing is measured first. The
-/// first read ends at the end of the aligned 64-byte group holding the start (the wide scanner
-/// reads that group whole, so it costs the same whatever follows); each later one asks for as
-/// many bytes again as are known (64 to 4096), so a whole pass costs about one scan of the text.
-/// Only units a scanner reported as before the terminator are shown, so nothing past the
-/// terminator's group is read.
+/// first [`HEAD`] units are read one at a time as an engine peeks at them (no window is lent
+/// there, so the engines go unit by unit), which costs a short text no more than the units it
+/// uses. Past them the scanner lends windows: the first ends at the end of the aligned 64-byte
+/// group holding the position, each later one asks for as many bytes again as are known (64 to
+/// 4096), so a whole pass costs about one scan of the text. Only units read as not the
+/// terminator are shown, so nothing past the terminator's group is read.
 pub struct ZText<'a, T> {
     p: *const T,
-    /// The units known not to be the terminator, from the start.
-    seen: &'a [T],
+    /// Units `0..known` were read as not the terminator.
+    known: usize,
     pos: usize,
+    /// Units below this are read one at a time as they are peeked at; 0 once the end is known.
+    head: usize,
+    /// The terminator is unit `known`.
     ended: bool,
+    text: core::marker::PhantomData<&'a [T]>,
 }
 
 /// The C string at `p` as a byte cursor; NULL is `EFAULT`. Nothing is read here.
@@ -923,7 +948,7 @@ pub unsafe fn byte_text<'a>(p: *const i8) -> KResult<ZText<'a, u8>> {
     if p.is_null() {
         return Err(Errno::EFAULT);
     }
-    Ok(ZText { p: p.cast(), seen: &[], pos: 0, ended: false })
+    Ok(ZText { p: p.cast(), known: 0, pos: 0, head: HEAD, ended: false, text: core::marker::PhantomData })
 }
 
 /// The wide string at `p` as a cursor; NULL is `EFAULT`. Nothing is read here.
@@ -936,55 +961,148 @@ pub unsafe fn wide_text<'a>(p: *const i32) -> KResult<ZText<'a, i32>> {
     if p.is_null() {
         return Err(Errno::EFAULT);
     }
-    Ok(ZText { p, seen: &[], pos: 0, ended: false })
+    Ok(ZText { p, known: 0, pos: 0, head: HEAD, ended: false, text: core::marker::PhantomData })
 }
 
+/// The units a [`ZText`] reads one at a time before its scanner lends windows: below this a
+/// unit read costs less than a share of the scanner's call (its set-up, the checked answer).
+pub const HEAD: usize = 8;
+
 impl<'a, T: Scanned> ZText<'a, T> {
-    /// Learn up to `limit` more units (`None`: the next window's size); `false` when none.
-    // UNSAFE(slice): the scanner reads on from the first unknown unit; the units it reports become part of the view.
+    /// Units `from..known` (none when `from` is past them).
+    // UNSAFE(slice): the units read as not the terminator become a view.
     #[allow(unsafe_code)]
+    #[inline(always)]
+    fn units(&self, from: usize) -> &'a [T] {
+        let from = from.min(self.known);
+        // UNSAFE(slice) SAFETY: units `0..known` at `p` were read as not the terminator, so
+        // they are readable and not written for `'a` (the constructor's contract).
+        unsafe { core::slice::from_raw_parts(self.p.wrapping_add(from), self.known.saturating_sub(from)) }
+    }
+
+    /// Unit `pos < known`.
+    // UNSAFE(slice): one unit already read as not the terminator.
+    #[allow(unsafe_code)]
+    #[inline(always)]
+    fn unit_at(&self, pos: usize) -> T {
+        // UNSAFE(slice) SAFETY: `pos < known` (the caller): units before it were read as not
+        // the terminator.
+        unsafe { read_unit(self.p, pos) }
+    }
+
+    /// Unit `known`, read on its own: `None` (and the end known) when it is the terminator.
+    // UNSAFE(slice): one unit of C text, after units read as not the terminator.
+    #[allow(unsafe_code)]
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // `known` counts units of one object: below isize::MAX
+    fn read_next(&mut self) -> Option<T> {
+        // UNSAFE(slice) SAFETY: units `0..known` were read as not the terminator.
+        let u = unsafe { read_unit(self.p, self.known) };
+        if u == T::ZERO {
+            self.ended = true;
+            self.head = 0;
+            return None;
+        }
+        self.known += 1;
+        Some(u)
+    }
+
+    /// Learn up to `limit` more units (`None`: the rest of the head, read unit by unit, or past
+    /// it the next window's size); `false` when none. The work is out of line on plain values,
+    /// so an engine's inlined loop keeps the cursor in registers.
+    #[inline(always)]
     fn learn(&mut self, limit: Option<usize>) -> bool {
         if self.ended {
             return false;
         }
-        let have = self.seen.len();
-        let unit = size_of::<T>();
-        let bytes = if have == 0 {
-            64usize.saturating_sub(self.p.addr() & 63)
-        } else {
-            have.saturating_mul(unit).checked_next_power_of_two().unwrap_or(4096).clamp(64, 4096)
-        };
-        let limit = limit.unwrap_or_else(|| bytes.checked_div(unit).unwrap_or(1).max(1));
-        // UNSAFE(slice) SAFETY: every unit before `have` was reported by a scanner as not the
-        // terminator, so `p + have` is a unit of the string or its terminator (the
-        // constructor's contract): non-NULL and readable; the scanner reads at most `limit`
-        // units from it.
-        let n = unsafe { T::len_at(self.p.wrapping_add(have), limit) };
-        if n < limit {
+        let have = self.known;
+        // UNSAFE(slice) SAFETY: units `0..known` were read as not the terminator.
+        #[allow(unsafe_code)]
+        let (known, ended) = unsafe { learn_at(self.p, have, self.head, limit) };
+        self.known = known;
+        if ended {
             self.ended = true;
+            self.head = 0;
         }
-        let total = have.saturating_add(n);
-        // UNSAFE(slice) SAFETY: `total` units at `p` were reported as not the terminator, so
-        // they are readable and not written for `'a` (the constructor's contract).
-        self.seen = unsafe { core::slice::from_raw_parts(self.p, total) };
-        n > 0
+        known > have
     }
 }
 
-/// The position moves only over units a scanner reported as before the terminator (`take` is
-/// clamped to them, `bump` is `take(1)`), so no engine can make the cursor read past the
-/// terminator's aligned group, whatever it does (EFFICIENT-BY-CONSTRUCTION pillar 1, point 3).
-impl<T: Scanned> niji::text::Source for ZText<'_, T> {
+/// Unit `i` of the text at `p`.
+///
+/// # Safety
+/// `p` is a [`ZText`]'s text and units `0..i` were read as not its terminator, so unit `i` is a
+/// unit of the string or its terminator (the constructor's contract).
+// UNSAFE(slice): one unit of C text, after units read as not the terminator.
+#[allow(unsafe_code)]
+#[inline(always)]
+unsafe fn read_unit<T: Scanned>(p: *const T, i: usize) -> T {
+    // UNSAFE(slice) SAFETY: the function's contract.
+    unsafe { p.wrapping_add(i).read_unaligned() }
+}
+
+/// [`ZText`]'s reads past the `have` units known: up to `limit` more units (`None`: to `head`
+/// one unit at a time, or past it the next window's size). The units known after, and whether
+/// the terminator follows them.
+///
+/// # Safety
+/// `p` is a [`ZText`]'s text and its units `0..have` were read as not its terminator.
+// UNSAFE(slice): the scanner reads on from the first unknown unit.
+#[allow(unsafe_code)]
+#[inline(never)]
+#[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+unsafe fn learn_at<T: Scanned>(p: *const T, have: usize, head: usize, limit: Option<usize>) -> (usize, bool) {
+    if limit.is_none() && have < head {
+        let mut n = have;
+        while n < head {
+            // UNSAFE(slice) SAFETY: units `0..n` were read as not the terminator (`have` by the
+            // caller, the rest here).
+            if unsafe { read_unit(p, n) } == T::ZERO {
+                return (n, true);
+            }
+            n += 1;
+        }
+        return (n, false);
+    }
+    let unit = size_of::<T>();
+    let bytes = if have * unit < 64 {
+        64 - (p.wrapping_add(have).addr() & 63)
+    } else {
+        (have * unit).checked_next_power_of_two().unwrap_or(4096).clamp(64, 4096)
+    };
+    let limit = limit.unwrap_or_else(|| (bytes / unit).max(1));
+    // UNSAFE(slice) SAFETY: units `0..have` were read as not the terminator, so `p + have` is a
+    // unit of the string or its terminator (the constructor's contract): non-NULL and readable;
+    // the scanner reads at most `limit` units from it.
+    let n = unsafe { T::len_at(p.wrapping_add(have), limit) };
+    (have.saturating_add(n), n < limit)
+}
+
+/// The position moves only over units read as before the terminator (`take` is clamped to them,
+/// `bump` is `take(1)`), so no engine can make the cursor read past the terminator's aligned
+/// group, whatever it does (EFFICIENT-BY-CONSTRUCTION pillar 1, point 3).
+impl<'a, T: Scanned> niji::text::Source for ZText<'a, T> {
     type Unit = T;
 
     #[inline]
     fn peek(&mut self) -> Option<u32> {
-        niji::text::Source::window(self).first().map(|&u| u.as_code())
+        if self.pos < self.known {
+            return Some(self.unit_at(self.pos).as_code());
+        }
+        if self.pos < self.head {
+            return self.read_next().map(|u| u.as_code());
+        }
+        if self.ended || !self.learn(None) {
+            return None;
+        }
+        Some(self.unit_at(self.pos).as_code())
     }
 
     #[inline]
     fn bump(&mut self) {
-        niji::text::Source::take(self, 1);
+        if self.pos < self.known {
+            self.pos = self.pos.wrapping_add(1);
+        }
     }
 
     #[inline]
@@ -992,24 +1110,38 @@ impl<T: Scanned> niji::text::Source for ZText<'_, T> {
         self.pos
     }
 
+    /// Within the head, only units already read (none at first): the engines then peek.
     #[inline]
     fn window(&mut self) -> &[T] {
-        if self.pos >= self.seen.len() {
+        if self.pos >= self.known && self.pos >= self.head && !self.ended {
             self.learn(None);
         }
-        self.seen.get(self.pos..).unwrap_or(&[])
+        self.units(self.pos)
     }
 
     #[inline]
     fn take(&mut self, n: usize) {
-        self.pos = self.pos.saturating_add(n).min(self.seen.len());
+        self.pos = self.pos.saturating_add(n).min(self.known);
+    }
+
+    /// Each digit is peeked at and taken in place: in the head one unit read per digit, past it
+    /// the scanner's windows.
+    #[inline]
+    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
+        let start = self.pos;
+        while let Some(d) = niji::num::parse::digit_of(niji::text::Source::peek(self), base) {
+            niji::num::parse::accumulate(mag, over, base, d);
+            // A unit was peeked at, so `pos < known`.
+            self.pos = self.pos.wrapping_add(1);
+        }
+        self.pos.saturating_sub(start)
     }
 }
 
-impl<T: Scanned> niji::text::Held for ZText<'_, T> {
+impl<'a, T: Scanned> niji::text::Held for ZText<'a, T> {
     #[inline]
     fn known(&self) -> &[T] {
-        self.seen.get(self.pos..).unwrap_or(&[])
+        self.units(self.pos)
     }
 
     #[inline]
@@ -1017,9 +1149,14 @@ impl<T: Scanned> niji::text::Held for ZText<'_, T> {
         self.learn(None)
     }
 
+    #[inline]
+    fn ended(&self) -> bool {
+        self.ended
+    }
+
     fn rest(&mut self) -> &[T] {
         self.learn(Some(usize::MAX));
-        self.seen.get(self.pos..).unwrap_or(&[])
+        self.units(self.pos)
     }
 }
 
