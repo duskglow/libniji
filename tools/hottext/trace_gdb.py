@@ -237,8 +237,10 @@ stage = tempfile.mkdtemp(prefix="niji-trace.", dir="/tmp")
 prog = os.path.join(stage, "p")
 shutil.copy(binp, prog)
 env = sorted((k[len("HOT_TEXT_ENV_"):], v) for k, v in os.environ.items() if k.startswith("HOT_TEXT_ENV_"))
+# `symbol-file` with no argument drops gdb's symbols of the program (addresses come from nm above): gdb reads them
+# again for every fork child it follows, 7.7 G user instructions per child of a release `page_faults fork`.
 for cmd in ["set confirm off", "set pagination off", "set breakpoint always-inserted on", "set startup-with-shell off",
-            "set disable-randomization on", "file " + prog, "set cwd /", "unset environment"] + \
+            "set disable-randomization on", "file " + prog, "symbol-file", "set cwd /", "unset environment"] + \
            ["set environment %s=%s" % kv for kv in env]:
     gdb.execute(cmd, to_string=True)
 # HOT_TEXT_FOLLOW_FORK=child (TIMING-COV-FORK-COW-FAULTS): trace the parent up to its first fork,
