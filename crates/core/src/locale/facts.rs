@@ -5,10 +5,10 @@
 //! - [`Numeric`]: `LC_NUMERIC`'s narrow strings, a [`Locale`] field that
 //!   [`Locale::with`](super::Locale::with) sets (LV-1), as `printf` and `strtod` read them on every
 //!   call straight from the locale.
-//! - [`Facts`]: everything else, kept with the locale's item [`Tables`](super::Tables) in a
-//!   [`Cell`] that the first reader fills, once per distinct locale (a racing second reader stores
-//!   the same words); the built-in locales' are constants (a test checks them against the
-//!   derivation). It is first-use data: `setlocale` derives nothing, and the start-up `"C"`
+//! - [`Facts`]: everything else, kept with the locale's item [`Tables`](super::Tables) ([`At`]):
+//!   an interned locale's in a [`Cell`] beside its tables that the first reader fills, once per
+//!   distinct locale (a racing second reader stores the same words); the built-in locales' are
+//!   constants in their read-only tables (a test checks them against the derivation). It is first-use data: `setlocale` derives nothing, and the start-up `"C"`
 //!   objects only point at it, so it adds nothing to the start-up text or written data.
 //!
 //! Readers outside the `niji` crate get these facts, never the raw items:
@@ -111,12 +111,6 @@ impl Cell {
         Cell { words: AtomicU64::new(0), bits: AtomicU32::new(0) }
     }
 
-    /// A cell holding `f`.
-    pub(super) const fn of(f: Facts) -> Cell {
-        let (words, bits) = pack(f);
-        Cell { words: AtomicU64::new(words), bits: AtomicU32::new(bits) }
-    }
-
     /// The facts of `l`, whose item tables hold this cell.
     #[inline]
     pub(super) fn get(&self, l: &Locale) -> Facts {
@@ -132,6 +126,33 @@ impl Cell {
         self.words.store(words, Relaxed);
         self.bits.store(bits, Release);
         f
+    }
+}
+
+/// Where a locale's [`Facts`] are: packed constants (the built-in tables stay read-only, as
+/// start-up reads them) or an interned locale's [`Cell`].
+#[derive(Clone, Copy, Debug)]
+pub enum At {
+    /// The words and bits of [`Cell`], filled.
+    Known(u64, u32),
+    /// A cell the first reader fills.
+    Cell(&'static Cell),
+}
+
+impl At {
+    /// Constant facts.
+    pub(super) const fn known(f: Facts) -> At {
+        let (words, bits) = pack(f);
+        At::Known(words, bits)
+    }
+
+    /// The facts of `l`, whose item tables hold this.
+    #[inline]
+    pub(super) fn get(self, l: &Locale) -> Facts {
+        match self {
+            At::Known(words, bits) => unpack(words, bits),
+            At::Cell(c) => c.get(l),
+        }
     }
 }
 
@@ -214,7 +235,7 @@ mod tests {
             Facts { wradix: Some(u32::MAX), wthousands: 0x202F, time: time(Some(Encoding::Latin1), false, true) },
             Facts { wradix: Some(0), wthousands: 0, time: time(Some(Encoding::Utf8), true, true) },
         ] {
-            assert_eq!(Cell::of(f).get(&Locale::C), f);
+            assert_eq!(At::known(f).get(&Locale::C), f);
         }
         let l = Locale::c_utf8(b"C.UTF-8");
         let cell = Cell::new();

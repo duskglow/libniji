@@ -434,7 +434,10 @@ impl LocaleView {
                     }
                 }
             }
-            locale.tables = Some(perm.value(Tables(cats, super::facts::Cell::new()))?);
+            // The facts' cell in the same allocation, the tables pointing at it.
+            let (cell, tables) = perm.value((super::facts::Cell::new(), Tables(cats, super::facts::At::known(super::facts::Facts::C))))?;
+            tables.1 = super::facts::At::Cell(cell);
+            locale.tables = Some(tables);
         }
         let cats = by_number(locale.tables.map_or([Tab::EMPTY; 12], |t| t.0));
         let names = TimeNames::of(cats.get(2).copied().unwrap_or(Tab::EMPTY)); // LC_TIME is C category 2

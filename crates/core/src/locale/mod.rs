@@ -137,9 +137,9 @@ pub struct Locale {
 }
 
 /// The item tables of a locale's twelve categories, by [`Cat::index`], and the facts derived
-/// from them, filled at their first read ([`facts::Cell`]).
+/// from them ([`facts::At`]).
 #[derive(Debug)]
-pub struct Tables(pub(crate) [Tab; 12], pub(crate) facts::Cell);
+pub struct Tables(pub(crate) [Tab; 12], pub(crate) facts::At);
 
 /// The built-in `"C"` locale's item tables.
 pub(crate) const C_CATS: [Tab; 12] = [
@@ -155,8 +155,8 @@ pub(crate) const C_UTF8_CATS: [Tab; 12] = [
     Tab::Packed(&builtin_items::C_UTF8_9), Tab::Packed(&builtin_items::C_UTF8_10), Tab::Packed(&builtin_items::C_UTF8_11), Tab::Packed(&builtin_items::C_UTF8_12),
 ];
 
-static C_SET: Tables = Tables(C_CATS, facts::Cell::of(facts::Facts::C));
-static C_UTF8_SET: Tables = Tables(C_UTF8_CATS, facts::Cell::of(facts::Facts::C_UTF8));
+static C_SET: Tables = Tables(C_CATS, facts::At::known(facts::Facts::C));
+static C_UTF8_SET: Tables = Tables(C_UTF8_CATS, facts::At::known(facts::Facts::C_UTF8));
 
 /// The index of the first NUL in `b` (`b.len()` if none): eight bytes at a time, as the names
 /// of `strftime` are a handful of bytes each (LV-4). The lowest flagged byte of the word test is
