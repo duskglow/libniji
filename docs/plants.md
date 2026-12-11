@@ -299,6 +299,29 @@ it replaces the block.
 List every WARN line in your hand-back. Exit codes: 0 all caught or equivalent; 1 a plant SURVIVED or a step failed;
 2 the products or a baseline command failed; 3 refused input.
 
+## Generated mutants: `cargo xtask mutants` (advice beside the plants)
+
+`cargo xtask mutants --dir <new RAM dir> [--base origin/next] [--diff <file>] [--shard k/n] [--timeout 600]
+[--warm <dir>|--cold] [--list]` runs cargo-mutants (the release pinned in `docs/toolchain.md`; another is refused) on
+the branch's diff of Rust library and xtask sources: `crates/<crate>/src/**.rs` and `xtask/src/**.rs`, not generated
+(no csys, tests, build scripts or generated files; each dropped file is named with why). In a work tree the diff is
+`git diff` against the merge base with `--base`; a synced role has no history, so pass the diff with `--diff`. Per
+crate, the tests are those the direct tier of `cargo xtask affected` selects for the crate's files, less those that
+read the products (cargo-mutants rebuilds the crate's tests, never the products): each left-out target is named. The
+mutants run `--in-place` in a copy made as the plants make theirs (the role's warm copy when free, else a cold copy in
+`--dir`), with the plants' `--timeout`.
+
+The MISSED and TIMEOUT mutants go to `<dir>/survivors.txt`, one per line with file:line and operator. Answer each in
+the hand-back: a new test, a plant, or `equivalent:<reason>`. **Survivors are advice, never a red**: the command exits
+0 when every crate ran, 2 when a baseline or cargo-mutants failed, 3 on refused input. Run it off the gate path: each
+mutant is a rebuild of the crate's tests (about 100 s for niji-rt, 200 s for xtask on keke), so a story's diff costs
+several times its plants job; `--list` counts the mutants in seconds, and `--shard k/n` splits a long run.
+
+The plants stay required: a product-level command (`cargo xtask so`, the conformance programs, the layout checks)
+and a data-flow mutation (a wrong offset, a stale row) have no cargo-mutants form. A plants file line whose mutation
+equals a generated mutant (same file, same line, same operator) may be dropped when `survivors.txt`'s run shows that
+mutant CAUGHT (its `mutants.out/caught.txt` under `--dir`); say which line and which run in the hand-back.
+
 ## Example
 
 ```

@@ -1,0 +1,9 @@
+id = "D-X.248"
+section = "x"
+status = "active"
+story = "MUTANTS-IN-DIFF-ADVISORY"
+date = "2026-12-11"
+tests = ["xtask/src/mutants/tests.rs::the_diff_filter_keeps_every_changed_rust_source_and_only_those", "xtask/src/mutants/tests.rs::the_report_lists_every_missed_and_timeout_mutant", "xtask/src/mutants/tests.rs::the_arguments_pass_the_timeout_shard_and_tests_through", "xtask/src/mutants/tests.rs::the_tests_are_the_direct_tiers_without_the_products"]
+body = '''
+**cargo-mutants 27.1.0 runs on a story's Rust diff as an advisory survivors report beside the plants, never as a gate** (MUTANTS-IN-DIFF-ADVISORY; decided locally, tooling only, no product code). `cargo xtask mutants` keeps the diff's `crates/<crate>/src/**.rs` and `xtask/src/**.rs` sections that are not generated, and per crate runs `cargo mutants --in-diff` `--in-place` in a copy made by the plants' copy functions (`plants/copies.rs`: the warm copy when free, else cold), with the tests the direct tier selects for the crate's files less those that read the products, and the plants' `--timeout 600`. It writes the MISSED and TIMEOUT mutants with file:line and operator to `survivors.txt` for the author to answer (a test, a plant, or `equivalent:<reason>`); survivors exit 0. Why beside and not instead: replaying UNWIND-EXIT-COST-2, only 1 of its 7 hand plants had an exact generated twin, cargo-mutants has no form for product-level commands or data-flow mutations, and each mutant is a rebuild of the crate's tests (about 100 s for niji-rt, 200 s for xtask), several times a plants job; it did find untested sites the plants missed. The release is pinned (docs/toolchain.md; another is refused) because the outcome files and operator names it reads are that release's. A plants line equal to a generated mutant (same file, line and operator) may be dropped once the report shows that mutant CAUGHT (docs/plants.md).
+'''

@@ -448,6 +448,105 @@ pub(crate) fn reaches_no_product(path: &str) -> Option<&'static str> {
     }
 }
 
+/// The tests `cargo xtask mutants` runs on the mutants of one crate: what the direct tier selects for the crate's
+/// changed files, without what reads the products (cargo-mutants rebuilds only the crate's tests, so a products test
+/// would see the unmutated products).
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct MutantTests {
+    pub(crate) krate: String,
+    pub(crate) files: Vec<String>,
+    /// The packages whose tests run (`--test-package`), the mutated crate first; empty when none of its selection runs.
+    pub(crate) packages: Vec<String>,
+    /// `cargo test` arguments after the packages: target flags, then `--` and libtest arguments when there are any.
+    pub(crate) args: Vec<String>,
+    /// What the direct tier selects or decides that does not run here, each with why.
+    pub(crate) left_out: Vec<String>,
+}
+
+/// [`MutantTests`] for each crate that holds some of `files` (paths under a crate's directory), in crate order, and
+/// the files of no crate.
+pub(crate) fn mutant_tests(root: &Path, files: &[String]) -> (Vec<MutantTests>, Vec<String>) {
+    let repo = Repo::load(root);
+    let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut stray = Vec::new();
+    for f in files {
+        match repo.crates.iter().filter(|c| f.starts_with(&format!("{}/", c.dir))).max_by_key(|c| c.dir.len()) {
+            Some(c) => by.entry(c.name.clone()).or_default().push(f.clone()),
+            None => stray.push(f.clone()),
+        }
+    }
+    let plans = by.into_iter().map(|(krate, files)| crate_mutant_tests(root, &repo, krate, files)).collect();
+    (plans, stray)
+}
+
+fn crate_mutant_tests(root: &Path, repo: &Repo, krate: String, files: Vec<String>) -> MutantTests {
+    let sel = select_tier(repo, &files, Tier::Direct);
+    let mut t = MutantTests { krate, files, ..MutantTests::default() };
+    for why in sel.full.iter().chain(&sel.train) {
+        t.left_out.push(format!("the FULL gate's part ({why}): only the direct tier's tests run here"));
+    }
+    if t.krate == "xtask" {
+        // xtask's tests are its own suite, split by what reads the products as the direct tier runs them.
+        let (beside, after, units) = xtask_test_split(root);
+        t.packages.push(t.krate.clone());
+        t.args = beside.get(3..).unwrap_or_default().to_vec();
+        if let Some(a) = after.get(3..).filter(|a| !a.is_empty()) {
+            t.left_out.push(format!("xtask {} (run the products)", a.join(" ")));
+        }
+        if let Some(u) = units.get(5..).filter(|u| !u.is_empty()) {
+            t.left_out.push(format!("xtask unit tests {} (read the products)", u.join(" ")));
+        }
+        return t;
+    }
+    let mut per: BTreeMap<&str, (Vec<&str>, bool)> = BTreeMap::new();
+    for (c, target) in sel.tests.keys() {
+        per.entry(c).or_default().0.push(target);
+    }
+    for c in sel.libs.keys() {
+        per.entry(c).or_default().1 = true;
+    }
+    // A FULL escalation selects no crate test of the direct tier's own: the crate's own suite stands in.
+    if !per.contains_key(t.krate.as_str()) && !sel.full.is_empty() {
+        let own: Vec<&str> = repo.targets.iter().filter(|x| x.krate == t.krate).map(|x| x.name.as_str()).collect();
+        let lib = repo.crates.iter().any(|c| c.name == t.krate);
+        per.insert(t.krate.as_str(), (own, lib));
+    }
+    let mut lib_flag = None;
+    let mut bins = Vec::new();
+    // The mutated crate first, then the others in name order.
+    let order: Vec<&str> = per.keys().copied().filter(|c| *c == t.krate).chain(per.keys().copied().filter(|c| *c != t.krate)).collect();
+    for c in order {
+        let (ts, lib) = &per[c];
+        if c == "xtask" {
+            t.left_out.push("xtask's tests (another suite; a crate change reaches them through the FULL gate)".into());
+            continue;
+        }
+        let (early, early_lib, late, late_lib) = first_pass_split(repo, root, c, ts, *lib);
+        for x in &late {
+            t.left_out.push(format!("{c}::{x} (runs the products)"));
+        }
+        if late_lib {
+            t.left_out.push(format!("{c} unit tests (its sources name the products)"));
+        }
+        if early.is_empty() && !early_lib {
+            continue;
+        }
+        t.packages.push(c.to_string());
+        if early_lib {
+            lib_flag.get_or_insert(unit_tests_flag(repo, c));
+        }
+        // An area binary runs whole: its module filter would also filter the other packages' tests.
+        bins.extend(crate::products_area::cargo_selection(c, &early).0);
+    }
+    if !t.packages.first().is_some_and(|p| *p == t.krate) {
+        t.packages.clear();
+        return t;
+    }
+    t.args.extend(lib_flag.map(str::to_string));
+    t.args.extend(bins);
+    t
+}
+
 /// Runs a selection: `run_selection`, or a recorder in the unit tests. The last argument is the run's number (1-based;
 /// above 1 only under `--repeat`, where a later run builds nothing).
 type Runner<'a> = dyn FnMut(&Path, &Repo, &Selection, bool, usize) -> Result<(), String> + 'a;
