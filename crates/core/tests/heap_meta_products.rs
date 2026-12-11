@@ -148,17 +148,18 @@ fn several_nodes_read_the_node_from_rseq() {
 /// HEAP-ADDRESS-SPACE libniji grew by 16448, 32836, 49220 and 67652 KiB (whole 16 MiB segment
 /// windows, a 16 MiB large-block table): every step but the first fails. malloc1: a new
 /// segment's first 16 slabs (4 MiB of address space, HEAP-ADDRESS-SPACE-5).
-/// refill and realloc: the measured level (Zen 1 build host) with the freed blocks of the two
-/// classes above reused before a new slab (D-3.34); without that reuse 39236 and 41288.
-const AS_STEPS: [(&str, u64, u64); 4] = [("malloc1", 132, 4420 + 256), ("alloc", 27984, 28996 + 256), ("refill", 29568, 32836), ("realloc", 28052, 34888)];
+/// refill and realloc: the measured level (Skylake-SP build host; the alloc level is the same on
+/// Zen 1) with the freed blocks of the two classes above reused before a new slab (D-3.34);
+/// without that reuse 39236 and 41288.
+const AS_STEPS: [(&str, u64, u64); 4] = [("malloc1", 132, 4420 + 256), ("alloc", 27984, 28996 + 256), ("refill", 29568, 31044), ("realloc", 28052, 33096)];
 /// RLIMIT_AS over the VmSize at start under which the whole program must still succeed, run
 /// with a fixed layout (`ADDR_NO_RANDOMIZE`; ruling #6566): the least the reference needs is
-/// 29568 KiB; libniji's measured need is 34888 (bisected to 4 KiB, Zen 1 build host, with the
+/// 29568 KiB; libniji's measured need is 33096 (bisected to 4 KiB, Skylake-SP build host, with the
 /// reuse of D-3.34; 41288 without it), and this is that need plus 8 KiB, as it was before. With
 /// randomisation the need depends on where the kernel places the heap's segments next to the
 /// other mappings (up to 2264 KiB more over 40 runs without that reuse), so a randomised check at
 /// one value would be intermittent.
-const AS_HEADROOM: u64 = 34896;
+const AS_HEADROOM: u64 = 33104;
 
 #[test]
 fn the_heap_keeps_address_space_near_its_use() {
@@ -202,8 +203,8 @@ fn the_heap_keeps_address_space_near_its_use() {
     // the same layout, the least headroom over start the steps succeed under (page-exact) against
     // the most address space the same steps hold without a limit. Start-up and the steps' real use
     // are in both and cancel; what is left is address space the heap needs under a limit and does
-    // not keep without one (a segment not placed, freed space not reused there). Measured (Zen 1
-    // build host): need 34888, held 34888. The allowance is the find walk's.
+    // not keep without one (a segment not placed, freed space not reused there). Measured (Skylake-SP
+    // build host): need 33096, held 33096. The allowance is the find walk's.
     let run = |arg: String| with_cpus(node, || with_fixed_layout(|| Command::new(&exe).arg(arg).env_clear().stdin(Stdio::null()).output().unwrap()));
     let o = run("-".into());
     assert!(o.status.success(), "{} - failed: {:?}", exe.display(), o.status);

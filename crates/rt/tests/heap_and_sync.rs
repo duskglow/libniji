@@ -1593,6 +1593,28 @@ fn freed_blocks_are_reused_before_a_new_slab() {
     for p in [big[3], big[50]] {
         assert_eq!(heap.free(&CSys, &pages, p), Ok(()), "a spilled block is freed into its own class");
     }
+
+    // The partial slab the spill makes current may be one `reuse_partial` listed, with nothing
+    // written free: the spill goes on to the class's next partial slab, and does not give up
+    // (and clear the hint) while freed blocks are left above (issue #21's refill step).
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    // Class 2048 (128 blocks a slab): A and C full, B current with its first word full.
+    let s: Vec<usize> = (0..320).map(|_| heap.alloc(&CSys, &pages, 2048, ALIGN).unwrap().addr).collect();
+    let (a, c, b) = (&s[..128], &s[128..256], &s[256..]);
+    assert_eq!((a[127] - a[0], c[127] - c[0], b[63] - b[0]), (127 * 2048, 127 * 2048, 63 * 2048), "slabs of 128 blocks");
+    for &p in c[..64].iter().chain(&a[..64]) {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    // B's next word would open: A takes its place (`reuse_partial`) and B is listed ahead of C.
+    for i in 0..64 {
+        let x = heap.alloc(&CSys, &pages, 2048, ALIGN).unwrap();
+        assert!(a.contains(&x.addr), "2048 B #{i}: A's freed blocks first");
+    }
+    for i in 0..3 {
+        let x = heap.alloc(&CSys, &pages, 1792, ALIGN).unwrap();
+        assert!(x.usable == 2048 && c.contains(&x.addr), "1792 B #{i}: B lists nothing written free; C's freed 2048-byte block serves it, got {x:?}");
+    }
 }
 
 #[test]

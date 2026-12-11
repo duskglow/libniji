@@ -1686,7 +1686,8 @@ impl Heap {
     /// instead, if its size is a multiple of `align` (D-3.34). Only a class with a partial slab
     /// gives (freed space past its current slab), so a class whose current slab merely churns
     /// never keeps `c` on this path. Taken from that class's current slab, else from its partial
-    /// slab made current there; never from words not yet opened.
+    /// slab made current there; never from words not yet opened. `None` only when neither class
+    /// has a written free block on these terms: the caller then clears the hint.
     #[cold]
     #[inline(never)]
     fn spill<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Block> {
@@ -1694,27 +1695,31 @@ impl Heap {
             if size & (align.max(ALIGN) - 1) != 0 {
                 continue;
             }
-            let Some(p) = (k.class(d, K_PARTIAL) & LINK_MASK).checked_sub(1) else { continue };
-            if k.class(d, K_CUR) != 0
-                && let Some(b) = Self::take_current(pages, k, d)
-            {
-                return Some(b);
-            }
-            match k.class(d, K_CUR).checked_sub(1) {
-                // Words still to open: the partial slab only on `reuse_partial`'s terms.
-                Some(s) if uz(k.class(d, K_END)) < blocks(d).div_ceil(64) => {
-                    if !self.reuse_partial(pages, k, d, s) {
-                        continue;
+            // The listed slab made current may be one `reuse_partial` listed, with nothing written
+            // free: a second pass then switches it, by `reuse_partial`, for the next partial slab.
+            for _ in 0..2 {
+                let Some(p) = (k.class(d, K_PARTIAL) & LINK_MASK).checked_sub(1) else { break };
+                if k.class(d, K_CUR) != 0
+                    && let Some(b) = Self::take_current(pages, k, d)
+                {
+                    return Some(b);
+                }
+                match k.class(d, K_CUR).checked_sub(1) {
+                    // Words still to open: the partial slab only on `reuse_partial`'s terms.
+                    Some(s) if uz(k.class(d, K_END)) < blocks(d).div_ceil(64) => {
+                        if !self.reuse_partial(pages, k, d, s) {
+                            break;
+                        }
+                    }
+                    _ => {
+                        self.retire_current(pages, k, d);
+                        self.unlist(pages, k, d, p);
+                        self.make_current(pages, k, d, p);
                     }
                 }
-                _ => {
-                    self.retire_current(pages, k, d);
-                    self.unlist(pages, k, d, p);
-                    self.make_current(pages, k, d, p);
+                if let Some(b) = Self::take_current(pages, k, d) {
+                    return Some(b);
                 }
-            }
-            if let Some(b) = Self::take_current(pages, k, d) {
-                return Some(b);
             }
         }
         None
