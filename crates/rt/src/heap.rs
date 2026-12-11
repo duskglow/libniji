@@ -1609,23 +1609,89 @@ impl Heap {
         uz(pages.words(base, 1)[0].load(Acquire)).saturating_sub(1)
     }
 
-    /// Allocate a block of class `c` from cache `k`.
-    fn alloc_small<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<Block> {
+    /// Allocate a block of class `c`, aligned to `align`, from cache `k`.
+    fn alloc_small<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Block> {
         loop {
-            if k.class(c, K_CUR) != 0 {
-                let local = pages.words(uz(k.class(c, K_REC)), BITMAP_WORDS);
-                // The lowest free block wins, so the slab stays compact (D-3.16).
-                if let Some((j, v)) = k.free_word(c, local) {
-                    let b = (!v).trailing_zeros();
-                    local[j].store(v | (1u64 << b), Relaxed);
-                    k.set_class(c, K_HINT, w64(j));
-                    let i = j * 64 + uz(u64::from(b));
-                    k.set(slab_hint(uz(k.class(c, K_BASE))), k.class(c, K_BASE) | w64(c));
-                    return Some(Block { addr: uz(k.class(c, K_BASE)) + i * CLASSES[c], usable: CLASSES[c], zeroed: false });
+            if k.class(c, K_CUR) != 0
+                && let Some(b) = Self::take_current(pages, k, c)
+            {
+                return Some(b);
+            }
+            if let Some(b) = self.refill(sys, pages, k, c, align)? {
+                return Some(b);
+            }
+        }
+    }
+
+    /// The lowest free block below the touched frontier of the current slab of class `c`
+    /// (present), or `None`: it is full there.
+    #[inline(always)]
+    fn take_current<P: Pages>(pages: &P, k: &Cache<'_>, c: usize) -> Option<Block> {
+        let local = pages.words(uz(k.class(c, K_REC)), BITMAP_WORDS);
+        // The lowest free block wins, so the slab stays compact (D-3.16).
+        let (j, v) = k.free_word(c, local)?;
+        let b = (!v).trailing_zeros();
+        local[j].store(v | (1u64 << b), Relaxed);
+        k.set_class(c, K_HINT, w64(j));
+        let i = j * 64 + uz(u64::from(b));
+        k.set(slab_hint(uz(k.class(c, K_BASE))), k.class(c, K_BASE) | w64(c));
+        Some(Block { addr: uz(k.class(c, K_BASE)) + i * CLASSES[c], usable: CLASSES[c], zeroed: false })
+    }
+
+    /// The current slab of class `c`, if any, stops being current, with every block counted in
+    /// its use count (some may be pending remote frees, which stay counted there until
+    /// collected); a free will list it again.
+    #[inline(always)]
+    fn retire_current<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize) {
+        if k.class(c, K_CUR) != 0 {
+            let r = self.record(pages, k.class(c, K_CUR) - 1);
+            r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
+        }
+        for h in C_SLABS..C_SLABS + SLAB_HINTS {
+            if k.get(h) != 0 && k.get(h) & (SLAB64 - 1) == w64(c) {
+                k.set(h, 0);
+            }
+        }
+        k.set_class(c, K_CUR, 0);
+    }
+
+    /// [`Heap::refill`] of class `c` found no slab of the class with a free block and would take
+    /// a new one: a written free block of one of the two classes above serves the request
+    /// instead, if its size is a multiple of `align` (D-3.34). Only a class with a partial slab
+    /// gives (freed space past its current slab), so a class whose current slab merely churns
+    /// never keeps `c` on this path. Taken from that class's current slab, else from its partial
+    /// slab made current there; never from words not yet opened. Cold and apart from `refill`.
+    #[cold]
+    #[inline(never)]
+    fn spill<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Block> {
+        for d in c + 1..NCLASSES.min(c + 3) {
+            if CLASSES[d] & (align.max(ALIGN) - 1) != 0 {
+                continue;
+            }
+            let Some(p) = k.class(d, K_PARTIAL).checked_sub(1) else { continue };
+            if k.class(d, K_CUR) != 0
+                && let Some(b) = Self::take_current(pages, k, d)
+            {
+                return Some(b);
+            }
+            match k.class(d, K_CUR).checked_sub(1) {
+                // Words still to open: the partial slab only on `reuse_partial`'s terms.
+                Some(s) if uz(k.class(d, K_END)) < blocks(d).div_ceil(64) => {
+                    if !self.reuse_partial(pages, k, d, s) {
+                        continue;
+                    }
+                }
+                _ => {
+                    self.retire_current(pages, k, d);
+                    self.unlist(pages, k, d, p);
+                    self.make_current(pages, k, d, p);
                 }
             }
-            self.refill(sys, pages, k, c)?;
+            if let Some(b) = Self::take_current(pages, k, d) {
+                return Some(b);
+            }
         }
+        None
     }
 
     /// [`Heap::refill`] found no free block below the touched frontier of slab `s`, the current
@@ -1682,36 +1748,28 @@ impl Heap {
     /// The current slab of class `c` is full (or absent): make another current. Pending
     /// slabs first, then the cache's partial slabs, then an empty slab from the shard. A
     /// current slab full only up to its touched frontier opens its next word instead, or makes
-    /// way for a partial slab ([`Heap::reuse_partial`]).
+    /// way for a partial slab ([`Heap::reuse_partial`]). Before a new slab, a freed block of a
+    /// class above may serve the request ([`Heap::spill`]): `Some(Some(block))`. `None`: no memory.
     #[cold]
-    fn refill<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<()> {
+    fn refill<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Option<Block>> {
         // Full only up to its touched frontier (HEAP-GROWTH-IN-PLACE): the class's partial slab
         // when it has a word of written free blocks, else the current slab's next word.
         if let Some(s) = k.class(c, K_CUR).checked_sub(1) {
             let end = uz(k.class(c, K_END));
             if end < blocks(c).div_ceil(64) {
                 self.grow_in_place(pages, k, c, s, end);
-                return Some(());
+                return Some(None);
             }
         }
-        // A full current slab simply stops being current, with every block counted in its use
-        // count (some may be pending remote frees, which stay counted there until collected); a
-        // free will list it again.
-        if k.class(c, K_CUR) != 0 {
-            let r = self.record(pages, k.class(c, K_CUR) - 1);
-            r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
-        }
-        for h in C_SLABS..C_SLABS + SLAB_HINTS {
-            if k.get(h) != 0 && k.get(h) & (SLAB64 - 1) == w64(c) {
-                k.set(h, 0);
-            }
-        }
-        k.set_class(c, K_CUR, 0);
+        self.retire_current(pages, k, c);
         self.collect(sys, pages, k);
         if let Some(s) = k.class(c, K_PARTIAL).checked_sub(1) {
             self.unlist(pages, k, c, s);
             self.make_current(pages, k, c, s);
-            return Some(());
+            return Some(None);
+        }
+        if let Some(b) = self.spill(pages, k, c, align) {
+            return Some(Some(b));
         }
         let shard = self.shard_of(pages);
         let s = {
@@ -1723,7 +1781,7 @@ impl Heap {
         };
         self.adopt(pages, k, c, s);
         self.make_current(pages, k, c, s);
-        Some(())
+        Some(None)
     }
 
     /// Collect the remote frees of every pending slab of cache `k`.
@@ -2139,7 +2197,7 @@ impl Heap {
         match class_for(size, align) {
             Some(c) => {
                 let k = self.cache(sys, pages);
-                if let Some(b) = k.as_ref().and_then(|k| self.alloc_small(sys, pages, k, c)) {
+                if let Some(b) = k.as_ref().and_then(|k| self.alloc_small(sys, pages, k, c, align)) {
                     return Some(b);
                 }
                 // No slab (a segment does not fit, as under a small address-space limit, T14):

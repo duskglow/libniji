@@ -1562,6 +1562,37 @@ fn freed_blocks_are_reused_before_a_new_slab() {
     let mut want = [here.as_slice(), remote.as_slice()].concat();
     want.sort_unstable();
     assert_eq!(got, want, "the freed blocks come back before a new slab's");
+
+    // A class with no slab of its own takes a freed block of one of the two classes above, from
+    // a class with a partial slab, before a new slab (D-3.34; GitHub issue #21's refill step).
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    // Class 6144: two full slabs of 42 blocks; one freed in each, so the first is partial.
+    let big: Vec<usize> = (0..84).map(|_| heap.alloc(&CSys, &pages, 6144, ALIGN).unwrap().addr).collect();
+    for &p in &[big[3], big[50]] {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    // Class 8192: one slab, its current, with a freed block and no partial slab.
+    let x: Vec<usize> = (0..2).map(|_| heap.alloc(&CSys, &pages, 8192, ALIGN).unwrap().addr).collect();
+    heap.free(&CSys, &pages, x[0]).unwrap();
+    let own = |size: usize, align: usize, why: &str| {
+        let b = heap.alloc(&CSys, &pages, size, align).unwrap();
+        assert_eq!(b.usable, size, "{size} B (align {align}): {why}");
+        assert!(!big.contains(&b.addr) && b.addr != x[0], "{size} B: {why}");
+    };
+    own(3584, ALIGN, "class 6144 is three classes above: not offered");
+    own(4096, 4096, "a 6144-byte block is not 4096-aligned: not offered");
+    own(7168, ALIGN, "class 8192 has no partial slab: its current slab's free block stays its own");
+    // Class 5120: the current slab's freed block, then the partial slab's, then a slab of its own.
+    for want in [big[50], big[3]] {
+        let b = heap.alloc(&CSys, &pages, 5120, ALIGN).unwrap();
+        assert_eq!((b.addr, b.usable), (want, 6144), "a freed 6144-byte block serves 5120 bytes");
+        assert_eq!(heap.usable(&CSys, &pages, b.addr), Ok(6144), "the usable size is the block's class");
+    }
+    own(5120, ALIGN, "class 6144 has no freed block left: a slab of its own");
+    for p in [big[3], big[50]] {
+        assert_eq!(heap.free(&CSys, &pages, p), Ok(()), "a spilled block is freed into its own class");
+    }
 }
 
 #[test]
