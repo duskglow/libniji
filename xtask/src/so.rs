@@ -1933,7 +1933,7 @@ fn static_unwinder_member(root: &Path, archive: &Path, work: &Path) -> Result<()
 const REALLOC_SRC: &str = "csys/src/machine/realloc.S";
 const REALLOC_MEMBER: &str = "niji-realloc.o";
 /// The absolute symbol [`REALLOC_MEMBER`] defines and libc.so.6's link defines too: the routing word's
-/// initial value (crates/boundary/src/heap.rs `REALLOC_OWN`).
+/// initial value as its address (crates/boundary/src/caller_alloc.rs `REALLOC_OWN_ADDR`).
 pub const REALLOC_OWN_NAME: &str = "__niji_realloc_own";
 /// Its value, the closed state: heap.rs `REALLOC_OWN_VALUE` (`RESERVE_OPEN + 1`), which
 /// `realloc_own_value_matches_the_heap` keeps equal to this.
