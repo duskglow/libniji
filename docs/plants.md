@@ -315,7 +315,7 @@ The MISSED and TIMEOUT mutants go to `<dir>/survivors.txt`, one per line with fi
 the hand-back: a new test, a plant, or `equivalent:<reason>`. **Survivors are advice, never a red**: the command exits
 0 when every crate ran, 2 when a baseline or cargo-mutants failed, 3 on refused input. Run it off the gate path: each
 mutant is a rebuild of the crate's tests (about 100 s for niji-rt, 200 s for xtask on a Zen 1 build host), so a story's diff costs
-several times its plants job; `--list` counts the mutants in seconds, and `--shard k/n` splits a long run.
+several times its plants job. `--list` counts the mutants in 2 to 32 s. By default the whole diff runs as one shard: over the last 20 landed stories (measured with `--list`), 9 diffs had no mutant, the median was 3.5 and 15 of 20 had 40 or fewer (the others 66, 85, 182, 478, and 5,385 for a file move). Above about 30 mutants pass `--shard k/n` with n = ceil(mutants / 30), about an hour a shard, and run the shards as separate jobs (each takes the warm copy of its own number).
 
 The plants stay required: a product-level command (`cargo xtask so`, the conformance programs, the layout checks)
 and a data-flow mutation (a wrong offset, a stale row) have no cargo-mutants form. A plants file line whose mutation
