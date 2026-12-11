@@ -18,3 +18,14 @@ c-const-return | xtask/src/health/scan.rs | lit:text.trim_start().starts_with("t
 option-refusal | xtask/src/health.rs | lit:        return Err("health: --list takes no other option, --check only --tsv".into()); ==>         return Ok(()); | cargo test -p xtask --bin xtask -- health:: | msg:list_and_check_refuse_the_outputs_they_would_skip \.\.\. FAILED
 # Numbers a token of their own again: a literal and a named constant no longer match.
 constants-as-names | xtask/src/health/copies.rs | perl:s/(if num \{\s*)"I"/$1"N"/ | cargo test -p xtask --bin xtask -- health:: | msg:renamed_copy_is_12_shared_lines_and_a_repeated_table_row_is_not \.\.\. FAILED
+# cargo xtask plants results (10 plants: 10 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# field-attr: CAUGHT, caught by xtask health::tests::cfg_test_on_a_field_marks_no_item
+# cfg-all: CAUGHT, caught by xtask health::tests::cfg_all_test_is_test_code_and_cfg_not_or_any_test_is_not
+# cfg-test-attr: CAUGHT, caught by xtask health::tests::cfg_all_test_is_test_code_and_cfg_not_or_any_test_is_not
+# declared-mod: CAUGHT, caught by xtask health::tests::cfg_test_module_with_attributes_is_test_code
+# exact-window-8: CAUGHT, caught by xtask health::tests::exact_copy_is_8_shared_lines
+# renamed-window-12: CAUGHT, caught by xtask health::tests::renamed_copy_is_12_shared_lines_and_a_repeated_table_row_is_not
+# repeated-skip: CAUGHT, caught by xtask health::tests::renamed_copy_is_12_shared_lines_and_a_repeated_table_row_is_not
+# c-const-return: CAUGHT, caught by xtask health::tests::c_functions_with_const_or_struct_return_types_are_measured
+# option-refusal: CAUGHT, caught by xtask health::tests::list_and_check_refuse_the_outputs_they_would_skip
+# constants-as-names: CAUGHT, caught by xtask health::tests::renamed_copy_is_12_shared_lines_and_a_repeated_table_row_is_not
