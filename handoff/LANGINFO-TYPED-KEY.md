@@ -45,24 +45,37 @@ number over `Category::bytes()`, for its tests that compare its output with the 
 (`tests/reference.rs`, `tests/prog.rs`; call sites unchanged: rustc takes the trait method when the inherent one is
 not accessible). An independent oracle of the file format; the library route stays closed.
 
-## State at refresh (first session, 94 calls)
 
-Head `5ef6a0d9c` pushed. Role shiki:~/w/sh5 synced to it. Jobs started on that head (shiki):
-`langinfo-typed-key-precheck3` (kind test), `langinfo-typed-key-gate3`, `langinfo-typed-key-plants3`
-(`--dir /mnt/zram/claude/LANGINFO-TYPED-KEY/plants-3`), `langinfo-typed-key-counts3`.
-Baseline: `langinfo-typed-key-counts-base` (kind baseline, merge base 9c7cc445d, clean, rc 0); its table is
-saved at shiki `~/work/LANGINFO-TYPED-KEY/base-counters.tsv` (the run`s own copy is overwritten by later runs).
-SUPERSEDED (for the hand-back): `langinfo-typed-key-precheck` (red: legacy named `locale::Tab`),
-`langinfo-typed-key-gate`/`-plants`/`-counts` (killed, older head), `langinfo-typed-key-precheck2` (red: localedef
-tests used `Category::item`), `langinfo-typed-key-gate2`/`-plants2`/`-counts2` (killed, older head).
+Second session: `Locale::langinfo_in(cat, key)` / `langinfo_string_in(cat, key)`: a read in a category the caller
+names (a constant there, so no category decode per item; a key of another category reads as no item). `lctime::Time`
+uses them: counts4 had shown strftime_c +7.9 and strptime_iso +19.9 instructions from the per-item decode. memo-sites
+matches the two new names as raw-item reads (`xtask/src/memos.rs`; the lctime rows renamed). Test
+`locale::tests::one_category_reads_take_only_their_keys`; plant `in-category-unguarded`.
+
+## Jobs (shiki, role sh5)
+
+Final head: see the report. Baseline `langinfo-typed-key-counts-base` (kind baseline, merge base 9c7cc445d; table
+kept at shiki `~/work/LANGINFO-TYPED-KEY/base-counters.tsv`). Final: `langinfo-typed-key-precheck5`,
+`-plants5`, `-counts5`, `-gate6`. Superseded: precheck/2/3 (red: compile errors in test code, fixed in
+5ff168eb6), precheck4 (red: short labels only), gate/2/3/5, plants/2/3/4, counts/2/3/4 (older heads), gate4
+(red: counts4 relinked target/niji while the gate tested; run the gate and counts one after the other in a role).
+
+## Counts (counts5, head d55c7ec37, vs the merge-base baseline; instructions per call)
+
+51 cbench_locale/cbench_time rows: 19 better, 25 equal, 7 worse. strptime_iso 1328.6 -> 1353.3 (+24.7, +1.9%):
+BAR NOT MET. strftime_c 1074.1 -> 1076.0 (+1.9; +7.9 before langinfo_in). Five rows +0.1 (strcasecmp_c_16/_256,
+towctrans_tolower_utf8, iswalpha_utf8, localtime_r_posix_rule: paths this change does not touch). nl_langinfo,
+nl_langinfo_l, localeconv, strftime_iso, strftime_names_en_us equal or better. Tables: shiki
+~/work/LANGINFO-TYPED-KEY/base-counters.tsv and head5-counters.tsv.
+
+strptime_iso cause not found: langinfo_in made it worse (+19.9 -> +24.7) while it helped strftime_c, so it is not
+the per-item category decode. The only parse.rs change is the month-name path (month(&b, m)), which an ISO format
+should not reach. Candidates: inlining or layout of time/parse.rs and time/fast.rs around Time (now holds &Locale
+and calls through Key), or the Time::format(Key, Option<Key>) reads. Measure with
+`cargo xtask bench --compare --counters cbench_time` alone (about 15 min) and a perf annotate of strptime_iso.
 
 ## Next step
 
-1. `ssh shiki ~/bin/jobwait langinfo-typed-key-precheck3 langinfo-typed-key-gate3 langinfo-typed-key-plants3 langinfo-typed-key-counts3`
-   (repeat on exit 3). Fix any red, commit, push, rerun the affected jobs.
-2. Counts: compare shiki `~/work/LANGINFO-TYPED-KEY/base-counters.tsv` with `~/w/sh5/target/niji/bench/counters.tsv`
-   (columns niji_instr, spread) for every cbench_locale and cbench_time row. Bar: no row worse. Paths touched per
-   call: `nl_langinfo` (table, decode, slow), strftime/strptime `Time` view reads, strfmon `Conventions::of`.
-3. Write `handoff/reports/LANGINFO-TYPED-KEY.json`, push, `ops handback-check LANGINFO-TYPED-KEY --head <sha> --jobs
-   "<labels>"`, hand back with JOBS: shiki:langinfo-typed-key-gate3, shiki:langinfo-typed-key-plants3,
-   shiki:langinfo-typed-key-counts3 (and the baseline).
+1. gate6 result (started 20:37 on d55c7ec37; superseded gate5 was killed for the sync).
+2. Find and remove the strptime_iso +24.7, then rerun counts, plants and gate one after the other (gate and counts
+   NOT at the same time in one role: counts relinks target/niji).
