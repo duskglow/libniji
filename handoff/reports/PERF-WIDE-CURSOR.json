@@ -19,7 +19,7 @@
   ],
   "rulings": [],
   "informational": [
-    "ngettext_found 652.2 -> 675.2 instr (+3.5%) in it2 vs base on code this branch does not touch (glibc 659.8 steady; leg 1's it1 651.6); counts2 repeats it",
+    "ngettext_found 652.2 -> 675.2 instr (+3.5%) in it2 vs base on code this branch does not touch (glibc 659.8 steady; leg 1's it1 651.6); counts3 repeats it",
     "memcpy_64k +15% and memset_64k +18% in it2: glibc's own counts of the same rows swing 59.0/75.5/67.5 and 32.9/56.6/37.2 across runs (rep-string instruction counts), so noise",
     "perf-wide-cursor-counts (rc 1) failed because the gate in the same role rebuilt target/niji while waste-counts linked tailcost.c (libc.a missing); counts3 runs after gate3 in one chained job",
     "Leg 1 added one sentence on compare to the D-4.74 record body (describes current code); this leg's addition is a new record D-4.76 amending D-4.74",
