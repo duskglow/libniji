@@ -44,10 +44,18 @@ with `--base origin/task/text-cursor-7`). Pillar 2 of docs/plans/EFFICIENT-BY-CO
 - Files compiled only under a test or self-test `mod` cfg (`boundary/src/selftest.rs`, `core/src/num/glibc_diff.rs`).
   The scan does not follow the `mod` declaration, so these files are scanned and their tier names hold Legacy rows.
 
-## Jobs (mei, head in the report)
-precheck GREEN (static, clippy, msrv). `ebc-one-engine-lint-gate` (direct tier), `ebc-one-engine-lint-plants` (8
-plants: the three enforcement cases from the brief and five on the lint's own logic). This is not a product change:
-no code path or export changed, so no counts are needed.
+## Jobs (mei, code head a6c61e9e3)
+- precheck: GREEN (static, clippy, msrv).
+- `ebc-one-engine-lint-gate-2`: rc 0, direct tier. FULL is the train's, because main.rs declares the new module.
+- `ebc-one-engine-lint-plants-2`: 8 of 8 CAUGHT (this file's `-plants.txt`). Three plants are the brief's enforcement
+  cases: the boundary loop and the core `parse_u32_short` are both caught by `cargo xtask purity`, and the boundary
+  `use` of `read_integer` fails with `error[E0603]: function `read_integer` is private`. The other five test the
+  lint's own logic.
+- Superseded: `-gate` and `-plants` (42636f6c5). That gate hit the guard
+  `affected::tests::tool_modules_stay_off_the_product_path`, which led to engine_lint being registered as an audit
+  module and to its kind names moving into waste.rs. That plants run caught 8 of 8.
+
+There is no product change: no code path or export changed, so no counts are needed.
 
 ## Next step
 None for this story. Adopters remove rows: PERF-NUM-PARSE-CURSOR (`parse_i64_short`; lower `LEGACY_ROWS`), and later

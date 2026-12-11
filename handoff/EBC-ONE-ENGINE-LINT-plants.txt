@@ -6,3 +6,12 @@ nested-fn-loop-counted | xtask/src/engine_lint.rs | lit:n.body.0 > d.body.0 && n
 legacy-ceiling-loose | xtask/src/engine_lint.rs | lit:if n > *ceiling { ==> if n > *ceiling + 1 { | cargo test -p xtask --bin xtask engine_lint::tests::legacy_rows_may_only_fall | msg:legacy_rows_may_only_fall.*(FAILED|panicked)
 two-phase-outside-libm | xtask/src/engine_lint.rs | lit:r.reader == TIER_NAME && r.file.starts_with(LIBM) ==> r.reader == TIER_NAME | cargo test -p xtask --bin xtask engine_lint::tests::rows_match_hits_and_reasons_come_from_the_vocabulary | msg:rows_match_hits_and_reasons_come_from_the_vocabulary.*(FAILED|panicked)
 engine-rows-as-reader-rows | xtask/src/waste.rs | lit:!ENGINE_KINDS.contains(&r.reader.as_str())).collect(); ==> true).collect(); | cargo xtask measure-sites | msg:names a call the tree no longer has
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# boundary-text-loop: CAUGHT, caught by no test the log names
+# core-tier-name: CAUGHT, caught by no test the log names
+# boundary-calls-grammar-helper: CAUGHT, caught by the build (the mutant does not compile)
+# hrtb-for-is-a-loop: CAUGHT, caught by xtask engine_lint::tests::the_scan_finds_text_loops_and_tier_names
+# nested-fn-loop-counted: CAUGHT, caught by xtask engine_lint::tests::the_scan_finds_text_loops_and_tier_names
+# legacy-ceiling-loose: CAUGHT, caught by xtask engine_lint::tests::legacy_rows_may_only_fall
+# two-phase-outside-libm: CAUGHT, caught by xtask engine_lint::tests::rows_match_hits_and_reasons_come_from_the_vocabulary
+# engine-rows-as-reader-rows: CAUGHT, caught by no test the log names
