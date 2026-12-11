@@ -715,7 +715,7 @@ mod tests {
         assert!(p.bins.len() <= MAX_BINS);
         // D-X.242: a static link takes only the sections it reaches, so a bin's aligned first member is one a traced
         // mode runs, ahead of an earlier-listed member no mode runs (which a section-granular link may leave out).
-        let items = [item("h0", 0x100, 1, 0, &["true"]), item("u1", 0x100, 64, 1, &[]), item("a2", 0x8000, 64, 2, &["a"])];
+        let items = [item("h0", 0xe000, 1, 0, &["true"]), item("u1", 0x4000, 64, 1, &[]), item("a2", 0x8000, 64, 2, &["a"])];
         let p = plan(&items, &[]);
         let bin = p.bins.iter().find(|b| b.members.contains(&2)).expect("a2 in a bin");
         assert_eq!(bin.members, [2, 1], "{:?}", names(&p, &items));
