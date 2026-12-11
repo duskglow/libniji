@@ -1,6 +1,6 @@
 # ATTR-PROBE-WUR-2 plants (cargo xtask plants, docs/plants.md format).
-# strncpy's fortify wrapper calls __strncpy_chk instead of returning GCC's checking builtin: a literal-argument call
+# strncpy's fortify wrapper passes n + 1 to GCC's checking builtin (an off-by-one): a literal-argument call
 # loses the compiler's -Wstringop-truncation, which only the ob line (builtins on, literal arguments) sees.
-fortify-strncpy-chk | headers/fortify.tsv | perl:s/^(strncpy\t)builtin\t__builtin___strncpy_chk \((\$0, \$1, \$2, \$S0)\)\t-/$1chk\t$2\t\$2 <= \$S0/m | cargo test -p xtask --bin xtask diagnostic_attributes_match_the_reference | msg:line [0-9]+ strncpy ob: reference
+fortify-strncpy-n1 | headers/fortify.tsv | perl:s/(__builtin___strncpy_chk \(\$0, \$1, \$2)(, \$S0\))/$1 + 1$2/ | cargo test -p xtask --bin xtask diagnostic_attributes_match_the_reference | msg:line [0-9]+ strncpy ob: reference
 # A column run that names wur skips the _FORTIFY_SOURCE-off rerun: every fortify row comes out 1.
 probe-wur-off-skipped | spec/tools/attr_probe.py | lit:if kinds is None or "wur" in want else None]) ==> if kinds is None else None]) | cargo test -p xtask --bin xtask nonnull_pure_wur_and_deprecated_columns_are_the_probes | msg:nonnull_pure_wur_and_deprecated_columns_are_the_probes.*FAILED|columns differ from the probe
