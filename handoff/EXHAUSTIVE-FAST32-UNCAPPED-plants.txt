@@ -3,3 +3,6 @@
 sweep-missing | crates/math/src/fast32/tests.rs | lit:fn cbrtf_fast_path_agrees_exhaustively() { ==> fn cbrtf_sweep_renamed() { | cargo test -p niji-math --lib every_fast_function_has_its_own_exhaustive_sweep | msg:no exhaustive sweep .fn cbrtf_fast_path_agrees_exhaustively
 # erf.rs is the second source the check reads: erff's sweep renamed away there.
 sweep-missing-erf | crates/math/src/fast32/erf.rs | lit:fn erff_fast_path_agrees_exhaustively() { ==> fn erff_sweep_renamed() { | cargo test -p niji-math --lib every_fast_function_has_its_own_exhaustive_sweep | msg:no exhaustive sweep .fn erff_fast_path_agrees_exhaustively
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# sweep-missing: CAUGHT, caught by niji_math fast32::tests::every_fast_function_has_its_own_exhaustive_sweep
+# sweep-missing-erf: CAUGHT, caught by niji_math fast32::tests::every_fast_function_has_its_own_exhaustive_sweep
