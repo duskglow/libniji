@@ -1,6 +1,7 @@
 # XTASK-SPLIT: xtask's largest files become modules
 
-Branch `task/xtask-split`. Code head: a59f71d5d (the commit after it records only this hand-off).
+Branch `task/xtask-split-2` (continues `task/xtask-split`). Code head: 96cbc9200 (later commits record only this
+hand-off).
 
 ## What was done
 
@@ -42,19 +43,36 @@ Before (next 1ff4cfa16) / after: files over 2,000 code lines 4 / 0 (largest 7,19
 4,114 / 3,492; long functions 33 / 33; branchy 71 / 72. The prototype skipped headers.rs before (its marker list
 holds `@@generated`), so code lines 41,825 / 43,000 and the +1 branchy are headers being measured, not growth.
 
-## Jobs (keke, role r2), started on a59f71d5d at 04:56Z
+## Leg 3 (XTASK-SPLIT-2, 96cbc9200)
 
-- `xtask-split-gate2`: `cargo xtask affected --run` (direct; FULL is the train's, coordinator #10540).
-- `xtask-split-plants2`: `~/work/XTASK-SPLIT/plants.txt`, 10 plants, one per rule changed to module form
-  (scan scope, parent filter, ancestor home, root alias, XTASK_AUDITS, STATIC_CHECKERS, IMAGE_TOOLS, ld.so link
-  text, remap sources, benchrows bench/). More than 8 because each is a separate rule the split touched.
-- `xtask-split-precheck3` (SUPERSEDED as a job: rc 3, no red, waiting only on the two jobs above): head ok, clippy ok,
-  static ok (precheck2 was red only on the 19 cites, fixed).
+Leg 2's gate was red in two direct xtask tests and two of its ten plants survived; both causes were the split.
+- Out-of-line test modules: the split moved test modules to `<m>/tests.rs` (`#[cfg(test)] mod tests;` in the
+  parent). `xtask_test_only` (D-X.41) only knew an inline module ending the file, so an edit to `so/tests.rs` or
+  `headers/tests.rs` escalated to FULL. `classify::test_module_file`: a file its parent declares only as a column-0
+  `#[cfg(test)]` + `mod <m>;` pair is test code (any other declaration of the name keeps FULL). D-X.41's body says so.
+- `audit_modules_are_leaves` exempted `affected.rs` only; it now exempts every `affected/` part and matches audit
+  modules with `in_xtask_file`.
+- `xtask_test_code_selects_the_xtask_tests_and_static_not_full` took its inline case from `so.rs` (no longer inline):
+  now `csys.rs`, plus the out-of-line case (`so/tests.rs` test code in both tiers; `so.rs`, `so/ld.rs` FULL) and
+  `test_module_file` negatives.
+- Surviving plants: `checkers-module` ran a test that never reaches the rule (`csys_assembly_selects_the_users_of_its_symbols`
+  does: ld_names.S's symbol is named in `so/ld.rs`); `image-tools-module` had no test, because a FULL root hides
+  `reaches_image`: the split-module test now asks `reaches_image` for each part and its root.
+
+Selection after (`affected --list --files`): `so/tests.rs`, `headers/tests.rs` xtask test code (were FULL on the
+leg-2 head by the rule above); `bench/tests.rs` an xtask tool module (unchanged); `so/ld.rs` FULL (unchanged).
+
+## Jobs (keke, role r2)
+
+- `xtask-split-2-plants` on 96cbc9200: `handoff/XTASK-SPLIT-2-plants.txt`, 13 of 13 CAUGHT (the 10 of leg 2 with
+  the two commands fixed, plus 3 for `test_module_file`). More than 8: each is a separate rule the split touched.
+- `xtask-split-2-gate3` on 96cbc9200, base origin/next (the whole split, not only this leg): see the report.
+- SUPERSEDED: `xtask-split-2-gate` and `-gate2` (synced against the stacked base, so they saw only this leg's three
+  files; stopped), leg 2's `xtask-split-gate2` and `xtask-split-plants2` (the reds above).
 
 ## Exact next step
 
-Read the three logs. A plant that SURVIVES: its test does not reach the rule; extend that test. A gate red in a
-direct test: fix. Then hand back COMPLETE.
+If gate3 is green: hand back COMPLETE. A red in a direct test: fix it in the split's terms (module, not file).
 
 ## Later
 
