@@ -2,7 +2,7 @@
 
 Branch `task/static-archive-split` (stacked on `task/xtask-split-5`; sync with `--base origin/task/xtask-split-5`).
 Role mei:~/w/s3. Base products (merge base 3bda6a11e, job `static-archive-split-base-so`, kind baseline) saved on mei
-in `~/work/static-archive-split/base/` (target/niji copy).
+in the role host's `work/static-archive-split/base/` (target/niji copy).
 
 ## Done
 
@@ -27,8 +27,8 @@ in `~/work/static-archive-split/base/` (target/niji copy).
    function's attribution. If they do, the checker should skip `crate::arsplit::PROXY_PREFIX` names (or the
    proxies could be left out of the program's symbol table). If the windows really grew, compare the static probes'
    link maps base vs split (`-Wl,-Map`) for the start-up functions: §9 applies (start-up faults must not get worse).
-   Logs on mei: `~/logs/static-archive-split-base-so.log`, `~/logs/static-archive-split-so2.log`.
-2. Then sizes: `/home/claude/w/.scratch/STATIC-ARCHIVE-SPLIT/sizes.sh` (install as ~/work/static-archive-split/sizes.sh
+   Logs on mei (jobrun log dir): `static-archive-split-base-so.log`, `static-archive-split-so2.log`.
+2. Then sizes: the leg-1 scratch script `sizes.sh` (story scratch dir; install it in the role host's `work/static-archive-split/`
    on mei and run as a jobrun `test` job): empty/probe text default vs gc, base vs new, faults and instructions.
    Kit programs: `validation/wl_count.sh` (counts job; relinks the kit against new and base products).
 3. Gate (`cargo xtask affected --run`), plants (`cargo xtask plants handoff/STATIC-ARCHIVE-SPLIT.plants`), §9
