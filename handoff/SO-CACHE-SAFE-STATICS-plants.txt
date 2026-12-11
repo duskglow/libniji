@@ -1,0 +1,2 @@
+# SO-CACHE-SAFE-STATICS plants
+unfiltered-walk | xtask/src/safe_statics.rs | lit:        if !crate::so_cache::in_key(&rel, &crates) { ==>         if false && !crate::so_cache::in_key(&rel, &crates) { | cargo test -p xtask --bin xtask -- safe_statics::tests | msg:declarations_outside_the_product_cache_key_are_not_read.*FAILED|panicked

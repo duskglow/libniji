@@ -97,7 +97,9 @@ pub(crate) fn decls_in(file: &str, text: &str) -> Result<Vec<Decl>, String> {
     Ok(out)
 }
 
-/// Every `safe static` declaration under `crates/`.
+/// Every `safe static` declaration under `crates/`, in the Rust sources the product cache key covers
+/// ([`crate::so_cache::in_key`]): `cargo xtask so` runs this check, and a build that reads a file outside the key
+/// stores no cache entry.
 pub(crate) fn decls(root: &Path) -> Result<Vec<Decl>, String> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(rd) = fs::read_dir(dir) else { return };
@@ -113,10 +115,14 @@ pub(crate) fn decls(root: &Path) -> Result<Vec<Decl>, String> {
     }
     let mut files = Vec::new();
     walk(&root.join("crates"), &mut files);
+    let crates = crate::so::product_crates(root);
     let mut out = Vec::new();
     for f in files {
-        let text = fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
         let rel = f.strip_prefix(root).unwrap_or(&f).display().to_string();
+        if !crate::so_cache::in_key(&rel, &crates) {
+            continue;
+        }
+        let text = fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
         out.extend(decls_in(&rel, &text)?);
     }
     Ok(out)
@@ -284,6 +290,24 @@ mod tests {
             Decl { at: "f.rs:7".into(), sym: "environ".into(), ty: "AtomicUsize".into() },
         ]);
         assert!(decls_in("f.rs", "    pub safe static x:\n        u8;\n").is_err(), "a split declaration is refused");
+    }
+
+    /// no spec clause (tooling): the tree walk reads only product cache key inputs, so a declaration in a `tests`
+    /// or `target` directory is not seen (a read there would keep `cargo xtask so` from storing its cache entry).
+    #[test]
+    fn declarations_outside_the_product_cache_key_are_not_read() {
+        let root = std::env::temp_dir().join(format!("xtask-safe-statics-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let decl = "unsafe extern \"C\" {\n    pub safe static flag: u8;\n}\n";
+        for rel in ["crates/a/src/lib.rs", "crates/a/tests/t.rs", "crates/a/src/tests/m.rs", "crates/a/target/g.rs"] {
+            let p = root.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, decl).unwrap();
+        }
+        let got = decls(&root);
+        let _ = fs::remove_dir_all(&root);
+        let at: Vec<String> = got.expect("reads").into_iter().map(|d| d.at).collect();
+        assert_eq!(at, vec!["crates/a/src/lib.rs:2".to_string()]);
     }
 
     /// no spec clause (tooling): an object of the declared size passes; an absolute (`--defsym`) symbol, a label,
