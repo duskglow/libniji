@@ -5,11 +5,11 @@
 //! - [`Numeric`]: `LC_NUMERIC`'s narrow strings, a [`Locale`] field that
 //!   [`Locale::with`](super::Locale::with) sets (LV-1), as `printf` and `strtod` read them on every
 //!   call straight from the locale.
-//! - [`Facts`]: everything else, kept with the locale's item [`Tables`](super::Tables): built when
-//!   the locale is interned ([`super::view::LocaleView::new`]), once per distinct locale, in the
-//!   memory the tables live in; the built-in locales' are constants (a test checks them against
-//!   the derivation). It is first-use data: the start-up `"C"` objects only point at it, so it
-//!   adds nothing to the written start-up data (D-X.138's data bins).
+//! - [`Facts`]: everything else, kept with the locale's item [`Tables`](super::Tables) in a
+//!   [`Cell`] that the first reader fills, once per distinct locale (a racing second reader stores
+//!   the same words); the built-in locales' are constants (a test checks them against the
+//!   derivation). It is first-use data: `setlocale` derives nothing, and the start-up `"C"`
+//!   objects only point at it, so it adds nothing to the start-up text or written data.
 //!
 //! Readers outside the `niji` crate get these facts, never the raw items:
 //! [`Locale::item`](super::Locale::item) and [`Locale::string`](super::Locale::string) are
@@ -21,6 +21,7 @@ use super::file::Cat;
 use super::{Data, Item, Locale};
 use crate::text::Encoding;
 use crate::time::lctime::Time;
+use core::sync::atomic::{AtomicU32, AtomicU64, Ordering::{Acquire, Relaxed, Release}};
 
 /// `LC_NUMERIC`'s strings with their terminators stripped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +89,81 @@ impl Facts {
     }
 }
 
+/// The bits of [`Cell`]: 0-1 the `LC_TIME` strings' encoding (0 none, 1 ASCII, 2 UTF-8,
+/// 3 Latin-1), then eras, alternative digits, the wide radix item is a word, and filled.
+const ERAS: u32 = 1 << 2;
+const ALT: u32 = 1 << 3;
+const WRADIX_WORD: u32 = 1 << 4;
+const FILLED: u32 = 1 << 5;
+
+/// A locale's [`Facts`], filled at the first read: the two words, then the bits that say it is
+/// filled (release; a reader acquires them before it reads the words).
+#[derive(Debug)]
+pub struct Cell {
+    /// `wradix` (0 when not a word) in the low half, `wthousands` in the high half.
+    words: AtomicU64,
+    bits: AtomicU32,
+}
+
+impl Cell {
+    /// A cell the first reader fills.
+    pub(super) const fn new() -> Cell {
+        Cell { words: AtomicU64::new(0), bits: AtomicU32::new(0) }
+    }
+
+    /// A cell holding `f`.
+    pub(super) const fn of(f: Facts) -> Cell {
+        let (words, bits) = pack(f);
+        Cell { words: AtomicU64::new(words), bits: AtomicU32::new(bits) }
+    }
+
+    /// The facts of `l`, whose item tables hold this cell.
+    #[inline]
+    pub(super) fn get(&self, l: &Locale) -> Facts {
+        let bits = self.bits.load(Acquire);
+        if bits & FILLED != 0 { unpack(self.words.load(Relaxed), bits) } else { self.fill(l) }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn fill(&self, l: &Locale) -> Facts {
+        let f = Facts::derive(l);
+        let (words, bits) = pack(f);
+        self.words.store(words, Relaxed);
+        self.bits.store(bits, Release);
+        f
+    }
+}
+
+const fn pack(f: Facts) -> (u64, u32) {
+    let (wradix, word) = match f.wradix {
+        Some(w) => (w, WRADIX_WORD),
+        None => (0, 0),
+    };
+    let code = match f.time.encoding {
+        Some(Encoding::Ascii) => 1,
+        Some(Encoding::Utf8) => 2,
+        Some(Encoding::Latin1) => 3,
+        _ => 0,
+    };
+    let eras = if f.time.eras { ERAS } else { 0 };
+    let alt = if f.time.alt_digits { ALT } else { 0 };
+    let ([r0, r1, r2, r3], [t0, t1, t2, t3]) = (wradix.to_le_bytes(), f.wthousands.to_le_bytes());
+    (u64::from_le_bytes([r0, r1, r2, r3, t0, t1, t2, t3]), code | eras | alt | word | FILLED)
+}
+
+fn unpack(words: u64, bits: u32) -> Facts {
+    let encoding = match bits & 3 {
+        1 => Some(Encoding::Ascii),
+        2 => Some(Encoding::Utf8),
+        3 => Some(Encoding::Latin1),
+        _ => None,
+    };
+    let [w0, w1, w2, w3, t0, t1, t2, t3] = words.to_le_bytes();
+    let wradix = (bits & WRADIX_WORD != 0).then_some(u32::from_le_bytes([w0, w1, w2, w3]));
+    Facts { wradix, wthousands: u32::from_le_bytes([t0, t1, t2, t3]), time: TimeFacts { encoding, eras: bits & ERAS != 0, alt_digits: bits & ALT != 0 } }
+}
+
 /// `LC_NUMERIC`'s wide radix and thousands-separator words, from the items.
 fn wide_words(l: &Locale) -> (Option<u32>, u32) {
     let wradix = match l.item(Cat::Numeric, 3) {
@@ -124,5 +200,24 @@ mod tests {
             let (wradix, wthousands) = wide_words(&l);
             assert_eq!(Facts { wradix, wthousands, time: time_facts(&l) }, facts);
         }
+    }
+
+    /// No spec clause: a cell gives back every fact it was filled with, whole words included (a
+    /// locale file's words are untrusted, any 32 bits), and an empty cell fills from its locale.
+    #[test]
+    fn cell_keeps_every_fact() {
+        let time = |encoding, eras, alt_digits| TimeFacts { encoding, eras, alt_digits };
+        for f in [
+            Facts::C,
+            Facts::C_UTF8,
+            Facts { wradix: None, wthousands: u32::MAX, time: time(None, true, false) },
+            Facts { wradix: Some(u32::MAX), wthousands: 0x202F, time: time(Some(Encoding::Latin1), false, true) },
+            Facts { wradix: Some(0), wthousands: 0, time: time(Some(Encoding::Utf8), true, true) },
+        ] {
+            assert_eq!(Cell::of(f).get(&Locale::C), f);
+        }
+        let l = Locale::c_utf8(b"C.UTF-8");
+        let cell = Cell::new();
+        assert_eq!((cell.get(&l), cell.get(&l)), (Facts::C_UTF8, Facts::C_UTF8));
     }
 }

@@ -1,6 +1,6 @@
 # EBC-DERIVE-ONCE-2 plants: the memo-sites check (a new memo type; a new memo static and OnceCell), the raw-item
 # visibility (a raw read outside the core crate fails to compile), the facts record (LC_TIME eras, the wide
-# separator, the built-in constants) and its derivation where a locale is interned (kept with the item tables).
+# separator, the built-in constants) and its cell in the item tables (filled from the locale at the first read; packing).
 new-memo-type | crates/boundary/src/posix/s08_numeric.rs | lit:fn wthousands(l: &niji::locale::Locale) -> ([i32; 1], usize) { ==> fn wthousands(l: &niji::locale::Locale) -> ([i32; 1], usize) { struct DigitMemo; let _ = DigitMemo; | cargo xtask memo-sites | msg:new type `DigitMemo` outside a record module
 new-memo-static | crates/core/src/time/parse.rs | lit:fn small(v: i64) -> Option<i32> { ==> static NAMES_CACHE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0); fn small(v: i64) -> Option<i32> { | cargo xtask memo-sites | msg:new static `NAMES_CACHE` outside a record module
 new-once-cell | crates/core/src/time/format.rs | lit:fn ctype_enc(&self) -> Encoding { ==> fn ctype_enc(&self) -> Encoding { let cell: core::cell::OnceCell<u8> = core::cell::OnceCell::new(); let _ = cell; | cargo xtask memo-sites | msg:new once `cell` outside a record module
@@ -8,4 +8,5 @@ raw-item-compile | crates/boundary/src/posix/s08_numeric.rs | lit:    l.wthousan
 eras-fact | crates/core/src/locale/facts.rs | lit:TimeFacts { encoding, eras: t.has_eras(), ==> TimeFacts { encoding, eras: false, | cargo test -p niji --test timefmt_products | msg:FAILED|panicked
 wthousands-fact | crates/core/src/locale/facts.rs | lit:        Item::Word(w) => w, ==>         Item::Word(_) => 0, | cargo test -p niji-boundary --test strto_internal_group | msg:FAILED|panicked
 c-facts-constant | crates/core/src/locale/facts.rs | lit:Facts { wradix: Some(0x2E), ==> Facts { wradix: Some(0x2C), | cargo test -p niji --lib -- locale::facts | msg:builtin_facts_are_the_derived_ones.*FAILED|panicked
-interned-facts | crates/core/src/locale/view.rs | lit:let facts = super::facts::Facts::derive(&locale); ==> let facts = super::facts::Facts::C; | cargo test -p niji-boundary --test strto_internal_group | msg:FAILED|panicked
+fill-derives | crates/core/src/locale/facts.rs | lit:let f = Facts::derive(l); ==> let f = Facts::C; | cargo test -p niji-boundary --test strto_internal_group | msg:FAILED|panicked
+cell-packs-word | crates/core/src/locale/facts.rs | lit:Some(w) => (w, WRADIX_WORD), ==> Some(w) => (w, 0), | cargo test -p niji --lib -- locale::facts | msg:cell_keeps_every_fact.*FAILED|panicked
