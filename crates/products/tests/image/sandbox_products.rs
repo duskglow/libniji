@@ -54,31 +54,33 @@ fn launcher(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     Some((exe, defs))
 }
 
-/// Run PROGRAMS under `profile` (tools/sandbox/profiles/<profile>.txt) in `mode`; the suite's output.
-fn suite(exe: &Path, defs: &Path, profile: &str, mode: &str, report: &Path) -> (bool, String) {
-    // The profile, then its known calls outside it (`<profile>.expected`), if any.
+/// Run `programs` under `profile` (tools/sandbox/profiles/<profile>.txt) in `mode`; the suite's output.
+/// `known`: with the profile's known calls outside it (`<profile>.expected`), if any.
+fn suite(exe: &Path, defs: &Path, profile: &str, known: bool, programs: &[&str], mode: &str, report: &Path) -> (bool, String) {
     let dir = root().join("tools/sandbox/profiles");
-    let files: Vec<String> = [dir.join(format!("{profile}.txt")), dir.join(format!("{profile}.expected"))]
+    let expected = [dir.join(format!("{profile}.expected"))];
+    let files: Vec<String> = [dir.join(format!("{profile}.txt"))]
         .iter()
+        .chain(expected.iter().filter(|_| known))
         .filter(|f| f.exists())
         .map(|f| format!("--profile {}", f.display()))
         .collect();
     let prefix = format!("{} --nr-defs {} {} --mode {mode} --report {} --", exe.display(), defs.display(), files.join(" "), report.display());
-    let o = Command::new("sh").arg(root().join("conformance/run.sh")).args(PROGRAMS).env("CONF_SANDBOX", prefix).output().unwrap();
+    let o = Command::new("sh").arg(root().join("conformance/run.sh")).args(programs).env("CONF_SANDBOX", prefix).output().unwrap();
     (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
 }
 
-fn under(profile: &str) {
+fn under(profile: &str, known: bool, programs: &[&str]) {
     let products = ["target/niji/libc.a", "target/niji/niji-crt1.o", "target/niji/libc.so.6"];
     assert!(products.iter().all(|p| root().join(p).exists()), "the products are missing: run `cargo xtask so` (`cargo xtask test` does)");
     let dir = scratch::Scratch::dir("sandbox");
     let Some((exe, defs)) = launcher(&dir) else { return };
-    let (ok, out) = suite(&exe, &defs, profile, "kill", &dir.join("kill.tsv"));
+    let (ok, out) = suite(&exe, &defs, profile, known, programs, "kill", &dir.join("kill.tsv"));
     if ok {
         return;
     }
     let report = dir.join("log.tsv");
-    let _ = suite(&exe, &defs, profile, "log", &report);
+    let _ = suite(&exe, &defs, profile, known, programs, "log", &report);
     let log = std::fs::read_to_string(&report).unwrap_or_default();
     let calls: String = log.lines().filter(|l| l.starts_with("outside")).map(|l| format!("{l}\n")).collect();
     // The known calls seen, by name: a failure with no new call is one of their fallbacks.
@@ -91,11 +93,18 @@ fn under(profile: &str) {
 /// D-X.240; `no spec clause`: Docker's default profile, the expected calls given EPERM.
 #[test]
 fn docker_default_profile() {
-    under("docker-default");
+    under("docker-default", true, PROGRAMS);
+}
+
+/// D-3.35; `no spec clause`: a program that takes no heap slow path makes no call outside Docker's
+/// profile, its known ones included: the heap's node question is not asked at start-up.
+#[test]
+fn docker_default_profile_start_makes_no_known_call() {
+    under("docker-default", false, &["s01_startup"]);
 }
 
 /// D-X.240; `no spec clause`: systemd's @system-service set.
 #[test]
 fn systemd_system_service_profile() {
-    under("systemd-system-service");
+    under("systemd-system-service", true, PROGRAMS);
 }

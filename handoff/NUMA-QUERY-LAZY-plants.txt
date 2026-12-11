@@ -1,0 +1,4 @@
+# NUMA-QUERY-LAZY plants (cargo xtask plants, format docs/plants.md): the node question is not asked at start-up, and a
+# filter installed through prctl gets the question asked before it.
+node-query-at-start | crates/boundary/src/heap.rs | lit:    AS_LIMIT.store(ask_address_limit(), Relaxed); ==>     AS_LIMIT.store(ask_address_limit(), Relaxed); let _ = allowed_nodes(); | cargo test -p niji-products --test image sandbox_products::docker_default_profile_start_makes_no_known_call | msg:outside.get_mempolicy
+no-ask-before-filter | crates/boundary/src/heap.rs | lit:    if filter { ==>     if false && filter { | cargo test -p niji-products --test image heap_meta_products::the_heap_grows_under_the_openssh_preauth_filter | msg:SIGSYS
