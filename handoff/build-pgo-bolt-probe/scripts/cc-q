@@ -1,0 +1,18 @@
+#!/bin/sh
+# BUILD-PGO-BOLT-PROBE: a shared-object link also runs once with --emit-relocs (BOLT input); that copy is saved in
+# $HOME/work/BUILD-PGO-BOLT-PROBE/q/${QTAG:-x}/<output>.<n>; the normal link then writes the real output.
+shared=0; out=
+prev=
+for a; do
+    [ "$a" = -shared ] && shared=1
+    [ "$prev" = -o ] && out=$a
+    prev=$a
+done
+if [ $shared = 1 ] && [ -n "$out" ]; then
+    d=$HOME/work/BUILD-PGO-BOLT-PROBE/q/${QTAG:-x}
+    mkdir -p "$d"
+    cc "$@" -Wl,--emit-relocs || exit $?
+    n=$(ls "$d" | wc -l)
+    cp "$out" "$d/$(basename "$out").$n"
+fi
+exec cc "$@"
