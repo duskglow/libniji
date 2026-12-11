@@ -548,7 +548,7 @@ fn loader_pin(op: usize, arg: usize) -> usize {
 /// `dso` inside a `dlopen`ed object pins that object until the destructor has run (spec s1_2_c_6:
 /// a `dlclose` meanwhile leaves it loaded, its finalisers not run yet).
 pub fn thread_atexit(f: usize, obj: usize, dso: usize) -> bool {
-    match HEAP.alloc(&CSys, &KernelPages, 32, 16) {
+    match crate::heap::thread_atexit_block() {
         Some(b) => {
             let pin = if dso == 0 { 0 } else { loader_pin(0, dso) };
             // D-X.60: the calling thread's words (0x88 is another library's in a block it made).

@@ -16,6 +16,7 @@ use niji_kernel::uapi::{
 };
 use niji_rt::futex::{Clock, Scope};
 use niji_rt::pthread_sync::{self as ps, mattr, Barrier, Cond, Ctx, FastUnlock, LockWait, Mutex, RwLock, Sem};
+use niji_rt::thread::mode::Live;
 
 use crate::sys::CSys;
 use crate::{cancel, ffi, raw, tb, thread};
@@ -40,10 +41,6 @@ impl Ctx for ThreadCtx {
     #[inline]
     fn fast_tid(&self) -> Option<u32> {
         thread::fast_tid()
-    }
-    #[inline]
-    fn alone(&self) -> bool {
-        thread::lock_alone()
     }
     fn robust(&self) -> Option<&[AtomicUsize; 3]> {
         thread::desc().ok().map(|d| &d.robust)
@@ -198,7 +195,7 @@ pub fn mutex_lock_block(m: MutexParts<'_>) -> KResult<()> {
     // spills nothing to the stack: every store ahead of the LOCK-prefixed instruction must drain
     // before it completes, and the spilled parts cost more cycles than the instructions showed.
     let (w, l, e) = m?;
-    if Mutex::new(w, l, e).lock_fast(&ThreadCtx) {
+    if Mutex::new(w, l, e).lock_fast(&ThreadCtx, Live) {
         return Ok(());
     }
     mutex_lock_slow(w, l, e, false)
@@ -217,7 +214,7 @@ fn mutex_lock_slow(w: &[AtomicU32], l: &[AtomicUsize], e: usize, try_only: bool)
 #[inline]
 pub fn mutex_trylock(m: MutexParts<'_>) -> KResult<()> {
     let (w, l, e) = m?;
-    if Mutex::new(w, l, e).lock_fast(&ThreadCtx) {
+    if Mutex::new(w, l, e).lock_fast(&ThreadCtx, Live) {
         return Ok(());
     }
     mutex_lock_slow(w, l, e, true)
@@ -247,7 +244,7 @@ pub fn mutex_unlock(m: MutexParts<'_>) -> KResult<()> {
     // export has one call site and LLVM keeps its frame (a push, one more store for the `xchg`
     // to drain) off the uncontended release.
     let (w, l, e) = m?;
-    let r = Mutex::new(w, l, e).unlock_fast_deferred(&ThreadCtx);
+    let r = Mutex::new(w, l, e).unlock_fast_deferred(&ThreadCtx, Live);
     if r == FastUnlock::Done {
         return Ok(());
     }
