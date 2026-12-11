@@ -26,6 +26,20 @@ commits ahead: no merge was named). Build role mei:~/w/s3 (Skylake-SP). Earlier 
 * **#498 (fork tests per USED subsystem), partly:** `s18_fork_reset` now also uses a SIGEV_THREAD `mq_notify` in
   every process it forks from and in every child (plant `mq-mark-missing`).
 
+* `init_startup_data_accesses_are_in_the_data1_cluster` traces every probe mode for start-up statics outside
+  `.data1`; the threaded modes create a thread (first-use state kept out of the bin by D-X.235), so they're listed
+  as `THREADED_PROBE_MODES`, held by the FORK_MT bounds instead.
+
+## Jobs (mei)
+
+* Final code head 6afe896c7: `static-data-bin-room-4-gate2` (affected --run), `static-data-bin-room-4-plants2`
+  (handoff/STATIC-DATA-BIN-ROOM-4-plants.txt, 4 plants), counts `static-data-bin-room-4-after2` (on 96be4c21a: same
+  library code and list; later commits touch only the bounds table, a test and handoff) and the base column
+  `static-data-bin-room-4-before4` (949081c67 + the probe, trace and budget commits).
+* Superseded: `-gate`/`-plants` (f39dc2207: STARTUP-DATA-KEYS named the new modes; plants 3 CAUGHT + 1 caught
+  without its message, both fixed), `-before`..`-before3` (trace set and window budget missing), `-after` (cluster
+  at the end of the start tier: 8/5), `-step0`, `-lint`.
+
 ## Open
 
 * **#498, the rest:** no behavioural test yet for thread caches (USED_THREAD), stacks (USED_STACKS), syslog
