@@ -6,7 +6,7 @@
 # a RAM copy on shiki (/dev/shm/claude/LAYOUT-DYN-TRACE-3/plantprod) of the trace products a full-profile
 # `cargo xtask so` of this tree leaves in target/product/release/ldso-trace (the ungrouped interpreter and the by-path
 # libc.so.6; the published target/niji does not serve: libc.so.6 is a pinned soname).
-relink-without-data-move | xtask/src/so.rs | lit:    prepare_libc_so_input(&archive, &product, "-dyn", &input, &r.scopes)?; ==>    weaken_names_in_archive(&archive, &product.join("weaken-so-dyn"), &input, &weak_names(&r.scopes)?)?; | NIJI_SO_CACHE=0 cargo xtask so | msg:move_relocated_data | layout:traced
+relink-without-data-move | xtask/src/so.rs | lit:    prepare_libc_so_input(root, &archive, &product, "-dyn", &input, &r.scopes)?; ==>    weaken_names_in_archive(&archive, &product.join("weaken-so-dyn"), &input, &weak_names(&r.scopes)?)?; | NIJI_SO_CACHE=0 cargo xtask so | msg:move_relocated_data | layout:traced
 trace-lib-lookup-miss | tools/hottext/trace_gdb.py | lit:out_names = OFFSETS[0][1] if image else names ==> out_names = OFFSETS[0][1] if ldso else names | d=$(mktemp -d /dev/shm/claude/LAYOUT-DYN-TRACE-3/pl.XXXXXX) && NIJI_HOT_LISTS=$d bash tools/hottext/ldso_trace.sh . --products /dev/shm/claude/LAYOUT-DYN-TRACE-3/plantprod --config /etc/ld.so.preload --config /etc/ld.so.cache | msg:never ran __niji_libc_early_init
 # cargo xtask plants results (2 plants: 2 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
 # relink-without-data-move: CAUGHT, caught by no test the log names

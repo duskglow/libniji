@@ -1,0 +1,5 @@
+# STATIC-MALLOC-INTERNAL-4 plants (ruling #7583: libc.so.6 imports none of libc.a's own family names)
+# no-defsym: libc.so.6's link no longer defines the four own names, so it imports them again (each a failed loader lookup per dynamic start).
+# check-blind: the libc.so.6 check looks for the wrong names; equivalent while the defsym holds (nothing is imported for it to find).
+no-defsym | xtask/src/so.rs | lit:.chain(own).collect()) ==> .chain(own.take(0)).collect()) | cargo xtask so | msg:refers to a name only libc\.a may: .*__niji_libc_
+check-blind | xtask/src/so.rs | lit:format!("{OWN_PREFIX}{f}")).collect(); ==> format!("{OWN_PREFIX}{f}_")).collect(); | cargo xtask so | equivalent:the check guards against an import the defsym prevents; with the defsym in place there is no import, so no build differs (no-defsym proves the check catches one)
