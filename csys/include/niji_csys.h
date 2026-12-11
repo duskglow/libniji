@@ -60,6 +60,8 @@ void niji_machine_set_scan_level(uint32_t level);
 uint32_t niji_machine_scan_level_get(void);
 size_t niji_machine_strlen(const char *s);
 size_t niji_machine_strnlen(const char *s, size_t max);
+/* The wide zero-unit scanner (TEXT-CURSOR, D-4.74): s 4-byte aligned, max >= 1. */
+size_t niji_machine_wcsnlen(const int *s, size_t max);
 /* The direct strcpy entry (STRCPY-SHORT-2; machine/scan.S). */
 char *niji_machine_strcpy(char *d, const char *s);
 /* The direct strncpy entry (STRNCPY-SHORT; machine/scan.S). */

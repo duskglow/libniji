@@ -50,7 +50,7 @@ def _rows(root, rel):
 
 
 def omitted(reserved, name):
-    """Whether headers-gen leaves `name` out by policy (xtask/src/headers.rs `omitted`)."""
+    """Whether headers-gen leaves `name` out by policy (`omitted` in xtask headers)."""
     policy = reserved.get(name)
     if policy is not None:
         return policy not in ("emit", "emit-once")

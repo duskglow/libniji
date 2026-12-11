@@ -166,6 +166,10 @@ cbench_opt	fprintf_du_line	ratio_host	1.10	target: within about 10% of glibc (ow
 cbench_opt	strcmp_names	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_opt	strcmp_equal_16	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_opt	strcmp_late_256	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
+cbench_opt	wcstol_tail200	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; TEXT-CURSOR row: a number then 200 units it does not need (flat in the tail, D-4.74)
+cbench_opt	wcscmp_diff0_4000	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; TEXT-CURSOR row: texts differing at the first unit, 4000 units each (flat in the tail, D-4.74)
+cbench_opt	wcschr_tail4000	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; TEXT-CURSOR row: the match at index 2, then 4000 units (flat in the tail, D-4.74)
+cbench_opt	wcslen_4000	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; TEXT-CURSOR row: the wide scanner over 4000 units (below 1 instruction per unit, D-4.74)
 cbench_opt	strcoll_c_names	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_opt	strcoll_c_utf8_names	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_opt	strcoll_en_us_names	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv

@@ -97,13 +97,27 @@ for my $n (@names) {
 """
 
 
+def h2ph_limit(expansion):
+    """The fully expanded constant `expansion` has a value no .ph file can give (h2ph's limit: counted, not a FAIL):
+    it holds a character constant with an escape (`'\\0'`), which h2ph translates as the backslash's code (its type is
+    part of the interface, `char` in C++), or `sizeof` (the kernel's ioctl numbers, `_IOR(..., type)`), which h2ph
+    cannot evaluate. Everything else must have the C value."""
+    return "'\\" in expansion or re.search(r"\bsizeof\b", expansion) is not None
+
+
+def verdicts(h, c, got):
+    """(limit, line) for each constant of header `h`'s `c` ({name: (value, limit)}, from `c_constants`) that `got` ({name: text},
+    the .ph file's values) lacks or gives another value."""
+    return [(lim, f"h2ph values {h}: {n} " + ("missing" if n not in got else f"is {got[n]}") + f", C has {v}")
+            for n, (v, lim) in c.items() if n not in got or not same(v, got[n])]
+
+
 def c_constants(inc, gccinc, pre, h):
     """The integer constants a C program has from header `h` (relative path) in the configuration h2ph's .ph files
     take, as {name: (value, limit)}, with the compiler's own headers it reads; None when it does not compile so. That
     configuration is `pre` (the C dialect and feature macros of h2ph's `_h2ph_pre.ph`, perl's own build flags), without
-    kernel headers (h2ph translates no `__has_include`). `limit`: the expansion holds a character constant with an
-    escape (`'\\0'`), which h2ph translates as the backslash's code; its type is part of the interface (`char` in C++), so
-    a .ph file cannot have its value (h2ph's limit, counted, not a FAIL). A constant is a macro or an enumerator that a
+    kernel headers (h2ph translates no `__has_include`). `limit`: `h2ph_limit` of the constant's expansion. A
+    constant is a macro or an enumerator that a
     file of the tree defines, without the implementation's `__` prefix, whose expansion is an integer constant
     expression (an enumerator's value; a string, a floating, a pointer or a type is not one)."""
     flags = ["gcc", *pre, "-nostdinc", "-isystem", inc, "-isystem", gccinc, "-w", "-x", "c"]
@@ -155,7 +169,7 @@ def c_constants(inc, gccinc, pre, h):
             label = None
     src = [f"#include <{h}>"] + [f"__h2ph_x{i} {n}" for i, n in enumerate(names)]
     r = subprocess.run([*flags, "-E", "-P", "-"], input="\n".join(src) + "\n", capture_output=True, text=True)
-    limit = {int(m.group(1)) for m in re.finditer(r"^__h2ph_x(\d+) (.*)$", r.stdout, re.M) if "'\\" in m.group(2)}
+    limit = {int(m.group(1)) for m in re.finditer(r"^__h2ph_x(\d+) (.*)$", r.stdout, re.M) if h2ph_limit(m.group(2))}
     out = {}
     for i, n in enumerate(names):
         v = data.get(("v", i), 0)
@@ -205,10 +219,7 @@ def values(inc, out, work, hs, perl, jobs):
                            text=True)
         if r.stdout.startswith("REQUIRE! "):
             return [f"h2ph values {h}: require: {r.stdout[9:].split(' (@INC')[0].strip()}"]
-        got = dict(ln.split("=", 1) for ln in r.stdout.splitlines() if "=" in ln)
-        bad = [(n, v, lim) for n, (v, lim) in c.items() if n not in got or not same(v, got[n])]
-        return [(lim, f"h2ph values {h}: {n} " + ("missing" if n not in got else f"is {got[n]}") + f", C has {v}")
-                for n, v, lim in bad]
+        return verdicts(h, c, dict(ln.split("=", 1) for ln in r.stdout.splitlines() if "=" in ln))
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         found = [f for fs in pool.map(compare, hs) for f in fs]
@@ -218,12 +229,40 @@ def values(inc, out, work, hs, perl, jobs):
     print(f"h2ph values: {sum(len(c or ()) for c, _ in cs.values())} constants of {len(hs) - skipped} headers compared, "
           f"{len(fails)} differ; {skipped} headers do not compile without kernel headers (not compared)")
     if limits:
-        print(f"NOTE h2ph values: {len(limits)} escaped character constants h2ph mistranslates: {' '.join(limits)}")
+        print(f"NOTE h2ph values: {len(limits)} constants h2ph cannot translate (escaped character constants, "
+              f"sizeof): {' '.join(limits)}")
     return fails
 
 
 def problems(ctx):
     return run(ctx.inc, ctx.work, min(16, len(os.sched_getaffinity(0))))
+
+
+def self_test():
+    """No spec clause: the FAIL/limit split of `values`, on a fixture header through `c_constants` (gcc only). Defects:
+    a sizeof constant (an ioctl number) failed; a plain constant with another value counted as a limit, not failed."""
+    import tempfile
+    inc = tempfile.mkdtemp(prefix="h2ph-self.")
+    with open(os.path.join(inc, "fix.h"), "w") as f:
+        f.write("#define _FIX_IOR(n, t) ((2U << 30) | (sizeof(t) << 16) | (n))\n#define FIX_GET _FIX_IOR(3, long)\n"
+                "#define FIX_SUM (1 + 2)\n#define FIX_NUL '\\0'\n#define FIX_sizeof_N 4\n")
+    gccinc = subprocess.run(["gcc", "-print-file-name=include"], capture_output=True, text=True).stdout.strip()
+    c, _ = c_constants(inc, gccinc, [], "fix.h")
+    want = {"FIX_GET": ((2 << 30) | (8 << 16) | 3, True), "FIX_SUM": (3, False), "FIX_NUL": (0, True),
+            "FIX_sizeof_N": (4, False)}
+    errs = [] if c == want else [f"c_constants: {c}, want {want}"]
+    # h2ph's .ph values: size 0 for sizeof, the backslash's code, a wrong sum, one missing.
+    v = verdicts("fix.h", c or {}, {"FIX_GET": str((2 << 30) | 3), "FIX_SUM": "4", "FIX_NUL": "92"})
+    want_v = [(True, f"h2ph values fix.h: FIX_GET is {(2 << 30) | 3}, C has {(2 << 30) | (8 << 16) | 3}"),
+              (False, "h2ph values fix.h: FIX_SUM is 4, C has 3"), (True, "h2ph values fix.h: FIX_NUL is 92, C has 0"),
+              (False, "h2ph values fix.h: FIX_sizeof_N missing, C has 4")]
+    if sorted(v) != sorted(want_v):
+        errs.append(f"verdicts: {v}, want {want_v}")
+    shutil.rmtree(inc, ignore_errors=True)
+    for e in errs:
+        print(f"FAIL h2ph self-test: {e}")
+    print("h2ph self-test: " + ("FAIL" if errs else "ok"))
+    return 1 if errs else 0
 
 
 def main():
@@ -232,7 +271,10 @@ def main():
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--include", default=os.path.join(root, "libc-include"))
+    ap.add_argument("--self-test", action="store_true", help="test the FAIL/limit split on a fixture header")
     args = ap.parse_args()
+    if args.self_test:
+        return self_test()
     fails = run(os.path.abspath(args.include), tempfile.mkdtemp(prefix="h2ph."), len(os.sched_getaffinity(0)))
     for f in fails:
         print(f"FAIL {f}")

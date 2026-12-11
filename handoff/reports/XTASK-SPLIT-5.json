@@ -1,0 +1,23 @@
+{
+  "task": "XTASK-SPLIT-5",
+  "result": "Review R3's two blocking fixes (D-27.76 pointer restored; libc.so.6 relink and plan check moved from so/ld.rs to its own part so/libc_so.rs) and two merges of next (280349348, c2f4fa143) ported to the parts their items' docs cover; split-3's edits verified to survive",
+  "branch": "task/xtask-split-5",
+  "head": "bae54115b",
+  "jobs": [
+    {"host": "mei", "label": "xtask-split-5-gate2"},
+    {"host": "mei", "label": "xtask-split-5-plants2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Superseded: xtask-split-5-plants (14 of 14 CAUGHT on a90a19fef) and xtask-split-5-gate (stopped on a90a19fef when next moved on so.rs, coordinator #11048); xtask-split-4-gate3 (green on 4d4262037) and xtask-split-4-plants3.",
+    "Not changed (brief: nothing else): next's LAYOUT-DYN-TRACE: and STATIC-ARCHIVE-NODEBUG: story-id comment prefixes in moved and ported code (comment rule); a later cleanup.",
+    "cargo xtask health on a90a19fef, xtask row: 46,759 code lines, 33 long functions, 74 branchy, 2,944 lines over 120 characters, 0 files over the huge-file limit (premise: 41,744 / 33 / 71 / 4,100 / 5, measured differently on older next)."
+  ],
+  "refused": [
+    "python3 - <<'EOF' (heredoc hook; my slip, the step was redone with plain grep)"
+  ],
+  "impact": [
+    {"kind": "tooling", "what": "so/ld.rs lines (interpreter part no longer holds libc.so.6's relink)", "before": 1287, "after": 1098, "unit": "lines", "measured": true},
+    {"kind": "correctness", "what": "false pointers and module docs fixed (D-27.76, so/ld.rs doc)", "before": 2, "after": 0, "unit": "defects", "measured": true}
+  ]
+}

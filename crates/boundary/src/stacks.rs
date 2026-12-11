@@ -38,7 +38,6 @@ use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::{Relaxed, SeqCst}};
 use niji_kernel::errno::{Errno, KResult};
 use niji_legacy::pthread_compat::ATTR_WORDS;
 use niji_rt::futex::{self, Scope};
-use niji_rt::sync::RawMutex;
 use niji_rt::thread::Attr;
 
 use crate::sys::CSys;
@@ -52,7 +51,7 @@ const SERVICE_STACK: usize = 128 << 10;
 const ROUND: usize = 16;
 
 /// Serialises the records and the service thread's start.
-static LOCK: RawMutex = RawMutex::new();
+static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_STACKS);
 /// The occupants (records linked through [`NEXT`]), newest first, and how many there are (read
 /// without the lock by every exiting thread on a caller-supplied stack).
 static OCCUPANTS: AtomicUsize = AtomicUsize::new(0);

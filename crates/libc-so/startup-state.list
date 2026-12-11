@@ -1,4 +1,4 @@
-# The written start-up state (and the state every fork child reads): what `cargo xtask so` moves into the `.data1` cluster (xtask/src/coldbss.rs
+# The written start-up state: what `cargo xtask so` moves into the `.data1` cluster (xtask/src/coldbss.rs
 # `move_startup_state`; D-X.64, LAYOUT-DATA-CLUSTERS-6). Declared by hand, never generated: placement follows
 # this list, not a trace of the current layout, so it is the same in every profile and every build. The check
 # is a test: hot_text_products `init_startup_data_accesses_are_in_the_data1_cluster` traces `page_faults true`
@@ -9,6 +9,9 @@
 #   <crate>::<path>::<STATIC>  a Rust static, and every part LLVM splits it into (`.0`, `.1.llvm.<n>`)
 #   symbol <name>              an object in a section of its own name, `.data.<name>` or `.bss.<name>` (ABI names)
 #   section <name>             an object in a section of another name (C)
+# The reason column (D-X.231): an entry before `cluster first-call` ends with `# <why the start path writes it>`,
+# or between `cluster fork` and `cluster start` with `# <why every fork touches it>`; the build refuses one without (other state belongs
+# in the first-call tier, not the start-up bin).
 # An entry must name at least one section in every profile, unless it ends with `fast-only` (the release
 # profile's LTO folds it away). A matched section over 8 KiB is refused (the cluster would spread over pages).
 # An entry ending with `so-only` (after `fast-only` if both) moves in libc.so.6 only (xtask/src/coldbss.rs
@@ -17,150 +20,105 @@
 # do not need in the cluster.
 
 # CPU feature detection and the copy/fill thresholds it sets (every start).
-niji_boundary::cpu::DETECTIONS
-niji_boundary::cpu::FEATURES
-niji_boundary::cpu::FEATURES_READY
-niji_boundary::cpu::STATE
-niji_boundary::cpu::AVX2_ERMS_FROM
-niji_boundary::cpu::AVX2_ERMS_TO
-niji_boundary::cpu::ERMS_LARGE_FROM
-niji_boundary::cpu::COPY_MIN
-niji_boundary::cpu::FILL_MIN
-niji_boundary::dispatch::FOLD_RESOLVED
-niji_boundary::dispatch::FOLD_RESOLVING
-niji_boundary::dispatch::FMA  fast-only
-niji_boundary::classed::OUTCOME  fast-only
+niji_boundary::cpu::DETECTIONS  # written by CPU detection at every start
+niji_boundary::cpu::FEATURES  # written by CPU detection at every start
+niji_boundary::cpu::FEATURES_READY  # written by CPU detection at every start
+niji_boundary::cpu::STATE  # written by CPU detection at every start
+niji_boundary::cpu::AVX2_ERMS_FROM  # written by CPU detection at every start
+niji_boundary::cpu::AVX2_ERMS_TO  # written by CPU detection at every start
+niji_boundary::cpu::ERMS_LARGE_FROM  # written by CPU detection at every start
+niji_boundary::cpu::COPY_MIN  # written by CPU detection at every start
+niji_boundary::cpu::FILL_MIN  # written by CPU detection at every start
+niji_boundary::dispatch::FOLD_RESOLVED  # written by CPU detection at every start
+niji_boundary::dispatch::FOLD_RESOLVING  # written by CPU detection at every start
+niji_boundary::dispatch::FMA  fast-only  # written by CPU detection at every start
+niji_boundary::classed::OUTCOME  fast-only  # written by CPU detection at every start
 # Auxiliary vector, vDSO, arguments, exit handlers (every start).
-niji_boundary::sys::SYSINFO_EHDR
-niji_boundary::sys::VDSO_STATE
-niji_boundary::sys::VDSO_FNS
-niji_boundary::process::AUXV_WORDS
-niji_boundary::process::AUXV_ADDR
-niji_boundary::process::ARGC
-niji_boundary::process::ARGV
-niji_boundary::process::EXIT_HANDLERS
+niji_boundary::sys::SYSINFO_EHDR  # written by every start (auxiliary vector, vDSO, arguments, exit handlers)
+niji_boundary::sys::VDSO_STATE  # written by every start (auxiliary vector, vDSO, arguments, exit handlers)
+niji_boundary::sys::VDSO_FNS  # written by every start (auxiliary vector, vDSO, arguments, exit handlers)
+niji_boundary::process::AUXV_WORDS  # written by every start (auxiliary vector, vDSO, arguments, exit handlers)
+niji_boundary::process::AUXV_ADDR  # written by every start (auxiliary vector, vDSO, arguments, exit handlers)
+niji_boundary::process::ARGC  # written by every start (auxiliary vector, vDSO, arguments, exit handlers)
+niji_boundary::process::ARGV  # written by every start (auxiliary vector, vDSO, arguments, exit handlers)
+niji_boundary::process::EXIT_HANDLERS  # written by every start (auxiliary vector, vDSO, arguments, exit handlers)
 niji_boundary::runtime::EARLY_DONE  # __libc_start_main's dynamic-path flag: libniji's ld.so sets it, start reads it (D-27.24)
-symbol __libc_stack_end
+symbol __libc_stack_end  # written by every start (auxiliary vector, vDSO, arguments, exit handlers)
 symbol program_invocation_name  # and its alias __progname_full
 symbol program_invocation_short_name  # and its alias __progname
 section .bss.environ  # C: environ, __environ, _environ
 # The heap's first allocation (5376 bytes: every process writes its head and tail).
-niji_boundary::heap::HEAP
-niji_boundary::heap::DEBUG
-niji_boundary::heap::RESERVE_TOP
-niji_boundary::heap::RESERVE_LIVE
-niji_boundary::heap::RESERVE_LOCK
+niji_boundary::heap::HEAP  # written by the heap's first allocation, which every start makes
+niji_boundary::heap::DEBUG  # written by the heap's first allocation, which every start makes
+niji_boundary::heap::RESERVE_TOP  # written by the heap's first allocation, which every start makes
+niji_boundary::heap::RESERVE_LIVE  # written by the heap's first allocation, which every start makes
+niji_boundary::heap::RESERVE_LOCK  # written by the heap's first allocation, which every start makes
 niji_boundary::heap::RSEQ_NODE  # the kernel-fills-node_id answer, written by the first multi-node allocation (D-3.21)
 niji_boundary::heap::RESERVE_LAST  # the release path's reserve bound and the library's own allocation fast path's gate, opened at start, set when routed (ruling #7583)
 niji_boundary::heap::AS_LIMIT  # RLIMIT_AS as the heap sees it, read at start-up (D-3.27)
 niji_boundary::heap::NODES  # the allowed NUMA node count, read at start-up (D-3.27)
 # The initial thread, its TLS image and rseq registration.
-niji_boundary::thread::HEAD
-niji_boundary::thread::LIST
-niji_boundary::thread::LIVE
-niji_boundary::thread::OWNED_HERE
+niji_boundary::thread::HEAD  # written by the initial thread's set-up at every start
+niji_boundary::thread::LIST  # written by the initial thread's set-up at every start
+niji_boundary::thread::LIVE  # written by the initial thread's set-up at every start
+niji_boundary::thread::OWNED_HERE  # written by the initial thread's set-up at every start
 symbol niji_machine_owned  # its assembler twin (csys/src/machine/points.S, D-X.58)
-niji_boundary::thread::LOCK_ALONE
-niji_boundary::thread::RSEQ_OWNED
+niji_rt::thread::mode::ALONE  # the thread mode byte (D-22.38), written by init_initial
+niji_boundary::thread::RSEQ_OWNED  # written by the initial thread's set-up at every start
 niji_boundary::thread::LOADER_RSEQ  # read by every start (init_initial) to find the loader's registration (D-3.21)
 niji_boundary::thread::LOADER_RSEQ_TP  # written by a dynamic program's start when libniji's loader registered rseq (D-3.21)
 niji_boundary::process::LOADER_PIN  # written by a dynamic program's start: the loader's thread_local destructor pin (s1_2_c_6)
 niji_boundary::posix::s27_dynlink::LOADER_DLSYM  # written by a dynamic program's start; read by the first setlocale (CTYPE-OBJECTS-SETLOCALE)
 niji_boundary::locale::LOADER_CTYPE_COPIES  # written by a dynamic program's start: the address of the loader's note of the program's COPY of the legacy ctype objects (D-5.13)
-niji_boundary::thread::FORBIDDEN
-niji_boundary::thread::TLS_IMAGE
+niji_boundary::thread::FORBIDDEN  # written by the initial thread's set-up at every start
+niji_boundary::thread::TLS_IMAGE  # written by the initial thread's set-up at every start
 niji_boundary::thread::DEFAULT_STACK  # the default thread stack size, RLIMIT_STACK read at start-up (D-22.31)
-symbol __rseq_offset
-symbol __rseq_size
-symbol __libc_single_threaded
-# The fork child's state: fork::fork and fork::child_reset (with the after_fork_child steps it calls) read
-# these in every child, written or not. fork copies no page-table entry for a page of `.data` or `.bss` the
-# parent never touched, so each such page cost the child a read fault (timer::EPOLL alone: LAYOUT-DATA-CLUSTERS-5;
-# the rest, LAYOUT-DATA-CLUSTERS-7: release fork child 7, and 8 at the `data 0x3000` pad, against 6 on next).
-# On the cluster's pages, which start-up touches, the child reads them without a fault at every pad.
-niji_boundary::timer::EPOLL
-niji_boundary::timer::HEAD
-niji_boundary::timer::LOCK
-niji_boundary::timer::OTHERS
-niji_boundary::timer::RETRYING
-niji_boundary::timer::WAKE
-niji_boundary::fork::ATFORK_LOCK
-niji_boundary::fork::FIRST
-niji_boundary::fork::USED
-niji_boundary::mqueue::FIRST
-niji_boundary::mqueue::LOCK
-niji_boundary::mqueue::SOCKET
-niji_boundary::gai_async::HEAD
-niji_boundary::gai_async::IDLE
-niji_boundary::gai_async::LEN
-niji_boundary::gai_async::LOCK
-niji_boundary::gai_async::WORKERS
-niji_boundary::aio::DEAD
-niji_boundary::aio::ENGINE
-niji_boundary::aio::IDLE
-niji_boundary::aio::INFLIGHT
-niji_boundary::aio::LIST_WAITERS
-niji_boundary::aio::LOCK
-niji_boundary::aio::OWNER
-niji_boundary::aio::PENDING
-niji_boundary::aio::READY
-niji_boundary::aio::RETRIES
-niji_boundary::aio::WAITERS
-niji_boundary::aio::WAITING
-niji_boundary::aio::WORKERS
-niji_boundary::aio::WREADY
-niji_boundary::spawn::POPEN_LOCK
-niji_boundary::spawn::SHELL_LOCK
-niji_boundary::spawn::SHELL_SAVED
-niji_boundary::spawn::SHELL_USERS
-niji_boundary::stacks::COUNT
-niji_boundary::stacks::LOCK
-niji_boundary::stacks::OCCUPANTS
-niji_boundary::stacks::QUEUE_HEAD
-niji_boundary::stacks::QUEUE_TAIL
-niji_boundary::stacks::SERVICE
-niji_boundary::stacks::WORK
-niji_boundary::thread::CACHE
-niji_boundary::thread::CACHE_BYTES
-niji_boundary::thread::DEAD
-niji_boundary::thread::RECYCLE
-niji_boundary::process::ENV_LOCK
-niji_boundary::setxid::SERIAL
-niji_legacy::log_compat::GLOBAL
-niji_legacy::time_compat::LOCK
+symbol __rseq_offset  # written by the initial thread's set-up at every start
+symbol __rseq_size  # written by the initial thread's set-up at every start
+symbol __libc_single_threaded  # written by the initial thread's set-up at every start
+# The fork cluster (D-X.235): what every fork reads, and the locks fork::lock_all takes before the clone when
+# the process has threads and both sides release after it. Placed as the start tier is, beside the thread words
+# such a fork writes anyway: at the end of the start tier it cost a threaded fork's child and parent one
+# copy-on-write fault each (FORK_MT_BOUND, FORK_MT_PARENT_BOUND).
+# A lock added to lock_all joins this group.
+cluster fork
+niji_boundary::fork::USED  # read by every fork: the subsystems whose state the child resets
+niji_boundary::fork::FIRST  # read by every fork: the atfork handler list
+niji_boundary::fork::ATFORK_LOCK  # taken and released by every fork with threads (lock_all)
+niji_boundary::spawn::POPEN_LOCK  # taken and released by every fork with threads (lock_all)
+niji_boundary::spawn::SHELL_LOCK  # taken and released by every fork with threads (lock_all)
+niji_boundary::thread::RECYCLE  # taken and released by every fork with threads (lock_all)
+niji_boundary::setxid::SERIAL  # taken and released by every fork with threads (lock_all)
+niji_legacy::time_compat::LOCK  # taken and released by every fork with threads (lock_all); localtime_r takes it
+niji_boundary::process::ENV_LOCK  # taken and released by every fork with threads (lock_all); setenv takes it
+cluster start
 # stdio: the standard streams and the stream list (printf, exit flush).
-niji_boundary::stdio::FREE
-niji_boundary::stdio::SLOTS
-niji_legacy::stdio_compat::LIST
-niji_legacy::stdio_compat::FLUSHING
-niji_legacy::printf_registry::ACTIVE
-symbol _IO_2_1_stderr_
-symbol _IO_list_all
-symbol stderr
+niji_boundary::stdio::FREE  # the standard streams and the stream list: set up at start, read by every exit's flush
+niji_boundary::stdio::SLOTS  # the standard streams and the stream list: set up at start, read by every exit's flush
+niji_legacy::stdio_compat::LIST  # the standard streams and the stream list: set up at start, read by every exit's flush
+niji_legacy::stdio_compat::FLUSHING  # the standard streams and the stream list: set up at start, read by every exit's flush
+niji_legacy::printf_registry::ACTIVE  # the standard streams and the stream list: set up at start, read by every exit's flush
+symbol _IO_2_1_stderr_  # the standard streams and the stream list: set up at start, read by every exit's flush
+symbol _IO_list_all  # the standard streams and the stream list: set up at start, read by every exit's flush
+symbol stderr  # the standard streams and the stream list: set up at start, read by every exit's flush
 # Locale and name-service state every process sets up (the C locale's 2944 bytes included).
-niji_legacy::global_locale::GLOBAL
-niji_legacy::global_locale::LOCK
-niji_legacy::global_locale::C
-# The permanent arena an interned locale's view, items and name go to (LOCALE-ADDRESS-SPACE): taken and moved by
-# the first setlocale of a non-C locale.
-niji_boundary::locale::PERM_LOCK
-niji_boundary::locale::PERM_NEXT
-niji_boundary::locale::PERM_END
-niji_boundary::locale::PERM_CHUNK
-niji_legacy::nscache::NSCACHE
+niji_legacy::global_locale::GLOBAL  # written by every start's locale and name-service set-up
+niji_legacy::global_locale::LOCK  # written by every start's locale and name-service set-up
+niji_legacy::global_locale::C  # written by every start's locale and name-service set-up
+niji_legacy::nscache::NSCACHE  # written by every start's locale and name-service set-up
 # getopt's parser state, all of it (GETOPT-STATE-SO-PAGE, D-X.226): the first getopt/getopt_long of a dynamic tool
 # (ls ...) writes it; on a `.data` page of libc.so.6 of its own that is one fault per start (NEXT alone moved: FIRST
 # and LAST kept the page). libc.so.6 only: in libc.a NEXT alone grew the static probe's `.data1+.bss` bin past its
 # pages by 8 bytes (97bcf1cc4).
-niji_boundary::options::LOCK  so-only
-niji_boundary::options::NEXT  so-only
-niji_boundary::options::CURSOR  so-only
-niji_boundary::options::FIRST  so-only
-niji_boundary::options::LAST  so-only
-niji_boundary::options::ENDED  so-only
-niji_boundary::options::OPTOPT  so-only
-niji_boundary::options::STARTED  so-only
-niji_boundary::options::POSIXLY  so-only
+niji_boundary::options::LOCK  so-only  # written by a dynamic tool's first getopt; libc.so.6 only, never libc.a's bin
+niji_boundary::options::NEXT  so-only  # written by a dynamic tool's first getopt; libc.so.6 only, never libc.a's bin
+niji_boundary::options::CURSOR  so-only  # written by a dynamic tool's first getopt; libc.so.6 only, never libc.a's bin
+niji_boundary::options::FIRST  so-only  # written by a dynamic tool's first getopt; libc.so.6 only, never libc.a's bin
+niji_boundary::options::LAST  so-only  # written by a dynamic tool's first getopt; libc.so.6 only, never libc.a's bin
+niji_boundary::options::ENDED  so-only  # written by a dynamic tool's first getopt; libc.so.6 only, never libc.a's bin
+niji_boundary::options::OPTOPT  so-only  # written by a dynamic tool's first getopt; libc.so.6 only, never libc.a's bin
+niji_boundary::options::STARTED  so-only  # written by a dynamic tool's first getopt; libc.so.6 only, never libc.a's bin
+niji_boundary::options::POSIXLY  so-only  # written by a dynamic tool's first getopt; libc.so.6 only, never libc.a's bin
 # First-call state (LAYOUT-STARTUP-STATE-LOCALE-3, ruling #4942): what the first setlocale, setenv, localtime_r,
 # mktime and catalog lookups touch, never a process that makes none of those calls. The zero-filled objects go to
 # their own page-aligned cluster in `.lbss`, after `.bss` (xtask/src/coldbss.rs FIRST_CALL_SECTION): in `.data1`
@@ -183,6 +141,12 @@ niji_legacy::global_locale::QUERY_SEQ
 niji_legacy::global_locale::QUERY_HANDLE
 niji_legacy::global_locale::QUERY_SLOT
 niji_boundary::process::SECURE
+# The permanent arena an interned locale's view, items and name go to (LOCALE-ADDRESS-SPACE): taken and moved by
+# the first setlocale of a non-C locale.
+niji_boundary::locale::PERM_LOCK
+niji_boundary::locale::PERM_NEXT
+niji_boundary::locale::PERM_END
+niji_boundary::locale::PERM_CHUNK
 # The catalog change counter the first setlocale bumps (LAYOUT-DATA-CLUSTERS-11): after next's merge it was that
 # call's only write on the last `.bss` page start-up leaves untouched (one fault, setlocale + printf 51 -> 50).
 symbol _nl_msg_cat_cntr

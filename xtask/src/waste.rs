@@ -3,7 +3,7 @@
 //! inputs are short, and one locked operation is one instruction.
 //!
 //! 1. `measure-sites` (static check, pattern a, a whole-input measure): every call of an unbounded reader in
-//!    `crates/boundary/src` ([`READERS`]: `strz`, `strz_opt`, `strz_mut*`, `wcsz*`, `strz::len`, `CText::text_at`)
+//!    `crates/boundary/src` ([`READERS`]: `strz`, `strz_opt`, `strz_mut*`, `wcsz*`, `ZText::whole`, `strz::len`, `CText::text_at`)
 //!    has a line in [`SITES`]: `file<TAB>function<TAB>reader<TAB>reason`, one line per call (lines are matched as a
 //!    multiset on file, enclosing function and reader, so a moved line keeps its entry and a second call in the same
 //!    function needs a second line). The reason says why the function needs the whole input ("strdup: copies the
@@ -22,6 +22,10 @@
 //!    needs; T = 4000 minus T = 0 (the slope) must not exceed the row's limit in [`LIMITS`] by more than
 //!    [`TAIL_SLACK_ABS`] + [`TAIL_SLACK_REL`] of it. The limits start at the measured values (PRECHECK-WASTE-CHECKS);
 //!    a fixing brief lowers its rows (to the reference's slope + 2, `cargo xtask waste-counts --reference`).
+//!    The run rows of the same program count a parse whose result needs every unit of a long run (digits, white
+//!    space) at T = [`RUN_SHORT`] and T = [`RUN_LONG`] units: the instructions per unit between the two must not
+//!    exceed the row's `run` limit by more than [`RUN_SLACK_ABS`] + [`RUN_SLACK_REL`] of it, so cost that grows
+//!    faster than linear (an engine re-reading what it read) is red whatever engine has it.
 //! 3. `waste-counts` locked rows (pattern d): the same program counts a raw locked-operation event per call of the
 //!    fixed single-thread rows ([`lock_event`]: AMD event 0x25 unit masks 0x04 and 0x08, Intel MEM_INST_RETIRED /
 //!    MEM_UOPS_RETIRED.LOCK_LOADS), after a calibration row of exactly one locked add, which must read
@@ -41,6 +45,8 @@ use std::process::Command;
 
 /// The reason list of the measure sites.
 pub(crate) const SITES: &str = "bench/waste/measure-sites.tsv";
+/// The row kinds of the one-engine rules (engine_lint.rs, run by `purity`): rows of [`SITES`], not reader calls.
+pub(crate) const ENGINE_KINDS: &[&str] = &["text-loop", "tier-name"];
 /// The rows' limits and the exports without a row.
 pub(crate) const LIMITS: &str = "bench/waste/limits.tsv";
 /// The counted program.
@@ -58,11 +64,18 @@ const READERS: &[(&str, &str)] = &[
     ("strz_mut_or_empty", "strz_mut"),
     ("wcsz", "wcsz"),
     ("wcsz_mut", "wcsz"),
+    ("whole", "wcsz"),
     ("text_at", "text_at"),
 ];
 /// A tail row may grow by this many instructions per call plus [`TAIL_SLACK_REL`] of its limit.
 pub(crate) const TAIL_SLACK_ABS: f64 = 16.0;
 pub(crate) const TAIL_SLACK_REL: f64 = 0.01;
+/// The run lengths the run rows are counted at.
+pub(crate) const RUN_SHORT: f64 = 4000.0;
+pub(crate) const RUN_LONG: f64 = 100000.0;
+/// A run row may cost this many instructions per unit plus [`RUN_SLACK_REL`] of its limit above its limit.
+pub(crate) const RUN_SLACK_ABS: f64 = 0.5;
+pub(crate) const RUN_SLACK_REL: f64 = 0.02;
 /// A locked row may read this much above its limit (counts are whole operations per call or halves of them).
 pub(crate) const LOCK_SLACK: f64 = 0.25;
 /// The calibration row (one locked add per call) must read 1.00 within this.
@@ -455,9 +468,9 @@ fn fn_name(code: &str) -> Option<String> {
     None
 }
 
-/// Every reader call of one source file (`rel` its path from the workspace root): the file is masked ([`mask`]), its
-/// test-only spans ([`exempt_spans`]) blanked, then read line by line for the enclosing functions and the calls.
-pub(crate) fn scan(rel: &str, text: &str) -> Vec<Site> {
+/// The production code of a source file: masked ([`mask`]), its test-only spans ([`exempt_spans`]) blanked (newlines
+/// kept, so lines and columns hold).
+pub(crate) fn production(text: &str) -> Vec<char> {
     let raw: Vec<char> = text.chars().collect();
     let mut m = mask(text);
     for (a, b) in exempt_spans(&raw, &m) {
@@ -467,7 +480,13 @@ pub(crate) fn scan(rel: &str, text: &str) -> Vec<Site> {
             }
         }
     }
-    let masked: String = m.into_iter().collect();
+    m
+}
+
+/// Every reader call of one source file (`rel` its path from the workspace root): its [`production`] code, read line
+/// by line for the enclosing functions and the calls.
+pub(crate) fn scan(rel: &str, text: &str) -> Vec<Site> {
+    let masked: String = production(text).into_iter().collect();
     let mut out = Vec::new();
     let mut depth: i64 = 0;
     // (name, depth outside its body, extern "C")
@@ -565,8 +584,8 @@ pub(crate) fn parse_sites(text: &str) -> Result<Vec<Reason>, Vec<String>> {
             bad.push(format!("{SITES}:{}: not `file<TAB>function<TAB>reader<TAB>reason`", i + 1));
             continue;
         }
-        if !READERS.iter().any(|(_, k)| *k == f[2]) && f[2] != "strz::len" {
-            bad.push(format!("{SITES}:{}: `{}` is not a reader kind (strz, strz_opt, strz_mut, wcsz, strz::len, text_at)", i + 1, f[2]));
+        if !READERS.iter().any(|(_, k)| *k == f[2]) && f[2] != "strz::len" && !ENGINE_KINDS.contains(&f[2]) {
+            bad.push(format!("{SITES}:{}: `{}` is not a reader kind (strz, strz_opt, strz_mut, wcsz, strz::len, text_at; or a kind of xtask/src/engine_lint.rs: text-loop, tier-name)", i + 1, f[2]));
             continue;
         }
         if let Some(why) = reason_problem(f[3]) {
@@ -613,6 +632,8 @@ pub(crate) enum Limit {
     Tail { row: String, limit: f64, exports: Vec<String> },
     /// `lock<TAB>row<TAB>count limit`
     Lock { row: String, limit: f64 },
+    /// `run<TAB>row<TAB>instructions per unit limit`
+    Run { row: String, limit: f64 },
     /// `norow<TAB>export<TAB>reason`
     NoRow { export: String, reason: String },
 }
@@ -631,6 +652,7 @@ pub(crate) fn parse_limits(text: &str) -> Result<Vec<Limit>, Vec<String>> {
         let item = match (f.first().copied(), f.len()) {
             (Some("tail"), 4) => num(f[2]).map(|limit| Limit::Tail { row: f[1].into(), limit, exports: f[3].split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s != "-").collect() }),
             (Some("lock"), 3) => num(f[2]).map(|limit| Limit::Lock { row: f[1].into(), limit }),
+            (Some("run"), 3) => num(f[2]).map(|limit| Limit::Run { row: f[1].into(), limit }),
             (Some("norow"), 3) if reason_problem(f[2]).is_none() => Some(Limit::NoRow { export: f[1].into(), reason: f[2].into() }),
             _ => None,
         };
@@ -639,6 +661,7 @@ pub(crate) fn parse_limits(text: &str) -> Result<Vec<Limit>, Vec<String>> {
                 let key = match &it {
                     Limit::Tail { row, .. } => format!("tail {row}"),
                     Limit::Lock { row, .. } => format!("lock {row}"),
+                    Limit::Run { row, .. } => format!("run {row}"),
                     Limit::NoRow { export, .. } => format!("norow {export}"),
                 };
                 if !seen.insert(key.clone()) {
@@ -646,7 +669,7 @@ pub(crate) fn parse_limits(text: &str) -> Result<Vec<Limit>, Vec<String>> {
                 }
                 out.push(it);
             }
-            None => bad.push(format!("{at}: not `tail<TAB>row<TAB>limit<TAB>exports`, `lock<TAB>row<TAB>limit` or `norow<TAB>export<TAB>reason` (a reason of 8 characters or more)")),
+            None => bad.push(format!("{at}: not `tail<TAB>row<TAB>limit<TAB>exports`, `run<TAB>row<TAB>limit`, `lock<TAB>row<TAB>limit` or `norow<TAB>export<TAB>reason` (a reason of 8 characters or more)")),
         }
     }
     if bad.is_empty() { Ok(out) } else { Err(bad) }
@@ -664,7 +687,7 @@ pub(crate) fn row_coverage(sites: &[Site], limits: &[Limit]) -> (BTreeSet<String
             Limit::NoRow { export, .. } => {
                 norow.insert(export.clone());
             }
-            Limit::Lock { .. } => {}
+            Limit::Lock { .. } | Limit::Run { .. } => {}
         }
     }
     let missing = parsing.iter().filter(|e| !covered.contains(*e) && !norow.contains(*e)).cloned().collect();
@@ -870,6 +893,8 @@ pub fn static_check(root: &Path) -> Result<(), String> {
         Ok(l) => l,
         Err(bad) => return Err(bad.join("\n")),
     };
+    // The rows of the one-engine rules (engine_lint.rs, run by `purity`) share the list; they are not reader calls.
+    let reasons: Vec<Reason> = reasons.into_iter().filter(|r| !ENGINE_KINDS.contains(&r.reader.as_str())).collect();
     let (new, stale) = match_sites(&sites, &reasons);
     for s in &new {
         red.push(format!("{}:{}: `{}` measures its whole input in `{}` with no reason line; add to {SITES}:\n\t{}\t{}\t{}\t<what {} needs from the whole input, e.g. `strdup: copies the whole string`>\n\tor read only what the result needs (a bounded head or a cursor)", s.file, s.line, s.reader, s.func, s.file, s.func, s.reader, s.func));
@@ -906,10 +931,12 @@ pub(crate) fn lock_event(cpuinfo: &str) -> Result<(u64, &'static str), String> {
     }
 }
 
-/// The counted program's output: tail rows (row -> (T = 0, T = 4000)), calibration and locked rows.
+/// The counted program's output: tail rows (row -> (T = 0, T = 4000)), run rows (row -> (T = [`RUN_SHORT`],
+/// T = [`RUN_LONG`])), calibration and locked rows.
 #[derive(Debug, Default)]
 pub(crate) struct Counts {
     pub tail: BTreeMap<String, (f64, f64)>,
+    pub run: BTreeMap<String, (f64, f64)>,
     pub calib: Option<f64>,
     pub lock: BTreeMap<String, f64>,
 }
@@ -927,6 +954,14 @@ pub(crate) fn parse_counts(text: &str, into: &mut Counts) -> Result<(), String> 
                     _ => return Err(format!("tailcost: unknown tail in `{l}`")),
                 }
             }
+            ["run", row, t, v] => {
+                let e = into.run.entry(row.to_string()).or_insert((f64::NAN, f64::NAN));
+                match t.parse::<f64>() {
+                    Ok(x) if x == RUN_SHORT => e.0 = num(v)?,
+                    Ok(x) if x == RUN_LONG => e.1 = num(v)?,
+                    _ => return Err(format!("tailcost: unknown run length in `{l}`")),
+                }
+            }
             ["calib", v] => into.calib = Some(num(v)?),
             ["lock", row, v] => {
                 into.lock.insert(row.to_string(), num(v)?);
@@ -937,11 +972,17 @@ pub(crate) fn parse_counts(text: &str, into: &mut Counts) -> Result<(), String> 
     Ok(())
 }
 
+/// A run row's instructions per unit from T = [`RUN_SHORT`] to T = [`RUN_LONG`].
+pub(crate) fn per_unit(short: f64, long: f64) -> f64 {
+    (long - short) / (RUN_LONG - RUN_SHORT)
+}
+
 /// The verdict of the counts against the limits: (red, notes, ok summary).
 pub(crate) fn judge(c: &Counts, limits: &[Limit], lock_skip: Option<&str>) -> (Vec<String>, Vec<String>, String) {
     let mut red = Vec::new();
     let mut notes = Vec::new();
     let mut tail_rows = BTreeSet::new();
+    let mut run_rows = BTreeSet::new();
     let mut lock_rows = BTreeSet::new();
     for l in limits {
         match l {
@@ -970,11 +1011,27 @@ pub(crate) fn judge(c: &Counts, limits: &[Limit], lock_skip: Option<&str>) -> (V
                     Some(_) => {}
                 }
             }
+            Limit::Run { row, limit } => {
+                run_rows.insert(row.clone());
+                match c.run.get(row).map(|&(a, b)| (a, b, per_unit(a, b))) {
+                    None => red.push(format!("run row `{row}` has a limit but {PROGRAM} counts no such row: remove the line or restore the row")),
+                    Some((_, _, u)) if !u.is_finite() => red.push(format!("run row `{row}`: the program printed only one of T = {RUN_SHORT} and T = {RUN_LONG}")),
+                    Some((a, b, u)) => {
+                        let allowed = limit + RUN_SLACK_ABS + RUN_SLACK_REL * limit.abs();
+                        if u > allowed {
+                            red.push(format!("run row `{row}`: {u:.2} instructions per unit from T = {RUN_SHORT} to T = {RUN_LONG} ({a:.1} -> {b:.1} per call), over its limit {limit} (+{RUN_SLACK_ABS} +{}%): cost that grows faster than linear, an engine re-reading units it read (D-4.74 GROW)", RUN_SLACK_REL * 100.0));
+                        }
+                    }
+                }
+            }
             Limit::NoRow { .. } => {}
         }
     }
     for row in c.tail.keys().filter(|r| !tail_rows.contains(*r)) {
         red.push(format!("tail row `{row}` of {PROGRAM} has no limit: add `tail<TAB>{row}<TAB><today's slope>\t<exports it covers>` to {LIMITS}"));
+    }
+    for row in c.run.keys().filter(|r| !run_rows.contains(*r)) {
+        red.push(format!("run row `{row}` of {PROGRAM} has no limit: add `run<TAB>{row}<TAB><today's instructions per unit>` to {LIMITS}"));
     }
     if lock_skip.is_none() {
         for row in c.lock.keys().filter(|r| !lock_rows.contains(*r)) {
@@ -984,7 +1041,7 @@ pub(crate) fn judge(c: &Counts, limits: &[Limit], lock_skip: Option<&str>) -> (V
     if let Some(why) = lock_skip {
         notes.push(format!("locked rows skipped: {why}"));
     }
-    let ok = format!("{} tail rows within their limits; {}", tail_rows.len(), if lock_skip.is_some() { "locked rows skipped".to_string() } else { format!("{} locked rows within their limits (calibration {:.2})", lock_rows.len(), c.calib.unwrap_or(f64::NAN)) });
+    let ok = format!("{} tail rows and {} run rows within their limits; {}", tail_rows.len(), run_rows.len(), if lock_skip.is_some() { "locked rows skipped".to_string() } else { format!("{} locked rows within their limits (calibration {:.2})", lock_rows.len(), c.calib.unwrap_or(f64::NAN)) });
     (red, notes, ok)
 }
 
@@ -1164,10 +1221,12 @@ pub fn main(root: &Path, args: &[String]) -> Result<(), String> {
     let limits = parse_limits(&std::fs::read_to_string(root.join(LIMITS)).map_err(|e| format!("{LIMITS}: {e}"))?).map_err(|b| b.join("\n"))?;
     let (c, skip) = count(&build(root, &cc, false)?)?;
     let refc = if reference { Some(count(&build(root, &cc, true)?)?) } else { None };
-    println!("row\tkind\tlibniji T=0\tlibniji T=4000\tslope or count\tlimit\treference");
+    println!("row\tkind\tlibniji short T\tlibniji long T\tslope, per unit or count\tlimit\treference");
+    println!("# short/long T: tail rows 0/4000 (slope: the difference), run rows {RUN_SHORT}/{RUN_LONG} (per unit between them)");
     let limit_of = |kind: &str, want: &str| {
         limits.iter().find_map(|l| match l {
             Limit::Tail { row, limit, .. } if kind == "tail" && row == want => Some(limit.to_string()),
+            Limit::Run { row, limit } if kind == "run" && row == want => Some(limit.to_string()),
             Limit::Lock { row, limit } if kind == "lock" && row == want => Some(limit.to_string()),
             _ => None,
         }).unwrap_or_else(|| "-".into())
@@ -1175,6 +1234,10 @@ pub fn main(root: &Path, args: &[String]) -> Result<(), String> {
     for (row, (a, b)) in &c.tail {
         let r = refc.as_ref().and_then(|(rc, _)| rc.tail.get(row)).map_or("-".into(), |(x, y)| format!("{:.1}", y - x));
         println!("{row}\ttail\t{a:.1}\t{b:.1}\t{:.1}\t{}\t{r}", b - a, limit_of("tail", row));
+    }
+    for (row, &(a, b)) in &c.run {
+        let r = refc.as_ref().and_then(|(rc, _)| rc.run.get(row)).map_or("-".into(), |&(x, y)| format!("{:.2}", per_unit(x, y)));
+        println!("{row}\trun\t{a:.1}\t{b:.1}\t{:.2}\t{}\t{r}", per_unit(a, b), limit_of("run", row));
     }
     for (row, v) in &c.lock {
         let r = refc.as_ref().and_then(|(rc, s)| if s.is_some() { None } else { rc.lock.get(row) }).map_or("-".into(), |v| format!("{v:.2}"));
@@ -1304,14 +1367,19 @@ fn e(p: *const i8) { let _ = strz(p); }
 
     #[test]
     fn a_row_that_grows_is_red_and_one_within_the_slack_is_not() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): the slope limit, its slack, the locked limit, and rows
-        // missing on either side.
-        let limits = parse_limits("tail\tflat\t0\t-\ntail\tslope\t1000\t-\ntail\tgone\t0\t-\nlock\tmalloc_free_64\t0\n").unwrap();
+        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): the slope limit, its slack, the locked limit, the run
+        // rows' per-unit limit and its slack, and rows missing on either side.
+        let limits = parse_limits("tail\tflat\t0\t-\ntail\tslope\t1000\t-\ntail\tgone\t0\t-\nlock\tmalloc_free_64\t0\nrun\tlinear\t25\nrun\tlost\t1\n").unwrap();
         let mut c = Counts::default();
-        parse_counts("tail\tflat\t0\t140.0\ntail\tflat\t4000\t156.0\ntail\tslope\t0\t100\ntail\tslope\t4000\t1126.0\ntail\textra\t0\t1\ntail\textra\t4000\t1\ncalib\t1.00\nlock\tmalloc_free_64\t0.00\n", &mut c).unwrap();
+        parse_counts("tail\tflat\t0\t140.0\ntail\tflat\t4000\t156.0\ntail\tslope\t0\t100\ntail\tslope\t4000\t1126.0\ntail\textra\t0\t1\ntail\textra\t4000\t1\ncalib\t1.00\nlock\tmalloc_free_64\t0.00\nrun\tlinear\t4000\t100000.0\nrun\tlinear\t100000\t2595000.0\nrun\tspare\t4000\t1\nrun\tspare\t100000\t1\n", &mut c).unwrap();
+        assert!(parse_counts("run\tlinear\t200\t1\n", &mut Counts::default()).is_err());
         let (red, _, _) = judge(&c, &limits, None);
-        assert_eq!(red.len(), 2, "{red:#?}");
-        assert!(red[0].contains("`gone`") && red[1].contains("`extra`"), "{red:#?}");
+        assert_eq!(red.len(), 4, "{red:#?}");
+        assert!(red[0].contains("`gone`") && red[1].contains("`lost`") && red[2].contains("`extra`") && red[3].contains("`spare`"), "{red:#?}");
+        // 25.99 per unit is within the limit 25 plus its slack (26); 26.04 is red.
+        c.run.insert("linear".into(), (100000.0, 2600000.0));
+        let (red, _, _) = judge(&c, &limits, None);
+        assert!(red.iter().any(|r| r.contains("`linear`") && r.contains("faster than linear")), "{red:#?}");
         c.tail.insert("flat".into(), (140.0, 157.0));
         c.lock.insert("malloc_free_64".into(), 1.0);
         let (red, _, _) = judge(&c, &limits, None);
