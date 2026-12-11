@@ -55,4 +55,14 @@ them is a separate change.
 A test gap is closed here. With the hint, the existing 3584 and 7168 checks never reached `spill` (only the
 two classes below a listing class hold the hint), so the `three-up` plant survived (plants2). The test now
 gives 3584 the hint through class 5120. The 7168 check (class 8192 has no partial slab) still does not reach
-`spill`; the 5120 check catches `no-partial-gate` instead.
+`spill`. In the final run the 3584 check catches `no-partial-gate` (3584 now spills, and under the plant it takes
+a block from a class with only a current slab). That is a real catch, but the plants file's message regex still
+names the 5120 check, so plants3 reports WARN-NO-MSG. If the file is rerun, set that plant's msg to
+`msg:3584 B`.
+
+## Jobs (mei)
+
+Final: heap-addrspace-recheck-4-gate2 (rc 0) and heap-addrspace-recheck-4-plants3 (9 CAUGHT, 1 WARN-NO-MSG,
+0 SURVIVED) on f9d9c25de. Counts: -counts1 and -base1, on code identical to the final head. SUPERSEDED: -probe1
+(first measurement), -plants (the plants file's ` | ` defect), -plants2 (three-up survived), -gate1 (before the
+test change).
