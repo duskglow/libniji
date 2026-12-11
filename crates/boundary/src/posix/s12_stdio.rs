@@ -21,19 +21,19 @@ use crate::strz;
 export! { "GLIBC_2.2.5";
 pub extern "C" fn fopen(path: *const c_char, mode: *const c_char) -> *mut FILE {
     // UNSAFE(slice) SAFETY: path and mode are strings (§12.2).
-    ret::null(stdio::fopen(unsafe { strz::path(path) }, unsafe { strz::strz(mode) }))
+    ret::null(stdio::fopen(crate::heap::grant(), unsafe { strz::path(path) }, unsafe { strz::strz(mode) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn fopen64(path: *const c_char, mode: *const c_char) -> *mut FILE {
     // UNSAFE(slice) SAFETY: as fopen.
-    ret::null(stdio::fopen(unsafe { strz::path(path) }, unsafe { strz::strz(mode) }))
+    ret::null(stdio::fopen(crate::heap::grant(), unsafe { strz::path(path) }, unsafe { strz::strz(mode) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn fdopen(fd: c_int, mode: *const c_char) -> *mut FILE {
     // UNSAFE(slice) SAFETY: mode is a string (§12.2).
-    ret::null(stdio::fdopen(fd, unsafe { strz::strz(mode) }))
+    ret::null(stdio::fdopen(crate::heap::grant(), fd, unsafe { strz::strz(mode) }))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -461,7 +461,7 @@ pub extern "C" fn funlockfile(fp: *mut FILE) {
 export! { "GLIBC_2.22";
 pub extern "C" fn fmemopen(buf: *mut c_void, size: size_t, mode: *const c_char) -> *mut FILE {
     // UNSAFE(slice) SAFETY: mode is a string; buf is NULL or size bytes the stream may use until it is closed (§12.3).
-    ret::null(stdio::fmemopen(conv::addr(buf), size, unsafe { strz::strz(mode) }))
+    ret::null(stdio::fmemopen(crate::heap::grant(), conv::addr(buf), size, unsafe { strz::strz(mode) }))
 }}
 
 crate::internal_entry! {
@@ -469,18 +469,18 @@ crate::internal_entry! {
 /// `a` places only the first position; probe-settled, LG-2). Exported only under that compat version.
 pub extern "C" fn niji_compat_fmemopen(buf: *mut c_void, size: size_t, mode: *const c_char) -> *mut FILE {
     // UNSAFE(slice) SAFETY: mode is a string; buf is NULL or size bytes the stream may use until it is closed (§12.3).
-    ret::null(stdio::fmemopen_2_2_5(conv::addr(buf), size, unsafe { strz::strz(mode) }))
+    ret::null(stdio::fmemopen_2_2_5(crate::heap::grant(), conv::addr(buf), size, unsafe { strz::strz(mode) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn open_memstream(ptr: Option<&mut *mut c_char>, size: Option<&mut size_t>) -> *mut FILE {
-    ret::null(stdio::open_memstream(conv::var(ptr), conv::var(size), false))
+    ret::null(stdio::open_memstream(crate::heap::grant(), conv::var(ptr), conv::var(size), false))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn fopencookie(cookie: *mut c_void, mode: *const c_char, functions: cookie_io_functions_t) -> *mut FILE {
     // UNSAFE(slice) SAFETY: mode is a string (§12.3).
-    ret::null(stdio::fopencookie(conv::addr(cookie), unsafe { strz::strz(mode) }, functions))
+    ret::null(stdio::fopencookie(crate::heap::grant(), conv::addr(cookie), unsafe { strz::strz(mode) }, functions))
 }}
 
 // ------------------------------------------------------------------------------ §12.12
@@ -696,7 +696,7 @@ pub extern "C" fn fputws_unlocked(ws: *const wchar_t, fp: *mut FILE) -> c_int {
 
 export! { "GLIBC_2.4";
 pub extern "C" fn open_wmemstream(ptr: Option<&mut *mut wchar_t>, size: Option<&mut size_t>) -> *mut FILE {
-    ret::null(stdio::open_memstream(conv::var(ptr), conv::var(size), true))
+    ret::null(stdio::open_memstream(crate::heap::grant(), conv::var(ptr), conv::var(size), true))
 }}
 
 // ------------------------------------------------------------------------------ §12.13
@@ -1104,7 +1104,7 @@ pub extern "C" fn niji_vasprintf4(strp: Option<&mut *mut c_char>, flag: c_int, f
 export! { "NIJI_PRIVATE";
 pub extern "C" fn niji_obstack_vprintf4(obs: Option<&mut struct_obstack>, flag: c_int, fmt: *const c_char, ap: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: fmt is a string; ap is the va_list of the arguments it names (§12.6).
-    ret::count(printf::obstack_vprintf(obs, flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+    ret::count(printf::obstack_vprintf(crate::heap::grant(), obs, flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
 }}
 
 export! { "NIJI_PRIVATE";
@@ -1212,13 +1212,13 @@ pub extern "C" fn __vasprintf_chk(strp: Option<&mut *mut c_char>, flag: c_int, f
 export! { "GLIBC_2.2.5";
 pub extern "C" fn obstack_vprintf(obs: Option<&mut struct_obstack>, fmt: *const c_char, ap: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: fmt is a string; ap is the va_list of the arguments it names (§12.6).
-    ret::count(printf::obstack_vprintf(obs, 0, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+    ret::count(printf::obstack_vprintf(crate::heap::grant(), obs, 0, unsafe { strz::strz(fmt) }, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.8";
 pub extern "C" fn __obstack_vprintf_chk(obs: Option<&mut struct_obstack>, flag: c_int, fmt: *const c_char, ap: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: fmt is a string; ap is the va_list of the arguments it names (§12.6).
-    ret::count(printf::obstack_vprintf(obs, flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+    ret::count(printf::obstack_vprintf(crate::heap::grant(), obs, flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -1305,10 +1305,10 @@ pub extern "C" fn __printf_fp(fp: *mut FILE, info: Option<&struct_printf_info>, 
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn tmpfile() -> *mut FILE {
-    ret::null(stdio::tmpfile())
+    ret::null(stdio::tmpfile(crate::heap::grant()))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn tmpfile64() -> *mut FILE {
-    ret::null(stdio::tmpfile())
+    ret::null(stdio::tmpfile(crate::heap::grant()))
 }}

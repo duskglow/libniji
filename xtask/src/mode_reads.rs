@@ -178,9 +178,74 @@ pub fn static_check(root: &Path) -> Result<(), String> {
 /// The only library source that may make an allocation token (`niji_rt::cap::Alloc`).
 const GRANT_HOME: &str = "crates/boundary/src/heap.rs";
 
-/// `alloc-grant` (static check, D-22.38): `Alloc::assume` (the token's constructor) is
-/// called in the library sources only by the allocator's own entries ([`GRANT_HOME`]); anywhere
-/// else a function would mint the right to allocate instead of receiving it. Tests are free to.
+/// The call that hands an exported entry the right to allocate (`heap::grant`).
+const GRANT_CALL: &str = "heap::grant()";
+
+/// The entry macros whose bodies may call [`GRANT_CALL`].
+const ENTRY_MACROS: &[&str] = &["export!", "internal_entry!"];
+
+/// The async-signal-safe entries, as `crates/core/tests/as_safety.rs` names them (checked there at
+/// run time), and the entries that create a `fork` child: none may take the right to allocate.
+const AS_SAFE_LIST: &str = "crates/core/tests/as_safety.rs";
+const NO_GRANT_ENTRIES: &[&str] = &["fork", "__libc_fork", "_Fork", "vfork", "__vfork"];
+
+/// The loader before relocation: no grant anywhere under these.
+const NO_GRANT_DIRS: &[&str] = &["crates/boundary/src/ld/", "crates/boundary/src/ld.rs"];
+
+/// The grants outside an entry's body, each with why the function may allocate.
+const GRANT_SITES: &[(&str, &str, &str)] = &[
+    ("crates/boundary/src/stdio.rs", "parts", "a standard stream's slot, made at its first use by any stream operation"),
+    ("crates/boundary/src/printf.rs", "custom", "a registered printf conversion (a trait method of the printf family)"),
+    ("crates/boundary/src/stacks.rs", "service_main", "a thread the library started"),
+    ("crates/boundary/src/timer.rs", "helper_main", "a thread the library started"),
+    ("crates/boundary/src/mqueue.rs", "service", "a thread the library started"),
+    ("crates/boundary/src/aio.rs", "worker_main", "a thread the library started"),
+    ("crates/boundary/src/aio.rs", "helper_main", "a thread the library started"),
+];
+
+/// The byte offset of the bracket closing the one opened at `open` (or the end).
+fn close_at(b: &[u8], open: usize) -> usize {
+    let mut depth = 0i32;
+    for (i, &c) in b.iter().enumerate().skip(open) {
+        match c {
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return i;
+                }
+            }
+            _ => {}
+        }
+    }
+    b.len()
+}
+
+/// The name of the last `fn` defined in `s` before `at`.
+fn fn_before(s: &str, at: usize) -> &str {
+    let head = &s[..at];
+    head.rfind("fn ").map_or("", |i| {
+        let rest = &head[i + 3..];
+        &rest[..rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len())]
+    })
+}
+
+/// The async-signal-safe entry names of [`AS_SAFE_LIST`] (lines `("name", ...`).
+fn as_safe_names(root: &Path) -> Result<Vec<String>, String> {
+    let src = fs::read_to_string(root.join(AS_SAFE_LIST)).map_err(|e| format!("{AS_SAFE_LIST}: {e}"))?;
+    let names: Vec<String> = src.lines().filter_map(|l| l.trim_start().strip_prefix("(\"")).filter_map(|l| l.split_once('"')).map(|(n, _)| n.to_string()).collect();
+    if names.len() < 50 {
+        return Err(format!("alloc-grant: only {} entries read from {AS_SAFE_LIST} (format changed?)", names.len()));
+    }
+    Ok(names)
+}
+
+/// `alloc-grant` (static check, D-22.38): `Alloc::assume` (the token's constructor) is called in
+/// the library sources only in [`GRANT_HOME`]; [`GRANT_CALL`] only in the body of an entry
+/// ([`ENTRY_MACROS`]) that is not async-signal-safe, does not create a `fork` child and is not the
+/// loader's, or at a reasoned [`GRANT_SITES`] row. Everything else allocates only with a token its
+/// caller passed, so a function no entry handed one cannot allocate through the heap's entries.
+/// Tests are free to make tokens.
 pub fn alloc_grant(root: &Path) -> Result<(), String> {
     let mut files = Vec::new();
     let Ok(crates) = fs::read_dir(root.join("crates")) else { return Err("no crates/ directory".into()) };
@@ -188,12 +253,14 @@ pub fn alloc_grant(root: &Path) -> Result<(), String> {
         rust_files(&c.path().join("src"), &mut files);
     }
     files.sort();
+    let as_safe = as_safe_names(root)?;
     let mut bad = Vec::new();
-    let mut home = 0;
+    let (mut home, mut grants, mut sites_seen) = (0, 0, std::collections::BTreeSet::new());
     for f in &files {
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
         let src = fs::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
-        for (n, line) in strip(&src).lines().enumerate() {
+        let s = strip(&src);
+        for (n, line) in s.lines().enumerate() {
             if line.contains("Alloc::assume(") {
                 if rel == GRANT_HOME {
                     home += 1;
@@ -202,15 +269,66 @@ pub fn alloc_grant(root: &Path) -> Result<(), String> {
                 }
             }
         }
+        if rel == GRANT_HOME || !s.contains(GRANT_CALL) {
+            continue;
+        }
+        // The entry bodies of this file: (start, end, the entry's name).
+        let b = s.as_bytes();
+        let mut entries = Vec::new();
+        for m in ENTRY_MACROS {
+            let mut from = 0;
+            while let Some(i) = s[from..].find(m).map(|i| i + from) {
+                from = i + m.len();
+                let Some(open) = s[from..].find('{').map(|o| o + from) else { break };
+                let end = close_at(b, open);
+                let body = &s[open..end];
+                let name: String = body.find("fn ").map_or(String::new(), |k| body[k + 3..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect());
+                entries.push((open, end, name));
+            }
+        }
+        let mut from = 0;
+        while let Some(i) = s[from..].find(GRANT_CALL).map(|i| i + from) {
+            from = i + GRANT_CALL.len();
+            grants += 1;
+            let line = s[..i].matches('\n').count() + 1;
+            let in_entry = entries.iter().find(|(a, e, _)| *a < i && i < *e);
+            let why = if NO_GRANT_DIRS.iter().any(|d| rel.starts_with(d)) {
+                Some("the loader".to_string())
+            } else if let Some((_, _, name)) = in_entry {
+                if NO_GRANT_ENTRIES.contains(&name.as_str()) {
+                    Some(format!("`{name}` creates a fork child"))
+                } else if as_safe.iter().any(|a| a == name) {
+                    Some(format!("`{name}` is async-signal-safe ({AS_SAFE_LIST})"))
+                } else {
+                    None
+                }
+            } else {
+                let f = fn_before(&s, i);
+                if GRANT_SITES.iter().any(|(r, n, _)| *r == rel && *n == f) {
+                    sites_seen.insert((rel.clone(), f.to_string()));
+                    None
+                } else {
+                    Some(format!("`{f}` is not an entry's body nor a GRANT_SITES row: take an `Alloc<'_>` from the caller"))
+                }
+            };
+            if let Some(why) = why {
+                bad.push(format!("  {rel}:{line}: heap::grant(): {why}"));
+            }
+        }
     }
     if home == 0 {
         return Err(format!("alloc-grant: no `Alloc::assume()` in {GRANT_HOME}: the check cannot see the grant (renamed?)"));
     }
+    for (r, n, _) in GRANT_SITES {
+        if !sites_seen.contains(&(r.to_string(), n.to_string())) {
+            bad.push(format!("  {r}: GRANT_SITES row `{n}` grants nothing any more: delete the row"));
+        }
+    }
     if bad.is_empty() {
-        println!("alloc-grant: the allocation token is made only in {GRANT_HOME}");
+        println!("alloc-grant: the allocation token is made only in {GRANT_HOME}; {grants} grants, all in entries or GRANT_SITES ({} async-signal-safe entries barred)", as_safe.len());
         Ok(())
     } else {
-        Err(format!("allocation tokens made outside the allocator's entries (D-22.38): take an `Alloc<'_>` from the caller instead:\n{}", bad.join("\n")))
+        Err(format!("allocation tokens made outside the allocator's entries (D-22.38):\n{}", bad.join("\n")))
     }
 }
 

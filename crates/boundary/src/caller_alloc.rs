@@ -10,6 +10,7 @@
 //! library's own optimised code a call to `malloc` could be bound to, inlined from or merged with
 //! the library's definition, and a program's replacement would then be bypassed.
 
+use niji_rt::cap::Alloc;
 use core::ffi::c_void;
 
 use niji_kernel::errno::{Errno, KResult};
@@ -175,10 +176,10 @@ pub(crate) fn dup_bytes(bytes: &[u8]) -> KResult<usize> {
 /// the C caller): `addr` is 0 or came from this allocator.
 /// Without the exported symbols (hosted test builds, where `realloc` is the running C library's
 /// while `free` and `malloc_usable_size` under test are libniji's), the heap's own path.
-pub(crate) fn reallocarray(addr: usize, k: usize, n: usize) -> KResult<usize> {
+pub(crate) fn reallocarray(al: Alloc<'_>, addr: usize, k: usize, n: usize) -> KResult<usize> {
     #[cfg(not(feature = "export"))]
     {
-        let r = crate::heap::checked("realloc", crate::heap::c_reallocarray(addr, k, n));
+        let r = crate::heap::checked("realloc", crate::heap::c_reallocarray(al, addr, k, n));
         if let Ok(q) = r {
             counted(addr == 0 && q != 0, 1);
             counted(addr != 0 && q == 0, -1);
