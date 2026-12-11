@@ -320,20 +320,26 @@ mod tests {
     /// load to the same CPUs. In `/var/tmp`, as a gated run's `/tmp` is its own.
     const CPU_LOCK: &str = "/var/tmp/niji-plants-clock-cpus.lock";
 
-    /// Hold [`CPU_LOCK`] until dropped, so that no other test's load lands on the CPUs this one loads. A lock file
+    /// Hold [`CPU_LOCK`] until dropped, so that no other test's load lands on the CPUs this one loads.
+    fn own_the_cpus() -> fs::File {
+        hold(std::path::Path::new(CPU_LOCK))
+    }
+
+    /// The exclusive `flock` of `path`, made if absent, waiting for another holder; held until dropped. A lock file
     /// another user made is opened read-only (enough for `flock`).
     // xtask is host tooling built with the pinned stable toolchain; `File::lock` needs 1.89 (as in `so::lock_exclusive`).
     #[allow(clippy::incompatible_msrv)]
-    fn own_the_cpus() -> fs::File {
+    fn hold(path: &std::path::Path) -> fs::File {
         use std::os::unix::fs::OpenOptionsExt;
-        let file = fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o666).open(CPU_LOCK).or_else(|_| fs::File::open(CPU_LOCK)).unwrap_or_else(|e| panic!("{CPU_LOCK}: {e}"));
+        let p = path.display();
+        let file = fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o666).open(path).or_else(|_| fs::File::open(path)).unwrap_or_else(|e| panic!("{p}: {e}"));
         match file.try_lock() {
             Ok(()) => {}
             Err(fs::TryLockError::WouldBlock) => {
-                println!("another clock test holds {CPU_LOCK}; waiting for it");
-                file.lock().unwrap_or_else(|e| panic!("{CPU_LOCK}: {e}"));
+                println!("another clock test holds {p}; waiting for it");
+                file.lock().unwrap_or_else(|e| panic!("{p}: {e}"));
             }
-            Err(fs::TryLockError::Error(e)) => panic!("{CPU_LOCK}: {e}"),
+            Err(fs::TryLockError::Error(e)) => panic!("{p}: {e}"),
         }
         file
     }
@@ -476,11 +482,16 @@ mod tests {
 
     #[test]
     fn the_cpus_loaded_by_one_test_process_are_held_from_every_other() {
-        let _cpu = own_the_cpus();
-        // Another process (as nextest runs each test, or another run on the host) cannot take the lock meanwhile.
-        match Command::new("flock").args(["-n", CPU_LOCK, "true"]).status() {
-            Ok(s) => assert_eq!(s.code(), Some(1), "another process took {CPU_LOCK} while this test held it"),
-            Err(e) => println!("SKIP: no flock(1) to try {CPU_LOCK} from another process: {e}"),
+        // A lock file of this test alone: the CPUs' own may be held by another run, which would hide a lock not taken.
+        let path = std::env::temp_dir().join(format!("niji-plants-clock-lock-test-{}", std::process::id()));
+        let held = hold(&path);
+        // Another process (as nextest runs each test, or another run on the host) cannot take it meanwhile.
+        let other = Command::new("flock").arg("-n").arg(&path).arg("true").status();
+        drop(held);
+        let _ = fs::remove_file(&path);
+        match other {
+            Ok(s) => assert_eq!(s.code(), Some(1), "another process took {} while this test held it", path.display()),
+            Err(e) => println!("SKIP: no flock(1) to try the lock from another process: {e}"),
         }
     }
 
