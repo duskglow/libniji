@@ -48,7 +48,14 @@ was false (the child frees the lock), and the test's early return left the holde
 
 ## Jobs (shiki, role sh5)
 
-See the report json (`handoff/reports/THREAD-MODE-UNIFY.json`) for labels and results.
+On code head 9a197b7ca (later commits: handoff only):
+- `thread-mode-unify-gate3` (direct tier): green, 27 suites, 11482 passed, conformance 96/96. WARN at the edge: fork-child
+  page faults 715/715, short programs 345/345, hot-text bin 0 63900/64512 bytes.
+- `thread-mode-unify-plants3`: 3 of 3 CAUGHT (read-back-static, start-ignores-left, check-ignores-reads).
+- `thread-mode-unify-counts3` against `thread-mode-unify-counts-base` (origin/next c2f4fa143), instr/op libniji static:
+  putc 23.2 -> 20.2, fputs_32 125.0 -> 122.0, fprintf_d 630.6 -> 627.7, fwrite_4k 1075.9 -> 1073.7, snprintf_d 487.6 ->
+  487.6, snprintf_mixed 1940.6 -> 1941.3 (no stream lock; dynamic 1940.9 -> 1940.7). The cbench_thread rows have no counters.
+- Superseded: gate (hung fork test), plants (same), gate2 (LEFT static outside .data1), plants2, counts (old head).
 
 ## Exact next step
 

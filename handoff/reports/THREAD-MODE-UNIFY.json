@@ -1,0 +1,33 @@
+{
+  "task": "THREAD-MODE-UNIFY",
+  "result": "one notion of single-threaded: the 17 plain mode reads (stdio 11, thread 4, dirtree 1, fork 1) read niji_rt::thread::mode::now(); boundary alone() is gone; __libc_single_threaded is kept for programs and never read by the library; a fork child keeps its parent's mode (decided, D-22.38 amended); mode-reads baseline deleted (any read or claim outside mode.rs is red); stdio single-thread rows -3 instr/op",
+  "branch": "task/thread-mode-unify",
+  "head": "9a197b7ca",
+  "jobs": [
+    {"host": "shiki", "label": "thread-mode-unify-gate3"},
+    {"host": "shiki", "label": "thread-mode-unify-plants3"},
+    {"host": "shiki", "label": "thread-mode-unify-counts3"},
+    {"host": "shiki", "label": "thread-mode-unify-counts-base"}
+  ],
+  "rulings": [
+    {"item": "fork child of a threaded parent: keep Shared (sticky) or go back to Alone after fork() (whose sweep frees the library locks)", "recommendation": "keep Shared (decided in D-22.38: the child behaves the same either way; the plain forms would serve only children outside POSIX's async-signal-safe rule, and every Alone proof assumes no other thread ever existed). Easy to flip later if a measured workload needs it."}
+  ],
+  "informational": [
+    "superseded: thread-mode-unify-gate (killed: on head db7eb46da, whose first fork-child test hung), thread-mode-unify-plants (baseline of that test timed out after 600 s), thread-mode-unify-gate2 (red: the second static LEFT was a start-up object outside .data1, hot_text_products STARTUP-DATA-KEYS; fixed by the three-state byte), thread-mode-unify-plants2 (3/3 caught on d5f3fc883), thread-mode-unify-counts (stopped, on d5f3fc883)",
+    "first fork-child test premise was false: libniji's fork and _Fork children free stream locks whose holders are gone (stdio::after_fork_in_child), so a child never waits for them; the test now checks that behaviour plus __libc_single_threaded == 1",
+    "the mode in a fork child cannot be seen by a program (same results either way); the Shared choice is backed by the record's reasoning and the mode-reads check, not a behaviour test",
+    "counts: snprintf_mixed 1940.6 -> 1941.3 instr/op static (+0.04%), 1940.9 -> 1940.7 dynamic; snprintf takes no stream lock, so this is run variance or layout, not the change",
+    "cbench_thread rows (gettid, pthread_self, getppid) report no instruction counters ('-') and take no lock; no threaded stdio row exists in cbench_stdio, so 'threaded rows no worse' has no counted row to show",
+    "gate WARN (bounds at the edge, not failures): init_fork_child page faults 715 of 715, init_short_programs 345 of 345, hot-text window bin 0 63900 of 64512 bytes",
+    "not touched: a holder of Alone calling a cookie function that creates a thread (the stdio skip semantics are as before)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "cbench_stdio putc instr/op (libniji static)", "before": 23.2, "after": 20.2, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "cbench_stdio fputs_32 instr/op (libniji static)", "before": 125.0, "after": 122.0, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "cbench_stdio fprintf_d instr/op (libniji static)", "before": 630.6, "after": 627.7, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "cbench_stdio fwrite_4k instr/op (libniji static)", "before": 1075.9, "after": 1073.7, "unit": "instr", "measured": true},
+    {"kind": "correctness", "what": "after clone(CLONE_VM) without CLONE_VFORK, stdio/fork/thread-list/dirtree locks are taken while two tasks run (were skipped); a program writing __libc_single_threaded no longer changes library locking", "before": null, "after": null, "unit": null, "measured": false},
+    {"kind": "coverage", "what": "mode-reads has no baseline: any plain read or claim outside mode.rs is red (17 baselined reads -> 0); conformance s18_fork checks a _Fork child of a threaded parent", "before": 17, "after": 0, "unit": "baselined reads", "measured": true}
+  ]
+}
