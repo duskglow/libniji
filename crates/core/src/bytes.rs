@@ -68,8 +68,64 @@ impl Unit for u8 {
         niji_mem::compare_u8(a, b)
     }
     fn find_unit(s: &[u8], x: u8) -> Option<usize> {
-        niji_mem::find_u8(s, x)
+        find_u8(s, x)
     }
+}
+
+/// Bytes searched per step of [`find_u8`] (two match masks).
+const SCAN: usize = 32;
+
+/// Bytes compared per match mask (one vector register).
+const LANES: usize = 16;
+
+/// Bit `i` set where `b[i]` is `x`: the byte compare and mask the compiler emits as one vector
+/// compare and move-mask (SSE2 `pcmpeqb`/`pmovmskb`) from safe code.
+#[inline(always)]
+fn hits(b: &[u8; LANES], x: u8) -> u32 {
+    let mut m = 0u32;
+    for (i, &v) in b.iter().enumerate() {
+        m |= u32::from(v == x) << i;
+    }
+    m
+}
+
+/// The index of the lowest bit of a nonzero mask.
+#[inline(always)]
+fn lowest(m: u32) -> usize {
+    usize::try_from(m.trailing_zeros()).unwrap_or(0)
+}
+
+/// `memchr` over bytes (the C `memchr` is the machine entry): the index of the first `x`,
+/// reading only the slice. Here, not in `niji_mem`: a `no_builtins` crate is compiled outside
+/// link-time optimisation, which leaves these masks scalar (D-4.75). Under 16 bytes a
+/// plain loop (no vector setup for a short run); otherwise 32 bytes per step as two match
+/// masks, then the rest as at most two 16-byte blocks, the last one ending at the end.
+pub fn find_u8(s: &[u8], x: u8) -> Option<usize> {
+    if s.len() < LANES {
+        return s.iter().position(|&v| v == x);
+    }
+    let block = |b: &[u8]| <&[u8; LANES]>::try_from(b).map_or(0, |b| hits(b, x));
+    let mut base = 0usize;
+    let (blocks, rest) = s.as_chunks::<SCAN>();
+    for b in blocks {
+        let (lo, hi) = b.split_at(LANES);
+        let m = block(lo) | block(hi) << LANES;
+        if m != 0 {
+            return Some(base.wrapping_add(lowest(m)));
+        }
+        base = base.wrapping_add(SCAN);
+    }
+    if rest.is_empty() {
+        return None;
+    }
+    let m = rest.get(..LANES).map_or(0, block);
+    if m != 0 {
+        return Some(base.wrapping_add(lowest(m)));
+    }
+    // The last 16 bytes; any of them already searched holds no `x`.
+    let end = s.len().wrapping_sub(LANES);
+    let m = s.get(end..).map_or(0, block);
+    if m != 0 { Some(end.wrapping_add(lowest(m))) } else { None }
 }
 
 /// `wchar_t` units compare as signed `int`, the type of `wchar_t` on x86_64 (§4.1 "the same
@@ -719,6 +775,33 @@ mod tests {
             want[9..9 + n].fill(0xee);
             assert_eq!(f, want);
         }
+    }
+
+    /// The byte search finds the first `x` at every length and position: the short loop, the
+    /// 32-byte steps, the rest's two 16-byte blocks (the last overlapping), a second match after
+    /// the first in the same mask, and none (§4.5 memchr: the first occurrence; D-4.75).
+    #[test]
+    fn find_u8_answers_the_first_match_at_every_length_and_position() {
+        let src: Vec<u8> = (0..200u32).map(|i| (i * 7) as u8).collect();
+        for n in 0..200usize {
+            let s = &src[..n];
+            for pos in 0..n {
+                assert_eq!(find_u8(s, s[pos]), Some(pos), "n {n} pos {pos}");
+                let mut two = s.to_vec();
+                for later in [pos + 1, pos + 15, pos + 16, pos + 31, n - 1] {
+                    if later > pos && later < n {
+                        two[later] = s[pos];
+                    }
+                }
+                assert_eq!(find_u8(&two, s[pos]), Some(pos), "n {n} pos {pos}: the first of several");
+            }
+            // 7 is odd, so the 200 bytes differ; 200 * 7 mod 256 = 120 is none of them.
+            assert_eq!(find_u8(s, 120), None, "n {n}");
+        }
+        // A zero byte searched among nonzero ones (the zero mask is no match).
+        let mut z = [1u8; 64];
+        z[40] = 0;
+        assert_eq!(find_u8(&z, 0), Some(40));
     }
 
     #[test]

@@ -19,7 +19,7 @@ use core::cmp::Ordering;
 /// Bytes moved per step of the copy loops (64: the measured best on SSE2 and AVX2 builds).
 const BLOCK: usize = 64;
 
-/// Bytes examined per step of the search and compare loops (32 measured best).
+/// Bytes examined per step of the compare loop (32 measured best).
 const SCAN: usize = 32;
 
 /// Words per scan block.
@@ -28,29 +28,6 @@ const WORDS: usize = SCAN / 8;
 /// The little-endian words of one block.
 fn words(b: &[u8]) -> [u64; WORDS] {
     core::array::from_fn(|i| b.get(i.saturating_mul(8)..i.saturating_mul(8).saturating_add(8)).and_then(|s| <[u8; 8]>::try_from(s).ok()).map_or(0, u64::from_le_bytes))
-}
-
-const LO: u64 = 0x0101_0101_0101_0101;
-const HI: u64 = 0x8080_8080_8080_8080;
-
-/// Nonzero where a byte of `v` is zero (the classic bit trick; exact for the lowest one).
-fn zero_bytes(v: u64) -> u64 {
-    v.wrapping_sub(LO) & !v & HI
-}
-
-/// `memchr` over bytes: the index of the first `x`, 32 bytes per step as four words read from
-/// the slice (never beyond it).
-pub fn find_u8(s: &[u8], x: u8) -> Option<usize> {
-    let pat = LO.wrapping_mul(u64::from(x));
-    let mut base = 0usize;
-    let (blocks, rest) = s.as_chunks::<SCAN>();
-    for b in blocks {
-        if words(b).iter().fold(0, |acc, &w| acc | zero_bytes(w ^ pat)) != 0 {
-            return b.iter().position(|&v| v == x).map(|i| base.wrapping_add(i));
-        }
-        base = base.wrapping_add(SCAN);
-    }
-    rest.iter().position(|&v| v == x).map(|i| base.wrapping_add(i))
 }
 
 /// Lexicographic order of bytes: equal blocks are skipped a word at a time.
@@ -329,19 +306,10 @@ mod tests {
         assert!(!move_u8(&mut [0u8; 4], 2, 0, 3), "out of range: refused");
     }
 
-    /// The word-at-a-time block tests must neither cancel nor miss a match or a difference
-    /// (MUTATION-CAMPAIGN-2 survivors; no spec clause: kernel internals behind memchr/memcmp).
+    /// The word-at-a-time block compare must neither cancel nor miss a difference
+    /// (MUTATION-CAMPAIGN-2 survivors; no spec clause: kernel internals behind memcmp).
     #[test]
-    fn block_tests_see_every_match_and_difference_in_a_block() {
-        // Two matches with the same in-word position in two words of one block.
-        let mut s = [b'a'; 64];
-        s[0] = b'b';
-        s[8] = b'b';
-        assert_eq!(find_u8(&s, b'b'), Some(0));
-        // A NUL past the first block: the block test must not see zero padding as a match.
-        let mut z = [1u8; 64];
-        z[40] = 0;
-        assert_eq!(find_u8(&z, 0), Some(40));
+    fn block_compare_sees_every_difference_in_a_block() {
         // Two equal differences in two words of the first block.
         let a = [0u8; 64];
         let mut b = [0u8; 64];
@@ -428,9 +396,7 @@ mod tests {
                 let mut other = src;
                 other[pos] ^= 0x80;
                 assert_eq!(compare_u8(&src[..n], &other[..n]), src[pos].cmp(&other[pos]), "n {n} pos {pos}");
-                assert_eq!(find_u8(&src[..n], src[pos]), src[..n].iter().position(|&b| b == src[pos]));
             }
-            assert_eq!(find_u8(&src[..n], 0xFF), src[..n].iter().position(|&b| b == 0xFF));
         }
     }
 }
