@@ -775,6 +775,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     // R14-12: no shared product defines or exports a GLIBC_PRIVATE version.
     crate::placeholders::check_no_private(&release)?;
     check_products_tag(&release, &tag)?;
+    crate::safe_statics::check_products(root, &release)?;
     // SYS-ABI-DT-RELR: every symbol-less node of the reference that libniji honours is defined.
     let empty = crate::empty_versions::check(root, &release)?;
     println!("so: {empty} symbol-less version nodes defined ({})", crate::empty_versions::TABLE);

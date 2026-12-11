@@ -237,8 +237,10 @@ stage = tempfile.mkdtemp(prefix="niji-trace.", dir="/tmp")
 prog = os.path.join(stage, "p")
 shutil.copy(binp, prog)
 env = sorted((k[len("HOT_TEXT_ENV_"):], v) for k, v in os.environ.items() if k.startswith("HOT_TEXT_ENV_"))
+# `symbol-file` with no argument drops gdb's symbols of the program (addresses come from nm above): gdb reads them
+# again for every fork child it follows, 7.7 G user instructions per child of a release `page_faults fork`.
 for cmd in ["set confirm off", "set pagination off", "set breakpoint always-inserted on", "set startup-with-shell off",
-            "set disable-randomization on", "file " + prog, "set cwd /", "unset environment"] + \
+            "set disable-randomization on", "file " + prog, "symbol-file", "set cwd /", "unset environment"] + \
            ["set environment %s=%s" % kv for kv in env]:
     gdb.execute(cmd, to_string=True)
 # HOT_TEXT_FOLLOW_FORK=child (TIMING-COV-FORK-COW-FAULTS): trace the parent up to its first fork,
@@ -246,6 +248,19 @@ for cmd in ["set confirm off", "set pagination off", "set breakpoint always-inse
 # child faults on every 64 KiB text window its path touches; the parent's later path is not traced.
 if os.environ.get("HOT_TEXT_FOLLOW_FORK") == "child":
     gdb.execute("set follow-fork-mode child")
+# The program, its arguments, environment and cwd are settings of this inferior. Following a fork child makes the
+# child's inferior current, which has none of them (gdb 15.1, probed: a later `starti` there runs the program with
+# no arguments, the host's environment and cwd), so every run starts from this one (home_inferior()).
+HOME_INFERIOR = gdb.selected_inferior().num
+
+
+def home_inferior():
+    """Select the inferior the settings above went to; drop the exited inferiors fork following left."""
+    gdb.execute("inferior %d" % HOME_INFERIOR, to_string=True)
+    for inf in gdb.inferiors():
+        if inf.num != HOME_INFERIOR and inf.pid == 0:
+            gdb.execute("remove-inferiors %d" % inf.num, to_string=True)
+
 # With startup-with-shell off, gdb ignores `run < file > file` (HOT-ORDER-3: p_cat read an empty stdin
 # and never reached fwrite), so the inferior inherits gdb's own stdin/stdout: point them at the files.
 for fd, path, mode in ((0, stdin_path, os.O_RDONLY), (1, "/dev/null", os.O_WRONLY)):
@@ -429,10 +444,7 @@ def redirect_path():
 #    (its armed bytes are wanted) and gdb detaches the parent: at the fork stop, before the resume that
 #    detaches it, the parent gets every still-armed byte back (read back: none is left 0xcc). A fork the trace
 #    does not follow, or a vfork (one memory for both), would leave a process running int3 bytes nobody
-#    handles: the trace fails by name. A follow-child trace whose first run sees no fork fails too. Only the first
-#    run: gdb (15.1, probed with plain `run`, no tracer) reports no fork event in a run after one that followed a
-#    fork child, so a later class run traces the parent's path and its child runs untraced (as with the gdb
-#    breakpoints before: the traced set is unchanged; following the child in every class changes the lists).
+#    handles: the trace fails by name. A follow-child run that sees no fork fails too, in every class run.
 # Measured (HOT-TRACER-INT3, Zen 1 host, same products, every output byte-identical): user instructions of one test-form
 # trace (1 class) 26.0-27.4 G -> 1.17-1.24 G; the build's 29 traces 972 G -> 57 G (probe traces 17-20x).
 INT3 = b"\xcc"
@@ -527,8 +539,9 @@ def on_fork(kind):
         fail("the fork parent keeps %d armed byte(s) after their restore (0x%x first)" % (len(left), left[0]))
 
 
-def run_one(cls, first):
+def run_one(cls):
     """One run of the program on class `cls`: the function start addresses in first-touch order."""
+    home_inferior()
     gdb.execute("starti", to_string=True)
     if ldso:
         rebase(int(gdb.selected_frame().pc()) - LDSO_ENTRY)
@@ -609,8 +622,11 @@ def run_one(cls, first):
             gdb.execute("continue", to_string=True)
         except gdb.error:
             break
-    if FOLLOW_CHILD and first and not forks:  # the first run only: gdb follows no fork in a later run (header)
-        fail("HOT_TEXT_FOLLOW_FORK=child, and the program never forked")
+    if FOLLOW_CHILD:
+        # One line per run: a test reads it to see that every class run followed the child.
+        sys.stderr.write("trace_gdb: class %s: %d fork(s) followed, %d functions\n" % (cls, forks, len(hit)))
+        if not forks:
+            fail("HOT_TEXT_FOLLOW_FORK=child, and the program never forked in the run of class %s" % cls)
     late = sorted(gdb_breakpoint_addrs() & EVER)  # one gdb set after arm() over an armed byte: its shadow was the int3
     if late:
         fail("gdb set breakpoint(s) of its own at armed address(es) during the run: %s" % " ".join("0x%x" % a for a in late[:8]))
@@ -641,7 +657,7 @@ def merge(runs):
     return order
 
 
-runs = [run_one(c, i == 0) for i, c in enumerate(classes)]
+runs = [run_one(c) for c in classes]
 # TRACE-INT3: every run starts where the first did (its entry); a run that does not ran without its one-shot
 # bytes armed.
 for c, r in zip(classes[1:], runs[1:]):
