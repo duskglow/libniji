@@ -73,7 +73,7 @@ reads libniji's objects only.
   (`mei:so-cache-safe-statics-plants`) CAUGHT.
 - `mei:so-cache-safe-statics-counts` on 19492bcf0: run 1 was not stored, because the plants job copied the role tree
   while run 1's read watcher (which sees every process) was running (11622 reads, README.md and so on). Run 2 (no other
-  job) stored the entry: `product cache stored 75a2de83... (1693 products)`, 135 s. The hit run and the gate are in
+  job) stored the entry: `product cache stored 75a2de83... (1693 products)`, 135 s. Hit: `mei:so-cache-safe-statics-counts2` on 149ba5bbd, `product cache hit 75a2de83...` in 2 s. Gate `mei:so-cache-safe-statics-gate`: `affected: ok`.
   the hand-back.
 - Do not redo: never run a plants job, or any other job that reads the tree, on the role during a products build that
   must store; the watcher records the reads of every process.
