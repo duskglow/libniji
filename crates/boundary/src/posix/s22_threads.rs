@@ -371,6 +371,13 @@ pub extern "C" fn __pthread_cleanup_routine(frame: *mut [usize; 3]) {
 #[used]
 static NIJI_LINK_EDGE_PTHREAD_ONCE: extern "C" fn(usize, usize) -> i32 = crate::ffi::niji_machine_once;
 
+#[cfg(feature = "runtime")]
+type UnwindNextFn = extern "C" fn(*mut __pthread_unwind_buf_t) -> !;
+#[cfg(feature = "runtime")]
+type MutexFn = extern "C" fn(*mut pthread_mutex_t) -> c_int;
+#[cfg(feature = "runtime")]
+type SigmaskFn = extern "C" fn(c_int, Option<&sigset_t>, Option<&mut sigset_t>) -> c_int;
+
 /// Names a static program may reference only weakly, which every static link takes (D-22.16,
 /// D-X.242: libc.a's split members leave a weak reference unresolved unless a strong one pulls the
 /// member): the compiler runtime's lock and signal-mask calls, and `__pthread_unwind_next`, which
@@ -378,12 +385,8 @@ static NIJI_LINK_EDGE_PTHREAD_ONCE: extern "C" fn(usize, usize) -> i32 = crate::
 /// libc only (`runtime`): libm.a and the libresolv product take none of these.
 #[cfg(feature = "runtime")]
 #[used]
-static NIJI_LINK_EDGE_WEAK_NAMES: (
-    extern "C" fn(*mut __pthread_unwind_buf_t) -> !,
-    extern "C" fn(*mut pthread_mutex_t) -> c_int,
-    extern "C" fn(*mut pthread_mutex_t) -> c_int,
-    extern "C" fn(c_int, Option<&sigset_t>, Option<&mut sigset_t>) -> c_int,
-) = (__pthread_unwind_next, pthread_mutex_lock, pthread_mutex_unlock, crate::posix::s20_signals::pthread_sigmask);
+static NIJI_LINK_EDGE_WEAK_NAMES: (UnwindNextFn, MutexFn, MutexFn, SigmaskFn) =
+    (__pthread_unwind_next, pthread_mutex_lock, pthread_mutex_unlock, crate::posix::s20_signals::pthread_sigmask);
 
 export! { "GLIBC_2.34";
 pub extern "C" fn pthread_key_create(key: Option<&mut pthread_key_t>, destructor: usize) -> c_int {
