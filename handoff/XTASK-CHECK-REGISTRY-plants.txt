@@ -1,0 +1,7 @@
+# XTASK-CHECK-REGISTRY plants (cargo xtask plants). Each breaks the form of main.rs's module block; the test must fail.
+# Two neighbours out of order.
+unsorted | xtask/src/main.rs | perl:s/\nmod abbench;\nmod abi;\n/\nmod abi;\nmod abbench;\n/ | cargo test -p xtask --bin xtask -- mod_block_is_sorted_one_per_line | msg:must come after
+# A module declared outside the block (after it, before the `use` lines).
+outside | xtask/src/main.rs | perl:s/\nmod pass2;\n(.*?)\nuse std::path/\n$1\nmod pass2;\nuse std::path/s | cargo test -p xtask --bin xtask -- mod_block_is_sorted_one_per_line | msg:every module but the tests
+# The block split in two by a blank line.
+split | xtask/src/main.rs | perl:s/\nmod locales;\n/\nmod locales;\n\n/ | cargo test -p xtask --bin xtask -- mod_block_is_sorted_one_per_line | msg:every module but the tests
