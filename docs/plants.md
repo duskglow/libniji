@@ -60,6 +60,14 @@ copy `k` of a run uses the role's **warm copy** `<warm>/copy-<k>` instead, kept 
   `--cold` uses none (every copy cold, in `--dir`, as before).
 - One run at a time: a run holds `<warm>/copy-<k>.lock` (an exclusive `flock`, released when the run ends however it
   ends). When another run holds it, the copy is cold, in `--dir`, and the run says so (`warm copy ... is busy`).
+  Taking a copy sets its lock file's mtime: the copy's last use.
+- A size budget (PLANTS-WARM-BUDGET, D-X.246): every role's warm copies on the host, `<warm>/../*/copy-<n>`, share
+  one budget, the number of GiB in `<warm>/../budget-gib` where the host's operator writes one, else a third of the
+  file system they are on. A copy being taken counts at the larger of its size and the largest copy's. Over the
+  budget the other copies are removed, least recently used first, each only under its own lock taken without waiting
+  (a copy another run holds is never removed). When that is not enough, the run's copy is removed too and the run
+  copies cold, saying so in one line (`warm copy ... does not fit the warm copies' budget`); an eviction prints
+  `warm copies' budget ...; removed, least recently used first: ...`.
 - Before use the warm copy is brought to the tree **by content**: its `target/` and `fuzz/target/` are pruned to
   cargo's build cache (the profile directories' `.fingerprint`, `build`, `deps`, `examples`, `incremental`, nested
   target directories such as `target/product` pruned alike, `CACHEDIR.TAG`; everything else goes, among it the

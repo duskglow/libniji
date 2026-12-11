@@ -690,6 +690,116 @@ fn a_busy_warm_copy_gives_a_cold_copy() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
+/// PLANTS-WARM-BUDGET: a warm copy `<pool>/<name>` of 1 MiB that does not compress, last used `age` seconds ago (its lock
+/// file's mtime).
+fn pool_copy(pool: &Path, name: &str, age: u64) -> PathBuf {
+    let copy = pool.join(name);
+    fs::create_dir_all(&copy).unwrap();
+    let mut x: u64 = 0x9e37_79b9_7f4a_7c15 ^ age;
+    let data: Vec<u8> = (0..1 << 20)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x as u8
+        })
+        .collect();
+    fs::write(copy.join("data"), data).unwrap();
+    let lock = fs::File::create(pool.join(format!("{name}.lock"))).unwrap();
+    lock.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(age)).unwrap();
+    copy
+}
+
+/// PLANTS-WARM-BUDGET: set the pool's budget to `mib` MiB.
+fn set_budget(pool: &Path, mib: f64) {
+    fs::write(pool.join(BUDGET_FILE), format!("{}\n", mib / 1024.0)).unwrap();
+}
+
+// no spec clause (PLANTS-WARM-BUDGET): over the budget the host's warm copies (every role's) go least recently used
+// first, only as many as the copy being taken needs (sized as the largest copy when it is new); a run's take is its use
+#[test]
+fn warm_copies_over_budget_go_least_recently_used_first() {
+    let pool = std::env::temp_dir().join(format!("xtask-plants-budget-lru-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&pool);
+    let oldest = pool_copy(&pool, "r1/copy-1", 3000);
+    let middle = pool_copy(&pool, "r2/copy-2", 2000);
+    let newest = pool_copy(&pool, "r2/copy-1", 1000);
+    fs::create_dir_all(pool.join("r1/copy-9")).unwrap();
+    let before = fs::metadata(pool.join("r2/copy-1.lock")).unwrap().modified().unwrap();
+    set_budget(&pool, 10.0);
+    let used = take_warm(&pool.join("r2"), 0).unwrap().expect("r2 copy 1 is free");
+    assert!(fs::metadata(pool.join("r2/copy-1.lock")).unwrap().modified().unwrap() > before, "taking a copy records its use");
+    let f = fit_budget(&pool.join("r2"), &used).unwrap();
+    assert!(f.fits && f.evicted.is_empty(), "within the budget nothing goes: {}", f.summary);
+    drop(used);
+    let order: Vec<PathBuf> = pool_copies(&pool).into_iter().map(|c| c.path).collect();
+    assert_eq!(order, vec![oldest.clone(), middle.clone(), newest.clone()], "least recently used first; a copy without a lock file is none");
+    // A new copy needs as much as the largest: 4 MiB of copies in 3.5 MiB, so the oldest goes and only it.
+    set_budget(&pool, 3.5);
+    let new = take_warm(&pool.join("r1"), 1).unwrap().expect("r1 copy 2 is free");
+    let f = fit_budget(&pool.join("r1"), &new).unwrap();
+    assert!(f.fits, "{}", f.summary);
+    assert_eq!(f.evicted.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>(), vec![oldest.clone()], "{}", f.summary);
+    assert!(!oldest.exists() && middle.exists() && newest.exists(), "the least recently used copy went, the others stay");
+    assert!(pool.join("r1/copy-1.lock").is_file(), "an evicted copy's lock file stays: a run may hold it open");
+    let _ = fs::remove_dir_all(&pool);
+}
+
+// no spec clause (PLANTS-WARM-BUDGET): a warm copy another run holds is never evicted; when the copies that are free
+// cannot make room, the run's copy does not fit, goes (this run holds it), and the run copies cold and passes
+#[test]
+fn a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold() {
+    let (src, dir) = toy("warmbudget");
+    let pool = src.parent().unwrap().join("pool");
+    let held_copy = pool_copy(&pool, "other/copy-1", 3000);
+    let free_copy = pool_copy(&pool, "other/copy-2", 2000);
+    let held = take_warm(&pool.join("other"), 0).unwrap().expect("a new pool's copy is free");
+    let own = pool_copy(&pool, "role/copy-2", 1000);
+    // Two of the three copies fit: the held one is the least recently used (its lock file's mtime set back again),
+    // yet the free one goes.
+    let lock = fs::OpenOptions::new().write(true).open(pool.join("other/copy-1.lock")).unwrap();
+    lock.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3000)).unwrap();
+    set_budget(&pool, 2.5);
+    let w = take_warm(&pool.join("role"), 1).unwrap().expect("role copy 2 is free");
+    let f = fit_budget(&pool.join("role"), &w).unwrap();
+    assert!(f.fits && held_copy.join("data").is_file(), "the held copy stays: {}", f.summary);
+    assert_eq!(f.evicted.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>(), vec![free_copy.clone()], "{}", f.summary);
+    // One copy's room: only the held one is left to evict, so the run's own copy does not fit and is removed.
+    set_budget(&pool, 1.5);
+    let f = fit_budget(&pool.join("role"), &w).unwrap();
+    assert!(!f.fits && held_copy.join("data").is_file(), "{}", f.summary);
+    assert!(!own.exists() && f.evicted.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>() == vec![own.clone()], "{}", f.summary);
+    drop(w);
+    // A run over the budget with every other copy held: cold, and the verdicts are the cold run's.
+    set_budget(&pool, 0.5);
+    let plants = format!("p1 | src/value.txt | lit:answer=42 ==> answer=43 | {CHECK} | msg:WRONG-ANSWER\n");
+    let out = run(&Config { warm: Some(pool.join("role")), ..config(&src, &dir, &plants) });
+    assert_eq!((out.verdicts, out.code), (vec![("p1".to_string(), Verdict::Caught)], EXIT_OK));
+    assert!(dir.join("src/src/value.txt").is_file() && !pool.join("role/copy-1").exists(), "a cold copy; no warm copy over the budget");
+    assert!(held_copy.join("data").is_file(), "the held copy stays");
+    drop(held);
+    let _ = fs::remove_dir_all(src.parent().unwrap());
+}
+
+// no spec clause (PLANTS-WARM-BUDGET): the budget is the operator's number of GiB in the pool, else a share of the file
+// system; a budget file that is not a number is ignored and named
+#[test]
+fn the_warm_budget_is_the_operators_or_a_share_of_the_file_system() {
+    let pool = std::env::temp_dir().join(format!("xtask-plants-budget-set-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&pool);
+    fs::create_dir_all(&pool).unwrap();
+    let (share, how) = warm_budget(&pool).unwrap();
+    assert!(share > 0 && how.contains("of the"), "{how}");
+    fs::write(pool.join(BUDGET_FILE), "2.5\n").unwrap();
+    assert_eq!(warm_budget(&pool).unwrap().0, 5 << 29);
+    for bad in ["lots", "-1", "inf", ""] {
+        fs::write(pool.join(BUDGET_FILE), bad).unwrap();
+        let (b, how) = warm_budget(&pool).unwrap();
+        assert!(b == share && how.contains("ignored: not a number of GiB"), "{bad:?}: {how}");
+    }
+    let _ = fs::remove_dir_all(&pool);
+}
+
 // no spec clause (XTASK-PLANTS-CATCHER): one failing test in a recorded `cargo test` log names its binary and test
 #[test]
 fn catcher_names_the_failing_test_of_a_cargo_test_log() {
