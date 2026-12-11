@@ -143,11 +143,11 @@ impl StreamLock {
     }
 
     /// [`StreamLock::lock`] in thread mode `M`: alone, a free lock is taken without an atomic
-    /// ([`RawMutex::try_lock_alone`]). Held already (by this thread, again), or shared:
+    /// ([`RawMutex::try_lock_mode`]). Held already (by this thread, again), or shared:
     /// [`StreamLock::lock`].
     #[inline]
-    pub fn lock_in<M: ThreadMode, S: Sys>(&self, _m: M, sys: &S, me: u32) {
-        if M::ALONE && self.raw.try_lock_alone(true) {
+    pub fn lock_in<M: ThreadMode, S: Sys>(&self, m: M, sys: &S, me: u32) {
+        if M::ALONE && self.raw.try_lock_mode(m) {
             self.owner.store(me, Relaxed);
             self.depth.store(1, Relaxed);
             return;
@@ -155,9 +155,9 @@ impl StreamLock {
         self.lock(sys, me);
     }
 
-    /// [`StreamLock::unlock`] in thread mode `M` ([`RawMutex::release_alone`]). The caller reads
+    /// [`StreamLock::unlock`] in thread mode `M` ([`RawMutex::release_mode`]). The caller reads
     /// the mode anew for the release: the holder may have created a thread since it took the lock.
-    pub fn unlock_in<M: ThreadMode, S: Sys>(&self, _m: M, sys: &S, me: u32) {
+    pub fn unlock_in<M: ThreadMode, S: Sys>(&self, m: M, sys: &S, me: u32) {
         if self.owner.load(Relaxed) != me {
             return;
         }
@@ -168,7 +168,7 @@ impl StreamLock {
         }
         self.depth.store(0, Relaxed);
         self.owner.store(0, Relaxed);
-        if self.raw.release_alone(M::ALONE) {
+        if self.raw.release_mode(m) {
             self.wake(sys);
         }
     }
@@ -1027,10 +1027,10 @@ fn with_list_inner<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
 
 /// [`with_list_inner`] in thread mode `M`.
 #[inline(always)]
-fn with_list_in<M: ThreadMode, S: Sys, T>(_m: M, sys: &S, f: impl FnOnce() -> T) -> T {
-    LIST.lock_raw_alone(M::ALONE, sys, Scope::Private);
+fn with_list_in<M: ThreadMode, S: Sys, T>(m: M, sys: &S, f: impl FnOnce() -> T) -> T {
+    LIST.lock_raw_mode(m, sys, Scope::Private);
     let r = f();
-    LIST.unlock_alone(M::ALONE, sys, Scope::Private);
+    LIST.unlock_mode(m, sys, Scope::Private);
     r
 }
 

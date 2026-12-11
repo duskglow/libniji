@@ -8,8 +8,10 @@
 //! outside that module, per library source file: a call of `alone()` / `lock_alone()` (any
 //! receiver or path), the private byte's old name `LOCK_ALONE`, a load of
 //! `__libc_single_threaded` (`SINGLE_THREADED.load`), and `Alone::assume()` (the constructor tests
-//! use; in the library it would claim the mode without reading it). Comments and string literals
-//! do not count.
+//! use; in the library it would claim the mode without reading it). A `bool` parameter, field or
+//! binding named for the mode (`alone: bool`, `single_threaded: bool`, ...) counts too: a lock
+//! primitive taking the mode as a `bool` would let a caller pick the plain form with a literal
+//! `true`, while one taking `M: Mode` needs an `Alone`. Comments and string literals do not count.
 //!
 //! The reads that predate the module are baselined per file in [`BASELINE`]: a file with more
 //! than its row (or a file without a row) is red, naming each read; a file with fewer is red too,
@@ -43,6 +45,19 @@ pub fn reads(s: &str) -> Vec<(usize, String)> {
                 out.push((n + 1, format!("{ident}()")));
             }
         }
+        for (at, _) in line.match_indices(": bool") {
+            if b.get(at + 6).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_') {
+                continue;
+            }
+            let mut start = at;
+            while start > 0 && (b[start - 1].is_ascii_alphanumeric() || b[start - 1] == b'_') {
+                start -= 1;
+            }
+            let name = line[start..at].to_ascii_lowercase();
+            if mode_named(&name) {
+                out.push((n + 1, format!("{}: bool", &line[start..at])));
+            }
+        }
         for tok in ["LOCK_ALONE", "SINGLE_THREADED.load", "__libc_single_threaded.load", "Alone::assume("] {
             for (at, _) in line.match_indices(tok) {
                 let before = at.checked_sub(1).map(|i| b[i]);
@@ -55,6 +70,13 @@ pub fn reads(s: &str) -> Vec<(usize, String)> {
         }
     }
     out
+}
+
+/// Whether a `bool` parameter, field or binding named `name` (lowercased) carries the thread
+/// mode: a lock primitive that takes the mode as a `bool` lets a caller pick the plain form with
+/// a literal `true`, without an `Alone`.
+fn mode_named(name: &str) -> bool {
+    name.contains("alone") || ["single_thread", "one_thread", "multi_thread"].iter().any(|w| name.contains(w)) || name == "single" || name == "threaded"
 }
 
 fn baseline() -> Result<BTreeMap<String, usize>, String> {
@@ -165,6 +187,15 @@ mod tests {
         let s = "fn alone() -> bool { x }\nif crate::thread::alone() || c.alone() {}\nlock_alone();\nm.lock_alone(a);\ntry_lock_alone(x)\nstatic LOCK_ALONE: u8;\nSINGLE_THREADED.load(Acquire); SINGLE_THREADED.store(0);\nmode::now(); with_mode!(m => f(m));\nf(mode::Alone::assume()); NotAlone::assume();\n";
         let r: Vec<(usize, String)> = reads(s);
         assert_eq!(r, vec![(2, "alone()".into()), (2, "alone()".into()), (3, "lock_alone()".into()), (6, "LOCK_ALONE".into()), (7, "SINGLE_THREADED.load".into()), (9, "Alone::assume(".into())]);
+    }
+
+    #[test]
+    fn finds_the_mode_carried_as_a_bool() {
+        // no spec clause: D-22.38; a bool named for the thread mode (a parameter, a field, a
+        // binding) counts, other bools and the typed form do not.
+        let s = "pub fn try_lock_alone(&self, alone: bool) -> bool {\nstruct C { single_threaded: bool, quote: bool, single: bool }\nfn init(&self, kind: u32, shared: bool, single_quote: bool) {}\nlet is_alone: bool = x; let y: bool_t;\npub fn try_lock_mode<M: Mode>(&self, _m: M) -> bool {\n";
+        let r: Vec<(usize, String)> = reads(s);
+        assert_eq!(r, vec![(1, "alone: bool".into()), (2, "single_threaded: bool".into()), (2, "single: bool".into()), (4, "is_alone: bool".into())]);
     }
 
     #[test]

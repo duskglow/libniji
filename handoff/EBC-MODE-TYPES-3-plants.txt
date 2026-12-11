@@ -1,0 +1,3 @@
+# Plants for EBC-MODE-TYPES-3: cargo xtask plants handoff/EBC-MODE-TYPES-3-plants.txt
+bool-lock-back | crates/rt/src/sync.rs | lit:pub fn try_lock_mode<M: Mode>(&self, _m: M) -> bool { ==> pub fn try_lock_alone(&self, alone: bool) -> bool { | cargo xtask mode-reads | msg:crates/rt/src/sync.rs:[0-9]+: alone: bool
+bool-mode-unseen | xtask/src/mode_reads.rs | lit:    name.contains("alone") || ==>     false && name.contains("alone") || | cargo test -p xtask --bin xtask -- mode_reads::tests | msg:finds_the_mode_carried_as_a_bool.*FAILED|panicked

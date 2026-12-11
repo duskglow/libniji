@@ -1,4 +1,4 @@
-//! The thread mode as a type (MUTEX-2, MUTEX-3; D-22.38).
+//! The thread mode as a type (D-22.38).
 //!
 //! While the process certainly has one thread, a lock that only serialises threads needs no
 //! LOCK-prefixed instruction, and neither does a counter only that thread changes. The mode is
@@ -9,11 +9,15 @@
 //!
 //! Code that depends on the mode takes it as a type parameter `M: Mode`, read once at its entry
 //! ([`now`], [`crate::with_mode`]) and carried down: [`Alone`] or [`Shared`], both zero-sized, so
-//! each path compiles to its own form and nothing is tested in between. Possessing an [`Alone`]
-//! is the proof: only [`now`] makes one. A [`Lock`] is taken only through a `Mode`, so a lock
-//! site cannot forget to choose. [`Shared`] is always correct (the atomic forms), [`Alone`] only
-//! where no thread can be created between the read and the last use; the holder of an `Alone`
-//! must not call anything that can create a thread (a program's callback, a cookie function).
+//! each path compiles to its own form and nothing is tested in between. Holding an [`Alone`] is
+//! the proof: in library code only [`now`] makes one (the `mode-reads` static check rejects
+//! [`Alone::assume`] there); a test may assume one for an object only its own thread touches.
+//! A [`Lock`], and the plain forms of [`RawMutex`] under it, are taken only through a `Mode`,
+//! never a `bool` (the same check), so a lock site cannot forget to choose and cannot choose
+//! the plain form without an `Alone`. [`Shared`] is always correct (the atomic forms),
+//! [`Alone`] only where no thread can be created between the read and the last use; the holder
+//! of an `Alone` must not call anything that can create a thread (a program's callback, a
+//! cookie function).
 
 use core::sync::atomic::Ordering::{self, Relaxed, Release};
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize};
@@ -257,7 +261,7 @@ atom!(AtomicU64, u64);
 atom!(AtomicU32, u32);
 
 /// A private futex mutex taken only through a [`Mode`]: alone, a plain load and store each way
-/// ([`RawMutex::lock_raw_alone`]); shared, the atomic forms. Either form may release a lock the
+/// ([`RawMutex::lock_raw_mode`]); shared, the atomic forms. Either form may release a lock the
 /// other took (the word is the same), so a lock taken before the mode turned shared is released
 /// correctly after.
 #[derive(Debug, Default)]
@@ -269,7 +273,7 @@ pub struct Lock {
 pub struct Guard<'a, M: Mode, S: Sys> {
     l: &'a Lock,
     sys: &'a S,
-    _m: M,
+    m: M,
 }
 
 impl Lock {
@@ -281,20 +285,20 @@ impl Lock {
     /// Take the lock in mode `m` until the guard drops.
     #[inline(always)]
     pub fn lock<'a, M: Mode, S: Sys>(&'a self, m: M, sys: &'a S) -> Guard<'a, M, S> {
-        self.m.lock_raw_alone(M::ALONE, sys, Scope::Private);
-        Guard { l: self, sys, _m: m }
+        self.m.lock_raw_mode(m, sys, Scope::Private);
+        Guard { l: self, sys, m }
     }
 
     /// Take the lock with no guard (`fork`'s every-lock sweep); [`Lock::unlock`] releases it.
     #[inline]
-    pub fn lock_raw<M: Mode, S: Sys>(&self, _m: M, sys: &S) {
-        self.m.lock_raw_alone(M::ALONE, sys, Scope::Private);
+    pub fn lock_raw<M: Mode, S: Sys>(&self, m: M, sys: &S) {
+        self.m.lock_raw_mode(m, sys, Scope::Private);
     }
 
     /// Release a lock taken with [`Lock::lock_raw`].
     #[inline]
-    pub fn unlock<M: Mode, S: Sys>(&self, _m: M, sys: &S) {
-        self.m.unlock_alone(M::ALONE, sys, Scope::Private);
+    pub fn unlock<M: Mode, S: Sys>(&self, m: M, sys: &S) {
+        self.m.unlock_mode(m, sys, Scope::Private);
     }
 
     /// Free again whoever held it (a `fork` child).
@@ -306,7 +310,7 @@ impl Lock {
 impl<M: Mode, S: Sys> Drop for Guard<'_, M, S> {
     #[inline(always)]
     fn drop(&mut self) {
-        self.l.m.unlock_alone(M::ALONE, self.sys, Scope::Private);
+        self.l.m.unlock_mode(self.m, self.sys, Scope::Private);
     }
 }
 
