@@ -17,7 +17,10 @@
 //! ```
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// The tree walkers main.rs hands in (`policy::rust_files`, `policy::strip`), so this module uses no audit module.
+pub(crate) type Tools = (fn(&Path, &mut Vec<PathBuf>), fn(&str) -> String);
 
 /// The allow-list.
 pub(crate) const LIST: &str = "docs/text-reads.tsv";
@@ -100,15 +103,15 @@ fn calls(code: &str) -> Vec<(usize, String)> {
 }
 
 /// The whole-text read sites in the boundary, with their counts.
-fn sites(root: &Path) -> Result<BTreeMap<Key, usize>, String> {
+fn sites(root: &Path, (files_of, strip): Tools) -> Result<BTreeMap<Key, usize>, String> {
     let mut files = Vec::new();
-    crate::policy::rust_files(&root.join(SCOPE), &mut files);
+    files_of(&root.join(SCOPE), &mut files);
     files.sort();
     let mut out = BTreeMap::new();
     for f in &files {
         let src = std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?;
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().into_owned();
-        let stripped = crate::policy::strip(&src);
+        let stripped = strip(&src);
         let code = before_tests(&stripped);
         let fns = functions(code);
         for (pos, reader) in calls(code) {
@@ -166,8 +169,8 @@ fn mismatches(have: &BTreeMap<Key, usize>, list: &BTreeMap<Key, (usize, String)>
 }
 
 /// The check (part of `cargo xtask static`).
-pub fn static_check(root: &Path) -> Result<(), String> {
-    let errs = mismatches(&sites(root)?, &listed(root)?);
+pub fn static_check(root: &Path, tools: Tools) -> Result<(), String> {
+    let errs = mismatches(&sites(root, tools)?, &listed(root)?);
     if errs.is_empty() {
         return Ok(());
     }
@@ -175,13 +178,13 @@ pub fn static_check(root: &Path) -> Result<(), String> {
 }
 
 /// `cargo xtask text-reads [--list]`.
-pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
+pub fn run(root: &Path, args: &[String], tools: Tools) -> Result<(), String> {
     match args.first().map(String::as_str) {
-        None | Some("--check") => static_check(root),
+        None | Some("--check") => static_check(root, tools),
         Some("--list") => {
             let list = listed(root).unwrap_or_default();
             println!("{HEAD}");
-            for (key, n) in sites(root)? {
+            for (key, n) in sites(root, tools)? {
                 let reason = list.get(&key).map_or("", |(_, r)| r.as_str());
                 println!("{}\t{}\t{}\t{n}\t{reason}", key.0, key.1, key.2);
             }
