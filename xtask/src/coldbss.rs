@@ -343,8 +343,11 @@ pub const FIRST_CALL_LINE: &str = "cluster first-call";
 
 /// The line of [`STATE_LIST_FILE`] that opens the fork cluster (D-X.235): state every `fork` reads and the locks
 /// a `fork` with threads takes and releases. Placed as the start tier is (in `.data1`, after it), on the pages
-/// such a `fork` writes anyway; it ends at [`FIRST_CALL_LINE`].
+/// such a `fork` writes anyway; it ends at [`START_LINE`] (the start tier resumes) or [`FIRST_CALL_LINE`].
 pub const FORK_LINE: &str = "cluster fork";
+
+/// The line of [`STATE_LIST_FILE`] that closes the fork cluster: start-tier entries follow.
+pub const START_LINE: &str = "cluster start";
 
 /// The marker of a [`STATE_LIST_FILE`] entry placed in libc.so.6 only ([`move_relocated_data`]); libc.a
 /// keeps it where the compiler put it ([`move_startup_state`] skips it).
@@ -356,7 +359,7 @@ type Entry = (Declared, String, bool, bool, bool);
 
 /// The entries of a `startup-state.list` text ([`Entry`]).
 fn declared(text: &str) -> Result<Vec<Entry>, String> {
-    let (mut out, mut first, mut fork) = (Vec::new(), false, false);
+    let (mut out, mut first, mut fork, mut closed) = (Vec::new(), false, false, false);
     for (n, raw) in text.lines().enumerate() {
         let line = raw.split('#').next().unwrap_or("").trim();
         let reason = raw.split_once('#').map_or("", |(_, r)| r.trim());
@@ -371,10 +374,17 @@ fn declared(text: &str) -> Result<Vec<Entry>, String> {
             continue;
         }
         if line == FORK_LINE {
-            if fork || first {
+            if fork || closed || first {
                 return Err(format!("{STATE_LIST_FILE}:{}: `{FORK_LINE}` again or after `{FIRST_CALL_LINE}`", n + 1));
             }
             fork = true;
+            continue;
+        }
+        if line == START_LINE {
+            if !fork {
+                return Err(format!("{STATE_LIST_FILE}:{}: `{START_LINE}` without an open `{FORK_LINE}`", n + 1));
+            }
+            (fork, closed) = (false, true);
             continue;
         }
         let mut f: Vec<&str> = line.split_whitespace().collect();
@@ -699,6 +709,12 @@ mod tests {
         assert!(declared("cluster fork\nniji_boundary::fork::USED\n").unwrap_err().contains("why every fork touches it"));
         assert!(declared("cluster fork\ncluster fork\n").unwrap_err().contains("again or after"));
         assert!(declared("cluster first-call\ncluster fork\n").unwrap_err().contains("again or after"));
+        // `cluster start` closes it: the start tier resumes (reason required), and the cluster cannot open again.
+        let mid = declared("cluster fork\nniji_boundary::fork::USED # f\ncluster start\nniji_boundary::stdio::FREE # s\n").unwrap();
+        assert_eq!(mid.iter().map(|e| e.3).collect::<Vec<_>>(), [false, false]);
+        assert!(declared("cluster fork\ncluster start\nniji_boundary::stdio::FREE\n").unwrap_err().contains("why the start path writes it"));
+        assert!(declared("cluster start\n").unwrap_err().contains("without an open"));
+        assert!(declared("cluster fork\ncluster start\ncluster fork\n").unwrap_err().contains("again or after"));
     }
 
     #[test]

@@ -1,6 +1,8 @@
 # STATIC-DATA-BIN-ROOM-4 plants (cargo xtask plants): the lock words a fork with threads takes stay in the list's
 # `cluster fork` (D-X.235). The parser must refuse a fork-cluster entry without a reason; the data-phase test must
-# catch a lock word of lock_all moved off the cluster (FORK_MT_BOUND / FORK_MT_PARENT_BOUND).
+# catch a lock word of lock_all moved off the cluster (FORK_MT_BOUND / FORK_MT_PARENT_BOUND); the fork-reset
+# conformance program must catch message queues that no longer mark their fork::USED bit.
 fork-cluster-reason | xtask/src/coldbss.rs | lit:        if !first && reason.is_empty() { ==>         if !first && !fork && reason.is_empty() { | cargo test -p xtask --bin xtask coldbss | msg:why every fork touches it
 fork-cluster-line | xtask/src/coldbss.rs | lit:        if line == FORK_LINE { ==>         if line == "cluster fork-never" { | cargo test -p xtask --bin xtask coldbss | msg:not an entry: cluster fork
 mt-locks-off-cluster | crates/libc-so/startup-state.list | perl:s/\nniji_boundary::thread::RECYCLE  [^\n]*\nniji_boundary::setxid::SERIAL  [^\n]*\n/\n/ | cargo xtask so && cargo test -p niji --test hot_text_products -- --exact init_data_clusters_hold_at_every_text_phase | msg:fork (child|parent) with threads above its bound
+mq-mark-missing | crates/boundary/src/mqueue.rs | lit:static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_MQUEUE); ==> static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(0); | cargo xtask affected --only conformance:s18_fork_reset --with-exports --run | msg:s18_fork_reset: |s18_fork_reset.*(FAILED|failed|signal|status [1-9])

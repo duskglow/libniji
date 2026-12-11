@@ -1,13 +1,15 @@
 /* Spec §18.2: the child of fork has only the calling thread, so none of the library's helper
  * threads or queued requests is inherited, and the library state they own starts afresh in the
- * child (D-18.6, D-18.8). In a process that used a SIGEV_THREAD timer, aio and getaddrinfo_a,
+ * child (D-18.6, D-18.8). In a process that used a SIGEV_THREAD timer, aio, getaddrinfo_a and mq_notify,
  * and whose other thread holds a stream's lock at fork, the child: gets a timer notification,
- * completes an aio request and a getaddrinfo_a request, and locks the stream. A child forked
+ * completes an aio request and a getaddrinfo_a request, gets a queue notification, and locks the stream. A child forked
  * before any of them was used can use them for the first time (and so can its own child).
  * A hang in a child is reported by its alarm (exit by SIGALRM), not by the runner's limit. */
 #define _GNU_SOURCE
 #include <aio.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <mqueue.h>
 #include <netdb.h>
 #include <pthread.h>
 #include <semaphore.h>
@@ -103,6 +105,41 @@ static int use_gai(void)
     return 0;
 }
 
+/* One SIGEV_THREAD message-queue notification (its service thread and socket are the state a child
+ * starts afresh). A system without message queues skips it, saying why. */
+static int use_mq(void)
+{
+    char name[48];
+    static int n;
+    snprintf(name, sizeof name, "/s18_fork_reset.%ld.%d", (long)getpid(), n++);
+    struct mq_attr at;
+    memset(&at, 0, sizeof at);
+    at.mq_maxmsg = 1;
+    at.mq_msgsize = 8;
+    mqd_t q = mq_open(name, O_CREAT | O_EXCL | O_RDWR, 0600, &at);
+    if (q == (mqd_t)-1) {
+        if (errno == ENOSYS || errno == EACCES || errno == ENOENT || errno == EPERM) {
+            fprintf(stderr, "s18_fork_reset: message queues unavailable (errno %d): mq step skipped\n", errno);
+            return 0;
+        }
+        return 61;
+    }
+    mq_unlink(name);
+    struct sigevent ev;
+    memset(&ev, 0, sizeof ev);
+    ev.sigev_notify = SIGEV_THREAD;
+    ev.sigev_notify_function = on_timer;
+    int r = 0;
+    if (mq_notify(q, &ev) != 0)
+        r = 62;
+    else if (mq_send(q, "x", 1, 0) != 0)
+        r = 63;
+    else if (wait_sem(&fired) != 0)
+        r = 64;
+    mq_close(q);
+    return r;
+}
+
 static int use_all(void)
 {
     int r = use_timer(0);
@@ -110,6 +147,8 @@ static int use_all(void)
         r = use_aio();
     if (r == 0)
         r = use_gai();
+    if (r == 0)
+        r = use_mq();
     return r;
 }
 
@@ -166,7 +205,7 @@ int main(void)
 
     /* The parent uses every subsystem (the timer stays armed), another thread holds the
      * stream's lock across the fork. */
-    if (use_timer(1) != 0 || use_aio() != 0 || use_gai() != 0)
+    if (use_timer(1) != 0 || use_aio() != 0 || use_gai() != 0 || use_mq() != 0)
         return 5;
     pthread_t th;
     if (pthread_create(&th, NULL, holder, NULL) != 0)
