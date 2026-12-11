@@ -148,23 +148,17 @@ fn several_nodes_read_the_node_from_rseq() {
 /// HEAP-ADDRESS-SPACE libniji grew by 16448, 32836, 49220 and 67652 KiB (whole 16 MiB segment
 /// windows, a 16 MiB large-block table): every step but the first fails. malloc1: a new
 /// segment's first 16 slabs (4 MiB of address space, HEAP-ADDRESS-SPACE-5).
-/// refill and realloc: the measured level without the reuse of a nearby class's freed blocks
-/// (ruling #6513, HEAP-ADDRESS-SPACE-6). They do not yet meet their targets, 33092 (refill) and
-/// 35144 KiB (realloc), measured with that reuse; HEAP-SPILL-COLD closes the gap and tightens
-/// these bounds to the targets.
-const AS_STEPS: [(&str, u64, u64); 4] = [("malloc1", 132, 4420 + 256), ("alloc", 27984, 28996 + 256), ("refill", 29568, 39236), ("realloc", 28052, 41288)];
+/// refill and realloc: the measured level (Zen 1 build host) with the freed blocks of the two
+/// classes above reused before a new slab (D-3.34); without that reuse 39236 and 41288.
+const AS_STEPS: [(&str, u64, u64); 4] = [("malloc1", 132, 4420 + 256), ("alloc", 27984, 28996 + 256), ("refill", 29568, 32836), ("realloc", 28052, 34888)];
 /// RLIMIT_AS over the VmSize at start under which the whole program must still succeed, run
 /// with a fixed layout (`ADDR_NO_RANDOMIZE`; ruling #6566): the least the reference needs is
-/// 29568 KiB; this is libniji's measured need without the reuse of a nearby class's freed blocks
-/// (bisected to 16 KiB, Zen 1 host: 41296 in 10 of 10 fixed-layout runs; ruling #6513). With
+/// 29568 KiB; libniji's measured need is 34888 (bisected to 4 KiB, Zen 1 build host, with the
+/// reuse of D-3.34; 41288 without it), and this is that need plus 8 KiB, as it was before. With
 /// randomisation the need depends on where the kernel places the heap's segments next to the
-/// other mappings: 41296..43088 KiB over 40 runs (HEAP-ADDRESS-SPACE-6), 41296..43552 over 20
-/// (HEAP-ADDRESS-SPACE-7), so a randomised check at one value would be intermittent;
-/// HEAP-SPILL-COLD makes the need placement-independent and adds that check. It does not yet
-/// meet its target, 35152 KiB (the need with that reuse plus 256 KiB, inside the issue's 35000
-/// KiB headroom for findutils' many-dir-entries-vs-OOM test); HEAP-SPILL-COLD closes the gap.
-/// Before HEAP-ADDRESS-SPACE libniji needed 67652 KiB.
-const AS_HEADROOM: u64 = 41296;
+/// other mappings (up to 2264 KiB more over 40 runs without that reuse), so a randomised check at
+/// one value would be intermittent.
+const AS_HEADROOM: u64 = 34896;
 
 #[test]
 fn the_heap_keeps_address_space_near_its_use() {
@@ -209,7 +203,7 @@ fn the_heap_keeps_address_space_near_its_use() {
     // the most address space the same steps hold without a limit. Start-up and the steps' real use
     // are in both and cancel; what is left is address space the heap needs under a limit and does
     // not keep without one (a segment not placed, freed space not reused there). Measured (Zen 1
-    // build host): need 41288, held 41288. The allowance is the find walk's.
+    // build host): need 34888, held 34888. The allowance is the find walk's.
     let run = |arg: String| with_cpus(node, || with_fixed_layout(|| Command::new(&exe).arg(arg).env_clear().stdin(Stdio::null()).output().unwrap()));
     let o = run("-".into());
     assert!(o.status.success(), "{} - failed: {:?}", exe.display(), o.status);
@@ -529,7 +523,8 @@ fn a_utf8_locale_costs_no_more_address_space_than_the_references() {
 /// before. A segment after the first reservation's maps its metadata and 8 slabs, one growth step
 /// (HEAP-SECOND-NODE-MAP, D-3.24; Skylake-SP build host, 3 of 3 runs): at point 1 the need fell
 /// from 43600 to 41552 and at point 4 the unlimited realloc step from 45640 to 43592; what is
-/// left over [`AS_HEADROOM`] is the second node's metadata (+256).
+/// left over the single-node need was the second node's metadata (+256). Measured before D-3.34,
+/// whose reuse lowers the refill and realloc levels here by 4096..6400 KiB (Zen 1 build host).
 const MOVE_STEPS: [(u32, [u64; 3], u64); 4] =
     [(1, [33348, 43588, 45640], 41552), (2, [29252, 39492, 41544], 41552), (3, [28996, 39492, 41544], 41552), (4, [28996, 39236, 43592], 41296)];
 

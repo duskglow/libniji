@@ -1664,8 +1664,8 @@ impl Heap {
     #[cold]
     #[inline(never)]
     fn spill<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Block> {
-        for d in c + 1..NCLASSES.min(c + 3) {
-            if CLASSES[d] & (align.max(ALIGN) - 1) != 0 {
+        for (d, &size) in CLASSES.iter().enumerate().take(c + 3).skip(c + 1) {
+            if size & (align.max(ALIGN) - 1) != 0 {
                 continue;
             }
             let Some(p) = k.class(d, K_PARTIAL).checked_sub(1) else { continue };
