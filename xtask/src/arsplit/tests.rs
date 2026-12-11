@@ -6,8 +6,10 @@ use std::process::Command;
 
 /// An object with what the product's object has: function sections calling a local function in another section,
 /// read-only data reached from another section, a local TLS variable reached from a kept function, a COMDAT personality slot, a CIE with a
-/// personality and one without, a retained section (a link edge's shape), a function nothing reaches and the two
-/// sections of a start-up relro cluster.
+/// personality and one without, a retained section (a link edge's shape), a function nothing reaches, the two
+/// sections of a start-up relro cluster, an `SHF_LINK_ORDER` section naming `fb`'s, and merged strings reached by
+/// section symbol + addend from another section (`msg`) and from their own COMDAT group (`gm`). The strings hold a
+/// duplicate, so the link editor moves the string `msg` names ("xyz" from offset 8 to 4).
 const SOURCE: &str = r#"
     .section .text.fa,"ax",@progbits
     .globl fa
@@ -29,6 +31,32 @@ fb:
     ret
     .cfi_endproc
     .size fb, .-fb
+
+    .section .rodata.meta.fb,"ao",@progbits,fb
+    .quad 5
+
+    .section .rodata.str1.1,"aMS",@progbits,1
+    .asciz "abc"
+    .asciz "abc"
+    .asciz "xyz"
+
+    .section .data.rel.ro.msg,"aw",@progbits
+    .p2align 3
+    .globl msg
+msg:
+    .reloc ., R_X86_64_64, .rodata.str1.1+8
+    .quad 0
+
+    .section .rodata.gstr,"aMSG",@progbits,1,gm,comdat
+    .asciz "pq"
+    .asciz "rs"
+
+    .section .data.rel.ro.gm,"awG",@progbits,gm,comdat
+    .p2align 3
+    .weak gm
+gm:
+    .reloc ., R_X86_64_64, .rodata.gstr+3
+    .quad 0
 
     .section .text.fc,"ax",@progbits
     .globl fc
@@ -95,8 +123,8 @@ d1b:
     .section .note.GNU-stack,"",@progbits
 "#;
 
-/// The start object: `_start` calls `fa` and exits.
-const START: &str = "    .text\n    .globl _start\n_start:\n    call fa\n    movl $60, %eax\n    xorl %edi, %edi\n    syscall\n    .section .note.GNU-stack,\"\",@progbits\n";
+/// The start object: `_start` calls `fa`, then exits 0 if `msg` points at "xyz", else 1.
+const START: &str = "    .text\n    .globl _start\n_start:\n    call fa\n    movq msg(%rip), %rsi\n    xorl %edi, %edi\n    cmpl $0x007a7978, (%rsi)\n    setne %dil\n    movl $60, %eax\n    syscall\n    .section .note.GNU-stack,\"\",@progbits\n";
 
 fn work(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("xtask-arsplit-{tag}-{}", std::process::id()));
@@ -130,9 +158,9 @@ fn every_relocation_and_fde_survives_the_split() {
     let Some(obj) = assemble(&dir, "c-x.rcgu.o", SOURCE) else { return };
     let data = fs::read(&obj).unwrap();
     let (members, stats) = split_object(&data, &roots()).unwrap();
-    // fa, fb, fc, fk, pers, tdat, tv, the group, the kept edge, the relro and .data1 clusters and the assembler's empty .text, .data
-    // and .bss.
-    assert_eq!(stats.members, 14, "{stats:?}");
+    // fa, fb (with its link-order section), fc, fk, pers, tdat, tv, the strings, msg, the two groups, the kept edge,
+    // the relro and .data1 clusters and the assembler's empty .text, .data and .bss.
+    assert_eq!(stats.members, 17, "{stats:?}");
     assert_eq!(stats.fdes, 4, "{stats:?}");
     assert_eq!(stats.kept, 1, "{stats:?}");
     // fb (from fa), tdat and fk (local targets in other sections); tv is reached by its section symbol or itself.
@@ -153,6 +181,13 @@ fn every_relocation_and_fde_survives_the_split() {
     let q = Obj::parse(&fb.body).unwrap();
     assert!(q.syms.iter().any(|s| s.name == "__niji_split.fb" && s.bind() == STB_GLOBAL && s.in_section()), "{:?}", q.syms);
     assert_eq!(crate::hottext::key("__niji_split.fb"), "fb");
+    // The link-order section shares fb's member and names fb's section there.
+    let meta = q.sh.iter().find(|s| s.name == ".rodata.meta.fb").unwrap();
+    assert_eq!(q.sh[Obj::idx(meta.link)].name, ".text.fb", "sh_link of .rodata.meta.fb");
+    // msg reaches the merged string through an alias at the string's own offset, with addend 0.
+    let strs = members.iter().find(|m| o.sh[m.sections[0]].name == ".rodata.str1.1").unwrap();
+    let qs = Obj::parse(&strs.body).unwrap();
+    assert!(qs.syms.iter().any(|s| s.name.starts_with("__niji_split.") && s.in_section() && s.value == 8), "{:?}", qs.syms);
     // The members follow the object's section order.
     let firsts: Vec<usize> = members.iter().map(|m| m.sections[0]).collect();
     assert!(firsts.windows(2).all(|w| w[0] < w[1]), "{firsts:?}");
@@ -170,6 +205,16 @@ fn a_changed_member_is_refused_by_the_check() {
     members.remove(fb);
     let e = verify(&o, &members).unwrap_err();
     assert!(e.contains("differ") || e.contains("no member defines"), "{e}");
+    // A link-order section that lost its link (sh_link 0) is refused.
+    let (mut members, _) = split_object(&data, &roots()).unwrap();
+    let fb = members.iter_mut().find(|m| o.sh[m.sections[0]].name == ".text.fb").unwrap();
+    let q = Obj::parse(&fb.body).unwrap();
+    let meta = q.sh.iter().position(|s| s.name == ".rodata.meta.fb").unwrap();
+    let shoff = usize::try_from(u64::from_le_bytes(fb.body[0x28..0x30].try_into().unwrap())).unwrap();
+    let at = shoff + meta * 64 + 40;
+    fb.body[at..at + 4].fill(0);
+    let e = verify(&o, &members).unwrap_err();
+    assert!(e.contains("links to another section"), "{e}");
 }
 
 #[test]
@@ -180,7 +225,7 @@ fn a_static_link_takes_only_the_reached_sections() {
     let lib = dir.join("lib.a");
     assert!(Command::new("ar").current_dir(&dir).args(["rcD", "lib.a", "anchor.o", "c-x.rcgu.o"]).status().unwrap().success());
     let stats = split_archive(&lib, &["anchor.o"]).unwrap();
-    assert_eq!(stats.members, 14);
+    assert_eq!(stats.members, 17);
     let listing = String::from_utf8(Command::new("ar").arg("t").arg(&lib).output().unwrap().stdout).unwrap();
     assert!(!listing.contains(".rcgu.o"), "{listing}");
     let prog = dir.join("prog");
@@ -198,6 +243,7 @@ fn a_static_link_takes_only_the_reached_sections() {
     // The FDEs of the linked functions came along (fa, fb, fk), and fc's did not.
     let frames = String::from_utf8(Command::new("readelf").arg("--debug-dump=frames").arg(&prog).output().unwrap().stdout).unwrap();
     assert_eq!(frames.matches(" FDE ").count(), 3, "{frames}");
+    // The link merged the duplicate "abc", moving "xyz": msg must still point at it.
     let run = Command::new(&prog).status().unwrap();
-    assert!(run.success(), "{run}");
+    assert!(run.success(), "msg does not point at \"xyz\" in the linked program: {run}");
 }

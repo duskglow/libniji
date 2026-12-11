@@ -19,7 +19,8 @@
 //!   address-significance table are not carried (the shipped archive has no debug sections either).
 //!
 //! [`split_object`] re-reads what it wrote and compares it with the object ([`verify`]): the same section bytes,
-//! the same defined globals, every relocation reaching the same place, every FDE with its CIE.
+//! the same defined globals, every `SHF_LINK_ORDER` link, every relocation reaching the same place, every FDE with
+//! its CIE.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -584,6 +585,11 @@ impl<'o, 'a> Builder<'o, 'a> {
             new_idx.insert(s, u32::try_from(out.len()).map_err(|e| e.to_string())?);
             out.push(OutSec { name: h.name.clone(), ty: h.ty, flags: h.flags, link: 0, info: 0, align: h.align, entsize: h.entsize, data: o.bytes(s).to_vec(), nobits: if h.ty == SHT_NOBITS { h.size } else { 0 } });
         }
+        // An `SHF_LINK_ORDER` section names its section by index: [`plan`] keeps both in one unit.
+        for &s in secs.iter().filter(|&&s| o.sh[s].flags & SHF_LINK_ORDER != 0) {
+            let to = *new_idx.get(&Obj::idx(o.sh[s].link)).ok_or_else(|| format!("{}: SHF_LINK_ORDER to a section outside its member", o.sh[s].name))?;
+            out[new_idx[&s] as usize].link = to;
+        }
         // `.eh_frame`: each CIE the unit's FDEs use (once), then the FDEs; relocations move with their record.
         let mut eh_relas: Vec<Rela> = Vec::new();
         let mut eh_out = None;
@@ -876,7 +882,7 @@ type Canon = (u64, u32, Target, i64);
 /// relocations (offsets from each record's start).
 type FdeCanon = (Target, Vec<u8>, Vec<Canon>, Vec<u8>, Vec<Canon>);
 
-fn fde_canon(d: &[u8], recs: &BTreeMap<usize, Rec>, f: Rec, relas: &[Rela], target: &dyn Fn(&Rela) -> Result<Target, String>) -> Result<FdeCanon, String> {
+fn fde_canon(d: &[u8], recs: &BTreeMap<usize, Rec>, f: Rec, relas: &[Rela], target: &dyn Fn(&Rela) -> Result<(Target, i64), String>) -> Result<FdeCanon, String> {
     let c = recs.get(&f.cie.ok_or("not an FDE")?).copied().ok_or("an FDE without its CIE")?;
     let canon = |r: Rec| -> Result<(Vec<u8>, Vec<Canon>), String> {
         let mut bytes = d[r.off..r.off + r.len].to_vec();
@@ -885,7 +891,8 @@ fn fde_canon(d: &[u8], recs: &BTreeMap<usize, Rec>, f: Rec, relas: &[Rela], targ
         }
         let mut rs = Vec::new();
         for x in relas.iter().filter(|x| usize::try_from(x.off).is_ok_and(|o| o >= r.off && o < r.off + r.len)) {
-            rs.push((x.off - r.off as u64, x.ty, target(x)?, x.addend));
+            let (t, a) = target(x)?;
+            rs.push((x.off - r.off as u64, x.ty, t, a));
         }
         rs.sort();
         Ok((bytes, rs))
@@ -896,8 +903,8 @@ fn fde_canon(d: &[u8], recs: &BTreeMap<usize, Rec>, f: Rec, relas: &[Rela], targ
     Ok((pc, fb, fr, cb, cr))
 }
 
-/// Re-reads `members` and checks them against the object `o`: each member's sections hold the object's bytes, the
-/// defined globals are the object's (plus the split's own names), every undefined strong name is defined by a member
+/// Re-reads `members` and checks them against the object `o`: each member's sections hold the object's bytes (an
+/// `SHF_LINK_ORDER` one linking to the object's section), the defined globals are the object's (plus the split's own names), every undefined strong name is defined by a member
 /// or was undefined in the object, every relocation reaches the same place, and every FDE is there with its CIE.
 fn verify(o: &Obj, members: &[Member]) -> Result<(), String> {
     let parsed: Vec<Obj> = members.iter().map(|m| Obj::parse(&m.body).map_err(|e| format!("{}: {e}", m.name))).collect::<Result<_, _>>()?;
@@ -918,6 +925,11 @@ fn verify(o: &Obj, members: &[Member]) -> Result<(), String> {
             }
             map.insert(qi, oi);
         }
+        for (&qi, &oi) in content.iter().zip(&m.sections) {
+            if o.sh[oi].flags & SHF_LINK_ORDER != 0 && map.get(&Obj::idx(q.sh[qi].link)) != Some(&Obj::idx(o.sh[oi].link)) {
+                return Err(format!("{}: section {} links to another section than the object's", m.name, o.sh[oi].name));
+            }
+        }
         if !q.sh.iter().any(|s| s.name == ".note.GNU-stack") {
             return Err(format!("{}: no .note.GNU-stack", m.name));
         }
@@ -937,16 +949,25 @@ fn verify(o: &Obj, members: &[Member]) -> Result<(), String> {
         return Err(format!("the members define other globals than the object: missing {lost:?}, extra {extra:?}"));
     }
     let undefined_in_object: BTreeSet<&str> = o.syms.iter().filter(|s| s.bind() != STB_LOCAL && s.shndx == SHN_UNDEF).map(|s| s.name.as_str()).collect();
-    // Targets in the object's terms.
-    let o_target = |r: &Rela| -> Result<Target, String> {
+    // References in the object's terms: (place, addend), a place in a mergeable section by its offset ([`merge_place`]).
+    let o_target = |r: &Rela| -> Result<(Target, i64), String> {
         let s = o.sym(r.sym);
-        Ok(if r.sym == 0 || s.shndx == SHN_UNDEF { Target::Name(s.name.clone()) } else if s.in_section() { Target::At(Obj::idx(s.shndx), if merge_place(o, s) { r.addend as u64 } else if s.ty() == STT_SECTION { 0 } else { s.value }) } else { Target::At(usize::MAX, s.value) })
+        Ok(if r.sym == 0 || s.shndx == SHN_UNDEF {
+            (Target::Name(s.name.clone()), r.addend)
+        } else if merge_place(o, s) {
+            (Target::At(Obj::idx(s.shndx), r.addend as u64), 0)
+        } else if s.in_section() {
+            (Target::At(Obj::idx(s.shndx), if s.ty() == STT_SECTION { 0 } else { s.value }), r.addend)
+        } else {
+            (Target::At(usize::MAX, s.value), r.addend)
+        })
     };
     let mut want_relocs: Vec<(usize, Canon)> = Vec::new();
     for m in members {
         for &s in &m.sections {
             for r in o.relas.get(&s).into_iter().flatten() {
-                want_relocs.push((s, (r.off, r.ty, o_target(r)?, if merge_place(o, o.sym(r.sym)) { 0 } else { r.addend })));
+                let (t, a) = o_target(r)?;
+                want_relocs.push((s, (r.off, r.ty, t, a)));
             }
         }
     }
@@ -961,22 +982,29 @@ fn verify(o: &Obj, members: &[Member]) -> Result<(), String> {
     let mut have_relocs = Vec::new();
     let mut have_fdes = Vec::new();
     for (mi, (m, q)) in members.iter().zip(&parsed).enumerate() {
-        let target = |r: &Rela| -> Result<Target, String> {
+        // The same canonical (place, addend) in the member's terms; a proxy is a defined global at the place itself.
+        let target = |r: &Rela| -> Result<(Target, i64), String> {
             let s = q.sym(r.sym);
             if r.sym == 0 {
-                return Ok(Target::Name(String::new()));
+                return Ok((Target::Name(String::new()), r.addend));
             }
             if s.in_section() {
                 let place = *origin[mi].get(&Obj::idx(s.shndx)).ok_or_else(|| format!("{}: a relocation names {} outside the member's content", m.name, s.name))?;
-                return Ok(Target::At(place, if s.ty() == STT_SECTION { 0 } else { s.value }));
+                if merge_place(q, s) {
+                    return Ok((Target::At(place, r.addend as u64), 0));
+                }
+                return Ok((Target::At(place, if s.ty() == STT_SECTION { 0 } else { s.value }), r.addend));
             }
             if s.shndx == SHN_ABS {
-                return Ok(Target::At(usize::MAX, s.value));
+                return Ok((Target::At(usize::MAX, s.value), r.addend));
             }
-            Ok(match defs.get(&s.name) {
-                Some(&(_, place, value)) => Target::At(place, value),
-                None => Target::Name(s.name.clone()),
-            })
+            Ok((
+                match defs.get(&s.name) {
+                    Some(&(_, place, value)) => Target::At(place, value),
+                    None => Target::Name(s.name.clone()),
+                },
+                r.addend,
+            ))
         };
         for s in q.syms.iter().filter(|s| s.shndx == SHN_UNDEF && s.bind() == STB_GLOBAL && !s.name.is_empty()) {
             if !defs.contains_key(&s.name) && !undefined_in_object.contains(s.name.as_str()) {
@@ -993,7 +1021,8 @@ fn verify(o: &Obj, members: &[Member]) -> Result<(), String> {
             }
             let os = *origin[mi].get(&qs).ok_or_else(|| format!("{}: relocations of a section not in the plan", m.name))?;
             for r in rs {
-                have_relocs.push((os, (r.off, r.ty, target(r)?, r.addend)));
+                let (t, a) = target(r)?;
+                have_relocs.push((os, (r.off, r.ty, t, a)));
             }
         }
     }
