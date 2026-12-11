@@ -1569,6 +1569,10 @@ fn freed_blocks_are_reused_before_a_new_slab() {
     let pages = FakePages::new();
     // Class 6144: two full slabs of 42 blocks; one freed in each, so the first is partial.
     let big: Vec<usize> = (0..84).map(|_| heap.alloc(&CSys, &pages, 6144, ALIGN).unwrap().addr).collect();
+    // Class 5120 lists a slab (the hint reaches class 3584) and takes its freed block back.
+    let e: Vec<usize> = (0..102).map(|_| heap.alloc(&CSys, &pages, 5120, ALIGN).unwrap().addr).collect();
+    heap.free(&CSys, &pages, e[7]).unwrap();
+    assert_eq!(heap.alloc(&CSys, &pages, 5120, ALIGN).unwrap().addr, e[7], "class 5120's own freed block first");
     for &p in &[big[3], big[50]] {
         heap.free(&CSys, &pages, p).unwrap();
     }
