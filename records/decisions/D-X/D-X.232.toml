@@ -1,0 +1,9 @@
+id = "D-X.232"
+section = "x"
+status = "active"
+story = "PLANTS-TIMEOUT-PRESSURE"
+date = "2026-12-11"
+tests = ["xtask/src/plants/clock.rs::a_run_starved_by_other_load_is_not_ended_at_the_limit", "xtask/src/plants/clock.rs::a_sleeping_hang_is_ended_at_the_limit_under_load", "xtask/src/plants/clock.rs::a_spinning_hang_with_more_processes_than_cpus_is_ended_at_the_limit", "xtask/src/plants/clock.rs::full_total_reads_the_full_line", "xtask/src/plants.rs::a_plant_that_times_out_is_caught"]
+body = '''
+**The plants limits count only the time the command could run; a timeout catch is its own verdict** (PLANTS-TIMEOUT-PRESSURE, 2026-12-11; decided locally, tooling only, no product code). `cargo xtask plants` now runs each command under `xtask/src/plants/clock.rs` instead of `timeout(1)`. Every 200 ms the clock adds the wall time minus the time the run waited for a CPU. The wait is read from a child cgroup made for the run: `cpu.pressure` "full", meaning all of the run's tasks were runnable and none was running. ("some" would also pause a run whose own threads outnumber its CPUs.) When no cgroup can be made, the wait is the process group's thread `schedstat` run delay, capped at the wall time the group did not run. This is the method of the slots watchdog. A hang never waits for a CPU, so it is still ended at the same limit, and a starved mutant run no longer reads as CAUGHT. A run that reaches 10x the limit in wall time is ended and reported as an error (not judged), never as a catch. A plant caught by the limit gets the verdict `CAUGHT (timeout)` and is counted apart in the summary. Plants: handoff/PLANTS-TIMEOUT-PRESSURE-plants.txt.
+'''
