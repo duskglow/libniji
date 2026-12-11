@@ -1,0 +1,72 @@
+{
+ "task": "LIBC-DATA-STARTUP-PAGES",
+ "result": "libc.so.6's relocated and exported .data objects join its page-aligned .data1 start-up cluster (libc.so.6 input copy only; build check: no dynamic relocation into .data): every one of the 18 dynamic --version programs loses 1..4 faults per start (bash 109->105, printf 80->77, ls 87->86), none rises, user instructions at most +0.060%; ls's -2 rule not met, coordinator ruled keep (#10346)",
+ "branch": "task/libc-data-startup-pages",
+ "head": "755c47184",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "libc-data-startup-pages-gate-4"
+  },
+  {
+   "host": "mei",
+   "label": "libc-data-startup-pages-plants-6"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "Decision rule not met for ls (-1, not -2); keep the layout change?",
+   "recommendation": "keep (coordinator ruled accept, #10346, 2026-12-10T19:41Z)"
+  }
+ ],
+ "informational": [
+  "Page map (mei Skylake-SP, next dc4cb6ded release): outside .data1 three .data pages were written at every start by relocation alone: DW.ref.rust_eh_personality (first .data page), h_errlist/stdin/obstack_alloc_failed_handler, the compat ctype pointers; all are plain .data.<symbol> input sections, so a .data.rel* linker-script pattern selects nothing",
+  "Those pages also held __fpu_control (read at every start) and optind (copy relocation source), hidden by the relocation writes; hence exported .data objects move too",
+  "ls's remaining page: getopt state niji_boundary::options::NEXT (8 B). Declared in startup-state.list it breaks libc.a's static .data1+.bss bin by 8 bytes (+1 page, WINDOW-BIN-BYTES), reverted (99973115f); follow-up brief in handoff/LIBC-DATA-STARTUP-PAGES.md",
+  "Superseded jobs (stale trees or a script slip): base-kit (killed while queued; base-kit2 built next dc4cb6ded kit), build-new, counts (path padding off by one, failed before measuring), counts-2 (first change only), gate and plants (first tree, stopped), plants-2/-3 (trees changed, stopped), startup (getopt list tree: WINDOW-BIN-BYTES broken, the finding above), plants-4 (8 CAUGHT) and gate-2 (stopped in cargo xtask test) on d4f493c3d, before the clippy fix 755c47184 (as_chunks for chunks_exact, same words); gate-3 and plants-5 on 755c47184: clippy incompatible_msrv (as_chunks is 1.88, MSRV 1.85), fixed by get-based slicing",
+  "Counts: counts-3 measured cb6c2286b products (same library code as the final head; the clippy fix is in the xtask check only); gate-3 ends with the same meas.sh on the final head products (counts on the final head)"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "faults",
+   "what": "dynamic bash --version per start (Skylake-SP, release-dyn kit)",
+   "before": 109,
+   "after": 105,
+   "unit": "page faults",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "dynamic printf --version per start",
+   "before": 80,
+   "after": 77,
+   "unit": "page faults",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "dynamic ls --version per start",
+   "before": 87,
+   "after": 86,
+   "unit": "page faults",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "dynamic gawk / tar --version per start",
+   "before": 127,
+   "after": 124,
+   "unit": "page faults (gawk; tar 91->88)",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "largest user-instruction rise over the 18 --version starts (printf)",
+   "before": 202854,
+   "after": 202976,
+   "unit": "instr",
+   "measured": true
+  }
+ ]
+}

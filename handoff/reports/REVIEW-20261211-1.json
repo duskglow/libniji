@@ -1,0 +1,24 @@
+{
+  "task": "REVIEW-20261211-1",
+  "result": "Periodic review 12-08..12-11: continue with named changes; start-up-bound reds (28% of train time), canary line stops (15%) and stale owes/escalations cost more than they return; story-gate trend premise out of date (one host)",
+  "branch": "task/review-20261211-1",
+  "head": "3c60bf0cb",
+  "jobs": [],
+  "rulings": [
+    {"item": "Per-host anchors for the story-gate trend; close the fleet alert with its recorded cause (12-10 fleet median 12.9 min vs anchor 12.7; one host 30.5)", "recommendation": "yes"},
+    {"item": "Infra changes that cannot change a train verdict (settings, host loans, read-only tools) do not stop the CI line; ops merges in a fixed window twice a day (22 canaries = 489 train-min, 15%)", "recommendation": "yes"},
+    {"item": "STATIC-MALLOC stop rule: if STATIC-MALLOC-REALLOC-KEY-3 does not land at no net cost on the static start-up rows, stop the theme and bring back the ruling #7583 trade-off (19.8 agent-h, 7 reds, 1 landed)", "recommendation": "yes"}
+  ],
+  "informational": [
+    "Owes #384, #387, #402 and #389 look done (infra #13, #15, #16) but are unpaid; #364 (GATE-HOST-QUIET evaluation) is 33 h overdue while the CI gate host ran a median of 2 of 6 slots with 10 or more waiting in 18% of samples",
+    "24 of 30 red trains failed a start-up instruction bound (873 train-min); the attribution half is fixed by CI-CHARGE-CARRIED; check whether every libc.a/ld.so story runs startup-pair before CI",
+    "Escalations: 291/502/533 opened per day on 12-08/09/10, 318 INFORMATIONAL open; E5's 2-day indicator turns red on 12-12",
+    "Snapshots: 9 runs and 34.9 agent-h since 12-05; make SNAPSHOT-VALIDATE-JOB the default and measure agent-h per snapshot",
+    "Nightly wl_kits alert #2274 has been open since 11-21 (22 dynamic rows over 1.10x) though the owner parked it; the alert text should carry the parking",
+    "STATIC-MALLOC-REALLOC-KEY-3 brief premise repeats '(to recheck on current next)' twice per row"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "planning review; gains belong to the changes it recommends", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

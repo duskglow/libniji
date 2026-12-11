@@ -530,19 +530,19 @@ extern wchar_t *wmemset (wchar_t *, wchar_t, unsigned long) __NIJI_NOTHROW;
 #if __NIJI_ISOC < 2023 && __NIJI_XSI >= 400
 # ifndef __NIJI_D_iswalnum
 #  define __NIJI_D_iswalnum 1
-extern int iswalnum (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern int iswalnum (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_iswalpha
 #  define __NIJI_D_iswalpha 1
-extern int iswalpha (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern int iswalpha (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_iswblank
 #  define __NIJI_D_iswblank 1
-extern int iswblank (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern int iswblank (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_iswcntrl
 #  define __NIJI_D_iswcntrl 1
-extern int iswcntrl (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern int iswcntrl (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_iswctype
 #  define __NIJI_D_iswctype 1
@@ -550,43 +550,43 @@ extern int iswctype (unsigned int, unsigned long) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_iswdigit
 #  define __NIJI_D_iswdigit 1
-extern int iswdigit (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern int iswdigit (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_iswgraph
 #  define __NIJI_D_iswgraph 1
-extern int iswgraph (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern int iswgraph (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_iswlower
 #  define __NIJI_D_iswlower 1
-extern int iswlower (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern int iswlower (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_iswprint
 #  define __NIJI_D_iswprint 1
-extern int iswprint (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern int iswprint (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_iswpunct
 #  define __NIJI_D_iswpunct 1
-extern int iswpunct (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern int iswpunct (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_iswspace
 #  define __NIJI_D_iswspace 1
-extern int iswspace (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern int iswspace (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_iswupper
 #  define __NIJI_D_iswupper 1
-extern int iswupper (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern int iswupper (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_iswxdigit
 #  define __NIJI_D_iswxdigit 1
-extern int iswxdigit (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern int iswxdigit (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_towlower
 #  define __NIJI_D_towlower 1
-extern unsigned int towlower (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern unsigned int towlower (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_towupper
 #  define __NIJI_D_towupper 1
-extern unsigned int towupper (unsigned int) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern unsigned int towupper (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_wctype
 #  define __NIJI_D_wctype 1

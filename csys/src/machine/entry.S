@@ -184,7 +184,25 @@ niji_machine_localedef_entry:
 	 * this empty, unreferenced section and its alignment with it. */
 	.section .rodata1,"aR",@progbits
 	.balign NIJI_RODATA1_ALIGN
+	/* LIBC-DATA-STARTUP-PAGES: the library's written start-up cluster (`.data1`: the declared state
+	 * and, in this link only, every `.data` object a dynamic relocation writes) starts a page, so it
+	 * takes ceil(size / 4 KiB) pages wherever `.data` ends. 4 KiB, not the cluster's size: the gap
+	 * stays under a page, so the library keeps one writable PT_LOAD (D-X.68's rule). */
+	.section .data1,"awR",@progbits
+	.balign 4096
 #elif defined(NIJI_STATIC_ANCHOR)
+	/* STATIC-MALLOC-REALLOC-KEY (D-X.225, ruling #7583, owner #10296): the routing word's initial
+	 * value in a static program is `__niji_realloc_own`'s address, with no arithmetic on it (rustc
+	 * does not keep an offset outside the symbol's object). libc.a's `realloc` member defines it
+	 * (machine/realloc.S, the closed state) and is linked only when the program leaves `realloc`
+	 * undefined; this weak all-ones value (routed, `cargo xtask so` passes it as
+	 * NIJI_REALLOC_ROUTED) stands when the program defines `realloc`. */
+#ifndef NIJI_REALLOC_ROUTED
+#error "NIJI_REALLOC_ROUTED: assemble the static anchor through cargo xtask so (xtask/src/so.rs REALLOC_ROUTED_VALUE)"
+#endif
+	.weak __niji_realloc_own
+	.hidden __niji_realloc_own
+	.set __niji_realloc_own, NIJI_REALLOC_ROUTED
 	/* CRT-START-FILES (GitHub #27): assembled with -DNIJI_STATIC_ANCHOR it is the static-link anchor,
 	 * libc.a's first member (`cargo xtask so` inserts it there and checks it): the layout anchors
 	 * below, which the start objects carried until then, so that a dynamic program (whose libc.a is

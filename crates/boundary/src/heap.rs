@@ -13,7 +13,7 @@
 //!   whose block accesses ([`BlockMem`]) are this module's third kind of conversion.
 
 use core::alloc::{GlobalAlloc, Layout};
-use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+use core::sync::atomic::{AtomicPtr, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
@@ -537,18 +537,61 @@ unsafe impl GlobalAlloc for Niji {
 // `RESERVE - 8`) and no byte past it. `route_internal` (in `early_init`) and `open_own_fast` (in
 // `thread::init_initial`) are the only writers; both run at most once, on the initial thread,
 // before any other thread exists.
+// A static program's route is decided by its link (ruling #7583, owner #10296: keyed on
+// `realloc`, STATIC-MALLOC-REALLOC-KEY): the word starts at `caller_alloc::REALLOC_OWN_ADDR`,
+// with no arithmetic on it (rustc 1.99 drops an offset outside the symbol's object from a constant
+// initialiser: `&SYM - 1` became `&SYM`, and LLVM may treat such an offset as poison). libc.a
+// defines `realloc` only in a member of its own, a `jmp` to the library's `realloc` that also
+// defines `REALLOC_OWN` as `RESERVE_OPEN + 1`, the closed state (`cargo xtask so`,
+// `REALLOC_MEMBER`): a program that does not define `realloc` pulls that member and starts closed,
+// as every dynamic start does (libc.so.6's link defines the same value); in one that defines it
+// (every replacement of the family the GNU C Library manual describes provides `realloc`) the
+// static anchor's weak all-ones definition stands (machine/entry.S) and the start is routed. No
+// instruction runs for the decision; `open_own_fast` then subtracts one as in every start.
 
 /// [`RESERVE_LAST`] with the allocation fast path open: the offset of the last 8-byte slot of the
 /// reserve.
 const RESERVE_OPEN: usize = RESERVE - 8;
+
+/// [`REALLOC_OWN_ADDR`](crate::caller_alloc::REALLOC_OWN_ADDR) where libc.a's `realloc` member
+/// or libc.so.6 defines it: the closed state. `cargo xtask so` gives the link this value
+/// (`xtask/src/so.rs` `REALLOC_OWN_VALUE`; a test there reads this line).
+#[cfg(feature = "runtime")]
+const REALLOC_OWN_VALUE: usize = 0xfff9;
+#[cfg(feature = "runtime")]
+const _: () = assert!(REALLOC_OWN_VALUE == RESERVE_OPEN + 1);
+
+/// [`RESERVE_LAST`]'s initial value: [`REALLOC_OWN_ADDR`](crate::caller_alloc::REALLOC_OWN_ADDR) (above).
+#[cfg(feature = "runtime")]
+const RESERVE_FIRST: *mut u8 = crate::caller_alloc::REALLOC_OWN_ADDR;
+/// [`RESERVE_LAST`]'s initial value outside the libc product: closed.
+#[cfg(not(feature = "runtime"))]
+const RESERVE_FIRST: *mut u8 = core::ptr::without_provenance_mut(RESERVE_OPEN + 1);
+
 /// The largest offset from the reserve's base that the release path sends to the reserve's
 /// branch, and the allocation fast path's gate (the states above).
-static RESERVE_LAST: AtomicUsize = AtomicUsize::new(RESERVE_OPEN + 1);
+static RESERVE_LAST: RouteWord = RouteWord(AtomicPtr::new(RESERVE_FIRST));
+
+/// [`RESERVE_LAST`]'s type: a pointer only so that the link can give its initial value, used as
+/// the integer it holds. Read through [`RouteWord::as_ptr`] as a `usize` (a pointer's bytes read
+/// as an integer are its address, without provenance): an integer compare keeps the allocation
+/// fast path laid out as before the word became a pointer (LLVM predicts a pointer equality
+/// false and moved the fast path behind a taken branch).
+#[repr(transparent)]
+struct RouteWord(AtomicPtr<u8>);
+
+impl RouteWord {
+    /// The word's storage as an integer.
+    #[inline(always)]
+    const fn as_ptr(&self) -> *mut usize {
+        self.0.as_ptr().cast()
+    }
+}
 
 /// Route the library's own allocations through the replacing malloc family from here on
 /// (`caller_alloc::decide_route`, once, in `early_init`, before any thread exists).
 pub(crate) fn route_internal() {
-    RESERVE_LAST.store(usize::MAX, Relaxed);
+    RESERVE_LAST.0.store(core::ptr::without_provenance_mut(usize::MAX), Relaxed);
 }
 
 /// Open the fast path of the library's own allocations unless they are routed:
@@ -558,8 +601,10 @@ pub(crate) fn route_internal() {
 /// `init_initial` once): a second call would close the fast path and cut the reserve's last slot
 /// from the release bound.
 #[inline(always)]
+// The workspace's rust-version is 1.95 (D-X.185); clippy.toml's msrv (1.85) only limits suggestions.
+#[allow(clippy::incompatible_msrv)]
 pub(crate) fn open_own_fast() {
-    RESERVE_LAST.fetch_sub(1, Relaxed);
+    RESERVE_LAST.0.fetch_byte_sub(1, Relaxed);
 }
 
 /// Whether the library's own allocations are routed ([`route_internal`] ran).
@@ -586,7 +631,7 @@ fn reserve_last() -> usize {
     // `thread::init_initial`), before the runtime or the program creates any other thread; every
     // later thread starts after those stores (thread creation orders them) and a fork child copies
     // the settled word, so no store runs concurrently with this read (no data race). The pointer
-    // is a static's, always valid and aligned for a `usize`.
+    // is a static's (its initial value the link's), valid and aligned for a `usize` (RouteWord).
     unsafe {
         *RESERVE_LAST.as_ptr()
     }
@@ -602,6 +647,18 @@ fn reserve_last() -> usize {
 fn routed_alloc(size: usize, zero: bool) -> usize {
     let p = if zero { caller_alloc::calloc(size.max(1), 1) } else { caller_alloc::malloc(size.max(1)) };
     p.expose_provenance()
+}
+
+/// `size` bytes, 16-aligned, from the reserve once routed (0 when not routed or the reserve is
+/// full): for the one record the library must make even when the replacing allocator refuses, a
+/// standard stream's slot (D-12.17, T22: a program out of memory can still report). Without
+/// routing the library's allocations reach the reserve by themselves. Such a block is never
+/// released (a standard stream's slot stays), so it never reaches the replacement's `free`.
+#[cold]
+#[inline(never)]
+pub(crate) fn routed_reserve(size: usize) -> *mut core::ffi::c_void {
+    let a = if routed() { reserve_alloc(size, 16) } else { 0 };
+    core::ptr::with_exposed_provenance_mut(a)
 }
 
 /// The release path's reserve test with the routing bound ([`RESERVE_LAST`]): true for a block

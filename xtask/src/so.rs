@@ -458,8 +458,11 @@ fn forward_targets(root: &Path, have: &BTreeSet<String>) -> Result<Vec<(String, 
 }
 
 /// The `--defsym` link options that define `libc.so.6`'s forwarding aliases (SL-SONAMES).
+/// Also [`REALLOC_OWN_NAME`] (D-X.225): the routing word starts closed, as libc.a's `realloc` member
+/// makes it in a static program; local (the version script), absolute, so no relocation and no import.
 fn forward_defsyms(root: &Path, have: &BTreeSet<String>) -> Result<Vec<String>, String> {
-    Ok(forward_targets(root, have)?.into_iter().map(|(alias, target)| format!("-Wl,--defsym={alias}={target}")).collect())
+    let own = format!("-Wl,--defsym={REALLOC_OWN_NAME}={REALLOC_OWN_VALUE:#x}");
+    Ok(forward_targets(root, have)?.into_iter().map(|(alias, target)| format!("-Wl,--defsym={alias}={target}")).chain(std::iter::once(own)).collect())
 }
 
 /// `libc.so.6`'s exports at `NIJI_PRIVATE` (design §14, D-27.22): what libniji's `ld.so` calls or reads.
@@ -1423,6 +1426,47 @@ pub fn run_so(root: &Path) -> Result<(), String> {
     run_so_as(root, Profile::for_tests())
 }
 
+/// PRECHECK-WASTE-CHECKS: whether this tree's products can be had without a build: [`Have::Built`] when
+/// `target/niji` holds them (its manifest's tag, clean head, toolchain and profile are this tree's, as an import
+/// checks them: a gate run leaves them so), [`Have::Cached`] when `cargo xtask so` would restore them from the
+/// product cache (a copy, seconds) rather than build them (minutes); otherwise why not.
+pub(crate) fn products_current(root: &Path) -> Result<Have, String> {
+    let layout = Layout::from_env()?;
+    let release = root.join("target/niji");
+    let want = crate::import::header(root, build_tag(root), &format!("{} {}", Profile::for_tests().name(), layout.name()));
+    if let Ok(text) = fs::read_to_string(release.join(crate::import::MANIFEST))
+        && let Ok((got, _)) = crate::import::parse_manifest(&text)
+        && crate::import::header_errors(&want, &got).is_empty()
+    {
+        return Ok(Have::Built);
+    }
+    products_cached(root, layout).map(|()| Have::Cached)
+}
+
+/// How [`products_current`] found the products.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Have {
+    Built,
+    Cached,
+}
+
+/// `Ok` when the product cache holds this tree's set. The headers are staged into a scratch directory and the set
+/// key taken there as the build takes it, so nothing in `target/niji` or the cache changes.
+fn products_cached(root: &Path, layout: Layout) -> Result<(), String> {
+    let scratch = root.join("target/waste/probe-release");
+    let _ = fs::remove_dir_all(&scratch);
+    fs::create_dir_all(&scratch).map_err(|e| format!("{}: {e}", scratch.display()))?;
+    crate::headers::stage(root, &scratch)?;
+    let env = |k: &str| std::env::var(k).ok();
+    let ctx = crate::so_cache::Ctx::of_process(root, &env, format!("{} {}", Profile::for_tests().name(), layout.name()))?;
+    let present = crate::so_cache::set_present(&ctx, &scratch);
+    let _ = fs::remove_dir_all(&scratch);
+    match present? {
+        true => Ok(()),
+        false => Err("this tree's products are not in the product cache (`cargo xtask so` would build them)".into()),
+    }
+}
+
 /// SO-MUTANT-PRODUCTS: `cargo xtask so --products <set>`, the test profile's build of `set` only ([`run_so_only`]).
 pub fn run_so_products(root: &Path, set: &Products) -> Result<(), String> {
     run_so_only(root, Profile::for_tests(), Some(set))
@@ -1799,6 +1843,9 @@ fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &Path, layou
     // D-22.21: the published archive only (libc.so.6 keeps the form that returns 0).
     static_unwinder_member(root, &staged, &product.join("unwinder-work"))?;
     println!("so: libc.a refers weakly to the unwinder a static program links (D-22.21)");
+    // D-X.225: the published archive only (libc.so.6 is linked from `archive` with the marker defined).
+    static_realloc_member(root, &staged, &product.join("realloc-work"))?;
+    println!("so: libc.a defines realloc in {REALLOC_MEMBER}: a static program defining realloc starts routed (D-X.225)");
     // LAYOUT-GOT-ORDER (D-X.140): the published archive only (libc.so.6 was linked from `archive`, and a
     // position-independent link keeps these GOT slots anyway), so a static program has no `.got`.
     let got = crate::gotrelax::mark_archive(&staged)?;
@@ -1911,6 +1958,112 @@ fn static_unwinder_member(root: &Path, archive: &Path, work: &Path) -> Result<()
     if refs != want {
         return Err(format!("{}: references to the unwinder are {refs:?}, expected only {want:?} (D-22.21)", archive.display()));
     }
+    Ok(())
+}
+
+/// The source of libc.a's `realloc` member (STATIC-MALLOC-REALLOC-KEY, ruling #7583, owner #10296)
+/// and the member made from it.
+const REALLOC_SRC: &str = "csys/src/machine/realloc.S";
+const REALLOC_MEMBER: &str = "niji-realloc.o";
+/// The absolute symbol [`REALLOC_MEMBER`] defines and libc.so.6's link defines too: the routing word's
+/// initial value as its address (crates/boundary/src/caller_alloc.rs `REALLOC_OWN_ADDR`).
+pub const REALLOC_OWN_NAME: &str = "__niji_realloc_own";
+/// Its value, the closed state: heap.rs `REALLOC_OWN_VALUE` (`RESERVE_OPEN + 1`), which
+/// `realloc_own_value_matches_the_heap` keeps equal to this.
+pub const REALLOC_OWN_VALUE: u64 = 0xfff9;
+/// The weak value the static anchors (csys/src/machine/entry.S, `NIJI_STATIC_ANCHOR`) give
+/// [`REALLOC_OWN_NAME`]: all ones, the routed state. It stands when the program defines `realloc`,
+/// so that the link takes no [`REALLOC_MEMBER`].
+const REALLOC_ROUTED_VALUE: i64 = -1;
+
+/// D-X.225: makes a static program's link decide its allocation route. In the published `archive`,
+/// the member defining `realloc` (weak, the Rust crate's) has the definition renamed to the library's
+/// own name `__niji_libc_realloc` (still weak) and so loses `realloc` itself. The rename also moves
+/// that member's own references: the only one allowed is an address load (`R_X86_64_REX_GOTPCRELX`,
+/// `heap::entry_points`, MALLOC_TRACE's caller search, which wants the body a frame runs in, not the
+/// thunk, a `jmp` that leaves no frame); a call (any other relocation type) is an error, as it would
+/// no longer reach a replacement. Every reference to [`REALLOC_OWN_NAME`] is made weak; [`REALLOC_MEMBER`] (`realloc: jmp __niji_libc_realloc`, weak, and
+/// the marker at [`REALLOC_OWN_VALUE`]) is appended. A static link takes it only when the program
+/// leaves `realloc` undefined. Anything else found before or after is an error.
+fn static_realloc_member(root: &Path, archive: &Path, work: &Path) -> Result<(), String> {
+    let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let objcopy = std::env::var("OBJCOPY").unwrap_or_else(|_| "objcopy".into());
+    let _ = fs::remove_dir_all(work);
+    fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
+    // `nm -A` lines: `<archive>:<member>:<value> <kind> <name>`: (member, kind, name).
+    let nm = |args: &[&str]| -> Result<Vec<(String, String, String)>, String> {
+        let out = Command::new("nm").args(["-A"]).args(args).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| {
+                let mut w = l.split_whitespace().rev();
+                let (sym, kind) = (w.next()?, w.next()?);
+                Some((l.split(':').nth(1)?.to_string(), kind.to_string(), sym.to_string()))
+            })
+            .collect())
+    };
+    let own = format!("{OWN_PREFIX}realloc");
+    let defined = nm(&["--defined-only"])?;
+    let def: Vec<&(String, String, String)> = defined.iter().filter(|(_, _, s)| s == "realloc").collect();
+    let [(dm, kind, _)] = def.as_slice() else { return Err(format!("{}: members defining realloc: {def:?}, expected one (D-X.225)", archive.display())) };
+    if kind != "W" {
+        return Err(format!("{}: {dm} defines realloc as {kind}, expected weak (D-X.14)", archive.display()));
+    }
+    if let Some((m, _, s)) = defined.iter().find(|(_, _, s)| *s == own || s == REALLOC_OWN_NAME) {
+        return Err(format!("{}: member {m} already defines {s} (D-X.225)", archive.display()));
+    }
+    let refs: BTreeSet<String> = nm(&["--undefined-only"])?.into_iter().filter(|(_, _, s)| s == REALLOC_OWN_NAME).map(|(m, _, _)| m).collect();
+    if refs.is_empty() {
+        return Err(format!("{}: no member refers to {REALLOC_OWN_NAME} (crates/boundary/src/heap.rs RESERVE_LAST)", archive.display()));
+    }
+    let mut change = refs.clone();
+    change.insert(dm.clone());
+    run(Command::new(&ar).current_dir(work).arg("x").arg(archive).args(&change))?;
+    for m in &change {
+        let obj = work.join(m);
+        let mut c = Command::new(&objcopy);
+        if m == dm {
+            if !symbols_of(&obj)?.iter().any(|(n, ty, b, _, _)| n == "realloc" && ty == "FUNC" && b == "WEAK") {
+                return Err(format!("{m}: no weak function realloc"));
+            }
+            // `objdump -r` lines: `<offset> <type> <symbol>[+-]<addend>`.
+            let out = Command::new("objdump").arg("-r").arg(&obj).output().map_err(|e| format!("objdump: {e}"))?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            let calls: Vec<&str> = text
+                .lines()
+                .filter(|l| l.split_whitespace().nth(2).is_some_and(|v| v.split(['+', '-']).next() == Some("realloc")))
+                .filter(|l| l.split_whitespace().nth(1) != Some("R_X86_64_REX_GOTPCRELX"))
+                .collect();
+            if !out.status.success() || !calls.is_empty() {
+                return Err(format!("{m}: relocations naming realloc other than an address load: {calls:?}: renamed, such a call would no longer reach a replacement (D-X.225)"));
+            }
+            c.arg(format!("--redefine-sym=realloc={own}"));
+        }
+        if refs.contains(m) {
+            c.arg(format!("--weaken-symbol={REALLOC_OWN_NAME}"));
+        }
+        run(c.arg(&obj))?;
+    }
+    run(Command::new(&ar).current_dir(work).arg("r").arg(archive).args(&change))?;
+    run(Command::new(&cc).arg("-c").arg(format!("-DNIJI_REALLOC_OWN={REALLOC_OWN_VALUE:#x}")).arg(root.join(REALLOC_SRC)).arg("-o").arg(work.join(REALLOC_MEMBER)))?;
+    run(Command::new(&ar).current_dir(work).arg("rs").arg(archive).arg(REALLOC_MEMBER))?;
+    let defined = nm(&["--defined-only"])?;
+    let got = |name: &str| -> Vec<(String, String)> { defined.iter().filter(|(_, _, s)| s == name).map(|(m, k, _)| (m.clone(), k.clone())).collect() };
+    let want = [("realloc", REALLOC_MEMBER, "W"), (own.as_str(), dm.as_str(), "W"), (REALLOC_OWN_NAME, REALLOC_MEMBER, "A")];
+    for (name, m, k) in want {
+        if got(name) != [(m.to_string(), k.to_string())] {
+            return Err(format!("{}: {name} defined as {:?}, expected only in {m} as {k} (D-X.225)", archive.display(), got(name)));
+        }
+    }
+    let undefined = nm(&["--undefined-only"])?;
+    if let Some((m, k, _)) = undefined.iter().find(|(_, k, s)| s == REALLOC_OWN_NAME && k != "w") {
+        return Err(format!("{}: {m} refers to {REALLOC_OWN_NAME} as {k}, expected weak: it would pull {REALLOC_MEMBER} into every link (D-X.225)", archive.display()));
+    }
+    if !undefined.iter().any(|(_, _, s)| s == "realloc") {
+        return Err(format!("{}: no member refers to realloc: {REALLOC_MEMBER} would never be linked (D-X.225)", archive.display()));
+    }
+    let _ = fs::remove_dir_all(work);
     Ok(())
 }
 
@@ -2052,6 +2205,65 @@ pub fn executable_segment_errors(phdrs: &str) -> Result<(), String> {
     }
 }
 
+/// LIBC-DATA-STARTUP-PAGES (D-X.224): no dynamic relocation of `so` writes into `.data`, and `.data1` (the
+/// written start-up cluster, which holds the relocated writable objects) starts a page.
+fn check_relocated_data(so: &Path) -> Result<(), String> {
+    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let bytes = fs::read(so).map_err(|e| format!("{}: {e}", so.display()))?;
+    relocated_data_errors(&String::from_utf8_lossy(&secs.stdout), &bytes).map_err(|e| format!("{}: {e} (xtask/src/coldbss.rs move_relocated_data)", so.display()))
+}
+
+/// The addresses the words of a `DT_RELR` table relocate (ELF gABI: an even word is an address, an odd word
+/// a bitmap of the 63 words after the previous address's run).
+pub fn relr_targets(words: impl IntoIterator<Item = u64>) -> Vec<u64> {
+    let (mut out, mut next) = (Vec::new(), 0u64);
+    for w in words {
+        if w & 1 == 0 {
+            out.push(w);
+            next = w.wrapping_add(8);
+        } else {
+            out.extend((0..63u64).filter(|j| (w >> (j + 1)) & 1 == 1).map(|j| next.wrapping_add(8 * j)));
+            next = next.wrapping_add(63 * 8);
+        }
+    }
+    out
+}
+
+/// The check of [`check_relocated_data`] on `readelf -SW` text and the object's bytes: no target of its
+/// `RELR` or `RELA` sections (the dynamic relocations) inside `.data`, and `.data1` page-aligned.
+pub fn relocated_data_errors(sections: &str, bytes: &[u8]) -> Result<(), String> {
+    // `[Nr] Name Type Address Off Size ...`
+    let secs: Vec<(String, String, u64, usize, usize)> = sections
+        .lines()
+        .filter_map(|l| {
+            let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
+            let hex = |i: usize| u64::from_str_radix(g.get(i)?, 16).ok();
+            Some((g.first()?.to_string(), g.get(1)?.to_string(), hex(2)?, usize::try_from(hex(3)?).ok()?, usize::try_from(hex(4)?).ok()?))
+        })
+        .collect();
+    let find = |n: &str| secs.iter().find(|s| s.0 == n);
+    let (_, _, data1, _, _) = find(".data1").ok_or("no .data1 section (the written start-up cluster)")?;
+    if data1 % 4096 != 0 {
+        return Err(format!(".data1 at {data1:#x}, not on a page: its anchor (entry.S with NIJI_LIBC_SO) is missing"));
+    }
+    let Some((_, _, d0, _, dsize)) = find(".data") else { return Ok(()) };
+    let mut targets = Vec::new();
+    for (name, kind, _, off, size) in &secs {
+        let words = || bytes.get(*off..off.saturating_add(*size)).ok_or_else(|| format!("{name}: outside the file"));
+        match kind.as_str() {
+            "RELR" => targets.extend({ let w = words()?; relr_targets((0..w.len() / 8).filter_map(|i| w.get(8 * i..8 * i + 8)?.try_into().ok().map(u64::from_le_bytes))) }),
+            "RELA" => { let w = words()?; targets.extend((0..w.len() / 24).filter_map(|i| w.get(24 * i..24 * i + 8)?.try_into().ok().map(u64::from_le_bytes))) },
+            _ => {}
+        }
+    }
+    let inside: Vec<String> = targets.iter().filter(|a| (*d0..d0 + *dsize as u64).contains(a)).map(|a| format!("{a:#x}")).collect();
+    if inside.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{} dynamic relocations write into .data ({}): each such page is written at every start", inside.len(), inside.join(", ")))
+    }
+}
+
 /// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, led by the start-up group.
 fn check_read_only_segment(so: &Path) -> Result<(), String> {
     let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
@@ -2096,8 +2308,8 @@ pub fn read_only_segment_errors(phdrs: &str, sections: &str) -> Result<(), Strin
 /// with `dlsym` at a thread's exit, D-22.19): no symbol and no start-up lookup.
 fn check_no_static_unwinder(so: &Path) -> Result<(), String> {
     let out = Command::new("nm").arg("-D").arg(so).output().map_err(|e| format!("nm: {e}"))?;
-    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(|s| STATIC_UNWINDER.contains(&s))) {
-        Some(l) => Err(format!("{} refers to the unwinder: {l} (D-22.21)", so.display())),
+    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(|s| STATIC_UNWINDER.contains(&s) || s == REALLOC_OWN_NAME)) {
+        Some(l) => Err(format!("{} refers to the unwinder or exports the routing marker: {l} (D-22.21, D-X.225)", so.display())),
         None => Ok(()),
     }
 }
@@ -2181,6 +2393,7 @@ fn insert_static_anchors(root: &Path, archive: &Path, work: &Path) -> Result<(),
         let o = work.join(name);
         let mut c = Command::new(&cc);
         c.arg("-c").arg("-DNIJI_STATIC_ANCHOR").args(&defines).arg(format!("-DNIJI_START_TARGET={OWN_PREFIX}{sym}"));
+        c.arg(format!("-DNIJI_REALLOC_ROUTED={REALLOC_ROUTED_VALUE}"));
         if pie {
             c.arg("-DNIJI_STATIC_PIE");
         }
@@ -2452,6 +2665,11 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
             return Err(format!("libc.a does not define the target of {} compat versions: {}", missing.len(), missing.join(", ")));
         }
         have.extend(defined(&compat_obj)?);
+        // LIBC-DATA-STARTUP-PAGES (D-X.224): the compat object's relocated `.data` objects (the old ctype table
+        // pointers) join the written start-up cluster too; this object is linked into libc.so.6 only. Exported
+        // `.data` objects join it as well: the loader reads each one a program copy-relocates at its start.
+        let exported: BTreeSet<String> = libc_scopes(root)?.into_keys().map(|(s, _)| s).collect();
+        crate::coldbss::move_relocated_data_object(&compat_obj, &exported)?;
         // BUILD-TAG-NARROW: `__niji_build_tag@NIJI_PRIVATE` (D-27.22), in the start-up read-only group (LAYOUT-DYN-PHASE).
         let tag_obj = tag_object(&cc, &product, "libc-so-tag", crate::startup_ro::SECTION, &tag)?;
         have.extend(defined(&tag_obj)?);
@@ -2475,6 +2693,11 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         let scopes = libc_scopes(root)?;
         let so_input = product.join("libc-so-input.a");
         weaken_names_in_archive(&archive, &product.join("weaken-so"), &so_input, &weak_names(&scopes)?)?;
+        // LIBC-DATA-STARTUP-PAGES (D-X.224): in the library's own input copy (libc.a keeps its layout), every
+        // `.data` object a dynamic relocation writes joins the written start-up cluster `.data1`, which the
+        // anchor starts on a page: the relocation pass then writes the cluster's pages, not scattered `.data` ones.
+        // With them the `so-only` entries of startup-state.list (getopt's state, D-X.226).
+        crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &so_input, &product.join("reloc-data-work"), &exported, root)?;
         // Both links of the library (libc.so.6 and the opt-in's libc-owner.so) define the forwarding
         // aliases (SL-SONAMES) the version script names.
         let defsyms = forward_defsyms(root, &have)?;
@@ -2527,6 +2750,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         check_rodata1_anchor(&so, rodata1_align)?;
         check_read_only_segment(&so)?;
         check_executable_segment(&so)?;
+        check_relocated_data(&so)?;
         check_no_link_edge(&so)?;
         check_no_static_unwinder(&so)?;
         let symbolic = check_self_binding(&so)?;
@@ -5028,15 +5252,21 @@ mod tests {
         }
         for (name, sym, pie) in STATIC_ANCHORS {
             let target = format!("-DNIJI_START_TARGET={OWN_PREFIX}{sym}");
-            let defs: Vec<&str> = [Some("-DNIJI_STATIC_ANCHOR"), Some(target.as_str()), pie.then_some("-DNIJI_STATIC_PIE")].into_iter().flatten().collect();
+            let routed = format!("-DNIJI_REALLOC_ROUTED={REALLOC_ROUTED_VALUE}");
+            let defs: Vec<&str> = [Some("-DNIJI_STATIC_ANCHOR"), Some(target.as_str()), Some(routed.as_str()), pie.then_some("-DNIJI_STATIC_PIE")].into_iter().flatten().collect();
             let o = asm(entry, &defs, name);
             assert_eq!(check_group_end(&o), Ok(()), "{name}");
             let syms = String::from_utf8_lossy(&Command::new("readelf").arg("-sW").arg(&o).output().unwrap().stdout).into_owned();
-            let defined: Vec<(&str, &str)> = syms.lines().filter_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
-                [_, _, _, _, bind, _, ndx, n] if ndx != "UND" && matches!(bind, "GLOBAL" | "WEAK") => Some((n, bind)),
+            let defined: Vec<(&str, &str, &str)> = syms.lines().filter_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
+                [_, value, _, _, bind, _, ndx, n] if ndx != "UND" && matches!(bind, "GLOBAL" | "WEAK") => Some((n, bind, value)),
                 _ => None,
             }).collect();
-            assert_eq!(defined, [(sym, "WEAK")], "{name}: defines its start symbol only, weak");
+            let (marker, start): (Vec<_>, Vec<_>) = defined.into_iter().partition(|d| d.0 == REALLOC_OWN_NAME);
+            assert_eq!(start.iter().map(|d| (d.0, d.1)).collect::<Vec<_>>(), [(sym, "WEAK")], "{name}: defines its start symbol, weak");
+            // D-X.225: the routing marker's fallback, weak and all ones (routed), for a program defining realloc.
+            let all_ones = format!("{:016x}", REALLOC_ROUTED_VALUE as u64);
+            assert_eq!(marker, [(REALLOC_OWN_NAME, "WEAK", all_ones.as_str())], "{name}: the routing marker's fallback");
+            assert_eq!(all_ones, "ffffffffffffffff", "REALLOC_ROUTED_VALUE is the routed state, all ones");
             assert!(syms.contains(&format!("UND {OWN_PREFIX}{sym}")), "{name}: jumps to {OWN_PREFIX}{sym}");
         }
     }
@@ -5299,6 +5529,17 @@ mod tests {
     }
 
     #[test]
+    fn realloc_own_value_matches_the_heap() {
+        // D-X.225 (no spec clause; the build's link-time routing marker): the value the link gives
+        // the marker is the one the heap's routing word is built around.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let heap = fs::read_to_string(root.join("crates/boundary/src/heap.rs")).unwrap();
+        let line = heap.lines().find(|l| l.starts_with("const REALLOC_OWN_VALUE: usize = ")).expect("heap.rs REALLOC_OWN_VALUE");
+        let v = line.trim_start_matches("const REALLOC_OWN_VALUE: usize = 0x").trim_end_matches(';');
+        assert_eq!(u64::from_str_radix(v, 16).unwrap(), REALLOC_OWN_VALUE, "{line}");
+    }
+
+    #[test]
     fn product_builds_sharing_a_target_directory_build_alike() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let product = root.join("target/product");
@@ -5404,6 +5645,41 @@ mod tests {
         assert!(read_only_segment_errors(&after, &secs(0x3a0000)).is_err_and(|e| e.contains("no longer leads it")));
         assert!(read_only_segment_errors(&one, "").is_err_and(|e| e.contains("no .startup_ro")));
         assert!(read_only_segment_errors(&load(0, "R  "), &secs(0)).is_err_and(|e| e.contains("no executable")));
+    }
+
+    /// LIBC-DATA-STARTUP-PAGES (D-X.224; ELF gABI, `DT_RELR`): an even word relocates its own address, an odd
+    /// word the bits it sets among the 63 words after the previous run.
+    #[test]
+    fn relr_targets_decodes_addresses_and_bitmaps() {
+        assert_eq!(relr_targets([0x1000, 0b1011, 0x2000]), [0x1000, 0x1008, 0x1018, 0x2000]);
+        assert_eq!(relr_targets([0x1000, 1 | (1 << 63), 1 | 2]), [0x1000, 0x1008 + 62 * 8, 0x1008 + 63 * 8]);
+    }
+
+    /// LIBC-DATA-STARTUP-PAGES (D-X.224; no spec clause: layout of the products): a RELR or RELA target inside
+    /// `.data` is named; targets in `.data1` or RELRO pass; `.data1` off a page is refused.
+    #[test]
+    fn relocated_data_errors_names_relocations_into_data() {
+        let secs = |data1: u64| {
+            format!(
+                "  [ 8] .rela.dyn RELA 0000000000000400 000400 000030 18 A 4 0 8\n  [ 9] .relr.dyn RELR 0000000000000430 000430 000010 08 A 0 0 8\n  [18] .data.rel.ro PROGBITS 0000000000005000 005000 001000 00 WA 0 0 4096\n  [21] .data PROGBITS 0000000000006000 006000 002000 00 WA 0 0 8\n  [22] .data1 PROGBITS {data1:016x} 008000 000100 00 WA 0 0 4096\n"
+            )
+        };
+        let file = |rela: [u64; 2], relr: [u64; 2]| {
+            let mut b = vec![0u8; 0x440];
+            for (i, a) in rela.iter().enumerate() {
+                b[0x400 + 24 * i..0x408 + 24 * i].copy_from_slice(&a.to_le_bytes());
+            }
+            for (i, w) in relr.iter().enumerate() {
+                b[0x430 + 8 * i..0x438 + 8 * i].copy_from_slice(&w.to_le_bytes());
+            }
+            b
+        };
+        assert_eq!(relocated_data_errors(&secs(0x8000), &file([0x5000, 0x8008], [0x5008, 0b111])), Ok(()));
+        let e = relocated_data_errors(&secs(0x8000), &file([0x5000, 0x6ff8], [0x8000, 1]));
+        assert!(e.as_ref().is_err_and(|e| e.starts_with("1 dynamic relocations write into .data (0x6ff8)")), "{e:?}");
+        let e = relocated_data_errors(&secs(0x8000), &file([0x5000, 0x8000], [0x5ff0, 0b101]));
+        assert!(e.as_ref().is_err_and(|e| e.starts_with("1 dynamic relocations write into .data (0x6000)")), "{e:?}");
+        assert!(relocated_data_errors(&secs(0x8040), &file([0; 2], [0; 2])).is_err_and(|e| e.contains("not on a page")));
     }
 
     /// LAYOUT-RO-STABLE (D-X.143; no spec clause: layout of the products): with [`RODATA1_FIRST`] a shared
