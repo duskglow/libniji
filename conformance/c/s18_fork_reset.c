@@ -4,8 +4,9 @@
  * and whose other thread holds a stream's lock at fork, the child: gets a timer notification,
  * completes an aio request and a getaddrinfo_a request, gets a queue notification, and locks the stream. A child forked
  * before any of them was used can use them for the first time (and so can its own child).
- * A child forked while another thread is inside system() can run system(), which leaves SIGINT's
- * action as it found it; one forked while another thread holds syslog's lock can closelog().
+ * A child forked while another thread is inside system() can run system(), which ignores SIGINT
+ * while its shell runs and then restores the child's action; one forked while another thread holds
+ * syslog's lock can closelog().
  * A hang in a child is reported by its alarm (exit by SIGALRM), not by the runner's limit. */
 #define _GNU_SOURCE
 #include <aio.h>
@@ -177,8 +178,18 @@ static void *in_system(void *arg)
     return (void *)(long)system(cmd);
 }
 
-/* A child forked while another thread is inside system(): system() runs in the child and
- * leaves SIGINT's action as it found it (the parent's system() call is not counted there). */
+static volatile sig_atomic_t interrupted;
+
+static void on_int(int sig)
+{
+    (void)sig;
+    interrupted = 1;
+}
+
+/* A child forked while another thread is inside system(): the parent's call is not counted there,
+ * so the child's own system() ignores SIGINT while its shell runs (the shell's kill -INT $PPID is
+ * not delivered) and then restores the child's handler, and leaves SIGQUIT's action as it found
+ * it. The check holds whichever SIGINT and SIGQUIT actions the child starts with. */
 static int spawn_phase(void)
 {
     struct sigaction sa;
@@ -194,14 +205,23 @@ static int spawn_phase(void)
     pid_t pid = fork();
     if (pid == 0) {
         alarm(30);
-        struct sigaction after;
-        if (sigaction(SIGINT, NULL, &sa) != 0)
+        struct sigaction quit, quit_after;
+        if (sigaction(SIGQUIT, NULL, &quit) != 0)
             _exit(74);
-        int st = system("exit 3");
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = on_int;
+        sigemptyset(&sa.sa_mask);
+        if (sigaction(SIGINT, &sa, NULL) != 0)
+            _exit(74);
+        int st = system("kill -INT $PPID; exit 3");
         if (st == -1 || (st & 0x7f) != 0 || ((st >> 8) & 0xff) != 3)
             _exit(75);
-        if (sigaction(SIGINT, NULL, &after) != 0 || after.sa_handler != sa.sa_handler)
+        if (interrupted)
+            _exit(79);
+        if (sigaction(SIGINT, NULL, &sa) != 0 || sa.sa_handler != on_int)
             _exit(77);
+        if (sigaction(SIGQUIT, NULL, &quit_after) != 0 || quit_after.sa_handler != quit.sa_handler)
+            _exit(78);
         _exit(0);
     }
     int r = reap(pid);
