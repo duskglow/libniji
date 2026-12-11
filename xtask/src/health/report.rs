@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::{Report, Site, SIGNALS};
+use super::{Report, SIGNALS, Site};
 
 /// Signals with sites a branch can make worse (gated by CODE-HEALTH-RATCHET); the others are listed for a reviewer.
 const SITE_SIGNALS: &[&str] = &[
@@ -24,8 +24,8 @@ const SITE_SIGNALS: &[&str] = &[
 
 /// Short column heads for the table, in [`SIGNALS`] order.
 const HEADS: &[&str] = &[
-    "files", "code", "fns", "long", "branchy", "deep", "renamed", "exact", "longln", "hugefile", "allows", "noreason", "tier",
-    "untagged", "memo", "untagged", "shortcut", "unref", "testonly", "history", "restate", "longcmt", "gen",
+    "files", "code", "fns", "long", "branchy", "deep", "renamed", "exact", "longln", "hugefile", "allows", "noreason",
+    "tier", "untagged", "memo", "untagged", "shortcut", "unref", "testonly", "history", "restate", "longcmt", "gen",
 ];
 
 fn row(out: &mut String, name: &str, value: impl Fn(&str) -> usize) {
@@ -50,7 +50,11 @@ pub(crate) fn table(rep: &Report) -> String {
     row(&mut out, "LIBRARY", |s| rep.library(s));
     row(&mut out, "xtask", |s| rep.get("xtask", s));
     let twins = rep.sites.iter().filter(|s| s.signal == "name_twins").count();
-    let _ = writeln!(out, "name twins across areas: {twins}. Sites: `cargo xtask health --list <signal>` (a column's signal name, or name_twins).");
+    let _ = writeln!(
+        out,
+        "name twins across areas: {twins}. Sites: `cargo xtask health --list <signal>` \
+         (a column's signal name, or name_twins)."
+    );
     out
 }
 
@@ -94,22 +98,32 @@ fn esc(s: &str) -> String {
 }
 
 pub(crate) fn json(rep: &Report) -> String {
-    let counts = |m: &dyn Fn(&str) -> usize| SIGNALS.iter().map(|s| format!("\"{s}\": {}", m(s))).collect::<Vec<_>>().join(", ");
+    let counts =
+        |m: &dyn Fn(&str) -> usize| SIGNALS.iter().map(|s| format!("\"{s}\": {}", m(s))).collect::<Vec<_>>().join(", ");
     let mut out = String::from("{\n \"thresholds\": {");
     let _ = writeln!(
         out,
-        "\"long_fn\": {}, \"branchy_fn\": {}, \"deep_fn\": {}, \"long_line\": {}, \"huge_file\": {}, \"exact_window\": {}, \"renamed_window\": {}}},",
-        super::LONG_FN, super::BRANCHY_FN, super::DEEP_FN, super::LONG_LINE, super::HUGE_FILE, super::EXACT_WINDOW, super::RENAMED_WINDOW
+        "\"long_fn\": {}, \"branchy_fn\": {}, \"deep_fn\": {}, \"long_line\": {}, \"huge_file\": {}, \
+         \"exact_window\": {}, \"renamed_window\": {}}},",
+        super::LONG_FN,
+        super::BRANCHY_FN,
+        super::DEEP_FN,
+        super::LONG_LINE,
+        super::HUGE_FILE,
+        super::EXACT_WINDOW,
+        super::RENAMED_WINDOW
     );
     let _ = writeln!(out, " \"library\": {{{}}},", counts(&|s| rep.library(s)));
-    let areas: Vec<String> = rep.areas.keys().map(|a| format!("  \"{}\": {{{}}}", esc(a), counts(&|s| rep.get(a, s)))).collect();
+    let areas: Vec<String> =
+        rep.areas.keys().map(|a| format!("  \"{}\": {{{}}}", esc(a), counts(&|s| rep.get(a, s)))).collect();
     let _ = writeln!(out, " \"areas\": {{\n{}\n }},", areas.join(",\n"));
     let sites: Vec<String> = rep
         .sites
         .iter()
         .map(|s| {
             format!(
-                "  {{\"signal\": \"{}\", \"area\": \"{}\", \"fp\": \"{}\", \"path\": \"{}\", \"line\": {}, \"value\": {}, \"note\": \"{}\"}}",
+                "  {{\"signal\": \"{}\", \"area\": \"{}\", \"fp\": \"{}\", \"path\": \"{}\", \
+                 \"line\": {}, \"value\": {}, \"note\": \"{}\"}}",
                 s.signal, esc(&s.area), esc(&s.fp), esc(&s.path), s.line, s.value, esc(&s.note)
             )
         })
@@ -129,7 +143,12 @@ pub(crate) fn base_tree(root: &Path, r: &str) -> Result<PathBuf, String> {
         .stdout(Stdio::piped())
         .spawn()
         .map_err(|e| format!("git archive: {e}"))?;
-    let tar = Command::new("tar").arg("-x").arg("-C").arg(&dir).stdin(git.stdout.take().ok_or("git archive: no stdout")?).status();
+    let tar = Command::new("tar")
+        .arg("-x")
+        .arg("-C")
+        .arg(&dir)
+        .stdin(git.stdout.take().ok_or("git archive: no stdout")?)
+        .status();
     let git_ok = git.wait().map(|s| s.success()).unwrap_or(false);
     if !git_ok || !tar.map(|s| s.success()).unwrap_or(false) {
         let _ = std::fs::remove_dir_all(&dir);

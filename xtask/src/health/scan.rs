@@ -1,7 +1,7 @@
 //! One measured file: its functions with their metrics and fingerprints, test ranges, allow sites, memo statics,
 //! long lines and size. Works on the stripped text (comments and literals removed, lines kept).
 
-use super::{comments, Report, BRANCHY_FN, DEEP_FN, HUGE_FILE, LONG_FN, LONG_LINE};
+use super::{BRANCHY_FN, DEEP_FN, HUGE_FILE, LONG_FN, LONG_LINE, Report, comments};
 
 /// One function with a body.
 pub(crate) struct Func {
@@ -21,8 +21,8 @@ pub(crate) struct FileScan {
     pub funcs: Vec<Func>,
     /// Significant lines outside test code (1-based line, whitespace-collapsed text), for the copy windows.
     pub sig: Vec<(usize, String)>,
-    /// 0-based inclusive line ranges of test code.
-    pub tests: Vec<(usize, usize)>,
+    /// Per 0-based line: the line is test code.
+    pub tests: Vec<bool>,
 }
 
 /// The stripped text of one file with its line index and test ranges.
@@ -33,8 +33,8 @@ pub(crate) struct Text<'a> {
     pub marks: &'a [bool],
     starts: Vec<usize>,
     braces: Vec<(usize, usize)>,
-    /// 0-based inclusive line ranges of test code.
-    pub tests: Vec<(usize, usize)>,
+    /// Per 0-based line: the line is test code.
+    pub tests: Vec<bool>,
 }
 
 impl<'a> Text<'a> {
@@ -56,8 +56,12 @@ impl<'a> Text<'a> {
             }
         }
         braces.sort_unstable();
-        let mut t = Text { raw: raw.split('\n').collect(), code: code.split('\n').collect(), bytes, marks, starts, braces, tests: Vec::new() };
-        t.tests = t.test_ranges();
+        let (raw, code) = (raw.split('\n').collect(), code.split('\n').collect::<Vec<_>>());
+        let lines = code.len();
+        let mut t = Text { raw, code, bytes, marks, starts, braces, tests: vec![false; lines] };
+        for (a, z) in t.test_ranges() {
+            t.tests[a..=z].iter_mut().for_each(|x| *x = true);
+        }
         t
     }
 
@@ -74,7 +78,7 @@ impl<'a> Text<'a> {
     }
 
     pub(crate) fn in_test(&self, line: usize) -> bool {
-        self.tests.iter().any(|&(a, b)| a <= line && line <= b)
+        self.tests.get(line).copied().unwrap_or(false)
     }
 
     /// The line holds a comment and no code.
@@ -113,21 +117,74 @@ impl<'a> Text<'a> {
         None
     }
 
-    /// Items under `#[cfg(test)]` or `#[test]` with a braced body.
+    /// Line ranges of the braced items under a test attribute ([`test_attr`]). An attribute on a field, variant, match
+    /// arm or expression marks nothing: only an item start ([`item_start`]) after the attributes opens a range.
     fn test_ranges(&self) -> Vec<(usize, usize)> {
+        let b = self.bytes;
         let mut out = Vec::new();
-        for pat in ["#[cfg(test)]", "#[test]"] {
-            let mut at = 0;
-            while let Some(p) = find(self.bytes, pat.as_bytes(), at) {
-                at = p + pat.len();
-                let item = skip_attrs(self.bytes, at);
-                if let Some(close) = self.body_open(item).and_then(|o| self.close_of(o)) {
-                    out.push((self.line_of(p), self.line_of(close)));
-                }
+        let mut at = 0;
+        while let Some(p) = find(b, b"#[", at) {
+            at = p + 2;
+            let end = bracket_end(b, p + 1);
+            if !test_attr(&b[p + 2..end.saturating_sub(1).max(p + 2)]) {
+                continue;
+            }
+            let item = skip_attrs(b, end);
+            if !item_start(b, item) {
+                continue;
+            }
+            if let Some(close) = self.body_open(item).and_then(|o| self.close_of(o)) {
+                out.push((self.line_of(p), self.line_of(close)));
             }
         }
         out
     }
+}
+
+/// The attribute text inside `#[..]` makes its item test code: `test`, or `cfg(p)` where `p` holds only under `test`.
+pub(crate) fn test_attr(inner: &[u8]) -> bool {
+    let s: Vec<u8> = inner.iter().copied().filter(|c| !c.is_ascii_whitespace()).collect();
+    s == b"test" || s.strip_prefix(b"cfg(").and_then(|r| r.strip_suffix(b")")).is_some_and(needs_test)
+}
+
+/// The cfg predicate `p` (whitespace removed) is `test` or an `all(..)` with such an argument.
+fn needs_test(p: &[u8]) -> bool {
+    let Some(args) = p.strip_prefix(b"all(").and_then(|r| r.strip_suffix(b")")) else { return p == b"test" };
+    let mut depth = 0i32;
+    let mut from = 0;
+    for (k, c) in args.iter().copied().enumerate().chain([(args.len(), b',')]) {
+        match c {
+            b'(' => depth += 1,
+            b')' => depth -= 1,
+            b',' if depth == 0 => {
+                if needs_test(&args[from..k]) {
+                    return true;
+                }
+                from = k + 1;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// An item, a block or a `let` starts at `at` (after any `pub(..)`): a keyword, `{`, or a macro call `name!`.
+fn item_start(b: &[u8], at: usize) -> bool {
+    const KEYWORDS: [&[u8]; 15] = [
+        b"fn", b"mod", b"impl", b"struct", b"enum", b"union", b"trait", b"type", b"const", b"static", b"use",
+        b"extern", b"unsafe", b"async", b"let",
+    ];
+    let word_end = |s: usize| s + b[s..].iter().take_while(|c| c.is_ascii_alphanumeric() || **c == b'_').count();
+    let skip_ws = |s: usize| s + b[s..].iter().take_while(|c| c.is_ascii_whitespace()).count();
+    let mut s = at;
+    if &b[s..word_end(s)] == b"pub" {
+        s = skip_ws(word_end(s));
+        if b.get(s) == Some(&b'(') {
+            s = skip_ws(find(b, b")", s).map_or(b.len(), |e| e + 1));
+        }
+    }
+    let e = word_end(s);
+    b.get(s) == Some(&b'{') || KEYWORDS.contains(&&b[s..e]) || (e > s && b.get(e) == Some(&b'!'))
 }
 
 pub(crate) fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
@@ -213,7 +270,9 @@ fn item_position(b: &[u8], s: usize) -> bool {
     let before = b[..s].iter().rposition(|c| !c.is_ascii_whitespace());
     match before {
         None => true,
-        Some(p) => matches!(b[p], b'{' | b'}' | b';' | b']') || b[..=p].ends_with(b"unsafe") || b[..=p].ends_with(b"default"),
+        Some(p) => {
+            matches!(b[p], b'{' | b'}' | b';' | b']') || b[..=p].ends_with(b"unsafe") || b[..=p].ends_with(b"default")
+        }
     }
 }
 
@@ -324,7 +383,16 @@ fn rust_functions(t: &Text, path: &str) -> Vec<Func> {
             let (lines, decisions, nest) = metrics(t.bytes, it.open, it.close, true);
             let line = t.line_of(it.start);
             let test = t.in_test(line);
-            out.push(Func { name: it.name.clone(), fp, line: line + 1, lines, decisions, nest, export: exported(t.bytes, it.start), test });
+            out.push(Func {
+                name: it.name.clone(),
+                fp,
+                line: line + 1,
+                lines,
+                decisions,
+                nest,
+                export: exported(t.bytes, it.start),
+                test,
+            });
         }
         stack.push((it.close, it.name));
     }
@@ -334,16 +402,18 @@ fn rust_functions(t: &Text, path: &str) -> Vec<Func> {
 /// A C function head (`type name(params) [__attribute__((...))]`) before a top-level `{`: the name's range.
 fn c_head_name(head: &[u8]) -> Option<(usize, usize)> {
     let text = String::from_utf8_lossy(head);
-    let first = text.trim().lines().next().unwrap_or("").trim_start().to_string();
-    let not_fn = ["struct", "union", "enum", "typedef", "static const", "const"].iter().any(|k| first.starts_with(k));
-    if text.contains('=') || not_fn {
+    // A head starting `const` or `struct x *` may be a function's return type: data is told apart by its `=` or by
+    // not ending in `)` (below).
+    if text.contains('=') || text.trim_start().starts_with("typedef") {
         return None;
     }
     let mut end = head.len();
     while end > 0 && head[end - 1].is_ascii_whitespace() {
         end -= 1;
     }
-    if let Some(a) = find(&head[..end], b"__attribute__", 0) && head[..end].ends_with(b"))") {
+    if let Some(a) = find(&head[..end], b"__attribute__", 0)
+        && head[..end].ends_with(b"))")
+    {
         end = a;
         while end > 0 && head[end - 1].is_ascii_whitespace() {
             end -= 1;
@@ -392,7 +462,16 @@ fn c_functions(t: &Text, path: &str) -> Vec<Func> {
                     let name = String::from_utf8_lossy(&b[last + ns..last + ne]).into_owned();
                     let (lines, decisions, nest) = metrics(b, i, close, false);
                     let line = t.line_of(last + ns) + 1;
-                    out.push(Func { fp: format!("{path}::{name}"), name, line, lines, decisions, nest, export: true, test: false });
+                    out.push(Func {
+                        fp: format!("{path}::{name}"),
+                        name,
+                        line,
+                        lines,
+                        decisions,
+                        nest,
+                        export: true,
+                        test: false,
+                    });
                     i = close + 1;
                     last = i;
                     continue;
@@ -428,10 +507,13 @@ fn allows(t: &Text) -> Vec<(usize, String, bool)> {
         let end = bracket_end(b, open);
         let attr = &b[open..end];
         let line = t.line_of(p);
-        let reason = words(attr).any(|(s, e)| &attr[s..e] == b"reason") || (line.saturating_sub(2)..=line).any(|k| t.marks.get(k) == Some(&true));
+        let reason = words(attr).any(|(s, e)| &attr[s..e] == b"reason")
+            || (line.saturating_sub(2)..=line).any(|k| t.marks.get(k) == Some(&true));
         for (_, e) in words(attr).filter(|&(s, e)| matches!(&attr[s..e], b"allow" | b"expect")) {
             let rest = &attr[e..];
-            let Some(po) = rest.iter().position(|c| !c.is_ascii_whitespace()).filter(|&k| rest[k] == b'(') else { continue };
+            let Some(po) = rest.iter().position(|c| !c.is_ascii_whitespace()).filter(|&k| rest[k] == b'(') else {
+                continue;
+            };
             let mut depth = 0;
             let mut inner = String::new();
             for &c in &rest[po..] {
@@ -470,8 +552,13 @@ fn memo_static(line: &str) -> Option<&str> {
 
 /// A function name marking a second path for one job (`_fast`, `_head`, `quick_`, ...).
 pub(crate) fn tier_name(name: &str) -> bool {
-    const WORDS: [&str; 14] = ["fast", "short", "quick", "head", "cold", "slow", "onepass", "cached", "memo", "simple", "shortcut", "tier", "fastpath", "small"];
-    name.split('_').any(|seg| WORDS.iter().any(|w| seg.strip_prefix(w).is_some_and(|r| r.is_empty() || r.as_bytes()[0].is_ascii_digit())))
+    const WORDS: [&str; 14] = [
+        "fast", "short", "quick", "head", "cold", "slow", "onepass", "cached", "memo", "simple", "shortcut", "tier",
+        "fastpath", "small",
+    ];
+    name.split('_').any(|seg| {
+        WORDS.iter().any(|w| seg.strip_prefix(w).is_some_and(|r| r.is_empty() || r.as_bytes()[0].is_ascii_digit()))
+    })
 }
 
 /// Scan one measured file: adds its per-area counts and sites to `rep`.
@@ -502,7 +589,7 @@ pub(crate) fn scan_file(path: &str, area: &str, raw: &str, code: &str, marks: &[
             super::copies::significant(&norm).then_some((k + 1, norm))
         })
         .collect();
-    FileScan { funcs, sig, tests: t.tests.clone() }
+    FileScan { funcs, sig, tests: t.tests }
 }
 
 fn long_lines(t: &Text, path: &str, area: &str, rep: &mut Report) {

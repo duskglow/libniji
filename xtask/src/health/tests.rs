@@ -1,6 +1,6 @@
 //! Fixture sources per signal (no spec clause: tooling). Each threshold is pinned on both sides.
 
-use super::{comments, measure, report, Report, SrcFile};
+use super::{Report, SrcFile, comments, measure, report};
 
 fn run(files: &[(&str, &str)]) -> Report {
     let files: Vec<SrcFile> = files.iter().map(|(p, t)| SrcFile { path: p.to_string(), text: t.to_string() }).collect();
@@ -31,7 +31,8 @@ fn long_function_is_over_80_code_lines() {
 
 #[test]
 fn branchy_function_is_over_25_decisions() {
-    let src = func("many", 26, |i| format!("if x{i} {{ y(); }}")) + &func("some", 25, |i| format!("if x{i} {{ y(); }}"));
+    let src =
+        func("many", 26, |i| format!("if x{i} {{ y(); }}")) + &func("some", 25, |i| format!("if x{i} {{ y(); }}"));
     assert_eq!(sites(&one(&src), "branchy_fns"), ["crates/demo/src/lib.rs::many"]);
 }
 
@@ -56,12 +57,19 @@ fn huge_file_is_over_2000_code_lines() {
 }
 
 #[test]
-fn renamed_copy_is_found_and_a_repeated_table_row_is_not() {
-    // Twelve line shapes (calls of 1 to 12 arguments), so the window is logic, not a table.
-    let shape = |a: &str, b: &str| func(a, 12, move |i| format!("let {b}_{i} = compute({});", vec![b; i + 1].join(", ")));
-    let r = run(&[("crates/demo/src/a.rs", &shape("first", "alpha")), ("crates/demo/src/b.rs", &shape("second", "beta"))]);
-    assert_eq!(r.get("demo", "renamed_copy_lines"), 26, "12 lines and the fn line in each file");
+fn renamed_copy_is_12_shared_lines_and_a_repeated_table_row_is_not() {
+    // Line shapes differ (calls of 1 to n arguments), so the window is logic, not a table. The fn line is shared too.
+    let shape = |a: &str, b: &str, n: usize| {
+        func(a, n, move |i| format!("let {b}_{i} = compute({});", vec![b; i + 1].join(", ")))
+    };
+    let pair = |n: usize| {
+        let (a, b) = (shape("first", "alpha", n), shape("second", "beta", n));
+        run(&[("crates/demo/src/a.rs", &a), ("crates/demo/src/b.rs", &b)])
+    };
+    let r = pair(11);
+    assert_eq!(r.get("demo", "renamed_copy_lines"), 24, "11 lines and the fn line in each file");
     assert_eq!(r.get("demo", "exact_copy_lines"), 0);
+    assert_eq!(pair(10).get("demo", "renamed_copy_lines"), 0, "11 shared lines are under the window");
     let table = |name: &str| func(name, 14, |i| format!("row(table, {i}, {}, {});", i * 2, i * 3));
     let r = run(&[("crates/demo/src/a.rs", &table("t1")), ("crates/demo/src/b.rs", &table("t2"))]);
     assert_eq!(r.get("demo", "renamed_copy_lines"), 0);
@@ -78,7 +86,8 @@ fn exact_copy_is_8_shared_lines() {
 
 #[test]
 fn allow_reason_is_reason_key_or_comment_above() {
-    let src = "#[allow(dead_code, reason = \"kept for x\")]\nfn a() {}\n// Kept: y.\n#[allow(unused)]\nfn b() {}\n\nfn gap() {}\n\n#[allow(\n    clippy::too_many_arguments,\n)]\nfn c() {}\n";
+    let src = "#[allow(dead_code, reason = \"kept for x\")]\nfn a() {}\n// Kept: y.\n#[allow(unused)]\nfn b() {}\n\n\
+               fn gap() {}\n\n#[allow(\n    clippy::too_many_arguments,\n)]\nfn c() {}\n";
     let r = one(src);
     assert_eq!(r.get("demo", "allows"), 3);
     assert_eq!(sites(&r, "allows_no_reason"), ["crates/demo/src/lib.rs#clippy::too_many_arguments"]);
@@ -86,16 +95,62 @@ fn allow_reason_is_reason_key_or_comment_above() {
 
 #[test]
 fn cfg_test_module_with_attributes_is_test_code() {
-    let src = "pub fn lib() {}\n#[cfg(test)]\n#[allow(clippy::unwrap_used)]\nmod tests {\n    fn helper_fast() {}\n    #[allow(dead_code)]\n    fn t() {}\n}\n";
+    let src = "pub fn lib() {}\n#[cfg(test)]\n#[allow(clippy::unwrap_used)]\nmod tests {\n\
+               \x20   fn helper_fast() {}\n    #[allow(dead_code)]\n    fn t() {}\n}\n";
     let r = one(src);
     assert_eq!(r.get("demo", "functions"), 1);
     assert_eq!(r.get("demo", "allows"), 0);
     assert_eq!(r.get("demo", "tier_fns"), 0);
-    let r = run(&[("crates/demo/src/lib.rs", "#[cfg(test)]\nmod checks;\n"), ("crates/demo/src/checks.rs", "fn t() {}\n")]);
+    let r =
+        run(&[("crates/demo/src/lib.rs", "#[cfg(test)]\nmod checks;\n"), ("crates/demo/src/checks.rs", "fn t() {}\n")]);
     assert_eq!(r.get("demo", "functions"), 0);
     let decl = "#[cfg(test)]\n#[path = \"lib_tests.rs\"]\nmod tests;\n";
     let r = run(&[("crates/demo/src/lib.rs", decl), ("crates/demo/src/lib_tests.rs", "fn t() {}\n")]);
     assert_eq!(r.get("demo", "functions"), 0, "#[path] names the test file");
+}
+
+#[test]
+fn cfg_all_test_is_test_code_and_cfg_not_or_any_test_is_not() {
+    let src = "pub fn lib() {}\n#[cfg(all(test, feature = \"x\"))]\nmod tests {\n    fn helper() {}\n}\n\
+               #[cfg(not(test))]\nfn real() {}\n#[cfg(any(test, unix))]\nfn either() {}\n";
+    assert_eq!(one(src).get("demo", "functions"), 3, "lib, real and either");
+    let decl = "#[cfg(all(unix, test))]\nmod checks;\n";
+    let r = run(&[("crates/demo/src/lib.rs", decl), ("crates/demo/src/checks.rs", "fn t() {}\n")]);
+    assert_eq!(r.get("demo", "functions"), 0, "a declared module under all(.., test)");
+    let r = run(&[("crates/demo/src/lib.rs", "#![cfg(all(test, unix))]\nfn t() {}\n")]);
+    assert_eq!(r.get("demo", "functions"), 0, "an inner attribute on the file");
+}
+
+#[test]
+fn cfg_test_on_a_field_marks_no_item() {
+    // A test-only field and struct-literal field, each followed by library items.
+    let src = "pub struct Table {\n    rows: u8,\n    #[cfg(test)]\n    test_mode: Option<u8>,\n}\n\
+               pub struct Pool {\n    a: u8,\n}\nimpl Table {\n    pub fn new() -> Self {\n        Table {\n\
+               \x20           rows: 0,\n            #[cfg(test)]\n            test_mode: None,\n        }\n    }\n\
+               \x20   pub fn mode(&self) -> u8 {\n        helper()\n    }\n}\nfn helper() -> u8 {\n    1\n}\n";
+    let r = one(src);
+    assert_eq!(r.get("demo", "code_lines"), src.lines().count(), "every line is library code");
+    assert_eq!(r.get("demo", "functions"), 3, "new, mode and helper");
+    assert!(sites(&r, "test_only_fns").is_empty(), "mode's call of helper is a library use");
+}
+
+#[test]
+fn c_functions_with_const_or_struct_return_types_are_measured() {
+    let src = "static const int table[] = { 1, 2 };\nstruct pair { int a; };\n\
+               const char *name(void) {\n    return 0;\n}\n\
+               struct pair *make(int n) {\n    return 0;\n}\ntypedef struct { int x; } point;\n";
+    let r = run(&[("csys/src/demo.c", src)]);
+    assert_eq!(r.get("csys", "functions"), 2, "name and make; the table, struct and typedef are data");
+}
+
+#[test]
+fn list_and_check_refuse_the_outputs_they_would_skip() {
+    let root = std::path::Path::new("/nonexistent");
+    let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    for bad in [&["--list", "long_fns", "--json", "x"][..], &["--tsv", "t", "--check", "--base", "HEAD"]] {
+        let r = super::run(root, &args(bad), &crate::health_tools());
+        assert!(r.as_ref().is_err_and(|e| e.contains("takes no other option")), "{bad:?}: {r:?}");
+    }
 }
 
 #[test]
@@ -113,7 +168,8 @@ fn generated_callers_count_as_references() {
 
 #[test]
 fn tier_and_memo_tags() {
-    let src = "// TIER(parse): the common case.\nfn parse_fast() {}\nfn parse_short() {}\n/// MEMO(name): the last answer.\nstatic LAST_NAME: u8 = 0;\nstatic mut HINT: u8 = 0;\n";
+    let src = "// TIER(parse): the common case.\nfn parse_fast() {}\nfn parse_short() {}\n\
+               /// MEMO(name): the last answer.\nstatic LAST_NAME: u8 = 0;\nstatic mut HINT: u8 = 0;\n";
     let r = one(src);
     assert_eq!((r.get("demo", "tier_fns"), r.get("demo", "memo_statics")), (2, 2));
     assert_eq!(sites(&r, "tier_fns_untagged"), ["crates/demo/src/lib.rs::parse_short"]);
@@ -150,7 +206,8 @@ fn comment_signals() {
 
 #[test]
 fn shortcut_pair_counts_call_sites() {
-    let calls = |name: &str, n: usize| (0..n).map(|i| format!("fn c_{name}_{i}() {{ {name}(); }}\n")).collect::<String>();
+    let calls =
+        |name: &str, n: usize| (0..n).map(|i| format!("fn c_{name}_{i}() {{ {name}(); }}\n")).collect::<String>();
     let src = format!("fn strz() {{}}\nfn strz_n() {{}}\n{}{}", calls("strz", 12), calls("strz_n", 2));
     assert_eq!(sites(&one(&src), "shortcut_pairs"), ["strz/strz_n"]);
 }

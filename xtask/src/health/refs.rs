@@ -4,12 +4,31 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use super::scan::{words, FileScan};
+use super::scan::{FileScan, words};
 use super::{Report, Role};
 
 const SUFFIXES: &[&str] = &[
-    "_n", "_fast", "_short", "_quick", "_head", "_small", "_fastpath", "_slow", "_simple", "_lite", "_cached", "_memo", "_opt", "2", "_v2",
-    "_alt", "_hot", "_cold", "_inline", "_once", "_raw",
+    "_n",
+    "_fast",
+    "_short",
+    "_quick",
+    "_head",
+    "_small",
+    "_fastpath",
+    "_slow",
+    "_simple",
+    "_lite",
+    "_cached",
+    "_memo",
+    "_opt",
+    "2",
+    "_v2",
+    "_alt",
+    "_hot",
+    "_cold",
+    "_inline",
+    "_once",
+    "_raw",
 ];
 const PREFIXES: &[&str] = &["fast_", "quick_", "short_", "small_", "cached_", "try_fast_"];
 /// Names too common to judge by name (trait methods and constructors).
@@ -38,7 +57,7 @@ fn uses(c: &Code, names: &BTreeSet<&str>) -> HashMap<String, Uses> {
             prev = (s, e);
             let Some(u) = out.get_mut(w) else { continue };
             u.all += 1;
-            if lib_file && !tests.iter().any(|&(a, z)| a <= line && line <= z) {
+            if lib_file && !tests.get(line).copied().unwrap_or(false) {
                 u.lib += 1;
                 u.calls += usize::from(!after_fn && is_call(b, e));
             }
@@ -71,7 +90,7 @@ fn is_call(b: &[u8], mut e: usize) -> bool {
 pub(crate) struct Code<'a> {
     pub roles: &'a [Role],
     pub stripped: &'a [String],
-    pub test_lines: &'a [Vec<(usize, usize)>],
+    pub test_lines: &'a [Vec<bool>],
 }
 
 pub(crate) fn measure(code: &Code, scans: &[(String, &str, FileScan)], rep: &mut Report) {
@@ -101,7 +120,12 @@ pub(crate) fn measure(code: &Code, scans: &[(String, &str, FileScan)], rep: &mut
     name_twins(scans, rep);
 }
 
-fn shortcut_pairs(scans: &[(String, &str, FileScan)], defs: &HashMap<&str, usize>, uses: &HashMap<String, Uses>, rep: &mut Report) {
+fn shortcut_pairs(
+    scans: &[(String, &str, FileScan)],
+    defs: &HashMap<&str, usize>,
+    uses: &HashMap<String, Uses>,
+    rep: &mut Report,
+) {
     let mut first_def: BTreeMap<&str, (&str, &str, usize)> = BTreeMap::new();
     for (area, path, s) in scans {
         for f in s.funcs.iter().filter(|f| !f.test) {
@@ -109,7 +133,8 @@ fn shortcut_pairs(scans: &[(String, &str, FileScan)], defs: &HashMap<&str, usize
         }
     }
     let rare = |base: &str, v: &str| {
-        let ok = defs.get(v).is_some_and(|n| (1..=2).contains(n)) && defs.get(base).is_some_and(|n| (1..=2).contains(n));
+        let ok =
+            defs.get(v).is_some_and(|n| (1..=2).contains(n)) && defs.get(base).is_some_and(|n| (1..=2).contains(n));
         let (nb, nv) = (uses[base].calls, uses[v].calls);
         (ok && nb >= 10 && nv >= 1 && nv * 4 <= nb).then_some((nb, nv))
     };
@@ -121,7 +146,14 @@ fn shortcut_pairs(scans: &[(String, &str, FileScan)], defs: &HashMap<&str, usize
         for base in bases.filter(|b| first_def.contains_key(b)) {
             if let Some((nb, nv)) = rare(base, v) {
                 rep.add(area, "shortcut_pairs", 1);
-                rep.site("shortcut_pairs", area, format!("{base}/{v}"), (path, line), nv, format!("{base} {nb} call sites, {v} {nv}"));
+                rep.site(
+                    "shortcut_pairs",
+                    area,
+                    format!("{base}/{v}"),
+                    (path, line),
+                    nv,
+                    format!("{base} {nb} call sites, {v} {nv}"),
+                );
             }
         }
     }

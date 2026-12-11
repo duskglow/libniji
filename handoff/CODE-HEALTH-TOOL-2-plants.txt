@@ -1,0 +1,18 @@
+# CODE-HEALTH-TOOL-2 plants (cargo xtask plants). Each breaks one rule of `cargo xtask health`; the named unit test must fail.
+# A test attribute on a field or struct-literal field opens a test range again (the following items vanish).
+field-attr | xtask/src/health/scan.rs | lit:            if !item_start(b, item) { ==>             if !item_start(b, item) && false { | cargo test -p xtask --bin xtask -- health:: | msg:cfg_test_on_a_field_marks_no_item \.\.\. FAILED
+# `any(..)` read as `all(..)`: cfg(all(test, ..)) is library code, cfg(any(test, ..)) test code.
+cfg-all | xtask/src/health/scan.rs | lit:p.strip_prefix(b"all(") ==> p.strip_prefix(b"any(") | cargo test -p xtask --bin xtask -- health:: | msg:cfg_all_test_is_test_code_and_cfg_not_or_any_test_is_not \.\.\. FAILED
+# `#[cfg(test)]` no longer a test attribute (only `#[test]`): an inline test module is library code.
+cfg-test-attr | xtask/src/health/scan.rs | lit:s.strip_prefix(b"cfg(") ==> s.strip_prefix(b"cfg-off(") | cargo test -p xtask --bin xtask -- health:: | msg:cfg_test_module_with_attributes_is_test_code \.\.\. FAILED
+# Declared test modules (`#[cfg(test)] mod x;`, `#[path]`) ignored.
+declared-mod | xtask/src/health.rs | lit:let Some(name) = declared_mod(l) else { continue }; ==> let Some(name) = None::<&str> else { continue }; | cargo test -p xtask --bin xtask -- health:: | msg:cfg_test_module_with_attributes_is_test_code \.\.\. FAILED
+# Copy windows off by one.
+exact-window-8 | xtask/src/health.rs | lit:pub(crate) const EXACT_WINDOW: usize = 8; ==> pub(crate) const EXACT_WINDOW: usize = 9; | cargo test -p xtask --bin xtask -- health:: | msg:exact_copy_is_8_shared_lines \.\.\. FAILED
+renamed-window-12 | xtask/src/health.rs | lit:pub(crate) const RENAMED_WINDOW: usize = 12; ==> pub(crate) const RENAMED_WINDOW: usize = 11; | cargo test -p xtask --bin xtask -- health:: | msg:renamed_copy_is_12_shared_lines_and_a_repeated_table_row_is_not \.\.\. FAILED
+# Windows of mostly one repeated line no longer skipped.
+repeated-skip | xtask/src/health/copies.rs | lit:if seen.len() < w / 2 { ==> if seen.len() < 1 { | cargo test -p xtask --bin xtask -- health:: | msg:renamed_copy_is_12_shared_lines_and_a_repeated_table_row_is_not \.\.\. FAILED
+# A C head starting `const` read as data.
+c-const-return | xtask/src/health/scan.rs | lit:text.trim_start().starts_with("typedef") ==> text.trim_start().starts_with("const") | cargo test -p xtask --bin xtask -- health:: | msg:c_functions_with_const_or_struct_return_types_are_measured \.\.\. FAILED
+# --list/--check combined with outputs they skip accepted again.
+option-refusal | xtask/src/health.rs | lit:        return Err("health: --list takes no other option, --check only --tsv".into()); ==>         return Ok(()); | cargo test -p xtask --bin xtask -- health:: | msg:list_and_check_refuse_the_outputs_they_would_skip \.\.\. FAILED

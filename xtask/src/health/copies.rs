@@ -7,13 +7,13 @@ use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, DefaultHasher, Hash, Hasher};
 
 use super::scan::FileScan;
-use super::{Report, EXACT_WINDOW, RENAMED_WINDOW};
+use super::{EXACT_WINDOW, RENAMED_WINDOW, Report};
 
 /// Keywords kept by the renamed-copy abstraction (a line's shape).
 const KEYWORDS: &[&str] = &[
-    "as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop",
-    "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type",
-    "unsafe", "use", "where", "while", "dyn", "Some", "None", "Ok", "Err",
+    "as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in",
+    "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super",
+    "trait", "true", "type", "unsafe", "use", "where", "while", "dyn", "Some", "None", "Ok", "Err",
 ];
 
 /// A line worth comparing: 12 characters or more, not an import, attribute or lone punctuation.
@@ -36,7 +36,13 @@ pub(crate) fn abstracted(norm: &str) -> String {
                 i += 1;
             }
             let w = &norm[s..i];
-            out.push_str(if num { "N" } else if KEYWORDS.contains(&w) { w } else { "I" });
+            out.push_str(if num {
+                "N"
+            } else if KEYWORDS.contains(&w) {
+                w
+            } else {
+                "I"
+            });
         } else {
             out.push(c as char);
             i += 1;
@@ -75,16 +81,18 @@ impl Hasher for IdHasher {
 /// Covered significant lines per file, and per file its main partner (the file it shares most windows with).
 fn covered(lines: &[Vec<u64>], w: usize, distinct: bool) -> (Vec<usize>, Vec<Option<(u32, usize)>>) {
     let mut wins = Windows::default();
+    let mut seen = Vec::with_capacity(w);
     for (f, l) in lines.iter().enumerate() {
         for i in 0..l.len().saturating_sub(w - 1) {
             let win = &l[i..i + w];
-            if distinct && {
-                let mut v = win.to_vec();
-                v.sort_unstable();
-                v.dedup();
-                v.len() < w / 2
-            } {
-                continue;
+            if distinct {
+                seen.clear();
+                seen.extend_from_slice(win);
+                seen.sort_unstable();
+                seen.dedup();
+                if seen.len() < w / 2 {
+                    continue;
+                }
             }
             wins.entry(hash_of(&win)).or_default().push((f as u32, i as u32));
         }
@@ -100,14 +108,20 @@ fn covered(lines: &[Vec<u64>], w: usize, distinct: bool) -> (Vec<usize>, Vec<Opt
         }
     }
     let counts = cover.iter().map(|c| c.iter().filter(|x| **x).count()).collect();
-    let top = partners.iter().map(|p| p.iter().max_by_key(|(g, n)| (**n, std::cmp::Reverse(**g))).map(|(g, n)| (*g, *n))).collect();
+    let top = partners
+        .iter()
+        .map(|p| p.iter().max_by_key(|(g, n)| (**n, std::cmp::Reverse(**g))).map(|(g, n)| (*g, *n)))
+        .collect();
     (counts, top)
 }
 
 pub(crate) fn measure(scans: &[(String, &str, FileScan)], rep: &mut Report) {
     let exact: Vec<Vec<u64>> = scans.iter().map(|(_, _, s)| s.sig.iter().map(|(_, l)| hash_of(l)).collect()).collect();
-    let renamed: Vec<Vec<u64>> = scans.iter().map(|(_, _, s)| s.sig.iter().map(|(_, l)| hash_of(&abstracted(l))).collect()).collect();
-    for (signal, lines, w, distinct) in [("exact_copy_lines", &exact, EXACT_WINDOW, false), ("renamed_copy_lines", &renamed, RENAMED_WINDOW, true)] {
+    let renamed: Vec<Vec<u64>> =
+        scans.iter().map(|(_, _, s)| s.sig.iter().map(|(_, l)| hash_of(&abstracted(l))).collect()).collect();
+    for (signal, lines, w, distinct) in
+        [("exact_copy_lines", &exact, EXACT_WINDOW, false), ("renamed_copy_lines", &renamed, RENAMED_WINDOW, true)]
+    {
         let (counts, top) = covered(lines, w, distinct);
         for (k, (area, path, s)) in scans.iter().enumerate().filter(|(k, _)| counts[*k] > 0) {
             rep.add(area, signal, counts[k]);

@@ -2,19 +2,23 @@
 //! coordinator quote, a story id), a one-line comment restating the line below it, and a comment block longer than
 //! the code it sits on (module docs `//!` excepted). Heuristics on the raw line text; each site lists the file.
 
-use super::scan::Text;
 use super::Report;
+use super::scan::Text;
 
 /// Upper-case tokens shaped like story ids that are names of standards, encodings and the like.
 const NOT_STORY: &[&str] = &[
-    "UTF", "ISO", "EUC", "KOI", "IBM", "GB", "BIG", "SHIFT", "JIS", "TIS", "ARMSCII", "GEORGIAN", "ANSI", "RFC", "IEEE", "CVE", "ECMA",
-    "MS", "WINDOWS", "MAC", "ASCII", "LATIN", "HP", "DEC", "NATS", "CSN", "PT", "ES", "IT", "DIN", "EBCDIC", "NF", "BS", "CWI", "GOST",
-    "INIS", "JUS", "KSC", "MSZ", "NC", "SEN", "US", "UCS", "X86", "AMD", "SSE", "AVX", "POSIX", "XSI", "LC_", "C-", "GNU", "TCP", "UDP",
-    "IP", "IPV", "NUL", "EOF", "ABI", "API", "ELF", "DWARF", "TLS", "PIE", "PIC", "SIG", "S_", "O_", "AF", "SOCK", "MAP", "PROT", "CLOCK",
-    "PATH", "LD", "GLIBC", "R_X86",
+    "UTF", "ISO", "EUC", "KOI", "IBM", "GB", "BIG", "SHIFT", "JIS", "TIS", "ARMSCII", "GEORGIAN", "ANSI", "RFC",
+    "IEEE", "CVE", "ECMA", "MS", "WINDOWS", "MAC", "ASCII", "LATIN", "HP", "DEC", "NATS", "CSN", "PT", "ES", "IT",
+    "DIN", "EBCDIC", "NF", "BS", "CWI", "GOST", "INIS", "JUS", "KSC", "MSZ", "NC", "SEN", "US", "UCS", "X86", "AMD",
+    "SSE", "AVX", "POSIX", "XSI", "LC_", "C-", "GNU", "TCP", "UDP", "IP", "IPV", "NUL", "EOF", "ABI", "API", "ELF",
+    "DWARF", "TLS", "PIE", "PIC", "SIG", "S_", "O_", "AF", "SOCK", "MAP", "PROT", "CLOCK", "PATH", "LD", "GLIBC",
+    "R_X86",
 ];
 
-const STOP: &[&str] = &["the", "and", "for", "with", "this", "that", "from", "into", "its", "are", "then", "else", "when", "all", "each", "not", "one", "via"];
+const STOP: &[&str] = &[
+    "the", "and", "for", "with", "this", "that", "from", "into", "its", "are", "then", "else", "when", "all", "each",
+    "not", "one", "via",
+];
 
 /// A story id (`ABC-DEF`, `PJ-17`, `CODE-HEALTH-TOOL-2`) starting at `s`: upper-case segments of 2+ characters (the
 /// first 3+), joined by `-`; the length matched, 0 for none.
@@ -40,16 +44,27 @@ fn story_id_len(b: &[u8], s: usize) -> usize {
     }
     let id = &b[s..end];
     let cp = id.starts_with(b"CP") && id.get(2).is_some_and(u8::is_ascii_digit);
-    let errno = id[0] == b'E' && id.iter().position(|&c| c == b'-').is_some_and(|d| id[1..d].iter().all(u8::is_ascii_uppercase));
+    let errno = id[0] == b'E'
+        && id.iter().position(|&c| c == b'-').is_some_and(|d| id[1..d].iter().all(u8::is_ascii_uppercase));
     if cp || errno || NOT_STORY.iter().any(|p| id.starts_with(p.as_bytes())) { 0 } else { end - s }
 }
 
 /// `M-DD` at `s` (month 1-12, day 00-39), and its length.
 fn month_day(b: &[u8], s: usize) -> usize {
     let d = |k: usize| b.get(k).is_some_and(u8::is_ascii_digit);
-    let m = if d(s) && d(s + 1) { 2 } else if d(s) { 1 } else { return 0 };
+    let m = if d(s) && d(s + 1) {
+        2
+    } else if d(s) {
+        1
+    } else {
+        return 0;
+    };
     let month: u32 = String::from_utf8_lossy(&b[s..s + m]).parse().unwrap_or(0);
-    let ok = (1..=12).contains(&month) && b.get(s + m) == Some(&b'-') && b.get(s + m + 1).is_some_and(|c| (b'0'..=b'3').contains(c)) && d(s + m + 2) && !d(s + m + 3);
+    let ok = (1..=12).contains(&month)
+        && b.get(s + m) == Some(&b'-')
+        && b.get(s + m + 1).is_some_and(|c| (b'0'..=b'3').contains(c))
+        && d(s + m + 2)
+        && !d(s + m + 3);
     if ok { m + 3 } else { 0 }
 }
 
@@ -57,7 +72,11 @@ fn month_day(b: &[u8], s: usize) -> usize {
 /// followed by `:`, `,`, `;`, `)` or a space.
 pub(crate) fn history(line: &str) -> bool {
     let low = line.to_ascii_lowercase();
-    if low.contains("(owner ") || low.contains("(owner,") || low.contains("(coordinator ") || low.contains("(coordinator,") {
+    if low.contains("(owner ")
+        || low.contains("(owner,")
+        || low.contains("(coordinator ")
+        || low.contains("(coordinator,")
+    {
         return true;
     }
     let b = line.as_bytes();
@@ -66,7 +85,12 @@ pub(crate) fn history(line: &str) -> bool {
         if b[s].is_ascii_uppercase() && story_id_len(b, s) > 0 {
             return true;
         }
-        if b[s..].starts_with(b"20") && b.len() >= s + 10 && b[s + 4] == b'-' && b[s + 7] == b'-' && b[s..s + 10].iter().filter(|c| c.is_ascii_digit()).count() == 8 {
+        if b[s..].starts_with(b"20")
+            && b.len() >= s + 10
+            && b[s + 4] == b'-'
+            && b[s + 7] == b'-'
+            && b[s..s + 10].iter().filter(|c| c.is_ascii_digit()).count() == 8
+        {
             return true;
         }
         let md = month_day(b, s);
@@ -129,7 +153,8 @@ fn described_lines(t: &Text, k0: usize) -> usize {
 
 pub(crate) fn scan(t: &Text, path: &str, area: &str, rep: &mut Report) {
     let n = t.code.len();
-    let hist: Vec<usize> = (0..n).filter(|&k| t.marks.get(k) == Some(&true) && !t.in_test(k) && history(t.raw[k])).collect();
+    let hist: Vec<usize> =
+        (0..n).filter(|&k| t.marks.get(k) == Some(&true) && !t.in_test(k) && history(t.raw[k])).collect();
     if let Some(&first) = hist.first() {
         rep.add(area, "history_comment_lines", hist.len());
         rep.site("history_comment_lines", area, path.to_string(), (path, first + 1), hist.len(), String::new());
@@ -167,6 +192,13 @@ pub(crate) fn scan(t: &Text, path: &str, area: &str, rep: &mut Report) {
     }
     if let Some(&(first, len, code)) = long.iter().max_by_key(|x| x.1 - x.2) {
         rep.add(area, "long_comment_blocks", long.len());
-        rep.site("long_comment_blocks", area, path.to_string(), (path, first + 1), long.len(), format!("largest: {len} comment lines on {code} code lines"));
+        rep.site(
+            "long_comment_blocks",
+            area,
+            path.to_string(),
+            (path, first + 1),
+            long.len(),
+            format!("largest: {len} comment lines on {code} code lines"),
+        );
     }
 }
