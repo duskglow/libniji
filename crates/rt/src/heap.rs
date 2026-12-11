@@ -50,6 +50,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering, Ordering:
 use niji_kernel::sys::Sys;
 
 use crate::sync::RawMutex;
+use crate::thread::mode::{self, Mode, Shared};
 
 /// Memory for the heap: page-granular mappings, never `brk` (D-3.7), and the calling thread's
 /// identity as the heap needs it.
@@ -584,7 +585,7 @@ pub struct Heap {
     /// base, 0 for none), and the shard it was mapped for.
     spare_seg: AtomicUsize,
     spare_shard: AtomicUsize,
-    large: RawMutex,
+    large: mode::Lock,
     /// (address, length) pairs, one hash table per generation (generation g has
     /// `large_cap << g` slots); a block is entered in the newest; lookups search all.
     large_table: [AtomicUsize; GENS],
@@ -870,7 +871,7 @@ impl Heap {
             cache_left: AtomicUsize::new(0),
             spare_seg: AtomicUsize::new(0),
             spare_shard: AtomicUsize::new(0),
-            large: RawMutex::new(),
+            large: mode::Lock::new(),
             large_table: [const { AtomicUsize::new(0) }; GENS],
             large_used: [const { AtomicUsize::new(0) }; GENS],
             large_ngens: AtomicUsize::new(0),
@@ -892,12 +893,12 @@ impl Heap {
             sh.lock.lock_raw(sys, crate::futex::Scope::Private);
         }
         self.grow.lock_raw(sys, crate::futex::Scope::Private);
-        self.large.lock_raw(sys, crate::futex::Scope::Private);
+        self.large.lock_raw(Shared, sys);
     }
 
     /// Release what [`Heap::lock_all`] took, in reverse order.
     pub fn unlock_all<S: Sys>(&self, sys: &S) {
-        self.large.unlock(sys, crate::futex::Scope::Private);
+        self.large.unlock(Shared, sys);
         self.grow.unlock(sys, crate::futex::Scope::Private);
         for sh in self.shards.iter().rev() {
             sh.lock.unlock(sys, crate::futex::Scope::Private);
@@ -1538,7 +1539,7 @@ impl Heap {
     }
 
     fn park_cache<S: Sys, P: Pages>(&self, sys: &S, pages: &P, c: &Cache<'_>) {
-        self.drop_large(sys, pages, c, 0);
+        self.drop_large(Shared, sys, pages, c, 0);
         self.collect(sys, pages, c);
         let sh = &self.shards[uz(c.get(C_SHARD)) % SHARDS];
         let _g = sh.lock.lock(sys);
@@ -1883,35 +1884,35 @@ impl Heap {
         Err(Misuse::InvalidPointer)
     }
 
-    fn alloc_large<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize) -> Option<Block> {
+    fn alloc_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize) -> Option<Block> {
         let len = size.max(1).checked_next_multiple_of(PAGE)?;
-        if let Some(b) = k.and_then(|k| self.reuse_large(pages, k, len, align)) {
+        if let Some(b) = k.and_then(|k| self.reuse_large(m, pages, k, len, align)) {
             return Some(b);
         }
         let shard = k.map_or(0, |k| uz(k.get(C_SHARD)));
-        self.map_large(sys, pages, len, align, shard, 0)
+        self.map_large(m, sys, pages, (len, align), shard, 0)
     }
 
     /// A new mapping of `len` bytes (a multiple of [`PAGE`]) at `align` for a large block of
     /// `shard`, recorded in the large table with the length-word `flags`.
-    fn map_large<S: Sys, P: Pages>(&self, sys: &S, pages: &P, len: usize, align: usize, shard: usize, flags: u64) -> Option<Block> {
+    fn map_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, (len, align): (usize, usize), shard: usize, flags: u64) -> Option<Block> {
         let addr = pages.map(len, align.max(PAGE), self.node_for(shard))?;
         if flags & SECURE != 0 {
             pages.exclude_from_dumps(addr, len);
         }
         let recorded = {
-            let _g = self.large.lock(sys);
+            let _g = self.large.lock(m, sys);
             self.large_insert_gen(pages).and_then(|g| {
                 let t = self.large_gen(pages, g);
                 let i = Self::large_slot(t, addr, true)?;
                 if t[2 * i].load(Relaxed) == 0 {
-                    self.large_used[g].fetch_add(1, Relaxed);
+                    m.add(&self.large_used[g], 1, Relaxed);
                 }
                 t[2 * i + 1].store(w64(len) | flags, Relaxed);
                 t[2 * i].store(w64(addr), Release);
-                self.large_count.fetch_add(1, Relaxed);
-                self.large_mapped.fetch_add(len, Relaxed);
-                self.note_peaks();
+                m.add(&self.large_count, 1, Relaxed);
+                m.add(&self.large_mapped, len, Relaxed);
+                self.note_peaks(m);
                 Some(())
             })
         };
@@ -1923,16 +1924,16 @@ impl Heap {
     }
 
     /// Raise the high-water marks to the current large-block counts (the large lock held).
-    fn note_peaks(&self) {
+    fn note_peaks<M: Mode>(&self, m: M) {
         let (count, mapped) = (self.large_count.load(Relaxed), self.large_mapped.load(Relaxed));
-        self.peak_large_blocks.fetch_max(count, Relaxed);
-        self.peak_large_mapped.fetch_max(mapped, Relaxed);
-        self.peak_mapped.fetch_max(mapped + self.seg_mapped.load(Relaxed), Relaxed);
+        m.max(&self.peak_large_blocks, count, Relaxed);
+        m.max(&self.peak_large_mapped, mapped, Relaxed);
+        m.max(&self.peak_mapped, mapped + self.seg_mapped.load(Relaxed), Relaxed);
     }
 
     /// A kept large block of at least `len` bytes (and at most twice that plus 1 MiB) at
     /// `align`, taken out of cache `k`.
-    fn reuse_large<P: Pages>(&self, pages: &P, k: &Cache<'_>, len: usize, align: usize) -> Option<Block> {
+    fn reuse_large<M: Mode, P: Pages>(&self, m: M, pages: &P, k: &Cache<'_>, len: usize, align: usize) -> Option<Block> {
         let n = uz(k.get(C_LARGE_N));
         let fit = (0..n).find(|&e| {
             let (a, l) = (uz(k.get(C_LARGE + 2 * e)), uz(k.get(C_LARGE + 2 * e + 1)));
@@ -1944,14 +1945,14 @@ impl Heap {
             k.set(C_LARGE + 2 * e + 1, k.get(C_LARGE + 2 * e + 3));
         }
         k.set(C_LARGE_N, w64(n - 1));
-        self.large_kept.fetch_sub(l, Relaxed);
+        m.sub(&self.large_kept, l, Relaxed);
         let (t, i, _) = self.large_find(pages, addr).ok()?;
-        t[2 * i + 1].fetch_and(!CACHED, AcqRel);
+        m.and(&t[2 * i + 1], !CACHED, AcqRel);
         Some(Block { addr, usable: l, zeroed: false })
     }
 
     /// Unmap kept large blocks of cache `k` until at most `keep` remain.
-    fn drop_large<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, keep: usize) {
+    fn drop_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, k: &Cache<'_>, keep: usize) {
         while uz(k.get(C_LARGE_N)) > keep {
             let n = uz(k.get(C_LARGE_N));
             let (addr, len) = (uz(k.get(C_LARGE)), uz(k.get(C_LARGE + 1)));
@@ -1960,26 +1961,26 @@ impl Heap {
                 k.set(C_LARGE + 2 * e + 1, k.get(C_LARGE + 2 * e + 3));
             }
             k.set(C_LARGE_N, w64(n - 1));
-            self.large_kept.fetch_sub(len, Relaxed);
-            self.unmap_large(sys, pages, addr, len);
+            m.sub(&self.large_kept, len, Relaxed);
+            self.unmap_large(m, sys, pages, addr, len);
         }
     }
 
-    fn unmap_large<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize, len: usize) {
+    fn unmap_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, addr: usize, len: usize) {
         {
-            let _g = self.large.lock(sys);
+            let _g = self.large.lock(m, sys);
             if let Ok((t, i, _)) = self.large_find(pages, addr) {
                 t[2 * i].store(TOMBSTONE, Release);
-                self.large_count.fetch_sub(1, Relaxed);
-                self.large_mapped.fetch_sub(len, Relaxed);
+                m.sub(&self.large_count, 1, Relaxed);
+                m.sub(&self.large_mapped, len, Relaxed);
             }
         }
         pages.unmap(addr, len);
     }
 
-    fn free_large<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize) -> Result<(), Misuse> {
+    fn free_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, addr: usize) -> Result<(), Misuse> {
         let (t, i, lw) = self.large_find(pages, addr)?;
-        if lw & CACHED != 0 || t[2 * i + 1].fetch_or(CACHED, AcqRel) & CACHED != 0 {
+        if lw & CACHED != 0 || m.or(&t[2 * i + 1], CACHED, AcqRel) & CACHED != 0 {
             return Err(Misuse::DoubleFree);
         }
         let len = len_of(lw);
@@ -1987,7 +1988,7 @@ impl Heap {
             // The CACHED bit just set makes this call the block's only owner: zeroed while
             // still mapped, then unmapped. Never kept, so nothing later releases it again.
             pages.wipe(addr, len);
-            self.unmap_large(sys, pages, addr, len);
+            self.unmap_large(m, sys, pages, addr, len);
             return Ok(());
         }
         let kept: usize = match self.cache(sys, pages) {
@@ -2003,13 +2004,13 @@ impl Heap {
                         keep -= 1;
                     }
                     if n > keep {
-                        self.drop_large(sys, pages, &k, keep);
+                        self.drop_large(m, sys, pages, &k, keep);
                     }
                     let n = uz(k.get(C_LARGE_N));
                     k.set(C_LARGE + 2 * n, w64(addr));
                     k.set(C_LARGE + 2 * n + 1, w64(len));
                     k.set(C_LARGE_N, w64(n + 1));
-                    self.large_kept.fetch_add(len, Relaxed);
+                    m.add(&self.large_kept, len, Relaxed);
                     1
                 } else {
                     0
@@ -2018,9 +2019,33 @@ impl Heap {
             None => 0,
         };
         if kept == 0 {
-            self.unmap_large(sys, pages, addr, len);
+            self.unmap_large(m, sys, pages, addr, len);
         }
         Ok(())
+    }
+
+    /// The large block at `addr` (`len` bytes) moved or grown in place to `new_len` bytes by the
+    /// kernel (`mremap`), its table entry moved with it; `None` (nothing changed) if it cannot be.
+    fn remap_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, addr: usize, len: usize, new_len: usize) -> Option<Block> {
+        let _g = self.large.lock(m, sys);
+        let nb = pages.remap(addr, len, new_len)?;
+        if let Ok((t, i, _)) = self.large_find(pages, addr) {
+            t[2 * i].store(TOMBSTONE, Release);
+        }
+        if let Some(g) = self.large_insert_gen(pages) {
+            let t = self.large_gen(pages, g);
+            if let Some(j) = Self::large_slot(t, nb, true) {
+                if t[2 * j].load(Relaxed) == 0 {
+                    m.add(&self.large_used[g], 1, Relaxed);
+                }
+                t[2 * j + 1].store(w64(new_len), Relaxed);
+                t[2 * j].store(w64(nb), Release);
+            }
+        }
+        m.add(&self.large_mapped, new_len, Relaxed);
+        m.sub(&self.large_mapped, len, Relaxed);
+        self.note_peaks(m);
+        Some(Block { addr: nb, usable: new_len, zeroed: false })
     }
 
     // ------------------------------------------------------------------------- the API
@@ -2127,7 +2152,7 @@ impl Heap {
         }
         let len = size.max(1).checked_next_multiple_of(PAGE)?;
         let shard = Self::own_cache(pages).map_or(0, |k| uz(k.get(C_SHARD)));
-        self.map_large(sys, pages, len, align, shard, SECURE)
+        crate::with_mode!(m => self.map_large(m, sys, pages, (len, align), shard, SECURE))
     }
 
     /// [`Heap::alloc`] past its fast path.
@@ -2144,11 +2169,11 @@ impl Heap {
                 }
                 // No slab (a segment does not fit, as under a small address-space limit, T14):
                 // the block gets a mapping of its own, as a large block does.
-                self.alloc_large(sys, pages, k.as_ref(), size, align)
+                crate::with_mode!(m => self.alloc_large(m, sys, pages, k.as_ref(), size, align))
             }
             None => {
                 let k = self.cache(sys, pages);
-                self.alloc_large(sys, pages, k.as_ref(), size, align)
+                crate::with_mode!(m => self.alloc_large(m, sys, pages, k.as_ref(), size, align))
             }
         }
     }
@@ -2325,7 +2350,7 @@ impl Heap {
                     self.free_remote(pages, s, ra, r, owner, i)
                 }
             }
-            Loc::Large => self.free_large(sys, pages, addr),
+            Loc::Large => crate::with_mode!(m => self.free_large(m, sys, pages, addr)),
         }
     }
 
@@ -2587,27 +2612,10 @@ impl Heap {
                 if size <= len && (size > MAX_SMALL || secure || Self::keeps_forecast(len, size)) {
                     return Ok(Some(Block { addr, usable: len, zeroed: false }));
                 }
-                if let Some(new_len) = size.checked_next_multiple_of(PAGE).filter(|_| size > MAX_SMALL && !secure) {
-                    let _g = self.large.lock(sys);
-                    if let Some(nb) = pages.remap(addr, len, new_len) {
-                        if let Ok((t, i, _)) = self.large_find(pages, addr) {
-                            t[2 * i].store(TOMBSTONE, Release);
-                        }
-                        if let Some(g) = self.large_insert_gen(pages) {
-                            let t = self.large_gen(pages, g);
-                            if let Some(j) = Self::large_slot(t, nb, true) {
-                                if t[2 * j].load(Relaxed) == 0 {
-                                    self.large_used[g].fetch_add(1, Relaxed);
-                                }
-                                t[2 * j + 1].store(w64(new_len), Relaxed);
-                                t[2 * j].store(w64(nb), Release);
-                            }
-                        }
-                        self.large_mapped.fetch_add(new_len, Relaxed);
-                        self.large_mapped.fetch_sub(len, Relaxed);
-                        self.note_peaks();
-                        return Ok(Some(Block { addr: nb, usable: new_len, zeroed: false }));
-                    }
+                if let Some(new_len) = size.checked_next_multiple_of(PAGE).filter(|_| size > MAX_SMALL && !secure)
+                    && let Some(b) = crate::with_mode!(m => self.remap_large(m, sys, pages, addr, len, new_len))
+                {
+                    return Ok(Some(b));
                 }
                 (len, secure)
             }
@@ -2628,7 +2636,7 @@ impl Heap {
         let mut released = false;
         if let Some(k) = Self::own_cache(pages) {
             released |= k.get(C_LARGE_N) != 0;
-            self.drop_large(sys, pages, &k, 0);
+            crate::with_mode!(m => self.drop_large(m, sys, pages, &k, 0));
             self.collect(sys, pages, &k);
         }
         // Parked caches have no thread to collect their remote frees: take each pool out,
@@ -2699,7 +2707,7 @@ impl Heap {
             }
         }
         let empty_slabs: usize = self.shards.iter().map(|sh| sh.empties.load(Relaxed)).sum();
-        let _g = self.large.lock(sys);
+        let _g = self.large.lock(Shared, sys);
         let large_mapped = self.large_mapped.load(Relaxed);
         Stats {
             in_use: in_use + large_mapped.saturating_sub(self.large_kept.load(Relaxed)),

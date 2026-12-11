@@ -21,6 +21,8 @@ use niji_kernel::uapi::Rseq;
 
 use crate::tls::{TlsImage, BLOCK_SIZE};
 
+pub mod mode;
+
 /// The page size.
 pub const PAGE: usize = 4096;
 /// Keys a thread can hold values for (`PTHREAD_KEYS_MAX` stays 1024 in the ABI; more are

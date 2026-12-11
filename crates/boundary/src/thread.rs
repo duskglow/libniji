@@ -54,11 +54,6 @@ use crate::ffi::niji_machine_owned as OWNED;
 /// symbol would cost a GOT load first. Both are stored together in `init_initial`, the only
 /// writer, before any other thread exists; a fork child inherits both.
 static OWNED_HERE: AtomicUsize = AtomicUsize::new(0);
-/// MUTEX-2: [`alone`] in one byte for the mutex fast paths: set when the runtime takes the
-/// initial thread (so libniji creates every thread), cleared for good before the first thread is
-/// cloned (not set again in a fork child: sticky, as the probes show glibc's single-thread
-/// mode is). Private, unlike `__libc_single_threaded`, which a program can write.
-static LOCK_ALONE: AtomicBool = AtomicBool::new(false);
 /// Thread creation is unavailable (a dynamically linked program under another `ld.so`,
 /// D-22.10).
 static FORBIDDEN: AtomicBool = AtomicBool::new(false);
@@ -250,7 +245,9 @@ pub(crate) fn init_initial(static_program: bool) {
     // so do the library's own allocations unless they are routed (ruling #7583).
     crate::heap::DEBUG.clear_foreign();
     crate::heap::open_own_fast();
-    LOCK_ALONE.store(SINGLE_THREADED.load(Acquire) != 0, Release);
+    // MUTEX-2: the thread mode (`niji_rt::thread::mode`) starts alone exactly when no thread
+    // exists yet, here where the runtime takes the initial thread (it then creates every thread).
+    niji_rt::thread::mode::start(SINGLE_THREADED.load(Acquire) != 0);
     LIVE.store(1, Release);
     register_kernel_areas(d, RSEQ_OWNED.load(Acquire));
     list_insert(d);
@@ -305,11 +302,13 @@ pub(crate) fn alone() -> bool {
     owned() && SINGLE_THREADED.load(Acquire) != 0
 }
 
-/// [`alone`] as the mutex fast paths ask it (MUTEX-2): one load of a private byte, and once
-/// false never true again in this process (a fork child keeps its parent's value).
+/// [`alone`] as the mutex fast paths ask it (MUTEX-2): the thread mode's byte
+/// (`niji_rt::thread::mode`), private (a program can write `__libc_single_threaded`), and once
+/// false never true again in this process (a fork child keeps its parent's value). New code takes
+/// the mode as a type (`niji_rt::with_mode!`) instead.
 #[inline]
 pub(crate) fn lock_alone() -> bool {
-    LOCK_ALONE.load(Relaxed)
+    niji_rt::thread::mode::alone()
 }
 
 /// MUTEX-3: a program is about to start a task that shares our memory and runs beside the
@@ -318,7 +317,7 @@ pub(crate) fn lock_alone() -> bool {
 /// byte cleared, which only costs speed). `__libc_single_threaded` stays as it is (the
 /// probes show glibc leaves it set there).
 pub(crate) fn leave_lock_alone() {
-    LOCK_ALONE.store(false, Release);
+    niji_rt::thread::mode::leave();
 }
 
 /// Whether the runtime started this process (so every thread it runs library code in is
@@ -1233,7 +1232,7 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     SINGLE_THREADED.store(0, Release);
     // Before the clone: from here on every mutex operation uses atomics (the new thread reads
     // the cleared byte, written before the clone system call).
-    LOCK_ALONE.store(false, Release);
+    niji_rt::thread::mode::leave();
     {
         let _g = LIST.lock(&CSys);
         // The loader's area (its hook is set exactly when the image address is 0, at start-up):
