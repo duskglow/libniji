@@ -280,8 +280,8 @@ mod tests {
         let t = Time::of(&Locale::C);
         assert_eq!(t.abday(1), Some(&b"Mon"[..]));
         assert_eq!(t.day(7), None);
-        assert_eq!(t.month(MON, 11), Some(&b"December"[..]));
-        assert_eq!(t.month(ABMON, -1), None);
+        assert_eq!(t.month(&MON, 11), Some(&b"December"[..]));
+        assert_eq!(t.month(&ABMON, -1), None);
         assert_eq!(t.format(T_FMT_AMPM, None), b"%I:%M:%S %p");
         assert_eq!(t.format(D_T_FMT, Some(ERA_D_T_FMT)), b"%a %b %e %H:%M:%S %Y");
         assert!(!t.has_eras());

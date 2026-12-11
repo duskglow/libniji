@@ -712,7 +712,7 @@ mod class_word_tests {
 
 #[cfg(test)]
 mod answer_tests {
-    use super::{answer, answers_of, Locale, LocaleView, ANSWERS_AFTER, NO_ANSWERS};
+    use super::{answer, answers_of, Key, Locale, LocaleView, ANSWERS_AFTER, NO_ANSWERS};
 
     /// no spec clause (the `nl_langinfo` answers of §7, PARITY-SMALL-ENTRY): the answer table
     /// built for a view equals the `cats` decode for every category number and index, past the

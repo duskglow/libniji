@@ -1005,15 +1005,16 @@ mod tests {
                 shared += 1;
                 let number = u32::try_from(cat.number()).unwrap();
                 // The name item's index has no entry (`nl_langinfo` relies on it to take its slow path).
-                assert!(v.entry(number, 0xffff).is_none() && t.len() < 0xffff, "{what}: {cat:?} name item");
-                for i in 0..t.len() + 6 {
+                assert!(v.entry(Key::of(number, 0xffff)).is_none() && t.0.len() < 0xffff, "{what}: {cat:?} name item");
+                for i in 0..t.0.len() + 6 {
+                    let index = u32::try_from(i).unwrap();
                     // The hot lookup (`nl_langinfo`): the same entry; none past the table.
-                    match (v.entry(number, i), t.get(i)) {
+                    match (v.entry(Key::of(number, index)), t.0.get(i)) {
                         (Some(e), Some(w)) => assert_eq!(e, w, "{what}: {cat:?} entry {i} by number"),
                         (None, None) => {}
                         (e, w) => panic!("{what}: {cat:?} entry {i}: {e:?} vs {w:?}"),
                     }
-                    assert!([6u32, 13, 0x7fff, 0xffff].iter().all(|&n| v.entry(n, i).is_none()), "{what}: bad category numbers (entry)");
+                    assert!([6u32, 13, 0x7fff, 0xffff].iter().all(|&n| v.entry(Key::of(n, index)).is_none()), "{what}: bad category numbers (entry)");
                     let want = l.item_parsed(cat, i);
                     assert_eq!(vl.item(cat, i), want, "{what}: {cat:?} item {i}");
                     assert_eq!(vl.string(cat, i), l.string(cat, i), "{what}: {cat:?} string {i}");

@@ -1277,7 +1277,7 @@ mod tests {
             for cat in (-2..16).chain([0x7fff, 0x8000]) {
                 for index in (0..300).chain([0xfffe]) {
                     let item = (cat << 16) | index;
-                    let want = langinfo_slow(item, v.locale());
+                    let want = langinfo_slow(Key::nl_item(item), v.locale());
                     assert_eq!(langinfo(item, v), want, "{:?} item {cat:#x}:{index}", v.locale().name(Cat::Ctype));
                     asked += 1;
                     hits += usize::from(want != EMPTY.as_ptr().expose_provenance());
@@ -1285,7 +1285,7 @@ mod tests {
             }
         }
         for item in [-1, i32::MIN, i32::MAX, 0xffff, (6 << 16) | 3, 13 << 16] {
-            assert_eq!(langinfo(item, &c), langinfo_slow(item, c.locale()), "item {item:#x}");
+            assert_eq!(langinfo(item, &c), langinfo_slow(Key::nl_item(item), c.locale()), "item {item:#x}");
         }
         // Not vacuous: plenty of real entries were compared, and both tables were used.
         assert!(asked > 20_000 && hits > 600, "{asked} asked, {hits} non-empty");
