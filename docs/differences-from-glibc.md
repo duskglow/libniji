@@ -355,6 +355,7 @@ Delivered blocks, not here.
 | `dlmopen(LM_ID_NEWLM, …)`: the number of namespaces (§27.1) | No fixed limit: namespace ids go up to 65535, and the namespace table grows in blocks of 256 as namespaces are made (nothing at start). An emptied namespace's id is reused, lowest first. | At most 16 namespaces (the base one included): the next `LM_ID_NEWLM` fails with `<file>: no more namespaces available for dlmopen(): Invalid argument`; with default tunables a copy of the C library per namespace runs out of static TLS after 12 (black-box probe N-5). | D-27.110 (R14-11 (a)); COMPAT-49 (registered only: no program is known to rely on the limit) | `s27_1_c_2` |
 | `dl_iterate_phdr` with `dlmopen` namespaces (§27.1) | Every loaded object of every namespace, each once (the shared C library and `ld.so` once), whichever namespace calls. Gain: an unwinder or profiler that walks `dl_iterate_phdr` from one namespace finds the objects of the others, as `_dl_find_object` and `dladdr` do. | Called from the program, only the base namespace's objects, before and after a `dlmopen` (black-box probe N-9). | D-27.110; COMPAT-50 (registered only: a flag would list the caller's namespace only) | `s27_1_c_8` |
 | `SI_USER` and `SI_QUEUE` in the .ph files perl's h2ph writes (`wait.ph`, `signal.ph`) | The .ph files define every constant of an enumeration without a name with the value a C program sees from the same header (header_checks/h2ph.py compares them): `SI_USER` is 0 and `SI_QUEUE` is -1, as in C and in the kernel's `si_code`. | The .ph files from its headers give `SI_USER` -3 and `SI_QUEUE` -4, while a C program sees 0 and -1 (black-box value dump of h2ph's output and a C probe, HEADERS-H2PH-CONSTANTS). | D-X.223 (no compat option: the other values are not what the C library, a C program or the kernel uses for `si_code`; a Perl program comparing `si_code` with them would be wrong) | `no clause ID` (no spec clause covers h2ph; `spec/tools/header_checks/h2ph.py` values) |
+| `system` in the child of a `fork` made while another thread of the parent was inside `system` | The child starts with `SIGINT` and `SIGQUIT` as `fork` copied them (ignored), and with no `system` call counted: the parent's call does not exist in the child. The child's own `system` therefore ignores `SIGINT` and `SIGQUIT` while it waits and then restores the actions it found, as POSIX `system` specifies. No compatibility option: no program is known to rely on the reference's behaviour here. | The child starts with `SIGINT` and `SIGQUIT` ignored but still counts the parent's call, so its own `system` changes neither disposition: a handler the child installed runs while its shell runs. | D-18.5 | `s18_7_c_1`, `s18_7_t_0`, `s18_2_c_1` |
 
 ## Deliberate user-facing incompatibilities
 
@@ -391,7 +392,7 @@ documented ulp bound (x87 `long double` is judged in cycles), and that move upda
 change. No row has a compatibility option (owner 2026-11-05): a switch back to the reference's less accurate results
 for a marginal speed gain is not offered. This is the recorded reason not to take a `COMPAT-N` id for these rows.
 
-Differences of behaviour, recorded in `crates/math/tests/exact_products.rs` (the differential test
+Differences of behaviour, recorded in `crates/products/tests/math/exact_products.rs` (the differential test
 of every exact and correctly rounded function, all formats, `spec/behaviour/libm-exact.md`):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -404,7 +405,7 @@ of every exact and correctly rounded function, all formats, `spec/behaviour/libm
 | `scalbl(NaN, −∞)` | The NaN operand, quieted. | `7ffff800...`, a NaN its x87 code computes. | D-10.10 (s10_2_t_r9) |
 
 The elementary functions of `float` and `double` (milestone 2), recorded in
-`crates/math/tests/elem_products.rs` (special and boundary operands in every rounding direction,
+`crates/products/tests/math/elem_products.rs` (special and boundary operands in every rounding direction,
 `spec/behaviour/libm-elem.md`; every line where the two differ is checked against the oracle):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -416,7 +417,7 @@ The elementary functions of `float` and `double` (milestone 2), recorded in
 | `errno` for a result that underflows to ±0 in a directed mode (`sin`, `atan`, `atan2(x, 1)`, `tanh`, `asinh`, `log1p`, `expm1` and their `float` forms, of the smallest subnormals) | `ERANGE` (§10.0: an underflow to zero), with underflow raised. | Not set; for most of these operands the result is the smallest subnormal rather than ±0 (the first row); `tanh` and `tanhf` toward zero return −0 with underflow and no `ERANGE`. `atan2(x, 2)` of the smallest subnormal to nearest: `ERANGE` on both. | D-10.14 (s10_0_f_0; probed 2026-11-05) |
 
 The elementary functions of `long double` (milestone 5a), recorded in
-`crates/math/tests/elem_ld_products.rs` (special, boundary and random operands in every
+`crates/products/tests/math/elem_ld_products.rs` (special, boundary and random operands in every
 rounding direction, `spec/behaviour/libm-elem-ld.md`; every differing line checked against the
 oracle):
 
@@ -429,7 +430,7 @@ oracle):
 | `errno` for a result that underflows to ±0 in a directed mode (`atanl`, `log1pl` of the smallest subnormals) | `ERANGE` (§10.0: an underflow to zero). | Not set. | D-10.14 (s10_0_f_0) |
 
 The special functions of `float` and `double` (milestone 3), recorded in
-`crates/math/tests/special_products.rs` (`spec/behaviour/libm-special.md`; every differing line
+`crates/products/tests/math/special_products.rs` (`spec/behaviour/libm-special.md`; every differing line
 checked against the oracle):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -440,7 +441,7 @@ checked against the oracle):
 | `errno` for some subnormal results of `erfc`, `jn`, `yn` (and their `float` forms) | Not set (flags only). | `ERANGE`. | D-10.14 (s10_0_f_0) |
 
 The special functions of `long double` (milestone 5b), recorded in
-`crates/math/tests/special_ld_products.rs` (special, boundary and random operands in every
+`crates/products/tests/math/special_ld_products.rs` (special, boundary and random operands in every
 rounding direction, `spec/behaviour/libm-special-ld.md`; every differing line checked against
 the oracle):
 
@@ -476,7 +477,7 @@ The functions of `_Float128` (elementary and special; measurements in the accura
 | Results that differ from the correctly rounded value (`_Float128` elementary and special functions; `lgamma` 66.1% to `erfc` 99.1% identical in round to nearest on the special-function sample; up to 4.9 ulp in round to nearest (`y0`) and 34.4 ulp toward zero (`y1`)) | Correctly rounded in every mode (largest error 0.500 ulp in round to nearest, 1.000 in the directed modes). | Not always correctly rounded; measured as stated. | D-10.3, D-10.15, D-10.19 (s10_3_c_r6, s10_3_c_r7). No compatibility option (owner 2026-11-05): a switch back to the reference's less accurate results for a marginal speed gain is not offered. |
 
 The complex functions of `float` and `double` (milestone 4a), recorded in
-`crates/math/tests/complex_products.rs` (special and boundary parts in every rounding
+`crates/products/tests/math/complex_products.rs` (special and boundary parts in every rounding
 direction and a random sample, `spec/behaviour/libm-complex.md`; every differing line checked
 against the oracle):
 

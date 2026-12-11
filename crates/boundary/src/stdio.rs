@@ -72,11 +72,6 @@ impl Env for Glue {
     type S = CSys;
 
     #[inline(always)]
-    fn alone(&self) -> bool {
-        crate::thread::lock_alone()
-    }
-
-    #[inline(always)]
     fn find(&self, s: &[u8], c: u8) -> Option<usize> {
         crate::strz::find_in(s, c)
     }
@@ -640,11 +635,11 @@ pub fn fclose(fp: usize) -> KResult<()> {
     let (file, lock, ext) = parts(fp)?;
     sc::unlink(&Glue, fp);
     let me = Glue.tid();
-    // The only thread takes and releases the lock without atomics (MUTEX-2's flag, asked
-    // again for the release: the close may run a cookie function that creates a thread).
-    lock.lock_alone(crate::thread::lock_alone(), &CSys, me);
+    // The only thread takes and releases the lock without atomics. The mode is read again for
+    // the release: the close may run a cookie function that creates a thread.
+    niji_rt::with_mode!(m => lock.lock_in(m, &CSys, me));
     let r = sc::close(&Glue, file, tb::stream_ext_at(ext));
-    lock.unlock_alone(crate::thread::lock_alone(), &CSys, me);
+    niji_rt::with_mode!(m => lock.unlock_in(m, &CSys, me));
     if standard_fd(fp).is_none() {
         release_slot(fp, ext);
     }
@@ -2076,7 +2071,7 @@ pub fn fopencookie(cookie: usize, mode: KResult<&[u8]>, f: niji_abi::layout::coo
 /// random name and unlinked at once.
 pub fn tmpfile() -> KResult<usize> {
     use niji_kernel::uapi::{O_CLOEXEC, O_CREAT, O_EXCL, O_RDWR, O_TMPFILE};
-    let dir = KStr::from_nul_terminated(b"/tmp\0")?;
+    let dir = niji_kernel::kpath!("/tmp");
     let fd = match CSys.openat(Fd::CWD, dir, O_TMPFILE | O_RDWR | O_EXCL, 0o600) {
         Ok(fd) => fd,
         Err(_) => {

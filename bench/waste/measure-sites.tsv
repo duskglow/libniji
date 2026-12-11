@@ -120,8 +120,8 @@ crates/boundary/src/posix/s04_strings.rs	wcslcpy	wcsz	SEED: in place before meas
 crates/boundary/src/posix/s04_strings.rs	wcslen	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcsncat	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcsrchr	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcsstr	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcswcs	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcsstr	wcsz	the needle is compared whole at each candidate; read through the cursor head (ZText::whole): a needle of up to 8 units never calls the scanner
+crates/boundary/src/posix/s04_strings.rs	wcswcs	wcsz	the needle is compared whole at each candidate; read through the cursor head (ZText::whole): a needle of up to 8 units never calls the scanner
 crates/boundary/src/posix/s04_strings.rs	wcsxfrm	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcsxfrm_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s05_ctype.rs	__wctrans_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
@@ -416,3 +416,73 @@ crates/boundary/src/runtime.rs	exec_stacks_at_start	strz	SEED: in place before m
 crates/boundary/src/runtime.rs	publish	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/runtime.rs	start	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/runtime.rs	start	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+# One engine per grammar (xtask/src/engine_lint.rs, run by `purity`): kinds text-loop (a boundary function that
+# receives C text and loops) and tier-name (a function named *_short, *_fast, *_quick, *_simple or *_lone), one line
+# per function. Reasons: two-phase-design (libm's designed tiers, crates/math/ only), LOCAL(<reason>) (a documented
+# local fix, marked at the site), Legacy (the baseline only; its count per kind may only fall).
+crates/boundary/src/conv.rs	argv	text-loop	Legacy: in place when the text-loop rule landed; move the walk into the engine or a reader of strz.rs
+crates/boundary/src/runtime.rs	start	text-loop	Legacy: in place when the text-loop rule landed; move the walk into the engine or a reader of strz.rs
+crates/boundary/src/heap.rs	open_own_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/hot/hyperbolic.rs	hyp_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/ld/dlopen.rs	room_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/mathret.rs	cplx_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/mathret.rs	elem32_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/mathret.rs	elem_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/mathret.rs	hypotf_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/mathret.rs	sincos_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/printf.rs	render_lone	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/process.rs	register_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	acosh_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	asinh_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	atanh_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	exp10_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	exp2_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	exp_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	expm1_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	hyp_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	log_family_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	log_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	pow_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	sincos_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	trig_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/stdio.rs	front_lock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/thread.rs	own_tid_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/num/glibc_diff.rs	differential_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/num/parse.rs	parse_i64_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/pattern/regex/exec.rs	run_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/printf.rs	is_lone	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/printf.rs	render_simple	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/printf.rs	same_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/ld/src/elf.rs	set_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/legacy/src/num_compat.rs	strtol_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/legacy/src/stdio_compat.rs	lock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/legacy/src/stdio_compat.rs	put_front_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/math/src/fast32/trig.rs	reduce_fast	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick.rs	exp10_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick.rs	exp2_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick.rs	exp_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick.rs	expm1_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick.rs	hyp_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_invhyp.rs	acosh_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_invhyp.rs	asinh_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_invhyp.rs	atanh_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_log.rs	log10_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_log.rs	log1p_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_log.rs	log2_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_log.rs	log_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_pow.rs	pow_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast_special.rs	erf_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast_special.rs	erfc_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/invtrig.rs	atan_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/invtrig.rs	prod_short	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/special.rs	from_fast	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/trig.rs	from_fast	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/trig/quick.rs	cos_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/trig/quick.rs	sin_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/trig/quick.rs	sincos_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/trig/quick.rs	tan_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/mathtools/src/tables.rs	log_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/rt/src/heap.rs	alloc_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/rt/src/heap.rs	free_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/rt/src/pthread_sync.rs	lock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/rt/src/pthread_sync.rs	unlock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason

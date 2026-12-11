@@ -1,0 +1,26 @@
+# PRECHECK-JOB-KIND-2 plants (cargo xtask plants; format docs/plants.md).
+# Code plants on xtask/src/precheck.rs's jobs check: a label rule put back, the baseline inferred from what ran
+# (ruling #10976's rejected option A), the plants rule made one-sided, each tested-record condition of a declared
+# baseline dropped, and the stale line's baseline hint dropped or given to a gate. The unplanted baseline is the green
+# test jobs_are_judged_by_their_recorded_kind_not_their_label.
+# A label rule reintroduced: "plants" in a label makes a plants job
+label-plants-substring | xtask/src/precheck.rs | lit:if kind == "plants" && ==> if (kind == "plants" || lab.to_string().contains("plants")) && | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:gate3 passes as its kind
+# A label rule reintroduced: "before" in a label makes a baseline
+label-baseline-word | xtask/src/precheck.rs | lit:if kind == BASELINE_KIND { ==> if kind == BASELINE_KIND || lab.to_string().contains("before") { | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:counts-before is stale
+# A baseline inferred from what ran: any kind on a clean merge-base sync exempt
+baseline-inferred | xtask/src/precheck.rs | lit:if kind == BASELINE_KIND { ==> if kind == BASELINE_KIND || baseline_problem(&tested).is_none() { | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:counts-after is stale
+# Every plants-kind job red, also one that ran through the tool
+plants-always-red | xtask/src/precheck.rs | lit:!log.lines().any(|l| l.starts_with("plants: copy ")) ==> true | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:2-tool passes as its kind
+# A declared baseline from a dirty worktree accepted
+baseline-dirty | xtask/src/precheck.rs | lit:if !tested.get("tree").is_some_and(|t| t.ends_with("-clean")) { ==> if false { | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:base-dirty is a baseline off the merge base
+# A declared baseline without a merge_base (synced without --base) accepted
+baseline-no-merge-base | xtask/src/precheck.rs | lit:.filter(|m| !m.is_empty()) else { ==> .filter(|m| !m.is_empty()).or(Some(head)) else { | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:base-nobase is a baseline off the merge base
+# A declared baseline that tested the branch head accepted
+baseline-branch-head | xtask/src/precheck.rs | lit:if mb != head { ==> if false { | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:base-head is a baseline off the merge base
+# The stale line no longer names the baseline kind for a count on the merge base
+hint-dropped | xtask/src/precheck.rs | lit:let hint = if on_base && ==> let hint = if false && | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:a count on the merge base learns the baseline kind
+# The baseline hint given to a gate too
+hint-for-gate | xtask/src/precheck.rs | lit:kind != "gate" && kind != "plants" { ==> true { | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:a gate is never pointed at the baseline kind
+# cargo xtask plants results (job precheck-job-kind-2-plants on keke, head db4c02288): 9 plants: 9 CAUGHT, 0 SURVIVED,
+# 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT; each caught by
+# xtask precheck::tests::jobs_are_judged_by_their_recorded_kind_not_their_label.

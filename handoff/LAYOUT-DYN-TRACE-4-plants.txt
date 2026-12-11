@@ -1,0 +1,12 @@
+# LAYOUT-DYN-TRACE-4: LAYOUT-DYN-TRACE-3's two plants again on the tree merged with next (the merge touched
+# trace_gdb.py's run_one, where library mode rebases, and so.rs's run_so_only). relink-without-data-move puts back
+# the relink's own input step (weaken only, no .data1 move): the shared checks must refuse the published library.
+# trace-lib-lookup-miss makes the library-mode trace write names keyed by run addresses while its hits are image
+# offsets (every lookup misses): the guard in ldso_trace.sh (the libc.so.6 trace ran __niji_libc_early_init) must
+# stop it. The tracer plant runs against a RAM copy on the build host (/mnt/zram/claude/LAYOUT-DYN-TRACE-4/plantprod)
+# of the trace products a `cargo xtask so` of this tree leaves in target/product/<profile>/ldso-trace.
+relink-without-data-move | xtask/src/so.rs | lit:    prepare_libc_so_input(root, &archive, &product, "-dyn", &input, &r.scopes)?; ==>    weaken_names_in_archive(&archive, &product.join("weaken-so-dyn"), &input, &weak_names(&r.scopes)?)?; | NIJI_SO_CACHE=0 cargo xtask so | msg:move_relocated_data | layout:traced
+trace-lib-lookup-miss | tools/hottext/trace_gdb.py | lit:out_names = OFFSETS[0][1] if image else names ==> out_names = OFFSETS[0][1] if ldso else names | d=$(mktemp -d /mnt/zram/claude/LAYOUT-DYN-TRACE-4/pl.XXXXXX) && NIJI_HOT_LISTS=$d bash tools/hottext/ldso_trace.sh . --products /mnt/zram/claude/LAYOUT-DYN-TRACE-4/plantprod --config /etc/ld.so.preload --config /etc/ld.so.cache | msg:never ran __niji_libc_early_init
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# relink-without-data-move: CAUGHT, caught by no test the log names
+# trace-lib-lookup-miss: CAUGHT, caught by no test the log names

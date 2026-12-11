@@ -75,7 +75,7 @@ fn digit_value(b: u8) -> Option<u32> {
 
 /// `mag * base + d`, saturating with `over` set.
 #[inline(always)]
-pub fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
+pub(crate) fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
     match mag.checked_mul(u64::from(base)).and_then(|m| m.checked_add(u64::from(d))) {
         Some(m) => *mag = m,
         None => {
@@ -87,7 +87,7 @@ pub fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
 
 /// What [`read_integer`] read.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct IntText {
+pub(crate) struct IntText {
     /// A `-` came first.
     pub neg: bool,
     /// The magnitude, saturated at `u64::MAX`.
@@ -103,7 +103,7 @@ pub struct IntText {
 
 /// The value of `u` as a digit of `base` (2 to 36).
 #[inline(always)]
-pub fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
+pub(crate) fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
     let u = u?;
     let letter = (u | 0x20).wrapping_sub(u32::from(b'a'));
     let d = if u.wrapping_sub(u32::from(b'0')) < 10 {
@@ -125,7 +125,7 @@ pub fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
 /// when one was begun and the input does not complete it (its units read so far are taken).
 /// A field width is the cursor's to apply.
 #[inline(always)]
-pub fn read_integer<C: Source + ?Sized>(c: &mut C, base: u32, bin: bool, group: &[u32]) -> Option<IntText> {
+pub(crate) fn read_integer<C: Source + ?Sized>(c: &mut C, base: u32, bin: bool, group: &[u32]) -> Option<IntText> {
     let mut u = c.peek();
     let neg = u == Some(u32::from(b'-'));
     if neg || u == Some(u32::from(b'+')) {
@@ -184,7 +184,7 @@ pub fn read_integer<C: Source + ?Sized>(c: &mut C, base: u32, bin: bool, group: 
 /// What [`strto_int`] read: the number, and the units from the start of the text to the end of
 /// the number (0 when there is none: `*endptr` is the start).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct StrtoInt {
+pub(crate) struct StrtoInt {
     /// The number as [`read_integer`] read it.
     pub text: IntText,
     /// Units from the start of the text to the end of the number.
@@ -196,7 +196,7 @@ pub struct StrtoInt {
 /// that continue the number are taken, so C text is never measured; the end comes from
 /// [`Source::taken`].
 #[inline(always)]
-pub fn strto_int<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> Option<StrtoInt> {
+pub(crate) fn strto_int<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> Option<StrtoInt> {
     if base == 1 || base > 36 {
         return None;
     }
@@ -212,7 +212,7 @@ pub fn strto_int<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> 
 
 /// [`strto_int`]'s answer as `strtol` reports it: the value, clamped on overflow.
 #[inline(always)]
-pub fn strto_i64(r: Option<StrtoInt>) -> ParsedInt<i64> {
+pub(crate) fn strto_i64(r: Option<StrtoInt>) -> ParsedInt<i64> {
     let Some(StrtoInt { text: t, used }) = r else {
         return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
     };
@@ -229,7 +229,7 @@ pub fn strto_i64(r: Option<StrtoInt>) -> ParsedInt<i64> {
 
 /// [`strto_int`]'s answer as `strtoul` reports it: the magnitude, plus whether a `-` preceded it.
 #[inline(always)]
-pub fn strto_u64(r: Option<StrtoInt>) -> ParsedUnsigned {
+pub(crate) fn strto_u64(r: Option<StrtoInt>) -> ParsedUnsigned {
     let Some(StrtoInt { text: t, used }) = r else {
         return ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::InvalidBase }, negated: false };
     };

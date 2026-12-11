@@ -249,10 +249,7 @@ fn with_group<T: Unit, R>(s: &[T], addr: usize, e: Option<impl niji_legacy::stri
 /// The current locale's thousands separator in wide units (`_NL_NUMERIC_THOUSANDS_SEP_WC`),
 /// empty when it has none.
 fn wthousands(l: &niji::locale::Locale) -> ([i32; 1], usize) {
-    match l.item(niji::locale::file::Cat::Numeric, 4) {
-        niji::locale::Item::Word(w) if w != 0 => ([i32::try_from(w).unwrap_or(0)], 1),
-        _ => ([0], 0),
-    }
+    l.wthousands().map_or(([0], 0), |w| ([w], 1))
 }
 
 /// `__strto*_internal` integers: `group == 0` is the plain parse (§8.1).

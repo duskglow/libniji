@@ -136,7 +136,18 @@ if virtual:
 # the breakpoints and the answered entries at base + offset. Everything else (virtual CPU, clock,
 # topology, environment, host files) is as for a static program.
 ldso = os.environ.get("HOT_TEXT_LDSO", "")
-syms_of = ldso or binp
+# LAYOUT-DYN-TRACE: HOT_TEXT_LIB=<libc.so.6> traces that shared library's functions in a dynamic program run by
+# this build's interpreter: every run stops at its first instruction, then at each of the interpreter's link-map
+# events (r_debug, `set stop-on-solib-events`) until a mapping of that file at offset 0 shows in the process's
+# maps; its start is the load base. The interpreter maps the library before it runs any of its code, so arming
+# there (base + offset, as for the interpreter) misses no function. The names written are the library's.
+# HOT_TEXT_CLASS_FREE=1: the program runs no code a CPU class chooses (an empty main), so its class runs may be
+# the same (the check that they differ, the proof the program saw the virtual CPU, is the tool probe's).
+lib = os.environ.get("HOT_TEXT_LIB", "")
+if ldso and lib:
+    fail("HOT_TEXT_LDSO and HOT_TEXT_LIB: trace one image per run")
+image = ldso or lib
+syms_of = image or binp
 names = {}
 nm_env = dict(os.environ, LC_ALL="C")
 nm = subprocess.run(["nm", "--defined-only", syms_of], capture_output=True, text=True, check=True, env=nm_env).stdout
@@ -197,7 +208,7 @@ BASE = [0]
 
 def rebase(base):
     if base & 0xFFF or base <= 0:
-        fail("%s: load base 0x%x from the entry stop is not a page start" % (ldso, base))
+        fail("%s: load base 0x%x from the entry stop is not a page start" % (image, base))
     BASE[0] = base
     for d, d0 in OFFSETS:
         d.clear()
@@ -237,8 +248,10 @@ stage = tempfile.mkdtemp(prefix="niji-trace.", dir="/tmp")
 prog = os.path.join(stage, "p")
 shutil.copy(binp, prog)
 env = sorted((k[len("HOT_TEXT_ENV_"):], v) for k, v in os.environ.items() if k.startswith("HOT_TEXT_ENV_"))
+# `symbol-file` with no argument drops gdb's symbols of the program (addresses come from nm above): gdb reads them
+# again for every fork child it follows, 7.7 G user instructions per child of a release `page_faults fork`.
 for cmd in ["set confirm off", "set pagination off", "set breakpoint always-inserted on", "set startup-with-shell off",
-            "set disable-randomization on", "file " + prog, "set cwd /", "unset environment"] + \
+            "set disable-randomization on", "file " + prog, "symbol-file", "set cwd /", "unset environment"] + \
            ["set environment %s=%s" % kv for kv in env]:
     gdb.execute(cmd, to_string=True)
 # HOT_TEXT_FOLLOW_FORK=child (TIMING-COV-FORK-COW-FAULTS): trace the parent up to its first fork,
@@ -246,6 +259,19 @@ for cmd in ["set confirm off", "set pagination off", "set breakpoint always-inse
 # child faults on every 64 KiB text window its path touches; the parent's later path is not traced.
 if os.environ.get("HOT_TEXT_FOLLOW_FORK") == "child":
     gdb.execute("set follow-fork-mode child")
+# The program, its arguments, environment and cwd are settings of this inferior. Following a fork child makes the
+# child's inferior current, which has none of them (gdb 15.1, probed: a later `starti` there runs the program with
+# no arguments, the host's environment and cwd), so every run starts from this one (home_inferior()).
+HOME_INFERIOR = gdb.selected_inferior().num
+
+
+def home_inferior():
+    """Select the inferior the settings above went to; drop the exited inferiors fork following left."""
+    gdb.execute("inferior %d" % HOME_INFERIOR, to_string=True)
+    for inf in gdb.inferiors():
+        if inf.num != HOME_INFERIOR and inf.pid == 0:
+            gdb.execute("remove-inferiors %d" % inf.num, to_string=True)
+
 # With startup-with-shell off, gdb ignores `run < file > file` (HOT-ORDER-3: p_cat read an empty stdin
 # and never reached fwrite), so the inferior inherits gdb's own stdin/stdout: point them at the files.
 for fd, path, mode in ((0, stdin_path, os.O_RDONLY), (1, "/dev/null", os.O_WRONLY)):
@@ -429,10 +455,7 @@ def redirect_path():
 #    (its armed bytes are wanted) and gdb detaches the parent: at the fork stop, before the resume that
 #    detaches it, the parent gets every still-armed byte back (read back: none is left 0xcc). A fork the trace
 #    does not follow, or a vfork (one memory for both), would leave a process running int3 bytes nobody
-#    handles: the trace fails by name. A follow-child trace whose first run sees no fork fails too. Only the first
-#    run: gdb (15.1, probed with plain `run`, no tracer) reports no fork event in a run after one that followed a
-#    fork child, so a later class run traces the parent's path and its child runs untraced (as with the gdb
-#    breakpoints before: the traced set is unchanged; following the child in every class changes the lists).
+#    handles: the trace fails by name. A follow-child run that sees no fork fails too, in every class run.
 # Measured (HOT-TRACER-INT3, Zen 1 host, same products, every output byte-identical): user instructions of one test-form
 # trace (1 class) 26.0-27.4 G -> 1.17-1.24 G; the build's 29 traces 972 G -> 57 G (probe traces 17-20x).
 INT3 = b"\xcc"
@@ -527,11 +550,36 @@ def on_fork(kind):
         fail("the fork parent keeps %d armed byte(s) after their restore (0x%x first)" % (len(left), left[0]))
 
 
-def run_one(cls, first):
+def lib_base():
+    """LAYOUT-DYN-TRACE (header): from the entry stop, run to the interpreter's link-map event that has the
+    library mapped; return its load base (the start of its mapping at file offset 0)."""
+    want = os.path.realpath(lib)
+    gdb.execute("set stop-on-solib-events 1", to_string=True)
+    try:
+        for _ in range(64):
+            with open("/proc/%d/maps" % gdb.selected_inferior().pid) as f:
+                for ln in f:
+                    p = ln.split()
+                    if len(p) >= 6 and int(p[2], 16) == 0 and os.path.realpath(p[5]) == want:
+                        return int(p[0].split("-")[0], 16)
+            gdb.execute("continue", to_string=True)
+            try:
+                gdb.selected_frame()
+            except gdb.error:
+                fail("%s: the program ended before the interpreter mapped it" % lib)
+        fail("%s: not mapped after 64 link-map events" % lib)
+    finally:
+        gdb.execute("set stop-on-solib-events 0", to_string=True)
+
+
+def run_one(cls):
     """One run of the program on class `cls`: the function start addresses in first-touch order."""
+    home_inferior()
     gdb.execute("starti", to_string=True)
     if ldso:
         rebase(int(gdb.selected_frame().pc()) - LDSO_ENTRY)
+    elif lib:
+        rebase(lib_base())
     VCLOCK.clear()
     VCLOCK.update(ns=0, tsc=1 << 32)
     every = set(clocks) | set(topo) | (set(emul) if cls != "host" else set())  # entries answered at every call
@@ -609,8 +657,11 @@ def run_one(cls, first):
             gdb.execute("continue", to_string=True)
         except gdb.error:
             break
-    if FOLLOW_CHILD and first and not forks:  # the first run only: gdb follows no fork in a later run (header)
-        fail("HOT_TEXT_FOLLOW_FORK=child, and the program never forked")
+    if FOLLOW_CHILD:
+        # One line per run: a test reads it to see that every class run followed the child.
+        sys.stderr.write("trace_gdb: class %s: %d fork(s) followed, %d functions\n" % (cls, forks, len(hit)))
+        if not forks:
+            fail("HOT_TEXT_FOLLOW_FORK=child, and the program never forked in the run of class %s" % cls)
     late = sorted(gdb_breakpoint_addrs() & EVER)  # one gdb set after arm() over an armed byte: its shadow was the int3
     if late:
         fail("gdb set breakpoint(s) of its own at armed address(es) during the run: %s" % " ".join("0x%x" % a for a in late[:8]))
@@ -620,7 +671,7 @@ def run_one(cls, first):
     for bp in made:
         if bp.is_valid():
             bp.delete()
-    if ldso:  # offsets in the image: the same in every run, whatever the base
+    if image:  # offsets in the image: the same in every run, whatever the base
         hit = [a - BASE[0] for a in hit]
     return hit
 
@@ -641,7 +692,7 @@ def merge(runs):
     return order
 
 
-runs = [run_one(c, i == 0) for i, c in enumerate(classes)]
+runs = [run_one(c) for c in classes]
 # TRACE-INT3: every run starts where the first did (its entry); a run that does not ran without its one-shot
 # bytes armed.
 for c, r in zip(classes[1:], runs[1:]):
@@ -656,12 +707,12 @@ if host_reads:
 # the host's, and the list would follow it.
 # LAYOUT-LDSO-ORDER: not for the interpreter, whose start-up chooses no code by CPU class (its CPU entries
 # are still answered); the same interpreter trace on two hosts is the check (handoff/LAYOUT-LDSO-ORDER.md).
-if virtual and not ldso:
+if virtual and not ldso and not os.environ.get("HOT_TEXT_CLASS_FREE"):
     for a in classes:
         for b in classes:
             if CLASSES[a][1] & L7B_V3 and not CLASSES[b][1] & L7B_V3 and runs[classes.index(a)] == runs[classes.index(b)]:
                 fail("classes %s and %s ran the same functions: the program did not see the virtual CPU" % (a, b))
-out_names = OFFSETS[0][1] if ldso else names
+out_names = OFFSETS[0][1] if image else names
 with open(out_path, "w") as f:
     for addr in merge(runs):
         for n in out_names.get(addr, []):

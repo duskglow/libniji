@@ -23,7 +23,6 @@ use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
 use niji_kernel::errno::Errno;
 use niji_kernel::fd::Fd;
-use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{MREMAP_FIXED, MREMAP_MAYMOVE, O_CLOEXEC, O_RDONLY};
 
@@ -102,7 +101,7 @@ pub fn live_page() -> u32 {
 /// function of that name made every one of them (the `SwapOps` trait methods too) a user of
 /// fold.S and escalated a change to fold.S or scan.S to FULL.
 pub fn page0_addr() -> usize {
-    core::ptr::from_ref(&ffi::niji_classed_page0).addr()
+    (&raw const ffi::niji_classed_page0).addr()
 }
 
 /// The pagemap guard: `true` when neither entry shows a present page that is no longer a file
@@ -129,7 +128,7 @@ pub struct Kernel;
 
 impl SwapOps for Kernel {
     fn pagemap(&self, page0: usize) -> Option<[u64; 2]> {
-        let fd = CSys.openat(Fd::CWD, KStr::from_nul_terminated(b"/proc/self/pagemap\0").ok()?, O_RDONLY | O_CLOEXEC, 0).ok()?;
+        let fd = CSys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/pagemap"), O_RDONLY | O_CLOEXEC, 0).ok()?;
         let mut buf = [0u8; 16];
         let offset = i64::try_from((page0 / PAGE).saturating_mul(8)).ok();
         let read = offset.and_then(|o| CSys.pread(fd, &mut buf, o).ok());

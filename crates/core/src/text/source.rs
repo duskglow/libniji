@@ -330,28 +330,43 @@ pub enum End {
 
 /// The order of two texts unit by unit after `fold` (identity for `wcscmp`, the lower-case
 /// mapping for `wcscasecmp`), the end ordering as `end` says. Reads both texts only up to the
-/// first deciding difference (or both terminators). While either source reads unit by unit
-/// ([`Source::unlent`]) both are stepped together; the window loop is out of line.
+/// first deciding difference (or both terminators). While both sources read unit by unit
+/// ([`Source::unlent`], tested before each pair, so an inlined `step` keeps only its unit read)
+/// both are stepped together; the first pair is compared before the loop, so a call it decides
+/// needs none of the loop's state. The window loop is out of line.
 #[inline(always)]
 pub fn compare<A, B>(a: &mut A, b: &mut B, end: End, fold: impl Fn(A::Unit) -> A::Unit) -> Ordering
 where
     A: Source + ?Sized,
     B: Source<Unit = A::Unit> + ?Sized,
 {
-    let mut k = a.unlent().min(b.unlent());
-    while k > 0 {
-        match (a.step(), b.step()) {
-            (Some(u), Some(v)) => {
-                let (u, v) = (fold(u), fold(v));
-                if u != v {
-                    return u.cmp(&v);
-                }
-            }
-            (u, v) => return at_end(u, v, end, &fold),
+    if a.unlent() > 0 && b.unlent() > 0 {
+        if let Some(o) = compare_step(a, b, end, &fold) {
+            return o;
         }
-        k = k.wrapping_sub(1);
+        while a.unlent() > 0 && b.unlent() > 0 {
+            if let Some(o) = compare_step(a, b, end, &fold) {
+                return o;
+            }
+        }
     }
     compare_windows(a, b, end, &fold)
+}
+
+/// One pair of [`compare`]'s unit loop: the order, if this pair decides it.
+#[inline(always)]
+fn compare_step<A, B>(a: &mut A, b: &mut B, end: End, fold: &impl Fn(A::Unit) -> A::Unit) -> Option<Ordering>
+where
+    A: Source + ?Sized,
+    B: Source<Unit = A::Unit> + ?Sized,
+{
+    match (a.step(), b.step()) {
+        (Some(u), Some(v)) => {
+            let (u, v) = (fold(u), fold(v));
+            if u != v { Some(u.cmp(&v)) } else { None }
+        }
+        (u, v) => Some(at_end(u, v, end, fold)),
+    }
 }
 
 /// How [`compare`] orders when at least one side is at its end (`None`).

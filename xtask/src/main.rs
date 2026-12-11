@@ -49,6 +49,7 @@
 //! | `locks`        | The tracked lock files (`Cargo.lock`, `crates/Cargo.lock`, `fuzz/Cargo.lock`) against their manifests (`locks.rs`, FUZZ-LOCK-FRESH): `--check` runs `cargo metadata --locked` per workspace and fails naming each lock cargo would rewrite (a `static` check, `lock-fresh`; a stale lock rewritten by a build made `affected --base` escalate to FULL); `--update` lets cargo rewrite them, to commit. |
 //! | `rust-dylib`   | The Rust dylib `libniji_rust.so.<abi>` (D-X.10) of a version in `spec/abi/rust-abi.toml` (default: the current one): builds it with that version's pinned rustup toolchain (failing if it is absent), after checking that toolchain's `rustc -vV` against the definition; builds it and a program against it in `target/niji/rust/<abi>`, checks soname, note, `NIJI_RUST_ABI` and `DT_NEEDED` with `readelf`; builds a synthetic second version beside it and checks that both coexist. |
 //! | `classed-xref` | The classed pages' XREF bias rule (D-4.53, D-X.34): every out-of-page reference of page 1 addresses page 0's target + 4096, paired in order (an unpaired reference is an error). No file: assemble `csys/src/machine/fold.S` (also a `static` check); `<file>...`: check those archives, objects or linked objects (`so` checks `libc.a` and `libc.so.6`). |
+//! | `safe-statics` | Every `safe static` in `crates/` names an object of its declared size (D-X.230): defined, `OBJECT`, not `ABS`, size equal; an address marker (label, `--defsym`) must not be `safe`. No file: compile the csys sources naming a declared symbol and the tag object (also a `static` check); `<file>...`: check those (`so` checks `libc.a`, `libc.so.6`, `ld.so`). |
 //! | `jcc-check` | The hot machine assembly keeps every jump off 32-byte boundaries (D-4.67, JCC erratum): no jump or fused compare-and-jump crosses or ends on one, and each section holding one is 32-byte aligned. No file: assemble the files of `crates/boundary/jcc_pad.rs` with its flags (also a `static` check); `<file>...`: check those archives or objects (`so` checks `libc.a`). |
 //! | `partial-write` | No libm export's hot path (entry to the first call or return, both builds' branches) merges into an `xmm` register it has not written (D-10.68): `cvtss2sd`, `sqrtsd`, `cvtsi2sd`, register `movss`, ... into an unowned destination chains back-to-back calls. No file: `target/niji/libm.so.6` (also a `static` check when it is built; `so` checks the `libm.so.6` it builds); `<file>...`: those `libm.so.6` files. Prints `function+offset: instruction (why)`. |
 //! | `plants`       | Run a story's plants from a plants file (`plants.rs`, `docs/plants.md`): `<file> --dir <new RAM dir>` copies the tree there without `target/` (an existing `--dir` is refused), runs `cargo xtask so` and the baseline (failed: exit 2), applies each plant (exactly one site; `.S` plants name their `niji_machine_<fn>:` label), runs its command, restores by writing, and prints CAUGHT / SURVIVED / EQUIVALENT / WARN-RC-ONLY / WARN-NO-MSG; any SURVIVED exits 1. `--copies <n>|auto` runs the plants in n tree copies at once (auto: two when the job's RAM holds two), results in the file's order. |
@@ -71,6 +72,7 @@ mod locales;
 mod align;
 mod bench;
 mod classed;
+mod safe_statics;
 mod codemap;
 mod jcc;
 mod layout;
@@ -78,7 +80,11 @@ mod layout_verdict;
 mod benchstage;
 mod sha256;
 mod float_casts;
+mod memos;
+mod rustlex;
+mod mode_reads;
 mod waste;
+mod engine_lint;
 mod forkalloc;
 mod fs_order;
 mod benchrows;
@@ -134,6 +140,7 @@ mod arch;
 mod health;
 mod plants;
 mod precheck;
+mod products_area;
 mod placeholders;
 mod empty_versions;
 mod libmvec;
@@ -202,6 +209,8 @@ fn main() -> ExitCode {
         "abi-prototypes" => abi_prototypes::check(&root),
         "abi-additions" => abi_additions::check(&root),
         "callsites" => callsites::check(&root),
+        "mode-reads" => mode_reads::static_check(&root),
+        "alloc-grant" => mode_reads::alloc_grant(&root),
         "register" => register::check(&root),
         "records-gen" if args[1..].iter().any(|a| a == "--check") && args[1..].iter().any(|a| !a.starts_with("--")) => {
             records::check_paths(&root, &args[1..].iter().filter(|a| !a.starts_with("--")).cloned().collect::<Vec<_>>())
@@ -216,6 +225,8 @@ fn main() -> ExitCode {
         "health" => health::run(&root, &args[1..], &health_tools()),
         "purity" => policy::purity(&root),
         "float-casts" => float_casts::static_check(&root),
+        "memo-sites" if args.iter().any(|a| a == "--list") => memos::print_rows(&root),
+        "memo-sites" => memos::check(&root),
         "measure-sites" => waste::static_check(&root),
         "waste-counts" => waste::main(&root, &args[1..]),
         "unsafe-audit" => policy::unsafe_audit(&root),
@@ -251,7 +262,7 @@ fn main() -> ExitCode {
         "test" => test_all(&root, &args[1..]),
         "test-pass2" => test_pass2(&root, &args[1..]),
         "ctest" => ctest(&root),
-        "nextest" => nextest::run(&std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()), &root, &args[1..]),
+        "nextest" => products_area::resolve_test_args(&args[1..]).and_then(|a| nextest::run(&std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()), &root, &a)),
         "affected" => return affected::main(&root, &args[1..]),
         "bench-rows" => benchrows::run(&root, &args[1..]),
         "startup-pair" => startpair::run(&root, &args[1..]),
@@ -272,6 +283,7 @@ fn main() -> ExitCode {
         "release-notes" => release_notes::run(&root, &args[1..]),
         "transcript" => return transcript::main(&root, &args[1..]),
         "classed-xref" => classed::run(&root, &args[1..]),
+        "safe-statics" => safe_statics::run(&root, &args[1..]),
         "codemap" | "codemap-asm" => codemap::run(&root, args.iter().any(|a| a == "--check"), records::in_place_env(&args[1..])),
         "jcc-check" => jcc::run(&root, &args[1..]),
         "partial-write" => partial_write::run(&root, &args[1..]),
@@ -335,11 +347,66 @@ fn static_checks(root: &Path) -> Result<(), String> {
     if failed.is_empty() { Ok(()) } else { Err(format!("failed: {}", failed.join(", "))) }
 }
 
-/// The checks of `cargo xtask static`, in order (`precheck` runs them by name too).
+/// The checks of `cargo xtask static` (`precheck` runs them by name too), run in this order. One entry per line,
+/// sorted by name, no fixed length: two branches that each add a check merge without a conflict
+/// (`static_list_is_sorted_one_per_line` holds the form).
 pub(crate) type StaticCheck = fn(&Path) -> Result<(), String>;
 
-pub(crate) fn static_list() -> [(&'static str, StaticCheck); 48] {
-    [("align", align::static_check), ("arch-audit", |r| arch::audit(r, false, &arch_tools())), ("remap", remap::static_check), ("classed-xref", classed::static_check), ("jcc-check", jcc::static_check), ("layout", layout::static_check), ("k5", csys::machine_decls_match), ("purity", policy::purity), ("unsafe-audit", policy::unsafe_audit), ("csys-audit", policy::csys_audit), ("env-audit", policy::env_audit), ("opaque-audit", policy::opaque_audit), ("crash-audit", policy::crash_audit), ("fork-child-alloc", forkalloc::fork_child_alloc), ("fs-order", fs_order::fs_order), ("trace", trace::run), ("fuzz-check", fuzz::check), ("machine-exports", affected::machine_exports_check), ("compat-gen", |r| compat::run(r, true)), ("compat-plan", compat_plan::check), ("compat-probes", compatprobe::check), ("records", records::check), ("records-gen", records::fresh_check), ("register", register::check), ("compat-ids", compat_ids::check), ("table-keys", table_keys::check), ("visibility", visibility::check), ("abi-types", abi_types::check), ("abi-versions", abi_versions::check), ("abi-additions", abi_additions::check), ("abi-prototypes", abi_prototypes::check),("callsites", callsites::check),("lab-names", labnames::check), ("private-paths", privpaths::check), ("old-name", oldname::check), ("reexec-audit", policy::reexec_audit), ("tables-fresh", |r| math::run_tables(r, &["--check".to_string()])), ("lock-fresh", locks::static_check), ("hottext", hottext::static_check), ("codemap", |r| codemap::run(r, true, false)), ("partial-write", partial_write::static_check), ("float-casts", float_casts::static_check), ("measure-sites", waste::static_check), ("long-sweeps", longsweeps::static_check), ("test-coverage", coverage::check), ("harness-contain", harness_contain::check), ("release-notes", release_notes::check), ("reserved-decisions", headers::reserved_decisions)]
+pub(crate) fn static_list() -> Vec<(&'static str, StaticCheck)> {
+    vec![
+        ("abi-additions", abi_additions::check),
+        ("abi-prototypes", abi_prototypes::check),
+        ("abi-types", abi_types::check),
+        ("abi-versions", abi_versions::check),
+        ("align", align::static_check),
+        ("alloc-grant", mode_reads::alloc_grant),
+        ("arch-audit", |r| arch::audit(r, false, &arch_tools())),
+        ("callsites", callsites::check),
+        ("classed-xref", classed::static_check),
+        ("codemap", |r| codemap::run(r, true, false)),
+        ("compat-gen", |r| compat::run(r, true)),
+        ("compat-ids", compat_ids::check),
+        ("compat-plan", compat_plan::check),
+        ("compat-probes", compatprobe::check),
+        ("crash-audit", policy::crash_audit),
+        ("csys-audit", policy::csys_audit),
+        ("env-audit", policy::env_audit),
+        ("float-casts", float_casts::static_check),
+        ("fork-child-alloc", forkalloc::fork_child_alloc),
+        ("fs-order", fs_order::fs_order),
+        ("fuzz-check", fuzz::check),
+        ("harness-contain", harness_contain::check),
+        ("hottext", hottext::static_check),
+        ("jcc-check", jcc::static_check),
+        ("k5", csys::machine_decls_match),
+        ("lab-names", labnames::check),
+        ("layout", layout::static_check),
+        ("lock-fresh", locks::static_check),
+        ("long-sweeps", longsweeps::static_check),
+        ("machine-exports", affected::machine_exports_check),
+        ("measure-sites", waste::static_check),
+        ("memo-sites", memos::check),
+        ("mode-reads", mode_reads::static_check),
+        ("old-name", oldname::check),
+        ("opaque-audit", policy::opaque_audit),
+        ("partial-write", partial_write::static_check),
+        ("private-paths", privpaths::check),
+        ("purity", policy::purity),
+        ("records", records::check),
+        ("records-gen", records::fresh_check),
+        ("reexec-audit", policy::reexec_audit),
+        ("register", register::check),
+        ("release-notes", release_notes::check),
+        ("remap", remap::static_check),
+        ("reserved-decisions", headers::reserved_decisions),
+        ("safe-statics", safe_statics::static_check),
+        ("table-keys", table_keys::check),
+        ("tables-fresh", |r| math::run_tables(r, &["--check".to_string()])),
+        ("test-coverage", coverage::check),
+        ("trace", trace::run),
+        ("unsafe-audit", policy::unsafe_audit),
+        ("visibility", visibility::check),
+    ]
 }
 
 /// `cargo xtask clippy`: clippy with exactly the flags the gate and `affected` use (the whole workspace, all targets,
@@ -533,4 +600,24 @@ fn ctest(root: &Path) -> Result<(), String> {
 /// is the module that may name the tool modules (`tool_modules_stay_off_the_product_path`).
 pub(crate) fn waste_counts(root: &Path) -> Result<(Vec<String>, Vec<String>, String), String> {
     waste::counts_check(root).map(|v| (v.red, v.notes, v.ok))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn static_list_is_sorted_one_per_line() {
+        // no spec clause: sorted by name with no duplicate, one entry per line, so git merges
+        // two branches that each add a check at a different place, and a merge that doubles or misplaces a line is red.
+        let names: Vec<&str> = super::static_list().iter().map(|(n, _)| *n).collect();
+        for w in names.windows(2) {
+            assert!(w[0] < w[1], "static_list(): `{}` must come after `{}` (sorted by name, no duplicate)", w[0], w[1]);
+        }
+        let src = include_str!("main.rs");
+        let body = src.split("\npub(crate) fn static_list(").nth(1).and_then(|b| b.split("\n}\n").next()).expect("static_list() in main.rs");
+        let entries: Vec<&str> = body.lines().map(str::trim).filter(|l| l.starts_with("(\"")).collect();
+        assert_eq!(entries.len(), names.len(), "static_list(): one entry per line");
+        for (line, name) in entries.iter().zip(&names) {
+            assert!(line.starts_with(&format!("(\"{name}\", ")) && line.ends_with("),") && line.matches("(\"").count() == 1, "static_list(): `{line}` is not the one entry `{name}` on its own line");
+        }
+    }
 }

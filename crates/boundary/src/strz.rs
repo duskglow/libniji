@@ -1082,6 +1082,21 @@ impl<'a, T: Scanned> ZText<'a, T> {
         }
         known > have
     }
+
+    /// The whole text, for a caller that needs all of it (a needle; a reader the measure-sites
+    /// check knows, as `wcsz`): the head and one unit more
+    /// are read in place, so a text of up to [`HEAD`] units ends without the scanner's call;
+    /// past them the scanner measures the rest once.
+    #[inline(always)]
+    pub fn whole(mut self) -> &'a [T] {
+        while self.known <= HEAD {
+            if self.read_next().is_none() {
+                return self.units(0);
+            }
+        }
+        self.learn(Some(usize::MAX)); // past the head: the scanner, once
+        self.units(0)
+    }
 }
 
 /// Unit `i` of the text at `p`.
