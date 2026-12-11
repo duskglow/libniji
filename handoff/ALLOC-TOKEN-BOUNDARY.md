@@ -1,9 +1,8 @@
-# ALLOC-TOKEN-BOUNDARY: handoff (leg 2)
+# ALLOC-TOKEN-BOUNDARY: handoff (leg 3, ALLOC-TOKEN-BOUNDARY-2)
 
-Branch `task/alloc-token-boundary`, code head 7f974248b (later commits: handoff only).
-Role: the story's admitted role (see `ops log ALLOC-TOKEN-BOUNDARY`). State: library and tests compile
-(`cargo check -p niji-boundary --lib --tests`, default features and `export,runtime`); `cargo xtask alloc-grant`
-passes (91 grants). Not yet run: clippy, full static, gate, plants, counts.
+Branch `task/alloc-token-boundary-2` (continues `task/alloc-token-boundary`), code head 7f974248b (later commits: prose and handoff only).
+State: done. Precheck (static, clippy, msrv), direct gate, plants (7 of 7), startup-pair and counts ran on the
+final code in leg 3 (results below); `cargo xtask alloc-grant` passes (91 grants).
 
 ## Design in force (decide nothing again)
 
@@ -69,6 +68,33 @@ statically in the no-allocate contexts; the run-time as_safety test still covers
   glibc posix_spawn_true 87577 -> 84729 between the two runs. A second head sample (counts-head2) gives the spread.
 - start-up checks (developer-flow section 9): alloc-token-boundary-startup, run in a RAM copy of the head tree.
 
+## Leg 3 (ALLOC-TOKEN-BOUNDARY-2; shiki, role synced against origin/next, merge base 280349348)
+
+- Leg 2's red, alloc-token-boundary-startup, ran the whole workspace (`cargo xtask test`) and failed only
+  `plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load` (a load-sensitive xtask test this change
+  does not touch; briefed as CLOCK-TEST-UNDER-LOAD). Story proofs are the direct gate, plants, startup-pair and counts.
+- The dispatcher's sync used the predecessor branch as base (empty `.changed`, a gate would select nothing): resync with
+  `--base origin/next`.
+- precheck rc 0; gate alloc-token-boundary-2-gate rc 0 (direct tier, 262 targets incl. hot_text_products, affected: ok);
+  plants alloc-token-boundary-2-plants 7 of 7 CAUGHT (file: handoff/ALLOC-TOKEN-BOUNDARY-2-plants.txt).
+- startup-pair alloc-token-boundary-2-startup-pair rc 1: WORSE only on startup_instr_wctype, 54094 -> 54095 (+1, every
+  run; c, setloc, printf equal). LAYOUT-JITTER, accepted by ruling #11230, no code change: gdb single-step traces of both
+  programs give identical per-function counts (57313 steps each); `perf stat` gives the wctype child 41 page faults
+  against 40 (setlocale part 31 both), and on this CPU each fault adds 1 to instructions:u. The fault is cold text:
+  towupper (head 0x767500) lies in a different 64 KB fault-around block than iswalpha (0x75d300); in base both are in
+  block 0x7e0000 (0x7e1ac0, 0x7ebcc0). The hot start-up group (0x410000-0x5f1c96, 2324 symbols) has identical addresses;
+  the cold text after it was regrouped by rustc's codegen units (blocks of 87-470 KB moved by up to 0x84000; text +872 B).
+  The +1 holds at all 32 environment paddings (it is not stack alignment).
+- counts alloc-token-boundary-2-counts (cbench_malloc, cbench_startup, cbench_process; --compare --counters), head vs
+  leg 2's base run on 280349348: heap rows equal or lower (malloc_free_* 121.2 -> 121.1, calloc_free_64 172.2 = 172.2,
+  heap_mix_real 144.0 -> 143.9, realloc_grow_16step 5733.3 -> 5731.6); start-up user rows equal (c 2106, setloc 55284,
+  printf 59589, wctype 55763); startup_kinstr_c 143057 -> 143085 (+0.02%, kernel; glibc 681890 -> 683513).
+  Process rows count kernel work and move both ways with glibc's column: posix_spawn_true 87225 -> 86132
+  (glibc 87577 -> 84669), system_exit0 93525 -> 88058 (glibc 92032 -> 90502), fork_exit_wait 151618 -> 151883 (+0.17%;
+  glibc +0.26%), popen_pclose_true +0.49% (glibc -3.3%), tty rows (tcgetattr, ttyname_r, isatty_*) +0.2..0.45% (glibc
+  +0.3..0.5%), cfsetspeed_cfgetospeed 86.2 -> 86.3, openpty_close equal.
+
 ## Exact next step
 
-Pending at hand-back: counts-head2 (fork_exit_wait spread) and alloc-token-boundary-startup. Both green: nothing left. D-22.38 text is in records/decisions/D-22/D-22.38.toml (the view is train-generated). Head 6cba9b64e = code 7f974248b + prose.
+Nothing left in this story. Possible follow-up (stated in cap.rs and D-22.38): the global allocator and
+`caller_alloc` still allocate without a token. D-22.38 text is in records/decisions/D-22/D-22.38.toml.
