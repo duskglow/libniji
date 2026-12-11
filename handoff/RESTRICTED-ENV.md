@@ -61,9 +61,11 @@ are in both profiles, so neither shows here (they matter under narrower lists: c
 
 ## Jobs (keke; code head bb7c97593, later commits only handoff/)
 
-- restricted-env-gate-4 (direct gate on bb7c97593), restricted-env-plants-3 (handoff/RESTRICTED-ENV/plants.txt, 5
+- PENDING at hand-back (wall-time limit; all on bb7c97593): restricted-env-gate-4 (direct gate),
+  restricted-env-plants-4 (rerun of plants-3 on the final code), restricted-env-precheck-4.
+- restricted-env-plants-3 (handoff/RESTRICTED-ENV/plants.txt, 5
   plants, all 5 CAUGHT, on 2212baff6; bb7c97593 changes only a unit test's assertion, none of the planted lines),
-  restricted-env-precheck-3 (green on 2212baff6; no final precheck: wall-time limit, gate-4 PENDING at hand-back),
+  restricted-env-precheck-3 (green on 2212baff6): both superseded by the -4 reruns,
   restricted-env-inventory (leg 1, the inventory above).
 - SUPERSEDED: restricted-env-gate-3 (one red: `affected::tests::csys_change_is_full` assumed rule 9 names only the
   layout tests; fixed in bb7c97593; everything else green, the tier included), restricted-env-gate-2 /
