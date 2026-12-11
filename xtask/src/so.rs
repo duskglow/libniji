@@ -754,6 +754,11 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     }
     check_placement(root, &release)?;
     phases.mark("charmaps-placement");
+    // STATIC-ARCHIVE-NODEBUG: after the last link over libc.a (the utilities); a partial build that left it keeps it.
+    if want(Group::Libc) {
+        strip_archive_debug(&release.join("libc.a"))?;
+        phases.mark("strip");
+    }
     // R14-12: no shared product defines or exports a GLIBC_PRIVATE version.
     crate::placeholders::check_no_private(&release)?;
     check_products_tag(&release, &tag)?;
@@ -788,6 +793,8 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     // tools/deb/manifest.tsv) has the SHSTK property.
     let cet = crate::cetnote::check_release(root, &release)?;
     println!("so: {cet} shipped ELF files and archives carry the SHSTK property (D-X.164, {})", crate::cetnote::SHIPPED_MANIFEST);
+    // STATIC-ARCHIVE-NODEBUG: the shipped libc.a, whoever wrote it, has no debug sections.
+    check_archive_nodebug(&release.join("libc.a"))?;
     // SO-MUTANT-PRODUCTS: the products this partial build left, before the marker and the manifest (which lists it).
     if let (Some(set), Some(before)) = (only, &before) {
         let left = left_from_baseline(&release, before)?;

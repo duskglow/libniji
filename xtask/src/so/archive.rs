@@ -615,6 +615,17 @@ pub fn static_anchor_member(file: &str) -> bool {
     STATIC_ANCHORS.iter().any(|a| file.ends_with(&format!("libc.a({})", a.0)))
 }
 
+/// STATIC-ARCHIVE-NODEBUG (docs/plans/STATIC-LINK-PULL-DESIGN.md 1.3): strips the `.debug_*` sections of the
+/// archive's members. A static link copies them whole into each program though none is mapped. Symbols and
+/// allocated sections stay. Run after the utilities, which link the release archive, and only when this build
+/// wrote it; [`check_archive_nodebug`] checks the result.
+pub(super) fn strip_archive_debug(archive: &Path) -> Result<(), String> {
+    let tmp = tmp_name(archive);
+    fs::copy(archive, &tmp).map_err(|e| format!("copy {}: {e}", archive.display()))?;
+    run(Command::new("strip").arg("--strip-debug").arg("--enable-deterministic-archives").arg(&tmp))?;
+    publish(&tmp, archive)
+}
+
 /// Assembles the [`STATIC_ANCHORS`] (each start-up data cluster's start alignment from its size over the
 /// whole archive, D-X.64) and inserts them ahead of every other member of `archive`, in that order: a
 /// static link takes the first member of the index that defines a symbol still undefined, and the start

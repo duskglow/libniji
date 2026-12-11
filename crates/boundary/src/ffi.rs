@@ -25,7 +25,7 @@ pub(crate) use crate::strz::portable::{
     niji_machine_memchr, niji_machine_memchr_entry, niji_machine_memrchr, niji_machine_memrchr_entry,
     niji_machine_rawmemchr, niji_machine_rawmemchr_entry, niji_machine_strchr, niji_machine_strchrnul,
     niji_machine_strcmp, niji_machine_strcmp_entry, niji_machine_strlen, niji_machine_strncmp,
-    niji_machine_strnlen,
+    niji_machine_strnlen, niji_machine_wcsnlen,
 };
 
 /// A spawn child's entry function (see `niji_machine_clone3_run`).
@@ -158,6 +158,11 @@ unsafe extern "C" {
     /// up to a NUL or `max` bytes.
     #[cfg(not(niji_portable_scan))]
     pub(crate) safe fn niji_machine_strnlen(s: *const u8, max: usize) -> usize;
+    /// Units before the first zero unit at `s`, at most `max` (TEXT-CURSOR, D-4.74: aligned
+    /// vector reads, never across a page). Proof obligation: `s` is non-NULL, 4-byte aligned and
+    /// readable up to a zero unit or `max` units, and `max >= 1` (`crate::strz::wide_len`).
+    #[cfg(not(niji_portable_scan))]
+    pub(crate) safe fn niji_machine_wcsnlen(s: *const i32, max: usize) -> usize;
     /// The direct `strcpy` entry (machine/scan.S, STRCPY-SHORT-2; the product's `strcpy`): the
     /// one-pass copy for a terminator in the first 64 bytes of `s`'s page, else (and for a NULL)
     /// a tail jump to `niji_hot_strcpy_rest`. Returns `d`.

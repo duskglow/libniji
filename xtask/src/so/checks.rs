@@ -375,6 +375,25 @@ pub(super) fn check_debug_reader_rodata(so: &Path) -> Result<(), String> {
     debug_reader_rodata_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (LIBC_SO_STARTUP_RO in xtask so)", so.display()))
 }
 
+/// After-build check: no member of the shipped `libc.a` has a `.debug_*` section.
+pub(super) fn check_archive_nodebug(archive: &Path) -> Result<(), String> {
+    let secs = Command::new("readelf").arg("-SW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    if !secs.status.success() {
+        return Err(format!("readelf -SW {}: {}", archive.display(), String::from_utf8_lossy(&secs.stderr).trim()));
+    }
+    archive_debug_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e}", archive.display()))
+}
+
+/// The check of [`strip_archive_debug`] on `readelf -SW` text of the archive: no member has a `.debug_*` section.
+pub fn archive_debug_errors(readelf: &str) -> Result<(), String> {
+    let n = readelf
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().next())
+        .filter(|n| n.starts_with(".debug_") || n.starts_with(".zdebug_"))
+        .count();
+    if n == 0 { Ok(()) } else { Err(format!("{n} debug sections in the archive's members (a static link copies them whole into every program)")) }
+}
+
 /// The check of [`check_debug_reader_rodata`] on `readelf -SW` text.
 pub fn debug_reader_rodata_errors(readelf: &str) -> Result<(), String> {
     let names: Vec<&str> = readelf

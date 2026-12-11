@@ -5,8 +5,13 @@
 //! bound. An answer outside the bound is a library bug and aborts; a reported byte that no
 //! longer matches only proves that a writer (another thread, a signal handler, another process
 //! sharing the page) changed the text during the call, so the text is rescanned once from that
-//! index (D-4.21: abort only on answers no writer can cause). Wide text is still scanned unit by
-//! unit.
+//! index (D-4.21: abort only on answers no writer can cause). Wide text is measured the same way
+//! by the C layer's wide scanner (`niji_machine_wcsnlen`, TEXT-CURSOR, D-4.74).
+//!
+//! Engines that parse or search take the text as a source ([`ZText`], a `niji::text::Source`
+//! from [`byte_text`] and [`wide_text`]): read forward on demand, never measured first. A
+//! whole-text read (`strz`, `wcsz` and the rest) is for a call that needs all of the text (a
+//! copy, the length as the result, a collation key).
 //!
 //! Every view excludes the terminator. A NULL pointer is `EFAULT` (rule S6: callers without an
 //! error channel turn it into a diagnostic).
@@ -780,6 +785,497 @@ pub unsafe fn dirent_coll(a: *const *const core::ffi::c_void, b: *const *const c
     }
 }
 
+/// Units before the first zero unit at `p`, at most `limit`, from the C layer's wide scanner
+/// (TEXT-CURSOR, D-4.74), its answer checked as a byte scanner's is (D-4.21): past the limit
+/// aborts, a reported unit that is no longer zero is rescanned once from the next one. A pointer
+/// that is not 4-byte aligned (no `wchar_t` object is, but a C caller can pass one) is read unit
+/// by unit with unaligned loads.
+///
+/// # Safety
+/// `p` is non-NULL and points to readable units up to a zero unit or `limit` units.
+// UNSAFE(slice): measuring wide C text: the scanner, then the unit it reported (D-4.21).
+#[allow(unsafe_code)]
+pub(crate) unsafe fn wide_len(p: *const i32, limit: usize) -> usize {
+    if limit == 0 {
+        return 0;
+    }
+    if p.addr() & 3 != 0 {
+        // UNSAFE(slice) SAFETY: the function's contract.
+        return unsafe { scan_unaligned(p, limit) };
+    }
+    // Unit reads to the end of the 16-byte line holding `p` (1 to 4 units) cost less than the
+    // scanner's call on short text; the scanner then starts at an aligned line.
+    let line = 4usize.saturating_sub((p.addr() & 15) >> 2);
+    let mut i = 0usize;
+    while i < line {
+        if i == limit {
+            return limit;
+        }
+        // UNSAFE(slice) SAFETY: units 0..i were read as not zero and `i < limit`, so unit `i`
+        // is a unit of the string or its terminator (the contract); `p` is 4-byte aligned.
+        if unsafe { p.wrapping_add(i).read() } == 0 {
+            return i;
+        }
+        i = i.saturating_add(1);
+    }
+    if i == limit {
+        return limit;
+    }
+    let q = p.wrapping_add(line);
+    let rest = limit.saturating_sub(line);
+    #[cfg(any(feature = "runtime", not(feature = "libresolv")))]
+    let n = {
+        crate::cpu::ready();
+        ffi::niji_machine_wcsnlen(q, rest)
+    };
+    // The libresolv product has no use of wide text; its unit loop keeps it free of the scanner.
+    #[cfg(all(feature = "libresolv", not(feature = "runtime")))]
+    // UNSAFE(slice) SAFETY: the function's contract; `q`'s units before it were not zero.
+    let n = unsafe { scan(q, rest) };
+    if n > rest {
+        scanner_fault();
+    }
+    if n < rest {
+        // UNSAFE(slice) SAFETY: the scanner reported the zero unit at `n`: a unit of the string
+        // (the contract), and `q` is 4-byte aligned.
+        let u = unsafe { q.wrapping_add(n).read() };
+        if u != 0 {
+            // UNSAFE(slice) SAFETY: unit `n < rest` was just read as not zero (the contract).
+            return line.saturating_add(unsafe { rescan_wide(q, rest, n) });
+        }
+    }
+    line.saturating_add(n)
+}
+
+/// `wide_len`'s rescan: `n` plus the units after it up to the first zero unit, within `limit`.
+///
+/// # Safety
+/// Unit `n < limit` of the wide string at `p` (4-byte aligned) was just read as not zero.
+#[cold]
+#[inline(never)]
+#[allow(clippy::arithmetic_side_effects)] // n < limit
+// UNSAFE(slice): measuring the rest of the wide text unit by unit.
+#[allow(unsafe_code)]
+unsafe fn rescan_wide(p: *const i32, limit: usize, n: usize) -> usize {
+    note_rescan();
+    let next = n + 1;
+    // UNSAFE(slice) SAFETY: the string goes on past unit `n` (contract), so `p + n + 1` is its
+    // next unit or its terminator; `scan` reads no further than the first zero unit or
+    // `limit - n - 1` units.
+    next + unsafe { scan(p.wrapping_add(next), limit - next) }
+}
+
+/// Units before the first zero unit at a `p` that is not 4-byte aligned, at most `limit`.
+///
+/// # Safety
+/// As for [`wide_len`].
+#[allow(clippy::arithmetic_side_effects)] // a C string cannot exceed the address space
+// UNSAFE(slice): reading wide C text one unaligned unit at a time.
+#[allow(unsafe_code)]
+unsafe fn scan_unaligned(p: *const i32, limit: usize) -> usize {
+    let mut n = 0usize;
+    // UNSAFE(slice) SAFETY: no zero unit was read before `n` and `n < limit`, so unit `n` lies
+    // within the string or is its terminator (the contract).
+    while n < limit && unsafe { p.wrapping_add(n).read_unaligned() } != 0 {
+        n += 1;
+    }
+    n
+}
+
+/// The units the C layer scans (TEXT-CURSOR): bytes through `strnlen`, `wchar_t` through
+/// `wcsnlen`, each answer checked (D-4.21).
+pub trait Scanned: niji::bytes::Unit {
+    /// Units before the first zero unit at `p`, at most `limit`.
+    ///
+    /// # Safety
+    /// `p` is non-NULL and points to readable units up to a zero unit or `limit` units.
+    // UNSAFE(slice): a measure of C text in place; the caller vouches for the text.
+    #[allow(unsafe_code)]
+    unsafe fn len_at(p: *const Self, limit: usize) -> usize;
+}
+
+impl Scanned for u8 {
+    // UNSAFE(slice): the byte scanner under the trait's contract.
+    #[allow(unsafe_code)]
+    #[inline]
+    unsafe fn len_at(p: *const u8, limit: usize) -> usize {
+        if limit == 0 {
+            return 0;
+        }
+        // UNSAFE(slice) SAFETY: the trait's contract is `byte_len`'s.
+        unsafe { byte_len(p, limit) }
+    }
+}
+
+impl Scanned for i32 {
+    // UNSAFE(slice): the wide scanner under the trait's contract.
+    #[allow(unsafe_code)]
+    #[inline]
+    unsafe fn len_at(p: *const i32, limit: usize) -> usize {
+        // UNSAFE(slice) SAFETY: the trait's contract is `wide_len`'s.
+        unsafe { wide_len(p, limit) }
+    }
+}
+
+/// C text read in place, forward on demand (TEXT-CURSOR, D-4.74): the engines'
+/// [`niji::text::Source`] over a C string of bytes or `wchar_t`. Nothing is measured first. The
+/// first [`HEAD`] units are read one at a time as an engine peeks at them (no window is lent
+/// there, so the engines go unit by unit), which costs a short text no more than the units it
+/// uses. Past them the scanner lends windows: the first ends at the end of the aligned 64-byte
+/// group holding the position, each later one asks for as many bytes again as are known (64 to
+/// 4096), so a whole pass costs about one scan of the text. Only units read as not the
+/// terminator are shown, so nothing past the terminator's group is read.
+pub struct ZText<'a, T> {
+    p: *const T,
+    /// Units `0..known` were read as not the terminator.
+    known: usize,
+    pos: usize,
+    /// Units below this are read one at a time as they are peeked at; 0 once the end is known.
+    head: usize,
+    /// The terminator is unit `known`.
+    ended: bool,
+    text: core::marker::PhantomData<&'a [T]>,
+}
+
+/// The C string at `p` as a byte cursor; NULL is `EFAULT`. Nothing is read here.
+///
+/// # Safety
+/// `p` is NULL or points to a readable NUL-terminated string, not written for `'a` (the C
+/// contract of the export calling this).
+// UNSAFE(slice): C text becomes a cursor that reads it in place.
+#[allow(unsafe_code)]
+pub unsafe fn byte_text<'a>(p: *const i8) -> KResult<ZText<'a, u8>> {
+    if p.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    Ok(ZText { p: p.cast(), known: 0, pos: 0, head: HEAD, ended: false, text: core::marker::PhantomData })
+}
+
+/// The wide string at `p` as a cursor; NULL is `EFAULT`. Nothing is read here.
+///
+/// # Safety
+/// As for [`byte_text`], a string of `wchar_t` units ended by a zero unit.
+// UNSAFE(slice): wide C text becomes a cursor that reads it in place.
+#[allow(unsafe_code)]
+pub unsafe fn wide_text<'a>(p: *const i32) -> KResult<ZText<'a, i32>> {
+    if p.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    Ok(ZText { p, known: 0, pos: 0, head: HEAD, ended: false, text: core::marker::PhantomData })
+}
+
+/// A wide C string used as a set (`wcsspn`, `wcscspn`, `wcspbrk`, `wcstok`): membership reads
+/// the set in place up to the unit or the terminator, so the set is never measured; zero is
+/// never a member.
+#[derive(Clone, Copy)]
+pub struct WideSet<'a> {
+    p: *const i32,
+    set: core::marker::PhantomData<&'a [i32]>,
+}
+
+/// The wide string at `p` as a set; NULL is `EFAULT`. Nothing is read here.
+///
+/// # Safety
+/// As for [`wide_text`].
+// UNSAFE(slice): wide C text becomes a set read in place.
+#[allow(unsafe_code)]
+pub unsafe fn wide_set<'a>(p: *const i32) -> KResult<WideSet<'a>> {
+    if p.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    Ok(WideSet { p, set: core::marker::PhantomData })
+}
+
+impl WideSet<'_> {
+    /// Whether `u` is a unit of the set.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    pub fn contains(&self, u: i32) -> bool {
+        let mut i = 0usize;
+        loop {
+            // UNSAFE(slice) SAFETY: units `0..i` were read as not the terminator, so unit `i` is
+            // a unit of the set or its terminator (the constructor's contract).
+            #[allow(unsafe_code)]
+            let s = unsafe { read_unit(self.p, i) };
+            if s == 0 {
+                return false;
+            }
+            if s == u {
+                return true;
+            }
+            i += 1;
+        }
+    }
+
+    /// The membership predicate.
+    #[inline(always)]
+    pub fn member(self) -> impl Fn(i32) -> bool {
+        move |u| self.contains(u)
+    }
+
+    /// The non-membership predicate (`wcscspn`).
+    #[inline(always)]
+    pub fn absent(self) -> impl Fn(i32) -> bool {
+        move |u| !self.contains(u)
+    }
+}
+
+/// The units a [`ZText`] reads one at a time before its scanner lends windows: below this a
+/// unit read costs less than a share of the scanner's call (its set-up, the checked answer).
+pub const HEAD: usize = 8;
+
+impl<'a, T: Scanned> ZText<'a, T> {
+    /// Units `from..known` (none when `from` is past them).
+    // UNSAFE(slice): the units read as not the terminator become a view.
+    #[allow(unsafe_code)]
+    #[inline(always)]
+    fn units(&self, from: usize) -> &'a [T] {
+        let from = from.min(self.known);
+        // UNSAFE(slice) SAFETY: units `0..known` at `p` were read as not the terminator, so
+        // they are readable and not written for `'a` (the constructor's contract).
+        unsafe { core::slice::from_raw_parts(self.p.wrapping_add(from), self.known.saturating_sub(from)) }
+    }
+
+    /// Unit `pos < known`.
+    // UNSAFE(slice): one unit already read as not the terminator.
+    #[allow(unsafe_code)]
+    #[inline(always)]
+    fn unit_at(&self, pos: usize) -> T {
+        // UNSAFE(slice) SAFETY: `pos < known` (the caller): units before it were read as not
+        // the terminator.
+        unsafe { read_unit(self.p, pos) }
+    }
+
+    /// Unit `known`, read on its own: `None` (and the end known) when it is the terminator.
+    // UNSAFE(slice): one unit of C text, after units read as not the terminator.
+    #[allow(unsafe_code)]
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // `known` counts units of one object: below isize::MAX
+    fn read_next(&mut self) -> Option<T> {
+        // UNSAFE(slice) SAFETY: units `0..known` were read as not the terminator.
+        let u = unsafe { read_unit(self.p, self.known) };
+        if u == T::ZERO {
+            self.ended = true;
+            self.head = 0;
+            return None;
+        }
+        self.known += 1;
+        Some(u)
+    }
+
+    /// Learn up to `limit` more units (`None`: the rest of the head, read unit by unit, or past
+    /// it the next window's size); `false` when none. The work is out of line on plain values,
+    /// so an engine's inlined loop keeps the cursor in registers.
+    #[inline(always)]
+    fn learn(&mut self, limit: Option<usize>) -> bool {
+        if self.ended {
+            return false;
+        }
+        let have = self.known;
+        // UNSAFE(slice) SAFETY: units `0..known` were read as not the terminator.
+        #[allow(unsafe_code)]
+        let (known, ended) = unsafe { learn_at(self.p, have, self.head, limit) };
+        self.known = known;
+        if ended {
+            self.ended = true;
+            self.head = 0;
+        }
+        known > have
+    }
+}
+
+/// Unit `i` of the text at `p`.
+///
+/// # Safety
+/// `p` is a [`ZText`]'s text and units `0..i` were read as not its terminator, so unit `i` is a
+/// unit of the string or its terminator (the constructor's contract).
+// UNSAFE(slice): one unit of C text, after units read as not the terminator.
+#[allow(unsafe_code)]
+#[inline(always)]
+unsafe fn read_unit<T: Scanned>(p: *const T, i: usize) -> T {
+    // UNSAFE(slice) SAFETY: the function's contract.
+    unsafe { p.wrapping_add(i).read_unaligned() }
+}
+
+/// [`ZText`]'s reads past the `have` units known: up to `limit` more units (`None`: to `head`
+/// one unit at a time, or past it the next window's size). The units known after, and whether
+/// the terminator follows them.
+///
+/// # Safety
+/// `p` is a [`ZText`]'s text and its units `0..have` were read as not its terminator.
+// UNSAFE(slice): the scanner reads on from the first unknown unit.
+#[allow(unsafe_code)]
+#[inline(never)]
+#[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+unsafe fn learn_at<T: Scanned>(p: *const T, have: usize, head: usize, limit: Option<usize>) -> (usize, bool) {
+    if limit.is_none() && have < head {
+        let mut n = have;
+        while n < head {
+            // UNSAFE(slice) SAFETY: units `0..n` were read as not the terminator (`have` by the
+            // caller, the rest here).
+            if unsafe { read_unit(p, n) } == T::ZERO {
+                return (n, true);
+            }
+            n += 1;
+        }
+        return (n, false);
+    }
+    let unit = size_of::<T>();
+    let bytes = if have * unit < 64 {
+        64 - (p.wrapping_add(have).addr() & 63)
+    } else {
+        (have * unit).checked_next_power_of_two().unwrap_or(4096).clamp(64, 4096)
+    };
+    let limit = limit.unwrap_or_else(|| (bytes / unit).max(1));
+    // UNSAFE(slice) SAFETY: units `0..have` were read as not the terminator, so `p + have` is a
+    // unit of the string or its terminator (the constructor's contract): non-NULL and readable;
+    // the scanner reads at most `limit` units from it.
+    let n = unsafe { T::len_at(p.wrapping_add(have), limit) };
+    (have.saturating_add(n), n < limit)
+}
+
+/// The position moves only over units read as before the terminator (`take` is clamped to them,
+/// `bump` is `take(1)`), so no engine can make the cursor read past the terminator's aligned
+/// group, whatever it does (EFFICIENT-BY-CONSTRUCTION pillar 1, point 3).
+impl<'a, T: Scanned> niji::text::Source for ZText<'a, T> {
+    type Unit = T;
+
+    #[inline]
+    fn peek(&mut self) -> Option<u32> {
+        if self.pos < self.known {
+            return Some(self.unit_at(self.pos).as_code());
+        }
+        if self.pos < self.head {
+            return self.read_next().map(|u| u.as_code());
+        }
+        if self.ended || !self.learn(None) {
+            return None;
+        }
+        Some(self.unit_at(self.pos).as_code())
+    }
+
+    #[inline]
+    fn bump(&mut self) {
+        if self.pos < self.known {
+            self.pos = self.pos.wrapping_add(1);
+        }
+    }
+
+    #[inline]
+    fn taken(&self) -> usize {
+        self.pos
+    }
+
+    /// Within the head, only units already read (none at first): the engines then peek.
+    #[inline]
+    fn window(&mut self) -> &[T] {
+        if self.pos >= self.known && self.pos >= self.head && !self.ended {
+            self.learn(None);
+        }
+        self.units(self.pos)
+    }
+
+    #[inline]
+    fn take(&mut self, n: usize) {
+        self.pos = self.pos.saturating_add(n).min(self.known);
+    }
+
+    #[inline(always)]
+    fn unlent(&self) -> usize {
+        self.head.saturating_sub(self.pos)
+    }
+
+    /// In the head, one unit read in place.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    fn step(&mut self) -> Option<T> {
+        if self.pos < self.head {
+            // UNSAFE(slice) SAFETY: units `0..pos` were read as not the terminator (`pos <= known`).
+            #[allow(unsafe_code)]
+            let u = unsafe { read_unit(self.p, self.pos) };
+            if u == T::ZERO {
+                self.known = self.pos;
+                self.ended = true;
+                self.head = 0;
+                return None;
+            }
+            self.pos += 1;
+            self.known = self.known.max(self.pos);
+            return Some(u);
+        }
+        let u = T::of_code(niji::text::Source::peek(self)?);
+        niji::text::Source::bump(self);
+        Some(u)
+    }
+
+    /// In the head, one loop over the text in place (read, terminator test, `stop`); past it the
+    /// scanner's windows.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    fn seek<S: niji::text::Stop<T>>(&mut self, stop: &mut S) -> Option<T> {
+        let mut i = self.pos;
+        while i < self.head {
+            // UNSAFE(slice) SAFETY: units `0..i` were read as not the terminator (`pos <= known`,
+            // and this loop read the rest).
+            #[allow(unsafe_code)]
+            let u = unsafe { read_unit(self.p, i) };
+            if u == T::ZERO {
+                self.known = i;
+                self.pos = i;
+                self.ended = true;
+                self.head = 0;
+                return None;
+            }
+            if stop.stop(u) {
+                self.known = self.known.max(i + 1);
+                self.pos = i;
+                return Some(u);
+            }
+            i += 1;
+        }
+        self.known = self.known.max(i);
+        self.pos = i;
+        loop {
+            let w = niji::text::Source::window(self);
+            let n = w.len();
+            if n == 0 {
+                // Past the head an empty window is the end.
+                return None;
+            }
+            if let Some(k) = stop.find_in(w) {
+                let u = w.get(k).copied();
+                self.pos += k;
+                return u;
+            }
+            self.pos += n;
+        }
+    }
+}
+
+impl<'a, T: Scanned> niji::text::Held for ZText<'a, T> {
+    #[inline]
+    fn known(&self) -> &[T] {
+        self.units(self.pos)
+    }
+
+    #[inline]
+    fn reveal(&mut self, _: niji::text::Reveal) -> usize {
+        let have = self.known;
+        self.learn(None);
+        self.known.saturating_sub(have)
+    }
+
+    #[inline]
+    fn ended(&self) -> bool {
+        self.ended
+    }
+
+    fn rest(&mut self) -> &[T] {
+        self.learn(Some(usize::MAX));
+        self.units(self.pos)
+    }
+}
+
 /// The wide text at `p` (`wchar_t` units), at most `n` units.
 ///
 /// # Safety
@@ -794,7 +1290,7 @@ pub unsafe fn wcsz_n<'a>(p: *const i32, n: usize) -> KResult<&'a [i32]> {
     // UNSAFE(slice): at most `n` units of wide C text under the caller's contract.
     #[allow(unsafe_code)]
     // SAFETY: the caller's contract.
-    unsafe { wide::<i32>(p, n) }
+    unsafe { wide(p, n) }
 }
 
 /// The wide text at `p`.
@@ -805,7 +1301,7 @@ pub unsafe fn wcsz_n<'a>(p: *const i32, n: usize) -> KResult<&'a [i32]> {
 #[allow(unsafe_code)]
 pub unsafe fn wcsz<'a>(p: *const i32) -> KResult<&'a [i32]> {
     // SAFETY: the caller's contract.
-    unsafe { wide::<i32>(p, usize::MAX) }
+    unsafe { wide(p, usize::MAX) }
 }
 
 /// `strstr`'s search (STRSTR-VEC): the first index where `needle` occurs in the string at `h`
@@ -917,7 +1413,7 @@ pub unsafe fn find_wcs(h: *const i32, needle: &[i32]) -> KResult<Option<usize>> 
 /// As for [`find_str`] in units `T`; `kernel` keeps `niji_machine_strpair`'s contract for `T`.
 // UNSAFE(slice): reading the haystack through its terminator via the scanner's answers.
 #[allow(unsafe_code)]
-unsafe fn find_z<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit>(
+unsafe fn find_z<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit + Scanned>(
     p: *const T,
     needle: &[T],
     kernel: extern "C" fn(*const T, usize, i32, i32) -> usize,
@@ -947,7 +1443,7 @@ unsafe fn find_z<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit>(
 // UNSAFE(slice): reading the haystack through its terminator via the scanner's answers.
 #[allow(unsafe_code)]
 #[inline(always)]
-unsafe fn find_known<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit>(
+unsafe fn find_known<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit + Scanned>(
     p: *const T,
     needle: &[T],
     kernel: extern "C" fn(*const T, usize, i32, i32) -> usize,
@@ -992,7 +1488,7 @@ pub unsafe fn find_str_after(h: *const i8, n: *const i8, m: usize, r: usize) -> 
 // UNSAFE(slice): reading the haystack through its terminator via the scanner's answers.
 #[allow(unsafe_code)]
 #[inline(always)]
-unsafe fn settle<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit>(
+unsafe fn settle<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit + Scanned>(
     p: *const T,
     needle: &[T],
     kernel: extern "C" fn(*const T, usize, i32, i32) -> usize,
@@ -1029,7 +1525,7 @@ unsafe fn settle<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit>(
 // UNSAFE(slice): reading the haystack through its terminator via the scanner's answers.
 #[allow(unsafe_code)]
 #[inline(never)]
-unsafe fn find_next<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit>(
+unsafe fn find_next<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit + Scanned>(
     p: *const T,
     needle: &[T],
     kernel: extern "C" fn(*const T, usize, i32, i32) -> usize,
@@ -1198,10 +1694,14 @@ unsafe fn word_diff<W: Copy + Into<u64>>(a: *const u8, b: *const u8, off: usize)
 /// Unit `from` at `p` is at or before the terminator of a readable string.
 // UNSAFE(slice): measuring the rest of the caller's string.
 #[allow(unsafe_code)]
-unsafe fn find_rest<T: Copy + PartialEq + Default + niji::bytes::Unit>(p: *const T, from: usize, needle: &[T]) -> KResult<Option<usize>> {
-    // UNSAFE(slice): the rest of the string becomes a slice.
-    // SAFETY: the function's contract.
-    let t = unsafe { wide::<T>(p.wrapping_add(from), usize::MAX) }?;
+unsafe fn find_rest<T: Copy + PartialEq + Default + niji::bytes::Unit + Scanned>(p: *const T, from: usize, needle: &[T]) -> KResult<Option<usize>> {
+    let rest = p.wrapping_add(from);
+    // UNSAFE(slice): the rest of the string measured by the C layer's scanner (TEXT-CURSOR).
+    // SAFETY: the function's contract: `rest` is a unit of the string or its terminator.
+    let n = unsafe { T::len_at(rest, usize::MAX) };
+    // UNSAFE(slice): the measured rest becomes a slice.
+    // SAFETY: `n` readable units at `rest`, not written during the call (the contract).
+    let t = unsafe { core::slice::from_raw_parts(rest, n) };
     Ok(niji::bytes::find_seq(t, needle, core::convert::identity).map(|k| from.saturating_add(k)))
 }
 
@@ -1218,7 +1718,7 @@ pub unsafe fn wcsz_mut<'a>(p: *mut i32) -> KResult<&'a mut [i32]> {
     // UNSAFE(slice): measuring or viewing C text under the caller's contract.
     #[allow(unsafe_code)]
     // SAFETY: the caller's contract.
-    let n = unsafe { scan(p.cast_const(), usize::MAX) };
+    let n = unsafe { wide_len(p.cast_const(), usize::MAX) };
     // UNSAFE(slice): the measured text becomes a mutable slice.
     #[allow(unsafe_code)]
     // SAFETY: `n` readable, writable units at `p`.
@@ -1231,14 +1731,14 @@ pub unsafe fn wcsz_mut<'a>(p: *mut i32) -> KResult<&'a mut [i32]> {
 /// `p` is NULL or points to readable units up to a zero unit or `limit` units.
 // UNSAFE(slice): the shared implementation of the readers above.
 #[allow(unsafe_code)]
-unsafe fn wide<'a, T: Copy + PartialEq + Default>(p: *const T, limit: usize) -> KResult<&'a [T]> {
+unsafe fn wide<'a>(p: *const i32, limit: usize) -> KResult<&'a [i32]> {
     if p.is_null() {
         return Err(Errno::EFAULT);
     }
     // UNSAFE(slice): measuring or viewing C text under the caller's contract.
     #[allow(unsafe_code)]
     // SAFETY: the caller's contract.
-    let n = unsafe { scan(p, limit) };
+    let n = unsafe { wide_len(p, limit) };
     // UNSAFE(slice): the measured text becomes a slice.
     #[allow(unsafe_code)]
     // SAFETY: `n` readable units at `p`, not written for the returned lifetime.
@@ -1960,6 +2460,19 @@ pub(crate) mod portable {
         scan_n(s, max, zeros).unwrap_or(max)
     }
 
+    /// Portable `niji_machine_wcsnlen` (TEXT-CURSOR): unit by unit, nothing read past the zero
+    /// unit.
+    pub(crate) fn niji_machine_wcsnlen(s: *const i32, max: usize) -> usize {
+        let mut n = 0usize;
+        // UNSAFE(slice) SAFETY: the scanner's contract (`strz::wide_len`): units up to a zero
+        // unit or `max` units are readable, and no zero unit was read before `n`.
+        #[allow(unsafe_code)]
+        while n < max && unsafe { s.wrapping_add(n).read() } != 0 {
+            n = n.saturating_add(1);
+        }
+        n
+    }
+
     /// Portable `niji_machine_rawmemchr`.
     pub(crate) fn niji_machine_rawmemchr(s: *const u8, c: i32) -> *const u8 {
         let k = splat(c);
@@ -2181,5 +2694,49 @@ mod tests {
             want.extend([0, 0, 0]);
             assert_eq!(got, want, "{text:?}");
         }
+    }
+
+    /// Grow `t` (over `n` units) to its end through `text::more`, checking each step.
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of a test buffer
+    fn grows_by_doubling<T: Scanned>(t: &mut ZText<'_, T>, n: usize, what: &str) {
+        use niji::text::Held;
+        let window = (4096 / size_of::<T>()).max(HEAD);
+        let mut steps = 0;
+        loop {
+            let before = t.known().len();
+            let learnt = niji::text::more(t);
+            let after = t.known().len();
+            assert_eq!(learnt, after > before, "{what}: more() says whether it learnt units");
+            if !learnt {
+                break;
+            }
+            steps += 1;
+            let want = before.saturating_mul(2).max(1);
+            assert!(after >= want.min(n), "{what}: {before} -> {after} known units, under double");
+            assert!(after < want + window, "{what}: {before} -> {after} known units, past double by more than one window");
+        }
+        assert!(t.ended() && t.known().len() == n, "{what}: the end, {} of {n} units known", t.known().len());
+        assert!(steps <= 64, "{what}: {steps} growths");
+    }
+
+    #[test]
+    // UNSAFE(slice): the cursors read C text; the test hands them zero-terminated buffers.
+    #[allow(unsafe_code)]
+    fn more_at_least_doubles_a_c_text_cursors_known_units() {
+        // Clauses: no spec clause (D-4.74 GROW: past the head, a C-text cursor's windows stop
+        // growing at 4096 bytes, yet each `text::more` at least doubles the known units, and runs
+        // past double by at most one window, so a head parse retried on a long run does linear
+        // work and reads about as far as it needs).
+        const N: usize = 100_000;
+        let mut wide = vec![i32::from(b'1'); N + 1];
+        wide[N] = 0;
+        // UNSAFE(slice) SAFETY: `wide` is zero-terminated and outlives the cursor.
+        let mut t = unsafe { wide_text(wide.as_ptr()) }.unwrap();
+        grows_by_doubling(&mut t, N, "wide");
+        let mut bytes = vec![b' '; N + 1];
+        bytes[N] = 0;
+        // UNSAFE(slice) SAFETY: `bytes` is NUL-terminated and outlives the cursor.
+        let mut t = unsafe { byte_text(bytes.as_ptr().cast()) }.unwrap();
+        grows_by_doubling(&mut t, N, "bytes");
     }
 }

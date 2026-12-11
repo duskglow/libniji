@@ -1,0 +1,6 @@
+# TEXT-CURSOR-7: the run rows of the tail-cost table catch cost that grows faster than linear (cargo xtask plants).
+decimal-rescan | crates/core/src/num/parse.rs | perl:s/(e10 \+= 1;\n\s+)truncated \|= d != 0;/${1}truncated = s.get(first + nd..=i).unwrap_or(&[]).iter().filter(|&&c| c.as_byte() != Some(b'0')).count() > 0;/ | cargo xtask so && cargo xtask waste-counts | msg:run row .strtod_digits.*faster than linear
+run-per-unit | xtask/src/waste.rs | lit:(long - short) / (RUN_LONG - RUN_SHORT) ==> (long - short) / RUN_LONG | cargo test -p xtask --bin xtask waste::tests::a_row_that_grows | msg:a_row_that_grows_is_red.*(FAILED|panicked)|panicked at
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# decimal-rescan: CAUGHT, caught by no test the log names
+# run-per-unit: CAUGHT, caught by xtask waste::tests::a_row_that_grows_is_red_and_one_within_the_slack_is_not

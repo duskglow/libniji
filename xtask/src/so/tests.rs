@@ -736,6 +736,35 @@ fn libc_so_rodata1_group_is_anchored_and_holds_the_build_tag() {
     assert!(rodata1_anchor_errors(&sec("00000000003e0000"), "", 65536).is_err_and(|e| e.contains("not defined")));
 }
 
+/// STATIC-ARCHIVE-NODEBUG (no spec clause: a size property of the static archive): `archive_debug_errors`
+/// names any `.debug_*` section of the archive's members, and `strip_archive_debug` leaves a real archive
+/// (a member built with `-g`) with none while keeping its symbols and `.text`.
+#[test]
+fn libc_a_members_carry_no_debug_sections() {
+    let row = |n: &str| format!("  [ 7] {n:<17} PROGBITS        0000000000000000 000100 000010 00      0   0  1\n");
+    assert_eq!(archive_debug_errors(&format!("{}{}", row(".text"), row(".symtab"))), Ok(()));
+    assert!(archive_debug_errors(&row(".debug_line")).is_err());
+    assert!(archive_debug_errors(&row(".debug_info")).is_err());
+    let dir = std::env::temp_dir().join(format!("niji-nodebug-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let (src, obj, ar) = (dir.join("m.c"), dir.join("m.o"), dir.join("libm.a"));
+    fs::write(&src, "int niji_nodebug_f(int x) { return x * 3 + 1; }\n").unwrap();
+    assert!(Command::new("cc").args(["-g", "-c"]).arg(&src).arg("-o").arg(&obj).status().unwrap().success());
+    assert!(Command::new("ar").arg("rcs").arg(&ar).arg(&obj).status().unwrap().success());
+    let secs = |p: &Path| String::from_utf8_lossy(&Command::new("readelf").arg("-SW").arg(p).output().unwrap().stdout).into_owned();
+    assert!(archive_debug_errors(&secs(&ar)).is_err(), "the test object must carry debug sections");
+    assert!(check_archive_nodebug(&ar).is_err());
+    strip_archive_debug(&ar).unwrap();
+    check_archive_nodebug(&ar).unwrap();
+    let after = secs(&ar);
+    assert_eq!(archive_debug_errors(&after), Ok(()));
+    assert!(after.contains(".text"));
+    let nm = Command::new("nm").arg(&ar).output().unwrap();
+    assert!(String::from_utf8_lossy(&nm.stdout).contains("niji_nodebug_f"));
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// VALGRIND-DBG-RODATA (D-X.150, GitHub issue #13; no spec clause: what valgrind's debug-file reader needs
 /// of a shared object): one `.rodata`, beside a start-up group named outside the `.rodata` prefix, passes;
 /// the group named `.rodata1` ahead of `.rodata` (the section pair that aborted valgrind with libc6-dbg),
