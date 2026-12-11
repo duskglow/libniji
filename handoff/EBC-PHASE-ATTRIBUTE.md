@@ -33,7 +33,15 @@ Branch `task/ebc-phase-attribute` (base next 3a05e4b2b). Head: see the hand-back
 - Per-entry reasons from the list's comments were not carried to the code (most were history); D-X.64,
   D-X.224, D-X.226 and git history keep them.
 
+## Measured (keke; base 3a05e4b2b, a clean copy, against head; startup-pair = judged pair)
+- Full profile (judged, coordinator #11213): .data1/.lbss hold the same 203 objects (diff empty); startup_instr_c
+  2090/2090, printf 60278/60278, setloc 55618/55618, wctype 56097/56097 (+0), kinstr -74 (noise); libc.a: 0 functions
+  differ, text 5269829 / data 137076 / bss 764659 in both (job ebc-phase-attribute-counts-full).
+- Fast profile (not judged): same 197 objects, but startup-pair WORSE: c +8, printf +38, setloc +7, wctype +8; 63
+  functions changed size. Explanation unproven: ThinLTO does not import a function that references a local global
+  with an explicit section (LLVM cannot rename it). Job ebc-phase-attribute-counts (stopped after fast by set -e).
+
 ## Next step
-Read the counts job (`ebc-phase-attribute-counts`): the `diff` of cluster members (base vs head) should be
-empty apart from section-name order, and startup-pair must not say WORSE. If a fault row moved, adjust
-the tier order in crates/kernel/src/phase.rs (ranks) rather than per-static.
+If fast-profile counts ever become judged: carry the phase in the symbol path for local statics instead of a section
+(own story; coordinator ruled it out of this branch). A zero-value check for data-declared statics needs section
+contents in xtask's Shdr.
