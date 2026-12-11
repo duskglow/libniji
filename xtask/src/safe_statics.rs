@@ -1,12 +1,14 @@
-//! `cargo xtask safe-statics`: every `safe static` in `crates/` names a real object (D-X.230).
+//! `cargo xtask safe-statics`: every `safe static` in the product sources names a real object (D-X.230).
 //!
 //! `safe` on an extern static tells the compiler that reading it is sound, so a read of it compiles in safe code.
 //! That holds only when the symbol is an object with storage of the declared type's size. A label, a `--defsym` or
 //! a linker-script symbol is an address with no object behind it (it may be unmapped, non-canonical or code): such
 //! a marker must be declared without `safe` and used only through `&raw const`, which is safe and reads nothing.
 //!
-//! The check reads every `safe static NAME: TYPE;` declaration (its `#[link_name]` if any), sizes `TYPE` from a
-//! table ([`size_of`]; an unknown type is an error, never a skip) and requires, from the symbol tables
+//! The check reads every `safe static NAME: TYPE;` declaration in the product sources, the `crates/` Rust files the
+//! product cache key covers ([`crate::so_cache::in_key`]; the crates' `tests/` directories and `target/` are no
+//! product source and are not read). It takes the symbol from the `#[link_name]` if any, sizes `TYPE` from a table
+//! ([`size_of`]; an unknown type is an error, never a skip) and requires, from the symbol tables
 //! (`readelf -sW`), that the name is defined at least once and that every definition is an `OBJECT` (not `ABS`)
 //! of exactly that size. Two readers: `cargo xtask static` compiles the csys sources that name a declared symbol
 //! and the build tag object (no product needed); `cargo xtask so` checks the built `libc.a`, `libc.so.6` and
@@ -292,8 +294,9 @@ mod tests {
         assert!(decls_in("f.rs", "    pub safe static x:\n        u8;\n").is_err(), "a split declaration is refused");
     }
 
-    /// no spec clause (tooling): the tree walk reads only product cache key inputs, so a declaration in a `tests`
-    /// or `target` directory is not seen (a read there would keep `cargo xtask so` from storing its cache entry).
+    /// no spec clause (tooling): the tree walk opens only product cache key inputs (a read outside the key keeps
+    /// `cargo xtask so` from storing its cache entry). Crate `a` is no product crate, so its `tests/`, `src/tests/`
+    /// and `target/` files are outside the key; each holds invalid UTF-8, so reading one makes `decls` fail.
     #[test]
     fn declarations_outside_the_product_cache_key_are_not_read() {
         let root = std::env::temp_dir().join(format!("xtask-safe-statics-{}", std::process::id()));
@@ -302,11 +305,15 @@ mod tests {
         for rel in ["crates/a/src/lib.rs", "crates/a/tests/t.rs", "crates/a/src/tests/m.rs", "crates/a/target/g.rs"] {
             let p = root.join(rel);
             fs::create_dir_all(p.parent().unwrap()).unwrap();
-            fs::write(&p, decl).unwrap();
+            let mut text = decl.as_bytes().to_vec();
+            if rel != "crates/a/src/lib.rs" {
+                text.push(0xff);
+            }
+            fs::write(&p, text).unwrap();
         }
         let got = decls(&root);
         let _ = fs::remove_dir_all(&root);
-        let at: Vec<String> = got.expect("reads").into_iter().map(|d| d.at).collect();
+        let at: Vec<String> = got.expect("a file outside the key was read").into_iter().map(|d| d.at).collect();
         assert_eq!(at, vec!["crates/a/src/lib.rs:2".to_string()]);
     }
 
