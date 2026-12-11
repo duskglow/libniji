@@ -54,10 +54,10 @@ pub(crate) fn configurations(root: &Path, package: &str) -> Vec<Vec<String>> {
     let builds = [&crate::so::LIBC_BUILD, &crate::so::LIBM_BUILD, &crate::so::LIBRESOLV_BUILD, &crate::so::LD_BUILD, &crate::so::LDCONFIG_BUILD, &crate::so::LOCALEDEF_BUILD];
     for b in builds {
         let text = std::fs::read_to_string(root.join(b.manifest)).unwrap_or_default();
-        if let Some(args) = dependency_features(&text, package) {
-            if !out.contains(&args) {
-                out.push(args);
-            }
+        if let Some(args) = dependency_features(&text, package)
+            && !out.contains(&args)
+        {
+            out.push(args);
         }
     }
     out
@@ -203,10 +203,8 @@ pub(crate) fn records(root: &Path, lint: &Lint) -> Result<(Vec<Record>, bool), S
     // One file per key, so a change undone finds its result again.
     let store = root.join(STORE).join(format!("{name}.{}.result", &key[..16]));
     let cached = std::env::var("NIJI_SITE_LINT_CACHE").map_or(true, |v| v != "0") && std::env::var_os("NIJI_TRAIN").is_none();
-    if cached {
-        if let Some(lines) = read_store(&store, &key) {
-            return lines.iter().map(|l| from_line(l).ok_or_else(|| format!("{}: a bad line: {l}", store.display()))).collect::<Result<Vec<_>, _>>().map(|r| (r, true));
-        }
+    if cached && let Some(lines) = read_store(&store, &key) {
+        return lines.iter().map(|l| from_line(l).ok_or_else(|| format!("{}: a bad line: {l}", store.display()))).collect::<Result<Vec<_>, _>>().map(|r| (r, true));
     }
     let build = root.join(STORE).join(format!("build-{}", &lint_key[..16]));
     // Builds of an older lint: their kept warnings are the old lint's.

@@ -1,0 +1,8 @@
+id = "D-X.247"
+section = "x"
+status = "active"
+story = "DYLINT-MEASURE-SITES"
+date = "2026-12-11"
+body = '''
+**measure-sites finds the reader uses by name resolution: a dylint lint run in every product configuration, not a text scan** (DYLINT-MEASURE-SITES; decided locally, tooling only, no product code). `tools/lints/measure_sites` (nightly-2026-10-01, cargo-dylint 6.5.0) records each path expression or method call of `niji-boundary` that resolves to a reader (`strz`, `strz_opt`, `strz_mut*`, `wcsz*`, `strz::len`, `TextAt::text_at`), with its innermost `fn` and `extern "C" fn`; `xtask/src/site_lint.rs` runs it in the default configuration and each product manifest's (`runtime`, `libm`, `libresolv`, `ld`, `localedef`) and takes the union. On the PRECHECK-WASTE-CHECKS-2 tree it equals measure-sites.tsv except the 15 macro-body rows the text scan recorded as `?`, which become 30 rows, one per generated function (reasons carried); the 5 start-up rows are found (4 only in `runtime`, `env_value_text` only in `libm`). Exempt by construction: code no configuration compiles and the arm of a `cfg!(..)` that is false in the run (the text scan exempted only test and self-test conditions; a reader under another never-true condition is now exempt, as it never runs). The result is stored under a key over the crate's own inputs (a change elsewhere cannot name a boundary reader without changing boundary). The text scanner (function finder, call matcher) is retired; `production`/`mask` stay for engine_lint.rs.
+'''
