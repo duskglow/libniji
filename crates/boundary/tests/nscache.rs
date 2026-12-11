@@ -3,7 +3,7 @@
 //! `selftest`; the code accepts no other location outside the products' `/dev/shm/`, so these
 //! tests never touch a user's real region): sharing, squatting and corruption fall back without a
 //! wrong answer and without modifying the file. The end-to-end requirements (file changes, the
-//! rate limit, credentials, TTLs, ...) are `crates/core/tests/nscache_products.rs`.
+//! rate limit, credentials, TTLs, ...) are `crates/products/tests/system/nscache_products.rs`.
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
 

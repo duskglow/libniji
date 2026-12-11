@@ -46,6 +46,7 @@ members = [
     "crates/locale",
     "crates/charmaps",
     "crates/collate-root",
+    "crates/products",
     "xtask",
 ]
 # Product crate: a separate build (needs the phase-4 entry point, allocator and panic handler).
@@ -68,6 +69,7 @@ default-members = [
     "crates/locale",
     "crates/charmaps",
     "crates/collate-root",
+    "crates/products",
     "xtask",
 ]
 
