@@ -2585,6 +2585,8 @@ fn wide_functions_never_read_past_the_page_holding_the_terminator() {
             assert_eq!(s::wcschrnul(p, x[0]).cast_const(), end, "{what}: wcschrnul");
             assert_eq!((s::wcscmp(p, p), s::wcscasecmp(p, p), s::wcscoll(p, p)), (0, 0, 0), "{what}: compares");
             assert_eq!(s::wcsspn(p, digits.as_ptr()), len, "{what}: wcsspn");
+            assert_eq!(s::wcsspn(p, p), len, "{what}: wcsspn, the set read in place up to its terminator");
+            assert!(s::wcspbrk(x.as_ptr(), p).is_null(), "{what}: wcspbrk, the set read in place up to its terminator");
             assert_eq!(s::wcscspn(p, x.as_ptr()), len, "{what}: wcscspn");
             assert!(s::wcspbrk(p, x.as_ptr()).is_null(), "{what}: wcspbrk");
             let mut e = core::ptr::null_mut();

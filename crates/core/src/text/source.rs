@@ -34,6 +34,22 @@ pub trait Source {
     /// The units taken since the start.
     fn taken(&self) -> usize;
 
+    /// Take the next unit and return it; `None` at the end.
+    #[inline(always)]
+    fn step(&mut self) -> Option<Self::Unit> {
+        let u = Self::Unit::of_code(self.peek()?);
+        self.bump();
+        Some(u)
+    }
+
+    /// The units from the position that the source reads one at a time before it may lend a
+    /// window: engines stepping two sources go unit by unit that far without asking for one.
+    /// 0: windows from here; `usize::MAX` (this default): it never lends one.
+    #[inline(always)]
+    fn unlent(&self) -> usize {
+        usize::MAX
+    }
+
     /// Bulk hook: the units after the position that the source holds now, none of them the end,
     /// reading on first when it holds none. Empty at the end, and wherever the source lends no
     /// window (always for this default; a C-text cursor's head): the engines then go unit by
@@ -200,6 +216,11 @@ impl<T: Unit> Source for Known<'_, T> {
     fn take(&mut self, n: usize) {
         self.i = self.i.saturating_add(n).min(self.s.len());
     }
+
+    #[inline(always)]
+    fn unlent(&self) -> usize {
+        0
+    }
 }
 
 impl<T: Unit> Held for Known<'_, T> {
@@ -272,9 +293,44 @@ pub enum End {
 
 /// The order of two texts unit by unit after `fold` (identity for `wcscmp`, the lower-case
 /// mapping for `wcscasecmp`), the end ordering as `end` says. Reads both texts only up to the
-/// first deciding difference (or both terminators).
+/// first deciding difference (or both terminators). While either source reads unit by unit
+/// ([`Source::unlent`]) both are stepped together; the window loop is out of line.
 #[inline(always)]
 pub fn compare<A, B>(a: &mut A, b: &mut B, end: End, fold: impl Fn(A::Unit) -> A::Unit) -> Ordering
+where
+    A: Source + ?Sized,
+    B: Source<Unit = A::Unit> + ?Sized,
+{
+    let mut k = a.unlent().min(b.unlent());
+    while k > 0 {
+        match (a.step(), b.step()) {
+            (Some(u), Some(v)) => {
+                let (u, v) = (fold(u), fold(v));
+                if u != v {
+                    return u.cmp(&v);
+                }
+            }
+            (u, v) => return at_end(u, v, end, &fold),
+        }
+        k = k.wrapping_sub(1);
+    }
+    compare_windows(a, b, end, &fold)
+}
+
+/// How [`compare`] orders when at least one side is at its end (`None`).
+#[inline(always)]
+fn at_end<T: Unit>(u: Option<T>, v: Option<T>, end: End, fold: &impl Fn(T) -> T) -> Ordering {
+    match (u, v) {
+        (Some(u), Some(v)) => fold(u).cmp(&fold(v)),
+        (None, None) => Ordering::Equal,
+        (None, Some(v)) => if end == End::Zero { fold(T::ZERO).cmp(&fold(v)) } else { Ordering::Less },
+        (Some(u), None) => if end == End::Zero { fold(u).cmp(&fold(T::ZERO)) } else { Ordering::Greater },
+    }
+}
+
+/// [`compare`] past the units read one at a time: windows compared in bulk.
+#[inline(never)]
+fn compare_windows<A, B>(a: &mut A, b: &mut B, end: End, fold: &impl Fn(A::Unit) -> A::Unit) -> Ordering
 where
     A: Source + ?Sized,
     B: Source<Unit = A::Unit> + ?Sized,

@@ -1180,6 +1180,34 @@ impl<'a, T: Scanned> niji::text::Source for ZText<'a, T> {
         self.pos = self.pos.saturating_add(n).min(self.known);
     }
 
+    #[inline(always)]
+    fn unlent(&self) -> usize {
+        self.head.saturating_sub(self.pos)
+    }
+
+    /// In the head, one unit read in place.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    fn step(&mut self) -> Option<T> {
+        if self.pos < self.head {
+            // UNSAFE(slice) SAFETY: units `0..pos` were read as not the terminator (`pos <= known`).
+            #[allow(unsafe_code)]
+            let u = unsafe { read_unit(self.p, self.pos) };
+            if u == T::ZERO {
+                self.known = self.pos;
+                self.ended = true;
+                self.head = 0;
+                return None;
+            }
+            self.pos += 1;
+            self.known = self.known.max(self.pos);
+            return Some(u);
+        }
+        let u = T::of_code(niji::text::Source::peek(self)?);
+        niji::text::Source::bump(self);
+        Some(u)
+    }
+
     /// In the head, one loop over the text in place (read, terminator test, `stop`); past it the
     /// scanner's windows.
     #[inline(always)]
