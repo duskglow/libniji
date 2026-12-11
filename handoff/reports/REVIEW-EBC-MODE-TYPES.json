@@ -2,7 +2,7 @@
   "task": "REVIEW-EBC-MODE-TYPES",
   "result": "COMPLETE: EBC-MODE-TYPES is not a rabbit hole: leg 1's measured gain (locked ops 4->0, 125.0->103.5 ns) is in runs.impact but the tripwire drops it; the 5th story is a merge-only conflict continuation; continue: release -5 merge-only (S) with a recount, review leg 1 once",
   "branch": "task/review-ebc-mode-types",
-  "head": null,
+  "head": "2de2eb611",
   "jobs": [],
   "rulings": [
     {"item": "Tripwire gains: #10281 drops the gains of a stacked-on member even when its commits are ancestors of the landed head (leg 1's 5 measured gains are invisible)", "recommendation": "count a stacked ancestor's gains when its head is a git ancestor of the landed member; keep #10281's exclusion for restacked or replaced branches"},
