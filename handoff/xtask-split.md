@@ -180,7 +180,8 @@ so/tests.rs. Survive check over 59b503115, cbf639a09, 08205663f, 4d4262037, b3e7
 ## Jobs (mei, role s4, on the head after 6787af071)
 
 - `xtask-split-5-gate2` (direct gate, base origin/next) and `xtask-split-5-plants2` (`handoff/XTASK-SPLIT-5-plants.txt`:
-  the split's 13, `libc-so-part-plan` on so/libc_so.rs and `archive-nodebug-part` on so/checks.rs): see the report.
+  the split's 13, `libc-so-part-plan` on so/libc_so.rs and `archive-nodebug-part` on so/checks.rs), on bae54115b:
+  gate rc 0, 26 steps ok (FULL is the train's; 5 near-edge WARNs, none failing); plants 15 of 15 CAUGHT.
 - SUPERSEDED: `xtask-split-5-plants` (14 of 14 CAUGHT on a90a19fef) and `xtask-split-5-gate` (stopped on a90a19fef:
   next moved on so.rs, coordinator #11048).
 - SUPERSEDED: `xtask-split-4-gate3` (green on 4d4262037, rc 0) and `xtask-split-4-plants3` (13 of 13 CAUGHT): the head
