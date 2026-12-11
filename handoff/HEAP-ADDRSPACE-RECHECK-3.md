@@ -13,7 +13,14 @@ changed no code). Build role keke `~/w/n4` (Zen 1). Scratch on keke: `~/work/HEA
 - Plants file renamed to `handoff/HEAP-ADDRSPACE-RECHECK-3-plants.txt`; the no-spill patterns now match the `&& let`
   line, and a 7th plant (`spill-at-start-up`) forces the gate open and must break WINDOW-BIN-BYTES (release).
   First run (-plants) caught no-spill and no-spill-products, then stopped: the full-profile baseline build exceeded
-  `--timeout 900`. Rerun with 2400 s: job -plants2 (see the report for its verdicts).
+  `--timeout 900`. Rerun with 2400 s (-plants2) caught both again; stopped by me at the refresh (the code it tests
+  is to be redesigned, and it held the role busy). Both superseded: plants run again on the fixed head.
+
+## Leg 2 (refresh) starts here
+
+Role n4 holds the code of 1065788ff with release products (`target/niji`) and the pair's bench binaries
+(`target/niji/bench/pair/{base,head}-pad0x0/cbench_startup`). No job of this story runs. Valid on 1065788ff but
+NOT proof for a changed head: -lint0, -gate, -counts, -startup2 (rerun all on the fixed head, one at a time).
 
 ## Measured (keke, head vs the merge base 0fff1f95a)
 
