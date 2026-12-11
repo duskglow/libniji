@@ -1,6 +1,6 @@
 # PERF-WIDE-CURSOR handoff (leg 2, final)
 
-Branch `task/perf-wide-cursor`, code head eb3384cd6 (on next c2f4fa143). Role mei:~/w/s1 (Skylake-SP: plants under
+Branch `task/perf-wide-cursor`, code head 17989f56e (on next c2f4fa143). Role mei:~/w/s1 (Skylake-SP: plants under
 /mnt/zram). Tools: mei ~/work/PERF-WIDE-CURSOR (`iter.sh`/`counts.sh`; `cmp.py base it2` compares the counters
 tsv row by row; `base/` next's counters, `it1/` leg 1's reverted try, `it2/` this head's code).
 
@@ -8,14 +8,18 @@ tsv row by row; `base/` next's counters, `it1/` leg 1's reverted try, `it2/` thi
 
 - d1896438a (leg 1): `text::compare` tests `unlent()` before each pair and compares the first pair before the loop;
   `Locale::compare_wide` `#[inline]`. Tail limits of wcschr, wcsspn, wcscmp_diff0, wcscoll_C_diff0 set to 0.
-- eb3384cd6 (leg 2): wcsstr/wcswcs read their needle through the cursor: `ZText::whole` (HEAD + 1 units in place,
-  then the scanner once), reader `strz::wcsz_short` (a `wcsz` reader in xtask waste.rs READERS, so the
-  measure-sites check still sees it; both measure-sites rows got a written reason). New test
+- eb3384cd6 + 17989f56e (leg 2): wcsstr/wcswcs read their needle through the cursor: `wide_text(n)` then
+  `ZText::whole` (HEAD + 1 units in place, then the scanner once). `whole` is a `wcsz` reader in xtask waste.rs
+  READERS, so the measure-sites check still sees the whole-measure (both rows got a written reason). The first
+  form, a reader `strz::wcsz_short`, was red in the hand-back check on the merge with next: next's one-engine lint
+  (EBC-ONE-ENGINE-LINT) reads `*_short` as a tier-named second path; 17989f56e removes it (same inlined read). New test
   `wcsstr_reads_the_needle_no_further_than_its_terminator_at_a_page_end` (needle 0..=40 units, terminator the
   last mapped unit; found, not found, all but the last unit found). Records: D-4.76 (amends D-4.74), SR-91.
-- Plants (plants-3): 2 of 2 CAUGHT (compare-first-pair, needle-whole-rest), handoff/PERF-WIDE-CURSOR-plants.txt.
+- Plants (plants-3 on eb3384cd6): 2 of 2 CAUGHT (compare-first-pair, needle-whole-rest),
+  handoff/PERF-WIDE-CURSOR-plants.txt; plants-4 repeats them on 17989f56e (results in
+  mei:/mnt/zram/claude/PERF-WIDE-CURSOR/plants-4/results.txt).
 
-## Numbers (mei, static libc.a; base = next c2f4fa143; it2 = this code)
+## Numbers (mei, static libc.a; base = next c2f4fa143; it2 = eb3384cd6, the same read; counts3 = final head)
 
     row                    base     after    bar      glibc
     wcscmp_diff0 (tail)    78/78    31/31    <= 59    29
@@ -44,6 +48,14 @@ retry). Leg 1 added one sentence on compare to the D-4.74 record body (a descrip
   haystack search (`strz::find_wcs`), not the needle: a separate story if wanted.
 - ngettext_found +3.5% on untouched code: confirm noise or layout from the counts job (see hand-back).
 
+## Jobs (mei)
+
+Final head 17989f56e: `perf-wide-cursor-gate3`, `perf-wide-cursor-plants4`, `perf-wide-cursor-counts3` (counts3 waits
+for gate3 to end: both write target/niji). On eb3384cd6: gate2 rc 0 (30 suites, 11822 passed, 0 failed),
+plants3 2/2 CAUGHT, it2 rc 0. SUPERSEDED: counts (rc 1: gate2 rebuilt target/niji while it linked), counts2
+(killed: head changed), leg 1's gate and plants2 (killed while queued: head changed).
+
 ## Exact next step
 
-None for this story beyond the hand-back jobs (gate2, plants3, counts2).
+Check counts3 against `base/` (`python3 -I cmp.py base <dir>` after copying target/niji/bench/counters-*.tsv): the
+bars above, and ngettext_found back near 652 (else a layout note).
