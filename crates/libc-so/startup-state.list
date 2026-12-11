@@ -151,7 +151,9 @@ niji_legacy::time_compat::GENERATION
 niji_boundary::sys::TSC_STATE
 symbol __daylight  # C: __daylight, daylight
 symbol __timezone  # C: __timezone, timezone
-# setenv's environment table (the first setenv builds it).
+# setenv's environment table (the first setenv builds it) and the environment lock (setenv, and the TZ read of
+# the first localtime_r and mktime, take it).
+niji_boundary::process::ENV_LOCK
 niji_boundary::process::TABLE_ON
 niji_boundary::process::ENV_OWNED
 niji_boundary::process::ENV_CAP

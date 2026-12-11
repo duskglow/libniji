@@ -49,10 +49,4 @@ Raising the bin's page count; declaring strcmp_rescans into `.data1`; the `.bss`
 
 ## Exact next step
 
-Write the D-X.235 record (section below); read gate5, plants3, counts3 (counts3 waits for gate5); fix what the gate or plants name; record the counts' after-numbers here and in the report.
-
-## Decision record still to write (handback-check: the table is train-generated)
-
-On keke after the jobs: `cargo xtask records new decision D-X.235`, with this text (from the reverted row):
-
-| D-X.235 | **A `fork` child resets only the subsystems the parent used, so their state needs no start-up page** (STATIC-DATA-BIN-ROOM-2, 2026-12-11; ruling #10721). Every `child_reset` step but the always-run ones (the thread's own descriptor, the streams, the name-service cache, `__libc_single_threaded`) sits behind a `fork::USED` bit (D-18.8): a subsystem's lock is a `fork::ResetLock`, whose `lock` sets the bit, or its first-use path calls `fork::mark_used` (thread creation, `openlog`/`syslog`/`closelog`, `getaddrinfo_a`, makecontext). The pillar's own words, `fork::USED` and `fork::FIRST` (12 bytes, read by every fork), stay on a start-up page; the lock words are read only by `lock_all` (threads present), and `time_compat::LOCK` joined the first-call cluster (`localtime`), so the rest of the fork tier (timer, mqueue, aio, gai, spawn, stacks, thread caches, syslog, env and setxid locks) left `startup-state.list` for ordinary `.bss`. Enforced by `fork::tests::every_reset_is_gated` (an ungated step, or a gating bit nothing sets, fails). Why: the fork tier filled the static start-up bin with state no start writes; a child of a process that used none of these subsystems reads none of it. Numbers: handoff/STATIC-DATA-BIN-ROOM-2.md. |
+Done in STATIC-DATA-BIN-ROOM-3 (record D-X.235 written; final jobs on its head): handoff/STATIC-DATA-BIN-ROOM-3.md.
