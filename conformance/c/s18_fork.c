@@ -92,7 +92,8 @@ static int sleeping(pid_t pid)
 static int fork_child_keeps_stream_locks(void)
 {
     held = fopen("/dev/null", "w");
-    if (held == NULL || fputc('a', held) != 'a' || fflush(held) != 0)
+    /* Unbuffered: every fputc takes the general path, which locks unless the mode is alone. */
+    if (held == NULL || setvbuf(held, NULL, _IONBF, 0) != 0 || fputc('a', held) != 'a')
         return 40;
     int ready[2];
     if (pipe(locked_pipe) != 0 || pipe(release_pipe) != 0 || pipe(ready) != 0)
