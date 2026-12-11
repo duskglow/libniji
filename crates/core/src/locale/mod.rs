@@ -418,7 +418,8 @@ impl Locale {
     ///
     /// By code point the texts are read only up to the first difference (slice order: a proper
     /// prefix first; TEXT-CURSOR); collation rules weigh the whole texts, so they are read to
-    /// their ends first.
+    /// their ends first. Inline, so the code-point compare runs in the caller's frame.
+    #[inline]
     pub fn compare_wide(&self, a: &mut impl Held<Unit = i32>, b: &mut impl Held<Unit = i32>) -> core::cmp::Ordering {
         match &self.collation {
             Collation::CodePoint => source::compare(a, b, source::End::First, |u| u),

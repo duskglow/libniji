@@ -1,0 +1,2 @@
+# PERF-WIDE-CURSOR: compare's first pair peeled and its unit loop guarded per pair (cargo xtask plants).
+compare-first-pair | crates/core/src/text/source.rs | lit:            if u != v { Some(u.cmp(&v)) } else { None } ==>             if u != v { Some(v.cmp(&u)) } else { None } | cargo test -p niji --lib text::source::tests::engines_give_the_slice_answers_at_every_window_split | msg:cmp
