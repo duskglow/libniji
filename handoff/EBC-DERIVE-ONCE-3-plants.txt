@@ -1,12 +1,12 @@
 # EBC-DERIVE-ONCE-3 plants: the token-aware memo-sites scan (use trees and test modules skipped, a once named by
 # its struct-literal field, a closed body ends its part, groups balance, raw-item paths, unread files reported) and
 # the inherited memo-sites plants, which now run through the new scan on the real tree.
-use-tree-skipped | xtask/src/memos.rs | lit:matches!(head(&s, &toks, top.start, k), Head::Use | Head::TestMod) ==> matches!(head(&s, &toks, top.start, k), Head::TestMod) | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+use-tree-skipped | xtask/src/memos.rs | perl:s/Head::Use \| Head::TestMod\)\)/Head::TestMod))/ | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
 attrs-read | xtask/src/memos.rs | lit:    while punct(k, b'#') { ==>     while false && punct(k, b'#') { | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
-field-names-once | xtask/src/memos.rs | lit:Head::Let(n) | Head::Static(n) | Head::Field(n) | Head::Type("type", n) => n, ==> Head::Let(n) | Head::Static(n) | Head::Type("type", n) => n, | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+field-names-once | xtask/src/memos.rs | perl:s/ \| Head::Field\(n\)// | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
 closed-body-ends-part | xtask/src/memos.rs | lit:                        finish(up, k, &mut found); ==>                         let _ = up; | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
 groups-match | xtask/src/memos.rs | lit:.filter(|f| f.open == want && !stack.is_empty()) ==> .filter(|_| !stack.is_empty()) | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
-raw-item-bare-cat | xtask/src/memos.rs | lit:matches!(path[..i], [] | ["file"] ==> matches!(path[..i], ["file"] | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+raw-item-bare-cat | xtask/src/memos.rs | perl:s/\[\] \| \[\"file\"\]/[\"file\"]/ | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
 unread-file-reported | xtask/src/memos.rs | lit:            Err(e) => bad.push(e), ==>             Err(_) => {} | cargo test -p xtask --bins -- memos::tests | msg:an_unread_file_is_a_problem.*FAILED|panicked
 new-memo-type | crates/boundary/src/posix/s08_numeric.rs | lit:fn wthousands(l: &niji::locale::Locale) -> ([i32; 1], usize) { ==> fn wthousands(l: &niji::locale::Locale) -> ([i32; 1], usize) { struct DigitMemo; let _ = DigitMemo; | cargo xtask memo-sites | msg:new type `DigitMemo` outside a record module
 new-memo-static | crates/core/src/time/parse.rs | lit:fn small(v: i64) -> Option<i32> { ==> static NAMES_CACHE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0); fn small(v: i64) -> Option<i32> { | cargo xtask memo-sites | msg:new static `NAMES_CACHE` outside a record module
