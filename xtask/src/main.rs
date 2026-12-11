@@ -78,6 +78,7 @@ mod benchstage;
 mod sha256;
 mod float_casts;
 mod memos;
+mod rustlex;
 mod forkalloc;
 mod fs_order;
 mod benchrows;

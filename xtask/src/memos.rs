@@ -1,17 +1,19 @@
-//! `memo-sites` (static; EFFICIENT-BY-CONSTRUCTION pillar 3 "derive once"): a fact derived from
-//! stable inputs is a field of the record built once (the locale's [`facts`], the CPU's start-up decision), not a
-//! memo added beside a call. A branch that adds one outside a record module fails unless [`LIST`] has its row.
+//! `memo-sites` (static; EFFICIENT-BY-CONSTRUCTION pillar 3 "derive once"): a fact derived from stable inputs is a
+//! field of the record built once (the locale's [`facts`], the CPU's start-up decision), not a memo added beside a
+//! call. A branch that adds one outside a record module fails unless [`LIST`] has its row.
 //!
-//! What counts, in the library crates' `src/` (not the tool crates [`TOOLS`], not `#[cfg(test)]` modules, not
-//! comments):
+//! The source is read as Rust tokens ([`crate::rustlex`]), so comments and literals hold no instance, and as parts:
+//! the items, statements and fields of a body, ended by `;`, `,` or a closed body. A group in `()`, `[]` or `<>` is
+//! part of the part it sits in. What counts, in the library crates' `src/` (not the tool crates [`TOOLS`], not a
+//! `#[cfg(test)]` module, not a `use` item):
 //! - `type`: a `struct`, `enum`, `union` or `type` whose name ends in `Memo` or `Cache`;
 //! - `static`: a `static` whose name has a `MEMO`, `MEMOS`, `CACHE`, `CACHED` or `CACHES` word (`_`-separated);
-//! - `once`: a use of `OnceLock`, `OnceCell`, `LazyLock` or `LazyCell` (imports aside), named by the field, `let`
-//!   or `static` it declares (`-` when the line declares none);
+//! - `once`: a part that names `OnceLock`, `OnceCell`, `LazyLock` or `LazyCell`, named by the field, `let`, `static`
+//!   or `type` it declares (`-` when it declares none);
 //! - `raw-item`: a raw locale item read (`.item(Cat::`, `.string(Cat::`, `.item_parsed(`, `.langinfo(`,
-//!   `.langinfo_string(`) outside
-//!   the locale module: the category views and C interfaces that read items rather than derive facts. The other
-//!   crates cannot compile such a read (`Locale::item` is `pub(crate)`); this keeps the `niji` crate honest too.
+//!   `.langinfo_string(`) outside the locale module: the category views and C interfaces that read items rather
+//!   than derive facts. The other crates cannot compile such a read (`Locale::item` is `pub(crate)`); this keeps
+//!   the `niji` crate honest too.
 //!
 //! The record modules ([`RECORDS`]) are exempt. [`LIST`] has one line per instance:
 //! `file<TAB>kind<TAB>name<TAB>reason`, matched as a multiset on file, kind and name (a moved line keeps its row; a
@@ -21,6 +23,8 @@
 //!
 //! [`facts`]: ../../crates/core/src/locale/facts.rs
 
+use crate::policy::rust_files;
+use crate::rustlex::{close_of, lex, Kind, Tok};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -30,152 +34,173 @@ pub(crate) const LIST: &str = "bench/waste/memo-sites.tsv";
 const RECORDS: &[&str] = &["crates/core/src/locale/", "crates/boundary/src/cpu.rs"];
 /// Crates whose code never ships in a product.
 const TOOLS: &[&str] = &["crates/mathtools/", "crates/spectest/"];
+/// The once types.
+const ONCE: &[&str] = &["OnceLock", "OnceCell", "LazyLock", "LazyCell"];
 
 /// One instance: file, kind, name.
 type Key = (String, &'static str, String);
 
-/// The code part of `line` (no `//` comment; string contents kept, which is harmless for these words).
-fn code(line: &str) -> &str {
-    let t = line.trim_start();
-    if t.starts_with("//") || t.starts_with("*") || t.starts_with("/*") {
-        return "";
-    }
-    line.find("//").map_or(line, |i| &line[..i])
+/// What a part declares, read from its first tokens (attributes and visibility skipped).
+#[derive(Debug, PartialEq)]
+enum Head<'a> {
+    Use,
+    /// A `mod` under `#[cfg(test)]`: what it holds does not ship.
+    TestMod,
+    /// `struct`, `enum`, `union` or `type`, and the name.
+    Type(&'a str, &'a str),
+    Static(&'a str),
+    Let(&'a str),
+    /// `name:` (a field of a struct or of a struct literal).
+    Field(&'a str),
+    Other,
 }
 
-fn ident_at(s: &str) -> &str {
-    let end = s.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(s.len());
-    &s[..end]
+/// The head of the part `toks[from..to]` of the comment-blanked source `s`.
+fn head<'a>(s: &'a str, toks: &[Tok], from: usize, to: usize) -> Head<'a> {
+    let text = |k: usize| toks[..to].get(k).map_or("", |t| &s[t.start..t.end]);
+    let ident = |k: usize| toks[..to].get(k).filter(|t| t.kind == Kind::Ident).map(|t| &s[t.start..t.end]);
+    let punct = |k: usize, c: u8| toks[..to].get(k).is_some_and(|t| t.kind == Kind::Punct(c));
+    let mut k = from;
+    let mut test = false;
+    while punct(k, b'#') {
+        let open = if punct(k + 1, b'!') { k + 2 } else { k + 1 };
+        let Some(end) = close_of(toks, open).filter(|_| punct(open, b'[')) else { return Head::Other };
+        test |= (open + 1..end - 1).map(text).eq(["cfg", "(", "test", ")"]);
+        k = end;
+    }
+    if ident(k) == Some("pub") {
+        k += 1;
+        if punct(k, b'(') {
+            k = close_of(toks, k).unwrap_or(to);
+        }
+    }
+    let name = |k: usize| ident(k + 1).filter(|&w| w != "mut").or_else(|| ident(k + 2).filter(|_| ident(k + 1) == Some("mut")));
+    match ident(k) {
+        Some("use") => Head::Use,
+        Some("mod") if test => Head::TestMod,
+        Some(w @ ("struct" | "enum" | "union" | "type")) => name(k).map_or(Head::Other, |n| Head::Type(w, n)),
+        Some("static") => name(k).map_or(Head::Other, Head::Static),
+        Some("let") => name(k).map_or(Head::Other, Head::Let),
+        Some(n) if punct(k + 1, b':') && !punct(k + 2, b':') => Head::Field(n),
+        _ => Head::Other,
+    }
 }
 
-/// The name after one of `words` (each followed by a space) at the start of `c` after visibility.
-fn item_name<'a>(c: &'a str, words: &[&str]) -> Option<&'a str> {
-    let mut t = c.trim_start();
-    if let Some(r) = t.strip_prefix("pub") {
-        t = r.trim_start();
-        if t.starts_with('(') {
-            t = t.get(t.find(')')? + 1..)?.trim_start();
-        }
-    }
-    for w in words {
-        if let Some(r) = t.strip_prefix(w).filter(|r| r.starts_with(' ')) {
-            let r = r.trim_start();
-            let r = r.strip_prefix("mut ").unwrap_or(r).trim_start();
-            return Some(ident_at(r)).filter(|n| !n.is_empty());
-        }
-    }
-    None
+/// An open group while scanning: `{` (a body, whose parts are read) or `(` / `[`.
+struct Frame {
+    open: u8,
+    /// Inside a `use` tree or a test module.
+    skip: bool,
+    /// The first token of the body's current part.
+    start: usize,
+    /// The current part names a once type.
+    once: bool,
 }
 
-fn has_word(c: &str, w: &str) -> bool {
-    let b = c.as_bytes();
-    let mut from = 0;
-    while let Some(i) = c[from..].find(w) {
-        let s = from + i;
-        let e = s + w.len();
-        let edge = |j: Option<&u8>| j.is_none_or(|&x| !(x.is_ascii_alphanumeric() || x == b'_'));
-        if edge(s.checked_sub(1).and_then(|j| b.get(j))) && edge(b.get(e)) {
-            return true;
-        }
-        from = e;
-    }
-    false
-}
-
-/// The instances on one code line of `file` (`in_locale`: the file is in the locale module).
-pub(crate) fn instances(c: &str, in_locale: bool) -> Vec<(&'static str, String)> {
-    let mut v = Vec::new();
-    if let Some(n) = item_name(c, &["struct", "enum", "union", "type"]).filter(|n| n.ends_with("Memo") || n.ends_with("Cache")) {
-        v.push(("type", n.to_string()));
-    }
-    if let Some(n) = item_name(c, &["static"]).filter(|n| n.split('_').any(|w| matches!(w, "MEMO" | "MEMOS" | "CACHE" | "CACHED" | "CACHES"))) {
-        v.push(("static", n.to_string()));
-    }
-    let t = c.trim_start();
-    if !t.starts_with("use ") && !t.starts_with("pub use ") && ["OnceLock", "OnceCell", "LazyLock", "LazyCell"].iter().any(|w| has_word(c, w)) {
-        let name = if let Some(r) = t.strip_prefix("let ") {
-            ident_at(r.trim_start().strip_prefix("mut ").unwrap_or(r.trim_start())).to_string()
-        } else if let Some(n) = item_name(c, &["static", "type"]) {
-            n.to_string()
-        } else {
-            let f = ident_at(t.strip_prefix("pub ").unwrap_or(t));
-            if !f.is_empty() && t[t.find(f).unwrap_or(0) + f.len()..].trim_start().starts_with(':') { f.to_string() } else { "-".to_string() }
-        };
-        v.push(("once", name));
-    }
-    if !in_locale {
-        for m in ["item", "string"] {
-            let pat = format!(".{m}(");
-            let mut from = 0;
-            while let Some(i) = c[from..].find(&pat) {
-                let rest = &c[from + i + pat.len()..];
-                let arg = rest.trim_start();
-                let arg = arg.strip_prefix("niji::locale::file::").or_else(|| arg.strip_prefix("niji::locale::")).or_else(|| arg.strip_prefix("file::")).unwrap_or(arg);
-                if arg.starts_with("Cat::") {
-                    v.push(("raw-item", m.to_string()));
-                }
-                from += i + pat.len();
-            }
-        }
-        for m in ["item_parsed", "langinfo", "langinfo_string"] {
-            let n = c.matches(&format!(".{m}(")).count();
-            v.extend(std::iter::repeat_n(("raw-item", m.to_string()), n));
-        }
-    }
-    v
-}
-
-/// The instances of one source text.
-pub(crate) fn scan(rel: &str, text: &str) -> Vec<Key> {
+/// The instances of one source text, in source order. `Err`: it does not lex or its groups do not balance.
+pub(crate) fn scan(rel: &str, src: &str) -> Result<Vec<Key>, String> {
     let in_locale = rel.starts_with("crates/core/src/locale/");
-    let mut out = Vec::new();
-    let mut lines = text.lines().peekable();
-    while let Some(line) = lines.next() {
-        // A `#[cfg(test)]` module ends what ships (test modules sit at the end of a file here).
-        if line.trim() == "#[cfg(test)]" && lines.peek().is_some_and(|n| item_name(n, &["mod"]).is_some()) {
-            break;
-        }
-        // Each statement on its own: an item can follow `{` or `;` (a type local to a one-line body).
-        for part in code(line).split(['{', ';', '}']) {
-            for (kind, name) in instances(part, in_locale) {
-                out.push((rel.to_string(), kind, name));
+    let (s, toks) = lex(src).ok_or_else(|| format!("{rel}: cannot lex it (an unterminated comment or literal)"))?;
+    let text = |k: usize| toks.get(k).map_or("", |t| &s[t.start..t.end]);
+    let punct = |k: usize, c: u8| toks.get(k).is_some_and(|t| t.kind == Kind::Punct(c));
+    let mut found: Vec<(usize, &'static str, String)> = Vec::new();
+    // Ends the current part of a body at token `to`.
+    let finish = |f: &mut Frame, to: usize, found: &mut Vec<(usize, &'static str, String)>| {
+        if !f.skip && f.start < to {
+            let h = head(&s, &toks, f.start, to);
+            match h {
+                Head::Type(_, n) if n.ends_with("Memo") || n.ends_with("Cache") => found.push((f.start, "type", n.to_string())),
+                Head::Static(n) if n.split('_').any(|w| matches!(w, "MEMO" | "MEMOS" | "CACHE" | "CACHED" | "CACHES")) => found.push((f.start, "static", n.to_string())),
+                _ => {}
+            }
+            if f.once && h != Head::Use {
+                let name = match h {
+                    Head::Let(n) | Head::Static(n) | Head::Field(n) | Head::Type("type", n) => n,
+                    _ => "-",
+                };
+                found.push((f.start, "once", name.to_string()));
             }
         }
-    }
-    out
-}
-
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            walk(&p, out);
-        } else if p.extension().is_some_and(|x| x == "rs") {
-            out.push(p);
+        f.start = to + 1;
+        f.once = false;
+    };
+    let mut stack = vec![Frame { open: b'{', skip: false, start: 0, once: false }];
+    for (k, t) in toks.iter().enumerate() {
+        let Some(top) = stack.last_mut() else { return Err(format!("{rel}: unbalanced groups")) };
+        match t.kind {
+            Kind::Punct(c @ (b'{' | b'(' | b'[')) => {
+                let skip = top.skip || (c == b'{' && top.open == b'{' && matches!(head(&s, &toks, top.start, k), Head::Use | Head::TestMod));
+                stack.push(Frame { open: c, skip, start: k + 1, once: false });
+            }
+            Kind::Punct(c @ (b'}' | b')' | b']')) => {
+                let want = match c {
+                    b'}' => b'{',
+                    b')' => b'(',
+                    _ => b'[',
+                };
+                let mut f = stack.pop().filter(|f| f.open == want && !stack.is_empty()).ok_or_else(|| format!("{rel}: unbalanced groups"))?;
+                if c == b'}' {
+                    finish(&mut f, k, &mut found);
+                    // A closed body ends the part it belongs to (an item needs no `;` after it).
+                    if let Some(up) = stack.last_mut().filter(|u| u.open == b'{') {
+                        finish(up, k, &mut found);
+                    }
+                }
+            }
+            Kind::Punct(b';' | b',') if top.open == b'{' => finish(top, k, &mut found),
+            Kind::Ident if top.skip => {}
+            Kind::Ident if ONCE.contains(&text(k)) => {
+                if let Some(body) = stack.iter_mut().rev().find(|f| f.open == b'{') {
+                    body.once = true;
+                }
+            }
+            Kind::Ident if !in_locale && punct(k.wrapping_sub(1), b'.') && punct(k + 1, b'(') => match text(k) {
+                m @ ("item" | "string") => {
+                    // The argument's path: `Cat::`, `file::Cat::`, `niji::locale::Cat::` or `niji::locale::file::Cat::`.
+                    let mut path = Vec::new();
+                    let mut j = k + 2;
+                    while toks.get(j).is_some_and(|t| t.kind == Kind::Ident) && punct(j + 1, b':') && punct(j + 2, b':') {
+                        path.push(text(j));
+                        j += 3;
+                    }
+                    if let Some(i) = path.iter().position(|&p| p == "Cat")
+                        && matches!(path[..i], [] | ["file"] | ["niji", "locale"] | ["niji", "locale", "file"])
+                    {
+                        found.push((k, "raw-item", m.to_string()));
+                    }
+                }
+                m @ ("item_parsed" | "langinfo" | "langinfo_string") => found.push((k, "raw-item", m.to_string())),
+                _ => {}
+            },
+            _ => {}
         }
     }
+    let [mut file] = <[Frame; 1]>::try_from(stack).map_err(|_| format!("{rel}: unbalanced groups"))?;
+    finish(&mut file, toks.len(), &mut found);
+    found.sort_by_key(|f| f.0);
+    Ok(found.into_iter().map(|(_, kind, name)| (rel.to_string(), kind, name)).collect())
 }
 
-/// Every instance in the library crates outside the record modules, sorted.
-fn found(root: &Path) -> Vec<Key> {
-    let mut files = Vec::new();
-    let Ok(rd) = std::fs::read_dir(root.join("crates")) else { return Vec::new() };
+/// Every instance in the library crates outside the record modules, sorted, and the files that cannot be read.
+fn found(root: &Path) -> (Vec<Key>, Vec<String>) {
+    let mut files: Vec<PathBuf> = Vec::new();
+    let (mut out, mut bad) = (Vec::new(), Vec::new());
+    let Ok(rd) = std::fs::read_dir(root.join("crates")) else { return (out, vec!["crates/: cannot read it".to_string()]) };
     for e in rd.flatten() {
-        walk(&e.path().join("src"), &mut files);
+        rust_files(&e.path().join("src"), &mut files);
     }
-    let mut out = Vec::new();
     for f in files {
         let rel = f.strip_prefix(root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         if RECORDS.iter().chain(TOOLS).any(|r| if r.ends_with('/') { rel.starts_with(r) } else { rel == *r }) {
             continue;
         }
-        if let Ok(text) = std::fs::read_to_string(&f) {
-            out.extend(scan(&rel, &text));
+        match std::fs::read_to_string(&f).map_err(|e| format!("{rel}: {e}")).and_then(|text| scan(&rel, &text)) {
+            Ok(keys) => out.extend(keys),
+            Err(e) => bad.push(e),
         }
     }
     out.sort();
-    out
+    (out, bad)
 }
 
 /// The list's rows as keys, with the problems of malformed rows.
@@ -217,7 +242,8 @@ pub(crate) fn problems(found: &[Key], list: &str) -> Vec<String> {
 
 pub(crate) fn check(root: &Path) -> Result<(), String> {
     let list = std::fs::read_to_string(root.join(LIST)).map_err(|e| format!("{LIST}: {e}"))?;
-    let bad = problems(&found(root), &list);
+    let (keys, mut bad) = found(root);
+    bad.extend(problems(&keys, &list));
     for b in &bad {
         eprintln!("memo-sites: {b}");
     }
@@ -226,29 +252,50 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
 
 /// `cargo xtask memo-sites --list`: the current instances as list rows (reason `BASELINE: ...`), for seeding.
 pub(crate) fn print_rows(root: &Path) -> Result<(), String> {
-    for (file, kind, name) in found(root) {
+    let (keys, bad) = found(root);
+    for (file, kind, name) in keys {
         println!("{file}\t{kind}\t{name}\tBASELINE: in place before memo-sites; move it into a record or write its reason");
     }
-    Ok(())
+    for b in &bad {
+        eprintln!("memo-sites: {b}");
+    }
+    if bad.is_empty() { Ok(()) } else { Err(format!("{} file(s) not read", bad.len())) }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// No spec clause: each kind is found (also after `{` on a line), comments, imports and test modules are not,
-    /// and the list is a multiset.
+    /// No spec clause: each kind is found (also after `{` on a line), each once named by what it declares (a
+    /// struct literal's second field; an array type's `;` ends nothing); comments, literals, imports (grouped too)
+    /// and test modules are not; the list is a multiset.
     #[test]
     fn finds_each_kind() {
-        let src = "pub(crate) struct PlanMemo {\n    full: core::cell::OnceCell<u8>,\n}\nstatic NAME_CACHE: u8 = 0;\nstatic MEMORY: u8 = 0;\n// struct OldCache;\nuse std::sync::OnceLock;\nfn f(l: &Locale) {\n    let x = std::cell::OnceCell::new();\n    l.item(Cat::Time, 3); l.item(i); l.langinfo(c, 1);\n}\nfn g() { struct LocalCache; let y: OnceLock<u8> = OnceLock::new(); }\n#[cfg(test)]\nmod tests {\n    struct TestCache;\n}\n";
-        let got: Vec<(&str, String)> = scan("crates/x/src/a.rs", src).into_iter().map(|(_, k, n)| (k, n)).collect();
-        let want = [("type", "PlanMemo"), ("once", "full"), ("static", "NAME_CACHE"), ("once", "x"), ("raw-item", "item"), ("raw-item", "langinfo"), ("type", "LocalCache"), ("once", "y")];
+        let src = "pub(crate) struct PlanMemo {\n    full: core::cell::OnceCell<u8>,\n}\nstatic NAME_CACHE: u8 = 0;\nstatic MEMORY: u8 = 0;\n// struct OldCache;\n/* struct OldMemo;\n static OLD_CACHE: u8 = 0; */\nuse std::sync::OnceLock;\nuse core::cell::{Cell, OnceCell};\npub use a::{b::{LazyLock}, c};\nfn f(l: &Locale) {\n    let x = std::cell::OnceCell::new();\n    l.item(Cat::Time, 3); l.item(i); l.langinfo(c, 1); let s = \"OnceCell; struct SCache\";\n}\nfn g() { struct LocalCache; let y: OnceLock<u8> = OnceLock::new(); }\nstatic W: OnceLock<[u64; 5]> = OnceLock::new();\nfn h() { let e = LazyEnv { errno_at_entry: errno::get(), full: OnceCell::new() }; }\n#[cfg(test)]\nmod tests {\n    struct TestCache;\n}\nstruct AfterCache;\n";
+        let got: Vec<(&str, String)> = scan("crates/x/src/a.rs", src).unwrap().into_iter().map(|(_, k, n)| (k, n)).collect();
+        let want = [("type", "PlanMemo"), ("once", "full"), ("static", "NAME_CACHE"), ("once", "x"), ("raw-item", "item"), ("raw-item", "langinfo"), ("type", "LocalCache"), ("once", "y"), ("once", "W"), ("once", "full"), ("type", "AfterCache")];
         assert_eq!(got, want.iter().map(|&(k, n)| (k, n.to_string())).collect::<Vec<_>>());
-        assert!(scan("crates/core/src/locale/a.rs", "fn f() { l.item(Cat::Time, 3); }").is_empty());
+        assert!(scan("crates/core/src/locale/a.rs", "fn f() { l.item(Cat::Time, 3); }").unwrap().is_empty());
+        assert!(scan("f", "fn f() { ( } )").is_err());
+        assert!(scan("f", "/* open").is_err());
         let k = |n: &str| ("f".to_string(), "type", n.to_string());
         assert!(problems(&[k("AMemo"), k("AMemo")], "f\ttype\tAMemo\tr\nf\ttype\tAMemo\tr\n").is_empty());
         assert_eq!(problems(&[k("AMemo"), k("AMemo")], "f\ttype\tAMemo\tr\n").len(), 1);
         assert_eq!(problems(&[], "f\ttype\tAMemo\tr\n").len(), 1);
         assert_eq!(problems(&[], "f\ttype\tAMemo\t\n").len(), 1);
+    }
+
+    /// No spec clause: a file the scan cannot read is a problem, not a file without instances.
+    #[test]
+    fn an_unread_file_is_a_problem() {
+        let root = std::env::temp_dir().join(format!("xtask-memo-sites-{}", std::process::id()));
+        let src = root.join("crates/x/src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("a.rs"), "struct ACache; /* open").unwrap();
+        std::fs::write(src.join("b.rs"), "struct BCache;").unwrap();
+        let (keys, bad) = found(&root);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(keys, [("crates/x/src/b.rs".to_string(), "type", "BCache".to_string())]);
+        assert_eq!(bad.len(), 1, "{bad:?}");
     }
 }
