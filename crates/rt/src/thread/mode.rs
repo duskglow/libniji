@@ -11,10 +11,11 @@
 //! ([`now`], [`crate::with_mode`]) and carried down: [`Alone`] or [`Shared`], both zero-sized, so
 //! each path compiles to its own form and nothing is tested in between. Holding an [`Alone`] is
 //! the proof: in library code only [`now`] makes one (the `mode-reads` static check rejects
-//! [`Alone::assume`] there); a test may assume one for an object only its own thread touches.
-//! A [`Lock`], and the plain forms of [`RawMutex`] under it, are taken only through a `Mode`,
-//! never a `bool` (the same check), so a lock site cannot forget to choose and cannot choose
-//! the plain form without an `Alone`. [`Shared`] is always correct (the atomic forms),
+//! [`Alone::assume`] in every library file but this one, with no baseline); a test may assume
+//! one for an object only its own thread touches. A [`Lock`], and the plain forms of
+//! [`RawMutex`] under it, are taken only through a `Mode`, never a `bool` (the same check
+//! rejects a `bool` named for the mode the same way), so a lock site cannot forget to choose
+//! and cannot choose the plain form without an `Alone`. [`Shared`] is always correct (the atomic forms),
 //! [`Alone`] only where no thread can be created between the read and the last use; the holder
 //! of an `Alone` must not call anything that can create a thread (a program's callback, a
 //! cookie function).
