@@ -97,25 +97,38 @@ pub trait Source {
     }
 
     /// Take the digits of `base` that come next into the magnitude `mag` (saturated at
-    /// `u64::MAX`, `over` set when it did not fit); how many were taken. Stops on the first unit
-    /// that is not such a digit (the end never is one).
+    /// `u64::MAX`, `over` set when it did not fit); how many were taken, and the unit after
+    /// them as [`Source::peek`] reports it (so the caller need not peek again). Stops on the
+    /// first unit that is not such a digit (the end never is one).
     #[inline(always)]
-    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
+    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> (usize, Option<u32>) {
         let start = self.taken();
-        let b = u64::from(base);
-        self.seek(&mut |u: Self::Unit| match digit_of(Some(u.as_code()), base) {
-            Some(d) => {
-                if *mag < SAFE {
-                    *mag = mag.wrapping_mul(b).wrapping_add(u64::from(d));
-                } else if !*over {
-                    // Saturated already: the rest of the run is only taken.
-                    accumulate(mag, over, base, d);
-                }
-                false
-            }
-            None => true,
-        });
-        self.taken().saturating_sub(start)
+        let next = self.seek(&mut DigitRun { base, mag, over });
+        (self.taken().saturating_sub(start), next.map(Unit::as_code))
+    }
+}
+
+/// [`Source::digits`]'s stop: takes each digit of `base` into the magnitude and holds for any
+/// other unit, the zero unit too.
+struct DigitRun<'m> {
+    base: u32,
+    mag: &'m mut u64,
+    over: &'m mut bool,
+}
+
+impl<T: Unit> Stop<T> for DigitRun<'_> {
+    const STOPS_AT_ZERO: bool = true;
+
+    #[inline(always)]
+    fn stop(&mut self, u: T) -> bool {
+        let Some(d) = digit_of(Some(u.as_code()), self.base) else { return true };
+        if *self.mag < SAFE {
+            *self.mag = self.mag.wrapping_mul(u64::from(self.base)).wrapping_add(u64::from(d));
+        } else if !*self.over {
+            // Saturated already: the rest of the run is only taken.
+            accumulate(self.mag, self.over, self.base, d);
+        }
+        false
     }
 }
 
@@ -125,6 +138,10 @@ const SAFE: u64 = 1 << 58;
 
 /// Where [`Source::seek`] stops:a predicate on units (any `FnMut(T) -> bool`), or [`Is`].
 pub trait Stop<T> {
+    /// [`Stop::stop`] holds for the zero unit: a source reading C text in place may then show it
+    /// the terminator too and test for the terminator only where the search stops, not per unit.
+    const STOPS_AT_ZERO: bool = false;
+
     /// Whether the search stops at `u` (called once per unit, in order).
     fn stop(&mut self, u: T) -> bool;
 
@@ -569,8 +586,8 @@ mod tests {
             }
             text.reverse();
             let (mut mag, mut over) = (0u64, false);
-            let n = Known::new(&text[..]).digits(base, &mut mag, &mut over);
-            assert_eq!((n, mag, over), (text.len(), u64::MAX, false), "base {base}");
+            let (n, next) = Known::new(&text[..]).digits(base, &mut mag, &mut over);
+            assert_eq!((n, next, mag, over), (text.len(), None, u64::MAX, false), "base {base}");
             let last = text.len() - 1;
             if text[last] != DIGITS[usize::try_from(base - 1).unwrap()] {
                 text[last] = DIGITS[usize::try_from(base - 1).unwrap()];

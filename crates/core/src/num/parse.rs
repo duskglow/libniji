@@ -104,17 +104,29 @@ pub(crate) struct IntText {
 /// The value of `u` as a digit of `base` (2 to 36).
 #[inline(always)]
 pub(crate) fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
-    let u = u?;
-    let letter = (u | 0x20).wrapping_sub(u32::from(b'a'));
-    let d = if u.wrapping_sub(u32::from(b'0')) < 10 {
-        u.wrapping_sub(u32::from(b'0'))
-    } else if letter < 26 {
-        letter + 10
-    } else {
-        return None;
-    };
+    // One load for every unit, digit or not, so the unit that ends a run costs what a digit does.
+    let d = u32::from(*DIGIT_VALUE.get(usize::try_from(u?).ok()?)?);
     (d < base).then_some(d)
 }
+
+/// Each byte's value as a digit (`0`-`9`, then `a`-`z` and `A`-`Z` as 10 to 35); 36 for a byte
+/// that is no digit of any base.
+#[allow(clippy::indexing_slicing)] // evaluated at compile time: an index out of range fails the build
+const DIGIT_VALUE: [u8; 256] = {
+    let mut t = [36u8; 256];
+    let mut i = 0u8;
+    while i < 10 {
+        t[(b'0' + i) as usize] = i;
+        i += 1;
+    }
+    let mut i = 0u8;
+    while i < 26 {
+        t[(b'a' + i) as usize] = 10 + i;
+        t[(b'A' + i) as usize] = 10 + i;
+        i += 1;
+    }
+    t
+};
 
 /// The integer at the cursor, without leading white space: an optional sign, a prefix (`0x`
 /// under base 0 or 16; `0b` under base 0 and 2 when `bin`; a leading `0` makes base 0 octal),
@@ -161,8 +173,9 @@ pub(crate) fn read_integer<C: Source + ?Sized>(c: &mut C, base: u32, bin: bool, 
     let before = digits;
     loop {
         if digit_of(u, base).is_some() {
-            digits += c.digits(base, &mut mag, &mut over);
-            u = c.peek();
+            let (n, next) = c.digits(base, &mut mag, &mut over);
+            digits += n;
+            u = next;
         }
         if digits > 0 && !group.is_empty() && u == group.first().copied() {
             for &s in group {
@@ -410,7 +423,12 @@ pub fn parse_float_bits<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Roundi
 /// that stops at a NaN's `(` (a payload runs to its `)`, however far).
 #[inline(always)]
 pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Format, mode: Rounding, dialect: Dialect) -> Option<ParsedBits> {
-    let p = parse_float_bits(head, radix, fmt, mode, dialect);
+    decided(parse_float_bits(head, radix, fmt, mode, dialect), head, whole, radix)
+}
+
+/// [`parse_float_head`]'s rule on the parse `p` of `head`.
+#[inline(always)]
+fn decided<T: Unit>(p: ParsedBits, head: &[T], whole: bool, radix: &[T]) -> Option<ParsedBits> {
     let room = p.used.saturating_add(8).saturating_add(radix.len()) <= head.len();
     // The parse stopped on a unit in the head that starts no continuation (only a letter, a
     // digit, `(` or the radix can), so it looked no further.
@@ -428,22 +446,43 @@ pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Form
 /// The `strtod` family on the text at the cursor: [`parse_float_head`] on the known units,
 /// reading on while the parse could still reach past them, so the text is read only about as far
 /// as the number (the slice parse is the core, on a head of the text). Each retry at least
-/// doubles the known units ([`text::more`]), so the parses together cost a few times one parse
-/// of what was read. Once the known units reach the end ([`Held::ended`]) they are parsed as the
-/// whole text.
+/// doubles the known units ([`text::more`]). A parse that ran to the end of the known units on a
+/// decimal digit takes any digits after them too and runs out again, so while the units learnt
+/// since are all digits it is not retried: a long digit run is parsed about once. Once the known
+/// units reach the end ([`Held::ended`]) they are parsed as the whole text.
 pub fn parse_float_text<C: Held + ?Sized>(t: &mut C, radix: &[C::Unit], fmt: Format, mode: Rounding, dialect: Dialect) -> ParsedBits {
-    // The whole text is known (a slice, a short C text): one parse over it.
-    if t.ended() {
-        return parse_float_bits(t.known(), radix, fmt, mode, dialect);
-    }
+    // Some(n): the last parse took all of its `n` known units and the last was a decimal digit.
+    let mut ran: Option<usize> = None;
     loop {
-        let whole = t.ended();
         let head = t.known();
-        if (whole || !head.is_empty()) && let Some(p) = parse_float_head(head, whole, radix, fmt, mode, dialect) {
-            return p;
+        // The whole text is known (a slice, a short C text): one parse over it.
+        if t.ended() {
+            return parse_float_bits(head, radix, fmt, mode, dialect);
+        }
+        if let Some(n) = ran && all_digits(head.get(n..).unwrap_or(&[])) {
+            ran = Some(head.len());
+        } else if !head.is_empty() {
+            let p = parse_float_bits(head, radix, fmt, mode, dialect);
+            if let Some(p) = decided(p, head, false, radix) {
+                return p;
+            }
+            ran = (p.used == head.len() && head.last().is_some_and(|&u| is_digit(u))).then_some(head.len());
         }
         text::more(t);
     }
+}
+
+/// Whether `u` is a decimal digit.
+#[inline(always)]
+fn is_digit<T: Unit>(u: T) -> bool {
+    u.as_code().wrapping_sub(u32::from(b'0')) < 10
+}
+
+/// Whether every unit of `s` is a decimal digit: one pass without an early exit, which the
+/// compiler can vectorize (the caller checks each unit once).
+#[inline(always)]
+fn all_digits<T: Unit>(s: &[T]) -> bool {
+    s.iter().fold(true, |a, &u| a & is_digit(u))
 }
 
 fn bits_of(p: ParsedFloat, fmt: Format) -> ParsedBits {

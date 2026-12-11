@@ -1234,14 +1234,15 @@ impl<'a, T: Scanned> niji::text::Source for ZText<'a, T> {
             // and this loop read the rest).
             #[allow(unsafe_code)]
             let u = unsafe { read_unit(self.p, i) };
-            if u == T::ZERO {
-                self.known = i;
-                self.pos = i;
-                self.ended = true;
-                self.head = 0;
-                return None;
-            }
-            if stop.stop(u) {
+            // A stop that holds for the terminator tests for it only where it stops.
+            if (!S::STOPS_AT_ZERO && u == T::ZERO) || stop.stop(u) {
+                if u == T::ZERO {
+                    self.known = i;
+                    self.pos = i;
+                    self.ended = true;
+                    self.head = 0;
+                    return None;
+                }
                 self.known = self.known.max(i + 1);
                 self.pos = i;
                 return Some(u);
