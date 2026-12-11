@@ -1,7 +1,7 @@
 # CODE-HEALTH-RATCHET handoff
 
 Branch `task/code-health-ratchet`, stacked on `task/code-health-tool-2` (e032f8525, not landed; next 1ff4cfa16).
-Head: see the hand-back. Jobs on keke (role n2).
+Code head fc4511c5a (this note and the report follow it). Jobs on keke (role n2): gate `code-health-ratchet-gate` (direct, `affected: ok`), plants `code-health-ratchet-plants` (6 of 6 CAUGHT), precheck GREEN (37 checks).
 
 ## What landed on the branch
 
