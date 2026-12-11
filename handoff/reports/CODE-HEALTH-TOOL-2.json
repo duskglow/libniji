@@ -1,0 +1,22 @@
+{"task": "CODE-HEALTH-TOOL-2", "model": "opus",
+ "result": "review CR-CODE-HEALTH-TOOL-R1 addressed: a #[cfg(test)] field no longer hides the following library items (classes.rs Pool and ClassTable::mode measured again); cfg(all(test,..)) parsed; per-line test flags; option combinations refused; renamed copies now equal measure.py in every area (traced: a literal and a named constant are one token)",
+ "branch": "task/code-health-tool-2", "head": "8931e4fd8",
+ "jobs": [{"host": "mei", "label": "code-health-tool-2-gate2"}, {"host": "mei", "label": "code-health-tool-2-plants2"}],
+ "rulings": [],
+ "informational": [
+   "measure.py abstracts numbers to N and then rewrites N as I, so literals and named constants are one token; ld/elf.rs check_verdefs/check_verneeds are a real 13-line renamed copy (VERDEF_SIZE vs 16), and the tool now matches it",
+   "agreement per area with measure.py: 208 of 253 cells equal; every remaining difference is one of four rule changes listed in handoff/CODE-HEALTH-TOOL-2.md; spectest code lines 74 vs 49 not traced",
+   "lab_copy.sh of a directory (mei:work/CODE-HEALTH-TOOL-2/fmt, two levels, 14 files) failed with a sha256 mismatch on arrival at local; single-file copies verified; cause not traced",
+   "mei: a process 'snap-t-a-1' (jobrun.sh from /tmp/snapval-*) has run for over 27 h with cwd ~/w/s1; not this story's, left untouched",
+   "cost not re-measured on this head (no counts job); the change removes per-line range scans; last measured 0.85x unsafe-audit on f3b625bf6"
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "correctness", "what": "library code hidden by #[cfg(test)] on a field or struct-literal field (code lines on next 1ff4cfa16)", "before": 153512, "after": 153566, "unit": "library code lines measured", "measured": true},
+   {"kind": "accuracy", "what": "renamed-copy library lines vs the measure.py prototype (1 543)", "before": 1511, "after": 1543, "unit": "lines", "measured": true},
+   {"kind": "coverage", "what": "plants on the new and unplanted health rules", "before": 8, "after": 18, "unit": "plants (both runs)", "measured": true},
+   {"kind": "tooling", "what": "xtask lines over 120 characters (the tool's own modules now 0)", "before": 2716, "after": 2677, "unit": "lines", "measured": true}
+ ],
+ "improvement": "sync_role's BUSY on a role whose only holders are the run's own queued slot-waiters could say so and offer to dequeue them; today a re-sync after a fix means killing them by PID",
+ "next_step": "CODE-HEALTH-RATCHET: precheck/static clause on --base deltas per crate and per function",
+ "report_file": "handoff/CODE-HEALTH-TOOL-2.md"}

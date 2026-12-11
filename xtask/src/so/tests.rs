@@ -346,15 +346,21 @@ fn start_files_and_static_anchors_assemble_as_checked() {
     }
     for (name, sym, pie) in STATIC_ANCHORS {
         let target = format!("-DNIJI_START_TARGET={OWN_PREFIX}{sym}");
-        let defs: Vec<&str> = [Some("-DNIJI_STATIC_ANCHOR"), Some(target.as_str()), pie.then_some("-DNIJI_STATIC_PIE")].into_iter().flatten().collect();
+        let routed = format!("-DNIJI_REALLOC_ROUTED={REALLOC_ROUTED_VALUE}");
+        let defs: Vec<&str> = [Some("-DNIJI_STATIC_ANCHOR"), Some(target.as_str()), Some(routed.as_str()), pie.then_some("-DNIJI_STATIC_PIE")].into_iter().flatten().collect();
         let o = asm(entry, &defs, name);
         assert_eq!(check_group_end(&o), Ok(()), "{name}");
         let syms = String::from_utf8_lossy(&Command::new("readelf").arg("-sW").arg(&o).output().unwrap().stdout).into_owned();
-        let defined: Vec<(&str, &str)> = syms.lines().filter_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
-            [_, _, _, _, bind, _, ndx, n] if ndx != "UND" && matches!(bind, "GLOBAL" | "WEAK") => Some((n, bind)),
+        let defined: Vec<(&str, &str, &str)> = syms.lines().filter_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
+            [_, value, _, _, bind, _, ndx, n] if ndx != "UND" && matches!(bind, "GLOBAL" | "WEAK") => Some((n, bind, value)),
             _ => None,
         }).collect();
-        assert_eq!(defined, [(sym, "WEAK")], "{name}: defines its start symbol only, weak");
+        let (marker, start): (Vec<_>, Vec<_>) = defined.into_iter().partition(|d| d.0 == REALLOC_OWN_NAME);
+        assert_eq!(start.iter().map(|d| (d.0, d.1)).collect::<Vec<_>>(), [(sym, "WEAK")], "{name}: defines its start symbol, weak");
+        // D-X.225: the routing marker's fallback, weak and all ones (routed), for a program defining realloc.
+        let all_ones = format!("{:016x}", REALLOC_ROUTED_VALUE as u64);
+        assert_eq!(marker, [(REALLOC_OWN_NAME, "WEAK", all_ones.as_str())], "{name}: the routing marker's fallback");
+        assert_eq!(all_ones, "ffffffffffffffff", "REALLOC_ROUTED_VALUE is the routed state, all ones");
         assert!(syms.contains(&format!("UND {OWN_PREFIX}{sym}")), "{name}: jumps to {OWN_PREFIX}{sym}");
     }
 }
@@ -614,6 +620,17 @@ fn a_phase_prints_one_gate_step_line() {
     let line = phase_line("headers-gen", std::time::Duration::from_millis(1500));
     assert_eq!(line, "step: so/headers-gen 1.5s");
     assert_eq!(crate::steptime::parse(&line), Some(("so/headers-gen", 1.5)));
+}
+
+#[test]
+fn realloc_own_value_matches_the_heap() {
+    // D-X.225 (no spec clause; the build's link-time routing marker): the value the link gives
+    // the marker is the one the heap's routing word is built around.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let heap = fs::read_to_string(root.join("crates/boundary/src/heap.rs")).unwrap();
+    let line = heap.lines().find(|l| l.starts_with("const REALLOC_OWN_VALUE: usize = ")).expect("heap.rs REALLOC_OWN_VALUE");
+    let v = line.trim_start_matches("const REALLOC_OWN_VALUE: usize = 0x").trim_end_matches(';');
+    assert_eq!(u64::from_str_radix(v, 16).unwrap(), REALLOC_OWN_VALUE, "{line}");
 }
 
 #[test]

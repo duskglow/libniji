@@ -244,6 +244,112 @@ pub(super) fn static_unwinder_member(root: &Path, archive: &Path, work: &Path) -
     Ok(())
 }
 
+/// The source of libc.a's `realloc` member (STATIC-MALLOC-REALLOC-KEY, ruling #7583, owner #10296)
+/// and the member made from it.
+pub(super) const REALLOC_SRC: &str = "csys/src/machine/realloc.S";
+pub(super) const REALLOC_MEMBER: &str = "niji-realloc.o";
+/// The absolute symbol [`REALLOC_MEMBER`] defines and libc.so.6's link defines too: the routing word's
+/// initial value as its address (crates/boundary/src/caller_alloc.rs `REALLOC_OWN_ADDR`).
+pub const REALLOC_OWN_NAME: &str = "__niji_realloc_own";
+/// Its value, the closed state: heap.rs `REALLOC_OWN_VALUE` (`RESERVE_OPEN + 1`), which
+/// `realloc_own_value_matches_the_heap` keeps equal to this.
+pub const REALLOC_OWN_VALUE: u64 = 0xfff9;
+/// The weak value the static anchors (csys/src/machine/entry.S, `NIJI_STATIC_ANCHOR`) give
+/// [`REALLOC_OWN_NAME`]: all ones, the routed state. It stands when the program defines `realloc`,
+/// so that the link takes no [`REALLOC_MEMBER`].
+pub(super) const REALLOC_ROUTED_VALUE: i64 = -1;
+
+/// D-X.225: makes a static program's link decide its allocation route. In the published `archive`,
+/// the member defining `realloc` (weak, the Rust crate's) has the definition renamed to the library's
+/// own name `__niji_libc_realloc` (still weak) and so loses `realloc` itself. The rename also moves
+/// that member's own references: the only one allowed is an address load (`R_X86_64_REX_GOTPCRELX`,
+/// `heap::entry_points`, MALLOC_TRACE's caller search, which wants the body a frame runs in, not the
+/// thunk, a `jmp` that leaves no frame); a call (any other relocation type) is an error, as it would
+/// no longer reach a replacement. Every reference to [`REALLOC_OWN_NAME`] is made weak; [`REALLOC_MEMBER`] (`realloc: jmp __niji_libc_realloc`, weak, and
+/// the marker at [`REALLOC_OWN_VALUE`]) is appended. A static link takes it only when the program
+/// leaves `realloc` undefined. Anything else found before or after is an error.
+pub(super) fn static_realloc_member(root: &Path, archive: &Path, work: &Path) -> Result<(), String> {
+    let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let objcopy = std::env::var("OBJCOPY").unwrap_or_else(|_| "objcopy".into());
+    let _ = fs::remove_dir_all(work);
+    fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
+    // `nm -A` lines: `<archive>:<member>:<value> <kind> <name>`: (member, kind, name).
+    let nm = |args: &[&str]| -> Result<Vec<(String, String, String)>, String> {
+        let out = Command::new("nm").args(["-A"]).args(args).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| {
+                let mut w = l.split_whitespace().rev();
+                let (sym, kind) = (w.next()?, w.next()?);
+                Some((l.split(':').nth(1)?.to_string(), kind.to_string(), sym.to_string()))
+            })
+            .collect())
+    };
+    let own = format!("{OWN_PREFIX}realloc");
+    let defined = nm(&["--defined-only"])?;
+    let def: Vec<&(String, String, String)> = defined.iter().filter(|(_, _, s)| s == "realloc").collect();
+    let [(dm, kind, _)] = def.as_slice() else { return Err(format!("{}: members defining realloc: {def:?}, expected one (D-X.225)", archive.display())) };
+    if kind != "W" {
+        return Err(format!("{}: {dm} defines realloc as {kind}, expected weak (D-X.14)", archive.display()));
+    }
+    if let Some((m, _, s)) = defined.iter().find(|(_, _, s)| *s == own || s == REALLOC_OWN_NAME) {
+        return Err(format!("{}: member {m} already defines {s} (D-X.225)", archive.display()));
+    }
+    let refs: BTreeSet<String> = nm(&["--undefined-only"])?.into_iter().filter(|(_, _, s)| s == REALLOC_OWN_NAME).map(|(m, _, _)| m).collect();
+    if refs.is_empty() {
+        return Err(format!("{}: no member refers to {REALLOC_OWN_NAME} (crates/boundary/src/heap.rs RESERVE_LAST)", archive.display()));
+    }
+    let mut change = refs.clone();
+    change.insert(dm.clone());
+    run(Command::new(&ar).current_dir(work).arg("x").arg(archive).args(&change))?;
+    for m in &change {
+        let obj = work.join(m);
+        let mut c = Command::new(&objcopy);
+        if m == dm {
+            if !symbols_of(&obj)?.iter().any(|(n, ty, b, _, _)| n == "realloc" && ty == "FUNC" && b == "WEAK") {
+                return Err(format!("{m}: no weak function realloc"));
+            }
+            // `objdump -r` lines: `<offset> <type> <symbol>[+-]<addend>`.
+            let out = Command::new("objdump").arg("-r").arg(&obj).output().map_err(|e| format!("objdump: {e}"))?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            let calls: Vec<&str> = text
+                .lines()
+                .filter(|l| l.split_whitespace().nth(2).is_some_and(|v| v.split(['+', '-']).next() == Some("realloc")))
+                .filter(|l| l.split_whitespace().nth(1) != Some("R_X86_64_REX_GOTPCRELX"))
+                .collect();
+            if !out.status.success() || !calls.is_empty() {
+                return Err(format!("{m}: relocations naming realloc other than an address load: {calls:?}: renamed, such a call would no longer reach a replacement (D-X.225)"));
+            }
+            c.arg(format!("--redefine-sym=realloc={own}"));
+        }
+        if refs.contains(m) {
+            c.arg(format!("--weaken-symbol={REALLOC_OWN_NAME}"));
+        }
+        run(c.arg(&obj))?;
+    }
+    run(Command::new(&ar).current_dir(work).arg("r").arg(archive).args(&change))?;
+    run(Command::new(&cc).arg("-c").arg(format!("-DNIJI_REALLOC_OWN={REALLOC_OWN_VALUE:#x}")).arg(root.join(REALLOC_SRC)).arg("-o").arg(work.join(REALLOC_MEMBER)))?;
+    run(Command::new(&ar).current_dir(work).arg("rs").arg(archive).arg(REALLOC_MEMBER))?;
+    let defined = nm(&["--defined-only"])?;
+    let got = |name: &str| -> Vec<(String, String)> { defined.iter().filter(|(_, _, s)| s == name).map(|(m, k, _)| (m.clone(), k.clone())).collect() };
+    let want = [("realloc", REALLOC_MEMBER, "W"), (own.as_str(), dm.as_str(), "W"), (REALLOC_OWN_NAME, REALLOC_MEMBER, "A")];
+    for (name, m, k) in want {
+        if got(name) != [(m.to_string(), k.to_string())] {
+            return Err(format!("{}: {name} defined as {:?}, expected only in {m} as {k} (D-X.225)", archive.display(), got(name)));
+        }
+    }
+    let undefined = nm(&["--undefined-only"])?;
+    if let Some((m, k, _)) = undefined.iter().find(|(_, k, s)| s == REALLOC_OWN_NAME && k != "w") {
+        return Err(format!("{}: {m} refers to {REALLOC_OWN_NAME} as {k}, expected weak: it would pull {REALLOC_MEMBER} into every link (D-X.225)", archive.display()));
+    }
+    if !undefined.iter().any(|(_, _, s)| s == "realloc") {
+        return Err(format!("{}: no member refers to realloc: {REALLOC_MEMBER} would never be linked (D-X.225)", archive.display()));
+    }
+    let _ = fs::remove_dir_all(work);
+    Ok(())
+}
+
 /// LAYOUT-RO-STABLE (D-X.143): the linker-script fragment both libc links add. GNU ld's default script puts
 /// `.rodata1` (the start-up read-only group, 64 KiB aligned) after `.rodata`, so the gap ahead of the group
 /// followed the text's size, and the linker starts a new segment where a gap holds a whole page: one or two
@@ -485,8 +591,8 @@ pub fn read_only_segment_errors(phdrs: &str, sections: &str) -> Result<(), Strin
 /// with `dlsym` at a thread's exit, D-22.19): no symbol and no start-up lookup.
 pub(super) fn check_no_static_unwinder(so: &Path) -> Result<(), String> {
     let out = Command::new("nm").arg("-D").arg(so).output().map_err(|e| format!("nm: {e}"))?;
-    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(|s| STATIC_UNWINDER.contains(&s))) {
-        Some(l) => Err(format!("{} refers to the unwinder: {l} (D-22.21)", so.display())),
+    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(|s| STATIC_UNWINDER.contains(&s) || s == REALLOC_OWN_NAME)) {
+        Some(l) => Err(format!("{} refers to the unwinder or exports the routing marker: {l} (D-22.21, D-X.225)", so.display())),
         None => Ok(()),
     }
 }

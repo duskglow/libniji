@@ -1,0 +1,28 @@
+{
+  "task": "STATIC-MALLOC-REALLOC-KEY-2",
+  "result": "Static malloc route keyed on realloc at link time, proved on shiki: gate, xtask test, full-profile hot_text green; startup-pair +0/-1/+0/-1; exact gdb trace of setloc equal per function (gate2's +23 was address-randomized memcpy/memset spread, not code); static realloc +1 per call, malloc/free +0; plants 3/3",
+  "branch": "task/static-malloc-realloc-key-2",
+  "head": "359ae8d57",
+  "jobs": [
+    {"host": "shiki", "label": "static-malloc-realloc-key-2-gate"},
+    {"host": "shiki", "label": "static-malloc-realloc-key-2-plants"},
+    {"host": "shiki", "label": "static-malloc-realloc-key-2-pair"},
+    {"host": "shiki", "label": "static-malloc-realloc-key-2-trace"},
+    {"host": "shiki", "label": "static-malloc-realloc-key-2-rand"}
+  ],
+  "rulings": [
+    {"item": "startup-pair judges a randomization-dependent count (memcpy/memset instruction counts follow randomized stack/heap alignment: one binary's setloc moves 54037..54117), so equal code can read WORSE by median (gate2 on mei, flag #10359)", "recommendation": "separate tooling story: count startup-pair's children with ADDR_NO_RANDOMIZE (exact and deterministic), keep the randomized rows reported only"}
+  ],
+  "informational": [
+    "The base e0ec02283's fast products built by validation/wl_lock.sh on shiki read heap::DEBUG at the entry of __libc_malloc, __libc_free and realloc with 2 instructions (GOT-relaxed absolute), a tree build with 1 (rip-relative); same toolchain and flags, crate hashes differ (likely codegen-unit placement). Pairs against wl-built bases can read -1 per allocator call that is not the change's gain.",
+    "keke fast dynamic empty-main ratio not run (no role on keke); libc.so.6 allocator code identical to next (leg 3)."
+  ],
+  "refused": ["Bash heredoc (cat > file <<'X') refused by the no-heredoc hook; nothing worked around, the Write/Edit tools used instead"],
+  "impact": [
+    {"kind": "perf", "what": "startup_instr_setloc (static, Haswell-EP, randomization off, vs merge base)", "before": 54084, "after": 54084, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "startup_instr_printf (static, randomization off, vs merge base; -1 is the base build's allocator entry form)", "before": 58627, "after": 58626, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "static realloc per call (realloc_null_24, static vs dynamic same build)", "before": 145.1, "after": 146.2, "unit": "instr", "measured": true},
+    {"kind": "correctness", "what": "a static program defining the whole malloc family (realloc) gets the library's own allocations routed to it, decided at link time with no start-up code", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "size", "what": "start-up layout bin 0 (stdio::new_slot T22 fallback arm)", "before": 61303, "after": 61313, "unit": "bytes", "measured": true}
+  ]
+}

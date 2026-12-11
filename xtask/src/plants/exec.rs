@@ -38,41 +38,28 @@ pub(super) fn warm_build_tag() -> String {
     "plants-warm".to_string()
 }
 
-/// Run `argv` (or `sh -c <cmd>`) in `cwd` under `timeout`, its output into `log`, with `NIJI_LAYOUT_TRACE` set
-/// for `layout` (a product build, and a command that builds the products itself, get the plant's layout) and the copy's
-/// build `tag` ([`run_build_tag`], [`warm_build_tag`]); the exit code.
+/// Run `argv` (or `sh -c <cmd>`) in `cwd` under `timeout` seconds counted by [`clock`] (time spent waiting for a CPU
+/// is not counted), its output into `log`, with `NIJI_LAYOUT_TRACE` set for `layout` (a product build, and a command
+/// that builds the products itself, get the plant's layout) and the copy's build `tag` ([`run_build_tag`],
+/// [`warm_build_tag`]); the exit code, [`TIMED_OUT`] at the limit, an error at the wall-clock backstop.
 pub(super) fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<i32, String> {
     let file = fs::File::create(log).map_err(|e| format!("cannot create {}: {e}", log.display()))?;
     let err = file.try_clone().map_err(|e| e.to_string())?;
-    // The child leads its own process group (timeout(1) makes the same group), so one group signal reaches every
-    // grandchild, such as the gdb and probes a build-time trace starts, however the step ended.
-    let mut child = Command::new("timeout")
-        .args(["-k", "10"])
-        .arg(timeout.to_string())
-        .args(argv)
-        .current_dir(cwd)
+    // The child leads its own process group, so one group signal reaches every grandchild, such as the gdb and probes
+    // a build-time trace starts, however the step ended.
+    let mut cmd = clock::command(argv);
+    cmd.current_dir(cwd)
         // A target directory from the environment would build (and test) outside the copy.
         .env_remove("CARGO_TARGET_DIR")
         .env(crate::hotlists::TRACE_ENV, layout_env(layout))
         .env(crate::so::PLANTS_TAG_ENV, tag)
-        .stdin(Stdio::null())
         .stdout(file)
-        .stderr(err)
-        .process_group(0)
-        .spawn()
-        .map_err(|e| format!("cannot run {argv:?}: {e}"))?;
-    let pgid = child.id();
-    let status = child.wait().map_err(|e| format!("cannot wait for {argv:?}: {e}"))?;
-    kill_group(pgid);
-    Ok(status.code().unwrap_or(128))
-}
-
-/// End every process left in group `pgid`: TERM, then KILL when the group is still there after a grace period.
-pub(super) fn kill_group(pgid: u32) {
-    let signal = |sig: &str| Command::new("kill").args([sig, "--"]).arg(format!("-{pgid}")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
-    if signal("-TERM") {
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        signal("-KILL");
+        .stderr(err);
+    let run = clock::run(cmd, std::time::Duration::from_secs(timeout), clock::Source::Cgroup)?;
+    match run.end {
+        clock::End::Exited(rc) => Ok(rc),
+        clock::End::Limit => Ok(TIMED_OUT),
+        clock::End::Backstop => Err(format!("not judged: {argv:?} waited for a CPU {:.0} s of {:.0} s (read from {:?}) and was ended at the backstop ({} x the {timeout} s limit); rerun on a quieter host", run.starved, run.wall, run.source, clock::BACKSTOP)),
     }
 }
 

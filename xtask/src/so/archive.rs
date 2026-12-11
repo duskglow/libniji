@@ -562,6 +562,9 @@ pub(super) fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &
     // D-22.21: the published archive only (libc.so.6 keeps the form that returns 0).
     static_unwinder_member(root, &staged, &product.join("unwinder-work"))?;
     println!("so: libc.a refers weakly to the unwinder a static program links (D-22.21)");
+    // D-X.225: the published archive only (libc.so.6 is linked from `archive` with the marker defined).
+    static_realloc_member(root, &staged, &product.join("realloc-work"))?;
+    println!("so: libc.a defines realloc in {REALLOC_MEMBER}: a static program defining realloc starts routed (D-X.225)");
     // LAYOUT-GOT-ORDER (D-X.140): the published archive only (libc.so.6 was linked from `archive`, and a
     // position-independent link keeps these GOT slots anyway), so a static program has no `.got`.
     let got = crate::gotrelax::mark_archive(&staged)?;
@@ -620,6 +623,7 @@ pub(super) fn insert_static_anchors(root: &Path, archive: &Path, work: &Path) ->
         let o = work.join(name);
         let mut c = Command::new(&cc);
         c.arg("-c").arg("-DNIJI_STATIC_ANCHOR").args(&defines).arg(format!("-DNIJI_START_TARGET={OWN_PREFIX}{sym}"));
+        c.arg(format!("-DNIJI_REALLOC_ROUTED={REALLOC_ROUTED_VALUE}"));
         if pie {
             c.arg("-DNIJI_STATIC_PIE");
         }

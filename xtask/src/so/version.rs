@@ -184,8 +184,11 @@ pub(super) fn forward_targets(root: &Path, have: &BTreeSet<String>) -> Result<Ve
 }
 
 /// The `--defsym` link options that define `libc.so.6`'s forwarding aliases (SL-SONAMES).
+/// Also [`REALLOC_OWN_NAME`] (D-X.225): the routing word starts closed, as libc.a's `realloc` member
+/// makes it in a static program; local (the version script), absolute, so no relocation and no import.
 pub(super) fn forward_defsyms(root: &Path, have: &BTreeSet<String>) -> Result<Vec<String>, String> {
-    Ok(forward_targets(root, have)?.into_iter().map(|(alias, target)| format!("-Wl,--defsym={alias}={target}")).collect())
+    let own = format!("-Wl,--defsym={REALLOC_OWN_NAME}={REALLOC_OWN_VALUE:#x}");
+    Ok(forward_targets(root, have)?.into_iter().map(|(alias, target)| format!("-Wl,--defsym={alias}={target}")).chain(std::iter::once(own)).collect())
 }
 
 /// `libc.so.6`'s exports at `NIJI_PRIVATE` (design §14, D-27.22): what libniji's `ld.so` calls or reads.

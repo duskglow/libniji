@@ -43,11 +43,11 @@
 
 use std::fs;
 use std::io::Write as _;
-use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Instant;
 
+mod clock;
 mod reach;
 mod reset;
 use reach::Reader;
@@ -132,6 +132,8 @@ pub struct Plant {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
     Caught,
+    /// Caught only because its command ran into the limit (time spent waiting for a CPU not counted).
+    CaughtTimeout,
     Survived,
     Equivalent,
     WarnRcOnly,
@@ -144,6 +146,7 @@ impl Verdict {
     pub fn label(self) -> &'static str {
         match self {
             Verdict::Caught => "CAUGHT",
+            Verdict::CaughtTimeout => "CAUGHT (timeout)",
             Verdict::Survived => "SURVIVED",
             Verdict::Equivalent => "EQUIVALENT",
             Verdict::WarnRcOnly => "WARN-RC-ONLY",
@@ -364,9 +367,10 @@ fn merge(cfg: &Config, copies: usize, runs: Vec<CopyRun>) -> Outcome {
     let count = |v: Verdict| verdicts.iter().filter(|(_, x)| *x == v).count();
     let survived = count(Verdict::Survived);
     let summary = format!(
-        "{} plants: {} CAUGHT, {} SURVIVED, {} EQUIVALENT, {} WARN-RC-ONLY, {} WARN-NO-MSG, {} BUILD-TIMEOUT{}",
+        "{} plants: {} CAUGHT, {} CAUGHT (timeout), {} SURVIVED, {} EQUIVALENT, {} WARN-RC-ONLY, {} WARN-NO-MSG, {} BUILD-TIMEOUT{}",
         cfg.plants.len(),
         count(Verdict::Caught),
+        count(Verdict::CaughtTimeout),
         survived,
         count(Verdict::Equivalent),
         count(Verdict::WarnRcOnly),
@@ -764,7 +768,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             _ if build_timed_out => (Verdict::BuildTimeout, format!("the products build timed out after {} s (prepare timeout); the mutant was not tested", cfg.prepare_timeout)),
             (Expect::Equivalent(why), 0) => (Verdict::Equivalent, why.clone()),
             (_, 0) => (Verdict::Survived, format!("`{}` passed on the mutant", p.cmd)),
-            (_, TIMED_OUT) => (Verdict::Caught, format!("caught by timeout: `{}` timed out after {} s (--timeout <secs>)", p.cmd, cfg.timeout)),
+            (_, TIMED_OUT) => (Verdict::CaughtTimeout, format!("`{}` ran {} s without ending (--timeout <secs>; time spent waiting for a CPU not counted)", p.cmd, cfg.timeout)),
             (Expect::Msg(re), rc) if log_matches(&log, re) => (Verdict::Caught, format!("rc {rc}, /{re}/ in the log")),
             (Expect::Msg(re), rc) => (Verdict::WarnNoMsg, format!("rc {rc}, but /{re}/ is not in {}", log.display())),
             (Expect::Equivalent(_), rc) => (Verdict::Caught, format!("rc {rc} (declared equivalent, but caught)")),
