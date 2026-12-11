@@ -7,6 +7,7 @@
    "policy::strip read b'\"' as a string start: a b'\"' at boundary/conv.rs:543 hid two unsafe sites (copy_at) from unsafe-audit; fixed in the shared stripper, the sites now carry UNSAFE(slice) comments (comment-only change)",
    "docs/plans/CODE-HEALTH-BASELINE.md and measure.py are only on unmerged task/code-health-baseline (flag #10513)",
    "kanon: unshare -r -m true fails outside any job (uid_map EPERM); it reds products tests langpack_equals_the_reference and s17_2_c_1..3 (flag #10556); not caused by this branch (library change is two in-place comment lines)",
+   "xtask plants::tests::every_build_of_a_run_gets_one_build_tag failed once in gate2 (copy 2 built its baseline after a failed restore: left 0, right 1) and passed 3 of 3 alone; intermittent, plants.rs untouched",
    "renamed-copy library total 1 511 vs prototype 1 543 (ld/elf.rs 32 self-copy lines) and shortcut pairs 14 vs 15: not traced"
  ],
  "refused": [],
