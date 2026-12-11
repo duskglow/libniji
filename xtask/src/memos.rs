@@ -236,7 +236,7 @@ mod tests {
     /// No spec clause: each kind is found, comments, imports and test modules are not, and the list is a multiset.
     #[test]
     fn finds_each_kind() {
-        let src = "pub(crate) struct PlanMemo {\n    full: core::cell::OnceCell<u8>,\n}\nstatic NAME_CACHE: u8 = 0;\nstatic MEMORY: u8 = 0;\n// struct OldCache;\nuse std::sync::OnceLock;\nfn f(l: &Locale) { let x = std::cell::OnceCell::new(); l.item(Cat::Time, 3); l.item(i); l.langinfo(c, 1); }\n#[cfg(test)]\nmod tests {\n    struct TestCache;\n}\n";
+        let src = "pub(crate) struct PlanMemo {\n    full: core::cell::OnceCell<u8>,\n}\nstatic NAME_CACHE: u8 = 0;\nstatic MEMORY: u8 = 0;\n// struct OldCache;\nuse std::sync::OnceLock;\nfn f(l: &Locale) {\n    let x = std::cell::OnceCell::new();\n    l.item(Cat::Time, 3); l.item(i); l.langinfo(c, 1);\n}\n#[cfg(test)]\nmod tests {\n    struct TestCache;\n}\n";
         let got: Vec<(&str, String)> = scan("crates/x/src/a.rs", src).into_iter().map(|(_, k, n)| (k, n)).collect();
         let want = [("type", "PlanMemo"), ("once", "full"), ("static", "NAME_CACHE"), ("once", "x"), ("raw-item", "item"), ("raw-item", "langinfo")];
         assert_eq!(got, want.iter().map(|&(k, n)| (k, n.to_string())).collect::<Vec<_>>());
