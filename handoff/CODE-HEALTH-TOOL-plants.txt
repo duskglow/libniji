@@ -1,0 +1,13 @@
+# CODE-HEALTH-TOOL plants (cargo xtask plants). Each breaks one rule of `cargo xtask health`; the named unit test must fail.
+# Off by one on each threshold.
+long-fn-80 | xtask/src/health/scan.rs | lit:    if f.lines > LONG_FN { ==>     if f.lines >= LONG_FN { | cargo test -p xtask --bin xtask -- health:: | msg:long_function_is_over_80_code_lines \.\.\. FAILED
+branchy-fn-25 | xtask/src/health/scan.rs | lit:    if f.decisions > BRANCHY_FN { ==>     if f.decisions >= BRANCHY_FN { | cargo test -p xtask --bin xtask -- health:: | msg:branchy_function_is_over_25_decisions \.\.\. FAILED
+deep-fn-6 | xtask/src/health/scan.rs | lit:    if f.nest >= DEEP_FN { ==>     if f.nest > DEEP_FN { | cargo test -p xtask --bin xtask -- health:: | msg:deep_function_nests_6_braces \.\.\. FAILED
+long-line-120 | xtask/src/health.rs | lit:pub(crate) const LONG_LINE: usize = 120; ==> pub(crate) const LONG_LINE: usize = 119; | cargo test -p xtask --bin xtask -- health:: | msg:long_line_is_over_120_characters \.\.\. FAILED
+huge-file-2000 | xtask/src/health/scan.rs | lit:    if code_lines > HUGE_FILE { ==>     if code_lines >= HUGE_FILE { | cargo test -p xtask --bin xtask -- health:: | msg:huge_file_is_over_2000_code_lines \.\.\. FAILED
+# The inline test-module rule removed: `#[cfg(test)] mod tests { .. }` read as library code.
+no-test-modules | xtask/src/health/scan.rs | lit:        for pat in ["#[cfg(test)]", "#[test]"] { ==>         for pat in ["#[test]"] { | cargo test -p xtask --bin xtask -- health:: | msg:cfg_test_module_with_attributes_is_test_code \.\.\. FAILED
+# Generated files' calls no longer count as library references.
+generated-callers | xtask/src/health/refs.rs | lit:        let lib_file = matches!(role, Role::Src | Role::Generated); ==>         let lib_file = matches!(role, Role::Src); | cargo test -p xtask --bin xtask -- health:: | msg:generated_callers_count_as_references \.\.\. FAILED
+# The shared stripper's char-literal rule removed: `b'{'` counts as a brace and `b'"'` opens a string again.
+char-literals | xtask/src/policy.rs | lit:        } else if c == b'\'' && let Some(end) = char_literal_end(b, i) { ==>         } else if c == 0 && let Some(end) = char_literal_end(b, i) { | cargo test -p xtask --bin xtask -- health:: | msg:char_literals_neither_open_strings_nor_count_as_braces \.\.\. FAILED

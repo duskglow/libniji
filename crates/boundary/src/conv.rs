@@ -1594,14 +1594,14 @@ pub(crate) fn secure_zero(buf: &mut [u8]) {
 /// # Safety
 /// Both are live blocks of at least `len` bytes, `from` readable and `to` writable, that
 /// nothing else references during the copy (the kernel would also handle an overlap).
-// UNSAFE(hot-kernel): the validated entry to the copy kernel.
+// UNSAFE(slice): the validated entry to the copy kernel.
 #[allow(unsafe_code)]
 pub(crate) unsafe fn copy_at(from: usize, to: usize, len: usize) {
     if len == 0 {
         // Nothing moves; neither address is touched (as the slice copy did).
         return;
     }
-    // SAFETY: the caller's contract: `to` valid for writing and `from` for reading `len` bytes.
+    // UNSAFE(slice) SAFETY: the caller's contract: `to` valid for writing and `from` for reading `len` bytes.
     unsafe {
         crate::hot::move_bytes(core::ptr::with_exposed_provenance_mut(to), core::ptr::with_exposed_provenance(from), len);
     }
