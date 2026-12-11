@@ -759,7 +759,7 @@ pub(super) fn pass_filter(pass: usize, nextest: bool, c: &str, ts: &[&str]) -> V
 /// PRODUCTS-AREA-BINARIES: a step's filter arguments `filter` (`pass_filter`) narrowed to the area modules `keep`
 /// (`products_area::cargo_selection`): one `-E` (nextest ORs several), or for `cargo test` the module prefixes as
 /// libtest filters (which it ORs). `None`: unchanged.
-fn with_modules(filter: Vec<String>, nextest: bool, keep: Option<&[String]>) -> Vec<String> {
+pub(super) fn with_modules(filter: Vec<String>, nextest: bool, keep: Option<&[String]>) -> Vec<String> {
     let Some(keep) = keep else { return filter };
     let mods = crate::products_area::modules_filter(keep);
     match (nextest, filter.as_slice()) {
