@@ -1568,19 +1568,19 @@ fn freed_blocks_are_reused_before_a_new_slab() {
     let heap = Heap::new();
     let pages = FakePages::new();
     // Class 6144: two full slabs of 42 blocks; one freed in each, so the first is partial.
-    let big: Vec<usize> = (0..84).map(|_| heap.alloc(&CSys, &pages, 6144, ALIGN).unwrap().addr).collect();
+    let big: Vec<usize> = (0..84).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 6144, ALIGN).unwrap().addr).collect();
     // Class 5120 lists a slab (the hint reaches class 3584) and takes its freed block back.
-    let e: Vec<usize> = (0..102).map(|_| heap.alloc(&CSys, &pages, 5120, ALIGN).unwrap().addr).collect();
+    let e: Vec<usize> = (0..102).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 5120, ALIGN).unwrap().addr).collect();
     heap.free(&CSys, &pages, e[7]).unwrap();
-    assert_eq!(heap.alloc(&CSys, &pages, 5120, ALIGN).unwrap().addr, e[7], "class 5120's own freed block first");
+    assert_eq!(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 5120, ALIGN).unwrap().addr, e[7], "class 5120's own freed block first");
     for &p in &[big[3], big[50]] {
         heap.free(&CSys, &pages, p).unwrap();
     }
     // Class 8192: one slab, its current, with a freed block and no partial slab.
-    let x: Vec<usize> = (0..2).map(|_| heap.alloc(&CSys, &pages, 8192, ALIGN).unwrap().addr).collect();
+    let x: Vec<usize> = (0..2).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 8192, ALIGN).unwrap().addr).collect();
     heap.free(&CSys, &pages, x[0]).unwrap();
     let own = |size: usize, align: usize, why: &str| {
-        let b = heap.alloc(&CSys, &pages, size, align).unwrap();
+        let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, size, align).unwrap();
         assert_eq!(b.usable, size, "{size} B (align {align}): {why}");
         assert!(!big.contains(&b.addr) && b.addr != x[0], "{size} B: {why}");
     };
@@ -1589,7 +1589,7 @@ fn freed_blocks_are_reused_before_a_new_slab() {
     own(7168, ALIGN, "class 8192 has no partial slab: its current slab's free block stays its own");
     // Class 5120: the current slab's freed block, then the partial slab's, then a slab of its own.
     for want in [big[50], big[3]] {
-        let b = heap.alloc(&CSys, &pages, 5120, ALIGN).unwrap();
+        let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 5120, ALIGN).unwrap();
         assert_eq!((b.addr, b.usable), (want, 6144), "a freed 6144-byte block serves 5120 bytes");
         assert_eq!(heap.usable(&CSys, &pages, b.addr), Ok(6144), "the usable size is the block's class");
     }
@@ -1605,7 +1605,7 @@ fn freed_blocks_are_reused_before_a_new_slab() {
     let heap = Heap::new();
     let pages = FakePages::new();
     // Class 2048 (128 blocks a slab): A and C full, B current with its first word full.
-    let s: Vec<usize> = (0..320).map(|_| heap.alloc(&CSys, &pages, 2048, ALIGN).unwrap().addr).collect();
+    let s: Vec<usize> = (0..320).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 2048, ALIGN).unwrap().addr).collect();
     let (a, c, b) = (&s[..128], &s[128..256], &s[256..]);
     assert_eq!((a[127] - a[0], c[127] - c[0], b[63] - b[0]), (127 * 2048, 127 * 2048, 63 * 2048), "slabs of 128 blocks");
     for &p in c[..64].iter().chain(&a[..64]) {
@@ -1613,11 +1613,11 @@ fn freed_blocks_are_reused_before_a_new_slab() {
     }
     // B's next word would open: A takes its place (`reuse_partial`) and B is listed ahead of C.
     for i in 0..64 {
-        let x = heap.alloc(&CSys, &pages, 2048, ALIGN).unwrap();
+        let x = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 2048, ALIGN).unwrap();
         assert!(a.contains(&x.addr), "2048 B #{i}: A's freed blocks first");
     }
     for i in 0..3 {
-        let x = heap.alloc(&CSys, &pages, 1792, ALIGN).unwrap();
+        let x = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1792, ALIGN).unwrap();
         assert!(x.usable == 2048 && c.contains(&x.addr), "1792 B #{i}: B lists nothing written free; C's freed 2048-byte block serves it, got {x:?}");
     }
 }
