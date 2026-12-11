@@ -23,8 +23,9 @@ Branch `task/review-heap-addrspace-recheck`, from origin/next. Kind: planning. N
   (tools/draft_continuation.py marks numbers that are already marked).
 - Theme cost (the #21 heap line since 11-17): about 24 runs, $111, 52 agent-hours.
 
-Flag #11170 (challenge) was sent to the coordinator at 18:02Z with the main points, before -5 is admitted. No
-answer had arrived when this handoff was written.
+Flag #11170 (challenge) was sent to the coordinator at 18:02Z with the main points, before -5 is admitted. Answer
+(coordinator note 18:05Z): the owner accepted the fixed-scope recommendation for -5. Still open: whether the #21
+heap line stops after -5 (the RULING NEEDED).
 
 ## Not to redo
 
@@ -34,5 +35,5 @@ origin/task/heap-addrspace-recheck-4 56a75dd0e conflicts in crates/rt/src/heap.r
 
 ## Exact next step
 
-For the coordinator: answer flag #11170, amend the -5 draft (or tell it by `ops tell`), and put the owner ruling on
-#21's heap line to the owner.
+For the coordinator: amend the -5 draft to the accepted fixed scope (or tell it by `ops tell`), and put the ruling
+on stopping #21's heap line to the owner.
