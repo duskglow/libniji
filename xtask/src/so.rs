@@ -351,6 +351,47 @@ pub fn run_so(root: &Path) -> Result<(), String> {
     run_so_as(root, Profile::for_tests())
 }
 
+/// PRECHECK-WASTE-CHECKS: whether this tree's products can be had without a build: [`Have::Built`] when
+/// `target/niji` holds them (its manifest's tag, clean head, toolchain and profile are this tree's, as an import
+/// checks them: a gate run leaves them so), [`Have::Cached`] when `cargo xtask so` would restore them from the
+/// product cache (a copy, seconds) rather than build them (minutes); otherwise why not.
+pub(crate) fn products_current(root: &Path) -> Result<Have, String> {
+    let layout = Layout::from_env()?;
+    let release = root.join("target/niji");
+    let want = crate::import::header(root, build_tag(root), &format!("{} {}", Profile::for_tests().name(), layout.name()));
+    if let Ok(text) = fs::read_to_string(release.join(crate::import::MANIFEST))
+        && let Ok((got, _)) = crate::import::parse_manifest(&text)
+        && crate::import::header_errors(&want, &got).is_empty()
+    {
+        return Ok(Have::Built);
+    }
+    products_cached(root, layout).map(|()| Have::Cached)
+}
+
+/// How [`products_current`] found the products.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Have {
+    Built,
+    Cached,
+}
+
+/// `Ok` when the product cache holds this tree's set. The headers are staged into a scratch directory and the set
+/// key taken there as the build takes it, so nothing in `target/niji` or the cache changes.
+fn products_cached(root: &Path, layout: Layout) -> Result<(), String> {
+    let scratch = root.join("target/waste/probe-release");
+    let _ = fs::remove_dir_all(&scratch);
+    fs::create_dir_all(&scratch).map_err(|e| format!("{}: {e}", scratch.display()))?;
+    crate::headers::stage(root, &scratch)?;
+    let env = |k: &str| std::env::var(k).ok();
+    let ctx = crate::so_cache::Ctx::of_process(root, &env, format!("{} {}", Profile::for_tests().name(), layout.name()))?;
+    let present = crate::so_cache::set_present(&ctx, &scratch);
+    let _ = fs::remove_dir_all(&scratch);
+    match present? {
+        true => Ok(()),
+        false => Err("this tree's products are not in the product cache (`cargo xtask so` would build them)".into()),
+    }
+}
+
 /// SO-MUTANT-PRODUCTS: `cargo xtask so --products <set>`, the test profile's build of `set` only ([`run_so_only`]).
 pub fn run_so_products(root: &Path, set: &Products) -> Result<(), String> {
     run_so_only(root, Profile::for_tests(), Some(set))
@@ -544,7 +585,8 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         // LIBC-DATA-STARTUP-PAGES (D-X.224): in the library's own input copy (libc.a keeps its layout), every
         // `.data` object a dynamic relocation writes joins the written start-up cluster `.data1`, which the
         // anchor starts on a page: the relocation pass then writes the cluster's pages, not scattered `.data` ones.
-        crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &so_input, &product.join("reloc-data-work"), &exported)?;
+        // With them the `so-only` entries of startup-state.list (getopt's state, D-X.226).
+        crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &so_input, &product.join("reloc-data-work"), &exported, root)?;
         // Both links of the library (libc.so.6 and the opt-in's libc-owner.so) define the forwarding
         // aliases (SL-SONAMES) the version script names.
         let defsyms = forward_defsyms(root, &have)?;
