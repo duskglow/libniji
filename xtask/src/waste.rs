@@ -672,6 +672,192 @@ pub(crate) fn row_coverage(sites: &[Site], limits: &[Limit]) -> (BTreeSet<String
     (missing, stale)
 }
 
+/// The run-time constructors a value known when the program is built must not reach: each scans or copies, and
+/// returns an error, that `niji_kernel::kpath!` settles when it is built (docs/plans/EFFICIENT-BY-CONSTRUCTION-DESIGN-ANALYSIS.md).
+/// `KStrBuf` stands for `KStrBuf::new` and `KStrBuf::<N>::new`.
+const LITERAL_CTORS: [&str; 4] = ["from_nul_terminated", "from_nul_free_terminated", "KPathBuf::new", "KStrBuf"];
+/// Files exempt from [`literal_sites`]: the run-time constructors' own tests, which feed them malformed literals.
+const LITERAL_CTOR_EXEMPT: [&str; 1] = ["crates/kernel/tests/kernel_types.rs"];
+/// The file defining `KStr::lit`, the one place it may be named outside a `const { }` block.
+const LIT_HOME: &str = "crates/kernel/src/path.rs";
+
+/// Whether a call's argument text is known when the program is built: a byte-string literal (`b".."`, `br".."`,
+/// `&b".."[..]`) or a constant (a path whose last segment is `UPPER_CASE`, such as `PATH_LOG` or `acct::UTMP`).
+fn built_arg(arg: &str) -> bool {
+    let a = arg.trim_start();
+    let a = a.strip_prefix('&').unwrap_or(a).trim_start();
+    if a.starts_with("b\"") || a.starts_with("br\"") || a.starts_with("br#") {
+        return true;
+    }
+    let path: String = a.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == ':').collect();
+    let last = path.rsplit("::").next().unwrap_or("");
+    let after = a.get(path.len()..).unwrap_or("").trim_start();
+    last.starts_with(|c: char| c.is_ascii_uppercase())
+        && last.len() > 1
+        && last.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        && after.starts_with([')', ',', '['])
+}
+
+/// The run-time constructor a line of code hands a literal or a constant to, if any (comment lines hold none).
+/// A call wrapped after its `(` is matched when the caller joins the next line on.
+fn literal_ctor(line: &str) -> Option<&'static str> {
+    let l = line.trim_start();
+    if l.starts_with("//") {
+        return None;
+    }
+    LITERAL_CTORS.into_iter().find(|c| {
+        l.match_indices(c).any(|(i, _)| {
+            let rest = l.get(i + c.len()..).unwrap_or("");
+            let rest = match *c {
+                "KStrBuf" => {
+                    let r = rest.strip_prefix("::").unwrap_or("");
+                    let r = if r.starts_with('<') { r.split_once(">::").map_or("", |(_, r)| r) } else { r };
+                    r.strip_prefix("new").unwrap_or("")
+                }
+                _ => rest,
+            };
+            rest.strip_prefix('(').is_some_and(built_arg)
+        })
+    })
+}
+
+/// Whether a line calls `KStr::lit` outside a `const { }` block or a `const`/`static` item's initialiser (at run
+/// time it would scan, and panic on a malformed slice); `kpath!` is the form that keeps it constant.
+fn runtime_lit(line: &str) -> bool {
+    let l = line.trim_start();
+    let item = l.strip_prefix("pub ").unwrap_or(l);
+    if item.starts_with("const ") || item.starts_with("static ") {
+        return false;
+    }
+    let in_const = |before: &str| before.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || "_:$".contains(c)).trim_end().ends_with("const {");
+    !l.starts_with("//") && l.match_indices("KStr::lit(").any(|(i, _)| !in_const(l.get(..i).unwrap_or("")))
+}
+
+/// A function that builds a `KStr` (or buffer) with a run-time constructor from one of its parameters: calling
+/// it on a literal or a constant hides the literal from [`literal_ctor`].
+struct Wrapper {
+    name: String,
+    /// 1-based line of its `fn`.
+    line: usize,
+    /// A parameter typed `&'static`: only data fixed when the program is built reaches it, so the wrapper itself
+    /// is the run-time build `kpath!` replaces.
+    takes_static: bool,
+}
+
+/// The wrappers `lines` (one file) defines: a `fn` whose body hands a parameter, as the whole argument, to a
+/// run-time constructor. The body ends where the brace depth returns to that of its `fn` line.
+fn wrappers(lines: &[&str]) -> Vec<Wrapper> {
+    let mut out = Vec::new();
+    for (n, line) in lines.iter().enumerate() {
+        let l = line.trim_start();
+        if l.starts_with("//") {
+            continue;
+        }
+        let Some(at) = l.find("fn ").filter(|&i| i == 0 || l.as_bytes()[i - 1] == b' ') else { continue };
+        let rest = &l[at + 3..];
+        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        if name.is_empty() {
+            continue;
+        }
+        // The signature up to its `{` (or `;`), on up to six lines.
+        let mut sig = String::new();
+        let mut end = n;
+        for (k, s) in lines.iter().enumerate().skip(n).take(6) {
+            sig.push_str(s.trim());
+            end = k;
+            if s.contains('{') || s.trim_end().ends_with(';') {
+                break;
+            }
+        }
+        let Some(params) = sig.split_once('(').and_then(|(_, p)| p.split_once(')')).map(|(p, _)| p.to_owned()) else { continue };
+        let names: Vec<&str> = params.split(',').filter_map(|p| p.split_once(':').map(|(n, _)| n.trim().trim_start_matches("mut ").trim())).filter(|n| !n.is_empty()).collect();
+        if names.is_empty() || !sig.contains('{') {
+            continue;
+        }
+        let mut depth = 0i32;
+        let mut hands = false;
+        for (k, s) in lines.iter().enumerate().skip(n) {
+            depth += s.matches('{').count() as i32 - s.matches('}').count() as i32;
+            let body = if k == n { s.get(s.find(&*name).unwrap_or(0) + name.len()..).unwrap_or("") } else { s };
+            hands |= LITERAL_CTORS.iter().any(|c| {
+                body.match_indices(c).any(|(i, _)| {
+                    let r = body.get(i + c.len()..).unwrap_or("");
+                    let r = if *c == "KStrBuf" { r.split_once("new").map_or("", |(_, r)| r) } else { r };
+                    r.strip_prefix('(').is_some_and(|a| {
+                        let a = a.trim_start().trim_start_matches('&').trim_start();
+                        names.iter().any(|p| a.strip_prefix(p).is_some_and(|t| t.trim_start().starts_with([')', ','])))
+                    })
+                })
+            });
+            if k >= end && depth <= 0 {
+                break;
+            }
+        }
+        if hands {
+            out.push(Wrapper { name, line: n + 1, takes_static: params.contains("&'static") });
+        }
+    }
+    out
+}
+
+/// The wrapper (of `ws`) a line of code hands a literal or a constant to, if any.
+fn wrapper_call<'w>(line: &str, ws: &'w [Wrapper]) -> Option<&'w str> {
+    let l = line.trim_start();
+    if l.starts_with("//") {
+        return None;
+    }
+    ws.iter().map(|w| w.name.as_str()).find(|w| {
+        l.match_indices(w).any(|(i, _)| {
+            let before = l.get(..i).unwrap_or("");
+            let fresh = !before.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_') && !before.ends_with("fn ");
+            fresh && l.get(i + w.len()..).unwrap_or("").strip_prefix('(').is_some_and(built_arg)
+        })
+    })
+}
+
+/// `line` with `next` joined on when a call is wrapped after its `(`, so its argument is matched.
+fn call_text<'a>(line: &'a str, next: Option<&str>) -> std::borrow::Cow<'a, str> {
+    match next {
+        Some(next) if line.trim_end().ends_with('(') => format!("{}{}", line.trim_end(), next.trim_start()).into(),
+        _ => line.into(),
+    }
+}
+
+/// Every line of the tree (all crates) handing a literal or a constant to a run-time `KStr`/`KStrBuf`/`KPathBuf`
+/// constructor, or calling `KStr::lit` at run time: `niji_kernel::kpath!("..")` builds the same value when the
+/// program is built.
+fn literal_sites(root: &Path) -> Result<Vec<String>, String> {
+    let mut files = Vec::new();
+    collect_rs(&root.join("crates"), &mut files)?;
+    files.sort();
+    let mut errors = Vec::new();
+    for f in &files {
+        let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().into_owned();
+        if LITERAL_CTOR_EXEMPT.contains(&rel.as_str()) {
+            continue;
+        }
+        let src = std::fs::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
+        let lines: Vec<&str> = src.lines().collect();
+        let ws = wrappers(&lines);
+        for w in ws.iter().filter(|w| w.takes_static) {
+            errors.push(format!("{rel}:{}: `{}` builds a KStr from `&'static` data at run time: use `niji_kernel::kpath!(\"..\")` at its callers", w.line, w.name));
+        }
+        for (n, line) in lines.iter().enumerate() {
+            let text = call_text(line, lines.get(n + 1).copied());
+            if let Some(c) = literal_ctor(&text) {
+                errors.push(format!("{rel}:{}: `{c}` on a literal or constant: use `niji_kernel::kpath!(\"..\")` (checked when built)", n + 1));
+            }
+            if let Some(w) = wrapper_call(&text, &ws) {
+                errors.push(format!("{rel}:{}: `{w}` (a run-time KStr constructor wrapper) on a literal or constant: use `niji_kernel::kpath!(\"..\")`", n + 1));
+            }
+            if rel != LIT_HOME && runtime_lit(line) {
+                errors.push(format!("{rel}:{}: `KStr::lit` at run time: use `niji_kernel::kpath!(\"..\")`", n + 1));
+            }
+        }
+    }
+    Ok(errors)
+}
+
 /// `cargo xtask static` step `measure-sites`.
 pub fn static_check(root: &Path) -> Result<(), String> {
     let sites = tree_sites(root)?;
@@ -691,6 +877,8 @@ pub fn static_check(root: &Path) -> Result<(), String> {
     for r in &stale {
         red.push(format!("{SITES}: `{}\t{}\t{}` names a call the tree no longer has: remove the line", r.file, r.func, r.reader));
     }
+    let literals = literal_sites(root)?;
+    red.extend(literals.iter().cloned());
     let (missing, stale_norow) = row_coverage(&sites, &limits);
     for e in &missing {
         red.push(format!("export `{e}` reads a whole C string but has no tail row: add a row to {PROGRAM} and a `tail` line naming `{e}` in {LIMITS} (or a `norow<TAB>{e}<TAB><reason>` line: why its cost cannot depend on input past what it needs)"));
@@ -699,7 +887,7 @@ pub fn static_check(root: &Path) -> Result<(), String> {
         red.push(format!("{LIMITS}: `norow {e}`: the export holds no reader call or a tail row names it: remove the line"));
     }
     if red.is_empty() {
-        println!("measure-sites: {} reader calls, each with a reason line; every parsing export has a tail row or a reason", sites.len());
+        println!("measure-sites: {} reader calls, each with a reason line; every parsing export has a tail row or a reason; no literal or constant reaches a run-time KStr constructor", sites.len());
         Ok(())
     } else {
         Err(red.join("\n"))
@@ -1141,5 +1329,80 @@ fn e(p: *const i8) { let _ = strz(p); }
         assert_eq!(lock_event("vendor_id\t: AuthenticAMD\n").unwrap().0, 0x0c25);
         assert_eq!(lock_event("vendor_id\t: GenuineIntel\n").unwrap().0, 0x21d0);
         assert!(lock_event("vendor_id\t: Other\n").is_err());
+    }
+}
+
+#[cfg(test)]
+mod literal_tests {
+    //! no spec clause: the waste lint's literal pattern on synthetic lines.
+    use super::{call_text, literal_ctor, runtime_lit, wrapper_call, wrappers};
+
+    #[test]
+    fn a_literal_handed_to_a_run_time_constructor_is_found() {
+        assert!(literal_ctor("    let p = KStr::from_nul_terminated(b\"/proc/loadavg\\0\")?;").is_some());
+        assert!(literal_ctor("x(niji_kernel::KStr::from_nul_free_terminated(b\"a\\0\").unwrap())").is_some());
+        assert!(literal_ctor("let b = KPathBuf::new(b\"/dev/zero\").unwrap();").is_some());
+        assert!(literal_ctor("let b = KStrBuf::<16>::new(b\"abc\").unwrap();").is_some());
+        assert!(literal_ctor("let b = KStrBuf::new(b\"abc\").unwrap();").is_some());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(&b\"/a\\0\"[..])?;").is_some());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(br\"/a\\0\")?;").is_some());
+        // A call wrapped after its `(`.
+        assert!(literal_ctor(&call_text("let p = KStr::from_nul_terminated(", Some("    b\"/a\\0\")?;"))).is_some());
+        assert!(literal_ctor(&call_text("let p = KStr::from_nul_terminated(", Some("    PATH_LOG,"))).is_some());
+    }
+
+    #[test]
+    fn a_constant_handed_to_a_run_time_constructor_is_found() {
+        assert!(literal_ctor("socket: KStr::from_nul_terminated(PATH_LOG)?,").is_some());
+        assert!(literal_ctor("open(KStr::from_nul_terminated(acct::UTMP)?, 0)").is_some());
+        assert!(literal_ctor("let b = KPathBuf::new(NAME_2)?;").is_some());
+    }
+
+    #[test]
+    fn a_built_literal_a_variable_or_a_comment_passes() {
+        assert!(literal_ctor("let p = niji_kernel::kpath!(\"/proc/loadavg\");").is_none());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(&buf[..=n])?;").is_none());
+        assert!(literal_ctor("let b = KStrBuf::<16>::new(name)?;").is_none());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(file)?;").is_none());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(N)?;").is_none());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(Path::get(x))?;").is_none());
+        assert!(literal_ctor("    // KStr::from_nul_terminated(b\"x\\0\") was the old way").is_none());
+    }
+
+    #[test]
+    fn a_run_time_lit_call_is_found_and_a_const_one_passes() {
+        assert!(runtime_lit("let p = KStr::lit(bytes);"));
+        assert!(!runtime_lit("const { $crate::KStr::lit(::core::concat!($s, \"\\0\").as_bytes()) }"));
+        assert!(!runtime_lit("let p = const { KStr::lit(b\"/a\\0\") };"));
+        assert!(!runtime_lit("    // KStr::lit(b) in a comment"));
+        assert!(!runtime_lit("const X: KStr<'static> = KStr::lit(b\"/a\\0\");"));
+        assert!(!runtime_lit("pub static Y: KStr<'static> = KStr::lit(b\"/a\\0\");"));
+    }
+
+    #[test]
+    fn a_private_wrapper_and_its_literal_calls_are_found() {
+        let src = [
+            "fn kstr(b: &'static [u8]) -> KStr<'static> {",
+            "    match KStr::from_nul_terminated(b) {",
+            "        Ok(k) => k,",
+            "        Err(e) => fatal(e),",
+            "    }",
+            "}",
+            "fn view(z: &[u8]) -> Result<KStr<'_>> {",
+            "    KStr::from_nul_terminated(z)",
+            "}",
+            "fn other(z: &[u8]) -> usize {",
+            "    z.len()",
+            "}",
+        ];
+        let ws = wrappers(&src);
+        let names: Vec<(&str, bool)> = ws.iter().map(|w| (w.name.as_str(), w.takes_static)).collect();
+        assert_eq!(names, [("kstr", true), ("view", false)]);
+        assert_eq!(wrapper_call("    raw::execve(kstr(b\"/bin/sh\\0\"), a, e)", &ws), Some("kstr"));
+        assert_eq!(wrapper_call("let p = view(SH)?;", &ws), Some("view"));
+        assert_eq!(wrapper_call(&call_text("open(view(", Some("    b\"..\\0\")?)")), &ws), Some("view"));
+        assert_eq!(wrapper_call("let p = view(&name)?;", &ws), None);
+        assert_eq!(wrapper_call("let p = kpath!(\".\");", &ws), None);
+        assert_eq!(wrapper_call("let p = preview(b\"x\\0\");", &ws), None);
     }
 }
