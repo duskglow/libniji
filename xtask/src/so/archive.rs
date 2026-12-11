@@ -589,6 +589,17 @@ fn finish_staged(root: &Path, archive: &Path, product: &Path, out: &Path, staged
     }
     println!("so: {} GOT operands of add/cmp/... marked relaxable in {} members, {} plain GOTPCREL left (D-X.140)", got.marked, got.members, got.left);
     insert_static_anchors(root, &staged, &product.join("anchor-work"))?;
+    // STATIC-LINK-PULL L1 (D-X.242): last, so every step above edits one object; the checks below see the split.
+    let anchors: Vec<&str> = STATIC_ANCHORS.iter().map(|a| a.0).collect();
+    let split = crate::arsplit::split_archive(&staged, &anchors)?;
+    println!(
+        "so: libc.a's Rust object split into {} members, one per allocated section ({} cross-member names, {} FDEs moved, {} kept sections behind {})",
+        split.members,
+        split.proxies,
+        split.fdes,
+        split.kept,
+        crate::arsplit::KEPT
+    );
     rust_symbols_stay_local(&staged)?;
     check_archive_elf(&staged)?;
     boot_anchor_pc_relative(&staged)?;
