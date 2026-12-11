@@ -342,29 +342,21 @@ struct Ctx<'a> {
     loc: &'a Locale,
     time: Time<'a>,
     env: &'a dyn Env,
-    /// The encodings, found on first need (numeric formats never need them).
-    encodings: core::cell::OnceCell<(Encoding, Encoding)>,
     /// Take the direct path for the common directives ([`direct`]); off only in the tests that
     /// compare it with the general one.
     direct: bool,
 }
 
 impl Ctx<'_> {
-    fn encodings(&self) -> (Encoding, Encoding) {
-        *self.encodings.get_or_init(|| {
-            let ctype = Encoding::of(self.loc);
-            (self.time.encoding().unwrap_or(ctype), ctype)
-        })
-    }
-
-    /// The encoding of `LC_TIME`'s strings (decoded for wide output).
+    /// The encoding of `LC_TIME`'s strings (decoded for wide output): the locale record's, else
+    /// `LC_CTYPE`'s (both are facts of the locale, read where needed).
     fn text_enc(&self) -> Encoding {
-        self.encodings().0
+        self.loc.time_facts().encoding.unwrap_or_else(|| self.ctype_enc())
     }
 
     /// `LC_CTYPE`'s encoding (case changes of byte output, `tm_zone`).
     fn ctype_enc(&self) -> Encoding {
-        self.encodings().1
+        Encoding::of(self.loc)
     }
 }
 
@@ -380,7 +372,7 @@ pub fn strftime<U: Unit>(out: &mut [U], fmt: &[U], tm: &Tm<'_>, loc: &Locale, en
 // unrelated changes to the codegen units) it moved into the traced start-up text with it.
 #[inline(never)]
 fn format<U: Unit>(out: &mut [U], fmt: &[U], tm: &Tm<'_>, loc: &Locale, env: &dyn Env, direct: bool) -> Result<Written> {
-    let cx = Ctx { tm, loc, time: Time::of(loc), env, encodings: core::cell::OnceCell::new(), direct };
+    let cx = Ctx { tm, loc, time: Time::of(loc), env, direct };
     let mut sink = Sink { buf: out, pos: 0, total: 0, full: false };
     run(&cx, fmt, &mut sink, 0, None)?;
     if sink.full {

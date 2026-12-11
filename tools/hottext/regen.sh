@@ -136,6 +136,9 @@ stdin=/dev/null trace tool en_US.UTF-8 ./page_faults tool
 # from this build alone holds what they run. After `tool`: the first touches above keep their order and
 # these add only what no earlier probe ran (tier fork for the child, extra for the rest).
 stdin=/dev/null follow=child trace fork en_US.UTF-8 ./page_faults fork
+stdin=/dev/null follow=child trace fork en_US.UTF-8 ./page_faults forkmt
+# The tracer follows only the child past a fork: forkmt-parent traces as forkmt (the parent after it, untraced).
+stdin=/dev/null follow=child trace fork en_US.UTF-8 ./page_faults forkmt-parent
 for m in strings float mktime rebind; do stdin=/dev/null trace extra en_US.UTF-8 ./page_faults "$m"; done
 # TRACE-TIME-PIN: the trace follows the virtual clock (trace_gdb.py), never how long the trace took. The
 # mktime mode again, its tracer sleeping 2 s at every time read (HOT_TEXT_SLOW), past the library's

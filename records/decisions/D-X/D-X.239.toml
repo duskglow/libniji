@@ -1,0 +1,8 @@
+id = "D-X.239"
+section = "x"
+status = "active"
+story = "PRECHECK-JOB-KIND"
+date = "2026-12-11"
+body = '''
+**Precheck judges a named job by what jobrun recorded, never by the text of its label** (PRECHECK-JOB-KIND, 12-11 #10731; baseline rule by ruling #10976, PRECHECK-JOB-KIND-2). A label is only a name: `xtask/src/precheck.rs` keeps it as an opaque `JobLabel` (no text methods), and the plants rule reads only the `jobs.tsv` kind column (a continuation naming its parent's gate `plants-timeout-pressure-gate3` was red because the label held "plants"). A job that measures the merge base on purpose declares it at the source, as its kind: `jobrun <label> baseline -- ...`. Precheck skips the content check only for kind `baseline` whose tested record is a clean sync of exactly the merge base (`head` = `merge_base`, tree `-clean`); a `baseline` off the merge base, synced without `--base` or from a dirty worktree is red, with the re-sync step. Every other kind is judged on its content, so a count or bench meant to measure the change that ran on a role still holding the base stays stale (its line names the `baseline` kind). Why: a label rule misjudges any name that happens to hold the word, both ways (a baseline count named `-ref` was red as stale; a job named `-hbc-pre-` was exempt from the content check); inferring a baseline from what ran (rejected option A) would also exempt an "after" job run on the old tree after a BUSY sync refusal, the failure the content check exists for. Lands with the verifier's and dispatcher's same rule (dropping `_BASELINE_LABEL`) and the developer-flow rule.
+'''

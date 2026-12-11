@@ -1,4 +1,4 @@
-# Macros a header defines together (xtask/src/headers.rs, Tables::macro_groups; HEADERS-LSEEK-AND-SYSCALL-NAMES,
+# Macros a header defines together (`Tables::macro_groups` in xtask headers; HEADERS-LSEEK-AND-SYSCALL-NAMES,
 # 2026-12-08): key, the members (comma-separated, the key first), why. Every header that shows the key defines the
 # members it shows under one `# ifndef KEY`, each in that header's own text (macro-aliases.tsv, macros.tsv), so the
 # first of those headers a program includes defines the group and a later one defines none of it, and a program's

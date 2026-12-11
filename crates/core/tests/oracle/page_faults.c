@@ -1,12 +1,13 @@
 /* Page faults of a short program (PAGEFAULTS-2): argv[1] = "true" (startup only), "strings" (see main), "locale"
  * (setlocale(LC_ALL, "") + malloc + printf, the shape of most command-line tools) or "tool" (the
  * shape of a coreutils program such as printf: HOTTEXT-FAULT-TEST) or "fork" (a fork child's faults,
- * see main). Prints the
+ * see main; "forkmt" and "forkmt-parent": the same with a second thread alive). Prints the
  * process's own minor-fault count at the end (getrusage RUSAGE_SELF ru_minflt) on stderr. */
 #include <fcntl.h>
 #include <inttypes.h>
 #include <libintl.h>
 #include <locale.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,12 @@ static int (*volatile mcmp_fn)(const void *, const void *, size_t) = memcmp;
 static char *(*volatile scpy_fn)(char *, const char *) = strcpy;
 
 static void at_exit_hook(void) {}
+
+/* "forkmt"'s other thread: blocks until the pipe's write end closes. */
+static void *park(void *fd) {
+    char c;
+    return (void *)(intptr_t)read((int)(intptr_t)fd, &c, 1);
+}
 
 static long minflt(void) {
     struct rusage ru;
@@ -150,6 +157,34 @@ int main(int argc, char **argv, char **envp) {
             child = ru.ru_minflt;
         }
         fprintf(stderr, "minflt %ld\n", child);
+        return 0;
+    }
+    if (argc > 1 && (strcmp(argv[1], "forkmt") == 0 || strcmp(argv[1], "forkmt-parent") == 0)) {
+        /* "fork" with one other thread alive (parked in read on a pipe), so fork takes the library's locks
+         * before the clone and both sides release them after it. Prints the second child's minor faults
+         * ("forkmt") or the parent's over the second fork, from just before it to the child's reaping
+         * ("forkmt-parent"). */
+        int fds[2];
+        pthread_t t;
+        if (pipe(fds) != 0 || pthread_create(&t, NULL, park, (void *)(intptr_t)fds[0]) != 0)
+            return 4;
+        long child = -1, parent = -1;
+        for (int i = 0; i < 2; i++) {
+            long f0 = minflt();
+            pid_t p = fork();
+            if (p == 0)
+                _exit(0);
+            struct rusage ru;
+            int st;
+            if (p < 0 || wait4(p, &st, 0, &ru) != p || !WIFEXITED(st) || WEXITSTATUS(st) != 0)
+                return 4;
+            parent = minflt() - f0;
+            child = ru.ru_minflt;
+        }
+        close(fds[1]);
+        if (pthread_join(t, NULL) != 0)
+            return 4;
+        fprintf(stderr, "minflt %ld\n", argv[1][6] == '-' ? parent : child);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "rebind") == 0) {

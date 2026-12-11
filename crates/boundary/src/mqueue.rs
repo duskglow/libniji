@@ -48,7 +48,6 @@ use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{MqAttr, SigEvent, Timespec, AF_NETLINK, CLOCK_MONOTONIC, NETLINK_ROUTE, O_CREAT, SIGEV_THREAD, SOCK_CLOEXEC, SOCK_RAW};
 use niji_legacy::pthread_compat::ATTR_WORDS;
-use niji_rt::sync::RawMutex;
 use niji_rt::thread::Attr;
 
 use crate::sys::CSys;
@@ -66,7 +65,7 @@ const SERVICE_STACK: usize = 128 << 10;
 
 /// Serialises the records, the socket's and service thread's start, and the notification
 /// threads' reads.
-static LOCK: RawMutex = RawMutex::new();
+static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_MQUEUE);
 /// The first record (heap blocks of [`WORDS`] words, linked through [`LINK`], never freed).
 static FIRST: AtomicUsize = AtomicUsize::new(0);
 /// The next key (0 marks a free record).

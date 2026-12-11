@@ -5,9 +5,11 @@
     python3 spec/tools/attr_probe.py check --include DIR [--keep DIR] [--config CFG] [--kinds K,..]
 
 `--config` names the build configuration (base: `_GNU_SOURCE`, `-O2`, `_FORTIFY_SOURCE=3`; gnu, default
-(no feature macro), fortify2, c++, c++-fortify3); outside base only the nonnull tests (`n.k`, `rn`) run, and a
+(no feature macro), fortify2, c++, c++-fortify3); outside base `check` runs only the nonnull tests (`n.k`, `rn`), and a
 test line that builds on one side only is listed as "not declared alike", not counted. The table is written
-from base; `--columns nonnull,pure,wur,deprecated` (any of COLUMN_KINDS) writes those columns (from their own tests only) and keeps the others' values. `check
+from base, from the tests of its columns only (COLUMN_KINDS; the gnu rerun, _FORTIFY_SOURCE off, compiles the
+`n.k` and `r` tests of the nonnull and wur columns it writes); `--columns format,malloc` (a comma list of columns) writes
+those columns and keeps the others' values. `check
 --kinds n,rn` compares only those test kinds; an `n` or `rn` line is compared on the signal it measures only
 (MEASURES), in every mode.
 
@@ -32,13 +34,13 @@ Tests per function F (parameters from prototypes.tsv: a pointer is `v[k]`, an ar
 a `va_list` is an extern object; a function with a by-value aggregate parameter is not probed):
 * `r`   (F)(valid arguments) with the result unused, in the `e` unit: -Wunused-result, -Wdeprecated-declarations.
 * `ob`  F(valid arguments) with the result unused, builtins and macros on: the program's own build with literal
-        arguments. No column reads it; `check` compares its DECIDED signals, as for f, h and nr. Every pointer but a
+        arguments, the only call line with builtins on. No column reads it; `check` compares its DECIDED signals. Every pointer but a
         `const char *` (the literal "x") is `v[k]`, of unknown size, so no fortify check knows a destination's size
         on it; the middle end's warnings (-Wstringop-*, -Wformat-overflow=, -Wformat-truncation=) are reported as
         open, not compared.
 * `p`   (F)(valid arguments), F with a result, its result unused, in the pure unit: -Wunused-value (pure or const).
-        Every unit but the first of `results` is compiled with DECL_FLAGS (-fno-builtin); the r, p, ct, e and n tests
-        call `(F)(..)`: the compiler's own knowledge of a builtin (cos, cacos: const unless -fmath-errno
+        Every unit but the first of `results` is compiled with DECL_FLAGS (-fno-builtin); the r, p, ct, e, n, f, g,
+        h, nr, nz, nv, ma and as tests call `(F)(..)`: the compiler's own knowledge of a builtin (cos, cacos: const unless -fmath-errno
         applies; strdup's checked result; a constant abs call folded before its result is checked) and a
         function-like macro of the same name (tgmath.h's floor) are not the declaration's attribute. The rn, s and
         fa tests in those units call F(..).
@@ -49,7 +51,7 @@ a `va_list` is an extern object; a function with a by-value aggregate parameter 
         it warn about a null buffer the header does not mark nonnull).
 * `rn`  r = F(valid arguments); mk_rn() when r is null: the marker is dropped when the result is known non-null
         (returns_nonnull); `check` compares it, the table has no column for it.
-* `f.j` F with an unknown `char *` for the `const char *` parameter j (and, for a variadic F, the same
+* `f.j` (F)(..) with an unknown `char *` for the `const char *` parameter j (and, for a variadic F, the same
         parameter replaced by the literal "%d" with a string argument in a second test `g.j`): -Wformat*.
 * `h.j` a non-variadic F with the unknown conversion "%y" for the `const char *` parameter j: -Wformat= (the
         `v*printf` and `v*scanf` forms take a `va_list`, which the nonliteral test cannot see).
@@ -60,7 +62,7 @@ a `va_list` is an extern object; a function with a by-value aggregate parameter 
 * `fa.j` a non-variadic F returning a pointer to char, its result passed as the format of the probe's own printf-like
         pf_fa: literals in every string parameter (`fa.0`), then the unknown string in string parameter j; in the
         -fno-builtin unit (gettext, dgettext and dcgettext are builtins with a format_arg of the compiler's own).
-* `nr`  F(valid arguments); mk_nr(): the marker is dropped when F is noreturn.
+* `nr`  (F)(valid arguments); mk_nr(): the marker is dropped when F is noreturn.
 * `nz.k`, `nv.k` a void F as in `nr`, numeric parameter k set to 0 (`nz`) or to an opaque value (`nv`): when `nr`
         drops its marker and both of these keep theirs, F returns unless argument k is a nonzero constant
         (error(3): status 0 returns), and the table writes `nonzero:k`, never `1`.
@@ -73,9 +75,9 @@ a `va_list` is an extern object; a function with a by-value aggregate parameter 
         r = (F)(opaque arguments); mk_e() when errno != 0. The marker is dropped when the compiler may assume F leaves errno alone
         (pure or const). Where the reference keeps it, the call may set errno, and the table marks F neither pure
         nor const, whatever the other tests say.
-* `ma`  two calls p = F(..), q = F(..), stores *p = 1 and *q = 2; the marker is called when *p != 1, so it is
+* `ma`  two calls p = (F)(..), q = (F)(..), stores *p = 1 and *q = 2; the marker is called when *p != 1, so it is
         dropped when the two results cannot alias (attribute malloc).
-* `as.S` p = F(..) with the arguments of subset S set to 2 and the others opaque; the marker is dropped
+* `as.S` p = (F)(..) with the arguments of subset S set to 2 and the others opaque; the marker is dropped
         when __builtin_object_size(p, 0) is known to be 2^|S| (attribute alloc_size over S).
 
 diagattrs.tsv (`name nonnull wur noreturn format malloc alloc_size deprecated sentinel pure format_arg`): nonnull is the comma
@@ -106,10 +108,15 @@ MARKED = ("nr", "nz", "nv", "ma", "as", "ct", "e", "rn")
 # The pure unit's tests (-fno-builtin): `pd` merges pure into F's one declaration for the whole unit, so `ct` can tell
 # const from pure; `p` precedes it on its line, where the front end has not seen the redeclaration yet.
 PURE_KINDS = ("p", "pd", "ct")
-# The tests each column is derived from: a `table --columns` run that writes only these columns compiles only them.
-COLUMN_KINDS = {"nonnull": ("n", "rn"), "pure": PURE_KINDS + ("e", "bp"), "wur": ("r",), "deprecated": ("r",)}
+# The tests each column is derived from: a `table` run compiles only those of the columns it writes (never `ob` or
+# `g`, which `check` alone compares).
+COLUMN_KINDS = {"nonnull": ("n", "rn"), "pure": PURE_KINDS + ("e", "bp"), "wur": ("r",), "deprecated": ("r",),
+                "format": ("f", "h"), "noreturn": ("nr", "nz", "nv"), "malloc": ("ma",), "alloc_size": ("as",),
+                "sentinel": ("s",), "format_arg": ("fa",)}
 # The flags of every declaration-only unit: without builtins, only the declaration's attribute decides.
 DECL_FLAGS = ("-fno-builtin",)
+# The tests of the declaration-only unit with no redeclaration (a pure one would merge into F for the whole unit).
+DECL_KINDS = ("e", "r", "f", "g", "h", "nr", "nz", "nv", "ma", "as")
 
 
 def additions():
@@ -359,11 +366,11 @@ def corpus(names, heads, pr, cfg="base", every=None):
             add("void rn_@N@(void) { if (%s(%s) == 0) mk_rn_@N@(); }" % (n, args(lit=False)), (n, "rn"))
         for j, k in enumerate(fixed):
             if k == "constchar":
-                add("void f_@N@(void) { %s(%s); }" % (n, args({j: "nl"})), (n, "f", j + 1))
+                add("void f_@N@(void) { (%s)(%s); }" % (n, args({j: "nl"})), (n, "f", j + 1))
                 if not variadic:
-                    add('void h_@N@(void) { %s(%s); }' % (n, args({j: '"%y"'})), (n, "h", j + 1))
+                    add('void h_@N@(void) { (%s)(%s); }' % (n, args({j: '"%y"'})), (n, "h", j + 1))
                 if variadic and j == len(fixed) - 1:
-                    add('void g_@N@(void) { %s(%s, "s"); }' % (n, args({j: '"%d"'})), (n, "g", j + 1))
+                    add('void g_@N@(void) { (%s)(%s, "s"); }' % (n, args({j: '"%d"'})), (n, "g", j + 1))
         if variadic and n not in NO_SENTINEL:
             for c in (0, 1, 2):
                 add("void s%d_@N@(void) { %s(%s%s); }" % (c, n, args(), ", ((void *) 0)" * c), (n, "s", c))
@@ -375,11 +382,11 @@ def corpus(names, heads, pr, cfg="base", every=None):
             for j, k in enumerate(fixed):
                 if k == "constchar":
                     add("void fa_@N@(void) { pf_fa (%s(%s)); }" % (n, args({j: "nl"})), (n, "fa", j + 1))
-        add("void nr_@N@(void) { %s(%s); mk_nr_@N@(); }" % (n, args(lit=False)), (n, "nr"))
+        add("void nr_@N@(void) { (%s)(%s); mk_nr_@N@(); }" % (n, args(lit=False)), (n, "nr"))
         if not has_result:
             for j in [j for j, k in enumerate(fixed) if k == "num"]:
-                add("void nz_@N@(void) { %s(%s); mk_nz_@N@(); }" % (n, args({j: "0"}, lit=False)), (n, "nz", j + 1))
-                add("void nv_@N@(void) { %s(%s); mk_nv_@N@(); }" % (n, args({j: "ov"}, lit=False)), (n, "nv", j + 1))
+                add("void nz_@N@(void) { (%s)(%s); mk_nz_@N@(); }" % (n, args({j: "0"}, lit=False)), (n, "nz", j + 1))
+                add("void nv_@N@(void) { (%s)(%s); mk_nv_@N@(); }" % (n, args({j: "ov"}, lit=False)), (n, "nv", j + 1))
         if not variadic and has_result:
             # Opaque arguments: no builtin folding, so only the declaration decides.
             add("void e_@N@(void) { static __typeof__ ((%s)(%s)) volatile r; errno = 0; r = (%s)(%s); if (errno != 0) mk_e_@N@(); }"
@@ -398,13 +405,13 @@ def corpus(names, heads, pr, cfg="base", every=None):
                 % (n, args(), n, args(), n, args()),
                 (n, "ct"))
         if isptr_ret:
-            add("void ma_@N@(void) { char *p = (char *) %s(%s); char *q = (char *) %s(%s); *p = 1; *q = 2; if (*p != 1) mk_ma_@N@(); }"
+            add("void ma_@N@(void) { char *p = (char *) (%s)(%s); char *q = (char *) (%s)(%s); *p = 1; *q = 2; if (*p != 1) mk_ma_@N@(); }"
                 % (n, args(lit=False), n, args(lit=False)), (n, "ma"))
             nums = [j for j, k in enumerate(fixed) if k == "num"]
             for m in range(1, 1 << len(nums)):
                 S = [nums[b] for b in range(len(nums)) if m >> b & 1]
                 over = {j: ("2" if j in S else "ov") for j in nums}
-                add("void as_@N@(void) { char *p = (char *) %s(%s); if (__builtin_object_size (p, 0) != %d) mk_as_@N@(); }"
+                add("void as_@N@(void) { char *p = (char *) (%s)(%s); if (__builtin_object_size (p, 0) != %d) mk_as_@N@(); }"
                     % (n, args(over, lit=False), 1 << len(S)), (n, "as", ",".join(str(j + 1) for j in S)))
     return "\n".join(L) + "\n", meta
 
@@ -492,12 +499,12 @@ def compile_side(text, inc, keep, tag, cfg="base", extra=(), header_errors=None)
 
 
 def results(text, meta, inc, keep, tag, cfg="base"):
-    """Units with the same line numbers, every other unit's test lines blank: the rest (builtins on), then the
-    declaration-only units (DECL_FLAGS): the `e` and `r` tests (no redeclaration: GCC merges a pure redeclaration
+    """Units with the same line numbers, every other unit's test lines blank: the rest (builtins on: `ob`, `bp`),
+    then the declaration-only units (DECL_FLAGS): DECL_KINDS (no redeclaration: GCC merges a pure redeclaration
     into the one declaration of F for the whole unit, wherever the line is), the pure tests, the nonnull tests
     (`n.k`, `rn`), the sentinel and format_arg tests."""
     lines = text.split("\n")
-    decl = [("-e", ("e", "r")), ("-p", PURE_KINDS), ("-nn", NN_KINDS), ("-s", ("s", "fa"))]
+    decl = [("-e", DECL_KINDS), ("-p", PURE_KINDS), ("-nn", NN_KINDS), ("-s", ("s", "fa"))]
     units = [("", lambda k: all(k not in ks for _, ks in decl), ())] + [(s, lambda k, ks=ks: k in ks, DECL_FLAGS) for s, ks in decl]
     calls = []
     for suffix, keep_kind, extra in units:
@@ -557,11 +564,6 @@ ERRNO_VETO = ("the call may set errno (the reference's objects keep an errno che
               "declaration is not pure, and the compiler does not report a call whose result is unused (-Wunused-value)")
 ERRNO_INLINE = ("the reference's caller folds the errno check with no pure or const in the table: its header expands the "
                 "call inline; libniji's calls the library, which keeps the check (not slice 19's)")
-# Known difference the `s` test explains: its unit is -fno-builtin, where only a declaration's own format attribute
-# reports the null pointers it appends as extra arguments (-Wformat-extra-args); the sentinel (-Wformat=) agrees.
-SENTINEL_FORMAT = ("the sentinel test (-fno-builtin) agrees; libniji's declaration carries the format attribute, the "
-                   "reference's leaves format checking to the compiler's own knowledge of the function, so only "
-                   "libniji's reports -Wformat-extra-args without builtins (with builtins the f, g and h tests agree)")
 # Known difference of a prototype beyond the reference (spec/abi/prototypes-additions.tsv), per decision.
 ADDED = "an addition beyond the reference (%s): the reference does not declare it, so its test lines are not compared"
 CTYPE_OPEN = re.compile(r"^is(alnum|alpha|blank|cntrl|digit|graph|lower|print|punct|space|upper|xdigit)$")
@@ -580,7 +582,11 @@ def decided(flags):
 # What each nonnull test measures: `check --kinds` naming only these compares that signal alone (another attribute's
 # warning on the same line, a deprecation or warn_unused_result, is the question of that attribute's own tests).
 MEASURES = {"n": {"-Wnonnull"}, "rn": {"marker"}}
-SIGNALS = {"r": {"-Wunused-result", "-Wdeprecated-declarations"}, "p": {"-Wunused-value"}, "e": {"marker", "folded"}}
+FORMAT_SIGNALS = {f for f in DECIDED if f.startswith("-Wformat")}
+SIGNALS = {"r": {"-Wunused-result", "-Wdeprecated-declarations"}, "p": {"-Wunused-value"}, "e": {"marker", "folded"},
+           "f": FORMAT_SIGNALS, "g": FORMAT_SIGNALS, "h": FORMAT_SIGNALS,
+           "nr": {"marker", "folded"}, "nz": {"marker", "folded"}, "nv": {"marker", "folded"}, "ma": {"marker", "folded"},
+           "as": {"marker", "folded"}}
 
 
 def fmt_kind(n):
@@ -596,9 +602,6 @@ def fmt_kind(n):
 # C 7.22.6.2: div, ldiv, lldiv and imaxdiv compute from their arguments alone (the compiler does not merge two calls
 # that return a structure, so the clobber test cannot tell): const by the standard's own definition.
 CONST_BY_STANDARD = {"div", "ldiv", "lldiv", "imaxdiv"}
-
-# strndup's result size is at most n + 1: the compiler's own knowledge of the function answers the alloc_size test.
-BUILTIN_SIZE = {"strndup", "strdup"}
 
 
 def derive(res, pr, names):
@@ -640,8 +643,6 @@ def derive(res, pr, names):
             fmt.setdefault(n, key[2])
         elif kind == "f" and flags & {"-Wformat-nonliteral", "-Wformat-security"}:
             fmt[n] = key[2]
-        elif kind == "g" and "-Wformat" in flags and "sentinel" not in r:
-            pass
         elif kind == "nr" and "marker" not in flags:
             r["noreturn"] = "1"
         elif kind in ("nz", "nv") and "marker" in flags:
@@ -650,7 +651,7 @@ def derive(res, pr, names):
             r["pure"] = "const"
         elif kind == "ma" and "marker" not in flags:
             r["malloc"] = "1"
-        elif kind == "as" and "marker" not in flags and n not in BUILTIN_SIZE:
+        elif kind == "as" and "marker" not in flags:
             r["alloc_size"] = key[2]
     for r in rows.values():
         if r["sentinel"] == "?":
@@ -692,24 +693,21 @@ def errno_kept(res):
 TABLE_COLUMNS = ("name", "nonnull", "wur", "noreturn", "format", "malloc", "alloc_size", "deprecated", "sentinel", "pure", "format_arg")
 
 
-def nn_sets(inc, pr, cfg, keep):
-    """The 1-based parameters the reference's declarations mark nonnull in configuration cfg (the `n.k` tests alone)."""
-    names, heads = declared(inc, pr, cfg)
-    text, meta = corpus(names, heads, pr, cfg)
-    out = {}
-    for key, flags, err in results(text, meta, None, keep, "ref-" + cfg, cfg).values():
-        if key[1] == "n" and not err and "-Wnonnull" in flags:
-            out.setdefault(key[0], set()).add(str(key[2]))
-    return out
-
-
-def wur_off(inc, pr, keep):
-    """The functions whose ignored result (the `r` tests alone) draws -Wunused-result in the gnu configuration
-    (_FORTIFY_SOURCE off; base has it on)."""
+def fortify_off(inc, pr, keep, nn, wur):
+    """The reference in the gnu configuration (_FORTIFY_SOURCE off; base has it on), from one corpus of the `n.k` and
+    `r` tests asked for: the 1-based parameters marked nonnull per function (nn) and the functions whose ignored result
+    draws -Wunused-result (wur); None for one not asked for."""
+    if not (nn or wur):
+        return None, None
     names, heads = declared(inc, pr, "gnu")
-    text, meta = corpus(names, heads, pr, "gnu", ("r",))
-    return {key[0] for key, flags, err in results(text, meta, None, keep, "ref-gnu-r", "gnu").values()
-            if key[1] == "r" and not err and "-Wunused-result" in flags}
+    text, meta = corpus(names, heads, pr, "gnu", ("n",) * nn + ("r",) * wur)
+    marked, checked = {}, set()
+    for key, flags, err in results(text, meta, None, keep, "ref-gnu", "gnu").values():
+        if key[1] == "n" and not err and "-Wnonnull" in flags:
+            marked.setdefault(key[0], set()).add(str(key[2]))
+        elif key[1] == "r" and not err and "-Wunused-result" in flags:
+            checked.add(key[0])
+    return marked if nn else None, checked if wur else None
 
 
 def main():
@@ -731,17 +729,20 @@ def main():
     pr = protos()
     names, heads = declared(args.include, pr, cfg)
     PTR_TYPEDEFS.update(pointer_typedefs(pr, names, heads, cfg))
-    # A table run that writes only columns COLUMN_KINDS names needs only their tests (a fraction of the corpus).
-    want = set(args.columns.split(",")) if args.mode == "table" and args.columns != "all" else None
-    kinds = tuple(k for c in sorted(want) for k in COLUMN_KINDS[c]) if want and want <= set(COLUMN_KINDS) else None
+    # A table run compiles only the tests of the columns it writes (COLUMN_KINDS); check compiles every test.
+    want = None
+    if args.mode == "table":
+        want = set(COLUMN_KINDS) if args.columns == "all" else set(args.columns.split(","))
+        if not want <= set(COLUMN_KINDS):
+            sys.exit("attr_probe: unknown column: %s" % " ".join(sorted(want - set(COLUMN_KINDS))))
+    kinds = tuple(sorted({k for c in want for k in COLUMN_KINDS[c]})) if want else None
     text, meta = corpus(names, heads, pr, cfg, kinds)
     if args.mode == "table":
-        # Three independent compile sets at once: the corpus, the nonnull tests with _FORTIFY_SOURCE off (when the
-        # corpus has the nonnull tests), and (when the wur column is written) the r tests with it off.
-        ref, plain, plain_w = parallel([lambda: results(text, meta, None, args.keep, "ref", cfg),
-                                        lambda: nn_sets(args.include, pr, "gnu", args.keep) if kinds is None or "n" in kinds else {},
-                                        lambda: wur_off(args.include, pr, args.keep)
-                                        if kinds is None or "wur" in want else None])
+        # Two independent compile sets at once: the corpus, and one gnu corpus (_FORTIFY_SOURCE off) of the nonnull
+        # tests (when the corpus has them) and the r tests (when the wur column is written).
+        ref, (plain, plain_w) = parallel([lambda: results(text, meta, None, args.keep, "ref", cfg),
+                                          lambda: fortify_off(args.include, pr, args.keep, "n" in kinds, "wur" in want)])
+        plain = plain or {}
     else:
         # The reference's side and libniji's at once.
         ref, got = parallel([lambda: results(text, meta, None, args.keep, "ref", cfg),
@@ -825,27 +826,21 @@ def main():
         for f in ref[ln][1] ^ got[ln][1]:
             if f not in DECIDED and f != "note":
                 opened[f] = opened.get(f, 0) + 1
-        # `nz`/`nv` judge only whether control returns (the marker): a warning their 0 or opaque argument draws from
-        # another attribute (nonnull on a parameter whose typedef hides the pointer, qsort's comparator) is the
-        # question of that attribute's own tests.
-        if ref[ln][0][1] in ("nz", "nv") and ("marker" in ref[ln][1]) == ("marker" in got[ln][1]) and ref[ln][2] == got[ln][2]:
-            continue
         if (cfg != "base" or focus) and ref[ln][2] != got[ln][2]:
             unseen.setdefault("reference only" if got[ln][2] else "libniji only", set()).add(ref[ln][0][0])
             continue
         # A nonnull line (n, rn) is compared on the signal it measures only, in every mode: its unit is built with
         # -fno-builtin and its null and zero arguments wake other attributes (a sentinel, a format, a deprecation),
         # which their own tests judge. The program's own build (builtins on) is compared on the DECIDED signals only,
-        # through the ob line with literal arguments and the f, h and nr lines with unknown ones. A line that builds
-        # on one side only is still a difference below.
+        # through the ob line. A line that builds on one side only is still a difference below.
         if focus is not None or (ref[ln][0][1] in MEASURES and ref[ln][2] == got[ln][2]):
             if ref[ln][1] & MEASURES[ref[ln][0][1]] != got[ln][1] & MEASURES[ref[ln][0][1]]:
                 diff += 1
                 print("line %d %s: reference %s, libniji %s" % (ln, " ".join(map(str, ref[ln][0])), sorted(ref[ln][1]), sorted(got[ln][1])))
             continue
-        # The r, pure and errno units are built with -fno-builtin: an `r`, `p` or `e` line is judged on the signal it
-        # measures (a pure F's ignored result on an r line is the p line's question; what the builtins add, the ob
-        # line's).
+        # The other declaration-only lines (SIGNALS) are judged on the signal they measure: a pure F's ignored result
+        # on an r or nr line is the p line's question, a 0 argument's -Wnonnull on an nz line the n line's; what the
+        # builtins add, the ob line's.
         sig = SIGNALS.get(ref[ln][0][1])
         rf, gf = (ref[ln][1] & sig, got[ln][1] & sig) if sig else (ref[ln][1], got[ln][1])
         if decided(rf) != decided(gf) or ref[ln][2] != got[ln][2]:
@@ -857,8 +852,6 @@ def main():
                     why = ERRNO_VETO
                 elif kind == "e" and "folded" in ref[ln][1] and "marker" in got[ln][1] and not table[n]["pure"]:
                     why = ERRNO_INLINE
-                elif kind == "s" and only == {"-Wformat-extra-args"} and table[n]["format"]:
-                    why = SENTINEL_FORMAT
             if why:
                 known[ref[ln][0][0]] = why
                 continue

@@ -969,9 +969,6 @@ pub(crate) fn recycle_lock() -> &'static RawMutex {
 pub(crate) fn after_fork_child() {
     // The lock was taken before the fork by the forking thread, which is this one.
     // Only the words that change are written (D-18.8).
-    fork::set_if_differs!(CACHE, 0);
-    fork::set_if_differs!(CACHE_BYTES, 0);
-    fork::set_if_differs!(DEAD, 0);
     let mut head = 0;
     if let Some(d) = current() {
         fork::set_if_differs!(d.next, 0);

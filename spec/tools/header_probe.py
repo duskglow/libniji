@@ -128,7 +128,7 @@ def guard_candidates(header):
     """The include-guard names a program may test for `header` (HEADERS-STAGE2-GAPS-C; gmp's <gmp.h> declares its
     `FILE *` functions only when it sees a stdio guard): the conventional shapes, generated from the header's path
     (`sys/types.h` -> `_SYS_TYPES_H`, `__SYS_TYPES_H`, ...). A candidate is only a name to test: which headers define
-    it, and its value, are probed. xtask/src/headers.rs `guard_candidates` spells the same list."""
+    it, and its value, are probed. `guard_candidates` in xtask headers spells the same list."""
     p = re.sub(r"[^A-Za-z0-9]", "_", header[:-2] if header.endswith(".h") else header).upper()
     return [f"_{p}_H", f"__{p}_H", f"_{p}_H_", f"__{p}_H__", f"{p}_H", f"_{p}_H_INCLUDED", f"_{p}_INCLUDED"]
 

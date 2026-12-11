@@ -35,7 +35,7 @@ on a restored set as on a built one (the same profile marker and manifest). Line
 verdicts, the summary and `results.txt` come out in the plants file's order and read as a serial run's, each plant
 judged as a serial run judges it; a copy that stops (refused, baseline failed) stops the run with the exit status a
 serial run gives. The default, `auto`, prints its choice: two copies when the RAM this job may use holds two copies
-at the measured per-copy peak (`COPY_PEAK_BYTES` in `plants.rs`, 14 GiB), the file has two plants or more, and the
+at the measured per-copy peak (`COPY_PEAK_BYTES` in xtask plants, 14 GiB), the file has two plants or more, and the
 job may use 8 CPUs or more (`SPLIT_CPUS`) or the file has more than 5 plants (`SPLIT_PLANTS`: two copies share a
 small slot's CPUs, so the split pays only over enough plants); else one. Where two qualify, auto runs more when each
 copy gets 4 CPUs (`CPUS_PER_COPY`) and 3 plants (`PLANTS_PER_COPY`) and the RAM holds them all, up to three
@@ -60,6 +60,15 @@ copy `k` of a run uses the role's **warm copy** `<warm>/copy-<k>` instead, kept 
   `--cold` uses none (every copy cold, in `--dir`, as before).
 - One run at a time: a run holds `<warm>/copy-<k>.lock` (an exclusive `flock`, released when the run ends however it
   ends). When another run holds it, the copy is cold, in `--dir`, and the run says so (`warm copy ... is busy`).
+  Taking a copy sets its lock file's mtime: the copy's last use.
+- A size budget (PLANTS-WARM-BUDGET, D-X.246): every role's warm copies on the host, `<warm>/../*/copy-<n>`, share
+  one budget, the number of GiB in `<warm>/../budget-gib` where the host's operator writes one, else a third of the
+  file system they are on. A copy being taken counts at the larger of its size and the largest copy's. Over the
+  budget the other copies that are free are locked, least recently used first, each by its own lock taken without
+  waiting (a copy another run holds is never removed), and removed only when they make room. When even all of them
+  cannot, the run's copy is removed, the free copies go only as far as the pool without it exceeds the budget, and
+  the run copies cold, saying so in one line (`warm copy ... does not fit the warm copies' budget`); an eviction prints
+  `warm copies' budget ...; removed, least recently used first: ...`.
 - Before use the warm copy is brought to the tree **by content**: its `target/` and `fuzz/target/` are pruned to
   cargo's build cache (the profile directories' `.fingerprint`, `build`, `deps`, `examples`, `incremental`, nested
   target directories such as `target/product` pruned alike, `CACHEDIR.TAG`; everything else goes, among it the
