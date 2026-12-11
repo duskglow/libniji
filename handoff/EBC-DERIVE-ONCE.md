@@ -29,6 +29,19 @@ Branch `task/ebc-derive-once` (see the report for the head). Pillar 3 of EFFICIE
 - `memo-sites` is separate from PRECHECK-WASTE-CHECKS's `measure-sites` (different key); both edit
   `static_list()` in xtask/src/main.rs (array length 47 -> 48): whichever lands second resolves that one line.
 
+## State at hand-back (02:50Z)
+- Head c3f3275cc. Jobs on it (keke): ebc-derive-once-gate2 (fuzz-check + affected --run), ebc-derive-once-plants3,
+  ebc-derive-once-counts2 (cbench_time, cbench_locale, cbench_startup with --compare --counters); all were queued
+  for a slot at hand-back. Superseded: ebc-derive-once-gate (head 1fc21a256: products red, WINDOW-BIN-BYTES data bin
+  .data1+.bss 12296 > 12288 bytes, the facts made every Locale ~40 B bigger; c3f3275cc packs them to ~8 B),
+  ebc-derive-once-plants2 (refused: a pattern matched twice), ebc-derive-once-precheck (head 572fea65c: fuzz-check
+  red, fixed in 1fc21a256), ebc-derive-once-counts (killed while queued, old head).
+- c3f3275cc (the repack) has not been compiled by me: gate2 is its first build.
+- Exact next step if gate2 is red: read target/affected.log on the role; for a data-bin red, diff
+  target/product/fast/layout-bins.tsv against next (NIJI_LAYOUT_BASE_DATA) and shrink  further (e.g. move
+  wradix/wthousands into Bits-sized codes) rather than raising a bound. Then add an instr_limits row for
+  strptime_iso from counts2 and report setlocale/newlocale and start-up rows against next.
+
 ## Open / next
 - strptime after the change: see the report's impact (counts job). The rest is the parse itself (`Scan::walk`,
   `conversion`, `finish`'s civil-date maths), STRPTIME-SETUP-ONCE's part (it stacks on this branch).
