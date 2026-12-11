@@ -13,7 +13,6 @@
 use core::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use niji::error::{Errno, KResult};
-use niji::locale::file::Cat;
 use niji::mem::TryVec;
 use niji::num::float::{Float, Format, Rounding};
 use niji::printf::{self as pf, Arg, Class, Conv, Len, Out, Parsed, Registered, Unit};
@@ -190,7 +189,7 @@ impl pf::Env for Env {
     }
 
     fn digit(&self, d: u8) -> &[u8] {
-        let s = self.loc.string(Cat::Ctype, 41 + usize::from(d.min(9)));
+        let s = self.loc.outdigit(d);
         const ASCII: &[u8; 10] = b"0123456789";
         if s.is_empty() { ASCII.get(usize::from(d)..usize::from(d).saturating_add(1)).unwrap_or(b"0") } else { s }
     }

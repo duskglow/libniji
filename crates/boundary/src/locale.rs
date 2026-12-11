@@ -1046,7 +1046,7 @@ fn langinfo_slow(item: i32, l: &Locale) -> usize {
     if index == 0xffff {
         return gl::name_z(&CSys, &Glue, l.name(cat)).map_or(empty, |s| s.as_ptr().expose_provenance());
     }
-    match l.item(cat, index) {
+    match l.langinfo(cat, index) {
         Item::Word(v) => usize::try_from(v).unwrap_or(0),
         Item::Bytes([]) => empty,
         Item::Bytes(b) => b.as_ptr().expose_provenance(),
@@ -1056,7 +1056,7 @@ fn langinfo_slow(item: i32, l: &Locale) -> usize {
 /// A string item's address for `struct lconv`; a grouping that begins with 0x7f or 0xff (no
 /// grouping) is `""`.
 fn lconv_string(l: &Locale, cat: Cat, index: usize, grouping: bool) -> usize {
-    let s = l.string(cat, index);
+    let s = l.langinfo_string(cat, index);
     if s.is_empty() || (grouping && matches!(s.first(), Some(0x7f | 0xff))) {
         return EMPTY.as_ptr().expose_provenance();
     }
@@ -1065,7 +1065,7 @@ fn lconv_string(l: &Locale, cat: Cat, index: usize, grouping: bool) -> usize {
 
 /// A byte item for `struct lconv`: 0xff (none) is `CHAR_MAX`.
 fn lconv_char(l: &Locale, index: usize) -> u8 {
-    match l.item(Cat::Monetary, index) {
+    match l.langinfo(Cat::Monetary, index) {
         Item::Bytes(b) => match b.first() {
             None | Some(0xff) => 127,
             Some(&v) => v,
@@ -1158,10 +1158,7 @@ pub fn radix(l: &Locale) -> &'static [u8] {
 
 /// The wide radix character of `l` (`_NL_NUMERIC_DECIMAL_POINT_WC`), for the `wcstod` family.
 pub fn wradix(l: &Locale) -> [i32; 1] {
-    [match l.item(Cat::Numeric, 3) {
-        Item::Word(w) => i32::try_from(w).unwrap_or(0x2E),
-        Item::Bytes(_) => 0x2E,
-    }]
+    [l.wradix()]
 }
 
 /// The byte fold of `l` for the case-insensitive functions (`strcasecmp`, `strcasestr`; D-4.4:
@@ -1185,7 +1182,7 @@ pub fn rpmatch(response: usize) -> i32 {
     }
     let l = current();
     for (index, answer) in [(0usize, 1), (1, 0)] {
-        let Item::Bytes(expr) = l.item(Cat::Messages, index) else { continue };
+        let Item::Bytes(expr) = l.langinfo(Cat::Messages, index) else { continue };
         let expr = expr.split(|&b| b == 0).next().unwrap_or(&[]);
         let mut re = niji_abi::layout::regex_t { buffer: 0, allocated: 0, used: 0, syntax: 0, fastmap: 0, translate: 0, re_nsub: 0, can_be_null: [0] };
         let flags = niji::pattern::regex::cflags::EXTENDED | niji::pattern::regex::cflags::NOSUB;

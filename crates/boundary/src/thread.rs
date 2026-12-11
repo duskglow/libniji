@@ -954,6 +954,14 @@ pub(crate) fn recycle_lock() -> &'static RawMutex {
     &RECYCLE
 }
 
+/// `fork`'s child of a process that created a thread: the descriptor caches and the dead list
+/// are empty (D-18.6).
+pub(crate) fn after_fork_caches() {
+    fork::set_if_differs!(CACHE, 0);
+    fork::set_if_differs!(CACHE_BYTES, 0);
+    fork::set_if_differs!(DEAD, 0);
+}
+
 /// `fork`'s child: only the calling thread exists (D-18.6). Never inlined: a fork-tier hot-text
 /// key (crates/libc-so/hot-text.list), so the child's path stays in the hot group whatever LLVM
 /// decides for `fork::child_reset`; one call per fork.
@@ -961,9 +969,6 @@ pub(crate) fn recycle_lock() -> &'static RawMutex {
 pub(crate) fn after_fork_child() {
     // The list lock is free: `fork` took it before the fork, `fork::free_gone_holders` frees it after `_Fork`.
     // Only the words that change are written (D-18.8).
-    fork::set_if_differs!(CACHE, 0);
-    fork::set_if_differs!(CACHE_BYTES, 0);
-    fork::set_if_differs!(DEAD, 0);
     let mut head = 0;
     if let Some(d) = current() {
         fork::set_if_differs!(d.next, 0);
@@ -1103,6 +1108,8 @@ pub(crate) fn create_service(a: &Attr, start: usize, arg: usize) -> KResult<usiz
 }
 
 fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KResult<usize> {
+    // Before the thread exists: its end fills the caches a `fork` child resets.
+    fork::mark_used(fork::USED_THREAD);
     if FORBIDDEN.load(Acquire) {
         #[cfg(feature = "selftest")]
         {

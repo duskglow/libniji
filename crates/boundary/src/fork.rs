@@ -171,16 +171,74 @@ fn raw_fork() -> KResult<i32> {
     Ok(i32::try_from(r).unwrap_or(0))
 }
 
-/// The subsystems a `fork` child resets only once the process has used them (D-18.8): their
-/// reset writes whole tables, whose pages a process that never used them would otherwise copy
-/// (or fault in) in every child. Each sets its bit on its first-use path, never at start-up.
+/// The subsystems a `fork` child resets only once the process has used them (D-18.8,
+/// D-X.235): a child of a process that never used one reads none of its state, so that state
+/// needs no start-up page. Each sets its bit on its first-use path, never at start-up; a
+/// subsystem's lock is a [`ResetLock`], which sets it.
 static USED: AtomicU32 = AtomicU32::new(0);
 /// `aio_*` took its lock.
 pub(crate) const USED_AIO: u32 = 1;
-/// `getaddrinfo_a` ran.
+/// `getaddrinfo_a` took its lock.
 pub(crate) const USED_GAI: u32 = 2;
 /// makecontext recorded a shadow stack (D-21.7 (5)).
 pub(crate) const USED_CONTEXT: u32 = 4;
+/// A thread was created (its descriptor and stack caches).
+pub(crate) const USED_THREAD: u32 = 8;
+/// The thread-stack registry took its lock.
+pub(crate) const USED_STACKS: u32 = 16;
+/// The timers' helper took its lock (`SIGEV_THREAD` timers, retries).
+pub(crate) const USED_TIMER: u32 = 32;
+/// `mq_notify` took its lock.
+pub(crate) const USED_MQUEUE: u32 = 64;
+/// `openlog`, `syslog` or `closelog` ran.
+pub(crate) const USED_SYSLOG: u32 = 128;
+/// `system` or `popen` took its lock.
+pub(crate) const USED_SPAWN: u32 = 256;
+
+/// A lock guarding state that [`child_reset`] resets only under its subsystem's `USED` bit:
+/// taking it sets the bit first, so no path writes that state unmarked.
+pub(crate) struct ResetLock {
+    m: RawMutex,
+    bit: u32,
+}
+
+impl ResetLock {
+    pub(crate) const fn new(bit: u32) -> ResetLock {
+        ResetLock { m: RawMutex::new(), bit }
+    }
+
+    #[inline]
+    pub(crate) fn lock<'a>(&'a self, sys: &'a CSys) -> niji_rt::sync::MutexGuard<'a, CSys> {
+        mark_used(self.bit);
+        self.m.lock(sys)
+    }
+
+    #[inline]
+    pub(crate) fn lock_raw(&self, sys: &CSys, scope: Scope) {
+        mark_used(self.bit);
+        self.m.lock_raw(sys, scope);
+    }
+
+    #[inline]
+    pub(crate) fn unlock(&self, sys: &CSys, scope: Scope) {
+        self.m.unlock(sys, scope);
+    }
+
+    /// The lock itself, for a condition variable's wait, whose caller holds it (so the bit is set).
+    pub(crate) fn held(&self) -> &RawMutex {
+        &self.m
+    }
+
+    #[cfg(feature = "selftest")]
+    pub(crate) fn is_contended(&self) -> bool {
+        self.m.is_contended()
+    }
+
+    /// In a `fork` child: free again whoever held it.
+    pub(crate) fn reset(&self) {
+        self.m.reset();
+    }
+}
 
 /// Record that the subsystem `bit` names holds state a `fork` child must reset. Written once:
 /// the word stays shared with later children.
@@ -259,24 +317,45 @@ fn free_gone_holders() {
     crate::dirtree::after_fork_child();
 }
 
+/// The child's resets, `used` being [`USED`] read in the child (on a start-up page, so
+/// without a fault): a bit another thread set before the clone is seen. Each step but the always-run ones (state every start sets up:
+/// the thread's own descriptor, the streams, the name-service cache) sits behind its subsystem's
+/// bit, and the lock registry behind the mode (only a threaded parent's child, D-22.38);
+/// `tests::every_reset_is_gated` holds that.
 #[inline(never)]
-fn child_reset() {
-    let used = USED.load(Acquire);
+fn child_reset(used: u32) {
     if let niji_rt::thread::mode::Now::Shared(_) = niji_rt::thread::mode::now() {
         free_gone_holders();
     }
     thread::after_fork_child();
-    crate::stacks::after_fork_child();
+    if used & USED_THREAD != 0 {
+        thread::after_fork_caches();
+    }
+    if used & USED_STACKS != 0 {
+        crate::stacks::after_fork_child();
+    }
     if used & USED_CONTEXT != 0 {
         crate::context::after_fork_child();
     }
-    crate::timer::after_fork_child();
-    crate::mqueue::after_fork_child();
-    crate::syslog::after_fork_child();
-    crate::gai_async::after_fork_child(used & USED_GAI != 0);
-    crate::aio::after_fork_child(used & USED_AIO != 0);
+    if used & USED_TIMER != 0 {
+        crate::timer::after_fork_child();
+    }
+    if used & USED_MQUEUE != 0 {
+        crate::mqueue::after_fork_child();
+    }
+    if used & USED_SYSLOG != 0 {
+        crate::syslog::after_fork_child();
+    }
+    if used & USED_GAI != 0 {
+        crate::gai_async::after_fork_child();
+    }
+    if used & USED_AIO != 0 {
+        crate::aio::after_fork_child();
+    }
     crate::stdio::after_fork_in_child();
-    crate::spawn::after_fork_child();
+    if used & USED_SPAWN != 0 {
+        crate::spawn::after_fork_child();
+    }
     niji_legacy::nscache::NSCACHE.after_fork_child();
     set_if_differs!(crate::data::__libc_single_threaded, 1);
 }
@@ -297,7 +376,7 @@ pub fn fork() -> KResult<i32> {
         if locks {
             unlock_all(true);
         }
-        child_reset();
+        child_reset(USED.load(Acquire));
         heap::HEAP.park_others(&CSys, &heap::KernelPages);
         handlers(2, call);
     } else {
@@ -313,7 +392,7 @@ pub fn fork() -> KResult<i32> {
 pub fn fork_raw() -> KResult<i32> {
     let r = raw_fork();
     if r == Ok(0) {
-        child_reset();
+        child_reset(USED.load(Acquire));
     }
     r
 }
@@ -346,7 +425,7 @@ pub fn register_dso(prepare: usize, parent: usize, child: usize, dso: usize) -> 
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::arithmetic_side_effects)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 mod tests {
     use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::SeqCst};
     use std::os::fd::IntoRawFd;
@@ -433,5 +512,58 @@ mod tests {
         let _ = crate::dirtree::closedir(free);
         assert_eq!((raw_status >> 8, raw_status & 0x7f), (0, 0), "_Fork child: 1 dirtree pool, 2 thread list, 3 held DIR not refused, 4 closedir");
         assert_eq!((full_status >> 8, full_status & 0x7f), (0, 0), "fork child: same codes");
+    }
+
+    /// The steps `child_reset` runs in every child: state every start sets up (the thread's own
+    /// descriptor, the streams, the name-service cache, `__libc_single_threaded`).
+    const ALWAYS: [&str; 4] = [
+        "thread::after_fork_child()",
+        "crate::stdio::after_fork_in_child()",
+        "NSCACHE.after_fork_child()",
+        "__libc_single_threaded",
+    ];
+
+    // no spec clause (D-X.235): a child reads the state only of the subsystems the parent used.
+    #[test]
+    fn every_reset_is_gated() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let src = std::fs::read_to_string(dir.join("fork.rs")).unwrap();
+        let body = &src[src.find("fn child_reset(used: u32) {").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        let mut crate_src = String::new();
+        let mut todo = vec![dir];
+        while let Some(d) = todo.pop() {
+            for e in std::fs::read_dir(&d).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    todo.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    crate_src.push_str(&std::fs::read_to_string(&p).unwrap());
+                }
+            }
+        }
+        let mut gate: Option<&str> = None;
+        let mut gated = 0;
+        for line in body.lines().skip(1) {
+            let t = line.trim();
+            if let Some(c) = t.strip_prefix("if used & ") {
+                let bit = c.strip_suffix(" != 0 {").unwrap_or_else(|| panic!("child_reset: `{t}` is not a USED bit test"));
+                assert!(bit.starts_with("USED_"), "child_reset: `{t}` is not a USED bit test");
+                let marked = [format!("mark_used(fork::{bit})"), format!("mark_used(crate::fork::{bit})"), format!("ResetLock::new(crate::fork::{bit})")];
+                assert!(marked.iter().any(|m| crate_src.contains(m.as_str())), "{bit}: no ResetLock or mark_used sets it, so its reset never runs");
+                gate = Some(bit);
+            } else if t == "if let niji_rt::thread::mode::Now::Shared(_) = niji_rt::thread::mode::now() {" {
+                // The lock registry: only a threaded parent's child can find a lock a gone thread held.
+                gate = Some("Shared");
+            } else if t == "}" {
+                gate = None;
+            } else if ALWAYS.iter().any(|a| t.contains(a)) {
+                assert!(gate.is_none(), "child_reset: `{t}` runs in every child, not under a bit");
+            } else if !t.is_empty() {
+                assert!(gate.is_some(), "child_reset runs `{t}` with no USED bit: give its subsystem a bit (a fork::ResetLock, or fork::mark_used on its first-use path) and test it");
+                gated += 1;
+            }
+        }
+        assert!(gated >= 9, "child_reset: {gated} gated steps");
     }
 }

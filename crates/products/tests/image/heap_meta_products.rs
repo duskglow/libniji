@@ -8,6 +8,9 @@
 //! (WL gate rule), not timing.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
+#[path = "../../../core/tests/support/skip_note.rs"]
+mod skip_note;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -137,6 +140,56 @@ fn several_nodes_read_the_node_from_rseq() {
     let (node, page) = err.trim().strip_prefix("node ").and_then(|v| v.split_once(" page ")).unwrap_or_else(|| panic!("unexpected output {err:?}"));
     eprintln!("rseq node read: node {node}, page on node {page}");
     assert_eq!(node, page, "the thread on node {node} took a slab placed on node {page} (node_id read from the wrong field?)");
+}
+
+#[test]
+fn a_large_block_waits_for_the_large_lock_another_thread_holds() {
+    // Trace: D-22.38 (no spec clause: MUTEX-2, the heap's large path after a thread exists takes
+    // the atomic forms). `tests/oracle/heap_large_lock_wait.c`: one thread holds the large lock
+    // inside realloc's mremap (stopped there by a seccomp user notification), the main thread
+    // asks for a large block, must wait in futex, and must be woken by the release. A plain
+    // release after a thread exists loses that wake-up (exit 21).
+    let r = root();
+    assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
+    let dir = r.join("target/test-oracles");
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("heap_large_lock_wait_niji");
+    build("heap_large_lock_wait.c", &exe);
+    let o = Command::new(&exe).env_clear().stdin(Stdio::null()).output().unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(o.status.success(), "{} failed: {:?} {err:?}", exe.display(), o.status);
+    if let Some(why) = err.trim().strip_prefix("skip ") {
+        skip_note::skipped(&format!("skipped: {why}"));
+        return;
+    }
+    assert_eq!(err.trim(), "ok", "unexpected output");
+}
+
+#[test]
+fn a_large_pair_alone_takes_no_locked_instruction() {
+    // Trace: D-22.38 (no spec clause: MUTEX-2, a process libniji started with one thread takes the
+    // large path's plain forms). `tests/oracle/heap_large_locked.c` counts retired locked
+    // instructions per 256 KiB and 1 MiB malloc/free pair (calibrated on one `lock add` per
+    // step); the atomic forms cost 4 per pair. A CPU without a known event, or a refused
+    // counter, skips with why.
+    let r = root();
+    assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
+    let dir = r.join("target/test-oracles");
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("heap_large_locked_niji");
+    build("heap_large_locked.c", &exe);
+    let o = Command::new(&exe).env_clear().stdin(Stdio::null()).output().unwrap();
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(o.status.success(), "{} failed: {:?} {out:?}", exe.display(), o.status);
+    if let Some(why) = out.trim().strip_prefix("skip ") {
+        skip_note::skipped(&format!("skipped: {why}"));
+        return;
+    }
+    eprintln!("{out}");
+    for row in ["malloc_free_256k", "malloc_free_1m"] {
+        let n: f64 = out.lines().find_map(|l| l.strip_prefix(row)).and_then(|v| v.trim().parse().ok()).unwrap_or_else(|| panic!("no {row} in {out:?}"));
+        assert!(n < 0.5, "{row}: {n} locked instructions per pair with one thread (the large path took its atomic forms)");
+    }
 }
 
 /// The address space (VmSize) the steps of GitHub issue #21 add over the process's start, in
