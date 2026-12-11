@@ -80,8 +80,11 @@ mod layout_verdict;
 mod benchstage;
 mod sha256;
 mod float_casts;
+mod memos;
+mod rustlex;
 mod mode_reads;
 mod waste;
+mod engine_lint;
 mod forkalloc;
 mod fs_order;
 mod benchrows;
@@ -222,6 +225,8 @@ fn main() -> ExitCode {
         "health" => health::run(&root, &args[1..], &health_tools()),
         "purity" => policy::purity(&root),
         "float-casts" => float_casts::static_check(&root),
+        "memo-sites" if args.iter().any(|a| a == "--list") => memos::print_rows(&root),
+        "memo-sites" => memos::check(&root),
         "measure-sites" => waste::static_check(&root),
         "waste-counts" => waste::main(&root, &args[1..]),
         "unsafe-audit" => policy::unsafe_audit(&root),
@@ -380,6 +385,7 @@ pub(crate) fn static_list() -> Vec<(&'static str, StaticCheck)> {
         ("long-sweeps", longsweeps::static_check),
         ("machine-exports", affected::machine_exports_check),
         ("measure-sites", waste::static_check),
+        ("memo-sites", memos::check),
         ("mode-reads", mode_reads::static_check),
         ("old-name", oldname::check),
         ("opaque-audit", policy::opaque_audit),

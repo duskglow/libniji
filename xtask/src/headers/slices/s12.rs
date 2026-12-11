@@ -81,7 +81,9 @@ mod tests {
     // run prints. A copy of libc-include/ whose <sys/rseq.h> starts with an #error fails units, clang units and the
     // s08.d rseq module's problems (run in a process of its own). Defects: results printed or listed in the order
     // units finish, a unit, a module's problems or a phase lost or moved, a wrong count or exit status, more
-    // compilers at a time than --jobs (a `gcc`/`g++` on PATH counts the ones running).
+    // compilers at a time than --jobs (a `gcc`/`g++` on PATH counts the ones running), a failing check missing from
+    // the `header_check: FAIL by check:` line before the total (a log cut to its first FAIL lines must still name
+    // each) or counts there that do not add up.
     #[test]
     fn header_check_parallel_prints_the_serial_result() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -160,6 +162,11 @@ mod tests {
         assert!(clang.iter().all(|l| l.starts_with("FAIL P5 sys/rseq.h clang-")) && (skipped || clang.len() == 2), "{out}");
         let total = problems + rows.len() + if skipped { 0 } else { 6 };
         assert!(out.ends_with(&format!("header_check: {} failed of {total}\n", fails.len())), "{out}");
+        let by = out.lines().rev().nth(1).and_then(|l| l.strip_prefix("header_check: FAIL by check: ")).expect(&out);
+        let counts: Vec<(&str, usize)> = by.split(", ").map(|c| c.rsplit_once(' ').map(|(k, v)| (k, v.parse().unwrap())).expect(by)).collect();
+        assert_eq!(counts.first(), Some(&("s08.d/40-rseq", problems)), "the module's problems first:\n{out}");
+        assert!(counts.iter().any(|c| c.0 == "P5"), "the P5 units:\n{out}");
+        assert_eq!(counts.iter().map(|c| c.1).sum::<usize>(), fails.len(), "{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -297,6 +304,58 @@ mod tests {
         std::fs::write(&vlimit, &good).unwrap();
         let back = form(true, true);
         assert_eq!((&back.0, &back.1, back.2), (&fresh.0, &fresh.1, Some([0, floor])), "sys/vlimit.h put back: passes from the store");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A copy of libc-include/ under `dir`/include (the directory made anew).
+    fn include_copy(root: &Path, dir: &Path) -> std::path::PathBuf {
+        let inc = dir.join("include");
+        let _ = std::fs::remove_dir_all(dir);
+        std::fs::create_dir_all(dir).unwrap();
+        assert!(std::process::Command::new("cp").arg("-r").arg(root.join("libc-include")).arg(&inc).status().unwrap().success());
+        inc
+    }
+
+    /// header_check.py `--only only` on `inc`: (exit code, standard output).
+    fn header_check_only(root: &Path, inc: &Path, work: &Path, only: &str) -> (Option<i32>, String) {
+        let out = std::process::Command::new("python3")
+            .arg("-I")
+            .arg(root.join("spec/tools/header_check.py"))
+            .args(["--only", only, "--include"])
+            .arg(inc)
+            .arg("--work")
+            .arg(work)
+            .output()
+            .expect("python3");
+        (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+
+    // no spec clause: the iquote check (spec/tools/header_checks/iquote.py, HEADERS-H2PH-TRANSLATABLE-2) passes on the
+    // tree's libc-include/ (cases A and B) and on a coexist-style include tree that ships the kernel UAPI headers itself
+    // (niji6-dev: there the kernel header is never only in the -iquote directory, so case B is skipped and the skip is
+    // printed). Defects: case B run on a tree that ships linux/prctl.h (6 FAIL lines), or skipped
+    // on the tree itself.
+    #[test]
+    fn iquote_check_fits_the_tree_and_a_coexist_tree() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let kernel = [("/usr/include/linux", "linux"), ("/usr/include/asm-generic", "asm-generic"), ("/usr/include/x86_64-linux-gnu/asm", "asm")];
+        if !kernel.iter().all(|(src, _)| Path::new(src).is_dir()) {
+            println!("skip: the build host has no kernel UAPI headers to make a coexist tree from (/usr/include/linux, asm, asm-generic)");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("niji-hc-iquote-{}", std::process::id()));
+        let only = "^kernel header via -iquote$";
+        let tree = header_check_only(&root, &root.join("libc-include"), &dir.join("work-tree"), only);
+        assert_eq!(tree.0, Some(0), "the tree:\n{}", tree.1);
+        assert!(!tree.1.contains("case B skipped"), "the tree ships no kernel header, case B runs:\n{}", tree.1);
+        let inc = include_copy(&root, &dir);
+        for (src, name) in kernel {
+            assert!(std::process::Command::new("cp").arg("-rL").arg(src).arg(inc.join(name)).status().unwrap().success());
+        }
+        let coexist = header_check_only(&root, &inc, &dir.join("work-coexist"), only);
+        assert_eq!(coexist.0, Some(0), "the coexist tree:\n{}", coexist.1);
+        assert!(coexist.1.contains("NOTE iquote: case B skipped:"), "the coexist tree: no skip note:\n{}", coexist.1);
+        assert!(coexist.1.ends_with("header_check: 0 failed of 1\n"), "{}", coexist.1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

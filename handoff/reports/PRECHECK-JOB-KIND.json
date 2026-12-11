@@ -1,0 +1,10 @@
+{"task": "PRECHECK-JOB-KIND",
+ "result": "precheck judges a named job by its jobs.tsv kind and tested record, never its label: plants rule by kind only, baseline by tested record (head = merge_base, clean, not gate/plants), label an opaque JobLabel; gate green, 6/6 plants caught",
+ "branch": "task/precheck-job-kind",
+ "head": "a39f90f90",
+ "jobs": [{"host": "keke", "label": "precheck-job-kind-gate"}, {"host": "keke", "label": "precheck-job-kind-plants"}],
+ "rulings": [{"item": "The dispatcher and ops handback-check still exempt baselines by label (_BASELINE_LABEL, ops/dispatcher.py ~1051/3455, ops/handback.py ~248), so they and precheck now disagree on a baseline without the words (precheck note, verifier red) and on a labelled job that tested a branch head (precheck red, verifier pass)", "recommendation": "an ops story to give the verifier the same tested-record rule (head == merge_base, tree -clean, kind not gate/plants) and drop _BASELINE_LABEL"}],
+ "informational": ["handoff/HANDBACK-INLOOP-CHECKS-plants.txt plant code-baseline-pre targets the removed is_baseline_label; historical, not rerun", "precheck jobs named <story>-hbc-pre-<sha> were exempt from the content check by the old 'pre' label rule; they are now judged like any other job"],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "precheck jobs check: a continuation naming its parent's gate whose id holds 'plants' is no longer red; baselines told by what they tested", "before": null, "after": null, "unit": null, "measured": true},
+            {"kind": "coverage", "what": "new test jobs_are_judged_by_their_recorded_kind_not_their_label, 6 plants caught", "before": 0, "after": 6, "unit": "plants caught", "measured": true}]}

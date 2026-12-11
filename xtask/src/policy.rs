@@ -392,6 +392,8 @@ pub fn purity(root: &Path) -> Result<(), String> {
             }
         }
     }
+    // One engine per grammar: no loop over C text in a boundary function, no unlisted tier-named function.
+    errors.extend(crate::engine_lint::check(root)?);
     report("purity", files.len(), errors)
 }
 
