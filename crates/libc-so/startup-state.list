@@ -71,6 +71,9 @@ niji_boundary::thread::DEFAULT_STACK  # the default thread stack size, RLIMIT_ST
 symbol __rseq_offset  # written by the initial thread's set-up at every start
 symbol __rseq_size  # written by the initial thread's set-up at every start
 symbol __libc_single_threaded  # written by the initial thread's set-up at every start
+# The fork pillar's own words: every fork reads them (the bits of what to reset, the handler list), 12 bytes.
+niji_boundary::fork::USED  # not written at start: read by every fork, kept on a start-up page (D-X.235)
+niji_boundary::fork::FIRST  # not written at start: read by every fork, kept on a start-up page (D-X.235)
 # stdio: the standard streams and the stream list (printf, exit flush).
 niji_boundary::stdio::FREE  # the standard streams and the stream list: set up at start, read by every exit's flush
 niji_boundary::stdio::SLOTS  # the standard streams and the stream list: set up at start, read by every exit's flush
@@ -93,6 +96,7 @@ niji_legacy::nscache::NSCACHE  # written by every start's locale and name-servic
 # after the every-process tier. Every entry after the next line is first-call state; hot_text_products names any
 # the `true` probe touches.
 cluster first-call
+niji_legacy::time_compat::LOCK
 # The first setlocale reads, then writes, the table counters and the secure-mode flag `process::secure`
 # caches. LAYOUT-DATA-CLUSTERS-9: once program_invocation_name is in the cluster, start-up no longer touches
 # the last `.bss` page, and the first of these left there costs setlocale a read and a write fault on it

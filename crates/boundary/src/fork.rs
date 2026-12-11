@@ -229,6 +229,7 @@ impl ResetLock {
         &self.m
     }
 
+    #[cfg(feature = "selftest")]
     pub(crate) fn is_contended(&self) -> bool {
         self.m.is_contended()
     }
@@ -266,15 +267,8 @@ macro_rules! set_if_differs {
 }
 pub(crate) use set_if_differs;
 
-/// Read [`USED`] in the parent before the clone: the child inherits the page's mapping and
-/// reads the word again without a fault (the word is not on a start-up page).
-#[inline]
-fn touch_used() {
-    core::hint::black_box(USED.load(Relaxed));
-}
-
-/// The child's resets, `used` being [`USED`] read in the child: a bit another thread set
-/// before the clone is seen. Each step but the always-run ones (state every start sets up:
+/// The child's resets, `used` being [`USED`] read in the child (on a start-up page, so
+/// without a fault): a bit another thread set before the clone is seen. Each step but the always-run ones (state every start sets up:
 /// the thread's own descriptor, the streams, the name-service cache) sits behind its subsystem's
 /// bit; `tests::every_reset_is_gated` holds that.
 #[inline(never)]
@@ -323,7 +317,6 @@ pub fn fork() -> KResult<i32> {
     if locks {
         lock_all();
     }
-    touch_used();
     let r = raw_fork();
     if r == Ok(0) {
         if locks {
@@ -343,7 +336,6 @@ pub fn fork() -> KResult<i32> {
 
 /// `_Fork` (async-signal-safe): no handlers, no locks; the child's thread state is reset.
 pub fn fork_raw() -> KResult<i32> {
-    touch_used();
     let r = raw_fork();
     if r == Ok(0) {
         child_reset(USED.load(Acquire));

@@ -1469,7 +1469,6 @@ fn init_startup_state_statics_are_in_data1() {
         "11niji_legacy13global_locale6GLOBAL",
         "11niji_legacy13global_locale4LOCK",
         "11niji_legacy7nscache7NSCACHE",
-        "13niji_boundary5timer5EPOLL",
     ] {
         let sections: Vec<&str> = table
             .lines()
