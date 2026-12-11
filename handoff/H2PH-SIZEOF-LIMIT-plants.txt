@@ -1,0 +1,3 @@
+# H2PH-SIZEOF-LIMIT plants: a constant whose expansion holds sizeof is an h2ph limit (NOTE), a differing plain constant
+# is still a FAIL (header_checks/h2ph.py h2ph_limit, verdicts; its --self-test).
+h2ph-sizeof-rule-removed | spec/tools/header_checks/h2ph.py | lit:    return "'\\" in expansion or re.search(r"\bsizeof\b", expansion) is not None ==>     return "'\\" in expansion | python3 spec/tools/header_checks/h2ph.py --self-test | msg:FAIL h2ph self-test: c_constants
