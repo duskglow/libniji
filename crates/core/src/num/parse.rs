@@ -478,6 +478,10 @@ pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Form
 /// only about as far as the number (the slice parse is the core, on a head of the text). Once
 /// the known units reach the end ([`Held::ended`]) they are parsed as the whole text, once.
 pub fn parse_float_text<C: Held + ?Sized>(t: &mut C, radix: &[C::Unit], fmt: Format, mode: Rounding, dialect: Dialect) -> ParsedBits {
+    // The whole text is known (a slice, a short C text): one parse over it.
+    if t.ended() {
+        return parse_float_bits(t.known(), radix, fmt, mode, dialect);
+    }
     loop {
         let whole = t.ended();
         let head = t.known();
