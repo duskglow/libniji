@@ -173,7 +173,6 @@ pub(super) const XTASK_TOOLS: &[(&str, &str)] = &[
     ("waste", "the waste checks (static: measure-sites; precheck: waste-counts), not a gate step"),
     // UTIL-HARNESS: the utilities' transcript harness; its own tests are the xtask unit tests and xtask/tests/transcripts.rs.
     ("transcript", "`cargo xtask transcript`, the utilities' transcript harness, not a gate step"),
-    ("mutants", "`cargo xtask mutants`, the survivors report beside the plants, not a gate step"),
 ];
 
 /// XTASK-AFFECTED-XTASK: the uses of an [`XTASK_TOOLS`] module from a module that escalates to FULL, each a call that

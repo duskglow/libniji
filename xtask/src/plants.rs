@@ -57,6 +57,7 @@ mod judge;
 mod parse;
 mod exec;
 mod copies;
+pub(crate) mod mutants;
 #[cfg(test)]
 mod tests;
 
