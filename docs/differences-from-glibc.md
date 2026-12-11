@@ -391,7 +391,7 @@ documented ulp bound (x87 `long double` is judged in cycles), and that move upda
 change. No row has a compatibility option (owner 2026-11-05): a switch back to the reference's less accurate results
 for a marginal speed gain is not offered. This is the recorded reason not to take a `COMPAT-N` id for these rows.
 
-Differences of behaviour, recorded in `crates/math/tests/exact_products.rs` (the differential test
+Differences of behaviour, recorded in `crates/products/tests/math/exact_products.rs` (the differential test
 of every exact and correctly rounded function, all formats, `spec/behaviour/libm-exact.md`):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -404,7 +404,7 @@ of every exact and correctly rounded function, all formats, `spec/behaviour/libm
 | `scalbl(NaN, −∞)` | The NaN operand, quieted. | `7ffff800...`, a NaN its x87 code computes. | D-10.10 (s10_2_t_r9) |
 
 The elementary functions of `float` and `double` (milestone 2), recorded in
-`crates/math/tests/elem_products.rs` (special and boundary operands in every rounding direction,
+`crates/products/tests/math/elem_products.rs` (special and boundary operands in every rounding direction,
 `spec/behaviour/libm-elem.md`; every line where the two differ is checked against the oracle):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -416,7 +416,7 @@ The elementary functions of `float` and `double` (milestone 2), recorded in
 | `errno` for a result that underflows to ±0 in a directed mode (`sin`, `atan`, `atan2(x, 1)`, `tanh`, `asinh`, `log1p`, `expm1` and their `float` forms, of the smallest subnormals) | `ERANGE` (§10.0: an underflow to zero), with underflow raised. | Not set; for most of these operands the result is the smallest subnormal rather than ±0 (the first row); `tanh` and `tanhf` toward zero return −0 with underflow and no `ERANGE`. `atan2(x, 2)` of the smallest subnormal to nearest: `ERANGE` on both. | D-10.14 (s10_0_f_0; probed 2026-11-05) |
 
 The elementary functions of `long double` (milestone 5a), recorded in
-`crates/math/tests/elem_ld_products.rs` (special, boundary and random operands in every
+`crates/products/tests/math/elem_ld_products.rs` (special, boundary and random operands in every
 rounding direction, `spec/behaviour/libm-elem-ld.md`; every differing line checked against the
 oracle):
 
@@ -429,7 +429,7 @@ oracle):
 | `errno` for a result that underflows to ±0 in a directed mode (`atanl`, `log1pl` of the smallest subnormals) | `ERANGE` (§10.0: an underflow to zero). | Not set. | D-10.14 (s10_0_f_0) |
 
 The special functions of `float` and `double` (milestone 3), recorded in
-`crates/math/tests/special_products.rs` (`spec/behaviour/libm-special.md`; every differing line
+`crates/products/tests/math/special_products.rs` (`spec/behaviour/libm-special.md`; every differing line
 checked against the oracle):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -440,7 +440,7 @@ checked against the oracle):
 | `errno` for some subnormal results of `erfc`, `jn`, `yn` (and their `float` forms) | Not set (flags only). | `ERANGE`. | D-10.14 (s10_0_f_0) |
 
 The special functions of `long double` (milestone 5b), recorded in
-`crates/math/tests/special_ld_products.rs` (special, boundary and random operands in every
+`crates/products/tests/math/special_ld_products.rs` (special, boundary and random operands in every
 rounding direction, `spec/behaviour/libm-special-ld.md`; every differing line checked against
 the oracle):
 
@@ -476,7 +476,7 @@ The functions of `_Float128` (elementary and special; measurements in the accura
 | Results that differ from the correctly rounded value (`_Float128` elementary and special functions; `lgamma` 66.1% to `erfc` 99.1% identical in round to nearest on the special-function sample; up to 4.9 ulp in round to nearest (`y0`) and 34.4 ulp toward zero (`y1`)) | Correctly rounded in every mode (largest error 0.500 ulp in round to nearest, 1.000 in the directed modes). | Not always correctly rounded; measured as stated. | D-10.3, D-10.15, D-10.19 (s10_3_c_r6, s10_3_c_r7). No compatibility option (owner 2026-11-05): a switch back to the reference's less accurate results for a marginal speed gain is not offered. |
 
 The complex functions of `float` and `double` (milestone 4a), recorded in
-`crates/math/tests/complex_products.rs` (special and boundary parts in every rounding
+`crates/products/tests/math/complex_products.rs` (special and boundary parts in every rounding
 direction and a random sample, `spec/behaviour/libm-complex.md`; every differing line checked
 against the oracle):
 

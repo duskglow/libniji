@@ -465,7 +465,7 @@ fn sym_posix_spawn_file_actions_addfchdir_np() {
     exported("posix_spawn_file_actions_addfchdir_np");
     let mut fa = new_actions();
     assert_eq!(s::posix_spawn_file_actions_addfchdir_np(Some(&mut fa), -1), EBADF, "checked when added, as every descriptor");
-    let root = CSys.openat(Fd::CWD, niji_kernel::KStr::from_nul_terminated(b"/\0").unwrap(), 0o2000000 | 0o200000, 0).unwrap();
+    let root = CSys.openat(Fd::CWD, niji_kernel::kpath!("/"), 0o2000000 | 0o200000, 0).unwrap();
     assert_eq!(s::posix_spawn_file_actions_adddup2(Some(&mut fa), root.raw(), 9), 0);
     assert_eq!(s::posix_spawn_file_actions_addfchdir_np(Some(&mut fa), 9), 0);
     assert_eq!(spawn_status("[ \"$(pwd)\" = / ]", Some(&fa), None), (0, 0));
@@ -488,7 +488,7 @@ fn sym_posix_spawn_file_actions_addtcsetpgrp_np() {
     exported("posix_spawn_file_actions_addtcsetpgrp_np");
     let mut fa = new_actions();
     assert_eq!(s::posix_spawn_file_actions_addtcsetpgrp_np(Some(&mut fa), -1), EBADF);
-    let null = CSys.openat(Fd::CWD, niji_kernel::KStr::from_nul_terminated(b"/dev/null\0").unwrap(), 0o2000000, 0).unwrap();
+    let null = CSys.openat(Fd::CWD, niji_kernel::kpath!("/dev/null"), 0o2000000, 0).unwrap();
     assert_eq!(s::posix_spawn_file_actions_addtcsetpgrp_np(Some(&mut fa), null.raw()), 0);
     assert_eq!(spawn_status("exit 0", Some(&fa), None).0, 25, "ENOTTY from the child, as the result");
     let _ = CSys.close(null);

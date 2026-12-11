@@ -216,7 +216,7 @@ pub const SWEEPS: &[Sweep] = &[
     lib("crates/math/src/fast32/tests.rs", "fast32::tests::cbrtf_fast_path_agrees_exhaustively", Group::Exhaustive).env(STRIDE1),
     lib("crates/math/src/fast64/quick_log/tests.rs", "fast64::quick_log::tests::log_family_quick_matches_correctly_rounded", Group::Long).env(QUICK_LOG).secs(3),
     lib("crates/math/src/complex.rs", "complex::ziv_tests::random_sample_retry_count", Group::Count),
-    it("crates/math/tests/complex_f128_products.rs", "complex_f128_products", "accuracy_suite_retry_count", Group::Count),
+    it("crates/products/tests/math/complex_f128_products.rs", "math", "complex_f128_products::accuracy_suite_retry_count", Group::Count),
     // niji-boundary (TEST-LONG-SWEEPS-BOUNDARY, #4752)
     it("crates/boundary/tests/exp_quick.rs", "exp_quick", "exp_quick_accuracy_job", Group::Long).env(&[("EXP_QUICK_N", "100000000")]).secs(5),
     // The directed-rounding quick phase of exp (LIBM-DIRECTED-INPLACE, D-10.94): 10^7 operands per distribution,
@@ -440,6 +440,25 @@ pub fn package(root: &Path, file: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{}: no package name", toml.display()))
 }
 
+/// Why row `s`'s `--test` target is not the one that builds its file, if it is not: `crates/<dir>/tests/<t>.rs` is
+/// target `<t>`, a module `crates/<dir>/tests/<area>/<m>.rs` of an area binary (PRODUCTS-AREA-BINARIES, D-X.218) is
+/// target `<area>`, whose test names start `<m>::`. A wrong target runs no test, which only the sweep run itself says.
+pub fn target_mismatch(s: &Sweep) -> Option<String> {
+    let t = s.target?;
+    let rest = s.file.strip_prefix("crates/")?.split_once("/tests/")?.1;
+    let want = match rest.split_once('/') {
+        Some((area, m)) => {
+            let m = m.strip_suffix(".rs").unwrap_or(m);
+            if !s.test.starts_with(&format!("{m}::")) {
+                return Some(format!("{}: the test of a module of area `{area}` is `{m}::{}`, not `{}`", s.file, s.test.rsplit("::").next().unwrap_or(s.test), s.test));
+            }
+            area
+        }
+        None => rest.strip_suffix(".rs").unwrap_or(rest),
+    };
+    (t != want).then(|| format!("{}: the row runs `--test {t}`, but the file is built by `--test {want}`", s.file))
+}
+
 /// The measured rows in a group their time does not allow (ruling #5062): a row of `exhaustive` that took under
 /// [`NIGHTLY_SECS`] belongs in the nightly `long`, and a row of `long` that took that long or more, or was stopped
 /// at its limit, does not. `count` rows and unmeasured rows are left alone.
@@ -487,6 +506,7 @@ pub fn static_check(root: &Path) -> Result<(), String> {
     }
     let mut why = mismatches(&found, SWEEPS, NOT_SWEEPS);
     why.extend(SWEEPS.iter().filter_map(|s| package(root, s.file).err()));
+    why.extend(SWEEPS.iter().filter_map(target_mismatch));
     if why.is_empty() {
         return Ok(());
     }
@@ -622,6 +642,19 @@ mod tests {
             ignored: ignored.iter().map(|(f, i)| (f.to_string(), i.to_string())).collect(),
             scaled: scaled.iter().map(|(f, i, v)| ((f.to_string(), i.to_string()), [v.to_string()].into())).collect(),
         }
+    }
+
+    /// No spec clause (PRODUCTS-AREA-BINARIES): a row's `--test` target is the file's own target, or the area binary
+    /// of a module with the module-qualified test name; a stale target or an unqualified name is reported.
+    #[test]
+    fn a_row_runs_the_target_that_builds_its_file() {
+        let row = |file, target, test| Sweep { file, target: Some(target), test, group: Group::Count, env: &[], secs: Secs::Unmeasured };
+        assert_eq!(target_mismatch(&row("crates/boundary/tests/exp_quick.rs", "exp_quick", "t")), None);
+        assert_eq!(target_mismatch(&row("crates/products/tests/math/complex_f128_products.rs", "math", "complex_f128_products::t")), None);
+        assert!(target_mismatch(&row("crates/boundary/tests/exp_quick.rs", "exp", "t")).is_some_and(|w| w.contains("--test exp_quick")));
+        assert!(target_mismatch(&row("crates/products/tests/math/complex_f128_products.rs", "complex_f128_products", "complex_f128_products::t")).is_some_and(|w| w.contains("--test math")));
+        assert!(target_mismatch(&row("crates/products/tests/math/complex_f128_products.rs", "math", "t")).is_some_and(|w| w.contains("complex_f128_products::t")));
+        assert_eq!(target_mismatch(&Sweep { target: None, ..row("crates/math/src/complex.rs", "", "complex::t") }), None);
     }
 
     /// No spec clause: a sweep missing from the tables, and a row naming no ignored test, are both reported.

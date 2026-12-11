@@ -2076,7 +2076,7 @@ pub fn fopencookie(cookie: usize, mode: KResult<&[u8]>, f: niji_abi::layout::coo
 /// random name and unlinked at once.
 pub fn tmpfile() -> KResult<usize> {
     use niji_kernel::uapi::{O_CLOEXEC, O_CREAT, O_EXCL, O_RDWR, O_TMPFILE};
-    let dir = KStr::from_nul_terminated(b"/tmp\0")?;
+    let dir = niji_kernel::kpath!("/tmp");
     let fd = match CSys.openat(Fd::CWD, dir, O_TMPFILE | O_RDWR | O_EXCL, 0o600) {
         Ok(fd) => fd,
         Err(_) => {

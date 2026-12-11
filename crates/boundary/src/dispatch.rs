@@ -16,7 +16,6 @@
 use core::sync::atomic::{AtomicBool, AtomicU8, Ordering::{Relaxed, Release}};
 
 use niji_kernel::fd::Fd;
-use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{O_CLOEXEC, O_RDONLY};
 
@@ -351,7 +350,7 @@ pub(crate) fn fold_resolved() -> bool {
 /// (no `/proc`, a sandbox) or malformed is `false`: the explicit checks stay. Three system calls,
 /// once per process.
 pub(crate) fn page_zero_unmappable<S: Sys>(sys: &S) -> bool {
-    let Ok(path) = KStr::from_nul_terminated(b"/proc/sys/vm/mmap_min_addr\0") else { return false };
+    let path = niji_kernel::kpath!("/proc/sys/vm/mmap_min_addr");
     let Ok(fd) = sys.openat(Fd::CWD, path, O_RDONLY | O_CLOEXEC, 0) else { return false };
     let mut buf = [0u8; 32];
     let r = sys.read(fd, &mut buf);

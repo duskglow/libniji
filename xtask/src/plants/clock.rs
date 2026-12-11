@@ -1,34 +1,39 @@
-//! A time limit for one plants command that counts only the time the command could run: time it waited for a CPU
-//! held by other work is not counted (D-X.232). A run that hangs, sleeping or spinning, is never waiting for a CPU, so
-//! it is still ended at its limit; a run starved by a busy host is not ended for that.
+//! A time limit for one plants command that charges it only for the time it could run (D-X.232, D-X.238): every
+//! poll adds the wall time less what the run lost waiting for a CPU held by other work. A hang that sleeps asks for
+//! no CPU and is charged in full; one that spins is charged for the CPU share it gets; a run starved by a busy host
+//! is charged about the time it would have taken on an idle one.
 //!
-//! Waiting time comes from the run's own cgroup, `cpu.pressure` "full" (every task of the run runnable and none
-//! running; "some" would also count a run whose own threads outnumber its CPUs). Without a cgroup the run can be put
-//! in, it comes from the process group's threads, `schedstat` run delay, capped per poll at the wall time the group did
-//! not run (`spectest::elapsed`, shared with the tests' time bounds). A wall-clock backstop of [`BACKSTOP`] times the limit ends a run whose waits never let it reach the limit.
+//! The loss is read from a cgroup made for the run, `cpu.pressure` "full" (the kernel combines it per CPU: on each,
+//! every task of the run there runnable and none running, so the run's own tasks queuing for each other are
+//! charged). Without such a cgroup it comes from the run's process group, per thread `schedstat` ([`charge`]; read
+//! through `spectest::elapsed`, shared with the tests' time bounds). A wall-clock backstop of [`BACKSTOP`] times the
+//! limit ends, unjudged, a run whose losses never let it reach the limit.
 
-use spectest::elapsed::{self, full_total, group_tasks};
+use spectest::elapsed::{full_total, group_tasks};
+use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// How often the clock is read.
 const POLL: Duration = Duration::from_millis(200);
 /// After TERM at the limit, how long the run has before KILL.
 const GRACE: Duration = Duration::from_secs(10);
+/// After KILL, how long the run may take to go before that is an error (a task in uninterruptible sleep).
+const KILLED: Duration = Duration::from_secs(10);
 /// The wall-clock backstop, in multiples of the limit.
 pub const BACKSTOP: u32 = 10;
 
-/// Where the waiting time is read.
+/// Where the run's waits are read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     /// `cpu.pressure` of a cgroup made for the run.
     Cgroup,
-    /// `schedstat` of the run's process group.
-    Schedstat,
+    /// `schedstat` of the threads of the run's process group.
+    ProcessGroup,
 }
 
 /// How a run ended.
@@ -36,19 +41,17 @@ pub enum Source {
 pub enum End {
     /// It exited: its status, or 128 + the signal that ended it.
     Exited(i32),
-    /// It ran for the limit, waits not counted.
+    /// It was charged its limit and ended.
     Limit,
-    /// The wall-clock backstop: it waited for a CPU most of the time, so it was not judged.
-    Backstop,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct Run {
     pub end: End,
     pub source: Source,
-    /// Wall time, and the part of it the run waited for a CPU, in seconds.
+    /// Wall time, and the part of it the run was charged, in seconds.
     pub wall: f64,
-    pub starved: f64,
+    pub counted: f64,
 }
 
 /// A command for `argv` that waits for [`run`] to place it before it starts; its stdin is `/dev/null`.
@@ -59,50 +62,60 @@ pub fn command(argv: &[String]) -> Command {
 }
 
 /// Run `cmd` (made by [`command`]) under `limit`, its waits read from `want` or, when that is the cgroup and none can
-/// be made, from the process group.
+/// be made, from the process group. An error when it reached the backstop (not judged) or could not be ended.
 pub fn run(mut cmd: Command, limit: Duration, want: Source) -> Result<Run, String> {
     let mut child = cmd.spawn().map_err(|e| format!("cannot run {cmd:?}: {e}"))?;
     let pid = child.id();
     let cgroup = if want == Source::Cgroup { Cgroup::make(pid) } else { None };
-    let source = if cgroup.is_some() { Source::Cgroup } else { Source::Schedstat };
+    let source = if cgroup.is_some() { Source::Cgroup } else { Source::ProcessGroup };
     if let Some(mut gate) = child.stdin.take() {
         let _ = gate.write_all(b"\n");
     }
-    let mut waits = Waits { cgroup: cgroup.as_ref().map(|c| c.dir.join("cpu.pressure")), pgid: pid, tasks: elapsed::Waits::default(), full: 0 };
-    waits.sample(Duration::ZERO);
+    let mut waits = Waits { cgroup: cgroup.as_ref().map(|c| c.dir.join("cpu.pressure")), pgid: pid, tasks: HashMap::new(), full: 0 };
+    waits.charge(Duration::ZERO);
     let start = Instant::now();
-    let (mut last, mut counted, mut starved) = (start, Duration::ZERO, Duration::ZERO);
+    let (mut last, mut counted) = (start, Duration::ZERO);
     let end = loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            break End::Exited(status.code().unwrap_or_else(|| 128 + status.signal().unwrap_or(0)));
+            break Some(End::Exited(status.code().unwrap_or_else(|| 128 + status.signal().unwrap_or(0))));
         }
         std::thread::sleep(POLL.min(limit.saturating_sub(counted)).max(Duration::from_millis(10)));
         let now = Instant::now();
         let wall = now - last;
         last = now;
-        let wait = waits.sample(wall).min(wall);
-        starved += wait;
-        counted += wall - wait;
+        counted += waits.charge(wall);
         if counted >= limit {
-            break End::Limit;
+            break Some(End::Limit);
         }
         if now - start >= limit * BACKSTOP {
-            break End::Backstop;
+            break None;
         }
     };
-    if !matches!(end, End::Exited(_)) {
-        signal_group(pid, "-TERM");
-        let stop = Instant::now();
-        while child.try_wait().map_err(|e| e.to_string())?.is_none() {
-            if stop.elapsed() >= GRACE {
-                signal_group(pid, "-KILL");
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    }
+    let stopped = if matches!(end, Some(End::Exited(_))) { Ok(()) } else { stop(&mut child, pid) };
     end_group(pid);
     drop(cgroup);
-    Ok(Run { end, source, wall: start.elapsed().as_secs_f64(), starved: starved.as_secs_f64() })
+    let (wall, counted) = (start.elapsed().as_secs_f64(), counted.as_secs_f64());
+    stopped?;
+    end.map(|end| Run { end, source, wall, counted }).ok_or_else(|| {
+        format!("not judged: charged {counted:.0} s of its {} s limit in {wall:.0} s, the rest lost waiting for a CPU ({source:?}), it was ended at the backstop ({BACKSTOP} x the limit); rerun on a quieter host", limit.as_secs())
+    })
+}
+
+/// TERM group `pgid` led by `child`, KILL after [`GRACE`]; an error when it is still there [`KILLED`] after that.
+fn stop(child: &mut Child, pgid: u32) -> Result<(), String> {
+    signal_group(pgid, "-TERM");
+    let since = Instant::now();
+    let mut killed = false;
+    while child.try_wait().map_err(|e| e.to_string())?.is_none() {
+        if !killed && since.elapsed() >= GRACE {
+            killed = signal_group(pgid, "-KILL");
+        }
+        if since.elapsed() >= GRACE + KILLED {
+            return Err(format!("the run did not end within {} s of KILL", KILLED.as_secs()));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
 }
 
 fn signal_group(pgid: u32, sig: &str) -> bool {
@@ -147,41 +160,87 @@ impl Drop for Cgroup {
     }
 }
 
-/// The waiting time of one run since the previous sample.
+/// The run's waits for a CPU, from one sample to the next.
 struct Waits {
     cgroup: Option<PathBuf>,
     pgid: u32,
-    /// The process group's threads, when there is no cgroup.
-    tasks: elapsed::Waits,
+    /// Per thread of the group: run and run-delay nanoseconds at the previous sample, and delay carried ([`poll`]).
+    tasks: HashMap<u32, (u64, u64, u64)>,
     /// The cgroup's "full" total, microseconds, at the previous sample.
     full: u64,
 }
 
 impl Waits {
-    /// The run's wait for a CPU during the last `wall`.
-    fn sample(&mut self, wall: Duration) -> Duration {
+    /// The part of the last `wall` to charge the run.
+    fn charge(&mut self, wall: Duration) -> Duration {
         match &self.cgroup {
             Some(p) => {
                 let total = fs::read_to_string(p).ok().and_then(|t| full_total(&t)).unwrap_or(self.full);
                 let d = total.saturating_sub(self.full);
                 self.full = total;
-                Duration::from_micros(d)
+                wall - Duration::from_micros(d).min(wall)
             }
-            None => self.tasks.sample(group_tasks(self.pgid), wall),
+            None => {
+                let (now, cpus) = group_tasks(self.pgid);
+                let (mut ran, mut waited, mut next) = (0u64, 0u64, HashMap::new());
+                for (tid, &(r, w)) in &now {
+                    let (r0, w0, c0) = self.tasks.get(tid).copied().unwrap_or((0, 0, 0));
+                    let (dr, dw, carry) = poll(r.saturating_sub(r0), w.saturating_sub(w0) + c0, wall);
+                    ran += dr;
+                    waited += dw;
+                    next.insert(*tid, (r, w, carry));
+                }
+                self.tasks = next;
+                charge(wall, Duration::from_nanos(ran), Duration::from_nanos(waited), cpus)
+            }
         }
     }
 }
 
+/// The part of `wall` to charge a run whose threads, in it, ran `ran` and waited for a CPU `waited` in total, on
+/// `cpus` CPUs: `wall` less the lesser of `waited` and the share of `wall` the run's demand went unserved. Its demand is
+/// what its threads asked for, `ran + waited`, up to `cpus` for all of `wall` (beyond that its threads queue for each
+/// other, which is charged). One thread is charged `wall - waited`; N starved threads, `wall` times their CPU share.
+pub fn charge(wall: Duration, ran: Duration, waited: Duration, cpus: u32) -> Duration {
+    let demand = (ran + waited).min(wall * cpus.max(1));
+    if demand.is_zero() || ran >= demand {
+        return wall;
+    }
+    let (w, d) = (wall.as_nanos(), demand.as_nanos());
+    let unserved = Duration::from_nanos(u64::try_from(w * (d - ran.as_nanos()) / d).unwrap_or(u64::MAX));
+    wall - waited.min(unserved)
+}
+
+/// One thread over a poll of `wall`, given the run time and the run delay booked in it (plus any carried): its run time,
+/// the wait to count, and the delay to carry to the next poll. Run delay is booked when a wait ends, so a wait still
+/// going on at a sample shows at a later one: a poll counts at most the wall time the thread did not run.
+pub fn poll(ran: u64, booked: u64, wall: Duration) -> (u64, u64, u64) {
+    let room = u64::try_from(wall.as_nanos()).unwrap_or(u64::MAX).saturating_sub(ran);
+    let waited = booked.min(room);
+    (ran, waited, booked - waited)
+}
+
 #[cfg(test)]
 mod tests {
-    // no spec clause (developer tooling): the plants limit counts only time the run could run.
+    // no spec clause (developer tooling): the plants limit charges a run only for the time it could run.
     use super::*;
+
+    /// The first `n` CPUs this process may use, or fewer when it has fewer.
+    fn cpus(n: usize) -> Vec<String> {
+        let status = fs::read_to_string("/proc/self/status").unwrap();
+        let list = status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:")).unwrap().trim().to_string();
+        let mut out = Vec::new();
+        for part in list.split(',') {
+            let (a, b) = part.split_once('-').unwrap_or((part, part));
+            out.extend((a.parse::<usize>().unwrap()..=b.parse::<usize>().unwrap()).map(|c| c.to_string()));
+        }
+        out.truncate(n);
+        out
+    }
 
     /// The first CPU this process may use.
     fn first_cpu() -> String {
-        let status = fs::read_to_string("/proc/self/status").unwrap();
-        let list = status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:")).unwrap().trim().to_string();
-        list.split([',', '-']).next().unwrap().to_string()
+        cpus(1).remove(0)
     }
 
     /// `n` spinners on `cpu`, ended when dropped.
@@ -202,18 +261,24 @@ mod tests {
         command(&["taskset".into(), "-c".into(), cpu.into(), "sh".into(), "-c".into(), script.into()])
     }
 
+    /// One process per CPU in `cpus`, each pinned to its CPU and running `script`; the command waits for all of them.
+    fn workers(cpus: &[String], script: &str) -> Command {
+        let each = format!("for c in {}; do taskset -c $c sh -c \"$1\" & done; wait", cpus.join(" "));
+        command(&["sh".into(), "-c".into(), each, "sh".into(), script.into()])
+    }
+
     /// The sources to test: the process group always; the cgroup when this host lets a run have one.
     fn sources() -> Vec<Source> {
         let probe = run(command(&["true".into()]), Duration::from_secs(5), Source::Cgroup).unwrap();
         if probe.source == Source::Cgroup {
-            vec![Source::Schedstat, Source::Cgroup]
+            vec![Source::ProcessGroup, Source::Cgroup]
         } else {
             println!("SKIP cgroup source: no child cgroup can be made here; the process-group source is tested");
-            vec![Source::Schedstat]
+            vec![Source::ProcessGroup]
         }
     }
 
-    /// The tests below load one CPU; each holds this so that no other test's load lands on it.
+    /// The tests below load CPUs from the first; each holds this so that no other test's load lands on them.
     static ONE_CPU: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn have_taskset() -> bool {
@@ -224,8 +289,12 @@ mod tests {
         ok
     }
 
-    /// Exits once it has used 0.5 s of CPU (50 ticks of user plus system time).
-    const NEEDS_HALF_A_SECOND: &str = "while :; do read -r a < /proc/$$/stat; set -- $a; [ $(( ${14} + ${15} )) -ge 50 ] && exit 0; done";
+    /// A shell loop that exits once its process has used `ticks` hundredths of a second of CPU (user plus system).
+    fn needs(ticks: u32) -> String {
+        format!("while :; do read -r a < /proc/$$/stat; set -- $a; [ $(( ${{14}} + ${{15}} )) -ge {ticks} ] && exit 0; done")
+    }
+
+    const SPIN: &str = "while :; do :; done";
 
     #[test]
     fn a_run_starved_by_other_load_is_not_ended_at_the_limit() {
@@ -236,13 +305,42 @@ mod tests {
         let cpu = first_cpu();
         for source in sources() {
             let _load = hogs(&cpu, 19);
-            let r = run(on(&cpu, NEEDS_HALF_A_SECOND), Duration::from_secs(5), source).unwrap();
+            let r = run(on(&cpu, &needs(50)), Duration::from_secs(5), source).unwrap();
             println!("starved run, {source:?}: {r:?}");
             assert_eq!(r.source, source);
             // At most a twentieth of the CPU: the run took longer than its limit, so a wall-clock limit would end it.
             assert!(r.wall > 5.0, "{source:?}: the load did not starve the run: {r:?}");
-            assert!(r.starved >= 1.0, "{source:?}: the run's waits were not read: {r:?}");
+            assert!(r.wall - r.counted >= 1.0, "{source:?}: the run's waits were not read: {r:?}");
             assert_eq!(r.end, End::Exited(0), "{source:?}: {r:?}");
+        }
+    }
+
+    #[test]
+    fn a_run_of_many_processes_is_charged_its_cpu_share_under_load() {
+        let _cpu = ONE_CPU.lock().unwrap_or_else(|e| e.into_inner());
+        if !have_taskset() {
+            return;
+        }
+        let cpus = cpus(4);
+        if cpus.len() < 4 {
+            println!("SKIP: {} CPUs here; four workers, each sharing its own CPU with the load, need four", cpus.len());
+            return;
+        }
+        for source in sources() {
+            // Two spinners per worker CPU: each worker gets about a third of its CPU and needs 1.5 s of it, so the
+            // run takes about 4.5 s and is charged about 1.5 s.
+            let load: Vec<Hogs> = cpus.iter().map(|c| hogs(c, 2)).collect();
+            let r = run(workers(&cpus, &needs(150)), Duration::from_secs(3), source).unwrap();
+            println!("starved run of four processes, {source:?}: {r:?}");
+            assert_eq!(r.source, source);
+            assert!(r.wall > 3.0, "{source:?}: the load did not starve the run: {r:?}");
+            assert_eq!(r.end, End::Exited(0), "{source:?}: {r:?}");
+            drop(load);
+            // The same four spinning forever beside one spinner each: charged half the wall time, ended at the limit.
+            let _load: Vec<Hogs> = cpus.iter().map(|c| hogs(c, 1)).collect();
+            let r = run(workers(&cpus, SPIN), Duration::from_secs(1), source).unwrap();
+            println!("spinning hang of four processes, {source:?}: {r:?}");
+            assert_eq!(r.end, End::Limit, "{source:?}: {r:?}");
         }
     }
 
@@ -255,7 +353,7 @@ mod tests {
         let cpu = first_cpu();
         for source in sources() {
             let _load = hogs(&cpu, 7);
-            let r = run(on(&cpu, "sleep 1000"), Duration::from_secs(1), source).unwrap();
+            let r = run(on(&cpu, "sleep 1000 & sleep 1000 & sleep 1000"), Duration::from_secs(1), source).unwrap();
             println!("sleeping hang, {source:?}: {r:?}");
             assert_eq!(r.end, End::Limit, "{source:?}: {r:?}");
         }
@@ -269,11 +367,54 @@ mod tests {
         }
         let cpu = first_cpu();
         for source in sources() {
-            // Four spinners on one CPU queue for it three times over: only the cap keeps those waits from pausing the clock.
-            let r = run(on(&cpu, "while :; do :; done & while :; do :; done & while :; do :; done & while :; do :; done"), Duration::from_secs(1), source).unwrap();
+            // Sixteen spinners on one CPU queue for it fifteen times over: charged as waits for other work, the run
+            // would be charged a sixteenth of the wall time and reach the backstop (ten times the limit) first.
+            let script = format!("{SPIN} & ").repeat(15) + SPIN;
+            let r = run(on(&cpu, &script), Duration::from_secs(1), source).unwrap();
             println!("spinning hang, {source:?}: {r:?}");
             assert_eq!(r.end, End::Limit, "{source:?}: {r:?}");
         }
+    }
+
+    #[test]
+    fn a_run_that_cannot_reach_its_limit_is_not_judged_at_the_backstop() {
+        let _cpu = ONE_CPU.lock().unwrap_or_else(|e| e.into_inner());
+        if !have_taskset() {
+            return;
+        }
+        let cpu = first_cpu();
+        for source in sources() {
+            // A fortieth of the CPU: charged about 0.25 s of its 1 s limit by the 10 s backstop, plus its start.
+            let _load = hogs(&cpu, 39);
+            let r = run(on(&cpu, SPIN), Duration::from_secs(1), source);
+            println!("starved spinning hang, {source:?}: {r:?}");
+            let e = r.expect_err("ended at the backstop, not judged");
+            assert!(e.starts_with("not judged: ") && e.contains("backstop"), "{source:?}: {e}");
+        }
+    }
+
+    #[test]
+    fn charge_is_the_wall_time_less_what_other_work_took_from_the_run() {
+        let ms = Duration::from_millis;
+        // Sleeping: nothing asked for, all charged.
+        assert_eq!(charge(ms(200), ms(0), ms(0), 8), ms(200));
+        // One thread, half run, half queued: its wait is not charged; nor when it also slept.
+        assert_eq!(charge(ms(200), ms(100), ms(100), 8), ms(100));
+        assert_eq!(charge(ms(200), ms(50), ms(50), 8), ms(150));
+        // Four threads, each a third run and two thirds queued: the run's CPU share.
+        assert_eq!(charge(ms(300), ms(400), ms(800), 8), ms(100));
+        // One starved thread beside threads that only sleep: its share, as alone.
+        assert_eq!(charge(ms(200), ms(10), ms(190), 8), ms(10));
+        // Sixteen spinners on one CPU: they queue for each other, not for other work.
+        assert_eq!(charge(ms(200), ms(200), ms(3000), 1), ms(200));
+        // Two threads each running half of a poll, nothing queued: all charged.
+        assert_eq!(charge(ms(200), ms(200), ms(0), 8), ms(200));
+        // Short waits of a mostly sleeping run: only they are not charged.
+        assert_eq!(charge(ms(200), ms(1), ms(9), 8), ms(191));
+        // A thread's waits booked late: what a poll cannot hold is carried, not lost.
+        let n = |d: Duration| u64::try_from(d.as_nanos()).unwrap();
+        assert_eq!(poll(n(ms(5)), n(ms(234)), ms(200)), (n(ms(5)), n(ms(195)), n(ms(39))));
+        assert_eq!(poll(n(ms(3)), n(ms(117)) + n(ms(39)), ms(200)), (n(ms(3)), n(ms(156)), 0));
     }
 
     #[test]

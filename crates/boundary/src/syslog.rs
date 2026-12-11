@@ -48,7 +48,7 @@ impl Host for Process {
                 wait_ns,
             });
         }
-        Channels::system()
+        Ok(Channels::system())
     }
 }
 

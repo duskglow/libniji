@@ -9,7 +9,6 @@ use niji::error::{Errno, Result};
 use niji_kernel::fd::Fd;
 use niji_kernel::machine::Machine;
 use niji_kernel::ops::{FcntlHint, FcntlInt, FcntlLock};
-use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{
     EpollEvent, FOwnerEx, Flock, FdSet, PollFd, SigSet, Timespec, Timeval, F_UNLCK, F_WRLCK, O_APPEND, O_CREAT, O_DIRECTORY, O_RDONLY, O_TMPFILE,
@@ -37,7 +36,7 @@ pub fn closefrom<S: Sys>(sys: &S, lo: i32) -> Result<()> {
         Err(Errno::ENOSYS | Errno::EINVAL) => {}
         Err(e) => return Err(e),
     }
-    let dir = sys.openat(Fd::CWD, KStr::from_nul_terminated(b"/proc/self/fd\0")?, O_RDONLY | O_DIRECTORY | 0o2000000, 0)?;
+    let dir = sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/fd"), O_RDONLY | O_DIRECTORY | 0o2000000, 0)?;
     let mut buf = [0u8; 4096];
     let mut result = Ok(());
     loop {

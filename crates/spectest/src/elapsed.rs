@@ -11,9 +11,9 @@
 //!
 //! A [`Span`] follows the calling thread only: the helper is for an operation that thread performs. With one thread
 //! the run delay is exact (a thread never runs and waits at once). Summing several threads' waits is not right yet:
-//! the cap below credits a wait only while no followed thread runs (PLANTS-CLOCK-MT fixes [`Waits`] for the plants
-//! clock; a multi-threaded bound can follow once it has). Not the whole process either: a test binary runs other tests
-//! in the same process, and counting their waits would let a hang pass on a busy host.
+//! the cap below credits a wait only while no followed thread runs (the plants clock charges a multi-threaded run its
+//! CPU share instead, D-X.238). Not the whole process either: a test binary runs other tests in the same process, and
+//! counting their waits would let a hang pass on a busy host.
 //!
 //! The wait is the thread's `schedstat` run delay (time runnable on a run queue, not running), summed and
 //! capped at the wall time the threads did not run ([`Waits::sample`]). Where `schedstat` cannot be read the wait is
@@ -68,10 +68,12 @@ impl Waits {
     }
 }
 
-/// Run and run-delay nanoseconds of every thread of every process in process group `pgid`.
-pub fn group_tasks(pgid: u32) -> Tasks {
+/// Run and run-delay nanoseconds of every thread of every process in process group `pgid`, and how many CPUs those
+/// processes may use between them (at least one).
+pub fn group_tasks(pgid: u32) -> (Tasks, u32) {
     let mut out = Tasks::new();
-    let Ok(procs) = fs::read_dir("/proc") else { return out };
+    let mut mask: Vec<u32> = Vec::new();
+    let Ok(procs) = fs::read_dir("/proc") else { return (out, 1) };
     for p in procs.flatten() {
         let Some(pid) = p.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
         let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
@@ -79,6 +81,15 @@ pub fn group_tasks(pgid: u32) -> Tasks {
         let pgrp = stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(2)?.parse::<u32>().ok());
         if pgrp != Some(pgid) {
             continue;
+        }
+        if let Some(hex) = fs::read_to_string(format!("/proc/{pid}/status")).ok().and_then(|s| s.lines().find_map(|l| l.strip_prefix("Cpus_allowed:")).map(String::from)) {
+            // Comma-separated 32-bit hex words, the highest CPUs first.
+            for (i, w) in hex.trim().rsplit(',').enumerate() {
+                if mask.len() <= i {
+                    mask.resize(i + 1, 0);
+                }
+                mask[i] |= u32::from_str_radix(w, 16).unwrap_or(0);
+            }
         }
         let Ok(tasks) = fs::read_dir(format!("/proc/{pid}/task")) else { continue };
         for t in tasks.flatten() {
@@ -88,7 +99,7 @@ pub fn group_tasks(pgid: u32) -> Tasks {
             }
         }
     }
-    out
+    (out, mask.iter().map(|w| w.count_ones()).sum::<u32>().max(1))
 }
 
 /// The calling thread's id (from `/proc/thread-self`); `None` where it cannot be read.

@@ -37,7 +37,7 @@ use crate::sys::CSys;
 use crate::users::{self, FS, MNT};
 
 /// `_PATH_FSTAB`, with its terminator.
-const FSTAB: &[u8] = b"/etc/fstab\0";
+const FSTAB: KStr<'static> = niji_kernel::kpath!("/etc/fstab");
 
 /// A C string field of a caller's record: `text` reads the string at an address (NULL: `None`).
 pub type Text<'a> = &'a dyn Fn(usize) -> KResult<Option<&'a [u8]>>;
@@ -174,12 +174,11 @@ fn own_fstab(e: &Entry) -> KResult<usize> {
 /// be (D-13.15: a directory is `EISDIR`, not an empty table).
 pub fn setfsent() -> i32 {
     let r = (|| {
-        let path = KStr::from_nul_terminated(FSTAB)?;
-        if CSys.fstatat(Fd::CWD, path, 0).is_ok_and(|st| st.mode & S_IFMT == S_IFDIR) {
+        if CSys.fstatat(Fd::CWD, FSTAB, 0).is_ok_and(|st| st.mode & S_IFMT == S_IFDIR) {
             FS_CURSOR.end(&CSys);
             return Err(Errno::EISDIR);
         }
-        FS_CURSOR.restart(&CSys, FSTAB)
+        FS_CURSOR.restart(&CSys, FSTAB.with_nul())
     })();
     match r {
         Ok(()) => 1,
@@ -192,7 +191,7 @@ pub fn setfsent() -> i32 {
 
 /// `getfsent()`: the next entry (the file opened on first use); `None` at the end.
 pub fn getfsent() -> KResult<Option<usize>> {
-    let e = FS_CURSOR.next(&CSys, FSTAB, |line| match mnttab::parse(line) {
+    let e = FS_CURSOR.next(&CSys, FSTAB.with_nul(), |line| match mnttab::parse(line) {
         Ok(Some(e)) => Step::Take(Ok(e)),
         Ok(None) => Step::Skip,
         Err(err) => Step::Take(Err(err)),
@@ -213,7 +212,7 @@ pub fn endfsent() {
 /// its own (D-13.15: the enumeration's position is not moved); `None` when there is none.
 pub fn lookup(key: KResult<&[u8]>, field: usize) -> KResult<Option<usize>> {
     let key = key?;
-    let fd = CSys.openat(Fd::CWD, KStr::from_nul_terminated(FSTAB)?, O_RDONLY | O_CLOEXEC, 0)?;
+    let fd = CSys.openat(Fd::CWD, FSTAB, O_RDONLY | O_CLOEXEC, 0)?;
     let r = (|| {
         let mut line = TryVec::new();
         let mut at = 0u64;

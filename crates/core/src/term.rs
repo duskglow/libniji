@@ -332,7 +332,7 @@ pub fn login<S: Sys>(sys: &S, fd: Fd) -> Result<()> {
 // ------------------------------------------------------------------------------ pseudo-terminals (§19.4)
 
 /// The multiplexer every new pty master is opened from.
-pub const PTMX: &[u8] = b"/dev/ptmx\0";
+pub const PTMX: KStr<'static> = niji_kernel::kpath!("/dev/ptmx");
 
 /// The `open` flags a pty master may be opened with: an access mode and the flags that shape
 /// an open file description. `O_DIRECTORY`, `O_PATH` and `O_TMPFILE` (which would not open the
@@ -359,7 +359,7 @@ pub fn open_master<S: Sys>(sys: &S, flags: u32) -> Result<Fd> {
     if flags & !MASTER_FLAGS != 0 {
         return Err(Errno::EINVAL);
     }
-    sys.openat(Fd::CWD, KStr::from_nul_terminated(PTMX)?, flags, 0)
+    sys.openat(Fd::CWD, PTMX, flags, 0)
 }
 
 /// The number of the pty whose master is `fd` (`ENOTTY` for anything else).
@@ -422,7 +422,7 @@ fn decimal(mut n: u32, out: &mut [u8; 10]) -> &[u8] {
 /// `window` becomes its window size. `open` is the kernel the master is opened with (the
 /// cancellation point form, for `openpty`).
 pub fn open_pair<S: Sys, O: Sys>(sys: &S, open: &O, settings: Option<&Termios>, window: Option<&Winsize>) -> Result<(Fd, Fd)> {
-    let master = open.openat(Fd::CWD, KStr::from_nul_terminated(PTMX)?, O_RDWR | O_NOCTTY, 0)?;
+    let master = open.openat(Fd::CWD, PTMX, O_RDWR | O_NOCTTY, 0)?;
     let slave = unlock(sys, master)
         .and_then(|()| sys.ioctl_int(master, IoctlIntArg::Tiocgptpeer, i64::from(O_RDWR | O_NOCTTY)))
         .and_then(|s| i32::try_from(s).map_err(|_| Errno::EBADF));
