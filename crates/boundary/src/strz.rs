@@ -1159,9 +1159,20 @@ unsafe fn zero_mask<T: Scanned>(q: *const u8) -> Option<u32> {
     let lo = unsafe { q.cast::<__m128i>().read_volatile() };
     // UNSAFE(slice) SAFETY: as above, the block's second half.
     let hi = unsafe { q.wrapping_add(16).cast::<__m128i>().read_volatile() };
-    let z = _mm_setzero_si128();
-    let (lo, hi) = if size_of::<T>() == 1 { (_mm_cmpeq_epi8(lo, z), _mm_cmpeq_epi8(hi, z)) } else { (_mm_cmpeq_epi32(lo, z), _mm_cmpeq_epi32(hi, z)) };
-    Some(_mm_movemask_epi8(lo).cast_unsigned() | (_mm_movemask_epi8(hi).cast_unsigned() << 16))
+    let zeros = |v: __m128i| -> u32 {
+        // UNSAFE(slice) SAFETY: a register-only SSE2 operation (baseline on x86_64).
+        let z = unsafe { _mm_setzero_si128() };
+        let e = if size_of::<T>() == 1 {
+            // UNSAFE(slice) SAFETY: as above.
+            unsafe { _mm_cmpeq_epi8(v, z) }
+        } else {
+            // UNSAFE(slice) SAFETY: as above.
+            unsafe { _mm_cmpeq_epi32(v, z) }
+        };
+        // UNSAFE(slice) SAFETY: as above.
+        unsafe { _mm_movemask_epi8(e) }.cast_unsigned()
+    };
+    Some(zeros(lo) | (zeros(hi) << 16))
 }
 
 /// No vector path on this target: the scanner's first window serves.
