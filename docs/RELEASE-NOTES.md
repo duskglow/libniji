@@ -3,10 +3,86 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-10.1` below.
+snapshot's list is in `snapshot-2026-12-10.2` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: fifty-fourth pre-release, 2026-12-10 (`snapshot-2026-12-10.2`)
+
+This is the fifty-fourth public pre-release. `main` is promoted to commit `0f20730b`, tagged `snapshot-2026-12-10.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-10.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-10.1).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries the fix for
+[#30](https://github.com/duskglow/libniji/issues/30): Go programs built with cgo now start.
+
+### Summary
+
+- **Go cgo programs start ([#30](https://github.com/duskglow/libniji/issues/30)).** Go's internal linker writes a
+  `PT_TLS` segment with no initialisation image (only zero-initialised thread-local data) whose address lies outside
+  the object's segments. The loader refused such a program with "the TLS image lies outside the object's segments".
+  It now starts and opens it; a non-empty image outside every segment is still refused. Checked on this snapshot's
+  packages with real cgo programs (Go 1.24.4), dynamically linked and statically linked against this `libc.a`; both
+  failed on 12-10.1.
+- **`powl` about 70 times cheaper.** It now builds on the `long double` logarithm and exponential kernels and uses
+  384-bit arithmetic only for subnormal results and the rare argument those kernels cannot settle. Instructions per
+  call: 100,751 to 1,442 (stock: 666). Results are unchanged: correctly rounded in every rounding mode.
+- **Start-up:** every start-up row takes 2 to 8 fewer instructions, with the same page faults and system calls.
+
+Other changes:
+
+- `cargo xtask affected --run --repeat N` builds once and reruns the selected tests N times (development tooling).
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261210.2+0f20730baf07`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261210.2-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261210.2-1.dsc`, with `niji_2.39+niji20261210.2.orig.tar.xz` and
+  `niji_2.39+niji20261210.2-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-10.1, run on the attached packages | 114 steps pass, no new difference |
+| The configure comparison against stock (cdiff) | no new difference; the rows that moved are a timing-sensitive lock probe, as before |
+| Go cgo programs with an empty TLS image (#30) | start, dynamically and statically linked |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, x87 hyperbolic functions | pass on these packages |
+| Packages from the `.dsc` against `build.sh` in the same root | byte-identical |
+
+### Known limitations
+
+- **Perl's `h2ph`** ([#31](https://github.com/duskglow/libniji/issues/31)) turns `sys/socket.h`, `sys/stat.h`,
+  `sys/prctl.h` and `sys/rseq.h` into `.ph` files that do not compile. Fixed on `next`; in the next snapshot.
+- **Thread creation inside a restrictive sandbox.** A program's first `pthread_create` still asks for the kernel
+  release. A filter that allows `clone` but kills `uname` would stop thread creation.
+- **Other system calls under restrictive sandboxes.** A sweep of 319 wrappers against stock found 21 that issue a
+  different system call than stock does, or an extra one. None is known to break a program on Yohane Linux's alpha
+  image. The list is in `handoff/SYSCALL-NR-SWEEP.md` on `next`.
+- `dlopen` with `RTLD_NOLOAD` of a library that is not loaded returns `NULL` without a `dlerror` message.
+- `dlopen` of a file name longer than the system's limit reports "No such file or directory" where stock reports
+  "File name too long"; both refuse it.
+- Some macros still differ from stock's in strict feature configurations, for example through `<netinet/if_ether.h>`.
+- gcc's Go dump lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+- `SLC_NAMES` in `<arpa/telnet.h>`: a program's own definition is replaced where stock keeps it.
+- en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+- `<resolv.h>` does not define `__RES`.
+- `finclude/math-vector-fortran.h` is not shipped.
+- `niji-cc` is not packaged.
+- The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+  [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+- `$ORIGIN` in set-user-ID programs is limited on purpose.
+- Thread debugging of dynamically linked programs waits for the loader's debugger interface.
 
 ## libniji: fifty-third pre-release, 2026-12-10 (`snapshot-2026-12-10.1`)
 
