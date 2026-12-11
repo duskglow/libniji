@@ -157,8 +157,7 @@ impl<'l> Time<'l> {
         Time { loc }
     }
 
-    /// Item `k` as a string, without its terminator. Inline, so a constant key's category check folds.
-    #[inline]
+    /// Item `k` as a string, without its terminator.
     pub fn string(&self, k: Key) -> &'static [u8] {
         self.loc.langinfo_string_in(Cat::Time, k)
     }
