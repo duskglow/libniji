@@ -2854,9 +2854,69 @@ fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) -> Result<(),
     check_no_static_unwinder(&so)?;
     check_self_binding(&so)?;
     name_versioned_defaults(&so)?;
-    publish(&so, &root.join("target/niji/libc.so.6"))?;
+    let published = root.join("target/niji/libc.so.6");
+    publish(&so, &published)?;
+    let held = check_so_plan(&published, &dir.join(crate::bins::PLAN))?;
     println!("so: libc.so.6 laid out with its dynamic traces: {added} keys only they ran (tier dynamic), list and plan in {}", dir.display());
+    println!("so: libc.so.6's hot group holds its own plan: {held} members in plan order, no other function inside");
     Ok(())
+}
+
+/// LAYOUT-DYN-TRACE: the published libc.so.6 holds the plan it was laid out from ([`so_plan_errors`] over its
+/// `.symtab`); returns the members found.
+fn check_so_plan(so: &Path, plan: &Path) -> Result<usize, String> {
+    let out = Command::new("readelf").args(["-sW"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("readelf -sW {} failed", so.display()));
+    }
+    let plan_text = fs::read_to_string(plan).map_err(|e| format!("{}: {e}", plan.display()))?;
+    so_plan_errors(&String::from_utf8_lossy(&out.stdout), &plan_text).map_err(|e| format!("{}: not laid out from {} (LAYOUT-DYN-TRACE): {e}", so.display(), plan.display()))
+}
+
+/// LAYOUT-DYN-TRACE: why a library's hot group does not hold its window-bin plan (`plan`, [`crate::bins::PLAN`]),
+/// from `readelf -sW` output: each member's function (the plan's section `.text.sorted.h<n>.<name>` or a filler's
+/// `.text.<name>`, found by name among the `.symtab` functions without a version) sits at or after the one before it
+/// in plan order (an alias shares an address), and no other function lies inside the group, from its first member
+/// to the end (address plus the plan's bytes) of its last, outside every member. A library linked from another
+/// plan, or not relinked at all, has members out of order and other functions inside. Returns the members found.
+pub(crate) fn so_plan_errors(readelf: &str, plan: &str) -> Result<usize, String> {
+    let symtab = readelf.split_once("Symbol table '.symtab'").map(|(_, t)| t).ok_or("no .symtab")?;
+    let mut addr: BTreeMap<&str, u64> = BTreeMap::new();
+    let mut funcs = Vec::new();
+    for f in symtab.lines().map(|l| l.split_whitespace().collect::<Vec<_>>()) {
+        if let [num, value, _, "FUNC", _, _, ndx, name, ..] = f[..]
+            && num.ends_with(':')
+            && ndx != "UND"
+            && !name.contains('@')
+            && let Ok(a) = u64::from_str_radix(value, 16)
+        {
+            addr.entry(name).or_insert(a);
+            funcs.push((a, name));
+        }
+    }
+    let mut spans = Vec::new();
+    let mut prev: Option<(u64, &str)> = None;
+    for l in plan.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        let (sec, bytes) = match l.split('\t').collect::<Vec<_>>()[..] {
+            [_, sec, bytes, ..] => (sec, bytes.parse::<u64>().map_err(|e| format!("plan row {l:?}: {e}"))?),
+            _ => return Err(format!("plan row {l:?}: not <bin> <section> <bytes> ...")),
+        };
+        let name = sec.strip_prefix(".text.sorted.h").and_then(|r| r.split_once('.')).map(|(_, n)| n).or_else(|| sec.strip_prefix(".text.")).ok_or_else(|| format!("plan row {l:?}: not a text section"))?;
+        let Some(&a) = addr.get(name) else { continue };
+        if let Some((p, pn)) = prev
+            && a < p
+        {
+            return Err(format!("{name} at {a:#x} is before {pn} at {p:#x}, which the plan puts first"));
+        }
+        prev = Some((a, name));
+        spans.push((a, a.saturating_add(bytes)));
+    }
+    let lo = spans.first().ok_or("no member of the plan is a function of the library")?.0;
+    let hi = spans.iter().map(|s| s.1).max().unwrap_or(lo);
+    if let Some((a, n)) = funcs.iter().find(|(a, _)| (lo..hi).contains(a) && !spans.iter().any(|(x, y)| (*x..*y).contains(a))) {
+        return Err(format!("{n} at {a:#x} lies inside the hot group {lo:#x}-{hi:#x} but is no member of its plan"));
+    }
+    Ok(spans.len())
 }
 
 fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) -> Result<(), String> {
@@ -4768,6 +4828,30 @@ fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// LAYOUT-DYN-TRACE (no spec clause: the product build's layout check): a hot group that holds its plan passes
+    /// (an alias at its member's address, a member absent by name, functions outside the group); a member out of
+    /// plan order and a function inside the group that is no member are each refused, named.
+    #[test]
+    fn so_plan_errors_hold_the_group_to_its_plan() {
+        let sym = |rows: &[(u64, &str)]| {
+            let mut s = String::from("Symbol table '.dynsym' contains 1 entry:\n     1: 0000000000099000    10 FUNC    GLOBAL DEFAULT   12 a@@GLIBC_2.2.5\n\nSymbol table '.symtab' contains 9 entries:\n   Num:    Value          Size Type    Bind   Vis      Ndx Name\n");
+            for (i, (at, n)) in rows.iter().enumerate() {
+                s.push_str(&format!("{:6}: {at:016x}    16 FUNC    GLOBAL DEFAULT   12 {n}\n", i + 1));
+            }
+            s.push_str("    40: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND undefined_one\n");
+            s
+        };
+        let plan = "# plan\n0\t.text.sorted.h00000.a\t32\ttrue\n0\t.text.sorted.h00001.b\t16\ttrue\n1\t.text.sorted.h00002.gone\t8\ttool\n1\t.text.c\t64\tcold\n";
+        let good = sym(&[(0x1000, "a"), (0x1000, "a_alias"), (0x1010, "a_inner"), (0x1020, "b"), (0x1040, "c"), (0x5000, "far"), (0x0800, "low"), (0x1000, "a@GLIBC_2.2.5")]);
+        assert_eq!(so_plan_errors(&good, plan), Ok(3));
+        let swapped = sym(&[(0x1020, "a"), (0x1000, "b"), (0x1040, "c")]);
+        assert!(so_plan_errors(&swapped, plan).is_err_and(|e| e.contains("b at 0x1000 is before a")), "{:?}", so_plan_errors(&swapped, plan));
+        let foreign = sym(&[(0x1000, "a"), (0x1020, "b"), (0x1060, "c"), (0x1038, "stray")]);
+        assert!(so_plan_errors(&foreign, plan).is_err_and(|e| e.contains("stray at 0x1038 lies inside")), "{:?}", so_plan_errors(&foreign, plan));
+        assert!(so_plan_errors("no tables", plan).is_err());
+        assert!(so_plan_errors(&sym(&[(0x1000, "other")]), plan).is_err_and(|e| e.contains("no member")));
+    }
 
     /// XTASK-STALE-PRODUCTS (no spec clause: the product build's tooling): a program an earlier build of another
     /// tree left in the products directory (`old-tool-not-a-product`) is gone once a build starts there, and the manifest lint passes

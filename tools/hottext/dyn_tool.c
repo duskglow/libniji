@@ -5,7 +5,6 @@
  * Locale from the environment, an exit handler that closes stdout, the directory's names read, sorted
  * in the locale's collation, each one's status read and its name written with its size. */
 #include <dirent.h>
-#include <fcntl.h>
 #include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,15 +54,18 @@ int main(int argc, char **argv)
     }
     closedir(d);
     qsort(names, n, sizeof *names, by_name);
-    int fd = open(dir, O_RDONLY | O_DIRECTORY);
+    /* `<dir>/<name>` from the working directory, as ls names them (the tracer reads every path as
+     * absolute or relative to `/`, so the probe passes no directory descriptor). */
+    char path[4096];
     for (size_t i = 0; i < n; i++) {
         struct stat st;
-        if (fstatat(fd, names[i], &st, AT_SYMLINK_NOFOLLOW) != 0)
+        if ((size_t)snprintf(path, sizeof path, "%s/%s", dir, names[i]) >= sizeof path)
+            return 2;
+        if (lstat(path, &st) != 0)
             return 2;
         printf("%c %8lld %s\n", S_ISDIR(st.st_mode) ? 'd' : '-', (long long)st.st_size, names[i]);
         free(names[i]);
     }
-    close(fd);
     free(names);
     return width < 0;
 }

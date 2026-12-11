@@ -9,7 +9,11 @@
 #     true   main returns at once: libc.so.6 alone (every dynamic program's start-up);
 #     libs3  main calls one function in each of three trivial libraries (the per-object paths).
 #   Writes <lists dir>/ldso.<mode>.names; `cargo xtask so` makes ldso-text.list and ldso-text.signatures from
-#   them and links the interpreter grouped. Run it only through `cargo xtask so`. libniji binaries only.
+#   them and links the interpreter grouped.
+#   LAYOUT-DYN-TRACE: the same `true` start and `tool` (dyn_tool.c, ls-shaped over a fixed 12-entry directory)
+#   are also traced for libc.so.6's own functions (HOT_TEXT_LIB); <lists dir>/libc.dyn.<mode>.names lay out
+#   libc.so.6 (not libc.a). libc.so.6 is a pinned soname (crates/ld/src/search.rs: no run path serves it), so
+#   the programs name the by-path copy `cargo xtask so` passes (DT_SONAME rewritten, libc_by_path). Run it only through `cargo xtask so`. libniji binaries only.
 #   As regen.sh: the trace is a function of the tree, not of the host or of how fast the trace ran. The
 #   `true` trace again with 2 s at every time read (HOT_TEXT_SLOW) and on a simulated one-node host
 #   (HOT_TEXT_HOST_NODES=1) must give the same names (TRACE-TIME-PIN, TRACE-NUMA-PIN).
