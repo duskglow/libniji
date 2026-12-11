@@ -568,7 +568,7 @@ const RESERVE_OPEN: usize = RESERVE - 8;
 
 /// [`REALLOC_OWN_ADDR`](crate::caller_alloc::REALLOC_OWN_ADDR) where libc.a's `realloc` member
 /// or libc.so.6 defines it: the closed state. `cargo xtask so` gives the link this value
-/// (`xtask/src/so.rs` `REALLOC_OWN_VALUE`; a test there reads this line).
+/// (`REALLOC_OWN_VALUE` in xtask so; an xtask so test reads this line).
 #[cfg(feature = "runtime")]
 const REALLOC_OWN_VALUE: usize = 0xfff9;
 #[cfg(feature = "runtime")]

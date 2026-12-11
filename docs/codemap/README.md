@@ -50,10 +50,10 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/dev/` | crates/legacy/src/accounting.rs:470 |
 | `/dev/console` | crates/boundary/src/fmtmsg.rs:299, crates/core/src/log.rs:65, crates/core/src/term.rs:506 |
 | `/dev/log` | crates/core/src/log.rs:63 |
-| `/dev/null` | crates/boundary/src/selftest.rs:511, crates/boundary/src/spawn.rs:769, crates/boundary/src/spawn.rs:842, crates/rt/src/start.rs:274 |
+| `/dev/null` | crates/boundary/src/selftest.rs:511, crates/boundary/src/spawn.rs:768, crates/boundary/src/spawn.rs:841, crates/rt/src/start.rs:274 |
 | `/dev/ptmx` | crates/core/src/term.rs:335, crates/core/src/term.rs:507 |
 | `/dev/pts/` | crates/core/src/term.rs:391, crates/core/src/term.rs:502 |
-| `/dev/shm/` | crates/boundary/src/mqueue.rs:370, crates/boundary/src/nscache.rs:59 |
+| `/dev/shm/` | crates/boundary/src/mqueue.rs:369, crates/boundary/src/nscache.rs:59 |
 | `/dev/shm/sem.` | crates/boundary/src/sync.rs:926 |
 | `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:978 |
 | `/dev/tty` | crates/boundary/src/stdio.rs:2223, crates/boundary/src/users.rs:912, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
@@ -94,7 +94,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/self/fd` | crates/core/src/process.rs:451, crates/legacy/src/io_compat.rs:39 |
 | `/proc/self/fd/` | crates/boundary/src/ld/exec_stack.rs:353, crates/core/src/term.rs:462, crates/legacy/src/fs_compat.rs:66 |
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:447 |
-| `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:430 |
+| `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:429 |
 | `/proc/self/loginuid` | crates/legacy/src/accounting.rs:48 |
 | `/proc/self/maps` | crates/boundary/src/ld/image.rs:1501, crates/boundary/src/ld/image.rs:1550, crates/boundary/src/pthread.rs:300, crates/mathtools/src/check_cache.rs:192 |
 | `/proc/self/mountinfo` | crates/core/src/system.rs:592 |
