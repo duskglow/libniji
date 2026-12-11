@@ -1,0 +1,22 @@
+{
+  "task": "STATIC-MALLOC-REALLOC-KEY-3",
+  "result": "Static realloc-key decision renumbered D-X.220 -> reserved D-X.225 (id-only, 20 lines; the branch now adds only D-X.225 against next, for CI to re-check); step-0 clippy/static and precheck green on mei; direct gate and plants queued on mei behind a snapshot batch, pending",
+  "branch": "task/static-malloc-realloc-key-3",
+  "head": "f7a95bcfc",
+  "jobs": [
+    {"host": "mei", "label": "static-malloc-realloc-key-3-gate"},
+    {"host": "mei", "label": "static-malloc-realloc-key-3-plants"}
+  ],
+  "rulings": [],
+  "informational": [
+    "STATIC-MALLOC-LINK-ROUTE's D-X.220 record is no longer in this branch's tree: D-X.225 replaces its static-arm decision here. If that branch is closed as absorbed by this chain, its D-X.220 reservation can be released (coordinator's call).",
+    "tools/resolve_dx.py does not apply to this hold: it resolves conflict markers in a decision table, and here there is no conflict and the decision is a record file. The rename was done by hand in assign_placeholder.sh --rename's scope (files the branch changed against next, outside handoff/).",
+    "FULL: the train's (crates/boundary/build.rs, csys/src/machine/entry.S, csys/src/machine/realloc.S, xtask/src/coldbss.rs, xtask/src/so.rs: the chain's changes against next; this run changed only comments and message strings in them)"
+  ],
+  "refused": [
+    "Bash heredoc (cat > file <<'EOF' ...) refused by the no-heredoc hook; the Write tool used instead"
+  ],
+  "impact": [
+    {"kind": "unblock", "what": "CI decision-id hold on the static realloc-key chain (D-X.220 reserved for STATIC-MALLOC-LINK-ROUTE) addressed by renumbering to the reserved D-X.225", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
