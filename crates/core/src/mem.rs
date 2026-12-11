@@ -557,7 +557,7 @@ impl<T: Copy + Default, const N: usize> DerefMut for InlineVec<T, N> {
 /// `panic = "abort"`).
 #[cold]
 fn invariant() -> ! {
-    #[allow(clippy::panic)]
+    #[allow(clippy::panic, reason = "the one stop for a broken internal invariant (the profiles set panic = abort)")]
     {
         panic!("niji::mem invariant broken")
     }

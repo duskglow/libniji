@@ -582,19 +582,19 @@ unsafe extern "C" {
     /// Used by the products' runtime only (feature `runtime`).
     #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
     pub(crate) safe fn niji_link_preinit_start() -> usize;
-    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code, reason = "called only by the runtime build's start code"))]
     pub(crate) safe fn niji_link_preinit_end() -> usize;
-    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code, reason = "called only by the runtime build's start code"))]
     pub(crate) safe fn niji_link_init_start() -> usize;
-    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code, reason = "called only by the runtime build's start code"))]
     pub(crate) safe fn niji_link_init_end() -> usize;
-    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code, reason = "called only by the runtime build's start code"))]
     pub(crate) safe fn niji_link_fini_start() -> usize;
-    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code, reason = "called only by the runtime build's start code"))]
     pub(crate) safe fn niji_link_fini_end() -> usize;
-    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code, reason = "called only by the runtime build's start code"))]
     pub(crate) safe fn niji_link_init() -> usize;
-    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code, reason = "called only by the runtime build's start code"))]
     pub(crate) safe fn niji_link_fini() -> usize;
     /// The value of `__fpu_control` (D-10.5): the program's definition when it has one.
     #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
@@ -603,7 +603,7 @@ unsafe extern "C" {
     /// `R_X86_64_IRELATIVE` entries), 0 where the link defines none.
     #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
     pub(crate) safe fn niji_link_rela_iplt_start() -> usize;
-    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code, reason = "called only by the runtime build's start code"))]
     pub(crate) safe fn niji_link_rela_iplt_end() -> usize;
     /// The run-time address of the ELF header of the image the start code is linked into
     /// (`__ehdr_start`, hidden and not weak: reached PC-relatively, so it is right before the

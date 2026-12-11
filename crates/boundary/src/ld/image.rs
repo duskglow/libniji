@@ -659,7 +659,7 @@ impl niji_ld::reloc::Image for ProcImage {
         }
     }
 
-    #[allow(clippy::inline_always)]
+    #[allow(clippy::inline_always, reason = "applies one RELR bitmap word inside the relocation loop")]
     #[inline(always)]
     fn add_bits(&mut self, at: u64, bits: u64, bias: u64, little: bool) {
         // The words are in the process's own byte order unless `little` says otherwise.
