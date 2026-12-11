@@ -1,38 +1,44 @@
-# STATIC-ARCHIVE-SPLIT handoff (leg 1)
+# STATIC-ARCHIVE-SPLIT handoff (leg 2)
 
 Branch `task/static-archive-split` (stacked on `task/xtask-split-5`; sync with `--base origin/task/xtask-split-5`).
-Role mei, role s3. Base products (merge base 3bda6a11e, job `static-archive-split-base-so`, kind baseline) saved on mei
-in the role host's `work/static-archive-split/base/` (target/niji copy).
+Role mei, role s3. Base products (merge base 3bda6a11e, job `static-archive-split-base-so`, kind baseline) in the
+role host's `work/static-archive-split/base/`. Scripts there: `map.sh` (links page_faults.c against base and split
+products with maps into `work/static-archive-split/map/`), `order.sh`, `sizes.sh` (leg 1, not run yet).
 
-## Done
+## Done (do not redo)
 
-- Premise holds: the base `libc.a` has 367 members, one Rust object `c-*.rcgu.o` (16 573 sections, 1 COMDAT group,
-  2 retained sections: `__niji_thread_db` and the link edge; plus `.llvmbc`/`.llvmcmd`, skipped).
-- `xtask/src/arsplit.rs` (D-X.242, record written): splits that object into one member per allocated section
-  (9 719 members, about 7 000 cross-member `__niji_split.<sec>.<off>` names, 7 352 FDEs moved), run last in
-  `finish_staged` (xtask/src/so/archive.rs) after the anchors; libc.so.6 is unchanged. The build re-reads every
-  member and checks it against the object. Unit tests: `cargo test -p xtask --bin xtask arsplit::` (3, green),
-  including a real static link that must drop an unreached function and run.
-- Fixed in leg 1: proxies for SHF_MERGE section-symbol references (the trace caught "/dev/log" read as "/log").
-- Plants file: `handoff/STATIC-ARCHIVE-SPLIT.plants` (4: drop a cross-member reference, lose an FDE, drop the
-  kept edge, drop .note.GNU-stack), not yet run.
+- Leg 1: `xtask/src/arsplit.rs` (D-X.242), the splitter and its checks; plants file `handoff/STATIC-ARCHIVE-SPLIT.plants`.
+- Leg 2 (commit 02d23284a and the D-X.242 update), measured on the probe's link maps:
+  - GNU ld places the members it pulls in the order it resolves them, NOT archive order (probe: 168 descents in .text,
+    12 in .data.rel.ro). The design (STATIC-LINK-PULL-DESIGN.md L1 "archive order = today's layout order") assumed the
+    opposite. Text is unaffected (`.text.sorted.*` is placed by name); the relro cluster
+    (`.data.rel.ro.local.niji_startup*`) is now one member (`arsplit::CLUSTER`).
+  - Proxy aliases at function starts were being written as start-up keys (53 of 155). A proxy for a local whose name
+    is unique in the object (or a section that starts with one) is now `__niji_split.<name>`, and `hottext::key` and
+    keys.py drop that prefix. The start-up text keys now equal the base's (102).
+  - The window-bin check only reports (no longer fails) a bin that no counted mode runs and that starts off its
+    boundary (its aligned first member is not pulled).
+  - Unit tests: `cargo test -p xtask --bin xtask -- arsplit:: binbudget:: hottext::` 37 green (job
+    `static-archive-split-so4`).
 
 ## Open (exact next step)
 
-1. `cargo xtask so` (job `static-archive-split-so2`) fails only the layout contracts: `WINDOW-BIN-BYTES` (windows
-   per mode fast: locale 3/2, tool 3/2) and the STARTUP-DATA-WINDOWS page report (2 ro windows, 8 rw pages; base 1
-   and 6). The split build counts 851 start-up objects and 155 functions where the base counted 103 and 102: first
-   check whether the layout checker (grep `WINDOW-BIN-BYTES` / `STARTUP-DATA-WINDOWS` in xtask/src/layout*.rs)
-   names addresses by every symbol, so the `__niji_split.*` aliases of local objects count as objects or move a
-   function's attribution. If they do, the checker should skip `crate::arsplit::PROXY_PREFIX` names (or the
-   proxies could be left out of the program's symbol table). If the windows really grew, compare the static probes'
-   link maps base vs split (`-Wl,-Map`) for the start-up functions: §9 applies (start-up faults must not get worse).
-   Logs on mei (jobrun log dir): `static-archive-split-base-so.log`, `static-archive-split-so2.log`.
-2. Then sizes: the leg-1 scratch script `sizes.sh` (story scratch dir; install it in the role host's `work/static-archive-split/`
-   on mei and run as a jobrun `test` job): empty/probe text default vs gc, base vs new, faults and instructions.
-   Kit programs: `validation/wl_count.sh` (counts job; relinks the kit against new and base products).
-3. Gate (`cargo xtask affected --run`), plants (`cargo xtask plants handoff/STATIC-ARCHIVE-SPLIT.plants`), §9
-   start-up checks, release note `docs/release-notes.d/STATIC-ARCHIVE-SPLIT.md` (static programs are smaller).
-
-Do not redo: the ELF splitter design and its checks. The split is kept after the finishing steps on purpose
-(D-X.242).
+1. `cargo xtask so` (job `static-archive-split-so4`, log on mei) still fails one contract, WINDOW-BIN-BYTES:
+   relro data bin 3 pages > 2 (rw 7 pages, base 6), and one start-up object in `.rodata` (`__niji_split.15023.0`, a
+   section-index proxy, 0x5f8c68). Cause: the traced `startup-data.keys` (so-cache trace f562de81..., written by
+   tools/hottext/startup_data.py) gained 662 keys over the base trace a836bc39... (`anon.*`, `.Lanon.*`, `.LCPI*`,
+   and section-index names like `13329.1460`). The split aliases are hidden GLOBALS in libc.a, while the base's
+   `anon.*` were locals. Check how startup_data.py chooses objects: `symbols()` line 88 reads every nm data symbol
+   of the probe; `object_keys()` line 120 is per object. Probably a library-object filter that reads globals of
+   libc.a now sees the aliases. Fix it at the source, as for the text keys: that step should not see
+   `__niji_split.` names (either skip PROXY_PREFIX names where it lists library objects, or give the filter the
+   same view the base had). Then rebuild. Goal: the data keys equal the base's, then rw 6 and ro 1.
+   When diffing key lists, print only `diff | wc -l` and `head`: a full diff is about 700 lines.
+2. Sizes: install `sizes.sh` (leg-1 scratch copy) in the role host's work dir and run it as a jobrun `test` job;
+   kit programs via `validation/wl_count.sh` (counts job). Bar: within 2 % of the gc link; start-up faults no worse;
+   no instruction row worse.
+3. Gate (`cargo xtask affected --run --base origin/task/xtask-split-5`), plants (`cargo xtask plants
+   handoff/STATIC-ARCHIVE-SPLIT.plants`; add a plant for the cluster: e.g. drop the CLUSTER arm in plan(), caught
+   by `every_relocation_and_fde_survives_the_split`), release note `docs/release-notes.d/STATIC-ARCHIVE-SPLIT.md`.
+4. Flag (not yet sent): design L1's premise "members are placed in archive order" is false for GNU ld (numbers
+   above). `ops flag STATIC-ARCHIVE-SPLIT info "..."`.
