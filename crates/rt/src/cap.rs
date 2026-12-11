@@ -1,18 +1,20 @@
-//! The right to allocate as a value (D-22.38).
+//! The right to call the heap's block entries, as a value (D-22.38).
 //!
 //! An [`Alloc`] is a zero-sized token that each heap entry handing out or moving a block takes
 //! (`Heap::alloc`, `alloc_fast`, `alloc_group`, `alloc_slow`, `alloc_secure`, `resize`,
-//! `resize_held`), and so does every function that calls one: a function without a token cannot
-//! allocate from the heap, and the compiler says so. Contexts that must never allocate hold none:
-//! the async-signal-safe entries, a `fork` child before it executes or exits, the loader before
-//! its relocation. The token is made in one place, the allocator's own entries in the boundary
-//! (`malloc` and its family, the Rust global allocator, the legacy allocation context): the
-//! `alloc-grant` static check rejects [`Alloc::assume`] anywhere else in the library sources.
-//! The lifetime lets a holder lend a token for a scope only.
+//! `resize_held`), and so does every function that calls one. The compiler guarantees only this:
+//! code holding neither an `Alloc` nor a legacy allocation context (`Ctx`) cannot call those
+//! entries. It does not keep code from allocating. The global allocator (`TryVec`, `TryBox`)
+//! needs no token, and neither do boundary's public `heap::CTX` (its token field is public)
+//! or `rust_alloc`. An async-signal-safe entry or a `fork` child is kept from allocating by
+//! other means (the `fork-child-alloc` static check for the child), not by this type.
+//! The token is made only in `boundary/src/heap.rs`: the `alloc-grant` static check rejects
+//! [`Alloc::assume`] anywhere else in the library sources. Every token made so far is `'static`.
 
 use core::marker::PhantomData;
 
-/// The right to allocate (see the module text). Zero-sized; costs nothing to pass.
+/// The right to call the heap's block entries (see the module text). Zero-sized; costs nothing
+/// to pass.
 #[derive(Clone, Copy, Debug)]
 pub struct Alloc<'a> {
     _scope: PhantomData<&'a ()>,
@@ -24,12 +26,6 @@ impl Alloc<'_> {
     #[doc(hidden)]
     #[inline(always)]
     pub const fn assume() -> Alloc<'static> {
-        Alloc { _scope: PhantomData }
-    }
-
-    /// The same right for a shorter scope.
-    #[inline(always)]
-    pub fn lend(&self) -> Alloc<'_> {
         Alloc { _scope: PhantomData }
     }
 }

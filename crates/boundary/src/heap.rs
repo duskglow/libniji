@@ -382,10 +382,11 @@ pub static CTX: Ctx<'static, CSys, KernelPages> = Ctx { heap: &HEAP, sys: &CSys,
 /// [`CTX`] for the plain `c_*` paths, reached only with [`DEBUG`]'s word clear ([`OwnPages`]).
 static OWN_CTX: Ctx<'static, CSys, OwnPages> = Ctx { heap: &HEAP, sys: &CSys, pages: &OwnPages, alloc: A };
 
-/// The right to allocate (`niji_rt::cap`, D-22.38), made here and only here: this module
-/// holds the allocator's entries (`malloc` and its family, the Rust global allocator, [`CTX`]),
-/// whose callers may allocate by contract. Not exported from the module: code elsewhere in the
-/// library allocates through those entries, never with a token of its own (`alloc-grant`).
+/// The token for the heap's block entries (`niji_rt::cap`, D-22.38), made here and only here
+/// (`alloc-grant`). This module holds the allocator's entries (`malloc` and its family, the Rust
+/// global allocator, [`CTX`]), whose callers may allocate by contract. `A` itself is private,
+/// but [`CTX`] is public and so is its token field, so any boundary code can allocate through
+/// [`CTX`], [`rust_alloc`] or the global allocator without a token of its own.
 const A: Alloc<'static> = Alloc::assume();
 
 /// A block of `32` bytes at 16 for `__cxa_thread_atexit_impl`'s record ([`crate::process`]).

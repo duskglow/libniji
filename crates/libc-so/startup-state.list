@@ -60,7 +60,7 @@ niji_boundary::thread::LIST
 niji_boundary::thread::LIVE
 niji_boundary::thread::OWNED_HERE
 symbol niji_machine_owned  # its assembler twin (csys/src/machine/points.S, D-X.58)
-niji_rt::thread::mode::ALONE  # the thread mode byte (MUTEX-2, EBC-MODE-TYPES), written by init_initial
+niji_rt::thread::mode::ALONE  # the thread mode byte (D-22.38), written by init_initial
 niji_boundary::thread::RSEQ_OWNED
 niji_boundary::thread::LOADER_RSEQ  # read by every start (init_initial) to find the loader's registration (D-3.21)
 niji_boundary::thread::LOADER_RSEQ_TP  # written by a dynamic program's start when libniji's loader registered rseq (D-3.21)
