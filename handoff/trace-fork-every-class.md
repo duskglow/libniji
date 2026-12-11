@@ -44,6 +44,17 @@ release 336 (336-337), 5 faults; static page_faults fork child 5 faults (5-5) in
 functions the later runs added were in the list already from other probes, and the other classes' child paths add
 no new function.
 
+## Jobs (mei)
+
+* trace-fork-every-class-gate: direct tier, rc 0 (hot_text_products with the new test; its near-edge warnings are
+  the base's: fork child 5 faults).
+* trace-fork-every-class-plants-3: 2 CAUGHT (handoff/trace-fork-every-class-plants.txt). fork-home (the inferior
+  selection deleted) is caught by the build's own trace (never forked in the run of class v3); fork-home-test also
+  deletes that check, the products build, and the new test alone fails (its run followed no fork child).
+* trace-fork-every-class-counts-final: after.sh on the code head (both profiles, rows, identity).
+* Superseded: counts-after (first fix only, before the symbol drop: release 451.1 G), plants (never started; cancelled),
+  plants-2 (one plant, earlier head).
+
 ## Not to redo
 The cause probe, the readnever/symbol-file comparison and the identity check (after.sh re-runs it).
 
