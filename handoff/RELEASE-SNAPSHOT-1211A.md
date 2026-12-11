@@ -20,7 +20,21 @@ hcfix/). The role STATE.md has every step.
   ~/release-staging/snapshot-20261211.1/SHA256SUMS = role kit debs 12/12. #69: no snap job left on mei (ci_hold restore).
 - Branch gate `release-snapshot-1211a-gate` on keke r1 (synced at 8737042a5, tree 79f9d8a0) queued 12:32Z.
 
-## hc (blocking): waiting for ruling #68
+## hc (blocking): attempt 2 done, waiting for ruling #70 (iquote)
+- #68 ruled YES 12:52Z (COORDINATOR NOTE; repo fix briefed as H2PH-SIZEOF-LIMIT). Overlay at keke
+  ~/work/snap-20261211.1/hc-overlay/a1f8db99918a22a88463f6a7aecaeb42b14ac9c5/spec/tools/header_checks/h2ph.py (sha256
+  14150f87b2b73875..., diff scratch hcfix/h2ph-sizeof.diff sha256 600eeac7...). hc-2 (12:57Z): h2ph values 26 -> 0, log
+  prints `hc: overlay ./spec/tools/header_checks/h2ph.py 14150f87b2b73875`.
+- hc-2 still rc 1: 6 coexist FAILs `kernel header via -iquote B gcc|g++ sys/{prctl,rseq,socket}.h: system, expected
+  missing` (in attempt 1 too: its log listed only 19 of 32 FAILs). Cause: coexist ships the kernel UAPI headers, so
+  case B ('kernel headers only in -iquote') cannot arise there. Fix scratch hcfix/iquote.py (diff iquote-coexist.diff):
+  include dir has linux/prctl.h -> case A only + NOTE. keke test (iqtest.py, ~/work/RELEASE-SNAPSHOT-1211A/iq-*.txt):
+  head's iquote.py 0/6/0, fixed 0/0/0. Request #70, flag #10975.
+- If yes: scp hcfix/iquote.py to the overlay dir's spec/tools/header_checks/; `python3 -I aside_step.py hc
+  hc-overlay-iquote` (check it handles attempt 2 -> 3); `sh start.sh`; `waitsteps.sh hc`; verdict -> verdict-final3.txt.
+- If no: hand back `BLOCKED: hc (iquote case B on coexist, request #70)`.
+
+## (history) hc before the ruling on #68
 hc coexist only: 26 'h2ph values' FAILs (PPPIOC*, BLK*, MTIOC*): sizeof in the kernel's _IOR/_IOW; h2ph gives size 0;
 stock trixie's .ph has the same values (h2ph/vals.sh + vals-in.sh on keke). The fix is ready in scratch hcfix/h2ph.py
 (diff hcfix/h2ph-sizeof.diff, based on the snapshot head's file; NOTE spacing and line widths fixed in shift 3).
