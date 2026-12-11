@@ -12,6 +12,8 @@
     {"item": "Next moved under the branch (17989f56e adds the reader ZText::whole); landing needs a merge of next into the branch, which this brief did not name (flag #11327)", "recommendation": "do the merge and the reader in the landing leg, after #11319"}
   ],
   "informational": [
+    "ops handback-check is red at static/measure-sites on the role host (mei has no cargo-dylint; not installed per the coordinator note, #11319); precheck 36 of 37 checks green; the jobs and report steps were ok in a --no-lint --no-precheck --dry-run diagnosis, which is not claimed as a pass (flag #11344)",
+    "The rfr1 job's own compare step had an anchored regex that dropped each dump's first row (conv.rs:3000 alt_dirent); rfr1-cmp reran the fixed comparator on rfr1's unchanged outputs",
     "Step 0 on mei:~/w/s3 at c7c34014c: clippy clean; static red only at measure-sites because mei has no cargo-dylint (the designed message naming the install command)",
     "The D-X.231/235/240/241 collisions came from the generated decision table, which c7c34014c already restored to the merge base's view; D-X.247 is reserved for this chain and not on next: nothing to renumber",
     "libresolv, ld and localedef configurations add no site today (default 453; runtime +4, libm +1); dropping them would save about 60 s per lint run but loses by-construction coverage of code only those products compile"
