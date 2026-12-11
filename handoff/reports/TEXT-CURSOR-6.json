@@ -1,0 +1,29 @@
+{
+  "task": "TEXT-CURSOR-6",
+  "result": "CR-TEXT-CURSOR-5-R1 blocking 1 fixed in the cursor interface: a Held source's known units grow only through text::more (at least doubling; Held::reveal takes a token only more makes), so wide strto*f/d/ld are linear again: wcstod on 100001 wide digits 304.5M -> 14.9M instructions (next 6.4M); Drip and ZText guards with 2 plants",
+  "branch": "task/text-cursor-6",
+  "head": "abfdc0dd4",
+  "jobs": [
+    {"host": "mei", "label": "text-cursor-6-gate"},
+    {"host": "mei", "label": "text-cursor-6-plants"},
+    {"host": "mei", "label": "text-cursor-6-lt-glibc"},
+    {"host": "mei", "label": "text-cursor-6-lt-next"},
+    {"host": "mei", "label": "text-cursor-6-lt-before"},
+    {"host": "mei", "label": "text-cursor-6-lt-after3"}
+  ],
+  "rulings": [
+    {"item": "wcstod short path +14 instructions at T = 0 (415 -> 429) and +15 at T > 0 (492 -> 507): the bookkeeping of text::more's growth check on the one head read", "recommendation": "accept as the cost of linear-by-construction growth; PERF-NUM-PARSE-CURSOR owns wcstod's fixed cost (already +147 over next at T = 0)"}
+  ],
+  "informational": [
+    "Long wide runs are linear but still 2.3x (digits) / 2.5x (spaces) next's cost from the doubling re-parses; next itself is 9x glibc on long digit runs. Owner PERF-NUM-PARSE-CURSOR.",
+    "strtod_digits (narrow, Known path, not touched) +1679 instructions per call at T >= 4000, constant not per unit (codegen of the shared parse); T = 0 unchanged.",
+    "Review notes 1-7 of CR-TEXT-CURSOR-5-R1 left as they are (brief: no other change)."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "wcstod instructions per call on 100001 wide digits (quadratic -> linear)", "before": 304455951, "after": 14940416, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "wcstod instructions per call on 100000 spaces then 1.5", "before": 108259621, "after": 4053452, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "wcstod instructions per call at T = 0 (short number); fix-forward PERF-NUM-PARSE-CURSOR", "before": 415, "after": 429, "unit": "instr", "measured": true},
+    {"kind": "coverage", "what": "tests bounding parse work and cursor growth on 100000-unit runs (2 tests, 2 plants)", "before": 0, "after": 2, "unit": "tests", "measured": true}
+  ]
+}

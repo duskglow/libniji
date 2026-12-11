@@ -1,4 +1,55 @@
-# TEXT-CURSOR handoff (after TEXT-CURSOR-5)
+# TEXT-CURSOR handoff (after TEXT-CURSOR-6)
+
+**TEXT-CURSOR-6 (this run):** branch `task/text-cursor-6` = `task/text-cursor-5` + code commit `abfdc0dd4`
+(fixes code review CR-TEXT-CURSOR-5-R1 blocking 1; role mei:~/w/s1). Everything below this section is
+TEXT-CURSOR-5's record and still holds, except where this section corrects it.
+
+## GROW (D-4.74 clause appended this run): known units grow by doubling, enforced in the trait
+
+- Defect (review): `parse_float_text` re-parsed every known unit after each `more()`, and a C-text cursor's windows
+  stop at 4096 bytes, so wcstod/wcstof/wcstold (and `_l`, `__isoc23_`) were quadratic on a long digit run or long
+  white space. Measured: wcstod on 100001 wide digits 304.5M instructions vs next 6.4M.
+- Fix, in the cursor interface: `Held::more` is gone. A source implements `Held::reveal(&mut self, Reveal) ->
+  usize` (learn some units; how many; 0 at the end). `Reveal` has a private field, so only `niji::text::more(t)`
+  can call it, and `more` learns at least as many units again as `known()` holds. Every "decide on `known()`, else
+  grow" loop is therefore linear in the units read whatever the source's window size; an engine cannot take the
+  shortcut. `parse_float_text` was the only such loop (scanf and `compare_wide` take `rest()`); it now calls
+  `text::more`. `rest()`'s default loops `more`; ZText still overrides it with one scanner pass.
+- Guards: core `text::source::tests::the_float_parse_does_linear_work_on_long_runs` (Drip of 100000 units: digits,
+  spaces then "1.5,", spaces only; Drip counts the units `known()` lends; bound 4x the text) and boundary
+  `strz::tests::more_at_least_doubles_a_c_text_cursors_known_units` (100000-unit wide and byte C text: each `more`
+  at least doubles, passes double by at most one window). Plants (handoff/TEXT-CURSOR-6-plants.txt):
+  `more-one-reveal` (restores one window per retry, the re-parse) and `ztext-reveal-count`.
+
+Long-tail table (scratch tool longtail.c, tailcost's method; static libc.a; user instructions per call; mei, ASLR
+off; before = inherited head ce9dd21fd (code 28c70d335), next = 949081c67). Tail rows: the head the answer needs then
+T units of ",lorem ..."; run rows: T + 1 digits, or T spaces then "1.5" (sp) or nothing (sponly).
+
+    row                  T |  glibc       next        before        after
+    wcstod               0 |    727        268          415          429
+    wcstod            4000 |    727      20287          492          507
+    wcstod          100000 |    727     500287          492          507
+    wcstol         0/4000/100000 | 214/235/235  268/20278/500278  277/286/286  277/286/286
+    strtod         0/4000/100000 | 688/688/688  238/368/368       272/357/357  272/357/357
+    wcscmp_diff0   0/4000/100000 | 29/29/29     59/40059/1000059  78/78/78     78/78/78
+    wcschr         0/4000/100000 | 25/25/25     68/24068/600068   43/43/43     43/43/43
+    run:wcstod_digits     4000 |  28256     270428       726174       542102
+    run:wcstod_digits   100000 | 700256    6414428    304455951     14940416
+    run:wcstod_sp       100000 | 1600727   1600268    108259621      4053452
+    run:wcstod_sponly   100000 | 1600124   1600127    108259488      4053315
+    run:wcstol_digits   100000 | 1400235   3000148      2472286      2472286
+    run:strtod_digits   100000 |  800196   5121174      5121212      5122890
+    run:strtod_sp       100000 |  600688    907908       908389       908389
+
+- Linear now: 4000 -> 100000 is x27.6 (digits) and x29.6 (spaces) for x25 the length. The re-parses still cost a
+  constant: long wide runs are 2.3x (digits) and 2.5x (spaces) next's one measure + one parse (next itself is 9x
+  glibc on digits). Owner: PERF-NUM-PARSE-CURSOR (for example: skip a re-parse while the newly learnt units are
+  all digits, or all white space before any number).
+- Cost of the check: wcstod +14 at T = 0 (415 -> 429) and +15 at T > 0 (492 -> 507), the bookkeeping of `more` on
+  the one head read (a plain `#[inline(always)]` changed nothing; the first-reveal-unconditional form took it from
+  +27 to +14). strtod_digits +1679 per call at T >= 4000 (constant, not per unit; Known path not touched: codegen
+  of the shared parse; T = 0 unchanged). No bench compare or workload count ran (no other row reaches `more`).
+
 
 Branch `task/text-cursor-5` (= `task/text-cursor-4` plus this note; continues `task/text-cursor-3`, stacked on
 `task/text-cursor-2` -> `task/text-cursor`);
@@ -127,7 +178,10 @@ The per-symbol profiles above; the head/vector split; `first()`; the three-parse
 
 ## Exact next step
 
-None in this chain: the final jobs are green. The rows above go to their owning stories. PERF-WIDE-CURSOR:
+After TEXT-CURSOR-6's jobs: code review round 2 of the GROW fix. The review's notes 1-7 (dead strtok_step/strsep_step,
+the no-op `take` in strtok, `find_or_end` by closure, wide_len's inline D-4.21 check, `parse_float_text::<Known>`
+inlining, comment rot, no unaligned wide test) were left as they are, as this run's brief asked (no other change).
+The earlier chain's rows: The rows above go to their owning stories. PERF-WIDE-CURSOR:
 inline the C-locale path of `Locale::compare_wide`; read a short needle through a cursor's head before any scanner
 call. PERF-NUM-PARSE-CURSOR: narrow parsers adopt `byte_text`; a cheaper shared digit loop (decimal test before the
 letter branch, `u64::MAX / base` cutoff, one counter); make `parse_float_text::<Known>` match the inlined parse.
