@@ -5,9 +5,10 @@
     python3 spec/tools/attr_probe.py check --include DIR [--keep DIR] [--config CFG] [--kinds K,..]
 
 `--config` names the build configuration (base: `_GNU_SOURCE`, `-O2`, `_FORTIFY_SOURCE=3`; gnu, default
-(no feature macro), fortify2, c++, c++-fortify3); outside base only the nonnull tests (`n.k`, `rn`) run, and a
+(no feature macro), fortify2, c++, c++-fortify3); outside base `check` runs only the nonnull tests (`n.k`, `rn`), and a
 test line that builds on one side only is listed as "not declared alike", not counted. The table is written
-from base, from the tests of its columns only (COLUMN_KINDS); `--columns format,malloc` (a comma list of columns) writes
+from base, from the tests of its columns only (COLUMN_KINDS; the gnu rerun, _FORTIFY_SOURCE off, compiles the
+`n.k` and `r` tests of the nonnull and wur columns it writes); `--columns format,malloc` (a comma list of columns) writes
 those columns and keeps the others' values. `check
 --kinds n,rn` compares only those test kinds; an `n` or `rn` line is compared on the signal it measures only
 (MEASURES), in every mode.
@@ -50,7 +51,7 @@ a `va_list` is an extern object; a function with a by-value aggregate parameter 
         it warn about a null buffer the header does not mark nonnull).
 * `rn`  r = F(valid arguments); mk_rn() when r is null: the marker is dropped when the result is known non-null
         (returns_nonnull); `check` compares it, the table has no column for it.
-* `f.j` F with an unknown `char *` for the `const char *` parameter j (and, for a variadic F, the same
+* `f.j` (F)(..) with an unknown `char *` for the `const char *` parameter j (and, for a variadic F, the same
         parameter replaced by the literal "%d" with a string argument in a second test `g.j`): -Wformat*.
 * `h.j` a non-variadic F with the unknown conversion "%y" for the `const char *` parameter j: -Wformat= (the
         `v*printf` and `v*scanf` forms take a `va_list`, which the nonliteral test cannot see).
@@ -61,7 +62,7 @@ a `va_list` is an extern object; a function with a by-value aggregate parameter 
 * `fa.j` a non-variadic F returning a pointer to char, its result passed as the format of the probe's own printf-like
         pf_fa: literals in every string parameter (`fa.0`), then the unknown string in string parameter j; in the
         -fno-builtin unit (gettext, dgettext and dcgettext are builtins with a format_arg of the compiler's own).
-* `nr`  F(valid arguments); mk_nr(): the marker is dropped when F is noreturn.
+* `nr`  (F)(valid arguments); mk_nr(): the marker is dropped when F is noreturn.
 * `nz.k`, `nv.k` a void F as in `nr`, numeric parameter k set to 0 (`nz`) or to an opaque value (`nv`): when `nr`
         drops its marker and both of these keep theirs, F returns unless argument k is a nonzero constant
         (error(3): status 0 returns), and the table writes `nonzero:k`, never `1`.
@@ -74,9 +75,9 @@ a `va_list` is an extern object; a function with a by-value aggregate parameter 
         r = (F)(opaque arguments); mk_e() when errno != 0. The marker is dropped when the compiler may assume F leaves errno alone
         (pure or const). Where the reference keeps it, the call may set errno, and the table marks F neither pure
         nor const, whatever the other tests say.
-* `ma`  two calls p = F(..), q = F(..), stores *p = 1 and *q = 2; the marker is called when *p != 1, so it is
+* `ma`  two calls p = (F)(..), q = (F)(..), stores *p = 1 and *q = 2; the marker is called when *p != 1, so it is
         dropped when the two results cannot alias (attribute malloc).
-* `as.S` p = F(..) with the arguments of subset S set to 2 and the others opaque; the marker is dropped
+* `as.S` p = (F)(..) with the arguments of subset S set to 2 and the others opaque; the marker is dropped
         when __builtin_object_size(p, 0) is known to be 2^|S| (attribute alloc_size over S).
 
 diagattrs.tsv (`name nonnull wur noreturn format malloc alloc_size deprecated sentinel pure format_arg`): nonnull is the comma

@@ -48,9 +48,9 @@ mod tests {
 
     // plan/headers.md slice 19 (no spec clause; D-X.174, D-X.234, D-X.237, D-X.241). Every column of diagattrs.tsv
     // is what the probe derives from the reference now: `attr_probe table` (the column tests alone, each read from
-    // the declaration with -fno-builtin; nonnull with _FORTIFY_SOURCE on and off, failing when the two disagree; pure
-    // vetoed where a caller keeps an errno check) rewrites a copy of the table, which must come out byte for byte the
-    // same. `check` above compares
+    // the declaration with -fno-builtin but `bp`, which writes a pure F that is a const builtin const; nonnull with
+    // _FORTIFY_SOURCE on and off, failing when the two disagree; pure vetoed where a caller keeps an errno check)
+    // rewrites a copy of the table, which must come out byte for byte the same. `check` above compares
     // the two sides through the same probe, so a probe defect that misreads both alike (a null callback on every
     // line, a size that wakes an `access` attribute, a builtin's own nonnull) passes it; this test sees it.
     // Skipped, and says why, where the compiler or the reference's headers are absent.
