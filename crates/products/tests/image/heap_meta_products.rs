@@ -8,7 +8,7 @@
 //! (WL gate rule), not timing.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
 use std::path::{Path, PathBuf};
