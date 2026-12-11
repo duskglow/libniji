@@ -1,6 +1,7 @@
-# TEXT-CURSOR handoff (after TEXT-CURSOR-3)
+# TEXT-CURSOR handoff (after TEXT-CURSOR-4)
 
-Branch `task/text-cursor-3` (stacked on `task/text-cursor-2` -> `task/text-cursor`), head `28c70d335` (code `37a261fb2` + merge of next 40740507d). Base next
+Branch `task/text-cursor-4` (continues `task/text-cursor-3`, stacked on `task/text-cursor-2` -> `task/text-cursor`);
+code head `28c70d335` (code `37a261fb2` + merge of next 40740507d); later commits are handoff prose only. Base next
 `a1f8db999` for the numbers below (it changed only docs since the chain's base, so base counts carry over). Role mei:~/w/s4. Closed under the
 coordinator's stop rule (REVIEW-TEXT-CURSOR #10753): the seek-hook step is finished; the T = 0 rows still above next
 are listed below with the story that owns each.
@@ -59,36 +60,45 @@ wcstol +9, wcstoul +10, wcstod +77, strtod +85 (strtod T > 0 357 is below next's
     strtoul/strtoull    225   290   +65   not an adopter: `parse_u64::<Known>` (62% of the call): shared   PERF-NUM-PARSE-CURSOR
     strtoul_hex         249   320   +71   digit loop (digit_of letter branch, checked mul/add)
     strtod/strtof/atof  238   272   +34   `parse_float_text::<Known>` out of line vs next's inlined parse  PERF-NUM-PARSE-CURSOR
-    bench strtod_c/_en_us/_utf8 282 -> 358 (+27%, on 7bde28964, before the whole-text parse; counts3 re-measures)
+    bench strtod_c/_en_us/_utf8 282 -> 315 (+11.7%, counts3 on 28c70d335; was +27% before the whole-text parse)
     bench wcsstr_hit_64 306 -> 369, wcsstr_miss_64 305 -> 353, wcsstr_hit/miss_4k +1.1-1.4%                PERF-WIDE-CURSOR
 
 ## Real workloads (validation/wl_count.sh, every workload, base next; on 7bde28964): verdict PASS (0 failing)
 
 - gawk-sum instructions:u +3.2% (1922.3M vs 1862.3M): strtod (profile: `parse_float_text::<Known>` 10.9% + strtod
-  2.5% vs next's strtod 10.5%). The whole-text parse (37a261fb2) cuts strtod's cost by 31 of its 65 extra per call;
-  `text-cursor-3-wlcount3` re-measures. The rest is PERF-NUM-PARSE-CURSOR's (narrow strtod adoption).
+  2.5% vs next's strtod 10.5%). The whole-text parse (37a261fb2) cuts strtod's cost by 31 of its 65 extra per call.
+  No workload count ran on the final head (coordinator #10828: accepted; the nightly wl_kits re-checks after landing,
+  owe #481). The rest is PERF-NUM-PARSE-CURSOR's (narrow strtod adoption).
 - printf-loop page faults +5.0% (1680129 vs 1600133: +4 per process start, 20000 starts); +1..+10 faults on ls-lR,
   tar-c and others. libc.so.6 .text is 7.5 KB SMALLER; no start-up code changed: layout (START-UP LAYOUT JITTER, ruling
   #4347). RULING NEEDED in the hand-back.
 - instructions:k up 1-3% on printf-loop, tar-tv, gzip-c, wc (kernel side of the same starts).
 
-## Bench rows (counts job on 7bde28964, niji_instr per call, next -> head; 252 rows, 10 worse, 5 better)
+## Bench rows (counts3 on 28c70d335, base next 40740507d, niji_instr per call; 252 rows, 9 worse, 7 better)
 
-    better: wcscmp_diff0_4000 40093 -> 67, wcschr_tail4000 20082 -> 42, wcslen_4000 20030 -> 2356,
-            wcstol_tail200 1282 -> 271, startup_kinstr_c 162178 -> 158452 (-2.3%)
-    worse:  strtod_c/_en_us/_utf8 +27%, wcsstr_hit_64 +20.6%, wcsstr_miss_64 +15.8%, wcsstr_hit/miss_4k +1.1-1.4%,
-            re_mt4_distinct +14.6% / re_mt4_shared +7.9% (total instr incl. kernel; user instr +1.9% / +1.4%; glibc's own
-            column moved -9% between runs; single-threaded re_* rows unchanged), memcpy_64k +2.5% (code not touched)
+    better: wcscmp_diff0_4000 40092 -> 67, wcschr_tail4000 20082 -> 42, wcslen_4000 20030 -> 2357,
+            wcstol_tail200 1282 -> 271, re_mt4_distinct -18.9%, re_mt4_shared -9.8%, gettext_language_steady -2.1%
+    worse:  wcsstr_hit_64 +20.7%, wcsstr_miss_64 +15.9% (PERF-WIDE-CURSOR), strtod_c/_en_us/_utf8 +11.7%
+            (PERF-NUM-PARSE-CURSOR), memset_64k 35.0 -> 37.4, memcpy_64k 88.3 -> 90.7, wcsstr_hit/miss_4k +1.1-1.4%
+            (memset/memcpy code not touched by this chain)
+    The re_mt4 rows count kernel instructions too and swing between runs (+14.6% / +7.9% on 7bde28964): threaded noise.
+    Tail fixed rows vs next (counts3): rand 83 -> 88, random 74 -> 81, qsort_8 970 -> 980, strftime_Y 208 -> 212,
+    fputc_mem 365 -> 355; no changed file touches them (layout, unproven).
 
-## Jobs (mei)
+## Jobs
 
-- Final head 28c70d335 (code of 37a261fb2 merged with next 40740507d, coordinator #10787; the merge brings next's own
-  code: heap, stdio, realloc.S, xtask, an auto-merged conv.rs): `text-cursor-3-gate3`, `-plants3` (9 plants,
-  handoff/TEXT-CURSOR-3-plants.txt), `-counts3` (tail.sh + bench compare, base now next 40740507d), `-wlcount3` (every
-  workload, base 40740507d). Started 09:00Z; PENDING at hand-back.
+- Final code head 28c70d335 (code of 37a261fb2 merged with next 40740507d, coordinator #10787; the merge brings next's
+  own code: heap, stdio, realloc.S, xtask, an auto-merged conv.rs), all on mei, role ~/w/s4 synced clean at 28c70d335:
+  `text-cursor-3-gate3` rc 0, `-plants3` rc 0 (9 of 9 CAUGHT, handoff/TEXT-CURSOR-3-plants.txt), `-counts3` rc 0
+  (tail.sh + bench compare, base next 40740507d; numbers above). TEXT-CURSOR-4 also ran clippy and static (rc 0) on
+  fc9bef05a in shiki:~/w/sh4.
+- No final-head workload count (coordinator #10828): `text-cursor-3-wlcount3` never started (queued, gone when the
+  mei role was released); shiki `text-cursor-4-wlcount` rc 1 (shiki has no ~/validation/build trees: `wl_prep: no
+  link command for sort`); a start in the released mei:~/w/s4 was refused. The last count, on 7bde28964, passed.
 - After the merge: 76 measure-sites.tsv rows and 43 limits.tsv `norow` rows deleted (exactly those static named:
   sites and exports this chain converted to cursors).
-- Superseded: `-gate2`, `-counts2`, `-wlcount2` (stopped: head changed by the merge), `-plants2` rc 0 (9 of 9 on
+- Superseded: `-gate2` (rc 143, killed when the head moved), `-counts2` (rc 124) and `-wlcount2` (rc 2: `wl` refused a
+  role synced dirty), all on 37a261fb2; `-plants2` rc 0 (9 of 9 on
   37a261fb2), `-gate`, `-plants` (8 of 8 CAUGHT), `-counts`, `-wlcount` (PASS) all rc 0 on 7bde28964 (numbers above
   are from those, base a1f8db999). Measurements: `-tail0..3`, `-prof0`, `-gawkprof`.
 - Tools: mei ~/work/TEXT-CURSOR-3/tools (tail.sh, prof.c/prof.sh, annot.sh, counts.sh, benchcmp.py, tailcost.c,
@@ -114,7 +124,7 @@ The per-symbol profiles above; the head/vector split; `first()`; the three-parse
 
 ## Exact next step
 
-None in this chain once the four final jobs are green. The rows above go to their owning stories. PERF-WIDE-CURSOR:
+None in this chain: the final jobs are green. The rows above go to their owning stories. PERF-WIDE-CURSOR:
 inline the C-locale path of `Locale::compare_wide`; read a short needle through a cursor's head before any scanner
 call. PERF-NUM-PARSE-CURSOR: narrow parsers adopt `byte_text`; a cheaper shared digit loop (decimal test before the
 letter branch, `u64::MAX / base` cutoff, one counter); make `parse_float_text::<Known>` match the inlined parse.
