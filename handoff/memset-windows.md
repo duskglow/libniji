@@ -42,6 +42,12 @@ Booking 195 on mei cancelled (releases first). Hand back; timing runs after the 
   wins at 1,024-2,560 and 36 KiB-1 MiB. u7 at 36-64 KiB: median 0.70-0.76 but p90 1.06-1.13 (counted as a tie).
   So the Skylake-SP change meets the #10601 rule on these tables. What is still owed is timing the final build.
 
+## MEMSET-WINDOWS-3 (12-11): hand-back DO NOT LAND, no work (coordinator note 05:55Z: chain stopped by design)
+* Step 0 on head 8055f7dcc (mei s1, foreground): `cargo xtask clippy` rc 0, `cargo xtask static` rc 0. No job.
+* A timing-kit draft (build base at merge-base 1ff4cfa16 from mei ~/wl/src and the head, link rep_window, 1-round
+  dry run) is at mei:~/work/MEMSET-WINDOWS-3/kit.sh; its job was cancelled while queued and never ran. The kit must
+  end under ~/work/<story>/ for tools/lab_copy.sh to take it to kotori (timing hosts have no compiler).
+
 ## Exact next step (a later story or leg): the final-build timing below, on booked hosts after the snapshots
 Then rebase or merge onto next if the brief names it, rerun the direct gate and plants, and hand back COMPLETE if
 the timing passes.
