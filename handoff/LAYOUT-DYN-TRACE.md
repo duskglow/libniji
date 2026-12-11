@@ -2,7 +2,7 @@
 
 Branch `task/layout-dyn-trace`, stacked on `task/hot-tracer-int3-2` (9cb5103a6). Role keke:~/w/n1 (sync with
 `bash ~/src/liella-ops/tools/sync_role.sh --story LAYOUT-DYN-TRACE --base origin/next <worktree> keke n1`; the
-script is mode 644, so run it with bash). Scripts in `/home/claude/w/.scratch/LAYOUT-DYN-TRACE/`, copied to keke
+script is mode 644, so run it with bash). Scripts in `~/w/.scratch/LAYOUT-DYN-TRACE/`, copied to keke
 `~/work/LAYOUT-DYN-TRACE/`. `jobrun --script` reads the script's text from stdin:
 `ssh keke '~/bin/jobrun --script ~/work/LAYOUT-DYN-TRACE/x.sh <label> <kind>' < x.sh`.
 
