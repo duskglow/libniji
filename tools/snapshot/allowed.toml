@@ -622,3 +622,11 @@ serial = '^2026-12-10\.2$'
 reason = "libniji dynamic start-up on Skylake-SP, 2 to 8 fewer user instructions on every row, page faults unchanged: startup min pie0 134536 -> 134534, pie3 218429 -> 218421, time 144307 -> 144305 (faults 48/63/51); kstart median pie0 134516 -> 134514, pie3 218263 -> 218255, time 144287 -> 144285; rstart pie0 134516 -> 134514, res0 206818 -> 206816 (faults 53); system calls 31, 61, 31 and 44 unchanged. The same runs measured 2026-12-10.1's products at 2026-12-10.1's own values (startup pie0 134536, pie3 218429, time 144307) and the reference rows did not move: the libraries, as A-67 on Zen 1"
 ref = "RELEASE-SNAPSHOT-1210B"
 
+[[allow]]
+id = "A-70"
+steps = '^mint$'
+change = "added|removed"
+text = '^=== MINT fail=0 internal_rows_differing_from_stock=N changed_from_previous=(0|5)$'
+serial = '^2026-12-10\.2$'
+reason = "changed_from_previous counts the rows that differ from the previous snapshot's; at 2026-12-10.1 it was 5 (the asprintf row in five link modes, A-65), at 2026-12-10.2 no row changed, so 0; fail=0 at both"
+ref = "RELEASE-SNAPSHOT-1210B"
