@@ -1,44 +1,37 @@
-# STATIC-ARCHIVE-SPLIT handoff (leg 2)
+# STATIC-ARCHIVE-SPLIT handoff (leg 3)
 
 Branch `task/static-archive-split` (stacked on `task/xtask-split-5`; sync with `--base origin/task/xtask-split-5`).
-Role mei, role s3. Base products (merge base 3bda6a11e, job `static-archive-split-base-so`, kind baseline) in the
-role host's `work/static-archive-split/base/`. Scripts there: `map.sh` (links page_faults.c against base and split
-products with maps into `work/static-archive-split/map/`), `order.sh`, `sizes.sh` (leg 1, not run yet).
+Role mei, role s3. Base: merge base 3bda6a11e. Leg-1/2 scratch scripts in the role host's `work/static-archive-split/`.
+
+## Decisions in force (D-X.242)
+
+- libc.a's Rust object is split into one member per allocated section (`xtask/src/arsplit.rs`); libc.so.6 is linked
+  from the unsplit object. GNU ld places pulled members in resolution order, not archive order: the start-up relro
+  cluster is one member (`arsplit::CLUSTER`); text is placed by `.text.sorted.*` name.
+- Cross-member references go through hidden aliases `__niji_split.<name>` (or `<section>.<offset>`); every layout
+  key drops the prefix (`hottext::key`, `keys.py key`). `keys.py stable()` (leg 3) is the one rule for "no
+  build-stable key": `anon.`/`.L` constants, their split aliases, section-index proxies. `startup_data.py` uses it,
+  so the traced start-up data keys equal the base's (103 of 103; rw 6 pages, ro 1 window, as the base).
+- Window bins (leg 3): a bin's 64 KiB alignment rides on its first member; `bins::plan` now puts the members a
+  traced page_faults mode runs first in every bin (then the unrun ones), so the aligned member is in the probe's link.
+  Each bin is one window, so libc.so's windows do not move.
+- `hot_text_products::init_written_startup_objects_are_in_the_data1_cluster` skips `__niji_split.` aliases (an
+  alias is a second name of an object it counts).
 
 ## Done (do not redo)
 
-- Leg 1: `xtask/src/arsplit.rs` (D-X.242), the splitter and its checks; plants file `handoff/STATIC-ARCHIVE-SPLIT.plants`.
-- Leg 2 (commit 02d23284a and the D-X.242 update), measured on the probe's link maps:
-  - GNU ld places the members it pulls in the order it resolves them, NOT archive order (probe: 168 descents in .text,
-    12 in .data.rel.ro). The design (STATIC-LINK-PULL-DESIGN.md L1 "archive order = today's layout order") assumed the
-    opposite. Text is unaffected (`.text.sorted.*` is placed by name); the relro cluster
-    (`.data.rel.ro.local.niji_startup*`) is now one member (`arsplit::CLUSTER`).
-  - Proxy aliases at function starts were being written as start-up keys (53 of 155). A proxy for a local whose name
-    is unique in the object (or a section that starts with one) is now `__niji_split.<name>`, and `hottext::key` and
-    keys.py drop that prefix. The start-up text keys now equal the base's (102).
-  - The window-bin check only reports (no longer fails) a bin that no counted mode runs and that starts off its
-    boundary (its aligned first member is not pulled).
-  - Unit tests: `cargo test -p xtask --bin xtask -- arsplit:: binbudget:: hottext::` 37 green (job
-    `static-archive-split-so4`).
+- Legs 1-2: splitter, checks, alias rules, cluster (see D-X.242). Leg 3: the three fixes above, clippy fixes in
+  arsplit.rs, plants file `handoff/STATIC-ARCHIVE-SPLIT.plants` (8 plants), release note, design flag #11157 sent
+  (archive-order premise of design L1 is false for GNU ld).
 
-## Open (exact next step)
+## Open / next step
 
-1. `cargo xtask so` (job `static-archive-split-so4`, log on mei) still fails one contract, WINDOW-BIN-BYTES:
-   relro data bin 3 pages > 2 (rw 7 pages, base 6), and one start-up object in `.rodata` (`__niji_split.15023.0`, a
-   section-index proxy, 0x5f8c68). Cause: the traced `startup-data.keys` (so-cache trace f562de81..., written by
-   tools/hottext/startup_data.py) gained 662 keys over the base trace a836bc39... (`anon.*`, `.Lanon.*`, `.LCPI*`,
-   and section-index names like `13329.1460`). The split aliases are hidden GLOBALS in libc.a, while the base's
-   `anon.*` were locals. Check how startup_data.py chooses objects: `symbols()` line 88 reads every nm data symbol
-   of the probe; `object_keys()` line 120 is per object. Probably a library-object filter that reads globals of
-   libc.a now sees the aliases. Fix it at the source, as for the text keys: that step should not see
-   `__niji_split.` names (either skip PROXY_PREFIX names where it lists library objects, or give the filter the
-   same view the base had). Then rebuild. Goal: the data keys equal the base's, then rw 6 and ro 1.
-   When diffing key lists, print only `diff | wc -l` and `head`: a full diff is about 700 lines.
-2. Sizes: install `sizes.sh` (leg-1 scratch copy) in the role host's work dir and run it as a jobrun `test` job;
-   kit programs via `validation/wl_count.sh` (counts job). Bar: within 2 % of the gc link; start-up faults no worse;
-   no instruction row worse.
-3. Gate (`cargo xtask affected --run --base origin/task/xtask-split-5`), plants (`cargo xtask plants
-   handoff/STATIC-ARCHIVE-SPLIT.plants`; add a plant for the cluster: e.g. drop the CLUSTER arm in plan(), caught
-   by `every_relocation_and_fde_survives_the_split`), release note `docs/release-notes.d/STATIC-ARCHIVE-SPLIT.md`.
-4. Flag (not yet sent): design L1's premise "members are placed in archive order" is false for GNU ld (numbers
-   above). `ops flag STATIC-ARCHIVE-SPLIT info "..."`.
+- Jobs on the final head (see the hand-back's JOBS): gate, plants, counts (wl_count over all 30 kit workloads).
+- Sizes against the bar (kit text within 2 % of BASE + `--gc-sections`): scratch script `sizes2.sh` (relinks each
+  kit recipe against base release products with `-Wl,--gc-sections`, `size`s the new kit, plus `empty`/`probe` and
+  their start-up faults). Install and run as a `test` job after the counts job has built both kits:
+  `ssh mei '~/bin/jobrun --script ~/work/static-archive-split/sizes2.sh static-archive-split-sizes test 3bda6a11ead23b989c6c71a0835f4dbcb1af9ff2 <final head sha>' < sizes2.sh`.
+- Developer-flow §9 start-up checks (`cargo xtask test`; `NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1
+  cargo xtask nextest --test hot_text_products`) not run yet unless the hand-back's JOBS names them.
+- Gate WARN lines (not failures) of hot_text_products show fault COUNTs above their bounds' headroom (e.g.
+  coreutils-shaped 1283 of 1154 in 1/1000); compare with the base before reading them as this story's cost.
