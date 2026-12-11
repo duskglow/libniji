@@ -13,3 +13,6 @@ baseline-any-kind | xtask/src/precheck.rs | lit:if kind == "gate" || kind == "pl
 baseline-dirty | xtask/src/precheck.rs | lit:&& tested.get("tree").is_some_and(|t| t.ends_with("-clean")) ==> && true | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:counts-dirty is stale
 # No baseline at all: a count on the merge base judged as stale
 baseline-never | xtask/src/precheck.rs | lit:&& tested.get("merge_base").map(String::as_str) == Some(head) ==> && false | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:a count on the merge base is a baseline
+# cargo xtask plants results (job precheck-job-kind-plants on keke, head a39f90f90): 6 plants: 6 CAUGHT, 0 SURVIVED,
+# 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT; each caught by
+# xtask precheck::tests::jobs_are_judged_by_their_recorded_kind_not_their_label.
