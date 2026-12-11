@@ -37,7 +37,10 @@ The 8-byte reds: `.data1` ended 0x2fc0 into its page and `.bss` is 64-byte align
 * `.data1+.bss`: 12,232 -> **12,168 bytes** (headroom 56 -> 120), 84 -> 82 objects, 3 pages touched before and after;
   written data pages 6 of 6 before and after. No start-up object in `.bss` now: `.data1` growth no longer jumps 64 bytes.
   Getopt's 8-byte state (LIBC-DATA-STARTUP-PAGES) now fits (12,176).
-* Release: from the gate's `NIJI_FULL_PROFILE=1 cargo xtask so` (log `static-data-bin-room-gate`); base not measured here.
+* Release (job `static-data-bin-room-startup2`): `.data1+.bss` 12,168 of 12,288 (headroom 120), 80 objects, 3 pages; written
+  pages 7 of 7; `hot_text_products` 44 passed. Release base not measured here (D-X.138 era level 11,784 is stale).
+* Jobs on tree b8f6b27b2 (code final): gate (precheck GREEN; affected red only where kanon lacks user namespaces, #10672),
+  plants 3 CAUGHT, startup2 green, so1 (fast bin). Superseded: `static-data-bin-room-startup` (killed by SIGTERM mid `cargo xtask test`).
 
 ## Open (RULING NEEDED)
 
