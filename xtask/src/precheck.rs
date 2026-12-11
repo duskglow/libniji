@@ -29,7 +29,8 @@
 //!    the reservation check of a real id (`decision_id_problems`) needs the ops store; `ops handback-check` runs it.
 //! 4. `train-owned`: CI's train-owned rule (`ci.train_owned_changes`, also hand-back step b): a changed generated view
 //!    (`path = "..."` in `records/views.toml`, `crates/math/KERNELS.md`, `docs/codemap/symbols.tsv`) that differs from
-//!    the merge base is red.
+//!    the merge base is a NOTE (the dispatcher restores it at hand-back), naming the file, the exact
+//!    `git checkout <merge-base> -- <file>` command and the records or sources to edit instead.
 //!    `slice-contract` (plan/headers.md 4.1): a header slice story (`SL-HEADERS-*`, `--story` or the role's `.synced`)
 //!    whose branch changes the shared header generator (`xtask/src/headers.rs`, `xtask/src/headers/*.rs` outside
 //!    `slices/`, `spec/tools/header_check.py`) is red, with a `RULING NEEDED:` line naming the files. A file that an
@@ -474,6 +475,8 @@ pub(crate) struct Changes {
     /// Files whose content equals the merge base's (restored), when that can be told.
     pub same_as_base: BTreeSet<String>,
     pub notes: Vec<String>,
+    /// The merge base's commit, when known (git, or the role's `.synced`).
+    pub merge_base: Option<String>,
 }
 
 /// The merge base's source primed on the host (`--base-src`, else `~/wl/src/<merge_base of .synced>`).
@@ -492,7 +495,9 @@ impl Changes {
         } else {
             let base_src = base_src(root, opts);
             let list = fs::read_to_string(root.join(".changed")).map_err(|e| format!("no .git and no .changed ({e}): sync the role with --base"))?;
-            Ok(Changes::from_role(root, &list, base_src.as_deref()))
+            let mut c = Changes::from_role(root, &list, base_src.as_deref());
+            c.merge_base = read_kv(&root.join(".synced")).get("merge_base").filter(|s| !s.is_empty()).cloned();
+            Ok(c)
         }
     }
 
@@ -505,7 +510,7 @@ impl Changes {
             Ok(String::from_utf8_lossy(&o.stdout).into_owned())
         };
         let mb = git(&["merge-base", "HEAD", base])?.trim().to_string();
-        let mut c = Changes::default();
+        let mut c = Changes { merge_base: Some(mb.clone()), ..Changes::default() };
         let mut files: BTreeSet<String> = git(&["diff", "--name-only", &mb])?.lines().map(str::to_string).collect();
         let untracked: Vec<String> = git(&["ls-files", "-o", "--exclude-standard"])?.lines().map(str::to_string).collect();
         let mut cur = String::new();
@@ -694,15 +699,58 @@ pub(crate) fn slice_contract_problems(story: &str, c: &Changes, rulings: &[Gener
     (red, notes)
 }
 
+/// What a story edits instead of a train-owned view `f`: the sources the train renders it from. A view of
+/// `records/views.toml` names its records (by kind and series) or its fragment directory and its head/tail files; the
+/// other two are rendered from code.
+pub(crate) fn train_owned_source(views_toml: &str, f: &str) -> String {
+    match f {
+        "crates/math/KERNELS.md" => return "the doc comments of the crates/math/src/fast* kernels (`cargo xtask kernel-index` renders it out of tree)".into(),
+        "docs/codemap/symbols.tsv" => return "the code and spec it maps (`cargo xtask codemap` renders it out of tree)".into(),
+        _ => {}
+    }
+    let mut views: Vec<BTreeMap<String, String>> = Vec::new();
+    for l in views_toml.lines().map(str::trim) {
+        if l == "[[view]]" {
+            views.push(BTreeMap::new());
+        } else if let (Some(v), Some((k, val))) = (views.last_mut(), l.split_once('=')) {
+            v.insert(k.trim().to_string(), val.trim().trim_matches('"').to_string());
+        }
+    }
+    let Some(v) = views.iter().find(|v| v.get("path").map(String::as_str) == Some(f)) else {
+        return "its records (`cargo xtask records new ...`)".into();
+    };
+    let get = |k: &str| v.get(k).map(String::as_str).unwrap_or("");
+    let kind = get("kind");
+    let mut what = match (kind, get("dir")) {
+        ("decision" | "compat" | "saturation", _) => {
+            let dir = if kind == "decision" { "decisions" } else { kind };
+            let series = get("series").trim_matches(|c| c == '[' || c == ']').replace('"', "");
+            let series = if series.is_empty() { String::new() } else { format!(", series {series}") };
+            format!("its {kind} records in records/{dir}/ (view {}{series}; a new one: `cargo xtask records new {kind} <id>`)", get("name"))
+        }
+        (_, dir) if !dir.is_empty() => format!("its sources in {dir}/ (view {})", get("name")),
+        _ => format!("its records (view {}; `cargo xtask records new ...`)", get("name")),
+    };
+    let parts: Vec<&str> = ["head", "tail"].iter().map(|k| get(k)).filter(|p| !p.is_empty()).collect();
+    if !parts.is_empty() {
+        what.push_str(&format!("; its prose: {}", parts.join(", ")));
+    }
+    what
+}
+
+/// `train-owned`: a changed generated view is a NOTE (the dispatcher restores it at hand-back anyway), naming the file, the exact restore command (the merge base when known, else the `git merge-base`
+/// expression) and what to edit instead, so the agent fixes it in its own run.
 fn train_owned_verdict(root: &Path, c: &Changes) -> Verdict {
     let owned: BTreeSet<String> = train_owned_files(root).into_iter().collect();
-    let red: Vec<String> = c
+    let views = fs::read_to_string(root.join("records/views.toml")).unwrap_or_default();
+    let base = c.merge_base.clone().unwrap_or_else(|| "$(git merge-base HEAD origin/next)".into());
+    let notes: Vec<String> = c
         .files
         .iter()
         .filter(|f| owned.contains(*f) && !c.same_as_base.contains(*f))
-        .map(|f| format!("train-owned file {f} changed: the train generates it; restore it (`git checkout $(git merge-base HEAD origin/next) -- {f}`) and write a record instead (`cargo xtask records new ...`)"))
+        .map(|f| format!("note: train-owned view {f} changed (the train generates it; the dispatcher restores it at hand-back): restore it now with `git checkout {base} -- {f}` and edit {} instead", train_owned_source(&views, f)))
         .collect();
-    Verdict::from_problems(red, vec![], vec![], format!("{} generated views checked", owned.len()))
+    Verdict::from_problems(vec![], vec![], notes, format!("{} generated views checked", owned.len()))
 }
 
 // --- jobs -------------------------------------------------------------------------------------------------------------
@@ -1159,6 +1207,37 @@ mod tests {
         for f in ["crates/abi/src/layout.rs", ".changed.abi.rs", "xtask/.changed.abi"] {
             assert!(!role_skip(f, &Vec::new()), "{f}");
         }
+    }
+
+    #[test]
+    fn train_owned_view_change_is_a_note_with_the_restore_command() {
+        // no spec clause: CI's train-owned rule (ci.train_owned_changes); the dispatcher restores the view, so this
+        // is a note giving the exact restore command and what to edit instead.
+        let tmp = std::env::temp_dir().join(format!("xtask-precheck-train-owned-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("records")).unwrap();
+        let views = "[[view]]\nname = \"s01\"\npath = \"plan/07-decisions/s01.md\"\nkind = \"decision\"\nseries = [\"D-1\"]\nhead = \"records/views/s01.head.md\"\n\n[[view]]\nname = \"differences\"\npath = \"docs/differences-from-glibc.md\"\nkind = \"differences\"\ndir = \"docs/differences.d\"\n";
+        fs::write(tmp.join("records/views.toml"), views).unwrap();
+        let changes = |files: &[&str], same: &[&str]| Changes {
+            files: files.iter().map(|f| f.to_string()).collect(),
+            same_as_base: same.iter().map(|f| f.to_string()).collect(),
+            merge_base: Some("0123abcd".into()),
+            ..Changes::default()
+        };
+        let v = train_owned_verdict(&tmp, &changes(&["plan/07-decisions/s01.md", "crates/math/KERNELS.md", "docs/differences-from-glibc.md", "xtask/src/main.rs"], &["docs/differences-from-glibc.md"]));
+        assert_eq!(v.level, Level::Note, "a changed view is a note, never red: {:?}", v.lines);
+        assert_eq!(v.lines.len(), 2, "one note per changed view; a restored one is not named: {:?}", v.lines);
+        assert!(v.lines[0].contains("`git checkout 0123abcd -- plan/07-decisions/s01.md`"), "{:?}", v.lines);
+        assert!(v.lines[0].contains("decision records in records/decisions/") && v.lines[0].contains("series D-1") && v.lines[0].contains("records/views/s01.head.md"), "{:?}", v.lines);
+        assert!(v.lines[1].contains("`git checkout 0123abcd -- crates/math/KERNELS.md`") && v.lines[1].contains("kernel-index"), "{:?}", v.lines);
+        let v = train_owned_verdict(&tmp, &changes(&["docs/differences-from-glibc.md"], &[]));
+        assert!(v.lines[0].contains("its sources in docs/differences.d/"), "{:?}", v.lines);
+        let v = train_owned_verdict(&tmp, &changes(&["xtask/src/main.rs", "records/decisions/D-1.1.toml"], &[]));
+        assert_eq!(v.level, Level::Ok, "a branch that changes no view gets nothing: {:?}", v.lines);
+        let unknown = Changes { files: vec!["plan/07-decisions/s01.md".into()], ..Changes::default() };
+        let v = train_owned_verdict(&tmp, &unknown);
+        assert!(v.lines[0].contains("`git checkout $(git merge-base HEAD origin/next) -- plan/07-decisions/s01.md`"), "{:?}", v.lines);
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]
