@@ -1,78 +1,57 @@
-# PERF-NUM-PARSE-CURSOR handoff (leg 3: PERF-NUM-PARSE-CURSOR-2)
+# PERF-NUM-PARSE-CURSOR handoff (leg 4: PERF-NUM-PARSE-CURSOR-2, refresh leg 2)
 
-Branch `task/perf-num-parse-cursor-2`, merged with origin/next (df3115782); code head d0e7a3ccf plus this record.
-Role keke:~/w/n3 (sync with `--base origin/next`).
+Branch `task/perf-num-parse-cursor-2`, code head 42cb962a3 (merged with origin/next df3115782) plus this record.
+Role keke:~/w/n3 (sync with `--base origin/next`). Job scripts: keke ~/work/PERF-NUM-PARSE-CURSOR-2/ (m.sh, cnt.sh,
+rel.sh, relc.sh, fastc.sh).
 
-## Why plants4 failed (leg 2)
+## BLOCKER: the release build breaks WINDOW-BIN-BYTES (flag #11391)
 
-Its baseline (`cargo xtask so && cargo xtask waste-counts`, unmutated) was red, so no plant ran: run row
-`strtod_digits` 119.4 per unit (limit 51.1: the float parse retried its head at every doubling) and the strtol
-family's tail rows (limit 1, a constant step of about 10). Both are fixed (below). One red row is left, strtod's
-tail (RULING #11332), so the waste-counts plants still cannot run; the test-judged plants run on their own file.
+`NIJI_FULL_PROFILE=1 cargo xtask so` on this branch: `mode tool: 3 windows of 65536 bytes > windows-release 2`
+(job perf-num-parse-cursor-2-rel, 01:01Z; the same red at perf-num-parse-cursor-counts4 on the previous leg's head).
+next's CI release builds (78e90c659 .. 8229f8135) are 2/2. Bins 0 and 1 are full (headroom 248 and 52 bytes) and
+tool mode spills into bin 2; the members tool runs include `num_compat::strtol/strtoul<ZText>` (2110 bytes). The
+branch must not land until this is fixed: the train builds release.
+Next step: build release with `NIJI_LAYOUT_BASE_BINS=<next's target/product/release/layout-bins.tsv>` to list the
+members new or grown, then shrink what tool mode runs (likely the integer instantiations this story made generic
+over the cursor: one shared instantiation, or the rare paths out of line), or a layout-budget ruling.
 
-## Done (leg 3)
+## Done (this leg)
 
-- Merge of origin/next; the retired `parse_i64_short` and `strtol_short` measure-sites rows deleted, the `Legacy`
-  tier-name ceiling 40 -> 38 (8cbc4ed22, #11142).
-- 153cbec7d: `parse_float_text` skips the retry while the units learnt since the last parse are all decimal digits
-  (that parse ran to the end on a digit, so it would run out again): a long run is parsed about once.
-  `Source::digits` returns the unit after the run (no re-peek); `digit_of` is one table load (`DIGIT_VALUE`);
-  `Stop::STOPS_AT_ZERO` (new, default false; `DigitRun` sets it): ZText's head loop tests for the terminator only
-  where such a stop holds, not per unit. Extends TEXT-CURSOR's primitive (D-4.74); a D row is still to be written.
-- d0e7a3ccf: limits lowered to the measured rows: strtoul tail 16 -> 1, wcstod_digits 150 -> 64.0,
-  wcstol_digits 24.8 -> 18.8.
-- Plants: handoff/PERF-NUM-PARSE-CURSOR-2-plants.txt (10: leg 2's seven, never run, plus float-digit-skip,
-  digit-table-upper, digits-zero-test); the test-judged five in PERF-NUM-PARSE-CURSOR-2-plants-tests.txt.
+- Ruling #11332 applied (42cb962a3): tailcost counts T = 1 for rows marked `from1` (strtod, strtof, atof);
+  waste-counts judges those rows from T = 1 (T = 4000 minus T = 1) and prints the head read (T = 1 minus T = 0)
+  unbounded; a new `t0` limit kind bounds T = 0 (+2 +1%) on release products only (fast: skipped with a note); a
+  T = 1 row without a `t0` line is red. Unit test `a_row_with_a_t1_point_is_judged_from_it_and_its_t0_has_its_own_bound`.
+- Limits from the release libc.a (written before the layout check; counted by relc.sh, no .profile marker so
+  waste-counts itself would not judge it): tail strtod/strtof/atof 73 (439-366, 436-363, 439-366); t0 strtod 350,
+  strtof 347, atof 350. strtol family stays at 1.
+- D-4.77 (record) for `Stop::STOPS_AT_ZERO`, the digit table and the float digit-run skip.
+- Plants file: +2 (waste-t1-slope, waste-t0-bound); a plant dropping `from1` was removed: it cannot be caught by
+  design (the head read, 16, is inside the tail slack, and the ruling leaves it unbounded).
 
-## Jobs on code head d0e7a3ccf (keke)
+## Measured (keke, Zen 1, release libc.a of 42cb962a3's code; instructions per call, harness cnt.sh)
 
-- perf-num-parse-cursor-2-gate: rc 0 (direct tier, `affected: ok`).
-- perf-num-parse-cursor-2-plants: rc 0, the five test-judged plants all CAUGHT (a64l-alphabet, inet-dot,
-  ether-colon, digit-safe-bound, digit-table-upper). The five waste-counts plants have not run (red baseline until
-  #11332 is applied).
-- perf-num-parse-cursor-2-counts (153cbec7d, before the limits commit): rc 1, only strtod/strtof/atof tail red.
+    row                  release   glibc   bar
+    strtoul "12345"      219       198     <= 225  MET
+    strtol "12345"       220       193     <= 139
+    atoi "12345"         221       194
+    strtoul16 "0x7fff"   255       201     <= 249
+    strtod "1.5"         351       685     <= 238
+    a64l "abc"            57        42     <= 93   MET
+    inet_aton            437       656     <= 431
+    ether_aton           377       247     <= 246
 
-## Measured (keke, Zen 1, static libc.a, fast products; instructions per call; harness work/<story>/cnt.sh)
+tailcost release: strtod T=0/1/4000 350/366/439 (head read 16); fast 352/370/454 (head read 18, tail 84, passes
+73 + slack 89.7). All other tail rows flat (strto* integer 1.0).
 
-    row                  inherited  now (d0e7a3ccf)  glibc   bar
-    strtoul "12345"      242        221              198     <= 225  MET
-    strtol "12345"       243        222              193     <= 139 (retired STRTOL_HEAD path)
-    strtoul16 "0x7fff"   293        258              201     <= 249
-    strtod "1.5"         386        352              685     <= 238
-    a64l "abc"            57         57               42     <= 93   MET
-    inet_aton            480        480              656     <= 431
-    ether_aton           412        412              247     <= 246
+## Jobs on 42cb962a3 (keke)
 
-waste-counts (job perf-num-parse-cursor-2-counts, 153cbec7d): strtol/atoi/atol tail 1.0 (limit 1, #11141 met);
-strtoul 1.0; strtod_digits run 51.43 (limit 51.1, passes); wcstod_digits 63.94; wcstol_digits 18.72;
-inet_aton 6 (limit 5, within tolerance); RED: strtod/strtof/atof tail 102 (limit 74, threshold about 91).
-T=0 rows were not re-measured on release products (NIJI_FULL_PROFILE=1): budget; that is the next step.
-
-## RULING #11332 (answered, in force; not yet applied)
-
-Measured: strtod T=0 386 -> 352 and T=4000 455 -> 454 against the inherited head, so no input is slower, but the
-difference grew 69 -> 102 because T=0 fell. The T>0 extra is the 8-unit ZText head read (29 instructions in
-`learn_at`) plus the parse of the head and its decision (73). A variant with one parse call site passed (step 81)
-but was 22 slower at T>0, so it was not kept.
-Coordinator: not 102, and not the slower variant. Judge the two separately, each tight:
-- strtod/strtof/atof tail limit = T=4000 minus the smallest non-zero tail (T=1, or the smallest the harness has),
-  set at the measured value with no headroom (flatness in the tail);
-- T=0 gets its own instruction bound at its new value (locks the gain in);
-- the head-read cost (T=1 minus T=0, #11140) is recorded, not bounded;
-- every bound is set from release products (NIJI_FULL_PROFILE=1), not fast;
-- strtol/atoi/atol stay at limit 1.
-
-## Exact next step
-
-1. Apply #11332 in waste-counts (xtask/src/waste.rs and bench/waste/tailcost.c: a T=1 tail point for the three
-   float rows, the tail judged as T=4000 minus T=1, a T=0 bound kind in limits.tsv); set the bounds from a release
-   build (NIJI_FULL_PROFILE=1 cargo xtask so && cargo xtask waste-counts). Record T=1 minus T=0.
-2. Re-measure the T=0 rows above on release products (work/<story>/m.sh <role> full).
-3. Then the full plants file handoff/PERF-NUM-PARSE-CURSOR-2-plants.txt (waste-counts plants need a green
-   baseline), the direct gate, hand back.
-4. A D-4.x row for `Stop::STOPS_AT_ZERO` (reserve the id with `ops reserve`).
-5. Later: strtod T>0 cost, the 73 in the parse and decision on an 8-unit head (gdb trace by function: tr.sh).
+perf-num-parse-cursor-2-gate2 (direct tier) and perf-num-parse-cursor-2-plants2 (12 plants, one file): see the
+hand-back for their results. fastc (fast waste-counts green, xtask waste tests 14 ok, xtask clippy clean).
 
 ## What not to redo
 
-The merge and row deletions, the digit-run skip, the strtol step (now 1), the plants4 diagnosis.
+The merge, the row deletions, the digit-run skip, the strtol step, the #11332 tooling and limits.
+
+## Later
+
+strtod T > 0 (the parse and decision on an 8-unit head); the T = 0 bars above (shared head cost, #11140/#11212).
