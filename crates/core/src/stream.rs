@@ -150,6 +150,20 @@ impl State {
         e
     }
 
+    /// One read of the backing into `dst`, with the indicator it sets: a read of nothing is end
+    /// of input only where the backing says so (D-12.14), a failure sets the error indicator.
+    /// Every engine read of a backing, the library's direct reads included, goes through here.
+    pub fn read_backing(&mut self, back: &mut dyn Backing, dst: &mut [u8]) -> Result<usize> {
+        match back.read(dst) {
+            Ok(0) => {
+                self.eof = back.ends_input();
+                Ok(0)
+            }
+            Ok(n) => Ok(n),
+            Err(e) => Err(self.fail(e)),
+        }
+    }
+
     /// Write the pending bytes, retrying partial writes. On an error the bytes not written are
     /// dropped, as the reference library does (a later flush or close then succeeds; the error
     /// indicator stays set).
@@ -247,19 +261,11 @@ impl State {
             self.win_known = false;
             return Ok(0);
         }
-        let r = back.read(buf.get_mut(RESERVE..).unwrap_or(&mut []));
+        let r = self.read_backing(back, buf.get_mut(RESERVE..).unwrap_or(&mut []));
         self.mark_window(back.position(), &r, buf.len());
-        match r {
-            Ok(0) => {
-                self.eof = back.ends_input();
-                Ok(0)
-            }
-            Ok(n) => {
-                self.rend = RESERVE + n.min(buf.len().saturating_sub(RESERVE));
-                Ok(n)
-            }
-            Err(e) => Err(self.fail(e)),
-        }
+        let n = r?;
+        self.rend = RESERVE + n.min(buf.len().saturating_sub(RESERVE));
+        Ok(n)
     }
 
     /// After a fill of `buf[RESERVE..]` that returned `r`, with the backing now at `at`: the
@@ -324,13 +330,10 @@ impl State {
                 }
                 // A direct read moves the backing past the window (D-12.22).
                 self.win_known = false;
-                match back.read(out.get_mut(done..).unwrap_or(&mut [])) {
-                    Ok(0) => {
-                        self.eof = back.ends_input();
-                        break;
-                    }
+                match self.read_backing(back, out.get_mut(done..).unwrap_or(&mut [])) {
+                    Ok(0) => break,
                     Ok(n) => done += n,
-                    Err(e) => return Transfer { done, error: Some(self.fail(e)) },
+                    Err(e) => return Transfer { done, error: Some(e) },
                 }
             } else {
                 match self.fill(buf, back) {

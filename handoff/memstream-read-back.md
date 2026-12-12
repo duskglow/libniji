@@ -1,34 +1,41 @@
 # MEMSTREAM-READ-BACK (libniji#34): handoff
 
-Branch task/memstream-read-back. Role mei:~/w/s4. Jobs on mei: memstream-read-back-gate,
-memstream-read-back-plants-2 (plants file handoff/MEMSTREAM-READ-BACK-plants.txt, 8 plants;
-dir /mnt/zram/claude/MEMSTREAM-READ-BACK/plants-2).
+Branch task/memstream-read-back-2 (stacked on task/memstream-read-back, not landed). Role of leg 3
+(MEMSTREAM-READ-BACK-2): shiki:~/w/sh3, synced with `--base origin/task/memstream-read-back`.
+Plants file handoff/MEMSTREAM-READ-BACK-2-plants.txt. Leg 1-2 plants: handoff/MEMSTREAM-READ-BACK-plants.txt.
 
-## Done
-- Probe (clean room, black box, glibc 2.39 on mei): section `memstream_read_back` in
-  `crates/core/tests/oracle/stdio_diff.c` (sizes 0/1/31/10000 x rewind/fseek SET/CUR/END/fsetpos x
-  fread/fgetc/fgets/getline; open_wmemstream x fgetwc/fgetws; mid-buffer seeks; `rb_mixed` for
-  past-the-end, write-after-read, flush; `scipy_messagestream`). Expected column: the host
-  library (stdio_products.rs diff). Green on mei; the scipy row prints `fread=31`.
-- Code (leg 1): `GrowStream` read cursor (`rd`, `rend`), `Backing::ends_input` (a read of nothing on
-  a growing buffer leaves feof clear), `grow_tell`, relative seeks made absolute from ftell, flush
-  extends the data to a position past its end, `*ptr`/`*size` published only at fflush/fclose.
-- Leg 2: named test `scipy_messagestream_reads_back` (s12_stdio_clauses.rs, clause s12_3_c_2);
-  `s12_3_c_2` now expects `__freadable` 1 (reference probe: freadable=1 fwritable=1); D-12.14
-  amended in records/decisions/D-12/D-12.14.toml (the plan/07-decisions view is train-generated);
-  release note docs/release-notes.d/MEMSTREAM-READ-BACK.md; huge_files accept row for
-  stdio_compat.rs; long line wrapped.
+## Done (legs 1-2, MEMSTREAM-READ-BACK)
+- Probe section `memstream_read_back` in `crates/core/tests/oracle/stdio_diff.c`; expected column is
+  the host library (stdio_products.rs diff). Scipy row prints `fread=31`.
+- `GrowStream` read cursor (`rd`, `rend`), `Backing::ends_input`, `grow_tell`, relative seeks made
+  absolute from ftell, flush extends the data past its end, `*ptr`/`*size` published only at
+  fflush/fclose. Test `scipy_messagestream_reads_back`; D-12.14 amended in records/decisions;
+  release note docs/release-notes.d/MEMSTREAM-READ-BACK.md.
+
+## Done (leg 3, MEMSTREAM-READ-BACK-2: review CR-MEMSTREAM-READ-BACK-R1 blocking item)
+- One decision for a read of nothing: `State::read_backing` (crates/core/src/stream.rs) reads the
+  backing and sets the indicator (eof = `back.ends_input()`, err on failure). `State::fill`,
+  `State::read`'s direct branch and `read_direct`'s non-descriptor loop all use it; it is the only
+  `Backing::read` call in library code. The descriptor fast paths (`read_direct`'s `Kind::Fd` loop,
+  the getc front path) keep `eof = true` locally: LOCAL(Kind::Fd only; a descriptor always ends
+  input, and those paths skip the `Backing` dispatch on purpose, FREAD-DIRECT).
+- Oracle rows: `rb_large` (fread 8192 on empty, 9000 after 100, 20000 after 10000, 8192 after 31;
+  each then fputs, fread, rewind, fread: feof never sticks); `rb_mixed` rows without per-step ftell
+  (`-` prefix) and an explicit `t` ftell op (review note), `X` 40-byte write.
+- The new rows found a second gap: after a read with no seek, a write then a read sees data up to
+  the end of the data when that is past `rend` (empty stream: read 0, fputs XY, fread gives XY in
+  the reference). Live::read for Grow now stops at `max(rend, len)` capped at `filled`; rows
+  `-wrXR`/`-wRXR` tell it apart from "len only while rend is 0".
+- `GrowStream::rend` doc corrected (review note).
 
 ## Decisions in force
 - `*ptr` timing follows the reference (publish at fflush/fclose only); flag #11805 (info).
-  scipy works both ways: with `*ptr` NULL it reads back; with `*ptr` set it fflushes first.
 
-## Open
-- INFORMATIONAL: `__freading` right after open_memstream: reference 1, libniji 0 (not changed here).
-- SUPERSEDED: memstream-read-back-plants (started on 909272425, killed for the line wrap).
-
-## Jobs (final)
-- memstream-read-back-gate: rc 0. memstream-read-back-plants-2: 8 CAUGHT, 0 SURVIVED.
+## Open (review notes not done, not blocking)
+- Live::seek Grow `Whence::Cur` returns bytes while Set/End return units (only the engine's
+  give-back reaches it today); Live::read Grow returns Ok(n) if the slice lookups fail
+  (unreachable); grow_tell runs `run` twice; the huge_files accept row for stdio_compat.rs names
+  no split story. INFORMATIONAL: `__freading` right after open_memstream: reference 1, libniji 0.
 
 ## Next step
-None for this story: handed back COMPLETE.
+See the leg-3 hand-back (jobs memstream-read-back-2-*). If green: none, hand back COMPLETE.

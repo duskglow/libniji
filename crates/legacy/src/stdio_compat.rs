@@ -295,7 +295,9 @@ pub struct GrowStream {
     pub pos: usize,
     /// The read cursor, in bytes: set by a seek, moved by reads.
     pub rd: usize,
-    /// Where reads stop: the end of the data before the last seek (D-12.14).
+    /// Where reads stop, or the end of the data if that is further (D-12.14): set to the end of
+    /// the data by a seek from a nonzero position and by a nonzero `ftell` ([`grow_tell`]); a
+    /// seek from position 0 keeps it.
     pub rend: usize,
     /// Units of 4 bytes (`open_wmemstream`).
     pub wide: bool,
@@ -611,7 +613,7 @@ impl<E: Env> Backing for Live<'_, E> {
                 Ok(n)
             }
             Kind::Grow(g) => {
-                let n = g.rend.min(g.filled).saturating_sub(g.rd).min(buf.len());
+                let n = g.rend.max(g.len).min(g.filled).saturating_sub(g.rd).min(buf.len());
                 let src = self.env.bytes(g.buf, g.cap);
                 if let (Some(d), Some(s)) = (buf.get_mut(..n), src.get(g.rd..g.rd + n)) {
                     niji::mem::copy(d, s);
@@ -1723,16 +1725,10 @@ fn read_direct<E: Env>(env: &E, ext: &mut Ext, out: &mut [u8]) -> Direct {
     let mut live = Live { env, kind: &mut ext.kind, pos: &mut ext.pos, pos_known: &mut ext.pos_known };
     let mut done = 0usize;
     while let Some(rest) = out.get_mut(done..).filter(|r| r.len() >= cap) {
-        match live.read(rest) {
-            Ok(0) => {
-                s.eof = true;
-                return Direct::Done(Transfer { done, error: None });
-            }
+        match s.read_backing(&mut live, rest) {
+            Ok(0) => return Direct::Done(Transfer { done, error: None }),
             Ok(n) => done += n,
-            Err(e) => {
-                s.err = true;
-                return Direct::Done(Transfer { done, error: Some(e) });
-            }
+            Err(e) => return Direct::Done(Transfer { done, error: Some(e) }),
         }
     }
     if done == out.len() { Direct::Done(Transfer { done, error: None }) } else { Direct::Part(done) }
