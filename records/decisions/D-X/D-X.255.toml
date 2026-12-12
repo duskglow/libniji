@@ -1,0 +1,9 @@
+id = "D-X.255"
+section = "x"
+status = "active"
+story = "WRITERS-VERITY"
+date = "2026-12-12"
+tests = ["crates/boundary/tests/appendix_a_primitives.rs::k_replace_file_seals_under_fs_verity_where_supported"]
+body = '''
+**Files libniji writes for later trust are sealed under fs-verity when the file system has it** (docs/plans/TRUSTED-FILES-DESIGN.md section 4; WRITERS-VERITY is its first story). `replace_file` (ldconfig, localedef, locale-gen) reopens the synced temporary file read-only and issues `FS_IOC_ENABLE_VERITY` (SHA-256, 4096-byte blocks, no salt, no signature) before the rename, so a cache or archive that was written here cannot be changed in place afterwards. Sealing is best effort (readers do not depend on it): no error of the reopen or of `FS_IOC_ENABLE_VERITY` (`EOPNOTSUPP`, `ENOTTY`, `EINVAL`, `EPERM`, `EACCES`, `ENOSPC`, `EDQUOT`, `EFBIG`, `ENOPKG`, any other) fails a write whose file was written and synced: the file is renamed into place unsealed, so a fully written file is never lost to a hardening step. The difference is a row (docs/differences.d/behaviour) with no compatibility option, and its reason. Readers are unchanged: no cost at read time. The kernel call is the typed `Sys::fsverity_enable`. Tests: `k_replace_file_seals_under_fs_verity_where_supported` (the verity half is skipped with a printed reason where the scratch file system has none).
+'''
