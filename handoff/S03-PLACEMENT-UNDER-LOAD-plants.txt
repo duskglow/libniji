@@ -2,3 +2,7 @@
 blockers-8 | crates/boundary/src/heap.rs | lit:const EXACT_BLOCKERS: usize = 9; ==> const EXACT_BLOCKERS: usize = 8; | cargo test -p niji-boundary --features export --test s03_memory_symbols -- kernel_pages_place_a_later_segment_when_both_aligned_slots_are_taken | msg:blockers per round too few
 blockers-left | crates/boundary/src/heap.rs | lit:let _ = raw::munmap(b, PAGE); ==> | cargo test -p niji-boundary --features export --test s03_memory_symbols -- kernel_pages_place_a_later_segment_when_both_aligned_slots_are_taken | msg:the pinned gap is whole again
 settle-never | crates/boundary/src/selftest.rs | lit:.all(|e| std::fs::read(e.path().join("syscall")).is_ok_and(|s| s.starts_with(b"202 "))); ==> .all(|_| false); | cargo test -p niji-boundary --test s03_memory_symbols -- kernel_pages_place_a_later_segment_when_both_aligned_slots_are_taken | msg:never parked in futex
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# blockers-8: CAUGHT, caught by s03_memory_symbols kernel_pages_place_a_later_segment_when_both_aligned_slots_are_taken
+# blockers-left: CAUGHT, caught by s03_memory_symbols kernel_pages_place_a_later_segment_when_both_aligned_slots_are_taken
+# settle-never: CAUGHT, caught by s03_memory_symbols kernel_pages_place_a_later_segment_when_both_aligned_slots_are_taken
