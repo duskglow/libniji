@@ -2,3 +2,5 @@
 # alone, as the single `start` tag did): the full profile's startup-only page faults exceed TRUE_RATIO under enforce
 # (run with NIJI_FULL_PROFILE=1).
 start-ranks-collapsed | crates/kernel/src/phase.rs | perl:s/"start\.1cpu"(.*?)"start\.2aux"(.*?)"start\.3heap"(.*?)"start\.4thread"(.*?)"start\.5fork"(.*?)"start\.6stdio"(.*?)"start\.7locale"/"start.1x"$1"start.1x"$2"start.1x"$3"start.1x"$4"start.1x"$5"start.1x"$6"start.1x"/s | sh -c 'NIJI_FAULT_BOUNDS=enforce cargo test -p niji-products --test image -- hot_text_products::init_short_programs_stay_within_their_page_fault_bounds' | msg:page faults against the reference.s [0-9]+ on this host, ratio
+# cargo xtask plants results, job ebc-phase-attribute-2-plants6 (file passed from the job directory; role busy with the gate) (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# start-ranks-collapsed: CAUGHT (startup-only 11 page faults against 10), caught by image hot_text_products::init_short_programs_stay_within_their_page_fault_bounds

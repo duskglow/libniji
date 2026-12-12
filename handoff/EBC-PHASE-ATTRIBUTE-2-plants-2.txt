@@ -6,3 +6,8 @@ page-aligned-by-path | xtask/src/coldbss.rs | lit:(a.1, tag(a), a.3, &a.2, &a.0)
 # Two group ranks swapped in the macro (the heap's first allocation placed after the locale state): the full
 # profile's start-up page faults under NIJI_FAULT_BOUNDS=enforce (run with NIJI_FULL_PROFILE=1).
 start-heap-locale-swapped | crates/kernel/src/phase.rs | perl:s/"start\.3heap"(.*?)"start\.7locale"/"start.7heap"$1"start.3locale"/s | sh -c 'NIJI_FAULT_BOUNDS=enforce cargo test -p niji-products --test image -- hot_text_products::init_short_programs_stay_within_their_page_fault_bounds' | msg:page faults against the reference.s [0-9]+ on this host, ratio
+# cargo xtask plants results, job ebc-phase-attribute-2-plants4 (3 plants: 2 CAUGHT, 0 CAUGHT (timeout), 1 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# start-rank-ignored: CAUGHT, caught by xtask coldbss::tests::phase_sections_are_collected_by_name_in_phase_order
+# page-aligned-by-path: CAUGHT, caught by xtask coldbss::tests::phase_sections_are_collected_by_name_in_phase_order
+# start-heap-locale-swapped: SURVIVED: the mutant moved setlocale + printf 35 -> 36 faults (startup-only stayed 10), inside
+#   that row's headroom; the ranks are proven by start-ranks-collapsed (handoff/EBC-PHASE-ATTRIBUTE-2-plants-3.txt).
