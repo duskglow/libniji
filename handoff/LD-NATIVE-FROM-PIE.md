@@ -48,10 +48,16 @@ and after this change.)
 
 ## Jobs (head e9c2aeccc)
 
-precheck GREEN; gate ld-native-from-pie-gate, plants ld-native-from-pie-plants2 (plants-2), start-up
-ld-native-from-pie-startup (`cargo xtask test`, then the full-profile `so` and `hot_text_products`): see the
-hand-back for results. SUPERSEDED: mafter (safe-statics red), plants (plants-1: ran on a copy holding the
-measurement hook; ended), eq (its strict check counted the build-id), eq2 (a parsing error in the script).
+precheck GREEN (static, clippy); gate ld-native-from-pie-gate (17 suites, 1384 passed, 0 failed), plants
+ld-native-from-pie-plants2 (7 of 7 CAUGHT), start-up ld-native-from-pie-startup2 (`cargo xtask test`, then the
+full-profile `so` and `hot_text_products`; PENDING at hand-back). Its first run, ld-native-from-pie-startup, ended
+rc 0 with both checks green (hot_text_products 48 passed), but as a `--script` job, so jobrun kept no
+tested-content record (a script job's command line names no `w/<role>`: pass the role path to the script).
+Evidence jobs (scripts, not judged): mbefore, mafter2 (rows complete; a later extra step failed), eq3, startcount.
+SUPERSEDED: mafter (safe-statics red), plants (plants-1: ran on a copy holding the measurement hook; ended),
+eq (its strict check counted the build-id), eq2 (a parsing error in the script).
+
+Next (if startup2 is red): read ~/logs/ld-native-from-pie-startup2.log on mei; nothing else is left.
 
 ## Open
 
