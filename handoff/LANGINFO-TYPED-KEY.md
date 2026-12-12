@@ -1,6 +1,6 @@
 # LANGINFO-TYPED-KEY: handoff
 
-Branch `task/langinfo-typed-key`, head: see the report (`handoff/reports/LANGINFO-TYPED-KEY.json`).
+Branch `task/langinfo-typed-key-2` (continues `task/langinfo-typed-key`), head: see the report (`handoff/reports/LANGINFO-TYPED-KEY-2.json`).
 
 ## What changed
 
@@ -52,30 +52,46 @@ uses them: counts4 had shown strftime_c +7.9 and strptime_iso +19.9 instructions
 matches the two new names as raw-item reads (`xtask/src/memos.rs`; the lctime rows renamed). Test
 `locale::tests::one_category_reads_take_only_their_keys`; plant `in-category-unguarded`.
 
-## Jobs (shiki, role sh5)
+Third session (LANGINFO-TYPED-KEY-2, branch `task/langinfo-typed-key-2`, origin/next 6aa4a10f6 merged): the
+strptime_iso regression was codegen in `Scan::walk` (time/parse.rs), the only function on that path whose code
+changed. (1) The `%b` arm copied four `[Key; 12]` arrays into its `flat_map` closure: `walk`'s frame grew from 0x268
+to 0x428 bytes; it now takes `&'static` references (4 pointers, as the 4 indices before). (2) Register allocation
+still put spills and reloads around the conversion dispatch (+23 instructions per call); the `%a` and `%b` name
+searches are now `#[inline(never)]` methods (`day_name`, `month_name`), so they no longer share `walk`'s registers.
+Behaviour unchanged (codegen only: no plant; the four inherited plants rerun on the final head). An `#[inline]`
+`Time::string` was tried for strftime_c, did not change it (1075.0) and was reverted (4d621d9eb).
+LOCAL(codegen of one function): no type-level rule; the other key-array uses already pass references.
 
-Final head: see the report. Baseline `langinfo-typed-key-counts-base` (kind baseline, merge base 9c7cc445d; table
-kept at shiki `~/work/LANGINFO-TYPED-KEY/base-counters.tsv`). Final: `langinfo-typed-key-precheck5`,
-`-plants5`, `-counts5`, `-gate6`. Superseded: precheck/2/3 (red: compile errors in test code, fixed in
-5ff168eb6), precheck4 (red: short labels only), gate/2/3/5, plants/2/3/4, counts/2/3/4 (older heads), gate4
-(red: counts4 relinked target/niji while the gate tested; run the gate and counts one after the other in a role).
+## Jobs (shiki, role sh4)
 
-## Counts (counts5, head d55c7ec37, vs the merge-base baseline; instructions per call)
+Final head: see the report. Release products (`cargo xtask bench --stage`, profile release) for the merge base
+(`langinfo-typed-key-2-base`, kind baseline, from a clean worktree at origin/next) and each head (`-head1`..`-head4`,
+build); counted tables `-counts-base2`, `-counts-head4` (`--no-build --staged --counters-only`, cbench_time +
+cbench_locale). `-precheck` GREEN, `-gate`, `-plants` on the final head. Superseded: `-counts-base` (bad flag),
+`-counts-head1`, `-counts-head2` (older heads). Staged trees and perf scripts: shiki
+/mnt/zram/claude/LANGINFO-TYPED-KEY-2/ and ~/work/LANGINFO-TYPED-KEY-2/ (ucount.sh: user-mode instructions of one
+row, ASLR off).
 
-51 cbench_locale/cbench_time rows: 19 better, 25 equal, 7 worse. strptime_iso 1328.6 -> 1353.3 (+24.7, +1.9%):
-BAR NOT MET. strftime_c 1074.1 -> 1076.0 (+1.9; +7.9 before langinfo_in). Five rows +0.1 (strcasecmp_c_16/_256,
-towctrans_tolower_utf8, iswalpha_utf8, localtime_r_posix_rule: paths this change does not touch). nl_langinfo,
-nl_langinfo_l, localeconv, strftime_iso, strftime_names_en_us equal or better. Tables: shiki
-~/work/LANGINFO-TYPED-KEY/base-counters.tsv and head5-counters.tsv.
+## Counts (release products; user-mode instructions per call, exact, 3 identical runs; 7M calls per row)
 
-strptime_iso cause not found: langinfo_in made it worse (+19.9 -> +24.7) while it helped strftime_c, so it is not
-the per-item category decode. The only parse.rs change is the month-name path (month(&b, m)), which an ISO format
-should not reach. Candidates: inlining or layout of time/parse.rs and time/fast.rs around Time (now holds &Locale
-and calls through Key), or the Time::format(Key, Option<Key>) reads. Measure with
-`cargo xtask bench --compare --counters cbench_time` alone (about 15 min) and a perf annotate of strptime_iso.
+| build | strptime_iso | strftime_c |
+|---|---|---|
+| merge base 6aa4a10f6 | 1275.0 | 1073.0 |
+| head1 (merged branch, no fix) | 1302.0 (+27.0) | 1075.0 (+2.0) |
+| head2 (key arrays by reference) | 1298.0 (+23.0) | 1075.0 |
+| head3 (+ inline Time::string; reverted) | 1293.0 | 1075.0 |
+| head4 = final (+ name searches out of line) | 1262.0 (-13.0, -1.0%) | 1075.0 (+2.0, +0.19%) |
+
+The counted table (`niji_instr` is user+kernel: rows drift +0.1..+0.5 when the host is busy) flagged
+newlocale_free, iconv_utf8_ascii_translit_4k, fnmatch_casefold_en_32, strftime_names_en_us, strftime_iso,
+localtime_r_utc, mktime_new_york, gmtime_r; their user-mode totals differ by under 0.001 instructions per call:
+equal. Remaining worse row: strftime_c +2.0, the run-time category check of `Time::string` (out of line, one
+`D_T_FMT` read per `%c`).
 
 ## Next step
 
-1. gate6 result (started 20:37 on d55c7ec37; superseded gate5 was killed for the sync).
-2. Find and remove the strptime_iso +24.7, then rerun counts, plants and gate one after the other (gate and counts
-   NOT at the same time in one role: counts relinks target/niji).
+1. Land if the gate and plants are green (strptime_iso better than the base; strftime_c +2.0 open, below).
+2. strftime_c +2.0 (follow-up): fold the category check into the index bound in `Locale::langinfo_string_in`
+   (index = key bits minus the category's `number << 16`, so a key of another category falls past the table and
+   reads as no item), keeping `one_category_reads_take_only_their_keys` and retargeting plant
+   `in-category-unguarded`; measure with ucount.sh on strftime_c.
