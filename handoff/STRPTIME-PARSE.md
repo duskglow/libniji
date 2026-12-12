@@ -1,6 +1,7 @@
 # STRPTIME-PARSE: strptime's parse, profiled first
 
 Branch `task/strptime-parse` (from origin/next a9379f1d3; head: see the report). Role mei s1 (Skylake-SP).
+Continued as STRPTIME-PARSE-2 on `task/strptime-parse-2` (role shiki sh3, Skylake-SP): see "Leg 2" at the end.
 
 ## Profile before any change (step 1)
 Per-call counts, release products, `validation/percall/strptime.c` (new spec; C locale, zeroed tm per call), job
@@ -86,3 +87,24 @@ strz windows 78, strnlen 34 for two windows of a 10-byte text, strlen of the for
 
 ## Do not redo
 - read_integer for strptime's fields (coordinator #11759: a different grammar).
+- A let-chain month guard (`&& let Some(&start) = usize::try_from(m).ok().and_then(|i| MONTH_START.get(i))`) in
+  place of `m @ 0..=11`: +7.2 instr/call on strptime_iso (979.0, strptime-parse-2-counts). It removes the
+  unreachable fallbacks review R1 noted, but the cost is not worth it.
+
+## Leg 2 (STRPTIME-PARSE-2): review R1's blocking item only (coordinator scope)
+- The month-start table is no longer typed in by hand. `civil::MONTH_START` is summed at compile time from
+  `month_days`, the days-in-month rule (`is_leap` and `month_days` are now `const fn`), beside the rule in civil.rs.
+  finish's guard is unchanged.
+- `dates_and_computed_fields` parses every month and day 1-31 of 1900, 2000, 2023 and 2024. Days past the end of
+  a month, such as Feb 30 and Apr 31, are included. It checks tm_wday and tm_yday against
+  `days_from_civil64` -> `civil_days64`, the general path.
+- Plants: handoff/STRPTIME-PARSE-2-plants.txt holds the 7 earlier plants and `month-start-entry` (entry 8,
+  243 -> 244), which dates_and_computed_fields catches.
+- Counts (release, cbench_time, shiki): strptime_iso **971.8** (glibc 475.3, 2.04x), strptime_tail200 965.8.
+  Every other row is within 0.2 of the previous leg. origin/next fee350c61 (strptime-parse-2-nextbase): strptime_iso 1264.2, so -292.4 (-23.1%), 2.66x -> 2.04x; the
+  other rows are identical.
+- Review R1's notes that this leg does not address (not blocking; out of the coordinator's scope): `yday` is
+  still built in parse.rs, not as a civil.rs primitive; the general (Some(m), Some(d)) arm in finish is unreachable;
+  the parallel `field_range`/`store` matches; the unreachable `get(..)?`/`unwrap_or(0)`; the side-effect
+  `self.input.at(p)` and `Option<Option<usize>>`.
+- Next: the "Open / next" items above (boundary second window, walk's per-character cost, clf's month names).

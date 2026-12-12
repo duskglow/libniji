@@ -9,3 +9,12 @@ field-past-known | crates/core/src/time/parse.rs | lit:if n == w.len() && p < en
 spec-modifier | crates/core/src/time/parse.rs | lit:matches!(first, b'E' ==> matches!(first, b'X' | cargo test -p niji --lib time::parse | msg:panicked
 facts-eras | crates/core/src/time/parse.rs | lit:&& self.loc.time_facts().eras; ==> && !self.loc.time_facts().eras; | cargo test -p niji --lib time::parse | msg:assertion .*failed
 month-start-entry | crates/core/src/time/civil.rs | lit:pub(crate) const MONTH_START: [i64; 12] = month_starts(); ==> pub(crate) const MONTH_START: [i64; 12] = { let mut t = month_starts(); t[8] += 1; t }; | cargo test -p niji --lib time::parse | msg:assertion .*failed
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# ymd-leap: CAUGHT, caught by niji time::parse::tests::dates_and_computed_fields
+# ymd-yday: CAUGHT, caught by niji time::parse::tests::dates_and_computed_fields
+# field-width: CAUGHT, caught by niji time::parse::tests::numbers
+# field-bound: CAUGHT, caught by niji time::parse::tests::numbers
+# spec-modifier: CAUGHT, caught by niji time::parse::tests::literals_and_modifiers
+# field-past-known: CAUGHT, caught by niji time::parse::tests::a_parse_gives_the_whole_text_answer_however_its_source_learns
+# month-start-entry: CAUGHT, caught by niji time::parse::tests::dates_and_computed_fields
+# facts-eras: CAUGHT, caught by niji time::parse::tests::literals_and_modifiers
