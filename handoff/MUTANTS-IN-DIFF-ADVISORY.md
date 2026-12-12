@@ -37,9 +37,21 @@ Branch `task/mutants-in-diff-advisory`. Head: see the hand-back. Role keke r1.
 * UNWIND-EXIT-COST-2 (eb9172d70): the full merge diff (7 files) filters to `crates/rt/src/unwind.rs`; 42 mutants; 31 caught, 2 missed, 2 timeout, 7 unviable, each set line for line identical to TOOLING-EVAL's `mutants.out` (missed 360 `<` to `<=` in `Object::scan`, 398 match guard to false in `cie_kept`; timeout 662, 663 in `last_at_or_below`). Wall 4,654 s (77.6 min) cold, against TOOLING-EVAL's 4,634 s; its plants jobs took 766 s (mei) and 1,310 s (keke).
 * CI-INSTR-REBUILDS (194586919): 6 files filter to `xtask/src/so.rs`; 85 mutants; `--shard 0/8` (slice sharding) is exactly the 11 TOOLING-EVAL ran: 11 caught, 0 missed, 0 timeout, 0 unviable, identical to TOOLING-EVAL's sets. Wall 6,530 s (109 min, cold) against TOOLING-EVAL's 2,468 s. Per mutant 526 to 559 s (median 538 s, about 9 min; outcomes.json), plus a 581 s baseline: the direct tier's xtask test set is the whole no-products suite, against TOOLING-EVAL's 2 filtered tests.
 
+## Leg 2 (MUTANTS-IN-DIFF-ADVISORY-2, branch `task/mutants-in-diff-advisory-2`): review R1 blocking item
+
+* The cost is per crate (docs/plants.md table, D-X.248), from the replays' `mutants.out/outcomes.json` (keke, Zen 1):
+  niji-rt 42 mutants mean 108 s (median 95 s; 7 unviable at about 1 s, 2 timeouts), baseline 97 s; xtask 11 mutants
+  526 to 559 s (build about 195 s, test about 340 s), baseline 581 s (build 206 s, test 375 s). Shards are sized by
+  time: n = ceil(summed per-mutant cost / 3600 s), about 30 niji-rt or 6 xtask mutants a shard; a crate not yet
+  measured is sized from a first run.
+* Review notes 1 to 6 (not blocking) are not addressed here (the coordinator scoped this leg to the blocking item).
+  They remain the next work if wanted: per-package flags in `mutant_tests` with a two-package test, a WARN line for a
+  missing `mutants.out` or unparsed outcome lines, `super::DEFAULT_TIMEOUT`/`DEFAULT_PREPARE_TIMEOUT` instead of
+  copies, a named prefix instead of `get(3..)`/`get(5..)`, the module doc naming D-X.248, narrowing xtask tests.
+
 ## Open questions / next step
 
-* RULING (recommend yes): have `sync_role.sh` write a `.changed.rust` full diff of `crates/*/src` and `xtask/src`, so
-  `cargo xtask mutants` needs no `--diff` in a role. That is an ops change, not this branch's.
+* Ruling #11395: not now (process freeze); `sync_role.sh` writing a `.changed.rust` full diff is on the freeze review
+  list. Until then a job writes the diff itself from git and passes `--diff`.
 * No plants line was retired: no plants file line in next was checked against a CAUGHT report here.
 * Do not redo: the copy lift, the leaf rule, the generated-marker rule (header only).
