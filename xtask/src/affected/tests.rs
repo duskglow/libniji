@@ -714,7 +714,7 @@ fn generator_inputs_and_outputs_select_their_checks() {
 fn gate_commands_are_dispatched_commands() {
     let mut named: Vec<(String, String)> = vec![("LAYOUT_CHECK".into(), LAYOUT_CHECK.into())];
     named.extend(XTASK_AUDITS.iter().flat_map(|(m, cmds)| cmds.iter().map(move |c| (format!("XTASK_AUDITS {m}"), c.to_string()))));
-    named.extend(XTASK_TRAIN.iter().flat_map(|(m, cmds, ..)| cmds.iter().map(move |c| (format!("XTASK_TRAIN {m}"), c.to_string()))));
+    named.extend(XTASK_TRAIN.iter().flat_map(|r| r.cmds.iter().map(move |c| (format!("XTASK_TRAIN {}", r.module), c.to_string()))));
     named.extend(reach::XTASK_ASM_STEPS.iter().map(|(m, c)| (format!("XTASK_ASM_STEPS {m}"), c.to_string())));
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = vec![dir.join("affected.rs")];
@@ -734,9 +734,9 @@ fn gate_commands_are_dispatched_commands() {
     for (src, c) in &named {
         assert!(crate::is_command(c), "{src}: `cargo xtask {c}` names no command main.rs dispatches (COMMANDS: {:?})", crate::COMMANDS);
     }
-    for (m, _, checks, _) in XTASK_TRAIN {
-        for c in *checks {
-            assert!(crate::precheck::CHEAP_STEPS.contains(c), "XTASK_TRAIN {m}: `{c}` is no precheck step (CHEAP_STEPS)");
+    for r in XTASK_TRAIN {
+        for c in r.checks {
+            assert!(crate::precheck::CHEAP_STEPS.contains(c), "XTASK_TRAIN {}: `{c}` is no precheck step (CHEAP_STEPS)", r.module);
         }
     }
 }
@@ -2126,9 +2126,9 @@ fn tool_modules_stay_off_the_product_path() {
 
 #[test]
 fn step_modules_reach_only_their_steps() {
-    // no spec clause: GATE-XTASK-SELECTION. A module of XTASK_STEPS is named only by main.rs (a dispatch arm, its own
-    // cheap_step arms or its own test_steps step), this command, a tool or audit module, a row whose steps it lists
-    // too, or an XTASK_STEP_USES row; so a change to it can change no step but the ones its row selects.
+    // no spec clause: D-X.262. A leaf module of XTASK_TRAIN is named only by main.rs (a dispatch arm, its own
+    // cheap_step arms or its own test_steps step), this command, a tool or audit module, a leaf row whose steps it
+    // lists too, or an XTASK_STEP_USES row; so a change to it can change no step but the ones its row selects.
     let audits: Vec<&str> = XTASK_AUDITS.iter().filter_map(|(p, _)| xtask_module(p)).collect();
     let tools: Vec<&str> = XTASK_TOOLS.iter().map(|(m, _)| *m).collect();
     let mut files = Vec::new();
@@ -2138,16 +2138,9 @@ fn step_modules_reach_only_their_steps() {
     let body = |name: &str| ["\nfn ", "\npub(crate) fn "].iter().find_map(|p| main.split(&format!("{p}{name}(")).nth(1)).and_then(|b| b.split("\n}\n").next()).unwrap_or_default().to_string();
     let (steps, cheap) = (body("test_steps"), body("cheap_step"));
     assert!(steps.contains("so::run_so") && cheap.contains("csys::run"), "main.rs's test_steps / cheap_step not found");
-    for s in XTASK_STEPS {
+    let leaves: Vec<&XtaskRow> = XTASK_TRAIN.iter().filter(|r| r.leaf).collect();
+    for s in &leaves {
         let m = s.module;
-        assert!(files.iter().any(|(r, _)| xtask_module(r) == Some(m)), "XTASK_STEPS names {m}, which has no source under xtask/src");
-        assert!(!tools.contains(&m) && !audits.contains(&m), "{m} is in XTASK_STEPS and in XTASK_TOOLS or XTASK_AUDITS");
-        for c in s.checks {
-            assert!(crate::precheck::CHEAP_STEPS.contains(c), "XTASK_STEPS {m}: `{c}` is no cheap step");
-        }
-        for c in s.cmds {
-            assert!(crate::COMMANDS.contains(c), "XTASK_STEPS {m}: `{c}` is no xtask command");
-        }
         // main.rs's gate steps name the module only in the step its row selects.
         for l in steps.lines().filter(|l| names_xtask_module(l, m)) {
             assert!(s.cmds.iter().any(|c| l.contains(&format!("t.time(\"{c}\""))), "main.rs test_steps runs {m} outside its row's commands: {l}");
@@ -2160,11 +2153,11 @@ fn step_modules_reach_only_their_steps() {
             if user == m || user == "main" || user == "affected" || tools.contains(&user) || audits.contains(&user) || !names_xtask_module(text, m) {
                 continue;
             }
-            if let Some(u) = XTASK_STEPS.iter().find(|u| u.module == user) {
+            if let Some(u) = leaves.iter().find(|u| u.module == user) {
                 assert!(u.checks.iter().all(|c| s.checks.contains(c)) && u.cmds.iter().all(|c| s.cmds.contains(c)), "{rel} names the step module {m}: {m}'s row must list {user}'s steps too");
                 continue;
             }
-            assert!(XTASK_STEP_USES.iter().any(|(u, t, _)| *u == user && *t == m), "{rel} names the step module {m}: its change can reach that module's steps; take {m} out of XTASK_STEPS or, if the use runs only {m}'s own steps, add an XTASK_STEP_USES row");
+            assert!(XTASK_STEP_USES.iter().any(|(u, t, _)| *u == user && *t == m), "{rel} names the step module {m}: its change can reach that module's steps; clear {m}'s leaf flag in XTASK_TRAIN or, if the use runs only {m}'s own steps, add an XTASK_STEP_USES row");
         }
     }
     for (u, t, _) in XTASK_STEP_USES {
@@ -2174,9 +2167,10 @@ fn step_modules_reach_only_their_steps() {
 
 #[test]
 fn an_xtask_step_module_selects_its_steps_not_full() {
-    // no spec clause: GATE-XTASK-SELECTION. Each row's module selects its checks (prechecks), its commands, the xtask
-    // unit tests, clippy and static, in every tier but full; shared xtask code still escalates.
-    for s in XTASK_STEPS {
+    // no spec clause: D-X.262. Each leaf row's module selects its checks (prechecks), its commands, the xtask unit
+    // tests, clippy and static, in every tier but full; shared xtask code still escalates and its bounded set has its
+    // row's steps too.
+    for s in XTASK_TRAIN.iter().filter(|r| r.leaf) {
         let f = format!("xtask/src/{}.rs", s.module);
         for t in [Tier::Direct, Tier::Wide] {
             let x = tier(&[f.as_str()], t);
@@ -2188,6 +2182,32 @@ fn an_xtask_step_module_selects_its_steps_not_full() {
     assert!(tier(&["xtask/src/rust_dylib.rs"], Tier::Direct).example_steps, "the rust-dylib step runs on the products");
     for f in ["xtask/src/main.rs", "xtask/src/so.rs", "xtask/src/nextest.rs", "xtask/src/headers.rs"] {
         assert!(!tier(&[f], Tier::Direct).no_escalation(), "{f} is shared or product code: FULL (the train's)");
+    }
+    let x = tier(&["xtask/src/math.rs"], Tier::Direct);
+    assert!(["math-gen-check", "remez-check", "tables-check"].iter().all(|c| x.gen_prechecks.contains(*c)), "the bounded set of a non-leaf row has its checks: {x:?}");
+    assert!(tier(&["xtask/src/native_examples.rs"], Tier::Direct).xtask_cmds.contains("native"), "the bounded set of a non-leaf row has its commands");
+}
+
+#[test]
+fn xtask_train_rows_are_live() {
+    // no spec clause: D-X.262. XTASK_TRAIN is the one table from an xtask module to its steps: each row names a real
+    // module, once, and is reached: a leaf row's module classifies as a step module, any other row's escalates (so the
+    // per-fix tier's bounded set reads it). A module of XTASK_TOOLS or XTASK_AUDITS never gets that far: its row would
+    // be dead.
+    let mut files = Vec::new();
+    files_under(&root().join("xtask/src"), &["rs"], &mut files);
+    let rels: Vec<String> = files.iter().map(|p| p.strip_prefix(root()).unwrap_or(p).to_string_lossy().replace('\\', "/")).collect();
+    let mut seen = BTreeSet::new();
+    for r in XTASK_TRAIN {
+        let m = r.module;
+        assert!(seen.insert(m), "XTASK_TRAIN names {m} twice");
+        let f = rels.iter().find(|p| xtask_module(p) == Some(m) && (p.ends_with(&format!("/{m}.rs")) || p.ends_with("/mod.rs"))).unwrap_or_else(|| panic!("XTASK_TRAIN names {m}, which has no source under xtask/src"));
+        let class = classify(f);
+        if r.leaf {
+            assert!(matches!(class, Some(Class::XtaskStep)), "XTASK_TRAIN {m}: a leaf row, but {f} does not classify as a step module");
+        } else {
+            assert!(matches!(class, Some(Class::Full(_))), "XTASK_TRAIN {m}: {f} does not escalate, so no gate reads its row (a tool, audit or other class): remove the row or make it a leaf");
+        }
     }
 }
 
