@@ -750,11 +750,12 @@ pub(super) fn pass_targets<'a>(pass: usize, c: &str, ts: &[&'a str]) -> Vec<&'a 
 }
 
 /// The nextest filter of pass `pass` over crate `c`'s targets `ts`: the native pass leaves out the
-/// later shards of `nextest::PASS2_SHARD0` (D-X.167), as the gate's second pass does; the other
-/// passes, and a run without nextest (`cargo test` takes no filterset), run every test.
+/// products-table tests (D-X.259) and the later shards of `nextest::PASS2_SHARD0` (D-X.167), as the
+/// gate's second pass does; the other passes, and a run without nextest (`cargo test` takes no
+/// filterset), run every test.
 pub(super) fn pass_filter(pass: usize, nextest: bool, c: &str, ts: &[&str]) -> Vec<String> {
     if pass == 1 && nextest {
-        crate::nextest::later_shards_filter(c, ts)
+        crate::nextest::pass2_filter(c, ts)
     } else {
         Vec::new()
     }

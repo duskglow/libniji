@@ -2993,11 +2993,11 @@ fn the_native_pass_runs_the_first_shard_only_of_the_listed_kernel_sweeps() {
     // no spec clause: gate tooling (PASS2-KERNEL-SHARD0, D-X.167), not libc behaviour.
     let ts = ["strstr_find", "heap_threads"];
     let native = pass_filter(1, true, "niji-boundary", &ts);
-    assert_eq!(native, crate::nextest::later_shards_filter("niji-boundary", &ts));
-    assert!(native.len() == 2 && native[1].contains("m_16_to_31") && !native[1].contains("small_compare"), "{native:?}");
+    assert_eq!(native, crate::nextest::pass2_filter("niji-boundary", &ts));
+    assert!(native.len() == 2 && native[1].contains("m_16_to_31") && !native[1].contains("small_compare") && native[1].contains("test(/_products_table$/)"), "{native:?}");
     assert!(pass_filter(0, true, "niji-boundary", &ts).is_empty(), "the first pass runs every shard");
     assert!(pass_filter(2, true, "niji-boundary", &ts).is_empty() && pass_filter(1, false, "niji-boundary", &ts).is_empty());
-    assert!(pass_filter(1, true, "niji-boundary", &["heap_threads"]).is_empty());
+    assert_eq!(pass_filter(1, true, "niji-boundary", &["heap_threads"]), ["-E".to_string(), "not (test(/_products_table$/))".to_string()], "the products-table tests run in the first pass only (D-X.259)");
 }
 
 const ENTRY_TEXT: &str = "//! doc\n#![allow(non_camel_case_types)]\n\n#[repr(C, align(4))]\n#[derive(Clone, Copy)]\npub struct div_t {\n    pub quot: i32,\n    pub rem: i32,\n}\n\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct outer {\n    pub d: [div_t; 2],\n}\n\n#[repr(transparent)]\n#[derive(Clone, Copy)]\npub struct wrap(pub u32);\n";
