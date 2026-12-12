@@ -1,0 +1,18 @@
+{"task": "HEADERS-ALIAS-KERNEL-SPELLING",
+ "result": "WIP (gate red: static + 2 xtask tests to fix). Every macro-aliases pair resolves in either definition order (probe matrix 5086/5086 cells match the reference, warnings included); aliases-order-known.tsv and its allowance removed; sys/mman.h+linux/mman.h warn name for name as the reference",
+ "branch": "task/headers-alias-kernel-spelling",
+ "head": "4849574ab",
+ "jobs": [{"host": "keke", "label": "headers-alias-kernel-spelling-gate"}, {"host": "keke", "label": "headers-alias-kernel-spelling-plants"}],
+ "rulings": [],
+ "informational": [
+  "mesa 25.0.7 rtasm_execmem.c itself not compiled: the source fetch (pkgsrc_root.sh, full build-deps root) did not finish within the run; its construct is the matrix row and s07.d/50-map-anon-order.py",
+  "O_CLOEXEC, RLIM_INFINITY, S_IRUSR/S_IWUSR/S_IXUSR, _NSIG: no literal candidate matched the reference's text; they use a text that is neither the kernel's nor the decimal, so every probe cell matches",
+  "Whole-unit warnings for other names when a kernel UAPI header meets a libc header (about 2000 matrix cells, names outside the pair) are not addressed; same method (pair warnings + spelling oracle) applies per header pair"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "correctness", "what": "alias-order matrix cells differing from the reference on the pair", "before": 2567, "after": 0, "unit": "cells", "measured": true},
+  {"kind": "correctness", "what": "known-failing ALIAS-ORDER rows", "before": 252, "after": 0, "unit": "rows", "measured": true},
+  {"kind": "correctness", "what": "sys/mman.h then linux/mman.h redefinition warnings (reference 14)", "before": 30, "after": 14, "unit": "warnings", "measured": true},
+  {"kind": "correctness", "what": "linux/mman.h then sys/mman.h redefinition warnings (reference 13)", "before": 0, "after": 13, "unit": "warnings", "measured": true}
+ ]}
