@@ -39,6 +39,15 @@ fn parent(file: &str) -> &str {
     file.rsplit_once('/').map_or("", |(d, _)| d)
 }
 
+/// [`split`], or `Err` when the file holds a test the split cannot name: the walk must see every test.
+fn split_every_test(file: &str, src: &str) -> Result<Items, String> {
+    let items = split(file, src)?;
+    if items.unread_tests > 0 {
+        return Err(format!("{file}: a test-making attribute other than the plain test one on a module-level fn"));
+    }
+    Ok(items)
+}
+
 /// Whether the selected tests of test target `name` of the package in `crate_dir` (relative to the root) may read
 /// the products: `Ok(Some(where))` they may (`where` names the reached text that names them), `Ok(None)` they cannot,
 /// `Err(why)` unsure. `support`: the `tests/` support directories the target names (their `.c` and `.h` files are
@@ -56,10 +65,7 @@ pub fn selected_tests_read(root: &Path, read: Reader, crate_dir: &str, name: &st
             continue;
         }
         let src = read(&file).ok_or_else(|| format!("{file}: not a file (a directory target, or a module not found)"))?;
-        let items = split(&file, &src)?;
-        if items.unread_tests > 0 {
-            return Err(format!("{file}: a test-making attribute other than the plain test one on a module-level fn"));
-        }
+        let items = split_every_test(&file, &src)?;
         let dir = parent(&file);
         let stem = file.rsplit('/').next().unwrap_or(&file).trim_end_matches(".rs");
         for (m, path) in &items.decls {

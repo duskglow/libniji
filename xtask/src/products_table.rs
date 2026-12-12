@@ -13,7 +13,7 @@
 //!   by the check rather than by a list;
 //! - the helpers, through every function of the module they call, start `readelf` or `nm` and nothing else.
 
-use crate::rustitems::{split, Items};
+use crate::rustitems::{Items, split};
 use crate::rustlex::Kind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -221,7 +221,10 @@ fn helper_problems(src: &str) -> Vec<String> {
         let mut todo = vec![(*h).to_string()];
         while let Some(f) = todo.pop() {
             let Some(body) = fns.get(f.as_str()) else { continue };
-            for p in calls(&items, body.clone()).into_iter().filter_map(|c| if let Call::Plain(p) = c { Some(p) } else { None }) {
+            for p in calls(&items, body.clone())
+                .into_iter()
+                .filter_map(|c| if let Call::Plain(p) = c { Some(p) } else { None })
+            {
                 if fns.contains_key(p.as_str()) && seen.insert(p.clone()) {
                     todo.push(p);
                 } else if p.starts_with("crate::") || p.starts_with("super::") {
@@ -231,7 +234,9 @@ fn helper_problems(src: &str) -> Vec<String> {
             for arg in started(&items, body.clone()) {
                 if !arg.and_then(str_value).is_some_and(|s| TABLE_TOOLS.contains(&s)) {
                     let what = arg.unwrap_or("nothing readable");
-                    out.push(format!("{MODULE}: table helper `{h}` starts {what} (through `{f}`): only {TABLE_TOOLS:?}"));
+                    out.push(format!(
+                        "{MODULE}: table helper `{h}` starts {what} (through `{f}`): only {TABLE_TOOLS:?}"
+                    ));
                 }
             }
         }
@@ -301,9 +306,7 @@ pub fn static_check(root: &Path) -> Result<(), String> {
 }
 
 /// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
-pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
-    ("products-table", static_check),
-];
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[("products-table", static_check)];
 
 #[cfg(test)]
 mod tests {
@@ -337,7 +340,8 @@ mod tests {
             assert!(got.len() == 1 && got.iter().all(|p| p.contains(why)), "{body}: {got:?}");
         }
         // A renamed import is not a helper: `exported` here is `conformance`.
-        let renamed = "use products::{conformance as exported};\n#[test]\nfn sym_a_products_table() {\n    exported(\"a\");\n}\n";
+        let renamed =
+            "use products::{conformance as exported};\n#[test]\nfn sym_a_products_table() {\n    exported(\"a\");\n}\n";
         let got = file_problems(FILE, renamed).0;
         assert!(got.len() == 1 && got[0].contains("calls `exported`"), "{got:?}");
     }
@@ -349,7 +353,8 @@ mod tests {
             "#[test]\nfn sym_a_products_table() {\n    let r#type = products::exported(\"a\");\n",
             "    let _ = std::process::Command::new(\"cc\").status();\n}\n",
             "/* outer /* inner */ } still a comment */\n",
-            "#[test]\nfn sym_b_products_table() {\n    products::exported(\"b\"); let s = r#\"}\"#; m::lgamma(1.0);\n}\n",
+            "#[test]\nfn sym_b_products_table() {\n    products::exported(\"b\");\n",
+            "    let s = r#\"}\"#; m::lgamma(1.0);\n}\n",
             "#[test]\nfn sym_c() {\n    products::exported(\"c\");\n}\n",
         );
         let (got, marked) = file_problems(FILE, src);
@@ -379,7 +384,10 @@ mod tests {
             file_problems(FILE, src).0,
             [format!("{FILE}: `fam_ceil` reads only the products' tables: name it `fam_ceil{MARK}` (D-X.259)")]
         );
-        assert!(file_problems("crates/boundary/tests/other.rs", src).0.is_empty(), "only sNN_*_symbols files must mark");
+        assert!(
+            file_problems("crates/boundary/tests/other.rs", src).0.is_empty(),
+            "only sNN_*_symbols files must mark"
+        );
         let mixed =
             "#[test]\nfn fam_ceil() {\n    products::math_family(\"ceil\");\n    assert_eq!(m::ceil(1.5), 2.0);\n}\n";
         assert!(file_problems(FILE, mixed).0.is_empty(), "a test that also calls in process stays unmarked");

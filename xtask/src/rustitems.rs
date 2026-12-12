@@ -3,7 +3,7 @@
 //! the split cannot be sure of (an unlexable file, unbalanced braces, a `#[test]` on something else) is an
 //! `Err` with the reason, never a silent skip; tests it cannot name are counted ([`Items::unread_tests`]).
 
-use crate::rustlex::{close_of, lex, Kind, Tok};
+use crate::rustlex::{Kind, Tok, close_of, lex};
 use std::collections::BTreeSet;
 
 /// A module-level free function of one file.
@@ -60,13 +60,24 @@ enum Attr {
 
 fn attr_of(src: &str, toks: &[Tok]) -> Attr {
     let text = |t: &Tok| &src[t.start..t.end];
-    let path: Vec<&str> = toks.iter().take_while(|t| t.kind == Kind::Ident || t.kind == Kind::Punct(b':')).filter(|t| t.kind == Kind::Ident).map(text).collect();
+    let path: Vec<&str> = toks
+        .iter()
+        .take_while(|t| t.kind == Kind::Ident || t.kind == Kind::Punct(b':'))
+        .filter(|t| t.kind == Kind::Ident)
+        .map(text)
+        .collect();
     match path.as_slice() {
         ["test"] if toks.len() == 1 => return Attr::Test,
         ["path"] => {
             if let [_, eq, lit] = toks {
                 let v = text(lit);
-                if eq.kind == Kind::Punct(b'=') && lit.kind == Kind::Lit && v.len() >= 2 && v.starts_with('"') && v.ends_with('"') && !v.contains('\\') {
+                if eq.kind == Kind::Punct(b'=')
+                    && lit.kind == Kind::Lit
+                    && v.len() >= 2
+                    && v.starts_with('"')
+                    && v.ends_with('"')
+                    && !v.contains('\\')
+                {
                     return Attr::Path(v[1..v.len() - 1].to_string());
                 }
             }
@@ -74,9 +85,12 @@ fn attr_of(src: &str, toks: &[Tok]) -> Attr {
         }
         _ => {}
     }
-    // A `cfg_attr` naming a test attribute may add one (`cfg_attr(unix, test)`); one whose condition is `test` is unsure too.
+    // A `cfg_attr` naming a test attribute may add one (`cfg_attr(unix, test)`); one whose condition is `test` is
+    // unsure too.
     let testish = |s: &str| s.contains("test");
-    if path.last().is_some_and(|s| testish(s)) || (path == ["cfg_attr"] && toks.iter().any(|t| t.kind == Kind::Ident && testish(text(t)))) {
+    if path.last().is_some_and(|s| testish(s))
+        || (path == ["cfg_attr"] && toks.iter().any(|t| t.kind == Kind::Ident && testish(text(t))))
+    {
         return Attr::TestLike;
     }
     Attr::Other
@@ -85,7 +99,8 @@ fn attr_of(src: &str, toks: &[Tok]) -> Attr {
 /// Splits one file (`name`, for the messages) into its module-level free functions and its item text. `Err`: what
 /// the split cannot be sure of.
 pub(crate) fn split(name: &str, src: &str) -> Result<Items, String> {
-    let (blank, toks) = lex(src).ok_or_else(|| format!("{name}: cannot lex it (an unterminated comment or literal)"))?;
+    let (blank, toks) =
+        lex(src).ok_or_else(|| format!("{name}: cannot lex it (an unterminated comment or literal)"))?;
     let text = |t: &Tok| &blank[t.start..t.end];
     let is = |k: usize, s: &str| toks.get(k).is_some_and(|t| t.kind == Kind::Ident && text(t) == s);
     let punct = |k: usize, c: u8| toks.get(k).is_some_and(|t| t.kind == Kind::Punct(c));
@@ -128,7 +143,11 @@ pub(crate) fn split(name: &str, src: &str) -> Result<Items, String> {
             k = end;
             continue;
         }
-        if module_level && t.kind == Kind::Ident && text(&t) == "fn" && toks.get(k + 1).is_some_and(|n| n.kind == Kind::Ident) {
+        if module_level
+            && t.kind == Kind::Ident
+            && text(&t) == "fn"
+            && toks.get(k + 1).is_some_and(|n| n.kind == Kind::Ident)
+        {
             let fname = text(&toks[k + 1]).to_string();
             let mut j = k + 2;
             let body = loop {
@@ -136,7 +155,9 @@ pub(crate) fn split(name: &str, src: &str) -> Result<Items, String> {
                     None => return Err(format!("{name}: fn {fname} has no body")),
                     Some(Kind::Punct(b'{')) => break j,
                     Some(Kind::Punct(b';')) => return Err(format!("{name}: fn {fname} has no body")),
-                    Some(Kind::Punct(b'(' | b'[')) => j = close_of(&toks, j).ok_or_else(|| format!("{name}: fn {fname}: unbalanced"))?,
+                    Some(Kind::Punct(b'(' | b'[')) => {
+                        j = close_of(&toks, j).ok_or_else(|| format!("{name}: fn {fname}: unbalanced"))?
+                    }
                     Some(_) => j += 1,
                 }
             };
@@ -152,7 +173,11 @@ pub(crate) fn split(name: &str, src: &str) -> Result<Items, String> {
             k = end;
             continue;
         }
-        if module_level && t.kind == Kind::Ident && text(&t) == "mod" && toks.get(k + 1).is_some_and(|n| n.kind == Kind::Ident) {
+        if module_level
+            && t.kind == Kind::Ident
+            && text(&t) == "mod"
+            && toks.get(k + 1).is_some_and(|n| n.kind == Kind::Ident)
+        {
             let mname = text(&toks[k + 1]).to_string();
             items.mod_names.push(mname.clone());
             if punct(k + 2, b';') {
@@ -176,7 +201,11 @@ pub(crate) fn split(name: &str, src: &str) -> Result<Items, String> {
         if module_level && t.kind == Kind::Ident && text(&t) == "use" {
             let mut j = k + 1;
             while j < toks.len() && !punct(j, b';') {
-                j = if punct(j, b'{') { close_of(&toks, j).ok_or_else(|| format!("{name}: a use item is not closed"))? } else { j + 1 };
+                j = if punct(j, b'{') {
+                    close_of(&toks, j).ok_or_else(|| format!("{name}: a use item is not closed"))?
+                } else {
+                    j + 1
+                };
             }
             if j >= toks.len() {
                 return Err(format!("{name}: a use item has no `;`"));
@@ -189,7 +218,11 @@ pub(crate) fn split(name: &str, src: &str) -> Result<Items, String> {
             k = j + 1;
             continue;
         }
-        if !(t.kind == Kind::Lit || punct(k, b'(') || punct(k, b')') || (t.kind == Kind::Ident && KEEP_ATTRS.contains(&text(&t)))) {
+        if !(t.kind == Kind::Lit
+            || punct(k, b'(')
+            || punct(k, b')')
+            || (t.kind == Kind::Ident && KEEP_ATTRS.contains(&text(&t))))
+        {
             if attrs.contains(&Attr::Test) {
                 return Err(format!("{name}: a test attribute is not on a module-level fn"));
             }
@@ -218,7 +251,8 @@ pub(crate) fn split(name: &str, src: &str) -> Result<Items, String> {
     }
     items.item.push_str(&blank[at..]);
     let in_item = |s: usize| !outside.iter().any(|&(f, t)| s >= f && s < t);
-    items.item_idents = toks.iter().filter(|t| t.kind == Kind::Ident && in_item(t.start)).map(|t| text(t).to_string()).collect();
+    items.item_idents =
+        toks.iter().filter(|t| t.kind == Kind::Ident && in_item(t.start)).map(|t| text(t).to_string()).collect();
     items.blank = blank;
     items.toks = toks;
     Ok(items)
