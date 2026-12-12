@@ -6,3 +6,12 @@ static-beside-tail | xtask/src/affected/run.rs | lit:CmdNeed::Products if !tail_
 products-step-not-writer | xtask/src/affected/run.rs | lit:s.products = ProductsUse::Writes; ==> | cargo test -p xtask --bins -- affected::tests::a_step_that affected::tests::ready_steps affected::tests::the_order affected::tests::xtask_steps_after | msg:tests::a_step_that_reads_the_products_waits_for_every_step_that_writes_them \.\.\. FAILED
 xtask-step-not-reader | xtask/src/affected/run.rs | perl:s/(s\.tests = true;\n    if reads_built \{\n        )s\.products = ProductsUse::Reads;/$1/ | cargo test -p xtask --bins -- affected::tests::a_step_that affected::tests::ready_steps affected::tests::the_order affected::tests::xtask_steps_after | msg:tests::xtask_steps_after_the_products_build_say_the_products_are_built \.\.\. FAILED
 times-not-recorded | xtask/src/affected/run.rs | lit:times.insert(key, s); ==> | cargo test -p xtask --bins -- affected::tests::a_step_that affected::tests::ready_steps affected::tests::the_order affected::tests::xtask_steps_after | msg:tests::ready_steps_start_longest_recorded_chain_first \.\.\. FAILED
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# reader-no-wait: CAUGHT, caught by xtask modules::affected::tests::a_step_that_reads_the_products_waits_for_every_step_that_writes_them
+# writers-unordered: CAUGHT, caught by xtask modules::affected::tests::a_step_that_reads_the_products_waits_for_every_step_that_writes_them
+# so-in-tail: CAUGHT, caught by xtask modules::affected::tests::the_order_comes_from_the_recorded_chains_and_the_commands_from_their_needs
+# so-builds-nothing: CAUGHT, caught by xtask modules::affected::tests::a_step_that_reads_the_products_waits_for_every_step_that_writes_them
+# static-beside-tail: CAUGHT, caught by xtask modules::affected::tests::a_step_that_reads_the_products_waits_for_every_step_that_writes_them
+# products-step-not-writer: CAUGHT, caught by xtask modules::affected::tests::a_step_that_reads_the_products_waits_for_every_step_that_writes_them
+# xtask-step-not-reader: CAUGHT, caught by xtask modules::affected::tests::xtask_steps_after_the_products_build_say_the_products_are_built
+# times-not-recorded: CAUGHT, caught by xtask modules::affected::tests::ready_steps_start_longest_recorded_chain_first
