@@ -15,10 +15,6 @@
   {
    "host": "shiki",
    "label": "gate-long-tests-before"
-  },
-  {
-   "host": "shiki",
-   "label": "gate-long-tests-after"
   }
  ],
  "rulings": [],
@@ -26,7 +22,9 @@
   "Pass-1 wall is owed to CI (coordinator note 17:31Z): before = the last 3 green CI gates on next, after = the first 3 with this change; check there that the SLOW lines of the priority-95 tests come first",
   "header_check.py's slowest slice modules (form ~99 s, s13.d/d0-stage2-gaps-s ~96 s alone) now bound its shards; the next lever is inside them, not more shards",
   "Tracked records views (plan/07-decisions) are train-owned: D-X.258 and the D-X.171 test list change appear there when the train regenerates them",
-  "sym_getpass_bound split gives no gain: the 64 MiB no-memory child is 55 s alone (307 s in CI); making it cheaper (a smaller line under a tighter RLIMIT_AS) is a follow-up"
+  "sym_getpass_bound split gives no gain: the 64 MiB no-memory child is 55 s alone (307 s in CI); making it cheaper (a smaller line under a tighter RLIMIT_AS) is a follow-up",
+  "gate-long-tests-after (shiki, script probe at 5e1201fc1, no tested-content record) is the alone after-measurement; evidence only, numbers in handoff/GATE-LONG-TESTS.md",
+  "plants5 shard-units-twice: caught (rc 101) by header_check_shards_cover_the_whole_run, at its part 3/6 exit-code assertion rather than the list assertion the msg names (WARN-NO-MSG)"
  ],
  "refused": [],
  "impact": [
