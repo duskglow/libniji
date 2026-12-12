@@ -1,0 +1,15 @@
+{"task": "BSS-BY-FIRST-USE",
+ "result": "INCOMPLETE: libc.so.6 .bss -376 KiB and dynamic VmSize at main -376 kB measured, but page faults +3/+4 per process on every wl row (17 KiB ClassTable built on the stack: stack probe); needs a zeroed-in-place permanent-arena primitive",
+ "branch": "task/bss-by-first-use",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "bss-by-first-use-gate2"}, {"host": "keke", "label": "bss-by-first-use-plants2"}, {"host": "keke", "label": "bss-by-first-use-counts2"}],
+ "rulings": [],
+ "informational": ["gate2 (dacd70239) red: hot_text_products init_data_clusters_hold_at_every_text_phase (fork child with threads 8 > 7) and init_startup_data_pages_hold_at_every_data_phase (SLOTS not found in .lbss); b8e72b4a9 addresses both, unverified", "measure.sh static probe failed: niji-cc needs include/ which ~/wl/products/<sha>-release-dyn lacks"],
+ "refused": [],
+ "impact": [
+  {"kind": "size", "what": "libc.so.6 .bss", "before": 765488, "after": 380432, "unit": "bytes", "measured": true},
+  {"kind": "size", "what": "VmSize at main, dynamic probe", "before": 11924, "after": 11548, "unit": "kB", "measured": true},
+  {"kind": "size", "what": "static kit seq .bss", "before": 729024, "after": 335808, "unit": "bytes", "measured": true},
+  {"kind": "faults", "what": "wl_count seq dynamic page faults (regression to fix before landing)", "before": 142, "after": 145, "unit": "faults", "measured": true},
+  {"kind": "faults", "what": "wl_count printf-loop static page faults (regression to fix before landing)", "before": 880128, "after": 960125, "unit": "faults", "measured": true}
+ ]}
