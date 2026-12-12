@@ -8,3 +8,8 @@ no-turn-budget | xtask/src/plants/tests.rs | lit:while [ $i -lt {turns} ]; do i=
 no-group-kill | xtask/src/plants/clock.rs | lit:if !kill_sent && since.elapsed() >= GROUP_GRACE { ==> if false { | cargo test -p xtask --bin xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group -- --exact | msg:a_timed_out_step_leaves_no_process_of_its_group.*(FAILED|panicked)|still alive
 # The group not read (as in STEP-TIMEOUT-GRANDCHILD-2): the step test sees the survivors; its guard ends them.
 no-group-walk | xtask/src/plants/clock.rs | lit:if left.as_ref().is_ok_and(Vec::is_empty) { ==> if true { | cargo test -p xtask --bin xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group -- --exact | msg:survived the step's timeout
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# no-guard-kill: CAUGHT, caught by xtask modules::plants::tests::a_failing_step_test_leaves_no_process_of_its_group
+# no-turn-budget: CAUGHT, caught by xtask modules::plants::tests::a_failing_step_test_leaves_no_process_of_its_group
+# no-group-kill: CAUGHT, caught by xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group
+# no-group-walk: CAUGHT, caught by xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group
