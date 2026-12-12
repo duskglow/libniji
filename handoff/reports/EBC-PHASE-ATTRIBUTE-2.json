@@ -2,7 +2,7 @@
   "task": "EBC-PHASE-ATTRIBUTE-2",
   "result": "start-up state placed by ranked phase groups declared on the code (startup(<group>)), page-aligned sections last in their tag: every full-profile page-fault row equals the base (startup-only 11->10, coreutils 42->39, tool 78->76, localtime 35->34); gate4's report-path failure fixed in leg 1",
   "branch": "task/ebc-phase-attribute-2",
-  "head": null,
+  "head": "eb607beae",
   "jobs": [
     {"host": "mei", "label": "ebc-phase-attribute-2-gate3"},
     {"host": "mei", "label": "ebc-phase-attribute-2-plants4"},
