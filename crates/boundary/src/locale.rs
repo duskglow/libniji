@@ -7,6 +7,7 @@
 //! `__ctype_toupper` (pointers into the `LC_CTYPE` tables, which header macros read), and
 //! `__names` (13 pointers to the categories' names).
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
 use niji::error::{Errno, KResult};
@@ -801,8 +802,8 @@ fn fill(words: &[AtomicUsize], handle: usize) {
 }
 
 /// A new `locale_t` for `handle`, or 0 with `ENOMEM`.
-fn new_object(handle: usize) -> usize {
-    let Some(addr) = heap::alloc_words(tb::LOCALE_WORDS) else { return 0 };
+fn new_object(al: Alloc<'_>, handle: usize) -> usize {
+    let Some(addr) = heap::alloc_words(al, tb::LOCALE_WORDS) else { return 0 };
     fill(tb::words64(addr, tb::LOCALE_WORDS), handle);
     addr
 }
@@ -832,7 +833,7 @@ fn categories(mask: i32) -> Result<([Cat; 12], usize), niji::error::Errno> {
 }
 
 /// `newlocale(mask, name, base)`: the new object (or `base`, reused), or 0 and the error.
-pub fn newlocale(mask: i32, name: Option<&[u8]>, base: usize) -> Result<usize, niji::error::Errno> {
+pub fn newlocale(al: Alloc<'_>, mask: i32, name: Option<&[u8]>, base: usize) -> Result<usize, niji::error::Errno> {
     let (cats, n) = categories(mask)?;
     let name = name.ok_or(niji::error::Errno::EINVAL)?;
     let base_locale = if base == 0 { Locale::C } else { *of(base) };
@@ -851,15 +852,15 @@ pub fn newlocale(mask: i32, name: Option<&[u8]>, base: usize) -> Result<usize, n
             refresh_views_of(base);
             return Ok(base);
         }
-    match new_object(handle) {
+    match new_object(al, handle) {
         0 => Err(niji::error::Errno::ENOMEM),
         a => Ok(a),
     }
 }
 
 /// `duplocale(loc)`: a new object for the same locale.
-pub fn duplocale(loc: usize) -> Result<usize, niji::error::Errno> {
-    match new_object(handle_of(loc)) {
+pub fn duplocale(al: Alloc<'_>, loc: usize) -> Result<usize, niji::error::Errno> {
+    match new_object(al, handle_of(loc)) {
         0 => Err(niji::error::Errno::ENOMEM),
         a => Ok(a),
     }
@@ -1132,8 +1133,8 @@ fn setlocale_failed(category: i32) -> usize {
 }
 
 /// `newlocale` for C (`name` NULL: `EINVAL`).
-pub fn newlocale_c(mask: i32, name: niji::error::KResult<&[u8]>, base: usize) -> niji::error::KResult<usize> {
-    newlocale(mask, name.ok(), base)
+pub fn newlocale_c(al: Alloc<'_>, mask: i32, name: niji::error::KResult<&[u8]>, base: usize) -> niji::error::KResult<usize> {
+    newlocale(al, mask, name.ok(), base)
 }
 
 /// The name of category `category` (a C `LC_*` number) of the calling thread's current locale,
