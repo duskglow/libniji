@@ -999,7 +999,8 @@ fn removed_entries(root: &Path, base: &Path, dir: &str, ignores: &Ignores, gone:
 /// No line (an older sync): empty, and every missing entry counts (the strict rule). Not `.changed`: it also names
 /// files the branch only modified, so one modified before the job and removed after it would go unseen.
 pub(crate) fn deleted_at_start(tested: &BTreeMap<String, String>) -> BTreeSet<String> {
-    tested.get("deleted").map(|v| v.split('\t').map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect()).unwrap_or_default()
+    let Some(v) = tested.get("deleted") else { return BTreeSet::new() };
+    v.split('\t').map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect()
 }
 
 /// Whether the merge base's entry `rel` was already absent when the job started: a file (or symlink) `gone` names, or
@@ -1799,7 +1800,11 @@ mod tests {
         }
         assert!(stale_files(&tmp, since, None, &none).is_empty(), "{:?}", stale_files(&tmp, since, None, &none));
         newer("src/sub");
-        assert_eq!(stale_files(&tmp, since, None, &none), ["src/sub/"], "without the merge base's source: a newer code directory");
+        assert_eq!(
+            stale_files(&tmp, since, None, &none),
+            ["src/sub/"],
+            "without the merge base's source: a newer code directory"
+        );
         newer("src/a.rs");
         assert_eq!(stale_files(&tmp, since, None, &none), ["src/a.rs", "src/sub/"]);
         let _ = fs::remove_dir_all(&tmp);
@@ -1834,9 +1839,11 @@ mod tests {
         for p in ["conformance", "fuzz", "fuzz/target", "fuzz/target/debug", "fuzz/target/debug/x"] {
             newer(p);
         }
-        assert!(stale_files(&r, since, Some(&b), &none).is_empty(), "build outputs only: {:?}", stale_files(&r, since, Some(&b), &none));
-        assert_eq!(stale_files(&r, since, None, &none), ["conformance/", "fuzz/"], "strict without the base; fuzz/target ignored by fuzz/.gitignore");
-        assert_eq!(stale_files(&r, since, Some(&tmp.join("absent")), &none), ["conformance/", "fuzz/"], "a base not primed is no base");
+        let left = stale_files(&r, since, Some(&b), &none);
+        assert!(left.is_empty(), "build outputs only: {left:?}");
+        let strict = ["conformance/", "fuzz/"];
+        assert_eq!(stale_files(&r, since, None, &none), strict, "strict without the base; fuzz/target ignored by fuzz/.gitignore");
+        assert_eq!(stale_files(&r, since, Some(&tmp.join("absent")), &none), strict, "a base not primed is no base");
         newer("src/sub");
         assert_eq!(stale_files(&r, since, Some(&b), &none), ["src/sub/c.rs (removed)"]);
         let _ = fs::remove_dir_all(&tmp);
@@ -1854,7 +1861,8 @@ mod tests {
         for d in ["r/tools/half", "b/tools/old", "b/tools/half"] {
             fs::create_dir_all(tmp.join(d)).unwrap();
         }
-        for f in ["tools/run.py", "tools/keep.py", "tools/aliases-order-known.tsv", "tools/old/a.tsv", "tools/old/b.tsv", "tools/half/a.tsv", "tools/half/b.tsv"] {
+        let old = ["tools/aliases-order-known.tsv", "tools/old/a.tsv", "tools/old/b.tsv", "tools/half/a.tsv"];
+        for f in ["tools/run.py", "tools/keep.py", "tools/half/b.tsv"].iter().chain(&old) {
             fs::write(b.join(f), "x").unwrap();
         }
         for f in ["tools/run.py", "tools/keep.py", "tools/half/b.tsv"] {
@@ -1864,7 +1872,8 @@ mod tests {
             fs::write(t.join(".gitignore"), "/target\n__pycache__/\n").unwrap();
         }
         let rec = tmp.join("tested");
-        fs::write(&rec, "content_tree=4d3dbe4334a6f7991ef7fcd6a4db2658b554309c\ndeleted=tools/aliases-order-known.tsv\ttools/old/a.tsv\ttools/old/b.tsv\ttools/half/a.tsv\n").unwrap();
+        let tree = "content_tree=4d3dbe4334a6f7991ef7fcd6a4db2658b554309c";
+        fs::write(&rec, format!("{tree}\ndeleted={}\n", old.join("\t"))).unwrap();
         let gone = deleted_at_start(&read_kv(&rec));
         let since = SystemTime::now() - Duration::from_secs(3600);
         set_all(&tmp, SystemTime::now() - Duration::from_secs(7200));
@@ -1879,7 +1888,8 @@ mod tests {
         // The tested record names them as absent at the job's start, so nothing the job tested has changed.
         let (tmp, r, b, since, gone) = removed_case("before");
         assert_eq!(gone.len(), 4, "the record's tab-separated deleted= line: {gone:?}");
-        assert!(stale_files(&r, since, Some(&b), &gone).is_empty(), "removed before the job: {:?}", stale_files(&r, since, Some(&b), &gone));
+        let left = stale_files(&r, since, Some(&b), &gone);
+        assert!(left.is_empty(), "removed before the job: {left:?}");
         let none = BTreeSet::new();
         assert_eq!(
             stale_files(&r, since, Some(&b), &none),
