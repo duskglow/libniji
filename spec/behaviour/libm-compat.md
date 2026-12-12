@@ -47,6 +47,6 @@ reference never called it.
   (D-10.136). The probe binds them all without `-DPROBE_ALL`, with `pthread_getattr_np@GLIBC_2.2.5`
   (D-22.30), and checks that `dlvsym` finds each old version.
 
-Test: `old_libm_versions_bind_and_match_the_reference` (crates/core/tests/crt_products.rs) links the
+Test: `old_libm_versions_bind_and_match_the_reference` (crates/products/tests/runtime/crt_products.rs) links the
 probe (without `-DPROBE_ALL`) against libniji's `libm.so.6` and the reference's and requires the same
 text, case by case.

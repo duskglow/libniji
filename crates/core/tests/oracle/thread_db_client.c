@@ -1,4 +1,4 @@
-/* A debugger-shaped client of libthread_db (crates/core/tests/thread_db_products.rs): it includes
+/* A debugger-shaped client of libthread_db (crates/products/tests/runtime/thread_db_products.rs): it includes
    <thread_db.h> and <proc_service.h> as gdb's thread support does, defines every <proc_service.h>
    callback a debugger supplies with the header's own prototypes (a definition that disagrees with
    the declaration does not compile), and calls td_init, td_ta_new and (behind a run-time branch it

@@ -575,7 +575,7 @@ fn intern_locked(objs: &impl Objects, l: Locale) -> KResult<usize> {
 /// data `d`, through the [`TABS`] index (`n` at least [`INDEXED_AT`]).
 #[cold]
 #[inline(never)]
-fn tabulated(objs: &impl Objects, n: usize, cat: Cat, d: &Data) -> Option<locale::Tab> {
+fn tabulated(objs: &impl Objects, n: usize, cat: Cat, d: &Data) -> Option<locale::ItemTable> {
     let Data::File(f) = d else { return None };
     let tabulates = |i: usize| {
         let earlier = interned(objs, i);

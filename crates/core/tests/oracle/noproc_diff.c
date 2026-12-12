@@ -31,7 +31,13 @@
 #include <time.h>
 #include <unistd.h>
 
+/* Weak for a reference C library older than pidfd_getpid; libniji (NIJI_PRODUCTS) defines it, and a
+ * weak reference in a static link finds a name only when something else takes its member (D-X.242). */
+#ifdef NIJI_PRODUCTS
+extern int pidfd_getpid(int);
+#else
 extern int pidfd_getpid(int) __attribute__((weak));
+#endif
 
 static const char *en(int e)
 {

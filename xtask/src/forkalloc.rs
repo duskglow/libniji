@@ -370,6 +370,12 @@ pub fn fork_locks(root: &Path) -> Result<(), String> {
     report("fork-locks", n, errors)
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("fork-child-alloc", fork_child_alloc),
+    ("fork-locks", fork_locks),
+];
+
 #[cfg(test)]
 mod tests {
     use super::{check_file, lock_errors};

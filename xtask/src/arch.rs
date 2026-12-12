@@ -153,3 +153,8 @@ pub fn audit(root: &Path, list: bool, t: &Tools) -> Result<(), String> {
         Err(format!("arch-audit: {} untagged x86_64 seam(s); see docs/arch-seams.md", bad.len()))
     }
 }
+
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("arch-audit", |r| audit(r, false, &crate::arch_tools())),
+];

@@ -171,7 +171,7 @@ accuracy against the oracle is the baseline. The full table is
   and boundary parts in every direction is checked line by line (no libniji error).
 
 
-The vector variants (`libmvec.so.1`, `libmvec.a`), recorded in `crates/core/tests/libmvec_products.rs`:
+The vector variants (`libmvec.so.1`, `libmvec.a`), recorded in `crates/products/tests/runtime/libmvec_products.rs`:
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
 |---|---|---|---|

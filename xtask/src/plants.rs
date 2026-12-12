@@ -57,6 +57,7 @@ mod judge;
 mod parse;
 mod exec;
 mod copies;
+pub(crate) mod mutants;
 #[cfg(test)]
 mod tests;
 
@@ -427,54 +428,19 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
     };
     // PLANTS-WARM-COPY: this copy's warm copy when it is free and syncs, held (locked) until the copy's work ends;
     // otherwise a cold copy in `--dir`, as without one.
-    let mut warm: Option<Warm> = None;
-    if let Some(root) = &cfg.warm {
-        // A taken copy is used only when the host's warm copies with it fit their budget.
-        let taken = take_warm(root, k).and_then(|w| w.map(|w| fit_budget(root, &w).map(|f| (w, f))).transpose());
-        let gone = |f: &Fitted| f.evicted.iter().map(|(p, b)| format!("{} ({})", p.display(), gib(*b))).collect::<Vec<_>>().join(", ");
-        match taken {
-            Ok(Some((w, f))) if !f.fits => println!("{pre} warm copy {} does not fit the warm copies' budget ({}; removed, least recently used first: {}): a cold copy instead", w.path.display(), f.summary, gone(&f)),
-            Ok(Some((w, f))) => {
-                if !f.evicted.is_empty() {
-                    println!("{pre} warm copies' budget {}; removed, least recently used first: {}", f.summary, gone(&f));
-                }
-                let start = Instant::now();
-                match sync_warm(&cfg.src, &w.path) {
-                    Ok(s) => {
-                        println!("{pre} warm copy {} -> {} (synced by content in {:.1}s: {} files written with a fresh mtime, {} paths deleted; target directories pruned to cargo's cache, {} entries removed)", cfg.src.display(), w.path.display(), start.elapsed().as_secs_f64(), s.written, s.deleted, s.pruned);
-                        warm = Some(w);
-                    }
-                    Err(e) => println!("{pre} warm copy {} not used ({e}); a cold copy instead", w.path.display()),
-                }
-            }
-            Ok(None) => println!("{pre} warm copy {}/copy-{} is busy (another run holds its lock); a cold copy instead", root.display(), k + 1),
-            Err(e) => println!("{pre} warm copy in {} not used ({e}); a cold copy instead", root.display()),
-        }
-    }
+    let warm: Option<Warm> = cfg.warm.as_ref().and_then(|root| take_synced_warm(&cfg.src, root, k, &pre));
     let copy = warm.as_ref().map_or_else(|| cold.clone(), |w| w.path.clone());
     let tag = if warm.is_some() { warm_build_tag() } else { run_build_tag() };
     println!("{pre} build tag {tag} ({})", if warm.is_some() { "this warm copy's, the same every run" } else { "this run's" });
-    if warm.is_none() {
-        // The source only: `target/` holds deliberately unreadable test files and stale builds.
-        let mut rsync = Command::new("rsync");
-        rsync.arg("-a").args(COPY_EXCLUDES).arg(format!("{}/", cfg.src.display())).arg(&copy);
-        if step("copy", crate::run(&mut rsync)).is_err() {
+    // A cold copy holds the source only: `target/` holds deliberately unreadable test files and stale builds.
+    match fill_and_check(&cfg.src, &copy, warm.is_none(), &pre) {
+        Ok(()) => {}
+        Err(CopyFailed::Copy(e)) => {
+            eprintln!("{pre} copy failed: {e}");
             return stop(out, EXIT_SURVIVED);
         }
-        println!("{pre} copy {} -> {}", cfg.src.display(), copy.display());
-    }
-    match source_paths(&cfg.src) {
-        Ok((paths, how)) => {
-            let missing = missing_in(&copy, &paths);
-            if !missing.is_empty() {
-                let shown: Vec<&str> = missing.iter().take(20).map(String::as_str).collect();
-                eprintln!("{pre} REFUSED: the copy lacks {} of {} source paths ({how}), so a test could miss a file it needs: {}{}", missing.len(), paths.len(), shown.join(", "), if missing.len() > 20 { ", ..." } else { "" });
-                return stop(out, EXIT_REFUSED);
-            }
-            println!("{pre} copy check: all {} source paths ({how}) are in the copy", paths.len());
-        }
-        Err(e) => {
-            eprintln!("{pre} REFUSED: cannot list the source paths of {}: {e}", cfg.src.display());
+        Err(CopyFailed::Refused(e)) => {
+            eprintln!("{pre} REFUSED: {e}");
             return stop(out, EXIT_REFUSED);
         }
     }
