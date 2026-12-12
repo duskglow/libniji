@@ -4,15 +4,23 @@
   "branch": "task/release-snapshot-1212a",
   "head": null,
   "jobs": [
-    {"host": "shiki", "label": "snap-20261212-1-smoke-1"},
-    {"host": "shiki", "label": "snap-20261212-1-source-1"},
-    {"host": "shiki", "label": "snap-20261212-1-debs-1"}
+    {
+      "host": "shiki",
+      "label": "snap-20261212-1-smoke-1"
+    },
+    {
+      "host": "shiki",
+      "label": "snap-20261212-1-source-1"
+    }
   ],
   "rulings": [
-    {"item": "team #73: snapshot 12-12.1 blocked at debs by #71 (one of six product builds of one source laid out libc.a/libc.so.6 differently: a trace result varies between builds) and #72 (rustc-web 1.96 build fails the LAYOUT-DYN-TRACE placement check, new since 12-11.1)",
-     "recommendation": "two fix stories: (a) trace-at-build inputs to the window-bin plan reproducible, (b) LAYOUT-DYN-TRACE placement holding under rustc 1.96; then a new snapshot of the new next. No debs attempt 2 at b5279f59f."}
+    {
+      "item": "team #73: snapshot 12-12.1 blocked at debs by #71 (one of six product builds of one source laid out libc.a/libc.so.6 differently: a trace result varies between builds) and #72 (rustc-web 1.96 build fails the LAYOUT-DYN-TRACE placement check, new since 12-11.1)",
+      "recommendation": "two fix stories: (a) trace-at-build inputs to the window-bin plan reproducible, (b) LAYOUT-DYN-TRACE placement holding under rustc 1.96; then a new snapshot of the new next. No debs attempt 2 at b5279f59f."
+    }
   ],
   "informational": [
+    "snap-20261212-1-debs-1 (shiki, rc 1, 2325 s) is the blocking evidence, not a job proving a head: its ROOT/WEB lines are #71/#72",
     "team #71: libniji .dsc builds not reproducible: build.sh coexist laid out static window bin 1 at 61212 B vs 61276 in the other five builds, libc.so.6 hot text 521 vs 520; planner (xtask/src/bins.rs) deterministic, suspect the fork/forkmt traces (unverified)",
     "team #72: rustc-web 1.96 proof build rc 2: 'exact_small_into at 0x74380 is before __umodti3 at 0xcb230, which the plan puts first' (LAYOUT-DYN-TRACE); 12-11.1 passed with the same toolchain",
     "steps 0/1 on the .dsc system debs: p1-p6 27/27 rc 0, ISO-2022-JP/UTF-7 equal to stock, float-parse = trixie, text smoke (wcschr wcsspn wcscmp wcstol wcstod strtok_r strsep strptime, short + 4000-char tail) = trixie on 76/76 lines dyn+static, x87 hyper libniji <= 0.420 ulp vs stock 1.58, Go TLS 8/8, h2ph 0 of 2234 fail, Debian perl check 9/9, hc (no overlay) system/coexist/tree 0 FAIL",
@@ -20,6 +28,13 @@
   ],
   "refused": [],
   "impact": [
-    {"kind": "correctness", "what": "two libniji packaging defects found before release: non-reproducible layout (#71), rustc-web 1.96 build failure (#72)", "before": null, "after": null, "unit": null, "measured": true}
+    {
+      "kind": "correctness",
+      "what": "two libniji packaging defects found before release: non-reproducible layout (#71), rustc-web 1.96 build failure (#72)",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    }
   ]
 }
