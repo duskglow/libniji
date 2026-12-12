@@ -49,7 +49,18 @@ Jobs: perf-num-parse-cursor-4-next-relcounts-2 (next, kind baseline), perf-num-p
 The next measurement above; the layout diagnosis (bin 2 room vs the {tool} group, layout-bins.tsv); the inet/ether
 and float-retry measurements.
 
-## Next step
+## Next step (exact; refresh of leg 7)
 
-None for this story. Follow-ups worth a brief: (1) wcstod's run gain (133.8 -> 57.9 per unit) without the +2 at
-T = 200/4000 (the retry bookkeeping per parse); (2) inet_aton/ether_aton on the cursor without the T = 0 cost.
+1. Jobs running on mei for head 5fd2ef5b0 (final code): perf-num-parse-cursor-4-gate-2 (direct gate) and
+   perf-num-parse-cursor-4-plants-2 (9 plants, dir /mnt/zram/claude/PERF-NUM-PARSE-CURSOR-4/plants-2). Wait:
+   ssh mei '~/bin/jobwait perf-num-parse-cursor-4-gate-2 perf-num-parse-cursor-4-plants-2'; fix what they find.
+   Superseded: perf-num-parse-cursor-4-gate and -plants (killed: the head changed when the strtod_digits row went back).
+2. After the gate: git fetch; if origin/next moved, merge it (ruling #11511; coordinator: merge next before the final
+   counts), sync, then final release counts on the final head:
+   ssh mei '~/bin/jobrun --script ~/work/PERF-NUM-PARSE-CURSOR-4/cs.sh perf-num-parse-cursor-4-counts counts fin' < cs.sh
+   (the script is installed on mei; send it from the scratch copy or cat it there). Expected: red only on run row
+   strtod_digits (63.07 vs 51.1, owned by WASTE-LIMIT-STRTOD-DIGITS, same on next); table as above; tool 2/2.
+3. handoff/reports/PERF-NUM-PARSE-CURSOR-4.json; ops handback-check; hand back COMPLETE with the table above,
+   JOBS: mei:perf-num-parse-cursor-4-gate-2, mei:perf-num-parse-cursor-4-plants-2, mei:perf-num-parse-cursor-4-counts;
+   INFORMATIONAL: the strtod_digits release red (coordinator-owned). Follow-ups: wcstod run gain without the +2 at
+   T = 200/4000; inet_aton/ether_aton on the cursor without the T = 0 cost.
