@@ -1,0 +1,4 @@
+# BSS-BY-FIRST-USE plants: global_locale::SLOTS, one page-aligned page of the start-up data cluster (D-X.249).
+slots-unaligned | crates/legacy/src/global_locale.rs | lit:#[repr(C, align(4096))] ==> #[repr(C)] | cargo test -p niji-products --test image -- hot_text_products::init_startup_data_pages_hold_at_every_data_phase | msg:global_locale::SLOTS.*not on a page boundary
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# slots-unaligned: CAUGHT, caught by image hot_text_products::init_startup_data_pages_hold_at_every_data_phase
