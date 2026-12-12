@@ -9,7 +9,6 @@ use niji_ld::arch::{Arch, Native};
 use niji_ld::program;
 use niji_ld::cache::Cache;
 use niji_ld::dlopen::{Checked, Refusal};
-use niji_ld::search::{self, PathBuf};
 use niji_ld::{boot, elf, map, start};
 use crate::{conv, raw};
 use super::debug;
