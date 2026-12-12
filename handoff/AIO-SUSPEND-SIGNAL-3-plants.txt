@@ -4,4 +4,4 @@
 # its sleep) did not end with PTHREAD_CANCELED; FAIL 35 = a SA_RESTART handler during the sleep did
 # not end it with -1 EINTR.
 intr-restart | crates/boundary/src/aio.rs | perl:s/(fn wait_until\(seen.*?)Err\(e\) => Err\(e\),/$1Err(Errno::EINTR) => Ok(()),\n        Err(e) => Err(e),/s | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 35
-not-cancel-point | crates/boundary/src/aio.rs | lit:futex::wait_until(&CP, &DONE, ==> futex::wait_until(&CSys, &DONE, | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 31
+not-cancel-point | crates/boundary/src/sys.rs | lit:unit(call::<true>(nr::FUTEX, ==> unit(call::<false>(nr::FUTEX, | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 31

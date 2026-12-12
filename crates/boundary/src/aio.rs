@@ -148,7 +148,7 @@ use niji_kernel::ops::{FcntlInt, PrctlInt};
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{SigEvent, SigInfo, Timespec, CLOCK_MONOTONIC, EFD_CLOEXEC, EFD_NONBLOCK, O_DSYNC, O_NONBLOCK, O_SYNC, S_IFBLK, S_IFMT, S_IFREG, SIGEV_NONE, SIGEV_SIGNAL, SIGEV_THREAD};
 use niji_legacy::pthread_compat::ATTR_WORDS;
-use niji_rt::futex::{self, Clock, Scope};
+use niji_rt::futex::{self, Scope};
 use niji_rt::sync::{MutexGuard, RawCondvar};
 use niji_rt::thread::Attr;
 
@@ -1404,7 +1404,7 @@ pub fn suspend(nent: i32, list: KResult<&[u8]>, timeout: Option<&Timespec>) -> K
 /// Sleep on [`DONE`] while it holds `seen`, until `at` (a cancellation point). `EAGAIN` from the
 /// kernel (the word moved) is a normal return.
 fn wait_until(seen: u32, at: Timespec) -> KResult<()> {
-    match futex::wait_until(&CP, &DONE, seen, Scope::Private, Some((Clock::Monotonic, &at))) {
+    match crate::sys::futex_wait_until_cp(&DONE, seen, &at) {
         Err(Errno::EAGAIN) | Ok(()) => Ok(()),
         Err(e) => Err(e),
     }

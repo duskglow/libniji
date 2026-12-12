@@ -1790,6 +1790,18 @@ impl Machine for CSys {
     }
 }
 
+/// `FUTEX_WAIT_BITSET` on `word` while it holds `expected`, until `at` on `CLOCK_MONOTONIC`, inside
+/// the cancellation window (D-22.11): a request due before or during the sleep is acted on by the
+/// export (`crate::cancel::point`). LOCAL(the `CP` kernel's `futex` is the plain call for every op,
+/// PI locks included; this is the one timed wait that must be a cancellation point, D-11.13).
+pub(crate) fn futex_wait_until_cp(word: &AtomicU32, expected: u32, at: &Timespec) -> KResult<()> {
+    if niji_rt::futex::past(at) {
+        return Err(Errno::ETIMEDOUT);
+    }
+    let op = i64::from(FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG);
+    unit(call::<true>(nr::FUTEX, [word.as_ptr().addr() as i64, op, i64::from(expected), ptr::from_ref(at).addr() as i64, 0, i64::from(FUTEX_BITSET_MATCH_ANY)]))
+}
+
 /// The restorer's address, for handler installation in `raw`.
 pub(crate) fn restorer_addr() -> usize {
     ffi::niji_machine_restorer as extern "C" fn() as usize
