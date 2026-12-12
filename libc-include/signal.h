@@ -3728,8 +3728,9 @@ enum {
 # define SIGKILL 9
 # define SIGPIPE 13
 # define SIGALRM 14
-# ifndef SIGIOT
-#  define SIGIOT SIGABRT
+# ifndef __NIJI_D_m_SIGIOT
+#  define __NIJI_D_m_SIGIOT 1
+# define SIGIOT SIGABRT
 # endif
 # define SIGSTKFLT 16
 # define SIGPWR 30

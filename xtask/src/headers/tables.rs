@@ -194,6 +194,9 @@ pub(super) struct Tables {
     /// (the kernel's text is the same), under the emit-once guard: several libniji headers show some of them
     /// (TIOCSER_TEMT in five), the first one included defines it (header_checks/dup.py).
     pub(super) spellings: BTreeMap<String, String>,
+    /// macro-spellings.tsv `kernel_defined`: the condition under which a kernel UAPI header included earlier has
+    /// defined the name (linux/libc-compat.h's markers); the definition is skipped there, the kernel's stays in force.
+    pub(super) spelling_kernel: BTreeMap<String, String>,
     /// macro-casts.tsv (D-X.204): the integer macros spelled `((TYPE) LITERAL)`, not usable in `#if`.
     pub(super) casts: BTreeSet<String>,
     /// headers/macro-groups.tsv (HEADERS-LSEEK-AND-SYSCALL-NAMES): the key macro -> the group's members, the key
@@ -415,7 +418,11 @@ pub(super) fn load(root: &Path) -> Result<Tables, String> {
     let macro_aliases = tsv(root, "spec/abi/macro-aliases.tsv")?.into_iter().map(|r| ((r["header"].clone(), r["name"].clone()), r["alias"].clone())).collect();
     let header_values = tsv(root, MACRO_VALUES)?.into_iter().map(|r| ((r["header"].clone(), r["name"].clone()), (r["type"].clone(), r["value"].clone()))).collect();
     let macro_groups = tsv(root, MACRO_GROUPS)?.into_iter().map(|r| (r["key"].clone(), r["members"].split(',').map(String::from).collect())).collect();
-    let spellings = tsv(root, MACRO_SPELLINGS)?.into_iter().map(|r| (r["name"].clone(), r["spelling"].clone())).collect();
+    let spelling_rows = tsv(root, MACRO_SPELLINGS)?;
+    let spellings = spelling_rows.iter().map(|r| (r["name"].clone(), r["spelling"].clone())).collect();
+    let spelling_kernel = spelling_rows.iter()
+        .filter_map(|r| r.get("kernel_defined").filter(|c| !c.is_empty() && *c != "-").map(|c| (r["name"].clone(), c.clone())))
+        .collect();
     let casts = tsv(root, MACRO_CASTS)?.into_iter().map(|r| r["name"].clone()).collect();
     let mut nested_tags = BTreeMap::new();
     for r in tsv(root, NESTED_TAGS)? {
@@ -438,7 +445,7 @@ pub(super) fn load(root: &Path) -> Result<Tables, String> {
     }
     let providers = load_providers(root, &vis, &protos, &typedefs, &exported)?;
     let vis_index = VisIndex::new(&lv, &vis);
-    Ok(Tables { lv, vis, macros, typedefs, protos, layouts, addr, calls, lfs, nothrow, attrs, nonzero_noreturn, simd, exported, reserved, linked_elsewhere, providers, inits, fnmembers, arrayparams, enums, enum_of, enum_macros, macro_aliases, header_values, spellings, casts, macro_groups, nested_tags, kernel_guards, macro_order, guarded, kernel_spelled, vis_index })
+    Ok(Tables { lv, vis, macros, typedefs, protos, layouts, addr, calls, lfs, nothrow, attrs, nonzero_noreturn, simd, exported, reserved, linked_elsewhere, providers, inits, fnmembers, arrayparams, enums, enum_of, enum_macros, macro_aliases, header_values, spellings, spelling_kernel, casts, macro_groups, nested_tags, kernel_guards, macro_order, guarded, kernel_spelled, vis_index })
 }
 
 /// The scalar functions of the `libmvec.so.1` rows of versions.tsv (D-X.170). GCC's `simd ("notinbranch")` attribute

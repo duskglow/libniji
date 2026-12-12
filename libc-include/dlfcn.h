@@ -231,9 +231,15 @@ enum {
 
 /* dlsym(3): the pseudo-handles. RTLD_DEFAULT searches the global scope; RTLD_NEXT the objects after the caller. */
 
-/* dl_find_object(3): the segment type that carries the exception-handling frame table (PT_GNU_EH_FRAME). */
+/* dl_find_object(3): the segment type that carries the exception-handling frame table (PT_GNU_EH_FRAME). Spelled as
+   that name where <elf.h> has defined it (<link.h>), as the reference's text; else its value, so that the macro is
+   usable with this header alone (D-X.204). */
 #if defined __USE_GNU
-# define DLFO_EH_SEGMENT_TYPE 1685382480
+# ifdef PT_GNU_EH_FRAME
+#  define DLFO_EH_SEGMENT_TYPE PT_GNU_EH_FRAME
+# else
+#  define DLFO_EH_SEGMENT_TYPE 1685382480
+# endif
 #endif
 
 __NIJI_END_C

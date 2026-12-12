@@ -195,8 +195,9 @@ enum {
 # define IFF_AUTOMEDIA IFF_AUTOMEDIA
 # define IFF_DYNAMIC IFF_DYNAMIC
 # define IFHWADDRLEN 6
-# ifndef IFNAMSIZ
-#  define IFNAMSIZ IF_NAMESIZE
+# ifndef __NIJI_D_m_IFNAMSIZ
+#  define __NIJI_D_m_IFNAMSIZ 1
+# define IFNAMSIZ IF_NAMESIZE
 # endif
 #endif
 

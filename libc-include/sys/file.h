@@ -879,8 +879,9 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 #if defined __USE_MISC
 # define FAPPEND O_APPEND
 # define FFSYNC O_FSYNC
-# ifndef FASYNC
-#  define FASYNC O_ASYNC
+# ifndef __NIJI_D_m_FASYNC
+#  define __NIJI_D_m_FASYNC 1
+# define FASYNC O_ASYNC
 # endif
 # define FNONBLOCK O_NONBLOCK
 # define FNDELAY O_NDELAY

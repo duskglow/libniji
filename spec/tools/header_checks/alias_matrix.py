@@ -20,7 +20,9 @@ a name with a macro-spellings.tsv text T is warned about exactly where the progr
 reference's is not. A difference on libniji's side is a header defect (ALIAS-MATRIX); on the reference's side the table
 no longer describes the reference (ALIAS-SPELL: re-derive the row with the oracle mode below). Every cell is also
 compared with the reference live (the kernel-header cells only that way: what they warn about depends on the host's
-kernel headers). Without a compiling reference only the table expectations on libniji's side are checked.
+kernel headers). In the default scope every live difference fails (ALIAS-MATRIX, ALIAS-MATRIX-GUARDED: a kernel-spelled
+name under #ifndef that warns in fewer cells); with --all, those outside the spellings table are reported. Without a
+compiling reference only the table expectations on libniji's side are checked.
 
 KERNEL-PAIR: <sys/mman.h> with <linux/mman.h>, either order, every name redefined, and <fcntl.h> with
 <asm-generic/fcntl.h> for F_GETLK, F_SETLK and F_SETLKW (one group under F_GETLK in the reference: the kernel's three
@@ -410,12 +412,15 @@ def run(inc, work, jobs, only=None, table=None, every=False):
                      f"the reference compiles ({len(known)} reported)")
     else:
         notes.append("alias-matrix: no compiling reference, the cells checked against the tables only, no kernel pairs")
-    notes += report
+    # The default scope is at parity: a cell that differs there or a guarded name that warns less fails. With --all
+    # (pairs beyond it, not yet at parity) they are reported.
+    (notes if every else fails).extend(report)
     if nguard:
-        notes.append(f"alias-matrix: {len(nguard)} kernel-spelled names under #ifndef warn in fewer cells than the "
-                     f"reference's, values kept: {' '.join(sorted(nguard))}")
+        (notes if every else fails).append(
+            f"ALIAS-MATRIX-GUARDED: {len(nguard)} kernel-spelled names under #ifndef warn in fewer cells than the "
+            f"reference's, values kept (a macro-spellings.tsv row defines one outright): {' '.join(sorted(nguard))}")
     notes.append(f"alias-matrix: {len(matrix)} headers, {sum(len(p) for p in matrix.values())} pairs, {ncells} cells, "
-                 f"{len(fails)} failing, {len(report)} noted (no macro-spellings.tsv name, or only the unit's error flag differs)")
+                 f"{len(fails)} failing, {len(report)} other differing cells (no macro-spellings.tsv name, or only the unit's error flag differs; failing in the default scope)")
     return fails, notes
 
 

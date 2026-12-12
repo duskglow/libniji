@@ -241,6 +241,16 @@ pub(crate) fn generate(root: &Path) -> Result<Generated, String> {
                         let v = g.value(&n);
                         line.replace_range(i..=end.min(line.len() - 1), &v);
                     }
+                    // `@@spelling(NAME)`: NAME's macro-spellings.tsv text, for a template that writes NAME's definition.
+                    while let Some(i) = line.find("@@spelling(") {
+                        let end = line[i..].find(')').map(|e| i + e).unwrap_or(line.len());
+                        let n = line[i + 11..end].to_string();
+                        let v = t.spellings.get(&n).cloned().unwrap_or_else(|| {
+                            errors.push(format!("headers/{h}.in: @@spelling({n}): no row in {MACRO_SPELLINGS}"));
+                            String::new()
+                        });
+                        line.replace_range(i..=end.min(line.len() - 1), &v);
+                    }
                     // `@@addr(NAME)`: the integer value of the pointer constant NAME as a bare literal (`-1`), for the
                     // template's own cast to a one-word typedef: `((locale_t) -1)` reads as arithmetic in `#if`, as the
                     // reference's form does (D-X.204); `@@value` spells the parenthesized `((T) (-1L))`, which `#if` rejects.
