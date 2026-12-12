@@ -2792,7 +2792,7 @@ mod tests {
                 // UNSAFE(slice) SAFETY: `b` is NUL-terminated after `off` and outlives the cursor.
                 let t = unsafe { byte_text(p.cast()) }.unwrap().first_window();
                 let rest = 64 - (p.addr() & 63);
-                assert_eq!((t.known().len(), t.ended()), (len.min(rest), len < rest), "a text of {len} bytes, {rest} to its group's end: first window");
+                assert_eq!((t.known, t.ended), (len.min(rest), len < rest), "a text of {len} bytes, {rest} to its group's end: first window");
             }
         }
     }
