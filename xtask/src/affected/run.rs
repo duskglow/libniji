@@ -374,8 +374,8 @@ pub(super) fn product_unit_tests(root: &Path) -> Vec<String> {
 }
 
 /// [`product_unit_tests`] with, for each test, the module names its libtest path may hold (PLANTS-PRODUCTS-ONCE): its
-/// file's path under `xtask/src` after `modules` (without `.rs`; `main`, `lib` and `mod` name no module) and every identifier after a
-/// `mod ` in the file (its inline modules, such as `tests`).
+/// file's path under `xtask/src` after `modules` (without `.rs`; `main`, `lib` and `mod` name no module) and every
+/// identifier after a `mod ` in the file (its inline modules, such as `tests`).
 pub(super) fn product_unit_tests_at(root: &Path) -> Vec<(Vec<String>, String)> {
     let src = root.join("xtask").join("src");
     let mut files = Vec::new();
