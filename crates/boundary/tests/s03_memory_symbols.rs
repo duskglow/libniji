@@ -78,12 +78,10 @@ fn stderr_has(o: &std::process::Output, text: &str) -> bool {
 /// statistics see no other test's allocations. In the copy, `body` runs directly once libtest's
 /// main thread has parked (`selftest::others_settled`): until then it still maps and allocates
 /// (68 KiB right after starting this thread), which a body that sets `RLIMIT_AS` from the size it
-/// measures or compares heap statistics would see on a loaded host (S03-PLACEMENT-UNDER-LOAD:
-/// the gap check of `kernel_pages_place_a_later_segment_when_both_aligned_slots_are_taken` got
-/// `ENOMEM`).
+/// measures or compares heap statistics would see on a loaded host.
 fn isolated(test: &str, body: impl FnOnce()) {
     if probe().as_deref() == Some(test) {
-        assert!(selftest::others_settled(), "{test}: libtest's main thread never parked in futex (hang guard)");
+        assert!(selftest::others_settled(), "{test}: libtest's main thread never parked in futex, or /proc unreadable (hang guard)");
         body();
         return;
     }

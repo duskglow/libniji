@@ -34,17 +34,19 @@ const SETTLE_POLLS: u32 = 100_000;
 /// (the address-space size an `RLIMIT_AS` is set from, heap statistics): libtest's main thread
 /// starts the thread that runs the test, and only then sets up its wait for the result, which
 /// allocates and maps memory (std's per-thread state, the channel's waiter entry, and in the
-/// exports-interposed suite a 68 KiB `MAP_STACK` mapping right after `clone3`, strace). On a loaded
+/// exports-interposed suite libniji's 68 KiB descriptor and key area for a thread it did not
+/// create, `adopt_into`, D-22.10). On a loaded
 /// host that can come well after the test has started and measured. Once asleep in that wait, the
 /// thread stays so until the test's result is sent. The caller holds no lock while it polls, so a
-/// sibling asleep in `futex` waits for that result, not for the caller.
+/// sibling asleep in `futex` waits for that result, not for the caller. False also when `/proc`
+/// cannot be read.
 pub fn others_settled() -> bool {
     let Ok(me) = std::fs::read_link("/proc/thread-self") else { return false }; // "<pid>/task/<tid>"
     let Some(me) = me.file_name().map(std::ffi::OsStr::to_os_string) else { return false };
     for _ in 0..SETTLE_POLLS {
         let Ok(tasks) = std::fs::read_dir("/proc/self/task") else { return false };
         // FS-ORDER: every entry must pass (`all`), so the order of the listing does not matter.
-        // An entry that vanished while listed is a thread that ended: it maps nothing more.
+        // A thread that ends between the listing and the read fails this poll; the next does not list it.
         let parked = tasks
             .flatten()
             .filter(|e| e.file_name() != me)
