@@ -100,9 +100,12 @@ for my $n (@names) {
 def h2ph_limit(expansion):
     """The fully expanded constant `expansion` has a value no .ph file can give (h2ph's limit: counted, not a FAIL):
     it holds a character constant with an escape (`'\\0'`), which h2ph translates as the backslash's code (its type is
-    part of the interface, `char` in C++), or `sizeof` (the kernel's ioctl numbers, `_IOR(..., type)`), which h2ph
-    cannot evaluate. Everything else must have the C value."""
-    return "'\\" in expansion or re.search(r"\bsizeof\b", expansion) is not None
+    part of the interface, `char` in C++), `sizeof` (the kernel's ioctl numbers, `_IOR(..., type)`), which h2ph
+    cannot evaluate, or a hexadecimal zero (`0x0`, the kernel's and the reference's PROT_NONE spelling), which h2ph
+    writes as `0x` (it drops a hexadecimal literal's leading zeros; probed: the .ph files h2ph makes of the reference's
+    headers define no PROT_NONE or PT_HP_TLS either). Everything else must have the C value."""
+    return ("'\\" in expansion or re.search(r"\bsizeof\b", expansion) is not None
+            or re.search(r"\b0[xX]0+[uUlL]*\b", expansion) is not None)
 
 
 def verdicts(h, c, got):
@@ -230,7 +233,7 @@ def values(inc, out, work, hs, perl, jobs):
           f"{len(fails)} differ; {skipped} headers do not compile without kernel headers (not compared)")
     if limits:
         print(f"NOTE h2ph values: {len(limits)} constants h2ph cannot translate (escaped character constants, "
-              f"sizeof): {' '.join(limits)}")
+              f"sizeof, hexadecimal zero): {' '.join(limits)}")
     return fails
 
 
@@ -240,22 +243,24 @@ def problems(ctx):
 
 def self_test():
     """No spec clause: the FAIL/limit split of `values`, on a fixture header through `c_constants` (gcc only). Defects:
-    a sizeof constant (an ioctl number) failed; a plain constant with another value counted as a limit, not failed."""
+    a sizeof constant (an ioctl number) or a hexadecimal zero failed; a plain constant with another value counted as a limit, not failed."""
     import tempfile
     inc = tempfile.mkdtemp(prefix="h2ph-self.")
     with open(os.path.join(inc, "fix.h"), "w") as f:
         f.write("#define _FIX_IOR(n, t) ((2U << 30) | (sizeof(t) << 16) | (n))\n#define FIX_GET _FIX_IOR(3, long)\n"
-                "#define FIX_SUM (1 + 2)\n#define FIX_NUL '\\0'\n#define FIX_sizeof_N 4\n")
+                "#define FIX_SUM (1 + 2)\n#define FIX_NUL '\\0'\n#define FIX_sizeof_N 4\n"
+                "#define FIX_HEXZ (0x60000000 + 0x0)\n")
     gccinc = subprocess.run(["gcc", "-print-file-name=include"], capture_output=True, text=True).stdout.strip()
     c, _ = c_constants(inc, gccinc, [], "fix.h")
     want = {"FIX_GET": ((2 << 30) | (8 << 16) | 3, True), "FIX_SUM": (3, False), "FIX_NUL": (0, True),
-            "FIX_sizeof_N": (4, False)}
+            "FIX_sizeof_N": (4, False), "FIX_HEXZ": (0x60000000, True)}
     errs = [] if c == want else [f"c_constants: {c}, want {want}"]
     # h2ph's .ph values: size 0 for sizeof, the backslash's code, a wrong sum, one missing.
     v = verdicts("fix.h", c or {}, {"FIX_GET": str((2 << 30) | 3), "FIX_SUM": "4", "FIX_NUL": "92"})
     want_v = [(True, f"h2ph values fix.h: FIX_GET is {(2 << 30) | 3}, C has {(2 << 30) | (8 << 16) | 3}"),
               (False, "h2ph values fix.h: FIX_SUM is 4, C has 3"), (True, "h2ph values fix.h: FIX_NUL is 92, C has 0"),
-              (False, "h2ph values fix.h: FIX_sizeof_N missing, C has 4")]
+              (False, "h2ph values fix.h: FIX_sizeof_N missing, C has 4"),
+              (True, "h2ph values fix.h: FIX_HEXZ missing, C has 1610612736")]
     if sorted(v) != sorted(want_v):
         errs.append(f"verdicts: {v}, want {want_v}")
     shutil.rmtree(inc, ignore_errors=True)

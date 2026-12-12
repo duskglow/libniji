@@ -206,6 +206,89 @@ fn steps_start_after_the_steps_they_need_and_read_in_their_order() {
     let _ = fs::remove_dir_all(&root);
 }
 
+// D-X.257: among the steps ready at once, the one with the longest recorded chain starts first, not the first in
+// step order; the run records each step's time for the next.
+#[test]
+fn ready_steps_start_longest_recorded_chain_first() {
+    // Trace: no spec clause (gate tooling; D-X.257).
+    let root = std::env::temp_dir().join(format!("xtask-order-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("target")).unwrap();
+    // `long`'s recorded time is one no run of it can measure, so the rewritten file shows whether this run's replaced it.
+    fs::write(root.join("target").join(STEP_TIMES), "1.0\tshort\n1000000000.0\tlong\n20.0\tmid\n").unwrap();
+    let log = root.join("target").join("affected.log");
+    // With two slots `short` gets one only when `long` or `mid` has ended. Each of them ends only after the other
+    // has marked its start, so both marks exist by then, however the threads are scheduled.
+    let short = sh_step("short", "[ -f long.started ] && [ -f mid.started ] || exit 7");
+    let mid = sh_step("mid", &format!("touch mid.started; {}", wait_for("long.started", 9)));
+    let long = sh_step("long", &format!("touch long.started; {}", wait_for("mid.started", 9)));
+    let got = run_steps(&root, &log, vec![short, mid, long], 2, 4);
+    assert!(got.iter().all(|(_, o, _)| *o == Outcome::Ok), "{got:?} {}", fs::read_to_string(&log).unwrap_or_default());
+    let times = parse_step_times(&fs::read_to_string(root.join("target").join(STEP_TIMES)).unwrap());
+    assert_eq!(times.keys().map(String::as_str).collect::<Vec<_>>(), ["long", "mid", "short"]);
+    assert_ne!(times["long"], 1e9, "the run's own time replaces the recorded one: {times:?}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+// D-X.257: a chain is a step's time plus the longest chain that needs it; ties and untimed runs keep step order;
+// a count in a label does not make a new key; only the commands known to need nothing (or only built products)
+// leave the serial tail.
+#[test]
+fn the_order_comes_from_the_recorded_chains_and_the_commands_from_their_needs() {
+    // Trace: no spec clause (gate tooling; D-X.257).
+    // 0 products, 1 beside it, 2 and 3 after the products, 4 after 2.
+    let after = vec![vec![], vec![], vec![0], vec![0], vec![2]];
+    let chain = chain_lengths(&after, &[100.0, 150.0, 10.0, 60.0, 40.0]);
+    assert_eq!(chain, [160.0, 150.0, 50.0, 60.0, 40.0]);
+    assert_eq!(start_order(&chain), [0, 1, 3, 2, 4]);
+    assert_eq!(start_order(&chain_lengths(&after, &[0.0; 5])), [0, 1, 2, 3, 4], "no times: step order");
+    let keys: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
+    let times = parse_step_times("10\ta\n30\tb\nbad line\n-1\tc\nNaN\tc\n");
+    assert_eq!(step_estimates(&keys, &times), [10.0, 30.0, 20.0], "an untimed step: the mean of the timed ones");
+    assert_eq!(step_estimates(&keys, &BTreeMap::new()), [0.0; 3]);
+    assert_eq!(parse_step_times(&step_times_text(&times)), times);
+    assert_eq!(step_time_key("conformance (167 programs)"), step_time_key("conformance (53 programs)"));
+    assert_eq!(step_time_key("test -p niji-math (native)"), "test -p niji-math (native)");
+    for (c, need) in [("fuzz-check", CmdNeed::Nothing), ("tables --check", CmdNeed::Nothing), ("math-gen --check", CmdNeed::Nothing), ("kernel-index --check", CmdNeed::Nothing), ("remez --check a.fit b.fit", CmdNeed::Nothing), ("static", CmdNeed::Products), ("so", CmdNeed::Builds), ("so --x", CmdNeed::Tail), ("math-gen", CmdNeed::Tail), ("website", CmdNeed::Tail), ("symgap", CmdNeed::Tail), (LAYOUT_CHECK, CmdNeed::Tail), ("static --x", CmdNeed::Tail)] {
+        assert_eq!(cmd_need(c), need, "{c}");
+    }
+    let log = "== a\nout-a\n== conformance (2 programs)\nconformance: FAIL x (status 1)\n== b\nout-b\n";
+    assert_eq!(step_text(log, "conformance (2 programs)"), "conformance: FAIL x (status 1)\n");
+    assert_eq!(step_text(log, "b"), "out-b\n");
+    assert_eq!(step_text(log, "none"), "");
+}
+
+// D-X.257: a step that reads the products starts after every step that writes them, whichever step that is: a
+// selection of `so` and `static` alone builds the products in the products step (`so` gets no second step) and runs
+// `static` after it; with a command in the serial tail (which may write them) `static` runs there, in its order.
+#[test]
+fn a_step_that_reads_the_products_waits_for_every_step_that_writes_them() {
+    // Trace: no spec clause (gate tooling; D-X.257).
+    let label = |s: &RunStep<'_>| s.label.clone();
+    let sel = Selection { xtask_cmds: BTreeSet::from(["so".to_string(), "static".to_string()]), ..Selection::default() };
+    assert!(!needs_products(repo(), &sel) && builds_products(&root(), repo(), &sel, false), "`so` alone builds the products: {sel:?}");
+    let mut steps = vec![products_step(&root(), "cargo", true)];
+    let (cmds, tail) = command_steps(&sel.xtask_cmds, "cargo", true);
+    steps.extend(cmds);
+    let mut conf = sh_step("conformance (1 programs)", "true");
+    conf.products = ProductsUse::Reads;
+    steps.push(conf);
+    steps.push(sh_step("beside", "true"));
+    let mut second = sh_step("second writer", "true");
+    second.products = ProductsUse::Writes;
+    steps.push(second);
+    wire_products(&mut steps);
+    assert!(tail.is_empty(), "{tail:?}");
+    assert_eq!(steps.iter().map(label).collect::<Vec<_>>(), ["products (cargo xtask so)", "cargo xtask static", "conformance (1 programs)", "beside", "second writer"]);
+    let after: Vec<Vec<usize>> = steps.iter().map(|s| s.after.clone()).collect();
+    assert_eq!(after, [vec![], vec![0, 4], vec![0, 4], vec![], vec![0]], "readers after every writer, writers in turn");
+    // A tail command may write the products: `static` joins the tail, after `layout-check` as before.
+    let sel = BTreeSet::from(["so".to_string(), "static".to_string(), LAYOUT_CHECK.to_string(), "fuzz-check".to_string()]);
+    let (cmds, tail) = command_steps(&sel, "cargo", true);
+    assert_eq!(cmds.iter().map(|s| (label(s), s.products)).collect::<Vec<_>>(), [("cargo xtask fuzz-check".to_string(), ProductsUse::None)]);
+    assert_eq!(tail, [LAYOUT_CHECK, "static"]);
+}
+
 // AFFECTED-LAYOUT-ROWS-2: two steps that run test-group binaries never run at once (a nextest group orders its
 // tests within one run only), while a step outside the groups runs beside them.
 #[test]
@@ -346,12 +429,12 @@ fn xtask_steps_after_the_products_build_say_the_products_are_built() {
     let built = crate::nextest::PRODUCTS_BUILT;
     let var = |s: &RunStep<'_>| s.cmd.get_envs().find(|(k, _)| *k == built.0).map(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()));
     let args = ["test".to_string(), "-p".to_string(), "xtask".to_string()];
-    let after = xtask_test_step("cargo", "after", &args, Some(3));
+    let after = xtask_test_step("cargo", "after", &args, true);
     assert_eq!(var(&after), Some(Some(built.1.to_string())), "the step after the products build");
-    assert_eq!((after.after.as_slice(), after.tests, after.krate.as_deref()), (&[3][..], true, Some("xtask")));
-    let beside = xtask_test_step("cargo", "beside", &args, None);
+    assert_eq!((after.products, after.tests, after.krate.as_deref()), (ProductsUse::Reads, true, Some("xtask")));
+    let beside = xtask_test_step("cargo", "beside", &args, false);
     assert_eq!(var(&beside), Some(None), "a step beside the products build: removed");
-    assert!(beside.after.is_empty());
+    assert_eq!(beside.products, ProductsUse::None);
 }
 
 // The memory room is the smallest `memory.max` on the cgroup's path (`max` is no limit); side by side needs
@@ -2993,11 +3076,11 @@ fn the_native_pass_runs_the_first_shard_only_of_the_listed_kernel_sweeps() {
     // no spec clause: gate tooling (PASS2-KERNEL-SHARD0, D-X.167), not libc behaviour.
     let ts = ["strstr_find", "heap_threads"];
     let native = pass_filter(1, true, "niji-boundary", &ts);
-    assert_eq!(native, crate::nextest::later_shards_filter("niji-boundary", &ts));
-    assert!(native.len() == 2 && native[1].contains("m_16_to_31") && !native[1].contains("small_compare"), "{native:?}");
+    assert_eq!(native, crate::nextest::pass2_filter("niji-boundary", &ts));
+    assert!(native.len() == 2 && native[1].contains("m_16_to_31") && !native[1].contains("small_compare") && native[1].contains("test(/_products_table$/)"), "{native:?}");
     assert!(pass_filter(0, true, "niji-boundary", &ts).is_empty(), "the first pass runs every shard");
     assert!(pass_filter(2, true, "niji-boundary", &ts).is_empty() && pass_filter(1, false, "niji-boundary", &ts).is_empty());
-    assert!(pass_filter(1, true, "niji-boundary", &["heap_threads"]).is_empty());
+    assert_eq!(pass_filter(1, true, "niji-boundary", &["heap_threads"]), ["-E".to_string(), "not (test(/_products_table$/))".to_string()], "the products-table tests run in the first pass only (D-X.259)");
 }
 
 const ENTRY_TEXT: &str = "//! doc\n#![allow(non_camel_case_types)]\n\n#[repr(C, align(4))]\n#[derive(Clone, Copy)]\npub struct div_t {\n    pub quot: i32,\n    pub rem: i32,\n}\n\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct outer {\n    pub d: [div_t; 2],\n}\n\n#[repr(transparent)]\n#[derive(Clone, Copy)]\npub struct wrap(pub u32);\n";

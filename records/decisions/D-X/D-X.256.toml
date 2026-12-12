@@ -1,0 +1,8 @@
+id = "D-X.256"
+section = "x"
+status = "active"
+story = "HEADERS-ALIAS-KERNEL-SPELLING"
+date = "2026-12-12"
+body = '''
+**Every name of an alias pair the reference defines outright is defined outright, in a probed text** (HEADERS-ALIAS-KERNEL-SPELLING; ruling #11780). Each such name has a `spec/abi/macro-spellings.tsv` row and is defined under its emit-once guard, never under `#ifndef` in terms of its alias, so a program that defines either name as the other first finds both at their value after the header. The text is the kernel UAPI header's where a redefinition probe (`#define N <candidate>` after the reference's header, no warning = token-identical) shows the reference's equals it; else the candidate the probe found; where no candidate matched (O_CLOEXEC, RLIM_INFINITY, S_IRUSR/S_IWUSR/S_IXUSR, _NSIG) a text that is neither the kernel's nor the decimal, so a kernel header met in either order warns as with the reference. `F_GETLK`/`F_SETLK`/`F_SETLKW` are one `headers/macro-groups.tsv` group. The alias-order check (`spec/tools/header_checks/aliases.py order`) has no allowance list. A hexadecimal zero (`PROT_NONE` `0x0`, `PT_HP_TLS` `(PT_LOOS + 0x0)`) is one of h2ph's limits: h2ph writes it as `0x`, so neither name is in the .ph files, as with the reference's (probed); the h2ph value check counts it rather than failing.
+'''

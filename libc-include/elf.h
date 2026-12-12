@@ -867,8 +867,9 @@ enum {
 # define SHT_GNU_versym 1879048191
 # define SHT_HISUNW 1879048191
 # define SHT_HIOS 1879048191
-# ifndef SHT_LOPROC
-#  define SHT_LOPROC 1879048192
+# ifndef __NIJI_D_m_SHT_LOPROC
+#  define __NIJI_D_m_SHT_LOPROC 1
+# define SHT_LOPROC 0x70000000
 # endif
 # ifndef SHT_HIPROC
 #  define SHT_HIPROC 2147483647
@@ -959,8 +960,9 @@ enum {
 # define PT_PHDR 6
 # define PT_TLS 7
 # define PT_NUM 8
-# ifndef PT_LOOS
-#  define PT_LOOS 1610612736
+# ifndef __NIJI_D_m_PT_LOOS
+#  define __NIJI_D_m_PT_LOOS 1
+# define PT_LOOS 0x60000000
 # endif
 # ifndef PT_GNU_EH_FRAME
 #  define PT_GNU_EH_FRAME 1685382480
@@ -982,8 +984,9 @@ enum {
 # ifndef PT_HIOS
 #  define PT_HIOS 1879048191
 # endif
-# ifndef PT_LOPROC
-#  define PT_LOPROC 1879048192
+# ifndef __NIJI_D_m_PT_LOPROC
+#  define __NIJI_D_m_PT_LOPROC 1
+# define PT_LOPROC 0x70000000
 # endif
 # ifndef PT_HIPROC
 #  define PT_HIPROC 2147483647
@@ -1257,8 +1260,9 @@ enum {
 # ifndef DT_HIOS
 #  define DT_HIOS 1879044096
 # endif
-# ifndef DT_LOPROC
-#  define DT_LOPROC 1879048192
+# ifndef __NIJI_D_m_DT_LOPROC
+#  define __NIJI_D_m_DT_LOPROC 1
+# define DT_LOPROC 0x70000000
 # endif
 # ifndef DT_HIPROC
 #  define DT_HIPROC 2147483647
@@ -2171,7 +2175,10 @@ enum {
 # define R_PARISC_TLS_TPREL32 R_PARISC_TPREL32
 # define R_PARISC_TLS_TPREL64 R_PARISC_TPREL64
 # define R_PARISC_HIRESERVE 255
-# define PT_HP_TLS PT_LOOS
+# ifndef __NIJI_D_m_PT_HP_TLS
+#  define __NIJI_D_m_PT_HP_TLS 1
+# define PT_HP_TLS (PT_LOOS + 0x0)
+# endif
 # define PT_HP_CORE_NONE 1610612737
 # define PT_HP_CORE_VERSION 1610612738
 # define PT_HP_CORE_KERNEL 1610612739
@@ -2243,7 +2250,10 @@ enum {
 # define LITUSE_ALPHA_JSR 3
 # define LITUSE_ALPHA_TLS_GD 4
 # define LITUSE_ALPHA_TLS_LDM 5
-# define DT_ALPHA_PLTRO DT_LOPROC
+# ifndef __NIJI_D_m_DT_ALPHA_PLTRO
+#  define __NIJI_D_m_DT_ALPHA_PLTRO 1
+# define DT_ALPHA_PLTRO (DT_LOPROC + 0)
+# endif
 # define DT_ALPHA_NUM 1
 # define EF_PPC_EMB 2147483648U
 # define EF_PPC_RELOCATABLE 65536
@@ -2343,7 +2353,10 @@ enum {
 # define R_PPC_REL16_HI 251
 # define R_PPC_REL16_HA 252
 # define R_PPC_TOC16 255
-# define DT_PPC_GOT DT_LOPROC
+# ifndef __NIJI_D_m_DT_PPC_GOT
+#  define __NIJI_D_m_DT_PPC_GOT 1
+# define DT_PPC_GOT (DT_LOPROC + 0)
+# endif
 # define DT_PPC_OPT 1879048193
 # define DT_PPC_NUM 2
 # define PPC_OPT_TLS 1
@@ -2467,7 +2480,10 @@ enum {
 # define R_PPC64_REL16_HI 251
 # define R_PPC64_REL16_HA 252
 # define EF_PPC64_ABI 3
-# define DT_PPC64_GLINK DT_LOPROC
+# ifndef __NIJI_D_m_DT_PPC64_GLINK
+#  define __NIJI_D_m_DT_PPC64_GLINK 1
+# define DT_PPC64_GLINK (DT_LOPROC + 0)
+# endif
 # define DT_PPC64_OPD 1879048193
 # define DT_PPC64_OPDSZ 1879048194
 # define DT_PPC64_OPT 1879048195
@@ -2846,17 +2862,26 @@ enum {
 # define EF_IA_64_MASKOS 15
 # define EF_IA_64_ABI64 16
 # define EF_IA_64_ARCH 4278190080U
-# define PT_IA_64_ARCHEXT PT_LOPROC
+# ifndef __NIJI_D_m_PT_IA_64_ARCHEXT
+#  define __NIJI_D_m_PT_IA_64_ARCHEXT 1
+# define PT_IA_64_ARCHEXT (PT_LOPROC + 0)
+# endif
 # define PT_IA_64_UNWIND 1879048193
 # define PT_IA_64_HP_OPT_ANOT 1610612754
 # define PT_IA_64_HP_HSL_ANOT 1610612755
 # define PT_IA_64_HP_STACK 1610612756
 # define PF_IA_64_NORECOV 2147483648U
-# define SHT_IA_64_EXT SHT_LOPROC
+# ifndef __NIJI_D_m_SHT_IA_64_EXT
+#  define __NIJI_D_m_SHT_IA_64_EXT 1
+# define SHT_IA_64_EXT (SHT_LOPROC + 0)
+# endif
 # define SHT_IA_64_UNWIND 1879048193
 # define SHF_IA_64_SHORT 268435456
 # define SHF_IA_64_NORECOV 536870912
-# define DT_IA_64_PLT_RESERVE DT_LOPROC
+# ifndef __NIJI_D_m_DT_IA_64_PLT_RESERVE
+#  define __NIJI_D_m_DT_IA_64_PLT_RESERVE 1
+# define DT_IA_64_PLT_RESERVE (DT_LOPROC + 0)
+# endif
 # define DT_IA_64_NUM 1
 # define R_IA64_NONE 0
 # define R_IA64_IMM14 33
@@ -3127,7 +3152,10 @@ enum {
 # define R_X86_64_REX_GOTPCRELX 42
 # define R_X86_64_NUM 43
 # define SHT_X86_64_UNWIND 1879048193
-# define DT_X86_64_PLT DT_LOPROC
+# ifndef __NIJI_D_m_DT_X86_64_PLT
+#  define __NIJI_D_m_DT_X86_64_PLT 1
+# define DT_X86_64_PLT (DT_LOPROC + 0)
+# endif
 # define DT_X86_64_PLTSZ 1879048193
 # define DT_X86_64_PLTENT 1879048195
 # define DT_X86_64_NUM 4

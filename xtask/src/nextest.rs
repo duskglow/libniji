@@ -79,8 +79,8 @@ pub const PRODUCTS_SUFFIX: &str = "_products";
 /// Products targets `(crate, target)` that also run in the second pass (PASS2-PRODUCTS-ONCE,
 /// D-X.161; it supersedes D-X.36's shard-0 rule). Every other products module of an area binary
 /// runs in the first pass only: its subject is the child programs, which the second pass does not change (it
-/// rewrites the harness's interpreter only, sets nothing the children read, and most harnesses
-/// clear the children's environment), so a second run compares the same programs' output again
+/// rewrites the harness's interpreter and sets only `MALLOC_PERTURB_`, D-X.137, which most harnesses
+/// clear from the children's environment), so a second run compares the same programs' output again
 /// and adds only the harness's own spawn and pipe reads on libniji, which every other second-pass
 /// test that starts a child also makes. Listed: the targets that have failed in the second pass
 /// only (TEST-REDUNDANCY-AUDIT H1: 608 CI gates and 90 developer gates since 2026-10-21).
@@ -137,11 +137,20 @@ fn later_shards_term(keep: impl Fn(&str, &str) -> bool) -> Option<String> {
     (!terms.is_empty()).then(|| terms.join(" | "))
 }
 
-/// The nextest arguments that leave the later [`PASS2_SHARD0`] shards out of a second (native)
-/// pass over crate `krate`'s targets `targets` (`affected`'s native pass); empty when none of
-/// them has a listed family.
-pub fn later_shards_filter(krate: &str, targets: &[&str]) -> Vec<String> {
-    later_shards_term(|c, t| c == krate && targets.contains(&t)).map(|e| vec!["-E".to_string(), format!("not ({e})")]).unwrap_or_default()
+/// The filterset term of the products-table tests (D-X.259), which run in the first pass only: every
+/// test, in any binary, whose name ends in `products_table::MARK`. They read only the products'
+/// symbol tables and versions.tsv, which the second pass does not change (`products-table` holds the
+/// name to the body). A name pattern matching no test is no error, unlike a `binary_id` one.
+pub fn products_table_term() -> String {
+    format!("test(/{}$/)", crate::products_table::MARK)
+}
+
+/// The nextest arguments of a second (native) pass over crate `krate`'s targets `targets`
+/// (`affected`'s native pass): they leave out the products-table tests and the later
+/// [`PASS2_SHARD0`] shards of those targets.
+pub fn pass2_filter(krate: &str, targets: &[&str]) -> Vec<String> {
+    let terms: Vec<String> = std::iter::once(products_table_term()).chain(later_shards_term(|c, t| c == krate && targets.contains(&t))).collect();
+    vec!["-E".to_string(), format!("not ({})", terms.join(" | "))]
 }
 
 /// The features of the exports-interposed suite (D-4.13): libniji's C symbols defined in the test
@@ -229,6 +238,7 @@ pub fn pass1_filter(extra: &[String], once: &[String]) -> Option<Vec<String>> {
     }
     let mut ids: Vec<String> = PASS0_ONLY.iter().map(|(c, t)| format!("binary_id({c}::{t})")).collect();
     ids.push(products_once_term());
+    ids.push(products_table_term());
     ids.extend(later_shards_term(|_, _| true));
     ids.extend(once.iter().filter(|b| !b.split_once("::").is_some_and(|(c, t)| first_pass_only(c, t))).map(|b| format!("binary_id({b})")));
     Some(vec!["-E".to_string(), format!("not ({})", ids.join(" | "))])
@@ -727,7 +737,7 @@ mod tests {
         }
         assert!(first_pass_only("niji-math", "special_cr") && !products_once("niji-math", "special_cr"));
         let products = "binary_id(niji-math::special_cr) | binary_id(niji-math::mp_kernels) | ((binary_id(niji-products::image) | binary_id(niji-products::math) | binary_id(niji-products::runtime) | binary_id(niji-products::system) | binary_id(niji-products::text)) & not ((binary_id(niji-products::image) & test(/^heap_meta_products::/)) | (binary_id(niji-products::image) & test(/^hot_text_products::/)) | (binary_id(niji-products::runtime) & test(/^timers_products::/))))";
-        let base = format!("{products} | {}", later_shards_term(|_, _| true).unwrap_or_default());
+        let base = format!("{products} | test(/_products_table$/) | {}", later_shards_term(|_, _| true).unwrap_or_default());
         assert_eq!(pass1_filter(&[], &[]).unwrap_or_default(), ["-E".to_string(), format!("not ({base})")]);
         assert_eq!(pass1_filter(&["-E".to_string(), "test(x)".to_string()], &[]), None);
         // A run-once binary already left out by a rule is not repeated; an area binary is.
@@ -778,7 +788,7 @@ mod tests {
         assert!(known.contains("binary_id:niji-products::runtime") && known.contains("binary_id:niji-math::special_cr"), "the tree scan found {} names", known.len());
         let mut filters = pass1_filter(&[], &[]).unwrap_or_default();
         for (c, _) in SUITE_DIRS {
-            filters.extend(later_shards_filter(c, &PASS2_SHARD0.iter().map(|f| f.1).collect::<Vec<_>>()));
+            filters.extend(pass2_filter(c, &PASS2_SHARD0.iter().map(|f| f.1).collect::<Vec<_>>()));
         }        let mut checked = 0;
         let mut bad = Vec::new();
         for (kind, arg) in filters.iter().filter(|f| *f != "-E").flat_map(|f| named_sets(f)) {
@@ -826,10 +836,12 @@ mod tests {
         assert!(!term.contains("m_0_to_15") && !term.contains("difference_in_each_build_0)"), "{term}");
         // The second pass's filter leaves them out; affected's native pass only for the selected targets.
         assert!(pass1_filter(&[], &[]).unwrap_or_default()[1].contains(&format!(" | {strstr} | {compare})")));
-        assert_eq!(later_shards_filter("niji-boundary", &["small_compare", "heap_threads"]), ["-E".to_string(), format!("not ({compare})")]);
-        assert_eq!(later_shards_filter("niji-boundary", &["strstr_find", "small_compare"]), ["-E".to_string(), format!("not ({strstr} | {compare})")]);
-        assert!(later_shards_filter("niji-boundary", &["heap_threads"]).is_empty());
-        assert!(later_shards_filter("niji", &["strstr_find", "small_compare"]).is_empty());
+        let table = products_table_term();
+        assert_eq!(pass2_filter("niji-boundary", &["small_compare", "heap_threads"]), ["-E".to_string(), format!("not ({table} | {compare})")]);
+        assert_eq!(pass2_filter("niji-boundary", &["strstr_find", "small_compare"]), ["-E".to_string(), format!("not ({table} | {strstr} | {compare})")]);
+        assert_eq!(pass2_filter("niji-boundary", &["heap_threads"]), ["-E".to_string(), format!("not ({table})")]);
+        assert_eq!(pass2_filter("niji", &["strstr_find", "small_compare"]), ["-E".to_string(), format!("not ({table})")]);
+        assert_eq!(table, "test(/_products_table$/)");
     }
 
     #[test]

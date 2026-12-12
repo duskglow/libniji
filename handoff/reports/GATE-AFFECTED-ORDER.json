@@ -1,0 +1,20 @@
+{
+  "task": "GATE-AFFECTED-ORDER",
+  "result": "affected --run starts the longest recorded chain first, runs the native set-up as its own step after products, and runs conformance, fuzz-check, --check generators and static as steps instead of a serial tail; same step set; measured tail 120 s -> 2 s on keke, modelled -190 s on the shiki timeline",
+  "branch": "task/gate-affected-order",
+  "head": "b4807ebe5",
+  "jobs": [{"host": "keke", "label": "gate-affected-order-gate"}, {"host": "keke", "label": "gate-affected-order-plants"}],
+  "rulings": [],
+  "informational": [
+    "Only one measured before/after pair (keke, this change's xtask-only selection), not three: its overall wall (1802 -> 1179 s) is confounded by warmer caches (products 642 -> 311 s); only the tail is attributable.",
+    "patch_listed's `cargo test --no-run` still waits for package-cache/build-directory locks held by other steps' cargo; reading pass 0's binary list instead would remove that wait (not done).",
+    "origin/next moved to e7228f225 (GATE-HALF-CRITICAL-PATH merge) during the run; the branch is on 458f0910e and was synced with --base origin/next."
+  ],
+  "refused": ["python3 - <<'EOF' (inline edit script for xtask/src/affected/run.rs; hook: no heredocs; done instead as a scratch file, as the hook directs)"],
+  "impact": [
+    {"kind": "perf", "what": "agent gate: wall after the longest step ends (serial tail), keke r2, xtask-only selection", "before": 120, "after": 2, "unit": "s", "measured": true},
+    {"kind": "perf", "what": "agent gate wall, shiki trust-report-gate2 timeline under the new order (model)", "before": 1621, "after": 1431, "unit": "s", "measured": false},
+    {"kind": "perf", "what": "agent gate wall, mei strptime-parse-gate4 timeline under the new order (model)", "before": 706, "after": 689, "unit": "s", "measured": false},
+    {"kind": "tooling", "what": "step times recorded per label (target/affected-step-times.tsv); native set-up timed as its own step", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
