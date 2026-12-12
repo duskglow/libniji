@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""The read watcher of `cargo xtask so` (PRODUCT-CACHE-KEY-INPUTS): which files of the tree a product build opens.
+"""The read watcher of `cargo xtask so`: which files of the tree a product build opens (D-X.191).
 
-Usage: so_reads.py <root> <reads-file> <sync-dir>
+Usage: so_reads.py <root> <reads-file>
 
-It marks every directory of the tree (but `target/`, `fuzz/target/`, `.git` and `__pycache__`) and <sync-dir> with
-an unprivileged fanotify inode mark (Linux 5.13 or later: FAN_REPORT_DFID_NAME, FAN_OPEN of the directory's
-children), so it sees an open by any process: the build's tools, compilers and the trace's gdb and probes alike
-(a ptrace-based trace cannot follow gdb's inferior). No ptrace, so the build runs at its usual speed.
+It marks every directory of the tree (but `target/`, `fuzz/target/`, `.git` and `__pycache__`) with an unprivileged
+fanotify inode mark (Linux 5.13 or later: FAN_REPORT_DFID_NAME, FAN_OPEN of the directory and its children), so it
+sees an open by any process that goes through those directories: the build's tools, compilers and the trace's gdb and
+probes alike (a ptrace-based trace cannot follow gdb's inferior). No ptrace, so the build runs at its usual speed.
+Marks are on the inodes of the tree as the watcher sees it: started inside the build's own view (`tools/so_view.py`,
+a read-only overlay of the tree), it sees only the opens made through that view, the build's process tree; a process
+outside the view opens other inodes (D-X.191).
 
-Protocol (stdout, line by line, flushed): `ready` once every mark is in place; then `sync <name>` when it sees the
-open of `<sync-dir>/<name>` (the kernel queues events in order, so every open before it has been written by then).
-The reads file gets one line per distinct path, relative to <root>, written before the `sync` line that follows it:
-`read <path>`; `unknown <name>` (an open in a directory that was not marked, such as one made after the start);
-`overflow` (the kernel dropped events: the record is incomplete). It exits when its standard input closes (the
-build ended) or on SIGTERM.
+Protocol: stdout says `ready` once every mark is in place. Each `sync <name>` line on standard input is answered on
+stdout with `sync <name>` once every open before the request has been written: the watcher opens <root> itself and
+answers when it reads that open (the kernel queues events in order, and an unprivileged listener sees its own pid and
+only its own, so the marker cannot be another process's open). The reads file gets one line per distinct path,
+relative to <root>, written before the answer that follows it: `read <path>`; `unknown <name>` (an open in a directory
+that was not marked, such as one made after the start); `overflow` (the kernel dropped events: the record is
+incomplete). It exits when its standard input closes (the build ended) or on SIGTERM.
 """
 import ctypes
 import os
@@ -27,9 +31,12 @@ FAN_REPORT_DIR_FID = 0x400
 FAN_REPORT_NAME = 0x800
 FAN_OPEN = 0x20
 FAN_Q_OVERFLOW = 0x4000
+FAN_ONDIR = 0x40000000
 FAN_EVENT_ON_CHILD = 0x08000000
 FAN_MARK_ADD = 0x1
 AT_FDCWD = -100
+AT_HANDLE_FID = 0x200
+EOPNOTSUPP = 95
 INFO_DFID_NAME = 2
 META = struct.Struct("=IBBHQii")
 INFO_HEADER = struct.Struct("=BBH")
@@ -46,17 +53,22 @@ def outside(rel):
 
 
 def handle_of(libc, path):
-    """The directory's file handle as the kernel reports it in an event: type and bytes."""
-    h = FileHandle()
-    h.handle_bytes = HANDLE_MAX
-    mount_id = ctypes.c_int()
-    if libc.name_to_handle_at(AT_FDCWD, os.fsencode(path), ctypes.byref(h), ctypes.byref(mount_id), 0) != 0:
-        raise OSError(ctypes.get_errno(), f"name_to_handle_at {path}: {os.strerror(ctypes.get_errno())}")
-    return (h.handle_type, bytes(h.f_handle[: h.handle_bytes]))
+    """The directory's file handle as the kernel reports it in an event: type and bytes. A file system whose handles
+    cannot be opened again (an overlay) still names its objects for fanotify: AT_HANDLE_FID (Linux 6.5) asks for that."""
+    for flags in (0, AT_HANDLE_FID):
+        h = FileHandle()
+        h.handle_bytes = HANDLE_MAX
+        mount_id = ctypes.c_int()
+        if libc.name_to_handle_at(AT_FDCWD, os.fsencode(path), ctypes.byref(h), ctypes.byref(mount_id), flags) == 0:
+            return (h.handle_type, bytes(h.f_handle[: h.handle_bytes]))
+        err = ctypes.get_errno()
+        if err != EOPNOTSUPP:
+            break
+    raise OSError(err, f"name_to_handle_at {path}: {os.strerror(err)}")
 
 
 def main():
-    root, reads_path, sync_dir = sys.argv[1], sys.argv[2], sys.argv[3]
+    root, reads_path = sys.argv[1], sys.argv[2]
     libc = ctypes.CDLL(None, use_errno=True)
     libc.fanotify_mark.argtypes = [ctypes.c_int, ctypes.c_uint, ctypes.c_uint64, ctypes.c_int, ctypes.c_char_p]
     fan = libc.fanotify_init(FAN_CLASS_NOTIF | FAN_REPORT_FID | FAN_REPORT_DIR_FID | FAN_REPORT_NAME, os.O_RDONLY)
@@ -64,41 +76,64 @@ def main():
         print(f"error fanotify_init: {os.strerror(ctypes.get_errno())}", flush=True)
         return 1
     dirs = {}
-    stack = [""]
-    while stack:
-        rel = stack.pop()
-        path = os.path.join(root, rel) if rel else root
-        if libc.fanotify_mark(fan, FAN_MARK_ADD, FAN_OPEN | FAN_EVENT_ON_CHILD, AT_FDCWD, os.fsencode(path)) != 0:
-            print(f"error fanotify_mark {path}: {os.strerror(ctypes.get_errno())}", flush=True)
-            return 1
-        dirs[handle_of(libc, path)] = rel
-        with os.scandir(path) as it:
-            for e in it:
-                sub = f"{rel}/{e.name}" if rel else e.name
-                if e.is_dir(follow_symlinks=False) and not outside(sub):
-                    stack.append(sub)
-    if libc.fanotify_mark(fan, FAN_MARK_ADD, FAN_OPEN | FAN_EVENT_ON_CHILD, AT_FDCWD, os.fsencode(sync_dir)) != 0:
-        print(f"error fanotify_mark {sync_dir}: {os.strerror(ctypes.get_errno())}", flush=True)
+    # The directories first, then the marks: the watcher's own directory opens after its marks are its sync markers.
+    rels, stack = [], [""]
+    try:
+        while stack:
+            rel = stack.pop()
+            rels.append(rel)
+            with os.scandir(os.path.join(root, rel) if rel else root) as it:
+                for e in it:
+                    sub = f"{rel}/{e.name}" if rel else e.name
+                    if e.is_dir(follow_symlinks=False) and not outside(sub):
+                        stack.append(sub)
+        for rel in rels:
+            path = os.path.join(root, rel) if rel else root
+            if libc.fanotify_mark(fan, FAN_MARK_ADD, FAN_OPEN | FAN_ONDIR | FAN_EVENT_ON_CHILD, AT_FDCWD, os.fsencode(path)) != 0:
+                print(f"error fanotify_mark {path}: {os.strerror(ctypes.get_errno())}", flush=True)
+                return 1
+            dirs[handle_of(libc, path)] = rel
+    except OSError as e:
+        print(f"error {e.strerror}: {e.filename or e}", flush=True)
         return 1
-    sync_handle = handle_of(libc, sync_dir)
+    me = os.getpid()
     out = open(reads_path, "w", encoding="utf-8", errors="surrogateescape")
     seen = set()
+    # The sync requests read and not yet answered; the first one's marker open is in flight (one at a time, so the
+    # kernel cannot merge two of them into one event).
+    asked, pending_in = [], b""
     print("ready", flush=True)
     while True:
         ready, _, _ = select.select([fan, sys.stdin], [], [])
-        if sys.stdin in ready and not os.read(sys.stdin.fileno(), 4096):
-            return 0
+        if sys.stdin in ready:
+            chunk = os.read(sys.stdin.fileno(), 4096)
+            if not chunk:
+                return 0
+            pending_in += chunk
+            *whole, pending_in = pending_in.split(b"\n")
+            for w in whole:
+                if w.startswith(b"sync "):
+                    asked.append(w[5:].decode("utf-8", "surrogateescape"))
+                    if len(asked) == 1:
+                        os.close(os.open(root, os.O_RDONLY | os.O_DIRECTORY))
         if fan not in ready:
             continue
         buf = os.read(fan, 1 << 16)
-        lines, syncs = [], []
+        lines, answers = [], 0
         off = 0
         while off + META.size <= len(buf):
-            event_len, _, _, meta_len, mask, fd, _ = META.unpack_from(buf, off)
+            event_len, _, _, meta_len, mask, fd, pid = META.unpack_from(buf, off)
             if fd >= 0:
                 os.close(fd)
             if mask & FAN_Q_OVERFLOW:
                 lines.append("overflow")
+            elif mask & FAN_ONDIR or pid == me:
+                # A directory open is no read (listing a directory reads no file); the watcher's own, of <root>, is
+                # the marker of the oldest request: everything queued before it is in `lines`.
+                if mask & FAN_ONDIR and pid == me:
+                    answers += 1
+                off += event_len
+                continue
             pos = off + meta_len
             while pos + INFO_HEADER.size <= off + event_len:
                 info_type, _, info_len = INFO_HEADER.unpack_from(buf, pos)
@@ -110,9 +145,7 @@ def main():
                     hstart = pos + 4 + 8 + 8
                     key = (ht, bytes(buf[hstart : hstart + hb]))
                     name = bytes(buf[hstart + hb : pos + info_len]).split(b"\0", 1)[0].decode("utf-8", "surrogateescape")
-                    if key == sync_handle:
-                        syncs.append(name)
-                    elif key in dirs:
+                    if key in dirs:
                         rel = dirs[key]
                         path = f"{rel}/{name}" if rel else name
                         if path not in seen:
@@ -126,8 +159,11 @@ def main():
         if lines:
             out.write("".join(f"{l}\n" for l in lines))
             out.flush()
-        for s in syncs:
-            print(f"sync {s}", flush=True)
+        for _ in range(answers):
+            if asked:
+                print(f"sync {asked.pop(0)}", flush=True)
+                if asked:
+                    os.close(os.open(root, os.O_RDONLY | os.O_DIRECTORY))
 
 
 if __name__ == "__main__":

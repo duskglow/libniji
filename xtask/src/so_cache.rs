@@ -766,6 +766,9 @@ pub(crate) fn trace_store(cache_root: &Path, key: &str, lists: &Path, names: &[S
 
 /// The read watcher (`tools/so_reads.py`, an unprivileged fanotify listener on every directory of the tree).
 pub(crate) const READS_SCRIPT: &str = "tools/so_reads.py";
+/// The build's own view of the tree (`tools/so_view.py`), which sets [`VIEW_ENV`] in it.
+pub(crate) const VIEW_SCRIPT: &str = "tools/so_view.py";
+pub(crate) const VIEW_ENV: &str = "NIJI_SO_VIEW";
 /// `strict` makes a read outside the key a build error (the proof job and the plants); otherwise such a build
 /// stores nothing and says why.
 pub(crate) const READS_ENV: &str = "NIJI_SO_READS";
@@ -773,9 +776,9 @@ pub(crate) const READS_ENV: &str = "NIJI_SO_READS";
 /// The read watcher of one build: every tree file any process opened since [`Reads::start`].
 pub(crate) struct Reads {
     child: std::process::Child,
+    ask: std::process::ChildStdin,
     ctl: std::io::BufReader<std::process::ChildStdout>,
     file: PathBuf,
-    sync_dir: PathBuf,
     n: u32,
 }
 
@@ -791,19 +794,18 @@ impl Reads {
         use std::io::BufRead;
         let dir = dir.to_path_buf();
         let _ = fs::remove_dir_all(&dir);
-        let sync_dir = dir.join("sync");
-        fs::create_dir_all(&sync_dir).map_err(|e| format!("{}: {e}", sync_dir.display()))?;
+        fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let file = dir.join("reads");
         let mut child = std::process::Command::new("python3")
             .arg("-I")
             .arg(root.join(READS_SCRIPT))
             .arg(watched)
             .arg(&file)
-            .arg(&sync_dir)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .spawn()
             .map_err(|e| format!("python3 {READS_SCRIPT}: {e}"))?;
+        let ask = child.stdin.take().ok_or("the watcher's input")?;
         let mut ctl = std::io::BufReader::new(child.stdout.take().ok_or("the watcher's output")?);
         let mut line = String::new();
         let _ = ctl.read_line(&mut line);
@@ -812,16 +814,17 @@ impl Reads {
             let _ = child.wait();
             return Err(format!("{READS_SCRIPT}: {}", if line.is_empty() { "ended before its marks were in place" } else { line.trim_end() }));
         }
-        Ok(Reads { child, ctl, file, sync_dir, n: 0 })
+        Ok(Reads { child, ask, ctl, file, n: 0 })
     }
 
     /// The tree paths opened so far (`?<name>` for an open the watcher could not place), every open before this
-    /// call included: it opens a file the watcher waits for, and the kernel reports events in order.
+    /// call included: the watcher answers once it has read its own marker open, made after this request, and the
+    /// kernel reports events in order.
     pub(crate) fn so_far(&mut self) -> Result<Vec<String>, String> {
-        use std::io::BufRead;
+        use std::io::{BufRead, Write};
         self.n += 1;
         let name = format!("sync-{}", self.n);
-        fs::File::create(self.sync_dir.join(&name)).map_err(|e| format!("{}: {e}", self.sync_dir.display()))?;
+        writeln!(self.ask, "sync {name}").and_then(|()| self.ask.flush()).map_err(|e| format!("{READS_SCRIPT}: {e}"))?;
         let want = format!("sync {name}");
         loop {
             let mut line = String::new();
@@ -874,7 +877,11 @@ pub(crate) fn watch_reads(root: &Path) {
     let mut g = READS.lock().unwrap_or_else(|e| e.into_inner());
     *g = None;
     match Reads::start(root) {
-        Ok(r) => *g = Some(r),
+        Ok(r) => {
+            let seen = if std::env::var_os(VIEW_ENV).is_some() { "this build's own view of the tree (its processes only)" } else { "the tree (every process)" };
+            println!("so: product cache: read watcher on {seen}");
+            *g = Some(r)
+        }
         Err(e) => println!("so: product cache: no read watcher ({e}): this build stores no set and no trace"),
     }
 }
@@ -1174,6 +1181,76 @@ mod tests {
         let reads = READS.lock().unwrap().as_mut().unwrap().so_far().unwrap();
         assert!(reads.contains(&"crates/c/src/lib.rs".to_string()) && reads.contains(&"docs/x.md".to_string()), "{reads:?}");
         *READS.lock().unwrap() = None;
+    }
+
+    const VIEW_CHILD: &str = "XTASK_SO_VIEW_CHILD";
+
+    #[test]
+    fn a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it() {
+        // no spec clause: tooling (D-X.191): the products step runs in tools/so_view.py's view of the tree, so the
+        // watcher it starts records an out-of-key open by a child of the build (which stops the store) and not one by
+        // a process outside (a test beside the build), and a write outside target/ fails there.
+        use std::io::{BufRead, Write};
+        use std::process::{Command, Stdio};
+        if let Some(root) = std::env::var_os(VIEW_CHILD) {
+            // The build's side, inside the view (this test binary run again by so_view.py).
+            let root = PathBuf::from(root);
+            let mut r = Reads::start_on(&root, &root, &root.join("target/watch")).unwrap();
+            Command::new("sh").arg("-c").arg("cat docs/build.md >/dev/null").current_dir(&root).status().unwrap();
+            let wrote = fs::write(root.join("docs/new.md"), "x").map_err(|e| e.raw_os_error());
+            println!("view {} write {wrote:?}", std::env::var_os(VIEW_ENV).is_some());
+            std::io::stdin().lock().read_line(&mut String::new()).unwrap();
+            println!("reads {}", r.so_far().unwrap().join(" "));
+            return;
+        }
+        // Below the real target/ (a private /tmp is itself another route to its file system, which the view refuses).
+        let d = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../target/tmp/xtask-so-view-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        for s in [READS_SCRIPT, VIEW_SCRIPT] {
+            put(&d.join(s), &fs::read_to_string(repo.join(s)).unwrap());
+        }
+        put(&d.join("docs/build.md"), "read by the build\n");
+        put(&d.join("docs/test.md"), "read by a test beside it\n");
+        put(&d.join("target/junk"), "build output\n");
+        let mut child = Command::new("python3")
+            .arg("-I")
+            .arg(d.join(VIEW_SCRIPT))
+            .arg(&d)
+            .arg("--")
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", "so_cache::tests::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it", "--nocapture", "--test-threads", "1"])
+            .env(VIEW_CHILD, &d)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut out = std::io::BufReader::new(child.stdout.take().unwrap());
+        let mut next = |want: &str| -> String {
+            loop {
+                let mut l = String::new();
+                assert_ne!(out.read_line(&mut l).unwrap(), 0, "the build side ended before `{want}`");
+                if l.starts_with(want) || l.starts_with("so-view: none") {
+                    return l.trim_end().to_string();
+                }
+            }
+        };
+        let view = next("view ");
+        if let Some(why) = view.strip_prefix("so-view: none") {
+            let _ = child.wait();
+            println!("skipped: this host gives no unprivileged user namespace with an overlay{why}");
+            return;
+        }
+        assert_eq!(view, "view true write Err(Some(30))", "inside the view, and a write outside target/ fails with EROFS");
+        fs::read(d.join("docs/test.md")).unwrap();
+        child.stdin.as_mut().unwrap().write_all(b"go\n").unwrap();
+        let reads: Vec<String> = next("reads ").trim_start_matches("reads ").split(' ').map(String::from).collect();
+        assert!(child.wait().unwrap().success());
+        assert!(reads.contains(&"docs/build.md".to_string()), "the build's grandchild's open is seen: {reads:?}");
+        assert!(!reads.contains(&"docs/test.md".to_string()), "an open beside the build is not: {reads:?}");
+        assert_eq!(outside_key(&reads, &Default::default()), ["docs/build.md"], "so the build's open stops the store");
+        assert!(!d.join("docs/new.md").exists());
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
