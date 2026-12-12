@@ -7,7 +7,7 @@ Branch `task/memstream-freading` (from next d4e13a266). Build role keke `~/w/r4`
 - Here: the generic `__freading`/`__fwriting` fix for every read/write stream, with its probe rows as a test.
 - Not here: the memstream read/write rows, the seek rows (SEEK_END after rewind loses the data; wide ftell in
   bytes) and the wide rows. They are MEMSTREAM-SEEK-WIDE, stacked on MEMSTREAM-READ-BACK-2. Probe table to hand
-  over: chisato `/home/claude/w/.scratch/MEMSTREAM-FREADING/work/` (`flags2.c` + `glibc.out`/`niji.out`: 72 flag
+  over: chisato `~/w/.scratch/MEMSTREAM-FREADING/work/` (`flags2.c` + `glibc.out`/`niji.out`: 72 flag
   rows; `seek.c` + `glibc3.out`/`niji3.out`: seek, read-back, file rows; keke probe hash 5d85b60ab7a7 for `flags.c`).
   The reference's open_memstream reports 1011 (byte) and 0011 (wide) in every state; reading works there.
 
@@ -27,13 +27,14 @@ Branch `task/memstream-freading` (from next d4e13a266). Build role keke `~/w/r4`
   rows, with the reference column as the expected value.
 
 ## Jobs (keke)
-- `memstream-freading-gate-5` (clippy, static, affected --run --base origin/next) and
+- `memstream-freading-gate-6` (clippy, static, affected --run --base origin/next) and
   `memstream-freading-plants-4` (3 plants: keep, seek, fresh) on the synced final head (leg 2).
 - gate-4 was red on `static: lab-names` (a host name in the test's doc comment); e59dd0eaa names the
   reference system instead. plants-3 was killed so that both jobs run on the same content.
-- Superseded: gate to gate-4, plants to plants-3.
+- gate-5 was red on `static: private-paths` (home paths in this note and the report), now `~`.
+- Superseded: gate to gate-5, plants to plants-3.
 
 ## Next step
-Wait for gate-5 and plants-4 (`~/logs/jobs.tsv` on keke). If either is red, fix it and rerun. Then run
-`cargo xtask precheck --jobs memstream-freading-gate-5,memstream-freading-plants-4 --head <synced head>` in
+Wait for gate-6 and plants-4 (`~/logs/jobs.tsv` on keke). If either is red, fix it and rerun. Then run
+`cargo xtask precheck --jobs memstream-freading-gate-6,memstream-freading-plants-4 --head <synced head>` in
 keke `~/w/r4`, then `ops handback-check` and hand back.
