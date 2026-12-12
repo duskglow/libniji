@@ -174,6 +174,37 @@ static void *in_glob(void *arg)
     return (void *)(long)(r == 0 ? 0 : 100 + r);
 }
 
+/* "records-exit" (D-22.39): the thread body's cleanup buffer ('2') is older than an old-style
+ * record ('1', the exported _pthread_cleanup_push, declared here under a name of its own with a
+ * four-word buffer) that a frame nearer the exit registers: the exit runs the newer one first,
+ * order=12, with or without an unwinder. A 16 KiB frame lies between the two: an exit that ran
+ * the buffer first would still find the record's words intact and print order=21. */
+extern void record_push(void *buf, void (*fn)(void *), void *arg) __asm__("_pthread_cleanup_push");
+static __attribute__((noinline)) void record_then_exit(volatile char *pad)
+{
+    static char c = '1';
+    void *buf[4];
+    pad[0] = 1;
+    record_push(buf, handler, &c);
+    pthread_exit((void *)5);
+}
+
+static __attribute__((noinline)) void spaced(void)
+{
+    volatile char pad[16384];
+    record_then_exit(pad);
+}
+
+static void *in_records(void *arg)
+{
+    char c = '2';
+    (void)arg;
+    pthread_cleanup_push(handler, &c);
+    spaced();
+    pthread_cleanup_pop(0);
+    return 0;
+}
+
 static void run(const char *what, int at, int cancel, const char *pat, int flags, int kernel)
 {
     pthread_t t;
@@ -186,7 +217,7 @@ static void run(const char *what, int at, int cancel, const char *pat, int flags
     memset(seq, 0, sizeof seq);
     long heap = in_use();
     int fds = open_fds();
-    if (pthread_create(&t, 0, in_glob, kernel ? (void *)1 : 0) != 0) {
+    if (pthread_create(&t, 0, at < 0 ? in_records : in_glob, kernel ? (void *)1 : 0) != 0) {
         printf("%s: pthread_create failed\n", what);
         fflush(stdout);
         return;
@@ -203,6 +234,7 @@ int main(int argc, char **argv)
      * locale, a thread's own blocks) is in use before the lines below measure. */
     run("warm-up", NONE, 0, "x*/y*", 0, 0);
     run("returns", NONE, 0, "x*/y*", 0, 0);
+    run("records-exit", -1, 0, "", 0, 0);
     static const char *const action[] = { "exit", "cancel" };
     for (int a = 0; a < 2; a++) {
         char name[64];

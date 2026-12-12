@@ -406,7 +406,8 @@ fn a_dlopen_of_a_library_with_unwind_work_after_plain_exits() {
 /// `libgcc_s.so.1` loaded (the forced unwind through `glob`'s frames). libniji also leaves no
 /// descriptor open, and a later `glob` in a new thread leaves the heap as it found it. The heap
 /// blocks an exit leaves are not compared (`heap=` masked): the walk's own blocks stay
-/// allocated in both libraries (D-14.26).
+/// allocated in both libraries (D-14.26). The `records-exit` line (D-22.39): an old-style record
+/// a newer frame registered runs before the thread body's older cleanup buffer (`order=12`).
 #[test]
 fn a_thread_ends_inside_each_glob_call_out_as_in_the_reference() {
     if !have("gcc") {
@@ -430,7 +431,9 @@ fn a_thread_ends_inside_each_glob_call_out_as_in_the_reference() {
     for (name, flags) in [("plain", &[][..]), ("libgcc_s", &["-Wl,--no-as-needed", "-lgcc_s"][..])] {
         let (reference, niji) = build(&dir, &format!("glob-{name}"), "gcc", "glob_callout_exit.c", flags);
         let want = run(&reference, false, &args);
-        assert!(want.contains("opendir-exit: order=2 result=5") && want.contains("errfunc-cancel: order=2 result=-1"), "{name}: reference:\n{want}");
+        for line in ["opendir-exit: order=2 result=5", "errfunc-cancel: order=2 result=-1", "records-exit: order=12 result=5"] {
+            assert!(want.contains(line), "{name}: reference lacks {line:?}:\n{want}");
+        }
         let (status, got, stderr) = run_status(&niji, true, &args);
         assert!(status.success(), "{name} (libniji): status {status:?}\nstdout:\n{got}\nstderr:\n{stderr}");
         assert_eq!(masked(&got), masked(&want), "{name} (libniji)");
