@@ -2,6 +2,8 @@
 
 Branch `task/gate-long-tests`. The head is in the report (`handoff/reports/GATE-LONG-TESTS.json`). Decision: D-X.258.
 
+Continued in `handoff/GATE-LONG-TESTS-2.md` (review CR-GATE-LONG-TESTS-R1): the coverage test is now a self-test (19.5 s alone, not 164.7) and the form module is pinned to part 4; lines below about the coverage test are superseded.
+
 ## What changed
 
 | old test (CI pass 1 s / alone s) | now | split by |
