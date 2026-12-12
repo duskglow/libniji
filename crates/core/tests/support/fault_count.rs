@@ -148,6 +148,7 @@ fn resolve(m: &Mapped, roots: &[&Path]) -> Option<PathBuf> {
     }
     let mut todo: Vec<PathBuf> = roots.iter().map(|r| r.to_path_buf()).collect();
     while let Some(d) = todo.pop() {
+        // FS-ORDER: looks for one inode; every path that matches names the same file.
         for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
             let (path, Ok(s)) = (e.path(), e.metadata()) else { continue };
             if s.is_dir() {
