@@ -22,8 +22,8 @@
 //!   Rust source: `tools/hottext/regen.sh` compiles C probes and reads `page_faults.c`).
 //!
 //! The input list is proven on every build that stores: a build that missed the set runs a read watcher
-//! (`tools/so_reads.py`, unprivileged fanotify on every directory of the tree; beside a gate's tests the build runs in its
-//! own view of the tree, `tools/so_view.py`, so the watcher sees the build's processes only), and a set
+//! (`tools/so_reads.py`, unprivileged fanotify on every directory of the tree; beside a gate's tests the build runs
+//! in its own view of the tree, `tools/so_view.py`, so the watcher sees the build's processes only), and a set
 //! or trace is stored only when every tree file the build opened is in the key; otherwise the build says which files
 //! and stores nothing (`NIJI_SO_READS=strict`: a build error). So no entry is ever stored from a build that read an
 //! input the key does not take. A file the build looks for and does not find is not seen (an open that fails sends
@@ -879,7 +879,11 @@ pub(crate) fn watch_reads(root: &Path) {
     *g = None;
     match Reads::start(root) {
         Ok(r) => {
-            let seen = if std::env::var_os(VIEW_ENV).is_some() { "this build's own view of the tree (its processes only)" } else { "the tree (every process)" };
+            let seen = if std::env::var_os(VIEW_ENV).is_some() {
+                "this build's own view of the tree (its processes only)"
+            } else {
+                "the tree (every process)"
+            };
             println!("so: product cache: read watcher on {seen}");
             *g = Some(r)
         }

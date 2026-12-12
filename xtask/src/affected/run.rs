@@ -110,18 +110,9 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
         let built = products.then(|| {
             // `cargo xtask so` is `cargo run -p xtask -- so`: beside another step it would wait for the `target/debug`
             // build lock that `cargo test` holds while it compiles the tests. This process is that fresh xtask binary,
-            // so the products build runs it directly (`/proc/self/exe`: the image this process runs, even while cargo
-            // replaces `target/debug/xtask`).
-            // Beside other steps it runs in its own view of the tree (`tools/so_view.py`, D-X.191), so its read watcher
-            // sees the build's opens and not the tests'. `/proc/<pid>/exe`: this process's image, which so_view.py opens before it makes the view (inside it, the
-            // link is refused).
-            let mut cmd = Command::new(if overlap { "python3" } else { cargo.as_str() });
-            if overlap {
-                cmd.arg("-I").arg(root.join(crate::so_cache::VIEW_SCRIPT)).arg(root).arg("--").arg(format!("/proc/{}/exe", std::process::id())).arg("so");
-            } else {
-                cmd.args(["xtask", "so"]);
-            }
-            steps.push(RunStep::new("products (cargo xtask so)", cmd, None, false));
+            // so the products build runs it directly (`/proc/<pid>/exe`: the image this process runs, even while cargo
+            // replaces `target/debug/xtask`; [`products_command`]).
+            steps.push(RunStep::new("products (cargo xtask so)", products_command(root, &cargo, overlap), None, false));
             steps.len() - 1
         });
         if sel.xtask_tests {
@@ -296,6 +287,22 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
     }
     let _ = repo;
     if ok { Ok(()) } else { Err("a selected test or check failed".into()) }
+}
+
+/// The products step's command. Alone it is `cargo xtask so`. Beside other steps it runs in its own view of the tree
+/// (`tools/so_view.py`, D-X.191), so its read watcher sees the build's opens and not the tests', and runs this
+/// process's image directly: `/proc/<pid>/exe`, which so_view.py opens before it makes the view (inside the view's
+/// user namespace that link is refused).
+fn products_command(root: &Path, cargo: &str, overlap: bool) -> Command {
+    if !overlap {
+        let mut cmd = Command::new(cargo);
+        cmd.args(["xtask", "so"]);
+        return cmd;
+    }
+    let mut cmd = Command::new("python3");
+    cmd.arg("-I").arg(root.join(crate::so_cache::VIEW_SCRIPT)).arg(root).arg("--");
+    cmd.arg(format!("/proc/{}/exe", std::process::id())).arg("so");
+    cmd
 }
 
 /// GATE-BOUNDED-PARALLEL: the label of the xtask tests that run no products.
