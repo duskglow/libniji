@@ -71,7 +71,7 @@ Side effect seen: since LINES-2 changed `static_list` to a `vec!` with one entry
 - Jobs (mei, role s2): `xtask-check-registry-2-gate` (`affected --run`; nextest.toml is `FULL: the train's`, Unknown
   bounded set), `xtask-check-registry-2-plants`.
 
-## Done (run 3, XTASK-CHECK-REGISTRY-3, branch `task/xtask-check-registry-3`, head baca2c1f5 and its handoff commit)
+## Done (run 3, XTASK-CHECK-REGISTRY-3, branch `task/xtask-check-registry-3`, head e25d19cf5 and its handoff commit)
 
 - CI conflict (train merge_next: UNEXPECTED SHAPE on xtask/src/main.rs): origin/next (ea5e96fe9) merged. next had added
   `mod time_bounds;` and the static checks `health-sites` (CODE-HEALTH-RATCHET-4) and `time-bounds` to main.rs's hand
@@ -87,8 +87,11 @@ Side effect seen: since LINES-2 changed `static_list` to a `vec!` with one entry
 - Plants: handoff/XTASK-CHECK-REGISTRY-3-plants.txt, leg 1's four rerun plus `health-form` and `time-bounds-dup`
   (6 of 6 CAUGHT). Not caught by anything (on next either): an entry deleted from a module's list (or, before, from
   `static_list`). A central expected list would bring the shared line back; left for owe #534.
-- Jobs (keke, role n1): `xtask-check-registry-3-plants`, `xtask-check-registry-3-gate` (`affected --run`; the
-  selection is `FULL: the train's`, the bounded set).
+- next moved during the run (8229f8135): a second merge, the same resolution; next had added `mod gotdata;` to the
+  module block (no static check; build.rs collects the file). No check list change in that delta.
+- Jobs (keke, role n1), head e25d19cf5: `xtask-check-registry-3-gate-2` (`affected --run`; the selection is
+  `FULL: the train's`, the bounded set), `xtask-check-registry-3-plants-2`. Superseded (head baca2c1f5, before
+  the second merge, both green): `xtask-check-registry-3-gate`, `xtask-check-registry-3-plants`.
 
 ## Exact next step
 
