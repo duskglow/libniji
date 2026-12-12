@@ -407,30 +407,98 @@ def uapi_flags():
         return ["-isystem", d]
     return ["-isystem", "/usr/include/x86_64-linux-gnu", "-isystem", "/usr/include"] if os.path.isdir("/usr/include/linux") else []
 
-def splice(out, probed, ids, all_ids):
-    """The committed tables in `out` with the configurations `ids` replaced by this run's sets `probed`: the
-    configuration list becomes the committed ids plus `ids` in CONFIGS order, every other configuration of a
-    committed row kept as it is (hand-recorded rows included)."""
+def base_config(cfg, committed):
+    """The committed configuration that a new configuration `cfg` adds feature-test macros to: the same language and
+    the same flags without its -D options (`lfs`, -std=c17 -D_LARGEFILE_SOURCE: `c17`). None if there is none."""
+    want = [f for f in cfg[2].split() if not f.startswith("-D")]
+    return next((c[0] for c in committed if c[1] == cfg[1] and c[2].split() == want), None)
+
+
+def splice(out, probed, ids, all_configs, gap):
+    """The committed tables in `out` with the configurations `ids` replaced by this run's sets `probed`. The
+    configuration list becomes the committed ids plus `ids`, in `all_configs` order.
+
+    A cell this run did not probe (`gap(key, language)` gives the reason: a hand-recorded row, or a name or header
+    outside --names/--headers) is carried forward, never read as "not visible". A committed configuration keeps its
+    committed cell. A new configuration takes its base configuration's cell (`base_config`), since a feature-test
+    macro adds names. A run fails if it has no base. A header that failed to include in a configuration shows none
+    of its names there.
+
+    A new (header, name, kind) is added when every configuration of the result was probed, and also for the empty
+    unit and for include-error rows, which every run probes for every header. Any other new row is dropped: its other
+    configurations were never probed (candidate drift).
+    Returns (sets, ids, carried {key: (reason, [ids])}, bases {new id: base id}, dropped rows)."""
     with open(os.path.join(out, "ftm-configs.tsv")) as f:
-        old_ids = [line.split("\t")[0] for line in f.read().splitlines()[1:] if line]
-    new_ids = [i for i in all_ids if i in old_ids or i in ids]
-    sets = {}
+        committed = [tuple(line.split("\t")) for line in f.read().splitlines()[1:] if line]
+    old_ids = [c[0] for c in committed]
+    new_ids = [c[0] for c in all_configs if c[0] in old_ids or c[0] in ids]
+    lang = {c[0]: c[1] for c in all_configs}
+    bases = {c[0]: base_config(c, committed) for c in all_configs if c[0] in ids and c[0] not in old_ids}
+    failed = {(key[0], i) for key, cs in probed.items() if key[2] == "include-error" for i in cs}
+    sets, carried, unbased = {}, {}, []
     with open(os.path.join(out, "visibility.tsv")) as f:
         for line in f.read().splitlines()[1:]:
             h, n, k, cs = line.split("\t")
+            key = (h, n, k)
             if cs == "*":
                 got = set(old_ids)
             elif cs.startswith("!"):
                 got = set(old_ids) - set(cs[1:].split(","))
             else:
                 got = set(cs.split(","))
-            sets[(h, n, k)] = got - set(ids)
-    # A splice adds configurations, not candidates: a (header, name, kind) the committed table lacks was never probed
-    # in its other configurations, so only the empty unit's rows (the probed configurations' own macros) are new.
+            cells = got - set(ids)
+            for i in ids:
+                reason = gap(key, lang[i])
+                if reason is None:
+                    if i in probed.get(key, ()):
+                        cells.add(i)
+                    continue
+                if (h, i) in failed:
+                    continue
+                src = i if i in old_ids else bases[i]
+                if src is None:
+                    unbased.append(f"{h} {n} {k} in {i}")
+                    continue
+                if src in got:
+                    cells.add(i)
+                carried.setdefault(key, (reason, []))[1].append(i)
+            sets[key] = cells
+    if unbased:
+        raise SystemExit(f"splice: {len(unbased)} committed cells not probed in a new configuration that has no base "
+                         f"configuration to carry them from; first: {unbased[:10]}")
+    whole = set(ids) >= set(new_ids)
+    dropped = 0
     for key, cs in probed.items():
-        if key in sets or key[0] == "-":
-            sets[key] = sets.get(key, set()) | cs
-    return sets, new_ids
+        if key in sets:
+            continue
+        if whole or key[0] == "-" or key[2] == "include-error":
+            sets[key] = set(cs)
+        else:
+            dropped += 1
+    return sets, new_ids, carried, bases, dropped
+
+
+def write_tables(out, configs, sets):
+    """Write ftm-configs.tsv (`configs`) and visibility.tsv (`sets`: {(header, name, kind): configuration ids}) to
+    `out`, each row's configurations in the shortest form. Returns the number of rows."""
+    ids = [c[0] for c in configs]
+    rows = []
+    for (h, n, k), cs in sets.items():
+        if cs:
+            listed = ",".join(i for i in ids if i in cs)
+            rest = "!" + ",".join(i for i in ids if i not in cs)
+            rows.append((h, n, k, "*" if len(cs) == len(ids) else min(listed, rest, key=len)))
+    rows.sort(key=lambda r: (r[0] != "-", r[0], r[1], KINDS.index(r[2])))
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "ftm-configs.tsv"), "w", newline="\n") as f:
+        f.write("id\tlanguage\tflags\tprobes\n")
+        for c in configs:
+            f.write("\t".join(c) + "\n")
+    with open(os.path.join(out, "visibility.tsv"), "w", newline="\n") as f:
+        f.write("header\tname\tkind\tconfigs\n")
+        for r in rows:
+            f.write("\t".join(r) + "\n")
+    return len(rows)
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -448,7 +516,6 @@ def main():
         ap.error("--splice needs --configs")
     global CONFIGS
     ALL_CONFIGS = list(CONFIGS)
-    all_ids = [c[0] for c in CONFIGS]
     if args.raw_cxx:
         LANG_FLAGS["c++"].append("-nostdinc++")
     if args.configs:
@@ -462,6 +529,7 @@ def main():
         BASE.extend(["-nostdinc", "-isystem", os.path.abspath(args.include), "-isystem", gccinc, *uapi_flags()])
     headers = args.headers.split(",") if args.headers else public_headers()
     names, tags = candidates()
+    all_names, all_tags = names, tags
     if args.names:
         # A name's rows depend on that name's units only, so probing a subset gives exactly the full run's rows
         # for those names (rows to splice into the committed table).
@@ -491,27 +559,38 @@ def main():
         if cs:
             sets[(h, n, k)] = cs
     if args.splice:
-        sets, ids = splice(args.out, sets, ids, all_ids)
+        scope = {lang: (set(per_lang[lang][0]), set(per_lang[lang][1]), set(kw[lang])) for lang in langs}
+        probed_headers = set(headers)
+        everything = (set(public_headers()), set(all_names), set(all_tags), set())
+
+        def covers(key, hs, ns, ts, kws):
+            h, n, k = key
+            if h != "-" and h not in hs:
+                return False
+            if k == "include-error":
+                return h != "-"
+            if k == "macro":
+                return n in ns or n in kws
+            return n in (ts if k in ("struct", "union", "enum") else ns)
+
+        def gap(key, lang):
+            if covers(key, probed_headers, *scope[lang]):
+                return None
+            return "outside --names/--headers" if covers(key, *everything) else "not a candidate"
+
+        sets, ids, carried, bases, dropped = splice(args.out, sets, ids, ALL_CONFIGS, gap)
         CONFIGS = [c for i in ids for c in ALL_CONFIGS if c[0] == i]
-    rows = []
-    for (h, n, k), cs in sets.items():
-        if cs:
-            listed = ",".join(i for i in ids if i in cs)
-            rest = "!" + ",".join(i for i in ids if i not in cs)
-            rows.append((h, n, k, "*" if len(cs) == len(ids) else min(listed, rest, key=len)))
-    rows.sort(key=lambda r: (r[0] != "-", r[0], r[1], KINDS.index(r[2])))
-    os.makedirs(args.out, exist_ok=True)
-    with open(os.path.join(args.out, "ftm-configs.tsv"), "w", newline="\n") as f:
-        f.write("id\tlanguage\tflags\tprobes\n")
-        for c in CONFIGS:
-            f.write("\t".join(c) + "\n")
-    with open(os.path.join(args.out, "visibility.tsv"), "w", newline="\n") as f:
-        f.write("header\tname\tkind\tconfigs\n")
-        for r in rows:
-            f.write("\t".join(r) + "\n")
+        # The cells no probe measured, so the gap is visible in the run's output and its provenance note.
+        listed = sorted(k for k, (reason, _) in carried.items() if reason == "not a candidate")
+        print(f"splice: new configurations from {bases or '-'}; {len(carried)} committed rows carried forward unprobed, "
+              f"{len(listed)} of them not a candidate (listed); {dropped} new rows not added (other configurations "
+              f"not probed)", file=sys.stderr)
+        for key in listed:
+            print(f"splice: carried, not a candidate: {' '.join(key)} in {','.join(carried[key][1])}", file=sys.stderr)
+    rows = write_tables(args.out, CONFIGS, sets)
     excluded = {lang: len(kw[lang]) for lang in langs}
     print(f"headers {len(headers)}  configurations {len(CONFIGS)}  candidates {len(names)} names + {len(tags)} tags"
-          f"  keywords excluded {excluded}  rows {len(rows)}")
+          f"  keywords excluded {excluded}  rows {rows}")
 
 
 if __name__ == "__main__":
