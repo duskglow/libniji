@@ -7,6 +7,8 @@
 
 use core::cmp::Ordering;
 
+pub mod scan;
+
 /// A code unit: a byte or a wide character. `ZERO` is the terminator value.
 pub trait Unit: Copy + Eq + Ord + 'static {
     /// The terminator (0).
@@ -65,10 +67,10 @@ impl Unit for u8 {
         niji_mem::fill_u8(dst, v);
     }
     fn compare_units(a: &[u8], b: &[u8]) -> Ordering {
-        niji_mem::compare_u8(a, b)
+        scan::compare_u8(a, b)
     }
     fn find_unit(s: &[u8], x: u8) -> Option<usize> {
-        niji_mem::find_u8(s, x)
+        scan::find_u8(s, x)
     }
 }
 
@@ -103,7 +105,7 @@ impl Unit for i32 {
         niji_mem::fill_i32(dst, v);
     }
     fn compare_units(a: &[i32], b: &[i32]) -> Ordering {
-        niji_mem::compare_i32(a, b)
+        scan::compare_i32(a, b)
     }
 }
 
