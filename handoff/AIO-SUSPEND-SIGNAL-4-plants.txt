@@ -3,3 +3,6 @@
 # handler (-1 EAGAIN after the timeout). The summary shows only the panic ("lines that differ", count);
 # the line itself is on the test's stderr.
 timed-restart | crates/boundary/src/aio.rs | lit:Err(Errno::ETIMEDOUT) => Err(Errno::EAGAIN), ==> Err(Errno::ETIMEDOUT) => Err(Errno::EAGAIN), Err(Errno::EINTR) => Ok(false), | cargo xtask affected --only niji::aio_products --run | msg:lines that differ from the reference \(io_uring\)
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# timed-restart: CAUGHT, caught by no test the log names
+# aio-suspend-signal-4-plants-2 on f11eeb455: baseline ok; one line differed (io_uring). plants-1 (WARN-NO-MSG: msg named stderr text) superseded.

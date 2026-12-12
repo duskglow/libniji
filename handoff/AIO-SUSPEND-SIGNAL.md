@@ -24,12 +24,14 @@ merged here, the train merges). Role keke:~/w/n1. Decision: D-11.13 (rewritten i
 
 - `aio-suspend-signal-4-gate-1` on 1be5b2260 (code of the final head; later commits are handoff/ only):
   direct tier (niji::aio_products, static, clippy) ok.
-- `aio-suspend-signal-4-plants-2`: timed-restart (the timed wait restarted after a handler) RESULT_PLANTS.
+- `aio-suspend-signal-4-plants-2`: timed-restart (the timed wait restarted after a handler) CAUGHT
+  on f11eeb455 (one line differs, io_uring), baseline ok.
   plants-1 (superseded): WARN-NO-MSG, rc 1 with one differing line on io_uring; its `msg:` named the
   per-line text, which is on the test's stderr and not in the plants log.
-- `aio-suspend-signal-4-repeat-idle` (`affected --run --repeat 20 --only niji::aio_products`, load 1-11 of
-  60 threads): RESULT_IDLE.
-- `aio-suspend-signal-4-repeat-loaded` (the same with 64 spinners; load logged each minute): RESULT_LOADED.
+- `aio-suspend-signal-4-repeat-idle` on 1be5b2260 (`affected --run --repeat 20 --only niji::aio_products`,
+  load 1-11 of 60 threads): 20 of 20 passed.
+- `aio-suspend-signal-4-repeat-loaded` on f11eeb455 (the same, 64 spinners added): 20 of 20 passed;
+  1-minute load 59.5 at the first run, 67-82 during the runs (15-minute load up to about 69), 60 threads.
 
 ## Open / not done (not this leg: the ruling said nothing else)
 
