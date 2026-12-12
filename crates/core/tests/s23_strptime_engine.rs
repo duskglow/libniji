@@ -364,7 +364,7 @@ fn s23_7_c_1_locale_items() {
         assert_eq!(t.month(&lctime::ABALTMON, m), t.month(&lctime::ABMON, m));
     }
     assert_eq!((t.month(&lctime::ABMON, 0), t.month(&lctime::MON, 12)), (Some(&b"Jan"[..]), None));
-    assert_eq!((t.string(lctime::AM), t.string(lctime::PM)), (&b"AM"[..], &b"PM"[..]));
+    assert_eq!((t.string(lctime::AM_STR), t.string(lctime::PM_STR)), (&b"AM"[..], &b"PM"[..]));
     assert_eq!(t.format(lctime::D_FMT, Some(lctime::ERA_D_FMT)), b"%m/%d/%y");
     assert_eq!(t.format(lctime::T_FMT, None), b"%H:%M:%S");
     assert_eq!(t.format(lctime::T_FMT_AMPM, Some(lctime::ERA_T_FMT)), b"%I:%M:%S %p");

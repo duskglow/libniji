@@ -363,7 +363,7 @@ impl<E: Env> Scan<'_, E> {
             b'a' | b'A' => set(&mut o.wday, self.day_name(pos)?, 0),
             b'b' | b'B' | b'h' => set(&mut o.mon, self.month_name(pos)?, 0),
             b'p' => {
-                let (am, pm) = (self.time.string(lctime::AM), self.time.string(lctime::PM));
+                let (am, pm) = (self.time.string(lctime::AM_STR), self.time.string(lctime::PM_STR));
                 if let Some((v, p)) = self.longest(pos, [(0, am), (1, pm)]) {
                     acc.pm = Some(v == 1);
                     Some(p)

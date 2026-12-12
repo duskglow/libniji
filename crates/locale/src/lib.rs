@@ -17,6 +17,23 @@
 //! The files this crate writes are read by `niji::locale` (the C library's reader), which the
 //! tests use as the oracle. File access goes through [`Files`], so the library runs the same in
 //! the shipped program and in tests.
+//!
+//! This crate gives its dependents (`niji-boundary`'s `localedef`) no read of a category file by
+//! item number (D-7.26; the tests' reader is `tests/items`). From a dependent, neither compiles:
+//!
+//! ```compile_fail,E0432
+//! use niji_locale::items::Items;
+//! ```
+//!
+//! ```compile_fail,E0624
+//! fn f(c: &niji::locale::file::Category) -> &'static [u8] { c.item(14) }
+//! ```
+//!
+//! The same file is open to identity checks (so the blocks above fail for the route, not a typo):
+//!
+//! ```
+//! fn f(c: &niji::locale::file::Category) -> usize { c.bytes().len() }
+//! ```
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))] // S8: fallible allocation only
@@ -26,7 +43,6 @@ extern crate alloc;
 pub mod archive;
 pub mod build;
 pub mod cats;
-pub mod items;
 pub mod charset;
 pub mod cmds;
 pub mod collate;

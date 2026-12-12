@@ -1,5 +1,5 @@
 //! Typed locale item keys: outside the locale module, an item is read only through a [`Key`]
-//! (D-7.10). A key is one of the named items below or the `nl_item` a C interface was given
+//! (D-7.26). A key is one of the named items below or the `nl_item` a C interface was given
 //! ([`Key::nl_item`]); only this module turns one into a category and an index, so a read by
 //! category and index number (`Locale::item`, `Tab::get`, `Category::item`) does not compile
 //! anywhere else. A fact a hot path needs is a field of the record ([`super::facts`]), not a
@@ -38,6 +38,16 @@
 //! let _ = v.entry(1, 0);
 //! ```
 //!
+//! An `LC_TIME` key is made only here, and the one-category read takes no other category's key:
+//!
+//! ```compile_fail,E0423
+//! let _ = niji::locale::Locale::C.langinfo_string_in(niji::locale::key::TimeKey(40));
+//! ```
+//!
+//! ```compile_fail,E0308
+//! let _ = niji::locale::Locale::C.langinfo_string_in(niji::locale::key::RADIXCHAR);
+//! ```
+//!
 //! The same reads through a key compile (so the blocks above fail for the route, not a typo):
 //!
 //! ```
@@ -46,6 +56,7 @@
 //! assert_eq!(Locale::C.langinfo(key::Key::nl_item(0x10000)), Item::Bytes(b".\0"));
 //! let v = LocaleView::new(Locale::C, 1, &|_, _| None).unwrap();
 //! assert_eq!(v.entry(key::RADIXCHAR), Some(Item::Bytes(b".\0")));
+//! assert_eq!(Locale::C.langinfo_string_in(key::D_T_FMT), b"%a %b %e %H:%M:%S %Y");
 //! ```
 
 use super::file::Cat;
@@ -80,12 +91,6 @@ impl Key {
         self.0 >> 16
     }
 
-    /// Whether this key is an item of `cat`.
-    #[inline]
-    pub(super) fn is_in(self, cat: Cat) -> bool {
-        u32::try_from(cat.number()).is_ok_and(|n| n == self.number())
-    }
-
     /// The item index within the category.
     #[inline]
     pub(super) fn index(self) -> usize {
@@ -97,6 +102,38 @@ impl Key {
     pub(super) fn cat(self) -> Option<Cat> {
         Cat::from_number(i32::try_from(self.number()).ok()?)
     }
+}
+
+/// An `LC_TIME` item: its category is the type, so the strftime/strptime view reads it with no
+/// category check ([`super::Locale::langinfo_in`]). Made only by this module (the named keys).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimeKey(usize);
+
+impl TimeKey {
+    /// The item index within `LC_TIME`.
+    #[inline]
+    pub(super) const fn index(self) -> usize {
+        self.0
+    }
+}
+
+impl From<TimeKey> for Key {
+    #[allow(clippy::as_conversions)] // the named `LC_TIME` indices are below 0xffff
+    fn from(k: TimeKey) -> Key {
+        Key::of(TIME, k.0 as u32)
+    }
+}
+
+/// `N` consecutive `LC_TIME` items from `first`.
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // a const fn: `i < N`, and `first + i` is a few hundred at most
+const fn time_run<const N: usize>(first: usize) -> [TimeKey; N] {
+    let mut out = [TimeKey(0); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = TimeKey(first + i);
+        i += 1;
+    }
+    out
 }
 
 /// `n` consecutive items of category number `number` from `first`.
@@ -124,43 +161,43 @@ pub const THOUSEP: Key = Key::of(NUMERIC, 1);
 pub const GROUPING: Key = Key::of(NUMERIC, 2);
 
 /// `LC_TIME`'s `ABDAY_1`..`ABDAY_7` (Sunday first).
-pub const ABDAY: [Key; 7] = run(TIME, 0);
+pub const ABDAY: [TimeKey; 7] = time_run(0);
 /// `DAY_1`..`DAY_7`.
-pub const DAY: [Key; 7] = run(TIME, 7);
+pub const DAY: [TimeKey; 7] = time_run(7);
 /// `ABMON_1`..`ABMON_12`.
-pub const ABMON: [Key; 12] = run(TIME, 14);
+pub const ABMON: [TimeKey; 12] = time_run(14);
 /// `MON_1`..`MON_12`.
-pub const MON: [Key; 12] = run(TIME, 26);
+pub const MON: [TimeKey; 12] = time_run(26);
 /// `AM_STR`.
-pub const AM_STR: Key = Key::of(TIME, 38);
+pub const AM_STR: TimeKey = TimeKey(38);
 /// `PM_STR`.
-pub const PM_STR: Key = Key::of(TIME, 39);
+pub const PM_STR: TimeKey = TimeKey(39);
 /// `D_T_FMT`.
-pub const D_T_FMT: Key = Key::of(TIME, 40);
+pub const D_T_FMT: TimeKey = TimeKey(40);
 /// `D_FMT`.
-pub const D_FMT: Key = Key::of(TIME, 41);
+pub const D_FMT: TimeKey = TimeKey(41);
 /// `T_FMT`.
-pub const T_FMT: Key = Key::of(TIME, 42);
+pub const T_FMT: TimeKey = TimeKey(42);
 /// `T_FMT_AMPM`.
-pub const T_FMT_AMPM: Key = Key::of(TIME, 43);
+pub const T_FMT_AMPM: TimeKey = TimeKey(43);
 /// `ERA`: the era entries, NUL-separated.
-pub const ERA: Key = Key::of(TIME, 44);
+pub const ERA: TimeKey = TimeKey(44);
 /// `ERA_D_FMT`.
-pub const ERA_D_FMT: Key = Key::of(TIME, 46);
+pub const ERA_D_FMT: TimeKey = TimeKey(46);
 /// `ALT_DIGITS`: the alternative digit symbols, NUL-separated.
-pub const ALT_DIGITS: Key = Key::of(TIME, 47);
+pub const ALT_DIGITS: TimeKey = TimeKey(47);
 /// `ERA_D_T_FMT`.
-pub const ERA_D_T_FMT: Key = Key::of(TIME, 48);
+pub const ERA_D_T_FMT: TimeKey = TimeKey(48);
 /// `ERA_T_FMT`.
-pub const ERA_T_FMT: Key = Key::of(TIME, 49);
+pub const ERA_T_FMT: TimeKey = TimeKey(49);
 /// `_NL_TIME_ERA_NUM_ENTRIES`: the number of era entries (a word).
-pub const ERA_NUM_ENTRIES: Key = Key::of(TIME, 50);
+pub const ERA_NUM_ENTRIES: TimeKey = TimeKey(50);
 /// `_NL_TIME_CODESET`: the encoding of the category's strings.
-pub const TIME_CODESET: Key = Key::of(TIME, 110);
+pub const TIME_CODESET: TimeKey = TimeKey(110);
 /// `ALTMON_1`..`ALTMON_12` (nominative month names).
-pub const ALTMON: [Key; 12] = run(TIME, 111);
+pub const ALTMON: [TimeKey; 12] = time_run(111);
 /// `_NL_ABALTMON_1`..`_NL_ABALTMON_12`.
-pub const ABALTMON: [Key; 12] = run(TIME, 135);
+pub const ABALTMON: [TimeKey; 12] = time_run(135);
 
 /// `INT_CURR_SYMBOL` (`LC_MONETARY`).
 pub const INT_CURR_SYMBOL: Key = Key::of(MONETARY, 0);
@@ -217,7 +254,8 @@ mod tests {
         assert_eq!(Key::nl_item(0x4_ffff).locale_name(), Some(Cat::Monetary));
         assert_eq!(Key::nl_item(0x6_ffff).locale_name(), None);
         assert_eq!(Key::nl_item(0x4_fffe).locale_name(), None);
-        assert_eq!((ABMON[11].cat(), ABMON[11].index()), (Some(Cat::Time), 25));
+        let abmon12 = Key::from(ABMON[11]);
+        assert_eq!((abmon12.cat(), abmon12.index(), ABMON[11].index()), (Some(Cat::Time), 25, 25));
         assert_eq!(LCONV_CHARS.map(Key::index), [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21]);
     }
 }

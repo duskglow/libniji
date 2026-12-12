@@ -15,14 +15,13 @@
 //! numbers 0 to 99; an empty string means the number has none.
 #![allow(clippy::arithmetic_side_effects)] // era years: i64 offsets and years from short decimal fields, saturating where they meet
 
-use crate::locale::file::Cat;
-use crate::locale::key::Key;
+use crate::locale::key::TimeKey;
 use crate::locale::{Item, Locale};
 use crate::text::{self, Encoding};
 
 pub use crate::locale::key::{
-    ABALTMON, ABDAY, ABMON, ALTMON, ALT_DIGITS, AM_STR as AM, DAY, D_FMT, D_T_FMT, ERA, ERA_D_FMT, ERA_D_T_FMT,
-    ERA_NUM_ENTRIES as ERA_NUM, ERA_T_FMT, MON, PM_STR as PM, TIME_CODESET as CODESET, T_FMT, T_FMT_AMPM,
+    ABALTMON, ABDAY, ABMON, ALTMON, ALT_DIGITS, AM_STR, DAY, D_FMT, D_T_FMT, ERA, ERA_D_FMT, ERA_D_T_FMT,
+    ERA_NUM_ENTRIES, ERA_T_FMT, MON, PM_STR, TIME_CODESET, T_FMT, T_FMT_AMPM,
 };
 
 /// `T_FMT_AMPM` when the locale has none (POSIX: `%r` is `%I:%M:%S %p` in the POSIX locale).
@@ -158,20 +157,20 @@ impl<'l> Time<'l> {
     }
 
     /// Item `k` as a string, without its terminator.
-    pub fn string(&self, k: Key) -> &'static [u8] {
-        self.loc.langinfo_string_in(Cat::Time, k)
+    pub fn string(&self, k: TimeKey) -> &'static [u8] {
+        self.loc.langinfo_string_in(k)
     }
 
     /// Item `k`'s whole data (string arrays).
-    fn data(&self, k: Key) -> &'static [u8] {
-        match self.loc.langinfo_in(Cat::Time, k) {
+    fn data(&self, k: TimeKey) -> &'static [u8] {
+        match self.loc.langinfo_in(k) {
             Item::Bytes(b) => b,
             Item::Word(_) => b"",
         }
     }
 
     /// Item `k` of `items`, `None` outside.
-    fn nth(&self, items: &[Key], k: i64) -> Option<&'static [u8]> {
+    fn nth(&self, items: &[TimeKey], k: i64) -> Option<&'static [u8]> {
         Some(self.string(*items.get(usize::try_from(k).ok()?)?))
     }
 
@@ -186,13 +185,13 @@ impl<'l> Time<'l> {
     }
 
     /// Month `m`'s (0 = January) name from the 12 items `names`.
-    pub fn month(&self, names: &[Key; 12], m: i64) -> Option<&'static [u8]> {
+    pub fn month(&self, names: &[TimeKey; 12], m: i64) -> Option<&'static [u8]> {
         self.nth(names, m)
     }
 
     /// The format of a composite conversion: the era form when `era` and the locale has one,
     /// else the plain one (`T_FMT_AMPM` falls back to [`DEFAULT_AMPM`]).
-    pub fn format(&self, plain: Key, era: Option<Key>) -> &'static [u8] {
+    pub fn format(&self, plain: TimeKey, era: Option<TimeKey>) -> &'static [u8] {
         if let Some(f) = era.map(|e| self.string(e)).filter(|f| !f.is_empty()) {
             return f;
         }
@@ -203,7 +202,7 @@ impl<'l> Time<'l> {
     }
 
     /// The NUL-terminated strings of array item `i`, at most `n` of them.
-    fn strings(&self, k: Key, n: usize) -> impl Iterator<Item = &'static [u8]> + 'static {
+    fn strings(&self, k: TimeKey, n: usize) -> impl Iterator<Item = &'static [u8]> + 'static {
         let d = self.data(k);
         // A trailing terminator ends the last string; it does not start another.
         let d = d.strip_suffix(b"\0").unwrap_or(d);
@@ -212,7 +211,7 @@ impl<'l> Time<'l> {
 
     /// The era entries, in the locale's order (malformed entries skipped).
     pub fn eras(&self) -> impl Iterator<Item = Era> + 'static {
-        let n = match self.loc.langinfo_in(Cat::Time, ERA_NUM) {
+        let n = match self.loc.langinfo_in(ERA_NUM_ENTRIES) {
             Item::Word(n) => usize::try_from(n).unwrap_or(0),
             Item::Bytes(_) => 0,
         };
@@ -243,7 +242,7 @@ impl<'l> Time<'l> {
     /// The encoding of the category's strings (`_NL_TIME_CODESET`): `None` when it is not a
     /// built-in one, and the caller uses `LC_CTYPE`'s.
     pub fn encoding(&self) -> Option<Encoding> {
-        text::builtin_charset(self.string(CODESET))
+        text::builtin_charset(self.string(TIME_CODESET))
     }
 }
 

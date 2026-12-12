@@ -1,12 +1,12 @@
-//! A compiled category file's items by number, read from its bytes (Appendix D.1): how the
-//! tests compare `localedef`'s output with the reference's, item by item. The C library itself
-//! reads items only through typed keys (`niji::locale::key`, D-7.26), so this reader lives with
-//! the tool that writes the format.
+//! Test support (prog.rs, reference.rs): a compiled category file's items by number, read from
+//! its bytes (Appendix D.1), to compare `localedef`'s output with the reference's item by item.
+//! Test code only: the library reads items through typed keys (`niji::locale::key`, D-7.26).
+#![allow(dead_code)] // each test target that includes this module uses a part of it
 
 use niji::locale::file::Category;
 
 /// Item access by number on a compiled category file.
-pub trait Items {
+pub(crate) trait Items {
     /// The data of item `i` (empty if there is no such item).
     fn item(&self, i: usize) -> &'static [u8];
     /// Item `i` as a `u32` word (0 if it is shorter).
