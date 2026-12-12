@@ -684,3 +684,12 @@ text = '^SUMMARY units=N COMPILE=(83|87)$'
 serial = '^2026-12-12\.2$'
 reason = "HEADERS-LARGEFILE-SOURCE-2 (08fc9595e) added two header configurations to the matrix, lfs (-std=c17 -D_LARGEFILE_SOURCE) and lfs64strict (-std=c17 -D_LARGEFILE64_SOURCE), at -O0 and -O2: 4 more configurations, units 20086 -> 21054, bad=0. Each configuration has the one standing COMPILE row 'sys/vm86.h COMPILE stock=fail niji=ok', so COMPILE goes 83 -> 87 with no new kind of row"
 ref = "RELEASE-SNAPSHOT-1212B"
+
+[[allow]]
+id = "A-77"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((624584|602032) bytes\); debug files installed: 26$'
+serial = '^2026-12-12\.2$'
+reason = "the loader's debug file 624584 -> 602032 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (6 files in crates/ld and 11 in crates/rt, which is linked into ld.so; LDSO-NO-TAIL-ZERO among the changes), so its debug file changes size, as A-17/A-21/A-40/A-71"
+ref = "RELEASE-SNAPSHOT-1212B"
