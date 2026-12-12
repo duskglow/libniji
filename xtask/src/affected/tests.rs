@@ -214,7 +214,8 @@ fn ready_steps_start_longest_recorded_chain_first() {
     let root = std::env::temp_dir().join(format!("xtask-order-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("target")).unwrap();
-    fs::write(root.join("target").join(STEP_TIMES), "1.0\tshort\n50.0\tlong\n20.0\tmid\n").unwrap();
+    // `long`'s recorded time is one no run of it can measure, so the rewritten file shows whether this run's replaced it.
+    fs::write(root.join("target").join(STEP_TIMES), "1.0\tshort\n1000000000.0\tlong\n20.0\tmid\n").unwrap();
     let log = root.join("target").join("affected.log");
     // With two slots `short` gets one only when `long` or `mid` has ended: both have started by then.
     let short = sh_step("short", "[ -f long.started ] && [ -f mid.started ] || exit 7");
@@ -224,7 +225,7 @@ fn ready_steps_start_longest_recorded_chain_first() {
     assert!(got.iter().all(|(_, o, _)| *o == Outcome::Ok), "{got:?} {}", fs::read_to_string(&log).unwrap_or_default());
     let times = parse_step_times(&fs::read_to_string(root.join("target").join(STEP_TIMES)).unwrap());
     assert_eq!(times.keys().map(String::as_str).collect::<Vec<_>>(), ["long", "mid", "short"]);
-    assert!(times["long"] < 50.0, "the run's own time replaces the recorded one: {times:?}");
+    assert_ne!(times["long"], 1e9, "the run's own time replaces the recorded one: {times:?}");
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -247,13 +248,44 @@ fn the_order_comes_from_the_recorded_chains_and_the_commands_from_their_needs() 
     assert_eq!(parse_step_times(&step_times_text(&times)), times);
     assert_eq!(step_time_key("conformance (167 programs)"), step_time_key("conformance (53 programs)"));
     assert_eq!(step_time_key("test -p niji-math (native)"), "test -p niji-math (native)");
-    for (c, need) in [("fuzz-check", CmdNeed::Nothing), ("tables --check", CmdNeed::Nothing), ("math-gen --check", CmdNeed::Nothing), ("kernel-index --check", CmdNeed::Nothing), ("remez --check a.fit b.fit", CmdNeed::Nothing), ("static", CmdNeed::Products), ("so", CmdNeed::Tail), ("math-gen", CmdNeed::Tail), ("website", CmdNeed::Tail), ("symgap", CmdNeed::Tail), (LAYOUT_CHECK, CmdNeed::Tail), ("static --x", CmdNeed::Tail)] {
+    for (c, need) in [("fuzz-check", CmdNeed::Nothing), ("tables --check", CmdNeed::Nothing), ("math-gen --check", CmdNeed::Nothing), ("kernel-index --check", CmdNeed::Nothing), ("remez --check a.fit b.fit", CmdNeed::Nothing), ("static", CmdNeed::Products), ("so", CmdNeed::Builds), ("so --x", CmdNeed::Tail), ("math-gen", CmdNeed::Tail), ("website", CmdNeed::Tail), ("symgap", CmdNeed::Tail), (LAYOUT_CHECK, CmdNeed::Tail), ("static --x", CmdNeed::Tail)] {
         assert_eq!(cmd_need(c), need, "{c}");
     }
     let log = "== a\nout-a\n== conformance (2 programs)\nconformance: FAIL x (status 1)\n== b\nout-b\n";
     assert_eq!(step_text(log, "conformance (2 programs)"), "conformance: FAIL x (status 1)\n");
     assert_eq!(step_text(log, "b"), "out-b\n");
     assert_eq!(step_text(log, "none"), "");
+}
+
+// D-X.257: a step that reads the products starts after every step that writes them, whichever step that is: a
+// selection of `so` and `static` alone builds the products in the products step (`so` gets no second step) and runs
+// `static` after it; with a command in the serial tail (which may write them) `static` runs there, in its order.
+#[test]
+fn a_step_that_reads_the_products_waits_for_every_step_that_writes_them() {
+    // Trace: no spec clause (gate tooling; D-X.257).
+    let label = |s: &RunStep<'_>| s.label.clone();
+    let sel = Selection { xtask_cmds: BTreeSet::from(["so".to_string(), "static".to_string()]), ..Selection::default() };
+    assert!(!needs_products(repo(), &sel) && builds_products(&root(), repo(), &sel, false), "`so` alone builds the products: {sel:?}");
+    let mut steps = vec![products_step("cargo", true)];
+    let (cmds, tail) = command_steps(&sel.xtask_cmds, "cargo", true);
+    steps.extend(cmds);
+    let mut conf = sh_step("conformance (1 programs)", "true");
+    conf.products = ProductsUse::Reads;
+    steps.push(conf);
+    steps.push(sh_step("beside", "true"));
+    let mut second = sh_step("second writer", "true");
+    second.products = ProductsUse::Writes;
+    steps.push(second);
+    wire_products(&mut steps);
+    assert!(tail.is_empty(), "{tail:?}");
+    assert_eq!(steps.iter().map(label).collect::<Vec<_>>(), ["products (cargo xtask so)", "cargo xtask static", "conformance (1 programs)", "beside", "second writer"]);
+    let after: Vec<Vec<usize>> = steps.iter().map(|s| s.after.clone()).collect();
+    assert_eq!(after, [vec![], vec![0, 4], vec![0, 4], vec![], vec![0]], "readers after every writer, writers in turn");
+    // A tail command may write the products: `static` joins the tail, after `layout-check` as before.
+    let sel = BTreeSet::from(["so".to_string(), "static".to_string(), LAYOUT_CHECK.to_string(), "fuzz-check".to_string()]);
+    let (cmds, tail) = command_steps(&sel, "cargo", true);
+    assert_eq!(cmds.iter().map(|s| (label(s), s.products)).collect::<Vec<_>>(), [("cargo xtask fuzz-check".to_string(), ProductsUse::None)]);
+    assert_eq!(tail, [LAYOUT_CHECK, "static"]);
 }
 
 // AFFECTED-LAYOUT-ROWS-2: two steps that run test-group binaries never run at once (a nextest group orders its
@@ -396,12 +428,12 @@ fn xtask_steps_after_the_products_build_say_the_products_are_built() {
     let built = crate::nextest::PRODUCTS_BUILT;
     let var = |s: &RunStep<'_>| s.cmd.get_envs().find(|(k, _)| *k == built.0).map(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()));
     let args = ["test".to_string(), "-p".to_string(), "xtask".to_string()];
-    let after = xtask_test_step("cargo", "after", &args, Some(3));
+    let after = xtask_test_step("cargo", "after", &args, true);
     assert_eq!(var(&after), Some(Some(built.1.to_string())), "the step after the products build");
-    assert_eq!((after.after.as_slice(), after.tests, after.krate.as_deref()), (&[3][..], true, Some("xtask")));
-    let beside = xtask_test_step("cargo", "beside", &args, None);
+    assert_eq!((after.products, after.tests, after.krate.as_deref()), (ProductsUse::Reads, true, Some("xtask")));
+    let beside = xtask_test_step("cargo", "beside", &args, false);
     assert_eq!(var(&beside), Some(None), "a step beside the products build: removed");
-    assert!(beside.after.is_empty());
+    assert_eq!(beside.products, ProductsUse::None);
 }
 
 // The memory room is the smallest `memory.max` on the cgroup's path (`max` is no limit); side by side needs

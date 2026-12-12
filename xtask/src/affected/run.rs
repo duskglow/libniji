@@ -107,32 +107,27 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
         let runner: std::sync::Mutex<Option<Result<String, ()>>> = std::sync::Mutex::new(None);
         let native_lock = std::sync::Mutex::new(None);
         let mut steps: Vec<RunStep<'_>> = Vec::new();
+        // Every step declares what it does with the products (`ProductsUse`); `wire_products` adds the waits.
         let built = products.then(|| {
-            // `cargo xtask so` is `cargo run -p xtask -- so`: beside another step it would wait for the `target/debug`
-            // build lock that `cargo test` holds while it compiles the tests. This process is that fresh xtask binary,
-            // so the products build runs it directly (`/proc/self/exe`: the image this process runs, even while cargo
-            // replaces `target/debug/xtask`).
-            let mut cmd = Command::new(if overlap { "/proc/self/exe" } else { cargo.as_str() });
-            cmd.args(if overlap { &["so"][..] } else { &["xtask", "so"][..] });
-            steps.push(RunStep::new("products (cargo xtask so)", cmd, None, false));
+            steps.push(products_step(&cargo, overlap));
             steps.len() - 1
         });
         if sel.xtask_tests {
-            let mut xtask = |label: &str, args: &[String], after: Option<usize>| steps.push(xtask_test_step(&cargo, label, args, after));
-            if let Some(p) = built {
+            let mut xtask = |label: &str, args: &[String], reads: bool| steps.push(xtask_test_step(&cargo, label, args, reads));
+            if built.is_some() {
                 // GATE-BOUNDED-PARALLEL (D-X.142, records/decisions/D-X/D-X.142.toml): the xtask tests that run no
                 // products go beside the products build; the targets that run products go after it.
                 // AFFECTED-LAYOUT-ROWS-2: so do the unit tests that read products.
                 let (beside, after, units) = xtask_test_split(root);
-                xtask(XTASK_BESIDE_LABEL, &beside, None);
+                xtask(XTASK_BESIDE_LABEL, &beside, false);
                 if !after.is_empty() {
-                    xtask("xtask tests on the fresh products", &after, Some(p));
+                    xtask("xtask tests on the fresh products", &after, true);
                 }
                 if !units.is_empty() {
-                    xtask("xtask unit tests on the fresh products", &units, Some(p));
+                    xtask("xtask unit tests on the fresh products", &units, true);
                 }
             } else {
-                xtask("xtask unit tests", &["test", "-p", "xtask"].map(String::from), None);
+                xtask("xtask unit tests", &["test", "-p", "xtask"].map(String::from), false);
             }
         } else if sel.xtask_narrowed() {
             // XTASK-RECORD-READERS: the record readers only; a part that may read products runs after their build.
@@ -141,12 +136,12 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
             if !r.units.is_empty() {
                 let mut args: Vec<String> = ["test", "-p", "xtask", "--bins", "--"].map(String::from).to_vec();
                 args.extend(r.units.keys().cloned());
-                steps.push(xtask_test_step(&cargo, XTASK_READERS_LABEL, &args, built.filter(|_| units_need)));
+                steps.push(xtask_test_step(&cargo, XTASK_READERS_LABEL, &args, built.is_some() && units_need));
             }
             if !r.itests.is_empty() {
                 let mut args: Vec<String> = ["test", "-p", "xtask"].map(String::from).to_vec();
                 args.extend(r.itests.keys().flat_map(|t| ["--test".to_string(), t.clone()]));
-                steps.push(xtask_test_step(&cargo, "xtask integration tests that read the changed files", &args, built.filter(|_| itests_need)));
+                steps.push(xtask_test_step(&cargo, "xtask integration tests that read the changed files", &args, built.is_some() && itests_need));
             }
         }
         let nextest = crate::nextest::available(&cargo);
@@ -211,7 +206,9 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
                     s.tests = true;
                     s.group = in_test_group(grouped.as_ref(), c, lib, &ts);
                     s.after.extend(prev);
-                    s.after.extend(built.filter(|_| needs_products));
+                    if needs_products {
+                        s.products = ProductsUse::Reads;
+                    }
                     if pass == 1 {
                         // The set-up needs the products only: a step of its own that starts when they are built,
                         // not in the first native step's turn after its crate's first pass (D-X.257).
@@ -219,7 +216,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
                             let (runner, native_lock) = (&runner, &native_lock);
                             let mut st = RunStep::new(NATIVE_SETUP_LABEL, Command::new("true"), None, false);
                             st.inline = true;
-                            st.after.extend(built);
+                            st.products = ProductsUse::Reads;
                             st.prep = Some(Box::new(move |log: &Path, _: &mut Command, out: &mut dyn std::io::Write| native_runner(root, runner, native_lock, log, out).is_ok()));
                             steps.push(st);
                             steps.len() - 1
@@ -241,35 +238,18 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
             }
         }
         // Conformance and the xtask commands that need no products, or only built ones, are steps too, not a serial
-        // tail after every step (D-X.257). Beside other steps an xtask command runs this fresh binary, as the
-        // products build does.
+        // tail after every step (D-X.257; `command_steps`). Beside other steps an xtask command runs this fresh
+        // binary, as the products build does.
         let conf: Vec<&str> = sel.conf.keys().map(String::as_str).collect();
         let conf_step = (!conf.is_empty()).then(|| {
             let mut s = conformance_step(&conf);
-            s.after.extend(built);
+            s.products = ProductsUse::Reads;
             steps.push(s);
             steps.len() - 1
         });
-        let mut tail_cmds: Vec<&String> = Vec::new();
-        for c in &sel.xtask_cmds {
-            let after = match cmd_need(c) {
-                CmdNeed::Nothing => None,
-                CmdNeed::Products => built,
-                CmdNeed::Tail => {
-                    tail_cmds.push(c);
-                    continue;
-                }
-            };
-            // A command may carry its flags (`math-gen --check`).
-            let mut cmd = Command::new(if overlap { "/proc/self/exe" } else { cargo.as_str() });
-            if !overlap {
-                cmd.arg("xtask");
-            }
-            cmd.args(c.split_whitespace());
-            let mut s = RunStep::new(&format!("cargo xtask {c}"), cmd, None, false);
-            s.after.extend(after);
-            steps.push(s);
-        }
+        let (cmd_steps, tail_cmds) = command_steps(&sel.xtask_cmds, &cargo, overlap);
+        steps.extend(cmd_steps);
+        wire_products(&mut steps);
         let conf_at = conf_step.map(|i| steps[i].label.clone());
         for (label, outcome, skip_ok) in run_steps(root, &log, steps, slots, cpus) {
             if conf_at.as_ref() == Some(&label) && outcome != Outcome::Ok {
@@ -352,8 +332,10 @@ pub(super) enum CmdNeed {
     /// The products built: `static` reads them when they exist (`align`, `partial-write`), so not while they are
     /// being written; it writes nothing another step reads.
     Products,
-    /// Not known to be safe beside other steps (it may write the products, as `so` does, or run programs on them):
-    /// it runs after every step has ended, one after the other, as before.
+    /// It is the products build (`so`): the run's products step runs it ([`builds_products`]), once.
+    Builds,
+    /// Not known to be safe beside other steps (it may write the products or run programs on them): it runs after
+    /// every step has ended, one after the other, as before.
     Tail,
 }
 
@@ -365,8 +347,50 @@ pub(super) fn cmd_need(c: &str) -> CmdNeed {
         "fuzz-check" if c == "fuzz-check" => CmdNeed::Nothing,
         "tables" | "math-gen" | "kernel-index" | "remez" if check => CmdNeed::Nothing,
         "static" if c == "static" => CmdNeed::Products,
+        "so" if c == "so" => CmdNeed::Builds,
         _ => CmdNeed::Tail,
     }
+}
+
+/// The products build: `cargo xtask so`, run directly (`/proc/self/exe`) beside other steps, where `cargo run`
+/// would wait for the `target/debug` build lock a `cargo test` holds; `/proc/self/exe` is this process's image even
+/// while cargo replaces `target/debug/xtask`.
+pub(super) fn products_step<'a>(cargo: &str, overlap: bool) -> RunStep<'a> {
+    let mut cmd = Command::new(if overlap { "/proc/self/exe" } else { cargo });
+    cmd.args(if overlap { &["so"][..] } else { &["xtask", "so"][..] });
+    let mut s = RunStep::new("products (cargo xtask so)", cmd, None, false);
+    s.products = ProductsUse::Writes;
+    s
+}
+
+/// The xtask commands `cmds` of a selection ([`cmd_need`]): the steps that run beside the others, each with what it
+/// does with the products, and the serial tail (in `cmds`' order), run after every step. A reader of the products
+/// joins the tail when the tail holds a command, which may write them. A [`CmdNeed::Builds`] command is the
+/// products step and gets none of its own.
+pub(super) fn command_steps<'a, 'c>(cmds: &'c BTreeSet<String>, cargo: &str, overlap: bool) -> (Vec<RunStep<'a>>, Vec<&'c String>) {
+    let tail_writes = cmds.iter().any(|c| cmd_need(c) == CmdNeed::Tail);
+    let (mut steps, mut tail) = (Vec::new(), Vec::new());
+    for c in cmds {
+        let products = match cmd_need(c) {
+            CmdNeed::Builds => continue,
+            CmdNeed::Nothing => ProductsUse::None,
+            CmdNeed::Products if !tail_writes => ProductsUse::Reads,
+            CmdNeed::Products | CmdNeed::Tail => {
+                tail.push(c);
+                continue;
+            }
+        };
+        // A command may carry its flags (`math-gen --check`).
+        let mut cmd = Command::new(if overlap { "/proc/self/exe" } else { cargo });
+        if !overlap {
+            cmd.arg("xtask");
+        }
+        cmd.args(c.split_whitespace());
+        let mut s = RunStep::new(&format!("cargo xtask {c}"), cmd, None, false);
+        s.products = products;
+        steps.push(s);
+    }
+    (steps, tail)
 }
 
 /// The text of the last step labelled `label` in the run's log text `log`: from its `== <label>` line to the next
@@ -667,32 +691,64 @@ pub(super) struct RunStep<'a> {
     /// the prep is the whole step (work done in this process, the native pass set-up); `cmd`
     /// is not run.
     pub(super) inline: bool,
+    /// What it does with the products: the waits between readers and writers come from this ([`wire_products`]).
+    pub(super) products: ProductsUse,
+}
+
+/// What a step does with the products (`target/niji`).
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub(super) enum ProductsUse {
+    None,
+    /// It reads them: it starts when every step that writes them has ended.
+    Reads,
+    /// It writes them: it starts when every earlier step that writes them has ended.
+    Writes,
+}
+
+/// Add the waits the steps' [`ProductsUse`] imply: a reader after every writer, a writer after every earlier writer.
+/// A reader placed before a writer then waits for a later step, which `run_steps` fails loudly.
+pub(super) fn wire_products(steps: &mut [RunStep<'_>]) {
+    let writers: Vec<usize> = (0..steps.len()).filter(|&i| steps[i].products == ProductsUse::Writes).collect();
+    for (i, s) in steps.iter_mut().enumerate() {
+        let need = match s.products {
+            ProductsUse::None => continue,
+            ProductsUse::Reads => writers.iter().copied().filter(|&w| w != i).collect::<Vec<_>>(),
+            ProductsUse::Writes => writers.iter().copied().filter(|&w| w < i).collect(),
+        };
+        for w in need {
+            if !s.after.contains(&w) {
+                s.after.push(w);
+            }
+        }
+    }
 }
 
 pub(super) type Prep<'a> = Box<dyn FnOnce(&Path, &mut Command, &mut dyn std::io::Write) -> bool + Send + 'a>;
 
 impl RunStep<'_> {
     pub(super) fn new(label: &str, cmd: Command, krate: Option<&str>, skip_ok: bool) -> Self {
-        RunStep { label: label.to_string(), cmd, krate: krate.map(String::from), skip_ok, after: Vec::new(), group: false, tests: false, prep: None, inline: false }
+        RunStep { label: label.to_string(), cmd, krate: krate.map(String::from), skip_ok, after: Vec::new(), group: false, tests: false, prep: None, inline: false, products: ProductsUse::None }
     }
 }
 
-/// A step running `cargo <args>` over the xtask tests, after the step `after` (the products build) when given.
-/// TRANSCRIPTS-SKIP-NO-ICONV (D-X.197): a step after the products build carries [`crate::nextest::PRODUCTS_BUILT`],
-/// so an xtask test that finds a product missing fails rather than skips; any other step has it removed (it may run
-/// beside the build, on a half-written set).
-pub(super) fn xtask_test_step<'a>(cargo: &str, label: &str, args: &[String], after: Option<usize>) -> RunStep<'a> {
+/// A step running `cargo <args>` over the xtask tests, a reader of the products the run builds when `reads_built`.
+/// TRANSCRIPTS-SKIP-NO-ICONV (D-X.197): such a step carries [`crate::nextest::PRODUCTS_BUILT`], so an xtask test
+/// that finds a product missing fails rather than skips; any other step has it removed (it may run beside the build,
+/// on a half-written set).
+pub(super) fn xtask_test_step<'a>(cargo: &str, label: &str, args: &[String], reads_built: bool) -> RunStep<'a> {
     let mut cmd = Command::new(cargo);
     cmd.args(args);
     let built = crate::nextest::PRODUCTS_BUILT;
-    if after.is_some() {
+    if reads_built {
         cmd.env(built.0, built.1);
     } else {
         cmd.env_remove(built.0);
     }
     let mut s = RunStep::new(label, cmd, Some("xtask"), false);
     s.tests = true;
-    s.after.extend(after);
+    if reads_built {
+        s.products = ProductsUse::Reads;
+    }
     s
 }
 
@@ -962,11 +1018,11 @@ pub(super) fn with_modules(filter: Vec<String>, nextest: bool, keep: Option<&[St
 }
 
 /// Whether a run builds the products: the selection needs them ([`needs_products`]), a selected crate runs its native
-/// pass (`second`), or the selection runs the xtask tests and an xtask target runs products ([`xtask_test_split`]).
+/// pass (`second`), a selected command is the products build ([`CmdNeed::Builds`]), or the selection runs the xtask tests and an xtask target runs products ([`xtask_test_split`]).
 /// AFFECTED-LAYOUT-ROWS: an xtask-only change ran `xtask/tests/transcripts.rs` without them; on a role whose products
 /// were cleared, its programs' loader was gone and every transcript failed with ENOENT (the AFFECTED-COVERAGE gap).
 pub(super) fn builds_products(root: &Path, repo: &Repo, sel: &Selection, second: bool) -> bool {
-    needs_products(repo, sel) || second || (sel.xtask_tests && !xtask_test_split(root).1.is_empty()) || {
+    needs_products(repo, sel) || second || sel.xtask_cmds.iter().any(|c| cmd_need(c) == CmdNeed::Builds) || (sel.xtask_tests && !xtask_test_split(root).1.is_empty()) || {
         let (u, i) = narrowed_products(root, sel);
         u || i
     }
