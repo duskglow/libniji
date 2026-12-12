@@ -4,3 +4,9 @@ pca3-status-lost | tools/so_view.py | lit:        return code ==>         return
 pca3-signal-lost | tools/so_view.py | lit:    os.kill(os.getpid(), -code) ==> | cargo test -p xtask --bin xtask so_cache::tests:: | msg:a build killed by a signal in the view ends the step by it|so_cache::tests::.*FAILED
 pca3-no-overlay | tools/so_view.py | lit:        r = lib.mount(b"overlay", real.encode(), OVERLAY, MS_RDONLY, opts) ==>         r = 0 | cargo test -p xtask --bin xtask so_cache::tests:: | msg:a view not made is named|inside the view, and a write outside target/ fails with EROFS|so_cache::tests::.*FAILED
 pca3-exe-by-path | tools/so_view.py | lit:                os.execve(image, cmd, os.environ) ==>                 os.execvp(cmd[0], cmd) | cargo test -p xtask --bin xtask so_cache::tests:: | msg:a reason other than a missing capability|so_cache::tests::.*FAILED
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# pca3-fallback-in-namespace: CAUGHT, caught by xtask modules::so_cache::tests::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it
+# pca3-status-lost: CAUGHT, caught by xtask modules::so_cache::tests::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it
+# pca3-signal-lost: CAUGHT, caught by xtask modules::so_cache::tests::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it
+# pca3-no-overlay: CAUGHT, caught by xtask modules::so_cache::tests::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it
+# pca3-exe-by-path: CAUGHT, caught by xtask modules::so_cache::tests::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it

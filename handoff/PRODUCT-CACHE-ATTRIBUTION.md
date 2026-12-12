@@ -1,12 +1,50 @@
 # PRODUCT-CACHE-ATTRIBUTION: the product cache stores in agent gates
 
-Branch `task/product-cache-attribution-2` (it continues `task/product-cache-attribution`; roles mei:~/w/s1, then
-keke:~/w/n4 for run 2). Code head: `3bfbc64fa` (only handoff notes are on top of it).
-State: COMPLETE. Gate green, the 6 plants caught, a store and a hit in agent gates. Run 2 changed no code: it
-answered the coordinator's two conditions of #11853 (below) and sorted the jobs.
+Branch `task/product-cache-attribution-3` (it continues `-2` and `task/product-cache-attribution`; roles mei:~/w/s1,
+keke:~/w/n4 for run 2, shiki:~/w/sh4 for run 3). Code head: `b63f0b456` (only handoff notes are on top of it).
+State: see "Run 3" (review CR-PRODUCT-CACHE-ATTRIBUTION-2-R1, its one blocking finding).
 
-Jobs that prove the final code (head `3bfbc64fa`): mei `product-cache-attribution-gate-e`,
-mei `product-cache-attribution-plants-e`, both rc 0.
+## Run 3: no view means no namespace (review R1, blocking 1)
+
+* The finding: after `unshare()` succeeded, a later failure (no overlay in a user namespace, a mount refused) left the
+  build in the new user and mount namespace, while the docstrings and D-X.191 said it ran unchanged.
+* Fix (`b63f0b456`): a forked child makes the view and execs the build in it; `so_view.py` itself never unshares. It
+  waits, passes SIGINT/SIGTERM/SIGHUP/SIGQUIT on, and ends with the build's status or the same signal. The child sets
+  PR_SET_PDEATHSIG=SIGKILL (after the unshare, which clears it), so the build dies with so_view.py. On a refusal
+  (checked before any fork) or any failure in the child, the child writes the reason on a close-on-exec pipe and
+  ends; so_view.py prints `so-view: none (<why>)` and execs the build itself, in its own namespaces and the real tree.
+  This differs from the coordinator's wording ("probe in a forked child, then re-exec without namespaces on a late
+  failure"): no exec can leave a user namespace, so the process that makes the view must not be the one that runs
+  the fallback. With the view made in the child, nothing has to be undone and no second probe is needed.
+* Test (extended, `a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it`): a run with a so_view.py
+  whose `OVERLAY` file system type does not exist (the mount fails with ENODEV inside the new namespace) prints
+  `so-view: none (mount overlay: ...`, the build side reports the test's own user and mount namespace (`ns own`),
+  its write lands in the real tree, and its watcher sees the read beside it, so the store stops. The view run also checks
+  `exit 7` and `kill -TERM $$` come back through so_view.py, and the test now skips only on a missing capability
+  (`unshare`, the id maps, the overlay mount); any other reason for no view fails it (review note on the skip).
+* Probe on shiki (6.8.0): in the view the command's user ns differs; SIGTERM to so_view.py reached the command
+  (rc 3 from its trap); SIGKILL of so_view.py killed its `sleep` child; with the overlay type failing, the command
+  ran in the original user ns (uid_map `0 0 4294967295`) without NIJI_SO_VIEW, rc 5 passed through.
+* D-X.191 and both docstrings now describe exactly this.
+* Not done (review notes, not blocking, open): view not wired into bench/counts/percall/plants-baseline (next
+  story, with CI-INSTR); a compile server started outside the view would read unseen (decide before
+  GATE-HALF-BUILD-REUSE P4's RUSTC_WRAPPER); so_reads.py can hang on a dropped sync marker after a queue overflow;
+  the overlay's cost on a miss is unmeasured; NIJI_SO_VIEW holds the unresolved root (only its presence is read);
+  `unescape()` has no test; two `WIP:` subjects on the branch (122560a07, ac74f8259): squash on landing.
+
+Jobs of run 3 (head `b63f0b456`, shiki): `product-cache-attribution-3-gate`, `product-cache-attribution-3-plants`
+(plants file `handoff/PRODUCT-CACHE-ATTRIBUTION-3-plants.txt`), both rc 0. Gate: Direct tier, 10 suites ok, 971
+passed, 0 failed; the products step beside the tests printed `read watcher on this build's own view of the tree`,
+`trace cache stored f0f209ed…`, `product cache stored e7ef41b9… (1693 products)`, `step: so/total 918.4s` (one
+wall-clock run on shiki, a cold miss on a new role, beside other steps: no comparison with mei's 179.7 s is
+claimed). Plants: 5 of 5 caught (the fallback running in the namespace, a lost exit status, a lost signal, no
+overlay, exec by path in the view). Step 0 on the inherited head: clippy and static rc 0.
+
+## Runs 1-2 (superseded code head `3bfbc64fa`)
+
+State then: COMPLETE. Gate green, the 6 plants caught, a store and a hit in agent gates. Run 2 changed no code: it
+answered the coordinator's two conditions of #11853 (below) and sorted the jobs. Jobs then: mei
+`product-cache-attribution-gate-e`, mei `product-cache-attribution-plants-e`, both rc 0.
 
 ## What changed (and why not the brief's mechanism)
 
@@ -76,4 +114,6 @@ plants-e replace them), product-cache-attribution-2-erofs-demo on keke (diagnost
 
 ## Next step
 
-None for this story. Land; then measure the CI-INSTR hit rate and take the recommendation above as its own story.
+None for this story after run 3 (review R1's blocking finding fixed; its notes listed under "Run 3" stay open).
+Land (squash the two `WIP:` subjects); then measure the CI-INSTR hit rate and take the recommendation above as its
+own story, wiring so_view.py into bench's `run_so_as` (now safe on hosts without an overlay in a user namespace).
