@@ -1,0 +1,27 @@
+{
+  "task": "PERF-NUM-PARSE-CURSOR-5",
+  "result": "The digit run's terminator shortcut now holds by construction: an unsafe fn precondition on ZText::seek_zero_stop, called only with a DigitRun built from a validated Radix (2..=36). The shortcut is kept because it saves 6 to 10 instr per call at T>=1 (release). The base is checked once, at the API edge.",
+  "branch": "task/perf-num-parse-cursor-5",
+  "head": null,
+  "jobs": [
+    {"host": "mei", "label": "perf-num-parse-cursor-5-gate"},
+    {"host": "mei", "label": "perf-num-parse-cursor-5-plants"},
+    {"host": "mei", "label": "perf-num-parse-cursor-5-counts-fin"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Used an unsafe fn precondition instead of an unsafe trait: the unsafe audit (xtask policy.rs) permits `unsafe impl` only in the allocator category, and an unsafe fn is the slice category strz.rs already has (D-4.79).",
+    "strtoul_hex is 2 instr above leg 7's unlanded branch (258/259 vs 256/257); still 51 below origin/next at T=0.",
+    "Review notes 1-4 and 6 of CR-PERF-NUM-PARSE-CURSOR-4-R1 left as follow-ups (scope: the blocking item only); note 5 (typo) fixed with the doc it was in."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "ZText's unsafe head read no longer rests on a safe trait const; any base reaching DigitRun is 2..=36 by type", "before": null, "after": null, "unit": null, "measured": false},
+    {"kind": "perf", "what": "strtoul release instr/call T=1 vs origin/next", "before": 277, "after": 220, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "strtoul release instr/call T=4000 vs origin/next", "before": 589, "after": 220, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "strtoul_hex release instr/call T=4000 vs origin/next", "before": 620, "after": 259, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "wcstol release instr/call T=1 vs origin/next", "before": 268, "after": 237, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "wcstoul release instr/call T=1 vs origin/next", "before": 269, "after": 236, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "sscanf_d release instr/call T=0 vs origin/next", "before": 968, "after": 954, "unit": "instr", "measured": true}
+  ]
+}

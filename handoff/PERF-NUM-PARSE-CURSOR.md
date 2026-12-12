@@ -1,65 +1,54 @@
-# PERF-NUM-PARSE-CURSOR handoff (leg 7: PERF-NUM-PARSE-CURSOR-4)
+# PERF-NUM-PARSE-CURSOR handoff (leg 8: PERF-NUM-PARSE-CURSOR-5)
 
-Branch `task/perf-num-parse-cursor-4`, origin/next 207202317 merged in (ruling #11511). Role mei:~/w/s1 (Skylake-SP;
-sync `--base origin/next`). Job scripts on mei in ~/work/PERF-NUM-PARSE-CURSOR-4/: rel.sh <tag> (release products, a
-T = 0/1/200/4000 table from a scratch copy of tailcost.c, then release waste-counts), cs.sh <tag> (rel.sh, clippy,
-static). Plants: handoff/PERF-NUM-PARSE-CURSOR-4-plants.txt (9: the branch's changes against next).
+Branch `task/perf-num-parse-cursor-5` (on leg 7's branch; origin/next 2134658cb merged in, ruling #11511). Role
+mei:~/w/s1 (Skylake-SP; sync `--base origin/next`). Job scripts on mei in ~/work/PERF-NUM-PARSE-CURSOR-5/: rel.sh <tag>
+(release products, a T = 0/1/200/4000 table from a scratch copy of tailcost.c, release waste-counts), counts2.sh <tag>
+(rel.sh, clippy, static), counts.sh (A/B: the code, then the same with the per-unit terminator test in the digit run).
+Plants: handoff/PERF-NUM-PARSE-CURSOR-5-plants.txt (3).
 
-## Decisions in force (rulings #11488, #11460, #11511; D-4.78)
+## Decisions in force (rulings #11488, #11460, #11511; D-4.78, D-4.79)
 
 - A parser moves to the cursor only where release counts are no worse than origin/next at T = 0, 1, 200 and 4000.
-- Every bound comes from release counts and none is above next's: `t0` = the lower of next's value and the
-  branch's. The strtod_digits run limit is left to WASTE-LIMIT-STRTOD-DIGITS (coordinator): release counts here are
-  red on it at 63.07 against 51.1, exactly as on next.
-- WINDOW-BIN-BYTES release stays 2/2 for `tool`.
+- D-4.79 (this leg; review CR-PERF-NUM-PARSE-CURSOR-4-R1 blocking 1): `Stop` has no STOPS_AT_ZERO hint; `ZText::seek`
+  always tests the terminator. `ZText::digits` calls `unsafe fn ZText::seek_zero_stop` (precondition: the stop holds
+  for the zero unit) with a `DigitRun`, which only a `Radix` (2..=36; `Radix::new` refuses the rest) builds.
+  `read_integer` takes `Option<Radix>`: the base is checked once, in `strto_int` (its existing check) and as scanf
+  constants. Not an `unsafe trait`: the unsafe audit allows `unsafe impl` only in the allocator category.
+- strtod_digits run limit: next's 63.07 (WASTE-LIMIT-STRTOD-DIGITS-2, landed); no exclusion needed any more.
 
 ## Table: release instructions per call, mei, T = 0 / 1 / 200 / 4000
 
-| row | origin/next 207202317 | this branch |
-|---|---|---|
-| strtol, strtoimax, atol | 134 / 137 / 135 / 135 | 130 / 133 / 131 / 131 |
-| atoi | 135 / 138 / 136 / 136 | 131 / 134 / 132 / 132 |
-| strtoul, strtoull | 278 / 277 / 317 / 589 | 220 / 221 / 221 / 221 |
-| strtoul_hex | 309 / 308 / 348 / 620 | 256 / 257 / 257 / 257 |
-| strtod, atof | 268 / 281 / 351 / 351 | same |
-| strtof | 267 / 280 / 352 / 352 | same |
-| a64l | 85 / 89 / 129 / 401 | 58 / 67 / 67 / 67 |
-| wcstol | 258 / 268 / 268 / 268 | 236 / 237 / 237 / 237 |
-| wcstoul | 258 / 269 / 269 / 269 | 237 / 238 / 238 / 238 |
-| wcstod, inet_aton, inet_addr, ether_aton | next's code | same |
-| run strtod_digits / wcstod_digits / wcstol_digits (per unit) | 63.07 / 133.83 / 23.71 | 63.07 / 133.83 / 17.72 |
+| row | origin/next (lib code as 207202317) | leg 7 branch | this leg (final) | per-unit test (B) |
+|---|---|---|---|---|
+| strtoul, strtoull | 278 / 277 / 317 / 589 | 220 / 221 / 221 / 221 | 219 / 220 / 220 / 220 | 230 / 235 / 235 / 235 |
+| strtoul_hex | 309 / 308 / 348 / 620 | 256 / 257 / 257 / 257 | 258 / 259 / 259 / 259 | 256 / 261 / 261 / 261 |
+| wcstol | 258 / 268 / 268 / 268 | 236 / 237 / 237 / 237 | 236 / 237 / 237 / 237 | 243 / 251 / 251 / 251 |
+| wcstoul | 258 / 269 / 269 / 269 | 237 / 238 / 238 / 238 | 235 / 236 / 236 / 236 | 243 / 251 / 251 / 251 |
+| sscanf_d | 968 | 968 | 954 / 942 / 952 / 952 | 968 |
+| strtol, atoi, strtod, a64l, inet, ether | as leg 7 | | unchanged | |
 
-Jobs: perf-num-parse-cursor-4-next-relcounts-2 (next, kind baseline), perf-num-parse-cursor-4-relcounts-2 (branch
-7e45dd730; the final head only tightens the signed t0 bounds).
+B was measured on the first version (Radix built inside read_integer: strtoul 226/227, wcstol 242/243); the shortcut
+is worth 8 (strtoul), 6 (hex), 8 (wcstol), 10 (wcstoul) at T >= 1 there, so it stays. Next's library code is unchanged
+since 207202317 (next's 19 commits touch headers, spec and xtask header tools only). Jobs: perf-num-parse-cursor-5-counts
+(A/B, first version), perf-num-parse-cursor-5-counts-c (final code), perf-num-parse-cursor-4-next-relcounts-2 (next).
 
-## Done (this leg)
+## State at hand-back
 
-- Next's code for strtol/atoi/atol/strtoimax (STRTOIMAX head) and strtod/strtof/atof (bounded float head); the
-  one-body strto_word/IntParse::ranged removed (nothing left to share). The strtoul family reads through the cursor
-  via next's generic `num_compat::strtoul`.
-- Reverted to next, measured worse at T = 0: the inet_aton (+11), inet_addr (+21) and ether_aton (+159) cursor parses;
-  the parse_float_text digit-run retry skip (strtof +1, wcstod +2 at T = 200/4000, though wcstod_digits fell
-  133.8 -> 57.9 per unit).
-- Layout: cursor strtoul (2110 B) plus next's strtol_narrow (1936 B, full parse inlined) overflowed the `tool` bin
-  (3 of 2, the {tool} group 344 B over). strtol_long (cold, out of line, as strtod_long) fixes it and is 4 instr
-  cheaper per call.
+Final code c25ca98d2; later commits touch handoff/ only. Jobs on mei: direct gate perf-num-parse-cursor-5-gate (rc 0);
+plants perf-num-parse-cursor-5-plants (3 of 3 caught, dir /mnt/zram/claude/PERF-NUM-PARSE-CURSOR-5/plants-1); release
+counts perf-num-parse-cursor-5-counts-fin (counts2.sh: the table's final column reproduced, release waste-counts,
+clippy and static all rc 0).
 
 ## What not to redo
 
-The next measurement above; the layout diagnosis (bin 2 room vs the {tool} group, layout-bins.tsv); the inet/ether
-and float-retry measurements.
+The A/B measurement; the leg 7 next table; the inet/ether and float-retry measurements (leg 7).
 
-## State at hand-back (leg 7, refresh 1)
+## Open (not this branch)
 
-Final code 5fd2ef5b0; the later commits touch handoff/ only. Jobs on mei: direct gate perf-num-parse-cursor-4-gate-2
-(rc 0); plants perf-num-parse-cursor-4-plants-4 (9 plants, dir /mnt/zram/claude/PERF-NUM-PARSE-CURSOR-4/plants-4);
-release counts perf-num-parse-cursor-4-counts-2 (cs2.sh: rel.sh, clippy, static; the table above reproduced exactly).
-Release waste-counts is red on one row only: run strtod_digits 63.07 against 51.1, the value next gives too (owned by
-WASTE-LIMIT-STRTOD-DIGITS); cs2.sh and plant digits-zero-test exclude that row alone and fail on any other red or a run
-without its calibration line. Superseded: plants-2 (baseline red on that row, no plant applied), plants-3
-(strtol-long-cold survived: built ungrouped, so no window-bin section; now `layout:traced`), counts (exit 1 on that row).
+strtoul_hex is 2 above leg 7's branch (still 51 below next at T = 0). Review notes 2 to 4 and 6 of
+CR-PERF-NUM-PARSE-CURSOR-4-R1 (strtol_long #[cold] on unmeasured shapes, t0 bounds only on release counts, strtoul vs
+strtoull tail limits 1/16, no __isoc23_strtoul row) and note 1 (a page-end test for the zero-stop seek) are follow-ups.
 
 ## Next step
 
-None on this chain once it lands. Follow-ups (not this branch): the wcstod run gain (133.8 -> 57.9 per unit) without
-the +2 at T = 200/4000; inet_aton/inet_addr/ether_aton on the cursor without the T = 0 cost.
+None on this chain once it lands.

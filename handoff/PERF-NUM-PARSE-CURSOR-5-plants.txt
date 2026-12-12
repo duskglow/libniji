@@ -2,3 +2,7 @@
 radix-range | crates/core/src/num/parse.rs | lit:if base >= 2 && base <= 36 { Some(Self(base)) } else { None } ==> if base >= 2 { Some(Self(base)) } else { None } | cargo test -p niji --lib a_digit_run_holds | msg:a_digit_run_holds.*FAILED|panicked
 seek-terminator | crates/boundary/src/strz.rs | perl:s/            if u == T::ZERO \|\| stop\.stop\(u\) \{\n                return self\.stopped\(i, u\);/            if stop.stop(u) {\n                return self.stopped(i, u);/ | cargo test -p niji-boundary --test s04_strings_symbols | msg:FAILED|panicked
 zero-stop-dropped | crates/boundary/src/strz.rs | perl:s/            if stop\.stop\(u\) \{\n                return self\.stopped\(i, u\);\n            \}\n            debug_assert!/            if u == T::ZERO || stop.stop(u) {\n                return self.stopped(i, u);\n            }\n            debug_assert!/ | NIJI_FULL_PROFILE=1 cargo xtask so && cargo xtask waste-counts | msg:t0 row .(strtoul|strtoull|strtoul_hex).*over
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# radix-range: CAUGHT (niji text::source::tests::a_digit_run_holds_for_the_zero_unit_and_only_bases_2_to_36_make_one)
+# seek-terminator: CAUGHT (s04_strings_symbols)
+# zero-stop-dropped: CAUGHT (release waste-counts: t0 row over its bound)
