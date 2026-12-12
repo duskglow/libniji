@@ -31,15 +31,16 @@ walk's open `DirStream` closed by the guard when `errfunc` never returns), and i
 - `glob-undo-keeps-dir` (restored, now in core): the undo made a no-op.
 - `glob-errfunc-unguarded`: the walk run without the guard.
 
-## Jobs (mei, role s3), code head 42fcbdb31
+## Jobs (mei, role s3), code head f7408f1fd
 
-- `glob-callout-thread-exit-2-plants-2`: 2 of 2 CAUGHT.
-- `glob-callout-thread-exit-2-gate` (direct tier, base `origin/task/glob-callout-thread-exit`): rc 1, 5826 passed,
-  1 failed: xtask `plants::tests::every_build_of_a_run_gets_one_build_tag` ("copy 2 is free"). This branch does not
-  touch xtask; the same intermittent failure was reported by EBC-ONE-ENGINE-LINT and CODE-HEALTH-TOOL (passed 3 of 3
-  alone there). Flagged #11595 with a hypothesis (the warm-copy flock shared with a child a parallel test thread
-  forked before exec); not rerun to pass. Every glob suite (test -p niji, products targets, static, clippy) green.
-- SUPERSEDED: `glob-callout-thread-exit-2-plants` (plant 2's mutant did not compile: `walk` needed `mut`).
+- `glob-callout-thread-exit-2-gate-2` (direct tier, base `origin/task/glob-callout-thread-exit`): rc 0, 5827 passed.
+- `glob-callout-thread-exit-2-plants-3`: 2 of 2 CAUGHT.
+- SUPERSEDED: `glob-callout-thread-exit-2-plants` (plant 2's mutant did not compile: `walk` needed `mut`);
+  `-plants-2` (2 of 2 CAUGHT, code head 42fcbdb31); `-gate` (code head 42fcbdb31): rc 1, 5826 passed, 1 failed:
+  xtask `plants::tests::every_build_of_a_run_gets_one_build_tag` ("copy 2 is free"). This branch does not touch
+  xtask; the same intermittent failure was reported by EBC-ONE-ENGINE-LINT and CODE-HEALTH-TOOL. Flagged #11595 with a
+  hypothesis, not verified (the warm-copy flock shared with a child that a parallel test thread forked before exec).
+  gate-2 ran because the code changed (a line wrap the health check asked for), not to get a pass; the test passed.
 
 ## Not done (review notes, non-blocking, outside this leg's scope)
 
