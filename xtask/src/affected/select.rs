@@ -677,6 +677,15 @@ pub(super) fn select_files(repo: &Repo, files: &[String], products: bool, tier: 
                 let why = xtask_module(f).and_then(|m| XTASK_TOOLS.iter().find(|(t, _)| *t == m)).map_or("", |(_, w)| *w);
                 sel.notes.push(format!("{f}: an xtask tool module off the product path, {why} (xtask unit tests, clippy, `cargo xtask static`; not FULL)"));
             }
+            Some(Class::XtaskStep(s)) => {
+                sel.xtask_tests = true;
+                add(&mut sel.clippy, "xtask".to_string(), &format!("{f} changed"));
+                sel.xtask_cmds.insert("static".to_string());
+                sel.gen_prechecks.extend(s.checks.iter().map(|c| c.to_string()));
+                sel.xtask_cmds.extend(s.cmds.iter().map(|c| c.to_string()));
+                sel.example_steps |= s.cmds.iter().any(|c| matches!(*c, "native" | "rust-dylib"));
+                sel.notes.push(format!("{f}: an xtask step module, {} (its steps, xtask unit tests, clippy, `cargo xtask static`; not FULL)", s.why));
+            }
             Some(Class::Full(why)) => {
                 if f.starts_with("xtask/") {
                     sel.xtask_tests = true;

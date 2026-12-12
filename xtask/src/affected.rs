@@ -87,8 +87,11 @@
 //!    xtask unit tests, clippy, the policy checks and the module's own command.
 //!    XTASK-AFFECTED-XTASK (#4684): an xtask tool module off the product path (`XTASK_TOOLS`: the records and view
 //!    tools, the source checks of `cargo xtask static`, the bench and report commands): the xtask unit tests, clippy
-//!    and `cargo xtask static`. The product build, its image tools, the generators, the test runners and `main.rs` stay
-//!    FULL (a `hottext.rs` change also selects the start-up layout tests).
+//!    and `cargo xtask static`. GATE-XTASK-SELECTION (D-X.262): an xtask module that implements gate steps and nothing
+//!    else (`XTASK_STEPS`: generators the product build does not call, check commands, the rust-dylib step) selects
+//!    those steps (prechecks and commands), the xtask unit tests, clippy and `cargo xtask static`. The product build and
+//!    what it calls, the other generators, the test runners and `main.rs` stay FULL (a `hottext.rs` change also selects
+//!    the start-up layout tests).
 //! 8. XTASK-AFFECTED-MATH (ruling #3188): the math export wiring (`crates/boundary/src/posix/s10_math.tsv`,
 //!    `s10_math_gen.rs`, `csys/src/adapter/math_*.c`) selects the math export tests (`Selection::math_exports`: the
 //!    `s10_math_gen` module as if changed, every `niji-math` target, every target whose own source names `s10_math`
@@ -453,6 +456,7 @@ pub(crate) fn reaches_no_product(path: &str) -> Option<&'static str> {
         Class::Records => Some("a record or view input under records/, read by `cargo xtask static` only"),
         Class::XtaskTool => Some("an xtask tool module off the product path (XTASK_TOOLS)"),
         Class::XtaskAudit(_) => Some("an xtask audit module, a leaf no product step calls (XTASK_AUDITS)"),
+        Class::XtaskStep(_) => Some("an xtask step module, a leaf only its own steps call (XTASK_STEPS)"),
         Class::XtaskTestCode => Some("xtask's integration tests (xtask/tests/)"),
         _ => None,
     }

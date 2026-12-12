@@ -1,6 +1,7 @@
 //! The repository model: crates, module graph, csys symbols and the xtask sources `Repo::load` reads.
 
 use super::*;
+use std::sync::OnceLock;
 
 pub(super) struct Crate {
     pub(super) name: String,
@@ -24,6 +25,27 @@ pub(super) struct Node {
     pub(super) reexports: Vec<BTreeSet<String>>,
     /// The module's source (all its files).
     pub(super) text: String,
+    /// The identifiers of `text`, built on first use ([`Node::names_ident`]).
+    pub(super) idents: OnceLock<HashSet<String>>,
+}
+
+/// The words of `text` as [`is_word`] splits it: maximal runs of ASCII alphanumerics and `_`.
+pub(super) fn ident_words(text: &str) -> HashSet<String> {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).map(String::from).collect()
+}
+
+impl Node {
+    /// `is_word(&self.text, w)`, from one pass over the text however many words are asked.
+    pub(super) fn names_ident(&self, w: &str) -> bool {
+        self.idents.get_or_init(|| ident_words(&self.text)).contains(w)
+    }
+}
+
+impl Target {
+    /// `is_word(&self.text, w)`, from one pass over the text however many words are asked.
+    pub(super) fn names_ident(&self, w: &str) -> bool {
+        self.idents.get_or_init(|| ident_words(&self.text)).contains(w)
+    }
 }
 
 pub(super) struct Target {
@@ -43,6 +65,8 @@ pub(super) struct Target {
     /// followed from its own source through `#[path]`, `mod` and `include!`: `support_edges`); `None` when that cannot
     /// be told (a target with no Rust support file, or an include this reading does not follow): all of them.
     pub(super) uses: Option<BTreeSet<String>>,
+    /// The identifiers of `text`, built on first use ([`Target::names_ident`]).
+    pub(super) idents: OnceLock<HashSet<String>>,
 }
 
 pub(super) struct Conf {
@@ -1057,13 +1081,13 @@ impl Repo {
                     for f in files {
                         let n = f.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string();
                         let text = read(&f);
-                        nodes.push(Node { krate: c.name.clone(), section: sections_of(&n, "").into_iter().next(), hdr: sections_of(&n, &text), name: n, root: false, refs: refs_of(&text, &aliases), reexports: Vec::new(), text });
+                        nodes.push(Node { krate: c.name.clone(), section: sections_of(&n, "").into_iter().next(), hdr: sections_of(&n, &text), name: n, root: false, refs: refs_of(&text, &aliases), reexports: Vec::new(), text, idents: Default::default() });
                     }
                     continue;
                 }
                 let text: String = files.iter().map(|f| read(f)).collect::<Vec<_>>().join("\n");
                 let root_file = !p.is_dir() && (stem == "lib" || stem == "main");
-                nodes.push(Node { krate: c.name.clone(), name: stem, root: root_file, section: None, hdr: sections_of("", &text), refs: refs_of(&text, &aliases), reexports: if root_file { reexports_of(&text) } else { Vec::new() }, text });
+                nodes.push(Node { krate: c.name.clone(), name: stem, root: root_file, section: None, hdr: sections_of("", &text), refs: refs_of(&text, &aliases), reexports: if root_file { reexports_of(&text) } else { Vec::new() }, text, idents: Default::default() });
             }
             // Test targets: tests/*.rs and tests/*/main.rs, with the support directories they name.
             let tdir = cdir.join("tests");
@@ -1082,7 +1106,7 @@ impl Repo {
                         let Some(name) = f.file_name().and_then(|s| s.to_str()).and_then(|n| n.strip_suffix(".rs")).filter(|n| *n != "main").map(str::to_string) else { continue };
                         let text = read(&f);
                         let products = names_products(&text);
-                        targets.push(Target { krate: c.name.clone(), sections: sections_of(&name, &text), refs: refs_of(&text, &aliases), name, support: BTreeSet::new(), products, own: text.len(), text, uses: None });
+                        targets.push(Target { krate: c.name.clone(), sections: sections_of(&name, &text), refs: refs_of(&text, &aliases), name, support: BTreeSet::new(), products, own: text.len(), text, uses: None, idents: Default::default() });
                     }
                 }
                 continue;
@@ -1172,7 +1196,7 @@ impl Repo {
                     refs = refs_of(&text, &aliases);
                 }
                 let products = names_products(&text);
-                targets.push(Target { krate: c.name.clone(), sections: sections_of(&name, &text), refs, name, support, products, text, own, uses });
+                targets.push(Target { krate: c.name.clone(), sections: sections_of(&name, &text), refs, name, support, products, text, own, uses, idents: Default::default() });
             }
             support_rust.extend(support_files.values().flatten().map(|(rel, ..)| rel).filter(|r| r.ends_with(".rs")).cloned());
         }

@@ -20,6 +20,9 @@ pub(super) enum Class {
     XtaskTestCode,
     /// XTASK-AFFECTED-XTASK: a module of [`XTASK_TOOLS`]: the xtask unit tests, clippy and `cargo xtask static`.
     XtaskTool,
+    /// GATE-XTASK-SELECTION: a module of [`XTASK_STEPS`]: the gate steps it implements, the xtask unit tests, clippy
+    /// and `cargo xtask static`.
+    XtaskStep(&'static XtaskStep),
     /// XTASK-AFFECTED-MATH: the math export wiring (`s10_math.tsv`, `s10_math_gen.rs`, `csys/src/adapter/math_*.c`).
     MathWiring,
     /// XTASK-AFFECTED-MATH: a generated coefficient file `crates/math/src/coeffs/<family>.rs`.
@@ -175,6 +178,49 @@ pub(super) const XTASK_TOOLS: &[(&str, &str)] = &[
     ("health", "the code-health signals and ratchet (static: health-sites; precheck: health through main.rs)"),
     // UTIL-HARNESS: the utilities' transcript harness; its own tests are the xtask unit tests and xtask/tests/transcripts.rs.
     ("transcript", "`cargo xtask transcript`, the utilities' transcript harness, not a gate step"),
+];
+
+/// GATE-XTASK-SELECTION (D-X.262): an xtask module that implements gate steps and nothing else: the cheap steps
+/// (`precheck::CHEAP_STEPS` names, run first as prechecks) and the commands (`cargo xtask <c>`) that run its code.
+pub struct XtaskStep {
+    pub module: &'static str,
+    pub checks: &'static [&'static str],
+    pub cmds: &'static [&'static str],
+    pub why: &'static str,
+}
+
+/// GATE-XTASK-SELECTION: the xtask modules whose code only their own steps run. A change to one selects those steps,
+/// the xtask unit tests, clippy and `cargo xtask static`, not FULL: a generator's `--check` proves the committed output
+/// still follows from it (a changed output is a changed file with its own mapping), a check command runs the check.
+/// The unit test `step_modules_reach_only_their_steps` holds each row to it: a module is named only by `main.rs` (its
+/// dispatch arm or its `cheap_step` arms), this command, a tool or audit module, a row whose steps it lists too, or an
+/// [`XTASK_STEP_USES`] row. Shared code (`main.rs`, the runners, the product build and what it calls, the selection)
+/// stays FULL.
+pub(super) const XTASK_STEPS: &[XtaskStep] = &[
+    XtaskStep { module: "csys", checks: &["csys-gen-check"], cmds: &[], why: "the csys generator (csys-gen-check)" },
+    XtaskStep { module: "encodings", checks: &["encodings-gen-check"], cmds: &[], why: "the encodings generator (encodings-gen-check)" },
+    XtaskStep { module: "encodings_cjk", checks: &["encodings-gen-check"], cmds: &[], why: "the CJK part of the encodings generator (encodings-gen-check)" },
+    XtaskStep { module: "langinfo", checks: &["locale-gen-check"], cmds: &[], why: "the locale data generator (locale-gen-check)" },
+    XtaskStep { module: "trace", checks: &["stubs", "trace"], cmds: &[], why: "the clause traceability check (trace; stubs ends with it)" },
+    XtaskStep { module: "rust_dylib", checks: &[], cmds: &["rust-dylib"], why: "the Rust dylib step (`cargo xtask rust-dylib`, on the products)" },
+    XtaskStep { module: "time_bounds", checks: &[], cmds: &["time-bounds"], why: "the elapsed-time assertion check (`cargo xtask time-bounds`)" },
+    XtaskStep { module: "memos", checks: &[], cmds: &["memo-sites"], why: "the memo-site check (`cargo xtask memo-sites`)" },
+    XtaskStep { module: "abi_types", checks: &[], cmds: &["abi-types"], why: "the type and value tables check (`cargo xtask abi-types`)" },
+    XtaskStep { module: "callsites", checks: &[], cmds: &["callsites"], why: "the call-site tables check (`cargo xtask callsites`)" },
+    XtaskStep { module: "visibility", checks: &[], cmds: &["visibility", "callsites"], why: "the visibility tables check (`cargo xtask visibility`; callsites calls it)" },
+];
+
+/// GATE-XTASK-SELECTION: the row of the xtask module `path` belongs to.
+pub(super) fn xtask_step(path: &str) -> Option<&'static XtaskStep> {
+    let m = xtask_module(path)?;
+    XTASK_STEPS.iter().find(|s| s.module == m)
+}
+
+/// GATE-XTASK-SELECTION: the uses of an [`XTASK_STEPS`] module from a module outside the table that run only that
+/// module's own steps: (user, step module, why). Read by the unit test only.
+#[cfg(test)]
+pub(super) const XTASK_STEP_USES: &[(&str, &str, &str)] = &[
+    ("spec", "trace", "`spec::stubs` ends with `trace::run`, the trace step; `stubs` is in the row's checks"),
 ];
 
 /// XTASK-AFFECTED-XTASK: the uses of an [`XTASK_TOOLS`] module from a module that escalates to FULL, each a call that
@@ -372,6 +418,9 @@ pub(super) fn classify(path: &str) -> Option<Class> {
     // XTASK-AFFECTED-XTASK: a tool module off the product path (the table's unit test keeps it so).
     if path.ends_with(".rs") && xtask_module(path).is_some_and(|m| XTASK_TOOLS.iter().any(|(t, _)| *t == m)) {
         return Some(Class::XtaskTool);
+    }
+    if let Some(s) = xtask_step(path).filter(|_| path.ends_with(".rs")) {
+        return Some(Class::XtaskStep(s));
     }
     if path.starts_with("xtask/") {
         return full("xtask (its commands are part of the gate)");

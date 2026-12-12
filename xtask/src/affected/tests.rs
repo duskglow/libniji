@@ -262,7 +262,7 @@ fn the_first_pass_splits_at_what_runs_the_products() {
     let r = root();
     let mut repo = Repo::load(&r);
     for (name, products) in [("pure_fixture", false), ("products_fixture", true)] {
-        repo.targets.push(Target { krate: "niji-math".into(), name: name.into(), sections: BTreeSet::new(), refs: BTreeSet::new(), support: BTreeSet::new(), products, text: String::new(), own: 0, uses: None });
+        repo.targets.push(Target { krate: "niji-math".into(), name: name.into(), sections: BTreeSet::new(), refs: BTreeSet::new(), support: BTreeSet::new(), products, text: String::new(), own: 0, uses: None, idents: Default::default() });
     }
     let (early, early_lib, late, late_lib) = first_pass_split(&repo, &r, "niji-math", &["pure_fixture", "products_fixture", "elem_products", "no_such_target"], true);
     assert_eq!((early, early_lib, late, late_lib), (vec!["pure_fixture"], true, vec!["products_fixture", "elem_products", "no_such_target"], false));
@@ -971,7 +971,7 @@ fn escalations() {
         "crates/boundary/build.rs",
         "rust-toolchain.toml",
         "xtask/src/main.rs",
-        "xtask/src/trace.rs",
+        "xtask/src/unicode.rs",
         "spec/clauses.tsv",
         "spec/abi/layouts.tsv",
         "include/niji/native.h",
@@ -1909,7 +1909,7 @@ fn an_audit_module_selects_its_checks_not_full() {
     assert!(s.no_escalation() && s.xtask_tests && s.clippy.contains_key("xtask") && s.tests.is_empty() && s.conf.is_empty(), "{s:?}");
     let (_, s) = sel(&["xtask/src/symgap.rs"]);
     assert!(s.no_escalation() && s.xtask_cmds.contains("symgap"));
-    for f in ["xtask/src/so.rs", "xtask/src/spec.rs", "xtask/src/csys.rs", "xtask/src/main.rs"] {
+    for f in ["xtask/src/so.rs", "xtask/src/spec.rs", "xtask/src/compat.rs", "xtask/src/main.rs"] {
         assert!(!sel(&[f]).1.no_escalation(), "{f} must escalate to full");
     }
 }
@@ -1973,9 +1973,9 @@ fn xtask_test_code_selects_the_xtask_tests_and_static_not_full() {
     let (_, s) = sel(&["xtask/tests/affected_mode.rs"]);
     assert!(s.no_escalation() && s.xtask_tests && s.xtask_cmds.contains("static") && s.clippy.contains_key("xtask") && s.tests.is_empty() && s.conf.is_empty() && s.libs.is_empty(), "{s:?}");
     assert!(!select_tier(repo(), &["xtask/tests/affected_mode.rs".to_string()], Tier::Full).no_escalation());
-    let f = "xtask/src/csys.rs";
-    let text = &repo().xtask_texts.iter().find(|(p, _)| p == f).expect("csys.rs").1;
-    let (lo, hi) = test_module_interior(text).expect("csys.rs ends with its test module");
+    let f = "xtask/src/compat.rs";
+    let text = &repo().xtask_texts.iter().find(|(p, _)| p == f).expect("compat.rs").1;
+    let (lo, hi) = test_module_interior(text).expect("compat.rs ends with its test module");
     let mut r = Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) };
     // An out-of-line test module (`so.rs`: `#[cfg(test)] mod tests;`) is test code with or without a diff; its
     // parent and a sibling part are not.
@@ -2060,7 +2060,7 @@ fn a_records_only_change_selects_the_xtask_checks_not_full() {
 fn a_product_build_path_change_still_selects_full() {
     // no spec clause: XTASK-AFFECTED-XTASK. The product build, its image tools, the generators, the test runners and
     // the dispatcher can change any product or test outcome.
-    for f in ["xtask/src/so.rs", "xtask/src/hottext.rs", "xtask/src/coldbss.rs", "xtask/src/layout.rs", "xtask/src/csys.rs", "xtask/src/csys/veneer.rs", "xtask/src/math.rs", "xtask/src/nextest.rs", "xtask/src/spec.rs", "xtask/src/trace.rs", "xtask/src/main.rs", "xtask/src/labnames.rs", "xtask/src/new_module.rs", "xtask/Cargo.toml"] {
+    for f in ["xtask/src/so.rs", "xtask/src/hottext.rs", "xtask/src/coldbss.rs", "xtask/src/layout.rs", "xtask/src/compat.rs", "xtask/src/unicode.rs", "xtask/src/math.rs", "xtask/src/nextest.rs", "xtask/src/spec.rs", "xtask/src/headers.rs", "xtask/src/main.rs", "xtask/src/labnames.rs", "xtask/src/new_module.rs", "xtask/Cargo.toml"] {
         assert!(!sel(&[f]).1.no_escalation(), "{f} takes part in building or checking the products: FULL");
     }
 }
@@ -2121,6 +2121,73 @@ fn tool_modules_stay_off_the_product_path() {
     // The rows of XTASK_TOOL_USES are real uses (a stale row would hide a later one).
     for (u, t, _) in XTASK_TOOL_USES {
         assert!(files.iter().any(|(r, text)| xtask_module(r) == Some(*u) && names_xtask_module(text, t)), "XTASK_TOOL_USES: {u} no longer names {t}: remove the row");
+    }
+}
+
+#[test]
+fn step_modules_reach_only_their_steps() {
+    // no spec clause: GATE-XTASK-SELECTION. A module of XTASK_STEPS is named only by main.rs (a dispatch arm, its own
+    // cheap_step arms or its own test_steps step), this command, a tool or audit module, a row whose steps it lists
+    // too, or an XTASK_STEP_USES row; so a change to it can change no step but the ones its row selects.
+    let audits: Vec<&str> = XTASK_AUDITS.iter().filter_map(|(p, _)| xtask_module(p)).collect();
+    let tools: Vec<&str> = XTASK_TOOLS.iter().map(|(m, _)| *m).collect();
+    let mut files = Vec::new();
+    files_under(&root().join("xtask/src"), &["rs"], &mut files);
+    let files: Vec<(String, String)> = files.iter().map(|p| (p.strip_prefix(root()).unwrap_or(p).to_string_lossy().replace('\\', "/"), read(p))).collect();
+    let main = read(&root().join("xtask/src/main.rs"));
+    let body = |name: &str| ["\nfn ", "\npub(crate) fn "].iter().find_map(|p| main.split(&format!("{p}{name}(")).nth(1)).and_then(|b| b.split("\n}\n").next()).unwrap_or_default().to_string();
+    let (steps, cheap) = (body("test_steps"), body("cheap_step"));
+    assert!(steps.contains("so::run_so") && cheap.contains("csys::run"), "main.rs's test_steps / cheap_step not found");
+    for s in XTASK_STEPS {
+        let m = s.module;
+        assert!(files.iter().any(|(r, _)| xtask_module(r) == Some(m)), "XTASK_STEPS names {m}, which has no source under xtask/src");
+        assert!(!tools.contains(&m) && !audits.contains(&m), "{m} is in XTASK_STEPS and in XTASK_TOOLS or XTASK_AUDITS");
+        for c in s.checks {
+            assert!(crate::precheck::CHEAP_STEPS.contains(c), "XTASK_STEPS {m}: `{c}` is no cheap step");
+        }
+        for c in s.cmds {
+            assert!(crate::COMMANDS.contains(c), "XTASK_STEPS {m}: `{c}` is no xtask command");
+        }
+        // main.rs's gate steps name the module only in the step its row selects.
+        for l in steps.lines().filter(|l| names_xtask_module(l, m)) {
+            assert!(s.cmds.iter().any(|c| l.contains(&format!("t.time(\"{c}\""))), "main.rs test_steps runs {m} outside its row's commands: {l}");
+        }
+        for l in cheap.lines().filter(|l| names_xtask_module(l, m)) {
+            assert!(s.checks.iter().any(|c| l.trim_start().starts_with(&format!("\"{c}\" =>"))), "main.rs cheap_step runs {m} outside its row's checks: {l}");
+        }
+        for (rel, text) in &files {
+            let user = xtask_module(rel).unwrap_or_default();
+            if user == m || user == "main" || user == "affected" || tools.contains(&user) || audits.contains(&user) || !names_xtask_module(text, m) {
+                continue;
+            }
+            if let Some(u) = XTASK_STEPS.iter().find(|u| u.module == user) {
+                assert!(u.checks.iter().all(|c| s.checks.contains(c)) && u.cmds.iter().all(|c| s.cmds.contains(c)), "{rel} names the step module {m}: {m}'s row must list {user}'s steps too");
+                continue;
+            }
+            assert!(XTASK_STEP_USES.iter().any(|(u, t, _)| *u == user && *t == m), "{rel} names the step module {m}: its change can reach that module's steps; take {m} out of XTASK_STEPS or, if the use runs only {m}'s own steps, add an XTASK_STEP_USES row");
+        }
+    }
+    for (u, t, _) in XTASK_STEP_USES {
+        assert!(files.iter().any(|(r, text)| xtask_module(r) == Some(*u) && names_xtask_module(text, t)), "XTASK_STEP_USES: {u} no longer names {t}: remove the row");
+    }
+}
+
+#[test]
+fn an_xtask_step_module_selects_its_steps_not_full() {
+    // no spec clause: GATE-XTASK-SELECTION. Each row's module selects its checks (prechecks), its commands, the xtask
+    // unit tests, clippy and static, in every tier but full; shared xtask code still escalates.
+    for s in XTASK_STEPS {
+        let f = format!("xtask/src/{}.rs", s.module);
+        for t in [Tier::Direct, Tier::Wide] {
+            let x = tier(&[f.as_str()], t);
+            assert!(x.no_escalation() && x.xtask_tests && x.clippy.contains_key("xtask") && x.xtask_cmds.contains("static"), "{f} ({t:?}): {x:?}");
+            assert!(s.checks.iter().all(|c| x.gen_prechecks.contains(*c)) && s.cmds.iter().all(|c| x.xtask_cmds.contains(*c)), "{f} ({t:?}): its steps: {x:?}");
+        }
+        assert!(!tier(&[f.as_str()], Tier::Full).full.is_empty());
+    }
+    assert!(tier(&["xtask/src/rust_dylib.rs"], Tier::Direct).example_steps, "the rust-dylib step runs on the products");
+    for f in ["xtask/src/main.rs", "xtask/src/so.rs", "xtask/src/nextest.rs", "xtask/src/headers.rs"] {
+        assert!(!tier(&[f], Tier::Direct).no_escalation(), "{f} is shared or product code: FULL (the train's)");
     }
 }
 
@@ -2476,7 +2543,7 @@ fn direct_tier_selects_no_core_target_for_a_support_file_none_compiles() {
     let cands: Vec<&str> = r.support_rust.iter().filter(|p| p.starts_with("crates/core/tests/support/")).map(String::as_str).collect();
     let uses = support_edges("#[path = \"support/verdict.rs\"]\nmod verdict;\n", &cands).map(|u| u.into_iter().map(String::from).collect::<BTreeSet<_>>());
     assert_eq!(uses.as_ref().map(|u| u.iter().map(String::as_str).collect::<Vec<_>>()), Some(vec![f]));
-    r.targets.push(Target { krate: "niji".into(), name: "new_verdict_user".into(), sections: BTreeSet::new(), refs: BTreeSet::new(), support: BTreeSet::from(["support".to_string()]), products: false, text: String::new(), own: 0, uses });
+    r.targets.push(Target { krate: "niji".into(), name: "new_verdict_user".into(), sections: BTreeSet::new(), refs: BTreeSet::new(), support: BTreeSet::from(["support".to_string()]), products: false, text: String::new(), own: 0, uses, idents: Default::default() });
     let s = select_tier(&r, &[f.to_string()], Tier::Direct);
     assert!(core(&s).contains("new_verdict_user"), "a new user of {f} is selected: {:?}", core(&s));
     assert!(core(&s).len() * 10 < naming(&r).len(), "and only the users: {} of {}", core(&s).len(), naming(&r).len());
