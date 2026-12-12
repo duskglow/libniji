@@ -7,7 +7,7 @@ Branch task/trust-verdict. Plants file: `handoff/TRUST-VERDICT-plants.txt` (21 p
 - `exec_list::trusted` folded in (`exec_stack.rs` uses `trust::dir_trusted`, `file_trusted`). Behaviour change: execstack fragments over 1 MiB are ignored.
 - `crates/boundary/src/ld/trusted.rs`: `open_trusted(kind, path, who) -> Absent | Ignored(reason, id) | Mapped(view, id)`; dead code until TF-3/5/6 switch readers. Empty file is Absent.
 - `xtask static` check `trust-open` (`xtask/src/trust_open.rs`, `.tsv` rows: entry.rs 2, image.rs 1, trace.rs 1 (user-named `--list` program, permanent), locale.rs Mapper impl 1). static ok, clippy ok.
-- D-X.253 record in plan/07-decisions/x-implementation-decisions.md (R1).
+- D-X.254 record in plan/07-decisions/x-implementation-decisions.md (R1).
 
 ## Decisions in force
 Owner R1-R6 (12-12). Loader-owner source (`Who::loader_owner`) is the caller's closure; TF-3 supplies it. Differences row is TF-4's.

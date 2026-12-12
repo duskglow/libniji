@@ -1,5 +1,5 @@
 //! `trust-open` (static): a system file libniji acts on unasked is mapped only through
-//! `open_trusted` (D-X.253, TRUSTED-FILES-DESIGN section 6 item 1).
+//! `open_trusted` (D-X.254, TRUSTED-FILES-DESIGN section 6 item 1).
 //!
 //! In every `crates/*/src` source (comments and string literals stripped) the whole-file openers are
 //! [`TOKENS`]: `open_whole` (the loader's open-and-map of a path) and `impl Mapper for` (the locale

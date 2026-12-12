@@ -1,5 +1,5 @@
 //! The one way the loader (and, after TF-5/TF-6, the locale and zone code) gets a view of a system
-//! file it acts on without being told (D-X.253, TRUSTED-FILES-DESIGN): open it, `fstat` the open
+//! file it acts on without being told (D-X.254, TRUSTED-FILES-DESIGN): open it, `fstat` the open
 //! descriptor, ask the pure policy [`niji_ld::trust::verdict`], and map it only when the verdict
 //! is `Use`. `cargo xtask static` forbids `open_whole` and a mapping of a constant system path
 //! anywhere else (allow-list rows until the readers move here).

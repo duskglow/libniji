@@ -1,6 +1,6 @@
 //! The trust policy for a file libniji reads and acts on without the program naming it (the
 //! loader's preload file and cache, the execstack allowlist, locale and zone files): one pure
-//! verdict on what one `fstat` of the opened descriptor showed (D-X.253, TRUSTED-FILES-DESIGN
+//! verdict on what one `fstat` of the opened descriptor showed (D-X.254, TRUSTED-FILES-DESIGN
 //! section 3). No system call is made here; the boundary's `open_trusted` asks the kernel and
 //! calls [`verdict`].
 //!
@@ -194,7 +194,7 @@ mod tests {
         run(Kind::Cache, &facts(mode, uid, size), secure, Some(LOADER)).0
     }
 
-    /// no spec clause (D-X.253 type clause: only a regular file is used).
+    /// no spec clause (D-X.254 type clause: only a regular file is used).
     #[test]
     fn type_clause() {
         for t in [0o040_000, 0o010_000, 0o020_000, 0o060_000, 0o120_000, 0o140_000] {
@@ -203,7 +203,7 @@ mod tests {
         assert_eq!(v(S_IFREG | 0o644, 0, 100, false), Verdict::Use);
     }
 
-    /// no spec clause (D-X.253 owner clause: root; the real user unless secure; the loader's owner).
+    /// no spec clause (D-X.254 owner clause: root; the real user unless secure; the loader's owner).
     #[test]
     fn owner_clause() {
         let m = S_IFREG | 0o644;
@@ -219,7 +219,7 @@ mod tests {
         assert_eq!(run(Kind::Cache, &f, false, None).0, Verdict::Ignored(Reason::Owner));
     }
 
-    /// no spec clause (D-X.253: the loader-owner query is lazy).
+    /// no spec clause (D-X.254: the loader-owner query is lazy).
     #[test]
     fn loader_owner_is_lazy() {
         let m = S_IFREG | 0o644;
@@ -231,7 +231,7 @@ mod tests {
         assert!(!run(Kind::Cache, &facts(0o040_755, 3000, 10), false, Some(LOADER)).1);
     }
 
-    /// no spec clause (D-X.253 mode clause: `mode & 0o022 == 0`; an ACL mask shows in the group bits).
+    /// no spec clause (D-X.254 mode clause: `mode & 0o022 == 0`; an ACL mask shows in the group bits).
     #[test]
     fn mode_clause() {
         for perm in [0o400, 0o444, 0o600, 0o644, 0o755, 0o4755, 0o2755, 0o1755, 0o705, 0o640] {
@@ -243,7 +243,7 @@ mod tests {
         }
     }
 
-    /// no spec clause (D-X.253 size clause: each kind's bounds, both ends inclusive).
+    /// no spec clause (D-X.254 size clause: each kind's bounds, both ends inclusive).
     #[test]
     fn size_clause() {
         let m = S_IFREG | 0o644;
@@ -264,7 +264,7 @@ mod tests {
         assert_eq!(run(Kind::Cache, &facts(m, 0, 0), false, None).0, Verdict::Ignored(Reason::TooSmall));
     }
 
-    /// no spec clause (D-X.253 size clause: the bounds themselves, as the design table gives them).
+    /// no spec clause (D-X.254 size clause: the bounds themselves, as the design table gives them).
     #[test]
     fn size_bounds_table() {
         assert_eq!(Kind::Preload.bounds(), (0, 1 << 20));
@@ -275,7 +275,7 @@ mod tests {
         assert_eq!(Kind::LocaleFile.bounds(), (1, 1 << 28));
     }
 
-    /// no spec clause (D-X.253: the clauses are checked in order type, owner, mode, size).
+    /// no spec clause (D-X.254: the clauses are checked in order type, owner, mode, size).
     #[test]
     fn clause_order() {
         let f = facts(0o040_777, 3000, i64::MAX);
