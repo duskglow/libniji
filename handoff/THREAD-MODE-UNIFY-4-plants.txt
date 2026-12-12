@@ -9,3 +9,9 @@ group-reset-skipped | crates/rt/src/sync.rs | lit:        if G == 0 || used & G 
 field-generic-blind | xtask/src/forkalloc.rs | lit:                let ty = ty.split('<').next().unwrap_or(ty); ==>                 let ty = ty; | cargo test -p xtask --bin xtask -- forkalloc | msg:a_lock_without_a_fork_child_reset_is_red
 static-generic-blind | xtask/src/forkalloc.rs | lit:        let bare = ty.split("<{").next().unwrap_or(ty); ==>         let bare = ty; | cargo test -p xtask --bin xtask -- forkalloc | msg:a_lock_without_a_fork_child_reset_is_red
 static-ref-blind | xtask/src/forkalloc.rs | lit:        if l[..at].ends_with('\'') { ==>         if false { | cargo test -p xtask --bin xtask -- forkalloc | msg:a_lock_without_a_fork_child_reset_is_red
+# cargo xtask plants results (5 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 1 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# mark-group-0: EQUIVALENT
+# group-reset-skipped: CAUGHT, caught by niji_boundary fork::tests::a_child_never_waits_for_a_lock_a_gone_thread_held
+# field-generic-blind: CAUGHT, caught by xtask forkalloc::tests::a_lock_without_a_fork_child_reset_is_red
+# static-generic-blind: CAUGHT, caught by xtask forkalloc::tests::a_lock_without_a_fork_child_reset_is_red
+# static-ref-blind: CAUGHT, caught by xtask forkalloc::tests::a_lock_without_a_fork_child_reset_is_red

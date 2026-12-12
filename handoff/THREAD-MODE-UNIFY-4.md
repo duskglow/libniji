@@ -39,18 +39,36 @@ reference `LOCK_GROUPS_USED`. Every `SpinLock` had also grown from 1 to 8 bytes 
 - Fast products on the fix (role s3): `init_zero_fault_calls_hold_at_every_text_phase` and
   `init_data_clusters_hold_at_every_text_phase` pass (pre 0x800 strings 0; FORK_MT_BOUND holds). Probe: minflt 0.
   The fork tests, the rt group test and the fork-locks unit tests pass. Clippy, static and precheck are green.
-- Jobs on 448faac33 (mei): see the hand-back's JOBS line; results are appended below when they end.
+- Jobs (mei, role s3): `thread-mode-unify-4-gate-3` on 448faac33: GREEN, 27 suites, 11745 passed, 0 failed, conformance
+  137 passed, 4 WARN lines (edge, not failures). The selection names FULL steps for the chain's files
+  (startup-state.list, xtask main.rs, mode_reads.tsv): FULL is the train's. `thread-mode-unify-4-startup-rel`:
+  NIJI_FULL_PROFILE=1 `cargo xtask nextest --test hot_text_products` on release products of 448faac33 (RAM copy):
+  45 passed. `thread-mode-unify-4-plants-4` on d2cea2693: 4 CAUGHT, 1 EQUIVALENT (mark-group-0), 0 SURVIVED (results in
+  handoff/THREAD-MODE-UNIFY-4-plants.txt).
+- Superseded: `thread-mode-unify-4-check` (pre-commit verification, green), `-gate`, `-plants`, `-gate-2`,
+  `-plants-2` (killed while queued: a fork-locks fix and the record followed), `-plants-3` (4 CAUGHT, mark-group-0
+  SURVIVED: equivalent, now marked so), `-so-head`, `-so-base` (builds for the diagnosis).
 
 ## Lock-heavy rows (brief's question)
 
 Rows that take a grouped lock per call: `readdir_entry`, `opendir_readdir_closedir_1000`,
 `fdopendir_readdir_closedir_99` (DIR slot lock, `DIRTREE`), `gettext_found` (intl lock). Counted on release
 products (NIJI_FULL_PROFILE=1) for b0745ed22 (no mark) and the final head: jobs `thread-mode-unify-4-counts-base`
-and `thread-mode-unify-4-counts`; numbers below.
+and `thread-mode-unify-4-counts` (both rc 2, but only because my script grepped a services counter file the bench
+did not write; the counted rows are in the logs). niji instructions per call, base -> head:
+`readdir_entry` 1589.4 -> 1583.5; `opendir_readdir_closedir_1000` 1600193.1 -> 1594633.1;
+`fdopendir_readdir_closedir_99` 166319.7 -> 168346.5 in the first counts job (+1.2%). Recount (`thread-mode-unify-4-recount-base`, `-recount`, 5 counted runs each):
+fdopendir_99 166499.9 -> 166361.9, opendir_1000 1592265.2 -> 1596396.9, readdir_entry 1581.3 -> 1585.6. The same
+head build read 168346.5 and then 166361.9 on fdopendir_99, and the same base build read 1589.4 and then 1581.3 on
+readdir_entry: the differences are within each build's own run-to-run variation, so no row is measurably slower. The
+bench is single-threaded, so the DIR lock is never taken (`lock_unless_alone`) and the mark never runs on these
+rows. `cbench_services` wrote no
+counted rows, so there is no gettext number. Decision: the per-take mark stays (a grouped take tests a constant);
+no measured row shows a mark cost.
 
 ## Exact next step
 
-If the gate and plants are green and the counts show no slower row: none (COMPLETE). If a grouped row is slower,
+None (COMPLETE). If a later count shows a grouped row slower in a threaded program,
 move the mark from every take to a group's first use. For a DIR, mark at slot creation (`new_dir_slot`): a DIR
 lock can be held only after opendir. For a static lock, mark in its subsystem's entry. Keep the type-level group
 for the reset.
