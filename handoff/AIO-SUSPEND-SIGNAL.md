@@ -9,7 +9,12 @@ on: not merged here, the train merges). Role keke:~/w/n4. Decision: D-11.13 (rew
   completion counter through `CP` (a cancellation point). The kernel ends it with EINTR when a handler runs,
   also with SA_RESTART (a timed futex wait is never restarted). The handler entry, handler table, install
   lock, handler count (ThreadBlock 0x12c), interruptible window and restorer changes of legs 1-2 are all
-  removed. The library code is identical to the base, apart from one doc line in aio.rs.
+  removed.
+- The one library change: the sleep goes through the cancellation window (`sys::futex_wait_until_cp`,
+  `call::<true>(nr::FUTEX, ..)`). On the base it was no cancellation point at all: the `CP` kernel's `futex`
+  is the plain call for every op, so a thread cancelled while asleep returned -1 EINTR (FAIL 31 red on the
+  unmutated baseline in plants-2). This is LOCAL; the shared fix (a cancellable CP futex wait for wait ops
+  only, which would also fix the untimed LIO_WAIT sleep) is recommended as a story.
 - A handler that runs before the sleep (or between a wake-up and the next sleep) does not end the call. The
   reference does the same. Black-box probe (strace, kernel 6.8): its call is one bare
   `futex(FUTEX_WAIT_BITSET_PRIVATE, abs timeout)` on a stack word, with no rt_sigprocmask and no ppoll.
@@ -29,8 +34,11 @@ on: not merged here, the train merges). Role keke:~/w/n4. Decision: D-11.13 (rew
 
 ## Evidence
 
-Jobs on the final head: see handoff/reports/AIO-SUSPEND-SIGNAL-3.json. Plants:
-`handoff/AIO-SUSPEND-SIGNAL-3-plants.txt` (intr-restart against FAIL 35, not-cancel-point against FAIL 31).
+- keke `aio-suspend-signal-3-gate-2` on e0d181e13 (direct tier, including aio_products, s11_lowio_clauses
+  and conformance s11_aio_listio): 17/17 suites, 10944 passed, 0 failed; conformance 56/56.
+- keke `aio-suspend-signal-3-plants-3` on e0d181e13: 2/2 CAUGHT by message (intr-restart -> FAIL 35,
+  not-cancel-point -> FAIL 31), baseline green. Superseded: plants-1 (refused: '|' inside a lit pattern),
+  plants-2 and gate-1 (head before the cancellation fix; baseline FAIL 31; gate-1 was ended by me).
 
 ## Open / not done
 
