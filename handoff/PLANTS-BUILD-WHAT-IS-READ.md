@@ -30,8 +30,8 @@ mutation was no longer recoverable, so B is a stand-in.
 ## Results
 See the report json (`impact`, `informational`). A after: 599 s cold (the warm copy was busy), 4 CAUGHT, no products built.
 A before: 1141 s (--cold; 2 copies), 4 CAUGHT, products built (596 s) and rebuilt with revert-const (382 s).
-B after: 1110 s, SURVIVED, products built and rebuilt (as before).
+B after: 1110 s (8 CPUs), B before: 926 s (12 CPUs), SURVIVED both, products built and rebuilt both times (unchanged path; `cargo xtask so` took 666 s and 529 s).
 
 ## Left
-- r1 holds the merge-base tree after time-before. Resync the head before the next job in r1.
+- r1 was resynced to the head after time-before.
 - Not done here: a doctest rule. `cargo test --doc` is still judged "may read", because affected has no doctest rule to reuse.
