@@ -545,7 +545,7 @@ fn layout_count(runs: &[(u64, u64)]) -> Option<u64> {
 
 #[test]
 fn harness_runs_that_read_from_storage_do_not_count() {
-    // No spec clause (this file's harness). A run with a major fault took fewer minor faults than the layout
+    // no spec clause (this file's harness). A run with a major fault took fewer minor faults than the layout
     // gives (one start-up page read from storage): it is not the count, however low, and neither is the warm-up.
     assert_eq!(layout_count(&[(53, 0), (53, 0), (52, 1), (53, 0)]), Some(53));
     assert_eq!(layout_count(&[(50, 0), (53, 0), (53, 0)]), Some(53));
@@ -563,7 +563,7 @@ fn fault_line(err: &str) -> Option<(u64, u64)> {
 
 #[test]
 fn harness_fault_line_reads_both_counts_and_nothing_else() {
-    // No spec clause (this file's harness). The count and the major faults are read from the
+    // no spec clause (this file's harness). The count and the major faults are read from the
     // probe's line; a line without the major faults, or a failed mode's -1, is not a count.
     assert_eq!(fault_line("minflt 53 majflt 0\n"), Some((53, 0)));
     assert_eq!(fault_line("minflt 52 majflt 3"), Some((52, 3)));
@@ -769,7 +769,7 @@ fn init_dynamic_startup_fault_count_does_not_depend_on_the_file_system() {
     assert_eq!(ta, tb, "the start-up fault count depends on the file system holding ld.so and libc.so.6 ({ka}: {ta}, {kb}: {tb}): a whole-file view left where the kernel places it?");
 }
 
-/// No spec clause (this file's harness, [`faults_env`]). A run of the probe whose ld.so and libc.so.6 have left the
+/// no spec clause (this file's harness, [`faults_env`]). A run of the probe whose ld.so and libc.so.6 have left the
 /// page cache reports the major faults that read them back, so [`layout_count`] leaves that run out. Staged under
 /// the build tree; skipped, with the reason printed, on tmpfs, whose pages are not dropped this way.
 #[test]
