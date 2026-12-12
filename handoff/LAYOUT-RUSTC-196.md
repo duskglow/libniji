@@ -1,0 +1,52 @@
+# LAYOUT-RUSTC-196: libc.so.6's layout plan under Debian's rustc-web 1.96
+
+Branch `task/layout-rustc-196` (head: see the report json). Role keke:~/w/n3.
+
+## Cause (reproduced)
+
+The rustc-web 1.96 root was made the snapshot's way (mmdebstrap --mode=unshare, trixie, rustc-web/cargo-web
+1.96.0+dfsg1-1~deb13u1+b1, LAN mirror), kept as a tarball in keke RAM (`/dev/shm/claude/LAYOUT-RUSTC-196/web`).
+Its `libcompiler_builtins-*.rlib` holds compiler-rt's C objects beside the Rust codegen units:
+
+- `umodti3.c.o`: `__umodti3` GLOBAL HIDDEN in plain `.text` (65 bytes);
+- `compiler_builtins...cgu.162.rcgu.o`: `__umodti3` WEAK HIDDEN in `.text.__umodti3` (197 bytes).
+
+libc.so.6 links its archive whole, so the strong C copy wins. The plan renamed the Rust copy's
+`.text.__umodti3` into the hot group; the C copy stayed in the cold `.text` (0xcb230). LAYOUT-DYN-TRACE's
+post-link check (new on next since snapshot 12-11.1, merge d92d3050b) then refused the library. 12-11.1 passed
+because that check did not exist yet; the misplacement itself is older (libc's own layout was equally affected,
+silently). Count in that rlib: 100 C objects define only names a Rust member also defines; 3 more
+(`compare{df,sf,tf}2.c.o`) do so in part (they also define `__cmp{df,sf,tf}2`); 66 define names only they define.
+The pinned rustup toolchain (1.99.1) has 35 C objects, none a duplicate (`dups.py` in the scratch dir).
+
+## Fix (decisions in force)
+
+1. `drop_unneeded_builtins_c` (the existing pillar for which toolchain C objects stay in the library's archives,
+   libc, libm, libresolv) also leaves out a C object every one of whose definitions another, non-C member also
+   defines. Under every toolchain, each such builtin then has one definition, in `.text.<name>`, the section the
+   layout places, and Debian-built products run the same builtins code as the pinned toolchain's measured ones.
+   A partial duplicate stays (its own names are needed); its duplicated names would still win over the Rust ones.
+2. Before libc.so.6's relink, `check_plan_definitions` reads the link input archive and checks, for each planned
+   function, that the definition a whole-archive link takes (first strong, else first weak) is in a grouped section
+   (`.text.sorted.*`; an entry label may sit in another function's); otherwise the build stops naming the member
+   and section. The LAYOUT-DYN-TRACE post-link check is
+   unchanged.
+3. One ELF symbol reader (`hottext::elf_symbols`), shared with `lowerable_sections`.
+
+## Open questions / not done
+
+- Partial duplicates (`compare*2.c.o`) are not localized: no traced or planned function uses them today; the
+  pre-link check names it if one ever does. Making their duplicated names local would close it by construction.
+- The pre-link check runs on libc.so.6's own plan only; libc.a's layout (libc's list) gets the fix (1) but no
+  pre-link check.
+- `symbols.retain` (a dropped duplicate's references do not count toward needing x86.c.o) has no test of its own.
+
+## Not to redo
+
+The root tarball and extraction: `/dev/shm/claude/LAYOUT-RUSTC-196/web/` on keke (ram-sweep may remove it); the
+job script is `~/work/LAYOUT-RUSTC-196/web196.sh <full commit id>` (builds the .dsc from ~/w/n3 with
+tools/deb/source.sh, then dpkg-buildpackage -b in the root under `unshare -r -m`, chroot, `unshare -n`).
+
+## Next step
+
+If a job named in the hand-back is red: read its log on keke (~/logs/<label>.log), fix, sync, rerun that job.

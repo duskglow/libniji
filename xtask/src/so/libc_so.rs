@@ -158,9 +158,9 @@ pub(crate) struct Def {
 
 /// LAYOUT-DYN-TRACE: the plan places each function by renaming the section of one definition of it; the
 /// whole-archive link takes the first strong (global) definition of a name, else its first weak one. This is
-/// an error when that definition is not in a grouped section of the function's own name (`.text.sorted.*.<f>`):
-/// the link would keep another copy wherever object order puts it (a toolchain object with a strong copy of a
-/// weak builtin, in plain `.text`). `defs`: each plan function's definitions in link order. Returns the plan
+/// an error when that definition is in no grouped section (`.text.sorted.*`; an entry label may sit in another
+/// function's): the link would keep a copy outside the group (a toolchain object with a strong copy of a weak
+/// builtin, in plain `.text`). `defs`: each plan function's definitions in link order. Returns the plan
 /// functions checked.
 pub(crate) fn plan_definition_errors(plan: &str, defs: &BTreeMap<String, Vec<Def>>) -> Result<usize, String> {
     let mut checked = 0;
@@ -169,7 +169,7 @@ pub(crate) fn plan_definition_errors(plan: &str, defs: &BTreeMap<String, Vec<Def
         let Some(list) = defs.get(name) else { continue };
         let Some(taken) = list.iter().find(|d| d.bind == 1).or_else(|| list.first()) else { continue };
         checked += 1;
-        if !(taken.section.starts_with(".text.sorted.") && taken.section.strip_suffix(name).is_some_and(|s| s.ends_with('.'))) {
+        if !taken.section.starts_with(".text.sorted.") {
             let kind = if taken.bind == 1 { "strong" } else { "first weak" };
             return Err(format!(
                 "the plan places {name}, but the link takes the {kind} definition in {}, section {}, which the plan does not place: another definition of the name outranks the section the plan renamed",
