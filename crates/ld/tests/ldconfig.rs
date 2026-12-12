@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions, missing_docs)]
 
 use niji_ld::arch::X86_64;
-use niji_ld::ldconfig::{run, Fs, Kind, Meta, Outcome, Stage, Text};
+use niji_ld::ldconfig::{run, Fs, Kind, Meta, Outcome, Seal, Stage, Text};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,6 +21,8 @@ enum Node {
 struct Mem {
     nodes: BTreeMap<Vec<u8>, Node>,
     reverse: bool,
+    /// Whether the last `replace_file` asked for a seal.
+    sealed: Option<bool>,
 }
 
 const ENOENT: i32 = 2;
@@ -198,7 +200,8 @@ impl Fs for Mem {
         let p = self.resolve(path, false)?;
         self.nodes.remove(&p).map(|_| ()).ok_or(ENOENT)
     }
-    fn replace_file(&mut self, path: &[u8], data: &[u8]) -> Result<(), (Stage, i32)> {
+    fn replace_file(&mut self, path: &[u8], data: &[u8], seal: Seal) -> Result<(), (Stage, i32)> {
+        self.sealed = Some(seal == Seal::Yes);
         let p = self.resolve(path, false).map_err(|e| (Stage::Create, e))?;
         let parent = &p[..p.iter().rposition(|&c| c == b'/').unwrap_or(0).max(1)];
         if self.nodes.get(parent) != Some(&Node::Dir) {
@@ -606,6 +609,7 @@ fn listing_order_changes_nothing() {
     assert_eq!((text(&oa.out), text(&oa.err), oa.status), (text(&ob.out), text(&ob.err), ob.status));
     assert_eq!(a.get("/etc/ld.so.cache"), b.get("/etc/ld.so.cache"));
     assert!(a.get("/etc/ld.so.cache").is_some());
+    assert_eq!(a.sealed, Some(true), "the cache is written sealed");
 }
 
 /// s31_2_c_1, s31_2_g_4 (probe: validation/transcripts/ldconfig/foreign-class.transcript): i386 and x32 objects are

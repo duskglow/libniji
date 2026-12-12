@@ -1,0 +1,5 @@
+# WRITERS-VERITY-2 (TF-7, review round 1): handoff
+Branch task/writers-verity-2 (on task/writers-verity). Decisions in force: D-X.255 (now a record, records/decisions/D-X/D-X.255.toml; the view is the train's): sealing is best effort, no error of the reopen or FS_IOC_ENABLE_VERITY fails a write; the file is renamed in unsealed. No trust report exists on next yet, so nothing is reported (add when TRUST-REPORT lands).
+Done: seal() infallible; test requires 11 errors (EPERM, EACCES, ENOSPC, EDQUOT, EFBIG, ENOPKG, ETXTBSY, EIO, ...) to complete the write and checks the seal was attempted; differences row (behaviour/files-written-by-...) with the reason for no compat flag (every writer replaces by rename; Q2: no in-place rewriting tool known); release note; Fs::replace_file doc; story ids dropped from comments. Plants: handoff/WRITERS-VERITY-2-plants.txt (2, CAUGHT).
+Not done (review notes, non-blocking): seal reopens by name (a name swap in the directory is not guarded); no per-process memo of "no verity here"; writers' instruction counts not measured.
+Next: none; hand-back.

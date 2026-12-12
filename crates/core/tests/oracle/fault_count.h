@@ -3,9 +3,8 @@
  * longer holds is read back by a major fault, which ru_minflt alone misses. The report also names the major
  * faults of the process and its waited-for children and, in the harness's warm-up run, lists the mappings, so the
  * harness can pin the files the probe maps and drop a run with a major fault. The counting helpers are inlined into
- * their callers: a
- * function of its own would sit in the probe's .text, outside the hot group, and add a text window (a fault) to the
- * start-up count (D-X.49). */
+ * their callers: a function of its own would sit in the probe's .text, outside the hot group, and add a text window
+ * (a fault) to the start-up count (D-X.49). */
 #ifndef NIJI_FAULT_COUNT_H
 #define NIJI_FAULT_COUNT_H
 #include <stdio.h>

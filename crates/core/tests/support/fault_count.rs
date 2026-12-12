@@ -24,6 +24,8 @@ pub(crate) const TRANSIENT: &[&str] = &["/etc/ld.so.cache"];
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Mapped {
     pub path: PathBuf,
+    /// The file system's device number (`st_dev`).
+    pub dev: u64,
     pub ino: u64,
     pub offset: u64,
     pub len: u64,
@@ -51,16 +53,19 @@ pub(crate) fn parse(stderr: &str) -> Result<Report, String> {
     for l in lines {
         // start-end perms offset dev inode path
         let f: Vec<&str> = l.splitn(6, ' ').collect();
-        let [range, _, offset, _, ino, path] = f.as_slice() else { return Err(format!("unexpected maps line {l:?}")) };
+        let [range, _, offset, dev, ino, path] = f.as_slice() else { return Err(format!("unexpected maps line {l:?}")) };
         let path = path.trim_start();
         let ino: u64 = ino.parse().map_err(|_| format!("unexpected maps line {l:?}"))?;
         if ino == 0 || !path.starts_with('/') {
             continue;
         }
         let hex = |s: &str| u64::from_str_radix(s, 16).map_err(|_| format!("unexpected maps line {l:?}"));
+        let hex32 = |s: &str| u32::from_str_radix(s, 16).map_err(|_| format!("unexpected maps line {l:?}"));
         let (start, end) = range.split_once('-').ok_or_else(|| format!("unexpected maps line {l:?}"))?;
         let (start, end) = (hex(start)?, hex(end)?);
-        maps.push(Mapped { path: PathBuf::from(path), ino, offset: hex(offset)?, len: end.saturating_sub(start) });
+        let (major, minor) = dev.split_once(':').ok_or_else(|| format!("unexpected maps line {l:?}"))?;
+        let dev = niji::fs::makedev(hex32(major)?, hex32(minor)?);
+        maps.push(Mapped { path: PathBuf::from(path), dev, ino, offset: hex(offset)?, len: end.saturating_sub(start) });
     }
     Ok(Report { count, major, maps })
 }
@@ -73,11 +78,11 @@ pub(crate) fn counted(r: &Report) -> Option<u64> {
 
 /// Runs `run` (the stderr of one run of a probe; its argument says whether it is the warm-up, which must set
 /// NIJI_MAPS=1 so the probe lists its mappings) once as a warm-up, pins the file ranges the warm-up mapped, then
-/// counts runs until `runs` have no major fault; `before` is called before each counted run. A run with a major
-/// fault is dropped (named on stderr with its major count) whatever it counted; Err when `runs` more runs were
-/// dropped, so a persistent major fault still fails. A mapped path that does not name the mapped inode (a bind
-/// mount in a namespace of the run's own) is looked up by inode in `roots`. Returns the warm-up's count and the
-/// counted runs'.
+/// counts up to `2 * runs` runs until `runs` have no major fault; `before` is called before each counted run. A
+/// run with a major fault is dropped (named on stderr with its major count) whatever it counted; Err when fewer
+/// than `runs` clean runs remain, so a persistent major fault still fails. A mapped path that does not name the
+/// mapped file (a bind mount in a namespace of the run's own) is looked up by device and inode in `roots`.
+/// Returns the warm-up's count and the counted runs'.
 pub(crate) fn series(runs: usize, roots: &[&Path], mut before: impl FnMut(&Pinned), mut run: impl FnMut(bool) -> String) -> Result<(u64, Vec<u64>), String> {
     let warm = parse(&run(true))?;
     if warm.maps.is_empty() {
@@ -87,8 +92,8 @@ pub(crate) fn series(runs: usize, roots: &[&Path], mut before: impl FnMut(&Pinne
     let mut seen = Vec::with_capacity(runs);
     let mut dropped = Vec::new();
     while seen.len() < runs {
-        if dropped.len() == runs {
-            return Err(format!("{runs} runs took major faults with every file their warm-up mapped pinned (count, major faults: {dropped:?}); clean runs {seen:?}"));
+        if dropped.len() > runs {
+            return Err(format!("{} of {} runs took major faults with the files their warm-up mapped pinned (count, major faults: {dropped:?}); clean runs {seen:?}", dropped.len(), dropped.len() + seen.len()));
         }
         before(&pinned);
         let r = parse(&run(false))?;
@@ -107,8 +112,9 @@ pub(crate) fn series(runs: usize, roots: &[&Path], mut before: impl FnMut(&Pinne
 /// reclaimed) until this is dropped.
 pub(crate) struct Pinned {
     regions: Vec<Region>,
-    inodes: BTreeSet<u64>,
-    /// The pinned files, each once.
+    /// (device, inode) of each file in `files`.
+    inodes: BTreeSet<(u64, u64)>,
+    /// The files with a range mapped and locked, each once.
     pub files: Vec<PathBuf>,
 }
 
@@ -121,7 +127,7 @@ impl Drop for Pinned {
 }
 
 /// Pins each mapping's range of its file, and the [`TRANSIENT`] files whole. Err: a mapped file not found. A range
-/// that cannot be locked (RLIMIT_MEMLOCK too small) gets a NOTE; a run that then takes a major fault is refused.
+/// that cannot be locked (RLIMIT_MEMLOCK too small) gets a NOTE; a run that then takes a major fault is dropped.
 pub(crate) fn pin(maps: &[Mapped], roots: &[&Path]) -> Result<Pinned, String> {
     raise_memlock();
     let mut p = Pinned { regions: Vec::new(), inodes: BTreeSet::new(), files: Vec::new() };
@@ -141,19 +147,19 @@ pub(crate) fn pin(maps: &[Mapped], roots: &[&Path]) -> Result<Pinned, String> {
     Ok(p)
 }
 
-/// The file `m` maps: its own path if that names its inode, else the file of that inode under `roots`.
+/// The file `m` maps: its own path if that names its file (device and inode), else that file under `roots`.
 fn resolve(m: &Mapped, roots: &[&Path]) -> Option<PathBuf> {
-    if std::fs::metadata(&m.path).is_ok_and(|s| s.ino() == m.ino) {
+    if std::fs::metadata(&m.path).is_ok_and(|s| (s.dev(), s.ino()) == (m.dev, m.ino)) {
         return Some(m.path.clone());
     }
     let mut todo: Vec<PathBuf> = roots.iter().map(|r| r.to_path_buf()).collect();
     while let Some(d) = todo.pop() {
-        // FS-ORDER: looks for one inode; every path that matches names the same file.
+        // FS-ORDER: looks for one file; every path that matches names the same file.
         for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
             let (path, Ok(s)) = (e.path(), e.metadata()) else { continue };
             if s.is_dir() {
                 todo.push(path);
-            } else if s.is_file() && s.ino() == m.ino {
+            } else if s.is_file() && (s.dev(), s.ino()) == (m.dev, m.ino) {
                 return Some(path);
             }
         }
@@ -161,12 +167,10 @@ fn resolve(m: &Mapped, roots: &[&Path]) -> Option<PathBuf> {
     None
 }
 
-/// Maps and locks `len` bytes (None: to the end) of `f` from `offset` (page aligned), clamped to the file's size.
+/// Maps and locks `len` bytes (None: to the end) of `f` from `offset` (page aligned), clamped to the file's size;
+/// lists `f` in `p.files` once a range of it is locked.
 fn pin_range(p: &mut Pinned, f: &Path, offset: u64, len: Option<u64>) -> Result<(), String> {
     let meta = std::fs::metadata(f).map_err(|e| format!("stat: {e}"))?;
-    if p.inodes.insert(meta.ino()) {
-        p.files.push(f.to_path_buf());
-    }
     let file = std::fs::File::open(f).map_err(|e| format!("open: {e}"))?;
     let len = meta.len().saturating_sub(offset).min(len.unwrap_or(u64::MAX));
     let len = usize::try_from(len).map_err(|_| format!("{len} bytes"))?;
@@ -180,6 +184,9 @@ fn pin_range(p: &mut Pinned, f: &Path, offset: u64, len: Option<u64>) -> Result<
         return Err(format!("mlock of {len} bytes: {e:?} (RLIMIT_MEMLOCK)"));
     }
     p.regions.push(r);
+    if p.inodes.insert((meta.dev(), meta.ino())) {
+        p.files.push(f.to_path_buf());
+    }
     Ok(())
 }
 

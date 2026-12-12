@@ -1,0 +1,8 @@
+# WRITERS-VERITY-3 (TF-7, review round 2 leg): handoff
+
+Branch task/writers-verity-3 (on task/writers-verity-2). Code head 520af9704 (the commit after it adds only this note and the report).
+Decisions in force: D-X.255 (reworded: seals only the loader cache; probe table inside it). `Fs::replace_file` takes `Seal::{No, Yes}`: ldconfig's cache write passes Yes; localedef's `Host::write` (locale-archive, per-locale files, update-locale's /etc/default/locale) passes No.
+Probe (reference tools, inode before/after): ldconfig -C twice: new inode (rename). localedef archive en_US, en_GB, --replace en_US: same inode (in place). localedef --no-archive --replace: all 12 files new inodes. update-locale writes an admin-edited file.
+Done: Seal argument; leftover `<path>~` unlinked before create; tests: Seal::No attempts no seal, read-only leftover then successful write, sealed leftover (verity file systems only, skipped with a reason elsewhere), fake Fs records the seal choice for the ldconfig test; differences row renamed to ld-so-cache-written-by-ldconfig-on-a-verity-file-system.md and reworded; release note updated. Plants: handoff/WRITERS-VERITY-3-plants.txt (3 CAUGHT). Direct gate green, precheck green (static, clippy, msrv).
+Not done (review notes, out of scope by the ruling): seal reopens by name; no per-process memo of "no verity here"; instruction counts of writers not measured; SIGBUS on a corrupted sealed block in mapped readers; per-locale files could be sealed in a later leg (probe says rename-replaced). The sealed-leftover test branch did not run on the build host's scratch file system if it has no verity (printed SKIPPED).
+Next: none; land.

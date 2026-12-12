@@ -139,7 +139,9 @@ for fsname, sdir in FS:
         env = {'LANG': 'en_US.UTF-8', **extra}
         for mode in modes:
             seen = [run(run_path, mode, env) for _ in range(6)]
-            cf.write(f'{label}\t{fsname}\t{cfg}\t{mode}\t{min(seen[1:])}\t{",".join(map(str, seen))}\n')
+            # -1 (a failed run or one with a major fault) is kept in the raw list, not in the count.
+            counted = [s for s in seen[1:] if s >= 0]
+            cf.write(f'{label}\t{fsname}\t{cfg}\t{mode}\t{min(counted, default=-1)}\t{",".join(map(str, seen))}\n')
             if ff and mode in ('true', 'tool', 'locale', 'fork') and (cfg.startswith(('none', 'cold', 'data', 'glibc', 'niji-dyn'))):
                 pd = os.path.join(sdir, 'perf.data')
                 run(run_path, mode, env, pd)

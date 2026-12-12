@@ -94,7 +94,7 @@ impl Fields {
 }
 
 /// Whether `year` has a February 29.
-pub fn is_leap(year: i64) -> bool {
+pub const fn is_leap(year: i64) -> bool {
     year.rem_euclid(4) == 0 && (year.rem_euclid(100) != 0 || year.rem_euclid(400) == 0)
 }
 
@@ -104,13 +104,29 @@ pub fn year_days(year: i64) -> i64 {
 }
 
 /// Days in `month` (1–12) of `year`.
-pub fn month_days(year: i64, month: u8) -> i64 {
+pub const fn month_days(year: i64, month: u8) -> i64 {
     match month {
         2 if is_leap(year) => 29,
         2 => 28,
         4 | 6 | 9 | 11 => 30,
         _ => 31,
     }
+}
+
+/// The days of a common year before the first of each month, January first: [`month_days`]
+/// summed at compile time.
+pub(crate) const MONTH_START: [i64; 12] = month_starts();
+
+// A const fn loop: `m` runs from 1 to 11, inside the table.
+#[allow(clippy::indexing_slicing, clippy::as_conversions)]
+const fn month_starts() -> [i64; 12] {
+    let mut t = [0; 12];
+    let mut m: u8 = 1;
+    while m < 12 {
+        t[m as usize] = t[m as usize - 1] + month_days(1970, m); // 1970 is a common year
+        m += 1;
+    }
+    t
 }
 
 /// Days from 1970-01-01 to the first day of `month` (1–12) of `year`, plus `day - 1`.

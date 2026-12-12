@@ -1,0 +1,53 @@
+{
+  "task": "GATE-AFFECTED-ORDER-2",
+  "result": "Both review blockers fixed: products waits derived from each step's declared reads/writes (so is the products step; static waits for it or joins the tail), and the step-time test uses a 1e9 sentinel instead of an elapsed bound",
+  "branch": "task/gate-affected-order-2",
+  "head": "9d5e989f6",
+  "jobs": [
+    {
+      "host": "mei",
+      "label": "gate-affected-order-2-gate2"
+    },
+    {
+      "host": "mei",
+      "label": "gate-affected-order-2-plants2"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "Review notes 2-7 of CR-GATE-AFFECTED-ORDER-R1 (non-blocking) not done in this leg; listed with next steps in handoff/GATE-AFFECTED-ORDER-2.md",
+    "A selected `so` with products built used to run twice (products step, then tail); it now runs once in the products step",
+    "cargo xtask health --base cannot run on a role copy (not a git checkout: `git archive | tar` fails)",
+    "Inherited test ready_steps_start_longest_recorded_chain_first had a start race (failed under load in plants-3); fixed in 9d5e989f6"
+  ],
+  "refused": [
+    "jobrun GATE-AFFECTED-ORDER-2-plants / GATE-AFFECTED-ORDER-2-gate: labels must be lower case (rerun lower case)",
+    "jobrun gate-affected-order-2-plants / -gate a second time: a label already used is not rerun (rerun as -plants2 / -gate2)"
+  ],
+  "impact": [
+    {
+      "kind": "correctness",
+      "what": "a direct-tier gate selecting so and static checks static against the products so builds, not stale ones",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": false
+    },
+    {
+      "kind": "tooling",
+      "what": "products waits derived from declared ProductsUse (wire_products), covered by 8 plants",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    },
+    {
+      "kind": "correctness",
+      "what": "flaky ordering test made deterministic",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    }
+  ]
+}
