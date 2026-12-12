@@ -107,6 +107,9 @@ pub struct Options {
 /// The largest value of `n` decimal digits, `n` from 0 to 9: a year field's bound.
 const YEAR_MAX: [i64; 10] = [0, 9, 99, 999, 9_999, 99_999, 999_999, 9_999_999, 99_999_999, 999_999_999];
 
+/// The days of a common year before the first of each month.
+const MONTH_START: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+
 /// The deepest nesting of locale formats (`%c` inside an era format inside `%EY` ...).
 const DEPTH: u8 = 8;
 
@@ -194,6 +197,13 @@ mod input {
         /// `known` bytes, the whole text when `ended`.
         pub(super) fn new(known: &'a [u8], ended: bool) -> Self {
             Input { known, ended, looked_past: Cell::new(false) }
+        }
+
+        /// The known bytes from `i` up to `end` (fewer where the known bytes stop; looking no
+        /// further than them records nothing).
+        #[inline(always)]
+        pub(super) fn known_span(&self, i: usize, end: usize) -> &'a [u8] {
+            self.known.get(i..end.min(self.known.len())).unwrap_or(&[])
         }
 
         /// Whether the parse looked past the known bytes before the end.
@@ -450,15 +460,24 @@ impl<E: Env> Scan<'_, E> {
     fn number(&self, pos: usize, digits: usize, lo: i64, hi: i64) -> Option<(i64, usize)> {
         let start = if self.input.at(pos).is_some_and(|d| d.is_ascii_digit()) { pos } else { skip_space(&self.input, pos) };
         let end = start.saturating_add(digits);
-        let (mut p, mut v) = (start, 0i64);
-        // The bound is tested before the next byte is read, so a field that is full reads no
-        // further; it never stops the first digit (`v` is 0).
-        while p < end && v * 10 <= hi {
-            let Some(d) = self.input.at(p).filter(u8::is_ascii_digit) else { break };
+        // The digits run over the known bytes the field may take; the bound is tested before the
+        // next digit, so a full field goes no further. It never stops the first digit (`v` is 0).
+        let w = self.input.known_span(start, end);
+        let (mut n, mut v) = (0, 0i64);
+        while let Some(&d) = w.get(n) {
+            if v * 10 > hi || !d.is_ascii_digit() {
+                break;
+            }
             v = v * 10 + i64::from(d - b'0');
-            p += 1;
+            n += 1;
         }
-        (p > start && (lo..=hi).contains(&v)).then_some((v, p))
+        let p = start + n;
+        // The field may go on past the known bytes: looking there records it, and the parse
+        // runs again on more.
+        if n == w.len() && p < end && v * 10 <= hi {
+            self.input.at(p);
+        }
+        (n > 0 && (lo..=hi).contains(&v)).then_some((v, p))
     }
 
     /// `%O`: the longest of the locale's alternative symbols in `lo..=hi`, else a plain number.
@@ -689,9 +708,11 @@ impl<E: Env> Scan<'_, E> {
         // A month and day of a known year: the day (at most the 31st) lies in that year, so only
         // the weekday and the day of the year follow.
         if let (Some(y), Some(m @ 0..=11), Some(d @ 1..=31)) = (year, o.mon, o.mday) {
-            let day = civil::days_from_civil64(y, i64::from(m) + 1, i64::from(d));
+            let leap = i64::from(m >= 2 && civil::is_leap(y));
+            let yday = MONTH_START.get(usize::try_from(m).ok()?).copied().unwrap_or(0) + leap + i64::from(d) - 1;
+            let day = jan1(y) + yday;
             o.wday = o.wday.or(small(weekday(day)));
-            o.yday = o.yday.or(small(day - jan1(y)));
+            o.yday = o.yday.or(small(yday));
             return Some(());
         }
         let iso = || {
