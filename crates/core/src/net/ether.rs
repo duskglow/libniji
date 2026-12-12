@@ -8,7 +8,6 @@
 //! Output (`ether_ntoa`): lowercase hexadecimal without leading zeros.
 
 use super::{hex_value, is_space, Text};
-use crate::text::{Known, Source};
 
 /// The text of an Ethernet address (at most 17 bytes).
 pub type EtherText = Text<18>;
@@ -33,33 +32,25 @@ impl Parsed {
 
 /// Read an address at the start of `text`.
 pub fn parse(text: &[u8]) -> Parsed {
-    read(&mut Known::new(text))
-}
-
-/// Read an address at the cursor; each unit is taken only once it continues the address, so
-/// the cursor stops after it (`end`: the units taken).
-#[inline(always)]
-pub fn read<C: Source + ?Sized>(c: &mut C) -> Parsed {
-    let byte = |u: Option<u32>| u.and_then(|x| u8::try_from(x).ok());
-    let start = c.taken();
     let mut p = Parsed { bytes: [0; 6], stored: 0, end: 0 };
+    let mut i = 0usize;
     for k in 0..6usize {
-        let Some(hi) = byte(c.peek()).and_then(hex_value) else { return p };
-        c.bump();
-        let (v, two) = match byte(c.peek()).and_then(hex_value) {
+        let Some(hi) = text.get(i).copied().and_then(hex_value) else { return p };
+        i = i.saturating_add(1);
+        let (v, two) = match text.get(i).copied().and_then(hex_value) {
             Some(lo) => {
-                c.bump();
+                i = i.saturating_add(1);
                 (hi.wrapping_shl(4) | lo, true)
             }
             None => (hi, false),
         };
-        let next = c.peek();
+        let next = text.get(i).copied();
         if k < 5 {
-            if next != Some(u32::from(b':')) {
+            if next != Some(b':') {
                 return p;
             }
-            c.bump();
-        } else if !two && next.is_some_and(|u| byte(Some(u)).is_none_or(|b| !is_space(b))) {
+            i = i.saturating_add(1);
+        } else if !two && next.is_some_and(|c| !is_space(c)) {
             return p;
         }
         if let Some(slot) = p.bytes.get_mut(k) {
@@ -67,7 +58,7 @@ pub fn read<C: Source + ?Sized>(c: &mut C) -> Parsed {
         }
         p.stored = k.saturating_add(1);
     }
-    p.end = c.taken().saturating_sub(start);
+    p.end = i;
     p
 }
 

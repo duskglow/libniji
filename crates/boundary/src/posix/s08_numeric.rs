@@ -298,8 +298,8 @@ fn wcstof_group(s: *const wchar_t, e: Option<&mut *mut wchar_t>, fmt: Format) ->
 }
 
 /// The narrow signed `strtol` family (§8.1): the common shapes from the first
-/// [`STRTOL_HEAD`] bytes without measuring the text (STRTOIMAX), the rest by the full parse.
-// UNSAFE(slice): the export's C string is read through `strz`.
+/// [`STRTOL_HEAD`] bytes without measuring the text (STRTOIMAX), the rest by [`strtol_long`].
+// UNSAFE(slice): the export's C string is read through `strz_n`.
 #[allow(unsafe_code)]
 fn strtol_narrow(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, dialect: Dialect) -> c_long {
     // UNSAFE(slice) SAFETY: s is a string; at most STRTOL_HEAD bytes of it are read (§8.1).
@@ -308,6 +308,16 @@ fn strtol_narrow(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, dia
     if let Some(v) = num_compat::strtol_short(head, conv::addr(s), conv::end(e.as_deref_mut()), base, head.len() < STRTOL_HEAD) {
         return v;
     }
+    strtol_long(s, e, base, dialect)
+}
+
+/// [`strtol_narrow`] when its head does not decide: the full parse, out of line so the head's
+/// start-up text stays small (D-4.78).
+// UNSAFE(slice): the export's C string is read through `strz`.
+#[allow(unsafe_code)]
+#[cold]
+#[inline(never)]
+fn strtol_long(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, dialect: Dialect) -> c_long {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
     ret::with_errno(num_compat::strtol(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, dialect))
 }

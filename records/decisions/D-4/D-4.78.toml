@@ -3,9 +3,9 @@ section = "s04"
 spec = "§8.1"
 ann = "PERF"
 status = "active"
-story = "PERF-NUM-PARSE-CURSOR-3"
+story = "PERF-NUM-PARSE-CURSOR-4"
 date = "2026-12-12"
-tests = ["crates/core/src/text/source.rs::the_number_parsers_give_the_whole_text_answers_at_every_window_split"]
+tests = ["crates/core/src/text/source.rs::the_number_parsers_give_the_whole_text_answers_at_every_window_split", "crates/core/tests/s08_numeric_clauses.rs::s8_1_c_0"]
 body = '''
-**One `strtol`/`strtoul` body per source** (PERF-NUM-PARSE-CURSOR-3). `num_compat::strto_word` (out of line) parses, applies the range rule and stores the end; `strtol` and `strtoul` are inline wrappers that pass the rule as data (`max`, the largest positive value: `IntParse::ranged`), so a program calling both carries the parser once and no copy is made per rule. Two inlined ~2.1 KB copies pushed the release tool start-up mode from 2 to 3 text windows (WINDOW-BIN-BYTES); one body keeps it at 2. A `bool` rule argument cost 9 instructions per call on every integer row (release, Skylake-SP: strtol 221 -> 230, strtoul 220 -> 235); the `max` argument costs 7 (strtol 228, strtoul 228): the bound is kept across the parse and capped by a saturating add. Rejected: the out-of-line body returning the unranged answer for the wrapper to range (strtol 239), and `strto_int` out of line (its answer returned in memory, +10 to +21). The waste-counts `strtoul` row counts the C99 `strtoul` entry its exports name (`strtoul_hex` the C23 one).
+**A parser moves to the C-text cursor only where it is no slower than the bounded head at every tail length** (PERF-NUM-PARSE-CURSOR-4, rulings #11488 and #11460). Release counts against origin/next at T = 0, 1, 200 and 4000: the `strtoul` family reads through the cursor (next's generic body over `ZText`; flat in the tail and faster at T = 0), as does `a64l`; `strtol`/`atoi`/`atol`/`strtoimax` keep the STRTOIMAX head and `strtod`/`strtof`/`atof` the bounded float head (D-12.37), where the cursor cost 30-70% more at T = 0; `inet_aton`/`inet_addr`/`ether_aton` keep the measured text (the cursor was slower at T = 0). `strtol_narrow`'s full parse is out of line (`strtol_long`, cold, as `strtod_long`): the head decides the common shapes, and the inlined full parse plus the cursor `strtoul` body overflowed the release `tool` start-up bin (WINDOW-BIN-BYTES 3 windows of 2). Bounds: a `t0` row per counted row at the lower of next's release value and this branch's.
 '''

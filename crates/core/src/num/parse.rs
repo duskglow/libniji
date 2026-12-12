@@ -471,12 +471,7 @@ pub fn parse_float_bits<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Roundi
 /// that stops at a NaN's `(` (a payload runs to its `)`, however far).
 #[inline(always)]
 pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Format, mode: Rounding, dialect: Dialect) -> Option<ParsedBits> {
-    decided(parse_float_bits(head, radix, fmt, mode, dialect), head, whole, radix)
-}
-
-/// [`parse_float_head`]'s rule on the parse `p` of `head`.
-#[inline(always)]
-fn decided<T: Unit>(p: ParsedBits, head: &[T], whole: bool, radix: &[T]) -> Option<ParsedBits> {
+    let p = parse_float_bits(head, radix, fmt, mode, dialect);
     let room = p.used.saturating_add(8).saturating_add(radix.len()) <= head.len();
     // The parse stopped on a unit in the head that starts no continuation (only a letter, a
     // digit, `(` or the radix can), so it looked no further.
@@ -494,43 +489,22 @@ fn decided<T: Unit>(p: ParsedBits, head: &[T], whole: bool, radix: &[T]) -> Opti
 /// The `strtod` family on the text at the cursor: [`parse_float_head`] on the known units,
 /// reading on while the parse could still reach past them, so the text is read only about as far
 /// as the number (the slice parse is the core, on a head of the text). Each retry at least
-/// doubles the known units ([`text::more`]). A parse that ran to the end of the known units on a
-/// decimal digit takes any digits after them too and runs out again, so while the units learnt
-/// since are all digits it is not retried: a long digit run is parsed about once. Once the known
-/// units reach the end ([`Held::ended`]) they are parsed as the whole text.
+/// doubles the known units ([`text::more`]), so the parses together cost a few times one parse
+/// of what was read. Once the known units reach the end ([`Held::ended`]) they are parsed as the
+/// whole text.
 pub fn parse_float_text<C: Held + ?Sized>(t: &mut C, radix: &[C::Unit], fmt: Format, mode: Rounding, dialect: Dialect) -> ParsedBits {
-    // Some(n): the last parse took all of its `n` known units and the last was a decimal digit.
-    let mut ran: Option<usize> = None;
+    // The whole text is known (a slice, a short C text): one parse over it.
+    if t.ended() {
+        return parse_float_bits(t.known(), radix, fmt, mode, dialect);
+    }
     loop {
+        let whole = t.ended();
         let head = t.known();
-        // The whole text is known (a slice, a short C text): one parse over it.
-        if t.ended() {
-            return parse_float_bits(head, radix, fmt, mode, dialect);
-        }
-        if let Some(n) = ran && all_digits(head.get(n..).unwrap_or(&[])) {
-            ran = Some(head.len());
-        } else if !head.is_empty() {
-            let p = parse_float_bits(head, radix, fmt, mode, dialect);
-            if let Some(p) = decided(p, head, false, radix) {
-                return p;
-            }
-            ran = (p.used == head.len() && head.last().is_some_and(|&u| is_digit(u))).then_some(head.len());
+        if (whole || !head.is_empty()) && let Some(p) = parse_float_head(head, whole, radix, fmt, mode, dialect) {
+            return p;
         }
         text::more(t);
     }
-}
-
-/// Whether `u` is a decimal digit.
-#[inline(always)]
-fn is_digit<T: Unit>(u: T) -> bool {
-    u.as_code().wrapping_sub(u32::from(b'0')) < 10
-}
-
-/// Whether every unit of `s` is a decimal digit: one pass without an early exit, which the
-/// compiler can vectorize (the caller checks each unit once).
-#[inline(always)]
-fn all_digits<T: Unit>(s: &[T]) -> bool {
-    s.iter().fold(true, |a, &u| a & is_digit(u))
 }
 
 fn bits_of(p: ParsedFloat, fmt: Format) -> ParsedBits {

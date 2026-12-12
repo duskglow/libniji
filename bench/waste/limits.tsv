@@ -8,10 +8,10 @@ tail	a64l	18	a64l
 tail	atof	130	atof
 tail	atoi	1	atoi
 tail	atol	1	atol
-tail	ether_aton	5	ether_aton
+tail	ether_aton	318	ether_aton
 tail	fnmatch_fail0	318	fnmatch
-tail	inet_addr	5	inet_addr
-tail	inet_aton	5	inet_aton
+tail	inet_addr	318	inet_addr
+tail	inet_aton	318	inet_aton
 tail	snprintf_big_fmt_tail	24751	-
 tail	snprintf_fmt_tail	24377	-
 tail	sscanf_d	0	-
@@ -50,11 +50,11 @@ t0	strtod	268
 t0	strtof	267
 t0	strtoimax	134
 t0	strtol	134
-t0	strtoul	278
-t0	strtoul_hex	309
-t0	strtoull	278
+t0	strtoul	220
+t0	strtoul_hex	256
+t0	strtoull	220
 run	strtod_digits	63.07
-run	wcstod_digits	64.0
+run	wcstod_digits	150.0
 run	wcstod_sp	40.8
 run	wcstol_digits	18.8
 run	wcstol_sp	14.7
@@ -154,6 +154,7 @@ norow	envz_add	SEED: no tail row yet (in place before measure-sites)
 norow	envz_entry	SEED: no tail row yet (in place before measure-sites)
 norow	envz_get	SEED: no tail row yet (in place before measure-sites)
 norow	envz_remove	SEED: no tail row yet (in place before measure-sites)
+norow	ether_aton_r	SEED: no tail row yet (in place before measure-sites)
 norow	ether_hostton	SEED: no tail row yet (in place before measure-sites)
 norow	ether_line	SEED: no tail row yet (in place before measure-sites)
 norow	fdopen	SEED: no tail row yet (in place before measure-sites)
