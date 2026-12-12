@@ -181,6 +181,15 @@ impl ClassTable {
         if k >= FILE_SLOTS {
             return &WALK_TABLE;
         }
+        ClassTable::make_view_table(perm)
+    }
+
+    /// A fresh compiled-view table in permanent memory, else the walking table. Out of line and
+    /// cold: the table is built by value (about 17 KiB), so only a view that gets one enters
+    /// this frame and its stack probe; a process that makes no compiled view never touches it.
+    #[cold]
+    #[inline(never)]
+    fn make_view_table(perm: &impl Permanent) -> &'static ClassTable {
         match perm.value(ClassTable::new()) {
             Ok(t) => t,
             Err(_) => &WALK_TABLE,
