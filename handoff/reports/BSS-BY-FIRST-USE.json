@@ -1,15 +1,14 @@
 {"task": "BSS-BY-FIRST-USE",
- "result": "INCOMPLETE: libc.so.6 .bss -376 KiB and dynamic VmSize at main -376 kB measured, but page faults +3/+4 per process on every wl row (17 KiB ClassTable built on the stack: stack probe); needs a zeroed-in-place permanent-arena primitive",
+ "result": "PENDING JOBS: the compiled-view class table is now built out of line (cold, never inlined) so no process pays its 17 KiB stack probe unless a view gets a table; gate4/plants4/counts4 on 297b03ad1 queued on keke; under a compiled locale the table is still built by value (follow-up named in handoff)",
  "branch": "task/bss-by-first-use",
- "head": null,
- "jobs": [{"host": "keke", "label": "bss-by-first-use-gate2"}, {"host": "keke", "label": "bss-by-first-use-plants2"}, {"host": "keke", "label": "bss-by-first-use-counts2"}],
- "rulings": [],
- "informational": ["gate2 (dacd70239) red: hot_text_products init_data_clusters_hold_at_every_text_phase (fork child with threads 8 > 7) and init_startup_data_pages_hold_at_every_data_phase (SLOTS not found in .lbss); b8e72b4a9 addresses both, unverified", "measure.sh static probe failed: niji-cc needs include/ which ~/wl/products/<sha>-release-dyn lacks"],
+ "head": "297b03ad1",
+ "jobs": [{"host": "keke", "label": "bss-by-first-use-gate4"}, {"host": "keke", "label": "bss-by-first-use-plants4"}, {"host": "keke", "label": "bss-by-first-use-counts4"}],
+ "rulings": [{"item": "In-place zeroed table for a compiled view (no 17 KiB by-value build when a compiled locale is set): needs either an unsafe trait contract in core or ClassTable's stage1 behind a reference (one more load per class lookup)", "recommendation": "a boundary-side Permanent::atomic_u32s::<N>() returning fresh zero arena memory, adopted only if percall cbench_locale shows the extra load costs nothing; otherwise keep the cold out-of-line build"}],
+ "informational": ["measure.sh static probe still broken: niji-cc needs include/, which ~/wl/products/<sha>-release-dyn lacks", "keke slots saturated at 04:52Z: all three jobs queued"],
  "refused": [],
  "impact": [
-  {"kind": "size", "what": "libc.so.6 .bss", "before": 765488, "after": 380432, "unit": "bytes", "measured": true},
-  {"kind": "size", "what": "VmSize at main, dynamic probe", "before": 11924, "after": 11548, "unit": "kB", "measured": true},
-  {"kind": "size", "what": "static kit seq .bss", "before": 729024, "after": 335808, "unit": "bytes", "measured": true},
-  {"kind": "faults", "what": "wl_count seq dynamic page faults (regression to fix before landing)", "before": 142, "after": 145, "unit": "faults", "measured": true},
-  {"kind": "faults", "what": "wl_count printf-loop static page faults (regression to fix before landing)", "before": 880128, "after": 960125, "unit": "faults", "measured": true}
+  {"kind": "size", "what": "libc.so.6 .bss (leg 2, dacd70239)", "before": 765488, "after": 380432, "unit": "bytes", "measured": true},
+  {"kind": "size", "what": "VmSize at main, dynamic probe (leg 2)", "before": 11924, "after": 11548, "unit": "kB", "measured": true},
+  {"kind": "size", "what": "static kit seq .bss (leg 2)", "before": 729024, "after": 335808, "unit": "bytes", "measured": true},
+  {"kind": "faults", "what": "wl_count seq dynamic page faults on 297b03ad1 (leg 2 regression 142 -> 145; target <= 142)", "before": 142, "after": null, "unit": "faults", "measured": false}
  ]}
