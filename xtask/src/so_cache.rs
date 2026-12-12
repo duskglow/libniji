@@ -22,7 +22,8 @@
 //!   Rust source: `tools/hottext/regen.sh` compiles C probes and reads `page_faults.c`).
 //!
 //! The input list is proven on every build that stores: a build that missed the set runs a read watcher
-//! (`tools/so_reads.py`, unprivileged fanotify on every directory of the tree, every process included), and a set
+//! (`tools/so_reads.py`, unprivileged fanotify on every directory of the tree; beside a gate's tests the build runs in its
+//! own view of the tree, `tools/so_view.py`, so the watcher sees the build's processes only), and a set
 //! or trace is stored only when every tree file the build opened is in the key; otherwise the build says which files
 //! and stores nothing (`NIJI_SO_READS=strict`: a build error). So no entry is ever stored from a build that read an
 //! input the key does not take. A file the build looks for and does not find is not seen (an open that fails sends
@@ -1213,6 +1214,19 @@ mod tests {
         put(&d.join("docs/build.md"), "read by the build\n");
         put(&d.join("docs/test.md"), "read by a test beside it\n");
         put(&d.join("target/junk"), "build output\n");
+        // The view is refused when its overlay would not be the only route to the tree: another mount of the same
+        // file system showing it, or a mount inside it (target/ excepted, which is bound back).
+        let refusal = |mounts: &str| -> String {
+            let py = "import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); import so_view; print(so_view.refusal('/srv/x/tree', sys.argv[2]))";
+            let o = Command::new("python3").args(["-I", "-c", py]).arg(d.join("tools")).arg(mounts).output().unwrap();
+            assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8_lossy(&o.stdout).trim().to_string()
+        };
+        let base = "1 0 8:1 / / rw - ext4 /dev/sda rw\n";
+        assert_eq!(refusal(base), "None");
+        assert_eq!(refusal(&format!("{base}2 1 0:9 / /srv/x/tree/target rw - tmpfs t rw\n")), "None");
+        assert_eq!(refusal(&format!("{base}2 1 8:1 /srv/x /mnt/alias rw - ext4 /dev/sda rw\n")), "the tree is also reachable through the mount at /mnt/alias");
+        assert_eq!(refusal(&format!("{base}2 1 0:9 / /srv/x/tree/sub rw - tmpfs t rw\n")), "/srv/x/tree/sub is a mount inside the tree");
         let mut child = Command::new("python3")
             .arg("-I")
             .arg(d.join(VIEW_SCRIPT))

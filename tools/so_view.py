@@ -126,10 +126,17 @@ def make_view(real):
         # The real target directory, held across the overlay that hides it (opened in this namespace: a bind source
         # must be a mount of it).
         tfd = os.open(target, os.O_PATH | os.O_DIRECTORY) if bind_target else None
-        # Two lower layers (the tree over an empty directory): an overlay with no upper layer needs two.
+        # Two lower layers (the tree over an empty one): an overlay with no upper layer needs two. The empty layer is
+        # a tmpfs of this namespace, detached once the overlay holds it, so the directory can go: a removed directory
+        # as a layer would make the overlay's root list nothing.
+        if libc.mount(b"tmpfs", empty.encode(), b"tmpfs", MS_RDONLY, b"size=4k,mode=0555") != 0:
+            return err("mount tmpfs")
         opts = f"lowerdir={real}:{empty}".encode()
-        if libc.mount(b"overlay", real.encode(), b"overlay", MS_RDONLY, opts) != 0:
-            return err("mount overlay")
+        r = libc.mount(b"overlay", real.encode(), b"overlay", MS_RDONLY, opts)
+        why = err("mount overlay") if r != 0 else None
+        libc.umount2(empty.encode(), MNT_DETACH)
+        if why:
+            return why
         if tfd is not None:
             r = libc.mount(f"/proc/self/fd/{tfd}".encode(), target.encode(), None, MS_BIND | MS_REC, None)
             os.close(tfd)

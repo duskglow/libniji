@@ -12,7 +12,7 @@ a read-only overlay of the tree), it sees only the opens made through that view,
 outside the view opens other inodes (D-X.191).
 
 Protocol: stdout says `ready` once every mark is in place. Each `sync <name>` line on standard input is answered on
-stdout with `sync <name>` once every open before the request has been written: the watcher opens <root> itself and
+stdout with `sync <name>` once every open before the request has been written: the watcher opens a file of <root> and
 answers when it reads that open (the kernel queues events in order, and an unprivileged listener sees its own pid and
 only its own, so the marker cannot be another process's open). The reads file gets one line per distinct path,
 relative to <root>, written before the answer that follows it: `read <path>`; `unknown <name>` (an open in a directory
@@ -31,7 +31,6 @@ FAN_REPORT_DIR_FID = 0x400
 FAN_REPORT_NAME = 0x800
 FAN_OPEN = 0x20
 FAN_Q_OVERFLOW = 0x4000
-FAN_ONDIR = 0x40000000
 FAN_EVENT_ON_CHILD = 0x08000000
 FAN_MARK_ADD = 0x1
 AT_FDCWD = -100
@@ -76,23 +75,27 @@ def main():
         print(f"error fanotify_init: {os.strerror(ctypes.get_errno())}", flush=True)
         return 1
     dirs = {}
-    # The directories first, then the marks: the watcher's own directory opens after its marks are its sync markers.
-    rels, stack = [], [""]
+    # Each directory is marked before it is listed (an overlay's children listed first are not reported to a later
+    # mark). The sync marker is the watcher's open of a regular file of the tree (no directory open is reported).
+    marker, stack = None, [""]
     try:
         while stack:
             rel = stack.pop()
-            rels.append(rel)
-            with os.scandir(os.path.join(root, rel) if rel else root) as it:
+            path = os.path.join(root, rel) if rel else root
+            if libc.fanotify_mark(fan, FAN_MARK_ADD, FAN_OPEN | FAN_EVENT_ON_CHILD, AT_FDCWD, os.fsencode(path)) != 0:
+                print(f"error fanotify_mark {path}: {os.strerror(ctypes.get_errno())}", flush=True)
+                return 1
+            dirs[handle_of(libc, path)] = rel
+            with os.scandir(path) as it:
                 for e in it:
                     sub = f"{rel}/{e.name}" if rel else e.name
                     if e.is_dir(follow_symlinks=False) and not outside(sub):
                         stack.append(sub)
-        for rel in rels:
-            path = os.path.join(root, rel) if rel else root
-            if libc.fanotify_mark(fan, FAN_MARK_ADD, FAN_OPEN | FAN_ONDIR | FAN_EVENT_ON_CHILD, AT_FDCWD, os.fsencode(path)) != 0:
-                print(f"error fanotify_mark {path}: {os.strerror(ctypes.get_errno())}", flush=True)
-                return 1
-            dirs[handle_of(libc, path)] = rel
+                    elif marker is None and e.is_file(follow_symlinks=False):
+                        marker = e.path
+        if marker is None:
+            print(f"error no regular file in {root} to sync on", flush=True)
+            return 1
     except OSError as e:
         print(f"error {e.strerror}: {e.filename or e}", flush=True)
         return 1
@@ -115,7 +118,7 @@ def main():
                 if w.startswith(b"sync "):
                     asked.append(w[5:].decode("utf-8", "surrogateescape"))
                     if len(asked) == 1:
-                        os.close(os.open(root, os.O_RDONLY | os.O_DIRECTORY))
+                        os.close(os.open(marker, os.O_RDONLY))
         if fan not in ready:
             continue
         buf = os.read(fan, 1 << 16)
@@ -127,11 +130,10 @@ def main():
                 os.close(fd)
             if mask & FAN_Q_OVERFLOW:
                 lines.append("overflow")
-            elif mask & FAN_ONDIR or pid == me:
-                # A directory open is no read (listing a directory reads no file); the watcher's own, of <root>, is
-                # the marker of the oldest request: everything queued before it is in `lines`.
-                if mask & FAN_ONDIR and pid == me:
-                    answers += 1
+            elif pid == me:
+                # The watcher's only open after its marks: the marker of the oldest request, so everything queued
+                # before it is in `lines`.
+                answers += 1
                 off += event_len
                 continue
             pos = off + meta_len
@@ -163,7 +165,7 @@ def main():
             if asked:
                 print(f"sync {asked.pop(0)}", flush=True)
                 if asked:
-                    os.close(os.open(root, os.O_RDONLY | os.O_DIRECTORY))
+                    os.close(os.open(marker, os.O_RDONLY))
 
 
 if __name__ == "__main__":
