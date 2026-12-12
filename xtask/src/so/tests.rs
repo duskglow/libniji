@@ -32,6 +32,42 @@ fn so_plan_errors_hold_the_group_to_its_plan() {
     assert!(so_plan_errors(&sym(&[(0x1000, "other")]), plan, &[]).is_err_and(|e| e.contains("no member")));
 }
 
+/// LAYOUT-DYN-TRACE (no spec clause: the product build's layout check, before the link): a plan whose functions'
+/// grouped sections hold the definitions a whole-archive link takes passes; a strong copy of one in plain `.text`
+/// (a toolchain C object beside a Rust weak builtin) is refused, naming the member and section, wherever it sits
+/// in archive order; with weak copies only, the first in archive order is the one taken.
+#[test]
+fn plan_definitions_are_the_ones_the_link_takes() {
+    let dir = Dir(std::env::temp_dir().join(format!("xtask-plan-defs-{}", std::process::id())));
+    let _ = fs::remove_dir_all(&dir.0);
+    fs::create_dir_all(&dir.0).unwrap();
+    let sources = [
+        ("grouped.o", "__attribute__((weak, section(\".text.sorted.h900000001.f\"))) int f(int x) { return x + 1; }\n__attribute__((weak, section(\".text.sorted.h900000002.g\"))) int g(int x) { return x - 1; }"),
+        ("strong.c.o", "int f(int x) { return x * 2; }"),
+        ("other-weak.o", "__attribute__((weak, section(\".text.f\"))) int f(int x) { return x * 3; }"),
+    ];
+    for (o, text) in sources {
+        let c = dir.0.join(format!("{o}.c"));
+        fs::write(&c, text).unwrap();
+        assert!(Command::new("cc").args(["-c", "-O2", "-fno-function-sections"]).arg(&c).arg("-o").arg(dir.0.join(o)).status().unwrap().success(), "cc {o}");
+    }
+    let plan = "# comment\n0\t.text.sorted.h00001.f\t16\t-\n0\t.text.sorted.h00002.g\t16\t-\n";
+    let names: BTreeSet<&str> = ["f", "g"].into_iter().collect();
+    let check = |name: &str, members: &[&str]| {
+        let a = dir.0.join(name);
+        assert!(Command::new("ar").current_dir(&dir.0).arg("rcs").arg(&a).args(members).status().unwrap().success());
+        plan_definition_errors(plan, &archive_definitions(&a, &names).unwrap())
+    };
+    assert_eq!(check("good.a", &["grouped.o"]), Ok(2));
+    for (name, members) in [("strong-after.a", ["grouped.o", "strong.c.o"]), ("strong-first.a", ["strong.c.o", "grouped.o"])] {
+        let e = check(name, &members).unwrap_err();
+        assert!(e.contains("places f,") && e.contains("strong definition in strong.c.o, section .text,"), "{e}");
+    }
+    assert_eq!(check("weak-after.a", &["grouped.o", "other-weak.o"]), Ok(2));
+    let e = check("weak-first.a", &["other-weak.o", "grouped.o"]).unwrap_err();
+    assert!(e.contains("first weak definition in other-weak.o, section .text.f,"), "{e}");
+}
+
 /// XTASK-STALE-PRODUCTS (no spec clause: the product build's tooling): a program an earlier build of another
 /// tree left in the products directory (`old-tool-not-a-product`) is gone once a build starts there, and the manifest lint passes
 /// on what the build then makes; the other commands' directories and their files stay.
@@ -1233,7 +1269,8 @@ fn needed_candidates_follow_the_chain_of_references() {
 
 /// DSC-DEBIAN-RUSTC-BUILTINS (no spec clause: what the library's whole-archive links take): a toolchain C
 /// object with a constructor and state that no member calls (compiler-rt's x86 CPU model, `x86.c.o`) leaves
-/// the archive; the other C objects stay, needed or not; an archive without one is not touched; and one the
+/// the archive, and so does one whose every name another member defines (a strong copy of a weak builtin); the
+/// other C objects stay, needed or not; an archive without one is not touched; and one the
 /// library does call is an error naming the member and its start-up section.
 #[test]
 fn builtins_c_constructor_no_member_needs_leaves_the_archive() {
@@ -1241,7 +1278,8 @@ fn builtins_c_constructor_no_member_needs_leaves_the_archive() {
     let _ = fs::remove_dir_all(&dir.0);
     fs::create_dir_all(&dir.0).unwrap();
     let sources = [
-        ("rust.o", "int needed_fn(int); int entry(int x) { return needed_fn(x); }"),
+        ("rust.o", "int needed_fn(int); int entry(int x) { return needed_fn(x); }\n__attribute__((weak)) int dup_fn(int x) { return x; }"),
+        ("dup.c.o", "int dup_fn(int x) { return x * 2; }"),
         ("uses-model.o", "extern unsigned __cpu_model[4]; unsigned model(void) { return __cpu_model[0]; }"),
         ("div.c.o", "int needed_fn(int x) { return x / 3; }"),
         ("unused.c.o", "int unused_fn(int x) { return x + 1; }"),
@@ -1258,13 +1296,14 @@ fn builtins_c_constructor_no_member_needs_leaves_the_archive() {
         a
     };
     let listing = |a: &Path| String::from_utf8(Command::new("ar").arg("t").arg(a).output().unwrap().stdout).unwrap();
-    let c_members: BTreeSet<String> = ["div.c.o", "unused.c.o", "x86.c.o", "absent.c.o"].iter().map(|s| (*s).to_string()).collect();
+    let c_members: BTreeSet<String> = ["div.c.o", "unused.c.o", "x86.c.o", "dup.c.o", "absent.c.o"].iter().map(|s| (*s).to_string()).collect();
 
-    let a = archive("debian.a", &["rust.o", "div.c.o", "unused.c.o", "x86.c.o"]);
+    let a = archive("debian.a", &["rust.o", "div.c.o", "dup.c.o", "unused.c.o", "x86.c.o"]);
     let dropped = drop_unneeded_builtins_c("ar", &a, &c_members).unwrap();
-    assert_eq!(dropped.len(), 1, "{dropped:?}");
+    assert_eq!(dropped.len(), 2, "{dropped:?}");
     assert_eq!(dropped[0].0, "x86.c.o");
-    assert!(dropped[0].1.starts_with(".init_array"), "{dropped:?}");
+    assert!(dropped[0].1.as_deref().is_some_and(|s| s.starts_with(".init_array")), "{dropped:?}");
+    assert_eq!(dropped[1], ("dup.c.o".to_string(), None), "a C object whose every name another member defines leaves");
     assert_eq!(listing(&a), "rust.o\ndiv.c.o\nunused.c.o\n");
 
     let r = archive("rustup.a", &["rust.o", "div.c.o", "unused.c.o"]);

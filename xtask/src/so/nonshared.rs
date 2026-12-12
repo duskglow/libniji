@@ -400,28 +400,41 @@ pub(super) fn startup_section(name: &str) -> bool {
 /// linked whole (`--whole-archive`: libc.so.6, libm.so.6, libresolv.so.2) and libc.a ships its members, so a
 /// toolchain built with compiler-rt's x86 CPU model (Debian's rustc: `x86.c.o`) would otherwise bring its
 /// constructor (`__cpu_indicator_init`, in `.init_array`) and its state (`__cpu_model`, `__cpu_features2`)
-/// into them. A needed one is an error naming the member and the section. The other C objects (rustup's
-/// toolchain has some: functions without start-up code or state) stay as they are, and an archive with no
-/// such member is not touched. Returns the members taken out, each with its first start-up section.
-pub(super) fn drop_unneeded_builtins_c(ar: &str, archive: &Path, c_members: &BTreeSet<String>) -> Result<Vec<(String, String)>, String> {
+/// into them. A needed one is an error naming the member and the section. A C object every one of whose
+/// definitions another member, not one of these C objects, also defines (Debian's rustc: `umodti3.c.o` beside
+/// the Rust `__umodti3`) is taken out too: in a whole-archive link its strong copy would win over the Rust weak
+/// one in `.text.<name>`, the section the text layout places. The other C objects (rustup's toolchain has
+/// some: functions without start-up code or state, defined nowhere else) stay as they are, and an archive with
+/// no such member is not touched. Returns the members taken out, each with its first start-up section, or
+/// `None` for a duplicate.
+pub(super) fn drop_unneeded_builtins_c(ar: &str, archive: &Path, c_members: &BTreeSet<String>) -> Result<Vec<(String, Option<String>)>, String> {
     let headers = crate::hottext::archive_headers(archive)?;
+    if !headers.iter().any(|(m, _)| c_members.contains(m)) {
+        return Ok(Vec::new());
+    }
     let startup: BTreeMap<String, String> = headers
         .iter()
         .filter(|(m, _)| c_members.contains(m))
         .filter_map(|(m, h)| h.iter().find(|s| startup_section(&s.name)).map(|s| (m.clone(), s.name.clone())))
         .collect();
-    if startup.is_empty() {
-        return Ok(Vec::new());
-    }
-    if let Some(m) = startup.keys().find(|m| headers.iter().filter(|(x, _)| x == *m).count() > 1) {
-        return Err(format!("{}: the toolchain's compiler_builtins C object {m} is in it more than once: which copy a link takes is not decided here", archive.display()));
-    }
     let nm = Command::new("nm").arg("-P").arg(archive).output().map_err(|e| format!("nm: {e}"))?;
     if !nm.status.success() {
         return Err(format!("nm -P {} failed", archive.display()));
     }
-    let candidates: BTreeSet<String> = startup.keys().cloned().collect();
-    if let Some(m) = needed_members(&archive_member_symbols(&String::from_utf8_lossy(&nm.stdout)), &candidates).first() {
+    let mut symbols = archive_member_symbols(&String::from_utf8_lossy(&nm.stdout));
+    let elsewhere: BTreeSet<&String> = symbols.iter().filter(|(m, _)| !c_members.contains(*m)).flat_map(|(_, (def, _))| def).collect();
+    let duplicates: BTreeSet<String> =
+        symbols.iter().filter(|(m, (def, _))| c_members.contains(*m) && !startup.contains_key(*m) && !def.is_empty() && def.iter().all(|s| elsewhere.contains(s))).map(|(m, _)| m.clone()).collect();
+    let candidates: BTreeSet<String> = startup.keys().chain(&duplicates).cloned().collect();
+    if candidates.is_empty() {
+        return Ok(Vec::new());
+    }
+    if let Some(m) = candidates.iter().find(|m| headers.iter().filter(|(x, _)| x == *m).count() > 1) {
+        return Err(format!("{}: the toolchain's compiler_builtins C object {m} is in it more than once: which copy a link takes is not decided here", archive.display()));
+    }
+    // A duplicate's own references need nothing once it is out.
+    symbols.retain(|m, _| !duplicates.contains(m));
+    if let Some(m) = needed_members(&symbols, &startup.keys().cloned().collect()).first() {
         return Err(format!(
             "{}: the library needs the toolchain's compiler_builtins C object {m}, which holds {}: its start-up or exit code would run inside the product",
             archive.display(),
@@ -429,7 +442,7 @@ pub(super) fn drop_unneeded_builtins_c(ar: &str, archive: &Path, c_members: &BTr
         ));
     }
     run(Command::new(ar).arg("d").arg(archive).args(&candidates))?;
-    Ok(startup.into_iter().collect())
+    Ok(startup.into_iter().map(|(m, s)| (m, Some(s))).chain(duplicates.into_iter().map(|m| (m, None))).collect())
 }
 
 /// [`drop_unneeded_builtins_c`] with the toolchain's C objects, for the archive `what` names; prints what it took out.
@@ -438,8 +451,15 @@ pub(super) fn leave_out_builtins_c(ar: &str, root: &Path, archive: &Path, what: 
     if c_members.is_empty() {
         return Ok(());
     }
+    let mut duplicates = Vec::new();
     for (m, section) in drop_unneeded_builtins_c(ar, archive, &c_members)? {
-        println!("so: {what}: the toolchain's compiler_builtins C object {m} left out: it holds {section} and no member needs it");
+        match section {
+            Some(section) => println!("so: {what}: the toolchain's compiler_builtins C object {m} left out: it holds {section} and no member needs it"),
+            None => duplicates.push(m),
+        }
+    }
+    if let Some(first) = duplicates.first() {
+        println!("so: {what}: {} of the toolchain's compiler_builtins C objects left out ({first}, ...): another member defines every name they define", duplicates.len());
     }
     Ok(())
 }

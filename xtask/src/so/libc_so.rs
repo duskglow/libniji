@@ -100,6 +100,8 @@ pub(super) fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) ->
     lay_out_archive(root, &archive, &product, &so_list, Layout::Traced, crate::bins::Take::All)?;
     let input = product.join("libc-so-dyn-input.a");
     prepare_libc_so_input(root, &archive, &product, "-dyn", &input, &r.scopes)?;
+    let placed = check_plan_definitions(&input, &dir.join(crate::bins::PLAN))?;
+    println!("so: libc.so.6's plan: each of its {placed} functions is the definition the link takes");
     let so = tmp_name(&r.out);
     let args: Vec<std::ffi::OsString> = r.args.iter().map(|a| if *a == *r.input { input.clone().into_os_string() } else if *a == *r.out { so.clone().into_os_string() } else { a.clone() }).collect();
     run(Command::new(&r.cc).args(&args))?;
@@ -122,6 +124,88 @@ fn check_so_plan(so: &Path, plan: &Path, traced: &[&str]) -> Result<(usize, usiz
     }
     let plan_text = fs::read_to_string(plan).map_err(|e| format!("{}: {e}", plan.display()))?;
     so_plan_errors(&String::from_utf8_lossy(&out.stdout), &plan_text, traced).map_err(|e| format!("{}: not laid out from {} (LAYOUT-DYN-TRACE): {e}", so.display(), plan.display()))
+}
+
+/// One row of a window-bin plan ([`crate::bins::PLAN`]): the function it places, the list key of a member
+/// (`.text.sorted.h<key>.<name>`; `None` for a filler's `.text.<name>`) and its bytes.
+struct PlanRow<'a> {
+    name: &'a str,
+    key: Option<&'a str>,
+    bytes: u64,
+}
+
+/// The rows of the window-bin plan `plan` (`<bin> TAB <section> TAB <bytes> ...`; `#` comments and blank lines
+/// skipped), each parsed or an error naming it.
+fn plan_rows(plan: &str) -> impl Iterator<Item = Result<PlanRow<'_>, String>> {
+    plan.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).map(|l| {
+        let (sec, bytes) = match l.split('\t').collect::<Vec<_>>()[..] {
+            [_, sec, bytes, ..] => (sec, bytes.parse::<u64>().map_err(|e| format!("plan row {l:?}: {e}"))?),
+            _ => return Err(format!("plan row {l:?}: not <bin> <section> <bytes> ...")),
+        };
+        let sorted = sec.strip_prefix(".text.sorted.h").and_then(|r| r.split_once('.'));
+        let name = sorted.map(|(_, n)| n).or_else(|| sec.strip_prefix(".text.")).ok_or_else(|| format!("plan row {l:?}: not a text section"))?;
+        Ok(PlanRow { name, key: sorted.map(|(k, _)| k), bytes })
+    })
+}
+
+/// A function definition in a link's input archive ([`archive_definitions`]): the member, the symbol's
+/// binding (`STB_GLOBAL` = 1, `STB_WEAK` = 2, ...) and the name of the section holding it.
+pub(crate) struct Def {
+    pub(crate) member: String,
+    pub(crate) bind: u8,
+    pub(crate) section: String,
+}
+
+/// LAYOUT-DYN-TRACE: the plan places each function by renaming the section of one definition of it; the
+/// whole-archive link takes the first strong (global) definition of a name, else its first weak one. This is
+/// an error when that definition is not in a grouped section of the function's own name (`.text.sorted.*.<f>`):
+/// the link would keep another copy wherever object order puts it (a toolchain object with a strong copy of a
+/// weak builtin, in plain `.text`). `defs`: each plan function's definitions in link order. Returns the plan
+/// functions checked.
+pub(crate) fn plan_definition_errors(plan: &str, defs: &BTreeMap<String, Vec<Def>>) -> Result<usize, String> {
+    let mut checked = 0;
+    for row in plan_rows(plan) {
+        let name = row?.name;
+        let Some(list) = defs.get(name) else { continue };
+        let Some(taken) = list.iter().find(|d| d.bind == 1).or_else(|| list.first()) else { continue };
+        checked += 1;
+        if !(taken.section.starts_with(".text.sorted.") && taken.section.strip_suffix(name).is_some_and(|s| s.ends_with('.'))) {
+            let kind = if taken.bind == 1 { "strong" } else { "first weak" };
+            return Err(format!(
+                "the plan places {name}, but the link takes the {kind} definition in {}, section {}, which the plan does not place: another definition of the name outranks the section the plan renamed",
+                taken.member, taken.section
+            ));
+        }
+    }
+    Ok(checked)
+}
+
+/// The global and weak function definitions (`STT_FUNC`, `STT_GNU_IFUNC`) of each name in `names` in the archive
+/// at `path`, in archive order, for [`plan_definition_errors`].
+pub(crate) fn archive_definitions(path: &Path, names: &std::collections::BTreeSet<&str>) -> Result<BTreeMap<String, Vec<Def>>, String> {
+    let data = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut out: BTreeMap<String, Vec<Def>> = BTreeMap::new();
+    for (m, b) in crate::hottext::ar_members(&data).map_err(|e| format!("{}: {e}", path.display()))? {
+        if !b.starts_with(b"\x7fELF") {
+            continue;
+        }
+        let bad = || format!("{}({m}): not a well-formed ELF64 little-endian object", path.display());
+        let headers = crate::hottext::elf_headers(b).ok_or_else(bad)?;
+        for s in crate::hottext::elf_symbols(b).ok_or_else(bad)? {
+            if matches!(s.bind, 1 | 2 | 10) && matches!(s.kind, 2 | 10) && names.contains(s.name.as_str()) {
+                let section = headers.get(s.section).ok_or_else(bad)?.name.clone();
+                out.entry(s.name).or_default().push(Def { member: m.clone(), bind: s.bind, section });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// [`plan_definition_errors`] of the plan at `plan` over the link input archive `input`.
+fn check_plan_definitions(input: &Path, plan: &Path) -> Result<usize, String> {
+    let text = fs::read_to_string(plan).map_err(|e| format!("{}: {e}", plan.display()))?;
+    let names = plan_rows(&text).filter_map(Result::ok).map(|r| r.name).collect();
+    plan_definition_errors(&text, &archive_definitions(input, &names)?).map_err(|e| format!("{}: not linkable as {} lays it out (LAYOUT-DYN-TRACE): {e}", input.display(), plan.display()))
 }
 
 /// LAYOUT-DYN-TRACE: why a library's hot group does not hold its window-bin plan (`plan`, [`crate::bins::PLAN`]),
@@ -154,15 +238,9 @@ pub(crate) fn so_plan_errors(readelf: &str, plan: &str, traced: &[&str]) -> Resu
     let mut floor: Option<(u64, &str)> = None;
     let mut cur: Option<(u64, &str)> = None;
     let mut cur_key: Option<&str> = None;
-    for l in plan.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
-        let (sec, bytes) = match l.split('\t').collect::<Vec<_>>()[..] {
-            [_, sec, bytes, ..] => (sec, bytes.parse::<u64>().map_err(|e| format!("plan row {l:?}: {e}"))?),
-            _ => return Err(format!("plan row {l:?}: not <bin> <section> <bytes> ...")),
-        };
-        let sorted = sec.strip_prefix(".text.sorted.h").and_then(|r| r.split_once('.'));
-        let name = sorted.map(|(_, n)| n).or_else(|| sec.strip_prefix(".text.")).ok_or_else(|| format!("plan row {l:?}: not a text section"))?;
+    for row in plan_rows(plan) {
+        let PlanRow { name, key, bytes } = row?;
         let Some(&a) = addr.get(name) else { continue };
-        let key = sorted.map(|(k, _)| k);
         if key.is_none() || key != cur_key {
             floor = floor.max(cur);
             (cur, cur_key) = (None, key);

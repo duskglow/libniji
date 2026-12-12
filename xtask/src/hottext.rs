@@ -800,6 +800,33 @@ pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
     if !headers.iter().any(|h| h.name == ".comment") {
         return Some(BTreeSet::new());
     }
+    let mut entries = BTreeSet::new();
+    for s in elf_symbols(b)? {
+        // STB_GLOBAL, STB_WEAK, STB_GNU_UNIQUE; STT_FUNC, STT_GNU_IFUNC; STV_DEFAULT, STV_PROTECTED.
+        if matches!(s.bind, 1 | 2 | 10) && matches!(s.kind, 2 | 10) && matches!(s.vis, 0 | 3) && !(s.name.starts_with("_R") || s.name.starts_with("_ZN")) {
+            entries.insert(s.section);
+        }
+    }
+    Some((1..headers.len()).filter(|i| !entries.contains(i)).collect())
+}
+
+/// One symbol of an ELF64 object defined in one of its sections, as [`elf_symbols`] reads it.
+pub(crate) struct Sym {
+    pub(crate) name: String,
+    /// `STB_*` (1 global, 2 weak, 10 unique).
+    pub(crate) bind: u8,
+    /// `STT_*` (2 function, 10 indirect function).
+    pub(crate) kind: u8,
+    /// `STV_*` (0 default, 3 protected).
+    pub(crate) vis: u8,
+    /// The index of the section that defines it.
+    pub(crate) section: usize,
+}
+
+/// The symbols of the ELF64 little-endian object `b` that one of its sections defines (not undefined, absolute
+/// or common ones), in symbol table order; `None` when its section headers or symbol table are malformed.
+pub(crate) fn elf_symbols(b: &[u8]) -> Option<Vec<Sym>> {
+    let headers = elf_headers(b)?;
     let u16_at = |o: usize| Some(u16::from_le_bytes(b.get(o..o.checked_add(2)?)?.try_into().ok()?));
     let u32_at = |o: usize| Some(u32::from_le_bytes(b.get(o..o.checked_add(4)?)?.try_into().ok()?));
     let u64_at = |o: usize| Some(u64::from_le_bytes(b.get(o..o.checked_add(8)?)?.try_into().ok()?));
@@ -807,7 +834,7 @@ pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
     let entsize = usize::from(u16_at(0x3a)?);
     let hdr = |i: usize| i.checked_mul(entsize).and_then(|o| o.checked_add(shoff));
     let field = |i: usize, at: usize| hdr(i).and_then(|h| h.checked_add(at));
-    let mut entries = BTreeSet::new();
+    let mut out = Vec::new();
     for (i, h) in headers.iter().enumerate() {
         const SHT_SYMTAB: u32 = 2;
         const SHT_SYMTAB_SHNDX: u32 = 18;
@@ -827,10 +854,6 @@ pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
             let e = off.checked_add(n * 24)?;
             let (info, other, shndx) = (*b.get(e + 4)?, *b.get(e + 5)?, u32::from(u16_at(e + 6)?));
             let (bind, kind, vis) = (info >> 4, info & 0xf, other & 3);
-            // STB_GLOBAL, STB_WEAK, STB_GNU_UNIQUE; STT_FUNC, STT_GNU_IFUNC; STV_DEFAULT, STV_PROTECTED.
-            if !matches!(bind, 1 | 2 | 10) || !matches!(kind, 2 | 10) || !matches!(vis, 0 | 3) {
-                continue;
-            }
             let index = match shndx {
                 0xffff => u32_at(ext?.checked_add(n * 4)?)?,
                 0 => continue,
@@ -840,12 +863,10 @@ pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
             let at = stroff.checked_add(usize::try_from(u32_at(e)?).ok()?)?;
             let rest = b.get(at..)?;
             let name = &rest[..rest.iter().position(|c| *c == 0)?];
-            if !(name.starts_with(b"_R") || name.starts_with(b"_ZN")) {
-                entries.insert(usize::try_from(index).ok()?);
-            }
+            out.push(Sym { name: String::from_utf8_lossy(name).into_owned(), bind, kind, vis, section: usize::try_from(index).ok()? });
         }
     }
-    Some((1..headers.len()).filter(|i| !entries.contains(i)).collect())
+    Some(out)
 }
 
 /// LAYOUT-WINDOW-BINS (D-X.103): the window-bin plan of the grouped sections of `secs` (those whose
