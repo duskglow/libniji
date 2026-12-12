@@ -462,10 +462,15 @@ fn the_xtask_targets_that_run_products_wait_for_the_products() {
     let fx = std::env::temp_dir().join(format!("xtask-cpu-{}", std::process::id()));
     fs::create_dir_all(fx.join("xtask").join("src")).unwrap();
     let lock = concat!("own_the", "_cpus()");
-    fs::write(fx.join("xtask").join("src").join("c.rs"), format!("#[test]\nfn spins() {{\n    let _cpu = {lock};\n}}\n#[test]\nfn sums() {{}}\n")).unwrap();
+    let both = format!("#[test]\nfn both() {{\n    let _cpu = {lock};\n    let p = root.join(\"target/niji\");\n}}\n");
+    fs::write(fx.join("xtask").join("src").join("c.rs"), format!("#[test]\nfn spins() {{\n    let _cpu = {lock};\n}}\n#[test]\nfn sums() {{}}\n{both}")).unwrap();
     let cpu = cpu_unit_tests(&fx);
+    // A test that also reads the products runs once, after them.
+    let steps = xtask_steps(&fx, "cargo", true);
     let _ = fs::remove_dir_all(&fx);
-    assert_eq!(cpu, ["spins"]);
+    assert_eq!(cpu, ["both", "spins"]);
+    let q: Vec<String> = steps.last().unwrap().cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+    assert_eq!(q, ["test", "-p", "xtask", "--bins", "--", "spins"]);
 }
 
 #[test]
