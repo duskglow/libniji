@@ -17,3 +17,6 @@ Jobs: trust-verdict-gate, trust-verdict-plants (on mei, role s2). Read results; 
 
 ## Leg 2 status (head e1e0edbb0)
 Gate 1 red on one xtask test (trust_open must be in XTASK_AUDITS): fixed. Plants 1: 5 size-bound plants survived (test read bounds from the code): fixed with size_bounds_table. Jobs now running on mei: trust-verdict-gate2, trust-verdict-plants2 (22 plants). Next: jobwait both; fix any red; write handoff/reports/TRUST-VERDICT.json (jobs: trust-verdict-gate2, trust-verdict-plants2; impact: coverage/none, cost none); ops handback-check; hand back with JOBS line.
+
+## Leg 3
+gate2 and plants2 green (rc 0). Report written. Hand back.
