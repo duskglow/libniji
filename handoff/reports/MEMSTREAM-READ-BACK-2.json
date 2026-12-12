@@ -24,9 +24,9 @@
     {
       "kind": "correctness",
       "what": "open_memstream: fread of BUFSIZ or more past the end of the data leaves feof clear (rb_large rows, 4 sizes)",
-      "before": 1,
+      "before": null,
       "after": 0,
-      "unit": "oracle lines differing from the reference",
+      "unit": "oracle lines differing from the reference (before: not counted; plant direct-read-sets-eof restores it and is caught)",
       "measured": true
     },
     {
