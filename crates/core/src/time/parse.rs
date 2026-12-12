@@ -107,9 +107,6 @@ pub struct Options {
 /// The largest value of `n` decimal digits, `n` from 0 to 9: a year field's bound.
 const YEAR_MAX: [i64; 10] = [0, 9, 99, 999, 9_999, 99_999, 999_999, 9_999_999, 99_999_999, 999_999_999];
 
-/// The days of a common year before the first of each month.
-const MONTH_START: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
-
 /// The deepest nesting of locale formats (`%c` inside an era format inside `%EY` ...).
 const DEPTH: u8 = 8;
 
@@ -707,9 +704,11 @@ impl<E: Env> Scan<'_, E> {
         let weekday = |days: i64| (days + 4).rem_euclid(7); // 1970-01-01 was a Thursday
         // A month and day of a known year: the day (at most the 31st) lies in that year, so only
         // the weekday and the day of the year follow.
-        if let (Some(y), Some(m @ 0..=11), Some(d @ 1..=31)) = (year, o.mon, o.mday) {
+        if let (Some(y), Some(m), Some(d @ 1..=31)) = (year, o.mon, o.mday)
+            && let Some(&start) = usize::try_from(m).ok().and_then(|i| civil::MONTH_START.get(i))
+        {
             let leap = i64::from(m >= 2 && civil::is_leap(y));
-            let yday = MONTH_START.get(usize::try_from(m).ok()?).copied().unwrap_or(0) + leap + i64::from(d) - 1;
+            let yday = start + leap + i64::from(d) - 1;
             let day = jan1(y) + yday;
             o.wday = o.wday.or(small(weekday(day)));
             o.yday = o.yday.or(small(yday));
@@ -926,6 +925,18 @@ mod tests {
         assert_eq!(f("%m %d", "2 29"), Some((4, [-1, -1, -1, 29, 1, -1, -1, -1])));
         // A given weekday is kept.
         assert_eq!(f("%a %Y %m %d", "Mon 2024 2 29"), Some((13, [-1, -1, -1, 29, 1, 124, 1, 59])));
+        // Every month and day 1-31 (a day past the month's end included) of common, leap and
+        // century years: the weekday and day of the year match the general calendar maths.
+        for y in [1900, 2000, 2023, 2024] {
+            for m in 1..=12 {
+                for d in 1..=31 {
+                    let day = civil::days_from_civil64(y, m, d);
+                    let (_, _, _, yday) = civil::civil_days64(day);
+                    let want = [-1, -1, -1, d as i32, m as i32 - 1, y as i32 - 1900, (day + 4).rem_euclid(7) as i32, i32::from(yday)];
+                    assert_eq!(f("%Y-%m-%d", &format!("{y}-{m:02}-{d:02}")), Some((10, want)), "{y}-{m:02}-{d:02}");
+                }
+            }
+        }
     }
 
     #[test]
