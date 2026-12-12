@@ -44,41 +44,45 @@ it; core library code inlined into a line counts against that line:
    was compiled out of line and paid a six-register prologue and its environment stores on every call.
 - Steps 1-4: iso 1336 -> 1169, datetime 1949 -> 1700, clf 17969 -> 17719 (strptime-parse-m1).
 - Step 5: iso 1129, datetime 1568, clf 17656 (strptime-parse-m2). Then a code-health split, the same code inlined.
-- cbench_time on the final head: see "Measured" below.
+6. The bounded-field loop runs over a slice of the known bytes (`Input::known_span`) and looks past them once,
+   only when the field could go on. finish's month-and-day case takes the day of the year from a month-start
+   table plus the leap test, so it calls `days_from_civil64` once instead of twice.
+- Step 6: iso 1044, datetime 1466, clf 17489 (strptime-parse-m4).
 
 ## Measured (final head)
-cbench_time counts (strptime-parse-counts, mei, release, static), origin/next (strptime-parse-basecounts) -> final:
-- strptime_iso 1264.1 -> **996.8** instr/call (-267.3, -21%); glibc 475.4: 2.10x. Short of the 950 bar by ~47.
-- strptime_tail200 1260.1 -> 994.8 (no tail cost).
-- Every other row within 0.1 instr of origin/next (gmtime_r 203.9, timegm 380.8, localtime rows 380.2-393.7,
-  mktime_new_york 762.0, strftime_iso 742.5, strftime_c 1073.8).
-- Per-call spec (dynamic, strptime-parse-m2): iso 1336 -> 1129, datetime 1949 -> 1568, clf 17969 -> 17656.
-- Plants: 5, all caught (handoff/STRPTIME-PARSE-plants.txt); spec-modifier WARN-NO-MSG (the test fails on an
-  unwrap, not an assertion message).
+cbench_time counts (strptime-parse-counts2, mei, release, static) against origin/next (strptime-parse-basecounts):
+- strptime_iso 1264.1 -> **971.8** instr/call (-292.3, -23%); glibc 475.4: 2.04x, 22 above the 950 bar.
+- strptime_tail200 1260.1 -> 965.8 (no tail cost).
+- Every other row within 0.1 instr of origin/next (gmtime_r 204.0, timegm 380.9, localtime rows 380.2-393.7,
+  mktime_new_york 762.1, strftime_iso 742.6, strftime_c 1073.8).
+- Per-call spec (dynamic libniji, strptime-parse-m4): iso 1336 -> 1044, datetime 1949 -> 1466 (1.94x),
+  clf 17969 -> 17489.
+- Plants: 7, all caught (handoff/STRPTIME-PARSE-plants.txt, strptime-parse-plants6). A new Drip case (a year whose
+  digits straddle the first look) catches the bounded-field loop failing to record a look past the known bytes.
 
-## Why not 2x (950) yet: the profile of the final head (strptime_iso, 1099 traced)
+## Why not 2x yet: the profile (strptime_iso, step 5 head, 1099 traced; step 6 then took about 85 off the parse)
 walk 178, number+Input::at 228, conversion 129, set-up 93+27, finish 80 + civil 90, boundary ~230 (timefmt 87,
 strz windows 78, strnlen 34 for two windows of a 10-byte text, strlen of the format 11).
-- The boundary's ~230 is fixed per call and outside the parse. The C text is learnt in two windows: the first ends
-  at a 64-byte group boundary, and FIRST_LOOK (32) asks for a second.
-- `walk` still costs ~35 instructions per format character. `number`'s loop is ~12 per digit. It reloads the
-  known-bytes pointer on every digit, because `Input::at` may write `looked_past` through a `Cell`.
+- The boundary's ~230 is a fixed per-call cost outside the parse. The C text is learnt in two windows: the first
+  ends at a 64-byte group boundary, and FIRST_LOOK (32) asks for a second.
+- `walk` still costs ~35 instructions per format character.
 
 ## Open / next
-1. Digit loop over a slice of the known bytes (`Input` lends `known[start..end]`; `looked_past` is checked once,
-   after the loop). Expected about -25 for iso.
-2. The day of the year from a month table plus the leap test, with no second `days_from_civil64` (about -35).
-3. The boundary's second window for short texts (FIRST_LOOK against the 64-byte group): a strz/cursor story, not
-   a parse one.
-4. clf's month names: 48 `prefix` calls, each decoding and folding through `wtrans`. Folding an ASCII byte
-   without a decode (a `Source`/text hook) is the lever there.
+1. The boundary's second window for short texts (FIRST_LOOK against the 64-byte group, ~35 instructions): a
+   strz/cursor story, not a parse one.
+2. walk's per-character cost (~35): the conversion dispatch and the literal match.
+3. clf's month names: 48 `prefix` calls, each decoding and folding through `wtrans`. Folding an ASCII byte without
+   a decode (a `Source`/text hook) is the lever there (~10k instructions of that row).
 
 ## Jobs (mei)
 - strptime-parse-base, strptime-parse-basecounts: the origin/next counts. strptime-parse-trace0: the traces.
-- strptime-parse-m1, strptime-parse-m2: unit tests, counts and traces after the steps.
-- strptime-parse-gate2 (4451 passed, 0 failed), strptime-parse-plants4, strptime-parse-counts: final.
-- Superseded: strptime-parse-gate, strptime-parse-plants (killed: the code-health split changed the head);
-  strptime-parse-plants2, strptime-parse-plants3 (REFUSED: a pattern held the plants field separator, a bar).
+- strptime-parse-m1, -m2, -m4: unit tests, per-call counts and traces after each step.
+- Final head: strptime-parse-gate4 (4451 passed, 0 failed), strptime-parse-plants6 (7 caught),
+  strptime-parse-counts2.
+- Superseded: strptime-parse-gate, -plants (killed: the head changed); -plants2, -plants3 (REFUSED: a pattern held
+  the plants field separator, a bar); strptime-parse-gate2, -plants4, -counts (green, on the step-5 head);
+  -m3 (refused: role synced dirty); -gate3 (killed: the test commit changed the head), -plants5 (one plant
+  survived; the test was added).
 
 ## Do not redo
 - read_integer for strptime's fields (coordinator #11759: a different grammar).
