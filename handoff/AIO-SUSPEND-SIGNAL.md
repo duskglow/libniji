@@ -34,9 +34,9 @@ on: not merged here, the train merges). Role keke:~/w/n4. Decision: D-11.13 (rew
 
 ## Evidence
 
-- keke `aio-suspend-signal-3-gate-2` on e0d181e13 (direct tier, including aio_products, s11_lowio_clauses
+- keke `aio-suspend-signal-3-gate-3` on 3805f6b90 (final code; gate-2 on e0d181e13 before the line wrap: direct tier, including aio_products, s11_lowio_clauses
   and conformance s11_aio_listio): 17/17 suites, 10944 passed, 0 failed; conformance 56/56.
-- keke `aio-suspend-signal-3-plants-3` on e0d181e13: 2/2 CAUGHT by message (intr-restart -> FAIL 35,
+- keke `aio-suspend-signal-3-plants-4` on 3805f6b90 (and plants-3 on e0d181e13): 2/2 CAUGHT by message (intr-restart -> FAIL 35,
   not-cancel-point -> FAIL 31), baseline green. Superseded: plants-1 (refused: '|' inside a lit pattern),
   plants-2 and gate-1 (head before the cancellation fix; baseline FAIL 31; gate-1 was ended by me).
 

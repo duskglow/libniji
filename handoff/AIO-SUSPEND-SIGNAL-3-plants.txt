@@ -5,5 +5,5 @@
 # not end it with -1 EINTR.
 intr-restart | crates/boundary/src/aio.rs | perl:s/(fn wait_until\(seen.*?)Err\(e\) => Err\(e\),/$1Err(Errno::EINTR) => Ok(()),\n        Err(e) => Err(e),/s | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 35
 not-cancel-point | crates/boundary/src/sys.rs | lit:unit(call::<true>(nr::FUTEX, ==> unit(call::<false>(nr::FUTEX, | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 31
-# cargo xtask plants results (aio-suspend-signal-3-plants-3, e0d181e13; 2 plants: 2 CAUGHT, 0 SURVIVED): baseline passed;
+# cargo xtask plants results (aio-suspend-signal-3-plants-4, 3805f6b90; also plants-3 on e0d181e13; 2 plants: 2 CAUGHT, 0 SURVIVED): baseline passed;
 # intr-restart: CAUGHT (FAIL 35); not-cancel-point: CAUGHT (FAIL 31). plants-1/-2 were refused/baseline-red on earlier heads.
