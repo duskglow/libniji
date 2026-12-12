@@ -22,14 +22,14 @@
 #include "niji_csys.h"
 
 #ifdef NIJI_RUNTIME
-char **environ NIJI_PHASE_BSS("start", "environ") = 0;
+char **environ NIJI_PHASE_BSS("start.2aux", "environ") = 0;
 extern char **__environ __attribute__((alias("environ")));
 extern char **_environ __attribute__((alias("environ")));
-char *program_invocation_name NIJI_PHASE_BSS("start", "program_invocation_name") = 0;
+char *program_invocation_name NIJI_PHASE_BSS("start.2aux", "program_invocation_name") = 0;
 extern char *__progname_full __attribute__((alias("program_invocation_name")));
-char *program_invocation_short_name NIJI_PHASE_BSS("start", "program_invocation_short_name") = 0;
+char *program_invocation_short_name NIJI_PHASE_BSS("start.2aux", "program_invocation_short_name") = 0;
 extern char *__progname __attribute__((alias("program_invocation_short_name")));
-void *__libc_stack_end NIJI_PHASE_BSS("start", "__libc_stack_end") = 0;
+void *__libc_stack_end NIJI_PHASE_BSS("start.2aux", "__libc_stack_end") = 0;
 
 /* The time-zone globals (spec §23.6): `tzname`, `timezone` and `daylight` are weak aliases of
  * the `__` objects, as in glibc. Before the first `tzset`, both names are "GMT". */

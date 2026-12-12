@@ -95,7 +95,7 @@ pub struct Env<'a> {
     pub default: &'a [u8],
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     static LOCK: RawMutex = RawMutex::new();
 }
 niji_kernel::phase! { first_use(localtime), zeroed;

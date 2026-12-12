@@ -138,10 +138,10 @@ pub type Identity = [u64; 7];
 const CHARMAP_DIR: &[u8] = b"/usr/share/i18n/charmaps/";
 /// The largest charmap text inflated (the largest installed is a few MiB).
 const CHARMAP_LIMIT: usize = 32 << 20;
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(locale), zeroed;
     static GLOBAL: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(locale), zeroed;
     /// Serializes interning, mapping and `setlocale`/`newlocale` (loading may read files).
     static LOCK: RawMutex = RawMutex::new();
 }
@@ -530,7 +530,7 @@ pub fn last_failure() -> Errno {
     if FAILED_NOMEM.load(Acquire) != 0 { Errno::ENOMEM } else { Errno::ENOENT }
 }
 
-niji_kernel::phase! { startup;
+niji_kernel::phase! { startup(locale);
     /// The view of the `"C"` locale, as a static for [`view`].
     static C: LocaleView = LocaleView::c();
 }

@@ -188,7 +188,7 @@ compat_word!(
 
 // ------------------------------------------------------------------------------ threads (§22)
 
-niji_kernel::phase! { startup;
+niji_kernel::phase! { startup(thread);
     /// `__libc_single_threaded` (§22.1): non-zero until the process creates a thread.
     // UNSAFE(export): a C data symbol needs an unmangled name; unique per version node.
     #[cfg_attr(feature = "export", unsafe(no_mangle))]
@@ -197,7 +197,7 @@ niji_kernel::phase! { startup;
     pub static __libc_single_threaded: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(1);
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// `__rseq_offset` (§22.9): the rseq area's offset from the thread pointer, in a process
     /// libniji started (glibc's `ld.so` defines its own; `libc.so.6` keeps this one local).
     // UNSAFE(export): as above.
@@ -207,7 +207,7 @@ niji_kernel::phase! { startup, zeroed;
     pub static __rseq_offset: core::sync::atomic::AtomicIsize = core::sync::atomic::AtomicIsize::new(0);
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// `__rseq_size` (§22.9): the registered area's size, 0 when registration is off or failed.
     // UNSAFE(export): as above.
     #[cfg_attr(feature = "runtime", unsafe(no_mangle))]
@@ -316,7 +316,7 @@ product_data!(phase(first_use(printf));
     /// `_IO_2_1_stdout_`.
     _IO_2_1_stdout_: FileObject = FileObject::standard(1)
 );
-product_data!(phase(startup);
+product_data!(phase(startup(stdio));
     /// `_IO_2_1_stderr_`.
     _IO_2_1_stderr_: FileObject = FileObject::standard(2)
 );
@@ -328,11 +328,11 @@ product_data!(phase(first_use(printf));
     /// `stdout`.
     stdout: AtomicPtr<FileObject> = AtomicPtr::new(core::ptr::addr_of!(_IO_2_1_stdout_).cast_mut())
 );
-product_data!(phase(startup);
+product_data!(phase(startup(stdio));
     /// `stderr`.
     stderr: AtomicPtr<FileObject> = AtomicPtr::new(core::ptr::addr_of!(_IO_2_1_stderr_).cast_mut())
 );
-product_data!(phase(startup, zeroed);
+product_data!(phase(startup(stdio), zeroed);
     /// `_IO_list_all`: the most recently opened stream (0 when none); each `_chain` the next.
     _IO_list_all: AtomicUsize = AtomicUsize::new(0)
 );

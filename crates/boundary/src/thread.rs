@@ -39,14 +39,14 @@ pub(crate) static KEYS: KeyTable = KeyTable::new();
 /// `__libc_single_threaded` (§22.1): non-zero until the first thread is created (P5).
 use crate::data::__libc_single_threaded as SINGLE_THREADED;
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     static LIST: RawMutex = RawMutex::new();
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// The newest listed descriptor (linked through `next`/`prev`).
     pub(crate) static HEAD: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// Threads running. In a process libniji started the initial thread counts, and the last one to
     /// exit ends the process with status 0 (§22.1).
     pub(crate) static LIVE: AtomicUsize = AtomicUsize::new(0);
@@ -54,7 +54,7 @@ niji_kernel::phase! { startup, zeroed;
 /// Whether the runtime started this process: a byte the cancellation-point entries read too
 /// (machine/points.S, D-X.58).
 use crate::ffi::niji_machine_owned as OWNED;
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// [`OWNED`] as Rust reads it ([`owned_mask`]): a crate-private word, all ones when the runtime
     /// started the process, else 0. A hot path ANDs it into the `%fs` word it loads anyway, so the
     /// gate costs no instruction there (the AND sets the flags its zero test used); the assembler's
@@ -62,46 +62,46 @@ niji_kernel::phase! { startup, zeroed;
     /// writer, before any other thread exists; a fork child inherits both.
     static OWNED_HERE: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// Thread creation is unavailable (a dynamically linked program under another `ld.so`,
     /// D-22.10).
     static FORBIDDEN: AtomicBool = AtomicBool::new(false);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// libniji owns the threads' rseq registration (D-22.7).
     pub(crate) static RSEQ_OWNED: AtomicBool = AtomicBool::new(false);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// Set by [`set_loader_rseq`]: the loader registered the initial thread's rseq area.
     static LOADER_RSEQ: AtomicBool = AtomicBool::new(false);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// The thread pointer of the initial thread whose rseq area libniji's loader registered (0: none;
     /// D-3.21).
     static LOADER_RSEQ_TP: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// The executable's TLS segment: address, file size, memory size, alignment (all 0: none).
     pub(crate) static TLS_IMAGE: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// Process-wide defaults (`pthread_setattr_default_np`): 0 means "not decided yet".
     pub(crate) static DEFAULT_STACK: AtomicUsize = AtomicUsize::new(0);
 }
 /// The default guard size.
 pub(crate) static DEFAULT_GUARD: AtomicUsize = AtomicUsize::new(PAGE);
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     static RECYCLE: RawMutex = RawMutex::new();
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// Mappings kept for reuse (descriptor addresses, linked through `next`), and their bytes.
     static CACHE: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// Exited detached threads whose TID word may not be clear yet.
     static DEAD: AtomicUsize = AtomicUsize::new(0);
 }

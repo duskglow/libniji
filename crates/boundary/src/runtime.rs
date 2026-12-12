@@ -456,7 +456,7 @@ pub fn early_init(info: usize) {
     EARLY_DONE.store(true, Release);
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(aux), zeroed;
     /// Set by [`early_init`]: libniji's `ld.so` started the program and ran start steps 1-4, so
     /// `__libc_start_main` must not run them again (D-27.24). Never set in a static program or under
     /// another loader, which never calls `__niji_libc_early_init`.

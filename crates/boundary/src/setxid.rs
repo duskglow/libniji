@@ -17,7 +17,7 @@ use niji_rt::thread::Thread;
 use crate::sys::CSys;
 use crate::{cancel, raw, tb, thread};
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// One broadcast at a time.
     static SERIAL: RawMutex = RawMutex::new();
 }

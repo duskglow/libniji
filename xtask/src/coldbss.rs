@@ -305,7 +305,7 @@ pub const STATE_DECLARED_MAX: u64 = 8192;
 /// The tier of a phase section, in link order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Tier {
-    /// `start`: every process's start and every fork child ([`STATE_SECTION`]).
+    /// `start.<rank><group>`: every process's start and every fork child ([`STATE_SECTION`]).
     Start,
     /// `use.<rank><call>`: the first call of one operation ([`FIRST_CALL_SECTION`] when zero-filled).
     FirstUse,
@@ -315,12 +315,12 @@ enum Tier {
 }
 
 /// A phase section's tier and order key (its name after the tier), `None` for any other section, an error
-/// for a phase name with an unknown tier or a `use` tag without its rank (`use.<digit><call>.`).
+/// for a phase name with an unknown tier or a `start`/`use` tag without its rank (`<tier>.<digit><group>.`).
 fn phase_of(name: &str) -> Result<Option<(Tier, &str)>, String> {
     let Some(rest) = name.strip_prefix(".data.").or_else(|| name.strip_prefix(".bss.")).and_then(|r| r.strip_prefix(PHASE_MARK)) else {
         return Ok(None);
     };
-    let bad = || format!("{name}: not a phase section (crates/kernel/src/phase.rs: `.data.{PHASE_MARK}<start|use.<rank><call>|so.<call>>.<path>`)");
+    let bad = || format!("{name}: not a phase section (crates/kernel/src/phase.rs: `.data.{PHASE_MARK}<start.<rank><group>|use.<rank><call>|so.<call>>.<path>`)");
     let (tier, key) = rest.split_once('.').ok_or_else(bad)?;
     let tier = match tier {
         "start" => Tier::Start,
@@ -328,9 +328,9 @@ fn phase_of(name: &str) -> Result<Option<(Tier, &str)>, String> {
         "so" => Tier::SoOnly,
         _ => return Err(bad()),
     };
-    let (head, path) = if tier == Tier::Start { ("", key) } else { key.split_once('.').ok_or_else(bad)? };
+    let (head, path) = key.split_once('.').ok_or_else(bad)?;
     let ranked = |h: &str| h.len() > 1 && h.as_bytes()[0].is_ascii_digit() && h[1..].bytes().all(|b| b.is_ascii_lowercase());
-    if path.is_empty() || (tier == Tier::FirstUse && !ranked(head)) || (tier == Tier::SoOnly && head.is_empty()) {
+    if path.is_empty() || (tier != Tier::SoOnly && !ranked(head)) || (tier == Tier::SoOnly && head.is_empty()) {
         return Err(bad());
     }
     Ok(Some((tier, key)))
@@ -526,7 +526,7 @@ fn state_plan(members: &[(String, Vec<Shdr>)]) -> Result<StatePlan, String> {
 }
 
 /// LAYOUT-STARTUP-STATE-LOCALE (ruling #4923): the order of each member's start-up state: by tier, then
-/// the phase tag and path its name carries, then section name (one name may hold an object's split parts),
+/// the phase tag (its group or call rank, D-X.243) and path its name carries, then section name (one name may hold an object's split parts),
 /// never the order the compiler emitted (that changed with any code change anywhere, and the `.data1`
 /// pages then held other objects). So the cluster's layout depends only on the declarations and the
 /// objects' sizes.
@@ -558,40 +558,41 @@ mod tests {
     fn phase_sections_are_collected_by_name_in_phase_order() {
         // D-X.243 (no spec clause: layout of the products): a section is start-up state by its phase name
         // (crates/kernel/src/phase.rs), whatever member and kind; any other section, also one whose symbol only
-        // looks like start-up state, stays; a phase name with an unknown tier or an unranked `use` tag is
+        // looks like start-up state, stays; a phase name with an unknown tier or an unranked `start` or `use` tag is
         // refused, as is a declared section over STATE_DECLARED_MAX.
-        assert_eq!(phase_of(".bss.niji.phase.start.niji_boundary::heap::HEAP").unwrap(), Some((Tier::Start, "niji_boundary::heap::HEAP")));
+        assert_eq!(phase_of(".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP").unwrap(), Some((Tier::Start, "3heap.niji_boundary::heap::HEAP")));
         assert_eq!(phase_of(".data.niji.phase.use.4localtime.__tzname").unwrap(), Some((Tier::FirstUse, "4localtime.__tzname")));
         assert_eq!(phase_of(".data.niji.phase.so.getopt.niji_boundary::options::NEXT").unwrap(), Some((Tier::SoOnly, "getopt.niji_boundary::options::NEXT")));
         assert_eq!(phase_of(".data._RNvNtCsQ9_13niji_boundary4heap4HEAP").unwrap(), None);
         assert_eq!(phase_of(".lbss.niji.phase.start.x").unwrap(), None);
-        for bad in [".bss.niji.phase.later.x", ".bss.niji.phase.use.localtime.x", ".bss.niji.phase.use.4Localtime.x", ".bss.niji.phase.use.4localtime", ".bss.niji.phase.start.", ".data.niji.phase.so.x"] {
+        for bad in [".bss.niji.phase.later.x", ".bss.niji.phase.use.localtime.x", ".bss.niji.phase.use.4Localtime.x", ".bss.niji.phase.use.4localtime", ".bss.niji.phase.start.", ".bss.niji.phase.start.niji_boundary::heap::HEAP", ".data.niji.phase.so.x"] {
             assert!(phase_of(bad).unwrap_err().contains("not a phase section"), "{bad}");
         }
         let mut members = vec![
-            ("a.o".to_string(), vec![sec(".data.niji.phase.start.niji_boundary::timer::EPOLL", 1, 8), sec(".bss.niji.phase.start.niji_boundary::heap::HEAP", SHT_NOBITS, 5376), sec(".data.niji.phase.start.niji_boundary::timer::EPOLL", 1, 4), sec(".data.niji.phase.start.niji_boundary::cpu::STATE", 1, 8)]),
-            ("b.o".to_string(), vec![sec(".bss.niji.phase.start.environ", SHT_NOBITS, 8), sec(".bss.niji.phase.start.__libc_stack_end", SHT_NOBITS, 8), sec(".data._RNvNtCsQ9_13niji_boundary4heap5OTHER", 1, 8), sec(".data.niji.phase.so.getopt.x", 1, 8)]),
+            ("a.o".to_string(), vec![sec(".data.niji.phase.start.5fork.niji_boundary::timer::EPOLL", 1, 8), sec(".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", SHT_NOBITS, 5376), sec(".data.niji.phase.start.5fork.niji_boundary::timer::EPOLL", 1, 4), sec(".data.niji.phase.start.1cpu.niji_boundary::cpu::STATE", 1, 8), sec(".data.niji.phase.start.2aux.niji_boundary::process::ARGC", 1, 8)]),
+            ("b.o".to_string(), vec![sec(".bss.niji.phase.start.2aux.environ", SHT_NOBITS, 8), sec(".bss.niji.phase.start.2aux.__libc_stack_end", SHT_NOBITS, 8), sec(".data._RNvNtCsQ9_13niji_boundary4heap5OTHER", 1, 8), sec(".data.niji.phase.so.getopt.x", 1, 8)]),
         ];
         let got = state_sections(&members, &[Tier::Start, Tier::FirstUse]).unwrap();
-        assert_eq!((got["a.o"].len(), got["b.o"].len()), (4, 2));
+        assert_eq!((got["a.o"].len(), got["b.o"].len()), (5, 2));
         assert!(!got["b.o"].iter().any(|(n, _, _)| n.contains("OTHER") || n.contains("getopt")));
         // LAYOUT-STARTUP-STATE-LOCALE (#4923): tier, then the name's tag and path, whatever the headers' order.
         let order = state_order(&got);
-        // By path, not by section name: `.data.` cpu before `.bss.` heap.
-        assert_eq!(order["a.o"], [".data.niji.phase.start.niji_boundary::cpu::STATE", ".bss.niji.phase.start.niji_boundary::heap::HEAP", ".data.niji.phase.start.niji_boundary::timer::EPOLL", ".data.niji.phase.start.niji_boundary::timer::EPOLL"]);
-        assert_eq!(order["b.o"], [".bss.niji.phase.start.__libc_stack_end", ".bss.niji.phase.start.environ"]);
+        // By group rank, then path, not by section name: `.data.` cpu before `.bss.` heap; the `2aux` group
+        // (process::ARGC) before `3heap` though its path sorts after.
+        assert_eq!(order["a.o"], [".data.niji.phase.start.1cpu.niji_boundary::cpu::STATE", ".data.niji.phase.start.2aux.niji_boundary::process::ARGC", ".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", ".data.niji.phase.start.5fork.niji_boundary::timer::EPOLL", ".data.niji.phase.start.5fork.niji_boundary::timer::EPOLL"]);
+        assert_eq!(order["b.o"], [".bss.niji.phase.start.2aux.__libc_stack_end", ".bss.niji.phase.start.2aux.environ"]);
         // LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): first-use state follows every start-up object, by rank.
         // The zero-filled ones of the member with the most such bytes go to the page-aligned `.lbss` cluster,
         // ahead of that member's cold tables; an initialised one, and another member's, stay in `.data1` after
         // the every-process tier.
         let fc_members = vec![
-            ("r.o".to_string(), vec![sec(".bss.big", SHT_NOBITS, 2048), sec(".bss.niji.phase.use.6gettext.niji_legacy::intl::LOCK", SHT_NOBITS, 4), sec(".data.niji.phase.use.3printf.stdout", 1, 8), sec(".bss.niji.phase.use.6gettext.niji_legacy::intl::RESOLVED", SHT_NOBITS, 4096), sec(".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS", SHT_NOBITS, 8), sec(".bss.niji.phase.start.niji_boundary::heap::HEAP", SHT_NOBITS, 5376)]),
+            ("r.o".to_string(), vec![sec(".bss.big", SHT_NOBITS, 2048), sec(".bss.niji.phase.use.6gettext.niji_legacy::intl::LOCK", SHT_NOBITS, 4), sec(".data.niji.phase.use.3printf.stdout", 1, 8), sec(".bss.niji.phase.use.6gettext.niji_legacy::intl::RESOLVED", SHT_NOBITS, 4096), sec(".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS", SHT_NOBITS, 8), sec(".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", SHT_NOBITS, 5376)]),
             ("c.o".to_string(), vec![sec(".bss.niji.phase.use.4localtime.__daylight", SHT_NOBITS, 4)]),
         ];
         let plan = state_plan(&fc_members).unwrap();
         let to = |m: &str, s: &str, want: &str| plan.renames[m].iter().any(|(f, t)| f.ends_with(s) && t == want);
         assert!(to("r.o", "::HEAP", ".data1") && to("r.o", "RESOLVED", ".lbss") && to("r.o", "::LOCK", ".lbss") && to("r.o", "stdout", ".data1") && to("c.o", "__daylight", ".data1"), "{:?}", plan.renames);
-        assert_eq!(plan.order["r.o"], [".bss.niji.phase.start.niji_boundary::heap::HEAP", ".data.niji.phase.use.3printf.stdout", ".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS", ".bss.niji.phase.use.6gettext.niji_legacy::intl::LOCK", ".bss.niji.phase.use.6gettext.niji_legacy::intl::RESOLVED", ".bss.big"]);
+        assert_eq!(plan.order["r.o"], [".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", ".data.niji.phase.use.3printf.stdout", ".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS", ".bss.niji.phase.use.6gettext.niji_legacy::intl::LOCK", ".bss.niji.phase.use.6gettext.niji_legacy::intl::RESOLVED", ".bss.big"]);
         assert_eq!(plan.lead, Some(("r.o".to_string(), ".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS".to_string())));
         assert_eq!(state_report(&plan).lines().next(), Some("c.o\t.bss.niji.phase.use.4localtime.__daylight\t.data1"));
         // LAYOUT-STARTUP-STATE-LOCALE-4: the build checks that the cluster's first section starts a page; a
@@ -654,7 +655,7 @@ mod tests {
     #[test]
     fn so_only_phase_sections_join_the_library_pass_only() {
         let members = || vec![
-            ("a.o".to_string(), vec![sec(".data.niji.phase.so.getopt.niji_boundary::options::NEXT", SHT_PROGBITS, 8), sec(".bss.niji.phase.so.getopt.niji_boundary::options::FIRST", SHT_NOBITS, 8), sec(".bss.niji.phase.start.niji_boundary::heap::HEAP", SHT_NOBITS, 5376)]),
+            ("a.o".to_string(), vec![sec(".data.niji.phase.so.getopt.niji_boundary::options::NEXT", SHT_PROGBITS, 8), sec(".bss.niji.phase.so.getopt.niji_boundary::options::FIRST", SHT_NOBITS, 8), sec(".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", SHT_NOBITS, 5376)]),
             ("b.o".to_string(), vec![sec(".data.niji.phase.so.getopt.stdin", SHT_PROGBITS, 8), sec(".rela.data.niji.phase.so.getopt.stdin", SHT_RELA, 24), sec(".data.plain", SHT_PROGBITS, 8)]),
         ];
         let plan = relocated_data_plan(members(), &BTreeSet::new()).unwrap();
@@ -663,7 +664,7 @@ mod tests {
         assert_eq!(plan["b.o"], [to(".data.niji.phase.so.getopt.stdin")]);
         assert_eq!(plan.len(), 2);
         // The libc.a pass leaves them out: HEAP only.
-        assert_eq!(state_plan(&members()).unwrap().renames.values().flatten().map(|(s, _)| s.as_str()).collect::<Vec<_>>(), [".bss.niji.phase.start.niji_boundary::heap::HEAP"]);
+        assert_eq!(state_plan(&members()).unwrap().renames.values().flatten().map(|(s, _)| s.as_str()).collect::<Vec<_>>(), [".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP"]);
     }
 
     fn sec(name: &str, kind: u32, size: u64) -> Shdr {

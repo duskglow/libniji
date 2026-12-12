@@ -81,7 +81,7 @@ static MODIFIER_COUNT: AtomicUsize = AtomicUsize::new(0);
 static TYPE: [AtomicUsize; TYPES] = [const { AtomicUsize::new(0) }; TYPES];
 /// Types registered.
 static TYPE_COUNT: AtomicUsize = AtomicUsize::new(0);
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(stdio), zeroed;
     /// A handler or a modifier was ever registered: formats need the registry.
     static ACTIVE: AtomicBool = AtomicBool::new(false);
 }

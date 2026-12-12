@@ -21,11 +21,11 @@ use niji_rt::sync::RawMutex;
 use crate::sys::CSys;
 use crate::{ffi, heap, raw, tb, thread};
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// The registry's lock.
     static ATFORK_LOCK: RawMutex = RawMutex::new();
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// The registered handlers, oldest first: heap nodes of five words (prepare, parent, child,
     /// next, the registering object's DSO handle; 0 for `pthread_atfork`). A dropped registration
     /// ([`forget_dso`]) keeps its node with the three handler words 0: a `fork` in another thread may be
@@ -175,7 +175,7 @@ fn raw_fork() -> KResult<i32> {
     Ok(i32::try_from(r).unwrap_or(0))
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// The subsystems a `fork` child resets only once the process has used them (D-18.8): their
     /// reset writes whole tables, whose pages a process that never used them would otherwise copy
     /// (or fault in) in every child. Each sets its bit on its first-use path, never at start-up.

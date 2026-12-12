@@ -25,14 +25,14 @@ use crate::ffi;
 use crate::heap::{KernelPages, HEAP};
 use crate::sys::CSys;
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(aux), zeroed;
     /// `atexit`, `on_exit` and `__cxa_atexit` registrations.
     pub static EXIT_HANDLERS: Registry = Registry::new();
 }
 /// `at_quick_exit` and `__cxa_at_quick_exit` registrations.
 pub static QUICK_HANDLERS: Registry = Registry::new();
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     static ENV_LOCK: RawMutex = RawMutex::new();
 }
 niji_kernel::phase! { first_use(setenv), zeroed;
@@ -42,11 +42,11 @@ niji_kernel::phase! { first_use(setenv), zeroed;
     static ENV_CAP: AtomicUsize = AtomicUsize::new(0);
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(aux), zeroed;
     /// The initial auxiliary vector (address and words), set by the runtime; 0 in test processes.
     pub(crate) static AUXV_ADDR: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(aux), zeroed;
     pub(crate) static AUXV_WORDS: AtomicUsize = AtomicUsize::new(0);
 }
 /// The executable's load bias when the start found it some other way than `PT_PHDR`, else 0
@@ -410,12 +410,12 @@ pub fn env_entry_into(i: usize, out: &mut [u8]) -> Option<usize> {
 
 // ------------------------------------------------------------------------------ arguments
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(aux), zeroed;
     /// The program's argument count and vector (`argc`, the address of `argv`), recorded by the
     /// runtime at startup. A process the host C library started (a test process) has none.
     pub(crate) static ARGC: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(aux), zeroed;
     pub(crate) static ARGV: AtomicUsize = AtomicUsize::new(0);
 }
 
@@ -554,7 +554,7 @@ pub fn entry(kind: u64, f: usize, arg: usize, dso: usize) -> Entry {
     [kind, w(f), w(arg), w(dso)]
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// The loader's `thread_local` destructor pin (`StartInfo::dl_pin`, stored by
     /// `runtime::early_init`): 0 in a program `ld.so` did not start, which loads no object later.
     pub(crate) static LOADER_PIN: AtomicUsize = AtomicUsize::new(0);

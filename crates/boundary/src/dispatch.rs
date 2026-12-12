@@ -29,7 +29,7 @@ pub(crate) fn avx2() -> bool {
     AVX2.load(Relaxed)
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(cpu), zeroed;
     /// Whether the `double` exp/log fast paths run their FMA builds (MATH-F64-FMA-PATH, D-10.25):
     /// the same mechanism as [`avx2`] (one byte, read only by Rust: `hot::exp_nearest`,
     /// `hot::log_nearest`, so it lives here rather than in fold.S). [`FMA_OFF`] (the baseline) or
@@ -250,7 +250,7 @@ pub(crate) fn null_folded() -> bool {
     FOLD.load(Relaxed) != 0
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(cpu), zeroed;
     /// Whether the folding decision has been taken (STARTUP-1: the `vm.mmap_min_addr` read is lazy).
     /// Until it is, `FOLD` is 0 and every size takes the explicit S6 checks, which is always correct.
     static FOLD_RESOLVED: AtomicBool = AtomicBool::new(false);
@@ -309,7 +309,7 @@ pub(crate) fn resolve_fold_any() {
     }
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(cpu), zeroed;
     /// Set while one caller reads `vm.mmap_min_addr`. The read's own system-call wrappers may call
     /// `memset` (a debug build zero-fills its argument array that way), which lands back in
     /// [`resolve_fold`]; that nested call, and any racing thread, returns at once and takes the explicit

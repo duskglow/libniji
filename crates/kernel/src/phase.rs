@@ -8,7 +8,11 @@
 //! the fix is a `phase!` around that static.
 //!
 //! Tags (the order they are linked in; within one, by module path and name):
-//! * `startup`: every process's start, and what every fork child reads (`start`).
+//! * `startup(<group>)`: every process's start, and what every fork child reads (`start.<rank><group>`),
+//!   by the event that first touches the group: `cpu` (feature detection), `aux` (auxiliary vector, vDSO,
+//!   arguments, exit handlers), `heap` (the first allocation), `thread` (the initial thread, TLS, rseq),
+//!   `fork` (what every fork child reads), `stdio`, `locale` (and name-service state). Groups touched at
+//!   different events lie apart, each group together (D-X.243).
 //! * `first_use(<call>)`: the first call of one operation (`use.<rank><call>`), in the first-call
 //!   cluster after every start-up object: `setlocale`, `io` (the first close, read or write),
 //!   `printf`, `localtime`, `setenv`, `gettext` (last: its catalog state is the largest).
@@ -22,14 +26,20 @@
 /// Declares a static with the phase that first touches it; see the [module documentation](self).
 ///
 /// ```ignore
-/// niji_kernel::phase! { startup, zeroed;
+/// niji_kernel::phase! { startup(heap), zeroed;
 ///     /// The heap's state.
 ///     static HEAP: Heap = Heap::new();
 /// }
 /// ```
 #[macro_export]
 macro_rules! phase {
-    (startup $(, $z:ident)?; $($i:tt)*) => { $crate::phase!(@place "start" $(, $z)?; $($i)*); };
+    (startup(cpu) $(, $z:ident)?; $($i:tt)*) => { $crate::phase!(@place "start.1cpu" $(, $z)?; $($i)*); };
+    (startup(aux) $(, $z:ident)?; $($i:tt)*) => { $crate::phase!(@place "start.2aux" $(, $z)?; $($i)*); };
+    (startup(heap) $(, $z:ident)?; $($i:tt)*) => { $crate::phase!(@place "start.3heap" $(, $z)?; $($i)*); };
+    (startup(thread) $(, $z:ident)?; $($i:tt)*) => { $crate::phase!(@place "start.4thread" $(, $z)?; $($i)*); };
+    (startup(fork) $(, $z:ident)?; $($i:tt)*) => { $crate::phase!(@place "start.5fork" $(, $z)?; $($i)*); };
+    (startup(stdio) $(, $z:ident)?; $($i:tt)*) => { $crate::phase!(@place "start.6stdio" $(, $z)?; $($i)*); };
+    (startup(locale) $(, $z:ident)?; $($i:tt)*) => { $crate::phase!(@place "start.7locale" $(, $z)?; $($i)*); };
     (first_use(setlocale) $(, $z:ident)?; $($i:tt)*) => { $crate::phase!(@place "use.1setlocale" $(, $z)?; $($i)*); };
     (first_use(io) $(, $z:ident)?; $($i:tt)*) => { $crate::phase!(@place "use.2io" $(, $z)?; $($i)*); };
     (first_use(printf) $(, $z:ident)?; $($i:tt)*) => { $crate::phase!(@place "use.3printf" $(, $z)?; $($i)*); };

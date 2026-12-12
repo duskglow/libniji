@@ -64,18 +64,18 @@ const APP_SIGNALS: u64 = !(1 << 31);
 /// The service thread's stack: it runs only the library.
 const SERVICE_STACK: usize = 128 << 10;
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// Serialises the records, the socket's and service thread's start, and the notification
     /// threads' reads.
     static LOCK: RawMutex = RawMutex::new();
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// The first record (heap blocks of [`WORDS`] words, linked through [`LINK`], never freed).
     static FIRST: AtomicUsize = AtomicUsize::new(0);
 }
 /// The next key (0 marks a free record).
 static NEXT_KEY: AtomicUsize = AtomicUsize::new(1);
-niji_kernel::phase! { startup;
+niji_kernel::phase! { startup(fork);
     /// The netlink socket; -1 until the first `SIGEV_THREAD` registration.
     static SOCKET: AtomicI32 = AtomicI32::new(-1);
 }

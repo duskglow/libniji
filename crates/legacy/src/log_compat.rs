@@ -55,7 +55,7 @@ pub struct Global {
     stream: AtomicBool,
 }
 
-niji_kernel::phase! { startup;
+niji_kernel::phase! { startup(fork);
     /// The one instance.
     pub static GLOBAL: Global = Global::new();
 }

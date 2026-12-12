@@ -482,15 +482,15 @@ pub fn pidfd_getpid(fd: i32) -> KResult<i32> {
 
 // ------------------------------------------------------------------------------ system (§18.7)
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// Serializes `system`'s shared state.
     static SHELL_LOCK: RawMutex = RawMutex::new();
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// Threads inside `system`.
     static SHELL_USERS: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// The saved `SIGINT` and `SIGQUIT` actions (handler, flags, restorer, mask each).
     static SHELL_SAVED: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 }
@@ -596,7 +596,7 @@ fn wait_shell(pid: i32) -> KResult<i32> {
 
 // ------------------------------------------------------------------------------ popen, pclose (§18.7)
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// The popen list: nodes of four words (stream, PID, descriptor, next).
     static POPEN_LOCK: RawMutex = RawMutex::new();
 }

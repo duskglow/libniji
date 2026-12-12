@@ -973,7 +973,7 @@ impl NsCache {
     }
 }
 
-niji_kernel::phase! { startup;
+niji_kernel::phase! { startup(locale);
     /// The process's cache.
     pub static NSCACHE: NsCache = NsCache::new();
 }

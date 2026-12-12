@@ -74,7 +74,7 @@ impl Outcome {
     }
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(cpu), zeroed;
     static OUTCOME: AtomicU8 = AtomicU8::new(Outcome::NotRun.code());
 }
 

@@ -28,7 +28,7 @@ use crate::caller_alloc;
 use crate::raw;
 use crate::sys::CSys;
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(heap), zeroed;
     /// The process heap.
     pub static HEAP: Heap = Heap::new();
 }
@@ -276,7 +276,7 @@ fn map_plain(err: Errno, hint: usize, len: usize, prot: u32, extra: u32) -> Opti
     raw::map_plain(err, hint, len, i32::try_from(prot).unwrap_or(0), i32::try_from(extra).unwrap_or(0)).ok()
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(heap), zeroed;
     /// The process's address-space limit as the heap sees it (`RLIMIT_AS`, T14; D-3.27): 0 until read,
     /// `usize::MAX` for none, otherwise the limit in bytes. Read at start-up ([`read_at_start`]) and
     /// kept by libniji's own `setrlimit` and `prlimit` ([`note_address_limit`]), so that after
@@ -288,7 +288,7 @@ niji_kernel::phase! { startup, zeroed;
     static AS_LIMIT: AtomicUsize = AtomicUsize::new(0);
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(heap), zeroed;
     /// Whether the process may allocate on more than one NUMA node (D-3.20 as amended by D-3.27): 1
     /// for one, above 1 for several ([`raw::allowed_node_count`] stops at 2); 0 until read at
     /// start-up ([`read_at_start`]), for the reason [`AS_LIMIT`] gives (`get_mempolicy`).
@@ -332,7 +332,7 @@ pub(crate) fn note_address_limit(cur: u64) {
     }
 }
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(heap), zeroed;
     /// Whether the kernel fills the rseq area's `node_id` (D-3.21): asked of the auxiliary vector
     /// once (0: not yet, 1: no, 2: yes).
     static RSEQ_NODE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
@@ -589,7 +589,7 @@ const RESERVE_FIRST: *mut u8 = crate::caller_alloc::REALLOC_OWN_ADDR;
 #[cfg(not(feature = "runtime"))]
 const RESERVE_FIRST: *mut u8 = core::ptr::without_provenance_mut(RESERVE_OPEN + 1);
 
-niji_kernel::phase! { startup;
+niji_kernel::phase! { startup(heap);
     /// The largest offset from the reserve's base that the release path sends to the reserve's
     /// branch, and the allocation fast path's gate (the states above).
     static RESERVE_LAST: RouteWord = RouteWord(AtomicPtr::new(RESERVE_FIRST));
@@ -840,14 +840,14 @@ const RESERVE: usize = 64 << 10;
 #[repr(C, align(4096))]
 struct Reserve([AtomicU64; RESERVE / 8]);
 static RESERVE_MEM: Reserve = Reserve([const { AtomicU64::new(0) }; RESERVE / 8]);
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(heap), zeroed;
     static RESERVE_LOCK: niji_rt::sync::RawMutex = niji_rt::sync::RawMutex::new();
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(heap), zeroed;
     /// The first free byte (an offset) and the number of live blocks.
     static RESERVE_TOP: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(heap), zeroed;
     static RESERVE_LIVE: AtomicUsize = AtomicUsize::new(0);
 }
 
@@ -893,7 +893,7 @@ fn reserve_free(addr: usize, size: usize) -> bool {
 
 // ------------------------------------------------------------------------------ the C family
 
-niji_kernel::phase! { startup;
+niji_kernel::phase! { startup(heap);
     /// The C `malloc` family's debugging state (`niji_legacy::malloc_debug`; D-3.5 as decided
     /// in phase 13): `M_PERTURB`, `mcheck`, `mtrace`. In the products (feature `export`) libniji's
     /// heap serves the process from its start, so the state starts as `VIRGIN` and `mcheck` can

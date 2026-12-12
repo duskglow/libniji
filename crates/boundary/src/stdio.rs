@@ -179,11 +179,11 @@ impl Env for Glue {
 
 // ------------------------------------------------------------------------------ slots
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(stdio), zeroed;
     /// Standard-stream slots left over by a lost set-up race, linked through their `_chain` word.
     static FREE: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(stdio), zeroed;
     /// Serializes the free list and the standard streams' set-up.
     static SLOTS: RawMutex = RawMutex::new();
 }

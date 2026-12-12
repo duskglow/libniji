@@ -102,7 +102,7 @@ const ST_DONE: usize = 0;
 const ST_QUEUED: usize = 1;
 const ST_RUNNING: usize = 2;
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     static LOCK: RawMutex = RawMutex::new();
 }
 static WORK: RawCondvar = RawCondvar::new();
@@ -112,16 +112,16 @@ static WORK: RawCondvar = RawCondvar::new();
 static QUEUED: [AtomicU64; QUEUE_INLINE] = [const { AtomicU64::new(0) }; QUEUE_INLINE];
 static QUEUE_MORE: Chunks = Chunks::new();
 static CAP: AtomicUsize = AtomicUsize::new(QUEUE_INLINE);
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     static HEAD: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     static LEN: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     static WORKERS: AtomicUsize = AtomicUsize::new(0);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     static IDLE: AtomicUsize = AtomicUsize::new(0);
 }
 /// Advances with every completion; `gai_suspend` and `GAI_WAIT` sleep on it.

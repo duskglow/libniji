@@ -263,7 +263,7 @@ niji_machine_aio_used:
  * C library or loader started, whose blocks' words at 0x9c-0x187 are not libniji's: the entries
  * above then never read %fs:0xa0 and take the Rust path. Written at start-up, so in a section of its
  * own, named by phase, that `cargo xtask so` moves into the start-up state cluster (crates/kernel/src/phase.rs). */
-	.section .data.niji.phase.start.niji_machine_owned,"aw",@progbits
+	.section .data.niji.phase.start.4thread.niji_machine_owned,"aw",@progbits
 	.globl niji_machine_owned
 	.hidden niji_machine_owned
 	.type niji_machine_owned, @object

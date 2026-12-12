@@ -311,14 +311,14 @@ const VDSO_NAMES: [&[u8]; 5] = {
     [n::VDSO_CLOCK_GETTIME, n::VDSO_CLOCK_GETRES, n::VDSO_GETTIMEOFDAY, n::VDSO_TIME, n::VDSO_GETCPU]
 };
 
-niji_kernel::phase! { startup;
+niji_kernel::phase! { startup(aux);
     /// `AT_SYSINFO_EHDR`: `usize::MAX` until known, 0 if the kernel provided no vDSO.
     static SYSINFO_EHDR: AtomicUsize = AtomicUsize::new(usize::MAX);
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(aux), zeroed;
     static VDSO_STATE: AtomicU8 = AtomicU8::new(0); // 0 unresolved, 1 resolved
 }
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(aux), zeroed;
     static VDSO_FNS: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
 }
 

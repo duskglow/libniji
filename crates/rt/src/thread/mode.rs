@@ -28,7 +28,7 @@ use niji_kernel::sys::Sys;
 use crate::futex::Scope;
 use crate::sync::RawMutex;
 
-niji_kernel::phase! { startup, zeroed;
+niji_kernel::phase! { startup(thread), zeroed;
     /// The mode byte: true while the process certainly has one thread (see the module text).
     static ALONE: AtomicBool = AtomicBool::new(false);
 }
