@@ -304,7 +304,7 @@ fn stage(exe: &Path, run: &Path) {
     assert!(st.success(), "cp {} {} failed: {st:?}", exe.display(), run.display());
 }
 
-/// The lowest minor-fault count the program reports over [`RUNS`] runs of `mode`, after one
+/// The lowest minor-fault count the program reports over [`RUNS`] runs of `mode` that read no page from storage, after one
 /// discarded warm-up run. The counter includes what the child does between fork/spawn and exec;
 /// the first spawn of a process touches spawn code its parent has not used yet (+1 once in every
 /// 200-run series without randomisation), so it is not counted.
@@ -486,8 +486,16 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
         l
     });
     no_randomisation();
-    let mut seen = Vec::with_capacity(RUNS + 1);
-    for _ in 0..=RUNS {
+    // A run that read a page of the program, ld.so or libc.so.6 from storage (the page cache
+    // had dropped it under memory pressure) counts a major fault where the others count a minor one, and fault-
+    // around maps nothing that is not cached (ext4, the staged objects' cache dropped: 127 minor + 10 major
+    // against 129 + 0). It measures the cache, not the layout: only runs with no major fault count.
+    // Each run's (minor, major) faults; the first is the warm-up.
+    let mut runs: Vec<(u64, u64)> = Vec::with_capacity(RUNS + 1);
+    for _ in 0..=RUN_ATTEMPTS {
+        if runs.iter().skip(1).filter(|r| r.1 == 0).count() == RUNS {
+            break;
+        }
         let mut cmd = match &locale {
             Some(l) => {
                 let mut c = contain::user("unshare");
@@ -517,12 +525,51 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
             panic!("{why}");
         }
         let err = String::from_utf8_lossy(&o.stderr);
-        let n: u64 = err.trim().strip_prefix("minflt ").and_then(|v| v.parse().ok()).unwrap_or_else(|| panic!("unexpected output {err:?}"));
-        seen.push(n);
+        runs.push(fault_line(&err).unwrap_or_else(|| panic!("unexpected output {err:?}")));
     }
     let _ = std::fs::remove_dir_all(&dir);
-    eprintln!("minor faults {mode}: warm-up {}, runs {:?}", seen[0], &seen[1..]);
-    seen[1..].iter().copied().min().unwrap()
+    let (counted, from_storage): (Vec<&(u64, u64)>, Vec<&(u64, u64)>) = runs.iter().skip(1).partition(|r| r.1 == 0);
+    let dropped = if from_storage.is_empty() { String::new() } else { format!(", not counted (minor, major: read from storage) {from_storage:?}") };
+    eprintln!("minor faults {mode}: warm-up {}, runs {:?}{dropped}", runs[0].0, counted.iter().map(|r| r.0).collect::<Vec<_>>());
+    layout_count(&runs).unwrap_or_else(|| panic!("{}: every one of {RUN_ATTEMPTS} runs of mode {mode} read pages from storage {from_storage:?}: the page cache keeps dropping the program's files, so no run counts its layout's faults", exe.display()))
+}
+
+/// Runs [`faults_env`] makes at most to get [`RUNS`] that read no page from storage, besides the warm-up.
+const RUN_ATTEMPTS: usize = 4 * RUNS;
+
+/// The count [`faults_env`] reports from its runs' (minor, major) faults: the lowest minor count of the runs
+/// after the first (the warm-up) that took no major fault; `None` when there is no such run.
+fn layout_count(runs: &[(u64, u64)]) -> Option<u64> {
+    runs.iter().skip(1).filter(|r| r.1 == 0).map(|r| r.0).min()
+}
+
+#[test]
+fn harness_runs_that_read_from_storage_do_not_count() {
+    // No spec clause (this file's harness). A run with a major fault took fewer minor faults than the layout
+    // gives (one start-up page read from storage): it is not the count, however low, and neither is the warm-up.
+    assert_eq!(layout_count(&[(53, 0), (53, 0), (52, 1), (53, 0)]), Some(53));
+    assert_eq!(layout_count(&[(50, 0), (53, 0), (53, 0)]), Some(53));
+    assert_eq!(layout_count(&[(53, 2), (54, 0), (53, 0)]), Some(53));
+    assert_eq!(layout_count(&[(53, 0), (40, 7), (41, 1)]), None);
+    assert_eq!(layout_count(&[(53, 0)]), None);
+}
+
+/// `minflt <n> majflt <m>`, the last line of a `page_faults.c` mode: its minor faults and the major faults
+/// of the process (and of the children it measured).
+fn fault_line(err: &str) -> Option<(u64, u64)> {
+    let (minor, major) = err.trim().strip_prefix("minflt ")?.split_once(" majflt ")?;
+    Some((minor.parse().ok()?, major.parse().ok()?))
+}
+
+#[test]
+fn harness_fault_line_reads_both_counts_and_nothing_else() {
+    // No spec clause (this file's harness). The count and the major faults are read from the
+    // probe's line; a line without the major faults, or a failed mode's -1, is not a count.
+    assert_eq!(fault_line("minflt 53 majflt 0\n"), Some((53, 0)));
+    assert_eq!(fault_line("minflt 52 majflt 3"), Some((52, 3)));
+    for bad in ["minflt 53", "minflt -1 majflt 0", "minflt 53 majflt", "majflt 0 minflt 53", ""] {
+        assert_eq!(fault_line(bad), None, "{bad:?}");
+    }
 }
 
 #[test]
@@ -722,10 +769,50 @@ fn init_dynamic_startup_fault_count_does_not_depend_on_the_file_system() {
     assert_eq!(ta, tb, "the start-up fault count depends on the file system holding ld.so and libc.so.6 ({ka}: {ta}, {kb}: {tb}): a whole-file view left where the kernel places it?");
 }
 
+/// No spec clause (this file's harness, [`faults_env`]). A run of the probe whose ld.so and libc.so.6 have left the
+/// page cache reports the major faults that read them back, so [`layout_count`] leaves that run out. Staged under
+/// the build tree; skipped, with the reason printed, on tmpfs, whose pages are not dropped this way.
+#[test]
+fn init_probe_reports_the_major_faults_of_objects_read_from_storage() {
+    let lib = root().join(format!("target/niji-evict-{:010}", std::process::id()));
+    let exe = dyn_startup_program(&lib);
+    let kind = Command::new("stat").args(["-f", "-c", "%T"]).arg(&lib).output().expect("stat -f");
+    let kind = String::from_utf8_lossy(&kind.stdout).trim().to_string();
+    if kind == "tmpfs" {
+        let _ = std::fs::remove_dir_all(&lib);
+        eprintln!("SKIP: the build tree is on tmpfs, whose pages fadvise does not drop: no object can be read back from storage");
+        return;
+    }
+    let objs = ["ld-linux-x86-64.so.2", "libc.so.6"].map(|f| lib.join(f));
+    // Written back first: only clean pages are dropped.
+    assert!(Command::new("sync").args(&objs).status().expect("sync").success(), "sync of the staged objects failed");
+    for f in &objs {
+        let st = Command::new("dd").arg(format!("if={}", f.display())).args(["iflag=nocache", "count=0", "status=none"]).status().expect("dd");
+        assert!(st.success(), "dd iflag=nocache of {} failed", f.display());
+    }
+    no_randomisation();
+    let o = Command::new(&exe).arg0("page_faults").arg("true").env_clear().env("LANG", "en_US.UTF-8").env("LD_LIBRARY_PATH", &lib).current_dir("/").stdin(Stdio::null()).output().expect("the probe cannot be run");
+    let _ = std::fs::remove_dir_all(&lib);
+    let err = String::from_utf8_lossy(&o.stderr);
+    let (minor, major) = fault_line(&err).unwrap_or_else(|| panic!("unexpected output {err:?}"));
+    eprintln!("start-up with ld.so and libc.so.6 dropped from the page cache ({kind}): {minor} minor, {major} major faults");
+    assert!(major > 0, "ld.so and libc.so.6 were dropped from the page cache, yet the probe reports no major fault ({minor} minor): a run that read them from storage would be counted as the layout's");
+}
+
 /// Stage ld.so and libc.so.6 of the products in the new directory `lib` (removed afterwards), link
 /// `oracle/page_faults.c` as a position-independent program whose interpreter and LD_LIBRARY_PATH are
 /// that directory, and return its whole-process minor faults in each of `modes` ([`faults_env`]).
 fn dyn_startup_faults(lib: &Path, modes: &[&str]) -> Vec<u64> {
+    let exe = dyn_startup_program(lib);
+    let path = lib.display().to_string();
+    let t = modes.iter().map(|m| faults_env(&exe, m, &[("LD_LIBRARY_PATH", path.as_str())])).collect();
+    let _ = std::fs::remove_dir_all(lib);
+    t
+}
+
+/// Stages ld.so and libc.so.6 of the products in the new directory `lib` and links `oracle/page_faults.c` there
+/// as a position-independent program whose interpreter is that directory's ld.so; returns the program.
+fn dyn_startup_program(lib: &Path) -> PathBuf {
     let r = root();
     let p = r.join("target/niji");
     assert!(p.join("ld-linux-x86-64.so.2").exists(), "the products are missing: run `cargo xtask so`");
@@ -758,10 +845,7 @@ fn dyn_startup_faults(lib: &Path, modes: &[&str]) -> Vec<u64> {
         .status()
         .expect("cc");
     assert!(st.success(), "page_faults.c does not link as a dynamic program of the products");
-    let path = lib.display().to_string();
-    let t = modes.iter().map(|m| faults_env(&exe, m, &[("LD_LIBRARY_PATH", path.as_str())])).collect();
-    let _ = std::fs::remove_dir_all(&lib);
-    t
+    exe
 }
 
 /// GATE-HONEST-METRICS (#8144): the run-to-run spread of the kernel's instructions for the dynamic empty main, 20

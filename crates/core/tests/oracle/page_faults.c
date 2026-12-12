@@ -2,7 +2,8 @@
  * (setlocale(LC_ALL, "") + malloc + printf, the shape of most command-line tools) or "tool" (the
  * shape of a coreutils program such as printf: HOTTEXT-FAULT-TEST) or "fork" (a fork child's faults,
  * see main; "forkmt" and "forkmt-parent": the same with a second thread alive). Prints the
- * process's own minor-fault count at the end (getrusage RUSAGE_SELF ru_minflt) on stderr. */
+ * process's own minor-fault count at the end (getrusage RUSAGE_SELF ru_minflt) and its major faults
+ * (`report`) on stderr. */
 #include <fcntl.h>
 #include <inttypes.h>
 #include <libintl.h>
@@ -34,6 +35,19 @@ static void *park(void *fd) {
 static long minflt(void) {
     struct rusage ru;
     return getrusage(RUSAGE_SELF, &ru) == 0 ? ru.ru_minflt : -1000000;
+}
+
+static long majflt(void) {
+    struct rusage ru;
+    return getrusage(RUSAGE_SELF, &ru) == 0 ? ru.ru_majflt : 1000000;
+}
+
+/* Every mode's last line: its minor faults, then the major faults of the processes it measured. A major
+ * fault read a page from storage (the page cache had dropped it), and the minor count of such a run depends
+ * on what the cache held, not on the layout alone. No mode calls getrusage here that did not before: the
+ * build's trace of these modes decides the products' layout. */
+static void report(long minor, long major) {
+    fprintf(stderr, "minflt %ld majflt %ld\n", minor, major);
 }
 
 static void put32(unsigned char *p, uint32_t v) {
@@ -145,7 +159,7 @@ int main(int argc, char **argv, char **envp) {
          * faults of the second child (wait4's rusage: from fork to exit). fork copies no page
          * tables of the file-backed text, so the child faults once per 64 KiB text window its
          * path touches, plus its copy-on-write writes. */
-        long child = -1;
+        long child = -1, child_major = 0;
         for (int i = 0; i < 2; i++) {
             pid_t p = fork();
             if (p == 0)
@@ -155,8 +169,9 @@ int main(int argc, char **argv, char **envp) {
             if (p < 0 || wait4(p, &st, 0, &ru) != p || !WIFEXITED(st) || WEXITSTATUS(st) != 0)
                 return 4;
             child = ru.ru_minflt;
+            child_major += ru.ru_majflt;
         }
-        fprintf(stderr, "minflt %ld\n", child);
+        report(child, child_major);
         return 0;
     }
     if (argc > 1 && (strcmp(argv[1], "forkmt") == 0 || strcmp(argv[1], "forkmt-parent") == 0)) {
@@ -168,7 +183,7 @@ int main(int argc, char **argv, char **envp) {
         pthread_t t;
         if (pipe(fds) != 0 || pthread_create(&t, NULL, park, (void *)(intptr_t)fds[0]) != 0)
             return 4;
-        long child = -1, parent = -1;
+        long child = -1, parent = -1, child_major = 0;
         for (int i = 0; i < 2; i++) {
             long f0 = minflt();
             pid_t p = fork();
@@ -180,11 +195,12 @@ int main(int argc, char **argv, char **envp) {
                 return 4;
             parent = minflt() - f0;
             child = ru.ru_minflt;
+            child_major += ru.ru_majflt;
         }
         close(fds[1]);
         if (pthread_join(t, NULL) != 0)
             return 4;
-        fprintf(stderr, "minflt %ld\n", argv[1][6] == '-' ? parent : child);
+        report(argv[1][6] == '-' ? parent : child, majflt() + child_major);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "rebind") == 0) {
@@ -211,7 +227,7 @@ int main(int argc, char **argv, char **envp) {
         snprintf(sub, sizeof sub, "%s/en_US", dir);
         rmdir(sub);
         rmdir(dir);
-        fprintf(stderr, "minflt %ld\n", n == 4 ? f1 - f0 : -1);
+        report(n == 4 ? f1 - f0 : -1, majflt());
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "mktime") == 0) {
@@ -227,7 +243,7 @@ int main(int argc, char **argv, char **envp) {
         long f0 = minflt();
         n += mktime(&t) == when;
         long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 2 ? f1 - f0 : -1);
+        report(n == 2 ? f1 - f0 : -1, majflt());
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "localtime") == 0) {
@@ -240,7 +256,7 @@ int main(int argc, char **argv, char **envp) {
         struct tm r;
         long n = localtime_r(&when, &r) != NULL;
         long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 1 && r.tm_isdst == 1 ? f1 : -1);
+        report(n == 1 && r.tm_isdst == 1 ? f1 : -1, majflt());
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "localtime_mktime") == 0) {
@@ -257,7 +273,7 @@ int main(int argc, char **argv, char **envp) {
         t.tm_isdst = -1;
         n += mktime(&t) == when;
         long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 2 && r.tm_isdst == 1 ? f1 : -1);
+        report(n == 2 && r.tm_isdst == 1 ? f1 : -1, majflt());
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "float") == 0) {
@@ -268,7 +284,7 @@ int main(int argc, char **argv, char **envp) {
         long f0 = minflt();
         long n = snprintf(b, sizeof b, "%s=%d (%.2f)", "key", 42, v) == 13;
         long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 1 ? f1 - f0 : -1);
+        report(n == 1 ? f1 - f0 : -1, majflt());
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "strings") == 0) {
@@ -289,7 +305,7 @@ int main(int argc, char **argv, char **envp) {
         long n = (long)len(s) + ncmp(s, "a line", 6) + (mchr(s, ':', 20) != NULL) + mcmp(s, "a l", 3);
         n += scpy(b, s) == b;
         long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 26 ? f1 - f0 : -1);
+        report(n == 26 ? f1 - f0 : -1, majflt());
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "locale") == 0) {
@@ -320,6 +336,6 @@ int main(int argc, char **argv, char **envp) {
     struct rusage ru;
     if (getrusage(RUSAGE_SELF, &ru) != 0)
         return 2;
-    fprintf(stderr, "minflt %ld\n", ru.ru_minflt);
+    report(ru.ru_minflt, ru.ru_majflt);
     return 0;
 }
