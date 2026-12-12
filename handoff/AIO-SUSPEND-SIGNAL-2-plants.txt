@@ -8,8 +8,8 @@
 no-count | csys/src/machine/restorer.S | perl:s/(niji_machine_handler:.*?)incl %fs:0x12c/$1nop/s | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 24
 no-check | csys/src/machine/restorer.S | perl:s/(niji_machine_intr_window:.*?)jne niji_machine_intr_exit/$1nop/s | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 24
 no-mark | crates/boundary/src/sys.rs | lit:HandlerMark(ffi::niji_machine_owned.load(Ordering::Relaxed).then( ==> HandlerMark(false.then( | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 24
-no-redirect | csys/src/machine/restorer.S | lit:movq %r11, 168(%rdx) ==> nop | cargo xtask affected --only aio_products --with-exports --run | msg:aio_suspend
-handler-frame | csys/src/machine/restorer.S | lit:jmp *%r11 ==> call *%r11 | cargo xtask affected --only conformance:s20_pthread_kill --with-exports --run | msg:s20_pthread_kill
+no-redirect | csys/src/machine/restorer.S | perl:s/(niji_machine_handler:.*?)movq %r11, 168\(%rdx\)/$1nop/s | cargo xtask affected --only aio_products --with-exports --run | msg:aio_suspend
+handler-frame | csys/src/machine/restorer.S | perl:s/(niji_machine_handler:.*?)jmp \*%r11/$1call *%r11/s | cargo xtask affected --only conformance:s20_pthread_kill --with-exports --run | msg:s20_pthread_kill
 no-old-map | crates/boundary/src/raw.rs | lit:        old.handler = prev; ==>         let _ = prev; | cargo xtask affected --only conformance:s20_pthread_kill --with-exports --run | msg:s20_pthread_kill
 no-cancel-hit | crates/boundary/src/sys.rs | lit:        cw.fetch_or(niji_rt::thread::CANCEL_HIT, Ordering::AcqRel); ==>         let _ = cw; | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 31
 no-window-cancel | csys/src/machine/restorer.S | perl:s/(niji_machine_intr_window:.*?)je niji_machine_intr_cancelled/$1nop/s | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 31
