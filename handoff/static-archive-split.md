@@ -52,4 +52,4 @@ a start-up `.lbss` cluster); briefed after this lands, not started here.
 1. #11386 accepted (cause not isolated). Where to look if the anonymous page shows again: build base + the D-22.16 edge only
    and rerun the dynamic kit (does the cold-order change alone give gawk's +1?), or attribute pipe-mix's fault
    with `pfmapso.py <dir> "<command>"` on mei.
-2. sec9 on shiki (`static-archive-split-3-sec9b`; the first run, `-sec9`, was stopped from outside, rc 143): `sec9:` lines in its log name a failing step.
+2. sec9 on shiki (`static-archive-split-3-sec9c`; `-sec9` was stopped from outside, rc 143; `-sec9b` ended by me to rerun on the final head): `sec9:` lines in its log name a failing step.
