@@ -26,10 +26,26 @@ Branch `task/sigev-retry-deterministic`. Head: see the report json (`handoff/rep
 - The third test (`timer_abandoned_notification_retried`) had the same 1.5 s bound with the same cause, so it was
   fixed too.
 
+- Leg 2: clippy (`arithmetic_side_effects`) rejected `n - kept` in `timer_retry_schedule`. It is now
+  `n.saturating_sub(kept)`, the same range because kept <= n (commit 3460940f2). Precheck on r1: GREEN.
+
+## Results (keke r1, code tree of 3460940f2)
+
+- Plants `sigev-retry-deterministic-plants-2`: 3 of 3 caught (no ceiling, no reset, retry never scheduled).
+- Loaded repeat `sigev-retry-deterministic-repeat-loaded-2`: 20 of 20 passed. keke's load (60 CPUs), sampled every
+  30 s, was 28.9 to 48.4 (0.5 to 0.8 per CPU). That is the host's normal load; the rules forbid load generators
+  above half load. It is below the brief's bar of load >= core count.
+- Gate `sigev-retry-deterministic-gate-2`: every test passed (6940 passed, 0 failed), but the gate ended FAILED. It
+  could not append two step logs to target/affected.log ("No such file or directory") while plants ran in the
+  same role. It was rerun on its own as `sigev-retry-deterministic-gate-3`: affected ok (8299 passed, 0 failed).
+- Second repeat `sigev-retry-deterministic-repeat-idle`: 20 of 20 passed at load 22.6 to 47.8. keke was not idle
+  during this run either; no quieter moment came before the hand-back.
+
 ## Open questions
 
-- None. The repeat results and the load during the loaded run are in the hand-back.
+- None about the code. keke did not reach the brief's "load >= core count" bar (see Results).
 
 ## Exact next step
 
-- Refreshed session: `~/bin/jobwait sigev-retry-deterministic-gate sigev-retry-deterministic-plants sigev-retry-deterministic-repeat-loaded` on keke (queued 01:45Z, code head 244dfc0a6); then start the idle repeat: `ssh keke '~/bin/jobrun --script ~/work/SIGEV-RETRY-DETERMINISTIC/repeat.sh sigev-retry-deterministic-repeat-idle test' < ~/work/SIGEV-RETRY-DETERMINISTIC/repeat.sh` (no load generators: rules forbid them above half load; report the sampled load of the loaded run, `grep "load average"` in its log; bar: load >= 60 on keke). Then precheck --jobs, fill head/jobs in the report json, handback-check, hand back. Plants file: keke ~/work/SIGEV-RETRY-DETERMINISTIC/plants.txt (3 plants: no ceiling, no reset, retry never scheduled).
+- None if the hand-back is COMPLETE. Otherwise rerun the jobs the hand-back names on keke r1, which is synced at
+  3460940f2. Plants file: keke ~/work/SIGEV-RETRY-DETERMINISTIC/plants.txt.
