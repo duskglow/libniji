@@ -172,7 +172,8 @@ pub(crate) fn plan_definition_errors(plan: &str, defs: &BTreeMap<String, Vec<Def
         if !taken.section.starts_with(".text.sorted.") {
             let kind = if taken.bind == 1 { "strong" } else { "first weak" };
             return Err(format!(
-                "the plan places {name}, but the link takes the {kind} definition in {}, section {}, which the plan does not place: another definition of the name outranks the section the plan renamed",
+                "the plan places {name}, but the link takes the {kind} definition in {}, section {}, which the plan \
+                 does not place: another definition of the name outranks the section the plan renamed",
                 taken.member, taken.section
             ));
         }
@@ -182,7 +183,10 @@ pub(crate) fn plan_definition_errors(plan: &str, defs: &BTreeMap<String, Vec<Def
 
 /// The global and weak function definitions (`STT_FUNC`, `STT_GNU_IFUNC`) of each name in `names` in the archive
 /// at `path`, in archive order, for [`plan_definition_errors`].
-pub(crate) fn archive_definitions(path: &Path, names: &std::collections::BTreeSet<&str>) -> Result<BTreeMap<String, Vec<Def>>, String> {
+pub(crate) fn archive_definitions(
+    path: &Path,
+    names: &std::collections::BTreeSet<&str>,
+) -> Result<BTreeMap<String, Vec<Def>>, String> {
     let data = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut out: BTreeMap<String, Vec<Def>> = BTreeMap::new();
     for (m, b) in crate::hottext::ar_members(&data).map_err(|e| format!("{}: {e}", path.display()))? {
@@ -205,7 +209,8 @@ pub(crate) fn archive_definitions(path: &Path, names: &std::collections::BTreeSe
 fn check_plan_definitions(input: &Path, plan: &Path) -> Result<usize, String> {
     let text = fs::read_to_string(plan).map_err(|e| format!("{}: {e}", plan.display()))?;
     let names = plan_rows(&text).filter_map(Result::ok).map(|r| r.name).collect();
-    plan_definition_errors(&text, &archive_definitions(input, &names)?).map_err(|e| format!("{}: not linkable as {} lays it out (LAYOUT-DYN-TRACE): {e}", input.display(), plan.display()))
+    plan_definition_errors(&text, &archive_definitions(input, &names)?)
+        .map_err(|e| format!("{}: not linkable as {} lays it out (LAYOUT-DYN-TRACE): {e}", input.display(), plan.display()))
 }
 
 /// LAYOUT-DYN-TRACE: why a library's hot group does not hold its window-bin plan (`plan`, [`crate::bins::PLAN`]),

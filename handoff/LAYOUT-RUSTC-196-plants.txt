@@ -1,6 +1,6 @@
 # LAYOUT-RUSTC-196: plants on leaving duplicate toolchain C objects out and on the plan's pre-link definition check.
 # Run: cargo xtask plants handoff/LAYOUT-RUSTC-196-plants.txt --dir <new-directory>
-lrc-duplicate-c-kept | xtask/src/so/nonshared.rs | lit:c_members.contains(*m) && !startup.contains_key(*m) && !def.is_empty() ==> c_members.contains(*m) && !startup.contains_key(*m) && def.is_empty() | cargo test -p xtask --bin xtask builtins_c_constructor | msg:builtins_c_constructor_no_member_needs_leaves_the_archive \.\.\. FAILED
+lrc-duplicate-c-kept | xtask/src/so/nonshared.rs | lit:c_members.contains(m) && !startup.contains_key(m) && !def.is_empty() ==> c_members.contains(m) && !startup.contains_key(m) && def.is_empty() | cargo test -p xtask --bin xtask builtins_c_constructor | msg:builtins_c_constructor_no_member_needs_leaves_the_archive \.\.\. FAILED
 lrc-first-definition-taken | xtask/src/so/libc_so.rs | lit:list.iter().find(|d| d.bind == 1).or_else(|| list.first()) ==> list.first() | cargo test -p xtask --bin xtask plan_definitions | msg:plan_definitions_are_the_ones_the_link_takes \.\.\. FAILED
 lrc-any-text-section | xtask/src/so/libc_so.rs | lit:if !taken.section.starts_with(".text.sorted.") { ==> if !taken.section.starts_with(".text.") { | cargo test -p xtask --bin xtask plan_definitions | msg:plan_definitions_are_the_ones_the_link_takes \.\.\. FAILED
 # cargo xtask plants results (3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):

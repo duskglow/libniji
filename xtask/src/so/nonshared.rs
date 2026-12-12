@@ -422,9 +422,12 @@ pub(super) fn drop_unneeded_builtins_c(ar: &str, archive: &Path, c_members: &BTr
         return Err(format!("nm -P {} failed", archive.display()));
     }
     let mut symbols = archive_member_symbols(&String::from_utf8_lossy(&nm.stdout));
-    let elsewhere: BTreeSet<&String> = symbols.iter().filter(|(m, _)| !c_members.contains(*m)).flat_map(|(_, (def, _))| def).collect();
-    let duplicates: BTreeSet<String> =
-        symbols.iter().filter(|(m, (def, _))| c_members.contains(*m) && !startup.contains_key(*m) && !def.is_empty() && def.iter().all(|s| elsewhere.contains(s))).map(|(m, _)| m.clone()).collect();
+    let elsewhere: BTreeSet<&String> =
+        symbols.iter().filter(|(m, _)| !c_members.contains(*m)).flat_map(|(_, (def, _))| def).collect();
+    let duplicate = |m: &String, def: &BTreeSet<String>| {
+        c_members.contains(m) && !startup.contains_key(m) && !def.is_empty() && def.iter().all(|s| elsewhere.contains(s))
+    };
+    let duplicates: BTreeSet<String> = symbols.iter().filter(|(m, (def, _))| duplicate(m, def)).map(|(m, _)| m.clone()).collect();
     let candidates: BTreeSet<String> = startup.keys().chain(&duplicates).cloned().collect();
     if candidates.is_empty() {
         return Ok(Vec::new());

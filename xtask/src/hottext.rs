@@ -803,7 +803,8 @@ pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
     let mut entries = BTreeSet::new();
     for s in elf_symbols(b)? {
         // STB_GLOBAL, STB_WEAK, STB_GNU_UNIQUE; STT_FUNC, STT_GNU_IFUNC; STV_DEFAULT, STV_PROTECTED.
-        if matches!(s.bind, 1 | 2 | 10) && matches!(s.kind, 2 | 10) && matches!(s.vis, 0 | 3) && !(s.name.starts_with("_R") || s.name.starts_with("_ZN")) {
+        let exported = matches!(s.bind, 1 | 2 | 10) && matches!(s.kind, 2 | 10) && matches!(s.vis, 0 | 3);
+        if exported && !(s.name.starts_with("_R") || s.name.starts_with("_ZN")) {
             entries.insert(s.section);
         }
     }
@@ -863,7 +864,8 @@ pub(crate) fn elf_symbols(b: &[u8]) -> Option<Vec<Sym>> {
             let at = stroff.checked_add(usize::try_from(u32_at(e)?).ok()?)?;
             let rest = b.get(at..)?;
             let name = &rest[..rest.iter().position(|c| *c == 0)?];
-            out.push(Sym { name: String::from_utf8_lossy(name).into_owned(), bind, kind, vis, section: usize::try_from(index).ok()? });
+            let section = usize::try_from(index).ok()?;
+            out.push(Sym { name: String::from_utf8_lossy(name).into_owned(), bind, kind, vis, section });
         }
     }
     Some(out)
