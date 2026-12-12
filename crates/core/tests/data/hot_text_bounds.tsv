@@ -190,7 +190,7 @@ DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	13182/12093	user in
 # before it (both trees hold 59fe1c9e2; why the pinned harness reads one fewer is not shown). Release: 50, from keke's and shiki's logs with that earlier
 # harness (an upper value: this head's release build stops at WINDOW-BIN-BYTES, so it was not measured here); the
 # test prints `lower the bound to <n>` when it reads under.
-DYN_TRUE_BOUND	=52/50page faults of the dynamic probe in mode true, absolute, blocking (init_dynamic_startup_only_program_stays_within_its_page_fault_bound)
+DYN_TRUE_BOUND	=52/50	page faults of the dynamic probe in mode true, absolute, blocking (init_dynamic_startup_only_program_stays_within_its_page_fault_bound)
 
 # [`init_dynamic_start_system_calls_stay_within_their_bounds`]: the empty main's calls besides `openat`
 # (DYN-START-RING, measured on the Zen 1 host). Each of the three bounds rose by 1 for D-3.27
