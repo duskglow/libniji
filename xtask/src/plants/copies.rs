@@ -48,15 +48,13 @@ pub(super) fn missing_in(copy: &Path, paths: &[String]) -> Vec<String> {
 /// The rsync arguments that leave a copy's build directories out of it: the source only.
 pub(super) const COPY_EXCLUDES: [&str; 4] = ["--exclude", "/target", "--exclude", "/fuzz/target"];
 
-/// PLANTS-SKIP-NOT-CAUGHT: the test caches a copy carries from the tree, the outputs a test checks for whose absence
-/// in a copy is not a missing tool or capability. From the tests' skip reasons (`SKIPPED <set>: <reason>`): the
-/// host's tools (`cc`, `localedef`, `msgfmt`, ...), CPU features and privileges are the same in a copy and its tree;
-/// the products (`target/niji`, "not built (cargo xtask so)") are built in the copy; what remains is the locales the
-/// tests compile with `localedef` into `target/test-locales` (and its siblings `target/test-locales-<x>`), "no
-/// localedef" in 36 tests' reasons.
+/// The test caches a copy carries from the tree: test outputs whose absence in a copy is not a missing tool or
+/// capability. A copy has its tree's tools, CPU features and privileges and builds its own products; what remains
+/// is the locales the tests compile with `localedef` into `target/test-locales` and its `target/test-locales-<x>`
+/// siblings.
 pub(super) const CARRIED_PREFIX: &str = "test-locales";
 
-/// PLANTS-SKIP-NOT-CAUGHT: copy the tree's `target/test-locales*` directories ([`CARRIED_PREFIX`]) into `copy`'s
+/// Copy the tree's `target/test-locales*` directories ([`CARRIED_PREFIX`]) into `copy`'s
 /// `target/`, equal to the tree's (`rsync -a --delete`), without the builders' lock files and private temporaries, so
 /// the copy's tests find the locales the tree's tests made. A test still compiles any locale missing from them. The
 /// directories carried.

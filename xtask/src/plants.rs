@@ -132,8 +132,8 @@ pub struct Plant {
     /// PLANTS-UNGROUPED-MUTANTS: the plant is marked `layout:traced` (its command measures the start-up layout).
     /// A command that names a layout test is traced without the mark ([`targets_layout`]).
     pub layout: bool,
-    /// PLANTS-SKIP-NOT-CAUGHT: the test sets whose skip under the mutant the plants file declares expected
-    /// (`skips:<set>[,<set>...]`): a plant not caught only because they skipped is WARN-SKIP, not SURVIVED.
+    /// The test sets the plants file declares may skip under the mutant (`skips:<set>[,<set>...]`): a plant not
+    /// caught whose skipped sets are all listed is WARN-SKIP, not SURVIVED ([`skips::judge`]).
     pub skips: Vec<String>,
 }
 
@@ -149,8 +149,8 @@ pub enum Verdict {
     WarnNoMsg,
     /// The product build for the mutant ran into the prepare timeout: the mutant was not tested.
     BuildTimeout,
-    /// Not caught because the tests that would catch it skipped, as the plants file declares expected
-    /// (PLANTS-SKIP-NOT-CAUGHT: a skip is not a catch).
+    /// Not caught, and every test set that skipped under the mutant is one the plants file declares may skip
+    /// (`skips:`).
     WarnSkip,
 }
 
@@ -487,7 +487,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             return stop(out, EXIT_REFUSED);
         }
     }
-    // PLANTS-SKIP-NOT-CAUGHT: the test caches the tree's tests made, so the copy's tests find them (a skip is not a catch).
+    // The test caches the tree's tests made, so the copy's tests find them instead of skipping.
     match copies::carry_test_caches(&cfg.src, &copy) {
         Ok(n) if n.is_empty() => println!("{pre} test caches: the tree has no target/{}* (the tests compile what they need)", copies::CARRIED_PREFIX),
         Ok(n) => println!("{pre} test caches carried from the tree: target/{}", n.join(", target/")),
@@ -809,7 +809,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             End::Limit => Some(format!("timeout: {}", past_limit(&p.cmd, cfg.timeout))),
             End::Exited(_) => Some(catcher(&text)),
         };
-        // PLANTS-SKIP-NOT-CAUGHT: a test that skipped under the mutant did not test it.
+        // A test that skipped under the mutant did not test it: a skip is not a catch.
         let skipped = skips::skips(&text);
         let msg_ran = match &p.expect {
             Expect::Msg(re) if verdict == Verdict::Caught && !skipped.is_empty() => exec::text_matches(&skips::without_skips(&text), re),

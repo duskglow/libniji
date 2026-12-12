@@ -28,8 +28,8 @@ pub fn parse_plants(text: &str) -> Result<Vec<Plant>, String> {
 
 pub(super) fn parse_line(line: &str) -> Result<Plant, String> {
     let mut fields: Vec<&str> = line.split(" | ").map(str::trim).collect();
-    // Optional fields after the expectation, in either order: PLANTS-UNGROUPED-MUTANTS `layout:traced`;
-    // PLANTS-SKIP-NOT-CAUGHT `skips:<set>[,<set>...]`, the test sets whose skip under the mutant is expected.
+    // Optional fields after the expectation, in either order: `layout:traced`, and `skips:<set>[,<set>...]`, the
+    // test sets whose skip under the mutant is expected (a set as a skip line names it, `crate::skip_line::is_set`).
     let mut layout = false;
     let mut skips: Option<Vec<String>> = None;
     while fields.len() >= 5 {
@@ -41,7 +41,7 @@ pub(super) fn parse_line(line: &str) -> Result<Plant, String> {
             layout = true;
         } else if let Some(v) = last.strip_prefix("skips:") {
             let sets: Vec<String> = v.split(',').map(|t| t.trim().to_string()).collect();
-            if skips.is_some() || sets.iter().any(|t| t.is_empty() || !t.chars().all(|c| c.is_ascii_alphanumeric() || "_-:".contains(c))) {
+            if skips.is_some() || !sets.iter().all(|t| crate::skip_line::is_set(t)) {
                 return Err(format!("`skips:{v}`: one field naming the test sets whose skip is expected, `skips:<set>[,<set>...]`"));
             }
             skips = Some(sets);

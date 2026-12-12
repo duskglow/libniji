@@ -117,6 +117,7 @@ mod remap;
 mod repro;
 mod rust_dylib;
 mod schedule;
+mod skip_line;
 mod so;
 mod so_cache;
 mod startup_ro;

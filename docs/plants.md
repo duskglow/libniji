@@ -87,11 +87,10 @@ copy `k` of a run uses the role's **warm copy** `<warm>/copy-<k>` instead, kept 
    plant does not change exactly one site of its file in the current tree. It warns (`WARN-NOT-RAM`) when `--dir` is
    not on tmpfs or zram.
 2. It copies the tree to `<dir>/src` with `rsync -a --exclude /target --exclude /fuzz/target` (the source only), or
-   syncs it into the role's warm copy (above). Then it carries the tree's test caches into the copy's `target/`
-   (PLANTS-SKIP-NOT-CAUGHT): the `target/test-locales*` directories, the locales the tests compile with `localedef`
-   (without builders' `*.lock` files and temporaries), equal to the tree's. From the tests' skip reasons, these are
-   the only test outputs whose absence in a copy is not a missing tool or capability (the products are built in the
-   copy). A test still compiles any locale they lack. The run prints `test caches carried from the tree: ...`.
+   syncs it into the role's warm copy (above). Then it carries the tree's test caches into the copy's `target/`:
+   the `target/test-locales*` directories, the locales the tests compile with `localedef` (without builders'
+   `*.lock` files and temporaries), equal to the tree's. They are the test outputs whose absence in a copy is not a
+   missing tool or capability (the products are built in the copy). A test still compiles any locale they lack. The run prints `test caches carried from the tree: ...`.
 3. In the copy it runs `cargo xtask so` (the products) when one of the copy's plants reads them (below), then each
    distinct plant command once on the unmutated copy. If one of them fails, it prints the last lines of its log and
    exits 2 before any plant is applied.
@@ -273,9 +272,9 @@ id | path | pattern | cmd
     failure, not just the test, because a passing run prints the test's name too (for example `msg:my_test.*FAILED|panicked`).
   - `equivalent:<reason>`: the mutant behaves like the original by design. If its command passes, it is EQUIVALENT.
   - none: the plant is judged by exit status alone.
-- An optional field after all of them, `skips:<set>[,<set>...]` (PLANTS-SKIP-NOT-CAUGHT): the test sets (the word
-  after `SKIPPED` in a skip line) whose skip under the mutant is expected on some hosts, say a CPU feature the host
-  lacks; a plant not caught only because they skipped is WARN-SKIP, not SURVIVED. Listed in the hand-back WARN list.
+- An optional field after all of them, `skips:<set>[,<set>...]`: the test sets (the word after `SKIPPED` in a skip
+  line, no white space) whose skip under the mutant is expected on some hosts, say a CPU feature the host lacks; a
+  plant not caught whose skipped sets are all listed is WARN-SKIP, not SURVIVED. Listed in the hand-back WARN list.
 - An optional field after all of them, `layout:traced`: the plant's products are built with the traced start-up
   layout (see "The layout of each build"). Use it for a command that measures the layout without naming a layout test,
   for example `id | path | pattern | cmd | msg:<regex> | layout:traced`. Any other `layout:` value is refused.
@@ -299,14 +298,15 @@ Without a failing test line it names a panic's thread, a panic outside a named t
 asks to rerun, `the build (the mutant does not compile)`, or `no test the log names`; a timeout is `caught by timeout`.
 EQUIVALENT and SURVIVED lines are unchanged (XTASK-PLANTS-CATCHER).
 
-**A skip is not a catch** (PLANTS-SKIP-NOT-CAUGHT). A test that cannot run its checks prints
-`SKIPPED <test set>: <reason>` and passes; under a mutant it did not test the mutant. Every such line of a plant's log
-is printed (`plants: <id>: skipped under the mutant: <set>: <reason>`) and kept in its `results.txt` line. A plant
-with skip lines is caught only by a failure of something that ran (a failing test, a panic, a failing binary, the
-build, or its `msg:` matching a line that is not a skip line, such as a transcript's `MISMATCH`) or by its limit; a
-pass, or a failure the log names nothing for (`no test the log names`) and its `msg:` does not match outside the skip
-lines, is SURVIVED with the skipped sets named, or WARN-SKIP when every one of them is listed in the plant's `skips:` field. EQUIVALENT is
-unchanged (its skip lines are printed).
+**A skip is not a catch** (D-X.250). A test that cannot run its checks prints `SKIPPED <test set>: <reason>` and
+passes; under a mutant it did not test the mutant. The skip lines are the ones `cargo xtask affected` counts (one
+parser, `xtask/src/skip_line.rs`: the set is one word, a fold count ` (xN)` is dropped). Every such line of a plant's
+log is printed (`plants: <id>: skipped under the mutant: <set>: <reason>`) and kept in its `results.txt` line. A
+plant with skip lines is caught only by a failure of something that ran (a failing test, a panic, a failing binary,
+the build, or its `msg:` matching a line that is not a skip line, such as a transcript's `MISMATCH`) or by its limit.
+A pass, or a failure the log names nothing for (`no test the log names`) whose `msg:` does not match outside the
+skip lines, is SURVIVED with the skipped sets named, or WARN-SKIP when every one of them is listed in the plant's
+`skips:` field. EQUIVALENT is unchanged (its skip lines are printed).
 
 At the end the tool writes `<dir>/results.txt`: the plants file with a `# cargo xtask plants results (...)` comment
 block, one line per plant (`# <id>: CAUGHT, caught by <binary> <test>`). Commit that file as

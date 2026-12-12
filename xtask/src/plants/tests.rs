@@ -1402,17 +1402,17 @@ fn a_release_plant_command_is_warned_about() {
     assert_eq!(warns, want);
 }
 
-// no spec clause: PLANTS-SKIP-NOT-CAUGHT: the skip lines of a log, distinct, with nextest's fold count dropped and the
-// `SKIPPED lines:` summary of `cargo xtask affected` not taken for one
+// no spec clause: the skip lines of a log, distinct, with nextest's fold count dropped; the `SKIPPED lines:` summary
+// of `cargo xtask affected` and a set that is not one word are not skip lines (affected counts the same lines)
 #[test]
 fn skip_lines_are_read_from_a_log() {
-    let log = "test a ... ok\nSKIPPED timefmt_products: no localedef\n  SKIPPED zones_products: no localedef (x3)\nSKIPPED timefmt_products: no localedef\nSKIPPED lines: 2 (tests that skipped part of their checks)\nSKIPPED no colon here\n";
+    let log = "test a ... ok\nSKIPPED timefmt_products: no localedef\n  SKIPPED zones_products: no localedef (x3)\nSKIPPED timefmt_products: no localedef\nSKIPPED lines: 2 (tests that skipped part of their checks)\nSKIPPED no colon here\nSKIPPED (as wanted): no cc\nSKIPPED transcripts/x.txt: no cc\n";
     let got = skips::skips(log);
-    assert_eq!(got, vec![skips::Skip { set: "timefmt_products".into(), reason: "no localedef".into() }, skips::Skip { set: "zones_products".into(), reason: "no localedef".into() }]);
+    assert_eq!(got, vec![skips::Skip { set: "timefmt_products".into(), reason: "no localedef".into() }, skips::Skip { set: "zones_products".into(), reason: "no localedef".into() }, skips::Skip { set: "transcripts/x.txt".into(), reason: "no cc".into() }]);
     assert!(skips::skips("test a ... ok\n").is_empty());
 }
 
-// no spec clause: PLANTS-SKIP-NOT-CAUGHT: `skips:<set>[,<set>]` is an optional field after the expectation, beside
+// no spec clause: `skips:<set>[,<set>]` is an optional field after the expectation, beside
 // `layout:traced` in either order; a malformed one is refused
 #[test]
 fn the_expected_skips_field_is_parsed() {
@@ -1424,6 +1424,7 @@ fn the_expected_skips_field_is_parsed() {
     assert!(parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED").unwrap().skips.is_empty());
     assert!(parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:").is_err());
     assert!(parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:a b").is_err());
+    assert_eq!(parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:transcripts/x.txt").unwrap().skips, vec!["transcripts/x.txt".to_string()]);
 }
 
 /// A command that acts as a test whose only check skips under the mutant `answer=4<n>`: it prints the skip line a
@@ -1432,7 +1433,7 @@ fn skips_under(n: u32) -> String {
     format!("if grep -q answer=4{n} src/value.txt; then echo 'SKIPPED fake_products: no localedef' >&2; exit 0; fi; {CHECK}")
 }
 
-// no spec clause: PLANTS-SKIP-NOT-CAUGHT, the copy complete: a plant whose only catching test skipped under the
+// no spec clause: the copy complete: a plant whose only catching test skipped under the
 // mutant is SURVIVED with the skip named, or WARN-SKIP when the plants file expects that skip; never CAUGHT. A
 // failure of a test that ran stands as a catch, and so does a `msg:` match outside the skip lines; a failure the log
 // attributes to nothing does not, nor a `msg:` that matches only the skip line.
@@ -1471,7 +1472,7 @@ fn a_plant_whose_catcher_skipped_is_not_caught() {
 /// `target/test-locales`, and otherwise catches the mutant.
 const NEEDS_LOCALE: &str = "if [ ! -f target/test-locales/xx_XX.UTF-8/LC_COLLATE ]; then echo 'SKIPPED fake_products: no localedef' >&2; exit 0; fi; grep -q answer=42 src/value.txt || { echo WRONG-ANSWER; exit 1; }";
 
-// no spec clause: PLANTS-SKIP-NOT-CAUGHT: the copy carries the tree's `target/test-locales*` (and not the rest of
+// no spec clause: the copy carries the tree's `target/test-locales*` (and not the rest of
 // `target/`), so a test that needs them runs and catches the plant; with the tree's locale deliberately missing its
 // file the test skips in the copy and the plant is SURVIVED, the skip named, not CAUGHT
 #[test]

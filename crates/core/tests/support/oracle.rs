@@ -210,7 +210,7 @@ pub(crate) fn locale(dest: &Path, lang: &str, charset: &str, probe: &str) -> boo
         }
     };
     if made && tmp.join(probe).exists() {
-        // PLANTS-SKIP-NOT-CAUGHT: a `dest` without `probe` (a build cut short, a plants copy reset that removed a
+        // A `dest` without `probe` (a build cut short, a plants copy reset that removed a
         // file of it) is incomplete; left in place it would make the rename fail and the caller report "no
         // localedef" with localedef present. Replaced under the lock.
         if dest.exists() && !dest.join(probe).exists() {
