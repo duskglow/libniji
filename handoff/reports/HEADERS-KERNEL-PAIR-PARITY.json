@@ -1,21 +1,25 @@
 {
   "task": "HEADERS-KERNEL-PAIR-PARITY",
-  "result": "UAPI/libc pair sweep added; 86 libniji-only pair breaks fixed (struct timespec kernel guard, sys/sysinfo.h); matrix error flag fixed (#11917 premise false); item 2 alias classes not done (76 cells remain, listed)",
+  "result": "UAPI/libc pair sweep: 86 libniji-only pair breaks fixed (#11917 premise false); alias classes at parity: 35 macro-spellings rows + kernel_defined column, default-scope matrix 0 reported (was 76 cells + 21 guarded names) and now failing on any difference",
   "branch": "task/headers-kernel-pair-parity",
-  "head": "39c78d858",
-  "jobs": [{"host": "keke", "label": "headers-kernel-pair-parity-gate"}, {"host": "keke", "label": "headers-kernel-pair-parity-plants"}],
+  "head": "16081b9d4",
+  "jobs": [{"host": "keke", "label": "headers-kernel-pair-parity-gate-2"}, {"host": "keke", "label": "headers-kernel-pair-parity-plants-2"}],
   "rulings": [
     {"item": "alias-matrix header check now ~68 s instead of ~15 s on the Zen 1 host (UAPI-PAIR sweep ~50 s)", "recommendation": "accept for now; follow-up to cache pair verdicts keyed on preprocessed-header hashes"},
     {"item": "<asm-generic/posix_types.h> first then <sched.h>/<pthread.h>/<spawn.h>/<thread_db.h>/<sys/kd.h> compile only with the reference (sched_attr 2.41 interface includes <linux/sched/types.h>)", "recommendation": "keep reported (UAPI-PAIR-NOTE): including the generic posix_types file directly is not how the kernel headers are used on x86-64"}
   ],
   "informational": [
     "#11917 premise false: the reference's <sys/resource.h> with <linux/resource.h> fails in both orders; the matrix hid the reference's header errors behind failing asserts (fixed)",
-    "item 2 not done: 76 reported cells in default scope remain (IPTOS/IPOPT spellings 60, DLFO_EH_SEGMENT_TYPE 6, RUSAGE/RLIM 4+, 21 guarded names), causes and next steps in handoff/HEADERS-KERNEL-PAIR-PARITY.md",
-    "I opened the generated libc-include/sys/resource.h once while probing (rule: never open generated files); no edit made from it"
+    "DLFO_EH_SEGMENT_TYPE keeps D-X.204 (usable with <dlfcn.h> alone): spelled PT_GNU_EH_FRAME only where <elf.h> defined it; with <dlfcn.h> alone a program's own '#define DLFO_EH_SEGMENT_TYPE PT_GNU_EH_FRAME' still warns in libniji only",
+    "plants-2 ran on 838ed4937; the final head differs only by a records/ body join (D-X.263 on one line) and handoff/",
+    "leg 1 opened the generated libc-include/sys/resource.h once while probing (rule: never open generated files); no edit made from it",
+    "--all scope (pairs beyond the default) is still report-only: about 2446 cells before this story, not re-measured"
   ],
   "refused": [],
   "impact": [
     {"kind": "correctness", "what": "libc/UAPI header units only the reference compiled (default sweep)", "before": 86, "after": 0, "unit": "units", "measured": true},
+    {"kind": "correctness", "what": "alias-matrix reported cells in default scope (macro text or warnings differ from the reference)", "before": 76, "after": 0, "unit": "cells", "measured": true},
+    {"kind": "correctness", "what": "kernel-spelled names under #ifndef warning in fewer cells than the reference (default scope)", "before": 21, "after": 0, "unit": "names", "measured": true},
     {"kind": "coverage", "what": "libc/UAPI header units compiled both orders by the header check", "before": 0, "after": 13692, "unit": "units", "measured": true},
     {"kind": "cost", "what": "alias-matrix header check wall time on the Zen 1 host", "before": 15, "after": 68, "unit": "s", "measured": true}
   ]
