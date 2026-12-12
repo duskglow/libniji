@@ -132,10 +132,8 @@ fn zombie_has_live_thread(tasks: &Path) -> io::Result<bool> {
         Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", tasks.display()))),
     };
     for t in list {
-        if let Some(stat) = read_task_file(&t?.path().join("stat"))? {
-            if stat_fields(&stat).is_some_and(|(s, _)| !exited(s)) {
-                return Ok(true);
-            }
+        if read_task_file(&t?.path().join("stat"))?.as_deref().and_then(stat_fields).is_some_and(|(s, _)| !exited(s)) {
+            return Ok(true);
         }
     }
     Ok(false)
@@ -289,23 +287,9 @@ mod tests {
     fn a_group_is_read_with_each_members_liveness_and_an_unread_one_is_an_error() {
         let root = std::env::temp_dir().join(format!("spectest-group-members-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        let task = |pid: u32, tid: u32, line: &str| {
-            let d = root.join(format!("{pid}/task/{tid}"));
-            fs::create_dir_all(&d).unwrap();
-            fs::write(d.join("stat"), line).unwrap();
-            if pid == tid {
-                fs::write(root.join(format!("{pid}/stat")), line).unwrap();
-            }
-        };
-        task(100, 100, "100 (a) b) S) S 1 100 100 0");
-        task(101, 101, "101 (sleep) Z 100 100 100 0");
-        task(102, 102, "102 (lead) Z 1 100 100 0");
-        task(102, 103, "103 (lead) S 1 100 100 0");
-        task(104, 104, "104 (other) R 1 200 200 0");
-        // Listed but ended before its stat was read; and an entry that is not a process.
-        fs::create_dir_all(root.join("105")).unwrap();
-        fs::write(root.join("meminfo"), "").unwrap();
-        let mut got = group_members(&root, 100).unwrap();
+        let made = fake_proc(&root);
+        assert!(made.is_ok(), "{made:?}");
+        let mut got = group_members(&root, 100).unwrap_or_default();
         got.sort_by_key(|m| m.pid);
         let want = [
             Member { pid: 100, state: 'S', live: true },
@@ -314,16 +298,38 @@ mod tests {
         ];
         assert_eq!(got, want);
         // A stat that cannot be read though the process is there is an error, not a process to skip.
-        fs::create_dir_all(root.join("106/stat")).unwrap();
-        assert!(group_members(&root, 100).is_err(), "an unreadable stat read as ended");
+        let made = fs::create_dir_all(root.join("106/stat"));
+        assert!(made.is_ok() && group_members(&root, 100).is_err(), "an unreadable stat read as ended: {made:?}");
         let _ = fs::remove_dir_all(&root);
         // A proc that cannot be listed is an error, never an empty group.
-        let e = group_members(&root, 100).expect_err("an unlistable proc read as an empty group");
-        assert!(e.to_string().contains(&root.display().to_string()), "{e}");
+        let e = group_members(&root, 100).err().map(|e| e.to_string());
+        assert!(e.as_ref().is_some_and(|e| e.contains(&root.display().to_string())), "an unlistable proc: {e:?}");
         // This process, in the real `/proc`, is a live member of its own group.
-        let own = fs::read_to_string("/proc/self/stat").ok().and_then(|s| stat_fields(&s)).map(|(_, g)| g).unwrap();
-        let me = group_members(Path::new("/proc"), own).unwrap().into_iter().find(|m| m.pid == std::process::id());
-        assert!(me.is_some_and(|m| m.live), "{me:?}");
+        let own = fs::read_to_string("/proc/self/stat").ok().and_then(|s| stat_fields(&s)).map_or(0, |(_, g)| g);
+        let all = group_members(Path::new("/proc"), own);
+        let me = all.as_ref().ok().and_then(|a| a.iter().find(|m| m.pid == std::process::id()));
+        assert!(me.is_some_and(|m| m.live), "group {own}: {all:?}");
+    }
+
+    /// Under `root`: group 100 holds a live process whose name has ") " in it, a zombie, and a zombie leader with a
+    /// live thread; 104 is of another group, 105 ended before its stat was read, and `meminfo` is not a process.
+    fn fake_proc(root: &Path) -> io::Result<()> {
+        let task = |pid: u32, tid: u32, line: &str| -> io::Result<()> {
+            let d = root.join(format!("{pid}/task/{tid}"));
+            fs::create_dir_all(&d)?;
+            fs::write(d.join("stat"), line)?;
+            if pid == tid {
+                fs::write(root.join(format!("{pid}/stat")), line)?;
+            }
+            Ok(())
+        };
+        task(100, 100, "100 (a) b) S) S 1 100 100 0")?;
+        task(101, 101, "101 (sleep) Z 100 100 100 0")?;
+        task(102, 102, "102 (lead) Z 1 100 100 0")?;
+        task(102, 103, "103 (lead) S 1 100 100 0")?;
+        task(104, 104, "104 (other) R 1 200 200 0")?;
+        fs::create_dir_all(root.join("105"))?;
+        fs::write(root.join("meminfo"), "")
     }
 
     #[test]

@@ -1090,37 +1090,43 @@ fn a_plant_that_times_out_is_caught() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause: a step that ends at its limit leaves no process of its group alive (a grandchild that ignores TERM, as
-// the step's own leader does not, and four that spin once TERM comes, loading the host while the group is ended) when
-// it returns, with a cgroup and with the process group alone: checked at once, as the step waits for its group to end,
-// and by group, so that a pid used again is not taken for a survivor
+// no spec clause: a step that ends at its limit leaves no process of its group alive (a grandchild that ignores TERM,
+// as the step's own leader does not, and four that spin once TERM comes, loading the host while the group is ended)
+// when it returns, with a cgroup and with the process group alone: checked at once, as the step waits for its group to
+// end, and by group, so that a pid used again is not taken for a survivor
 #[test]
 fn a_timed_out_step_leaves_no_process_of_its_group() {
     let (src, dir) = toy("killtree");
     fs::create_dir_all(&dir).unwrap();
     let script = |pgidfile: &Path| {
-        let spin = "(trap 'while :; do :; done' TERM; sleep 300 & wait) & ".repeat(4);
-        format!("read -r a < /proc/$$/stat; set -- $a; echo $5 > {}; {spin}(trap '' TERM; exec sleep 300) & wait", pgidfile.display())
+        let (spin, out) = ("(trap 'while :; do :; done' TERM; sleep 300 & wait) & ".repeat(4), pgidfile.display());
+        format!("read -r a < /proc/$$/stat; set -- $a; echo $5 > {out}; {spin}(trap '' TERM; exec sleep 300) & wait")
+    };
+    let read = |path: String| fs::read_to_string(path).unwrap_or_default();
+    let about = |pid: u32| {
+        let keep = ["State:", "PPid:", "Threads:", "SigIgn:", "SigBlk:", "SigPnd:", "ShdPnd:"];
+        let status = read(format!("/proc/{pid}/status"));
+        let status: Vec<&str> = status.lines().filter(|l| keep.iter().any(|k| l.starts_with(k))).collect();
+        let (stat, cgroup) = (read(format!("/proc/{pid}/stat")), read(format!("/proc/{pid}/cgroup")));
+        format!("{pid}: {status:?}; stat {stat}; cgroup {cgroup}")
     };
     let check = |end: End, pgidfile: &Path, how: &str| {
         assert_eq!(end, End::Limit, "{how}");
         let pgid: u32 = fs::read_to_string(pgidfile).unwrap().trim().parse().unwrap();
-        let left: Vec<_> = spectest::elapsed::group_members(Path::new("/proc"), pgid).unwrap().into_iter().filter(|m| m.live).collect();
-        let keep = ["State", "PPid", "Threads", "SigIgn", "SigBlk", "SigPnd", "ShdPnd"];
-        let about = |pid: u32| {
-            let status = fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
-            let status: Vec<String> = status.lines().filter(|l| keep.iter().any(|k| l.starts_with(&format!("{k}:")))).map(String::from).collect();
-            format!("{pid}: {status:?}; stat {:?}; cgroup {:?}", fs::read_to_string(format!("/proc/{pid}/stat")), fs::read_to_string(format!("/proc/{pid}/cgroup")))
-        };
-        assert!(left.is_empty(), "{how}: processes of group {pgid} survived the step's timeout: {:?}", left.iter().map(|m| about(m.pid)).collect::<Vec<_>>());
+        let members = spectest::elapsed::group_members(Path::new("/proc"), pgid).unwrap();
+        let left: Vec<String> = members.iter().filter(|m| m.live).map(|m| about(m.pid)).collect();
+        assert!(left.is_empty(), "{how}: processes of group {pgid} survived the step's timeout: {left:?}");
     };
     // A step as plants runs it: in a cgroup of its own where the host allows one (cgroup.kill ends it too).
     let pgidfile = dir.join("step.pgid");
-    let end = run_logged(&dir, &sh(&script(&pgidfile)), &dir.join("step.log"), 1, crate::hotlists::Layout::Ungrouped, &run_build_tag()).unwrap();
+    let step = sh(&script(&pgidfile));
+    let (log, layout) = (dir.join("step.log"), crate::hotlists::Layout::Ungrouped);
+    let end = run_logged(&dir, &step, &log, 1, layout, &run_build_tag()).unwrap();
     check(end, &pgidfile, "run_logged");
     // The process group alone, as where no cgroup can be made (an isolated gate's scope is not delegated).
     let pgidfile = dir.join("step-pgrp.pgid");
-    let run = clock::run(clock::command(&sh(&script(&pgidfile))), std::time::Duration::from_secs(1), clock::Source::ProcessGroup).unwrap();
+    let step = clock::command(&sh(&script(&pgidfile)));
+    let run = clock::run(step, std::time::Duration::from_secs(1), clock::Source::ProcessGroup).unwrap();
     assert_eq!(run.source, clock::Source::ProcessGroup);
     check(run.end, &pgidfile, "process group");
     let _ = fs::remove_dir_all(src.parent().unwrap());

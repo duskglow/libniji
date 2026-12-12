@@ -139,7 +139,7 @@ fn end_group_in(proc: &Path, pgid: u32, killed: Duration) -> Result<(), String> 
     let since = Instant::now();
     let mut kill_sent = false;
     loop {
-        let left = group_members(proc, pgid).map(|m| m.into_iter().filter(|m| m.live).map(|m| m.pid).collect::<Vec<_>>());
+        let left = group_members(proc, pgid).map(|m| m.iter().filter(|m| m.live).map(|m| m.pid).collect::<Vec<_>>());
         if left.as_ref().is_ok_and(Vec::is_empty) {
             return Ok(());
         }
@@ -150,7 +150,9 @@ fn end_group_in(proc: &Path, pgid: u32, killed: Duration) -> Result<(), String> 
             let s = killed.as_secs();
             return Err(match left {
                 Ok(left) => format!("processes {left:?} of the run's group {pgid} were still alive {s} s after KILL"),
-                Err(e) => format!("the run's group {pgid} could not be read {s} s after KILL (TERM sent: {termed}, KILL sent: {kill_sent}): {e}"),
+                Err(e) => format!(
+                    "the run's group {pgid} could not be read (TERM sent: {termed}, KILL sent: {kill_sent}): {e}"
+                ),
             });
         }
         std::thread::sleep(Duration::from_millis(20));
