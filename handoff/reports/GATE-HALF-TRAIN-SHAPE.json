@@ -1,0 +1,20 @@
+{"task": "GATE-HALF-TRAIN-SHAPE",
+ "result": "Findings: since train 1195 CI gate-hours per landing are 0.256 h (green 74%, canaries 15%, red 11%); replay: train-size caps, bisection, split-by-attribution and red-history holds do not pay; canaries riding the next story train (-5%) plus a 2-head/30-min batch window (-11%) give about -21% gate h/landing with the same FULL gate on every landed tree",
+ "branch": "task/gate-half-train-shape",
+ "head": null,
+ "jobs": [],
+ "rulings": [
+  {"item": "CANARY-RIDES-TRAIN: while a verdict-changing infra change awaits its canary, the next story train (FULL gate) is the canary; on red, next is gated alone before any blame", "recommendation": "adopt as an ops change story (size S-M); replay -5% gate h/landing, p90 latency -25-30%; 0 of 30 canaries caught a confirmed infra fault, and story train 1150 already cleared infra #5"},
+  {"item": "BATCH-WINDOW: start a story train when 2 heads are queued or the oldest has waited 30 min", "recommendation": "adopt after CANARY-RIDES-TRAIN, keeping CI-CHARGE-CARRIED; replay -11% gate h/landing, median latency +5-6 min; re-check once the gate itself is shorter"},
+  {"item": "ci_train_max", "recommendation": "keep 8: caps 1-2 saturate CI in replay, 3-4 are neutral"}
+ ],
+ "informational": [
+  "19 of 40 red verdicts in trains 1102-1284 were wrong blames (the same head later landed unchanged): 14 'several' file-overlap, 5 'one' (trains 1129, 1184, 1271, 1272); 1271/1272 failed hot_text_products init_data_c* and STRPTIME-INPUT-CURSOR-3 3cc91045d red alone in 1272 landed unchanged in 1278: a base- or order-dependent failure for the no-flakes rule",
+  "ops.db has no ci_trains rows for 12-04..12-07: the 8-day window is 4.7 days of trains",
+  "cargo xtask affected --list --tier direct --files with a large file list runs for minutes on mei (debug xtask at 100% CPU)"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "perf", "what": "CI gate hours per landing, replay since train 1195, canary-rides + batch 2/30 vs current", "before": 0.316, "after": 0.251, "unit": "gate h/landing", "measured": false},
+  {"kind": "perf", "what": "CI gate hours per landing, measured since train 1195", "before": 0.256, "after": null, "unit": "gate h/landing", "measured": true}
+ ]}
