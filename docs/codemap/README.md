@@ -68,8 +68,8 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/etc/host.conf` | crates/legacy/src/nss.rs:85 |
 | `/etc/hostid` | crates/legacy/src/sys_compat.rs:281 |
 | `/etc/hosts` | crates/legacy/src/nss.rs:87 |
-| `/etc/ld.so.cache` | crates/ld/src/ldconfig/mod.rs:181 |
-| `/etc/ld.so.conf` | crates/ld/src/ldconfig/mod.rs:179 |
+| `/etc/ld.so.cache` | crates/ld/src/ldconfig/mod.rs:192 |
+| `/etc/ld.so.conf` | crates/ld/src/ldconfig/mod.rs:190 |
 | `/etc/locale.conf` | crates/locale/src/cmds.rs:17 |
 | `/etc/locale.gen` | crates/locale/src/cmds.rs:15 |
 | `/etc/localtime` | crates/core/src/time.rs:42 |
@@ -89,7 +89,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/ab` | crates/kernel/src/path.rs:15, crates/kernel/src/path.rs:15 |
 | `/proc/loadavg` | crates/core/src/system.rs:191, crates/kernel/src/path.rs:10 |
 | `/proc/self` | crates/boundary/src/ld/trusted.rs:88 |
-| `/proc/self/auxv` | crates/boundary/src/sys.rs:382 |
+| `/proc/self/auxv` | crates/boundary/src/sys.rs:384 |
 | `/proc/self/environ` | crates/boundary/src/ld/exec_stack.rs:331 |
 | `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/link.rs:713 |
 | `/proc/self/fd` | crates/core/src/process.rs:451, crates/legacy/src/io_compat.rs:39 |
