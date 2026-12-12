@@ -11,8 +11,8 @@ use niji_kernel::fd::Fd;
 use niji_kernel::path::KPathBuf;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{
-    OpenHow, FS_VERITY_HASH_ALG_SHA256, AT_EMPTY_PATH, AT_SYMLINK_NOFOLLOW, O_CLOEXEC, O_CREAT, O_DIRECTORY, O_NOFOLLOW, O_PATH, O_RDONLY,
-    O_TRUNC, O_WRONLY, RESOLVE_IN_ROOT, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG,
+    OpenHow, FS_VERITY_HASH_ALG_SHA256, AT_EMPTY_PATH, AT_SYMLINK_NOFOLLOW, O_CLOEXEC, O_CREAT, O_DIRECTORY,
+    O_NOFOLLOW, O_PATH, O_RDONLY, O_TRUNC, O_WRONLY, RESOLVE_IN_ROOT, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG,
 };
 
 use super::{extend, push, Fs, Kind, Meta, Stage, Text};

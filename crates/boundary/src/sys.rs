@@ -21,7 +21,9 @@ use core::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
 use niji_kernel::machine::{Machine, X87Env, MXCSR_DEFINED};
-use niji_kernel::mem::{IoVec, IoVecMut, KPtrArray, MMsgHdr, MMsgHdrMut, MsgHdr, MsgHdrMut, Region, RegionKind, RemoteIoVec, PAGE_SIZE};
+use niji_kernel::mem::{
+    IoVec, IoVecMut, KPtrArray, MMsgHdr, MMsgHdrMut, MsgHdr, MsgHdrMut, Region, RegionKind, RemoteIoVec, PAGE_SIZE,
+};
 use niji_kernel::ops::*;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::{Disposition, FsValue, FutexArg, Sys};
@@ -932,7 +934,8 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
         unit(niji_sys_ioctl(f(fd), 0x5414, xc(ws)))
     }
     fn fsverity_enable(&self, fd: Fd, hash_alg: u32, block_size: u32) -> KResult<()> {
-        let arg = FsverityEnableArg { version: 1, hash_algorithm: hash_alg, block_size, ..FsverityEnableArg::default() };
+        let arg =
+            FsverityEnableArg { version: 1, hash_algorithm: hash_alg, block_size, ..FsverityEnableArg::default() };
         unit(niji_sys_ioctl(f(fd), u(FS_IOC_ENABLE_VERITY), xc(&arg)))
     }
     fn pipe2(&self, flags: u32) -> KResult<[Fd; 2]> {
