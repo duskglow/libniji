@@ -217,9 +217,10 @@ fn ready_steps_start_longest_recorded_chain_first() {
     // `long`'s recorded time is one no run of it can measure, so the rewritten file shows whether this run's replaced it.
     fs::write(root.join("target").join(STEP_TIMES), "1.0\tshort\n1000000000.0\tlong\n20.0\tmid\n").unwrap();
     let log = root.join("target").join("affected.log");
-    // With two slots `short` gets one only when `long` or `mid` has ended: both have started by then.
+    // With two slots `short` gets one only when `long` or `mid` has ended. Each of them ends only after the other
+    // has marked its start, so both marks exist by then, however the threads are scheduled.
     let short = sh_step("short", "[ -f long.started ] && [ -f mid.started ] || exit 7");
-    let mid = sh_step("mid", "touch mid.started");
+    let mid = sh_step("mid", &format!("touch mid.started; {}", wait_for("long.started", 9)));
     let long = sh_step("long", &format!("touch long.started; {}", wait_for("mid.started", 9)));
     let got = run_steps(&root, &log, vec![short, mid, long], 2, 4);
     assert!(got.iter().all(|(_, o, _)| *o == Outcome::Ok), "{got:?} {}", fs::read_to_string(&log).unwrap_or_default());
