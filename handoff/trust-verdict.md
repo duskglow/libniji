@@ -20,3 +20,5 @@ Gate 1 red on one xtask test (trust_open must be in XTASK_AUDITS): fixed. Plants
 
 ## Leg 3
 gate2 and plants2 green (rc 0). Report written. Hand back.
+
+Final: head 13a00b74d; jobs trust-verdict-gate4, trust-verdict-plants5 green; decision is record D-X.254.
