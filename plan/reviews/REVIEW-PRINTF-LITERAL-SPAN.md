@@ -10,7 +10,8 @@ Not a rabbit hole in its core, but its last half was spent on a bar chase and on
 and large; the brief's main bar (at most 1 instruction per literal byte) has been met since -2's second leg. About
 two thirds of the $20 went to bringing a few-instruction cost on short formats back down (it went +27, then +5,
 then +8 once counted on release builds) and to the branch aging in queues. Recommendation: **continue with a named
-change**: decide #12030 now on a workload count, land O2, and stop the residual chase. No more layout legs.
+change**: land O2 (ruling #12030 has since accepted it) and stop the residual chase. No more layout legs.
+Rescope PRINTF-PLAN-ONCE, which now carries the residual, as measure-first (see "After ruling #12030").
 
 ## Premises that look false
 
@@ -22,7 +23,7 @@ change**: decide #12030 now on a workload count, land O2, and stop the residual 
    that the stacking story belongs to the same chain. PRINTF-PLAN-ONCE (chain stem PRINTF-PLAN-ONCE) is stacked on
    PRINTF-LITERAL-SPAN-4, so -4's gains are dropped. -2's and -3's are excluded correctly: their continuations
    carry them. Fix: count a member as superseded only when the story stacked on it has the same `chain_stem`.
-   Flagged as #12039.
+   Flagged as #12039 (accepted by the coordinator, 23:27Z).
 2. **#11310's "+5" bar rested on fast-profile counts and a harness defect.** #11259 accepted "+5 on `"%d"`" on
    condition (1): the numbers had to be release counts. -4 recounted with `NIJI_FULL_PROFILE=1` and found the same
    two-site shape costs `"%d %d"` +38, and the kept single-site shape costs `"%d"` +8 (402 -> 410, 2.0%).
@@ -85,18 +86,63 @@ after a merge that touched no printf code.
    precondition, and then went red for "no jobs". That was small here ($0.63) but avoidable: a pillar named in a
    brief should be a `Stacks-on:` at submit time.
 
+## After ruling #12030: the PRINTF-PLAN-ONCE plan
+
+Coordinator note 23:27Z: #12030 accepted -4's shape, with one jobs-only leg left (owe #599). PRINTF-PLAN-ONCE now
+carries the bar: take `"%d"` (+8), `"x=%d"` (+8), the 15-byte format (+4) and `"%d %d"` (+6) to 0 or below against
+origin/next on release. It does so with a plan cache keyed by format address and length, plus render_simple's
+generic argument readers. I agree with #12030 and with ending the SPAN chain. The PLAN-ONCE plan, as written, is
+not the right next step. From -4's code and measurements:
+
+1. **Neither mechanism targets the measured residual.** The short rows are `snprintf(dst, 8, ...)`, which goes
+   through `format_planned`. That path has no plan cache: the existing one (D-12.21, `PlanCache` in
+   crates/core/src/printf.rs) belongs to a stream and is keyed by content. Planning `"%d"` is a 2-byte scan.
+   -4 measured the +8 as code shape: the `plan_long` call in `format_planned`'s frame, frame 0x138 -> 0x148, and
+   what LLVM inlines. A cache lookup on this path (thread-local slot, length check, content or key compare) adds
+   code to the same frame and costs about as much as planning 2 to 15 bytes. It cannot plausibly make the short
+   rows cheaper than no planning. `"%d"` and `"x=%d"` are lone conversions, rendered by `render_lone`, not
+   `render_simple`, so the generic-reader change does not touch them either. That change removes H1's `"%d %d"`
+   +38 (two call sites lose inlining). H1 is still `"%d"` +5 and the 15-byte format +10. **No measured shape
+   reaches 0 on every row**, and #11310 noted the length check is present in every layout.
+2. **An address-keyed cache would be a second cache beside the existing pillar.** D-12.21's cache is keyed by
+   content. A new address-and-length cache for snprintf bypasses it ("extend the pillar, never bypass it"), and
+   the purity check that caused red #3 flags exactly such second paths. It also brings the hazards the brief
+   lists (threads, signals, fork, reused format memory) for a gain no one has measured. The structural option is
+   to extend D-12.21's content-keyed cache to the snprintf path. That pays only where planning is a measured share
+   of the call (formats with several conversions), not on 2-byte formats.
+3. **The missing structural piece is the search primitive's cost on short input.** The +4..+8 is the price of
+   routing on length (`bytes::Bounded` against `plan_long`). That route exists because `bytes::find_u8`'s vector
+   form costs more than the plain loop on a few bytes. If `find_u8` cost about the same as the plain loop for
+   n <= `bytes::SHORT`, the route could go: one call site, the frame shape of the base. Every other short search
+   on the pillar would gain as well. That is a measure-first question: count `find_u8` against the plain loop at
+   1-16 bytes.
+4. **The bar repeats the one that started this chase.** "Every short row at or below next" is the original "no
+   printf row worse", which -2, -3 and -4 could not meet. Combined with "a worse result is DO NOT LAND", it bounds
+   the cost to one run (good). But it points the run at a target no known design reaches, with a cache whose
+   safety surface is large.
+5. **The brief is stale.** Its header says `Stacks-on: PRINTF-LITERAL-SPAN-3` (the database has -4), and its
+   premise still cites -3's fast-profile numbers (390 against 385, -39..-77). The coordinator note replaces those,
+   but a run reads the premise first.
+
+Cost: 130 calls / 220k, about one -3 run ($4.6). That is proportionate only for a measure-first story with a
+decision rule, not for a build-to-bar story.
+
 ## Recommendation
 
 Continue with a named change, not as is:
 
-- Decide #12030 on one workload count: printf-loop and gawk-printf instructions on -4's head against its merge base
-  (one counts job on the release-count host). Decision rule: if neither row exceeds its `wl_thresholds.tsv` bound,
-  accept O2 under #11259's terms (bounds tightened, trade recorded) and land. If a row does exceed it, land
-  nothing, record the numbers, and fold the residual into the follow-up below.
-- Do not start another leg on the 3-instruction gap to #11310's bar. #11259 already named chasing 5 instructions
-  with no lead as the rabbit hole.
-- -4's systemic follow-up (render_simple's argument readers generic instead of `&mut dyn FnMut`) is worth a story
-  only with its own measured gain on the short-format rows, not as a landing condition.
-- PRINTF-PLAN-ONCE: measure the re-plan cost first. -4's handoff records the 40-byte plan-cache limit and the
-  boundary `strlen` as below the brief's thresholds.
+- SPAN chain: as #12030 and owe #599 say, one jobs-only leg, then land. No further SPAN legs.
+- Rescope PRINTF-PLAN-ONCE as measure-first, with its decision rule stated before any code. On -4's head (release),
+  split the per-call cost of `"%d"`, the 15-byte format, `"%d %d"` and the 26-byte format into plan, route and
+  render. Also count `find_u8` against the plain loop at 1-16 bytes. Then:
+  (a) the short-input cost of `find_u8` is close to the plain loop's: drop the length route (pillar change in
+  `bytes`); this is the change that can take the short rows to 0;
+  (b) planning is a large share of the multi-conversion rows: extend D-12.21's content-keyed cache to snprintf
+  (no address-keyed cache);
+  (c) neither: stop, and record the +4..+8 as the accepted price of #12030.
+- render_simple's generic readers: a separate small story judged on `"%d %d"` and the multi-conversion rows. It
+  cannot move `"%d"` or `"x=%d"`.
+- Judge the short-row cost on the workload rows that run short formats (printf-loop, gawk-printf; instructions,
+  within `wl_thresholds.tsv`) rather than on "every micro row <= 0". Neither workload row carries literal-heavy
+  formats, so the gain side has no workload row: add one only if a later printf story needs it.
 - Fix the tripwire's superseded rule (premise 1) before the next E4 review of any chain with a stacked follow-up.

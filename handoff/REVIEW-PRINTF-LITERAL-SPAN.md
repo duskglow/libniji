@@ -10,12 +10,14 @@ The review: plan/reviews/REVIEW-PRINTF-LITERAL-SPAN.md.
   (another chain) is stacked on -4 and the superseded rule does not compare chain stems. Flag #12039.
 - The chain met its main bar (<= 1 instr per literal byte) in -2 leg 2. The later cost went to a residual chase
   (+27, +5 on the fast profile, +8 on release) and to process (branch aging, purity fold, reruns).
-- Recommendation: decide #12030 on one workload count (printf-loop, gawk-printf against the merge base) and land
-  O2 if within the bounds. No more layout legs.
+- #12030 was accepted before this review finished (coordinator note 23:27Z); the review agrees, and the coordinator
+  asked it to assess PRINTF-PLAN-ONCE instead. Finding: as written, neither of its mechanisms targets the measured
+  short-row residual. snprintf has no plan cache, `"%d"` goes through render_lone, and no measured shape reaches 0.
+  Rescope it as measure-first.
 
 ## Open questions (for the coordinator / owner)
 
-- #12030 (accept O2's +8 on `"%d"`).
+- PRINTF-PLAN-ONCE rescoped as measure-first: `find_u8`'s short-input cost, or D-12.21's cache extended, or stop.
 - Which standing rule governs trades: CLAUDE.md "no measured row slower" or thread_common principle 4 "no real
   workload gets slower overall".
 - Whether story job evidence stays valid when the head differs from the tested content only outside the affected
