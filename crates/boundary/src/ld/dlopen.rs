@@ -2302,7 +2302,7 @@ struct Fail;
 enum Found {
     /// Not found.
     Missing,
-    /// Under `RTLD_NOLOAD`: a file that passes the checks, not loaded (NULL with no text).
+    /// Under `RTLD_NOLOAD`: a file that is not loaded and has no header fault (NULL with no text).
     NotLoaded,
     /// An object already in the loader (or earlier in this attempt).
     Loaded(usize),
@@ -2475,6 +2475,18 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
         let _ = raw::munmap(at, len);
         close();
     };
+    // `RTLD_NOLOAD` reads the ELF header and the program header table only: a fault there keeps its
+    // text, except a malformed header; anything else, load policy included, answers "not loaded"
+    // with no text (D-27.120, tools/probe/dl/noload).
+    if noload {
+        let r = niji_ld::elf::Elf::parse::<Native>(file).map_err(dl::of_elf_error);
+        drop_file();
+        return match r {
+            Ok(_) | Err(Refusal::Malformed) => Some(Found::NotLoaded),
+            Err(r) if r.skipped(searched) => None,
+            Err(r) => refused(l, r),
+        };
+    }
     // COMPAT-19: an object asking for an executable stack, accepted under the start-time tunable.
     let mut exec_stack = false;
     let elf = match dl::check::<Native>(file, page) {
@@ -2502,12 +2514,6 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
         drop_file();
         return refused(l, Refusal::NoDynamic);
     };
-    // Under `RTLD_NOLOAD` a file that passes the checks is not loaded; one that fails them is refused
-    // with its text, as without the flag (tools/probe/dl/noload).
-    if noload {
-        drop_file();
-        return Some(Found::NotLoaded);
-    }
     // D-21.6: with the calling thread's shadow stack on, an object not marked for it.
     if crate::ffi::niji_machine_ssp() != 0 && !niji_ld::shstk::marked::<Native>(&elf) && !shstk_unmarked(l) {
         drop_file();

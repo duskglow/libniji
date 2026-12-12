@@ -60,9 +60,11 @@ section, in that order. libniji uses the misaligned-segment text for every malfo
 its planner refuses (`map::MapError::BadSegments`), a choice the probe does not decide.
 
 Other calls: `dlopen("")` and `dlopen(NULL)` return a handle (the program); `RTLD_NOW|RTLD_LAZY`
-is accepted; `RTLD_NOLOAD` of a valid object that is not loaded returns NULL with **no** dlerror
-text, while a NOLOAD miss with a cause (a missing file, a directory, a file that is not ELF) sets
-the same text as without the flag (`tools/probe/dl/noload`, DLOPEN-NOLOAD-ERROR); an object
+is accepted; `RTLD_NOLOAD` of a file that is not loaded sets the same text as without the flag
+for a missing file, a directory, a file that is not ELF and each fault of the ELF header or the
+program header table, and returns NULL with **no** dlerror text for anything checked later (no or
+misaligned `PT_LOAD`, no `PT_DYNAMIC`, an executable or PIE, an executable stack) and for a
+valid object (`tools/probe/dl/noload`, D-27.120); an object
 with an undefined function opens with `RTLD_LAZY`, `dlsym` finds the function that would fail,
 and a later `RTLD_NOW` (also `RTLD_NOW|RTLD_NOLOAD`) open of the same object succeeds. After
 every error, a second `dlerror()` returns NULL. Opening an object twice returns the same handle;

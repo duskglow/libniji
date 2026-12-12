@@ -160,6 +160,27 @@ int main(int argc, char **argv) {
     TEXT(221, dlopen(at(dir, "subdir"), RTLD_NOW | RTLD_NOLOAD), want);
     snprintf(want, sizeof want, "%s: invalid ELF header", at(dir, "long.txt"));
     TEXT(222, dlopen(at(dir, "long.txt"), RTLD_NOW | RTLD_NOLOAD), want);
+    /* Under RTLD_NOLOAD a fault in the ELF header or the program header table keeps its text; a file
+     * refused for anything else is not loaded: NULL, and a pending text cleared (probe K1-K21). */
+    static const struct { const char *name, *text; } kinds[] = {
+        { "short.txt", "file too short" }, { "class32.so", "wrong ELF class: ELFCLASS32" },
+        { "class3.so", "wrong ELF class: ELFCLASS32" }, { "data.so", "ELF file data encoding not little-endian" },
+        { "osabi.so", "ELF file OS ABI invalid" }, { "identver.so", "ELF file version ident does not match current one" },
+        { "version.so", "ELF file version does not match current one" },
+        { "phentsize.so", "ELF file's phentsize not the expected size" },
+        { "type.so", "only ET_DYN and ET_EXEC can be loaded" },
+        { "machine.so", "cannot open shared object file: No such file or directory" },
+        { "phoff.so", "cannot read file data" }, { "ehsize.so", NULL }, { "noptload.so", NULL },
+        { "misalign.so", NULL }, { "nodyn.so", NULL }, { "exec.so", NULL }, { "xstack.so", NULL },
+    };
+    for (int i = 0; i < (int)(sizeof kinds / sizeof kinds[0]); i++) {
+        snprintf(want, sizeof want, "%s: %s", at(dir, kinds[i].name), kinds[i].text ? kinds[i].text : "");
+        if (kinds[i].text) { TEXT(223 + i, dlopen(path, RTLD_NOW | RTLD_NOLOAD), want); continue; }
+        dlopen(at(dir, "missing.so"), RTLD_NOW);
+        if (dlopen(at(dir, kinds[i].name), RTLD_NOW | RTLD_NOLOAD) || dlerror()) return fail(223 + i, "NOLOAD, refused past the header: NULL, no text", kinds[i].name);
+    }
+    dlopen(at(dir, "missing.so"), RTLD_NOW);
+    if (dlopen(argv[0], RTLD_NOW | RTLD_NOLOAD) || dlerror()) return fail(240, "NOLOAD of a PIE: NULL, no text", argv[0]);
     dlopen(at(dir, "missing.so"), RTLD_NOW);
     if (dlopen(at(dir, "libok.so"), RTLD_NOW) != h || dlerror() != NULL) return fail(23, "success clears the text", "text");
     if (!mapped("libok.so")) return fail(24, "loaded object mapped", "absent");
@@ -197,8 +218,9 @@ int main(int argc, char **argv) {
 /// handle for a second open, an `RTLD_NOLOAD` hit and a symlink, `l_name`; every refusal text with
 /// one `dlerror` each, the sweep over every unused mode bit; a failed open (missing dependency,
 /// undefined symbol) leaves nothing mapped and runs no IFUNC resolver in either dependency order (s27_1_f_0,
-/// probe P-10); `RTLD_NOLOAD` of a valid file not loaded and a success clear a pending text, a NOLOAD miss with a cause keeps its text; start-time dependencies with
-/// more than eight PT_LOADs and with a loader-read table in the writable segment (LD-ELF-VIEW-ONCE).
+/// probe P-10); `RTLD_NOLOAD` of a valid file not loaded and a success clear a pending text; under
+/// `RTLD_NOLOAD` a missing file, a directory and each ELF or program header table fault keep their
+/// text, every later refusal gives none (D-27.120); start-time dependencies with more than eight PT_LOADs and with a loader-read table in the writable segment (LD-ELF-VIEW-ONCE).
 #[test]
 fn s27_1_c_1_dlopen_loads_and_refuses_with_texts() {
     let Some((d, ld, libc, crt1)) = setup("texts") else { return };
@@ -229,13 +251,36 @@ fn s27_1_c_1_dlopen_loads_and_refuses_with_texts() {
         let (a, b) = (format!("-l:{first}"), format!("-l:{second}"));
         cc(&d, root, "int root_fn(void) { return 0; }\n", &["-nostdlib", "-fPIC", "-shared", "-Wl,--no-as-needed", &format!("-L{dir}"), &rpath, &a, &b]);
     }
-    // No PT_DYNAMIC: the valid object with that header retyped to PT_NULL.
-    let mut nodyn = std::fs::read(d.join("libok.so")).unwrap();
-    let elf = Elf::parse::<Native>(&nodyn).unwrap();
+    // Copies of the valid object with one header field changed (tools/probe/dl/noload K2-K19).
+    let ok = std::fs::read(d.join("libok.so")).unwrap();
+    let elf = Elf::parse::<Native>(&ok).unwrap();
     let (phoff, phnum) = (elf.header().phoff as usize, elf.header().phnum as usize);
-    let k = (0..phnum).find(|&i| nodyn[phoff + i * 56..phoff + i * 56 + 4] == 2u32.to_le_bytes()).unwrap();
-    nodyn[phoff + k * 56..phoff + k * 56 + 4].copy_from_slice(&0u32.to_le_bytes());
-    std::fs::write(d.join("nodyn.so"), nodyn).unwrap();
+    let ph = |b: &[u8], t: u32| (0..phnum).map(|i| phoff + i * 56).filter(move |&o| b[o..o + 4] == t.to_le_bytes()).collect::<Vec<_>>();
+    let variant = |name: &str, edit: &dyn Fn(&mut Vec<u8>)| {
+        let mut b = ok.clone();
+        edit(&mut b);
+        std::fs::write(d.join(name), b).unwrap();
+    };
+    variant("class32.so", &|b| b[4] = 1);
+    variant("class3.so", &|b| b[4] = 3);
+    variant("data.so", &|b| b[5] = 2);
+    variant("osabi.so", &|b| b[7] = 99);
+    variant("identver.so", &|b| b[6] = 0);
+    variant("version.so", &|b| b[20..24].copy_from_slice(&0u32.to_le_bytes()));
+    variant("phentsize.so", &|b| b[54..56].copy_from_slice(&32u16.to_le_bytes()));
+    variant("type.so", &|b| b[16..18].copy_from_slice(&1u16.to_le_bytes()));
+    variant("exec.so", &|b| b[16..18].copy_from_slice(&2u16.to_le_bytes()));
+    variant("machine.so", &|b| b[18..20].copy_from_slice(&183u16.to_le_bytes()));
+    variant("phoff.so", &|b| b[32..40].copy_from_slice(&(1u64 << 30).to_le_bytes()));
+    variant("ehsize.so", &|b| b[52..54].copy_from_slice(&0u16.to_le_bytes()));
+    // No PT_DYNAMIC, no PT_LOAD: those headers retyped to PT_NULL; a PT_LOAD whose address is off by one.
+    variant("nodyn.so", &|b| ph(b, pt::DYNAMIC).iter().for_each(|&o| b[o..o + 4].fill(0)));
+    variant("noptload.so", &|b| ph(b, pt::LOAD).iter().for_each(|&o| b[o..o + 4].fill(0)));
+    variant("misalign.so", &|b| {
+        let o = *ph(b, pt::LOAD).iter().find(|&&o| b[o + 8..o + 16] != [0; 8]).expect("a PT_LOAD at a file offset other than 0");
+        b[o + 16] = b[o + 16].wrapping_add(1);
+    });
+    cc(&d, "xstack.so", LIB_OK, &["-nostdlib", "-fPIC", "-shared", "-Wl,-z,execstack"]);
     std::fs::write(d.join("short.txt"), "not an object\n").unwrap();
     std::fs::write(d.join("long.txt"), "x".repeat(4096)).unwrap();
     std::fs::create_dir_all(d.join("subdir")).unwrap();
