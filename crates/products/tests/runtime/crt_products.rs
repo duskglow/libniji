@@ -11,11 +11,11 @@
 //! `libc.so.6`'s `pthread_getattr_np`, COMPAT-OLD-VERSIONS-2-2-5) and one that binds `libc.so.6`'s
 //! `pthread_sigmask@GLIBC_2.2.5` (SYS-COMPAT-VERSIONS-REST), and compares each with the reference.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
-#[path = "support/timeout.rs"]
+#[path = "../../../core/tests/support/timeout.rs"]
 mod timeout;
-#[path = "support/scratch.rs"]
+#[path = "../../../core/tests/support/scratch.rs"]
 mod scratch;
 use scratch::Scratch;
 

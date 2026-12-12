@@ -14,9 +14,9 @@
 //! passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
-#[path = "support/timeout.rs"]
+#[path = "../../../core/tests/support/timeout.rs"]
 mod timeout;
-#[path = "support/scratch.rs"]
+#[path = "../../../core/tests/support/scratch.rs"]
 mod scratch;
 use scratch::Scratch;
 use std::path::{Path, PathBuf};

@@ -5,10 +5,10 @@
 //! `LD_LIBRARY_PATH` naming its directory).
 //! No spec clause names these files: spec Appendix C lists the libraries and their symbols.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 
 use std::ffi::OsString;

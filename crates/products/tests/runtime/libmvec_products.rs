@@ -6,7 +6,7 @@
 //! register layout (lane order, pointer vectors) black-box.
 //! No spec clause names these files: spec Appendix C lists the library and its symbols.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
 use std::collections::BTreeSet;
@@ -23,7 +23,7 @@ fn products() -> PathBuf {
 }
 
 fn source() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/c/libmvec_lanes.c")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/tests/c/libmvec_lanes.c")
 }
 
 fn scratch(tag: &str) -> PathBuf {

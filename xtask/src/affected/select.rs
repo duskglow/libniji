@@ -566,7 +566,9 @@ impl Selection {
             .map(|(s, _)| s.as_str())
             .collect();
         if !calls_in.is_empty() {
-            for t in repo.targets.iter().filter(|t| eligible.contains(&t.krate) && !t.support.is_empty()) {
+            // An area module of niji-products has no support directory of its own: it names the files by path.
+            let has_support = |t: &Target| !t.support.is_empty() || t.krate == crate::products_area::PACKAGE;
+            for t in repo.targets.iter().filter(|t| eligible.contains(&t.krate) && has_support(t)) {
                 if let Some((p, sym)) = support_c_call(repo, t, &calls_in) {
                     add(&mut self.tests, (t.krate.clone(), t.name.clone()), &via(&format!("its support file {p} calls `{sym}`, whose entry is in the module or names it")));
                 }
