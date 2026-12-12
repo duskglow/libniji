@@ -36,7 +36,7 @@ edits no list or function here. For each configuration of spec/abi/ftm-configs.t
 Prints one FAIL line per failing unit, then (when any failed) `header_check: FAIL by check: <check> <n>, ...` (a
 slice module's or fragment's name for its problems, `slices` for the slice table's, a unit's first title word, e.g.
 `P5`, for the units) and `header_check: N failed of M`; exit 1 when any failed. `--shard K/N` runs part K of N (the
-K-th of every N units, and the modules' problems whose name's CRC-32 is K modulo N; a gate runs the N parts as tests
+K-th of every N units and of every N modules' problems, or a module's `problems_part`; a gate runs the N parts as tests
 side by side, together the whole check); `--shard-self-test N` checks that cut without compiling. `--only REGEX` runs
 only the units whose title matches (no P8; slice-module problems only of a module whose `problems_title` it matches;
 a plant's command); a whole run that selects none fails. A module's problems run counts one unit per FAIL line it returns, or one
@@ -66,7 +66,6 @@ import sys
 import tempfile
 import traceback
 import types
-import zlib
 
 # Check fragments (header_checks/<slice>.d/*.py) import shared helpers (`expand`) from this module by name, also when
 # it runs as a script.
@@ -520,21 +519,17 @@ def limit_compilers(n):
 def shard_pick(keys, shard):
     """The positions in `keys` (integers of at least 0) that part shard[0] of shard[1] runs: those whose key is
     shard[0] modulo shard[1], so the N parts take each position once. A unit's key is its position in a whole run's
-    order (the K-th of every N); a slice module's is `module_key`."""
+    order (the K-th of every N); a slice module's is its `problems_part` or else its position among them."""
     return [i for i, k in enumerate(keys) if k % shard[1] == shard[0]]
-
-
-def module_key(name):
-    """A slice module's key for `shard_pick`: the CRC-32 of its name, so the part that runs its problems does not move
-    when another module is added, removed or reordered (a decision record can name the test that runs its check)."""
-    return zlib.crc32(name.encode())
 
 
 def problem_modules(mods, only, shard):
     """(whole, part): the slice modules (name, module) with `problems` (under --only, whose `problems_title` it
-    matches) in module order, and those of them part shard[0] of shard[1] runs."""
+    matches) in module order, and those of them part shard[0] of shard[1] runs. A module that names `problems_part`
+    runs in that part (modulo N) whatever modules are added or reordered, so a decision record can name the test that
+    runs its check; the others go round by position, which keeps the heavy ones apart."""
     whole = [(n, m) for n, m in mods if hasattr(m, "problems") and not (only and not (getattr(m, "problems_title", "") and only.search(m.problems_title)))]
-    return whole, [whole[i] for i in shard_pick([module_key(n) for n, _ in whole], shard)]
+    return whole, [whole[i] for i in shard_pick([getattr(m, "problems_part", i) for i, (_, m) in enumerate(whole)], shard)]
 
 
 def run_part(every, shard, run):
@@ -553,9 +548,9 @@ def run_part(every, shard, run):
 
 def shard_self_test(n, mods):
     """--shard-self-test N (no compiler runs): `run_part` and `problem_modules` cut a run into N parts that take each
-    unit and each slice module's problems exactly once, each unit's result at its own position, and a module's part
-    does not change when the other modules do (the list reversed, or without its first module). Prints each module's
-    part and returns the exit status."""
+    unit and each slice module's problems exactly once, each unit's result at its own position, and a module that
+    names `problems_part` runs in that part whatever the other modules (the list reversed, or without its first other
+    module). Prints each module's part and returns the exit status."""
     fails = []
     for size in range(3 * n + 2):
         seen = [0] * size
@@ -575,9 +570,12 @@ def shard_self_test(n, mods):
                 fails.append(f"module {name}: in parts {part[name]} and {k}")
             part[name] = k
     fails += [f"module {name}: in no part" for name, _ in whole if name not in part]
-    for others in (whole[::-1], whole[1:]):
+    pinned = {name: m.problems_part % n for name, m in whole if hasattr(m, "problems_part")}
+    fails += [f"module {name}: part {part.get(name)}, not its problems_part {k}" for name, k in pinned.items() if part.get(name) != k]
+    first_other = next((i for i, (name, _) in enumerate(whole) if name not in pinned), 0)
+    for others in (whole[::-1], whole[:first_other] + whole[first_other + 1:]):
         for k in range(n):
-            fails += [f"module {name}: part {k} with other modules, {part.get(name)} with all" for name, _ in problem_modules(others, None, (k, n))[1] if part.get(name) != k]
+            fails += [f"module {name}: part {k} with other modules, {pinned[name]} with all" for name, _ in problem_modules(others, None, (k, n))[1] if name in pinned and pinned[name] != k]
     print("header_check: modules' problems by part: " + ", ".join(f"{name} {part.get(name)}" for name, _ in whole))
     for f in fails:
         print(f"FAIL shard: {f}")

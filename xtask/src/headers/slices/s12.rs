@@ -66,9 +66,9 @@ mod tests {
         assert!(out.status.success(), "{script} {args:?}:\n{}", String::from_utf8_lossy(&out.stdout));
     }
 
-    /// The part that runs the form module's problems (D-X.171): a slice module's part follows its name only
-    /// (header_check.py `module_key`), and header_check_shards_cover_the_whole_run asserts this one.
-    const FORM_PART: usize = 1;
+    /// The part that runs the form module's problems (D-X.171): form.py pins it (`problems_part`), whatever modules
+    /// are added, and header_check_shards_cover_the_whole_run asserts this one.
+    const FORM_PART: usize = 4;
 
     // no spec clause: plan/headers.md section 3 (P1 member layouts and constants, P5 hygiene of the sixteen slice 12
     // headers, P8 with the build host's kernel UAPI headers in the libc-first order, which header_check.py skips where
@@ -84,7 +84,7 @@ mod tests {
         header_check_part(0);
     }
 
-    // no spec clause: part 1 of [`header_check_part`], with the form module's problems (FORM_PART).
+    // no spec clause: part 1 of [`header_check_part`].
     #[test]
     fn network_headers_pass_header_check_shard_1() {
         header_check_part(1);
@@ -102,7 +102,7 @@ mod tests {
         header_check_part(3);
     }
 
-    // no spec clause: part 4 of [`header_check_part`].
+    // no spec clause: part 4 of [`header_check_part`], with the form module's problems (FORM_PART).
     #[test]
     fn network_headers_pass_header_check_shard_4() {
         header_check_part(4);
@@ -129,11 +129,11 @@ mod tests {
 
     // no spec clause: header_check.py --shard K/N (the parts network_headers_pass_header_check_shard_* run), through
     // its `--shard-self-test` for HEADER_CHECK_SHARDS parts (no compiler runs): each unit and each slice module's
-    // problems in exactly one part, each unit's result at its own position, a module's part unmoved by the other
-    // modules, and the form module's problems in FORM_PART; one compiling run for --only. Defects: a unit or a
-    // module's problems in no part or in two, results put back at the wrong units, a module's part that moves when a
-    // module is added (the test D-X.171 names would no longer run its check), a part number the whole run does not
-    // have, a part failing because it got none of an --only selection's units.
+    // problems in exactly one part, each unit's result at its own position, a pinned module's part unmoved by the
+    // other modules, and the form module's problems in FORM_PART; one compiling run for --only. Defects: a unit or a
+    // module's problems in no part or in two, results put back at the wrong units, a pinned module's part that moves
+    // when a module is added (the test D-X.171 names would no longer run its check), a part number the whole run does
+    // not have, a part failing because it got none of an --only selection's units.
     #[test]
     fn header_check_shards_cover_the_whole_run() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
