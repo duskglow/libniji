@@ -1,0 +1,4 @@
+# LAYOUT-RUSTC-196-2: plants on the rule that a toolchain C object leaves only when every name it defines has a non-C definition, and on a dropped duplicate's references not counting.
+# Run: cargo xtask plants handoff/LAYOUT-RUSTC-196-2-plants.txt --dir <new-directory>
+lrc2-partial-duplicate-dropped | xtask/src/so/nonshared.rs | lit:def.iter().all(|s| elsewhere.contains(s)) ==> def.iter().any(|s| elsewhere.contains(s)) | cargo test -p xtask --bin xtask builtins_c_constructor | msg:a C object duplicating only some of its names stays
+lrc2-dropped-references-count | xtask/src/so/nonshared.rs | lit:symbols.retain(|m, _| !duplicates.contains(m)); ==> symbols.retain(|_, _| true); | cargo test -p xtask --bin xtask builtins_c_constructor | msg:a dropped duplicate's references need nothing

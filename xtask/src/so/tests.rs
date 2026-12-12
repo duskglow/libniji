@@ -1278,8 +1278,14 @@ fn builtins_c_constructor_no_member_needs_leaves_the_archive() {
     let _ = fs::remove_dir_all(&dir.0);
     fs::create_dir_all(&dir.0).unwrap();
     let sources = [
-        ("rust.o", "int needed_fn(int); int entry(int x) { return needed_fn(x); }\n__attribute__((weak)) int dup_fn(int x) { return x; }"),
-        ("dup.c.o", "int dup_fn(int x) { return x * 2; }"),
+        (
+            "rust.o",
+            "int needed_fn(int); int entry(int x) { return needed_fn(x); }\n__attribute__((weak)) int dup_fn(int x) { return x; }\n__attribute__((weak)) int part_dup(int x) { return x; }",
+        ),
+        // The only member referring to x86.c.o's state: once it is out, nothing needs x86.c.o.
+        ("dup.c.o", "extern unsigned __cpu_model[4]; int dup_fn(int x) { return x * 2 + (int)__cpu_model[1]; }"),
+        // Duplicates part_dup only: part_own is defined nowhere else, so it stays.
+        ("partial.c.o", "int part_dup(int x) { return x * 3; } int part_own(int x) { return x - 1; }"),
         ("uses-model.o", "extern unsigned __cpu_model[4]; unsigned model(void) { return __cpu_model[0]; }"),
         ("div.c.o", "int needed_fn(int x) { return x / 3; }"),
         ("unused.c.o", "int unused_fn(int x) { return x + 1; }"),
@@ -1296,15 +1302,18 @@ fn builtins_c_constructor_no_member_needs_leaves_the_archive() {
         a
     };
     let listing = |a: &Path| String::from_utf8(Command::new("ar").arg("t").arg(a).output().unwrap().stdout).unwrap();
-    let c_members: BTreeSet<String> = ["div.c.o", "unused.c.o", "x86.c.o", "dup.c.o", "absent.c.o"].iter().map(|s| (*s).to_string()).collect();
+    let c_members: BTreeSet<String> =
+        ["div.c.o", "unused.c.o", "x86.c.o", "dup.c.o", "partial.c.o", "absent.c.o"].iter().map(|s| (*s).to_string()).collect();
 
-    let a = archive("debian.a", &["rust.o", "div.c.o", "dup.c.o", "unused.c.o", "x86.c.o"]);
-    let dropped = drop_unneeded_builtins_c("ar", &a, &c_members).unwrap();
+    let a = archive("debian.a", &["rust.o", "div.c.o", "dup.c.o", "partial.c.o", "unused.c.o", "x86.c.o"]);
+    let dropped = drop_unneeded_builtins_c("ar", &a, &c_members).unwrap_or_else(|e| panic!("a dropped duplicate's references need nothing: {e}"));
+    assert_eq!(listing(&a), "rust.o\ndiv.c.o\npartial.c.o\nunused.c.o\n", "a C object duplicating only some of its names stays");
+    let nm = String::from_utf8(Command::new("nm").arg("-P").arg(&a).output().unwrap().stdout).unwrap();
+    assert!(nm.lines().any(|l| l.starts_with("part_own T")), "the names only a partial duplicate defines stay defined:\n{nm}");
     assert_eq!(dropped.len(), 2, "{dropped:?}");
     assert_eq!(dropped[0].0, "x86.c.o");
     assert!(dropped[0].1.as_deref().is_some_and(|s| s.starts_with(".init_array")), "{dropped:?}");
     assert_eq!(dropped[1], ("dup.c.o".to_string(), None), "a C object whose every name another member defines leaves");
-    assert_eq!(listing(&a), "rust.o\ndiv.c.o\nunused.c.o\n");
 
     let r = archive("rustup.a", &["rust.o", "div.c.o", "unused.c.o"]);
     let before = fs::read(&r).unwrap();
