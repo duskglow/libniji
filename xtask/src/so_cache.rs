@@ -1189,22 +1189,79 @@ mod tests {
     }
 
     const VIEW_CHILD: &str = "XTASK_SO_VIEW_CHILD";
+    const VIEW_NS: &str = "XTASK_SO_VIEW_NS";
+
+    /// This process's user and mount namespaces.
+    fn own_ns() -> String {
+        ["user", "mnt"].map(|n| fs::read_link(format!("/proc/self/ns/{n}")).unwrap().display().to_string()).join(" ")
+    }
+
+    /// Runs the view test's build side under so_view.py over the tree `d` (with `overlay`: a so_view.py whose overlay
+    /// mount names that file system type), and reads docs/test.md beside it: its `so-view: none` line if it printed
+    /// one, its `view` line and the reads its watcher saw.
+    fn view_build(d: &Path, overlay: Option<&str>) -> (Option<String>, String, Vec<String>) {
+        use std::io::{BufRead, Write};
+        use std::process::{Command, Stdio};
+        let mut cmd = Command::new("python3");
+        cmd.arg("-I");
+        match overlay {
+            None => cmd.arg(d.join(VIEW_SCRIPT)),
+            Some(t) => cmd.arg("-c").arg(format!("import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); import so_view; so_view.OVERLAY = b'{t}'; sys.exit(so_view.main(sys.argv[2:]))")).arg(d.join("tools")),
+        };
+        let mut child = cmd
+            .arg(d)
+            .arg("--")
+            // As the gate names it (`affected/run.rs`): this process's image, which the view itself may not open.
+            .arg(format!("/proc/{}/exe", std::process::id()))
+            .arg("--exact")
+            .arg(format!("{}::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it", module_path!().split_once("::").map_or(module_path!(), |(_, m)| m)))
+            .args(["--nocapture", "--test-threads", "1"])
+            .env(VIEW_CHILD, d)
+            .env(VIEW_NS, own_ns())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut out = std::io::BufReader::new(child.stdout.take().unwrap());
+        let mut none = None;
+        let mut next = |want: &str| -> String {
+            loop {
+                let mut l = String::new();
+                assert_ne!(out.read_line(&mut l).unwrap(), 0, "the build side ended before `{want}`");
+                if l.starts_with("so-view: none") {
+                    none = Some(l.trim_end().to_string());
+                } else if l.starts_with(want) {
+                    return l.trim_end().to_string();
+                }
+            }
+        };
+        let view = next("view ");
+        fs::read(d.join("docs/test.md")).unwrap();
+        child.stdin.as_mut().unwrap().write_all(b"go\n").unwrap();
+        let reads = next("reads ").trim_start_matches("reads ").split(' ').map(String::from).collect();
+        assert!(child.wait().unwrap().success(), "the build side failed");
+        (none, view, reads)
+    }
 
     #[test]
     fn a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it() {
         // no spec clause: tooling (D-X.191): the products step runs in tools/so_view.py's view of the tree, so the
         // watcher it starts records an out-of-key open by a child of the build (which stops the store) and not one by
-        // a process outside (a test beside the build), and a write outside target/ fails there.
-        use std::io::{BufRead, Write};
-        use std::process::{Command, Stdio};
+        // a process outside (a test beside the build), and a write outside target/ fails there. When the view fails
+        // inside its new namespace (an overlay mount refused), the build runs in this process's own namespaces, where
+        // its watcher sees the read beside it, so it stores nothing.
+        use std::io::BufRead;
+        use std::os::unix::process::ExitStatusExt;
+        use std::process::Command;
         if let Some(root) = std::env::var_os(VIEW_CHILD) {
-            // The build's side, inside the view (this test binary run again by so_view.py).
+            // The build's side (this test binary run again by so_view.py).
             let root = PathBuf::from(root);
             let mut r = Reads::start_on(&root, &root, &root.join("target/watch")).unwrap();
             Command::new("sh").arg("-c").arg("cat docs/build.md >/dev/null").current_dir(&root).status().unwrap();
             let wrote = fs::write(root.join("docs/new.md"), "x").map_err(|e| e.raw_os_error());
+            let ns = if std::env::var(VIEW_NS).ok() == Some(own_ns()) { "own" } else { "new" };
             // On a line of its own: the harness has written `test <name> ... ` with no newline before it.
-            println!("\nview {} write {wrote:?}", std::env::var_os(VIEW_ENV).is_some());
+            println!("\nview {} write {wrote:?} ns {ns}", std::env::var_os(VIEW_ENV).is_some());
             std::io::stdin().lock().read_line(&mut String::new()).unwrap();
             println!("\nreads {}", r.so_far().unwrap().join(" "));
             return;
@@ -1232,46 +1289,33 @@ mod tests {
         assert_eq!(refusal(&format!("{base}2 1 0:9 / /srv/x/tree/target rw - tmpfs t rw\n")), "None");
         assert_eq!(refusal(&format!("{base}2 1 8:1 /srv/x /mnt/alias rw - ext4 /dev/sda rw\n")), "the tree is also reachable through the mount at /mnt/alias");
         assert_eq!(refusal(&format!("{base}2 1 0:9 / /srv/x/tree/sub rw - tmpfs t rw\n")), "/srv/x/tree/sub is a mount inside the tree");
-        let mut child = Command::new("python3")
-            .arg("-I")
-            .arg(d.join(VIEW_SCRIPT))
-            .arg(&d)
-            .arg("--")
-            // As the gate names it (`affected/run.rs`): this process's image, which the view itself may not open.
-            .arg(format!("/proc/{}/exe", std::process::id()))
-            .arg("--exact")
-            .arg(format!("{}::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it", module_path!().split_once("::").map_or(module_path!(), |(_, m)| m)))
-            .args(["--nocapture", "--test-threads", "1"])
-            .env(VIEW_CHILD, &d)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut out = std::io::BufReader::new(child.stdout.take().unwrap());
-        let mut next = |want: &str| -> String {
-            loop {
-                let mut l = String::new();
-                assert_ne!(out.read_line(&mut l).unwrap(), 0, "the build side ended before `{want}`");
-                if l.starts_with(want) || l.starts_with("so-view: none") {
-                    return l.trim_end().to_string();
-                }
-            }
-        };
-        let view = next("view ");
-        if let Some(why) = view.strip_prefix("so-view: none") {
-            let _ = child.wait();
-            println!("skipped: this host gives no unprivileged user namespace with an overlay{why}");
+        let (none, view, reads) = view_build(&d, Some("so-view-no-such-fs"));
+        assert!(none.as_deref().is_some_and(|l| l.starts_with("so-view: none (mount overlay: ")), "a view not made is named: {none:?}");
+        assert_eq!(view, "view false write Ok(()) ns own", "a view that fails after its namespace is made: the build runs in the real tree, in no new namespace");
+        assert!(outside_key(&reads, &Default::default()).contains(&"docs/test.md".to_string()), "its watcher sees the read beside it, so it stores nothing: {reads:?}");
+        fs::remove_file(d.join("docs/new.md")).unwrap();
+        let (none, view, reads) = view_build(&d, None);
+        if let Some(why) = none {
+            let _ = fs::remove_dir_all(&d);
+            // Only a missing capability skips: another failure here would stop every gate's store unseen.
+            let absent = ["unshare: ", "/proc/self/", "mount overlay: "].iter().any(|c| why.starts_with(&format!("so-view: none ({c}")));
+            assert!(absent, "no view for a reason other than a missing capability: {why}");
+            println!("skipped: this host gives no unprivileged user namespace with an overlay: {why}");
             return;
         }
-        assert_eq!(view, "view true write Err(Some(30))", "inside the view, and a write outside target/ fails with EROFS");
-        fs::read(d.join("docs/test.md")).unwrap();
-        child.stdin.as_mut().unwrap().write_all(b"go\n").unwrap();
-        let reads: Vec<String> = next("reads ").trim_start_matches("reads ").split(' ').map(String::from).collect();
-        assert!(child.wait().unwrap().success());
+        assert_eq!(view, "view true write Err(Some(30)) ns new", "inside the view, and a write outside target/ fails with EROFS");
         assert!(reads.contains(&"docs/build.md".to_string()), "the build's grandchild's open is seen: {reads:?}");
         assert!(!reads.contains(&"docs/test.md".to_string()), "an open beside the build is not: {reads:?}");
         assert_eq!(outside_key(&reads, &Default::default()), ["docs/build.md"], "so the build's open stops the store");
         assert!(!d.join("docs/new.md").exists());
+        // so_view.py waits for the command in the view and ends as it ended.
+        let ended = |script: &str| {
+            let o = Command::new("python3").arg("-I").arg(d.join(VIEW_SCRIPT)).arg(&d).args(["--", "/bin/sh", "-c", script]).output().unwrap();
+            assert!(!String::from_utf8_lossy(&o.stdout).contains("so-view: none"), "{}", String::from_utf8_lossy(&o.stdout));
+            o.status
+        };
+        assert_eq!(ended("exit 7").code(), Some(7), "a build that fails in the view fails the step");
+        assert_eq!(ended("kill -TERM $$").signal(), Some(15), "a build killed by a signal in the view ends the step by it");
         let _ = fs::remove_dir_all(&d);
     }
 
