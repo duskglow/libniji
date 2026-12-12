@@ -33,7 +33,7 @@ The pinned rustup toolchain (1.99.1) has 35 C objects, none a duplicate (`dups.p
    unchanged.
 3. One ELF symbol reader (`hottext::elf_symbols`), shared with `lowerable_sections`.
 
-## Results (code head dfe866736, keke)
+## Results (keke; final head eee99f98f only wraps lines of dfe866736 and reruns every job: gate4, plants2, counts2, web196d)
 
 - layout-rustc-196-web196c: the .dsc of dfe866736 built with dpkg-buildpackage -b in the rustc-web 1.96 root, rc 0,
   nine packages; libc/libm/libresolv each left 100 duplicate C objects out; libc.so.6's hot group holds its plan
