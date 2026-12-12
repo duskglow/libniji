@@ -3,7 +3,10 @@
 Branch `task/ebc-phase-attribute-4` (EBC-PHASE-ATTRIBUTE-3's branch plus handoff files; no code change). Head: see
 the hand-back. The chain's record: handoff/EBC-PHASE-ATTRIBUTE{,-2,-3}.md (do not redo).
 
-## Result: pure data placement (RULING NEEDED, flag #11563)
+## Result: pure data placement; ruling #11563: accepted, land
+Coordinator, 12-12T06:12Z: no cost from the attribute form; placement (a 280-byte zeroed tail instead of 224, which
+crosses memset's small path, and one more RELR word). Land; EBC-PHASE-ATTRIBUTE-3 is unheld on this hand-back. The
+follow-up below will be briefed once this lands.
 Exact per-instruction traces (ptrace single-step, handoff/LD-LOOKUP-RETHINK/kit sstep.c + attr.py + diff.py; ASLR
 off, environment LD_LIBRARY_PATH only) of the dynamic empty main, full-profile products, next 4cc39ea72 (base)
 against the branch (head): 117331 -> 117393 (+62), each side identical over 2 runs. (The test row reports 117760 ->
@@ -31,8 +34,10 @@ to 4 KiB of file, gain ~14..250 instructions on every dynamic start.
 - ebc-phase-attribute-4-trace2 (scratch builds of leg 3): the traces above. ebc-phase-attribute-4-trace: SUPERSEDED
   (LD_LIBRARY_PATH reached the tracer instead of the child).
 - ebc-phase-attribute-4-counts: the role's head rebuilt (full profile) against next 4cc39ea72: test row and trace,
-  per function (EBC-PHASE-ATTRIBUTE-4/counts.sh). Results: see the hand-back.
-- ebc-phase-attribute-4-gate: direct tier on the head.
+  per function (EBC-PHASE-ATTRIBUTE-4/counts.sh). ld.so and libc.so.6 byte-identical to leg 3's head build (same
+  sha256), so leg 3's static startup-pair rows (+0) and page-fault rows (equal) hold. Test row 117760 -> 117822;
+  trace 117375 -> 117437, the same per-function diff as above (ld.so +62, libc.so.6 2450 = 2450).
+- ebc-phase-attribute-4-gate: direct tier, green (docs only: 0 suites, static and policy checks).
 
 ## Next step
-The ruling on #11563. Land: nothing to change on the branch. Otherwise: the follow-up above first.
+Nothing on this branch: land EBC-PHASE-ATTRIBUTE-3 when the train passes. Then the follow-up above (its own story).
