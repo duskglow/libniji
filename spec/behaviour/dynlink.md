@@ -53,14 +53,16 @@ listed with `nm -D` (the public ABI). No source, disassembly or debugger was use
 
 The rows after `dlinfo` are the gaps probe (`tools/probe/dl/gaps/run.sh SCRATCH`, record `== gaps` and
 `== noload-pending`, ruling #5266, DL-DLOPEN-LOAD-2; same host and settings as above). It also settles
-that an `RTLD_NOLOAD` miss clears a pending dlerror text (`dlerror()` is NULL after a failed open then
-a NOLOAD miss), as a successful open and a NOLOAD hit do. libniji's dlopen uses these texts
+that `RTLD_NOLOAD` of a valid object that is not loaded clears a pending dlerror text (`dlerror()` is
+NULL after a failed open then such a NOLOAD miss), as a successful open and a NOLOAD hit do. libniji's dlopen uses these texts
 (`niji_ld::dlopen::Refusal`) and checks the header, then the loadable segments, then the dynamic
 section, in that order. libniji uses the misaligned-segment text for every malformed `PT_LOAD` layout
 its planner refuses (`map::MapError::BadSegments`), a choice the probe does not decide.
 
 Other calls: `dlopen("")` and `dlopen(NULL)` return a handle (the program); `RTLD_NOW|RTLD_LAZY`
-is accepted; `RTLD_NOLOAD` of an unloaded object returns NULL with **no** dlerror text; an object
+is accepted; `RTLD_NOLOAD` of a valid object that is not loaded returns NULL with **no** dlerror
+text, while a NOLOAD miss with a cause (a missing file, a directory, a file that is not ELF) sets
+the same text as without the flag (`tools/probe/dl/noload`, DLOPEN-NOLOAD-ERROR); an object
 with an undefined function opens with `RTLD_LAZY`, `dlsym` finds the function that would fail,
 and a later `RTLD_NOW` (also `RTLD_NOW|RTLD_NOLOAD`) open of the same object succeeds. After
 every error, a second `dlerror()` returns NULL. Opening an object twice returns the same handle;

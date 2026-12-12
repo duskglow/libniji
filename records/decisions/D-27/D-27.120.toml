@@ -1,0 +1,10 @@
+id = "D-27.120"
+section = "s26-29"
+spec = "§27"
+ann = "—"
+status = "active"
+story = "DLOPEN-NOLOAD-ERROR"
+date = "2026-12-12"
+body = '''
+**Under `RTLD_NOLOAD`, a miss with a cause keeps its dlerror text; only a valid file that is not loaded returns NULL with no text (DLOPEN-NOLOAD-ERROR).** The probe `tools/probe/dl/noload` (reference vs libniji, one host) decides the rule. With `RTLD_NOLOAD` the reference gives the same text as without the flag for a missing file (rows N1, N2, N5, N8, N10, N12), a file that is not ELF (N6) and a directory (N7). A valid object that is not loaded returns NULL with no text and clears a pending one (N3, N4): that is the answer to "is it loaded?", not a failure. `LM_ID_NEWLM` with `RTLD_NOLOAD` gives no text (N11). Before this change libniji gave no text for every `RTLD_NOLOAD` miss, so a program printing `dlerror()` after a failed open got a null pointer. The loader's `candidate` now runs the header and dynamic-section checks under `RTLD_NOLOAD` too and returns `Found::NotLoaded` only for a file that passes them; every other miss takes the normal refusal text. The same probe found no silent failure in `dlsym`, `dlvsym`, `dlinfo` or `dladdr` (S1-S5, I1, A1, A2); `dladdr` sets no text and leaves a pending one, as dladdr(3) documents. Tests: checks 220-222 of `s27_1_c_1_dlopen_loads_and_refuses_with_texts` (missing file, directory, non-ELF file under `RTLD_NOLOAD`), and check 22 (a valid file not loaded: NULL, no text). Plants: `handoff/DLOPEN-NOLOAD-ERROR-plants.txt` (the missing-file text dropped; the checks skipped under `RTLD_NOLOAD`).
+'''
