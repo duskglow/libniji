@@ -684,7 +684,8 @@ impl<E: Env> Backing for Live<'_, E> {
                 if whence == Whence::Cur {
                     // Only the engine giving back read-ahead (in bytes) seeks from here: a
                     // caller's relative seek is made absolute first (`seek`).
-                    g.rd = g.rd.checked_add_signed(isize::try_from(offset).map_err(|_| Errno::EINVAL)?).ok_or(Errno::EINVAL)?;
+                    let by = isize::try_from(offset).map_err(|_| Errno::EINVAL)?;
+                    g.rd = g.rd.checked_add_signed(by).ok_or(Errno::EINVAL)?;
                     return u64::try_from(g.rd).map_err(|_| Errno::EOVERFLOW);
                 }
                 let base = if whence == Whence::End { g.len / unit } else { 0 };
