@@ -1,6 +1,6 @@
 # LANGINFO-TYPED-KEY: handoff
 
-Branch `task/langinfo-typed-key-2` (continues `task/langinfo-typed-key`), head: see the report (`handoff/reports/LANGINFO-TYPED-KEY-2.json`).
+Branch `task/langinfo-typed-key-3` (continues `task/langinfo-typed-key-2` and `task/langinfo-typed-key`), head: see the report (`handoff/reports/LANGINFO-TYPED-KEY-3.json`).
 
 ## What changed
 
@@ -19,7 +19,7 @@ Routes closed (each has a `compile_fail` example in `locale/key.rs`):
 | `Locale::data(cat)` -> `Category::item`/`word`/`string` | `pub(super)` in `file.rs` (the locale module) |
 | `LocaleView::entry(number, index)`, `Answers::get(number, index)` | take a `Key` |
 | `TimeNames::item(i)` | private (the named accessors remain) |
-| `lctime::Time::string(usize)`, `month(base, m)`, `format(usize, ..)` | take keys; `lctime::ABDAY`.. are `Key`s / `[Key; N]` re-exported from `locale::key` |
+| `lctime::Time::string(usize)`, `month(base, m)`, `format(usize, ..)` | take keys; `lctime::ABDAY`.. are `TimeKey`s / `[TimeKey; N]` re-exported from `locale::key` (fourth session) |
 
 Callers changed: boundary `nl_langinfo` (table path, decode path, slow path: the name item is `Key::locale_name`),
 `localeconv`'s `lconv_words` (key list, `key::LCONV_CHARS`), `rpmatch` (`key::YESEXPR`/`NOEXPR`);
@@ -36,14 +36,14 @@ memo-sites rows for `monetary.rs` and `lctime.rs` now name `langinfo`/`langinfo_
 - `Category::bytes()` (the whole mapped file) stays public: legacy and intl use its address for identity and
   hashing. Reading items from it means re-parsing the file by hand; narrowing it to an address accessor is a small
   follow-up if wanted.
-- `Key::nl_item` accepts any `i32`: it is the C entry, so a caller can still name any item by number. memo-sites
-  keeps listing `.langinfo(` / `.langinfo_string(` calls outside the locale module.
+- `Key::nl_item` accepts any `i32`: it is the C entry, the one numbered route left (D-7.26 names it). Its guard is
+  memo-sites: `.langinfo(` / `.langinfo_string(` calls outside the locale module need a listed row. A cheap
+  further backstop (review note 1, not done): memo-sites also matching `nl_item(` outside crates/boundary/src/locale.rs.
 - `compile_fail` doctests run in `cargo test --doc` (the workspace test / CI train); the plants run them directly.
 
-Also changed: the localedef crate (`niji-locale`) gets `items::Items`, a reader of a compiled category file by item
-number over `Category::bytes()`, for its tests that compare its output with the reference item by item
-(`tests/reference.rs`, `tests/prog.rs`; call sites unchanged: rustc takes the trait method when the inherent one is
-not accessible). An independent oracle of the file format; the library route stays closed.
+Also changed: the localedef crate's tests read compiled category files by item number through a support module,
+`crates/locale/tests/items/mod.rs` (`prog.rs` and `reference.rs` include it; test code, not library API: fourth
+session).
 
 
 Second session: `Locale::langinfo_in(cat, key)` / `langinfo_string_in(cat, key)`: a read in a category the caller
@@ -88,10 +88,38 @@ localtime_r_utc, mktime_new_york, gmtime_r; their user-mode totals differ by und
 equal. Remaining worse row: strftime_c +2.0, the run-time category check of `Time::string` (out of line, one
 `D_T_FMT` read per `%c`).
 
+Fourth session (LANGINFO-TYPED-KEY-3, review CR-LANGINFO-TYPED-KEY-2-R1): (1) blocking: niji-locale's public
+`items::Items` moved to `crates/locale/tests/items/mod.rs`. niji-locale's crate doc has two `compile_fail` examples
+written from a dependent's position (`use niji_locale::items::Items`, E0432; `Category::item`, E0624) and one
+positive example. D-7.26 names `Key::nl_item` and its guard. (2) strftime_c +2.0: the cause was
+`langinfo_in`'s run-time category check. The `LC_TIME` keys are now `key::TimeKey(usize)` (category in the type,
+made only in key.rs, `From<TimeKey> for Key`), and `langinfo_in` / `langinfo_string_in` take a `TimeKey` and read
+`Cat::Time` with no check. Another category's key does not compile there (compile_fail E0308; E0423 for making a
+TimeKey outside). `Key::is_in` is gone, and so is plant `in-category-unguarded`. Test
+`one_category_reads_take_only_their_keys` became `time_keys_read_their_items` (every named LC_TIME key against
+its keyed read, plus two ABI `nl_item` anchors). lctime re-exports the key names unchanged (review note 4:
+`AM_STR`, `PM_STR`, `ERA_NUM_ENTRIES`, `TIME_CODESET`). Plants: `handoff/LANGINFO-TYPED-KEY-3-plants.txt`, 5/5
+caught. The inherited three (item-public, file-item-public, key-field-public) cover code this leg did not change.
+Jobs proving 0b495a6bb (later commits: handoff and report only): `langinfo-typed-key-3-gate`, `-plants`, `-counts`, `-precheck`.
+
+Counts (job `langinfo-typed-key-3-counts`, shiki role sh4): release products staged with `cargo xtask bench --stage
+--only cbench_time,cbench_locale`. The head is 0b495a6bb; the merge-base tree 6aa4a10f6 is LANGINFO-TYPED-KEY-2's staged
+`base`. Method: perf stat instructions:u with ASLR off, 3 runs per row; (total minus the empty-row run, 46150) / 7M calls.
+
+| row | base 6aa4a10f6 | head | change |
+|---|---|---|---|
+| strftime_c | 1073.0 | 1073.0 | 0 (was +2.0) |
+| strptime_iso | 1275.0 | 1260.0 | -15.0 (-1.2%) |
+| strftime_iso | 742.0 | 742.0 | 0 |
+
+Spread of the same binary across its 3 runs: at most 35 (strftime_c) and 133 (strptime_iso) instructions per
+whole run of about 7.5e9, i.e. under 0.00002 per call. The +2.0 was real, and the typed key removed it.
+
+Review notes not done (not blocking; scope was blocking items only): note 1 (memo-sites `nl_item(` backstop), note
+3 (`langinfo` returns `Bytes(&[])` for a key with no category but `Bytes(b"\0")` for an unknown index), and note 5
+(no compile_fail yet for `TimeNames::item(i)` / `Answers::get(number, index)`).
+
 ## Next step
 
-1. Land if the gate and plants are green (strptime_iso better than the base; strftime_c +2.0 open, below).
-2. strftime_c +2.0 (follow-up): fold the category check into the index bound in `Locale::langinfo_string_in`
-   (index = key bits minus the category's `number << 16`, so a key of another category falls past the table and
-   reads as no item), keeping `one_category_reads_take_only_their_keys` and retargeting plant
-   `in-category-unguarded`; measure with ucount.sh on strftime_c.
+1. Land if the gate and plants are green.
+2. Optional follow-ups: review notes 1, 3 and 5 above (each small).
