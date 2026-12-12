@@ -1,0 +1,4 @@
+# AIO-SUSPEND-SIGNAL-4 plants (D-11.13). aio_products' SA_RESTART suspend case now has a 30 s timeout;
+# it must still tell a wait the handler ended (-1 EINTR, as the reference) from one restarted after the
+# handler (-1 EAGAIN after the timeout).
+timed-restart | crates/boundary/src/aio.rs | lit:Err(Errno::ETIMEDOUT) => Err(Errno::EAGAIN), ==> Err(Errno::ETIMEDOUT) => Err(Errno::EAGAIN), Err(Errno::EINTR) => Ok(false), | cargo xtask affected --only niji::aio_products --run | msg:1, 30 s\), SIGUSR1 handler with SA_RESTART after 100 ms: -1 errno=EAGAIN
