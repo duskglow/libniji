@@ -1,0 +1,13 @@
+generic-text-restored | crates/boundary/src/ld/dlopen.rs | lit:Found::TooLong => *out = [name, b": ", dl::NAME_TOO_LONG], ==> Found::TooLong => *out = [name, b": ", dl::FILE_MISSING], | cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts | msg:check 13
+too-long-not-kept | crates/boundary/src/ld/dlopen.rs | lit:        return Some(Found::TooLong); ==>         return None; | cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts | msg:check 13
+path-cause-dropped | crates/ld/src/dlopen.rs | lit:niji_kernel::path::PATH_MAX) || (too_long && !other) ==> niji_kernel::path::PATH_MAX) || false | cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts | msg:check 13
+whole-path-too-long | crates/ld/src/dlopen.rs | lit:name.len() >= niji_kernel::path::PATH_MAX) ==> name.len() >= usize::MAX) | cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts | msg:check 14
+bare-name-rule-dropped | crates/ld/src/dlopen.rs | lit:name.len() > niji_kernel::path::NAME_MAX || ==> false || | cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts | msg:check 15
+mixed-search-too-long | crates/ld/src/dlopen.rs | lit:NAME_MAX || (too_long && !other) ==> NAME_MAX || too_long | cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts | msg:check 16
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# generic-text-restored: CAUGHT, caught by dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts
+# too-long-not-kept: CAUGHT, caught by dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts
+# path-cause-dropped: CAUGHT, caught by dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts
+# whole-path-too-long: CAUGHT, caught by dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts
+# bare-name-rule-dropped: CAUGHT, caught by dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts
+# mixed-search-too-long: CAUGHT, caught by dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts

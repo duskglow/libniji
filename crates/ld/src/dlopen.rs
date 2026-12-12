@@ -91,6 +91,10 @@ pub fn mode(m: i32) -> Result<Mode, ModeError> {
 /// The text of a name that names no loadable file (also an existing file of another machine).
 pub const FILE_MISSING: &[u8] = b"cannot open shared object file: No such file or directory";
 
+/// The text of a name missed because it is too long ([`miss_too_long`]; probe
+/// tools/probe/dl/nametoolong).
+pub const NAME_TOO_LONG: &[u8] = b"cannot open shared object file: File name too long";
+
 /// Why a candidate file is not loaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -364,4 +368,18 @@ pub fn reopen(opens: u32) -> (u32, bool) {
 /// any search (P-2), never against their file names.
 pub fn bare(name: &[u8]) -> bool {
     !name.contains(&b'/')
+}
+
+/// Whether the miss of `name` (no candidate loaded) is reported with [`NAME_TOO_LONG`] (D-27.119):
+/// `too_long` and `other` say whether some candidate's open failed with `ENAMETOOLONG` and with
+/// any other cause. Too long: a bare name past `NAME_MAX` (every candidate ends in it, so a
+/// candidate's other failure is a missing directory); a path given whole, with no `$` to expand,
+/// of `PATH_MAX` bytes or more (refused before any open); otherwise only when every open was
+/// refused as too long (a search that also met a missing candidate reports the miss).
+pub fn miss_too_long(name: &[u8], too_long: bool, other: bool) -> bool {
+    if bare(name) {
+        name.len() > niji_kernel::path::NAME_MAX || (too_long && !other)
+    } else {
+        (!name.contains(&b'$') && name.len() >= niji_kernel::path::PATH_MAX) || (too_long && !other)
+    }
 }

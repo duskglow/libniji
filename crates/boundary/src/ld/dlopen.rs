@@ -2302,6 +2302,10 @@ struct Fail;
 enum Found {
     /// Not found (or, under `RTLD_NOLOAD`, not loaded).
     Missing,
+    /// From [`find`]: not found, reported as too long because the name or path exceeds the limits
+    /// ([`dl::miss_too_long`], D-27.119). From [`candidate`]: this candidate's open was refused as
+    /// too long, so [`find`] passes it over and keeps searching.
+    TooLong,
     /// An object already in the loader (or earlier in this attempt).
     Loaded(usize),
     /// A new object, now at index `k` of the attempt.
@@ -2435,6 +2439,11 @@ fn look_up_origin(l: &mut Loader) {
 fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, searched: bool, noload: bool, page: u64) -> Option<Found> {
     let cpath = path.as_ptr().expose_provenance();
     let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(cpath), i64::from(O_RDONLY | O_CLOEXEC), 0);
+    // A name the kernel refuses as too long: passed over like any unopened candidate, with its
+    // cause kept for the text ([`find`]).
+    if fd.checked_neg() == Some(i64::from(niji_kernel::Errno::ENAMETOOLONG.get())) {
+        return Some(Found::TooLong);
+    }
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0)?;
     let close = || {
         let _ = crate::ffi_sys::niji_sys_close(fd);
@@ -2591,16 +2600,28 @@ fn find(l: &mut Loader, name: &'static [u8], chain: &[Scope<'_>], env: &Env, k: 
     }
     let ctx = env.ctx();
     let mut out = Found::Missing;
-    search::search::<Native>(name, chain, &ctx, &mut |p: &mut PathBuf| {
+    // Which causes the candidates' opens failed with, for the miss's text (`dl::miss_too_long`).
+    let (mut too_long, mut other) = (false, false);
+    let found = search::search::<Native>(name, chain, &ctx, &mut |p: &mut PathBuf| {
         let Some(c) = p.c_str() else { return false };
         match candidate(l, c, name, k, bare, noload, page) {
+            Some(Found::TooLong) => {
+                too_long = true;
+                false
+            }
             Some(f) => {
                 out = f;
                 true
             }
-            None => false,
+            None => {
+                other = true;
+                false
+            }
         }
     });
+    if !found && dl::miss_too_long(name, too_long, other) {
+        return Found::TooLong;
+    }
     out
 }
 
@@ -3175,6 +3196,7 @@ fn owner_unload(l: &mut Loader) -> usize {
 fn found_text<'a>(l: &'a Loader, name: &'a [u8], f: Found, out: &'a mut [&'a [u8]; 3]) -> &'a [&'a [u8]] {
     match f {
         Found::Missing => *out = [name, b": ", dl::FILE_MISSING],
+        Found::TooLong => *out = [name, b": ", dl::NAME_TOO_LONG],
         Found::Refused(r, span) => {
             let p = l.path_span(span).unwrap_or(name);
             *out = [p, b": ", r.text()];
@@ -3211,7 +3233,8 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
             reopen(l, i, m);
             return Ok((l.node_addr(i), Ctors::none()));
         }
-        Found::Missing if m.noload => return Ok((0, Ctors::none())),
+        // A miss under RTLD_NOLOAD sets no text, whatever the cause.
+        Found::Missing | Found::TooLong if m.noload => return Ok((0, Ctors::none())),
         Found::New(_) => k += 1,
         f => {
             let t = fail_text(l, given, f, who);
