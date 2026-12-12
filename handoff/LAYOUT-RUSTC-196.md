@@ -2,6 +2,28 @@
 
 Branch `task/layout-rustc-196` (head: see the report json). Role keke:~/w/n3.
 
+## Leg 2 (LAYOUT-RUSTC-196-2, branch `task/layout-rustc-196-2`, role keke:~/w/n1): review CR-LAYOUT-RUSTC-196-R1
+
+Both blocking items fixed; nothing else changed (scope: the two blocking items).
+
+1. D-X.251 (new record, amends D-X.186) states the rule: a toolchain C object without start-up code leaves only when
+   every name it defines also has a non-C definition; a partial duplicate stays; a dropped duplicate's references do
+   not count toward needing a start-up object; plus the pre-link plan-definition check (libc.so.6 only).
+   D-X.186 no longer says "only such members go" and points at D-X.251.
+2. `builtins_c_constructor_no_member_needs_leaves_the_archive` gains `partial.c.o` (duplicates `part_dup`, alone
+   defines `part_own`): it stays and `part_own` stays defined. `dup.c.o` now is the only member referring to
+   x86.c.o's `__cpu_model`, which covers `symbols.retain`. Plants (handoff/LAYOUT-RUSTC-196-2-plants.txt):
+   `all` -> `any` and the retain removed, 2 of 2 caught (layout-rustc-196-2-plants).
+3. Jobs on 24e683c0f: layout-rustc-196-2-gate (direct tier), layout-rustc-196-2-plants, layout-rustc-196-2-web196
+   (the .dsc built in the rustc-web 1.96 root; script ~/work/LAYOUT-RUSTC-196-2/web196.sh, root reused from
+   /dev/shm/claude/LAYOUT-RUSTC-196/web/root). Results: see the report json.
+
+Review notes not done (non-blocking, left for a later story): the "each of its N functions" log wording; nm -P
+text in drop_unneeded_builtins_c beside the new in-process reader (nm now runs over each archive whenever the
+toolchain has C objects); elf_symbols allocates every symbol name and archive_definitions parses section headers
+twice; the pre-link check accepts any `.text.sorted.*` section; Def/plan_definition_errors/archive_definitions
+could be pub(super); Sym's kind/vis docs list only the tested values.
+
 ## Cause (reproduced)
 
 The rustc-web 1.96 root was made the snapshot's way (mmdebstrap --mode=unshare, trixie, rustc-web/cargo-web

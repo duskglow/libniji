@@ -2,3 +2,6 @@
 # Run: cargo xtask plants handoff/LAYOUT-RUSTC-196-2-plants.txt --dir <new-directory>
 lrc2-partial-duplicate-dropped | xtask/src/so/nonshared.rs | lit:def.iter().all(|s| elsewhere.contains(s)) ==> def.iter().any(|s| elsewhere.contains(s)) | cargo test -p xtask --bin xtask builtins_c_constructor | msg:a C object duplicating only some of its names stays
 lrc2-dropped-references-count | xtask/src/so/nonshared.rs | lit:symbols.retain(|m, _| !duplicates.contains(m)); ==> symbols.retain(|_, _| true); | cargo test -p xtask --bin xtask builtins_c_constructor | msg:a dropped duplicate's references need nothing
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# lrc2-partial-duplicate-dropped: CAUGHT, caught by xtask so::tests::builtins_c_constructor_no_member_needs_leaves_the_archive
+# lrc2-dropped-references-count: CAUGHT, caught by xtask so::tests::builtins_c_constructor_no_member_needs_leaves_the_archive
