@@ -345,7 +345,7 @@ fn call_dir() -> PathBuf {
     PathBuf::from(format!("/tmp/n{:010}-{n:04}", std::process::id()))
 }
 
-/// No spec clause (the harness's `fault_count`). A run with a major fault is dropped, not counted, however low it
+/// no spec clause (the harness's `fault_count`). A run with a major fault is dropped, not counted, however low it
 /// reads, and the series fails only when [`RUNS`] extra runs leave fewer than [`RUNS`] clean ones. The series pins
 /// every file range its warm-up mapped, so a reference run stays exact when the page cache drops its files' pages
 /// before every run (posix_fadvise DONTNEED, which drops the clean cached pages of a file nobody maps or locks).
