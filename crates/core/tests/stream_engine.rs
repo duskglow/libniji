@@ -16,6 +16,8 @@ struct Mem {
     seekable: bool,
     max_write: Option<usize>,
     fail_read: Option<Errno>,
+    /// A read of nothing is not end of input (a growing memory buffer, D-12.14).
+    grows: bool,
 }
 
 impl Mem {
@@ -63,6 +65,9 @@ impl Backing for Mem {
         }
         self.pos = p as usize;
         Ok(p as u64)
+    }
+    fn ends_input(&self) -> bool {
+        !self.grows
     }
 }
 
@@ -146,6 +151,16 @@ fn reading_getc_ungetc_eof() {
     s.ungetc(&mut b, &mut m, b'!').unwrap();
     assert!(!s.eof, "ungetc clears end of file");
     assert_eq!(s.getc(&mut b, &mut m), Ok(Some(b'!')));
+    // Through a fill (1 byte) and a direct read (10 bytes) alike: a failed read sets the error
+    // indicator only; a read of nothing sets end of file only where the backing ends input.
+    for n in [1usize, 10] {
+        for (grows, fail, eof) in [(false, None, true), (true, None, false), (false, Some(Errno::EIO), false)] {
+            let (mut b, mut m) = (buffer(4), Mem { grows, fail_read: fail, ..Mem::default() });
+            let mut s = State::new(true, false, false, Policy::Full);
+            let t = s.read(&mut b, &mut m, &mut out[..n]);
+            assert_eq!((t.done, t.error, s.err, s.eof), (0, fail, fail.is_some(), eof), "n={n} grows={grows}");
+        }
+    }
 }
 
 #[test]

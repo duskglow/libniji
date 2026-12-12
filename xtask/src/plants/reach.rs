@@ -3,222 +3,19 @@
 //!
 //! The target's file and every module it declares (`mod x;`, with `#[path]`) are lexed (comments blanked; string,
 //! char and raw literals kept whole, so a brace inside one counts for nothing). Their module-level free functions are
-//! split out; everything else (constants, statics, impls, traits, macros, `use ... as` renames) is "item text", always
+//! split out ([`crate::rustitems::split`]); everything else (constants, statics, impls, traits, macros, `use ... as` renames) is "item text", always
 //! reached. The selected tests are reached, and every free function whose name occurs as an identifier in reached
 //! text joins them, until nothing more joins: the tests read the products when reached text names them
 //! ([`crate::affected::names_products`], the rule today's whole-target judgment uses). Anything the walk cannot be
 //! sure of is an `Err` with the reason, and the caller keeps the whole-target verdict (a full product build).
 
 use crate::affected::names_products;
-use crate::rustlex::{close_of, lex, Kind, Tok};
+use crate::rustitems::{split, Func, Items};
 use std::collections::BTreeSet;
 use std::path::Path;
 
 /// A file of the tree by its path relative to the root (`/`-separated); `None`: absent or unreadable.
 pub type Reader<'a> = &'a dyn Fn(&str) -> Option<String>;
-
-/// A module-level free function of one file.
-#[derive(Debug)]
-struct Func {
-    name: String,
-    /// `#[test]` directly on it.
-    test: bool,
-    /// Its text names the products.
-    products: bool,
-    /// The identifiers of its text (attributes, signature and body).
-    idents: BTreeSet<String>,
-}
-
-/// One file's split ([`split`]).
-#[derive(Debug, Default)]
-struct Items {
-    funcs: Vec<Func>,
-    /// The item text (everything outside the free functions, `mod x;` declarations and `use` items without a rename):
-    /// whether it names the products, and its identifiers.
-    item_products: bool,
-    item_idents: BTreeSet<String>,
-    /// `mod x;` declarations: the name and its `#[path]` value.
-    decls: Vec<(String, Option<String>)>,
-    /// Every module name the file declares, inline or not (libtest's path of a test holds some of them).
-    mod_names: Vec<String>,
-}
-
-/// An attribute's verdict: `#[test]`, another attribute that may make a test (its path's last segment holds `test`,
-/// such as `tokio::test` or `rstest`, or a `cfg_attr` naming one), a `#[path = "..."]` value, or anything else.
-#[derive(Debug, PartialEq, Eq)]
-enum Attr {
-    Test,
-    TestLike,
-    Path(String),
-    Other,
-}
-
-fn attr_of(src: &str, toks: &[Tok]) -> Attr {
-    let text = |t: &Tok| &src[t.start..t.end];
-    let path: Vec<&str> = toks.iter().take_while(|t| t.kind == Kind::Ident || t.kind == Kind::Punct(b':')).filter(|t| t.kind == Kind::Ident).map(text).collect();
-    match path.as_slice() {
-        ["test"] if toks.len() == 1 => return Attr::Test,
-        ["path"] => {
-            if let [_, eq, lit] = toks {
-                let v = text(lit);
-                if eq.kind == Kind::Punct(b'=') && lit.kind == Kind::Lit && v.len() >= 2 && v.starts_with('"') && v.ends_with('"') && !v.contains('\\') {
-                    return Attr::Path(v[1..v.len() - 1].to_string());
-                }
-            }
-            return Attr::TestLike;
-        }
-        _ => {}
-    }
-    // A `cfg_attr` naming a test attribute may add one (`cfg_attr(unix, test)`); one whose condition is `test` is unsure too.
-    let testish = |s: &str| s.contains("test");
-    if path.last().is_some_and(|s| testish(s)) || (path == ["cfg_attr"] && toks.iter().any(|t| t.kind == Kind::Ident && testish(text(t)))) {
-        return Attr::TestLike;
-    }
-    Attr::Other
-}
-
-/// Splits one file into its module-level free functions and its item text. `Err`: what the split cannot be sure of.
-fn split(name: &str, src: &str) -> Result<Items, String> {
-    let (blank, toks) = lex(src).ok_or_else(|| format!("{name}: cannot lex it (an unterminated comment or literal)"))?;
-    let text = |t: &Tok| &blank[t.start..t.end];
-    let is = |k: usize, s: &str| toks.get(k).is_some_and(|t| t.kind == Kind::Ident && text(t) == s);
-    let punct = |k: usize, c: u8| toks.get(k).is_some_and(|t| t.kind == Kind::Punct(c));
-    // Every attribute in the file that is or may be a test's: each must end up as the `#[test]` of a free function.
-    let mut testish = 0usize;
-    for k in 0..toks.len() {
-        if is(k, "include") && punct(k + 1, b'!') {
-            return Err(format!("{name}: `include!` pulls in code the walk does not read"));
-        }
-        if punct(k, b'#') && (punct(k + 1, b'[') || (punct(k + 1, b'!') && punct(k + 2, b'['))) {
-            let open = if punct(k + 1, b'[') { k + 1 } else { k + 2 };
-            let end = close_of(&toks, open).ok_or_else(|| format!("{name}: an attribute is not closed"))?;
-            if matches!(attr_of(&blank, &toks[open + 1..end - 1]), Attr::Test | Attr::TestLike) {
-                testish += 1;
-            }
-        }
-    }
-    let mut items = Items::default();
-    let mut outside: Vec<(usize, usize)> = Vec::new();
-    // Each open brace: whether it is a `mod` block's (module level is inside those only).
-    let mut stack: Vec<bool> = Vec::new();
-    let mut attrs: Vec<Attr> = Vec::new();
-    let mut attrs_from = 0usize;
-    let mut k = 0usize;
-    let mut tests = 0usize;
-    const KEEP_ATTRS: &[&str] = &["pub", "crate", "self", "super", "in", "const", "async", "extern"];
-    while k < toks.len() {
-        let t = toks[k];
-        let module_level = stack.iter().all(|m| *m);
-        if punct(k, b'#') && (punct(k + 1, b'[') || (punct(k + 1, b'!') && punct(k + 2, b'['))) {
-            let inner = punct(k + 1, b'!');
-            let open = if inner { k + 2 } else { k + 1 };
-            let end = close_of(&toks, open).ok_or_else(|| format!("{name}: an attribute is not closed"))?;
-            if !inner && module_level {
-                if attrs.is_empty() {
-                    attrs_from = t.start;
-                }
-                attrs.push(attr_of(&blank, &toks[open + 1..end - 1]));
-            }
-            k = end;
-            continue;
-        }
-        if module_level && t.kind == Kind::Ident && text(&t) == "fn" && toks.get(k + 1).is_some_and(|n| n.kind == Kind::Ident) {
-            let fname = text(&toks[k + 1]).to_string();
-            let mut j = k + 2;
-            let body = loop {
-                match toks.get(j).map(|t| t.kind) {
-                    None => return Err(format!("{name}: fn {fname} has no body")),
-                    Some(Kind::Punct(b'{')) => break j,
-                    Some(Kind::Punct(b';')) => return Err(format!("{name}: fn {fname} has no body")),
-                    Some(Kind::Punct(b'(' | b'[')) => j = close_of(&toks, j).ok_or_else(|| format!("{name}: fn {fname}: unbalanced"))?,
-                    Some(_) => j += 1,
-                }
-            };
-            let end = close_of(&toks, body).ok_or_else(|| format!("{name}: fn {fname}: unbalanced"))?;
-            let from = if attrs.is_empty() { t.start } else { attrs_from };
-            let to = toks[end - 1].end;
-            let test = attrs.contains(&Attr::Test);
-            tests += usize::from(test);
-            let idents = toks[k..end].iter().filter(|t| t.kind == Kind::Ident).map(|t| text(t).to_string()).collect();
-            items.funcs.push(Func { name: fname, test, products: names_products(&blank[from..to]), idents });
-            outside.push((from, to));
-            attrs.clear();
-            k = end;
-            continue;
-        }
-        if module_level && t.kind == Kind::Ident && text(&t) == "mod" && toks.get(k + 1).is_some_and(|n| n.kind == Kind::Ident) {
-            let mname = text(&toks[k + 1]).to_string();
-            items.mod_names.push(mname.clone());
-            if punct(k + 2, b';') {
-                let path = attrs.iter().find_map(|a| if let Attr::Path(p) = a { Some(p.clone()) } else { None });
-                if stack.iter().any(|m| *m) {
-                    return Err(format!("{name}: mod {mname}; is declared inside an inline module"));
-                }
-                items.decls.push((mname, path));
-                outside.push((if attrs.is_empty() { t.start } else { attrs_from }, toks[k + 2].end));
-                attrs.clear();
-                k += 3;
-                continue;
-            }
-            if punct(k + 2, b'{') {
-                attrs.clear();
-                stack.push(true);
-                k += 3;
-                continue;
-            }
-        }
-        if module_level && t.kind == Kind::Ident && text(&t) == "use" {
-            let mut j = k + 1;
-            while j < toks.len() && !punct(j, b';') {
-                j = if punct(j, b'{') { close_of(&toks, j).ok_or_else(|| format!("{name}: a use item is not closed"))? } else { j + 1 };
-            }
-            if j >= toks.len() {
-                return Err(format!("{name}: a use item has no `;`"));
-            }
-            // A rename (`use a::b as c;`) makes another name reach `b`: kept as item text.
-            if !(k..j).any(|x| is(x, "as")) {
-                outside.push((t.start, toks[j].end));
-            }
-            attrs.clear();
-            k = j + 1;
-            continue;
-        }
-        if !(t.kind == Kind::Lit || punct(k, b'(') || punct(k, b')') || (t.kind == Kind::Ident && KEEP_ATTRS.contains(&text(&t)))) {
-            if attrs.contains(&Attr::Test) {
-                return Err(format!("{name}: a test attribute is not on a module-level fn"));
-            }
-            attrs.clear();
-        }
-        match t.kind {
-            Kind::Punct(b'{') => stack.push(false),
-            Kind::Punct(b'}') => {
-                stack.pop().ok_or_else(|| format!("{name}: unbalanced braces"))?;
-            }
-            _ => {}
-        }
-        k += 1;
-    }
-    if !stack.is_empty() {
-        return Err(format!("{name}: unbalanced braces"));
-    }
-    if tests != testish {
-        return Err(format!("{name}: a test-making attribute other than the plain test one on a module-level fn"));
-    }
-    // The item text: what lies outside the functions and the dropped items.
-    outside.sort_unstable();
-    let mut at = 0usize;
-    let mut item = String::new();
-    for &(from, to) in &outside {
-        item.push_str(&blank[at..from.max(at)]);
-        item.push('\n');
-        at = at.max(to);
-    }
-    item.push_str(&blank[at..]);
-    items.item_products = names_products(&item);
-    let in_item = |s: usize| !outside.iter().any(|&(f, t)| s >= f && s < t);
-    items.item_idents = toks.iter().filter(|t| t.kind == Kind::Ident && in_item(t.start)).map(|t| text(t).to_string()).collect();
-    Ok(items)
-}
 
 /// `dir/rel` with `.` and `..` resolved, `/`-separated; `None` when it leaves the root or `rel` is absolute.
 fn joined(dir: &str, rel: &str) -> Option<String> {
@@ -242,6 +39,15 @@ fn parent(file: &str) -> &str {
     file.rsplit_once('/').map_or("", |(d, _)| d)
 }
 
+/// [`split`], or `Err` when the file holds a test the split cannot name: the walk must see every test.
+fn split_every_test(file: &str, src: &str) -> Result<Items, String> {
+    let items = split(file, src)?;
+    if items.unread_tests > 0 {
+        return Err(format!("{file}: a test-making attribute other than the plain test one on a module-level fn"));
+    }
+    Ok(items)
+}
+
 /// Whether the selected tests of test target `name` of the package in `crate_dir` (relative to the root) may read
 /// the products: `Ok(Some(where))` they may (`where` names the reached text that names them), `Ok(None)` they cannot,
 /// `Err(why)` unsure. `support`: the `tests/` support directories the target names (their `.c` and `.h` files are
@@ -259,7 +65,7 @@ pub fn selected_tests_read(root: &Path, read: Reader, crate_dir: &str, name: &st
             continue;
         }
         let src = read(&file).ok_or_else(|| format!("{file}: not a file (a directory target, or a module not found)"))?;
-        let items = split(&file, &src)?;
+        let items = split_every_test(&file, &src)?;
         let dir = parent(&file);
         let stem = file.rsplit('/').next().unwrap_or(&file).trim_end_matches(".rs");
         for (m, path) in &items.decls {
@@ -302,7 +108,7 @@ pub fn selected_tests_read(root: &Path, read: Reader, crate_dir: &str, name: &st
     let mut found: Option<String> = None;
     for (file, i) in &files {
         idents.extend(i.item_idents.iter().cloned());
-        if i.item_products && found.is_none() {
+        if found.is_none() && names_products(&i.item) {
             found = Some(format!("item text of {file}"));
         }
     }
@@ -315,7 +121,7 @@ pub fn selected_tests_read(root: &Path, read: Reader, crate_dir: &str, name: &st
                     reached[fi][k] = true;
                     changed = true;
                     idents.extend(f.idents.iter().cloned());
-                    if f.products && found.is_none() {
+                    if found.is_none() && names_products(&items.blank[f.from..f.to]) {
                         found = Some(format!("fn {} in {file}", f.name));
                     }
                 }

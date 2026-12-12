@@ -1,0 +1,19 @@
+{
+  "task": "GATE-PASS2-PRODUCTS-ONLY",
+  "result": "156 products-table tests of s10_math_symbols named *_products_table and left out of the gate's second pass by a name term; static check products-table holds name to body both ways; D-X.161 amended (MALLOC_PERTURB_), D-X.259 added; 6/6 plants caught",
+  "branch": "task/gate-pass2-products-only",
+  "head": "f8972cfcc",
+  "jobs": [{"host": "keke", "label": "gate-pass2-products-only-gate"}, {"host": "keke", "label": "gate-pass2-products-only-plants"}],
+  "rulings": [],
+  "informational": [
+    "The scan finds 156 table-only tests in s10_math_symbols (123 fam_, 33 sym_); the audit counted 153. No other sNN_*_symbols file has one.",
+    "The interposed suite is unchanged: a marked test in an interposed target would still run there (none today).",
+    "precheck's health note flags pre-existing crates/rt/src/heap.rs::Heap::alloc_small_failed (untagged TIER fn), not this change."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "gate pass-2 test-s of niji-boundary::s10_math_symbols (before: audit, CI, 1289 products-only + 57 other; after: this gate on keke, 27 tests, 14.8 s wall)", "before": 1346, "after": 46.9, "unit": "test-s", "measured": false},
+    {"kind": "perf", "what": "pass-1 test-s of the 156 marked tests on this gate (keke), the work pass 2 no longer repeats", "before": 2869.3, "after": 0, "unit": "test-s", "measured": true},
+    {"kind": "tooling", "what": "static check products-table: marked tests cannot make in-process calls or start children; table-only tests must be marked", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
