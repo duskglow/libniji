@@ -13,3 +13,6 @@ handler-frame | csys/src/machine/restorer.S | perl:s/(niji_machine_handler:.*?)j
 no-old-map | crates/boundary/src/raw.rs | lit:        old.handler = prev; ==>         let _ = prev; | cargo xtask affected --only conformance:s20_pthread_kill --with-exports --run | msg:s20_pthread_kill
 no-cancel-hit | crates/boundary/src/sys.rs | lit:        cw.fetch_or(niji_rt::thread::CANCEL_HIT, Ordering::AcqRel); ==>         let _ = cw; | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 31
 no-window-cancel | csys/src/machine/restorer.S | perl:s/(niji_machine_intr_window:.*?)je niji_machine_intr_cancelled/$1nop/s | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 31
+# cargo xtask plants results (aio-suspend-signal-2-plants-4, d55624000; 8 plants: 7 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED):
+# no-count, no-check, no-mark, no-redirect, handler-frame, no-old-map, no-cancel-hit: CAUGHT
+# no-window-cancel: CAUGHT (timeout): the mutant sleeps in an aio_suspend without a timeout
