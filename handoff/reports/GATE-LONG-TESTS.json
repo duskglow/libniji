@@ -2,15 +2,15 @@
  "task": "GATE-LONG-TESTS",
  "result": "The 6 tests over 300 s in CI pass 1 are split into independent tests (header_check.py --shard K/N plus a test that proves the shards cover the whole run); the longest tests and their parts start first (nextest priority 95)",
  "branch": "task/gate-long-tests",
- "head": "5e1201fc1",
+ "head": "fc0c89234",
  "jobs": [
   {
    "host": "shiki",
-   "label": "gate-long-tests-gate5"
+   "label": "gate-long-tests-gate6"
   },
   {
    "host": "shiki",
-   "label": "gate-long-tests-plants4"
+   "label": "gate-long-tests-plants5"
   },
   {
    "host": "shiki",
