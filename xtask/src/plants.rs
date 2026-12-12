@@ -453,6 +453,16 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             return stop(out, EXIT_REFUSED);
         }
     }
+    // A copy whose plants read no products holds none while it runs (a warm copy's earlier set is put aside and back),
+    // so a command judged wrongly fails its baseline instead of passing on a stale set.
+    let reads_any = share.iter().any(|&i| needs[i].reads);
+    let _aside = match (!reads_any).then(|| ProductsAside::put(&copy)).transpose() {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("{pre} copy failed: {e}");
+            return stop(out, EXIT_SURVIVED);
+        }
+    };
     // The test caches the tree's tests made, so the copy's tests find them instead of skipping.
     match copies::carry_test_caches(&cfg.src, &copy) {
         Ok(n) if n.is_empty() => println!("{pre} test caches: the tree has no target/{}* (the tests compile what they need)", copies::CARRIED_PREFIX),
@@ -580,7 +590,13 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                 return stop(out, EXIT_BASELINE);
             }
             Ok(rc) => {
-                let hint = if *layout == Layout::Ungrouped && !build && rc != End::Limit { " (built ungrouped; a command that measures the start-up layout needs `layout:traced` on its plants, docs/plants.md)" } else { "" };
+                let hint = if !reads_any && rc != End::Limit {
+                    " (this copy holds no products: its plants' commands were judged to read none; a command that reads them is an error here, never a SURVIVED: name a product in it or report the judgement)"
+                } else if *layout == Layout::Ungrouped && !build && rc != End::Limit {
+                    " (built ungrouped; a command that measures the start-up layout needs `layout:traced` on its plants, docs/plants.md)"
+                } else {
+                    ""
+                };
                 // The plants whose command this baseline is: a failed baseline names them, not only `baseline-N`.
                 let of = baseline_plants(&owned, &layouts, *layout, argv, build);
                 let how = ended(rc, limit, if build { "--prepare-timeout" } else { "--timeout" });
@@ -800,6 +816,39 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
 }
 
 /// `Ok(rc)` or the error, for a log line.
+/// A copy's `target/niji` put aside while none of its plants reads the products, put back when dropped.
+struct ProductsAside {
+    niji: PathBuf,
+    aside: PathBuf,
+}
+
+impl ProductsAside {
+    /// Moves `<copy>/target/niji` to `target/niji.aside` (`None` when there is none); a leftover aside set (a run that
+    /// was killed) is the one put back later, so it is kept and the present one removed.
+    fn put(copy: &Path) -> Result<Option<ProductsAside>, String> {
+        let (niji, aside) = (copy.join("target/niji"), copy.join("target/niji.aside"));
+        if aside.exists() {
+            if niji.exists() {
+                fs::remove_dir_all(&niji).map_err(|e| format!("{}: {e}", niji.display()))?;
+            }
+        } else if niji.exists() {
+            fs::rename(&niji, &aside).map_err(|e| format!("{} -> {}: {e}", niji.display(), aside.display()))?;
+        } else {
+            return Ok(None);
+        }
+        Ok(Some(ProductsAside { niji, aside }))
+    }
+}
+
+impl Drop for ProductsAside {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.niji);
+        if let Err(e) = fs::rename(&self.aside, &self.niji) {
+            eprintln!("plants: {} not put back ({e}); the next build of the products makes a new set", self.aside.display());
+        }
+    }
+}
+
 fn rc_text(rc: &Result<End, String>) -> String {
     match rc {
         Ok(End::Exited(rc)) => format!("rc {rc}"),

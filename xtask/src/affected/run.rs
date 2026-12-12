@@ -802,7 +802,40 @@ pub(super) fn narrowed_products(root: &Path, sel: &Selection) -> (bool, bool) {
 }
 
 pub(super) fn needs_products(repo: &Repo, sel: &Selection) -> bool {
-    !sel.conf.is_empty() || sel.example_steps || sel.xtask_cmds.contains("symgap") || sel.xtask_cmds.contains(LAYOUT_CHECK) || repo.targets.iter().any(|t| t.products && sel.tests.contains_key(&(t.krate.clone(), t.name.clone())))
+    !sel.conf.is_empty() || sel.example_steps || sel.xtask_cmds.iter().any(|c| xtask_step_reads_products(c)) || repo.targets.iter().any(|t| t.products && sel.tests.contains_key(&(t.krate.clone(), t.name.clone())))
+}
+
+/// The xtask commands whose step runs on built products: `symgap` and `layout-check` read them, and the example
+/// steps (`native`, `rust-dylib`) link against them.
+pub const PRODUCTS_XTASK_CMDS: &[&str] = &["symgap", LAYOUT_CHECK, "native", "rust-dylib"];
+
+/// Whether the step `cargo xtask <cmd>` (`cmd` may carry its flags) runs on built products ([`PRODUCTS_XTASK_CMDS`]).
+pub fn xtask_step_reads_products(cmd: &str) -> bool {
+    cmd.split_whitespace().next().is_some_and(|c| PRODUCTS_XTASK_CMDS.contains(&c))
+}
+
+/// Whether `cargo xtask <words>` is a step a run starts without building products ([`needs_products`] leaves it out),
+/// judged on the tree `file` reads: `static`, an audit command of [`XTASK_AUDITS`], or one check of `static` run by
+/// its name. That last holds only when main.rs dispatches the name, with no other argument, to exactly the function
+/// its module registers under that name in `STATIC_CHECKS` (`"<name>" => <module>::<f>(&root),` and `("<name>",
+/// <f>),`). Anything else (another command, an argument) is not known to read none.
+pub fn xtask_step_reads_none(words: &[String], file: &dyn Fn(&str) -> Option<String>) -> bool {
+    let [c] = words else { return false };
+    if xtask_step_reads_products(c) || !crate::is_command(c) {
+        return false;
+    }
+    if c == "static" || XTASK_AUDITS.iter().any(|(_, cmds)| cmds.contains(&c.as_str())) {
+        return true;
+    }
+    let Some(main) = file("xtask/src/main.rs") else { return false };
+    let head = format!("\"{c}\" => ");
+    let Some(call) = main.lines().filter_map(|l| l.trim().strip_prefix(&head)?.strip_suffix("(&root),")).next() else { return false };
+    let Some((module, f)) = call.rsplit_once("::") else { return false };
+    if module.contains("::") || !module.chars().all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '_') {
+        return false;
+    }
+    let src = file(&format!("xtask/src/{module}.rs")).or_else(|| file(&format!("xtask/src/{module}/mod.rs")));
+    src.is_some_and(|t| t.split("STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[").nth(1).and_then(|r| r.split("];").next()).is_some_and(|list| list.lines().any(|l| l.trim() == format!("(\"{c}\", {f}),"))))
 }
 
 /// The cargo target flag that runs a package's unit tests: `--lib`, or `--bins` for a bin-only package (xtask, which

@@ -665,6 +665,27 @@ fn a_warm_copy_is_synced_by_content_and_never_tests_a_left_mutant() {
     let _ = fs::remove_dir_all(&base);
 }
 
+// no spec clause (PLANTS-BUILD-WHAT-IS-READ): a copy whose plants were judged to read no products holds none while
+// they run: a command that reads them anyway fails its baseline (an error, never a SURVIVED on a stale set), and a
+// warm copy's earlier set is back afterwards; judged to read them, the same command runs on that set
+#[test]
+fn a_copy_that_builds_no_products_holds_none() {
+    let (src, _) = toy("noproducts");
+    let base = src.parent().unwrap().to_path_buf();
+    let plants = "p1 | src/value.txt | lit:answer=42 ==> answer=43 | cat target/niji/libc.so.6 | msg:x\n";
+    let warm_cfg = |dir: &str| Config { warm: Some(base.join("warm")), ..config(&src, &base.join(dir), plants) };
+    let _ = run(&warm_cfg("run-0"));
+    let stale = base.join("warm/copy-1/target/niji/libc.so.6");
+    fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    fs::write(&stale, "stale").unwrap();
+    let out = run(&warm_cfg("run-1"));
+    assert_eq!(out.code, EXIT_BASELINE, "a command judged to read no products that reads them is an error");
+    assert_eq!(fs::read_to_string(&stale).unwrap(), "stale", "the warm copy's set is put back");
+    let out = run(&Config { reads_products: |_, ps| vec![true; ps.len()], ..warm_cfg("run-2") });
+    assert_eq!(out.verdicts, vec![("p1".to_string(), Verdict::Survived)], "judged to read them, it runs on the copy's set");
+    let _ = fs::remove_dir_all(&base);
+}
+
 // no spec clause (PLANTS-WARM-COPY): a warm copy another run holds is never shared: this run copies cold into --dir,
 // and the warm copy is free again once its holder ends
 #[test]
@@ -1243,6 +1264,40 @@ fn header_checks_read_no_products() {
         ("sh -c 'cargo xtask headers-gen && make check'", true),
     ] {
         assert_eq!(judged(cmd, lookup, units, &[]), (want, want), "uses, reads: {cmd}");
+    }
+}
+
+// no spec clause (PLANTS-BUILD-WHAT-IS-READ): an xtask command is judged by affected's rule for its gate step:
+// `static`, an audit command and a check of `static` run by name read no products; a products step, a name whose
+// dispatch is not its static check, or any argument may
+#[test]
+fn xtask_gate_steps_read_what_the_gate_builds_for_them() {
+    let none = |_: Option<&str>, _: &str| None;
+    let units = |_: Option<&str>, _: &[String], _: bool| true;
+    let main = "        \"measure-sites\" => waste::static_check(&root),\n        \"long-sweeps\" => longsweeps::run(&root, &args[1..]),\n        \"time-bounds\" => time_bounds::check(&root),\n";
+    let waste = "pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[\n    (\"measure-sites\", static_check),\n];\n";
+    let bounds = "pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[\n    (\"time-bounds\", other),\n];\n";
+    let files = [("xtask/src/main.rs", main), ("xtask/src/waste.rs", waste), ("xtask/src/time_bounds.rs", bounds)];
+    for (cmd, want) in [
+        ("cargo xtask measure-sites", false),
+        ("sh -c 'cargo xtask measure-sites && cargo xtask static'", false),
+        ("cargo xtask fork-locks", false),
+        ("cargo xtask measure-sites --x", true),
+        ("cargo xtask symgap", true),
+        ("cargo xtask layout-check", true),
+        ("cargo xtask native", true),
+        ("cargo xtask long-sweeps", true),
+        ("cargo xtask time-bounds", true),
+        ("cargo xtask bench", true),
+        ("cargo xtask no-such-command", true),
+    ] {
+        assert_eq!(judged(cmd, none, units, &files), (want, want), "uses, reads: {cmd}");
+    }
+    // The real tree: measure-sites is static's check; long-sweeps and records name a check but dispatch elsewhere.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let disk = |p: &str| fs::read_to_string(root.join(p)).ok();
+    for (c, want) in [("measure-sites", true), ("time-bounds", true), ("static", true), ("long-sweeps", false), ("records", false), ("so", false), ("symgap", false)] {
+        assert_eq!(crate::affected::xtask_step_reads_none(&[c.to_string()], &disk), want, "cargo xtask {c}");
     }
 }
 
