@@ -1,0 +1,33 @@
+{
+  "task": "RELEASE-SNAPSHOT-1212B",
+  "result": "snapshot 2026-12-12.2 of a9379f1d3 SNAPSHOT-READY (113 pass, 0 new, 59 recorded; A-75..A-80); debs 9/9 identical, rustc-web 1.96 9/9, six builds identical on 55 layout lines; steps 0/1/1b pass; staging 12/12",
+  "branch": "task/release-snapshot-1212b",
+  "head": "55739cdb3",
+  "jobs": [
+    {"host": "keke", "label": "release-snapshot-1212b-gate-b1"},
+    {"host": "keke", "label": "release-snapshot-1212b-plants-b1"},
+    {"host": "keke", "label": "snap-20261212-2-debs-1"},
+    {"host": "keke", "label": "snap-20261212-2-gate-1"},
+    {"host": "keke", "label": "snap-20261212-2-plants-1"},
+    {"host": "keke", "label": "snap-20261212-2-heapnode-2"},
+    {"host": "keke", "label": "snap-20261212-2-hc-1"},
+    {"host": "mei", "label": "snap-20261212-2-cdiff-1"}
+  ],
+  "rulings": [],
+  "informational": [
+    "plants step's verdict extract read the new 'CAUGHT (timeout)' field as caught=0; fixed in tools/snapshot/steps.toml (9fbfd0588) with a test",
+    "kit scripts heapnode.sh and gaimass.sh named test targets that PRODUCTS-AREA-BINARIES moved; fixed in the keke kits (attempt 2 passed)",
+    "g14b, g14bstock and 12 other steps end rc 1 at every snapshot; the verdict passes them",
+    "x87 hyperbolic smoke: libniji within 0.407 ulp of the exact value, stock trixie off by up to 1.58 ulp",
+    "gate WARN: libc.a window bins 0 and 1 within 1% of their 64 KiB window (headroom 340 and 566 bytes)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": ".dsc debs byte-identical to build.sh (team #71 reproducible layout)", "before": 7, "after": 9, "unit": "debs", "measured": true},
+    {"kind": "unblock", "what": "rustc-web 1.96 .dsc build: debs passing the product check (team #72)", "before": 0, "after": 9, "unit": "debs", "measured": true},
+    {"kind": "correctness", "what": "aom (libniji#32) flag-table rows differing from trixie, staged headers", "before": 2, "after": 0, "unit": "rows", "measured": true},
+    {"kind": "perf", "what": "dynamic start-up pie0 user instructions (min), Zen 1, 12-11.1 -> 12-12.2 products, same run", "before": 114837, "after": 114601, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "dynamic start-up pie0 user instructions (min), Skylake-SP, same run", "before": 115038, "after": 114795, "unit": "instr", "measured": true},
+    {"kind": "tooling", "what": "plants step verdict on a 6/6-caught run (caught extract)", "before": 0, "after": 6, "unit": "caught", "measured": true}
+  ]
+}
