@@ -27,6 +27,8 @@ extern crate std;
 use std::collections::HashMap;
 use std::format;
 use std::fs;
+use std::io;
+use std::path::Path;
 use std::string::String;
 use std::time::{Duration, Instant};
 use std::vec::Vec;
@@ -68,20 +70,83 @@ impl Waits {
     }
 }
 
+/// A process of a process group, as `proc` shows it ([`group_members`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Member {
+    /// Its process id.
+    pub pid: u32,
+    /// Its `stat` state letter (`R`, `S`, `D`, `Z`, ...).
+    pub state: char,
+    /// Whether any of its threads has not exited. A zombie whose threads have all exited holds no CPU, memory or file;
+    /// a leader that exited before its other threads shows `Z` while they run.
+    pub live: bool,
+}
+
+/// Whether a task in `stat` state `state` has exited.
+fn exited(state: char) -> bool {
+    matches!(state, 'Z' | 'X')
+}
+
+/// The state letter and process group of a `stat` line: the fields after the command name, which ends at the last ')'.
+fn stat_fields(text: &str) -> Option<(char, u32)> {
+    let mut f = text.rsplit_once(')')?.1.split_whitespace();
+    let state = f.next()?.chars().next()?;
+    Some((state, f.nth(1)?.parse().ok()?))
+}
+
+/// Read a `proc` file of a task; `None` when the task has ended (gone, or reaped between listing and reading).
+fn read_task_file(path: &Path) -> io::Result<Option<String>> {
+    match fs::read_to_string(path) {
+        Ok(t) => Ok(Some(t)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(ESRCH) => Ok(None),
+        Err(e) => Err(io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
+    }
+}
+
+/// `ESRCH`: what reading a `proc` file of a task that ended after it was opened gives.
+const ESRCH: i32 = 3;
+
+/// The processes of process group `pgid` (with zombies), from `proc` (`/proc` but in tests). An error when `proc`, or
+/// a process's `stat`, cannot be read for any reason but the process having ended: an unread group is never empty.
+pub fn group_members(proc: &Path, pgid: u32) -> io::Result<Vec<Member>> {
+    let mut out = Vec::new();
+    for p in fs::read_dir(proc).map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", proc.display())))? {
+        let p = p?;
+        let Some(pid) = p.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
+        let Some(stat) = read_task_file(&p.path().join("stat"))? else { continue };
+        let Some((state, pgrp)) = stat_fields(&stat) else { continue };
+        if pgrp != pgid {
+            continue;
+        }
+        let live = !exited(state) || zombie_has_live_thread(&p.path().join("task"))?;
+        out.push(Member { pid, state, live });
+    }
+    Ok(out)
+}
+
+/// Whether any thread listed in a zombie's `task` directory has not exited (none when the directory is gone).
+fn zombie_has_live_thread(tasks: &Path) -> io::Result<bool> {
+    let list = match fs::read_dir(tasks) {
+        Ok(l) => l,
+        Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(ESRCH) => return Ok(false),
+        Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", tasks.display()))),
+    };
+    for t in list {
+        if let Some(stat) = read_task_file(&t?.path().join("stat"))? {
+            if stat_fields(&stat).is_some_and(|(s, _)| !exited(s)) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 /// Run and run-delay nanoseconds of every thread of every process in process group `pgid`, and how many CPUs those
-/// processes may use between them (at least one).
+/// processes may use between them (at least one). A group that cannot be read has no threads (no waits counted).
 pub fn group_tasks(pgid: u32) -> (Tasks, u32) {
     let mut out = Tasks::new();
     let mut mask: Vec<u32> = Vec::new();
-    let Ok(procs) = fs::read_dir("/proc") else { return (out, 1) };
-    for p in procs.flatten() {
-        let Some(pid) = p.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
-        let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
-        // Fields after the command name, which ends at the last ')': state, ppid, pgrp.
-        let pgrp = stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(2)?.parse::<u32>().ok());
-        if pgrp != Some(pgid) {
-            continue;
-        }
+    for pid in group_members(Path::new("/proc"), pgid).unwrap_or_default().into_iter().map(|m| m.pid) {
         if let Some(hex) = fs::read_to_string(format!("/proc/{pid}/status")).ok().and_then(|s| s.lines().find_map(|l| l.strip_prefix("Cpus_allowed:")).map(String::from)) {
             // Comma-separated 32-bit hex words, the highest CPUs first.
             for (i, w) in hex.trim().rsplit(',').enumerate() {
@@ -215,6 +280,50 @@ mod tests {
         // One thread that waited 50 ms; a new thread counts from zero.
         let d = w.sample(Tasks::from([(1, (ms(100), ms(650))), (3, (0, ms(20)))]), Duration::from_secs(1));
         assert_eq!(d, Duration::from_millis(70));
+    }
+
+    // no spec clause (test tooling): the group walk shared by the plants clock and its cleanup reads every member
+    // with its liveness (a leader that exited before its threads is live), and fails rather than read an unreadable
+    // group as empty.
+    #[test]
+    fn a_group_is_read_with_each_members_liveness_and_an_unread_one_is_an_error() {
+        let root = std::env::temp_dir().join(format!("spectest-group-members-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let task = |pid: u32, tid: u32, line: &str| {
+            let d = root.join(format!("{pid}/task/{tid}"));
+            fs::create_dir_all(&d).unwrap();
+            fs::write(d.join("stat"), line).unwrap();
+            if pid == tid {
+                fs::write(root.join(format!("{pid}/stat")), line).unwrap();
+            }
+        };
+        task(100, 100, "100 (a) b) S) S 1 100 100 0");
+        task(101, 101, "101 (sleep) Z 100 100 100 0");
+        task(102, 102, "102 (lead) Z 1 100 100 0");
+        task(102, 103, "103 (lead) S 1 100 100 0");
+        task(104, 104, "104 (other) R 1 200 200 0");
+        // Listed but ended before its stat was read; and an entry that is not a process.
+        fs::create_dir_all(root.join("105")).unwrap();
+        fs::write(root.join("meminfo"), "").unwrap();
+        let mut got = group_members(&root, 100).unwrap();
+        got.sort_by_key(|m| m.pid);
+        let want = [
+            Member { pid: 100, state: 'S', live: true },
+            Member { pid: 101, state: 'Z', live: false },
+            Member { pid: 102, state: 'Z', live: true },
+        ];
+        assert_eq!(got, want);
+        // A stat that cannot be read though the process is there is an error, not a process to skip.
+        fs::create_dir_all(root.join("106/stat")).unwrap();
+        assert!(group_members(&root, 100).is_err(), "an unreadable stat read as ended");
+        let _ = fs::remove_dir_all(&root);
+        // A proc that cannot be listed is an error, never an empty group.
+        let e = group_members(&root, 100).expect_err("an unlistable proc read as an empty group");
+        assert!(e.to_string().contains(&root.display().to_string()), "{e}");
+        // This process, in the real `/proc`, is a live member of its own group.
+        let own = fs::read_to_string("/proc/self/stat").ok().and_then(|s| stat_fields(&s)).map(|(_, g)| g).unwrap();
+        let me = group_members(Path::new("/proc"), own).unwrap().into_iter().find(|m| m.pid == std::process::id());
+        assert!(me.is_some_and(|m| m.live), "{me:?}");
     }
 
     #[test]

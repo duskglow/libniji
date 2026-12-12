@@ -9,12 +9,12 @@
 //! through `spectest::elapsed`, shared with the tests' time bounds). A wall-clock backstop of [`BACKSTOP`] times the
 //! limit ends, unjudged, a run whose losses never let it reach the limit.
 
-use spectest::elapsed::{full_total, group_tasks};
+use spectest::elapsed::{full_total, group_members, group_tasks};
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -126,45 +126,35 @@ fn signal_group(pgid: u32, sig: &str) -> bool {
 /// How long a process left in the group has after TERM before KILL.
 const GROUP_GRACE: Duration = Duration::from_millis(300);
 
-/// End every process left in group `pgid` and return once none is alive: TERM, then KILL after [`GROUP_GRACE`],
-/// sent again at each poll (a signal that could not be sent is retried); an error naming the processes still alive
-/// [`KILLED`] after that. Read from `/proc`, not from the signals' success.
+/// End every process left in group `pgid` and return once none is alive: [`end_group_in`] `/proc`.
 pub fn end_group(pgid: u32) -> Result<(), String> {
+    end_group_in(Path::new("/proc"), pgid, KILLED)
+}
+
+/// TERM group `pgid` (an empty group just gets ESRCH), then KILL it after [`GROUP_GRACE`] (retried until sent); return
+/// once `proc` shows no live member ([`group_members`]). An error when members are still alive, or the group could
+/// not be read, `killed` after KILL: a group never read is never reported ended.
+fn end_group_in(proc: &Path, pgid: u32, killed: Duration) -> Result<(), String> {
+    let termed = signal_group(pgid, "-TERM");
     let since = Instant::now();
-    let mut termed = false;
+    let mut kill_sent = false;
     loop {
-        let left = alive_in_group(pgid);
-        if left.is_empty() {
+        let left = group_members(proc, pgid).map(|m| m.into_iter().filter(|m| m.live).map(|m| m.pid).collect::<Vec<_>>());
+        if left.as_ref().is_ok_and(Vec::is_empty) {
             return Ok(());
         }
-        if !termed {
-            signal_group(pgid, "-TERM");
-            termed = true;
-        } else if since.elapsed() >= GROUP_GRACE {
-            signal_group(pgid, "-KILL");
+        if !kill_sent && since.elapsed() >= GROUP_GRACE {
+            kill_sent = signal_group(pgid, "-KILL");
         }
-        if since.elapsed() >= GROUP_GRACE + KILLED {
-            return Err(format!("processes {left:?} of the run's group {pgid} were still alive {} s after KILL", KILLED.as_secs()));
+        if since.elapsed() >= GROUP_GRACE + killed {
+            let s = killed.as_secs();
+            return Err(match left {
+                Ok(left) => format!("processes {left:?} of the run's group {pgid} were still alive {s} s after KILL"),
+                Err(e) => format!("the run's group {pgid} could not be read {s} s after KILL (TERM sent: {termed}, KILL sent: {kill_sent}): {e}"),
+            });
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-}
-
-/// The processes of group `pgid` that have not exited (a zombie has: it holds no CPU, memory or file).
-pub fn alive_in_group(pgid: u32) -> Vec<u32> {
-    let Ok(procs) = fs::read_dir("/proc") else { return Vec::new() };
-    let mut out = Vec::new();
-    for p in procs.flatten() {
-        let Some(pid) = p.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
-        let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
-        // Fields after the command name, which ends at the last ')': state, ppid, pgrp.
-        let mut f = stat.rsplit_once(')').map_or("", |(_, rest)| rest).split_whitespace();
-        let (state, pgrp) = (f.next(), f.nth(1).and_then(|g| g.parse::<u32>().ok()));
-        if pgrp == Some(pgid) && !matches!(state, Some("Z" | "X")) {
-            out.push(pid);
-        }
-    }
-    out
 }
 
 /// A child of this process's cgroup holding one run; removed (its processes killed) when dropped.
@@ -493,6 +483,22 @@ mod tests {
             Ok(s) => assert_eq!(s.code(), Some(1), "another process took {} while this test held it", path.display()),
             Err(e) => println!("SKIP: no flock(1) to try the lock from another process: {e}"),
         }
+    }
+
+    // no spec clause (developer tooling): the step's group cleanup signals the group before it reads it, and a group it
+    // cannot read is an error, never "none left".
+    #[test]
+    fn a_group_that_cannot_be_read_is_signalled_and_reported_not_ended() {
+        let mut child = Command::new("sleep").arg("300").process_group(0).spawn().unwrap();
+        let pgid = child.id();
+        let missing = std::env::temp_dir().join(format!("niji-plants-no-proc-{}", std::process::id()));
+        let e = end_group_in(&missing, pgid, Duration::ZERO);
+        // The TERM sent first (fatal when sent), not the KILL after the grace or this one, ended the process.
+        signal_group(pgid, "-KILL");
+        let status = child.wait().unwrap();
+        let e = e.expect_err("a group that could not be read was reported ended");
+        assert!(e.contains("could not be read") && e.contains(&missing.display().to_string()), "{e}");
+        assert_eq!(status.signal(), Some(15), "the group was not sent TERM before it was read: {status:?}; {e}");
     }
 
     #[test]
