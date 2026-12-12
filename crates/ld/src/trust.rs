@@ -66,10 +66,15 @@ impl Kind {
 /// One version of a file: what the `fstat` gave that changes whenever the file does.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Identity {
+    /// `st_dev`.
     pub dev: u64,
+    /// `st_ino`.
     pub ino: u64,
+    /// `st_size`.
     pub size: u64,
+    /// `st_mtim` (seconds, nanoseconds).
     pub mtime: (i64, i64),
+    /// `st_ctim` (seconds, nanoseconds).
     pub ctime: (i64, i64),
 }
 
@@ -82,6 +87,7 @@ pub struct Facts {
     pub uid: u32,
     /// `st_size` (a negative value is not a size).
     pub size: i64,
+    /// The version of the file.
     pub id: Identity,
 }
 
@@ -116,7 +122,9 @@ impl Reason {
 /// The outcome.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Verdict {
+    /// The file is used.
     Use,
+    /// The file is ignored, for this reason.
     Ignored(Reason),
 }
 
@@ -242,7 +250,7 @@ mod tests {
         for k in [Kind::Preload, Kind::Cache, Kind::ExecList, Kind::LocaleArchive, Kind::LocaleFile, Kind::Zone] {
             let (lo, hi) = k.bounds();
             let at = |n: i64| run(k, &facts(m, 0, n), false, None).0;
-            let (lo, hi) = (i64::try_from(lo).unwrap(), i64::try_from(hi).unwrap());
+            let (lo, hi) = (lo.cast_signed(), hi.cast_signed());
             assert_eq!(at(lo), Verdict::Use, "{k:?} least");
             assert_eq!(at(hi), Verdict::Use, "{k:?} most");
             assert_eq!(at(hi + 1), Verdict::Ignored(Reason::TooLarge), "{k:?} over");

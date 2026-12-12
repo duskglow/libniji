@@ -185,7 +185,7 @@ pub(super) fn listed(obj: Mapped, secure: bool) -> bool {
         Mapped::Program(_) => (&b"/proc/self/exe\0"[..], stat_at(AT_FDCWD, b"/proc/self/exe\0", 0)),
         Mapped::Fd(fd) => (fd_link(fd, &mut digits), fstat(i64::from(fd))),
     };
-    let Some(st) = st.filter(|s| file_trusted(s)) else { return false };
+    let Some(st) = st.filter(file_trusted) else { return false };
     if LISTED_ANY.load(Relaxed) && LISTED_ID[0].load(Relaxed) == st.dev && LISTED_ID[1].load(Relaxed) == st.ino {
         return true;
     }
