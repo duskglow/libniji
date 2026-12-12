@@ -26,6 +26,7 @@
 use super::dlsym::start_path;
 use super::{c_string, dlerr, dyn_string, read_section, start_arg, Env, Loader, View, CAP, DT_RPATH, DT_RUNPATH, SHN_ABS, START_PAGE};
 use crate::ld::index::Found;
+use core::ops::ControlFlow;
 use core::sync::atomic::Ordering::Relaxed;
 use niji_ld::arch::Native;
 use niji_ld::elf::{dt, pt, Sym, SHN_UNDEF, STT_TLS};
@@ -260,7 +261,7 @@ fn serinfo(v: &View, i: usize, arg: usize, fill: bool) {
     search::dirs::<Native>(chain, &ctx, &mut |d| {
         cnt = cnt.saturating_add(1);
         bytes = bytes.saturating_add(d.len()).saturating_add(1);
-        true
+        ControlFlow::Continue(())
     });
     if !fill {
         put(arg, SERINFO_HEAD.saturating_add(cnt.saturating_mul(SERPATH_SIZE)).saturating_add(bytes));
@@ -275,14 +276,14 @@ fn serinfo(v: &View, i: usize, arg: usize, fill: bool) {
     search::dirs::<Native>(chain, &ctx, &mut |d| {
         let end = text.saturating_add(d.len()).saturating_add(1);
         if k >= slots || end > size {
-            return false;
+            return ControlFlow::Break(());
         }
         put_str(arg.wrapping_add(text), d);
         let entry = arg.wrapping_add(SERINFO_HEAD).wrapping_add(k.wrapping_mul(SERPATH_SIZE));
         put(entry, arg.wrapping_add(text));
         put(entry.wrapping_add(8), 0u32);
         (text, k) = (end, k.wrapping_add(1));
-        true
+        ControlFlow::Continue(())
     });
     put(arg.wrapping_add(8), u32::try_from(k).unwrap_or(0));
 }
