@@ -1,7 +1,7 @@
 {"task": "DLOPEN-NAMETOOLONG",
  "result": "dlopen reports 'File name too long' when the kernel refused the path or every searched candidate as too long; 18-row probe recorded; gate and plants pending",
  "branch": "task/dlopen-nametoolong", "head": "23280630b",
- "jobs": [{"host": "mei", "label": "dlopen-nametoolong-gate"}, {"host": "mei", "label": "dlopen-nametoolong-plants"}],
+ "jobs": [{"host": "mei", "label": "dlopen-nametoolong-gate-2"}, {"host": "mei", "label": "dlopen-nametoolong-plants-2"}],
  "rulings": [{"item": "RTLD_NOLOAD open failures: the reference sets a dlerror text (probe rows 6, 13, 18), libniji sets none for any NOLOAD miss", "recommendation": "own story: probe NOLOAD misses fully, then match the reference unless a program relies on no text"}],
  "informational": ["mixed-search rule (probe rows 16, 17) not covered by a test or plant in the gate", "probe matrix not rerun on the final head", "ld.so PROGRAM open errors (image.rs open_program) use their own literal texts; not probed"],
  "refused": [],

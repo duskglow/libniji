@@ -2439,7 +2439,7 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
     let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(cpath), i64::from(O_RDONLY | O_CLOEXEC), 0);
     // A name the kernel refuses as too long: passed over like any unopened candidate, with its
     // cause kept for the text ([`find`]).
-    if fd == -i64::from(niji_kernel::Errno::ENAMETOOLONG.get()) {
+    if fd.checked_neg() == Some(i64::from(niji_kernel::Errno::ENAMETOOLONG.get())) {
         return Some(Found::TooLong);
     }
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0)?;

@@ -1,9 +1,9 @@
 # DLOPEN-NAMETOOLONG: dlopen of a too-long name reports the truer error
 
 Branch task/dlopen-nametoolong, change commit 23280630b (+ this handoff commit). Role mei:~/w/s1.
-Jobs (PENDING at hand-back): mei `dlopen-nametoolong-gate` (clippy + `affected --run`),
-`dlopen-nametoolong-plants` (handoff/DLOPEN-NAMETOOLONG-plants.txt, 3 plants). Re-attach:
-`ssh mei '~/bin/jobwait dlopen-nametoolong-gate dlopen-nametoolong-plants'`; logs `~/logs/<label>.log`.
+Jobs (PENDING at hand-back): mei `dlopen-nametoolong-gate-2` (clippy + `affected --run`),
+`dlopen-nametoolong-plants-2` (handoff/DLOPEN-NAMETOOLONG-plants.txt, 3 plants). Re-attach:
+`ssh mei '~/bin/jobwait dlopen-nametoolong-gate-2 dlopen-nametoolong-plants-2'`; logs `~/logs/<label>.log`.
 
 ## Probe (tools/probe/dl/nametoolong/run.sh SCRATCH target/niji; 18 rows, glibc vs niji's ld.so)
 The reference gives "<name>: cannot open shared object file: File name too long" (errno stays 0) for:
