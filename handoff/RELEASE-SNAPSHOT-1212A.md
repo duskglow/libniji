@@ -26,13 +26,15 @@ STATE.md (kept current) and KNOWLEDGE.md (1212A lessons added).
   Evidence: scratch probe-results/new/.
 - Step 0 h2ph: libc6-dev sha 644839237e.., 2234 .ph, 0 fail perl -c; Debian perl header check 9/9 PASS.
 
+- Step 0 hc (iquote coexistence + h2ph values, from the tree, NO overlay), run by hand on shiki
+  ~/work/RELEASE-SNAPSHOT-1212A/hcman (run.sh: the zen1 kit's hc.sh; system libc6-dev + NMU coexist niji6-dev, headers only):
+  system, coexist and tree rc 0, 27572 units ok each, problems-FAIL 0, 0 unit lines differ from the tree. The two Yohane
+  header fixes (H2PH-SIZEOF-LIMIT, HC-COEXIST-IQUOTE) hold without the overlay. Log: scratch probe-results/new/hc-manual-run.log.
+
 ## Open
-- Step 0 hc (iquote coexistence + h2ph values, from the tree, no overlay): run by hand on shiki
-  ~/work/RELEASE-SNAPSHOT-1212A/hcman (run.sh; system libc6-dev + NMU coexist niji6-dev, headers only), started ~03:12Z at
-  nice 19. Result: `tail hcman/run.log` (lines `hc: RESULT ...`, `hc rc N`).
-- The coordinator's answer to #73.
+- The coordinator's answer to #73 (no answer at hand-back, 03:20Z).
 
 ## Next step
-Read hcman/run.log and the coordinator's answer to #73. With no ruling that says otherwise, hand back
-`BLOCKED: debs (#71 non-reproducible layout, #72 rustc-web 1.96 build)`, with steps 0/1 results. A new snapshot of the new
-next follows after the fix stories land. Do NOT start a debs attempt 2 without a ruling (it hides #71 and cannot fix #72).
+The run is handed back BLOCKED: debs (#71 non-reproducible layout, #72 rustc-web 1.96 build). After the fix stories land,
+a new snapshot of the new next. Do NOT start a debs attempt 2 at b5279f59f without a ruling (it hides #71 and cannot fix #72).
+The release notes commit 8a4bfd29e can carry over to the next snapshot branch (its fragments are still pending).
