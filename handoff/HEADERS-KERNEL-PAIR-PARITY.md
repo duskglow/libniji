@@ -1,7 +1,7 @@
 # HEADERS-KERNEL-PAIR-PARITY
 
 Branch task/headers-kernel-pair-parity (its stack base HEADERS-ALIAS-KERNEL-SPELLING-2 has landed on next; the branch
-is not rebased). Code head 16081b9d4 (later commits touch handoff/ only). Role keke:~/w/n1.
+is not rebased). Code head 2d1dbc7e4 (later commits touch handoff/ only). Role keke:~/w/n1.
 
 ## Item 1 (done, leg 1): libc headers compile beside kernel UAPI headers where the reference's do
 - #11917's premise was false: the reference's <sys/resource.h> with <linux/resource.h> fails in both orders. No
@@ -30,12 +30,12 @@ is not rebased). Code head 16081b9d4 (later commits touch handoff/ only). Role k
   UAPI units, none only the reference compiles. alias_matrix.py now FAILS in default scope on any differing cell and
   on ALIAS-MATRIX-GUARDED; `--all` (pairs beyond default scope, about 2446 cells before) still only reports.
 
-## Jobs (keke)
-- plants headers-kernel-pair-parity-plants-2 on 838ed4937 (code identical to the final head; later commits: a
-  records/ body join and handoff/): 8/8 CAUGHT (3 item 1, 5 item 2), results in handoff/HEADERS-KERNEL-PAIR-PARITY-plants.txt.
-- gate headers-kernel-pair-parity-gate-2 on 16081b9d4.
+## Jobs (keke, final head 2d1dbc7e4)
+- gate headers-kernel-pair-parity-gate-3, plants headers-kernel-pair-parity-plants-3 (8/8 CAUGHT: 3 item 1, 5 item 2;
+  rows in handoff/HEADERS-KERNEL-PAIR-PARITY-plants.txt).
 - Superseded: headers-kernel-pair-parity-gate (39c78d858, red: static table-keys), headers-kernel-pair-parity-plants
-  (39c78d858, 3/3 caught, item 1 only).
+  (39c78d858, item 1 only), headers-kernel-pair-parity-gate-2 and -plants-2 (green, before the health-bound fix
+  2d1dbc7e4: tables.rs::load split, one line wrapped).
 
 ## Open
 - Cost: the alias-matrix header check is ~68 s on keke (the pair sweep ~50 s). Idea not tried: cache per-pair verdicts
@@ -43,4 +43,4 @@ is not rebased). Code head 16081b9d4 (later commits touch handoff/ only). Role k
 - --all scope reported cells: next story if wanted (same method: oracle, rows, the matrix).
 
 ## Next step
-If the gate is red, fix what it names. Then precheck `--jobs headers-kernel-pair-parity-gate-2,headers-kernel-pair-parity-plants-2`, the hand-back.
+If the gate is red, fix what it names. Then precheck `--jobs headers-kernel-pair-parity-gate-3,headers-kernel-pair-parity-plants-3`, the hand-back.
