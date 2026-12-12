@@ -140,14 +140,14 @@ Baseline: CI train wall median ~30 min (gate ~29 min), agent gate medians 22.8 (
 * Agent gate: keke `~/logs/headers-map-anon-gate.log`; role logs `target/affected.log` on keke n1, mei s1, shiki sh4.
 * ci-instr: keke `~/logs/ci-instr-*.log` (last 60).
 * My measurement job: **mei:gate-half-build-reuse-measure2** (`~/logs/gate-half-build-reuse-measure2.log`; per-unit
-  rustc log `/mnt/zram/claude/ghbr/rustc.tsv`), a cold `cargo xtask clippy` + `cargo xtask test` with `NIJI_TRAIN=1`,
+  rustc log `ghbr/rustc.tsv` in my directory on mei's RAM disk), a cold `cargo xtask clippy` + `cargo xtask test` with `NIJI_TRAIN=1`,
   `CARGO_INCREMENTAL=0` in `~/w/s1` at 458f0910e, then `cargo xtask so` twice with the cache on. The first, a miss
   with every cargo unit fresh and **nothing else running in the tree**, stored both the set and the trace ("trace
   cache stored 2c484e5c...", "product cache stored b1563559... (1715 products)"), so/total 173.3 s: that is the pure
   product work (trace, archive, links) a gate pays even when nothing compiles. The second was a hit, so/total 2.5 s.
   This is P2's control: alone, the same build stores; beside tests (the role logs above), it never does.
   An earlier start, `gate-half-build-reuse-measure`, failed in 1 s (scripts in /tmp, which `~/bin/gate` makes private).
-* Scripts (chisato `/home/claude/w/.scratch/GATE-HALF-BUILD-REUSE/`): `compiles.py` (compiles per step from an
+* Scripts (chisato `~/w/.scratch/GATE-HALF-BUILD-REUSE/`): `compiles.py` (compiles per step from an
   affected.log), `rebuilt.sh` (changed crate dirs against rebuilt crates), `merges.sh` (merge tree against story head),
   `basemove.sh` (base movement), `cachestat.sh` / `cachelogs.sh` (product cache outcomes), `rustc_wrap.sh`,
   `measure_job.sh`, `units.py` (per-unit summary).
