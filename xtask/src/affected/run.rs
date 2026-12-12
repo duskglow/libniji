@@ -703,6 +703,7 @@ pub(super) fn failed_need(s: &RunStep<'_>, outcomes: &[Outcome], meta: &[(String
 /// A step not run because a step it needs failed: its section in `log` and one console line, each saying why (not a
 /// FAIL line: the failure is the other step's), and the run fails.
 pub(super) fn not_run(log: &Path, label: &str, why: &str, out: &mut dyn std::io::Write) -> Outcome {
+    use std::io::Write;
     let _ = fs::OpenOptions::new().create(true).append(true).open(log).and_then(|mut f| writeln!(f, "== {label}
 not run: {why}"));
     let _ = writeln!(out, "  not run  {label}: {why}");
