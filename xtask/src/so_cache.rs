@@ -1199,9 +1199,10 @@ mod tests {
             let mut r = Reads::start_on(&root, &root, &root.join("target/watch")).unwrap();
             Command::new("sh").arg("-c").arg("cat docs/build.md >/dev/null").current_dir(&root).status().unwrap();
             let wrote = fs::write(root.join("docs/new.md"), "x").map_err(|e| e.raw_os_error());
-            println!("view {} write {wrote:?}", std::env::var_os(VIEW_ENV).is_some());
+            // On a line of its own: the harness has written `test <name> ... ` with no newline before it.
+            println!("\nview {} write {wrote:?}", std::env::var_os(VIEW_ENV).is_some());
             std::io::stdin().lock().read_line(&mut String::new()).unwrap();
-            println!("reads {}", r.so_far().unwrap().join(" "));
+            println!("\nreads {}", r.so_far().unwrap().join(" "));
             return;
         }
         // Below the real target/ (a private /tmp is itself another route to its file system, which the view refuses).
