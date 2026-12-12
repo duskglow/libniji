@@ -7,7 +7,8 @@
  * list faults once (the block's page is PROT_NONE), and the SIGSEGV handler restores the page and
  * raises SIGUSR1, whose handler (SA_RESTART) runs at that point; aio_suspend must fail with EINTR
  * at once, not sleep out its timeout. A point the test controls, not a timer racing the host.
- * Then a thread cancelled inside aio_suspend, asleep or before its sleep, acts on it.
+ * Then a thread cancelled inside aio_suspend, asleep or before its sleep, acts on it; a handler
+ * that interrupts the sleep, or lands on its system call instruction (ptrace), ends it with EINTR.
  * Built on libniji's <aio.h> (the header's own test); by hand the part before that last check also
  * passes built on the reference's. */
 /* NIJI-HEADERS: yes */
@@ -23,7 +24,10 @@
 #include <signal.h>
 #include <time.h>
 #include <sys/mman.h>
+#include <sys/ptrace.h>
 #include <sys/syscall.h>
+#include <sys/user.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static int fail(int code, const char *what)
@@ -226,6 +230,78 @@ static int finish(struct aiocb *cb, ssize_t want)
     return aio_error(cb) == 0 && aio_return(cb) == want;
 }
 
+/* (d) A signal that arrives with the thread standing on the sleep's system call instruction,
+ * after the window's checks: a traced child is single-stepped through aio_suspend until it is
+ * about to execute futex(FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG), and SIGUSR1 is delivered right
+ * there. The call must fail with EINTR, not sleep out its 2 s timeout. Skipped (with the reason)
+ * where the process may not trace its child. */
+static int on_the_syscall(void)
+{
+    int p[2];
+    if (pipe(p) != 0)
+        return fail(36, "pipe");
+    pid_t c = fork();
+    if (c < 0)
+        return fail(37, "fork");
+    if (c == 0) {
+        static char byte;
+        struct aiocb cb;
+        setup(&cb, p[0], 0, &byte, 1, 0);
+        if (aio_read(&cb) != 0)
+            _exit(38);
+        const struct aiocb *list[1] = { &cb };
+        struct timespec ts = { 2, 0 };
+        if (ptrace(PTRACE_TRACEME, 0, NULL, NULL) != 0)
+            _exit(77);
+        raise(SIGSTOP);
+        errno = 0;
+        int r = aio_suspend(list, 1, &ts);
+        _exit(r == -1 && errno == EINTR ? 0 : 35);
+    }
+    int st;
+    if (waitpid(c, &st, 0) != c)
+        return fail(39, "waitpid");
+    if (WIFEXITED(st) && WEXITSTATUS(st) == 77) {
+        fprintf(stderr, "s11_aio_listio: SKIP signal on the sleep's syscall: PTRACE_TRACEME refused (%s)\n", "ptrace not permitted here");
+        return 0;
+    }
+    int delivered = 0;
+    for (long i = 0; i < 10000000 && WIFSTOPPED(st); i++) {
+        struct user_regs_struct r;
+        if (ptrace(PTRACE_GETREGS, c, NULL, &r) != 0)
+            return fail(40, "PTRACE_GETREGS");
+        long insn = ptrace(PTRACE_PEEKTEXT, c, (void *)r.rip, NULL);
+        int sig = 0;
+        if ((insn & 0xffff) == 0x050f && r.rax == SYS_futex && r.rsi == 0x89) {
+            sig = SIGUSR1;
+            delivered = 1;
+        }
+        if (ptrace(delivered ? PTRACE_CONT : PTRACE_SINGLESTEP, c, NULL, (void *)(long)sig) != 0)
+            return fail(41, "ptrace step");
+        if (waitpid(c, &st, 0) != c)
+            return fail(42, "waitpid");
+        if (delivered && WIFSTOPPED(st)) {
+            /* The SIGUSR1 stop the tracer sees when the kernel delivers it: pass it on. */
+            ptrace(PTRACE_CONT, c, NULL, (void *)(long)WSTOPSIG(st));
+            waitpid(c, &st, 0);
+        }
+        if (delivered)
+            break;
+    }
+    close(p[0]);
+    close(p[1]);
+    if (!delivered) {
+        kill(c, SIGKILL);
+        waitpid(c, &st, 0);
+        return fail(43, "the child never reached the sleep's system call");
+    }
+    if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
+        fprintf(stderr, "FAIL 44: a signal on the sleep's syscall instruction: child status %#x, want exit 0 (-1 EINTR)\n", st);
+        return 44;
+    }
+    return 0;
+}
+
 int main(void)
 {
     /* A memory file: aio_fsync on a disk file would wait for the file system's journal. */
@@ -314,6 +390,8 @@ int main(void)
         h = cancel_inside(1);
     if (h == 0)
         h = cancel_inside(2);
+    if (h == 0)
+        h = on_the_syscall();
     if (h != 0)
         return h;
     printf("s11_aio_listio: ok\n");
