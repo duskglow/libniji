@@ -62,6 +62,17 @@
 // Every module of xtask, one per file, and their `STATIC_CHECKS` (xtask/build.rs): adding a module or a check edits no
 // shared line.
 include!(concat!(env!("OUT_DIR"), "/xtask_modules.rs"));
+// `COMMANDS`: every command the dispatch in `main` names, read by xtask/build.rs from its arms.
+include!(concat!(env!("OUT_DIR"), "/xtask_commands.rs"));
+
+/// Does `cargo xtask <c>` reach a dispatch arm? `c` may carry its arguments (`math-gen --check`): the first word
+/// decides. Every table or file that names a command to run checks it here.
+pub(crate) fn is_command(c: &str) -> bool {
+    c.split_whitespace().next().is_some_and(|w| COMMANDS.contains(&w))
+}
+
+/// `cargo xtask help`: the commands and their arguments.
+const USAGE: &str = "usage: cargo xtask <stubs [--force] | precheck [--jobs <label>,...] [--head <sha>] [--only <check>,...] | trace [--untested [--out F]] | static | website | clippy | status [--schedule] | symgap | symcov [--tsv <file | compat-plan | register [--check]>] | arch-audit [--list] | health [--json F] [--tsv F [--check]] [--base <ref>] [--list <signal>] | arch-check | purity | unsafe-audit | csys-audit | env-audit | opaque-audit | crash-audit | csys-gen [--check] | abi-gen [--check] | unicode-gen [--check] | locale-sources <dir> | encodings-gen [--check] | locale-gen [--check] | native-gen [--check] | compat-gen [--check] | math-gen [--check] | mathcmp FUNC FMT [opts] (FMT: f32|float|f, f64|double|d, f80|ld|long-double|l, f128|_Float128|q; whole names only) | remez [--check] FIT... | tables [--check] [--in-place] | kernel-index [--check] [--in-place] | codemap [--check] [--in-place] | records-gen [--check [<view path>...]] [--in-place] | records (check | fmt [--check] | new <decision|compat|saturation> <id> [--section S] [--series S] [--story S]) | bench [--runs N] [--only <bench>,...] [--rows <bench>/<row>,... | --rows-file F | --affected <base>] [--build-only | --no-build] [--counters | --counters-only [--time-only <bench>,...]] [--niji-only] [--count-runs N] | bench-rows [--base <ref> | --range <a>..<b> | --files <p>,...] [--out F] | startup-pair --base <tree> [--head <tree>] [--runs N] [--rows a,b] | sweep (run --out <dir> [--only a,b] | compare --new <class>=<tsv>... (--old <class>=<tsv>... | --old-table <md>) [--label L]) [--compare [--runs N] [--v3] [--sorted] [--counters] [--tunables V] [--only a,b | <cbench>...]] (flags may stand anywhere after bench; an unknown --flag is an error; --tunables V, or else a non-empty GLIBC_TUNABLES in the caller's environment, sets it for both sides; the two differing is an error) | fuzz <target> --time <minutes> | fuzz-check | so | ldso-trace --prefix <dir> | test | ctest | nextest <args> | affected (--list | --run) [--base <ref>] [--files <path>...] [--only <names>] [--tier direct|wide|full] [--with-exports] | native | rust-dylib [<abi>] | repro [--release] [--dir <base>] | release-notes [show | check | release --heading <text> [--intro F] [--outro F] [--dry-run]] | transcript (check | record) <file | dir>... [--reference C=PATH] [--niji C=PATH]>";
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -83,11 +94,24 @@ fn main() -> ExitCode {
         return code;
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let cmd = args.first().map(String::as_str).unwrap_or("help");
+    // No command, or one the dispatch has no arm for: the usage on stderr and a failure, never success, so a gate step
+    // or table naming a command xtask does not have is red (XTASK-UNKNOWN-CMD-FAILS). `help` asks for the usage: exit 0.
+    let Some(cmd) = args.first().map(String::as_str) else {
+        eprintln!("xtask: no command given\n{USAGE}");
+        return ExitCode::from(2);
+    };
+    if matches!(cmd, "help" | "--help" | "-h") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
     // The native pass's test runner (PASS2-NATIVE-RUNNER): a copy of this binary outside any tree,
     // run in each test's directory; it needs no tree.
     if cmd == pass2::EXEC_CMD {
         eprintln!("{}", pass2::exec(&args[1..]));
+        return ExitCode::from(2);
+    }
+    if !is_command(cmd) {
+        eprintln!("xtask: unknown command `{cmd}`\n{USAGE}");
         return ExitCode::from(2);
     }
     let root = match root() {
@@ -196,10 +220,9 @@ fn main() -> ExitCode {
         "partial-write" => partial_write::run(&root, &args[1..]),
         "layout-check" => layout::run(&root, &args[1..]),
         "startup-ro-plan" => startup_ro::dump(&root, &args[1..]),
-        _ => {
-            println!("usage: cargo xtask <stubs [--force] | precheck [--jobs <label>,...] [--head <sha>] [--only <check>,...] | trace [--untested [--out F]] | static | website | clippy | status [--schedule] | symgap | symcov [--tsv <file | compat-plan | register [--check]>] | arch-audit [--list] | health [--json F] [--tsv F [--check]] [--base <ref>] [--list <signal>] | arch-check | purity | unsafe-audit | csys-audit | env-audit | opaque-audit | crash-audit | csys-gen [--check] | abi-gen [--check] | unicode-gen [--check] | locale-sources <dir> | encodings-gen [--check] | locale-gen [--check] | native-gen [--check] | compat-gen [--check] | math-gen [--check] | mathcmp FUNC FMT [opts] (FMT: f32|float|f, f64|double|d, f80|ld|long-double|l, f128|_Float128|q; whole names only) | remez [--check] FIT... | tables [--check] [--in-place] | kernel-index [--check] [--in-place] | codemap [--check] [--in-place] | records-gen [--check [<view path>...]] [--in-place] | records (check | fmt [--check] | new <decision|compat|saturation> <id> [--section S] [--series S] [--story S]) | bench [--runs N] [--only <bench>,...] [--rows <bench>/<row>,... | --rows-file F | --affected <base>] [--build-only | --no-build] [--counters | --counters-only [--time-only <bench>,...]] [--niji-only] [--count-runs N] | bench-rows [--base <ref> | --range <a>..<b> | --files <p>,...] [--out F] | startup-pair --base <tree> [--head <tree>] [--runs N] [--rows a,b] | sweep (run --out <dir> [--only a,b] | compare --new <class>=<tsv>... (--old <class>=<tsv>... | --old-table <md>) [--label L]) [--compare [--runs N] [--v3] [--sorted] [--counters] [--tunables V] [--only a,b | <cbench>...]] (flags may stand anywhere after bench; an unknown --flag is an error; --tunables V, or else a non-empty GLIBC_TUNABLES in the caller's environment, sets it for both sides; the two differing is an error) | fuzz <target> --time <minutes> | fuzz-check | so | ldso-trace --prefix <dir> | test | ctest | nextest <args> | affected (--list | --run) [--base <ref>] [--files <path>...] [--only <names>] [--tier direct|wide|full] [--with-exports] | native | rust-dylib [<abi>] | repro [--release] [--dir <base>] | release-notes [show | check | release --heading <text> [--intro F] [--outro F] [--dry-run]] | transcript (check | record) <file | dir>... [--reference C=PATH] [--niji C=PATH]>");
-            Ok(())
-        }
+        // Unreachable: `COMMANDS` is read from these arms and an unlisted command stops above. Kept an error, never
+        // success, so a command that reached it could never pass as run.
+        _ => Err(format!("no dispatch arm for `{cmd}` (COMMANDS is read from the arms by build.rs)")),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

@@ -65,6 +65,14 @@ pub(super) fn parse_line(line: &str) -> Result<Plant, String> {
     if cmd.trim().is_empty() {
         return Err(format!("{id}: empty cmd"));
     }
+    // An unknown `cargo xtask <c>` fails, and a failing cmd reads as the plant caught: every one must be a command.
+    let words: Vec<&str> = cmd.split_whitespace().collect();
+    for (i, _) in words.windows(2).enumerate().filter(|(_, w)| *w == ["cargo", "xtask"]) {
+        let c = words.get(i + 2).copied().unwrap_or("");
+        if !crate::is_command(c) {
+            return Err(format!("{id}: `cargo xtask {c}` names no command xtask dispatches"));
+        }
+    }
     let pattern = if let Some(lit) = pattern.strip_prefix("lit:") {
         // `<old> ==>` with nothing after it deletes `<old>` (the field is trimmed).
         let (old, new) = lit.split_once(" ==> ").or_else(|| lit.strip_suffix(" ==>").map(|o| (o, ""))).ok_or(format!("{id}: lit: needs `<old> ==> <new>`"))?;
