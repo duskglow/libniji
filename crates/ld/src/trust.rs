@@ -264,6 +264,17 @@ mod tests {
         assert_eq!(run(Kind::Cache, &facts(m, 0, 0), false, None).0, Verdict::Ignored(Reason::TooSmall));
     }
 
+    /// no spec clause (D-X.253 size clause: the bounds themselves, as the design table gives them).
+    #[test]
+    fn size_bounds_table() {
+        assert_eq!(Kind::Preload.bounds(), (0, 1 << 20));
+        assert_eq!(Kind::ExecList.bounds(), (0, 1 << 20));
+        assert_eq!(Kind::Zone.bounds(), (1, 1 << 20));
+        assert_eq!(Kind::Cache.bounds(), (1, 1 << 26));
+        assert_eq!(Kind::LocaleArchive.bounds(), (1, 1 << 30));
+        assert_eq!(Kind::LocaleFile.bounds(), (1, 1 << 28));
+    }
+
     /// no spec clause (D-X.253: the clauses are checked in order type, owner, mode, size).
     #[test]
     fn clause_order() {
