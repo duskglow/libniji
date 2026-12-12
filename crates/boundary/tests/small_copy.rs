@@ -418,11 +418,10 @@ fn a_null_source_of_129_to_256_bytes_writes_nothing_into_a_shared_file_mapping()
     // valid destination. The destination is a MAP_SHARED page of a memfd (the parent sees what the
     // child wrote, and so does the file); after each crash (SIGSEGV folded, the abort otherwise)
     // the mapping and the file still hold their pattern.
-    use niji_kernel::path::KStr;
     use niji_kernel::uapi::{MAP_SHARED, MFD_CLOEXEC};
     use std::sync::atomic::Ordering::SeqCst;
     let _turn = BUILD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let fd = CSys.memfd_create(KStr::from_nul_terminated(b"niji-nullfold\0").unwrap(), MFD_CLOEXEC).unwrap();
+    let fd = CSys.memfd_create(niji_kernel::kpath!("niji-nullfold"), MFD_CLOEXEC).unwrap();
     let want_bytes: Vec<u8> = (0..PAGE).map(|i| (i % 251) as u8 | 1).collect();
     CSys.pwrite(fd, &want_bytes, 0).unwrap();
     let region = CSys.mmap(0, PAGE, PROT_READ | PROT_WRITE, MAP_SHARED, Some(fd), 0).unwrap();

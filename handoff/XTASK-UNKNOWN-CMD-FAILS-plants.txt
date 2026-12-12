@@ -1,0 +1,10 @@
+# XTASK-UNKNOWN-CMD-FAILS plants
+unknown-ok | xtask/src/main.rs | perl:s/(unknown command[^\n]*\n\s*return ExitCode::)from\(2\)/${1}SUCCESS/s | cargo test -p xtask --test affected_mode an_unknown_or_missing_command | msg:no-such-command
+table-missing | xtask/src/affected/classify.rs | lit:("xtask/src/symgap.rs", &["symgap"]), ==> ("xtask/src/symgap.rs", &["symgap-report"]), | cargo test -p xtask --bin xtask gate_commands_are_dispatched_commands | msg:names no command main.rs dispatches
+arm-dropped | xtask/src/main.rs | perl:s/\n        "symgap" => symgap::run\(&root\),\n/\n/ | cargo test -p xtask --bin xtask gate_commands_are_dispatched_commands | msg:names no command main.rs dispatches
+plant-cmd | xtask/src/plants/parse.rs | lit:if !crate::is_command(c) { ==> if false && !crate::is_command(c) { | cargo test -p xtask --bin xtask a_plant_command_names_a_dispatched_xtask_command | msg:fork-lock
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# unknown-ok: CAUGHT, caught by affected_mode an_unknown_or_missing_command_fails_and_help_succeeds
+# table-missing: CAUGHT, caught by xtask modules::affected::tests::gate_commands_are_dispatched_commands
+# arm-dropped: CAUGHT, caught by xtask modules::affected::tests::gate_commands_are_dispatched_commands
+# plant-cmd: CAUGHT, caught by xtask modules::plants::tests::a_plant_command_names_a_dispatched_xtask_command

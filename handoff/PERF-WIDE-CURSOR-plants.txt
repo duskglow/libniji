@@ -1,0 +1,7 @@
+# PERF-WIDE-CURSOR: compare's first pair peeled and its unit loop guarded per pair; the needle of wcsstr read
+# whole through the cursor's head (ZText::whole), the rest past the head by the scanner (cargo xtask plants).
+compare-first-pair | crates/core/src/text/source.rs | lit:            if u != v { Some(u.cmp(&v)) } else { None } ==>             if u != v { Some(v.cmp(&u)) } else { None } | cargo test -p niji --lib text::source::tests::engines_give_the_slice_answers_at_every_window_split | msg:cmp
+needle-whole-rest | crates/boundary/src/strz.rs | lit:self.learn(Some(usize::MAX)); // past the head ==> self.learn(Some(1)); // past the head | cargo test -p niji-boundary --test wcsstr_find | msg:needle
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# compare-first-pair: CAUGHT, caught by niji text::source::tests::engines_give_the_slice_answers_at_every_window_split
+# needle-whole-rest: CAUGHT, caught by wcsstr_find decoys_take_the_fallback_and_still_find_the_match

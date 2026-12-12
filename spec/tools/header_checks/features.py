@@ -13,6 +13,7 @@ spec/abi/use-macros.tsv and spec/abi/macro-forms.tsv). Loaded by spec/tools/head
     TIMESPEC_TO_TIMEVAL from every header that shows it at once, fstrm's SUN_LEN, openssl's SOL_TCP).
 * `problems(ctx)` (own compiles, the harness's flags without -Wsystem-headers, as a program sees its headers):
   - `FEATURES use <cfg>` for the feature_probe.EXTRA configurations (-std=gnu89, _ISOC23_SOURCE, _TIME_BITS=32, ...);
+  - `FEATURES lfs <flags>`: which of fseeko, ftello, off_t and the *64 forms <stdio.h> declares per LFS_MATRIX row;
   - `FEATURES flex SIZE_MAX c|c++`: a program's own `SIZE_MAX (~(size_t)0)` before <stdint.h> is replaced, silently;
   - `FEATURES forms <header>`: every macro visibility.tsv shows there under _GNU_SOURCE, defined first to a sentinel
     (feature_probe.forms_batch, one unit per header), is kept or replaced as macro-forms.tsv says (a pair absent from
@@ -88,6 +89,40 @@ PACKAGES = [
     (("gnu17",), "openssl SOL_TCP", "#include <sys/socket.h>\n#include <netinet/in.h>\n#include <netinet/tcp.h>\n"
      "int niji_opt[] = { SOL_TCP, TCP_NODELAY };\n"),
 ]
+# Large-file names of <stdio.h> per flag set: libniji#32's table (aom: -std=c99 -D_LARGEFILE_SOURCE
+# -D_FILE_OFFSET_BITS=64) and _LARGEFILE64_SOURCE, each cell 1 where the reference's <stdio.h> declares the name
+# (black-box probe, glibc 2.39 / GCC 13.3). Spec: feature_test_macros(7), _LARGEFILE_SOURCE.
+LFS_NAMES = (("fseeko", "f"), ("ftello", "f"), ("off_t", "t"), ("fseeko64", "f"), ("ftello64", "f"), ("off64_t", "t"))
+LFS_MATRIX = [
+    ("-std=c99", "000000"),
+    ("-std=c99 -D_LARGEFILE_SOURCE", "110000"),
+    ("-std=c99 -D_LARGEFILE_SOURCE -D_FILE_OFFSET_BITS=64", "110000"),
+    ("-std=c89 -D_LARGEFILE_SOURCE", "110000"),
+    ("-std=c99 -D_POSIX_C_SOURCE=199506L -D_LARGEFILE_SOURCE", "110000"),
+    ("-std=c99 -D_FILE_OFFSET_BITS=64", "000000"),
+    ("-std=c99 -D_LARGEFILE64_SOURCE", "000110"),
+    ("-std=c99 -D_POSIX_C_SOURCE=200112L", "111000"),
+    ("-std=c99 -D_XOPEN_SOURCE=600", "111000"),
+    ("-std=gnu99", "111000"),
+]
+
+
+def _lfs(ctx, only):
+    out = []
+    for flags, want in LFS_MATRIX:
+        if only and not only.search(f"FEATURES lfs {flags}"):
+            continue
+        ctx.selected += 1
+        got = ""
+        for name, kind in LFS_NAMES:
+            body = f"#include <stdio.h>\n{'__typeof__ (' + name + ')' if kind == 'f' else name} *niji_p;\n"
+            got += "1" if _compile(ctx, "c", flags.split(), body, False)[0] == 0 else "0"
+        if got != want:
+            bad = [f"{n} {g} (reference {w})" for (n, _), g, w in zip(LFS_NAMES, got, want) if g != w]
+            out.append(f"FEATURES lfs {flags}: {'; '.join(bad)}")
+    return out
+
+
 # flex's scanners define SIZE_MAX before <stdint.h> (gcc-14's gengtype-lex.cc); the reference's definition is the one
 # in force afterwards, with no diagnostic unless -Wsystem-headers.
 FLEX = "#define SIZE_MAX (~(size_t)0)\n#include <stdint.h>\n#if SIZE_MAX > 0xffffffffUL\nint niji_wide;\n#endif\n"
@@ -204,6 +239,7 @@ def problems(ctx, only=None):
         rc, err = _compile(ctx, lang, flags, FLEX, False)
         if rc:
             out.append(f"FEATURES flex SIZE_MAX {lang}: rc {rc}: {err}")
+    out += _lfs(ctx, only)
     # _forms filters by `FEATURES forms <header>` itself (a regex naming one header does not match the bare prefix).
     out += _forms(ctx, only)
     return out

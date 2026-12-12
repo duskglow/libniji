@@ -456,10 +456,12 @@ pub fn early_init(info: usize) {
     EARLY_DONE.store(true, Release);
 }
 
-/// Set by [`early_init`]: libniji's `ld.so` started the program and ran start steps 1-4, so
-/// `__libc_start_main` must not run them again (D-27.24). Never set in a static program or under
-/// another loader, which never calls `__niji_libc_early_init`.
-static EARLY_DONE: AtomicBool = AtomicBool::new(false);
+niji_kernel::phase! { startup(aux), zeroed;
+    /// Set by [`early_init`]: libniji's `ld.so` started the program and ran start steps 1-4, so
+    /// `__libc_start_main` must not run them again (D-27.24). Never set in a static program or under
+    /// another loader, which never calls `__niji_libc_early_init`.
+    static EARLY_DONE: AtomicBool = AtomicBool::new(false);
+}
 
 /// The program's `DT_INIT`, `DT_INIT_ARRAY` and its entry count, as `ld.so` passed them to
 /// [`early_init`] (0: none).
@@ -690,7 +692,8 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
         }
         Tunables::parse(text, secure)
     });
-    // Once per start: the decision a scanner made already stands unless the tunables change it.
+    // Once per start: the CPU facts. The scans of the C library do not decide them (`cpu::ready` is empty
+    // here); a copy before this point may have decided them with the defaults, which stand unless the tunables change them.
     let cpu_state = cpu::decide(&tunables);
     // D-21.6: the shadow stack, asked for by the tunables, for a static program whose image is
     // marked; before its constructors. `start` never returns, as the enable requires.

@@ -16,6 +16,8 @@ use std::process::Command;
 
 use niji::locale::ctype::CtypeFile;
 use niji::locale::file::Category;
+mod items;
+use items::Items;
 use niji::locale::table3::Table3;
 use niji_locale::{Files, Kind, TryVec};
 

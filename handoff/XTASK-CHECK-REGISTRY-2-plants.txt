@@ -1,0 +1,8 @@
+# XTASK-CHECK-REGISTRY-2 plants (cargo xtask plants): nextest.toml's priority filters on xtask tests.
+# A filter names an xtask test by its exact pre-`modules::` path again: it matches nothing and the test loses its priority.
+exact-path | .config/nextest.toml | lit:test(/(^|::)bench::tests::counters_files_hold_only_their_own_runs_rows$/) ==> test(=bench::tests::counters_files_hold_only_their_own_runs_rows) | cargo test -p xtask --bin xtask -- nextest_filters_name_xtask_tests_by_their_own_path | msg:names an xtask test by a path it does not have
+# A filter in the anchored form names a test that no longer exists (renamed or removed).
+stale-name | .config/nextest.toml | lit:affected::tests::csys_falls_back_to_full_when_unsure$/ ==> affected::tests::csys_falls_back_to_full_if_unsure$/ | cargo test -p xtask --bin xtask -- nextest_filters_name_xtask_tests_by_their_own_path | msg:matches 0 xtask tests, not one
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# exact-path: CAUGHT, caught by xtask tests::nextest_filters_name_xtask_tests_by_their_own_path
+# stale-name: CAUGHT, caught by xtask tests::nextest_filters_name_xtask_tests_by_their_own_path

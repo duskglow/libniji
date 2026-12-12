@@ -82,7 +82,7 @@ pub extern "C" fn niji_clone7(func: usize, stack: usize, flags: c_int, arg: usiz
 
 export! { "GLIBC_2.3.2";
 pub extern "C" fn __register_atfork(prepare: usize, parent: usize, child: usize, dso: *mut c_void) -> c_int {
-    ret::errnum(fork::register_dso(prepare, parent, child, conv::addr(dso)))
+    ret::errnum(fork::register_dso(crate::heap::grant(), prepare, parent, child, conv::addr(dso)))
 }}
 
 // ------------------------------------------------------------------------------ exec (§18.3)
@@ -353,7 +353,7 @@ pub extern "C" fn system(command: *const c_char) -> c_int {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn popen(command: *const c_char, mode: *const c_char) -> *mut FILE {
     // UNSAFE(slice) SAFETY: mode is a NUL-terminated string (§18.7).
-    ret::null(spawn::popen(conv::addr(command), unsafe { strz::strz(mode) }))
+    ret::null(spawn::popen(crate::heap::grant(), conv::addr(command), unsafe { strz::strz(mode) }))
 }}
 
 export! { "GLIBC_2.2.5";

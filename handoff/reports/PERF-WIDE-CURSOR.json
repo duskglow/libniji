@@ -1,0 +1,91 @@
+{
+  "task": "PERF-WIDE-CURSOR",
+  "result": "Coordinator-cut bars met: wcscmp_diff0 tail 78 -> 31, wcscoll_C_diff0 105 -> 86, wcsstr tail 211 -> 142, wcsstr_hit_64 368.5 -> 293.7, wcsstr_miss_64 352.5 -> 282.6 instr/call; compare reads through the cursor head, wcsstr's needle through ZText::whole",
+  "branch": "task/perf-wide-cursor",
+  "head": "17989f56e",
+  "jobs": [
+    {
+      "host": "mei",
+      "label": "perf-wide-cursor-gate3"
+    },
+    {
+      "host": "mei",
+      "label": "perf-wide-cursor-plants4"
+    },
+    {
+      "host": "mei",
+      "label": "perf-wide-cursor-counts3"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "ngettext_found 652.2 -> 675.2 instr (+3.5%) in it2 vs base on code this branch does not touch (glibc 659.8 steady; leg 1's it1 651.6); counts3 repeats it",
+    "memcpy_64k +15% and memset_64k +18% in it2: glibc's own counts of the same rows swing 59.0/75.5/67.5 and 32.9/56.6/37.2 across runs (rep-string instruction counts), so noise",
+    "perf-wide-cursor-counts (rc 1) failed because the gate in the same role rebuilt target/niji while waste-counts linked tailcost.c (libc.a missing); counts3 runs after gate3 in one chained job",
+    "Leg 1 added one sentence on compare to the D-4.74 record body (describes current code); this leg's addition is a new record D-4.76 amending D-4.74",
+    "The wcsstr tail row (142 vs glibc 44) is the haystack search strz::find_wcs, not the needle; not in this story's bars",
+    "First form of the needle reader (strz::wcsz_short) was red in ops handback-check on the merge with next: EBC-ONE-ENGINE-LINT tier-name rule; replaced by the source method ZText::whole, no LOCAL row needed",
+    "Bench numbers in impact are from it2 on eb3384cd6 (same inlined read as 17989f56e); counts3 on the final head confirms"
+  ],
+  "refused": [
+    "python3 - <<'EOF' ... (heredoc edit script): refused by the heredoc hook; used its stated alternative (script file in scratch)"
+  ],
+  "impact": [
+    {
+      "kind": "perf",
+      "what": "wcsstr_hit_64 (cbench_opt, Skylake-SP)",
+      "before": 368.5,
+      "after": 293.7,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "wcsstr_miss_64 (cbench_opt, Skylake-SP)",
+      "before": 352.5,
+      "after": 282.6,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "wcscmp_diff0_4000 (cbench_opt, Skylake-SP)",
+      "before": 67.1,
+      "after": 31.0,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "tail-cost wcsstr row (waste-counts)",
+      "before": 211,
+      "after": 142,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "tail-cost wcscmp_diff0 row T=0/4000 (waste-counts)",
+      "before": 78,
+      "after": 31,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "tail-cost wcscoll_C_diff0 row T=0/4000 (waste-counts)",
+      "before": 105,
+      "after": 86,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "coverage",
+      "what": "wcsstr needle terminator at a page end; plants 2 of 2 caught",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    }
+  ]
+}

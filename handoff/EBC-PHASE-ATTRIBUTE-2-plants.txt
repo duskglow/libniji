@@ -1,0 +1,5 @@
+# EBC-PHASE-ATTRIBUTE-2 (D-X.243): the start-up state report is written where the products' marker points.
+# The report written outside the profile's lists directory: the STATE-ORDER products test finds none.
+report-outside-lists | xtask/src/so.rs | lit:fs::write(&state_report, report) ==> fs::write(product.join("startup-state.tsv"), report) | cargo test -p niji-products --test image -- init_startup_state_follows_the_declared_order | msg:startup-state.tsv
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# report-outside-lists: CAUGHT, caught by image hot_text_products::init_startup_state_follows_the_declared_order

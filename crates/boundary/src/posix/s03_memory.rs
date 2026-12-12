@@ -7,6 +7,7 @@
 //! inert data (D-3.5); `M_PERTURB`, `mcheck` and `mtrace` have the semantics glibc provides with
 //! `libc_malloc_debug.so`, here in the C library itself (D-3.5 as decided in phase 13).
 
+use niji_rt::cap::Alloc;
 use niji_abi::ctypes::{c_int, c_void, size_t};
 use niji_abi::layout::{struct_mallinfo, struct_mallinfo2, struct_obstack, FILE};
 use niji_legacy::malloc_compat;
@@ -23,12 +24,12 @@ use crate::ret;
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn malloc(n: size_t) -> *mut c_void {
-    heap::malloc_entry(n)
+    heap::malloc_entry(heap::grant(), n)
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_malloc(n: size_t) -> *mut c_void {
-    heap::malloc_entry(n)
+    heap::malloc_entry(heap::grant(), n)
 }}
 
 export! { "GLIBC_2.2.5";
@@ -48,88 +49,88 @@ pub extern "C" fn cfree(p: *mut c_void) {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn calloc(k: size_t, n: size_t) -> *mut c_void {
-    ret::null(heap::c_calloc(k, n))
+    ret::null(heap::c_calloc(heap::grant(), k, n))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_calloc(k: size_t, n: size_t) -> *mut c_void {
-    ret::null(heap::c_calloc(k, n))
+    ret::null(heap::c_calloc(heap::grant(), k, n))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn realloc(p: *mut c_void, n: size_t) -> *mut c_void {
     match heap::c_realloc_fit(conv::addr(p), n) {
         Fit::Same(_) => p,
-        Fit::Held(h) => realloc_held(p, n, h),
-        Fit::Other => realloc_general(p, n),
+        Fit::Held(h) => realloc_held(heap::grant(), p, n, h),
+        Fit::Other => realloc_general(heap::grant(), p, n),
     }
 }}
 
 /// `realloc` of a block the in-place test found and that moves (REALLOC-ONE-LOOKUP: not looked
 /// up again).
 #[inline(never)]
-fn realloc_held(p: *mut c_void, n: size_t, h: Held) -> *mut c_void {
-    ret::null(heap::checked("realloc", heap::c_realloc_held(conv::addr(p), n, h)))
+fn realloc_held(al: Alloc<'_>, p: *mut c_void, n: size_t, h: Held) -> *mut c_void {
+    ret::null(heap::checked("realloc", heap::c_realloc_held(al, conv::addr(p), n, h)))
 }
 
 /// `realloc` past the in-place test: `NULL`, size 0, debugging, large blocks and misuse.
 #[inline(never)]
-fn realloc_general(p: *mut c_void, n: size_t) -> *mut c_void {
-    ret::null(heap::checked("realloc", heap::c_realloc(conv::addr(p), n)))
+fn realloc_general(al: Alloc<'_>, p: *mut c_void, n: size_t) -> *mut c_void {
+    ret::null(heap::checked("realloc", heap::c_realloc(al, conv::addr(p), n)))
 }
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_realloc(p: *mut c_void, n: size_t) -> *mut c_void {
     match heap::c_realloc_fit(conv::addr(p), n) {
         Fit::Same(_) => p,
-        Fit::Held(h) => realloc_held(p, n, h),
-        Fit::Other => realloc_general(p, n),
+        Fit::Held(h) => realloc_held(heap::grant(), p, n, h),
+        Fit::Other => realloc_general(heap::grant(), p, n),
     }
 }}
 
 export! { "GLIBC_2.26";
 pub extern "C" fn reallocarray(p: *mut c_void, k: size_t, n: size_t) -> *mut c_void {
-    ret::null(caller_alloc::reallocarray(conv::addr(p), k, n))
+    ret::null(caller_alloc::reallocarray(crate::heap::grant(), conv::addr(p), k, n))
 }}
 
 export! { "GLIBC_2.16";
 pub extern "C" fn aligned_alloc(align: size_t, n: size_t) -> *mut c_void {
-    ret::null(heap::c_aligned_alloc(align, n))
+    ret::null(heap::c_aligned_alloc(heap::grant(), align, n))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn memalign(align: size_t, n: size_t) -> *mut c_void {
-    ret::null(heap::c_memalign(align, n))
+    ret::null(heap::c_memalign(heap::grant(), align, n))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_memalign(align: size_t, n: size_t) -> *mut c_void {
-    ret::null(heap::c_memalign(align, n))
+    ret::null(heap::c_memalign(heap::grant(), align, n))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn posix_memalign(memptr: Option<&mut *mut c_void>, align: size_t, n: size_t) -> c_int {
-    ret::errnum(conv::cell(memptr).and_then(|m| heap::c_posix_memalign(m, align, n)))
+    ret::errnum(conv::cell(memptr).and_then(|m| heap::c_posix_memalign(heap::grant(), m, align, n)))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn valloc(n: size_t) -> *mut c_void {
-    ret::null(heap::c_valloc(n))
+    ret::null(heap::c_valloc(heap::grant(), n))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_valloc(n: size_t) -> *mut c_void {
-    ret::null(heap::c_valloc(n))
+    ret::null(heap::c_valloc(heap::grant(), n))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn pvalloc(n: size_t) -> *mut c_void {
-    ret::null(heap::c_pvalloc(n))
+    ret::null(heap::c_pvalloc(heap::grant(), n))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_pvalloc(n: size_t) -> *mut c_void {
-    ret::null(heap::c_pvalloc(n))
+    ret::null(heap::c_pvalloc(heap::grant(), n))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -139,14 +140,14 @@ pub extern "C" fn malloc_usable_size(p: *mut c_void) -> size_t {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn malloc_trim(pad: size_t) -> c_int {
-    ret::truth(malloc_compat::trim(heap::drained(), pad))
+    ret::truth(malloc_compat::trim(heap::drained(heap::grant()), pad))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn mallopt(param: c_int, value: c_int) -> c_int {
     let ok = malloc_compat::mallopt(&heap::DEBUG, param, value);
     // Perturbation may be off now: the blocks it held go back to the heap.
-    heap::drained();
+    heap::drained(heap::grant());
     ret::truth(ok)
 }}
 
@@ -154,23 +155,23 @@ export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_mallopt(param: c_int, value: c_int) -> c_int {
     let ok = malloc_compat::mallopt(&heap::DEBUG, param, value);
     // Perturbation may be off now: the blocks it held go back to the heap.
-    heap::drained();
+    heap::drained(heap::grant());
     ret::truth(ok)
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn mallinfo() -> struct_mallinfo {
-    malloc_compat::mallinfo(heap::drained())
+    malloc_compat::mallinfo(heap::drained(heap::grant()))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_mallinfo() -> struct_mallinfo {
-    malloc_compat::mallinfo(heap::drained())
+    malloc_compat::mallinfo(heap::drained(heap::grant()))
 }}
 
 export! { "GLIBC_2.33";
 pub extern "C" fn mallinfo2() -> struct_mallinfo2 {
-    malloc_compat::mallinfo2(heap::drained())
+    malloc_compat::mallinfo2(heap::drained(heap::grant()))
 }}
 
 export! { "GLIBC_2.2.5";

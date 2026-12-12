@@ -1,0 +1,20 @@
+{"task": "PLANTS-WARM-BUDGET", "model": "opus", "tokens": null,
+ "result": "warm plants copies share a per-host budget (operator budget-gib, else 1/3 of their file system); over it the least recently used go under their own non-blocking flock, never a held one; no room: the run copies cold in one line",
+ "branch": "task/plants-warm-budget", "head": "cef19932c",
+ "gate": {"affected": "920 passed / 0 failed (10 suites, direct tier)", "peak": null},
+ "rulings": [],
+ "informational": [
+   "a copy that does not fit is removed by the run that holds it (beyond the brief's 'goes cold'), so the cold copy does not sit beside an idle warm one",
+   "no paired before/after plants wall time was measured; the added cost is the lstat sizing walk, measured 369 ms (17 GB, 117,614 entries, /mnt/zram) and 89 ms (/dev/shm) on mei",
+   "shiki's operator may want an explicit plants-warm/budget-gib; the default there is 21 GB"
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "correctness", "what": "warm plants copies can no longer fill a host's RAM disk beyond their budget (default 1/3 of the file system)", "before": null, "after": null, "unit": null, "measured": false},
+   {"kind": "coverage", "what": "plants on the budget, LRU order, lock and cold fallback", "before": 0, "after": 8, "unit": "plants caught", "measured": true},
+   {"kind": "cost", "what": "sizing walk per warm copy taken, mei /mnt/zram pool", "before": 0, "after": 369, "unit": "ms", "measured": true}
+ ],
+ "improvement": "none",
+ "next_step": "none",
+ "report_file": "handoff/PLANTS-WARM-BUDGET.md",
+ "jobs": [{"host": "mei", "label": "plants-warm-budget-gate"}, {"host": "mei", "label": "plants-warm-budget-plants"}]}

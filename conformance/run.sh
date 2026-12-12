@@ -55,6 +55,10 @@
 #                                  The program finds its helpers in $CONF_HELPERS (also on
 #                                  LD_LIBRARY_PATH). See conformance/README.md.
 #
+# CONF_SANDBOX, when set, is a command prefix for every run (each static program, and both runs of a
+# dynamic-link program): tools/sandbox/seccomp_run.c with its options and `--`, so the suite runs
+# under a server's system-call profile (tools/sandbox/README.md).
+#
 # `sh conformance/run.sh [name ...]` runs only the named tests. Until `cargo xtask so` has
 # produced libc.a and the start object, the suite reports SKIPPED and succeeds.
 #
@@ -151,10 +155,10 @@ run_dyn() {
     lpath="$2${4:+:$4}"
     if [ -n "$envs" ]; then
         # shellcheck disable=SC2086
-        "$execenv" $envs "LD_LIBRARY_PATH=$lpath" "CONF_HELPERS=$2" -- "$1" $args 2>"$log.$3.stderr" >"$log.$3.stdout" 9>&-
+        $sandbox "$execenv" $envs "LD_LIBRARY_PATH=$lpath" "CONF_HELPERS=$2" -- "$1" $args 2>"$log.$3.stderr" >"$log.$3.stdout" 9>&-
     else
         # shellcheck disable=SC2086
-        env LD_LIBRARY_PATH="$lpath" CONF_HELPERS="$2" "$1" $args 2>"$log.$3.stderr" >"$log.$3.stdout" 9>&-
+        $sandbox env LD_LIBRARY_PATH="$lpath" CONF_HELPERS="$2" "$1" $args 2>"$log.$3.stderr" >"$log.$3.stdout" 9>&-
     fi
     rc=$?
     set -e
@@ -177,6 +181,7 @@ verdict() {
 mkdir -p "$here/build"
 [ -z "$lh" ] || mkdir -p "$here/build/lh"
 execenv="$here/build/execenv"
+sandbox=${CONF_SANDBOX:-}
 # Executables are linked under a temporary name and renamed into place: a concurrent run
 # (another test binary) may be executing the previous copy, which a rewrite in place would
 # make fail with ETXTBSY.
@@ -412,10 +417,10 @@ $ldir/lib$h.so"
     set +e
     if [ -n "$envs" ]; then
         # shellcheck disable=SC2086
-        "$execenv" $envs -- "$exe" $args 2>"$log.stderr" >"$log.stdout" 9>&-
+        $sandbox "$execenv" $envs -- "$exe" $args 2>"$log.stderr" >"$log.stdout" 9>&-
     else
         # shellcheck disable=SC2086
-        $wrap "$exe" $args 2>"$log.stderr" >"$log.stdout" 9>&-
+        $sandbox $wrap "$exe" $args 2>"$log.stderr" >"$log.stdout" 9>&-
     fi
     rc=$?
     set -e

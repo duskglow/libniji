@@ -597,7 +597,7 @@ fn s17_6_g_0() {
     acct::lock_file(k, holder, 1, 0).unwrap();
     let t = std::time::Instant::now();
     assert_eq!(acct::lock_file(k, other, 1, 250), Err(Errno::EAGAIN));
-    assert!(t.elapsed() >= std::time::Duration::from_millis(250));
+    spectest::elapsed::assert_not_before("not before its time", t, std::time::Duration::from_millis(250));
     let status = std::fs::read_to_string("/proc/self/status").unwrap();
     let caught = u64::from_str_radix(status.lines().find_map(|l| l.strip_prefix("SigCgt:")).unwrap().trim(), 16).unwrap();
     assert_eq!(caught & (1 << (14 - 1)), 0, "no SIGALRM handler");
@@ -619,7 +619,7 @@ fn s17_6_g_0() {
         acct::unlock_file(&CSys, holder);
     });
     db.put(k, &rec(users::USER_PROCESS, "pts/2", "2", "dave")).unwrap();
-    assert!(t.elapsed() >= std::time::Duration::from_millis(100), "the update waited for the reader's lock");
+    spectest::elapsed::assert_not_before("the update waited for the reader's lock", t, std::time::Duration::from_millis(100));
     releaser.join().unwrap();
     db.close(k);
     let _ = (k.close(holder), k.close(other));

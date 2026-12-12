@@ -153,7 +153,7 @@ for f in $(awk -F '\t' -v r="$r" '$6 == "debug" { print r "/" $2 }' "$tmp/rows")
     case $name in
         # VALGRIND-LDSO-SYMBOLS (GitHub issue #13): valgrind (amd64) starts a program only when it finds
         # functions named strcmp and strlen among the loader's symbols; the stripped loader has none, so
-        # they must be local function symbols of its debug file (xtask/src/so.rs LD_TOOL_NAMES).
+        # they must be local function symbols of its debug file (LD_TOOL_NAMES in xtask so).
         */ld-linux-x86-64.so.2)
             for n in strcmp strlen; do
                 readelf -sW "$dbgroot/$d" | grep -q -E "^ *[0-9]+: [0-9a-f]+ +[0-9]+ FUNC +LOCAL +DEFAULT +[0-9]+ $n\$" ||

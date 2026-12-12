@@ -1,0 +1,11 @@
+id = "D-4.78"
+section = "s04"
+spec = "§8.1"
+ann = "PERF"
+status = "active"
+story = "PERF-NUM-PARSE-CURSOR-4"
+date = "2026-12-12"
+tests = ["crates/core/src/text/source.rs::the_number_parsers_give_the_whole_text_answers_at_every_window_split", "crates/core/tests/s08_numeric_clauses.rs::s8_1_c_0"]
+body = '''
+**A parser moves to the C-text cursor only where it is no slower than the bounded head at every tail length** (PERF-NUM-PARSE-CURSOR-4, rulings #11488 and #11460). Release counts against origin/next at T = 0, 1, 200 and 4000: the `strtoul` family reads through the cursor (next's generic body over `ZText`; flat in the tail and faster at T = 0), as does `a64l`; `strtol`/`atoi`/`atol`/`strtoimax` keep the STRTOIMAX head and `strtod`/`strtof`/`atof` the bounded float head (D-12.37), where the cursor cost 30-70% more at T = 0; `inet_aton`/`inet_addr`/`ether_aton` keep the measured text (the cursor was slower at T = 0). `strtol_narrow`'s full parse is out of line (`strtol_long`, cold, as `strtod_long`): the head decides the common shapes, and the inlined full parse plus the cursor `strtoul` body overflowed the release `tool` start-up bin (WINDOW-BIN-BYTES 3 windows of 2). Bounds: a `t0` row per counted row at the lower of next's release value and this branch's.
+'''

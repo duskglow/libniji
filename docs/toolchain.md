@@ -38,6 +38,7 @@ run there.
 | C compiler | `cc` = GCC 13.3.0 (`cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0`) |
 | Linker | GNU ld (BFD) 2.42 (`GNU ld (GNU Binutils for Ubuntu) 2.42`), through `cc` |
 | Other tools | `ar`, `nm`, `readelf` from the same binutils |
+| cargo-mutants | 27.1.0, pinned (`cargo install --locked cargo-mutants@27.1.0`); only `cargo xtask mutants` uses it, and it refuses another release (D-X.248) |
 
 The workspace's compiler is the release pinned in `rust-toolchain.toml` (1.99.1): the gate,
 the benchmarks and the snapshots are built with it, and bumping it is a deliberate change. Edition 2024.
@@ -259,7 +260,7 @@ C symbols `std` and libgcc_eh need that the library lacked (`getcwd`, `realpath`
 `_dl_find_object`) are now defined by `libc.a` and `libc.so.6`, and `libc.a`'s
 `rust_eh_personality` (`csys/src/adapter/runtime.c`) is weak, so `std`'s replaces it. C++
 programs that throw already link statically against `libc.a` with libgcc_eh
-(`crates/core/tests/cxx_throw_products.rs`, `conformance/c/s22_once_cxx.c`).
+(`crates/products/tests/runtime/cxx_throw_products.rs`, `conformance/c/s22_once_cxx.c`).
 
 ## 6. The Rust dylib and its programs
 

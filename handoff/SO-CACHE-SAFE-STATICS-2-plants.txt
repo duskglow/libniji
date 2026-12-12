@@ -1,0 +1,6 @@
+# SO-CACHE-SAFE-STATICS-2 plants: decls opens no file outside the product cache key
+unfiltered-walk | xtask/src/safe_statics.rs | lit:        if !crate::so_cache::in_key(&rel, &crates) { ==>         if false && !crate::so_cache::in_key(&rel, &crates) { | cargo test -p xtask --bin xtask -- safe_statics::tests | msg:a file outside the key was read
+read-before-filter | xtask/src/safe_statics.rs | lit:        if !crate::so_cache::in_key(&rel, &crates) { ==>         let _ = fs::read_to_string(&f).ok().ok_or("read")?; if !crate::so_cache::in_key(&rel, &crates) { | cargo test -p xtask --bin xtask -- safe_statics::tests | msg:a file outside the key was read
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# unfiltered-walk: CAUGHT, caught by xtask safe_statics::tests::declarations_outside_the_product_cache_key_are_not_read
+# read-before-filter: CAUGHT, caught by xtask safe_statics::tests::declarations_outside_the_product_cache_key_are_not_read

@@ -1,0 +1,10 @@
+id = "D-X.251"
+section = "x"
+status = "active"
+amends = ["D-X.186"]
+story = "LAYOUT-RUSTC-196"
+date = "2026-12-12"
+tests = ["xtask/src/so/tests.rs::builtins_c_constructor_no_member_needs_leaves_the_archive", "xtask/src/so/tests.rs::plan_definitions_are_the_ones_the_link_takes"]
+body = '''
+**A toolchain C object every one of whose names a non-C member also defines leaves the library's archives, and libc.so.6's relink first checks that each planned function's definition is the one the link takes** (LAYOUT-RUSTC-196; decided locally, build tooling, no product code). Debian's rustc-web `compiler_builtins` rlib holds compiler-rt's C builtins beside the Rust ones (`umodti3.c.o`, strong in plain `.text`, beside the Rust weak `__umodti3` in `.text.__umodti3`); in a whole-archive link the strong C copy wins and sits outside the section the text layout places. `drop_unneeded_builtins_c` (xtask so) therefore also takes out, from libc, libm and libresolv's archives, a C object named by the toolchain's rlib, holding no start-up section, whose every defined name is also defined by a member that is not one of those C objects; each such builtin then has one definition, the Rust one, under every toolchain. A C object that duplicates only some of its names stays (the names only it defines are needed). A dropped duplicate's own undefined references do not count toward needing a start-up C object. Before libc.so.6's relink, `check_plan_definitions` reads the link input archive and, for each planned function with a global or weak definition, checks that the definition a whole-archive link takes (first strong, else first weak) is in a grouped `.text.sorted.*` section (an entry label may sit in another function's group); otherwise the build stops naming the member and section. The check reads only that archive and covers libc.so.6's plan, not libc.a's.
+'''

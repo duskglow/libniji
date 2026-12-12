@@ -8,7 +8,7 @@
 #![allow(non_snake_case)]
 //! A specified family test checks that every member is defined by its archive and exported at its
 //! default version by its shared object (spec Appendix C.3); their behaviour, called through the C
-//! ABI in every format, is the differential test `crates/math/tests/exact_products.rs`, and the
+//! ABI in every format, is the differential test `crates/products/tests/math/exact_products.rs`, and the
 //! conversions (errno, flags, out-parameters) are checked below through the Rust entry points.
 
 use spectest::{family, symbol};

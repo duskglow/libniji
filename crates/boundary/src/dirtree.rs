@@ -65,9 +65,11 @@ const MAGIC_FTS: usize = 0x4c69_656c_6c61_4654;
 #[repr(C)]
 struct DirSlot {
     magic: AtomicUsize,
-    lock: RawMutex,
+    lock: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTREE }>,
     state: AtomicUsize,
     next: AtomicUsize,
+    /// The slot made before this one ([`DIR_ALL`]).
+    all: AtomicUsize,
 }
 
 #[derive(Default)]
@@ -102,7 +104,9 @@ struct FtsState {
 static DIR_FREE: AtomicUsize = AtomicUsize::new(0);
 static FTS_FREE: AtomicUsize = AtomicUsize::new(0);
 /// Serializes the free lists.
-static POOL: RawMutex = RawMutex::new();
+pub(crate) static POOL: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTREE }> = niji_rt::sync::GroupMutex::new();
+/// Every `DIR` slot ever made, newest first, linked through `all` (for [`after_fork_child`]).
+static DIR_ALL: AtomicUsize = AtomicUsize::new(0);
 
 fn dir_slot(a: usize) -> KResult<&'static DirSlot> {
     tb::dir_slot_at::<DirSlot>(a).filter(|s| s.magic.load(Acquire) == MAGIC_DIR).ok_or(Errno::EINVAL)
@@ -125,8 +129,32 @@ fn new_dir_slot() -> KResult<usize> {
         return Ok(reused);
     }
     let state: &'static mut DirState = TryBox::new(DirState::default())?.leak();
-    let slot: &'static mut DirSlot = TryBox::new(DirSlot { magic: AtomicUsize::new(MAGIC_DIR), lock: RawMutex::new(), state: AtomicUsize::new(addr_of(state)), next: AtomicUsize::new(0) })?.leak();
-    Ok(addr_of(slot))
+    let slot: &'static mut DirSlot = TryBox::new(DirSlot { magic: AtomicUsize::new(MAGIC_DIR), lock: niji_rt::sync::GroupMutex::new(), state: AtomicUsize::new(addr_of(state)), next: AtomicUsize::new(0), all: AtomicUsize::new(0) })?.leak();
+    let a = addr_of(slot);
+    let mut head = DIR_ALL.load(Relaxed);
+    loop {
+        slot.all.store(head, Relaxed);
+        match DIR_ALL.compare_exchange_weak(head, a, Release, Relaxed) {
+            Ok(_) => return Ok(a),
+            Err(h) => head = h,
+        }
+    }
+}
+
+/// In a `fork` or `_Fork` child of a threaded parent (D-22.38): the free lists' lock is free,
+/// and a `DIR` whose lock a thread held at the fork is retired (refused like a bad handle, its
+/// state never read: that thread may have left it half-updated), so nothing waits for a thread
+/// that does not exist here. `FTS` locks are kept: `with_fts` holds one across the program's
+/// comparison function, which may itself fork.
+pub(crate) fn after_fork_child() {
+    POOL.reset();
+    let mut a = DIR_ALL.load(Acquire);
+    while let Some(s) = tb::dir_slot_at::<DirSlot>(a) {
+        if s.lock.is_locked() {
+            s.magic.store(0, Relaxed);
+        }
+        a = s.all.load(Relaxed);
+    }
 }
 
 fn recycle_dir(a: usize) {
@@ -167,12 +195,18 @@ fn recycle_fts(a: usize) {
     FTS_FREE.store(a, Release);
 }
 
-/// `m` taken, unless the calling thread is the process's only one (design rule P5,
-/// `thread::alone`; as the stdio stream locks): nobody else can then hold or wait for it, and the
+/// The lock of the `DIR` at `d` (a test holds it from another thread).
+#[cfg(test)]
+pub(crate) fn dir_lock(d: usize) -> KResult<&'static niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTREE }>> {
+    dir_slot(d).map(|s| &s.lock)
+}
+
+/// `m` taken, unless the calling thread is the process's only one (design rule P5, the mode
+/// `Alone`; as the stdio stream locks): nobody else can then hold or wait for it, and the
 /// two atomic read-modify-writes are most of a buffered `readdir` (DU-3).
 #[inline]
-fn lock_unless_alone(m: &RawMutex) -> Option<niji_rt::sync::MutexGuard<'_, CSys>> {
-    if crate::thread::alone() { None } else { Some(m.lock(&CSys)) }
+fn lock_unless_alone(m: &niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTREE }>) -> Option<niji_rt::sync::MutexGuard<'_, CSys>> {
+    if let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() { None } else { Some(m.lock(&CSys)) }
 }
 
 /// Run `f` on the state of the `DIR` at `d`, under its lock.
@@ -246,12 +280,10 @@ pub fn closedir(d: usize) -> KResult<()> {
 /// and `errno`) is one tail call to [`readdir_cold`] (DU-3).
 #[inline(always)]
 pub fn readdir_addr(d: usize) -> usize {
-    // `lock_alone` (one relaxed load of a private byte, as the mutex fast paths ask it) implies
-    // `alone`: it is set from `__libc_single_threaded` only once libniji owns the process and is
-    // cleared for good by the first thread or shared task. When it is false the slow path asks
-    // `alone` itself, so no case takes a lock it did not take before (PERF-READDIR-ENTRY).
+    // The thread mode (one relaxed load of a private byte): `Alone` takes the buffered record
+    // without a lock; `Shared` goes to the slow path, which locks (D-22.38).
     if let Ok(slot) = dir_slot(d)
-        && crate::thread::lock_alone() {
+        && let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() {
             let st = tb::dir_state_at::<DirState>(slot.state.load(Relaxed));
             if let Some(Ok(Some(a))) = st.stream.as_mut().map(DirStream::buffered_addr) {
                 return a;

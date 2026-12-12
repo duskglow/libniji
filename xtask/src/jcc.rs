@@ -19,7 +19,7 @@ use std::path::Path;
 use std::process::Command;
 
 mod pad {
-    #![allow(dead_code)]
+    #![allow(dead_code, reason = "the included file's items are used here only in part")]
     include!("../../crates/boundary/jcc_pad.rs");
 }
 pub use pad::{JCC_PAD_FILES, JCC_PAD_FLAGS};
@@ -279,6 +279,11 @@ pub fn run(root: &Path, files: &[String]) -> Result<(), String> {
     let bad: Vec<String> = files.iter().filter_map(|f| check_file(Path::new(f), None).err()).collect();
     if bad.is_empty() { Ok(()) } else { Err(bad.join("\n")) }
 }
+
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("jcc-check", static_check),
+];
 
 #[cfg(test)]
 mod tests {

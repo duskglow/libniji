@@ -1,0 +1,6 @@
+# LDSO-NO-TAIL-ZERO plants (D-X.252): the page-end padding of libc.so.6's writable file part and its build check.
+rw-pad-removed | xtask/src/so/checks.rs | perl:s/\Q*(.data1) . = ALIGN(0x1000); }\E/*(.data1) }/ | cargo xtask so | msg:bytes before their page's end: the loader zeroes them
+rw-check-blind | xtask/src/so/checks.rs | perl:s/\Qif memsz > filesz && filesz > 0 && tail != 0 {\E/if memsz > filesz && filesz > 0 && tail == 4096 {/ | cargo test -p xtask -- so::tests::rw_page_end_fragment | msg:rw_page_end_fragment.*FAILED|panicked
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# rw-pad-removed: CAUGHT, caught by no test the log names
+# rw-check-blind: CAUGHT, caught by xtask modules::so::tests::rw_page_end_fragment_leaves_the_loader_no_tail_to_zero

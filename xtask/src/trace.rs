@@ -440,6 +440,11 @@ fn decisions(root: &Path) {
     }
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("trace", run),
+];
+
 #[cfg(test)]
 mod tests {
     use super::{clause_shaped, decision_ids, resolve, section_key, strip_items, test_texts};

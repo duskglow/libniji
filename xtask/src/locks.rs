@@ -85,6 +85,11 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     }
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("lock-fresh", static_check),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

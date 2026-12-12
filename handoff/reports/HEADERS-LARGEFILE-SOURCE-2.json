@@ -1,0 +1,16 @@
+{"task": "HEADERS-LARGEFILE-SOURCE-2",
+ "result": "Review CR-HEADERS-LARGEFILE-SOURCE-R1 blocking items fixed: header_probe.py --splice carries and lists the cells it did not probe; QCMD is a probe candidate, measured !time64only on the reference, so <sys/quota.h> shows it again under -std=c* -D_LARGEFILE_SOURCE/_LARGEFILE64_SOURCE",
+ "branch": "task/headers-largefile-source-2",
+ "head": "32b7752d8",
+ "jobs": [{"host": "shiki", "label": "headers-largefile-source-2-gate"}, {"host": "shiki", "label": "headers-largefile-source-2-plants-3"}],
+ "rulings": [],
+ "informational": [
+  "Review note (not blocking, out of this leg's scope): under gnu17 + _LARGEFILE_SOURCE + _FILE_OFFSET_BITS=64, unistd.h/signal.h bind pread to `pread`, not `pread64` as the reference does (no nested FOB64 test). Same behaviour on x86-64, different symbol; worth a follow-up story.",
+  "Reference probe job shiki:headers-largefile-source-2-qcmd-probe (evidence for the QCMD row; ran on the uncommitted tree before 716a45fb3, the same probe code).",
+  "Pre-existing health note in crates/rt/src/heap.rs (Heap::alloc_small_failed lacks a TIER tag), not touched by this change."
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "correctness", "what": "QCMD visible in <sys/quota.h> under -std=c17 -D_LARGEFILE_SOURCE and -D_LARGEFILE64_SOURCE (was hidden by leg 1); matches the reference in 5 probed flag sets", "before": null, "after": null, "unit": null, "measured": true},
+  {"kind": "tooling", "what": "header_probe.py --splice carries forward and lists unprobed cells instead of writing them not visible; every visibility.tsv row must name a probe candidate (test)", "before": null, "after": null, "unit": null, "measured": true}
+ ]}

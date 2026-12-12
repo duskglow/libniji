@@ -27,12 +27,10 @@ use niji::mem::TryVec;
 use niji::num::parse::{parse_i64, Dialect, Status};
 use niji::text::Encoding;
 use niji_kernel::fd::Fd;
-use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_WRONLY};
 use niji_legacy::stdio_compat as sc;
 use niji_rt::chunks::Chunks;
-use niji_rt::sync::RawMutex;
 
 use crate::heap::KernelPages;
 use crate::stdio::{self, Locking};
@@ -84,7 +82,7 @@ static ADDED: Chunks = Chunks::new();
 /// Entries of [`ADDED`] handed out so far (free ones among them are used again first).
 static USED: AtomicUsize = AtomicUsize::new(0);
 /// Serialises [`ADDED`] and the reading of the environment.
-static LOCK: RawMutex = RawMutex::new();
+pub(crate) static LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::FMTMSG }> = niji_rt::sync::GroupMutex::new();
 /// Whether the environment was read (at the first `fmtmsg`).
 static ENV_READ: AtomicBool = AtomicBool::new(false);
 /// The fields `MSGVERB` selects.
@@ -297,9 +295,7 @@ fn write_all(fd: Fd, mut data: &[u8]) -> bool {
 
 /// Write `m` to `/dev/console`: whether it all went.
 fn to_console(m: &Message<'_>) -> bool {
-    let Ok(path) = KStr::from_nul_terminated(b"/dev/console\0") else {
-        return false;
-    };
+    let path = niji_kernel::kpath!("/dev/console");
     let Ok(fd) = CSys.openat(Fd::CWD, path, O_WRONLY | O_NOCTTY | O_CLOEXEC, 0) else {
         return false;
     };

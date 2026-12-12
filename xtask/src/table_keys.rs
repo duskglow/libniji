@@ -159,6 +159,11 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
     if errs.is_empty() { Ok(()) } else { Err(format!("{} problem(s) in the tables of {KEYS}", errs.len())) }
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("table-keys", check),
+];
+
 #[cfg(test)]
 mod tests {
     //! no spec clause: the table-key declarations of spec/tools/table_keys.tsv (HEADERS-FRAGMENTS); each test

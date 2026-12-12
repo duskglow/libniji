@@ -5,6 +5,8 @@
 //! search), and a copy of the needle after the haystack's terminator (a search that reads past
 //! it finds that copy). STRSTR-VEC: both scan levels, needle 0..=70 x haystack 0..=300 at every
 //! unit offset in a 32-byte block, units above U+FFFF and negative, page end and page crossing.
+//! The needle (read through the cursor's head, then the wide scanner): its terminator the last
+//! mapped unit, for needles 0..=40 units, found, not found and all but the last unit found.
 #![no_builtins] // calls to libc names reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
@@ -206,6 +208,51 @@ fn wcsstr_never_reads_past_the_terminator_at_a_page_end_or_across_pages() {
                             assert_eq!(call_at(at, &h, &nd, true), want, "page cross avx2={avx2} m={m} n={n} pos={pos:?} back={back}");
                         }
                     }
+                }
+            }
+        }
+    }
+    selftest::set_scan_avx2(false);
+    niji_boundary::cpu::init();
+    CSys.munmap(hi).unwrap();
+    CSys.munmap(lo).unwrap();
+}
+
+#[test]
+fn wcsstr_reads_the_needle_no_further_than_its_terminator_at_a_page_end() {
+    // no spec clause: the needle's read (ZText::whole: the cursor's head, then the wide
+    // scanner), an internal engine.
+    // Trace: PERF-WIDE-CURSOR the needle's zero unit is the last mapped unit (next page unmapped),
+    // for needles that end in the head, just past it, and in the scanner's reach.
+    let _g = level();
+    let r = CSys.mmap(0, 2 * PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0).unwrap();
+    let (lo, mut hi) = r.split_at(PAGE).ok().unwrap();
+    CSys.mprotect(&mut hi, PROT_NONE).unwrap();
+    let base = lo.addr();
+    for avx2 in paths() {
+        assert!(selftest::set_scan_avx2(avx2));
+        for m in 0..=40usize {
+            let nd: Vec<i32> = (0..m).map(|i| unit2(i, m, 1)).collect();
+            let at = (base + PAGE - 4 * (m + 1)) as *mut i32;
+            let mut nz = nd.clone();
+            nz.push(0);
+            s::memcpy(at.cast::<niji_abi::ctypes::c_void>(), nz.as_ptr().cast::<niji_abi::ctypes::c_void>(), nz.len() * 4);
+            // 0: no copy; 1: the needle at 5; 2: the needle at 5 but its last unit (a read that
+            // stops short of the needle's end finds it).
+            for case in 0..3usize {
+                let mut h: Vec<i32> = (0..m + 12).map(|i| unit2(i, m + 7, 0)).collect();
+                if case > 0 {
+                    h[5..5 + m].copy_from_slice(&nd);
+                }
+                if case == 2 && m > 0 {
+                    h[4 + m] = 0x7FFF_FFFF;
+                }
+                let want = naive(&h, &nd);
+                h.push(0);
+                for f in [s::wcsstr as extern "C" fn(*const i32, *const i32) -> *mut i32, s::wcswcs] {
+                    let r = f(h.as_ptr(), at);
+                    let got = if r.is_null() { None } else { Some((r as usize - h.as_ptr() as usize) / 4) };
+                    assert_eq!(got, want, "needle at page end avx2={avx2} m={m} case={case}");
                 }
             }
         }

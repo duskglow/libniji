@@ -263,9 +263,153 @@ pub fn fork_child_alloc(root: &Path) -> Result<(), String> {
     report("fork-child-alloc", scanned, errors)
 }
 
+/// The fork child's reset of the library's process-wide locks (D-22.38).
+const FORK_RS: &str = "crates/boundary/src/fork.rs";
+const REGISTRY: &str = "fn free_gone_holders";
+
+/// The lock types: `RawMutex`, `SpinLock`, `GroupMutex`, and each struct with a field of one (a stripped source's
+/// `struct Name {` up to its closing `}` at the start of a line).
+fn lock_types(sources: &[String]) -> HashSet<String> {
+    let mut types: HashSet<String> = ["RawMutex", "SpinLock", "GroupMutex"].iter().map(|t| (*t).to_string()).collect();
+    for s in sources {
+        let mut current: Option<String> = None;
+        for l in s.lines() {
+            let t = l.trim_start();
+            let t = t.strip_prefix("pub(crate) ").or_else(|| t.strip_prefix("pub ")).unwrap_or(t);
+            if let Some(rest) = t.strip_prefix("struct ") {
+                current = rest.split(|c: char| !c.is_alphanumeric() && c != '_').next().map(str::to_string).filter(|_| l.trim_end().ends_with('{'));
+            } else if l.starts_with('}') {
+                current = None;
+            } else if let Some(name) = &current {
+                let ty = l.split_once(':').map_or("", |(_, ty)| ty).trim().trim_end_matches(',');
+                let ty = ty.split('<').next().unwrap_or(ty);
+                if ["RawMutex", "SpinLock", "GroupMutex"].contains(&ty.rsplit("::").next().unwrap_or(ty)) {
+                    types.insert(name.clone());
+                }
+            }
+        }
+    }
+    types
+}
+
+/// `(line, name)` of each `static NAME: T` in a stripped source whose type `T` is in `types`.
+fn lock_statics(s: &str, types: &HashSet<String>) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    for (i, l) in s.lines().enumerate() {
+        let Some(at) = l.find("static ") else { continue };
+        if l[..at].ends_with('\'') {
+            continue;
+        }
+        let rest = &l[at + 7..];
+        let Some((name, ty)) = rest.split_once(':') else { continue };
+        let name = name.trim();
+        let ty = ty.split('=').next().unwrap_or("").trim();
+        let bare = ty.split("<{").next().unwrap_or(ty);
+        let last = bare.rsplit("::").next().unwrap_or(bare);
+        if !name.is_empty() && name.bytes().all(ident) && types.contains(last) {
+            out.push((i + 1, name.to_string()));
+        }
+    }
+    out
+}
+
+/// The path `fork.rs` names a static of `rel` (`crates/<crate>/src/<module>.rs`) by.
+fn path_of(rel: &str) -> Option<String> {
+    let rest = rel.strip_prefix("crates/")?;
+    let (krate, file) = rest.split_once("/src/")?;
+    let module = file.strip_suffix(".rs")?.trim_end_matches("/mod").replace('/', "::");
+    let root = if krate == "boundary" { "crate".to_string() } else { format!("niji_{}", krate.replace('-', "_")) };
+    Some(if module == "lib" { root } else { format!("{root}::{module}") })
+}
+
+/// Every process-wide lock in `files` (`(path, source)`) is freed in a fork child: named
+/// (`module::NAME`) in `fork.rs` (its [`REGISTRY`], which `child_reset` calls, the child reset
+/// or the sweep), or reset (`NAME.reset...`) in its own file.
+fn lock_errors(files: &[(String, String)], fork: &str) -> (usize, Vec<String>) {
+    let f = strip(fork);
+    let registry = f.find(REGISTRY).and_then(|at| f.get(at..close_of(f.as_bytes(), at + f[at..].find('{')?))).unwrap_or("");
+    let mut errors = Vec::new();
+    if registry.is_empty() || !f.contains("free_gone_holders();") {
+        errors.push(format!("{FORK_RS}: `{REGISTRY}` is missing or `child_reset` does not call it"));
+    }
+    let stripped: Vec<String> = files.iter().map(|(_, src)| strip(src)).collect();
+    let types = lock_types(&stripped);
+    let mut n = 0;
+    for ((rel, _), s) in files.iter().zip(&stripped) {
+        for (line, name) in lock_statics(s, &types) {
+            n += 1;
+            // `module::NAME` in fork.rs (the registry, the child reset or `fork`'s sweep).
+            let named = path_of(rel).is_some_and(|p| {
+                let token = format!("{}::{name}", p.rsplit("::").next().unwrap_or(&p));
+                f.match_indices(&token).any(|(at, _)| {
+                    let b = f.as_bytes();
+                    !b.get(at + token.len()).is_some_and(|&c| ident(c)) && !at.checked_sub(1).and_then(|i| b.get(i)).is_some_and(|&c| ident(c))
+                })
+            });
+            if !named && !s.contains(&format!("{name}.reset")) {
+                errors.push(format!("{rel}:{line}: process-wide lock `{name}` has no fork-child reset: name it in fork::free_gone_holders or reset it in its subsystem's after-fork function (D-22.38)"));
+            }
+        }
+    }
+    (n, errors)
+}
+
+/// `fork-locks` (static): no library lock a gone thread held stays held in a fork child.
+pub fn fork_locks(root: &Path) -> Result<(), String> {
+    let mut paths = Vec::new();
+    for e in fs::read_dir(root.join("crates")).map_err(|e| e.to_string())?.flatten() {
+        rust_files(&e.path().join("src"), &mut paths);
+    }
+    paths.sort();
+    let files: Vec<(String, String)> = paths
+        .iter()
+        .filter_map(|p| Some((p.strip_prefix(root).unwrap_or(p).display().to_string(), fs::read_to_string(p).ok()?)))
+        .collect();
+    let fork = fs::read_to_string(root.join(FORK_RS)).map_err(|e| format!("{FORK_RS}: {e}"))?;
+    let (n, errors) = lock_errors(&files, &fork);
+    report("fork-locks", n, errors)
+}
+
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("fork-child-alloc", fork_child_alloc),
+    ("fork-locks", fork_locks),
+];
+
 #[cfg(test)]
 mod tests {
-    use super::check_file;
+    use super::{check_file, lock_errors};
+
+    #[test]
+    fn a_lock_without_a_fork_child_reset_is_red() {
+        let fork = "fn other() {}\nfn free_gone_holders() { for l in [&crate::dirtree::POOL] { l.reset(); } }\nfn child_reset() { free_gone_holders(); }\n";
+        let f = |rel: &str, src: &str| vec![(rel.to_string(), src.to_string())];
+        let lock = "pub(crate) static POOL: RawMutex = RawMutex::new();\n";
+        assert_eq!(lock_errors(&f("crates/boundary/src/dirtree.rs", lock), fork), (1, vec![]));
+        // Named for another module, or a longer name: not registered.
+        assert_eq!(lock_errors(&f("crates/boundary/src/stdio.rs", lock), fork).1.len(), 1);
+        assert_eq!(lock_errors(&f("crates/boundary/src/dirtree.rs", &lock.replace("POOL", "POO")), fork).1.len(), 1);
+        let spin = "pub static LOCK: crate::lock::SpinLock = SpinLock::new();\n";
+        assert_eq!(lock_errors(&f("crates/legacy/src/intl.rs", spin), fork).1.len(), 1);
+        let own = format!("{spin}fn after_fork_child() {{ LOCK.reset(); }}\n");
+        assert_eq!(lock_errors(&f("crates/legacy/src/intl.rs", &own), fork), (1, vec![]));
+        // A static of a struct that holds a lock is one too.
+        let held = "pub struct Cursor {\n    lock: RawMutex,\n}\npub static PW: Cursor = Cursor::new();\n";
+        assert_eq!(lock_errors(&f("crates/legacy/src/cursors.rs", held), fork).1.len(), 1);
+        assert_eq!(lock_errors(&f("crates/legacy/src/cursors.rs", &format!("{held}fn c() {{ PW.reset(); }}\n")), fork), (1, vec![]));
+        // A lock type with its group as a const generic, as a static and as a field.
+        let grouped = "pub static LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::INTL }> = GroupMutex::new();\n";
+        assert_eq!(lock_errors(&f("crates/legacy/src/intl.rs", grouped), fork).1.len(), 1);
+        let grouped_field = "pub struct Db {\n    lock: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::ACCOUNTING }>,\n}\npub static DB: Db = Db::new();\n";
+        let generic_field = "pub struct Registry<const G: u32 = 0> {\n    lock: niji_rt::sync::GroupMutex<G>,\n}\npub static QUICK: Registry<{ group::QUICK_EXIT }> = Registry::new();\n";
+        assert_eq!(lock_errors(&f("crates/boundary/src/process.rs", generic_field), fork).1.len(), 1);
+        assert_eq!(lock_errors(&f("crates/legacy/src/accounting.rs", grouped_field), fork).1.len(), 1);
+        // A `&'static` lock in a signature is no static.
+        let sig = format!("{lock}pub(crate) fn dir_lock() -> &'static niji_rt::sync::GroupMutex<{{ niji_rt::sync::group::DIRTREE }}> {{ &POOL }}\n");
+        assert_eq!(lock_errors(&f("crates/boundary/src/dirtree.rs", &sig), fork), (1, vec![]));
+        // A registry the child reset does not call.
+        assert_eq!(lock_errors(&f("crates/boundary/src/dirtree.rs", lock), &fork.replace("{ free_gone_holders(); }", "{}")).1.len(), 1);
+    }
 
     #[test]
     fn a_planted_allocation_in_a_child_body_fails() {

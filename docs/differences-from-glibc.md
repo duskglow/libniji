@@ -348,13 +348,14 @@ Delivered blocks, not here.
 | `pthread_mutex_lock`, `pthread_mutex_trylock`, `pthread_mutex_timedlock` of a priority-protected (`PTHREAD_PRIO_PROTECT`) mutex, the first in a thread, by a thread whose priority is not above the ceiling (§22.4) | Succeeds, as every later lock does: `EINVAL` only when the caller's priority is above the mutex's ceiling (POSIX). Gain: a correct program's first lock in each thread does not fail. No compatibility option: a failure that occurs once per thread is not a behaviour a program can rely on (ruling requested, D-22.34) | The first such lock in each thread returns `EINVAL` and leaves the mutex unlocked; later locks in that thread succeed (probed on 2.39 with a `SCHED_OTHER` caller) | D-22.34 | `s22_4_c_2` |
 | `rand`, `random`, `srandom`, `initstate`, `setstate` and the `random_r` family: the value sequences (§9.2, §9.3) | libniji's own documented additive-feedback generator (`niji::random::AdditiveFeedback`; OD-13 option (b), spec/ERRATA.md E5). Deterministic: for a given seed and state size (8, 32, 64, 128 or 256 bytes) the sequence is fixed across libniji versions, the default state is seeded with 1, seed 0 gives seed 1's sequence, and values are in `[0, 2^31-1]`. The state buffers' contents and `struct random_data`'s fields are libniji's own layout (D-9.4). Not the reference's: a program that expects the reference's values for a seed (unseeded `rand()` is 1804289383, 846930886, ... there) gets different values. The same as the reference: `rand_r` (black-box probe of seeds 0, 1, 7, 42, 127773, 2^31-1, 2^31 and 2^32-1, 1,000 values each) and the `drand48` family (bit-exact, §9.4). | Its own sequence for each seed and state size. | OD-13; D-9.3 (owner ruling 2026-12-08 keeps OD-13; no compat option: a flag giving the reference's sequence is the change that ruling declined) | `s9_2_c_0`, `s9_3_c_0`, `s9_3_g_0` |
 | `SCHED_NORMAL`, `SCHED_EXT` and the nine `SCHED_FLAG_*` names in `<sched.h>` (`_GNU_SOURCE`, C++) | Defined with the `sched_setattr`/`sched_getattr` declarations (D-24.12, owner ruling R3), with the kernel's values (`SCHED_NORMAL` 0, `SCHED_EXT` 7, `SCHED_FLAG_RESET_ON_FORK` 0x01 to `SCHED_FLAG_UTIL_CLAMP_MAX` 0x40, `SCHED_FLAG_KEEP_ALL`, `SCHED_FLAG_UTIL_CLAMP`), spelled as `<linux/sched.h>` spells them so the two headers can be included in either order; `SCHED_FLAG_ALL` is not defined. Each is usable in `#if` and as an integer constant expression. | Undefined on the 2.39 reference in every configuration probed; defined where libniji defines them, with the same values and the same `#if` and constant-expression use, on Debian trixie's 2.41 (black-box probe, HEADERS-FORMS-FOLLOWUPS-2). | D-24.12; owner ruling R3. No compat option: the names are in the GNU namespace only, a program that tests `#ifdef SCHED_EXT` takes its fallback only where the name is absent, and the values are the kernel's. | no clause ID |
-| A thread exit (`pthread_exit`, acting on cancellation) inside a `glob` call-out (`errfunc`, the `GLOB_ALTDIRFUNC` functions) (§22.1, §22.3) | Without an unwinder loaded: `glob`'s own frames between the program and its call-out have unwind work that cannot be unwound (an unwind through them aborts), so the exit writes D-22.23's `FATAL: an exiting or cancelled thread has frames to unwind ...` on standard error and aborts (SIGABRT); the thread's cleanup handlers do not run. With `libgcc_s.so.1` loaded the process ends with SIGSEGV, a defect. No compatibility option yet: how such an exit ends (an unwind through `glob`, checked for the locks and memory it holds, or an abort with a message that names the call-out) is decided in its own change, which also fixes the SIGSEGV and adds the option if the abort stays. | Ends the thread normally: its cleanup handlers run and `pthread_join` returns the exit's value (black-box probe, glibc 2.39: a plain C program whose `gl_opendir` calls `pthread_exit`). | D-22.36 | `s22_1_c_2`, `s22_3_c_4` |
 | `dlmopen` namespaces and the C library (§27.1) | One `libc.so.6` per process, listed in every namespace as `ld.so` is: the libraries a namespace loads are its own copies (own data, own lookup scope), and the C library's state (heap, stdio, `errno`, locale, `environ`, `atexit` handlers) is the process's. Gain: the C library's per-thread state lives at fixed offsets of the thread block, which a second copy would share with the first; one copy keeps it coherent, takes no static TLS per namespace and costs nothing at start. | Each namespace loads its own copy of the C library, with its own heap, `stdout` buffer, locale and `errno` (black-box probe N-4, `tools/probe/dl/namespaces`). | D-27.110 (ruling #9393; no compat option: a second copy of libniji's C library cannot be loaded beside the first; one C library instance per namespace is the future path, plan/ph14/design.md §11a option (c)) | `s27_1_c_2` |
 | `__names[LC_ALL]` (slot 6) of `struct __locale_struct` | The slot holds the name of the object's `LC_CTYPE`, a valid string in every `locale_t`, so a reader that takes the slot for the locale's name gets one. | The slot holds the string `"C"` in an object made by one `newlocale` of all categories (`C`, `C.UTF-8` and `en_US.UTF-8` alike) and a null pointer in an object built from several `newlocale` calls and in the `duplocale` of `LC_GLOBAL_LOCALE` (black-box probe). | D-7.25; compat flag COMPAT-45 (registered, not implemented) | no clause ID |
 | `strptime` `%Ey`, `%OH`, `%Od` and the other `E`/`O` conversions in a locale with no alternative for them (`C`, `C.UTF-8`) | Reads them as the unmodified conversions (`%Ey` as `%y`: `"24"` gives year 2024), as POSIX says for a locale without the alternative, so a format that `strftime` prints reads back. Compatibility option registered: `COMPAT-47`. | `%Ey` fails on every input in these locales, `"24"` included (black-box probe, glibc 2.39). | D-23.7 | `s23_7_c_1` |
 | `dlmopen(LM_ID_NEWLM, …)`: the number of namespaces (§27.1) | No fixed limit: namespace ids go up to 65535, and the namespace table grows in blocks of 256 as namespaces are made (nothing at start). An emptied namespace's id is reused, lowest first. | At most 16 namespaces (the base one included): the next `LM_ID_NEWLM` fails with `<file>: no more namespaces available for dlmopen(): Invalid argument`; with default tunables a copy of the C library per namespace runs out of static TLS after 12 (black-box probe N-5). | D-27.110 (R14-11 (a)); COMPAT-49 (registered only: no program is known to rely on the limit) | `s27_1_c_2` |
 | `dl_iterate_phdr` with `dlmopen` namespaces (§27.1) | Every loaded object of every namespace, each once (the shared C library and `ld.so` once), whichever namespace calls. Gain: an unwinder or profiler that walks `dl_iterate_phdr` from one namespace finds the objects of the others, as `_dl_find_object` and `dladdr` do. | Called from the program, only the base namespace's objects, before and after a `dlmopen` (black-box probe N-9). | D-27.110; COMPAT-50 (registered only: a flag would list the caller's namespace only) | `s27_1_c_8` |
 | `SI_USER` and `SI_QUEUE` in the .ph files perl's h2ph writes (`wait.ph`, `signal.ph`) | The .ph files define every constant of an enumeration without a name with the value a C program sees from the same header (header_checks/h2ph.py compares them): `SI_USER` is 0 and `SI_QUEUE` is -1, as in C and in the kernel's `si_code`. | The .ph files from its headers give `SI_USER` -3 and `SI_QUEUE` -4, while a C program sees 0 and -1 (black-box value dump of h2ph's output and a C probe, HEADERS-H2PH-CONSTANTS). | D-X.223 (no compat option: the other values are not what the C library, a C program or the kernel uses for `si_code`; a Perl program comparing `si_code` with them would be wrong) | `no clause ID` (no spec clause covers h2ph; `spec/tools/header_checks/h2ph.py` values) |
+| `system` in the child of a `fork` made while another thread of the parent was inside `system` | The child starts with `SIGINT` and `SIGQUIT` as `fork` copied them (ignored), and with no `system` call counted: the parent's call does not exist in the child. The child's own `system` therefore ignores `SIGINT` and `SIGQUIT` while it waits and then restores the actions it found, as POSIX `system` specifies. No compatibility option: no program is known to rely on the reference's behaviour here. | The child starts with `SIGINT` and `SIGQUIT` ignored but still counts the parent's call, so its own `system` changes neither disposition: a handler the child installed runs while its shell runs. | D-18.5 | `s18_7_c_1`, `s18_7_t_0`, `s18_2_c_1` |
+| The loader cache written by `ldconfig` on a file system with fs-verity enabled | The cache is written to a temporary name, synced, sealed under fs-verity (SHA-256, 4096-byte blocks) and renamed into place, so it cannot be opened for writing afterwards (an in-place rewrite fails with `EPERM`) and a block that was corrupted on disk reads as `EIO`, or `SIGBUS` through a mapping, instead of as altered bytes. Sealing is best effort: when the file system, the file or the kernel does not allow it, or the request fails for any reason, the file is renamed into place unsealed and the write succeeds. A temporary file left by a run that died is removed before the next write. Only the cache is sealed: the reference `ldconfig` replaces it by rename (probed: a new inode on every run). `locale-archive` is never sealed because the reference `localedef` rewrites it in place when it adds or replaces a locale (probed: the same inode across three runs), and neither are the per-locale files (`--no-archive`, replaced by new files in the probe but not sealed, to keep to the one file every known tool replaces by rename) or `/etc/default/locale`, which administrators edit in place. No compatibility option: the one sealed file is replaced by rename by every tool known to write it, so an update never needs an in-place write, and the protection is the point; a tool that rewrote the cache in place would need to write a new file and rename it over the old one. | The cache is an ordinary file; it can be rewritten in place and a corrupted block is read as whatever bytes are on disk. | D-X.255 | `s31_2_g_2` |
 
 ## Deliberate user-facing incompatibilities
 
@@ -391,7 +392,7 @@ documented ulp bound (x87 `long double` is judged in cycles), and that move upda
 change. No row has a compatibility option (owner 2026-11-05): a switch back to the reference's less accurate results
 for a marginal speed gain is not offered. This is the recorded reason not to take a `COMPAT-N` id for these rows.
 
-Differences of behaviour, recorded in `crates/math/tests/exact_products.rs` (the differential test
+Differences of behaviour, recorded in `crates/products/tests/math/exact_products.rs` (the differential test
 of every exact and correctly rounded function, all formats, `spec/behaviour/libm-exact.md`):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -404,7 +405,7 @@ of every exact and correctly rounded function, all formats, `spec/behaviour/libm
 | `scalbl(NaN, −∞)` | The NaN operand, quieted. | `7ffff800...`, a NaN its x87 code computes. | D-10.10 (s10_2_t_r9) |
 
 The elementary functions of `float` and `double` (milestone 2), recorded in
-`crates/math/tests/elem_products.rs` (special and boundary operands in every rounding direction,
+`crates/products/tests/math/elem_products.rs` (special and boundary operands in every rounding direction,
 `spec/behaviour/libm-elem.md`; every line where the two differ is checked against the oracle):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -416,7 +417,7 @@ The elementary functions of `float` and `double` (milestone 2), recorded in
 | `errno` for a result that underflows to ±0 in a directed mode (`sin`, `atan`, `atan2(x, 1)`, `tanh`, `asinh`, `log1p`, `expm1` and their `float` forms, of the smallest subnormals) | `ERANGE` (§10.0: an underflow to zero), with underflow raised. | Not set; for most of these operands the result is the smallest subnormal rather than ±0 (the first row); `tanh` and `tanhf` toward zero return −0 with underflow and no `ERANGE`. `atan2(x, 2)` of the smallest subnormal to nearest: `ERANGE` on both. | D-10.14 (s10_0_f_0; probed 2026-11-05) |
 
 The elementary functions of `long double` (milestone 5a), recorded in
-`crates/math/tests/elem_ld_products.rs` (special, boundary and random operands in every
+`crates/products/tests/math/elem_ld_products.rs` (special, boundary and random operands in every
 rounding direction, `spec/behaviour/libm-elem-ld.md`; every differing line checked against the
 oracle):
 
@@ -429,7 +430,7 @@ oracle):
 | `errno` for a result that underflows to ±0 in a directed mode (`atanl`, `log1pl` of the smallest subnormals) | `ERANGE` (§10.0: an underflow to zero). | Not set. | D-10.14 (s10_0_f_0) |
 
 The special functions of `float` and `double` (milestone 3), recorded in
-`crates/math/tests/special_products.rs` (`spec/behaviour/libm-special.md`; every differing line
+`crates/products/tests/math/special_products.rs` (`spec/behaviour/libm-special.md`; every differing line
 checked against the oracle):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -440,7 +441,7 @@ checked against the oracle):
 | `errno` for some subnormal results of `erfc`, `jn`, `yn` (and their `float` forms) | Not set (flags only). | `ERANGE`. | D-10.14 (s10_0_f_0) |
 
 The special functions of `long double` (milestone 5b), recorded in
-`crates/math/tests/special_ld_products.rs` (special, boundary and random operands in every
+`crates/products/tests/math/special_ld_products.rs` (special, boundary and random operands in every
 rounding direction, `spec/behaviour/libm-special-ld.md`; every differing line checked against
 the oracle):
 
@@ -476,7 +477,7 @@ The functions of `_Float128` (elementary and special; measurements in the accura
 | Results that differ from the correctly rounded value (`_Float128` elementary and special functions; `lgamma` 66.1% to `erfc` 99.1% identical in round to nearest on the special-function sample; up to 4.9 ulp in round to nearest (`y0`) and 34.4 ulp toward zero (`y1`)) | Correctly rounded in every mode (largest error 0.500 ulp in round to nearest, 1.000 in the directed modes). | Not always correctly rounded; measured as stated. | D-10.3, D-10.15, D-10.19 (s10_3_c_r6, s10_3_c_r7). No compatibility option (owner 2026-11-05): a switch back to the reference's less accurate results for a marginal speed gain is not offered. |
 
 The complex functions of `float` and `double` (milestone 4a), recorded in
-`crates/math/tests/complex_products.rs` (special and boundary parts in every rounding
+`crates/products/tests/math/complex_products.rs` (special and boundary parts in every rounding
 direction and a random sample, `spec/behaviour/libm-complex.md`; every differing line checked
 against the oracle):
 
@@ -553,7 +554,7 @@ accuracy against the oracle is the baseline. The full table is
   and boundary parts in every direction is checked line by line (no libniji error).
 
 
-The vector variants (`libmvec.so.1`, `libmvec.a`), recorded in `crates/core/tests/libmvec_products.rs`:
+The vector variants (`libmvec.so.1`, `libmvec.a`), recorded in `crates/products/tests/runtime/libmvec_products.rs`:
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
 |---|---|---|---|

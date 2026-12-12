@@ -59,7 +59,7 @@ fn open_dir<S: Sys>(sys: &S, dir: Fd, name: &[u8]) -> Result<Fd> {
 
 /// Open the directory `path` (absolute, physical, `""` for `/`) component by component.
 fn reopen<S: Sys>(sys: &S, path: &[u8]) -> Result<Fd> {
-    let mut fd = sys.openat(Fd::CWD, KStr::from_nul_terminated(b"/\0")?, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?;
+    let mut fd = sys.openat(Fd::CWD, niji_kernel::kpath!("/"), O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?;
     for c in path.split(|&b| b == b'/').filter(|c| !c.is_empty()) {
         let next = open_dir(sys, fd, c);
         let _ = sys.close(fd);
@@ -272,7 +272,7 @@ fn by_descriptor<S: Sys>(sys: &S, path: &[u8]) -> core::result::Result<TryVec<u8
         if r.as_slice() == b"/" {
             r.clear();
         }
-        let fd = sys.openat(Fd::CWD, KStr::from_nul_terminated(b".\0")?, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?;
+        let fd = sys.openat(Fd::CWD, niji_kernel::kpath!("."), O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?;
         (r, fd)
     };
     let mut fd = start;

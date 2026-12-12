@@ -7,7 +7,7 @@
 #   build's trace. Nothing of an earlier build is read or merged, and no list is committed (LT-5 deleted them):
 #   no function name crosses a build. Run it only through `cargo xtask so`.
 #   Traces the startup / stdio / setlocale+printf probes (tools/hottext/probes) and every mode of
-#   crates/core/tests/oracle/page_faults.c that crates/core/tests/hot_text_products.rs bounds, with
+#   crates/core/tests/oracle/page_faults.c that crates/products/tests/image/hot_text_products.rs bounds, with
 #   trace_gdb.py, and keeps the names that are function sections of libc.a. libniji binaries only; never trace a
 #   glibc-linked program.
 #   HOTTEXT-STARTUP-COMPLETE: each line is `<key>\t<tier>\t<profile>`: the tier of the first probe that touched
@@ -96,7 +96,7 @@ check_calls() { # <probe> <n>: after its trace (names.<n>)
     if [ -n "$missing" ]; then echo "regen: $1: library functions named in the source never ran: $missing" >&2; exit 1; fi
 }
 # STARTUP-TEXT-WINDOWS (D-X.49) and LAYOUT-TEXT-PIN-9 (ruling #4539): page_faults.c linked as
-# crates/core/tests/hot_text_products.rs links it; its `true` mode gives the start-up keys below, and
+# crates/products/tests/image/hot_text_products.rs links it; its `true` mode gives the start-up keys below, and
 # its `locale` and `tool` modes (the setlocale + printf and coreutils-shaped programs whose faults
 # that test bounds) are always traced, so a regen without extra programs keeps their keys.
 cc -std=gnu17 -O1 -static -nostdlib -fno-builtin "$P/niji-crt1.o" "$T/crates/core/tests/oracle/page_faults.c" \
@@ -136,6 +136,9 @@ stdin=/dev/null trace tool en_US.UTF-8 ./page_faults tool
 # from this build alone holds what they run. After `tool`: the first touches above keep their order and
 # these add only what no earlier probe ran (tier fork for the child, extra for the rest).
 stdin=/dev/null follow=child trace fork en_US.UTF-8 ./page_faults fork
+stdin=/dev/null follow=child trace fork en_US.UTF-8 ./page_faults forkmt
+# The tracer follows only the child past a fork: forkmt-parent traces as forkmt (the parent after it, untraced).
+stdin=/dev/null follow=child trace fork en_US.UTF-8 ./page_faults forkmt-parent
 for m in strings float mktime rebind; do stdin=/dev/null trace extra en_US.UTF-8 ./page_faults "$m"; done
 # TRACE-TIME-PIN: the trace follows the virtual clock (trace_gdb.py), never how long the trace took. The
 # mktime mode again, its tracer sleeping 2 s at every time read (HOT_TEXT_SLOW), past the library's
@@ -143,7 +146,7 @@ for m in strings float mktime rebind; do stdin=/dev/null trace extra en_US.UTF-8
 # check in this trace only, and the two traces differ (checked after traces_done).
 run_traced "$work/slow.names" "$work/gdb.slow.log" HOT_TEXT_SLOW=2 LANG=en_US.UTF-8 HOT_TEXT_STDIN=/dev/null HOT_TEXT_FOLLOW_FORK= -- ./page_faults mktime
 # STARTUP-TEXT-WINDOWS (D-X.49): the functions `page_faults true` runs (the probe whose start-up faults
-# crates/core/tests/hot_text_products.rs bounds, linked as that test links it), first-touch order, into
+# crates/products/tests/image/hot_text_products.rs bounds, linked as that test links it), first-touch order, into
 # $L/startup-text.keys; the layout check of layout/contracts.tsv counts their 64 KiB windows.
 run_traced "$work/startup.names" "$work/gdb.startup.log" LANG=C HOT_TEXT_STDIN="$work/in.txt" HOT_TEXT_FOLLOW_FORK= -- ./page_faults true
 # TRACE-NUMA-PIN: the trace follows the virtual NUMA topology (trace_gdb.py), never the build host's. The
@@ -201,7 +204,7 @@ skeys=$L/startup-text.keys
 {
     echo "# Written by tools/hottext/regen.sh during cargo xtask so (a trace of this build; never committed)."
     echo "# STARTUP-TEXT-WINDOWS (layout/contracts.tsv, D-X.49): the functions \`page_faults true\` runs (crates/core/tests/oracle/page_faults.c"
-    echo "# linked as crates/core/tests/hot_text_products.rs links it): build-stable keys (tools/hottext/keys.py), first-touch order."
+    echo "# linked as crates/products/tests/image/hot_text_products.rs links it): build-stable keys (tools/hottext/keys.py), first-touch order."
     echo "# <key> TAB startup TAB <profile traced>."
     python3 -B "$here/order.py" "$work/startup.keys" "$profile"
 } > "$work/startup.ordered"

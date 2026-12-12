@@ -1,0 +1,9 @@
+id = "D-X.252"
+section = "x"
+status = "active"
+story = "LDSO-NO-TAIL-ZERO"
+date = "2026-12-12"
+tests = ["xtask/src/so/tests.rs::rw_page_end_fragment_leaves_the_loader_no_tail_to_zero"]
+body = '''
+**libc.so.6's writable file part ends on a page, so the loader zeroes nothing of it** (LDSO-NO-TAIL-ZERO, 2026-12-12; layout only, no symbol, ABI or behaviour change; libc.a unchanged). A loader zeroes the bytes from the end of a PT_LOAD's file part to that page's end (where `.bss` begins) at every load; for libc.so.6 that memset ran in ld.so at every dynamic start, with a length (0 to 4095 bytes) that any change to `.data1` or `.data` moved (EBC-PHASE-ATTRIBUTE-4: 224 -> 280 bytes cost +47 instructions, crossing memset's small path). Change: both libc.so.6 links add the fragment `RW_FILE_TO_PAGE_END` (`xtask/src/so/checks.rs`), which pads `.data1`, the last section with file bytes in the writable segment, with zero file bytes to its page end (`. = ALIGN(0x1000)` inside the output section: no bytes when it already ends on a page); `.bss` starts the next page. A file part that ends on a page is plain ELF (gABI); libniji's loader then has no partial page to zero (`crates/ld/src/map.rs`). A real `.data1` section, so `strip`/`objcopy` keep it (a patched `p_filesz` would not survive them). Cost: under one page of file. The build refuses a libc.so.6 whose PT_LOAD with zero fill leaves a tail (`check_rw_file_page_end`). Tests: xtask `rw_page_end_fragment_leaves_the_loader_no_tail_to_zero`. Numbers: handoff/LDSO-NO-TAIL-ZERO.md.
+'''

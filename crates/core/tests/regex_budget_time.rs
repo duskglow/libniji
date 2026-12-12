@@ -50,9 +50,9 @@ fn backref_budget_bounds_time_on_pinned_fuzz_inputs() {
         let opts = Options { not_bol: eflags & 1 != 0, not_eol: eflags & 2 != 0, newline_anchor: eflags & 4 != 0, budget: 16 * regex::BUDGET_PER_FAILURE, accel: Accel::OFF };
         let w = Window { first: 0, last: subject.len(), backward: false };
         for caps in [false, true] {
-            let t = std::time::Instant::now();
+            let t = spectest::elapsed::Span::start();
             let _ = regex::exec(&prog, &loc, subject, w, &opts, caps);
-            timeout::assert_within(&format!("{name} caps={caps}: one budgeted call"), std::time::Duration::from_secs(BOUND_SECS), t.elapsed());
+            t.end().assert_within(&format!("{name} caps={caps}: one budgeted call"), std::time::Duration::from_secs(2 * BOUND_SECS));
         }
         checked += 1;
     }

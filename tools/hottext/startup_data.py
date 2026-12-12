@@ -5,7 +5,7 @@
 usage: startup_data.py <linked probe> <isolated probe> <startup-text.keys> <profile> <startup-data.keys> <probe object>
 
 <linked probe>: crates/core/tests/oracle/page_faults.c linked statically against the products as
-crates/core/tests/hot_text_products.rs links it, from <probe object> (page_faults.c compiled alone;
+crates/products/tests/image/hot_text_products.rs links it, from <probe object> (page_faults.c compiled alone;
 tools/hottext/startup_data.sh does both).
 <isolated probe>: the same link with every input section of `.data`, `.data1`, `.bss` and `.lbss` on a
 64 KiB boundary of its own (the default linker script with SUBALIGN(65536) on those output sections).
@@ -195,9 +195,9 @@ def resolve(addrs, data, secs, writable_only=False, skip_cold=False):
         sized = [o for o in hit if o[3]] or hit
         least = min(o[1] - o[0] for o in sized)
         for o in sized:
-            if o[1] - o[0] != least or o[2].startswith(("anon.", ".L")):
-                # A compiler-numbered constant has no build-stable name: the layout check finds it at check time
-                # through the start-up functions' operands, which address it.
+            if o[1] - o[0] != least or not K.stable(o[2]):
+                # A compiler-numbered constant (or its split alias: keys.stable) has no build-stable name: the layout
+                # check finds it at check time through the start-up functions' operands, which address it.
                 continue
             out.setdefault(K.key(o[2]), ("rw" if sec[3] else "ro", (o[0], o[1])))
     return out

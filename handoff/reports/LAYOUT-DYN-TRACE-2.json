@@ -1,0 +1,34 @@
+{
+  "task": "LAYOUT-DYN-TRACE-2",
+  "result": "libc.so.6's hot group now holds the dynamic start path (dynamic trace at build); gate2's reds (clippy, a stale tracer test) fixed; head vs base: faults down in 20 of 23 rows (empty dynamic main 56->54, ls /usr 124->118), no row more instructions or faults",
+  "branch": "task/layout-dyn-trace-2",
+  "head": "b6915ebba",
+  "jobs": [
+    {"host": "keke", "label": "layout-dyn-trace-2-gate"},
+    {"host": "keke", "label": "layout-dyn-trace-2-plants"},
+    {"host": "keke", "label": "layout-dyn-trace-2-headcounts"},
+    {"host": "keke", "label": "layout-dyn-trace-2-aa"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Measurement artefact: in measure_keke.sh-style A/B runs the products' real path length moves instruction counts (base/after, one character: gawk +130, grep +63, diff +62). Equal-length snapshot paths put identical products within +-3 instructions (layout-dyn-trace-2-aa). Any counts tool that switches products by symlink should give every side a real path of equal length.",
+    "The stack (HOT-TRACER-INT3-2 base) predates next's validation/loader_proof.c and next's so.rs data start-up cluster (LIBC-DATA-STARTUP-PAGES-2): the merge to next must reconcile so.rs.",
+    "Gate WARNs near the edge (also in the previous run's gate2, so not from this change): init_fork_child page-fault bound 715 of 715 and init_short_programs 345 of 345 (0% headroom), init_dynamic_empty_main instructions 13845 of 13969.",
+    "jobrun refused labels not starting with the story id (ldt2-gate, ldt2-plants, ldt2-counts); rerun under layout-dyn-trace-2-* as it asks."
+  ],
+  "refused": [
+    "ssh keke '~/bin/jobrun --script ~/work/LAYOUT-DYN-TRACE-2/counts.sh ldt2-counts counts' (label must start with the story id)",
+    "~/bin/jobrun ldt2-gate gate -- ... (same)",
+    "~/bin/jobrun ldt2-plants plants -- ... (same)",
+    "a heredoc in a Bash call (hook: no heredocs)"
+  ],
+  "impact": [
+    {"kind": "faults", "what": "empty dynamic main, page faults per start (Zen 1, median of 11, ASLR off, loader proved)", "before": 56, "after": 54, "unit": "faults", "measured": true},
+    {"kind": "faults", "what": "ls /usr under libniji's loader, page faults per start", "before": 124, "after": 118, "unit": "faults", "measured": true},
+    {"kind": "faults", "what": "gzip --version, page faults per start", "before": 78, "after": 74, "unit": "faults", "measured": true},
+    {"kind": "faults", "what": "sort --version, page faults per start", "before": 226, "after": 221, "unit": "faults", "measured": true},
+    {"kind": "perf", "what": "instructions:u per start, 23 rows: every row -0 to -6 (empty dynamic main 131687 -> 131685)", "before": 131687, "after": 131685, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "uncached full-profile cargo xtask so on keke: dynamic trace + relayout steps (trace-at-build-ldso 37.5 s, libc-dyn-layout 12.1 s) of 849 s total", "before": null, "after": 849, "unit": "s", "measured": true},
+    {"kind": "correctness", "what": "gate red fixed: clippy type_complexity and the tracer's image-mode name test; plant trace-lib-names-unrebased", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

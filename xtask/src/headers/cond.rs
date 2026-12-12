@@ -27,6 +27,7 @@ pub(crate) const LEVEL_COLS: &[(&str, &str, &[i64])] = &[
     // the GNU declarations of later headers, as with the reference (black-box probe, HEADERS-FEATURES-FORMS).
     ("misc", "defined __USE_MISC", &[]),
     ("gnu", "defined __USE_GNU", &[]),
+    ("lfs", "__NIJI_LFS", &[]),
     ("lfs64", "__NIJI_LFS64", &[]),
     ("fob64", "__NIJI_FOB64", &[]),
     ("time64", "__NIJI_TIME64", &[]),

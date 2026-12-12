@@ -274,7 +274,7 @@ pub extern "C" fn __wcstombs_chk(dst: *mut c_char, src: *const wchar_t, len: siz
 export! { "GLIBC_2.2.5";
 pub extern "C" fn iconv_open(tocode: *const c_char, fromcode: *const c_char) -> *mut c_void {
     // UNSAFE(slice) SAFETY: tocode and fromcode are strings (§6.4).
-    ret::addr_or_neg1(iconv::open(unsafe { strz::strz(tocode) }, unsafe { strz::strz(fromcode) }))
+    ret::addr_or_neg1(iconv::open(crate::heap::grant(), unsafe { strz::strz(tocode) }, unsafe { strz::strz(fromcode) }))
 }}
 
 export! { "GLIBC_2.2.5";

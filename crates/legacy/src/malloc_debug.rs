@@ -521,7 +521,7 @@ impl Debug {
         let want = self.live.load(Relaxed).saturating_add(1).saturating_mul(4).max(MIN_SLOTS);
         let Some(cap) = want.checked_next_power_of_two() else { return false };
         let Some(bytes) = cap.checked_mul(SLOT_WORDS * 8) else { return false };
-        let Some(block) = c.heap.alloc(c.sys, c.pages, bytes, ALIGN) else { return false };
+        let Some(block) = c.heap.alloc(c.alloc, c.sys, c.pages, bytes, ALIGN) else { return false };
         let new = m.words(block.addr, cap.saturating_mul(SLOT_WORDS));
         for w in new {
             w.store(0, Relaxed);
@@ -584,7 +584,7 @@ impl Debug {
     fn alloc_checked<S: Sys, P: Pages, M: Mem>(&self, c: &Ctx<'_, S, P>, m: &M, n: usize, align: usize) -> Result<usize> {
         let off = align.max(HEAD);
         let total = off.checked_add(n).and_then(|t| t.checked_add(TAIL.len())).ok_or(Errno::ENOMEM)?;
-        let b = c.heap.alloc(c.sys, c.pages, total, off).ok_or(Errno::ENOMEM)?;
+        let b = c.heap.alloc(c.alloc, c.sys, c.pages, total, off).ok_or(Errno::ENOMEM)?;
         let user = b.addr.wrapping_add(off);
         if !self.insert(c, m, user, n, off) {
             let _ = c.heap.free(c.sys, c.pages, b.addr);
@@ -605,7 +605,7 @@ impl Debug {
             let _g = self.lock.lock(c.sys);
             (self.alloc_checked(c, m, n, align)?, n)
         } else {
-            let b = c.heap.alloc(c.sys, c.pages, n, align).ok_or(Errno::ENOMEM)?;
+            let b = c.heap.alloc(c.alloc, c.sys, c.pages, n, align).ok_or(Errno::ENOMEM)?;
             (b.addr, if zero { n } else { b.usable })
         };
         if zero {
@@ -723,7 +723,7 @@ impl Debug {
                 }
                 Found::Freed(_) => (Ok(Err(Errno::EINVAL)), MCHECK_FREE),
                 Found::Absent => match Self::unrecorded(c, p) {
-                    MCHECK_OK => (c.heap.resize(c.sys, c.pages, p, n, copy).map(|b| b.map(|b| b.addr).ok_or(Errno::ENOMEM)), MCHECK_OK),
+                    MCHECK_OK => (c.heap.resize(c.alloc, c.sys, c.pages, p, n, copy).map(|b| b.map(|b| b.addr).ok_or(Errno::ENOMEM)), MCHECK_OK),
                     s => (Ok(Err(Errno::EINVAL)), s),
                 },
             }
@@ -737,7 +737,7 @@ impl Debug {
             }
             // A secure block's new bytes read as zero (D-X.11): never perturbed.
             let secure = c.heap.is_secure(c.pages, p);
-            match c.heap.resize(c.sys, c.pages, p, n, copy) {
+            match c.heap.resize(c.alloc, c.sys, c.pages, p, n, copy) {
                 Ok(Some(b)) => {
                     if f & PERTURB != 0 && b.usable > old && !secure {
                         m.fill(b.addr.wrapping_add(old), b.usable.wrapping_sub(old), !self.perturb_byte());

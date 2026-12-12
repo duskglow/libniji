@@ -1,5 +1,5 @@
 # Every omit row's reason names its decision (`D-<section>.<n>`; `cargo xtask static` reserved-decisions).
-# Reserved identifiers (C 7.1.3) that headers-gen emits or omits against its default (xtask/src/headers.rs `omitted`):
+# Reserved identifiers (C 7.1.3) that headers-gen emits or omits against its default (`omitted` in xtask headers):
 # `__x` names and include guards `_X..._H` are omitted, other `_X` names emitted. emit: the R-H3 subset that
 # SL-HEADERS-1 found in two or more packages, the R-H2 guards, and names Appendix C.9's protocols call.
 # emit-once: emitted as emit, each header's definition under one guard (`__NIJI_D_m_<name>`), so the first header

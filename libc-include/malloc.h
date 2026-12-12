@@ -55,7 +55,7 @@ typedef __WCHAR_TYPE__ wchar_t;
 #if 1
 # ifndef __NIJI_D_calloc
 #  define __NIJI_D_calloc 1
-extern void *calloc (unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1, 2), __warn_unused_result__));
+extern void *calloc (unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1, 2))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_free
 #  define __NIJI_D_free 1
@@ -73,7 +73,7 @@ extern struct mallinfo2 mallinfo2 (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_malloc
 #  define __NIJI_D_malloc 1
-extern void *malloc (unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1), __warn_unused_result__));
+extern void *malloc (unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_malloc_info
 #  define __NIJI_D_malloc_info 1

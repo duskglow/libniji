@@ -1,0 +1,10 @@
+{"task": "RESTRICTED-ENV-2",
+ "result": "Merge of origin/next into the RESTRICTED-ENV branch: the sandbox-tier selection (IMAGE_WIDE_TESTS, rule 9, the profiles TOOL_REACH row, 3 tests) is now in the split affected/ modules and two plants point at the new files; clippy and static are clean, the direct gate is green, plants are 5/5 CAUGHT",
+ "branch": "task/restricted-env-2",
+ "head": "e3bd2f8bc",
+ "jobs": [{"host": "mei", "label": "restricted-env-2-gate"}, {"host": "mei", "label": "restricted-env-2-plants"}, {"host": "mei", "label": "restricted-env-2-precheck"}],
+ "rulings": [],
+ "informational": ["FULL: the train's (xtask/src/products_area.rs: xtask bounded set, chosen by affected)", "Gate WARN, report-only: hot_text_products init_short_programs [startup-only program, fast] fault ratio 358/1000 against a bound of 345 (10 page faults, the reference's 28) on mei; this branch changes no library code", "The TOOL_REACH sandbox row now goes last, not first, so the existing tests' 'TOOL_REACH row N' comments stay correct", "The carried comments cite D-X.240 instead of the story id (owner 12-11 comment rule)", "The inventory job (restricted-env-inventory, leg 1) was not rerun: it was a lab script over the kits, listed under 'Not to redo', and this leg changes no library code"],
+ "refused": ["a heredoc (cat > .../apply.py <<'EOF'): refused by the no-heredoc hook; done with the Edit tool instead"],
+ "impact": [{"kind": "unblock", "what": "task/restricted-env merges cleanly with next again (affected.rs conflict resolved)", "before": null, "after": null, "unit": null, "measured": true},
+            {"kind": "coverage", "what": "conformance programs run under the Docker and systemd profiles in kill mode at every change reaching libc.a (carried from legs 1-2)", "before": 0, "after": 46, "unit": "program runs per gate", "measured": false}]}

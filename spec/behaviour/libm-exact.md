@@ -9,7 +9,7 @@ Black-box observations of glibc 2.39 (Ubuntu 24.04, x86_64), made for Track M mi
 min/max, payload, exponent, `fma`, `sqrt` and narrowing function in `float`, `double`,
 `long double` and `_Float128`, on edge operands, in every rounding direction where the result
 depends on it, each with the result's bits, the flags raised and `errno`). The same program is
-the differential test `crates/math/tests/exact_products.rs`. Smaller probes settled
+the differential test `crates/products/tests/math/exact_products.rs`. Smaller probes settled
 `remquo`'s quotient width, `fma`'s NaN order and where `feraiseexcept` sets flags.
 
 Nothing here describes or derives from glibc's source code.

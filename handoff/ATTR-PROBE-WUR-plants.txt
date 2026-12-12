@@ -1,0 +1,11 @@
+# ATTR-PROBE-WUR plants (cargo xtask plants, docs/plants.md format).
+# The r test back in the unit with builtins: strdup and strndup come out wur 1, abs, labs and llabs empty.
+probe-wur-builtins | spec/tools/attr_probe.py | lit:decl = [("-e", ("e", "r")), ==> decl = [("-e", ("e",)), | cargo test -p xtask --bin xtask nonnull_pure_and_wur_columns_are_the_probes | msg:nonnull_pure_and_wur_columns_are_the_probes.*FAILED|columns differ from the probe
+# No declaration-only flags at all: the builtins decide wur and pure in every unit.
+probe-decl-flags | spec/tools/attr_probe.py | lit:DECL_FLAGS = ("-fno-builtin",) ==> DECL_FLAGS = () | cargo test -p xtask --bin xtask nonnull_pure_and_wur_columns_are_the_probes | msg:nonnull_pure_and_wur_columns_are_the_probes.*FAILED|columns differ from the probe
+# A column run that writes wur without the _FORTIFY_SOURCE-off rerun: every fortify row comes out 1.
+probe-wur-fortify | spec/tools/attr_probe.py | lit:if plain_w is not None: ==> if kinds is None: | cargo test -p xtask --bin xtask nonnull_pure_and_wur_columns_are_the_probes | msg:nonnull_pure_and_wur_columns_are_the_probes.*FAILED|columns differ from the probe
+# A wur declaration removed from the table: the probe's column has it.
+table-wur-removed | spec/abi/diagattrs.tsv | perl:s/^(abs\t\t)fortify/$1/m | cargo test -p xtask --bin xtask nonnull_pure_and_wur_columns_are_the_probes | msg:nonnull_pure_and_wur_columns_are_the_probes.*FAILED|columns differ from the probe
+# The same removal reaches libniji's generated abs: check sees its r line differ from the reference's.
+check-wur-removed | spec/abi/diagattrs.tsv | perl:s/^(abs\t\t)fortify/$1/m | cargo test -p xtask --bin xtask diagnostic_attributes_match_the_reference | msg:diagnostic_attributes_match_the_reference.*FAILED|attr_probe check failed

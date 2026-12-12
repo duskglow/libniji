@@ -1,12 +1,14 @@
 /* Page faults of a short program (PAGEFAULTS-2): argv[1] = "true" (startup only), "strings" (see main), "locale"
  * (setlocale(LC_ALL, "") + malloc + printf, the shape of most command-line tools) or "tool" (the
  * shape of a coreutils program such as printf: HOTTEXT-FAULT-TEST) or "fork" (a fork child's faults,
- * see main). Prints the
- * process's own minor-fault count at the end (getrusage RUSAGE_SELF ru_minflt) on stderr. */
+ * see main; "forkmt" and "forkmt-parent": the same with a second thread alive). Prints the
+ * process's own minor-fault count at the end (getrusage RUSAGE_SELF ru_minflt) on stderr; "relay"
+ * adds a line with the major faults of the run it relayed. */
 #include <fcntl.h>
 #include <inttypes.h>
 #include <libintl.h>
 #include <locale.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +25,26 @@ static int (*volatile mcmp_fn)(const void *, const void *, size_t) = memcmp;
 static char *(*volatile scpy_fn)(char *, const char *) = strcpy;
 
 static void at_exit_hook(void) {}
+
+/* "forkmt"'s other thread: blocks in read until the pipe's write end closes. */
+struct park_arg {
+    long fd;
+    int parked; /* set by the thread just before it blocks; main waits for it before forking */
+};
+
+/* The store of `parked` is the thread's last write to memory before its read system call blocks (a raw
+ * `syscall` right after it: no call, so no stack write between them). Once main has seen it, no fork main
+ * makes catches this thread writing a page (a copy-on-write fault in the parent's count). */
+static void *park(void *argp) {
+    struct park_arg *a = argp;
+    char c;
+    long ret = 0; /* read(2): x86-64 system call 0 */
+    __asm__ volatile("movl $1, %[parked]\n\tsyscall"
+                     : "+a"(ret), [parked] "=m"(a->parked)
+                     : "D"(a->fd), "S"(&c), "d"(1L)
+                     : "rcx", "r11", "memory");
+    return (void *)ret;
+}
 
 static long minflt(void) {
     struct rusage ru;
@@ -131,6 +153,10 @@ int main(int argc, char **argv, char **envp) {
             fprintf(stderr, "page_faults relay: execve %s failed: errno %ld\n", self, -xerr);
             return 127;
         }
+        /* After the counted run's line: its major faults (pages read from storage, which the page cache
+         * had dropped). Such a run's minor count depends on what the cache held, not on the layout alone.
+         * Printed here only: the build traces the other modes, and their code is a layout key. */
+        fprintf(stderr, "majflt %ld\n", ru.ru_majflt);
         return WIFEXITED(st) ? WEXITSTATUS(st) : 6;
     }
     if (argc > 1 && strcmp(argv[1], "fork") == 0) {
@@ -150,6 +176,44 @@ int main(int argc, char **argv, char **envp) {
             child = ru.ru_minflt;
         }
         fprintf(stderr, "minflt %ld\n", child);
+        return 0;
+    }
+    if (argc > 1 && (strcmp(argv[1], "forkmt") == 0 || strcmp(argv[1], "forkmt-parent") == 0)) {
+        /* "fork" with one other thread alive (parked in read on a pipe), so fork takes the library's locks
+         * before the clone and both sides release them after it. Prints the second child's minor faults
+         * ("forkmt") or the parent's over the second fork, from just before it to the child's reaping
+         * ("forkmt-parent"). */
+        int fds[2];
+        pthread_t t;
+        struct park_arg arg = {0, 0};
+        if (pipe(fds) != 0)
+            return 4;
+        arg.fd = fds[0];
+        if (pthread_create(&t, NULL, park, &arg) != 0)
+            return 4;
+        /* Fork only once the thread has parked; one still starting adds its own
+         * copy-on-write faults to the count. An iteration budget, not a blocking wait: the hot-text tracer
+         * (tools/hottext/trace_gdb.py, scheduler-locking) never runs a created thread, so under it the budget
+         * runs out, and the traced path gains no function (an inline loop, no call). */
+        for (unsigned long spin = 0; spin < (1UL << 28) && !__atomic_load_n(&arg.parked, __ATOMIC_ACQUIRE); spin++)
+            ;
+        long child = -1, parent = -1;
+        for (int i = 0; i < 2; i++) {
+            long f0 = minflt();
+            pid_t p = fork();
+            if (p == 0)
+                _exit(0);
+            struct rusage ru;
+            int st;
+            if (p < 0 || wait4(p, &st, 0, &ru) != p || !WIFEXITED(st) || WEXITSTATUS(st) != 0)
+                return 4;
+            parent = minflt() - f0;
+            child = ru.ru_minflt;
+        }
+        close(fds[1]);
+        if (pthread_join(t, NULL) != 0)
+            return 4;
+        fprintf(stderr, "minflt %ld\n", argv[1][6] == '-' ? parent : child);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "rebind") == 0) {

@@ -1,0 +1,15 @@
+{
+  "task": "ATTR-PROBE-DECL-ALL-2",
+  "result": "CR-ATTR-PROBE-DECL-ALL-R1 blocking 1 fixed, text only: D-X.116, D-X.234, the s19 test comment and the handoff name pure's bp as the one builtins-on input; attr_probe.py's docstring shows the (F)(..) calls and check-only scope of the --config claim",
+  "branch": "task/attr-probe-decl-all-2",
+  "head": "3ce7507cc",
+  "jobs": [{"host": "keke", "label": "attr-probe-decl-all-2-gate"}],
+  "rulings": [],
+  "informational": [
+    "No plants: the change is comments, a docstring and decision-record text; no behaviour changed. The code's plants are the previous run's (attr-probe-decl-all-plants3), on code identical to this head's.",
+    "D-X.234 (on next) made the same overstatement for the pure column (read only from -fno-builtin units); its clause now names bp too.",
+    "Review R1 non-blocking notes left for follow-ups: keep or drop bp (one-line decision); an ob variant with an unknown char * format for check's builtins-on view; a plant on an h-derived format (vsnprintf)."
+  ],
+  "refused": ["python3 - <<'EOF' (a heredoc; the hook refuses heredocs, used Edit instead)"],
+  "impact": [{"kind": "none", "what": "decision-record, comment and docstring accuracy (review blocker)", "before": null, "after": null, "unit": null, "measured": false}]
+}

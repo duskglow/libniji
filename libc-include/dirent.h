@@ -346,20 +346,10 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_LFS64
-# ifndef __NIJI_D_getdirentries64
-#  define __NIJI_D_getdirentries64 1
-extern long getdirentries64 (int, char *, unsigned long, long *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
-# endif
 struct dirent64;
 # ifndef __NIJI_D_readdir64
 #  define __NIJI_D_readdir64 1
 extern struct dirent64 *readdir64 (DIR *) __attribute__ ((__nonnull__ (1)));
-# endif
-struct dirent64;
-struct dirent64;
-# ifndef __NIJI_D_readdir64_r
-#  define __NIJI_D_readdir64_r 1
-extern int readdir64_r (DIR *, struct dirent64 *, struct dirent64 **) __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
 # endif
 #endif
 #if __NIJI_POSIX >= 1
@@ -369,9 +359,25 @@ struct dirent;
 #  define __NIJI_D_readdir_r 1
 #  if __NIJI_FOB64
 extern int readdir_r (DIR *, struct dirent *, struct dirent **) __asm__ ("readdir64_r") __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
-#  elif __NIJI_POSIX >= 1 && !__NIJI_FOB64
+#  elif (__NIJI_POSIX >= 1 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
+#   if __NIJI_FOB64
+extern int readdir_r (DIR *, struct dirent *, struct dirent **) __asm__ ("readdir64_r") __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
+#   else
 extern int readdir_r (DIR *, struct dirent *, struct dirent **) __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
+#   endif
 #  endif
+# endif
+#endif
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
+# ifndef __NIJI_D_getdirentries64
+#  define __NIJI_D_getdirentries64 1
+extern long getdirentries64 (int, char *, unsigned long, long *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
+# endif
+struct dirent64;
+struct dirent64;
+# ifndef __NIJI_D_readdir64_r
+#  define __NIJI_D_readdir64_r 1
+extern int readdir64_r (DIR *, struct dirent64 *, struct dirent64 **) __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
 # endif
 #endif
 #if __NIJI_POSIX >= 200809

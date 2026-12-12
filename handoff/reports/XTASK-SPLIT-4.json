@@ -1,0 +1,36 @@
+{
+ "task": "XTASK-SPLIT-4",
+ "result": "Merged next three times into the approved xtask split (949081c67, bb9c46ea1, ad645802e: 63 hunks of so.rs, affected.rs and plants.rs ported to the parts holding their lines, 5 records and a design-note pointer); clippy and static clean; gate and plants green on 08205663f, pending on 4d4262037",
+ "branch": "task/xtask-split-4",
+ "head": "4d4262037",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "xtask-split-4-gate3"
+  },
+  {
+   "host": "mei",
+   "label": "xtask-split-4-plants3"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "Intermittent xtask unit failure (1 of 7 runs on mei at load 55-67, outside this merge's code): plants::tests::every_build_of_a_run_gets_one_build_tag 'warm run 1': warm copy-1's lock was still held, copy 1 went cold with another build tag and copy 2 could not restore its baseline. Likely cause (not proven): Warm (plants/copies.rs take_warm) releases its flock only by closing the fd, and a child spawned by another thread can still hold a copy of that fd between fork and exec. Fix to try: unlock explicitly in a Drop for Warm",
+  "Gate on 08205663f WARNed near the edge (0 headroom) in hot_text_products: init_dynamic_start_system_calls_stay_within_their_bounds 5 of 5 (on 652e31233 also the fork-child 715 of 715 and short-program 345 of 345 page-fault rows); the merge changes only xtask build tooling",
+  "next's handoff/PRODUCTS-AREA-BINARIES*-plants.txt name xtask/src/affected.rs and plants.rs for code now in parts; left as other stories' dated records",
+  "Review notes left for a later story (handoff/xtask-split.md, Later): glob-import parts, a fourth cfg(test) module parser, the four long functions to break up"
+ ],
+ "refused": [
+  "jobrun labels XTASK-SPLIT-4-gate and XTASK-SPLIT-4-plants (upper case): jobrun refused them and named the lower-case form; reran as xtask-split-4-gate and xtask-split-4-plants"
+ ],
+ "impact": [
+  {
+   "kind": "unblock",
+   "what": "merge conflicts of task/xtask-split with next (so.rs, affected.rs, plants.rs, D-27.76, D-X.153)",
+   "before": 5,
+   "after": 0,
+   "unit": "conflicted files",
+   "measured": true
+  }
+ ]
+}

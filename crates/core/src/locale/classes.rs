@@ -41,7 +41,9 @@ const COUNT_BASE: u32 = 0x1_0000;
 const RESOLVE_AFTER: u32 = 64;
 
 /// How many leaves the shared pool holds (128 KiB of `.bss`, touched only by a process that
-/// resolves a block no built-in leaf matches).
+/// resolves a block no built-in leaf matches). Static, not made at first use: untouched `.bss`
+/// costs address space only, and a shared pool made later would need an address-to-reference
+/// primitive outside this crate (D-X.249).
 const POOL_LEAVES: usize = 256;
 
 /// How many compiled `LC_CTYPE` views get a table (later ones walk the file's tables).
@@ -99,11 +101,14 @@ pub static C_TABLE: ClassTable = ClassTable::new();
 pub static C_UTF8_TABLE: ClassTable = ClassTable::new();
 
 /// The tables of compiled `LC_CTYPE` views, one per view, taken when the view is built. In
-/// `.bss`: a page is touched only by a process that asks a wide class question there.
+/// `.bss`: a page is touched only by a process that asks a wide class question there; making the
+/// table at view build instead costs faults in every such process (D-X.249).
 static FILE_TABLES: [ClassTable; FILE_SLOTS] = [const { ClassTable::new() }; FILE_SLOTS];
 
-/// The next free slot of [`FILE_TABLES`].
-static FILE_NEXT: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { first_use(printf), zeroed;
+    /// The next free slot of [`FILE_TABLES`].
+    static FILE_NEXT: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// The table of a compiled view that found no free slot.
 static WALK_TABLE: ClassTable = ClassTable::new();

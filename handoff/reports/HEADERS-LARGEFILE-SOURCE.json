@@ -1,0 +1,16 @@
+{"task": "HEADERS-LARGEFILE-SOURCE",
+ "result": "<stdio.h> declares fseeko/ftello under _LARGEFILE_SOURCE in every -std mode (libniji#32): lfs and lfs64strict configurations probed on the reference and spliced into visibility.tsv, an lfs feature level in features.h and the generator; the matrix check matches the reference row for row",
+ "branch": "task/headers-largefile-source",
+ "head": "388f7fa9b",
+ "jobs": [{"host": "mei", "label": "headers-largefile-source-gate2"}, {"host": "mei", "label": "headers-largefile-source-plants2"}],
+ "rulings": [],
+ "informational": [
+   "aom 3.12.1 aomenc.c compile line not run: pkgsrc_root.sh aom failed on mei; the matrix row -std=c99 -D_LARGEFILE_SOURCE -D_FILE_OFFSET_BITS=64 checks the declarations aom needs",
+   "strict -std=c* -D_LARGEFILE64_SOURCE: libniji showed off64_t and other POSIX-mode names the reference does not; now matches (same splice)",
+   "header_probe.py --configs over every header adds rows for 350 names the committed visibility.tsv never probed (candidate drift since the full run); --splice leaves them out; a separate story could probe them in all configurations",
+   "two more ftm configurations: header_check units grow by about 2/40 (not measured)"],
+ "refused": ["a Bash call with a heredoc (python3 - spec/tools/header_probe.py <<'EOF'): the no-heredoc hook; used the Edit tool instead"],
+ "impact": [
+   {"kind": "unblock", "what": "Yohane aom 3.12.1 (libavif, ffmpeg) under -std=c99 -D_LARGEFILE_SOURCE -Werror=implicit-function-declaration", "before": null, "after": null, "unit": null, "measured": false},
+   {"kind": "correctness", "what": "FEATURES lfs matrix cells matching the reference (10 flag sets x 6 names)", "before": 51, "after": 60, "unit": "cells", "measured": true},
+   {"kind": "coverage", "what": "ftm configurations in visibility.tsv", "before": 40, "after": 42, "unit": "configurations", "measured": true}]}

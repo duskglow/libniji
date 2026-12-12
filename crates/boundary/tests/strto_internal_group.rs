@@ -187,7 +187,7 @@ fn strto_internal_group_100k_separators_is_linear() {
         set_numeric("grp3");
         let good = format!("1{}", ",000".repeat(100_000));
         let bad = format!("1{}", ",00".repeat(100_000));
-        let t = std::time::Instant::now();
+        let t = spectest::elapsed::Span::start();
         for (s, end) in [(&good, good.len()), (&bad, 1)] {
             let cs = c(s);
             let mut e: *mut c_char = null_mut();
@@ -202,6 +202,6 @@ fn strto_internal_group_100k_separators_is_linear() {
             assert_eq!((we as usize - w.as_ptr() as usize) / 4, end, "wcstoul over {} units", s.len());
         }
         set_numeric("C");
-        assert!(t.elapsed() < std::time::Duration::from_secs(5), "100k separators took {:?}", t.elapsed());
+        t.end().assert_within("100k separators", std::time::Duration::from_secs(5));
     });
 }

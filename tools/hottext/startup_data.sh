@@ -3,7 +3,7 @@
 # (the lists of one product build, LT-5: never committed).
 # usage: NIJI_HOT_LISTS=<dir> tools/hottext/startup_data.sh <tree with built products>
 #   (STARTUP_DATA_PRODUCTS=<dir>: read the products from <dir>, a saved copy, instead of <tree>/target/niji)
-#   Links crates/core/tests/oracle/page_faults.c as crates/core/tests/hot_text_products.rs links it and
+#   Links crates/core/tests/oracle/page_faults.c as crates/products/tests/image/hot_text_products.rs links it and
 #   writes the data objects start-up may touch, declared by rule, after checking that `page_faults true`
 #   touches no other (writable ones by access, in a second link with every writable data section on its own
 #   64 KiB boundary; tools/hottext/startup_data.py, LAYOUT-CANONICAL-SET), for the profile

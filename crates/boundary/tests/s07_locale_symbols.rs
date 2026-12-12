@@ -6,7 +6,7 @@
 //! Test names keep the exported C name verbatim (`sym_<name>`) for traceability.
 //!
 //! The built-in locales (`C`, `C.UTF-8`) need no files; the named locales are compared with the
-//! reference library in `crates/core/tests/locale_products.rs`. Tests that set the global
+//! reference library in `crates/products/tests/text/locale_products.rs`. Tests that set the global
 //! locale hold [`GLOBAL`] and restore `"C"`.
 #![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
 #![allow(non_snake_case)]

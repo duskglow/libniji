@@ -1,0 +1,30 @@
+{
+  "task": "RELEASE-SNAPSHOT-1211A",
+  "result": "snapshot 2026-12-11.1 of a1f8db999 SNAPSHOT-READY (114 pass, 0 new, 93 recorded; A-71..A-74); hc passed with the ruled kit overlay (#68, #70); staging 12/12",
+  "branch": "task/release-snapshot-1211a",
+  "head": "a1787fb32",
+  "jobs": [
+    {"host": "keke", "label": "release-snapshot-1211a-gate"},
+    {"host": "mei", "label": "snap-20261211-1-debs-2"},
+    {"host": "keke", "label": "snap-20261211-1-gate-2"},
+    {"host": "keke", "label": "snap-20261211-1-plants-2"},
+    {"host": "keke", "label": "snap-20261211-1-heapnode-2"},
+    {"host": "keke", "label": "snap-20261211-1-hc-3"},
+    {"host": "mei", "label": "snap-20261211-1-cdiff-1"}
+  ],
+  "rulings": [
+    {"item": "Land the hc check fixes used as the kit overlay (h2ph sizeof limit; iquote case B skipped where the include dir ships kernel UAPI headers)", "recommendation": "already briefed as H2PH-SIZEOF-LIMIT (coordinator 12:52Z/13:41Z); diffs in agent scratch RELEASE-SNAPSHOT-1211A/hcfix/"}
+  ],
+  "informational": [
+    "hc's step log lists only about 19 FAIL lines; attempt 1's 32 problems were 26 h2ph values + 6 iquote, the 6 were found only at attempt 2 (log truncation fix folded into H2PH-SIZEOF-LIMIT)",
+    "g14b, g14bstock and 10 other steps end rc 1 at every snapshot (12-10.2 too); the verdict passes them",
+    "x87 hyperbolic smoke: tanhl(0.5L) differs from stock trixie by 2 ulp; libniji is within 0.42 ulp of the exact value, stock is off by up to 1.58 ulp (flag #9718 pattern)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "dynamic start-up pie0 user instructions, Zen 1, 12-10.2 -> 12-11.1 products, same run", "before": 133978, "after": 114837, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "dynamic start-up pie0 user instructions, Skylake-SP, same run", "before": 134183, "after": 115038, "unit": "instr", "measured": true},
+    {"kind": "faults", "what": "dynamic start-up pie0 user page faults, both CPU classes", "before": 48, "after": 44, "unit": "faults", "measured": true},
+    {"kind": "correctness", "what": "h2ph .ph files that fail perl -c over all installed headers (libniji#31)", "before": 4, "after": 0, "unit": "files", "measured": true}
+  ]
+}

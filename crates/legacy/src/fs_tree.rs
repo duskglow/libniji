@@ -21,7 +21,6 @@ use niji::mem::TryVec;
 use niji_abi::callback::{FtwFn, NftwFn, SlotCompareFn};
 use niji_abi::layout::struct_FTW;
 use niji_kernel::fd::Fd;
-use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{Stat, O_CLOEXEC, O_DIRECTORY, O_PATH};
 
@@ -66,7 +65,7 @@ fn action(r: i32, retval: bool) -> Action {
 /// Run a walk, following it with the working directory if `chdir`, and return to the caller's
 /// working directory at the end.
 fn run<S: Sys, V: FnMut(&walk::Visit<'_>) -> i32>(sys: &S, path: &[u8], opt: Options, chdir: bool, visit: &mut V, retval: bool, st: &mut WalkState) -> Result<i32> {
-    let orig = if chdir { Some(sys.openat(Fd::CWD, KStr::from_nul_terminated(b".\0")?, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?) } else { None };
+    let orig = if chdir { Some(sys.openat(Fd::CWD, niji_kernel::kpath!("."), O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?) } else { None };
     st.orig = orig;
     let r = walk::walk_levels(sys, &mut st.levels, path, opt, &mut |ev| match ev {
         Event::Enter(fd) => {

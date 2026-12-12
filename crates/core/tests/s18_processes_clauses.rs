@@ -360,7 +360,7 @@ fn handler(f: extern "C" fn(i32)) -> usize {
 
 /// The lowest descriptor not open.
 fn lowest_free() -> i32 {
-    let fd = CSys.openat(Fd::CWD, niji_kernel::KStr::from_nul_terminated(b"/dev/null\0").unwrap(), O_CLOEXEC, 0).unwrap();
+    let fd = CSys.openat(Fd::CWD, niji_kernel::kpath!("/dev/null"), O_CLOEXEC, 0).unwrap();
     let _ = CSys.close(fd);
     fd.raw()
 }
@@ -495,7 +495,7 @@ fn s18_3_c_0() {
         sg::sigaddset(Some(&mut set), SIGTERM);
         sg::sigprocmask(0, Some(&set), None);
         sg::raise(SIGTERM);
-        let f = CSys.openat(Fd::CWD, niji_kernel::KStr::from_nul_terminated(b"/dev/null\0").unwrap(), 0, 0).unwrap();
+        let f = CSys.openat(Fd::CWD, niji_kernel::kpath!("/dev/null"), 0, 0).unwrap();
         CSys.dup2(f, Fd::new(7)).unwrap();
         CSys.dup3(f, Fd::new(8), O_CLOEXEC).unwrap();
         std::env::set_current_dir(&dc).unwrap();
@@ -625,7 +625,7 @@ fn s18_3_c_4() {
     assert_eq!((x::fexecve(fd.raw(), argv.p(), environ()), errno::get()), (-1, ENOEXEC), "no shell fallback");
     let _ = CSys.close(fd);
     let out = alone_ok("s18_3_c_4", "run", || {
-        let fd = CSys.openat(Fd::CWD, niji_kernel::KStr::from_nul_terminated(b"/bin/sh\0").unwrap(), 0, 0).unwrap();
+        let fd = CSys.openat(Fd::CWD, niji_kernel::kpath!("/bin/sh"), 0, 0).unwrap();
         let env = Args::new(&["X=fx"]);
         let argv = Args::new(&["sh", "-c", "echo R:fexecve $X"]);
         x::fexecve(fd.raw(), argv.p(), env.p());
@@ -646,7 +646,7 @@ fn s18_3_c_5() {
     assert_eq!((x::execveat(-100, cs("").as_ptr(), argv.p(), environ(), 0), errno::get()), (-1, ENOENT), "an empty path without AT_EMPTY_PATH");
     assert_eq!((x::execveat(-5, cs("sh").as_ptr(), argv.p(), environ(), 0), errno::get()), (-1, EBADF), "a bad directory with a relative path");
     let out = alone_ok("s18_3_c_5", "dirfd", || {
-        let dir = CSys.openat(Fd::CWD, niji_kernel::KStr::from_nul_terminated(b"/bin\0").unwrap(), O_DIRECTORY as u32, 0).unwrap();
+        let dir = CSys.openat(Fd::CWD, niji_kernel::kpath!("/bin"), O_DIRECTORY as u32, 0).unwrap();
         let argv = Args::new(&["sh", "-c", "echo R:at"]);
         x::execveat(dir.raw(), cs("sh").as_ptr(), argv.p(), environ(), 0);
         false
@@ -655,7 +655,7 @@ fn s18_3_c_5() {
         assert_eq!(tagged(&out, "R:"), vec!["at"]);
     }
     let out = alone_ok("s18_3_c_5", "empty", || {
-        let sh = CSys.openat(Fd::CWD, niji_kernel::KStr::from_nul_terminated(b"/bin/sh\0").unwrap(), 0, 0).unwrap();
+        let sh = CSys.openat(Fd::CWD, niji_kernel::kpath!("/bin/sh"), 0, 0).unwrap();
         let argv = Args::new(&["sh", "-c", "echo R:empty"]);
         x::execveat(sh.raw(), cs("").as_ptr(), argv.p(), environ(), AT_EMPTY_PATH);
         false
@@ -1217,7 +1217,7 @@ fn held_child() -> (i32, Fd) {
     let [rd, wr] = CSys.pipe2(O_CLOEXEC).unwrap();
     let mut fa = actions();
     x::posix_spawn_file_actions_adddup2(Some(&mut fa), rd.raw(), 0);
-    let file = CSys.openat(Fd::CWD, niji_kernel::KStr::from_nul_terminated(b"/dev/null\0").unwrap(), O_CLOEXEC, 0).unwrap();
+    let file = CSys.openat(Fd::CWD, niji_kernel::kpath!("/dev/null"), O_CLOEXEC, 0).unwrap();
     x::posix_spawn_file_actions_adddup2(Some(&mut fa), file.raw(), 9);
     let (r, pid) = spawn_sh("read x; exit 0", Some(&fa), None);
     assert_eq!(r, 0);
@@ -1263,7 +1263,7 @@ fn s18_5_c_2() {
     let pfd = x::pidfd_open(pid, 0);
     let got = x::pidfd_getfd(pfd, 9, 0);
     assert!(got >= 0, "errno {}", errno::get());
-    let null = CSys.fstatat(Fd::CWD, niji_kernel::KStr::from_nul_terminated(b"/dev/null\0").unwrap(), 0).unwrap();
+    let null = CSys.fstatat(Fd::CWD, niji_kernel::kpath!("/dev/null"), 0).unwrap();
     assert_eq!(CSys.fstat(Fd::new(got)).unwrap().rdev, null.rdev, "the child's /dev/null");
     assert_eq!(fd_flags(got), 1, "close-on-exec");
     errno::set_raw(0);
@@ -1800,7 +1800,7 @@ fn s18_9_c_3() {
     assert_eq!(selftest::in_child(body).unwrap(), selftest::ChildEnd::Exited(0));
     errno::set_raw(0);
     assert_eq!((x::setns(-1, 0), errno::get()), (-1, EBADF));
-    let null = CSys.openat(Fd::CWD, niji_kernel::KStr::from_nul_terminated(b"/dev/null\0").unwrap(), O_CLOEXEC, 0).unwrap();
+    let null = CSys.openat(Fd::CWD, niji_kernel::kpath!("/dev/null"), O_CLOEXEC, 0).unwrap();
     assert_eq!((x::setns(null.raw(), 0), errno::get()), (-1, EINVAL), "not a namespace");
     let _ = CSys.close(null);
 }

@@ -1,0 +1,21 @@
+{
+  "task": "LIBC-SO-STATICS-DIRECT-2",
+  "result": "Release GOT-data check (D-X.244) types targets from libc.so.6's own .symtab, falling back to the archive for definitions the link dropped; unwinder functions out of ALLOWED, group reasons corrected; release check green: 0 Rust statics, 345 exported and 138 named loads kept",
+  "branch": "task/libc-so-statics-direct-2",
+  "head": "a22dc3cba",
+  "jobs": [
+    {"host": "mei", "label": "libc-so-statics-direct-2-gate2"},
+    {"host": "mei", "label": "libc-so-statics-direct-2-plants2"},
+    {"host": "mei", "label": "libc-so-statics-direct-2-relcheck2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "libc.so.6's .symtab alone does not type every GOT target of libc-so-input.a: 99 relocations name 22 compiler_builtins functions whose definitions --gc-sections dropped; they are typed from the archive (flag #11326)",
+    "Release build warnings, not from this change: functions hyp_quick, c_malloc (boundary/src/heap.rs:1015) and niji_machine_running_on_valgrind are never used"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "release ratchet no longer reports functions from libc.so.6's side objects (unwinder, compat, owner, libgcc) as non-exported data; ALLOWED rows for functions removed (2)", "before": 2, "after": 0, "unit": "function rows in ALLOWED", "measured": true},
+    {"kind": "tooling", "what": "release check result on a release build: Rust statics reached through the GOT", "before": 0, "after": 0, "unit": "GOT loads", "measured": true}
+  ]
+}

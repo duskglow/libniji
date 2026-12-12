@@ -146,7 +146,7 @@ pub extern "C" fn __cxa_finalize(dso: *mut c_void) {
 
 export! { runtime "GLIBC_2.18";
 pub extern "C" fn __cxa_thread_atexit_impl(f: usize, obj: *mut c_void, dso: *mut c_void) -> c_int {
-    ret::registered(process::thread_atexit(f, obj.expose_provenance(), dso.expose_provenance()))
+    ret::registered(process::thread_atexit(crate::heap::grant(), f, obj.expose_provenance(), dso.expose_provenance()))
 }}
 
 // ------------------------------------------------------------------------------ §1.3 environment
@@ -172,23 +172,23 @@ pub extern "C" fn __secure_getenv(name: *const c_char) -> *mut c_char {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn setenv(name: *const c_char, value: *const c_char, overwrite: c_int) -> c_int {
     // UNSAFE(slice) SAFETY: name and value are NUL-terminated strings (§1.3).
-    ret::zero(unsafe { strz::strz(name) }.and_then(|n| unsafe { strz::strz(value) }.and_then(|v| process::setenv(n, v, overwrite))))
+    ret::zero(unsafe { strz::strz(name) }.and_then(|n| unsafe { strz::strz(value) }.and_then(|v| process::setenv(crate::heap::grant(), n, v, overwrite))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn unsetenv(name: *const c_char) -> c_int {
     // UNSAFE(slice) SAFETY: name is a NUL-terminated string (§1.3).
-    ret::zero(unsafe { strz::strz(name) }.and_then(process::unsetenv))
+    ret::zero(unsafe { strz::strz(name) }.and_then(|n| process::unsetenv(crate::heap::grant(), n)))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn putenv(string: *mut c_char) -> c_int {
-    ret::zero(process::putenv(string.expose_provenance()))
+    ret::zero(process::putenv(crate::heap::grant(), string.expose_provenance()))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn clearenv() -> c_int {
-    ret::zero(process::clearenv())
+    ret::zero(process::clearenv(crate::heap::grant()))
 }}
 
 // ------------------------------------------------------------------------------ §1.5 auxv

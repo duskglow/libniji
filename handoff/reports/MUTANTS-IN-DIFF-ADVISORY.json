@@ -1,0 +1,24 @@
+{
+  "task": "MUTANTS-IN-DIFF-ADVISORY",
+  "result": "cargo xtask mutants: cargo-mutants 27.1.0 on the branch's Rust diff with the direct tier's no-products tests, in the plants' copy, survivors.txt as advice; both replays identical to TOOLING-EVAL (UNWIND-EXIT-COST-2 31/2/2/7, CI-INSTR-REBUILDS shard 11/0/0/0)",
+  "branch": "task/mutants-in-diff-advisory",
+  "head": "b45bfe39b",
+  "jobs": [
+    {"host": "keke", "label": "mutants-in-diff-advisory-gate3"},
+    {"host": "keke", "label": "mutants-in-diff-advisory-plants3"},
+    {"host": "keke", "label": "mutants-in-diff-advisory-replay-unwind"},
+    {"host": "keke", "label": "mutants-in-diff-advisory-replay-so"}
+  ],
+  "rulings": [
+    {"item": "sync_role.sh writes a full diff of crates/*/src and xtask/src (.changed.rust) so `cargo xtask mutants` needs no --diff in a role", "recommendation": "yes (ops change)"}
+  ],
+  "informational": [
+    "the direct tier's xtask test set makes an xtask mutant cost about 12-15 min on keke (whole no-products suite), against about 3.5 min with a plants-style filter",
+    "mutants per landed story (last 20, --list): 9 none; 3, 4, 8, 12, 21, 40, 66, 85, 182, 478, 5385; median 3.5; --list 1.7-31.8 s"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "tooling", "what": "advisory survivors report for a story's Rust diff (UNWIND-EXIT-COST-2 replay: 2 missed, 2 timeout surfaced)", "before": null, "after": 4, "unit": "survivors", "measured": true},
+    {"kind": "cost", "what": "wall time of the replays (off the gate path, opt-in): UNWIND-EXIT-COST-2 4654 s, CI-INSTR-REBUILDS 11-mutant shard 6530 s", "before": null, "after": 4654, "unit": "s", "measured": true}
+  ]
+}

@@ -81,10 +81,12 @@ static MODIFIER_COUNT: AtomicUsize = AtomicUsize::new(0);
 static TYPE: [AtomicUsize; TYPES] = [const { AtomicUsize::new(0) }; TYPES];
 /// Types registered.
 static TYPE_COUNT: AtomicUsize = AtomicUsize::new(0);
-/// A handler or a modifier was ever registered: formats need the registry.
-static ACTIVE: AtomicBool = AtomicBool::new(false);
+niji_kernel::phase! { startup(stdio), zeroed;
+    /// A handler or a modifier was ever registered: formats need the registry.
+    static ACTIVE: AtomicBool = AtomicBool::new(false);
+}
 /// Serialises registrations.
-static LOCK: SpinLock = SpinLock::new();
+pub static LOCK: SpinLock<{ niji_rt::sync::group::PRINTF_REGISTRY }> = SpinLock::new();
 
 /// `register_printf_specifier(spec, handler, arginfo)` (and `register_printf_function`): a
 /// letter outside 0..=255 is `EINVAL`. A NULL handler removes the registration.
@@ -126,6 +128,14 @@ pub fn register_type(f: usize) -> KResult<i32> {
     TYPE.get(n).ok_or(Errno::ENOSPC)?.store(f, Release);
     TYPE_COUNT.store(n.saturating_add(1), Release);
     i32::try_from(n).ok().and_then(|k| k.checked_add(PA_LAST)).ok_or(Errno::ENOSPC)
+}
+
+/// In a threaded parent's `fork` child: [`LOCK`] freed, its holder gone, once the process took it
+/// (its lock group; D-22.38).
+pub fn after_fork_child() {
+    if niji_rt::sync::groups_used() & niji_rt::sync::group::PRINTF_REGISTRY != 0 {
+        LOCK.reset();
+    }
 }
 
 /// Whether anything was registered that formats must consult.

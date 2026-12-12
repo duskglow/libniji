@@ -60,9 +60,9 @@ pub const LOG_AUTH: u32 = 32;
 /// `LOG_ERR`.
 pub const LOG_ERR: u32 = 3;
 /// `_PATH_LOG`, the system logger's socket (Config).
-pub const PATH_LOG: &[u8] = b"/dev/log\0";
+pub const PATH_LOG: KStr<'static> = niji_kernel::kpath!("/dev/log");
 /// The console `LOG_CONS` writes to.
-pub const PATH_CONSOLE: &[u8] = b"/dev/console\0";
+pub const PATH_CONSOLE: KStr<'static> = niji_kernel::kpath!("/dev/console");
 /// How long one message may wait for a receiver or the console: one second.
 pub const WAIT_NS: i64 = 1_000_000_000;
 
@@ -406,8 +406,8 @@ pub struct Channels<'a> {
 
 impl Channels<'static> {
     /// The system's channels: `/dev/log`, `/dev/console`, descriptor 2, [`WAIT_NS`].
-    pub fn system() -> Result<Channels<'static>> {
-        Ok(Channels { socket: KStr::from_nul_terminated(PATH_LOG)?, console: KStr::from_nul_terminated(PATH_CONSOLE)?, stderr: Fd::new(2), wait_ns: WAIT_NS })
+    pub const fn system() -> Channels<'static> {
+        Channels { socket: PATH_LOG, console: PATH_CONSOLE, stderr: Fd::new(2), wait_ns: WAIT_NS }
     }
 }
 
@@ -464,7 +464,7 @@ impl Logger {
     /// system's channels. With `LOG_NDELAY` it connects at once (a failure is not an error:
     /// the first record tries again).
     pub fn new<S: Sys>(sys: &S, ident: &[u8], options: u32, facility: u32) -> Result<Logger> {
-        Self::with_channels(sys, ident, options, facility, &Channels::system()?)
+        Self::with_channels(sys, ident, options, facility, &Channels::system())
     }
 
     /// [`Logger::new`] on other channels.

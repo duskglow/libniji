@@ -1,0 +1,12 @@
+# SIGEV-RETRY-DETERMINISTIC-2 plants: the timers' retry schedule and its pacing, as the tests check them
+retry-not-paced | crates/boundary/src/timer.rs | lit:set(r, RETRY_AT, now_ns().saturating_add(delay)); ==> set(r, RETRY_AT, now_ns()); | cargo test -p niji --test sigev_thread -- timer_notification_retried timer_retry_back_off_ceiling_and_reset timer_abandoned_notification_retried | msg:before (its retries were|it was) due|schedule steps since the mark
+retry-half-delay | crates/boundary/src/timer.rs | lit:set(r, RETRY_AT, now_ns().saturating_add(delay)); ==> set(r, RETRY_AT, now_ns().saturating_add(delay / 2)); | cargo test -p niji --test sigev_thread -- timer_notification_retried timer_retry_back_off_ceiling_and_reset timer_abandoned_notification_retried | msg:before (its retries were|it was) due
+backoff-no-ceiling | crates/boundary/src/timer.rs | perl:s/backoff\.clamp\(RETRY_FIRST_NS, RETRY_CEILING_NS\);(\s*)set\(r, i, delay\.saturating_mul\(2\)\.min\(RETRY_CEILING_NS\)\);/backoff.max(RETRY_FIRST_NS);$1set(r, i, delay.saturating_mul(2));/ | cargo test -p niji --test sigev_thread -- timer_notification_retried timer_retry_back_off_ceiling_and_reset timer_abandoned_notification_retried | msg:double from 10 ms to the 1 s ceiling
+backoff-no-reset | crates/boundary/src/timer.rs | lit:set(r, i, 0); ==> | cargo test -p niji --test sigev_thread -- timer_notification_retried timer_retry_back_off_ceiling_and_reset timer_abandoned_notification_retried | msg:starts again from 10 ms|episode
+retry-never-scheduled | crates/boundary/src/timer.rs | perl:s/(set\(r, MISSED_GEN, generation\);\s*)schedule_retry\(r, delay\);/$1/ | cargo test -p niji --test sigev_thread -- timer_notification_retried timer_retry_back_off_ceiling_and_reset timer_abandoned_notification_retried | msg:is retried
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# retry-not-paced: CAUGHT, caught by sigev_thread timer_retry_back_off_ceiling_and_reset
+# retry-half-delay: CAUGHT, caught by sigev_thread timer_abandoned_notification_retried
+# backoff-no-ceiling: CAUGHT, caught by sigev_thread timer_notification_retried
+# backoff-no-reset: CAUGHT, caught by sigev_thread timer_retry_back_off_ceiling_and_reset
+# retry-never-scheduled: CAUGHT, caught by sigev_thread timer_notification_retried

@@ -372,6 +372,11 @@ pub fn export_problems(lib: &str, readelf: &str, entries: &[Entry], compat_rows:
     problems
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("compat-gen", |r| run(r, true)),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

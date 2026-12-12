@@ -11,7 +11,6 @@
 
 use libfuzzer_sys::fuzz_target;
 use niji::error::Result;
-use niji::locale::file::Cat;
 use niji::locale::Locale;
 use niji::num::float::Rounding;
 use niji::printf::{self as pf, Arg, Class, Count, Len, Out, Piece, Plain, Unit};
@@ -48,7 +47,7 @@ impl pf::Env for Env {
     }
 
     fn radix(&self) -> &[u8] {
-        self.loc.string(Cat::Numeric, 0)
+        self.loc.decimal_point()
     }
 
     fn thousands(&self) -> &[u8] {

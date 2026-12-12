@@ -21,7 +21,9 @@ use core::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
 use niji_kernel::machine::{Machine, X87Env, MXCSR_DEFINED};
-use niji_kernel::mem::{IoVec, IoVecMut, KPtrArray, MMsgHdr, MMsgHdrMut, MsgHdr, MsgHdrMut, Region, RegionKind, RemoteIoVec, PAGE_SIZE};
+use niji_kernel::mem::{
+    IoVec, IoVecMut, KPtrArray, MMsgHdr, MMsgHdrMut, MsgHdr, MsgHdrMut, Region, RegionKind, RemoteIoVec, PAGE_SIZE,
+};
 use niji_kernel::ops::*;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::{Disposition, FsValue, FutexArg, Sys};
@@ -311,10 +313,16 @@ const VDSO_NAMES: [&[u8]; 5] = {
     [n::VDSO_CLOCK_GETTIME, n::VDSO_CLOCK_GETRES, n::VDSO_GETTIMEOFDAY, n::VDSO_TIME, n::VDSO_GETCPU]
 };
 
-/// `AT_SYSINFO_EHDR`: `usize::MAX` until known, 0 if the kernel provided no vDSO.
-static SYSINFO_EHDR: AtomicUsize = AtomicUsize::new(usize::MAX);
-static VDSO_STATE: AtomicU8 = AtomicU8::new(0); // 0 unresolved, 1 resolved
-static VDSO_FNS: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
+niji_kernel::phase! { startup(aux);
+    /// `AT_SYSINFO_EHDR`: `usize::MAX` until known, 0 if the kernel provided no vDSO.
+    static SYSINFO_EHDR: AtomicUsize = AtomicUsize::new(usize::MAX);
+}
+niji_kernel::phase! { startup(aux), zeroed;
+    static VDSO_STATE: AtomicU8 = AtomicU8::new(0); // 0 unresolved, 1 resolved
+}
+niji_kernel::phase! { startup(aux), zeroed;
+    static VDSO_FNS: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
+}
 
 /// The thread pointer (`ARCH_GET_FS`), or 0 when the query fails: the kernel then writes nothing
 /// and the word keeps its 0. `runtime::start` reads 0 as "no thread pointer yet" (a static
@@ -373,7 +381,7 @@ pub(crate) fn auxv_from_proc(key: u64) -> Option<u64> {
 /// `/proc/self/auxv` as words into `words`; how many.
 fn auxv_read_proc(words: &mut [u64; 512]) -> Option<usize> {
     let sys = CSys;
-    let path = KStr::from_nul_terminated(b"/proc/self/auxv\0").ok()?;
+    let path = niji_kernel::kpath!("/proc/self/auxv");
     let fd = sys.openat(Fd::CWD, path, O_RDONLY | O_CLOEXEC, 0).ok()?;
     let mut bytes = [0u8; 4096];
     let mut len = 0usize;
@@ -531,13 +539,16 @@ fn statx_of_stat(st: &Stat) -> Statx {
 
 // ---------------------------------------------------------------------------- Sys
 
-/// Whether `rdtsc` may be executed (D-7.14): read once per process, at the first gate use, from
-/// `prctl(PR_GET_TSC)`. A process that set `PR_TSC_SIGSEGV` (replay tools, sandboxes) would take a
-/// SIGSEGV from the instruction; it, and a failed query, keep the clock read. fork inherits the
-/// setting and the cache; exec starts a new image.
-// ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-#[cfg(target_arch = "x86_64")]
-static TSC_STATE: AtomicU8 = AtomicU8::new(TSC_UNKNOWN);
+niji_kernel::phase! { first_use(localtime), zeroed;
+    /// Whether `rdtsc` may be executed (D-7.14): read once per process, at the first gate use, from
+    /// `prctl(PR_GET_TSC)`. A process that set `PR_TSC_SIGSEGV` (replay tools, sandboxes) would take a
+    /// SIGSEGV from the instruction; it, and a failed query, keep the clock read. fork inherits the
+    /// setting and the cache; exec starts a new image.
+    // ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
+    #[cfg(target_arch = "x86_64")]
+    static TSC_STATE: AtomicU8 = AtomicU8::new(TSC_UNKNOWN);
+}
+// ARCH(x86_64): rdtsc's PR_GET_TSC state values (D-7.14)
 #[cfg(target_arch = "x86_64")]
 const TSC_UNKNOWN: u8 = 0;
 // ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
@@ -921,6 +932,11 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
     }
     fn tiocswinsz(&self, fd: Fd, ws: &Winsize) -> KResult<()> {
         unit(niji_sys_ioctl(f(fd), 0x5414, xc(ws)))
+    }
+    fn fsverity_enable(&self, fd: Fd, hash_alg: u32, block_size: u32) -> KResult<()> {
+        let arg =
+            FsverityEnableArg { version: 1, hash_algorithm: hash_alg, block_size, ..FsverityEnableArg::default() };
+        unit(niji_sys_ioctl(f(fd), u(FS_IOC_ENABLE_VERITY), xc(&arg)))
     }
     fn pipe2(&self, flags: u32) -> KResult<[Fd; 2]> {
         let mut p = [0i32; 2];
@@ -1788,6 +1804,19 @@ impl Machine for CSys {
     fn barrier(&self, bytes: &[u8]) {
         ffi::niji_machine_barrier(bytes.as_ptr());
     }
+}
+
+/// `FUTEX_WAIT_BITSET` on `word` while it holds `expected`, until `at` on `CLOCK_MONOTONIC`, inside
+/// the cancellation window (D-22.11): a request due before or during the sleep is acted on by the
+/// export (`crate::cancel::point`). LOCAL(the `CP` kernel's `futex` is the plain call for every op,
+/// PI locks included; this is the one timed wait that must be a cancellation point, D-11.13).
+pub(crate) fn futex_wait_until_cp(word: &AtomicU32, expected: u32, at: &Timespec) -> KResult<()> {
+    if niji_rt::futex::past(at) {
+        return Err(Errno::ETIMEDOUT);
+    }
+    let op = i64::from(FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG);
+    let (w, t) = (word.as_ptr().addr() as i64, ptr::from_ref(at).addr() as i64);
+    unit(call::<true>(nr::FUTEX, [w, op, i64::from(expected), t, 0, i64::from(FUTEX_BITSET_MATCH_ANY)]))
 }
 
 /// The restorer's address, for handler installation in `raw`.

@@ -18,7 +18,7 @@
 use core::cmp::Ordering;
 
 use crate::bytes::Unit;
-use crate::num::parse::{accumulate, digit_of};
+use crate::num::parse::{accumulate, digit_of, Radix};
 
 /// Text read forward: the one cursor of the parsing and searching engines.
 pub trait Source {
@@ -96,22 +96,54 @@ pub trait Source {
         }
     }
 
-    /// Take the digits of `base` that come next into the magnitude `mag` (saturated at
-    /// `u64::MAX`, `over` set when it did not fit); how many were taken. Stops on the first unit
-    /// that is not such a digit (the end never is one).
+    /// Take the digits of `radix` that come next into the magnitude `mag` (saturated at
+    /// `u64::MAX`, `over` set when it did not fit); how many were taken, and the unit after
+    /// them as [`Source::peek`] reports it (so the caller need not peek again). Stops on the
+    /// first unit that is not such a digit (the end never is one).
     #[inline(always)]
-    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
+    fn digits(&mut self, radix: Radix, mag: &mut u64, over: &mut bool) -> (usize, Option<u32>) {
         let start = self.taken();
-        self.seek(&mut |u: Self::Unit| match digit_of(Some(u.as_code()), base) {
-            Some(d) => {
-                accumulate(mag, over, base, d);
-                false
-            }
-            None => true,
-        });
-        self.taken().saturating_sub(start)
+        let next = self.seek(&mut DigitRun::new(radix, mag, over));
+        (self.taken().saturating_sub(start), next.map(Unit::as_code))
     }
 }
+
+/// [`Source::digits`]'s stop: takes each digit of its radix into the magnitude and holds for
+/// any other unit. It holds for the zero unit whatever the radix (the zero unit is no digit of
+/// any [`Radix`]): a source reading C text in place may rely on that to test for the terminator
+/// only where the run stops.
+pub struct DigitRun<'m> {
+    radix: Radix,
+    mag: &'m mut u64,
+    over: &'m mut bool,
+}
+
+impl<'m> DigitRun<'m> {
+    /// A run of `radix` digits into `mag` and `over` (see [`Source::digits`]).
+    #[inline(always)]
+    pub fn new(radix: Radix, mag: &'m mut u64, over: &'m mut bool) -> Self {
+        Self { radix, mag, over }
+    }
+}
+
+impl<T: Unit> Stop<T> for DigitRun<'_> {
+    #[inline(always)]
+    fn stop(&mut self, u: T) -> bool {
+        let base = self.radix.get();
+        let Some(d) = digit_of(Some(u.as_code()), base) else { return true };
+        if *self.mag < SAFE {
+            *self.mag = self.mag.wrapping_mul(u64::from(base)).wrapping_add(u64::from(d));
+        } else if !*self.over {
+            // Saturated already: the rest of the run is only taken.
+            accumulate(self.mag, self.over, base, d);
+        }
+        false
+    }
+}
+
+/// Below this magnitude `mag * base + digit` fits in a `u64` for every base up to 36
+/// (36 * 2^58 < 2^64): [`Source::digits`] multiplies and adds without an overflow check there.
+const SAFE: u64 = 1 << 58;
 
 /// Where [`Source::seek`] stops: a predicate on units (any `FnMut(T) -> bool`), or [`Is`].
 pub trait Stop<T> {
@@ -320,28 +352,43 @@ pub enum End {
 
 /// The order of two texts unit by unit after `fold` (identity for `wcscmp`, the lower-case
 /// mapping for `wcscasecmp`), the end ordering as `end` says. Reads both texts only up to the
-/// first deciding difference (or both terminators). While either source reads unit by unit
-/// ([`Source::unlent`]) both are stepped together; the window loop is out of line.
+/// first deciding difference (or both terminators). While both sources read unit by unit
+/// ([`Source::unlent`], tested before each pair, so an inlined `step` keeps only its unit read)
+/// both are stepped together; the first pair is compared before the loop, so a call it decides
+/// needs none of the loop's state. The window loop is out of line.
 #[inline(always)]
 pub fn compare<A, B>(a: &mut A, b: &mut B, end: End, fold: impl Fn(A::Unit) -> A::Unit) -> Ordering
 where
     A: Source + ?Sized,
     B: Source<Unit = A::Unit> + ?Sized,
 {
-    let mut k = a.unlent().min(b.unlent());
-    while k > 0 {
-        match (a.step(), b.step()) {
-            (Some(u), Some(v)) => {
-                let (u, v) = (fold(u), fold(v));
-                if u != v {
-                    return u.cmp(&v);
-                }
-            }
-            (u, v) => return at_end(u, v, end, &fold),
+    if a.unlent() > 0 && b.unlent() > 0 {
+        if let Some(o) = compare_step(a, b, end, &fold) {
+            return o;
         }
-        k = k.wrapping_sub(1);
+        while a.unlent() > 0 && b.unlent() > 0 {
+            if let Some(o) = compare_step(a, b, end, &fold) {
+                return o;
+            }
+        }
     }
     compare_windows(a, b, end, &fold)
+}
+
+/// One pair of [`compare`]'s unit loop: the order, if this pair decides it.
+#[inline(always)]
+fn compare_step<A, B>(a: &mut A, b: &mut B, end: End, fold: &impl Fn(A::Unit) -> A::Unit) -> Option<Ordering>
+where
+    A: Source + ?Sized,
+    B: Source<Unit = A::Unit> + ?Sized,
+{
+    match (a.step(), b.step()) {
+        (Some(u), Some(v)) => {
+            let (u, v) = (fold(u), fold(v));
+            if u != v { Some(u.cmp(&v)) } else { None }
+        }
+        (u, v) => Some(at_end(u, v, end, fold)),
+    }
 }
 
 /// How [`compare`] orders when at least one side is at its end (`None`).
@@ -390,6 +437,112 @@ where
             }
         }
     }
+}
+
+/// The next byte of `c` without taking it; 0 at the end.
+#[inline(always)]
+fn byte<C: Source<Unit = u8> + ?Sized>(c: &mut C) -> u8 {
+    c.peek().map_or(0, u8::of_code)
+}
+
+/// `strverscmp` (spec §4.3; the rules are [`crate::bytes::compare_versions`]'): the order of two
+/// texts where runs of decimal digits compare by value. Reads both texts only up to the deciding
+/// byte, one pass each.
+pub fn compare_versions<A, B>(a: &mut A, b: &mut B) -> Ordering
+where
+    A: Source<Unit = u8> + ?Sized,
+    B: Source<Unit = u8> + ?Sized,
+{
+    loop {
+        let (x, y) = (byte(a), byte(b));
+        if x.is_ascii_digit() && y.is_ascii_digit() {
+            let o = if x == b'0' || y == b'0' { fraction_runs(a, b, x, y) } else { integral_runs(a, b) };
+            if o != Ordering::Equal {
+                return o;
+            }
+            continue;
+        }
+        if x != y {
+            return x.cmp(&y);
+        }
+        if x == 0 {
+            return Ordering::Equal;
+        }
+        a.bump();
+        b.bump();
+    }
+}
+
+/// Two digit runs without a leading zero, from their first digits: the longer is larger, then
+/// the first differing digit decides. `Equal` leaves both sources after their runs.
+#[inline(always)]
+fn integral_runs<A, B>(a: &mut A, b: &mut B) -> Ordering
+where
+    A: Source<Unit = u8> + ?Sized,
+    B: Source<Unit = u8> + ?Sized,
+{
+    let mut first = Ordering::Equal;
+    loop {
+        let (x, y) = (byte(a), byte(b));
+        match (x.is_ascii_digit(), y.is_ascii_digit()) {
+            (true, true) => {
+                if first == Ordering::Equal {
+                    first = x.cmp(&y);
+                }
+                a.bump();
+                b.bump();
+            }
+            (false, false) => return first,
+            (true, false) => return Ordering::Greater,
+            (false, true) => return Ordering::Less,
+        }
+    }
+}
+
+/// Two digit runs from their first digits `x` and `y`, at least one of them `0` (a fractional
+/// part). `Equal` leaves both sources where the comparison goes on as text: after both runs, or
+/// after the shorter one's digits where one run's digits after the zeros are a prefix of the
+/// other's.
+#[inline(always)]
+fn fraction_runs<A, B>(a: &mut A, b: &mut B, x: u8, y: u8) -> Ordering
+where
+    A: Source<Unit = u8> + ?Sized,
+    B: Source<Unit = u8> + ?Sized,
+{
+    if x != b'0' {
+        return Ordering::Greater;
+    }
+    if y != b'0' {
+        return Ordering::Less;
+    }
+    let (mut x, mut y) = (x, y);
+    // As many leading zeros on each side so far; more zeros is the smaller fraction.
+    while x == b'0' && y == b'0' {
+        a.bump();
+        b.bump();
+        (x, y) = (byte(a), byte(b));
+    }
+    match (x == b'0', y == b'0') {
+        (true, _) => return Ordering::Less,
+        (_, true) => return Ordering::Greater,
+        _ => {}
+    }
+    // A run of zeros only is larger than one with more digits.
+    match (x.is_ascii_digit(), y.is_ascii_digit()) {
+        (false, false) => return Ordering::Equal,
+        (false, true) => return Ordering::Greater,
+        (true, false) => return Ordering::Less,
+        (true, true) => {}
+    }
+    while x.is_ascii_digit() && y.is_ascii_digit() {
+        if x != y {
+            return x.cmp(&y);
+        }
+        a.bump();
+        b.bump();
+        (x, y) = (byte(a), byte(b));
+    }
+    Ordering::Equal
 }
 
 #[cfg(test)]
@@ -527,6 +680,60 @@ mod tests {
         assert_eq!(t.taken(), 4000);
         let mut t = drip(&long, 16);
         assert_eq!(t.rest().len(), 4000, "the rest is the whole text, read once");
+    }
+
+    #[test]
+    fn the_digit_run_saturates_at_the_top_of_every_base() {
+        const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+        // Clauses: §8 strtoul (a value out of range saturates at ULONG_MAX); no spec clause for
+        // the unchecked multiply-add below `SAFE`: u64::MAX in each base fits, and the same text
+        // with a larger last digit overflows, so the bound is right at every base's edge.
+        for base in 2..=36u32 {
+            let radix = Radix::new(base).unwrap();
+            let mut text = Vec::new();
+            let mut v = u64::MAX;
+            while v > 0 {
+                text.push(DIGITS[usize::try_from(v % u64::from(base)).unwrap()]);
+                v /= u64::from(base);
+            }
+            text.reverse();
+            let (mut mag, mut over) = (0u64, false);
+            let (n, next) = Known::new(&text[..]).digits(radix, &mut mag, &mut over);
+            assert_eq!((n, next, mag, over), (text.len(), None, u64::MAX, false), "base {base}");
+            let last = text.len() - 1;
+            if text[last] != DIGITS[usize::try_from(base - 1).unwrap()] {
+                text[last] = DIGITS[usize::try_from(base - 1).unwrap()];
+                let (mut mag, mut over) = (0u64, false);
+                Known::new(&text[..]).digits(radix, &mut mag, &mut over);
+                assert_eq!((mag, over), (u64::MAX, true), "base {base} past the top");
+            }
+            text.push(b'0');
+            let (mut mag, mut over) = (0u64, false);
+            Known::new(&text[..]).digits(radix, &mut mag, &mut over);
+            assert_eq!((mag, over), (u64::MAX, true), "base {base}, one digit more");
+        }
+    }
+
+    #[test]
+    fn a_digit_run_holds_for_the_zero_unit_and_only_bases_2_to_36_make_one() {
+        // Clauses: no spec clause (the C-text cursor runs a DigitRun over the text in place and
+        // tests for the terminator only where the run stops: every DigitRun must stop at 0).
+        for base in [0, 1, 37, 64, 256, u32::MAX] {
+            assert_eq!(Radix::new(base), None, "base {base}");
+        }
+        for base in 0..=40u32 {
+            let Some(radix) = Radix::new(base) else {
+                assert!(!(2..=36).contains(&base), "base {base} refused");
+                continue;
+            };
+            assert_eq!(radix.get(), base);
+            let (mut mag, mut over) = (0u64, false);
+            let mut run = DigitRun::new(radix, &mut mag, &mut over);
+            assert!(Stop::<u8>::stop(&mut run, 0), "base {base}, byte 0");
+            assert!(Stop::<i32>::stop(&mut run, 0), "base {base}, wide 0");
+            let (mut mag, mut over) = (0u64, false);
+            assert_eq!(Known::new(&b"1\x001"[..]).digits(radix, &mut mag, &mut over), (1, Some(0)), "base {base}");
+        }
     }
 
     #[test]

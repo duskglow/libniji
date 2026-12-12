@@ -1,0 +1,43 @@
+self: total per unit 62.0  (117331 -> 117393)
+    44.0  ld-linux-x86-64.so.2:niji_machine_fill_sse2
+    16.0  ld-linux-x86-64.so.2:niji_boundary::hot::mem::fill_large
+    15.0  ld-linux-x86-64.so.2:niji_ld::reloc::pass1::<niji_ld::arch::X86_64, niji_boundary::ld::image::ProcImage>
+   -14.0  ld-linux-x86-64.so.2:niji_machine_memset
+     1.0  ld-linux-x86-64.so.2:niji_hot_fill_large
+    62.0  (shown)
+
+incl: total per unit 62.0  (117331 -> 117393)
+    62.0  ld-linux-x86-64.so.2:niji_machine_ld_entry
+    62.0  ld-linux-x86-64.so.2:niji_boundary::ld::link::link
+    62.0  ld-linux-x86-64.so.2:niji_boundary::ld::entry::run
+    62.0  ld-linux-x86-64.so.2:niji_ld_start
+    61.0  ld-linux-x86-64.so.2:niji_hot_fill_large
+    60.0  ld-linux-x86-64.so.2:niji_boundary::hot::mem::fill_large
+    47.0  ld-linux-x86-64.so.2:niji_ld::map::map_planned::<niji_boundary::ld::image::StartMapper>
+    47.0  ld-linux-x86-64.so.2:niji_boundary::ld::link::link::{closure#12}
+    47.0  ld-linux-x86-64.so.2:niji_ld::search::search::<niji_ld::arch::X86_64>
+    47.0  ld-linux-x86-64.so.2:niji_boundary::ld::image::open_start
+    47.0  ld-linux-x86-64.so.2:niji_machine_memset
+    47.0  ld-linux-x86-64.so.2:memset
+    44.0  ld-linux-x86-64.so.2:niji_machine_fill_sse2
+
+pair: total per unit 62.0  (117331 -> 117393)
+    44.0  niji_machine_fill_sse2 | niji_machine_fill_sse2
+   -14.0  niji_machine_memset | niji_machine_memset
+    12.0  niji_boundary::hot::mem::fill_large | niji_boundary::hot::mem::fill_large
+     7.0  niji_ld::reloc::pass1::<niji_ld::arch::X86_64, niji_boundary::ld::image::ProcImage> | runs_in<false, niji_ld::reloc::RelocError, niji_ld::reloc::pass1
+     3.0  niji_ld::reloc::pass1::<niji_ld::arch::X86_64, niji_boundary::ld::image::ProcImage> | niji_ld::reloc::pass1::<niji_ld::arch::X86_64, niji_boundary::ld
+     3.0  niji_boundary::hot::mem::fill_large | bulk_fill
+     3.0  niji_ld::reloc::pass1::<niji_ld::arch::X86_64, niji_boundary::ld::image::ProcImage> | checked_add
+     2.0  niji_ld::reloc::pass1::<niji_ld::arch::X86_64, niji_boundary::ld::image::ProcImage> | relr_entry<niji_ld::arch::X86_64, niji_boundary::ld::image::Proc
+    -1.0  niji_ld::reloc::pass1::<niji_ld::arch::X86_64, niji_boundary::ld::image::ProcImage> | add_bits
+     1.0  niji_ld::reloc::pass1::<niji_ld::arch::X86_64, niji_boundary::ld::image::ProcImage> | next<[u8; 8]>
+     1.0  niji_boundary::hot::mem::fill_large | atomic_load<u8>
+     1.0  hot_fill_large | niji_hot_fill_large
+    62.0  (shown)
+
+base: .data1 size 0x2f20, 141 symbols, 11768 bytes in symbols, 296 padding/unnamed; RELR 1587 addresses, 5 address words, 65 bitmap words; 83 in .data1 at [48, 56, 344, 528, 536, 544, 552, 560, 576, 8568, 8584, 8600, 8616, 8632, 8648, 8664, 8680, 8696, 8712, 8
+head: .data1 size 0x2ee8, 141 symbols, 11768 bytes in symbols, 240 padding/unnamed; RELR 1587 addresses, 6 address words, 65 bitmap words; 83 in .data1 at [64, 72, 344, 1936, 1944, 1952, 1960, 1968, 1984, 8496, 8512, 8528, 8544, 8560, 8576, 8592, 8608, 8624, 8
+only base: []
+only head: []
+size differs: []

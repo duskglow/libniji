@@ -1,0 +1,15 @@
+child-alloc | crates/boundary/src/fork.rs | lit:fn child_reset() { ==> fn child_reset() { let _ = crate::heap::alloc_words(1); | cargo check -p niji-boundary --lib | msg:E0061
+child-ctx | crates/boundary/src/fork.rs | lit:fn child_reset() { ==> fn child_reset() { let _ = &crate::heap::CTX; | cargo check -p niji-boundary --lib | msg:E0603
+close-alloc | crates/boundary/src/posix/s11_lowio.rs | perl:s/(pub extern "C" fn close\(fd: c_int\) -> c_int \{\n)/$1    let _ = crate::heap::alloc_words(1);\n/ | cargo check -p niji-boundary --lib | msg:E0061
+close-grant | crates/boundary/src/posix/s11_lowio.rs | perl:s/(pub extern "C" fn close\(fd: c_int\) -> c_int \{\n)/$1    let _ = crate::heap::alloc_words(crate::heap::grant(), 1);\n/ | cargo xtask alloc-grant | msg:`close` is async-signal-safe
+fork-grant | crates/boundary/src/posix/s18_processes.rs | perl:s/(pub extern "C" fn fork\(\) -> c_int \{\n)/$1    let _ = crate::heap::alloc_words(crate::heap::grant(), 1);\n/ | cargo xtask alloc-grant | msg:`fork` creates a fork child
+child-grant | crates/boundary/src/fork.rs | lit:fn child_reset() { ==> fn child_reset() { let _ = crate::heap::alloc_words(crate::heap::grant(), 1); | cargo xtask alloc-grant | msg:`child_reset` is not an entry's body
+aio-close-thread | crates/boundary/src/aio.rs | lit:        b.deliver_later(); ==>         b.deliver(crate::heap::grant()); | cargo xtask alloc-grant | msg:heap::grant\(\): .*not an entry's body
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# child-alloc: CAUGHT, caught by the build (the mutant does not compile)
+# child-ctx: CAUGHT, caught by the build (the mutant does not compile)
+# close-alloc: CAUGHT, caught by the build (the mutant does not compile)
+# close-grant: CAUGHT, caught by no test the log names
+# fork-grant: CAUGHT, caught by no test the log names
+# child-grant: CAUGHT, caught by no test the log names
+# aio-close-thread: CAUGHT, caught by no test the log names

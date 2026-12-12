@@ -16,7 +16,7 @@ of Γ(x) stored for the gamma functions, the flags raised and `errno`). Left out
 `tgammal(±2^-k)` for k = 16382 to 16384 and the general orders at operands below 2^-1000,
 where the oracle needs over 16,000 bits per line (the same code paths are checked at 2^-300
 and through `j0l`, `j1l`, `y0l`, `y1l`). The same program is the differential test
-`crates/math/tests/special_ld_products.rs`, which checks every line where libniji differs
+`crates/products/tests/math/special_ld_products.rs`, which checks every line where libniji differs
 against the project's oracle (`crates/mathtools`).
 
 Nothing here describes or derives from glibc's source code.

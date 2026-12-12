@@ -102,7 +102,7 @@ typedef struct {
 } lldiv_t;
 # endif
 #endif
-#if __NIJI_LFS64
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_blkcnt64_t
 #  define __NIJI_D_blkcnt64_t 1
 typedef long blkcnt64_t;
@@ -766,7 +766,7 @@ extern void abort (void) __NIJI_NOTHROW __attribute__ ((__noreturn__));
 # endif
 # ifndef __NIJI_D_abs
 #  define __NIJI_D_abs 1
-extern int abs (int) __NIJI_NOTHROW __attribute__ ((__const__));
+extern int abs (int) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_atexit
 #  define __NIJI_D_atexit 1
@@ -794,7 +794,7 @@ extern void *bsearch (const void *, const void *, unsigned long, unsigned long, 
 # endif
 # ifndef __NIJI_D_calloc
 #  define __NIJI_D_calloc 1
-extern void *calloc (unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1, 2), __warn_unused_result__));
+extern void *calloc (unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1, 2))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_div
 #  define __NIJI_D_div 1
@@ -814,7 +814,7 @@ extern char *getenv (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1
 # endif
 # ifndef __NIJI_D_labs
 #  define __NIJI_D_labs 1
-extern long int labs (long int) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long int labs (long int) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_ldiv
 #  define __NIJI_D_ldiv 1
@@ -822,7 +822,7 @@ extern ldiv_t ldiv (long int, long int) __NIJI_NOTHROW __attribute__ ((__const__
 # endif
 # ifndef __NIJI_D_malloc
 #  define __NIJI_D_malloc 1
-extern void *malloc (unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1), __warn_unused_result__));
+extern void *malloc (unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_mblen
 #  define __NIJI_D_mblen 1
@@ -900,7 +900,7 @@ extern long long int atoll (const char *) __NIJI_NOTHROW __attribute__ ((__nonnu
 # endif
 # ifndef __NIJI_D_llabs
 #  define __NIJI_D_llabs 1
-extern long long int llabs (long long int) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long long int llabs (long long int) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_lldiv
 #  define __NIJI_D_lldiv 1
@@ -934,7 +934,7 @@ extern long long unsigned int strtoull (const char *, char **, int) __NIJI_NOTHR
 #if __NIJI_ISOC >= 2011
 # ifndef __NIJI_D_aligned_alloc
 #  define __NIJI_D_aligned_alloc 1
-extern void *aligned_alloc (unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (2), __warn_unused_result__));
+extern void *aligned_alloc (unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (2))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_at_quick_exit
 #  define __NIJI_D_at_quick_exit 1
@@ -959,7 +959,13 @@ extern int strfromf (char *, unsigned long, const char *, float) __NIJI_NOTHROW 
 extern int strfroml (char *, unsigned long, const char *, long double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 # endif
 #endif
-#if __NIJI_LFS64
+#if __NIJI_POSIX < 200112 && __NIJI_XSI >= 450
+# ifndef __NIJI_D_ttyslot
+#  define __NIJI_D_ttyslot 1
+extern int ttyslot (void) __NIJI_NOTHROW;
+# endif
+#endif
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_mkstemp64
 #  define __NIJI_D_mkstemp64 1
 extern int mkstemp64 (char *) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
@@ -967,12 +973,6 @@ extern int mkstemp64 (char *) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # ifndef __NIJI_D_mkstemps64
 #  define __NIJI_D_mkstemps64 1
 extern int mkstemps64 (char *, int) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
-# endif
-#endif
-#if __NIJI_POSIX < 200112 && __NIJI_XSI >= 450
-# ifndef __NIJI_D_ttyslot
-#  define __NIJI_D_ttyslot 1
-extern int ttyslot (void) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_POSIX >= 199506
@@ -1008,7 +1008,7 @@ extern int getsubopt (char **, char *const *, char **) __NIJI_NOTHROW __attribut
 # endif
 # ifndef __NIJI_D_mkstemp
 #  define __NIJI_D_mkstemp 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern int mkstemp (char *) __asm__ ("mkstemp64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #   else
@@ -1236,7 +1236,7 @@ extern int ptsname_r (int, char *, unsigned long) __NIJI_NOTHROW __attribute__ (
 #if defined __USE_MISC
 # ifndef __NIJI_D_alloca
 #  define __NIJI_D_alloca 1
-extern void *alloca (unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1)));
+extern void *alloca (unsigned long) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_arc4random
 #  define __NIJI_D_arc4random 1

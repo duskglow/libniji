@@ -18,7 +18,7 @@ use niji_kernel::fd::Fd;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::LOCK_EX;
 
-use crate::verdict::Key;
+use super::verdict::Key;
 
 /// The run every shard of one test run shares: nextest's run id (`NEXTEST_RUN_ID`, the same in
 /// every test process of one `cargo nextest run`), or this process's id under `cargo test` (one
@@ -66,7 +66,7 @@ pub(crate) fn shared_outputs_in(name: &str, key: &Key, progs: &[&Path], dir: &Pa
     }
     let read: Option<Vec<String>> = (0..progs.len()).map(|j| std::fs::read_to_string(path(j)).ok()).collect();
     if let Some(outs) = read {
-        crate::verdict::say(&format!("oracle outputs shared: {stem}\n"));
+        super::verdict::say(&format!("oracle outputs shared: {stem}\n"));
         return outs;
     }
     // Outputs of other keys or runs: a run in this tree needs only its own.
@@ -87,7 +87,7 @@ pub(crate) fn shared_outputs_in(name: &str, key: &Key, progs: &[&Path], dir: &Pa
         }
         outs.push(text);
     }
-    crate::verdict::say(&format!("oracle outputs ran: {stem}\n"));
+    super::verdict::say(&format!("oracle outputs ran: {stem}\n"));
     outs
 }
 

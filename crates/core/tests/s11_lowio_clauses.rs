@@ -1661,6 +1661,9 @@ fn calls_reach(n: u32) -> bool {
 
 #[test]
 fn s11_11_c_0() {
+    // The C program through <aio.h>; its last checks: cancellation inside aio_suspend, and a
+    // SA_RESTART handler that interrupts its sleep ends it with EINTR (D-11.13).
+    conformance(&["s11_aio_listio"]);
     on_both_engines("s11_11_c_0", || {
         // The engine in use decides the expectation below, not the variable that asked for one: where
         // io_uring is unavailable or refused (a 5.10 kernel with a small memlock) the ring run falls
@@ -1725,7 +1728,7 @@ fn s11_11_c_0() {
         let t = Timespec { sec: 0, nsec: 50_000_000 };
         let t0 = std::time::Instant::now();
         assert!(err(x::aio_suspend(l.as_ptr().cast(), 1, Some(&t)) as isize, Errno::EAGAIN));
-        assert!(t0.elapsed() >= std::time::Duration::from_millis(45));
+        spectest::elapsed::assert_not_before("not before its time", t0, std::time::Duration::from_millis(45));
         let feeder = std::thread::spawn(move || {
             ms(100);
             put(w, b"abcd");

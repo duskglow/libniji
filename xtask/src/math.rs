@@ -612,3 +612,8 @@ pub fn run_tables(root: &Path, args: &[String]) -> Result<(), String> {
     // The kernel index rides on the same generate/check step (LIBM-KERNEL-INDEX).
     crate::kernel_index::run(root, args.iter().any(|a| a == "--check"), crate::records::in_place_env(args))
 }
+
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("tables-fresh", |r| run_tables(r, &["--check".to_string()])),
+];

@@ -17,7 +17,7 @@ _longjmp			1
 _obstack_memory_used									1	
 a64l	1	fortify							1	
 abort			1							
-abs									const	
+abs		fortify							const	
 access	1									
 adjtimex	1									
 aio_error	1									
@@ -33,8 +33,7 @@ aio_suspend	1
 aio_suspend64	1									
 aio_write	1									
 aio_write64	1									
-aligned_alloc		1			1	2				
-alloca					1	1				
+aligned_alloc		fortify			1	2				
 alphasort	1,2								1	
 alphasort64	1,2								1	
 arc4random		fortify								
@@ -59,7 +58,7 @@ bcopy	1,2
 brk		fortify								
 bsearch	1,2,5	fortify								
 bzero	1									
-calloc		1			1	1,2				
+calloc		fortify			1	1,2				
 canonicalize_file_name	1	fortify			1					
 catclose	1									
 catgets	1									
@@ -286,7 +285,7 @@ fminmagf64x									const
 fminmagl									const	
 fopen		fortify			1					
 fopen64		fortify			1					
-fprintf	1			printf:2:3						
+fprintf	1									
 fputc	2									
 fputc_unlocked	2									
 fputs	2									
@@ -295,7 +294,7 @@ fread	4	fortify
 fread_unlocked	4	fortify								
 freopen	3	fortify								
 freopen64	3	fortify								
-fscanf	1	fortify		scanf:2:3						
+fscanf	1	fortify								
 fseek	1									
 fseeko	1									
 fseeko64	1									
@@ -380,7 +379,7 @@ isnanl									const
 jrand48	1									
 jrand48_r	1,2									
 l64a		fortify								
-labs									const	
+labs		fortify							const	
 lchmod	1									
 lchown	1	fortify								
 lcong48	1									
@@ -390,7 +389,7 @@ link	1,2	fortify
 linkat	2,4	fortify								
 lio_listio	2									
 lio_listio64	2									
-llabs									const	
+llabs		fortify							const	
 lldiv		fortify							const	
 lockf		fortify								
 lockf64		fortify								
@@ -400,7 +399,7 @@ lstat	1,2
 lstat64	1,2									
 lutimes	1									
 mallinfo							1			
-malloc		1			1	1				
+malloc		fortify			1	1				
 mbsinit									1	
 memalign		fortify			1	2				
 memccpy	1,2									
@@ -510,7 +509,6 @@ preadv		fortify
 preadv2		fortify								
 preadv64		fortify								
 preadv64v2		fortify								
-printf				printf:1:2						
 profil	1									
 pthread_attr_destroy	1									
 pthread_attr_getaffinity_np	1,3									
@@ -681,7 +679,7 @@ scandir	1,2
 scandir64	1,2									
 scandirat	2,3									
 scandirat64	2,3									
-scanf		fortify		scanf:1:2						
+scanf		fortify								
 secure_getenv	1	fortify								
 seed48	1									
 seed48_r	1,2									
@@ -744,10 +742,8 @@ sigtimedwait	1
 sigwait	1,2									
 sigwaitinfo	1									
 snprintf				printf:3:4						
-sprintf				printf:2:3						
 srand48_r	2									
 srandom_r	2									
-sscanf				scanf:2:3						
 stat	1,2									
 stat64	1,2									
 statfs	1,2									
@@ -838,7 +834,7 @@ strcoll	1,2								1
 strcoll_l	1,2,3								1	
 strcpy	1,2									
 strcspn	1,2								1	
-strdup	1	1			1					
+strdup	1				1					
 strerror_r	2	fortify								
 strfmon				strfmon:3:4						
 strfmon_l				strfmon:4:5						
@@ -851,7 +847,7 @@ strfromf64	3
 strfromf64x	3									
 strfroml	3									
 strfry	1									
-strftime	1,3,4			strftime:3:0						
+strftime	1,3,4									
 strlcat	1,2									
 strlcpy	1,2									
 strlen	1								1	
@@ -860,7 +856,7 @@ strncasecmp_l	1,2,4								1
 strncat	1,2									
 strncmp	1,2								1	
 strncpy	1,2									
-strndup	1	1			1					
+strndup	1				1					
 strnlen	1								1	
 strpbrk	1,2								1	
 strrchr	1								1	
@@ -952,12 +948,10 @@ verr			1	printf:2:0
 verrx			1	printf:2:0						
 versionsort	1,2								1	
 versionsort64	1,2								1	
-vfprintf	1			printf:2:0						
+vfprintf	1									
 vfscanf	1	fortify		scanf:2:0						
-vprintf				printf:1:0						
 vscanf		fortify		scanf:1:0						
 vsnprintf				printf:3:0						
-vsprintf				printf:2:0						
 vsscanf				scanf:2:0						
 vsyslog				printf:2:0						
 vwarn				printf:1:0						

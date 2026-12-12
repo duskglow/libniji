@@ -1,0 +1,56 @@
+{
+  "task": "EBC-DERIVE-ONCE-2",
+  "result": "Locale facts moved out of Locale (start-up data) into a first-use record: a cell beside an interned locale's item tables filled at the first read, packed constants in the read-only built-in tables; setlocale derives nothing; memo-sites reads each statement of a line; hot-group test expects cpu::init_with; gate and counts pending",
+  "branch": "task/ebc-derive-once-2",
+  "head": "8ad3dd7c3",
+  "jobs": [
+    {
+      "host": "mei",
+      "label": "ebc-derive-once-2-gate5"
+    },
+    {
+      "host": "mei",
+      "label": "ebc-derive-once-2-counts3"
+    },
+    {
+      "host": "mei",
+      "label": "ebc-derive-once-2-plants7"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "Plant eras-fact: in the plants copy, timefmt_products printed 'SKIPPED timefmt_products: no localedef' under the mutant while its baseline in the same run passed in 10 s (plants4 on mei; plants3 of the first leg on keke). With target/test-locales removed first, the test ran and caught the plant (plants6). The cause in the plant copy's target/test-locales was not found.",
+    "gate4 (ca81fbd42) was red only on hot_text_products init_cold_startup_functions_are_grouped: cpu::init is off the C library start path since the first leg made cpu::ready empty there; 8ad3dd7c3 expects cpu::init_with (gate5 checks it).",
+    "plants6 (9/9 CAUGHT, rc 0) ran on ca81fbd42 plus the plants file; plants7 reruns the same file on 8ad3dd7c3 (the role holds 8ad3dd7c3; the handoff check counts plants6 as other content because of hot_text_products.rs).",
+    "handback-check notes the branch conflicts with next; static and clippy ran on the head alone (ruling #10579: the static_list() one-line array is resolved by whichever lands second)."
+  ],
+  "refused": [
+    "Bash tool input with a heredoc (cat > file <<'EOF' ...): refused by the no-heredoc hook; my mistake, redone with the Write tool"
+  ],
+  "impact": [
+    {
+      "kind": "size",
+      "what": "start-up written data bin .data1+.bss: Locale back to its size on next (the first leg's +8 B removed)",
+      "before": 12296,
+      "after": null,
+      "unit": "bytes",
+      "measured": false
+    },
+    {
+      "kind": "perf",
+      "what": "strptime_iso instructions per call (cbench_time); before is next on keke from the first leg's base run",
+      "before": 4179,
+      "after": null,
+      "unit": "instr",
+      "measured": false
+    },
+    {
+      "kind": "coverage",
+      "what": "memo-sites finds a memo type or once cell after { or ; on a line (plant new-memo-type now caught)",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    }
+  ]
+}

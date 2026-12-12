@@ -1,0 +1,24 @@
+{
+  "task": "REVIEW-MEMSET-WINDOWS",
+  "result": "Not a rabbit hole: code done, gate+plants green, Ivy Bridge A/B done; only a 3-min Skylake-SP A/B on the CI host remains. Continue with a change: run the staged kit in an existing quiet window with no agent waiting, then a short finish leg; close unlanded if the A/B fails or no window by 12-14.",
+  "branch": "task/review-memset-windows",
+  "head": "a70f8c1ec",
+  "jobs": [],
+  "rulings": [
+    {"item": "MEMSET-WINDOWS-5 as briefed waits on a priority-48 booking on the only Skylake-SP host (the CI host); BOOKING-PRIORITY-3 does not make it start under CI load", "recommendation": "run the staged kit (run.sh skylakesp 31, ~3 min) in an existing quiet window with no agent waiting (or Park: 1 if parking covers bookings), then admit MEMSET-WINDOWS-5 rescoped to read the table, gate and plants on current next, hand back COMPLETE"},
+    {"item": "Stop rule for the chain", "recommendation": "close unlanded if the Skylake-SP A/B fails at any row (no re-sweep) or if no window comes by owe #464's date 12-14; record the negative result in the saturation register"},
+    {"item": "memcpy Skylake-SP window start (4,096 vs 4,608)", "recommendation": "out of this chain; a new story only if the same run's cold copy rows agree"}
+  ],
+  "informational": [
+    "Tripwire numbers verified against ops.db: $11.74, 4.32 agent-hours, 6 legs; all 4 reds were mechanics or by-design stops, none caused by the memset change",
+    "Run 1 recorded measured probe-kernel gains (Skylake-SP worst placement 0.92 at 1,280-2,559 B, 0.76 at 36,864 B-1 MiB); the tripwire dropped them as superseded and continuations did not carry them forward: gain is measured on probe kernels, not absent",
+    "tools/draft_continuation.py mark_numbers is not idempotent: MEMSET-WINDOWS-5's premise carries each marker 4 times",
+    "MEMSET-WINDOWS-3 was submitted by actor dispatcher after the coordinator closed the chain by design; cost $1.00 and a JOBS: none red; code path not traced",
+    "No timing_class settings exist; a booking for the Skylake-SP class cannot move to another host",
+    "Original brief's wl_percall memset size histograms do not exist (#10583); the real-program weight of the gain is unknown"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "review only; no library change", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

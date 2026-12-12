@@ -174,7 +174,7 @@ pub extern "C" fn gethostbyaddr(addr: *const c_void, len: u32, af: c_int) -> *mu
 }}
 
 export! { "GLIBC_2.2.5";
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "the C function's signature")]
 pub extern "C" fn __nss_hostname_digits_dots(name: *const c_char, resbuf: Option<&mut struct_hostent>, buffer: Option<&mut usize>, buffer_size: Option<&mut size_t>, buflen: size_t, result: Option<&mut usize>, status: Option<&mut c_int>, af: c_int, h_errnop: Option<&mut c_int>) -> c_int {
     // UNSAFE(slice) SAFETY: name is a string; *buffer holds buflen bytes, or is the block of *buffer_size bytes this call sizes with realloc (§16.1).
     crate::netaddr::digits_dots(unsafe { strz::strz(name) }, af, crate::netaddr::DigitsDots { resbuf, buffer, buffer_size, buflen, result, status, h_errnop }, |a, n| unsafe { conv::buf_mut(core::ptr::with_exposed_provenance_mut::<c_void>(a), n) })

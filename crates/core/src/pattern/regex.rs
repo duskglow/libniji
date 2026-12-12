@@ -454,7 +454,7 @@ pub trait ScratchSource {
 
 /// A [`ScratchSource`] that has none.
 #[derive(Debug, Default)]
-pub struct NoScratch;
+pub(crate) struct NoScratch;
 
 impl ScratchSource for NoScratch {
     fn scratch(&mut self, _: &ScratchNeed) -> Option<ScratchMem<'_>> {
@@ -468,7 +468,7 @@ pub fn exec_in(prog: &ProgRef<'_>, loc: &Locale, subject: &[u8], window: Window,
 }
 
 /// [`exec_in`] with scratch from `src` for searches too large for the stack.
-pub fn exec_with(prog: &ProgRef<'_>, loc: &Locale, subject: &[u8], window: Window, opts: &Options, subexpressions: bool, src: &mut dyn ScratchSource) -> Result<Option<Match>, ReError> {
+pub(crate) fn exec_with(prog: &ProgRef<'_>, loc: &Locale, subject: &[u8], window: Window, opts: &Options, subexpressions: bool, src: &mut dyn ScratchSource) -> Result<Option<Match>, ReError> {
     search_with(prog, loc, subject, window, opts, subexpressions, 0, src)
 }
 
@@ -540,7 +540,7 @@ pub fn exists_with(prog: &ProgRef<'_>, loc: &Locale, subject: &[u8], window: Win
 /// operators the chain lacks). `None` when no byte is certain. Only for a pattern matched byte
 /// by byte in `loc`: without `REG_ICASE`, and in a multibyte locale only ASCII bytes in UTF-8
 /// (where an ASCII byte is always a character of its own).
-pub fn leading_string(prog: &Program, loc: &Locale) -> Option<(TryVec<u8>, bool)> {
+pub(crate) fn leading_string(prog: &Program, loc: &Locale) -> Option<(TryVec<u8>, bool)> {
     let prog = prog.view();
     if prog.icase || (prog.multibyte && crate::text::Encoding::of(loc) != crate::text::Encoding::Utf8) {
         return None;

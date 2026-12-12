@@ -1,0 +1,51 @@
+# systemd SystemCallFilter=@system-service, expanded (written by tools/sandbox/systemd_profile.py)
+# Source: `systemd-analyze syscall-filter` of systemd 255 (255.4-1ubuntu8.19); systemd.exec(5), SystemCallFilter=.
+# Action: systemd kills a process that makes a call outside the filter (no SystemCallErrorNumber=).
+action kill
+allow _llseek _newselect accept accept4 access add_key alarm arch_prctl
+allow arm_fadvise64_64 bind brk cacheflush capget capset chdir chmod
+allow chown chown32 clock_getres clock_getres_time64 clock_gettime clock_gettime64 clock_nanosleep clock_nanosleep_time64
+allow clone clone3 close close_range connect copy_file_range creat dup
+allow dup2 dup3 epoll_create epoll_create1 epoll_ctl epoll_ctl_old epoll_pwait epoll_pwait2
+allow epoll_wait epoll_wait_old eventfd eventfd2 execve execveat exit exit_group
+allow faccessat faccessat2 fadvise64 fadvise64_64 fallocate fchdir fchmod fchmodat
+allow fchmodat2 fchown fchown32 fchownat fcntl fcntl64 fdatasync fgetxattr
+allow flistxattr flock fork fremovexattr fsetxattr fstat fstat64 fstatat64
+allow fstatfs fstatfs64 fsync ftruncate ftruncate64 futex futex_time64 futex_waitv
+allow futimesat get_mempolicy get_robust_list get_thread_area getcpu getcwd getdents getdents64
+allow getegid getegid32 geteuid geteuid32 getgid getgid32 getgroups getgroups32
+allow getitimer getpeername getpgid getpgrp getpid getppid getpriority getrandom
+allow getresgid getresgid32 getresuid getresuid32 getrlimit getrusage getsid getsockname
+allow getsockopt gettid gettimeofday getuid getuid32 getxattr inotify_add_watch inotify_init
+allow inotify_init1 inotify_rm_watch io_cancel io_destroy io_getevents io_pgetevents io_pgetevents_time64 io_setup
+allow io_submit io_uring_enter io_uring_register io_uring_setup ioctl ioprio_get ioprio_set ipc
+allow kcmp keyctl kill lchown lchown32 lgetxattr link linkat
+allow listen listxattr llistxattr lremovexattr lseek lsetxattr lstat lstat64
+allow madvise mbind membarrier memfd_create migrate_pages mkdir mkdirat mknod
+allow mknodat mlock mlock2 mlockall mmap mmap2 move_pages mprotect
+allow mq_getsetattr mq_notify mq_open mq_timedreceive mq_timedreceive_time64 mq_timedsend mq_timedsend_time64 mq_unlink
+allow mremap msgctl msgget msgrcv msgsnd msync munlock munlockall
+allow munmap name_to_handle_at nanosleep newfstatat nice oldfstat oldlstat oldolduname
+allow oldstat olduname open openat openat2 pause personality pidfd_open
+allow pidfd_send_signal pipe pipe2 poll ppoll ppoll_time64 prctl pread64
+allow preadv preadv2 prlimit64 process_madvise process_vm_readv process_vm_writev pselect6 pselect6_time64
+allow pwrite64 pwritev pwritev2 read readahead readdir readlink readlinkat
+allow readv recv recvfrom recvmmsg recvmmsg_time64 recvmsg remap_file_pages removexattr
+allow rename renameat renameat2 request_key restart_syscall riscv_flush_icache riscv_hwprobe rmdir
+allow rseq rt_sigaction rt_sigpending rt_sigprocmask rt_sigqueueinfo rt_sigreturn rt_sigsuspend rt_sigtimedwait
+allow rt_sigtimedwait_time64 rt_tgsigqueueinfo sched_get_priority_max sched_get_priority_min sched_getaffinity sched_getattr sched_getparam sched_getscheduler
+allow sched_rr_get_interval sched_rr_get_interval_time64 sched_setaffinity sched_setattr sched_setparam sched_setscheduler sched_yield select
+allow semctl semget semop semtimedop semtimedop_time64 send sendfile sendfile64
+allow sendmmsg sendmsg sendto set_mempolicy set_mempolicy_home_node set_robust_list set_thread_area set_tid_address
+allow set_tls setfsgid setfsgid32 setfsuid setfsuid32 setgid setgid32 setgroups
+allow setgroups32 setitimer setns setpgid setpriority setregid setregid32 setresgid
+allow setresgid32 setresuid setresuid32 setreuid setreuid32 setrlimit setsid setsockopt
+allow setuid setuid32 setxattr shmat shmctl shmdt shmget shutdown
+allow sigaction sigaltstack signal signalfd signalfd4 sigpending sigprocmask sigreturn
+allow sigsuspend socket socketcall socketpair splice stat stat64 statfs
+allow statfs64 statx swapcontext symlink symlinkat sync sync_file_range sync_file_range2
+allow syncfs sysinfo tee tgkill time timer_create timer_delete timer_getoverrun
+allow timer_gettime timer_gettime64 timer_settime timer_settime64 timerfd_create timerfd_gettime timerfd_gettime64 timerfd_settime
+allow timerfd_settime64 times tkill truncate truncate64 ugetrlimit umask uname
+allow unlink unlinkat unshare userfaultfd utime utimensat utimensat_time64 utimes
+allow vfork vmsplice wait4 waitid waitpid write writev

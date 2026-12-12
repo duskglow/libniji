@@ -223,7 +223,7 @@ const BOOT_TIME: i16 = 2;
 
 /// A pseudo-terminal: the controller and the path of its terminal.
 fn pty() -> (Fd, String) {
-    let m = CSys.openat(Fd::CWD, KStr::from_nul_terminated(b"/dev/ptmx\0").unwrap(), O_RDWR | O_NOCTTY | O_CLOEXEC, 0).unwrap();
+    let m = CSys.openat(Fd::CWD, niji_kernel::kpath!("/dev/ptmx"), O_RDWR | O_NOCTTY | O_CLOEXEC, 0).unwrap();
     CSys.ioctl_set_int(m, IoctlIntIn::Tiocsptlck, 0).unwrap();
     let n = CSys.ioctl_get_int(m, IoctlIntOut::Tiocgptn).unwrap();
     (m, format!("/dev/pts/{n}"))
@@ -1443,7 +1443,7 @@ fn sym_lckpwdf() {
     acct::lock_file(k, other, 1, 0).unwrap();
     let t = std::time::Instant::now();
     assert_eq!(acct::lock_passwd(k, path.as_bytes_with_nul(), 300), Err(niji_kernel::errno::Errno::EAGAIN));
-    assert!(t.elapsed() >= std::time::Duration::from_millis(300), "it waited");
+    spectest::elapsed::assert_not_before("it waited", t, std::time::Duration::from_millis(300));
     acct::unlock_file(k, other);
     assert_eq!(acct::lock_passwd(k, path.as_bytes_with_nul(), 300), Ok(true), "free: taken");
     assert_eq!(s::ulckpwdf(), 0);
@@ -1454,7 +1454,7 @@ fn sym_lckpwdf() {
 fn sym_login() {
     // Unprivileged, the system's login records cannot be written, so `login` changes nothing
     // (its own writes are tested on fixture files in the clause tests).
-    if s::geteuid() == 0 || CSys.faccessat(Fd::CWD, KStr::from_nul_terminated(b"/var/log/wtmp\0").unwrap(), 2).is_ok() {
+    if s::geteuid() == 0 || CSys.faccessat(Fd::CWD, niji_kernel::kpath!("/var/log/wtmp"), 2).is_ok() {
         skip_note::skipped("skipped: the system's wtmp is writable");
         return;
     }
@@ -1502,7 +1502,7 @@ fn sym_logout() {
 
 #[test]
 fn sym_logwtmp() {
-    if s::geteuid() == 0 || CSys.faccessat(Fd::CWD, KStr::from_nul_terminated(b"/var/log/wtmp\0").unwrap(), 2).is_ok() {
+    if s::geteuid() == 0 || CSys.faccessat(Fd::CWD, niji_kernel::kpath!("/var/log/wtmp"), 2).is_ok() {
         skip_note::skipped("skipped: the system's wtmp is writable");
         return;
     }

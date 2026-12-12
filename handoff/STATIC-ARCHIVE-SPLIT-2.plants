@@ -1,0 +1,7 @@
+# STATIC-ARCHIVE-SPLIT-2 plants: SHF_LINK_ORDER links and merged-string references in the splitter (xtask/src/arsplit.rs).
+link-order-unmapped | xtask/src/arsplit.rs | lit:out[new_idx[&s] as usize].link = to; ==> let _ = to; | cargo test -p xtask --bin xtask arsplit:: | msg:links to another section
+link-order-unchecked | xtask/src/arsplit.rs | lit:if o.sh[oi].flags & SHF_LINK_ORDER != 0 && map.get( ==> if o.sh[oi].flags & SHF_LINK_ORDER == u64::MAX && map.get( | cargo test -p xtask --bin xtask arsplit:: | msg:unwrap_err
+merge-model-off | xtask/src/arsplit.rs | lit:o.sh[Obj::idx(s.shndx)].flags & SHF_MERGE != 0 ==> o.sh[Obj::idx(s.shndx)].flags & SHF_MERGE == u64::MAX | cargo test -p xtask --bin xtask arsplit:: | msg:does not point at
+merge-proxy-at-start | xtask/src/arsplit.rs | lit:.m"), at, 0, None)); ==> .m"), 0, r.addend, None)); | cargo test -p xtask --bin xtask arsplit:: | msg:relocations differ from the object
+same-member-merge | xtask/src/arsplit.rs | lit:if merge_place(q, s) { ==> if merge_place(q, s) && q.sh.is_empty() { | cargo test -p xtask --bin xtask arsplit:: | msg:relocations differ from the object
+weak-edge-drops-one | crates/boundary/src/posix/s22_threads.rs | lit:pthread_mutex_lock, pthread_mutex_unlock, crate::posix::s20_signals::pthread_sigmask); ==> pthread_mutex_lock, pthread_mutex_lock, crate::posix::s20_signals::pthread_sigmask); | cargo xtask so && cargo test -p niji --test cxx_throw_products static_weak_references | msg:weak names resolved=3

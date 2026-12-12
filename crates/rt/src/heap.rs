@@ -50,6 +50,8 @@ use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering, Ordering:
 use niji_kernel::sys::Sys;
 
 use crate::sync::RawMutex;
+use crate::thread::mode::{self, Mode, Shared};
+use crate::cap::Alloc;
 
 /// Memory for the heap: page-granular mappings, never `brk` (D-3.7), and the calling thread's
 /// identity as the heap needs it.
@@ -291,10 +293,13 @@ fn len_of(lw: u64) -> usize {
 }
 const LINK_MASK: u64 = (1 << 31) - 1;
 const LISTED: u64 = 1 << 63;
+/// Partial-list head flag: a class one or two above has gone from no partial slab to one since
+/// this class last found none to spill into (D-3.34). Cleared lazily by [`Heap::alloc_small_failed`].
+const SPILL_HINT: u64 = 1 << 63;
 
 // Cache words: identifier, pending-list head (slab id + 1), the remote flag, home shard, pool link (cache identifier), kept large blocks, parked flag; then per class eight words (current
 // slab id + 1, its record address, its first block address, the bitmap word to take from,
-// the partial-list head, the bitmap groups that may have a free block, the bitmap length, one
+// the partial-list head with the spill hint, the bitmap groups that may have a free block, the bitmap length, one
 // unused), then the
 // large-block entries (address, length), then the slab hints.
 const C_ID: usize = 0;
@@ -584,7 +589,7 @@ pub struct Heap {
     /// base, 0 for none), and the shard it was mapped for.
     spare_seg: AtomicUsize,
     spare_shard: AtomicUsize,
-    large: RawMutex,
+    large: mode::Lock,
     /// (address, length) pairs, one hash table per generation (generation g has
     /// `large_cap << g` slots); a block is entered in the newest; lookups search all.
     large_table: [AtomicUsize; GENS],
@@ -870,7 +875,7 @@ impl Heap {
             cache_left: AtomicUsize::new(0),
             spare_seg: AtomicUsize::new(0),
             spare_shard: AtomicUsize::new(0),
-            large: RawMutex::new(),
+            large: mode::Lock::new(),
             large_table: [const { AtomicUsize::new(0) }; GENS],
             large_used: [const { AtomicUsize::new(0) }; GENS],
             large_ngens: AtomicUsize::new(0),
@@ -892,12 +897,12 @@ impl Heap {
             sh.lock.lock_raw(sys, crate::futex::Scope::Private);
         }
         self.grow.lock_raw(sys, crate::futex::Scope::Private);
-        self.large.lock_raw(sys, crate::futex::Scope::Private);
+        self.large.lock_raw(Shared, sys);
     }
 
     /// Release what [`Heap::lock_all`] took, in reverse order.
     pub fn unlock_all<S: Sys>(&self, sys: &S) {
-        self.large.unlock(sys, crate::futex::Scope::Private);
+        self.large.unlock(Shared, sys);
         self.grow.unlock(sys, crate::futex::Scope::Private);
         for sh in self.shards.iter().rev() {
             sh.lock.unlock(sys, crate::futex::Scope::Private);
@@ -1538,7 +1543,7 @@ impl Heap {
     }
 
     fn park_cache<S: Sys, P: Pages>(&self, sys: &S, pages: &P, c: &Cache<'_>) {
-        self.drop_large(sys, pages, c, 0);
+        self.drop_large(Shared, sys, pages, c, 0);
         self.collect(sys, pages, c);
         let sh = &self.shards[uz(c.get(C_SHARD)) % SHARDS];
         let _g = sh.lock.lock(sys);
@@ -1609,23 +1614,118 @@ impl Heap {
         uz(pages.words(base, 1)[0].load(Acquire)).saturating_sub(1)
     }
 
-    /// Allocate a block of class `c` from cache `k`.
+    /// Allocate a block of class `c` from cache `k`. Inline in both callers: `alloc_slow` runs it at
+    /// every program's start-up, where a call of its own costs instructions.
+    #[inline(always)]
     fn alloc_small<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<Block> {
         loop {
-            if k.class(c, K_CUR) != 0 {
-                let local = pages.words(uz(k.class(c, K_REC)), BITMAP_WORDS);
-                // The lowest free block wins, so the slab stays compact (D-3.16).
-                if let Some((j, v)) = k.free_word(c, local) {
-                    let b = (!v).trailing_zeros();
-                    local[j].store(v | (1u64 << b), Relaxed);
-                    k.set_class(c, K_HINT, w64(j));
-                    let i = j * 64 + uz(u64::from(b));
-                    k.set(slab_hint(uz(k.class(c, K_BASE))), k.class(c, K_BASE) | w64(c));
-                    return Some(Block { addr: uz(k.class(c, K_BASE)) + i * CLASSES[c], usable: CLASSES[c], zeroed: false });
-                }
+            if k.class(c, K_CUR) != 0
+                && let Some(b) = Self::take_current(pages, k, c)
+            {
+                return Some(b);
             }
             self.refill(sys, pages, k, c)?;
         }
+    }
+
+    /// [`Heap::alloc_small`] of class `c` found no block: a freed block of a class above
+    /// ([`Heap::spill`]) when `c` holds the spill hint, else a new slab; failing those, a mapping
+    /// of its own. Out of line, so that the refill that takes a slab carries nothing of the spill.
+    #[cold]
+    #[inline(never)]
+    fn alloc_small_failed<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize) -> Option<Block> {
+        if let (Some(k), Some(c)) = (k, class_for(size, align))
+            && k.class(c, K_PARTIAL) & SPILL_HINT != 0
+        {
+            if let Some(b) = self.spill(pages, k, c, align) {
+                return Some(b);
+            }
+            // Set again when a class above lists a slab.
+            k.set_class(c, K_PARTIAL, k.class(c, K_PARTIAL) & !SPILL_HINT);
+            if let Some(b) = self.alloc_small(sys, pages, k, c) {
+                return Some(b);
+            }
+        }
+        // No slab (a segment does not fit, as under a small address-space limit, T14): the block
+        // gets a mapping of its own, as a large block does.
+        crate::with_mode!(m => self.alloc_large(m, sys, pages, k, size, align))
+    }
+
+    /// The lowest free block below the touched frontier of the current slab of class `c`
+    /// (present), or `None`: it is full there.
+    #[inline(always)]
+    fn take_current<P: Pages>(pages: &P, k: &Cache<'_>, c: usize) -> Option<Block> {
+        let local = pages.words(uz(k.class(c, K_REC)), BITMAP_WORDS);
+        // The lowest free block wins, so the slab stays compact (D-3.16).
+        let (j, v) = k.free_word(c, local)?;
+        let b = (!v).trailing_zeros();
+        local[j].store(v | (1u64 << b), Relaxed);
+        k.set_class(c, K_HINT, w64(j));
+        let i = j * 64 + uz(u64::from(b));
+        k.set(slab_hint(uz(k.class(c, K_BASE))), k.class(c, K_BASE) | w64(c));
+        Some(Block { addr: uz(k.class(c, K_BASE)) + i * CLASSES[c], usable: CLASSES[c], zeroed: false })
+    }
+
+    /// The current slab of class `c`, if any, stops being current, with every block counted in
+    /// its use count (some may be pending remote frees, which stay counted there until
+    /// collected); a free will list it again.
+    #[inline(always)]
+    fn retire_current<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize) {
+        if k.class(c, K_CUR) != 0 {
+            let r = self.record(pages, k.class(c, K_CUR) - 1);
+            r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
+        }
+        for h in C_SLABS..C_SLABS + SLAB_HINTS {
+            if k.get(h) != 0 && k.get(h) & (SLAB64 - 1) == w64(c) {
+                k.set(h, 0);
+            }
+        }
+        k.set_class(c, K_CUR, 0);
+    }
+
+    /// [`Heap::refill`] of class `c` found no slab of the class with a free block and would take
+    /// a new one: a written free block of one of the two classes above serves the request
+    /// instead, if its size is a multiple of `align` (D-3.34). Only a class with a partial slab
+    /// gives (freed space past its current slab), so a class whose current slab merely churns
+    /// never keeps `c` on this path. Taken from that class's current slab, else from its partial
+    /// slab made current there; never from words not yet opened. Looks no deeper than a class's
+    /// current slab, its list head and the slab after it, so `None` (the caller then clears the
+    /// hint) can leave written free blocks listed further down: a known limit (D-3.34).
+    #[cold]
+    #[inline(never)]
+    fn spill<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Block> {
+        for (d, &size) in CLASSES.iter().enumerate().take(c + 3).skip(c + 1) {
+            if size & (align.max(ALIGN) - 1) != 0 {
+                continue;
+            }
+            // The listed slab made current may be one `reuse_partial` listed, with nothing written
+            // free: a second pass then switches it, by `reuse_partial`, for the next partial slab.
+            for _ in 0..2 {
+                let Some(p) = (k.class(d, K_PARTIAL) & LINK_MASK).checked_sub(1) else { break };
+                if k.class(d, K_CUR) != 0
+                    && let Some(b) = Self::take_current(pages, k, d)
+                {
+                    return Some(b);
+                }
+                match k.class(d, K_CUR).checked_sub(1) {
+                    // Words still to open: the partial slab only on `reuse_partial`'s terms.
+                    Some(s) if uz(k.class(d, K_END)) < blocks(d).div_ceil(64) => {
+                        if !self.reuse_partial(pages, k, d, s) {
+                            break;
+                        }
+                    }
+                    _ => {
+                        self.retire_current(pages, k, d);
+                        self.unlist(pages, k, d, p);
+                        self.make_current(pages, k, d, p);
+                    }
+                }
+                if let Some(b) = Self::take_current(pages, k, d) {
+                    return Some(b);
+                }
+            }
+        }
+        None
     }
 
     /// [`Heap::refill`] found no free block below the touched frontier of slab `s`, the current
@@ -1641,7 +1741,7 @@ impl Heap {
     #[cold]
     #[inline(never)]
     fn reuse_partial<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64) -> bool {
-        let Some(p) = k.class(c, K_PARTIAL).checked_sub(1) else { return false };
+        let Some(p) = (k.class(c, K_PARTIAL) & LINK_MASK).checked_sub(1) else { return false };
         let pr = self.record(pages, p);
         let opened = uz(pr.head[R_BITS].load(Relaxed) >> FRONT_SHIFT).div_ceil(CLASSES[c]).min(blocks(c));
         if opened.saturating_sub(uz(pr.head[R_USED].load(Relaxed))) < 64 {
@@ -1671,7 +1771,7 @@ impl Heap {
     #[cold]
     #[inline(never)]
     fn grow_in_place<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64, end: usize) {
-        if k.class(c, K_PARTIAL) == 0 || !self.reuse_partial(pages, k, c, s) {
+        if k.class(c, K_PARTIAL) & LINK_MASK == 0 || !self.reuse_partial(pages, k, c, s) {
             let bits = &self.record(pages, s).head[R_BITS];
             bits.store(with_front(bits.load(Relaxed), (end + 1) * 64 * CLASSES[c]), Release);
             k.set_class(c, K_END, w64(end + 1));
@@ -1682,7 +1782,8 @@ impl Heap {
     /// The current slab of class `c` is full (or absent): make another current. Pending
     /// slabs first, then the cache's partial slabs, then an empty slab from the shard. A
     /// current slab full only up to its touched frontier opens its next word instead, or makes
-    /// way for a partial slab ([`Heap::reuse_partial`]).
+    /// way for a partial slab ([`Heap::reuse_partial`]). `None`: no memory, or `c` has no partial
+    /// slab but holds the spill hint ([`Heap::alloc_small_failed`] decides).
     #[cold]
     fn refill<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<()> {
         // Full only up to its touched frontier (HEAP-GROWTH-IN-PLACE): the class's partial slab
@@ -1694,21 +1795,12 @@ impl Heap {
                 return Some(());
             }
         }
-        // A full current slab simply stops being current, with every block counted in its use
-        // count (some may be pending remote frees, which stay counted there until collected); a
-        // free will list it again.
-        if k.class(c, K_CUR) != 0 {
-            let r = self.record(pages, k.class(c, K_CUR) - 1);
-            r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
-        }
-        for h in C_SLABS..C_SLABS + SLAB_HINTS {
-            if k.get(h) != 0 && k.get(h) & (SLAB64 - 1) == w64(c) {
-                k.set(h, 0);
-            }
-        }
-        k.set_class(c, K_CUR, 0);
+        self.retire_current(pages, k, c);
         self.collect(sys, pages, k);
-        if let Some(s) = k.class(c, K_PARTIAL).checked_sub(1) {
+        // The one test a class without partial slabs pays: the spill hint shares the word.
+        let p = k.class(c, K_PARTIAL);
+        if p != 0 {
+            let s = (p & LINK_MASK).checked_sub(1)?;
             self.unlist(pages, k, c, s);
             self.make_current(pages, k, c, s);
             return Some(());
@@ -1792,14 +1884,20 @@ impl Heap {
     }
 
     fn list<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64) {
-        let head = k.class(c, K_PARTIAL);
+        let word = k.class(c, K_PARTIAL);
+        let head = word & LINK_MASK;
         self.record(pages, s).head[R_LINKS].store(LISTED | head, Relaxed);
         if let Some(h) = head.checked_sub(1) {
             let hr = self.record(pages, h);
             let l = hr.head[R_LINKS].load(Relaxed);
             hr.head[R_LINKS].store((l & !(LINK_MASK << 31)) | ((s + 1) << 31), Relaxed);
+        } else {
+            // The class has freed space past its current slab: the two classes below may spill.
+            for b in c.saturating_sub(2)..c {
+                k.set_class(b, K_PARTIAL, k.class(b, K_PARTIAL) | SPILL_HINT);
+            }
         }
-        k.set_class(c, K_PARTIAL, s + 1);
+        k.set_class(c, K_PARTIAL, (word & SPILL_HINT) | (s + 1));
     }
 
     fn unlist<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64) {
@@ -1811,7 +1909,7 @@ impl Heap {
             let pl = pr.head[R_LINKS].load(Relaxed);
             pr.head[R_LINKS].store((pl & !LINK_MASK) | next, Relaxed);
         } else {
-            k.set_class(c, K_PARTIAL, next);
+            k.set_class(c, K_PARTIAL, (k.class(c, K_PARTIAL) & SPILL_HINT) | next);
         }
         if let Some(n) = next.checked_sub(1) {
             let nr = self.record(pages, n);
@@ -1883,35 +1981,36 @@ impl Heap {
         Err(Misuse::InvalidPointer)
     }
 
-    fn alloc_large<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize) -> Option<Block> {
+    fn alloc_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize) -> Option<Block> {
         let len = size.max(1).checked_next_multiple_of(PAGE)?;
-        if let Some(b) = k.and_then(|k| self.reuse_large(pages, k, len, align)) {
+        if let Some(b) = k.and_then(|k| self.reuse_large(m, pages, k, len, align)) {
             return Some(b);
         }
         let shard = k.map_or(0, |k| uz(k.get(C_SHARD)));
-        self.map_large(sys, pages, len, align, shard, 0)
+        self.map_large(m, sys, pages, len, align, shard, 0)
     }
 
     /// A new mapping of `len` bytes (a multiple of [`PAGE`]) at `align` for a large block of
     /// `shard`, recorded in the large table with the length-word `flags`.
-    fn map_large<S: Sys, P: Pages>(&self, sys: &S, pages: &P, len: usize, align: usize, shard: usize, flags: u64) -> Option<Block> {
+    #[allow(clippy::too_many_arguments)] // the mode is zero-sized: nothing is passed for it
+    fn map_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, len: usize, align: usize, shard: usize, flags: u64) -> Option<Block> {
         let addr = pages.map(len, align.max(PAGE), self.node_for(shard))?;
         if flags & SECURE != 0 {
             pages.exclude_from_dumps(addr, len);
         }
         let recorded = {
-            let _g = self.large.lock(sys);
+            let _g = self.large.lock(m, sys);
             self.large_insert_gen(pages).and_then(|g| {
                 let t = self.large_gen(pages, g);
                 let i = Self::large_slot(t, addr, true)?;
                 if t[2 * i].load(Relaxed) == 0 {
-                    self.large_used[g].fetch_add(1, Relaxed);
+                    m.add(&self.large_used[g], 1, Relaxed);
                 }
                 t[2 * i + 1].store(w64(len) | flags, Relaxed);
                 t[2 * i].store(w64(addr), Release);
-                self.large_count.fetch_add(1, Relaxed);
-                self.large_mapped.fetch_add(len, Relaxed);
-                self.note_peaks();
+                m.add(&self.large_count, 1, Relaxed);
+                m.add(&self.large_mapped, len, Relaxed);
+                self.note_peaks(m);
                 Some(())
             })
         };
@@ -1923,16 +2022,16 @@ impl Heap {
     }
 
     /// Raise the high-water marks to the current large-block counts (the large lock held).
-    fn note_peaks(&self) {
+    fn note_peaks<M: Mode>(&self, m: M) {
         let (count, mapped) = (self.large_count.load(Relaxed), self.large_mapped.load(Relaxed));
-        self.peak_large_blocks.fetch_max(count, Relaxed);
-        self.peak_large_mapped.fetch_max(mapped, Relaxed);
-        self.peak_mapped.fetch_max(mapped + self.seg_mapped.load(Relaxed), Relaxed);
+        m.max(&self.peak_large_blocks, count, Relaxed);
+        m.max(&self.peak_large_mapped, mapped, Relaxed);
+        m.max(&self.peak_mapped, mapped + self.seg_mapped.load(Relaxed), Relaxed);
     }
 
     /// A kept large block of at least `len` bytes (and at most twice that plus 1 MiB) at
     /// `align`, taken out of cache `k`.
-    fn reuse_large<P: Pages>(&self, pages: &P, k: &Cache<'_>, len: usize, align: usize) -> Option<Block> {
+    fn reuse_large<M: Mode, P: Pages>(&self, m: M, pages: &P, k: &Cache<'_>, len: usize, align: usize) -> Option<Block> {
         let n = uz(k.get(C_LARGE_N));
         let fit = (0..n).find(|&e| {
             let (a, l) = (uz(k.get(C_LARGE + 2 * e)), uz(k.get(C_LARGE + 2 * e + 1)));
@@ -1944,14 +2043,14 @@ impl Heap {
             k.set(C_LARGE + 2 * e + 1, k.get(C_LARGE + 2 * e + 3));
         }
         k.set(C_LARGE_N, w64(n - 1));
-        self.large_kept.fetch_sub(l, Relaxed);
+        m.sub(&self.large_kept, l, Relaxed);
         let (t, i, _) = self.large_find(pages, addr).ok()?;
-        t[2 * i + 1].fetch_and(!CACHED, AcqRel);
+        m.and(&t[2 * i + 1], !CACHED, AcqRel);
         Some(Block { addr, usable: l, zeroed: false })
     }
 
     /// Unmap kept large blocks of cache `k` until at most `keep` remain.
-    fn drop_large<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, keep: usize) {
+    fn drop_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, k: &Cache<'_>, keep: usize) {
         while uz(k.get(C_LARGE_N)) > keep {
             let n = uz(k.get(C_LARGE_N));
             let (addr, len) = (uz(k.get(C_LARGE)), uz(k.get(C_LARGE + 1)));
@@ -1960,26 +2059,26 @@ impl Heap {
                 k.set(C_LARGE + 2 * e + 1, k.get(C_LARGE + 2 * e + 3));
             }
             k.set(C_LARGE_N, w64(n - 1));
-            self.large_kept.fetch_sub(len, Relaxed);
-            self.unmap_large(sys, pages, addr, len);
+            m.sub(&self.large_kept, len, Relaxed);
+            self.unmap_large(m, sys, pages, addr, len);
         }
     }
 
-    fn unmap_large<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize, len: usize) {
+    fn unmap_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, addr: usize, len: usize) {
         {
-            let _g = self.large.lock(sys);
+            let _g = self.large.lock(m, sys);
             if let Ok((t, i, _)) = self.large_find(pages, addr) {
                 t[2 * i].store(TOMBSTONE, Release);
-                self.large_count.fetch_sub(1, Relaxed);
-                self.large_mapped.fetch_sub(len, Relaxed);
+                m.sub(&self.large_count, 1, Relaxed);
+                m.sub(&self.large_mapped, len, Relaxed);
             }
         }
         pages.unmap(addr, len);
     }
 
-    fn free_large<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize) -> Result<(), Misuse> {
+    fn free_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, addr: usize) -> Result<(), Misuse> {
         let (t, i, lw) = self.large_find(pages, addr)?;
-        if lw & CACHED != 0 || t[2 * i + 1].fetch_or(CACHED, AcqRel) & CACHED != 0 {
+        if lw & CACHED != 0 || m.or(&t[2 * i + 1], CACHED, AcqRel) & CACHED != 0 {
             return Err(Misuse::DoubleFree);
         }
         let len = len_of(lw);
@@ -1987,7 +2086,7 @@ impl Heap {
             // The CACHED bit just set makes this call the block's only owner: zeroed while
             // still mapped, then unmapped. Never kept, so nothing later releases it again.
             pages.wipe(addr, len);
-            self.unmap_large(sys, pages, addr, len);
+            self.unmap_large(m, sys, pages, addr, len);
             return Ok(());
         }
         let kept: usize = match self.cache(sys, pages) {
@@ -2003,13 +2102,13 @@ impl Heap {
                         keep -= 1;
                     }
                     if n > keep {
-                        self.drop_large(sys, pages, &k, keep);
+                        self.drop_large(m, sys, pages, &k, keep);
                     }
                     let n = uz(k.get(C_LARGE_N));
                     k.set(C_LARGE + 2 * n, w64(addr));
                     k.set(C_LARGE + 2 * n + 1, w64(len));
                     k.set(C_LARGE_N, w64(n + 1));
-                    self.large_kept.fetch_add(len, Relaxed);
+                    m.add(&self.large_kept, len, Relaxed);
                     1
                 } else {
                     0
@@ -2018,9 +2117,33 @@ impl Heap {
             None => 0,
         };
         if kept == 0 {
-            self.unmap_large(sys, pages, addr, len);
+            self.unmap_large(m, sys, pages, addr, len);
         }
         Ok(())
+    }
+
+    /// The large block at `addr` (`len` bytes) moved or grown in place to `new_len` bytes by the
+    /// kernel (`mremap`), its table entry moved with it; `None` (nothing changed) if it cannot be.
+    fn remap_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, addr: usize, len: usize, new_len: usize) -> Option<Block> {
+        let _g = self.large.lock(m, sys);
+        let nb = pages.remap(addr, len, new_len)?;
+        if let Ok((t, i, _)) = self.large_find(pages, addr) {
+            t[2 * i].store(TOMBSTONE, Release);
+        }
+        if let Some(g) = self.large_insert_gen(pages) {
+            let t = self.large_gen(pages, g);
+            if let Some(j) = Self::large_slot(t, nb, true) {
+                if t[2 * j].load(Relaxed) == 0 {
+                    m.add(&self.large_used[g], 1, Relaxed);
+                }
+                t[2 * j + 1].store(w64(new_len), Relaxed);
+                t[2 * j].store(w64(nb), Release);
+            }
+        }
+        m.add(&self.large_mapped, new_len, Relaxed);
+        m.sub(&self.large_mapped, len, Relaxed);
+        self.note_peaks(m);
+        Some(Block { addr: nb, usable: new_len, zeroed: false })
     }
 
     // ------------------------------------------------------------------------- the API
@@ -2030,18 +2153,18 @@ impl Heap {
     /// Always inlined: the fast path is a few instructions, and the C entry points (which test
     /// the debugging word first) must keep it in their own body (P6).
     #[inline(always)]
-    pub fn alloc<S: Sys, P: Pages>(&self, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
-        if let Some(b) = Self::alloc_fast(pages, size, align) {
+    pub fn alloc<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
+        if let Some(b) = Self::alloc_fast(a, pages, size, align) {
             return Some(b);
         }
-        self.alloc_slow(sys, pages.general(), size, align)
+        self.alloc_slow(a, sys, pages.general(), size, align)
     }
 
     /// [`Heap::alloc`]'s fast path alone: a block from the current slab's hint word, or `None`
     /// with nothing changed (then [`Heap::alloc_slow`] decides). Separate (TARC-ALLOC) so that
     /// `malloc` can tail-call the slow path and its fast path needs no stack frame.
     #[inline(always)]
-    pub fn alloc_fast<P: Pages>(pages: &P, size: usize, align: usize) -> Option<Block> {
+    pub fn alloc_fast<P: Pages>(_: Alloc<'_>, pages: &P, size: usize, align: usize) -> Option<Block> {
         if align <= ALIGN && size <= FORECAST_CAP {
             // The common sizes (MALLOC-FAST): their classes are below 32 (asserted with
             // `FORECAST_CAP`), so with the mask the cache-word and class-table indexes of the
@@ -2067,7 +2190,7 @@ impl Heap {
     /// first. Inlined into the slow path, the group search of gawk's free/malloc patterns cost
     /// the slow path's whole entry (cache lookup, class search) per miss.
     #[inline(always)]
-    pub fn alloc_group<P: Pages>(pages: &P, size: usize) -> Option<Block> {
+    pub fn alloc_group<P: Pages>(_: Alloc<'_>, pages: &P, size: usize) -> Option<Block> {
         if size > FORECAST_CAP {
             return None;
         }
@@ -2121,18 +2244,18 @@ impl Heap {
     /// [`Heap::resize`] moving it, its whole mapping is zeroed through [`Pages::wipe`] and then
     /// unmapped; [`Heap::resize`] keeps it secure. `None` without memory, above
     /// `PTRDIFF_MAX`, or for an alignment that is not a power of two.
-    pub fn alloc_secure<S: Sys, P: Pages>(&self, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
+    pub fn alloc_secure<S: Sys, P: Pages>(&self, _: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
         if size > MAX_REQUEST || !align.is_power_of_two() {
             return None;
         }
         let len = size.max(1).checked_next_multiple_of(PAGE)?;
         let shard = Self::own_cache(pages).map_or(0, |k| uz(k.get(C_SHARD)));
-        self.map_large(sys, pages, len, align, shard, SECURE)
+        crate::with_mode!(m => self.map_large(m, sys, pages, len, align, shard, SECURE))
     }
 
     /// [`Heap::alloc`] past its fast path.
     #[inline(never)]
-    pub fn alloc_slow<S: Sys, P: Pages>(&self, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
+    pub fn alloc_slow<S: Sys, P: Pages>(&self, _: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
         if size > MAX_REQUEST || !align.is_power_of_two() {
             return None;
         }
@@ -2142,13 +2265,11 @@ impl Heap {
                 if let Some(b) = k.as_ref().and_then(|k| self.alloc_small(sys, pages, k, c)) {
                     return Some(b);
                 }
-                // No slab (a segment does not fit, as under a small address-space limit, T14):
-                // the block gets a mapping of its own, as a large block does.
-                self.alloc_large(sys, pages, k.as_ref(), size, align)
+                self.alloc_small_failed(sys, pages, k.as_ref(), size, align)
             }
             None => {
                 let k = self.cache(sys, pages);
-                self.alloc_large(sys, pages, k.as_ref(), size, align)
+                crate::with_mode!(m => self.alloc_large(m, sys, pages, k.as_ref(), size, align))
             }
         }
     }
@@ -2325,7 +2446,7 @@ impl Heap {
                     self.free_remote(pages, s, ra, r, owner, i)
                 }
             }
-            Loc::Large => self.free_large(sys, pages, addr),
+            Loc::Large => crate::with_mode!(m => self.free_large(m, sys, pages, addr)),
         }
     }
 
@@ -2416,11 +2537,11 @@ impl Heap {
     /// the way, takes the general path. A block that moves upward gets the general path's
     /// growth forecast ([`Heap::move_target`]).
     #[inline(always)]
-    pub fn resize<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize, size: usize, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
+    pub fn resize<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
         match Self::fit(pages, addr, size) {
             Fit::Same(usable) => Ok(Some(Block { addr, usable, zeroed: false })),
-            Fit::Held(h) => self.resize_held(sys, pages, addr, size, h, copy),
-            Fit::Other => self.resize_slow(sys, pages.general(), addr, size, copy),
+            Fit::Held(h) => self.resize_held(a, sys, pages, addr, size, h, copy),
+            Fit::Other => self.resize_slow(a, sys, pages.general(), addr, size, copy),
         }
     }
 
@@ -2474,7 +2595,8 @@ impl Heap {
     /// may touch the heap; any miss (no current slab of the target class, its hint word full)
     /// takes the general path.
     #[inline(always)]
-    pub fn resize_held<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize, size: usize, h: Held, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
+    #[allow(clippy::too_many_arguments)] // the allocation token is zero-sized: nothing is passed for it
+    pub fn resize_held<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, h: Held, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
         let c = h.c & 63;
         if let Some(k) = Self::own_cache(pages) && let Some(r) = Self::record_words(pages, uz(k.class(c, K_REC))) {
             let (j, b) = bit(h.q);
@@ -2493,7 +2615,7 @@ impl Heap {
                 return Ok(Some(new));
             }
         }
-        self.resize_slow(sys, pages.general(), addr, size, copy)
+        self.resize_slow(a, sys, pages.general(), addr, size, copy)
     }
 
     /// The size a small block of `usable` bytes resized to `size` moves into: the growth
@@ -2563,7 +2685,7 @@ impl Heap {
     }
 
     #[inline(never)]
-    fn resize_slow<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize, size: usize, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
+    fn resize_slow<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
         if size > MAX_REQUEST {
             return Ok(None);
         }
@@ -2587,34 +2709,17 @@ impl Heap {
                 if size <= len && (size > MAX_SMALL || secure || Self::keeps_forecast(len, size)) {
                     return Ok(Some(Block { addr, usable: len, zeroed: false }));
                 }
-                if let Some(new_len) = size.checked_next_multiple_of(PAGE).filter(|_| size > MAX_SMALL && !secure) {
-                    let _g = self.large.lock(sys);
-                    if let Some(nb) = pages.remap(addr, len, new_len) {
-                        if let Ok((t, i, _)) = self.large_find(pages, addr) {
-                            t[2 * i].store(TOMBSTONE, Release);
-                        }
-                        if let Some(g) = self.large_insert_gen(pages) {
-                            let t = self.large_gen(pages, g);
-                            if let Some(j) = Self::large_slot(t, nb, true) {
-                                if t[2 * j].load(Relaxed) == 0 {
-                                    self.large_used[g].fetch_add(1, Relaxed);
-                                }
-                                t[2 * j + 1].store(w64(new_len), Relaxed);
-                                t[2 * j].store(w64(nb), Release);
-                            }
-                        }
-                        self.large_mapped.fetch_add(new_len, Relaxed);
-                        self.large_mapped.fetch_sub(len, Relaxed);
-                        self.note_peaks();
-                        return Ok(Some(Block { addr: nb, usable: new_len, zeroed: false }));
-                    }
+                if let Some(new_len) = size.checked_next_multiple_of(PAGE).filter(|_| size > MAX_SMALL && !secure)
+                    && let Some(b) = crate::with_mode!(m => self.remap_large(m, sys, pages, addr, len, new_len))
+                {
+                    return Ok(Some(b));
                 }
                 (len, secure)
             }
         };
         // A small block growing: the forecast size (a large block's `usable` is above both caps).
         let want = Self::move_target(usable, size);
-        let new = if secure { self.alloc_secure(sys, pages, size, ALIGN) } else { self.alloc(sys, pages, want, ALIGN) };
+        let new = if secure { self.alloc_secure(a, sys, pages, size, ALIGN) } else { self.alloc(a, sys, pages, want, ALIGN) };
         let Some(new) = new else { return Ok(None) };
         copy(addr, new.addr, usable.min(size));
         self.free(sys, pages, addr)?;
@@ -2628,7 +2733,7 @@ impl Heap {
         let mut released = false;
         if let Some(k) = Self::own_cache(pages) {
             released |= k.get(C_LARGE_N) != 0;
-            self.drop_large(sys, pages, &k, 0);
+            crate::with_mode!(m => self.drop_large(m, sys, pages, &k, 0));
             self.collect(sys, pages, &k);
         }
         // Parked caches have no thread to collect their remote frees: take each pool out,
@@ -2699,7 +2804,7 @@ impl Heap {
             }
         }
         let empty_slabs: usize = self.shards.iter().map(|sh| sh.empties.load(Relaxed)).sum();
-        let _g = self.large.lock(sys);
+        let _g = self.large.lock(Shared, sys);
         let large_mapped = self.large_mapped.load(Relaxed);
         Stats {
             in_use: in_use + large_mapped.saturating_sub(self.large_kept.load(Relaxed)),

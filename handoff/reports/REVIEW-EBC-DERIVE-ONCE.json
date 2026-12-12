@@ -1,0 +1,42 @@
+{
+  "task": "REVIEW-EBC-DERIVE-ONCE",
+  "result": "Not a rabbit hole in product terms: the approved record cut strptime_iso 4179 -> 1328 instr/call (measured, never reported); the memo-sites lexer polish (legs 3-4, ~4.5 h) is the rabbit-hole part. Continue: -5 merge-only plus same-host recount; freeze memo-sites; move to a compiler-resolved lint",
+  "branch": "task/review-ebc-derive-once",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {
+      "item": "Allow-list checks: enforce through a compiler-resolved lint (clippy disallowed-types, already used for disallowed-methods in clippy.toml; or the #475 dylint) before a lexical xtask scanner; memo-sites frozen at its approved head, its once/static kinds move to disallowed-types, raw-item to visibility, *Memo/*Cache naming advisory",
+      "recommendation": "adopt; one short spike decides disallowed-types coverage"
+    },
+    {
+      "item": "Ancestor-leg gains are lost from runs.impact (second chain in a day after EBC-MODE-TYPES)",
+      "recommendation": "verifier writes a verified counts job's rows into the run's impact; until then the last leg restates and re-measures ancestor impact"
+    }
+  ],
+  "informational": [
+    "strptime_iso 4179.1 -> 1328.3 instr/call (glibc 475.6/475.4), keke:ebc-derive-once-base-counts vs mei:ebc-derive-once-2-counts3, same base 1ff4cfa16, strftime_iso control 746.8 vs 742.6; cross-host, so a same-host recount on -5's merged head should be the recorded number",
+    "Reds are 4, not 3 (CI CONFLICT excluded from reds but its story counted toward the 5-story trigger); cost threshold crossed on its own",
+    "EBC-DERIVE-ONCE-5 premise carries '(to recheck on current next)' 4x per number; the brief generator is still not idempotent after REVIEW-EBC-MODE-TYPES reported it",
+    "-5 is 264 commits behind next with 15 next commits on the same files; XTASK-SPLIT-4 rewrites xtask/src/plants.rs next to this chain's rustlex extraction: mechanical but not one-line",
+    "static_list() conflict was predicted in leg 1's report (03:12); interim fix: one entry per line, sorted, so git merges distinct insertions",
+    "Unmeasured from the original acceptance: first-read cost of the locale facts record; wide numeric paths (no wcstod/wide-scanf bench row, #10890)",
+    "timefmt_products skipped ('no localedef') under a plant in a plants copy (#10821/#10891): a skip under a mutant can hide uncaught plants; no story yet",
+    "Code review blocked twice on false rows in a baselined scanner; recommend such findings are notes unless they hide a true positive",
+    "Whole chain vs next: code reviews were incremental (R1 base = leg 1 branch), so leg 1 (cpu::ready cfg, langinfo accessors, boundary call sites, bench row) was never code-reviewed; read now: wide-numeric accessor swaps are equivalent including hostile-word fallbacks; cpu::ready empty under runtime is correct and free",
+    "Unmeasured: dynamic programs: shared-object constructors run before __libc_start_main, so their libc scans now always take SSE2 kernels (before: first scan decided); low risk",
+    "Brief 1 enforcement not met as written: raw item reads do not fail to compile outside the record module: item/string are pub(crate) crate-wide, pub langinfo/langinfo_string alias them (guarded only by memo-sites name match), and Locale::table -> Tab::get/item and Locale::data -> File::item/string are unmatched public routes; follow-up: typed langinfo key, narrow table/data",
+    "Coordinator note 13:58Z: premise refuted (CHR-3); tripwire defect is friction item 12"
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "none",
+      "what": "planning review; no code change",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": false
+    }
+  ]
+}

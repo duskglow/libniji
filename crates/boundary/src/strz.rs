@@ -745,18 +745,19 @@ unsafe fn dirent_name_at(pp: *const *const core::ffi::c_void) -> KResult<*const 
     Ok(d.cast::<i8>().wrapping_add(19))
 }
 
-/// The `d_name` of the `struct dirent` that `*pp` points to (`versionsort`).
+/// The `d_name` of the `struct dirent` that `*pp` points to as a byte cursor (`versionsort`):
+/// nothing of the name is read here.
 ///
 /// # Safety
 /// `pp` is NULL or points to a readable pointer to a `struct dirent` whose `d_name` is a
 /// NUL-terminated string, not written for the returned lifetime.
-// UNSAFE(slice): reading the C pointer variable, then the name it leads to.
+// UNSAFE(slice): reading the C pointer variable; the name it leads to becomes a cursor.
 #[allow(unsafe_code)]
-pub unsafe fn dirent_name<'a>(pp: *const *const core::ffi::c_void) -> KResult<&'a [u8]> {
+pub unsafe fn dirent_text<'a>(pp: *const *const core::ffi::c_void) -> KResult<ZText<'a, u8>> {
     // SAFETY: the caller's contract: `pp` is NULL or a readable pointer variable.
     let p = unsafe { dirent_name_at(pp) }?;
     // SAFETY: the caller's contract: `p` is the entry's NUL-terminated `d_name`.
-    unsafe { strz(p) }
+    unsafe { byte_text(p) }
 }
 
 /// `alphasort(a, b)` (§13.3): the entries' `d_name`s compared as `strcoll` compares them in
@@ -1082,6 +1083,37 @@ impl<'a, T: Scanned> ZText<'a, T> {
         }
         known > have
     }
+
+    /// The whole text, for a caller that needs all of it (a needle; a reader the measure-sites
+    /// check knows, as `wcsz`): the head and one unit more
+    /// are read in place, so a text of up to [`HEAD`] units ends without the scanner's call;
+    /// past them the scanner measures the rest once.
+    #[inline(always)]
+    pub fn whole(mut self) -> &'a [T] {
+        while self.known <= HEAD {
+            if self.read_next().is_none() {
+                return self.units(0);
+            }
+        }
+        self.learn(Some(usize::MAX)); // past the head: the scanner, once
+        self.units(0)
+    }
+
+    /// The cursor at the text's start with its first window learnt (to the end of the aligned
+    /// 64-byte group holding the start, or the whole text if it ends there) and no head read
+    /// unit by unit: for an engine that reads past [`HEAD`] units on almost every call (a date),
+    /// where the head would cost those reads, and the out-of-line step a call, on top of the
+    /// scanner's.
+    // UNSAFE(slice): the scanner reads the text's first group.
+    #[allow(unsafe_code)]
+    #[inline(always)]
+    pub fn first_window(self) -> Self {
+        let limit = group_rest(self.p).checked_div(size_of::<T>()).unwrap_or(1).max(1);
+        // UNSAFE(slice) SAFETY: `p` is the text's start (the constructor's contract): non-NULL
+        // and readable through its terminator; the scanner reads at most `limit` units from it.
+        let known = unsafe { T::len_at(self.p, limit) };
+        ZText { p: self.p, known, pos: 0, head: 0, ended: known < limit, text: core::marker::PhantomData }
+    }
 }
 
 /// Unit `i` of the text at `p`.
@@ -1095,6 +1127,13 @@ impl<'a, T: Scanned> ZText<'a, T> {
 unsafe fn read_unit<T: Scanned>(p: *const T, i: usize) -> T {
     // UNSAFE(slice) SAFETY: the function's contract.
     unsafe { p.wrapping_add(i).read_unaligned() }
+}
+
+/// The bytes from `p` to the end of its aligned 64-byte group (1 to 64): a [`ZText`]'s first
+/// window, which reads nothing past the group holding the terminator.
+#[inline(always)]
+fn group_rest<T>(p: *const T) -> usize {
+    64usize.wrapping_sub(p.addr() & 63)
 }
 
 /// [`ZText`]'s reads past the `have` units known: up to `limit` more units (`None`: to `head`
@@ -1122,7 +1161,7 @@ unsafe fn learn_at<T: Scanned>(p: *const T, have: usize, head: usize, limit: Opt
     }
     let unit = size_of::<T>();
     let bytes = if have * unit < 64 {
-        64 - (p.wrapping_add(have).addr() & 63)
+        group_rest(p.wrapping_add(have))
     } else {
         (have * unit).checked_next_power_of_two().unwrap_or(4096).clamp(64, 4096)
     };
@@ -1219,20 +1258,76 @@ impl<'a, T: Scanned> niji::text::Source for ZText<'a, T> {
             // and this loop read the rest).
             #[allow(unsafe_code)]
             let u = unsafe { read_unit(self.p, i) };
-            if u == T::ZERO {
-                self.known = i;
-                self.pos = i;
-                self.ended = true;
-                self.head = 0;
-                return None;
-            }
-            if stop.stop(u) {
-                self.known = self.known.max(i + 1);
-                self.pos = i;
-                return Some(u);
+            if u == T::ZERO || stop.stop(u) {
+                return self.stopped(i, u);
             }
             i += 1;
         }
+        self.seek_windows(i, stop)
+    }
+
+    /// A digit run: [`ZText::seek_zero_stop`], whose stop holds for the terminator.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    fn digits(&mut self, radix: niji::num::parse::Radix, mag: &mut u64, over: &mut bool) -> (usize, Option<u32>) {
+        let start = self.pos;
+        // UNSAFE(slice) SAFETY: a `DigitRun` holds for the zero unit whatever its radix (its
+        // contract: the zero unit is no digit of any `Radix`, which is 2 to 36 by construction).
+        #[allow(unsafe_code)]
+        let next = unsafe { self.seek_zero_stop(&mut niji::text::DigitRun::new(radix, mag, over)) };
+        (self.pos - start, next.map(niji::bytes::Unit::as_code))
+    }
+}
+
+impl<'a, T: Scanned> ZText<'a, T> {
+    /// [`niji::text::Source::seek`] for a stop that holds for the terminator: in the head the
+    /// stop alone is tested per unit, the terminator only where it stops.
+    ///
+    /// # Safety
+    ///
+    /// `stop.stop(T::ZERO)` returns true, in every state `stop` reaches: the head loop reads
+    /// on while the stop does not hold, so a stop that passed the terminator would read past it.
+    // UNSAFE(slice): reading the text in the head, its terminator found by `stop`.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    #[allow(unsafe_code)]
+    unsafe fn seek_zero_stop<S: niji::text::Stop<T>>(&mut self, stop: &mut S) -> Option<T> {
+        let mut i = self.pos;
+        while i < self.head {
+            // UNSAFE(slice) SAFETY: units `0..i` were read as not the terminator (`pos <= known`,
+            // and this loop read the rest: `stop` held for none of them, and it holds for the
+            // terminator by this function's contract).
+            #[allow(unsafe_code)]
+            let u = unsafe { read_unit(self.p, i) };
+            if stop.stop(u) {
+                return self.stopped(i, u);
+            }
+            debug_assert!(u != T::ZERO, "a zero-stop seek passed the terminator");
+            i += 1;
+        }
+        self.seek_windows(i, stop)
+    }
+
+    /// The head search stopped at unit `i`, read as `u`.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    fn stopped(&mut self, i: usize, u: T) -> Option<T> {
+        if u == T::ZERO {
+            self.known = i;
+            self.pos = i;
+            self.ended = true;
+            self.head = 0;
+            return None;
+        }
+        self.known = self.known.max(i + 1);
+        self.pos = i;
+        Some(u)
+    }
+
+    /// The search past the head from unit `i` (the head read up to it): the scanner's windows.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    fn seek_windows<S: niji::text::Stop<T>>(&mut self, i: usize, stop: &mut S) -> Option<T> {
         self.known = self.known.max(i);
         self.pos = i;
         loop {
@@ -2738,5 +2833,24 @@ mod tests {
         // UNSAFE(slice) SAFETY: `bytes` is NUL-terminated and outlives the cursor.
         let mut t = unsafe { byte_text(bytes.as_ptr().cast()) }.unwrap();
         grows_by_doubling(&mut t, N, "bytes");
+    }
+
+    #[test]
+    // UNSAFE(slice): the cursors read C text; the test hands them zero-terminated buffers.
+    #[allow(unsafe_code)]
+    fn a_first_window_ends_at_its_group_or_the_text_end() {
+        // Clauses: no spec clause (D-4.74: a cursor's first window ends at the end of the aligned
+        // 64-byte group holding the text's start, so a parse of a short head never reads the tail).
+        for len in [0usize, 5, 63, 64, 130] {
+            for off in 0..64 {
+                let mut b = vec![b'x'; 256];
+                b[off + len] = 0;
+                let p = b[off..].as_ptr();
+                // UNSAFE(slice) SAFETY: `b` is NUL-terminated after `off` and outlives the cursor.
+                let t = unsafe { byte_text(p.cast()) }.unwrap().first_window();
+                let rest = 64 - (p.addr() & 63);
+                assert_eq!((t.known, t.ended), (len.min(rest), len < rest), "a text of {len} bytes, {rest} to its group's end: first window");
+            }
+        }
     }
 }

@@ -1,0 +1,11 @@
+{"task": "HEAP-LARGE-MODE",
+ "result": "No heap code change (the parent EBC-MODE-TYPES already made it). Added two tests for the large path's thread mode: lock exclusion and wake-up after a thread exists, and 0 locked instructions per large pair with one thread. 4 of 4 plants caught; counts measured.",
+ "branch": "task/heap-large-mode",
+ "head": null,
+ "jobs": [{"host": "shiki", "label": "heap-large-mode-gate-2"}, {"host": "shiki", "label": "heap-large-mode-plants-2"}, {"host": "shiki", "label": "heap-large-mode-counts-2"}],
+ "rulings": [{"item": "With a thread in the process, the large malloc/free pair is 8 instructions slower than before the mode change (256 KiB 418 -> 426, 1 MiB 439 -> 447; realloc growth about +30), still 4 locked operations; the single-thread rows are 4 -> 0 locked at equal instructions", "recommendation": "accept for now (the single-thread gain is about 4 x 20 cycles per pair, the shared cost about 8 instructions). Open a small follow-up to profile the Shared instantiation (outlined body or extra call), and time the shared row on a booked host before deciding"}],
+ "informational": ["A program that makes a CLONE_VM task with a raw syscall(SYS_clone) bypasses mode::leave(); this holds for every MUTEX-2 path, not only the heap", "libc.so.6 .text 3919881 -> 3949257 bytes (+29376) for the whole EBC-MODE-TYPES stack vs 1ff4cfa16; the large path's share was not split out", "Timing not re-run: same library code as the parent's kotori timing (256 KiB 125.0 -> 103.5 ns)", "heap-large-mode-repeat20 (head bd78123d2, library code identical): heap_threads, heap_and_sync, heap_meta_products 20 of 20 ok"],
+ "refused": [],
+ "impact": [{"kind": "coverage", "what": "large-path thread mode: exclusion and wake-up after a thread exists, and 0 locked instructions alone (plants: leave() missing, mode never cleared, always-Shared, Alone::assume)", "before": null, "after": null, "unit": null, "measured": true},
+            {"kind": "perf", "what": "locked ops per malloc+free 256 KiB pair, one thread (EBC-MODE-TYPES code; Haswell-EP)", "before": 4, "after": 0, "unit": "locked", "measured": true},
+            {"kind": "cost", "what": "instructions per malloc+free 256 KiB pair with a thread present", "before": 418, "after": 426, "unit": "instr", "measured": true}]}

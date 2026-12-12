@@ -12,7 +12,9 @@ that `#error`, `_GNU_SOURCE`, gcc and g++; HEADERS-H2PH-TRANSLATABLE):
 
 libniji's headers test for the kernel header with `__has_include ("...")` (perl's h2ph translates a string operand),
 which searches the -iquote directories; <sys/stat.h> then includes it in the same form, the other three in angle
-brackets. A is skipped, with the reason printed, where the build host has no kernel UAPI headers.
+brackets. A is skipped, with the reason printed, where the build host has no kernel UAPI headers; B is skipped, with
+the reason printed, where the include directory ships them itself (a coexist tree: its linux/prctl.h), since there the
+kernel headers are never only in the -iquote directory.
 """
 import os
 import subprocess
@@ -45,10 +47,17 @@ def problems(ctx):
             f.write(f"#error IQUOTE_TAKEN {h}\n")
     gccinc = subprocess.run(["gcc", "-print-file-name=include"], capture_output=True, text=True, check=True).stdout.strip()
     kern = kernel_dir(ctx.work)
-    cases = [("B", [])]
-    if os.path.isfile(os.path.join(kern, "linux", "prctl.h")):
-        cases.insert(0, ("A", ["-isystem", kern]))
+    host_kernel = os.path.isfile(os.path.join(kern, "linux", "prctl.h"))
+    cases = []
+    if os.path.isfile(os.path.join(ctx.inc, "linux", "prctl.h")):
+        # The tree ships the kernel UAPI headers itself (a coexist include tree): they are always reachable through
+        # the system directories, so only case A applies; B would find the tree's own kernel header, rightly.
+        cases.append(("A", ["-isystem", kern] if host_kernel else []))
+        print(f"NOTE iquote: case B skipped: {ctx.inc} ships the kernel UAPI headers (linux/prctl.h)")
+    elif host_kernel:
+        cases = [("A", ["-isystem", kern]), ("B", [])]
     else:
+        cases = [("B", [])]
         print("NOTE iquote: case A skipped: the build host has no kernel UAPI headers (linux/prctl.h)")
     fails = []
     for case, kflags in cases:

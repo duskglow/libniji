@@ -790,7 +790,7 @@ mod pt {
         pub(crate) static ERR_RET: RefCell<i32> = const { RefCell::new(0) };
     }
 
-    pub(crate) extern "C-unwind" fn errfunc(p: *const core::ffi::c_char, e: core::ffi::c_int) -> core::ffi::c_int {
+    pub(crate) extern "C" fn errfunc(p: *const core::ffi::c_char, e: core::ffi::c_int) -> core::ffi::c_int {
         ERRS.with(|v| v.borrow_mut().push((text(p.expose_provenance()).rsplit('/').next().unwrap().to_string(), e)));
         ERR_RET.with(|r| *r.borrow())
     }
@@ -822,22 +822,22 @@ fn compat_glob_2_2_5_altdirfunc_checks_with_gl_stat() {
     use niji_abi::callback::{GlobClosedirFn, GlobOpendirFn, GlobReaddirFn, GlobStatFn};
     static LSTAT: AtomicU32 = AtomicU32::new(0);
     static STAT: AtomicU32 = AtomicU32::new(0);
-    extern "C-unwind" fn lst(_: *const c_char, _: *mut c_void) -> c_int {
+    extern "C" fn lst(_: *const c_char, _: *mut c_void) -> c_int {
         LSTAT.fetch_add(1, SeqCst);
         0
     }
-    extern "C-unwind" fn st(_: *const c_char, _: *mut c_void) -> c_int {
+    extern "C" fn st(_: *const c_char, _: *mut c_void) -> c_int {
         STAT.fetch_add(1, SeqCst);
         errno::set_raw(2);
         -1
     }
-    extern "C-unwind" fn od(_: *const c_char) -> *mut c_void {
+    extern "C" fn od(_: *const c_char) -> *mut c_void {
         null_mut()
     }
-    extern "C-unwind" fn rd(_: *mut c_void) -> *mut c_void {
+    extern "C" fn rd(_: *mut c_void) -> *mut c_void {
         null_mut()
     }
-    extern "C-unwind" fn cd(_: *mut c_void) {}
+    extern "C" fn cd(_: *mut c_void) {}
     const ALTDIRFUNC: i32 = 1 << 9;
     let run = |old: bool, flags: i32| {
         let mut g = blank();

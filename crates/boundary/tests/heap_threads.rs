@@ -6,6 +6,7 @@
 #![cfg(feature = "selftest")]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
+use niji_rt::cap::Alloc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::{Relaxed, SeqCst}};
 use std::sync::{Arc, Barrier, Mutex, MutexGuard};
 
@@ -297,10 +298,10 @@ fn rust_realloc_keeps_the_contents_across_every_class_boundary() {
         // Grow to each of a few larger sizes and shrink to each of a few smaller ones.
         for &to in sizes.iter().skip(n + 1).take(4).chain(sizes.iter().take(n).rev().take(4)) {
             let seed = (from ^ to) as u8;
-            let a = rust_alloc(from, ALIGN);
+            let a = rust_alloc(Alloc::assume(), from, ALIGN);
             assert_ne!(a, 0);
             put(a, &pattern(seed, from));
-            let b = rust_realloc(a, from, ALIGN, to);
+            let b = rust_realloc(Alloc::assume(), a, from, ALIGN, to);
             assert_ne!(b, 0, "{from} -> {to}");
             assert_eq!(b % ALIGN, 0);
             if a == b { in_place += 1 } else { moved += 1 }
@@ -322,16 +323,16 @@ fn rust_realloc_in_place_never_reaches_the_neighbour() {
     for (ci, &class) in CLASSES.iter().enumerate().take(24) {
         // Consecutive blocks of one class are neighbours in its slab.
         let size = if ci == 0 { 1 } else { CLASSES[ci - 1] + 1 };
-        let blocks: Vec<usize> = (0..8).map(|_| rust_alloc(size, ALIGN)).collect();
+        let blocks: Vec<usize> = (0..8).map(|_| rust_alloc(Alloc::assume(), size, ALIGN)).collect();
         for (i, &b) in blocks.iter().enumerate() {
             put(b, &pattern(i as u8, size));
         }
         let mid = blocks[4];
         // Grow within the class (in place), then just past it (must move).
-        let same = rust_realloc(mid, size, ALIGN, class);
+        let same = rust_realloc(Alloc::assume(), mid, size, ALIGN, class);
         assert_eq!(same, mid, "class {class}: a growth inside the class stays in place");
         put(same, &pattern(0xEE, class));
-        let grown = rust_realloc(same, class, ALIGN, class + 1);
+        let grown = rust_realloc(Alloc::assume(), same, class, ALIGN, class + 1);
         assert_ne!(grown, same, "class {class}: a growth past the class moves");
         assert!(get(grown, class) == pattern(0xEE, class), "class {class}: moved contents");
         put(grown, &pattern(0xDD, class + 1));
@@ -357,7 +358,7 @@ fn rust_realloc_of_a_block_from_another_thread_and_at_a_large_alignment() {
     let sizes = [24usize, 200, 5000, 70_000];
     let theirs: Vec<usize> = std::thread::spawn(move || {
         sizes.iter().map(|&n| {
-            let a = rust_alloc(n, ALIGN);
+            let a = rust_alloc(Alloc::assume(), n, ALIGN);
             put(a, &pattern(n as u8, n));
             a
         }).collect()
@@ -368,7 +369,7 @@ fn rust_realloc_of_a_block_from_another_thread_and_at_a_large_alignment() {
         // A chain on this thread: shrink, grow a little, grow a lot; the contents follow.
         let (mut cur, mut len) = (a, n);
         for to in [n / 3 + 1, n + 7, 3 * n] {
-            cur = rust_realloc(cur, len, ALIGN, to);
+            cur = rust_realloc(Alloc::assume(), cur, len, ALIGN, to);
             let keep = len.min(to);
             assert!(get(cur, keep) == pattern(n as u8, keep), "{n}: -> {to}: another thread's block");
             put(cur, &pattern(n as u8, to));
@@ -377,9 +378,9 @@ fn rust_realloc_of_a_block_from_another_thread_and_at_a_large_alignment() {
         rust_dealloc(cur, len);
     }
     // A larger alignment than the heap's keeps it across the move.
-    let a = rust_alloc(100, 256);
+    let a = rust_alloc(Alloc::assume(), 100, 256);
     put(a, &pattern(7, 100));
-    let b = rust_realloc(a, 100, 256, 3000);
+    let b = rust_realloc(Alloc::assume(), a, 100, 256, 3000);
     assert_eq!(b % 256, 0, "the alignment survives a realloc");
     assert!(get(b, 100) == pattern(7, 100));
     rust_dealloc(b, 3000);
@@ -391,14 +392,14 @@ fn rust_alloc_zeroed_is_zero_after_a_dirty_free() {
     let _g = serial();
     for n in [1usize, 16, 100, 1000, 5000, 70_000] {
         // Dirty blocks of the class, free them, then ask for zeroed ones of the same size.
-        let dirty: Vec<usize> = (0..4).map(|_| rust_alloc(n, ALIGN)).collect();
+        let dirty: Vec<usize> = (0..4).map(|_| rust_alloc(Alloc::assume(), n, ALIGN)).collect();
         for &d in &dirty {
             put(d, &vec![0xA5; n]);
         }
         for &d in &dirty {
             rust_dealloc(d, n);
         }
-        let z: Vec<usize> = (0..4).map(|_| rust_alloc_zeroed(n, ALIGN)).collect();
+        let z: Vec<usize> = (0..4).map(|_| rust_alloc_zeroed(Alloc::assume(), n, ALIGN)).collect();
         for &b in &z {
             assert!(get(b, n).iter().all(|&x| x == 0), "{n}: zeroed");
             rust_dealloc(b, n);

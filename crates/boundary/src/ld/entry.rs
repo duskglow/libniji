@@ -27,7 +27,7 @@ use super::trace::list;
 // UNSAFE(export): an exported data object of the ld.so product.
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
-#[allow(non_upper_case_globals)]
+#[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
 pub static __rseq_offset: core::sync::atomic::AtomicIsize = core::sync::atomic::AtomicIsize::new(0);
 
 /// `__rseq_size` (§22.9): the size of the area the loader registered for the initial thread, 0 when
@@ -35,14 +35,14 @@ pub static __rseq_offset: core::sync::atomic::AtomicIsize = core::sync::atomic::
 // UNSAFE(export): an exported data object of the ld.so product.
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
-#[allow(non_upper_case_globals)]
+#[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
 pub static __rseq_size: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 /// `__rseq_flags` (§22.9): always 0.
 // UNSAFE(export): an exported data object of the ld.so product.
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
-#[allow(non_upper_case_globals)]
+#[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
 pub static __rseq_flags: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 /// Whether the tunables leave rseq registration on (`glibc.pthread.rseq`, D-22.7), read at start.
@@ -582,7 +582,7 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
 // UNSAFE(export): a C data symbol needs an unmangled name; the loader defines it once.
 #[cfg_attr(not(feature = "runtime"), unsafe(no_mangle))]
 #[allow(unsafe_code)]
-#[allow(non_upper_case_globals)]
+#[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
 pub static __libc_stack_end: AtomicUsize = AtomicUsize::new(0);
 
 /// What the dependency list needs from the start (DL-8).

@@ -39,44 +39,61 @@ pub(crate) static KEYS: KeyTable = KeyTable::new();
 /// `__libc_single_threaded` (§22.1): non-zero until the first thread is created (P5).
 use crate::data::__libc_single_threaded as SINGLE_THREADED;
 
-static LIST: RawMutex = RawMutex::new();
-/// The newest listed descriptor (linked through `next`/`prev`).
-pub(crate) static HEAD: AtomicUsize = AtomicUsize::new(0);
-/// Threads running. In a process libniji started the initial thread counts, and the last one to
-/// exit ends the process with status 0 (§22.1).
-pub(crate) static LIVE: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(thread), zeroed;
+    pub(crate) static LIST: RawMutex = RawMutex::new();
+}
+niji_kernel::phase! { startup(thread), zeroed;
+    /// The newest listed descriptor (linked through `next`/`prev`).
+    pub(crate) static HEAD: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup(thread), zeroed;
+    /// Threads running. In a process libniji started the initial thread counts, and the last one to
+    /// exit ends the process with status 0 (§22.1).
+    pub(crate) static LIVE: AtomicUsize = AtomicUsize::new(0);
+}
 /// Whether the runtime started this process: a byte the cancellation-point entries read too
 /// (machine/points.S, D-X.58).
 use crate::ffi::niji_machine_owned as OWNED;
-/// [`OWNED`] as Rust reads it ([`owned_mask`]): a crate-private word, all ones when the runtime
-/// started the process, else 0. A hot path ANDs it into the `%fs` word it loads anyway, so the
-/// gate costs no instruction there (the AND sets the flags its zero test used); the assembler's
-/// symbol would cost a GOT load first. Both are stored together in `init_initial`, the only
-/// writer, before any other thread exists; a fork child inherits both.
-static OWNED_HERE: AtomicUsize = AtomicUsize::new(0);
-/// MUTEX-2: [`alone`] in one byte for the mutex fast paths: set when the runtime takes the
-/// initial thread (so libniji creates every thread), cleared for good before the first thread is
-/// cloned (not set again in a fork child: sticky, as the probes show glibc's single-thread
-/// mode is). Private, unlike `__libc_single_threaded`, which a program can write.
-static LOCK_ALONE: AtomicBool = AtomicBool::new(false);
-/// Thread creation is unavailable (a dynamically linked program under another `ld.so`,
-/// D-22.10).
-static FORBIDDEN: AtomicBool = AtomicBool::new(false);
-/// libniji owns the threads' rseq registration (D-22.7).
-pub(crate) static RSEQ_OWNED: AtomicBool = AtomicBool::new(false);
-/// Set by [`set_loader_rseq`]: the loader registered the initial thread's rseq area.
-static LOADER_RSEQ: AtomicBool = AtomicBool::new(false);
-/// The thread pointer of the initial thread whose rseq area libniji's loader registered (0: none;
-/// D-3.21).
-static LOADER_RSEQ_TP: AtomicUsize = AtomicUsize::new(0);
-/// The executable's TLS segment: address, file size, memory size, alignment (all 0: none).
-pub(crate) static TLS_IMAGE: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
-/// Process-wide defaults (`pthread_setattr_default_np`): 0 means "not decided yet".
-pub(crate) static DEFAULT_STACK: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(thread), zeroed;
+    /// [`OWNED`] as Rust reads it ([`owned_mask`]): a crate-private word, all ones when the runtime
+    /// started the process, else 0. A hot path ANDs it into the `%fs` word it loads anyway, so the
+    /// gate costs no instruction there (the AND sets the flags its zero test used); the assembler's
+    /// symbol would cost a GOT load first. Both are stored together in `init_initial`, the only
+    /// writer, before any other thread exists; a fork child inherits both.
+    static OWNED_HERE: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup(thread), zeroed;
+    /// Thread creation is unavailable (a dynamically linked program under another `ld.so`,
+    /// D-22.10).
+    static FORBIDDEN: AtomicBool = AtomicBool::new(false);
+}
+niji_kernel::phase! { startup(thread), zeroed;
+    /// libniji owns the threads' rseq registration (D-22.7).
+    pub(crate) static RSEQ_OWNED: AtomicBool = AtomicBool::new(false);
+}
+niji_kernel::phase! { startup(thread), zeroed;
+    /// Set by [`set_loader_rseq`]: the loader registered the initial thread's rseq area.
+    static LOADER_RSEQ: AtomicBool = AtomicBool::new(false);
+}
+niji_kernel::phase! { startup(thread), zeroed;
+    /// The thread pointer of the initial thread whose rseq area libniji's loader registered (0: none;
+    /// D-3.21).
+    static LOADER_RSEQ_TP: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup(thread), zeroed;
+    /// The executable's TLS segment: address, file size, memory size, alignment (all 0: none).
+    pub(crate) static TLS_IMAGE: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
+}
+niji_kernel::phase! { startup(thread), zeroed;
+    /// Process-wide defaults (`pthread_setattr_default_np`): 0 means "not decided yet".
+    pub(crate) static DEFAULT_STACK: AtomicUsize = AtomicUsize::new(0);
+}
 /// The default guard size.
 pub(crate) static DEFAULT_GUARD: AtomicUsize = AtomicUsize::new(PAGE);
 
-static RECYCLE: RawMutex = RawMutex::new();
+niji_kernel::phase! { startup(fork), zeroed;
+    pub(crate) static RECYCLE: RawMutex = RawMutex::new();
+}
 /// Mappings kept for reuse (descriptor addresses, linked through `next`), and their bytes.
 static CACHE: AtomicUsize = AtomicUsize::new(0);
 static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
@@ -250,7 +267,9 @@ pub(crate) fn init_initial(static_program: bool) {
     // so do the library's own allocations unless they are routed (ruling #7583).
     crate::heap::DEBUG.clear_foreign();
     crate::heap::open_own_fast();
-    LOCK_ALONE.store(SINGLE_THREADED.load(Acquire) != 0, Release);
+    // The thread mode starts alone here, where the runtime takes the initial thread (it then
+    // creates every thread), unless one was created already (D-22.38).
+    niji_rt::thread::mode::start();
     LIVE.store(1, Release);
     register_kernel_areas(d, RSEQ_OWNED.load(Acquire));
     list_insert(d);
@@ -297,28 +316,13 @@ fn addr_of<T>(r: &T) -> usize {
 
 // ------------------------------------------------------------------------------ descriptors
 
-/// Whether the calling thread is certainly the process's only thread: libniji started the
-/// process (so it creates every thread) and none has been created (`__libc_single_threaded`,
-/// cleared by the first creation, the library's own service threads included). Locks that only
-/// serialise threads may then be skipped. In a process another C library started, never.
-pub(crate) fn alone() -> bool {
-    owned() && SINGLE_THREADED.load(Acquire) != 0
-}
-
-/// [`alone`] as the mutex fast paths ask it (MUTEX-2): one load of a private byte, and once
-/// false never true again in this process (a fork child keeps its parent's value).
-#[inline]
-pub(crate) fn lock_alone() -> bool {
-    LOCK_ALONE.load(Relaxed)
-}
-
 /// MUTEX-3: a program is about to start a task that shares our memory and runs beside the
 /// caller (`clone(3)` with `CLONE_VM`, not suspended by `CLONE_VFORK`): from here on the mutex
 /// fast paths use atomics, for good. Called before the system call (a failed clone leaves the
 /// byte cleared, which only costs speed). `__libc_single_threaded` stays as it is (the
 /// probes show glibc leaves it set there).
 pub(crate) fn leave_lock_alone() {
-    LOCK_ALONE.store(false, Release);
+    niji_rt::thread::mode::leave();
 }
 
 /// Whether the runtime started this process (so every thread it runs library code in is
@@ -930,7 +934,7 @@ pub(crate) fn each(mut f: impl FnMut(&'static Thread)) {
 /// process that certainly has one thread, without the lock. The locale's per-thread ctype words
 /// (D-5.5).
 pub(crate) fn serialized<T>(f: impl FnOnce() -> T) -> T {
-    if alone() {
+    if let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() {
         return f();
     }
     let _g = LIST.lock(&CSys);
@@ -943,7 +947,7 @@ pub(crate) fn serialized<T>(f: impl FnOnce() -> T) -> T {
 /// Out of line: its `publish_global` instance is a hot-text key (LAYOUT-HOTKEY-INLINE-STABLE).
 #[inline(never)]
 pub(crate) fn each_block(mut f: impl FnMut(&'static niji_rt::tls::ThreadBlock)) {
-    if alone() {
+    if let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() {
         return f(words());
     }
     let _g = LIST.lock(&CSys);
@@ -977,11 +981,8 @@ pub(crate) fn recycle_lock() -> &'static RawMutex {
 /// decides for `fork::child_reset`; one call per fork.
 #[inline(never)]
 pub(crate) fn after_fork_child() {
-    // The lock was taken before the fork by the forking thread, which is this one.
+    // The list lock is free: `fork` took it before the fork, `fork::free_gone_holders` frees it after `_Fork`.
     // Only the words that change are written (D-18.8).
-    fork::set_if_differs!(CACHE, 0);
-    fork::set_if_differs!(CACHE_BYTES, 0);
-    fork::set_if_differs!(DEAD, 0);
     let mut head = 0;
     if let Some(d) = current() {
         fork::set_if_differs!(d.next, 0);
@@ -1233,7 +1234,7 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     SINGLE_THREADED.store(0, Release);
     // Before the clone: from here on every mutex operation uses atomics (the new thread reads
     // the cleared byte, written before the clone system call).
-    LOCK_ALONE.store(false, Release);
+    niji_rt::thread::mode::leave();
     {
         let _g = LIST.lock(&CSys);
         // The loader's area (its hook is set exactly when the image address is 0, at start-up):

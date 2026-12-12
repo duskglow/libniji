@@ -1,0 +1,25 @@
+{
+  "task": "EBC-MODE-TYPES-2",
+  "result": "Mutex, stream-lock and readdir mode reads carried as types (mode::Source/Live for the mutex fast paths, M: Mode for stream locks); no plain-boolean reader of the mode byte left; mode-reads baseline 26 reads in 7 files -> 17 in 4; mutex instructions unchanged (60.1/77.1 per pair)",
+  "branch": "task/ebc-mode-types-2",
+  "head": "c31685adb",
+  "jobs": [
+    {"host": "shiki", "label": "ebc-mode-types-2-gate-2"},
+    {"host": "shiki", "label": "ebc-mode-types-2-plants-2"},
+    {"host": "shiki", "label": "ebc-mode-types-2-counts-after2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Counts baseline: shiki:ebc-mode-types-2-counts-before2 on the inherited head 940a00fe7 (cbench_hot, cbench_stdio, cbench_fstree; cbench_thread wrote no counted rows). counts-after2 ran on f09bf1351; c31685adb differs only in records/ and handoff/",
+    "Gate-1 (head 6f3f17164) was red on niji::s16_nameservices_clauses s16_4_g_1 only: a wall-clock bound (0.9..2.5 s) measured 3.59 s while the host load average was about 26 on 26 CPUs. shiki:ebc-mode-types-2-flake-1 (--repeat 20 --only niji::s16_nameservices_clauses, same head): 20 of 20 passed. The resolver path does not reach the changed code (a test harness process is always Shared, whose forms are unchanged). The test asserts elapsed wall time (CLAUDE.md rule 3), and dns_server::closed_port() drops its socket before use, so a concurrently running test can bind that port and turn 'refused at once' into a 1 s timeout: a test defect for its own story",
+    "No test proves that a libniji-started process takes the plain mutex form; a lock-count assertion would catch a dispatch that always picks Shared (true before this change too)",
+    "Remaining baselined reads (17) are all boundary alone() / __libc_single_threaded: their migration is the unification of ruling #10558, listed first in handoff/EBC-MODE-TYPES-2.md",
+    "SUPERSEDED: shiki:ebc-mode-types-2-gate-1 (red, s16_4_g_1 wall-clock flake, older head 6f3f17164), shiki:ebc-mode-types-2-plants-1 (3/3 caught, older head), shiki:ebc-mode-types-2-counts-after (older head: with_mode! at the mutex exports measured +3/+4 instructions per pair, replaced by mode::Source), shiki:ebc-mode-types-2-counts-before (bad flag, did not run)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "tooling", "what": "plain thread-mode reads outside niji_rt::thread::mode (mode-reads static check baseline)", "before": 26, "after": 17, "unit": "reads", "measured": true},
+    {"kind": "correctness", "what": "plain-boolean readers of the sticky mode byte (mode::alone, boundary lock_alone, Ctx::alone, Env::alone); Alone::assume confined to tests by the static check", "before": 4, "after": 0, "unit": "readers", "measured": true},
+    {"kind": "none", "what": "pthread_mutex lock+unlock pair instructions, normal / recursive (cbench_hot, shiki; glibc 72.1 / 90.1)", "before": 60.1, "after": 60.1, "unit": "instr", "measured": true}
+  ]
+}

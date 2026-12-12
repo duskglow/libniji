@@ -1,0 +1,21 @@
+{
+  "task": "EBC-MODE-TYPES-4",
+  "result": "mode-reads counts thread-mode claims (Alone::assume(), a bool named for the mode) as their own class with no baseline, red in every library file but mode.rs; the trade of a removed alone() read for a claim in a baselined file is caught (unit test + 2 compiling plants)",
+  "branch": "task/ebc-mode-types-4",
+  "head": "e1e62e4d3",
+  "jobs": [
+    {"host": "shiki", "label": "ebc-mode-types-4-gate"},
+    {"host": "shiki", "label": "ebc-mode-types-4-plants"}
+  ],
+  "rulings": [],
+  "informational": [
+    "gate WARN (under 1% headroom, not failures): hot_text_products init_fork_child_stays_within_its_page_fault_bound 715 of 715, init_short_programs_stay_within_their_page_fault_bounds 345 of 345; this change touches no library code",
+    "not done on purpose (coordinator: nothing else): review R2 note 1 (parked_waiter duplicates wait_blocked_in_syscall) and note 2 (name rule spacing variants, standalone: bool false positive, message hint)",
+    "plants: the two trade plants (cmd: cargo check + cargo xtask mode-reads) rebuilt the full products with the mutant, about 400 s each, though the command reads no products"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "mode-reads: a removed alone() read traded for a mode bool or Alone::assume() in a baselined file is now red (was green)", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "coverage", "what": "plants on the claims class: bool-trade-dirtree, assume-trade-thread, claims-baselined", "before": 0, "after": 3, "unit": "plants caught", "measured": true}
+  ]
+}

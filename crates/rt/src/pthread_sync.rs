@@ -27,6 +27,7 @@ use niji_kernel::uapi::{
 };
 
 use crate::futex::{self, Clock, Scope};
+use crate::thread::mode::{Live, Mode, Now, Source};
 
 /// `FUTEX_LOCK_PI2` (Linux 5.14+): `FUTEX_LOCK_PI` with a chosen clock.
 const FUTEX_LOCK_PI2: u32 = 13;
@@ -45,14 +46,6 @@ pub trait Ctx {
     #[inline]
     fn fast_tid(&self) -> Option<u32> {
         Some(self.tid())
-    }
-    /// MUTEX-2: whether the calling thread is certainly the process's only thread and no other
-    /// can appear without this turning false first (the runtime creates every thread). The plain
-    /// mutex fast paths then take and release a private mutex with plain loads and stores
-    /// instead of LOCK-prefixed instructions. Default: never.
-    #[inline]
-    fn alone(&self) -> bool {
-        false
     }
     /// The calling thread's robust-list head: the list (a self-pointing link when empty), the
     /// futex offset, the entry being changed.
@@ -182,12 +175,13 @@ impl<'a> Mutex<'a> {
     /// caller holds it and must make it consistent (robust mutexes).
     /// The uncontended case of [`Mutex::lock`] (TINY-HOT), small enough to inline into the
     /// exports: a plain mutex (normal, recursive, error-checking or adaptive; no robust, PI, PP
-    /// or process-shared flag) that is unlocked is taken with one CAS. The CAS succeeding means
-    /// `__lock` was 0, so the caller did not hold it (`lock`'s relock checks would not apply)
-    /// and `lock` would take it the same way, with the same owner and count stores. `false`:
-    /// nothing was changed; call `lock`.
+    /// or process-shared flag) that is unlocked is taken with one CAS (a plain load and store when `p`
+    /// gives [`Now::Alone`], asked only on this path). Taking it means `__lock`
+    /// was 0, so the caller did not hold it (`lock`'s relock checks would not apply) and `lock`
+    /// would take it the same way, with the same owner and count stores. `false`: nothing was
+    /// changed; call `lock`.
     #[inline(always)]
-    pub fn lock_fast<C: Ctx>(&self, c: &C) -> bool {
+    pub fn lock_fast<C: Ctx, P: Source>(&self, c: &C, p: P) -> bool {
         if let [lock, count, owner, _, kind, ..] = self.words {
             let k = kind.load(Relaxed);
             // MUTEX-3: the TID first (nothing changed yet if it needs a system call).
@@ -202,14 +196,14 @@ impl<'a> Mutex<'a> {
             // one (1) is the equal case of the same compare; error-checking and adaptive (2, 3)
             // test the type range once more.
             if k == MUTEX_NORMAL || (k != MUTEX_RECURSIVE && k & !3 == 0) {
-                if Self::acquire_free(lock, c) {
+                if Self::acquire_free(lock, p) {
                     owner.store(tid, Relaxed);
                     return true;
                 }
                 return false;
             }
             if k == MUTEX_RECURSIVE {
-                if Self::acquire_free(lock, c) {
+                if Self::acquire_free(lock, p) {
                     owner.store(tid, Relaxed);
                     count.store(1, Relaxed);
                     return true;
@@ -238,8 +232,17 @@ impl<'a> Mutex<'a> {
     // between the two stores (no CPU fence: one thread). A held one goes on without a CAS that
     // must fail.
     #[inline(always)]
-    fn acquire_free<C: Ctx>(lock: &AtomicU32, c: &C) -> bool {
-        if c.alone() {
+    fn acquire_free<P: Source>(lock: &AtomicU32, p: P) -> bool {
+        match p.get() {
+            Now::Alone(m) => Self::acquire_free_in(lock, m),
+            Now::Shared(m) => Self::acquire_free_in(lock, m),
+        }
+    }
+
+    /// [`Mutex::acquire_free`] in mode `M`.
+    #[inline(always)]
+    fn acquire_free_in<M: Mode>(lock: &AtomicU32, _m: M) -> bool {
+        if M::ALONE {
             lock.load(Relaxed) == 0 && {
                 lock.store(1, Relaxed);
                 compiler_fence(SeqCst);
@@ -253,8 +256,8 @@ impl<'a> Mutex<'a> {
     /// The common case of [`Mutex::unlock`] (TINY-HOT): [`Mutex::unlock_fast_deferred`], with
     /// the waiter's wake made here. `false`: nothing was changed; call `unlock`.
     #[inline(always)]
-    pub fn unlock_fast<C: Ctx>(&self, c: &C) -> bool {
-        match self.unlock_fast_deferred(c) {
+    pub fn unlock_fast<C: Ctx, P: Source>(&self, c: &C, p: P) -> bool {
+        match self.unlock_fast_deferred(c, p) {
             FastUnlock::Done => true,
             FastUnlock::Wake => {
                 self.wake_one(c);
@@ -275,7 +278,7 @@ impl<'a> Mutex<'a> {
     // MUTEX-5: `always`: LLVM kept `unlock_fast` out of line (two callers), a call and a
     // saved register on every release.
     #[inline(always)]
-    pub fn unlock_fast_deferred<C: Ctx>(&self, c: &C) -> FastUnlock {
+    pub fn unlock_fast_deferred<C: Ctx, P: Source>(&self, c: &C, p: P) -> FastUnlock {
         if let [lock, count, owner, _, kind, ..] = self.words {
             let k = kind.load(Relaxed);
             if k & !3 != 0 {
@@ -304,7 +307,7 @@ impl<'a> Mutex<'a> {
             owner.store(0, Relaxed);
             // MUTEX-2: the only thread releases with a plain store (see `lock_fast`); a
             // waiter mark (2, e.g. left in a fork child) takes the general release below.
-            if c.alone() && lock.load(Relaxed) == 1 {
+            if matches!(p.get(), Now::Alone(_)) && lock.load(Relaxed) == 1 {
                 compiler_fence(SeqCst);
                 lock.store(0, Relaxed);
                 return FastUnlock::Done;
@@ -328,9 +331,20 @@ impl<'a> Mutex<'a> {
     /// Locks the mutex: [`Mutex::lock_fast`] for the plain uncontended case (TINY-HOT), else the general path,
     /// which waits as `how` says and applies the type's rules (recursion, error checking, robustness).
     pub fn lock<C: Ctx>(&self, c: &C, how: LockWait<'_>) -> KResult<()> {
-        if self.lock_fast(c) {
+        self.lock_in(c, Live, how)
+    }
+
+    /// [`Mutex::lock`] with the thread mode from `p`.
+    #[inline]
+    pub fn lock_in<C: Ctx, P: Source>(&self, c: &C, p: P, how: LockWait<'_>) -> KResult<()> {
+        if self.lock_fast(c, p) {
             return Ok(());
         }
+        self.lock_general(c, how)
+    }
+
+    /// [`Mutex::lock`] past its fast path (the same in either mode).
+    fn lock_general<C: Ctx>(&self, c: &C, how: LockWait<'_>) -> KResult<()> {
         let kind = self.kind();
         let ty = kind & 3;
         let me = c.tid();
@@ -588,9 +602,20 @@ impl<'a> Mutex<'a> {
     /// `pthread_mutex_unlock`: `EPERM` for an error-checking, recursive, robust or PI mutex
     /// the caller does not hold.
     pub fn unlock<C: Ctx>(&self, c: &C) -> KResult<()> {
-        if self.unlock_fast(c) {
+        self.unlock_in(c, Live)
+    }
+
+    /// [`Mutex::unlock`] with the thread mode from `p`.
+    #[inline]
+    pub fn unlock_in<C: Ctx, P: Source>(&self, c: &C, p: P) -> KResult<()> {
+        if self.unlock_fast(c, p) {
             return Ok(());
         }
+        self.unlock_general(c)
+    }
+
+    /// [`Mutex::unlock`] past its fast path (the same in either mode).
+    fn unlock_general<C: Ctx>(&self, c: &C) -> KResult<()> {
         let kind = self.kind();
         let ty = kind & 3;
         let me = c.tid();

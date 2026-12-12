@@ -384,6 +384,8 @@ struct _G_fpos64_t {
 #  define __NIJI_D_fpos64_t 1
 typedef struct _G_fpos64_t fpos64_t;
 # endif
+#endif
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_off64_t
 #  define __NIJI_D_off64_t 1
 typedef long off64_t;
@@ -521,7 +523,7 @@ extern FILE *fopen (const char *, const char *) __asm__ ("fopen64") __attribute_
 # endif
 # ifndef __NIJI_D_fprintf
 #  define __NIJI_D_fprintf 1
-extern int fprintf (FILE *, const char *, ...) __attribute__ ((__format__ (__printf__, 2, 3), __nonnull__ (1)));
+extern int fprintf (FILE *, const char *, ...) __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_fputc
 #  define __NIJI_D_fputc 1
@@ -546,11 +548,11 @@ extern FILE *freopen (const char *, const char *, FILE *) __asm__ ("freopen64") 
 # ifndef __NIJI_D_fscanf
 #  define __NIJI_D_fscanf 1
 #  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
-extern int fscanf (FILE *, const char *, ...) __asm__ ("__isoc23_fscanf") __attribute__ ((__format__ (__scanf__, 2, 3), __nonnull__ (1))) __NIJI_FWUR;
+extern int fscanf (FILE *, const char *, ...) __asm__ ("__isoc23_fscanf") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #  elif __NIJI_ISOC < 2023
-extern int fscanf (FILE *, const char *, ...) __asm__ ("__isoc99_fscanf") __attribute__ ((__format__ (__scanf__, 2, 3), __nonnull__ (1))) __NIJI_FWUR;
+extern int fscanf (FILE *, const char *, ...) __asm__ ("__isoc99_fscanf") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
-extern int fscanf (FILE *, const char *, ...) __attribute__ ((__format__ (__scanf__, 2, 3), __nonnull__ (1))) __NIJI_FWUR;
+extern int fscanf (FILE *, const char *, ...) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #  endif
 # endif
 # ifndef __NIJI_D_fseek
@@ -587,7 +589,7 @@ extern void perror (const char *);
 # endif
 # ifndef __NIJI_D_printf
 #  define __NIJI_D_printf 1
-extern int printf (const char *, ...) __attribute__ ((__format__ (__printf__, 1, 2)));
+extern int printf (const char *, ...);
 # endif
 # ifndef __NIJI_D_putc
 #  define __NIJI_D_putc 1
@@ -616,11 +618,11 @@ extern void rewind (FILE *) __attribute__ ((__nonnull__ (1)));
 # ifndef __NIJI_D_scanf
 #  define __NIJI_D_scanf 1
 #  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
-extern int scanf (const char *, ...) __asm__ ("__isoc23_scanf") __attribute__ ((__format__ (__scanf__, 1, 2))) __NIJI_FWUR;
+extern int scanf (const char *, ...) __asm__ ("__isoc23_scanf") __NIJI_FWUR;
 #  elif __NIJI_ISOC < 2023
-extern int scanf (const char *, ...) __asm__ ("__isoc99_scanf") __attribute__ ((__format__ (__scanf__, 1, 2))) __NIJI_FWUR;
+extern int scanf (const char *, ...) __asm__ ("__isoc99_scanf") __NIJI_FWUR;
 #  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
-extern int scanf (const char *, ...) __attribute__ ((__format__ (__scanf__, 1, 2))) __NIJI_FWUR;
+extern int scanf (const char *, ...) __NIJI_FWUR;
 #  endif
 # endif
 # ifndef __NIJI_D_setbuf
@@ -633,16 +635,16 @@ extern int setvbuf (FILE *, char *, int, unsigned long) __NIJI_NOTHROW __attribu
 # endif
 # ifndef __NIJI_D_sprintf
 #  define __NIJI_D_sprintf 1
-extern int sprintf (char *, const char *, ...) __NIJI_NOTHROW __attribute__ ((__format__ (__printf__, 2, 3)));
+extern int sprintf (char *, const char *, ...) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_sscanf
 #  define __NIJI_D_sscanf 1
 #  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
-extern int sscanf (const char *, const char *, ...) __NIJI_NOTHROW __asm__ ("__isoc23_sscanf") __attribute__ ((__format__ (__scanf__, 2, 3)));
+extern int sscanf (const char *, const char *, ...) __NIJI_NOTHROW __asm__ ("__isoc23_sscanf");
 #  elif __NIJI_ISOC < 2023
-extern int sscanf (const char *, const char *, ...) __NIJI_NOTHROW __asm__ ("__isoc99_sscanf") __attribute__ ((__format__ (__scanf__, 2, 3)));
+extern int sscanf (const char *, const char *, ...) __NIJI_NOTHROW __asm__ ("__isoc99_sscanf");
 #  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
-extern int sscanf (const char *, const char *, ...) __NIJI_NOTHROW __attribute__ ((__format__ (__scanf__, 2, 3)));
+extern int sscanf (const char *, const char *, ...) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_tmpfile
@@ -663,15 +665,15 @@ extern int ungetc (int, FILE *) __attribute__ ((__nonnull__ (2)));
 # endif
 # ifndef __NIJI_D_vfprintf
 #  define __NIJI_D_vfprintf 1
-extern int vfprintf (FILE *, const char *, __builtin_va_list) __attribute__ ((__format__ (__printf__, 2, 0), __nonnull__ (1)));
+extern int vfprintf (FILE *, const char *, __builtin_va_list) __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_vprintf
 #  define __NIJI_D_vprintf 1
-extern int vprintf (const char *, __builtin_va_list) __attribute__ ((__format__ (__printf__, 1, 0)));
+extern int vprintf (const char *, __builtin_va_list);
 # endif
 # ifndef __NIJI_D_vsprintf
 #  define __NIJI_D_vsprintf 1
-extern int vsprintf (char *, const char *, __builtin_va_list) __NIJI_NOTHROW __attribute__ ((__format__ (__printf__, 2, 0)));
+extern int vsprintf (char *, const char *, __builtin_va_list) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_ISOC >= 1999
@@ -804,10 +806,10 @@ extern int pclose (FILE *) __attribute__ ((__nonnull__ (1)));
 extern FILE *popen (const char *, const char *) __attribute__ ((__malloc__)) __NIJI_FWUR;
 # endif
 #endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
+#if __NIJI_POSIX >= 200112 || __NIJI_LFS
 # ifndef __NIJI_D_fseeko
 #  define __NIJI_D_fseeko 1
-#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_XSI >= 500
+#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern int fseeko (FILE *, long, int) __asm__ ("fseeko64") __attribute__ ((__nonnull__ (1)));
 #   else
@@ -819,7 +821,7 @@ extern int fseeko (FILE *, long, int) __asm__ ("fseeko64") __attribute__ ((__non
 # endif
 # ifndef __NIJI_D_ftello
 #  define __NIJI_D_ftello 1
-#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_XSI >= 500
+#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern long ftello (FILE *) __asm__ ("ftello64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #   else

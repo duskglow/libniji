@@ -1,0 +1,17 @@
+id = "SR-91"
+section = "3"
+row = "`wcsstr_hit_64`, `wcsstr_miss_64` and the tail-cost `wcsstr` row (PERF-WIDE-CURSOR, Skylake-SP host, static libc.a, `cbench_opt` counters and `cargo xtask waste-counts`)"
+now = "before (next c2f4fa143): hit_64 368.5 vs glibc 472.0, miss_64 352.5 vs 476.0, tail row 211 vs 44; after (the needle read through `ZText::whole`): hit_64 293.7, miss_64 282.6, tail row 142"
+limit = "the tail row 142 vs 44 is the haystack search (`strz::find_wcs`), not the needle; no limit claimed"
+reason_class = "structure"
+basis = "M"
+source = "PERF-WIDE-CURSOR (`handoff/PERF-WIDE-CURSOR.md`)"
+tried = "`strz::wide_len` reading 8 units one at a time, then to the end of that 16-byte line, before its scanner (every wide measure): tail row 211 -> 174 and hit_64 -> 340.7, but miss_64 352.5 -> 387.8 (+10%: the 8-unit needle ends just before its terminator, so the scanner still ran) and wcslen_4000 2356.7 -> 2390.6 (+1.4%: the unit reads before the scanner on every long string); reverted, two rows worse"
+flag = "none"
+status = "active"
+body = '''
+The needle of `wcsstr`/`wcswcs` was measured out of line by `wide_len` (alignment test, line head, scanner call,
+D-4.21 settle), which costs more than the units of a 2-8 unit needle. Kept: the head read only for a caller that needs
+the whole text, HEAD + 1 units so an 8-unit needle ends in it (D-4.76). Do not move the head read into
+`wide_len`: every long wide measure pays it.
+'''

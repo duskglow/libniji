@@ -1,0 +1,21 @@
+{
+  "task": "REVIEW-HEAP-ADDRSPACE-RECHECK",
+  "result": "COMPLETE: chain HEAP-ADDRSPACE-RECHECK is not a rabbit hole; it has a measured gain that has not landed (#21 refill/realloc -8192 KiB each), but it re-opened spill ruling #7493 (closed 11-22) without the numbers that closed it; continue with -5 as a fixed-scope fix-and-land leg (merge next, narrow the D-3.34 claims, measure the cost of one spilled malloc), then stop the #21 heap line",
+  "branch": "task/review-heap-addrspace-recheck",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "Issue #21's heap line after HEAP-ADDRSPACE-RECHECK-5: the remaining gap is VmSize only (refill +1476 KiB, realloc +5044 KiB over glibc 2.41; RSS about 10x lower than glibc's); the theme has cost about 24 runs, $111 and 52 agent-hours since 11-17", "recommendation": "land -5 as a fixed-scope fix-and-land leg, answer #21 from the probe table, and stop allocator work on #21; the partial-list head invariant becomes its own story only if a real workload shows a measured gain"}
+  ],
+  "informational": [
+    "The tripwire's 'no measured gain in runs.impact' is wrong as a message: runs.impact holds measured size gains (-2: refill 39236->32836; -4: refill 35140->31044, need 34888->33096 KiB). They are left out because every member is superseded (#10281); the tripwire should say 'measured, not landed'",
+    "-2's brief (#10780/#10781) cites spill ruling #7493 as open, but the log closed it on 11-22 (#7711: +318 instr per spilled malloc, lifo_batch64 +9%, find gains nothing); the per-spilled-malloc cost is still unmeasured after four legs",
+    "-5's Premise still leads with the start-of-main row (12,768 vs 4,112), which #10781 moved out of scope as image size; the marker '(to recheck on current next)' is repeated 4x because tools/draft_continuation.py marks numbers that are already marked",
+    "Of the chain's three failure reds, two are hand-back mechanics (plants on stale content; ' | ' inside a plants replacement); a field-count check when the plants file is read would catch the second before any build",
+    "origin/task/heap-addrspace-recheck-4 conflicts with origin/next in crates/rt/src/heap.rs (allocation-token change 020aed4a4/61d20f889); merge base 0fff1f95a is 263 commits behind; every start-up number in the chain is against that old base"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "review only; no product change", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

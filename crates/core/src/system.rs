@@ -188,7 +188,7 @@ pub fn domainname<S: Sys>(sys: &S, buf: &mut [u8]) -> Result<()> {
 /// minute averages, two decimals each); how many were stored (at most `out.len()` and 3).
 pub fn loadavg<S: Sys>(sys: &S, out: &mut [f64]) -> Result<usize> {
     let mut text = [0u8; 128];
-    let fd = sys.openat(Fd::CWD, KStr::from_nul_terminated(b"/proc/loadavg\0")?, O_RDONLY | O_CLOEXEC, 0)?;
+    let fd = sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/loadavg"), O_RDONLY | O_CLOEXEC, 0)?;
     let n = sys.read(fd, &mut text);
     let _ = sys.close(fd);
     let text = text.get(..n?).unwrap_or(&[]);
@@ -225,7 +225,7 @@ const PROC_SUPER_MAGIC: i64 = 0x9fa0;
 /// the file cannot be opened or read, is not procfs's (`fstatfs`: a file mounted over it says
 /// nothing), or has no such line (a kernel before 3.8). Allocates nothing.
 pub fn seccomp_mode<S: Sys>(sys: &S) -> Option<u32> {
-    let path = KStr::from_nul_terminated(b"/proc/thread-self/status\0").ok()?;
+    let path = niji_kernel::kpath!("/proc/thread-self/status");
     let fd = sys.openat(Fd::CWD, path, O_RDONLY | O_CLOEXEC, 0).ok()?;
     let mut mode = None;
     if sys.fstatfs(fd).is_ok_and(|s| s.ftype == PROC_SUPER_MAGIC) {
@@ -348,7 +348,7 @@ pub fn nprocs<S: Sys>(sys: &S) -> i64 {
 /// `/sys/devices/system/cpu/`, falling back to `/proc/stat`, then to [`nprocs`].
 pub fn nprocs_conf<S: Sys>(sys: &S) -> i64 {
     let counted = (|| -> Result<i64> {
-        let dir = sys.openat(Fd::CWD, KStr::from_nul_terminated(b"/sys/devices/system/cpu\0")?, O_RDONLY | O_CLOEXEC | 0o200000, 0)?;
+        let dir = sys.openat(Fd::CWD, niji_kernel::kpath!("/sys/devices/system/cpu"), O_RDONLY | O_CLOEXEC | 0o200000, 0)?;
         let mut buf = [0u8; 4096];
         let mut n: i64 = 0;
         let r = loop {

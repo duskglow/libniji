@@ -63,7 +63,7 @@ impl Memory for Mapped {
         unsafe { conv::bytes_at_mut(addr, len) }
     }
 
-    #[allow(clippy::inline_always)]
+    #[allow(clippy::inline_always, reason = "applies one RELR bitmap word inside the bootstrap relocation loop")]
     #[inline(always)]
     fn add_bits(&mut self, vaddr: u64, memsz: u64, off: u64, bits: u64, bias: u64) -> bool {
         let (addr, _) = at(self.0, (vaddr, memsz));

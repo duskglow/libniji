@@ -147,7 +147,7 @@ fn wl_products(root: &Path, sha: &str, want: Profile) -> Result<PathBuf, String>
 }
 
 /// Links `tree`'s `bench/c/cbench_startup.c` against the products in `products` (`tree`'s `target/niji`, or a
-/// wl_prep products directory) as `cargo xtask bench` does (`bench.rs` `c_build`, `Build::Niji`), with a never-run
+/// wl_prep products directory) as `cargo xtask bench` does (`c_build`, `Build::Niji` in xtask bench), with a never-run
 /// text pad of `pad` bytes right after the start object.
 fn link(tree: &Path, products: &Path, pad: u64, exe: &Path) -> Result<(), String> {
     let dir = exe.parent().ok_or("no output directory")?;

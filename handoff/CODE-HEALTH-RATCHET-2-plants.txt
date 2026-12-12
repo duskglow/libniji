@@ -1,0 +1,20 @@
+# CODE-HEALTH-RATCHET plants (cargo xtask plants). Each breaks one rule of the ratchet; the named unit test must fail.
+# A count rise of one no longer detected.
+rise | xtask/src/health/ratchet.rs | lit:            if rise <= 0 { ==>             if rise <= 1 { | cargo test -p xtask --bin xtask -- health:: | msg:a_split_is_green_and_the_improved_base_binds_the_next_branch \.\.\. FAILED
+# A function over a threshold that grows by 5 lines no longer detected.
+grown-fn | xtask/src/health/ratchet.rs | lit:if (h.lines > b.lines || ==> if (h.lines > b.lines + 5 || | cargo test -p xtask --bin xtask -- health:: | msg:ratchet_names_each_wrong_way_and_a_fresh_row_accepts_it \.\.\. FAILED
+# The TIER tag not read: a tagged tier function stays a finding.
+tier-tag | xtask/src/health/scan.rs | lit:t.tagged(f.line - 1, "TIER(") ==> t.tagged(f.line - 1, "TIER:(") | cargo test -p xtask --bin xtask -- health:: | msg:ratchet_names_each_wrong_way_and_a_fresh_row_accepts_it \.\.\. FAILED
+# A row already on the base accepts a new growth (fresh rows not told apart).
+fresh-row | xtask/src/health/ratchet.rs | lit:rows.iter().filter(|r| !old.contains(r)) ==> rows.iter().filter(|r| old.contains(r) || true) | cargo test -p xtask --bin xtask -- health:: | msg:ratchet_names_each_wrong_way_and_a_fresh_row_accepts_it \.\.\. FAILED
+# One more call to the rare side of a shortcut pair no longer detected.
+rare-calls | xtask/src/health/ratchet.rs | lit:was.is_some_and(|w| w >= v) ==> was.is_some_and(|w| w + 1 >= v) | cargo test -p xtask --bin xtask -- health:: | msg:ratchet_names_each_wrong_way_and_a_fresh_row_accepts_it \.\.\. FAILED
+# A row with three fields accepted.
+row-fields | xtask/src/health/ratchet.rs | lit:if f.len() != 4 || ==> if f.len() < 3 || | cargo test -p xtask --bin xtask -- health:: | msg:accepted_rows_need_four_fields_and_a_gated_signal \.\.\. FAILED
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# rise: CAUGHT, caught by xtask health::tests::a_split_is_green_and_the_improved_base_binds_the_next_branch
+# grown-fn: CAUGHT, caught by xtask health::tests::ratchet_names_each_wrong_way_and_a_fresh_row_accepts_it
+# tier-tag: CAUGHT, caught by xtask health::tests::tier_and_memo_tags
+# fresh-row: CAUGHT, caught by xtask health::tests::ratchet_names_each_wrong_way_and_a_fresh_row_accepts_it
+# rare-calls: CAUGHT, caught by xtask health::tests::ratchet_names_each_wrong_way_and_a_fresh_row_accepts_it
+# row-fields: CAUGHT, caught by xtask health::tests::accepted_rows_need_four_fields_and_a_gated_signal

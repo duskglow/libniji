@@ -158,13 +158,13 @@ extern unsigned long strxfrm_l (char *, const char *, unsigned long, locale_t) _
 #if __NIJI_POSIX >= 200809 || __NIJI_ISOC >= 2023
 # ifndef __NIJI_D_strndup
 #  define __NIJI_D_strndup 1
-extern char *strndup (const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __malloc__, __warn_unused_result__));
+extern char *strndup (const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __malloc__));
 # endif
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450 || __NIJI_ISOC >= 2023
 # ifndef __NIJI_D_strdup
 #  define __NIJI_D_strdup 1
-extern char *strdup (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __malloc__, __warn_unused_result__));
+extern char *strdup (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __malloc__));
 # endif
 #endif
 #if defined __USE_GNU

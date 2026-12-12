@@ -1,0 +1,4 @@
+---
+order: 272
+---
+diagattrs.tsv (ATTR-PROBE-DECL-ALL, D-X.241): the format, malloc and alloc_size columns from `attr_probe.py table` on the reference system (GCC 13.3), after the f, g, h, nr, nz, nv, ma and as tests moved to `(F)(..)` calls in a unit built with `-fno-builtin` (the declaration decides, not the compiler's builtin knowledge or a function-like macro): format `` for fprintf, fscanf, printf, scanf, sprintf, sscanf, strftime, vfprintf, vprintf and vsprintf; malloc and alloc_size `` for alloca (its row is gone). noreturn and every other column are unchanged; a full run writes the committed table byte for byte.

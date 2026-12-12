@@ -1,0 +1,17 @@
+{
+  "task": "EBC-MODE-TYPES-5",
+  "result": "next merged (main.rs add/add conflict, both sides kept, 51 static checks) and the review's blocking text fix: cap.rs, boundary heap.rs and D-22.38 now claim only that code without an Alloc or Ctx cannot call the heap's block entries",
+  "branch": "task/ebc-mode-types-5",
+  "head": "64209537c",
+  "jobs": [{"host": "mei", "label": "ebc-mode-types-5-gate"}],
+  "rulings": [],
+  "informational": [
+    "The chain review's suggested wording ('the compiler guarantee covers rt, core and legacy code not handed an Alloc or a Ctx') also overclaims: legacy non-test code allocates through TryVec without a token (legacy/src/intl.rs:207). The texts say the narrower thing instead: only the heap's block entries need the token.",
+    "No plants: the coordinator ruled them unnecessary for the text fix; the merge changed only the static-check wiring, which the static output on the merged head shows running (mode-reads, alloc-grant, safe-statics, measure-sites)."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "D-22.38 and the cap.rs and heap.rs docs no longer state a false allocation-safety guarantee; D-22.38 states the thread mode's clone assumption", "before": null, "after": null, "unit": null, "measured": false},
+    {"kind": "unblock", "what": "the EBC-MODE-TYPES chain merges cleanly with next again", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

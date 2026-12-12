@@ -722,32 +722,32 @@ pub extern "C" fn lockf64(fd: c_int, cmd: c_int, len: i64) -> c_int {
 
 export! { "GLIBC_2.34";
 pub extern "C" fn aio_read(cb: *mut c_void) -> c_int {
-    ret::zero(aio::read(conv::addr(cb)))
+    ret::zero(aio::read(crate::heap::grant(), conv::addr(cb)))
 }}
 
 export! { "GLIBC_2.34";
 pub extern "C" fn aio_read64(cb: *mut c_void) -> c_int {
-    ret::zero(aio::read(conv::addr(cb)))
+    ret::zero(aio::read(crate::heap::grant(), conv::addr(cb)))
 }}
 
 export! { "GLIBC_2.34";
 pub extern "C" fn aio_write(cb: *mut c_void) -> c_int {
-    ret::zero(aio::write(conv::addr(cb)))
+    ret::zero(aio::write(crate::heap::grant(), conv::addr(cb)))
 }}
 
 export! { "GLIBC_2.34";
 pub extern "C" fn aio_write64(cb: *mut c_void) -> c_int {
-    ret::zero(aio::write(conv::addr(cb)))
+    ret::zero(aio::write(crate::heap::grant(), conv::addr(cb)))
 }}
 
 export! { "GLIBC_2.34";
 pub extern "C" fn aio_fsync(op: c_int, cb: *mut c_void) -> c_int {
-    ret::zero(aio::fsync(op, conv::addr(cb)))
+    ret::zero(aio::fsync(crate::heap::grant(), op, conv::addr(cb)))
 }}
 
 export! { "GLIBC_2.34";
 pub extern "C" fn aio_fsync64(op: c_int, cb: *mut c_void) -> c_int {
-    ret::zero(aio::fsync(op, conv::addr(cb)))
+    ret::zero(aio::fsync(crate::heap::grant(), op, conv::addr(cb)))
 }}
 
 export! { "GLIBC_2.34";
@@ -784,24 +784,24 @@ pub extern "C" fn aio_suspend64(list: *const *const c_void, nent: c_int, timeout
 
 export! { "GLIBC_2.34";
 pub extern "C" fn aio_cancel(fd: c_int, cb: *mut c_void) -> c_int {
-    ret::int32(aio::cancel(conv::fd(fd), conv::addr(cb)))
+    ret::int32(aio::cancel(crate::heap::grant(), conv::fd(fd), conv::addr(cb)))
 }}
 
 export! { "GLIBC_2.34";
 pub extern "C" fn aio_cancel64(fd: c_int, cb: *mut c_void) -> c_int {
-    ret::int32(aio::cancel(conv::fd(fd), conv::addr(cb)))
+    ret::int32(aio::cancel(crate::heap::grant(), conv::fd(fd), conv::addr(cb)))
 }}
 
 export! { "GLIBC_2.34";
 pub extern "C" fn lio_listio(mode: c_int, list: *const *mut c_void, nent: c_int, sig: Option<&SigEvent>) -> c_int {
     // UNSAFE(slice) SAFETY: list holds nent entries, each NULL or a struct aiocb (aio.h).
-    cancel::point(ret::zero(aio::listio(mode, unsafe { conv::elements(list.cast(), conv::nonneg(nent), 8) }, sig)))
+    cancel::point(ret::zero(aio::listio(crate::heap::grant(), mode, unsafe { conv::elements(list.cast(), conv::nonneg(nent), 8) }, sig)))
 }}
 
 export! { "GLIBC_2.34";
 pub extern "C" fn lio_listio64(mode: c_int, list: *const *mut c_void, nent: c_int, sig: Option<&SigEvent>) -> c_int {
     // UNSAFE(slice) SAFETY: list holds nent entries, each NULL or a struct aiocb64 (aio.h).
-    cancel::point(ret::zero(aio::listio(mode, unsafe { conv::elements(list.cast(), conv::nonneg(nent), 8) }, sig)))
+    cancel::point(ret::zero(aio::listio(crate::heap::grant(), mode, unsafe { conv::elements(list.cast(), conv::nonneg(nent), 8) }, sig)))
 }}
 
 export! { "GLIBC_2.34";

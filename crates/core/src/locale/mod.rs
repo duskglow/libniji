@@ -11,7 +11,9 @@ pub mod classes;
 mod builtin_items;
 pub mod collate;
 pub mod ctype;
+pub mod facts;
 pub mod file;
+pub mod key;
 pub mod name;
 pub mod table3;
 pub mod view;
@@ -20,6 +22,7 @@ use collate::{Collate, Collation};
 use crate::text::{self as source, Held};
 use ctype::CtypeFile;
 use file::{Cat, Category};
+use key::{Key, TimeKey};
 
 /// One `nl_langinfo` item: a word (returned as a value) or bytes (returned by address).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,10 +33,23 @@ pub enum Item {
     Bytes(&'static [u8]),
 }
 
-/// One category's item table: the built-in locales' pointer-free records (no dynamic relocations,
-/// LOCALE-ITEMS-RELOC), or `Item`s built from a compiled category.
+/// A category's item table as code outside this module holds it: compared and handed back to a
+/// view ([`view::LocaleView::new`]'s `reuse`), never read (its items are read through a [`Key`]).
 #[derive(Clone, Copy, Debug)]
-pub enum Tab {
+pub struct ItemTable(Tab);
+
+impl ItemTable {
+    /// Whether both are the very same table.
+    pub fn same(self, o: ItemTable) -> bool {
+        self.0.same(o.0)
+    }
+}
+
+/// One category's item table: the built-in locales' pointer-free records (no dynamic relocations,
+/// LOCALE-ITEMS-RELOC), or `Item`s built from a compiled category. Private to this module:
+/// outside it a table is an [`ItemTable`].
+#[derive(Clone, Copy, Debug)]
+enum Tab {
     /// The generated records of "C" / "C.UTF-8".
     Packed(&'static [builtin_items::R]),
     /// Decoded items.
@@ -42,11 +58,11 @@ pub enum Tab {
 
 impl Tab {
     /// No items.
-    pub const EMPTY: Tab = Tab::Items(&[]);
+    const EMPTY: Tab = Tab::Items(&[]);
 
     /// Item `i`, `None` past the end.
     #[inline]
-    pub fn get(self, i: usize) -> Option<Item> {
+    fn get(self, i: usize) -> Option<Item> {
         match self {
             Tab::Items(t) => t.get(i).copied(),
             Tab::Packed(t) => t.get(i).map(|r| r.item()),
@@ -55,20 +71,15 @@ impl Tab {
 
     /// The number of items.
     #[inline]
-    pub fn len(self) -> usize {
+    fn len(self) -> usize {
         match self {
             Tab::Items(t) => t.len(),
             Tab::Packed(t) => t.len(),
         }
     }
 
-    /// Whether the table has no items.
-    pub fn is_empty(self) -> bool {
-        self.len() == 0
-    }
-
     /// Whether both are the very same table.
-    pub fn same(self, o: Tab) -> bool {
+    fn same(self, o: Tab) -> bool {
         match (self, o) {
             (Tab::Items(a), Tab::Items(b)) => core::ptr::eq(a, b),
             (Tab::Packed(a), Tab::Packed(b)) => core::ptr::eq(a, b),
@@ -124,39 +135,43 @@ pub struct Locale {
     /// The `LC_CTYPE` codeset's charmap, when it is not a built-in encoding (D-6.8).
     charmap: Option<&'static crate::charmap::Charmap>,
     /// Decoded once when the locale is built (LV-1), so the hot paths read fields: the
-    /// `LC_CTYPE` encoding (with its charmap attached), `MB_CUR_MAX`, and the `LC_NUMERIC`
-    /// radix, thousands separator and grouping (NUL stripped).
+    /// `LC_CTYPE` encoding (with its charmap attached) and `MB_CUR_MAX`.
     encoding: crate::text::Encoding,
     mb_cur_max: u8,
-    radix_str: &'static [u8],
-    thousands: &'static [u8],
-    grouping: &'static [u8],
+    /// `LC_NUMERIC`'s radix, thousands separator and grouping (NUL stripped), decoded when the
+    /// category is set (LV-1); the other derived facts are in `tables` ([`facts`]).
+    numeric: facts::Numeric,
     /// The item tables of this locale's categories (LV-3, D-7.13): set for the built-in locales
     /// and when the locale is interned ([`view::LocaleView::new`]); until then `None` and the
     /// reads parse the category files per call.
     tables: Option<&'static Tables>,
 }
 
-/// The item tables of a locale's twelve categories, by [`Cat::index`].
+/// A locale's item tables and the facts derived from them.
 #[derive(Debug)]
-pub struct Tables(pub(crate) [Tab; 12]);
+pub struct Tables {
+    /// The item tables, by [`Cat::index`].
+    cats: [Tab; 12],
+    /// The facts derived from them.
+    facts: facts::At,
+}
 
 /// The built-in `"C"` locale's item tables.
-pub(crate) const C_CATS: [Tab; 12] = [
+const C_CATS: [Tab; 12] = [
     Tab::Packed(&builtin_items::C_0), Tab::Packed(&builtin_items::C_1), Tab::Packed(&builtin_items::C_2), Tab::Packed(&builtin_items::C_3),
     Tab::Packed(&builtin_items::C_4), Tab::Packed(&builtin_items::C_5), Tab::Packed(&builtin_items::C_7), Tab::Packed(&builtin_items::C_8),
     Tab::Packed(&builtin_items::C_9), Tab::Packed(&builtin_items::C_10), Tab::Packed(&builtin_items::C_11), Tab::Packed(&builtin_items::C_12),
 ];
 
 /// The built-in `"C.UTF-8"` locale's item tables.
-pub(crate) const C_UTF8_CATS: [Tab; 12] = [
+const C_UTF8_CATS: [Tab; 12] = [
     Tab::Packed(&builtin_items::C_UTF8_0), Tab::Packed(&builtin_items::C_UTF8_1), Tab::Packed(&builtin_items::C_UTF8_2), Tab::Packed(&builtin_items::C_UTF8_3),
     Tab::Packed(&builtin_items::C_UTF8_4), Tab::Packed(&builtin_items::C_UTF8_5), Tab::Packed(&builtin_items::C_UTF8_7), Tab::Packed(&builtin_items::C_UTF8_8),
     Tab::Packed(&builtin_items::C_UTF8_9), Tab::Packed(&builtin_items::C_UTF8_10), Tab::Packed(&builtin_items::C_UTF8_11), Tab::Packed(&builtin_items::C_UTF8_12),
 ];
 
-static C_SET: Tables = Tables(C_CATS);
-static C_UTF8_SET: Tables = Tables(C_UTF8_CATS);
+static C_SET: Tables = Tables { cats: C_CATS, facts: facts::At::known(facts::Facts::C) };
+static C_UTF8_SET: Tables = Tables { cats: C_UTF8_CATS, facts: facts::At::known(facts::Facts::C_UTF8) };
 
 /// The index of the first NUL in `b` (`b.len()` if none): eight bytes at a time, as the names
 /// of `strftime` are a handful of bytes each (LV-4). The lowest flagged byte of the word test is
@@ -188,11 +203,11 @@ impl Eq for Locale {}
 
 impl Locale {
     /// The `"C"` (and `"POSIX"`) locale.
-    pub const C: Locale = Locale { names: [C_NAME; 12], data: [Data::C; 12], ctype: Ctype::C, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Ascii, mb_cur_max: 1, radix_str: b".", thousands: b"", grouping: b"", tables: Some(&C_SET) };
+    pub const C: Locale = Locale { names: [C_NAME; 12], data: [Data::C; 12], ctype: Ctype::C, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Ascii, mb_cur_max: 1, numeric: facts::C_NUMERIC, tables: Some(&C_SET) };
 
     /// The built-in `"C.UTF-8"` locale, named as given (`C.UTF-8` or `C.utf8`).
     pub const fn c_utf8(name: &'static [u8]) -> Locale {
-        Locale { names: [name; 12], data: [Data::CUtf8; 12], ctype: Ctype::CUtf8, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Utf8, mb_cur_max: 6, radix_str: b".", thousands: b"", grouping: b"", tables: Some(&C_UTF8_SET) }
+        Locale { names: [name; 12], data: [Data::CUtf8; 12], ctype: Ctype::CUtf8, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Utf8, mb_cur_max: 6, numeric: facts::C_NUMERIC, tables: Some(&C_UTF8_SET) }
     }
 
     /// The name of category `cat`.
@@ -239,11 +254,7 @@ impl Locale {
                 l.encoding = crate::text::Encoding::derive(&l);
                 l.mb_cur_max = u8::try_from(l.slow_mb_cur_max()).unwrap_or(u8::MAX);
             }
-            Cat::Numeric => {
-                l.radix_str = l.string(Cat::Numeric, 0);
-                l.thousands = l.string(Cat::Numeric, 1);
-                l.grouping = l.string(Cat::Numeric, 2);
-            }
+            Cat::Numeric => l.numeric = facts::Numeric::of(&l),
             _ => {}
         }
         Some(l)
@@ -273,7 +284,7 @@ impl Locale {
 
     /// The `LC_NUMERIC` grouping (`GROUPING`), decoded when the locale was built.
     pub fn grouping(&self) -> &'static [u8] {
-        self.grouping
+        self.numeric.grouping
     }
 
     /// Whether the `LC_CTYPE` codeset needs a charmap (it is not UTF-8, ASCII or ISO-8859-1).
@@ -291,9 +302,11 @@ impl Locale {
 
     /// `nl_langinfo` item `index` of category `cat` (D-7.10); an unknown item is `""`. Reads the
     /// category's item table when it has one (LV-3), else [`Locale::item_parsed`].
+    /// Private to the locale module: a fact a hot path needs is a [`facts`] field; other code
+    /// reads an item through a [`Key`] ([`Locale::langinfo`]).
     #[inline]
-    pub fn item(&self, cat: Cat, index: usize) -> Item {
-        match self.table(cat) {
+    fn item(&self, cat: Cat, index: usize) -> Item {
+        match self.tab(cat) {
             Some(t) => t.get(index).unwrap_or(Item::Bytes(b"\0")),
             None => self.item_parsed(cat, index),
         }
@@ -301,13 +314,18 @@ impl Locale {
 
     /// The category's item table, if the locale has them (built-in, or after [`view::LocaleView::new`]).
     #[inline]
-    pub fn table(&self, cat: Cat) -> Option<Tab> {
-        self.tables?.0.get(cat.index()).copied()
+    fn tab(&self, cat: Cat) -> Option<Tab> {
+        self.tables?.cats.get(cat.index()).copied()
+    }
+
+    /// [`Locale::tab`] as code outside this module holds it: to compare, or to hand back to a view.
+    pub fn table(&self, cat: Cat) -> Option<ItemTable> {
+        self.tab(cat).map(ItemTable)
     }
 
     /// [`Locale::item`] read from the category itself, per call: what the item tables are
     /// built from, and the oracle that tests them.
-    pub fn item_parsed(&self, cat: Cat, index: usize) -> Item {
+    fn item_parsed(&self, cat: Cat, index: usize) -> Item {
         let empty = Item::Bytes(b"\0");
         match self.data(cat) {
             Data::C => builtin_items::items(false, cat.number()).get(index).unwrap_or(empty),
@@ -319,7 +337,7 @@ impl Locale {
     }
 
     /// A string item without its terminator (empty for words and unknown items).
-    pub fn string(&self, cat: Cat, index: usize) -> &'static [u8] {
+    fn string(&self, cat: Cat, index: usize) -> &'static [u8] {
         match self.item(cat, index) {
             Item::Bytes(b) => b.get(..nul_at(b)).unwrap_or(&[]),
             Item::Word(_) => &[],
@@ -331,19 +349,94 @@ impl Locale {
         self.string(Cat::Ctype, 14)
     }
 
+    /// The item `key` names, as the C interfaces return it (`nl_langinfo`, `localeconv`,
+    /// `rpmatch`'s expressions) and the category views read it (`LC_TIME`, `LC_MONETARY`); a key
+    /// that names no category is empty bytes. Not for a derivation: `cargo xtask static`'s
+    /// `memo-sites` check allows its calls only in the files listed there.
+    #[inline]
+    pub fn langinfo(&self, key: Key) -> Item {
+        match key.cat() {
+            Some(cat) => self.item(cat, key.index()),
+            None => Item::Bytes(&[]),
+        }
+    }
+
+    /// [`Locale::langinfo`] of a string item, without its terminator (empty for a word).
+    #[inline]
+    pub fn langinfo_string(&self, key: Key) -> &'static [u8] {
+        match key.cat() {
+            Some(cat) => self.string(cat, key.index()),
+            None => &[],
+        }
+    }
+
+    /// [`Locale::langinfo`] of an `LC_TIME` key (the strftime/strptime view): the category is the
+    /// key's type, so the read has no category check.
+    #[inline]
+    pub fn langinfo_in(&self, key: TimeKey) -> Item {
+        self.item(Cat::Time, key.index())
+    }
+
+    /// [`Locale::langinfo_in`] of a string item, without its terminator (empty for a word).
+    #[inline]
+    pub fn langinfo_string_in(&self, key: TimeKey) -> &'static [u8] {
+        self.string(Cat::Time, key.index())
+    }
+
+    /// `LC_CTYPE`'s output digit `d` (`outdigit0`..`outdigit9`, the `I` flag of `printf`), empty
+    /// when the locale has none.
+    pub fn outdigit(&self, d: u8) -> &'static [u8] {
+        self.string(Cat::Ctype, 41 + usize::from(d.min(9)))
+    }
+
     /// The radix character (`RADIXCHAR`, `LC_NUMERIC`), as a string.
     pub fn decimal_point(&self) -> &'static [u8] {
-        self.radix_str
+        self.numeric.radix
+    }
+
+    /// The facts derived from this locale's items: kept with its item tables (interned and
+    /// built-in locales; filled at the first read), derived here when it has none yet.
+    #[inline]
+    fn facts(&self) -> facts::Facts {
+        match self.tables {
+            Some(t) => t.facts.get(self),
+            None => facts::Facts::derive(self),
+        }
+    }
+
+    /// The wide radix character (`_NL_NUMERIC_DECIMAL_POINT_WC`), for the `wcstod` family.
+    pub fn wradix(&self) -> i32 {
+        self.facts().wradix.map_or(0x2E, |w| i32::try_from(w).unwrap_or(0x2E))
+    }
+
+    /// The wide thousands separator (`_NL_NUMERIC_THOUSANDS_SEP_WC`), `None` when there is none.
+    pub fn wthousands(&self) -> Option<i32> {
+        match self.facts().wthousands {
+            0 => None,
+            w => Some(i32::try_from(w).unwrap_or(0)),
+        }
+    }
+
+    /// The wide radix and thousands-separator words as stored (0 where the item is not a word),
+    /// for `scanf`'s wide input.
+    pub fn wide_numeric_words(&self) -> (u32, u32) {
+        let f = self.facts();
+        (f.wradix.unwrap_or(0), f.wthousands)
+    }
+
+    /// `LC_TIME`'s derived facts (the strings' encoding, eras, alternative digits).
+    pub fn time_facts(&self) -> facts::TimeFacts {
+        self.facts().time
     }
 
     /// The radix character's first byte (the common single-byte case).
     pub fn radix(&self) -> u8 {
-        self.radix_str.first().copied().unwrap_or(b'.')
+        self.numeric.radix.first().copied().unwrap_or(b'.')
     }
 
     /// The thousands separator (`THOUSEP`).
     pub fn thousands_sep(&self) -> &'static [u8] {
-        self.thousands
+        self.numeric.thousands
     }
 
     /// The largest number of bytes one character takes in this locale's multibyte encoding
@@ -418,7 +511,8 @@ impl Locale {
     ///
     /// By code point the texts are read only up to the first difference (slice order: a proper
     /// prefix first; TEXT-CURSOR); collation rules weigh the whole texts, so they are read to
-    /// their ends first.
+    /// their ends first. Inline, so the code-point compare runs in the caller's frame.
+    #[inline]
     pub fn compare_wide(&self, a: &mut impl Held<Unit = i32>, b: &mut impl Held<Unit = i32>) -> core::cmp::Ordering {
         match &self.collation {
             Collation::CodePoint => source::compare(a, b, source::End::First, |u| u),
@@ -882,7 +976,7 @@ mod tests {
             assert!(mismatches.is_empty(), "{mismatches:#?}");
             let mut unrecorded = std::collections::BTreeMap::new();
             for cat in Cat::ALL {
-                assert_eq!(l.table(cat).unwrap().len(), LENS[cat.index()], "{what}: {cat:?} length");
+                assert_eq!(l.tab(cat).unwrap().len(), LENS[cat.index()], "{what}: {cat:?} length");
                 // Past the table: the empty string.
                 for i in LENS[cat.index()]..LENS[cat.index()] + 4 {
                     assert_eq!(l.item(cat, i), Item::Bytes(b"\0"), "{what}: {cat:?} past the end");
@@ -896,6 +990,28 @@ mod tests {
             // The 37 items the spec does not record (glibc's own class and collation tables):
             // no data, the empty slice (not the NUL string).
             assert_eq!(format!("{unrecorded:?}"), r#"{"Bytes([])": 37}"#, "{what}: unrecorded");
+        }
+    }
+
+    /// no spec clause (D-7.26: an `LC_TIME` key's read takes the category from the key's type):
+    /// every named `LC_TIME` key reads, without a category check, the item its `nl_item` names.
+    #[test]
+    fn time_keys_read_their_items() {
+        // The `nl_item` numbers are the ABI's (spec/abi/langinfo.tsv: `D_T_FMT` is 2/40).
+        assert_eq!(Key::from(key::D_T_FMT), Key::nl_item(0x2_0028));
+        assert_eq!(Key::from(key::ABALTMON[11]), Key::nl_item(0x2_0092));
+        let arrays = key::ABDAY.iter().chain(&key::DAY).chain(&key::ABMON).chain(&key::MON).chain(&key::ALTMON).chain(&key::ABALTMON);
+        let scalars = [key::AM_STR, key::PM_STR, key::D_T_FMT, key::D_FMT, key::T_FMT, key::T_FMT_AMPM, key::ERA, key::ERA_D_FMT];
+        let scalars = scalars.into_iter().chain([key::ALT_DIGITS, key::ERA_D_T_FMT, key::ERA_T_FMT, key::ERA_NUM_ENTRIES, key::TIME_CODESET]);
+        for l in [Locale::C, Locale::c_utf8(b"C.UTF-8")] {
+            let mut nonempty = 0;
+            for k in arrays.clone().copied().chain(scalars.clone()) {
+                assert_eq!(l.langinfo_in(k), l.langinfo(k.into()), "{k:?}");
+                assert_eq!(l.langinfo_string_in(k), l.langinfo_string(k.into()), "{k:?}");
+                nonempty += usize::from(!l.langinfo_string_in(k).is_empty());
+            }
+            // Not vacuous: the names and formats are there (eras, alt digits and T_FMT_AMPM may be empty).
+            assert!(nonempty >= 7 + 7 + 12 * 4 + 2 + 3, "{nonempty}");
         }
     }
 
@@ -925,15 +1041,16 @@ mod tests {
                 shared += 1;
                 let number = u32::try_from(cat.number()).unwrap();
                 // The name item's index has no entry (`nl_langinfo` relies on it to take its slow path).
-                assert!(v.entry(number, 0xffff).is_none() && t.len() < 0xffff, "{what}: {cat:?} name item");
-                for i in 0..t.len() + 6 {
+                assert!(v.entry(Key::of(number, 0xffff)).is_none() && t.0.len() < 0xffff, "{what}: {cat:?} name item");
+                for i in 0..t.0.len() + 6 {
+                    let index = u32::try_from(i).unwrap();
                     // The hot lookup (`nl_langinfo`): the same entry; none past the table.
-                    match (v.entry(number, i), t.get(i)) {
+                    match (v.entry(Key::of(number, index)), t.0.get(i)) {
                         (Some(e), Some(w)) => assert_eq!(e, w, "{what}: {cat:?} entry {i} by number"),
                         (None, None) => {}
                         (e, w) => panic!("{what}: {cat:?} entry {i}: {e:?} vs {w:?}"),
                     }
-                    assert!([6u32, 13, 0x7fff, 0xffff].iter().all(|&n| v.entry(n, i).is_none()), "{what}: bad category numbers (entry)");
+                    assert!([6u32, 13, 0x7fff, 0xffff].iter().all(|&n| v.entry(Key::of(n, index)).is_none()), "{what}: bad category numbers (entry)");
                     let want = l.item_parsed(cat, i);
                     assert_eq!(vl.item(cat, i), want, "{what}: {cat:?} item {i}");
                     assert_eq!(vl.string(cat, i), l.string(cat, i), "{what}: {cat:?} string {i}");

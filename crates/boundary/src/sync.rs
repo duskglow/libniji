@@ -3,6 +3,7 @@
 //! C layer's window, D-22.11), the attribute objects, `pthread_once` with its reset on
 //! cancellation, priority protection, the C11 forms, and named semaphores.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::{Relaxed, Release}};
 
 use niji_abi::ctypes::c_int;
@@ -16,6 +17,7 @@ use niji_kernel::uapi::{
 };
 use niji_rt::futex::{Clock, Scope};
 use niji_rt::pthread_sync::{self as ps, mattr, Barrier, Cond, Ctx, FastUnlock, LockWait, Mutex, RwLock, Sem};
+use niji_rt::thread::mode::Live;
 
 use crate::sys::CSys;
 use crate::{cancel, ffi, raw, tb, thread};
@@ -40,10 +42,6 @@ impl Ctx for ThreadCtx {
     #[inline]
     fn fast_tid(&self) -> Option<u32> {
         thread::fast_tid()
-    }
-    #[inline]
-    fn alone(&self) -> bool {
-        thread::lock_alone()
     }
     fn robust(&self) -> Option<&[AtomicUsize; 3]> {
         thread::desc().ok().map(|d| &d.robust)
@@ -198,7 +196,7 @@ pub fn mutex_lock_block(m: MutexParts<'_>) -> KResult<()> {
     // spills nothing to the stack: every store ahead of the LOCK-prefixed instruction must drain
     // before it completes, and the spilled parts cost more cycles than the instructions showed.
     let (w, l, e) = m?;
-    if Mutex::new(w, l, e).lock_fast(&ThreadCtx) {
+    if Mutex::new(w, l, e).lock_fast(&ThreadCtx, Live) {
         return Ok(());
     }
     mutex_lock_slow(w, l, e, false)
@@ -217,7 +215,7 @@ fn mutex_lock_slow(w: &[AtomicU32], l: &[AtomicUsize], e: usize, try_only: bool)
 #[inline]
 pub fn mutex_trylock(m: MutexParts<'_>) -> KResult<()> {
     let (w, l, e) = m?;
-    if Mutex::new(w, l, e).lock_fast(&ThreadCtx) {
+    if Mutex::new(w, l, e).lock_fast(&ThreadCtx, Live) {
         return Ok(());
     }
     mutex_lock_slow(w, l, e, true)
@@ -247,7 +245,7 @@ pub fn mutex_unlock(m: MutexParts<'_>) -> KResult<()> {
     // export has one call site and LLVM keeps its frame (a push, one more store for the `xchg`
     // to drain) off the uncontended release.
     let (w, l, e) = m?;
-    let r = Mutex::new(w, l, e).unlock_fast_deferred(&ThreadCtx);
+    let r = Mutex::new(w, l, e).unlock_fast_deferred(&ThreadCtx, Live);
     if r == FastUnlock::Done {
         return Ok(());
     }
@@ -492,13 +490,13 @@ fn old_word(c: KResult<&[AtomicUsize]>) -> KResult<&AtomicUsize> {
 #[derive(Clone, Copy)]
 struct OldHeap {
     /// A zeroed block of the given bytes, or `ENOMEM`.
-    alloc: fn(usize) -> KResult<usize>,
+    alloc: fn(Alloc<'_>, usize) -> KResult<usize>,
     /// Gives a block back.
     free: fn(usize),
 }
 
 const OLD_HEAP: OldHeap = OldHeap {
-    alloc: |n| crate::heap::c_calloc(1, n),
+    alloc: |al, n| crate::heap::c_calloc(al, 1, n),
     free: |p| {
         let _ = crate::heap::c_free(p);
     },
@@ -508,13 +506,13 @@ const OLD_HEAP: OldHeap = OldHeap {
 /// compare-exchange; the loser frees its block). Allocation failure returns `ENOMEM` with the
 /// word still zero, as glibc's old entries (probe: `rc=12 ... word zero`); nothing half-built
 /// is ever published, because the block is complete (zeroed) before the compare-exchange.
-fn old_block(word: &AtomicUsize, h: OldHeap) -> KResult<usize> {
+fn old_block(al: Alloc<'_>, word: &AtomicUsize, h: OldHeap) -> KResult<usize> {
     use core::sync::atomic::Ordering::{AcqRel, Acquire};
     let p = word.load(Acquire);
     if p != 0 {
         return Ok(p);
     }
-    let fresh = (h.alloc)((OLD_WORDS + 1) * 4)?;
+    let fresh = (h.alloc)(al, (OLD_WORDS + 1) * 4)?;
     match word.compare_exchange(0, fresh, AcqRel, Acquire) {
         Ok(_) => Ok(fresh),
         Err(won) => {
@@ -558,11 +556,11 @@ pub fn old_cond_destroy(c: KResult<&[AtomicUsize]>) -> KResult<()> {
 
 /// `pthread_cond_wait@GLIBC_2.2.5`/`timedwait@GLIBC_2.2.5` (cancellation points; CLOCK_REALTIME).
 /// A failed first-use allocation returns `ENOMEM` before the mutex is touched.
-pub fn old_cond_wait(c: KResult<&[AtomicUsize]>, m: MutexParts<'_>, at: Option<&Timespec>, timed: bool) -> KResult<()> {
+pub fn old_cond_wait(al: Alloc<'_>, c: KResult<&[AtomicUsize]>, m: MutexParts<'_>, at: Option<&Timespec>, timed: bool) -> KResult<()> {
     let word = old_word(c)?;
     let m = mutex_of(m)?;
     let at = if timed { Some(at.ok_or(Errno::EINVAL)?) } else { None };
-    let p = old_block(word, OLD_HEAP)?;
+    let p = old_block(al, word, OLD_HEAP)?;
     let (refs, cv) = old_view(p)?;
     refs.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
     let r = Cond::new(cv).wait(&ThreadCtx, &m, at.map(|t| (Clock::Realtime, t)));
@@ -572,12 +570,12 @@ pub fn old_cond_wait(c: KResult<&[AtomicUsize]>, m: MutexParts<'_>, at: Option<&
 }
 
 /// `pthread_cond_signal@GLIBC_2.2.5` (`all`: `broadcast@GLIBC_2.2.5`).
-pub fn old_cond_signal(c: KResult<&[AtomicUsize]>, all: bool) -> KResult<()> {
-    old_signal(old_word(c)?, all, OLD_HEAP)
+pub fn old_cond_signal(al: Alloc<'_>, c: KResult<&[AtomicUsize]>, all: bool) -> KResult<()> {
+    old_signal(al, old_word(c)?, all, OLD_HEAP)
 }
 
-fn old_signal(word: &AtomicUsize, all: bool, h: OldHeap) -> KResult<()> {
-    let k = Cond::new(old_view(old_block(word, h)?)?.1);
+fn old_signal(al: Alloc<'_>, word: &AtomicUsize, all: bool, h: OldHeap) -> KResult<()> {
+    let k = Cond::new(old_view(old_block(al, word, h)?)?.1);
     if all { k.broadcast(&ThreadCtx) } else { k.signal(&ThreadCtx) }
     Ok(())
 }
@@ -869,7 +867,7 @@ const NAMED_FIRST: usize = 16;
 /// Header words of a chunk: the next (older) chunk's address (0: none), its entry count.
 const CHUNK_HEAD: usize = 2;
 /// Serialises every use of the table (lookups included: nothing reads it without the lock).
-static NAMED_LOCK: niji_rt::sync::RawMutex = niji_rt::sync::RawMutex::new();
+pub(crate) static NAMED_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::NAMED_SEM }> = niji_rt::sync::GroupMutex::new();
 static NAMED: [AtomicUsize; ENTRY * NAMED_FIRST] = [const { AtomicUsize::new(0) }; ENTRY * NAMED_FIRST];
 /// The newest chunk (0: none yet). A chunk is made only when every entry is in use, with twice the
 /// entries of the one before it (the static area counts as the first), from fallible allocation;
@@ -1097,7 +1095,7 @@ mod old_cond_tests {
     use super::*;
     use core::sync::atomic::AtomicIsize;
 
-    fn failing(_: usize) -> KResult<usize> {
+    fn failing(_: Alloc<'_>, _: usize) -> KResult<usize> {
         Err(Errno::ENOMEM)
     }
     fn no_free(_: usize) {
@@ -1109,20 +1107,20 @@ mod old_cond_tests {
     static LIVE_CYCLE: AtomicIsize = AtomicIsize::new(0);
     static LIVE_WAITER: AtomicIsize = AtomicIsize::new(0);
     const CYCLE: OldHeap = OldHeap {
-        alloc: |n| (OLD_HEAP.alloc)(n).inspect(|_| { LIVE_CYCLE.fetch_add(1, Relaxed); }),
+        alloc: |al, n| (OLD_HEAP.alloc)(al, n).inspect(|_| { LIVE_CYCLE.fetch_add(1, Relaxed); }),
         free: |p| { LIVE_CYCLE.fetch_sub(1, Relaxed); (OLD_HEAP.free)(p) },
     };
     const WAITER: OldHeap = OldHeap {
-        alloc: |n| (OLD_HEAP.alloc)(n).inspect(|_| { LIVE_WAITER.fetch_add(1, Relaxed); }),
+        alloc: |al, n| (OLD_HEAP.alloc)(al, n).inspect(|_| { LIVE_WAITER.fetch_add(1, Relaxed); }),
         free: |p| { LIVE_WAITER.fetch_sub(1, Relaxed); (OLD_HEAP.free)(p) },
     };
 
     #[test]
     fn old_cond_enomem_leaves_word_zero() {
         let w = AtomicUsize::new(0);
-        assert_eq!(old_block(&w, FAILING), Err(Errno::ENOMEM));
-        assert_eq!(old_signal(&w, false, FAILING), Err(Errno::ENOMEM), "signal");
-        assert_eq!(old_signal(&w, true, FAILING), Err(Errno::ENOMEM), "broadcast");
+        assert_eq!(old_block(crate::heap::test_grant(), &w, FAILING), Err(Errno::ENOMEM));
+        assert_eq!(old_signal(crate::heap::test_grant(), &w, false, FAILING), Err(Errno::ENOMEM), "signal");
+        assert_eq!(old_signal(crate::heap::test_grant(), &w, true, FAILING), Err(Errno::ENOMEM), "broadcast");
         assert_eq!(w.load(Relaxed), 0, "no half-built block is published");
         assert_eq!(old_destroy(&w, FAILING), Ok(()), "destroy of the never-installed object");
     }
@@ -1131,7 +1129,7 @@ mod old_cond_tests {
     fn old_cond_destroy_frees_every_block() {
         let w = AtomicUsize::new(0);
         for _ in 0..1000 {
-            old_signal(&w, false, CYCLE).unwrap();
+            old_signal(crate::heap::test_grant(), &w, false, CYCLE).unwrap();
             assert_ne!(w.load(Relaxed), 0);
             old_destroy(&w, CYCLE).unwrap();
             assert_eq!(w.load(Relaxed), 0);
@@ -1142,7 +1140,7 @@ mod old_cond_tests {
     #[test]
     fn old_cond_waiter_inside_keeps_the_block() {
         let w = AtomicUsize::new(0);
-        let p = old_block(&w, WAITER).unwrap();
+        let p = old_block(crate::heap::test_grant(), &w, WAITER).unwrap();
         let (refs, _) = old_view(p).unwrap();
         refs.fetch_add(2, core::sync::atomic::Ordering::AcqRel); // two waiters inside
         old_destroy(&w, WAITER).unwrap();

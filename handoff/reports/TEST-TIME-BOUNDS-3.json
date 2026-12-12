@@ -1,0 +1,14 @@
+{
+  "task": "TEST-TIME-BOUNDS-3",
+  "result": "Merged origin/next twice (first merge: gate 14394 passed 0 failed, plants 10/10 caught; second merge: main.rs only, gate and plants rerun) into the TEST-TIME-BOUNDS branch: next's per-CPU-share plants clock charge kept unchanged, reading CPU waits through the shared spectest::elapsed; both new static checks kept",
+  "branch": "task/test-time-bounds-3",
+  "head": "378bfc372",
+  "jobs": [{"host": "keke", "label": "test-time-bounds-3-gate2"}, {"host": "keke", "label": "test-time-bounds-3-plants2"}],
+  "rulings": [],
+  "informational": [
+    "jobrun refused labels TEST-TIME-BOUNDS-3-gate / TEST-TIME-BOUNDS-3-plants (upper case); relaunched as the lower-case labels it names. The brief's example label form `<story-id>-gate` produces the refused form for an upper-case id.",
+    "A multi-threaded spectest::elapsed span would need the clock's poll/charge moved into spectest plus a first-sample baseline (the clock carries a thread's whole booked delay from its first sample)."
+  ],
+  "refused": ["jobrun TEST-TIME-BOUNDS-3-gate gate -- ... (label must start with the story id in lower case)", "jobrun TEST-TIME-BOUNDS-3-plants plants -- ... (same)"],
+  "impact": [{"kind": "unblock", "what": "CI merge conflict with next (xtask/src/main.rs, xtask/src/plants/clock.rs) resolved", "before": null, "after": null, "unit": null, "measured": true}]
+}

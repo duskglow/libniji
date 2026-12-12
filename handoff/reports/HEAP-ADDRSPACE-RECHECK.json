@@ -1,0 +1,20 @@
+{
+  "task": "HEAP-ADDRSPACE-RECHECK",
+  "model": "opus",
+  "result": "INCOMPLETE: #21 probe re-run on next (dyn+static, glibc 2.41 beside it) and every gap accounted mapping by mapping; heap levels are unchanged since HEAP-ADDRESS-SPACE (malloc1 +4420, alloc +28996, refill +39236, realloc +41288 KiB over start vs glibc 132/27984/29568/28052); outgrown-realloc part fixed; start gap is image size, not heap; refill gap (+10240 KiB) is exactly the missing cross-class spill (ruling #7493); the spill prototype + measurement is the remaining work (est. 60-90 calls)",
+  "branch": "task/heap-addrspace-recheck",
+  "head": null,
+  "jobs": [{"host": "mei", "label": "heap-addrspace-recheck-so"}],
+  "rulings": [
+    {"item": "Step 4 asks for a VmSize bound relative to live payload; at 'free everything' and 'realloc' live payload is ~2 MiB while both libcs keep ~28-30 MiB by design, so a payload ratio is either below glibc's own level or looser than the KiB bounds `AS_STEPS` already pins", "recommendation": "keep the existing per-step test (the_heap_keeps_address_space_near_its_use, which is the issue's program) and tighten its refill/realloc bounds to the spill's measured level"},
+    {"item": "#21's start-of-main row: 9408 vs 4052 KiB (dynamic), 8648 vs 2604 (static) is code/image size (libc.so.6 maps 5740 vs 1948 KiB, static binary 6036 vs 656), not the allocator", "recommendation": "answer #21's start row from this table and cut a separate image-size story if it is to close"}
+  ],
+  "informational": [
+    "mei ci_hold kept the first build queued 53 min (07:34Z-08:27Z) with idle cores; coordinator lifted it (flag #10776)",
+    "RSS is not comparable on this probe: the probe never writes its blocks and libniji's metadata is out of band, so libniji's RSS is 3-5 MiB where glibc's is 31 MiB; RSS no worse at every step"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "measurement and accounting only; no product change in leg 1", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

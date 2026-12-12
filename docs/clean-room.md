@@ -71,7 +71,7 @@ done in one session on 2026-09-30 (section 4).
 * **Differential tests** (`crates/*/tests/*_products.rs`, 36 in `crates/core/tests` alone). The
   same probe program is built against the host glibc and statically against libniji; the outputs
   must match line by line, except for listed, deliberate differences. See
-  [`getopt_products.rs`](../crates/core/tests/getopt_products.rs) for a typical one.
+  [`getopt_products.rs`](../crates/products/tests/text/getopt_products.rs) for a typical one.
 * **The probe service** ([`tools/probe/`](../tools/probe/), described in
   [`tools/probe/README.md`](../tools/probe/README.md)). It compiles a probe once, runs it against glibc and
   against libniji and reports SAME or DIFFERENT. glibc is only executed; no source, symbols or

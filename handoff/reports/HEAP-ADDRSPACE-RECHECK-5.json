@@ -1,0 +1,27 @@
+{
+  "task": "HEAP-ADDRSPACE-RECHECK-5",
+  "result": "merged next; D-3.34 and docs narrowed to the spill's real reach (known limit recorded); one spilled malloc 655 vs 71 instr (9.2x; glibc 460); cbench_malloc and start-up rows +0 (printf -6); #21 refill 31044 / realloc 33096 KiB on Zen 1",
+  "branch": "task/heap-addrspace-recheck-5",
+  "head": "7163d29d1",
+  "jobs": [
+    {"host": "keke", "label": "heap-addrspace-recheck-5-gate2"},
+    {"host": "keke", "label": "heap-addrspace-recheck-5-plants3"},
+    {"host": "keke", "label": "heap-addrspace-recheck-5-counts2"},
+    {"host": "keke", "label": "heap-addrspace-recheck-5-base1"}
+  ],
+  "rulings": [
+    {"item": "one spilled malloc costs 655 user instructions vs 71 on a fast path (9.2x; the closed decision's figure was ~7x) and 460 for glibc on the same program; the owner's land rule does not include it", "recommendation": "land; take the cost into the follow-up that keeps spill reuse by what the lists hold"}
+  ],
+  "informational": [
+    "lab_copy.sh failed three times with 'sha256 mismatch on arrival at keke' when copying a local ~/work/<story>/ directory holding .sh files (a directory with one .c file copied fine); jobs were started with inline commands instead",
+    "plants2's baseline (NIJI_FULL_PROFILE=1 cargo xtask so) passed --timeout 600 on keke at load ~44; 1800 s used for plants3"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "faults", "what": "#21 refill VmSize over start (Zen 1), vs no spill 39236", "before": 39236, "after": 31044, "unit": "KiB", "measured": false},
+    {"kind": "faults", "what": "#21 realloc VmSize over start (Zen 1), vs no spill 41288", "before": 41288, "after": 33096, "unit": "KiB", "measured": false},
+    {"kind": "perf", "what": "startup_instr_printf", "before": 60278, "after": 60272, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "one spilled malloc (class 1792 into 2048) vs the same malloc on its own slab", "before": 71.06, "after": 655.06, "unit": "instr", "measured": true},
+    {"kind": "correctness", "what": "D-3.34 and doc comments state the spill's reach as the code keeps it, with the known limit", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

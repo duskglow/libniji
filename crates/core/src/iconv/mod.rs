@@ -244,7 +244,13 @@ const fn name_bytes() -> [u8; NAME_BYTES_LEN] {
     t
 }
 
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions, clippy::cast_possible_truncation)]
+#[allow(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "a const fn: an index or overflow error fails the build, not a run"
+)]
 const fn name_rows() -> [(u16, u8, Codec); NAMES.len() + LATIN1_MORE.len()] {
     let mut t = [(0u16, 0u8, Codec::Latin1); NAMES.len() + LATIN1_MORE.len()];
     let (mut i, mut at) = (0, 0usize);

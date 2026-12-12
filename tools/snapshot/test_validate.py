@@ -236,6 +236,30 @@ class NoDataIsNotAPass(Tmp):
                 self.assertEqual(s["status"], want, f"{sid}: {s['why']}")
 
 
+class PlantsCountsTheTotalCaught(Tmp):
+    """RELEASE-SNAPSHOT-1212B (snapshot 2026-12-12.2): xtask plants' summary gained "0 CAUGHT (timeout)" after the
+    total (d0f48d3d8), and the step's caught pattern took that last match, so 6 of 6 caught judged caught=0 and
+    failed. The total is the number before "CAUGHT,", in the old summary and the new. no spec clause (tooling)."""
+
+    OLD = "plants: 6 plants: 6 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT\n"
+    NEW = ("plants: snap-swap-not-done: CAUGHT\n"
+           "plants: 6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, "
+           "0 WARN-SKIP, 0 BUILD-TIMEOUT\n")
+
+    def judge_plants(self, name, text):
+        cur = v.load_evidence(self.evidence(name, {"plants": text}))
+        return v.judge({"plants": v.load_steps()["plants"]}, cur, None, [])[0][0]
+
+    def test_both_summary_forms_count_the_total(self):
+        for name, text in (("old", self.OLD), ("new", self.NEW)):
+            s = self.judge_plants(name, text)
+            self.assertEqual(s["status"], "pass", f"{name}: {s['why']}")
+
+    def test_none_caught_still_fails(self):
+        s = self.judge_plants("none", self.NEW.replace("6 CAUGHT,", "0 CAUGHT,"))
+        self.assertEqual(s["status"], "fail", s["why"])
+
+
 class FakeHosts:
     """A transport that records starts and answers polls from a jobs.tsv text the test writes."""
 

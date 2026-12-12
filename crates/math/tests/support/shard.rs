@@ -13,12 +13,12 @@ use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 
-/// The number of shards of the including test: its entry in `WIDE` by test target name, else
-/// `DEFAULT_SHARDS`. The helper needs nothing from the file that includes it, so a new products
-/// test can include it as it is. A test with a hand-written shard list checks the list against
+/// The number of shards of the including test: its entry in `WIDE` by test set name (the products
+/// module, `skip_note::SET`), else `DEFAULT_SHARDS`. The helper needs only the `skip_note` every
+/// products test includes. A test with a hand-written shard list checks the list against
 /// this value at compile time (complex_ld_cr_products), so a renamed target cannot quietly drop
 /// back to the default.
-pub(crate)const SHARDS: usize = shards_of(env!("CARGO_CRATE_NAME"));
+pub(crate)const SHARDS: usize = shards_of(super::skip_note::SET);
 
 /// The shards of a products test with no entry in `WIDE`.
 pub(crate)const DEFAULT_SHARDS: usize = 8;

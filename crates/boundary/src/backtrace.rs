@@ -190,19 +190,15 @@ struct Scan {
 
 /// Whether a frame of some loaded object can have unwind work (D-22.36): `false` when no object
 /// but this library has a function with a personality routine and language-specific data
-/// ([`unwind::object_has_handler`]), and the calling thread is in none of this library's own
-/// call-outs that carry some ([`crate::patterns::callouts_running`]); then [`handler_on_stack`]
-/// would answer `false` too, so its walk is skipped. The objects' answer is kept until a
-/// `dlopen` or `dlclose` changes the set (the loader's counters, read at the walk's first
-/// object, before any object is scanned: an object loaded during the scan moves them on, so
-/// the kept key never covers it). `true` in a process `ld.so` did not start.
+/// ([`unwind::object_has_handler`]); then [`handler_on_stack`] would answer `false` too, so its
+/// walk is skipped. The objects' answer is kept until a `dlopen` or `dlclose` changes the set
+/// (the loader's counters, read at the walk's first object, before any object is scanned: an
+/// object loaded during the scan moves them on, so the kept key never covers it). `true` in a
+/// process `ld.so` did not start.
 // Never inlined: `cancel::no_unwinder` keeps its small frame (a static exit passes it, and a
 // walk passes it as one of the frames it reads).
 #[inline(never)]
 pub(crate) fn handler_possible() -> bool {
-    if crate::patterns::callouts_running() {
-        return true;
-    }
     let walk = crate::posix::s27_dynlink::LOADER_ITERATE.load(Acquire);
     if walk == 0 {
         return true;

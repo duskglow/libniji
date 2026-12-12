@@ -78,6 +78,11 @@ pub fn check(root: &Path) -> Result<(), String> {
     Err(format!("{} lab address / personal path hit(s) (name the host, write `~` or a repo-relative path, or for a test fixture home add the name to PLACEHOLDERS in xtask/src/privpaths.rs):\n  {}", found.len(), first.join("\n  ")))
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("private-paths", check),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

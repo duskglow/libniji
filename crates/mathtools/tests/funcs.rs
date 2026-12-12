@@ -8,7 +8,6 @@ mod common;
 
 use common::{abs_log2, f, rel_log2, v, Rng};
 use niji_mathtools::mp::*;
-use std::time::Instant;
 
 const P: u32 = 200;
 
@@ -461,13 +460,14 @@ fn timing_correctly_rounded_binary64() {
         ("log", log, 1e-300, 1e300),
     ] {
         let xs: Vec<f64> = (0..n).map(|_| g.range(lo, hi)).collect();
-        let t = Instant::now();
+        let t = spectest::elapsed::Span::start();
         let mut acc = 0u64;
         for &x in &xs {
             acc ^= cr(func, x, Round::Nearest).to_bits();
         }
-        let per = t.elapsed().as_secs_f64() / f64::from(n) * 1e6;
+        let took = t.end();
+        let per = took.counted().as_secs_f64() / f64::from(n) * 1e6;
         eprintln!("{name}: {per:.1} us per correctly rounded binary64 evaluation ({acc:x})");
-        assert!(per < 1000.0);
+        took.assert_within(&format!("{name}: {n} evaluations at most 1 ms each"), std::time::Duration::from_secs_f64(f64::from(n) * 1e-3));
     }
 }

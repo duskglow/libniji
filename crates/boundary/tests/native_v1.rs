@@ -738,7 +738,7 @@ fn process_exit_runs_the_exit_handlers() {
 #[test]
 fn nscache_calls_follow_the_conventions() {
     // Trace: no spec clause (native name-service cache calls, NIJI_NATIVE_1); D-X.10, D-16.10.
-    // The semantics are tests/nscache.rs and the products' crates/core/tests/nscache_products.rs.
+    // The semantics are tests/nscache.rs and the products' crates/products/tests/system/nscache_products.rs.
     let mut s = NijiNscacheInfo::default();
     assert_eq!(niji_nscache_status(Some(&mut s)), 0);
     assert_eq!(niji_nscache_status(None), neg(Errno::EFAULT));

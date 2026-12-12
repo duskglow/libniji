@@ -29,7 +29,7 @@ use crate::so::OWN_PREFIX;
 pub const PRE_GROUP_ARCHIVE: &str = "hot-text.pre-group.a";
 
 /// A function or section name -> its build-stable key (keep in step with tools/hottext/keys.py):
-/// no `__niji_libc_` prefix, no ThinLTO `.llvm.<n>` suffix, no v0 crate disambiguators
+/// no split-archive alias prefix (`__niji_split.`, D-X.242), no `__niji_libc_` prefix, no ThinLTO `.llvm.<n>` suffix, no v0 crate disambiguators
 /// (`Cs<base62>_` -> `C`), no legacy hash (`17h<16 hex>E` -> `E`).
 /// HOTTEXT-FAULT-ENV: v0 back-references (`B<base62>_`) are byte offsets into the mangled name,
 /// so they move when a crate disambiguator changes length (the disambiguators of the workspace
@@ -38,6 +38,7 @@ pub const PRE_GROUP_ARCHIVE: &str = "hot-text.pre-group.a";
 /// therefore the name re-written with every back-reference expanded in place ([`canon_v0`]);
 /// a name that does not parse keeps the plain disambiguator strip.
 pub fn key(name: &str) -> String {
+    let name = name.strip_prefix(crate::arsplit::PROXY_PREFIX).unwrap_or(name);
     let name = name.strip_prefix(OWN_PREFIX).unwrap_or(name);
     let mut s = strip_llvm(name);
     if s.starts_with("_R") {
@@ -371,7 +372,8 @@ fn strip_legacy_hash(s: &str) -> String {
 
 /// The tiers of `hot-text.list` (HOTTEXT-STARTUP-COMPLETE), in first-touch order: the probe that
 /// touched a key first (tools/hottext/regen.sh). Keep in step with tools/hottext/merge.py.
-const TIERS: [&str; 7] = ["startup", "fork", "stdio", "strings", "locale", "tool", "extra"];
+/// `dynamic` (LAYOUT-DYN-TRACE): libc.so.6's list only ([`so_lists`]), the keys only its dynamic trace ran.
+const TIERS: [&str; 8] = ["startup", "fork", "stdio", "strings", "locale", "tool", "extra", "dynamic"];
 
 /// One key of the list: its tier and the profiles whose trace hit it (empty: none recorded).
 #[derive(Debug, PartialEq)]
@@ -653,9 +655,10 @@ fn is_startup_names(section: &str) -> bool {
 /// trace of this archive's own build (`target/product/<profile>/hot-text.list`; no list is committed), so
 /// every key is one this build ran, and the grouped sections are then placed in window bins
 /// (LAYOUT-WINDOW-BINS, D-X.103: [`plan_bins`]); [`Layout::Ungrouped`]: `list` is not read and nothing is
-/// grouped (the start-up names section is still placed).
-pub fn group(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout) -> Result<(usize, usize), String> {
-    group_as(ar, archive, list, work, layout, Image::Libc)
+/// grouped (the start-up names section is still placed). `take`: what a program links of the image, which orders
+/// the bins' members ([`crate::bins::Take`]).
+pub fn group(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, take: crate::bins::Take) -> Result<(usize, usize), String> {
+    group_as(ar, archive, list, work, layout, Image::Libc, take)
 }
 
 /// The image [`group_as`] lays out: libc (its list, window bins and start-up names section) or the
@@ -674,10 +677,10 @@ pub enum Image {
 /// page-aligned base, not a window-aligned one, so a 64 KiB bin start inside its image is not a window start.
 /// Returns (grouped sections, keys in the list).
 pub fn group_ldso(ar: &str, archive: &Path, list: &Path, work: &Path) -> Result<(usize, usize), String> {
-    group_as(ar, archive, list, work, Layout::Traced, Image::Ldso)
+    group_as(ar, archive, list, work, Layout::Traced, Image::Ldso, crate::bins::Take::All)
 }
 
-fn group_as(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, image: Image) -> Result<(usize, usize), String> {
+fn group_as(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, image: Image, take: crate::bins::Take) -> Result<(usize, usize), String> {
     let text = match layout {
         Layout::Ungrouped => String::new(),
         _ => fs::read_to_string(list).map_err(|e| format!("{}: {e}", list.display()))?,
@@ -721,7 +724,7 @@ fn group_as(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, 
     // clusters' power-of-two heads (D-X.63) and the first-window keys: every bin after a gap starts on
     // a 64 KiB boundary, so a mode's text windows are those of the bins it touches.
     if layout == Layout::Traced && image == Image::Libc {
-        for (i, name, align) in plan_bins(list, &secs)? {
+        for (i, name, align) in plan_bins(list, &secs, take)? {
             secs[i].want = name;
             secs[i].set_align = align;
         }
@@ -797,6 +800,34 @@ pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
     if !headers.iter().any(|h| h.name == ".comment") {
         return Some(BTreeSet::new());
     }
+    let mut entries = BTreeSet::new();
+    for s in elf_symbols(b)? {
+        // STB_GLOBAL, STB_WEAK, STB_GNU_UNIQUE; STT_FUNC, STT_GNU_IFUNC; STV_DEFAULT, STV_PROTECTED.
+        let exported = matches!(s.bind, 1 | 2 | 10) && matches!(s.kind, 2 | 10) && matches!(s.vis, 0 | 3);
+        if exported && !(s.name.starts_with("_R") || s.name.starts_with("_ZN")) {
+            entries.insert(s.section);
+        }
+    }
+    Some((1..headers.len()).filter(|i| !entries.contains(i)).collect())
+}
+
+/// One symbol of an ELF64 object defined in one of its sections, as [`elf_symbols`] reads it.
+pub(crate) struct Sym {
+    pub(crate) name: String,
+    /// `STB_*` (1 global, 2 weak, 10 unique).
+    pub(crate) bind: u8,
+    /// `STT_*` (2 function, 10 indirect function).
+    pub(crate) kind: u8,
+    /// `STV_*` (0 default, 3 protected).
+    pub(crate) vis: u8,
+    /// The index of the section that defines it.
+    pub(crate) section: usize,
+}
+
+/// The symbols of the ELF64 little-endian object `b` that one of its sections defines (not undefined, absolute
+/// or common ones), in symbol table order; `None` when its section headers or symbol table are malformed.
+pub(crate) fn elf_symbols(b: &[u8]) -> Option<Vec<Sym>> {
+    let headers = elf_headers(b)?;
     let u16_at = |o: usize| Some(u16::from_le_bytes(b.get(o..o.checked_add(2)?)?.try_into().ok()?));
     let u32_at = |o: usize| Some(u32::from_le_bytes(b.get(o..o.checked_add(4)?)?.try_into().ok()?));
     let u64_at = |o: usize| Some(u64::from_le_bytes(b.get(o..o.checked_add(8)?)?.try_into().ok()?));
@@ -804,7 +835,7 @@ pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
     let entsize = usize::from(u16_at(0x3a)?);
     let hdr = |i: usize| i.checked_mul(entsize).and_then(|o| o.checked_add(shoff));
     let field = |i: usize, at: usize| hdr(i).and_then(|h| h.checked_add(at));
-    let mut entries = BTreeSet::new();
+    let mut out = Vec::new();
     for (i, h) in headers.iter().enumerate() {
         const SHT_SYMTAB: u32 = 2;
         const SHT_SYMTAB_SHNDX: u32 = 18;
@@ -824,10 +855,6 @@ pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
             let e = off.checked_add(n * 24)?;
             let (info, other, shndx) = (*b.get(e + 4)?, *b.get(e + 5)?, u32::from(u16_at(e + 6)?));
             let (bind, kind, vis) = (info >> 4, info & 0xf, other & 3);
-            // STB_GLOBAL, STB_WEAK, STB_GNU_UNIQUE; STT_FUNC, STT_GNU_IFUNC; STV_DEFAULT, STV_PROTECTED.
-            if !matches!(bind, 1 | 2 | 10) || !matches!(kind, 2 | 10) || !matches!(vis, 0 | 3) {
-                continue;
-            }
             let index = match shndx {
                 0xffff => u32_at(ext?.checked_add(n * 4)?)?,
                 0 => continue,
@@ -837,12 +864,11 @@ pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
             let at = stroff.checked_add(usize::try_from(u32_at(e)?).ok()?)?;
             let rest = b.get(at..)?;
             let name = &rest[..rest.iter().position(|c| *c == 0)?];
-            if !(name.starts_with(b"_R") || name.starts_with(b"_ZN")) {
-                entries.insert(usize::try_from(index).ok()?);
-            }
+            let section = usize::try_from(index).ok()?;
+            out.push(Sym { name: String::from_utf8_lossy(name).into_owned(), bind, kind, vis, section });
         }
     }
-    Some((1..headers.len()).filter(|i| !entries.contains(i)).collect())
+    Some(out)
 }
 
 /// LAYOUT-WINDOW-BINS (D-X.103): the window-bin plan of the grouped sections of `secs` (those whose
@@ -851,7 +877,7 @@ pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
 /// sections of the members every program links: those holding a section the start-up mode runs.
 /// Slice 2: returns the plan's (index into `secs`, name, alignment or 0) of every member and filler
 /// ([`crate::bins::section`], [`crate::bins::Plan::placements`]).
-fn plan_bins(list: &Path, secs: &[Sec]) -> Result<Vec<(usize, String, u64)>, String> {
+fn plan_bins(list: &Path, secs: &[Sec], take: crate::bins::Take) -> Result<Vec<(usize, String, u64)>, String> {
     use crate::bins::{Cold, Item};
     let path = list.with_file_name(crate::bins::SIGNATURES);
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -883,7 +909,7 @@ fn plan_bins(list: &Path, secs: &[Sec]) -> Result<Vec<(usize, String, u64)>, Str
         ));
     }
     let pool: Vec<Cold> = cold.iter().map(|&i| Cold { name: secs[i].want.clone(), bytes: secs[i].size, align: secs[i].align }).collect();
-    let plan = crate::bins::plan(&items, &pool);
+    let plan = crate::bins::plan(&items, &pool, take);
     if plan.bins.len() > crate::bins::MAX_BINS {
         return Err(format!("window bins: {} bins, more than a section name can number ({})", plan.bins.len(), crate::bins::MAX_BINS));
     }
@@ -936,11 +962,54 @@ pub fn ldso_lists(runs: &[(&str, &str)], profile: &str) -> (String, String) {
     (list, sig)
 }
 
+/// LAYOUT-DYN-TRACE: libc.so.6's own list and signatures (in [`SO_LISTS`] under the lists directory), from libc's
+/// (`list`, `sigs`: the static trace, which libc.a keeps) and the dynamic traces `runs` ((mode, libc.so.6 names in
+/// first-touch order) from `tools/hottext/ldso_trace.sh`, [`DYN_MODES`] order). The list is libc's, then every key
+/// only a dynamic trace ran, in tier `dynamic`, first-touch order; a key's signature is its static one plus
+/// `dyn-<mode>` for each dynamic trace that ran it, so the window bins of libc.so.6 also count the dynamic start
+/// and the tool probe. Returns (list, signatures, keys added).
+pub fn so_lists(list: &str, sigs: &str, runs: &[(&str, &str)], profile: &str) -> Result<(String, String, usize), String> {
+    let entries = parse_list(list)?;
+    let mut sig = crate::bins::parse_signatures(sigs)?;
+    let mut order: Vec<String> = entries.iter().map(|e| e.key.clone()).collect();
+    let listed: BTreeSet<String> = order.iter().cloned().collect();
+    let mut added = 0;
+    for (mode, names) in runs {
+        for n in names.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            let k = key(n);
+            let s = sig.entry(k.clone()).or_default();
+            if s.is_empty() && !listed.contains(&k) && !order[listed.len()..].contains(&k) {
+                order.push(k.clone());
+                added += 1;
+            }
+            s.insert(format!("dyn-{mode}"));
+        }
+    }
+    let mut out = String::from("# LAYOUT-DYN-TRACE: libc.so.6's hot-text list: libc's, then the keys only its dynamic traces ran (cargo xtask so)\n");
+    for e in &entries {
+        out.push_str(&format!("{}\t{}\t{}\n", e.key, e.tier, if e.profiles.is_empty() { "-".to_string() } else { e.profiles.join(",") }));
+    }
+    for k in &order[listed.len()..] {
+        out.push_str(&format!("{k}\tdynamic\t{profile}\n"));
+    }
+    let mut so_sigs = String::from("# LAYOUT-DYN-TRACE: <key>\\t<modes>: libc's signatures plus dyn-<mode> (tools/hottext/ldso_trace.sh)\n");
+    for k in &order {
+        let m = sig.get(k).filter(|m| !m.is_empty()).map_or("-".to_string(), |m| m.iter().cloned().collect::<Vec<_>>().join(","));
+        so_sigs.push_str(&format!("{k}\t{m}\n"));
+    }
+    Ok((out, so_sigs, added))
+}
+
+/// LAYOUT-DYN-TRACE: the directory (under the lists directory) of libc.so.6's own list, signatures and plan.
+pub const SO_LISTS: &str = "libc-so";
+/// The dynamic traces of libc.so.6 (`libc.dyn.<mode>.names` in the lists directory, tools/hottext/ldso_trace.sh).
+pub const DYN_MODES: [&str; 2] = ["true", "tool"];
+
 /// LAYOUT-DELETE-LISTS (LT-5): the files no tree may track again. The four lists are written by every
 /// product build from a trace of that build ([`crate::hotlists::GENERATED`], under `target/product/<profile>`);
 /// the other two were hand-kept companions of the committed list (its allow-list of absent keys and its
 /// unpinned-key reasons), meaningless for a list traced from the build itself.
-pub const RETIRED: [&str; 6] = ["hot-text.list", "startup-text.keys", "probe-text.keys", "startup-data.keys", "hot-text.absent", "hot-text.unpinned"];
+pub const RETIRED: [&str; 7] = ["hot-text.list", "startup-text.keys", "probe-text.keys", "startup-data.keys", "hot-text.absent", "hot-text.unpinned", "startup-state.list"];
 
 /// The [`RETIRED`] files among the tracked paths `tracked` (workspace-relative), as errors.
 pub fn retired_lists<S: AsRef<str>>(tracked: &[S]) -> Vec<String> {
@@ -951,7 +1020,16 @@ pub fn retired_lists<S: AsRef<str>>(tracked: &[S]) -> Vec<String> {
         .map(|p| {
             format!("{p}: a committed start-up list (LT-5, LAYOUT-DELETE-LISTS): every product build traces its own layout into target/product/<profile>; never commit a generated or hand-kept list again")
         })
+        .chain(tracked.iter().map(AsRef::as_ref).filter(|p| placement_list(p)).map(|p| {
+            format!("{p}: a placement list beside the library (D-X.243): placement is declared on the code (niji_kernel::phase!, crates/kernel/src/phase.rs)")
+        }))
         .collect()
+}
+
+/// D-X.243: a file directly in `crates/libc-so/` other than its manifest (and not a [`RETIRED`] name, refused
+/// as such): the library's directory holds no list beside its code.
+fn placement_list(p: &str) -> bool {
+    p.strip_prefix("crates/libc-so/").is_some_and(|r| !r.contains('/') && r != "Cargo.toml" && !RETIRED.contains(&r))
 }
 
 /// `cargo xtask static` (LAYOUT-DELETE-LISTS, LT-5): no tracked file is a [`RETIRED`] list, so the committed
@@ -961,10 +1039,30 @@ pub fn static_check(root: &Path) -> Result<(), String> {
     if errs.is_empty() { Ok(()) } else { Err(errs.join("\n")) }
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("hottext", static_check),
+];
+
 #[cfg(test)]
 mod tests {
-    use super::{ar_members, before_group, check_renames, elf_sections, function_of, Shdr, position_of, is_startup_names, key, ldso_lists, parse_list, positions, rename_for, retired_lists, section_for, RETIRED};
+    use super::{ar_members, before_group, check_renames, elf_sections, function_of, Shdr, position_of, is_startup_names, key, ldso_lists, parse_list, positions, rename_for, retired_lists, section_for, so_lists, RETIRED};
     use std::collections::{BTreeMap, BTreeSet};
+
+    /// LAYOUT-DYN-TRACE (no spec clause: a build layout input): libc.so.6's list keeps libc's keys and order,
+    /// adds the dynamic-only keys after them in tier `dynamic`, and tags every key a dynamic trace ran.
+    #[test]
+    fn so_lists_add_dynamic_keys_after_libc_and_tag_signatures() {
+        let list = "# h\nalpha\tstartup\trelease\nbeta\tstdio\trelease\n";
+        let sigs = "alpha\ttrue\nbeta\tlocale,tool\n";
+        let (l, s, added) = so_lists(list, sigs, &[("true", "gamma\nalpha\n"), ("tool", "beta\ndelta\ngamma\n")], "release").unwrap();
+        assert_eq!(added, 2);
+        let keys: Vec<&str> = l.lines().filter(|x| !x.starts_with('#')).collect();
+        assert_eq!(keys, ["alpha\tstartup\trelease", "beta\tstdio\trelease", "gamma\tdynamic\trelease", "delta\tdynamic\trelease"]);
+        let rows: Vec<&str> = s.lines().filter(|x| !x.starts_with('#')).collect();
+        assert_eq!(rows, ["alpha\tdyn-true,true", "beta\tdyn-tool,locale,tool", "gamma\tdyn-tool,dyn-true", "delta\tdyn-tool"]);
+        assert_eq!(parse_list(&l).unwrap().len(), 4);
+    }
 
     #[test]
     fn ldso_list_is_the_first_mode_then_what_later_modes_add() {
@@ -994,6 +1092,24 @@ mod tests {
         assert_eq!(key("_RNvNtNtCsevLNFiNqfJP_4core5slice6memchr14memchr_aligned.llvm.1234567"), "_RNvNtNtC4core5slice6memchr14memchr_aligned");
         assert_eq!(key("_ZN4core3fmt5write17h0123456789abcdefE"), "_ZN4core3fmt5writeE");
         assert_eq!(key("_RNvC5plain3fun"), "_RNvC5plain3fun");
+        assert_eq!(key("__niji_split.__niji_libc_setlocale"), "setlocale");
+        // D-X.242 (no spec clause: build tooling): keys.py keys the split archive's aliases as this does, and its
+        // `stable` (startup_data.py's filter) refuses a compiler-numbered constant, its split alias and a proxy
+        // named by section index, which have no build-stable name, and keeps a named object's alias.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let names = ["__niji_split.environ", "environ", "anon.0a1b.3", "__niji_split.anon.0a1b.3", "__niji_split..Lanon.2", "__niji_split.15023.0", ".LCPI3_0"];
+        let o = std::process::Command::new("python3")
+            .arg("-I")
+            .arg("-c")
+            .arg("import sys; sys.path.insert(0, sys.argv[1]); import keys\nfor n in sys.argv[2:]: print(keys.key(n), keys.stable(n))")
+            .arg(root.join("tools/hottext"))
+            .args(["__niji_split.__niji_libc_setlocale"].iter().chain(&names))
+            .output()
+            .expect("python3 runs tools/hottext/keys.py");
+        assert!(o.status.success(), "keys.py: {}", String::from_utf8_lossy(&o.stderr));
+        let got = String::from_utf8(o.stdout).unwrap();
+        let want = "setlocale True\nenviron True\nenviron True\nanon.0a1b.3 False\nanon.0a1b.3 False\n.Lanon.2 False\n15023.0 False\n.LCPI3_0 False\n";
+        assert_eq!(got, want, "keys.py key and stable");
     }
 
     #[test]
@@ -1198,10 +1314,11 @@ mod tests {
         let nm_line = py[nm..].lines().next().unwrap();
         assert!(nm_line.contains("env=nm_env") && py.contains("nm_env = dict(os.environ, LC_ALL=\"C\")"), "trace_gdb.py runs nm in the caller's locale");
         let sorted = py.find("names = {a: sorted(ns) for a, ns in names.items()}").expect("trace_gdb.py does not sort the names at one address");
-        // The interpreter's mode writes a rebased copy of the names (LAYOUT-LDSO-ORDER): the copy is
-        // taken after the sort, so both modes write the sorted lists.
-        let copied = py.find("OFFSETS = [(d, dict(d)) for d in (names, ").expect("trace_gdb.py: no rebased copy of the names");
-        let chosen = py.find("out_names = OFFSETS[0][1] if ldso else names").expect("trace_gdb.py: no choice of the names written");
+        // An image's mode (the interpreter, HOT_TEXT_LDSO, or a shared library, HOT_TEXT_LIB) writes from the copy
+        // of the names kept before rebasing (keyed by image offsets): the copy is taken after the sort, so every mode
+        // writes the sorted lists.
+        let copied = py.find("OFFSETS = [(d, dict(d)) for d in (names, ").expect("trace_gdb.py: no copy of the names kept before rebasing");
+        let chosen = py.find("out_names = OFFSETS[0][1] if image else names").expect("trace_gdb.py: no choice of the names written");
         let written = py.find("for n in out_names.get(addr, []):").expect("trace_gdb.py: no names output");
         assert!(nm < sorted && sorted < copied && copied < chosen && chosen < written, "trace_gdb.py sorts the names after it copies or writes them");
     }
@@ -1409,33 +1526,37 @@ mod tests {
         // tracked start-up list, whatever its directory, so the committed lists cannot creep back;
         // a file that only shares a prefix or suffix with one is not refused, and this tree has none.
         // The six names spelled out: a name dropped from RETIRED must fail here, not shrink the loop.
-        let six = ["hot-text.list", "startup-text.keys", "probe-text.keys", "startup-data.keys", "hot-text.absent", "hot-text.unpinned"];
+        let six = ["hot-text.list", "startup-text.keys", "probe-text.keys", "startup-data.keys", "hot-text.absent", "hot-text.unpinned", "startup-state.list"];
         assert_eq!(RETIRED.len(), six.len());
         for name in six {
             let path = format!("crates/libc-so/{name}");
-            let errs = retired_lists(&[path.as_str(), "crates/libc-so/startup-state.list", "crates/libc-so/hot-text.clusters"]);
+            let errs = retired_lists(&[path.as_str(), "crates/libc-so/Cargo.toml", "crates/libc-so/src/lib.rs", "crates/libc-so/placeholders/libnsl.tsv"]);
             assert_eq!(errs.len(), 1, "{name}: {errs:?}");
             assert!(errs[0].starts_with(&format!("{path}: a committed start-up list")), "{}", errs[0]);
         }
         assert!(retired_lists(&["x/hot-text.list.bak", "x/my-hot-text.list", "hot-text.first-window"]).is_empty());
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let tracked = crate::labnames::tracked_with(root, true).expect("git ls-files");
-        assert!(tracked.iter().any(|p| p.ends_with("startup-state.list")), "the tracked-file list misses known files");
+        assert!(tracked.iter().any(|p| p == "crates/libc-so/Cargo.toml"), "the tracked-file list misses known files");
+        // D-X.243: a new file beside the library's manifest is a placement list, whatever its name.
+        let placed = retired_lists(&["crates/libc-so/startup-data.order", "crates/libc-so/x/startup.list"]);
+        assert_eq!(placed.len(), 1, "{placed:?}");
+        assert!(placed[0].starts_with("crates/libc-so/startup-data.order: a placement list"), "{}", placed[0]);
         assert_eq!(retired_lists(&tracked), Vec::<String>::new());
     }
 
     #[test]
     fn static_refuses_a_readded_committed_list() {
         // LAYOUT-DELETE-LISTS, LT-5 (no spec clause: build tooling): end to end through git, as
-        // `cargo xtask static` runs it: a scratch repository that tracks a hand-written input passes;
+        // `cargo xtask static` runs it: a scratch repository that tracks only the manifest passes;
         // once a `hot-text.list` is added (staged is tracked) the check fails naming it.
         let root = std::env::temp_dir().join(format!("xtask-retired-static-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("crates/libc-so")).unwrap();
         let git = |args: &[&str]| assert!(std::process::Command::new("git").current_dir(&root).args(args).output().unwrap().status.success(), "git {args:?}");
         git(&["init", "-q"]);
-        std::fs::write(root.join("crates/libc-so/hot-text.clusters"), "# hand-written\n").unwrap();
-        git(&["add", "crates/libc-so/hot-text.clusters"]);
+        std::fs::write(root.join("crates/libc-so/Cargo.toml"), "[package]\n").unwrap();
+        git(&["add", "crates/libc-so/Cargo.toml"]);
         assert_eq!(super::static_check(&root), Ok(()));
         std::fs::write(root.join("crates/libc-so/hot-text.list"), "key\tstartup\tfast\n").unwrap();
         git(&["add", "crates/libc-so/hot-text.list"]);

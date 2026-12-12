@@ -4,7 +4,7 @@
 use alloc::vec::Vec;
 
 use super::conf::{Fatal, Reader};
-use super::{extend, push, Fs, Kind, Oom, Options, Outcome, Stage, Text, CACHE, CONF};
+use super::{extend, push, Fs, Kind, Oom, Options, Outcome, Seal, Stage, Text, CACHE, CONF};
 use crate::arch::{Arch, ELFCLASS64, ELFDATA2LSB};
 use crate::cache::{self, compare, Entry};
 
@@ -571,7 +571,7 @@ fn go<A: Arch, F: Fs>(me: &[u8], o: &Options<'_>, fs: &mut F, generator: &[u8], 
             return Ok(1);
         }
     };
-    match run.fs.replace_file(cache_path, &bytes) {
+    match run.fs.replace_file(cache_path, &bytes, Seal::Yes) {
         Ok(()) => Ok(0),
         Err((stage, e)) => {
             match stage {

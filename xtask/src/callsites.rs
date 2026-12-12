@@ -189,6 +189,11 @@ pub fn check(root: &Path) -> Result<(), String> {
     if errors.is_empty() { Ok(()) } else { Err(format!("callsites: {} problem(s):\n{}", errors.len(), errors.join("\n"))) }
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("callsites", check),
+];
+
 #[cfg(test)]
 mod tests {
     //! no spec clause: Appendix C.13's table format (slice 4 of plan/headers.md); each test breaks one rule.

@@ -1,0 +1,8 @@
+---
+order: 3330
+---
+area: The loader cache written by `ldconfig` on a file system with fs-verity enabled
+libniji: The cache is written to a temporary name, synced, sealed under fs-verity (SHA-256, 4096-byte blocks) and renamed into place, so it cannot be opened for writing afterwards (an in-place rewrite fails with `EPERM`) and a block that was corrupted on disk reads as `EIO`, or `SIGBUS` through a mapping, instead of as altered bytes. Sealing is best effort: when the file system, the file or the kernel does not allow it, or the request fails for any reason, the file is renamed into place unsealed and the write succeeds. A temporary file left by a run that died is removed before the next write. Only the cache is sealed: the reference `ldconfig` replaces it by rename (probed: a new inode on every run). `locale-archive` is never sealed because the reference `localedef` rewrites it in place when it adds or replaces a locale (probed: the same inode across three runs), and neither are the per-locale files (`--no-archive`, replaced by new files in the probe but not sealed, to keep to the one file every known tool replaces by rename) or `/etc/default/locale`, which administrators edit in place. No compatibility option: the one sealed file is replaced by rename by every tool known to write it, so an update never needs an in-place write, and the protection is the point; a tool that rewrote the cache in place would need to write a new file and rename it over the old one.
+glibc: The cache is an ordinary file; it can be rewritten in place and a corrupted block is read as whatever bytes are on disk.
+decision: D-X.255
+clauses: `s31_2_g_2`

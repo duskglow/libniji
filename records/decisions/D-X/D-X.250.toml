@@ -1,0 +1,9 @@
+id = "D-X.250"
+section = "x"
+status = "active"
+story = "PLANTS-SKIP-NOT-CAUGHT"
+date = "2026-12-12"
+tests = ["xtask/src/plants/tests.rs::a_plant_whose_catcher_skipped_is_not_caught", "xtask/src/plants/tests.rs::the_copy_carries_the_test_locales_and_a_missing_one_is_not_a_catch", "xtask/src/plants/tests.rs::skip_lines_are_read_from_a_log", "xtask/src/plants/tests.rs::the_expected_skips_field_is_parsed"]
+body = '''
+**In `cargo xtask plants` a skip is not a catch** (PLANTS-SKIP-NOT-CAUGHT; decided locally, tooling only, no product code). A test that cannot run its checks prints `SKIPPED <set>: <reason>` and passes, so under a mutant it tested nothing. A plant whose log has skip lines counts as caught only when something that ran failed: the catcher names a failing test, a panic, a binary or the build, or the plant's `msg:` matches a line that is not a skip line (a transcript's `MISMATCH`). A limit also catches it. Otherwise it is SURVIVED with the skipped sets named, or WARN-SKIP when the plant's `skips:<set>,...` field lists every one. The copy carries the tree's `target/test-locales*` (the only test output the tests' skip reasons show a copy lacking), so the locale tests run there (docs/plants.md).
+'''

@@ -194,7 +194,7 @@ pub extern "C" fn getitimer(which: c_int, cur: Option<&mut Itimerval>) -> c_int 
 export! { "GLIBC_2.34";
 pub extern "C" fn timer_create(clock: c_int, event: Option<&SigEvent>, id: Option<&mut *mut c_void>) -> c_int {
     // UNSAFE(slice) SAFETY: a SIGEV_THREAD event's sigev_notify_attributes is NULL or an initialised pthread_attr_t (§22.2).
-    ret::zero(conv::req(id).and_then(|id| timer::create(clock, event, unsafe { conv::opt_obj64(timer::attributes(event)) }).map(|t| *id = ret::addr(t))))
+    ret::zero(conv::req(id).and_then(|id| timer::create(crate::heap::grant(), clock, event, unsafe { conv::opt_obj64(timer::attributes(event)) }).map(|t| *id = ret::addr(t))))
 }}
 
 export! { "GLIBC_2.34";
@@ -354,13 +354,13 @@ pub extern "C" fn __wcsftime_l(s: *mut wchar_t, max: size_t, fmt: *const wchar_t
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strptime(s: *const c_char, fmt: *const c_char, tm: Option<&mut struct_tm>) -> *mut c_char {
     // UNSAFE(slice) SAFETY: s and fmt are strings (§23.7).
-    ret::ptr(ret::size0(timefmt::strptime(conv::addr(s), unsafe { strz::strz(s) }, unsafe { strz::strz(fmt) }, tm, locale::current())))
+    ret::ptr(ret::size0(timefmt::strptime(conv::addr(s), unsafe { strz::byte_text(s) }, unsafe { strz::strz(fmt) }, tm, locale::current())))
 }}
 
 export! { "GLIBC_2.3.2";
 pub extern "C" fn strptime_l(s: *const c_char, fmt: *const c_char, tm: Option<&mut struct_tm>, loc: locale_t) -> *mut c_char {
     // UNSAFE(slice) SAFETY: as strptime.
-    ret::ptr(ret::size0(timefmt::strptime(conv::addr(s), unsafe { strz::strz(s) }, unsafe { strz::strz(fmt) }, tm, locale::of(conv::addr(loc)))))
+    ret::ptr(ret::size0(timefmt::strptime(conv::addr(s), unsafe { strz::byte_text(s) }, unsafe { strz::strz(fmt) }, tm, locale::of(conv::addr(loc)))))
 }}
 
 export! { "GLIBC_2.2.5";

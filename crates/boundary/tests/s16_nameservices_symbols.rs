@@ -1348,7 +1348,7 @@ fn sym_gai_suspend() {
     assert_eq!(s::gai_suspend([p, d].as_ptr(), 2, Some(&t)), 0, "a completed request");
     let t0 = std::time::Instant::now();
     assert_eq!(s::gai_suspend([p].as_ptr(), 1, Some(&niji_kernel::uapi::Timespec { sec: 0, nsec: 50_000_000 })), -3, "the timeout: EAI_AGAIN");
-    assert!(t0.elapsed() >= std::time::Duration::from_millis(45));
+    spectest::elapsed::assert_not_before("not before its time", t0, std::time::Duration::from_millis(45));
 }
 
 #[test]

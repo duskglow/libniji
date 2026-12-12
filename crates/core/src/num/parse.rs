@@ -75,7 +75,7 @@ fn digit_value(b: u8) -> Option<u32> {
 
 /// `mag * base + d`, saturating with `over` set.
 #[inline(always)]
-pub fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
+pub(crate) fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
     match mag.checked_mul(u64::from(base)).and_then(|m| m.checked_add(u64::from(d))) {
         Some(m) => *mag = m,
         None => {
@@ -87,7 +87,7 @@ pub fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
 
 /// What [`read_integer`] read.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct IntText {
+pub(crate) struct IntText {
     /// A `-` came first.
     pub neg: bool,
     /// The magnitude, saturated at `u64::MAX`.
@@ -103,66 +103,114 @@ pub struct IntText {
 
 /// The value of `u` as a digit of `base` (2 to 36).
 #[inline(always)]
-pub fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
-    let u = u?;
-    let letter = (u | 0x20).wrapping_sub(u32::from(b'a'));
-    let d = if u.wrapping_sub(u32::from(b'0')) < 10 {
-        u.wrapping_sub(u32::from(b'0'))
-    } else if letter < 26 {
-        letter + 10
-    } else {
-        return None;
-    };
+pub(crate) fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
+    // One load for every unit, digit or not, so the unit that ends a run costs what a digit does.
+    let d = u32::from(*DIGIT_VALUE.get(usize::try_from(u?).ok()?)?);
     (d < base).then_some(d)
 }
 
+/// A base the digit table reads, 2 to 36: no other value can be built, so a unit that is no
+/// digit of any base (the zero unit among them: value 36) is never a digit of a `Radix`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Radix(u32);
+
+impl Radix {
+    /// Base 2.
+    pub const TWO: Self = Self(2);
+    /// Base 8.
+    pub const EIGHT: Self = Self(8);
+    /// Base 10.
+    pub const TEN: Self = Self(10);
+    /// Base 16.
+    pub const SIXTEEN: Self = Self(16);
+
+    /// `base` as a radix; `None` outside 2 to 36.
+    #[inline(always)]
+    #[must_use]
+    pub const fn new(base: u32) -> Option<Self> {
+        if base >= 2 && base <= 36 { Some(Self(base)) } else { None }
+    }
+
+    /// The base, 2 to 36.
+    #[inline(always)]
+    #[must_use]
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+}
+
+/// Each byte's value as a digit (`0`-`9`, then `a`-`z` and `A`-`Z` as 10 to 35); 36 for a byte
+/// that is no digit of any base.
+#[allow(clippy::indexing_slicing)] // evaluated at compile time: an index out of range fails the build
+const DIGIT_VALUE: [u8; 256] = {
+    let mut t = [36u8; 256];
+    let mut i = 0u8;
+    while i < 10 {
+        t[(b'0' + i) as usize] = i;
+        i += 1;
+    }
+    let mut i = 0u8;
+    while i < 26 {
+        t[(b'a' + i) as usize] = 10 + i;
+        t[(b'A' + i) as usize] = 10 + i;
+        i += 1;
+    }
+    t
+};
+
 /// The integer at the cursor, without leading white space: an optional sign, a prefix (`0x`
 /// under base 0 or 16; `0b` under base 0 and 2 when `bin`; a leading `0` makes base 0 octal),
-/// then the digits of the base (0: by prefix, else 2 to 36). Each unit is taken only once it
+/// then the digits of the base (`None`: by prefix). Each unit is taken only once it
 /// continues the number, so the cursor stops on the first unit that does not (scanf's one unit
 /// of pushback, spec §12.7; `strtol`'s end, spec §8.1, with [`IntText::bare_prefix`]).
 /// `group`, when not empty, is a separator accepted after a digit (scanf's `'` flag): `None`
 /// when one was begun and the input does not complete it (its units read so far are taken).
 /// A field width is the cursor's to apply.
 #[inline(always)]
-pub fn read_integer<C: Source + ?Sized>(c: &mut C, base: u32, bin: bool, group: &[u32]) -> Option<IntText> {
+pub(crate) fn read_integer<C: Source + ?Sized>(
+    c: &mut C,
+    base: Option<Radix>,
+    bin: bool,
+    group: &[u32],
+) -> Option<IntText> {
     let mut u = c.peek();
     let neg = u == Some(u32::from(b'-'));
     if neg || u == Some(u32::from(b'+')) {
         c.bump();
         u = c.peek();
     }
-    let mut base = base;
+    let b = base.map_or(0, Radix::get);
+    let mut radix = base.unwrap_or(Radix::TEN);
     let mut digits = 0usize;
     let mut bare_prefix = false;
-    if u == Some(u32::from(b'0')) && matches!(base, 0 | 2 | 16) {
+    if u == Some(u32::from(b'0')) && matches!(b, 0 | 2 | 16) {
         // The `0` of a prefix is a digit: `0x` alone is 0.
         c.bump();
         digits = 1;
         u = c.peek();
         let l = u.and_then(|x| u8::try_from(x).ok()).map_or(0, |b| b.to_ascii_lowercase());
         let to = match l {
-            b'x' if base != 2 => 16,
-            b'b' if bin && (base == 2 || base == 0) => 2,
-            _ => 0,
+            b'x' if b != 2 => Some(Radix::SIXTEEN),
+            b'b' if bin && (b == 2 || b == 0) => Some(Radix::TWO),
+            _ => None,
         };
-        if to != 0 {
-            base = to;
+        if let Some(to) = to {
+            radix = to;
             bare_prefix = true;
             c.bump();
             u = c.peek();
-        } else if base == 0 {
-            base = 8;
+        } else if b == 0 {
+            radix = Radix::EIGHT;
         }
-    } else if base == 0 {
-        base = 10;
     }
+    let base = radix.get();
     let (mut mag, mut over) = (0u64, false);
     let before = digits;
     loop {
         if digit_of(u, base).is_some() {
-            digits += c.digits(base, &mut mag, &mut over);
-            u = c.peek();
+            let (n, next) = c.digits(radix, &mut mag, &mut over);
+            digits += n;
+            u = next;
         }
         if digits > 0 && !group.is_empty() && u == group.first().copied() {
             for &s in group {
@@ -184,7 +232,7 @@ pub fn read_integer<C: Source + ?Sized>(c: &mut C, base: u32, bin: bool, group: 
 /// What [`strto_int`] read: the number, and the units from the start of the text to the end of
 /// the number (0 when there is none: `*endptr` is the start).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct StrtoInt {
+pub(crate) struct StrtoInt {
     /// The number as [`read_integer`] read it.
     pub text: IntText,
     /// Units from the start of the text to the end of the number.
@@ -196,10 +244,8 @@ pub struct StrtoInt {
 /// that continue the number are taken, so C text is never measured; the end comes from
 /// [`Source::taken`].
 #[inline(always)]
-pub fn strto_int<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> Option<StrtoInt> {
-    if base == 1 || base > 36 {
-        return None;
-    }
+pub(crate) fn strto_int<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> Option<StrtoInt> {
+    let base = if base == 0 { None } else { Some(Radix::new(base)?) };
     let start = c.taken();
     while c.peek().and_then(|u| u8::try_from(u).ok()).is_some_and(is_space) {
         c.bump();
@@ -212,7 +258,7 @@ pub fn strto_int<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> 
 
 /// [`strto_int`]'s answer as `strtol` reports it: the value, clamped on overflow.
 #[inline(always)]
-pub fn strto_i64(r: Option<StrtoInt>) -> ParsedInt<i64> {
+pub(crate) fn strto_i64(r: Option<StrtoInt>) -> ParsedInt<i64> {
     let Some(StrtoInt { text: t, used }) = r else {
         return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
     };
@@ -229,7 +275,7 @@ pub fn strto_i64(r: Option<StrtoInt>) -> ParsedInt<i64> {
 
 /// [`strto_int`]'s answer as `strtoul` reports it: the magnitude, plus whether a `-` preceded it.
 #[inline(always)]
-pub fn strto_u64(r: Option<StrtoInt>) -> ParsedUnsigned {
+pub(crate) fn strto_u64(r: Option<StrtoInt>) -> ParsedUnsigned {
     let Some(StrtoInt { text: t, used }) = r else {
         return ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::InvalidBase }, negated: false };
     };

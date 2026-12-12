@@ -394,7 +394,7 @@ impl Fts {
         self.orig
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field of the new entry")]
     /// A new entry whose path is `path_len` bytes long (its bytes are put in the shared buffer
     /// only when the entry is returned: [`Fts::place`]). A root's path is its name.
     fn new_node<M: FtsMem>(&mut self, mem: &mut M, name: &[u8], path_len: usize, parent: usize, level: i32, st: &(u16, Option<Stat>, i32), cycle: usize, follow: bool, root_dev: u64, root: bool) -> Result<usize> {
@@ -598,7 +598,7 @@ impl Fts {
             return Err(Errno::ENOENT);
         }
         let chdir = options & (FTS_NOCHDIR | FTS_LOGICAL) == 0;
-        let orig = if chdir { Some(sys.openat(Fd::CWD, KStr::from_nul_terminated(b".\0")?, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?) } else { None };
+        let orig = if chdir { Some(sys.openat(Fd::CWD, niji_kernel::kpath!("."), O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?) } else { None };
         let mut f = Fts {
             options,
             compar,

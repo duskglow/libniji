@@ -4,7 +4,7 @@
  * calls it on edge cases: zero and signed zero, a zero divisor, infinities, quiet and signalling NaNs,
  * subnormals and values near overflow. For every call it prints the result's bits, errno (cleared
  * first) and the raised exception flags, and whether all three equal the default version's. The
- * reference and libniji must print the same text (crates/core/tests/crt_products.rs).
+ * reference and libniji must print the same text (crates/products/tests/runtime/crt_products.rs).
  *
  * It also binds libc.so.6's pthread_getattr_np@GLIBC_2.2.5 (upstream's Rust release binaries bind it
  * beside log2f and exp2) and compares the attributes it reports with the default's, and it checks that

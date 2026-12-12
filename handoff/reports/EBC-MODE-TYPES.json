@@ -1,0 +1,34 @@
+{
+  "task": "EBC-MODE-TYPES",
+  "result": "Thread mode (Alone/Shared, mode::Lock, Mode RMW helpers) and the Alloc token are types in rt; the heap large path takes M: Mode: 0 locked ops per 256 KiB / 1 MiB pair (was 4) and per realloc-growth triple (was 21), 256 KiB pair 125.0 -> 103.5 ns on Ivy Bridge; mode-reads and alloc-grant static checks with plants",
+  "branch": "task/ebc-mode-types",
+  "head": "0b169aa8e",
+  "jobs": [
+    {"host": "shiki", "label": "ebc-mode-types-gate-2"},
+    {"host": "shiki", "label": "ebc-mode-types-plants-2"},
+    {"host": "shiki", "label": "ebc-mode-types-counts-3"},
+    {"host": "kotori", "label": "ebc-mode-types-timing-1"},
+    {"host": "shiki", "label": "ebc-mode-types-demo-1"}
+  ],
+  "rulings": [
+    {"item": "Alloc token constructor: hidden safe const fn Alloc::assume confined to boundary/src/heap.rs by the alloc-grant static check, instead of an unsafe fn in boundary (needs a new unsafe-audit category; rt/core forbid unsafe)", "recommendation": "keep the static check; no new unsafe category"},
+    {"item": "Unify boundary alone() (reads __libc_single_threaded, reset to 1 in a fork child) with the sticky mode byte", "recommendation": "not in this story: it changes the fork-child-of-a-threaded-parent stdio fast path; decide with the stdio migration"}
+  ],
+  "informational": [
+    "realloc growth 192 KiB -> 2 MiB + free: libniji ~21.6 us vs glibc 114 ns per triple on Ivy Bridge (instructions 1136 vs 516): the mremap and faults dominate; a large-block growth finding outside this story",
+    "bench/instr_limits.tsv rows and cbench_thread timing not run (the direct-tier gate has no bench step); the 64-byte malloc/free control row is 120 instructions before and after, and the Shared path keeps the same atomic forms",
+    "TryVec/TryBox (1299 uses in 98 files) still allocate without a token; boundary's own helpers are callable from any boundary code",
+    "docs/plans/EFFICIENT-BY-CONSTRUCTION-DESIGN-ANALYSIS.md (named by developer-flow-reference section 19) is not in the repository at origin/next 1ff4cfa16",
+    "SUPERSEDED: shiki:ebc-mode-types-gate-1 (red: xtask audit_modules_are_leaves, fixed in 0b169aa8e; stopped), shiki:ebc-mode-types-plants-1 (older head, 7/7 caught), shiki:ebc-mode-types-counts-1 (probe bug: volatile pointee let gcc drop the pair; after build raced the gate), shiki:ebc-mode-types-counts-2 (after products path)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "locked operations per malloc+free 256 KiB pair, one thread (Haswell lock_loads)", "before": 4, "after": 0, "unit": "locked ops", "measured": true},
+    {"kind": "perf", "what": "locked operations per malloc 192 KiB + realloc 2 MiB + free, one thread", "before": 21, "after": 0, "unit": "locked ops", "measured": true},
+    {"kind": "perf", "what": "malloc+free 256 KiB pair time, Ivy Bridge, best of 5 interleaved rounds (glibc 72.9)", "before": 125.0, "after": 103.5, "unit": "ns", "measured": true},
+    {"kind": "perf", "what": "malloc+free 1 MiB pair time, Ivy Bridge (glibc 72.2)", "before": 130.4, "after": 106.6, "unit": "ns", "measured": true},
+    {"kind": "perf", "what": "realloc growth triple instructions", "before": 1158, "after": 1136.5, "unit": "instr", "measured": true},
+    {"kind": "tooling", "what": "mode-reads static check (ratchet baseline 26 reads in 7 files) and alloc-grant static check", "before": null, "after": null, "unit": null, "measured": false},
+    {"kind": "unblock", "what": "HEAP-LARGE-MODE's fix landed as this adoption", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

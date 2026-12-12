@@ -1,0 +1,50 @@
+{
+ "task": "EBC-DERIVE-ONCE",
+ "result": "Locale facts record (LC_NUMERIC wide words, LC_TIME encoding/eras/alt digits) built in Locale::with; strptime/strftime/wide numeric read it; raw item readers pub(crate); memo-sites static check with 40-row baseline; cpu::ready empty in libc; final jobs pending",
+ "branch": "task/ebc-derive-once",
+ "head": "c3f3275cc",
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "ebc-derive-once-gate2"
+  },
+  {
+   "host": "keke",
+   "label": "ebc-derive-once-plants3"
+  },
+  {
+   "host": "keke",
+   "label": "ebc-derive-once-counts2"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "memo-sites and PRECHECK-WASTE-CHECKS both extend static_list() in xtask/src/main.rs (47 -> 48)",
+   "recommendation": "land either first; the second resolves the one-line array (49 entries)"
+  }
+ ],
+ "informational": [
+  "Per-call derivations seen, not moved: Conventions::of (localeconv/strfmon), rpmatch compiles YESEXPR/NOEXPR per call, Time::eras() parsed per %E conversion, alt_digit split per %O",
+  "docs/plans/EFFICIENT-BY-CONSTRUCTION-DESIGN-ANALYSIS.md, named by developer-flow section 19, is not in the tree",
+  "The brief counted 14 memo types and 10 statics; the mechanical rule in xtask/src/memos.rs finds 12 types, 4 statics, 13 OnceCell/OnceLock uses and 11 raw item reads (all baselined)"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "perf",
+   "what": "strptime_iso (C locale, Zen 1) instructions per call, before the change; after: counts2 pending",
+   "before": 4179,
+   "after": null,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "tooling",
+   "what": "memo-sites static check: new memo type/static/OnceCell or raw locale item read outside a record module fails precheck",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": false
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+{
+  "task": "PRODUCTS-AREA-BINARIES-5",
+  "result": "Leg 5 done: the runtime area (21 modules incl. timers, aio, failinject) moved into niji-products, so no *_products target is left outside it; affected now reaches area modules through C oracle files they name by path and no longer falls back to every niji oracle target; the series' net measured against the pre-series base f05720426 (handoff/PRODUCTS-AREA-BINARIES.md, row by row against the projection)",
+  "branch": "task/products-area-binaries-5",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "products-area-binaries-5-gate-5"},
+    {"host": "shiki", "label": "products-area-binaries-5-plants-5"},
+    {"host": "shiki", "label": "products-area-binaries-5-relstep-2"},
+    {"host": "shiki", "label": "products-area-binaries-5-counts"}
+  ],
+  "rulings": [],
+  "informational": [
+    "FULL: the train's (xtask files and .config/nextest.toml escalate); the changed crate's tests ran as products-area-binaries-5-test-4 (cargo xtask nextest -p xtask, 891 passed) on f2c3ce846; the two later commits change only one #[cfg(test)] function in xtask/src/products_area.rs, which gate-5 runs",
+    "counts (products-area-binaries-5-counts) measured the tree at 24842795c (the move); every later commit changes xtask only, which the measured cargo test --no-run -p niji -p niji-math -p niji-boundary -p niji-products builds do not compile",
+    "gate 1 (superseded) failed aio_products::aio_equals_the_reference once on a host at load ~50 (workers/ENOSYS configuration, aio_suspend with a SIGUSR1 handler at 100 ms: libniji -1 EAGAIN after the full 600 ms, the reference EINTR); it did not repeat in gate-3, gate-4 or gate-5; the C program and libniji are unchanged by the move, so it is a possible libniji finding under load (a signal during the worker engine's suspend), not caused by this story",
+    "nextest itself refuses a .config/nextest.toml term binary(=x) or binary_id(x) that matches no binary, on every run (plants aio-priority-stale and area-name-stale); only a module filter under the wrong area passes silently, which the_nextest_config_names_modules_in_their_areas checks",
+    "the series' wall-time gains were projected ~4x too high for a library edit (products unit-s -78%, whole-build CPU -21%, wall -26%); one-file products edits cost +0.6 to +0.8 s wall; the net table and the per-row comparison are in handoff/PRODUCTS-AREA-BINARIES.md",
+    "story gate trend alert: this story's gate jobs took ~23-25 min on shiki (load 15-60), not investigated here"
+  ],
+  "refused": [
+    "a heredoc in a Bash command (hook: no heredocs); not worked around, files written instead"
+  ],
+  "impact": [
+    {"kind": "perf", "what": "helper edit (support/oracle.rs) rebuild CPU, cargo test --no-run of the products packages, median of 3, shiki loaded", "before": 34.8, "after": 15.3, "unit": "CPU s", "measured": true},
+    {"kind": "perf", "what": "libniji library edit rebuild CPU, same build, median of 3", "before": 132.0, "after": 104.6, "unit": "CPU s", "measured": true},
+    {"kind": "perf", "what": "cold build CPU of the packages holding products tests, median of 3", "before": 1521.8, "after": 1387.6, "unit": "CPU s", "measured": true},
+    {"kind": "cost", "what": "one-file products test edit rebuild CPU (text area; runtime area 1.0 -> 2.1); accepted per ruling #10310 (~2.5k-line areas)", "before": 0.9, "after": 2.1, "unit": "CPU s", "measured": true},
+    {"kind": "size", "what": "target directory bytes after the cold build, median of 3", "before": 2815486722, "after": 2521776440, "unit": "bytes", "measured": true},
+    {"kind": "size", "what": "products test binaries", "before": 73, "after": 6, "unit": "binaries", "measured": true},
+    {"kind": "correctness", "what": "affected direct tier: a printf change reaches area modules whose C oracles call it; a core oracle file named only by an area module selects that module, not the 31 niji oracle targets", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

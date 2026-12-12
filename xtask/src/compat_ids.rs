@@ -112,6 +112,11 @@ pub fn check(root: &Path) -> Result<(), String> {
     Err(format!("{REGISTRY}: {} problem(s)", errors.len()))
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("compat-ids", check),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

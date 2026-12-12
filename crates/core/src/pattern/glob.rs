@@ -2,7 +2,7 @@
 //! pattern, with the standard flags and the GNU ones (`GLOB_PERIOD`, `GLOB_BRACE`,
 //! `GLOB_NOMAGIC`, `GLOB_TILDE`, `GLOB_TILDE_CHECK`, `GLOB_ONLYDIR`, `GLOB_ALTDIRFUNC`).
 //!
-//! The file system is reached through an [`Access`]: the kernel ([`KernelAccess`]) or, for
+//! The file system is reached through an [`Access`]: the kernel ([`glob_kernel`]) or, for
 //! `GLOB_ALTDIRFUNC`, the caller's directory functions (the boundary). The C structure
 //! (`glob_t`, `GLOB_APPEND`, `GLOB_DOOFFS`, `gl_flags`) is the boundary's.
 //!
@@ -413,6 +413,8 @@ impl Entries {
 }
 /// A home-directory lookup (`None`: the caller's).
 pub type HomeFn<'a> = &'a mut dyn FnMut(Option<&[u8]>) -> Result<Option<TryVec<u8>>>;
+/// An error function: `true` to abort the walk.
+pub type ErrorFn<'a> = &'a mut dyn FnMut(&[u8], Errno) -> bool;
 
 fn is_dir(mode: u32) -> bool {
     mode & S_IFMT == S_IFDIR
@@ -763,34 +765,83 @@ pub fn glob<A: Access>(pattern: &[u8], flags: i32, loc: &Locale, acc: &mut A) ->
     Ok(Found { paths, magic })
 }
 
+/// Runs a kernel walk so that its state is put back if the error function never returns (it
+/// ended the thread): the boundary's thread-exit guard (D-14.26).
+pub trait Guard {
+    /// `Some(body(state))`; when an unwind leaves `body`, `undo(state)` runs on the way.
+    /// `None`: the body did not complete.
+    fn run<T, R>(&self, state: &mut T, body: impl FnOnce(&mut T) -> R, undo: fn(&mut T)) -> Option<R>;
+}
+
+/// What a kernel walk holds across its error function: its one open directory.
+struct Held<'s, S: Sys> {
+    sys: &'s S,
+    dir: Option<DirStream>,
+}
+
+/// [`glob`] through the kernel, relative to the working directory. With an error function the
+/// walk runs under `guard`, whose undo closes the directory the walk has open (D-14.26); without
+/// one, nothing the caller supplies runs while a directory is open.
+pub fn glob_kernel<S: Sys, G: Guard>(
+    sys: &S,
+    guard: &G,
+    pattern: &[u8],
+    flags: i32,
+    loc: &Locale,
+    on_error: Option<ErrorFn<'_>>,
+    on_home: HomeFn<'_>,
+) -> Outcome<Found> {
+    let mut held = Held { sys, dir: None };
+    let Some(on_error) = on_error else {
+        let mut quiet = |_: &[u8], _: Errno| false;
+        let mut acc = KernelAccess { sys, on_error: &mut quiet, on_home, held: &mut held.dir };
+        return glob(pattern, flags, loc, &mut acc);
+    };
+    let walk = |h: &mut Held<'_, S>| {
+        let mut acc = KernelAccess { sys: h.sys, on_error, on_home, held: &mut h.dir };
+        glob(pattern, flags, loc, &mut acc)
+    };
+    guard.run(&mut held, walk, |h| close_held(h.sys, &mut h.dir)).unwrap_or(Err(Failure::NoSpace))
+}
+
 /// The file system through the kernel, relative to the working directory, with the caller's
 /// error function and home-directory lookup.
-pub struct KernelAccess<'a, S: Sys> {
-    /// The kernel.
-    pub sys: &'a S,
+struct KernelAccess<'a, S: Sys> {
+    sys: &'a S,
     /// The error function: `true` to abort.
-    pub on_error: &'a mut dyn FnMut(&[u8], Errno) -> bool,
-    /// The home-directory lookup.
-    pub on_home: HomeFn<'a>,
+    on_error: ErrorFn<'a>,
+    on_home: HomeFn<'a>,
+    /// The directory the walk has open (one at a time), in [`Held`].
+    held: &'a mut Option<DirStream>,
+}
+
+/// Close the directory a [`KernelAccess`] walk has open.
+fn close_held<S: Sys>(sys: &S, held: &mut Option<DirStream>) {
+    if let Some(d) = held.take() {
+        let _ = d.close(sys);
+    }
 }
 
 impl<S: Sys> Access for KernelAccess<'_, S> {
-    type Dir = DirStream;
+    type Dir = ();
 
-    fn open(&mut self, path: &[u8]) -> Result<DirStream> {
+    fn open(&mut self, path: &[u8]) -> Result<()> {
+        close_held(self.sys, self.held);
         let k = KPathBuf::new(path)?;
-        DirStream::open_growing(self.sys, Fd::CWD, k.as_kstr(), 4096, STREAM_BUFFER)
+        *self.held = Some(DirStream::open_growing(self.sys, Fd::CWD, k.as_kstr(), 4096, STREAM_BUFFER)?);
+        Ok(())
     }
 
-    fn read(&mut self, dir: &mut DirStream, name: &mut TryVec<u8>) -> Result<Option<u8>> {
+    fn read(&mut self, (): &mut (), name: &mut TryVec<u8>) -> Result<Option<u8>> {
+        let Some(dir) = self.held.as_mut() else { return Ok(None) };
         let Some(e) = dir.next(self.sys)? else { return Ok(None) };
         name.clear();
         name.extend_from_slice(dir.name(&e))?;
         Ok(Some(e.kind))
     }
 
-    fn close(&mut self, dir: DirStream) {
-        let _ = dir.close(self.sys);
+    fn close(&mut self, (): ()) {
+        close_held(self.sys, self.held);
     }
 
     fn lstat(&mut self, path: &[u8]) -> Result<u32> {

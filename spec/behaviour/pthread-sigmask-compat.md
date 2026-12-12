@@ -35,6 +35,6 @@ the old set written and the other 120 left as they were, a null set's `how` not 
 for decision D-20.1 (one reserved signal, differences-from-glibc.md): libniji's reported old set
 never shows 32, and 33 is an ordinary signal that a set blocks, unblocks and installs.
 
-Test: `old_pthread_sigmask_binds_and_matches_the_reference` (crates/core/tests/crt_products.rs) runs
+Test: `old_pthread_sigmask_binds_and_matches_the_reference` (crates/products/tests/runtime/crt_products.rs) runs
 the probe linked against libniji's products and against the reference, requires the compat lines
 "same as default" in both, and compares every case, asserting D-20.1's behaviour for 32 and 33.

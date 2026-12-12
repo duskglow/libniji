@@ -15,6 +15,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))] // S8: fallible allocation only
 
 pub mod errno;
+pub mod phase;
 pub mod fd;
 pub mod path;
 pub mod uapi;

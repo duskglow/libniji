@@ -1,0 +1,3 @@
+# SANDBOX-TIER-LOADER: a loader-only change selects the sandbox tier.
+loader-reads-libc-image | xtask/src/affected/repo.rs | lit:        self.links(&self.loader, f) ==>         self.links(&self.image, f) | cargo test -p xtask -- affected::tests::image_ | msg:linked into ld.so only
+product-crate-dir-dropped | xtask/src/affected/repo.rs | lit:        if f.starts_with(&img.own) { ==>         if f.is_empty() { | cargo test -p xtask -- affected::tests::image_ | msg:crates/ld-so/

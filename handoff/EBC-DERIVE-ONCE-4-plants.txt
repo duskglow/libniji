@@ -1,0 +1,9 @@
+# EBC-DERIVE-ONCE-4 plants: memo-sites' part rule (a `,` ends a part only outside `<>`, never in a let/static/type
+# part; the `>` of `->` and the `<` of `<=` are no brackets; a part's angle count ends with it). Each mutant must turn
+# memos::tests::finds_each_kind red.
+old-split | xtask/src/memos.rs | perl:s/ && top\.angle == 0 && !matches!.*? =>$/ =>/m | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+comma-in-angles | xtask/src/memos.rs | lit:top.angle == 0 && !matches! ==> !matches! | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+let-ends-at-semicolon | xtask/src/memos.rs | perl:s/Head::Let\(_\) \| Head::Static\(_\) \| Head::Type\("type", _\)\)/Head::Use)/ | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+arrow-no-bracket | xtask/src/memos.rs | perl:s/ \|\| punct\(k - 1, b'-'\)// | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+le-no-bracket | xtask/src/memos.rs | perl:s/\(punct\(k \+ 1, b'='\) && touches\(k, k \+ 1\)\)/false/ | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+angle-reset | xtask/src/memos.rs | lit:        f.angle = 0; ==> | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked

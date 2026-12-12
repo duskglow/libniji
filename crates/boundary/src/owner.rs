@@ -14,6 +14,7 @@
 //!   handler is never called after its code is unmapped. Entries registered through the archive's
 //!   stubs or `__cxa_atexit` keep the owner-only behaviour (`__cxa_finalize`).
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::Ordering::Acquire;
 
 use niji_abi::ctypes::c_int;
@@ -56,9 +57,9 @@ pub fn at_quick_exit(f: usize, ret_addr: usize) -> c_int {
 /// `pthread_atfork(prepare, parent, child)` at `NIJI_OWNER_1`: the node's owner word is the
 /// owner with bit 0 set (a module's lowest address is page-aligned and a `__dso_handle` is
 /// pointer-aligned, so the bit marks an opted-in node and never equals a `__cxa_finalize` key).
-pub fn pthread_atfork(prepare: usize, parent: usize, child: usize, ret_addr: usize) -> c_int {
+pub fn pthread_atfork(al: Alloc<'_>, prepare: usize, parent: usize, child: usize, ret_addr: usize) -> c_int {
     let owner = module_of(ret_addr) | 1;
-    ret::errnum(fork::register_dso(prepare, parent, child, owner))
+    ret::errnum(fork::register_dso(al, prepare, parent, child, owner))
 }
 
 /// `ld.so` is unloading the module mapped at `[lo, hi)` (after its finalisers ran): run the
@@ -84,5 +85,5 @@ pub extern "C" fn niji_owner_at_quick_exit(f: usize, ret_addr: usize) -> c_int {
 crate::internal_entry! {
 /// The `pthread_atfork@NIJI_OWNER_1` shim's target.
 pub extern "C" fn niji_owner_pthread_atfork(prepare: usize, parent: usize, child: usize, ret_addr: usize) -> c_int {
-    pthread_atfork(prepare, parent, child, ret_addr)
+    pthread_atfork(crate::heap::grant(), prepare, parent, child, ret_addr)
 }}

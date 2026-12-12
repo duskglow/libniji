@@ -43,7 +43,7 @@ use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{SigEvent, SigInfo, Timespec, CLOCK_MONOTONIC, SIGEV_SIGNAL, SIGEV_THREAD};
 use niji_rt::chunks::Chunks;
 use niji_rt::futex::{self, Clock, Scope};
-use niji_rt::sync::{RawCondvar, RawMutex};
+use niji_rt::sync::RawCondvar;
 use niji_rt::thread::Attr;
 
 use crate::conv;
@@ -102,7 +102,7 @@ const ST_DONE: usize = 0;
 const ST_QUEUED: usize = 1;
 const ST_RUNNING: usize = 2;
 
-static LOCK: RawMutex = RawMutex::new();
+static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_GAI);
 static WORK: RawCondvar = RawCondvar::new();
 /// The queue, under [`LOCK`]: a ring of [`CAP`] slots (a request's address, 0 for a hole),
 /// [`LEN`] of them from slot [`HEAD`] on. Its first [`QUEUE_INLINE`] slots are here, the rest in
@@ -249,7 +249,7 @@ extern "C" fn worker(_: usize) -> usize {
             let _g = LOCK.lock(&CSys);
             while LEN.load(Relaxed) == 0 {
                 IDLE.fetch_add(1, Relaxed);
-                WORK.wait(&CSys, &LOCK, Scope::Private);
+                WORK.wait(&CSys, LOCK.held(), Scope::Private);
                 IDLE.fetch_sub(1, Relaxed);
             }
             pop()
@@ -419,7 +419,7 @@ fn group(e: &SigEvent, n: usize) -> Option<usize> {
 
 /// `getaddrinfo_a(mode, list, nitems, sevp)` (`list`: the entries' addresses, 0 for NULL).
 pub fn getaddrinfo_a(mode: i32, list: KList<'_>, sig: Option<&SigEvent>) -> i32 {
-    // Before any request exists: a `fork` child from here on resets the queue and the groups.
+    // Before any request or group exists.
     fork::mark_used(fork::USED_GAI);
     if mode != GAI_WAIT && mode != GAI_NOWAIT {
         errno::set(Errno::EINVAL);
@@ -602,11 +602,8 @@ pub fn gai_cancel(req: usize) -> i32 {
 /// stays, for the child's own requests; a slot outside the queued ones is never read). `used`:
 /// `getaddrinfo_a` ever ran ([`fork::USED_GAI`]); before that the queue and the groups hold
 /// their initial values and the child reads and writes none of their pages (D-18.8).
-pub(crate) fn after_fork_child(used: bool) {
+pub(crate) fn after_fork_child() {
     LOCK.reset();
-    if !used {
-        return;
-    }
     HEAD.store(0, Relaxed);
     LEN.store(0, Relaxed);
     WORKERS.store(0, Relaxed);

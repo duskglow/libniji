@@ -114,7 +114,7 @@ fn run() -> Result<(), String> {
         return Err(e);
     }
     let t = tally.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
+    #[allow(clippy::cast_precision_loss, clippy::as_conversions, reason = "a ratio printed to a few digits")]
     let frac = if t.n == 0 { 0.0 } else { t.identical as f64 / t.n as f64 };
     println!(
         "{func}\t{fmt_letter}\t{mode}\t{}\t{}\t{frac:.6}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.3}\t{:.3}",

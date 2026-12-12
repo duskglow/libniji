@@ -42,7 +42,9 @@ const ASCII_SLOW: u32 = u32::MAX;
 /// How many catalogs keep a precomputed ASCII table (a full pool leaves later ones on the general
 /// path; locales loaded in one process are few).
 const ASCII_SLOTS: usize = 8;
-static ASCII_KEYS: [AtomicUsize; ASCII_SLOTS] = [const { AtomicUsize::new(0) }; ASCII_SLOTS];
+niji_kernel::phase! { first_use(printf), zeroed;
+    static ASCII_KEYS: [AtomicUsize; ASCII_SLOTS] = [const { AtomicUsize::new(0) }; ASCII_SLOTS];
+}
 static ASCII_POOL: [AsciiSlot; ASCII_SLOTS] = [const {
     AsciiSlot {
         lane: [const { AtomicU32::new(ASCII_SLOW) }; 128],

@@ -11,11 +11,11 @@ use niji_kernel::fd::Fd;
 use niji_kernel::path::KPathBuf;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{
-    OpenHow, AT_EMPTY_PATH, AT_SYMLINK_NOFOLLOW, O_CLOEXEC, O_CREAT, O_DIRECTORY, O_NOFOLLOW, O_PATH, O_RDONLY,
-    O_TRUNC, O_WRONLY, RESOLVE_IN_ROOT, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG,
+    OpenHow, FS_VERITY_HASH_ALG_SHA256, AT_EMPTY_PATH, AT_SYMLINK_NOFOLLOW, O_CLOEXEC, O_CREAT, O_DIRECTORY,
+    O_NOFOLLOW, O_PATH, O_RDONLY, O_TRUNC, O_WRONLY, RESOLVE_IN_ROOT, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG,
 };
 
-use super::{extend, push, Fs, Kind, Meta, Stage, Text};
+use super::{extend, push, Fs, Kind, Meta, Seal, Stage, Text};
 
 const ENOMEM: i32 = 12;
 const EINVAL: i32 = 22;
@@ -53,6 +53,19 @@ pub struct SysFs<'s, S: Sys> {
 
 fn errno(e: Errno) -> i32 {
     e.get()
+}
+
+/// Bytes of one fs-verity Merkle tree block.
+const VERITY_BLOCK: u32 = 4096;
+
+/// Enable fs-verity (SHA-256, 4096-byte blocks) on `name` in `dir` through a fresh read-only descriptor,
+/// the one state the kernel accepts it in. Sealing is hardening only (D-X.255): a failure of any step
+/// leaves the file as it is and is not reported.
+fn seal<S: Sys>(sys: &S, dir: Fd, name: &KPathBuf) {
+    if let Ok(fd) = sys.openat(dir, name.as_kstr(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC, 0) {
+        let f = Owned(sys, fd);
+        sys.fsverity_enable(f.1, FS_VERITY_HASH_ALG_SHA256, VERITY_BLOCK).ok();
+    }
 }
 
 fn kpath(path: &[u8]) -> Result<KPathBuf, i32> {
@@ -120,7 +133,7 @@ impl<'s, S: Sys> SysFs<'s, S> {
     }
 
     fn stat_fd(&self, fd: &Owned<'s, S>) -> Result<Meta, i32> {
-        let st = self.sys.fstatat(fd.1, kpath(b"")?.as_kstr(), AT_EMPTY_PATH).map_err(errno)?;
+        let st = self.sys.fstatat(fd.1, niji_kernel::kpath!(""), AT_EMPTY_PATH).map_err(errno)?;
         Ok(meta(st.mode, st.dev, st.ino))
     }
 
@@ -272,12 +285,14 @@ impl<S: Sys> Fs for SysFs<'_, S> {
         self.sys.unlinkat(dir.1, name.as_kstr(), 0).map_err(errno)
     }
 
-    fn replace_file(&mut self, path: &[u8], data: &[u8]) -> Result<(), (Stage, i32)> {
+    fn replace_file(&mut self, path: &[u8], data: &[u8], seal_it: Seal) -> Result<(), (Stage, i32)> {
         let (dir, name) = self.parent(path).map_err(|e| (Stage::Create, e))?;
         let base = split(path).map_or(&b""[..], |(_, n)| n);
         let mut tmp = Vec::new();
         extend(&mut tmp, base).and_then(|()| extend(&mut tmp, b"~")).map_err(|_| (Stage::Create, ENOMEM))?;
         let tmp = kpath(&tmp).map_err(|e| (Stage::Create, e))?;
+        // A temporary file a dead run left behind may be sealed, which refuses an open for writing.
+        let _leftover = self.sys.unlinkat(dir.1, tmp.as_kstr(), 0);
         let flags = O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC;
         let fd = self.sys.openat(dir.1, tmp.as_kstr(), flags, 0o644).map_err(|e| (Stage::Create, errno(e)))?;
         let f = Owned(self.sys, fd);
@@ -286,6 +301,11 @@ impl<S: Sys> Fs for SysFs<'_, S> {
         if let Err(e) = wrote {
             let _ = self.sys.unlinkat(dir.1, tmp.as_kstr(), 0);
             return Err((Stage::Write, e));
+        }
+        // Sealed under fs-verity before it takes its name, so it cannot be changed in place afterwards
+        // (D-X.255); where that fails the file is renamed in unsealed.
+        if seal_it == Seal::Yes {
+            seal(self.sys, dir.1, &tmp);
         }
         self.sys.renameat2(dir.1, tmp.as_kstr(), dir.1, name.as_kstr(), 0).map_err(|e| {
             let _ = self.sys.unlinkat(dir.1, tmp.as_kstr(), 0);

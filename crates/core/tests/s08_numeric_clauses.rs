@@ -475,7 +475,14 @@ fn s8_10_c_0() {
     let mut out = [0u8; 6];
     let n = num::l64a(0x3F | (2 << 6), &mut out);
     assert_eq!(&out[..n], b"z0", "least significant digit first");
-    assert_eq!(num::a64l(b"z0"), 0x3F | (2 << 6));
+    assert_eq!(num::a64l(&mut Known::new(b"z0")), 0x3F | (2 << 6));
+    // Each byte's value is its index in the alphabet (out of it: no digit, 0).
+    let alphabet = b"./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    for b in 0..=255u8 {
+        let want = alphabet.iter().position(|&x| x == b).map_or(0, |d| d as i64);
+        assert_eq!(num::a64l(&mut Known::new(&[b, b'!'])), want, "byte {b:#x}");
+    }
+    assert_eq!(num::a64l(&mut Known::new(b"zzzzzzzz")), -1, "six digits at most, sign-extended");
     assert_eq!(num::l64a(0x1_0000_0000, &mut out), 0, "only the low 32 bits");
 }
 

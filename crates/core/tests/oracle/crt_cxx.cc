@@ -1,5 +1,5 @@
 // A C++ program with static constructors and destructors, linked by a plain `g++`
-// (crates/core/tests/crt_products.rs, SL-CRT): the namespace-scope objects are built before
+// (crates/products/tests/runtime/crt_products.rs, SL-CRT): the namespace-scope objects are built before
 // main and destroyed after it, in reverse, and the function-local one is destroyed first.
 #include <cstdio>
 #include <iostream>

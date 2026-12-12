@@ -9,7 +9,7 @@
 
 use super::ctype::Wide;
 use super::file::{Cat, Category};
-use super::{is_word_item, Ctype, Data, Item, Locale, Tab};
+use super::{is_word_item, Ctype, Data, Item, ItemTable, Key, Locale, Tab};
 use crate::ctype::{self, Class, Trans};
 use crate::error::Errno;
 use crate::mem::{OnHeap, Permanent, TryBox, TryVec};
@@ -113,7 +113,7 @@ impl TimeNames {
 
     /// The name of `LC_TIME` item `i` (`< N`), else `None`.
     #[inline]
-    pub fn item(&self, i: usize) -> Option<&'static [u8]> {
+    fn item(&self, i: usize) -> Option<&'static [u8]> {
         self.0.get(i).copied()
     }
 
@@ -206,11 +206,11 @@ pub struct Answers {
 }
 
 impl Answers {
-    /// The answer for entry `index` of category number `number` ([`LocaleView::entry`] worked
-    /// out ahead; `None` where `entry` is `None`, and always in [`NO_ANSWERS`]).
+    /// The answer for item `key` ([`LocaleView::entry`] worked out ahead; `None` where `entry`
+    /// is `None`, and always in [`NO_ANSWERS`]).
     #[inline]
-    pub fn get(&self, number: u32, index: usize) -> Option<usize> {
-        self.tabs.get(usize::try_from(number).ok()?)?.get(index).copied()
+    pub fn get(&self, key: Key) -> Option<usize> {
+        self.tabs.get(usize::try_from(key.number()).ok()?)?.get(key.index()).copied()
     }
 }
 
@@ -385,7 +385,9 @@ impl LocaleView {
     /// The view of `locale`, interned as `handle`. Every compiled category without an item table
     /// gets one here, built once and leaked with the view (LV-3): `reuse` returns a table an
     /// earlier view already built for the same category file, so composite locales share them.
-    pub fn new(locale: Locale, handle: usize, reuse: &dyn Fn(Cat, &Data) -> Option<Tab>) -> Result<LocaleView, Errno> {
+    /// The tables also hold the locale's derived facts, filled at their first read
+    /// ([`super::facts::Cell`]): interning derives nothing more.
+    pub fn new(locale: Locale, handle: usize, reuse: &dyn Fn(Cat, &Data) -> Option<ItemTable>) -> Result<LocaleView, Errno> {
         LocaleView::new_in(locale, handle, reuse, &OnHeap)
     }
 
@@ -393,7 +395,7 @@ impl LocaleView {
     pub fn new_in(
         mut locale: Locale,
         handle: usize,
-        reuse: &dyn Fn(Cat, &Data) -> Option<Tab>,
+        reuse: &dyn Fn(Cat, &Data) -> Option<ItemTable>,
         perm: &impl Permanent,
     ) -> Result<LocaleView, Errno> {
         if locale.tables.is_none() {
@@ -407,7 +409,7 @@ impl LocaleView {
                     Data::C => C_CATS.get(i).copied(),
                     Data::CUtf8 => C_UTF8_CATS.get(i).copied(),
                     Data::File(f) => match reuse(cat, &Data::File(f)) {
-                        Some(t) => Some(t),
+                        Some(t) => Some(t.0),
                         None => {
                             if let Some(b) = build.get_mut(i) {
                                 *b = Some(f);
@@ -432,9 +434,13 @@ impl LocaleView {
                     }
                 }
             }
-            locale.tables = Some(perm.value(Tables(cats))?);
+            // The facts' cell in the same allocation, the tables pointing at it. The `C` facts are a
+            // placeholder until the cell's address is known; nothing reads the tables before that.
+            let (cell, tables) = perm.value((super::facts::Cell::new(), Tables { cats, facts: super::facts::At::known(super::facts::Facts::C) }))?;
+            tables.facts = super::facts::At::Cell(cell);
+            locale.tables = Some(tables);
         }
-        let cats = by_number(locale.tables.map_or([Tab::EMPTY; 12], |t| t.0));
+        let cats = by_number(locale.tables.map_or([Tab::EMPTY; 12], |t| t.cats));
         let names = TimeNames::of(cats.get(2).copied().unwrap_or(Tab::EMPTY)); // LC_TIME is C category 2
         let (wide, classes, case_descs) = match locale.ctype() {
             Ctype::File(f) => (Some((f.wide(), f.ascii_case())), ClassTable::for_file(), [f.case_desc(true), f.case_desc(false)]),
@@ -475,12 +481,12 @@ impl LocaleView {
         let _ = self.answers.compare_exchange(no_answers_ptr(), new, Release, Relaxed);
     }
 
-    /// The entry `index` of the table of category number `number` (`nl_langinfo`'s fast path):
-    /// `None` for `LC_ALL`, a number that is no category (negative as a `u32`) and an index past
-    /// the table (`LC_ALL`'s slot is an empty table).
+    /// The table entry of item `key` (`nl_langinfo`'s fast path): `None` for `LC_ALL`, a number
+    /// that is no category (negative as a `u32`) and an index past the table (`LC_ALL`'s slot is
+    /// an empty table).
     #[inline]
-    pub fn entry(&self, number: u32, index: usize) -> Option<Item> {
-        self.cats.get(usize::try_from(number).ok()?)?.get(index)
+    pub fn entry(&self, key: Key) -> Option<Item> {
+        self.cats.get(usize::try_from(key.number()).ok()?)?.get(key.index())
     }
 
     /// [`crate::ctype::ascii_case`] of the locale, read from the view itself (one load, no walk
@@ -706,7 +712,7 @@ mod class_word_tests {
 
 #[cfg(test)]
 mod answer_tests {
-    use super::{answer, answers_of, Locale, LocaleView, ANSWERS_AFTER, NO_ANSWERS};
+    use super::{answer, answers_of, Key, Locale, LocaleView, ANSWERS_AFTER, NO_ANSWERS};
 
     /// no spec clause (the `nl_langinfo` answers of §7, PARITY-SMALL-ENTRY): the answer table
     /// built for a view equals the `cats` decode for every category number and index, past the
@@ -722,10 +728,11 @@ mod answer_tests {
         let table = super::Answers { tabs };
         let mut seen = 0usize;
         for number in 0..15u32 {
-            for index in 0..1100usize {
-                let want = v.entry(number, index).map(answer);
-                assert_eq!(table.get(number, index), want, "category {number} item {index}");
-                assert_eq!(NO_ANSWERS.get(number, index), None, "no table: category {number} item {index}");
+            for index in 0..1100u32 {
+                let key = Key::of(number, index);
+                let want = v.entry(key).map(answer);
+                assert_eq!(table.get(key), want, "category {number} item {index}");
+                assert_eq!(NO_ANSWERS.get(key), None, "no table: category {number} item {index}");
                 seen += usize::from(want.is_some());
             }
         }

@@ -1,0 +1,18 @@
+# PRECHECK-JOB-KIND plants (cargo xtask plants; format docs/plants.md).
+# Code plants on xtask/src/precheck.rs's jobs check: a label rule put back, or the kind and tested-record rules
+# broken. The unplanted baseline is the green test jobs_are_judged_by_their_recorded_kind_not_their_label.
+# A label rule reintroduced: "plants" in a label makes a plants job (the 12-11 #10731 red)
+label-plants-substring | xtask/src/precheck.rs | lit:if kind == "plants" && ==> if (kind == "plants" || lab.to_string().contains("plants")) && | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:passes as its kind
+# A label rule reintroduced: "before" in a label makes a baseline
+label-baseline-word | xtask/src/precheck.rs | lit:if tested_baseline(kind, &tested) { ==> if tested_baseline(kind, &tested) || lab.to_string().contains("before") { | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:counts-before is stale
+# The plants kind no longer checked
+kind-plants-dropped | xtask/src/precheck.rs | lit:if kind == "plants" && ==> if kind == "plantz" && | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:jobs_are_judged_by_their_recorded_kind_not_their_label.*FAILED|panicked
+# A gate on the merge base taken as a baseline
+baseline-any-kind | xtask/src/precheck.rs | lit:if kind == "gate" || kind == "plants" { ==> if false { | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:gate-base is stale
+# A dirty tree on the merge base taken as a baseline
+baseline-dirty | xtask/src/precheck.rs | lit:&& tested.get("tree").is_some_and(|t| t.ends_with("-clean")) ==> && true | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:counts-dirty is stale
+# No baseline at all: a count on the merge base judged as stale
+baseline-never | xtask/src/precheck.rs | lit:&& tested.get("merge_base").map(String::as_str) == Some(head) ==> && false | cargo test -p xtask jobs_are_judged_by_their_recorded_kind_not_their_label | msg:a count on the merge base is a baseline
+# cargo xtask plants results (job precheck-job-kind-plants on keke, head a39f90f90): 6 plants: 6 CAUGHT, 0 SURVIVED,
+# 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT; each caught by
+# xtask precheck::tests::jobs_are_judged_by_their_recorded_kind_not_their_label.

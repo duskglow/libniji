@@ -20,7 +20,7 @@ export! { "NIJI_NATIVE_1";
 /// `overwrite` is non-zero. An empty name, or one containing `=`, is `-EINVAL`.
 pub extern "C" fn niji_env_set(name: *const u8, name_len: usize, value: *const u8, value_len: usize, overwrite: u32) -> i64 {
     // UNSAFE(slice) SAFETY: name holds name_len bytes and value value_len bytes (D-X.10).
-    abi::done(abi::text(unsafe { conv::buf(name.cast(), name_len) }).and_then(|n| abi::text(unsafe { conv::buf(value.cast(), value_len) }).and_then(|v| process::setenv(n, v, abi::flag(overwrite)))))
+    abi::done(abi::text(unsafe { conv::buf(name.cast(), name_len) }).and_then(|n| abi::text(unsafe { conv::buf(value.cast(), value_len) }).and_then(|v| process::setenv(crate::heap::grant(), n, v, abi::flag(overwrite)))))
 }}
 
 export! { "NIJI_NATIVE_1";
@@ -28,7 +28,7 @@ export! { "NIJI_NATIVE_1";
 /// containing `=`, is `-EINVAL`.
 pub extern "C" fn niji_env_unset(name: *const u8, name_len: usize) -> i64 {
     // UNSAFE(slice) SAFETY: name holds name_len bytes (D-X.10).
-    abi::done(abi::text(unsafe { conv::buf(name.cast(), name_len) }).and_then(process::unsetenv))
+    abi::done(abi::text(unsafe { conv::buf(name.cast(), name_len) }).and_then(|n| process::unsetenv(crate::heap::grant(), n)))
 }}
 
 export! { "NIJI_NATIVE_1";
@@ -50,11 +50,11 @@ export! { "NIJI_NATIVE_1";
 /// previous state (1: on). While it is on, `getenv` answers from a table this library's
 /// environment writers keep current; other changes to `environ` need `niji_environ_reload`.
 pub extern "C" fn niji_environ_contract(on: i32) -> i32 {
-    i32::from(process::environ_contract(on != 0))
+    i32::from(process::environ_contract(crate::heap::grant(), on != 0))
 }}
 
 export! { "NIJI_NATIVE_1";
 /// Rebuild the environment contract's table from `environ` (nothing while it is off).
 pub extern "C" fn niji_environ_reload() {
-    process::environ_reload();
+    process::environ_reload(crate::heap::grant());
 }}

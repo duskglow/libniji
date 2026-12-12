@@ -3,7 +3,7 @@
 //! inputs are short, and one locked operation is one instruction.
 //!
 //! 1. `measure-sites` (static check, pattern a, a whole-input measure): every call of an unbounded reader in
-//!    `crates/boundary/src` ([`READERS`]: `strz`, `strz_opt`, `strz_mut*`, `wcsz*`, `strz::len`, `CText::text_at`)
+//!    `crates/boundary/src` ([`READERS`]: `strz`, `strz_opt`, `strz_mut*`, `wcsz*`, `ZText::whole`, `strz::len`, `CText::text_at`)
 //!    has a line in [`SITES`]: `file<TAB>function<TAB>reader<TAB>reason`, one line per call (lines are matched as a
 //!    multiset on file, enclosing function and reader, so a moved line keeps its entry and a second call in the same
 //!    function needs a second line). The reason says why the function needs the whole input ("strdup: copies the
@@ -20,7 +20,9 @@
 //! 2. `waste-counts` tail rows (precheck; patterns a, b and f): [`PROGRAM`] linked against `target/niji/libc.a`
 //!    counts user-mode instructions per call with a tail of T = 0 and T = 4000 units after the head the result
 //!    needs; T = 4000 minus T = 0 (the slope) must not exceed the row's limit in [`LIMITS`] by more than
-//!    [`TAIL_SLACK_ABS`] + [`TAIL_SLACK_REL`] of it. The limits start at the measured values (PRECHECK-WASTE-CHECKS);
+//!    [`TAIL_SLACK_ABS`] + [`TAIL_SLACK_REL`] of it. A row the program also counts at T = 1 is judged from T = 1
+//!    (flatness in the tail; T = 1 minus T = 0 is the head read, reported only), and its T = 0 count has a `t0`
+//!    bound ([`HEAD_SLACK_ABS`] + [`HEAD_SLACK_REL`]), judged only on release products. The limits start at the measured values (PRECHECK-WASTE-CHECKS);
 //!    a fixing brief lowers its rows (to the reference's slope + 2, `cargo xtask waste-counts --reference`).
 //!    The run rows of the same program count a parse whose result needs every unit of a long run (digits, white
 //!    space) at T = [`RUN_SHORT`] and T = [`RUN_LONG`] units: the instructions per unit between the two must not
@@ -45,6 +47,8 @@ use std::process::Command;
 
 /// The reason list of the measure sites.
 pub(crate) const SITES: &str = "bench/waste/measure-sites.tsv";
+/// The row kinds of the one-engine rules (engine_lint.rs, run by `purity`): rows of [`SITES`], not reader calls.
+pub(crate) const ENGINE_KINDS: &[&str] = &["text-loop", "tier-name"];
 /// The rows' limits and the exports without a row.
 pub(crate) const LIMITS: &str = "bench/waste/limits.tsv";
 /// The counted program.
@@ -62,6 +66,7 @@ const READERS: &[(&str, &str)] = &[
     ("strz_mut_or_empty", "strz_mut"),
     ("wcsz", "wcsz"),
     ("wcsz_mut", "wcsz"),
+    ("whole", "wcsz"),
     ("text_at", "text_at"),
 ];
 /// A tail row may grow by this many instructions per call plus [`TAIL_SLACK_REL`] of its limit.
@@ -73,6 +78,9 @@ pub(crate) const RUN_LONG: f64 = 100000.0;
 /// A run row may cost this many instructions per unit plus [`RUN_SLACK_REL`] of its limit above its limit.
 pub(crate) const RUN_SLACK_ABS: f64 = 0.5;
 pub(crate) const RUN_SLACK_REL: f64 = 0.02;
+/// A `t0` row may count this many instructions per call plus [`HEAD_SLACK_REL`] of its bound above its bound.
+pub(crate) const HEAD_SLACK_ABS: f64 = 2.0;
+pub(crate) const HEAD_SLACK_REL: f64 = 0.01;
 /// A locked row may read this much above its limit (counts are whole operations per call or halves of them).
 pub(crate) const LOCK_SLACK: f64 = 0.25;
 /// The calibration row (one locked add per call) must read 1.00 within this.
@@ -465,9 +473,9 @@ fn fn_name(code: &str) -> Option<String> {
     None
 }
 
-/// Every reader call of one source file (`rel` its path from the workspace root): the file is masked ([`mask`]), its
-/// test-only spans ([`exempt_spans`]) blanked, then read line by line for the enclosing functions and the calls.
-pub(crate) fn scan(rel: &str, text: &str) -> Vec<Site> {
+/// The production code of a source file: masked ([`mask`]), its test-only spans ([`exempt_spans`]) blanked (newlines
+/// kept, so lines and columns hold).
+pub(crate) fn production(text: &str) -> Vec<char> {
     let raw: Vec<char> = text.chars().collect();
     let mut m = mask(text);
     for (a, b) in exempt_spans(&raw, &m) {
@@ -477,7 +485,13 @@ pub(crate) fn scan(rel: &str, text: &str) -> Vec<Site> {
             }
         }
     }
-    let masked: String = m.into_iter().collect();
+    m
+}
+
+/// Every reader call of one source file (`rel` its path from the workspace root): its [`production`] code, read line
+/// by line for the enclosing functions and the calls.
+pub(crate) fn scan(rel: &str, text: &str) -> Vec<Site> {
+    let masked: String = production(text).into_iter().collect();
     let mut out = Vec::new();
     let mut depth: i64 = 0;
     // (name, depth outside its body, extern "C")
@@ -575,8 +589,8 @@ pub(crate) fn parse_sites(text: &str) -> Result<Vec<Reason>, Vec<String>> {
             bad.push(format!("{SITES}:{}: not `file<TAB>function<TAB>reader<TAB>reason`", i + 1));
             continue;
         }
-        if !READERS.iter().any(|(_, k)| *k == f[2]) && f[2] != "strz::len" {
-            bad.push(format!("{SITES}:{}: `{}` is not a reader kind (strz, strz_opt, strz_mut, wcsz, strz::len, text_at)", i + 1, f[2]));
+        if !READERS.iter().any(|(_, k)| *k == f[2]) && f[2] != "strz::len" && !ENGINE_KINDS.contains(&f[2]) {
+            bad.push(format!("{SITES}:{}: `{}` is not a reader kind (strz, strz_opt, strz_mut, wcsz, strz::len, text_at; or a kind of xtask/src/engine_lint.rs: text-loop, tier-name)", i + 1, f[2]));
             continue;
         }
         if let Some(why) = reason_problem(f[3]) {
@@ -625,6 +639,8 @@ pub(crate) enum Limit {
     Lock { row: String, limit: f64 },
     /// `run<TAB>row<TAB>instructions per unit limit`
     Run { row: String, limit: f64 },
+    /// `t0<TAB>row<TAB>instructions per call at T = 0` (release products only)
+    Head { row: String, limit: f64 },
     /// `norow<TAB>export<TAB>reason`
     NoRow { export: String, reason: String },
 }
@@ -644,6 +660,7 @@ pub(crate) fn parse_limits(text: &str) -> Result<Vec<Limit>, Vec<String>> {
             (Some("tail"), 4) => num(f[2]).map(|limit| Limit::Tail { row: f[1].into(), limit, exports: f[3].split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s != "-").collect() }),
             (Some("lock"), 3) => num(f[2]).map(|limit| Limit::Lock { row: f[1].into(), limit }),
             (Some("run"), 3) => num(f[2]).map(|limit| Limit::Run { row: f[1].into(), limit }),
+            (Some("t0"), 3) => num(f[2]).map(|limit| Limit::Head { row: f[1].into(), limit }),
             (Some("norow"), 3) if reason_problem(f[2]).is_none() => Some(Limit::NoRow { export: f[1].into(), reason: f[2].into() }),
             _ => None,
         };
@@ -653,6 +670,7 @@ pub(crate) fn parse_limits(text: &str) -> Result<Vec<Limit>, Vec<String>> {
                     Limit::Tail { row, .. } => format!("tail {row}"),
                     Limit::Lock { row, .. } => format!("lock {row}"),
                     Limit::Run { row, .. } => format!("run {row}"),
+                    Limit::Head { row, .. } => format!("t0 {row}"),
                     Limit::NoRow { export, .. } => format!("norow {export}"),
                 };
                 if !seen.insert(key.clone()) {
@@ -660,7 +678,7 @@ pub(crate) fn parse_limits(text: &str) -> Result<Vec<Limit>, Vec<String>> {
                 }
                 out.push(it);
             }
-            None => bad.push(format!("{at}: not `tail<TAB>row<TAB>limit<TAB>exports`, `run<TAB>row<TAB>limit`, `lock<TAB>row<TAB>limit` or `norow<TAB>export<TAB>reason` (a reason of 8 characters or more)")),
+            None => bad.push(format!("{at}: not `tail<TAB>row<TAB>limit<TAB>exports`, `run<TAB>row<TAB>limit`, `t0<TAB>row<TAB>limit`, `lock<TAB>row<TAB>limit` or `norow<TAB>export<TAB>reason` (a reason of 8 characters or more)")),
         }
     }
     if bad.is_empty() { Ok(out) } else { Err(bad) }
@@ -678,12 +696,198 @@ pub(crate) fn row_coverage(sites: &[Site], limits: &[Limit]) -> (BTreeSet<String
             Limit::NoRow { export, .. } => {
                 norow.insert(export.clone());
             }
-            Limit::Lock { .. } | Limit::Run { .. } => {}
+            Limit::Lock { .. } | Limit::Run { .. } | Limit::Head { .. } => {}
         }
     }
     let missing = parsing.iter().filter(|e| !covered.contains(*e) && !norow.contains(*e)).cloned().collect();
     let stale = norow.iter().filter(|e| !parsing.contains(*e) || covered.contains(*e)).cloned().collect();
     (missing, stale)
+}
+
+/// The run-time constructors a value known when the program is built must not reach: each scans or copies, and
+/// returns an error, that `niji_kernel::kpath!` settles when it is built (docs/plans/EFFICIENT-BY-CONSTRUCTION-DESIGN-ANALYSIS.md).
+/// `KStrBuf` stands for `KStrBuf::new` and `KStrBuf::<N>::new`.
+const LITERAL_CTORS: [&str; 4] = ["from_nul_terminated", "from_nul_free_terminated", "KPathBuf::new", "KStrBuf"];
+/// Files exempt from [`literal_sites`]: the run-time constructors' own tests, which feed them malformed literals.
+const LITERAL_CTOR_EXEMPT: [&str; 1] = ["crates/kernel/tests/kernel_types.rs"];
+/// The file defining `KStr::lit`, the one place it may be named outside a `const { }` block.
+const LIT_HOME: &str = "crates/kernel/src/path.rs";
+
+/// Whether a call's argument text is known when the program is built: a byte-string literal (`b".."`, `br".."`,
+/// `&b".."[..]`) or a constant (a path whose last segment is `UPPER_CASE`, such as `PATH_LOG` or `acct::UTMP`).
+fn built_arg(arg: &str) -> bool {
+    let a = arg.trim_start();
+    let a = a.strip_prefix('&').unwrap_or(a).trim_start();
+    if a.starts_with("b\"") || a.starts_with("br\"") || a.starts_with("br#") {
+        return true;
+    }
+    let path: String = a.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == ':').collect();
+    let last = path.rsplit("::").next().unwrap_or("");
+    let after = a.get(path.len()..).unwrap_or("").trim_start();
+    last.starts_with(|c: char| c.is_ascii_uppercase())
+        && last.len() > 1
+        && last.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        && after.starts_with([')', ',', '['])
+}
+
+/// The run-time constructor a line of code hands a literal or a constant to, if any (comment lines hold none).
+/// A call wrapped after its `(` is matched when the caller joins the next line on.
+fn literal_ctor(line: &str) -> Option<&'static str> {
+    let l = line.trim_start();
+    if l.starts_with("//") {
+        return None;
+    }
+    LITERAL_CTORS.into_iter().find(|c| {
+        l.match_indices(c).any(|(i, _)| {
+            let rest = l.get(i + c.len()..).unwrap_or("");
+            let rest = match *c {
+                "KStrBuf" => {
+                    let r = rest.strip_prefix("::").unwrap_or("");
+                    let r = if r.starts_with('<') { r.split_once(">::").map_or("", |(_, r)| r) } else { r };
+                    r.strip_prefix("new").unwrap_or("")
+                }
+                _ => rest,
+            };
+            rest.strip_prefix('(').is_some_and(built_arg)
+        })
+    })
+}
+
+/// Whether a line calls `KStr::lit` outside a `const { }` block or a `const`/`static` item's initialiser (at run
+/// time it would scan, and panic on a malformed slice); `kpath!` is the form that keeps it constant.
+fn runtime_lit(line: &str) -> bool {
+    let l = line.trim_start();
+    let item = l.strip_prefix("pub ").unwrap_or(l);
+    if item.starts_with("const ") || item.starts_with("static ") {
+        return false;
+    }
+    let in_const = |before: &str| before.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || "_:$".contains(c)).trim_end().ends_with("const {");
+    !l.starts_with("//") && l.match_indices("KStr::lit(").any(|(i, _)| !in_const(l.get(..i).unwrap_or("")))
+}
+
+/// A function that builds a `KStr` (or buffer) with a run-time constructor from one of its parameters: calling
+/// it on a literal or a constant hides the literal from [`literal_ctor`].
+struct Wrapper {
+    name: String,
+    /// 1-based line of its `fn`.
+    line: usize,
+    /// A parameter typed `&'static`: only data fixed when the program is built reaches it, so the wrapper itself
+    /// is the run-time build `kpath!` replaces.
+    takes_static: bool,
+}
+
+/// The wrappers `lines` (one file) defines: a `fn` whose body hands a parameter, as the whole argument, to a
+/// run-time constructor. The body ends where the brace depth returns to that of its `fn` line.
+fn wrappers(lines: &[&str]) -> Vec<Wrapper> {
+    let mut out = Vec::new();
+    for (n, line) in lines.iter().enumerate() {
+        let l = line.trim_start();
+        if l.starts_with("//") {
+            continue;
+        }
+        let Some(at) = l.find("fn ").filter(|&i| i == 0 || l.as_bytes()[i - 1] == b' ') else { continue };
+        let rest = &l[at + 3..];
+        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        if name.is_empty() {
+            continue;
+        }
+        // The signature up to its `{` (or `;`), on up to six lines.
+        let mut sig = String::new();
+        let mut end = n;
+        for (k, s) in lines.iter().enumerate().skip(n).take(6) {
+            sig.push_str(s.trim());
+            end = k;
+            if s.contains('{') || s.trim_end().ends_with(';') {
+                break;
+            }
+        }
+        let Some(params) = sig.split_once('(').and_then(|(_, p)| p.split_once(')')).map(|(p, _)| p.to_owned()) else { continue };
+        let names: Vec<&str> = params.split(',').filter_map(|p| p.split_once(':').map(|(n, _)| n.trim().trim_start_matches("mut ").trim())).filter(|n| !n.is_empty()).collect();
+        if names.is_empty() || !sig.contains('{') {
+            continue;
+        }
+        let mut depth = 0i32;
+        let mut hands = false;
+        for (k, s) in lines.iter().enumerate().skip(n) {
+            depth += s.matches('{').count() as i32 - s.matches('}').count() as i32;
+            let body = if k == n { s.get(s.find(&*name).unwrap_or(0) + name.len()..).unwrap_or("") } else { s };
+            hands |= LITERAL_CTORS.iter().any(|c| {
+                body.match_indices(c).any(|(i, _)| {
+                    let r = body.get(i + c.len()..).unwrap_or("");
+                    let r = if *c == "KStrBuf" { r.split_once("new").map_or("", |(_, r)| r) } else { r };
+                    r.strip_prefix('(').is_some_and(|a| {
+                        let a = a.trim_start().trim_start_matches('&').trim_start();
+                        names.iter().any(|p| a.strip_prefix(p).is_some_and(|t| t.trim_start().starts_with([')', ','])))
+                    })
+                })
+            });
+            if k >= end && depth <= 0 {
+                break;
+            }
+        }
+        if hands {
+            out.push(Wrapper { name, line: n + 1, takes_static: params.contains("&'static") });
+        }
+    }
+    out
+}
+
+/// The wrapper (of `ws`) a line of code hands a literal or a constant to, if any.
+fn wrapper_call<'w>(line: &str, ws: &'w [Wrapper]) -> Option<&'w str> {
+    let l = line.trim_start();
+    if l.starts_with("//") {
+        return None;
+    }
+    ws.iter().map(|w| w.name.as_str()).find(|w| {
+        l.match_indices(w).any(|(i, _)| {
+            let before = l.get(..i).unwrap_or("");
+            let fresh = !before.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_') && !before.ends_with("fn ");
+            fresh && l.get(i + w.len()..).unwrap_or("").strip_prefix('(').is_some_and(built_arg)
+        })
+    })
+}
+
+/// `line` with `next` joined on when a call is wrapped after its `(`, so its argument is matched.
+fn call_text<'a>(line: &'a str, next: Option<&str>) -> std::borrow::Cow<'a, str> {
+    match next {
+        Some(next) if line.trim_end().ends_with('(') => format!("{}{}", line.trim_end(), next.trim_start()).into(),
+        _ => line.into(),
+    }
+}
+
+/// Every line of the tree (all crates) handing a literal or a constant to a run-time `KStr`/`KStrBuf`/`KPathBuf`
+/// constructor, or calling `KStr::lit` at run time: `niji_kernel::kpath!("..")` builds the same value when the
+/// program is built.
+fn literal_sites(root: &Path) -> Result<Vec<String>, String> {
+    let mut files = Vec::new();
+    collect_rs(&root.join("crates"), &mut files)?;
+    files.sort();
+    let mut errors = Vec::new();
+    for f in &files {
+        let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().into_owned();
+        if LITERAL_CTOR_EXEMPT.contains(&rel.as_str()) {
+            continue;
+        }
+        let src = std::fs::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
+        let lines: Vec<&str> = src.lines().collect();
+        let ws = wrappers(&lines);
+        for w in ws.iter().filter(|w| w.takes_static) {
+            errors.push(format!("{rel}:{}: `{}` builds a KStr from `&'static` data at run time: use `niji_kernel::kpath!(\"..\")` at its callers", w.line, w.name));
+        }
+        for (n, line) in lines.iter().enumerate() {
+            let text = call_text(line, lines.get(n + 1).copied());
+            if let Some(c) = literal_ctor(&text) {
+                errors.push(format!("{rel}:{}: `{c}` on a literal or constant: use `niji_kernel::kpath!(\"..\")` (checked when built)", n + 1));
+            }
+            if let Some(w) = wrapper_call(&text, &ws) {
+                errors.push(format!("{rel}:{}: `{w}` (a run-time KStr constructor wrapper) on a literal or constant: use `niji_kernel::kpath!(\"..\")`", n + 1));
+            }
+            if rel != LIT_HOME && runtime_lit(line) {
+                errors.push(format!("{rel}:{}: `KStr::lit` at run time: use `niji_kernel::kpath!(\"..\")`", n + 1));
+            }
+        }
+    }
+    Ok(errors)
 }
 
 /// `cargo xtask static` step `measure-sites`.
@@ -698,6 +902,8 @@ pub fn static_check(root: &Path) -> Result<(), String> {
         Ok(l) => l,
         Err(bad) => return Err(bad.join("\n")),
     };
+    // The rows of the one-engine rules (engine_lint.rs, run by `purity`) share the list; they are not reader calls.
+    let reasons: Vec<Reason> = reasons.into_iter().filter(|r| !ENGINE_KINDS.contains(&r.reader.as_str())).collect();
     let (new, stale) = match_sites(&sites, &reasons);
     for s in &new {
         red.push(format!("{}:{}: `{}` measures its whole input in `{}` with no reason line; add to {SITES}:\n\t{}\t{}\t{}\t<what {} needs from the whole input, e.g. `strdup: copies the whole string`>\n\tor read only what the result needs (a bounded head or a cursor)", s.file, s.line, s.reader, s.func, s.file, s.func, s.reader, s.func));
@@ -705,6 +911,8 @@ pub fn static_check(root: &Path) -> Result<(), String> {
     for r in &stale {
         red.push(format!("{SITES}: `{}\t{}\t{}` names a call the tree no longer has: remove the line", r.file, r.func, r.reader));
     }
+    let literals = literal_sites(root)?;
+    red.extend(literals.iter().cloned());
     let (missing, stale_norow) = row_coverage(&sites, &limits);
     for e in &missing {
         red.push(format!("export `{e}` reads a whole C string but has no tail row: add a row to {PROGRAM} and a `tail` line naming `{e}` in {LIMITS} (or a `norow<TAB>{e}<TAB><reason>` line: why its cost cannot depend on input past what it needs)"));
@@ -713,7 +921,7 @@ pub fn static_check(root: &Path) -> Result<(), String> {
         red.push(format!("{LIMITS}: `norow {e}`: the export holds no reader call or a tail row names it: remove the line"));
     }
     if red.is_empty() {
-        println!("measure-sites: {} reader calls, each with a reason line; every parsing export has a tail row or a reason", sites.len());
+        println!("measure-sites: {} reader calls, each with a reason line; every parsing export has a tail row or a reason; no literal or constant reaches a run-time KStr constructor", sites.len());
         Ok(())
     } else {
         Err(red.join("\n"))
@@ -733,10 +941,12 @@ pub(crate) fn lock_event(cpuinfo: &str) -> Result<(u64, &'static str), String> {
 }
 
 /// The counted program's output: tail rows (row -> (T = 0, T = 4000)), run rows (row -> (T = [`RUN_SHORT`],
-/// T = [`RUN_LONG`])), calibration and locked rows.
+/// T = [`RUN_LONG`])), calibration and locked rows. A tail row with a T = 1 point (`tail1`) is judged from T = 1, so
+/// its slope is flatness in the tail; its T = 0 count has a `t0` bound and T = 1 minus T = 0 is only reported.
 #[derive(Debug, Default)]
 pub(crate) struct Counts {
     pub tail: BTreeMap<String, (f64, f64)>,
+    pub tail1: BTreeMap<String, f64>,
     pub run: BTreeMap<String, (f64, f64)>,
     pub calib: Option<f64>,
     pub lock: BTreeMap<String, f64>,
@@ -747,6 +957,9 @@ pub(crate) fn parse_counts(text: &str, into: &mut Counts) -> Result<(), String> 
         let f: Vec<&str> = l.split('\t').collect();
         let num = |s: &str| s.parse::<f64>().map_err(|_| format!("tailcost: bad number in `{l}`"));
         match f.as_slice() {
+            ["tail", row, "1", v] => {
+                into.tail1.insert(row.to_string(), num(v)?);
+            }
             ["tail", row, t, v] => {
                 let e = into.tail.entry(row.to_string()).or_insert((f64::NAN, f64::NAN));
                 match *t {
@@ -778,13 +991,20 @@ pub(crate) fn per_unit(short: f64, long: f64) -> f64 {
     (long - short) / (RUN_LONG - RUN_SHORT)
 }
 
-/// The verdict of the counts against the limits: (red, notes, ok summary).
-pub(crate) fn judge(c: &Counts, limits: &[Limit], lock_skip: Option<&str>) -> (Vec<String>, Vec<String>, String) {
+/// The tail a row's slope is taken from: 1 when the program counted T = 1 for it, else 0.
+pub(crate) fn tail_base(c: &Counts, row: &str, t0: f64) -> (u32, f64) {
+    c.tail1.get(row).map_or((0, t0), |&v| (1, v))
+}
+
+/// The verdict of the counts against the limits: (red, notes, ok summary). `head_skip`: why the `t0` bounds are not
+/// judged (they are set on release products; other products count a different T = 0).
+pub(crate) fn judge(c: &Counts, limits: &[Limit], lock_skip: Option<&str>, head_skip: Option<&str>) -> (Vec<String>, Vec<String>, String) {
     let mut red = Vec::new();
     let mut notes = Vec::new();
     let mut tail_rows = BTreeSet::new();
     let mut run_rows = BTreeSet::new();
     let mut lock_rows = BTreeSet::new();
+    let mut head_rows = BTreeSet::new();
     for l in limits {
         match l {
             Limit::Tail { row, limit, .. } => {
@@ -792,13 +1012,25 @@ pub(crate) fn judge(c: &Counts, limits: &[Limit], lock_skip: Option<&str>) -> (V
                 match c.tail.get(row) {
                     None => red.push(format!("tail row `{row}` has a limit but {PROGRAM} counts no such row: remove the line or restore the row")),
                     Some((a, b)) if !(a.is_finite() && b.is_finite()) => red.push(format!("tail row `{row}`: the program printed only one of T = 0 and T = 4000")),
-                    Some((a, b)) => {
-                        let slope = b - a;
+                    Some(&(a, b)) => {
+                        let (t, base) = tail_base(c, row, a);
+                        let slope = b - base;
                         let allowed = limit + TAIL_SLACK_ABS + TAIL_SLACK_REL * limit.abs();
                         if slope > allowed {
-                            red.push(format!("tail row `{row}`: {slope:.1} instructions per call more at T = 4000 than at T = 0 ({a:.1} -> {b:.1}), over its limit {limit} (+{TAIL_SLACK_ABS} +{}%): the change reads input past what the result needs (pattern a/b/f, PERF-PATTERN-AUDIT INVENTORY.md)", TAIL_SLACK_REL * 100.0));
+                            red.push(format!("tail row `{row}`: {slope:.1} instructions per call more at T = 4000 than at T = {t} ({base:.1} -> {b:.1}), over its limit {limit} (+{TAIL_SLACK_ABS} +{}%): the change reads input past what the result needs (pattern a/b/f, PERF-PATTERN-AUDIT INVENTORY.md)", TAIL_SLACK_REL * 100.0));
                         }
                     }
+                }
+            }
+            Limit::Head { row, limit } => {
+                head_rows.insert(row.clone());
+                if head_skip.is_some() {
+                    continue;
+                }
+                match c.tail.get(row).map(|t| t.0) {
+                    None => red.push(format!("t0 row `{row}` has a bound but {PROGRAM} counts no such tail row")),
+                    Some(a) if !a.is_finite() || a > limit + HEAD_SLACK_ABS + HEAD_SLACK_REL * limit.abs() => red.push(format!("t0 row `{row}`: {a:.1} instructions per call at T = 0, over its bound {limit} (+{HEAD_SLACK_ABS} +{}%): the call with no tail got slower", HEAD_SLACK_REL * 100.0)),
+                    Some(_) => {}
                 }
             }
             Limit::Lock { row, limit } => {
@@ -831,6 +1063,12 @@ pub(crate) fn judge(c: &Counts, limits: &[Limit], lock_skip: Option<&str>) -> (V
     for row in c.tail.keys().filter(|r| !tail_rows.contains(*r)) {
         red.push(format!("tail row `{row}` of {PROGRAM} has no limit: add `tail<TAB>{row}<TAB><today's slope>\t<exports it covers>` to {LIMITS}"));
     }
+    for row in c.tail1.keys().filter(|r| !head_rows.contains(*r)) {
+        red.push(format!("tail row `{row}` is judged from T = 1 but has no T = 0 bound: add `t0<TAB>{row}<TAB><its T = 0 count on release products>` to {LIMITS}"));
+    }
+    if let Some(why) = head_skip {
+        notes.push(format!("t0 bounds skipped: {why}"));
+    }
     for row in c.run.keys().filter(|r| !run_rows.contains(*r)) {
         red.push(format!("run row `{row}` of {PROGRAM} has no limit: add `run<TAB>{row}<TAB><today's instructions per unit>` to {LIMITS}"));
     }
@@ -842,7 +1080,7 @@ pub(crate) fn judge(c: &Counts, limits: &[Limit], lock_skip: Option<&str>) -> (V
     if let Some(why) = lock_skip {
         notes.push(format!("locked rows skipped: {why}"));
     }
-    let ok = format!("{} tail rows and {} run rows within their limits; {}", tail_rows.len(), run_rows.len(), if lock_skip.is_some() { "locked rows skipped".to_string() } else { format!("{} locked rows within their limits (calibration {:.2})", lock_rows.len(), c.calib.unwrap_or(f64::NAN)) });
+    let ok = format!("{} tail rows, {} run rows and {} t0 rows within their limits{}; {}", tail_rows.len(), run_rows.len(), head_rows.len(), if head_skip.is_some() { " (t0 skipped)" } else { "" }, if lock_skip.is_some() { "locked rows skipped".to_string() } else { format!("{} locked rows within their limits (calibration {:.2})", lock_rows.len(), c.calib.unwrap_or(f64::NAN)) });
     (red, notes, ok)
 }
 
@@ -955,6 +1193,15 @@ fn count(exe: &Path) -> Result<(Counts, Option<String>), String> {
     Ok((c, skip))
 }
 
+/// Why the `t0` bounds cannot be judged on the products in `target/niji` (`None`: release products, they can).
+fn head_skip(root: &Path) -> Option<String> {
+    match crate::so::built_profile(root) {
+        Some(crate::so::Profile::Release) => None,
+        Some(crate::so::Profile::Fast) => Some("fast-profile products; the bounds are release counts (NIJI_FULL_PROFILE=1 cargo xtask so)".into()),
+        None => Some("products of unknown profile; the bounds are release counts (NIJI_FULL_PROFILE=1 cargo xtask so)".into()),
+    }
+}
+
 /// The outcome of the counted check.
 pub(crate) struct CountsVerdict {
     pub red: Vec<String>,
@@ -999,7 +1246,7 @@ pub(crate) fn counts_check(root: &Path) -> Result<CountsVerdict, String> {
     }
     let exe = build(root, &cc, false)?;
     let (c, skip) = count(&exe)?;
-    let (red, notes, ok) = judge(&c, &limits, skip.as_deref());
+    let (red, notes, ok) = judge(&c, &limits, skip.as_deref(), head_skip(root).as_deref());
     if red.is_empty()
         && let Some(k) = &key
     {
@@ -1028,13 +1275,19 @@ pub fn main(root: &Path, args: &[String]) -> Result<(), String> {
         limits.iter().find_map(|l| match l {
             Limit::Tail { row, limit, .. } if kind == "tail" && row == want => Some(limit.to_string()),
             Limit::Run { row, limit } if kind == "run" && row == want => Some(limit.to_string()),
+            Limit::Head { row, limit } if kind == "t0" && row == want => Some(limit.to_string()),
             Limit::Lock { row, limit } if kind == "lock" && row == want => Some(limit.to_string()),
             _ => None,
         }).unwrap_or_else(|| "-".into())
     };
-    for (row, (a, b)) in &c.tail {
+    for (row, &(a, b)) in &c.tail {
         let r = refc.as_ref().and_then(|(rc, _)| rc.tail.get(row)).map_or("-".into(), |(x, y)| format!("{:.1}", y - x));
-        println!("{row}\ttail\t{a:.1}\t{b:.1}\t{:.1}\t{}\t{r}", b - a, limit_of("tail", row));
+        let (t, base) = tail_base(&c, row, a);
+        let short = if t == 1 { format!("{base:.1} (T = 1)") } else { format!("{a:.1}") };
+        println!("{row}\ttail\t{short}\t{b:.1}\t{:.1}\t{}\t{r}", b - base, limit_of("tail", row));
+        if t == 1 {
+            println!("{row}\tt0\t{a:.1}\t-\thead read (T = 1 minus T = 0, not bounded) {:.1}\t{}\t-", base - a, limit_of("t0", row));
+        }
     }
     for (row, &(a, b)) in &c.run {
         let r = refc.as_ref().and_then(|(rc, _)| rc.run.get(row)).map_or("-".into(), |&(x, y)| format!("{:.2}", per_unit(x, y)));
@@ -1045,7 +1298,7 @@ pub fn main(root: &Path, args: &[String]) -> Result<(), String> {
         println!("{row}\tlock\t-\t-\t{v:.2}\t{}\t{r}", limit_of("lock", row));
     }
     println!("calibration: {}", c.calib.map_or("-".into(), |v| format!("{v:.2}")));
-    let (red, notes, ok) = judge(&c, &limits, skip.as_deref());
+    let (red, notes, ok) = judge(&c, &limits, skip.as_deref(), head_skip(root).as_deref());
     for n in notes {
         println!("note: {n}");
     }
@@ -1056,6 +1309,11 @@ pub fn main(root: &Path, args: &[String]) -> Result<(), String> {
         Err(red.join("\n"))
     }
 }
+
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("measure-sites", static_check),
+];
 
 #[cfg(test)]
 mod tests {
@@ -1174,19 +1432,45 @@ fn e(p: *const i8) { let _ = strz(p); }
         let mut c = Counts::default();
         parse_counts("tail\tflat\t0\t140.0\ntail\tflat\t4000\t156.0\ntail\tslope\t0\t100\ntail\tslope\t4000\t1126.0\ntail\textra\t0\t1\ntail\textra\t4000\t1\ncalib\t1.00\nlock\tmalloc_free_64\t0.00\nrun\tlinear\t4000\t100000.0\nrun\tlinear\t100000\t2595000.0\nrun\tspare\t4000\t1\nrun\tspare\t100000\t1\n", &mut c).unwrap();
         assert!(parse_counts("run\tlinear\t200\t1\n", &mut Counts::default()).is_err());
-        let (red, _, _) = judge(&c, &limits, None);
+        let (red, _, _) = judge(&c, &limits, None, None);
         assert_eq!(red.len(), 4, "{red:#?}");
         assert!(red[0].contains("`gone`") && red[1].contains("`lost`") && red[2].contains("`extra`") && red[3].contains("`spare`"), "{red:#?}");
         // 25.99 per unit is within the limit 25 plus its slack (26); 26.04 is red.
         c.run.insert("linear".into(), (100000.0, 2600000.0));
-        let (red, _, _) = judge(&c, &limits, None);
+        let (red, _, _) = judge(&c, &limits, None, None);
         assert!(red.iter().any(|r| r.contains("`linear`") && r.contains("faster than linear")), "{red:#?}");
         c.tail.insert("flat".into(), (140.0, 157.0));
         c.lock.insert("malloc_free_64".into(), 1.0);
-        let (red, _, _) = judge(&c, &limits, None);
+        let (red, _, _) = judge(&c, &limits, None, None);
         assert!(red.iter().any(|r| r.contains("`flat`")) && red.iter().any(|r| r.contains("malloc_free_64")), "{red:#?}");
-        let (red, notes, _) = judge(&c, &limits, Some("no locked-op counter: x"));
+        let (red, notes, _) = judge(&c, &limits, Some("no locked-op counter: x"), None);
         assert!(!red.iter().any(|r| r.contains("malloc_free_64")) && notes.len() == 1, "{red:#?}");
+    }
+
+    #[test]
+    fn a_row_with_a_t1_point_is_judged_from_it_and_its_t0_has_its_own_bound() {
+        // no spec clause: tooling (ruling #11332): the slope from T = 1, the t0 bound and its slack, a T = 1 row
+        // without a t0 bound, and the t0 bounds skipped on other than release products.
+        let limits = parse_limits("tail\tflt\t70\t-\nt0\tflt\t350\n").unwrap();
+        let mut c = Counts::default();
+        parse_counts("tail\tflt\t0\t350.0\ntail\tflt\t1\t450.0\ntail\tflt\t4000\t536.0\n", &mut c).unwrap();
+        // From T = 0 the slope would be 186 (red); from T = 1 it is 86, the limit 70 plus its slack (86.7).
+        let (red, _, ok) = judge(&c, &limits, None, None);
+        assert!(red.is_empty() && ok.contains("1 t0 rows"), "{red:#?}");
+        c.tail.insert("flt".into(), (350.0, 537.0));
+        let (red, _, _) = judge(&c, &limits, None, None);
+        assert!(red.len() == 1 && red[0].contains("than at T = 1"), "{red:#?}");
+        // T = 0 at 355.5 is the bound 350 plus its slack; 356 is red, unless the products are not release ones.
+        c.tail.insert("flt".into(), (355.5, 536.0));
+        assert!(judge(&c, &limits, None, None).0.is_empty());
+        c.tail.insert("flt".into(), (356.0, 536.0));
+        let (red, _, _) = judge(&c, &limits, None, None);
+        assert!(red.len() == 1 && red[0].contains("`flt`") && red[0].contains("T = 0"), "{red:#?}");
+        let (red, notes, _) = judge(&c, &limits, None, Some("fast-profile products"));
+        assert!(red.is_empty() && notes.iter().any(|n| n.contains("t0 bounds skipped")), "{red:#?}");
+        // A row judged from T = 1 needs a t0 bound.
+        let (red, _, _) = judge(&c, &parse_limits("tail\tflt\t70\t-\n").unwrap(), None, None);
+        assert!(red.iter().any(|r| r.contains("no T = 0 bound")), "{red:#?}");
     }
 
     #[test]
@@ -1198,5 +1482,80 @@ fn e(p: *const i8) { let _ = strz(p); }
         assert_eq!(lock_event("vendor_id\t: AuthenticAMD\n").unwrap().0, 0x0c25);
         assert_eq!(lock_event("vendor_id\t: GenuineIntel\n").unwrap().0, 0x21d0);
         assert!(lock_event("vendor_id\t: Other\n").is_err());
+    }
+}
+
+#[cfg(test)]
+mod literal_tests {
+    //! no spec clause: the waste lint's literal pattern on synthetic lines.
+    use super::{call_text, literal_ctor, runtime_lit, wrapper_call, wrappers};
+
+    #[test]
+    fn a_literal_handed_to_a_run_time_constructor_is_found() {
+        assert!(literal_ctor("    let p = KStr::from_nul_terminated(b\"/proc/loadavg\\0\")?;").is_some());
+        assert!(literal_ctor("x(niji_kernel::KStr::from_nul_free_terminated(b\"a\\0\").unwrap())").is_some());
+        assert!(literal_ctor("let b = KPathBuf::new(b\"/dev/zero\").unwrap();").is_some());
+        assert!(literal_ctor("let b = KStrBuf::<16>::new(b\"abc\").unwrap();").is_some());
+        assert!(literal_ctor("let b = KStrBuf::new(b\"abc\").unwrap();").is_some());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(&b\"/a\\0\"[..])?;").is_some());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(br\"/a\\0\")?;").is_some());
+        // A call wrapped after its `(`.
+        assert!(literal_ctor(&call_text("let p = KStr::from_nul_terminated(", Some("    b\"/a\\0\")?;"))).is_some());
+        assert!(literal_ctor(&call_text("let p = KStr::from_nul_terminated(", Some("    PATH_LOG,"))).is_some());
+    }
+
+    #[test]
+    fn a_constant_handed_to_a_run_time_constructor_is_found() {
+        assert!(literal_ctor("socket: KStr::from_nul_terminated(PATH_LOG)?,").is_some());
+        assert!(literal_ctor("open(KStr::from_nul_terminated(acct::UTMP)?, 0)").is_some());
+        assert!(literal_ctor("let b = KPathBuf::new(NAME_2)?;").is_some());
+    }
+
+    #[test]
+    fn a_built_literal_a_variable_or_a_comment_passes() {
+        assert!(literal_ctor("let p = niji_kernel::kpath!(\"/proc/loadavg\");").is_none());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(&buf[..=n])?;").is_none());
+        assert!(literal_ctor("let b = KStrBuf::<16>::new(name)?;").is_none());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(file)?;").is_none());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(N)?;").is_none());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(Path::get(x))?;").is_none());
+        assert!(literal_ctor("    // KStr::from_nul_terminated(b\"x\\0\") was the old way").is_none());
+    }
+
+    #[test]
+    fn a_run_time_lit_call_is_found_and_a_const_one_passes() {
+        assert!(runtime_lit("let p = KStr::lit(bytes);"));
+        assert!(!runtime_lit("const { $crate::KStr::lit(::core::concat!($s, \"\\0\").as_bytes()) }"));
+        assert!(!runtime_lit("let p = const { KStr::lit(b\"/a\\0\") };"));
+        assert!(!runtime_lit("    // KStr::lit(b) in a comment"));
+        assert!(!runtime_lit("const X: KStr<'static> = KStr::lit(b\"/a\\0\");"));
+        assert!(!runtime_lit("pub static Y: KStr<'static> = KStr::lit(b\"/a\\0\");"));
+    }
+
+    #[test]
+    fn a_private_wrapper_and_its_literal_calls_are_found() {
+        let src = [
+            "fn kstr(b: &'static [u8]) -> KStr<'static> {",
+            "    match KStr::from_nul_terminated(b) {",
+            "        Ok(k) => k,",
+            "        Err(e) => fatal(e),",
+            "    }",
+            "}",
+            "fn view(z: &[u8]) -> Result<KStr<'_>> {",
+            "    KStr::from_nul_terminated(z)",
+            "}",
+            "fn other(z: &[u8]) -> usize {",
+            "    z.len()",
+            "}",
+        ];
+        let ws = wrappers(&src);
+        let names: Vec<(&str, bool)> = ws.iter().map(|w| (w.name.as_str(), w.takes_static)).collect();
+        assert_eq!(names, [("kstr", true), ("view", false)]);
+        assert_eq!(wrapper_call("    raw::execve(kstr(b\"/bin/sh\\0\"), a, e)", &ws), Some("kstr"));
+        assert_eq!(wrapper_call("let p = view(SH)?;", &ws), Some("view"));
+        assert_eq!(wrapper_call(&call_text("open(view(", Some("    b\"..\\0\")?)")), &ws), Some("view"));
+        assert_eq!(wrapper_call("let p = view(&name)?;", &ws), None);
+        assert_eq!(wrapper_call("let p = kpath!(\".\");", &ws), None);
+        assert_eq!(wrapper_call("let p = preview(b\"x\\0\");", &ws), None);
     }
 }

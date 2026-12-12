@@ -6,7 +6,7 @@ script (XTASK-PLANTS, plan/next-batch-1024-2.md).
 
 **The tool is the required way to run plants (owner, 2026-11-05).** Do not write your own plants script: hand-written
 scripts printed CAUGHT next to passing tests, hung for 150 minutes and silently skipped plants. The project's
-per-plant limit is `--timeout 600` (the default); a plant whose command runs into it is CAUGHT (timeout), a verdict of its own so that a run caught mostly by timeouts is visible. Both limits count only the time the command could run: time it waited for a CPU taken by other work is not counted (its cgroup's `cpu.pressure` "full", else its process group's `schedstat` run delay), so a busy host cannot turn a surviving plant into a timeout catch, and a hang (sleeping or spinning) is still ended at the limit. A command that waited so much that it reached ten times the limit in wall time is not judged: the run reports an error (D-X.232). The product build (`cargo xtask so`, the baseline and one per plant that uses the products)
+per-plant limit is `--timeout 600` (the default); a plant whose command runs into it is CAUGHT (timeout), a verdict of its own so that a run caught mostly by timeouts is visible. Both limits charge the command only for the time it could run (D-X.232, D-X.238). Every 200 ms the clock adds the wall time less the time the command lost waiting for a CPU held by other work: read from a cgroup made for the command, `cpu.pressure` "full" (combined per CPU by the kernel, so the command's own tasks queuing for each other are charged), or, when no such cgroup can be made, from its process group's threads, the lesser of their summed `schedstat` run delay and the share of the poll their CPU demand (capped at the CPUs its processes may use) went unserved. Run delay is booked when a wait ends, so that source carries the part of a thread's booked delay a poll cannot hold (over the poll's wall time less the thread's run time) to the next poll. Measured: four processes, each sharing its own CPU with two spinners and needing 1.5 s of CPU, were charged 1.7 to 2.0 s in 4.6 to 12.9 s (two runs of each source) and finished under a 3 s limit. So a busy host does not turn a surviving plant into a timeout catch unless the command's own CPU need, at the share it gets, exceeds the limit. A hang that sleeps is charged in full; one that spins is charged for the CPU share it gets and is ended once that reaches the limit. The process-group source does not see threads that start and end between two polls. A command charged so little that it reaches ten times the limit in wall time is not judged: the run reports an error. A command that exits 124 itself is judged on its exit status and log, not as a timeout; a step ended at its limit prints the wall time it took and the time it lost. The product build (`cargo xtask so`, the baseline and one per plant that uses the products)
 has its own limit, `--prepare-timeout <secs>` (default 3600), because a cold traced build can exceed 600 s. A baseline
 build that runs into it ends `BASELINE FAILED: so timed out after N s (prepare timeout)`; a mutant's build that does
 is reported `BUILD-TIMEOUT` (not CAUGHT: the mutant was not tested) and fails the run.
@@ -35,7 +35,7 @@ on a restored set as on a built one (the same profile marker and manifest). Line
 verdicts, the summary and `results.txt` come out in the plants file's order and read as a serial run's, each plant
 judged as a serial run judges it; a copy that stops (refused, baseline failed) stops the run with the exit status a
 serial run gives. The default, `auto`, prints its choice: two copies when the RAM this job may use holds two copies
-at the measured per-copy peak (`COPY_PEAK_BYTES` in `plants.rs`, 14 GiB), the file has two plants or more, and the
+at the measured per-copy peak (`COPY_PEAK_BYTES` in xtask plants, 14 GiB), the file has two plants or more, and the
 job may use 8 CPUs or more (`SPLIT_CPUS`) or the file has more than 5 plants (`SPLIT_PLANTS`: two copies share a
 small slot's CPUs, so the split pays only over enough plants); else one. Where two qualify, auto runs more when each
 copy gets 4 CPUs (`CPUS_PER_COPY`) and 3 plants (`PLANTS_PER_COPY`) and the RAM holds them all, up to three
@@ -60,6 +60,15 @@ copy `k` of a run uses the role's **warm copy** `<warm>/copy-<k>` instead, kept 
   `--cold` uses none (every copy cold, in `--dir`, as before).
 - One run at a time: a run holds `<warm>/copy-<k>.lock` (an exclusive `flock`, released when the run ends however it
   ends). When another run holds it, the copy is cold, in `--dir`, and the run says so (`warm copy ... is busy`).
+  Taking a copy sets its lock file's mtime: the copy's last use.
+- A size budget (PLANTS-WARM-BUDGET, D-X.246): every role's warm copies on the host, `<warm>/../*/copy-<n>`, share
+  one budget, the number of GiB in `<warm>/../budget-gib` where the host's operator writes one, else a third of the
+  file system they are on. A copy being taken counts at the larger of its size and the largest copy's. Over the
+  budget the other copies that are free are locked, least recently used first, each by its own lock taken without
+  waiting (a copy another run holds is never removed), and removed only when they make room. When even all of them
+  cannot, the run's copy is removed, the free copies go only as far as the pool without it exceeds the budget, and
+  the run copies cold, saying so in one line (`warm copy ... does not fit the warm copies' budget`); an eviction prints
+  `warm copies' budget ...; removed, least recently used first: ...`.
 - Before use the warm copy is brought to the tree **by content**: its `target/` and `fuzz/target/` are pruned to
   cargo's build cache (the profile directories' `.fingerprint`, `build`, `deps`, `examples`, `incremental`, nested
   target directories such as `target/product` pruned alike, `CACHEDIR.TAG`; everything else goes, among it the
@@ -78,7 +87,10 @@ copy `k` of a run uses the role's **warm copy** `<warm>/copy-<k>` instead, kept 
    plant does not change exactly one site of its file in the current tree. It warns (`WARN-NOT-RAM`) when `--dir` is
    not on tmpfs or zram.
 2. It copies the tree to `<dir>/src` with `rsync -a --exclude /target --exclude /fuzz/target` (the source only), or
-   syncs it into the role's warm copy (above).
+   syncs it into the role's warm copy (above). Then it carries the tree's test caches into the copy's `target/`:
+   the `target/test-locales*` directories, the locales the tests compile with `localedef` (without builders'
+   `*.lock` files and temporaries), equal to the tree's. They are the test outputs whose absence in a copy is not a
+   missing tool or capability (the products are built in the copy). A test still compiles any locale they lack. The run prints `test caches carried from the tree: ...`.
 3. In the copy it runs `cargo xtask so` (the products) when one of the copy's plants reads them (below), then each
    distinct plant command once on the unmutated copy. If one of them fails, it prints the last lines of its log and
    exits 2 before any plant is applied.
@@ -182,7 +194,7 @@ baseline) **ungrouped**: it sets `NIJI_LAYOUT_TRACE=ungrouped` for the build and
 such as `cargo xtask affected ... --run` that builds the products itself builds them the same way). A plant that
 measures the start-up layout is built **traced** (`NIJI_LAYOUT_TRACE=1`, the build and its command): a plant whose
 command names a start-up layout test (`hot_text_products`, `heap_meta_products`, `cold_bss_products`: `cargo xtask
-affected`'s layout tests) or `layout-check`, or runs `cargo xtask affected ... --run` without `--only` (which selects
+affected`'s layout tests, modules of the products tests' `image` area, so `--test image` too) or `layout-check`, or runs `cargo xtask affected ... --run` without `--only` (which selects
 the layout tests for a change that reaches `libc.a`), or that is marked `layout:traced` (below). Such a plant
 rebuilds the products with its mutant, unless its file reaches no product (next paragraph).
 
@@ -260,6 +272,9 @@ id | path | pattern | cmd
     failure, not just the test, because a passing run prints the test's name too (for example `msg:my_test.*FAILED|panicked`).
   - `equivalent:<reason>`: the mutant behaves like the original by design. If its command passes, it is EQUIVALENT.
   - none: the plant is judged by exit status alone.
+- An optional field after all of them, `skips:<set>[,<set>...]`: the test sets (the word after `SKIPPED` in a skip
+  line, no white space) whose skip under the mutant is expected on some hosts, say a CPU feature the host lacks; a
+  plant not caught whose skipped sets are all listed is WARN-SKIP, not SURVIVED. Listed in the hand-back WARN list.
 - An optional field after all of them, `layout:traced`: the plant's products are built with the traced start-up
   layout (see "The layout of each build"). Use it for a command that measures the layout without naming a layout test,
   for example `id | path | pattern | cmd | msg:<regex> | layout:traced`. Any other `layout:` value is refused.
@@ -269,11 +284,12 @@ id | path | pattern | cmd
 | Verdict | Meaning | Exit |
 |---|---|---|
 | `CAUGHT` | the command failed and its log matches `msg:` (or a plant declared equivalent was caught anyway) | 0 |
-| `CAUGHT (timeout)` | the command ran into `--timeout` (waits for a CPU not counted) | 0 |
+| `CAUGHT (timeout)` | the command was charged its `--timeout` (time lost waiting for a CPU not counted) | 0 |
 | `WARN-NO-MSG` | the command failed, but its log does not match `msg:` | 0 |
 | `WARN-RC-ONLY` | the command failed, and the plant has no `msg:` | 0 |
 | `EQUIVALENT` | the command passed, and the plant is declared `equivalent:` | 0 |
-| `SURVIVED` | the command passed on the mutant | 1 |
+| `WARN-SKIP` | not caught only because tests the plants file expects to skip (`skips:`) skipped under the mutant | 0 |
+| `SURVIVED` | the command passed on the mutant, or a test skipped under it and nothing that ran failed | 1 |
 
 Every plant whose command failed (CAUGHT, WARN-NO-MSG, WARN-RC-ONLY) gets a second line,
 `plants: <id>: caught by <test binary> <test name>`: the first failing test of its log (`cargo test`'s
@@ -282,6 +298,16 @@ Without a failing test line it names a panic's thread, a panic outside a named t
 asks to rerun, `the build (the mutant does not compile)`, or `no test the log names`; a timeout is `caught by timeout`.
 EQUIVALENT and SURVIVED lines are unchanged (XTASK-PLANTS-CATCHER).
 
+**A skip is not a catch** (D-X.250). A test that cannot run its checks prints `SKIPPED <test set>: <reason>` and
+passes; under a mutant it did not test the mutant. The skip lines are the ones `cargo xtask affected` counts (one
+parser, `xtask/src/skip_line.rs`: the set is one word, a fold count ` (xN)` is dropped). Every such line of a plant's
+log is printed (`plants: <id>: skipped under the mutant: <set>: <reason>`) and kept in its `results.txt` line. A
+plant with skip lines is caught only by a failure of something that ran (a failing test, a panic, a failing binary,
+the build, or its `msg:` matching a line that is not a skip line, such as a transcript's `MISMATCH`) or by its limit.
+A pass, or a failure the log names nothing for (`no test the log names`) whose `msg:` does not match outside the
+skip lines, is SURVIVED with the skipped sets named, or WARN-SKIP when every one of them is listed in the plant's
+`skips:` field. EQUIVALENT is unchanged (its skip lines are printed).
+
 At the end the tool writes `<dir>/results.txt`: the plants file with a `# cargo xtask plants results (...)` comment
 block, one line per plant (`# <id>: CAUGHT, caught by <binary> <test>`). Commit that file as
 `handoff/<STORY>-plants.txt`, so which test caught each plant stays on record after the logs are gone; a later run from
@@ -289,6 +315,42 @@ it replaces the block.
 
 List every WARN line in your hand-back. Exit codes: 0 all caught or equivalent; 1 a plant SURVIVED or a step failed;
 2 the products or a baseline command failed; 3 refused input.
+
+## Generated mutants: `cargo xtask mutants` (advice beside the plants)
+
+`cargo xtask mutants --dir <new RAM dir> [--base origin/next] [--diff <file>] [--shard k/n] [--timeout 600]
+[--warm <dir>|--cold] [--list]` runs cargo-mutants (the release pinned in `docs/toolchain.md`; another is refused) on
+the branch's diff of Rust library and xtask sources: `crates/<crate>/src/**.rs` and `xtask/src/**.rs`, not generated
+(no csys, tests, build scripts or generated files; each dropped file is named with why). In a work tree the diff is
+`git diff` against the merge base with `--base`; a synced role has no history, so pass the diff with `--diff`. Per
+crate, the tests are those the direct tier of `cargo xtask affected` selects for the crate's files, less those that
+read the products (cargo-mutants rebuilds the crate's tests, never the products): each left-out target is named. The
+mutants run `--in-place` in a copy made as the plants make theirs (the role's warm copy when free, else a cold copy in
+`--dir`), with the plants' `--timeout`.
+
+The MISSED and TIMEOUT mutants go to `<dir>/survivors.txt`, one per line with file:line and operator. Answer each in
+the hand-back: a new test, a plant, or `equivalent:<reason>`. **Survivors are advice, never a red**: the command exits
+0 when every crate ran, 2 when a baseline or cargo-mutants failed, 3 on refused input. Run it off the gate path: each
+mutant rebuilds the crate's tests and runs the test set above, so the cost is per crate. Measured on a Zen 1 build
+host with this command's test sets:
+
+| crate | tests per mutant | per mutant | baseline (once per run) | mutants in an hour's shard |
+|---|---|---|---|---|
+| niji-rt | `--lib --test unwind` (for `unwind.rs`) | about 110 s (mean 108 s over 42, 2 of them timeouts at 600 s; median 95 s) | 97 s | about 30 |
+| xtask | its whole no-products suite | about 9 min (526 to 559 s over 11: about 200 s build, 340 s test) | 581 s | about 6 |
+
+Other crates are not measured yet: size their shards from a first run's `ended in` time per mutant. A
+story's diff costs several times its plants job. `--list` counts the mutants per crate in 2 to 32 s. By default the
+whole diff runs as one shard: over the last 20 landed stories (measured with `--list`), 9 diffs had no mutant, the
+median was 3.5 and 15 of 20 had 40 or fewer (the others 66, 85, 182, 478, and 5,385 for a file move). Shard by time,
+about an hour a shard: n = ceil(the per-mutant costs of all the diff's mutants, summed, / 3600 s), so above about 30 niji-rt
+or 6 xtask mutants pass `--shard k/n` and run the shards as separate jobs (each runs the k-th slice of every crate's
+mutants and its baselines, and takes the warm copy of its own number).
+
+The plants stay required: a product-level command (`cargo xtask so`, the conformance programs, the layout checks)
+and a data-flow mutation (a wrong offset, a stale row) have no cargo-mutants form. A plants file line whose mutation
+equals a generated mutant (same file, same line, same operator) may be dropped when `survivors.txt`'s run shows that
+mutant CAUGHT (its `mutants.out/caught.txt` under `--dir`); say which line and which run in the hand-back.
 
 ## Example
 

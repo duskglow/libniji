@@ -1,5 +1,5 @@
 /* A static C program whose only thread function is pthread_once
- * (crates/core/tests/cxx_throw_products.rs, STATIC-CXX-THROW-PTHREAD-ONCE): it links against
+ * (crates/products/tests/runtime/cxx_throw_products.rs, STATIC-CXX-THROW-PTHREAD-ONCE): it links against
  * libc.a alone and its routine runs exactly once. Prints "runs=<n> rc=<a>,<b>". */
 #include <pthread.h>
 #include <stdio.h>

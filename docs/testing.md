@@ -40,7 +40,7 @@ The hook exists only with the `selftest` feature, which `niji-boundary`'s own de
 enables for the test suites and no product ever does. It lives entirely in test-only files
 (`crates/boundary/src/selftest/failinject.rs` and `failalloc.rs`, compiled only with that
 feature); no product-compiled file refers to it, so the shipped libraries are byte-identical with
-and without the hook (`crates/boundary/tests/failinject_products.rs` also checks that its name
+and without the hook (`crates/products/tests/runtime/failinject_products.rs` also checks that its name
 appears in no product).
 There is no environment variable or exported symbol.
 

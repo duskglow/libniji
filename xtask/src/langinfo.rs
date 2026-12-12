@@ -139,10 +139,10 @@ fn generate(root: &Path) -> Result<String, String> {
     w.push_str("//! at compile time. See `xtask/src/langinfo.rs` for the rules.\n\n");
     w.push_str("use super::{Item, Tab};\n\n");
     w.push_str("/// One recorded item: a word, a string (offset and length in `POOL`) or nothing. No pointers: the\n/// tables of these are plain data in the shared library (no dynamic relocations, LOCALE-ITEMS-RELOC).\n");
-    w.push_str("#[derive(Clone, Copy, Debug)]\npub enum R {\n    W(u32),\n    S(u16, u16),\n    No,\n}\nuse R::{No, S, W};\n\n");
+    w.push_str("#[derive(Clone, Copy, Debug)]\npub(super) enum R {\n    W(u32),\n    S(u16, u16),\n    No,\n}\nuse R::{No, S, W};\n\n");
     let _ = writeln!(w, "#[rustfmt::skip]\nstatic POOL: [u8; {}] = {};\n", pool.bytes.len(), literal(&pool.bytes));
     w.push_str(
-        "impl R {\n    /// The item this record stands for.\n    #[inline]\n    #[allow(clippy::indexing_slicing, clippy::as_conversions, clippy::arithmetic_side_effects)]\n    pub const fn item(self) -> Item {\n        match self {\n            R::W(v) => Item::Word(v),\n            R::S(o, l) => Item::Bytes(POOL.split_at(o as usize).1.split_at(l as usize).0),\n            R::No => Item::Bytes(&[]),\n        }\n    }\n}\n\n",
+        "impl R {\n    /// The item this record stands for.\n    #[inline]\n    #[allow(clippy::indexing_slicing, clippy::as_conversions, clippy::arithmetic_side_effects)]\n    pub(super) const fn item(self) -> Item {\n        match self {\n            R::W(v) => Item::Word(v),\n            R::S(o, l) => Item::Bytes(POOL.split_at(o as usize).1.split_at(l as usize).0),\n            R::No => Item::Bytes(&[]),\n        }\n    }\n}\n\n",
     );
     w.push_str(
         "/// `base` with the records of `delta` (index, record) replaced.\n/// The allow: a const fn loop, so `?`/checked forms are unavailable; `i < delta.len()` bounds the `+= 1`.\n#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]\nconst fn patched<const N: usize>(base: [R; N], delta: &[(usize, R)]) -> [R; N] {\n    let mut t = base;\n    let mut i = 0;\n    while i < delta.len() {\n        t[delta[i].0] = delta[i].1;\n        i += 1;\n    }\n    t\n}\n\n",

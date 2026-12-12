@@ -7,6 +7,7 @@ usage: keys.py <names file>... > keys              sorted
        keys.py --sections <archive or object>      function names of the function sections (see sections())
        keys.py --unlisted <objdump -t> <lib keys> <hit keys>   traced library functions whose section is unlisted
 The same normalisation is in xtask/src/hottext.rs (`key`); keep the two in step:
+  0. drop the split archive's alias prefix `__niji_split.` (D-X.242: the alias of a local another member reaches);
   1. drop the library's own prefix `__niji_libc_` (D-X.14 renames; the section keeps the C name);
   2. drop ThinLTO promotion suffixes `.llvm.<digits>`;
   3. v0 mangling: drop crate disambiguators (`Cs<base62>_` -> `C`), which change with every build
@@ -21,6 +22,8 @@ import subprocess
 import sys
 
 OWN = "__niji_libc_"
+# libc.a's split members name a local symbol another member reaches `__niji_split.<name>` (xtask/src/arsplit.rs).
+SPLIT = "__niji_split."
 
 
 class _Bad(Exception):
@@ -227,6 +230,8 @@ def canon_v0(s):
 
 
 def key(name):
+    if name.startswith(SPLIT):
+        name = name[len(SPLIT):]
     if name.startswith(OWN):
         name = name[len(OWN):]
     name = re.sub(r"\.llvm\.[0-9]+", "", name)
@@ -235,6 +240,17 @@ def key(name):
     if name.startswith("_ZN"):
         name = re.sub(r"17h[0-9a-f]{16}E", "E", name)
     return name
+
+
+def stable(name):
+    """Whether `name` (a raw symbol name) has a build-stable key. A compiler-numbered constant (`anon.<hash>.<n>`,
+    `.L<...>`) has none, nor has a split proxy named by section index (`__niji_split.<section>.<offset>`, D-X.242),
+    nor the split alias of a constant (`__niji_split.anon.<hash>.<n>`): judged after the alias prefix drops."""
+    if name.startswith(SPLIT):
+        name = name[len(SPLIT):]
+        if name[:1].isdigit():
+            return False
+    return not name.startswith(("anon.", ".L"))
 
 
 SORTED = re.compile(r"^sorted\.h[0-9]+\.(.+)$")

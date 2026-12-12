@@ -1,5 +1,5 @@
 // A static C++ program that throws and catches with no call into the C library on the way
-// (crates/core/tests/cxx_throw_products.rs, STATIC-CXX-THROW-PTHREAD-ONCE). Without
+// (crates/products/tests/runtime/cxx_throw_products.rs, STATIC-CXX-THROW-PTHREAD-ONCE). Without
 // WITH_THREAD the program names no thread function at all, so the thread functions its link
 // takes are the ones the C library's own members and the compiler's runtime pull in. With
 // WITH_THREAD a second thread (pthread_create) throws and catches too.

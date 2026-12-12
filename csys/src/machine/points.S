@@ -251,8 +251,8 @@ __close:
 	.size niji_machine_close, .-niji_machine_close
 
 /* The asynchronous-I/O flag (read above; written only by crates/boundary/src/aio.rs). In a section of
- * its own so that crates/libc-so/startup-state.list can declare it: the first close reads it. */
-	.section .data.niji_machine_aio_used,"aw",@progbits
+ * its own, named by phase (crates/kernel/src/phase.rs): the first close reads it. */
+	.section .data.niji.phase.use.2io.niji_machine_aio_used,"aw",@progbits
 	.globl niji_machine_aio_used
 	.type niji_machine_aio_used, @object
 niji_machine_aio_used:
@@ -262,8 +262,8 @@ niji_machine_aio_used:
  * process, so every thread block that runs library code is one it made; clear in a process another
  * C library or loader started, whose blocks' words at 0x9c-0x187 are not libniji's: the entries
  * above then never read %fs:0xa0 and take the Rust path. Written at start-up, so in a section of its
- * own that `cargo xtask so` moves into the start-up state cluster (crates/libc-so/startup-state.list). */
-	.section .data.niji_machine_owned,"aw",@progbits
+ * own, named by phase, that `cargo xtask so` moves into the start-up state cluster (crates/kernel/src/phase.rs). */
+	.section .data.niji.phase.start.4thread.niji_machine_owned,"aw",@progbits
 	.globl niji_machine_owned
 	.hidden niji_machine_owned
 	.type niji_machine_owned, @object
@@ -310,8 +310,8 @@ niji_machine_plain_bounds:
  * clear no thread has a request, so read, write, pread and pwrite are the bare system call; a
  * request racing with that path is sent with the internal signal, whose handler moves the program
  * counter from the plain window to its cancelled exit (niji_machine_plain_bounds). Own section, as
- * niji_machine_aio_used: every write reads it (crates/libc-so/startup-state.list). */
-	.section .data.niji_machine_cancel_live,"aw",@progbits
+ * niji_machine_aio_used: every write reads it (named by phase, crates/kernel/src/phase.rs). */
+	.section .data.niji.phase.use.2io.niji_machine_cancel_live,"aw",@progbits
 	.globl niji_machine_cancel_live
 	.hidden niji_machine_cancel_live
 	.type niji_machine_cancel_live, @object

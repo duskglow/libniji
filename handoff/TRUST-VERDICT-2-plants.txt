@@ -1,0 +1,12 @@
+# TRUST-VERDICT-2 plants: the object has no size bound; open_trusted never waits
+object-size | crates/boundary/src/ld/exec_stack.rs | lit:st.filter(|s| trust::object_trusted(s.mode, s.uid)) ==> st.filter(file_trusted) | cargo test -p niji-ld --test exec_stack exec_stack_allowlist_accepts | msg:object over 1 MiB|exec_stack_allowlist_accepts.*FAILED
+object-owner | crates/ld/src/trust.rs | lit:root_plain(mode, S_IFREG, uid) ==> root_plain(mode, S_IFREG, 0) | cargo test -p niji-ld --lib trust:: | msg:objects.*FAILED|panicked
+object-mode | crates/ld/src/trust.rs | lit:mode & S_IFMT == ty && uid == 0 && mode & GROUP_OTHER_WRITE == 0 ==> mode & S_IFMT == ty && uid == 0 | cargo test -p niji-ld --lib trust:: | msg:(objects|directories).*FAILED|panicked
+object-type | crates/ld/src/trust.rs | perl:s/root_plain\(mode, S_IFREG/root_plain(0, S_IFREG/ | cargo test -p niji-ld --lib trust:: | msg:objects.*FAILED|panicked
+open-nonblock | crates/boundary/src/ld/trusted.rs | perl:s/O_NONBLOCK \S // | cargo test -p niji-boundary --features ld --lib trusted:: | msg:open_refuses_without_waiting|timeout
+# cargo xtask plants results (5 plants: 4 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# object-size: CAUGHT, caught by exec_stack exec_stack_allowlist_accepts
+# object-owner: CAUGHT, caught by niji_ld trust::tests::objects
+# object-mode: CAUGHT, caught by niji_ld trust::tests::objects
+# object-type: CAUGHT, caught by niji_ld trust::tests::objects
+# open-nonblock: CAUGHT (timeout), caught by timeout: `cargo test -p niji-boundary --features ld --lib trusted::` timed out after 600 s (--timeout <secs>; time lost waiting for a CPU not counted)

@@ -33,6 +33,7 @@
 //! pipe (POSIX): its file actions close them. `pclose` of a stream not in the list closes it
 //! and fails with `ECHILD` (there is no child whose status it could report).
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::{Acquire, Relaxed, Release, SeqCst}};
 
 use niji::mem::TryVec;
@@ -46,7 +47,6 @@ use niji_kernel::sys::{Disposition, Sys};
 use niji_kernel::uapi::{KSigAction, SigSet, MAP_ANONYMOUS, MAP_PRIVATE, MAP_SHARED, MAP_STACK, O_CLOEXEC, O_RDONLY, O_RDWR, PROT_READ, PROT_WRITE, RLIMIT_NOFILE, SIGCHLD, SIGINT, SIGKILL, SIGQUIT};
 use niji_legacy::spawn_compat::CFileActions;
 use niji_rt::futex::Scope;
-use niji_rt::sync::RawMutex;
 
 use crate::raw::{self, Spawned};
 use crate::sys::{CSys, CP};
@@ -55,18 +55,10 @@ use crate::{caller_alloc, conv, ffi, heap, process, stdio, strz, tb};
 const SIG_BLOCK: u32 = 0;
 const SIG_SETMASK: u32 = 2;
 /// The shell (§18.3 fallback, §18.7), by absolute path whatever `PATH` says.
-const SH: &[u8] = b"/bin/sh\0";
+const SH: KStr<'static> = niji_kernel::kpath!("/bin/sh");
 /// The stack of a spawn child that shares the caller's memory (D-18.3): address space until
 /// touched; `run_child` needs a few KiB (a `PATH_MAX` candidate buffer and the call frames).
 const CHILD_STACK: usize = 128 * 1024;
-
-/// One of this module's terminated literals.
-fn kstr(b: &'static [u8]) -> KStr<'static> {
-    match KStr::from_nul_terminated(b) {
-        Ok(k) => k,
-        Err(e) => crate::ret::fatal(e),
-    }
-}
 
 fn addr_of(b: &[u8]) -> usize {
     b.as_ptr().expose_provenance()
@@ -117,9 +109,9 @@ fn count(argv: usize) -> usize {
 fn shell_fallback(file: KStr<'_>, argv: usize, envp: usize) -> Errno {
     let n = count(argv);
     let mut words = Words::new();
-    let pushed = words.push(addr_of(SH)).and_then(|()| words.push(addr_of(file.with_nul()))).and_then(|()| (1..n).try_for_each(|i| words.push(conv::exec_array_entry(argv, i)))).and_then(|()| words.push(0));
+    let pushed = words.push(addr_of(SH.with_nul())).and_then(|()| words.push(addr_of(file.with_nul()))).and_then(|()| (1..n).try_for_each(|i| words.push(conv::exec_array_entry(argv, i)))).and_then(|()| words.push(0));
     match pushed {
-        Ok(()) => raw::execve(kstr(SH), words.addr(), envp),
+        Ok(()) => raw::execve(SH, words.addr(), envp),
         Err(e) => e,
     }
 }
@@ -194,7 +186,7 @@ pub fn fexecve(fd: i32, argv: usize, envp: usize) -> Errno {
         return Errno::EINVAL;
     }
     let flags = i32::try_from(niji_kernel::uapi::AT_EMPTY_PATH).unwrap_or(0);
-    raw::execveat(fd, kstr(b"\0"), argv, envp, flags)
+    raw::execveat(fd, niji_kernel::kpath!(""), argv, envp, flags)
 }
 
 // ------------------------------------------------------------------------------ spawn (§18.4)
@@ -490,10 +482,14 @@ pub fn pidfd_getpid(fd: i32) -> KResult<i32> {
 
 // ------------------------------------------------------------------------------ system (§18.7)
 
-/// Serializes `system`'s shared state.
-static SHELL_LOCK: RawMutex = RawMutex::new();
-/// Threads inside `system`.
-static SHELL_USERS: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(fork);
+    /// Serializes `system`'s shared state.
+    static SHELL_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
+}
+niji_kernel::phase! { startup(fork), zeroed;
+    /// Threads inside `system`.
+    static SHELL_USERS: AtomicUsize = AtomicUsize::new(0);
+}
 /// The saved `SIGINT` and `SIGQUIT` actions (handler, flags, restorer, mask each).
 static SHELL_SAVED: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 
@@ -565,7 +561,7 @@ fn run_shell(cmd: usize) -> KResult<i32> {
             }
             let attr = SpawnAttr { flags: lp::SPAWN_SETSIGMASK | lp::SPAWN_SETSIGDEF, sigmask: old, sigdefault, ..SpawnAttr::default() };
             let argv = shell_argv(cmd);
-            let req = Request { program: Program::Path(kstr(SH)), actions: &[], attr: Some(attr), argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false };
+            let req = Request { program: Program::Path(SH), actions: &[], attr: Some(attr), argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false };
             let r = match spawn(&req) {
                 Ok((pid, _)) => wait_shell(pid),
                 Err(Failure::Child(_)) => Ok(127 << 8),
@@ -598,8 +594,10 @@ fn wait_shell(pid: i32) -> KResult<i32> {
 
 // ------------------------------------------------------------------------------ popen, pclose (§18.7)
 
-/// The popen list: nodes of four words (stream, PID, descriptor, next).
-static POPEN_LOCK: RawMutex = RawMutex::new();
+niji_kernel::phase! { startup(fork);
+    /// The popen list: nodes of four words (stream, PID, descriptor, next).
+    static POPEN_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
+}
 static POPEN_FIRST: AtomicUsize = AtomicUsize::new(0);
 
 fn node(addr: usize) -> &'static [AtomicUsize] {
@@ -611,14 +609,14 @@ fn field(addr: usize, i: usize) -> usize {
 }
 
 /// `popen(cmd, mode)` with `cmd` the address of the command text: the stream.
-pub fn popen(cmd: usize, mode: KResult<&[u8]>) -> KResult<usize> {
+pub fn popen(al: Alloc<'_>, cmd: usize, mode: KResult<&[u8]>) -> KResult<usize> {
     let m = lp::popen_mode(mode?)?;
     if cmd == 0 {
         return Err(Errno::EFAULT);
     }
-    let entry = heap::alloc_words(4).ok_or(Errno::ENOMEM)?;
+    let entry = heap::alloc_words(al, 4).ok_or(Errno::ENOMEM)?;
     POPEN_LOCK.lock_raw(&CSys, Scope::Private);
-    let r = popen_locked(cmd, m, entry);
+    let r = popen_locked(al, cmd, m, entry);
     POPEN_LOCK.unlock(&CSys, Scope::Private);
     if r.is_err() {
         heap::free_words(entry);
@@ -626,7 +624,7 @@ pub fn popen(cmd: usize, mode: KResult<&[u8]>) -> KResult<usize> {
     r
 }
 
-fn popen_locked(cmd: usize, m: lp::PopenMode, entry: usize) -> KResult<usize> {
+fn popen_locked(al: Alloc<'_>, cmd: usize, m: lp::PopenMode, entry: usize) -> KResult<usize> {
     let [rd, wr] = CSys.pipe2(O_CLOEXEC)?;
     let (mine, theirs, target) = if m.read { (rd, wr, 1) } else { (wr, rd, 0) };
     let close_both = || {
@@ -651,7 +649,7 @@ fn popen_locked(cmd: usize, m: lp::PopenMode, entry: usize) -> KResult<usize> {
         return Err(e);
     }
     let argv = shell_argv(cmd);
-    let req = Request { program: Program::Path(kstr(SH)), actions: &actions, attr: None, argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false };
+    let req = Request { program: Program::Path(SH), actions: &actions, attr: None, argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false };
     let pid = match spawn(&req) {
         Ok((pid, _)) => pid,
         Err(f) => {
@@ -663,7 +661,7 @@ fn popen_locked(cmd: usize, m: lp::PopenMode, entry: usize) -> KResult<usize> {
     if !m.cloexec {
         let _ = CSys.fcntl_int(mine, FcntlInt::SetFd, 0);
     }
-    let fp = match stdio::fdopen(mine.raw(), Ok(if m.read { b"r" } else { b"w" })) {
+    let fp = match stdio::fdopen(al, mine.raw(), Ok(if m.read { b"r" } else { b"w" })) {
         Ok(fp) => fp,
         Err(e) => {
             let _ = CSys.close(mine);
@@ -774,11 +772,11 @@ fn capture_spawn(command: &[u8], show_err: bool, wr: Fd) -> KResult<i32> {
     }
     lp::encode(&FileAction::Dup2(wr.raw(), 1), &mut actions)?;
     if !show_err {
-        lp::encode(&FileAction::Open { fd: 2, path: kstr(b"/dev/null\0"), flags: niji_kernel::uapi::O_WRONLY, mode: 0 }, &mut actions)?;
+        lp::encode(&FileAction::Open { fd: 2, path: niji_kernel::kpath!("/dev/null"), flags: niji_kernel::uapi::O_WRONLY, mode: 0 }, &mut actions)?;
     }
     // `argv[0]` is the shell's path, which its messages then name.
-    let argv = [addr_of(SH), addr_of(b"-c\0"), addr_of(command), 0];
-    let req = Request { program: Program::Path(kstr(SH)), actions: &actions, attr: None, argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false };
+    let argv = [addr_of(SH.with_nul()), addr_of(b"-c\0"), addr_of(command), 0];
+    let req = Request { program: Program::Path(SH), actions: &actions, attr: None, argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false };
     spawn(&req).map(|(pid, _)| pid).map_err(Failure::errno)
 }
 
@@ -798,19 +796,14 @@ pub(crate) fn fork_locks(take: bool) {
 }
 
 /// In a `fork` or `_Fork` child (its only thread): both locks free; a `system` call that
-/// another thread of the parent was in does not exist here, so its count is reset and, if it
-/// was counted, `SIGINT` and `SIGQUIT` get the dispositions it saved. The popen list stays:
-/// its streams were copied, and `pclose` of one fails with `ECHILD` (not this process's child).
+/// another thread of the parent was in does not exist here, so its count is reset; `SIGINT` and
+/// `SIGQUIT` keep the dispositions copied at the fork (D-18.5). The popen list stays: its
+/// streams were copied, and `pclose` of one fails with `ECHILD` (not this process's child).
 pub(crate) fn after_fork_child() {
     POPEN_LOCK.reset();
     SHELL_LOCK.reset();
     // Only the words that change are written (D-18.8).
-    if SHELL_USERS.load(Relaxed) != 0 {
-        SHELL_USERS.store(0, Relaxed);
-        for (i, sig) in [SIGINT, SIGQUIT].into_iter().enumerate() {
-            let _ = raw::restore_action(sig, &saved(i));
-        }
-    }
+    crate::fork::set_if_differs!(SHELL_USERS, 0);
 }
 
 /// For the boundary's tests (`selftest`): hold both locks until another thread waits for the
@@ -844,10 +837,10 @@ pub fn daemon(nochdir: bool, noclose: bool) -> KResult<()> {
     }
     CSys.setsid()?;
     if !nochdir {
-        let _ = CSys.chdir(kstr(b"/\0"));
+        let _ = CSys.chdir(niji_kernel::kpath!("/"));
     }
     if !noclose
-        && let Ok(null) = CSys.openat(Fd::CWD, kstr(b"/dev/null\0"), O_RDWR, 0) {
+        && let Ok(null) = CSys.openat(Fd::CWD, niji_kernel::kpath!("/dev/null"), O_RDWR, 0) {
             for fd in 0..3 {
                 if fd != null.raw() {
                     let _ = CSys.dup2(null, Fd::new(fd));

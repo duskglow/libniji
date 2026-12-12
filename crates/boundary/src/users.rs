@@ -27,7 +27,6 @@ use niji_abi::pack::{self, Packer};
 use niji_kernel::errno::KResult;
 use niji_kernel::fd::Fd;
 use niji_kernel::ops::TcSet;
-use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_RDWR};
 use niji_legacy::accounting::{self as acct, UTMP_DB};
@@ -35,7 +34,6 @@ use niji::names::nss::Database;
 use niji_legacy::cursors::{self, Cursor, Step};
 use niji_legacy::nss::{self, Ctx};
 use niji_legacy::nss_files::{self as files, Key};
-use niji_rt::sync::RawMutex;
 
 use crate::caller_alloc;
 use crate::conv::{self, CPod};
@@ -734,7 +732,7 @@ pub fn setlogin(_name: usize) -> KResult<()> {
 static PASS_ADDR: AtomicUsize = AtomicUsize::new(0);
 static PASS_SIZE: AtomicUsize = AtomicUsize::new(0);
 /// Serializes `getpass` (it changes the terminal).
-static PASS_LOCK: RawMutex = RawMutex::new();
+pub(crate) static PASS_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::USERS }> = niji_rt::sync::GroupMutex::new();
 
 /// `getpass`'s default bound: 0, no bound (D-17.9: the line grows with use, memory permitting).
 pub const PASS_DEFAULT_LIMIT: usize = 0;
@@ -910,7 +908,7 @@ pub fn getpass(prompt: KResult<&[u8]>) -> KResult<usize> {
     let prompt = prompt?;
     let _g = PASS_LOCK.lock(&CSys);
     let limit = pass_limit();
-    let line = match KStr::from_nul_terminated(b"/dev/tty\0").and_then(|p| CSys.openat(Fd::CWD, p, O_RDWR | O_NOCTTY | O_CLOEXEC, 0)) {
+    let line = match CSys.openat(Fd::CWD, niji_kernel::kpath!("/dev/tty"), O_RDWR | O_NOCTTY | O_CLOEXEC, 0) {
         Ok(tty) => {
             let (line, quiet) = without_echo(tty, || {
                 write_all(tty, prompt)?;

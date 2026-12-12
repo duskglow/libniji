@@ -10,10 +10,10 @@
 //! collected first and written at the end, so a handler never runs while the destination's
 //! record is in use.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use niji::error::{Errno, KResult};
-use niji::locale::file::Cat;
 use niji::mem::TryVec;
 use niji::num::float::{Float, Format, Rounding};
 use niji::printf::{self as pf, Arg, Class, Conv, Len, Out, Parsed, Registered, Unit};
@@ -190,7 +190,7 @@ impl pf::Env for Env {
     }
 
     fn digit(&self, d: u8) -> &[u8] {
-        let s = self.loc.string(Cat::Ctype, 41 + usize::from(d.min(9)));
+        let s = self.loc.outdigit(d);
         const ASCII: &[u8; 10] = b"0123456789";
         if s.is_empty() { ASCII.get(usize::from(d)..usize::from(d).saturating_add(1)).unwrap_or(b"0") } else { s }
     }
@@ -229,7 +229,7 @@ impl pf::Env for Env {
         }
         // The handler writes to a memory stream of the destination's orientation.
         let vars = [AtomicUsize::new(0), AtomicUsize::new(0)];
-        let fp = stdio::open_memstream(Ok(addr_of(&vars[0])), Ok(addr_of(&vars[1])), call.wide)?;
+        let fp = stdio::open_memstream(crate::heap::grant(), Ok(addr_of(&vars[0])), Ok(addr_of(&vars[1])), call.wide)?;
         if !call.wide {
             // Byte-oriented from the start, as the destination is: wide output to it fails.
             let _ = stdio::fwide(fp, -1);
@@ -1086,6 +1086,12 @@ pub(crate) fn give_back_plans(plans: PlanSlot) {
     }
 }
 
+/// In a threaded parent's `fork` child: the registry's lock freed (D-22.38). Reached through
+/// [`stdio::free_gone_holders`] so that `fork` does not name the registry.
+pub(crate) fn free_gone_holders() {
+    reg::after_fork_child();
+}
+
 /// [`vfprintf`] into `out`, under the stream's lock (`route` and `kept`: [`format_routed`]).
 #[inline]
 fn to_stream(fmt: &[u8], flag: i32, ap: usize, route: pf::Planned, kept: Option<&pf::SimpleFormat>, mut out: ToStream<'_>) -> KResult<usize> {
@@ -1362,7 +1368,7 @@ pub fn vasprintf(strp: KResult<usize>, flag: i32, fmt: KResult<&[u8]>, ap: usize
 
 /// `obstack_vprintf(obs, fmt, ap)`: the result grows the obstack's current object (not
 /// terminated, as the reference library leaves it).
-pub fn obstack_vprintf(obs: Option<&mut niji_abi::layout::struct_obstack>, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
+pub fn obstack_vprintf(al: Alloc<'_>, obs: Option<&mut niji_abi::layout::struct_obstack>, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
     let (o, fmt) = (obs.ok_or(Errno::EINVAL)?, fmt?);
     let mut out = Gather::new();
     let n = format(fmt, flag, ap, &mut out)?;
@@ -1372,7 +1378,7 @@ pub fn obstack_vprintf(obs: Option<&mut niji_abi::layout::struct_obstack>, flag:
     let bytes = out.bytes();
     let len = bytes.len();
     if o.chunk_limit.saturating_sub(o.next_free) < len {
-        crate::heap::obstack_grow_room(o, len);
+        crate::heap::obstack_grow_room(al, o, len);
     }
     conv::out_bytes(o.next_free, len).copy_from_slice(bytes);
     o.next_free = o.next_free.saturating_add(len);

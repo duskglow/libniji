@@ -80,7 +80,7 @@ mod imp {
         fallback: AtomicU64,
     }
 
-    #[allow(clippy::declare_interior_mutable_const)]
+    #[allow(clippy::declare_interior_mutable_const, reason = "the initializer of each table slot, never shared")]
     const FREE: Slot = Slot { key: AtomicU64::new(0), fast: AtomicU64::new(0), fallback: AtomicU64::new(0) };
     static TABLE: [Slot; SLOTS] = [FREE; SLOTS];
 
@@ -119,7 +119,7 @@ mod imp {
         global(key(func))
     }
 
-    #[cfg_attr(test, allow(dead_code))]
+    #[cfg_attr(test, allow(dead_code, reason = "called only outside the unit tests"))]
     fn global(k: u64) -> Counts {
         TABLE.iter().find(|s| s.key.load(Relaxed) == k).map(|s| Counts { fast: s.fast.load(Relaxed), fallback: s.fallback.load(Relaxed) }).unwrap_or_default()
     }

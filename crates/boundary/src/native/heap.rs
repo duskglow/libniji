@@ -19,13 +19,13 @@ export! { "NIJI_NATIVE_1";
 /// `size` bytes aligned to `align` (a power of two; every block is aligned to at least
 /// `NIJI_HEAP_MIN_ALIGN`), or NULL. Size 0 gives a unique block.
 pub extern "C" fn niji_heap_alloc(size: usize, align: usize) -> *mut c_void {
-    abi::addr(heap::c_aligned_alloc(align, size))
+    abi::addr(heap::c_aligned_alloc(heap::grant(), align, size))
 }}
 
 export! { "NIJI_NATIVE_1";
 /// As `niji_heap_alloc`, with the `size` bytes zeroed.
 pub extern "C" fn niji_heap_alloc_zeroed(size: usize, align: usize) -> *mut c_void {
-    abi::addr(heap::c_aligned_calloc(align, size))
+    abi::addr(heap::c_aligned_calloc(heap::grant(), align, size))
 }}
 
 export! { "NIJI_NATIVE_1";
@@ -34,7 +34,7 @@ export! { "NIJI_NATIVE_1";
 /// (`niji_heap_free`, `free`, `niji_heap_realloc` or `realloc` moving it) zeroes it before
 /// its memory can be reused; a reallocation stays secure.
 pub extern "C" fn niji_heap_alloc_secure(size: usize, align: usize) -> *mut c_void {
-    abi::addr(malloc_compat::aligned_alloc_secure(&heap::CTX, align, size))
+    abi::addr(malloc_compat::aligned_alloc_secure(heap::ctx(heap::grant()), align, size))
 }}
 
 export! { "NIJI_NATIVE_1";
@@ -44,7 +44,7 @@ export! { "NIJI_NATIVE_1";
 /// is moved by the caller (allocate, copy, free). A secure block stays secure, and the bytes
 /// past its old usable size read as zero; moved, the old block is zeroed.
 pub extern "C" fn niji_heap_realloc(ptr: *mut c_void, size: usize) -> *mut c_void {
-    abi::addr(heap::checked("realloc", heap::c_realloc(conv::addr(ptr), size)))
+    abi::addr(heap::checked("realloc", heap::c_realloc(heap::grant(), conv::addr(ptr), size)))
 }}
 
 export! { "NIJI_NATIVE_1";

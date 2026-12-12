@@ -130,13 +130,15 @@ mod tests {
         false
     }
 
-    /// Re-runs `test` of this binary as the helper of `kind`, waits until `started` holds for the processes
-    /// carrying the token, SIGKILLs the helper and checks that none of them remains.
+    /// Re-runs `test` (a test of this module) of this binary as the helper of `kind`, waits until `started` holds
+    /// for the processes carrying the token, SIGKILLs the helper and checks that none of them remains.
     fn kill_mid_run(test: &str, kind: &str, started: impl Fn(&[(u32, Vec<String>)]) -> bool) {
         let token = format!("xtask-contain-{kind}-{}", std::process::id());
+        // The exact libtest path: this module's path without the crate name.
+        let test = format!("{}::{test}", module_path!().split_once("::").map_or("", |(_, m)| m));
         // reexec-guard: allow(the child is killed mid-run, so it never prints its summary; that it ran the test is
         // shown by `started`: the processes carrying the token appear only from this test's helper side)
-        let mut helper = Command::new(std::env::current_exe().unwrap()).args([test, "--exact", "--test-threads=1"]).env(HELPER, format!("{kind}:{token}")).stdin(Stdio::null()).stdout(Stdio::null()).spawn().unwrap();
+        let mut helper = Command::new(std::env::current_exe().unwrap()).args([test.as_str(), "--exact", "--test-threads=1"]).env(HELPER, format!("{kind}:{token}")).stdin(Stdio::null()).stdout(Stdio::null()).spawn().unwrap();
         let ran = wait_until(|| started(&carrying(&token)));
         helper.kill().unwrap();
         helper.wait().unwrap();
@@ -163,7 +165,7 @@ mod tests {
             println!("SKIP a_killed_xtask_root_run_leaves_no_process: no passwordless sudo (the root runs it contains need it)");
             return;
         }
-        kill_mid_run("contain::tests::a_killed_xtask_root_run_leaves_no_process", "root", |p| p.iter().any(|p| p.0 == 0 && p.1.get(2).is_some_and(|a| a.starts_with(": root;"))));
+        kill_mid_run("a_killed_xtask_root_run_leaves_no_process", "root", |p| p.iter().any(|p| p.0 == 0 && p.1.get(2).is_some_and(|a| a.starts_with(": root;"))));
     }
 
     // ROOT-HARNESS-FOLLOWUP: no spec clause (developer tooling). A user-namespace run of xtask (`user`: the
@@ -181,7 +183,7 @@ mod tests {
             println!("SKIP a_killed_xtask_user_namespace_run_leaves_no_process: no setpriv or no unprivileged user and mount namespaces (`unshare -r -m`)");
             return;
         }
-        kill_mid_run("contain::tests::a_killed_xtask_user_namespace_run_leaves_no_process", "user", |p| p.iter().filter(|p| p.1.get(2).is_some_and(|a| a.starts_with(": user;"))).count() >= 2);
+        kill_mid_run("a_killed_xtask_user_namespace_run_leaves_no_process", "user", |p| p.iter().filter(|p| p.1.get(2).is_some_and(|a| a.starts_with(": user;"))).count() >= 2);
     }
 
     // ROOT-HARNESS-FOLLOWUP: no spec clause (developer tooling). `root` keeps the program, its arguments, PATH and

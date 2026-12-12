@@ -15,6 +15,11 @@
 
 #define NIJI_CSYS_ABI_VERSION 1u
 
+/* Placement by phase: the C twin of `niji_kernel::phase!` (crates/kernel/src/phase.rs has the tags; D-X.243).
+ * `cargo xtask so` places every section named so; NIJI_PHASE_BSS for an all-zero object. */
+#define NIJI_PHASE_DATA(tag, name) __attribute__((section(".data.niji.phase." tag "." name)))
+#define NIJI_PHASE_BSS(tag, name) __attribute__((section(".bss.niji.phase." tag "." name)))
+
 /* Phase 0: proves the layer builds, links and is reachable from Rust. */
 uint32_t niji_csys_abi_version(void);
 void niji_csys_compat_ctype_store(const uintptr_t at[6], const uintptr_t words[6]);

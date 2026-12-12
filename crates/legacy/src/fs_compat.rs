@@ -93,7 +93,7 @@ pub fn fchmodat<S: Sys>(sys: &S, dir: Fd, path: KStr<'_>, mode: u32, flags: u32)
     }
     let fd = sys.openat(dir, path, O_PATH | O_NOFOLLOW | O_CLOEXEC, 0)?;
     let r = (|| {
-        let st = sys.fstatat(fd, KStr::from_nul_terminated(b"\0")?, AT_EMPTY_PATH)?;
+        let st = sys.fstatat(fd, niji_kernel::kpath!(""), AT_EMPTY_PATH)?;
         if st.mode & S_IFMT == S_IFLNK {
             return Err(Errno::EOPNOTSUPP);
         }

@@ -21,23 +21,23 @@ pub extern "C" fn setlocale(category: c_int, name: *const c_char) -> *mut c_char
 export! { "GLIBC_2.3";
 pub extern "C" fn newlocale(mask: c_int, name: *const c_char, base: locale_t) -> locale_t {
     // UNSAFE(slice) SAFETY: name is NULL or a string (§7.3).
-    ret::null(locale::newlocale_c(mask, unsafe { strz::strz(name) }, conv::addr(base)))
+    ret::null(locale::newlocale_c(crate::heap::grant(), mask, unsafe { strz::strz(name) }, conv::addr(base)))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __newlocale(mask: c_int, name: *const c_char, base: locale_t) -> locale_t {
     // UNSAFE(slice) SAFETY: as newlocale.
-    ret::null(locale::newlocale_c(mask, unsafe { strz::strz(name) }, conv::addr(base)))
+    ret::null(locale::newlocale_c(crate::heap::grant(), mask, unsafe { strz::strz(name) }, conv::addr(base)))
 }}
 
 export! { "GLIBC_2.3";
 pub extern "C" fn duplocale(loc: locale_t) -> locale_t {
-    ret::null(locale::duplocale(conv::addr(loc)))
+    ret::null(locale::duplocale(crate::heap::grant(), conv::addr(loc)))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __duplocale(loc: locale_t) -> locale_t {
-    ret::null(locale::duplocale(conv::addr(loc)))
+    ret::null(locale::duplocale(crate::heap::grant(), conv::addr(loc)))
 }}
 
 export! { "GLIBC_2.3";
@@ -161,7 +161,7 @@ pub extern "C" fn bind_textdomain_codeset(domain: *const c_char, codeset: *const
 export! { "GLIBC_2.2.5";
 pub extern "C" fn catopen(name: *const c_char, flag: c_int) -> *mut c_void {
     // UNSAFE(slice) SAFETY: name is a string (§7.8; NULL is EINVAL).
-    ret::addr_or_neg1(catalog::catopen(unsafe { strz::strz(name) }, flag))
+    ret::addr_or_neg1(catalog::catopen(crate::heap::grant(), unsafe { strz::strz(name) }, flag))
 }}
 
 export! { "GLIBC_2.2.5";

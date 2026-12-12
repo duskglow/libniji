@@ -11,7 +11,7 @@
  * the first 8 bytes of the old set (preset to 0xa5 bytes), how many of the other 120 bytes changed,
  * and the kernel mask afterwards; then whether all of it equals the default version's. The same
  * cases go first through sigprocmask, which shares the mask code.
- * crates/core/tests/crt_products.rs compares libniji's text with the reference's case by case:
+ * crates/products/tests/runtime/crt_products.rs compares libniji's text with the reference's case by case:
  * equal but for decision D-20.1 (libniji's one reserved signal), which it asserts.
  *
  * Build: cc -O1 pthread_sigmask_compat.c */

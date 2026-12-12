@@ -1,0 +1,20 @@
+{
+  "task": "LOADER-BUILD-ONCE",
+  "result": "no change: a products build compiles niji-boundary 5 times, each a distinct feature set (runtime, libm, libresolv; ld; ld+ldconfig+localedef), so none is a duplicate; premise already met by D-27.101; the loader builds are off the critical path (early-builds-wait 0.0 s in fast/release, clean/one-file edit)",
+  "branch": "task/loader-build-once",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "loader-build-once-counts-1"},
+    {"host": "keke", "label": "loader-build-once-gate"}
+  ],
+  "rulings": [],
+  "informational": [
+    "premise stale: PRODUCT-BUILD-BOUNDARY-ONCE (D-27.101) already took 6 -> 5 boundary compiles; coordinator agreed (#11768)",
+    "critical path of a one-file edit: libc-archive is the largest phase (fast 232.6 s, release 324.8 s of so/total 414.3 / 728.5 s); a build-time story should aim there",
+    "measurement-script pitfall: the role is a synced copy, not a git repository; `git checkout` cannot revert an edit there (role re-synced)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "niji-boundary compiles per products build (no duplicate found)", "before": 5, "after": 5, "unit": "compiles", "measured": true}
+  ]
+}

@@ -118,6 +118,11 @@ fn is_drow(s: &str) -> bool {
         .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty() && a.bytes().all(|c| c.is_ascii_digit()) && b.bytes().all(|c| c.is_ascii_digit()))
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("compat-plan", check),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

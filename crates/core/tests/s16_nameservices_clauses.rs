@@ -1210,17 +1210,17 @@ fn s16_4_g_1() {
     for port in [dns_server::closed_port(), dns_server::silent_port(), srv.port] {
         c.servers.push(RServer { ip: Ip::V4([127, 0, 0, 1]), port, scope: 0 }).unwrap();
     }
-    let t0 = std::time::Instant::now();
+    // The wait is the resolver's timeout: not before it (wall clock), and not much after it in the time this
+    // thread could run.
+    let span = spectest::elapsed::Span::start();
     assert_eq!(query(&c, "a.test", 1).map(|m| addrs_of(&m)), Ok(vec![[192, 0, 2, 10]]));
-    let dt = t0.elapsed().as_secs_f64();
-    assert!((0.9..2.5).contains(&dt), "one timeout: {dt}");
+    span.end().assert_between("one timeout", std::time::Duration::from_millis(900), std::time::Duration::from_millis(2500));
     // No answer at all: every attempt waits its timeout, then TRY_AGAIN with ETIMEDOUT.
     let mut c = rconf(dns_server::silent_port());
     c.attempts = 2;
-    let t0 = std::time::Instant::now();
+    let span = spectest::elapsed::Span::start();
     assert_eq!(query(&c, "a.test", 1).err(), Some(resolv::Fail { h: netdb::TRY_AGAIN, errno: Some(Errno::ETIMEDOUT) }));
-    let dt = t0.elapsed().as_secs_f64();
-    assert!((1.9..3.5).contains(&dt), "two attempts: {dt}");
+    span.end().assert_between("two attempts", std::time::Duration::from_millis(1900), std::time::Duration::from_millis(3500));
     // Rotation spreads the queries over the servers.
     let s2 = dns_server::start(zone());
     let mut c = rconf(srv.port);

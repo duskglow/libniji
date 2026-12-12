@@ -8,6 +8,7 @@
 //! is a heap block of [`CAT_WORDS`] words: a tag, then the image's address, length, file length and
 //! mapping length.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
 use niji::catalog::xopen;
@@ -130,8 +131,10 @@ impl intl::Host for Catalogs {
     }
 
     fn language(&self) -> Option<&'static [u8]> {
-        // Remembered across lookups (GETTEXT-ENV-SCAN): `translate` holds its lock here.
-        static LANGUAGE: process::EnvMemo = process::EnvMemo::new();
+        niji_kernel::phase! { first_use(gettext), zeroed;
+            // Remembered across lookups (GETTEXT-ENV-SCAN): `translate` holds its lock here.
+            static LANGUAGE: process::EnvMemo = process::EnvMemo::new();
+        }
         if process::secure() { None } else { LANGUAGE.getenv(b"LANGUAGE") }.map(strz::env_value)
     }
 
@@ -215,7 +218,7 @@ pub fn bind_textdomain_codeset(domain: KResult<Option<&[u8]>>, codeset: KResult<
 // ------------------------------------------------------------------------------ §7.8
 
 /// `catopen(name, flag)`: the descriptor, or the error (a NULL name is `EINVAL`, decision).
-pub fn catopen(name: KResult<&[u8]>, flag: i32) -> KResult<usize> {
+pub fn catopen(al: Alloc<'_>, name: KResult<&[u8]>, flag: i32) -> KResult<usize> {
     let name = name.map_err(|_| Errno::EINVAL)?;
     let lang;
     let locale: &[u8] = if flag == NL_CAT_LOCALE {
@@ -226,7 +229,7 @@ pub fn catopen(name: KResult<&[u8]>, flag: i32) -> KResult<usize> {
     };
     let nlspath = process::secure_getenv(b"NLSPATH").map(strz::env_value);
     let img = intl::catopen(&Catalogs, nlspath, name, locale)?;
-    let Some(cd) = heap::alloc_words(CAT_WORDS) else {
+    let Some(cd) = heap::alloc_words(al, CAT_WORDS) else {
         intl::Host::unload(&Catalogs, &img);
         return Err(Errno::ENOMEM);
     };
