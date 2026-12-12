@@ -15,6 +15,7 @@
 
 use super::ctype::Wide;
 use crate::ctype::{Class, STANDARD_MASKS, is_w_file, w_classes_file};
+use crate::mem::Permanent;
 use crate::unicode::class_words::{self, LEAVES, STAGE1_LEN};
 use core::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
@@ -49,7 +50,7 @@ const FILE_SLOTS: usize = 16;
 
 /// What a missing block does, worked out on the miss from the table's address
 /// ([`ClassTable::mode`]), never stored: every static table is all zero bytes, so all of them
-/// (the slots, the built-in locales' and the walking table, 17 KiB each) stay in `.bss` and
+/// (the built-in locales' and the walking table, 17 KiB each) stay in `.bss` and
 /// nothing reads or writes them at start-up. A table with a non-zero byte goes to `.data`
 /// whole: the slots with a stored mode (278 KiB) gave a static program one more loadable
 /// segment and its start-up one more program header to walk, and the built-in tables'
@@ -98,11 +99,11 @@ pub static C_TABLE: ClassTable = ClassTable::new();
 /// The built-in `C.UTF-8` locale's table (as [`C_TABLE`]).
 pub static C_UTF8_TABLE: ClassTable = ClassTable::new();
 
-/// The tables of compiled `LC_CTYPE` views, one per view, taken when the view is built. In
-/// `.bss`: a page is touched only by a process that asks a wide class question there.
-static FILE_TABLES: [ClassTable; FILE_SLOTS] = [const { ClassTable::new() }; FILE_SLOTS];
-
-/// The next free slot of [`FILE_TABLES`].
+/// How many compiled views have taken a table ([`ClassTable::for_file`]); past [`FILE_SLOTS`]
+/// a view walks. A compiled view's table is made when the view is built, in the permanent
+/// memory the view's own tables live in (BSS-BY-FIRST-USE): the 16 tables were 272 KiB of
+/// `.bss` in every process, static or dynamic, used only by a process that loads compiled
+/// locales.
 static FILE_NEXT: AtomicUsize = AtomicUsize::new(0);
 
 /// The table of a compiled view that found no free slot.
@@ -164,11 +165,19 @@ impl ClassTable {
         LEAVES.get(usize::from(i)).and_then(|l| l.get(usize::try_from(c & 0xff).unwrap_or(0))).copied().unwrap_or(0)
     }
 
-    /// A table for a newly built compiled view: a free slot, else the walking table.
-    pub fn for_file() -> &'static ClassTable {
+    /// A table for a newly built compiled view, kept in `perm` for the rest of the process: one
+    /// of the first [`FILE_SLOTS`] views gets a fresh table (every block unresolved), a later
+    /// view or one whose table cannot be allocated gets the walking table (every test walks the
+    /// file's tables: slower, never wrong).
+    pub fn for_file(perm: &impl Permanent) -> &'static ClassTable {
         // A view without a slot never comes back here, so the counter grows by one per view.
-        let k = FILE_NEXT.fetch_add(1, Relaxed);
-        FILE_TABLES.get(k).unwrap_or(&WALK_TABLE)
+        if FILE_NEXT.fetch_add(1, Relaxed) >= FILE_SLOTS {
+            return &WALK_TABLE;
+        }
+        match perm.value(ClassTable::new()) {
+            Ok(t) => t,
+            Err(_) => &WALK_TABLE,
+        }
     }
 
     /// A fresh compiled-locale table outside the slots that resolves a block at its first miss

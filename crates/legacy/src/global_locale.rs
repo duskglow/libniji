@@ -41,8 +41,10 @@ use niji_rt::sync::RawMutex;
 
 /// Entries in the static table: interned locales, interned names and mapped files each count
 /// their own entries in it (a process that loads one locale uses a few dozen). Entries past it
-/// spill to allocated chunks.
-pub const INLINE: usize = 1024;
+/// spill to allocated chunks, made at first use (BSS-BY-FIRST-USE, D-7.20): 64 records are
+/// 7 KiB of `.bss` in every process, where 1024 were 112 KiB that only a process with hundreds
+/// of locales, names or files ever touched.
+pub const INLINE: usize = 64;
 /// The entries of the first spill chunk; chunk `k` holds `SPILL << k`, from entry
 /// `INLINE + SPILL * (2^k - 1)` on. A chunk is allocated (fallibly, under [`LOCK`]) when its first
 /// entry is about to be written, and its address published before that entry's count, so a
