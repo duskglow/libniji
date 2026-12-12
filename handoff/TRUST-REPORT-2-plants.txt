@@ -15,3 +15,20 @@ marker-mode | crates/core/src/trust_report.rs | lit: && st.mode & 0o7777 == 0o60
 marker-owner | crates/core/src/trust_report.rs | lit:st.uid == euid && ==> | cargo test -p niji --lib trust_report | msg:marker_owner_type_and_mode.*FAILED|another user's marker
 send-dontwait | crates/core/src/trust_report.rs | perl:s/datagram, MSG_DONTWAIT \| MSG_NOSIGNAL/datagram, MSG_NOSIGNAL/ | cargo test -p niji --test trust_report | msg:blocked on a full logger|a_full_or_absent.*FAILED
 send-nosignal | crates/core/src/trust_report.rs | perl:s/datagram, MSG_DONTWAIT \| MSG_NOSIGNAL/datagram, MSG_DONTWAIT/ | cargo test -p niji --test trust_report | equivalent:EPIPE (and so SIGPIPE) comes only from a connected or shut-down sender; this socket is private, never connected and never shut down, so the flag cannot change an outcome a test can see (kept as a guard against a later connect)
+# cargo xtask plants results (16 plants: 15 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 1 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# seccomp-skip: CAUGHT, caught by trust_report a_filter_that_kills_on_socket_gets_no_report
+# excl: CAUGHT, caught by trust_report reports_once_per_version
+# eexist-ours: CAUGHT, caught by trust_report reports_once_per_version
+# secure-marker: CAUGHT, caught by trust_report a_set_group_id_program_leaves_no_marker_and_prints_nothing
+# secure-stderr: CAUGHT, caught by trust_report a_set_group_id_program_leaves_no_marker_and_prints_nothing
+# priority: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# field-cap: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# control-bytes: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# in-process-table: CAUGHT, caught by niji trust_report::tests::once_per_key
+# full-table: CAUGHT, caught by niji trust_report::tests::once_per_key
+# key-field: CAUGHT, caught by niji_ld trust::tests::key_covers_the_kind_and_every_identity_field
+# key-kind: CAUGHT, caught by niji_ld trust::tests::key_covers_the_kind_and_every_identity_field
+# marker-mode: CAUGHT, caught by trust_report reports_once_per_version
+# marker-owner: CAUGHT, caught by niji trust_report::tests::marker_owner_type_and_mode
+# send-dontwait: CAUGHT, caught by trust_report a_full_or_absent_logger_drops_the_record_without_blocking
+# send-nosignal: EQUIVALENT
