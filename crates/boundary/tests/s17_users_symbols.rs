@@ -824,7 +824,7 @@ fn getpass_bound_child() -> bool {
             for prompt in [c"long: ", c"after: "] {
                 println!("{}", pass_line(prompt));
             }
-            return true;
+            true
         }
         Some("bound-nomem") => {
             // The address space capped a little above what the process uses: the 64 MiB line
@@ -835,14 +835,14 @@ fn getpass_bound_child() -> bool {
             for prompt in [c"huge: ", c"after: "] {
                 println!("{}", pass_line(prompt));
             }
-            return true;
+            true
         }
         Some("bound-set") => {
             assert_eq!(niji_boundary::native::getpass::niji_getpass_set_limit(8), 0, "no bound by default");
             for prompt in [c"at: ", c"over: ", c"after: "] {
                 println!("{}", pass_line(prompt));
             }
-            return true;
+            true
         }
         Some(tty) if tty.starts_with("bound-tty:") => {
             CSys.setsid().unwrap();
@@ -853,7 +853,7 @@ fn getpass_bound_child() -> bool {
             for prompt in [c"P1: ", c"P2: "] {
                 println!("{}", pass_line(prompt));
             }
-            return true;
+            true
         }
         _ => false,
     }
