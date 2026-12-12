@@ -19,7 +19,7 @@
     "First gate and plants runs (startup-fault-rows-exact-gate, -plants) were red on a table row whose tab I had dropped; fixed in ff31993a1"
   ],
   "refused": [
-    "cd /home/claude/w/STARTUP-FAULT-ROWS-EXACT && python3 -I - crates/products/tests/image/hot_text_products.rs <<'X' (heredoc refused by the hook; the step was redone with the Edit tool)",
+    "cd ~/w/STARTUP-FAULT-ROWS-EXACT && python3 -I - crates/products/tests/image/hot_text_products.rs <<'X' (heredoc refused by the hook; the step was redone with the Edit tool)",
     "for h in mei keke shiki; do scp -q .../tl.sh ... (heredoc in the same call refused by the hook; redone with Write and ssh 'bash -s' < file)"
   ],
   "impact": [
