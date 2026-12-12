@@ -5,6 +5,8 @@
 
 #[path = "support/scratch.rs"]
 mod scratch;
+#[path = "support/timeout.rs"]
+mod timeout;
 
 use niji::trust_report::{Outcome, Report, Setting, report_to};
 use niji_boundary::sys::CSys;
@@ -128,6 +130,69 @@ fn reports_once_per_version() {
     assert!(o.stderr.is_empty(), "stderr: {}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(std::fs::read_dir(&markers).unwrap().count(), before, "a secure process makes no marker");
     assert_eq!(drain(&log).len(), 1);
+}
+
+#[test]
+/// no spec clause (D-X.254: the send never waits; a full or absent logger drops the record and the
+/// caller goes on). The report runs in a child; a child still running at the guard's limit was
+/// blocked in the send.
+fn a_full_or_absent_logger_drops_the_record_without_blocking() {
+    use std::io::ErrorKind;
+    let dir = scratch::Scratch::sock_dir("trust-report-full");
+    let markers = (*dir).join("shm");
+    std::fs::create_dir(&markers).unwrap();
+    let m = markers.to_str().unwrap();
+    let key = 0x2000 + u64::from(std::process::id());
+
+    // Absent: no socket at the path.
+    let absent = (*dir).join("none");
+    assert_eq!(outcome(&spawn("plain", key, absent.to_str().unwrap(), m, &[])), "Dropped");
+
+    // Full: the logger never reads; fresh senders add one-byte datagrams until a fresh sender's
+    // first one is refused (the logger's queue, not a sender's own buffer, is then the limit).
+    let sock = (*dir).join("log");
+    let _log = UnixDatagram::bind(&sock).unwrap();
+    let mut fillers = vec![];
+    let full = (0..256).any(|_| {
+        let f = UnixDatagram::unbound().unwrap();
+        f.set_nonblocking(true).unwrap();
+        let mut n = 0u32;
+        let stop = loop {
+            match f.send_to(b"x", &sock) {
+                Ok(_) if n < 1_000_000 => n += 1,
+                Ok(_) => panic!("a million datagrams queued: no limit to reach"),
+                Err(e) => break e,
+            }
+        };
+        assert_eq!(stop.kind(), ErrorKind::WouldBlock, "{stop}");
+        fillers.push(f);
+        n == 0
+    });
+    assert!(full, "256 senders did not fill the logger's queue");
+
+    let me = std::env::current_exe().unwrap();
+    let mut c = Command::new(&me)
+        .args(["--exact", "children", "--nocapture"])
+        .env(CASE, "plain")
+        .env(SOCK, &sock)
+        .env(DIR, m)
+        .env(KEY, (key + 1).to_string())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let base = std::time::Duration::from_secs(20);
+    let until = timeout::deadline(base);
+    let begun = std::time::Instant::now();
+    while c.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() > until {
+            let _ = c.kill();
+            let _ = c.wait();
+            panic!("the report blocked on a full logger: {}", timeout::expired("report", 20, begun.elapsed()));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(outcome(&c.wait_with_output().unwrap()), "Dropped");
+    drop(fillers);
 }
 
 /// The effective user ID, read from procfs.

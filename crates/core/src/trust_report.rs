@@ -21,7 +21,7 @@ use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{
-    AF_UNIX, AT_SYMLINK_NOFOLLOW, MSG_DONTWAIT, MSG_NOSIGNAL, O_CLOEXEC, O_CREAT, O_EXCL, O_NOFOLLOW, O_WRONLY, SOCK_CLOEXEC, SOCK_DGRAM,
+    AF_UNIX, AT_SYMLINK_NOFOLLOW, MSG_DONTWAIT, MSG_NOSIGNAL, O_CLOEXEC, O_CREAT, O_EXCL, O_NOFOLLOW, O_WRONLY, SOCK_CLOEXEC, SOCK_DGRAM, Stat,
 };
 
 /// `LOG_AUTHPRIV | LOG_CRIT` (syslog(3): facility 10 << 3, severity 2): the restricted log, high severity.
@@ -181,9 +181,15 @@ fn marker_path(dir: &[u8], euid: u32, r: &Report<'_>) -> Buf<192> {
     m
 }
 
-/// Whether the marker `path` is this user's own: regular, owned by `euid`, mode 0600.
+/// Whether a marker with status `st` is this user's own: regular, owned by `euid`, mode 0600.
+/// Anything else (another user's file at this user's name above all) does not silence.
+fn owns_marker(st: &Stat, euid: u32) -> bool {
+    st.mode & S_IFMT == S_IFREG && st.uid == euid && st.mode & 0o7777 == 0o600
+}
+
+/// Whether the marker `path` is this user's own ([`owns_marker`]).
 fn marker_is_ours<S: Sys>(sys: &S, path: KStr<'_>, euid: u32) -> bool {
-    sys.fstatat(Fd::CWD, path, AT_SYMLINK_NOFOLLOW).is_ok_and(|st| st.mode & S_IFMT == S_IFREG && st.uid == euid && st.mode & 0o7777 == 0o600)
+    sys.fstatat(Fd::CWD, path, AT_SYMLINK_NOFOLLOW).is_ok_and(|st| owns_marker(&st, euid))
 }
 
 /// Make the marker: `true` when this process made it or the marker cannot say (report), `false`
@@ -273,5 +279,24 @@ mod tests {
         let head = b"<82>niji-trust[42]: ignored /etc/x?y?z (untrusted owner) for ";
         assert!(l.used().starts_with(head));
         assert_eq!(l.used().len(), head.len() + FIELD_CAP);
+    }
+
+    /// no spec clause (D-X.254, owner ruling R5: only this user's own regular 0600 marker silences a
+    /// report; a file another user made at this user's marker name must not suppress the record).
+    #[test]
+    fn marker_owner_type_and_mode() {
+        let euid = 1000;
+        let st = |mode: u32, uid: u32| {
+            let mut s = Stat::default();
+            (s.mode, s.uid) = (mode, uid);
+            s
+        };
+        assert!(owns_marker(&st(S_IFREG | 0o600, euid), euid));
+        assert!(!owns_marker(&st(S_IFREG | 0o600, 1001), euid), "another user's marker");
+        assert!(!owns_marker(&st(S_IFREG | 0o600, 0), euid), "root's file at this user's marker name");
+        assert!(!owns_marker(&st(S_IFREG | 0o644, euid), euid), "mode");
+        assert!(!owns_marker(&st(S_IFREG | 0o4600, euid), euid), "set-user-ID bit");
+        assert!(!owns_marker(&st(0o040_000 | 0o600, euid), euid), "a directory");
+        assert!(!owns_marker(&st(0o120_000 | 0o600, euid), euid), "a symbolic link");
     }
 }
