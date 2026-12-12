@@ -1,0 +1,17 @@
+{
+  "task": "NEXT-KEEPER-SHIFT-12121315",
+  "result": "COMPLETE: 1 post handled: #77 kept open (fix AIO-SUSPEND-SIGNAL-4 still running); no new posts since #95; 10-branch train fold on next 0bc036954 clean except the known dlopen.rs conflict (#94)",
+  "branch": "task/next-keeper-shift-12121315",
+  "head": null,
+  "jobs": [],
+  "rulings": [],
+  "informational": [
+    "#77 aio_equals_the_reference known-red kept open: fix AIO-SUSPEND-SIGNAL-4 running, not landed",
+    "#91 forkmt-parent known-red kept open: fix FORKMT-PROBE-PARKED running (branch 22adc58d0), not landed",
+    "#94 dlopen.rs conflict: relayed by the coordinator 13:12Z; open until task/dlopen-noload-error-2 merges origin/next"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "triage re-check only; no change to next or any branch", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
