@@ -156,15 +156,24 @@ crates/boundary/src/posix/s07_locale.rs	ngettext	strz_opt	SEED: in place before 
 crates/boundary/src/posix/s07_locale.rs	niji_vstrfmon5	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s07_locale.rs	setlocale	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s07_locale.rs	textdomain	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	atof	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	atoi	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	atol	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	atoll	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	niji_strfromf128_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	niji_strfroml_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	niji_strtof128_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	niji_strtold_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	strfromd	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	strfromf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	strfromf32	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	strfromf32x	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	strfromf64	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	strtod_long	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	strtof_group	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	strtof_long	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	strtol_group	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	strtol_narrow	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	wcstof_group	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	wcstol_group	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s10_math_gen.rs	nan	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
@@ -448,11 +457,13 @@ crates/boundary/src/selftest.rs	trig_quick	tier-name	Legacy: in place when the t
 crates/boundary/src/stdio.rs	front_lock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/boundary/src/thread.rs	own_tid_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/core/src/num/glibc_diff.rs	differential_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/num/parse.rs	parse_i64_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/core/src/pattern/regex/exec.rs	run_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/core/src/printf.rs	is_lone	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/core/src/printf.rs	render_simple	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/core/src/printf.rs	same_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/ld/src/elf.rs	set_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/legacy/src/num_compat.rs	strtol_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/legacy/src/stdio_compat.rs	lock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/legacy/src/stdio_compat.rs	put_front_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/math/src/fast32/trig.rs	reduce_fast	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback

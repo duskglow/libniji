@@ -10,7 +10,7 @@
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::float_cmp, missing_docs)]
 
 use niji::num::format::{format_float, Bounded, Case, Spec, Style};
-use niji::num::parse::{parse_float, parse_float_bits, parse_float_head, Dialect, FloatRange, Status};
+use niji::num::parse::{parse_float, parse_float_bits, parse_float_head, parse_i64_short, Dialect, FloatRange, Status};
 use niji::bytes::Unit;
 use niji::text::Known;
 use niji::num::parse::{ParsedInt, ParsedUnsigned};
@@ -91,6 +91,7 @@ fn s8_n_2() {
 
 #[test]
 fn s8_1_c_0() {
+    short_path_agrees();
     let p = parse_i64(b"123abc", 10, Dialect::C99);
     assert_eq!((p.value, p.used, p.status), (123, 3, Status::Ok), "the longest initial integer, and where it stopped");
     // A prefix with no digit of its base after it is not part of the subject sequence: the
@@ -483,6 +484,31 @@ fn s8_10_c_0() {
     }
     assert_eq!(num::a64l(&mut Known::new(b"zzzzzzzz")), -1, "six digits at most, sign-extended");
     assert_eq!(num::l64a(0x1_0000_0000, &mut out), 0, "only the low 32 bits");
+}
+
+/// Part of s8_1_c_0 (STRTOIMAX fast path).
+fn short_path_agrees() {
+    // STRTOIMAX: the one-pass shapes give parse_i64's value and end, from any head of the text.
+    let texts: [&[u8]; 24] = [b"12345", b"0", b"7", b"-42x", b"+9 ", b"abc", b"", b" 12", b"-", b"+", b"- 5", b"0x1f", b"012",
+        b"999999999999999999", b"9999999999999999999", b"-9223372036854775808", b"123456789012345678z", b"1.5", b"	-3", b"x12",
+        b"00000000000000000000001", b"-0", b"5
+", b"0b11"];
+    for s in texts {
+        for base in [0u32, 10, 16, 2] {
+            for d in [Dialect::C99, Dialect::C23] {
+                let full = parse_i64(s, base, d);
+                for cut in 0..=s.len() {
+                    let Some((v, used)) = parse_i64_short(&s[..cut], base, cut == s.len()) else { continue };
+                    assert!(full.status == Status::Ok || full.status == Status::NoDigits, "{s:?} {base}");
+                    assert_eq!((v, used), (full.value, full.used), "{s:?} base {base} cut {cut}");
+                }
+            }
+        }
+    }
+    assert_eq!(parse_i64_short(b"12345", 10, true), Some((12345, 5)));
+    assert_eq!(parse_i64_short(b"-12x", 0, true), Some((-12, 3)));
+    assert_eq!(parse_i64_short(b"name", 10, true), Some((0, 0)));
+    assert_eq!(parse_i64_short(b"1234567890123456789", 10, true), None);
 }
 
 /// Part of s8_2_c_0 (strtod's bounded head, D-12.37).

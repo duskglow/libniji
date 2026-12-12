@@ -256,45 +256,58 @@ pub(crate) fn strto_u64(r: Option<StrtoInt>) -> ParsedUnsigned {
     ParsedUnsigned { parsed, negated: t.neg && t.digits != 0 }
 }
 
-/// The `strtol`/`strtoul` grammar's answer before either range rule is applied, so one body can
-/// serve both (D-4.78).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct IntParse(Option<StrtoInt>);
-
-impl IntParse {
-    /// The range rule as data: `max` is the largest positive value (`i64::MAX` for `strtol`,
-    /// `u64::MAX` for `strtoul`); a negative magnitude may reach `max + 1`, capped at `u64::MAX`.
-    /// The value's bits: two's complement after a `-` (`strtoul` wraps, D-8.2); on overflow the
-    /// bound itself (`i64::MAX`/`i64::MIN`/`u64::MAX`). Data, not a flag, so one body serves
-    /// both rules without a copy per rule (D-4.78).
-    #[inline(always)]
-    pub fn ranged(self, max: u64) -> ParsedInt<u64> {
-        let Some(StrtoInt { text: t, used }) = self.0 else {
-            return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
-        };
-        if t.digits == 0 {
-            return ParsedInt { value: 0, used: 0, status: Status::NoDigits };
-        }
-        let bound = max.saturating_add(u64::from(t.neg));
-        if t.over || t.mag > bound {
-            return ParsedInt { value: bound, used, status: Status::Overflow };
-        }
-        let value = if t.neg { t.mag.wrapping_neg() } else { t.mag };
-        ParsedInt { value, used, status: Status::Ok }
-    }
-}
-
-/// The `strtol`/`strtoul` grammar on the text at the source (as [`parse_i64`]), the range rule
-/// left to the caller.
-#[inline(always)]
-pub fn parse_int<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> IntParse {
-    IntParse(strto_int(c, base, dialect))
-}
-
 /// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64) on the text at the source, read up to
 /// the first unit that ends the number (a slice comes in through [`Known`]).
 pub fn parse_i64<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> ParsedInt<i64> {
     strto_i64(strto_int(c, base, dialect))
+}
+
+/// The common `strtol` shapes in one pass (STRTOIMAX): base 10 or 0, no leading white space, at
+/// most 18 decimal digits (no overflow possible), or no digits at all (bash's `legal_number`
+/// probes names). `head` is the start of the text, `whole` whether it is all of it. `Some((value,
+/// used))` when `head` decides the result exactly as [`parse_i64`] would (`used` 0 = no digits);
+/// `None` sends the call to [`parse_i64`] (white space, a `0` under base 0, other bases, long or
+/// undecided digit runs).
+pub fn parse_i64_short(head: &[u8], base: u32, whole: bool) -> Option<(i64, usize)> {
+    if base != 10 && base != 0 {
+        return None;
+    }
+    let (neg, start) = match head.first() {
+        Some(b'-') => (true, 1),
+        Some(b'+') => (false, 1),
+        _ => (false, 0),
+    };
+    let Some(&c) = head.get(start) else {
+        // The whole text is empty or a lone sign: no digits.
+        return whole.then_some((0, 0));
+    };
+    if !c.is_ascii_digit() {
+        // No digits: after a sign nothing is skipped; before one, white space is.
+        if start == 0 && is_space(c) {
+            return None;
+        }
+        return Some((0, 0));
+    }
+    if base == 0 && c == b'0' {
+        return None;
+    }
+    let mut v: u64 = 0;
+    let mut i = start;
+    while let Some(&d) = head.get(i) {
+        if !d.is_ascii_digit() {
+            break;
+        }
+        if i - start == 18 {
+            return None;
+        }
+        v = v * 10 + u64::from(d - b'0');
+        i += 1;
+    }
+    if i == head.len() && !whole {
+        return None;
+    }
+    let m = v as i64;
+    Some((if neg { -m } else { m }, i))
 }
 
 /// `strtoul`/`strtoull`/`strtoumax`: the magnitude, plus whether a `-` preceded it (on the text
