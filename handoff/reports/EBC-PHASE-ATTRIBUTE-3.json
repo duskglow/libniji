@@ -2,7 +2,7 @@
   "task": "EBC-PHASE-ATTRIBUTE-3",
   "result": "CI conflict resolved: next 4cc39ea72 merged; next's list changes (D-X.231, D-X.235) carried onto the phase declarations, placed set equal to next's list; gate green, 3 plants CAUGHT, full-profile startup-pair +0 and page-fault rows equal; dynamic empty main +62 user instructions (ruling asked)",
   "branch": "task/ebc-phase-attribute-3",
-  "head": null,
+  "head": "477add324",
   "jobs": [
     {"host": "shiki", "label": "ebc-phase-attribute-3-gate"},
     {"host": "shiki", "label": "ebc-phase-attribute-3-plants"},
