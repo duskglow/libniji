@@ -158,8 +158,15 @@ release products (18 kit programs, static, `--version`): text 20 to 60 % below t
 - **Whole C members.** The C layer's objects (`csys_*.o`) are not split: one reference takes the whole object and
   everything it references (`__printf_chk` takes `csys_9.o` and through it 31 more members).
 
+A third effect shows in start-up faults: the large-bss objects (`.lbss`) a program's start-up touches (the locale
+slots and names, the message-catalog state, the secure-mode flag) are in separate members, placed in resolution
+order, and no start-up cluster holds them. `--version` page-fault addresses of the static kit (release, the base's
+default link against the split one): `.text` faults fall by 1 or 2, but those objects spread from 2 or 3 pages
+over 4 to 6, each a read and a write fault (printf 57 -> 59 faults, `.lbss` +5; du +4; gzip and ls +3). The same
+cluster placement (by name, without one member) is the fix.
+
 Next step (a story of its own): split the C members with the same splitter, and keep the clusters' order without
-merging them into one member. A second consequence of member-granular pulling: a program's **weak** reference to a
+merging them into one member; give the start-up `.lbss` objects a cluster of their own. A second consequence of member-granular pulling: a program's **weak** reference to a
 libc name resolves only when a strong reference takes that member (as in the reference's static link). The names
 that a compiler runtime or a `pthread_cleanup_push` frame references weakly, and that the reference's static link
 resolves, are taken by every static link through the link edge `NIJI_LINK_EDGE_WEAK_NAMES` (D-22.16, D-X.242).

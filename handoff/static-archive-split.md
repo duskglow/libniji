@@ -1,67 +1,55 @@
-# STATIC-ARCHIVE-SPLIT handoff (leg 5, STATIC-ARCHIVE-SPLIT-2 refresh 1)
+# STATIC-ARCHIVE-SPLIT handoff (leg 6, STATIC-ARCHIVE-SPLIT-3)
 
-Branch `task/static-archive-split-2` (origin/next merged at 8504ae853; sync with `--base origin/next`). Role shiki
-sh3; kit counts on mei in `~/w/sas2-cnt` (no validation trees on shiki). Job scripts in `work/STATIC-ARCHIVE-SPLIT-2/`
-(shiki: `sizes.sh`, `sec9.sh`, `fixcheck.sh`, `weakprobe.sh`, `unwcost.sh`, `gcgap.sh`, `mapdiff.py`,
-`pullchain.py`, `clusterattr.py`; mei: `kitcounts.sh`).
+Branch `task/static-archive-split-3` (stacked on `task/static-archive-split-2`, which merged origin/next at 8504ae853).
+Code head 2a3ea1a45; later commits are docs and handoff only. Role shiki sh3 (synced `--base
+origin/task/static-archive-split-2`); kit counts on mei in `~/w/sas3-cnt` (synced `--base origin/next`, merge base
+8504ae853). Job scripts: shiki `~/work/STATIC-ARCHIVE-SPLIT-3/` (`sec9.sh`, `sizes.sh`); mei
+`~/work/STATIC-ARCHIVE-SPLIT-3/` (`dyncounts.sh`, `kitcounts.sh`, `pfmap.py`, `pfmapso.py`).
 
-## Leg 5: the 35 `cargo xtask test` failures (fixed)
+## Done this leg
 
-- Cause: with libc.a split, a program's **weak** reference to a libc name resolves only when a strong reference
-  takes that name's member. A `pthread_cleanup_push` frame calls `__pthread_unwind_next` weakly, so `s22_cancel`
-  (33 conformance clauses) and the static forced-unwind test called address 0. `noproc_diff.c` declares
-  `pidfd_getpid` weak (for an older reference C library), so its libniji static link lost three lines.
-- Black-box probe (`weakprobe.sh`, `unwcost.sh`): the reference's static link resolves the toolchain runtime's weak
-  `pthread_mutex_lock`, `pthread_mutex_unlock`, `pthread_sigmask` always, `__pthread_unwind_next` once
-  `pthread_exit`/`pthread_cancel`/`pthread_create` is named, and not `pidfd_getpid` or `__pthread_key_create`.
-- Fix: D-22.16 link edge `NIJI_LINK_EDGE_WEAK_NAMES` (crates/boundary/src/posix/s22_threads.rs, `runtime` only:
-  the first cfg also matched libm.a and pulled the allocator there) names the four functions; the split's kept
-  member carries it, so every static link takes them (~0.5 KiB text for `__pthread_unwind_next`). D-X.242 records it.
-  noproc_diff.c declares `pidfd_getpid` strongly on the libniji side (`-DNIJI_PRODUCTS`).
-- Test `cxx_throw_products::static_weak_references_find_the_thread_names` (oracle `weak_names.c`), plant
-  `weak-edge-drops-one` in `handoff/STATIC-ARCHIVE-SPLIT-2.plants`. fixcheck2: cxx_throw + forced_unwind 13/13,
-  s22_threads_clauses 63/63, noproc green.
+1. Ruling #11346: `bins::plan` takes `bins::Take`. libc.a's layout (`finish_archive`) asks for `Reached` (run-first
+   in each window bin, as leg 4 made it); libc.so.6's own layout (`relayout_libc_so`) asks for `All` (list order, as
+   at base). D-X.242 says so. Test: `placements_name_sections_in_link_order_and_align_each_bin_after_a_gap` checks
+   both orders on the same items; plants `handoff/STATIC-ARCHIVE-SPLIT-3.plants`, 2 of 2 caught.
+   A build that leaves out the `ld` group publishes the first libc.so.6 link, laid out from libc.a's archive (run-first). At
+   base that link was laid out from libc's list too, not libc.so.6's own. The shipped (full) build always relinks.
+2. sec9's 2 % bar against `--gc-sections` is now a report line (`sizes: report:`); fatal: the test suite, the
+   release build, hot_text_products, and in `sizes.sh` a start-up fault count above BASE default or a different stdout.
+   kitcounts likewise (`kitcounts: report:`; a missing row or a non-static program stays fatal).
+3. Dynamic release kit rerun (mei dyncounts, code 2a3ea1a45, against 8504ae853; full tables in mei
+   `~/logs/wlc-2a3ea1a45-002724-2857654.log`): 22 equal, 2 down, 6 up (gawk x4 +1, pipe-mix +1, printf-loop +37 of
+   1.62 M). wc, md5sum, bash-loop, tar-tv, make-n are back to equal. libc.so.6: same allocated sections as base,
+   hot group at base's addresses, cold order differs from 0x1387c0. gawk-sum faults by mapping (`pfmapso.py`): every
+   libc.so.6/ld.so/libm/gawk section equal; the extra one is in an anonymous mapping (85 -> 86). Ruling #11386:
+   accepted, **cause not isolated**: if the next STATIC-LINK-PULL step or a later dynamic row shows the anonymous page
+   again, look there. Per workload (page faults new / base; syscalls-gating where they differ):
 
-## The size bar is not met (flag #11308, ruling wanted)
+   | workload | faults | syscalls | workload | faults | syscalls |
+   |---|---|---|---|---|---|
+   | gawk-sum | 283 / 282 | = | pipe-mix | 1215 / 1214 | 862 / 861 |
+   | gawk-regex | 286 / 285 | = | printf-loop | 1620166 / 1620129 | = |
+   | gawk-utf8 | 333 / 332 | = | cut-tr-uniq | 528 / 531 | = |
+   | gawk-printf | 277 / 276 | = | sort-enUS | 37585 / 37587 | 225 / 224 |
+   | grep-F, grep-E | = | 654 / 653 | sort-C, sort-n, sort-utf8 | = | 222 / 221 |
+   | make-n | = | 21275 / 21276 | | | |
 
-mei kitcounts (code 717c3fc2d): new static text / BASE `--gc-sections` = 1.16 to 2.11 over 18 kit programs; new is
-20 to 60 % smaller than BASE's default link; `--version` faults mostly down (printf, ls +2; du, gzip +1). shiki,
-same split libc.a: empty main text 749K default vs 312K `--gc-sections`; hello 2.06M vs 0.71M. Causes, from the GNU
-ld map's pull chains (`gcgap.sh`, `pullchain.py`, `clusterattr.py`):
-1. The start-up cluster members (`.rodata1`: ~130 sections in one member since leg 3; the relro cluster) are taken
-   for one constant and pull the closure of all their sections: 300K of the empty main's 541K split text first
-   comes through them.
-2. The C layer's members (`csys_*.o`) are whole objects: `__printf_chk` takes csys_9.o and 31 more members.
-Fix forward (a story of its own): split the C members with the same splitter, and keep the clusters' order
-without one member (placement by name).
+   Equal in both: bash-loop, diff, du, grep-i-utf8, gzip-c, gzip-d, ls-l-enUS, ls-lR, md5sum, sed-s, sed-utf8, seq,
+   tar-c, tar-gz, tar-tv, wc (and the faults of grep-F, grep-E, make-n, sort-C, sort-n, sort-utf8).
+4. Static kit (mei kitcounts): text unchanged from leg 5 (sort 5 471 561 -> 3 318 626; new/base-gc 1.16..2.11);
+   `--version` faults: 15 of 18 equal or lower, printf +2, du +1, gzip +1 (ls now -1). Cause (`pfmap.py`, perf
+   fault addresses -> sections): `.text` faults -1..-2, but the start-up `.lbss` objects spread from 2-3 pages to 4-6
+   (+3..+5 faults). Recorded in STATIC-LINK-PULL-DESIGN L1 with the two pull chains.
 
-## Decisions in force (D-X.242, D-22.16)
+## Decisions in force
 
-As leg 4 (splitter, aliases, clusters, window bins, `keys.py stable()`), plus the weak-names link edge above.
-
-## Done (do not redo)
-
-Legs 1-4 (see git log and D-X.242); leg 4's review fixes (SHF_LINK_ORDER links, merged-string fixture, plants).
-Leg 5: the weak-reference fix above; fixcheck2 green; mei kitcounts read (table above).
-
-## Jobs on the final code head 6ac766e30 (later commits: handoff and report only)
-
-- shiki gate3 (`affected --run`) green; plants5 6 of 6 caught (`handoff/STATIC-ARCHIVE-SPLIT-2-plants.txt`);
-  fixcheck2 (targeted tests, same code but for the type aliases) green.
-- mei dyncounts2 (dynamic release kit, 30 workloads): `wl_verdict: PASS`; 10 workloads +1 page fault against base
-  (wc 270 -> 271, md5sum, bash-loop, gawk x4, tar-tv, make-n, pipe-mix). The only libc.so.6 change is the run-first
-  order inside window bins (D-X.242): likely cause, not isolated. RULING asked (accept, fix forward).
-- shiki sec9 (`sec9.sh`: `cargo xtask test`, release `so`, hot_text_products, `sizes.sh`): see the hand-back.
-- Superseded: gate1/gate2 (clippy type_complexity), plants3/plants4, fixcheck (libm.a pulled the allocator),
-  dyncounts (older head, restarted), kitcounts (code 717c3fc2d; its static sizes table is above).
-
-## Ruling #11308 (in force)
-
-Land as a measured step; the 2 % bar moves to the next design step (split the C members, keep cluster order without
-one merged member), briefed after landing: do not start it here. Pull chains recorded in STATIC-LINK-PULL-DESIGN L1.
+D-X.242 (splitter, aliases, clusters, window bins with `bins::Take`, `keys.py stable()`), D-22.16 (weak-names edge).
+Ruling #11308: the 2 % bar is the next design step (split the C members, keep cluster order without one merged member,
+a start-up `.lbss` cluster); briefed after this lands, not started here.
 
 ## Open / next step
 
-1. If sec9 is red: read `~/logs/static-archive-split-2-sec9.log` on shiki (`sec9:` lines name the failing step).
-2. hot_text_products WARN (#11202): fast BASE vs NEW first localtime_r 34 vs 36 faults; compare the release numbers
-   (basehot-rel vs sec9) before calling it a cost.
+1. #11386 accepted (cause not isolated). Where to look if the anonymous page shows again: build base + the D-22.16 edge only
+   and rerun the dynamic kit (does the cold-order change alone give gawk's +1?), or attribute pipe-mix's fault
+   with `pfmapso.py <dir> "<command>"` on mei.
+2. sec9 on shiki (`static-archive-split-3-sec9`): `sec9:` lines in its log name a failing step.
