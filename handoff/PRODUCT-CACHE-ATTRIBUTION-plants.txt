@@ -5,3 +5,10 @@ pca-alias-allowed | tools/so_view.py | lit:        if dev == host[0] and (within
 pca-submount-allowed | tools/so_view.py | lit:        if within(point, real) and not within(point, target): ==>         if False: | cargo test -p xtask --bin xtask so_cache::tests:: | msg:is a mount inside the tree|so_cache::tests::.*FAILED
 pca-unknown-dropped | xtask/src/so_cache.rs | lit:            out.push(format!("?{n}")); ==>             let _ = n; | cargo test -p xtask --bin xtask so_cache::tests:: | msg:an unplaced open is never in the key|so_cache::tests::.*FAILED
 pca-exe-by-path | tools/so_view.py | lit:        os.execve(image, cmd, os.environ) ==>         os.execvp(cmd[0], cmd) | cargo test -p xtask --bin xtask so_cache::tests:: | msg:a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it|so_cache::tests::.*FAILED
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# pca-child-open-dropped: CAUGHT, caught by xtask modules::so_cache::tests::a_build_that_opened_a_file_outside_the_key_stores_nothing
+# pca-no-overlay: CAUGHT, caught by xtask modules::so_cache::tests::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it
+# pca-alias-allowed: CAUGHT, caught by xtask modules::so_cache::tests::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it
+# pca-submount-allowed: CAUGHT, caught by xtask modules::so_cache::tests::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it
+# pca-unknown-dropped: CAUGHT, caught by xtask modules::so_cache::tests::the_key_takes_what_the_build_reads
+# pca-exe-by-path: CAUGHT, caught by xtask modules::so_cache::tests::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it
