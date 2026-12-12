@@ -1232,7 +1232,8 @@ mod tests {
             .arg(d.join(VIEW_SCRIPT))
             .arg(&d)
             .arg("--")
-            .arg(std::env::current_exe().unwrap())
+            // As the gate names it (`affected/run.rs`): this process's image, which the view itself may not open.
+            .arg(format!("/proc/{}/exe", std::process::id()))
             .arg("--exact")
             .arg(format!("{}::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it", module_path!().split_once("::").map_or(module_path!(), |(_, m)| m)))
             .args(["--nocapture", "--test-threads", "1"])

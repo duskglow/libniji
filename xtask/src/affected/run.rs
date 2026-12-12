@@ -113,7 +113,8 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
             // so the products build runs it directly (`/proc/self/exe`: the image this process runs, even while cargo
             // replaces `target/debug/xtask`).
             // Beside other steps it runs in its own view of the tree (`tools/so_view.py`, D-X.191), so its read watcher
-            // sees the build's opens and not the tests'. `/proc/<pid>/exe`: this process's image from the view.
+            // sees the build's opens and not the tests'. `/proc/<pid>/exe`: this process's image, which so_view.py opens before it makes the view (inside it, the
+            // link is refused).
             let mut cmd = Command::new(if overlap { "python3" } else { cargo.as_str() });
             if overlap {
                 cmd.arg("-I").arg(root.join(crate::so_cache::VIEW_SCRIPT)).arg(root).arg("--").arg(format!("/proc/{}/exe", std::process::id())).arg("so");

@@ -76,6 +76,15 @@ def main():
         print("usage: so_view.py <root> -- <command> [<arg>...]", file=sys.stderr)
         return 2
     root, cmd = args[0], args[2:]
+    # A command named by path is opened before the view is made and run through that descriptor: from inside a new
+    # user namespace, another process's /proc/<pid>/exe is refused (EACCES), and a path may not resolve the same there.
+    image = None
+    if "/" in cmd[0]:
+        try:
+            image = os.open(cmd[0], os.O_RDONLY | os.O_CLOEXEC)
+        except OSError as e:
+            print(f"so-view: {cmd[0]}: {e.strerror}", file=sys.stderr)
+            return 127
     why = make_view(os.path.realpath(root))
     if why:
         print(f"so-view: none ({why}): the build's read watcher sees every process", flush=True)
@@ -83,7 +92,9 @@ def main():
     else:
         os.environ["NIJI_SO_VIEW"] = root
     try:
-        os.execvp(cmd[0], cmd)
+        if image is None:
+            os.execvp(cmd[0], cmd)
+        os.execve(image, cmd, os.environ)
     except OSError as e:
         print(f"so-view: {cmd[0]}: {e.strerror}", file=sys.stderr)
         return 127
