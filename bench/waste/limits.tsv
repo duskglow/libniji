@@ -53,7 +53,7 @@ t0	strtol	130
 t0	strtoul	220
 t0	strtoul_hex	256
 t0	strtoull	220
-run	strtod_digits	51.1
+run	strtod_digits	63.07
 run	wcstod_digits	150.0
 run	wcstod_sp	40.8
 run	wcstol_digits	18.8

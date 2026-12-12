@@ -102,7 +102,7 @@ typedef struct {
 } lldiv_t;
 # endif
 #endif
-#if __NIJI_LFS64
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_blkcnt64_t
 #  define __NIJI_D_blkcnt64_t 1
 typedef long blkcnt64_t;
@@ -959,7 +959,13 @@ extern int strfromf (char *, unsigned long, const char *, float) __NIJI_NOTHROW 
 extern int strfroml (char *, unsigned long, const char *, long double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 # endif
 #endif
-#if __NIJI_LFS64
+#if __NIJI_POSIX < 200112 && __NIJI_XSI >= 450
+# ifndef __NIJI_D_ttyslot
+#  define __NIJI_D_ttyslot 1
+extern int ttyslot (void) __NIJI_NOTHROW;
+# endif
+#endif
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_mkstemp64
 #  define __NIJI_D_mkstemp64 1
 extern int mkstemp64 (char *) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
@@ -967,12 +973,6 @@ extern int mkstemp64 (char *) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # ifndef __NIJI_D_mkstemps64
 #  define __NIJI_D_mkstemps64 1
 extern int mkstemps64 (char *, int) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
-# endif
-#endif
-#if __NIJI_POSIX < 200112 && __NIJI_XSI >= 450
-# ifndef __NIJI_D_ttyslot
-#  define __NIJI_D_ttyslot 1
-extern int ttyslot (void) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_POSIX >= 199506
@@ -1008,7 +1008,7 @@ extern int getsubopt (char **, char *const *, char **) __NIJI_NOTHROW __attribut
 # endif
 # ifndef __NIJI_D_mkstemp
 #  define __NIJI_D_mkstemp 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern int mkstemp (char *) __asm__ ("mkstemp64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #   else

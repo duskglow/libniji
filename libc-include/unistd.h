@@ -277,7 +277,7 @@ typedef unsigned int __useconds_t;
 typedef long ssize_t;
 # endif
 #endif
-#if __NIJI_LFS64
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_off64_t
 #  define __NIJI_D_off64_t 1
 typedef long off64_t;
@@ -542,29 +542,9 @@ extern long write (int, const void *, unsigned long) __NIJI_FWUR;
 # endif
 #endif
 #if __NIJI_LFS64
-# ifndef __NIJI_D_ftruncate64
-#  define __NIJI_D_ftruncate64 1
-extern int ftruncate64 (int, long) __NIJI_NOTHROW __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_lockf64
-#  define __NIJI_D_lockf64 1
-extern int lockf64 (int, int, long) __NIJI_FWUR;
-# endif
 # ifndef __NIJI_D_lseek64
 #  define __NIJI_D_lseek64 1
 extern long lseek64 (int, long, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_pread64
-#  define __NIJI_D_pread64 1
-extern long pread64 (int, void *, unsigned long, long) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_pwrite64
-#  define __NIJI_D_pwrite64 1
-extern long pwrite64 (int, const void *, unsigned long, long) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_truncate64
-#  define __NIJI_D_truncate64 1
-extern int truncate64 (const char *, long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 #endif
 #if __NIJI_POSIX < 200112 && __NIJI_XSI >= 400
@@ -583,6 +563,28 @@ extern char *cuserid (char *);
 extern int pthread_atfork (void (*) (void), void (*) (void), void (*) (void)) __NIJI_NOTHROW;
 # endif
 #endif
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
+# ifndef __NIJI_D_ftruncate64
+#  define __NIJI_D_ftruncate64 1
+extern int ftruncate64 (int, long) __NIJI_NOTHROW __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_lockf64
+#  define __NIJI_D_lockf64 1
+extern int lockf64 (int, int, long) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_pread64
+#  define __NIJI_D_pread64 1
+extern long pread64 (int, void *, unsigned long, long) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_pwrite64
+#  define __NIJI_D_pwrite64 1
+extern long pwrite64 (int, const void *, unsigned long, long) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_truncate64
+#  define __NIJI_D_truncate64 1
+extern int truncate64 (const char *, long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+# endif
+#endif
 #if __NIJI_POSIX >= 199309
 # ifndef __NIJI_D_fdatasync
 #  define __NIJI_D_fdatasync 1
@@ -592,7 +594,7 @@ extern int fdatasync (int);
 #if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
 # ifndef __NIJI_D_ftruncate
 #  define __NIJI_D_ftruncate 1
-#  if (__NIJI_POSIX >= 199309 && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#  if (__NIJI_POSIX >= 199309 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern int ftruncate (int, long) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
 #   else
@@ -696,7 +698,7 @@ extern int lchown (const char *, unsigned int, unsigned int) __NIJI_NOTHROW __at
 # endif
 # ifndef __NIJI_D_truncate
 #  define __NIJI_D_truncate 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern int truncate (const char *, long) __NIJI_NOTHROW __asm__ ("truncate64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #   else
@@ -710,7 +712,7 @@ extern int truncate (const char *, long) __NIJI_NOTHROW __asm__ ("truncate64") _
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
 # ifndef __NIJI_D_pread
 #  define __NIJI_D_pread 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 500
+#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
 extern long pread (int, void *, unsigned long, long) __NIJI_FWUR;
 #  elif __NIJI_FOB64
 extern long pread (int, void *, unsigned long, long) __asm__ ("pread64") __NIJI_FWUR;
@@ -718,7 +720,7 @@ extern long pread (int, void *, unsigned long, long) __asm__ ("pread64") __NIJI_
 # endif
 # ifndef __NIJI_D_pwrite
 #  define __NIJI_D_pwrite 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 500
+#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern long pwrite (int, const void *, unsigned long, long) __asm__ ("pwrite64") __NIJI_FWUR;
 #   else
@@ -2844,7 +2846,7 @@ __NIJI_FORTIFY_FN long pread (int __p0, void *__p1, unsigned long __p2, long __p
 #  endif
 # endif
 #endif
-#if (__NIJI_LFS64) && __NIJI_GNU && __NIJI_FORTIFY >= 1
+#if (__NIJI_POSIX >= 1 && __NIJI_LFS64) && __NIJI_GNU && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_pread64
 #  define __NIJI_F_pread64 1
 #  ifndef __NIJI_D___pread64_chk

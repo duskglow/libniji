@@ -35,6 +35,8 @@ struct flock64 {
   int : 32;
 };
 # endif
+#endif
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 struct timespec {
@@ -504,13 +506,15 @@ extern int creat64 (const char *, unsigned int) __attribute__ ((__nonnull__ (1))
 #  define __NIJI_D_fcntl64 1
 extern int fcntl64 (int, int, ...);
 # endif
-# ifndef __NIJI_D_lockf64
-#  define __NIJI_D_lockf64 1
-extern int lockf64 (int, int, long) __NIJI_FWUR;
-# endif
 # ifndef __NIJI_D_open64
 #  define __NIJI_D_open64 1
 extern int open64 (const char *, int, ...) __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
+# ifndef __NIJI_D_lockf64
+#  define __NIJI_D_lockf64 1
+extern int lockf64 (int, int, long) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_openat64
 #  define __NIJI_D_openat64 1
@@ -528,16 +532,24 @@ extern int posix_fallocate64 (int, long, long);
 #if __NIJI_POSIX >= 200112
 # ifndef __NIJI_D_posix_fadvise
 #  define __NIJI_D_posix_fadvise 1
-#  if __NIJI_POSIX >= 200112 && !__NIJI_FOB64
+#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_LFS64 || (__NIJI_POSIX < 1 && __NIJI_LFS)
+#   if __NIJI_FOB64
+extern int posix_fadvise (int, long, long, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
+#   else
 extern int posix_fadvise (int, long, long, int) __NIJI_NOTHROW;
+#   endif
 #  elif __NIJI_FOB64
 extern int posix_fadvise (int, long, long, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
 #  endif
 # endif
 # ifndef __NIJI_D_posix_fallocate
 #  define __NIJI_D_posix_fallocate 1
-#  if __NIJI_POSIX >= 200112 && !__NIJI_FOB64
+#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_LFS64 || (__NIJI_POSIX < 1 && __NIJI_LFS)
+#   if __NIJI_FOB64
+extern int posix_fallocate (int, long, long) __asm__ ("posix_fallocate64");
+#   else
 extern int posix_fallocate (int, long, long);
+#   endif
 #  elif __NIJI_FOB64
 extern int posix_fallocate (int, long, long) __asm__ ("posix_fallocate64");
 #  endif
@@ -1245,7 +1257,7 @@ __NIJI_FORTIFY_FN int openat (int __p0, const char *__p1, int __p2, ...)
 #  endif
 # endif
 #endif
-#if (__NIJI_LFS64) && __NIJI_GNU && __NIJI_FORTIFY >= 1
+#if (__NIJI_POSIX >= 1 && __NIJI_LFS64) && __NIJI_GNU && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_openat64
 #  define __NIJI_F_openat64 1
 #  if !defined __clang__
