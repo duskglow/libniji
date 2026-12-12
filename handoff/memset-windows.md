@@ -1,4 +1,4 @@
-# MEMSET-WINDOWS: per-class rep stosb bounds (leg 1: measured; leg 2: implemented, leg 3: gate+plants green; MEMSET-WINDOWS-2: DO NOT LAND until the final-build timing)
+# MEMSET-WINDOWS: per-class rep stosb bounds (leg 1: measured; leg 2: implemented, leg 3: gate+plants green; MEMSET-WINDOWS-4: Ivy Bridge final-build A/B done, Skylake-SP owed)
 
 Branch `task/memset-windows`. Probe: `tools/probe/rep_window.{c,sh}`, `rep_window_table.py` (lab-only; c0 = cold
 copy placement added in leg 2, not yet run). Tables: `handoff/memset-windows/{ivybridge,skylakesp}.tab`. Hosts:
@@ -42,21 +42,40 @@ Booking 195 on mei cancelled (releases first). Hand back; timing runs after the 
   wins at 1,024-2,560 and 36 KiB-1 MiB. u7 at 36-64 KiB: median 0.70-0.76 but p90 1.06-1.13 (counted as a tie).
   So the Skylake-SP change meets the #10601 rule on these tables. What is still owed is timing the final build.
 
-## MEMSET-WINDOWS-3 (12-11): hand-back DO NOT LAND, no work (coordinator note 05:55Z: chain stopped by design)
-* Step 0 on head 8055f7dcc (mei s1, foreground): `cargo xtask clippy` rc 0, `cargo xtask static` rc 0. No job.
-* A timing-kit draft (build base at merge-base 1ff4cfa16 from mei ~/wl/src and the head, link rep_window, 1-round
-  dry run) is at mei:~/work/MEMSET-WINDOWS-3/kit.sh; its job was cancelled while queued and never ran. The kit must
-  end under ~/work/<story>/ for tools/lab_copy.sh to take it to kotori (timing hosts have no compiler).
+## MEMSET-WINDOWS-3 (12-11): DO NOT LAND, no work (chain stopped by design). Step 0 green on 8055f7dcc.
 
-## Exact next step (a later story or leg): the final-build timing below, on booked hosts after the snapshots
-Then rebase or merge onto next if the brief names it, rerun the direct gate and plants, and hand back COMPLETE if
-the timing passes.
+## MEMSET-WINDOWS-4 (12-12): hand-back INCOMPLETE (coordinator ruling on #11537: no mei window now)
+* Step 0 on 7ba2d0625 (mei s4, foreground): `cargo xtask clippy` rc 0, `cargo xtask static` rc 0.
+* Premise rechecked on next: FILL_ERMS_MIN 1,280, memcpy Skylake-SP start (AVX2_ERMS_WIDE) 4,096. The branch merges
+  cleanly with next (merge-tree), and next changed no fill code since the merge base 1ff4cfa16, so the A/B below
+  (merge base against head) stands for current next.
+* Timing kit, mei:~/work/MEMSET-WINDOWS-4/kit (also on kotori): rep_window-base (1ff4cfa16, built in s4 synced from
+  a clean merge-base worktree, job memset-windows-4-kit-base, kind baseline), rep_window-head (7ba2d0625, code
+  a8086e278; job memset-windows-4-kit-head), the probe sources, and run.sh one level up
+  (`run.sh <name> <rounds>`: sha1s, CPU, load, rep_window.sh, table). One round takes 5 s on either class.
+* Ivy Bridge DONE (kotori, booking 199 active 04:27Z, cancelled 04:29Z; job memset-windows-4-ivb, 31 rounds):
+  table handoff/memset-windows/ab-ivybridge.txt (from handoff/memset-windows/ab.py). new/base per row 0.986-1.015,
+  mean per placement 0.999-1.001: the class is unchanged, as the design intends. At 1,024 bytes (hot a0/a16/u7)
+  new/base is 1.013-1.015 (p10 1.006-1.012). That path is the same code at the same addresses in both binaries
+  (memset, hot::fill_large and the window word share addresses, by nm). 1,024 is the first size each placement's
+  loop measures, and rep_window.sh always runs base before new in a round, so this reads as an order or warm-up
+  effect of the harness. If it matters, make rep_window.sh rotate the binaries too.
+* Plants: fill-from-gt's msg now names its real failure ("fill 1280 erms true"). The plants job has 6/6 CAUGHT.
+* Skylake-SP NOT DONE: booking 198 on mei stayed pending 04:11-05:14Z (mei is the CI host and story jobs kept
+  starting, load ~40). The coordinator cancelled it and ruled: no mei window now.
 
-## Timing still owed (after the snapshots, a quiet booked mei, then kotori)
-1. On shiki build rep_window statically against base (origin/next) and this head (recipe in rep_window.c header),
-   copy with tools/lab_copy.sh, run `rep_window.sh out.tsv 11 base=<bin> new=<bin>` under ~/bin/timing on mei and
-   kotori. Pass: new's def column matches the faster kernel on each Skylake-SP memset row; Ivy Bridge new == base.
-2. Same run: copy a0/c0 at 4,096-5,120 decides the memcpy start (move to 4,608 only if c0 agrees with a0).
+## Exact next step (next leg): the Skylake-SP half, in the mei window the coordinator arranges (after BOOKING-PRIORITY-3)
+1. Check the kit is still there and matches: `sha1sum ~/work/MEMSET-WINDOWS-4/kit/rep_window-*` gives base 21c210ad, head 11d41990.
+   If ram-sweep or a cleanup removed it, rebuild with handoff/memset-windows/build.sh (it syncs nothing: sync
+   the role first, base from a clean worktree at 1ff4cfa16, then the head).
+2. In the window: `~/bin/timing <label> bash ~/work/MEMSET-WINDOWS-4/run.sh skylakesp 31` (about 3 min).
+3. `python3 handoff/memset-windows/ab.py skylakesp.tsv`. Pass: on every memset row, new's def picks the faster kernel
+   (or the row is a tie) and new/base is not above 1 beyond noise. Rows to watch: 2,560-2,816 (window start) and
+   32-36 KiB, 1 MiB (the gap ends). The copy a0/c0 rows at 4,096-5,120 decide memcpy's start: move it to 4,608 only
+   if c0 agrees with a0 (no code for that on this branch).
+4. Pass: hand back COMPLETE, with the gate and plants on the final head. Fail at a row: move that bound or drop the
+   gap per the #10601 rule, then gate, plants and the timing again.
 
 ## Not to redo
-The Ivy Bridge memset sweep (both hot leads reverse cold). The Skylake-SP memset sweep (hot and cold, leg 1).
+The Ivy Bridge memset sweep (both hot leads reverse cold). The Skylake-SP sweep (hot and cold, leg 1). The Ivy Bridge
+final-build A/B (this leg).
