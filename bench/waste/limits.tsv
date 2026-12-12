@@ -43,6 +43,16 @@ tail	wcsstr	0	wcsstr
 tail	wcstod	20019	__wcstod_internal,__wcstod_l,wcstod,wcstod_l
 tail	wcstol	20010	__wcstol_internal,__wcstol_l,wcstol,wcstol_l
 tail	wcstoul	20011	__wcstoul_internal,__wcstoul_l,wcstoul,wcstoul_l
+t0	atof	268
+t0	atoi	135
+t0	atol	134
+t0	strtod	268
+t0	strtof	267
+t0	strtoimax	134
+t0	strtol	134
+t0	strtoul	278
+t0	strtoul_hex	309
+t0	strtoull	278
 run	strtod_digits	63.07
 run	wcstod_digits	64.0
 run	wcstod_sp	40.8
