@@ -1,7 +1,7 @@
 # Handoff: next-keeper (NEXT-KEEPER-SHIFT-12120809, ended 12-12 ~12:25Z, COMPLETE)
 
 Branch task/next-keeper-shift-12120809 (no code; this note and the report). origin/next at end: db2184932.
-Role memory (current state, open items, recipes): /home/claude/w/.team/next-keeper/{STATE,KNOWLEDGE,log}.md, tools/.
+Role memory (current state, open items, recipes): ~/w/.team/next-keeper/{STATE,KNOWLEDGE,log}.md, tools/.
 
 ## Done (do not redo)
 - CI CONFLICT merges (charter step 4), each mechanical, direct gate on keke n3 rc 0, pushed to the story branch:
