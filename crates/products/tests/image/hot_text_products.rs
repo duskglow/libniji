@@ -414,6 +414,8 @@ fn harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault() {
     let held = {
         let st = std::fs::metadata(&pinned).unwrap();
         let m = fault_count::Mapped { path: pinned.clone(), dev: st.dev(), ino: st.ino(), offset: 0, len: u64::try_from(pages * 4096).unwrap() };
+        let other_fs = fault_count::Mapped { dev: st.dev() ^ 1, ..m.clone() };
+        assert!(fault_count::pin(&[other_fs], &[]).is_err(), "a file of another file system with the mapped inode number was pinned");
         let _pin = fault_count::pin(&[m], &[]).unwrap();
         after_eviction(&pinned)
     };
@@ -444,7 +446,7 @@ fn harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault() {
             String::from_utf8_lossy(&o.stderr).into_owned()
         };
         let counts = fault_count::series(RUNS, &[], |_| {
-            evict(&*reference);
+            evict(&reference);
             evicted += 1;
         }, run);
         (counts, evicted)

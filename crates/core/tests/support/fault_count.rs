@@ -93,7 +93,7 @@ pub(crate) fn series(runs: usize, roots: &[&Path], mut before: impl FnMut(&Pinne
     let mut dropped = Vec::new();
     while seen.len() < runs {
         if dropped.len() > runs {
-            return Err(format!("{} of {} runs took major faults with the files their warm-up mapped pinned (count, major faults: {dropped:?}); clean runs {seen:?}", dropped.len(), dropped.len() + seen.len()));
+            return Err(format!("{} runs took major faults with the files their warm-up mapped pinned (count, major faults: {dropped:?}); clean runs {seen:?}", dropped.len()));
         }
         before(&pinned);
         let r = parse(&run(false))?;
