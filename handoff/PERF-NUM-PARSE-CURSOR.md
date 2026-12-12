@@ -11,9 +11,13 @@ rel.sh, relc.sh, fastc.sh).
 next's CI release builds (78e90c659 .. 8229f8135) are 2/2. Bins 0 and 1 are full (headroom 248 and 52 bytes) and
 tool mode spills into bin 2; the members tool runs include `num_compat::strtol/strtoul<ZText>` (2110 bytes). The
 branch must not land until this is fixed: the train builds release.
-Next step: build release with `NIJI_LAYOUT_BASE_BINS=<next's target/product/release/layout-bins.tsv>` to list the
-members new or grown, then shrink what tool mode runs (likely the integer instantiations this story made generic
-over the cursor: one shared instantiation, or the rare paths out of line), or a layout-budget ruling.
+Cause (diff of target/product/release/layout-bins.tsv, next's CI release build 00:25Z vs this branch, sections
+whose signature has `tool`; script bindiff.py in the scratch dir): tool mode +1275 bytes:
+`num_compat::strtol<ZText, PtrCell<i8>>` +2138 and `num_compat::strtoul<ZText, ..>` +2110 (new), strtoimax +86;
+gone: `s08_numeric::strtol_narrow` -1999, `parse_u64<Known>` -868, strtoul 284 -> 93.
+Next step: make strtol and strtoul (and strtoimax) share ONE out-of-line integer machine instantiation over
+`ZText` (signedness as a run-time argument or after the shared magnitude read), so tool mode carries one ~2.1 KB
+body, not two; re-count the strtol-family rows (tail 1, T=0), release build (layout 2/2), gate, plants.
 
 ## Done (this leg)
 
