@@ -601,10 +601,9 @@ fn ldso_program_without_slash() {
     assert_eq!(run(&["./prog", "a"], &[]), (Some(0), "ran:cwd\narg:./prog\narg:a\n".into(), String::new()), "./prog");
     assert_eq!(run(&["lib/prog", "a"], &[]), (Some(0), "ran:libdir\narg:lib/prog\narg:a\n".into(), String::new()), "lib/prog");
     // A private cache listing `libprogx.so.1` (the copy in `cache/`).
-    let mut cache_path = search::PathBuf::default();
-    // The products' interpreter links the prefix of the environment it was built in (`cargo xtask so`).
-    assert!(prefix(option_env!("NIJI_PREFIX").unwrap_or(search::DEFAULT_PREFIX)).join(search::CACHE_FILE, &mut cache_path));
-    let system_cache = String::from_utf8(cache_path.as_bytes().to_vec()).unwrap();
+    // The products' interpreter links the prefix of `cargo xtask so`'s environment (D-27.121).
+    let built = std::env::var("NIJI_PREFIX").unwrap_or_else(|_| search::DEFAULT_PREFIX.into());
+    let system_cache = String::from_utf8(prefix(&built).cache_path().split_last().unwrap().1.to_vec()).unwrap();
     if !Path::new(&system_cache).exists() || !Command::new("unshare").args(["-r", "-m", "true"]).status().is_ok_and(|s| s.success()) {
         let _ = std::fs::remove_dir_all(&d);
         return eprintln!("SKIP (cache cases): needs {system_cache} and `unshare -r -m`");
@@ -664,32 +663,52 @@ fn platform_is_haswell_only_for_intel_from_v3() {
     assert_eq!(out.as_bytes(), b"/lib/x86_64");
 }
 
-/// (no spec clause: R14-3 (a), D-27.121) The preload file the start opens is `<prefix>/etc/ld.so.preload`: the path
-/// the prefix record holds whole is the join `Prefix::join` makes, NUL included. A record the build would not make
-/// (not absolute, a NUL, too long) is refused, and one altered after it was made reads as no prefix.
+/// (no spec clause: R14-3 (a), D-27.121) The configuration files the loader opens are `<prefix>/etc/ld.so.preload` and
+/// `<prefix>/etc/ld.so.cache`: each path the prefix record holds whole is the join `Prefix::join` makes, NUL included.
+/// A prefix the build cannot record (not absolute, a NUL, too long) has no record, and a record altered after it was
+/// made in a part the loader reads is refused.
 #[test]
-fn preload_path_is_the_prefixed_join() {
-    for p in ["/", "///", "/usr/lib/niji", "/usr/lib/niji/", &format!("/{}", "d".repeat(search::PREFIX_RECORD - 22))] {
+fn config_paths_are_the_prefixed_joins() {
+    let longest = format!("/{}", "d".repeat(search::PREFIX_MAX - 1));
+    for p in ["/", "///", "/usr/lib/niji", "/usr/lib/niji/", &longest, &format!("{longest}//")] {
         let px = prefix(p);
-        let mut j = search::PathBuf::default();
-        assert!(px.join(search::PRELOAD_FILE, &mut j));
-        assert_eq!(Some(px.preload_path()), j.c_str(), "{p:?}: {:?}", String::from_utf8_lossy(px.preload_path()));
-        assert_eq!(px.preload_path().iter().filter(|&&b| b == 0).count(), 1, "{p:?}: one NUL, at the end");
         assert_eq!(px.dir(), p.trim_end_matches('/').as_bytes(), "{p:?}");
+        assert_eq!(px.is_root(), px.dir().is_empty(), "{p:?}");
+        for (file, path) in [(search::PRELOAD_FILE, px.preload_path()), (search::CACHE_FILE, px.cache_path())] {
+            let mut j = search::PathBuf::default();
+            assert!(px.join(file, &mut j));
+            assert_eq!(Some(path), j.c_str(), "{p:?}: {:?}", String::from_utf8_lossy(path));
+            assert_eq!(path.iter().filter(|&&b| b == 0).count(), 1, "{p:?}: one NUL, at the end");
+        }
     }
-    for bad in ["", "usr/lib", "/a\0b", &format!("/{}", "d".repeat(search::PREFIX_RECORD - 21))] {
+    for bad in ["", "usr/lib", "/a\0b", &format!("/{}", "d".repeat(search::PREFIX_MAX))] {
         assert!(search::prefix_record(bad).is_none(), "{bad:?} has no record");
     }
+    // `/opt/n`: the preload path at 2, the cache path at `cache`.
     let good = search::prefix_record("/opt/n").unwrap();
-    let mut longer = good;
-    longer[0] = 7;
-    let mut no_nul = good;
-    no_nul[2 + 6 + 1 + search::PRELOAD_FILE.len()] = b'x';
-    let mut other_file = good;
-    other_file[2 + 6 + 1] = b'X';
-    let mut huge = good;
-    huge[1] = 1;
-    for (what, r) in [("length past the prefix", longer), ("no NUL", no_nul), ("another file", other_file), ("length past the record", huge)] {
+    let cache = 2 + 6 + 1 + search::PRELOAD_FILE.len() + 1;
+    let at = |places: &[usize], b: u8| {
+        let mut r = good;
+        for &i in places {
+            r[i] = b;
+        }
+        r
+    };
+    // A prefix altered in both paths alike, then each path alone.
+    let in_prefix = |i: usize, b: u8| at(&[2 + i, cache + i], b);
+    for (what, r) in [
+        ("length past the prefix", at(&[0], 7)),
+        ("length past the record", at(&[1], 1)),
+        ("a relative prefix", in_prefix(0, b'o')),
+        ("a trailing /", in_prefix(5, b'/')),
+        ("a NUL in the prefix", in_prefix(3, 0)),
+        ("another preload file", at(&[2 + 6 + 1], b'X')),
+        ("no NUL after the preload path", at(&[cache - 1], b'x')),
+        ("another prefix in the cache path", at(&[cache + 1], b'p')),
+        ("another cache file", at(&[cache + 6 + 1], b'X')),
+        ("no NUL after the cache path", at(&[cache + 6 + 1 + search::CACHE_FILE.len()], b'x')),
+    ] {
         assert!(Prefix::of_record(&r).is_none(), "{what}: refused");
     }
+    assert!(Prefix::of_record(&at(&[search::PREFIX_RECORD - 1], 1)).is_some(), "the padding is never read");
 }

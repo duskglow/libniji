@@ -83,12 +83,19 @@ mod readers;
 mod index;
 mod table;
 
-/// The loader's installation prefix (R14-3 (a), D-27.121): the record `cargo xtask so` links in. A
-/// record the build did not make ends the process (status 127): a loader without a known prefix
-/// must not search anywhere.
+/// The loader's installation prefix (R14-3 (a), D-27.121): the record `cargo xtask so` links in,
+/// as [`check_prefix`] accepted it at entry. Every use only slices the record.
 fn prefix() -> niji_ld::search::Prefix<'static> {
-    niji_ld::search::Prefix::of_record(&LOADER_PREFIX)
-        .unwrap_or_else(|| io::refuse(b"ld.so: the installation prefix record is malformed\n"))
+    niji_ld::search::Prefix::of_checked(&LOADER_PREFIX)
+}
+
+/// Check the linked prefix record once, at entry, before anything uses [`prefix`]: a record the
+/// build did not make ends the process (status 127), as a loader without a known prefix must not
+/// search anywhere.
+fn check_prefix() {
+    if niji_ld::search::Prefix::of_record(&LOADER_PREFIX).is_none() {
+        io::refuse(b"ld.so: the installation prefix record is malformed\n");
+    }
 }
 #[cfg(not(test))]
 use crate::arch::LOADER_PREFIX;

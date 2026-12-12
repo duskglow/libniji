@@ -375,7 +375,9 @@ pub fn run_ldso_trace(root: &Path, args: &[String]) -> Result<(), String> {
         fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
     }
     let ld = LdLink::prepare(root, &cc, &work, &LD_BUILD.raw_archive(&product, profile), &tag, prefix)?;
-    ld.link(&cc, &ld.entry, &ld.archive, &tdir.join(niji_ld::arch::Native::INTERP))?;
+    let interp = tdir.join(niji_ld::arch::Native::INTERP);
+    ld.link(&cc, &ld.entry, &ld.archive, &interp)?;
+    check_interp_prefix(&interp, prefix)?;
     ldso_trace(root, &cc, &root.join("target/niji"), &tdir, &lists, prefix)?;
     let own = trace_lists_dir(&product, profile);
     for m in crate::hottext::LDSO_MODES {
@@ -445,12 +447,17 @@ pub(super) fn carries_tag(bytes: &[u8], tag: &str) -> bool {
 /// with, D-27.22) and the freestanding programs. No crate is compiled with the tag: as a compile input
 /// (`option_env!` in two library crates) it rebuilt every crate under them on any product source change.
 pub(crate) fn tag_object(cc: &str, dir: &Path, stem: &str, section: &str, tag: &str) -> Result<std::path::PathBuf, String> {
-    let name = String::from_utf8_lossy(niji_ld::start::private::BUILD_TAG);
-    let bytes: Vec<String> = niji_ld::start::private::tag(tag).iter().map(u8::to_string).collect();
+    data_object(cc, dir, stem, section, niji_ld::start::private::BUILD_TAG, &niji_ld::start::private::tag(tag))
+}
+
+/// The object `dir/<stem>.o` defining the global read-only object `symbol` in `section`, holding `bytes`.
+fn data_object(cc: &str, dir: &Path, stem: &str, section: &str, symbol: &[u8], bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+    let name = String::from_utf8_lossy(symbol);
+    let list: Vec<String> = bytes.iter().map(u8::to_string).collect();
     let src = format!(
         "\t.section {section},\"a\",@progbits\n\t.globl {name}\n\t.type {name},@object\n\t.size {name},{}\n{name}:\n\t.byte {}\n\t.section .note.GNU-stack,\"\",@progbits\n",
         bytes.len(),
-        bytes.join(",")
+        list.join(",")
     );
     let (s, o) = (dir.join(format!("{stem}.s")), dir.join(format!("{stem}.o")));
     fs::write(&s, src).map_err(|e| format!("{}: {e}", s.display()))?;
@@ -499,19 +506,7 @@ pub fn build_native_ld(root: &Path, prefix: &str, out: &Path) -> Result<(), Stri
 /// links it (local, as its build tag), so the prefix is link-time data: one compile of the loader's crates serves
 /// the products' interpreter, the native pass's and `ldso-trace`'s.
 pub(crate) fn prefix_object(cc: &str, dir: &Path, prefix: &str) -> Result<std::path::PathBuf, String> {
-    let record = prefix_record(prefix)?;
-    let name = String::from_utf8_lossy(niji_ld::search::PREFIX_SYMBOL);
-    let bytes: Vec<String> = record.iter().map(u8::to_string).collect();
-    let src = format!(
-        "\t.section .rodata,\"a\",@progbits\n\t.globl {name}\n\t.type {name},@object\n\t.size {name},{}\n\
-         {name}:\n\t.byte {}\n\t.section .note.GNU-stack,\"\",@progbits\n",
-        record.len(),
-        bytes.join(",")
-    );
-    let (s, o) = (dir.join("ld-prefix.s"), dir.join("ld-prefix.o"));
-    fs::write(&s, src).map_err(|e| format!("{}: {e}", s.display()))?;
-    run(Command::new(cc).arg("-c").arg(&s).arg("-o").arg(&o))?;
-    Ok(o)
+    data_object(cc, dir, "ld-prefix", ".rodata", niji_ld::search::PREFIX_SYMBOL, &prefix_record(prefix)?)
 }
 
 /// D-27.121: `prefix`'s record, or why the interpreter cannot be linked with it.
@@ -519,8 +514,8 @@ pub(super) fn prefix_record(prefix: &str) -> Result<[u8; niji_ld::search::PREFIX
     niji_ld::search::prefix_record(prefix).ok_or_else(|| {
         format!(
             "so: the installation prefix {prefix:?} must be absolute, hold no NUL \
-             and fit the interpreter's {}-byte record",
-            niji_ld::search::PREFIX_RECORD
+             and be at most {} bytes without its trailing `/`s (the interpreter's prefix record)",
+            niji_ld::search::PREFIX_MAX
         )
     })
 }
@@ -546,8 +541,8 @@ pub(super) fn ldso_prefix() -> String {
     std::env::var_os("NIJI_PREFIX").map_or_else(|| niji_ld::search::DEFAULT_PREFIX.to_string(), |p| p.to_string_lossy().into_owned())
 }
 
-/// LDSO-TRACE-PREFIX: the configuration files an interpreter compiled with `prefix` opens, as `prefixed` in
-/// `crates/ld/src/search.rs` builds them (`<prefix>/<file>`, no doubled `/`), one per
+/// LDSO-TRACE-PREFIX: the configuration files an interpreter linked with `prefix` opens, as its prefix record
+/// holds them ([`niji_ld::search::prefix_record`]: `<prefix>/<file>`, no doubled `/`), one per
 /// [`niji_ld::search::CONFIG_FILES`].
 pub(crate) fn ldso_config_paths(prefix: &str) -> Vec<String> {
     niji_ld::search::CONFIG_FILES.iter().map(|f| format!("{}/{}", prefix.trim_end_matches('/'), String::from_utf8_lossy(f))).collect()

@@ -18,8 +18,22 @@ use niji_rt::cpu::Features;
 /// directories are the default ones.
 pub const DEFAULT_PREFIX: &str = "/";
 
-/// The preload file below the prefix ([`Prefix::join`]): `<prefix>/etc/ld.so.preload`.
+/// The preload file below the prefix: `<prefix>/etc/ld.so.preload` ([`Prefix::preload_path`]).
 pub const PRELOAD_FILE: &[u8] = b"etc/ld.so.preload";
+
+/// The cache below the prefix (R14-3 (a)): `<prefix>/etc/ld.so.cache` ([`Prefix::cache_path`]).
+pub const CACHE_FILE: &[u8] = b"etc/ld.so.cache";
+
+/// Every configuration file the interpreter reads below its prefix, in the order the prefix record
+/// holds their paths ([`prefix_record`]). The product build's interpreter trace
+/// (`tools/hottext/ldso_trace.sh`, LDSO-TRACE-PREFIX) points each of these paths of the build's
+/// prefix at a file that does not exist, so no trace reads the host's: a file the loader opens below
+/// the prefix belongs in this list.
+pub const CONFIG_FILES: &[&[u8]] = &[PRELOAD_FILE, CACHE_FILE];
+
+/// [`PRELOAD_FILE`]'s and [`CACHE_FILE`]'s places in [`CONFIG_FILES`] and the record.
+const PRELOAD_AT: usize = 0;
+const CACHE_AT: usize = 1;
 
 /// The symbol of the interpreter's installation prefix record ([`prefix_record`]). The prefix is
 /// link-time data (D-27.121): `cargo xtask so` assembles the record and links it into the
@@ -29,11 +43,27 @@ pub const PREFIX_SYMBOL: &[u8] = b"__niji_ld_prefix";
 /// The size of a prefix record ([`prefix_record`]).
 pub const PREFIX_RECORD: usize = 256;
 
-/// The record of the installation prefix `prefix` (R14-3 (a)): the length of `prefix` without its
-/// trailing `/`s (two bytes, little-endian), that trimmed prefix, `/`, [`PRELOAD_FILE`] and a NUL,
-/// zero-padded to [`PREFIX_RECORD`] bytes. The preload path is stored whole because every dynamic
-/// start opens it, and a [`PathBuf`] to build it would be 4 KiB of that start's deepest stack.
-/// `None` for a prefix that is not absolute, holds a NUL or does not fit.
+/// The longest installation prefix a record holds, without its trailing `/`s: each path in the
+/// record repeats it.
+pub const PREFIX_MAX: usize = prefix_max();
+
+// Evaluated by the compiler only: an index out of range or an overflow is a build error.
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+const fn prefix_max() -> usize {
+    let (mut fixed, mut k) = (2, 0);
+    while k < CONFIG_FILES.len() {
+        fixed += CONFIG_FILES[k].len() + 2;
+        k += 1;
+    }
+    (PREFIX_RECORD - fixed) / CONFIG_FILES.len()
+}
+
+/// The record of the installation prefix `prefix` (R14-3 (a), D-27.121): the length of `prefix`
+/// without its trailing `/`s (two bytes, little-endian), then for each of [`CONFIG_FILES`] its path
+/// `<trimmed prefix>/<file>` and a NUL, zero-padded to [`PREFIX_RECORD`] bytes. The paths are whole
+/// so the loader opens them as they stand: no start joins them (a [`PathBuf`] for the preload path
+/// would be 4 KiB of that start's deepest stack). `None` for a prefix that is not absolute, holds a
+/// NUL or is longer than [`PREFIX_MAX`].
 // Bounds checked before each index; evaluated by the build and the tests only.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 pub const fn prefix_record(prefix: &str) -> Option<[u8; PREFIX_RECORD]> {
@@ -45,73 +75,114 @@ pub const fn prefix_record(prefix: &str) -> Option<[u8; PREFIX_RECORD]> {
     while n > 0 && p[n - 1] == b'/' {
         n -= 1;
     }
-    if n + RECORD_FIXED > PREFIX_RECORD {
+    if n > PREFIX_MAX {
         return None;
     }
     let mut r = [0u8; PREFIX_RECORD];
     let len = n.to_le_bytes();
     (r[0], r[1]) = (len[0], len[1]);
-    let mut i = 0;
-    while i < n {
-        if p[i] == 0 {
-            return None;
+    let (mut at, mut k) = (2, 0);
+    while k < CONFIG_FILES.len() {
+        let mut i = 0;
+        while i < n {
+            if p[i] == 0 {
+                return None;
+            }
+            r[at + i] = p[i];
+            i += 1;
         }
-        r[2 + i] = p[i];
-        i += 1;
-    }
-    r[2 + n] = b'/';
-    let mut j = 0;
-    while j < PRELOAD_FILE.len() {
-        r[3 + n + j] = PRELOAD_FILE[j];
-        j += 1;
+        r[at + n] = b'/';
+        let file = CONFIG_FILES[k];
+        let mut j = 0;
+        while j < file.len() {
+            r[at + n + 1 + j] = file[j];
+            j += 1;
+        }
+        // The NUL is the zero already there.
+        at += n + file.len() + 2;
+        k += 1;
     }
     Some(r)
 }
 
-/// A record's bytes besides the trimmed prefix: the length, `/`, [`PRELOAD_FILE`] and the NUL.
-const RECORD_FIXED: usize = 2 + 1 + PRELOAD_FILE.len() + 1;
-
-/// An installation prefix as the loader uses it (R14-3 (a)), read from a record ([`prefix_record`]).
+/// An installation prefix as the loader uses it (R14-3 (a)): a view of a record ([`prefix_record`])
+/// that [`Prefix::of_record`] accepted. The accessors only slice the record, and never read past it
+/// whatever it holds.
 #[derive(Clone, Copy, Debug)]
 pub struct Prefix<'a> {
-    /// The prefix without its trailing `/`s: empty for `/`.
-    dir: &'a [u8],
-    /// `<dir>/<PRELOAD_FILE>` and its NUL.
-    preload: &'a [u8],
+    record: &'a [u8; PREFIX_RECORD],
 }
 
 impl<'a> Prefix<'a> {
-    /// The prefix `record` holds; `None` when the record is not one [`prefix_record`] makes.
+    /// The prefix `record` holds, or `None` when the parts the accessors read are not what
+    /// [`prefix_record`] makes: the length, an absolute prefix without a trailing `/` or a NUL, and
+    /// each path. The padding is never read, so it is not checked.
     pub fn of_record(record: &'a [u8; PREFIX_RECORD]) -> Option<Prefix<'a>> {
-        let [lo, hi, ref rest @ ..] = *record;
-        let n = usize::from(u16::from_le_bytes([lo, hi]));
-        let preload = rest.get(..n.checked_add(RECORD_FIXED - 2)?)?;
-        let (dir, tail) = preload.split_at_checked(n)?;
-        let (slash, file) = tail.split_first()?;
-        let named = file.split_last().is_some_and(|(nul, f)| *nul == 0 && f == PRELOAD_FILE);
-        (*slash == b'/' && named && !dir.contains(&0)).then_some(Prefix { dir, preload })
+        let px = Prefix { record };
+        let dir = px.dir();
+        let dir_ok = px.len() <= PREFIX_MAX
+            && dir.len() == px.len()
+            && (dir.is_empty() || (dir.first() == Some(&b'/') && dir.last() != Some(&b'/')))
+            && !dir.contains(&0);
+        let paths_ok = CONFIG_FILES.iter().enumerate().all(|(k, file)| {
+            let path = px.path(k).strip_prefix(dir).and_then(|p| p.strip_prefix(b"/"));
+            path.and_then(|p| p.strip_suffix(&[0])) == Some(*file)
+        });
+        (dir_ok && paths_ok).then_some(px)
+    }
+
+    /// The prefix of a record [`Prefix::of_record`] accepted before (the loader checks its own
+    /// once, at entry); nothing is checked here.
+    pub fn of_checked(record: &'a [u8; PREFIX_RECORD]) -> Prefix<'a> {
+        Prefix { record }
+    }
+
+    /// The length of the prefix without its trailing `/`s.
+    fn len(&self) -> usize {
+        let [lo, hi, ..] = *self.record;
+        usize::from(u16::from_le_bytes([lo, hi]))
+    }
+
+    /// Path `k` of [`CONFIG_FILES`] in the record, with its NUL (empty past the record).
+    fn path(&self, k: usize) -> &'a [u8] {
+        let n = self.len();
+        let mut at = 2usize;
+        for (i, file) in CONFIG_FILES.iter().enumerate() {
+            // A length from two bytes and a file name: no wrap.
+            let len = n.wrapping_add(file.len()).wrapping_add(2);
+            if i == k {
+                return self.record.get(at..).and_then(|r| r.get(..len)).unwrap_or(&[]);
+            }
+            at = at.wrapping_add(len);
+        }
+        &[]
     }
 
     /// Whether the prefix is `/`: the system's default directories are then the default and the
     /// trusted ones, else `<prefix>/<libdir>` only.
     pub fn is_root(&self) -> bool {
-        self.dir.is_empty()
+        self.len() == 0
     }
 
     /// The prefix without its trailing `/`s: empty for `/`.
     pub fn dir(&self) -> &'a [u8] {
-        self.dir
+        self.record.get(2..).and_then(|r| r.get(..self.len())).unwrap_or(&[])
     }
 
     /// `<prefix>/etc/ld.so.preload` ([`PRELOAD_FILE`]) and its NUL.
     pub fn preload_path(&self) -> &'a [u8] {
-        self.preload
+        self.path(PRELOAD_AT)
+    }
+
+    /// `<prefix>/etc/ld.so.cache` ([`CACHE_FILE`]) and its NUL.
+    pub fn cache_path(&self) -> &'a [u8] {
+        self.path(CACHE_AT)
     }
 
     /// `<prefix>/<sub>` into `out` (no doubled `/` when the prefix is `/`).
     pub fn join(&self, sub: &[u8], out: &mut PathBuf) -> bool {
         out.clear();
-        out.push(self.dir) && out.push(b"/") && out.push(sub)
+        out.push(self.dir()) && out.push(b"/") && out.push(sub)
     }
 
     /// `<prefix>/<libdir>` ([`LIBDIR`]) into `out`, then `/<name>` when `name` is not empty: the
@@ -144,15 +215,6 @@ impl<'a> Prefix<'a> {
         self.own_lib(b"", &mut own) && each(own.as_bytes())
     }
 }
-
-/// The cache below the prefix ([`Prefix::join`], R14-3 (a)): `<prefix>/etc/ld.so.cache`.
-pub const CACHE_FILE: &[u8] = b"etc/ld.so.cache";
-
-/// Every configuration file the interpreter reads below its prefix. The product build's interpreter
-/// trace (`tools/hottext/ldso_trace.sh`, LDSO-TRACE-PREFIX) points each of these paths of the build's
-/// prefix at a file that does not exist, so no trace reads the host's: a file the loader opens below
-/// the prefix belongs in this list.
-pub const CONFIG_FILES: &[&[u8]] = &[PRELOAD_FILE, CACHE_FILE];
 
 /// The directory below the prefix that holds libniji's libraries (R14-3 (a)): `NIJI_LIBDIR` when
 /// the build sets it, else `lib`. The reference packages set `usr/lib/x86_64-linux-gnu`, the

@@ -1,0 +1,12 @@
+# LD-NATIVE-FROM-PIE-2 plants: the prefix record checked once at entry, sliced at every use, holding the cache path
+# whole (D-27.121). Each changed behaviour must fail a test: the entry check, each part of the record check, the
+# record's paths, the loader's use of the cache path, and the record object the interpreters link.
+entry-check-skipped | crates/boundary/src/ld/entry.rs | lit:    super::check_prefix(); ==> | cargo xtask affected --only niji-ld::ldso_search --run | msg:ldso_refuses_a_malformed_prefix_record
+paths-unchecked | crates/ld/src/search.rs | lit:(dir_ok && paths_ok).then_some(px) ==> dir_ok.then_some(px) | cargo test -p niji-ld --test search_cache config_paths_are_the_prefixed_joins | msg:config_paths_are_the_prefixed_joins \.\.\. FAILED
+dir-unchecked | crates/ld/src/search.rs | lit:(dir_ok && paths_ok).then_some(px) ==> paths_ok.then_some(px) | cargo test -p niji-ld --test search_cache config_paths_are_the_prefixed_joins | msg:config_paths_are_the_prefixed_joins \.\.\. FAILED
+cache-path-is-preload | crates/ld/src/search.rs | lit:self.path(CACHE_AT) ==> self.path(PRELOAD_AT) | cargo test -p niji-ld --test search_cache config_paths_are_the_prefixed_joins | msg:config_paths_are_the_prefixed_joins \.\.\. FAILED
+record-root-untrimmed | crates/ld/src/search.rs | lit:while n > 0 && p[n - 1] == b'/' { ==> while n > 1 && p[n - 1] == b'/' { | cargo test -p niji-ld --test search_cache | msg:FAILED
+loader-opens-preload-as-cache | crates/boundary/src/ld/image.rs | lit:open_whole(super::prefix().cache_path()) ==> open_whole(super::prefix().preload_path()) | cargo xtask affected --only niji-ld::search_cache --run | msg:cache hit
+native-loader-ignores-prefix | crates/ld/src/search.rs | lit:out.push(self.dir()) && out.push(b"/") ==> out.push(b"") && out.push(b"/") | cargo xtask affected --only niji-boundary::pass2_native_process --with-exports --run | msg:FAIL  test -p niji-boundary \(native\)
+native-wrong-prefix-object | xtask/src/so/ld.rs | lit:PREFIX_SYMBOL, &prefix_record(prefix)?) ==> PREFIX_SYMBOL, &prefix_record("/")?) | cargo xtask affected --only niji-boundary::pass2_native_process --with-exports --run | msg:does not carry the record of its installation prefix
+check-skips-record | xtask/src/so/ld.rs | lit:if bytes.windows(record.len()).any(|w| w == record) { ==> if !bytes.is_empty() { | cargo test -p xtask --bin xtask ldso_trace_redirects_the_paths_the_loader_opens | msg:ldso_trace_redirects_the_paths_the_loader_opens \.\.\. FAILED
