@@ -693,3 +693,12 @@ text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug 
 serial = '^2026-12-12\.2$'
 reason = "the loader's debug file 624584 -> 602032 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (6 files in crates/ld and 11 in crates/rt, which is linked into ld.so; LDSO-NO-TAIL-ZERO among the changes), so its debug file changes size, as A-17/A-21/A-40/A-71"
 ref = "RELEASE-SNAPSHOT-1212B"
+
+[[allow]]
+id = "A-78"
+steps = '^plants$'
+change = "added|removed"
+text = '^plants: 6 plants: 6 CAUGHT, (0 CAUGHT \(timeout\), )?0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, (0 WARN-SKIP, )?0 BUILD-TIMEOUT$'
+serial = '^2026-12-12\.2$'
+reason = "the summary line's format only: xtask plants now also counts 'CAUGHT (timeout)' (PLANTS-TIMEOUT-PRESSURE-2, d0f48d3d8) and 'WARN-SKIP' (PLANTS-SKIP-NOT-CAUGHT, 32b260ca3). The same 6 plants, all 6 caught, none by timeout or skip"
+ref = "RELEASE-SNAPSHOT-1212B"
