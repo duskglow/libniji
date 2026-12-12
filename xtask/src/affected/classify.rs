@@ -171,6 +171,7 @@ pub(super) const XTASK_TOOLS: &[(&str, &str)] = &[
     // PRECHECK-WASTE-CHECKS: the measure-site reasons (static: measure-sites) and the counted waste rows, which only
     // `cargo xtask precheck` (through main.rs) and `cargo xtask waste-counts` run.
     ("waste", "the waste checks (static: measure-sites; precheck: waste-counts), not a gate step"),
+    ("health", "the code-health signals and ratchet (static: health-sites; precheck: health through main.rs)"),
     // UTIL-HARNESS: the utilities' transcript harness; its own tests are the xtask unit tests and xtask/tests/transcripts.rs.
     ("transcript", "`cargo xtask transcript`, the utilities' transcript harness, not a gate step"),
 ];

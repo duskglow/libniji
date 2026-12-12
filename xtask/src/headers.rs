@@ -61,6 +61,11 @@ use types::*;
 mod tables;
 mod emit;
 mod files;
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("reserved-decisions", reserved_decisions),
+];
+
 #[cfg(test)]
 mod tests;
 

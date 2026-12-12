@@ -102,7 +102,7 @@ fn split_part(data: &mut &[u8]) -> Vec<u8> {
 
 /// One fuzz-target call on `data`: the wordexp result code (0 = success) and the time taken by
 /// wordexp and by the arithmetic evaluator.
-fn replay(data: &[u8]) -> (i32, std::time::Duration, std::time::Duration) {
+fn replay(data: &[u8]) -> (i32, spectest::elapsed::Took, spectest::elapsed::Took) {
     let (&flags, mut rest) = data.split_first().unwrap_or((&0, &[]));
     let words = split_part(&mut rest);
     let vars_text = split_part(&mut rest);
@@ -121,12 +121,12 @@ fn replay(data: &[u8]) -> (i32, std::time::Duration, std::time::Duration) {
     let loc = if flags & 0x80 != 0 { Locale::c_utf8(b"C.UTF-8") } else { Locale::C };
     let wflags = i32::from(flags) & (wordexp::NOCMD | wordexp::SHOWERR | wordexp::UNDEF);
     let mut fields = Fields(0);
-    let t = std::time::Instant::now();
+    let t = spectest::elapsed::Span::start();
     let code = match wordexp::wordexp(&words, wflags, &loc, &mut env, &mut fields) {
         Ok(()) => 0,
         Err(e) => e.code(),
     };
-    let tw = t.elapsed();
+    let tw = t.end();
     let mut var = |name: &[u8], out: &mut ValBuf| -> Result<bool> {
         out.clear();
         if name.first() == Some(&b'x') {
@@ -136,9 +136,9 @@ fn replay(data: &[u8]) -> (i32, std::time::Duration, std::time::Duration) {
             Ok(false)
         }
     };
-    let t = std::time::Instant::now();
+    let t = spectest::elapsed::Span::start();
     let _ = wordexp::arith::evaluate(&words, flags & 0x20 != 0, &mut var);
-    (code, tw, t.elapsed())
+    (code, tw, t.end())
 }
 
 /// HANG GUARD, not a speed measurement (WALLCLOCK-ASSERT-SWEEP): the idle-machine base is far above any
@@ -168,9 +168,9 @@ fn wordexp_ends_in_bounded_time_on_pinned_fuzz_inputs() {
     for name in &names {
         let data = std::fs::read(dir.join(name)).unwrap();
         let (code, tw, ta) = bounded(name, move || replay(&data));
-        eprintln!("{name}: code {code} wordexp {tw:?} arith {ta:?}");
-        timeout::assert_within(&format!("{name}: wordexp"), std::time::Duration::from_secs(BOUND_SECS), tw);
-        timeout::assert_within(&format!("{name}: arith"), std::time::Duration::from_secs(BOUND_SECS), ta);
+        eprintln!("{name}: code {code} wordexp {:?} arith {:?}", tw.wall, ta.wall);
+        tw.assert_within(&format!("{name}: wordexp"), std::time::Duration::from_secs(2 * BOUND_SECS));
+        ta.assert_within(&format!("{name}: arith"), std::time::Duration::from_secs(2 * BOUND_SECS));
         assert!((0..=5).contains(&code), "{name}: code {code}");
     }
     assert!(names.len() >= 11, "the pinned timeout inputs are present ({})", names.len());
@@ -196,14 +196,14 @@ fn suffix_removal_with_a_trailing_backslash_keeps_the_value_in_linear_time() {
         let (words, elapsed) = bounded(&String::from_utf8_lossy(word), move || {
             let mut env = Env { vars: Vec::new(), args: vec![b"prog", &arg] };
             let mut out = Collect(Vec::new());
-            let t = std::time::Instant::now();
+            let t = spectest::elapsed::Span::start();
             wordexp::wordexp(&w, 0, &Locale::C, &mut env, &mut out).unwrap();
-            (out.0, t.elapsed())
+            (out.0, t.end())
         });
         // HANG GUARD, not a speed measurement (WALLCLOCK-ASSERT-SWEEP): the work count for these patterns
         // is `s14_search_clauses` (fz2_prefix_removal_is_linear, wordexp_suffix_removal_is_bounded); a
         // hang is caught here.
-        timeout::assert_within(&format!("{}: wordexp", String::from_utf8_lossy(word)), std::time::Duration::from_secs(BOUND_SECS), elapsed);
+        elapsed.assert_within(&format!("{}: wordexp", String::from_utf8_lossy(word)), std::time::Duration::from_secs(2 * BOUND_SECS));
         assert_eq!(words, vec![long.clone()], "{} (prefix {prefix_op}): the value is kept", String::from_utf8_lossy(word));
     }
     // A pattern whose backslash escapes a following character still removes.

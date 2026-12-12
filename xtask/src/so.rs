@@ -637,6 +637,11 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         let args = link_libc(&owner_obj, &so, &[])?;
         let checks = LibcSoChecks { rodata1_align, compat, have };
         let native = check_libc_so(root, &so, &checks)?;
+        // D-X.244: the release library reads its own Rust statics directly (the fast profile cannot).
+        if profile == Profile::Release {
+            let got = crate::gotdata::check(&so_input, &so)?;
+            println!("so: no Rust static reached through the GOT; GOT loads kept: {} of exported data, {} of named C, assembly and linker objects (D-X.244)", got.exported, got.allowed);
+        }
         // LAYOUT-DYN-TRACE: the link again after the interpreter's trace, from libc.so.6's own layout ([`relayout_libc_so`]).
         *relink.borrow_mut() = Some(LibcRelink { cc: cc.clone(), args, input: so_input.clone(), out: so.clone(), scopes, checks });
         // The 64-byte entry alignment (D-4.33) is contract FN-ALIGN-EXPORTS, checked with the others at the end.

@@ -325,7 +325,7 @@ fn s23_3_c_0() {
     let cpu0 = read(3).unwrap();
     x::usleep(50_000);
     let cpu1 = read(3).unwrap();
-    assert!(t.elapsed() >= Duration::from_millis(50));
+    spectest::elapsed::assert_not_before("not before its time", t, Duration::from_millis(50));
     assert!(secs(cpu1) - secs(cpu0) < 0.02, "suspended, not spinning");
 }
 

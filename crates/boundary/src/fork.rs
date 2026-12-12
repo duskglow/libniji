@@ -11,6 +11,7 @@
 //! not inherited, §23.4; D-23.3), parks the other threads' heap caches (their slabs stay
 //! usable, M4), registers its robust list again, and runs the *child* handlers.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
 use niji_kernel::errno::{Errno, KResult};
@@ -36,8 +37,8 @@ fn node(addr: usize) -> &'static [AtomicUsize] {
 
 /// `__register_atfork(prepare, parent, child, dso)` / `pthread_atfork`: `ENOMEM` without
 /// memory.
-pub fn register(prepare: usize, parent: usize, child: usize) -> KResult<()> {
-    register_dso(prepare, parent, child, 0)
+pub fn register(al: Alloc<'_>, prepare: usize, parent: usize, child: usize) -> KResult<()> {
+    register_dso(al, prepare, parent, child, 0)
 }
 
 /// `__cxa_finalize(dso)` for a non-zero `dso` (DL-17, DL-ATFORK-FINALIZE; spec/behaviour/dynlink.md:
@@ -75,8 +76,8 @@ pub fn forget_opted(lo: usize, hi: usize) {
     }
 }
 
-fn register_with(prepare: usize, parent: usize, child: usize, dso: usize) -> KResult<()> {
-    let n = niji_legacy::malloc_compat::malloc(&heap::CTX, 40).map_err(|_| Errno::ENOMEM)?;
+fn register_with(al: Alloc<'_>, prepare: usize, parent: usize, child: usize, dso: usize) -> KResult<()> {
+    let n = niji_legacy::malloc_compat::malloc(heap::ctx(al), 40).map_err(|_| Errno::ENOMEM)?;
     let w = node(n);
     for (slot, v) in w.iter().zip([prepare, parent, child, 0, dso]) {
         slot.store(v, Relaxed);
@@ -361,8 +362,8 @@ pub fn clone(f: usize, stack: usize, flags: i32, arg: usize, ptid: usize, tls: u
 
 /// `__register_atfork(prepare, parent, child, dso)`: `dso` names the registering object, whose
 /// handlers [`forget_dso`] drops at its `__cxa_finalize` (its `dlclose`, DL-17).
-pub fn register_dso(prepare: usize, parent: usize, child: usize, dso: usize) -> KResult<()> {
-    register_with(prepare, parent, child, dso)
+pub fn register_dso(al: Alloc<'_>, prepare: usize, parent: usize, child: usize, dso: usize) -> KResult<()> {
+    register_with(al, prepare, parent, child, dso)
 }
 
 #[cfg(test)]

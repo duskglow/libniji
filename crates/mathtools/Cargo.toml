@@ -14,3 +14,6 @@ name = "niji_mathtools"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+spectest = { workspace = true }

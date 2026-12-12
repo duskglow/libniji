@@ -97,7 +97,7 @@ pub(super) fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) ->
     fs::write(dir.join(crate::bins::SIGNATURES), sigs).map_err(|e| format!("{}: {e}", dir.display()))?;
     let archive = product.join("libc-so-dyn.a");
     fs::copy(lists.join(crate::hottext::PRE_GROUP_ARCHIVE), &archive).map_err(|e| format!("copy {}: {e}", archive.display()))?;
-    lay_out_archive(root, &archive, &product, &so_list, Layout::Traced)?;
+    lay_out_archive(root, &archive, &product, &so_list, Layout::Traced, crate::bins::Take::All)?;
     let input = product.join("libc-so-dyn-input.a");
     prepare_libc_so_input(root, &archive, &product, "-dyn", &input, &r.scopes)?;
     let so = tmp_name(&r.out);

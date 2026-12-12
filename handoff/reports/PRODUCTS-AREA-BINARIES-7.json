@@ -1,0 +1,24 @@
+{
+  "task": "PRODUCTS-AREA-BINARIES-7",
+  "result": "The native filterset now names the products area binaries from AREAS (no pattern term). filter_terms_name_binaries holds every binary_id/package term of the native filters to the tree. Gate, plants and the tests-native step (cargo xtask test-pass2) ran on 2bc823138.",
+  "branch": "task/products-area-binaries-7",
+  "head": "2bc823138",
+  "jobs": [
+    {"host": "mei", "label": "products-area-binaries-7-gate-2"},
+    {"host": "mei", "label": "products-area-binaries-7-plants-4"},
+    {"host": "mei", "label": "products-area-binaries-7-native-2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Superseded, earlier heads: -gate rc 0 on 2b7a67e05 (direct tier, 21 suites, 4004 passed, conformance 10; FULL: the train's for xtask and nextest.toml). -native rc 0 on 3a67fd332: tests-native 4905 of 4905 across 142 binaries; of the products modules only heap_meta, hot_text and timers ran; tests-interposed green. -plants-3 on 2e56e70b6: 3 CAUGHT, plus config-removed-area WARN-NO-MSG, because nextest refuses a stale nextest.toml term on every run before any test, so the config half of the test was dropped. -plants and -plants-2: refused by the plants tool (a /g flag; a two-site pattern).",
+    "products_once is now an area module not in PASS2_PRODUCTS (was: any name ending _products). A *_products target outside niji-products runs in both passes, in affected as in the train's filter.",
+    "plants::tests::every_build_of_a_run_gets_one_build_tag failed in a full xtask unit run on this branch ('copy 2 is free'). This is warm-copy code this branch does not touch; next changed it in b882611a8 (PLANTS-WARM-BUDGET-2), which is not merged here."
+  ],
+  "refused": [
+    "jobrun labels PRODUCTS-AREA-BINARIES-7-gate / -plants (upper case): refused by jobrun's label rule; reran with the lower-case labels it names"
+  ],
+  "impact": [
+    {"kind": "correctness", "what": "train tests-native step: filterset accepted (was: nextest refused it, 0 tests run)", "before": 0, "after": 4905, "unit": "tests run in tests-native", "measured": true},
+    {"kind": "coverage", "what": "binary_id/package terms of the native filters checked against the tree in the story gate", "before": 0, "after": null, "unit": "terms", "measured": false}
+  ]
+}

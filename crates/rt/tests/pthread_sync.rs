@@ -207,7 +207,7 @@ fn timed_locks_time_out_on_both_clocks() {
             let t0 = Instant::now();
             let at = after(clock, Duration::from_millis(30));
             assert_eq!(m2.mutex().lock(&T, LockWait::Until(clock, &at)), Err(Errno::ETIMEDOUT));
-            assert!(t0.elapsed() >= Duration::from_millis(25));
+            spectest::elapsed::assert_not_before("not before its time", t0, Duration::from_millis(25));
         }
         let bad = Timespec { sec: 0, nsec: 2_000_000_000 };
         assert_eq!(m2.mutex().lock(&T, LockWait::Until(Clock::Realtime, &bad)), Err(Errno::EINVAL), "an invalid time when it would block");

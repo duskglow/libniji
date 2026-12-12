@@ -263,6 +263,11 @@ pub fn fork_child_alloc(root: &Path) -> Result<(), String> {
     report("fork-child-alloc", scanned, errors)
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("fork-child-alloc", fork_child_alloc),
+];
+
 #[cfg(test)]
 mod tests {
     use super::check_file;

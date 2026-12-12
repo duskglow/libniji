@@ -172,7 +172,7 @@ impl Category {
     }
 
     /// The data of item `i` (empty if there is no such item).
-    pub fn item(&self, i: usize) -> &'static [u8] {
+    pub(super) fn item(&self, i: usize) -> &'static [u8] {
         let data = self.data;
         if i >= self.n {
             return &[];
@@ -187,12 +187,12 @@ impl Category {
     }
 
     /// Item `i` as a `u32` word.
-    pub fn word(&self, i: usize) -> u32 {
+    pub(super) fn word(&self, i: usize) -> u32 {
         u32_at(self.item(i), 0).unwrap_or(0)
     }
 
     /// Item `i` as a string, without its terminator.
-    pub fn string(&self, i: usize) -> &'static [u8] {
+    pub(super) fn string(&self, i: usize) -> &'static [u8] {
         let s = self.item(i);
         let end = s.iter().position(|&b| b == 0).unwrap_or(s.len());
         s.get(..end).unwrap_or(&[])

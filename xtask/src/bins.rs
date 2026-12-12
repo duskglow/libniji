@@ -346,11 +346,21 @@ fn put(items: &[Item], bins: &mut Vec<Bin>, sig: &BTreeSet<String>, head: bool, 
     }
 }
 
-/// The window-bin plan of `items` with fillers from `cold` (see the module comment). Groups are the
+/// What a program links of the laid-out image, which orders each bin's members ([`plan`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Take {
+    /// Every section (libc.so.6): members in list order.
+    All,
+    /// Only the sections its references reach (the split libc.a, D-X.242). A bin's boundary alignment rides on its
+    /// first member, so the members a traced mode runs go first: the aligned one is then in the probe's link.
+    Reached,
+}
+
+/// The window-bin plan of `items` with fillers from `cold` (see the module comment), members ordered for `take`. Groups are the
 /// sections of one counted signature ([`counted`], LAYOUT-WINDOW-BINS-4): a warm-up section no counted
 /// mode measures waits with the unmeasured ones, and a measured phase's sections stay one group whatever
 /// other warm-ups run them. The start-up groups go first (the head bin), then the widest.
-pub fn plan(items: &[Item], cold: &[Cold]) -> Plan {
+pub fn plan(items: &[Item], cold: &[Cold], take: Take) -> Plan {
     let mut groups: BTreeMap<BTreeSet<String>, Vec<usize>> = BTreeMap::new();
     for (i, it) in items.iter().enumerate() {
         groups.entry(counted(&it.sig)).or_default().push(i);
@@ -370,7 +380,7 @@ pub fn plan(items: &[Item], cold: &[Cold]) -> Plan {
         put(items, &mut bins, &sig, head, tie, rest);
     }
     for b in &mut bins {
-        b.members.sort_by_key(|&i| (items[i].pos, i));
+        b.members.sort_by_key(|&i| (take == Take::Reached && items[i].sig.is_empty(), items[i].pos, i));
         b.used = extent(items, &b.members);
         b.end = b.used;
     }
@@ -559,7 +569,7 @@ pub fn parse_signatures(text: &str) -> Result<BTreeMap<String, BTreeSet<String>>
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_signatures, plan, Cold, Item, Plan, BIN, GROUP_END, HEAD_ROOM, section, MAX_BINS};
+    use super::{parse_signatures, plan, Cold, Item, Plan, Take, BIN, GROUP_END, HEAD_ROOM, section, MAX_BINS};
     use std::collections::BTreeSet;
 
     fn item(name: &str, bytes: u64, align: u64, pos: usize, sig: &[&str]) -> Item {
@@ -586,7 +596,7 @@ mod tests {
             item("c_big", 0xc000, 1, 3, &["c"]),
             item("c_more", 0x2000, 1, 4, &["c"]),
         ];
-        let p = plan(&items, &[]);
+        let p = plan(&items, &[], Take::All);
         assert_eq!(names(&p, &items), [vec!["a_only", "all", "b_only"], vec!["c_big", "c_more"]]);
         let w = p.windows();
         assert_eq!((w["a"], w["b"], w["c"], w["true"]), (1, 1, 1, 1));
@@ -604,7 +614,7 @@ mod tests {
             item("s2", 0x6000, 1, 2, &["a", "b"]),
             item("n0", 0x8000, 1, 3, &["a"]),
         ];
-        let p = plan(&items, &[]);
+        let p = plan(&items, &[], Take::All);
         assert_eq!(names(&p, &items), [vec!["s0", "s1"], vec!["s2", "n0"]]);
         assert_eq!(p.windows(), Plan::bound(&items));
         assert_eq!(p.bins.iter().map(|b| b.used).collect::<Vec<_>>(), [0xc000, 0xe000]);
@@ -616,10 +626,10 @@ mod tests {
         // padding its members' alignments ask for, so a pair whose bytes fit but whose aligned extent
         // does not goes to two bins; the extent follows list order, not the order of the input.
         let items = [item("b", 0x7fff, 0x1000, 1, &["a"]), item("a", 0x8001, 1, 0, &["a"])];
-        let p = plan(&items, &[]);
+        let p = plan(&items, &[], Take::All);
         assert_eq!(p.bins.len(), 2, "{:?}", p.bins);
         let fit = [item("b", 0x7fff, 0x1000, 1, &["a"]), item("a", 0x7000, 1, 0, &["a"])];
-        let p = plan(&fit, &[]);
+        let p = plan(&fit, &[], Take::All);
         assert_eq!(p.bins.len(), 1);
         assert_eq!(p.bins[0].used, 0x7000 + 0x7fff);
         assert_eq!(p.bins[0].members, [1, 0]);
@@ -632,7 +642,7 @@ mod tests {
         // one gap only. The last bin fills its gap too (LAYOUT-WINDOW-BINS-5: the group ends on a boundary).
         let items = [item("x", 0xec00, 1, 0, &["a"]), item("y", 0xf800, 1, 1, &["b"]), item("z", 0x1100, 1, 2, &["c"])];
         let pool = [cold("big", 0x2000, 1), cold("m", 0x800, 1), cold("s", 0x680, 1), cold("t", 0x100, 0x100), cold("u", 0x80, 1), cold("z0", 0, 1)];
-        let p = plan(&items, &pool);
+        let p = plan(&items, &pool, Take::All);
         assert_eq!(p.bins.len(), 3);
         assert_eq!(p.bins[0].fillers, [1, 2, 3]);
         assert_eq!(p.bins[0].end, BIN - HEAD_ROOM, "t aligned to 0x100 after m and s; the head bin leaves HEAD_ROOM");
@@ -653,7 +663,7 @@ mod tests {
         // every bin section name, so GNU ld places it last.
         let items = [item("x", 0xf000, 1, 0, &["a"]), item("u0", 0x9000, 1, 1, &[]), item("u1", 0x9000, 1, 2, &[])];
         let pool = [cold("c", 0x800, 1), cold("d", 0x6000, 1)];
-        let p = plan(&items, &pool);
+        let p = plan(&items, &pool, Take::All);
         assert_eq!(names(&p, &items), [vec!["x"], vec!["u0"], vec!["u1"]]);
         assert!(p.bins.iter().enumerate().all(|(n, b)| b.gap && b.limit == BIN - if n == 0 { HEAD_ROOM } else { 0 }), "{:?}", p.bins);
         let filled: Vec<&[usize]> = p.bins.iter().map(|b| b.fillers.as_slice()).collect();
@@ -678,7 +688,7 @@ mod tests {
         ];
         let mut rev = items.to_vec();
         rev.reverse();
-        let (a, b) = (plan(&items, &[]), plan(&rev, &[]));
+        let (a, b) = (plan(&items, &[], Take::All), plan(&rev, &[], Take::All));
         assert_eq!(names(&a, &items), names(&b, &rev));
         assert_eq!(names(&a, &items), [vec!["p0", "p2", "p4"], vec!["p1", "p3"]]);
     }
@@ -698,7 +708,7 @@ mod tests {
             item("u0", 0xf000, 1, 5, &[]),
         ];
         let pool = [cold("f0", 0x800, 1), cold("f1", 0x400, 1)];
-        let p = plan(&items, &pool);
+        let p = plan(&items, &pool, Take::All);
         assert_eq!(names(&p, &items), [vec!["h0", "h1"], vec!["a0", "a1"], vec!["b0"], vec!["u0"]]);
         let pl = p.placements(&items, false, &BTreeSet::new());
         let named: Vec<String> = pl.iter().map(|x| section(x.bin, x.filler, x.place, if x.filler { &pool[x.index].name } else { &items[x.index].name })).collect();
@@ -711,6 +721,22 @@ mod tests {
         assert_eq!(aligned, [("a1", BIN), ("b0", BIN), ("u0", BIN)], "a zero-byte member never carries the alignment");
         assert!(p.placements(&items, true, &BTreeSet::new()).iter().any(|x| x.index == 1 && !x.filler && x.align == BIN), "an anchored head bin");
         assert!(p.bins.len() <= MAX_BINS);
+        // D-X.242: a static link takes only the sections it reaches, so a bin's aligned first member is one a traced
+        // mode runs, ahead of an earlier-listed member no mode runs (which a section-granular link may leave out);
+        // an image linked whole (libc.so.6) keeps list order in the bin.
+        let items = [item("h0", 0xe000, 1, 0, &["true"]), item("u1", 0x4000, 64, 1, &[]), item("a2", 0x8000, 64, 2, &["a"])];
+        let whole = plan(&items, &[], Take::All);
+        let bin = whole.bins.iter().find(|b| b.members.contains(&2)).expect("a2 in a bin");
+        assert_eq!(bin.members, [1, 2], "{:?}", names(&whole, &items));
+        let p = plan(&items, &[], Take::Reached);
+        let bin = p.bins.iter().find(|b| b.members.contains(&2)).expect("a2 in a bin");
+        assert_eq!(bin.members, [2, 1], "{:?}", names(&p, &items));
+        let pl = p.placements(&items, false, &BTreeSet::new());
+        let named: Vec<String> = pl.iter().map(|x| section(x.bin, x.filler, x.place, &items[x.index].name)).collect();
+        let mut sorted = named.clone();
+        sorted.sort();
+        assert_eq!(named, sorted, "the moved member's name still sorts in link order");
+        assert!(pl.iter().any(|x| x.index == 2 && x.align == BIN) && !pl.iter().any(|x| x.index == 1 && x.align > 0), "{named:?}");
     }
 
     #[test]
@@ -731,7 +757,7 @@ mod tests {
         let lowered = super::lower_startup(&mut items, |i| i != 1);
         assert_eq!(lowered, BTreeSet::from([0, 5]), "only start-up text outside exported entries");
         assert_eq!(items.iter().map(|i| i.align).collect::<Vec<_>>(), [16, 64, 64, 64, 16, 16, 64]);
-        let p = plan(&items, &[]);
+        let p = plan(&items, &[], Take::All);
         let pl = p.placements(&items, false, &lowered);
         let given: Vec<(&str, u64)> = pl.iter().filter(|x| x.align > 0).map(|x| (items[x.index].name.as_str(), x.align)).collect();
         assert!(given.contains(&("s0", super::STARTUP_ALIGN)) && given.contains(&("s2", super::STARTUP_ALIGN)), "{given:?}");
@@ -744,7 +770,7 @@ mod tests {
         // holds at most BIN - HEAD_ROOM bytes, so it ends inside the first window of a program whose
         // start file and PLTs precede the group; a group that fits a later bin still fills that one whole.
         let items = [item("t0", BIN - HEAD_ROOM, 1, 0, &["true"]), item("t1", 0x10, 1, 1, &["true"]), item("x", BIN, 1, 2, &["a"])];
-        let p = plan(&items, &[]);
+        let p = plan(&items, &[], Take::All);
         assert_eq!(names(&p, &items), [vec!["t0"], vec!["t1"], vec!["x"]]);
         assert_eq!(p.bins[0].limit, BIN - HEAD_ROOM);
     }
@@ -766,12 +792,12 @@ mod tests {
             item("v", 0x100, 1, 3, &["true", "s"]),
             item("q", 0x100, 1, 4, &["e", "s"]),
         ];
-        let p = plan(&items, &[]);
+        let p = plan(&items, &[], Take::All);
         assert_eq!(names(&p, &items), [vec!["v", "q", "t"], vec!["b", "p"]]);
         let w = p.windows();
         assert_eq!((w["s"], w["c"], w["d"], w["e"], w["true"]), (0, 2, 1, 1, 1), "{w:?}");
         let plain: Vec<Item> = items.iter().map(|it| Item { sig: it.sig.iter().filter(|m| !m.ends_with(".pre")).cloned().collect(), ..it.clone() }).collect();
-        assert_eq!(names(&plan(&plain, &[]), &plain), [vec!["t", "p", "v", "q"], vec!["b"]]);
+        assert_eq!(names(&plan(&plain, &[], Take::All), &plain), [vec!["t", "p", "v", "q"], vec!["b"]]);
     }
 
     #[test]
@@ -789,18 +815,18 @@ mod tests {
             item("p", 0x2000, 1, 2, &["s"]),
             item("w", 0x6000, 1, 3, &["a"]),
         ];
-        let p = plan(&items, &[]);
+        let p = plan(&items, &[], Take::All);
         assert_eq!(names(&p, &items), [vec!["t", "w"], vec!["r", "p"]]);
         let w = p.windows();
         assert_eq!((w["s"], w["a"], w["true"]), (0, 1, 1), "{w:?}");
         // A group a non-phase mode counts too still joins the head bin when it fits; `t`, which the `s`
         // warm-up runs, is then linked after it (LAYOUT-HEAD-BIN-TAIL, D-X.162).
         let mixed: Vec<Item> = items.iter().map(|it| if it.name == "p" { item("p", 0x2000, 1, 2, &["s", "a"]) } else { it.clone() }).collect();
-        assert_eq!(names(&plan(&mixed, &[]), &mixed)[0], ["p", "t"]);
+        assert_eq!(names(&plan(&mixed, &[], Take::All), &mixed)[0], ["p", "t"]);
         assert!(!w.contains_key("s.pre"), "a warm-up mode is not charged");
         assert_eq!(Plan::bound(&items)["s"], 0);
         let plain: Vec<Item> = items.iter().map(|it| Item { sig: it.sig.iter().filter(|m| *m != "s.pre").cloned().collect(), ..it.clone() }).collect();
-        let q = plan(&plain, &[]);
+        let q = plan(&plain, &[], Take::All);
         assert_eq!(names(&q, &plain), [vec!["t", "w"], vec!["r", "p"]]);
         assert_eq!(q.windows()["s"], 2);
     }
@@ -811,7 +837,7 @@ mod tests {
         // start-up sections' counted modes, another group can be wider than start-up; start-up still
         // takes the head bin, so `true` stays in one window.
         let items = [item("w", 0x2000, 1, 0, &["a", "b"]), item("t", 0xf000, 1, 1, &["true"])];
-        let p = plan(&items, &[]);
+        let p = plan(&items, &[], Take::All);
         assert_eq!(names(&p, &items), [vec!["t"], vec!["w"]]);
         assert_eq!(p.windows()["true"], 1);
     }
@@ -828,7 +854,7 @@ mod tests {
             item("y", 0x8000, 1, 3, &["f"]),
             item("r", 0x800, 1, 4, &["f2", "f2.pre"]),
         ];
-        let p = plan(&items, &[]);
+        let p = plan(&items, &[], Take::All);
         assert_eq!(names(&p, &items), [vec!["t", "r"], vec!["x", "y"], vec!["g"]]);
         let w = p.windows();
         assert_eq!((w["f"], w["f2"], w["g"]), (1, 0, 1), "{w:?}");
@@ -876,12 +902,12 @@ mod tests {
             item("pair", 0x90, 16, 3, &["a", "s", "s.pre"]),
             item("equal", 0x470, 16, 4, &["a", "k", "k.pre"]),
         ];
-        let p = plan(&items, &[]);
+        let p = plan(&items, &[], Take::All);
         assert_eq!(names(&p, &items), [vec!["start", "rusage", "fold", "pair", "equal"]], "list order when no phase is exposed");
         assert!(p.head_exposed(&items).is_empty());
         assert_eq!(head_split_faults(&p, &items, &["s", "k"]), []);
         let inlined: Vec<Item> = items.iter().filter(|it| it.name != "pair").cloned().collect();
-        let q = plan(&inlined, &[]);
+        let q = plan(&inlined, &[], Take::All);
         assert_eq!(head_split_faults(&q, &inlined, &["s", "k"]), [], "a split after `fold` faults the `s` phase");
         assert!(q.head_exposed(&inlined).is_empty(), "{:?}", q.head_exposed(&inlined));
         assert_eq!(names(&q, &inlined), [vec!["start", "fold", "rusage", "equal"]]);
@@ -893,7 +919,7 @@ mod tests {
         assert!(q.summary(&inlined, &[]).iter().any(|l| l == "so: head bin order: 1 measured-phase sections linked ahead of rusage; phase modes exposed: none"), "{:#?}", q.summary(&inlined, &[]));
         // No member every exposed warm-up runs: the plan keeps list order and says which phase stays exposed.
         let bare: Vec<Item> = inlined.iter().map(|it| if it.name == "fold" || it.name == "equal" { it.clone() } else { Item { sig: it.sig.iter().filter(|m| *m != "k.pre").cloned().collect(), ..it.clone() } }).collect();
-        let r = plan(&bare, &[]);
+        let r = plan(&bare, &[], Take::All);
         assert_eq!(names(&r, &bare)[0], ["start", "rusage", "fold", "equal"]);
         assert_eq!(r.head_exposed(&bare), BTreeSet::from(["s".to_string()]));
     }

@@ -59,6 +59,11 @@ pub fn check(root: &Path) -> Result<(), String> {
     }
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("abi-additions", check),
+];
+
 #[cfg(test)]
 mod tests {
     //! no spec clause: the provenance of spec/abi/layouts.tsv and enumerators.tsv (Appendix C.0, "Additions").

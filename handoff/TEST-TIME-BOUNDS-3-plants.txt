@@ -1,0 +1,26 @@
+# TEST-TIME-BOUNDS-3 plants (cargo xtask plants): the merge with next on its merged head.
+# The group's allowed-CPU count now lives in spectest::elapsed::group_tasks (shared with the plants clock).
+# Next's affinity plant, retargeted at the moved code.
+affinity-ignored | crates/spectest/src/elapsed.rs | lit:.sum::<u32>().max(1)) ==> .sum::<u32>().max(64)) | cargo test -p xtask --bins -- plants::clock | msg:a_spinning_hang_with_more_processes_than_cpus_is_ended_at_the_limit \.\.\. FAILED
+# The CPU-mask union: words not added (one CPU assumed), and a later process's mask replacing the union.
+mask-words-dropped | crates/spectest/src/elapsed.rs | lit:None => mask.push(bits), ==> None => {} | cargo test -p xtask --bins -- plants::clock | msg:FAILED
+mask-overwritten | crates/spectest/src/elapsed.rs | lit:Some(m) => *m |= bits, ==> Some(m) => *m = bits, | cargo test -p xtask --bins -- plants::clock | msg:FAILED
+# TEST-TIME-BOUNDS's plants (handoff/TEST-TIME-BOUNDS-plants.txt), again on the merged head.
+hang-10x | crates/core/src/names/dns/client.rs | perl:s/(fn udp<.*?)saturating_mul\(1_000_000_000\)/$1saturating_mul(10_000_000_000)/s | sh ~/work/test-time-bounds/underload.sh cargo test -p niji --test s16_nameservices_clauses s16_4_g_1 | msg:one timeout: took .* over its bound
+lint-raw-elapsed | crates/rt/tests/pthread_sync.rs | lit:spectest::elapsed::assert_not_before("not before its time", t0, Duration::from_millis(25)); ==> assert!(t0.elapsed() >= Duration::from_millis(25)); | cargo xtask time-bounds | msg:pthread_sync.rs:[0-9]+: raw elapsed-time bound
+lint-raw-wall | crates/core/tests/s16_nameservices_clauses.rs | lit:span.end().assert_between("two attempts", std::time::Duration::from_millis(1900), std::time::Duration::from_millis(3500)); ==> let dt = span.end().wall.as_secs_f64(); assert!((1.9..3.5).contains(&dt), "two attempts: {dt}"); | cargo xtask time-bounds | msg:s16_nameservices_clauses.rs:[0-9]+: raw elapsed-time bound
+counted-is-wall | crates/spectest/src/elapsed.rs | lit:self.wall.saturating_sub(self.waited) ==> self.wall | cargo test -p spectest --lib | msg:panicked|FAILED
+no-cap | crates/spectest/src/elapsed.rs | lit:Duration::from_nanos(waited).min(wall.saturating_sub(Duration::from_nanos(ran))) ==> Duration::from_nanos(waited) | cargo test -p spectest --lib | msg:waits_are_capped.*(panicked|FAILED)|panicked at
+early-on-counted | crates/spectest/src/elapsed.rs | lit:assert!(self.wall >= min, ==> assert!(self.counted() >= min, | cargo test -p spectest --lib | msg:wall time, not counted time|before its 3.000 s
+follows-nothing | crates/spectest/src/elapsed.rs | lit:let tids: Vec<u32> = this_thread().into_iter().collect(); ==> let tids: Vec<u32> = Vec::new(); | cargo test -p spectest --lib | msg:the wait was not counted out
+# cargo xtask plants results (10 plants: 10 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# affinity-ignored: CAUGHT, caught by xtask plants::clock::tests::a_spinning_hang_with_more_processes_than_cpus_is_ended_at_the_limit
+# mask-words-dropped: CAUGHT, caught by xtask plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load
+# mask-overwritten: CAUGHT, caught by xtask plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load
+# hang-10x: CAUGHT, caught by s16_nameservices_clauses s16_4_g_1
+# lint-raw-elapsed: CAUGHT, caught by no test the log names
+# lint-raw-wall: CAUGHT, caught by no test the log names
+# counted-is-wall: CAUGHT, caught by spectest elapsed::tests::the_forms_judge_wall_and_counted_time_apart
+# no-cap: CAUGHT, caught by spectest elapsed::tests::waits_are_capped_at_the_time_the_threads_did_not_run
+# early-on-counted: CAUGHT, caught by spectest elapsed::tests::the_forms_judge_wall_and_counted_time_apart
+# follows-nothing: CAUGHT, caught by spectest elapsed::tests::a_thread_queued_behind_load_has_its_wait_counted_out

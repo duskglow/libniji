@@ -65,11 +65,6 @@ pub(super) fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
         } else {
             sel.narrow(repo, &cname, &name, f);
         }
-        if repo.image.ldso.contains(&(cname.clone(), name.clone())) {
-            for t in repo.targets.iter().filter(|t| t.krate == LDSO_TEST_CRATE && t.products) {
-                add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: compiled only into ld.so, which the test runs from the products"));
-            }
-        }
         return;
     }
     if let Some(inner) = rest.strip_prefix("tests/") {
@@ -215,16 +210,22 @@ pub(super) fn support_namers(repo: &Repo, dir: &str, krate: &str, parts: &[&str]
     };
     let prefix = format!("{dir}/tests/{}/", parts[0]);
     let mut stems = BTreeSet::from([stem(f)]);
+    let mut files = vec![f];
     for (p, t) in repo.support_texts.range(prefix.clone()..).take_while(|(p, _)| p.starts_with(&prefix)) {
         if p != f && t.contains(&stem(f)) {
             if p.ends_with(".rs") {
                 return None;
             }
             stems.insert(stem(p));
+            files.push(p.as_str());
         }
     }
     let namers: BTreeSet<String> = repo.targets.iter().filter(|t| t.krate == krate && t.support.contains(parts[0]) && stems.iter().any(|s| t.text[..t.own].contains(s.as_str()))).map(|t| t.name.clone()).collect();
-    (!namers.is_empty()).then_some(namers)
+    // A file (or a file naming it) that a target of another crate names by its full path (an area module of
+    // niji-products, selected by the cross-crate rule) is placed: no in-crate namer then means no reader in this
+    // crate, not "every target naming the directory".
+    let elsewhere = || repo.targets.iter().any(|t| t.krate != krate && files.iter().any(|p| names_path(&t.text[..t.own], p)));
+    (!namers.is_empty() || elsewhere()).then_some(namers)
 }
 
 /// AFFECTED-SELECTION-FOLLOWUPS: the files of `cands` (the Rust files of a target's support directories, relative
@@ -286,11 +287,13 @@ pub(super) fn support_users(repo: &Repo, krate: &str, parts: &[&str], f: &str) -
 /// GATE-TIER-3b: the C entry points through which an oracle program prints the output its test compares.
 pub(super) const ORACLE_OUTPUT: &[&str] = &["printf", "fprintf", "vprintf", "vfprintf", "dprintf", "puts", "fputs", "putchar", "fputc", "putc", "fwrite", "fflush"];
 
-/// GATE-TIER-3b: the first non-Rust file of `t`'s support directories that its own source names by stem and that
+/// GATE-TIER-3b: the first non-Rust file of `t`'s support directories that its own source names by stem, or of any
+/// crate's that it names by full path (`"crates/core/tests/oracle/aio_diff.c"`: a niji-products area module), and that
 /// calls one of `syms` (`name(`) (path, symbol).
 pub(super) fn support_c_call<'a>(repo: &'a Repo, t: &Target, syms: &BTreeSet<&'a str>) -> Option<(&'a str, &'a str)> {
     let dir = &repo.crates.iter().find(|c| c.name == t.krate)?.dir;
     let own = &t.text[..t.own];
+    let calls = |text: &str| syms.iter().find(|w| text.match_indices(&format!("{w}(")).any(|(i, _)| !text[..i].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))).copied();
     for s in &t.support {
         let prefix = format!("{dir}/tests/{s}/");
         for (p, text) in repo.support_texts.range(prefix.clone()..).take_while(|(p, _)| p.starts_with(&prefix)) {
@@ -299,9 +302,17 @@ pub(super) fn support_c_call<'a>(repo: &'a Repo, t: &Target, syms: &BTreeSet<&'a
             if p.ends_with(".rs") || stem.is_empty() || !own.contains(stem) {
                 continue;
             }
-            if let Some(sym) = syms.iter().find(|w| text.match_indices(&format!("{w}(")).any(|(i, _)| !text[..i].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))).copied() {
+            if let Some(sym) = calls(text) {
                 return Some((p.as_str(), sym));
             }
+        }
+    }
+    for (i, _) in own.match_indices("\"crates/") {
+        let named = own[i + 1..].split('"').next().unwrap_or_default();
+        if let Some((p, text)) = repo.support_texts.get_key_value(named).filter(|(p, _)| !p.ends_with(".rs"))
+            && let Some(sym) = calls(text)
+        {
+            return Some((p.as_str(), sym));
         }
     }
     None
@@ -816,6 +827,7 @@ pub(super) fn affected_fns(text: &str, words: &[String]) -> Option<BTreeSet<Stri
 pub(super) fn csys_user(repo: &Repo, f: &str, u: &str, symbols: &[String], sel: &mut Selection) {
     let fallback = |sel: &mut Selection, why: &str| {
         sel.notes.push(format!("{f}: {u} followed as a changed file ({why})"));
+        sel.product_tests(repo, u);
         classify_path(repo, u, sel);
     };
     let Some(c) = repo.crate_of(u) else { return fallback(sel, "not in a crate") };

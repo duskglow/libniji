@@ -28,8 +28,16 @@ pub struct Ctx<'a, S: Sys, P: Pages> {
     pub sys: &'a S,
     /// The memory source.
     pub pages: &'a P,
-    /// The right to allocate (`niji_rt::cap`): whoever holds the context may allocate.
-    pub alloc: Alloc<'a>,
+    /// The right to allocate (`niji_rt::cap`): whoever holds the context may allocate. Private
+    /// to this crate, so a holder cannot take the token out of a context.
+    pub(crate) alloc: Alloc<'a>,
+}
+
+impl<'a, S: Sys, P: Pages> Ctx<'a, S, P> {
+    /// A context; making one takes the right to allocate.
+    pub const fn new(heap: &'a Heap, sys: &'a S, pages: &'a P, alloc: Alloc<'a>) -> Self {
+        Ctx { heap, sys, pages, alloc }
+    }
 }
 
 impl<S: Sys, P: Pages> Ctx<'_, S, P> {
