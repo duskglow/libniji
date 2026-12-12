@@ -2214,10 +2214,10 @@ fn init_startup_data_pages_hold_at_every_data_phase() {
         };
         for (suffix, what) in [("4heap11RESERVE_MEM", "heap::RESERVE_MEM"), ("13global_locale5SLOTS", "global_locale::SLOTS")] {
             let mut found: Vec<(String, u64)> = lbss.iter().filter(|s| s.0.ends_with(suffix)).map(|s| (s.0.clone(), s.1)).collect();
-            if found.is_empty() {
-                if let Some(a) = symbol_at(suffix).filter(|a| lbss.iter().any(|s| s.0 == ".lbss" && s.1 <= *a && *a < s.1.saturating_add(s.2))) {
-                    found.push((what.to_string(), a));
-                }
+            if found.is_empty()
+                && let Some(a) = symbol_at(suffix).filter(|a| lbss.iter().any(|s| s.0 == ".lbss" && s.1 <= *a && *a < s.1.saturating_add(s.2)))
+            {
+                found.push((what.to_string(), a));
             }
             if found.is_empty() {
                 bad.push(format!("{region} {pad:#x}: {what} not found in .lbss"));
