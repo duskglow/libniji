@@ -7,3 +7,12 @@ unread-test-beside-mark | xtask/src/products_table.rs | lit:    if items.unread_
 unlexable-file-skipped | xtask/src/products_table.rs | lit:        Err(e) => return (vec![format!("{e}: the products-table scan cannot read it (D-X.259)")], 0), ==>         Err(_) => return (Vec::new(), 0), | cargo test -p xtask --bin xtask products_table::tests::raw_identifiers_and_nested_comments_hide_no_later_test | msg:raw_identifiers_and_nested_comments_hide_no_later_test.*panicked
 renamed-import-as-helper | xtask/src/products_table.rs | lit: && !is(k.wrapping_sub(1), "as") { ==>  { | cargo test -p xtask --bin xtask products_table::tests::a_marked_test_that_calls_libc_or_starts_a_child_is_refused | msg:a_marked_test_that_calls_libc_or_starts_a_child_is_refused.*panicked
 reach-unread-test-dropped | xtask/src/plants/reach.rs | lit:    if items.unread_tests > 0 { ==>     if false && items.unread_tests > 0 { | cargo test -p xtask --bin xtask plants::reach::tests::what_the_walk_cannot_follow_is_unsure | msg:what_the_walk_cannot_follow_is_unsure.*panicked
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# marked-spawns-child: CAUGHT, caught by xtask modules::products_table::tests::the_tree_marks_its_products_table_tests
+# raw-ident-then-spawn: CAUGHT, caught by xtask modules::products_table::tests::the_tree_marks_its_products_table_tests
+# unmarked-table-test: CAUGHT, caught by xtask modules::products_table::tests::the_tree_marks_its_products_table_tests
+# helper-spawns-cc: CAUGHT, caught by xtask modules::products_table::tests::the_tree_marks_its_products_table_tests
+# unread-test-beside-mark: CAUGHT, caught by xtask modules::products_table::tests::raw_identifiers_and_nested_comments_hide_no_later_test
+# unlexable-file-skipped: CAUGHT, caught by xtask modules::products_table::tests::raw_identifiers_and_nested_comments_hide_no_later_test
+# renamed-import-as-helper: CAUGHT, caught by xtask modules::products_table::tests::a_marked_test_that_calls_libc_or_starts_a_child_is_refused
+# reach-unread-test-dropped: CAUGHT, caught by xtask modules::plants::reach::tests::what_the_walk_cannot_follow_is_unsure
