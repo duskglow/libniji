@@ -26,10 +26,8 @@
 //!   the real user ID; `wordexp`'s `~` is `$HOME` whenever it is set (XCU 2.6.1), else the
 //!   passwd entry. `~user` is the passwd entry (through the name-service switch and cache).
 
-use core::sync::atomic::AtomicUsize;
-use core::sync::atomic::Ordering::{AcqRel, Acquire};
-
 use niji::error::{Errno, KResult};
+use niji::fs::dir::DirStream;
 use niji::mem::{InlineVec, TryVec};
 use niji::pattern::fnmatch;
 use niji::pattern::glob::{self, Access, Failure, KernelAccess};
@@ -42,6 +40,7 @@ use niji_legacy::nss;
 use niji_legacy::versioned::GlobExistence;
 use niji_legacy::nss_files::Key;
 
+use crate::posix::s22_threads::guarded;
 use crate::sys::CSys;
 use crate::{caller_alloc, conv, errno, locale, process, spawn, strz};
 
@@ -108,17 +107,6 @@ struct AltAccess<'a> {
     g: &'a GlobT,
     errfunc: Option<GlobErrFn>,
     exist: GlobExistence,
-}
-
-/// `glob` calls with call-outs running in any thread (D-22.36): their frames in this library
-/// carry language-specific data (a call-out's callback type may unwind, and an unwind through
-/// it aborts), so while one runs a thread exit cannot skip its walk
-/// ([`crate::backtrace::handler_possible`]).
-static CALLOUTS: AtomicUsize = AtomicUsize::new(0);
-
-/// Whether a `glob` with call-outs is running in some thread.
-pub(crate) fn callouts_running() -> bool {
-    CALLOUTS.load(Acquire) != 0
 }
 
 fn report(errfunc: Option<GlobErrFn>, path: &[u8], e: Errno) -> bool {
@@ -316,24 +304,27 @@ fn glob_versioned(pattern: KResult<&[u8]>, flags: c_int, errfunc: Option<GlobErr
         g.gl_offs = 0;
     }
     let loc = locale::current();
-    // The call-outs (`errfunc`, the `GLOB_ALTDIRFUNC` functions) are frames with unwind work
-    // (they abort an unwind through them): while one may run, a thread exit walks its stack.
-    let callouts = errfunc.is_some() || flags & glob::ALTDIRFUNC != 0;
-    if callouts {
-        CALLOUTS.fetch_add(1, AcqRel);
-    }
+    // A call-out that ends the thread (`pthread_exit`, cancellation, a C++ throw) unwinds through
+    // the walk's frames, which have no landing pads (D-14.6, D-14.26). Its heap blocks stay
+    // allocated; the caller's own `GLOB_ALTDIRFUNC` handle is the caller's to close.
     let r = if flags & glob::ALTDIRFUNC != 0 {
         let mut acc = AltAccess { g, errfunc, exist };
         glob::glob(pat, flags, loc, &mut acc)
     } else {
-        let mut on_error = |p: &[u8], e: Errno| report(errfunc, p, e);
-        let mut on_home = |u: Option<&[u8]>| glob_home(u);
-        let mut acc = KernelAccess { sys: &CSys, on_error: &mut on_error, on_home: &mut on_home };
-        glob::glob(pat, flags, loc, &mut acc)
+        let walk = |held: &mut Option<DirStream>| {
+            let mut on_error = |p: &[u8], e: Errno| report(errfunc, p, e);
+            let mut on_home = |u: Option<&[u8]>| glob_home(u);
+            let mut acc = KernelAccess { sys: &CSys, on_error: &mut on_error, on_home: &mut on_home, held };
+            glob::glob(pat, flags, loc, &mut acc)
+        };
+        let mut held = None;
+        if errfunc.is_some() {
+            // `errfunc` runs while the walk has a directory open: closed if it never returns.
+            guarded(&mut held, walk, |h| glob::close_held(&CSys, h)).unwrap_or(Err(Failure::NoSpace))
+        } else {
+            walk(&mut held)
+        }
     };
-    if callouts {
-        CALLOUTS.fetch_sub(1, AcqRel);
-    }
     let offs = width(g.gl_offs);
     let found = match r {
         Ok(f) => f,
@@ -462,7 +453,8 @@ impl Shell for ProcessShell {
     fn glob(&mut self, pattern: &[u8], out: &mut TryVec<TryVec<u8>>) -> KResult<()> {
         let mut on_error = |_: &[u8], _: Errno| false;
         let mut on_home = |u: Option<&[u8]>| glob_home(u);
-        let mut acc = KernelAccess { sys: &CSys, on_error: &mut on_error, on_home: &mut on_home };
+        let mut held = None;
+        let mut acc = KernelAccess { sys: &CSys, on_error: &mut on_error, on_home: &mut on_home, held: &mut held };
         match glob::glob(pattern, 0, locale::current(), &mut acc) {
             Ok(f) => {
                 *out = f.paths;

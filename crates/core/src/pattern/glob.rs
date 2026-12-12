@@ -772,25 +772,38 @@ pub struct KernelAccess<'a, S: Sys> {
     pub on_error: &'a mut dyn FnMut(&[u8], Errno) -> bool,
     /// The home-directory lookup.
     pub on_home: HomeFn<'a>,
+    /// The directory the walk has open (one at a time), kept where the caller can close it if
+    /// the error function never returns ([`close_held`]).
+    pub held: &'a mut Option<DirStream>,
+}
+
+/// Close the directory a [`KernelAccess`] walk left open (the error function ended the thread).
+pub fn close_held<S: Sys>(sys: &S, held: &mut Option<DirStream>) {
+    if let Some(d) = held.take() {
+        let _ = d.close(sys);
+    }
 }
 
 impl<S: Sys> Access for KernelAccess<'_, S> {
-    type Dir = DirStream;
+    type Dir = ();
 
-    fn open(&mut self, path: &[u8]) -> Result<DirStream> {
+    fn open(&mut self, path: &[u8]) -> Result<()> {
+        close_held(self.sys, self.held);
         let k = KPathBuf::new(path)?;
-        DirStream::open_growing(self.sys, Fd::CWD, k.as_kstr(), 4096, STREAM_BUFFER)
+        *self.held = Some(DirStream::open_growing(self.sys, Fd::CWD, k.as_kstr(), 4096, STREAM_BUFFER)?);
+        Ok(())
     }
 
-    fn read(&mut self, dir: &mut DirStream, name: &mut TryVec<u8>) -> Result<Option<u8>> {
+    fn read(&mut self, (): &mut (), name: &mut TryVec<u8>) -> Result<Option<u8>> {
+        let Some(dir) = self.held.as_mut() else { return Ok(None) };
         let Some(e) = dir.next(self.sys)? else { return Ok(None) };
         name.clear();
         name.extend_from_slice(dir.name(&e))?;
         Ok(Some(e.kind))
     }
 
-    fn close(&mut self, dir: DirStream) {
-        let _ = dir.close(self.sys);
+    fn close(&mut self, (): ()) {
+        close_held(self.sys, self.held);
     }
 
     fn lstat(&mut self, path: &[u8]) -> Result<u32> {
