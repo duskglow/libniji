@@ -149,7 +149,7 @@ niji_kernel::phase! { startup(locale), zeroed;
 }
 niji_kernel::phase! { startup(locale), zeroed;
     /// Serializes interning, mapping and `setlocale`/`newlocale` (loading may read files).
-    static LOCK: RawMutex = RawMutex::new();
+    pub static LOCK: RawMutex = RawMutex::new();
 }
 
 /// Address-to-reference conversions for values this module leaked (the POSIX layer), and where

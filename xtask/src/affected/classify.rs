@@ -115,7 +115,7 @@ pub(super) const XTASK_AUDITS: &[(&str, &[&str])] = &[
     ("xtask/src/policy.rs", &[]),
     // The one-engine rules, run by policy.rs's purity (as policy.rs: every selection).
     ("xtask/src/engine_lint.rs", &[]),
-    ("xtask/src/forkalloc.rs", &[]),
+    ("xtask/src/forkalloc.rs", &["fork-locks"]),
     ("xtask/src/mode_reads.rs", &["mode-reads", "alloc-grant"]),
     ("xtask/src/fs_order.rs", &[]),
     // `cargo xtask plants` only (ruling #2993): no other command or gate step runs it.
