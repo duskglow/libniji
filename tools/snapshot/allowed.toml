@@ -684,3 +684,12 @@ text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug 
 serial = '^2026-12-12\.3$'
 reason = "the loader's debug file 602032 -> 603048 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 004b44f1... at 2026-12-12.2, 3063652e... at 2026-12-12.3; crates/ld changed with DLOPEN-NOLOAD-ERROR-2 and TRUST-VERDICT-2), so its debug file changes size, as A-17/A-21/A-40/A-77"
 ref = "RELEASE-SNAPSHOT-1212C"
+
+[[allow]]
+id = "A-83"
+steps = '^(kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^KCOUNT (pie[03]|time) (glibc|p<n>) user\[instr_median (100857|100858|100862|102996|102999|114569|114571|122520|122521|136093|136095|174951|174953) instr_min (100857|100858|102996|114569|122520|136093|174951) instr_max N faults_median (44|47|48|50|60|64) '
+serial = '^2026-12-12\.3$'
+reason = "Zen 1 kstart/rstart medians moved by 1 to 5 instructions on reference (glibc) and libniji rows alike, each down to its own minimum; every minimum is unchanged except kstart pie0 glibc 100858 -> 100857, the value rstart's pie0 glibc row had at both snapshots. Faults unchanged on every row (44/47/48/50/60/64). Run-to-run spread of the median, as A-16, A-19, A-36, A-38 and A-43; startup-zen1 and the skylake-sp start-up rows show no difference"
+ref = "RELEASE-SNAPSHOT-1212C"
