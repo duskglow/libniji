@@ -3256,7 +3256,7 @@ impl<'a, A: Arch> Relas<'a, A> {
         if self.rd.be { self.relative_run::<true, E>(n, f) } else { self.relative_run::<false, E>(n, f) }
     }
 
-    #[allow(clippy::inline_always)]
+    #[allow(clippy::inline_always, reason = "the relocation loop: the closure inlines into it")]
     #[inline(always)]
     fn relative_run<const BE: bool, E>(&mut self, n: usize, mut f: impl FnMut(u64, i64) -> Result<(), E>) -> Result<(), E> {
         let word = |b: &[u8; 8]| if BE { u64::from_be_bytes(*b) } else { u64::from_le_bytes(*b) };
@@ -3377,7 +3377,7 @@ impl Relrs<'_> {
         if self.rd.be { self.runs_in::<true, E>(f, err) } else { self.runs_in::<false, E>(f, err) }
     }
 
-    #[allow(clippy::inline_always)]
+    #[allow(clippy::inline_always, reason = "the relocation loop: the closure inlines into it")]
     #[inline(always)]
     fn runs_in<const BE: bool, E>(self, mut f: impl FnMut(u64, u64) -> Result<(), E>, err: impl FnOnce(ElfError) -> E) -> Result<(), E> {
         if self.done {

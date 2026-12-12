@@ -195,9 +195,9 @@ def resolve(addrs, data, secs, writable_only=False, skip_cold=False):
         sized = [o for o in hit if o[3]] or hit
         least = min(o[1] - o[0] for o in sized)
         for o in sized:
-            if o[1] - o[0] != least or o[2].startswith(("anon.", ".L")):
-                # A compiler-numbered constant has no build-stable name: the layout check finds it at check time
-                # through the start-up functions' operands, which address it.
+            if o[1] - o[0] != least or not K.stable(o[2]):
+                # A compiler-numbered constant (or its split alias: keys.stable) has no build-stable name: the layout
+                # check finds it at check time through the start-up functions' operands, which address it.
                 continue
             out.setdefault(K.key(o[2]), ("rw" if sec[3] else "ro", (o[0], o[1])))
     return out

@@ -60,6 +60,15 @@ copy `k` of a run uses the role's **warm copy** `<warm>/copy-<k>` instead, kept 
   `--cold` uses none (every copy cold, in `--dir`, as before).
 - One run at a time: a run holds `<warm>/copy-<k>.lock` (an exclusive `flock`, released when the run ends however it
   ends). When another run holds it, the copy is cold, in `--dir`, and the run says so (`warm copy ... is busy`).
+  Taking a copy sets its lock file's mtime: the copy's last use.
+- A size budget (PLANTS-WARM-BUDGET, D-X.246): every role's warm copies on the host, `<warm>/../*/copy-<n>`, share
+  one budget, the number of GiB in `<warm>/../budget-gib` where the host's operator writes one, else a third of the
+  file system they are on. A copy being taken counts at the larger of its size and the largest copy's. Over the
+  budget the other copies that are free are locked, least recently used first, each by its own lock taken without
+  waiting (a copy another run holds is never removed), and removed only when they make room. When even all of them
+  cannot, the run's copy is removed, the free copies go only as far as the pool without it exceeds the budget, and
+  the run copies cold, saying so in one line (`warm copy ... does not fit the warm copies' budget`); an eviction prints
+  `warm copies' budget ...; removed, least recently used first: ...`.
 - Before use the warm copy is brought to the tree **by content**: its `target/` and `fuzz/target/` are pruned to
   cargo's build cache (the profile directories' `.fingerprint`, `build`, `deps`, `examples`, `incremental`, nested
   target directories such as `target/product` pruned alike, `CACHEDIR.TAG`; everything else goes, among it the
@@ -289,6 +298,42 @@ it replaces the block.
 
 List every WARN line in your hand-back. Exit codes: 0 all caught or equivalent; 1 a plant SURVIVED or a step failed;
 2 the products or a baseline command failed; 3 refused input.
+
+## Generated mutants: `cargo xtask mutants` (advice beside the plants)
+
+`cargo xtask mutants --dir <new RAM dir> [--base origin/next] [--diff <file>] [--shard k/n] [--timeout 600]
+[--warm <dir>|--cold] [--list]` runs cargo-mutants (the release pinned in `docs/toolchain.md`; another is refused) on
+the branch's diff of Rust library and xtask sources: `crates/<crate>/src/**.rs` and `xtask/src/**.rs`, not generated
+(no csys, tests, build scripts or generated files; each dropped file is named with why). In a work tree the diff is
+`git diff` against the merge base with `--base`; a synced role has no history, so pass the diff with `--diff`. Per
+crate, the tests are those the direct tier of `cargo xtask affected` selects for the crate's files, less those that
+read the products (cargo-mutants rebuilds the crate's tests, never the products): each left-out target is named. The
+mutants run `--in-place` in a copy made as the plants make theirs (the role's warm copy when free, else a cold copy in
+`--dir`), with the plants' `--timeout`.
+
+The MISSED and TIMEOUT mutants go to `<dir>/survivors.txt`, one per line with file:line and operator. Answer each in
+the hand-back: a new test, a plant, or `equivalent:<reason>`. **Survivors are advice, never a red**: the command exits
+0 when every crate ran, 2 when a baseline or cargo-mutants failed, 3 on refused input. Run it off the gate path: each
+mutant rebuilds the crate's tests and runs the test set above, so the cost is per crate. Measured on a Zen 1 build
+host with this command's test sets:
+
+| crate | tests per mutant | per mutant | baseline (once per run) | mutants in an hour's shard |
+|---|---|---|---|---|
+| niji-rt | `--lib --test unwind` (for `unwind.rs`) | about 110 s (mean 108 s over 42, 2 of them timeouts at 600 s; median 95 s) | 97 s | about 30 |
+| xtask | its whole no-products suite | about 9 min (526 to 559 s over 11: about 200 s build, 340 s test) | 581 s | about 6 |
+
+Other crates are not measured yet: size their shards from a first run's `ended in` time per mutant. A
+story's diff costs several times its plants job. `--list` counts the mutants per crate in 2 to 32 s. By default the
+whole diff runs as one shard: over the last 20 landed stories (measured with `--list`), 9 diffs had no mutant, the
+median was 3.5 and 15 of 20 had 40 or fewer (the others 66, 85, 182, 478, and 5,385 for a file move). Shard by time,
+about an hour a shard: n = ceil(the per-mutant costs of all the diff's mutants, summed, / 3600 s), so above about 30 niji-rt
+or 6 xtask mutants pass `--shard k/n` and run the shards as separate jobs (each runs the k-th slice of every crate's
+mutants and its baselines, and takes the warm copy of its own number).
+
+The plants stay required: a product-level command (`cargo xtask so`, the conformance programs, the layout checks)
+and a data-flow mutation (a wrong offset, a stale row) have no cargo-mutants form. A plants file line whose mutation
+equals a generated mutant (same file, same line, same operator) may be dropped when `survivors.txt`'s run shows that
+mutant CAUGHT (its `mutants.out/caught.txt` under `--dir`); say which line and which run in the hand-back.
 
 ## Example
 

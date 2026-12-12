@@ -1,0 +1,14 @@
+# PLANTS-WARM-BUDGET-2 plants (xtask/src/plants/copies.rs fit_budget): evict only when eviction makes room; otherwise trim only as far as the pool without the run's copy needs.
+wb-unhelpful-evict | xtask/src/plants/copies.rs | lit:let mut total = if fits { need + rest } else { rest }; ==> let mut total = need + rest; | cargo test -p xtask --bin xtask -- plants::tests::a_held_warm_copy | msg:a free copy that cannot make room stays
+wb-untrimmed | xtask/src/plants/copies.rs | lit:let mut total = if fits { need + rest } else { rest }; ==> let mut total = if fits { need + rest } else { 0 }; | cargo test -p xtask --bin xtask -- plants::tests::a_held_warm_copy | msg:a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold.*(panicked|FAILED)
+wb-lock-short | xtask/src/plants/copies.rs | lit:        if need + rest - freed <= budget { ==>         if need + rest - freed <= budget * 2 { | cargo test -p xtask --bin xtask -- plants::tests::warm_copies_over_budget | msg:warm_copies_over_budget_go_least_recently_used_first.*(panicked|FAILED)
+wb-evict-held | xtask/src/plants/copies.rs | lit:Err(fs::TryLockError::WouldBlock) => {} ==> Err(fs::TryLockError::WouldBlock) => { freed += c.bytes; free.push((c, file)); } | cargo test -p xtask --bin xtask -- plants::tests::a_held_warm_copy | msg:a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold.*(panicked|FAILED)
+wb-need-own | xtask/src/plants/copies.rs | lit:let need = copies.iter().map(|c| c.bytes).max().unwrap_or(0); ==> let need = own_bytes; | cargo test -p xtask --bin xtask -- plants::tests::warm_copies_over_budget | msg:warm_copies_over_budget_go_least_recently_used_first.*(panicked|FAILED)
+wb-own-kept | xtask/src/plants/copies.rs | lit:if !fits && fs::symlink_metadata(&own.path).is_ok() { ==> if false && !fits && fs::symlink_metadata(&own.path).is_ok() { | cargo test -p xtask --bin xtask -- plants::tests::a_held_warm_copy | msg:a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold.*(panicked|FAILED)
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# wb-unhelpful-evict: CAUGHT, caught by xtask plants::tests::a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold
+# wb-untrimmed: CAUGHT, caught by xtask plants::tests::a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold
+# wb-lock-short: CAUGHT, caught by xtask plants::tests::warm_copies_over_budget_go_least_recently_used_first
+# wb-evict-held: CAUGHT, caught by xtask plants::tests::a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold
+# wb-need-own: CAUGHT, caught by xtask plants::tests::warm_copies_over_budget_go_least_recently_used_first
+# wb-own-kept: CAUGHT, caught by xtask plants::tests::a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold

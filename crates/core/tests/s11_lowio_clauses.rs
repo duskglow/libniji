@@ -1725,7 +1725,7 @@ fn s11_11_c_0() {
         let t = Timespec { sec: 0, nsec: 50_000_000 };
         let t0 = std::time::Instant::now();
         assert!(err(x::aio_suspend(l.as_ptr().cast(), 1, Some(&t)) as isize, Errno::EAGAIN));
-        assert!(t0.elapsed() >= std::time::Duration::from_millis(45));
+        spectest::elapsed::assert_not_before("not before its time", t0, std::time::Duration::from_millis(45));
         let feeder = std::thread::spawn(move || {
             ms(100);
             put(w, b"abcd");

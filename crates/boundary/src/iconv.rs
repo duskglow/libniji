@@ -3,6 +3,7 @@
 //! [`niji::iconv::Conv::to_words`]. Conversions use the calling thread's current
 //! `LC_CTYPE` for `//TRANSLIT`, and the empty name is its codeset.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use niji::error::{Errno, KResult};
@@ -32,7 +33,7 @@ fn codec(spec: &iconv::Spec<'_>) -> KResult<iconv::Codec> {
 
 /// `iconv_open(to, from)`: the descriptor's address, `EINVAL` for an unsupported pair, or
 /// `ENOMEM` when a charmap or the descriptor cannot be allocated.
-pub fn open(to: KResult<&[u8]>, from: KResult<&[u8]>) -> KResult<usize> {
+pub fn open(al: Alloc<'_>, to: KResult<&[u8]>, from: KResult<&[u8]>) -> KResult<usize> {
     let (to, from) = (iconv::parse_name(to?), iconv::parse_name(from?));
     let conv = Conv {
         from: codec(&from)?,
@@ -41,7 +42,7 @@ pub fn open(to: KResult<&[u8]>, from: KResult<&[u8]>) -> KResult<usize> {
         ignore: to.ignore,
         state: State::default(),
     };
-    let addr = heap::alloc_words(tb::ICONV_WORDS).ok_or(Errno::ENOMEM)?;
+    let addr = heap::alloc_words(al, tb::ICONV_WORDS).ok_or(Errno::ENOMEM)?;
     let words = tb::iconv_object(addr).ok_or(Errno::ENOMEM)?;
     store(words, &conv);
     words.first().ok_or(Errno::ENOMEM)?.store(TAG, Relaxed);

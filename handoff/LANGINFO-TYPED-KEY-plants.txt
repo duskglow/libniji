@@ -1,0 +1,6 @@
+# LANGINFO-TYPED-KEY plants: each reopens one closed raw-read route; the compile_fail examples in
+# crates/core/src/locale/key.rs must then compile, which fails the doctest.
+item-public | crates/core/src/locale/mod.rs | lit:    fn item(&self, cat: Cat, index: usize) -> Item { ==>     pub fn item(&self, cat: Cat, index: usize) -> Item { | cargo test -p niji --doc locale::key | msg:compiled successfully, but it's marked
+file-item-public | crates/core/src/locale/file.rs | lit:    pub(super) fn item(&self, i: usize) ==>     pub fn item(&self, i: usize) | cargo test -p niji --doc locale::key | msg:compiled successfully, but it's marked
+key-field-public | crates/core/src/locale/key.rs | lit:pub struct Key(u32); ==> pub struct Key(pub u32); | cargo test -p niji --doc locale::key | msg:compiled successfully, but it's marked
+in-category-unguarded | crates/core/src/locale/key.rs | lit:        u32::try_from(cat.number()).is_ok_and(|n| n == self.number()) ==>         u32::try_from(cat.number()).is_ok_and(|_| true) | cargo test -p niji --lib locale::tests::one_category_reads_take_only_their_keys | msg:read as LC_TIME

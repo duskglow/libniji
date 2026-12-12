@@ -135,6 +135,11 @@ pub fn check(root: &Path) -> Result<(), String> {
     Err(format!("{} uncontained harness run(s) (docs/testing/harness-containment.md):\n  {}", found.len(), found.join("\n  ")))
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("harness-contain", check),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

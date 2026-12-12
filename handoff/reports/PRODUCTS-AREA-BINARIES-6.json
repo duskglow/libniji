@@ -1,0 +1,23 @@
+{
+  "task": "PRODUCTS-AREA-BINARIES-6",
+  "result": "Merged origin/next after the xtask split. The one conflict (xtask/src/affected.rs) is resolved by taking next's affected/ layout and carrying leg 5's edits to select.rs, reach.rs and affected/tests.rs. Gate, plants (6/6) and the CI release step are green on 9b5acc450.",
+  "branch": "task/products-area-binaries-6",
+  "head": null,
+  "jobs": [
+    {"host": "mei", "label": "products-area-binaries-6-gate"},
+    {"host": "mei", "label": "products-area-binaries-6-plants"},
+    {"host": "mei", "label": "products-area-binaries-6-relstep"}
+  ],
+  "rulings": [],
+  "informational": [
+    "FULL: the train's (xtask/src/nextest.rs, xtask/src/products_area.rs, .config/nextest.toml escalate). The gate ran the xtask unit tests (cargo test -p xtask) inside its 21 suites, all ok.",
+    "products-area-binaries-6-test-2 (cargo xtask nextest -p xtask, after the gate had built target/niji): 917 of 918. The failure is plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load, 'not judged ... rerun on a quieter host' at mei load 40-70. That is next's code. next fixed it in 399e44c50 (task/clock-test-under-load), which landed after this branch's merge. The same test passed in the gate.",
+    "products-area-binaries-6-test failed only because it ran beside the gate before target/niji existed: deb_loader_prefix and so::tests::a_product_build_leaves_no_earlier_product_for_the_manifest_lint need `cargo xtask so`. Both passed in test-2.",
+    "Gate WARNs are next's near-edge start-up bounds in hot_text_products (openat 5 of 5; startup-only page faults 358 of 345 as a WARN; window bin 0 at 64492 of 64512 bytes). This branch does not change the image area's code.",
+    "Counts were not re-run. The series' net table measured the move commit 24842795c, and this leg changes only xtask, which the measured builds do not compile."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "the series' branch merges with next again (xtask/src/affected.rs conflict after the xtask split resolved on the split layout)", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

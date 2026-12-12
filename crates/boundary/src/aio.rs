@@ -139,6 +139,7 @@
 //! ring and the eventfd are close-on-exec and the kernel cancels the ring's requests (a transfer
 //! in progress stops where it is); no notification reaches the new image.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicI32, AtomicU32, AtomicUsize, Ordering::{AcqRel, Acquire, Relaxed, Release, SeqCst}};
 
 use niji_kernel::errno::{Errno, KResult};
@@ -426,9 +427,9 @@ fn lock() -> Held {
 }
 
 /// Under the lock: a zeroed block of `words` words from `free` or the heap.
-fn alloc(free: &AtomicUsize, words: usize) -> KResult<usize> {
+fn alloc(al: Alloc<'_>, free: &AtomicUsize, words: usize) -> KResult<usize> {
     let a = match free.load(Relaxed) {
-        0 => niji_legacy::malloc_compat::malloc(&heap::CTX, words.saturating_mul(8)).map_err(|_| Errno::EAGAIN)?,
+        0 => niji_legacy::malloc_compat::malloc(heap::ctx(al), words.saturating_mul(8)).map_err(|_| Errno::EAGAIN)?,
         a => {
             free.store(w(tb::words64(a, 1), 0), Relaxed);
             a
@@ -495,15 +496,23 @@ impl Batch {
     }
 
     /// Deliver every notification (without the lock).
-    fn deliver(&self) {
+    fn deliver(&self, al: Alloc<'_>) {
         for x in self.list.iter().take(self.n) {
-            deliver(x);
+            deliver(al, x);
+        }
+    }
+
+    /// [`Batch::deliver`] without allocating, for the descriptor-closing calls (`close`, `dup2`,
+    /// `close_range`, `closefrom`: async-signal-safe): [`deliver_later`].
+    fn deliver_later(&self) {
+        for x in self.list.iter().take(self.n) {
+            deliver_later(x);
         }
     }
 }
 
 /// Fill an event from a `sigevent`'s fields (a `SIGEV_THREAD` event copies the attributes).
-fn set_event(ev: &[AtomicUsize], notify: i32, signo: i32, value: u64, function: usize, attrs: usize) -> KResult<()> {
+fn set_event(al: Alloc<'_>, ev: &[AtomicUsize], notify: i32, signo: i32, value: u64, function: usize, attrs: usize) -> KResult<()> {
     if notify == SIGEV_THREAD {
         // The retries' helper first: a refused notification thread is retried without making one.
         crate::timer::retry_helper().map_err(|_| Errno::EAGAIN)?;
@@ -517,7 +526,7 @@ fn set_event(ev: &[AtomicUsize], notify: i32, signo: i32, value: u64, function: 
     put(ev, E_FUNCTION, function);
     if notify == SIGEV_THREAD {
         let src = conv::named_words(attrs, ATTR_WORDS);
-        pthread::attr_copy(src, event(ev, E_ATTR)).map_err(|_| Errno::EAGAIN)?;
+        pthread::attr_copy(al, src, event(ev, E_ATTR)).map_err(|_| Errno::EAGAIN)?;
     }
     Ok(())
 }
@@ -555,26 +564,48 @@ fn release_block(block: usize) {
     }
 }
 
-fn deliver(x: &Notice) {
+fn deliver(al: Alloc<'_>, x: &Notice) {
     match x.kind {
-        K_SIGNAL => {
-            let pid = CSys.getpid();
-            let mut info = SigInfo::queued(x.signo, pid, CSys.getuid(), x.value);
-            info.code = SI_ASYNCIO;
-            let _ = CSys.sigqueueinfo(pid, x.signo, &info);
-        }
+        K_SIGNAL => signal(x),
         K_THREAD => {
             let ev = block_event(x.block);
             // Always detached, whatever the attributes say (POSIX leaves a joinable one
             // undefined; nobody could join it: owner ruling 2026-10-04). On a caller-supplied
             // stack it may start later (`crate::stacks`): the block waits for it.
-            if stacks::launch(event(ev, E_ATTR), 0, notification_addr(), x.block).is_err() {
+            if stacks::launch(al, event(ev, E_ATTR), 0, notification_addr(), x.block).is_err() {
                 {
                     let _g = lock();
                     schedule_retry(x.block);
                 }
                 crate::timer::retry_soon();
             }
+        }
+        _ => {}
+    }
+}
+
+/// A signal notification.
+fn signal(x: &Notice) {
+    let pid = CSys.getpid();
+    let mut info = SigInfo::queued(x.signo, pid, CSys.getuid(), x.value);
+    info.code = SI_ASYNCIO;
+    let _ = CSys.sigqueueinfo(pid, x.signo, &info);
+}
+
+/// [`deliver`] without allocating: a thread notification is not started here (its stack record
+/// is a heap block) but queued for the timers' helper, due at once (made with the request).
+fn deliver_later(x: &Notice) {
+    match x.kind {
+        K_SIGNAL => signal(x),
+        K_THREAD => {
+            {
+                let _g = lock();
+                let ev = block_event(x.block);
+                put(ev, E_RETRY_AT, 0);
+                put(ev, E_LINK, RETRIES.load(Relaxed));
+                RETRIES.store(x.block, Relaxed);
+            }
+            crate::timer::retry_soon();
         }
         _ => {}
     }
@@ -596,7 +627,7 @@ fn schedule_retry(block: usize) {
 
 /// The timers' helper: start the notifications whose retry is due at `now` (ns), and return when
 /// the next pending one is due.
-pub(crate) fn retry_due(now: usize) -> Option<usize> {
+pub(crate) fn retry_due(al: Alloc<'_>, now: usize) -> Option<usize> {
     if RETRIES.load(Relaxed) == 0 {
         return None;
     }
@@ -607,7 +638,7 @@ pub(crate) fn retry_due(now: usize) -> Option<usize> {
         let ev = block_event(b);
         let after = w(ev, E_LINK);
         if w(ev, E_RETRY_AT) <= now {
-            if stacks::launch(event(ev, E_ATTR), 0, notification_addr(), b).is_ok() {
+            if stacks::launch(al, event(ev, E_ATTR), 0, notification_addr(), b).is_ok() {
                 // The thread waits for the lock before it takes (and releases) the block.
                 crate::timer::recovered(ev, E_BACKOFF, crate::timer::Notifier::Aio);
                 b = after;
@@ -712,12 +743,12 @@ fn node_find(fd: i32) -> Option<usize> {
 }
 
 /// Under the lock: the queue of descriptor `fd`, made if needed.
-fn node_get(fd: i32) -> KResult<usize> {
+fn node_get(al: Alloc<'_>, fd: i32) -> KResult<usize> {
     if let Some(a) = node_find(fd) {
         return Ok(a);
     }
     let b = bucket(fd).ok_or(Errno::EINVAL)?;
-    let a = alloc(&FREE_NODE, N_WORDS)?;
+    let a = alloc(al, &FREE_NODE, N_WORDS)?;
     let n = node(a);
     put(n, N_FD, word_i32(fd));
     put(n, N_NEXT, b.load(Relaxed));
@@ -1013,12 +1044,12 @@ fn cancellable(na: usize, closing: bool) -> Option<usize> {
 
 /// Under the lock: a group for a `LIO_NOWAIT` list notifying as `e` says, counting one guard
 /// entry that `lio_listio` drops when it has queued the list.
-fn group_new(e: &SigEvent) -> KResult<usize> {
-    let a = alloc(&FREE_GROUP, G_WORDS)?;
+fn group_new(al: Alloc<'_>, e: &SigEvent) -> KResult<usize> {
+    let a = alloc(al, &FREE_GROUP, G_WORDS)?;
     let g = group(a);
     put(g, G_REMAINING, 1);
     let [function, attrs] = e.thread_words();
-    if let Err(err) = set_event(event(g, G_EVENT), e.notify, e.signo, e.value, usize::try_from(function).unwrap_or(0), usize::try_from(attrs).unwrap_or(0)) {
+    if let Err(err) = set_event(al, event(g, G_EVENT), e.notify, e.signo, e.value, usize::try_from(function).unwrap_or(0), usize::try_from(attrs).unwrap_or(0)) {
         release(&FREE_GROUP, a);
         return Err(err);
     }
@@ -1219,18 +1250,18 @@ fn engine_with<K: Uring>(k: &K) -> KResult<usize> {
 
 /// Under the lock: queue a checked request (`g`: its list group, or 0). `EAGAIN` when no engine
 /// can run it or without memory; nothing is queued then.
-fn enqueue(q: &Req, g: usize) -> KResult<()> {
+fn enqueue(al: Alloc<'_>, q: &Req, g: usize) -> KResult<()> {
     let eng = engine()?;
     if eng == ENGINE_WORKERS && WORKERS.load(Relaxed) == 0 {
         add_worker().map_err(|_| Errno::EAGAIN)?;
     }
-    let a = alloc(&FREE_REC, R_WORDS)?;
+    let a = alloc(al, &FREE_REC, R_WORDS)?;
     let r = rec(a);
-    if set_event(event(r, R_EVENT), q.notify, q.signo, q.value, q.function, q.attrs).is_err() {
+    if set_event(al, event(r, R_EVENT), q.notify, q.signo, q.value, q.function, q.attrs).is_err() {
         release(&FREE_REC, a);
         return Err(Errno::EAGAIN);
     }
-    let na = match node_get(q.fd) {
+    let na = match node_get(al, q.fd) {
         Ok(na) => na,
         Err(e) => {
             free_record(a);
@@ -1279,26 +1310,26 @@ fn enqueue(q: &Req, g: usize) -> KResult<()> {
     Ok(())
 }
 
-fn submit(cb: usize, op: usize) -> KResult<()> {
+fn submit(al: Alloc<'_>, cb: usize, op: usize) -> KResult<()> {
     let c = block_of(cb).ok_or(Errno::EINVAL)?;
     let q = read_req(cb, c, op);
     check(&q)?;
     let _g = lock();
-    enqueue(&q, 0)
+    enqueue(al, &q, 0)
 }
 
 /// `aio_read(cb)`.
-pub fn read(cb: usize) -> KResult<()> {
-    submit(cb, OP_READ)
+pub fn read(al: Alloc<'_>, cb: usize) -> KResult<()> {
+    submit(al, cb, OP_READ)
 }
 
 /// `aio_write(cb)`.
-pub fn write(cb: usize) -> KResult<()> {
-    submit(cb, OP_WRITE)
+pub fn write(al: Alloc<'_>, cb: usize) -> KResult<()> {
+    submit(al, cb, OP_WRITE)
 }
 
 /// `aio_fsync(op, cb)`: the operation is checked first, then the descriptor.
-pub fn fsync(op: i32, cb: usize) -> KResult<()> {
+pub fn fsync(al: Alloc<'_>, op: i32, cb: usize) -> KResult<()> {
     let kind = match u32::from_ne_bytes(op.to_ne_bytes()) {
         O_SYNC => OP_SYNC,
         O_DSYNC => OP_DSYNC,
@@ -1307,7 +1338,7 @@ pub fn fsync(op: i32, cb: usize) -> KResult<()> {
     let c = block_of(cb).ok_or(Errno::EINVAL)?;
     let fd = lo32(w(c, W_FD_OP));
     CSys.fcntl_int(Fd::new(fd), FcntlInt::GetFd, 0).map_err(|_| Errno::EBADF)?;
-    submit(cb, kind)
+    submit(al, cb, kind)
 }
 
 /// `aio_error(cb)`: the request's error, `EINPROGRESS` while it runs.
@@ -1413,7 +1444,7 @@ fn wait_until(seen: u32, at: Timespec) -> KResult<()> {
 
 /// `lio_listio(mode, list, nent, sig)` (`list`: the entries' bytes; a negative `nent` is an
 /// empty list).
-pub fn listio(mode: i32, list: KResult<&[u8]>, sig: Option<&SigEvent>) -> KResult<()> {
+pub fn listio(al: Alloc<'_>, mode: i32, list: KResult<&[u8]>, sig: Option<&SigEvent>) -> KResult<()> {
     if mode != LIO_WAIT && mode != LIO_NOWAIT {
         return Err(Errno::EINVAL);
     }
@@ -1427,7 +1458,7 @@ pub fn listio(mode: i32, list: KResult<&[u8]>, sig: Option<&SigEvent>) -> KResul
     let none = SigEvent::new(SIGEV_NONE, 0, 0, 0);
     let g = if notifying || mode == LIO_WAIT {
         let _g = lock();
-        group_new(sig.filter(|_| notifying).unwrap_or(&none))?
+        group_new(al, sig.filter(|_| notifying).unwrap_or(&none))?
     } else {
         0
     };
@@ -1455,7 +1486,7 @@ pub fn listio(mode: i32, list: KResult<&[u8]>, sig: Option<&SigEvent>) -> KResul
         }
         let r = {
             let _g = lock();
-            enqueue(&q, g)
+            enqueue(al, &q, g)
         };
         if r.is_err() {
             set_status(c, Errno::EAGAIN.get(), 0);
@@ -1468,7 +1499,7 @@ pub fn listio(mode: i32, list: KResult<&[u8]>, sig: Option<&SigEvent>) -> KResul
             let _g = lock();
             group_done(g, &mut b);
         }
-        b.deliver();
+        b.deliver(al);
     }
     if short {
         return Err(Errno::EAGAIN);
@@ -1501,7 +1532,7 @@ pub fn listio(mode: i32, list: KResult<&[u8]>, sig: Option<&SigEvent>) -> KResul
 // ------------------------------------------------------------------------------ aio_cancel
 
 /// `aio_cancel(fd, cb)` (`cb` 0: every request on `fd`).
-pub fn cancel(fd: Fd, cb: usize) -> KResult<i32> {
+pub fn cancel(al: Alloc<'_>, fd: Fd, cb: usize) -> KResult<i32> {
     CSys.fcntl_int(fd, FcntlInt::GetFd, 0).map_err(|_| Errno::EBADF)?;
     if cb != 0 {
         let c = block_of(cb).ok_or(Errno::EINVAL)?;
@@ -1513,7 +1544,7 @@ pub fn cancel(fd: Fd, cb: usize) -> KResult<i32> {
             let _g = lock();
             one_cancel(fd.raw(), cb, &mut b)
         };
-        b.deliver();
+        b.deliver(al);
         return Ok(r);
     }
     let (mut canceled, mut running) = (false, false);
@@ -1526,7 +1557,7 @@ pub fn cancel(fd: Fd, cb: usize) -> KResult<i32> {
             running |= r;
             more
         };
-        b.deliver();
+        b.deliver(al);
         if !more {
             break;
         }
@@ -1658,7 +1689,7 @@ fn closing_where(only: Option<i32>, hit: impl Fn(i32) -> bool) {
             }
             more
         };
-        b.deliver();
+        b.deliver_later();
         if !more {
             break;
         }
@@ -1683,6 +1714,8 @@ fn add_worker() -> KResult<()> {
 
 /// A worker: runs ready requests one at a time, for as long as the process runs.
 extern "C" fn worker_main(_: usize) -> usize {
+    // A thread the library started, never a fork child or a signal handler.
+    let al = crate::heap::grant();
     loop {
         let a = {
             let _g = lock();
@@ -1705,7 +1738,7 @@ extern "C" fn worker_main(_: usize) -> usize {
             IDLE.fetch_add(1, Relaxed);
             finish(a, v, &mut b);
         }
-        b.deliver();
+        b.deliver(al);
     }
 }
 
@@ -2134,18 +2167,20 @@ fn helper_addr() -> usize {
 }
 
 /// A completion's request is done: finish it (without the lock held).
-fn ring_final(a: usize, v: KResult<usize>) {
+fn ring_final(al: Alloc<'_>, a: usize, v: KResult<usize>) {
     let mut b = Batch::new();
     {
         let _g = lock();
         INFLIGHT.fetch_sub(1, Relaxed);
         finish(a, v, &mut b);
     }
-    b.deliver();
+    b.deliver(al);
 }
 
 /// The helper: the ring's only submitter, for as long as the process runs.
 extern "C" fn helper_main(_: usize) -> usize {
+    // A thread the library started, never a fork child or a signal handler.
+    let al = crate::heap::grant();
     let Some(ring) = Ring::load() else { park() };
     let ev = EVENT_FD.load(Acquire);
     let mut armed = false;
@@ -2162,7 +2197,7 @@ extern "C" fn helper_main(_: usize) -> usize {
                 continue;
             }
             match step(ud, res) {
-                Step::Final(v) => ring_final(ud, v),
+                Step::Final(v) => ring_final(al, ud, v),
                 Step::Again => {
                     // The rest starts like a new request, under the lock (a `close` meanwhile
                     // cancels it there instead of racing the submission).
@@ -2229,9 +2264,9 @@ extern "C" fn helper_main(_: usize) -> usize {
                 }
             }
         };
-        b.deliver();
+        b.deliver(al);
         match wait {
-            None => drain(&ring),
+            None => drain(al, &ring),
             Some(true) if DEAD.load(Acquire) == 0 => {
                 if let Err(e) = raw::io_uring_enter(ring.fd, 0, 1, ENTER_GETEVENTS)
                     && !matches!(e, Errno::EINTR | Errno::EAGAIN | Errno::EBUSY) {
@@ -2265,7 +2300,7 @@ fn abandon(ring: &Ring) {
 }
 
 /// The helper once the ring is abandoned: collect what the kernel still holds, then rest.
-fn drain(ring: &Ring) -> ! {
+fn drain(al: Alloc<'_>, ring: &Ring) -> ! {
     {
         let _g = lock();
         abandon(ring);
@@ -2276,7 +2311,7 @@ fn drain(ring: &Ring) -> ! {
                 continue;
             }
             match step(ud, res) {
-                Step::Final(v) => ring_final(ud, v),
+                Step::Final(v) => ring_final(al, ud, v),
                 Step::Again => {
                     let _g = lock();
                     INFLIGHT.fetch_sub(1, Relaxed);

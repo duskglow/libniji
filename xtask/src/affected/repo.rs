@@ -131,8 +131,10 @@ pub struct Repo {
     pub(super) entry_diff: Option<String>,
     /// AFFECTED-LAYOUT-ROWS: the current text of each [`ENTRY_TABLES`] file present in the tree.
     pub(super) entry_texts: BTreeMap<String, String>,
-    /// XTASK-AFFECTED-LAYOUT: what `libc.a` links (`image_of`, from the manifests and crate roots).
+    /// XTASK-AFFECTED-LAYOUT: what `libc.a` links ([`product_image`] of [`IMAGE_MANIFEST`]).
     pub(super) image: Image,
+    /// What `ld.so` links ([`product_image`] of [`LDSO_MANIFEST`]): every dynamic program's first system calls.
+    pub(super) loader: Image,
 }
 
 /// The symbols an assembly source of csys defines: the `.globl`/`.global`/`.weak` names and every
@@ -646,17 +648,18 @@ pub(super) fn test_only_modules(nodes: &[Node]) -> BTreeSet<(String, String)> {
     out
 }
 
-/// XTASK-AFFECTED-LAYOUT: what `libc.a` links.
+/// XTASK-AFFECTED-LAYOUT: what a product links: `libc.a` ([`Repo::image`]) or `ld.so` ([`Repo::loader`]).
 #[derive(Default)]
 pub(super) struct Image {
-    /// The directories of the crates linked into `libc.a`: the normal dependencies of [`IMAGE_MANIFEST`], transitively
+    /// The product crate's own directory with a trailing `/` (the manifest's): outside the workspace, so no
+    /// [`Crate`] holds it.
+    pub(super) own: String,
+    /// The directories of the crates the product links: the normal dependencies of its manifest, transitively
     /// (dev and build dependencies never reach the archive).
     pub(super) dirs: BTreeSet<String>,
-    /// `(crate, module)` that a crate root declares only under `#[cfg(feature = "X")]` for a feature the libc
-    /// product does not enable (boundary's `ld` modules: the interpreter's start, built into `ld.so` only).
+    /// `(crate, module)` that a crate root declares only under `#[cfg(feature = "X")]` for a feature the product
+    /// does not enable (for `libc.a` boundary's `ld` and `arch`; for `ld.so` its `runtime`, `ldconfig`, `localedef`).
     pub(super) off: BTreeSet<(String, String)>,
-    /// AFFECTED-SELECTION-FOLLOWUPS: the modules of `off` that the ld.so product ([`LDSO_MANIFEST`]) compiles.
-    pub(super) ldso: BTreeSet<(String, String)>,
 }
 
 /// The normal dependencies of a manifest (`[dependencies]`, `[target.*.dependencies]`; not dev or build) and the
@@ -763,11 +766,14 @@ pub(super) fn feature_gated_modules(root_text: &str) -> Vec<(String, String)> {
     out
 }
 
-/// XTASK-AFFECTED-LAYOUT: the crates `libc.a` links and their modules left out by feature (`Image`).
-pub(super) fn image_of(root: &Path, crates: &[Crate], nodes: &[Node]) -> Image {
-    let mut img = Image::default();
+/// The crates the product built from `manifest` links and their modules left out by feature: the same reading for
+/// `libc.a` ([`IMAGE_MANIFEST`]) and `ld.so` ([`LDSO_MANIFEST`]). An edge whose features cannot be read leaves
+/// nothing out.
+pub(super) fn product_image(root: &Path, manifest: &str, crates: &[Crate], nodes: &[Node]) -> Image {
+    let own = manifest.rsplit_once('/').map_or("", |(d, _)| d);
+    let mut img = Image { own: format!("{own}/"), ..Image::default() };
     let mut feats: BTreeMap<String, Option<BTreeSet<String>>> = BTreeMap::new();
-    let mut stack: Vec<(String, Option<BTreeSet<String>>)> = link_deps(&read(&root.join(IMAGE_MANIFEST))).into_iter().collect();
+    let mut stack: Vec<(String, Option<BTreeSet<String>>)> = link_deps(&read(&root.join(manifest))).into_iter().collect();
     while let Some((name, f)) = stack.pop() {
         let Some(c) = crates.iter().find(|c| c.name == name) else { continue };
         let slot = feats.entry(name.clone()).or_insert_with(|| Some(BTreeSet::new()));
@@ -786,20 +792,6 @@ pub(super) fn image_of(root: &Path, crates: &[Crate], nodes: &[Node]) -> Image {
             img.off.extend(feature_gated_modules(&n.text).into_iter().filter(|(x, _)| !on.contains(x)).map(|(_, m)| (c.name.clone(), m)));
         }
     }
-    // AFFECTED-SELECTION-FOLLOWUPS: of those, the modules the ld.so product compiles (gated on a feature its edge
-    // enables): boundary's `ld` and `arch`. An edge whose features cannot be read counts every module it leaves out.
-    for (name, f) in link_deps(&read(&root.join(LDSO_MANIFEST))) {
-        let Some(c) = crates.iter().find(|c| c.name == name) else { continue };
-        let on = f.map(|f| features_on(&read(&root.join(&c.dir).join("Cargo.toml")), &f));
-        for n in nodes.iter().filter(|n| n.root && n.krate == c.name) {
-            for (gates, m) in module_gates(&n.text) {
-                let key = (c.name.clone(), m);
-                if img.off.contains(&key) && on.as_ref().is_none_or(|on| !on.is_disjoint(&gates)) {
-                    img.ldso.insert(key);
-                }
-            }
-        }
-    }
     img
 }
 
@@ -807,9 +799,9 @@ pub(super) fn image_of(root: &Path, crates: &[Crate], nodes: &[Node]) -> Image {
 pub(super) const LDSO_MANIFEST: &str = "crates/ld-so/Cargo.toml";
 
 /// AFFECTED-SELECTION-FOLLOWUPS: the crate whose products tests run the built `ld.so` (from the products directory). A
-/// module only the ld.so product compiles ([`Image::ldso`]) is reached by none of them through names or dependencies
-/// (niji-ld is a dependency of boundary, not a dependent), so its change selects them all: every program they run
-/// starts through it.
+/// file only the ld.so product is built from ([`Repo::loader_only`]) is reached by none of them through names or
+/// dependencies (niji-ld is a dependency of boundary, not a dependent), so its change selects them all: every program
+/// they run starts through it.
 pub(super) const LDSO_TEST_CRATE: &str = "niji-ld";
 
 /// XTASK-AFFECTED-LOADER: the features `affected --run` adds to every crate's test build (its second pass).
@@ -963,10 +955,28 @@ impl Repo {
     /// under a feature the product does not enable), a C or assembly source or header of csys (boundary's build
     /// script compiles it), the libc product crate itself (its hot-text list included) and the image tools.
     pub(super) fn reaches_image(&self, f: &str) -> bool {
-        if f.starts_with("csys/src/") || f.starts_with("csys/include/") || f.starts_with("crates/libc-so/") || IMAGE_TOOLS.iter().any(|t| in_xtask_file(t, f)) {
+        f.starts_with("csys/src/") || f.starts_with("csys/include/") || IMAGE_TOOLS.iter().any(|t| in_xtask_file(t, f)) || self.links(&self.image, f)
+    }
+
+    /// Can a change to `f` change what `ld.so` links, by the rule [`Repo::reaches_image`] applies to `libc.a`: a
+    /// source, data file or build script of a crate the ld.so product links (not a module compiled only for tests
+    /// or only under a feature the product does not enable: boundary's `ld` and `arch` are in) and the product crate.
+    pub(super) fn reaches_loader(&self, f: &str) -> bool {
+        self.links(&self.loader, f)
+    }
+
+    /// Does a change to `f` reach `ld.so` and not `libc.a` (boundary's `ld` and `arch`, the ld.so product crate)?
+    pub(super) fn loader_only(&self, f: &str) -> bool {
+        !self.reaches_image(f) && self.reaches_loader(f)
+    }
+
+    /// Is `f` part of what `img` is built from: its product crate, or a manifest, build script or linked source
+    /// module of a crate it links?
+    fn links(&self, img: &Image, f: &str) -> bool {
+        if f.starts_with(&img.own) {
             return true;
         }
-        let Some(c) = self.crate_of(f).filter(|c| self.image.dirs.contains(&c.dir)) else { return false };
+        let Some(c) = self.crate_of(f).filter(|c| img.dirs.contains(&c.dir)) else { return false };
         let inner = &f[c.dir.len() + 1..];
         if inner == "build.rs" || inner == "Cargo.toml" {
             return true;
@@ -974,7 +984,7 @@ impl Repo {
         let Some(src) = inner.strip_prefix("src/") else { return false };
         let top = src.split('/').next().unwrap_or(src);
         let key = (c.name.clone(), top.split('.').next().unwrap_or(top).to_string());
-        !self.test_only.contains(&key) && !self.image.off.contains(&key)
+        !self.test_only.contains(&key) && !img.off.contains(&key)
     }
 
     /// Is `krate::module` declared only under a test cfg?
@@ -1251,7 +1261,8 @@ impl Repo {
         }
         let hubs = (0..nodes.len()).filter(|&y| names_of[y] * 6 >= nodes.len()).collect();
         let test_only = test_only_modules(&nodes);
-        let image = image_of(root, &crates, &nodes);
+        let image = product_image(root, IMAGE_MANIFEST, &crates, &nodes);
+        let loader = product_image(root, LDSO_MANIFEST, &crates, &nodes);
         let closure = build_closures(root, &crates, &nodes);
         let mut xs = Vec::new();
         files_under(&root.join("xtask/src"), &["rs"], &mut xs);
@@ -1276,7 +1287,7 @@ impl Repo {
         }
         examples.sort();
         let abi_sections = read(&root.join("spec/symbols.tsv")).lines().skip(1).filter_map(|l| { let mut c = l.split('\t'); Some((c.next()?.to_string(), c.next()?.parse().ok()?)) }).collect();
-        Repo { crates, support_texts, support_rust, closure, nodes, targets, conf, hubs, test_only, image,csys, entries, entry_hubs, csys_refs, abi_sections, hdr_diff: fs::read_to_string(root.join(".changed.hdr")).ok(), fits: fit_files(root), xtask_texts, examples, xtask_diff: fs::read_to_string(root.join(".changed.xtask")).ok(), entry_diff: fs::read_to_string(root.join(".changed.abi")).ok(), entry_texts: ENTRY_TABLES.iter().filter_map(|f| fs::read_to_string(root.join(f)).ok().map(|t| (f.to_string(), t))).collect() }
+        Repo { crates, support_texts, support_rust, closure, nodes, targets, conf, hubs, test_only, image, loader, csys, entries, entry_hubs, csys_refs, abi_sections, hdr_diff: fs::read_to_string(root.join(".changed.hdr")).ok(), fits: fit_files(root), xtask_texts, examples, xtask_diff: fs::read_to_string(root.join(".changed.xtask")).ok(), entry_diff: fs::read_to_string(root.join(".changed.abi")).ok(), entry_texts: ENTRY_TABLES.iter().filter_map(|f| fs::read_to_string(root.join(f)).ok().map(|t| (f.to_string(), t))).collect() }
     }
 
     /// The module of the graph a source path belongs to, `(crate, module)`, as `classify_path` names it.

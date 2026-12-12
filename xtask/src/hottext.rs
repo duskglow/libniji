@@ -29,7 +29,7 @@ use crate::so::OWN_PREFIX;
 pub const PRE_GROUP_ARCHIVE: &str = "hot-text.pre-group.a";
 
 /// A function or section name -> its build-stable key (keep in step with tools/hottext/keys.py):
-/// no `__niji_libc_` prefix, no ThinLTO `.llvm.<n>` suffix, no v0 crate disambiguators
+/// no split-archive alias prefix (`__niji_split.`, D-X.242), no `__niji_libc_` prefix, no ThinLTO `.llvm.<n>` suffix, no v0 crate disambiguators
 /// (`Cs<base62>_` -> `C`), no legacy hash (`17h<16 hex>E` -> `E`).
 /// HOTTEXT-FAULT-ENV: v0 back-references (`B<base62>_`) are byte offsets into the mangled name,
 /// so they move when a crate disambiguator changes length (the disambiguators of the workspace
@@ -38,6 +38,7 @@ pub const PRE_GROUP_ARCHIVE: &str = "hot-text.pre-group.a";
 /// therefore the name re-written with every back-reference expanded in place ([`canon_v0`]);
 /// a name that does not parse keeps the plain disambiguator strip.
 pub fn key(name: &str) -> String {
+    let name = name.strip_prefix(crate::arsplit::PROXY_PREFIX).unwrap_or(name);
     let name = name.strip_prefix(OWN_PREFIX).unwrap_or(name);
     let mut s = strip_llvm(name);
     if s.starts_with("_R") {
@@ -654,9 +655,10 @@ fn is_startup_names(section: &str) -> bool {
 /// trace of this archive's own build (`target/product/<profile>/hot-text.list`; no list is committed), so
 /// every key is one this build ran, and the grouped sections are then placed in window bins
 /// (LAYOUT-WINDOW-BINS, D-X.103: [`plan_bins`]); [`Layout::Ungrouped`]: `list` is not read and nothing is
-/// grouped (the start-up names section is still placed).
-pub fn group(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout) -> Result<(usize, usize), String> {
-    group_as(ar, archive, list, work, layout, Image::Libc)
+/// grouped (the start-up names section is still placed). `take`: what a program links of the image, which orders
+/// the bins' members ([`crate::bins::Take`]).
+pub fn group(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, take: crate::bins::Take) -> Result<(usize, usize), String> {
+    group_as(ar, archive, list, work, layout, Image::Libc, take)
 }
 
 /// The image [`group_as`] lays out: libc (its list, window bins and start-up names section) or the
@@ -675,10 +677,10 @@ pub enum Image {
 /// page-aligned base, not a window-aligned one, so a 64 KiB bin start inside its image is not a window start.
 /// Returns (grouped sections, keys in the list).
 pub fn group_ldso(ar: &str, archive: &Path, list: &Path, work: &Path) -> Result<(usize, usize), String> {
-    group_as(ar, archive, list, work, Layout::Traced, Image::Ldso)
+    group_as(ar, archive, list, work, Layout::Traced, Image::Ldso, crate::bins::Take::All)
 }
 
-fn group_as(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, image: Image) -> Result<(usize, usize), String> {
+fn group_as(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, image: Image, take: crate::bins::Take) -> Result<(usize, usize), String> {
     let text = match layout {
         Layout::Ungrouped => String::new(),
         _ => fs::read_to_string(list).map_err(|e| format!("{}: {e}", list.display()))?,
@@ -722,7 +724,7 @@ fn group_as(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, 
     // clusters' power-of-two heads (D-X.63) and the first-window keys: every bin after a gap starts on
     // a 64 KiB boundary, so a mode's text windows are those of the bins it touches.
     if layout == Layout::Traced && image == Image::Libc {
-        for (i, name, align) in plan_bins(list, &secs)? {
+        for (i, name, align) in plan_bins(list, &secs, take)? {
             secs[i].want = name;
             secs[i].set_align = align;
         }
@@ -852,7 +854,7 @@ pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
 /// sections of the members every program links: those holding a section the start-up mode runs.
 /// Slice 2: returns the plan's (index into `secs`, name, alignment or 0) of every member and filler
 /// ([`crate::bins::section`], [`crate::bins::Plan::placements`]).
-fn plan_bins(list: &Path, secs: &[Sec]) -> Result<Vec<(usize, String, u64)>, String> {
+fn plan_bins(list: &Path, secs: &[Sec], take: crate::bins::Take) -> Result<Vec<(usize, String, u64)>, String> {
     use crate::bins::{Cold, Item};
     let path = list.with_file_name(crate::bins::SIGNATURES);
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -884,7 +886,7 @@ fn plan_bins(list: &Path, secs: &[Sec]) -> Result<Vec<(usize, String, u64)>, Str
         ));
     }
     let pool: Vec<Cold> = cold.iter().map(|&i| Cold { name: secs[i].want.clone(), bytes: secs[i].size, align: secs[i].align }).collect();
-    let plan = crate::bins::plan(&items, &pool);
+    let plan = crate::bins::plan(&items, &pool, take);
     if plan.bins.len() > crate::bins::MAX_BINS {
         return Err(format!("window bins: {} bins, more than a section name can number ({})", plan.bins.len(), crate::bins::MAX_BINS));
     }
@@ -1005,6 +1007,11 @@ pub fn static_check(root: &Path) -> Result<(), String> {
     if errs.is_empty() { Ok(()) } else { Err(errs.join("\n")) }
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("hottext", static_check),
+];
+
 #[cfg(test)]
 mod tests {
     use super::{ar_members, before_group, check_renames, elf_sections, function_of, Shdr, position_of, is_startup_names, key, ldso_lists, parse_list, positions, rename_for, retired_lists, section_for, so_lists, RETIRED};
@@ -1053,6 +1060,24 @@ mod tests {
         assert_eq!(key("_RNvNtNtCsevLNFiNqfJP_4core5slice6memchr14memchr_aligned.llvm.1234567"), "_RNvNtNtC4core5slice6memchr14memchr_aligned");
         assert_eq!(key("_ZN4core3fmt5write17h0123456789abcdefE"), "_ZN4core3fmt5writeE");
         assert_eq!(key("_RNvC5plain3fun"), "_RNvC5plain3fun");
+        assert_eq!(key("__niji_split.__niji_libc_setlocale"), "setlocale");
+        // D-X.242 (no spec clause: build tooling): keys.py keys the split archive's aliases as this does, and its
+        // `stable` (startup_data.py's filter) refuses a compiler-numbered constant, its split alias and a proxy
+        // named by section index, which have no build-stable name, and keeps a named object's alias.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let names = ["__niji_split.environ", "environ", "anon.0a1b.3", "__niji_split.anon.0a1b.3", "__niji_split..Lanon.2", "__niji_split.15023.0", ".LCPI3_0"];
+        let o = std::process::Command::new("python3")
+            .arg("-I")
+            .arg("-c")
+            .arg("import sys; sys.path.insert(0, sys.argv[1]); import keys\nfor n in sys.argv[2:]: print(keys.key(n), keys.stable(n))")
+            .arg(root.join("tools/hottext"))
+            .args(["__niji_split.__niji_libc_setlocale"].iter().chain(&names))
+            .output()
+            .expect("python3 runs tools/hottext/keys.py");
+        assert!(o.status.success(), "keys.py: {}", String::from_utf8_lossy(&o.stderr));
+        let got = String::from_utf8(o.stdout).unwrap();
+        let want = "setlocale True\nenviron True\nenviron True\nanon.0a1b.3 False\nanon.0a1b.3 False\n.Lanon.2 False\n15023.0 False\n.LCPI3_0 False\n";
+        assert_eq!(got, want, "keys.py key and stable");
     }
 
     #[test]

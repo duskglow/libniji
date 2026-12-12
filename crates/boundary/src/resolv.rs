@@ -411,7 +411,7 @@ pub fn is_our_server(sa: Option<&niji_abi::layout::struct_sockaddr_in>) -> i32 {
 /// A name function's byte count, or -1 with `errno` `EMSGSIZE`: every failure of `dn_expand`,
 /// `dn_skipname`, `ns_name_unpack` and `ns_name_uncompress` (a malformed or truncated name, a
 /// pointer out of the message, a name too long for the output) sets it, as the reference does
-/// (settled by tests/ns_parse_products.rs).
+/// (settled by crates/products/tests/runtime/ns_parse_products.rs).
 fn count_or_emsgsize(r: Option<usize>) -> i32 {
     match r.and_then(|n| i32::try_from(n).ok()) {
         Some(n) => n,
@@ -731,7 +731,7 @@ pub fn skiprr(ptr: usize, eom: usize, section: i32, count: i32) -> i32 {
 /// `ns_parserr(handle, section, rrnum, rr)`: 0, or -1 (`ENODEV` out of range, `EMSGSIZE`).
 /// `rrnum` -1 names the record after the one this handle last parsed in `section`, or the
 /// section's first record when the handle last parsed another section or none (settled by a
-/// black-box probe of the reference; tests/ns_parse_products.rs covers it); any other negative
+/// black-box probe of the reference; crates/products/tests/runtime/ns_parse_products.rs covers it); any other negative
 /// `rrnum` is `ENODEV`. A failed call leaves the handle as it was.
 pub fn parserr(h: Option<&mut ns_msg>, section: i32, rrnum: i32, rr: Option<&mut ns_rr>) -> i32 {
     let (Some(h), Some(rr)) = (h, rr) else { return -1 };

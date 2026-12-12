@@ -1,0 +1,12 @@
+id = "D-7.26"
+section = "s07"
+spec = "§7.10"
+ann = "—"
+status = "active"
+amends = ["D-7.10"]
+story = "LANGINFO-TYPED-KEY"
+date = "2026-12-11"
+tests = ["crates/core/src/locale/key.rs::nl_item_bits", "crates/core/src/locale/mod.rs::time_keys_read_their_items"]
+body = '''
+**Outside the locale module a locale item is read only through a typed key** (`locale::key::Key`): the named items there, or the `nl_item` a C interface was given (`Key::nl_item`). Only the locale module turns a key into a category and an index. `Locale::item`, `Locale::string` and `Locale::item_parsed`, a category file's `item`/`word`/`string`, and the item table's reads are private to the module; `Locale::table` hands out an `ItemTable` that can only be compared or given back to a view; `LocaleView::entry` and `Answers::get` take a key. No other crate has a reader by item number either: `niji-locale`'s tests read compiled files through a support module under its `tests/`, not library code. The `compile_fail` examples in `locale/key.rs` and in `niji-locale`'s crate documentation (the position of a dependent such as `niji-boundary`) show these reads do not compile. One numbered entry remains: `Key::nl_item` takes any `i32`, because `nl_langinfo` and `nl_langinfo_l` must accept the number they are given. A key made that way is read only through `Locale::langinfo` / `langinfo_string`, and `cargo xtask static`'s `memo-sites` check allows those calls outside the locale module only in the files it lists. The facts a hot path needs stay fields of the record (`locale/facts.rs`). `nl_langinfo` and `nl_langinfo_l` behave as before. The `LC_TIME` items strftime and strptime read are `TimeKey`s: their category is the type, so `Locale::langinfo_in` / `langinfo_string_in` read them with no category check, and another category's key does not compile there.
+'''

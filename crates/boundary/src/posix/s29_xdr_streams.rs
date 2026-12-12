@@ -210,7 +210,7 @@ crate::internal_entry! {
 /// the buffers cannot be had the stream is left as it was.
 pub extern "C" fn niji_compat_xdrrec_create(x: *mut Xdr, sendsize: c_uint, recvsize: c_uint, handle: *mut c_char, readit: RecIo, writeit: RecIo) {
     let Some(stream) = RecStream::new(sendsize, recvsize) else { return };
-    let p = heap::malloc_entry(core::mem::size_of::<RecState>()).cast::<RecState>();
+    let p = heap::malloc_entry(heap::grant(), core::mem::size_of::<RecState>()).cast::<RecState>();
     if p.is_null() {
         return;
     }

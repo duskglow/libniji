@@ -18,12 +18,12 @@ tail	strcasecmp_diff0	0	-
 tail	strcasestr	351	__strcasestr,strcasestr
 tail	strcmp_diff0	0	-
 tail	strcoll_C_diff0	0	-
-tail	strcspn	318	strcspn
+tail	strcspn	2	strcspn
 tail	strncat_3	1	strncat
-tail	strpbrk	318	strpbrk
-tail	strptime	2	strptime,strptime_l
+tail	strpbrk	2	strpbrk
+tail	strptime	3	strptime,strptime_l
 tail	strsep	318	strsep
-tail	strspn	318	strspn
+tail	strspn	2	strspn
 tail	strstr	0	-
 tail	strtod	130	-
 tail	strtof	127	-
@@ -33,7 +33,7 @@ tail	strtol	1	-
 tail	strtoul	326	__strtoul_internal,__strtoul_l,strtoul,strtoul_l
 tail	strtoul_hex	326	-
 tail	strtoull	326	__strtoull_internal,__strtoull_l,strtoull,strtoull_l
-tail	strverscmp_diff0	636	__strverscmp,strverscmp
+tail	strverscmp_diff0	2	__strverscmp,strverscmp
 tail	wcschr	0	wcschr
 tail	wcscmp_diff0	0	wcscmp
 tail	wcscoll_C_diff0	0	__wcscoll_l,wcscoll,wcscoll_l
@@ -95,19 +95,11 @@ norow	__res_hostalias	SEED: no tail row yet (in place before measure-sites)
 norow	__res_nameinquery	SEED: no tail row yet (in place before measure-sites)
 norow	__setmntent	SEED: no tail row yet (in place before measure-sites)
 norow	__strcat_chk	SEED: no tail row yet (in place before measure-sites)
-norow	__strcspn_c1	SEED: no tail row yet (in place before measure-sites)
-norow	__strcspn_c2	SEED: no tail row yet (in place before measure-sites)
-norow	__strcspn_c3	SEED: no tail row yet (in place before measure-sites)
 norow	__strdup	SEED: no tail row yet (in place before measure-sites)
 norow	__strftime_l	SEED: no tail row yet (in place before measure-sites)
 norow	__strlcat_chk	SEED: no tail row yet (in place before measure-sites)
 norow	__strlcpy_chk	SEED: no tail row yet (in place before measure-sites)
 norow	__strncat_chk	SEED: no tail row yet (in place before measure-sites)
-norow	__strpbrk_c2	SEED: no tail row yet (in place before measure-sites)
-norow	__strpbrk_c3	SEED: no tail row yet (in place before measure-sites)
-norow	__strspn_c1	SEED: no tail row yet (in place before measure-sites)
-norow	__strspn_c2	SEED: no tail row yet (in place before measure-sites)
-norow	__strspn_c3	SEED: no tail row yet (in place before measure-sites)
 norow	__strxfrm_l	SEED: no tail row yet (in place before measure-sites)
 norow	__sym_ston	SEED: no tail row yet (in place before measure-sites)
 norow	__vasprintf_chk	SEED: no tail row yet (in place before measure-sites)

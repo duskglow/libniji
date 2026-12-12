@@ -17,6 +17,7 @@
 //! and `stub` rows of `spec/abi/compat-plan.tsv`) gives it the non-default version, so a program linked anew
 //! never binds it and `libc.a` does not hold it (R15-1, R15-2). Tests call the Rust functions.
 
+use niji_rt::cap::Alloc;
 use core::ffi::CStr;
 use core::ptr;
 
@@ -50,7 +51,7 @@ pub struct Xdr {
 /// `struct xdr_ops` (the historical layout: ten entries, the two `int32` ones last).
 #[repr(C)]
 #[derive(Debug)]
-#[allow(missing_docs)]
+#[allow(missing_docs, reason = "the members of the C structure, named by the RPC interface")]
 pub struct XdrOps {
     pub x_getlong: Option<extern "C" fn(*mut Xdr, *mut c_long) -> c_int>,
     pub x_putlong: Option<extern "C" fn(*mut Xdr, *const c_long) -> c_int>,
@@ -196,7 +197,7 @@ fn unsafe_handy(x: *const Xdr) -> c_uint {
     unsafe { (*x).x_handy }
 }
 
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
+#[allow(clippy::not_unsafe_ptr_arg_deref, reason = "a C callback: its pointer arguments are the C caller's contract")]
 extern "C" fn mem_inline(x: *mut Xdr, len: c_uint) -> *mut i32 {
     mem_take(x, len).map_or(ptr::null_mut(), |at| at.cast())
 }
@@ -400,7 +401,7 @@ pub extern "C" fn niji_compat_xdr_bytes(x: *mut Xdr, cpp: *mut *mut c_char, size
     match o {
         XDR_DECODE if n == 0 => 1,
         XDR_DECODE => {
-            let Some(sp) = target(cpp, sp, n) else { return 0 };
+            let Some(sp) = target(crate::heap::grant(), cpp, sp, n) else { return 0 };
             niji_compat_xdr_opaque(x, sp, n)
         }
         XDR_ENCODE => niji_compat_xdr_opaque(x, sp, n),
@@ -412,11 +413,11 @@ pub extern "C" fn niji_compat_xdr_bytes(x: *mut Xdr, cpp: *mut *mut c_char, size
 /// The decode target: the caller's buffer, or `n` new bytes stored in `*cpp`.
 // UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
 #[allow(unsafe_code)]
-fn target(cpp: *mut *mut c_char, sp: *mut c_char, n: c_uint) -> Option<*mut c_char> {
+fn target(al: Alloc<'_>, cpp: *mut *mut c_char, sp: *mut c_char, n: c_uint) -> Option<*mut c_char> {
     if !sp.is_null() {
         return Some(sp);
     }
-    let fresh = heap::malloc_entry(rules::count(n)).cast::<c_char>();
+    let fresh = heap::malloc_entry(al, rules::count(n)).cast::<c_char>();
     if fresh.is_null() {
         return None;
     }
@@ -463,7 +464,7 @@ pub extern "C" fn niji_compat_xdr_string(x: *mut Xdr, cpp: *mut *mut c_char, max
     let Some(room) = rules::string_room(size, maxsize) else { return 0 };
     match o {
         XDR_DECODE => {
-            let Some(sp) = target(cpp, sp, room) else { return 0 };
+            let Some(sp) = target(crate::heap::grant(), cpp, sp, room) else { return 0 };
             // UNSAFE(slice) SAFETY: the target holds room = size + 1 bytes, so byte `size` is in it.
             let end = unsafe { sp.add(rules::count(size)) };
             // UNSAFE(slice) SAFETY: end is the target's last byte (above).
