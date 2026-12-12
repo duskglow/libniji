@@ -25,10 +25,24 @@ static char *(*volatile scpy_fn)(char *, const char *) = strcpy;
 
 static void at_exit_hook(void) {}
 
-/* "forkmt"'s other thread: blocks until the pipe's write end closes. */
-static void *park(void *fd) {
+/* "forkmt"'s other thread: blocks in read until the pipe's write end closes. */
+struct park_arg {
+    long fd;
+    int parked; /* set by the thread just before it blocks; main waits for it before forking */
+};
+
+/* The store of `parked` is the thread's last write to memory before its read system call blocks (a raw
+ * `syscall` right after it: no call, so no stack write between them). Once main has seen it, no fork main
+ * makes catches this thread writing a page (a copy-on-write fault in the parent's count). */
+static void *park(void *argp) {
+    struct park_arg *a = argp;
     char c;
-    return (void *)(intptr_t)read((int)(intptr_t)fd, &c, 1);
+    long ret = 0; /* read(2): x86-64 system call 0 */
+    __asm__ volatile("movl $1, %[parked]\n\tsyscall"
+                     : "+a"(ret), [parked] "=m"(a->parked)
+                     : "D"(a->fd), "S"(&c), "d"(1L)
+                     : "rcx", "r11", "memory");
+    return (void *)ret;
 }
 
 static long minflt(void) {
@@ -166,8 +180,18 @@ int main(int argc, char **argv, char **envp) {
          * ("forkmt-parent"). */
         int fds[2];
         pthread_t t;
-        if (pipe(fds) != 0 || pthread_create(&t, NULL, park, (void *)(intptr_t)fds[0]) != 0)
+        struct park_arg arg = {0, 0};
+        if (pipe(fds) != 0)
             return 4;
+        arg.fd = fds[0];
+        if (pthread_create(&t, NULL, park, &arg) != 0)
+            return 4;
+        /* Fork only once the thread has parked; one still starting adds its own
+         * copy-on-write faults to the count. An iteration budget, not a blocking wait: the hot-text tracer
+         * (tools/hottext/trace_gdb.py, scheduler-locking) never runs a created thread, so under it the budget
+         * runs out, and the traced path gains no function (an inline loop, no call). */
+        for (unsigned long spin = 0; spin < (1UL << 28) && !__atomic_load_n(&arg.parked, __ATOMIC_ACQUIRE); spin++)
+            ;
         long child = -1, parent = -1;
         for (int i = 0; i < 2; i++) {
             long f0 = minflt();
