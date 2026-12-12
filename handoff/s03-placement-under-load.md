@@ -1,30 +1,36 @@
-# S03-PLACEMENT-UNDER-LOAD
+# S03-PLACEMENT-UNDER-LOAD (legs 1 and 2)
 
-Branch `task/s03-placement-under-load` (from next 458f0910e). Head: see `handoff/reports/S03-PLACEMENT-UNDER-LOAD.json`.
+Branch `task/s03-placement-under-load-2` (leg 1: `task/s03-placement-under-load`, from next 458f0910e). Head: see
+`handoff/reports/S03-PLACEMENT-UNDER-LOAD-2.json`.
 
 ## Cause
 TRUST-REPORT gate2 (shiki, exports interposed) failed at s03_memory_symbols.rs:1103 inside the probe child:
 `map_room: the pinned gap is whole again`, left `Err(ENOMEM)`. Line 85 is only `isolated`'s parent assert.
 `map_room` had returned a correct aligned range; afterwards VmSize was above the figure the `RLIMIT_AS` was set
-from. strace of the probe child on mei: libtest's main thread does `clone3` (the test thread) and then its own
-`mmap(69632, MAP_NORESERVE|MAP_STACK)`, kept until exit. Preempted between the two on a loaded host, that 68 KiB
-lands after the test's `vm_size()`, and the final gap mmap is over the limit. The code under test
-(`map_aligned_exactly`, `map_room`) leaves nothing mapped (read; plant `blockers-left` caught).
+from. strace of the probe child: libtest's main thread does `clone3` (the test thread) and then a
+`mmap(69632, MAP_NORESERVE|MAP_STACK)`, kept until exit: libniji's descriptor and key area for a thread it did not
+create (`adopt_into`, D-22.10). Preempted between the two on a loaded host, that 68 KiB lands after the test's
+`vm_size()`, and the final gap mmap is over the limit. The code under test leaves nothing mapped (plant
+`blockers-left` caught).
 
 ## Fix (systemic)
-`search_nomem.rs` already had the same wait (`others_settled`, local). It moved to `niji_boundary::selftest::others_settled`
-(test-only feature). `isolated()` in boundary `s03_memory_symbols.rs` calls it in the child before every body. No
-assertion loosened, no retry; the wait is a condition (`/proc/self/task/*/syscall` = futex) with a poll-count hang guard.
+`niji_boundary::selftest::others_settled` (test-only feature): waits until every other thread sleeps in `futex`,
+with a poll-count hang guard. Both `isolated()` helpers call it in the child before every body:
+boundary `s03_memory_symbols.rs` (leg 1) and core `s03_memory_clauses.rs` (leg 2; core's tests already depend on
+niji-boundary with `selftest`, so no shared test-support home is needed). No assertion loosened, no retry added.
 
-## Numbers (mei, 4 CPUs pinned, 12 workers + 12 busy loops, NIJI_TEST_MALLOC_PERTURB=165, exports build)
-Before: 0/400 (unpinned), 0/240 (pinned), 0/240 (pinned, poison). It did not reproduce locally; the mechanism is shown by
-strace, not by a failure rate. After: 0/240 (pinned, poison). Gate failure rate seen: 1 retained (shiki 12-12).
+## Numbers
+Leg 1 (mei, 4 CPUs pinned, 12 workers + 12 busy loops): before 0/880, after 0/240; the mechanism is shown by
+strace, not by a failure rate. Leg 2: see the report (`--repeat` of both targets, native and interposed passes,
+12 burners inside the job's slot on a host already loaded).
 
 ## Open
-- INFORMATIONAL: `crates/core/tests/s03_memory_clauses.rs` has its own `isolated` with the same exposure; core cannot
-  use `niji_boundary::selftest`. A shared test-support home for core and boundary would be the next step.
-- A plant that makes `others_settled` return true at once is not deterministically catchable (a race); not planted.
+- Note, out of scope: core's `s3_2_c_2` (reruns its sequence up to 100 times) and `s3_2_c_3` (brackets
+  `mallinfo` with up to 1000 tries) were written around harness threads allocating mid-body. With the settle wait
+  that cause is gone in the probe child; simplifying them is a separate, optional change with its own load check.
+- Removing the `others_settled` call is not deterministically catchable (a race); the `settle-never` plants
+  show each helper is wired to it.
 
 ## Do not redo
-The load reproduction (880 runs before, 240 after); the strace (`strace -f -e trace=mmap,munmap,clone3` on the child
-run with `NIJI_S03_PROBE=<test>`).
+The load reproductions and the strace (`strace -f -e trace=mmap,munmap,clone3` on the child run with
+`NIJI_S03_PROBE=<test>`).
