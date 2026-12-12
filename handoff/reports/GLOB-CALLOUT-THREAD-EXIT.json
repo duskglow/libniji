@@ -1,0 +1,26 @@
+{
+  "task": "GLOB-CALLOUT-THREAD-EXIT",
+  "result": "pthread_exit and cancellation inside every glob call-out unwind through glob as in the reference (handlers run, join 5/-1, no descriptor left); D-22.23 FATAL no longer reached; D-22.39 fixes the record/buffer order of the exit without an unwinder",
+  "branch": "task/glob-callout-thread-exit",
+  "head": "7c5d4e6de",
+  "jobs": [
+    {"host": "mei", "label": "glob-callout-thread-exit-gate-3"},
+    {"host": "mei", "label": "glob-callout-thread-exit-plants-4"},
+    {"host": "mei", "label": "glob-callout-thread-exit-counts"},
+    {"host": "mei", "label": "glob-callout-thread-exit-baseline"}
+  ],
+  "rulings": [
+    {"item": "Heap blocks of glob's walk stay allocated when a call-out ends the thread (the reference leaves 3-9 blocks too; D-14.6 has the same gap for nftw)", "recommendation": "accept for now; a rewrite keeping every walk buffer in the guard's state is a separate story if wanted"}
+  ],
+  "informational": [
+    "Coverage gap: the glob guard's undo closes a stream only when errfunc runs after a getdents error, which no test can provoke; its plant (glob-undo-keeps-dir) cannot be caught and was dropped",
+    "D-22.39 is shared code (cancel::fallback): it also changes the handler order for nftw/ftw and qsort guards under a C cleanup buffer"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "pthread_exit/cancel inside glob call-outs (5 ALTDIRFUNC kinds + kernel errfunc) match the reference instead of aborting", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "correctness", "what": "exit without unwinder runs newer old-style records before an older C cleanup buffer (D-22.39)", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "cbench_patterns glob_1000_sorted (libniji static)", "before": 2826145.5, "after": 2793328.7, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "cbench_patterns glob_1000_nosort (libniji static)", "before": 2492392.9, "after": 2460559.1, "unit": "instr", "measured": true}
+  ]
+}
