@@ -203,6 +203,20 @@ pub(super) const XTASK_TOOL_USES: &[(&str, &str, &str)] = &[
     ("coverage", "fuzz", "the fuzz library's test set runs on the fuzz workspace's pinned nightly (`fuzz::nightly_cargo`), as the gate's fuzz-check does"),
 ];
 
+/// An xtask source off the product path (each table's unit test keeps it so): a tool module ([`XTASK_TOOLS`]) or a
+/// leaf step module ([`XTASK_TRAIN`]).
+fn xtask_leaf_class(path: &str) -> Option<Class> {
+    if !path.ends_with(".rs") {
+        None
+    } else if xtask_module(path).is_some_and(|m| XTASK_TOOLS.iter().any(|(t, _)| *t == m)) {
+        Some(Class::XtaskTool)
+    } else if xtask_row(path).is_some_and(|r| r.leaf) {
+        Some(Class::XtaskStep)
+    } else {
+        None
+    }
+}
+
 /// Is `path` the source `file` or, for an xtask file `xtask/src/<m>.rs`, a file of its module (`xtask/src/<m>/`)?
 /// The rules below name a module by its root file.
 pub(super) fn in_xtask_file(file: &str, path: &str) -> bool {
@@ -383,12 +397,8 @@ pub(super) fn classify(path: &str) -> Option<Class> {
     if path.starts_with("xtask/tests/") {
         return Some(Class::XtaskTestCode);
     }
-    // XTASK-AFFECTED-XTASK: a tool module off the product path (the table's unit test keeps it so).
-    if path.ends_with(".rs") && xtask_module(path).is_some_and(|m| XTASK_TOOLS.iter().any(|(t, _)| *t == m)) {
-        return Some(Class::XtaskTool);
-    }
-    if path.ends_with(".rs") && xtask_row(path).is_some_and(|r| r.leaf) {
-        return Some(Class::XtaskStep);
+    if let Some(c) = xtask_leaf_class(path) {
+        return Some(c);
     }
     if path.starts_with("xtask/") {
         return full("xtask (its commands are part of the gate)");
