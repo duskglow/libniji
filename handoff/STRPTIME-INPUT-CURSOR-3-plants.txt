@@ -4,3 +4,9 @@ short-unmarked | crates/core/src/time/parse.rs | lit:if b.is_none() && !self.end
 return-pointer-off-by-one | crates/boundary/src/timefmt.rs | lit:Ok(base.saturating_add(text.taken())) ==> Ok(base.saturating_add(text.taken() + 1)) | cargo test -p niji --test s23_time_clauses s23_7_c_2 | msg:past the date
 first-window-past-group | crates/boundary/src/strz.rs | lit:let limit = group_rest(self.p).checked_div(size_of::<T>()).unwrap_or(1).max(1); ==> let limit = usize::MAX; | cargo test -p niji-boundary --lib strz::tests::a_first_window | msg:first window
 zone-name-runs-past-space | crates/core/src/time/parse.rs | lit:b'Z' => Some(skip_while(&self.input, pos, |b| b != 0 && !is_space(b))), ==> b'Z' => Some(skip_while(&self.input, pos, |b| b != 0)), | cargo test -p niji --lib time::parse::tests::names_times_zones | msg:called .Option::unwrap\(\). on a .None. value
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# cursor-reads-past-match: CAUGHT, caught by niji time::parse::tests::a_parse_reads_about_the_bytes_it_uses
+# short-unmarked: CAUGHT, caught by niji time::parse::tests::a_parse_gives_the_whole_text_answer_however_its_source_learns
+# return-pointer-off-by-one: CAUGHT, caught by s23_time_clauses s23_7_c_2
+# first-window-past-group: CAUGHT, caught by niji_boundary strz::tests::a_first_window_ends_at_its_group_or_the_text_end
+# zone-name-runs-past-space: CAUGHT, caught by niji time::parse::tests::names_times_zones

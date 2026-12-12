@@ -1,6 +1,7 @@
 # STRPTIME-INPUT-CURSOR handoff
 
-Branch `task/strptime-input-cursor` (from next 6aa4a10f6). Role mei:~/w/s2. Head: see the report json.
+Branch `task/strptime-input-cursor-3` (STRPTIME-INPUT-CURSOR-3: origin/next d98d234e8 merged in). Role shiki:~/w/sh4.
+Head: see handoff/reports/STRPTIME-INPUT-CURSOR-3.json.
 
 ## What changed
 - `niji::time::parse::strptime(&mut impl Held<Unit = u8>, fmt, loc, env, opts) -> Option<Parsed>`; on a match the
@@ -44,10 +45,26 @@ Branch `task/strptime-input-cursor` (from next 6aa4a10f6). Role mei:~/w/s2. Head
 - Superseded: -counts/-counts2/-counts3 (older heads), -plants/-plants2 (older heads), -plants3 (test did not
   compile: Held not in scope), -gate and -gate2, -plants4, -counts4 (killed: clippy red on that head), -trace-* (profiling only), -base (baseline).
 
+## STRPTIME-INPUT-CURSOR-3: merge with next (shiki sh4; NIJI_FULL_PROFILE=1; instr/call)
+- Conflicts: parse.rs keeps next's out-of-line `day_name`/`month_name` and typed locale keys; `%`, `%n`, `%t` keep
+  `Input::at`. limits.tsv keeps next's rows (strpbrk 2); strptime tail limit 3 (measured below; next's row was 320).
+- Code-health ratchet notes on the merged head, fixed: `Input::short` -> `looked_past` (a tier name); `%Z`'s loop
+  moved into `skip_while`, shared with `skip_space` (conversion had grown 120 -> 124 lines). No behaviour change.
+- Against current next (baseline job, d98d234e8): strptime_iso 1261.6 -> 1264.2 (+2.6, +0.2%; next got cheaper
+  since 6aa4a10f6, so the earlier -12 is gone). Waste tail row: 1251 -> 1254 (slope 3.0; next ~+310).
+- Probe (work dir align.c: "2024-01-02" + T bytes, each offset of a 64-byte group, static libc.a):
+  branch T=0 1257; T=200 and T=4000 equal at every offset (no growth): +3 at offsets 0-31, +69 at 33-53, about 0
+  at 32 and 54-63. next: T=0 1254; T=200 +42..50, T=4000 +308..322. The +69 is the priming: a first window of
+  11-31 bytes holds the date but is under FIRST_LOOK (32), so one more group is learnt. cbench `strptime_tail200`
+  (a stack array) lands in that range on shiki's static build: 1333.3 there, 1267.2 dynamic.
+- So at 21 of 64 offsets a short tail (about 500 bytes or less) costs up to ~27 more than next; averaged over
+  offsets T=200 is about 19 cheaper than next and long tails far cheaper. RULING NEEDED in the report.
+
 ## Open / next
-1. Done: counts on the final head show strptime_iso 1265.4 (< 1277.5) and a tail slope of 3, a constant within the
-   check's slack; not profiled further. Nothing left in this story's code; it can land once the coordinator accepts
-   the counts job's strtod_digits red as pre-existing.
+1. Merged with next; gate, plants and counts green on this head (the waste job red only on strtod_digits,
+   ruling #11518). Open: the ruling on +2.6 strptime_iso and the +69 priming at offsets 33-53 (section above).
+   Next step if asked: make the priming cheaper or skip it when the first window already holds what the format
+   needs (profile the extra learn first; the retry costs a whole re-parse, so do not just drop the priming).
 - INFORMATIONAL: waste-counts is red on next itself: run row `strtod_digits` 63.07 per unit vs limit 51.1.
 
 ## Do not redo
