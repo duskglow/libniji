@@ -33,7 +33,21 @@ The pinned rustup toolchain (1.99.1) has 35 C objects, none a duplicate (`dups.p
    unchanged.
 3. One ELF symbol reader (`hottext::elf_symbols`), shared with `lowerable_sections`.
 
+## Results (code head dfe866736, keke)
+
+- layout-rustc-196-web196c: the .dsc of dfe866736 built with dpkg-buildpackage -b in the rustc-web 1.96 root, rc 0,
+  nine packages; libc/libm/libresolv each left 100 duplicate C objects out; libc.so.6's hot group holds its plan
+  (516 members, 171 traced functions inside).
+- layout-rustc-196-plants: 3 of 3 caught. layout-rustc-196-counts: hot_text_products green (45 passed); nothing
+  left out under the pinned toolchain, so its products are next's. rustup 1.95.0's rlib has no duplicates either
+  (the 1.95 root itself was not rerun).
+- layout-rustc-196-gate3: the direct-tier gate (gate2 was spoiled by my counts job relinking target/niji in the
+  same role; gate's first run found the too-strict check, fixed in dfe866736).
+
 ## Open questions / not done
+
+- The log line "libc.so.6's plan: each of its N functions is the definition the link takes" counts only plan
+  functions with a global or weak definition (local ones cannot be outranked); reword when next touched.
 
 - Partial duplicates (`compare*2.c.o`) are not localized: no traced or planned function uses them today; the
   pre-link check names it if one ever does. Making their duplicated names local would close it by construction.
