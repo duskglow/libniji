@@ -1,4 +1,2 @@
-# BSS-BY-FIRST-USE plants: a compiled view's class table made at view build (crates/core/src/locale/classes.rs).
-view-table-never-made | crates/core/src/locale/classes.rs | lit:if k >= FILE_SLOTS { ==> if k < usize::MAX { | cargo test -p niji --lib locale::tests::compiled_view_tables_are_made_at_view_build | msg:one allocation per view
-view-table-past-slots | crates/core/src/locale/classes.rs | lit:if k >= FILE_SLOTS { ==> if k > FILE_SLOTS { | cargo test -p niji --lib locale::tests::compiled_view_tables_are_made_at_view_build | msg:past the slots
-view-table-nomem-static | crates/core/src/locale/classes.rs | lit:Err(_) => &WALK_TABLE, ==> Err(_) => &C_TABLE, | cargo test -p niji --lib locale::tests::compiled_view_tables_are_made_at_view_build | msg:no memory: walk
+# BSS-BY-FIRST-USE plants: global_locale::SLOTS, one page-aligned page of the start-up data cluster (D-X.249).
+slots-unaligned | crates/legacy/src/global_locale.rs | lit:#[repr(C, align(4096))] ==> #[repr(C)] | cargo test -p niji-products --test image -- hot_text_products::init_startup_data_pages_hold_at_every_data_phase | msg:global_locale::SLOTS.*not on a page boundary

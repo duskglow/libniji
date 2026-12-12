@@ -101,7 +101,8 @@ pub static C_TABLE: ClassTable = ClassTable::new();
 pub static C_UTF8_TABLE: ClassTable = ClassTable::new();
 
 /// The tables of compiled `LC_CTYPE` views, one per view, taken when the view is built. In
-/// `.bss`: a page is touched only by a process that asks a wide class question there.
+/// `.bss`: a page is touched only by a process that asks a wide class question there; making the
+/// table at view build instead costs faults in every such process (D-X.249).
 static FILE_TABLES: [ClassTable; FILE_SLOTS] = [const { ClassTable::new() }; FILE_SLOTS];
 
 /// The next free slot of [`FILE_TABLES`].
