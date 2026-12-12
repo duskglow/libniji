@@ -3,15 +3,18 @@
  * aio_suspend on finished requests, aio_cancel on a finished request (AIO_ALLDONE), and a single aio_write,
  * aio_fsync and aio_read polled to completion. Each operation names its request by the header's constants,
  * so a constant with the wrong value turns a write into a read (or a no-op) and the data check fails.
- * Last, a handler that runs inside aio_suspend before it sleeps (D-11.12): the call's read of the
+ * Last, a handler that runs inside aio_suspend before it sleeps (D-11.13): the call's read of the
  * list faults once (the block's page is PROT_NONE), and the SIGSEGV handler restores the page and
  * raises SIGUSR1, whose handler (SA_RESTART) runs at that point; aio_suspend must fail with EINTR
  * at once, not sleep out its timeout. A point the test controls, not a timer racing the host.
+ * Then a thread cancelled inside aio_suspend, asleep or before its sleep, acts on it.
  * Built on libniji's <aio.h> (the header's own test); by hand the part before that last check also
  * passes built on the reference's. */
 /* NIJI-HEADERS: yes */
 #define _GNU_SOURCE
 #include <aio.h>
+#include <pthread.h>
+#include <sched.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -20,6 +23,7 @@
 #include <signal.h>
 #include <time.h>
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 static int fail(int code, const char *what)
@@ -94,6 +98,99 @@ static int handler_before_sleep(void)
     }
     if (write(p[1], "x", 1) != 1 || !finish(cb, 1))
         return fail(25, "the request after the interrupted aio_suspend");
+    close(p[0]);
+    close(p[1]);
+    return 0;
+}
+
+/* Cancellation of a thread inside aio_suspend (a cancellation point, D-11.13): the thread ends
+ * with PTHREAD_CANCELED and never returns from the call. (a) The request arrives while the
+ * thread sleeps in the call (its system call, read from /proc/<tid>/syscall, is futex);
+ * (b) it is made inside the call before the sleep, by the SIGSEGV handler of a fault in the
+ * call's read of the list, so the sleep's own test of the request is what acts on it. */
+static volatile int cancel_tid, cancel_returned;
+static int cancel_fault;
+
+static void on_segv_cancel(int s)
+{
+    (void)s;
+    mprotect(guard_page, (size_t)guard_len, PROT_READ | PROT_WRITE);
+    pthread_cancel(pthread_self());
+}
+
+static void *suspender(void *arg)
+{
+    const struct aiocb *list[1] = { arg };
+    struct timespec ts = { 3600, 0 };
+    cancel_tid = (int)syscall(SYS_gettid);
+    if (cancel_fault)
+        mprotect(guard_page, (size_t)guard_len, PROT_NONE);
+    aio_suspend(list, 1, &ts);
+    cancel_returned = 1;
+    return NULL;
+}
+
+/* 1 once the thread is in the futex system call, 0 if it never is within the budget, -1 when
+ * /proc cannot tell. */
+static int sleeping_in_futex(int tid)
+{
+    char path[64], buf[32];
+    snprintf(path, sizeof path, "/proc/self/task/%d/syscall", tid);
+    for (long i = 0; i < 1000000; i++) {
+        FILE *f = fopen(path, "r");
+        if (f == NULL)
+            return -1;
+        size_t n = fread(buf, 1, sizeof buf - 1, f);
+        fclose(f);
+        buf[n] = 0;
+        if (strncmp(buf, "202 ", 4) == 0)
+            return 1;
+        sched_yield();
+    }
+    return 0;
+}
+
+static int cancel_inside(int fault)
+{
+    int p[2];
+    if (pipe(p) != 0)
+        return fail(26, "pipe");
+    struct aiocb own;
+    struct aiocb *cb = fault ? guard_page : &own;
+    static char byte;
+    setup(cb, p[0], 0, &byte, 1, 0);
+    if (aio_read(cb) != 0)
+        return fail(27, "aio_read of an empty pipe");
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_segv_cancel;
+    sigaction(SIGSEGV, &sa, NULL);
+    cancel_fault = fault;
+    cancel_tid = 0;
+    cancel_returned = 0;
+    pthread_t t;
+    if (pthread_create(&t, NULL, suspender, cb) != 0)
+        return fail(28, "pthread_create");
+    if (!fault) {
+        while (cancel_tid == 0)
+            sched_yield();
+        int s = sleeping_in_futex(cancel_tid);
+        if (s == 0)
+            return fail(29, "the thread never slept in aio_suspend");
+        if (s < 0)
+            fprintf(stderr, "s11_aio_listio: /proc/self/task/<tid>/syscall unreadable; cancelling without seeing the sleep\n");
+        pthread_cancel(t);
+    }
+    void *res = NULL;
+    if (pthread_join(t, &res) != 0)
+        return fail(30, "pthread_join");
+    if (res != PTHREAD_CANCELED || cancel_returned) {
+        fprintf(stderr, "FAIL 31: thread cancelled inside aio_suspend (%s): returned %d, result %p, want PTHREAD_CANCELED\n",
+                fault ? "before its sleep" : "while it sleeps", cancel_returned, res);
+        return 31;
+    }
+    if (write(p[1], "x", 1) != 1 || !finish(cb, 1))
+        return fail(32, "the request after the cancelled aio_suspend");
     close(p[0]);
     close(p[1]);
     return 0;
@@ -192,6 +289,10 @@ int main(void)
 
     close(fd);
     int h = handler_before_sleep();
+    if (h == 0)
+        h = cancel_inside(0);
+    if (h == 0)
+        h = cancel_inside(1);
     if (h != 0)
         return h;
     printf("s11_aio_listio: ok\n");

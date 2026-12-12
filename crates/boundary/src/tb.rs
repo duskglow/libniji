@@ -197,7 +197,7 @@ impl Field for HandlersWord {
     const OFFSET: usize = core::mem::offset_of!(ThreadBlock, handlers);
 }
 
-/// `ThreadBlock::handlers`: the handlers returned on this thread (machine/restorer.S, D-11.12).
+/// `ThreadBlock::handlers`: the program's handlers started on this thread (machine/restorer.S, D-11.13).
 pub enum Handlers {}
 impl sealed::Sealed for Handlers {}
 impl Field32 for Handlers {

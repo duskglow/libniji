@@ -55,6 +55,9 @@ long niji_machine_call4(uintptr_t fn, long a, long b, long c, long d);
 long niji_machine_vcall2(uintptr_t fn, long a, void *b);
 long niji_machine_vcall3(uintptr_t fn, void *a, void *b, void *c);
 void niji_machine_restorer(void);
+/* The kernel's entry for a program's signal handler and the handlers it runs (D-11.13; src/machine/restorer.S). */
+void niji_machine_handler(void);
+extern uintptr_t niji_machine_handlers[65];
 /* Scanners and ERMS copies (OD-C2, rule P7, D-4.14; src/machine/scan.S). */
 void niji_machine_set_scan_level(uint32_t level);
 uint32_t niji_machine_scan_level_get(void);
@@ -162,7 +165,7 @@ long niji_machine_syscall_cancel(const uint32_t *word, long nr, long a, long b, 
 long niji_machine_syscall_cancel4(const uint32_t *word, long nr, long a, long b, long c, long d);
 void niji_machine_cancel_bounds(uintptr_t out[3]);
 void niji_machine_plain_bounds(uintptr_t out[12]);
-/* The interruptible system call (D-11.12; src/machine/restorer.S). The block: the cancel word's address (0), the
+/* The interruptible system call (D-11.13; src/machine/restorer.S). The block: the cancel word's address (0), the
  * handler-count mark (8, 32 bits), the number (16), six arguments (24..72); returns -EINTR without the call when a
  * handler ran since the mark. */
 long niji_machine_syscall_intr(const void *p);

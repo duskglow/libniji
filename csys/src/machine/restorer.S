@@ -36,37 +36,70 @@
 	.cfi_offset %rip, 168
 	nop
 niji_machine_restorer:
-	/* Count the handler on the thread (D-11.12): thread block + 0x12c, only in a process the
-	 * runtime started (elsewhere the block is another library's). */
-	cmpb $0, niji_machine_owned(%rip)
-	je 1f
-	incl %fs:0x12c
-1:	/* A handler that interrupted the interruptible window (below) before its system call, or
-	 * while the kernel would restart it: the call returns -EINTR without being made. */
-	movq 168(%rsp), %rax
-	leaq niji_machine_intr_window(%rip), %r11
-	cmpq %r11, %rax
-	jb 2f
-	leaq niji_machine_intr_window_end(%rip), %r11
-	cmpq %r11, %rax
-	jae 2f
-	leaq niji_machine_intr_exit(%rip), %r11
-	movq %r11, 168(%rsp)
-2:	movq $15, %rax
+	movq $15, %rax
 	syscall
 	hlt
 	.cfi_endproc
 	.size niji_machine_restorer, .-niji_machine_restorer
 
-/* long niji_machine_syscall_intr(const struct niji_intr *p): a blocking system call that a
- * signal handler always interrupts (D-11.12). p: the thread's cancellation word's address
+/* void niji_machine_handler(int sig, siginfo_t *info, void *uc): the kernel's entry for every
+ * handler a program installs through sigaction (D-11.13; crate::raw::sigaction keeps the
+ * program's handler in niji_machine_handlers). In a process the runtime started it counts the
+ * handler on the thread (thread block + 0x12c) and moves a saved program counter inside the
+ * interruptible window (below: before its system call, or rewound to it for a restart) to the
+ * window's -EINTR exit. Then it jumps to the program's handler with the kernel's arguments and
+ * return address: the handler returns into the restorer above, and no frame of this entry is
+ * left on the stack. The kernel passes uc in %rdx also without SA_SIGINFO. */
+	.section .text.niji_machine_handler,"ax",@progbits
+	.globl niji_machine_handler
+	.hidden niji_machine_handler
+	.type niji_machine_handler, @function
+	.p2align 4
+	.cfi_startproc
+niji_machine_handler:
+	cmpb $0, niji_machine_owned(%rip)
+	je 1f
+	incl %fs:0x12c
+	movq 168(%rdx), %rax
+	leaq niji_machine_intr_window(%rip), %r11
+	cmpq %r11, %rax
+	jb 1f
+	leaq niji_machine_intr_window_end(%rip), %r11
+	cmpq %r11, %rax
+	jae 1f
+	leaq niji_machine_intr_exit(%rip), %r11
+	movq %r11, 168(%rdx)
+1:	movslq %edi, %rax
+	leaq niji_machine_handlers(%rip), %r11
+	movq (%r11,%rax,8), %r11
+	cmpq $1, %r11		/* SIG_DFL or SIG_IGN: changed meanwhile; nothing to run */
+	jbe 2f
+	xorl %eax, %eax		/* as the kernel enters a handler */
+	jmp *%r11
+2:	ret
+	.cfi_endproc
+	.size niji_machine_handler, .-niji_machine_handler
+
+/* The program's handler for each signal 1..64 (index: the signal), read by niji_machine_handler;
+ * written only by crate::raw::sigaction. */
+	.section .bss.niji_machine_handlers,"aw",@nobits
+	.globl niji_machine_handlers
+	.hidden niji_machine_handlers
+	.type niji_machine_handlers, @object
+	.p2align 3
+niji_machine_handlers:
+	.zero 65 * 8
+	.size niji_machine_handlers, .-niji_machine_handlers
+
+/* long niji_machine_syscall_intr(const void *p): a blocking system call that a program's
+ * signal handler always interrupts (D-11.13). p: the thread's cancellation word's address
  * (0), the handler count the caller saw before its own checks (8, 32 bits), the call's number
- * (16) and six arguments (24..72). Returns -EINTR without the call when the thread's handler
- * count (thread block + 0x12c, kept by the restorer above) differs from that snapshot, or when
- * a handler interrupts the window (the restorer moves the program counter to the exit);
- * -ECANCELED without the call when a cancellation request is due (as the cancellation window,
- * niji_machine_syscall_cancel: the internal signal's handler redirects inside this window
- * too); else the kernel's result. Only in a process the runtime started. */
+ * (16) and six arguments (24..72). Returns -ECANCELED without the call when a cancellation
+ * request is due (as the cancellation window, niji_machine_syscall_cancel: the internal signal's
+ * handler redirects inside this window too); else -EINTR without the call when the thread's
+ * handler count (thread block + 0x12c, kept by niji_machine_handler) differs from that snapshot,
+ * or when a handler interrupts the window (niji_machine_handler moves the program counter to the
+ * exit); else the kernel's result. Only in a process the runtime started. */
 	.section .text.niji_machine_syscall_intr,"ax",@progbits
 	.globl niji_machine_syscall_intr
 	.hidden niji_machine_syscall_intr
@@ -86,12 +119,12 @@ niji_machine_syscall_intr:
 	movq 32(%rdi), %rsi
 	movq 24(%rdi), %rdi
 niji_machine_intr_window:
-	cmpl %ecx, %fs:0x12c
-	jne niji_machine_intr_exit
 	movl (%r11), %r11d
 	andl $13, %r11d
 	cmpl $4, %r11d
 	je niji_machine_intr_cancelled
+	cmpl %ecx, %fs:0x12c
+	jne niji_machine_intr_exit
 	syscall
 niji_machine_intr_window_end:
 	ret

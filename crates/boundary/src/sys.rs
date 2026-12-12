@@ -1799,7 +1799,16 @@ pub(crate) struct IntrCall {
     args: [i64; 6],
 }
 
-/// A snapshot of the calling thread's handler count, for [`futex_wait_intr`] (D-11.12): `None`
+// The offsets machine/restorer.S reads.
+const _: () = {
+    assert!(core::mem::offset_of!(IntrCall, word) == 0);
+    assert!(core::mem::offset_of!(IntrCall, mark) == 8);
+    assert!(core::mem::offset_of!(IntrCall, nr) == 16);
+    assert!(core::mem::offset_of!(IntrCall, args) == 24);
+    assert!(size_of::<IntrCall>() == 72);
+};
+
+/// A snapshot of the calling thread's handler count, for [`futex_wait_intr`] (D-11.13): `None`
 /// where the count is not kept (a process the runtime did not start).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HandlerMark(Option<u32>);
@@ -1814,7 +1823,7 @@ pub(crate) fn handler_mark() -> HandlerMark {
 static NO_CANCEL: AtomicU32 = AtomicU32::new(0);
 
 /// `FUTEX_WAIT_BITSET` on `word` while it holds `expected`, until `at` on `CLOCK_MONOTONIC`, as a
-/// cancellation point that a signal handler always interrupts (D-11.12): `EINTR` once a handler
+/// cancellation point that a signal handler always interrupts (D-11.13): `EINTR` once a handler
 /// ran on the thread since `mark` (also with `SA_RESTART`, also before the call is made). Where
 /// the count is not kept, the plain cancellation point (a handler during the call only).
 pub(crate) fn futex_wait_intr(word: &AtomicU32, expected: u32, at: &Timespec, mark: HandlerMark) -> KResult<()> {

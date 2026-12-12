@@ -527,7 +527,7 @@ extern "C" fn internal(_sig: i32, _info: usize, ctx: usize) {
             pc.store(b[2], Relaxed);
             return;
         }
-        // The interruptible window (machine/restorer.S, D-11.12).
+        // The interruptible window (machine/restorer.S, D-11.13).
         let mut iw = [0usize; 3];
         ffi::niji_machine_intr_bounds(&mut iw);
         if iw[0] <= at && at < iw[1] {

@@ -10,6 +10,7 @@
 #![allow(clippy::as_conversions)] // register-width reinterpretation is the kernel ABI (⚑ KERN)
 
 use core::ptr;
+use core::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 
 use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::uapi::{CloneArgs, KSigAction, SigSet, CLONE_PIDFD, SA_RESTORER, SIGCHLD};
@@ -473,12 +474,77 @@ pub(crate) fn syscall(nr: i64, args: [i64; 6]) -> KResult<i64> {
 }
 
 /// `rt_sigaction(sig, new, &old)` for a C caller's action (§20.2): `new` names the caller's
-/// handler and the library's restorer (`signal_compat` builds it); `None` only reads.
+/// handler and the library's restorer (`signal_compat` builds it); `None` only reads. In a
+/// process the runtime started, the kernel is given `niji_machine_handler` for a handler and the
+/// handler goes in `niji_machine_handlers` (D-11.13); the old action names the program's handler.
 pub(crate) fn sigaction(sig: i32, new: Option<&KSigAction>) -> KResult<KSigAction> {
+    let entry = ffi::niji_machine_handler as extern "C" fn() as usize;
+    let Some(slot) = usize::try_from(sig).ok().filter(|_| ffi::niji_machine_owned.load(Relaxed)).and_then(|s| ffi::niji_machine_handlers.get(s).filter(|_| s > 0)) else {
+        return rt_sigaction(sig, new);
+    };
+    let Some(n) = new else {
+        return rt_sigaction(sig, None).map(|old| program_action(old, entry, slot.load(Relaxed)));
+    };
+    let _g = HandlerLock::take();
+    let prev = slot.load(Relaxed);
+    let mut k = *n;
+    if k.handler > SIG_IGN && k.handler != entry {
+        // Before the kernel can call the entry for it.
+        slot.store(k.handler, Relaxed);
+        k.handler = entry;
+    }
+    match rt_sigaction(sig, Some(&k)) {
+        Ok(old) => Ok(program_action(old, entry, prev)),
+        Err(e) => {
+            slot.store(prev, Relaxed);
+            Err(e)
+        }
+    }
+}
+
+const SIG_IGN: usize = 1;
+
+/// `old` as the program installed it: the entry stands for the program's handler `prev`.
+fn program_action(mut old: KSigAction, entry: usize, prev: usize) -> KSigAction {
+    if old.handler == entry {
+        old.handler = prev;
+    }
+    old
+}
+
+/// The bare `rt_sigaction` system call.
+fn rt_sigaction(sig: i32, new: Option<&KSigAction>) -> KResult<KSigAction> {
     let mut old = KSigAction::default();
     let p = new.map_or(ptr::null(), |n| ptr::from_ref(n).cast());
     let rc = niji_sys_rt_sigaction(i64::from(sig), p, ptr::from_mut(&mut old).cast(), 8);
     Errno::decode(rc).map(|_| old)
+}
+
+/// Serialises the installs of [`sigaction`], so the handler table and the kernel's actions
+/// change in one order (D-11.13). All signals are blocked while it is held: a handler on this
+/// thread that installs one cannot wait for its own interrupted install.
+struct HandlerLock(SigSet);
+
+static HANDLER_LOCK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+impl HandlerLock {
+    fn take() -> HandlerLock {
+        let all = SigSet(u64::MAX);
+        let mut was = SigSet(0);
+        // SIGKILL and SIGSTOP cannot be blocked; the kernel ignores them in the set.
+        let _ = niji_sys_rt_sigprocmask(i64::from(niji_kernel::uapi::SIG_BLOCK), ptr::from_ref(&all).cast(), ptr::from_mut(&mut was).cast(), 8);
+        while HANDLER_LOCK.compare_exchange_weak(false, true, Acquire, Relaxed).is_err() {
+            core::hint::spin_loop();
+        }
+        HandlerLock(was)
+    }
+}
+
+impl Drop for HandlerLock {
+    fn drop(&mut self) {
+        HANDLER_LOCK.store(false, Release);
+        let _ = niji_sys_rt_sigprocmask(i64::from(niji_kernel::uapi::SIG_SETMASK), ptr::from_ref(&self.0).cast(), ptr::null_mut(), 8);
+    }
 }
 
 /// `sigaltstack(ss, &old)` for a C caller's stack (§20.7): `ss` names memory the caller owns

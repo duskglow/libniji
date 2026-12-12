@@ -106,7 +106,7 @@
 //! already returned: the reference's behaviour, which POSIX does not give), `EAGAIN` when the
 //! timeout passes (a timeout of zero or less, or one whose end does not fit the clock, has
 //! passed), `EINTR` when a signal handler runs on the calling thread during the call (also with
-//! `SA_RESTART`, also between its checks and its sleep: D-11.12), `EINVAL` for a negative
+//! `SA_RESTART`, also between its checks and its sleep: D-11.13), `EINVAL` for a negative
 //! `nent`. `lio_listio(LIO_WAIT)` waits for every entry; a handler without `SA_RESTART` ends the
 //! wait with `EINTR` (the entries still complete normally, and nothing the call owned is used
 //! afterwards); with `SA_RESTART` the wait goes on. Both are cancellation points. Waiters sleep
@@ -1404,7 +1404,7 @@ pub fn suspend(nent: i32, list: KResult<&[u8]>, timeout: Option<&Timespec>) -> K
 }
 
 /// Sleep on [`DONE`] while it holds `seen`, until `at` (a cancellation point; `EINTR` once a
-/// handler ran since `mark`, D-11.12). `EAGAIN` from the kernel (the word moved) is a normal
+/// handler ran since `mark`, D-11.13). `EAGAIN` from the kernel (the word moved) is a normal
 /// return.
 fn wait_until(seen: u32, at: Timespec, mark: crate::sys::HandlerMark) -> KResult<()> {
     match crate::sys::futex_wait_intr(&DONE, seen, &at, mark) {
