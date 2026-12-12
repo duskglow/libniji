@@ -36,4 +36,5 @@ Static rc 0. Plants trust-report-plants5: 13 CAUGHT, 2 EQUIVALENT, 0 survived (r
 - Plants: handoff/TRUST-REPORT-3-plants.txt (9: 5 new behaviours plus 4 re-proven on rewritten code: marker-owner-unit, priority, field-cap, control-bytes).
 - Jobs (keke): gate trust-report-3-gate, plants trust-report-3-plants.
 - Results: gate trust-report-3-gate rc 0 (direct tier: 11 suites ok, 4492 passed, 0 failed); plants trust-report-3-plants 9 caught (sockaddr-path by timeout only, the whole syslog_stream binary blocks in accept), narrowed line rerun as trust-report-3-plants2: caught by syslog_stream_slow_reader_gets_whole_record.
-- Next step: review round 2; then the notes listed above as NOT done, if the coordinator wants them in this story.
+- Gate trust-report-3-gate2 (final code head): see report. Next step: review round 2; then the notes listed above as NOT done, if the coordinator wants them in this story.
+- The MEMO tag on SEEN (code health D-X.233, comment only) came after the first gate; trust-report-3-gate2 is the gate of the final code head 9c0672090 (trust-report-3-gate superseded). Plants ran on the code before that comment; no plant pattern touches it.

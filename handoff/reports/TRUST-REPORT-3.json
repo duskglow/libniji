@@ -2,9 +2,9 @@
   "task": "TRUST-REPORT-3",
   "result": "Review CR-TRUST-REPORT-2-R1 blockers closed: marker needs one link (hard-link squat), symlink and hard-link squats tested end to end, datagram and marker name on core::net::Text with overflow rejection, one stack-only sockaddr shared with log",
   "branch": "task/trust-report-3",
-  "head": null,
+  "head": "9c0672090",
   "jobs": [
-    {"host": "keke", "label": "trust-report-3-gate"},
+    {"host": "keke", "label": "trust-report-3-gate2"},
     {"host": "keke", "label": "trust-report-3-plants"},
     {"host": "keke", "label": "trust-report-3-plants2"}
   ],
