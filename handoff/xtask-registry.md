@@ -2,7 +2,7 @@
 
 Branch `task/xtask-check-registry` (run 1, leg 1 of the registry), continued on `task/xtask-check-registry-2`
 (run 2: review CR-XTASK-CHECK-REGISTRY-R1's blocking finding fixed), then `task/xtask-check-registry-3` (run 3: merge of
-next after CODE-HEALTH-RATCHET-4).
+next after CODE-HEALTH-RATCHET-4), then `task/xtask-check-registry-4` (run 4: merge of next after STATIC-ARCHIVE-SPLIT-4).
 
 ## Step 0: the 12-11 xtask conflicts (ops.db `ci_verdicts`, reproduced with `git merge-tree` against next at the time)
 
@@ -92,6 +92,21 @@ Side effect seen: since LINES-2 changed `static_list` to a `vec!` with one entry
 - Jobs (keke, role n1), head e25d19cf5: `xtask-check-registry-3-gate-2` (`affected --run`; the selection is
   `FULL: the train's`, the bounded set), `xtask-check-registry-3-plants-2`. Superseded (head baca2c1f5, before
   the second merge, both green): `xtask-check-registry-3-gate`, `xtask-check-registry-3-plants`.
+
+## Done (run 4, XTASK-CHECK-REGISTRY-4, branch `task/xtask-check-registry-4`, merge 7af027f21 and its follow-up commits)
+
+- Step 0 on the inherited head 11dd8b2a5 (shiki, role sh4): `cargo xtask clippy` rc 0, `cargo xtask static` rc 0.
+- CI conflict (train merge_next: UNEXPECTED SHAPE on xtask/src/main.rs): origin/next (6c3edf189) merged. next's only
+  main.rs change was `mod arsplit;` in the hand module block (STATIC-ARCHIVE-SPLIT-4); it registered no static check.
+  Resolved to this branch's side; the merged main.rs is byte-identical to the branch's. build.rs collects
+  `arsplit.rs` (its `arsplit/tests.rs` child included) by itself. All other next changes auto-merged.
+- Module list: the files build.rs collects on the merged tree == next's 102 `mod` lines (scratch diff, identical).
+- Check list (`cargo xtask static`): before = next's `static_list` literal, 54 names, already in name order; after =
+  the names in every module's `STATIC_CHECKS` on the merged tree (source scan), sorted as `static_list()` runs them:
+  the same 54 names in the same order. The split adds none. precheck on the merged head: GREEN (static 42 + the rest).
+- Plants: handoff/XTASK-CHECK-REGISTRY-4-plants.txt, run 3's six rerun on the merged head.
+- Jobs (shiki, role sh4): `xtask-check-registry-4-gate` (`affected --run`), `xtask-check-registry-4-plants`.
+  The upper-case labels `XTASK-CHECK-REGISTRY-4-gate`/`-plants` were refused by jobrun before starting (label case).
 
 ## Exact next step
 
