@@ -13,3 +13,13 @@ duplicate-row | xtask/src/affected/select.rs | lit:row("encodings_cjk", ==> row(
 # Carried from GATE-XTASK-SELECTION (the --list speed-up, unchanged, part of this unlanded change): the identifier set splits as is_word does; the whole-text search gates only.
 ident-split | xtask/src/affected/repo.rs | lit:text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).map(String::from).collect() ==> text.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect() | cargo test -p xtask --bin xtask -- affected:: | msg:panicked
 path-prefilter | xtask/src/affected/readers.rs | lit:    if !text.contains(path) { ==>     if text.contains(path) { | cargo test -p xtask --bin xtask -- affected:: | msg:panicked
+# cargo xtask plants results (9 plants: 9 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# drop-row-cmds: CAUGHT, caught by xtask modules::affected::tests::an_xtask_step_module_selects_its_steps_not_full
+# drop-row-checks: CAUGHT, caught by xtask modules::affected::tests::an_xtask_step_module_selects_its_steps_not_full
+# bounded-skips-row: CAUGHT, caught by xtask modules::affected::tests::an_xtask_step_module_selects_its_steps_not_full
+# leaf-flag-ignored: CAUGHT, caught by xtask modules::affected::tests::xtask_train_rows_are_live
+# leaf-on-product-path: CAUGHT, caught by xtask modules::affected::tests::step_modules_reach_only_their_steps
+# dead-row: CAUGHT, caught by xtask modules::affected::tests::xtask_train_rows_are_live
+# duplicate-row: CAUGHT, caught by xtask modules::affected::tests::xtask_train_rows_are_live
+# ident-split: CAUGHT, caught by xtask modules::affected::tests::csys_falls_back_to_full_when_unsure
+# path-prefilter: CAUGHT, caught by xtask modules::affected::tests::a_split_module_part_is_named_by_its_root_file
