@@ -185,9 +185,9 @@ DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	13182/12093	user in
 
 # STARTUP-FAULT-ROWS-EXACT (D-X.264): the dynamic probe's own count in mode true, absolute and exact, beside
 # DYN_RATIO/true (which has about 20% headroom, so it cannot fail on one fault); blocking on every host, as
-# TRUE_BOUND. Fast: 52 on this head on mei (every run identical), as on shiki under the same pinned harness
-# (FAULT-COUNT-NOISE); the gate logs of next heads since 7ae60b5bd read 53 on mei, keke and shiki with the harness
-# before it (both trees hold 59fe1c9e2; why the pinned harness reads one fewer is not shown). Release: 50, from keke's and shiki's logs with that earlier
+# TRUE_BOUND. Fast: 52 on this head on the Skylake-SP host (every run identical), as on the Haswell-EP host under the same pinned harness
+# (FAULT-COUNT-NOISE); the gate logs of next heads since 7ae60b5bd read 53 on the Skylake-SP, Zen 1 and Haswell-EP hosts with the harness
+# before it (both trees hold 59fe1c9e2; why the pinned harness reads one fewer is not shown). Release: 50, from the Zen 1 and Haswell-EP hosts' logs with that earlier
 # harness (an upper value: this head's release build stops at WINDOW-BIN-BYTES, so it was not measured here); the
 # test prints `lower the bound to <n>` when it reads under.
 DYN_TRUE_BOUND	=52/50	page faults of the dynamic probe in mode true, absolute, blocking (init_dynamic_startup_only_program_stays_within_its_page_fault_bound)
@@ -247,20 +247,20 @@ FORK_MT_PARENT_BOUND	=4	page faults of a fork parent with threads over the fork,
 
 # The fork child's faults against the reference's on the same host, in thousandths (see [`TRUE_RATIO`]).
 # STARTUP-FAULT-ROWS-EXACT (D-X.264): re-based, not loosened. 59fe1c9e2 (STATIC-DATA-BIN-ROOM-5, the `forkmt` modes:
-# page_faults.c links pthread_create) changed the reference program, not libniji: on mei, keke and shiki every
+# page_faults.c links pthread_create) changed the reference program, not libniji: on the Skylake-SP, Zen 1 and Haswell-EP hosts every
 # static reference count moved at that merge (startup only 29 -> 28, setlocale + printf and tool 39 -> 38,
 # localtime and localtime + mktime 32 -> 31, fork child 7 -> 8, float 1 -> 1) while libniji's counts stayed
-# (10, 37, 41, 34, 5: mei ci-gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
+# (10, 37, 41, 34, 5: the Skylake-SP host's CI gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
 # count it allowed against the old reference (715 at 7: 5), over the new reference (8):
 # 715 -> 625. The exact start-up row is TRUE_BOUND.
 FORK_RATIO	625/625	page faults of the fork child (page_faults.c fork) against the reference's, thousandths (init_fork_child_stays_within_its_page_fault_bound)
 
 # The setlocale + printf probe: set together with TRUE_RATIO and TOOL_RATIO (its history is in those two blocks).
 # STARTUP-FAULT-ROWS-EXACT (D-X.264): re-based, not loosened. 59fe1c9e2 (STATIC-DATA-BIN-ROOM-5, the `forkmt` modes:
-# page_faults.c links pthread_create) changed the reference program, not libniji: on mei, keke and shiki every
+# page_faults.c links pthread_create) changed the reference program, not libniji: on the Skylake-SP, Zen 1 and Haswell-EP hosts every
 # static reference count moved at that merge (startup only 29 -> 28, setlocale + printf and tool 39 -> 38,
 # localtime and localtime + mktime 32 -> 31, fork child 7 -> 8, float 1 -> 1) while libniji's counts stayed
-# (10, 37, 41, 34, 5: mei ci-gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
+# (10, 37, 41, 34, 5: the Skylake-SP host's CI gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
 # count it allowed against the old reference (1103 at 39: 43), over the new reference (38):
 # 1103 -> 1132. The exact start-up row is TRUE_BOUND.
 LOCALE_RATIO	1132/1132	page faults of the setlocale + printf static probe (page_faults.c locale) against the reference, thousandths (init_short_programs_stay_within_their_page_fault_bounds)
@@ -282,10 +282,10 @@ LOCALE_RATIO	1132/1132	page faults of the setlocale + printf static probe (page_
 # GATE-HONEST-METRICS: a ratio to the reference (see [`TRUE_RATIO`]). The under-side check of the absolute
 # counts (more than 4 under the bound) is retired with them: it fired on every run of one host class.
 # STARTUP-FAULT-ROWS-EXACT (D-X.264): re-based, not loosened. 59fe1c9e2 (STATIC-DATA-BIN-ROOM-5, the `forkmt` modes:
-# page_faults.c links pthread_create) changed the reference program, not libniji: on mei, keke and shiki every
+# page_faults.c links pthread_create) changed the reference program, not libniji: on the Skylake-SP, Zen 1 and Haswell-EP hosts every
 # static reference count moved at that merge (startup only 29 -> 28, setlocale + printf and tool 39 -> 38,
 # localtime and localtime + mktime 32 -> 31, fork child 7 -> 8, float 1 -> 1) while libniji's counts stayed
-# (10, 37, 41, 34, 5: mei ci-gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
+# (10, 37, 41, 34, 5: the Skylake-SP host's CI gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
 # count it allowed against the old reference (1125 at 32: 36), over the new reference (31):
 # 1125 -> 1162. The exact start-up row is TRUE_BOUND.
 LOCALTIME_MKTIME_RATIO	1162/1162	whole-process page faults up to the end of the first mktime after the first localtime_r against the reference, thousandths (init_first_localtime_r_and_mktime_stay_within_their_combined_page_fault_bound)
@@ -322,10 +322,10 @@ LOCALTIME_MKTIME_RATIO	1162/1162	whole-process page faults up to the end of the 
 # host (the same probe binaries, every run identical; see TRUE_BOUND). 40 / 40 -> 36 / 36.
 # GATE-HONEST-METRICS: a ratio to the reference (see [`TRUE_RATIO`]).
 # STARTUP-FAULT-ROWS-EXACT (D-X.264): re-based, not loosened. 59fe1c9e2 (STATIC-DATA-BIN-ROOM-5, the `forkmt` modes:
-# page_faults.c links pthread_create) changed the reference program, not libniji: on mei, keke and shiki every
+# page_faults.c links pthread_create) changed the reference program, not libniji: on the Skylake-SP, Zen 1 and Haswell-EP hosts every
 # static reference count moved at that merge (startup only 29 -> 28, setlocale + printf and tool 39 -> 38,
 # localtime and localtime + mktime 32 -> 31, fork child 7 -> 8, float 1 -> 1) while libniji's counts stayed
-# (10, 37, 41, 34, 5: mei ci-gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
+# (10, 37, 41, 34, 5: the Skylake-SP host's CI gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
 # count it allowed against the old reference (1125 at 32: 36), over the new reference (31):
 # 1125 -> 1162. The exact start-up row is TRUE_BOUND.
 LOCALTIME_RATIO	1162/1162	whole-process page faults up to the end of the first localtime_r (page_faults.c localtime) against the reference, thousandths (init_first_localtime_r_stays_within_its_page_fault_bound)
@@ -352,10 +352,10 @@ THREE_CALLS	=52	system calls besides openat of a dynamic main calling three libr
 # LAYOUT-TRACE-DEFAULT: 56 -> 50 (see TRUE_BOUND). LAYOUT-WINDOW-BINS-7: 50 -> 44 / 45 (see TRUE_BOUND).
 # GATE-HONEST-METRICS: a ratio to the reference (see [`TRUE_RATIO`]).
 # STARTUP-FAULT-ROWS-EXACT (D-X.264): re-based, not loosened. 59fe1c9e2 (STATIC-DATA-BIN-ROOM-5, the `forkmt` modes:
-# page_faults.c links pthread_create) changed the reference program, not libniji: on mei, keke and shiki every
+# page_faults.c links pthread_create) changed the reference program, not libniji: on the Skylake-SP, Zen 1 and Haswell-EP hosts every
 # static reference count moved at that merge (startup only 29 -> 28, setlocale + printf and tool 39 -> 38,
 # localtime and localtime + mktime 32 -> 31, fork child 7 -> 8, float 1 -> 1) while libniji's counts stayed
-# (10, 37, 41, 34, 5: mei ci-gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
+# (10, 37, 41, 34, 5: the Skylake-SP host's CI gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
 # count it allowed against the old reference (1154 at 39: 45), over the new reference (38):
 # 1154 -> 1185. The exact start-up row is TRUE_BOUND.
 TOOL_RATIO	1185/1185	page faults of the coreutils-shaped static probe (page_faults.c tool) against the reference, thousandths (init_coreutils_shaped_program_stays_within_its_page_fault_bound)
@@ -364,7 +364,7 @@ TOOL_RATIO	1185/1185	page faults of the coreutils-shaped static probe (page_faul
 # TRUE_RATIO. The ratio rows report unless NIJI_FAULT_BOUNDS=enforce (D-X.136) and move with the reference
 # program (D-X.264: 59fe1c9e2 moved it 29 -> 28 with libniji unchanged); this row fails the gate on one fault more
 # on every host, whatever NIJI_FAULT_BOUNDS says: the counts are exact (fault_count::series, FAULT-COUNT-NOISE-2).
-# Measured: fast 10 and release 10 on mei (Skylake-SP), keke and shiki in their gate logs of next heads since
+# Measured: fast 10 and release 10 on the Skylake-SP, Zen 1 and Haswell-EP hosts in their gate logs of next heads since
 # 7ae60b5bd (static start-up reads 10 in every one, both profiles), and on this head (handoff/STARTUP-FAULT-ROWS-EXACT.md).
 TRUE_BOUND	=10/10	page faults of the startup-only static probe (page_faults.c true), absolute, blocking (init_short_programs_stay_within_their_page_fault_bounds)
 
@@ -467,10 +467,10 @@ TRUE_BOUND	=10/10	page faults of the startup-only static probe (page_faults.c tr
 # absolute counts are printed beside it and do not gate. Like the counts before them (D-X.136), the ratios
 # report and do not block unless [`FAULT_BOUNDS_ENV`]`=enforce` (the release ratchet); they only come down.
 # STARTUP-FAULT-ROWS-EXACT (D-X.264): re-based, not loosened. 59fe1c9e2 (STATIC-DATA-BIN-ROOM-5, the `forkmt` modes:
-# page_faults.c links pthread_create) changed the reference program, not libniji: on mei, keke and shiki every
+# page_faults.c links pthread_create) changed the reference program, not libniji: on the Skylake-SP, Zen 1 and Haswell-EP hosts every
 # static reference count moved at that merge (startup only 29 -> 28, setlocale + printf and tool 39 -> 38,
 # localtime and localtime + mktime 32 -> 31, fork child 7 -> 8, float 1 -> 1) while libniji's counts stayed
-# (10, 37, 41, 34, 5: mei ci-gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
+# (10, 37, 41, 34, 5: the Skylake-SP host's CI gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
 # count it allowed against the old reference (345 at 29: 10), over the new reference (28):
 # 345 -> 358. The exact start-up row is TRUE_BOUND.
 TRUE_RATIO	358/358	page faults of the startup-only static probe (page_faults.c true) against the reference, thousandths (init_short_programs_stay_within_their_page_fault_bounds)
