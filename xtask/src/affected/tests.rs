@@ -706,6 +706,41 @@ fn generator_inputs_and_outputs_select_their_checks() {
     }
 }
 
+// no spec clause: XTASK-UNKNOWN-CMD-FAILS. Every command a selection can run (`cargo xtask <c>`: the tables, and each
+// literal `xtask_cmds.insert` of affected's sources) is one main.rs dispatches (`COMMANDS`, read from its arms), so a
+// removed or renamed command is red here, not a gate step that never ran; and every precheck name XTASK_TRAIN gives is
+// a step `cheap_step` knows.
+#[test]
+fn gate_commands_are_dispatched_commands() {
+    let mut named: Vec<(String, String)> = vec![("LAYOUT_CHECK".into(), LAYOUT_CHECK.into())];
+    named.extend(XTASK_AUDITS.iter().flat_map(|(m, cmds)| cmds.iter().map(move |c| (format!("XTASK_AUDITS {m}"), c.to_string()))));
+    named.extend(XTASK_TRAIN.iter().flat_map(|(m, cmds, ..)| cmds.iter().map(move |c| (format!("XTASK_TRAIN {m}"), c.to_string()))));
+    named.extend(reach::XTASK_ASM_STEPS.iter().map(|(m, c)| (format!("XTASK_ASM_STEPS {m}"), c.to_string())));
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = vec![dir.join("affected.rs")];
+    crate::affected::files_under(&dir.join("affected"), &["rs"], &mut files);
+    let mut literals = 0;
+    for f in files.iter().filter(|f| !f.ends_with("tests.rs")) {
+        let text = fs::read_to_string(f).unwrap();
+        const INSERT: &str = "xtask_cmds.insert(";
+        for (i, _) in text.match_indices(INSERT) {
+            let rest = &text[i + INSERT.len()..];
+            let Some(lit) = rest.strip_prefix("format!(\"").or_else(|| rest.strip_prefix('"')) else { continue };
+            named.push((f.display().to_string(), lit.split('"').next().unwrap().to_string()));
+            literals += 1;
+        }
+    }
+    assert!(literals >= 5, "the scan finds the literal inserts of select.rs and readers.rs ({literals})");
+    for (src, c) in &named {
+        assert!(crate::is_command(c), "{src}: `cargo xtask {c}` names no command main.rs dispatches (COMMANDS: {:?})", crate::COMMANDS);
+    }
+    for (m, _, checks, _) in XTASK_TRAIN {
+        for c in *checks {
+            assert!(crate::precheck::CHEAP_STEPS.contains(c), "XTASK_TRAIN {m}: `{c}` is no precheck step (CHEAP_STEPS)");
+        }
+    }
+}
+
 // no spec clause: HANDBACK-INLOOP-CHECKS. A selection that escalates to FULL runs every cheap FULL step first,
 // `stubs` first; one that does not runs only what its files selected; `--only` runs none.
 #[test]

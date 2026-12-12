@@ -9,8 +9,11 @@
 use std::process::Command;
 
 fn affected(args: &[&str]) -> (Option<i32>, String, String) {
+    xtask(&[&["affected"][..], args].concat())
+}
+
+fn xtask(args: &[&str]) -> (Option<i32>, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_xtask"))
-        .arg("affected")
         .args(args)
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .env_remove("AFFECTED_BASE")
@@ -36,6 +39,22 @@ fn affected_without_a_mode_exits_2_with_the_usage() {
         assert_eq!(lines.len(), 1, "affected {args:?}: one usage line, got {stderr:?}");
         assert!(lines[0].starts_with("usage: cargo xtask affected") && lines[0].contains("--list") && lines[0].contains("--run"), "{stderr:?}");
         assert!(stdout.is_empty(), "affected {args:?}: nothing listed or run, got {stdout:?}");
+    }
+}
+
+#[test]
+fn an_unknown_or_missing_command_fails_and_help_succeeds() {
+    // Trace: no spec clause (test-harness tooling; XTASK-UNKNOWN-CMD-FAILS). A gate step naming a command xtask does
+    // not dispatch must be red, never a pass for a check that never ran: the usage goes to stderr, the exit is 2.
+    for args in [&["no-such-command"][..], &["fork-lock"][..], &[][..]] {
+        let (code, stdout, stderr) = xtask(args);
+        assert_eq!(code, Some(2), "xtask {args:?}: stdout {stdout:?} stderr {stderr:?}");
+        assert!(stderr.contains("usage: cargo xtask <") && stdout.is_empty(), "xtask {args:?}: the usage on stderr only, got {stdout:?} / {stderr:?}");
+    }
+    for args in [["help"], ["--help"], ["-h"]] {
+        let (code, stdout, stderr) = xtask(&args);
+        assert_eq!(code, Some(0), "xtask {args:?}: stderr {stderr:?}");
+        assert!(stdout.starts_with("usage: cargo xtask <") && stderr.is_empty(), "xtask {args:?}: the usage on stdout, got {stdout:?} / {stderr:?}");
     }
 }
 

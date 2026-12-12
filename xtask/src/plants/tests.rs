@@ -1402,6 +1402,19 @@ fn a_release_plant_command_is_warned_about() {
     assert_eq!(warns, want);
 }
 
+#[test]
+fn a_plant_command_names_a_dispatched_xtask_command() {
+    // no spec clause: XTASK-UNKNOWN-CMD-FAILS. An unknown `cargo xtask <c>` exits non-zero, which would read as the
+    // plant caught: a plants line naming one is rejected when the file is read.
+    let line = |cmd: &str| parse_line(&format!("p | crates/k/src/lib.rs | lit:a ==> b | {cmd} | msg:x"));
+    for ok in ["cargo xtask so && cargo test -p niji-k", "cargo xtask affected --run --only t", "cargo test -p niji-k"] {
+        assert!(line(ok).is_ok(), "{ok}: {:?}", line(ok).err());
+    }
+    for bad in ["cargo xtask fork-lock", "cargo xtask so && cargo xtask no-such-command --check", "cargo xtask"] {
+        assert!(line(bad).is_err_and(|e| e.contains("names no command xtask dispatches")), "{bad}: {:?}", line(bad).map(|_| ()));
+    }
+}
+
 // no spec clause: the skip lines of a log, distinct, with nextest's fold count dropped; the `SKIPPED lines:` summary
 // of `cargo xtask affected` and a set that is not one word are not skip lines (affected counts the same lines)
 #[test]

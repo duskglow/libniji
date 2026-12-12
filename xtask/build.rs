@@ -7,6 +7,9 @@
 //! - `xtask_modules.rs`, for `main.rs`: every module of the binary, one per `src/<m>.rs` and `src/<m>/mod.rs`
 //!   (sorted by name), and `STATIC_CHECKS`, the `STATIC_CHECKS` list of each module that declares one (the checks
 //!   of `cargo xtask static`).
+//! - `xtask_commands.rs`, for `main.rs`: `COMMANDS`, every command its dispatch (`match cmd`) names, read from the
+//!   string-literal patterns of the arms. The list and the dispatch are one source: an arm removed or renamed drops or
+//!   renames its command here, and every table that names a command is checked against `COMMANDS`.
 #![allow(clippy::disallowed_methods)] // a host tool: S8 governs the library crates only
 use std::env;
 use std::fs;
@@ -21,6 +24,68 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     header_slices(&manifest.join("src/headers/slices"), &out);
     modules(&manifest.join("src"), &out);
+    commands(&manifest.join("src/main.rs"), &out);
+}
+
+/// The line that opens `main.rs`'s dispatch, and the one that closes it; its arms start one level in (8 spaces).
+const DISPATCH_OPEN: &str = "    let result = match cmd {";
+const DISPATCH_CLOSE: &str = "    };";
+const ARM_INDENT: &str = "        ";
+
+/// The command names of one dispatch arm line: `"a" =>`, `"a" if ...` or `"a" | "b" =>` give `a` (and `b`).
+/// A line one level in that opens an arm in any other form panics: a command is never silently left out.
+fn arm_commands(line: &str) -> Vec<String> {
+    let form = "an arm names its commands as string literals: `\"c\" =>`, `\"c\" if ...` or `\"a\" | \"b\" =>`";
+    let mut names = Vec::new();
+    let mut rest = line;
+    loop {
+        let open = rest.strip_prefix('"').unwrap_or_else(|| panic!("src/main.rs dispatch: `{line}`: {form}"));
+        let (name, after) = open.split_once('"').unwrap_or_else(|| panic!("src/main.rs dispatch: `{line}`: {form}"));
+        assert!(!name.is_empty() && !name.contains(['\\', ' ', '\t']), "src/main.rs dispatch: `{line}`: a command is one word");
+        names.push(name.to_string());
+        if let Some(next) = after.strip_prefix(" | ") {
+            rest = next;
+        } else if after.starts_with(" =>") || after.starts_with(" if ") {
+            return names;
+        } else {
+            panic!("src/main.rs dispatch: `{line}`: {form}");
+        }
+    }
+}
+
+/// `COMMANDS`: the commands `main.rs` dispatches (the string patterns of its `match cmd` arms), sorted and unique.
+fn commands(main: &Path, out: &Path) {
+    let text = fs::read_to_string(main).unwrap_or_else(|e| panic!("{}: {e}", main.display()));
+    let lines: Vec<&str> = text.lines().collect();
+    let opens: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| **l == DISPATCH_OPEN).map(|(i, _)| i).collect();
+    assert!(opens.len() == 1, "src/main.rs: `{DISPATCH_OPEN}` opens the dispatch exactly once, found {}", opens.len());
+    let mut names: Vec<String> = Vec::new();
+    let mut closed = false;
+    for l in &lines[opens[0] + 1..] {
+        if *l == DISPATCH_CLOSE {
+            closed = true;
+            break;
+        }
+        let Some(arm) = l.strip_prefix(ARM_INDENT).filter(|a| !a.starts_with(' ')) else { continue };
+        // Not an arm's start: the close of a multi-line arm's body, a comment, or `_` (no listed command reaches it).
+        if arm.trim().is_empty() || arm.starts_with('}') || arm.starts_with("//") || arm.starts_with("_ ") {
+            continue;
+        }
+        names.extend(arm_commands(arm));
+    }
+    assert!(closed, "src/main.rs: the dispatch opened by `{DISPATCH_OPEN}` closes with a line `{DISPATCH_CLOSE}`");
+    assert!(!names.is_empty(), "src/main.rs: the dispatch names no command");
+    names.sort();
+    names.dedup();
+    let mut s = String::from("// Written by xtask/build.rs from the arms of main.rs's dispatch (`match cmd`).\n");
+    s.push_str("/// Every command `cargo xtask <c>` dispatches, sorted: read from the dispatch's own arms, so it names no command\n");
+    s.push_str("/// without an arm. Every table that names a command is checked against it ([`is_command`]).\n");
+    s.push_str("pub(crate) const COMMANDS: &[&str] = &[\n");
+    for c in &names {
+        s.push_str(&format!("    {c:?},\n"));
+    }
+    s.push_str("];\n");
+    write_if_changed(&out.join("xtask_commands.rs"), &s);
 }
 
 fn is_ident(n: &str) -> bool {
