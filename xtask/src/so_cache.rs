@@ -1289,19 +1289,36 @@ mod tests {
         assert_eq!(refusal(&format!("{base}2 1 0:9 / /srv/x/tree/target rw - tmpfs t rw\n")), "None");
         assert_eq!(refusal(&format!("{base}2 1 8:1 /srv/x /mnt/alias rw - ext4 /dev/sda rw\n")), "the tree is also reachable through the mount at /mnt/alias");
         assert_eq!(refusal(&format!("{base}2 1 0:9 / /srv/x/tree/sub rw - tmpfs t rw\n")), "/srv/x/tree/sub is a mount inside the tree");
+        // Why no view: a step a host without the capability refuses (no user namespace, or one with no capability,
+        // as under a restriction of unprivileged user namespaces), else None.
+        let absent = |why: &str, overlay: bool| {
+            let eperm = ["/proc/self/setgroups: ", "/proc/self/uid_map: ", "/proc/self/gid_map: ", "mount --make-rprivate /: ", "mount tmpfs: "].map(|s| format!("{s}Operation not permitted"));
+            let mut steps: Vec<&str> = eperm.iter().map(String::as_str).collect();
+            steps.push("unshare: ");
+            if overlay {
+                steps.push("mount overlay: ");
+            }
+            steps.iter().any(|s| why.starts_with(&format!("so-view: none ({s}")))
+        };
+        // On every host: no view (here an overlay type that does not exist) runs the build in the real tree.
         let (none, view, reads) = view_build(&d, Some("so-view-no-such-fs"));
-        assert!(none.as_deref().is_some_and(|l| l.starts_with("so-view: none (mount overlay: ")), "a view not made is named: {none:?}");
-        assert_eq!(view, "view false write Ok(()) ns own", "a view that fails after its namespace is made: the build runs in the real tree, in no new namespace");
+        let none = none.expect("a view not made is named");
+        assert_eq!(view, "view false write Ok(()) ns own", "a view not made: the build runs in the real tree, in no new namespace ({none})");
         assert!(outside_key(&reads, &Default::default()).contains(&"docs/test.md".to_string()), "its watcher sees the read beside it, so it stores nothing: {reads:?}");
         fs::remove_file(d.join("docs/new.md")).unwrap();
+        // Only a missing capability skips: another failure here would stop every gate's store unseen.
+        let skip = |why: &str| {
+            let _ = fs::remove_dir_all(&d);
+            println!("skipped: this host gives no unprivileged user namespace with an overlay: {why}");
+        };
+        if absent(&none, false) {
+            return skip(&none);
+        }
+        assert!(none.starts_with("so-view: none (mount overlay: "), "the namespace was made, and the overlay mount fails: {none}");
         let (none, view, reads) = view_build(&d, None);
         if let Some(why) = none {
-            let _ = fs::remove_dir_all(&d);
-            // Only a missing capability skips: another failure here would stop every gate's store unseen.
-            let absent = ["unshare: ", "/proc/self/", "mount overlay: "].iter().any(|c| why.starts_with(&format!("so-view: none ({c}")));
-            assert!(absent, "no view for a reason other than a missing capability: {why}");
-            println!("skipped: this host gives no unprivileged user namespace with an overlay: {why}");
-            return;
+            assert!(absent(&why, true), "no view for a reason other than a missing capability: {why}");
+            return skip(&why);
         }
         assert_eq!(view, "view true write Err(Some(30)) ns new", "inside the view, and a write outside target/ fails with EROFS");
         assert!(reads.contains(&"docs/build.md".to_string()), "the build's grandchild's open is seen: {reads:?}");
@@ -1316,6 +1333,7 @@ mod tests {
         };
         assert_eq!(ended("exit 7").code(), Some(7), "a build that fails in the view fails the step");
         assert_eq!(ended("kill -TERM $$").signal(), Some(15), "a build killed by a signal in the view ends the step by it");
+        assert_eq!(ended("kill -KILL $$").signal(), Some(9), "a build killed by SIGKILL (which cannot be caught) ends the step by it");
         let _ = fs::remove_dir_all(&d);
     }
 
