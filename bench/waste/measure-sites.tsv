@@ -138,16 +138,6 @@ crates/boundary/src/posix/s07_locale.rs	ngettext	strz_opt	SEED: in place before 
 crates/boundary/src/posix/s07_locale.rs	niji_vstrfmon5	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s07_locale.rs	setlocale	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s07_locale.rs	textdomain	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoul	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoul_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoull	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoull_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoumax	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s08_numeric.rs	__strtoul_internal	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__strtoul_l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__strtoull_internal	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__strtoull_l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	a64l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	atof	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	atoi	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	atol	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
@@ -165,13 +155,7 @@ crates/boundary/src/posix/s08_numeric.rs	strtod_long	strz	INSTANCE: PERF-NUM-PAR
 crates/boundary/src/posix/s08_numeric.rs	strtof_group	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	strtof_long	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	strtol_group	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s08_numeric.rs	strtol_narrow	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s08_numeric.rs	strtoul	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	strtoul_l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	strtoull	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	strtoull_l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	strtoumax	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	strtouq	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	strtol_long	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	wcstof_group	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	wcstol_group	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s10_math_gen.rs	nan	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written

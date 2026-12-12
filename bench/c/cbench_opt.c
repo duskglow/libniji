@@ -35,6 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include <arpa/inet.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -141,6 +142,14 @@ int __sprintf_chk(char *, int, size_t, const char *, ...);
 static int (*volatile sprintf_chk_fn)(char *, int, size_t, const char *, ...) = __sprintf_chk;
 static int (*volatile strcmp_fn)(const char *, const char *) = strcmp;
 /* TEXT-CURSOR: the wide rows whose answer rests on the first units of a long text. */
+/* PERF-PATTERN-AUDIT: narrow rows whose answer rests on the first bytes of a long text. */
+static unsigned long (*volatile strtoul_fn)(const char *, char **, int) = strtoul;
+static double (*volatile strtod_fn)(const char *, char **) = strtod;
+static long (*volatile a64l_fn)(const char *) = a64l;
+static int (*volatile inet_aton_fn)(const char *, struct in_addr *) = inet_aton;
+static size_t (*volatile strspn_fn)(const char *, const char *) = strspn;
+static char *(*volatile strtok_r_fn)(char *, const char *, char **) = strtok_r;
+static char *(*volatile strptime_fn)(const char *, const char *, struct tm *) = strptime;
 static long (*volatile wcstol_fn)(const wchar_t *, wchar_t **, int) = wcstol;
 static int (*volatile wcscmp_fn)(const wchar_t *, const wchar_t *) = wcscmp;
 static wchar_t *(*volatile wcschr_fn)(const wchar_t *, wchar_t) = wcschr;
@@ -190,6 +199,17 @@ static char utf16_mixed[16384];
 static size_t utf16_mixed_len;
 static char long_a[260], long_b[260];
 static wchar_t w_num[260], w_a[4100], w_b[4100], w_ab[4100], w_long[4100];
+static char n_ul200[260], n_ul4000[4100], n_d200[260], n_d4000[4100], n_a64[260], n_ip[260], n_span[4100], n_tok[260], n_lit[260], n_date[260];
+
+/* `head`, then `tail` bytes of text the answer does not need, then the terminator. */
+static void narrow_tail(char *b, const char *head, int tail) {
+    static const char lorem[] = ",lorem ipsum dolor sit amet consectetur adipiscing elit";
+    size_t h = strlen(head);
+    memcpy(b, head, h);
+    for (int i = 0; i < tail; i++)
+        b[h + (size_t)i] = lorem[(size_t)i % (sizeof lorem - 1)];
+    b[h + (size_t)tail] = 0;
+}
 
 /* `head`, then `tail` units of text the answer does not need, then the terminator. */
 static void wide_tail(wchar_t *w, const char *head, int tail) {
@@ -245,6 +265,16 @@ static void make_inputs(void)
     memcpy(long_b, long_a, 256);
     long_a[255] = 'a';
     wide_tail(w_num, "12345", 200);
+    narrow_tail(n_ul200, "12345", 200);
+    narrow_tail(n_ul4000, "12345", 4000);
+    narrow_tail(n_d200, "3.14159", 200);
+    narrow_tail(n_d4000, "3.14159", 4000);
+    narrow_tail(n_a64, "abc", 200);
+    narrow_tail(n_ip, "10.1.2.3 ", 200);
+    narrow_tail(n_span, "abXab", 4000);
+    narrow_tail(n_tok, "ab cd", 200);
+    narrow_tail(n_lit, "%d", 200);
+    narrow_tail(n_date, "2024-01-02", 200);
     wide_tail(w_a, "a1", 4000);
     wide_tail(w_b, "b1", 4000);
     wide_tail(w_ab, "abXab", 4000);
@@ -737,6 +767,23 @@ int main(int argc, char **argv)
     MEASURE("strcmp_late_256", 500000, strcmp_fn(long_a, long_b));
     /* ---- wide text (TEXT-CURSOR, D-4.74): the tail after the deciding units must cost nothing;
      * wcslen measures the whole text by design. */
+    {
+        /* The same heads as the short rows (strtod_c, inet_aton) and the audit kit's, then a tail
+         * the answer does not need: a length-dependent cost shows here. */
+        struct in_addr ia;
+        struct tm tmv;
+        char *save, out[8];
+        MEASURE("strtoul_tail200", 1250000, (int)strtoul_fn(n_ul200, NULL, 10));
+        MEASURE("strtoul_tail4000", 1250000, (int)strtoul_fn(n_ul4000, NULL, 10));
+        MEASURE("strtod_tail200", 1250000, strtod_fn(n_d200, NULL) > 3.0);
+        MEASURE("strtod_tail4000", 1250000, strtod_fn(n_d4000, NULL) > 3.0);
+        MEASURE("a64l_tail200", 1250000, (int)a64l_fn(n_a64));
+        MEASURE("inet_aton_tail200", 1250000, inet_aton_fn(n_ip, &ia));
+        MEASURE("strspn_tail4000", 1250000, (int)strspn_fn(n_span, "ab"));
+        MEASURE("strtok_r_line200", 1250000, (strtok_r_fn(n_tok, " ", &save) != NULL) + (n_tok[2] = ' '));
+        MEASURE("snprintf_lit200", 500000, snprintf_fn(out, sizeof out, n_lit, 42));
+        MEASURE("strptime_tail200", 500000, strptime_fn(n_date, "%Y-%m-%d", &tmv) != NULL);
+    }
     MEASURE("wcstol_tail200", 1250000, (int)wcstol_fn(w_num, NULL, 10));
     MEASURE("wcscmp_diff0_4000", 1250000, wcscmp_fn(w_a, w_b));
     MEASURE("wcschr_tail4000", 1250000, wcschr_fn(w_ab, L'X') != NULL);

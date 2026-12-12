@@ -1,0 +1,125 @@
+{
+ "task": "PERF-NUM-PARSE-CURSOR-4",
+ "result": "strtoul family, a64l and wcstol/wcstoul read through the cursor, no slower than origin/next at any tail length (T=0/1/200/4000); next code kept for strtol heads, strtod/strtof/atof, inet/ether",
+ "branch": "task/perf-num-parse-cursor-4",
+ "head": "d093cd733",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "perf-num-parse-cursor-4-gate-2"
+  },
+  {
+   "host": "mei",
+   "label": "perf-num-parse-cursor-4-plants-4"
+  },
+  {
+   "host": "mei",
+   "label": "perf-num-parse-cursor-4-counts-2"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "release waste-counts is red only on run row strtod_digits (63.07 vs limit 51.1), the same value origin/next gives; its limit is WASTE-LIMIT-STRTOD-DIGITS (coordinator note); the counts job (cs2.sh) and plant digits-zero-test exclude that row alone",
+  "static notes a health-sites red (D-X.233) at crates/rt/src/heap.rs Heap::alloc_small_failed, not touched by this branch; static rc 0",
+  "superseded: plants-2 (baseline red on strtod_digits), plants-3 (strtol-long-cold built ungrouped; now layout:traced), counts (exit 1 on strtod_digits)"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "perf",
+   "what": "strtoul/strtoull release instr/call (mei, T=0; vs origin/next 207202317)",
+   "before": 278,
+   "after": 220,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "strtoul T=4000 release instr/call (mei, T=0; vs origin/next 207202317)",
+   "before": 589,
+   "after": 221,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "strtoul_hex release instr/call (mei, T=0; vs origin/next 207202317)",
+   "before": 309,
+   "after": 256,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "strtoul_hex T=4000 release instr/call (mei, T=0; vs origin/next 207202317)",
+   "before": 620,
+   "after": 257,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "strtol/strtoimax/atol release instr/call (mei, T=0; vs origin/next 207202317)",
+   "before": 134,
+   "after": 130,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "atoi release instr/call (mei, T=0; vs origin/next 207202317)",
+   "before": 135,
+   "after": 131,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "a64l release instr/call (mei, T=0; vs origin/next 207202317)",
+   "before": 85,
+   "after": 58,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "a64l T=4000 release instr/call (mei, T=0; vs origin/next 207202317)",
+   "before": 401,
+   "after": 67,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "wcstol release instr/call (mei, T=0; vs origin/next 207202317)",
+   "before": 258,
+   "after": 236,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "wcstoul release instr/call (mei, T=0; vs origin/next 207202317)",
+   "before": 258,
+   "after": 237,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "run wcstol_digits release instr/unit",
+   "before": 23.71,
+   "after": 17.72,
+   "unit": "instr/unit",
+   "measured": true
+  },
+  {
+   "kind": "none",
+   "what": "strtod/strtof/atof, wcstod, inet_aton, inet_addr, ether_aton: next code kept, counts equal",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  }
+ ]
+}

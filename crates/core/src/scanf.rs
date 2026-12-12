@@ -24,7 +24,7 @@ use crate::error::{Errno, Result};
 use crate::locale::Locale;
 use crate::mem::{InlineVec, TryVec};
 use crate::num::float::{Format, Rounding};
-use crate::num::parse::{parse_float_bits, read_integer, Dialect, FloatRange, Signals};
+use crate::num::parse::{parse_float_bits, read_integer, Dialect, FloatRange, Radix, Signals};
 use crate::text::Source;
 use crate::text::{self, Decoded, Encoding, MbState};
 
@@ -240,8 +240,8 @@ impl Len {
 /// What a specification converts.
 #[derive(Clone, Copy)]
 enum Conv {
-    /// An integer in `base` (0: by its prefix); `bin`: base 0 also takes a `0b` prefix.
-    Int { base: u32, signed: bool, bin: bool },
+    /// An integer in `base` (`None`: by its prefix); `bin`: by prefix also takes a `0b` prefix.
+    Int { base: Option<Radix>, signed: bool, bin: bool },
     /// `a e f g` and their capitals.
     Float,
     /// `c`, `C`.
@@ -324,15 +324,15 @@ fn spec<F: FmtUnit>(fmt: &[F], start: usize, set: Set) -> Option<(Spec, usize)> 
         i = i.saturating_add(1);
     }
     s.conv = match conv {
-        b'd' => Conv::Int { base: 10, signed: true, bin: false },
-        b'i' => Conv::Int { base: 0, signed: true, bin: set == Set::C23 },
-        b'o' => Conv::Int { base: 8, signed: false, bin: false },
-        b'u' => Conv::Int { base: 10, signed: false, bin: false },
-        b'x' | b'X' => Conv::Int { base: 16, signed: false, bin: false },
-        b'b' => Conv::Int { base: 2, signed: false, bin: true },
+        b'd' => Conv::Int { base: Some(Radix::TEN), signed: true, bin: false },
+        b'i' => Conv::Int { base: None, signed: true, bin: set == Set::C23 },
+        b'o' => Conv::Int { base: Some(Radix::EIGHT), signed: false, bin: false },
+        b'u' => Conv::Int { base: Some(Radix::TEN), signed: false, bin: false },
+        b'x' | b'X' => Conv::Int { base: Some(Radix::SIXTEEN), signed: false, bin: false },
+        b'b' => Conv::Int { base: Some(Radix::TWO), signed: false, bin: true },
         b'p' => {
             s.len = Len::Max;
-            Conv::Int { base: 16, signed: false, bin: false }
+            Conv::Int { base: Some(Radix::SIXTEEN), signed: false, bin: false }
         }
         b'a' | b'A' | b'e' | b'E' | b'f' | b'F' | b'g' | b'G' => Conv::Float,
         b'c' => Conv::Chars,

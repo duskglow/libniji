@@ -12,7 +12,7 @@
 use crate::locale::Locale;
 
 mod source;
-pub use source::{compare, compare_versions, find, find_or_end, find_where, more, span, to_end, End, Held, Is, Known, Reveal, Source, Stop};
+pub use source::{compare, compare_versions, find, find_or_end, find_where, more, span, to_end, DigitRun, End, Held, Is, Known, Reveal, Source, Stop};
 
 /// A multibyte encoding.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

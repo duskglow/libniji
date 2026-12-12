@@ -166,6 +166,16 @@ cbench_opt	fprintf_du_line	ratio_host	1.10	target: within about 10% of glibc (ow
 cbench_opt	strcmp_names	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_opt	strcmp_equal_16	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_opt	strcmp_late_256	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
+cbench_opt	strtoul_tail200	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; tail row: "12345" then 200 bytes the answer does not need (flat in the tail, D-4.74)
+cbench_opt	strtoul_tail4000	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; tail row: "12345" then 4000 bytes the answer does not need (flat in the tail, D-4.74)
+cbench_opt	strtod_tail200	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; tail row: strtod_c's "3.14159" then 200 bytes the answer does not need (flat in the tail, D-4.74)
+cbench_opt	strtod_tail4000	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; tail row: strtod_c's "3.14159" then 4000 bytes the answer does not need (flat in the tail, D-4.74)
+cbench_opt	a64l_tail200	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; tail row: "abc" then 200 bytes the answer does not need (flat in the tail, D-4.74)
+cbench_opt	inet_aton_tail200	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; tail row: "10.1.2.3 " then 200 bytes the answer does not need (flat in the tail, D-4.74)
+cbench_opt	strspn_tail4000	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; tail row: "abXab" then 4000 bytes, set "ab" the answer does not need (flat in the tail, D-4.74)
+cbench_opt	strtok_r_line200	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; tail row: "ab cd" then 200 bytes, delimiter " " the answer does not need (flat in the tail, D-4.74)
+cbench_opt	snprintf_lit200	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; tail row: format "%d" then 200 literal bytes into 8 the answer does not need (flat in the tail, D-4.74)
+cbench_opt	strptime_tail200	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; tail row: "2024-01-02" then 200 bytes, "%Y-%m-%d" the answer does not need (flat in the tail, D-4.74)
 cbench_opt	wcstol_tail200	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; TEXT-CURSOR row: a number then 200 units it does not need (flat in the tail, D-4.74)
 cbench_opt	wcscmp_diff0_4000	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; TEXT-CURSOR row: texts differing at the first unit, 4000 units each (flat in the tail, D-4.74)
 cbench_opt	wcschr_tail4000	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; TEXT-CURSOR row: the match at index 2, then 4000 units (flat in the tail, D-4.74)
