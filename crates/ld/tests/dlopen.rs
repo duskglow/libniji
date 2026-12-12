@@ -150,9 +150,16 @@ int main(int argc, char **argv) {
     snprintf(want, sizeof want, "%s: undefined symbol: undefined_symbol_xyz", at(dir, "libundef.so"));
     TEXT(20, dlopen(path, RTLD_NOW), want);
     if (mapped("libundef.so")) return fail(21, "failed object unmapped", "still in /proc/self/maps");
-    /* An RTLD_NOLOAD miss, and a success, clear a pending text (tools/probe/dl/gaps, #5127). */
+    /* RTLD_NOLOAD of a valid file not loaded, and a success, clear a pending text (tools/probe/dl/gaps, #5127). */
     dlopen(at(dir, "missing.so"), RTLD_NOW);
     if (dlopen(at(dir, "libundef.so"), RTLD_NOW | RTLD_NOLOAD) != NULL || dlerror() != NULL) return fail(22, "NOLOAD miss: NULL, no text", "text");
+    /* Under RTLD_NOLOAD a miss with a cause keeps its text (tools/probe/dl/noload N1, N6, N7). */
+    snprintf(want, sizeof want, "%s: cannot open shared object file: No such file or directory", at(dir, "missing.so"));
+    TEXT(220, dlopen(at(dir, "missing.so"), RTLD_NOW | RTLD_NOLOAD), want);
+    snprintf(want, sizeof want, "%s: cannot read file data: Is a directory", at(dir, "subdir"));
+    TEXT(221, dlopen(at(dir, "subdir"), RTLD_NOW | RTLD_NOLOAD), want);
+    snprintf(want, sizeof want, "%s: invalid ELF header", at(dir, "long.txt"));
+    TEXT(222, dlopen(at(dir, "long.txt"), RTLD_NOW | RTLD_NOLOAD), want);
     dlopen(at(dir, "missing.so"), RTLD_NOW);
     if (dlopen(at(dir, "libok.so"), RTLD_NOW) != h || dlerror() != NULL) return fail(23, "success clears the text", "text");
     if (!mapped("libok.so")) return fail(24, "loaded object mapped", "absent");
@@ -190,7 +197,7 @@ int main(int argc, char **argv) {
 /// handle for a second open, an `RTLD_NOLOAD` hit and a symlink, `l_name`; every refusal text with
 /// one `dlerror` each, the sweep over every unused mode bit; a failed open (missing dependency,
 /// undefined symbol) leaves nothing mapped and runs no IFUNC resolver in either dependency order (s27_1_f_0,
-/// probe P-10); an `RTLD_NOLOAD` miss and a success clear a pending text; start-time dependencies with
+/// probe P-10); `RTLD_NOLOAD` of a valid file not loaded and a success clear a pending text, a NOLOAD miss with a cause keeps its text; start-time dependencies with
 /// more than eight PT_LOADs and with a loader-read table in the writable segment (LD-ELF-VIEW-ONCE).
 #[test]
 fn s27_1_c_1_dlopen_loads_and_refuses_with_texts() {

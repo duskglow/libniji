@@ -1,0 +1,3 @@
+# DLOPEN-NOLOAD-ERROR: plants on the RTLD_NOLOAD texts (crates/ld/tests/dlopen.rs catches each; the program exits with the check number).
+noload-miss-silent | crates/boundary/src/ld/dlopen.rs | lit:        Found::NotLoaded => return Ok((0, Ctors::none())), ==>         Found::NotLoaded | Found::Missing => return Ok((0, Ctors::none())), | cargo xtask so && cargo test -p niji-ld --test dlopen | msg:dlopen check Some\(220\) failed
+noload-before-checks | crates/boundary/src/ld/dlopen.rs | lit:    let refused = |l: &mut Loader, r: Refusal| ==>     if noload { close(); return Some(Found::NotLoaded); } let refused = |l: &mut Loader, r: Refusal| | cargo xtask so && cargo test -p niji-ld --test dlopen | msg:dlopen check Some\(221\) failed

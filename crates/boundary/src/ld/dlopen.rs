@@ -1087,7 +1087,7 @@ extern "C" fn fork_step(step: usize) -> usize {
 
 /// `dlopen(file, mode)` (`lmid` [`LMID_CALLER`]) or `dlmopen(lmid, file, mode)` called from
 /// `caller` (a return address in the calling object): the handle, or 0 with the calling thread's
-/// dlerror text set (none for an `RTLD_NOLOAD` miss).
+/// dlerror text set (none when `RTLD_NOLOAD` finds a file that is not loaded).
 extern "C" fn entry(file: usize, mode: i32, caller: usize, lmid: i64) -> usize {
     room_wait();
     CALL.lock();
@@ -2300,8 +2300,10 @@ struct Fail;
 /// What the search for one name found.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Found {
-    /// Not found (or, under `RTLD_NOLOAD`, not loaded).
+    /// Not found.
     Missing,
+    /// Under `RTLD_NOLOAD`: a file that passes the checks, not loaded (NULL with no text).
+    NotLoaded,
     /// An object already in the loader (or earlier in this attempt).
     Loaded(usize),
     /// A new object, now at index `k` of the attempt.
@@ -2449,10 +2451,6 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
         close();
         return Some(Found::Loaded(j));
     }
-    if noload {
-        close();
-        return Some(Found::Missing);
-    }
     let refused = |l: &mut Loader, r: Refusal| Some(l.keep(shown).map_or(Found::Full(NO_ROOM), |s| Found::Refused(r, s)));
     if st.mode & S_IFMT == S_IFDIR {
         close();
@@ -2504,6 +2502,12 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
         drop_file();
         return refused(l, Refusal::NoDynamic);
     };
+    // Under `RTLD_NOLOAD` a file that passes the checks is not loaded; one that fails them is refused
+    // with its text, as without the flag (tools/probe/dl/noload).
+    if noload {
+        drop_file();
+        return Some(Found::NotLoaded);
+    }
     // D-21.6: with the calling thread's shadow stack on, an object not marked for it.
     if crate::ffi::niji_machine_ssp() != 0 && !niji_ld::shstk::marked::<Native>(&elf) && !shstk_unmarked(l) {
         drop_file();
@@ -2688,7 +2692,7 @@ fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (usize, Ctor
     let r = load_set(l, given, m, caller);
     l.space = 0;
     match r {
-        // Also an `RTLD_NOLOAD` miss (handle 0): it clears the pending text (tools/probe/dl/gaps).
+        // Also an `RTLD_NOLOAD` open of a file not loaded (handle 0): it clears the pending text.
         Ok((h, ctors)) => {
             dlerr::clear();
             (h, ctors)
@@ -3180,7 +3184,7 @@ fn found_text<'a>(l: &'a Loader, name: &'a [u8], f: Found, out: &'a mut [&'a [u8
             *out = [p, b": ", r.text()];
         }
         Found::Full(t) => *out = [name, b": ", t],
-        Found::Loaded(_) | Found::New(_) => return &[],
+        Found::Loaded(_) | Found::New(_) | Found::NotLoaded => return &[],
     }
     &out[..]
 }
@@ -3211,7 +3215,7 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
             reopen(l, i, m);
             return Ok((l.node_addr(i), Ctors::none()));
         }
-        Found::Missing if m.noload => return Ok((0, Ctors::none())),
+        Found::NotLoaded => return Ok((0, Ctors::none())),
         Found::New(_) => k += 1,
         f => {
             let t = fail_text(l, given, f, who);
