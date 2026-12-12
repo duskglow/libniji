@@ -1,37 +1,38 @@
-# RELEASE-SNAPSHOT-1212A: snapshot 2026-12-12.1 of b5279f59f (shift 1 handoff)
+# RELEASE-SNAPSHOT-1212A: snapshot 2026-12-12.1 of b5279f59f: BLOCKED at debs (shift 2 handoff)
 
 Branch `task/release-snapshot-1212a` (release notes 8a4bfd29e). Snapshot head `b5279f59fe721dcbc5d50ae09d9c8217b91aa88c`
 (origin/next at start), serial **2026-12-12.1**, previous 2026-12-11.1 (`~/w/.scratch/RELEASE-SNAPSHOT-1211A/st111`).
-State `~/w/.scratch/RELEASE-SNAPSHOT-1212A/st121`; scripts in that scratch dir (start.sh, status.sh, waitsteps.sh,
-aside_step.py, kit.sh, lint.sh, hosts.toml). Role memory: ~/w/.team/release-engineer/STATE.md (same content, kept current).
+State `~/w/.scratch/RELEASE-SNAPSHOT-1212A/st121`; scripts in that scratch dir. Role memory: ~/w/.team/release-engineer/
+STATE.md (kept current) and KNOWLEDGE.md (1212A lessons added).
 
 ## Done (do not redo)
-- Kits, mismatches 0 and lint 0 (forbid a1f8db999 0f20730ba), NO hc overlay: mei ~/work/snap-20261212.1 (skylake-sp),
-  keke ~/work/snap-20261212.1 (zen1), shiki ~/work/snap-20261212.1-role (role kit moved keke -> scratch -> shiki).
-  hosts.toml: role class = shiki ~/w/sh5 (synced at b5279f59f with base origin/next; keep it there).
-- Driver started ~01:52Z (run-1.log). smoke rc 0 (1424 s), source rc 0 (427 s).
-- Release notes 8a4bfd29e: published 12-11.1 notes inserted; dropped DYN-START-INSTR-PROFILE, HEADERS-H2PH-CONSTANTS,
-  HEADERS-H2PH-TRANSLATABLE, HEAP-RELEASE-EMPTY, LD-ELF-VIEW-ONCE-2; ~/work/release-notes-pending emptied (file in
-  scratch notes-pending-moved/). Landed stories' measured gains for the notes text: scratch gains.txt (gains.py).
-- Probe harness moved to shiki ~/work/RELEASE-SNAPSHOT-1212A (run-probes.sh DEBDIR TAG; new text smoke
-  float/p9_text_cursor.c, run through float.sh: niji dyn, niji static, stock trixie, host). Baseline base111 (12-11.1
-  debs): probes/iconv/float/gotls equal to 1211A's keke results; hyper differs only in stock's own atanhl(0.5L) (CPU
-  class); text smoke niji dyn+static = trixie on all 76 lines. h2ph harness (h2ph/h2ph.sh NAME DEB) base111: 0 of 2234
-  fail, DEB 9/9 (= 1211A). Go in /dev/shm/claude/rs1212a-go (re-extract with gotls/getgo.sh if gone).
+- Kits, mismatches 0 and lint 0, NO hc overlay (mei/keke ~/work/snap-20261212.1, shiki ~/work/snap-20261212.1-role).
+- Driver: smoke rc 0 (1424 s), source rc 0 (427 s), debs-1 rc 1 (2325 s, shiki). Driver stopped; the other 111 steps wait on debs.
+- Release notes 8a4bfd29e (12-11.1 published notes in, covered fragments dropped, pending dir emptied).
+- debs-1 diagnosed (shift 2): two libniji build defects, both new since 12-11.1 (a1f8db999):
+  - team #71: the build is not reproducible. Of the six product builds in the clean root, five agree on every layout line.
+    build.sh coexist alone laid out libc.a window bin 1 at 61212 B (the others 61276) and libc.so.6 with 521 hot-text
+    sections (the others 520). That is why the coexist debs differ (the system pair is byte-identical). The planner
+    (xtask/src/bins.rs) is deterministic for its inputs, so a trace result varies between builds. Suspect (unverified):
+    the fork/forkmt traces. Logs: scratch debs1-diff/ (copies of shiki role kit debs/root/*.log).
+  - team #72: the rustc-web 1.96 proof build fails the LAYOUT-DYN-TRACE check ("exact_small_into at 0x74380 is before
+    __umodti3 at 0xcb230, which the plan puts first"). 12-11.1 passed with the same rustc-web, and LAYOUT-DYN-TRACE-4
+    landed after it.
+  - Request #73 to the coordinator: two fix stories; recommended a BLOCKED hand-back with no debs attempt 2.
+- Step 1 on the .dsc system debs (byte-identical to build.sh system): p1-p6 27/27 rc 0 (dyn, static, stock), ISO-2022-JP
+  and UTF-7 round trips (bytes equal stock), float-parse = trixie, text smoke (wcschr wcsspn wcscmp wcstol wcstod strtok_r
+  strsep strptime; short + 4000-char tail) niji dyn+static = trixie on all 76 lines, x87 hyper niji <= 0.420 ulp of the
+  exact value (stock 1.58), Go TLS 8/8 rc 0. Every output equals the 12-11.1 baseline except the deb names.
+  Evidence: scratch probe-results/new/.
+- Step 0 h2ph: libc6-dev sha 644839237e.., 2234 .ph, 0 fail perl -c; Debian perl header check 9/9 PASS.
 
-## Open: debs-1 FAILED (rc 1, 2325 s, shiki): coexist .dsc debs differ from build.sh coexist
-- Evidence: st121/evidence/debs/log lines 50-90: `ROOT: identical=7`; the 7 system debs are byte-identical, but
-  `ROOT: DIFFER coexist/niji6-dev_...` and `coexist/niji6_...` (dsc a85b6abc../ba098531.. vs ref 3b5540b9../b3ad07ff..).
-  Because of this no coexist debs were copied, so `MVEC: FAIL no libmvec in niji6_*.deb` and `DEBS bad=1` follow from it.
-  SRC 18/18 ok, binNMU ok (+0yohane1 on 7, 2 plain), system checks ok. 12-11.1 had identical=9. The brief says any
-  difference is BLOCKED.
-- Not yet known: what differs. The two differing debs were not kept (the root is discarded; only nmu/coexist debs
-  remain in the role kit). Suspects, unverified: something new since a1f8db999 that makes the coexist products
-  non-reproducible between two builds in one root, e.g. LAYOUT-DYN-TRACE-4 (libc.so.6 laid out from dynamic traces)
-  or TRACE-GUARD-CPU-2 / HOT-TRACER-INT3-2 (trace_gdb.py), if a trace result depends on load or timing.
-- Next step: read the team channel; compare the two builds' coexist debs (rerun the ROOT comparison keeping both, or
-  build the coexist products twice and diffoscope/cmp the extracted files: which file, which section). If the cause
-  is a libniji build non-determinism, post a `finding` and `request` a fix story from the coordinator (charter: not
-  ours to fix), then hand back BLOCKED. A debs rerun (aside_step.py debs <marker>, then start.sh) only if the cause is
-  shown to be a one-off; do not loop.
-- Steps 0/1 on the new debs, the verdict, cdiff, staging and the branch gate all wait on debs.
+## Open
+- Step 0 hc (iquote coexistence + h2ph values, from the tree, no overlay): run by hand on shiki
+  ~/work/RELEASE-SNAPSHOT-1212A/hcman (run.sh; system libc6-dev + NMU coexist niji6-dev, headers only), started ~03:12Z at
+  nice 19. Result: `tail hcman/run.log` (lines `hc: RESULT ...`, `hc rc N`).
+- The coordinator's answer to #73.
+
+## Next step
+Read hcman/run.log and the coordinator's answer to #73. With no ruling that says otherwise, hand back
+`BLOCKED: debs (#71 non-reproducible layout, #72 rustc-web 1.96 build)`, with steps 0/1 results. A new snapshot of the new
+next follows after the fix stories land. Do NOT start a debs attempt 2 without a ruling (it hides #71 and cannot fix #72).
