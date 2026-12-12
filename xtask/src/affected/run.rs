@@ -31,7 +31,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
         let from = fs::metadata(&log).map_or(0, |m| m.len());
         let cheap = !test_args.contains(&crate::precheck::CHEAP_DONE);
         let long = std::env::var("NIJI_NO_VERDICT_CACHE").as_deref() == Ok("1");
-        let plan = full_plan(cheap, long, slots > 1);
+        let plan = full_plan(&own_image(), cheap, long, slots > 1);
         for (label, o, _) in run_steps(root, &log, plan, slots, cpus) {
             ok &= o == Outcome::Ok;
             if label == CLIPPY_LABEL {
@@ -124,9 +124,8 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
         let built = products.then(|| {
             // `cargo xtask so` is `cargo run -p xtask -- so`: beside another step it would wait for the `target/debug`
             // build lock that `cargo test` holds while it compiles the tests. This process is that fresh xtask binary,
-            // so the products build runs it directly (`/proc/self/exe`: the image this process runs, even while cargo
-            // replaces `target/debug/xtask`).
-            let mut cmd = Command::new(if overlap { "/proc/self/exe" } else { cargo.as_str() });
+            // so the products build runs it directly ([`own_image`]).
+            let mut cmd = Command::new(if overlap { own_image() } else { PathBuf::from(&cargo) });
             cmd.args(if overlap { &["so"][..] } else { &["xtask", "so"][..] });
             steps.push(RunStep::new("products (cargo xtask so)", cmd, None, false));
             steps.len() - 1
@@ -504,6 +503,13 @@ pub(super) fn step_slots(room: Option<u64>, cpus: usize, host: Option<usize>) ->
     }
 }
 
+/// This process's image as a path a child can run, also through `nice` (proc(5) `/proc/<pid>/exe`): it names the
+/// running binary even while cargo replaces `target/debug/xtask`. `/proc/self/exe` would name the image of the
+/// process that resolves it, which under `nice` is `nice` itself.
+pub(super) fn own_image() -> PathBuf {
+    PathBuf::from(format!("/proc/{}/exe", std::process::id()))
+}
+
 /// The label of the escalated FULL run's workspace clippy step.
 pub(super) const CLIPPY_LABEL: &str = "clippy --workspace";
 
@@ -513,13 +519,15 @@ pub(super) const CLIPPY_LABEL: &str = "clippy --workspace";
 /// directories of their own); the first pass after both; every other step that runs products after the products.
 /// `cheap`: the cheap steps first, everything after them; `long`: the long sweeps too. `beside` (more than one step
 /// at a time): every step but products, the test build and the first pass (the critical path) runs at nice 19, so
-/// it takes the CPUs the critical path leaves idle; each step keeps its own test threads.
-pub(super) fn full_plan<'a>(cheap: bool, long: bool, beside: bool) -> Vec<RunStep<'a>> {
+/// it takes the CPUs the critical path leaves idle; each step keeps its own test threads. `exe` is the program each
+/// step runs ([`own_image`] in the gate).
+pub(super) fn full_plan<'a>(exe: &Path, cheap: bool, long: bool, beside: bool) -> Vec<RunStep<'a>> {
     let mut steps: Vec<RunStep<'a>> = Vec::new();
     let mut add = |label: &str, args: &[&str], critical: bool, after: Vec<usize>| {
-        let mut cmd = Command::new(if beside && !critical { "nice" } else { "/proc/self/exe" });
-        if beside && !critical {
-            cmd.args(["-n", "19", "/proc/self/exe"]);
+        let niced = beside && !critical;
+        let mut cmd = Command::new(if niced { Path::new("nice") } else { exe });
+        if niced {
+            cmd.args(["-n".as_ref(), "19".as_ref(), exe.as_os_str()]);
         }
         cmd.args(args);
         let mut s = RunStep::new(label, cmd, None, false);

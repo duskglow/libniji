@@ -1,0 +1,5 @@
+# GATE-CI-OVERLAP-2: plants on the program the escalated FULL run's steps run (`full_plan`'s `exe`, `own_image`).
+# Run: cargo xtask plants handoff/GATE-CI-OVERLAP-2-plants.txt --dir <new-directory>
+gco2-nice-self-exe | xtask/src/affected/run.rs | lit:cmd.args(["-n".as_ref(), "19".as_ref(), exe.as_os_str()]); ==> cmd.args(["-n".as_ref(), "19".as_ref(), std::ffi::OsStr::new("/proc/self/exe")]); | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:planned steps did not run
+gco2-direct-other-program | xtask/src/affected/run.rs | lit:Command::new(if niced { Path::new("nice") } else { exe }); ==> Command::new(if niced { Path::new("nice") } else { Path::new("/bin/true") }); | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:products did not run the plan's program
+gco2-own-image-self | xtask/src/affected/run.rs | lit:PathBuf::from(format!("/proc/{}/exe", std::process::id())) ==> PathBuf::from("/proc/self/exe") | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:the_full_plan_runs_every_gate_step_once.*(FAILED|panicked)

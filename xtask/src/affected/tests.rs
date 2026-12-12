@@ -256,14 +256,34 @@ fn a_step_needing_a_failed_step_is_not_run() {
 // GATE-CI-OVERLAP: the escalated FULL run's plan runs every check the serial gate ran (clippy, each of `cargo xtask
 // test`'s steps, the cheap steps when asked, each validation self-test), each once; the first pass waits for the
 // products and the test build, every other step that runs products for the products, the native pass for the test
-// build too; only the critical path runs at full priority, and one step at a time nothing is niced.
+// build too; only the critical path runs at full priority, and one step at a time nothing is niced. A niced and a
+// direct step of the plan run the given program with their arguments (`nice` runs that program, not itself), and
+// the program the gate gives, this binary, runs under `nice`.
 #[test]
 fn the_full_plan_runs_every_gate_step_once_after_what_it_needs() {
     // Trace: no spec clause (gate tooling; GATE-CI-OVERLAP).
     let args = |s: &RunStep<'_>| s.cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>();
     let name = |s: &RunStep<'_>| args(s).last().cloned().unwrap_or_default();
+    let exe = Path::new("/bin/echo");
+    let root = std::env::temp_dir().join(format!("xtask-full-plan-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("target")).unwrap();
+    let log = root.join("target").join("affected.log");
+    let ran: Vec<RunStep<'_>> = full_plan(exe, false, false, true).into_iter().filter(|s| ["status", "products"].contains(&name(s).as_str())).collect();
+    assert_eq!(ran.iter().map(|s| s.cmd.get_program() == "nice").collect::<Vec<_>>(), [false, true]);
+    let got: Vec<Outcome> = run_steps(&root, &log, ran, 2, 4).into_iter().map(|(_, o, _)| o).collect();
+    let text = fs::read_to_string(&log).unwrap();
+    assert_eq!(got, [Outcome::Ok, Outcome::Ok], "planned steps did not run: {text}");
+    for n in ["products", "status"] {
+        assert!(log_section(&text, &format!("cargo xtask test-step {n}")).contains(&format!("test-step {n}\n")), "{n} did not run the plan's program: {text}");
+    }
+    let _ = fs::remove_dir_all(&root);
+    // The gate's program, this binary, runs under `nice` too (here the test binary: `--list` runs no test).
+    let out = Command::new("nice").args(["-n".as_ref(), "19".as_ref(), own_image().as_os_str(), "--list".as_ref()]).output().unwrap();
+    let listed = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success() && listed.contains("the_full_plan_runs_every_gate_step_once_after_what_it_needs"), "{out:?}");
     for (cheap, long, beside) in [(false, false, true), (true, true, true), (false, false, false)] {
-        let plan = full_plan(cheap, long, beside);
+        let plan = full_plan(exe, cheap, long, beside);
         let mut got: Vec<String> = plan.iter().map(name).collect();
         let mut want: Vec<String> = crate::GATE_STEPS.iter().chain(crate::PLAN_STEPS).chain(VALIDATION_SELF_TESTS).map(|s| s.to_string()).collect();
         want.retain(|s| (long || s != "long-sweeps") && (cheap || s != "cheap"));
@@ -287,7 +307,8 @@ fn the_full_plan_runs_every_gate_step_once_after_what_it_needs() {
             assert!(s.needs_ok && s.after.iter().all(|&d| d < i), "{n}");
             let critical = ["cheap", "products", "tests-build", "tests"].contains(&n.as_str());
             assert_eq!(s.cmd.get_program() == "nice", beside && !critical, "{n}: {:?}", args(s));
-            assert!(args(s).ends_with(&["/proc/self/exe".to_string(), "test-step".into(), n.clone()]) || (!beside || critical) && args(s) == ["test-step", n.as_str()], "{n}");
+            let direct = s.cmd.get_program() == exe && args(s) == ["test-step", n.as_str()];
+            assert!(args(s) == ["-n", "19", "/bin/echo", "test-step", n.as_str()] || (!beside || critical) && direct, "{n}");
         }
     }
     let text = "== a\nx\n== clippy --workspace\nerr 1\n  ctx\nSTEP FAILED: clippy --workspace\n== b\ny\n";
