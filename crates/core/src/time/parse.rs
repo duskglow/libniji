@@ -157,8 +157,6 @@ struct Scan<'a, E: Env> {
     text: Encoding,
     /// The encoding of the `LC_TIME` strings.
     names: Encoding,
-    eras: bool,
-    alt: bool,
 }
 
 fn is_space(b: u8) -> bool {
@@ -290,13 +288,17 @@ pub(crate) fn strptime_known<E: Env>(known: &[u8], ended: bool, fmt: &[u8], loc:
     // The LC_TIME facts come from the locale's record, derived once.
     let facts = loc.time_facts();
     let input = Input::new(known, ended);
-    let scan = Scan { loc, time, env, input, fold: opts.fold, text, names: facts.encoding.unwrap_or(text), eras: facts.eras, alt: facts.alt_digits };
+    let scan = Scan { loc, time, env, input, fold: opts.fold, text, names: facts.encoding.unwrap_or(text) };
     let mut acc = Acc { out: Parsed::default(), year: None, century: None, yy: None, era: None, era_year: None, hour12: None, pm: None, week: None, iso_year: None, iso_week: None };
     let r = scan.walk(&mut acc, 0, fmt, DEPTH, None);
     if scan.input.looked_past() {
         return None;
     }
-    Some(r.and_then(|end| Some((end, scan.finish(acc)?))))
+    // `finish` works on the accumulator in place: it is large, and a copy of it is a copy per call.
+    Some(r.and_then(|end| {
+        scan.finish(&mut acc)?;
+        Some((end, acc.out))
+    }))
 }
 
 impl<E: Env> Scan<'_, E> {
@@ -356,31 +358,36 @@ impl<E: Env> Scan<'_, E> {
     fn walk(&self, acc: &mut Acc<E::Zone>, mut pos: usize, fmt: &[u8], depth: u8, era: Option<usize>) -> Option<usize> {
         let mut i = 0;
         while let Some(&c) = fmt.get(i) {
-            if is_space(c) {
+            if c == b'%' {
+                i += 1;
+                let &first = fmt.get(i)?;
+                let (mut width, mut modifier) = (None, None);
+                // Flags, a width and a modifier come before the conversion character; a letter
+                // other than `E` and `O` is the conversion itself, the usual case.
+                if !first.is_ascii_alphabetic() || matches!(first, b'E' | b'O') {
+                    while matches!(fmt.get(i), Some(b'_' | b'-' | b'0' | b'^' | b'#' | b'+')) {
+                        i += 1;
+                    }
+                    while let Some(d) = fmt.get(i).filter(|d| d.is_ascii_digit()) {
+                        width = Some(width.unwrap_or(0usize).saturating_mul(10).saturating_add(usize::from(d - b'0')));
+                        i += 1;
+                    }
+                    modifier = fmt.get(i).copied().filter(|m| matches!(m, b'E' | b'O'));
+                    i += usize::from(modifier.is_some());
+                }
+                let &conv = fmt.get(i)?;
+                i += 1;
+                pos = self.conversion(acc, pos, conv, modifier, width.filter(|&w| w > 0), depth, era)?;
+            } else if is_space(c) {
                 pos = skip_space(&self.input, pos);
                 i += 1;
-            } else if c != b'%' {
+            } else {
                 let (n, used) = if self.fold { self.literal_fold(pos, fmt.get(i..)?)? } else { (usize::from(self.input.at(pos) == Some(c)), 1) };
                 if n == 0 {
                     return None;
                 }
                 pos += n;
                 i += used;
-            } else {
-                i += 1;
-                while matches!(fmt.get(i), Some(b'_' | b'-' | b'0' | b'^' | b'#' | b'+')) {
-                    i += 1;
-                }
-                let mut width: Option<usize> = None;
-                while let Some(d) = fmt.get(i).filter(|d| d.is_ascii_digit()) {
-                    width = Some(width.unwrap_or(0).saturating_mul(10).saturating_add(usize::from(d - b'0')));
-                    i += 1;
-                }
-                let modifier = fmt.get(i).copied().filter(|m| matches!(m, b'E' | b'O'));
-                i += usize::from(modifier.is_some());
-                let &conv = fmt.get(i)?;
-                i += 1;
-                pos = self.conversion(acc, pos, conv, modifier, width.filter(|&w| w > 0), depth, era)?;
             }
         }
         Some(pos)
@@ -395,15 +402,19 @@ impl<E: Env> Scan<'_, E> {
 
     /// A decimal number after optional white space: at most `digits` digits, stopping early once
     /// another digit could only exceed `hi`, then within `lo..=hi`. No sign is taken: a leading
-    /// `+` or `-` ends the conversion with no match.
+    /// `+` or `-` ends the conversion with no match. `hi` is not negative.
+    ///
+    /// LOCAL(bounded-field grammar): the integer engine (`num::parse::read_integer`) reads a sign
+    /// and every digit up to a width; a field here stops at a value bound and reads no further,
+    /// a grammar no engine has.
     fn number(&self, pos: usize, digits: usize, lo: i64, hi: i64) -> Option<(i64, usize)> {
-        let p = skip_space(&self.input, pos);
-        let (start, mut v) = (p, 0i64);
-        let mut p = p;
-        while let Some(d) = self.input.at(p).filter(|d| d.is_ascii_digit() && p - start < digits) {
-            if p > start && v * 10 > hi {
-                break;
-            }
+        let start = if self.input.at(pos).is_some_and(|d| d.is_ascii_digit()) { pos } else { skip_space(&self.input, pos) };
+        let end = start.saturating_add(digits);
+        let (mut p, mut v) = (start, 0i64);
+        // The bound is tested before the next byte is read, so a field that is full reads no
+        // further; it never stops the first digit (`v` is 0).
+        while p < end && v * 10 <= hi {
+            let Some(d) = self.input.at(p).filter(u8::is_ascii_digit) else { break };
             v = v * 10 + i64::from(d - b'0');
             p += 1;
         }
@@ -431,8 +442,9 @@ impl<E: Env> Scan<'_, E> {
         if !valid {
             return None;
         }
-        let e = modifier == Some(b'E') && self.eras;
-        let alt = modifier == Some(b'O') && self.alt;
+        // The locale's facts are read only for a modified conversion.
+        let e = modifier == Some(b'E') && self.loc.time_facts().eras;
+        let alt = modifier == Some(b'O') && self.loc.time_facts().alt_digits;
         // A bounded field: the number, or the locale's symbol for it under %O.
         let field = |digits: usize, lo: i64, hi: i64| {
             let digits = width.unwrap_or(digits);
@@ -645,9 +657,10 @@ impl<E: Env> Scan<'_, E> {
     }
 
     /// Combine the pieces, then compute the date fields the input determines but did not give.
-    fn finish(&self, a: Acc<E::Zone>) -> Option<Parsed<E::Zone>> {
-        let mut o = a.out;
-        let full = self.full_year(&a);
+    fn finish(&self, a: &mut Acc<E::Zone>) -> Option<()> {
+        let full = self.full_year(a);
+        let (iso_year, iso_week, week) = (a.iso_year, a.iso_week, a.week);
+        let o = &mut a.out;
         if let Some(y) = full {
             o.year = Some(small(y - 1900)?);
         }
@@ -657,14 +670,22 @@ impl<E: Env> Scan<'_, E> {
         let year = full.or(o.year.map(|y| i64::from(y) + 1900));
         let jan1 = |y: i64| civil::days_from_civil64(y, 1, 1);
         let weekday = |days: i64| (days + 4).rem_euclid(7); // 1970-01-01 was a Thursday
+        // A month and day of a known year: the day (at most the 31st) lies in that year, so only
+        // the weekday and the day of the year follow.
+        if let (Some(y), Some(m @ 0..=11), Some(d @ 1..=31)) = (year, o.mon, o.mday) {
+            let day = civil::days_from_civil64(y, i64::from(m) + 1, i64::from(d));
+            o.wday = o.wday.or(small(weekday(day)));
+            o.yday = o.yday.or(small(day - jan1(y)));
+            return Some(());
+        }
         let iso = || {
-            let (g, v, w) = (a.iso_year?, a.iso_week?, o.wday?);
+            let (g, v, w) = (iso_year?, iso_week?, o.wday?);
             let jan4 = civil::days_from_civil64(g, 1, 4);
             Some(jan4 - (weekday(jan4) + 6) % 7 + (v - 1) * 7 + (i64::from(w) + 6) % 7)
         };
         // The day (days since 1970-01-01) the input names, and whether it must lie in `year`.
         let day = match year {
-            Some(y) => match (o.mon, o.mday, o.yday, a.week, o.wday) {
+            Some(y) => match (o.mon, o.mday, o.yday, week, o.wday) {
                 (Some(m), Some(d), ..) => Some(civil::days_from_civil64(y, i64::from(m) + 1, i64::from(d))),
                 (_, _, Some(yd), ..) => Some(jan1(y) + i64::from(yd)),
                 (_, _, _, Some((k, n)), Some(w)) => {
@@ -710,7 +731,7 @@ impl<E: Env> Scan<'_, E> {
                 }
             }
         }
-        Some(o)
+        Some(())
     }
 }
 
