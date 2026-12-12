@@ -257,9 +257,10 @@ fn decode(s: &[u8], enc: Encoding) -> Option<(u32, usize)> {
 /// does not match. On a match `input` has taken the bytes the match used. The text is read
 /// only as far as the parse looks (the format is walked repeatedly and nested, so it is whole).
 pub fn strptime<S: Held<Unit = u8> + ?Sized, E: Env>(input: &mut S, fmt: &[u8], loc: &Locale, env: &E, opts: Options) -> Option<Parsed<E::Zone>> {
-    // Stop as soon as the end is known: a date is usually the whole text, found by the first look.
+    // Stop once the end is known: a date is usually the whole text, found by the first look. The
+    // length test comes first so a text with a tail pays what one without does.
     let mut ended = input.ended();
-    while !ended && input.known().len() < FIRST_LOOK {
+    while input.known().len() < FIRST_LOOK && !ended {
         ended = !more(input) || input.ended();
     }
     loop {
