@@ -34,11 +34,13 @@ fn generated_root_collation_is_the_references_en_us_shard_0() {
     root_collation_against_en_us(0, ROOT_SHARDS);
 }
 
+/// no spec clause: part 1 of the comparison above.
 #[test]
 fn generated_root_collation_is_the_references_en_us_shard_1() {
     root_collation_against_en_us(1, ROOT_SHARDS);
 }
 
+/// no spec clause: part 2 of the comparison above.
 #[test]
 fn generated_root_collation_is_the_references_en_us_shard_2() {
     root_collation_against_en_us(2, ROOT_SHARDS);

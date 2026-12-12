@@ -1,0 +1,45 @@
+# GATE-LONG-TESTS: split the tests that bound the gate, start the longest first
+
+Branch `task/gate-long-tests`. The head is in the report (`handoff/reports/GATE-LONG-TESTS.json`). Decision: D-X.258.
+
+## What changed
+
+| old test (CI pass 1 s / alone s) | now | split by |
+|---|---|---|
+| xtask `network_headers_pass_header_check` (516 / 320) | `network_headers_pass_header_check_shard_0..5`, `network_headers_pass_h2ph_and_the_hosts_macros`, `header_check_shards_cover_the_whole_run` | `header_check.py --shard K/N` (new): the K-th of every N units in a whole run's order, and of every N slice modules' `problems`; the slice table's problems in part 0 |
+| xtask `header_check_cache_follows_its_inputs` (322 / 112) | the same name (cached runs), `unit_cache_self_test_passes`, `header_check_cache_follows_the_form_probes_inputs` | its three independent parts, each on its own copy of libc-include/ |
+| locale `collate_root::generated_root_collation_is_the_references_en_us` (396 / 106) | `..._en_us_shard_0..2` | 3 stretches of the adjacent pairs, the corpus in part 0 |
+| boundary `sym_getpass_bound` (307 / 54) | `sym_getpass_bound` (4 MiB line), `_without_memory`, `_set_on_a_pipe`, `_set_on_a_terminal` | one test per probe child |
+| locale `generated_charmaps_compile_like_the_reference` (256 / 71) | `..._en_us_utf_8`, `_de_de_utf_8`, `_fr_fr_utf_8`, `_ja_jp_utf_8`, `_tr_tr_utf_8`, `_en_us_iso_8859_1` | one test per locale and charmap |
+| locale `generated_sources_keep_the_reference_ctype_numbers_and_root_order` (251 / 82) | `..._en_us`, `_de_de`, `_fr_fr`, `_ja_jp`, `_tr_tr` | one test per locale |
+| locale `generated_legacy_codesets_hold_...` (221 / 72), products `init_prefixed_interpreter_trace_...` (281 / 131), `deb_manifest coexist_packages_are_the_manifest` (273 / 111) | unchanged, priority 95 | not split (below) |
+
+Asserts, old against new: each old assertion is now made by exactly one of the new tests. The header check's whole run is
+the union of the 6 parts. The coverage test checks this on a selection of units and modules for N = 1-4 and 6, so a part
+cannot lose or repeat units without failing. The cache test's assertions are unchanged, cut at the part boundaries. The
+self-test and form parts used the cache test's include copy once `<stdarg.h>` was removed again, which is a plain copy;
+each part now makes its own. getpass, charmaps and ctype assert the same per case. In the collation test, the pairs
+loop sees every adjacent pair once over the three parts (stretch boundaries overlap by one code point), and the corpus
+check runs in part 0.
+
+Not split:
+- legacy codesets already compiles its entries on up to 16 threads, so a split saves no CPU.
+- init trace (131 s alone) and deb coexist (111 s alone; two package builds, and the mixed-set check needs both) are
+  under 300 s in CI.
+- All three are now priority 95.
+
+Order: `.config/nextest.toml` adds a priority-95 override, after the privileged chain (100) and before the other long
+tests (90). It covers the parts above, the three unsplit tests and the 4 iconv codespace shards (192-199 s). The CI log
+showed the tier-90 tests (iconv shards, header tests) starting ~100 s after the first wave. Unlisted long tests
+(init 281, charmaps 256, ctype 251, legacy 221) started at ~540-570 s of an 824 s pass.
+
+## Measured (alone, shiki 12-CPU pin, NIJI_TRAIN=1, `--test-threads 1`)
+
+Before: `gate-long-tests-before` (baseline on origin/next e7228f225). After: `gate-long-tests-after` (see the report). The
+pass-1 wall in CI is owed to CI: before = the last 3 green CI gates on next, after = the first 3 with this change.
+
+## Open / next
+
+- Check that the order holds in the first CI pass 1 log after landing: SLOW lines of the priority-95 tests come first.
+- header_check's slowest single slice modules (form ~99 s, s13.d/d0 ~96 s alone) now bound the header shards. The
+  next lever is inside those modules (their compiles are serial), not more shards.
