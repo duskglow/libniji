@@ -15,7 +15,7 @@ use niji_kernel::uapi::{
     O_NOFOLLOW, O_PATH, O_RDONLY, O_TRUNC, O_WRONLY, RESOLVE_IN_ROOT, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG,
 };
 
-use super::{extend, push, Fs, Kind, Meta, Stage, Text};
+use super::{extend, push, Fs, Kind, Meta, Seal, Stage, Text};
 
 const ENOMEM: i32 = 12;
 const EINVAL: i32 = 22;
@@ -285,12 +285,14 @@ impl<S: Sys> Fs for SysFs<'_, S> {
         self.sys.unlinkat(dir.1, name.as_kstr(), 0).map_err(errno)
     }
 
-    fn replace_file(&mut self, path: &[u8], data: &[u8]) -> Result<(), (Stage, i32)> {
+    fn replace_file(&mut self, path: &[u8], data: &[u8], seal_it: Seal) -> Result<(), (Stage, i32)> {
         let (dir, name) = self.parent(path).map_err(|e| (Stage::Create, e))?;
         let base = split(path).map_or(&b""[..], |(_, n)| n);
         let mut tmp = Vec::new();
         extend(&mut tmp, base).and_then(|()| extend(&mut tmp, b"~")).map_err(|_| (Stage::Create, ENOMEM))?;
         let tmp = kpath(&tmp).map_err(|e| (Stage::Create, e))?;
+        // A temporary file a dead run left behind may be sealed, which refuses an open for writing.
+        let _leftover = self.sys.unlinkat(dir.1, tmp.as_kstr(), 0);
         let flags = O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC;
         let fd = self.sys.openat(dir.1, tmp.as_kstr(), flags, 0o644).map_err(|e| (Stage::Create, errno(e)))?;
         let f = Owned(self.sys, fd);
@@ -302,7 +304,9 @@ impl<S: Sys> Fs for SysFs<'_, S> {
         }
         // Sealed under fs-verity before it takes its name, so it cannot be changed in place afterwards
         // (D-X.255); where that fails the file is renamed in unsealed.
-        seal(self.sys, dir.1, &tmp);
+        if seal_it == Seal::Yes {
+            seal(self.sys, dir.1, &tmp);
+        }
         self.sys.renameat2(dir.1, tmp.as_kstr(), dir.1, name.as_kstr(), 0).map_err(|e| {
             let _ = self.sys.unlinkat(dir.1, tmp.as_kstr(), 0);
             (Stage::Rename, errno(e))

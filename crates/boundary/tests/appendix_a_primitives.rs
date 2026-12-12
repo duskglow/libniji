@@ -5428,12 +5428,12 @@ fn k_expect_crash_not_dumpable() {
 fn k_replace_file_seals_under_fs_verity_where_supported() {
     // no spec clause: libniji rule of s31_2_g_2: the replaced file is sealed under fs-verity when the
     // file system has it, and written as before when not.
-    use niji_ld::ldconfig::{sysfs::SysFs, Fs};
+    use niji_ld::ldconfig::{sysfs::SysFs, Fs, Seal};
     let t = Tmp::new("verity");
     let name = format!("{}/cache", t.0);
     let mut fs = SysFs::new(&K, None, |_| None);
     for body in [&b"first"[..], b"second, longer"] {
-        fs.replace_file(name.as_bytes(), body).unwrap();
+        fs.replace_file(name.as_bytes(), body, Seal::Yes).unwrap();
         assert_eq!(std::fs::read(&name).unwrap(), body);
     }
     assert!(!std::path::Path::new(&format!("{name}~")).exists(), "the temporary name is gone");
@@ -5442,13 +5442,27 @@ fn k_replace_file_seals_under_fs_verity_where_supported() {
     for e in [Errno::EOPNOTSUPP, Errno::ENOTTY, Errno::EINVAL, Errno::EIO, Errno::EPERM, Errno::EACCES, Errno::ENOSPC, Errno::EDQUOT, Errno::EFBIG, Errno::ENOPKG, Errno::ETXTBSY] {
         let faulty = niji_kernel::testing::Faulty::new(K);
         assert!(faulty.fail("fsverity_enable", e, 0, 1));
-        let r = SysFs::new(&faulty, None, |_| None).replace_file(name.as_bytes(), b"third");
+        let r = SysFs::new(&faulty, None, |_| None).replace_file(name.as_bytes(), b"third", Seal::Yes);
         assert!(r.is_ok(), "{e:?}");
         assert_eq!(faulty.injected(), 1, "{e:?}: the seal was attempted");
         assert_eq!(std::fs::read(&name).unwrap(), b"third");
         assert!(!std::path::Path::new(&format!("{name}~")).exists());
-        fs.replace_file(name.as_bytes(), b"second, longer").unwrap();
+        fs.replace_file(name.as_bytes(), b"second, longer", Seal::Yes).unwrap();
     }
+    // Seal::No never asks for a seal (other tools rewrite those files in place).
+    let faulty = niji_kernel::testing::Faulty::new(K);
+    assert!(faulty.fail("fsverity_enable", Errno::EPERM, 0, 1));
+    SysFs::new(&faulty, None, |_| None).replace_file(name.as_bytes(), b"plain", Seal::No).unwrap();
+    assert_eq!(faulty.injected(), 0, "no seal was attempted");
+    assert_eq!(std::fs::read(&name).unwrap(), b"plain");
+    // A read-only temporary file left by a dead run does not block the next write.
+    let tmp = format!("{name}~");
+    std::fs::write(&tmp, b"left over").unwrap();
+    std::fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o444)).unwrap();
+    fs.replace_file(name.as_bytes(), b"after a leftover", Seal::Yes).unwrap();
+    assert_eq!(std::fs::read(&name).unwrap(), b"after a leftover");
+    assert!(!std::path::Path::new(&tmp).exists());
+    fs.replace_file(name.as_bytes(), b"second, longer", Seal::Yes).unwrap();
     let st = K.statx(Fd::CWD, kp(&name).as_kstr(), 0, 0xfff).unwrap();
     // The mask can carry the bit on a file system whose feature is off, so ask the kernel on a probe file.
     let probe = format!("{}/probe", t.0);
@@ -5463,4 +5477,13 @@ fn k_replace_file_seals_under_fs_verity_where_supported() {
     }
     assert_ne!(st.attributes & STATX_ATTR_VERITY, 0, "sealed");
     assert!(std::fs::OpenOptions::new().write(true).open(&name).is_err(), "a verity file refuses an open for writing");
+    // A sealed temporary file left by a dead run (sealed, not yet renamed) does not block the next write.
+    std::fs::write(&tmp, b"sealed leftover").unwrap();
+    let lfd = K.openat(Fd::CWD, kp(&tmp).as_kstr(), O_RDONLY, 0).unwrap();
+    K.fsverity_enable(lfd, FS_VERITY_HASH_ALG_SHA256, 4096).unwrap();
+    let _ = K.close(lfd);
+    assert!(std::fs::OpenOptions::new().write(true).open(&tmp).is_err(), "the leftover is sealed");
+    fs.replace_file(name.as_bytes(), b"after a sealed leftover", Seal::Yes).unwrap();
+    assert_eq!(std::fs::read(&name).unwrap(), b"after a sealed leftover");
+    assert!(!std::path::Path::new(&tmp).exists());
 }
