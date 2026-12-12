@@ -779,11 +779,7 @@ mod tests {
         let mut filters = pass1_filter(&[], &[]).unwrap_or_default();
         for (c, _) in SUITE_DIRS {
             filters.extend(later_shards_filter(c, &PASS2_SHARD0.iter().map(|f| f.1).collect::<Vec<_>>()));
-        }
-        // nextest also refuses its configuration's overrides on such a term.
-        let config = std::fs::read_to_string(root.join(".config/nextest.toml")).unwrap();
-        filters.extend(config.lines().filter(|l| !l.trim_start().starts_with('#')).map(str::to_string));
-        let mut checked = 0;
+        }        let mut checked = 0;
         let mut bad = Vec::new();
         for (kind, arg) in filters.iter().filter(|f| *f != "-E").flat_map(|f| named_sets(f)) {
             checked += 1;

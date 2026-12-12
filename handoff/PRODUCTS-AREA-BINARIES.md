@@ -392,10 +392,11 @@ The story gate does not run that step (`cargo xtask test-pass2` / `cargo xtask t
   `_products`). A `*_products` target outside the package runs in both passes, in affected too (it agrees with the
   filter). affected/tests.rs expectations follow.
 * `nextest::tests::filter_terms_name_binaries`: every `binary_id`/`package` term of `pass1_filter`, the later-shard
-  filters and `.config/nextest.toml` must name a package or test binary of the workspace read from the tree
-  (`tests/<t>.rs`, `tests/<t>/main.rs`); a pattern is refused. D-X.218 records the rule and the test.
-* Plants: handoff/PRODUCTS-AREA-BINARIES-7-plants.txt (the pattern back, a removed PASS0_ONLY binary, a removed
-  area in nextest.toml, products_once by suffix).
+  filters must name a package or test binary of the workspace read from the tree (`tests/<t>.rs`,
+  `tests/<t>/main.rs`); a pattern is refused. `.config/nextest.toml` is not scanned: nextest refuses such a term
+  there on every run, the gate included (a plant showed it). D-X.218 records the rule and the test.
+* Plants: handoff/PRODUCTS-AREA-BINARIES-7-plants.txt (the pattern back, a removed PASS0_ONLY binary,
+  products_once by suffix).
 
 Jobs and their heads: the report json (`handoff/reports/PRODUCTS-AREA-BINARIES-7.json`).
 
