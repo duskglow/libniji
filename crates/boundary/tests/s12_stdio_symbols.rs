@@ -2757,6 +2757,51 @@ fn sym___freading() {
     assert_eq!(x::fclose(fp), 0);
 }
 
+/// The `<stdio_ext.h>` direction queries after each step (§12.4 `__freading`/`__fwriting`/
+/// `__freadable`/`__fwritable`; no spec clause for the state after `fflush` or a reposition: the
+/// expected column is the reference library's, probed on keke, MEMSTREAM-FREADING). Each row is
+/// `__freading __fwriting __freadable __fwritable` as 0 or 1. The `open_memstream` rows wait for
+/// memory-stream read-back (MEMSTREAM-READ-BACK).
+#[test]
+fn stdio_ext_direction() {
+    fn flags(fp: *mut FILE) -> String {
+        [x::__freading(fp), x::__fwriting(fp), x::__freadable(fp), x::__fwritable(fp)].iter().map(|&v| if v != 0 { '1' } else { '0' }).collect()
+    }
+    fn step(fp: *mut FILE, steps: &str) {
+        for s in steps.split(',') {
+            match s {
+                "write" => drop(x::fputc(ch(b'x'), fp)),
+                "read" => drop(x::fgetc(fp)),
+                "fflush" => drop(x::fflush(fp)),
+                "rewind" => x::rewind(fp),
+                "fseek0cur" => drop(x::fseek(fp, 0, SEEK_CUR)),
+                _ => {}
+            }
+        }
+    }
+    const STEPS: [&str; 9] = ["fresh", "write", "write,fflush", "write,rewind", "read", "read,fflush", "read,rewind", "write,fflush,read", "read,fseek0cur,write"];
+    const UPDATE: [&str; 9] = ["0011", "0111", "0111", "1011", "1011", "1011", "1011", "1011", "0111"];
+    for (mode, rows) in [(c"r", ["1010"; 9]), (c"w", ["0101"; 9]), (c"a", ["0101"; 9]), (c"r+", UPDATE), (c"w+", UPDATE), (c"a+", UPDATE)] {
+        for (steps, want) in STEPS.iter().zip(rows) {
+            let mut buf = [0u8; 64];
+            buf[..11].copy_from_slice(b"hello world");
+            let fp = x::fmemopen(buf.as_mut_ptr().cast(), buf.len(), mode.as_ptr());
+            assert!(!fp.is_null());
+            step(fp, steps);
+            assert_eq!(flags(fp), want, "fmemopen {mode:?} {steps}");
+            assert_eq!(x::fclose(fp), 0);
+        }
+    }
+    for (steps, want) in [("write,fflush", "0111"), ("write,rewind", "1011"), ("read,fflush", "1011"), ("read,rewind", "1011"), ("write,fseek0cur", "1011")] {
+        let fp = x::tmpfile();
+        puts("hello", fp);
+        x::rewind(fp);
+        step(fp, steps);
+        assert_eq!(flags(fp), want, "tmpfile {steps}");
+        assert_eq!(x::fclose(fp), 0);
+    }
+}
+
 #[test]
 fn sym_freopen() {
     freopen_forms(x::freopen);

@@ -2954,9 +2954,9 @@ pub struct Info {
     pub pending: usize,
     /// `__flbf`.
     pub line_buffered: bool,
-    /// `__freading`: read-only, or the last operation read.
+    /// `__freading`: read-only, or readable and the last operation read or repositioned.
     pub reading: bool,
-    /// `__fwriting`: write-only, or the last operation wrote.
+    /// `__fwriting`: write-only, or writable and the last operation wrote (`fflush` keeps it).
     pub writing: bool,
     /// `__freadable`.
     pub readable: bool,
@@ -2972,8 +2972,8 @@ pub fn info(file: &[AtomicUsize], ext: &mut Ext) -> Info {
         bufsize: if ext.user_buf != 0 { ext.want } else { ext.buf_len.saturating_sub(RESERVE) },
         pending: s.pending(),
         line_buffered: s.policy == Policy::Line,
-        reading: (s.readable && !s.writable) || s.role == Role::Reading,
-        writing: (s.writable && !s.readable) || s.role == Role::Writing,
+        reading: s.readable && (!s.writable || s.reports(Role::Reading)),
+        writing: s.writable && (!s.readable || s.reports(Role::Writing)),
         readable: s.readable,
         writable: s.writable,
     }

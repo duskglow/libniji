@@ -90,6 +90,10 @@ pub struct State {
     pub wend: usize,
     /// What the buffer holds.
     pub role: Role,
+    /// The direction the `<stdio_ext.h>` queries report while the buffer is idle (§12.4, the
+    /// probe table in s12_stdio_symbols `stdio_ext_direction`): the last transfer's, kept by
+    /// `fflush`; reading after a reposition; none on a fresh stream.
+    pub last: Role,
     /// The buffering policy.
     pub policy: Policy,
     /// End of input was seen (`feof`).
@@ -123,7 +127,13 @@ pub struct Transfer {
 impl State {
     /// An idle stream.
     pub fn new(readable: bool, writable: bool, append: bool, policy: Policy) -> State {
-        State { rpos: RESERVE, rend: RESERVE, wpos: RESERVE, wend: RESERVE, role: Role::Idle, policy, eof: false, err: false, readable, writable, append, win_known: false, win_end: 0 }
+        State { rpos: RESERVE, rend: RESERVE, wpos: RESERVE, wend: RESERVE, role: Role::Idle, last: Role::Idle, policy, eof: false, err: false, readable, writable, append, win_known: false, win_end: 0 }
+    }
+
+    /// Whether the `<stdio_ext.h>` queries report direction `dir`: the buffer's role, or while
+    /// idle the last one ([`State::last`]).
+    pub fn reports(&self, dir: Role) -> bool {
+        if self.role == Role::Idle { self.last == dir } else { self.role == dir }
     }
 
     /// Bytes read ahead and not yet consumed.
@@ -137,7 +147,7 @@ impl State {
     }
 
     fn idle(&mut self) {
-        *self = State { rpos: RESERVE, rend: RESERVE, wpos: RESERVE, wend: RESERVE, role: Role::Idle, win_known: false, ..*self };
+        *self = State { rpos: RESERVE, rend: RESERVE, wpos: RESERVE, wend: RESERVE, role: Role::Idle, last: if self.role == Role::Idle { self.last } else { self.role }, win_known: false, ..*self };
     }
 
     fn fail(&mut self, e: Errno) -> Errno {
@@ -480,6 +490,7 @@ impl State {
         self.drain(buf, back)?;
         let at = back.seek(target, from)?;
         self.idle();
+        self.last = Role::Reading;
         self.eof = false;
         Ok(at)
     }
