@@ -53,7 +53,7 @@ pub(crate) use self::exec_stack::exec_main_stack;
 // UNSAFE(export): an exported data object of the ld.so product.
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
-#[allow(non_upper_case_globals)]
+#[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
 pub static _r_debug: debug::RDebug = debug::RDebug::new();
 
 /// `_dl_debug_state` (spec s27_4_c_0): `r_brk`, called after each `r_state` change ([`debug`]); it
@@ -114,7 +114,7 @@ macro_rules! ld_mem {
         // UNSAFE(export): a runtime symbol of the ld.so product (local, never exported).
         #[unsafe(no_mangle)]
         #[allow(unsafe_code)]
-        #[allow(clippy::not_unsafe_ptr_arg_deref)]
+        #[allow(clippy::not_unsafe_ptr_arg_deref, reason = "a C entry point: the C caller vouches for the pointers")]
         #[doc = concat!("`", stringify!($name), "` inside `ld.so` (local).")]
         pub extern "C" fn $name($($arg: $ty),*) -> $ret {
             crate::posix::s04_strings::$name($($arg),*)

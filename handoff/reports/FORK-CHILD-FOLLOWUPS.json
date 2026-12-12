@@ -1,0 +1,87 @@
+{
+  "task": "FORK-CHILD-FOLLOWUPS",
+  "result": "fork child keeps SIGINT/SIGQUIT as copied (count reset kept; differences row, no compat flag), keeps the thread-mapping cache (first thread: +0 kB VmSize vs +8264 kB), stacks reset tested; 3 plants caught",
+  "branch": "task/fork-child-followups",
+  "head": null,
+  "jobs": [
+    {
+      "host": "mei",
+      "label": "fork-child-followups-gate"
+    },
+    {
+      "host": "mei",
+      "label": "fork-child-followups-plants"
+    },
+    {
+      "host": "mei",
+      "label": "fork-child-followups-counts"
+    },
+    {
+      "host": "mei",
+      "label": "fork-child-followups-counts-base"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "A detached thread caught mid-exit at a fork stays on the child's DEAD list with a nonzero TID word (skipped by each sweep): one mapping per such thread, as before (the old reset dropped the whole list)."
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "faults",
+      "what": "fork child's first thread creation in a process with cached thread mappings: VmSize growth",
+      "before": 8264,
+      "after": 0,
+      "unit": "kB",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "fork child's first thread creation: new mappings (/proc/self/maps lines)",
+      "before": 2,
+      "after": 0,
+      "unit": "mappings",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "fork child's first thread creation: minor faults",
+      "before": 12,
+      "after": 11,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "fork child's first thread creation: user instructions (zeroing the reused mapping's TLS/key parts; mmap/mprotect saved)",
+      "before": 1254,
+      "after": 1352,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "correctness",
+      "what": "fork child of a system() caller's parent keeps SIGINT/SIGQUIT ignored as fork copied them (was: restored the saved actions)",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    },
+    {
+      "kind": "coverage",
+      "what": "s18_fork_reset: stacks phase (stale stack occupant), threads phase (cache reuse), system phase check 70; 3 plants caught",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    },
+    {
+      "kind": "none",
+      "what": "fork rows: data-phase faults fork/forkmt/forkmt-parent 5/7/4 both ways (fast and release); .data1+.bss bin 11768 bytes both ways",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    }
+  ]
+}

@@ -10,6 +10,7 @@
 //! collected first and written at the end, so a handler never runs while the destination's
 //! record is in use.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use niji::error::{Errno, KResult};
@@ -228,7 +229,7 @@ impl pf::Env for Env {
         }
         // The handler writes to a memory stream of the destination's orientation.
         let vars = [AtomicUsize::new(0), AtomicUsize::new(0)];
-        let fp = stdio::open_memstream(Ok(addr_of(&vars[0])), Ok(addr_of(&vars[1])), call.wide)?;
+        let fp = stdio::open_memstream(crate::heap::grant(), Ok(addr_of(&vars[0])), Ok(addr_of(&vars[1])), call.wide)?;
         if !call.wide {
             // Byte-oriented from the start, as the destination is: wide output to it fails.
             let _ = stdio::fwide(fp, -1);
@@ -1345,7 +1346,7 @@ pub fn vasprintf(strp: KResult<usize>, flag: i32, fmt: KResult<&[u8]>, ap: usize
 
 /// `obstack_vprintf(obs, fmt, ap)`: the result grows the obstack's current object (not
 /// terminated, as the reference library leaves it).
-pub fn obstack_vprintf(obs: Option<&mut niji_abi::layout::struct_obstack>, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
+pub fn obstack_vprintf(al: Alloc<'_>, obs: Option<&mut niji_abi::layout::struct_obstack>, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
     let (o, fmt) = (obs.ok_or(Errno::EINVAL)?, fmt?);
     let mut out = Gather::new();
     let n = format(fmt, flag, ap, &mut out)?;
@@ -1355,7 +1356,7 @@ pub fn obstack_vprintf(obs: Option<&mut niji_abi::layout::struct_obstack>, flag:
     let bytes = out.bytes();
     let len = bytes.len();
     if o.chunk_limit.saturating_sub(o.next_free) < len {
-        crate::heap::obstack_grow_room(o, len);
+        crate::heap::obstack_grow_room(al, o, len);
     }
     conv::out_bytes(o.next_free, len).copy_from_slice(bytes);
     o.next_free = o.next_free.saturating_add(len);

@@ -773,6 +773,21 @@ fn s4_3_c_6() {
     assert_eq!(v("a1", "a1"), 0);
     assert_eq!(v("000", "00"), -1, "more leading zeros: a smaller fraction");
     assert_eq!(v("009", "01"), -1);
+    // Each branch of the run comparison, read through the cursors (probed against glibc 2.39):
+    // a longer integral run, then the first differing digit, then the text after equal runs.
+    assert_eq!(v("file10", "file9"), 1);
+    assert_eq!(v("a12b", "a13a"), -1);
+    assert_eq!(v("1a", "1b"), -1);
+    // Fractions: a run of zeros only is larger; a prefix run goes on as text; a fraction is
+    // smaller than an integral run.
+    assert_eq!(v("00", "001"), 1);
+    assert_eq!(v("01", "010"), -1);
+    assert_eq!(v("010", "01a"), -1);
+    assert_eq!(v("09", "0"), -1);
+    assert_eq!(v("0", "1"), -1);
+    // Past the cursor's first units (its windows).
+    assert_eq!(v("x99999999999999999999", "x100000000000000000000"), -1);
+    assert_eq!(v("release-0000000000000005b", "release-0000000000000005a"), 1);
 }
 
 #[test]

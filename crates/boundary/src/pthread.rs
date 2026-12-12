@@ -3,6 +3,7 @@
 //! (`niji_legacy::pthread_compat`), the thread runtime (`crate::thread`), the heap (affinity
 //! copies) and the kernel.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicUsize, Ordering::{AcqRel, Acquire, Relaxed, Release}};
 
 use niji_abi::ctypes::c_int;
@@ -44,13 +45,13 @@ fn affinity_of(a: &AttrWords<'_>) -> Option<(usize, usize)> {
 
 fn free_block(block: usize) {
     if block != 0 {
-        heap::checked("free", niji_legacy::malloc_compat::free(&heap::CTX, block));
+        heap::release("free", block);
     }
 }
 
 /// A heap copy of `mask`: its length, then the bytes.
-fn copy_mask(mask: &[u8]) -> KResult<usize> {
-    let block = niji_legacy::malloc_compat::malloc(&heap::CTX, mask.len().saturating_add(8)).map_err(|_| Errno::ENOMEM)?;
+fn copy_mask(al: Alloc<'_>, mask: &[u8]) -> KResult<usize> {
+    let block = niji_legacy::malloc_compat::malloc(heap::ctx(al), mask.len().saturating_add(8)).map_err(|_| Errno::ENOMEM)?;
     if let Some(w) = tb::words64(block, 1).first() {
         w.store(mask.len(), Relaxed);
     }
@@ -186,10 +187,10 @@ pub fn attr_getscope(w: KResult<&[AtomicUsize]>) -> KResult<c_int> {
 }
 
 /// `pthread_attr_setaffinity_np`: a NULL mask or size 0 removes the affinity.
-pub fn attr_setaffinity(w: KResult<&[AtomicUsize]>, mask: KResult<&[u8]>) -> KResult<()> {
+pub fn attr_setaffinity(al: Alloc<'_>, w: KResult<&[AtomicUsize]>, mask: KResult<&[u8]>) -> KResult<()> {
     let a = words(w)?;
     let mask = mask.unwrap_or(&[]);
-    let block = if mask.is_empty() { 0 } else { copy_mask(mask)? };
+    let block = if mask.is_empty() { 0 } else { copy_mask(al, mask)? };
     free_block(a.swap_affinity(block));
     Ok(())
 }
@@ -230,7 +231,7 @@ pub fn attr_getsigmask(w: KResult<&[AtomicUsize]>, out: Option<&mut niji_abi::la
 }
 
 /// `pthread_getattr_default_np`.
-pub fn getattr_default(w: KResult<&[AtomicUsize]>) -> KResult<()> {
+pub fn getattr_default(al: Alloc<'_>, w: KResult<&[AtomicUsize]>) -> KResult<()> {
     let w = w?;
     let d = AttrWords::new(&DEFAULT_ATTR);
     for (i, slot) in w.iter().enumerate().take(ATTR_WORDS) {
@@ -239,7 +240,7 @@ pub fn getattr_default(w: KResult<&[AtomicUsize]>) -> KResult<()> {
     let a = AttrWords::new(w);
     a.swap_affinity(0);
     if let Some((addr, len)) = affinity_of(&d) {
-        a.swap_affinity(copy_mask(conv::mapped_bytes(addr, len))?);
+        a.swap_affinity(copy_mask(al, conv::mapped_bytes(addr, len))?);
     }
     a.set_stacksize(d.stacksize(thread::default_stack()))?;
     a.set_guardsize(d.guardsize(PAGE));
@@ -247,13 +248,13 @@ pub fn getattr_default(w: KResult<&[AtomicUsize]>) -> KResult<()> {
 }
 
 /// `pthread_setattr_default_np`: a stack address is `EINVAL`.
-pub fn setattr_default(w: KResult<&[AtomicUsize]>) -> KResult<()> {
+pub fn setattr_default(al: Alloc<'_>, w: KResult<&[AtomicUsize]>) -> KResult<()> {
     let w = w?;
     let a = AttrWords::new(w);
     if a.stackaddr() != 0 {
         return Err(Errno::EINVAL);
     }
-    let copy = affinity_of(&a).map(|(addr, len)| copy_mask(conv::mapped_bytes(addr, len))).transpose()?;
+    let copy = affinity_of(&a).map(|(addr, len)| copy_mask(al, conv::mapped_bytes(addr, len))).transpose()?;
     let d = AttrWords::new(&DEFAULT_ATTR);
     let old = d.swap_affinity(0);
     for (i, slot) in DEFAULT_ATTR.iter().enumerate() {
@@ -282,7 +283,7 @@ pub fn setconcurrency(n: c_int) -> KResult<()> {
 
 /// `pthread_getattr_np`: the running thread's actual attributes into a fresh attribute
 /// object (the caller destroys it).
-pub fn getattr_np(t: pthread_t, w: KResult<&[AtomicUsize]>) -> KResult<()> {
+pub fn getattr_np(al: Alloc<'_>, t: pthread_t, w: KResult<&[AtomicUsize]>) -> KResult<()> {
     let tp = usize::try_from(t.0).map_err(|_| Errno::ESRCH)?;
     let d = thread::find(tp).ok_or(Errno::ESRCH)?;
     let tid = thread::tid_of(tp)?;
@@ -317,7 +318,7 @@ pub fn getattr_np(t: pthread_t, w: KResult<&[AtomicUsize]>) -> KResult<()> {
     }
     let mut mask = [0u8; 128];
     let n = CSys.sched_getaffinity(tid, &mut mask)?;
-    a.swap_affinity(copy_mask(mask.get(..n).unwrap_or(&mask))?);
+    a.swap_affinity(copy_mask(al, mask.get(..n).unwrap_or(&mask))?);
     Ok(())
 }
 
@@ -325,7 +326,7 @@ pub fn getattr_np(t: pthread_t, w: KResult<&[AtomicUsize]>) -> KResult<()> {
 /// `SIGEV_THREAD` timer keeps its `sigev_notify_attributes` this way, §23.4, since the caller
 /// may destroy them after `timer_create`). The affinity mask is copied too; `ENOMEM` without
 /// memory for it. [`attr_release`] frees the copy's mask.
-pub(crate) fn attr_copy(src: Option<&[AtomicUsize]>, dst: &[AtomicUsize]) -> KResult<()> {
+pub(crate) fn attr_copy(al: Alloc<'_>, src: Option<&[AtomicUsize]>, dst: &[AtomicUsize]) -> KResult<()> {
     for (d, s) in dst.iter().zip(src.unwrap_or(&DEFAULT_ATTR)) {
         d.store(s.load(Relaxed), Relaxed);
     }
@@ -333,7 +334,7 @@ pub(crate) fn attr_copy(src: Option<&[AtomicUsize]>, dst: &[AtomicUsize]) -> KRe
     let theirs = affinity_of(&a);
     a.swap_affinity(0);
     if let Some((mask, len)) = theirs {
-        a.swap_affinity(copy_mask(conv::mapped_bytes(mask, len))?);
+        a.swap_affinity(copy_mask(al, conv::mapped_bytes(mask, len))?);
     }
     Ok(())
 }
