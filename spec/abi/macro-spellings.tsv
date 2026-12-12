@@ -21,6 +21,7 @@ BLKSECTGET	_IO(0x12,103)	linux/fs.h
 BLKSECTSET	_IO(0x12,102)	linux/fs.h
 BLKSSZGET	_IO(0x12,104)	linux/fs.h
 BLOCK_SIZE	(1<<BLOCK_SIZE_BITS)	linux/fs.h
+MAP_ANONYMOUS	0x20	asm-generic/mman-common.h
 MTIOCGET	_IOR('m', 2, struct mtget)	linux/mtio.h
 MTIOCGETCONFIG	_IOR('m', 4, struct mtconfiginfo)	-
 MTIOCPOS	_IOR('m', 3, struct mtpos)	linux/mtio.h

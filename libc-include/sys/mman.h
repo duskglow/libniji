@@ -473,8 +473,9 @@ extern int mincore (void *, unsigned long, unsigned char *) __NIJI_NOTHROW;
 #  define MAP_FIXED 16
 # endif
 # define MAP_FILE 0
-# ifndef MAP_ANONYMOUS
-#  define MAP_ANONYMOUS 32
+# ifndef __NIJI_D_m_MAP_ANONYMOUS
+#  define __NIJI_D_m_MAP_ANONYMOUS 1
+# define MAP_ANONYMOUS 0x20
 # endif
 # define MAP_ANON MAP_ANONYMOUS
 # ifndef MAP_HUGE_SHIFT
