@@ -927,6 +927,49 @@ fn plt_after_text_keeps_one_executable_segment_at_every_header_size() {
     assert!(split_without > 0, "no header size split the text without the fragment: the test no longer sees the case it guards");
 }
 
+/// LDSO-NO-TAIL-ZERO (D-X.252; no spec clause: layout of the products): with [`RW_FILE_TO_PAGE_END`] a shared
+/// library shaped like libc.so.6 (relro, a page-aligned `.data1`, a `.bss`) ends its writable file part on a page
+/// at every `.data1` size, the page-filling one included (no padding added then), and pads less than a page;
+/// linked without it, the sizes off a page leave a tail the loader would zero, which [`rw_file_tail_errors`] names.
+#[test]
+fn rw_page_end_fragment_leaves_the_loader_no_tail_to_zero() {
+    let dir = std::env::temp_dir().join(format!("niji-rw-end-{}", std::process::id()));
+    fs::create_dir_all(&dir).expect("temp dir");
+    let frag = dir.join("rw-end.ld");
+    fs::write(&frag, RW_FILE_TO_PAGE_END).expect("fragment");
+    let readelf = |so: &Path| String::from_utf8_lossy(&Command::new("readelf").arg("-lW").arg(so).output().expect("readelf").stdout).into_owned();
+    let rw = |ph: &str| -> (u64, u64) {
+        let w: Vec<String> = ph.lines().find(|l| l.trim_start().starts_with("LOAD") && l.contains(" RW ")).expect("RW PT_LOAD").split_whitespace().map(str::to_string).collect();
+        let hex = |s: &str| u64::from_str_radix(s.trim_start_matches("0x"), 16).expect("hex");
+        (hex(&w[2]), hex(&w[4]))
+    };
+    for size in [1u64, 224, 280, 4095, 4096, 4097] {
+        let src = dir.join(format!("lib{size}.s"));
+        fs::write(&src, format!("\t.section .data.rel.ro,\"aw\"\n\t.quad niji_rw_obj\n\t.section .data1,\"aw\"\n\t.balign 4096\n\t.globl niji_rw_obj\nniji_rw_obj:\n\t.fill {size},1,1\n\t.bss\n\t.zero 64\n\t.section .note.GNU-stack,\"\",@progbits\n")).expect("source");
+        let mut filesz = [0u64; 2];
+        for (i, with) in [true, false].into_iter().enumerate() {
+            let so = dir.join(format!("lib{size}-{with}.so"));
+            let mut cc = Command::new("cc");
+            cc.args(["-shared", "-nostdlib", "-Wl,-z,relro", "-Wl,-z,now"]);
+            if with {
+                cc.arg(format!("-Wl,-T,{}", frag.display()));
+            }
+            assert!(cc.arg(&src).arg("-o").arg(&so).status().expect("cc").success(), "size {size}: link failed");
+            let ph = readelf(&so);
+            let (vaddr, fsz) = rw(&ph);
+            filesz[i] = fsz;
+            let aligned = (vaddr + fsz) % 4096 == 0;
+            assert_eq!(rw_file_tail_errors(&ph).is_ok(), aligned, "size {size} with={with}: {ph}");
+            assert!(!with || aligned, "size {size}: the fragment left a tail: {ph}");
+            assert!(with || aligned == (size % 4096 == 0), "size {size} without the fragment: {ph}");
+        }
+        assert!(filesz[0] - filesz[1] < 4096, "size {size}: padded a page or more");
+        assert!(size % 4096 != 0 || filesz[0] == filesz[1], "size {size}: padded a page-filling .data1");
+    }
+    let _ = fs::remove_dir_all(&dir);
+    assert!(rw_file_tail_errors("").is_err_and(|e| e == "no PT_LOAD"));
+}
+
 /// D-27.10 (no spec clause: start-up internals): the static-PIE start object passes with
 /// PC-relative references to `main` and the relocating start, and fails with a GOT-typed
 /// one or when it calls `__libc_start_main` instead.
