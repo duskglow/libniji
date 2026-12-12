@@ -12,7 +12,7 @@ use niji::error::{Errno, Result};
 use niji::num::first_trailing_one;
 use niji::num::format::{exact, format_float, round_digits, Bounded, Case, Decimal, Sink, Spec, Style};
 use niji::text::{Held, Source};
-use niji::num::parse::{parse_float_text, parse_i64, parse_int, Dialect, FloatRange, ParsedUnsigned, Signals, Status};
+use niji::num::parse::{parse_float_text, parse_i64, parse_int, Dialect, FloatRange, ParsedInt, Signals, Status};
 use niji_kernel::machine::Machine;
 use niji_rt::fpu::{self, Flags};
 use niji::num::{Float, Format, Rounding, Value};
@@ -21,11 +21,6 @@ use crate::cstring::Dest;
 use crate::result_slots::Buf;
 use crate::string_compat::Cursor;
 
-/// The `strtoul` value: a negated magnitude wraps modulo 2^64 (D-8.2); overflow stays
-/// `ULONG_MAX` whatever the sign.
-pub fn strtoul_value(p: ParsedUnsigned) -> u64 {
-    if p.negated && p.parsed.status == Status::Ok { p.parsed.value.wrapping_neg() } else { p.parsed.value }
-}
 
 /// `atoi`: `(int)strtol(s, NULL, 10)` (truncating; overflow is not reported).
 pub fn atoi<C: Source + ?Sized>(t: &mut C) -> i32 {
@@ -173,29 +168,25 @@ fn end_at<T>(end: Option<impl Cursor>, addr: usize, used: usize) {
 /// end untouched.
 #[inline(always)]
 pub fn strtol<C: Source + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (i64, Option<Errno>) {
-    let (v, e) = strto_word(t, addr, end, base, dialect, true);
+    let (v, e) = strto_word(t, addr, end, base, dialect, i64::MAX as u64);
     (v as i64, e)
 }
 
-/// `strtoul` and its siblings, as [`strtol`]; a negated magnitude wraps (D-8.2).
+/// `strtoul` and its siblings, as [`strtol`]; a negated magnitude wraps (D-8.2), overflow is
+/// `ULONG_MAX` whatever the sign.
 #[inline(always)]
 pub fn strtoul<C: Source + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (u64, Option<Errno>) {
-    strto_word(t, addr, end, base, dialect, false)
+    strto_word(t, addr, end, base, dialect, u64::MAX)
 }
 
-/// [`strtol`] (`signed`, the value's bits) and [`strtoul`]: one body per source and end, so a
-/// program calling both carries the parser once (D-4.78).
+/// [`strtol`] and [`strtoul`], told apart only by `max` (the value's bits; [`IntParse::ranged`]):
+/// one body per source and end, so a program calling both carries the parser once (D-4.78).
+///
+/// [`IntParse::ranged`]: niji::num::parse::IntParse::ranged
 #[inline(never)]
-fn strto_word<C: Source + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect, signed: bool) -> (u64, Option<Errno>) {
+fn strto_word<C: Source + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect, max: u64) -> (u64, Option<Errno>) {
     let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
-    let r = parse_int(t, b, dialect);
-    let (value, used, status) = if signed {
-        let p = r.signed();
-        (p.value as u64, p.used, p.status)
-    } else {
-        let p = r.unsigned();
-        (strtoul_value(p), p.parsed.used, p.parsed.status)
-    };
+    let ParsedInt { value, used, status } = parse_int(t, b, dialect).ranged(max);
     match status {
         Status::InvalidBase => (0, Some(Errno::EINVAL)),
         Status::NoDigits => {

@@ -262,16 +262,25 @@ pub(crate) fn strto_u64(r: Option<StrtoInt>) -> ParsedUnsigned {
 pub struct IntParse(Option<StrtoInt>);
 
 impl IntParse {
-    /// As [`parse_i64`] reports it.
+    /// The range rule as data: `max` is the largest positive value (`i64::MAX` for `strtol`,
+    /// `u64::MAX` for `strtoul`); a negative magnitude may reach `max + 1`, capped at `u64::MAX`.
+    /// The value's bits: two's complement after a `-` (`strtoul` wraps, D-8.2); on overflow the
+    /// bound itself (`i64::MAX`/`i64::MIN`/`u64::MAX`). Data, not a flag, so one body serves
+    /// both rules without a copy per rule (D-4.78).
     #[inline(always)]
-    pub fn signed(self) -> ParsedInt<i64> {
-        strto_i64(self.0)
-    }
-
-    /// As [`parse_u64`] reports it.
-    #[inline(always)]
-    pub fn unsigned(self) -> ParsedUnsigned {
-        strto_u64(self.0)
+    pub fn ranged(self, max: u64) -> ParsedInt<u64> {
+        let Some(StrtoInt { text: t, used }) = self.0 else {
+            return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
+        };
+        if t.digits == 0 {
+            return ParsedInt { value: 0, used: 0, status: Status::NoDigits };
+        }
+        let bound = max.saturating_add(u64::from(t.neg));
+        if t.over || t.mag > bound {
+            return ParsedInt { value: bound, used, status: Status::Overflow };
+        }
+        let value = if t.neg { t.mag.wrapping_neg() } else { t.mag };
+        ParsedInt { value, used, status: Status::Ok }
     }
 }
 

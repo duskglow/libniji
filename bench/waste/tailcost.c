@@ -174,13 +174,13 @@ static void c_localtime(void) { sink = (long)localtime_r(&t0, &tmv); }
 
 /* Tail rows: the row name is the key of bench/waste/limits.tsv. */
 static const struct row rows[] = {
-    {"strtol", s_num, c_strtol},
-    {"strtoul", s_num, c_strtoul},
-    {"strtoul_hex", s_hex, c_strtoul16},
-    {"strtoull", s_num, c_strtoull},
-    {"strtoimax", s_num, c_strtoimax},
-    {"atoi", s_num, c_atoi},
-    {"atol", s_num, c_atol},
+    {"strtol", s_num, c_strtol, 1},
+    {"strtoul", s_num, c_strtoul, 1},
+    {"strtoul_hex", s_hex, c_strtoul16, 1},
+    {"strtoull", s_num, c_strtoull, 1},
+    {"strtoimax", s_num, c_strtoimax, 1},
+    {"atoi", s_num, c_atoi, 1},
+    {"atol", s_num, c_atol, 1},
     {"strtod", s_flt, c_strtod, 1},
     {"strtof", s_flt, c_strtof, 1},
     {"atof", s_flt, c_atof, 1},
