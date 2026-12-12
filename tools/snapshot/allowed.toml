@@ -675,3 +675,12 @@ text = '^rc 1 -> 0$'
 serial = '^2026-12-12\.3$'
 reason = "hdrdiff ends rc 0 when no name was removed from libc6-dev against the previous snapshot. 2026-12-12.2 ended rc 1 on attribute-spelling removals (A-75); at 2026-12-12.3 TOTAL headers-with-removals=0 added-names=2 errors=0, the two additions being __NIJI_D_m_MAP_ANONYMOUS in sys/mman.h (without and with -D_GNU_SOURCE): HEADERS-MAP-ANON (458f0910e, libniji#33), the change this snapshot was cut for. The advisory 'rc=0, wanted == 1 (previous)' line follows from the same rc change"
 ref = "RELEASE-SNAPSHOT-1212C"
+
+[[allow]]
+id = "A-82"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((602032|603048) bytes\); debug files installed: 26$'
+serial = '^2026-12-12\.3$'
+reason = "the loader's debug file 602032 -> 603048 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 004b44f1... at 2026-12-12.2, 3063652e... at 2026-12-12.3; crates/ld changed with DLOPEN-NOLOAD-ERROR-2 and TRUST-VERDICT-2), so its debug file changes size, as A-17/A-21/A-40/A-77"
+ref = "RELEASE-SNAPSHOT-1212C"
