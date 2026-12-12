@@ -6,3 +6,12 @@ guarded-alias-row | spec/abi/macro-spellings.tsv | perl:s/^SIGIOT\tSIGABRT\t-\n/
 rusage-thread-row | spec/abi/macro-spellings.tsv | perl:s/^RUSAGE_THREAD\tRUSAGE_THREAD\t-\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/alias_matrix.py --headers sys/resource.h' | msg:FAIL ALIAS-MATRIX(-GUARDED)?[: ].*\bRUSAGE_THREAD\b
 dlfo-spelled-value | headers/dlfcn.h.in | perl:s/^# ifdef PT_GNU_EH_FRAME$/# if 0/m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/alias_matrix.py --headers link.h' | msg:FAIL ALIAS-MATRIX link\.h: DLFO_EH_SEGMENT_TYPE as PT_GNU_EH_FRAME before it
 kernel-defined-ignored | xtask/src/headers/emit.rs | perl:s/self\.t\.spelling_kernel\.get\(name\)/None::<&String>/ | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/alias_matrix.py --headers netinet/in.h' | msg:FAIL ALIAS-MATRIX netinet/in\.h: .*kernel header first: libniji .*warns [A-Z_ ]*IPV6_(ADD|DROP)_MEMBERSHIP
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# timespec-guard-dropped: CAUGHT, caught by no test the log names
+# sysinfo-own-struct: CAUGHT, caught by no test the log names
+# header-error-hidden: CAUGHT, caught by no test the log names
+# iptos-hex-row: CAUGHT, caught by no test the log names
+# guarded-alias-row: CAUGHT, caught by no test the log names
+# rusage-thread-row: CAUGHT, caught by no test the log names
+# dlfo-spelled-value: CAUGHT, caught by no test the log names
+# kernel-defined-ignored: CAUGHT, caught by no test the log names
