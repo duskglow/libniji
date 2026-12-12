@@ -1,10 +1,11 @@
 # PRECHECK-REMOVED-AT-JOB-START: handoff
 
-- Branch `task/precheck-removed-at-job-start`, head: see the hand-back (code commit f0230ca96, record df3e220e4,
+- Branch `task/precheck-removed-at-job-start`, head: see the hand-back (code f0230ca96 + line wrap 55dc3deca, record df3e220e4,
   this note on top).
-- Role keke:~/w/r2. Jobs on keke, both rc 0 on code head f0230ca96: `precheck-removed-at-job-start-gate` (gate,
+- Role keke:~/w/r2. Jobs on keke on code head 55dc3deca: `precheck-removed-at-job-start-gate2` (gate,
   direct tier, `affected: ok`) and
-  `precheck-removed-at-job-start-plants` (plants: filter-removed, dir-any, split-space, file-any; 4 CAUGHT).
+  `precheck-removed-at-job-start-plants2` (plants: filter-removed, dir-any, split-space, file-any). The first pair
+  (`-gate`, `-plants`, on f0230ca96) were green, 4 CAUGHT; superseded by the line wrap the health note asked for.
 
 ## What changed
 
