@@ -68,13 +68,26 @@ worth a lever there. The coreutils programs keep 2.2-2.7 MB, and most of it is a
 | `niji::iconv::aliases::TEXT` | 13 237 | iconv names |
 | code: `boundary/src/printf.rs` + `core/src/printf.rs` + `core/src/printf/` | 396 131 | the printf engine |
 
-(`sort` and `cut` keep the same tables.) Every coreutils program calls `setlocale`, `bindtextdomain` and
-`gettext`; the gettext engine (`crates/legacy/src/intl.rs`) converts catalog text through the iconv converter,
-and `Conv::convert` dispatches by codec to every built-in codec (the shape D-6.21 already cut for wide streams), so
-any program that can print a translated message keeps all CJK and JIS tables, about 640 KB. The Unicode tables'
-root is not yet confirmed: the `--why-live` run (rust-lld, `handoff/STATIC-LINK-PULL.md`) did not get a build
-slot within this run; the tables brief starts with it. The printf engine's 396 KB of code is code volume of one
-family (section 2), kept because the program uses it.
+(`sort` and `cut` keep the same tables.) The printf engine's 396 KB of code is code volume of one family
+(section 2), kept because the program uses it.
+
+The roots, from rust-lld `--gc-sections --why-live` on the kit's own link lines against the split archive (L1),
+release products. Every kit program but `gzip` keeps the same 1 802 881 bytes of these tables (`gzip` keeps only
+the class leaves). The iconv CJK and JIS tables (about 640 KB) are reached through `Conv::convert`, which
+dispatches over every built-in codec, from three places, and each takes the charset **name at run time**:
+
+* `fopen` itself: its `,ccs=CHARSET` arm resolves the name and stores `Conv::convert` as the stream's codec value
+  (D-6.21). That arm is inside `fopen`, so every program that calls `fopen` keeps every codec (the first chain in
+  `sort`, `printf` and `make`: `setmntent` -> `fopen`).
+* gettext (`intl::converted`): the catalog's header charset and the bound codeset (`bind_textdomain_codeset`)
+  are resolved by name over every built-in codec, so a BIG5 or GBK catalog converts. gettext is not a user that
+  only converts between the locale's charset and UTF-8.
+* `iconv_open`, called by the program: gnulib `unicodeio` (linked into `libcoreutils.a`; live in `printf`), bash's
+  `lib/sh/unicode.o` and tar's `utf8.o`.
+
+The Unicode tables have legitimate roots: `class_words::LEAVES` via `iswprint` (gnulib `quotearg`, every kit
+program), `unicode::tables::STAGE2` and `POOL` via the C.UTF-8 classes (`sscanf` -> `wclasses`), and `DECOMP`
+via `Conv::convert` -> `derived_translit` (gettext converts with transliteration).
 
 ### 1.5 Chain 4: `.bss`
 
@@ -189,14 +202,25 @@ the debug archive is used.
 
 A table of codecs, or a `match` that names every codec, keeps all of them as soon as one is reachable. The rule
 (pillar 5, "pay for what you use"): a family of kernels is reached through a value the caller chose, never through
-a by-name dispatch over the whole family. For iconv: gettext's conversion (and every other internal user that only
-ever converts between the locale's charset and UTF-8) calls the locale codec (`text::encode`/`decode`, as D-6.21
-does for streams), and only `iconv_open`/`iconv` and `fopen`'s `,ccs=` reach the full dispatch. Effect (projected
-from the measured kept tables, valid only with L1 or `--gc-sections`): about 640 KB less text in every static
-program that uses gettext but not `iconv_open` (all coreutils programs, except any that call `iconv_open` through
-gnulib's `unicodeio`: `printf`'s `\u` escapes may be one; the brief measures each kit program). The Unicode tables
-(about 300 KB) get the same treatment once `--why-live` names their root. Cost: small per family; risk:
-behaviour must not change (same conversions, a test per internal user). Dynamic products gain nothing (code volume).
+a by-name dispatch over the whole family. The rule only cuts a family when the caller's choice is fixed at link
+time. Measured (1.4), it is not for iconv: every root of the CJK and JIS tables (`fopen`'s `,ccs=`, gettext's
+catalog charset and bound codeset, `iconv_open`) takes the charset name at run time, so each must reach every
+codec, and the kit programs reach all three. Making gettext call the locale codec would break BIG5 and GBK
+catalogs. Without a behaviour change, L3 cuts nothing in the kit, and the Unicode tables are used (1.4). L3 is
+closed as measured.
+
+Two other ways to cut the codec tables were considered:
+
+* **Not taken:** a static-only difference (a static program gets the codecs only when it links `iconv_open`).
+  A static program must not behave differently from a dynamic one.
+* **Option, not started:** the built-in codec tables become installed data, mapped on first use as charmaps are.
+  Gain: the CJK and JIS tables (about 640 KB, 1.4; their codec code not measured) leave the text of every
+  static program that calls `fopen`, gettext or `iconv_open`, and the file of `libc.so.6`. A dynamic process
+  maps those pages only when it uses them, so the gain there is size, not faults. Cost: a trusted data file,
+  under the file trust rules (owner, root path and ownership checks, validity keyed on its inputs, cheap
+  integrity checks on what is used, bounds-checked parsing that a hostile file cannot turn into a crash or a
+  wrong mapping). Also, conversions to and from these sets then depend on the file being installed. Whether
+  static-binary size is worth that is the owner's direction.
 
 ### L4: `.bss` by first use
 
@@ -207,5 +231,6 @@ expected (untouched `.bss` is never faulted). Lowest priority: VmSize only.
 
 ### Order and what each lever needs
 
-L1 first: it is the structural fix, it is what makes L3's gains visible in ordinary links, and it is independent of
-the others. L2 is cheap and independent. L3 after L1 (its effect is measured on the split archive). L4 last.
+L1 first: it is the structural fix, it is what makes chain 3 measurable in ordinary links, and it is independent of
+the others. L2 is cheap and independent. L3 is closed: measured on the split archive, it cuts nothing without a
+behaviour change (1.4). L4 last.
