@@ -13,7 +13,7 @@
 that the job's tested record names as already absent at the job's start. The record's line is `deleted=`, holding
 tab-separated paths. A directory is dropped only when the line names every non-directory entry under it in the merge
 base. A record without the line keeps the strict rule (unchanged behaviour). New helpers: `deleted_at_start` (parses
-the record) and `absent_at_start`. Decision row D-X.256 (`records/decisions/D-X/D-X.256.toml`; the view is
+the record) and `absent_at_start`. Decision row D-X.264 (`records/decisions/D-X/D-X.264.toml`; the view is
 train-owned, not regenerated).
 
 ## Decisions in force
