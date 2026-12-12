@@ -1,6 +1,6 @@
 {
   "task": "ALLOC-TOKEN-BOUNDARY-3",
-  "result": "Review CR-ALLOC-TOKEN-BOUNDARY-2-R1's two blocking items fixed: alloc-grant checks identifiers (an import, rename, glob call, module alias or function value of heap::grant, Alloc::assume under another name, and an initialiser after a GRANT_SITES function are red; still 91 grants), and a sigev_thread test proves close's cancelled SIGEV_THREAD request is ECANCELED and notified once on both engines; gate-2 green, plants 5/5, counts equal",
+  "result": "Review CR-ALLOC-TOKEN-BOUNDARY-2-R1's two blocking items fixed: alloc-grant checks identifiers (an import, rename, glob call, module alias or function value of heap::grant, Alloc::assume under another name, and an initialiser after a GRANT_SITES function are red; still 91 grants), and a sigev_thread test proves close's cancelled SIGEV_THREAD request is ECANCELED and notified once on both engines; gate-2 green, plants 5/5; counts: heap and start-up rows equal, cbench_process rows pending (job still running at hand-back)",
   "branch": "task/alloc-token-boundary-3",
   "head": "be547b379",
   "jobs": [
@@ -16,7 +16,7 @@
     "SUPERSEDED alloc-token-boundary-3-plants (head bb86fcb99): 4 CAUGHT, grant-import WARN-NO-MSG (caught with the right message; the msg regex used \\d, which grep -E lacks); fixed in be547b379, plants-2 5/5 CAUGHT.",
     "Compiler enforcement of the grant (visible only to entry modules) was not small: 22 boundary files call heap::grant(); the brief's fallback (the reviewer's lexical fix, done by identifier) was taken.",
     "Non-blocking review notes not done (out of this leg's scope): as_safety.rs lacks __close, close_range, closefrom, dup3; aio.rs module text on the close path; _a vs al token names; mallinfo/mallinfo2/malloc_trim/mallopt take a grant to read statistics; stdio parts site covers report::emit.",
-    "counts: heap and start-up user rows equal to leg 3's head; startup_kinstr_c +0.34% is kernel work (glibc's column -0.8% between the same runs); no product code changed (cap.rs comment only)."
+    "counts (cbench_malloc, cbench_startup read; cbench_process still running at hand-back): heap and start-up user rows equal to leg 3's head; startup_kinstr_c +0.34% is kernel work (glibc's column -0.8% between the same runs); no product code changed (cap.rs comment only)."
   ],
   "refused": [],
   "impact": [

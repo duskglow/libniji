@@ -119,7 +119,8 @@ statically in the no-allocate contexts; the run-time as_safety test still covers
 - counts alloc-token-boundary-3-counts (same script, vs leg 3's head): every heap row and the start-up user rows
   equal (malloc_free_64 121.1, calloc_free_64 172.2, heap_mix_real 143.9, startup_instr_c 2106, setloc 55284,
   printf 59589, wctype 55763); startup_kinstr_c 143085 -> 143573 (+0.34%, kernel; glibc 683513 -> 677829). No
-  product code changed in this leg (cap.rs: comment only).
+  product code changed in this leg (cap.rs: comment only). cbench_process was still running at hand-back (PENDING JOBS);
+  compare with ~/work/ALLOC-TOKEN-BOUNDARY-3/cmp.py on the role host (vs ~/work/ALLOC-TOKEN-BOUNDARY-2/counts-head).
 - Not done (non-blocking review notes, out of this leg's scope): as_safety.rs lacks `__close`, `close_range`,
   `closefrom`, `dup3` (the check would accept a grant there); aio.rs module text on the close path's helper delivery;
   `_a` vs `al` token names in heap.rs; mallinfo/mallinfo2/malloc_trim/mallopt take a grant only to read statistics;
