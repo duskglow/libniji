@@ -35,6 +35,6 @@ Branch `task/memstream-freading` (from next d4e13a266). Build role keke `~/w/r4`
 - Superseded: gate to gate-5, plants to plants-3.
 
 ## Next step
-Wait for gate-6 and plants-4 (`~/logs/jobs.tsv` on keke). If either is red, fix it and rerun. Then run
+Done in leg 2: gate-6 green, plants-4 3 of 3 caught, precheck GREEN on aaf8e43f1. Nothing left but landing; the precheck was
 `cargo xtask precheck --jobs memstream-freading-gate-6,memstream-freading-plants-4 --head <synced head>` in
-keke `~/w/r4`, then `ops handback-check` and hand back.
+keke `~/w/r4`. The hand-back followed `ops handback-check`.
