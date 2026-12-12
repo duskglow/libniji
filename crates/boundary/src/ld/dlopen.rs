@@ -2435,6 +2435,17 @@ fn look_up_origin(l: &mut Loader) {
     }
 }
 
+/// [`candidate`] under `RTLD_NOLOAD`, given the file's [`dl::noload_fault`]: the file dropped, then
+/// "not loaded" (NULL, no text), passed over in a search, or refused with its text.
+fn noload_answer(l: &mut Loader, fault: Option<Refusal>, shown: &[u8], searched: bool, drop_file: impl FnOnce()) -> Option<Found> {
+    drop_file();
+    match fault {
+        None => Some(Found::NotLoaded),
+        Some(r) if r.skipped(searched) => None,
+        Some(r) => Some(l.keep(shown).map_or(Found::Full(NO_ROOM), |s| Found::Refused(r, s))),
+    }
+}
+
 /// Open the candidate `path` for the attempt whose next index is `k`; see [`Found`].
 // The arena spans and indices are checked before use.
 #[allow(clippy::indexing_slicing)]
@@ -2484,17 +2495,9 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
         let _ = raw::munmap(at, len);
         close();
     };
-    // `RTLD_NOLOAD` reads the ELF header and the program header table only: a fault there keeps its
-    // text, except a malformed header; anything else, load policy included, answers "not loaded"
-    // with no text (D-27.120, tools/probe/dl/noload).
+    // `RTLD_NOLOAD` reads the header stage only; load policy is never asked (D-27.120).
     if noload {
-        let r = niji_ld::elf::Elf::parse::<Native>(file).map_err(dl::of_elf_error);
-        drop_file();
-        return match r {
-            Ok(_) | Err(Refusal::Malformed) => Some(Found::NotLoaded),
-            Err(r) if r.skipped(searched) => None,
-            Err(r) => refused(l, r),
-        };
+        return noload_answer(l, dl::noload_fault::<Native>(file), shown, searched, drop_file);
     }
     // COMPAT-19: an object asking for an executable stack, accepted under the start-time tunable.
     let mut exec_stack = false;
