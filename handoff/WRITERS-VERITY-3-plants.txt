@@ -1,4 +1,3 @@
 leftover-not-removed | crates/ld/src/ldconfig/sysfs.rs | lit:let _leftover = self.sys.unlinkat(dir.1, tmp.as_kstr(), 0); ==> let _leftover = 0; | cargo test -p niji-boundary --test appendix_a_primitives k_replace_file_seals | msg:(Permission denied|EACCES|FAILED|panicked)
-        let flags ==> let flags | cargo test -p niji-boundary --test appendix_a_primitives k_replace_file_seals | msg:(Permission denied|EACCES|FAILED|panicked)
 seal-ignores-choice | crates/ld/src/ldconfig/sysfs.rs | lit:if seal_it == Seal::Yes { ==> if true { | cargo test -p niji-boundary --test appendix_a_primitives k_replace_file_seals | msg:(no seal was attempted|FAILED|panicked)
 cache-not-sealed | crates/ld/src/ldconfig/scan.rs | lit:&bytes, Seal::Yes) ==> &bytes, Seal::No) | cargo test -p niji-ld --test ldconfig | msg:(written sealed|FAILED|panicked)
