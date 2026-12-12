@@ -1,0 +1,19 @@
+{"task": "HEADERS-ALIAS-KERNEL-SPELLING",
+ "result": "Every macro-aliases pair resolves in either definition order (probe matrix 5086/5086 cells match the reference, warnings included); aliases-order-known.tsv and its allowance removed; sys/mman.h+linux/mman.h warn name for name as the reference; mesa 25.0.7 rtasm_execmem.c compiles with the reference's warnings; gate green, plants 5/5",
+ "branch": "task/headers-alias-kernel-spelling",
+ "head": "e2cce0e24",
+ "jobs": [{"host": "keke", "label": "headers-alias-kernel-spelling-gate-3"}, {"host": "keke", "label": "headers-alias-kernel-spelling-plants-3"}],
+ "rulings": [{"item": "PROT_NONE (0x0) and PT_HP_TLS ((PT_LOOS + 0x0)) now take the reference-matching texts, so h2ph's .ph files of <sys/mman.h> and <elf.h> no longer define them (h2ph writes an all-zero hex literal as `0x`; the reference's .ph files lack both too, probed); the h2ph check counts it as an h2ph limit", "recommendation": "keep: the brief's bar is warning-for-warning parity with the kernel header, and the .ph result equals the reference's; the alternative (spelling 0) restores the .ph value at the cost of a PROT_NONE redefinition warning the reference does not give"}],
+ "informational": [
+  "O_CLOEXEC, RLIM_INFINITY, S_IRUSR/S_IWUSR/S_IXUSR, _NSIG: no literal candidate matched the reference's text; they use a text that is neither the kernel's nor the decimal, so every probe cell matches",
+  "Whole-unit warnings for other names when a kernel UAPI header meets a libc header (about 2000 matrix cells, names outside the pair) are not addressed; same method (pair warnings + spelling oracle) applies per header pair",
+  "xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group failed once in gate-1 under load (grandchild survived the step's timeout) and passed alone and in gate-3; not this change, an intermittent worth its own look",
+  "health note (D-X.233) tier_fns_untagged crates/rt/src/heap.rs::Heap::alloc_small_failed is red on the base, not this change"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "correctness", "what": "alias-order matrix cells differing from the reference on the pair", "before": 2567, "after": 0, "unit": "cells", "measured": true},
+  {"kind": "correctness", "what": "known-failing ALIAS-ORDER rows", "before": 252, "after": 0, "unit": "rows", "measured": true},
+  {"kind": "correctness", "what": "sys/mman.h then linux/mman.h redefinition warnings (reference 14)", "before": 30, "after": 14, "unit": "warnings", "measured": true},
+  {"kind": "correctness", "what": "linux/mman.h then sys/mman.h redefinition warnings (reference 13)", "before": 0, "after": 13, "unit": "warnings", "measured": true}
+ ]}

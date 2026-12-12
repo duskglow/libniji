@@ -27,7 +27,7 @@ __NIJI_BEGIN_C
 # endif
 # ifndef __NIJI_D_m_TTYDEF_SPEED
 #  define __NIJI_D_m_TTYDEF_SPEED 1
-# define TTYDEF_SPEED B9600
+# define TTYDEF_SPEED (B9600)
 # endif
 # define CEOF 4
 # define CEOL '\000'
