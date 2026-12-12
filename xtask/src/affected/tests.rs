@@ -206,6 +206,56 @@ fn steps_start_after_the_steps_they_need_and_read_in_their_order() {
     let _ = fs::remove_dir_all(&root);
 }
 
+// D-X.257: among the steps ready at once, the one with the longest recorded chain starts first, not the first in
+// step order; the run records each step's time for the next.
+#[test]
+fn ready_steps_start_longest_recorded_chain_first() {
+    // Trace: no spec clause (gate tooling; D-X.257).
+    let root = std::env::temp_dir().join(format!("xtask-order-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("target")).unwrap();
+    fs::write(root.join("target").join(STEP_TIMES), "1.0\tshort\n50.0\tlong\n20.0\tmid\n").unwrap();
+    let log = root.join("target").join("affected.log");
+    // With two slots `short` gets one only when `long` or `mid` has ended: both have started by then.
+    let short = sh_step("short", "[ -f long.started ] && [ -f mid.started ] || exit 7");
+    let mid = sh_step("mid", "touch mid.started");
+    let long = sh_step("long", &format!("touch long.started; {}", wait_for("mid.started", 9)));
+    let got = run_steps(&root, &log, vec![short, mid, long], 2, 4);
+    assert!(got.iter().all(|(_, o, _)| *o == Outcome::Ok), "{got:?} {}", fs::read_to_string(&log).unwrap_or_default());
+    let times = parse_step_times(&fs::read_to_string(root.join("target").join(STEP_TIMES)).unwrap());
+    assert_eq!(times.keys().map(String::as_str).collect::<Vec<_>>(), ["long", "mid", "short"]);
+    assert!(times["long"] < 50.0, "the run's own time replaces the recorded one: {times:?}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+// D-X.257: a chain is a step's time plus the longest chain that needs it; ties and untimed runs keep step order;
+// a count in a label does not make a new key; only the commands known to need nothing (or only built products)
+// leave the serial tail.
+#[test]
+fn the_order_comes_from_the_recorded_chains_and_the_commands_from_their_needs() {
+    // Trace: no spec clause (gate tooling; D-X.257).
+    // 0 products, 1 beside it, 2 and 3 after the products, 4 after 2.
+    let after = vec![vec![], vec![], vec![0], vec![0], vec![2]];
+    let chain = chain_lengths(&after, &[100.0, 150.0, 10.0, 60.0, 40.0]);
+    assert_eq!(chain, [160.0, 150.0, 50.0, 60.0, 40.0]);
+    assert_eq!(start_order(&chain), [0, 1, 3, 2, 4]);
+    assert_eq!(start_order(&chain_lengths(&after, &[0.0; 5])), [0, 1, 2, 3, 4], "no times: step order");
+    let keys: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
+    let times = parse_step_times("10\ta\n30\tb\nbad line\n-1\tc\nNaN\tc\n");
+    assert_eq!(step_estimates(&keys, &times), [10.0, 30.0, 20.0], "an untimed step: the mean of the timed ones");
+    assert_eq!(step_estimates(&keys, &BTreeMap::new()), [0.0; 3]);
+    assert_eq!(parse_step_times(&step_times_text(&times)), times);
+    assert_eq!(step_time_key("conformance (167 programs)"), step_time_key("conformance (53 programs)"));
+    assert_eq!(step_time_key("test -p niji-math (native)"), "test -p niji-math (native)");
+    for (c, need) in [("fuzz-check", CmdNeed::Nothing), ("tables --check", CmdNeed::Nothing), ("math-gen --check", CmdNeed::Nothing), ("kernel-index --check", CmdNeed::Nothing), ("remez --check a.fit b.fit", CmdNeed::Nothing), ("static", CmdNeed::Products), ("so", CmdNeed::Tail), ("math-gen", CmdNeed::Tail), ("website", CmdNeed::Tail), ("symgap", CmdNeed::Tail), (LAYOUT_CHECK, CmdNeed::Tail), ("static --x", CmdNeed::Tail)] {
+        assert_eq!(cmd_need(c), need, "{c}");
+    }
+    let log = "== a\nout-a\n== conformance (2 programs)\nconformance: FAIL x (status 1)\n== b\nout-b\n";
+    assert_eq!(step_text(log, "conformance (2 programs)"), "conformance: FAIL x (status 1)\n");
+    assert_eq!(step_text(log, "b"), "out-b\n");
+    assert_eq!(step_text(log, "none"), "");
+}
+
 // AFFECTED-LAYOUT-ROWS-2: two steps that run test-group binaries never run at once (a nextest group orders its
 // tests within one run only), while a step outside the groups runs beside them.
 #[test]
