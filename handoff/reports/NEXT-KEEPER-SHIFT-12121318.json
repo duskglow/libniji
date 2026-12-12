@@ -1,0 +1,17 @@
+{
+  "task": "NEXT-KEEPER-SHIFT-12121318",
+  "result": "COMPLETE: 2 posts handled: #94 closed (dlopen-noload-error-2 merged origin/next, clean); #77 kept open (fix AIO-SUSPEND-SIGNAL-4 still running); 11-branch train fold on next 0bc036954 clean",
+  "branch": "task/next-keeper-shift-12121318",
+  "head": null,
+  "jobs": [],
+  "rulings": [],
+  "informational": [
+    "#94 closed: task/dlopen-noload-error-2 34c6cd230 contains merge d5ff935be of origin/next; merge-tree vs 0bc036954 clean",
+    "#77 aio_equals_the_reference known-red kept open: fix AIO-SUSPEND-SIGNAL-4 running (f11eeb455), not landed",
+    "#91 forkmt-parent known-red kept open: fix FORKMT-PROBE-PARKED running (22adc58d0), not landed"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "triage only; no change to next or any story branch", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
