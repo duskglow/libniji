@@ -25,23 +25,25 @@ Role mei:~/w/s2. Decision: D-11.13 (`records/decisions/D-11/D-11.13.toml`; D-11.
   raise frames, `#6 outer`, `#7 main`. libgcc `_Unwind_Backtrace` from the handler also reaches outer and main.
 - `conformance/c/s20_pthread_kill.c` new checks (handler return address == kernel sa_restorer, its 9 bytes,
   sigaction's old handler) pass on libniji and on the reference (built with the system compiler, rc 0).
-- `s11_aio_listio` repeat on the final program (head fdac964b8): `aio-suspend-signal-2-repeat-idle-2` 50/50 and
-  `aio-suspend-signal-2-repeat-loaded-2` 50/50 (pinned to 4 CPUs with 12 busy loops; host load 20). The earlier
-  program (442bdcbe4) also passed 50/50 + 50/50. No exit 1 after main in these 200 runs.
-- The program now checks: a handler before the sleep (FAIL 24); cancel while asleep, cancel before the sleep with an
-  uncounted (raw-installed) SIGSEGV handler (FAIL 31); a SA_RESTART handler interrupting the sleep (FAIL 35).
+- `s11_aio_listio` repeat on the final program (d55624000): `aio-suspend-signal-2-repeat-idle-3` 50/50 and
+  `aio-suspend-signal-2-repeat-loaded-3` 50/50 (pinned to 4 CPUs with 12 busy loops; host load 32). Earlier versions
+  (442bdcbe4, fdac964b8) also passed 50/50 idle and loaded each. No exit 1 after main in these 300 runs.
+- The program checks: a handler before the sleep (FAIL 24); cancel while asleep, and cancel before the sleep with an
+  uncounted (raw-installed) SIGSEGV handler (FAIL 31); a SA_RESTART handler interrupting the sleep (FAIL 35; the
+  kernel already returns EINTR for a timed futex wait); a signal injected by ptrace while the child stands on the
+  window's `syscall` instruction (FAIL 44; the only deterministic trigger of the redirect).
 - `aio-suspend-signal-2-test` on 442bdcbe4 (FULL path: the csys header escalates affected; fdac964b8 changes only
   s11_aio_listio.c and the plants file): niji-boundary + niji-rt unit tests,
   and `affected --only` aio_engine, aio_products, psignal_stream, s11_lowio_clauses, s20_signals_clauses,
   s22_threads_clauses + 3 conformance programs: 451 passed, 0 failed, 12 ignored; conformance 3/3.
-- Plants `handoff/AIO-SUSPEND-SIGNAL-2-plants.txt`: `aio-suspend-signal-2-plants-2` (442bdcbe4) caught 6/8; no-redirect
-  and no-window-cancel survived (no test covered them) and got the FAIL 35 / raw-SIGSEGV checks; final run
-  `aio-suspend-signal-2-plants-3` on fdac964b8 (no-window-cancel is caught by the plant timeout: the mutant sleeps).
+- Plants `handoff/AIO-SUSPEND-SIGNAL-2-plants.txt`: plants-2 (442bdcbe4) 6/8, plants-3 (fdac964b8) 7/8 (no-redirect
+  survived: the SA_RESTART check does not reach the redirect); final `aio-suspend-signal-2-plants-4` on d55624000
+  (no-redirect against FAIL 44; no-window-cancel is caught by the plant timeout: the mutant sleeps).
 
 ## Open / not done
 
 - The predecessor's repro (`repro.c`, a pipe aio_read completing, then main returns 0) exited 1 in a few of 50
-  runs at base and head. Not reproduced by the conformance program in 200 runs here; the repro itself was not
+  runs at base and head. Not reproduced by the conformance program in 300 runs here; the repro itself was not
   rerun. Separate story recommended (exit path with a worker finishing a request).
 - lio_listio(LIO_WAIT) keeps its check-then-sleep window (needs SA_RESTART-aware counting): separate story.
 - Built loader ignores DT_RUNPATH for a binary linked with `-Wl,-rpath=<target/niji>` (needed LD_LIBRARY_PATH).
