@@ -34,7 +34,7 @@ fn plain() -> Setting {
 /// Whether the kernel ran this process as set-group-ID (it sets `AT_SECURE` then): the real and
 /// effective group IDs of `/proc/self/status` differ. (`/proc/self/auxv` of such a process is
 /// not readable by its own user: it is not dumpable.)
-fn at_secure_from_auxv() -> bool {
+fn set_group_id_from_status() -> bool {
     let st = std::fs::read_to_string("/proc/self/status").unwrap();
     let gid = st.lines().find_map(|l| l.strip_prefix("Gid:")).unwrap();
     let f: Vec<&str> = gid.split_whitespace().collect();
@@ -47,7 +47,7 @@ fn child() -> bool {
     let key: u64 = std::env::var(KEY).unwrap().parse().unwrap();
     let how = match case.as_str() {
         "secure" => Setting { secure: true, debug: true },
-        "auxv" => Setting { secure: at_secure_from_auxv(), debug: true },
+        "sgid" => Setting { secure: set_group_id_from_status(), debug: true },
         _ => plain(),
     };
     let o = run(key, b"/var/cache/ld.so.cache", how, &std::env::var(SOCK).unwrap(), &std::env::var(DIR).unwrap());
@@ -117,11 +117,31 @@ fn reports_once_per_version() {
     assert_eq!(drain(&log).len(), 1);
 
     // A squatted marker (a file of another mode where this one would be) does not silence.
-    let squat = format!("{m}/niji-trust-{}-cache-{:016x}", unsafe_euid(), key + 2);
+    let marker = |k: u64| format!("{m}/niji-trust-{}-cache-{k:016x}", euid());
+    let squat = marker(key + 2);
     std::fs::write(&squat, b"").unwrap();
     std::fs::set_permissions(&squat, std::fs::Permissions::from_mode(0o644)).unwrap();
     assert_eq!(outcome(&spawn("plain", key + 2, s, m, &[])), "Sent");
     assert_eq!(drain(&log).len(), 1);
+
+    // A symbolic link, or a second hard link, at the marker name to a file of this user's that
+    // would pass as a marker (regular, 0600, one link of its own) does not silence. The private
+    // directory keeps protected_symlinks and protected_hardlinks out of the way.
+    let own = (*dir).join("own");
+    for (i, hard) in [(4u64, false), (5, true)] {
+        std::fs::write(&own, b"").unwrap();
+        std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let at = marker(key + i);
+        if hard {
+            std::fs::hard_link(&own, &at).unwrap();
+        } else {
+            std::os::unix::fs::symlink(&own, &at).unwrap();
+        }
+        assert_eq!(outcome(&spawn("plain", key + i, s, m, &[])), "Sent", "hard link: {hard}");
+        assert_eq!(drain(&log).len(), 1);
+        std::fs::remove_file(&at).unwrap();
+        std::fs::remove_file(&own).unwrap();
+    }
 
     // A secure process: reported, no marker, nothing on stderr.
     let before = std::fs::read_dir(&markers).unwrap().count();
@@ -196,7 +216,7 @@ fn a_full_or_absent_logger_drops_the_record_without_blocking() {
 }
 
 /// The effective user ID, read from procfs.
-fn unsafe_euid() -> u32 {
+fn euid() -> u32 {
     use std::os::unix::fs::MetadataExt;
     std::fs::metadata("/proc/self").unwrap().uid()
 }
@@ -223,9 +243,10 @@ fn a_filter_that_kills_on_socket_gets_no_report() {
     assert_eq!(std::fs::read_dir(&markers).unwrap().count(), 0, "no marker when nothing was sent");
 }
 
-/// no spec clause (D-X.254). A set-group-ID copy of this test binary (tests/secure_env.rs style): the kernel sets
-/// `AT_SECURE`, the process reads it from its own auxiliary vector, and no marker or
-/// standard-error line appears while the record is still sent.
+/// no spec clause (D-X.254). A set-group-ID copy of this test binary (tests/secure_env.rs style):
+/// given the secure setting its status file implies, it makes no marker and prints no
+/// standard-error line while the record is still sent. (The setting is the test's, from the
+/// `Gid:` line: this test does not cover how libniji reads `AT_SECURE`.)
 #[test]
 fn a_set_group_id_program_leaves_no_marker_and_prints_nothing() {
     let id = |a: &str| String::from_utf8(Command::new("id").arg(a).output().unwrap().stdout).unwrap();
@@ -245,7 +266,7 @@ fn a_set_group_id_program_leaves_no_marker_and_prints_nothing() {
     std::fs::create_dir(&markers).unwrap();
     let o = Command::new(&exe)
         .args(["--exact", "children", "--nocapture"])
-        .env(CASE, "auxv")
+        .env(CASE, "sgid")
         .env(SOCK, &sock)
         .env(DIR, &markers)
         .env(KEY, (0x99 + u64::from(std::process::id())).to_string())
