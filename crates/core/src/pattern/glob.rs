@@ -782,7 +782,15 @@ struct Held<'s, S: Sys> {
 /// [`glob`] through the kernel, relative to the working directory. With an error function the
 /// walk runs under `guard`, whose undo closes the directory the walk has open (D-14.26); without
 /// one, nothing the caller supplies runs while a directory is open.
-pub fn glob_kernel<S: Sys, G: Guard>(sys: &S, guard: &G, pattern: &[u8], flags: i32, loc: &Locale, on_error: Option<ErrorFn<'_>>, on_home: HomeFn<'_>) -> Outcome<Found> {
+pub fn glob_kernel<S: Sys, G: Guard>(
+    sys: &S,
+    guard: &G,
+    pattern: &[u8],
+    flags: i32,
+    loc: &Locale,
+    on_error: Option<ErrorFn<'_>>,
+    on_home: HomeFn<'_>,
+) -> Outcome<Found> {
     let mut held = Held { sys, dir: None };
     let Some(on_error) = on_error else {
         let mut quiet = |_: &[u8], _: Errno| false;
