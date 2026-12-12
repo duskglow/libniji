@@ -37,6 +37,7 @@ use crate::text::{self, Decoded, Encoding, MbState};
 
 use super::civil;
 use super::lctime::{self, Time};
+use crate::locale::key::TimeKey;
 
 /// A broken-down time as `strftime` reads it: `struct tm`'s fields as given (`year` is
 /// `tm_year`, the year − 1900; `mon` is 0-based) and the zone abbreviation (`None`: NULL).
@@ -797,9 +798,9 @@ fn direct<U: Unit, O: Out<U>>(cx: &Ctx<'_>, c: u8, out: &mut O, depth: u8) -> Re
         // Names: byte output only (wide output decodes them).
         b'a' => return named(cx.time.abday(i64::from(tm.wday)), out),
         b'A' => return named(cx.time.day(i64::from(tm.wday)), out),
-        b'b' | b'h' => return named(cx.time.month(lctime::ABMON, i64::from(tm.mon)), out),
-        b'B' => return named(cx.time.month(lctime::MON, i64::from(tm.mon)), out),
-        b'p' => return named(Some(cx.time.string(if tm.hour >= 12 { lctime::PM } else { lctime::AM })), out),
+        b'b' | b'h' => return named(cx.time.month(&lctime::ABMON, i64::from(tm.mon)), out),
+        b'B' => return named(cx.time.month(&lctime::MON, i64::from(tm.mon)), out),
+        b'p' => return named(Some(cx.time.string(if tm.hour >= 12 { lctime::PM_STR } else { lctime::AM_STR })), out),
         b'Z' => {
             let z = match tm.zone.filter(|z| !z.is_empty()) {
                 Some(z) => z,
@@ -862,21 +863,21 @@ fn convert<U: Unit>(cx: &Ctx<'_>, c: u8, modifier: Option<u8>, spec: Spec, out: 
         ascii(s, &mut body)?;
         text_field(cx, &mut body, Case::Other, spec, out)
     };
-    let fmt = |plain: usize, era_item: Option<usize>, out: &mut dyn Out<U>| composite(cx, cx.time.format(plain, era_item), Case::Other, spec, out, depth, None);
+    let fmt = |plain: TimeKey, era_item: Option<TimeKey>, out: &mut dyn Out<U>| composite(cx, cx.time.format(plain, era_item), Case::Other, spec, out, depth, None);
     let hour12 = || match i64::from(tm.hour).rem_euclid(12) {
         0 => 12,
         h => h,
     };
-    let months = if alt { (lctime::ABALTMON, lctime::ALTMON) } else { (lctime::ABMON, lctime::MON) };
-    let month = |base: usize, plain: usize| {
+    let months = if alt { (&lctime::ABALTMON, &lctime::ALTMON) } else { (&lctime::ABMON, &lctime::MON) };
+    let month = |names: &[TimeKey; 12], plain: &[TimeKey; 12]| {
         let m = i64::from(tm.mon);
-        cx.time.month(base, m).filter(|s| !s.is_empty()).or_else(|| cx.time.month(plain, m))
+        cx.time.month(names, m).filter(|s| !s.is_empty()).or_else(|| cx.time.month(plain, m))
     };
     match c {
         b'a' => name(cx.time.abday(i64::from(tm.wday)), Case::Name, out)?,
         b'A' => name(cx.time.day(i64::from(tm.wday)), Case::Name, out)?,
-        b'b' | b'h' => name(month(months.0, lctime::ABMON), Case::Name, out)?,
-        b'B' => name(month(months.1, lctime::MON), Case::Name, out)?,
+        b'b' | b'h' => name(month(months.0, &lctime::ABMON), Case::Name, out)?,
+        b'B' => name(month(months.1, &lctime::MON), Case::Name, out)?,
         b'c' => fmt(lctime::D_T_FMT, era_mod.then_some(lctime::ERA_D_T_FMT), out)?,
         b'x' => fmt(lctime::D_FMT, era_mod.then_some(lctime::ERA_D_FMT), out)?,
         b'X' => fmt(lctime::T_FMT, era_mod.then_some(lctime::ERA_T_FMT), out)?,
@@ -916,7 +917,7 @@ fn convert<U: Unit>(cx: &Ctx<'_>, c: u8, modifier: Option<u8>, spec: Spec, out: 
         b'g' => num(iso_week(tm).0.rem_euclid(100), 2, Pad::Zero, out)?,
         b's' => number(cx, cx.env.seconds(tm), 1, Pad::Space, spec, false, out)?,
         b'p' | b'P' => {
-            let s = cx.time.string(if tm.hour >= 12 { lctime::PM } else { lctime::AM });
+            let s = cx.time.string(if tm.hour >= 12 { lctime::PM_STR } else { lctime::AM_STR });
             name(Some(s), if c == b'p' { Case::Lower } else { Case::AlwaysLower }, out)?;
         }
         b'z' => {
@@ -1428,21 +1429,28 @@ mod tests {
             let v = LocaleView::new(*loc, 3, &|_, _| None).unwrap();
             let what = format!("{:?}", core::str::from_utf8(loc.name(Cat::Time)));
             let names = v.names();
-            for i in 0..TimeNames::N {
-                let want: &[u8] = match loc.item_parsed(Cat::Time, i) {
+            // `loc` is not interned: a compiled category's items are read from its file per call.
+            use super::super::lctime::{ABDAY, ABMON, AM_STR, DAY, MON, PM_STR};
+            let named = (0..7).map(|w| (names.abday(w), ABDAY[w as usize])).chain((0..7).map(|w| (names.day(w), DAY[w as usize])));
+            let named = named.chain((0..12).map(|m| (names.abmon(m), ABMON[m as usize]))).chain((0..12).map(|m| (names.mon(m), MON[m as usize])));
+            let named = named.chain([(Some(names.ampm(false)), AM_STR), (Some(names.ampm(true)), PM_STR)]);
+            let mut n = 0;
+            for (got, key) in named {
+                let want = match loc.langinfo(key.into()) {
                     Item::Bytes(b) => &b[..b.iter().position(|&x| x == 0).unwrap_or(b.len())],
                     Item::Word(_) => &[],
                 };
-                assert_eq!(names.item(i), Some(want), "{what}: item {i}");
+                assert_eq!(got, Some(want), "{what}: {key:?}");
                 nonempty += usize::from(!want.is_empty());
+                n += 1;
             }
-            assert_eq!(names.item(TimeNames::N), None);
+            assert_eq!(n, TimeNames::N, "every name is compared");
             let t = super::super::lctime::Time::of(loc);
             for w in -2..10 {
                 assert_eq!(names.abday(w), t.abday(w), "{what}: abday {w}");
                 assert_eq!(names.day(w), t.day(w), "{what}: day {w}");
-                assert_eq!(names.abmon(w), t.month(super::super::lctime::ABMON, w), "{what}: abmon {w}");
-                assert_eq!(names.mon(w), t.month(super::super::lctime::MON, w), "{what}: mon {w}");
+                assert_eq!(names.abmon(w), t.month(&super::super::lctime::ABMON, w), "{what}: abmon {w}");
+                assert_eq!(names.mon(w), t.month(&super::super::lctime::MON, w), "{what}: mon {w}");
             }
             for w in [i64::MIN, i64::MAX, -1, 12] {
                 assert_eq!((names.abmon(w), names.mon(w)), (None, None), "{what}: month {w}");
@@ -1450,8 +1458,8 @@ mod tests {
             for w in [i64::MIN, i64::MAX, -1, 7, 12] {
                 assert_eq!((names.abday(w), names.day(w)), (None, None), "{what}: day {w}");
             }
-            assert_eq!(names.ampm(false), t.string(super::super::lctime::AM), "{what}: am");
-            assert_eq!(names.ampm(true), t.string(super::super::lctime::PM), "{what}: pm");
+            assert_eq!(names.ampm(false), t.string(super::super::lctime::AM_STR), "{what}: am");
+            assert_eq!(names.ampm(true), t.string(super::super::lctime::PM_STR), "{what}: pm");
         }
         // Not vacuous: the names occur (C has 38 + the AM/PM strings; compiled ones differ).
         assert!(nonempty > 7 * 38, "{nonempty}");
