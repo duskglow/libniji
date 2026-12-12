@@ -408,7 +408,9 @@ pub(super) fn run_conformance(root: &Path, log: &Path, names: &[&str]) -> (bool,
 pub(super) fn conformance_step<'a>(names: &[&str]) -> RunStep<'a> {
     let mut cmd = Command::new("sh");
     cmd.arg("conformance/run.sh").args(names);
-    RunStep::new(&format!("conformance ({} programs)", names.len()), cmd, None, false)
+    let mut s = RunStep::new(&format!("conformance ({} programs)", names.len()), cmd, None, false);
+    s.products = ProductsUse::Reads;
+    s
 }
 
 /// The report of a failed conformance step labelled `label`, from the run's log text `log` (`conformance_failures`

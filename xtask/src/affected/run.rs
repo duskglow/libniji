@@ -104,7 +104,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
         println!("note: {why}");
         // The native pass's runner, made once by the first native step (`pass2::prepare`); `Err` once it failed. The
         // native pass's lock of this tree (`pass2::lock`), taken with the runner and held to the end of the run.
-        let runner: std::sync::Mutex<Option<Result<String, ()>>> = std::sync::Mutex::new(None);
+        let runner: Runner = std::sync::Mutex::new(None);
         let native_lock = std::sync::Mutex::new(None);
         let mut steps: Vec<RunStep<'_>> = Vec::new();
         // Every step declares what it does with the products (`ProductsUse`); `wire_products` adds the waits.
@@ -113,7 +113,9 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
             steps.len() - 1
         });
         if sel.xtask_tests {
-            let mut xtask = |label: &str, args: &[String], reads: bool| steps.push(xtask_test_step(&cargo, label, args, reads));
+            let mut xtask = |label: &str, args: &[String], reads: bool| {
+                steps.push(xtask_test_step(&cargo, label, args, reads));
+            };
             if built.is_some() {
                 // GATE-BOUNDED-PARALLEL (D-X.142, records/decisions/D-X/D-X.142.toml): the xtask tests that run no
                 // products go beside the products build; the targets that run products go after it.
@@ -141,7 +143,8 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
             if !r.itests.is_empty() {
                 let mut args: Vec<String> = ["test", "-p", "xtask"].map(String::from).to_vec();
                 args.extend(r.itests.keys().flat_map(|t| ["--test".to_string(), t.clone()]));
-                steps.push(xtask_test_step(&cargo, "xtask integration tests that read the changed files", &args, built.is_some() && itests_need));
+                let label = "xtask integration tests that read the changed files";
+                steps.push(xtask_test_step(&cargo, label, &args, built.is_some() && itests_need));
             }
         }
         let nextest = crate::nextest::available(&cargo);
@@ -213,12 +216,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
                         // The set-up needs the products only: a step of its own that starts when they are built,
                         // not in the first native step's turn after its crate's first pass (D-X.257).
                         let setup = *native_setup.get_or_insert_with(|| {
-                            let (runner, native_lock) = (&runner, &native_lock);
-                            let mut st = RunStep::new(NATIVE_SETUP_LABEL, Command::new("true"), None, false);
-                            st.inline = true;
-                            st.products = ProductsUse::Reads;
-                            st.prep = Some(Box::new(move |log: &Path, _: &mut Command, out: &mut dyn std::io::Write| native_runner(root, runner, native_lock, log, out).is_ok()));
-                            steps.push(st);
+                            steps.push(native_setup_step(root, &runner, &native_lock));
                             steps.len() - 1
                         });
                         s.after.push(setup);
@@ -242,9 +240,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
         // binary, as the products build does.
         let conf: Vec<&str> = sel.conf.keys().map(String::as_str).collect();
         let conf_step = (!conf.is_empty()).then(|| {
-            let mut s = conformance_step(&conf);
-            s.products = ProductsUse::Reads;
-            steps.push(s);
+            steps.push(conformance_step(&conf));
             steps.len() - 1
         });
         let (cmd_steps, tail_cmds) = command_steps(&sel.xtask_cmds, &cargo, overlap);
@@ -305,10 +301,31 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
 /// the label of the native pass set-up step.
 pub(super) const NATIVE_SETUP_LABEL: &str = "native pass set-up (prefixed loader, lib/, runner)";
 
+/// The native pass's runner of a run ([`native_runner`]) and the native-pass lock it holds.
+pub(super) type Runner = std::sync::Mutex<Option<Result<String, ()>>>;
+pub(super) type NativeLock = std::sync::Mutex<Option<crate::so::ProductLock>>;
+
+/// The native pass set-up, a step of its own that reads the products and makes the runner ([`native_runner`]).
+pub(super) fn native_setup_step<'a>(root: &'a Path, runner: &'a Runner, native_lock: &'a NativeLock) -> RunStep<'a> {
+    let mut st = RunStep::new(NATIVE_SETUP_LABEL, Command::new("true"), None, false);
+    st.inline = true;
+    st.products = ProductsUse::Reads;
+    st.prep = Some(Box::new(move |log: &Path, _: &mut Command, out: &mut dyn std::io::Write| {
+        native_runner(root, runner, native_lock, log, out).is_ok()
+    }));
+    st
+}
+
 /// The native pass's runner, made once (`pass2::prepare`, under the tree's native-pass lock, held in `native_lock` to
 /// the end of the run) by whichever step asks first (the set-up step, which every native step needs); `Err` once it
 /// failed (logged to `log` by the step that made it).
-pub(super) fn native_runner(root: &Path, runner: &std::sync::Mutex<Option<Result<String, ()>>>, native_lock: &std::sync::Mutex<Option<crate::so::ProductLock>>, log: &Path, out: &mut dyn std::io::Write) -> Result<String, ()> {
+pub(super) fn native_runner(
+    root: &Path,
+    runner: &Runner,
+    native_lock: &NativeLock,
+    log: &Path,
+    out: &mut dyn std::io::Write,
+) -> Result<String, ()> {
     runner
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -367,7 +384,11 @@ pub(super) fn products_step<'a>(cargo: &str, overlap: bool) -> RunStep<'a> {
 /// does with the products, and the serial tail (in `cmds`' order), run after every step. A reader of the products
 /// joins the tail when the tail holds a command, which may write them. A [`CmdNeed::Builds`] command is the
 /// products step and gets none of its own.
-pub(super) fn command_steps<'a, 'c>(cmds: &'c BTreeSet<String>, cargo: &str, overlap: bool) -> (Vec<RunStep<'a>>, Vec<&'c String>) {
+pub(super) fn command_steps<'a, 'c>(
+    cmds: &'c BTreeSet<String>,
+    cargo: &str,
+    overlap: bool,
+) -> (Vec<RunStep<'a>>, Vec<&'c String>) {
     let tail_writes = cmds.iter().any(|c| cmd_need(c) == CmdNeed::Tail);
     let (mut steps, mut tail) = (Vec::new(), Vec::new());
     for c in cmds {
@@ -397,7 +418,8 @@ pub(super) fn command_steps<'a, 'c>(cmds: &'c BTreeSet<String>, cargo: &str, ove
 /// step's.
 pub(super) fn step_text(log: &str, label: &str) -> String {
     let head = format!("== {label}\n");
-    let Some(at) = log.rmatch_indices(head.as_str()).map(|(i, _)| i).find(|&i| i == 0 || log[..i].ends_with('\n')) else { return String::new() };
+    let line_start = |&i: &usize| i == 0 || log[..i].ends_with('\n');
+    let Some(at) = log.rmatch_indices(head.as_str()).map(|(i, _)| i).find(line_start) else { return String::new() };
     let body = &log[at + head.len()..];
     body[..body.find("\n== ").map_or(body.len(), |e| e + 1)].to_string()
 }
@@ -727,7 +749,9 @@ pub(super) type Prep<'a> = Box<dyn FnOnce(&Path, &mut Command, &mut dyn std::io:
 
 impl RunStep<'_> {
     pub(super) fn new(label: &str, cmd: Command, krate: Option<&str>, skip_ok: bool) -> Self {
-        RunStep { label: label.to_string(), cmd, krate: krate.map(String::from), skip_ok, after: Vec::new(), group: false, tests: false, prep: None, inline: false, products: ProductsUse::None }
+        let (label, krate) = (label.to_string(), krate.map(String::from));
+        let (after, group, tests, prep, inline, products) = (Vec::new(), false, false, None, false, ProductsUse::None);
+        RunStep { label, cmd, krate, skip_ok, after, group, tests, prep, inline, products }
     }
 }
 
@@ -821,16 +845,11 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
     let meta: Vec<(String, bool)> = steps.iter().map(|s| (s.label.clone(), s.skip_ok)).collect();
     let n = steps.len();
     let mut outcomes = vec![Outcome::Failed; n];
-    let times_file = root.join("target").join(STEP_TIMES);
-    let mut times = parse_step_times(&read(&times_file));
-    let keys: Vec<String> = meta.iter().map(|(l, _)| step_time_key(l)).collect();
-    let order = start_order(&chain_lengths(&steps.iter().map(|s| s.after.clone()).collect::<Vec<_>>(), &step_estimates(&keys, &times)));
+    let order = recorded_order(root, &steps);
     let mut took: Vec<Option<f64>> = vec![None; n];
     if slots <= 1 {
         for (i, mut s) in steps.into_iter().enumerate() {
-            let t = Instant::now();
-            outcomes[i] = run_one(root, log, &mut s, &mut std::io::stdout());
-            took[i] = Some(t.elapsed().as_secs_f64());
+            (outcomes[i], took[i]) = run_timed(root, log, &mut s, &mut std::io::stdout());
         }
     } else {
         let dir = root.join("target").join(STEP_LOGS);
@@ -842,7 +861,7 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
         let mut consoles: Vec<Vec<u8>> = vec![Vec::new(); n];
         let (mut running, mut group_running, mut shown) = (0usize, false, 0usize);
         std::thread::scope(|sc| {
-            let (tx, rx) = std::sync::mpsc::channel::<(usize, Outcome, Vec<u8>, bool, f64)>();
+            let (tx, rx) = std::sync::mpsc::channel::<(usize, Outcome, Vec<u8>, bool, Option<f64>)>();
             while shown < n {
                 for (k, &i) in order.iter().enumerate() {
                     if running >= slots {
@@ -851,7 +870,8 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
                     if !may_start(&waiting, &ended, group_running, i) {
                         continue;
                     }
-                    let now = running + order[k..].iter().filter(|&&j| may_start(&waiting, &ended, group_running, j)).count();
+                    let ready = order[k..].iter().filter(|&&j| may_start(&waiting, &ended, group_running, j));
+                    let now = running + ready.count();
                     let Some(mut s) = waiting[i].take() else { continue };
                     if s.tests {
                         share_test_threads(&mut s.cmd, cpus, slots.min(now));
@@ -861,9 +881,8 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
                     let (tx, own) = (tx.clone(), side(i));
                     sc.spawn(move || {
                         let mut console = Vec::new();
-                        let t = Instant::now();
-                        let o = run_one(root, &own, &mut s, &mut console);
-                        let _ = tx.send((i, o, console, s.group, t.elapsed().as_secs_f64()));
+                        let (o, secs) = run_timed(root, &own, &mut s, &mut console);
+                        let _ = tx.send((i, o, console, s.group, secs));
                     });
                 }
                 if running == 0 {
@@ -881,7 +900,7 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
                     ended[i] = true;
                     outcomes[i] = o;
                     consoles[i] = console;
-                    took[i] = Some(secs);
+                    took[i] = secs;
                 }
                 while shown < n && ended[shown] {
                     print!("{}", String::from_utf8_lossy(&consoles[shown]));
@@ -896,15 +915,39 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
             }
         });
     }
-    for (key, secs) in keys.into_iter().zip(took) {
+    record_step_times(root, meta.iter().map(|(l, _)| l.as_str()), took);
+    meta.into_iter().zip(outcomes).map(|((label, skip_ok), o)| (label, o, skip_ok)).collect()
+}
+
+/// [`run_one`] and the seconds it took.
+fn run_timed(root: &Path, log: &Path, s: &mut RunStep<'_>, out: &mut dyn std::io::Write) -> (Outcome, Option<f64>) {
+    let t = Instant::now();
+    let o = run_one(root, log, s, out);
+    (o, Some(t.elapsed().as_secs_f64()))
+}
+
+/// The order in which the ready `steps` start: longest recorded chain first ([`STEP_TIMES`], [`start_order`]).
+fn recorded_order(root: &Path, steps: &[RunStep<'_>]) -> Vec<usize> {
+    let times = parse_step_times(&read(&root.join("target").join(STEP_TIMES)));
+    let keys: Vec<String> = steps.iter().map(|s| step_time_key(&s.label)).collect();
+    let after: Vec<Vec<usize>> = steps.iter().map(|s| s.after.clone()).collect();
+    start_order(&chain_lengths(&after, &step_estimates(&keys, &times)))
+}
+
+/// Rewrite [`STEP_TIMES`] with the time each step of `labels` took (`took`, `None`: not run), the others' kept.
+fn record_step_times<'l>(root: &Path, labels: impl Iterator<Item = &'l str>, took: Vec<Option<f64>>) {
+    let file = root.join("target").join(STEP_TIMES);
+    let mut times = parse_step_times(&read(&file));
+    for (label, secs) in labels.zip(took) {
         if let Some(s) = secs {
+            let key = step_time_key(label);
             times.insert(key, s);
         }
     }
-    if let Err(e) = fs::write(&times_file, step_times_text(&times)) {
-        println!("note: the step times were not recorded in {}: {e} (the next run orders its steps without them)", times_file.display());
+    if let Err(e) = fs::write(&file, step_times_text(&times)) {
+        let file = file.display();
+        println!("note: the step times were not recorded in {file}: {e} (the next run orders its steps without them)");
     }
-    meta.into_iter().zip(outcomes).map(|((label, skip_ok), o)| (label, o, skip_ok)).collect()
 }
 
 /// the file (under `target/`) of each step's last time in seconds, one `<seconds>\t<key>` line
@@ -1018,11 +1061,13 @@ pub(super) fn with_modules(filter: Vec<String>, nextest: bool, keep: Option<&[St
 }
 
 /// Whether a run builds the products: the selection needs them ([`needs_products`]), a selected crate runs its native
-/// pass (`second`), a selected command is the products build ([`CmdNeed::Builds`]), or the selection runs the xtask tests and an xtask target runs products ([`xtask_test_split`]).
+/// pass (`second`), a selected command is the products build ([`CmdNeed::Builds`]), or the
+/// selection runs the xtask tests and an xtask target runs products ([`xtask_test_split`]).
 /// AFFECTED-LAYOUT-ROWS: an xtask-only change ran `xtask/tests/transcripts.rs` without them; on a role whose products
 /// were cleared, its programs' loader was gone and every transcript failed with ENOENT (the AFFECTED-COVERAGE gap).
 pub(super) fn builds_products(root: &Path, repo: &Repo, sel: &Selection, second: bool) -> bool {
-    needs_products(repo, sel) || second || sel.xtask_cmds.iter().any(|c| cmd_need(c) == CmdNeed::Builds) || (sel.xtask_tests && !xtask_test_split(root).1.is_empty()) || {
+    let so = sel.xtask_cmds.iter().any(|c| cmd_need(c) == CmdNeed::Builds);
+    needs_products(repo, sel) || second || so || (sel.xtask_tests && !xtask_test_split(root).1.is_empty()) || {
         let (u, i) = narrowed_products(root, sel);
         u || i
     }
