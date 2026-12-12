@@ -77,6 +77,7 @@ pub enum Outcome {
 }
 
 /// Keys this process has reported; zero is an empty slot. A full table counts as reported.
+// MEMO(the report key: kind and file version): one record per version per process.
 static SEEN: [AtomicU64; 32] = [const { AtomicU64::new(0) }; 32];
 
 /// Whether `key` is new to this table (and is now recorded in it).
