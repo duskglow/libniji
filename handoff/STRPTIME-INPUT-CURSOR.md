@@ -57,6 +57,9 @@ Head: see handoff/reports/STRPTIME-INPUT-CURSOR-3.json.
   at 32 and 54-63. next: T=0 1254; T=200 +42..50, T=4000 +308..322. The +69 is the priming: a first window of
   11-31 bytes holds the date but is under FIRST_LOOK (32), so one more group is learnt. cbench `strptime_tail200`
   (a stack array) lands in that range on shiki's static build: 1333.3 there, 1267.2 dynamic.
+- Jobs (final head): strptime-input-cursor-3-gate2, -plants3 (5 plants), -counts2; evidence: -waste (rc 1 on
+  strtod_digits only), -base (baseline on next). Superseded: -gate, -counts, -plants2 (same code; stale by file
+  times after the baseline sync), -plants (%Z msg).
 - So at 21 of 64 offsets a short tail (about 500 bytes or less) costs up to ~27 more than next; averaged over
   offsets T=200 is about 19 cheaper than next and long tails far cheaper. RULING NEEDED in the report.
 
