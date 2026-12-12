@@ -1,0 +1,13 @@
+fill-from-gt | crates/boundary/src/cpu.rs | lit:        n >= self.from && !(n >= self.gap.0 && n < self.gap.1) ==>         n > self.from && !(n >= self.gap.0 && n < self.gap.1) | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:fill 1280 erms true|fill 2560, skylake-sp window
+fill-gap-end-le | crates/boundary/src/cpu.rs | lit:        n >= self.from && !(n >= self.gap.0 && n < self.gap.1) ==>         n >= self.from && !(n >= self.gap.0 && n <= self.gap.1) | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:1048577
+fill-class-no-avx512 | crates/boundary/src/cpu.rs | lit:        None if erms && avx2 && avx512f && !fsrm => FILL_AVX512_NO_FSRM, ==>         None if erms && avx2 && !fsrm => FILL_AVX512_NO_FSRM, | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:class
+fold-gap-dropped | csys/src/machine/fold.S | perl:s/(niji_machine_mempcpy:.*?)\tjae \.Lset_gap\S*\n/$1/s | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:memset entry
+fold-gap-end-dropped | csys/src/machine/fold.S | perl:s/(niji_machine_mempcpy:.*?)\tjb \.Lset_vector\S*\n/$1/s | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:memset entry
+fill-init-no-window | crates/boundary/src/cpu.rs | lit:    set_fill_window(fill_window(erms, f.fsrm(), avx2, f.avx512f(), t.rep_stosb_threshold)); ==> | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:fill_window
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# fill-from-gt: CAUGHT, caught by machine_scanners bulk_kernel_choice_follows_the_cpu_flags
+# fill-gap-end-le: CAUGHT, caught by machine_scanners bulk_kernel_choice_follows_the_cpu_flags
+# fill-class-no-avx512: CAUGHT, caught by machine_scanners bulk_kernel_choice_follows_the_cpu_flags
+# fold-gap-dropped: CAUGHT, caught by machine_scanners bulk_kernel_choice_follows_the_cpu_flags
+# fold-gap-end-dropped: CAUGHT, caught by machine_scanners bulk_kernel_choice_follows_the_cpu_flags
+# fill-init-no-window: CAUGHT, caught by machine_scanners bulk_kernel_choice_follows_the_cpu_flags

@@ -1,4 +1,4 @@
-# MEMSET-WINDOWS: per-class rep stosb bounds (leg 1: measured; leg 2: implemented, leg 3: gate+plants green; MEMSET-WINDOWS-4: Ivy Bridge final-build A/B done, Skylake-SP owed)
+# MEMSET-WINDOWS: per-class rep stosb bounds (leg 1: measured; leg 2: implemented, leg 3: gate+plants green; MEMSET-WINDOWS-4: Ivy Bridge final-build A/B done, Skylake-SP owed; -5: gate+plants, A/B with the coordinator)
 
 Branch `task/memset-windows`. Probe: `tools/probe/rep_window.{c,sh}`, `rep_window_table.py` (lab-only; c0 = cold
 copy placement added in leg 2, not yet run). Tables: `handoff/memset-windows/{ivybridge,skylakesp}.tab`. Hosts:
@@ -64,11 +64,25 @@ Booking 195 on mei cancelled (releases first). Hand back; timing runs after the 
 * Skylake-SP NOT DONE: booking 198 on mei stayed pending 04:11-05:14Z (mei is the CI host and story jobs kept
   starting, load ~40). The coordinator cancelled it and ruled: no mei window now.
 
-## Exact next step (next leg): the Skylake-SP half, in the mei window the coordinator arranges (after BOOKING-PRIORITY-3)
-1. Check the kit is still there and matches: `sha1sum ~/work/MEMSET-WINDOWS-4/kit/rep_window-*` gives base 21c210ad, head 11d41990.
-   If ram-sweep or a cleanup removed it, rebuild with handoff/memset-windows/build.sh (it syncs nothing: sync
-   the role first, base from a clean worktree at 1ff4cfa16, then the head).
-2. In the window: `~/bin/timing <label> bash ~/work/MEMSET-WINDOWS-4/run.sh skylakesp 31` (about 3 min).
+## MEMSET-WINDOWS-5 (12-12, branch task/memset-windows-5): hand-back INCOMPLETE, Skylake-SP A/B owed to the coordinator
+* Step 0 on 5d678fa85 (shiki sh3, foreground): `cargo xtask clippy` rc 0, `cargo xtask static` rc 0.
+* Kit on mei unchanged: rep_window-base 21c210ad, rep_window-head 11d41990.
+* next moved 894 commits since the merge base 1ff4cfa16. In cpu.rs it only wraps the existing statics in
+  `niji_kernel::phase!` (start-up placement), plus a `publish_fill_erms_from` doc/cfg note. The fill code (fold.S memset
+  entry, hot::fill_large, the window test) is unchanged. The branch adds no statics. merge-tree with next is clean.
+  The kit's A/B (merge base against head) still measures the window change.
+* Booking 200 on mei (11:23Z) was cancelled at once: at 11:21Z the coordinator held the story for the A/B it runs
+  itself in the 22:00Z ops window (#11673, #576), after this run's deadline. Flag #11687 (info).
+* shiki memset-windows-5-plants: 6/6 CAUGHT (handoff/MEMSET-WINDOWS-5-plants.txt). shiki memset-windows-5-gate-2:
+  direct gate against next's merge base (25 changed paths). The first gate (memset-windows-5-gate) was empty:
+  the role was synced with `--base origin/task/memset-windows-4`, which is this head, so 0 changed files.
+
+## Exact next step (next leg, after the coordinator's 22:00Z mei run and unhold): read the Skylake-SP table
+1. The coordinator runs `bash ~/work/MEMSET-WINDOWS-4/run.sh skylakesp 31` on mei. It writes
+   `~/work/MEMSET-WINDOWS-4/kit/skylakesp.tsv` (and `.table`). Kit check if rerun: base 21c210ad, head 11d41990.
+   If the kit is gone, rebuild with handoff/memset-windows/build.sh. It syncs nothing, so sync the role first:
+   the base from a clean worktree at 1ff4cfa16, then the head.
+2. Not needed if the coordinator ran it: `~/bin/timing <label> bash ~/work/MEMSET-WINDOWS-4/run.sh skylakesp 31` (about 3 min).
 3. `python3 handoff/memset-windows/ab.py skylakesp.tsv`. Pass: on every memset row, new's def picks the faster kernel
    (or the row is a tie) and new/base is not above 1 beyond noise. Rows to watch: 2,560-2,816 (window start) and
    32-36 KiB, 1 MiB (the gap ends). The copy a0/c0 rows at 4,096-5,120 decide memcpy's start: move it to 4,608 only
@@ -78,4 +92,4 @@ Booking 195 on mei cancelled (releases first). Hand back; timing runs after the 
 
 ## Not to redo
 The Ivy Bridge memset sweep (both hot leads reverse cold). The Skylake-SP sweep (hot and cold, leg 1). The Ivy Bridge
-final-build A/B (this leg).
+final-build A/B (MEMSET-WINDOWS-4). Gate and plants on this code (MEMSET-WINDOWS-5; rerun only if code changes).
