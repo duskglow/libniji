@@ -47,7 +47,14 @@ it; core library code inlined into a line counts against that line:
 - cbench_time on the final head: see "Measured" below.
 
 ## Measured (final head)
-COUNTS_PLACEHOLDER
+cbench_time counts (strptime-parse-counts, mei, release, static), origin/next (strptime-parse-basecounts) -> final:
+- strptime_iso 1264.1 -> **996.8** instr/call (-267.3, -21%); glibc 475.4: 2.10x. Short of the 950 bar by ~47.
+- strptime_tail200 1260.1 -> 994.8 (no tail cost).
+- Every other row within 0.1 instr of origin/next (gmtime_r 203.9, timegm 380.8, localtime rows 380.2-393.7,
+  mktime_new_york 762.0, strftime_iso 742.5, strftime_c 1073.8).
+- Per-call spec (dynamic, strptime-parse-m2): iso 1336 -> 1129, datetime 1949 -> 1568, clf 17969 -> 17656.
+- Plants: 5, all caught (handoff/STRPTIME-PARSE-plants.txt); spec-modifier WARN-NO-MSG (the test fails on an
+  unwrap, not an assertion message).
 
 ## Why not 2x (950) yet: the profile of the final head (strptime_iso, 1099 traced)
 walk 178, number+Input::at 228, conversion 129, set-up 93+27, finish 80 + civil 90, boundary ~230 (timefmt 87,
@@ -69,8 +76,9 @@ strz windows 78, strnlen 34 for two windows of a 10-byte text, strlen of the for
 ## Jobs (mei)
 - strptime-parse-base, strptime-parse-basecounts: the origin/next counts. strptime-parse-trace0: the traces.
 - strptime-parse-m1, strptime-parse-m2: unit tests, counts and traces after the steps.
-- strptime-parse-gate2, strptime-parse-plants2 (handoff/STRPTIME-PARSE-plants.txt), strptime-parse-counts: final.
-- Superseded: strptime-parse-gate and strptime-parse-plants were killed when the code-health split changed the head.
+- strptime-parse-gate2 (4451 passed, 0 failed), strptime-parse-plants4, strptime-parse-counts: final.
+- Superseded: strptime-parse-gate, strptime-parse-plants (killed: the code-health split changed the head);
+  strptime-parse-plants2, strptime-parse-plants3 (REFUSED: a pattern held the plants field separator, a bar).
 
 ## Do not redo
 - read_integer for strptime's fields (coordinator #11759: a different grammar).
