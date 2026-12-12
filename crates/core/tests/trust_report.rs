@@ -81,13 +81,14 @@ fn drain(s: &UnixDatagram) -> Vec<String> {
     out
 }
 
-/// Not a test of its own: the child entry (it does nothing in the parent).
+/// no spec clause (not a test of its own: the child entry, it does nothing in the parent).
 #[test]
 fn children() {
     let _ran_as_child = child();
 }
 
 #[test]
+/// no spec clause (D-X.254; RFC 3164 for the record's shape): one record per kind and identity, marker rules, secure.
 fn reports_once_per_version() {
     let dir = scratch::Scratch::sock_dir("trust-report");
     let sock = (*dir).join("log");
@@ -136,6 +137,7 @@ fn unsafe_euid() -> u32 {
 }
 
 #[test]
+/// no spec clause (D-X.254: a seccomp filter that kills on socket is never provoked).
 fn a_filter_that_kills_on_socket_gets_no_report() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let src = root.join("tests/oracle/kill_socket_trap.c");
@@ -156,7 +158,7 @@ fn a_filter_that_kills_on_socket_gets_no_report() {
     assert_eq!(std::fs::read_dir(&markers).unwrap().count(), 0, "no marker when nothing was sent");
 }
 
-/// A set-group-ID copy of this test binary (tests/secure_env.rs style): the kernel sets
+/// no spec clause (D-X.254). A set-group-ID copy of this test binary (tests/secure_env.rs style): the kernel sets
 /// `AT_SECURE`, the process reads it from its own auxiliary vector, and no marker or
 /// standard-error line appears while the record is still sent.
 #[test]
