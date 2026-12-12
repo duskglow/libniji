@@ -162,10 +162,10 @@ long niji_machine_syscall_cancel(const uint32_t *word, long nr, long a, long b, 
 long niji_machine_syscall_cancel4(const uint32_t *word, long nr, long a, long b, long c, long d);
 void niji_machine_cancel_bounds(uintptr_t out[3]);
 void niji_machine_plain_bounds(uintptr_t out[12]);
-/* The interruptible system call (D-11.12; src/machine/restorer.S): the block holds the cancel word, the handler-count
- * mark, the number and six arguments; returns -EINTR without the call when a handler ran since the mark. */
-struct niji_intr_call { const uint32_t *word; uint32_t mark; long nr; long args[6]; };
-long niji_machine_syscall_intr(const struct niji_intr_call *p);
+/* The interruptible system call (D-11.12; src/machine/restorer.S). The block: the cancel word's address (0), the
+ * handler-count mark (8, 32 bits), the number (16), six arguments (24..72); returns -EINTR without the call when a
+ * handler ran since the mark. */
+long niji_machine_syscall_intr(const void *p);
 void niji_machine_intr_bounds(uintptr_t out[3]);
 /* The direct cancellation points (D-22.11 CANCEL-FAST-2; src/machine/points.S), exported as read, write,
  * pread/pread64, pwrite/pwrite64, close/__close; and the asynchronous-I/O flag close reads. */
