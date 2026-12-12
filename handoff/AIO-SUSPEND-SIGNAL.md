@@ -26,14 +26,13 @@ Role mei:~/w/s2. Decision: D-11.13 (`records/decisions/D-11/D-11.13.toml`; D-11.
 - `conformance/c/s20_pthread_kill.c` new checks (handler return address == kernel sa_restorer, its 9 bytes,
   sigaction's old handler) pass on libniji and on the reference (built with the system compiler, rc 0).
 - `s11_aio_listio` repeat on the final program (d55624000): `aio-suspend-signal-2-repeat-idle-3` 50/50 and
-  `aio-suspend-signal-2-repeat-loaded-3` 50/50 (pinned to 4 CPUs with 12 busy loops; host load 32). Earlier versions
+  `aio-suspend-signal-2-repeat-loaded-3`/`-5` 50/50 each (pinned to 4 CPUs with 12 busy loops; host load 32). Earlier versions
   (442bdcbe4, fdac964b8) also passed 50/50 idle and loaded each. No exit 1 after main in these 300 runs.
 - The program checks: a handler before the sleep (FAIL 24); cancel while asleep, and cancel before the sleep with an
   uncounted (raw-installed) SIGSEGV handler (FAIL 31); a SA_RESTART handler interrupting the sleep (FAIL 35; the
   kernel already returns EINTR for a timed futex wait); a signal injected by ptrace while the child stands on the
   window's `syscall` instruction (FAIL 44; the only deterministic trigger of the redirect).
-- `aio-suspend-signal-2-test` on 442bdcbe4 (FULL path: the csys header escalates affected; fdac964b8 changes only
-  s11_aio_listio.c and the plants file): niji-boundary + niji-rt unit tests,
+- `aio-suspend-signal-2-test-2` on the final content (FULL path: the csys header escalates affected): niji-boundary + niji-rt unit tests,
   and `affected --only` aio_engine, aio_products, psignal_stream, s11_lowio_clauses, s20_signals_clauses,
   s22_threads_clauses + 3 conformance programs: 451 passed, 0 failed, 12 ignored; conformance 3/3.
 - Plants `handoff/AIO-SUSPEND-SIGNAL-2-plants.txt`: plants-2 (442bdcbe4) 6/8, plants-3 (fdac964b8) 7/8 (no-redirect
@@ -51,4 +50,4 @@ Role mei:~/w/s2. Decision: D-11.13 (`records/decisions/D-11/D-11.13.toml`; D-11.
 
 ## Exact next step
 
-Review round 2. Nothing pending in code.
+Review round 2. Optional: wrap the long lines health notes name in raw.rs/sys.rs (needs a plants rerun).
