@@ -127,6 +127,26 @@ int main(int argc, char **argv) {
     /* s27_1_c_5: the texts (spec/behaviour/dynlink.md, tools/probe/dl/gaps). */
     snprintf(want, sizeof want, "%s: cannot open shared object file: No such file or directory", at(dir, "missing.so"));
     TEXT(10, dlopen(path, RTLD_NOW), want);
+    /* No spec clause (D-27.119; tools/probe/dl/nametoolong rows 1, 2, 8): a too-long name says
+     * so, by path (a component past NAME_MAX, a path past PATH_MAX) and as a bare name past
+     * NAME_MAX through the search, missing search directories included (check 15); a bare name
+     * within NAME_MAX whose search meets a too-long and a missing candidate keeps the miss
+     * (check 16: the run path's last directory is too long, rows 16 and 17). */
+    static char lp[8192];
+    snprintf(lp, sizeof lp, "%s/%0300d.so", dir, 0);
+    snprintf(want, sizeof want, "%s: cannot open shared object file: File name too long", lp);
+    TEXT(13, dlopen(lp, RTLD_NOW), want);
+    int n = snprintf(lp, sizeof lp, "%s/", dir);
+    for (int i = 0; i < 2100; i++) n += snprintf(lp + n, sizeof lp - n, "b/");
+    snprintf(lp + n, sizeof lp - n, "x.so");
+    snprintf(want, sizeof want, "%s: cannot open shared object file: File name too long", lp);
+    TEXT(14, dlopen(lp, RTLD_NOW), want);
+    snprintf(lp, sizeof lp, "%0300d.so", 0);
+    snprintf(want, sizeof want, "%s: cannot open shared object file: File name too long", lp);
+    TEXT(15, dlopen(lp, RTLD_NOW), want);
+    snprintf(lp, sizeof lp, "%0250d.so", 0);
+    snprintf(want, sizeof want, "%s: cannot open shared object file: No such file or directory", lp);
+    TEXT(16, dlopen(lp, RTLD_NOW), want);
     snprintf(want, sizeof want, "%s: invalid mode for dlopen(): Invalid argument", at(dir, "libok.so"));
     TEXT(11, dlopen(path, 0), want);
     for (int bit = 0; bit < 32; bit++) {
@@ -181,6 +201,10 @@ int main(int argc, char **argv) {
     }
     dlopen(at(dir, "missing.so"), RTLD_NOW);
     if (dlopen(argv[0], RTLD_NOW | RTLD_NOLOAD) || dlerror()) return fail(240, "NOLOAD of a PIE: NULL, no text", argv[0]);
+    /* Under RTLD_NOLOAD a too-long name keeps its text (tools/probe/dl/nametoolong row 6, D-27.119). */
+    snprintf(lp, sizeof lp, "%s/%0300d.so", dir, 0);
+    snprintf(want, sizeof want, "%s: cannot open shared object file: File name too long", lp);
+    TEXT(241, dlopen(lp, RTLD_NOW | RTLD_NOLOAD), want);
     dlopen(at(dir, "missing.so"), RTLD_NOW);
     if (dlopen(at(dir, "libok.so"), RTLD_NOW) != h || dlerror() != NULL) return fail(23, "success clears the text", "text");
     if (!mapped("libok.so")) return fail(24, "loaded object mapped", "absent");
@@ -285,7 +309,11 @@ fn s27_1_c_1_dlopen_loads_and_refuses_with_texts() {
     std::fs::write(d.join("long.txt"), "x".repeat(4096)).unwrap();
     std::fs::create_dir_all(d.join("subdir")).unwrap();
     let interp = format!("-Wl,--dynamic-linker={}", ld.display());
-    let p = cc(&d, "prog", PROG, &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc", &format!("-L{dir}"), "-l:libmany.so", "-l:libcopy.so", &rpath]);
+    // The program's search: `dir`, a directory that does not exist, then one with a component past
+    // NAME_MAX. A bare name past NAME_MAX meets a missing directory on every host (check 15); one
+    // within it missing from `dir` meets a too-long candidate after a missing one (check 16; row 17).
+    let prog_rpath = format!("-Wl,-rpath,{dir}:{dir}/nodir:{dir}/{}", "a".repeat(303));
+    let p = cc(&d, "prog", PROG, &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc", &format!("-L{dir}"), "-l:libmany.so", "-l:libcopy.so", &prog_rpath]);
     for (how, mut cmd) in [("kernel-started", Command::new(&p)), ("ld.so PROGRAM", { let mut c = Command::new(&ld); c.arg(&p); c })] {
         use std::os::unix::process::ExitStatusExt;
         let o = cmd.arg(&d).output().unwrap();
