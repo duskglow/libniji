@@ -1,19 +1,82 @@
 {
-  "task": "GATE-LONG-TESTS",
-  "result": "The 6 tests over 300 s in CI pass 1 are split into independent tests (header_check.py --shard K/N plus a test that proves the shards cover the whole run); the longest tests and their parts start first (nextest priority 95)",
-  "branch": "task/gate-long-tests",
-  "head": "5e1201fc1",
-  "jobs": [{"host": "shiki", "label": "gate-long-tests-gate3"}, {"host": "shiki", "label": "gate-long-tests-plants3"}, {"host": "shiki", "label": "gate-long-tests-before"}, {"host": "shiki", "label": "gate-long-tests-after"}],
-  "rulings": [],
-  "informational": [
-    "Pass-1 wall is owed to CI (coordinator note 17:31Z): before = the last 3 green CI gates on next, after = the first 3 with this change; check there that the SLOW lines of the priority-95 tests come first",
-    "header_check.py's slowest slice modules (form ~99 s, s13.d/d0-stage2-gaps-s ~96 s alone) now bound its shards; the next lever is inside them, not more shards",
-    "Tracked records views (plan/07-decisions) are train-owned: D-X.258 and the D-X.171 test list change appear there when the train regenerates them"
-  ],
-  "refused": [],
-  "impact": [
-    {"kind": "perf", "what": "longest single test of the header check alone (shiki 12-CPU pin, train mode): network_headers_pass_header_check vs its slowest shard", "before": 320, "after": null, "unit": "s", "measured": true},
-    {"kind": "perf", "what": "CI pass 1 wall (median of 3)", "before": null, "after": null, "unit": "s", "measured": false},
-    {"kind": "coverage", "what": "header_check --shard coverage proven by header_check_shards_cover_the_whole_run; 6 plants", "before": null, "after": null, "unit": null, "measured": true}
-  ]
+ "task": "GATE-LONG-TESTS",
+ "result": "The 6 tests over 300 s in CI pass 1 are split into independent tests (header_check.py --shard K/N plus a test that proves the shards cover the whole run); the longest tests and their parts start first (nextest priority 95)",
+ "branch": "task/gate-long-tests",
+ "head": "5e1201fc1",
+ "jobs": [
+  {
+   "host": "shiki",
+   "label": "gate-long-tests-gate5"
+  },
+  {
+   "host": "shiki",
+   "label": "gate-long-tests-plants4"
+  },
+  {
+   "host": "shiki",
+   "label": "gate-long-tests-before"
+  },
+  {
+   "host": "shiki",
+   "label": "gate-long-tests-after"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "Pass-1 wall is owed to CI (coordinator note 17:31Z): before = the last 3 green CI gates on next, after = the first 3 with this change; check there that the SLOW lines of the priority-95 tests come first",
+  "header_check.py's slowest slice modules (form ~99 s, s13.d/d0-stage2-gaps-s ~96 s alone) now bound its shards; the next lever is inside them, not more shards",
+  "Tracked records views (plan/07-decisions) are train-owned: D-X.258 and the D-X.171 test list change appear there when the train regenerates them",
+  "sym_getpass_bound split gives no gain: the 64 MiB no-memory child is 55 s alone (307 s in CI); making it cheaper (a smaller line under a tighter RLIMIT_AS) is a follow-up"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "perf",
+   "what": "longest single test alone (shiki 12-CPU pin, train mode): network_headers_pass_header_check vs its slowest shard",
+   "before": 320.1,
+   "after": 114.9,
+   "unit": "s",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "header_check_cache_follows_its_inputs alone vs its slowest part",
+   "before": 112.0,
+   "after": 72.1,
+   "unit": "s",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "root collation en_US alone vs its slowest part",
+   "before": 106.0,
+   "after": 85.7,
+   "unit": "s",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "charmaps / ctype alone vs slowest per-locale test",
+   "before": 82.0,
+   "after": 15.8,
+   "unit": "s",
+   "measured": true
+  },
+  {
+   "kind": "cost",
+   "what": "header check total test time: parts plus coverage test vs the whole run (set-up per part); coverage cut to N=6 after measuring 164.7 s",
+   "before": 320.1,
+   "after": 452,
+   "unit": "s",
+   "measured": false
+  },
+  {
+   "kind": "perf",
+   "what": "CI pass 1 wall (median of 3): owed to CI",
+   "before": null,
+   "after": null,
+   "unit": "s",
+   "measured": false
+  }
+ ]
 }

@@ -35,8 +35,23 @@ showed the tier-90 tests (iconv shards, header tests) starting ~100 s after the 
 
 ## Measured (alone, shiki 12-CPU pin, NIJI_TRAIN=1, `--test-threads 1`)
 
-Before: `gate-long-tests-before` (baseline on origin/next e7228f225). After: `gate-long-tests-after` (see the report). The
-pass-1 wall in CI is owed to CI: before = the last 3 green CI gates on next, after = the first 3 with this change.
+Before: `gate-long-tests-before` (baseline on origin/next e7228f225). After: `gate-long-tests-after` (head 5e1201fc1).
+The pass-1 wall in CI is owed to CI: before = the last 3 green CI gates on next, after = the first 3 with this change.
+
+| old test | before s | after s (each new test) |
+|---|---|---|
+| network_headers_pass_header_check | 320.1 | shards 36.1 / 114.9 / 36.5 / 43.0 / 99.8 / 49.3 (sum 379.6: ~10 s set-up per part); h2ph+s12 0.6; coverage test 164.7 at N = 1-4,6 (cut to N = 6 after this run: 7 instead of 16 runs, ~72 s estimated) |
+| header_check_cache_follows_its_inputs | 112.0 | 29.3 / self-test 1.4 / form 72.1 |
+| collation en_US | 106.0 | 85.7 (corpus and set-up) / 22.5 / 28.9 |
+| sym_getpass_bound | 54.2 | 5.1 / without_memory 55.3 / pipe 0.0 / terminal 0.1 (no gain: the 64 MiB no-memory child is the whole cost) |
+| charmaps | 71.3 | 12.4 / 12.9 / 13.0 / 10.6 / 12.5 / 7.6 |
+| ctype | 82.0 | 15.8 / 15.6 / 15.6 / 14.5 / 15.5 |
+| legacy, init trace, deb coexist (unchanged) | 71.5 / 130.7 / 111.2 | 48.1 / 4.8 / 127.1 (run-to-run state: init's 131 s before included work its warm run skipped) |
+
+Longest single test alone: 320 s before, 127 s after (deb coexist, unchanged); the longest split part is 115 s. Under CI's
+contention the CI times were 1.6-5.7x the alone times (e.g. getpass 307 vs 54). 300 s in CI is therefore an estimate,
+owed with the CI runs. Cost: the header check's parts total ~60 s more CPU than the whole run (set-up per part), plus
+the coverage test.
 
 ## Open / next
 

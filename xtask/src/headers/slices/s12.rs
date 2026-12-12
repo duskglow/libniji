@@ -160,7 +160,8 @@ mod tests {
         };
         let whole = part(0, 1);
         assert!(whole.0.len() > 20 && whole.1 > whole.0.len(), "the selection has units and modules' problems: {whole:?}");
-        for of in [HEADER_CHECK_SHARDS] {
+        {
+            let of = HEADER_CHECK_SHARDS;
             let parts: Vec<(Vec<String>, usize)> = (0..of).map(|k| part(k, of)).collect();
             let mut rows: Vec<String> = parts.iter().flat_map(|p| p.0.clone()).collect();
             rows.sort();
