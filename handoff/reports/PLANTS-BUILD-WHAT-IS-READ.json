@@ -1,8 +1,8 @@
 {
   "task": "PLANTS-BUILD-WHAT-IS-READ",
-  "result": "plants judges `cargo xtask <cmd>` by affected's step rule (static and its named checks, audits: no products); a plants file of such commands builds no products: 1141 s -> 599 s, verdicts unchanged (4 CAUGHT); a misjudged command fails its baseline as an error",
+  "result": "INCOMPLETE (precheck red: next moved affected/run.rs since the merge base; needs a merge + re-gate): plants judges `cargo xtask <cmd>` by affected's step rule (static and its named checks, audits: no products); a plants file of such commands builds no products: 1141 s -> 599 s, verdicts unchanged (4 CAUGHT); a misjudged command fails its baseline as an error",
   "branch": "task/plants-build-what-is-read",
-  "head": "1c4b01ad4",
+  "head": "a2fc6bcc6",
   "jobs": [
     {"host": "keke", "label": "plants-build-what-is-read-gate3"},
     {"host": "keke", "label": "plants-build-what-is-read-plants"},

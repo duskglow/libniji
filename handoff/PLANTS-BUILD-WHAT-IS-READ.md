@@ -35,3 +35,11 @@ B after: 1110 s (8 CPUs), B before: 926 s (12 CPUs), SURVIVED both, products bui
 ## Left
 - r1 was resynced to the head after time-before.
 - Not done here: a doctest rule. `cargo test --doc` is still judged "may read", because affected has no doctest rule to reuse.
+
+## Hand-back state (leg 2): INCOMPLETE, precheck red
+`ops handback-check --head a2fc6bcc6` is red: next moved `xtask/src/affected/run.rs` (+345/-56, GATE-PASS2-PRODUCTS-ONLY-2,
+"Derive the products waits from what each step reads and writes") since the merge base 146fbb451, so gate3 and plants2
+count as stale. `git merge-tree` with origin/next is clean and next's `needs_products` is unchanged. My brief names no
+merge, so I did not merge. Exact next step: merge origin/next (needs the dispatcher's or brief's word), check that next's
+products-waits code does not keep its own list of the xtask steps that read products (if it does, have it use
+`PRODUCTS_XTASK_CMDS` / `xtask_step_reads_products`: one rule), then sync r1, rerun the gate and plants under new labels, and run handback-check.
