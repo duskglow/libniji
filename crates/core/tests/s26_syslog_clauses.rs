@@ -24,7 +24,7 @@ use std::io::Read;
 use std::os::unix::net::{UnixDatagram, UnixListener};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use niji::error::Errno;
 use niji::log::{Channels, Delivery, Logger, Stamp, LOG_CONS, LOG_NDELAY, LOG_NOWAIT, LOG_ODELAY, LOG_PERROR, LOG_PID};
@@ -446,11 +446,14 @@ fn s26_1_g_3() {
     let r = receiver(&s.path("log"));
     let mut l = Logger::with_channels(&CSys, b"busy", LOG_CONS, 8, &ch).unwrap();
     let mut outcome = Delivery::Sent;
-    let mut slowest = Duration::ZERO;
+    let mut slowest = spectest::elapsed::Took { wall: Duration::ZERO, waited: Duration::ZERO };
     for _ in 0..5000 {
-        let t = Instant::now();
+        let t = spectest::elapsed::Span::start();
         outcome = l.log(&CSys, 6, STAMP, &[b'x'; 200]).unwrap();
-        slowest = slowest.max(t.elapsed());
+        let took = t.end();
+        if took.counted() > slowest.counted() {
+            slowest = took;
+        }
         if outcome != Delivery::Sent {
             break;
         }
@@ -458,7 +461,7 @@ fn s26_1_g_3() {
     assert_eq!(outcome, Delivery::Console, "a full receiver: the record goes to the console");
     // HANG GUARD, not a speed measurement (WALLCLOCK-ASSERT-SWEEP): a blocked send waits for ever (or
     // for the long wait the logger would have), so a minute cannot be tripped by load.
-    assert!(slowest < Duration::from_secs(60), "never blocked: {slowest:?}");
+    slowest.assert_within("never blocked (the slowest send)", Duration::from_secs(60));
     assert!(std::fs::read(s.path("console")).unwrap().starts_with(b"busy: xxx"));
     drop(r);
     // A FIFO console nobody reads: not waited for.
@@ -466,11 +469,11 @@ fn s26_1_g_3() {
     let f = CString::new(s.path("console").as_os_str().as_encoded_bytes()).unwrap();
     assert_eq!(niji_boundary::posix::s13_filesystem::mkfifo(f.as_ptr(), 0o600), 0);
     std::fs::remove_file(s.path("log")).unwrap();
-    let t = Instant::now();
+    let t = spectest::elapsed::Span::start();
     assert_eq!(l.log(&CSys, 6, STAMP, b"m"), Ok(Delivery::Lost));
-    // HANG GUARD (WALLCLOCK-ASSERT-SWEEP): a blocking open of the FIFO never returns; 60 s idle-machine
-    // base (scaled further by load) cannot be reached by a slow host.
-    timeout::assert_within("a lost log message must not block", Duration::from_secs(60), t.elapsed());
+    // HANG GUARD (WALLCLOCK-ASSERT-SWEEP): a blocking open of the FIFO never returns; 120 s, counting only
+    // the time it could run, cannot be reached by a slow host.
+    t.end().assert_within("a lost log message must not block", Duration::from_secs(120));
     l.close(&CSys);
     plain.close(&CSys);
 }

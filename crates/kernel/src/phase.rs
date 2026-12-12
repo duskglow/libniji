@@ -8,11 +8,14 @@
 //! the fix is a `phase!` around that static.
 //!
 //! Tags (the order they are linked in; within one, by module path and name, a page-aligned static last):
-//! * `startup(<group>)`: every process's start, and what every fork child reads (`start.<rank><group>`),
-//!   by the event that first touches the group: `cpu` (feature detection), `aux` (auxiliary vector, vDSO,
-//!   arguments, exit handlers), `heap` (the first allocation), `thread` (the initial thread, TLS, rseq),
-//!   `fork` (what every fork child reads), `stdio`, `locale` (and name-service state). Groups touched at
-//!   different events lie apart, each group together (D-X.243).
+//! * `startup(<group>)`: what every process's start writes, and what every `fork` touches
+//!   (`start.<rank><group>`). The group is the reason the static is there (D-X.231): the event that
+//!   first touches it: `cpu` (feature detection), `aux` (auxiliary vector, vDSO, arguments, exit
+//!   handlers), `heap` (the first allocation), `thread` (the initial thread, TLS, rseq), `fork` (the
+//!   words every `fork` reads and the locks `fork::lock_all` takes when the process has threads, beside
+//!   the thread words such a fork writes anyway, D-X.235), `stdio`, `locale` (and name-service state).
+//!   Groups touched at different events lie apart, each group together (D-X.243). Other state belongs
+//!   in `first_use` or nowhere.
 //! * `first_use(<call>)`: the first call of one operation (`use.<rank><call>`), in the first-call
 //!   cluster after every start-up object: `setlocale`, `io` (the first close, read or write),
 //!   `printf`, `localtime`, `setenv`, `gettext` (last: its catalog state is the largest).

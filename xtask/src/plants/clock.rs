@@ -5,9 +5,11 @@
 //!
 //! The loss is read from a cgroup made for the run, `cpu.pressure` "full" (the kernel combines it per CPU: on each,
 //! every task of the run there runnable and none running, so the run's own tasks queuing for each other are
-//! charged). Without such a cgroup it comes from the run's process group, per thread `schedstat` ([`charge`]). A
-//! wall-clock backstop of [`BACKSTOP`] times the limit ends, unjudged, a run whose losses never let it reach the limit.
+//! charged). Without such a cgroup it comes from the run's process group, per thread `schedstat` ([`charge`]; read
+//! through `spectest::elapsed`, shared with the tests' time bounds). A wall-clock backstop of [`BACKSTOP`] times the
+//! limit ends, unjudged, a run whose losses never let it reach the limit.
 
+use spectest::elapsed::{full_total, group_tasks};
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
@@ -218,45 +220,6 @@ pub fn poll(ran: u64, booked: u64, wall: Duration) -> (u64, u64, u64) {
     (ran, waited, booked - waited)
 }
 
-/// The "full" `total=` of a `cpu.pressure` text, microseconds.
-pub fn full_total(text: &str) -> Option<u64> {
-    text.lines().find(|l| l.starts_with("full "))?.split_whitespace().find_map(|f| f.strip_prefix("total="))?.parse().ok()
-}
-
-/// Run and run-delay nanoseconds of every thread of every process in group `pgid`, and how many CPUs those
-/// processes may use between them (at least one).
-fn group_tasks(pgid: u32) -> (HashMap<u32, (u64, u64)>, u32) {
-    let mut out = HashMap::new();
-    let mut mask: Vec<u32> = Vec::new();
-    let Ok(procs) = fs::read_dir("/proc") else { return (out, 1) };
-    for p in procs.flatten() {
-        let Some(pid) = p.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
-        let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
-        // Fields after the command name, which ends at the last ')': state, ppid, pgrp.
-        let pgrp = stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(2)?.parse::<u32>().ok());
-        if pgrp != Some(pgid) {
-            continue;
-        }
-        if let Some(hex) = fs::read_to_string(format!("/proc/{pid}/status")).ok().and_then(|s| s.lines().find_map(|l| l.strip_prefix("Cpus_allowed:")).map(str::to_string)) {
-            // Comma-separated 32-bit hex words, the highest CPUs first.
-            for (i, w) in hex.trim().rsplit(',').enumerate() {
-                if mask.len() <= i {
-                    mask.resize(i + 1, 0);
-                }
-                mask[i] |= u32::from_str_radix(w, 16).unwrap_or(0);
-            }
-        }
-        let Ok(tasks) = fs::read_dir(format!("/proc/{pid}/task")) else { continue };
-        for t in tasks.flatten() {
-            let Some(tid) = t.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
-            let Ok(s) = fs::read_to_string(t.path().join("schedstat")) else { continue };
-            let mut f = s.split_whitespace().map(|x| x.parse::<u64>().unwrap_or(0));
-            out.insert(tid, (f.next().unwrap_or(0), f.next().unwrap_or(0)));
-        }
-    }
-    (out, mask.iter().map(|w| w.count_ones()).sum::<u32>().max(1))
-}
-
 #[cfg(test)]
 mod tests {
     // no spec clause (developer tooling): the plants limit charges a run only for the time it could run.
@@ -315,8 +278,34 @@ mod tests {
         }
     }
 
-    /// The tests below load CPUs from the first; each holds this so that no other test's load lands on them.
-    static ONE_CPU: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    /// The host-wide lock of the CPUs the tests below load (from the first). The CPUs are the host's, so the lock is
+    /// too: nextest runs each test in a process of its own, and other runs of these tests on the host pin their
+    /// load to the same CPUs. In `/var/tmp`, as a gated run's `/tmp` is its own.
+    const CPU_LOCK: &str = "/var/tmp/niji-plants-clock-cpus.lock";
+
+    /// Hold [`CPU_LOCK`] until dropped, so that no other test's load lands on the CPUs this one loads.
+    fn own_the_cpus() -> fs::File {
+        hold(std::path::Path::new(CPU_LOCK))
+    }
+
+    /// The exclusive `flock` of `path`, made if absent, waiting for another holder; held until dropped. A lock file
+    /// another user made is opened read-only (enough for `flock`).
+    // xtask is host tooling built with the pinned stable toolchain; `File::lock` needs 1.89 (as in `so::lock_exclusive`).
+    #[allow(clippy::incompatible_msrv)]
+    fn hold(path: &std::path::Path) -> fs::File {
+        use std::os::unix::fs::OpenOptionsExt;
+        let p = path.display();
+        let file = fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o666).open(path).or_else(|_| fs::File::open(path)).unwrap_or_else(|e| panic!("{p}: {e}"));
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(fs::TryLockError::WouldBlock) => {
+                println!("another clock test holds {p}; waiting for it");
+                file.lock().unwrap_or_else(|e| panic!("{p}: {e}"));
+            }
+            Err(fs::TryLockError::Error(e)) => panic!("{p}: {e}"),
+        }
+        file
+    }
 
     fn have_taskset() -> bool {
         let ok = Command::new("taskset").args(["-c", &first_cpu(), "true"]).status().is_ok_and(|s| s.success());
@@ -335,7 +324,7 @@ mod tests {
 
     #[test]
     fn a_run_starved_by_other_load_is_not_ended_at_the_limit() {
-        let _cpu = ONE_CPU.lock().unwrap_or_else(|e| e.into_inner());
+        let _cpu = own_the_cpus();
         if !have_taskset() {
             return;
         }
@@ -354,7 +343,7 @@ mod tests {
 
     #[test]
     fn a_run_of_many_processes_is_charged_its_cpu_share_under_load() {
-        let _cpu = ONE_CPU.lock().unwrap_or_else(|e| e.into_inner());
+        let _cpu = own_the_cpus();
         if !have_taskset() {
             return;
         }
@@ -383,7 +372,7 @@ mod tests {
 
     #[test]
     fn a_sleeping_hang_is_ended_at_the_limit_under_load() {
-        let _cpu = ONE_CPU.lock().unwrap_or_else(|e| e.into_inner());
+        let _cpu = own_the_cpus();
         if !have_taskset() {
             return;
         }
@@ -398,7 +387,7 @@ mod tests {
 
     #[test]
     fn a_spinning_hang_with_more_processes_than_cpus_is_ended_at_the_limit() {
-        let _cpu = ONE_CPU.lock().unwrap_or_else(|e| e.into_inner());
+        let _cpu = own_the_cpus();
         if !have_taskset() {
             return;
         }
@@ -415,7 +404,7 @@ mod tests {
 
     #[test]
     fn a_run_that_cannot_reach_its_limit_is_not_judged_at_the_backstop() {
-        let _cpu = ONE_CPU.lock().unwrap_or_else(|e| e.into_inner());
+        let _cpu = own_the_cpus();
         if !have_taskset() {
             return;
         }
@@ -452,6 +441,21 @@ mod tests {
         let n = |d: Duration| u64::try_from(d.as_nanos()).unwrap();
         assert_eq!(poll(n(ms(5)), n(ms(234)), ms(200)), (n(ms(5)), n(ms(195)), n(ms(39))));
         assert_eq!(poll(n(ms(3)), n(ms(117)) + n(ms(39)), ms(200)), (n(ms(3)), n(ms(156)), 0));
+    }
+
+    #[test]
+    fn the_cpus_loaded_by_one_test_process_are_held_from_every_other() {
+        // A lock file of this test alone: the CPUs' own may be held by another run, which would hide a lock not taken.
+        let path = std::env::temp_dir().join(format!("niji-plants-clock-lock-test-{}", std::process::id()));
+        let held = hold(&path);
+        // Another process (as nextest runs each test, or another run on the host) cannot take it meanwhile.
+        let other = Command::new("flock").arg("-n").arg(&path).arg("true").status();
+        drop(held);
+        let _ = fs::remove_file(&path);
+        match other {
+            Ok(s) => assert_eq!(s.code(), Some(1), "another process took {} while this test held it", path.display()),
+            Err(e) => println!("SKIP: no flock(1) to try the lock from another process: {e}"),
+        }
     }
 
     #[test]

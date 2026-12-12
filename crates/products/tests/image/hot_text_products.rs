@@ -114,7 +114,7 @@ fn report_bound(key: &str, what: &str, value: u64, bound: u64, detail: &str) {
 
 /// The keys the tests read; besides them the table holds only `DYN_START_RATIO/<CPU model>` rows (and must hold
 /// `DYN_START_RATIO/*`).
-const BOUND_KEYS: [&str; 16] = [
+const BOUND_KEYS: [&str; 18] = [
     "CLOCK_CALLS",
     "DYN_RATIO/locale",
     "DYN_RATIO/tool",
@@ -123,6 +123,8 @@ const BOUND_KEYS: [&str; 16] = [
     "EMPTY_CALLS",
     "FLOAT_RATIO",
     "FORK_BOUND",
+    "FORK_MT_BOUND",
+    "FORK_MT_PARENT_BOUND",
     "FORK_RATIO",
     "LOCALE_RATIO",
     "LOCALTIME_MKTIME_RATIO",
@@ -144,14 +146,14 @@ fn dyn_start_bounds(model: &str) -> [u64; 2] {
 #[test]
 fn harness_bounds_table_holds_exactly_the_bounds_the_tests_read() {
     let rows = bounds_table();
-    let single = ["CLOCK_CALLS", "EMPTY_CALLS", "FORK_BOUND", "STATE_DECLARED_MAX", "THREE_CALLS"];
+    let single = ["CLOCK_CALLS", "EMPTY_CALLS", "FORK_BOUND", "FORK_MT_BOUND", "FORK_MT_PARENT_BOUND", "STATE_DECLARED_MAX", "THREE_CALLS"];
     for key in BOUND_KEYS {
         let (_, v, _) = rows.iter().find(|(k, _, _)| *k == key).unwrap_or_else(|| panic!("no row {key:?}"));
         assert_eq!(v.len(), if single.contains(&key) { 1 } else { 2 }, "row {key:?}: {v:?}");
     }
     // Ruling #9998: the bounds set to the measured count (may only go down) are the exact rows; the ratios are
     // tolerance bounds whose near edge the gate warns.
-    let exact = ["CLOCK_CALLS", "EMPTY_CALLS", "FORK_BOUND", "THREE_CALLS"];
+    let exact = ["CLOCK_CALLS", "EMPTY_CALLS", "FORK_BOUND", "FORK_MT_BOUND", "FORK_MT_PARENT_BOUND", "THREE_CALLS"];
     for (key, v, is_exact) in rows {
         assert_eq!(*is_exact, exact.contains(key), "row {key:?}: exact (`=`) is for the ratchet rows {exact:?} only");
         let model = key.strip_prefix("DYN_START_RATIO/").is_some_and(|m| !m.is_empty());
@@ -197,6 +199,9 @@ const RATIO_HOSTS: &str = "Skylake-SP (per-locale directories), Haswell-EP and Z
 const RUNS: usize = 5;
 /// Every mode of `page_faults.c` whose first-call state is start-up state (the bounds below count each).
 const STARTUP_PROBE_MODES: [&str; 10] = ["true", "locale", "tool", "fork", "mktime", "localtime", "localtime_mktime", "float", "strings", "rebind"];
+/// The modes of `page_faults.c` whose state is not start-up state: they create a thread, whose caches and stacks
+/// are first-use state outside the start-up bin (D-X.235). FORK_MT_BOUND and FORK_MT_PARENT_BOUND hold them.
+const THREADED_PROBE_MODES: [&str; 2] = ["forkmt", "forkmt-parent"];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -1469,7 +1474,6 @@ fn init_startup_state_statics_are_in_data1() {
         "11niji_legacy13global_locale6GLOBAL",
         "11niji_legacy13global_locale4LOCK",
         "11niji_legacy7nscache7NSCACHE",
-        "13niji_boundary5timer5EPOLL",
     ] {
         let sections: Vec<&str> = table
             .lines()
@@ -1829,6 +1833,10 @@ fn init_written_startup_objects_are_in_the_data1_cluster() {
         // `<value> <flags> <section>\t<size> [.hidden ]<name>`
         let Some((a, b)) = l.split_once('\t') else { continue };
         let (Some(section), Some(size), Some(name)) = (a.split_whitespace().last(), b.split_whitespace().next().and_then(|z| u64::from_str_radix(z, 16).ok()), b.split_whitespace().last()) else { continue };
+        // The split archive's alias names an object the loop counts by its own name (D-X.242).
+        if name.starts_with("__niji_split.") {
+            continue;
+        }
         // Only a static in a section of its own (`.data.<symbol>`) can be moved by name; a C object in a
         // section named otherwise (`__environ` in `.bss.environ`) is out of scope (D-X.64, open).
         if section == ".data1" && (name.ends_with("4heap4HEAP") || ["environ", "niji_machine_fold_limit", "niji_machine_cmp_sse_null", "niji_machine_set_mid"].contains(&name)) {
@@ -1860,6 +1868,19 @@ fn section_span(exe: &Path, name: &str) -> Option<(u64, u64)> {
     Some((u64::from_str_radix(f[2], 16).ok()?, u64::from_str_radix(f[4], 16).ok()?))
 }
 
+/// The `page_faults` modes [`init_data_clusters_hold_at_every_text_phase`] counts at every `lbss` and `data` pad.
+const PHASE_MODES: [&str; 5] = ["true", "tool", "fork", "forkmt", "forkmt-parent"];
+
+/// The bound row and the name of a fork mode of [`PHASE_MODES`]; `None` for the start-up modes.
+fn fork_bound_of(mode: &str) -> Option<(&'static str, &'static str)> {
+    match mode {
+        "fork" => Some(("FORK_BOUND", "fork child")),
+        "forkmt" => Some(("FORK_MT_BOUND", "fork child with threads")),
+        "forkmt-parent" => Some(("FORK_MT_PARENT_BOUND", "fork parent with threads")),
+        _ => None,
+    }
+}
+
 /// LAYOUT-DATA-CLUSTERS (D-X.64): the start-up data clusters hold whatever code lies ahead of or after
 /// the hot group. The probe linked with a start file padded by 0x800, 0x2000, 0x8000 and 0xF000 bytes
 /// (`pre`, `cold`, as the text-phase test) and with `.lbss` shifted by 0x800 and 0x2000 bytes (`lbss`, as
@@ -1873,10 +1894,11 @@ fn section_span(exe: &Path, name: &str) -> Option<(u64, u64)> {
 /// `__libc_single_threaded` and `_IO_2_1_stdout_` to a page of their own): start-up writes nothing in
 /// `.data` outside the cluster, so the counts stay. The text pads' cause check (GATE-HONEST-METRICS, #8133: no
 /// start-up function outside the hot group) is one test per traced mode, [`traced_startup_text_in_the_hot_group`]
-/// (HOT-TEXT-TRACE-SPLIT-2, D-X.221). No spec clause (layout of the products).
+/// (HOT-TEXT-TRACE-SPLIT-2, D-X.221). The `forkmt` modes fork with a second thread alive, so `fork` takes and
+/// releases the library's locks on both sides: their bounds hold the child's and the parent's copy-on-write pages
+/// (the `startup(fork)` group, crates/kernel/src/phase.rs, D-X.235). No spec clause (layout of the products).
 #[test]
 fn init_data_clusters_hold_at_every_text_phase() {
-    let fork_bound = bound_value("FORK_BOUND");
     let base = std::env::temp_dir().join(format!("niji-data-phase-{}", std::process::id()));
     let (mut bad, mut counts) = (Vec::new(), std::collections::BTreeMap::new());
     for region in ["pre", "cold", "lbss", "data"] {
@@ -1906,7 +1928,7 @@ fn init_data_clusters_hold_at_every_text_phase() {
             // traced mode ([`startup_text_outside_the_hot_group`] below). Equal counts stay required at the `lbss` and `data`
             // pads, which move the `.lbss` and `.data` objects against the page grid (the written start-up state
             // must not be there) and no text.
-            for mode in ["true", "tool", "fork"].into_iter().filter(|_| region == "lbss" || region == "data") {
+            for mode in PHASE_MODES.into_iter().filter(|_| region == "lbss" || region == "data") {
                 let n = faults(&exe, mode);
                 eprintln!("data phase {region} {pad:#x}: {mode} {n}");
                 counts.entry(mode).or_insert_with(Vec::new).push((format!("{region} {pad:#x}"), n));
@@ -1918,12 +1940,12 @@ fn init_data_clusters_hold_at_every_text_phase() {
         if seen.iter().any(|(_, n)| *n != seen[0].1) {
             bad.push(format!("{mode}: fault count moves with the data phase: {seen:?}"));
         }
-        if *mode == "fork" {
-            let most = seen.iter().map(|(_, n)| *n).max().unwrap_or(0);
-            report_bound("FORK_BOUND", "fork child at every data phase, most page faults", most, fork_bound, &format!("over {} phases", seen.len()));
-        }
-        if *mode == "fork" && seen.iter().any(|(_, n)| *n > fork_bound) {
-            bad.push(format!("fork child above its bound {fork_bound}: {seen:?}"));
+        let Some((key, what)) = fork_bound_of(mode) else { continue };
+        let bound = bound_value(key);
+        let most = seen.iter().map(|(_, n)| *n).max().unwrap_or(0);
+        report_bound(key, &format!("{what} at every data phase, most page faults"), most, bound, &format!("over {} phases", seen.len()));
+        if most > bound {
+            bad.push(format!("{what} above its bound {key} {bound}: {seen:?}"));
         }
     }
     assert!(bad.is_empty(), "data phase: {bad:#?}");
@@ -2280,7 +2302,7 @@ fn isolated_data_script(dir: &Path) -> PathBuf {
 /// LOCALE_BOUND). Every object the list can declare is in scope (up to its `STATE_DECLARED_MAX` row, heap::HEAP's
 /// 5376 bytes included), and a fault in a library member's shared `.data`/`.bss` (a C or assembly object
 /// without a section of its own) is named by the symbol it hit; [`STARTUP_PROBE_MODES`] must list every
-/// mode of `page_faults.c`. Accepted places: `.data1`, and for first calls the `.lbss` cluster (D-X.74).
+/// mode of `page_faults.c` but [`THREADED_PROBE_MODES`]. Accepted places: `.data1`, and for first calls the `.lbss` cluster (D-X.74).
 /// No spec clause (layout of the products).
 #[test]
 fn init_startup_data_accesses_are_in_the_data1_cluster() {
@@ -2289,8 +2311,8 @@ fn init_startup_data_accesses_are_in_the_data1_cluster() {
     // first-call statics unchecked. (`true` is the probe's default, selected by no `strcmp`.)
     let source = std::fs::read_to_string(root().join("crates/core/tests/oracle/page_faults.c")).expect("page_faults.c");
     let modes: std::collections::BTreeSet<&str> = source.split("strcmp(argv[1], \"").skip(1).filter_map(|s| s.split_once('"').map(|(m, _)| m)).filter(|m| *m != "relay").collect();
-    let untraced: Vec<&&str> = modes.iter().filter(|m| !STARTUP_PROBE_MODES.contains(m)).collect();
-    assert!(modes.len() >= 3 && untraced.is_empty(), "STARTUP-DATA-KEYS: page_faults.c modes {untraced:?} are not in STARTUP_PROBE_MODES (found {modes:?})");
+    let untraced: Vec<&&str> = modes.iter().filter(|m| !STARTUP_PROBE_MODES.contains(m) && !THREADED_PROBE_MODES.contains(m)).collect();
+    assert!(modes.len() >= 3 && untraced.is_empty(), "STARTUP-DATA-KEYS: page_faults.c modes {untraced:?} are in neither STARTUP_PROBE_MODES nor THREADED_PROBE_MODES (found {modes:?})");
     let dir = std::env::temp_dir().join(format!("niji-startup-access-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let script = isolated_data_script(&dir);
@@ -2379,7 +2401,7 @@ fn init_startup_data_accesses_are_in_the_data1_cluster() {
             // LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): the first-call cluster (`.lbss` itself; the cold
             // tables are `.lbss.<symbol>`) holds no state `true` touches, or every process pays its page.
             if mode == "true" && name == ".lbss" && file.contains("libc.a(") {
-                bad.insert(format!("true: first-call cluster {name} ({size} bytes, {file}): every-process state declared after `cluster first-call`"));
+                bad.insert(format!("true: first-call cluster {name} ({size} bytes, {file}): every-process state declared `first_use`"));
             }
         }
     }

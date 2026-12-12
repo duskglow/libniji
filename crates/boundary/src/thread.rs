@@ -94,17 +94,11 @@ pub(crate) static DEFAULT_GUARD: AtomicUsize = AtomicUsize::new(PAGE);
 niji_kernel::phase! { startup(fork), zeroed;
     static RECYCLE: RawMutex = RawMutex::new();
 }
-niji_kernel::phase! { startup(fork), zeroed;
-    /// Mappings kept for reuse (descriptor addresses, linked through `next`), and their bytes.
-    static CACHE: AtomicUsize = AtomicUsize::new(0);
-}
-niji_kernel::phase! { startup(fork), zeroed;
-    static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
-}
-niji_kernel::phase! { startup(fork), zeroed;
-    /// Exited detached threads whose TID word may not be clear yet.
-    static DEAD: AtomicUsize = AtomicUsize::new(0);
-}
+/// Mappings kept for reuse (descriptor addresses, linked through `next`), and their bytes.
+static CACHE: AtomicUsize = AtomicUsize::new(0);
+static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
+/// Exited detached threads whose TID word may not be clear yet.
+static DEAD: AtomicUsize = AtomicUsize::new(0);
 /// The stack cache's limit (glibc's figure, D-22.9).
 const CACHE_MAX: usize = 40 << 20;
 
@@ -997,9 +991,6 @@ pub(crate) fn recycle_lock() -> &'static RawMutex {
 pub(crate) fn after_fork_child() {
     // The lock was taken before the fork by the forking thread, which is this one.
     // Only the words that change are written (D-18.8).
-    fork::set_if_differs!(CACHE, 0);
-    fork::set_if_differs!(CACHE_BYTES, 0);
-    fork::set_if_differs!(DEAD, 0);
     let mut head = 0;
     if let Some(d) = current() {
         fork::set_if_differs!(d.next, 0);

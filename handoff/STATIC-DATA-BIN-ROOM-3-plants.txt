@@ -1,0 +1,11 @@
+# STATIC-DATA-BIN-ROOM-2/-3 plants (cargo xtask plants): a fork child resets only the subsystems the parent used
+# (D-X.235). The guard (fork::tests::every_reset_is_gated) must catch an ungated step and every bit with no setter;
+# the fork-reset conformance program must catch a lock that no longer marks and a child that ignores the bits.
+# The start-up trace must name the environment lock the first localtime_r takes if it leaves the first-call cluster.
+guard-ungated | crates/boundary/src/fork.rs | lit:    if used & USED_SPAWN != 0 { ==>     if true { | cargo test -p niji-boundary --lib fork::tests | msg:with no USED bit|is not a USED bit test
+guard-thread-mark | crates/boundary/src/thread.rs | lit:    fork::mark_used(fork::USED_THREAD); ==> | cargo test -p niji-boundary --lib fork::tests | msg:USED_THREAD: no ResetLock or mark_used sets it
+guard-syslog-mark | crates/boundary/src/syslog.rs | lit:    crate::fork::mark_used(crate::fork::USED_SYSLOG); ==> | cargo test -p niji-boundary --lib fork::tests | msg:USED_SYSLOG: no ResetLock or mark_used sets it
+guard-timer-lock-bit | crates/boundary/src/timer.rs | lit:static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_TIMER); ==> static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(0); | cargo test -p niji-boundary --lib fork::tests | msg:USED_TIMER: no ResetLock or mark_used sets it
+resetlock-no-mark | crates/boundary/src/fork.rs | perl:s/mark_used\(self\.bit\);\n(\s+)self\.m\.lock\(sys\)/$1self.m.lock(sys)/ | cargo xtask affected --only conformance:s18_fork_reset --with-exports --run | msg:s18_fork_reset: |s18_fork_reset.*(FAILED|failed|signal|status [1-9])
+child-ignores-bits | crates/boundary/src/fork.rs | perl:s/child_reset\(USED\.load\(Acquire\)\);\n(\s+)heap::HEAP/child_reset(0);\n$1heap::HEAP/ | cargo xtask affected --only conformance:s18_fork_reset --with-exports --run | msg:s18_fork_reset: |s18_fork_reset.*(FAILED|failed|signal|status [1-9])
+env-lock-first-call | crates/libc-so/startup-state.list | perl:s/\nniji_boundary::process::ENV_LOCK\n/\n/ | cargo xtask so && cargo test -p niji --test hot_text_products -- init_startup_data_accesses_are_in_the_data1_cluster | msg:localtime: \.bss\.\S*process8ENV_LOCK\S* \([0-9]+ bytes.*outside \.data1

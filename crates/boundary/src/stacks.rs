@@ -33,12 +33,12 @@
 //! **Processes.** A child of `fork` has no notification thread: nothing is inherited (the
 //! parent's records stay allocated: `_Fork`'s child may not use the heap's locks).
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::{Relaxed, SeqCst}};
 
 use niji_kernel::errno::{Errno, KResult};
 use niji_legacy::pthread_compat::ATTR_WORDS;
 use niji_rt::futex::{self, Scope};
-use niji_rt::sync::RawMutex;
 use niji_rt::thread::Attr;
 
 use crate::sys::CSys;
@@ -51,35 +51,21 @@ const SERVICE_STACK: usize = 128 << 10;
 /// Occupants the service thread waits for in one round.
 const ROUND: usize = 16;
 
-niji_kernel::phase! { startup(fork), zeroed;
-    /// Serialises the records and the service thread's start.
-    static LOCK: RawMutex = RawMutex::new();
-}
-niji_kernel::phase! { startup(fork), zeroed;
-    /// The occupants (records linked through [`NEXT`]), newest first, and how many there are (read
-    /// without the lock by every exiting thread on a caller-supplied stack).
-    static OCCUPANTS: AtomicUsize = AtomicUsize::new(0);
-}
-niji_kernel::phase! { startup(fork), zeroed;
-    static COUNT: AtomicUsize = AtomicUsize::new(0);
-}
-niji_kernel::phase! { startup(fork), zeroed;
-    /// The queued notifications, oldest first.
-    static QUEUE_HEAD: AtomicUsize = AtomicUsize::new(0);
-}
-niji_kernel::phase! { startup(fork), zeroed;
-    static QUEUE_TAIL: AtomicUsize = AtomicUsize::new(0);
-}
+/// Serialises the records and the service thread's start.
+static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_STACKS);
+/// The occupants (records linked through [`NEXT`]), newest first, and how many there are (read
+/// without the lock by every exiting thread on a caller-supplied stack).
+static OCCUPANTS: AtomicUsize = AtomicUsize::new(0);
+static COUNT: AtomicUsize = AtomicUsize::new(0);
+/// The queued notifications, oldest first.
+static QUEUE_HEAD: AtomicUsize = AtomicUsize::new(0);
+static QUEUE_TAIL: AtomicUsize = AtomicUsize::new(0);
 /// Free records (heap blocks of [`WORDS`] words, never returned to the heap).
 static FREE: AtomicUsize = AtomicUsize::new(0);
-niji_kernel::phase! { startup(fork), zeroed;
-    /// Advanced whenever the service thread may have work; it sleeps on it.
-    static WORK: AtomicU32 = AtomicU32::new(0);
-}
-niji_kernel::phase! { startup(fork), zeroed;
-    /// The service thread exists.
-    static SERVICE: AtomicUsize = AtomicUsize::new(0);
-}
+/// Advanced whenever the service thread may have work; it sleeps on it.
+static WORK: AtomicU32 = AtomicU32::new(0);
+/// The service thread exists.
+static SERVICE: AtomicUsize = AtomicUsize::new(0);
 
 // A record's words: an occupant (`TP`, `FLAGS`) or a queued notification (`START`, `ARG`,
 // `MASK`, `ATTR`); both have a range.
@@ -118,9 +104,9 @@ fn overlaps(r: &[AtomicUsize], lo: usize, hi: usize) -> bool {
 }
 
 /// Under the lock: a zeroed record.
-fn alloc() -> KResult<usize> {
+fn alloc(al: Alloc<'_>) -> KResult<usize> {
     let a = match FREE.load(Relaxed) {
-        0 => niji_legacy::malloc_compat::malloc(&heap::CTX, WORDS.saturating_mul(8)).map_err(|_| Errno::EAGAIN)?,
+        0 => niji_legacy::malloc_compat::malloc(heap::ctx(al), WORDS.saturating_mul(8)).map_err(|_| Errno::EAGAIN)?,
         a => {
             FREE.store(w(rec(a), NEXT), Relaxed);
             a
@@ -217,8 +203,8 @@ fn busy(lo: usize, hi: usize) -> bool {
 
 /// Under the lock: start `start(arg)` on a kept thread with `a` (its stack `lo..hi`) and record
 /// it as the stack's occupant.
-fn occupy(a: &Attr, lo: usize, hi: usize, start: usize, arg: usize) -> KResult<()> {
-    let o = alloc()?;
+fn occupy(al: Alloc<'_>, a: &Attr, lo: usize, hi: usize, start: usize, arg: usize) -> KResult<()> {
+    let o = alloc(al)?;
     // Counted before the thread exists: if it ends before it is recorded, its exit sequence
     // still takes the lock (and so finds its record).
     COUNT.fetch_add(1, SeqCst);
@@ -246,7 +232,7 @@ fn occupy(a: &Attr, lo: usize, hi: usize, start: usize, arg: usize) -> KResult<(
 /// overlapping stack and none is queued for one; otherwise it is queued (with its own copy of
 /// the attributes) and started later, or handed to [`abandon`] if it then cannot be made. An
 /// error means nothing will run (the caller does what it does when a thread cannot be made).
-pub(crate) fn launch(attr: &[AtomicUsize], sigmask: u64, start: usize, arg: usize) -> KResult<()> {
+pub(crate) fn launch(al: Alloc<'_>, attr: &[AtomicUsize], sigmask: u64, start: usize, arg: usize) -> KResult<()> {
     let mut a = pthread::attr_decode(attr);
     a.detached = true;
     a.sigmask = Some(sigmask);
@@ -257,12 +243,12 @@ pub(crate) fn launch(attr: &[AtomicUsize], sigmask: u64, start: usize, arg: usiz
     let _g = LOCK.lock(&CSys);
     sweep();
     if !busy(lo, hi) {
-        return occupy(&a, lo, hi, start, arg);
+        return occupy(al, &a, lo, hi, start, arg);
     }
     service()?;
-    let j = alloc()?;
+    let j = alloc(al)?;
     let r = rec(j);
-    if pthread::attr_copy(Some(attr), r.get(ATTR..).unwrap_or(&[])).is_err() {
+    if pthread::attr_copy(al, Some(attr), r.get(ATTR..).unwrap_or(&[])).is_err() {
         release(j);
         return Err(Errno::EAGAIN);
     }
@@ -326,6 +312,8 @@ fn service_addr() -> usize {
 /// The service thread: starts queued notifications as their stacks become free, for as long as
 /// the process runs.
 extern "C" fn service_main(_: usize) -> usize {
+    // A thread the library started, never a fork child or a signal handler.
+    let al = crate::heap::grant();
     loop {
         let seen = WORK.load(SeqCst);
         // The leaving occupants that queued notifications wait for: this thread takes them.
@@ -354,7 +342,7 @@ extern "C" fn service_main(_: usize) -> usize {
         let mut failed = [(0usize, 0usize); ROUND];
         let started = {
             let _g = LOCK.lock(&CSys);
-            start_free(&mut failed)
+            start_free(al, &mut failed)
         };
         for &(start, arg) in failed.iter().filter(|f| f.0 != 0) {
             abandon(start, arg);
@@ -379,7 +367,7 @@ fn waited_for(r: &[AtomicUsize]) -> bool {
 /// waits for every earlier one on an overlapping stack). Those that cannot be made go to
 /// `failed` (as many as it holds; the rest stay queued for the next round). How many left the
 /// queue.
-fn start_free(failed: &mut [(usize, usize); ROUND]) -> usize {
+fn start_free(al: Alloc<'_>, failed: &mut [(usize, usize); ROUND]) -> usize {
     let mut done = 0usize;
     let mut nfailed = 0usize;
     let mut x = QUEUE_HEAD.load(Relaxed);
@@ -406,7 +394,7 @@ fn start_free(failed: &mut [(usize, usize); ROUND]) -> usize {
             a.detached = true;
             a.sigmask = Some(u64::try_from(w(r, MASK)).unwrap_or(0));
             let (start, arg) = (w(r, START), w(r, ARG));
-            if occupy(&a, lo, hi, start, arg).is_err() {
+            if occupy(al, &a, lo, hi, start, arg).is_err() {
                 if let Some(f) = failed.get_mut(nfailed) {
                     *f = (start, arg);
                 }

@@ -1,0 +1,17 @@
+# MUTANTS-IN-DIFF-ADVISORY plants: `cargo xtask plants handoff/MUTANTS-IN-DIFF-ADVISORY-plants.txt --dir <new RAM dir> --timeout 600`
+# The diff filter drops a changed xtask source.
+diff-filter-drops-xtask | xtask/src/plants/mutants.rs | lit:path.starts_with("xtask/src/") || ==> path.starts_with("xtask/src/x") || | cargo test -p xtask --bin xtask mutants::tests | msg:the_diff_filter_keeps_every_changed_rust_source_and_only_those \.\.\. FAILED
+# The diff filter drops the section after a deleted file (pops the wrong one).
+diff-filter-drops-after-deleted | xtask/src/plants/mutants.rs | perl:s/if deleted \{\n\s+out\.pop\(\);\n\s+\}\n\s+deleted = false;/deleted = false;/ | cargo test -p xtask --bin xtask mutants::tests | msg:the_diff_filter_keeps_every_changed_rust_source_and_only_those \.\.\. FAILED
+# The survivors report loses a MISSED line.
+report-loses-missed | xtask/src/plants/mutants.rs | lit:            for m in list { ==> for m in list.iter().skip(1) { | cargo test -p xtask --bin xtask mutants::tests | msg:the_report_lists_every_missed_and_timeout_mutant \.\.\. FAILED
+# --timeout is not passed through to cargo-mutants (the default goes instead).
+timeout-not-passed | xtask/src/plants/mutants.rs | lit:"--timeout".into(), cfg.timeout.to_string() ==> "--timeout".into(), DEFAULT_TIMEOUT.to_string() | cargo test -p xtask --bin xtask mutants::tests | msg:the_arguments_pass_the_timeout_shard_and_tests_through \.\.\. FAILED
+# A crate whose selected tests all read the products is run under cargo-mutants anyway (blind to the mutant).
+products-target-run | xtask/src/affected.rs | lit:        if early.is_empty() && !early_lib { ==> if ts.is_empty() && !*lib { | cargo test -p xtask --bin xtask mutants::tests | msg:the_tests_are_the_direct_tiers_without_the_products \.\.\. FAILED
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# diff-filter-drops-xtask: CAUGHT, caught by xtask plants::mutants::tests::the_diff_filter_keeps_every_changed_rust_source_and_only_those
+# diff-filter-drops-after-deleted: CAUGHT, caught by xtask plants::mutants::tests::the_diff_filter_keeps_every_changed_rust_source_and_only_those
+# report-loses-missed: CAUGHT, caught by xtask plants::mutants::tests::the_report_lists_every_missed_and_timeout_mutant
+# timeout-not-passed: CAUGHT, caught by xtask plants::mutants::tests::the_arguments_pass_the_timeout_shard_and_tests_through
+# products-target-run: CAUGHT, caught by xtask plants::mutants::tests::the_tests_are_the_direct_tiers_without_the_products

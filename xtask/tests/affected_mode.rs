@@ -1,7 +1,7 @@
 //! XTASK-AFFECTED-EXPLICIT: `cargo xtask affected` has no default mode. The binary is run as a gate runs it: without
 //! `--list` or `--run` it must exit 2 with the one-line usage naming both (a gate that forgot `--run` used to list the
 //! selection, run nothing and exit 0); `--list` prints the selection and exits 0. That `--run` runs the selection is
-//! checked in the unit tests of xtask/src/affected.rs (`affected_run_runs_the_selection_and_list_does_not`), where the
+//! checked in the unit tests of xtask affected (`affected_run_runs_the_selection_and_list_does_not`), where the
 //! runner can be replaced: a real run from inside `cargo test` would start cargo again on the same target directory.
 //!
 //! Trace: no spec clause (test-harness tooling).

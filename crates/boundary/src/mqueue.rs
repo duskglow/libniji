@@ -40,6 +40,7 @@
 //! pending retry (the parent delivers its own), no service thread and no socket; its first
 //! registration makes its own.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicI32, AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
 use niji::error::{Errno, KResult};
@@ -48,7 +49,6 @@ use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{MqAttr, SigEvent, Timespec, AF_NETLINK, CLOCK_MONOTONIC, NETLINK_ROUTE, O_CREAT, SIGEV_THREAD, SOCK_CLOEXEC, SOCK_RAW};
 use niji_legacy::pthread_compat::ATTR_WORDS;
-use niji_rt::sync::RawMutex;
 use niji_rt::thread::Attr;
 
 use crate::sys::CSys;
@@ -64,21 +64,15 @@ const APP_SIGNALS: u64 = !(1 << 31);
 /// The service thread's stack: it runs only the library.
 const SERVICE_STACK: usize = 128 << 10;
 
-niji_kernel::phase! { startup(fork), zeroed;
-    /// Serialises the records, the socket's and service thread's start, and the notification
-    /// threads' reads.
-    static LOCK: RawMutex = RawMutex::new();
-}
-niji_kernel::phase! { startup(fork), zeroed;
-    /// The first record (heap blocks of [`WORDS`] words, linked through [`LINK`], never freed).
-    static FIRST: AtomicUsize = AtomicUsize::new(0);
-}
+/// Serialises the records, the socket's and service thread's start, and the notification
+/// threads' reads.
+static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_MQUEUE);
+/// The first record (heap blocks of [`WORDS`] words, linked through [`LINK`], never freed).
+static FIRST: AtomicUsize = AtomicUsize::new(0);
 /// The next key (0 marks a free record).
 static NEXT_KEY: AtomicUsize = AtomicUsize::new(1);
-niji_kernel::phase! { startup(fork);
-    /// The netlink socket; -1 until the first `SIGEV_THREAD` registration.
-    static SOCKET: AtomicI32 = AtomicI32::new(-1);
-}
+/// The netlink socket; -1 until the first `SIGEV_THREAD` registration.
+static SOCKET: AtomicI32 = AtomicI32::new(-1);
 
 /// A record's words.
 const LINK: usize = 0;
@@ -126,11 +120,11 @@ fn find(key: usize) -> Option<&'static [AtomicUsize]> {
 }
 
 /// Under the lock: a free record (reused, or a new one listed).
-fn free_record() -> KResult<&'static [AtomicUsize]> {
+fn free_record(al: Alloc<'_>) -> KResult<&'static [AtomicUsize]> {
     if let Some(r) = records().find(|r| get(r, KEY) == 0) {
         return Ok(r);
     }
-    let addr = niji_legacy::malloc_compat::malloc(&heap::CTX, WORDS.saturating_mul(8)).map_err(|_| Errno::ENOMEM)?;
+    let addr = niji_legacy::malloc_compat::malloc(heap::ctx(al), WORDS.saturating_mul(8)).map_err(|_| Errno::ENOMEM)?;
     let r = record(addr);
     for w in r {
         w.store(0, Relaxed);
@@ -149,15 +143,15 @@ fn release(r: &[AtomicUsize]) {
 
 /// `mq_notify(q, event)`; `attr` is the event's `sigev_notify_attributes`, as words (for
 /// `SIGEV_THREAD`). Any other notification, and NULL, is the kernel's.
-pub fn notify(q: Fd, event: Option<&SigEvent>, attr: KResult<Option<&[AtomicUsize]>>) -> KResult<()> {
+pub fn notify(al: Alloc<'_>, q: Fd, event: Option<&SigEvent>, attr: KResult<Option<&[AtomicUsize]>>) -> KResult<()> {
     match event {
-        Some(e) if e.notify == SIGEV_THREAD => register(q, e, attr?),
+        Some(e) if e.notify == SIGEV_THREAD => register(al, q, e, attr?),
         _ => CSys.mq_notify(q, event),
     }
 }
 
 /// A `SIGEV_THREAD` registration.
-fn register(q: Fd, e: &SigEvent, attr: Option<&[AtomicUsize]>) -> KResult<()> {
+fn register(al: Alloc<'_>, q: Fd, e: &SigEvent, attr: Option<&[AtomicUsize]>) -> KResult<()> {
     let [function, _] = e.thread_words();
     if function == 0 {
         return Err(Errno::EINVAL);
@@ -166,10 +160,10 @@ fn register(q: Fd, e: &SigEvent, attr: Option<&[AtomicUsize]>) -> KResult<()> {
     // The retries' helper first: a refused notification thread is retried without making one.
     timer::retry_helper()?;
     let sock = socket()?;
-    let r = free_record()?;
+    let r = free_record(al)?;
     put(r, RETRY_AT, 0);
     put(r, BACKOFF, 0);
-    if let Err(err) = pthread::attr_copy(attr, attrs(r)) {
+    if let Err(err) = pthread::attr_copy(al, attr, attrs(r)) {
         pthread::attr_release(attrs(r));
         return Err(err);
     }
@@ -219,11 +213,13 @@ fn notification_addr() -> usize {
 
 /// The service thread: reads the kernel's cookies for as long as the process runs.
 extern "C" fn service(sock: usize) -> usize {
+    // A thread the library started, never a fork child or a signal handler.
+    let al = crate::heap::grant();
     let sock = Fd::new(i32::try_from(sock).unwrap_or(-1));
     let mut cookie = [0u8; COOKIE_LEN];
     loop {
         match CSys.recvfrom(sock, &mut cookie, 0, None) {
-            Ok(COOKIE_LEN) => cookie_arrived(&cookie),
+            Ok(COOKIE_LEN) => cookie_arrived(al, &cookie),
             // Not a cookie, an interruption, or messages the socket had no room for (their
             // notifications are lost: the kernel's limit).
             Ok(_) | Err(Errno::EINTR | Errno::ENOBUFS) => {}
@@ -236,7 +232,7 @@ extern "C" fn service(sock: usize) -> usize {
 }
 
 /// One cookie: start the notification, or forget a removed registration.
-fn cookie_arrived(cookie: &[u8; COOKIE_LEN]) {
+fn cookie_arrived(al: Alloc<'_>, cookie: &[u8; COOKIE_LEN]) {
     let mut head = [0u8; 8];
     head.copy_from_slice(cookie.get(..8).unwrap_or(&[0; 8]));
     let key = usize::from_ne_bytes(head);
@@ -248,7 +244,7 @@ fn cookie_arrived(cookie: &[u8; COOKIE_LEN]) {
         release(r);
         return;
     }
-    if !start(r, key) {
+    if !start(al, r, key) {
         schedule(r);
         drop(g);
         timer::retry_soon();
@@ -257,8 +253,8 @@ fn cookie_arrived(cookie: &[u8; COOKIE_LEN]) {
 
 /// Under the lock: start the notification thread of the woken record `r` (on a caller-supplied
 /// stack it may start later: `crate::stacks`). False: it could not be started.
-fn start(r: &[AtomicUsize], key: usize) -> bool {
-    let ok = stacks::launch(attrs(r), 0, notification_addr(), key).is_ok();
+fn start(al: Alloc<'_>, r: &[AtomicUsize], key: usize) -> bool {
+    let ok = stacks::launch(al, attrs(r), 0, notification_addr(), key).is_ok();
     if ok {
         timer::recovered(r, BACKOFF, Notifier::Mq);
     }
@@ -273,7 +269,7 @@ fn schedule(r: &[AtomicUsize]) {
 
 /// The timers' helper: start the notifications whose retry is due at `now` (ns), and return when
 /// the next pending one is due.
-pub(crate) fn retry_due(now: usize) -> Option<usize> {
+pub(crate) fn retry_due(al: Alloc<'_>, now: usize) -> Option<usize> {
     let _g = LOCK.lock(&CSys);
     let mut next: Option<usize> = None;
     for r in records() {
@@ -283,7 +279,7 @@ pub(crate) fn retry_due(now: usize) -> Option<usize> {
         }
         if at <= now {
             put(r, RETRY_AT, 0);
-            if start(r, key) {
+            if start(al, r, key) {
                 continue;
             }
             schedule(r);

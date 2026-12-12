@@ -64,32 +64,10 @@ pub(crate) fn expired_at(what: &str, base: u64, s: u64, elapsed: Duration) -> St
     format!("{what}: the watchdog expired after {:.1} s (limit {base} s x load scale {s} = {} s)", elapsed.as_secs_f64(), base * s)
 }
 
-/// The shared helper for tests with a wall-clock bound (task FL-13). A bound written as `elapsed < N s` flakes
-/// when the machine is loaded (a gate at load 20 failed a 120 s bound whose usual time is 63-74 s). Write the bound
-/// as its idle-machine value `base` and use these instead of a bare `Duration`:
-/// * `assert_within(what, base, elapsed)`: after the work, fail if `elapsed` exceeds `base x scale()`; the message
-///   names the bound, the scale and the measured time. For a bound that is a performance claim ("polynomial time"),
-///   keep `base` generous: the scale only absorbs load, not a slow algorithm.
-/// * `deadline(base)`: the `Instant` at `base x scale()` from now, for polling loops and `recv_timeout`-style waits
-///   (`limit(base)` is the matching `Duration`).
-///
-/// A bound that can be an instruction or iteration budget should be one (no clock at all); this is for the rest.
-pub(crate) fn assert_within(what: &str, base: Duration, elapsed: Duration) {
-    assert_within_at(what, base, scale(), elapsed);
-}
-
-/// `assert_within` with the scale `s` given (testable; a harness may fix the scale before the work starts).
-pub(crate) fn assert_within_at(what: &str, base: Duration, s: u64, elapsed: Duration) {
-    let limit = base.saturating_mul(u32::try_from(s).unwrap_or(u32::MAX));
-    assert!(
-        elapsed <= limit,
-        "{what}: took {:.2} s, over the bound {:.2} s (idle-machine bound {:.2} s x load scale {s})",
-        elapsed.as_secs_f64(),
-        limit.as_secs_f64(),
-        base.as_secs_f64()
-    );
-}
-
+/// Hang guards for polling loops and `recv_timeout`-style waits: `deadline(base)` is the `Instant` at `base x scale()`
+/// from now (`limit(base)` is the matching `Duration`). A bound on how long an operation took is not a hang guard: it
+/// goes through `spectest::elapsed` (`Took::assert_within`, D-X.236), which counts out the time the operation waited
+/// for a CPU instead of scaling by the load.
 /// `base` scaled by the load, as a `Duration` (see `duration` for whole seconds).
 pub(crate) fn limit(base: Duration) -> Duration {
     base.saturating_mul(u32::try_from(scale()).unwrap_or(u32::MAX))

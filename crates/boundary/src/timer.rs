@@ -90,6 +90,7 @@
 //! Under another `ld.so` no thread can be created (D-22.10), so `SIGEV_THREAD` is `EAGAIN`
 //! there.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering::{Acquire, Relaxed, Release, SeqCst}};
 // The selftest counters and trace are the only read-modify-write sites that need AcqRel.
 #[cfg(feature = "selftest")]
@@ -104,7 +105,6 @@ use niji_kernel::uapi::{
     SIGEV_NONE, SIGEV_THREAD, TFD_CLOEXEC, TFD_NONBLOCK, TIMER_ABSTIME,
 };
 use niji_legacy::pthread_compat::ATTR_WORDS;
-use niji_rt::sync::RawMutex;
 use niji_rt::thread::Attr;
 
 use crate::diag::{self, Topic};
@@ -133,34 +133,22 @@ const RETRY_FIRST_NS: usize = 10_000_000;
 /// second per timer, and a recovered system is noticed within a second.
 const RETRY_CEILING_NS: usize = 1_000_000_000;
 
-niji_kernel::phase! { startup(fork), zeroed;
-    /// Serialises creation, deletion, the helper and the notification threads.
-    static LOCK: RawMutex = RawMutex::new();
-}
-niji_kernel::phase! { startup(fork), zeroed;
-    /// The newest record (heap blocks of [`WORDS`] words, linked through [`NEXT`], never freed).
-    static HEAD: AtomicUsize = AtomicUsize::new(0);
-}
+/// Serialises creation, deletion, the helper and the notification threads.
+static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_TIMER);
+/// The newest record (heap blocks of [`WORDS`] words, linked through [`NEXT`], never freed).
+static HEAD: AtomicUsize = AtomicUsize::new(0);
 static SERIAL: AtomicUsize = AtomicUsize::new(0);
-niji_kernel::phase! { startup(fork);
-    /// The helper's epoll descriptor; -1 until the first `SIGEV_THREAD` timer.
-    static EPOLL: AtomicI32 = AtomicI32::new(-1);
-}
-niji_kernel::phase! { startup(fork), zeroed;
-    /// Some timer may have a retry pending (set and read by the helper, under the lock): only then
-    /// does the helper look for due retries and wait with a timeout.
-    static RETRYING: AtomicBool = AtomicBool::new(false);
-}
-niji_kernel::phase! { startup(fork), zeroed;
-    /// A message-queue or AIO notification may have a retry pending ([`retry_soon`]): only then does
-    /// the helper ask those modules for their due retries.
-    static OTHERS: AtomicBool = AtomicBool::new(false);
-}
-niji_kernel::phase! { startup(fork);
-    /// The `eventfd` that wakes the helper for a retry scheduled by another thread ([`abandoned`]);
-    /// -1 until the first timer whose attributes name a caller-supplied stack.
-    static WAKE: AtomicI32 = AtomicI32::new(-1);
-}
+/// The helper's epoll descriptor; -1 until the first `SIGEV_THREAD` timer.
+static EPOLL: AtomicI32 = AtomicI32::new(-1);
+/// Some timer may have a retry pending (set and read by the helper, under the lock): only then
+/// does the helper look for due retries and wait with a timeout.
+static RETRYING: AtomicBool = AtomicBool::new(false);
+/// A message-queue or AIO notification may have a retry pending ([`retry_soon`]): only then does
+/// the helper ask those modules for their due retries.
+static OTHERS: AtomicBool = AtomicBool::new(false);
+/// The `eventfd` that wakes the helper for a retry scheduled by another thread ([`abandoned`]);
+/// -1 until the first timer whose attributes name a caller-supplied stack.
+static WAKE: AtomicI32 = AtomicI32::new(-1);
 /// The epoll data of [`WAKE`]'s event: above every serial ([`SERIAL_MASK`]).
 const WAKE_TOKEN: u64 = u64::MAX;
 
@@ -299,9 +287,9 @@ pub fn attributes(event: Option<&SigEvent>) -> *const pthread_attr_t {
 
 /// `timer_create(clock, event, &id)`: the new timer's `timer_t`. `attr` is the event's
 /// [`attributes`] object, as words.
-pub fn create(clock: i32, event: Option<&SigEvent>, attr: KResult<Option<&[AtomicUsize]>>) -> KResult<usize> {
+pub fn create(al: Alloc<'_>, clock: i32, event: Option<&SigEvent>, attr: KResult<Option<&[AtomicUsize]>>) -> KResult<usize> {
     match event {
-        Some(e) if e.notify == SIGEV_THREAD => create_thread(clock, e, attr?),
+        Some(e) if e.notify == SIGEV_THREAD => create_thread(al, clock, e, attr?),
         _ => CSys.timer_create(clock, event).map(kernel_id),
     }
 }
@@ -442,7 +430,7 @@ fn pinned<T>(serial: usize, f: impl FnOnce(&[AtomicUsize]) -> KResult<T>) -> KRe
 
 // ------------------------------------------------------------------------------ SIGEV_THREAD
 
-fn create_thread(clock: i32, e: &SigEvent, attr: Option<&[AtomicUsize]>) -> KResult<usize> {
+fn create_thread(al: Alloc<'_>, clock: i32, e: &SigEvent, attr: Option<&[AtomicUsize]>) -> KResult<usize> {
     let [function, _] = e.thread_words();
     // No function: nothing could be notified at the expiry, so the call fails at once.
     let function = usize::try_from(function).map_err(|_| Errno::EINVAL)?;
@@ -461,7 +449,7 @@ fn create_thread(clock: i32, e: &SigEvent, attr: Option<&[AtomicUsize]>) -> KRes
     let fd = niji::io::above_standard(&CSys, fd).map_err(resource)?;
     let made = {
         let _g = LOCK.lock(&CSys);
-        publish(fd, function, usize::try_from(e.value).unwrap_or(0), attr)
+        publish(al, fd, function, usize::try_from(e.value).unwrap_or(0), attr)
     };
     if made.is_err() {
         let _ = CSys.close(fd);
@@ -477,8 +465,8 @@ fn resource(e: Errno) -> Errno {
 /// Under the lock: take a free record (or a new one), start the helper if needed, fill the
 /// record, arm its descriptor and give it a serial; the new `timer_t`. On failure the record
 /// stays free.
-fn publish(fd: Fd, function: usize, value: usize, attr: Option<&[AtomicUsize]>) -> KResult<usize> {
-    let r = record(free_record()?);
+fn publish(al: Alloc<'_>, fd: Fd, function: usize, value: usize, attr: Option<&[AtomicUsize]>) -> KResult<usize> {
+    let r = record(free_record(al)?);
     let ep = helper()?;
     set(r, FD, usize::try_from(fd.raw()).unwrap_or(0));
     set(r, FUNCTION, function);
@@ -492,7 +480,7 @@ fn publish(fd: Fd, function: usize, value: usize, attr: Option<&[AtomicUsize]>) 
     set(r, RETRY_AT, 0);
     set(r, BACKOFF, 0);
     set(r, DEFERS, 0);
-    pthread::attr_copy(attr, attrs(r))?;
+    pthread::attr_copy(al, attr, attrs(r))?;
     // Only a notification on a caller-supplied stack can be queued and then abandoned
     // ([`abandoned`]), which needs a way to wake the helper.
     if pthread::attr_decode(attrs(r)).stack.is_some()
@@ -512,7 +500,7 @@ fn publish(fd: Fd, function: usize, value: usize, attr: Option<&[AtomicUsize]>) 
 }
 
 /// Under the lock: a free record, from the list or newly listed.
-fn free_record() -> KResult<usize> {
+fn free_record(al: Alloc<'_>) -> KResult<usize> {
     let mut a = HEAD.load(Acquire);
     while a != 0 {
         let r = record(a);
@@ -521,7 +509,7 @@ fn free_record() -> KResult<usize> {
         }
         a = next_of(r);
     }
-    let a = niji_legacy::malloc_compat::malloc(&heap::CTX, WORDS.saturating_mul(8)).map_err(|_| Errno::ENOMEM)?;
+    let a = niji_legacy::malloc_compat::malloc(heap::ctx(al), WORDS.saturating_mul(8)).map_err(|_| Errno::ENOMEM)?;
     let r = record(a);
     for w in r {
         w.store(0, Relaxed);
@@ -603,13 +591,15 @@ fn notify_addr() -> usize {
 
 /// The helper thread: waits for expirations for as long as the process runs.
 extern "C" fn helper_main(ep: usize) -> usize {
+    // A thread the library started, never a fork child or a signal handler.
+    let al = crate::heap::grant();
     let ep = Fd::new(i32::try_from(ep).unwrap_or(-1));
     let mut events = [EpollEvent::default(); 16];
     loop {
         // Without a pending retry the helper sleeps until an expiry, as before.
-        let mut timeout = if RETRYING.load(Relaxed) { retry_due(ep) } else { -1 };
+        let mut timeout = if RETRYING.load(Relaxed) { retry_due(al, ep) } else { -1 };
         if OTHERS.swap(false, SeqCst) {
-            timeout = match (timeout, retry_others()) {
+            timeout = match (timeout, retry_others(al)) {
                 (-1, t) | (t, -1) => t,
                 (a, b) => a.min(b),
             };
@@ -622,7 +612,7 @@ extern "C" fn helper_main(ep: usize) -> usize {
                         // pass runs it.
                         let _ = CSys.read(Fd::new(WAKE.load(Acquire)), &mut [0u8; 8]);
                     } else {
-                        expired(ep, usize::try_from(e.data).unwrap_or(0));
+                        expired(al, ep, usize::try_from(e.data).unwrap_or(0));
                     }
                 }
             }
@@ -637,12 +627,12 @@ extern "C" fn helper_main(ep: usize) -> usize {
 
 /// The helper, for an event of the timer `serial`: read the expirations and start the
 /// notification thread (or arm the descriptor again when there is nothing to notify).
-fn expired(ep: Fd, serial: usize) {
+fn expired(al: Alloc<'_>, ep: Fd, serial: usize) {
     let _g = LOCK.lock(&CSys);
     let found = find(serial);
     trace(20, usize::from(found.is_some()));
     let Some(rec) = found else { return };
-    deliver(ep, serial, record(rec));
+    deliver(al, ep, serial, record(rec));
 }
 
 /// The last [`TRACE_LEN`] events of the `SIGEV_THREAD` timers' setters and helper, each
@@ -676,7 +666,7 @@ pub(crate) fn trace_ring() -> (usize, [usize; TRACE_LEN]) {
 /// Under the lock, for a timer whose descriptor is disarmed (an event, or a due retry): read the
 /// expirations and start the notification thread for them and any still owed; when it cannot be
 /// started, schedule a retry ([`schedule_retry`]); with nothing to notify, arm the descriptor.
-fn deliver(ep: Fd, serial: usize, r: &[AtomicUsize]) {
+fn deliver(al: Alloc<'_>, ep: Fd, serial: usize, r: &[AtomicUsize]) {
     let fd = fd_of(r);
     // The generation of the count read ([`SETS`]): if it moves (or a setting begins) before the
     // count is stored, the count is that of a previous setting.
@@ -716,7 +706,7 @@ fn deliver(ep: Fd, serial: usize, r: &[AtomicUsize]) {
     // The thread takes the lock before it reads the record, so the overrun count is in place
     // before the function can ask for it. On a caller-supplied stack it may start later
     // (`crate::stacks`); the descriptor stays disarmed until it ends.
-    match stacks::launch(attrs(r), APP_SIGNALS, notify_addr(), serial) {
+    match stacks::launch(al, attrs(r), APP_SIGNALS, notify_addr(), serial) {
         Ok(_) => {
             trace(14, due);
             if let Some(w) = r.get(OVERRUN) {
@@ -994,9 +984,9 @@ pub(crate) fn retry_soon() {
 
 /// The helper, without the timers' lock: run the message-queue and AIO retries that are due and
 /// return how long it may wait (ms) before the next one, or -1 (none pending).
-fn retry_others() -> i32 {
+fn retry_others(al: Alloc<'_>) -> i32 {
     let now = now_ns();
-    let next = match (crate::mqueue::retry_due(now), crate::aio::retry_due(now)) {
+    let next = match (crate::mqueue::retry_due(al, now), crate::aio::retry_due(al, now)) {
         (Some(a), Some(b)) => Some(a.min(b)),
         (a, b) => a.or(b),
     };
@@ -1020,7 +1010,7 @@ fn schedule_retry(r: &[AtomicUsize], delay: usize) {
 
 /// The helper, before it waits: run the retries that are due and return how long it may wait
 /// (ms) before the next one, or -1 (no retry pending: wait for an expiry only).
-fn retry_due(ep: Fd) -> i32 {
+fn retry_due(al: Alloc<'_>, ep: Fd) -> i32 {
     let _g = LOCK.lock(&CSys);
     RETRYING.store(false, Relaxed);
     let now = now_ns();
@@ -1034,7 +1024,7 @@ fn retry_due(ep: Fd) -> i32 {
             // owns the descriptor.
             if word(r, RETRY_AT) <= now && r.get(RETRY).is_some_and(|w| w.swap(0, SeqCst) != 0) {
                 trace(21, 0);
-                deliver(ep, serial, r);
+                deliver(al, ep, serial, r);
             }
             if word(r, RETRY) != 0 {
                 RETRYING.store(true, Relaxed);

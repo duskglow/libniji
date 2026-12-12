@@ -617,7 +617,7 @@ fn sym_nanosleep() {
     let req = Timespec { sec: 0, nsec: 15_000_000 };
     let mut rem = Timespec { sec: 9, nsec: 9 };
     assert_eq!(s::nanosleep(Some(&req), Some(&mut rem)), 0);
-    assert!(t.elapsed() >= Duration::from_millis(15));
+    spectest::elapsed::assert_not_before("not before its time", t, Duration::from_millis(15));
     errno::set_raw(0);
     assert!(fails(s::nanosleep(Some(&Timespec { sec: 0, nsec: 1_000_000_000 }), None) as isize, EINVAL));
     assert!(fails(s::nanosleep(Some(&Timespec { sec: -1, nsec: 0 }), None) as isize, EINVAL));
@@ -630,7 +630,7 @@ fn sym___nanosleep() {
     let req = Timespec { sec: 0, nsec: 15_000_000 };
     let mut rem = Timespec { sec: 9, nsec: 9 };
     assert_eq!(s::__nanosleep(Some(&req), Some(&mut rem)), 0);
-    assert!(t.elapsed() >= Duration::from_millis(15));
+    spectest::elapsed::assert_not_before("not before its time", t, Duration::from_millis(15));
     errno::set_raw(0);
     assert!(fails(s::__nanosleep(Some(&Timespec { sec: 0, nsec: 1_000_000_000 }), None) as isize, EINVAL));
     assert!(fails(s::__nanosleep(Some(&Timespec { sec: -1, nsec: 0 }), None) as isize, EINVAL));
@@ -732,7 +732,7 @@ fn sym_sleep() {
     let t = Instant::now();
     assert_eq!(s::sleep(0), 0);
     assert_eq!(s::sleep(1), 0, "complete: 0");
-    assert!(t.elapsed() >= Duration::from_secs(1));
+    spectest::elapsed::assert_not_before("not before its time", t, Duration::from_secs(1));
 }
 
 #[test]
@@ -1085,10 +1085,10 @@ fn sym_ualarm() {
 fn sym_usleep() {
     let t = Instant::now();
     assert_eq!(s::usleep(20_000), 0);
-    assert!(t.elapsed() >= Duration::from_millis(20));
+    spectest::elapsed::assert_not_before("not before its time", t, Duration::from_millis(20));
     let t = Instant::now();
     assert_eq!(s::usleep(1_000_001), 0, "a million or more is accepted (glibc)");
-    assert!(t.elapsed() >= Duration::from_secs(1));
+    spectest::elapsed::assert_not_before("not before its time", t, Duration::from_secs(1));
 }
 
 

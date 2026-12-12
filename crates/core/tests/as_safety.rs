@@ -404,14 +404,9 @@ fn the_watchdog_scale_follows_the_load() {
 }
 
 #[test]
-fn a_wall_clock_bound_scales_and_its_failure_names_bound_scale_and_time() {
-    // Trace: no spec clause (test-harness helper, task FL-13; support/timeout.rs `assert_within`).
+fn a_hang_guard_limit_is_at_least_twice_its_base() {
+    // Trace: no spec clause (test-harness helper, task FL-13; support/timeout.rs `limit`, `deadline`).
     use std::time::Duration;
-    timeout::assert_within_at("fits", Duration::from_secs(10), 3, Duration::from_secs(29));
-    timeout::assert_within_at("exactly", Duration::from_secs(10), 3, Duration::from_secs(30));
-    let r = std::panic::catch_unwind(|| timeout::assert_within_at("slow work", Duration::from_secs(10), 3, Duration::from_millis(30_500)));
-    let msg = r.err().and_then(|e| e.downcast_ref::<String>().cloned()).unwrap_or_default();
-    assert!(msg.contains("slow work") && msg.contains("took 30.50 s") && msg.contains("bound 30.00 s") && msg.contains("10.00 s x load scale 3"), "{msg}");
     assert!(timeout::limit(Duration::from_secs(1)) >= Duration::from_secs(2), "the scale floor is 2");
     assert!(timeout::deadline(Duration::from_secs(1)) > std::time::Instant::now());
 }

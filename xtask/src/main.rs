@@ -49,11 +49,12 @@
 //! | `locks`        | The tracked lock files (`Cargo.lock`, `crates/Cargo.lock`, `fuzz/Cargo.lock`) against their manifests (`locks.rs`, FUZZ-LOCK-FRESH): `--check` runs `cargo metadata --locked` per workspace and fails naming each lock cargo would rewrite (a `static` check, `lock-fresh`; a stale lock rewritten by a build made `affected --base` escalate to FULL); `--update` lets cargo rewrite them, to commit. |
 //! | `rust-dylib`   | The Rust dylib `libniji_rust.so.<abi>` (D-X.10) of a version in `spec/abi/rust-abi.toml` (default: the current one): builds it with that version's pinned rustup toolchain (failing if it is absent), after checking that toolchain's `rustc -vV` against the definition; builds it and a program against it in `target/niji/rust/<abi>`, checks soname, note, `NIJI_RUST_ABI` and `DT_NEEDED` with `readelf`; builds a synthetic second version beside it and checks that both coexist. |
 //! | `classed-xref` | The classed pages' XREF bias rule (D-4.53, D-X.34): every out-of-page reference of page 1 addresses page 0's target + 4096, paired in order (an unpaired reference is an error). No file: assemble `csys/src/machine/fold.S` (also a `static` check); `<file>...`: check those archives, objects or linked objects (`so` checks `libc.a` and `libc.so.6`). |
-//! | `safe-statics` | Every `safe static` in `crates/` names an object of its declared size (D-X.230): defined, `OBJECT`, not `ABS`, size equal; an address marker (label, `--defsym`) must not be `safe`. No file: compile the csys sources naming a declared symbol and the tag object (also a `static` check); `<file>...`: check those (`so` checks `libc.a`, `libc.so.6`, `ld.so`). |
+//! | `safe-statics` | Every `safe static` in the product sources (the `crates/` Rust files the product cache key covers) names an object of its declared size (D-X.230): defined, `OBJECT`, not `ABS`, size equal; an address marker (label, `--defsym`) must not be `safe`. No file: compile the csys sources naming a declared symbol and the tag object (also a `static` check); `<file>...`: check those (`so` checks `libc.a`, `libc.so.6`, `ld.so`). |
 //! | `jcc-check` | The hot machine assembly keeps every jump off 32-byte boundaries (D-4.67, JCC erratum): no jump or fused compare-and-jump crosses or ends on one, and each section holding one is 32-byte aligned. No file: assemble the files of `crates/boundary/jcc_pad.rs` with its flags (also a `static` check); `<file>...`: check those archives or objects (`so` checks `libc.a`). |
 //! | `partial-write` | No libm export's hot path (entry to the first call or return, both builds' branches) merges into an `xmm` register it has not written (D-10.68): `cvtss2sd`, `sqrtsd`, `cvtsi2sd`, register `movss`, ... into an unowned destination chains back-to-back calls. No file: `target/niji/libm.so.6` (also a `static` check when it is built; `so` checks the `libm.so.6` it builds); `<file>...`: those `libm.so.6` files. Prints `function+offset: instruction (why)`. |
+//! | `mutants`      | cargo-mutants on the branch's diff of Rust library and xtask sources (`plants/mutants.rs`, `docs/plants.md`): `--dir <new dir> [--base <ref>] [--diff <file>] [--shard k/n] [--timeout <secs>] [--warm <dir>\|--cold] [--list]`; per changed crate, the direct tier's tests that run without the products, in a copy made as the plants make theirs; writes the MISSED and TIMEOUT mutants to `<dir>/survivors.txt` (advice, never a red). |
 //! | `plants`       | Run a story's plants from a plants file (`plants.rs`, `docs/plants.md`): `<file> --dir <new RAM dir>` copies the tree there without `target/` (an existing `--dir` is refused), runs `cargo xtask so` and the baseline (failed: exit 2), applies each plant (exactly one site; `.S` plants name their `niji_machine_<fn>:` label), runs its command, restores by writing, and prints CAUGHT / SURVIVED / EQUIVALENT / WARN-RC-ONLY / WARN-NO-MSG; any SURVIVED exits 1. `--copies <n>|auto` runs the plants in n tree copies at once (auto: two when the job's RAM holds two), results in the file's order. |
-//! | `health`       | Code-health signals per crate (long, branchy and deep functions, copied code, long lines, huge files, allow sites without a reason, untagged tier functions and memo statics, shortcut pairs; reported: unreferenced functions, comment signals, name twins) from the source in seconds (`health.rs`): `--list <signal>` prints the sites, `--json`/`--tsv <file>` write them (`--tsv <file> --check` compares), `--base <ref>` measures `<ref>` too (from `git archive`) and prints the per-crate changes and the new or grown sites. Reports only; nothing is gated yet. |
+//! | `health`       | Code-health signals per crate (long, branchy and deep functions, copied code, long lines, huge files, allow sites without a reason, untagged tier functions and memo statics, shortcut pairs; reported: unreferenced functions, comment signals, name twins) from the source in seconds (`health.rs`): `--list <signal>` prints the sites, `--json`/`--tsv <file>` write them (`--tsv <file> --check` compares), `--base <ref>` measures `<ref>` too (from `git archive`), prints the per-crate changes and the new or grown sites, then the ratchet's findings (exit 1 when any). Gated by `precheck` (`health`) and `static` (`health-sites`), notes until D-X.233. |
 #![allow(clippy::disallowed_methods)] // a host tool: S8 governs the library crates only
 
 #![forbid(unsafe_code)]
@@ -80,6 +81,7 @@ mod layout_verdict;
 mod benchstage;
 mod sha256;
 mod float_casts;
+mod time_bounds;
 mod memos;
 mod rustlex;
 mod mode_reads;
@@ -89,6 +91,7 @@ mod forkalloc;
 mod fs_order;
 mod benchrows;
 mod startpair;
+mod arsplit;
 mod cetnote;
 mod coldbss;
 mod compat;
@@ -97,6 +100,7 @@ mod compat_objects;
 mod copies;
 mod csys;
 mod fuzz;
+mod gotdata;
 mod gotrelax;
 mod binbudget;
 mod bins;
@@ -228,6 +232,7 @@ fn main() -> ExitCode {
         "memo-sites" if args.iter().any(|a| a == "--list") => memos::print_rows(&root),
         "memo-sites" => memos::check(&root),
         "measure-sites" => waste::static_check(&root),
+        "time-bounds" => time_bounds::check(&root),
         "waste-counts" => waste::main(&root, &args[1..]),
         "unsafe-audit" => policy::unsafe_audit(&root),
         "csys-audit" => policy::csys_audit(&root),
@@ -278,6 +283,7 @@ fn main() -> ExitCode {
         "repro" => repro::run(&root, &args[1..]),
         "native" => native_examples::run_native(&root),
         "rust-dylib" => rust_dylib::run_rust_dylib(&root, args.get(1).map(String::as_str)),
+        "mutants" => return plants::mutants::main(&root, &args[1..]),
         "plants" => return plants::main(&root, &args[1..]),
         "precheck" => return precheck::main(&root, &args[1..]),
         "release-notes" => release_notes::run(&root, &args[1..]),
@@ -319,6 +325,17 @@ fn arch_check(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// precheck's `health` check (precheck names no tool module): the base is a git ref, a source directory, or neither
+/// (the per-site rules only).
+pub(crate) fn health_gate(
+    root: &Path,
+    base_ref: Option<&str>,
+    base_dir: Option<&Path>,
+) -> Result<health::Gate, String> {
+    let base = base_ref.map(health::Base::Git).or(base_dir.map(health::Base::Dir));
+    health::gate(root, base, &health_tools())
+}
+
 /// The policy audits' walker and marked stripper for `health` (audit modules stay leaves).
 fn health_tools() -> health::Tools {
     health::Tools { source_files: policy::source_files, strip: policy::strip_marked }
@@ -347,11 +364,68 @@ fn static_checks(root: &Path) -> Result<(), String> {
     if failed.is_empty() { Ok(()) } else { Err(format!("failed: {}", failed.join(", "))) }
 }
 
-/// The checks of `cargo xtask static`, in order (`precheck` runs them by name too).
+/// The checks of `cargo xtask static` (`precheck` runs them by name too), run in this order. One entry per line,
+/// sorted by name, no fixed length: two branches that each add a check merge without a conflict
+/// (`static_list_is_sorted_one_per_line` holds the form).
 pub(crate) type StaticCheck = fn(&Path) -> Result<(), String>;
 
-pub(crate) fn static_list() -> [(&'static str, StaticCheck); 52] {
-    [("align", align::static_check), ("arch-audit", |r| arch::audit(r, false, &arch_tools())), ("remap", remap::static_check), ("classed-xref", classed::static_check), ("safe-statics", safe_statics::static_check), ("jcc-check", jcc::static_check), ("layout", layout::static_check), ("k5", csys::machine_decls_match), ("purity", policy::purity), ("unsafe-audit", policy::unsafe_audit), ("csys-audit", policy::csys_audit), ("env-audit", policy::env_audit), ("opaque-audit", policy::opaque_audit), ("crash-audit", policy::crash_audit), ("fork-child-alloc", forkalloc::fork_child_alloc), ("fs-order", fs_order::fs_order), ("trace", trace::run), ("fuzz-check", fuzz::check), ("machine-exports", affected::machine_exports_check), ("compat-gen", |r| compat::run(r, true)), ("compat-plan", compat_plan::check), ("compat-probes", compatprobe::check), ("records", records::check), ("records-gen", records::fresh_check), ("register", register::check), ("compat-ids", compat_ids::check), ("table-keys", table_keys::check), ("visibility", visibility::check), ("abi-types", abi_types::check), ("abi-versions", abi_versions::check), ("abi-additions", abi_additions::check), ("abi-prototypes", abi_prototypes::check),("callsites", callsites::check),("lab-names", labnames::check), ("private-paths", privpaths::check), ("old-name", oldname::check), ("reexec-audit", policy::reexec_audit), ("tables-fresh", |r| math::run_tables(r, &["--check".to_string()])), ("lock-fresh", locks::static_check), ("hottext", hottext::static_check), ("codemap", |r| codemap::run(r, true, false)), ("partial-write", partial_write::static_check), ("float-casts", float_casts::static_check), ("memo-sites", memos::check), ("measure-sites", waste::static_check), ("mode-reads", mode_reads::static_check), ("alloc-grant", mode_reads::alloc_grant), ("long-sweeps", longsweeps::static_check), ("test-coverage", coverage::check), ("harness-contain", harness_contain::check), ("release-notes", release_notes::check), ("reserved-decisions", headers::reserved_decisions)]
+pub(crate) fn static_list() -> Vec<(&'static str, StaticCheck)> {
+    vec![
+        ("abi-additions", abi_additions::check),
+        ("abi-prototypes", abi_prototypes::check),
+        ("abi-types", abi_types::check),
+        ("abi-versions", abi_versions::check),
+        ("align", align::static_check),
+        ("alloc-grant", mode_reads::alloc_grant),
+        ("arch-audit", |r| arch::audit(r, false, &arch_tools())),
+        ("callsites", callsites::check),
+        ("classed-xref", classed::static_check),
+        ("codemap", |r| codemap::run(r, true, false)),
+        ("compat-gen", |r| compat::run(r, true)),
+        ("compat-ids", compat_ids::check),
+        ("compat-plan", compat_plan::check),
+        ("compat-probes", compatprobe::check),
+        ("crash-audit", policy::crash_audit),
+        ("csys-audit", policy::csys_audit),
+        ("env-audit", policy::env_audit),
+        ("float-casts", float_casts::static_check),
+        ("fork-child-alloc", forkalloc::fork_child_alloc),
+        ("fs-order", fs_order::fs_order),
+        ("fuzz-check", fuzz::check),
+        ("harness-contain", harness_contain::check),
+        ("health-sites", |r| health::sites_check(r, &health_tools())),
+        ("hottext", hottext::static_check),
+        ("jcc-check", jcc::static_check),
+        ("k5", csys::machine_decls_match),
+        ("lab-names", labnames::check),
+        ("layout", layout::static_check),
+        ("lock-fresh", locks::static_check),
+        ("long-sweeps", longsweeps::static_check),
+        ("machine-exports", affected::machine_exports_check),
+        ("measure-sites", waste::static_check),
+        ("memo-sites", memos::check),
+        ("mode-reads", mode_reads::static_check),
+        ("old-name", oldname::check),
+        ("opaque-audit", policy::opaque_audit),
+        ("partial-write", partial_write::static_check),
+        ("private-paths", privpaths::check),
+        ("purity", policy::purity),
+        ("records", records::check),
+        ("records-gen", records::fresh_check),
+        ("reexec-audit", policy::reexec_audit),
+        ("register", register::check),
+        ("release-notes", release_notes::check),
+        ("remap", remap::static_check),
+        ("reserved-decisions", headers::reserved_decisions),
+        ("safe-statics", safe_statics::static_check),
+        ("table-keys", table_keys::check),
+        ("tables-fresh", |r| math::run_tables(r, &["--check".to_string()])),
+        ("test-coverage", coverage::check),
+        ("time-bounds", time_bounds::check),
+        ("trace", trace::run),
+        ("unsafe-audit", policy::unsafe_audit),
+        ("visibility", visibility::check),
+    ]
 }
 
 /// `cargo xtask clippy`: clippy with exactly the flags the gate and `affected` use (the whole workspace, all targets,
@@ -545,4 +619,24 @@ fn ctest(root: &Path) -> Result<(), String> {
 /// is the module that may name the tool modules (`tool_modules_stay_off_the_product_path`).
 pub(crate) fn waste_counts(root: &Path) -> Result<(Vec<String>, Vec<String>, String), String> {
     waste::counts_check(root).map(|v| (v.red, v.notes, v.ok))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn static_list_is_sorted_one_per_line() {
+        // no spec clause: sorted by name with no duplicate, one entry per line, so git merges
+        // two branches that each add a check at a different place, and a merge that doubles or misplaces a line is red.
+        let names: Vec<&str> = super::static_list().iter().map(|(n, _)| *n).collect();
+        for w in names.windows(2) {
+            assert!(w[0] < w[1], "static_list(): `{}` must come after `{}` (sorted by name, no duplicate)", w[0], w[1]);
+        }
+        let src = include_str!("main.rs");
+        let body = src.split("\npub(crate) fn static_list(").nth(1).and_then(|b| b.split("\n}\n").next()).expect("static_list() in main.rs");
+        let entries: Vec<&str> = body.lines().map(str::trim).filter(|l| l.starts_with("(\"")).collect();
+        assert_eq!(entries.len(), names.len(), "static_list(): one entry per line");
+        for (line, name) in entries.iter().zip(&names) {
+            assert!(line.starts_with(&format!("(\"{name}\", ")) && line.ends_with("),") && line.matches("(\"").count() == 1, "static_list(): `{line}` is not the one entry `{name}` on its own line");
+        }
+    }
 }

@@ -26,9 +26,9 @@ const LONG: Duration = Duration::from_secs(20);
 
 /// Poll `f` until it holds; fail after [`LONG`].
 fn eventually(what: &str, f: impl Fn() -> bool) {
-    let t = Instant::now();
+    let t = spectest::elapsed::Span::start();
     while !f() {
-        assert!(t.elapsed() < LONG, "timed out waiting for: {what}");
+        t.took().assert_within(&format!("waiting for: {what}"), LONG);
         std::thread::sleep(Duration::from_millis(1));
     }
 }
@@ -79,10 +79,9 @@ fn futex_deadline_is_absolute_on_its_clock() {
         d.nsec -= 1_000_000_000;
     }
     let w = AtomicU32::new(0);
-    let t = Instant::now();
+    let t = spectest::elapsed::Span::start();
     assert_eq!(futex::wait_until(&CSys, &w, 0, Scope::Private, Some((Clock::Monotonic, &d))), Err(Errno::ETIMEDOUT));
-    let e = t.elapsed();
-    assert!(e >= Duration::from_millis(40) && e < Duration::from_secs(10), "{e:?}");
+    t.end().assert_between("a futex wait to its deadline", Duration::from_millis(40), Duration::from_secs(10));
 }
 
 /// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13-3): a `CLOCK_REALTIME`
@@ -133,10 +132,10 @@ fn futex_wake_counts_the_sleepers_it_woke() {
             })
             .collect();
         let mut woken = 0;
-        let t = Instant::now();
+        let t = spectest::elapsed::Span::start();
         while woken < 3 {
             woken += futex::wake(&CSys, &w, 1, scope).unwrap();
-            assert!(t.elapsed() < LONG, "sleepers never arrived");
+            t.took().assert_within("waking the sleepers (they never arrived?)", LONG);
         }
         // Each wake took a sleeper back to `wait` (the word is still 0), so all are asleep again.
         w.store(1, Ordering::Release);

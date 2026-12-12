@@ -1,0 +1,8 @@
+id = "D-X.233"
+section = "x"
+status = "active"
+story = "CODE-HEALTH-RATCHET"
+date = "2026-12-11"
+body = '''
+**The code-health ratchet lands as a note, then turns red** (CONTRIBUTING.md "Code health"; `xtask/src/health/ratchet.rs`). `cargo xtask precheck`'s `health` check (the comparison against the merge base and the per-site rules) and `cargo xtask static`'s `health-sites` clause (the per-site rules, base-free) print their findings as notes while `ratchet::ENFORCED` is false. The switch to red is a one-line change of that constant, made 7 days or 20 landings after this lands on next, whichever is later, unless the coordinator holds it. Why: the thresholds are first choices; a week of notes on real branches shows a false red before it costs a landing, and branches already in flight are not turned red by a rule they could not see.
+'''

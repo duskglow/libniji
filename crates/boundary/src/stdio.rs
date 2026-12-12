@@ -7,6 +7,7 @@
 //! readable. The standard streams' `FILE` objects are the exported `_IO_2_1_*_` data; their
 //! lock and record live in a slot taken at first use.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
 use niji::error::{Errno, KResult};
@@ -210,7 +211,7 @@ fn fresh_slot() -> Slot {
 /// record: the slot's address (the `FILE *`).
 // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
-fn new_slot(from: Source) -> KResult<usize> {
+fn new_slot(al: Alloc<'_>, from: Source) -> KResult<usize> {
     let slot: &'static mut Slot = if from == Source::Caller {
         caller_alloc::new_value(fresh_slot())?
     } else {
@@ -220,7 +221,7 @@ fn new_slot(from: Source) -> KResult<usize> {
         match TryBox::new(fresh_slot()) {
             Ok(b) => b.leak(),
             // Routed and the replacement refused: the reserve (a standard stream's slot, T22).
-            Err(_) => conv::fresh_value(crate::heap::routed_reserve(size_of::<Slot>()), fresh_slot()).ok_or(Errno::ENOMEM)?,
+            Err(_) => conv::fresh_value(crate::heap::routed_reserve(al, size_of::<Slot>()), fresh_slot()).ok_or(Errno::ENOMEM)?,
         }
     };
     let fp = addr_of(&*slot);
@@ -293,14 +294,14 @@ fn standard_fd(fp: usize) -> Option<i32> {
 /// Set up a standard stream at first use (once, whichever thread comes first). Its slot comes
 /// from the heap, or with the heap exhausted from the library's reserve (`heap`, T22), so a
 /// program out of memory can still report (D-12.17).
-fn set_up_standard(fp: usize, file: &'static [AtomicUsize], fd: i32) -> KResult<()> {
+fn set_up_standard(al: Alloc<'_>, fp: usize, file: &'static [AtomicUsize], fd: i32) -> KResult<()> {
     SLOTS.lock_raw(&CSys, Scope::Private);
     let done = sc::parts(&Glue, file).is_some();
     SLOTS.unlock(&CSys, Scope::Private);
     if done {
         return Ok(());
     }
-    let slot = new_slot(Source::Library)?;
+    let slot = new_slot(al, Source::Library)?;
     let slot_file = Glue.file_at(slot);
     let (lock, ext) = (slot_file.get(word::LOCK).map_or(0, |w| w.load(Relaxed)), slot_file.get(word::EXT).map_or(0, |w| w.load(Relaxed)));
     SLOTS.lock_raw(&CSys, Scope::Private);
@@ -331,15 +332,16 @@ fn parts(fp: usize) -> KResult<(&'static [AtomicUsize], &'static StreamLock, usi
     if let Some((lock, ext)) = sc::parts(&Glue, file) {
         return Ok((file, lock, ext));
     }
-    parts_first_use(fp, file)
+    // A standard stream's slot is made at its first use, by whichever operation comes first.
+    parts_first_use(crate::heap::grant(), fp, file)
 }
 
 /// [`parts`] of a stream not set up: a standard stream is set up now, anything else is `EBADF`.
 #[cold]
 #[inline(never)]
-fn parts_first_use(fp: usize, file: &'static [AtomicUsize]) -> KResult<(&'static [AtomicUsize], &'static StreamLock, usize)> {
+fn parts_first_use(al: Alloc<'_>, fp: usize, file: &'static [AtomicUsize]) -> KResult<(&'static [AtomicUsize], &'static StreamLock, usize)> {
     let fd = standard_fd(fp).ok_or(Errno::EBADF)?;
-    set_up_standard(fp, file, fd)?;
+    set_up_standard(al, fp, file, fd)?;
     sc::parts(&Glue, file).map(|(l, e)| (file, l, e)).ok_or(Errno::EBADF)
 }
 
@@ -576,8 +578,8 @@ pub fn stderr() -> usize {
 // ------------------------------------------------------------------------------ open, close
 
 /// A new stream on `kind`: its `FILE *`.
-fn open_stream(kind: Kind, mode: &sc::Mode, fd: i32) -> KResult<usize> {
-    let fp = new_slot(Source::Caller)?;
+fn open_stream(al: Alloc<'_>, kind: Kind, mode: &sc::Mode, fd: i32) -> KResult<usize> {
+    let fp = new_slot(al, Source::Caller)?;
     let (file, _, ext) = parts(fp)?;
     sc::setup(&Glue, file, tb::stream_ext_at(ext), kind, mode, fd);
     sc::link(&Glue, fp, file);
@@ -594,7 +596,7 @@ fn start_at_end(fd: Fd, m: &sc::Mode) {
 }
 
 /// `fopen(path, mode)`.
-pub fn fopen(path: KResult<KStr<'_>>, mode: KResult<&[u8]>) -> KResult<usize> {
+pub fn fopen(al: Alloc<'_>, path: KResult<KStr<'_>>, mode: KResult<&[u8]>) -> KResult<usize> {
     let mode = mode?;
     let m = sc::parse_mode(mode)?;
     // `,ccs=CHARSET`: wide-oriented on that charset (an unknown one fails, as `iconv_open`).
@@ -604,7 +606,7 @@ pub fn fopen(path: KResult<KStr<'_>>, mode: KResult<&[u8]>) -> KResult<usize> {
     };
     let fd = CSys.openat(Fd::CWD, path?, sc::open_flags(&m), 0o666)?;
     start_at_end(fd, &m);
-    let fp = open_stream(Kind::Fd(fd.raw()), &m, fd.raw()).inspect_err(|_| {
+    let fp = open_stream(al, Kind::Fd(fd.raw()), &m, fd.raw()).inspect_err(|_| {
         let _ = CSys.close(fd);
     })?;
     if let Some(c) = codec {
@@ -617,7 +619,7 @@ pub fn fopen(path: KResult<KStr<'_>>, mode: KResult<&[u8]>) -> KResult<usize> {
 /// on the descriptor when it lacks it (every write then lands at the end atomically, through the
 /// stream or any descriptor sharing the open file description) and keep its offset, which
 /// becomes the stream's position (POSIX fdopen; D-12.16, owner ruling 2026-10-04).
-pub fn fdopen(fd: i32, mode: KResult<&[u8]>) -> KResult<usize> {
+pub fn fdopen(al: Alloc<'_>, fd: i32, mode: KResult<&[u8]>) -> KResult<usize> {
     use niji_kernel::ops::FcntlInt;
     use niji_kernel::uapi::{O_APPEND, O_RDONLY, O_RDWR, O_WRONLY};
     let m = sc::parse_mode(mode?)?;
@@ -629,7 +631,7 @@ pub fn fdopen(fd: i32, mode: KResult<&[u8]>) -> KResult<usize> {
     if m.append && u32::try_from(flags).unwrap_or(0) & O_APPEND == 0 {
         CSys.fcntl_int(Fd::new(fd), FcntlInt::SetFl, flags | i64::from(O_APPEND))?;
     }
-    open_stream(Kind::Fd(fd), &m, fd)
+    open_stream(al, Kind::Fd(fd), &m, fd)
 }
 
 /// `fclose(fp)`: the stream leaves the list, is closed and its slot freed (a standard stream's
@@ -1879,20 +1881,20 @@ pub fn getline_info(fp: usize, buf: KResult<&mut [u8]>, delim: i32, extract: i32
 
 /// `fmemopen(buf, size, mode)` (the `GLIBC_2.22` contract): a NULL `buf` is allocated, zeroed,
 /// and freed at close.
-pub fn fmemopen(buf: usize, size: usize, mode: KResult<&[u8]>) -> KResult<usize> {
-    fmemopen_contract(buf, size, mode, false)
+pub fn fmemopen(al: Alloc<'_>, buf: usize, size: usize, mode: KResult<&[u8]>) -> KResult<usize> {
+    fmemopen_contract(al, buf, size, mode, false)
 }
 
 /// `fmemopen@GLIBC_2.2.5` (LG-2, probe-settled): size 0 fails with `EINVAL`; otherwise the old
 /// buffer rules of [`sc::mem_backing`] (`old`).
-pub fn fmemopen_2_2_5(buf: usize, size: usize, mode: KResult<&[u8]>) -> KResult<usize> {
+pub fn fmemopen_2_2_5(al: Alloc<'_>, buf: usize, size: usize, mode: KResult<&[u8]>) -> KResult<usize> {
     if size == 0 {
         return Err(Errno::EINVAL);
     }
-    fmemopen_contract(buf, size, mode, true)
+    fmemopen_contract(al, buf, size, mode, true)
 }
 
-fn fmemopen_contract(buf: usize, size: usize, mode: KResult<&[u8]>, old: bool) -> KResult<usize> {
+fn fmemopen_contract(al: Alloc<'_>, buf: usize, size: usize, mode: KResult<&[u8]>, old: bool) -> KResult<usize> {
     let m = sc::parse_mode(mode?)?;
     let (addr, owned) = if buf == 0 {
         let a = caller_alloc::calloc(size.max(1), 1).expose_provenance();
@@ -1904,7 +1906,7 @@ fn fmemopen_contract(buf: usize, size: usize, mode: KResult<&[u8]>, old: bool) -
         (buf, false)
     };
     let mem = sc::mem_backing(&Glue, addr, size, &m, owned, old);
-    open_stream(Kind::Mem(mem), &m, -1).inspect_err(|_| {
+    open_stream(al, Kind::Mem(mem), &m, -1).inspect_err(|_| {
         if owned {
             Glue.free(addr);
         }
@@ -1913,7 +1915,7 @@ fn fmemopen_contract(buf: usize, size: usize, mode: KResult<&[u8]>, old: bool) -
 
 /// `open_memstream(&ptr, &size)`: a write-only stream to a growing buffer, published through
 /// the caller's variables at `fflush` and `fclose`.
-pub fn open_memstream(ptr: KResult<usize>, size: KResult<usize>, wide: bool) -> KResult<usize> {
+pub fn open_memstream(al: Alloc<'_>, ptr: KResult<usize>, size: KResult<usize>, wide: bool) -> KResult<usize> {
     let (ptr_var, size_var) = (ptr?, size?);
     let buf = caller_alloc::calloc(64, 1).expose_provenance();
     if buf == 0 {
@@ -1921,7 +1923,7 @@ pub fn open_memstream(ptr: KResult<usize>, size: KResult<usize>, wide: bool) -> 
     }
     let g = sc::GrowStream { ptr_var, size_var, buf, cap: 64, len: 0, filled: 0, pos: 0, wide };
     let m = sc::Mode { write: true, first: b'w', ..sc::Mode::default() };
-    let fp = open_stream(Kind::Grow(g), &m, -1).inspect_err(|_| Glue.free(buf))?;
+    let fp = open_stream(al, Kind::Grow(g), &m, -1).inspect_err(|_| Glue.free(buf))?;
     if wide {
         // `open_wmemstream`: wide-oriented from the start, on `wchar_t` units.
         with(fp, Locking::Locked, |_, file, ext| sc::set_wide(file, ext, sc::Codec::Units))?;
@@ -2061,10 +2063,10 @@ pub fn fputws(s: KResult<&[i32]>, fp: usize, how: Locking) -> KResult<usize> {
 }
 
 /// `fopencookie(cookie, mode, functions)`.
-pub fn fopencookie(cookie: usize, mode: KResult<&[u8]>, f: niji_abi::layout::cookie_io_functions_t) -> KResult<usize> {
+pub fn fopencookie(al: Alloc<'_>, cookie: usize, mode: KResult<&[u8]>, f: niji_abi::layout::cookie_io_functions_t) -> KResult<usize> {
     let m = sc::parse_mode(mode?)?;
     let c = sc::CookieStream { cookie, read: f.read, write: f.write, seek: f.seek, close: f.close };
-    open_stream(Kind::Cookie(c), &m, -1)
+    open_stream(al, Kind::Cookie(c), &m, -1)
 }
 
 
@@ -2073,7 +2075,7 @@ pub fn fopencookie(cookie: usize, mode: KResult<&[u8]>, f: niji_abi::layout::coo
 /// `tmpfile()`: an update stream on a new file in `P_tmpdir` that no name refers to: an
 /// `O_TMPFILE` file, or (where the file system lacks it) a file created exclusively under a
 /// random name and unlinked at once.
-pub fn tmpfile() -> KResult<usize> {
+pub fn tmpfile(al: Alloc<'_>) -> KResult<usize> {
     use niji_kernel::uapi::{O_CLOEXEC, O_CREAT, O_EXCL, O_RDWR, O_TMPFILE};
     let dir = niji_kernel::kpath!("/tmp");
     let fd = match CSys.openat(Fd::CWD, dir, O_TMPFILE | O_RDWR | O_EXCL, 0o600) {
@@ -2103,7 +2105,7 @@ pub fn tmpfile() -> KResult<usize> {
         }
     };
     let m = sc::Mode { read: true, write: true, first: b'w', ..sc::Mode::default() };
-    open_stream(Kind::Fd(fd.raw()), &m, fd.raw()).inspect_err(|_| {
+    open_stream(al, Kind::Fd(fd.raw()), &m, fd.raw()).inspect_err(|_| {
         let _ = CSys.close(fd);
     })
 }

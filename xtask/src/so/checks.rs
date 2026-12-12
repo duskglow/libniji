@@ -1,0 +1,656 @@
+//! Checks of the built objects and images: archive members, anchors, link edges, the unwinder, segments and read-only data.
+
+use super::*;
+
+/// Every member of the `ar` archive `path` must be an ELF object (`\x7fELF`). The symbol-table
+/// and long-name members are skipped. A zeroed member means the archive was written to while it
+/// was being rebuilt (two product builds at once); it is reported here, not as a later
+/// `readelf: wrong magic bytes`.
+pub(super) fn check_archive_elf(path: &Path) -> Result<(), String> {
+    let data = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    archive_elf_errors(&data).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+pub(super) fn archive_elf_errors(data: &[u8]) -> Result<(), String> {
+    if !data.starts_with(b"!<arch>\n") {
+        return Err("not an ar archive (bad magic); the product build was interrupted or corrupted - was another build running in this tree?".into());
+    }
+    let (mut pos, mut members, mut bad, mut first) = (8usize, 0usize, 0usize, String::new());
+    while pos + 60 <= data.len() {
+        let header = &data[pos..pos + 60];
+        let name = String::from_utf8_lossy(&header[..16]).trim_end().to_string();
+        let size = String::from_utf8_lossy(&header[48..58]).trim().parse::<usize>().map_err(|_| format!("bad member header at byte {pos} (size field not a number)"))?;
+        let body = pos + 60;
+        if &header[58..60] != b"`\n" || body + size > data.len() {
+            return Err(format!("bad member header at byte {pos}: the archive is truncated or corrupt - was another build running in this tree?"));
+        }
+        if !matches!(name.as_str(), "/" | "//" | "/SYM64/" | "__.SYMDEF" | "__.SYMDEF SORTED") {
+            members += 1;
+            if !data[body..body + size].starts_with(b"\x7fELF") {
+                bad += 1;
+                if first.is_empty() {
+                    first = name;
+                }
+            }
+        }
+        pos = body + size + (size & 1);
+    }
+    if bad > 0 {
+        return Err(format!("{bad} of {members} members are not ELF objects (first: member {first:?}); the archive was corrupted, most likely by two product builds running in one tree at once"));
+    }
+    Ok(())
+}
+
+/// The function the static-PIE start calls before the image is relocated (D-27.10), and the
+/// linker-defined symbol it must reach PC-relatively.
+pub(super) const BOOT_ANCHOR: &str = "niji_link_image_header";
+pub(super) const BOOT_ANCHOR_TARGET: &str = "__ehdr_start";
+
+/// D-27.10: the archive member defining [`BOOT_ANCHOR`] (`csys/src/adapter/image_anchor.c`, alone
+/// in its file) references [`BOOT_ANCHOR_TARGET`] and has no GOT-typed relocation. A static PIE
+/// runs that function before its GOT is relocated: a GOT-indirect read there returns the
+/// link-time address (a weak declaration of the symbol makes the compiler emit one).
+pub(super) fn boot_anchor_pc_relative(archive: &Path) -> Result<(), String> {
+    let out = Command::new("readelf").args(["-rsW"]).arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("readelf -rs {} failed", archive.display()));
+    }
+    boot_anchor_errors(&String::from_utf8_lossy(&out.stdout)).map_err(|e| format!("{}: {e}", archive.display()))
+}
+
+/// The check of [`boot_anchor_pc_relative`] on `readelf -rsW` text of an archive (one
+/// `File: archive(member)` block per member).
+pub fn boot_anchor_errors(readelf: &str) -> Result<(), String> {
+    let defines = |l: &str| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        f.len() == 8 && f[0].ends_with(':') && f[3] == "FUNC" && f[6] != "UND" && f[7] == BOOT_ANCHOR
+    };
+    let Some(member) = readelf.split("\nFile: ").find(|m| m.lines().any(defines)) else {
+        return Err(format!("no member defines {BOOT_ANCHOR} (D-27.10: the static-PIE start's anchor)"));
+    };
+    let name = member.lines().next().unwrap_or("?");
+    // A relocation line: offset, info, type, value, name (+ addend).
+    let relocs = member.lines().filter(|l| l.split_whitespace().nth(2).is_some_and(|t| t.starts_with("R_")));
+    let got: Vec<&str> = relocs.clone().filter(|l| l.split_whitespace().nth(2).is_some_and(|t| t.contains("GOT"))).collect();
+    if let Some(first) = got.first() {
+        return Err(format!(
+            "{name}: {BOOT_ANCHOR} is reached through the GOT ({} GOT-typed relocations; first: {}): a static PIE reads it before relocation (D-27.10); declare {BOOT_ANCHOR_TARGET} hidden and not weak",
+            got.len(),
+            first.trim()
+        ));
+    }
+    if !relocs.clone().any(|l| l.split_whitespace().nth(4) == Some(BOOT_ANCHOR_TARGET)) {
+        return Err(format!("{name}: {BOOT_ANCHOR} does not reference {BOOT_ANCHOR_TARGET} (D-27.10)"));
+    }
+    Ok(())
+}
+
+/// D-27.10: the static-PIE start object (`niji-rcrt1.o`) runs before the executable is
+/// relocated, so it has no GOT-typed relocation (a GOT slot still holds a link-time address).
+pub(super) fn start_object_pc_relative(object: &Path) -> Result<(), String> {
+    let out = Command::new("readelf").args(["-rW"]).arg(object).output().map_err(|e| format!("readelf: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("readelf -r {} failed", object.display()));
+    }
+    start_object_errors(&String::from_utf8_lossy(&out.stdout)).map_err(|e| format!("{}: {e}", object.display()))
+}
+
+/// The check of [`start_object_pc_relative`] on `readelf -rW` text of one object: no relocation
+/// whose type names the GOT, and the call of the relocating start is there.
+pub fn start_object_errors(readelf: &str) -> Result<(), String> {
+    let relocs: Vec<&str> = readelf.lines().filter(|l| l.split_whitespace().nth(2).is_some_and(|t| t.starts_with("R_"))).collect();
+    if let Some(first) = relocs.iter().find(|l| l.split_whitespace().nth(2).is_some_and(|t| t.contains("GOT"))) {
+        return Err(format!("the static-PIE start object reaches a symbol through the GOT ({}): it runs before relocation (D-27.10)", first.trim()));
+    }
+    if !relocs.iter().any(|l| l.split_whitespace().nth(4) == Some(STATIC_PIE_START)) {
+        return Err(format!("the static-PIE start object does not call {STATIC_PIE_START} (D-27.10)"));
+    }
+    Ok(())
+}
+
+/// SL-CRT: the start files with no `_start`, each `csys/start/<name>.S` assembled alone into
+/// `target/niji/niji-<name>.o` (installed as `<name>.o`), and niji-gcc's `niji-unwinder.o`
+/// (the program's own unwinder offered to the C library, D-22.24; installed under that name).
+pub(super) const START_FILES: [&str; 4] = ["crti", "crtn", "Mcrt1", "unwinder"];
+
+/// The relocating start that `niji-rcrt1.o`'s `_start` calls (D-27.10).
+pub(super) const STATIC_PIE_START: &str = "niji_start_main_static_pie";
+
+/// Symbols defined (globally) in an archive or object, by `nm`.
+pub(super) fn defined(path: &Path) -> Result<BTreeSet<String>, String> {
+    let out = Command::new("nm").args(["-g", "--defined-only", "-P"]).arg(path).output().map_err(|e| format!("nm: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("nm {} failed", path.display()));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| l.split_whitespace().next()).filter(|s| !s.ends_with(':')).map(str::to_string).collect())
+}
+
+/// Every generated compat version exported by `so` as `name@VERSION`, and no compat version that
+/// `spec/abi/versions.tsv` lacks for `lib` (LG-1; `libm.so.6`: LG-4). The number of compat versions.
+/// `libc.so.6`'s only other non-default exports are the opt-in's registered pairs
+/// ([`owner_registered`]); [`take_owner_node`] checks that each of them is exported, non-default.
+pub(super) fn check_compat_exports(root: &Path, so: &Path, lib: &str, compat: &[crate::compat::Entry]) -> Result<usize, String> {
+    let out = Command::new("readelf").args(["--dyn-syms", "-W"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("readelf {} failed", so.display()));
+    }
+    let table = fs::read_to_string(root.join("spec/abi/versions.tsv")).map_err(|e| format!("versions.tsv: {e}"))?;
+    let mut rows: Vec<(String, String)> = if lib == "libc.so.6" { owner_registered() } else { Vec::new() };
+    rows.extend(table
+        .lines()
+        .skip(1)
+        .filter_map(|l| match l.split('\t').collect::<Vec<_>>().as_slice() {
+            [l, sym, ver, "compat", ..] if *l == lib => Some(((*sym).to_string(), (*ver).to_string())),
+            _ => None,
+        }));
+    let problems = crate::compat::export_problems(lib, &String::from_utf8_lossy(&out.stdout), compat, &rows);
+    if problems.is_empty() { Ok(compat.len()) } else { Err(format!("compat versions of {lib}:\n  {}", problems.join("\n  "))) }
+}
+
+/// The name every link-edge static carries (D-22.16): a `#[used]` Rust static whose only job is
+/// an undefined symbol in its object, so that a static link taking the object also takes the
+/// archive member defining that symbol (`NIJI_LINK_EDGE_PTHREAD_ONCE`: the keys pull
+/// machine/once.S). Its 8-byte word is never read.
+pub(super) const LINK_EDGE: &str = "NIJI_LINK_EDGE_";
+
+/// Marks each link-edge static's section (`.data.rel.ro.<mangled name>`) `SHF_EXCLUDE` in
+/// `archive`: the linker then puts neither the word nor its relocation in any program or in
+/// `libc.so.6` (`#[used]` makes the section `SHF_GNU_RETAIN`, so `--gc-sections` alone keeps it,
+/// and in `libc.so.6` it would cost a `R_X86_64_RELATIVE` relocation at every start), while the
+/// object's undefined symbol still pulls the member. Returns the number of such sections; an
+/// archive with none, or one the flag did not reach, is an error.
+pub(super) fn exclude_link_edges(archive: &Path) -> Result<usize, String> {
+    let objcopy = std::env::var("OBJCOPY").unwrap_or_else(|_| "objcopy".into());
+    let pattern = format!(".data.rel.ro.*{LINK_EDGE}*");
+    run(Command::new(&objcopy).arg(format!("--set-section-flags={pattern}=contents,exclude")).arg(archive))?;
+    run(Command::new(std::env::var("AR").unwrap_or_else(|_| "ar".into())).arg("s").arg(archive))?;
+    let out = Command::new("readelf").args(["-SW"]).arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut found = 0;
+    for l in text.lines().filter(|l| l.contains(LINK_EDGE)) {
+        // `[Nr] Name Type Address Off Size ES Flg Lk Inf Al`: after the bracketed index, the
+        // name is the first field and the flags the seventh (its `.rela` section is not checked).
+        let fields: Vec<&str> = l.split(']').nth(1).unwrap_or("").split_whitespace().collect();
+        if !fields.first().is_some_and(|n| n.starts_with(".data.rel.ro.")) {
+            continue;
+        }
+        if !fields.get(6).is_some_and(|f| f.contains('E') && !f.contains('A')) {
+            return Err(format!("{}: link-edge section not excluded: {}", archive.display(), l.trim()));
+        }
+        found += 1;
+    }
+    if found == 0 {
+        return Err(format!("{}: no {LINK_EDGE}* section (renamed static? D-22.16)", archive.display()));
+    }
+    Ok(found)
+}
+
+/// `so` carries no link-edge word (D-22.16): no symbol named `NIJI_LINK_EDGE_*`.
+pub(super) fn check_no_link_edge(so: &Path) -> Result<(), String> {
+    let out = Command::new("nm").arg(so).output().map_err(|e| format!("nm: {e}"))?;
+    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.contains(LINK_EDGE)) {
+        Some(l) => Err(format!("{} carries a link-edge word: {l}", so.display())),
+        None => Ok(()),
+    }
+}
+
+/// The unwinder entries libc.a refers to weakly (machine/unwinder.S, D-22.21).
+pub(super) const STATIC_UNWINDER: [&str; 2] = ["_Unwind_ForcedUnwind", "_Unwind_GetCFA"];
+
+/// The source of the unwinder entries (D-22.21) and the libc.a member made from it.
+pub(super) const UNWINDER_SRC: &str = "csys/src/machine/unwinder.S";
+pub(super) const UNWINDER_MEMBER: &str = "niji-unwinder.o";
+/// The entry the library's thread exit calls (machine/unwinder.S).
+pub(super) const UNWINDER_ENTRY: &str = "niji_machine_unwind_force";
+
+/// D-22.21: adds to the published `archive` the member [`UNWINDER_MEMBER`], machine/unwinder.S
+/// assembled with -DNIJI_STATIC_ARCHIVE (weak references to [`STATIC_UNWINDER`]); the C layer
+/// leaves the file out of the library product, so the archive's thread exit refers to its
+/// entries undefined. Before, no member may define [`UNWINDER_ENTRY`] (under any prefix) and
+/// some member must refer to it; after, the new member must be the archive's only reference to
+/// [`STATIC_UNWINDER`], a weak one each; anything else is an error.
+pub(super) fn static_unwinder_member(root: &Path, archive: &Path, work: &Path) -> Result<(), String> {
+    let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let _ = fs::remove_dir_all(work);
+    fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
+    // `nm -A` lines: `<archive>:<member>:<value> <kind> <name>` (the value is blank when undefined).
+    let nm = |args: &[&str]| -> Result<Vec<(String, String, String)>, String> {
+        let out = Command::new("nm").args(["-A"]).args(args).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| {
+                let mut w = l.split_whitespace().rev();
+                let (sym, kind) = (w.next()?, w.next()?);
+                Some((l.split(':').nth(1)?.to_string(), kind.to_string(), sym.to_string()))
+            })
+            .collect())
+    };
+    let defined = nm(&["--defined-only"])?;
+    if let Some((m, _, s)) = defined.iter().find(|(_, _, s)| s.ends_with(UNWINDER_ENTRY)) {
+        return Err(format!("{}: member {m} defines {s}: {UNWINDER_SRC} must reach libc.a only as {UNWINDER_MEMBER} (crates/boundary/build.rs)", archive.display()));
+    }
+    let undefined = nm(&["--undefined-only"])?;
+    if !undefined.iter().any(|(_, _, s)| s == UNWINDER_ENTRY) {
+        return Err(format!("{}: no member refers to {UNWINDER_ENTRY} (crates/boundary/src/cancel.rs)", archive.display()));
+    }
+    run(Command::new(&cc).arg("-c").arg("-DNIJI_STATIC_ARCHIVE").arg(root.join(UNWINDER_SRC)).arg("-o").arg(work.join(UNWINDER_MEMBER)))?;
+    run(Command::new(&ar).current_dir(work).arg("rs").arg(archive).arg(UNWINDER_MEMBER))?;
+    let refs: Vec<(String, String, String)> = nm(&["--undefined-only"])?.into_iter().filter(|(_, _, s)| STATIC_UNWINDER.contains(&s.as_str())).collect();
+    let want: Vec<(String, String, String)> = STATIC_UNWINDER.iter().map(|s| (UNWINDER_MEMBER.to_string(), "w".to_string(), (*s).to_string())).collect();
+    if refs != want {
+        return Err(format!("{}: references to the unwinder are {refs:?}, expected only {want:?} (D-22.21)", archive.display()));
+    }
+    Ok(())
+}
+
+/// The source of libc.a's `realloc` member (STATIC-MALLOC-REALLOC-KEY, ruling #7583, owner #10296)
+/// and the member made from it.
+pub(super) const REALLOC_SRC: &str = "csys/src/machine/realloc.S";
+pub(super) const REALLOC_MEMBER: &str = "niji-realloc.o";
+/// The absolute symbol [`REALLOC_MEMBER`] defines and libc.so.6's link defines too: the routing word's
+/// initial value as its address (crates/boundary/src/caller_alloc.rs `REALLOC_OWN_ADDR`).
+pub const REALLOC_OWN_NAME: &str = "__niji_realloc_own";
+/// Its value, the closed state: heap.rs `REALLOC_OWN_VALUE` (`RESERVE_OPEN + 1`), which
+/// `realloc_own_value_matches_the_heap` keeps equal to this.
+pub const REALLOC_OWN_VALUE: u64 = 0xfff9;
+/// The weak value the static anchors (csys/src/machine/entry.S, `NIJI_STATIC_ANCHOR`) give
+/// [`REALLOC_OWN_NAME`]: all ones, the routed state. It stands when the program defines `realloc`,
+/// so that the link takes no [`REALLOC_MEMBER`].
+pub(super) const REALLOC_ROUTED_VALUE: i64 = -1;
+
+/// D-X.225: makes a static program's link decide its allocation route. In the published `archive`,
+/// the member defining `realloc` (weak, the Rust crate's) has the definition renamed to the library's
+/// own name `__niji_libc_realloc` (still weak) and so loses `realloc` itself. The rename also moves
+/// that member's own references: the only one allowed is an address load (`R_X86_64_REX_GOTPCRELX`,
+/// `heap::entry_points`, MALLOC_TRACE's caller search, which wants the body a frame runs in, not the
+/// thunk, a `jmp` that leaves no frame); a call (any other relocation type) is an error, as it would
+/// no longer reach a replacement. Every reference to [`REALLOC_OWN_NAME`] is made weak; [`REALLOC_MEMBER`] (`realloc: jmp __niji_libc_realloc`, weak, and
+/// the marker at [`REALLOC_OWN_VALUE`]) is appended. A static link takes it only when the program
+/// leaves `realloc` undefined. Anything else found before or after is an error.
+pub(super) fn static_realloc_member(root: &Path, archive: &Path, work: &Path) -> Result<(), String> {
+    let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let objcopy = std::env::var("OBJCOPY").unwrap_or_else(|_| "objcopy".into());
+    let _ = fs::remove_dir_all(work);
+    fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
+    // `nm -A` lines: `<archive>:<member>:<value> <kind> <name>`: (member, kind, name).
+    let nm = |args: &[&str]| -> Result<Vec<(String, String, String)>, String> {
+        let out = Command::new("nm").args(["-A"]).args(args).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| {
+                let mut w = l.split_whitespace().rev();
+                let (sym, kind) = (w.next()?, w.next()?);
+                Some((l.split(':').nth(1)?.to_string(), kind.to_string(), sym.to_string()))
+            })
+            .collect())
+    };
+    let own = format!("{OWN_PREFIX}realloc");
+    let defined = nm(&["--defined-only"])?;
+    let def: Vec<&(String, String, String)> = defined.iter().filter(|(_, _, s)| s == "realloc").collect();
+    let [(dm, kind, _)] = def.as_slice() else { return Err(format!("{}: members defining realloc: {def:?}, expected one (D-X.225)", archive.display())) };
+    if kind != "W" {
+        return Err(format!("{}: {dm} defines realloc as {kind}, expected weak (D-X.14)", archive.display()));
+    }
+    if let Some((m, _, s)) = defined.iter().find(|(_, _, s)| *s == own || s == REALLOC_OWN_NAME) {
+        return Err(format!("{}: member {m} already defines {s} (D-X.225)", archive.display()));
+    }
+    let refs: BTreeSet<String> = nm(&["--undefined-only"])?.into_iter().filter(|(_, _, s)| s == REALLOC_OWN_NAME).map(|(m, _, _)| m).collect();
+    if refs.is_empty() {
+        return Err(format!("{}: no member refers to {REALLOC_OWN_NAME} (crates/boundary/src/heap.rs RESERVE_LAST)", archive.display()));
+    }
+    let mut change = refs.clone();
+    change.insert(dm.clone());
+    run(Command::new(&ar).current_dir(work).arg("x").arg(archive).args(&change))?;
+    for m in &change {
+        let obj = work.join(m);
+        let mut c = Command::new(&objcopy);
+        if m == dm {
+            if !symbols_of(&obj)?.iter().any(|(n, ty, b, _, _)| n == "realloc" && ty == "FUNC" && b == "WEAK") {
+                return Err(format!("{m}: no weak function realloc"));
+            }
+            // `objdump -r` lines: `<offset> <type> <symbol>[+-]<addend>`.
+            let out = Command::new("objdump").arg("-r").arg(&obj).output().map_err(|e| format!("objdump: {e}"))?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            let calls: Vec<&str> = text
+                .lines()
+                .filter(|l| l.split_whitespace().nth(2).is_some_and(|v| v.split(['+', '-']).next() == Some("realloc")))
+                .filter(|l| l.split_whitespace().nth(1) != Some("R_X86_64_REX_GOTPCRELX"))
+                .collect();
+            if !out.status.success() || !calls.is_empty() {
+                return Err(format!("{m}: relocations naming realloc other than an address load: {calls:?}: renamed, such a call would no longer reach a replacement (D-X.225)"));
+            }
+            c.arg(format!("--redefine-sym=realloc={own}"));
+        }
+        if refs.contains(m) {
+            c.arg(format!("--weaken-symbol={REALLOC_OWN_NAME}"));
+        }
+        run(c.arg(&obj))?;
+    }
+    run(Command::new(&ar).current_dir(work).arg("r").arg(archive).args(&change))?;
+    run(Command::new(&cc).arg("-c").arg(format!("-DNIJI_REALLOC_OWN={REALLOC_OWN_VALUE:#x}")).arg(root.join(REALLOC_SRC)).arg("-o").arg(work.join(REALLOC_MEMBER)))?;
+    run(Command::new(&ar).current_dir(work).arg("rs").arg(archive).arg(REALLOC_MEMBER))?;
+    let defined = nm(&["--defined-only"])?;
+    let got = |name: &str| -> Vec<(String, String)> { defined.iter().filter(|(_, _, s)| s == name).map(|(m, k, _)| (m.clone(), k.clone())).collect() };
+    let want = [("realloc", REALLOC_MEMBER, "W"), (own.as_str(), dm.as_str(), "W"), (REALLOC_OWN_NAME, REALLOC_MEMBER, "A")];
+    for (name, m, k) in want {
+        if got(name) != [(m.to_string(), k.to_string())] {
+            return Err(format!("{}: {name} defined as {:?}, expected only in {m} as {k} (D-X.225)", archive.display(), got(name)));
+        }
+    }
+    let undefined = nm(&["--undefined-only"])?;
+    if let Some((m, k, _)) = undefined.iter().find(|(_, k, s)| s == REALLOC_OWN_NAME && k != "w") {
+        return Err(format!("{}: {m} refers to {REALLOC_OWN_NAME} as {k}, expected weak: it would pull {REALLOC_MEMBER} into every link (D-X.225)", archive.display()));
+    }
+    if !undefined.iter().any(|(_, _, s)| s == "realloc") {
+        return Err(format!("{}: no member refers to realloc: {REALLOC_MEMBER} would never be linked (D-X.225)", archive.display()));
+    }
+    let _ = fs::remove_dir_all(work);
+    Ok(())
+}
+
+/// LAYOUT-RO-STABLE (D-X.143): the linker-script fragment both libc links add. GNU ld's default script puts
+/// `.rodata1` (the start-up read-only group, 64 KiB aligned) after `.rodata`, so the gap ahead of the group
+/// followed the text's size, and the linker starts a new segment where a gap holds a whole page: one or two
+/// read-only PT_LOADs by the text's size (DYN-START-BISECT-1120: two cost each dynamic start about 1,250
+/// user instructions, the loader's extra mapping). Placed first, the group starts the read-only segment on
+/// its alignment (the gap is the one between segments) and `.rodata` follows it without a gap.
+/// VALGRIND-DBG-RODATA (D-X.150): the group's output section is [`LIBC_SO_STARTUP_RO`], not `.rodata1`.
+pub(super) const RODATA1_FIRST: &str = "SECTIONS\n{\n  .startup_ro : { *(.rodata1) }\n}\nINSERT BEFORE .rodata;\n";
+
+/// VALGRIND-DBG-RODATA (D-X.150, GitHub issue #13): the output section of libc.so.6's start-up read-only group
+/// (the archive's `.rodata1` input sections, [`RODATA1_FIRST`]). Valgrind's ELF reader (3.24) takes the
+/// first section whose name starts with `.rodata` as the object's read-only data and, reading the object's
+/// separate debug file (libc6-dbg), asserts that the section named exactly `.rodata` there has that size:
+/// with `.rodata1` ahead of `.rodata` every valgrind tool aborted once libc6-dbg was installed. A name
+/// outside the `.rodata` prefix leaves `.rodata` the one such section; only the section header's name
+/// changes (no loaded byte moves).
+pub const LIBC_SO_STARTUP_RO: &str = ".startup_ro";
+
+/// VALGRIND-DBG-RODATA (D-X.150): `so` has at most one section whose name starts with `.rodata`, and it is
+/// `.rodata` (what valgrind's reader needs of a shared object with a separate debug file, [`LIBC_SO_STARTUP_RO`]).
+pub(super) fn check_debug_reader_rodata(so: &Path) -> Result<(), String> {
+    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    debug_reader_rodata_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (LIBC_SO_STARTUP_RO in xtask so)", so.display()))
+}
+
+/// After-build check: no member of the shipped `libc.a` has a `.debug_*` section.
+pub(super) fn check_archive_nodebug(archive: &Path) -> Result<(), String> {
+    let secs = Command::new("readelf").arg("-SW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    if !secs.status.success() {
+        return Err(format!("readelf -SW {}: {}", archive.display(), String::from_utf8_lossy(&secs.stderr).trim()));
+    }
+    archive_debug_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e}", archive.display()))
+}
+
+/// The check of [`strip_archive_debug`] on `readelf -SW` text of the archive: no member has a `.debug_*` section.
+pub fn archive_debug_errors(readelf: &str) -> Result<(), String> {
+    let n = readelf
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().next())
+        .filter(|n| n.starts_with(".debug_") || n.starts_with(".zdebug_"))
+        .count();
+    if n == 0 { Ok(()) } else { Err(format!("{n} debug sections in the archive's members (a static link copies them whole into every program)")) }
+}
+
+/// The check of [`check_debug_reader_rodata`] on `readelf -SW` text.
+pub fn debug_reader_rodata_errors(readelf: &str) -> Result<(), String> {
+    let names: Vec<&str> = readelf
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().next())
+        .filter(|n| n.starts_with(".rodata"))
+        .collect();
+    match names.as_slice() {
+        [] | [".rodata"] => Ok(()),
+        _ => Err(format!("read-only data sections {}: valgrind reads only one section named `.rodata` (with libc6-dbg installed, a second `.rodata*` section aborts it)", names.join(", "))),
+    }
+}
+
+/// DYN-START-RING: the linker-script fragment that puts libc.so.6's PLT after its text. GNU ld's default script
+/// puts `.plt` and `.plt.got` ahead of `.text` (64 KiB aligned: the window bins), so the gap between them
+/// followed the size of the read-only headers and tables before them, and where that gap held a whole page the
+/// linker started a second executable PT_LOAD (a few hundred bytes fewer symbols did it: one more program header
+/// and mapping per dynamic start, about +3.2k user instructions). After the text, the PLT follows it without a
+/// gap and `.text` starts the executable segment on its alignment (the gap is the one between segments).
+pub(super) const PLT_AFTER_TEXT: &str = "SECTIONS\n{\n  .plt : { *(.plt) *(.iplt) }\n  .plt.got : { *(.plt.got) }\n  .plt.sec : { *(.plt.sec) }\n}\nINSERT AFTER .text;\n";
+
+/// LIBC-SELF-BIND (D-27.76, ruling #7401): the functions libc.so.6's own references leave preemptible. The
+/// link binds every other reference to a function the library defines to that definition (`--dynamic-list`
+/// with `--dynamic-list-data`: `-Bsymbolic-functions` with exceptions), so a start no longer looks up ~230 of
+/// the library's own names through the whole scope. These stay preemptible: the malloc family the GNU C Library
+/// manual lets a program replace ("Replacing malloc"), whose internal callers (strdup, fopen, every allocation
+/// the library hands to its caller) reach the program's definitions, as on the reference. Data stays
+/// preemptible as a whole (`--dynamic-list-data`): a program's COPY of `stdout`, `optind`, `__fpu_control` or
+/// any other exported object is the one the library uses. Per-family probes of the reference
+/// (conformance/c/x_self_bind.c) found no other function whose internal callers reach a program's definition.
+/// It is the static archive's list ([`INTERPOSABLE`], D-X.14), so the two links cannot disagree on which
+/// functions a program replaces.
+pub const LIBC_PREEMPTIBLE: &[&str] = INTERPOSABLE;
+
+/// The `--dynamic-list` file of [`LIBC_PREEMPTIBLE`].
+pub(super) fn libc_dynamic_list() -> String {
+    let mut s = String::from("{\n");
+    for n in LIBC_PREEMPTIBLE {
+        s.push_str(&format!("  {n};\n"));
+    }
+    s.push_str("};\n");
+    s
+}
+
+/// LIBC-SELF-BIND: the symbolic relocations of `so` that look up a function the object defines are exactly
+/// those of [`LIBC_PREEMPTIBLE`], and the object's data references stay symbolic. Returns the number of
+/// symbolic relocations (all names) for the build log.
+pub(super) fn check_self_binding(so: &Path) -> Result<usize, String> {
+    let text = |args: &[&str]| -> Result<String, String> {
+        let o = Command::new("readelf").args(args).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+        Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    self_binding_errors(&text(&["-rW"])?, &text(&["--dyn-syms", "-W"])?).map_err(|e| format!("{}: {e} (LIBC_PREEMPTIBLE in xtask so)", so.display()))
+}
+
+/// The check of [`check_self_binding`] on `readelf -rW` and `readelf --dyn-syms -W` text.
+pub fn self_binding_errors(relocs: &str, dynsyms: &str) -> Result<usize, String> {
+    let mut defined: BTreeMap<&str, &str> = BTreeMap::new();
+    for l in dynsyms.lines() {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        if f.len() >= 8 && f[0].ends_with(':') && f[6] != "UND" {
+            defined.entry(f[7].split('@').next().unwrap_or(f[7])).or_insert(f[3]);
+        }
+    }
+    let (mut symbolic, mut data) = (0usize, 0usize);
+    let mut bound_late = BTreeSet::new();
+    for l in relocs.lines() {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        if f.len() < 5 || !f[2].starts_with("R_X86_64_") || f[2].ends_with("RELATIVE") || u64::from_str_radix(f[0], 16).is_err() {
+            continue;
+        }
+        let name = f[4].split('@').next().unwrap_or(f[4]);
+        symbolic += 1;
+        match defined.get(name) {
+            Some(&"FUNC") | Some(&"IFUNC") if !LIBC_PREEMPTIBLE.contains(&name) => {
+                bound_late.insert(name);
+            }
+            Some(&"OBJECT") => data += 1,
+            _ => {}
+        }
+    }
+    if !bound_late.is_empty() {
+        return Err(format!("{} functions the object defines are still looked up at load time: {}", bound_late.len(), bound_late.into_iter().collect::<Vec<_>>().join(", ")));
+    }
+    if data == 0 {
+        return Err("no symbolic reference to the object's own data is left (a program's COPY relocation of stdout or optind would not be the library's)".into());
+    }
+    Ok(symbolic)
+}
+
+/// DYN-START-RING: `so` has exactly one executable PT_LOAD ([`PLT_AFTER_TEXT`]).
+pub(super) fn check_executable_segment(so: &Path) -> Result<(), String> {
+    let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    executable_segment_errors(&String::from_utf8_lossy(&ph.stdout)).map_err(|e| format!("{}: {e} (PLT_AFTER_TEXT in xtask so)", so.display()))
+}
+
+/// The check of [`check_executable_segment`] on `readelf -lW` text: one PT_LOAD with the `E` flag.
+pub fn executable_segment_errors(phdrs: &str) -> Result<(), String> {
+    let exec: Vec<&str> = phdrs
+        .lines()
+        .filter(|l| {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            w.first() == Some(&"LOAD") && w.len() >= 8 && w[6..w.len() - 1].contains(&"E")
+        })
+        .filter_map(|l| l.split_whitespace().nth(2))
+        .collect();
+    match exec.len() {
+        1 => Ok(()),
+        0 => Err("no executable PT_LOAD".into()),
+        n => Err(format!("{n} executable PT_LOADs ({}), not one: the text's segments depend on the size of what precedes it again", exec.join(", "))),
+    }
+}
+
+/// LIBC-DATA-STARTUP-PAGES (D-X.224): no dynamic relocation of `so` writes into `.data`, and `.data1` (the
+/// written start-up cluster, which holds the relocated writable objects) starts a page.
+pub(super) fn check_relocated_data(so: &Path) -> Result<(), String> {
+    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let bytes = fs::read(so).map_err(|e| format!("{}: {e}", so.display()))?;
+    relocated_data_errors(&String::from_utf8_lossy(&secs.stdout), &bytes).map_err(|e| format!("{}: {e} (xtask/src/coldbss.rs move_relocated_data)", so.display()))
+}
+
+/// The addresses the words of a `DT_RELR` table relocate (ELF gABI: an even word is an address, an odd word
+/// a bitmap of the 63 words after the previous address's run).
+pub fn relr_targets(words: impl IntoIterator<Item = u64>) -> Vec<u64> {
+    let (mut out, mut next) = (Vec::new(), 0u64);
+    for w in words {
+        if w & 1 == 0 {
+            out.push(w);
+            next = w.wrapping_add(8);
+        } else {
+            out.extend((0..63u64).filter(|j| (w >> (j + 1)) & 1 == 1).map(|j| next.wrapping_add(8 * j)));
+            next = next.wrapping_add(63 * 8);
+        }
+    }
+    out
+}
+
+/// The check of [`check_relocated_data`] on `readelf -SW` text and the object's bytes: no target of its
+/// `RELR` or `RELA` sections (the dynamic relocations) inside `.data`, and `.data1` page-aligned.
+pub fn relocated_data_errors(sections: &str, bytes: &[u8]) -> Result<(), String> {
+    // `[Nr] Name Type Address Off Size ...`
+    let secs: Vec<(String, String, u64, usize, usize)> = sections
+        .lines()
+        .filter_map(|l| {
+            let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
+            let hex = |i: usize| u64::from_str_radix(g.get(i)?, 16).ok();
+            Some((g.first()?.to_string(), g.get(1)?.to_string(), hex(2)?, usize::try_from(hex(3)?).ok()?, usize::try_from(hex(4)?).ok()?))
+        })
+        .collect();
+    let find = |n: &str| secs.iter().find(|s| s.0 == n);
+    let (_, _, data1, _, _) = find(".data1").ok_or("no .data1 section (the written start-up cluster)")?;
+    if data1 % 4096 != 0 {
+        return Err(format!(".data1 at {data1:#x}, not on a page: its anchor (entry.S with NIJI_LIBC_SO) is missing"));
+    }
+    let Some((_, _, d0, _, dsize)) = find(".data") else { return Ok(()) };
+    let mut targets = Vec::new();
+    for (name, kind, _, off, size) in &secs {
+        let words = || bytes.get(*off..off.saturating_add(*size)).ok_or_else(|| format!("{name}: outside the file"));
+        match kind.as_str() {
+            "RELR" => targets.extend({ let w = words()?; relr_targets((0..w.len() / 8).filter_map(|i| w.get(8 * i..8 * i + 8)?.try_into().ok().map(u64::from_le_bytes))) }),
+            "RELA" => { let w = words()?; targets.extend((0..w.len() / 24).filter_map(|i| w.get(24 * i..24 * i + 8)?.try_into().ok().map(u64::from_le_bytes))) },
+            _ => {}
+        }
+    }
+    let inside: Vec<String> = targets.iter().filter(|a| (*d0..d0 + *dsize as u64).contains(a)).map(|a| format!("{a:#x}")).collect();
+    if inside.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{} dynamic relocations write into .data ({}): each such page is written at every start", inside.len(), inside.join(", ")))
+    }
+}
+
+/// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, led by the start-up group.
+pub(super) fn check_read_only_segment(so: &Path) -> Result<(), String> {
+    let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    read_only_segment_errors(&String::from_utf8_lossy(&ph.stdout), &String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (RODATA1_FIRST in xtask so)", so.display()))
+}
+
+/// The check of [`check_read_only_segment`] on `readelf -lW` and `readelf -SW` text: exactly one read-only
+/// (`R`) PT_LOAD after the last executable one, starting at the start-up group's section.
+pub fn read_only_segment_errors(phdrs: &str, sections: &str) -> Result<(), String> {
+    // `LOAD off vaddr paddr filesz memsz flags align`, the flags as separate words (`R E`).
+    let loads: Vec<(u64, String)> = phdrs
+        .lines()
+        .filter_map(|l| {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            (w.first() == Some(&"LOAD") && w.len() >= 8).then_some(())?;
+            Some((u64::from_str_radix(w[2].trim_start_matches("0x"), 16).ok()?, w[6..w.len() - 1].concat()))
+        })
+        .collect();
+    let text = loads.iter().rposition(|(_, f)| f.contains('E')).ok_or("no executable PT_LOAD")?;
+    let ro: Vec<u64> = loads[text + 1..].iter().filter(|(_, f)| f == "R").map(|(a, _)| *a).collect();
+    let list = ro.iter().map(|a| format!("{a:#x}")).collect::<Vec<_>>().join(", ");
+    if ro.len() != 1 {
+        return Err(format!("{} read-only PT_LOADs after the text ({list}), not one: the read-only layout depends on the text's size again", ro.len()));
+    }
+    let sec = LIBC_SO_STARTUP_RO;
+    let at = sections
+        .lines()
+        .find_map(|l| {
+            let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
+            (g.first() == Some(&sec)).then_some(())?;
+            u64::from_str_radix(g.get(2)?, 16).ok()
+        })
+        .ok_or_else(|| format!("no {sec} section"))?;
+    if at != ro[0] {
+        return Err(format!("the read-only PT_LOAD starts at {list}, not at {sec} ({at:#x}): the start-up group no longer leads it"));
+    }
+    Ok(())
+}
+
+/// D-22.21: libc.so.6 neither imports nor refers to [`STATIC_UNWINDER`] (it finds the unwinder
+/// with `dlsym` at a thread's exit, D-22.19): no symbol and no start-up lookup.
+pub(super) fn check_no_static_unwinder(so: &Path) -> Result<(), String> {
+    let out = Command::new("nm").arg("-D").arg(so).output().map_err(|e| format!("nm: {e}"))?;
+    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(|s| STATIC_UNWINDER.contains(&s) || s == REALLOC_OWN_NAME)) {
+        Some(l) => Err(format!("{} refers to the unwinder or exports the routing marker: {l} (D-22.21, D-X.225)", so.display())),
+        None => Ok(()),
+    }
+}
+
+/// LAYOUT-DYN-PHASE (D-X.133): libc.so.6's start-up read-only group starts on its alignment `align` (the
+/// anchor came first in the link) and holds every object the interpreter reads
+/// ([`crate::startup_ro::LOADER_READ`]).
+pub(super) fn check_rodata1_anchor(so: &Path, align: u64) -> Result<(), String> {
+    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let syms = Command::new("nm").args(["-D", "-S", "--defined-only"]).arg(so).output().map_err(|e| format!("nm: {e}"))?;
+    rodata1_anchor_errors(&String::from_utf8_lossy(&secs.stdout), &String::from_utf8_lossy(&syms.stdout), align).map_err(|e| format!("{}: {e} (csys/src/machine/entry.S NIJI_LIBC_SO, xtask/src/startup_ro.rs)", so.display()))
+}
+
+/// The check of [`check_rodata1_anchor`] on `readelf -SW` and `nm -D -S --defined-only` text.
+pub fn rodata1_anchor_errors(readelf: &str, nm: &str, align: u64) -> Result<(), String> {
+    let sec = LIBC_SO_STARTUP_RO;
+    let (at, size) = readelf
+        .lines()
+        .find_map(|l| {
+            let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
+            (g.first() == Some(&sec)).then_some(())?;
+            Some((u64::from_str_radix(g.get(2)?, 16).ok()?, u64::from_str_radix(g.get(4)?, 16).ok()?))
+        })
+        .ok_or_else(|| format!("no {sec} section"))?;
+    if align == 0 || at % align != 0 {
+        return Err(format!("{sec} starts at {at:#x}, not on its {align:#x} alignment: the anchor is not the link's first input"));
+    }
+    for want in crate::startup_ro::LOADER_READ {
+        let (addr, len) = nm
+            .lines()
+            .find_map(|l| {
+                let g: Vec<&str> = l.split_whitespace().collect();
+                (g.len() == 4 && g[3].split('@').next() == Some(want)).then_some(())?;
+                Some((u64::from_str_radix(g[0], 16).ok()?, u64::from_str_radix(g[1], 16).ok()?))
+            })
+            .ok_or_else(|| format!("{want} is not defined"))?;
+        if addr < at || addr + len > at + size {
+            return Err(format!("{want} at {addr:#x} (+{len:#x}) lies outside {sec} [{at:#x}, {:#x}): the interpreter's read takes a window of its own", at + size));
+        }
+    }
+    Ok(())
+}

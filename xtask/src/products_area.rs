@@ -24,6 +24,7 @@ pub const AREAS: &[(&str, &[&str])] = &[
             "hot_text_products",
             "iconv_reloc_products",
             "mallocdbg_products",
+            "sandbox_products",
             "tool_symtab_products",
         ],
     ),
@@ -42,6 +43,32 @@ pub const AREAS: &[(&str, &[&str])] = &[
             "special_ld_products",
             "special_products",
             "x87_nan_products",
+        ],
+    ),
+    (
+        "runtime",
+        &[
+            "aio_products",
+            "backtrace_products",
+            "crt_products",
+            "cxx_throw_products",
+            "deb_symbols_products",
+            "digits_dots_products",
+            "failinject_products",
+            "forced_unwind_products",
+            "gai_down_products",
+            "gai_queue_products",
+            "gmon_products",
+            "hostconf_diag_products",
+            "hostconf_env_products",
+            "iconv_codespace_products",
+            "legacy_default_products",
+            "libmvec_products",
+            "netaddr_products",
+            "ns_parse_products",
+            "sonames_products",
+            "thread_db_products",
+            "timers_products",
         ],
     ),
     (
@@ -279,6 +306,8 @@ mod tests {
         assert_eq!(locate(PACKAGE, "getopt_products"), Loc { package: PACKAGE.into(), binary: "text".into(), module: Some("getopt_products".into()) });
         assert_eq!(locate(PACKAGE, "hot_text_products").binary, "image");
         assert_eq!(locate("niji", "timers_products"), Loc { package: "niji".into(), binary: "timers_products".into(), module: None });
+        assert_eq!(locate(PACKAGE, "timers_products").binary, "runtime");
+        assert_eq!(nextest_term(PACKAGE, "failinject_products"), "(binary_id(niji-products::runtime) & test(/^failinject_products::/))");
         assert_eq!(locate("niji", "getopt_products").module, None, "only the package's own modules are mapped");
         assert_eq!(nextest_term(PACKAGE, "getopt_products"), "(binary_id(niji-products::text) & test(/^getopt_products::/))");
         assert_eq!(nextest_term("niji", "aio_products"), "binary_id(niji::aio_products)");
@@ -303,11 +332,11 @@ mod tests {
         let hot = "(binary_id(niji-products::image) & test(/^hot_text_products::/))";
         assert_eq!(resolve_test_args(&v(&["--test", "hot_text_products", "--failure-output", "final"])), Ok(v(&["--failure-output", "final", "--test", "image", "-E", hot])));
         assert_eq!(resolve_test_args(&v(&["-p", PACKAGE, "--test=hot_text_products"])), Ok(v(&["-p", PACKAGE, "--test", "image", "-E", hot])));
-        let plain = v(&["-p", "niji", "--test", "timers_products", "-E", "test(/x/)", "--", "--test", "hot_text_products"]);
+        let plain = v(&["-p", "niji", "--test", "s23_time_clauses", "-E", "test(/x/)", "--", "--test", "hot_text_products"]);
         assert_eq!(resolve_test_args(&plain), Ok(plain.clone()), "no module before `--`: unchanged");
-        let mixed = resolve_test_args(&v(&["--test", "hot_text_products", "--test", "timers_products", "--test", "cold_bss_products", "-E", "test(/a/)", "--filterset=test(/b/)", "--", "--nocapture"]));
+        let mixed = resolve_test_args(&v(&["--test", "hot_text_products", "--test", "s23_time_clauses", "--test", "cold_bss_products", "-E", "test(/a/)", "--filterset=test(/b/)", "--", "--nocapture"]));
         let cold = "(binary_id(niji-products::image) & test(/^cold_bss_products::/))";
-        assert_eq!(mixed, Ok(v(&["--test", "image", "--test", "timers_products", "-E", &format!("({hot} | binary(=timers_products) | {cold}) & ((test(/a/)) | (test(/b/)))"), "--", "--nocapture"])));
+        assert_eq!(mixed, Ok(v(&["--test", "image", "--test", "s23_time_clauses", "-E", &format!("({hot} | binary(=s23_time_clauses) | {cold}) & ((test(/a/)) | (test(/b/)))"), "--", "--nocapture"])));
         for p in [&["-p", "niji"][..], &["--package=niji"], &["-pniji"]] {
             let mut a = v(p);
             a.extend(v(&["--test", "hot_text_products"]));
@@ -323,5 +352,34 @@ mod tests {
         assert_eq!(set_of_test(PACKAGE, "text", "getopt_products::getopt_equals_the_reference"), Some((PACKAGE.to_string(), "getopt_products".to_string())));
         assert_eq!(set_of_test(PACKAGE, "text", "nothing_here::x"), None);
         assert_eq!(set_of_test("niji", "aio_products", "aio_equals_the_reference"), Some(("niji".to_string(), "aio_products".to_string())));
+    }
+
+    #[test]
+    fn the_nextest_config_names_modules_in_their_areas() {
+        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES). nextest refuses a `binary(=x)` or `binary_id(x)`
+        // that matches no binary, but `binary_id(<area>) & test(/^<module>::/)` with a module of another area
+        // matches no test and passes, so a group, priority or thread override would silently stop applying.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+        let config = std::fs::read_to_string(root.join(".config/nextest.toml")).unwrap();
+        let upto = |s: &str, end: char| s.find(end).map_or(s, |i| &s[..i]).to_string();
+        let area_id = format!("binary_id({PACKAGE}::");
+        let mut bad = Vec::new();
+        let mut checked = 0;
+        for line in config.lines().filter(|l| !l.trim_start().starts_with('#')) {
+            // A module named by a test term belongs to the area named last before it on the line.
+            for pre in ["test(/^", "test(="] {
+                for (i, _) in line.match_indices(pre) {
+                    let m = upto(&line[i + pre.len()..], ':');
+                    let Some(at) = line[..i].rfind(&area_id) else { continue };
+                    let a = upto(&line[at + area_id.len()..], ')');
+                    checked += 1;
+                    if is_area(&a) && !modules_of(&a).contains(&m.as_str()) {
+                        bad.push(format!("{area_id}{a}) & {pre}{m}::..: {m} is not a module of {a}"));
+                    }
+                }
+            }
+        }
+        assert!(checked > 0, "no area module term found in .config/nextest.toml");
+        assert!(bad.is_empty(), ".config/nextest.toml names what is not there: {bad:#?}");
     }
 }

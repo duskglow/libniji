@@ -429,13 +429,13 @@ pub extern "C" fn __strncasecmp_l(a: *const c_char, b: *const c_char, n: size_t,
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strverscmp(a: *const c_char, b: *const c_char) -> c_int {
     // UNSAFE(slice) SAFETY: a and b are strings (§4.3).
-    ret::order(unsafe { strz::strz(a) }.and_then(|x| unsafe { strz::strz(b) }.map(|y| bytes::compare_versions(x, y))))
+    ret::order(unsafe { strz::byte_text(a) }.and_then(|mut x| unsafe { strz::byte_text(b) }.map(|mut y| text::compare_versions(&mut x, &mut y))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strverscmp(a: *const c_char, b: *const c_char) -> c_int {
     // UNSAFE(slice) SAFETY: a and b are strings (§4.3).
-    ret::order(unsafe { strz::strz(a) }.and_then(|x| unsafe { strz::strz(b) }.map(|y| bytes::compare_versions(x, y))))
+    ret::order(unsafe { strz::byte_text(a) }.and_then(|mut x| unsafe { strz::byte_text(b) }.map(|mut y| text::compare_versions(&mut x, &mut y))))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -537,67 +537,67 @@ pub extern "C" fn __strcasestr(h: *const c_char, n: *const c_char) -> *mut c_cha
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strspn(s: *const c_char, set: *const c_char) -> size_t {
     // UNSAFE(slice) SAFETY: s and set are strings (§4.7).
-    ret::must(unsafe { strz::strz(s) }.and_then(|t| unsafe { strz::strz(set) }.map(|u| bytes::span(t, bytes::ByteSet::new(u).predicate()))))
+    ret::must(unsafe { strz::byte_text(s) }.and_then(|mut t| unsafe { strz::byte_text(set) }.map(|mut u| text::span(&mut t, bytes::ByteSet::read(&mut u).predicate()))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strcspn(s: *const c_char, set: *const c_char) -> size_t {
     // UNSAFE(slice) SAFETY: s and set are strings (§4.7).
-    ret::must(unsafe { strz::strz(s) }.and_then(|t| unsafe { strz::strz(set) }.map(|u| bytes::span(t, bytes::ByteSet::new(u).absent()))))
+    ret::must(unsafe { strz::byte_text(s) }.and_then(|mut t| unsafe { strz::byte_text(set) }.map(|mut u| text::span(&mut t, bytes::ByteSet::read(&mut u).absent()))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strpbrk(s: *const c_char, set: *const c_char) -> *mut c_char {
     // UNSAFE(slice) SAFETY: s and set are strings (§4.7).
-    ret::found(s, unsafe { strz::strz(s) }.and_then(|t| unsafe { strz::strz(set) }.map(|u| bytes::find_any(t, bytes::ByteSet::new(u).predicate()))))
+    ret::found(s, unsafe { strz::byte_text(s) }.and_then(|mut t| unsafe { strz::byte_text(set) }.map(|mut u| text::find_where(&mut t, bytes::ByteSet::read(&mut u).predicate()))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strspn_c1(s: *const c_char, a: c_int) -> size_t {
     // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::must(unsafe { strz::strz(s) }.map(|t| bytes::span(t, bytes::ByteSet::new(&[conv::byte(a)]).predicate())))
+    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| text::span(&mut t, bytes::ByteSet::new(&[conv::byte(a)]).predicate())))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strspn_c2(s: *const c_char, a1: c_int, a2: c_int) -> size_t {
     // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::must(unsafe { strz::strz(s) }.map(|t| bytes::span(t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2)]).predicate())))
+    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| text::span(&mut t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2)]).predicate())))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strspn_c3(s: *const c_char, a1: c_int, a2: c_int, a3: c_int) -> size_t {
     // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::must(unsafe { strz::strz(s) }.map(|t| bytes::span(t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2), conv::byte(a3)]).predicate())))
+    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| text::span(&mut t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2), conv::byte(a3)]).predicate())))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strcspn_c1(s: *const c_char, r: c_int) -> size_t {
     // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::must(unsafe { strz::strz(s) }.map(|t| bytes::span(t, bytes::ByteSet::new(&[conv::byte(r)]).absent())))
+    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| text::span(&mut t, bytes::ByteSet::new(&[conv::byte(r)]).absent())))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strcspn_c2(s: *const c_char, r1: c_int, r2: c_int) -> size_t {
     // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::must(unsafe { strz::strz(s) }.map(|t| bytes::span(t, bytes::ByteSet::new(&[conv::byte(r1), conv::byte(r2)]).absent())))
+    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| text::span(&mut t, bytes::ByteSet::new(&[conv::byte(r1), conv::byte(r2)]).absent())))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strcspn_c3(s: *const c_char, r1: c_int, r2: c_int, r3: c_int) -> size_t {
     // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::must(unsafe { strz::strz(s) }.map(|t| bytes::span(t, bytes::ByteSet::new(&[conv::byte(r1), conv::byte(r2), conv::byte(r3)]).absent())))
+    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| text::span(&mut t, bytes::ByteSet::new(&[conv::byte(r1), conv::byte(r2), conv::byte(r3)]).absent())))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strpbrk_c2(s: *const c_char, a1: c_int, a2: c_int) -> *mut c_char {
     // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::found(s, unsafe { strz::strz(s) }.map(|t| bytes::find_any(t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2)]).predicate())))
+    ret::found(s, unsafe { strz::byte_text(s) }.map(|mut t| text::find_where(&mut t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2)]).predicate())))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strpbrk_c3(s: *const c_char, a1: c_int, a2: c_int, a3: c_int) -> *mut c_char {
     // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::found(s, unsafe { strz::strz(s) }.map(|t| bytes::find_any(t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2), conv::byte(a3)]).predicate())))
+    ret::found(s, unsafe { strz::byte_text(s) }.map(|mut t| text::find_where(&mut t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2), conv::byte(a3)]).predicate())))
 }}
 
 export! { asm "GLIBC_2.2.5";
@@ -1169,16 +1169,16 @@ pub extern "C" fn wcschrnul(s: *const wchar_t, c: wchar_t) -> *mut wchar_t {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcsstr(h: *const wchar_t, n: *const wchar_t) -> *mut wchar_t {
-    // UNSAFE(slice) SAFETY: h and n are wide strings (§4.6). The needle is measured; the haystack
-    // is read by the fused unit scan (`strz::find_wcs`, STRSTR-VEC).
-    ret::found(h, unsafe { strz::wcsz(n) }.and_then(|y| unsafe { strz::find_wcs(h, y) }))
+    // UNSAFE(slice) SAFETY: h and n are wide strings (§4.6). The needle is measured through the
+    // cursor's head; the haystack is read by the fused unit scan (`strz::find_wcs`, STRSTR-VEC).
+    ret::found(h, unsafe { strz::wide_text(n) }.map(|t| t.whole()).and_then(|y| unsafe { strz::find_wcs(h, y) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcswcs(h: *const wchar_t, n: *const wchar_t) -> *mut wchar_t {
-    // UNSAFE(slice) SAFETY: h and n are wide strings (§4.6). The needle is measured; the haystack
-    // is read by the fused unit scan (`strz::find_wcs`, STRSTR-VEC).
-    ret::found(h, unsafe { strz::wcsz(n) }.and_then(|y| unsafe { strz::find_wcs(h, y) }))
+    // UNSAFE(slice) SAFETY: h and n are wide strings (§4.6). The needle is measured through the
+    // cursor's head; the haystack is read by the fused unit scan (`strz::find_wcs`, STRSTR-VEC).
+    ret::found(h, unsafe { strz::wide_text(n) }.map(|t| t.whole()).and_then(|y| unsafe { strz::find_wcs(h, y) }))
 }}
 
 export! { "GLIBC_2.2.5";

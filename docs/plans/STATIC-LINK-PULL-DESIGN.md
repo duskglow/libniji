@@ -61,20 +61,43 @@ worth a lever there. The coreutils programs keep 2.2-2.7 MB, and most of it is a
 
 | kept under gc in `printf` | bytes | area |
 |---|---:|---|
-| `niji::iconv::cjk_tables::{CODES, CELLS, PAGES}` | 550 820 | iconv CJK codecs |
+| `niji::iconv::cjk_tables::{CODES, CELLS, PAGES}` | 550 596 | iconv CJK codecs |
 | `niji::iconv::jis_tables::*` (six tables) | 88 956 | iconv JIS codecs |
 | `niji::unicode::tables::{DECOMP, STAGE2, POOL}`, `class_words::LEAVES` | 295 400 | Unicode properties and decomposition |
 | `niji::locale::collate::ASCII_POOL` (`.data`) | 84 352 | collation |
 | `niji::iconv::aliases::TEXT` | 13 237 | iconv names |
+| index tables of the same modules: `cjk_tables::{ROWS, SETS, GB18030_RANGES, SKIP_ROW, SKIP1, FOUR, FOUR_ENC}` 7 937, `unicode::tables::{STAGE1, CCC, RECORDS}` 16 672, `class_words::{C_STAGE1, C_UTF8_STAGE1}` 8 704, `aliases::ROWS` 3 924 | 37 237 | the same areas |
+| **all kept tables of these modules** (28 symbols) | **1 069 778** | |
 | code: `boundary/src/printf.rs` + `core/src/printf.rs` + `core/src/printf/` | 396 131 | the printf engine |
 
-(`sort` and `cut` keep the same tables.) Every coreutils program calls `setlocale`, `bindtextdomain` and
-`gettext`; the gettext engine (`crates/legacy/src/intl.rs`) converts catalog text through the iconv converter,
-and `Conv::convert` dispatches by codec to every built-in codec (the shape D-6.21 already cut for wide streams), so
-any program that can print a translated message keeps all CJK and JIS tables, about 640 KB. The Unicode tables'
-root is not yet confirmed: the `--why-live` run (rust-lld, `handoff/STATIC-LINK-PULL.md`) did not get a build
-slot within this run; the tables brief starts with it. The printf engine's 396 KB of code is code volume of one
-family (section 2), kept because the program uses it.
+The table sizes are `nm -S` of the `--gc-sections` link, counted once per address: the split archive also names
+each table `__niji_split.<mangled name>` at the same address, so a sum over names counts the split tables twice.
+The first five rows sum to 1 032 541 bytes. The 28 table symbols add up to 1 069 778 bytes. The printf engine's
+396 KB of code is code volume of one family (section 2), kept because the program uses it.
+
+The roots come from rust-lld `--gc-sections --why-live` on the kit's own link lines, linked against the split
+archive (L1) release products. Every kit program measured except `make` and `gzip` keeps the same 28 tables
+(1 069 778 bytes): `sort`, `wc`, `md5sum`, `cut`, `tr`, `uniq`, `seq`, `printf`, `ls`, `du`, `sed`, `bash`,
+`grep`, `diff` and `tar`. `make` keeps 985 298 bytes: the same set without the three `class_words` tables,
+because it has no `iswprint` root. `gzip` keeps 168 832 bytes: `collate::ASCII_POOL` and the three
+`class_words` tables, and none of the codec or `unicode::tables` tables, because it reaches no `fopen`, gettext
+or `iconv_open`. `gawk` is not counted, because its rust-lld link with `libm.a` fails. The iconv CJK and JIS
+tables (about 640 KB) are reached through `Conv::convert`, which dispatches over every built-in codec. Three
+places reach it, and each takes the charset **name at run time**:
+
+* `fopen` itself: its `,ccs=CHARSET` arm resolves the name and stores `Conv::convert` as the stream's codec value
+  (D-6.21). That arm is inside `fopen`, so every program that calls `fopen` keeps every codec. lld's
+  `--why-live` prints one chain per symbol: `setmntent` -> `fopen` in `sort` and `du`, `fopen` in `wc`, and
+  gettext (`dcgettext`/`dcngettext`) in the other twelve programs.
+* gettext (`intl::converted`): the catalog's header charset and the bound codeset (`bind_textdomain_codeset`)
+  are resolved by name over every built-in codec, so a BIG5 or GBK catalog converts. gettext is not a user that
+  only converts between the locale's charset and UTF-8.
+* `iconv_open`, called by the program: gnulib `unicodeio` (linked into `libcoreutils.a`; live in `printf`), bash's
+  `lib/sh/unicode.o` and tar's `utf8.o`.
+
+The Unicode tables have legitimate roots: `class_words::LEAVES` via `iswprint` (gnulib `quotearg`, every kit
+program but `make`), `unicode::tables::STAGE2` and `POOL` via the C.UTF-8 classes (`sscanf` -> `wclasses`), and `DECOMP`
+via `Conv::convert` -> `derived_translit` (gettext converts with transliteration).
 
 ### 1.5 Chain 4: `.bss`
 
@@ -123,7 +146,7 @@ The splitter (in xtask, on the relocatable object; it needs no third-party crate
 2. References across members: every relocation against a section symbol or a local symbol whose target lands in
    another member is rewritten against a new hidden global `__niji_s<n>` defined at that offset (unique per
    section, so no clash); globals stay as they are (the existing weakening, renaming and `NIJI_LINK_EDGE_*`
-   steps of `so.rs` then run per member, unchanged).
+   steps of `cargo xtask so` then run per member, unchanged).
 3. `.eh_frame`: each FDE moves to the member of the function it covers, with a copy of its CIE; the
    `.eh_frame_hdr` the link editor builds is unchanged in shape. `.note.gnu.property` (SHSTK, D-X.164) and
    `.note.GNU-stack` go to every member.
@@ -143,6 +166,34 @@ the start-up sections of the single member sit together in its order; after the 
 pulled members in archive order, so the splitter must write members in the object's own section order (archive
 order = today's layout order). Start-up faults of the kit are the bar (developer-flow §9).
 
+**Correction (measured on the implementation, D-X.242).** The premise "the link editor places pulled members in
+archive order" is false for GNU ld: it places them in the order it resolves their symbols. Sections whose relative
+order the start-up layout needs (the relro cluster, `.data1`, `.rodata1`) were therefore kept as one member each,
+which breaks "one member is one section" and with it "member pulling equals section reachability". Measured with
+release products (18 kit programs, static, `--version`): text 20 to 60 % below the base's default link (sort
+5 471 561 -> 3 318 170), but 1.16 to 2.11 times the base's `--gc-sections` link (sort 2 685 846; gawk 8 729 378 vs
+4 141 049), not "about equal". The GNU ld map of an empty `main` (fast-profile products; text 748 934 default vs 311 738 with
+`--gc-sections` on the same split `libc.a`) names two pull chains:
+- **Start-up cluster members.** The `.rodata1` member (about 130 sections) is taken for one constant and takes
+  the closure of every section in it (printf's renderers, getopt, the locale loader); the relro cluster does the
+  same. Of the empty `main`'s 541 K of split-member text, 253 K comes first through `.rodata1` and 46 K through
+  the relro cluster (55 %); for a printf hello, 252 K of its 2.06 M text.
+- **Whole C members.** The C layer's objects (`csys_*.o`) are not split: one reference takes the whole object and
+  everything it references (`__printf_chk` takes `csys_9.o` and through it 31 more members).
+
+A third effect shows in start-up faults: the large-bss objects (`.lbss`) a program's start-up touches (the locale
+slots and names, the message-catalog state, the secure-mode flag) are in separate members, placed in resolution
+order, and no start-up cluster holds them. `--version` page-fault addresses of the static kit (release, the base's
+default link against the split one): `.text` faults fall by 1 or 2, but those objects spread from 2 or 3 pages
+over 4 to 6, each a read and a write fault (printf 57 -> 59 faults, `.lbss` +5; du +4; gzip and ls +3). The same
+cluster placement (by name, without one member) is the fix.
+
+Next step (a story of its own): split the C members with the same splitter, and keep the clusters' order without
+merging them into one member; give the start-up `.lbss` objects a cluster of their own. A second consequence of member-granular pulling: a program's **weak** reference to a
+libc name resolves only when a strong reference takes that member (as in the reference's static link). The names
+that a compiler runtime or a `pthread_cleanup_push` frame references weakly, and that the reference's static link
+resolves, are taken by every static link through the link edge `NIJI_LINK_EDGE_WEAK_NAMES` (D-22.16, D-X.242).
+
 Alternatives not taken: no LTO and many codegen units (members per unit, but a unit's closure is large and the
 cross-crate inlining every hot path is tuned on is lost: instruction counts would move); `--gc-sections` in the
 compiler driver's specs (only for compilers libniji's packaging configures, and it changes what is kept of the
@@ -161,14 +212,25 @@ the debug archive is used.
 
 A table of codecs, or a `match` that names every codec, keeps all of them as soon as one is reachable. The rule
 (pillar 5, "pay for what you use"): a family of kernels is reached through a value the caller chose, never through
-a by-name dispatch over the whole family. For iconv: gettext's conversion (and every other internal user that only
-ever converts between the locale's charset and UTF-8) calls the locale codec (`text::encode`/`decode`, as D-6.21
-does for streams), and only `iconv_open`/`iconv` and `fopen`'s `,ccs=` reach the full dispatch. Effect (projected
-from the measured kept tables, valid only with L1 or `--gc-sections`): about 640 KB less text in every static
-program that uses gettext but not `iconv_open` (all coreutils programs, except any that call `iconv_open` through
-gnulib's `unicodeio`: `printf`'s `\u` escapes may be one; the brief measures each kit program). The Unicode tables
-(about 300 KB) get the same treatment once `--why-live` names their root. Cost: small per family; risk:
-behaviour must not change (same conversions, a test per internal user). Dynamic products gain nothing (code volume).
+a by-name dispatch over the whole family. The rule only cuts a family when the caller's choice is fixed at link
+time. Measured (1.4), it is not for iconv: every root of the CJK and JIS tables (`fopen`'s `,ccs=`, gettext's
+catalog charset and bound codeset, `iconv_open`) takes the charset name at run time, so each must reach every
+codec, and the kit programs reach all three. Making gettext call the locale codec would break BIG5 and GBK
+catalogs. Without a behaviour change, L3 cuts nothing in the kit, and the Unicode tables are used (1.4). L3 is
+closed as measured.
+
+Two other ways to cut the codec tables were considered:
+
+* **Not taken:** a static-only difference (a static program gets the codecs only when it links `iconv_open`).
+  A static program must not behave differently from a dynamic one.
+* **Option, not started:** the built-in codec tables become installed data, mapped on first use as charmaps are.
+  Gain: the CJK and JIS tables (about 640 KB, 1.4; their codec code not measured) leave the text of every
+  static program that calls `fopen`, gettext or `iconv_open`, and the file of `libc.so.6`. A dynamic process
+  maps those pages only when it uses them, so the gain there is size, not faults. Cost: a trusted data file,
+  under the file trust rules (owner, root path and ownership checks, validity keyed on its inputs, cheap
+  integrity checks on what is used, bounds-checked parsing that a hostile file cannot turn into a crash or a
+  wrong mapping). Also, conversions to and from these sets then depend on the file being installed. Whether
+  static-binary size is worth that is the owner's direction.
 
 ### L4: `.bss` by first use
 
@@ -179,5 +241,6 @@ expected (untouched `.bss` is never faulted). Lowest priority: VmSize only.
 
 ### Order and what each lever needs
 
-L1 first: it is the structural fix, it is what makes L3's gains visible in ordinary links, and it is independent of
-the others. L2 is cheap and independent. L3 after L1 (its effect is measured on the split archive). L4 last.
+L1 first: it is the structural fix, it is what makes chain 3 measurable in ordinary links, and it is independent of
+the others. L2 is cheap and independent. L3 is closed: measured on the split archive, it cuts nothing without a
+behaviour change (1.4). L4 last.
