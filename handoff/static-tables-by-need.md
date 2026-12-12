@@ -7,7 +7,7 @@ content is 50cf274ed, a correction to docs/plans/STATIC-LINK-PULL-DESIGN.md (1.4
 
 The premise is false. Challenge #11439 was answered (A): close L3 as measured and hand back with no code change.
 
-Step 0 (mei job static-tables-by-need-step0, script ~/work/STATIC-TABLES-BY-NEED/step0.sh, outputs in
+Step 0 (mei job static-tables-by-need-step0b; step0 was rc 1 only for the gawk lld link below, script ~/work/STATIC-TABLES-BY-NEED/step0.sh, outputs in
 ~/work/STATIC-TABLES-BY-NEED/step0/: *.why chains, *.gc links) ran rust-lld `--gc-sections --why-live` on the kit
 recipe link lines with the split release products 2a3ea1a45 (code identical to b48f812e0 apart from the plan doc).
 
