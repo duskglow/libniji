@@ -1235,21 +1235,76 @@ impl<'a, T: Scanned> niji::text::Source for ZText<'a, T> {
             // and this loop read the rest).
             #[allow(unsafe_code)]
             let u = unsafe { read_unit(self.p, i) };
-            // A stop that holds for the terminator tests for it only where it stops.
-            if (!S::STOPS_AT_ZERO && u == T::ZERO) || stop.stop(u) {
-                if u == T::ZERO {
-                    self.known = i;
-                    self.pos = i;
-                    self.ended = true;
-                    self.head = 0;
-                    return None;
-                }
-                self.known = self.known.max(i + 1);
-                self.pos = i;
-                return Some(u);
+            if u == T::ZERO || stop.stop(u) {
+                return self.stopped(i, u);
             }
             i += 1;
         }
+        self.seek_windows(i, stop)
+    }
+
+    /// A digit run: [`ZText::seek_zero_stop`], whose stop holds for the terminator.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    fn digits(&mut self, radix: niji::num::parse::Radix, mag: &mut u64, over: &mut bool) -> (usize, Option<u32>) {
+        let start = self.pos;
+        // UNSAFE(slice) SAFETY: a `DigitRun` holds for the zero unit whatever its radix (its
+        // contract: the zero unit is no digit of any `Radix`, which is 2 to 36 by construction).
+        #[allow(unsafe_code)]
+        let next = unsafe { self.seek_zero_stop(&mut niji::text::DigitRun::new(radix, mag, over)) };
+        (self.pos - start, next.map(niji::bytes::Unit::as_code))
+    }
+}
+
+impl<'a, T: Scanned> ZText<'a, T> {
+    /// [`niji::text::Source::seek`] for a stop that holds for the terminator: in the head the
+    /// stop alone is tested per unit, the terminator only where it stops.
+    ///
+    /// # Safety
+    ///
+    /// `stop.stop(T::ZERO)` returns true, in every state `stop` reaches: the head loop reads
+    /// on while the stop does not hold, so a stop that passed the terminator would read past it.
+    // UNSAFE(slice): reading the text in the head, its terminator found by `stop`.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    #[allow(unsafe_code)]
+    unsafe fn seek_zero_stop<S: niji::text::Stop<T>>(&mut self, stop: &mut S) -> Option<T> {
+        let mut i = self.pos;
+        while i < self.head {
+            // UNSAFE(slice) SAFETY: units `0..i` were read as not the terminator (`pos <= known`,
+            // and this loop read the rest: `stop` held for none of them, and it holds for the
+            // terminator by this function's contract).
+            #[allow(unsafe_code)]
+            let u = unsafe { read_unit(self.p, i) };
+            if stop.stop(u) {
+                return self.stopped(i, u);
+            }
+            debug_assert!(u != T::ZERO, "a zero-stop seek passed the terminator");
+            i += 1;
+        }
+        self.seek_windows(i, stop)
+    }
+
+    /// The head search stopped at unit `i`, read as `u`.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    fn stopped(&mut self, i: usize, u: T) -> Option<T> {
+        if u == T::ZERO {
+            self.known = i;
+            self.pos = i;
+            self.ended = true;
+            self.head = 0;
+            return None;
+        }
+        self.known = self.known.max(i + 1);
+        self.pos = i;
+        Some(u)
+    }
+
+    /// The search past the head from unit `i` (the head read up to it): the scanner's windows.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    fn seek_windows<S: niji::text::Stop<T>>(&mut self, i: usize, stop: &mut S) -> Option<T> {
         self.known = self.known.max(i);
         self.pos = i;
         loop {

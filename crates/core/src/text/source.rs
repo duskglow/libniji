@@ -18,7 +18,7 @@
 use core::cmp::Ordering;
 
 use crate::bytes::Unit;
-use crate::num::parse::{accumulate, digit_of};
+use crate::num::parse::{accumulate, digit_of, Radix};
 
 /// Text read forward: the one cursor of the parsing and searching engines.
 pub trait Source {
@@ -96,37 +96,46 @@ pub trait Source {
         }
     }
 
-    /// Take the digits of `base` that come next into the magnitude `mag` (saturated at
+    /// Take the digits of `radix` that come next into the magnitude `mag` (saturated at
     /// `u64::MAX`, `over` set when it did not fit); how many were taken, and the unit after
     /// them as [`Source::peek`] reports it (so the caller need not peek again). Stops on the
     /// first unit that is not such a digit (the end never is one).
     #[inline(always)]
-    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> (usize, Option<u32>) {
+    fn digits(&mut self, radix: Radix, mag: &mut u64, over: &mut bool) -> (usize, Option<u32>) {
         let start = self.taken();
-        let next = self.seek(&mut DigitRun { base, mag, over });
+        let next = self.seek(&mut DigitRun::new(radix, mag, over));
         (self.taken().saturating_sub(start), next.map(Unit::as_code))
     }
 }
 
-/// [`Source::digits`]'s stop: takes each digit of `base` into the magnitude and holds for any
-/// other unit, the zero unit too.
-struct DigitRun<'m> {
-    base: u32,
+/// [`Source::digits`]'s stop: takes each digit of its radix into the magnitude and holds for
+/// any other unit. It holds for the zero unit whatever the radix (the zero unit is no digit of
+/// any [`Radix`]): a source reading C text in place may rely on that to test for the terminator
+/// only where the run stops.
+pub struct DigitRun<'m> {
+    radix: Radix,
     mag: &'m mut u64,
     over: &'m mut bool,
 }
 
-impl<T: Unit> Stop<T> for DigitRun<'_> {
-    const STOPS_AT_ZERO: bool = true;
+impl<'m> DigitRun<'m> {
+    /// A run of `radix` digits into `mag` and `over` (see [`Source::digits`]).
+    #[inline(always)]
+    pub fn new(radix: Radix, mag: &'m mut u64, over: &'m mut bool) -> Self {
+        Self { radix, mag, over }
+    }
+}
 
+impl<T: Unit> Stop<T> for DigitRun<'_> {
     #[inline(always)]
     fn stop(&mut self, u: T) -> bool {
-        let Some(d) = digit_of(Some(u.as_code()), self.base) else { return true };
+        let base = self.radix.get();
+        let Some(d) = digit_of(Some(u.as_code()), base) else { return true };
         if *self.mag < SAFE {
-            *self.mag = self.mag.wrapping_mul(u64::from(self.base)).wrapping_add(u64::from(d));
+            *self.mag = self.mag.wrapping_mul(u64::from(base)).wrapping_add(u64::from(d));
         } else if !*self.over {
             // Saturated already: the rest of the run is only taken.
-            accumulate(self.mag, self.over, self.base, d);
+            accumulate(self.mag, self.over, base, d);
         }
         false
     }
@@ -136,12 +145,8 @@ impl<T: Unit> Stop<T> for DigitRun<'_> {
 /// (36 * 2^58 < 2^64): [`Source::digits`] multiplies and adds without an overflow check there.
 const SAFE: u64 = 1 << 58;
 
-/// Where [`Source::seek`] stops:a predicate on units (any `FnMut(T) -> bool`), or [`Is`].
+/// Where [`Source::seek`] stops: a predicate on units (any `FnMut(T) -> bool`), or [`Is`].
 pub trait Stop<T> {
-    /// [`Stop::stop`] holds for the zero unit: a source reading C text in place may then show it
-    /// the terminator too and test for the terminator only where the search stops, not per unit.
-    const STOPS_AT_ZERO: bool = false;
-
     /// Whether the search stops at `u` (called once per unit, in order).
     fn stop(&mut self, u: T) -> bool;
 
@@ -684,6 +689,7 @@ mod tests {
         // the unchecked multiply-add below `SAFE`: u64::MAX in each base fits, and the same text
         // with a larger last digit overflows, so the bound is right at every base's edge.
         for base in 2..=36u32 {
+            let radix = Radix::new(base).unwrap();
             let mut text = Vec::new();
             let mut v = u64::MAX;
             while v > 0 {
@@ -692,19 +698,41 @@ mod tests {
             }
             text.reverse();
             let (mut mag, mut over) = (0u64, false);
-            let (n, next) = Known::new(&text[..]).digits(base, &mut mag, &mut over);
+            let (n, next) = Known::new(&text[..]).digits(radix, &mut mag, &mut over);
             assert_eq!((n, next, mag, over), (text.len(), None, u64::MAX, false), "base {base}");
             let last = text.len() - 1;
             if text[last] != DIGITS[usize::try_from(base - 1).unwrap()] {
                 text[last] = DIGITS[usize::try_from(base - 1).unwrap()];
                 let (mut mag, mut over) = (0u64, false);
-                Known::new(&text[..]).digits(base, &mut mag, &mut over);
+                Known::new(&text[..]).digits(radix, &mut mag, &mut over);
                 assert_eq!((mag, over), (u64::MAX, true), "base {base} past the top");
             }
             text.push(b'0');
             let (mut mag, mut over) = (0u64, false);
-            Known::new(&text[..]).digits(base, &mut mag, &mut over);
+            Known::new(&text[..]).digits(radix, &mut mag, &mut over);
             assert_eq!((mag, over), (u64::MAX, true), "base {base}, one digit more");
+        }
+    }
+
+    #[test]
+    fn a_digit_run_holds_for_the_zero_unit_and_only_bases_2_to_36_make_one() {
+        // Clauses: no spec clause (the C-text cursor runs a DigitRun over the text in place and
+        // tests for the terminator only where the run stops: every DigitRun must stop at 0).
+        for base in [0, 1, 37, 64, 256, u32::MAX] {
+            assert_eq!(Radix::new(base), None, "base {base}");
+        }
+        for base in 0..=40u32 {
+            let Some(radix) = Radix::new(base) else {
+                assert!(!(2..=36).contains(&base), "base {base} refused");
+                continue;
+            };
+            assert_eq!(radix.get(), base);
+            let (mut mag, mut over) = (0u64, false);
+            let mut run = DigitRun::new(radix, &mut mag, &mut over);
+            assert!(Stop::<u8>::stop(&mut run, 0), "base {base}, byte 0");
+            assert!(Stop::<i32>::stop(&mut run, 0), "base {base}, wide 0");
+            let (mut mag, mut over) = (0u64, false);
+            assert_eq!(Known::new(&b"1\x001"[..]).digits(radix, &mut mag, &mut over), (1, Some(0)), "base {base}");
         }
     }
 

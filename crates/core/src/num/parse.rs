@@ -109,6 +109,27 @@ pub(crate) fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
     (d < base).then_some(d)
 }
 
+/// A base the digit table reads, 2 to 36: no other value can be built, so a unit that is no
+/// digit of any base (the zero unit among them: value 36) is never a digit of a `Radix`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Radix(u32);
+
+impl Radix {
+    /// `base` as a radix; `None` outside 2 to 36.
+    #[inline(always)]
+    #[must_use]
+    pub const fn new(base: u32) -> Option<Self> {
+        if base >= 2 && base <= 36 { Some(Self(base)) } else { None }
+    }
+
+    /// The base, 2 to 36.
+    #[inline(always)]
+    #[must_use]
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+}
+
 /// Each byte's value as a digit (`0`-`9`, then `a`-`z` and `A`-`Z` as 10 to 35); 36 for a byte
 /// that is no digit of any base.
 #[allow(clippy::indexing_slicing)] // evaluated at compile time: an index out of range fails the build
@@ -134,7 +155,8 @@ const DIGIT_VALUE: [u8; 256] = {
 /// continues the number, so the cursor stops on the first unit that does not (scanf's one unit
 /// of pushback, spec §12.7; `strtol`'s end, spec §8.1, with [`IntText::bare_prefix`]).
 /// `group`, when not empty, is a separator accepted after a digit (scanf's `'` flag): `None`
-/// when one was begun and the input does not complete it (its units read so far are taken).
+/// when one was begun and the input does not complete it (its units read so far are taken), or
+/// for a base that is neither 0 nor 2 to 36 (callers refuse those first).
 /// A field width is the cursor's to apply.
 #[inline(always)]
 pub(crate) fn read_integer<C: Source + ?Sized>(c: &mut C, base: u32, bin: bool, group: &[u32]) -> Option<IntText> {
@@ -169,11 +191,12 @@ pub(crate) fn read_integer<C: Source + ?Sized>(c: &mut C, base: u32, bin: bool, 
     } else if base == 0 {
         base = 10;
     }
+    let radix = Radix::new(base)?;
     let (mut mag, mut over) = (0u64, false);
     let before = digits;
     loop {
         if digit_of(u, base).is_some() {
-            let (n, next) = c.digits(base, &mut mag, &mut over);
+            let (n, next) = c.digits(radix, &mut mag, &mut over);
             digits += n;
             u = next;
         }
