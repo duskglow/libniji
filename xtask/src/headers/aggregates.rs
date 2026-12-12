@@ -37,7 +37,8 @@ struct Level {
 impl Level {
     /// A level whose members start at `base` (table offsets are from the start of the outermost aggregate).
     fn new(base: u64) -> Self {
-        Level { lines: Vec::new(), end: Some(base), offs: BTreeSet::new(), count: 0, bits: false, wide: false, align: Some(1) }
+        let (offs, align) = (BTreeSet::new(), Some(1));
+        Level { lines: Vec::new(), end: Some(base), offs, count: 0, bits: false, wide: false, align }
     }
 
     /// One member at `off`, of `size` bytes and alignment `align` (None: unknown).

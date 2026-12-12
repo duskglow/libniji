@@ -345,6 +345,17 @@ pub(super) fn derive_layouts(layouts: &mut BTreeMap<String, Rows>, typedefs: &BT
     layouts.extend(found);
 }
 
+/// macro-spellings.tsv: each name's text, and the `kernel_defined` condition of the names that have one.
+type Spellings = (BTreeMap<String, String>, BTreeMap<String, String>);
+fn spelling_tables(root: &Path) -> Result<Spellings, String> {
+    let rows = tsv(root, MACRO_SPELLINGS)?;
+    let text = rows.iter().map(|r| (r["name"].clone(), r["spelling"].clone())).collect();
+    let kernel = rows.iter()
+        .filter_map(|r| r.get("kernel_defined").filter(|c| !c.is_empty() && *c != "-").map(|c| (r["name"].clone(), c.clone())))
+        .collect();
+    Ok((text, kernel))
+}
+
 pub(super) fn load(root: &Path) -> Result<Tables, String> {
     let lv = levels(root)?;
     let vis = tsv(root, "spec/abi/visibility.tsv")?;
@@ -418,11 +429,7 @@ pub(super) fn load(root: &Path) -> Result<Tables, String> {
     let macro_aliases = tsv(root, "spec/abi/macro-aliases.tsv")?.into_iter().map(|r| ((r["header"].clone(), r["name"].clone()), r["alias"].clone())).collect();
     let header_values = tsv(root, MACRO_VALUES)?.into_iter().map(|r| ((r["header"].clone(), r["name"].clone()), (r["type"].clone(), r["value"].clone()))).collect();
     let macro_groups = tsv(root, MACRO_GROUPS)?.into_iter().map(|r| (r["key"].clone(), r["members"].split(',').map(String::from).collect())).collect();
-    let spelling_rows = tsv(root, MACRO_SPELLINGS)?;
-    let spellings = spelling_rows.iter().map(|r| (r["name"].clone(), r["spelling"].clone())).collect();
-    let spelling_kernel = spelling_rows.iter()
-        .filter_map(|r| r.get("kernel_defined").filter(|c| !c.is_empty() && *c != "-").map(|c| (r["name"].clone(), c.clone())))
-        .collect();
+    let (spellings, spelling_kernel) = spelling_tables(root)?;
     let casts = tsv(root, MACRO_CASTS)?.into_iter().map(|r| r["name"].clone()).collect();
     let mut nested_tags = BTreeMap::new();
     for r in tsv(root, NESTED_TAGS)? {
