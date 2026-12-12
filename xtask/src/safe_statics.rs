@@ -222,7 +222,7 @@ fn sources(root: &Path, ds: &[Decl]) -> Result<Vec<PathBuf>, String> {
 }
 
 /// `cargo xtask static`'s reader: the sources that define the declared symbols, compiled as the products compile
-/// them for the exported build, and the build tag object.
+/// them for the exported build, the build tag object and the installation prefix's record.
 pub fn static_check(root: &Path) -> Result<(), String> {
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let ds = decls(root)?;
@@ -240,6 +240,7 @@ pub fn static_check(root: &Path) -> Result<(), String> {
             objs.push(obj);
         }
         objs.push(crate::so::tag_object(&cc, &dir, "tag", ".rodata", "safe-statics")?);
+        objs.push(crate::so::prefix_object(&cc, &dir, niji_ld::search::DEFAULT_PREFIX)?);
         check_files(root, &objs)
     })();
     let _ = fs::remove_dir_all(&dir);

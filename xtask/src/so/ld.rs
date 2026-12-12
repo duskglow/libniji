@@ -66,7 +66,8 @@ pub(super) fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) ->
     let release = root.join("target/niji");
     run_timed("cargo-ld", &mut LD_BUILD.command(root, &product, profile, None))?;
     check_tag_covers(root, &LD_BUILD, &product, profile)?;
-    let ld = LdLink::prepare(root, cc, &product, &LD_BUILD.raw_archive(&product, profile), &build_tag(root), &ldso_prefix())?;
+    let raw = LD_BUILD.raw_archive(&product, profile);
+    let ld = LdLink::prepare(root, cc, &product, &raw, &build_tag(root), &ldso_prefix())?;
     let (entry, archive) = (ld.entry.clone(), ld.archive.clone());
     let link = |entry: &Path, archive: &Path, out: &Path| ld.link(cc, entry, archive, out);
     let out = release.join(name);
@@ -115,7 +116,14 @@ pub(super) struct LdLink {
 }
 
 impl LdLink {
-    pub(super) fn prepare(root: &Path, cc: &str, dir: &Path, raw: &Path, tag: &str, prefix: &str) -> Result<LdLink, String> {
+    pub(super) fn prepare(
+        root: &Path,
+        cc: &str,
+        dir: &Path,
+        raw: &Path,
+        tag: &str,
+        prefix: &str,
+    ) -> Result<LdLink, String> {
         use niji_ld::arch::Arch as _;
         check_ld_units(raw)?;
         // LAYOUT-LDSO-WINDOW: the large zero-filled tables after the small state words (a copy: cargo owns `raw`).
@@ -495,7 +503,8 @@ pub(crate) fn prefix_object(cc: &str, dir: &Path, prefix: &str) -> Result<std::p
     let name = String::from_utf8_lossy(niji_ld::search::PREFIX_SYMBOL);
     let bytes: Vec<String> = record.iter().map(u8::to_string).collect();
     let src = format!(
-        "\t.section .rodata,\"a\",@progbits\n\t.globl {name}\n\t.type {name},@object\n\t.size {name},{}\n{name}:\n\t.byte {}\n\t.section .note.GNU-stack,\"\",@progbits\n",
+        "\t.section .rodata,\"a\",@progbits\n\t.globl {name}\n\t.type {name},@object\n\t.size {name},{}\n\
+         {name}:\n\t.byte {}\n\t.section .note.GNU-stack,\"\",@progbits\n",
         record.len(),
         bytes.join(",")
     );
@@ -508,7 +517,11 @@ pub(crate) fn prefix_object(cc: &str, dir: &Path, prefix: &str) -> Result<std::p
 /// D-27.121: `prefix`'s record, or why the interpreter cannot be linked with it.
 pub(super) fn prefix_record(prefix: &str) -> Result<[u8; niji_ld::search::PREFIX_RECORD], String> {
     niji_ld::search::prefix_record(prefix).ok_or_else(|| {
-        format!("so: the installation prefix {prefix:?} must be absolute, hold no NUL and fit the interpreter's {}-byte record", niji_ld::search::PREFIX_RECORD)
+        format!(
+            "so: the installation prefix {prefix:?} must be absolute, hold no NUL \
+             and fit the interpreter's {}-byte record",
+            niji_ld::search::PREFIX_RECORD
+        )
     })
 }
 
@@ -520,7 +533,11 @@ pub(super) fn check_interp_prefix(path: &Path, prefix: &str) -> Result<(), Strin
     if bytes.windows(record.len()).any(|w| w == record) {
         return Ok(());
     }
-    Err(format!("so: {} does not carry the record of its installation prefix {prefix} (D-27.121): the link took another prefix object, or none", path.display()))
+    Err(format!(
+        "so: {} does not carry the record of its installation prefix {prefix} (D-27.121): \
+         the link took another prefix object, or none",
+        path.display()
+    ))
 }
 
 /// LDSO-TRACE-PREFIX: the installation prefix the interpreter of this build is linked with ([`prefix_object`]):

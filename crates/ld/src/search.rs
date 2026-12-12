@@ -88,7 +88,8 @@ impl<'a> Prefix<'a> {
         let preload = rest.get(..n.checked_add(RECORD_FIXED - 2)?)?;
         let (dir, tail) = preload.split_at_checked(n)?;
         let (slash, file) = tail.split_first()?;
-        (*slash == b'/' && file.split_last().is_some_and(|(nul, f)| *nul == 0 && f == PRELOAD_FILE) && !dir.contains(&0)).then_some(Prefix { dir, preload })
+        let named = file.split_last().is_some_and(|(nul, f)| *nul == 0 && f == PRELOAD_FILE);
+        (*slash == b'/' && named && !dir.contains(&0)).then_some(Prefix { dir, preload })
     }
 
     /// Whether the prefix is `/`: the system's default directories are then the default and the
@@ -128,7 +129,8 @@ impl<'a> Prefix<'a> {
             d => d,
         };
         let mut own = PathBuf::default();
-        (self.own_lib(b"", &mut own) && own.as_bytes() == dir) || (self.is_root() && A::SYSTEM_DIRS.iter().any(|t| t.as_bytes() == dir))
+        (self.own_lib(b"", &mut own) && own.as_bytes() == dir)
+            || (self.is_root() && A::SYSTEM_DIRS.iter().any(|t| t.as_bytes() == dir))
     }
 
     /// Each trusted directory (threat model rule 5, the same set as [`Prefix::trusted`]), in the
