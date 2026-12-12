@@ -554,20 +554,22 @@ fn harness_runs_that_read_from_storage_do_not_count() {
     assert_eq!(layout_count(&[(53, 0)]), None);
 }
 
-/// `minflt <n> majflt <m>`, the last line of a `page_faults.c` mode: its minor faults and the major faults
-/// of the process (and of the children it measured).
+/// The last two lines of `page_faults relay <mode>`: `minflt <n>` (the mode's count) and `majflt <m>` (the
+/// major faults of the relayed run).
 fn fault_line(err: &str) -> Option<(u64, u64)> {
-    let (minor, major) = err.trim().strip_prefix("minflt ")?.split_once(" majflt ")?;
-    Some((minor.parse().ok()?, major.parse().ok()?))
+    let mut lines = err.trim_end().lines().rev();
+    let major = lines.next()?.strip_prefix("majflt ")?.parse().ok()?;
+    let minor = lines.next()?.strip_prefix("minflt ")?.parse().ok()?;
+    Some((minor, major))
 }
 
 #[test]
 fn harness_fault_line_reads_both_counts_and_nothing_else() {
     // no spec clause (this file's harness). The count and the major faults are read from the
-    // probe's line; a line without the major faults, or a failed mode's -1, is not a count.
-    assert_eq!(fault_line("minflt 53 majflt 0\n"), Some((53, 0)));
-    assert_eq!(fault_line("minflt 52 majflt 3"), Some((52, 3)));
-    for bad in ["minflt 53", "minflt -1 majflt 0", "minflt 53 majflt", "majflt 0 minflt 53", ""] {
+    // relay's last two lines; a run without the major faults, or a failed mode's -1, is not a count.
+    assert_eq!(fault_line("minflt 53\nmajflt 0\n"), Some((53, 0)));
+    assert_eq!(fault_line("note\nminflt 52\nmajflt 3"), Some((52, 3)));
+    for bad in ["minflt 53\n", "minflt -1\nmajflt 0\n", "minflt 53\nmajflt\n", "majflt 0\nminflt 53\n", "minflt 53 majflt 0\n", ""] {
         assert_eq!(fault_line(bad), None, "{bad:?}");
     }
 }
@@ -791,7 +793,7 @@ fn init_probe_reports_the_major_faults_of_objects_read_from_storage() {
         assert!(st.success(), "dd iflag=nocache of {} failed", f.display());
     }
     no_randomisation();
-    let o = Command::new(&exe).arg0("page_faults").arg("true").env_clear().env("LANG", "en_US.UTF-8").env("LD_LIBRARY_PATH", &lib).current_dir("/").stdin(Stdio::null()).output().expect("the probe cannot be run");
+    let o = Command::new(&exe).arg0("page_faults").args(["relay", "true"]).env_clear().env("LANG", "en_US.UTF-8").env("LD_LIBRARY_PATH", &lib).current_dir("/").stdin(Stdio::null()).output().expect("the probe cannot be run");
     let _ = std::fs::remove_dir_all(&lib);
     let err = String::from_utf8_lossy(&o.stderr);
     let (minor, major) = fault_line(&err).unwrap_or_else(|| panic!("unexpected output {err:?}"));
