@@ -702,3 +702,12 @@ text = '^plants: 6 plants: 6 CAUGHT, (0 CAUGHT \(timeout\), )?0 SURVIVED, 0 EQUI
 serial = '^2026-12-12\.2$'
 reason = "the summary line's format only: xtask plants now also counts 'CAUGHT (timeout)' (PLANTS-TIMEOUT-PRESSURE-2, d0f48d3d8) and 'WARN-SKIP' (PLANTS-SKIP-NOT-CAUGHT, 32b260ca3). The same 6 plants, all 6 caught, none by timeout or skip"
 ref = "RELEASE-SNAPSHOT-1212B"
+
+[[allow]]
+id = "A-79"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +((glibc|p<n>) +)?(pie[03]|time|res0) +((glibc|p<n>) +user\[)?instr_median +(N|100857|100858|100862|102996|102999|114569|114571|114793|122521|122745|136093|136095|173747|173966|174953|175150) +instr_min +(100857|100858|102996|114569|114601|114793|114837|122520|122552|122745|122789|136093|173747|173966|174951|174998|175150|175209) +instr_max +N +faults_median +(44|47|48|50|59|60|64) '
+serial = '^2026-12-12\.2$'
+reason = "libniji dynamic start-up on Zen 1, about 0.2 percent fewer user instructions on every row: the libraries, not the kit. The same run measured 2026-12-11.1's products (p234), which gave their own 2026-12-11.1 values exactly (startup min pie0 114837, pie3 175209, time 122789; faults 44/59/48), and 2026-12-12.2's: startup min pie0 114837 -> 114601 (-236), pie3 175209 -> 174998 (-211), time 122789 -> 122552 (-237); user faults pie0 44 unchanged, pie3 59 -> 60, time 48 -> 47; kstart median pie0 114793 -> 114571, pie3 175150 -> 174953, time 122745 -> 122521; rstart res0 173966 -> 173747 (-219). System calls (29/59/29, res0 41) and kernel-side faults unchanged. Reference rows: median +1 to +5 with the minimum within 1, spread (A-16/A-19). Start-up-reachable changes between the heads: LDSO-NO-TAIL-ZERO, BSS-BY-FIRST-USE-2, LAYOUT-DYN-TRACE-4, LIBC-SO-STATICS-DIRECT-2, HEAP-LARGE-MODE-3, THREAD-MODE-UNIFY-7; not measured per story here"
+ref = "RELEASE-SNAPSHOT-1212B"
