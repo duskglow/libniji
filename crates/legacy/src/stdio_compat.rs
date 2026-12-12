@@ -286,19 +286,17 @@ pub struct GrowStream {
     pub buf: usize,
     /// Its capacity in bytes, room for the terminator included.
     pub cap: usize,
-    /// The end of the data, in bytes (a seek back moves it back).
+    /// The end of the data, in bytes: where reads stop and what `SEEK_END` counts from. Writes
+    /// extend it; a seek or a nonzero `ftell` from a nonzero position moves it to that position,
+    /// one from position 0 keeps it (D-12.14). Never past `filled`.
     pub len: usize,
-    /// The bytes ever written (the terminator follows them); what lies between `len` and
-    /// this stays in the buffer, as in the reference library.
+    /// The bytes ever written or reached by a seek (zeros fill a gap; the terminator follows
+    /// them); what lies between `len` and this stays in the buffer, as in the reference library.
     pub filled: usize,
-    /// The position, in bytes: where writes go (reads do not move it).
+    /// The position, in bytes: where writes go (reads do not move it). Never past `filled`.
     pub pos: usize,
     /// The read cursor, in bytes: set by a seek, moved by reads.
     pub rd: usize,
-    /// Where reads stop, or the end of the data if that is further (D-12.14): set to the end of
-    /// the data by a seek from a nonzero position and by a nonzero `ftell` ([`grow_tell`]); a
-    /// seek from position 0 keeps it.
-    pub rend: usize,
     /// Units of 4 bytes (`open_wmemstream`).
     pub wide: bool,
 }
@@ -613,7 +611,7 @@ impl<E: Env> Backing for Live<'_, E> {
                 Ok(n)
             }
             Kind::Grow(g) => {
-                let n = g.rend.max(g.len).min(g.filled).saturating_sub(g.rd).min(buf.len());
+                let n = g.len.min(g.filled).saturating_sub(g.rd).min(buf.len());
                 let src = self.env.bytes(g.buf, g.cap);
                 if let (Some(d), Some(s)) = (buf.get_mut(..n), src.get(g.rd..g.rd + n)) {
                     niji::mem::copy(d, s);
@@ -690,22 +688,17 @@ impl<E: Env> Backing for Live<'_, E> {
                     g.rd = g.rd.checked_add_signed(by).ok_or(Errno::EINVAL)?;
                     return u64::try_from(g.rd).map_err(|_| Errno::EOVERFLOW);
                 }
-                let base = if whence == Whence::End { g.len / unit } else { 0 };
+                // From a nonzero position the data ends there; from position 0 it keeps its end.
+                let end = if g.pos > 0 { g.pos } else { g.len };
+                let base = if whence == Whence::End { end / unit } else { 0 };
                 let to = i64::try_from(base).ok().and_then(|b| b.checked_add(offset)).ok_or(Errno::EINVAL)?;
                 let to = usize::try_from(to).map_err(|_| Errno::EINVAL)?;
-                // Reads restart at the target; from a nonzero position they run to the end of
-                // the data before the seek, from position 0 to where they ran before.
-                if g.pos > 0 {
-                    g.rend = g.len;
-                }
-                g.pos = to.checked_mul(unit).ok_or(Errno::EINVAL)?;
-                g.rd = g.pos;
-                // A seek back ends the data there, as the reference library's memory streams
-                // do: what follows is not published, and `SEEK_END` counts from there (the
-                // bytes stay in the buffer).
-                if g.pos < g.len {
-                    g.len = g.pos;
-                }
+                let at = to.checked_mul(unit).ok_or(Errno::EINVAL)?;
+                // A target past the data is reached now (zeros), or the seek fails, nothing moved.
+                grow_fill(self.env, g, at)?;
+                g.len = end;
+                g.pos = at;
+                g.rd = at;
                 u64::try_from(to).map_err(|_| Errno::EOVERFLOW)
             }
             Kind::Cookie(c) => {
@@ -797,11 +790,9 @@ pub fn mem_backing<E: Env>(env: &E, addr: usize, size: usize, m: &Mode, owned: b
     MemStream { addr, size, len, pos, owned, old, append: m.append, nul: old || m.first != b'r' }
 }
 
-/// A write to a growing buffer: grows it (zero-filling a gap after a seek past the end), and
-/// keeps a terminator after the data.
-fn grow_write<E: Env>(env: &E, g: &mut GrowStream, data: &[u8]) -> KResult<usize> {
+/// Room in a growing buffer for `end` bytes and the terminator after them (and after `filled`).
+fn grow_reserve<E: Env>(env: &E, g: &mut GrowStream, end: usize) -> KResult<()> {
     let unit = if g.wide { 4 } else { 1 };
-    let end = g.pos.checked_add(data.len()).ok_or(Errno::ENOMEM)?;
     let need = end.max(g.filled).checked_add(unit).ok_or(Errno::ENOMEM)?;
     if need > g.cap {
         let cap = need.max(g.cap.saturating_mul(2)).max(64);
@@ -812,11 +803,31 @@ fn grow_write<E: Env>(env: &E, g: &mut GrowStream, data: &[u8]) -> KResult<usize
         g.buf = nb;
         g.cap = cap;
     }
+    Ok(())
+}
+
+/// Extend a growing buffer's bytes to `at` with zeros and a terminator (a seek past them);
+/// nothing changes if that fails.
+fn grow_fill<E: Env>(env: &E, g: &mut GrowStream, at: usize) -> KResult<()> {
+    if at <= g.filled {
+        return Ok(());
+    }
+    grow_reserve(env, g, at)?;
+    let unit = if g.wide { 4 } else { 1 };
+    if let Some(gap) = env.bytes(g.buf, g.cap).get_mut(g.filled..at + unit) {
+        niji::mem::fill(gap, 0);
+    }
+    g.filled = at;
+    Ok(())
+}
+
+/// A write to a growing buffer: grows it and keeps a terminator after the data.
+fn grow_write<E: Env>(env: &E, g: &mut GrowStream, data: &[u8]) -> KResult<usize> {
+    let unit = if g.wide { 4 } else { 1 };
+    let end = g.pos.checked_add(data.len()).ok_or(Errno::ENOMEM)?;
+    grow_fill(env, g, g.pos)?;
+    grow_reserve(env, g, end)?;
     let buf = env.bytes(g.buf, g.cap);
-    if g.pos > g.filled
-        && let Some(gap) = buf.get_mut(g.filled..g.pos) {
-            niji::mem::fill(gap, 0);
-        }
     if let Some(d) = buf.get_mut(g.pos..end) {
         niji::mem::copy(d, data);
     }
@@ -2536,8 +2547,8 @@ pub fn tell<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<u64
 }
 
 /// [`tell`] of a growing buffer (D-12.14): the write position; while that is 0, a byte
-/// stream answers its read cursor instead. A nonzero answer also restarts reading there,
-/// up to the end of the data.
+/// stream answers its read cursor instead. A nonzero answer also ends the data there and
+/// restarts reading there, as a seek to it does.
 fn grow_tell<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<u64> {
     let (pending, unread) = run(env, file, ext, |s, _, _| (s.pending(), s.unread()))?;
     let back = ext.wide.back_bytes();
@@ -2551,7 +2562,7 @@ fn grow_tell<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<u6
         run(env, file, ext, |s, b, back| s.flush(b, back))??;
         if let Kind::Grow(g) = &mut ext.kind {
             g.rd = g.pos;
-            g.rend = g.len;
+            g.len = g.pos;
         }
     }
     u64::try_from(at.checked_sub(back).ok_or(Errno::EIO)? / unit).map_err(|_| Errno::EOVERFLOW)
@@ -3019,7 +3030,7 @@ pub struct Info {
 pub fn info(file: &[AtomicUsize], ext: &mut Ext) -> Info {
     load(file, ext);
     let s = &ext.state;
-    Info {
+    let info = Info {
         bufsize: if ext.user_buf != 0 { ext.want } else { ext.buf_len.saturating_sub(RESERVE) },
         pending: s.pending(),
         line_buffered: s.policy == Policy::Line,
@@ -3027,6 +3038,12 @@ pub fn info(file: &[AtomicUsize], ext: &mut Ext) -> Info {
         writing: (s.writable && !s.readable) || s.role == Role::Writing,
         readable: s.readable,
         writable: s.writable,
+    };
+    match ext.kind {
+        // A growing buffer answers the same in every state, as the reference library does:
+        // reading for a byte stream, neither for a wide one (D-12.14).
+        Kind::Grow(g) => Info { reading: !g.wide, writing: false, ..info },
+        _ => info,
     }
 }
 
