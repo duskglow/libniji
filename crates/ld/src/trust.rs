@@ -78,6 +78,24 @@ pub struct Identity {
     pub ctime: (i64, i64),
 }
 
+impl Identity {
+    /// A hash (FNV-1a, 64 bits; never zero) of `kind` and this version, naming it in a report's
+    /// marker and in the process's table of what it has reported.
+    pub fn key(&self, kind: Kind) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut eat = |bytes: &[u8]| {
+            for &b in bytes {
+                h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+            }
+        };
+        eat(kind.name().as_bytes());
+        for v in [self.dev, self.ino, self.size, self.mtime.0.cast_unsigned(), self.mtime.1.cast_unsigned(), self.ctime.0.cast_unsigned(), self.ctime.1.cast_unsigned()] {
+            eat(&v.to_le_bytes());
+        }
+        h.max(1)
+    }
+}
+
 /// What one `fstat` showed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Facts {

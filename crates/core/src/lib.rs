@@ -55,6 +55,7 @@ pub mod time;
 pub mod system;
 pub mod ipc;
 pub mod log;
+pub mod trust_report;
 pub mod dl;
 pub mod prof;
 pub mod config;

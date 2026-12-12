@@ -1,0 +1,148 @@
+//! The report of an ignored file (D-X.254, TRUSTED-FILES-DESIGN section 5): `niji::trust_report`
+//! against a datagram socket of the test's own and a private marker directory. Child processes are
+//! this binary run again (`NIJI_TEST_TR_CASE`). no spec clause (RFC 3164 for the record's shape).
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
+
+#[path = "support/scratch.rs"]
+mod scratch;
+
+use niji::trust_report::{Outcome, Report, Setting, report_to};
+use niji_boundary::sys::CSys;
+use niji_kernel::path::KStr;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixDatagram;
+use std::process::Command;
+
+const CASE: &str = "NIJI_TEST_TR_CASE";
+const SOCK: &str = "NIJI_TEST_TR_SOCK";
+const DIR: &str = "NIJI_TEST_TR_DIR";
+const KEY: &str = "NIJI_TEST_TR_KEY";
+
+fn run(report_key: u64, file: &[u8], how: Setting, sock: &str, dir: &str) -> Outcome {
+    let mut s = sock.as_bytes().to_vec();
+    s.push(0);
+    let r = Report { kind: b"cache", key: report_key, file, reason: b"untrusted owner", program: b"/bin/prog" };
+    report_to(&CSys, KStr::from_nul_terminated(&s).unwrap(), dir.as_bytes(), &r, how)
+}
+
+fn plain() -> Setting {
+    Setting { secure: false, debug: false }
+}
+
+/// The child's work: one report; its outcome name goes to stdout.
+fn child() -> bool {
+    let Ok(case) = std::env::var(CASE) else { return false };
+    let key: u64 = std::env::var(KEY).unwrap().parse().unwrap();
+    let how = match case.as_str() {
+        "secure" => Setting { secure: true, debug: true },
+        _ => plain(),
+    };
+    let o = run(key, b"/var/cache/ld.so.cache", how, &std::env::var(SOCK).unwrap(), &std::env::var(DIR).unwrap());
+    println!("{o:?}");
+    true
+}
+
+fn spawn(case: &str, key: u64, sock: &str, dir: &str, wrap: &[&str]) -> std::process::Output {
+    let me = std::env::current_exe().unwrap();
+    let mut c = match wrap.split_first() {
+        Some((w, rest)) => {
+            let mut c = Command::new(w);
+            c.args(rest).arg(&me);
+            c
+        }
+        None => Command::new(&me),
+    };
+    c.args(["--exact", "children", "--nocapture"]).env(CASE, case).env(SOCK, sock).env(DIR, dir).env(KEY, key.to_string());
+    c.output().unwrap()
+}
+
+fn outcome(o: &std::process::Output) -> String {
+    String::from_utf8_lossy(&o.stdout).lines().find(|l| ["Sent", "Filtered", "SeenByMarker", "SeenInProcess", "Dropped"].contains(l)).unwrap_or("none").to_owned()
+}
+
+fn drain(s: &UnixDatagram) -> Vec<String> {
+    s.set_nonblocking(true).unwrap();
+    let mut out = vec![];
+    let mut b = [0u8; 1024];
+    while let Ok(n) = s.recv(&mut b) {
+        out.push(String::from_utf8_lossy(&b[..n]).into_owned());
+    }
+    out
+}
+
+/// Not a test of its own: the child entry (it does nothing in the parent).
+#[test]
+fn children() {
+    if child() {
+        return;
+    }
+}
+
+#[test]
+fn reports_once_per_version() {
+    let dir = scratch::Scratch::sock_dir("trust-report");
+    let sock = dir.as_path().join("log");
+    let log = UnixDatagram::bind(&sock).unwrap();
+    let markers = dir.as_path().join("shm");
+    std::fs::create_dir(&markers).unwrap();
+    let (s, m) = (sock.to_str().unwrap(), markers.to_str().unwrap());
+    let key = 0x1000 + u64::from(std::process::id());
+
+    // 20 processes, one bad file: exactly one record, in the RFC 3164 shape.
+    let outs: Vec<_> = (0..20).map(|_| outcome(&spawn("plain", key, s, m, &[]))).collect();
+    assert_eq!(outs.iter().filter(|o| *o == "Sent").count(), 1, "{outs:?}");
+    assert_eq!(outs.iter().filter(|o| *o == "SeenByMarker").count(), 19, "{outs:?}");
+    let got = drain(&log);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(got[0].starts_with("<82>niji-trust["), "{got:?}");
+    assert!(got[0].ends_with("]: ignored /var/cache/ld.so.cache (untrusted owner) for /bin/prog"), "{got:?}");
+    let mark = std::fs::read_dir(&markers).unwrap().next().unwrap().unwrap();
+    assert_eq!(mark.metadata().unwrap().permissions().mode() & 0o7777, 0o600);
+    assert_eq!(mark.metadata().unwrap().len(), 0);
+
+    // A new identity: one more record.
+    assert_eq!(outcome(&spawn("plain", key + 1, s, m, &[])), "Sent");
+    assert_eq!(drain(&log).len(), 1);
+
+    // A squatted marker (a file of another mode where this one would be) does not silence.
+    let squat = format!("{m}/niji-trust-{}-cache-{:016x}", unsafe_euid(), key + 2);
+    std::fs::write(&squat, b"").unwrap();
+    std::fs::set_permissions(&squat, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(outcome(&spawn("plain", key + 2, s, m, &[])), "Sent");
+    assert_eq!(drain(&log).len(), 1);
+
+    // A secure process: reported, no marker, nothing on stderr.
+    let before = std::fs::read_dir(&markers).unwrap().count();
+    let o = spawn("secure", key + 3, s, m, &[]);
+    assert_eq!(outcome(&o), "Sent");
+    assert!(o.stderr.is_empty(), "stderr: {}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(std::fs::read_dir(&markers).unwrap().count(), before, "a secure process makes no marker");
+    assert_eq!(drain(&log).len(), 1);
+}
+
+/// The effective user ID, read from procfs.
+fn unsafe_euid() -> u32 {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata("/proc/self").unwrap().uid()
+}
+
+#[test]
+fn a_filter_that_kills_on_socket_gets_no_report() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let src = root.join("tests/oracle/kill_socket_trap.c");
+    let dir = scratch::Scratch::sock_dir("trust-report-kill");
+    let exe = dir.as_path().join("trap");
+    if !Command::new("cc").arg("-o").arg(&exe).arg(&src).status().is_ok_and(|s| s.success()) {
+        eprintln!("skipped: no C compiler for the seccomp trap");
+        return;
+    }
+    let sock = dir.as_path().join("log");
+    let log = UnixDatagram::bind(&sock).unwrap();
+    let markers = dir.as_path().join("shm");
+    std::fs::create_dir(&markers).unwrap();
+    let o = spawn("plain", 0x77 + u64::from(std::process::id()), sock.to_str().unwrap(), markers.to_str().unwrap(), &[exe.to_str().unwrap()]);
+    assert!(o.status.success(), "the child must not be killed: {:?}", o.status);
+    assert_eq!(outcome(&o), "Filtered");
+    assert!(drain(&log).is_empty());
+    assert_eq!(std::fs::read_dir(&markers).unwrap().count(), 0, "no marker when nothing was sent");
+}

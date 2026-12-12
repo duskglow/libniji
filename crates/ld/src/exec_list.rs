@@ -145,7 +145,12 @@ impl<'a, const N: usize> EnvValue<'a, N> {
 /// Whether the `LD_DEBUG` value `value` asks for [`DEBUG_CATEGORY`]: one of its words (separated
 /// by commas, colons or spaces, as ld.so(8) describes the variable) is `execstack` or `all`.
 pub fn debug_asks(value: &[u8]) -> bool {
-    value.split(|&b| b == b',' || b == b':' || b == b' ').any(|w| w == DEBUG_CATEGORY || w == b"all")
+    debug_asks_for(value, DEBUG_CATEGORY)
+}
+
+/// Whether the `LD_DEBUG` value `value` asks for `category` (or `all`).
+pub fn debug_asks_for(value: &[u8], category: &[u8]) -> bool {
+    value.split(|&b| b == b',' || b == b':' || b == b' ').any(|w| w == category || w == b"all")
 }
 
 #[cfg(test)]
@@ -225,5 +230,7 @@ mod tests {
         assert!(!debug_asks(b"libs"));
         assert!(!debug_asks(b"execstacks"));
         assert!(!debug_asks(b""));
+        assert!(debug_asks_for(b"libs,trust", b"trust"));
+        assert!(!debug_asks_for(b"execstack", b"trust"));
     }
 }
