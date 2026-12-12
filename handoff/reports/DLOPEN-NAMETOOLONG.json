@@ -1,9 +1,8 @@
 {"task": "DLOPEN-NAMETOOLONG",
- "result": "dlopen reports 'File name too long' when the kernel refused the path or every searched candidate as too long; 18-row probe recorded; gate and plants pending",
- "branch": "task/dlopen-nametoolong", "head": "23280630b",
- "jobs": [{"host": "mei", "label": "dlopen-nametoolong-gate-2"}, {"host": "mei", "label": "dlopen-nametoolong-plants-2"}],
+ "result": "WIP: too-long cause for direct paths and searches in place; check 15 (bare name past NAME_MAX via the search) still red on mei; refresh to diagnose",
+ "branch": "task/dlopen-nametoolong", "head": "ba304c89c",
+ "jobs": [{"host": "mei", "label": "dlopen-nametoolong-gate-5"}, {"host": "mei", "label": "dlopen-nametoolong-plants-5"}],
  "rulings": [{"item": "RTLD_NOLOAD open failures: the reference sets a dlerror text (probe rows 6, 13, 18), libniji sets none for any NOLOAD miss", "recommendation": "own story: probe NOLOAD misses fully, then match the reference unless a program relies on no text"}],
- "informational": ["mixed-search rule (probe rows 16, 17) not covered by a test or plant in the gate", "probe matrix not rerun on the final head", "ld.so PROGRAM open errors (image.rs open_program) use their own literal texts; not probed"],
+ "informational": ["probe matrix not rerun on a head with the fix", "ld.so PROGRAM open errors (image.rs open_program) use their own literal texts; not probed"],
  "refused": [],
- "impact": [{"kind": "correctness", "what": "dlopen name-too-long rows of tools/probe/dl/nametoolong match the reference (rows 1, 2, 5, 7, 8, 9, 15)", "before": 0, "after": 7, "unit": "rows", "measured": false},
-            {"kind": "coverage", "what": "checks 13-16 in s27_1_c_1_dlopen_loads_and_refuses_with_texts, 3 plants", "before": 0, "after": 3, "unit": "plants", "measured": false}]}
+ "impact": [{"kind": "correctness", "what": "dlopen name-too-long rows of tools/probe/dl/nametoolong", "before": 0, "after": null, "unit": "rows", "measured": false}]}
