@@ -8,17 +8,12 @@ No spec clause (XSH <sys/mman.h> names MAP_ANONYMOUS only): the reference's verd
 reference's number of warnings: none where the program's text is the header's own spelling (MAP_ANONYMOUS 0x20,
 MAP_ANON MAP_ANONYMOUS), one redefinition otherwise. Defects: either name under `#ifndef` (the two expand into each
 other, or the program's 99 stays), another spelling (a redefinition warning where the reference has none).
-<sys/mman.h> and <linux/mman.h> in one unit, either order, `-Wall -Wextra -Wsystem-headers`: the names redefined are
-the reference's, name for name (compared live: the set depends on the host's kernel headers). Defects: a name in
-another text than the kernel's where the reference has the kernel's, or under `#ifndef` where the reference's
-definition replaces the kernel's. Likewise <fcntl.h> and <asm-generic/fcntl.h> for F_GETLK, F_SETLK and F_SETLKW
-(one group under F_GETLK in the reference: the kernel's three first, none is redefined).
+<sys/mman.h> with <linux/mman.h> and <fcntl.h> with <asm-generic/fcntl.h>: alias_matrix.py (KERNEL-PAIR).
 """
 import os
 import re
 import subprocess
 
-import form
 from header_check import kernel_dir
 
 problems_title = "map-anon-order"
@@ -63,24 +58,4 @@ def problems(ctx):
                 got = len(re.findall(r"^\S+:\d+:(?:\d+:)? warning:", p.stderr, re.M))
                 if got != warns:
                     fails.append(f"map-anon-order: {row} {std}: {got} warnings under -Wsystem-headers, the reference {warns}")
-    if not form.reference_compiles(ctx.work):
-        print("NOTE map-anon-order: kernel-header pair skipped, the build host's C library headers do not compile")
-        return fails
-    pairs = [("sys/mman.h", "linux/mman.h", None), ("linux/mman.h", "sys/mman.h", None)]
-    pairs += [(a, b, {"F_GETLK", "F_SETLK", "F_SETLKW"}) for a, b in (("fcntl.h", "asm-generic/fcntl.h"),
-                                                                     ("asm-generic/fcntl.h", "fcntl.h"))]
-    for first, second, only in pairs:
-        with open(src, "w") as f:
-            f.write(f"#include <{first}>\n#include <{second}>\n")
-        flags = ["-D_GNU_SOURCE", "-fsyntax-only", "-fdiagnostics-plain-output", "-Wall", "-Wextra", "-Wsystem-headers", src]
-        names = []
-        for cmd in (["gcc"], ["gcc", "-nostdinc", "-isystem", ctx.inc, "-isystem", gccinc, "-isystem", kern]):
-            p = subprocess.run(cmd + flags, capture_output=True, text=True, stdin=subprocess.DEVNULL)
-            found = re.findall(r'^\S+:\d+:(?:\d+:)? warning: "(\w+)" redefined', p.stderr, re.M)
-            names.append(sorted(n for n in found if only is None or n in only))
-        if names[0] != names[1]:
-            extra = sorted(set(names[1]) - set(names[0]))
-            missing = sorted(set(names[0]) - set(names[1]))
-            fails.append(f"map-anon-order: <{first}> then <{second}>: redefined in libniji only {' '.join(extra) or '-'}, "
-                         f"in the reference only {' '.join(missing) or '-'}")
     return fails
