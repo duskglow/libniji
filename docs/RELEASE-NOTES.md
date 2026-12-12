@@ -3,10 +3,77 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-10.2` below.
+snapshot's list is in `snapshot-2026-12-11.1` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: fifty-fifth pre-release, 2026-12-11 (`snapshot-2026-12-11.1`)
+
+This is the fifty-fifth public pre-release. `main` is promoted to commit `a1f8db99`, tagged `snapshot-2026-12-11.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-10.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-10.2).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries the fix for
+[#31](https://github.com/duskglow/libniji/issues/31): Perl's `h2ph` now writes `.ph` files that compile for every
+installed header.
+
+### Summary
+
+- **Perl's `h2ph` translates every installed header ([#31](https://github.com/duskglow/libniji/issues/31)).**
+  `<sys/socket.h>`, `<sys/stat.h>`, `<sys/prctl.h>` and `<sys/rseq.h>` now test for their kernel header in a form
+  `h2ph` can turn into Perl, so `h2ph` over the installed headers writes `.ph` files that all compile; Debian's perl
+  header check passes, including `sys/socket.ph`. On this snapshot's packages: 0 of 2,234 `.ph` files fail
+  (12-10.2: 4). C and C++ programs see the same declarations as before.
+- **`h2ph` sees the enumeration constants.** The `.ph` files now define the constants libniji's headers declare in an
+  enumeration without a name, with the values C sees (`MSG_PEEK`, `SHUT_RDWR`, `SCM_RIGHTS`, the `si_code` values,
+  `_SC_*` and others), so a Perl program that requires `sys/socket.ph` and uses `MSG_PEEK` runs. Known limitation:
+  `h2ph` translates a character constant with an escape (`'\0'`) as the backslash's code, so `_POSIX_VDISABLE` and a
+  few terminal and tar constants have a wrong value in the `.ph` files, as with stock.
+- **Dynamic start-up 14 to 20 percent cheaper.** Measured in one run against 12-10.2's packages with the same kit, on
+  two CPU classes (AMD Zen 1 and Intel Skylake-SP): 14.3 to 19.5 percent fewer user instructions on every start-up
+  row, 4 or 5 fewer page faults, and one system call fewer. For example an empty position-independent program:
+  133,978 to 114,837 instructions. The dynamic loader now reads each object's dynamic array and program headers once,
+  hashes symbol names eight bytes at a time, and maps less at start; `dlopen` of 52 libraries takes about 4.5 percent
+  fewer instructions.
+- **The heap returns emptied memory on its own.** Each heap shard keeps at most 4 emptied slabs (1 MiB) resident;
+  past that, the pages of the oldest are returned when another slab empties, so a long-running program's resident
+  size falls after a peak without a `malloc_trim` call. Tunable: `niji.malloc.keep_empty_slabs` (0 to 256).
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261211.1+a1f8db99918a`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261211.1-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261211.1-1.dsc`, with `niji_2.39+niji20261211.1.orig.tar.xz` and
+  `niji_2.39+niji20261211.1-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-10.2, run on the attached packages | 114 steps pass, no new difference |
+| `h2ph` over every installed header, then `perl -c` on each `.ph` (#31) | 0 of 2,234 fail; Debian's perl header check passes |
+| Go cgo programs with an empty TLS image (#30) | start, dynamically and statically linked |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing | pass on these packages |
+| Packages from the `.dsc` against `build.sh` in the same root | byte-identical |
+
+### Known limitations
+
+- **x87 hyperbolic functions differ from stock in the last place.** `tanhl(0.5L)` differs from stock trixie by 2 ulp
+  and six other inputs by 1 ulp; libniji's results are within 0.42 ulp of the exact value, stock's up to 1.58 ulp.
+- **Restrictive sandboxes.** A program's first `pthread_create` still asks for the kernel release, and a sweep found
+  wrappers that issue a different or an extra system call compared with stock. A filter that allows `clone` but
+  kills `uname` would stop thread creation. Work to run the test suites under the seccomp profiles servers use is
+  under way.
 
 ## libniji: fifty-fourth pre-release, 2026-12-10 (`snapshot-2026-12-10.2`)
 
