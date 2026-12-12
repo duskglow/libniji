@@ -1,0 +1,37 @@
+# HEADERS-ALIAS-KERNEL-SPELLING-2 (review CR-HEADERS-ALIAS-KERNEL-SPELLING-R1, blocking item + note 5)
+
+Branch task/headers-alias-kernel-spelling-2 (continues task/headers-alias-kernel-spelling, base origin/next).
+Code head 2fd8f929e. The fix itself (D-X.256 spelling rows, F_GETLK group, h2ph limit) is unchanged; see
+handoff/HEADERS-ALIAS-KERNEL-SPELLING.md.
+
+Done: spec/tools/header_checks/alias_matrix.py, the probe matrix and the spelling oracle in the tree as a
+header_check module (problems_title alias-matrix). It covers every macro-aliases.tsv pair with a name in
+macro-spellings.tsv or kernel-spelled.tsv: 59 headers, 573 pairs, 11254 cells, about 15 s on keke. Cells: 7 preludes x
+the kernel header absent/first/after, plus 2 postludes (Y as the kernel's text; each name as its spellings text =
+the oracle). Without a kernel header the expected warnings come from the tables (macro-spellings.tsv text,
+macro-groups.tsv keys, UNMATCHED rows), checked on both sides (ALIAS-MATRIX = libniji, ALIAS-SPELL = stale row). Every
+cell is also compared live. FAIL: a pair with a spellings-row name whose values or warnings differ. Reported (NOTE):
+pairs without a spellings name, kernel-spelled names under #ifndef that warn less with values kept, and the unit-wide
+error flag. `--all` / NIJI_ALIAS_ALL=1 runs every pair; `alias_matrix.py oracle H:N[:TARGET]` re-derives a row's text.
+The mman/fcntl kernel-header pair compares moved here from s07.d/50-map-anon-order.py as KERNEL-PAIR lines.
+
+Decisions in force: gate on spellings-row pairs (rows are what the review asked to regression-test). The other classes
+are reported, not allow-listed, and the split comes from the tables.
+
+Found and NOT fixed (follow-up story; numbers from keke, this head):
+- Default scope, 80 reported cells: DLFO_EH_SEGMENT_TYPE (text is not PT_GNU_EH_FRAME); IPTOS_CLASS_CS0..7,
+  IPTOS_CLASS_MASK, IPTOS_LOWCOST, IPOPT_DEBMEAS (the reference warns on "X as its value", libniji does not);
+  RUSAGE_LWP/RUSAGE_THREAD (libniji misses a value under "Y as X" / "both" where the reference resolves);
+  libniji's <sys/resource.h> after <linux/resource.h> does not compile (enum/struct clash), the reference's does;
+  21 kernel-spelled names under #ifndef warn less (list in the NOTE line).
+- `--all`: 2480 pairs, 38189 cells, 2446 failing outside the gated set (e.g. values.h, elf.h hex-vs-decimal,
+  arpa/nameser.h, MSG_DONTROUTE under "both").
+Not done: review note 6 (squash the WIP commit 1c94d0783): squashing pushed history needs a force-push (never
+allowed); squash at merge instead. Note 1 (TTYDEF_SPEED comment in s13.d/60-stage2-gaps-k.py) is outside this leg's
+scope.
+
+Do not redo: the matrix design, the run timings, the class split above.
+Next step: land after review; follow-up story for the reported classes (start with `alias_matrix.py --all --table`).
+
+Jobs (keke, on 2fd8f929e): gate headers-alias-kernel-spelling-2-gate (10 suites, 966 tests, 0 failed), plants
+headers-alias-kernel-spelling-2-plants (3/3 CAUGHT; rows in handoff/HEADERS-ALIAS-KERNEL-SPELLING-2-plants.txt).
