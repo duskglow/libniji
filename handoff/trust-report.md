@@ -15,3 +15,11 @@ Branch task/trust-report (stacked on task/trust-verdict-2, not on next; sync wit
 
 ## Leg 3
 Static rc 0. Plants trust-report-plants5: 13 CAUGHT, 2 EQUIVALENT, 0 survived (results in handoff/TRUST-REPORT-plants.txt). Gate trust-report-gate was green (12737) before tag-only edits. Remaining: nothing; hand back.
+
+## Leg 4 (TRUST-REPORT-2, branch task/trust-report-2, role keke:~/w/n4, synced with --base origin/next since trust-verdict-2 is in next)
+- Review blockers done: the marker check is a predicate on the status (`owns_marker`); unit test `marker_owner_type_and_mode` injects another owner, root, modes, set-user-ID, directory, symlink. `a_full_or_absent_logger_drops_the_record_without_blocking` fills a never-read logger queue (fresh senders until a fresh one is refused) and runs a report in a child under the hang guard: `Dropped`, not blocked. MSG_NOSIGNAL: not observable (unconnected, never shut-down private socket gives no EPIPE); plant declared equivalent.
+- Test binary kept; why in the commit's TESTS: line (s26 is the generated syslog(3) clause file with a process-wide logger lock; syslog_stream and secure_env are other fixtures).
+- Plants now in handoff/TRUST-REPORT-2-plants.txt (16 plants; supersedes TRUST-REPORT-plants.txt).
+- Jobs: gate trust-report-2-gate, plants trust-report-2-plants (keke). If s03_memory_symbols kernel_pages_place_a_later_segment... alone fails again: it is S03-PLACEMENT-UNDER-LOAD's, not this branch's.
+- Not here: LD_DEBUG=trust wiring is TF-3 (LOADER-FILES-TRUST).
+- Next step: none beyond landing; the plants and gate results are above or in the hand-back.
