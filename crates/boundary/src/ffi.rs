@@ -535,6 +535,15 @@ unsafe extern "C" {
     /// The cancellation window's start, end and cancelled exit (addresses), for the internal
     /// signal's handler.
     pub(crate) safe fn niji_machine_cancel_bounds(out: &mut [usize; 3]);
+    /// An interruptible blocking system call (machine/restorer.S, D-11.12): `-EINTR` without the
+    /// call once a handler ran on the thread after the caller's snapshot of its handler count,
+    /// `-ECANCELED` without it when a cancellation request is due, else the kernel's result.
+    /// Proof obligation: as for any system call made through `ffi_sys` (`crate::sys` prepares
+    /// the block from the call's own arguments), in a process the runtime started only.
+    pub(crate) safe fn niji_machine_syscall_intr(p: &crate::sys::IntrCall) -> i64;
+    /// The interruptible window's start, end and cancelled exit (addresses), for the internal
+    /// signal's handler.
+    pub(crate) safe fn niji_machine_intr_bounds(out: &mut [usize; 3]);
     /// Set once a cancellation is first requested in the process (machine/points.S,
     /// SYSCALL-WRAPPER-PLAIN-PATH): while clear, read/write/pread/pwrite are the bare system call.
     /// Written only by `crate::cancel::request`; never cleared.

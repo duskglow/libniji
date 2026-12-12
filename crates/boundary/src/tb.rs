@@ -190,11 +190,29 @@ impl Field32 for Tid {
     const SHIFT: u32 = 0;
 }
 
+/// The 8 bytes at `ThreadBlock::handlers` (0x12c; the low 4 are [`Handlers`]).
+pub enum HandlersWord {}
+impl sealed::Sealed for HandlersWord {}
+impl Field for HandlersWord {
+    const OFFSET: usize = core::mem::offset_of!(ThreadBlock, handlers);
+}
+
+/// `ThreadBlock::handlers`: the handlers returned on this thread (machine/restorer.S, D-11.12).
+pub enum Handlers {}
+impl sealed::Sealed for Handlers {}
+impl Field32 for Handlers {
+    type Word = HandlersWord;
+    const SHIFT: u32 = 0;
+}
+
 // The words' layout: each `Field32` a 4-aligned `AtomicU32` at the start of its word (`SHIFT`
 // 0), the word's 8 bytes inside the block and inside one 64-byte line of the 64-aligned block.
 const _: () = {
     let _: fn(&ThreadBlock) -> &AtomicU32 = |b| &b.tid;
     let _: fn(&ThreadBlock) -> &AtomicU32 = |b| &b.flags;
+    let _: fn(&ThreadBlock) -> &AtomicU32 = |b| &b.handlers;
+    assert!(<HandlersWord as Field>::OFFSET % 4 == 0 && <HandlersWord as Field>::OFFSET % 64 + 8 <= 64);
+    assert!(<HandlersWord as Field>::OFFSET + 8 <= niji_rt::tls::BLOCK_SIZE);
     assert!(size_of::<AtomicU32>() == 4 && align_of::<AtomicU32>() == 4);
     assert!(align_of::<ThreadBlock>().is_multiple_of(64));
     assert!(<TidWord as Field>::OFFSET % 4 == 0 && <TidWord as Field>::OFFSET % 64 + 8 <= 64);

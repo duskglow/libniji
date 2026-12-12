@@ -105,7 +105,8 @@
 //! when no listed request is in progress (only NULL entries, `nent` 0, blocks never submitted or
 //! already returned: the reference's behaviour, which POSIX does not give), `EAGAIN` when the
 //! timeout passes (a timeout of zero or less, or one whose end does not fit the clock, has
-//! passed), `EINTR` when a signal handler runs (also with `SA_RESTART`), `EINVAL` for a negative
+//! passed), `EINTR` when a signal handler runs on the calling thread during the call (also with
+//! `SA_RESTART`, also between its checks and its sleep: D-11.12), `EINVAL` for a negative
 //! `nent`. `lio_listio(LIO_WAIT)` waits for every entry; a handler without `SA_RESTART` ends the
 //! wait with `EINTR` (the entries still complete normally, and nothing the call owned is used
 //! afterwards); with `SA_RESTART` the wait goes on. Both are cancellation points. Waiters sleep
@@ -147,7 +148,7 @@ use niji_kernel::ops::{FcntlInt, PrctlInt};
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{SigEvent, SigInfo, Timespec, CLOCK_MONOTONIC, EFD_CLOEXEC, EFD_NONBLOCK, O_DSYNC, O_NONBLOCK, O_SYNC, S_IFBLK, S_IFMT, S_IFREG, SIGEV_NONE, SIGEV_SIGNAL, SIGEV_THREAD};
 use niji_legacy::pthread_compat::ATTR_WORDS;
-use niji_rt::futex::{self, Clock, Scope};
+use niji_rt::futex::{self, Scope};
 use niji_rt::sync::{MutexGuard, RawCondvar};
 use niji_rt::thread::Attr;
 
@@ -1364,6 +1365,8 @@ pub fn suspend(nent: i32, list: KResult<&[u8]>, timeout: Option<&Timespec>) -> K
         return Err(Errno::EINVAL);
     }
     let list = list?;
+    // Before the first check: a handler that runs from here on ends the call with EINTR.
+    let mark = crate::sys::handler_mark();
     let end = timeout.map(deadline);
     loop {
         WAITERS.fetch_add(1, SeqCst);
@@ -1381,13 +1384,13 @@ pub fn suspend(nent: i32, list: KResult<&[u8]>, timeout: Option<&Timespec>) -> K
         } else {
             match end {
                 Some(None) => Err(Errno::EAGAIN),
-                Some(Some(at)) => match wait_until(seen, at) {
+                Some(Some(at)) => match wait_until(seen, at, mark) {
                     Err(Errno::ETIMEDOUT) => Err(Errno::EAGAIN),
                     r => r.map(|()| false),
                 },
                 // A wait with a deadline is never restarted after a handler (EINTR even with
                 // SA_RESTART), so an unbounded wait sleeps a day at a time.
-                None => match wait_until(seen, deadline(&Timespec { sec: 86_400, nsec: 0 }).unwrap_or_default()) {
+                None => match wait_until(seen, deadline(&Timespec { sec: 86_400, nsec: 0 }).unwrap_or_default(), mark) {
                     Err(Errno::ETIMEDOUT) => Ok(false),
                     r => r.map(|()| false),
                 },
@@ -1400,10 +1403,11 @@ pub fn suspend(nent: i32, list: KResult<&[u8]>, timeout: Option<&Timespec>) -> K
     }
 }
 
-/// Sleep on [`DONE`] while it holds `seen`, until `at` (a cancellation point). `EAGAIN` from the
-/// kernel (the word moved) is a normal return.
-fn wait_until(seen: u32, at: Timespec) -> KResult<()> {
-    match futex::wait_until(&CP, &DONE, seen, Scope::Private, Some((Clock::Monotonic, &at))) {
+/// Sleep on [`DONE`] while it holds `seen`, until `at` (a cancellation point; `EINTR` once a
+/// handler ran since `mark`, D-11.12). `EAGAIN` from the kernel (the word moved) is a normal
+/// return.
+fn wait_until(seen: u32, at: Timespec, mark: crate::sys::HandlerMark) -> KResult<()> {
+    match crate::sys::futex_wait_intr(&DONE, seen, &at, mark) {
         Err(Errno::EAGAIN) | Ok(()) => Ok(()),
         Err(e) => Err(e),
     }

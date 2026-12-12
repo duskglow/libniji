@@ -1790,6 +1790,48 @@ impl Machine for CSys {
     }
 }
 
+/// The block [`ffi::niji_machine_syscall_intr`] reads (machine/restorer.S: the offsets there).
+#[repr(C)]
+pub(crate) struct IntrCall {
+    word: *const AtomicU32,
+    mark: u32,
+    nr: i64,
+    args: [i64; 6],
+}
+
+/// A snapshot of the calling thread's handler count, for [`futex_wait_intr`] (D-11.12): `None`
+/// where the count is not kept (a process the runtime did not start).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HandlerMark(Option<u32>);
+
+/// The calling thread's handler count now, taken before the caller's first check of its
+/// condition: a handler that runs after it ends [`futex_wait_intr`] with `EINTR`.
+pub(crate) fn handler_mark() -> HandlerMark {
+    HandlerMark(ffi::niji_machine_owned.load(Ordering::Relaxed).then(crate::tb::read32::<crate::tb::Handlers>))
+}
+
+/// No thread descriptor: a word that never says a cancellation is due.
+static NO_CANCEL: AtomicU32 = AtomicU32::new(0);
+
+/// `FUTEX_WAIT_BITSET` on `word` while it holds `expected`, until `at` on `CLOCK_MONOTONIC`, as a
+/// cancellation point that a signal handler always interrupts (D-11.12): `EINTR` once a handler
+/// ran on the thread since `mark` (also with `SA_RESTART`, also before the call is made). Where
+/// the count is not kept, the plain cancellation point (a handler during the call only).
+pub(crate) fn futex_wait_intr(word: &AtomicU32, expected: u32, at: &Timespec, mark: HandlerMark) -> KResult<()> {
+    let Some(m) = mark.0 else {
+        return niji_rt::futex::wait_until(&CP, word, expected, niji_rt::futex::Scope::Private, Some((niji_rt::futex::Clock::Monotonic, at)));
+    };
+    let d = crate::thread::current();
+    let cw = d.map_or(&NO_CANCEL, |d| &d.cancel);
+    let op = i64::from(FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG);
+    let call = IntrCall { word: cw, mark: m, nr: nr::FUTEX, args: [word.as_ptr().addr() as i64, op, i64::from(expected), ptr::from_ref(at).addr() as i64, 0, i64::from(FUTEX_BITSET_MATCH_ANY)] };
+    let v = ffi::niji_machine_syscall_intr(&call);
+    if found_due(cw, v) {
+        cw.fetch_or(niji_rt::thread::CANCEL_HIT, Ordering::AcqRel);
+    }
+    r(v).map(drop)
+}
+
 /// The restorer's address, for handler installation in `raw`.
 pub(crate) fn restorer_addr() -> usize {
     ffi::niji_machine_restorer as extern "C" fn() as usize

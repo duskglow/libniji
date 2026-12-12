@@ -1661,6 +1661,9 @@ fn calls_reach(n: u32) -> bool {
 
 #[test]
 fn s11_11_c_0() {
+    // The C program through <aio.h>; its last check: a handler that runs inside aio_suspend
+    // before it sleeps ends it with EINTR at once (D-11.12).
+    conformance(&["s11_aio_listio"]);
     on_both_engines("s11_11_c_0", || {
         // The engine in use decides the expectation below, not the variable that asked for one: where
         // io_uring is unavailable or refused (a 5.10 kernel with a small memlock) the ring run falls

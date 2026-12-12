@@ -3,7 +3,12 @@
  * aio_suspend on finished requests, aio_cancel on a finished request (AIO_ALLDONE), and a single aio_write,
  * aio_fsync and aio_read polled to completion. Each operation names its request by the header's constants,
  * so a constant with the wrong value turns a write into a read (or a no-op) and the data check fails.
- * Built on libniji's <aio.h> (the header's own test); by hand it also passes built on the reference's. */
+ * Last, a handler that runs inside aio_suspend before it sleeps (D-11.12): the call's read of the
+ * list faults once (the block's page is PROT_NONE), and the SIGSEGV handler restores the page and
+ * raises SIGUSR1, whose handler (SA_RESTART) runs at that point; aio_suspend must fail with EINTR
+ * at once, not sleep out its timeout. A point the test controls, not a timer racing the host.
+ * Built on libniji's <aio.h> (the header's own test); by hand the part before that last check also
+ * passes built on the reference's. */
 /* NIJI-HEADERS: yes */
 #define _GNU_SOURCE
 #include <aio.h>
@@ -12,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 #include <time.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -31,6 +37,66 @@ static void setup(struct aiocb *cb, int fd, int op, void *buf, size_t n, off_t o
     cb->aio_nbytes = n;
     cb->aio_offset = off;
     cb->aio_sigevent.sigev_notify = SIGEV_NONE;
+}
+
+static volatile sig_atomic_t usr1_runs;
+static void *guard_page;
+static long guard_len;
+static void on_usr1(int s)
+{
+    (void)s;
+    usr1_runs++;
+}
+static void on_segv(int s)
+{
+    (void)s;
+    mprotect(guard_page, (size_t)guard_len, PROT_READ | PROT_WRITE);
+    raise(SIGUSR1);
+}
+
+static int finish(struct aiocb *cb, ssize_t want);
+
+/* A handler that runs after aio_suspend began, before it sleeps: -1 EINTR, without the timeout. */
+static int handler_before_sleep(void)
+{
+    int p[2];
+    if (pipe(p) != 0)
+        return fail(19, "pipe");
+    guard_len = sysconf(_SC_PAGESIZE);
+    guard_page = mmap(NULL, (size_t)guard_len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (guard_page == MAP_FAILED)
+        return fail(20, "mmap");
+    static char byte;
+    struct aiocb *cb = guard_page;
+    setup(cb, p[0], 0, &byte, 1, 0);
+    if (aio_read(cb) != 0)
+        return fail(21, "aio_read of an empty pipe");
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_usr1;
+    sa.sa_flags = SA_RESTART;
+    sigaction(SIGUSR1, &sa, NULL);
+    sa.sa_handler = on_segv;
+    sigaction(SIGSEGV, &sa, NULL);
+    const struct aiocb *list[1] = { cb };
+    struct timespec ts = { 10, 0 };
+    if (mprotect(guard_page, (size_t)guard_len, PROT_NONE) != 0)
+        return fail(22, "mprotect");
+    errno = 0;
+    int r = aio_suspend(list, 1, &ts);
+    int e = errno;
+    mprotect(guard_page, (size_t)guard_len, PROT_READ | PROT_WRITE);
+    if (usr1_runs != 1)
+        return fail(23, "the SIGUSR1 handler did not run once inside aio_suspend");
+    if (r != -1 || e != EINTR) {
+        fprintf(stderr, "FAIL 24: aio_suspend after a handler ran before its sleep: %d errno %d, want -1 EINTR\n", r, e);
+        return 24;
+    }
+    if (write(p[1], "x", 1) != 1 || !finish(cb, 1))
+        return fail(25, "the request after the interrupted aio_suspend");
+    close(p[0]);
+    close(p[1]);
+    return 0;
 }
 
 /* Wait for one request with aio_suspend, then check its status and its count. */
@@ -125,6 +191,9 @@ int main(void)
         return fail(18, "aio_read of the whole file");
 
     close(fd);
+    int h = handler_before_sleep();
+    if (h != 0)
+        return h;
     printf("s11_aio_listio: ok\n");
     return 0;
 }
