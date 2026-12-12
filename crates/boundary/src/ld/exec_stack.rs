@@ -6,9 +6,10 @@ use core::ffi::c_void;
 use core::sync::atomic::{AtomicBool, AtomicU64};
 use core::sync::atomic::Ordering::Relaxed;
 use niji::config::Tunables;
-use niji_kernel::uapi::{AT_EXECFN, AT_SYMLINK_NOFOLLOW, O_CLOEXEC, O_DIRECTORY, O_NOFOLLOW, O_NONBLOCK, O_RDONLY, S_IFDIR, S_IFMT, S_IFREG, Stat};
+use niji_kernel::uapi::{AT_EXECFN, AT_SYMLINK_NOFOLLOW, O_CLOEXEC, O_DIRECTORY, O_NOFOLLOW, O_NONBLOCK, O_RDONLY, Stat};
 use niji_ld::arch::Native;
 use niji_ld::exec_list::{self, EnvValue, LineMatch};
+use niji_ld::trust;
 use niji_ld::program;
 use niji_ld::dlopen::Refusal;
 use niji_ld::symbols::{Object, Request, Want};
@@ -184,7 +185,7 @@ pub(super) fn listed(obj: Mapped, secure: bool) -> bool {
         Mapped::Program(_) => (&b"/proc/self/exe\0"[..], stat_at(AT_FDCWD, b"/proc/self/exe\0", 0)),
         Mapped::Fd(fd) => (fd_link(fd, &mut digits), fstat(i64::from(fd))),
     };
-    let Some(st) = st.filter(|s| s.mode & S_IFMT == S_IFREG && exec_list::trusted(s.uid, s.mode)) else { return false };
+    let Some(st) = st.filter(|s| file_trusted(s)) else { return false };
     if LISTED_ANY.load(Relaxed) && LISTED_ID[0].load(Relaxed) == st.dev && LISTED_ID[1].load(Relaxed) == st.ino {
         return true;
     }
@@ -235,7 +236,7 @@ fn dir_trusted(buf: &mut [u8], k: usize) -> bool {
         }
         st
     };
-    st.is_some_and(|s| s.mode & S_IFMT == S_IFDIR && exec_list::trusted(s.uid, s.mode))
+    st.is_some_and(|s| trust::dir_trusted(s.mode, s.uid))
 }
 
 /// The fragments: the administrator's directory, then the vendor's, each only when trusted. A
@@ -262,7 +263,7 @@ fn open_dir(dir: &[u8]) -> Option<(i64, bool)> {
     if fd < 0 {
         return None;
     }
-    let ok = fstat(fd).is_some_and(|s| s.mode & S_IFMT == S_IFDIR && exec_list::trusted(s.uid, s.mode));
+    let ok = fstat(fd).is_some_and(|s| trust::dir_trusted(s.mode, s.uid));
     Some((fd, ok))
 }
 
@@ -307,7 +308,7 @@ fn fragment_lists(dirfd: i64, name_z: &[u8], path: &[u8], chunk: &mut [u8]) -> b
     if fd < 0 {
         return false;
     }
-    let mut found = fstat(fd).is_some_and(|s| s.mode & S_IFMT == S_IFREG && exec_list::trusted(s.uid, s.mode));
+    let mut found = fstat(fd).is_some_and(|s| file_trusted(&s));
     if found {
         let mut m = LineMatch::new(path);
         found = loop {
@@ -373,6 +374,15 @@ fn fd_link(fd: i32, out: &mut [u8; 32]) -> &[u8] {
         }
     }
     out.get(..n).unwrap_or(&[])
+}
+
+/// Whether the open file `st` is a trusted file of the allowlist's kind: this check never runs in a
+/// secure process, and only root counts (the real user and the loader's owner are not asked).
+fn file_trusted(st: &Stat) -> bool {
+    let facts = trust::Facts { mode: st.mode, uid: st.uid, size: st.size, id: trust::Identity::default() };
+    // Root only: the real user is never admitted (`secure`), and no loader owner is known.
+    let who = trust::Who { secure: true, real_uid: 0, loader_owner: || None };
+    trust::verdict(trust::Kind::ExecList, &facts, who) == trust::Verdict::Use
 }
 
 /// `fstat(fd)`.

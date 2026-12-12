@@ -1,0 +1,283 @@
+//! The trust policy for a file libniji reads and acts on without the program naming it (the
+//! loader's preload file and cache, the execstack allowlist, locale and zone files): one pure
+//! verdict on what one `fstat` of the opened descriptor showed (D-X.253, TRUSTED-FILES-DESIGN
+//! section 3). No system call is made here; the boundary's `open_trusted` asks the kernel and
+//! calls [`verdict`].
+//!
+//! A file is used when it is a regular file, its owner is trusted, no one but the owner can write
+//! it, and its size is within its kind's bounds. An ACL's mask shows in the group bits
+//! (acl(5)), so `mode & 0o022 == 0` covers named users and groups too.
+//! Trusted owners: root; the owner of the loader's own file (asked only when the file's owner is
+//! neither root nor admitted as the real user, so the common path pays nothing); the real user,
+//! in a process that is not secure.
+
+/// The file-type bits of `st_mode`.
+pub const S_IFMT: u32 = 0o170_000;
+/// A regular file.
+pub const S_IFREG: u32 = 0o100_000;
+/// A directory.
+pub const S_IFDIR: u32 = 0o040_000;
+/// The permission bits that make a file writable by its group or by others.
+pub const GROUP_OTHER_WRITE: u32 = 0o022;
+
+/// Which system file is being read: selects the size bounds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    /// The loader's preload file.
+    Preload,
+    /// The loader's cache.
+    Cache,
+    /// A fragment of the execstack allowlist (an empty one masks the vendor's).
+    ExecList,
+    /// The locale archive.
+    LocaleArchive,
+    /// One locale category file.
+    LocaleFile,
+    /// A zone file.
+    Zone,
+}
+
+impl Kind {
+    /// The sizes (in bytes, inclusive) a file of this kind may have: `(least, most)`.
+    pub const fn bounds(self) -> (u64, u64) {
+        match self {
+            Kind::Preload => (0, 1 << 20),
+            Kind::ExecList => (0, 1 << 20),
+            Kind::Zone => (1, 1 << 20),
+            Kind::Cache => (1, 1 << 26),
+            Kind::LocaleArchive => (1, 1 << 30),
+            Kind::LocaleFile => (1, 1 << 28),
+        }
+    }
+
+    /// The name used in reports.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Kind::Preload => "preload",
+            Kind::Cache => "cache",
+            Kind::ExecList => "execstack",
+            Kind::LocaleArchive => "locale-archive",
+            Kind::LocaleFile => "locale",
+            Kind::Zone => "zone",
+        }
+    }
+}
+
+/// One version of a file: what the `fstat` gave that changes whenever the file does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Identity {
+    pub dev: u64,
+    pub ino: u64,
+    pub size: u64,
+    pub mtime: (i64, i64),
+    pub ctime: (i64, i64),
+}
+
+/// What one `fstat` showed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Facts {
+    /// `st_mode`: type and permission bits.
+    pub mode: u32,
+    /// `st_uid`.
+    pub uid: u32,
+    /// `st_size` (a negative value is not a size).
+    pub size: i64,
+    pub id: Identity,
+}
+
+/// Why a file is ignored.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reason {
+    /// Not a regular file (a FIFO, a directory, a device, a socket).
+    NotRegular,
+    /// Owned by someone the process does not trust.
+    Owner,
+    /// Writable by its group (an ACL mask included) or by others.
+    Writable,
+    /// Smaller than its kind allows.
+    TooSmall,
+    /// Larger than its kind allows.
+    TooLarge,
+}
+
+impl Reason {
+    /// The name used in reports.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Reason::NotRegular => "not a regular file",
+            Reason::Owner => "untrusted owner",
+            Reason::Writable => "writable by group or others",
+            Reason::TooSmall => "too small",
+            Reason::TooLarge => "too large",
+        }
+    }
+}
+
+/// The outcome.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Verdict {
+    Use,
+    Ignored(Reason),
+}
+
+/// Who is asking: the process, and the loader's owner when needed.
+pub struct Who<F: FnOnce() -> Option<u32>> {
+    /// `AT_SECURE`: only root and the loader's owner count.
+    pub secure: bool,
+    /// The real user ID.
+    pub real_uid: u32,
+    /// The owner of the loader's file, asked at most once and only when needed; `None`: unknown
+    /// (no one is admitted by it).
+    pub loader_owner: F,
+}
+
+/// Whether `uid` is a trusted owner for `who`.
+fn owner_ok<F: FnOnce() -> Option<u32>>(uid: u32, who: Who<F>) -> bool {
+    uid == 0 || (!who.secure && uid == who.real_uid) || (who.loader_owner)() == Some(uid)
+}
+
+/// The verdict on a file of `kind` with `facts`, for `who`. The clauses are checked in the order
+/// type, owner, mode, size.
+pub fn verdict<F: FnOnce() -> Option<u32>>(kind: Kind, facts: &Facts, who: Who<F>) -> Verdict {
+    if facts.mode & S_IFMT != S_IFREG {
+        return Verdict::Ignored(Reason::NotRegular);
+    }
+    if !owner_ok(facts.uid, who) {
+        return Verdict::Ignored(Reason::Owner);
+    }
+    if facts.mode & GROUP_OTHER_WRITE != 0 {
+        return Verdict::Ignored(Reason::Writable);
+    }
+    let (least, most) = kind.bounds();
+    match u64::try_from(facts.size) {
+        Ok(n) if n < least => Verdict::Ignored(Reason::TooSmall),
+        Ok(n) if n > most => Verdict::Ignored(Reason::TooLarge),
+        Ok(_) => Verdict::Use,
+        Err(_) => Verdict::Ignored(Reason::TooSmall),
+    }
+}
+
+/// Whether a directory (type, root owner, no group or other write) is trusted: the directories
+/// that hold the execstack allowlist and its objects (root only: that check never runs in a
+/// secure process).
+pub fn dir_trusted(mode: u32, uid: u32) -> bool {
+    mode & S_IFMT == S_IFDIR && uid == 0 && mode & GROUP_OTHER_WRITE == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const REAL: u32 = 1000;
+    const LOADER: u32 = 2000;
+
+    fn facts(mode: u32, uid: u32, size: i64) -> Facts {
+        Facts { mode, uid, size, id: Identity::default() }
+    }
+
+    /// Run the verdict; also returns whether the loader-owner query was asked.
+    fn run(kind: Kind, f: &Facts, secure: bool, loader: Option<u32>) -> (Verdict, bool) {
+        let asked = core::cell::Cell::new(false);
+        let who = Who { secure, real_uid: REAL, loader_owner: || { asked.set(true); loader } };
+        (verdict(kind, f, who), asked.get())
+    }
+
+    fn v(mode: u32, uid: u32, size: i64, secure: bool) -> Verdict {
+        run(Kind::Cache, &facts(mode, uid, size), secure, Some(LOADER)).0
+    }
+
+    /// no spec clause (D-X.253 type clause: only a regular file is used).
+    #[test]
+    fn type_clause() {
+        for t in [0o040_000, 0o010_000, 0o020_000, 0o060_000, 0o120_000, 0o140_000] {
+            assert_eq!(v(t | 0o644, 0, 100, false), Verdict::Ignored(Reason::NotRegular), "{t:o}");
+        }
+        assert_eq!(v(S_IFREG | 0o644, 0, 100, false), Verdict::Use);
+    }
+
+    /// no spec clause (D-X.253 owner clause: root; the real user unless secure; the loader's owner).
+    #[test]
+    fn owner_clause() {
+        let m = S_IFREG | 0o644;
+        for secure in [false, true] {
+            assert_eq!(v(m, 0, 10, secure), Verdict::Use);
+            assert_eq!(v(m, LOADER, 10, secure), Verdict::Use);
+            assert_eq!(v(m, 3000, 10, secure), Verdict::Ignored(Reason::Owner));
+        }
+        assert_eq!(v(m, REAL, 10, false), Verdict::Use);
+        assert_eq!(v(m, REAL, 10, true), Verdict::Ignored(Reason::Owner));
+        // An unknown loader owner admits no one.
+        let f = facts(m, 3000, 10);
+        assert_eq!(run(Kind::Cache, &f, false, None).0, Verdict::Ignored(Reason::Owner));
+    }
+
+    /// no spec clause (D-X.253: the loader-owner query is lazy).
+    #[test]
+    fn loader_owner_is_lazy() {
+        let m = S_IFREG | 0o644;
+        assert!(!run(Kind::Cache, &facts(m, 0, 10), false, Some(LOADER)).1);
+        assert!(!run(Kind::Cache, &facts(m, REAL, 10), false, Some(LOADER)).1);
+        assert!(run(Kind::Cache, &facts(m, REAL, 10), true, Some(LOADER)).1);
+        assert!(run(Kind::Cache, &facts(m, 3000, 10), false, Some(LOADER)).1);
+        // Not asked once an earlier clause failed.
+        assert!(!run(Kind::Cache, &facts(0o040_755, 3000, 10), false, Some(LOADER)).1);
+    }
+
+    /// no spec clause (D-X.253 mode clause: `mode & 0o022 == 0`; an ACL mask shows in the group bits).
+    #[test]
+    fn mode_clause() {
+        for perm in [0o400, 0o444, 0o600, 0o644, 0o755, 0o4755, 0o2755, 0o1755, 0o705, 0o640] {
+            assert_eq!(v(S_IFREG | perm, 0, 10, false), Verdict::Use, "{perm:o}");
+        }
+        // Group write (also what an ACL mask with write shows), other write, both.
+        for perm in [0o020, 0o620, 0o664, 0o002, 0o646, 0o666, 0o777, 0o2775, 0o1777] {
+            assert_eq!(v(S_IFREG | perm, 0, 10, false), Verdict::Ignored(Reason::Writable), "{perm:o}");
+        }
+    }
+
+    /// no spec clause (D-X.253 size clause: each kind's bounds, both ends inclusive).
+    #[test]
+    fn size_clause() {
+        let m = S_IFREG | 0o644;
+        for k in [Kind::Preload, Kind::Cache, Kind::ExecList, Kind::LocaleArchive, Kind::LocaleFile, Kind::Zone] {
+            let (lo, hi) = k.bounds();
+            let at = |n: i64| run(k, &facts(m, 0, n), false, None).0;
+            let (lo, hi) = (i64::try_from(lo).unwrap(), i64::try_from(hi).unwrap());
+            assert_eq!(at(lo), Verdict::Use, "{k:?} least");
+            assert_eq!(at(hi), Verdict::Use, "{k:?} most");
+            assert_eq!(at(hi + 1), Verdict::Ignored(Reason::TooLarge), "{k:?} over");
+            if lo > 0 {
+                assert_eq!(at(lo - 1), Verdict::Ignored(Reason::TooSmall), "{k:?} under");
+            }
+            assert_eq!(at(-1), Verdict::Ignored(Reason::TooSmall), "{k:?} negative");
+        }
+        // An empty allowlist fragment masks the vendor's: it is used.
+        assert_eq!(run(Kind::ExecList, &facts(m, 0, 0), false, None).0, Verdict::Use);
+        assert_eq!(run(Kind::Cache, &facts(m, 0, 0), false, None).0, Verdict::Ignored(Reason::TooSmall));
+    }
+
+    /// no spec clause (D-X.253: the clauses are checked in order type, owner, mode, size).
+    #[test]
+    fn clause_order() {
+        let f = facts(0o040_777, 3000, i64::MAX);
+        assert_eq!(run(Kind::Cache, &f, false, None).0, Verdict::Ignored(Reason::NotRegular));
+        let f = facts(S_IFREG | 0o666, 3000, i64::MAX);
+        assert_eq!(run(Kind::Cache, &f, false, None).0, Verdict::Ignored(Reason::Owner));
+        let f = facts(S_IFREG | 0o666, 0, i64::MAX);
+        assert_eq!(run(Kind::Cache, &f, false, None).0, Verdict::Ignored(Reason::Writable));
+        let f = facts(S_IFREG | 0o644, 0, i64::MAX);
+        assert_eq!(run(Kind::Cache, &f, false, None).0, Verdict::Ignored(Reason::TooLarge));
+    }
+
+    /// no spec clause (COMPAT-19 allowlist, owner ruling 2026-11-20: directories root-owned, not
+    /// writable by group or others).
+    #[test]
+    fn directories() {
+        assert!(dir_trusted(0o040_755, 0));
+        assert!(!dir_trusted(0o040_755, 1));
+        assert!(!dir_trusted(0o040_775, 0));
+        assert!(!dir_trusted(0o040_757, 0));
+        assert!(!dir_trusted(0o041_777, 0));
+        assert!(!dir_trusted(S_IFREG | 0o644, 0));
+    }
+}

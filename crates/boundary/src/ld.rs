@@ -76,6 +76,7 @@ mod trace;
 mod entry;
 mod report;
 mod exec_stack;
+mod trusted;
 pub mod debug;
 mod dlopen;
 mod readers;
