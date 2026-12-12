@@ -14,3 +14,19 @@ full-table | crates/core/src/trust_report.rs | perl:s/\}\n    false\n\}\n\n\/\/\
 send-flags | crates/core/src/trust_report.rs | perl:s/datagram, MSG_DONTWAIT \| MSG_NOSIGNAL/datagram, 0/ | cargo test -p niji --test trust_report | equivalent:no test fills the logger's queue or closes its end, so the flags are untested here (reported as a gap)
 key-field | crates/ld/src/trust.rs | lit:self.ctime.1.cast_unsigned()] ==> 0] | cargo test -p niji-ld --lib trust:: | msg:key_covers.*FAILED|panicked
 key-kind | crates/ld/src/trust.rs | lit:eat(kind.name().as_bytes()); ==> | cargo test -p niji-ld --lib trust:: | msg:key_covers.*FAILED|panicked
+# cargo xtask plants results (15 plants: 13 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 2 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# seccomp-skip: CAUGHT, caught by trust_report a_filter_that_kills_on_socket_gets_no_report
+# excl: CAUGHT, caught by trust_report reports_once_per_version
+# eexist-ours: CAUGHT, caught by trust_report reports_once_per_version
+# marker-mode: CAUGHT, caught by trust_report reports_once_per_version
+# marker-owner: EQUIVALENT
+# secure-marker: CAUGHT, caught by trust_report a_set_group_id_program_leaves_no_marker_and_prints_nothing
+# secure-stderr: CAUGHT, caught by trust_report a_set_group_id_program_leaves_no_marker_and_prints_nothing
+# priority: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# field-cap: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# control-bytes: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# in-process-table: CAUGHT, caught by niji trust_report::tests::once_per_key
+# full-table: CAUGHT, caught by niji trust_report::tests::once_per_key
+# send-flags: EQUIVALENT
+# key-field: CAUGHT, caught by niji_ld trust::tests::key_covers_the_kind_and_every_identity_field
+# key-kind: CAUGHT, caught by niji_ld trust::tests::key_covers_the_kind_and_every_identity_field

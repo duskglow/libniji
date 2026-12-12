@@ -12,3 +12,6 @@ Branch task/trust-report (stacked on task/trust-verdict-2, not on next; sync wit
 2. Rerun the affected gate only if static changed code (tests are green otherwise); name the label.
 3. Gaps to state: R5 marker bound = name-length bounded + tmpfs cleared at boot only; another-owner marker untested (non-root); DONTWAIT flags untested; loader LD_DEBUG=trust flag reading not wired (TF-3).
 4. handoff/reports/TRUST-REPORT.json, `ops handback-check`, hand-back with `JOBS:` line.
+
+## Leg 3
+Static rc 0. Plants trust-report-plants5: 13 CAUGHT, 2 EQUIVALENT, 0 survived (results in handoff/TRUST-REPORT-plants.txt). Gate trust-report-gate was green (12737) before tag-only edits. Remaining: nothing; hand back.
