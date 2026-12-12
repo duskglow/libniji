@@ -1,7 +1,8 @@
 # xtask registries: merge conflicts (XTASK-CHECK-REGISTRY)
 
 Branch `task/xtask-check-registry` (run 1, leg 1 of the registry), continued on `task/xtask-check-registry-2`
-(run 2: review CR-XTASK-CHECK-REGISTRY-R1's blocking finding fixed).
+(run 2: review CR-XTASK-CHECK-REGISTRY-R1's blocking finding fixed), then `task/xtask-check-registry-3` (run 3: merge of
+next after CODE-HEALTH-RATCHET-4).
 
 ## Step 0: the 12-11 xtask conflicts (ops.db `ci_verdicts`, reproduced with `git merge-tree` against next at the time)
 
@@ -70,11 +71,33 @@ Side effect seen: since LINES-2 changed `static_list` to a `vec!` with one entry
 - Jobs (mei, role s2): `xtask-check-registry-2-gate` (`affected --run`; nextest.toml is `FULL: the train's`, Unknown
   bounded set), `xtask-check-registry-2-plants`.
 
+## Done (run 3, XTASK-CHECK-REGISTRY-3, branch `task/xtask-check-registry-3`, head baca2c1f5 and its handoff commit)
+
+- CI conflict (train merge_next: UNEXPECTED SHAPE on xtask/src/main.rs): origin/next (ea5e96fe9) merged. next had added
+  `mod time_bounds;` and the static checks `health-sites` (CODE-HEALTH-RATCHET-4) and `time-bounds` to main.rs's hand
+  lists. Resolved: only the two conflict blocks took this branch's side (the `include!` and the collected
+  `static_list()`); next's other main.rs hunks (the `time-bounds` command arm, `health_gate`, the `health` doc row)
+  are kept as merged. The checks register in their own modules: `health.rs` (`health-sites`, through
+  `crate::health_tools()`) and `time_bounds.rs` (`time-bounds`). build.rs picks up `time_bounds` by itself.
+- Check list, `cargo xtask static` (keke, role n1): before = next's `static_list` literal, 54 names; after = the merged
+  head's run with a scratch-only `eprintln!` of the names (role copy restored by `cp`, then re-synced): the same 54
+  names in the same order, `health-sites` and `time-bounds` included; static rc 0.
+- precheck's health ratchet noted `xtask/src/affected/run.rs` long lines 44 -> 45 (leg 1's doc comment): wrapped.
+  Its other note (`crates/rt/src/heap.rs::Heap::alloc_small_failed` untagged) is on next already, not this branch.
+- Plants: handoff/XTASK-CHECK-REGISTRY-3-plants.txt, leg 1's four rerun plus `health-form` and `time-bounds-dup`
+  (6 of 6 CAUGHT). Not caught by anything (on next either): an entry deleted from a module's list (or, before, from
+  `static_list`). A central expected list would bring the shared line back; left for owe #534.
+- Jobs (keke, role n1): `xtask-check-registry-3-plants`, `xtask-check-registry-3-gate` (`affected --run`; the
+  selection is `FULL: the train's`, the bounded set).
+
 ## Exact next step
 
-Leg 1 is done once run 2's jobs are green and the review notes above are accepted or scheduled. Commands, the usage line, the doc table, affected's XTASK_TOOLS/AUDITS and
-the precheck job list stay shared: the coordinator decides on a later leg after leg 1 lands, based on conflict
-counts. Do not redo the module list or the check move.
+Land leg 1 (this branch). Then owe #534 (ruling #11283): first the build.rs scan matching comment lines and rustfmt
+folding a one-entry list (each can red a later branch), then the double read and the test comparing
+MODULES_WITH_CHECKS rather than STATIC_CHECKS. Commands, the usage line, the doc table, affected's
+XTASK_TOOLS/AUDITS and the precheck job list stay shared until the coordinator decides on conflict counts. The
+train's tools/mergefix_xtask_main.py cannot merge the new main.rs shape (owe #534). Do not redo the module list or
+the check move.
 
 ## Ruling in force (COORDINATOR NOTE 12-11T20:05Z, answer to flag #11211)
 
