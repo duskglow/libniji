@@ -5,3 +5,7 @@
 no-count | csys/src/machine/restorer.S | perl:s/(niji_machine_restorer:.*?)incl %fs:0x12c/$1nop/s | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 24
 no-check | csys/src/machine/restorer.S | perl:s/(niji_machine_intr_window:.*?)jne niji_machine_intr_exit/$1nop/s | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 24
 no-mark | crates/boundary/src/sys.rs | lit:HandlerMark(ffi::niji_machine_owned.load(Ordering::Relaxed).then( ==> HandlerMark(false.then( | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 24
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# no-count: CAUGHT, caught by no test the log names
+# no-check: CAUGHT, caught by no test the log names
+# no-mark: CAUGHT, caught by no test the log names
