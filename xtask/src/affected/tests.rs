@@ -99,7 +99,7 @@ fn repeat_runs_the_selection_n_times_and_names_a_failed_run() {
 #[test]
 fn skipped_lines_are_counted_with_their_repeats() {
     // Trace: no spec clause (test-harness reporting; TEST-SILENT-SKIPS).
-    let log = "SKIPPED a: no cc\n  SKIPPED b: no msgfmt (x2)\nSKIPPED lines: 9 (x)\nskipped: old\n";
+    let log = "SKIPPED a: no cc\n  SKIPPED b: no msgfmt (x2)\nSKIPPED lines: 9 (x)\nskipped: old\nSKIPPED (as wanted): no cc\n";
     assert_eq!(count_skips(log), 3);
 }
 
