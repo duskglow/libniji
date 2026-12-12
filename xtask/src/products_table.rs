@@ -3,7 +3,9 @@
 //! pass leaves that name out (`nextest::products_table_term`): that pass changes the test process's libc and heap,
 //! not the files those tests read.
 //!
-//! `products-table` (static check) holds the name to the body both ways, by a scan of the test sources:
+//! `products-table` (static check) holds the name to the body both ways, by a scan of the test sources on the shared
+//! splitter ([`crate::rustitems::split`]; a file it refuses fails the check, and so does a test it cannot read, such
+//! as a macro-made one, in a file whose text holds the mark):
 //! - a test named `*_products_table` (any test file) calls only the table helpers of the shared products module
 //!   ([`TABLE_HELPERS`]) and the assertion macros and string methods of [`MACROS`] and [`METHODS`]: no in-process
 //!   libc call, no child but the helpers' own;
@@ -11,8 +13,11 @@
 //!   by the check rather than by a list;
 //! - the helpers, through every function of the module they call, start `readelf` or `nm` and nothing else.
 
+use crate::rustitems::{split, Items};
+use crate::rustlex::Kind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 /// The name ending of a products-table test.
@@ -48,202 +53,9 @@ const METHODS: &[&str] = &["contains", "ends_with", "is_empty", "len", "split_wh
 /// Words followed by `(` that are not calls.
 const KEYWORDS: &[&str] = &["fn", "for", "if", "in", "let", "match", "return", "while"];
 
-/// A token of Rust source: comments are dropped and a string literal keeps its value.
-#[derive(Clone, Debug, PartialEq)]
-enum Tok {
-    Word(String),
-    Str(String),
-    Punct(char),
-}
-
-/// The tokens of `src`. Approximate where tests never go (no raw identifiers, no nested block comments), exact for
-/// what the scan reads: words, punctuation, string literals (plain, byte and raw) and char literals.
-fn lex(src: &str) -> Vec<Tok> {
-    let mut out = Vec::new();
-    let mut it = src.chars().peekable();
-    while let Some(c) = it.next() {
-        match c {
-            '/' if it.peek() == Some(&'/') => {
-                for d in it.by_ref() {
-                    if d == '\n' {
-                        break;
-                    }
-                }
-            }
-            '/' if it.peek() == Some(&'*') => {
-                let mut prev = ' ';
-                for d in it.by_ref() {
-                    if prev == '*' && d == '/' {
-                        break;
-                    }
-                    prev = d;
-                }
-            }
-            '"' => out.push(Tok::Str(string_body(&mut it))),
-            '\'' => skip_char_literal(&mut it),
-            c if c.is_alphanumeric() || c == '_' => out.push(word_or_raw(c, &mut it)),
-            c if c.is_whitespace() => {}
-            c => out.push(Tok::Punct(c)),
-        }
-    }
-    out
-}
-
-type Chars<'a> = std::iter::Peekable<std::str::Chars<'a>>;
-
-/// After a `'`: skip a char literal ('x', '\n', '\u{..}'); a lifetime ('a) is left to be read as a word.
-fn skip_char_literal(it: &mut Chars<'_>) {
-    let mut ahead = it.clone();
-    match (ahead.next(), ahead.next()) {
-        (Some('\\'), _) => {
-            it.next();
-            it.next(); // the escaped character, which may be a quote
-            let _ = it.by_ref().find(|d| *d == '\'');
-        }
-        (Some(_), Some('\'')) => {
-            it.next();
-            it.next();
-        }
-        _ => {}
-    }
-}
-
-/// The word starting with `c`, or the string literal it prefixes (`r"..."`, `r#"..."#`, `b"..."`, `br"..."`).
-fn word_or_raw(c: char, it: &mut Chars<'_>) -> Tok {
-    let mut w = String::from(c);
-    while let Some(&d) = it.peek().filter(|d| d.is_alphanumeric() || **d == '_') {
-        w.push(d);
-        it.next();
-    }
-    if matches!(w.as_str(), "r" | "br") && matches!(it.peek(), Some('"' | '#')) {
-        let mut hashes = 0usize;
-        while it.next_if_eq(&'#').is_some() {
-            hashes = hashes.saturating_add(1);
-        }
-        it.next(); // the opening quote
-        return Tok::Str(raw_body(it, hashes));
-    }
-    if w == "b" && it.next_if_eq(&'"').is_some() {
-        return Tok::Str(string_body(it));
-    }
-    Tok::Word(w)
-}
-
-/// The rest of a plain string literal after its opening quote (escapes kept as written).
-fn string_body(it: &mut Chars<'_>) -> String {
-    let mut s = String::new();
-    while let Some(d) = it.next() {
-        match d {
-            '\\' => {
-                s.push(d);
-                s.extend(it.next());
-            }
-            '"' => break,
-            d => s.push(d),
-        }
-    }
-    s
-}
-
-/// The rest of a raw string literal with `hashes` hashes after its opening quote.
-fn raw_body(it: &mut Chars<'_>, hashes: usize) -> String {
-    let mut s = String::new();
-    while let Some(d) = it.next() {
-        if d == '"' {
-            let mut n = 0usize;
-            while n < hashes && it.peek() == Some(&'#') {
-                n = n.saturating_add(1);
-                it.next();
-            }
-            if n == hashes {
-                break;
-            }
-            s.push('"');
-            s.extend(std::iter::repeat_n('#', n));
-        } else {
-            s.push(d);
-        }
-    }
-    s
-}
-
-/// The tokens from `start` (an opening `{`) through its matching `}`; the index after it.
-fn block(toks: &[Tok], start: usize) -> (&[Tok], usize) {
-    let mut depth = 0usize;
-    for (i, t) in toks.iter().enumerate().skip(start) {
-        match t {
-            Tok::Punct('{') => depth = depth.saturating_add(1),
-            Tok::Punct('}') => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    let end = i.saturating_add(1);
-                    return (toks.get(start..end).unwrap_or_default(), end);
-                }
-            }
-            _ => {}
-        }
-    }
-    (toks.get(start..).unwrap_or_default(), toks.len())
-}
-
-/// Every function of `toks`: `(name, body, is a #[test])`, nested ones included (each also inside its parent's body).
-fn functions(toks: &[Tok]) -> Vec<(String, &[Tok], bool)> {
-    let mut out = Vec::new();
-    let mut i = 0usize;
-    while let Some(t) = toks.get(i) {
-        if *t == Tok::Word("fn".into())
-            && let Some(Tok::Word(name)) = toks.get(i.saturating_add(1))
-            && let Some(open) =
-                toks.iter().skip(i).position(|t| matches!(t, Tok::Punct('{' | ';'))).map(|p| p.saturating_add(i))
-            && toks.get(open) == Some(&Tok::Punct('{'))
-        {
-            out.push((name.clone(), block(toks, open).0, is_test(toks, i)));
-            i = open; // nested fns are found inside the body
-        }
-        i = i.saturating_add(1);
-    }
-    out
-}
-
-/// Whether the `fn` at `at` carries `#[test]` among the attributes and qualifiers before it.
-fn is_test(toks: &[Tok], at: usize) -> bool {
-    // Qualifiers (`pub`, `pub(crate)`, `async`, `unsafe`) and whole attributes, walking back.
-    let mut j = at;
-    while let Some(k) = j.checked_sub(1) {
-        match toks.get(k) {
-            Some(Tok::Word(w)) if matches!(w.as_str(), "pub" | "async" | "unsafe" | "const") => j = k,
-            Some(Tok::Punct(')')) if k >= 2 && toks.get(k.saturating_sub(2)) == Some(&Tok::Punct('(')) => {
-                j = k.saturating_sub(2);
-            }
-            Some(Tok::Punct(']')) => match attribute(toks, k) {
-                Some((_, true)) => return true,
-                Some((hash, false)) => j = hash,
-                None => return false,
-            },
-            _ => return false,
-        }
-    }
-    false
-}
-
-/// The attribute `#[..]` whose `]` is at `close`: the index of its `#`, and whether it is `#[test]`.
-fn attribute(toks: &[Tok], close: usize) -> Option<(usize, bool)> {
-    let mut depth = 0usize;
-    let mut m = close;
-    loop {
-        match toks.get(m)? {
-            Tok::Punct(']') => depth = depth.saturating_add(1),
-            Tok::Punct('[') => depth = depth.saturating_sub(1),
-            _ => {}
-        }
-        if depth == 0 {
-            break;
-        }
-        m = m.checked_sub(1)?;
-    }
-    let hash = m.checked_sub(1).filter(|h| toks.get(*h) == Some(&Tok::Punct('#')))?;
-    let inner = toks.get(m.saturating_add(1)..m.saturating_add(3));
-    Some((hash, inner == Some(&[Tok::Word("test".into()), Tok::Punct(']')][..])))
+/// The value of a plain or raw string literal (`"x"`, `r"x"`, `r#"x"#`); `None` for any other token text.
+fn str_value(text: &str) -> Option<&str> {
+    text.strip_prefix('r').map_or(text, |r| r.trim_matches('#')).strip_prefix('"')?.strip_suffix('"')
 }
 
 /// A call in a body: its path (`a::b::f`), and how it is made.
@@ -254,71 +66,81 @@ enum Call {
     Macro(String),
 }
 
-/// The calls of `body`: a word followed by `(` (after `!` for a macro, which may also open with `[` or `{`).
-fn calls(body: &[Tok]) -> Vec<Call> {
+/// The calls of the tokens `body` of `items`: an identifier followed by `(` (after `!` for a macro, which may also
+/// open with `[` or `{`).
+fn calls(items: &Items, body: Range<usize>) -> Vec<Call> {
+    let toks = &items.toks[body];
+    let punct = |k: usize, c: u8| toks.get(k).is_some_and(|t| t.kind == Kind::Punct(c));
+    let ident = |k: usize| toks.get(k).filter(|t| t.kind == Kind::Ident).map(|t| items.text(t));
     let mut out = Vec::new();
-    for (i, t) in body.iter().enumerate() {
-        let Tok::Word(w) = t else { continue };
-        let next = body.get(i.saturating_add(1));
-        if next == Some(&Tok::Punct('!')) && matches!(body.get(i.saturating_add(2)), Some(Tok::Punct('(' | '[' | '{')))
-        {
-            out.push(Call::Macro(w.clone()));
+    for (i, t) in toks.iter().enumerate() {
+        if t.kind != Kind::Ident {
             continue;
         }
-        if next != Some(&Tok::Punct('(')) || KEYWORDS.contains(&w.as_str()) {
+        let w = items.text(t);
+        if punct(i + 1, b'!') && (punct(i + 2, b'(') || punct(i + 2, b'[') || punct(i + 2, b'{')) {
+            out.push(Call::Macro(w.to_string()));
             continue;
         }
-        let before = i.checked_sub(1).and_then(|k| body.get(k));
-        if before == Some(&Tok::Punct('.')) {
-            out.push(Call::Method(w.clone()));
+        if !punct(i + 1, b'(') || KEYWORDS.contains(&w) {
+            continue;
+        }
+        if i > 0 && punct(i - 1, b'.') {
+            out.push(Call::Method(w.to_string()));
             continue;
         }
         // Walk the `a::b::` path back.
-        let mut path = vec![w.as_str()];
+        let mut path = vec![w];
         let mut k = i;
         while k >= 3
-            && body.get(k.saturating_sub(1)) == Some(&Tok::Punct(':'))
-            && body.get(k.saturating_sub(2)) == Some(&Tok::Punct(':'))
-            && let Some(Tok::Word(seg)) = body.get(k.saturating_sub(3))
+            && punct(k - 1, b':')
+            && punct(k - 2, b':')
+            && let Some(seg) = ident(k - 3)
         {
-            path.insert(0, seg.as_str());
-            k = k.saturating_sub(3);
+            path.insert(0, seg);
+            k -= 3;
         }
         out.push(Call::Plain(path.join("::")));
     }
     out
 }
 
-/// The names a file imports from the products module (`use products::{a, b};`, `use products::a;`).
-fn imported(toks: &[Tok]) -> BTreeSet<String> {
+/// The names a file imports from the products module under their own name (`use products::{a, b};`,
+/// `use products::a;`); a renamed import (`a as b`) adds neither name, so a call through it is not a helper's.
+fn imported(items: &Items) -> BTreeSet<String> {
+    let toks = &items.toks;
+    let is = |k: usize, s: &str| toks.get(k).is_some_and(|t| t.kind == Kind::Ident && items.text(t) == s);
+    let punct = |k: usize, c: u8| toks.get(k).is_some_and(|t| t.kind == Kind::Punct(c));
     let mut out = BTreeSet::new();
-    for (i, w) in toks.windows(4).enumerate() {
-        if w == [Tok::Word("use".into()), Tok::Word("products".into()), Tok::Punct(':'), Tok::Punct(':')] {
-            let rest = toks.get(i.saturating_add(4)..).unwrap_or_default();
-            for t in rest.iter().take_while(|t| **t != Tok::Punct(';')) {
-                if let Tok::Word(n) = t {
-                    out.insert(n.clone());
-                }
+    for i in 0..toks.len() {
+        if !(is(i, "use") && is(i + 1, "products") && punct(i + 2, b':') && punct(i + 3, b':')) {
+            continue;
+        }
+        let mut k = i + 4;
+        while k < toks.len() && !punct(k, b';') {
+            if toks[k].kind == Kind::Ident && !is(k, "as") && !is(k + 1, "as") && !is(k.wrapping_sub(1), "as") {
+                out.insert(items.text(&toks[k]).to_string());
             }
+            k += 1;
         }
     }
     out
 }
 
-/// What makes `body` not a products-table test: its calls outside the table helpers (reached as
+/// What makes the body `body` of `items` not a products-table test: its calls outside the table helpers (reached as
 /// `products::<helper>` or imported) and the allowed macros and methods, plus "no table helper" when it calls none.
 /// Empty: a products-table test.
-fn off_table(body: &[Tok], imports: &BTreeSet<String>) -> Vec<String> {
+fn off_table(items: &Items, body: Range<usize>, imports: &BTreeSet<String>) -> Vec<String> {
     let mut off = Vec::new();
     let mut helpers = 0usize;
-    for c in calls(body) {
+    for c in calls(items, body) {
         match c {
             Call::Macro(m) if MACROS.contains(&m.as_str()) => {}
             Call::Method(m) if METHODS.contains(&m.as_str()) => {}
             Call::Plain(p) => {
                 let helper = p.strip_prefix("products::").or_else(|| imports.contains(&p).then_some(p.as_str()));
                 if helper.is_some_and(|h| TABLE_HELPERS.contains(&h)) {
-                    helpers = helpers.saturating_add(1);
+                    helpers += 1;
                 } else {
                     off.push(format!("calls `{p}`"));
                 }
@@ -344,17 +166,30 @@ fn is_symbols_file(file: &str) -> bool {
         && b.get(3) == Some(&b'_')
 }
 
-/// The problems of one test file's source `src` (`file` relative to the tree, for the messages).
-fn file_problems(file: &str, src: &str) -> Vec<String> {
-    let toks = lex(src);
-    let imports = imported(&toks);
+/// The problems of one test file's source `src` (`file` relative to the tree, for the messages), and how many of
+/// its tests carry the mark. A file the split refuses is a problem: the scan cannot vouch for its tests.
+fn file_problems(file: &str, src: &str) -> (Vec<String>, usize) {
+    let items = match split(file, src) {
+        Ok(items) => items,
+        Err(e) => return (vec![format!("{e}: the products-table scan cannot read it (D-X.259)")], 0),
+    };
+    let imports = imported(&items);
     let symbols = is_symbols_file(file);
     let mut out = Vec::new();
-    for (name, body, test) in functions(&toks) {
-        if !test {
-            continue;
-        }
-        let off = off_table(body, &imports);
+    // A test the split cannot name (made by a macro, say) cannot be vouched for: none may share a file with the mark.
+    // Elsewhere it carries no mark, so it runs in both passes.
+    if items.unread_tests > 0 && src.contains(MARK) {
+        out.push(format!(
+            "{file}: {} test-making attributes the products-table scan cannot read, in a file naming `*{MARK}` \
+             (D-X.259): use plain `#[test] fn`s there",
+            items.unread_tests
+        ));
+    }
+    let mut marked = 0usize;
+    for f in items.funcs.iter().filter(|f| f.test) {
+        let name = &f.name;
+        let off = off_table(&items, f.body.clone(), &imports);
+        marked += usize::from(name.ends_with(MARK));
         match (name.ends_with(MARK), off.is_empty()) {
             (true, false) => {
                 out.push(format!("{file}: `{name}` is named `*{MARK}` (pass 1 only, D-X.259) but {}", off.join(", ")))
@@ -365,48 +200,54 @@ fn file_problems(file: &str, src: &str) -> Vec<String> {
             _ => {}
         }
     }
-    out
+    (out, marked)
 }
 
 /// The problems of the shared products module's source `src`: a table helper missing, or reaching (through the
 /// module's functions) a program other than [`TABLE_TOOLS`] or a module outside it.
 fn helper_problems(src: &str) -> Vec<String> {
-    let toks = lex(src);
-    let fns: BTreeMap<String, &[Tok]> = functions(&toks).into_iter().map(|(n, b, _)| (n, b)).collect();
+    let items = match split(MODULE, src) {
+        Ok(items) => items,
+        Err(e) => return vec![format!("{e}: the products-table scan cannot read it (D-X.259)")],
+    };
+    let fns: BTreeMap<&str, Range<usize>> = items.funcs.iter().map(|f| (f.name.as_str(), f.body.clone())).collect();
     let mut out = Vec::new();
     for h in TABLE_HELPERS {
-        if !fns.contains_key(*h) {
+        if !fns.contains_key(h) {
             out.push(format!("{MODULE}: no table helper `{h}`"));
             continue;
         }
         let mut seen = BTreeSet::from([(*h).to_string()]);
         let mut todo = vec![(*h).to_string()];
         while let Some(f) = todo.pop() {
-            let Some(body) = fns.get(&f) else { continue };
-            for p in calls(body).into_iter().filter_map(|c| if let Call::Plain(p) = c { Some(p) } else { None }) {
-                if fns.contains_key(&p) && seen.insert(p.clone()) {
+            let Some(body) = fns.get(f.as_str()) else { continue };
+            for p in calls(&items, body.clone()).into_iter().filter_map(|c| if let Call::Plain(p) = c { Some(p) } else { None }) {
+                if fns.contains_key(p.as_str()) && seen.insert(p.clone()) {
                     todo.push(p);
                 } else if p.starts_with("crate::") || p.starts_with("super::") {
                     out.push(format!("{MODULE}: table helper `{h}` reaches `{p}` (through `{f}`)"));
                 }
             }
-            let started = started(body)
-                .into_iter()
-                .filter(|t| !matches!(t, Some(Tok::Str(s)) if TABLE_TOOLS.contains(&s.as_str())));
-            out.extend(
-                started.map(|t| {
-                    format!("{MODULE}: table helper `{h}` starts {t:?} (through `{f}`): only {TABLE_TOOLS:?}")
-                }),
-            );
+            for arg in started(&items, body.clone()) {
+                if !arg.and_then(str_value).is_some_and(|s| TABLE_TOOLS.contains(&s)) {
+                    let what = arg.unwrap_or("nothing readable");
+                    out.push(format!("{MODULE}: table helper `{h}` starts {what} (through `{f}`): only {TABLE_TOOLS:?}"));
+                }
+            }
         }
     }
     out
 }
 
-/// The first argument of every `Command::new(` in `body`.
-fn started(body: &[Tok]) -> Vec<Option<&Tok>> {
-    let new = [Tok::Word("Command".into()), Tok::Punct(':'), Tok::Punct(':'), Tok::Word("new".into())];
-    body.windows(4).enumerate().filter(|(_, w)| *w == new).map(|(i, _)| body.get(i.saturating_add(5))).collect()
+/// The text of the first argument of every `Command::new(` in the tokens `body` of `items`.
+fn started(items: &Items, body: Range<usize>) -> Vec<Option<&str>> {
+    let toks = &items.toks[body];
+    let is = |k: usize, s: &str| toks.get(k).is_some_and(|t| t.kind == Kind::Ident && items.text(t) == s);
+    let punct = |k: usize, c: u8| toks.get(k).is_some_and(|t| t.kind == Kind::Punct(c));
+    (0..toks.len())
+        .filter(|&i| is(i, "Command") && punct(i + 1, b':') && punct(i + 2, b':') && is(i + 3, "new"))
+        .map(|i| toks.get(i + 5).map(|t| items.text(t)))
+        .collect()
 }
 
 /// Every `.rs` file under `dir`, recursively, sorted.
@@ -421,19 +262,6 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
             out.push(p);
         }
     }
-}
-
-/// The marked tests of the tree: `(file, test)`, for the hand-back's list and the check's floor.
-pub fn marked(root: &Path) -> Result<Vec<(String, String)>, String> {
-    let mut out = Vec::new();
-    for (file, src) in test_sources(root)? {
-        for (name, _, test) in functions(&lex(&src)) {
-            if test && name.ends_with(MARK) {
-                out.push((file.clone(), name));
-            }
-        }
-    }
-    Ok(out)
 }
 
 /// `(path relative to root, source)` of every test source of the workspace's crates.
@@ -459,10 +287,14 @@ fn test_sources(root: &Path) -> Result<Vec<(String, String)>, String> {
 pub fn static_check(root: &Path) -> Result<(), String> {
     let module = fs::read_to_string(root.join(MODULE)).map_err(|e| format!("{MODULE}: {e}"))?;
     let mut problems = helper_problems(&module);
-    for (file, src) in test_sources(root)? {
-        problems.extend(file_problems(&file, &src));
+    let mut marked = 0usize;
+    // Only a file whose text holds the mark can name a test with it; symbols files are read for unmarked ones.
+    for (file, src) in test_sources(root)?.into_iter().filter(|(f, s)| s.contains(MARK) || is_symbols_file(f)) {
+        let (p, m) = file_problems(&file, &src);
+        problems.extend(p);
+        marked += m;
     }
-    if marked(root)?.is_empty() {
+    if marked == 0 {
         problems.push(format!("no test is named `*{MARK}`: the scan read nothing (a changed source form?)"));
     }
     if problems.is_empty() { Ok(()) } else { Err(format!("{} problems:\n{}", problems.len(), problems.join("\n"))) }
@@ -487,7 +319,7 @@ mod tests {
             "    // a comment: fork() \"x(\"\n    exported(\"a\");\n    products::math_family(\"b\");\n",
             "    assert!(products::dynsym_line(\"c\").contains(\" GLOBAL \"));\n}\n",
         );
-        assert_eq!(file_problems(FILE, ok), Vec::<String>::new());
+        assert_eq!(file_problems(FILE, ok).0, Vec::<String>::new());
         for (body, why) in [
             (
                 "exported(\"a\");\n    let _ = std::process::Command::new(\"true\").status();",
@@ -501,9 +333,41 @@ mod tests {
             let src = format!(
                 "use products::{{exported, archived}};\n#[test]\nfn sym_a_products_table() {{\n    {body}\n}}\n"
             );
-            let got = file_problems(FILE, &src);
+            let got = file_problems(FILE, &src).0;
             assert!(got.len() == 1 && got.iter().all(|p| p.contains(why)), "{body}: {got:?}");
         }
+        // A renamed import is not a helper: `exported` here is `conformance`.
+        let renamed = "use products::{conformance as exported};\n#[test]\nfn sym_a_products_table() {\n    exported(\"a\");\n}\n";
+        let got = file_problems(FILE, renamed).0;
+        assert!(got.len() == 1 && got[0].contains("calls `exported`"), "{got:?}");
+    }
+
+    #[test]
+    fn raw_identifiers_and_nested_comments_hide_no_later_test() {
+        // no spec clause: gate tooling (D-X.259), not libc behaviour.
+        let src = concat!(
+            "#[test]\nfn sym_a_products_table() {\n    let r#type = products::exported(\"a\");\n",
+            "    let _ = std::process::Command::new(\"cc\").status();\n}\n",
+            "/* outer /* inner */ } still a comment */\n",
+            "#[test]\nfn sym_b_products_table() {\n    products::exported(\"b\"); let s = r#\"}\"#; m::lgamma(1.0);\n}\n",
+            "#[test]\nfn sym_c() {\n    products::exported(\"c\");\n}\n",
+        );
+        let (got, marked) = file_problems(FILE, src);
+        assert_eq!(marked, 2, "{got:?}");
+        assert_eq!(got.len(), 3, "{got:?}");
+        assert!(got[0].contains("`sym_a_products_table`") && got[0].contains("calls `std::process::Command::new`"));
+        assert!(got[1].contains("`sym_b_products_table`") && got[1].contains("calls `m::lgamma`"));
+        assert!(got[2].contains("`sym_c` reads only the products' tables"));
+        // Input the lexer refuses fails the check rather than being skipped.
+        let open = "#[test]\nfn sym_a_products_table() {\n    products::exported(\"a\");\n}\n/* unterminated";
+        let (got, marked) = file_problems(FILE, open);
+        assert!(marked == 0 && got.len() == 1 && got[0].contains("cannot lex it"), "{got:?}");
+        assert!(helper_problems("fn exported() { \"open }").iter().any(|p| p.contains("cannot lex it")));
+        // A macro-made test hides its name and body: only a file without the mark may hold one.
+        let made = "macro_rules! t { ($n:ident) => { #[test] fn $n() { m::lgamma(1.0); } }; }\nt!(sym_d);\n";
+        assert_eq!(file_problems(FILE, made), (Vec::new(), 0));
+        let (got, _) = file_problems(FILE, &format!("{made}t!(sym_e{MARK});\n"));
+        assert!(got.len() == 1 && got[0].contains("cannot read"), "{got:?}");
     }
 
     #[test]
@@ -512,13 +376,13 @@ mod tests {
         let src = "#[test]\n#[cfg_attr(miri, ignore)]\nfn fam_ceil() {\n    products::math_family(\"ceil\");\n}\n\
             fn helper() { products::math_family(\"x\"); }\n";
         assert_eq!(
-            file_problems(FILE, src),
+            file_problems(FILE, src).0,
             [format!("{FILE}: `fam_ceil` reads only the products' tables: name it `fam_ceil{MARK}` (D-X.259)")]
         );
-        assert!(file_problems("crates/boundary/tests/other.rs", src).is_empty(), "only sNN_*_symbols files must mark");
+        assert!(file_problems("crates/boundary/tests/other.rs", src).0.is_empty(), "only sNN_*_symbols files must mark");
         let mixed =
             "#[test]\nfn fam_ceil() {\n    products::math_family(\"ceil\");\n    assert_eq!(m::ceil(1.5), 2.0);\n}\n";
-        assert!(file_problems(FILE, mixed).is_empty(), "a test that also calls in process stays unmarked");
+        assert!(file_problems(FILE, mixed).0.is_empty(), "a test that also calls in process stays unmarked");
         assert!(
             is_symbols_file(FILE)
                 && !is_symbols_file("crates/boundary/tests/s10_math_clauses.rs")
