@@ -33,9 +33,10 @@ hot_text_bounds.tsv unchanged: the fix removes the late-start faults only; parke
 
 ## Results (keke, Zen 1, traced fast build)
 
-* forkmt-probe-parked-loaded (role tree) and the plants-2 baseline: every data pad (0x800, 0x1000, 0x2000, 0x3000),
+* forkmt-probe-parked-loaded-2 (role tree) and the plants-3 baseline: every data pad (0x800, 0x1000, 0x2000, 0x3000),
   200 runs, idle and with 8 busy loops: forkmt-parent 200/200 read 4, forkmt 200/200 read 7.
-* Plant no-park-wait CAUGHT: under load, forkmt-parent read 6 (a few 5) in 37-56 of 200 runs per pad.
+* Plant no-park-wait CAUGHT (plants-3): forkmt-parent read 4 in only 136-151 of 200 runs per pad under load (the rest 6,
+  a few 5 or 7), and 199/200 idle at two pads.
 * The traced products build ran regen.sh's forkmt traces with the new wait and ended (so in 242 s): no hang.
 * The loaded script first edited hot_text_products.rs in place (restored on exit); precheck rejected every job that
   ran it or overlapped it. It now edits a RAM copy of the tree (target/ linked); the reruns carry -3 / -2 labels.
@@ -48,4 +49,4 @@ after the first fork began.
 
 ## Next step
 
-See the report's jobs; if any job is pending, read its log on keke ~/logs/<label>.log.
+None: all jobs ended green on the final head (gate-2, plants-3, loaded-2; precheck exit 0). Review and land.
