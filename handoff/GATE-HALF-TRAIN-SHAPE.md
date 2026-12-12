@@ -125,7 +125,34 @@ What the replay says:
 
 ## 3. Test selection in the train as it is now
 
-PENDING-AFFECTED
+* **How often a train runs the full set: every story train that is not docs-only.**
+  * `settings.ci_gate_cmd` runs `cargo xtask affected --tier full --run`, then the release step (start-up checks) in a
+    copy of the tree. The instruction check runs on keke in parallel.
+  * The only narrowing is DOCS-ONLY-GATE (owner 11-16): static plus `affected --run --files`, about 1 min. That applied
+    to 12 of 76 story trains since 1195 (16%) and 17 of 153 in the whole window.
+  * So **64 of 76 (84%) ran FULL**. The reason is policy: GATE-DEV-NO-FULL (owner 11-19) gives per-fix gates the
+    direct tier and leaves FULL to the train.
+* **What the direct tier would select for the same trains.** I ran `cargo xtask affected --list --tier direct --files
+  <the train's changed files>` with next 458f0910e's rules, on the union of each train's branch diffs against their
+  merge base with the train's base. That is 76 trains since 1195, no timeouts; per-train lists are in
+  `mei:~/w/s2-aff/`, summary in `aff.out`.
+  * **40 of 76 (53%) still escalate to FULL.** Every train of 3 or more stories (17/17) escalates, as do 13 of 18
+    pairs and 10 of 41 singles.
+  * **The reason is almost always xtask/.** It is named in 37 of the 40 ("its commands are part of the gate"), and is
+    the only reason in 14. The others: build configuration 9, generated table or input 8, path unknown to the
+    selection 8, product crate or linker input 4, crates/abi 3, csys 2-3.
+  * **24 trains (32%) would select a narrower set than FULL and are not docs-only.** Among them are 3 of the 9 red
+    trains, and the failure was inside the direct selection each time:
+    * 1272 and 1283: `niji-products::hot_text_products` is selected ("linked into libc.a, whose whole static image
+      the start-up layout tests measure").
+    * 1247: clippy on its crate, plus the release step, which runs in any case.
+* **Finding, not a proposal.** Running the train at the direct tier would drop the FULL set's cross-crate coverage on
+  the 24 trains. That 3 of 3 reds stayed caught is too small a sample to prove nothing is lost, so under this story's
+  bar it is not proposed.
+* **Lever for a selection story.** The cheapest selection lever the data shows is to narrow the xtask/ escalation:
+  map xtask modules to the gate steps they implement. 14 trains were FULL only because of it, and xtask changes ride
+  in 37 of 76 trains. That would help agent gates and train gates alike. It belongs with GATE-HALF-REPEATED-TESTS or a
+  selection story, and needs its own plants proof (the xtask tests must still catch a broken xtask step).
 
 ## 4. Proposals, ranked by CI minutes saved per effort
 

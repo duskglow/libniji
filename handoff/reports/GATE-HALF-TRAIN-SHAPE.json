@@ -11,6 +11,7 @@
  "informational": [
   "19 of 40 red verdicts in trains 1102-1284 were wrong blames (the same head later landed unchanged): 14 'several' file-overlap, 5 'one' (trains 1129, 1184, 1271, 1272); 1271/1272 failed hot_text_products init_data_c* and STRPTIME-INPUT-CURSOR-3 3cc91045d red alone in 1272 landed unchanged in 1278: a base- or order-dependent failure for the no-flakes rule",
   "ops.db has no ci_trains rows for 12-04..12-07: the 8-day window is 4.7 days of trains",
+  "Test selection since train 1195: 64 of 76 story trains ran FULL (12 docs-only); under --tier direct 40 of 76 would still escalate to FULL, xtask/ named in 37 and the only reason in 14: narrowing the xtask escalation is the selection lever (for a selection story, with plants)",
   "cargo xtask affected --list --tier direct --files with a large file list runs for minutes on mei (debug xtask at 100% CPU)"
  ],
  "refused": [],
