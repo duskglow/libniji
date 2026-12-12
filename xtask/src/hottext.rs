@@ -655,9 +655,10 @@ fn is_startup_names(section: &str) -> bool {
 /// trace of this archive's own build (`target/product/<profile>/hot-text.list`; no list is committed), so
 /// every key is one this build ran, and the grouped sections are then placed in window bins
 /// (LAYOUT-WINDOW-BINS, D-X.103: [`plan_bins`]); [`Layout::Ungrouped`]: `list` is not read and nothing is
-/// grouped (the start-up names section is still placed).
-pub fn group(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout) -> Result<(usize, usize), String> {
-    group_as(ar, archive, list, work, layout, Image::Libc)
+/// grouped (the start-up names section is still placed). `take`: what a program links of the image, which orders
+/// the bins' members ([`crate::bins::Take`]).
+pub fn group(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, take: crate::bins::Take) -> Result<(usize, usize), String> {
+    group_as(ar, archive, list, work, layout, Image::Libc, take)
 }
 
 /// The image [`group_as`] lays out: libc (its list, window bins and start-up names section) or the
@@ -676,10 +677,10 @@ pub enum Image {
 /// page-aligned base, not a window-aligned one, so a 64 KiB bin start inside its image is not a window start.
 /// Returns (grouped sections, keys in the list).
 pub fn group_ldso(ar: &str, archive: &Path, list: &Path, work: &Path) -> Result<(usize, usize), String> {
-    group_as(ar, archive, list, work, Layout::Traced, Image::Ldso)
+    group_as(ar, archive, list, work, Layout::Traced, Image::Ldso, crate::bins::Take::All)
 }
 
-fn group_as(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, image: Image) -> Result<(usize, usize), String> {
+fn group_as(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, image: Image, take: crate::bins::Take) -> Result<(usize, usize), String> {
     let text = match layout {
         Layout::Ungrouped => String::new(),
         _ => fs::read_to_string(list).map_err(|e| format!("{}: {e}", list.display()))?,
@@ -723,7 +724,7 @@ fn group_as(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, 
     // clusters' power-of-two heads (D-X.63) and the first-window keys: every bin after a gap starts on
     // a 64 KiB boundary, so a mode's text windows are those of the bins it touches.
     if layout == Layout::Traced && image == Image::Libc {
-        for (i, name, align) in plan_bins(list, &secs)? {
+        for (i, name, align) in plan_bins(list, &secs, take)? {
             secs[i].want = name;
             secs[i].set_align = align;
         }
@@ -853,7 +854,7 @@ pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
 /// sections of the members every program links: those holding a section the start-up mode runs.
 /// Slice 2: returns the plan's (index into `secs`, name, alignment or 0) of every member and filler
 /// ([`crate::bins::section`], [`crate::bins::Plan::placements`]).
-fn plan_bins(list: &Path, secs: &[Sec]) -> Result<Vec<(usize, String, u64)>, String> {
+fn plan_bins(list: &Path, secs: &[Sec], take: crate::bins::Take) -> Result<Vec<(usize, String, u64)>, String> {
     use crate::bins::{Cold, Item};
     let path = list.with_file_name(crate::bins::SIGNATURES);
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -885,7 +886,7 @@ fn plan_bins(list: &Path, secs: &[Sec]) -> Result<Vec<(usize, String, u64)>, Str
         ));
     }
     let pool: Vec<Cold> = cold.iter().map(|&i| Cold { name: secs[i].want.clone(), bytes: secs[i].size, align: secs[i].align }).collect();
-    let plan = crate::bins::plan(&items, &pool);
+    let plan = crate::bins::plan(&items, &pool, take);
     if plan.bins.len() > crate::bins::MAX_BINS {
         return Err(format!("window bins: {} bins, more than a section name can number ({})", plan.bins.len(), crate::bins::MAX_BINS));
     }
