@@ -1,0 +1,4 @@
+# FAULT-COUNT-NOISE-2 start-up plant (evidence, ruling #11879): one more .bss page written at start-up. Expected to
+# SURVIVE: DYN_RATIO/true has about 20% headroom (53 against 49 on the Skylake-SP role), so one fault cannot fail it;
+# the counted runs must read exactly one more fault.
+startup-extra-fault | crates/boundary/src/posix/s01_startup.rs | lit:    crate::runtime::start::<false>(main, argc, argv, init, fini, rtld_fini, stack_end) ==>     { static PLANT: [core::sync::atomic::AtomicU8; 12288] = [const { core::sync::atomic::AtomicU8::new(0) }; 12288]; PLANT[8192].store(1, core::sync::atomic::Ordering::Relaxed); } crate::runtime::start::<false>(main, argc, argv, init, fini, rtld_fini, stack_end) | env NIJI_FAULT_BOUNDS=enforce cargo test -p niji-products --test image -- --nocapture hot_text_products::init_dynamic_startup_only_program_stays_within_its_page_fault_bound | msg:page faults against the reference

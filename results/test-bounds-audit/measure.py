@@ -94,7 +94,11 @@ def run(path, mode, env, perfdata=None):
         r = subprocess.run(argv, executable=path, cwd='/', env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     t = r.stderr.decode(errors='replace')
     for l in t.splitlines():
-        if l.startswith('minflt ') or l.startswith('faults '):
+        if l.startswith('faults '):
+            # A run with a major fault is not a sample (crates/core/tests/support/fault_count.rs).
+            w = l.split()
+            return int(w[1]) if w[2:4] == ['major', '0'] else -1
+        if l.startswith('minflt '):
             return int(l.split()[1])
     return -1
 

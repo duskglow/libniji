@@ -14,10 +14,10 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
-
-#include "fault_count.h"
 #include <time.h>
 #include <unistd.h>
+
+#include "fault_count.h"
 
 static size_t (*volatile len_fn)(const char *) = strlen;
 static int (*volatile ncmp_fn)(const char *, const char *, size_t) = strncmp;
@@ -152,7 +152,7 @@ int main(int argc, char **argv, char **envp) {
         return WIFEXITED(st) ? WEXITSTATUS(st) : 6;
     }
     if (argc > 1 && strcmp(argv[1], "fork") == 0) {
-        /* TIMING-COV-FORK-COW-FAULTS: "fork" = fork + _exit(0) + wait4, twice; prints the minor
+        /* TIMING-COV-FORK-COW-FAULTS: "fork" = fork + _exit(0) + wait4, twice; prints the
          * faults of the second child (wait4's rusage: from fork to exit). fork copies no page
          * tables of the file-backed text, so the child faults once per 64 KiB text window its
          * path touches, plus its copy-on-write writes. */
@@ -172,7 +172,7 @@ int main(int argc, char **argv, char **envp) {
     }
     if (argc > 1 && (strcmp(argv[1], "forkmt") == 0 || strcmp(argv[1], "forkmt-parent") == 0)) {
         /* "fork" with one other thread alive (parked in read on a pipe), so fork takes the library's locks
-         * before the clone and both sides release them after it. Prints the second child's minor faults
+         * before the clone and both sides release them after it. Prints the second child's faults
          * ("forkmt") or the parent's over the second fork, from just before it to the child's reaping
          * ("forkmt-parent"). */
         int fds[2];

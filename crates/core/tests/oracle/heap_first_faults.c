@@ -6,7 +6,6 @@
 
 #include "fault_count.h"
 
-
 int main(void) {
     long before = fault_count();
     if (fault_count() < 0)

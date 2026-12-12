@@ -1,0 +1,17 @@
+# FAULT-COUNT-NOISE-2 plants: cargo xtask plants handoff/FAULT-COUNT-NOISE-2-plants.txt --dir <new RAM dir>
+# The series pins nothing of what the warm-up mapped: the reference's own pages are evicted before each run.
+warm-maps-ignored | crates/core/tests/support/fault_count.rs | lit:    let pinned = pin(&warm.maps, roots)?; ==>     let pinned = pin(&[], roots)?; | cargo test -p niji-products --test image -- hot_text_products::harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault | msg:a reference series with its files evicted
+# The loader's cache, mapped and unmapped before the report, is not pinned.
+transient-unpinned | crates/core/tests/support/fault_count.rs | lit:    ranges.extend(TRANSIENT.iter() ==>     ranges.extend(TRANSIENT.iter().take(0) | cargo test -p niji-products --test image -- hot_text_products::harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault | msg:a reference series with its files evicted
+# A pinned range is mapped but not locked.
+pin-unlocked | crates/core/tests/support/fault_count.rs | lit:    if let Err(e) = CSys.mlock(&r) { ==>     if let Err(e) = Ok::<(), niji_kernel::Errno>(()) { | cargo test -p niji-products --test image -- hot_text_products::harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault | msg:a pinned file lost pages
+# A run with a major fault is counted.
+major-counted | crates/core/tests/support/fault_count.rs | lit:    (r.major == 0).then_some(r.count) ==>     Some(r.count) | cargo test -p niji-products --test image -- hot_text_products::harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault | msg:a run with a major fault was counted
+# The probes stop reporting their major faults.
+report-no-major | crates/core/tests/oracle/fault_count.h | lit:    fprintf(stderr, "faults %ld major %ld\n", n, major); ==>     fprintf(stderr, "faults %ld major %ld\n", n, major * 0); | cargo test -p niji-products --test image -- hot_text_products::harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault | msg:reported no major fault
+# The warm-up run does not list its mappings.
+probe-no-maps | crates/core/tests/oracle/fault_count.h | lit:    if (fault_count_maps_wanted()) ==>     if (0) | cargo test -p niji-products --test image -- heap_meta_products::the_first_allocation_touches_few_pages | msg:listed no mappings
+# A bind-mounted file (the probes' locale archive in their namespace) is not looked up by inode under the roots.
+roots-ignored | crates/core/tests/support/fault_count.rs | lit:    let mut todo: Vec<PathBuf> = roots.iter().map(|r| r.to_path_buf()).collect(); ==>     let mut todo: Vec<PathBuf> = Vec::new(); | cargo test -p niji-products --test image -- hot_text_products::init_dynamic_startup_fault_count_does_not_depend_on_the_file_system | msg:mapped but not found to pin
+# A file the run made and removed itself is looked up to pin.
+deleted-looked-up | crates/core/tests/support/fault_count.rs | lit:.filter(|m| !m.path.to_string_lossy().ends_with(" (deleted)")) ==> .filter(|_| true) | cargo test -p niji-products --test image -- hot_text_products::init_second_bindtextdomain_gettext_takes_no_text_fault | msg:mapped but not found to pin

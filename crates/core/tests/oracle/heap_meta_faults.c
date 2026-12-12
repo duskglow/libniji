@@ -8,7 +8,6 @@
 
 #include "fault_count.h"
 
-
 int main(void) {
     static const size_t sizes[] = {32, 48, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 448};
     void *volatile keep[sizeof sizes / sizeof sizes[0]];
