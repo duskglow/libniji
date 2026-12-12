@@ -41,7 +41,7 @@ phase.rs and the plants file.
 the unproven ThinLTO explanation in handoff/EBC-PHASE-ATTRIBUTE.md "Measured").
 
 ## Plants (full profile, mei)
-- handoff/EBC-PHASE-ATTRIBUTE-2-plants-2.txt (job ebc-phase-attribute-2-plants4): start-rank-ignored CAUGHT,
+- handoff/EBC-PHASE-ATTRIBUTE-2-plants-2.txt (job ebc-phase-attribute-2-plants7; plants4 before the swap was retired): start-rank-ignored CAUGHT,
   page-aligned-by-path CAUGHT (coldbss unit test); start-heap-locale-swapped SURVIVED: setlocale + printf 35 -> 36,
   inside that row's headroom (one swap need not cost a page under a bound with headroom).
 - handoff/EBC-PHASE-ATTRIBUTE-2-plants-3.txt (job ebc-phase-attribute-2-plants6): start-ranks-collapsed (every group
@@ -50,4 +50,4 @@ the unproven ThinLTO explanation in handoff/EBC-PHASE-ATTRIBUTE.md "Measured").
   plants2 mid-compile; `cargo clean -p xtask` in the warm copy fixed it (plants4).
 
 ## Next step
-Land after the direct gate (ebc-phase-attribute-2-gate3) is green.
+Land: direct gate ebc-phase-attribute-2-gate3 green (13787 passed, conformance 160), plants7 and plants6 all CAUGHT.
