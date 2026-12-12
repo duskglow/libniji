@@ -1,4 +1,4 @@
-# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-5 of 5, merged with next after the xtask split)
+# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-5 of 5, merged with next after the xtask split; native filterset fix)
 
 Branch `task/products-area-binaries` (from next f05720426). Leg 1 head: see the report json. Decision D-X.218.
 Backlog #169, owner ruling #10119 ("net faster"). The measured basis is PRODUCTS-ONE-BINARY -1/-2 (do not redo).
@@ -315,7 +315,8 @@ SIGUSR1 handler at 100 ms: libniji `-1 EAGAIN` after the full 600 ms, reference 
 repeat in gate-3 or gate-4. The C program and libniji are unchanged by the move; reported INFORMATIONAL as a possible
 libniji finding under load (signal during the worker engine's suspend), not caused by this story.
 
-EXACT NEXT STEP: none in this series (the merge with next after the xtask split is done, see below). The ops-side ci_gate_cmd change (above) is applied (ruling #10738); the
+EXACT NEXT STEP: none in this series (the merge with next after the xtask split and the native filterset fix are
+done, see below; the train's tests-native step is the check that remains). The ops-side ci_gate_cmd change (above) is applied (ruling #10738); the
 release step resolves `--test hot_text_products` through `cargo xtask nextest` on this head as on next.
 
 ### Net of the series (job `products-area-binaries-5-counts`, shiki role sh5, `counts6.py` in shiki
@@ -378,6 +379,25 @@ The one failure is `plants::clock::tests::a_run_of_many_processes_is_charged_its
 Counts were not re-measured. The net table below measures the move commit 24842795c against the pre-series base.
 This leg changes only xtask, which the measured `cargo test --no-run` builds do not compile. Measuring the merged head
 again would mix next's own changes into the "after" side.
+
+## Native filterset names binaries only (done, PRODUCTS-AREA-BINARIES-7, branch `task/products-area-binaries-7`)
+
+CI red on 961deb668 (train 1255): the tests-native step stopped before any test. nextest refused the second
+pass's filterset: `binary_id(/_products$/)` matched no binary once leg 5 moved the last `*_products` targets.
+The story gate does not run that step (`cargo xtask test-pass2` / `cargo xtask test` do), so only CI saw it.
+
+* `nextest::products_once_term` names the area binaries from `products_area::AREAS`
+  (`binary_id(niji-products::<area>)`), no pattern and no `package(..)`.
+* `nextest::products_once` is now "a module of an area binary not in PASS2_PRODUCTS" (was: any name ending
+  `_products`). A `*_products` target outside the package runs in both passes, in affected too (it agrees with the
+  filter). affected/tests.rs expectations follow.
+* `nextest::tests::filter_terms_name_binaries`: every `binary_id`/`package` term of `pass1_filter`, the later-shard
+  filters and `.config/nextest.toml` must name a package or test binary of the workspace read from the tree
+  (`tests/<t>.rs`, `tests/<t>/main.rs`); a pattern is refused. D-X.218 records the rule and the test.
+* Plants: handoff/PRODUCTS-AREA-BINARIES-7-plants.txt (the pattern back, a removed PASS0_ONLY binary, a removed
+  area in nextest.toml, products_once by suffix).
+
+Jobs and their heads: the report json (`handoff/reports/PRODUCTS-AREA-BINARIES-7.json`).
 
 ## Open questions
 
