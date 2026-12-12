@@ -76,8 +76,9 @@ typedef union pthread_attr_t pthread_attr_t;
 # ifndef RTF_MODIFIED
 #  define RTF_MODIFIED 32
 # endif
-# ifndef RTF_MTU
-#  define RTF_MTU 64
+# ifndef __NIJI_D_m_RTF_MTU
+#  define __NIJI_D_m_RTF_MTU 1
+# define RTF_MTU 0x0040
 # endif
 # define RTF_MSS RTF_MTU
 # ifndef RTF_WINDOW

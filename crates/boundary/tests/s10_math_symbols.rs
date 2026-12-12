@@ -852,7 +852,7 @@ family!(fam_cabs, "cabs", 8);
 family!(fam_cacos, "cacos", 8);
 family!(fam_cacosh, "cacosh", 8);
 #[test]
-fn fam_canonicalize() {
+fn fam_canonicalize_products_table() {
     products::math_family("canonicalize");
 }
 family!(fam_carg, "carg", 8);
@@ -864,7 +864,7 @@ family!(fam_cbrt, "cbrt", 8);
 family!(fam_ccos, "ccos", 8);
 family!(fam_ccosh, "ccosh", 8);
 #[test]
-fn fam_ceil() {
+fn fam_ceil_products_table() {
     products::math_family("ceil");
 }
 family!(fam_cexp, "cexp", 8);
@@ -873,7 +873,7 @@ family!(fam_clog, "clog", 8);
 family!(fam_clog10, "clog10", 8);
 family!(fam_conj, "conj", 8);
 #[test]
-fn fam_copysign() {
+fn fam_copysign_products_table() {
     products::math_family("copysign");
 }
 family!(fam_cos, "cos", 8);
@@ -884,37 +884,37 @@ family!(fam_creal, "creal", 8);
 family!(fam_csin, "csin", 8);
 family!(fam_csinh, "csinh", 8);
 #[test]
-fn fam_csqrt() {
+fn fam_csqrt_products_table() {
     assert_eq!(products::math_family("csqrt"), 8);
 }
 family!(fam_ctan, "ctan", 8);
 family!(fam_ctanh, "ctanh", 8);
 #[test]
-fn fam_dadd() {
+fn fam_dadd_products_table() {
     products::math_family("dadd");
 }
 #[test]
-fn fam_ddiv() {
+fn fam_ddiv_products_table() {
     products::math_family("ddiv");
 }
 #[test]
-fn fam_dfma() {
+fn fam_dfma_products_table() {
     products::math_family("dfma");
 }
 #[test]
-fn fam_dmul() {
+fn fam_dmul_products_table() {
     products::math_family("dmul");
 }
 #[test]
-fn fam_drem() {
+fn fam_drem_products_table() {
     products::math_family("drem");
 }
 #[test]
-fn fam_dsqrt() {
+fn fam_dsqrt_products_table() {
     products::math_family("dsqrt");
 }
 #[test]
-fn fam_dsub() {
+fn fam_dsub_products_table() {
     products::math_family("dsub");
 }
 family!(fam_erf, "erf", 8);
@@ -924,284 +924,284 @@ family!(fam_exp10, "exp10", 8);
 family!(fam_exp2, "exp2", 8);
 family!(fam_expm1, "expm1", 8);
 #[test]
-fn fam_f32add() {
+fn fam_f32add_products_table() {
     products::math_family("f32add");
 }
 #[test]
-fn fam_f32div() {
+fn fam_f32div_products_table() {
     products::math_family("f32div");
 }
 #[test]
-fn fam_f32fma() {
+fn fam_f32fma_products_table() {
     products::math_family("f32fma");
 }
 #[test]
-fn fam_f32mul() {
+fn fam_f32mul_products_table() {
     products::math_family("f32mul");
 }
 #[test]
-fn fam_f32sqrt() {
+fn fam_f32sqrt_products_table() {
     products::math_family("f32sqrt");
 }
 #[test]
-fn fam_f32sub() {
+fn fam_f32sub_products_table() {
     products::math_family("f32sub");
 }
 #[test]
-fn fam_f32xadd() {
+fn fam_f32xadd_products_table() {
     products::math_family("f32xadd");
 }
 #[test]
-fn fam_f32xdiv() {
+fn fam_f32xdiv_products_table() {
     products::math_family("f32xdiv");
 }
 #[test]
-fn fam_f32xfma() {
+fn fam_f32xfma_products_table() {
     products::math_family("f32xfma");
 }
 #[test]
-fn fam_f32xmul() {
+fn fam_f32xmul_products_table() {
     products::math_family("f32xmul");
 }
 #[test]
-fn fam_f32xsqrt() {
+fn fam_f32xsqrt_products_table() {
     products::math_family("f32xsqrt");
 }
 #[test]
-fn fam_f32xsub() {
+fn fam_f32xsub_products_table() {
     products::math_family("f32xsub");
 }
 #[test]
-fn fam_f64add() {
+fn fam_f64add_products_table() {
     products::math_family("f64add");
 }
 #[test]
-fn fam_f64div() {
+fn fam_f64div_products_table() {
     products::math_family("f64div");
 }
 #[test]
-fn fam_f64fma() {
+fn fam_f64fma_products_table() {
     products::math_family("f64fma");
 }
 #[test]
-fn fam_f64mul() {
+fn fam_f64mul_products_table() {
     products::math_family("f64mul");
 }
 #[test]
-fn fam_f64sqrt() {
+fn fam_f64sqrt_products_table() {
     products::math_family("f64sqrt");
 }
 #[test]
-fn fam_f64sub() {
+fn fam_f64sub_products_table() {
     products::math_family("f64sub");
 }
 #[test]
-fn fam_f64xadd() {
+fn fam_f64xadd_products_table() {
     products::math_family("f64xadd");
 }
 #[test]
-fn fam_f64xdiv() {
+fn fam_f64xdiv_products_table() {
     products::math_family("f64xdiv");
 }
 #[test]
-fn fam_f64xfma() {
+fn fam_f64xfma_products_table() {
     products::math_family("f64xfma");
 }
 #[test]
-fn fam_f64xmul() {
+fn fam_f64xmul_products_table() {
     products::math_family("f64xmul");
 }
 #[test]
-fn fam_f64xsqrt() {
+fn fam_f64xsqrt_products_table() {
     products::math_family("f64xsqrt");
 }
 #[test]
-fn fam_f64xsub() {
+fn fam_f64xsub_products_table() {
     products::math_family("f64xsub");
 }
 #[test]
-fn fam_fabs() {
+fn fam_fabs_products_table() {
     products::math_family("fabs");
 }
 #[test]
-fn fam_fadd() {
+fn fam_fadd_products_table() {
     products::math_family("fadd");
 }
 #[test]
-fn fam_fdim() {
+fn fam_fdim_products_table() {
     products::math_family("fdim");
 }
 #[test]
-fn fam_fdiv() {
+fn fam_fdiv_products_table() {
     products::math_family("fdiv");
 }
 #[test]
-fn fam_feclearexcept() {
+fn fam_feclearexcept_products_table() {
     products::math_family("feclearexcept");
 }
 #[test]
-fn fam_fedisableexcept() {
+fn fam_fedisableexcept_products_table() {
     products::math_family("fedisableexcept");
 }
 #[test]
-fn fam_feenableexcept() {
+fn fam_feenableexcept_products_table() {
     products::math_family("feenableexcept");
 }
 #[test]
-fn fam_fegetenv() {
+fn fam_fegetenv_products_table() {
     products::math_family("fegetenv");
 }
 #[test]
-fn fam_fegetexcept() {
+fn fam_fegetexcept_products_table() {
     products::math_family("fegetexcept");
 }
 #[test]
-fn fam_fegetexceptflag() {
+fn fam_fegetexceptflag_products_table() {
     products::math_family("fegetexceptflag");
 }
 #[test]
-fn fam_fegetmode() {
+fn fam_fegetmode_products_table() {
     products::math_family("fegetmode");
 }
 #[test]
-fn fam_fegetround() {
+fn fam_fegetround_products_table() {
     products::math_family("fegetround");
 }
 #[test]
-fn fam_feholdexcept() {
+fn fam_feholdexcept_products_table() {
     products::math_family("feholdexcept");
 }
 #[test]
-fn fam_feraiseexcept() {
+fn fam_feraiseexcept_products_table() {
     products::math_family("feraiseexcept");
 }
 #[test]
-fn fam_fesetenv() {
+fn fam_fesetenv_products_table() {
     products::math_family("fesetenv");
 }
 #[test]
-fn fam_fesetexcept() {
+fn fam_fesetexcept_products_table() {
     products::math_family("fesetexcept");
 }
 #[test]
-fn fam_fesetexceptflag() {
+fn fam_fesetexceptflag_products_table() {
     products::math_family("fesetexceptflag");
 }
 #[test]
-fn fam_fesetmode() {
+fn fam_fesetmode_products_table() {
     products::math_family("fesetmode");
 }
 #[test]
-fn fam_fesetround() {
+fn fam_fesetround_products_table() {
     products::math_family("fesetround");
 }
 #[test]
-fn fam_fetestexcept() {
+fn fam_fetestexcept_products_table() {
     products::math_family("fetestexcept");
 }
 #[test]
-fn fam_fetestexceptflag() {
+fn fam_fetestexceptflag_products_table() {
     products::math_family("fetestexceptflag");
 }
 #[test]
-fn fam_feupdateenv() {
+fn fam_feupdateenv_products_table() {
     products::math_family("feupdateenv");
 }
 #[test]
-fn fam_ffma() {
+fn fam_ffma_products_table() {
     products::math_family("ffma");
 }
 #[test]
-fn fam_finite() {
+fn fam_finite_products_table() {
     products::math_family("finite");
 }
 #[test]
-fn fam_floor() {
+fn fam_floor_products_table() {
     products::math_family("floor");
 }
 #[test]
-fn fam_fma() {
+fn fam_fma_products_table() {
     products::math_family("fma");
 }
 #[test]
-fn fam_fmax() {
+fn fam_fmax_products_table() {
     products::math_family("fmax");
 }
 #[test]
-fn fam_fmaximum() {
+fn fam_fmaximum_products_table() {
     products::math_family("fmaximum");
 }
 #[test]
-fn fam_fmaximum_mag() {
+fn fam_fmaximum_mag_products_table() {
     products::math_family("fmaximum_mag");
 }
 #[test]
-fn fam_fmaximum_mag_num() {
+fn fam_fmaximum_mag_num_products_table() {
     products::math_family("fmaximum_mag_num");
 }
 #[test]
-fn fam_fmaximum_num() {
+fn fam_fmaximum_num_products_table() {
     products::math_family("fmaximum_num");
 }
 #[test]
-fn fam_fmaxmag() {
+fn fam_fmaxmag_products_table() {
     products::math_family("fmaxmag");
 }
 #[test]
-fn fam_fmin() {
+fn fam_fmin_products_table() {
     products::math_family("fmin");
 }
 #[test]
-fn fam_fminimum() {
+fn fam_fminimum_products_table() {
     products::math_family("fminimum");
 }
 #[test]
-fn fam_fminimum_mag() {
+fn fam_fminimum_mag_products_table() {
     products::math_family("fminimum_mag");
 }
 #[test]
-fn fam_fminimum_mag_num() {
+fn fam_fminimum_mag_num_products_table() {
     products::math_family("fminimum_mag_num");
 }
 #[test]
-fn fam_fminimum_num() {
+fn fam_fminimum_num_products_table() {
     products::math_family("fminimum_num");
 }
 #[test]
-fn fam_fminmag() {
+fn fam_fminmag_products_table() {
     products::math_family("fminmag");
 }
 #[test]
-fn fam_fmod() {
+fn fam_fmod_products_table() {
     products::math_family("fmod");
 }
 #[test]
-fn fam_fmul() {
+fn fam_fmul_products_table() {
     products::math_family("fmul");
 }
 #[test]
-fn fam_frexp() {
+fn fam_frexp_products_table() {
     products::math_family("frexp");
 }
 #[test]
-fn fam_fromfp() {
+fn fam_fromfp_products_table() {
     products::math_family("fromfp");
 }
 #[test]
-fn fam_fromfpx() {
+fn fam_fromfpx_products_table() {
     products::math_family("fromfpx");
 }
 #[test]
-fn fam_fsqrt() {
+fn fam_fsqrt_products_table() {
     products::math_family("fsqrt");
 }
 #[test]
-fn fam_fsub() {
+fn fam_fsub_products_table() {
     products::math_family("fsub");
 }
 family!(fam_gamma, "gamma", 3);
 #[test]
-fn fam_getpayload() {
+fn fam_getpayload_products_table() {
     products::math_family("getpayload");
 }
 #[test]
@@ -1215,75 +1215,75 @@ fn fam_hypot() {
     assert_eq!(m::niji_hypotl_bits(three, four).to_bits(), (0x4001u128 << 64) | (5u128 << 61));
 }
 #[test]
-fn fam_ilogb() {
+fn fam_ilogb_products_table() {
     products::math_family("ilogb");
 }
 #[test]
-fn fam_isinf() {
+fn fam_isinf_products_table() {
     products::math_family("isinf");
 }
 #[test]
-fn fam_isnan() {
+fn fam_isnan_products_table() {
     products::math_family("isnan");
 }
 family!(fam_j0, "j0", 8);
 family!(fam_j1, "j1", 8);
 family!(fam_jn, "jn", 8);
 #[test]
-fn fam_ldexp() {
+fn fam_ldexp_products_table() {
     products::math_family("ldexp");
 }
 family!(fam_lgamma, "lgamma", 8);
 #[test]
-fn fam_lgamma_r() {
+fn fam_lgamma_r_products_table() {
     // One member, implemented in milestone 3 (float and double formats).
     assert_eq!(products::math_family("lgamma_r"), 1);
 }
 #[test]
-fn fam_lgammaf128_r() {
+fn fam_lgammaf128_r_products_table() {
     // One member, implemented in milestone 5 (_Float128, D-10.20).
     assert_eq!(products::math_family("lgammaf128_r"), 1);
 }
 #[test]
-fn fam_lgammaf32_r() {
+fn fam_lgammaf32_r_products_table() {
     // One member, implemented in milestone 3 (float and double formats).
     assert_eq!(products::math_family("lgammaf32_r"), 1);
 }
 #[test]
-fn fam_lgammaf32x_r() {
+fn fam_lgammaf32x_r_products_table() {
     // One member, implemented in milestone 3 (float and double formats).
     assert_eq!(products::math_family("lgammaf32x_r"), 1);
 }
 #[test]
-fn fam_lgammaf64_r() {
+fn fam_lgammaf64_r_products_table() {
     // One member, implemented in milestone 3 (float and double formats).
     assert_eq!(products::math_family("lgammaf64_r"), 1);
 }
 #[test]
-fn fam_lgammaf64x_r() {
+fn fam_lgammaf64x_r_products_table() {
     // One member, implemented in milestone 5b (long double).
     assert_eq!(products::math_family("lgammaf64x_r"), 1);
 }
 #[test]
-fn fam_lgammaf_r() {
+fn fam_lgammaf_r_products_table() {
     // One member, implemented in milestone 3 (float and double formats).
     assert_eq!(products::math_family("lgammaf_r"), 1);
 }
 #[test]
-fn fam_lgammal_r() {
+fn fam_lgammal_r_products_table() {
     // One member, implemented in milestone 5b (long double).
     assert_eq!(products::math_family("lgammal_r"), 1);
 }
 #[test]
-fn fam_llogb() {
+fn fam_llogb_products_table() {
     products::math_family("llogb");
 }
 #[test]
-fn fam_llrint() {
+fn fam_llrint_products_table() {
     products::math_family("llrint");
 }
 #[test]
-fn fam_llround() {
+fn fam_llround_products_table() {
     products::math_family("llround");
 }
 family!(fam_log, "log", 8);
@@ -1291,121 +1291,121 @@ family!(fam_log10, "log10", 8);
 family!(fam_log1p, "log1p", 8);
 family!(fam_log2, "log2", 8);
 #[test]
-fn fam_logb() {
+fn fam_logb_products_table() {
     products::math_family("logb");
 }
 #[test]
-fn fam_lrint() {
+fn fam_lrint_products_table() {
     products::math_family("lrint");
 }
 #[test]
-fn fam_lround() {
+fn fam_lround_products_table() {
     products::math_family("lround");
 }
 family!(fam_matherr, "matherr", 1);
 #[test]
-fn fam_modf() {
+fn fam_modf_products_table() {
     products::math_family("modf");
 }
 #[test]
-fn fam_nan() {
+fn fam_nan_products_table() {
     products::math_family("nan");
 }
 #[test]
-fn fam_nearbyint() {
+fn fam_nearbyint_products_table() {
     products::math_family("nearbyint");
 }
 #[test]
-fn fam_nextafter() {
+fn fam_nextafter_products_table() {
     products::math_family("nextafter");
 }
 #[test]
-fn fam_nextdown() {
+fn fam_nextdown_products_table() {
     products::math_family("nextdown");
 }
 #[test]
-fn fam_nexttoward() {
+fn fam_nexttoward_products_table() {
     products::math_family("nexttoward");
 }
 #[test]
-fn fam_nextup() {
+fn fam_nextup_products_table() {
     products::math_family("nextup");
 }
 family!(fam_pow, "pow", 8);
 family!(fam_pow10, "pow10", 3);
 #[test]
-fn fam_remainder() {
+fn fam_remainder_products_table() {
     products::math_family("remainder");
 }
 #[test]
-fn fam_remquo() {
+fn fam_remquo_products_table() {
     products::math_family("remquo");
 }
 #[test]
-fn fam_rint() {
+fn fam_rint_products_table() {
     products::math_family("rint");
 }
 #[test]
-fn fam_round() {
+fn fam_round_products_table() {
     products::math_family("round");
 }
 #[test]
-fn fam_roundeven() {
+fn fam_roundeven_products_table() {
     products::math_family("roundeven");
 }
 #[test]
-fn fam_scalb() {
+fn fam_scalb_products_table() {
     products::math_family("scalb");
 }
 #[test]
-fn fam_scalbln() {
+fn fam_scalbln_products_table() {
     products::math_family("scalbln");
 }
 #[test]
-fn fam_scalbn() {
+fn fam_scalbn_products_table() {
     products::math_family("scalbn");
 }
 #[test]
-fn fam_setpayload() {
+fn fam_setpayload_products_table() {
     products::math_family("setpayload");
 }
 #[test]
-fn fam_setpayloadsig() {
+fn fam_setpayloadsig_products_table() {
     products::math_family("setpayloadsig");
 }
 family!(fam_signgam, "signgam", 1);
 #[test]
-fn fam_significand() {
+fn fam_significand_products_table() {
     products::math_family("significand");
 }
 family!(fam_sin, "sin", 8);
 family!(fam_sincos, "sincos", 8);
 family!(fam_sinh, "sinh", 8);
 #[test]
-fn fam_sqrt() {
+fn fam_sqrt_products_table() {
     products::math_family("sqrt");
 }
 family!(fam_tan, "tan", 8);
 family!(fam_tanh, "tanh", 8);
 family!(fam_tgamma, "tgamma", 8);
 #[test]
-fn fam_totalorder() {
+fn fam_totalorder_products_table() {
     products::math_family("totalorder");
 }
 #[test]
-fn fam_totalordermag() {
+fn fam_totalordermag_products_table() {
     products::math_family("totalordermag");
 }
 #[test]
-fn fam_trunc() {
+fn fam_trunc_products_table() {
     products::math_family("trunc");
 }
 #[test]
-fn fam_ufromfp() {
+fn fam_ufromfp_products_table() {
     products::math_family("ufromfp");
 }
 #[test]
-fn fam_ufromfpx() {
+fn fam_ufromfpx_products_table() {
     products::math_family("ufromfpx");
 }
 family!(fam_y0, "y0", 8);
@@ -1451,19 +1451,19 @@ symbol!(sym___expf128_finite, "__expf128_finite", "10", "2.26", r##""##);
 symbol!(sym___expf_finite, "__expf_finite", "10", "2.15", r##""##);
 symbol!(sym___expl_finite, "__expl_finite", "10", "2.15", r##""##);
 #[test]
-fn sym___finite() {
+fn sym___finite_products_table() {
     products::math_exported("__finite");
 }
 #[test]
-fn sym___finitef() {
+fn sym___finitef_products_table() {
     products::math_exported("__finitef");
 }
 #[test]
-fn sym___finitef128() {
+fn sym___finitef128_products_table() {
     products::math_exported("__finitef128");
 }
 #[test]
-fn sym___finitel() {
+fn sym___finitel_products_table() {
     products::math_exported("__finitel");
 }
 symbol!(sym___fmod_finite, "__fmod_finite", "10", "2.15", r##""##);
@@ -1471,19 +1471,19 @@ symbol!(sym___fmodf128_finite, "__fmodf128_finite", "10", "2.26", r##""##);
 symbol!(sym___fmodf_finite, "__fmodf_finite", "10", "2.15", r##""##);
 symbol!(sym___fmodl_finite, "__fmodl_finite", "10", "2.15", r##""##);
 #[test]
-fn sym___fpclassify() {
+fn sym___fpclassify_products_table() {
     products::math_exported("__fpclassify");
 }
 #[test]
-fn sym___fpclassifyf() {
+fn sym___fpclassifyf_products_table() {
     products::math_exported("__fpclassifyf");
 }
 #[test]
-fn sym___fpclassifyf128() {
+fn sym___fpclassifyf128_products_table() {
     products::math_exported("__fpclassifyf128");
 }
 #[test]
-fn sym___fpclassifyl() {
+fn sym___fpclassifyl_products_table() {
     products::math_exported("__fpclassifyl");
 }
 #[test]
@@ -1509,71 +1509,71 @@ symbol!(sym___hypotf128_finite, "__hypotf128_finite", "10", "2.26", r##""##);
 symbol!(sym___hypotf_finite, "__hypotf_finite", "10", "2.15", r##""##);
 symbol!(sym___hypotl_finite, "__hypotl_finite", "10", "2.15", r##""##);
 #[test]
-fn sym___iscanonicall() {
+fn sym___iscanonicall_products_table() {
     products::math_exported("__iscanonicall");
 }
 #[test]
-fn sym___iseqsig() {
+fn sym___iseqsig_products_table() {
     products::math_exported("__iseqsig");
 }
 #[test]
-fn sym___iseqsigf128() {
+fn sym___iseqsigf128_products_table() {
     products::math_exported("__iseqsigf128");
 }
 #[test]
-fn sym___iseqsigf() {
+fn sym___iseqsigf_products_table() {
     products::math_exported("__iseqsigf");
 }
 #[test]
-fn sym___iseqsigl() {
+fn sym___iseqsigl_products_table() {
     products::math_exported("__iseqsigl");
 }
 #[test]
-fn sym___isinf() {
+fn sym___isinf_products_table() {
     products::math_exported("__isinf");
 }
 #[test]
-fn sym___isinff128() {
+fn sym___isinff128_products_table() {
     products::math_exported("__isinff128");
 }
 #[test]
-fn sym___isinff() {
+fn sym___isinff_products_table() {
     products::math_exported("__isinff");
 }
 #[test]
-fn sym___isinfl() {
+fn sym___isinfl_products_table() {
     products::math_exported("__isinfl");
 }
 #[test]
-fn sym___isnan() {
+fn sym___isnan_products_table() {
     products::math_exported("__isnan");
 }
 #[test]
-fn sym___isnanf128() {
+fn sym___isnanf128_products_table() {
     products::math_exported("__isnanf128");
 }
 #[test]
-fn sym___isnanf() {
+fn sym___isnanf_products_table() {
     products::math_exported("__isnanf");
 }
 #[test]
-fn sym___isnanl() {
+fn sym___isnanl_products_table() {
     products::math_exported("__isnanl");
 }
 #[test]
-fn sym___issignaling() {
+fn sym___issignaling_products_table() {
     products::math_exported("__issignaling");
 }
 #[test]
-fn sym___issignalingf128() {
+fn sym___issignalingf128_products_table() {
     products::math_exported("__issignalingf128");
 }
 #[test]
-fn sym___issignalingf() {
+fn sym___issignalingf_products_table() {
     products::math_exported("__issignalingf");
 }
 #[test]
-fn sym___issignalingl() {
+fn sym___issignalingl_products_table() {
     products::math_exported("__issignalingl");
 }
 symbol!(sym___j0_finite, "__j0_finite", "10", "2.15", r##""##);
@@ -1617,19 +1617,19 @@ symbol!(sym___scalb_finite, "__scalb_finite", "10", "2.15", r##""##);
 symbol!(sym___scalbf_finite, "__scalbf_finite", "10", "2.15", r##""##);
 symbol!(sym___scalbl_finite, "__scalbl_finite", "10", "2.15", r##""##);
 #[test]
-fn sym___signbit() {
+fn sym___signbit_products_table() {
     products::math_exported("__signbit");
 }
 #[test]
-fn sym___signbitf() {
+fn sym___signbitf_products_table() {
     products::math_exported("__signbitf");
 }
 #[test]
-fn sym___signbitf128() {
+fn sym___signbitf128_products_table() {
     products::math_exported("__signbitf128");
 }
 #[test]
-fn sym___signbitl() {
+fn sym___signbitl_products_table() {
     products::math_exported("__signbitl");
 }
 symbol!(sym___signgam, "__signgam", "10", "2.23", r##""##);
@@ -1638,19 +1638,19 @@ symbol!(sym___sinhf128_finite, "__sinhf128_finite", "10", "2.26", r##""##);
 symbol!(sym___sinhf_finite, "__sinhf_finite", "10", "2.15", r##""##);
 symbol!(sym___sinhl_finite, "__sinhl_finite", "10", "2.15", r##""##);
 #[test]
-fn sym___sqrt_finite() {
+fn sym___sqrt_finite_products_table() {
     products::math_compat("__sqrt_finite", "GLIBC_2.15");
 }
 #[test]
-fn sym___sqrtf128_finite() {
+fn sym___sqrtf128_finite_products_table() {
     products::math_compat("__sqrtf128_finite", "GLIBC_2.26");
 }
 #[test]
-fn sym___sqrtf_finite() {
+fn sym___sqrtf_finite_products_table() {
     products::math_compat("__sqrtf_finite", "GLIBC_2.15");
 }
 #[test]
-fn sym___sqrtl_finite() {
+fn sym___sqrtl_finite_products_table() {
     products::math_compat("__sqrtl_finite", "GLIBC_2.15");
 }
 symbol!(sym___y0_finite, "__y0_finite", "10", "2.15", r##""##);

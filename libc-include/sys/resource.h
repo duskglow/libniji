@@ -586,8 +586,9 @@ extern int prlimit64 (int, enum __rlimit_resource, const struct rlimit64 *, stru
 # ifndef RLIM_NLIMITS
 #  define RLIM_NLIMITS __RLIMIT_NLIMITS
 # endif
-# ifndef RLIM_INFINITY
-#  define RLIM_INFINITY 18446744073709551615UL
+# ifndef __NIJI_D_m_RLIM_INFINITY
+#  define __NIJI_D_m_RLIM_INFINITY 1
+# define RLIM_INFINITY 18446744073709551615UL
 # endif
 #endif
 #if __NIJI_LFS64

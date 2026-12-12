@@ -157,8 +157,6 @@ struct Scan<'a, E: Env> {
     text: Encoding,
     /// The encoding of the `LC_TIME` strings.
     names: Encoding,
-    eras: bool,
-    alt: bool,
 }
 
 fn is_space(b: u8) -> bool {
@@ -196,6 +194,13 @@ mod input {
         /// `known` bytes, the whole text when `ended`.
         pub(super) fn new(known: &'a [u8], ended: bool) -> Self {
             Input { known, ended, looked_past: Cell::new(false) }
+        }
+
+        /// The known bytes from `i` up to `end` (fewer where the known bytes stop; looking no
+        /// further than them records nothing).
+        #[inline(always)]
+        pub(super) fn known_span(&self, i: usize, end: usize) -> &'a [u8] {
+            self.known.get(i..end.min(self.known.len())).unwrap_or(&[])
         }
 
         /// Whether the parse looked past the known bytes before the end.
@@ -249,6 +254,46 @@ fn small(v: i64) -> Option<i32> {
     i32::try_from(v).ok()
 }
 
+/// A bounded field's digits, lowest and highest value; `None` for another conversion.
+#[inline(always)]
+fn field_range(conv: u8, e: bool) -> Option<(usize, i64, i64)> {
+    Some(match conv {
+        b'm' | b'I' | b'l' => (2, 1, 12),
+        b'd' | b'e' => (2, 1, 31),
+        b'H' | b'k' => (2, 0, 23),
+        b'M' => (2, 0, 59),
+        b'S' => (2, 0, 61),
+        b'j' => (3, 1, 366),
+        b'u' => (1, 1, 7),
+        b'w' => (1, 0, 6),
+        b'U' | b'W' => (2, 0, 53),
+        b'V' => (2, 1, 53),
+        b'y' if !e => (2, 0, 99),
+        _ => return None,
+    })
+}
+
+/// Store the value `v` of the bounded field `conv` ([`field_range`]).
+#[inline(always)]
+fn store<Z>(acc: &mut Acc<Z>, conv: u8, v: i64) {
+    let o = &mut acc.out;
+    match conv {
+        b'm' => o.mon = small(v - 1),
+        b'd' | b'e' => o.mday = small(v),
+        b'H' | b'k' => (o.hour, acc.hour12) = (small(v), None),
+        b'I' | b'l' => (o.hour, acc.hour12) = (None, Some(v)),
+        b'M' => o.min = small(v),
+        b'S' => o.sec = small(v),
+        b'j' => o.yday = small(v - 1),
+        b'u' => o.wday = small(v % 7),
+        b'w' => o.wday = small(v),
+        b'U' => acc.week = Some((Week::Sunday, v)),
+        b'W' => acc.week = Some((Week::Monday, v)),
+        b'V' => acc.iso_week = Some(v),
+        _ => acc.yy = Some(v),
+    }
+}
+
 /// One character of `s` in `enc`.
 fn decode(s: &[u8], enc: Encoding) -> Option<(u32, usize)> {
     let mut st = MbState::INITIAL;
@@ -290,13 +335,17 @@ pub(crate) fn strptime_known<E: Env>(known: &[u8], ended: bool, fmt: &[u8], loc:
     // The LC_TIME facts come from the locale's record, derived once.
     let facts = loc.time_facts();
     let input = Input::new(known, ended);
-    let scan = Scan { loc, time, env, input, fold: opts.fold, text, names: facts.encoding.unwrap_or(text), eras: facts.eras, alt: facts.alt_digits };
+    let scan = Scan { loc, time, env, input, fold: opts.fold, text, names: facts.encoding.unwrap_or(text) };
     let mut acc = Acc { out: Parsed::default(), year: None, century: None, yy: None, era: None, era_year: None, hour12: None, pm: None, week: None, iso_year: None, iso_week: None };
     let r = scan.walk(&mut acc, 0, fmt, DEPTH, None);
     if scan.input.looked_past() {
         return None;
     }
-    Some(r.and_then(|end| Some((end, scan.finish(acc)?))))
+    // `finish` works on the accumulator in place: it is large, and a copy of it is a copy per call.
+    Some(r.and_then(|end| {
+        scan.finish(&mut acc)?;
+        Some((end, acc.out))
+    }))
 }
 
 impl<E: Env> Scan<'_, E> {
@@ -356,31 +405,36 @@ impl<E: Env> Scan<'_, E> {
     fn walk(&self, acc: &mut Acc<E::Zone>, mut pos: usize, fmt: &[u8], depth: u8, era: Option<usize>) -> Option<usize> {
         let mut i = 0;
         while let Some(&c) = fmt.get(i) {
-            if is_space(c) {
+            if c == b'%' {
+                i += 1;
+                let &first = fmt.get(i)?;
+                let (mut width, mut modifier) = (None, None);
+                // Flags, a width and a modifier come before the conversion character; a letter
+                // other than `E` and `O` is the conversion itself, the usual case.
+                if !first.is_ascii_alphabetic() || matches!(first, b'E' | b'O') {
+                    while matches!(fmt.get(i), Some(b'_' | b'-' | b'0' | b'^' | b'#' | b'+')) {
+                        i += 1;
+                    }
+                    while let Some(d) = fmt.get(i).filter(|d| d.is_ascii_digit()) {
+                        width = Some(width.unwrap_or(0usize).saturating_mul(10).saturating_add(usize::from(d - b'0')));
+                        i += 1;
+                    }
+                    modifier = fmt.get(i).copied().filter(|m| matches!(m, b'E' | b'O'));
+                    i += usize::from(modifier.is_some());
+                }
+                let &conv = fmt.get(i)?;
+                i += 1;
+                pos = self.conversion(acc, pos, conv, modifier, width.filter(|&w| w > 0), depth, era)?;
+            } else if is_space(c) {
                 pos = skip_space(&self.input, pos);
                 i += 1;
-            } else if c != b'%' {
+            } else {
                 let (n, used) = if self.fold { self.literal_fold(pos, fmt.get(i..)?)? } else { (usize::from(self.input.at(pos) == Some(c)), 1) };
                 if n == 0 {
                     return None;
                 }
                 pos += n;
                 i += used;
-            } else {
-                i += 1;
-                while matches!(fmt.get(i), Some(b'_' | b'-' | b'0' | b'^' | b'#' | b'+')) {
-                    i += 1;
-                }
-                let mut width: Option<usize> = None;
-                while let Some(d) = fmt.get(i).filter(|d| d.is_ascii_digit()) {
-                    width = Some(width.unwrap_or(0).saturating_mul(10).saturating_add(usize::from(d - b'0')));
-                    i += 1;
-                }
-                let modifier = fmt.get(i).copied().filter(|m| matches!(m, b'E' | b'O'));
-                i += usize::from(modifier.is_some());
-                let &conv = fmt.get(i)?;
-                i += 1;
-                pos = self.conversion(acc, pos, conv, modifier, width.filter(|&w| w > 0), depth, era)?;
             }
         }
         Some(pos)
@@ -395,19 +449,32 @@ impl<E: Env> Scan<'_, E> {
 
     /// A decimal number after optional white space: at most `digits` digits, stopping early once
     /// another digit could only exceed `hi`, then within `lo..=hi`. No sign is taken: a leading
-    /// `+` or `-` ends the conversion with no match.
+    /// `+` or `-` ends the conversion with no match. `hi` is not negative.
+    ///
+    /// LOCAL(bounded-field grammar): the integer engine (`num::parse::read_integer`) reads a sign
+    /// and every digit up to a width; a field here stops at a value bound and reads no further,
+    /// a grammar no engine has.
     fn number(&self, pos: usize, digits: usize, lo: i64, hi: i64) -> Option<(i64, usize)> {
-        let p = skip_space(&self.input, pos);
-        let (start, mut v) = (p, 0i64);
-        let mut p = p;
-        while let Some(d) = self.input.at(p).filter(|d| d.is_ascii_digit() && p - start < digits) {
-            if p > start && v * 10 > hi {
+        let start = if self.input.at(pos).is_some_and(|d| d.is_ascii_digit()) { pos } else { skip_space(&self.input, pos) };
+        let end = start.saturating_add(digits);
+        // The digits run over the known bytes the field may take; the bound is tested before the
+        // next digit, so a full field goes no further. It never stops the first digit (`v` is 0).
+        let w = self.input.known_span(start, end);
+        let (mut n, mut v) = (0, 0i64);
+        while let Some(&d) = w.get(n) {
+            if v * 10 > hi || !d.is_ascii_digit() {
                 break;
             }
             v = v * 10 + i64::from(d - b'0');
-            p += 1;
+            n += 1;
         }
-        (p > start && (lo..=hi).contains(&v)).then_some((v, p))
+        let p = start + n;
+        // The field may go on past the known bytes: looking there records it, and the parse
+        // runs again on more.
+        if n == w.len() && p < end && v * 10 <= hi {
+            self.input.at(p);
+        }
+        (n > 0 && (lo..=hi).contains(&v)).then_some((v, p))
     }
 
     /// `%O`: the longest of the locale's alternative symbols in `lo..=hi`, else a plain number.
@@ -421,6 +488,22 @@ impl<E: Env> Scan<'_, E> {
         self.time.eras().nth(k)
     }
 
+    /// A bounded field (`%m`, `%d`, `%H`, ...): `None` when `conv` is not one, else the
+    /// conversion's result. The field is read at one site: the number, or the locale's symbol
+    /// for it under `%O`.
+    #[inline(always)]
+    #[allow(clippy::option_option)] // not a bounded field, or its result
+    fn bounded(
+        &self, acc: &mut Acc<E::Zone>, pos: usize, conv: u8, width: Option<usize>, alt: bool, e: bool,
+    ) -> Option<Option<usize>> {
+        let (digits, lo, hi) = field_range(conv, e)?;
+        let digits = width.unwrap_or(digits);
+        let r = if alt { self.alt_number(pos, digits, lo, hi) } else { self.number(pos, digits, lo, hi) };
+        let Some((v, p)) = r else { return Some(None) };
+        store(acc, conv, v);
+        Some(Some(p))
+    }
+
     #[allow(clippy::too_many_arguments, reason = "one parameter per part of the conversion being parsed")]
     fn conversion(&self, acc: &mut Acc<E::Zone>, pos: usize, conv: u8, modifier: Option<u8>, width: Option<usize>, depth: u8, era: Option<usize>) -> Option<usize> {
         let valid = match modifier {
@@ -431,17 +514,12 @@ impl<E: Env> Scan<'_, E> {
         if !valid {
             return None;
         }
-        let e = modifier == Some(b'E') && self.eras;
-        let alt = modifier == Some(b'O') && self.alt;
-        // A bounded field: the number, or the locale's symbol for it under %O.
-        let field = |digits: usize, lo: i64, hi: i64| {
-            let digits = width.unwrap_or(digits);
-            if alt {
-                self.alt_number(pos, digits, lo, hi)
-            } else {
-                self.number(pos, digits, lo, hi)
-            }
-        };
+        // The locale's facts are read only for a modified conversion.
+        let e = modifier == Some(b'E') && self.loc.time_facts().eras;
+        let alt = modifier == Some(b'O') && self.loc.time_facts().alt_digits;
+        if let Some(r) = self.bounded(acc, pos, conv, width, alt, e) {
+            return r;
+        }
         // A year-like field: unsigned, as wide as its digits allow.
         let year = |digits: usize| {
             let digits = width.unwrap_or(digits).min(9);
@@ -499,11 +577,6 @@ impl<E: Env> Scan<'_, E> {
                 acc.era_year = Some(v);
                 Some(p)
             }
-            b'y' => {
-                let (v, p) = if alt { field(2, 0, 99)? } else { self.number(pos, width.unwrap_or(2), 0, 99)? };
-                acc.yy = Some(v);
-                Some(p)
-            }
             b'Y' if e => {
                 for (k, x) in self.time.eras().enumerate() {
                     if x.format.is_empty() {
@@ -534,35 +607,6 @@ impl<E: Env> Scan<'_, E> {
             b'g' => {
                 let (v, p) = self.number(pos, width.unwrap_or(2), 0, 99)?;
                 acc.iso_year = Some(pivot(v));
-                Some(p)
-            }
-            b'm' => set(&mut o.mon, field(2, 1, 12)?, 1),
-            b'd' | b'e' => set(&mut o.mday, field(2, 1, 31)?, 0),
-            b'H' | b'k' => {
-                acc.hour12 = None;
-                set(&mut o.hour, field(2, 0, 23)?, 0)
-            }
-            b'I' | b'l' => {
-                let (v, p) = field(2, 1, 12)?;
-                (o.hour, acc.hour12) = (None, Some(v));
-                Some(p)
-            }
-            b'M' => set(&mut o.min, field(2, 0, 59)?, 0),
-            b'S' => set(&mut o.sec, field(2, 0, 61)?, 0),
-            b'j' => set(&mut o.yday, field(3, 1, 366)?, 1),
-            b'u' => {
-                let (v, p) = field(1, 1, 7)?;
-                set(&mut o.wday, (v % 7, p), 0)
-            }
-            b'w' => set(&mut o.wday, field(1, 0, 6)?, 0),
-            b'U' | b'W' => {
-                let (v, p) = field(2, 0, 53)?;
-                acc.week = Some((if conv == b'U' { Week::Sunday } else { Week::Monday }, v));
-                Some(p)
-            }
-            b'V' => {
-                let (v, p) = field(2, 1, 53)?;
-                acc.iso_week = Some(v);
                 Some(p)
             }
             b'z' => {
@@ -645,9 +689,10 @@ impl<E: Env> Scan<'_, E> {
     }
 
     /// Combine the pieces, then compute the date fields the input determines but did not give.
-    fn finish(&self, a: Acc<E::Zone>) -> Option<Parsed<E::Zone>> {
-        let mut o = a.out;
-        let full = self.full_year(&a);
+    fn finish(&self, a: &mut Acc<E::Zone>) -> Option<()> {
+        let full = self.full_year(a);
+        let (iso_year, iso_week, week) = (a.iso_year, a.iso_week, a.week);
+        let o = &mut a.out;
         if let Some(y) = full {
             o.year = Some(small(y - 1900)?);
         }
@@ -657,14 +702,24 @@ impl<E: Env> Scan<'_, E> {
         let year = full.or(o.year.map(|y| i64::from(y) + 1900));
         let jan1 = |y: i64| civil::days_from_civil64(y, 1, 1);
         let weekday = |days: i64| (days + 4).rem_euclid(7); // 1970-01-01 was a Thursday
+        // A month and day of a known year: the day (at most the 31st) lies in that year, so only
+        // the weekday and the day of the year follow.
+        if let (Some(y), Some(m @ 0..=11), Some(d @ 1..=31)) = (year, o.mon, o.mday) {
+            let leap = i64::from(m >= 2 && civil::is_leap(y));
+            let yday = civil::MONTH_START.get(usize::try_from(m).ok()?).copied().unwrap_or(0) + leap + i64::from(d) - 1;
+            let day = jan1(y) + yday;
+            o.wday = o.wday.or(small(weekday(day)));
+            o.yday = o.yday.or(small(yday));
+            return Some(());
+        }
         let iso = || {
-            let (g, v, w) = (a.iso_year?, a.iso_week?, o.wday?);
+            let (g, v, w) = (iso_year?, iso_week?, o.wday?);
             let jan4 = civil::days_from_civil64(g, 1, 4);
             Some(jan4 - (weekday(jan4) + 6) % 7 + (v - 1) * 7 + (i64::from(w) + 6) % 7)
         };
         // The day (days since 1970-01-01) the input names, and whether it must lie in `year`.
         let day = match year {
-            Some(y) => match (o.mon, o.mday, o.yday, a.week, o.wday) {
+            Some(y) => match (o.mon, o.mday, o.yday, week, o.wday) {
                 (Some(m), Some(d), ..) => Some(civil::days_from_civil64(y, i64::from(m) + 1, i64::from(d))),
                 (_, _, Some(yd), ..) => Some(jan1(y) + i64::from(yd)),
                 (_, _, _, Some((k, n)), Some(w)) => {
@@ -710,7 +765,7 @@ impl<E: Env> Scan<'_, E> {
                 }
             }
         }
-        Some(o)
+        Some(())
     }
 }
 
@@ -819,6 +874,7 @@ mod tests {
             ("%c", "Mon Jan  1 00:00:00 2024 tail"),
             ("%Y", "2024000000000000000000000000000000000000000"),
             ("   %d", "                                          7"),
+            ("%Y", "                              2024"),
         ];
         for (fmt, input) in cases {
             for opts in [Options::default(), Options { fold: true }] {
@@ -867,6 +923,18 @@ mod tests {
         assert_eq!(f("%m %d", "2 29"), Some((4, [-1, -1, -1, 29, 1, -1, -1, -1])));
         // A given weekday is kept.
         assert_eq!(f("%a %Y %m %d", "Mon 2024 2 29"), Some((13, [-1, -1, -1, 29, 1, 124, 1, 59])));
+        // Every month and day 1-31 (a day past the month's end included) of common, leap and
+        // century years: the weekday and day of the year match the general calendar maths.
+        for y in [1900, 2000, 2023, 2024] {
+            for m in 1..=12 {
+                for d in 1..=31 {
+                    let day = civil::days_from_civil64(y, m, d);
+                    let (_, _, _, yday) = civil::civil_days64(day);
+                    let want = [-1, -1, -1, d as i32, m as i32 - 1, y as i32 - 1900, (day + 4).rem_euclid(7) as i32, i32::from(yday)];
+                    assert_eq!(f("%Y-%m-%d", &format!("{y}-{m:02}-{d:02}")), Some((10, want)), "{y}-{m:02}-{d:02}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -882,6 +950,7 @@ mod tests {
         assert_eq!(f("%w", "7"), None);
         assert_eq!(f("%Y", " 2024").unwrap().1[5], 124, "after white space");
         assert_eq!(f("%4d", "0005").unwrap().1[3], 5, "a width is the most digits");
+        assert_eq!(f("%1d", "12"), Some((1, [-1, -1, -1, 1, -1, -1, -1, -1])), "the width ends the field before the bound does");
         assert_eq!(f("%2Y", "2024").unwrap(), (2, [-1, -1, -1, -1, -1, -1880, -1, -1]));
         // Years take no sign; %C and %y in either order, %y alone 1969-2068.
         assert_eq!((f("%Y", "-5"), f("%Y", "+2024"), f("%F", "-1-1-1"), f("%G", "-1"), f("%C", "+1"), f("%y", "+5")), (None, None, None, None, None, None));

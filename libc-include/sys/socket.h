@@ -636,16 +636,18 @@ enum {
 # define PF_RDS 21
 # define PF_SNA 22
 # define PF_IRDA 23
-# ifndef PF_PPPOX
-#  define PF_PPPOX 24
+# ifndef __NIJI_D_m_PF_PPPOX
+#  define __NIJI_D_m_PF_PPPOX 1
+# define PF_PPPOX 24
 # endif
 # define PF_WANPIPE 25
 # define PF_LLC 26
 # define PF_IB 27
 # define PF_MPLS 28
 # define PF_CAN 29
-# ifndef PF_TIPC
-#  define PF_TIPC 30
+# ifndef __NIJI_D_m_PF_TIPC
+#  define __NIJI_D_m_PF_TIPC 1
+# define PF_TIPC 30
 # endif
 # define PF_BLUETOOTH 31
 # define PF_IUCV 32
@@ -690,16 +692,18 @@ enum {
 # define AF_RDS PF_RDS
 # define AF_SNA PF_SNA
 # define AF_IRDA PF_IRDA
-# ifndef AF_PPPOX
-#  define AF_PPPOX PF_PPPOX
+# ifndef __NIJI_D_m_AF_PPPOX
+#  define __NIJI_D_m_AF_PPPOX 1
+# define AF_PPPOX PF_PPPOX
 # endif
 # define AF_WANPIPE PF_WANPIPE
 # define AF_LLC PF_LLC
 # define AF_IB PF_IB
 # define AF_MPLS PF_MPLS
 # define AF_CAN PF_CAN
-# ifndef AF_TIPC
-#  define AF_TIPC PF_TIPC
+# ifndef __NIJI_D_m_AF_TIPC
+#  define __NIJI_D_m_AF_TIPC 1
+# define AF_TIPC PF_TIPC
 # endif
 # define AF_BLUETOOTH PF_BLUETOOTH
 # define AF_IUCV PF_IUCV

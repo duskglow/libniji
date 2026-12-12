@@ -2,7 +2,8 @@
  * (setlocale(LC_ALL, "") + malloc + printf, the shape of most command-line tools) or "tool" (the
  * shape of a coreutils program such as printf: HOTTEXT-FAULT-TEST) or "fork" (a fork child's faults,
  * see main; "forkmt" and "forkmt-parent": the same with a second thread alive). Prints the
- * process's own minor-fault count at the end (getrusage RUSAGE_SELF ru_minflt) on stderr. */
+ * process's own minor-fault count at the end (getrusage RUSAGE_SELF ru_minflt) on stderr; "relay"
+ * adds a line with the major faults of the run it relayed. */
 #include <fcntl.h>
 #include <inttypes.h>
 #include <libintl.h>
@@ -152,6 +153,10 @@ int main(int argc, char **argv, char **envp) {
             fprintf(stderr, "page_faults relay: execve %s failed: errno %ld\n", self, -xerr);
             return 127;
         }
+        /* After the counted run's line: its major faults (pages read from storage, which the page cache
+         * had dropped). Such a run's minor count depends on what the cache held, not on the layout alone.
+         * Printed here only: the build traces the other modes, and their code is a layout key. */
+        fprintf(stderr, "majflt %ld\n", ru.ru_majflt);
         return WIFEXITED(st) ? WEXITSTATUS(st) : 6;
     }
     if (argc > 1 && strcmp(argv[1], "fork") == 0) {

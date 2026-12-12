@@ -1,0 +1,4 @@
+# RELEASE-SNAPSHOT-1212B: the plants step's caught extract must read the summary's total, not the timeout field.
+snap-caught-total | tools/snapshot/steps.toml | lit:caught = '(\d+) CAUGHT,' ==> caught = '(\d+) CAUGHT' | python3 -I tools/snapshot/test_validate.py PlantsCountsTheTotalCaught | msg:test_both_summary_forms_count_the_total
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# snap-caught-total: CAUGHT, caught by no test the log names

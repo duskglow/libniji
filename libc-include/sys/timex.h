@@ -83,41 +83,52 @@ struct ntptimeval;
 #  define __NIJI_D_ntp_gettimex 1
 extern int ntp_gettimex (struct ntptimeval *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
-# ifndef ADJ_OFFSET
-#  define ADJ_OFFSET 1
+# ifndef __NIJI_D_m_ADJ_OFFSET
+#  define __NIJI_D_m_ADJ_OFFSET 1
+# define ADJ_OFFSET 0x0001
 # endif
-# ifndef ADJ_FREQUENCY
-#  define ADJ_FREQUENCY 2
+# ifndef __NIJI_D_m_ADJ_FREQUENCY
+#  define __NIJI_D_m_ADJ_FREQUENCY 1
+# define ADJ_FREQUENCY 0x0002
 # endif
-# ifndef ADJ_MAXERROR
-#  define ADJ_MAXERROR 4
+# ifndef __NIJI_D_m_ADJ_MAXERROR
+#  define __NIJI_D_m_ADJ_MAXERROR 1
+# define ADJ_MAXERROR 0x0004
 # endif
-# ifndef ADJ_ESTERROR
-#  define ADJ_ESTERROR 8
+# ifndef __NIJI_D_m_ADJ_ESTERROR
+#  define __NIJI_D_m_ADJ_ESTERROR 1
+# define ADJ_ESTERROR 0x0008
 # endif
-# ifndef ADJ_STATUS
-#  define ADJ_STATUS 16
+# ifndef __NIJI_D_m_ADJ_STATUS
+#  define __NIJI_D_m_ADJ_STATUS 1
+# define ADJ_STATUS 0x0010
 # endif
-# ifndef ADJ_TIMECONST
-#  define ADJ_TIMECONST 32
+# ifndef __NIJI_D_m_ADJ_TIMECONST
+#  define __NIJI_D_m_ADJ_TIMECONST 1
+# define ADJ_TIMECONST 0x0020
 # endif
-# ifndef ADJ_TAI
-#  define ADJ_TAI 128
+# ifndef __NIJI_D_m_ADJ_TAI
+#  define __NIJI_D_m_ADJ_TAI 1
+# define ADJ_TAI 0x0080
 # endif
 # ifndef ADJ_SETOFFSET
 #  define ADJ_SETOFFSET 256
 # endif
-# ifndef ADJ_MICRO
-#  define ADJ_MICRO 4096
+# ifndef __NIJI_D_m_ADJ_MICRO
+#  define __NIJI_D_m_ADJ_MICRO 1
+# define ADJ_MICRO 0x1000
 # endif
-# ifndef ADJ_NANO
-#  define ADJ_NANO 8192
+# ifndef __NIJI_D_m_ADJ_NANO
+#  define __NIJI_D_m_ADJ_NANO 1
+# define ADJ_NANO 0x2000
 # endif
-# ifndef ADJ_TICK
-#  define ADJ_TICK 16384
+# ifndef __NIJI_D_m_ADJ_TICK
+#  define __NIJI_D_m_ADJ_TICK 1
+# define ADJ_TICK 0x4000
 # endif
-# ifndef ADJ_OFFSET_SINGLESHOT
-#  define ADJ_OFFSET_SINGLESHOT 32769
+# ifndef __NIJI_D_m_ADJ_OFFSET_SINGLESHOT
+#  define __NIJI_D_m_ADJ_OFFSET_SINGLESHOT 1
+# define ADJ_OFFSET_SINGLESHOT 0x8001
 # endif
 # ifndef ADJ_OFFSET_SS_READ
 #  define ADJ_OFFSET_SS_READ 40961
