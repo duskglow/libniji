@@ -9,3 +9,13 @@ waste-t0-bound | xtask/src/waste.rs | lit:a > limit + HEAD_SLACK_ABS ==> a > 2.0
 a64l-measure | crates/boundary/src/posix/s08_numeric.rs | lit:ret::must(unsafe { strz::byte_text(s) }.map(|mut t| num::a64l(&mut t))) ==> ret::must(unsafe { strz::strz(s) }.map(|b| num::a64l(&mut niji::text::Known::new(b)))) | cargo xtask so && cargo xtask waste-counts | msg:tail row .a64l.*over its limit
 strtol-long-cold | crates/boundary/src/posix/s08_numeric.rs | perl:s/#\[cold\]\n#\[inline\(never\)\]\nfn strtol_long/#[inline(always)]\nfn strtol_long/ | NIJI_FULL_PROFILE=1 cargo xtask so | msg:mode tool: 3 windows | layout:traced
 digits-zero-test | crates/core/src/text/source.rs | lit:const STOPS_AT_ZERO: bool = true; ==> const STOPS_AT_ZERO: bool = false; | NIJI_FULL_PROFILE=1 cargo xtask so && cargo xtask waste-counts 2>&1|awk '/^calibration:/{c=1} /^xtask waste-counts:/&&!/run row .strtod_digits.:/{print;r=1} END{exit r||!c}' | msg:t0 row .(strtoul|strtoull|strtoul_hex|a64l).*over
+# cargo xtask plants results (9 plants: 9 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# strtoul-measure: CAUGHT, caught by no test the log names
+# a64l-alphabet: CAUGHT, caught by s08_numeric_clauses s8_10_c_0
+# digit-safe-bound: CAUGHT, caught by niji text::source::tests::the_digit_run_saturates_at_the_top_of_every_base
+# digit-table-upper: CAUGHT, caught by niji num::parse::tests::integers
+# waste-t1-slope: CAUGHT, caught by xtask modules::waste::tests::a_row_with_a_t1_point_is_judged_from_it_and_its_t0_has_its_own_bound
+# waste-t0-bound: CAUGHT, caught by xtask modules::waste::tests::a_row_with_a_t1_point_is_judged_from_it_and_its_t0_has_its_own_bound
+# a64l-measure: CAUGHT, caught by no test the log names
+# strtol-long-cold: CAUGHT, caught by no test the log names
+# digits-zero-test: CAUGHT, caught by no test the log names
