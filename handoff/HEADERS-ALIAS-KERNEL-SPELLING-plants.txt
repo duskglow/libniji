@@ -1,9 +1,11 @@
-alias-target-ifndef | spec/abi/macro-spellings.tsv | perl:s/^ADJ_OFFSET\t0x0001\tlinux\/timex.h\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/aliases.py order' | msg:FAIL A
-mman-kernel-text | spec/abi/macro-spellings.tsv | perl:s/^PROT_READ\t0x1\t/PROT_READ\t1\t/m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only map-anon-order' | msg:<sys/mma
-mman-reference-text | spec/abi/macro-spellings.tsv | perl:s/^MAP_LOCKED\t0x02000\t-\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only map-anon-order' | msg:<linux/mman
-fgetlk-group | headers/macro-groups.tsv | perl:s/^F_GETLK\tF_GETLK,F_SETLK,F_SETLKW\t.*\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only map-anon-order' | msg:<asm-ge
-# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
-# alias-target-ifndef: CAUGHT, caught by no test the log names
-# mman-kernel-text: CAUGHT, caught by no test the log names
-# mman-reference-text: CAUGHT, caught by no test the log names
-# fgetlk-group: CAUGHT, caught by no test the log names
+alias-target-ifndef | spec/abi/macro-spellings.tsv | perl:s/^ADJ_OFFSET\t0x0001\tlinux\/timex.h\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/aliases.py order' | msg:FAIL ALIAS-ORDER sys/timex.h: with ADJ_OFFSET defined as MOD_OFFSET
+mman-kernel-text | spec/abi/macro-spellings.tsv | perl:s/^PROT_READ\t0x1\t/PROT_READ\t1\t/m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only map-anon-order' | msg:<sys/mman.h> then <linux/mman.h>: redefined in libniji only PROT_READ
+mman-reference-text | spec/abi/macro-spellings.tsv | perl:s/^MAP_LOCKED\t0x02000\t-\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only map-anon-order' | msg:<linux/mman.h> then <sys/mman.h>: .*in the reference only MAP_LOCKED
+fgetlk-group | headers/macro-groups.tsv | perl:s/^F_GETLK\tF_GETLK,F_SETLK,F_SETLKW\t.*\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only map-anon-order' | msg:<asm-generic/fcntl.h> then <fcntl.h>: redefined in libniji only F_SETLK
+h2ph-hexzero-limit | spec/tools/header_checks/h2ph.py | perl:s/0\[xX\]0\+\[uUlL\]\*/0[xX]0+[uUlL]*Q/ | python3 -I spec/tools/header_checks/h2ph.py --self-test | msg:FIX_HEXZ
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# alias-target-ifndef: CAUGHT
+# mman-kernel-text: CAUGHT
+# mman-reference-text: CAUGHT
+# fgetlk-group: CAUGHT
+# h2ph-hexzero-limit: CAUGHT
