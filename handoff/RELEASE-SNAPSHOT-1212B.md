@@ -1,37 +1,36 @@
-# RELEASE-SNAPSHOT-1212B: snapshot 2026-12-12.2 of a9379f1d3 (shift 1 handoff)
+# RELEASE-SNAPSHOT-1212B: snapshot 2026-12-12.2 of a9379f1d3 (shift 2 handoff)
 
-Branch `task/release-snapshot-1212b` (no code commits; this note only). Snapshot head
-`a9379f1d352aa07b4d6aa54f5d6a0d62c7c6dfc0` (origin/next at start), serial **2026-12-12.2** (12-12.1 = 1212A's blocked
-run), previous 2026-12-11.1 (`~/w/.scratch/RELEASE-SNAPSHOT-1211A/st111`). State `~/w/.scratch/RELEASE-SNAPSHOT-1212B/st122`;
-scripts in that scratch dir (start.sh, status.sh, waitsteps.sh, aside_step.py, layout6.py, gains.py, harness/).
-Role memory: ~/w/.team/release-engineer/STATE.md (current).
+Branch `task/release-snapshot-1212b`. Snapshot head `a9379f1d352aa07b4d6aa54f5d6a0d62c7c6dfc0` (origin/next at start),
+serial **2026-12-12.2**, previous 2026-12-11.1 (`~/w/.scratch/RELEASE-SNAPSHOT-1211A/st111`). State
+`~/w/.scratch/RELEASE-SNAPSHOT-1212B/st122`; scripts in that scratch dir (start.sh, status.sh, waitsteps.sh,
+waitall.sh <fails seen>, aside_step.py, layout6.py, gains.py, startre.py, harness/). Role memory:
+~/w/.team/release-engineer/STATE.md (current).
 
 ## Done (do not redo)
-- Kits, mismatches 0, lint 0, NO hc overlay: mei ~/work/snap-20261212.2 (skylake-sp), keke ~/work/snap-20261212.2
-  (zen1), keke ~/work/snap-20261212.2-role (role kit, moved shiki -> scratch -> keke). Build role keke ~/w/n3 at a9379f1d3.
-- Driver started 13:48Z (`sh status.sh` shows it). smoke rc 0 (1016 s), source rc 0 (271 s), debs rc 0 (6570 s, keke).
-- debs (blocking checks): ROOT identical=9 (9/9 .dsc debs byte-identical to build.sh); SRC 18/18 ok; NMU suffixed=7
-  plain=2; REPREPRO dsc (unstable) and nmu (excalibur) include rc 0, 9 entries each; rustc-web 1.96.0+dfsg1-1~deb13u1+b1:
-  dpkg-buildpackage rc 0, 9 of 9 pass the product check (team #72 fixed). Sources: .dsc 1dac1e0f87d8cd51..,
-  orig.tar.xz 0d1d7d60df3ccba2.., debian.tar.xz 53cf639989c9746b.. (full sums: st122/evidence/debs/log lines 1-3).
-  30 `readelf: Unable to find program interpreter name` lines in check-system: same count at 12-11.1 (standing).
-- Step 00 (team #71): layout6.py over the 6 product builds + the rustc-web pair (scratch debs-logs/, web/): all
-  identical on 55 layout lines per build (system and coexist). libc.a 0843c78bc1ee3ab1.. and libc.so.6
-  5b0869620c5f3235.. are the same in .dsc and binNMU debs of both flavours (libsha.txt). Reproducible: PASS.
-- Release notes: nothing pending (dir empty; 1212A's 8a4bfd29e on next; no snapshot published since 12-11.1).
-- Probe harness on keke ~/work/RELEASE-SNAPSHOT-1212B; baseline on 12-11.1 debs done (= 1212A's except stock atanhl,
-  CPU class). Step 1b aom matrix (aom/aom.sh, aomcmp.py; niji vs host 2.39 vs trixie 2.41): on 12-11.1 debs 2 of 22
-  rows differ from trixie (the -std=c99 -D_LARGEFILE_SOURCE rows): the probe catches #32.
-- Gains of landed stories: scratch gains.txt (a1f8db999..a9379f1d3).
+- Shift 1: kits (mismatches 0, lint 0, NO hc overlay), driver, debs PASS (identical=9, SRC 18/18, NMU 7+2,
+  REPREPRO ok, rustc-web 1.96 9/9), step 00 six builds identical on 55 layout lines (#71/#72 fixed), release notes:
+  nothing pending. Sources: .dsc 1dac1e0f87d8cd51.., orig 0d1d7d60df3ccba2.., debian 53cf639989c9746b.. (full sums:
+  st122/evidence/debs/log lines 1-3).
+- Step 1 (keke, Zen 1, 12-12.2 .dsc system debs): probes p1-p6, iconv, float, hyper, text, gotls = 12-11.1 baseline
+  except deb names (+ cgoc-static TLS offset: smaller static binary). Text smoke = trixie on all lines (dyn+static).
+  Hyper: libniji <= 0.407 ulp of exact, stock up to 1.58. Go TLS 8/8 rc 0. Evidence scratch probe-results/keke/new/.
+- Step 1b aom (#32): 22 rows, differ-from-trixie 0 (12-11.1: 2).
+- Step 0: h2ph 2233 headers -> 2234 .ph, 0 fail perl -c; DEB 9/9 PASS (keke h2ph/new/out/summary.txt); hc step pass.
+- Kit fix: heapnode.sh (role kit) and gaimass.sh (zen1 kit) named test targets moved by 097f9a7b9 (now
+  `-p niji-products --test image|system -- <module>::`); attempt 2 of both passed (heapnode 11 passed; gaimass rc 0).
+- Commit 9fbfd0588: steps.toml plants `caught` extract reads the total (`(\d+) CAUGHT,`); new summary's
+  "0 CAUGHT (timeout)" made 6/6 judge caught=0 (blocking FAIL). Test PlantsCountsTheTotalCaught (fails without fix).
+- Verdict (17:20Z, scratch verdict-mid4.txt): 110 pass, only advisory hdrdiff FAIL; plants (6/6 caught), gate pass.
+  NEW lines all classified: scratch triage.txt holds A-75..A-80 (texts, regexes, reasons). Standing rc-1 steps listed there.
 
 ## Running at hand-over
-- Driver (gate, plants, heapnode, relay and the 107 waiting steps).
-- keke step1.sh (detached, started ~16:05Z): run-probes new, aom new, h2ph new; ends with ~/work/RELEASE-SNAPSHOT-1212B/step1.done.
+- Driver: cdiff (mei, started ~16:01Z, ~2.5 h), g14b, g14bstock. `sh status.sh`.
 
 ## Next step
-1. When step1.done exists: compare `*-new.txt` with `*-base111.txt` (probes, iconv, float, hyper, text, gotls; scratch
-   probe-results/keke/ has the baselines); `python3 -I harness/aom/aomcmp.py aom-new.txt` must say differ-from-trixie 0;
-   h2ph-new-summary.txt: 0 fail perl -c, DEB 9/9. Run truth.py next to ulp.py for hyper (KNOWLEDGE).
-2. Wait for the driver (waitsteps.sh in the background; restart at the 2 h limit); hc step = step 0's iquote/h2ph
-   values check from the tree (no overlay). Then `validate.py verdict`, classify FAIL/NEW (A-75 is the next free A-id),
-   cdiff, staging (keke ~/release-staging/snapshot-20261212.2), branch gate on keke n3 after the role steps end.
+1. Add A-75..A-80 from triage.txt to tools/snapshot/allowed.toml, one commit each (re-run startre.py on the final
+   verdict for A-79/A-80 regexes). Push.
+2. When the driver ends: `validate.py verdict` (prev st111); classify g14b/g14bstock (rc 1 standing) and cdiff NEW
+   rows (KNOWLEDGE: reference-only moves); cdiff with rerun-on-signal per tools/snapshot/README.md.
+3. Staging: keke ~/release-staging/snapshot-20261212.2 (stage step did it: diff its SHA256SUMS against the role kit's debs).
+4. Branch gate + plants (plant: revert the `CAUGHT,` comma; the new test must catch it) on keke n3 (role steps are
+   done), then precheck with those labels; hand back `COMPLETE: snapshot-ready at a9379f1d3` with gains (scratch gains.txt).
