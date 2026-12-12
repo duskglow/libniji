@@ -264,11 +264,8 @@ fn the_full_plan_runs_every_gate_step_once_after_what_it_needs() {
     for (cheap, long, beside) in [(false, false, true), (true, true, true), (false, false, false)] {
         let plan = full_plan(cheap, long, beside);
         let mut got: Vec<String> = plan.iter().map(name).collect();
-        let mut want: Vec<String> = crate::GATE_STEPS.iter().chain(&["tests-build", "clippy-workspace"]).chain(VALIDATION_SELF_TESTS).map(|s| s.to_string()).collect();
-        want.retain(|s| long || s != "long-sweeps");
-        if cheap {
-            want.push("cheap".into());
-        }
+        let mut want: Vec<String> = crate::GATE_STEPS.iter().chain(crate::PLAN_STEPS).chain(VALIDATION_SELF_TESTS).map(|s| s.to_string()).collect();
+        want.retain(|s| (long || s != "long-sweeps") && (cheap || s != "cheap"));
         got.sort();
         want.sort();
         assert_eq!(got, want, "cheap {cheap} long {long}");

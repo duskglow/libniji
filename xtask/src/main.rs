@@ -412,7 +412,10 @@ fn test_steps(root: &Path, cheap: bool, extra: &[String], t: &mut steptime::Step
 /// `cargo xtask test-step <name> [extra]`: one step of [`GATE_STEPS`] or [`PLAN_STEPS`], or one validation
 /// self-test, with its `step:` line.
 fn test_step(root: &Path, args: &[String]) -> Result<(), String> {
-    let Some((name, extra)) = args.split_first() else { return Err("usage: cargo xtask test-step <step> [extra]".into()) };
+    let known = |n: &str| GATE_STEPS.contains(&n) || PLAN_STEPS.contains(&n) || affected::VALIDATION_SELF_TESTS.contains(&n);
+    let Some((name, extra)) = args.split_first().filter(|(n, _)| known(n)) else {
+        return Err(format!("usage: cargo xtask test-step <step> [extra]; a step is one of {}, {} or a validation self-test", GATE_STEPS.join(", "), PLAN_STEPS.join(", ")));
+    };
     gate_step(root, name, extra, &mut steptime::Steps::default(), None)
 }
 
