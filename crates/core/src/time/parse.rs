@@ -877,6 +877,7 @@ mod tests {
             ("%c", "Mon Jan  1 00:00:00 2024 tail"),
             ("%Y", "2024000000000000000000000000000000000000000"),
             ("   %d", "                                          7"),
+            ("%Y", "                              2024"),
         ];
         for (fmt, input) in cases {
             for opts in [Options::default(), Options { fold: true }] {
