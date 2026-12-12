@@ -2618,7 +2618,11 @@ fn find(l: &mut Loader, name: &'static [u8], chain: &[Scope<'_>], env: &Env, k: 
             }
         }
     });
-    if !found && too_long && !other {
+    // A path given whole (no `$` to expand) of `PATH_MAX` bytes or more is past the kernel's limit
+    // and never reaches it (`PathBuf` refuses it first): its cause is "too long" too (rows 2, 15;
+    // a search-built candidate past the limit stays skipped, rows 11, 12).
+    let whole_too_long = !bare && !name.contains(&b'$') && name.len() >= search::PATH_MAX;
+    if !found && (whole_too_long || (too_long && !other)) {
         return Found::TooLong;
     }
     out
