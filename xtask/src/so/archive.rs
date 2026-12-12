@@ -372,7 +372,12 @@ pub(super) fn build_archive_locked(root: &Path, product: &Path, out: &Path, rust
     // state words, out of the start-up pages (D-X.22). Both after the copies pass: its `ld -r` join of the
     // library's members merges every `.data1` input in member order, which would undo the declared order
     // (ruling #4923); the declared statics' own sections survive the join.
-    crate::coldbss::move_startup_state(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &archive, root, &product.join("state-work"))?;
+    // The report goes beside the profile's lists, where the products' marker points (one per profile); the
+    // report of an earlier build is removed first, as its lists are, so it never stands in for this one.
+    let state_report = trace_lists_dir(product, profile).join("startup-state.tsv");
+    let _ = fs::remove_file(&state_report);
+    let report = crate::coldbss::move_startup_state(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &archive, &product.join("state-work"))?;
+    fs::write(&state_report, report).map_err(|e| format!("{}: {e}", state_report.display()))?;
     crate::coldbss::move_cold_bss(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &archive, &product.join("coldbss-work"), crate::coldbss::MIN)?;
     // LAYOUT-TRACE-AT-BUILD (LT-1), LAYOUT-TRACE-DEFAULT, LAYOUT-DELETE-LISTS (LT-5): `layout` is the trace of
     // this build (the default of every build, measurement builds included) or the explicit `ungrouped`. A

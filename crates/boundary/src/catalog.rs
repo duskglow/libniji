@@ -131,8 +131,10 @@ impl intl::Host for Catalogs {
     }
 
     fn language(&self) -> Option<&'static [u8]> {
-        // Remembered across lookups (GETTEXT-ENV-SCAN): `translate` holds its lock here.
-        static LANGUAGE: process::EnvMemo = process::EnvMemo::new();
+        niji_kernel::phase! { first_use(gettext), zeroed;
+            // Remembered across lookups (GETTEXT-ENV-SCAN): `translate` holds its lock here.
+            static LANGUAGE: process::EnvMemo = process::EnvMemo::new();
+        }
         if process::secure() { None } else { LANGUAGE.getenv(b"LANGUAGE") }.map(strz::env_value)
     }
 
