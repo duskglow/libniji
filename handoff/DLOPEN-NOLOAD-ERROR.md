@@ -18,6 +18,9 @@ that passes them. dlsym, dlvsym, dlinfo, dladdr (S1-S5, I1, A1, A2): no silent f
 ## Do not redo
 Probe, fix, tests, D-27.120, spec amendment, release note.
 
+## Status
+DONE: gate-2 rc 0 (643 passed), plants-3 2/2 CAUGHT (220, 221), precheck GREEN on ccbe7d3cf.
+
 ## Next step (if this leg did not finish)
 `ssh mei '~/bin/jobwait dlopen-noload-error-gate-2 dlopen-noload-error-plants-3'`: plants must be 2/2 CAUGHT.
 Then `ops handback-check DLOPEN-NOLOAD-ERROR --head <sha> --jobs "dlopen-noload-error-gate-2, dlopen-noload-error-plants-3"`.
