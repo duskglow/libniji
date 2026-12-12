@@ -1,0 +1,9 @@
+id = "D-X.254"
+section = "x"
+status = "active"
+story = "TRUST-VERDICT"
+date = "2026-12-12"
+tests = ["crates/ld/src/trust.rs::size_bounds_table"]
+body = '''
+**One verdict decides whether libniji uses a file it trusts without the program naming it** (TRUSTED-FILES-DESIGN, owner rulings R1 to R6 of 2026-12-12; TRUST-VERDICT, TF-1). `niji_ld::trust::verdict(kind, facts, who)` is pure (no system call): the file is a regular file; its owner is root, the loader's own owner (asked lazily, only when the owner is neither root nor admitted as the real user) or the real user in a process that is not secure; `mode & 0o022 == 0` (an ACL mask shows in the group bits); its size is within its kind's bounds (`Kind::bounds`; an empty execstack fragment and an empty preload file are allowed). The clauses are checked in the order type, owner, mode, size. `open_trusted(kind, path, who)` in niji-boundary (`ld/trusted.rs`) is the one place that opens, `fstat`s, judges and maps such a file (Absent, Ignored with reason and identity, Mapped with view and identity); no reader uses it yet (TF-3, TF-5, TF-6 switch them). `xtask static` check `trust-open` fails an `open_whole` or a `Mapper` implementation outside the helper unless `xtask/src/trust_open.tsv` has a count-exact row naming the story that removes it. `exec_list::trusted` is folded into the verdict (a fragment over 1 MiB is now ignored). Decided in R1 to R6: the cache SONAME binding guard gets a differences row and no compat flag; reports go to LOG_AUTHPRIV|LOG_CRIT with ident niji-trust; a /dev/shm O_EXCL marker for unprivileged processes with a size bound and cleanup; no root verity image (that half of a test is skipped with a printed reason); the +720 kernel instructions per dynamic start from the `fstat` are accepted and measured by the story that switches the loader's readers.
+'''
