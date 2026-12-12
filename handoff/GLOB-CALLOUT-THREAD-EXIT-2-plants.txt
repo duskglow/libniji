@@ -1,2 +1,5 @@
 glob-undo-keeps-dir | crates/core/src/pattern/glob.rs | lit:guard.run(&mut held, walk, |h| close_held(h.sys, &mut h.dir)) ==> guard.run(&mut held, walk, |_| {}) | cargo test -p niji --test s14_search_clauses s14_8_c_1 | msg:the guard's undo closed the stream
-glob-errfunc-unguarded | crates/core/src/pattern/glob.rs | lit:guard.run(&mut held, walk, |h| close_held(h.sys, &mut h.dir)).unwrap_or(Err(Failure::NoSpace)) ==> { let _ = guard; walk(&mut held) } | cargo test -p niji --test s14_search_clauses s14_8_c_1 | msg:test s14_8_c_1 \.\.\. FAILED
+glob-errfunc-unguarded | crates/core/src/pattern/glob.rs | lit:guard.run(&mut held, walk, |h| close_held(h.sys, &mut h.dir)).unwrap_or(Err(Failure::NoSpace)) ==> { let _ = guard; let mut walk = walk; walk(&mut held) } | cargo test -p niji --test s14_search_clauses s14_8_c_1 | msg:test s14_8_c_1 \.\.\. FAILED
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# glob-undo-keeps-dir: CAUGHT, caught by s14_search_clauses s14_8_c_1
+# glob-errfunc-unguarded: CAUGHT, caught by s14_search_clauses s14_8_c_1
