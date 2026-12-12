@@ -231,6 +231,20 @@ impl Selection {
         }
     }
 
+    /// Whatever else `f` selects: the tests of the product it is built into. `libc.a`: the layout and image-wide
+    /// tests (a change can move start-up pages). `ld.so` only: no layout tests, but the image-wide tests (the loader
+    /// makes every dynamic program's first system calls) and the niji-ld tests that run the built `ld.so`.
+    pub(super) fn product_tests(&mut self, repo: &Repo, f: &str) {
+        if repo.reaches_image(f) {
+            self.layout_tests(repo, f);
+        } else if repo.loader_only(f) {
+            self.image_wide_tests(repo, &format!("{f}: linked into ld.so, whose system calls start every dynamic program under a server's profile"));
+            for t in repo.targets.iter().filter(|t| t.krate == LDSO_TEST_CRATE && t.products) {
+                add(&mut self.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: built only into ld.so, which the test runs from the products"));
+            }
+        }
+    }
+
     /// XTASK-AFFECTED-LAYOUT: the start-up layout tests ([`LAYOUT_TESTS`]) for a change that reaches `libc.a`.
     pub(super) fn layout_tests(&mut self, repo: &Repo, f: &str) {
         let why = format!("{f}: linked into libc.a, whose whole static image the start-up layout tests measure");
@@ -639,13 +653,7 @@ pub(super) fn select_files(repo: &Repo, files: &[String], products: bool, tier: 
         for r in crate::coverage::runs_for(f) {
             add(&mut sel.test_sets, r.id(), &format!("{f}: {}", r.why));
         }
-        // XTASK-AFFECTED-LAYOUT: whatever else the file selects, a change linked into libc.a can move start-up pages.
-        if repo.reaches_image(f) {
-            sel.layout_tests(repo, f);
-        } else if repo.reaches_loader(f) {
-            // Not in libc.a, so no layout tests; the loader makes every dynamic program's first system calls.
-            sel.image_wide_tests(repo, &format!("{f}: linked into ld.so, whose system calls start every dynamic program under a server's profile"));
-        }
+        sel.product_tests(repo, f);
         if f.starts_with("csys/include/") && f.ends_with(".h") && header_map(repo, f, &mut sel) {
             continue;
         }

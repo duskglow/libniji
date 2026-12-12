@@ -131,7 +131,7 @@ pub struct Repo {
     pub(super) entry_diff: Option<String>,
     /// AFFECTED-LAYOUT-ROWS: the current text of each [`ENTRY_TABLES`] file present in the tree.
     pub(super) entry_texts: BTreeMap<String, String>,
-    /// XTASK-AFFECTED-LAYOUT: what `libc.a` links (`image_of`, from the manifests and crate roots).
+    /// XTASK-AFFECTED-LAYOUT: what `libc.a` links ([`product_image`] of [`IMAGE_MANIFEST`]).
     pub(super) image: Image,
     /// What `ld.so` links ([`product_image`] of [`LDSO_MANIFEST`]): every dynamic program's first system calls.
     pub(super) loader: Image,
@@ -657,11 +657,9 @@ pub(super) struct Image {
     /// The directories of the crates the product links: the normal dependencies of its manifest, transitively
     /// (dev and build dependencies never reach the archive).
     pub(super) dirs: BTreeSet<String>,
-    /// `(crate, module)` that a crate root declares only under `#[cfg(feature = "X")]` for a feature the libc
-    /// product does not enable (boundary's `ld` modules: the interpreter's start, built into `ld.so` only).
+    /// `(crate, module)` that a crate root declares only under `#[cfg(feature = "X")]` for a feature the product
+    /// does not enable (for `libc.a` boundary's `ld` and `arch`; for `ld.so` its `runtime`, `ldconfig`, `localedef`).
     pub(super) off: BTreeSet<(String, String)>,
-    /// AFFECTED-SELECTION-FOLLOWUPS: the modules of `off` that the ld.so product ([`LDSO_MANIFEST`]) compiles.
-    pub(super) ldso: BTreeSet<(String, String)>,
 }
 
 /// The normal dependencies of a manifest (`[dependencies]`, `[target.*.dependencies]`; not dev or build) and the
@@ -768,29 +766,9 @@ pub(super) fn feature_gated_modules(root_text: &str) -> Vec<(String, String)> {
     out
 }
 
-/// XTASK-AFFECTED-LAYOUT: the crates `libc.a` links and their modules left out by feature (`Image`), with the
-/// modules of those only the ld.so product compiles.
-pub(super) fn image_of(root: &Path, crates: &[Crate], nodes: &[Node]) -> Image {
-    let mut img = product_image(root, IMAGE_MANIFEST, crates, nodes);
-    // AFFECTED-SELECTION-FOLLOWUPS: of those, the modules the ld.so product compiles (gated on a feature its edge
-    // enables): boundary's `ld` and `arch`. An edge whose features cannot be read counts every module it leaves out.
-    for (name, f) in link_deps(&read(&root.join(LDSO_MANIFEST))) {
-        let Some(c) = crates.iter().find(|c| c.name == name) else { continue };
-        let on = f.map(|f| features_on(&read(&root.join(&c.dir).join("Cargo.toml")), &f));
-        for n in nodes.iter().filter(|n| n.root && n.krate == c.name) {
-            for (gates, m) in module_gates(&n.text) {
-                let key = (c.name.clone(), m);
-                if img.off.contains(&key) && on.as_ref().is_none_or(|on| !on.is_disjoint(&gates)) {
-                    img.ldso.insert(key);
-                }
-            }
-        }
-    }
-    img
-}
-
 /// The crates the product built from `manifest` links and their modules left out by feature: the same reading for
-/// `libc.a` ([`IMAGE_MANIFEST`]) and `ld.so` ([`LDSO_MANIFEST`]). `ldso` stays empty.
+/// `libc.a` ([`IMAGE_MANIFEST`]) and `ld.so` ([`LDSO_MANIFEST`]). An edge whose features cannot be read leaves
+/// nothing out.
 pub(super) fn product_image(root: &Path, manifest: &str, crates: &[Crate], nodes: &[Node]) -> Image {
     let own = manifest.rsplit_once('/').map_or("", |(d, _)| d);
     let mut img = Image { own: format!("{own}/"), ..Image::default() };
@@ -821,9 +799,9 @@ pub(super) fn product_image(root: &Path, manifest: &str, crates: &[Crate], nodes
 pub(super) const LDSO_MANIFEST: &str = "crates/ld-so/Cargo.toml";
 
 /// AFFECTED-SELECTION-FOLLOWUPS: the crate whose products tests run the built `ld.so` (from the products directory). A
-/// module only the ld.so product compiles ([`Image::ldso`]) is reached by none of them through names or dependencies
-/// (niji-ld is a dependency of boundary, not a dependent), so its change selects them all: every program they run
-/// starts through it.
+/// file only the ld.so product is built from ([`Repo::loader_only`]) is reached by none of them through names or
+/// dependencies (niji-ld is a dependency of boundary, not a dependent), so its change selects them all: every program
+/// they run starts through it.
 pub(super) const LDSO_TEST_CRATE: &str = "niji-ld";
 
 /// XTASK-AFFECTED-LOADER: the features `affected --run` adds to every crate's test build (its second pass).
@@ -985,6 +963,11 @@ impl Repo {
     /// or only under a feature the product does not enable: boundary's `ld` and `arch` are in) and the product crate.
     pub(super) fn reaches_loader(&self, f: &str) -> bool {
         self.links(&self.loader, f)
+    }
+
+    /// Does a change to `f` reach `ld.so` and not `libc.a` (boundary's `ld` and `arch`, the ld.so product crate)?
+    pub(super) fn loader_only(&self, f: &str) -> bool {
+        !self.reaches_image(f) && self.reaches_loader(f)
     }
 
     /// Is `f` part of what `img` is built from: its product crate, or a manifest, build script or linked source
@@ -1278,7 +1261,7 @@ impl Repo {
         }
         let hubs = (0..nodes.len()).filter(|&y| names_of[y] * 6 >= nodes.len()).collect();
         let test_only = test_only_modules(&nodes);
-        let image = image_of(root, &crates, &nodes);
+        let image = product_image(root, IMAGE_MANIFEST, &crates, &nodes);
         let loader = product_image(root, LDSO_MANIFEST, &crates, &nodes);
         let closure = build_closures(root, &crates, &nodes);
         let mut xs = Vec::new();

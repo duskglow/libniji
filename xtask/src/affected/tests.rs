@@ -889,18 +889,21 @@ fn a_loader_change_does_not_select_the_math_suites() {
     }
     let r = repo();
     assert!(r.dependents("niji-ld").contains("niji-boundary") && !r.dependents("niji-ld").contains("niji-math"), "{:?}", r.dependents("niji-ld"));
-    // AFFECTED-SELECTION-FOLLOWUPS red-before-green: a module only ld.so compiles (boundary's `ld`, `arch`) selects
-    // the niji-ld tests that run the built ld.so, in both tiers; before, `ld/exec_stack.rs` selected none of them.
-    // Boundary's other product-only modules (`selftest`, `ldconfig`, `localedef`) are not ld.so's.
-    let key = |m: &str| ("niji-boundary".to_string(), m.to_string());
-    assert!(r.image.ldso.contains(&key("ld")) && r.image.ldso.contains(&key("arch")), "{:?}", r.image.ldso);
-    assert!(["selftest", "ldconfig", "localedef", "bootstrap", "runtime"].iter().all(|m| !r.image.ldso.contains(&key(m))), "{:?}", r.image.ldso);
+    // AFFECTED-SELECTION-FOLLOWUPS red-before-green: a file only ld.so is built from (boundary's `ld`, `arch`, the
+    // ld.so product crate) selects the niji-ld tests that run the built ld.so and the sandbox tier, in both tiers;
+    // before, `ld/exec_stack.rs` selected none of them. One reading of ld.so's manifest (`Repo::loader`) decides
+    // both. Boundary's other product-only modules (`selftest`, `ldconfig`, `localedef`) are not ld.so's, and
+    // `bootstrap` (`any(runtime, ld)`) is libc.a's too.
+    let src = |m: &str| format!("crates/boundary/src/{m}.rs");
+    assert!(["ld", "ld/link", "arch/mod"].iter().all(|m| r.loader_only(&src(m))) && r.loader_only("crates/ld-so/src/lib.rs"), "built into ld.so only: {:?}", r.loader.off);
+    assert!(["selftest", "ldconfig", "localedef", "bootstrap", "runtime", "lib"].iter().all(|m| !r.loader_only(&src(m))) && !r.loader_only("crates/ld/src/lib.rs"), "not ld.so only: {:?}", r.loader.off);
     let ldso: BTreeSet<_> = r.targets.iter().filter(|t| t.krate == "niji-ld" && t.products).map(|t| ("niji-ld".to_string(), t.name.clone())).collect();
     assert!(ldso.contains(&("niji-ld".to_string(), "exec_stack".to_string())) && ldso.len() >= 20, "{ldso:?}");
+    let sandbox = |s: &Selection| IMAGE_WIDE_TESTS.iter().all(|(k, t)| s.tests.contains_key(&(k.to_string(), t.to_string())));
     for tier in [Tier::Direct, Tier::Wide] {
-        for f in ["crates/boundary/src/ld/exec_stack.rs", "crates/boundary/src/ld/entry.rs", "crates/boundary/src/arch/mod.rs"] {
+        for f in ["crates/boundary/src/ld/exec_stack.rs", "crates/boundary/src/ld/entry.rs", "crates/boundary/src/arch/mod.rs", "crates/ld-so/src/lib.rs", "crates/ld-so/Cargo.toml"] {
             let s = select_tier(r, &[f.to_string()], tier);
-            assert!(ldso.iter().all(|k| s.tests.contains_key(k)), "{f} ({tier:?}): {:?}", ldso.difference(&s.tests.keys().cloned().collect()).collect::<Vec<_>>());
+            assert!(sandbox(&s) && ldso.iter().all(|k| s.tests.contains_key(k)), "{f} ({tier:?}): {:?}", ldso.difference(&s.tests.keys().cloned().collect()).collect::<Vec<_>>());
         }
         let s = select_tier(r, &["crates/boundary/src/selftest.rs".to_string()], tier);
         assert!(!s.tests.keys().any(|(k, _)| k == "niji-ld"), "selftest ({tier:?}) is not in ld.so: {:?}", s.tests.keys().filter(|(k, _)| k == "niji-ld").collect::<Vec<_>>());

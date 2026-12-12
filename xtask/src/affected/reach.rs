@@ -65,11 +65,6 @@ pub(super) fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
         } else {
             sel.narrow(repo, &cname, &name, f);
         }
-        if repo.image.ldso.contains(&(cname.clone(), name.clone())) {
-            for t in repo.targets.iter().filter(|t| t.krate == LDSO_TEST_CRATE && t.products) {
-                add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: compiled only into ld.so, which the test runs from the products"));
-            }
-        }
         return;
     }
     if let Some(inner) = rest.strip_prefix("tests/") {
@@ -816,6 +811,7 @@ pub(super) fn affected_fns(text: &str, words: &[String]) -> Option<BTreeSet<Stri
 pub(super) fn csys_user(repo: &Repo, f: &str, u: &str, symbols: &[String], sel: &mut Selection) {
     let fallback = |sel: &mut Selection, why: &str| {
         sel.notes.push(format!("{f}: {u} followed as a changed file ({why})"));
+        sel.product_tests(repo, u);
         classify_path(repo, u, sel);
     };
     let Some(c) = repo.crate_of(u) else { return fallback(sel, "not in a crate") };
