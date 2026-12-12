@@ -129,7 +129,8 @@ int main(int argc, char **argv) {
     TEXT(10, dlopen(path, RTLD_NOW), want);
     /* DLOPEN-NAMETOOLONG (no spec clause; tools/probe/dl/nametoolong rows 1, 2, 8): a name the
      * kernel refuses as too long says so, by path (a component past NAME_MAX, a path past
-     * PATH_MAX) and through the search; a missing candidate in the search keeps the miss. */
+     * PATH_MAX) and through the search; a missing candidate in the search keeps the miss
+     * (check 16: the run path's last directory is too long, rows 16 and 17). */
     static char lp[8192];
     snprintf(lp, sizeof lp, "%s/%0300d.so", dir, 0);
     snprintf(want, sizeof want, "%s: cannot open shared object file: File name too long", lp);
@@ -251,7 +252,10 @@ fn s27_1_c_1_dlopen_loads_and_refuses_with_texts() {
     std::fs::write(d.join("long.txt"), "x".repeat(4096)).unwrap();
     std::fs::create_dir_all(d.join("subdir")).unwrap();
     let interp = format!("-Wl,--dynamic-linker={}", ld.display());
-    let p = cc(&d, "prog", PROG, &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc", &format!("-L{dir}"), "-l:libmany.so", "-l:libcopy.so", &rpath]);
+    // The program's search ends in a directory with a component past NAME_MAX: a bare name missing
+    // from `dir` meets a too-long candidate after a missing one (check 16; probe row 17).
+    let prog_rpath = format!("-Wl,-rpath,{dir}:{dir}/{}", "a".repeat(303));
+    let p = cc(&d, "prog", PROG, &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc", &format!("-L{dir}"), "-l:libmany.so", "-l:libcopy.so", &prog_rpath]);
     for (how, mut cmd) in [("kernel-started", Command::new(&p)), ("ld.so PROGRAM", { let mut c = Command::new(&ld); c.arg(&p); c })] {
         use std::os::unix::process::ExitStatusExt;
         let o = cmd.arg(&d).output().unwrap();
