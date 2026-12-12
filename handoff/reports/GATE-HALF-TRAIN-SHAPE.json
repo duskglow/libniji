@@ -1,7 +1,7 @@
 {"task": "GATE-HALF-TRAIN-SHAPE",
  "result": "Findings: since train 1195 CI gate-hours per landing are 0.256 h (green 74%, canaries 15%, red 11%); replay: train-size caps, bisection, split-by-attribution and red-history holds do not pay; canaries riding the next story train (-5%) plus a 2-head/30-min batch window (-11%) give about -21% gate h/landing with the same FULL gate on every landed tree",
  "branch": "task/gate-half-train-shape",
- "head": null,
+ "head": "63407ef6b",
  "jobs": [],
  "rulings": [
   {"item": "CANARY-RIDES-TRAIN: while a verdict-changing infra change awaits its canary, the next story train (FULL gate) is the canary; on red, next is gated alone before any blame", "recommendation": "adopt as an ops change story (size S-M); replay -5% gate h/landing, p90 latency -25-30%; 0 of 30 canaries caught a confirmed infra fault, and story train 1150 already cleared infra #5"},
