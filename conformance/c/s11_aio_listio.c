@@ -107,9 +107,11 @@ static int handler_before_sleep(void)
  * with PTHREAD_CANCELED and never returns from the call. (a) The request arrives while the
  * thread sleeps in the call (its system call, read from /proc/<tid>/syscall, is futex);
  * (b) it is made inside the call before the sleep, by the SIGSEGV handler of a fault in the
- * call's read of the list, so the sleep's own test of the request is what acts on it. */
-static volatile int cancel_tid, cancel_returned;
-static int cancel_fault;
+ * call's read of the list, installed with the raw system call (so no handler of the program is
+ * counted and only the sleep's own test of the request can act on it). (c) A handler with
+ * SA_RESTART that interrupts the sleep ends the call with EINTR (the kernel would restart it). */
+static volatile int cancel_tid, cancel_returned, asleep_r, asleep_e;
+static int cancel_fault, asleep_signal;
 
 static void on_segv_cancel(int s)
 {
@@ -121,11 +123,13 @@ static void on_segv_cancel(int s)
 static void *suspender(void *arg)
 {
     const struct aiocb *list[1] = { arg };
-    struct timespec ts = { 3600, 0 };
+    struct timespec ts = { asleep_signal ? 2 : 3600, 0 };
     cancel_tid = (int)syscall(SYS_gettid);
     if (cancel_fault)
         mprotect(guard_page, (size_t)guard_len, PROT_NONE);
-    aio_suspend(list, 1, &ts);
+    errno = 0;
+    asleep_r = aio_suspend(list, 1, cancel_fault ? NULL : &ts);
+    asleep_e = errno;
     cancel_returned = 1;
     return NULL;
 }
@@ -150,8 +154,10 @@ static int sleeping_in_futex(int tid)
     return 0;
 }
 
-static int cancel_inside(int fault)
+/* mode 0: cancel while asleep; 1: cancel before the sleep; 2: SA_RESTART handler while asleep. */
+static int cancel_inside(int mode)
 {
+    int fault = mode == 1;
     int p[2];
     if (pipe(p) != 0)
         return fail(26, "pipe");
@@ -161,11 +167,16 @@ static int cancel_inside(int fault)
     setup(cb, p[0], 0, &byte, 1, 0);
     if (aio_read(cb) != 0)
         return fail(27, "aio_read of an empty pipe");
-    struct sigaction sa;
-    memset(&sa, 0, sizeof sa);
-    sa.sa_handler = on_segv_cancel;
-    sigaction(SIGSEGV, &sa, NULL);
+    /* The kernel's action, as the system call takes it, with the restorer it holds for SIGUSR1. */
+    struct { void *handler; unsigned long flags; void *restorer; unsigned long mask; } k;
+    if (syscall(SYS_rt_sigaction, SIGUSR1, NULL, &k, 8) != 0)
+        return fail(33, "rt_sigaction read");
+    k.handler = (void *)on_segv_cancel;
+    k.mask = 0;
+    if (syscall(SYS_rt_sigaction, SIGSEGV, &k, NULL, 8) != 0)
+        return fail(34, "rt_sigaction SIGSEGV");
     cancel_fault = fault;
+    asleep_signal = mode == 2;
     cancel_tid = 0;
     cancel_returned = 0;
     pthread_t t;
@@ -178,13 +189,21 @@ static int cancel_inside(int fault)
         if (s == 0)
             return fail(29, "the thread never slept in aio_suspend");
         if (s < 0)
-            fprintf(stderr, "s11_aio_listio: /proc/self/task/<tid>/syscall unreadable; cancelling without seeing the sleep\n");
-        pthread_cancel(t);
+            fprintf(stderr, "s11_aio_listio: /proc/self/task/<tid>/syscall unreadable; acting without seeing the sleep\n");
+        if (mode == 2)
+            pthread_kill(t, SIGUSR1);
+        else
+            pthread_cancel(t);
     }
     void *res = NULL;
     if (pthread_join(t, &res) != 0)
         return fail(30, "pthread_join");
-    if (res != PTHREAD_CANCELED || cancel_returned) {
+    if (mode == 2) {
+        if (asleep_r != -1 || asleep_e != EINTR) {
+            fprintf(stderr, "FAIL 35: aio_suspend asleep, SA_RESTART handler: %d errno %d, want -1 EINTR\n", asleep_r, asleep_e);
+            return 35;
+        }
+    } else if (res != PTHREAD_CANCELED || cancel_returned) {
         fprintf(stderr, "FAIL 31: thread cancelled inside aio_suspend (%s): returned %d, result %p, want PTHREAD_CANCELED\n",
                 fault ? "before its sleep" : "while it sleeps", cancel_returned, res);
         return 31;
@@ -293,6 +312,8 @@ int main(void)
         h = cancel_inside(0);
     if (h == 0)
         h = cancel_inside(1);
+    if (h == 0)
+        h = cancel_inside(2);
     if (h != 0)
         return h;
     printf("s11_aio_listio: ok\n");
