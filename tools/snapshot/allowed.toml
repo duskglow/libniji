@@ -675,3 +675,12 @@ text = '^rc 0 -> 1$'
 serial = '^2026-12-12\.2$'
 reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot; at 2026-12-12.2 the removals (TOTAL headers-with-removals=8: alloca.h, string.h, time.h and wctype.h, each without and with -D_GNU_SOURCE) are attribute spellings only, recorded by A-4: __malloc__ and __alloc_size__ on alloca, __warn_unused_result__ on strdup and strndup, __format__/__strftime__ on strftime, __pure__ on the isw* classifiers. No declaration or public macro went away. The headers' attributes now follow the reference's declarations as attr_probe measures them (ATTR-PROBE-DRIFT b6035d263, D-X.234; ATTR-PROBE-DECL-ALL-2 4437278cc); the same regeneration added __const__ in netinet/in.h and stdbit.h, and HEADERS-LARGEFILE-SOURCE-2 added __NIJI_LFS"
 ref = "RELEASE-SNAPSHOT-1212B"
+
+[[allow]]
+id = "A-76"
+steps = '^fm$'
+change = "added|removed"
+text = '^SUMMARY units=N COMPILE=(83|87)$'
+serial = '^2026-12-12\.2$'
+reason = "HEADERS-LARGEFILE-SOURCE-2 (08fc9595e) added two header configurations to the matrix, lfs (-std=c17 -D_LARGEFILE_SOURCE) and lfs64strict (-std=c17 -D_LARGEFILE64_SOURCE), at -O0 and -O2: 4 more configurations, units 20086 -> 21054, bad=0. Each configuration has the one standing COMPILE row 'sys/vm86.h COMPILE stock=fail niji=ok', so COMPILE goes 83 -> 87 with no new kind of row"
+ref = "RELEASE-SNAPSHOT-1212B"
