@@ -7,7 +7,7 @@
 //! `init_startup_data_accesses_are_in_the_data1_cluster` names any start-up touch outside the cluster;
 //! the fix is a `phase!` around that static.
 //!
-//! Tags (the order they are linked in; within one, by module path and name):
+//! Tags (the order they are linked in; within one, by module path and name, a page-aligned static last):
 //! * `startup(<group>)`: every process's start, and what every fork child reads (`start.<rank><group>`),
 //!   by the event that first touches the group: `cpu` (feature detection), `aux` (auxiliary vector, vDSO,
 //!   arguments, exit handlers), `heap` (the first allocation), `thread` (the initial thread, TLS, rseq),
