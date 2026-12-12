@@ -384,6 +384,8 @@ struct _G_fpos64_t {
 #  define __NIJI_D_fpos64_t 1
 typedef struct _G_fpos64_t fpos64_t;
 # endif
+#endif
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_off64_t
 #  define __NIJI_D_off64_t 1
 typedef long off64_t;
@@ -804,10 +806,10 @@ extern int pclose (FILE *) __attribute__ ((__nonnull__ (1)));
 extern FILE *popen (const char *, const char *) __attribute__ ((__malloc__)) __NIJI_FWUR;
 # endif
 #endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
+#if __NIJI_POSIX >= 200112 || __NIJI_LFS
 # ifndef __NIJI_D_fseeko
 #  define __NIJI_D_fseeko 1
-#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_XSI >= 500
+#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern int fseeko (FILE *, long, int) __asm__ ("fseeko64") __attribute__ ((__nonnull__ (1)));
 #   else
@@ -819,7 +821,7 @@ extern int fseeko (FILE *, long, int) __asm__ ("fseeko64") __attribute__ ((__non
 # endif
 # ifndef __NIJI_D_ftello
 #  define __NIJI_D_ftello 1
-#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_XSI >= 500
+#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern long ftello (FILE *) __asm__ ("ftello64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #   else

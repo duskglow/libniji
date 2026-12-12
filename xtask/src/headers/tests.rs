@@ -89,14 +89,16 @@ fn vis_index_answers_as_the_row_scan() {
 
 fn lv() -> Levels {
     // c89, gnu17, posix200809, gnu, cxx17, time64only (rejected)
-    let rows: [[i64; 11]; 6] = [
-        [1990, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        [2017, 200809, 0, 1, 0, 0, 0, 0, 0, 0, 0],
-        [2017, 200809, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        [2023, 200809, 700, 1, 1, 1, 0, 0, 1, 0, 0],
-        [2023, 200809, 700, 1, 1, 1, 0, 0, 1, 0, 2],
-        [2017, 200809, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+    // One value per LEVEL_COLS column, in its order.
+    let rows: [[i64; 12]; 6] = [
+        [1990, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        [2017, 200809, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+        [2017, 200809, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        [2023, 200809, 700, 1, 1, 1, 1, 0, 0, 1, 0, 0],
+        [2023, 200809, 700, 1, 1, 1, 1, 0, 0, 1, 0, 2],
+        [2017, 200809, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0],
     ];
+    assert_eq!(rows[0].len(), LEVEL_COLS.len(), "lv(): one value per LEVEL_COLS column");
     Levels { ids: ["c89", "gnu17", "posix200809", "gnu", "cxx17", "time64only"].map(String::from).to_vec(), values: rows.iter().map(|r| r.to_vec()).collect(), reject: 1 << 5 }
 }
 
@@ -112,7 +114,7 @@ fn condition_is_exact() {
     let one = condition(&l, 0b011110, care).unwrap();
     assert!(!one.contains("&&") && !one.contains("||"), "{one}");
     // Nothing over the levels separates two configurations with equal levels: no condition.
-    let same = Levels { ids: vec!["a".into(), "b".into()], values: vec![vec![0; 11], vec![0; 11]], reject: 0 };
+    let same = Levels { ids: vec!["a".into(), "b".into()], values: vec![vec![0; LEVEL_COLS.len()]; 2], reject: 0 };
     assert!(condition(&same, 0b01, 0b11).is_none());
     // gnu17 and gnu, not posix200809 nor c89 nor cxx17: needs a conjunction.
     let c = condition(&l, 0b001010, care).unwrap();
