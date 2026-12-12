@@ -1799,7 +1799,8 @@ pub(crate) fn futex_wait_until_cp(word: &AtomicU32, expected: u32, at: &Timespec
         return Err(Errno::ETIMEDOUT);
     }
     let op = i64::from(FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG);
-    unit(call::<true>(nr::FUTEX, [word.as_ptr().addr() as i64, op, i64::from(expected), ptr::from_ref(at).addr() as i64, 0, i64::from(FUTEX_BITSET_MATCH_ANY)]))
+    let (w, t) = (word.as_ptr().addr() as i64, ptr::from_ref(at).addr() as i64);
+    unit(call::<true>(nr::FUTEX, [w, op, i64::from(expected), t, 0, i64::from(FUTEX_BITSET_MATCH_ANY)]))
 }
 
 /// The restorer's address, for handler installation in `raw`.

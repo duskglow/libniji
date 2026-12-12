@@ -42,10 +42,12 @@ on: not merged here, the train merges). Role keke:~/w/n4. Decision: D-11.13 (rew
 
 ## Open / not done
 
-- lio_listio(LIO_WAIT) has the same window. This is consistent with the decision, so no story is needed.
+- lio_listio(LIO_WAIT) has the same handler window (consistent with the decision), and its untimed sleep is
+  not a working cancellation point (the CP futex gap above).
 - The leg-1 repro's exit 1 after main returned 0 (a pipe aio_read finishing at exit) was never rerun.
   A separate story is recommended if it still matters.
-- `aio.rs` on next changed a lot since the base (133 lines). The one doc line here may need a trivial merge.
+- `aio.rs` on next changed a lot since the base (133 lines). This branch's doc line, import and wait call
+  in aio.rs may need a small merge.
 
 ## Exact next step
 
