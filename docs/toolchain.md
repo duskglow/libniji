@@ -38,6 +38,7 @@ run there.
 | C compiler | `cc` = GCC 13.3.0 (`cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0`) |
 | Linker | GNU ld (BFD) 2.42 (`GNU ld (GNU Binutils for Ubuntu) 2.42`), through `cc` |
 | Other tools | `ar`, `nm`, `readelf` from the same binutils |
+| cargo-mutants | 27.1.0, pinned (`cargo install --locked cargo-mutants@27.1.0`); only `cargo xtask mutants` uses it, and it refuses another release (D-X.248) |
 
 The workspace's compiler is the release pinned in `rust-toolchain.toml` (1.99.1): the gate,
 the benchmarks and the snapshots are built with it, and bumping it is a deliberate change. Edition 2024.

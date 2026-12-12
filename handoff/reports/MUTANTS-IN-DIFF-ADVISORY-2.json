@@ -1,0 +1,24 @@
+{
+  "task": "MUTANTS-IN-DIFF-ADVISORY-2",
+  "result": "review R1 blocking item fixed: docs/plants.md and D-X.248 give the mutants cost per crate from the replays' outcomes.json (niji-rt about 110 s, xtask about 9 min a mutant) and size shards by time (about an hour: ~30 niji-rt or ~6 xtask mutants)",
+  "branch": "task/mutants-in-diff-advisory-2",
+  "head": "0d8bb768f",
+  "jobs": [
+    {"host": "keke", "label": "mutants-in-diff-advisory-2-gate"},
+    {"host": "keke", "label": "mutants-in-diff-advisory-2-plants"}
+  ],
+  "rulings": [],
+  "informational": [
+    "measured xtask cost is about 9 min a mutant (526-559 s, outcomes.json of the CI-INSTR-REBUILDS replay), lower than the 10-15 min the review and leg-1 handoff quoted (those divided the run's wall time, baseline and copy included, by 11)",
+    "ruling #11395 (sync_role.sh .changed.rust) is on the freeze review list; until then a mutants job passes --diff written from git",
+    "review notes 1-6 (not blocking) are not addressed in this leg (coordinator scope); listed in handoff/MUTANTS-IN-DIFF-ADVISORY.md",
+    "gate WARN (not this change): window bin 0 at 64492 of 64512 bytes (headroom 20), a product layout bound from next",
+    "`cargo xtask clippy`, `static`, `precheck` and `affected --list` on keke end with a stray `Terminated` line after success (rc 0)"
+  ],
+  "refused": [
+    "a Bash command containing a heredoc (`python3 - docs/plants.md <<'X'`), refused by the no-heredoc hook; not needed, done with Edit"
+  ],
+  "impact": [
+    {"kind": "correctness", "what": "planning figure for an xtask mutants shard of 30 mutants: stated about 1 h, measured cost about 4.5 h; the docs now size shards by measured per-crate time", "before": 200, "after": 540, "unit": "s per xtask mutant (stated -> measured)", "measured": true}
+  ]
+}
