@@ -1,10 +1,10 @@
 # Plants for THREAD-MODE-UNIFY-4 (lock groups as const generics): cargo xtask plants handoff/THREAD-MODE-UNIFY-4-plants.txt
-# mark-group-0: a lock of no group reads the group word again on every take (the start-up atexit/exit registry grows, the layout red this leg fixes).
+# mark-group-0: the bit-0 guard dropped from mark_group: equivalent (see its line).
 # group-reset-skipped: a grouped GroupMutex is never freed in a fork child, whatever its group's bit (the fork test's holder holds TTY_LOCK).
 # field-generic-blind: fork-locks no longer sees a struct whose lock field is generic (a const or type-parameter group).
 # static-ref-blind: a `&'static` in a signature is taken for a static again (fork-locks names a lock that is not one).
 # static-generic-blind: fork-locks no longer sees a static whose lock type has a const-generic group.
-mark-group-0 | crates/rt/src/sync.rs | lit:    if bit != 0 && LOCK_GROUPS_USED.load(Relaxed) & bit != bit { ==>     if bit == bit && LOCK_GROUPS_USED.load(Relaxed) & bit != bit { | cargo test -p niji-products --test image -- hot_text_products::init_zero_fault_calls_hold_at_every_text_phase | msg:init_zero_fault_calls_hold_at_every_text_phase
+mark-group-0 | crates/rt/src/sync.rs | lit:    if bit != 0 && LOCK_GROUPS_USED.load(Relaxed) & bit != bit { ==>     if bit == bit && LOCK_GROUPS_USED.load(Relaxed) & bit != bit { | cargo test -p niji-products --test image -- hot_text_products::init_zero_fault_calls_hold_at_every_text_phase | equivalent:every caller passes the group as a const generic, so for G = 0 the compiler folds load & 0 != 0 to false with or without the guard (plants-3: SURVIVED, the build unchanged); the layout fix is the type-level group, proven by the layout test red on dd94f2505 and green on 448faac33
 group-reset-skipped | crates/rt/src/sync.rs | lit:        if G == 0 || used & G != 0 { ==>         if G == 0 { | cargo test -p niji-boundary --lib -- fork::tests | msg:a_child_never_waits_for_a_lock_a_gone_thread_held.*FAILED
 field-generic-blind | xtask/src/forkalloc.rs | lit:                let ty = ty.split('<').next().unwrap_or(ty); ==>                 let ty = ty; | cargo test -p xtask --bin xtask -- forkalloc | msg:a_lock_without_a_fork_child_reset_is_red
 static-generic-blind | xtask/src/forkalloc.rs | lit:        let bare = ty.split("<{").next().unwrap_or(ty); ==>         let bare = ty; | cargo test -p xtask --bin xtask -- forkalloc | msg:a_lock_without_a_fork_child_reset_is_red
