@@ -19,7 +19,7 @@ origin/next b6af177b4 (later commits touch handoff/ only). Earlier legs: handoff
 ## Jobs (mei, role s3)
 
 - `thread-mode-unify-5-gate` on 20b03bd6e: GREEN, 27 suites, 11775 passed, 0 failed, conformance 142 passed,
-  4 WARN lines (the same as leg 4: two openat counts at 5 of 5, start-up-only program faults 358 of 345 as a
+  4 WARN lines (leg 4 also had 4; its handoff does not list them: two openat counts at 5 of 5, start-up-only program faults 358 of 345 as a
   WARN, bin 0 at 64184 of 64512 bytes). The selection names FULL steps for the chain's files: FULL is the train's.
 
 ## Open / not done
