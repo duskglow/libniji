@@ -2,7 +2,7 @@
   "task": "MUTANTS-IN-DIFF-ADVISORY",
   "result": "cargo xtask mutants: cargo-mutants 27.1.0 on the branch's Rust diff with the direct tier's no-products tests, in the plants' copy, survivors.txt as advice; UNWIND-EXIT-COST-2 replay identical to TOOLING-EVAL (31/2/2/7)",
   "branch": "task/mutants-in-diff-advisory",
-  "head": null,
+  "head": "b45bfe39b",
   "jobs": [
     {"host": "keke", "label": "mutants-in-diff-advisory-gate3"},
     {"host": "keke", "label": "mutants-in-diff-advisory-plants3"},
