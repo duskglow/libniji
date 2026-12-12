@@ -12,12 +12,15 @@ Branch `task/gate-ci-overlap`, head: see the report (`handoff/reports/GATE-CI-OV
   to the existing bounded runner `run_steps`, up to `step_slots` at a time (2 on the 12-thread CI pin). There is no
   second scheduler. Dependencies:
   - products ‖ workspace test build (`cargo test --workspace --no-run`; new step `test/tests-build`) ‖ clippy ‖
-    validation self-tests ‖ status: these need nothing;
+    validation self-tests ‖ status: these need nothing but the cheap steps when the run has them (`cheap`);
+    a red cheap step leaves them not run
   - pass 1 (`tests-nextest`) needs products and the test build; the native pass needs the same two;
   - doc, test-sets, interposed, conformance, native-examples, rust-dylib, symgap (and long-sweeps on nightly) need
     products only.
 - With more than one slot, every step except products, the test build and pass 1 (the critical path) runs at
-  `nice -n 19`. Those steps use the CPUs pass 1 leaves idle, and no step's test threads are cut
+  `nice -n 19`. Every step runs `own_image()` (`/proc/<pid>/exe` of the xtask process), directly or as nice's
+  program: `/proc/self/exe` under nice is nice itself (rc 127; review CR-GATE-CI-OVERLAP-R1, fixed in
+  GATE-CI-OVERLAP-2). Those steps use the CPUs pass 1 leaves idle, and no step's test threads are cut
   (`share_test_threads` is not applied, because it would halve pass 1's threads for its whole run).
 - `RunStep::needs_ok`: a step whose needed step failed is not run. It gets a `== <label>` log section and a
   `not run` console line, and no FAIL line (the red belongs to the other step). Before, `run_steps` started a step
@@ -38,7 +41,7 @@ Branch `task/gate-ci-overlap`, head: see the report (`handoff/reports/GATE-CI-OV
   steps run the same commands, so what they caught is still caught, unless the not-run rule now skips a step after a
   red products build (before, such a red stopped the gate anyway).
 - **Exit code and attribution.** A red step still makes the gate red (`ok &= o == Outcome::Ok`, then `affected:
-  FAILED`, exit 1). The console FAIL line and `STEP FAILED:` now name the step (`cargo xtask test-step tests-nextest`,
+  FAILED`, exit 1). The console FAIL line and `STEP FAILED:` now name the step (`cargo xtask test-step tests`,
   `clippy --workspace`, ...) instead of `cargo xtask test --cheap-steps-done`. The test lines, the `summary`
   (`suites:`, the failing tests) and `step:`/`step-summary:` names are unchanged, plus `test/tests-build`. ops
   attribution parses the same forms (`attribution.py` `_LINE_FORMS`, `ci.py` FAIL_RE / STEP_ONLY_RE). Neither label
@@ -71,6 +74,24 @@ From the critical-path model in GATE-HALF-CRITICAL-PATH 3/4b:
   bound.
 - AFFECTED-ORDER (keke r2, `gate-affected-order-before`) edits `xtask/src/affected/run.rs` too: expect a merge
   conflict in `run_selection` / `run_steps`.
+
+## Leg 2 (GATE-CI-OVERLAP-2, branch `task/gate-ci-overlap-2`): the review's blocking item
+
+- **Fixed:** with more than one slot every niced step ran `nice -n 19 /proc/self/exe test-step <name>`, which execs
+  nice itself (rc 127): every side step of a CI gate would have failed. `full_plan(exe, ...)` now takes the program;
+  the gate passes `own_image()` = `/proc/<pid>/exe` of the xtask process (proc(5)). Why not `current_exe()` (the
+  review's suggestion): that is a path in `target/debug`, which cargo may replace or briefly remove while it relinks;
+  the `/proc/<pid>/exe` link names the running image for any child. The direct-tier products spawn uses the same helper.
+- **Proof:** `the_full_plan_runs_every_gate_step_once_after_what_it_needs` now runs a niced (`status`) and a direct
+  (`products`) planned step through `run_steps` with `/bin/echo` as the program and checks that each ran with its
+  arguments. It also runs `nice -n 19 <own_image()> --list` (the test binary). Plants
+  `handoff/GATE-CI-OVERLAP-2-plants.txt`: 3 of 3 caught. Putting `/proc/self/exe` back under nice gives
+  `No such file or directory` from nice.
+- **Review notes not done** (non-blocking; scope was the one blocking item): plan order puts niced clippy and
+  validation ahead of pass 1 in slot order, and the niced cargo steps share the `target/debug` lock with pass 1's
+  freshness build; `run_serial` hard-codes `tests`; `full_steps` builds a command vector of which only `CHEAP_DONE` is
+  read; ops `ci.py` STEP_ONLY_RE's `xtask (test|affected): ` misses the new `xtask test-step: ` prefix (harmless
+  today). The handoff text on the FAIL label (`test-step tests`) and on the `cheap` wait is corrected above.
 
 ## Next step
 

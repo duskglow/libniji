@@ -3,3 +3,7 @@
 gco2-nice-self-exe | xtask/src/affected/run.rs | lit:cmd.args(["-n".as_ref(), "19".as_ref(), exe.as_os_str()]); ==> cmd.args(["-n".as_ref(), "19".as_ref(), std::ffi::OsStr::new("/proc/self/exe")]); | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:planned steps did not run
 gco2-direct-other-program | xtask/src/affected/run.rs | lit:Command::new(if niced { Path::new("nice") } else { exe }); ==> Command::new(if niced { Path::new("nice") } else { Path::new("/bin/true") }); | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:products did not run the plan's program
 gco2-own-image-self | xtask/src/affected/run.rs | lit:PathBuf::from(format!("/proc/{}/exe", std::process::id())) ==> PathBuf::from("/proc/self/exe") | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:the_full_plan_runs_every_gate_step_once.*(FAILED|panicked)
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# gco2-nice-self-exe: CAUGHT, caught by xtask modules::affected::tests::the_full_plan_runs_every_gate_step_once_after_what_it_needs
+# gco2-direct-other-program: CAUGHT, caught by xtask modules::affected::tests::the_full_plan_runs_every_gate_step_once_after_what_it_needs
+# gco2-own-image-self: CAUGHT, caught by xtask modules::affected::tests::the_full_plan_runs_every_gate_step_once_after_what_it_needs
