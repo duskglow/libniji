@@ -105,7 +105,8 @@
 //! when no listed request is in progress (only NULL entries, `nent` 0, blocks never submitted or
 //! already returned: the reference's behaviour, which POSIX does not give), `EAGAIN` when the
 //! timeout passes (a timeout of zero or less, or one whose end does not fit the clock, has
-//! passed), `EINTR` when a signal handler runs (also with `SA_RESTART`), `EINVAL` for a negative
+//! passed), `EINTR` when a signal handler interrupts its sleep (also with `SA_RESTART`; one that runs
+//! before the call sleeps does not end it: D-11.13), `EINVAL` for a negative
 //! `nent`. `lio_listio(LIO_WAIT)` waits for every entry; a handler without `SA_RESTART` ends the
 //! wait with `EINTR` (the entries still complete normally, and nothing the call owned is used
 //! afterwards); with `SA_RESTART` the wait goes on. Both are cancellation points. Waiters sleep
@@ -148,7 +149,7 @@ use niji_kernel::ops::{FcntlInt, PrctlInt};
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{SigEvent, SigInfo, Timespec, CLOCK_MONOTONIC, EFD_CLOEXEC, EFD_NONBLOCK, O_DSYNC, O_NONBLOCK, O_SYNC, S_IFBLK, S_IFMT, S_IFREG, SIGEV_NONE, SIGEV_SIGNAL, SIGEV_THREAD};
 use niji_legacy::pthread_compat::ATTR_WORDS;
-use niji_rt::futex::{self, Clock, Scope};
+use niji_rt::futex::{self, Scope};
 use niji_rt::sync::{MutexGuard, RawCondvar};
 use niji_rt::thread::Attr;
 
@@ -1434,7 +1435,7 @@ pub fn suspend(nent: i32, list: KResult<&[u8]>, timeout: Option<&Timespec>) -> K
 /// Sleep on [`DONE`] while it holds `seen`, until `at` (a cancellation point). `EAGAIN` from the
 /// kernel (the word moved) is a normal return.
 fn wait_until(seen: u32, at: Timespec) -> KResult<()> {
-    match futex::wait_until(&CP, &DONE, seen, Scope::Private, Some((Clock::Monotonic, &at))) {
+    match crate::sys::futex_wait_until_cp(&DONE, seen, &at) {
         Err(Errno::EAGAIN) | Ok(()) => Ok(()),
         Err(e) => Err(e),
     }
