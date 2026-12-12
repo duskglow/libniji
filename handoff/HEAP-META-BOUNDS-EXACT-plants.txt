@@ -2,3 +2,6 @@
 # regression each bound now catches. cargo xtask plants handoff/HEAP-META-BOUNDS-EXACT-plants.txt --dir <new RAM dir>
 heap-meta-one-more-page | crates/core/tests/oracle/heap_meta_faults.c | lit:    long after = fault_count(); ==>     { static char extra[4096] __attribute__((aligned(4096))); *(volatile char *)extra = 1; } long after = fault_count(); | cargo test -p niji-products --test image -- --exact heap_meta_products::init_heap_metadata_of_new_size_classes_stays_dense | msg:14 new size classes took 3 page faults > 2
 heap-first-one-more-page | crates/core/tests/oracle/heap_first_faults.c | lit:    long after = fault_count(); ==>     { static char extra[4096] __attribute__((aligned(4096))); *(volatile char *)extra = 1; } long after = fault_count(); | cargo test -p niji-products --test image -- --exact heap_meta_products::the_first_allocation_touches_few_pages | msg:the first malloc\(16\) took 6 page faults > 5
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# heap-meta-one-more-page: CAUGHT, caught by image heap_meta_products::init_heap_metadata_of_new_size_classes_stays_dense
+# heap-first-one-more-page: CAUGHT, caught by image heap_meta_products::the_first_allocation_touches_few_pages
