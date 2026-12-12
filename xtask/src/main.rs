@@ -392,21 +392,31 @@ fn test_steps(root: &Path, cheap: bool, extra: &[String], t: &mut steptime::Step
     // features changes only the time, never the result.
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let mut ahead = overlap::Prebuild::new(root, &cargo);
-    // Every failure of the first pass and its doctests is reported before the run stops; any other red step stops it.
-    let mut held = Ok(());
-    for name in GATE_STEPS {
-        if *name == "symgap" {
+    run_serial(GATE_STEPS, |name| {
+        if name == "symgap" {
             ahead.finish();
         }
-        if *name == "tests" {
+        if name == "tests" {
             let mut start = || ahead.start();
-            held = gate_step(root, name, extra, t, Some(&mut start));
+            return gate_step(root, name, extra, t, Some(&mut start));
+        }
+        gate_step(root, name, extra, t, None)
+    })
+}
+
+/// `names` one after the other through `run`: every failure of the first pass (`tests`) and of its doctests (the
+/// next step) is reported before the run stops; any other red step stops it at once.
+fn run_serial(names: &[&str], mut run: impl FnMut(&str) -> Result<(), String>) -> Result<(), String> {
+    let mut held = Ok(());
+    for name in names {
+        let r = run(name);
+        if *name == "tests" {
+            held = r;
             continue;
         }
-        let r = gate_step(root, name, extra, t, None);
         std::mem::replace(&mut held, Ok(())).and(r)?;
     }
-    Ok(())
+    held
 }
 
 /// `cargo xtask test-step <name> [extra]`: one step of [`GATE_STEPS`] or [`PLAN_STEPS`], or one validation
@@ -533,6 +543,30 @@ pub(crate) fn waste_counts(root: &Path) -> Result<(Vec<String>, Vec<String>, Str
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_serial_gate_stops_at_a_red_step_but_reports_the_first_pass_and_its_doctests() {
+        // no spec clause: `cargo xtask test`'s serial order (GATE-CI-OVERLAP kept it): a red first pass still runs
+        // its doctests, then stops; any other red step stops the run before the next; green runs every step.
+        let walk = |red: &[&str]| {
+            let mut ran = Vec::new();
+            let r = super::run_serial(super::GATE_STEPS, |n| {
+                ran.push(n.to_string());
+                if red.contains(&n) { Err(format!("{n} red")) } else { Ok(()) }
+            });
+            (r, ran)
+        };
+        let (r, ran) = walk(&[]);
+        assert_eq!((r, ran.len()), (Ok(()), super::GATE_STEPS.len()));
+        let (r, ran) = walk(&["tests"]);
+        assert_eq!((r, ran), (Err("tests red".to_string()), vec!["products".to_string(), "tests".into(), "tests-doc".into()]));
+        let (r, ran) = walk(&["tests", "tests-doc"]);
+        assert_eq!((r, ran.len()), (Err("tests red".to_string()), 3));
+        let (r, ran) = walk(&["products"]);
+        assert_eq!((r, ran), (Err("products red".to_string()), vec!["products".to_string()]));
+        let (r, ran) = walk(&["conformance"]);
+        assert_eq!((r, ran.last().map(String::as_str)), (Err("conformance red".to_string()), Some("conformance")));
+    }
+
     #[test]
     fn static_checks_are_collected_and_unique() {
         // no spec clause: every module that declares `STATIC_CHECKS` is one build.rs collects (read here from the
