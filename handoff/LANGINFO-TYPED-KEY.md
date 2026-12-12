@@ -1,6 +1,6 @@
 # LANGINFO-TYPED-KEY: handoff
 
-Branch `task/langinfo-typed-key-3` (continues `task/langinfo-typed-key-2` and `task/langinfo-typed-key`), head: see the report (`handoff/reports/LANGINFO-TYPED-KEY-3.json`).
+Branch `task/langinfo-typed-key-4` (continues `task/langinfo-typed-key-3`, `task/langinfo-typed-key-2` and `task/langinfo-typed-key`), head: see the report (`handoff/reports/LANGINFO-TYPED-KEY-4.json`).
 
 ## What changed
 
@@ -118,6 +118,13 @@ whole run of about 7.5e9, i.e. under 0.00002 per call. The +2.0 was real, and th
 Review notes not done (not blocking; scope was blocking items only): note 1 (memo-sites `nl_item(` backstop), note
 3 (`langinfo` returns `Bytes(&[])` for a key with no category but `Bytes(b"\0")` for an unknown index), and note 5
 (no compile_fail yet for `TimeNames::item(i)` / `Answers::get(number, index)`).
+
+Fifth session (LANGINFO-TYPED-KEY-4, branch `task/langinfo-typed-key-4`): no code change. The last red
+(handback-check static on 0b495a6bb) was xtask failing to link in the shared handback-check tree (undefined hidden
+symbols from a corrupted incremental cache; cleared by the coordinator), not this branch. On this head, synced to
+shiki role sh3: `cargo xtask static` rc 0, `cargo xtask clippy` rc 0 (foreground, logs in shiki
+~/work/LANGINFO-TYPED-KEY-4/). The four jobs of the last leg ended rc 0 and ran on 0b495a6bb, the same code tree
+as this head (the commits after it touch only handoff/). New job on the final head: `langinfo-typed-key-4-precheck`.
 
 ## Next step
 
