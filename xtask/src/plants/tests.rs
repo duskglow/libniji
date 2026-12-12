@@ -665,24 +665,20 @@ fn a_warm_copy_is_synced_by_content_and_never_tests_a_left_mutant() {
     let _ = fs::remove_dir_all(&base);
 }
 
-// no spec clause (PLANTS-BUILD-WHAT-IS-READ): a copy whose plants were judged to read no products holds none while
-// they run: a command that reads them anyway fails its baseline (an error, never a SURVIVED on a stale set), and a
-// warm copy's earlier set is back afterwards; judged to read them, the same command runs on that set
+// no spec clause (PLANTS-BUILD-WHAT-IS-READ): a copy whose plants were judged to read no products holds none, warm
+// or cold: a command that reads them anyway fails its baseline, an error, never a SURVIVED
 #[test]
 fn a_copy_that_builds_no_products_holds_none() {
     let (src, _) = toy("noproducts");
     let base = src.parent().unwrap().to_path_buf();
     let plants = "p1 | src/value.txt | lit:answer=42 ==> answer=43 | cat target/niji/libc.so.6 | msg:x\n";
     let warm_cfg = |dir: &str| Config { warm: Some(base.join("warm")), ..config(&src, &base.join(dir), plants) };
+    assert_eq!(run(&config(&src, &base.join("cold"), plants)).code, EXIT_BASELINE, "cold");
     let _ = run(&warm_cfg("run-0"));
     let stale = base.join("warm/copy-1/target/niji/libc.so.6");
     fs::create_dir_all(stale.parent().unwrap()).unwrap();
     fs::write(&stale, "stale").unwrap();
-    let out = run(&warm_cfg("run-1"));
-    assert_eq!(out.code, EXIT_BASELINE, "a command judged to read no products that reads them is an error");
-    assert_eq!(fs::read_to_string(&stale).unwrap(), "stale", "the warm copy's set is put back");
-    let out = run(&Config { reads_products: |_, ps| vec![true; ps.len()], ..warm_cfg("run-2") });
-    assert_eq!(out.verdicts, vec![("p1".to_string(), Verdict::Survived)], "judged to read them, it runs on the copy's set");
+    assert_eq!(run(&warm_cfg("run-1")).code, EXIT_BASELINE, "a warm copy's earlier set is not read");
     let _ = fs::remove_dir_all(&base);
 }
 
