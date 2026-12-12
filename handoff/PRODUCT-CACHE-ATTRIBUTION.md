@@ -1,8 +1,35 @@
 # PRODUCT-CACHE-ATTRIBUTION: the product cache stores in agent gates
 
-Branch `task/product-cache-attribution-3` (it continues `-2` and `task/product-cache-attribution`; roles mei:~/w/s1,
-keke:~/w/n4 for run 2, shiki:~/w/sh4 for run 3). Code head: `b63f0b456` (only handoff notes are on top of it).
-State: see "Run 3" (review CR-PRODUCT-CACHE-ATTRIBUTION-2-R1, its one blocking finding).
+Branch `task/product-cache-attribution-4` (it continues `-3`, `-2` and `task/product-cache-attribution`; roles
+mei:~/w/s1, keke:~/w/n4 for run 2, shiki:~/w/sh4 for run 3, shiki:~/w/sh3 for run 4). Code head: `7f60d76c7` (only
+handoff notes and the plants file are on top of it). State: see "Run 4" (review CR-PRODUCT-CACHE-ATTRIBUTION-3-R2, its
+two blocking findings, as the coordinator ruled at the cap).
+
+## Run 4: SIGKILL passes through; the view test skips on a missing capability (review R2, blocking 1 and 2)
+
+* Blocking 1 (`7f60d76c7`, tools/so_view.py `wait_for`): signal.signal(SIGKILL or SIGSTOP, SIG_DFL) raised EINVAL,
+  so a SIGKILLed build ended so_view.py with a traceback and status 1. The call is now skipped for those two (their
+  action cannot be changed and is already SIG_DFL). The view test checks `kill -KILL $$` ends the step by signal 9,
+  beside the SIGTERM case.
+* Blocking 2 (same commit, the view test): the first run (an overlay type that does not exist) now asserts on every
+  host only what holds on every host: a `so-view: none` line, the build in the test's own namespaces (`ns own`), its
+  write in the real tree, its watcher seeing the read beside it. Then it classifies the reason: `unshare: ` (any
+  error), or EPERM on `/proc/self/{setgroups,uid_map,gid_map}`, `mount --make-rprivate /` or `mount tmpfs` means no
+  capability, and the test skips printing the reason. Otherwise it must be `mount overlay: ` (the namespace was made).
+  The second run's skip list is the same plus `mount overlay: ` (unchanged review note: any overlay error skips there).
+* Shown skipping on shiki (the test binary run directly, outside cargo): under `unshare -r` with
+  `user.max_user_namespaces=0` written in that namespace (the child's unshare gets ENOSPC):
+  `skipped: ... so-view: none (unshare: No space left on device)`; under a seccomp filter returning EPERM for mount(2)
+  (a namespace with no capability, what a restriction of unprivileged user namespaces leaves; a scratch C tool in
+  the job work directory, not in the tree): `skipped: ... so-view: none (mount
+  --make-rprivate /: Operation not permitted)`. Both `... ok`, after the fallback checks passed. The sysctl
+  `kernel.apparmor_restrict_unprivileged_userns` itself is 0 on shiki and needs root to set: not tried.
+* Plants (`handoff/PRODUCT-CACHE-ATTRIBUTION-4-plants.txt`, job `product-cache-attribution-4-plants`): 7 of 7 caught:
+  the two new ones (the SIGKILL call put back; a make-rprivate EINVAL, which must fail the test, not skip it) and
+  run 3's five again, since the test that catches them changed.
+* Not done (review notes, not blocking, still open): `mount overlay: ` in the second run's skip list also skips on
+  an EINVAL from a regressed option string; the build stays in so_view.py's process group, so a terminal Ctrl-C
+  reaches it twice. And run 3's list below.
 
 ## Run 3: no view means no namespace (review R1, blocking 1)
 
