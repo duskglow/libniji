@@ -45,6 +45,11 @@ pub trait Backing {
     fn write(&mut self, buf: &[u8]) -> Result<usize>;
     /// Move the position; the new position. `ESPIPE` if the backing cannot.
     fn seek(&mut self, offset: i64, whence: Whence) -> Result<u64>;
+    /// Whether a read of nothing is end of input (`feof`); a growing memory buffer says no
+    /// (D-12.14).
+    fn ends_input(&self) -> bool {
+        true
+    }
     /// The backing's position as last learnt from its own successful seek and advanced by the
     /// reads since (STDIO-SEEKWIN, D-12.22); `None` when not known (no seek yet, a write, an
     /// error) or not tracked. Only a backing that can seek ever answers `Some`.
@@ -246,7 +251,7 @@ impl State {
         self.mark_window(back.position(), &r, buf.len());
         match r {
             Ok(0) => {
-                self.eof = true;
+                self.eof = back.ends_input();
                 Ok(0)
             }
             Ok(n) => {
@@ -321,7 +326,7 @@ impl State {
                 self.win_known = false;
                 match back.read(out.get_mut(done..).unwrap_or(&mut [])) {
                     Ok(0) => {
-                        self.eof = true;
+                        self.eof = back.ends_input();
                         break;
                     }
                     Ok(n) => done += n,
