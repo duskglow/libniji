@@ -314,8 +314,21 @@ mutants run `--in-place` in a copy made as the plants make theirs (the role's wa
 The MISSED and TIMEOUT mutants go to `<dir>/survivors.txt`, one per line with file:line and operator. Answer each in
 the hand-back: a new test, a plant, or `equivalent:<reason>`. **Survivors are advice, never a red**: the command exits
 0 when every crate ran, 2 when a baseline or cargo-mutants failed, 3 on refused input. Run it off the gate path: each
-mutant is a rebuild of the crate's tests (about 100 s for niji-rt, 200 s for xtask on a Zen 1 build host), so a story's diff costs
-several times its plants job. `--list` counts the mutants in 2 to 32 s. By default the whole diff runs as one shard: over the last 20 landed stories (measured with `--list`), 9 diffs had no mutant, the median was 3.5 and 15 of 20 had 40 or fewer (the others 66, 85, 182, 478, and 5,385 for a file move). Above about 30 mutants pass `--shard k/n` with n = ceil(mutants / 30), about an hour a shard, and run the shards as separate jobs (each takes the warm copy of its own number).
+mutant rebuilds the crate's tests and runs the test set above, so the cost is per crate. Measured on a Zen 1 build
+host with this command's test sets:
+
+| crate | tests per mutant | per mutant | baseline (once per run) | mutants in an hour's shard |
+|---|---|---|---|---|
+| niji-rt | `--lib --test unwind` (for `unwind.rs`) | about 110 s (mean 108 s over 42, 2 of them timeouts at 600 s; median 95 s) | 97 s | about 30 |
+| xtask | its whole no-products suite | about 9 min (526 to 559 s over 11: about 200 s build, 340 s test) | 581 s | about 6 |
+
+Other crates are not measured yet: size their shards from a first run's `ended in` time per mutant. A
+story's diff costs several times its plants job. `--list` counts the mutants per crate in 2 to 32 s. By default the
+whole diff runs as one shard: over the last 20 landed stories (measured with `--list`), 9 diffs had no mutant, the
+median was 3.5 and 15 of 20 had 40 or fewer (the others 66, 85, 182, 478, and 5,385 for a file move). Shard by time,
+about an hour a shard: n = ceil(the per-mutant costs of all the diff's mutants, summed, / 3600 s), so above about 30 niji-rt
+or 6 xtask mutants pass `--shard k/n` and run the shards as separate jobs (each runs the k-th slice of every crate's
+mutants and its baselines, and takes the warm copy of its own number).
 
 The plants stay required: a product-level command (`cargo xtask so`, the conformance programs, the layout checks)
 and a data-flow mutation (a wrong offset, a stale row) have no cargo-mutants form. A plants file line whose mutation
