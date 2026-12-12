@@ -47,8 +47,10 @@ Branch `task/gate-ci-overlap`, head: see the report (`handoff/reports/GATE-CI-OV
 ## Test build beside products (brief item 2)
 
 The products' cargo builds use target directories of their own (`so.rs`, `--target-dir`), so the workspace test build
-does not wait for them. Measured: see "Lock probe" in the report and the hand-back (cargo's `Blocking waiting for file
-lock` lines when both run cold, side by side).
+does not wait for them. **Measured** (keke, 4-thread pin, job `gate-ci-overlap-lockprobe`, script in the scratch dir):
+`cargo xtask test-step products` (a real build: so/total 579 s, early-data 546 s) and `test-step tests-build` (niji,
+niji-boundary and niji-products cleaned first: 499 s) started together. Both rc 0, and cargo printed **0** `Blocking
+waiting for file lock` lines in either. They compete only for CPU.
 
 ## Expected saving (estimates, not measured)
 
