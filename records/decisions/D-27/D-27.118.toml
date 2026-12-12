@@ -1,0 +1,10 @@
+id = "D-27.118"
+section = "s26-29"
+spec = "§27"
+ann = "—"
+status = "active"
+story = "TRACE-LAYOUT-REPRODUCIBLE"
+date = "2026-12-12"
+body = '''
+**The build's trace lets one thread run at a time, so a threaded probe's first-touch order is a function of the program (TRACE-LAYOUT-REPRODUCIBLE).** `tools/hottext/trace_gdb.py` records first touches over every thread of the traced process, and the layout orders the hot group by them. `page_faults forkmt` and `forkmt-parent` create a thread (parked in `read`) before they fork: with every thread resumed at each stop, that thread's start (`niji_boundary::thread::entry`, its `sigprocmask`, `park`, `read`, `niji_machine_call3`) interleaved with the main thread's path as the scheduler happened to run them. 12 traces of each mode on one build (Zen 1 host) gave 12 different orders (the same set of functions); `fork` gave 12 identical lists. Snapshot 2026-12-12.1's six builds of one source differed in one libc.a bin and one libc.so.6 bin by 64 bytes for this reason. The tracer now resumes only the thread that stopped (gdb `scheduler-locking on`, set after `starti` of every run): a thread the program creates stays at its first instruction for the trace, as if not yet scheduled, and a stop from any other thread than the one resumed fails the trace by name. The same 12 traces of each mode are then byte-identical. The forkmt lists lose the second thread's start-up functions; neither mode's fault bound counts them (the child after the second fork; the parent from just before that fork to the reaping, the thread parked). Single-threaded traces are unchanged (`fork`: the same list before and after). A traced path that waits for another thread to run cannot finish under this rule and is ended by guard.py; no probe does that. Test: `init_fork_trace_follows_the_child_in_every_class_run` traces `forkmt` twice and requires byte-identical lists.
+'''

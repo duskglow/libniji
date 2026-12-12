@@ -54,6 +54,14 @@
 #  the program on node 0: the tracer answers as that host would, and the virtual topology answers
 #  over it, so the trace must not change. The tracer prints how many node counts and node reads it
 #  answered; regen.sh fails when the start-up trace shows none (an entry the tracer no longer finds).
+#
+# The trace is a function of the program, not of thread timing (D-27.118). The order is first touch over
+# every thread, so two threads running at once would interleave their first touches as the scheduler
+# happens to (`page_faults forkmt`: every trace a different order). gdb resumes only the thread that
+# stopped (`scheduler-locking on`): a thread the program creates stays stopped at its first instruction
+# for the whole trace, as if it had not been scheduled yet. A stop reported by any other thread than the
+# one resumed fails the trace by name. A traced path that waits for another thread to run cannot end
+# under this; guard.py ends it as making no progress.
 import os
 import re
 import shutil
@@ -576,6 +584,7 @@ def run_one(cls):
     """One run of the program on class `cls`: the function start addresses in first-touch order."""
     home_inferior()
     gdb.execute("starti", to_string=True)
+    gdb.execute("set scheduler-locking on", to_string=True)  # one thread runs (header); gdb takes it with a process
     if ldso:
         rebase(int(gdb.selected_frame().pc()) - LDSO_ENTRY)
     elif lib:
@@ -611,6 +620,7 @@ def run_one(cls):
             fail("%s: no function at its entry (offset 0x%x)" % (ldso, LDSO_ENTRY))
         seen.add(entry)
         hit.append(entry)
+    resumed = gdb.selected_thread().ptid  # the one thread let run; None: the fork child gdb follows
     gdb.execute("continue", to_string=True)
     while True:
         try:
@@ -618,6 +628,8 @@ def run_one(cls):
         except gdb.error:
             break
         tid = gdb.selected_thread().ptid
+        if resumed is not None and tid != resumed:
+            fail("thread %s stopped while only thread %s was resumed: the first-touch order would follow thread timing" % (tid, resumed))
         kind = LAST["kind"]
         if kind == "trap":
             at = on_trap(pc, tid, rewound)
@@ -653,6 +665,7 @@ def run_one(cls):
                 answer_time(*read)
         elif pc in topo and (not redirect or reg("orig_rax") == NOT_SYSCALL):  # its breakpoint, not a system call stop
             answer_topology(topo[pc])
+        resumed = None if kind == "fork" else gdb.selected_thread().ptid
         try:
             gdb.execute("continue", to_string=True)
         except gdb.error:
