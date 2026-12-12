@@ -2302,7 +2302,9 @@ struct Fail;
 enum Found {
     /// Not found (or, under `RTLD_NOLOAD`, not loaded).
     Missing,
-    /// Not found, and every candidate tried was refused by the kernel as too long ([`Tried`]).
+    /// From [`find`]: not found, reported as too long because the name or path exceeds the limits
+    /// ([`dl::miss_too_long`], D-27.119). From [`candidate`]: this candidate's open was refused as
+    /// too long, so [`find`] passes it over and keeps searching.
     TooLong,
     /// An object already in the loader (or earlier in this attempt).
     Loaded(usize),
