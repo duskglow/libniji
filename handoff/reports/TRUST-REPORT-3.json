@@ -1,0 +1,26 @@
+{
+  "task": "TRUST-REPORT-3",
+  "result": "Review CR-TRUST-REPORT-2-R1 blockers closed: marker needs one link (hard-link squat), symlink and hard-link squats tested end to end, datagram and marker name on core::net::Text with overflow rejection, one stack-only sockaddr shared with log",
+  "branch": "task/trust-report-3",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "trust-report-3-gate"},
+    {"host": "keke", "label": "trust-report-3-plants"},
+    {"host": "keke", "label": "trust-report-3-plants2"}
+  ],
+  "rulings": [
+    {"item": "core::net::Text stays in net (already shared by nss, gai, nscache); moving it to a neutral module touches ~10 files for no behaviour", "recommendation": "keep in net"},
+    {"item": "a marker is kept when the send is Dropped: a record lost to an absent or full logger silences that version for this user until reboot", "recommendation": "next leg: unlink the marker this process made when the send is Dropped"},
+    {"item": "report_to (the test hook) is public in every build", "recommendation": "next leg: gate it behind the selftest feature"}
+  ],
+  "informational": [
+    "crates/core/tests/syslog_stream.rs: syslog_stream_reader_closing_mid_record and syslog_stream_send_interrupted_by_signals block in accept with no hang guard when no logger connection arrives (seen under the sockaddr plant); not this branch's code",
+    "Branch commits of earlier legs with WIP subjects or no trailer are left as they are (no history rewrite without force-push)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "another user's hard link to a user's marker no longer silences a trust record", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "coverage", "what": "symbolic-link and hard-link marker squats tested end to end; marker name and overflow unit-tested", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "size", "what": "duplicate fixed buffer and sockaddr builder removed; log's sockaddr no longer allocates", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

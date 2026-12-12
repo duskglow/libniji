@@ -8,3 +8,15 @@ marker-owner-unit | crates/core/src/trust_report.rs | lit: && st.nlink == 1 ==> 
 priority | crates/core/src/trust_report.rs | perl:s/\| 2;/\| 3;/ | cargo test -p niji --lib trust_report | msg:datagram_shape.*FAILED|panicked
 field-cap | crates/core/src/trust_report.rs | lit:for &c in s.iter().take(FIELD_CAP) { ==> for &c in s.iter() { | cargo test -p niji --lib trust_report | msg:datagram_shape.*FAILED|panicked
 control-bytes | crates/core/src/trust_report.rs | lit:c < 0x20 || c == 0x7f ==> false | cargo test -p niji --lib trust_report | msg:datagram_shape.*FAILED|panicked
+# cargo xtask plants results, trust-report-3-plants (9 plants: 8 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT):
+# marker-nlink: CAUGHT, caught by trust_report reports_once_per_version
+# marker-nofollow: CAUGHT, caught by trust_report reports_once_per_version
+# marker-overflow: CAUGHT, caught by niji trust_report::tests::marker_name
+# hex-fixed-order: CAUGHT, caught by niji trust_report::tests::marker_name
+# sockaddr-path: CAUGHT (timeout) with the whole syslog_stream binary (two of its tests block in accept); line narrowed, rerun below
+# marker-owner-unit: CAUGHT, caught by niji trust_report::tests::marker_owner_type_and_mode
+# priority: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# field-cap: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# control-bytes: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# cargo xtask plants results, trust-report-3-plants2 (the narrowed sockaddr-path line alone: 1 CAUGHT):
+# sockaddr-path: CAUGHT, caught by syslog_stream syslog_stream_slow_reader_gets_whole_record

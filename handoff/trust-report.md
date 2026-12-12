@@ -35,3 +35,5 @@ Static rc 0. Plants trust-report-plants5: 13 CAUGHT, 2 EQUIVALENT, 0 survived (r
 - Notes NOT done (outside this leg's scope): `report_to` is public in every build (selftest-only hook asked for); a marker is kept when the send is `Dropped` (a lost record silences that version until reboot: unlink the marker on Dropped would fix it); `debug_asks_for` / `report_ignored` have no caller until TF-3; old WIP commit subjects on the branch (history not rewritten: no force-push).
 - Plants: handoff/TRUST-REPORT-3-plants.txt (9: 5 new behaviours plus 4 re-proven on rewritten code: marker-owner-unit, priority, field-cap, control-bytes).
 - Jobs (keke): gate trust-report-3-gate, plants trust-report-3-plants.
+- Results: gate trust-report-3-gate rc 0 (direct tier: 11 suites ok, 4492 passed, 0 failed); plants trust-report-3-plants 9 caught (sockaddr-path by timeout only, the whole syslog_stream binary blocks in accept), narrowed line rerun as trust-report-3-plants2: caught by syslog_stream_slow_reader_gets_whole_record.
+- Next step: review round 2; then the notes listed above as NOT done, if the coordinator wants them in this story.
