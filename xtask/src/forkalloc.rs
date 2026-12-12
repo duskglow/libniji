@@ -282,7 +282,7 @@ fn lock_types(sources: &[String]) -> HashSet<String> {
                 current = None;
             } else if let Some(name) = &current {
                 let ty = l.split_once(':').map_or("", |(_, ty)| ty).trim().trim_end_matches(',');
-                let ty = ty.split('<').next().unwrap_or(ty);
+                let ty = ty.split("<{").next().unwrap_or(ty);
                 if ["RawMutex", "SpinLock", "GroupMutex"].contains(&ty.rsplit("::").next().unwrap_or(ty)) {
                     types.insert(name.clone());
                 }
@@ -297,11 +297,14 @@ fn lock_statics(s: &str, types: &HashSet<String>) -> Vec<(usize, String)> {
     let mut out = Vec::new();
     for (i, l) in s.lines().enumerate() {
         let Some(at) = l.find("static ") else { continue };
+        if l[..at].ends_with('\'') {
+            continue;
+        }
         let rest = &l[at + 7..];
         let Some((name, ty)) = rest.split_once(':') else { continue };
         let name = name.trim();
         let ty = ty.split('=').next().unwrap_or("").trim();
-        let bare = ty.split('<').next().unwrap_or(ty);
+        let bare = ty.split("<{").next().unwrap_or(ty);
         let last = bare.rsplit("::").next().unwrap_or(bare);
         if !name.is_empty() && name.bytes().all(ident) && types.contains(last) {
             out.push((i + 1, name.to_string()));
@@ -393,6 +396,9 @@ mod tests {
         assert_eq!(lock_errors(&f("crates/legacy/src/intl.rs", grouped), fork).1.len(), 1);
         let grouped_field = "pub struct Db {\n    lock: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::ACCOUNTING }>,\n}\npub static DB: Db = Db::new();\n";
         assert_eq!(lock_errors(&f("crates/legacy/src/accounting.rs", grouped_field), fork).1.len(), 1);
+        // A `&'static` lock in a signature is no static.
+        let sig = format!("{lock}pub(crate) fn dir_lock() -> &'static niji_rt::sync::GroupMutex<{{ niji_rt::sync::group::DIRTREE }}> {{ &POOL }}\n");
+        assert_eq!(lock_errors(&f("crates/boundary/src/dirtree.rs", &sig), fork), (1, vec![]));
         // A registry the child reset does not call.
         assert_eq!(lock_errors(&f("crates/boundary/src/dirtree.rs", lock), &fork.replace("{ free_gone_holders(); }", "{}")).1.len(), 1);
     }
