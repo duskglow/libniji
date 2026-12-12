@@ -383,6 +383,12 @@ impl Gen<'_> {
                 return;
             }
         };
+        // A tag a kernel UAPI header defines under a macro (headers/kernel-guards.tsv): under and with the same macro,
+        // so either header may come first.
+        let body = match self.t.kernel_guards.get(&key) {
+            Some(m) => [vec![format!("#  ifndef {m}"), format!("#   define {m} 1")], body, vec!["#  endif".into()]].concat(),
+            None => body,
+        };
         self.guard(&format!("{kind}_{name}"), body);
     }
 }

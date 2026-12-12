@@ -1,0 +1,8 @@
+id = "D-X.263"
+section = "x"
+status = "active"
+story = "HEADERS-KERNEL-PAIR-PARITY"
+date = "2026-12-12"
+body = '''
+**A libc header and a kernel UAPI header compile together, either order, wherever the reference's do** (HEADERS-KERNEL-PAIR-PARITY). Black-box probes: after each reference header that shows `struct timespec`, `_STRUCT_TIMESPEC` is defined, and with it defined first `struct timespec` stays incomplete; the kernel's `<linux/time.h>` defines the structure only while that macro is undefined. libniji defines `struct timespec` the same way (`headers/kernel-guards.tsv`, inside its emit-once guard: `#ifndef _STRUCT_TIMESPEC`, `#define _STRUCT_TIMESPEC 1`), so `<linux/time.h>` or `<linux/timex.h>` with `<sched.h>`, `<signal.h>`, `<sys/stat.h>`, `<fcntl.h>`, `<poll.h>`, `<sys/wait.h>` and the others compiles in both orders. The macro is no row of its own (`headers/reserved.tsv` keeps it omitted). The reference's `<sys/sysinfo.h>` defines the include guards of `<linux/kernel.h>` and `<linux/sysinfo.h>`; libniji's includes `<linux/kernel.h>` and takes `struct sysinfo` from it. Checked by `spec/tools/header_checks/alias_matrix.py` UAPI-PAIR (compile-only; a pair only the reference compiles fails). Left out or reported: kernel headers for another ABI (`*_32.h`, `*_x32.h`, `asm-generic/int-l64.h`), and `<asm-generic/posix_types.h>` first with a libc header that includes `<linux/types.h>` (`<sched.h>` for `sched_attr`, `<sys/kd.h>` for `<linux/kd.h>`). `<linux/resource.h>` with `<sys/resource.h>` does not compile with the reference in either order, so that pair needs no change.
+'''

@@ -206,6 +206,9 @@ pub(super) struct Tables {
     /// defines it, at its member, as the reference does (`struct whoent` inside `struct whod`: C++ names it
     /// `whod::whoent`; in C the tag's scope is the file's either way).
     pub(super) nested_tags: BTreeMap<String, String>,
+    /// headers/kernel-guards.tsv (D-X.263): structure tag -> the macro a kernel UAPI header defines it under, which
+    /// libniji's definition tests and defines too.
+    pub(super) kernel_guards: BTreeMap<String, String>,
     /// macro-order.tsv (HEADERS-STAGE2-GAPS-S): header -> macro -> its rank in the order the reference's header, alone,
     /// defines its macros (`cc -E -dD`; spec/tools/macro_order.py). A build may read that order as data (libapparmor's
     /// protocol table takes the first `IPPROTO_*` name of each value), so a header emits its macros in it.
@@ -421,6 +424,13 @@ pub(super) fn load(root: &Path) -> Result<Tables, String> {
         }
         nested_tags.insert(r["tag"].clone(), r["outer"].clone());
     }
+    let mut kernel_guards = BTreeMap::new();
+    for r in tsv(root, KERNEL_GUARDS)? {
+        if !layouts.contains_key(&r["tag"]) {
+            return Err(format!("{KERNEL_GUARDS}: {}: needs layouts.tsv rows", r["tag"]));
+        }
+        kernel_guards.insert(r["tag"].clone(), r["macro"].clone());
+    }
     let mut macro_order: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
     for r in tsv(root, MACRO_ORDER)? {
         let rank = r["order"].parse().map_err(|e| format!("{MACRO_ORDER}: {} {}: order {:?}: {e}", r["header"], r["name"], r["order"]))?;
@@ -428,7 +438,7 @@ pub(super) fn load(root: &Path) -> Result<Tables, String> {
     }
     let providers = load_providers(root, &vis, &protos, &typedefs, &exported)?;
     let vis_index = VisIndex::new(&lv, &vis);
-    Ok(Tables { lv, vis, macros, typedefs, protos, layouts, addr, calls, lfs, nothrow, attrs, nonzero_noreturn, simd, exported, reserved, linked_elsewhere, providers, inits, fnmembers, arrayparams, enums, enum_of, enum_macros, macro_aliases, header_values, spellings, casts, macro_groups, nested_tags, macro_order, guarded, kernel_spelled, vis_index })
+    Ok(Tables { lv, vis, macros, typedefs, protos, layouts, addr, calls, lfs, nothrow, attrs, nonzero_noreturn, simd, exported, reserved, linked_elsewhere, providers, inits, fnmembers, arrayparams, enums, enum_of, enum_macros, macro_aliases, header_values, spellings, casts, macro_groups, nested_tags, kernel_guards, macro_order, guarded, kernel_spelled, vis_index })
 }
 
 /// The scalar functions of the `libmvec.so.1` rows of versions.tsv (D-X.170). GCC's `simd ("notinbranch")` attribute
