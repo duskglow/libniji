@@ -104,18 +104,30 @@ fn lowest(m: u32) -> usize {
 /// short loop is inlined where it is called (a printf format's literal runs are mostly short).
 #[inline(always)]
 pub fn find_u8(s: &[u8], x: u8) -> Option<usize> {
-    if s.len() <= SHORT { find_u8_short(s, x) } else { find_u8_long(s, x) }
+    if s.len() <= SHORT { s.iter().position(|&v| v == x) } else { find_u8_long(s, x) }
 }
 
 /// The longest slice [`find_u8`] searches with its plain loop alone.
 pub const SHORT: usize = LANES - 1;
 
-/// [`find_u8`] of a slice its caller keeps to at most [`SHORT`] bytes (any longer one is still
-/// searched right, one byte per step): the plain loop alone, so the caller's frame holds no call
-/// to the long search (D-4.75).
-#[inline(always)]
-pub fn find_u8_short(s: &[u8], x: u8) -> Option<usize> {
-    s.iter().position(|&v| v == x)
+/// A slice of at most [`SHORT`] units. Its length bound is visible to the compiler, so a search
+/// over it or its tails compiles to the plain loop alone, with no call to the long search in
+/// the caller's frame (D-4.75).
+#[derive(Clone, Copy, Debug)]
+pub struct Bounded<'a, T>(&'a [T]);
+
+impl<'a, T> Bounded<'a, T> {
+    /// `s` if it holds at most [`SHORT`] units.
+    #[inline(always)]
+    pub fn new(s: &'a [T]) -> Option<Self> {
+        (s.len() <= SHORT).then_some(Bounded(s))
+    }
+
+    /// The whole slice; the `min` only states the bound `new` checked.
+    #[inline(always)]
+    pub fn get(self) -> &'a [T] {
+        self.0.get(..self.0.len().min(SHORT)).unwrap_or(&[])
+    }
 }
 
 /// [`find_u8`] of at least 16 bytes.
@@ -757,6 +769,20 @@ mod tests {
         let mut z = [1u8; 64];
         z[40] = 0;
         assert_eq!(find_u8(&z, 0), Some(40));
+    }
+
+    /// no spec clause: [`Bounded`] holds every slice of at most `SHORT` units whole and no longer one.
+    #[test]
+    fn bounded_keeps_short_slices_whole_and_refuses_longer() {
+        let src = [7u8; SHORT + 2];
+        for n in 0..=SHORT + 1 {
+            let b = Bounded::new(&src[..n]);
+            if n <= SHORT {
+                assert_eq!(b.map(Bounded::get), Some(&src[..n]), "n {n}");
+            } else {
+                assert!(b.is_none(), "n {n}");
+            }
+        }
     }
 
     #[test]
