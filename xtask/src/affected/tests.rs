@@ -247,6 +247,7 @@ fn a_step_needing_a_failed_step_is_not_run() {
         let text = fs::read_to_string(&log).unwrap();
         assert!(!text.contains("out-needs") && text.contains("out-after-only") && text.contains("out-free"), "{slots}: {text:?}");
         assert!(text.contains("STEP FAILED: bad") && !text.contains("STEP FAILED: needs"), "{slots}: {text:?}");
+        assert!(text.contains("== needs\nnot run: it needs `bad`, which failed\n== after-only"), "{slots}: {text:?}");
         let _ = fs::remove_file(&log);
     }
     let _ = fs::remove_dir_all(&root);

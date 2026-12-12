@@ -700,9 +700,11 @@ pub(super) fn failed_need(s: &RunStep<'_>, outcomes: &[Outcome], meta: &[(String
     Some(format!("it needs `{}`, which failed", meta[*d].0))
 }
 
-/// A step not run because a step it needs failed: one console line (not a FAIL line: the failure is the other
-/// step's), and the run fails.
-pub(super) fn not_run(label: &str, why: &str, out: &mut dyn std::io::Write) -> Outcome {
+/// A step not run because a step it needs failed: its section in `log` and one console line, each saying why (not a
+/// FAIL line: the failure is the other step's), and the run fails.
+pub(super) fn not_run(log: &Path, label: &str, why: &str, out: &mut dyn std::io::Write) -> Outcome {
+    let _ = fs::OpenOptions::new().create(true).append(true).open(log).and_then(|mut f| writeln!(f, "== {label}
+not run: {why}"));
     let _ = writeln!(out, "  not run  {label}: {why}");
     Outcome::Failed
 }
@@ -750,7 +752,7 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
     if slots <= 1 {
         for (i, mut s) in steps.into_iter().enumerate() {
             outcomes[i] = match failed_need(&s, &outcomes[..i], &meta) {
-                Some(why) => not_run(&s.label, &why, &mut std::io::stdout()),
+                Some(why) => not_run(log, &s.label, &why, &mut std::io::stdout()),
                 None => run_one(root, log, &mut s, &mut std::io::stdout()),
             };
         }
@@ -776,7 +778,7 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
                     let now = running + (i..n).filter(|&j| may_start(&waiting, &ended, group_running, j)).count();
                     let Some(mut s) = waiting[i].take() else { continue };
                     if let Some(why) = failed_need(&s, &outcomes, &meta) {
-                        outcomes[i] = not_run(&s.label, &why, &mut consoles[i]);
+                        outcomes[i] = not_run(&side(i), &s.label, &why, &mut consoles[i]);
                         ended[i] = true;
                         continue;
                     }
