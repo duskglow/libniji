@@ -66,49 +66,52 @@ mod tests {
         assert!(out.status.success(), "{script} {args:?}:\n{}", String::from_utf8_lossy(&out.stdout));
     }
 
+    /// The part that runs the form module's problems (D-X.171): a slice module's part follows its name only
+    /// (header_check.py `module_key`), and header_check_shards_cover_the_whole_run asserts this one.
+    const FORM_PART: usize = 1;
+
     // no spec clause: plan/headers.md section 3 (P1 member layouts and constants, P5 hygiene of the sixteen slice 12
     // headers, P8 with the build host's kernel UAPI headers in the libc-first order, which header_check.py skips where
-    // the host has none): part `shard` of `of` of header_check.py's whole run (its units and its slice modules'
-    // problems, split by `--shard`; header_check_shards_cover_the_whole_run proves the parts add up to the whole).
-    fn header_check_part(shard: usize, of: usize) {
-        assert_eq!(of, HEADER_CHECK_SHARDS, "one test per part");
-        script_passes("spec/tools/header_check.py", &["--shard", &format!("{shard}/{of}")]);
+    // the host has none): part `shard` of HEADER_CHECK_SHARDS of header_check.py's whole run (its units and its slice
+    // modules' problems, split by `--shard`; header_check_shards_cover_the_whole_run proves the parts add up to the whole).
+    fn header_check_part(shard: usize) {
+        script_passes("spec/tools/header_check.py", &["--shard", &format!("{shard}/{HEADER_CHECK_SHARDS}")]);
     }
 
     // no spec clause: part 0 of [`header_check_part`].
     #[test]
     fn network_headers_pass_header_check_shard_0() {
-        header_check_part(0, 6);
+        header_check_part(0);
     }
 
-    // no spec clause: part 1 of [`header_check_part`].
+    // no spec clause: part 1 of [`header_check_part`], with the form module's problems (FORM_PART).
     #[test]
     fn network_headers_pass_header_check_shard_1() {
-        header_check_part(1, 6);
+        header_check_part(1);
     }
 
     // no spec clause: part 2 of [`header_check_part`].
     #[test]
     fn network_headers_pass_header_check_shard_2() {
-        header_check_part(2, 6);
+        header_check_part(2);
     }
 
     // no spec clause: part 3 of [`header_check_part`].
     #[test]
     fn network_headers_pass_header_check_shard_3() {
-        header_check_part(3, 6);
+        header_check_part(3);
     }
 
     // no spec clause: part 4 of [`header_check_part`].
     #[test]
     fn network_headers_pass_header_check_shard_4() {
-        header_check_part(4, 6);
+        header_check_part(4);
     }
 
     // no spec clause: part 5 of [`header_check_part`].
     #[test]
     fn network_headers_pass_header_check_shard_5() {
-        header_check_part(5, 6);
+        header_check_part(5);
     }
 
     // no spec clause: h2ph's limits (sizeof, escaped character constants) are counted, a differing plain constant fails
@@ -124,50 +127,36 @@ mod tests {
         }
     }
 
-    // no spec clause: header_check.py --shard K/N (the parts network_headers_pass_header_check_shard_* run). On a
-    // selection of units and slice modules' problems, the HEADER_CHECK_SHARDS parts' result lists
-    // are the whole run's, each unit in exactly one part, and their unit totals (a module's problems run counts one)
-    // add up to the whole run's. Defects: a unit or a module's problems in no part or in two, a part the whole run does
-    // not have.
+    // no spec clause: header_check.py --shard K/N (the parts network_headers_pass_header_check_shard_* run), through
+    // its `--shard-self-test` for HEADER_CHECK_SHARDS parts (no compiler runs): each unit and each slice module's
+    // problems in exactly one part, each unit's result at its own position, a module's part unmoved by the other
+    // modules, and the form module's problems in FORM_PART; one compiling run for --only. Defects: a unit or a
+    // module's problems in no part or in two, results put back at the wrong units, a module's part that moves when a
+    // module is added (the test D-X.171 names would no longer run its check), a part number the whole run does not
+    // have, a part failing because it got none of an --only selection's units.
     #[test]
     fn header_check_shards_cover_the_whole_run() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let dir = std::env::temp_dir().join(format!("niji-hc-shards-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let only = r"^(P5 (stdio|string|sys/rseq)\.h|levels|rseq without <linux/rseq\.h>|map-anon-order|kernel header via -iquote|exported prototypes|sys/syscall\.h over a program.s SYS_ definitions)$";
-        let mut n = 0;
-        // (sorted result list, unit total) of part `k` of `of`.
-        let mut part = |k: usize, of: usize| {
-            n += 1;
-            let list = dir.join(format!("list-{n}"));
-            let out = std::process::Command::new("python3")
-                .arg("-I")
-                .arg(root.join("spec/tools/header_check.py"))
-                .args(["--only", only, "--shard", &format!("{k}/{of}"), "--work"])
-                .arg(dir.join(format!("work-{n}")))
-                .arg("--list")
-                .arg(&list)
-                .env("NIJI_HEADER_CHECK_CACHE", "0")
-                .output()
-                .expect("python3");
-            let text = String::from_utf8_lossy(&out.stdout).into_owned();
-            assert_eq!(out.status.code(), Some(0), "part {k}/{of}:\n{text}");
-            let total: usize = text.lines().last().and_then(|l| l.rsplit(' ').next()).and_then(|t| t.parse().ok()).expect(&text);
-            let mut rows: Vec<String> = std::fs::read_to_string(&list).unwrap().lines().map(String::from).collect();
-            rows.sort();
-            (rows, total)
-        };
-        let whole = part(0, 1);
-        assert!(whole.0.len() > 20 && whole.1 > whole.0.len(), "the selection has units and modules' problems: {whole:?}");
-        {
-            let of = HEADER_CHECK_SHARDS;
-            let parts: Vec<(Vec<String>, usize)> = (0..of).map(|k| part(k, of)).collect();
-            let mut rows: Vec<String> = parts.iter().flat_map(|p| p.0.clone()).collect();
-            rows.sort();
-            assert_eq!(rows, whole.0, "the {of} parts' result lists are not the whole run's");
-            assert_eq!(parts.iter().map(|p| p.1).sum::<usize>(), whole.1, "the {of} parts' totals do not add up to the whole run's");
-        }
+        let out = std::process::Command::new("python3")
+            .arg("-I")
+            .arg(root.join("spec/tools/header_check.py"))
+            .args(["--shard-self-test", &HEADER_CHECK_SHARDS.to_string()])
+            .output()
+            .expect("python3");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.code(), Some(0), "header_check.py --shard-self-test {HEADER_CHECK_SHARDS}:\n{text}");
+        let parts = text.lines().find_map(|l| l.strip_prefix("header_check: modules' problems by part: ")).expect(&text);
+        assert!(parts.split(", ").count() > 20, "the self-test saw the slice modules: {parts}");
+        assert!(parts.split(", ").any(|p| p == format!("form {FORM_PART}")), "the form module's problems run in part {FORM_PART}: {parts}");
+        // An --only selection is the whole run's: a part that gets none of its units passes.
+        let out = std::process::Command::new("python3")
+            .arg("-I")
+            .arg(root.join("spec/tools/header_check.py"))
+            .args(["--only", "^levels$", "--shard", "999/1000"])
+            .output()
+            .expect("python3");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && text.ends_with("header_check: 0 failed of 0\n"), "a part with none of the --only selection:\n{text}");
         assert!(std::process::Command::new("python3")
             .arg("-I")
             .arg(root.join("spec/tools/header_check.py"))
@@ -177,7 +166,6 @@ mod tests {
             .status
             .code()
             .is_some_and(|c| c != 0 && c != 1), "--shard 2/2 is refused");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // no spec clause: header_check.py runs its units in parallel (HEADER-CHECK-PARALLEL) and must print what a serial

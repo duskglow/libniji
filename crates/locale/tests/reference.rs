@@ -555,38 +555,46 @@ fn undefined_other_categories_have_the_references_defaults() {
     assert_eq!(c(10).string(0), b"+%c %a%t%l", "LC_TELEPHONE");
 }
 
-/// s31_8_c_1, s31_8_i_2: the #14 locales compiled with libniji's generated charmaps
-/// (LOCALE-CHARMAPS-GEN) equal the reference's compile with its own, compared as the module
-/// comment says.
-/// s31_8_c_1, s31_8_i_2: the comparison above for one locale and charmap.
+/// s31_8_c_1, s31_8_i_2: [`charmaps_compile_like_the_reference`] for en_US UTF-8.
 #[test]
 fn generated_charmaps_compile_like_the_reference_en_us_utf_8() {
-    compare_with("en_US", "UTF-8", &mut Generated, false);
+    charmaps_compile_like_the_reference("en_US", "UTF-8");
 }
-/// s31_8_c_1, s31_8_i_2: the comparison above for one locale and charmap.
+
+/// s31_8_c_1, s31_8_i_2: [`charmaps_compile_like_the_reference`] for de_DE UTF-8.
 #[test]
 fn generated_charmaps_compile_like_the_reference_de_de_utf_8() {
-    compare_with("de_DE", "UTF-8", &mut Generated, false);
+    charmaps_compile_like_the_reference("de_DE", "UTF-8");
 }
-/// s31_8_c_1, s31_8_i_2: the comparison above for one locale and charmap.
+
+/// s31_8_c_1, s31_8_i_2: [`charmaps_compile_like_the_reference`] for fr_FR UTF-8.
 #[test]
 fn generated_charmaps_compile_like_the_reference_fr_fr_utf_8() {
-    compare_with("fr_FR", "UTF-8", &mut Generated, false);
+    charmaps_compile_like_the_reference("fr_FR", "UTF-8");
 }
-/// s31_8_c_1, s31_8_i_2: the comparison above for one locale and charmap.
+
+/// s31_8_c_1, s31_8_i_2: [`charmaps_compile_like_the_reference`] for ja_JP UTF-8.
 #[test]
 fn generated_charmaps_compile_like_the_reference_ja_jp_utf_8() {
-    compare_with("ja_JP", "UTF-8", &mut Generated, false);
+    charmaps_compile_like_the_reference("ja_JP", "UTF-8");
 }
-/// s31_8_c_1, s31_8_i_2: the comparison above for one locale and charmap.
+
+/// s31_8_c_1, s31_8_i_2: [`charmaps_compile_like_the_reference`] for tr_TR UTF-8.
 #[test]
 fn generated_charmaps_compile_like_the_reference_tr_tr_utf_8() {
-    compare_with("tr_TR", "UTF-8", &mut Generated, false);
+    charmaps_compile_like_the_reference("tr_TR", "UTF-8");
 }
-/// s31_8_c_1, s31_8_i_2: the comparison above for one locale and charmap.
+
+/// s31_8_c_1, s31_8_i_2: [`charmaps_compile_like_the_reference`] for en_US ISO-8859-1.
 #[test]
 fn generated_charmaps_compile_like_the_reference_en_us_iso_8859_1() {
-    compare_with("en_US", "ISO-8859-1", &mut Generated, false);
+    charmaps_compile_like_the_reference("en_US", "ISO-8859-1");
+}
+
+/// The #14 locales compiled with libniji's generated charmaps (LOCALE-CHARMAPS-GEN) equal the
+/// reference's compile with its own, compared as the module comment says: `locale` with `charmap`.
+fn charmaps_compile_like_the_reference(locale: &str, charmap: &str) {
+    compare_with(locale, charmap, &mut Generated, false);
 }
 
 /// The generated locale sources (LOCALE-SOURCES-GEN, D-31.27: `cargo xtask so` writes them to
@@ -614,77 +622,79 @@ fn sources() -> PathBuf {
     dir
 }
 
-/// s31_8_c_1: the #14 locales compiled from libniji's generated sources (Unicode CLDR, D-31.27)
+/// s31_8_c_1: [`ctype_numbers_and_root_order`] for en_US.
+#[test]
+fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_en_us() {
+    ctype_numbers_and_root_order("en_US");
+}
+
+/// s31_8_c_1: [`ctype_numbers_and_root_order`] for de_DE.
+#[test]
+fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_de_de() {
+    ctype_numbers_and_root_order("de_DE");
+}
+
+/// s31_8_c_1: [`ctype_numbers_and_root_order`] for fr_FR.
+#[test]
+fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_fr_fr() {
+    ctype_numbers_and_root_order("fr_FR");
+}
+
+/// s31_8_c_1: [`ctype_numbers_and_root_order`] for ja_JP.
+#[test]
+fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_ja_jp() {
+    ctype_numbers_and_root_order("ja_JP");
+}
+
+/// s31_8_c_1: [`ctype_numbers_and_root_order`] for tr_TR.
+#[test]
+fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_tr_tr() {
+    ctype_numbers_and_root_order("tr_TR");
+}
+
+/// The #14 locales compiled from libniji's generated sources (Unicode CLDR, D-31.27)
 /// keep what the comparison with the reference found equal: every `LC_CTYPE` class bit, case
 /// map value and width of every code point, the `LC_NUMERIC` items (en_US, de_DE, fr_FR: the
 /// decimal point, grouping and thousands separator printf uses) and, for the locales the
 /// reference does not tailor (en_US, de_DE, fr_FR), the collation order of the corpus
 /// (CLDR's root collation with UTS #10 shifted variable weighting). The parts that differ
 /// (transliteration, the tailored orders) are docs/differences-from-glibc.md rows.
-/// s31_8_c_1: the comparison above for one locale.
-#[test]
-fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_en_us() {
-    ctype_numbers_and_root_order("en_US");
-}
-/// s31_8_c_1: the comparison above for one locale.
-#[test]
-fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_de_de() {
-    ctype_numbers_and_root_order("de_DE");
-}
-/// s31_8_c_1: the comparison above for one locale.
-#[test]
-fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_fr_fr() {
-    ctype_numbers_and_root_order("fr_FR");
-}
-/// s31_8_c_1: the comparison above for one locale.
-#[test]
-fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_ja_jp() {
-    ctype_numbers_and_root_order("ja_JP");
-}
-/// s31_8_c_1: the comparison above for one locale.
-#[test]
-fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_tr_tr() {
-    ctype_numbers_and_root_order("tr_TR");
-}
-
-/// [`generated_sources_keep_the_reference_ctype_numbers_and_root_order_en_us`] and its siblings for `locale`.
+/// One locale per test.
 fn ctype_numbers_and_root_order(locale: &str) {
     let src = sources();
-    {
-        let Some(dir) = reference(locale, "UTF-8") else { return };
-        let ours = niji_locale::compile(locale.as_bytes(), b"UTF-8", &mut Sources(src.clone())).unwrap_or_else(|e| panic!("{locale}: the generated source does not compile: {e:?}"));
-        let cat = |n: usize, theirs: bool| -> Category {
-            let bytes = if theirs { std::fs::read(dir.join("out").join(FILES[n].unwrap())).unwrap() } else { ours[n].as_ref().unwrap().as_slice().to_vec() };
-            Category::parse(leak(bytes)).unwrap_or_else(|| panic!("{locale}: category {n}: a header the reader refuses"))
-        };
-        let mut out = Vec::new();
-        diff_ctype(cat(0, true), cat(0, false), &mut out);
-        // The POSIX classes and libniji's two combining classes, and the case maps; ja_JP's own
-        // classes and maps of the reference (jkanji, tojhira, ...) are a differences-row item.
-        let standard = |l: &str| {
-            l.strip_prefix("LC_CTYPE class ").and_then(|r| r.split(':').next()).is_some_and(|c| {
-                ["upper", "lower", "alpha", "digit", "xdigit", "space", "print", "graph", "blank", "cntrl", "punct", "alnum", "combining", "combining_level3"].contains(&c.trim())
-            })
-        };
-        let case_map = |l: &str| ["toupper:", "tolower:", "totitle:"].iter().any(|m| l.strip_prefix("LC_CTYPE map ").is_some_and(|r| r.starts_with(m)));
-        out.retain(|l| standard(l) || case_map(l) || l.starts_with("LC_CTYPE width") || l.contains("refuses"));
-        if matches!(locale, "en_US" | "de_DE" | "fr_FR") {
-            diff_items("LC_NUMERIC", cat(1, true), cat(1, false), &[], &mut out);
-            // Left out, each a differences-row item: UCA's implicit weights order every unified
-            // ideograph, where the reference leaves CJK Extension A and the supplementary-plane
-            // ideographs undefined; the reference ties U+013F/U+0140 with L/l and MIDDLE DOT at
-            // every level. The collation-sequence order (bracket ranges) is compared for ASCII
-            // only: beyond it the reference's sequence is its table's line order (Greek, U+0149
-            // and U+00FE before Latin A), which a weight order need not follow.
-            diff_collate_of(cat(3, true), cat(3, false), true, |c| !matches!(c as u32, 0x3400..=0x4DBF | 0x9FA6..=0x9FFF | 0x20000..=0x323AF | 0x13F | 0x140), &mut out);
-            out.retain(|l| {
-                let Some(rest) = l.strip_prefix("LC_COLLATE collseq: ") else { return true };
-                rest.split([' ', ':']).take(2).all(|n| n.parse::<u32>().is_ok_and(|n| n < 0x80))
-            });
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(out.is_empty(), "{locale}: {} differences from the reference:\n{}", out.len(), out.join("\n"));
+    let Some(dir) = reference(locale, "UTF-8") else { return };
+    let ours = niji_locale::compile(locale.as_bytes(), b"UTF-8", &mut Sources(src.clone())).unwrap_or_else(|e| panic!("{locale}: the generated source does not compile: {e:?}"));
+    let cat = |n: usize, theirs: bool| -> Category {
+        let bytes = if theirs { std::fs::read(dir.join("out").join(FILES[n].unwrap())).unwrap() } else { ours[n].as_ref().unwrap().as_slice().to_vec() };
+        Category::parse(leak(bytes)).unwrap_or_else(|| panic!("{locale}: category {n}: a header the reader refuses"))
+    };
+    let mut out = Vec::new();
+    diff_ctype(cat(0, true), cat(0, false), &mut out);
+    // The POSIX classes and libniji's two combining classes, and the case maps; ja_JP's own
+    // classes and maps of the reference (jkanji, tojhira, ...) are a differences-row item.
+    let standard = |l: &str| {
+        l.strip_prefix("LC_CTYPE class ").and_then(|r| r.split(':').next()).is_some_and(|c| {
+            ["upper", "lower", "alpha", "digit", "xdigit", "space", "print", "graph", "blank", "cntrl", "punct", "alnum", "combining", "combining_level3"].contains(&c.trim())
+        })
+    };
+    let case_map = |l: &str| ["toupper:", "tolower:", "totitle:"].iter().any(|m| l.strip_prefix("LC_CTYPE map ").is_some_and(|r| r.starts_with(m)));
+    out.retain(|l| standard(l) || case_map(l) || l.starts_with("LC_CTYPE width") || l.contains("refuses"));
+    if matches!(locale, "en_US" | "de_DE" | "fr_FR") {
+        diff_items("LC_NUMERIC", cat(1, true), cat(1, false), &[], &mut out);
+        // Left out, each a differences-row item: UCA's implicit weights order every unified
+        // ideograph, where the reference leaves CJK Extension A and the supplementary-plane
+        // ideographs undefined; the reference ties U+013F/U+0140 with L/l and MIDDLE DOT at
+        // every level. The collation-sequence order (bracket ranges) is compared for ASCII
+        // only: beyond it the reference's sequence is its table's line order (Greek, U+0149
+        // and U+00FE before Latin A), which a weight order need not follow.
+        diff_collate_of(cat(3, true), cat(3, false), true, |c| !matches!(c as u32, 0x3400..=0x4DBF | 0x9FA6..=0x9FFF | 0x20000..=0x323AF | 0x13F | 0x140), &mut out);
+        out.retain(|l| {
+            let Some(rest) = l.strip_prefix("LC_COLLATE collseq: ") else { return true };
+            rest.split([' ', ':']).take(2).all(|n| n.parse::<u32>().is_ok_and(|n| n < 0x80))
+        });
     }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(out.is_empty(), "{locale}: {} differences from the reference:\n{}", out.len(), out.join("\n"));
 }
 
 /// The values the reference's `locale -k` printed for one locale (`spec/locale-probe/locales.tsv`,

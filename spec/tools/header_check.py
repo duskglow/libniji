@@ -36,10 +36,10 @@ edits no list or function here. For each configuration of spec/abi/ftm-configs.t
 Prints one FAIL line per failing unit, then (when any failed) `header_check: FAIL by check: <check> <n>, ...` (a
 slice module's or fragment's name for its problems, `slices` for the slice table's, a unit's first title word, e.g.
 `P5`, for the units) and `header_check: N failed of M`; exit 1 when any failed. `--shard K/N` runs part K of N (the
-K-th of every N units and of every N modules' problems; a gate runs the N parts as tests side by side, together the
-whole check). `--only REGEX` runs
+K-th of every N units, and the modules' problems whose name's CRC-32 is K modulo N; a gate runs the N parts as tests
+side by side, together the whole check); `--shard-self-test N` checks that cut without compiling. `--only REGEX` runs
 only the units whose title matches (no P8; slice-module problems only of a module whose `problems_title` it matches;
-a plant's command); selecting none fails. A module's problems run counts one unit per FAIL line it returns, or one
+a plant's command); a whole run that selects none fails. A module's problems run counts one unit per FAIL line it returns, or one
 passed unit when it returns none.
 
 The units run in parallel (HEADER-CHECK-PARALLEL): at most `--jobs` compilers at a time (default and ceiling: the
@@ -66,6 +66,7 @@ import sys
 import tempfile
 import traceback
 import types
+import zlib
 
 # Check fragments (header_checks/<slice>.d/*.py) import shared helpers (`expand`) from this module by name, also when
 # it runs as a script.
@@ -516,23 +517,84 @@ def limit_compilers(n):
     subprocess.run = limited
 
 
-def fork_problems(mods, ctx, only, work, shard=(0, 1)):
-    """Start the `problems(ctx)` of each slice module (under --only, of those whose `problems_title` matches; under
-    --shard K/N, the K-th of every N of those) in a child process of its own, its standard output in a file. Call it
-    before this process starts a thread. Returns (module name, pid, output file) in module order; `join_problems` reads
-    them."""
-    eligible = 0
+def shard_pick(keys, shard):
+    """The positions in `keys` (integers of at least 0) that part shard[0] of shard[1] runs: those whose key is
+    shard[0] modulo shard[1], so the N parts take each position once. A unit's key is its position in a whole run's
+    order (the K-th of every N); a slice module's is `module_key`."""
+    return [i for i, k in enumerate(keys) if k % shard[1] == shard[0]]
+
+
+def module_key(name):
+    """A slice module's key for `shard_pick`: the CRC-32 of its name, so the part that runs its problems does not move
+    when another module is added, removed or reordered (a decision record can name the test that runs its check)."""
+    return zlib.crc32(name.encode())
+
+
+def problem_modules(mods, only, shard):
+    """(whole, part): the slice modules (name, module) with `problems` (under --only, whose `problems_title` it
+    matches) in module order, and those of them part shard[0] of shard[1] runs."""
+    whole = [(n, m) for n, m in mods if hasattr(m, "problems") and not (only and not (getattr(m, "problems_title", "") and only.search(m.problems_title)))]
+    return whole, [whole[i] for i in shard_pick([module_key(n) for n, _ in whole], shard)]
+
+
+def run_part(every, shard, run):
+    """Part shard[0] of shard[1] of the units `every`: `run` (a list of units to their results, in order) over the
+    units `shard_pick` gives it. Returns len(every) entries: each of its units' result at the unit's position, None for
+    the other parts' units."""
+    picked = shard_pick(range(len(every)), shard)
+    got = run([every[i] for i in picked])
+    if len(got) != len(picked):
+        raise RuntimeError(f"part {shard[0]}/{shard[1]}: {len(got)} results for {len(picked)} units")
+    results = [None] * len(every)
+    for i, r in zip(picked, got):
+        results[i] = r
+    return results
+
+
+def shard_self_test(n, mods):
+    """--shard-self-test N (no compiler runs): `run_part` and `problem_modules` cut a run into N parts that take each
+    unit and each slice module's problems exactly once, each unit's result at its own position, and a module's part
+    does not change when the other modules do (the list reversed, or without its first module). Prints each module's
+    part and returns the exit status."""
+    fails = []
+    for size in range(3 * n + 2):
+        seen = [0] * size
+        for k in range(n):
+            for i, r in enumerate(run_part(list(range(size)), (k, n), lambda xs: [x * 10 for x in xs])):
+                if r is not None:
+                    seen[i] += 1
+                    if r != i * 10:
+                        fails.append(f"{size} units, part {k}: the result at position {i} is unit {r // 10}'s")
+        if seen != [1] * size:
+            fails.append(f"{size} units: how many parts ran each unit: {seen}")
+    whole = problem_modules(mods, None, (0, 1))[0]
+    part = {}
+    for k in range(n):
+        for name, _ in problem_modules(mods, None, (k, n))[1]:
+            if name in part:
+                fails.append(f"module {name}: in parts {part[name]} and {k}")
+            part[name] = k
+    fails += [f"module {name}: in no part" for name, _ in whole if name not in part]
+    for others in (whole[::-1], whole[1:]):
+        for k in range(n):
+            fails += [f"module {name}: part {k} with other modules, {part.get(name)} with all" for name, _ in problem_modules(others, None, (k, n))[1] if part.get(name) != k]
+    print("header_check: modules' problems by part: " + ", ".join(f"{name} {part.get(name)}" for name, _ in whole))
+    for f in fails:
+        print(f"FAIL shard: {f}")
+    print(f"header_check: {len(fails)} failed of the shard self-test in {n} parts")
+    return 1 if fails else 0
+
+
+def fork_problems(mods, ctx, work):
+    """Start the `problems(ctx)` of each slice module (name, module) of `mods` in a child process of its own, its
+    standard output in a file. Call it before this process starts a thread. Returns (module name, pid, output file) in
+    the order of `mods`; `join_problems` reads them."""
     out_dir = os.path.join(work, "problems")
     os.makedirs(out_dir, exist_ok=True)
     sys.stdout.flush()
     sys.stderr.flush()
     runs = []
     for name, mod in mods:
-        if not hasattr(mod, "problems") or (only and not (getattr(mod, "problems_title", "") and only.search(mod.problems_title))):
-            continue
-        eligible += 1
-        if (eligible - 1) % shard[1] != shard[0]:
-            continue
         out = os.path.join(out_dir, f"{len(runs)}.out")
         pid = os.fork()
         if pid == 0:
@@ -610,15 +672,18 @@ def main():
     # Every compiler runs (spec/tools/unit_cache.py: a gcc/g++ -fsyntax-only run whose inputs are unchanged since a
     # stored run gives that run's result; also off with NIJI_HEADER_CHECK_CACHE=0 and under NIJI_TRAIN=1).
     ap.add_argument("--no-cache", action="store_true")
-    # Part K of N (0 <= K < N): the K-th of every N units (in a whole run's order) and of every N slice modules'
-    # problems runs; the slice table's own problems in part 0. The N parts of a run check what the whole run checks.
+    # Part K of N (0 <= K < N): the units and slice modules' problems `shard_pick` gives it; the slice table's own
+    # problems in part 0. The N parts of a run check what the whole run checks (`--shard-self-test N`).
     ap.add_argument("--shard", default="0/1", metavar="K/N")
+    ap.add_argument("--shard-self-test", type=int, default=0, metavar="N")
     args = ap.parse_args()
     try:
         shard = tuple(int(x) for x in args.shard.split("/"))
         assert len(shard) == 2 and 0 <= shard[0] < shard[1]
     except (ValueError, AssertionError):
         ap.error(f"--shard {args.shard}: not K/N with 0 <= K < N")
+    if args.shard_self_test:
+        return shard_self_test(args.shard_self_test, slice_checks())
     budget = cpu_budget()
     njobs = min(args.jobs, budget) if args.jobs > 0 else budget
     limit_compilers(njobs)
@@ -669,7 +734,8 @@ def main():
     kern = kernel_dir(work)  # before the modules' processes, which may make the same links
     # Under --only, a module's problems run when the regex matches its `problems_title` (a plant's command). Forked
     # before any thread starts; they run while this process runs the units.
-    runs = fork_problems(mods, ctx, only, work, shard)
+    chosen, mine = problem_modules(mods, only, shard)
+    runs = fork_problems(mine, ctx, work)
     jobs = []
     for c in cfgs:
         cxx = c["language"] == "c++"
@@ -702,9 +768,7 @@ def main():
     p8_jobs = [] if only else p8(inc, gccinc, work, p8_pairs(srows))
     try:
         every = jobs + clang_jobs + p8_jobs
-        mine = run_jobs(every[shard[0]::shard[1]], njobs)
-        results = [None] * len(every)
-        results[shard[0]::shard[1]] = mine
+        results = run_part(every, shard, lambda part: run_jobs(part, njobs))
     except BaseException:
         for _, pid, _ in runs:
             os.waitpid(pid, 0)
@@ -733,7 +797,7 @@ def main():
             if listing and listed is not None:
                 listing.write(listed)
             fails, total = fails + failed, total + 1
-    if only and total == 0 and not runs:  # a matched module whose problems() passed did select something
+    if only and not every and not chosen:  # the whole run's selection: a part of it may be empty
         print(f"FAIL --only {args.only}: no unit selected")
         fails = 1
         by_check["--only"] = 1
