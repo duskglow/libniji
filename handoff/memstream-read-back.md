@@ -27,6 +27,8 @@ Plants file handoff/MEMSTREAM-READ-BACK-2-plants.txt. Leg 1-2 plants: handoff/ME
   the reference). Live::read for Grow now stops at `max(rend, len)` capped at `filled`; rows
   `-wrXR`/`-wRXR` tell it apart from "len only while rend is 0".
 - `GrowStream::rend` doc corrected (review note).
+- stream_engine: `Mem` gains a growing mode (`ends_input` false); `reading_getc_ungetc_eof` checks a
+  fill and a direct read for all three outcomes (end of input, growing buffer, failed read).
 
 ## Decisions in force
 - `*ptr` timing follows the reference (publish at fflush/fclose only); flag #11805 (info).
@@ -37,5 +39,11 @@ Plants file handoff/MEMSTREAM-READ-BACK-2-plants.txt. Leg 1-2 plants: handoff/ME
   (unreachable); grow_tell runs `run` twice; the huge_files accept row for stdio_compat.rs names
   no split story. INFORMATIONAL: `__freading` right after open_memstream: reference 1, libniji 0.
 
+## Jobs (leg 3, shiki)
+- Final: memstream-read-back-2-gate-2, memstream-read-back-2-plants-2 (dir
+  /mnt/zram/claude/MEMSTREAM-READ-BACK-2/plants-2).
+- SUPERSEDED: memstream-read-back-2-gate and -plants (head 3a1ab8ac9; killed after plant
+  read-backing-no-err survived and the engine test was extended).
+
 ## Next step
-See the leg-3 hand-back (jobs memstream-read-back-2-*). If green: none, hand back COMPLETE.
+None for this story once the leg-3 jobs are green: hand back COMPLETE.
