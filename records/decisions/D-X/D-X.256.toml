@@ -1,0 +1,8 @@
+id = "D-X.256"
+section = "x"
+status = "active"
+story = "PRECHECK-REMOVED-AT-JOB-START"
+date = "2026-12-12"
+body = '''
+**Precheck counts a merge-base entry missing from a role as stale only if it was there when the job started** (PRECHECK-REMOVED-AT-JOB-START, ruling #11914; #11893). A job's tested record (jobrun's copy of `.synced`) may hold `deleted=`: the merge base's tracked files the synced worktree lacked, tab-separated (`git diff --name-only --no-renames --diff-filter=D <merge base>`, written by the sync, SYNC-DELETED-LINE). `stale_files` drops a missing entry that line names, and a directory only when it names every non-directory entry under it; a record without the line keeps the strict rule. `.changed` is not the key: it also names files the branch only modified, so a file modified before the job and removed after it would go unseen. Tests: `a_file_removed_before_the_job_is_not_stale_in_a_directory_a_sync_touched`, `a_file_removed_after_the_job_started_is_stale`.
+'''
