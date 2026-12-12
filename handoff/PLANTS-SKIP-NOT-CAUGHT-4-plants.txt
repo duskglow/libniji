@@ -6,3 +6,12 @@ declared-set-any | xtask/src/plants/parse.rs | lit:!sets.iter().all(|t| crate::s
 declared-set-no-path | xtask/src/plants/parse.rs | lit:!sets.iter().all(|t| crate::skip_line::is_set(t)) ==> !sets.iter().all(|t| crate::skip_line::is_set(t) && !t.contains('/')) | cargo test -p xtask --bin xtask -- skip | msg:the_expected_skips_field_is_parsed.*FAILED|panicked
 msg-ran-reads-skips | xtask/src/plants.rs | lit:exec::text_matches(&skips::without_skips(&text), re) ==> exec::text_matches(&text, re) | cargo test -p xtask --bin xtask -- plants:: | msg:a_plant_whose_catcher_skipped_is_not_caught.*FAILED|panicked
 judge-ignores-skips | xtask/src/plants/skips.rs | lit:    if skips.is_empty() { ==>     if true { | cargo test -p xtask --bin xtask -- plants:: | msg:a_plant_whose_catcher_skipped_is_not_caught.*FAILED|panicked
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# set-with-space: CAUGHT, caught by xtask modules::plants::tests::skip_lines_are_read_from_a_log
+# summary-is-skip: CAUGHT, caught by xtask modules::affected::tests::skipped_lines_are_counted_with_their_repeats
+# fold-not-read: CAUGHT, caught by xtask modules::affected::tests::skipped_lines_are_counted_with_their_repeats
+# count-ignores-fold: CAUGHT, caught by xtask modules::affected::tests::skipped_lines_are_counted_with_their_repeats
+# declared-set-any: CAUGHT, caught by xtask modules::plants::tests::the_expected_skips_field_is_parsed
+# declared-set-no-path: CAUGHT, caught by xtask modules::plants::tests::the_expected_skips_field_is_parsed
+# msg-ran-reads-skips: CAUGHT, caught by xtask modules::plants::tests::a_plant_whose_catcher_skipped_is_not_caught
+# judge-ignores-skips: CAUGHT, caught by xtask modules::plants::tests::a_plant_whose_catcher_skipped_is_not_caught
