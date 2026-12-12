@@ -1,0 +1,26 @@
+{
+  "task": "PLANTS-BUILD-WHAT-IS-READ",
+  "result": "plants judges `cargo xtask <cmd>` by affected's step rule (static and its named checks, audits: no products); a plants file of such commands builds no products: 1141 s -> 599 s, verdicts unchanged (4 CAUGHT); a misjudged command fails its baseline as an error",
+  "branch": "task/plants-build-what-is-read",
+  "head": "1c4b01ad4",
+  "jobs": [
+    {"host": "keke", "label": "plants-build-what-is-read-gate3"},
+    {"host": "keke", "label": "plants-build-what-is-read-plants"},
+    {"host": "keke", "label": "plants-build-what-is-read-plants2"},
+    {"host": "keke", "label": "plants-build-what-is-read-time-after"},
+    {"host": "keke", "label": "plants-build-what-is-read-time-before"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Premise: on next, plants already built products only in copies whose plants read them (PLANTS-PRODUCTS-ONCE). The GATE-CI-OVERLAP plants runs built none. The 387/574 s came from EBC-CONST-LITERALS(-2), whose `cargo xtask measure-sites` plant was judged 'may read' from a hand list of xtask commands.",
+    "gate3 ran on 7453df24f. 1c4b01ad4 changes only handoff/PLANTS-BUILD-WHAT-IS-READ-plants.txt (plant pbr-layout-check-dropped now runs the affected test that asserts the list, after it SURVIVED under the narrower judge test in the first plants run).",
+    "Timing in r1 on keke, which was loaded by snapshot jobs. A (EBC-CONST-LITERALS-2's 4 plants): after 599 s (cold copy: the warm one was busy; 1 copy, 8 CPUs; no products built), before 1141 s (--cold to match; 2 copies, 12 CPUs; products 596 s + mutant rebuild 382 s for revert-const). B (doctest-reads: the revert-const mutation under `cargo test --doc -p niji-kernel kpath`, judged to read products by both): after 1110 s SURVIVED, products built and rebuilt; before: see time-before (its B part).",
+    "`cargo test --doc` is still judged 'may read': affected has no doctest rule to reuse. A separate story if wanted.",
+    "r1 holds the merge-base tree (146fbb451) after time-before: resync before the next job in r1."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "cargo xtask plants wall, a plants file whose commands read no products (4 EBC-CONST-LITERALS-2 plants, cold copy, keke r1)", "before": 1141, "after": 599, "unit": "s", "measured": true},
+    {"kind": "perf", "what": "cargo xtask plants wall, a plants file whose command reads products (1 plant, warm copy, keke r1): unchanged path", "before": null, "after": 1110, "unit": "s", "measured": true}
+  ]
+}
