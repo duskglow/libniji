@@ -415,6 +415,43 @@ pub fn debug_reader_rodata_errors(readelf: &str) -> Result<(), String> {
 /// gap and `.text` starts the executable segment on its alignment (the gap is the one between segments).
 pub(super) const PLT_AFTER_TEXT: &str = "SECTIONS\n{\n  .plt : { *(.plt) *(.iplt) }\n  .plt.got : { *(.plt.got) }\n  .plt.sec : { *(.plt.sec) }\n}\nINSERT AFTER .text;\n";
 
+/// LDSO-NO-TAIL-ZERO (D-X.252): the linker-script fragment both libc.so.6 links add: `.data1` (the written start-up
+/// cluster, the last section with file bytes in the writable segment) padded with zero file bytes to its page end,
+/// so the writable PT_LOAD's file part ends on a page and `.bss` starts the next one. A loader zeroes the bytes
+/// from the file part's end to that page's end at every load, a memset whose length (0 to 4095 bytes, so its
+/// cost) followed the layout; with no such bytes it zeroes nothing. 4 KiB: the x86-64 page.
+pub(super) const RW_FILE_TO_PAGE_END: &str = "SECTIONS\n{\n  .data1 : { *(.data1) . = ALIGN(0x1000); }\n}\nINSERT AFTER .data;\n";
+
+/// LDSO-NO-TAIL-ZERO: no PT_LOAD of `so` leaves the loader bytes to zero on its last file page ([`RW_FILE_TO_PAGE_END`]).
+pub(super) fn check_rw_file_page_end(so: &Path) -> Result<(), String> {
+    let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    rw_file_tail_errors(&String::from_utf8_lossy(&ph.stdout)).map_err(|e| format!("{}: {e} (RW_FILE_TO_PAGE_END in xtask so)", so.display()))
+}
+
+/// The check of [`check_rw_file_page_end`] on `readelf -lW` text: every PT_LOAD with zero fill (`p_memsz >
+/// p_filesz`) and file bytes ends its file part on a 4 KiB page.
+pub fn rw_file_tail_errors(phdrs: &str) -> Result<(), String> {
+    let hex = |w: &str| u64::from_str_radix(w.trim_start_matches("0x"), 16).ok();
+    let mut loads = 0;
+    for l in phdrs.lines() {
+        // `LOAD off vaddr paddr filesz memsz flags align`
+        let w: Vec<&str> = l.split_whitespace().collect();
+        if w.first() != Some(&"LOAD") || w.len() < 8 {
+            continue;
+        }
+        loads += 1;
+        let (Some(vaddr), Some(filesz), Some(memsz)) = (hex(w[2]), hex(w[4]), hex(w[5])) else {
+            return Err(format!("unreadable program header line `{}`", l.trim()));
+        };
+        let end = vaddr.wrapping_add(filesz);
+        let tail = end.wrapping_neg() & 0xfff;
+        if memsz > filesz && filesz > 0 && tail != 0 {
+            return Err(format!("the PT_LOAD at {vaddr:#x} ends its file bytes at {end:#x}, {tail} bytes before their page's end: the loader zeroes them at every start"));
+        }
+    }
+    if loads == 0 { Err("no PT_LOAD".into()) } else { Ok(()) }
+}
+
 /// LIBC-SELF-BIND (D-27.76, ruling #7401): the functions libc.so.6's own references leave preemptible. The
 /// link binds every other reference to a function the library defines to that definition (`--dynamic-list`
 /// with `--dynamic-list-data`: `-Bsymbolic-functions` with exceptions), so a start no longer looks up ~230 of

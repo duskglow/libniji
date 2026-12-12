@@ -601,6 +601,9 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         // DYN-START-RING: one executable segment whatever the size of the tables before the text.
         let plt_after = product.join("libc-plt-after-text.ld");
         fs::write(&plt_after, PLT_AFTER_TEXT).map_err(|e| format!("{}: {e}", plt_after.display()))?;
+        // LDSO-NO-TAIL-ZERO (D-X.252): the writable segment's file part ends on a page, so the loader zeroes nothing.
+        let rw_end = product.join("libc-rw-page-end.ld");
+        fs::write(&rw_end, RW_FILE_TO_PAGE_END).map_err(|e| format!("{}: {e}", rw_end.display()))?;
         // LIBC-SELF-BIND (D-27.76): the library's own function references bind at link time, but for the malloc family.
         let dyn_list = product.join("libc-preemptible.list");
         fs::write(&dyn_list, libc_dynamic_list()).map_err(|e| format!("{}: {e}", dyn_list.display()))?;
@@ -615,6 +618,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
                 .arg("-Wl,--dynamic-list-data")
                 .arg(format!("-Wl,-T,{}", ro_first.display()))
                 .arg(format!("-Wl,-T,{}", plt_after.display()))
+                .arg(format!("-Wl,-T,{}", rw_end.display()))
                 .args(extra)
                 .arg(format!("-Wl,--version-script={}", map.display()))
                 .arg("-Wl,-soname,libc.so.6")
