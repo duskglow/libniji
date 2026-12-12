@@ -2759,9 +2759,9 @@ fn sym___freading() {
 
 /// The `<stdio_ext.h>` direction queries after each step (§12.4 `__freading`/`__fwriting`/
 /// `__freadable`/`__fwritable`; no spec clause for the state after `fflush` or a reposition: the
-/// expected column is the reference library's, probed on keke, MEMSTREAM-FREADING). Each row is
-/// `__freading __fwriting __freadable __fwritable` as 0 or 1. The `open_memstream` rows wait for
-/// memory-stream read-back (MEMSTREAM-READ-BACK).
+/// expected column is the reference library's, probed on the x86-64 reference system,
+/// MEMSTREAM-FREADING). Each row is `__freading __fwriting __freadable __fwritable` as 0 or 1. The
+/// `open_memstream` and `open_wmemstream` rows belong to MEMSTREAM-SEEK-WIDE.
 #[test]
 fn stdio_ext_direction() {
     fn flags(fp: *mut FILE) -> String {
