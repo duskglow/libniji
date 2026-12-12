@@ -354,13 +354,13 @@ pub extern "C" fn __wcsftime_l(s: *mut wchar_t, max: size_t, fmt: *const wchar_t
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strptime(s: *const c_char, fmt: *const c_char, tm: Option<&mut struct_tm>) -> *mut c_char {
     // UNSAFE(slice) SAFETY: s and fmt are strings (§23.7).
-    ret::ptr(ret::size0(timefmt::strptime(conv::addr(s), unsafe { strz::strz(s) }, unsafe { strz::strz(fmt) }, tm, locale::current())))
+    ret::ptr(ret::size0(timefmt::strptime(conv::addr(s), unsafe { strz::byte_text(s) }, unsafe { strz::strz(fmt) }, tm, locale::current())))
 }}
 
 export! { "GLIBC_2.3.2";
 pub extern "C" fn strptime_l(s: *const c_char, fmt: *const c_char, tm: Option<&mut struct_tm>, loc: locale_t) -> *mut c_char {
     // UNSAFE(slice) SAFETY: as strptime.
-    ret::ptr(ret::size0(timefmt::strptime(conv::addr(s), unsafe { strz::strz(s) }, unsafe { strz::strz(fmt) }, tm, locale::of(conv::addr(loc)))))
+    ret::ptr(ret::size0(timefmt::strptime(conv::addr(s), unsafe { strz::byte_text(s) }, unsafe { strz::strz(fmt) }, tm, locale::of(conv::addr(loc)))))
 }}
 
 export! { "GLIBC_2.2.5";
