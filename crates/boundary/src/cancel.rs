@@ -527,13 +527,6 @@ extern "C" fn internal(_sig: i32, _info: usize, ctx: usize) {
             pc.store(b[2], Relaxed);
             return;
         }
-        // The interruptible window (machine/restorer.S, D-11.13).
-        let mut iw = [0usize; 3];
-        ffi::niji_machine_intr_bounds(&mut iw);
-        if iw[0] <= at && at < iw[1] {
-            pc.store(iw[2], Relaxed);
-            return;
-        }
         // The plain windows of read/write/pread/pwrite (machine/points.S): a request that found
         // `niji_machine_cancel_live` clear on entry is redirected here, as in the shared window.
         let mut p = [0usize; 12];

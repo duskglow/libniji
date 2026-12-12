@@ -1661,8 +1661,8 @@ fn calls_reach(n: u32) -> bool {
 
 #[test]
 fn s11_11_c_0() {
-    // The C program through <aio.h>; its last check: a handler that runs inside aio_suspend
-    // before it sleeps ends it with EINTR at once (D-11.13).
+    // The C program through <aio.h>; its last checks: cancellation inside aio_suspend, and a
+    // SA_RESTART handler that interrupts its sleep ends it with EINTR (D-11.13).
     conformance(&["s11_aio_listio"]);
     on_both_engines("s11_11_c_0", || {
         // The engine in use decides the expectation below, not the variable that asked for one: where

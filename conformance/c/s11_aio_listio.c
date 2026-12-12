@@ -3,14 +3,11 @@
  * aio_suspend on finished requests, aio_cancel on a finished request (AIO_ALLDONE), and a single aio_write,
  * aio_fsync and aio_read polled to completion. Each operation names its request by the header's constants,
  * so a constant with the wrong value turns a write into a read (or a no-op) and the data check fails.
- * Last, a handler that runs inside aio_suspend before it sleeps (D-11.13): the call's read of the
- * list faults once (the block's page is PROT_NONE), and the SIGSEGV handler restores the page and
- * raises SIGUSR1, whose handler (SA_RESTART) runs at that point; aio_suspend must fail with EINTR
- * at once, not sleep out its timeout. A point the test controls, not a timer racing the host.
- * Then a thread cancelled inside aio_suspend, asleep or before its sleep, acts on it; a handler
- * that interrupts the sleep, or lands on its system call instruction (ptrace), ends it with EINTR.
- * Built on libniji's <aio.h> (the header's own test); by hand the part before that last check also
- * passes built on the reference's. */
+ * Last, a thread cancelled inside aio_suspend, asleep or before its sleep, acts on it, and a
+ * SA_RESTART handler that interrupts the sleep ends it with EINTR (D-11.13). Each acts once the
+ * thread is seen asleep in futex (or at a fault the test places), not on a timer racing the host.
+ * Built on libniji's <aio.h> (the header's own test); by hand the whole program also passes built
+ * on the reference's. */
 /* NIJI-HEADERS: yes */
 #define _GNU_SOURCE
 #include <aio.h>
@@ -24,10 +21,7 @@
 #include <signal.h>
 #include <time.h>
 #include <sys/mman.h>
-#include <sys/ptrace.h>
 #include <sys/syscall.h>
-#include <sys/user.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 static int fail(int code, const char *what)
@@ -47,75 +41,26 @@ static void setup(struct aiocb *cb, int fd, int op, void *buf, size_t n, off_t o
     cb->aio_sigevent.sigev_notify = SIGEV_NONE;
 }
 
-static volatile sig_atomic_t usr1_runs;
+/* Cancellation of a thread inside aio_suspend (a cancellation point, D-11.13): the thread ends
+ * with PTHREAD_CANCELED and never returns from the call. (a) The request arrives while the
+ * thread sleeps in the call (its system call, read from /proc/<tid>/syscall, is futex);
+ * (b) it is made inside the call before the sleep, by the SIGSEGV handler of a fault in the
+ * call's read of the list, so only the sleep's own test of the request can act on it. (c) A
+ * handler with SA_RESTART that interrupts the sleep ends the call with EINTR (the kernel would
+ * restart it). */
+static volatile int cancel_tid, cancel_returned, asleep_r, asleep_e;
+static int cancel_fault, asleep_signal;
 static void *guard_page;
 static long guard_len;
+static volatile sig_atomic_t usr1_runs;
+
 static void on_usr1(int s)
 {
     (void)s;
     usr1_runs++;
 }
-static void on_segv(int s)
-{
-    (void)s;
-    mprotect(guard_page, (size_t)guard_len, PROT_READ | PROT_WRITE);
-    raise(SIGUSR1);
-}
 
 static int finish(struct aiocb *cb, ssize_t want);
-
-/* A handler that runs after aio_suspend began, before it sleeps: -1 EINTR, without the timeout. */
-static int handler_before_sleep(void)
-{
-    int p[2];
-    if (pipe(p) != 0)
-        return fail(19, "pipe");
-    guard_len = sysconf(_SC_PAGESIZE);
-    guard_page = mmap(NULL, (size_t)guard_len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (guard_page == MAP_FAILED)
-        return fail(20, "mmap");
-    static char byte;
-    struct aiocb *cb = guard_page;
-    setup(cb, p[0], 0, &byte, 1, 0);
-    if (aio_read(cb) != 0)
-        return fail(21, "aio_read of an empty pipe");
-    struct sigaction sa;
-    memset(&sa, 0, sizeof sa);
-    sa.sa_handler = on_usr1;
-    sa.sa_flags = SA_RESTART;
-    sigaction(SIGUSR1, &sa, NULL);
-    sa.sa_handler = on_segv;
-    sigaction(SIGSEGV, &sa, NULL);
-    const struct aiocb *list[1] = { cb };
-    struct timespec ts = { 10, 0 };
-    if (mprotect(guard_page, (size_t)guard_len, PROT_NONE) != 0)
-        return fail(22, "mprotect");
-    errno = 0;
-    int r = aio_suspend(list, 1, &ts);
-    int e = errno;
-    mprotect(guard_page, (size_t)guard_len, PROT_READ | PROT_WRITE);
-    if (usr1_runs != 1)
-        return fail(23, "the SIGUSR1 handler did not run once inside aio_suspend");
-    if (r != -1 || e != EINTR) {
-        fprintf(stderr, "FAIL 24: aio_suspend after a handler ran before its sleep: %d errno %d, want -1 EINTR\n", r, e);
-        return 24;
-    }
-    if (write(p[1], "x", 1) != 1 || !finish(cb, 1))
-        return fail(25, "the request after the interrupted aio_suspend");
-    close(p[0]);
-    close(p[1]);
-    return 0;
-}
-
-/* Cancellation of a thread inside aio_suspend (a cancellation point, D-11.13): the thread ends
- * with PTHREAD_CANCELED and never returns from the call. (a) The request arrives while the
- * thread sleeps in the call (its system call, read from /proc/<tid>/syscall, is futex);
- * (b) it is made inside the call before the sleep, by the SIGSEGV handler of a fault in the
- * call's read of the list, installed with the raw system call (so no handler of the program is
- * counted and only the sleep's own test of the request can act on it). (c) A handler with
- * SA_RESTART that interrupts the sleep ends the call with EINTR (the kernel would restart it). */
-static volatile int cancel_tid, cancel_returned, asleep_r, asleep_e;
-static int cancel_fault, asleep_signal;
 
 static void on_segv_cancel(int s)
 {
@@ -127,12 +72,13 @@ static void on_segv_cancel(int s)
 static void *suspender(void *arg)
 {
     const struct aiocb *list[1] = { arg };
-    struct timespec ts = { asleep_signal ? 2 : 3600, 0 };
+    /* Finite: a cancellation or handler not acted on returns (FAIL 31, 35) instead of hanging. */
+    struct timespec ts = { cancel_fault ? 2 : 30, 0 };
     cancel_tid = (int)syscall(SYS_gettid);
     if (cancel_fault)
         mprotect(guard_page, (size_t)guard_len, PROT_NONE);
     errno = 0;
-    asleep_r = aio_suspend(list, 1, cancel_fault ? NULL : &ts);
+    asleep_r = aio_suspend(list, 1, &ts);
     asleep_e = errno;
     cancel_returned = 1;
     return NULL;
@@ -165,20 +111,27 @@ static int cancel_inside(int mode)
     int p[2];
     if (pipe(p) != 0)
         return fail(26, "pipe");
+    if (guard_page == NULL) {
+        guard_len = sysconf(_SC_PAGESIZE);
+        guard_page = mmap(NULL, (size_t)guard_len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (guard_page == MAP_FAILED)
+            return fail(20, "mmap");
+    }
     struct aiocb own;
     struct aiocb *cb = fault ? guard_page : &own;
     static char byte;
     setup(cb, p[0], 0, &byte, 1, 0);
     if (aio_read(cb) != 0)
         return fail(27, "aio_read of an empty pipe");
-    /* The kernel's action, as the system call takes it, with the restorer it holds for SIGUSR1. */
-    struct { void *handler; unsigned long flags; void *restorer; unsigned long mask; } k;
-    if (syscall(SYS_rt_sigaction, SIGUSR1, NULL, &k, 8) != 0)
-        return fail(33, "rt_sigaction read");
-    k.handler = (void *)on_segv_cancel;
-    k.mask = 0;
-    if (syscall(SYS_rt_sigaction, SIGSEGV, &k, NULL, 8) != 0)
-        return fail(34, "rt_sigaction SIGSEGV");
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_flags = SA_RESTART;
+    sa.sa_handler = on_usr1;
+    if (sigaction(SIGUSR1, &sa, NULL) != 0)
+        return fail(33, "sigaction SIGUSR1");
+    sa.sa_handler = fault ? on_segv_cancel : SIG_DFL;
+    if (sigaction(SIGSEGV, &sa, NULL) != 0)
+        return fail(34, "sigaction SIGSEGV");
     cancel_fault = fault;
     asleep_signal = mode == 2;
     cancel_tid = 0;
@@ -202,8 +155,10 @@ static int cancel_inside(int mode)
     void *res = NULL;
     if (pthread_join(t, &res) != 0)
         return fail(30, "pthread_join");
+    sa.sa_handler = SIG_DFL;
+    sigaction(SIGSEGV, &sa, NULL);
     if (mode == 2) {
-        if (asleep_r != -1 || asleep_e != EINTR) {
+        if (asleep_r != -1 || asleep_e != EINTR || usr1_runs != 1) {
             fprintf(stderr, "FAIL 35: aio_suspend asleep, SA_RESTART handler: %d errno %d, want -1 EINTR\n", asleep_r, asleep_e);
             return 35;
         }
@@ -228,78 +183,6 @@ static int finish(struct aiocb *cb, ssize_t want)
         if (aio_suspend(list, 1, &ts) != 0 && errno != EINTR)
             return 0;
     return aio_error(cb) == 0 && aio_return(cb) == want;
-}
-
-/* (d) A signal that arrives with the thread standing on the sleep's system call instruction,
- * after the window's checks: a traced child is single-stepped through aio_suspend until it is
- * about to execute futex(FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG), and SIGUSR1 is delivered right
- * there. The call must fail with EINTR, not sleep out its 2 s timeout. Skipped (with the reason)
- * where the process may not trace its child. */
-static int on_the_syscall(void)
-{
-    int p[2];
-    if (pipe(p) != 0)
-        return fail(36, "pipe");
-    pid_t c = fork();
-    if (c < 0)
-        return fail(37, "fork");
-    if (c == 0) {
-        static char byte;
-        struct aiocb cb;
-        setup(&cb, p[0], 0, &byte, 1, 0);
-        if (aio_read(&cb) != 0)
-            _exit(38);
-        const struct aiocb *list[1] = { &cb };
-        struct timespec ts = { 2, 0 };
-        if (ptrace(PTRACE_TRACEME, 0, NULL, NULL) != 0)
-            _exit(77);
-        raise(SIGSTOP);
-        errno = 0;
-        int r = aio_suspend(list, 1, &ts);
-        _exit(r == -1 && errno == EINTR ? 0 : 35);
-    }
-    int st;
-    if (waitpid(c, &st, 0) != c)
-        return fail(39, "waitpid");
-    if (WIFEXITED(st) && WEXITSTATUS(st) == 77) {
-        fprintf(stderr, "s11_aio_listio: SKIP signal on the sleep's syscall: PTRACE_TRACEME refused (%s)\n", "ptrace not permitted here");
-        return 0;
-    }
-    int delivered = 0;
-    for (long i = 0; i < 10000000 && WIFSTOPPED(st); i++) {
-        struct user_regs_struct r;
-        if (ptrace(PTRACE_GETREGS, c, NULL, &r) != 0)
-            return fail(40, "PTRACE_GETREGS");
-        long insn = ptrace(PTRACE_PEEKTEXT, c, (void *)r.rip, NULL);
-        int sig = 0;
-        if ((insn & 0xffff) == 0x050f && r.rax == SYS_futex && r.rsi == 0x89) {
-            sig = SIGUSR1;
-            delivered = 1;
-        }
-        if (ptrace(delivered ? PTRACE_CONT : PTRACE_SINGLESTEP, c, NULL, (void *)(long)sig) != 0)
-            return fail(41, "ptrace step");
-        if (waitpid(c, &st, 0) != c)
-            return fail(42, "waitpid");
-        if (delivered && WIFSTOPPED(st)) {
-            /* The SIGUSR1 stop the tracer sees when the kernel delivers it: pass it on. */
-            ptrace(PTRACE_CONT, c, NULL, (void *)(long)WSTOPSIG(st));
-            waitpid(c, &st, 0);
-        }
-        if (delivered)
-            break;
-    }
-    close(p[0]);
-    close(p[1]);
-    if (!delivered) {
-        kill(c, SIGKILL);
-        waitpid(c, &st, 0);
-        return fail(43, "the child never reached the sleep's system call");
-    }
-    if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
-        fprintf(stderr, "FAIL 44: a signal on the sleep's syscall instruction: child status %#x, want exit 0 (-1 EINTR)\n", st);
-        return 44;
-    }
-    return 0;
 }
 
 int main(void)
@@ -383,15 +266,11 @@ int main(void)
         return fail(18, "aio_read of the whole file");
 
     close(fd);
-    int h = handler_before_sleep();
-    if (h == 0)
-        h = cancel_inside(0);
+    int h = cancel_inside(0);
     if (h == 0)
         h = cancel_inside(1);
     if (h == 0)
         h = cancel_inside(2);
-    if (h == 0)
-        h = on_the_syscall();
     if (h != 0)
         return h;
     printf("s11_aio_listio: ok\n");

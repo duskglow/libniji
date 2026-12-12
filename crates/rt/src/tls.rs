@@ -68,10 +68,8 @@ pub struct ThreadBlock {
     pub lconv: [AtomicUsize; 12],
     /// 0x128: this thread's `h_errno` (spec §16.3; `__h_errno_location`).
     pub h_errno: AtomicI32,
-    /// 0x12c: how many of the program's signal handlers have started on this thread (the
-    /// library's handler entry, machine/restorer.S; wraps). Waits that must end with `EINTR` once a handler
-    /// runs compare it with a snapshot taken before their first check (D-11.13).
-    pub handlers: AtomicU32,
+    /// 0x12c: unused.
+    pad: AtomicU32,
     /// 0x130: this thread's resolver state, a `struct __res_state` (`__res_state()`, spec
     /// §16.4; D-16.3): the process's `_res` for the initial thread, a block the library
     /// allocates for any other; 0 until first used.
@@ -133,7 +131,6 @@ const _: () = {
     assert!(offset_of!(ThreadBlock, ctype_tolower) == 0xc0);
     assert!(offset_of!(ThreadBlock, lconv) == 0xc8);
     assert!(offset_of!(ThreadBlock, h_errno) == 0x128);
-    assert!(offset_of!(ThreadBlock, handlers) == 0x12c);
     assert!(offset_of!(ThreadBlock, res) == 0x130);
     assert!(offset_of!(ThreadBlock, view) == 0x138);
     assert!(offset_of!(ThreadBlock, cache) == 0x140);

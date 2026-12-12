@@ -535,15 +535,6 @@ unsafe extern "C" {
     /// The cancellation window's start, end and cancelled exit (addresses), for the internal
     /// signal's handler.
     pub(crate) safe fn niji_machine_cancel_bounds(out: &mut [usize; 3]);
-    /// An interruptible blocking system call (machine/restorer.S, D-11.13): `-EINTR` without the
-    /// call once a handler ran on the thread after the caller's snapshot of its handler count,
-    /// `-ECANCELED` without it when a cancellation request is due, else the kernel's result.
-    /// Proof obligation: as for any system call made through `ffi_sys` (`crate::sys` prepares
-    /// the block from the call's own arguments), in a process the runtime started only.
-    pub(crate) safe fn niji_machine_syscall_intr(p: &crate::sys::IntrCall) -> i64;
-    /// The interruptible window's start, end and cancelled exit (addresses), for the internal
-    /// signal's handler.
-    pub(crate) safe fn niji_machine_intr_bounds(out: &mut [usize; 3]);
     /// Set once a cancellation is first requested in the process (machine/points.S,
     /// SYSCALL-WRAPPER-PLAIN-PATH): while clear, read/write/pread/pwrite are the bare system call.
     /// Written only by `crate::cancel::request`; never cleared.
@@ -641,13 +632,6 @@ unsafe extern "C" {
     pub(crate) safe fn niji_machine_getcontext(uc: &mut [u64; 121]) -> i32;
     /// The `SA_RESTORER` trampoline. Never called from Rust; only its address is taken.
     pub(crate) safe fn niji_machine_restorer();
-    /// The kernel's entry for a program's handler (machine/restorer.S, D-11.13): counts the
-    /// handler, then jumps to `niji_machine_handlers[sig]`. Never called from Rust; only its
-    /// address is taken.
-    pub(crate) safe fn niji_machine_handler();
-    /// The program's handler for each signal 1..64, read by `niji_machine_handler`. Written only
-    /// by `crate::raw::sigaction`.
-    pub(crate) safe static niji_machine_handlers: [core::sync::atomic::AtomicUsize; 65];
 }
 
 /// ABI version of the linked C syscall layer (`NIJI_CSYS_ABI_VERSION` in `niji_csys.h`).

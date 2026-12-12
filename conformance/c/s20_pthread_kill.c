@@ -2,11 +2,7 @@
  * thread of this process. The handler runs on the target thread; signal 0 only checks; an
  * invalid signal is EINVAL returned (errno untouched); pthread_sigqueue's value and code arrive
  * with the signal; a thread that has exited but not been joined still accepts pthread_kill (0,
- * nothing delivered), while pthread_sigqueue reports ESRCH for it. A handler returns straight into
- * the restorer the kernel was given (sa_restorer, read with the raw system call), whose first bytes
- * are `mov $15, %rax; syscall`: debuggers and unwinders find signal frames by those bytes at the
- * handler's return address (D-11.13); sigaction reports the handler the program installed. The same
- * program passes
+ * nothing delivered), while pthread_sigqueue reports ESRCH for it. The same program passes
  * against the reference library (checked 2026-10-04, 20 runs). Each failing CHECK exits with its
  * line number. */
 #define _GNU_SOURCE
@@ -14,7 +10,6 @@
 #include <pthread.h>
 #include <signal.h>
 #include <string.h>
-#include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -26,12 +21,10 @@ static volatile pthread_t seen;
 static volatile int seen_value, seen_code;
 static int fds[2];
 static volatile int finished;
-static void *volatile seen_return;
 
 static void on_usr1(int sig)
 {
     (void)sig;
-    seen_return = __builtin_return_address(0);
     seen = pthread_self();
     hits++;
 }
@@ -95,15 +88,6 @@ int main(void)
     CHECK(pthread_kill(t, SIGUSR1) == 0);
     CHECK(wait_hits(1));
     CHECK(pthread_equal(seen, t) && !pthread_equal(seen, pthread_self()));
-    /* The kernel's action (struct sigaction as the system call takes it): the handler's return
-     * address is the restorer, and the restorer is the rt_sigreturn sequence. */
-    struct { void *handler; unsigned long flags; void *restorer; unsigned long mask; } k;
-    CHECK(syscall(SYS_rt_sigaction, SIGUSR1, NULL, &k, 8) == 0);
-    static const unsigned char rt_sigreturn[9] = { 0x48, 0xc7, 0xc0, 0x0f, 0x00, 0x00, 0x00, 0x0f, 0x05 };
-    CHECK(k.restorer != NULL && seen_return == k.restorer);
-    CHECK(memcmp(k.restorer, rt_sigreturn, sizeof rt_sigreturn) == 0);
-    struct sigaction old;
-    CHECK(sigaction(SIGUSR1, NULL, &old) == 0 && old.sa_handler == on_usr1);
     /* Signal 0: existence only. */
     CHECK(pthread_kill(t, 0) == 0 && hits == 1);
     /* An invalid signal: the error number returned, errno untouched. */

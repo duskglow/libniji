@@ -31,6 +31,7 @@
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -39,6 +40,7 @@
 
 static const char *D;
 static pthread_t main_t;
+static pid_t main_tid;
 /* How long a wait for a completion may last before it is reported as still in progress. It only
  * ends a wait that would otherwise hang: a request returns as soon as it completes, and on a
  * loaded machine with a slow disk an fsync can take minutes (seen on the timing VM: over 120 s
@@ -351,10 +353,15 @@ static void *dw_run(void *a)
     return NULL;
 }
 
-/* A thread that sends SIGUSR1 to the main thread after a delay. */
+static int task_parked(pid_t tid, long bound_ms);
+
+/* A thread that sends SIGUSR1 to the main thread after a delay, once the main thread is parked in
+ * the call: a handler that runs before the call sleeps does not end it (D-11.13), and a loaded
+ * host may not reach the sleep within the delay. Not parked within the hang guard: sent anyway. */
 static void *kick_run(void *a)
 {
     sleep_ms((long)(intptr_t)a);
+    task_parked(main_tid, 20000);
     pthread_kill(main_t, SIGUSR1);
     return NULL;
 }
@@ -394,6 +401,7 @@ static void run_section(const char *name, void (*fn)(void), int secs)
     if (p == 0) {
         tw_alarm((unsigned)secs);
         main_t = pthread_self();
+        main_tid = (pid_t)syscall(SYS_gettid);
         fn();
         fflush(stdout);
         _exit(0);

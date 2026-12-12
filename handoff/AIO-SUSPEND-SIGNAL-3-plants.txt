@@ -1,0 +1,7 @@
+# AIO-SUSPEND-SIGNAL-3 plants (D-11.13). aio_suspend sleeps in one timed futex wait that is a
+# cancellation point; a handler during the sleep ends the call with EINTR, also with SA_RESTART.
+# conformance/c/s11_aio_listio.c: FAIL 31 = a thread cancelled inside aio_suspend (asleep, or before
+# its sleep) did not end with PTHREAD_CANCELED; FAIL 35 = a SA_RESTART handler during the sleep did
+# not end it with -1 EINTR.
+intr-restart | crates/boundary/src/aio.rs | lit:        Err(Errno::EAGAIN) | Ok(()) => Ok(()), ==>         Err(Errno::EAGAIN | Errno::EINTR) | Ok(()) => Ok(()), | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 35
+not-cancel-point | crates/boundary/src/aio.rs | lit:futex::wait_until(&CP, &DONE, ==> futex::wait_until(&CSys, &DONE, | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 31
