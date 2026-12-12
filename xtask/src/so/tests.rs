@@ -441,17 +441,33 @@ impl Drop for Dir {
 }
 
 /// No spec clause (product build tooling, LDSO-TRACE-PREFIX): the configuration paths the interpreter trace
-/// redirects are the paths the loader opens: for the prefix this crate was compiled with, each equals what
-/// `niji_ld::search::prefixed` builds; the system and coexist prefixes give `/etc/...` and `<prefix>/etc/...`.
+/// redirects are the paths the loader opens: for each prefix, what the loader joins to the prefix its linked
+/// record holds (`Prefix::join`, D-27.121); the system and coexist prefixes give `/etc/...` and `<prefix>/etc/...`.
+/// The build's check of a linked interpreter finds its own prefix's record and refuses another's.
 #[test]
 fn ldso_trace_redirects_the_paths_the_loader_opens() {
-    let paths = ldso_config_paths(niji_ld::search::PREFIX);
-    assert_eq!(paths.len(), niji_ld::search::CONFIG_FILES.len());
-    for (p, f) in paths.iter().zip(niji_ld::search::CONFIG_FILES) {
-        let mut b = niji_ld::search::PathBuf::default();
-        assert!(niji_ld::search::prefixed(f, &mut b));
-        assert_eq!(p.as_bytes(), b.as_bytes(), "the trace redirects another path than the loader opens");
+    for prefix in [niji_ld::search::DEFAULT_PREFIX, "/usr/lib/niji/"] {
+        let paths = ldso_config_paths(prefix);
+        assert_eq!(paths.len(), niji_ld::search::CONFIG_FILES.len());
+        let record = prefix_record(prefix).unwrap();
+        let px = niji_ld::search::Prefix::of_record(&record).unwrap();
+        for (p, f) in paths.iter().zip(niji_ld::search::CONFIG_FILES) {
+            let mut b = niji_ld::search::PathBuf::default();
+            assert!(px.join(f, &mut b));
+            assert_eq!(p.as_bytes(), b.as_bytes(), "the trace redirects another path than the loader opens");
+        }
     }
+    let dir = std::env::temp_dir().join(format!("niji-interp-prefix-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let interp = dir.join("ld.so");
+    let mut bytes = b"\x7fELF head".to_vec();
+    bytes.extend_from_slice(&prefix_record("/tmp/niji2-0").unwrap());
+    fs::write(&interp, &bytes).unwrap();
+    assert!(check_interp_prefix(&interp, "/tmp/niji2-0").is_ok());
+    let e = check_interp_prefix(&interp, "/").unwrap_err();
+    assert!(e.contains("does not carry the record of its installation prefix /"), "{e}");
+    assert!(prefix_record("relative").unwrap_err().contains("must be absolute"));
+    let _ = fs::remove_dir_all(&dir);
     assert_eq!(ldso_config_paths("/"), ["/etc/ld.so.preload", "/etc/ld.so.cache"]);
     assert_eq!(ldso_config_paths("/usr/lib/niji/"), ["/usr/lib/niji/etc/ld.so.preload", "/usr/lib/niji/etc/ld.so.cache"]);
 }

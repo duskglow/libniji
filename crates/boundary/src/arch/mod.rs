@@ -1,6 +1,6 @@
 //! The loader's architecture seam in the boundary (plan/ph14/design.md §0a, L14-13): the
 //! thread-pointer write and the declarations of the loader's machine primitives and its linked-in build
-//! tag. Feature `ld`.
+//! tag and installation prefix record. Feature `ld`.
 //! Nothing else in the loader's boundary code names an architecture.
 
 /// Make `tb` the calling thread's thread pointer (design §0a "Thread pointer"). The loader's
@@ -58,6 +58,13 @@ unsafe extern "C" {
     #[cfg(not(test))]
     #[link_name = "__niji_build_tag"]
     pub(crate) safe static LOADER_BUILD_TAG: [u8; niji_rt::start::private::TAG_LEN];
+    /// The loader's installation prefix record (R14-3 (a), D-27.121): `__niji_ld_prefix`
+    /// (`niji_ld::search::PREFIX_SYMBOL`), the read-only object `cargo xtask so` assembles from the
+    /// build's prefix (`niji_ld::search::prefix_record`) and links into `ld.so`; never written. Not
+    /// declared in unit tests, whose builds link no record.
+    #[cfg(not(test))]
+    #[link_name = "__niji_ld_prefix"]
+    pub(crate) safe static LOADER_PREFIX: [u8; niji_ld::search::PREFIX_RECORD];
 }
 
 /// The address the relocator stores in a TLS descriptor's function word for a block that has no

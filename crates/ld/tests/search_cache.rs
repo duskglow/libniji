@@ -18,7 +18,7 @@ use std::process::Command;
 
 use niji_ld::arch::{Arch, Native};
 use niji_ld::cache::{compare, Cache};
-use niji_ld::search::{self, Ctx, PlatformRef, Scope, PREFIX};
+use niji_ld::search::{self, Ctx, PlatformRef, Prefix, Scope};
 
 const V3: &[&[u8]] = &[b"x86-64-v3", b"x86-64-v2"];
 
@@ -65,7 +65,13 @@ fn cache_file(entries: &[(u32, &str, &str, Option<u32>)], names: &[&str]) -> Vec
 }
 
 fn ctx<'a>(secure: bool, library_path: Option<&'a [u8]>, cache: Option<&'a Cache<'a>>) -> Ctx<'a> {
-    Ctx { secure, library_path, origin_path: None, platform: "haswell".into(), hwcaps: &[], cache: cache.into() }
+    Ctx { secure, library_path, origin_path: None, platform: "haswell".into(), hwcaps: &[], cache: cache.into(), prefix: prefix("/") }
+}
+
+/// The installation prefix `p` as the loader reads it from its linked record (D-27.121).
+fn prefix(p: &str) -> Prefix<'static> {
+    let record: &'static _ = Box::leak(Box::new(search::prefix_record(p).unwrap_or_else(|| panic!("{p:?} has a record"))));
+    Prefix::of_record(record).unwrap_or_else(|| panic!("{p:?}: the record reads back"))
 }
 
 /// Every candidate path the search tries for `name`, in order (nothing is found).
@@ -190,11 +196,9 @@ fn search_order() {
     }
     want.push("/cached/libq.so.1".into());
     assert_eq!(&got[..want.len()], &want[..]);
-    if PREFIX == "/" {
-        let defaults: Vec<_> = got[want.len()..].iter().filter(|p| !p.contains("glibc-hwcaps")).cloned().collect();
-        let sys: Vec<_> = Native::SYSTEM_DIRS.iter().map(|d| format!("{d}/libq.so.1")).collect();
-        assert_eq!(defaults, sys);
-    }
+    let defaults: Vec<_> = got[want.len()..].iter().filter(|p| !p.contains("glibc-hwcaps")).cloned().collect();
+    let sys: Vec<_> = Native::SYSTEM_DIRS.iter().map(|d| format!("{d}/libq.so.1")).collect();
+    assert_eq!(defaults, sys, "prefix /: the default directories are the system's");
     let with_runpath = Scope { rpath: Some(b"/r1"), runpath: Some(b"/u1"), origin: None };
     let got = candidates("libq.so.1", &[with_runpath, prog], &ctx(false, None, None));
     assert_eq!(got.first().map(String::as_str), Some("/u1/libq.so.1"), "RUNPATH present: no RPATH at all");
@@ -243,11 +247,11 @@ fn search_secure_rules() {
     assert!(!got.iter().any(|p| p.contains("/env")), "secure: LD_LIBRARY_PATH is never read: {got:?}");
     assert!(!got.iter().any(|p| p.contains("/tmp/evil")), "secure: $ORIGIN in an untrusted directory is not used: {got:?}");
     assert_eq!(got.first().map(String::as_str), Some(format!("/abs/{}/libq.so.1", Native::LIB).as_str()));
-    if PREFIX == "/" {
+    {
         // Owner #4237: for prefix `/` the trusted directories are exactly the default ones.
-        assert!(Native::SYSTEM_DIRS.iter().all(|d| search::trusted::<Native>(d.as_bytes())), "every default directory is trusted");
+        assert!(Native::SYSTEM_DIRS.iter().all(|d| prefix("/").trusted::<Native>(d.as_bytes())), "every default directory is trusted");
         for t in ["/lib64", "/usr/lib64", "/usr/local/lib", "/lib/x86_64-linux-gnu/sub"] {
-            assert!(!search::trusted::<Native>(t.as_bytes()), "{t} is not a default directory, so not trusted");
+            assert!(!prefix("/").trusted::<Native>(t.as_bytes()), "{t} is not a default directory, so not trusted");
         }
         let t = Native::SYSTEM_DIRS[0];
         let trusted = Scope { rpath: None, runpath: Some(b"$ORIGIN/sub"), origin: Some(t.as_bytes()) };
@@ -265,23 +269,38 @@ fn search_pinned_sonames() {
     let f = cache_file(&[(FLAGS, "libc.so.6", "/host/libc.so.6", None)], &[]);
     let c = Cache::parse(&f).unwrap();
     let s = Scope { rpath: Some(b"/r"), runpath: None, origin: None };
-    let mut own = search::PathBuf::default();
-    assert!(search::own_lib(b"libc.so.6", &mut own));
-    let own = String::from_utf8(own.as_bytes().to_vec()).unwrap();
-    // The build-time layout (RELEASE-PACKAGING-DEB): `<NIJI_PREFIX>/<NIJI_LIBDIR>/NAME`, one `/`
-    // between the parts; the default build (`/`, `lib`) keeps `/lib/libc.so.6`.
-    let want = format!("{}/{}/libc.so.6", PREFIX.trim_end_matches('/'), search::LIBDIR.trim_matches('/'));
-    assert_eq!(own, want, "pinned path is <prefix>/<libdir>/name");
-    if option_env!("NIJI_PREFIX").is_none() && option_env!("NIJI_LIBDIR").is_none() {
-        assert_eq!(own, "/lib/libc.so.6", "the default build's pinned directory is /lib");
-    }
-    let mut dir = search::PathBuf::default();
-    assert!(search::own_lib(b"", &mut dir) && search::trusted::<Native>(dir.as_bytes()), "<prefix>/<libdir> is trusted");
-    if PREFIX != "/" {
-        // Another prefix: the default directory is <prefix>/<libdir> alone.
+    // The layout (RELEASE-PACKAGING-DEB): `<prefix>/<NIJI_LIBDIR>/NAME`, one `/` between the parts; the
+    // default (`/`, `lib`) keeps `/lib/libc.so.6`. Every prefix in one run: it is link-time data (D-27.121).
+    let mut own = String::new();
+    for (p, trimmed) in [("/usr/lib/niji//", "/usr/lib/niji"), ("/opt/n", "/opt/n"), ("/", "")] {
+        let px = prefix(p);
+        assert_eq!(px.is_root(), trimmed.is_empty(), "{p}");
+        let mut path = search::PathBuf::default();
+        assert!(px.own_lib(b"libc.so.6", &mut path));
+        own = String::from_utf8(path.as_bytes().to_vec()).unwrap();
+        assert_eq!(own, format!("{trimmed}/{}/libc.so.6", search::LIBDIR.trim_matches('/')), "pinned path is <prefix>/<libdir>/name");
+        let mut dir = search::PathBuf::default();
+        assert!(px.own_lib(b"", &mut dir) && px.trusted::<Native>(dir.as_bytes()), "{p}: <prefix>/<libdir> is trusted");
         let dir = String::from_utf8(dir.as_bytes().to_vec()).unwrap();
-        let got = candidates("libq.so.1", &[Scope::default()], &ctx(false, None, None));
-        assert_eq!(got, [format!("{dir}/libq.so.1")], "the default directory of a prefixed build is <prefix>/<libdir>");
+        let x = Ctx { prefix: px, ..ctx(false, None, None) };
+        let got = candidates("libq.so.1", &[Scope::default()], &x);
+        let mut listed = Vec::new();
+        search::dirs::<Native>(&[Scope::default()], &x, &mut |d| {
+            listed.push(String::from_utf8(d.to_vec()).unwrap());
+            true
+        });
+        if px.is_root() {
+            assert!(Native::SYSTEM_DIRS.iter().all(|d| px.trusted::<Native>(d.as_bytes())), "prefix /: every default directory is trusted");
+            assert_eq!(listed, Native::SYSTEM_DIRS.iter().map(|d| d.to_string()).collect::<Vec<_>>(), "prefix /: the listed default directories");
+        } else {
+            // Another prefix: the default (and listed, and trusted) directory is <prefix>/<libdir> alone.
+            assert_eq!(got, [format!("{dir}/libq.so.1")], "{p}: the default directory is <prefix>/<libdir>");
+            assert_eq!(listed, std::slice::from_ref(&dir), "{p}: the listed default directory");
+            assert!(Native::SYSTEM_DIRS.iter().all(|d| !px.trusted::<Native>(d.as_bytes()) || d.as_bytes() == dir.as_bytes()), "{p}: no system directory is trusted");
+        }
+    }
+    if option_env!("NIJI_LIBDIR").is_none() {
+        assert_eq!(own, "/lib/libc.so.6", "the default pinned directory is /lib");
     }
     assert_eq!(candidates("libc.so.6", &[s], &ctx(true, Some(b"/env"), Some(&c))), std::slice::from_ref(&own));
     assert_eq!(candidates("libc.so.6", &[s], &ctx(false, Some(b"/env"), Some(&c))), ["/env/libc.so.6".to_string(), own]);
@@ -583,7 +602,8 @@ fn ldso_program_without_slash() {
     assert_eq!(run(&["lib/prog", "a"], &[]), (Some(0), "ran:libdir\narg:lib/prog\narg:a\n".into(), String::new()), "lib/prog");
     // A private cache listing `libprogx.so.1` (the copy in `cache/`).
     let mut cache_path = search::PathBuf::default();
-    assert!(search::prefixed(search::CACHE_FILE, &mut cache_path));
+    // The products' interpreter links the prefix of the environment it was built in (`cargo xtask so`).
+    assert!(prefix(option_env!("NIJI_PREFIX").unwrap_or(search::DEFAULT_PREFIX)).join(search::CACHE_FILE, &mut cache_path));
     let system_cache = String::from_utf8(cache_path.as_bytes().to_vec()).unwrap();
     if !Path::new(&system_cache).exists() || !Command::new("unshare").args(["-r", "-m", "true"]).status().is_ok_and(|s| s.success()) {
         let _ = std::fs::remove_dir_all(&d);
@@ -644,12 +664,32 @@ fn platform_is_haswell_only_for_intel_from_v3() {
     assert_eq!(out.as_bytes(), b"/lib/x86_64");
 }
 
-/// (no spec clause: R14-3 (a)) The preload file the start opens is `<prefix>/etc/ld.so.preload`; the path made when the loader
-/// is built (`PRELOAD_PATH`, DYN-START-FAULTS-REST) is the run-time join `prefixed` makes, NUL included.
+/// (no spec clause: R14-3 (a), D-27.121) The preload file the start opens is `<prefix>/etc/ld.so.preload`: the path
+/// the prefix record holds whole is the join `Prefix::join` makes, NUL included. A record the build would not make
+/// (not absolute, a NUL, too long) is refused, and one altered after it was made reads as no prefix.
 #[test]
 fn preload_path_is_the_prefixed_join() {
-    let mut p = search::PathBuf::default();
-    assert!(search::prefixed(search::PRELOAD_FILE, &mut p));
-    assert_eq!(Some(search::PRELOAD_PATH), p.c_str(), "{:?}", String::from_utf8_lossy(search::PRELOAD_PATH));
-    assert_eq!(search::PRELOAD_PATH.iter().filter(|&&b| b == 0).count(), 1, "one NUL, at the end");
+    for p in ["/", "///", "/usr/lib/niji", "/usr/lib/niji/", &format!("/{}", "d".repeat(search::PREFIX_RECORD - 22))] {
+        let px = prefix(p);
+        let mut j = search::PathBuf::default();
+        assert!(px.join(search::PRELOAD_FILE, &mut j));
+        assert_eq!(Some(px.preload_path()), j.c_str(), "{p:?}: {:?}", String::from_utf8_lossy(px.preload_path()));
+        assert_eq!(px.preload_path().iter().filter(|&&b| b == 0).count(), 1, "{p:?}: one NUL, at the end");
+        assert_eq!(px.dir(), p.trim_end_matches('/').as_bytes(), "{p:?}");
+    }
+    for bad in ["", "usr/lib", "/a\0b", &format!("/{}", "d".repeat(search::PREFIX_RECORD - 21))] {
+        assert!(search::prefix_record(bad).is_none(), "{bad:?} has no record");
+    }
+    let good = search::prefix_record("/opt/n").unwrap();
+    let mut longer = good;
+    longer[0] = 7;
+    let mut no_nul = good;
+    no_nul[2 + 6 + 1 + search::PRELOAD_FILE.len()] = b'x';
+    let mut other_file = good;
+    other_file[2 + 6 + 1] = b'X';
+    let mut huge = good;
+    huge[1] = 1;
+    for (what, r) in [("length past the prefix", longer), ("no NUL", no_nul), ("another file", other_file), ("length past the record", huge)] {
+        assert!(Prefix::of_record(&r).is_none(), "{what}: refused");
+    }
 }

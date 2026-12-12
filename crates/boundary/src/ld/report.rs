@@ -6,7 +6,6 @@
 use niji::config::Tunables;
 use niji_ld::arch::{Arch, Native};
 use niji_ld::program::{self, number};
-use niji_ld::search;
 use super::io::{exit, write_all};
 
 /// Standard output, written a buffer at a time.
@@ -156,7 +155,7 @@ pub(super) fn diagnostics(hwcaps: &[&[u8]], page: u64, platform: &str, envp: usi
     o.put(b"path.rtld=");
     o.quoted(interp);
     let mut i = 0usize;
-    search::trusted_dirs::<Native>(&mut |d| {
+    super::prefix().trusted_dirs::<Native>(&mut |d| {
         o.indexed(b"path.system_dirs", i, b"=\"");
         o.put(d);
         o.put(b"/\"\n");

@@ -10,7 +10,7 @@
 //!
 //! * a per-tree root `/tmp/niji2-<8 hex of the tree path>` (short: the binaries' `PT_INTERP` field
 //!   has room for 27 bytes and a NUL) holding a loader compiled with that root as its installation
-//!   prefix (`so::build_native_ld`, in a cargo target directory no other step uses), `lib/` of
+//!   prefix (`so::build_native_ld`, the products' interpreter archive linked with that prefix's record), `lib/` of
 //!   links to `target/niji/*.so*` plus the toolchain's `libgcc_s.so.1` (the unwinder every Rust
 //!   `std` binary needs; a prefixed loader searches only `<prefix>/lib`), and a copy of this xtask
 //!   binary as the runner;

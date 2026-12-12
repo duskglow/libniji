@@ -2362,6 +2362,7 @@ impl Env {
             platform: PlatformRef::Of(&self.features, super::state::intel),
             hwcaps: super::state::program_hwcaps().unwrap_or_else(|| Native::hwcaps(&self.features)),
             cache: self.cache.as_ref().map(|(_, c)| c).into(),
+            prefix: super::prefix(),
         }
     }
 }

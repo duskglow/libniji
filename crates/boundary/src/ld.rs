@@ -83,6 +83,21 @@ mod readers;
 mod index;
 mod table;
 
+/// The loader's installation prefix (R14-3 (a), D-27.121): the record `cargo xtask so` links in. A
+/// record the build did not make ends the process (status 127): a loader without a known prefix
+/// must not search anywhere.
+fn prefix() -> niji_ld::search::Prefix<'static> {
+    niji_ld::search::Prefix::of_record(&LOADER_PREFIX).unwrap_or_else(|| io::refuse(b"ld.so: the installation prefix record is malformed\n"))
+}
+#[cfg(not(test))]
+use crate::arch::LOADER_PREFIX;
+/// A unit-test build links no record: the prefix `/`.
+#[cfg(test)]
+static LOADER_PREFIX: [u8; niji_ld::search::PREFIX_RECORD] = match niji_ld::search::prefix_record(niji_ld::search::DEFAULT_PREFIX) {
+    Some(r) => r,
+    None => panic!("the default prefix has a record"),
+};
+
 /// The panic handler of `ld.so` (a panic is a loader bug): a fixed message, status 127. It formats
 /// nothing, so it works whatever state the image is in.
 pub fn panicked(_info: &core::panic::PanicInfo<'_>) -> ! {

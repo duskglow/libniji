@@ -1,10 +1,10 @@
 //! GATE-VARIANT-BUILD-OVERLAP: the train's later variant builds, run ahead beside the main nextest run.
 //!
 //! The steps after the main run (`test-sets`, the native pass's setup, the interposed suite, `native-examples`) each
-//! build a variant the main run does not (other crate features, the prefixed interpreter). On a train whose change
+//! build a variant the main run does not (other crate features). On a train whose change
 //! touches the workspace crates they rebuild for minutes, one after another, while the main run's tail leaves most of
 //! its test threads idle. [`Prebuild::start`] runs the same builds (`cargo test --no-run` with each step's own
-//! arguments, the steps' `clippy`, native-examples' release example, the interpreter's cargo build) at nice 19
+//! arguments, the steps' `clippy`, native-examples' release example) at nice 19
 //! once nextest's build has ended (cargo's lock on the target directory is free). It changes only when the artefacts
 //! exist: every later step still runs its own command, so a variant that does not build fails its step, and one built
 //! ahead with other features is rebuilt by its step (cargo freshness). Output goes to `target/niji-prebuild.log`;
@@ -146,14 +146,6 @@ fn chain(root: &Path, cargo: &str, stop: &AtomicBool, kids: &Mutex<Vec<Child>>) 
         Some(k.len() - 1)
     };
     let (mut n, mut red) = (0, Vec::new());
-    // The prefixed interpreter builds in a target directory of its own: beside the chain, not in it.
-    let ld = crate::pass2::root_dir(root)
-        .and_then(|p| crate::so::native_ld_cargo(root, &p))
-        .ok()
-        .and_then(|mut c| {
-            c.args(["-j", &jobs()]);
-            spawn(c)
-        });
     for (what, c) in plan(root, cargo) {
         if stop.load(Ordering::SeqCst) {
             break;
@@ -165,12 +157,6 @@ fn chain(root: &Path, cargo: &str, stop: &AtomicBool, kids: &Mutex<Vec<Child>>) 
         n += 1;
         if !wait(kids, i, stop) {
             red.push(what);
-        }
-    }
-    if let Some(i) = ld {
-        n += 1;
-        if !wait(kids, i, stop) {
-            red.push("native ld".into());
         }
     }
     (n, red)

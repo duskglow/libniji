@@ -13,68 +13,137 @@ use crate::arch::Arch;
 use crate::cache::Cache;
 use niji_rt::cpu::Features;
 
-/// The compile-time installation prefix (R14-3 (a)): `NIJI_PREFIX` when the build sets it, else `/`
-/// (the sole-libc layout, where the cache is `/etc/ld.so.cache` and the system directories are the
-/// default ones).
-pub const PREFIX: &str = match option_env!("NIJI_PREFIX") {
-    Some(p) => p,
-    None => DEFAULT_PREFIX,
-};
-
-/// The prefix of a build that does not set `NIJI_PREFIX` ([`PREFIX`]); the product build's
-/// interpreter trace reads it too (`ldso_prefix` in xtask so).
+/// The prefix of a build that names none (`NIJI_PREFIX` unset when `cargo xtask so` links the
+/// interpreter): the sole-libc layout, where the cache is `/etc/ld.so.cache` and the system
+/// directories are the default ones.
 pub const DEFAULT_PREFIX: &str = "/";
 
-/// The preload file below the prefix ([`prefixed`]): `<prefix>/etc/ld.so.preload`.
+/// The preload file below the prefix ([`Prefix::join`]): `<prefix>/etc/ld.so.preload`.
 pub const PRELOAD_FILE: &[u8] = b"etc/ld.so.preload";
 
-/// [`PRELOAD_FILE`]'s path ([`prefixed`]'s join) with its NUL, made when the loader is built: every
-/// dynamic start opens it, and a [`PathBuf`] to build it would be 4 KiB of that start's deepest stack.
-pub const PRELOAD_PATH: &[u8] = &PRELOAD_PATH_C;
+/// The symbol of the interpreter's installation prefix record ([`prefix_record`]). The prefix is
+/// link-time data (D-27.121): `cargo xtask so` assembles the record and links it into the
+/// interpreter, so one compile of the loader's crates serves every prefix.
+pub const PREFIX_SYMBOL: &[u8] = b"__niji_ld_prefix";
 
-const PRELOAD_PATH_C: [u8; joined_len(PREFIX, PRELOAD_FILE)] = joined(PREFIX, PRELOAD_FILE);
-const _: () = assert!(PRELOAD_PATH_C.len() <= PATH_MAX, "the preload file's path is longer than PATH_MAX");
+/// The size of a prefix record ([`prefix_record`]).
+pub const PREFIX_RECORD: usize = 256;
 
-/// [`PREFIX`] without its trailing `/`s (as [`prefixed`] joins it).
-// Evaluated only when the loader is built (PRELOAD_PATH_C): an index out of range or an overflow is a build error.
+/// The record of the installation prefix `prefix` (R14-3 (a)): the length of `prefix` without its
+/// trailing `/`s (two bytes, little-endian), that trimmed prefix, `/`, [`PRELOAD_FILE`] and a NUL,
+/// zero-padded to [`PREFIX_RECORD`] bytes. The preload path is stored whole because every dynamic
+/// start opens it, and a [`PathBuf`] to build it would be 4 KiB of that start's deepest stack.
+/// `None` for a prefix that is not absolute, holds a NUL or does not fit.
+// Bounds checked before each index; evaluated by the build and the tests only.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
-const fn trimmed(prefix: &str) -> &[u8] {
-    let (mut b, mut n) = (prefix.as_bytes(), prefix.len());
-    while n > 0 && b[n - 1] == b'/' {
-        n -= 1;
-        b = b.split_at(n).0;
+pub const fn prefix_record(prefix: &str) -> Option<[u8; PREFIX_RECORD]> {
+    let p = prefix.as_bytes();
+    if p.is_empty() || p[0] != b'/' {
+        return None;
     }
-    b
-}
-
-/// The length of `<trimmed prefix>/<sub>` and its NUL.
-// Evaluated only when the loader is built (PRELOAD_PATH_C): an index out of range or an overflow is a build error.
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
-const fn joined_len(prefix: &str, sub: &[u8]) -> usize {
-    trimmed(prefix).len() + 1 + sub.len() + 1
-}
-
-/// `<trimmed prefix>/<sub>` and a NUL, in `N` ([`joined_len`]) bytes.
-// Evaluated only when the loader is built (PRELOAD_PATH_C): an index out of range or an overflow is a build error.
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
-const fn joined<const N: usize>(prefix: &str, sub: &[u8]) -> [u8; N] {
-    let mut out = [0u8; N];
-    let p = trimmed(prefix);
+    let mut n = p.len();
+    while n > 0 && p[n - 1] == b'/' {
+        n -= 1;
+    }
+    if n + RECORD_FIXED > PREFIX_RECORD {
+        return None;
+    }
+    let mut r = [0u8; PREFIX_RECORD];
+    let len = n.to_le_bytes();
+    (r[0], r[1]) = (len[0], len[1]);
     let mut i = 0;
-    while i < p.len() {
-        out[i] = p[i];
+    while i < n {
+        if p[i] == 0 {
+            return None;
+        }
+        r[2 + i] = p[i];
         i += 1;
     }
-    out[i] = b'/';
+    r[2 + n] = b'/';
     let mut j = 0;
-    while j < sub.len() {
-        out[i + 1 + j] = sub[j];
+    while j < PRELOAD_FILE.len() {
+        r[3 + n + j] = PRELOAD_FILE[j];
         j += 1;
     }
-    out
+    Some(r)
 }
 
-/// The cache below the prefix ([`prefixed`], R14-3 (a)): `<prefix>/etc/ld.so.cache`.
+/// A record's bytes besides the trimmed prefix: the length, `/`, [`PRELOAD_FILE`] and the NUL.
+const RECORD_FIXED: usize = 2 + 1 + PRELOAD_FILE.len() + 1;
+
+/// An installation prefix as the loader uses it (R14-3 (a)), read from a record ([`prefix_record`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Prefix<'a> {
+    /// The prefix without its trailing `/`s: empty for `/`.
+    dir: &'a [u8],
+    /// `<dir>/<PRELOAD_FILE>` and its NUL.
+    preload: &'a [u8],
+}
+
+impl<'a> Prefix<'a> {
+    /// The prefix `record` holds; `None` when the record is not one [`prefix_record`] makes.
+    pub fn of_record(record: &'a [u8; PREFIX_RECORD]) -> Option<Prefix<'a>> {
+        let [lo, hi, ref rest @ ..] = *record;
+        let n = usize::from(u16::from_le_bytes([lo, hi]));
+        let preload = rest.get(..n.checked_add(RECORD_FIXED - 2)?)?;
+        let (dir, tail) = preload.split_at_checked(n)?;
+        let (slash, file) = tail.split_first()?;
+        (*slash == b'/' && file.split_last().is_some_and(|(nul, f)| *nul == 0 && f == PRELOAD_FILE) && !dir.contains(&0)).then_some(Prefix { dir, preload })
+    }
+
+    /// Whether the prefix is `/`: the system's default directories are then the default and the
+    /// trusted ones, else `<prefix>/<libdir>` only.
+    pub fn is_root(&self) -> bool {
+        self.dir.is_empty()
+    }
+
+    /// The prefix without its trailing `/`s: empty for `/`.
+    pub fn dir(&self) -> &'a [u8] {
+        self.dir
+    }
+
+    /// `<prefix>/etc/ld.so.preload` ([`PRELOAD_FILE`]) and its NUL.
+    pub fn preload_path(&self) -> &'a [u8] {
+        self.preload
+    }
+
+    /// `<prefix>/<sub>` into `out` (no doubled `/` when the prefix is `/`).
+    pub fn join(&self, sub: &[u8], out: &mut PathBuf) -> bool {
+        out.clear();
+        out.push(self.dir) && out.push(b"/") && out.push(sub)
+    }
+
+    /// `<prefix>/<libdir>` ([`LIBDIR`]) into `out`, then `/<name>` when `name` is not empty: the
+    /// directory of libniji's own libraries, or one of them.
+    pub fn own_lib(&self, name: &[u8], out: &mut PathBuf) -> bool {
+        self.join(LIBDIR.trim_matches('/').as_bytes(), out) && (name.is_empty() || (out.push(b"/") && out.push(name)))
+    }
+
+    /// Whether `dir` is a trusted directory (threat model rule 5): `<prefix>/<libdir>` and, when the
+    /// prefix is `/`, exactly the default directories [`Arch::SYSTEM_DIRS`] (owner #4237). A
+    /// trailing `/` is ignored.
+    pub fn trusted<A: Arch>(&self, dir: &[u8]) -> bool {
+        let dir = match dir {
+            [rest @ .., b'/'] if !rest.is_empty() => rest,
+            d => d,
+        };
+        let mut own = PathBuf::default();
+        (self.own_lib(b"", &mut own) && own.as_bytes() == dir) || (self.is_root() && A::SYSTEM_DIRS.iter().any(|t| t.as_bytes() == dir))
+    }
+
+    /// Each trusted directory (threat model rule 5, the same set as [`Prefix::trusted`]), in the
+    /// default search's order: the system's default directories when the prefix is `/`, else
+    /// `<prefix>/<libdir>`. `each` returns true to stop; returns whether it did.
+    pub fn trusted_dirs<A: Arch>(&self, each: &mut dyn FnMut(&[u8]) -> bool) -> bool {
+        if self.is_root() {
+            return A::SYSTEM_DIRS.iter().any(|d| each(d.as_bytes()));
+        }
+        let mut own = PathBuf::default();
+        self.own_lib(b"", &mut own) && each(own.as_bytes())
+    }
+}
+
+/// The cache below the prefix ([`Prefix::join`], R14-3 (a)): `<prefix>/etc/ld.so.cache`.
 pub const CACHE_FILE: &[u8] = b"etc/ld.so.cache";
 
 /// Every configuration file the interpreter reads below its prefix. The product build's interpreter
@@ -141,18 +210,6 @@ impl PathBuf {
     }
 }
 
-/// `<prefix>/<sub>` into `out` (no doubled `/` when the prefix is `/`).
-pub fn prefixed(sub: &[u8], out: &mut PathBuf) -> bool {
-    out.clear();
-    out.push(PREFIX.trim_end_matches('/').as_bytes()) && out.push(b"/") && out.push(sub)
-}
-
-/// `<prefix>/<libdir>` ([`LIBDIR`]) into `out`, then `/<name>` when `name` is not empty: the
-/// directory of libniji's own libraries, or one of them.
-pub fn own_lib(name: &[u8], out: &mut PathBuf) -> bool {
-    prefixed(LIBDIR.trim_matches('/').as_bytes(), out) && (name.is_empty() || (out.push(b"/") && out.push(name)))
-}
-
 /// One object of the requester chain: its `DT_RPATH`, its `DT_RUNPATH` and its `$ORIGIN` (the
 /// directory of its resolved path; `None` when unknown).
 #[derive(Clone, Copy, Debug, Default)]
@@ -181,6 +238,9 @@ pub struct Ctx<'a> {
     pub hwcaps: &'a [&'a [u8]],
     /// The cache: none, one already read, or one read when a search first reaches it.
     pub cache: CacheRef<'a>,
+    /// The installation prefix (R14-3 (a)): the pinned names' directory, the default and the
+    /// trusted directories.
+    pub prefix: Prefix<'a>,
 }
 
 /// The cache a search consults ([`Ctx::cache`]). [`CacheRef::Lazy`] lets a caller that may never
@@ -277,29 +337,6 @@ pub fn pinned(name: &[u8]) -> bool {
     PINNED.iter().any(|p| p.as_bytes() == name)
 }
 
-/// Whether `dir` is a trusted directory (threat model rule 5): `<prefix>/<libdir>` and, when the prefix
-/// is `/`, exactly the default directories [`Arch::SYSTEM_DIRS`] (owner #4237). A trailing `/` is
-/// ignored.
-pub fn trusted<A: Arch>(dir: &[u8]) -> bool {
-    let dir = match dir {
-        [rest @ .., b'/'] if !rest.is_empty() => rest,
-        d => d,
-    };
-    let mut own = PathBuf::default();
-    (own_lib(b"", &mut own) && own.as_bytes() == dir) || (PREFIX == "/" && A::SYSTEM_DIRS.iter().any(|t| t.as_bytes() == dir))
-}
-
-/// Each trusted directory (threat model rule 5, the same set as [`trusted`]), in the default
-/// search's order: the system's default directories when the prefix is `/`, else
-/// `<prefix>/<libdir>`. `each` returns true to stop; returns whether it did.
-pub fn trusted_dirs<A: Arch>(each: &mut dyn FnMut(&[u8]) -> bool) -> bool {
-    if PREFIX == "/" {
-        return A::SYSTEM_DIRS.iter().any(|d| each(d.as_bytes()));
-    }
-    let mut own = PathBuf::default();
-    own_lib(b"", &mut own) && each(own.as_bytes())
-}
-
 /// The tokens and the value each expands to, in the order they are matched.
 fn token(rest: &[u8]) -> Option<(&'static [u8], &[u8])> {
     for name in [&b"ORIGIN"[..], b"PLATFORM", b"LIB"] {
@@ -329,7 +366,7 @@ pub fn expand<A: Arch>(elem: &[u8], origin: Option<&[u8]>, ctx: &Ctx<'_>, out: &
         let Some((name, after)) = token(rest.get(at.saturating_add(1)..).unwrap_or(&[])) else { return false };
         let value: &[u8] = match name {
             b"ORIGIN" => match (origin, ctx.secure) {
-                (Some(o), true) if trusted::<A>(o) => o,
+                (Some(o), true) if ctx.prefix.trusted::<A>(o) => o,
                 (_, true) => return false,
                 (Some(o), false) => o,
                 (None, false) => match ctx.origin_path {
@@ -412,14 +449,7 @@ pub fn dirs<A: Arch>(chain: &[Scope<'_>], ctx: &Ctx<'_>, each: &mut dyn FnMut(&[
     if me.runpath.is_some_and(|r| !list(r, b":", me.origin, each)) {
         return;
     }
-    if PREFIX == "/" {
-        let _ = A::SYSTEM_DIRS.iter().all(|d| each(d.as_bytes()));
-        return;
-    }
-    let mut lib = PathBuf::default();
-    if prefixed(b"lib", &mut lib) {
-        let _ = each(lib.as_bytes());
-    }
+    let _ = ctx.prefix.trusted_dirs::<A>(&mut |d| !each(d));
 }
 
 /// Search for the object `name` needed by `chain[0]` (`chain[1..]`: the objects that loaded it, up
@@ -444,7 +474,7 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
             return true;
         }
         let mut path = PathBuf::default();
-        return own_lib(name, &mut path) && try_open(&mut path);
+        return ctx.prefix.own_lib(name, &mut path) && try_open(&mut path);
     }
     if me.runpath.is_none() {
         for s in chain.iter().filter(|s| s.runpath.is_none()) {
@@ -468,9 +498,9 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
     }
     // The default directories: the system's when the prefix is `/` (they include `/lib`), else
     // `<prefix>/<libdir>` only (R14-3 (a)).
-    if PREFIX == "/" {
+    if ctx.prefix.is_root() {
         return A::SYSTEM_DIRS.iter().any(|d| in_dir(d.as_bytes(), name, ctx, &mut path, try_open));
     }
     let mut dir = PathBuf::default();
-    own_lib(b"", &mut dir) && in_dir(dir.as_bytes(), name, ctx, &mut path, try_open)
+    ctx.prefix.own_lib(b"", &mut dir) && in_dir(dir.as_bytes(), name, ctx, &mut path, try_open)
 }

@@ -9,7 +9,7 @@ use niji_kernel::auxv::Auxv;
 use niji_kernel::uapi::{AT_ENTRY, AT_EXECFN, AT_RANDOM, AT_SYSINFO_EHDR};
 use niji_ld::arch::{Arch, Native};
 use niji_ld::program::{self, Action};
-use niji_ld::search::{self, CacheRef, Ctx, PlatformRef};
+use niji_ld::search::{CacheRef, Ctx, PlatformRef};
 use niji_ld::{boot, map, start};
 use niji_ld::tls as ltls;
 use niji_legacy::search_c::CWords;
@@ -534,12 +534,13 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
         // in the mapped program.
         let dyn_words = unsafe { conv::words_at(dynamic, usize::try_from(img.dynamic.1).unwrap_or(0) / 8) };
         // The preload file: one open per start when it is absent (the reference's one `access`).
-        // Its path is made when the loader is built: no path buffer in this frame, which `link` sits under.
-        let file = open_whole(search::PRELOAD_PATH).map_or(&[][..], |(f, fd)| {
+        // Its path is in the prefix record: no path buffer in this frame, which `link` sits under.
+        let preload_path = super::prefix().preload_path();
+        let file = open_whole(preload_path).map_or(&[][..], |(f, fd)| {
             let _ = crate::ffi_sys::niji_sys_close(fd);
             f
         });
-        let file_path = search::PRELOAD_PATH.split_last().map_or(&[][..], |(_, p)| p);
+        let file_path = preload_path.split_last().map_or(&[][..], |(_, p)| p);
         let preloads = Preloads { env: env.preload.unwrap_or(&[]), file, file_path };
         if start::needs_objects(dyn_words) || preloads.names().next().is_some() {
             // The program's name in messages: its path (`ld.so PROGRAM`), else argv[0].
@@ -609,6 +610,7 @@ impl List<'_> {
             platform: self.platform,
             hwcaps: self.hwcaps,
             cache,
+            prefix: super::prefix(),
         }
     }
 }

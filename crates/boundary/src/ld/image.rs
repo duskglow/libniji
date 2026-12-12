@@ -1188,7 +1188,7 @@ pub(super) fn read_cache() -> Option<(&'static [u8], Cache<'static>)> {
         return None;
     }
     let mut path = PathBuf::default();
-    let (f, fd) = if search::prefixed(search::CACHE_FILE, &mut path) { path.c_str().and_then(open_whole) } else { None }?;
+    let (f, fd) = if super::prefix().join(search::CACHE_FILE, &mut path) { path.c_str().and_then(open_whole) } else { None }?;
     let _ = crate::ffi_sys::niji_sys_close(fd);
     let parsed = Cache::parse(f);
     if parsed.is_none() {

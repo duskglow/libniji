@@ -1,0 +1,11 @@
+id = "D-27.121"
+section = "s26-29"
+spec = "§27"
+ann = "—"
+status = "active"
+amends = ["D-27.100"]
+story = "LD-NATIVE-FROM-PIE"
+date = "2026-12-12"
+body = '''
+**The interpreter's installation prefix is a link input, not a compile input (LD-NATIVE-FROM-PIE).** `NIJI_PREFIX` was read by `niji-ld` with `option_env!`, so every interpreter with another prefix compiled the loader's whole crate closure again: the native pass's (`target/product/ld-native`, about 1500-1800 CPU-s per change under the base crates) and `ldso-trace --prefix` (`target/product/ld-prefix`). Now `cargo xtask so` assembles a record of the prefix (`niji_ld::search::prefix_record`: the trimmed prefix's length, then `<prefix>/etc/ld.so.preload` and a NUL, zero-padded to 256 bytes; the preload path is stored whole so the start builds no path) into an object defining `__niji_ld_prefix` and links it into `ld.so` (local, `.rodata`), as D-27.100 does for the build tag. The loader declares it in `crates/boundary/src/arch/mod.rs`; `ld::prefix()` reads it (`Prefix::of_record`, which refuses a record the build would not make: the process ends with status 127) and hands it to the search in `Ctx::prefix` and to `Prefix::{join, own_lib, trusted, trusted_dirs}`. The native pass's and `ldso-trace`'s interpreters link the products' own `ld-pie` archive with their prefix's record; `build_native_ld` and `run_ld` check that the linked interpreter carries its prefix's record (`check_interp_prefix`). A prefix must be absolute, hold no NUL and be at most 235 bytes after trimming (the build refuses others); a prefix of only `/`s is `/`. `NIJI_LIBDIR` stays a compile input (no second build sets another). The search's directory listing (`search::dirs`, `RTLD_DI_SERINFO`) now lists `<prefix>/<libdir>` for a prefixed build, the directory the search itself uses (it listed `<prefix>/lib`). The search tests now cover `/` and other prefixes in one run.
+'''

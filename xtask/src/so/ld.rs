@@ -66,7 +66,7 @@ pub(super) fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) ->
     let release = root.join("target/niji");
     run_timed("cargo-ld", &mut LD_BUILD.command(root, &product, profile, None))?;
     check_tag_covers(root, &LD_BUILD, &product, profile)?;
-    let ld = LdLink::prepare(root, cc, &product, &LD_BUILD.raw_archive(&product, profile), &build_tag(root))?;
+    let ld = LdLink::prepare(root, cc, &product, &LD_BUILD.raw_archive(&product, profile), &build_tag(root), &ldso_prefix())?;
     let (entry, archive) = (ld.entry.clone(), ld.archive.clone());
     let link = |entry: &Path, archive: &Path, out: &Path| ld.link(cc, entry, archive, out);
     let out = release.join(name);
@@ -88,6 +88,7 @@ pub(super) fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) ->
         link(&entry, &archive, &staged)?;
     }
     check_interp(&staged)?;
+    check_interp_prefix(&staged, &ldso_prefix())?;
     check_interp_prerelocation(&staged)?;
     let span = check_interp_span(&staged)?;
     check_interp_ro_phase(&staged)?;
@@ -109,10 +110,12 @@ pub(super) struct LdLink {
     pub(super) names: std::path::PathBuf,
     /// The build tag the interpreter compares the C library's with ([`tag_object`]).
     pub(super) tag: std::path::PathBuf,
+    /// The installation prefix's record ([`prefix_object`]).
+    pub(super) prefix: std::path::PathBuf,
 }
 
 impl LdLink {
-    pub(super) fn prepare(root: &Path, cc: &str, dir: &Path, raw: &Path, tag: &str) -> Result<LdLink, String> {
+    pub(super) fn prepare(root: &Path, cc: &str, dir: &Path, raw: &Path, tag: &str, prefix: &str) -> Result<LdLink, String> {
         use niji_ld::arch::Arch as _;
         check_ld_units(raw)?;
         // LAYOUT-LDSO-WINDOW: the large zero-filled tables after the small state words (a copy: cargo owns `raw`).
@@ -130,7 +133,8 @@ impl LdLink {
         let names = dir.join("ld-names.o");
         run(Command::new(cc).arg("-c").arg(root.join("csys/src/machine/ld_names.S")).arg("-o").arg(&names))?;
         let tag = tag_object(cc, dir, "ld-tag", ".rodata", tag)?;
-        Ok(LdLink { entry, archive, map, span, phase, names, tag })
+        let prefix = prefix_object(cc, dir, prefix)?;
+        Ok(LdLink { entry, archive, map, span, phase, names, tag, prefix })
     }
 
     /// Link the interpreter `out` from `entry` (first) and `archive`.
@@ -149,6 +153,7 @@ impl LdLink {
             // After the archive: its text comes last, so no function of the interpreter moves.
             .arg(&self.names)
             .arg(&self.tag)
+            .arg(&self.prefix)
             .arg("-lgcc")
             .arg("-o")
             .arg(out))
@@ -338,9 +343,8 @@ pub(super) fn ldso_layout(
     Ok((work.join(MEMBER), grouped))
 }
 
-/// LDSO-TRACE-PREFIX: `cargo xtask ldso-trace --prefix <dir>`: the interpreter of the built products' profile,
-/// compiled again with the installation prefix `<dir>` (the coexist package flavour's build, tools/deb/build.sh)
-/// in a cargo target directory of its own (`target/product/ld-prefix`), linked ungrouped and traced as
+/// LDSO-TRACE-PREFIX: `cargo xtask ldso-trace --prefix <dir>`: the interpreter of the built products, linked
+/// ungrouped with the installation prefix `<dir>` (the coexist package flavour's, tools/deb/build.sh) and traced as
 /// `cargo xtask so` traces its own ([`ldso_trace`]). The trace must read no host file (a configuration file
 /// below `<dir>` that the trace does not redirect fails it) and must run the same functions in the same order
 /// as the products' own trace: the hot list is the same function of the tree in both flavours.
@@ -355,15 +359,14 @@ pub fn run_ldso_trace(root: &Path, args: &[String]) -> Result<(), String> {
     products_of_this_tree(&root.join("target/niji/libc.so.6"), &tag)?;
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let product = root.join("target/product");
-    let build = ProductBuild { subdir: "ld-prefix", ..LD_BUILD };
-    run(build.command(root, &product, profile, None).env("NIJI_PREFIX", prefix))?;
-    let work = build.target_dir(&product).join("work");
+    run(&mut LD_BUILD.command(root, &product, profile, None))?;
+    let work = product.join("ld-prefix-link");
     let _ = fs::remove_dir_all(&work);
     let (tdir, lists) = (work.join("trace"), work.join("lists"));
     for d in [&tdir, &lists] {
         fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
     }
-    let ld = LdLink::prepare(root, &cc, &work, &build.raw_archive(&product, profile), &tag)?;
+    let ld = LdLink::prepare(root, &cc, &work, &LD_BUILD.raw_archive(&product, profile), &tag, prefix)?;
     ld.link(&cc, &ld.entry, &ld.archive, &tdir.join(niji_ld::arch::Native::INTERP))?;
     ldso_trace(root, &cc, &root.join("target/niji"), &tdir, &lists, prefix)?;
     let own = trace_lists_dir(&product, profile);
@@ -379,12 +382,10 @@ pub fn run_ldso_trace(root: &Path, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// LDSO-TRACE-PREFIX: why the `m` trace `got` of the interpreter compiled with `prefix` is not the products' own
+/// LDSO-TRACE-PREFIX: why the `m` trace `got` of the interpreter linked with `prefix` is not the products' own
 /// `want`, or `None` when both run the same functions in the same order. Names are compared without ThinLTO's
-/// `.llvm.<n>` suffix: `<n>` is a hash of the contents of the module the promoted function came from, and the prefix
-/// is compiled into niji_ld, so a niji_ld function that ThinLTO promotes carries another suffix in each flavour
-/// (`Object::lookup_in`, D-27.91). The hot list drops that suffix too ([`crate::hottext::key`]); every other byte of
-/// a name must match, and a difference is reported with the names as traced.
+/// `.llvm.<n>` suffix, as the hot list keys them ([`crate::hottext::key`]); every other byte of a name must match,
+/// and a difference is reported with the names as traced.
 pub(super) fn trace_difference(m: &str, prefix: &str, want: &str, got: &str) -> Option<String> {
     let (w, g): (Vec<String>, Vec<String>) = (want.lines().map(crate::hottext::strip_llvm).collect(), got.lines().map(crate::hottext::strip_llvm).collect());
     if g == w {
@@ -464,19 +465,10 @@ pub(super) fn check_products_tag(release: &Path, tag: &str) -> Result<(), String
     Ok(())
 }
 
-/// GATE-VARIANT-BUILD-OVERLAP: the cargo build of [`build_native_ld`] alone, in its own target directory: the train
-/// starts it beside the main nextest run, and the native pass's setup then finds it fresh.
-pub fn native_ld_cargo(root: &Path, prefix: &str) -> Result<Command, String> {
-    let profile = built_profile(root).ok_or("the products are missing or half-built: run `cargo xtask so` first")?;
-    let mut c = ProductBuild { subdir: "ld-native", ..LD_BUILD }.command(root, &root.join("target/product"), profile, None);
-    c.env("NIJI_PREFIX", prefix);
-    Ok(c)
-}
-
-/// PASS2-NATIVE-RUNNER: the interpreter of the built products' profile compiled with the installation prefix
-/// `prefix` (so it pins libraries to `<prefix>/lib` and searches nowhere else), linked ungrouped to `out`. Its
-/// cargo target directory (`target/product/ld-native`) and work directory are its own: no other step or test
-/// builds there (`run_ldso_trace` and the tests that call it use `ld-prefix`, finding #6821).
+/// PASS2-NATIVE-RUNNER: the interpreter of the built products linked ungrouped to `out` with the installation
+/// prefix `prefix` (so it pins libraries to `<prefix>/lib` and searches nowhere else, D-27.121): the products' own
+/// interpreter archive (`target/product/ld-pie`; cargo finds it fresh after `cargo xtask so`) and the prefix's
+/// record. Its work directory is its own (`run_ldso_trace` links in `ld-prefix-link`).
 pub fn build_native_ld(root: &Path, prefix: &str, out: &Path) -> Result<(), String> {
     let profile = built_profile(root).ok_or("the products are missing or half-built: run `cargo xtask so` first")?;
     // ICONV-CJK-STARTUP-2 (#7456): an interpreter built now carries this tree's tag and refuses a C library left by
@@ -485,18 +477,54 @@ pub fn build_native_ld(root: &Path, prefix: &str, out: &Path) -> Result<(), Stri
     products_of_this_tree(&root.join("target/niji/libc.so.6"), &tag)?;
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let product = root.join("target/product");
-    let build = ProductBuild { subdir: "ld-native", ..LD_BUILD };
-    run(&mut native_ld_cargo(root, prefix)?)?;
-    let work = build.target_dir(&product).join("work");
+    run(&mut LD_BUILD.command(root, &product, profile, None))?;
+    let work = product.join("ld-native-link");
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
-    let ld = LdLink::prepare(root, &cc, &work, &build.raw_archive(&product, profile), &tag)?;
-    ld.link(&cc, &ld.entry, &ld.archive, out)
+    let ld = LdLink::prepare(root, &cc, &work, &LD_BUILD.raw_archive(&product, profile), &tag, prefix)?;
+    ld.link(&cc, &ld.entry, &ld.archive, out)?;
+    check_interp_prefix(out, prefix)
 }
 
-/// LDSO-TRACE-PREFIX: the installation prefix the interpreter of this build is compiled with: `NIJI_PREFIX` of
-/// the environment the product build hands to cargo (`crates/ld/src/search.rs` reads it with `option_env!`), or
-/// the loader's own default when it is unset.
+/// D-27.121: the installation prefix `prefix`'s record ([`niji_ld::search::prefix_record`]) as the object
+/// `dir/ld-prefix.o`, defining [`PREFIX_SYMBOL`](niji_ld::search::PREFIX_SYMBOL) in `.rodata`. The interpreter
+/// links it (local, as its build tag), so the prefix is link-time data: one compile of the loader's crates serves
+/// the products' interpreter, the native pass's and `ldso-trace`'s.
+pub(crate) fn prefix_object(cc: &str, dir: &Path, prefix: &str) -> Result<std::path::PathBuf, String> {
+    let record = prefix_record(prefix)?;
+    let name = String::from_utf8_lossy(niji_ld::search::PREFIX_SYMBOL);
+    let bytes: Vec<String> = record.iter().map(u8::to_string).collect();
+    let src = format!(
+        "\t.section .rodata,\"a\",@progbits\n\t.globl {name}\n\t.type {name},@object\n\t.size {name},{}\n{name}:\n\t.byte {}\n\t.section .note.GNU-stack,\"\",@progbits\n",
+        record.len(),
+        bytes.join(",")
+    );
+    let (s, o) = (dir.join("ld-prefix.s"), dir.join("ld-prefix.o"));
+    fs::write(&s, src).map_err(|e| format!("{}: {e}", s.display()))?;
+    run(Command::new(cc).arg("-c").arg(&s).arg("-o").arg(&o))?;
+    Ok(o)
+}
+
+/// D-27.121: `prefix`'s record, or why the interpreter cannot be linked with it.
+pub(super) fn prefix_record(prefix: &str) -> Result<[u8; niji_ld::search::PREFIX_RECORD], String> {
+    niji_ld::search::prefix_record(prefix).ok_or_else(|| {
+        format!("so: the installation prefix {prefix:?} must be absolute, hold no NUL and fit the interpreter's {}-byte record", niji_ld::search::PREFIX_RECORD)
+    })
+}
+
+/// D-27.121: `Ok` when the interpreter at `path` carries `prefix`'s record: a link that took another prefix
+/// object, or none, fails here rather than at the first program it starts.
+pub(super) fn check_interp_prefix(path: &Path, prefix: &str) -> Result<(), String> {
+    let record = prefix_record(prefix)?;
+    let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if bytes.windows(record.len()).any(|w| w == record) {
+        return Ok(());
+    }
+    Err(format!("so: {} does not carry the record of its installation prefix {prefix} (D-27.121): the link took another prefix object, or none", path.display()))
+}
+
+/// LDSO-TRACE-PREFIX: the installation prefix the interpreter of this build is linked with ([`prefix_object`]):
+/// `NIJI_PREFIX` of `cargo xtask so`'s environment, or the loader's own default when it is unset.
 pub(super) fn ldso_prefix() -> String {
     std::env::var_os("NIJI_PREFIX").map_or_else(|| niji_ld::search::DEFAULT_PREFIX.to_string(), |p| p.to_string_lossy().into_owned())
 }

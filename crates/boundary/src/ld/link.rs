@@ -546,7 +546,7 @@ const DT_DEBUG: u64 = 21;
 #[inline(never)]
 fn trusted_search(name: &[u8], try_open: &mut dyn FnMut(&mut PathBuf) -> bool) {
     let mut cand = PathBuf::default();
-    search::trusted_dirs::<Native>(&mut |dir| {
+    super::prefix().trusted_dirs::<Native>(&mut |dir| {
         cand.clear();
         cand.push(dir) && cand.push(b"/") && cand.push(name) && try_open(&mut cand)
     });
