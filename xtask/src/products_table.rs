@@ -306,7 +306,9 @@ pub fn static_check(root: &Path) -> Result<(), String> {
 }
 
 /// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
-pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[("products-table", static_check)];
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("products-table", static_check),
+];
 
 #[cfg(test)]
 mod tests {
