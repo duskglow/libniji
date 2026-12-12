@@ -124,7 +124,14 @@ Fifth session (LANGINFO-TYPED-KEY-4, branch `task/langinfo-typed-key-4`): no cod
 symbols from a corrupted incremental cache; cleared by the coordinator), not this branch. On this head, synced to
 shiki role sh3: `cargo xtask static` rc 0, `cargo xtask clippy` rc 0 (foreground, logs in shiki
 ~/work/LANGINFO-TYPED-KEY-4/). The four jobs of the last leg ended rc 0 and ran on 0b495a6bb, the same code tree
-as this head (the commits after it touch only handoff/). New job on the final head: `langinfo-typed-key-4-precheck`.
+as this head (the commits after it touch only handoff/). Precheck in role sh3 still judged them stale: they ran
+in role sh4, and sh3 judges by its own sync's file times (49 files another story's tree had left different). So the
+gate and plants were rerun on 3f2670b9c in sh3 (sync base origin/next; `.changed` is the whole chain against
+merge base 6aa4a10f6): `langinfo-typed-key-4-gate` rc 0 (`affected: ok`), `langinfo-typed-key-4-plants`
+(handoff/LANGINFO-TYPED-KEY-3-plants.txt) 5/5 caught. Counts stay `langinfo-typed-key-3-counts` (0b495a6bb, same
+code). Superseded: `langinfo-typed-key-4-precheck` (red only for the stale-job judgement above).
+origin/next is 114 commits past the merge base, with code in files this chain changes (crates/boundary/src/locale.rs,
+bench/waste/memo-sites.tsv); the train's merge with next decides those.
 
 ## Next step
 
