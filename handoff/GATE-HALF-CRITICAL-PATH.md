@@ -95,6 +95,43 @@ native pass repeats (188 s CI). GATE-HALF-BUILD-REUSE owns products/test-build r
 Not proposed (no evidence yet): more nextest threads per CPU. Pass 1 already keeps 21 of 24 threads busy, and the pin,
 not the thread count, is the limit.
 
+## 4b. Coordinator follow-ups (note of 17:22Z; P1 is now SLOTS-PIN-SPREAD)
+
+**(a) What a bigger CI pin buys, and why it gets 12.** The CI gate is an L job, 2 × tps = 2 × 6 = 12 threads. mei has
+48 threads, but `~/slots/allowed` (the owner's thermal cpuset) leaves 32 = 16 physical cores; cpu c and c+24 are
+siblings. slots-pin best-fit often packs the 12 threads onto HT pairs. A natural experiment over 149 green CI gates
+since 12-08 (`bin/pinwall.py`: CLAIMS pin, joined to the ops.db wall):
+
+| physical cores in the 12-thread pin | n | wall median (min) | cpu/wall |
+|---|---|---|---|
+| 6 | 7 | 30.3 | 9.5 |
+| 8 (e.g. 0-7,24-27) | 49 | 27.1 | 8.7 |
+| 10 | 72 | 25.0 | 8.6 |
+| 11 | 17 | 19.7 | 8.4 |
+
+The commits differ, so this is confounded, but the trend is monotonic. **P5a (new, XS, ops): place the CI L job on 12
+distinct physical cores**: about 27 → ~21 min, estimated from the 10- and 11-core rows. P5 (24 threads = 12 cores × 2)
+comes next. Pass 1 keeps 21 of 24 threads busy, so it scales with cores until the 516 s single test bounds it. Going
+past 32 threads on mei needs the owner's thermal ruling on `allowed` (RULING NEEDED; gain: CI below ~15 min with
+P6/P7).
+
+**(b) Serial steps that can run side by side once there are cores.** These depend only on products: doc tests 43, native
+pass 202, test-sets 45, interposed 42, conformance 32, native-examples 6, rust-dylib 72, symgap 2. That is 443 s, all
+able to run beside pass 1. clippy (55) does not need products and can run beside products. The validation self-tests
+(12) need nothing. The test build (147) needs the sources only. It can overlap products if cargo's `target/` lock is not
+shared with products' cargo builds; that is unverified, and GATE-HALF-BUILD-REUSE should confirm it. On 12 threads the
+gate is CPU-bound (15 719 cpu-s), so overlap only pays with P5a/P5. At 24 threads the model's critical path is
+prechecks 14 + products ~200 + test build ~90 + pass 1 ~560 ≈ 870 s (estimated).
+
+**(c) The long tail of pass 1.** Its CPU floor on 24 threads is 17 344 / 24 = 723 s; it took 824 s. The run ends on
+long tests that started late: the last finisher (#7938) is `init_prefixed_interpreter_trace…` at 281 s, #7924 is
+locale charmaps at 256 s, and #7935 is iconv charmaps at 145 s. nextest starts tests in binary order, so the long
+tests of products::image, products::text and locale::reference start last. **P8 (new, S): start the SLOW tests first**
+(a nextest per-test priority, if the installed version has it; else split them into a binary that sorts first). It saves
+up to ~100 s of pass 1 on CI (estimated), and the same tests run. The binaries that bound the tail are xtask (2775 test-s;
+the 516 + 322 s header tests), locale::reference (2349 test-s in 30 tests, 4 of them over 220 s) and products::runtime
+(the 4 iconv shards at 192-199 s, already split).
+
 ## 5. Sources
 
 Logs (copied to `~/w/.scratch/GATE-HALF-CRITICAL-PATH/logs/`): mei `~/logs/ci-gate-458f0910e-1797093389{,.affected}.log`,
@@ -111,4 +148,4 @@ Scripts (scratch `bin/`): nx.py (nextest per-test and per-binary sums), timeline
 birth/mtime), steps.sh, percpu.sh, cisteps.sh, hostload.py. Outputs: ci-nextest{1,2}.txt, *.timeline.txt,
 hostload.txt, percpu-*.txt, ci-history.txt.
 
-Next step: the coordinator turns P1-P7 into change stories (P1 first: P3 and P5 depend on it).
+Also `bin/pinwall.py` (CLAIMS START lines of ci-gate jobs on mei, joined to ops.db `jobs` wall). Next step: the coordinator turns P2-P8 and P5a into change stories (P1 is SLOTS-PIN-SPREAD; P3 and P5 depend on it; P5a is the cheapest CI gain).
