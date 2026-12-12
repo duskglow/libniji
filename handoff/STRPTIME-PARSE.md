@@ -100,11 +100,16 @@ strz windows 78, strnlen 34 for two windows of a 10-byte text, strlen of the for
   `days_from_civil64` -> `civil_days64`, the general path.
 - Plants: handoff/STRPTIME-PARSE-2-plants.txt holds the 7 earlier plants and `month-start-entry` (entry 8,
   243 -> 244), which dates_and_computed_fields catches.
-- Counts (release, cbench_time, shiki): strptime_iso **971.8** (glibc 475.3, 2.04x), strptime_tail200 965.8.
-  Every other row is within 0.2 of the previous leg. origin/next fee350c61 (strptime-parse-2-nextbase): strptime_iso 1264.2, so -292.4 (-23.1%), 2.66x -> 2.04x; the
+- Counts (release, cbench_time, shiki, strptime-parse-2-counts3): strptime_iso **971.9** (glibc 475.4, 2.04x),
+  strptime_tail200 966.0.
+  Every other row is within 0.2 of the previous leg. origin/next fee350c61 (strptime-parse-2-nextbase): strptime_iso 1264.2, so -292.3 (-23.1%), 2.66x -> 2.04x; the
   other rows are identical.
 - Review R1's notes that this leg does not address (not blocking; out of the coordinator's scope): `yday` is
   still built in parse.rs, not as a civil.rs primitive; the general (Some(m), Some(d)) arm in finish is unreachable;
   the parallel `field_range`/`store` matches; the unreachable `get(..)?`/`unwrap_or(0)`; the side-effect
   `self.input.at(p)` and `Option<Option<usize>>`.
 - Next: the "Open / next" items above (boundary second window, walk's per-character cost, clf's month names).
+- Jobs (shiki), final head: strptime-parse-2-gate3, -plants3, -counts3; strptime-parse-2-nextbase (origin/next
+  counts). Superseded: -gate, -plants (the head then had the let-chain guard); -counts (the let-chain guard, 979.0,
+  dropped); -gate2, -plants2, -counts2 (green on 2e122ea45; precheck's mtime check calls them stale after the role's
+  round trip to origin/next for -nextbase, and the content is the same).
