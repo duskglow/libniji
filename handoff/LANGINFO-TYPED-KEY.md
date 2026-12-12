@@ -67,7 +67,7 @@ LOCAL(codegen of one function): no type-level rule; the other key-array uses alr
 Final head: see the report. Release products (`cargo xtask bench --stage`, profile release) for the merge base
 (`langinfo-typed-key-2-base`, kind baseline, from a clean worktree at origin/next) and each head (`-head1`..`-head4`,
 build); counted tables `-counts-base2`, `-counts-head4` (`--no-build --staged --counters-only`, cbench_time +
-cbench_locale). `-precheck` GREEN, `-gate`, `-plants` on the final head. Superseded: `-counts-base` (bad flag),
+cbench_locale). On the final head: `-precheck` GREEN, `-gate`, `-plants` (4/4 caught), `-counts` (in the role). Superseded: `-counts-base` (bad flag),
 `-counts-head1`, `-counts-head2` (older heads). Staged trees and perf scripts: shiki
 /mnt/zram/claude/LANGINFO-TYPED-KEY-2/ and ~/work/LANGINFO-TYPED-KEY-2/ (ucount.sh: user-mode instructions of one
 row, ASLR off).
