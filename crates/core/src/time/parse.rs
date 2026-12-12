@@ -247,6 +247,46 @@ fn small(v: i64) -> Option<i32> {
     i32::try_from(v).ok()
 }
 
+/// A bounded field's digits, lowest and highest value; `None` for another conversion.
+#[inline(always)]
+fn field_range(conv: u8, e: bool) -> Option<(usize, i64, i64)> {
+    Some(match conv {
+        b'm' | b'I' | b'l' => (2, 1, 12),
+        b'd' | b'e' => (2, 1, 31),
+        b'H' | b'k' => (2, 0, 23),
+        b'M' => (2, 0, 59),
+        b'S' => (2, 0, 61),
+        b'j' => (3, 1, 366),
+        b'u' => (1, 1, 7),
+        b'w' => (1, 0, 6),
+        b'U' | b'W' => (2, 0, 53),
+        b'V' => (2, 1, 53),
+        b'y' if !e => (2, 0, 99),
+        _ => return None,
+    })
+}
+
+/// Store the value `v` of the bounded field `conv` ([`field_range`]).
+#[inline(always)]
+fn store<Z>(acc: &mut Acc<Z>, conv: u8, v: i64) {
+    let o = &mut acc.out;
+    match conv {
+        b'm' => o.mon = small(v - 1),
+        b'd' | b'e' => o.mday = small(v),
+        b'H' | b'k' => (o.hour, acc.hour12) = (small(v), None),
+        b'I' | b'l' => (o.hour, acc.hour12) = (None, Some(v)),
+        b'M' => o.min = small(v),
+        b'S' => o.sec = small(v),
+        b'j' => o.yday = small(v - 1),
+        b'u' => o.wday = small(v % 7),
+        b'w' => o.wday = small(v),
+        b'U' => acc.week = Some((Week::Sunday, v)),
+        b'W' => acc.week = Some((Week::Monday, v)),
+        b'V' => acc.iso_week = Some(v),
+        _ => acc.yy = Some(v),
+    }
+}
+
 /// One character of `s` in `enc`.
 fn decode(s: &[u8], enc: Encoding) -> Option<(u32, usize)> {
     let mut st = MbState::INITIAL;
@@ -432,6 +472,22 @@ impl<E: Env> Scan<'_, E> {
         self.time.eras().nth(k)
     }
 
+    /// A bounded field (`%m`, `%d`, `%H`, ...): `None` when `conv` is not one, else the
+    /// conversion's result. The field is read at one site: the number, or the locale's symbol
+    /// for it under `%O`.
+    #[inline(always)]
+    #[allow(clippy::option_option)] // not a bounded field, or its result
+    fn bounded(
+        &self, acc: &mut Acc<E::Zone>, pos: usize, conv: u8, width: Option<usize>, alt: bool, e: bool,
+    ) -> Option<Option<usize>> {
+        let (digits, lo, hi) = field_range(conv, e)?;
+        let digits = width.unwrap_or(digits);
+        let r = if alt { self.alt_number(pos, digits, lo, hi) } else { self.number(pos, digits, lo, hi) };
+        let Some((v, p)) = r else { return Some(None) };
+        store(acc, conv, v);
+        Some(Some(p))
+    }
+
     #[allow(clippy::too_many_arguments, reason = "one parameter per part of the conversion being parsed")]
     fn conversion(&self, acc: &mut Acc<E::Zone>, pos: usize, conv: u8, modifier: Option<u8>, width: Option<usize>, depth: u8, era: Option<usize>) -> Option<usize> {
         let valid = match modifier {
@@ -445,42 +501,8 @@ impl<E: Env> Scan<'_, E> {
         // The locale's facts are read only for a modified conversion.
         let e = modifier == Some(b'E') && self.loc.time_facts().eras;
         let alt = modifier == Some(b'O') && self.loc.time_facts().alt_digits;
-        // The bounded fields (digits, lowest, highest), read at one site: the number, or the
-        // locale's symbol for it under %O.
-        let bounded = match conv {
-            b'm' | b'I' | b'l' => Some((2, 1, 12)),
-            b'd' | b'e' => Some((2, 1, 31)),
-            b'H' | b'k' => Some((2, 0, 23)),
-            b'M' => Some((2, 0, 59)),
-            b'S' => Some((2, 0, 61)),
-            b'j' => Some((3, 1, 366)),
-            b'u' => Some((1, 1, 7)),
-            b'w' => Some((1, 0, 6)),
-            b'U' | b'W' => Some((2, 0, 53)),
-            b'V' => Some((2, 1, 53)),
-            b'y' if !e => Some((2, 0, 99)),
-            _ => None,
-        };
-        if let Some((digits, lo, hi)) = bounded {
-            let digits = width.unwrap_or(digits);
-            let (v, p) = if alt { self.alt_number(pos, digits, lo, hi)? } else { self.number(pos, digits, lo, hi)? };
-            let o = &mut acc.out;
-            match conv {
-                b'm' => o.mon = small(v - 1),
-                b'd' | b'e' => o.mday = small(v),
-                b'H' | b'k' => (o.hour, acc.hour12) = (small(v), None),
-                b'I' | b'l' => (o.hour, acc.hour12) = (None, Some(v)),
-                b'M' => o.min = small(v),
-                b'S' => o.sec = small(v),
-                b'j' => o.yday = small(v - 1),
-                b'u' => o.wday = small(v % 7),
-                b'w' => o.wday = small(v),
-                b'U' => acc.week = Some((Week::Sunday, v)),
-                b'W' => acc.week = Some((Week::Monday, v)),
-                b'V' => acc.iso_week = Some(v),
-                _ => acc.yy = Some(v),
-            }
-            return Some(p);
+        if let Some(r) = self.bounded(acc, pos, conv, width, alt, e) {
+            return r;
         }
         // A year-like field: unsigned, as wide as its digits allow.
         let year = |digits: usize| {
