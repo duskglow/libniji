@@ -2182,8 +2182,8 @@ fn tool_modules_stay_off_the_product_path() {
     // The gate's steps: test_steps and the cheap steps it runs through `cheap_step`; static's checks: what
     // `static_checks` runs and each module's `STATIC_CHECKS` list, as `<module>:: <entries>`.
     let lists: String = files.iter().filter_map(|(r, t)| Some(format!(" {}:: {}", xtask_module(r)?, t.split("STATIC_CHECKS: &[").nth(1)?.split("\n];").next()?))).collect();
-    let (steps, checks) = (body("test_steps") + &body("cheap_step"), body("static_checks") + &lists);
-    assert!(steps.contains("so::run_so") && steps.contains("fuzz::check") && names_xtask_module(&checks, "records"), "main.rs's test_steps / cheap_step / static_checks or the modules' STATIC_CHECKS not found");
+    let (steps, checks) = (body("test_steps") + &body("gate_step") + &body("cheap_step"), body("static_checks") + &lists);
+    assert!(steps.contains("so::run_so") && steps.contains("fuzz::check") && names_xtask_module(&checks, "records"), "main.rs's test_steps / gate_step / cheap_step / static_checks or the modules' STATIC_CHECKS not found");
     for m in &tools {
         assert!(!names_xtask_module(&steps, m) || names_xtask_module(&checks, m), "the full gate's steps call the tool module {m}, which `cargo xtask static` does not: take it out of XTASK_TOOLS");
     }

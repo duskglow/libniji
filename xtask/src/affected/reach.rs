@@ -182,7 +182,7 @@ pub(super) fn example_steps(repo: &Repo, dir: &str, f: &str) -> Result<BTreeMap<
     for (p, text) in repo.xtask_texts.iter().filter(|(p, _)| xtask_module(p) != Some("affected")) {
         let Some(m) = xtask_module(p) else { continue };
         let Some(n) = examples.iter().find(|n| text.contains(&format!("\"{n}\"")) || text.contains(&format!("examples/{n}.rs"))) else { continue };
-        for line in main.lines().filter(|l| l.contains("t.time(\"")) {
+        for line in main.lines().filter(|l| l.contains("t.time(")) {
             let Some(call) = line.split(&format!("|| {m}::")).nth(1) else { continue };
             let func = call.split('(').next().unwrap_or_default();
             let step = line.split('"').nth(1).unwrap_or_default();

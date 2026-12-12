@@ -1,0 +1,76 @@
+# GATE-CI-OVERLAP: the CI gate's FULL run starts each step once what it needs has ended
+
+Branch `task/gate-ci-overlap`, head: see the report (`handoff/reports/GATE-CI-OVERLAP.json`). Decision: D-X.260.
+
+## What changed
+
+- `cargo xtask test`'s steps are named once (`GATE_STEPS` in `xtask/src/main.rs`) and run one at a time by name
+  (`gate_step`; hidden command `cargo xtask test-step <name>`). `cargo xtask test` alone still runs them serially, with
+  the same stop rule (`run_serial`: a red first pass still runs its doctests, then stops; any other red stops at once).
+- The escalated FULL run (`affected --tier full --run`, i.e. the CI gate) no longer runs clippy, then `cargo xtask
+  test`, then the validation self-tests, one after another. `full_plan` (`xtask/src/affected/run.rs`) hands every step
+  to the existing bounded runner `run_steps`, up to `step_slots` at a time (2 on the 12-thread CI pin). There is no
+  second scheduler. Dependencies:
+  - products ‖ workspace test build (`cargo test --workspace --no-run`; new step `test/tests-build`) ‖ clippy ‖
+    validation self-tests ‖ status: these need nothing;
+  - pass 1 (`tests-nextest`) needs products and the test build; the native pass needs the same two;
+  - doc, test-sets, interposed, conformance, native-examples, rust-dylib, symgap (and long-sweeps on nightly) need
+    products only.
+- With more than one slot, every step except products, the test build and pass 1 (the critical path) runs at
+  `nice -n 19`. Those steps use the CPUs pass 1 leaves idle, and no step's test threads are cut
+  (`share_test_threads` is not applied, because it would halve pass 1's threads for its whole run).
+- `RunStep::needs_ok`: a step whose needed step failed is not run. It gets a `== <label>` log section and a
+  `not run` console line, and no FAIL line (the red belongs to the other step). Before, `run_steps` started a step
+  once its needs had *ended*.
+- The clippy step's whole output is still written to `target/clippy.log` (`log_section`).
+
+## Nothing lost (bars)
+
+- **Check set.** The reference CI gate `ci-gate-458f0910e-1797093389` (mei, the current next) ran these steps:
+  `clippy-workspace`, the 7 validation scripts, and under `test/`: products, tests-nextest, tests-doc,
+  tests-native-{setup,copies,unchanged-scan,nextest}, test-sets, tests-interposed-{niji,niji-boundary,doc},
+  conformance, native-examples, rust-dylib, symgap, status. The plan runs exactly these steps through the same
+  functions with the same arguments, plus `test/tests-build`, which is a build, not a check. A unit test checks this
+  (`the_full_plan_runs_every_gate_step_once_after_what_it_needs`: plan = GATE_STEPS ∪ PLAN_STEPS ∪ validation, each
+  once). The log-level diff (test names of pass 1, native and interposed, before vs. after) is **owed by the first CI
+  train with this change**: no FULL gate in an agent story (coordinator, #11797).
+- **Plants:** 7 of 7 caught (`handoff/GATE-CI-OVERLAP-plants.txt`). The earlier FULL-gate plants are not rerun. Their
+  steps run the same commands, so what they caught is still caught, unless the not-run rule now skips a step after a
+  red products build (before, such a red stopped the gate anyway).
+- **Exit code and attribution.** A red step still makes the gate red (`ok &= o == Outcome::Ok`, then `affected:
+  FAILED`, exit 1). The console FAIL line and `STEP FAILED:` now name the step (`cargo xtask test-step tests-nextest`,
+  `clippy --workspace`, ...) instead of `cargo xtask test --cheap-steps-done`. The test lines, the `summary`
+  (`suites:`, the failing tests) and `step:`/`step-summary:` names are unchanged, plus `test/tests-build`. ops
+  attribution parses the same forms (`attribution.py` `_LINE_FORMS`, `ci.py` FAIL_RE / STEP_ONLY_RE). Neither label
+  carries a path, so the heuristic has the same basis.
+
+## Test build beside products (brief item 2)
+
+The products' cargo builds use target directories of their own (`so.rs`, `--target-dir`), so the workspace test build
+does not wait for them. Measured: see "Lock probe" in the report and the hand-back (cargo's `Blocking waiting for file
+lock` lines when both run cold, side by side).
+
+## Expected saving (estimates, not measured)
+
+From the critical-path model in GATE-HALF-CRITICAL-PATH 3/4b:
+- **12 threads:** the new critical path is prechecks 14 + products ~235 (the test build, clippy and validation, 214 s,
+  beside it) + pass 1 824. The side chain (443 s) runs niced in pass 1's idle CPUs, and status comes last. That gives
+  ~1075 s if the side steps fit into idle CPU, but the CPU floor is 15 719 / 12 = 1310 s. Expect ~1310-1450 s
+  against 1732 s: **~5-7 min (16-24 %)**.
+- **24 threads (after SLOTS-PIN-SPREAD / P5):** the serial shape is ~1150 s (P5 estimate). The overlap gives about
+  14 + ~200 + ~560 ≈ 775-870 s (CPU floor 655 s): **~5 min more, ~50 % of today's 1732 s**.
+- **Owed by CI:** the wall of the last 3 green CI gates on next before this lands, and the first 3 after.
+
+## Risks to watch on the first trains
+
+- Memory: pass 1 and the native pass now overlap (agent peaks 8-17 GB each; CI gate limit 64G, plus the release
+  sibling, 19 GB peak). Check `mem_peak` on the first trains.
+- The native pass runs at nice 19 beside pass 1. No test asserts wall time, but its `slow-timeout` (30 min) is the
+  bound.
+- AFFECTED-ORDER (keke r2, `gate-affected-order-before`) edits `xtask/src/affected/run.rs` too: expect a merge
+  conflict in `run_selection` / `run_steps`.
+
+## Next step
+
+Land. Then read the first 3 CI gates' step summaries and walls, and diff their test lists against
+`ci-gate-458f0910e-1797093389`.
