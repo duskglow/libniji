@@ -174,7 +174,7 @@ pub fn forkpty(amaster: Option<&mut i32>, name: usize, termp: Option<&struct_ter
 // ------------------------------------------------------------------------------ /etc/ttys (§19.5)
 
 /// Serializes the enumeration (its cursor is process-wide).
-pub(crate) static TTY_LOCK: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::TERMINAL);
+pub(crate) static TTY_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::TERMINAL }> = niji_rt::sync::GroupMutex::new();
 
 /// The bytes of `struct ttyent` (six words).
 const TTYENT_SIZE: usize = 48;

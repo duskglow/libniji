@@ -125,7 +125,7 @@ pub trait Host {
 }
 
 /// Serializes this module's process-wide state (freed in a fork child: `fork::free_gone_holders`).
-pub static LOCK: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::INTL);
+pub static LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::INTL }> = niji_rt::sync::GroupMutex::new();
 /// The check generation: moves with every change of a setting (not with `LANGUAGE`, owner
 /// ruling 2026-10-07); a catalog not checked in the current one is checked at once, a missing one
 /// tried again.

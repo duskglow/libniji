@@ -609,7 +609,7 @@ pub fn setschedparam(t: pthread_t, policy: c_int, param: Option<&struct_sched_pa
 
 /// The lock over every thread's scheduling record (D-22.35): a change and its record, or a
 /// lookup and its record, are one step.
-pub(crate) static SCHED: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::SCHED);
+pub(crate) static SCHED: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::SCHED }> = niji_rt::sync::GroupMutex::new();
 
 /// `pthread_getschedparam`: (policy, parameters), from the thread's record; a part libniji
 /// neither set nor learned yet is asked of the kernel once and kept (D-22.35).

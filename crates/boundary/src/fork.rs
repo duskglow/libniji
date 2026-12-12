@@ -304,49 +304,31 @@ fn free_gone_holders() {
 #[cold]
 #[inline(never)]
 fn free_used_groups(used: u32) {
-    use niji_rt::sync::group as g;
-    for (bit, l) in [
-        (g::REPORT, &crate::report::LAST_LOCK),
-        (g::USERS, &crate::users::PASS_LOCK),
-        (g::FMTMSG, &crate::fmtmsg::LOCK),
-        (g::NSS, &crate::netdb::NETGR_LOCK),
-        (g::SCHED, &crate::pthread::SCHED),
-        (g::NAMED_SEM, &crate::sync::NAMED_LOCK),
-        (g::TERMINAL, &crate::terminal::TTY_LOCK),
-        (g::LOCALE, &crate::locale::PERM_LOCK),
-        (g::INTL, &niji_legacy::intl::LOCK),
-        (g::ACCOUNTING, &niji_legacy::accounting::PWD_LOCK_GUARD),
-        (g::ACCOUNTING, &niji_legacy::accounting::SHELL_LOCK),
-    ] {
-        if used & bit != 0 {
-            l.reset();
-        }
+    // Each lock's group is its type's: `reset_if_used` tests that bit, so no pairing here can be wrong.
+    crate::report::LAST_LOCK.reset_if_used(used);
+    crate::users::PASS_LOCK.reset_if_used(used);
+    crate::fmtmsg::LOCK.reset_if_used(used);
+    crate::netdb::NETGR_LOCK.reset_if_used(used);
+    crate::pthread::SCHED.reset_if_used(used);
+    crate::sync::NAMED_LOCK.reset_if_used(used);
+    crate::terminal::TTY_LOCK.reset_if_used(used);
+    crate::locale::PERM_LOCK.reset_if_used(used);
+    niji_legacy::intl::LOCK.reset_if_used(used);
+    niji_legacy::accounting::PWD_LOCK_GUARD.reset_if_used(used);
+    niji_legacy::accounting::SHELL_LOCK.reset_if_used(used);
+    crate::options::LOCK.reset_if_used(used);
+    niji_legacy::prng_global::LOCK.reset_if_used(used);
+    niji_legacy::regex_compat::LOCK.reset_if_used(used);
+    for c in [&niji_legacy::cursors::PW_CURSOR, &niji_legacy::cursors::GR_CURSOR, &niji_legacy::cursors::SP_CURSOR, &niji_legacy::cursors::SG_CURSOR, &niji_legacy::cursors::HOST_CURSOR, &niji_legacy::cursors::NET_CURSOR, &niji_legacy::cursors::SERV_CURSOR, &niji_legacy::cursors::PROTO_CURSOR, &niji_legacy::cursors::RPC_CURSOR, &niji_legacy::cursors::ALIAS_CURSOR, &niji_legacy::cursors::TTY_CURSOR, &niji_legacy::cursors::FS_CURSOR, &crate::netdb::HT_CURSOR] {
+        c.reset_lock_if_used(used);
     }
-    for (bit, l) in [(g::OPTIONS, &crate::options::LOCK), (g::PRNG, &niji_legacy::prng_global::LOCK), (g::REGEX, &niji_legacy::regex_compat::LOCK)] {
-        if used & bit != 0 {
-            l.reset();
-        }
-    }
-    if used & g::CURSORS != 0 {
-        for c in [&niji_legacy::cursors::PW_CURSOR, &niji_legacy::cursors::GR_CURSOR, &niji_legacy::cursors::SP_CURSOR, &niji_legacy::cursors::SG_CURSOR, &niji_legacy::cursors::HOST_CURSOR, &niji_legacy::cursors::NET_CURSOR, &niji_legacy::cursors::SERV_CURSOR, &niji_legacy::cursors::PROTO_CURSOR, &niji_legacy::cursors::RPC_CURSOR, &niji_legacy::cursors::ALIAS_CURSOR, &niji_legacy::cursors::TTY_CURSOR, &niji_legacy::cursors::FS_CURSOR, &crate::netdb::HT_CURSOR] {
-            c.reset_lock();
-        }
-    }
-    if used & g::NSS != 0 {
-        niji_legacy::nss::SWITCH.reset_lock();
-        niji_legacy::nss::HOST_CONF.reset_lock();
-        niji_legacy::nss::NETGROUP_CURSOR.reset_lock();
-    }
-    if used & g::ACCOUNTING != 0 {
-        niji_legacy::accounting::UTMP_DB.reset_lock();
-    }
-    if used & g::SYSLOG != 0 {
-        niji_legacy::log_compat::GLOBAL.reset_lock();
-    }
-    if used & g::QUICK_EXIT != 0 {
-        crate::process::QUICK_HANDLERS.reset_lock();
-    }
-    if used & g::DIRTREE != 0 {
+    niji_legacy::nss::SWITCH.reset_lock_if_used(used);
+    niji_legacy::nss::HOST_CONF.reset_lock_if_used(used);
+    niji_legacy::nss::NETGROUP_CURSOR.reset_lock_if_used(used);
+    niji_legacy::accounting::UTMP_DB.reset_lock_if_used(used);
+    niji_legacy::log_compat::GLOBAL.reset_lock_if_used(used);
+    crate::process::QUICK_HANDLERS.reset_lock_if_used(used);
+    if used & niji_rt::sync::group::DIRTREE != 0 {
         crate::dirtree::after_fork_child();
     }
 }

@@ -82,7 +82,7 @@ static ADDED: Chunks = Chunks::new();
 /// Entries of [`ADDED`] handed out so far (free ones among them are used again first).
 static USED: AtomicUsize = AtomicUsize::new(0);
 /// Serialises [`ADDED`] and the reading of the environment.
-pub(crate) static LOCK: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::FMTMSG);
+pub(crate) static LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::FMTMSG }> = niji_rt::sync::GroupMutex::new();
 /// Whether the environment was read (at the first `fmtmsg`).
 static ENV_READ: AtomicBool = AtomicBool::new(false);
 /// The fields `MSGVERB` selects.

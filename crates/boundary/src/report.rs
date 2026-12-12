@@ -238,7 +238,7 @@ static LAST_MORE: Chunks = Chunks::new();
 static LAST_LEN: AtomicUsize = AtomicUsize::new(NO_LAST);
 static LAST_LINE: AtomicU32 = AtomicU32::new(0);
 /// Serializes the comparison with the remembered location and its replacement.
-pub(crate) static LAST_LOCK: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::REPORT);
+pub(crate) static LAST_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::REPORT }> = niji_rt::sync::GroupMutex::new();
 
 /// Up to eight bytes as one word, zero-padded.
 fn word(b: &[u8]) -> u64 {

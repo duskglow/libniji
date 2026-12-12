@@ -293,7 +293,7 @@ pub struct Switch {
     file: Watched,
     lines: Lines,
     overrides: Lines,
-    override_lock: niji_rt::sync::GroupMutex,
+    override_lock: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::NSS }>,
     /// Whether `__nss_configure_lookup` was ever called (until then the overrides are empty and
     /// are not decoded per lookup).
     overridden: AtomicBool,
@@ -306,15 +306,16 @@ impl Default for Switch {
 }
 
 impl Switch {
-    /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
+    /// Free the lock whoever held it, if the process took a lock of its group (`used`,
+    /// `niji_rt::sync::groups_used`): in a `fork` child, for a holder that does not exist there
     /// (`fork::free_gone_holders`, D-22.38).
-    pub fn reset_lock(&self) {
-        self.override_lock.reset();
+    pub fn reset_lock_if_used(&self, used: u32) {
+        self.override_lock.reset_if_used(used);
     }
 
     /// Nothing read, nothing overridden.
     pub const fn new() -> Switch {
-        Switch { file: Watched::new(), lines: Lines::new(), overrides: Lines::new(), override_lock: niji_rt::sync::GroupMutex::new(niji_rt::sync::group::NSS), overridden: AtomicBool::new(false) }
+        Switch { file: Watched::new(), lines: Lines::new(), overrides: Lines::new(), override_lock: niji_rt::sync::GroupMutex::new(), overridden: AtomicBool::new(false) }
     }
 
     /// The configuration now: the file `path` (re-read when it changed), then the overrides.
@@ -467,7 +468,7 @@ pub struct HostConf {
     multi: AtomicBool,
     reorder: AtomicBool,
     trim: AtomicDomains,
-    env_lock: niji_rt::sync::GroupMutex,
+    env_lock: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::NSS }>,
     env_read: AtomicBool,
     /// 0 unset (or neither `on` nor `off`), 1 off, 2 on: `RESOLV_MULTI`, `RESOLV_REORDER`.
     env_flags: [AtomicU8; 2],
@@ -493,10 +494,11 @@ pub fn multi_of(text: &[u8]) -> bool {
 }
 
 impl HostConf {
-    /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
+    /// Free the lock whoever held it, if the process took a lock of its group (`used`,
+    /// `niji_rt::sync::groups_used`): in a `fork` child, for a holder that does not exist there
     /// (`fork::free_gone_holders`, D-22.38).
-    pub fn reset_lock(&self) {
-        self.env_lock.reset();
+    pub fn reset_lock_if_used(&self, used: u32) {
+        self.env_lock.reset_if_used(used);
     }
 
     /// Never read.
@@ -507,7 +509,7 @@ impl HostConf {
             multi: AtomicBool::new(false),
             reorder: AtomicBool::new(false),
             trim: AtomicDomains::new(),
-            env_lock: niji_rt::sync::GroupMutex::new(niji_rt::sync::group::NSS),
+            env_lock: niji_rt::sync::GroupMutex::new(),
             env_read: AtomicBool::new(false),
             env_flags: [const { AtomicU8::new(0) }; 2],
             env_override: AtomicBool::new(false),
@@ -1061,7 +1063,7 @@ pub fn in_netgroup<S: Sys>(ctx: &Ctx<'_, S>, group: &[u8], host: Option<&[u8]>, 
 /// group's name and the position (P-scope). Each step expands the group again (netgroup files
 /// are small; nothing is kept between calls but the name).
 pub struct NetgroupCursor {
-    lock: niji_rt::sync::GroupMutex,
+    lock: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::NSS }>,
     len: AtomicU64,
     at: AtomicU64,
     name: Buf<1024>,
@@ -1074,15 +1076,16 @@ impl Default for NetgroupCursor {
 }
 
 impl NetgroupCursor {
-    /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
+    /// Free the lock whoever held it, if the process took a lock of its group (`used`,
+    /// `niji_rt::sync::groups_used`): in a `fork` child, for a holder that does not exist there
     /// (`fork::free_gone_holders`, D-22.38).
-    pub fn reset_lock(&self) {
-        self.lock.reset();
+    pub fn reset_lock_if_used(&self, used: u32) {
+        self.lock.reset_if_used(used);
     }
 
     /// No group.
     pub const fn new() -> NetgroupCursor {
-        NetgroupCursor { lock: niji_rt::sync::GroupMutex::new(niji_rt::sync::group::NSS), len: AtomicU64::new(0), at: AtomicU64::new(0), name: Buf::new() }
+        NetgroupCursor { lock: niji_rt::sync::GroupMutex::new(), len: AtomicU64::new(0), at: AtomicU64::new(0), name: Buf::new() }
     }
 
     /// `setnetgrent(group)`: whether the group is known (an empty one included). A name longer

@@ -44,7 +44,7 @@ pub trait Host {
 /// The process's logger.
 #[derive(Debug)]
 pub struct Global {
-    lock: niji_rt::sync::GroupMutex,
+    lock: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::SYSLOG }>,
     /// The identifier's address (0: none, the program name).
     ident: AtomicUsize,
     options: AtomicU32,
@@ -64,16 +64,17 @@ impl Default for Global {
 }
 
 impl Global {
-    /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
+    /// Free the lock whoever held it, if the process took a lock of its group (`used`,
+    /// `niji_rt::sync::groups_used`): in a `fork` child, for a holder that does not exist there
     /// (`fork::free_gone_holders`, D-22.38).
-    pub fn reset_lock(&self) {
-        self.lock.reset();
+    pub fn reset_lock_if_used(&self, used: u32) {
+        self.lock.reset_if_used(used);
     }
 
     /// No identifier, no options, `LOG_USER`, every priority, not connected.
     pub const fn new() -> Global {
         Global {
-            lock: niji_rt::sync::GroupMutex::new(niji_rt::sync::group::SYSLOG),
+            lock: niji_rt::sync::GroupMutex::new(),
             ident: AtomicUsize::new(0),
             options: AtomicU32::new(0),
             facility: AtomicU32::new(log::LOG_USER),

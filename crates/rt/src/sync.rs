@@ -275,11 +275,11 @@ pub mod group {
     pub const OPTIONS: u32 = 1 << 17;
 }
 
-/// Record that a lock of group `bit` was taken (0: no group, nothing written). Written once:
-/// the word stays shared with later children.
+/// Record that a lock of group `bit` was taken (0: no group, nothing read or written; with a
+/// constant `bit`, no code). Written once: the word stays shared with later children.
 #[inline]
 pub fn mark_group(bit: u32) {
-    if LOCK_GROUPS_USED.load(Relaxed) & bit != bit {
+    if bit != 0 && LOCK_GROUPS_USED.load(Relaxed) & bit != bit {
         mark_group_first(bit);
     }
 }
@@ -296,64 +296,71 @@ pub fn groups_used() -> u32 {
     LOCK_GROUPS_USED.load(Acquire)
 }
 
-/// A [`RawMutex`] in a lock group: every way of taking it sets the group's bit first
-/// ([`mark_group`]), so a `fork` child reads it only when the process took it (D-22.38).
+/// A [`RawMutex`] in lock group `G` (one of [`group`]; 0: none, freed in every child): every way
+/// of taking it sets the group's bit first ([`mark_group`]), so a `fork` child reads it only when
+/// the process took it (D-22.38). The group is part of the type, so a take tests a constant and a
+/// lock of no group carries no mark code.
 #[derive(Debug)]
-pub struct GroupMutex {
+pub struct GroupMutex<const G: u32> {
     m: RawMutex,
-    bit: u32,
 }
 
-impl GroupMutex {
-    /// Unlocked, in group `bit` (one of [`group`]; 0: none, freed in every child).
-    pub const fn new(bit: u32) -> GroupMutex {
-        GroupMutex { m: RawMutex::new(), bit }
+impl<const G: u32> Default for GroupMutex<G> {
+    fn default() -> GroupMutex<G> {
+        GroupMutex::new()
+    }
+}
+
+impl<const G: u32> GroupMutex<G> {
+    /// Unlocked.
+    pub const fn new() -> GroupMutex<G> {
+        GroupMutex { m: RawMutex::new() }
     }
 
     /// The group bit.
-    pub fn group(&self) -> u32 {
-        self.bit
+    pub const fn group(&self) -> u32 {
+        G
     }
 
     /// [`RawMutex::try_lock`].
     #[inline]
     pub fn try_lock(&self) -> bool {
-        mark_group(self.bit);
+        mark_group(G);
         self.m.try_lock()
     }
 
     /// [`RawMutex::lock`].
     #[inline]
     pub fn lock<'a, S: Sys>(&'a self, sys: &'a S) -> MutexGuard<'a, S> {
-        mark_group(self.bit);
+        mark_group(G);
         self.m.lock(sys)
     }
 
     /// [`RawMutex::lock_in`].
     #[inline]
     pub fn lock_in<'a, S: Sys>(&'a self, sys: &'a S, scope: Scope) -> MutexGuard<'a, S> {
-        mark_group(self.bit);
+        mark_group(G);
         self.m.lock_in(sys, scope)
     }
 
     /// [`RawMutex::lock_raw`].
     #[inline]
     pub fn lock_raw<S: Sys>(&self, sys: &S, scope: Scope) {
-        mark_group(self.bit);
+        mark_group(G);
         self.m.lock_raw(sys, scope);
     }
 
     /// [`RawMutex::try_lock_mode`].
     #[inline]
     pub fn try_lock_mode<M: Mode>(&self, m: M) -> bool {
-        mark_group(self.bit);
+        mark_group(G);
         self.m.try_lock_mode(m)
     }
 
     /// [`RawMutex::lock_raw_mode`].
     #[inline]
     pub fn lock_raw_mode<M: Mode, S: Sys>(&self, m: M, sys: &S, scope: Scope) {
-        mark_group(self.bit);
+        mark_group(G);
         self.m.lock_raw_mode(m, sys, scope);
     }
 
@@ -399,6 +406,15 @@ impl GroupMutex {
     /// [`RawMutex::reset`], in a `fork` child under the group's bit.
     pub fn reset(&self) {
         self.m.reset();
+    }
+
+    /// [`GroupMutex::reset`] if `used` ([`groups_used`]) has `G`'s bit, or `G` is 0; otherwise
+    /// the lock is not read.
+    #[inline]
+    pub fn reset_if_used(&self, used: u32) {
+        if G == 0 || used & G != 0 {
+            self.m.reset();
+        }
     }
 
     /// The lock itself, for a holder's condition-variable wait (the bit is set).

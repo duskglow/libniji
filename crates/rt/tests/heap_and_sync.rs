@@ -1335,25 +1335,23 @@ fn a_group_mutex_marks_its_group_on_every_take() {
     // of taking a group's lock sets the bit first. Bits 28-31 are no group's, so no other test
     // sets them.
     use niji_rt::sync::{groups_used, GroupMutex};
-    type Take = fn(&GroupMutex);
-    let takes: [(u32, Take); 4] = [
-        (1 << 28, |m| drop(m.lock(&CSys))),
-        (1 << 29, |m| drop(m.lock_in(&CSys, Scope::Private))),
-        (1 << 30, |m| {
-            m.lock_raw(&CSys, Scope::Private);
-            m.unlock(&CSys, Scope::Private);
-        }),
-        (1 << 31, |m| {
-            assert!(m.try_lock());
-            m.unlock(&CSys, Scope::Private);
-        }),
-    ];
-    for (bit, take) in takes {
-        let m = GroupMutex::new(bit);
-        assert_eq!(groups_used() & bit, 0, "{bit:#x} set before any take");
+    fn check<const G: u32>(take: fn(&GroupMutex<G>)) {
+        let m = GroupMutex::<G>::new();
+        assert_eq!(m.group(), G);
+        assert_eq!(groups_used() & G, 0, "{G:#x} set before any take");
         take(&m);
-        assert_ne!(groups_used() & bit, 0, "{bit:#x} not set by its take");
+        assert_ne!(groups_used() & G, 0, "{G:#x} not set by its take");
     }
+    check::<{ 1 << 28 }>(|m| drop(m.lock(&CSys)));
+    check::<{ 1 << 29 }>(|m| drop(m.lock_in(&CSys, Scope::Private)));
+    check::<{ 1 << 30 }>(|m| {
+        m.lock_raw(&CSys, Scope::Private);
+        m.unlock(&CSys, Scope::Private);
+    });
+    check::<{ 1 << 31 }>(|m| {
+        assert!(m.try_lock());
+        m.unlock(&CSys, Scope::Private);
+    });
 }
 
 #[test]

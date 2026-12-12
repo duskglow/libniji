@@ -43,15 +43,16 @@ const WORDS: usize = 4;
 pub type Entry = [u64; 4];
 
 /// One registry.
-pub struct Registry {
-    lock: niji_rt::sync::GroupMutex,
+/// Its lock is in group `G` (`niji_rt::sync::group`; 0: none, freed in every `fork` child).
+pub struct Registry<const G: u32 = 0> {
+    lock: niji_rt::sync::GroupMutex<G>,
     len: AtomicUsize,
     fixed: [AtomicU64; 4 * FIXED],
     ext: Chunks,
 }
 
-impl Default for Registry {
-    fn default() -> Registry {
+impl<const G: u32> Default for Registry<G> {
+    fn default() -> Registry<G> {
         Registry::new()
     }
 }
@@ -60,11 +61,18 @@ fn w(x: usize) -> u64 {
     u64::try_from(x).unwrap_or(u64::MAX)
 }
 
-impl Registry {
+impl<const G: u32> Registry<G> {
     /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
     /// (`fork::free_gone_holders`, D-22.38).
     pub fn reset_lock(&self) {
         self.lock.reset();
+    }
+
+    /// Free the lock whoever held it, if the process took a lock of its group (`used`,
+    /// `niji_rt::sync::groups_used`): in a `fork` child, for a holder that does not exist there
+    /// (`fork::free_gone_holders`, D-22.38).
+    pub fn reset_lock_if_used(&self, used: u32) {
+        self.lock.reset_if_used(used);
     }
 
     /// Hold the registry's lock until [`Registry::release`] (`fork`, the AS-safety harness).
@@ -78,13 +86,8 @@ impl Registry {
     }
 
     /// An empty registry.
-    pub const fn new() -> Registry {
-        Registry::in_group(0)
-    }
-
-    /// Empty, its lock in group `group` (`niji_rt::sync::group`; 0: none).
-    pub const fn in_group(group: u32) -> Registry {
-        Registry { lock: niji_rt::sync::GroupMutex::new(group), len: AtomicUsize::new(0), fixed: [const { AtomicU64::new(0) }; 4 * FIXED], ext: Chunks::new() }
+    pub const fn new() -> Registry<G> {
+        Registry { lock: niji_rt::sync::GroupMutex::new(), len: AtomicUsize::new(0), fixed: [const { AtomicU64::new(0) }; 4 * FIXED], ext: Chunks::new() }
     }
 
     fn slot<'a, P: Pages>(&'a self, pages: &'a P, i: usize) -> Option<&'a [AtomicU64]> {
@@ -186,7 +189,7 @@ pub fn invoke(e: &Entry, status: i32, call: &mut impl CCall) {
 /// Run every entry, most recent first, including entries registered meanwhile.
 // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
-pub fn run_all<S: Sys, P: Pages>(r: &Registry, sys: &S, pages: &P, status: i32, call: &mut impl CCall) {
+pub fn run_all<const G: u32, S: Sys, P: Pages>(r: &Registry<G>, sys: &S, pages: &P, status: i32, call: &mut impl CCall) {
     while let Some(e) = r.pop(sys, pages) {
         invoke(&e, status, call);
     }
@@ -194,7 +197,7 @@ pub fn run_all<S: Sys, P: Pages>(r: &Registry, sys: &S, pages: &P, status: i32, 
 
 /// `__cxa_finalize(dso)`: run the exit entries of `dso` (all of them for 0), most recent first,
 /// each once; and forget the quick-exit entries of `dso` (they must not run after it is gone).
-pub fn finalize<S: Sys, P: Pages>(exit: &Registry, quick: &Registry, sys: &S, pages: &P, dso: usize, call: &mut impl CCall) {
+pub fn finalize<const Q: u32, S: Sys, P: Pages>(exit: &Registry, quick: &Registry<Q>, sys: &S, pages: &P, dso: usize, call: &mut impl CCall) {
     let dso = w(dso);
     while let Some(e) = exit.take(sys, pages, |e| dso == 0 || (e[0] == CXA && e[3] == dso)) {
         invoke(&e, 0, call);
@@ -209,7 +212,7 @@ pub fn finalize<S: Sys, P: Pages>(exit: &Registry, quick: &Registry, sys: &S, pa
 /// forget such opted-in quick-exit entries. Other kinds keep the owner-only rule of [`finalize`]
 /// (ruling #4862).
 #[allow(clippy::too_many_arguments)]
-pub fn finalize_range<S: Sys, P: Pages>(exit: &Registry, quick: &Registry, sys: &S, pages: &P, lo: usize, hi: usize, call: &mut impl CCall) {
+pub fn finalize_range<const Q: u32, S: Sys, P: Pages>(exit: &Registry, quick: &Registry<Q>, sys: &S, pages: &P, lo: usize, hi: usize, call: &mut impl CCall) {
     let (lo, hi) = (w(lo), w(hi));
     let inside = |v: u64| lo <= v && v < hi;
     let mine = |e: &Entry| inside(e[3]) || inside(e[1]);

@@ -732,7 +732,7 @@ pub fn setlogin(_name: usize) -> KResult<()> {
 static PASS_ADDR: AtomicUsize = AtomicUsize::new(0);
 static PASS_SIZE: AtomicUsize = AtomicUsize::new(0);
 /// Serializes `getpass` (it changes the terminal).
-pub(crate) static PASS_LOCK: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::USERS);
+pub(crate) static PASS_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::USERS }> = niji_rt::sync::GroupMutex::new();
 
 /// `getpass`'s default bound: 0, no bound (D-17.9: the line grows with use, memory permitting).
 pub const PASS_DEFAULT_LIMIT: usize = 0;

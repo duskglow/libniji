@@ -65,7 +65,7 @@ const MAGIC_FTS: usize = 0x4c69_656c_6c61_4654;
 #[repr(C)]
 struct DirSlot {
     magic: AtomicUsize,
-    lock: niji_rt::sync::GroupMutex,
+    lock: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTREE }>,
     state: AtomicUsize,
     next: AtomicUsize,
     /// The slot made before this one ([`DIR_ALL`]).
@@ -104,7 +104,7 @@ struct FtsState {
 static DIR_FREE: AtomicUsize = AtomicUsize::new(0);
 static FTS_FREE: AtomicUsize = AtomicUsize::new(0);
 /// Serializes the free lists.
-pub(crate) static POOL: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::DIRTREE);
+pub(crate) static POOL: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTREE }> = niji_rt::sync::GroupMutex::new();
 /// Every `DIR` slot ever made, newest first, linked through `all` (for [`after_fork_child`]).
 static DIR_ALL: AtomicUsize = AtomicUsize::new(0);
 
@@ -129,7 +129,7 @@ fn new_dir_slot() -> KResult<usize> {
         return Ok(reused);
     }
     let state: &'static mut DirState = TryBox::new(DirState::default())?.leak();
-    let slot: &'static mut DirSlot = TryBox::new(DirSlot { magic: AtomicUsize::new(MAGIC_DIR), lock: niji_rt::sync::GroupMutex::new(niji_rt::sync::group::DIRTREE), state: AtomicUsize::new(addr_of(state)), next: AtomicUsize::new(0), all: AtomicUsize::new(0) })?.leak();
+    let slot: &'static mut DirSlot = TryBox::new(DirSlot { magic: AtomicUsize::new(MAGIC_DIR), lock: niji_rt::sync::GroupMutex::new(), state: AtomicUsize::new(addr_of(state)), next: AtomicUsize::new(0), all: AtomicUsize::new(0) })?.leak();
     let a = addr_of(slot);
     let mut head = DIR_ALL.load(Relaxed);
     loop {
@@ -197,7 +197,7 @@ fn recycle_fts(a: usize) {
 
 /// The lock of the `DIR` at `d` (a test holds it from another thread).
 #[cfg(test)]
-pub(crate) fn dir_lock(d: usize) -> KResult<&'static niji_rt::sync::GroupMutex> {
+pub(crate) fn dir_lock(d: usize) -> KResult<&'static niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTREE }>> {
     dir_slot(d).map(|s| &s.lock)
 }
 
@@ -205,7 +205,7 @@ pub(crate) fn dir_lock(d: usize) -> KResult<&'static niji_rt::sync::GroupMutex> 
 /// `Alone`; as the stdio stream locks): nobody else can then hold or wait for it, and the
 /// two atomic read-modify-writes are most of a buffered `readdir` (DU-3).
 #[inline]
-fn lock_unless_alone(m: &niji_rt::sync::GroupMutex) -> Option<niji_rt::sync::MutexGuard<'_, CSys>> {
+fn lock_unless_alone(m: &niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTREE }>) -> Option<niji_rt::sync::MutexGuard<'_, CSys>> {
     if let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() { None } else { Some(m.lock(&CSys)) }
 }
 

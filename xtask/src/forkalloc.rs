@@ -282,6 +282,7 @@ fn lock_types(sources: &[String]) -> HashSet<String> {
                 current = None;
             } else if let Some(name) = &current {
                 let ty = l.split_once(':').map_or("", |(_, ty)| ty).trim().trim_end_matches(',');
+                let ty = ty.split('<').next().unwrap_or(ty);
                 if ["RawMutex", "SpinLock", "GroupMutex"].contains(&ty.rsplit("::").next().unwrap_or(ty)) {
                     types.insert(name.clone());
                 }
@@ -300,7 +301,8 @@ fn lock_statics(s: &str, types: &HashSet<String>) -> Vec<(usize, String)> {
         let Some((name, ty)) = rest.split_once(':') else { continue };
         let name = name.trim();
         let ty = ty.split('=').next().unwrap_or("").trim();
-        let last = ty.rsplit("::").next().unwrap_or(ty);
+        let bare = ty.split('<').next().unwrap_or(ty);
+        let last = bare.rsplit("::").next().unwrap_or(bare);
         if !name.is_empty() && name.bytes().all(ident) && types.contains(last) {
             out.push((i + 1, name.to_string()));
         }
@@ -386,6 +388,11 @@ mod tests {
         let held = "pub struct Cursor {\n    lock: RawMutex,\n}\npub static PW: Cursor = Cursor::new();\n";
         assert_eq!(lock_errors(&f("crates/legacy/src/cursors.rs", held), fork).1.len(), 1);
         assert_eq!(lock_errors(&f("crates/legacy/src/cursors.rs", &format!("{held}fn c() {{ PW.reset(); }}\n")), fork), (1, vec![]));
+        // A lock type with its group as a const generic, as a static and as a field.
+        let grouped = "pub static LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::INTL }> = GroupMutex::new();\n";
+        assert_eq!(lock_errors(&f("crates/legacy/src/intl.rs", grouped), fork).1.len(), 1);
+        let grouped_field = "pub struct Db {\n    lock: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::ACCOUNTING }>,\n}\npub static DB: Db = Db::new();\n";
+        assert_eq!(lock_errors(&f("crates/legacy/src/accounting.rs", grouped_field), fork).1.len(), 1);
         // A registry the child reset does not call.
         assert_eq!(lock_errors(&f("crates/boundary/src/dirtree.rs", lock), &fork.replace("{ free_gone_holders(); }", "{}")).1.len(), 1);
     }

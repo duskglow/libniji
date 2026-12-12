@@ -169,7 +169,7 @@ pub fn stamp(sec: i64, nsec: i64) -> (i64, i64) {
 /// The process-wide `utmp` cursor and file name (`setutent`, `getutent`, `getutid`,
 /// `getutline`, `pututline`, `endutent`, `utmpname`, and the `utmpx` names).
 pub struct UtmpDb {
-    lock: niji_rt::sync::GroupMutex,
+    lock: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::ACCOUNTING }>,
     /// The open file, -1 when closed.
     fd: AtomicI32,
     /// The offset of the next record.
@@ -189,15 +189,16 @@ impl Default for UtmpDb {
 }
 
 impl UtmpDb {
-    /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
+    /// Free the lock whoever held it, if the process took a lock of its group (`used`,
+    /// `niji_rt::sync::groups_used`): in a `fork` child, for a holder that does not exist there
     /// (`fork::free_gone_holders`, D-22.38).
-    pub fn reset_lock(&self) {
-        self.lock.reset();
+    pub fn reset_lock_if_used(&self, used: u32) {
+        self.lock.reset_if_used(used);
     }
 
     /// Closed, on the system file.
     pub const fn new() -> UtmpDb {
-        UtmpDb { lock: niji_rt::sync::GroupMutex::new(niji_rt::sync::group::ACCOUNTING), fd: AtomicI32::new(-1), offset: AtomicU64::new(0), write_error: AtomicI32::new(0), named: AtomicBool::new(false), name_len: AtomicUsize::new(0), name: Buf::new() }
+        UtmpDb { lock: niji_rt::sync::GroupMutex::new(), fd: AtomicI32::new(-1), offset: AtomicU64::new(0), write_error: AtomicI32::new(0), named: AtomicBool::new(false), name_len: AtomicUsize::new(0), name: Buf::new() }
     }
 
     /// `utmpname(name)`: close the file and use `name` from now on (any text, the empty one
@@ -383,7 +384,7 @@ pub fn wtmp_record(line: &[u8], name: &[u8], host: &[u8], pid: i32, time: (i64, 
 /// The descriptor holding the password-file lock, -1 when not held.
 static PWD_LOCK_FD: AtomicI32 = AtomicI32::new(-1);
 /// Serializes `lckpwdf` and `ulckpwdf`.
-pub static PWD_LOCK_GUARD: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::ACCOUNTING);
+pub static PWD_LOCK_GUARD: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::ACCOUNTING }> = niji_rt::sync::GroupMutex::new();
 
 /// `lckpwdf()` on the lock file `file`: `Ok(true)` once locked, `Ok(false)` when this process
 /// holds it already; the open error (privilege), or `EAGAIN` after `timeout_ms`.
@@ -420,7 +421,7 @@ pub fn unlock_passwd<S: Sys>(sys: &S) -> bool {
 /// The index of the next shell `getusershell` returns (process-wide).
 static SHELL_NEXT: AtomicUsize = AtomicUsize::new(0);
 /// Serializes the shell cursor.
-pub static SHELL_LOCK: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::ACCOUNTING);
+pub static SHELL_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::ACCOUNTING }> = niji_rt::sync::GroupMutex::new();
 
 /// `getusershell()` over `file`: the next shell given to `f` (and the cursor moved past it),
 /// `None` at the end. A file that cannot be read lists `/bin/sh` and `/bin/csh`.

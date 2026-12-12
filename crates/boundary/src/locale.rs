@@ -87,7 +87,7 @@ impl Permanent for Glue {
 
 /// The arena's lock. Taken only inside `global_locale`'s lock (interning), so a `fork` child
 /// never finds it held unless it also finds that lock held.
-pub(crate) static PERM_LOCK: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::LOCALE);
+pub(crate) static PERM_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::LOCALE }> = niji_rt::sync::GroupMutex::new();
 /// The arena's next free byte and the end of its current chunk (0: no chunk yet).
 static PERM_NEXT: AtomicUsize = AtomicUsize::new(0);
 static PERM_END: AtomicUsize = AtomicUsize::new(0);
