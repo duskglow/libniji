@@ -1,0 +1,11 @@
+id = "D-22.39"
+section = "s22"
+spec = "§22.1, §22.3"
+ann = "—"
+status = "active"
+story = "GLOB-CALLOUT-THREAD-EXIT"
+date = "2026-12-12"
+tests = ["crates/products/tests/runtime/forced_unwind_products.rs::a_thread_ends_inside_each_glob_call_out_as_in_the_reference"]
+body = '''
+**The exit without an unwinder runs the old-style records of frames newer than a cleanup buffer before it jumps to that buffer** (GLOB-CALLOUT-THREAD-EXIT). The buffer's handler and `__pthread_unwind_next` run on the stack those newer frames held, and a record (a guard frame's undo, D-14.26; an `nftw` or `qsort` guard) points into them: run after the jump, it read overwritten state (`free(): invalid pointer` from a `glob` `errfunc` that called `pthread_exit` under a C `pthread_cleanup_push`). Records are ordered by stack address, as the forced unwind's stop function orders them by frame address.
+'''

@@ -210,6 +210,12 @@ pub(crate) fn locale(dest: &Path, lang: &str, charset: &str, probe: &str) -> boo
         }
     };
     if made && tmp.join(probe).exists() {
+        // A `dest` without `probe` (a build cut short, a plants copy reset that removed a
+        // file of it) is incomplete; left in place it would make the rename fail and the caller report "no
+        // localedef" with localedef present. Replaced under the lock.
+        if dest.exists() && !dest.join(probe).exists() {
+            let _ = std::fs::remove_dir_all(dest);
+        }
         // Losing a race with a builder that holds no lock is fine: its locale is complete too.
         let _ = std::fs::rename(&tmp, dest);
     }

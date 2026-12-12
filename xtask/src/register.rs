@@ -151,6 +151,11 @@ fn stale_references(root: &Path, max: u32) -> Result<Vec<String>, String> {
     Ok(bad)
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("register", check),
+];
+
 #[cfg(test)]
 mod tests {
     use super::register_refs;

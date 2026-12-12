@@ -77,6 +77,16 @@ pub(super) fn log_matches(log: &Path, re: &str) -> bool {
     Command::new("grep").args(["-q", "-E", "-e", re]).arg(log).stdin(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
+/// Whether `text` matches the extended regular expression, by the same `grep -E` as [`log_matches`].
+pub(super) fn text_matches(text: &str, re: &str) -> bool {
+    let Ok(mut child) = Command::new("grep").args(["-q", "-E", "-e", re]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false };
+    if let Some(mut stdin) = child.stdin.take() {
+        // grep -q may exit at its first match and close the pipe: a write error then is not a failure.
+        let _ = stdin.write_all(text.as_bytes());
+    }
+    child.wait().is_ok_and(|s| s.success())
+}
+
 /// XTASK-PLANTS-CATCHER: what caught a plant, read from its command's log: `<test binary> <test name>` of the
 /// first failing test the log names, so a run's record says which test is the evidence for the plant.
 ///
@@ -127,7 +137,7 @@ pub fn catcher(log: &str) -> String {
         None => match binary {
             Some(b) => format!("{b} (the log names no failing test)"),
             None if compile => "the build (the mutant does not compile)".into(),
-            None => "no test the log names".into(),
+            None => super::skips::NOTHING_NAMED.into(),
         },
     }
 }

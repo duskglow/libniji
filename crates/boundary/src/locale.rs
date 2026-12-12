@@ -12,6 +12,7 @@ use core::sync::atomic::{AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
 use niji::error::{Errno, KResult};
 use niji::locale::file::Cat;
+use niji::locale::key::{self, Key};
 use niji::ctype::Class;
 use niji::locale::view::{LocaleView, EMPTY};
 use niji::locale::{Ctype, Item, Locale};
@@ -87,14 +88,22 @@ impl Permanent for Glue {
     }
 }
 
-/// The arena's lock. Taken only inside `global_locale`'s lock (interning), so a `fork` child
-/// never finds it held unless it also finds that lock held.
-static PERM_LOCK: RawMutex = RawMutex::new();
-/// The arena's next free byte and the end of its current chunk (0: no chunk yet).
-static PERM_NEXT: AtomicUsize = AtomicUsize::new(0);
-static PERM_END: AtomicUsize = AtomicUsize::new(0);
-/// The size of the next chunk: 16 KiB first (one UTF-8 locale's data fits), doubling to 1 MiB.
-static PERM_CHUNK: AtomicUsize = AtomicUsize::new(16 << 10);
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    /// The arena's lock. Taken only inside `global_locale`'s lock (interning), so a `fork` child
+    /// never finds it held unless it also finds that lock held.
+    static PERM_LOCK: RawMutex = RawMutex::new();
+}
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    /// The arena's next free byte and the end of its current chunk (0: no chunk yet).
+    static PERM_NEXT: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    static PERM_END: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(setlocale);
+    /// The size of the next chunk: 16 KiB first (one UTF-8 locale's data fits), doubling to 1 MiB.
+    static PERM_CHUNK: AtomicUsize = AtomicUsize::new(16 << 10);
+}
 /// The largest chunk the doubling reaches.
 const PERM_CHUNK_MAX: usize = 1 << 20;
 
@@ -565,12 +574,14 @@ fn publish_global() {
     }
 }
 
-/// `ld.so`'s note of the program's COPY relocations of the six legacy ctype objects
-/// (`StartInfo::ctype_copies`, set at start): the address of six words in the loader, each that
-/// object's COPY or 0; 0 when the program copies none of them. One word, not the six: it is
-/// start-up data (`startup-state.list`), and the words are read only by a `setlocale` that needs
-/// them ([`crate::conv::loader_ctype_copies`]).
-pub static LOADER_CTYPE_COPIES: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(thread), zeroed;
+    /// `ld.so`'s note of the program's COPY relocations of the six legacy ctype objects
+    /// (`StartInfo::ctype_copies`, set at start): the address of six words in the loader, each that
+    /// object's COPY or 0; 0 when the program copies none of them. One word, not the six: it is
+    /// start-up data (`niji_kernel::phase!`), and the words are read only by a `setlocale` that needs
+    /// them ([`crate::conv::loader_ctype_copies`]).
+    pub static LOADER_CTYPE_COPIES: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// Where the six legacy ctype objects (`CTYPE_STORE_ORDER` of `xtask/src/compat_objects.rs`) are
 /// for [`crate::ffi::compat_ctype_store`]: an old binary's COPY of an object (every reference then
@@ -1006,15 +1017,14 @@ pub fn langinfo(item: i32, v: &LocaleView) -> usize {
     // The `nl_item`'s bits as unsigned: category number above 16 bits, item index below. A
     // negative item, a number past the table, `LC_ALL` and the name item (index 0xffff: no table
     // has that many entries) find no entry and take the slow path.
-    let bits = u32::from_ne_bytes(item.to_ne_bytes());
-    let index = usize::try_from(bits & 0xffff).unwrap_or(usize::MAX);
+    let key = Key::nl_item(item);
     // PARITY-SMALL-ENTRY: the view's answer table (the same words the match below works out),
     // one bounds check and one load. Until a view has decoded `ANSWERS_AFTER` entries below, its
     // table is `NO_ANSWERS` (every lookup misses): building a view costs nothing for it.
-    if let Some(a) = tb::answers_at(v.answers()).get(bits >> 16, index) {
+    if let Some(a) = tb::answers_at(v.answers()).get(key) {
         return a;
     }
-    langinfo_decode(item, v)
+    langinfo_decode(key, v)
 }
 
 /// [`langinfo`] without a table answer: decode the entry (and count the call towards the view's
@@ -1022,9 +1032,8 @@ pub fn langinfo(item: i32, v: &LocaleView) -> usize {
 /// `note_decoded` call made every `nl_langinfo` save and restore three registers
 /// (PARITY-SMALL-ENTRY-2, +5 instructions per call).
 #[inline(never)]
-fn langinfo_decode(item: i32, v: &LocaleView) -> usize {
-    let bits = u32::from_ne_bytes(item.to_ne_bytes());
-    if let Some(entry) = v.entry(bits >> 16, usize::try_from(bits & 0xffff).unwrap_or(usize::MAX)) {
+fn langinfo_decode(key: Key, v: &LocaleView) -> usize {
+    if let Some(entry) = v.entry(key) {
         v.note_decoded();
         return match entry {
             Item::Word(v) => usize::try_from(v).unwrap_or(0),
@@ -1032,22 +1041,21 @@ fn langinfo_decode(item: i32, v: &LocaleView) -> usize {
             Item::Bytes(b) => b.as_ptr().expose_provenance(),
         };
     }
-    langinfo_slow(item, v.locale())
+    langinfo_slow(key, v.locale())
 }
 
 /// [`langinfo`] for what the item table does not answer: the name item, items past the table,
 /// a category read from its file, an unknown category.
 #[cold]
 #[inline(never)]
-fn langinfo_slow(item: i32, l: &Locale) -> usize {
+fn langinfo_slow(key: Key, l: &Locale) -> usize {
     let empty = EMPTY.as_ptr().expose_provenance();
-    let (cat, Ok(index)) = (item >> 16, usize::try_from(item & 0xffff)) else { return empty };
-    let Some(cat) = Cat::from_number(cat) else { return empty };
     // `_NL_LOCALE_NAME(category)`: index 0xffff names the category's locale (glibc 2.26).
-    if index == 0xffff {
+    if let Some(cat) = key.locale_name() {
         return gl::name_z(&CSys, &Glue, l.name(cat)).map_or(empty, |s| s.as_ptr().expose_provenance());
     }
-    match l.langinfo(cat, index) {
+    // An unknown category reads as empty bytes.
+    match l.langinfo(key) {
         Item::Word(v) => usize::try_from(v).unwrap_or(0),
         Item::Bytes([]) => empty,
         Item::Bytes(b) => b.as_ptr().expose_provenance(),
@@ -1056,8 +1064,8 @@ fn langinfo_slow(item: i32, l: &Locale) -> usize {
 
 /// A string item's address for `struct lconv`; a grouping that begins with 0x7f or 0xff (no
 /// grouping) is `""`.
-fn lconv_string(l: &Locale, cat: Cat, index: usize, grouping: bool) -> usize {
-    let s = l.langinfo_string(cat, index);
+fn lconv_string(l: &Locale, k: Key, grouping: bool) -> usize {
+    let s = l.langinfo_string(k);
     if s.is_empty() || (grouping && matches!(s.first(), Some(0x7f | 0xff))) {
         return EMPTY.as_ptr().expose_provenance();
     }
@@ -1065,8 +1073,8 @@ fn lconv_string(l: &Locale, cat: Cat, index: usize, grouping: bool) -> usize {
 }
 
 /// A byte item for `struct lconv`: 0xff (none) is `CHAR_MAX`.
-fn lconv_char(l: &Locale, index: usize) -> u8 {
-    match l.langinfo(Cat::Monetary, index) {
+fn lconv_char(l: &Locale, k: Key) -> u8 {
+    match l.langinfo(k) {
         Item::Bytes(b) => match b.first() {
             None | Some(0xff) => 127,
             Some(&v) => v,
@@ -1090,19 +1098,18 @@ pub fn localeconv() -> usize {
 /// items 7..=14 and 16..=21, packed little-endian).
 fn lconv_words(l: &Locale) -> [usize; 12] {
     let strings = [
-        (Cat::Numeric, 0, false), (Cat::Numeric, 1, false), (Cat::Numeric, 2, true),
-        (Cat::Monetary, 0, false), (Cat::Monetary, 1, false), (Cat::Monetary, 2, false),
-        (Cat::Monetary, 3, false), (Cat::Monetary, 4, true), (Cat::Monetary, 5, false), (Cat::Monetary, 6, false),
+        (key::RADIXCHAR, false), (key::THOUSEP, false), (key::GROUPING, true),
+        (key::INT_CURR_SYMBOL, false), (key::CURRENCY_SYMBOL, false), (key::MON_DECIMAL_POINT, false),
+        (key::MON_THOUSANDS_SEP, false), (key::MON_GROUPING, true), (key::POSITIVE_SIGN, false), (key::NEGATIVE_SIGN, false),
     ];
     let mut out = [0usize; 12];
-    for (slot, (cat, index, grouping)) in out.iter_mut().zip(strings) {
-        *slot = lconv_string(l, cat, index, grouping);
+    for (slot, (k, grouping)) in out.iter_mut().zip(strings) {
+        *slot = lconv_string(l, k, grouping);
     }
-    let chars: [u8; 16] = [
-        lconv_char(l, 7), lconv_char(l, 8), lconv_char(l, 9), lconv_char(l, 10), lconv_char(l, 11), lconv_char(l, 12),
-        lconv_char(l, 13), lconv_char(l, 14), lconv_char(l, 16), lconv_char(l, 17), lconv_char(l, 18), lconv_char(l, 19),
-        lconv_char(l, 20), lconv_char(l, 21), 0, 0,
-    ];
+    let mut chars = [0u8; 16];
+    for (c, k) in chars.iter_mut().zip(key::LCONV_CHARS) {
+        *c = lconv_char(l, k);
+    }
     for (slot, bytes) in out.iter_mut().skip(10).zip(chars.as_chunks::<8>().0.iter()) {
         let word: [u8; 8] = *bytes;
         *slot = usize::from_le_bytes(word);
@@ -1182,8 +1189,8 @@ pub fn rpmatch(response: usize) -> i32 {
         return -1;
     }
     let l = current();
-    for (index, answer) in [(0usize, 1), (1, 0)] {
-        let Item::Bytes(expr) = l.langinfo(Cat::Messages, index) else { continue };
+    for (k, answer) in [(key::YESEXPR, 1), (key::NOEXPR, 0)] {
+        let Item::Bytes(expr) = l.langinfo(k) else { continue };
         let expr = expr.split(|&b| b == 0).next().unwrap_or(&[]);
         let mut re = niji_abi::layout::regex_t { buffer: 0, allocated: 0, used: 0, syntax: 0, fastmap: 0, translate: 0, re_nsub: 0, can_be_null: [0] };
         let flags = niji::pattern::regex::cflags::EXTENDED | niji::pattern::regex::cflags::NOSUB;
@@ -1281,7 +1288,7 @@ mod tests {
             for cat in (-2..16).chain([0x7fff, 0x8000]) {
                 for index in (0..300).chain([0xfffe]) {
                     let item = (cat << 16) | index;
-                    let want = langinfo_slow(item, v.locale());
+                    let want = langinfo_slow(Key::nl_item(item), v.locale());
                     assert_eq!(langinfo(item, v), want, "{:?} item {cat:#x}:{index}", v.locale().name(Cat::Ctype));
                     asked += 1;
                     hits += usize::from(want != EMPTY.as_ptr().expose_provenance());
@@ -1289,7 +1296,7 @@ mod tests {
             }
         }
         for item in [-1, i32::MIN, i32::MAX, 0xffff, (6 << 16) | 3, 13 << 16] {
-            assert_eq!(langinfo(item, &c), langinfo_slow(item, c.locale()), "item {item:#x}");
+            assert_eq!(langinfo(item, &c), langinfo_slow(Key::nl_item(item), c.locale()), "item {item:#x}");
         }
         // Not vacuous: plenty of real entries were compared, and both tables were used.
         assert!(asked > 20_000 && hits > 600, "{asked} asked, {hits} non-empty");

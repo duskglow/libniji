@@ -48,6 +48,32 @@ pub(super) fn missing_in(copy: &Path, paths: &[String]) -> Vec<String> {
 /// The rsync arguments that leave a copy's build directories out of it: the source only.
 pub(super) const COPY_EXCLUDES: [&str; 4] = ["--exclude", "/target", "--exclude", "/fuzz/target"];
 
+/// The test caches a copy carries from the tree: test outputs whose absence in a copy is not a missing tool or
+/// capability. A copy has its tree's tools, CPU features and privileges and builds its own products; what remains
+/// is the locales the tests compile with `localedef` into `target/test-locales` and its `target/test-locales-<x>`
+/// siblings.
+pub(super) const CARRIED_PREFIX: &str = "test-locales";
+
+/// Copy the tree's `target/test-locales*` directories ([`CARRIED_PREFIX`]) into `copy`'s
+/// `target/`, equal to the tree's (`rsync -a --delete`), without the builders' lock files and private temporaries, so
+/// the copy's tests find the locales the tree's tests made. A test still compiles any locale missing from them. The
+/// directories carried.
+pub fn carry_test_caches(src: &Path, copy: &Path) -> Result<Vec<String>, String> {
+    let Ok(entries) = fs::read_dir(src.join("target")) else { return Ok(Vec::new()) };
+    let mut names: Vec<String> = entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.starts_with(CARRIED_PREFIX)).collect();
+    names.sort();
+    if names.is_empty() {
+        return Ok(names);
+    }
+    fs::create_dir_all(copy.join("target")).map_err(|e| format!("{}: {e}", copy.join("target").display()))?;
+    for n in &names {
+        let mut rsync = Command::new("rsync");
+        rsync.args(["-a", "--delete", "--exclude", "*.lock", "--exclude", "*.tmp-*"]).arg(format!("{}/", src.join("target").join(n).display())).arg(copy.join("target").join(n));
+        crate::run(&mut rsync).map_err(|e| format!("target/{n}: {e}"))?;
+    }
+    Ok(names)
+}
+
 /// PLANTS-WARM-COPY: the role's warm copies when `--warm` and `--cold` are not given: `plants-warm/<tree name>` in
 /// `--dir`'s grandparent, beside the story directories (`/dev/shm/claude/<story>/plants-<n>` gives
 /// `/dev/shm/claude/plants-warm/<role>`). `None` (every copy cold) when that grandparent is `/` or absent.
@@ -59,8 +85,8 @@ pub fn default_warm(dir: &Path, src: &Path) -> Option<PathBuf> {
 
 /// PLANTS-WARM-COPY: one warm copy, held by this run: its path and its lock (released when dropped, or when the process
 /// ends however it ends).
-pub(super) struct Warm {
-    pub(super) path: PathBuf,
+pub(crate) struct Warm {
+    pub(crate) path: PathBuf,
     pub(super) _lock: fs::File,
 }
 
@@ -528,4 +554,59 @@ pub(super) struct CopyRun {
     pub(super) plants: Vec<(usize, Option<Verdict>, String)>,
     /// An error was recorded for a plant (the run goes on, but exits 1).
     pub(super) failed: bool,
+}
+
+/// PLANTS-WARM-COPY: warm copy `k` of `root` when it is free, fits the warm copies' budget ([`fit_budget`]) and syncs
+/// with `src` ([`sync_warm`]), held (locked) until dropped; `None` (the reason printed after `pre`): a cold copy
+/// instead. `cargo xtask plants` and `cargo xtask mutants` both make their copies through it.
+pub(crate) fn take_synced_warm(src: &Path, root: &Path, k: usize, pre: &str) -> Option<Warm> {
+    let taken = take_warm(root, k).and_then(|w| w.map(|w| fit_budget(root, &w).map(|f| (w, f))).transpose());
+    let gone = |f: &Fitted| f.evicted.iter().map(|(p, b)| format!("{} ({})", p.display(), gib(*b))).collect::<Vec<_>>().join(", ");
+    match taken {
+        Ok(Some((w, f))) if !f.fits => println!("{pre} warm copy {} does not fit the warm copies' budget ({}; removed, least recently used first: {}): a cold copy instead", w.path.display(), f.summary, gone(&f)),
+        Ok(Some((w, f))) => {
+            if !f.evicted.is_empty() {
+                println!("{pre} warm copies' budget {}; removed, least recently used first: {}", f.summary, gone(&f));
+            }
+            let start = Instant::now();
+            match sync_warm(src, &w.path) {
+                Ok(s) => {
+                    println!("{pre} warm copy {} -> {} (synced by content in {:.1}s: {} files written with a fresh mtime, {} paths deleted; target directories pruned to cargo's cache, {} entries removed)", src.display(), w.path.display(), start.elapsed().as_secs_f64(), s.written, s.deleted, s.pruned);
+                    return Some(w);
+                }
+                Err(e) => println!("{pre} warm copy {} not used ({e}); a cold copy instead", w.path.display()),
+            }
+        }
+        Ok(None) => println!("{pre} warm copy {}/copy-{} is busy (another run holds its lock); a cold copy instead", root.display(), k + 1),
+        Err(e) => println!("{pre} warm copy in {} not used ({e}); a cold copy instead", root.display()),
+    }
+    None
+}
+
+/// Why a copy could not be made ready ([`fill_and_check`]).
+pub(crate) enum CopyFailed {
+    /// The cold copy's rsync failed.
+    Copy(String),
+    /// The copy lacks a source path of the tree, or the paths cannot be listed: the run is refused.
+    Refused(String),
+}
+
+/// Make `copy` ready for a run on `src`: a cold copy (`cold`) is filled by rsync of the source without the build
+/// directories ([`COPY_EXCLUDES`]; a warm one was synced by [`take_synced_warm`]); then every source path of `src`
+/// ([`source_paths`]) must be in it, so no test misses a file it needs. Progress lines start with `pre`.
+pub(crate) fn fill_and_check(src: &Path, copy: &Path, cold: bool, pre: &str) -> Result<(), CopyFailed> {
+    if cold {
+        let mut rsync = Command::new("rsync");
+        rsync.arg("-a").args(COPY_EXCLUDES).arg(format!("{}/", src.display())).arg(copy);
+        crate::run(&mut rsync).map_err(CopyFailed::Copy)?;
+        println!("{pre} copy {} -> {}", src.display(), copy.display());
+    }
+    let (paths, how) = source_paths(src).map_err(|e| CopyFailed::Refused(format!("cannot list the source paths of {}: {e}", src.display())))?;
+    let missing = missing_in(copy, &paths);
+    if !missing.is_empty() {
+        let shown: Vec<&str> = missing.iter().take(20).map(String::as_str).collect();
+        return Err(CopyFailed::Refused(format!("the copy lacks {} of {} source paths ({how}), so a test could miss a file it needs: {}{}", missing.len(), paths.len(), shown.join(", "), if missing.len() > 20 { ", ..." } else { "" })));
+    }
+    println!("{pre} copy check: all {} source paths ({how}) are in the copy", paths.len());
+    Ok(())
 }

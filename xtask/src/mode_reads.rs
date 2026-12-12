@@ -393,6 +393,12 @@ pub fn alloc_grant(root: &Path) -> Result<(), String> {
     }
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("alloc-grant", alloc_grant),
+    ("mode-reads", static_check),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

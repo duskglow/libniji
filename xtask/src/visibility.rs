@@ -197,6 +197,11 @@ pub fn check(root: &Path) -> Result<(), String> {
     }
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("visibility", check),
+];
+
 #[cfg(test)]
 mod tests {
     //! no spec clause: Appendix C.12's table format (SL-HEADERS-2); each test breaks one rule of the check.
@@ -282,5 +287,96 @@ mod tests {
         // An include error does not make a name visible; the empty unit and the exemptions do.
         fails(CFG, &VIS.replace("stdio.h\tFILE\ttypedef\t*\n", ""), &["FILE"], "`FILE`");
         assert_eq!(errs(CFG, VIS, &["_GNU_SOURCE", "sched_getattr"]), Vec::<String>::new());
+    }
+
+    // The driver of the splice test: argv 1 is the tree, argv 2 a directory holding the committed tables. `QCMD` and
+    // `HAND` are hand-recorded (no candidate); `bad.h` fails to include in `lfs`; `NEW` is a candidate the committed
+    // table never probed; `fort` has no base configuration.
+    const SPLICE_DRIVER: &str = r#"
+import sys
+sys.path.insert(0, sys.argv[1] + "/spec/tools")
+import header_probe as p
+out = sys.argv[2]
+cfgs = [("c17", "c", "-std=c17", "C17"), ("lfs", "c", "-std=c17 -D_LARGEFILE_SOURCE", "LFS"),
+        ("fort", "c", "-std=gnu17 -O2 -D_FORTIFY_SOURCE=2", "fortify"), ("cxx98", "c++", "-std=c++98", "C++98")]
+gap = lambda key, lang: "not a candidate" if key[1] in ("QCMD", "HAND") else None
+try:
+    p.splice(out, {}, ["fort"], cfgs, gap)
+    print("fort: spliced")
+except SystemExit as e:
+    print("fort:", str(e).split(";")[0])
+probed = {("stdio.h", "EOF", "macro"): {"lfs"}, ("bad.h", "-", "include-error"): {"lfs"},
+          ("foo.h", "-", "include-error"): {"lfs"}, ("stdio.h", "NEW", "macro"): {"lfs"}}
+sets, ids, carried, bases, dropped = p.splice(out, probed, ["lfs"], cfgs, gap)
+p.write_tables(out, [c for c in cfgs if c[0] in ids], sets)
+print(sorted(carried.items()), bases, dropped)
+"#;
+
+    // Prints the visibility.tsv rows whose name is not one of header_probe.py's candidates (argv 1: the tree).
+    const CANDIDATE_DRIVER: &str = r#"
+import os, sys
+sys.path.insert(0, os.path.join(sys.argv[1], "spec/tools"))
+import header_probe as p
+names, tags = map(set, p.candidates())
+with open(os.path.join(sys.argv[1], "spec/abi/visibility.tsv")) as f:
+    for line in f.read().splitlines()[1:]:
+        h, n, k, _ = line.split("\t")
+        if k != "include-error" and n not in (tags if k in ("struct", "union", "enum") else names):
+            print(h, n, k)
+"#;
+
+    // no spec clause: every row of visibility.tsv names a candidate of header_probe.py, so a probe run measures it.
+    // A row kept by hand is in no probe run: a splice that adds configurations can only carry its cells forward.
+    // Skipped, and says why, without python3.
+    #[test]
+    fn every_visibility_row_is_a_probe_candidate() {
+        if std::process::Command::new("python3").arg("-c").arg("pass").output().is_err() {
+            eprintln!("skipped: needs python3 (header_probe.py gives the candidates)");
+            return;
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let out = std::process::Command::new("python3").arg("-I").arg("-c").arg(CANDIDATE_DRIVER).arg(&root).output().expect("python3");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "driver failed:\n{text}{}", String::from_utf8_lossy(&out.stderr));
+        assert!(text.is_empty(), "visibility.tsv rows no probe candidate names (add the name to a header_probe.d fragment):\n{text}");
+    }
+
+    // no spec clause: header_probe.py --splice adds configurations to the committed tables. A cell the run did not
+    // probe is carried forward and reported, never written "not visible": a hand-recorded row keeps its committed
+    // cells and takes its base configuration's cell in a new configuration. A new include-error row is added; a
+    // header that fails to include shows none of its names; a new name the other configurations never probed is
+    // dropped; a new configuration without a base fails the run. Skipped, and says why, without python3.
+    #[test]
+    fn probe_splice_carries_unprobed_cells() {
+        if std::process::Command::new("python3").arg("-c").arg("pass").output().is_err() {
+            eprintln!("skipped: needs python3 (header_probe.py is the code under test)");
+            return;
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let dir = std::env::temp_dir().join(format!("niji-splice-test.{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ftm-configs.tsv"), "id\tlanguage\tflags\tprobes\nc17\tc\t-std=c17\tC17\ncxx98\tc++\t-std=c++98\tC++98\n").unwrap();
+        std::fs::write(
+            dir.join("visibility.tsv"),
+            "header\tname\tkind\tconfigs\nbad.h\tHAND\tmacro\t*\nstdio.h\tEOF\tmacro\t*\nsys/quota.h\tQCMD\tmacro\t!cxx98\n",
+        )
+        .unwrap();
+        let out = std::process::Command::new("python3").arg("-I").arg("-c").arg(SPLICE_DRIVER).arg(&root).arg(&dir).output().expect("python3");
+        let configs = std::fs::read_to_string(dir.join("ftm-configs.tsv")).unwrap_or_default();
+        let vis = std::fs::read_to_string(dir.join("visibility.tsv")).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(out.status.success(), "driver failed:\n{text}{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(
+            text,
+            "fort: splice: 2 committed cells not probed in a new configuration that has no base configuration to carry them from\n\
+             [(('sys/quota.h', 'QCMD', 'macro'), ('not a candidate', ['lfs']))] {'lfs': 'c17'} 1\n"
+        );
+        assert_eq!(configs, "id\tlanguage\tflags\tprobes\nc17\tc\t-std=c17\tC17\nlfs\tc\t-std=c17 -D_LARGEFILE_SOURCE\tLFS\ncxx98\tc++\t-std=c++98\tC++98\n");
+        assert_eq!(
+            vis,
+            "header\tname\tkind\tconfigs\nbad.h\t-\tinclude-error\tlfs\nbad.h\tHAND\tmacro\t!lfs\nfoo.h\t-\tinclude-error\tlfs\n\
+             stdio.h\tEOF\tmacro\t*\nsys/quota.h\tQCMD\tmacro\t!cxx98\n"
+        );
     }
 }

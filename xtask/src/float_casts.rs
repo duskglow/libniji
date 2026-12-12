@@ -76,3 +76,8 @@ pub fn static_check(root: &Path) -> Result<(), String> {
         Err(format!("float-to-integer casts whose operand range is not stated (D-10.95; an operand at or past the signed range raises invalid in hardware):\n{}", bad.join("\n")))
     }
 }
+
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("float-casts", static_check),
+];

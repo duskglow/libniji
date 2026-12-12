@@ -102,8 +102,10 @@ pub static C_UTF8_TABLE: ClassTable = ClassTable::new();
 /// `.bss`: a page is touched only by a process that asks a wide class question there.
 static FILE_TABLES: [ClassTable; FILE_SLOTS] = [const { ClassTable::new() }; FILE_SLOTS];
 
-/// The next free slot of [`FILE_TABLES`].
-static FILE_NEXT: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { first_use(printf), zeroed;
+    /// The next free slot of [`FILE_TABLES`].
+    static FILE_NEXT: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// The table of a compiled view that found no free slot.
 static WALK_TABLE: ClassTable = ClassTable::new();

@@ -132,6 +132,12 @@
 #endif
 
 /* Large files: the *64 names, and _FILE_OFFSET_BITS=64 (on x86_64 the same types and exact aliases). */
+/* fseeko and ftello outside POSIX.1-2001: XSI from SUSv2, or _LARGEFILE_SOURCE in any language mode. */
+#if __NIJI_XSI >= 500 || defined _LARGEFILE_SOURCE
+# define __NIJI_LFS 1
+#else
+# define __NIJI_LFS 0
+#endif
 #if __NIJI_GNU || defined _LARGEFILE64_SOURCE
 # define __NIJI_LFS64 1
 #else
@@ -265,7 +271,7 @@
 #if __NIJI_XSI >= 700
 # define __USE_XOPEN2K8XSI 1
 #endif
-#if __NIJI_XSI >= 500 || defined _LARGEFILE_SOURCE
+#if __NIJI_LFS
 # define __USE_LARGEFILE 1
 #endif
 #if __NIJI_LFS64

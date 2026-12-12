@@ -583,7 +583,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         let so_final = release.join("libc.so.6");
         let so = tmp_name(&so_final);
         let so_input = product.join("libc-so-input.a");
-        prepare_libc_so_input(root, &archive, &product, "", &so_input, &scopes)?;
+        prepare_libc_so_input(&archive, &product, "", &so_input, &scopes)?;
         // Both links of the library (libc.so.6 and the opt-in's libc-owner.so) define the forwarding
         // aliases (SL-SONAMES) the version script names.
         let defsyms = forward_defsyms(root, &have)?;

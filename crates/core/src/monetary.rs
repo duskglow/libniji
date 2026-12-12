@@ -32,7 +32,7 @@
 //! format order (output is produced as the format is read).
 
 use crate::error::{Errno, Result};
-use crate::locale::file::Cat;
+use crate::locale::key::{self, Key};
 use crate::locale::{Item, Locale};
 use crate::mem::TryVec;
 use crate::num::float::{Float, Format, Rounding};
@@ -79,53 +79,32 @@ pub struct Conventions<'a> {
     pub international: [Placement; 2],
 }
 
-/// `LC_MONETARY` item numbers (the order of `struct lconv`'s monetary members).
-mod item {
-    pub(super) const INT_CURR_SYMBOL: usize = 0;
-    pub(super) const CURRENCY_SYMBOL: usize = 1;
-    pub(super) const DECIMAL_POINT: usize = 2;
-    pub(super) const THOUSANDS_SEP: usize = 3;
-    pub(super) const GROUPING: usize = 4;
-    pub(super) const POSITIVE_SIGN: usize = 5;
-    pub(super) const NEGATIVE_SIGN: usize = 6;
-    pub(super) const INT_FRAC_DIGITS: usize = 7;
-    pub(super) const FRAC_DIGITS: usize = 8;
-    /// `cs_precedes`, `sep_by_space`, `sign_posn` of a national positive amount.
-    pub(super) const P: [usize; 3] = [9, 10, 13];
-    /// The same, national negative.
-    pub(super) const N: [usize; 3] = [11, 12, 14];
-    /// The same, international positive.
-    pub(super) const INT_P: [usize; 3] = [16, 17, 20];
-    /// The same, international negative.
-    pub(super) const INT_N: [usize; 3] = [18, 19, 21];
-}
-
 impl Conventions<'static> {
     /// The conventions of `l`'s `LC_MONETARY` (and its `LC_NUMERIC` decimal point).
     pub fn of(l: &Locale) -> Conventions<'static> {
-        let s = |i| l.string(Cat::Monetary, i);
-        let b = |i| match l.item(Cat::Monetary, i) {
+        let s = |k| l.langinfo_string(k);
+        let b = |k| match l.langinfo(k) {
             Item::Bytes(&[v, ..]) => v,
             _ => 0xff,
         };
-        let p = |[cs, sep, posn]: [usize; 3]| Placement { cs_precedes: b(cs), sep_by_space: b(sep), sign_posn: b(posn) };
-        let decimal_point = match (s(item::DECIMAL_POINT), l.string(Cat::Numeric, 0)) {
+        let p = |[cs, sep, posn]: [Key; 3]| Placement { cs_precedes: b(cs), sep_by_space: b(sep), sign_posn: b(posn) };
+        let decimal_point = match (s(key::MON_DECIMAL_POINT), l.decimal_point()) {
             (m, _) if !m.is_empty() => m,
             (_, n) if !n.is_empty() => n,
             _ => b".",
         };
         Conventions {
-            int_curr_symbol: s(item::INT_CURR_SYMBOL),
-            currency_symbol: s(item::CURRENCY_SYMBOL),
+            int_curr_symbol: s(key::INT_CURR_SYMBOL),
+            currency_symbol: s(key::CURRENCY_SYMBOL),
             decimal_point,
-            thousands_sep: s(item::THOUSANDS_SEP),
-            grouping: s(item::GROUPING),
-            positive_sign: s(item::POSITIVE_SIGN),
-            negative_sign: s(item::NEGATIVE_SIGN),
-            int_frac_digits: b(item::INT_FRAC_DIGITS),
-            frac_digits: b(item::FRAC_DIGITS),
-            national: [p(item::P), p(item::N)],
-            international: [p(item::INT_P), p(item::INT_N)],
+            thousands_sep: s(key::MON_THOUSANDS_SEP),
+            grouping: s(key::MON_GROUPING),
+            positive_sign: s(key::POSITIVE_SIGN),
+            negative_sign: s(key::NEGATIVE_SIGN),
+            int_frac_digits: b(key::INT_FRAC_DIGITS),
+            frac_digits: b(key::FRAC_DIGITS),
+            national: [p(key::P_PLACEMENT), p(key::N_PLACEMENT)],
+            international: [p(key::INT_P_PLACEMENT), p(key::INT_N_PLACEMENT)],
         }
     }
 }

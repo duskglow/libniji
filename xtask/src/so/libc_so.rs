@@ -63,10 +63,10 @@ pub(super) fn exported_names(scopes: &BTreeMap<(String, String), String>) -> BTr
 /// libc.so.6's link input `input` from a laid-out `archive`, one sequence for both links ([`relayout_libc_so`]):
 /// glibc's WEAK exports weak ([`weaken_names_in_archive`]), then every `.data` object a dynamic relocation writes or
 /// the library exports moved to the written start-up cluster `.data1` (D-X.224; libc.a keeps its layout), with the
-/// `so-only` entries of startup-state.list (getopt's state, D-X.226). `tag` keeps each link's work directories apart.
-pub(super) fn prepare_libc_so_input(root: &Path, archive: &Path, product: &Path, tag: &str, input: &Path, scopes: &BTreeMap<(String, String), String>) -> Result<(), String> {
+/// `so.` phase sections (getopt's state, D-X.226, D-X.243). `tag` keeps each link's work directories apart.
+pub(super) fn prepare_libc_so_input(archive: &Path, product: &Path, tag: &str, input: &Path, scopes: &BTreeMap<(String, String), String>) -> Result<(), String> {
     weaken_names_in_archive(archive, &product.join(format!("weaken-so{tag}")), input, &weak_names(scopes)?)?;
-    crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), input, &product.join(format!("reloc-data-work{tag}")), &exported_names(scopes), root)?;
+    crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), input, &product.join(format!("reloc-data-work{tag}")), &exported_names(scopes))?;
     Ok(())
 }
 
@@ -99,7 +99,7 @@ pub(super) fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) ->
     fs::copy(lists.join(crate::hottext::PRE_GROUP_ARCHIVE), &archive).map_err(|e| format!("copy {}: {e}", archive.display()))?;
     lay_out_archive(root, &archive, &product, &so_list, Layout::Traced, crate::bins::Take::All)?;
     let input = product.join("libc-so-dyn-input.a");
-    prepare_libc_so_input(root, &archive, &product, "-dyn", &input, &r.scopes)?;
+    prepare_libc_so_input(&archive, &product, "-dyn", &input, &r.scopes)?;
     let placed = check_plan_definitions(&input, &dir.join(crate::bins::PLAN))?;
     println!("so: libc.so.6's plan: each of its {placed} functions is the definition the link takes");
     let so = tmp_name(&r.out);

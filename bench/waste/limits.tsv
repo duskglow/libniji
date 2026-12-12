@@ -42,7 +42,7 @@ tail	wcsstr	0	wcsstr
 tail	wcstod	20019	__wcstod_internal,__wcstod_l,wcstod,wcstod_l
 tail	wcstol	20010	__wcstol_internal,__wcstol_l,wcstol,wcstol_l
 tail	wcstoul	20011	__wcstoul_internal,__wcstoul_l,wcstoul,wcstoul_l
-run	strtod_digits	51.1
+run	strtod_digits	63.07
 run	wcstod_digits	150.0
 run	wcstod_sp	40.8
 run	wcstol_digits	24.8

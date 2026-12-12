@@ -57,6 +57,8 @@ mod judge;
 mod parse;
 mod exec;
 mod copies;
+mod skips;
+pub(crate) mod mutants;
 #[cfg(test)]
 mod tests;
 
@@ -131,6 +133,9 @@ pub struct Plant {
     /// PLANTS-UNGROUPED-MUTANTS: the plant is marked `layout:traced` (its command measures the start-up layout).
     /// A command that names a layout test is traced without the mark ([`targets_layout`]).
     pub layout: bool,
+    /// The test sets the plants file declares may skip under the mutant (`skips:<set>[,<set>...]`): a plant not
+    /// caught whose skipped sets are all listed is WARN-SKIP, not SURVIVED ([`skips::judge`]).
+    pub skips: Vec<String>,
 }
 
 /// The verdict on one plant.
@@ -145,6 +150,9 @@ pub enum Verdict {
     WarnNoMsg,
     /// The product build for the mutant ran into the prepare timeout: the mutant was not tested.
     BuildTimeout,
+    /// Not caught, and every test set that skipped under the mutant is one the plants file declares may skip
+    /// (`skips:`).
+    WarnSkip,
 }
 
 impl Verdict {
@@ -157,6 +165,7 @@ impl Verdict {
             Verdict::WarnRcOnly => "WARN-RC-ONLY",
             Verdict::WarnNoMsg => "WARN-NO-MSG",
             Verdict::BuildTimeout => "BUILD-TIMEOUT",
+            Verdict::WarnSkip => "WARN-SKIP",
         }
     }
 }
@@ -205,7 +214,7 @@ pub fn main(root: &Path, args: &[String]) -> ExitCode {
             }
             let out = run(&cfg);
             // The rules ask for every WARN line in the hand-back: repeat them together at the end.
-            let mut warns: Vec<String> = out.verdicts.iter().filter(|(_, v)| matches!(v, Verdict::WarnRcOnly | Verdict::WarnNoMsg)).map(|(id, v)| format!("{id} {}", v.label())).collect();
+            let mut warns: Vec<String> = out.verdicts.iter().filter(|(_, v)| matches!(v, Verdict::WarnRcOnly | Verdict::WarnNoMsg | Verdict::WarnSkip)).map(|(id, v)| format!("{id} {}", v.label())).collect();
             warns.extend(cfg.plants.iter().filter(|p| builds_release(&p.cmd)).map(|p| format!("{} WARN-RELEASE", p.id)));
             if !warns.is_empty() {
                 println!("plants: WARN lines for the hand-back: {}", warns.join(", "));
@@ -372,7 +381,7 @@ fn merge(cfg: &Config, copies: usize, runs: Vec<CopyRun>) -> Outcome {
     let count = |v: Verdict| verdicts.iter().filter(|(_, x)| *x == v).count();
     let survived = count(Verdict::Survived);
     let summary = format!(
-        "{} plants: {} CAUGHT, {} CAUGHT (timeout), {} SURVIVED, {} EQUIVALENT, {} WARN-RC-ONLY, {} WARN-NO-MSG, {} BUILD-TIMEOUT{}",
+        "{} plants: {} CAUGHT, {} CAUGHT (timeout), {} SURVIVED, {} EQUIVALENT, {} WARN-RC-ONLY, {} WARN-NO-MSG, {} WARN-SKIP, {} BUILD-TIMEOUT{}",
         cfg.plants.len(),
         count(Verdict::Caught),
         count(Verdict::CaughtTimeout),
@@ -380,6 +389,7 @@ fn merge(cfg: &Config, copies: usize, runs: Vec<CopyRun>) -> Outcome {
         count(Verdict::Equivalent),
         count(Verdict::WarnRcOnly),
         count(Verdict::WarnNoMsg),
+        count(Verdict::WarnSkip),
         count(Verdict::BuildTimeout),
         if failed { ", and errors (see above)" } else { "" }
     );
@@ -427,56 +437,27 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
     };
     // PLANTS-WARM-COPY: this copy's warm copy when it is free and syncs, held (locked) until the copy's work ends;
     // otherwise a cold copy in `--dir`, as without one.
-    let mut warm: Option<Warm> = None;
-    if let Some(root) = &cfg.warm {
-        // A taken copy is used only when the host's warm copies with it fit their budget.
-        let taken = take_warm(root, k).and_then(|w| w.map(|w| fit_budget(root, &w).map(|f| (w, f))).transpose());
-        let gone = |f: &Fitted| f.evicted.iter().map(|(p, b)| format!("{} ({})", p.display(), gib(*b))).collect::<Vec<_>>().join(", ");
-        match taken {
-            Ok(Some((w, f))) if !f.fits => println!("{pre} warm copy {} does not fit the warm copies' budget ({}; removed, least recently used first: {}): a cold copy instead", w.path.display(), f.summary, gone(&f)),
-            Ok(Some((w, f))) => {
-                if !f.evicted.is_empty() {
-                    println!("{pre} warm copies' budget {}; removed, least recently used first: {}", f.summary, gone(&f));
-                }
-                let start = Instant::now();
-                match sync_warm(&cfg.src, &w.path) {
-                    Ok(s) => {
-                        println!("{pre} warm copy {} -> {} (synced by content in {:.1}s: {} files written with a fresh mtime, {} paths deleted; target directories pruned to cargo's cache, {} entries removed)", cfg.src.display(), w.path.display(), start.elapsed().as_secs_f64(), s.written, s.deleted, s.pruned);
-                        warm = Some(w);
-                    }
-                    Err(e) => println!("{pre} warm copy {} not used ({e}); a cold copy instead", w.path.display()),
-                }
-            }
-            Ok(None) => println!("{pre} warm copy {}/copy-{} is busy (another run holds its lock); a cold copy instead", root.display(), k + 1),
-            Err(e) => println!("{pre} warm copy in {} not used ({e}); a cold copy instead", root.display()),
-        }
-    }
+    let warm: Option<Warm> = cfg.warm.as_ref().and_then(|root| take_synced_warm(&cfg.src, root, k, &pre));
     let copy = warm.as_ref().map_or_else(|| cold.clone(), |w| w.path.clone());
     let tag = if warm.is_some() { warm_build_tag() } else { run_build_tag() };
     println!("{pre} build tag {tag} ({})", if warm.is_some() { "this warm copy's, the same every run" } else { "this run's" });
-    if warm.is_none() {
-        // The source only: `target/` holds deliberately unreadable test files and stale builds.
-        let mut rsync = Command::new("rsync");
-        rsync.arg("-a").args(COPY_EXCLUDES).arg(format!("{}/", cfg.src.display())).arg(&copy);
-        if step("copy", crate::run(&mut rsync)).is_err() {
+    // A cold copy holds the source only: `target/` holds deliberately unreadable test files and stale builds.
+    match fill_and_check(&cfg.src, &copy, warm.is_none(), &pre) {
+        Ok(()) => {}
+        Err(CopyFailed::Copy(e)) => {
+            eprintln!("{pre} copy failed: {e}");
             return stop(out, EXIT_SURVIVED);
         }
-        println!("{pre} copy {} -> {}", cfg.src.display(), copy.display());
-    }
-    match source_paths(&cfg.src) {
-        Ok((paths, how)) => {
-            let missing = missing_in(&copy, &paths);
-            if !missing.is_empty() {
-                let shown: Vec<&str> = missing.iter().take(20).map(String::as_str).collect();
-                eprintln!("{pre} REFUSED: the copy lacks {} of {} source paths ({how}), so a test could miss a file it needs: {}{}", missing.len(), paths.len(), shown.join(", "), if missing.len() > 20 { ", ..." } else { "" });
-                return stop(out, EXIT_REFUSED);
-            }
-            println!("{pre} copy check: all {} source paths ({how}) are in the copy", paths.len());
-        }
-        Err(e) => {
-            eprintln!("{pre} REFUSED: cannot list the source paths of {}: {e}", cfg.src.display());
+        Err(CopyFailed::Refused(e)) => {
+            eprintln!("{pre} REFUSED: {e}");
             return stop(out, EXIT_REFUSED);
         }
+    }
+    // The test caches the tree's tests made, so the copy's tests find them instead of skipping.
+    match copies::carry_test_caches(&cfg.src, &copy) {
+        Ok(n) if n.is_empty() => println!("{pre} test caches: the tree has no target/{}* (the tests compile what they need)", copies::CARRIED_PREFIX),
+        Ok(n) => println!("{pre} test caches carried from the tree: target/{}", n.join(", target/")),
+        Err(e) => println!("{pre} test caches not carried ({e}); the tests compile what they need"),
     }
     // PLANTS-COPY-RESET-OUTPUTS: the moment the copy equals the tree; a copy file written after it is stashed by each
     // plant's snapshot ([`reset::snapshot`]).
@@ -786,14 +767,32 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             (Expect::Equivalent(_), End::Exited(rc)) => (Verdict::Caught, format!("rc {rc} (declared equivalent, but caught)")),
             (Expect::RcOnly, End::Exited(rc)) => (Verdict::WarnRcOnly, format!("rc {rc}, no msg: given")),
         };
-        println!("{pre} {}: {} ({}; log {}; build: {build}; plant in {:.0}s)", p.id, verdict.label(), detail, log.display(), plant_start.elapsed().as_secs_f64());
         // XTASK-PLANTS-CATCHER: a failed command names what failed, kept beside the plants in results.txt.
-        let line = if rc == End::Exited(0) || build_timed_out {
-            format!("# {}: {}", p.id, verdict.label())
-        } else {
-            let by = if rc == End::Limit { format!("timeout: {}", past_limit(&p.cmd, cfg.timeout)) } else { catcher(&String::from_utf8_lossy(&fs::read(&log).unwrap_or_default())) };
-            println!("{pre} {}: caught by {by}", p.id);
-            format!("# {}: {}, caught by {by}", p.id, verdict.label())
+        let text = String::from_utf8_lossy(&fs::read(&log).unwrap_or_default()).into_owned();
+        let by = match rc {
+            _ if build_timed_out => None,
+            End::Exited(0) => None,
+            End::Limit => Some(format!("timeout: {}", past_limit(&p.cmd, cfg.timeout))),
+            End::Exited(_) => Some(catcher(&text)),
+        };
+        // A test that skipped under the mutant did not test it: a skip is not a catch.
+        let skipped = skips::skips(&text);
+        let msg_ran = match &p.expect {
+            Expect::Msg(re) if verdict == Verdict::Caught && !skipped.is_empty() => exec::text_matches(&skips::without_skips(&text), re),
+            _ => false,
+        };
+        let (verdict, detail) = skips::judge(verdict, detail, by.as_deref(), msg_ran, &skipped, &p.skips);
+        println!("{pre} {}: {} ({}; log {}; build: {build}; plant in {:.0}s)", p.id, verdict.label(), detail, log.display(), plant_start.elapsed().as_secs_f64());
+        for s in &skipped {
+            println!("{pre} {}: skipped under the mutant: {}: {}", p.id, s.set, s.reason);
+        }
+        let skip_note = if skipped.is_empty() { String::new() } else { format!("; skipped under the mutant: {}", skips::named(&skipped)) };
+        let line = match &by {
+            Some(by) if !matches!(verdict, Verdict::Survived | Verdict::WarnSkip) => {
+                println!("{pre} {}: caught by {by}", p.id);
+                format!("# {}: {}, caught by {by}{skip_note}", p.id, verdict.label())
+            }
+            _ => format!("# {}: {}{skip_note}", p.id, verdict.label()),
         };
         out.plants.push((i, Some(verdict), line));
     }

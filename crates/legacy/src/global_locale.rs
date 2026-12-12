@@ -51,9 +51,11 @@ pub const SPILL: usize = 64;
 /// Spill chunk addresses (0: not allocated). Chunk 40 alone would hold `64 << 40` entries,
 /// more than an address space: an index past the last chunk is memory exhaustion.
 static SPILL_AT: [AtomicUsize; 40] = [const { AtomicUsize::new(0) }; 40];
-/// The mappings made in all (each distinct file once, and a file replaced by different bytes and
-/// mapped again after an invalidation once more): [`mappings`].
-static MAPS: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    /// The mappings made in all (each distinct file once, and a file replaced by different bytes and
+    /// mapped again after an invalidation once more): [`mappings`].
+    static MAPS: AtomicUsize = AtomicUsize::new(0);
+}
 /// Whether the last failed `setlocale` failed for want of memory rather than for a missing locale
 /// ([`last_failure`]). Written under [`LOCK`].
 static FAILED_NOMEM: AtomicUsize = AtomicUsize::new(0);
@@ -96,9 +98,15 @@ impl Slot {
 #[repr(C, align(4096))]
 struct Slots([Slot; INLINE]);
 static SLOTS: Slots = Slots([const { Slot::new() }; INLINE]);
-static COUNT: AtomicUsize = AtomicUsize::new(0);
-static NAME_COUNT: AtomicUsize = AtomicUsize::new(0);
-static FILE_COUNT: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    static NAME_COUNT: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    static FILE_COUNT: AtomicUsize = AtomicUsize::new(0);
+}
 /// The loaded charmaps (D-6.8): a table of [`CHARMAP_WORDS`]-word records at `CHARMAP_TABLE` with
 /// room for `CHARMAP_ROOM` of them, `CHARMAP_COUNT` in use. A record holds the charmap's address
 /// ([`CM_ADDR`]), its file (the interned path's slot, [`CM_PATH`]), the address of the mapping it
@@ -118,8 +126,10 @@ const CM_SRC: usize = 2;
 const CM_GEN: usize = 3;
 /// The first table's room, in records (a process that loads charmaps at all usually loads few).
 const CHARMAP_FIRST: usize = 16;
-/// The invalidation generation (D-X.13).
-static GENERATION: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    /// The invalidation generation (D-X.13).
+    static GENERATION: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// A file's identity: device, inode, size, modification and change times (seconds and
 /// nanoseconds).
@@ -128,9 +138,13 @@ pub type Identity = [u64; 7];
 const CHARMAP_DIR: &[u8] = b"/usr/share/i18n/charmaps/";
 /// The largest charmap text inflated (the largest installed is a few MiB).
 const CHARMAP_LIMIT: usize = 32 << 20;
-static GLOBAL: AtomicUsize = AtomicUsize::new(0);
-/// Serializes interning, mapping and `setlocale`/`newlocale` (loading may read files).
-static LOCK: RawMutex = RawMutex::new();
+niji_kernel::phase! { startup(locale), zeroed;
+    static GLOBAL: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup(locale), zeroed;
+    /// Serializes interning, mapping and `setlocale`/`newlocale` (loading may read files).
+    static LOCK: RawMutex = RawMutex::new();
+}
 
 /// Address-to-reference conversions for values this module leaked (the POSIX layer), and where
 /// an interned locale's view, item tables and name are kept ([`Permanent`]).
@@ -516,8 +530,10 @@ pub fn last_failure() -> Errno {
     if FAILED_NOMEM.load(Acquire) != 0 { Errno::ENOMEM } else { Errno::ENOENT }
 }
 
-/// The view of the `"C"` locale, as a static for [`view`].
-static C: LocaleView = LocaleView::c();
+niji_kernel::phase! { startup(locale);
+    /// The view of the `"C"` locale, as a static for [`view`].
+    static C: LocaleView = LocaleView::c();
+}
 
 /// The interned locale named by `handle` (0: `"C"`).
 pub fn get(objs: &impl Objects, handle: usize) -> &'static Locale {
@@ -575,7 +591,7 @@ fn intern_locked(objs: &impl Objects, l: Locale) -> KResult<usize> {
 /// data `d`, through the [`TABS`] index (`n` at least [`INDEXED_AT`]).
 #[cold]
 #[inline(never)]
-fn tabulated(objs: &impl Objects, n: usize, cat: Cat, d: &Data) -> Option<locale::Tab> {
+fn tabulated(objs: &impl Objects, n: usize, cat: Cat, d: &Data) -> Option<locale::ItemTable> {
     let Data::File(f) = d else { return None };
     let tabulates = |i: usize| {
         let earlier = interned(objs, i);
@@ -1147,17 +1163,23 @@ fn failed<T>(e: Errno) -> Option<T> {
     None
 }
 
-/// The query cache (WL-HOT-LS): for the global locale `QUERY_HANDLE`, each category's answer
-/// to `setlocale(cat, NULL)` (index 12: `LC_ALL`'s composite name) as its interned name's
-/// slot + 1 (0: not cached yet). Programs query once per output line (`ls -l`: gnulib's
-/// `hard_locale (LC_TIME)`), and the locked path costs ~1,200 instructions against ~100.
-/// Written only with [`LOCK`] held; a handle change runs between two `QUERY_SEQ` increments
-/// (odd while it runs), so a lock-free reader that sees the same even sequence number before
-/// and after its reads saw one handle's slots. A name for a handle never changes (the handle
-/// names one interned locale) and name slots are never reused, so a hit is always right.
-static QUERY_SEQ: AtomicUsize = AtomicUsize::new(0);
-static QUERY_HANDLE: AtomicUsize = AtomicUsize::new(0);
-static QUERY_SLOT: [AtomicUsize; 13] = [const { AtomicUsize::new(0) }; 13];
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    /// The query cache (WL-HOT-LS): for the global locale `QUERY_HANDLE`, each category's answer
+    /// to `setlocale(cat, NULL)` (index 12: `LC_ALL`'s composite name) as its interned name's
+    /// slot + 1 (0: not cached yet). Programs query once per output line (`ls -l`: gnulib's
+    /// `hard_locale (LC_TIME)`), and the locked path costs ~1,200 instructions against ~100.
+    /// Written only with [`LOCK`] held; a handle change runs between two `QUERY_SEQ` increments
+    /// (odd while it runs), so a lock-free reader that sees the same even sequence number before
+    /// and after its reads saw one handle's slots. A name for a handle never changes (the handle
+    /// names one interned locale) and name slots are never reused, so a hit is always right.
+    static QUERY_SEQ: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    static QUERY_HANDLE: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    static QUERY_SLOT: [AtomicUsize; 13] = [const { AtomicUsize::new(0) }; 13];
+}
 
 /// The query cache's index for `cat` (`None`: `LC_ALL`).
 fn query_index(cat: Option<Cat>) -> usize {

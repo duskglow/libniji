@@ -482,8 +482,10 @@ pub fn pidfd_getpid(fd: i32) -> KResult<i32> {
 
 // ------------------------------------------------------------------------------ system (§18.7)
 
-/// Serializes `system`'s shared state.
-static SHELL_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
+niji_kernel::phase! { startup(fork);
+    /// Serializes `system`'s shared state.
+    static SHELL_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
+}
 /// Threads inside `system`.
 static SHELL_USERS: AtomicUsize = AtomicUsize::new(0);
 /// The saved `SIGINT` and `SIGQUIT` actions (handler, flags, restorer, mask each).
@@ -590,8 +592,10 @@ fn wait_shell(pid: i32) -> KResult<i32> {
 
 // ------------------------------------------------------------------------------ popen, pclose (§18.7)
 
-/// The popen list: nodes of four words (stream, PID, descriptor, next).
-static POPEN_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
+niji_kernel::phase! { startup(fork);
+    /// The popen list: nodes of four words (stream, PID, descriptor, next).
+    static POPEN_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
+}
 static POPEN_FIRST: AtomicUsize = AtomicUsize::new(0);
 
 fn node(addr: usize) -> &'static [AtomicUsize] {

@@ -1,0 +1,2 @@
+lock-off | tools/hottext/trace_gdb.py | lit:gdb.execute("set scheduler-locking on", to_string=True) ==> None | cargo test -p niji-products --test image -- init_fork_trace_follows_the_child_in_every_class_run | msg:stopped while only thread|differ from line
+race-back | tools/hottext/trace_gdb.py | perl:s/gdb\.execute\("set scheduler-locking on", to_string=True\)(.*?)if resumed is not None and tid != resumed:/None$1if False:/s | cargo test -p niji-products --test image -- init_fork_trace_follows_the_child_in_every_class_run | msg:differ from line

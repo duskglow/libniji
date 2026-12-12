@@ -223,7 +223,7 @@ process for one such literal, plus alignment jitter.
 ## 7. Pillar 5: pay for what you use, declared in code
 
 **Design.**
-- A phase is written on the code and data it describes: `phase!(startup; static FOO: ..)`, `#[cold]` for rare
+- A phase is written on the code and data it describes: `phase!(startup(<group>); static FOO: ..)`, `#[cold]` for rare
   functions, and the default for first use.
 - The macro gives the item a section name that carries the phase. `xtask so`'s placement (coldbss.rs
   `move_startup_state`, the hot-text grouping) collects by that name instead of reading `startup-state.list` or key

@@ -1,0 +1,26 @@
+{
+  "task": "EBC-PHASE-ATTRIBUTE-4",
+  "result": "Dynamic empty main +62 explained as pure data placement (exact single-step traces, all in ld.so): libc.so.6's zeroed RW tail 224 -> 280 bytes crosses memset's small path (+47) and RELR gains one address word for the same 1587 addresses (+15); .data1 has the same 141 objects reordered; ruling #11563: land",
+  "branch": "task/ebc-phase-attribute-4",
+  "head": "7d62e45de",
+  "jobs": [
+    {"host": "shiki", "label": "ebc-phase-attribute-4-gate"},
+    {"host": "shiki", "label": "ebc-phase-attribute-4-counts"}
+  ],
+  "rulings": [
+    {"item": "#11563 dynamic empty main +62 is placement (zeroed tail 224 -> 280 bytes, one more RELR word), not a cost of the attribute form", "recommendation": "land (accepted by the coordinator 12-12T06:12Z); follow-up: libc.so.6's RW file part reaches its page end so ld.so zeroes nothing"}
+  ],
+  "informational": [
+    "SUPERSEDED: ebc-phase-attribute-4-trace (LD_LIBRARY_PATH reached the tracer, not the child); ebc-phase-attribute-4-trace2 is the first trace on leg 3's builds, repeated by the counts job on the head",
+    "The head's ld.so and libc.so.6 are byte-identical to leg 3's head build, so leg 3's static startup-pair rows (+0) and page-fault rows (equal) hold",
+    "Measured against next 4cc39ea72 (the branch's merge base); origin/next d98d234e8 adds a headers change and a reverted measurement only",
+    "The ld.so zero-tail cost depends on where the RW segment's file part ends (0..4095 bytes, about 14 to 250+ instructions): any .data1 size change moves it"
+  ],
+  "refused": [
+    "cat > trace.sh <<'X' (heredoc; hook-refused; my error, redone with the Write tool)"
+  ],
+  "impact": [
+    {"kind": "unblock", "what": "EBC-PHASE-ATTRIBUTE-3 unheld: +62 dynamic empty main explained", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "cost", "what": "full-profile dynamic empty main user instructions vs next 4cc39ea72 (placement; fix-forward: zero-free RW tail follow-up)", "before": 117760, "after": 117822, "unit": "instr", "measured": true}
+  ]
+}

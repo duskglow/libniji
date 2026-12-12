@@ -99,7 +99,7 @@ fn repeat_runs_the_selection_n_times_and_names_a_failed_run() {
 #[test]
 fn skipped_lines_are_counted_with_their_repeats() {
     // Trace: no spec clause (test-harness reporting; TEST-SILENT-SKIPS).
-    let log = "SKIPPED a: no cc\n  SKIPPED b: no msgfmt (x2)\nSKIPPED lines: 9 (x)\nskipped: old\n";
+    let log = "SKIPPED a: no cc\n  SKIPPED b: no msgfmt (x2)\nSKIPPED lines: 9 (x)\nskipped: old\nSKIPPED (as wanted): no cc\n";
     assert_eq!(count_skips(log), 3);
 }
 
@@ -2075,10 +2075,11 @@ fn tool_modules_stay_off_the_product_path() {
     }
     let main = read(&root().join("xtask/src/main.rs"));
     let body = |name: &str| ["\nfn ", "\npub(crate) fn "].iter().find_map(|p| main.split(&format!("{p}{name}(")).nth(1)).and_then(|b| b.split("\n}\n").next()).unwrap_or_default().to_string();
-    // The gate's steps: test_steps and the cheap steps it runs through `cheap_step`; static's checks: the list
-    // `static_list` returns, which `static_checks` runs (HANDBACK-INLOOP-CHECKS split both out).
-    let (steps, checks) = (body("test_steps") + &body("cheap_step"), body("static_checks") + &body("static_list"));
-    assert!(steps.contains("so::run_so") && steps.contains("fuzz::check") && checks.contains("records::check"), "main.rs's test_steps / cheap_step / static_checks / static_list not found");
+    // The gate's steps: test_steps and the cheap steps it runs through `cheap_step`; static's checks: what
+    // `static_checks` runs and each module's `STATIC_CHECKS` list, as `<module>:: <entries>`.
+    let lists: String = files.iter().filter_map(|(r, t)| Some(format!(" {}:: {}", xtask_module(r)?, t.split("STATIC_CHECKS: &[").nth(1)?.split("\n];").next()?))).collect();
+    let (steps, checks) = (body("test_steps") + &body("cheap_step"), body("static_checks") + &lists);
+    assert!(steps.contains("so::run_so") && steps.contains("fuzz::check") && names_xtask_module(&checks, "records"), "main.rs's test_steps / cheap_step / static_checks or the modules' STATIC_CHECKS not found");
     for m in &tools {
         assert!(!names_xtask_module(&steps, m) || names_xtask_module(&checks, m), "the full gate's steps call the tool module {m}, which `cargo xtask static` does not: take it out of XTASK_TOOLS");
     }
@@ -3082,6 +3083,8 @@ fn unit_tests_may_read_products_follows_the_unit_rule() {
         assert!(may(Some("xtask"), &f(&[sel]), false), "{sel}");
     }
     assert!(may(Some("xtask"), &f(&["a::tests::reads_them"]), true));
+    // main.rs declares every module inside `modules` (xtask/build.rs): the whole path starts with it.
+    assert!(may(Some("xtask"), &f(&["modules::a::tests::reads_them"]), true), "--exact: the path under `modules`");
     for sel in ["b::", "a::other::reads", "a::tests::pure", "tests::x"] {
         assert!(!may(Some("xtask"), &f(&[sel]), false), "{sel}");
     }

@@ -25,6 +25,8 @@ bsd	c	-std=c17 -D_BSD_SOURCE	_BSD_SOURCE under strict C17
 svid	c	-std=c17 -D_SVID_SOURCE	_SVID_SOURCE under strict C17
 gnu	c	-std=gnu17 -D_GNU_SOURCE	_GNU_SOURCE
 lfs64	c	-std=gnu17 -D_LARGEFILE64_SOURCE	the *64 names
+lfs	c	-std=c17 -D_LARGEFILE_SOURCE	_LARGEFILE_SOURCE under strict C17
+lfs64strict	c	-std=c17 -D_LARGEFILE64_SOURCE	_LARGEFILE64_SOURCE under strict C17
 fob64	c	-std=gnu17 -D_FILE_OFFSET_BITS=64	64-bit file offsets
 time64	c	-std=gnu17 -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64	64-bit time
 time64only	c	-std=gnu17 -D_TIME_BITS=64	_TIME_BITS=64 without _FILE_OFFSET_BITS=64
