@@ -2202,14 +2202,27 @@ fn init_startup_data_pages_hold_at_every_data_phase() {
             bad.push(format!("{region} {pad:#x}: .data.rel.ro holds {fill:#x} bytes of fill, a page or more"));
         }
         // The written start-up objects of a page or more: RESERVE_MEM, and (STARTUP-DATA-PAGE-ALIGN-3) the locale
-        // table global_locale::SLOTS, whose first records start-up writes.
+        // table global_locale::SLOTS, whose first records start-up writes. BSS-BY-FIRST-USE (D-X.249): SLOTS is a
+        // first-call entry of startup-state.list, so it is in a bare `.lbss` input of its split member; the map's
+        // symbol line (the `__niji_split.` alias) gives its address.
         let lbss = map_inputs(&map, ".lbss");
+        let symbol_at = |suffix: &str| {
+            map.lines().find_map(|l| match l.split_whitespace().collect::<Vec<_>>().as_slice() {
+                [a, n] if n.ends_with(suffix) => a.strip_prefix("0x").and_then(|h| u64::from_str_radix(h, 16).ok()),
+                _ => None,
+            })
+        };
         for (suffix, what) in [("4heap11RESERVE_MEM", "heap::RESERVE_MEM"), ("13global_locale5SLOTS", "global_locale::SLOTS")] {
-            let found: Vec<&(String, u64, u64)> = lbss.iter().filter(|s| s.0.ends_with(suffix)).collect();
+            let mut found: Vec<(String, u64)> = lbss.iter().filter(|s| s.0.ends_with(suffix)).map(|s| (s.0.clone(), s.1)).collect();
+            if found.is_empty() {
+                if let Some(a) = symbol_at(suffix).filter(|a| lbss.iter().any(|s| s.0 == ".lbss" && s.1 <= *a && *a < s.1.saturating_add(s.2))) {
+                    found.push((what.to_string(), a));
+                }
+            }
             if found.is_empty() {
                 bad.push(format!("{region} {pad:#x}: {what} not found in .lbss"));
             }
-            for (name, a, _) in found {
+            for (name, a) in found {
                 if a & 0xfff != 0 {
                     bad.push(format!("{region} {pad:#x}: {name} at {a:#x}, not on a page boundary"));
                 }
