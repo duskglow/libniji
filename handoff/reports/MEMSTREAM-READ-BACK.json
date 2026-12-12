@@ -1,0 +1,22 @@
+{
+  "task": "MEMSTREAM-READ-BACK",
+  "result": "open_memstream/open_wmemstream read back what was written after rewind/fseek/fsetpos, as the reference (probe table green, scipy probe prints fread=31, 8/8 plants caught)",
+  "branch": "task/memstream-read-back",
+  "head": "e39d1b988",
+  "jobs": [
+    {"host": "mei", "label": "memstream-read-back-gate"},
+    {"host": "mei", "label": "memstream-read-back-plants-2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "__freading right after open_memstream: reference 1, libniji 0 (pre-existing, not changed)",
+    "*ptr/*size now set only at fflush/fclose, as the reference (flag #11805); scipy's clear() path checked both ways in scipy_messagestream_reads_back",
+    "gate WARN: layout window bin 0 near its edge (64316 of 64512 bytes, headroom 196)",
+    "precheck health note outside this change: tier_fns_untagged crates/rt/src/heap.rs::Heap::alloc_small_failed"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "memstream read-back rows of stdio_diff.c memstream_read_back equal the reference (fread/fgetc/fgets/getline/fgetwc after rewind/fseek/fsetpos)", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "unblock", "what": "libniji#34: scipy MessageStream read-back (44 test_sampling.py tests per the issue)", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
