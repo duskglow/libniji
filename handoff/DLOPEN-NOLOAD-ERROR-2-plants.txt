@@ -1,5 +1,5 @@
 # DLOPEN-NOLOAD-ERROR-2: plants on the RTLD_NOLOAD header-stage rule (crates/ld/tests/dlopen.rs catches each; the program exits with the check number).
 noload-full-check | crates/ld/src/dlopen.rs | lit:    match Elf::parse::<A>(file).map_err(of_elf_error) { ==>     match check::<A>(file, 4096) { | cargo xtask so && cargo test -p niji-ld --test dlopen | msg:dlopen check Some\(235\) failed
 noload-malformed-shown | crates/ld/src/dlopen.rs | perl:s/Ok\(_\) \x7c Err\(Refusal::Malformed\) => None,/Ok(_) => None,/ | cargo xtask so && cargo test -p niji-ld --test dlopen | msg:dlopen check Some\(234\) failed
-noload-header-silent | crates/ld/src/dlopen.rs | lit:        Err(r) => Some(r), ==>         Err(_) => None, | cargo xtask so && cargo test -p niji-ld --test dlopen | msg:dlopen check Some\(224\) failed
+noload-header-silent | crates/ld/src/dlopen.rs | lit:        Err(r) => Some(r), ==>         Err(_) => None, | cargo xtask so && cargo test -p niji-ld --test dlopen | msg:dlopen check Some\(222\) failed
 noload-toolong-silent | crates/boundary/src/ld/dlopen.rs | lit:        Found::NotLoaded => return Ok((0, Ctors::none())), ==>         Found::NotLoaded => return Ok((0, Ctors::none())), Found::TooLong if m.noload => return Ok((0, Ctors::none())), | cargo xtask so && cargo test -p niji-ld --test dlopen | msg:dlopen check Some\(241\) failed
