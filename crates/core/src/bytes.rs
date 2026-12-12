@@ -308,71 +308,10 @@ const fn ascii_lower_word(w: u64) -> u64 {
 /// after the zeros compare one by one. When those of one run are a prefix of the other's, the
 /// comparison goes on with the characters after the shorter run, as text ("01" < "010" <
 /// "01a"). Matches glibc 2.39 on every pair of strings of up to 4 characters over `012a.`
-/// (black-box probe, validation T18).
+/// (black-box probe, validation T18). The engine is [`crate::text::compare_versions`]; this is
+/// its form for text whose length is known.
 pub fn compare_versions(a: &[u8], b: &[u8]) -> Ordering {
-    let (mut i, mut j) = (0usize, 0usize);
-    loop {
-        let x = a.get(i).copied().unwrap_or(0);
-        let y = b.get(j).copied().unwrap_or(0);
-        if x.is_ascii_digit() && y.is_ascii_digit() {
-            let (o, na, nb) = compare_digit_runs(digit_run(a, i), digit_run(b, j));
-            if o != Ordering::Equal {
-                return o;
-            }
-            i = i.saturating_add(na);
-            j = j.saturating_add(nb);
-            continue;
-        }
-        if x != y {
-            return x.cmp(&y);
-        }
-        if x == 0 {
-            return Ordering::Equal;
-        }
-        i = i.saturating_add(1);
-        j = j.saturating_add(1);
-    }
-}
-
-fn digit_run(s: &[u8], from: usize) -> &[u8] {
-    let rest = s.get(from..).unwrap_or(&[]);
-    let n = rest.iter().take_while(|c| c.is_ascii_digit()).count();
-    rest.get(..n).unwrap_or(&[])
-}
-
-/// The order of two digit runs, or `Equal` and how many bytes of each to step over before the
-/// comparison goes on.
-fn compare_digit_runs(a: &[u8], b: &[u8]) -> (Ordering, usize, usize) {
-    let fa = a.first() == Some(&b'0');
-    let fb = b.first() == Some(&b'0');
-    match (fa, fb) {
-        // Integral parts: longer is larger, then lexical.
-        (false, false) => (a.len().cmp(&b.len()).then_with(|| a.cmp(b)), a.len(), b.len()),
-        // A fractional part sorts before an integral one.
-        (true, false) => (Ordering::Less, 0, 0),
-        (false, true) => (Ordering::Greater, 0, 0),
-        (true, true) => {
-            let za = a.iter().take_while(|&&c| c == b'0').count();
-            let zb = b.iter().take_while(|&&c| c == b'0').count();
-            if za != zb {
-                return (zb.cmp(&za), 0, 0);
-            }
-            let (ra, rb) = (a.get(za..).unwrap_or(&[]), b.get(zb..).unwrap_or(&[]));
-            match (ra.is_empty(), rb.is_empty()) {
-                (true, true) => (Ordering::Equal, a.len(), b.len()),
-                (true, false) => (Ordering::Greater, 0, 0),
-                (false, true) => (Ordering::Less, 0, 0),
-                (false, false) => match ra.iter().zip(rb).find(|(x, y)| x != y) {
-                    Some((x, y)) => (x.cmp(y), 0, 0),
-                    // One is a prefix of the other: the text after the shorter run decides.
-                    None => {
-                        let k = za.saturating_add(ra.len().min(rb.len()));
-                        (Ordering::Equal, k, k)
-                    }
-                },
-            }
-        }
-    }
+    crate::text::compare_versions(&mut crate::text::Known::new(a), &mut crate::text::Known::new(b))
 }
 
 // ------------------------------------------------------------------------------ search
