@@ -62,7 +62,11 @@ static inline __attribute__((always_inline)) void fault_count_report(long n) {
     long major = getrusage(RUSAGE_SELF, &ru) == 0 ? ru.ru_majflt : -1;
     if (major >= 0)
         major = getrusage(RUSAGE_CHILDREN, &ru) == 0 ? major + ru.ru_majflt : -1;
-    fprintf(stderr, "faults %ld major %ld\n", n, major);
+    /* One integer conversion per call: libniji's printf writes such a format on its short path, and page_faults.c's
+     * modes are traced for the start-up layout (tools/hottext/regen.sh), so a format of two conversions would add
+     * the general renderer to every mode's traced set (WINDOW-BIN-BYTES). */
+    fprintf(stderr, "faults %ld", n);
+    fprintf(stderr, " major %ld\n", major);
     if (fault_count_maps_wanted())
         fault_count_maps();
 }
