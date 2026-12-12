@@ -20,17 +20,14 @@ use niji_boundary::sys::CSys;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{ADDR_NO_RANDOMIZE, PERSONALITY_QUERY};
 
-/// Upper bound on the lowest of [`RUNS`] counts: 2 bitmap pages for 14 classes (D-3.32; 7 with a fixed 2 KiB
-/// bitmap per slab) plus one.
-const BOUND: u64 = 3;
+/// The lowest of [`RUNS`] counts, exact (one more page is a regression): 2 bitmap pages for 14 classes (D-3.32; 7
+/// with a fixed 2 KiB bitmap per slab).
+const BOUND: u64 = 2;
 const RUNS: usize = 5;
-/// Upper bound on the lowest of [`RUNS`] counts of the process's first `malloc(16)` (D-3.19): 11
-/// measured (one registry page, the first cache, the segment's head and bitmap pages, the
-/// block's slab page, the first `getcpu`'s vDSO page, and the text and stack pages of the path),
-/// plus one. A regression guard only: a heap that maps the three registries separately again
-/// stayed within it (plant run, HEAP-FIRST-USE); `the_first_allocation_reserves_one_mapping` (rt)
-/// holds the one mapping.
-const FIRST_BOUND: u64 = 12;
+/// The lowest of [`RUNS`] counts of the process's first `malloc(16)` (D-3.19), exact (one more page is a
+/// regression); the probe fixes its stack offset first (`FAULT_COUNT_FIX_STACK`), so every run touches the same
+/// stack pages. `the_first_allocation_reserves_one_mapping` (rt) holds the one mapping.
+const FIRST_BOUND: u64 = 5;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
