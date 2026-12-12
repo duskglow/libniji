@@ -37,6 +37,8 @@ Branch `task/ebc-phase-attribute` (base next 3a05e4b2b). Head: see the hand-back
 - Full profile (judged, coordinator #11213): .data1/.lbss hold the same 203 objects (diff empty); startup_instr_c
   2090/2090, printf 60278/60278, setloc 55618/55618, wctype 56097/56097 (+0), kinstr -74 (noise); libc.a: 0 functions
   differ, text 5269829 / data 137076 / bss 764659 in both (job ebc-phase-attribute-counts-full).
+  Page faults were not in that job: measured later (mei, full), they regress +1..+3 (startup-only 10 -> 11 trips
+  TRUE_RATIO under enforce); see handoff/EBC-PHASE-ATTRIBUTE-2.md.
 - Fast profile (not judged): same 197 objects, but startup-pair WORSE: c +8, printf +38, setloc +7, wctype +8; 63
   functions changed size. Explanation unproven: ThinLTO does not import a function that references a local global
   with an explicit section (LLVM cannot rename it). Job ebc-phase-attribute-counts (stopped after fast by set -e).
