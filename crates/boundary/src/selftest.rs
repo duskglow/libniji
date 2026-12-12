@@ -282,7 +282,7 @@ pub fn timer_trace() -> [usize; 64] {
 pub fn timer_retry_schedule() -> (usize, std::vec::Vec<usize>) {
     let (n, ring) = crate::timer::schedule_ring();
     let kept = n.min(ring.len());
-    (n, (n - kept..n).map(|i| ring.get(i & 63).copied().unwrap_or(0)).collect())
+    (n, (n.saturating_sub(kept)..n).map(|i| ring.get(i & 63).copied().unwrap_or(0)).collect())
 }
 
 /// Reads of a timer's descriptor the helper made anyway, with a setting still in progress after
