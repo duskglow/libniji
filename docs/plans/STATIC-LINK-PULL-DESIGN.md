@@ -86,9 +86,9 @@ tables (about 640 KB) are reached through `Conv::convert`, which dispatches over
 places reach it, and each takes the charset **name at run time**:
 
 * `fopen` itself: its `,ccs=CHARSET` arm resolves the name and stores `Conv::convert` as the stream's codec value
-  (D-6.21). That arm is inside `fopen`, so every program that calls `fopen` keeps every codec. In `sort`, the
-  chain lld reports is `setmntent` -> `fopen`. `printf` has no `fopen`; there, and in the other programs above,
-  the chain lld reports goes through gettext.
+  (D-6.21). That arm is inside `fopen`, so every program that calls `fopen` keeps every codec. lld's
+  `--why-live` prints one chain per symbol: `setmntent` -> `fopen` in `sort` and `du`, `fopen` in `wc`, and
+  gettext (`dcgettext`/`dcngettext`) in the other twelve programs.
 * gettext (`intl::converted`): the catalog's header charset and the bound codeset (`bind_textdomain_codeset`)
   are resolved by name over every built-in codec, so a BIG5 or GBK catalog converts. gettext is not a user that
   only converts between the locale's charset and UTF-8.

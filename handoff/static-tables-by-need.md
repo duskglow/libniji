@@ -20,7 +20,7 @@ recipe link lines against the split release products 2a3ea1a45.
   alias at the same address) and adds charmap_alias code (1 134 B). Run 1's CJK row (550 820) was also off by
   224: CODES+CELLS+PAGES = 340 096 + 198 212 + 12 288 = 550 596 (source array sizes agree).
 - CJK and JIS tables (about 640 KB) come through `Conv::convert` from three roots, each taking a charset name at run
-  time: (1) fopen's `,ccs=` arm (D-6.21; the chain lld reports is setmntent -> fopen in sort only; printf has no fopen),
+  time: (1) fopen's `,ccs=` arm (D-6.21; lld reports setmntent -> fopen in sort and du, fopen in wc, gettext in the other twelve),
   (2) gettext `intl::converted` (the chain lld reports in printf, make, cut, ls, tar, bash), (3) iconv_open.
 - Unicode: LEAVES via iswprint (quotearg; not in make), STAGE2/POOL via sscanf -> wclasses, DECOMP via
   Conv::convert -> derived_translit. All are legitimate uses.
