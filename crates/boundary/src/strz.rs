@@ -1107,7 +1107,7 @@ impl<'a, T: Scanned> ZText<'a, T> {
     #[allow(unsafe_code)]
     #[inline(always)]
     pub fn first_window(self) -> Self {
-        let limit = (group_rest(self.p) / size_of::<T>()).max(1);
+        let limit = group_rest(self.p).checked_div(size_of::<T>()).unwrap_or(1).max(1);
         // UNSAFE(slice) SAFETY: `p` is the text's start (the constructor's contract): non-NULL
         // and readable through its terminator; the scanner reads at most `limit` units from it.
         let known = unsafe { T::len_at(self.p, limit) };
@@ -1132,7 +1132,7 @@ unsafe fn read_unit<T: Scanned>(p: *const T, i: usize) -> T {
 /// window, which reads nothing past the group holding the terminator.
 #[inline(always)]
 fn group_rest<T>(p: *const T) -> usize {
-    64 - (p.addr() & 63)
+    64usize.wrapping_sub(p.addr() & 63)
 }
 
 /// [`ZText`]'s reads past the `have` units known: up to `limit` more units (`None`: to `head`

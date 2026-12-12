@@ -25,16 +25,16 @@ Branch `task/strptime-input-cursor` (from next 6aa4a10f6). Role mei:~/w/s2. Head
 ## Numbers (counts, NIJI_FULL_PROFILE=1, libniji instr/call; glibc 475.5)
 - base: strptime_iso 1277.5; tailcost strptime T=0 1263, T=4000 1577.
 - counts3 (831b3a529): strptime_iso 1261.4 (-16.1 vs base), strptime_tail200 1261.5; tailcost 1248 -> 1255 (+7: over
-  the limit 2, the priming order; fixed on the final head by testing the length first; counts4 verifies).
-- counts4 (final head): PENDING at hand-back.
+  the limit 2, the priming order; fixed on the final head by testing the length first; counts5 verifies).
+- counts5 (final head): PENDING at hand-back.
 
 ## Jobs
-- Final head: strptime-input-cursor-gate2, -plants4, -counts4 (started at hand-back; PENDING).
+- Final head: strptime-input-cursor-gate3, -plants5, -counts5 (started at hand-back; PENDING).
 - Superseded: -counts/-counts2/-counts3 (older heads), -plants/-plants2 (older heads), -plants3 (test did not
-  compile: Held not in scope), -gate (killed: same compile error), -trace-* (profiling only), -base (baseline).
+  compile: Held not in scope), -gate and -gate2, -plants4, -counts4 (killed: clippy red on that head), -trace-* (profiling only), -base (baseline).
 
 ## Open / next
-1. If counts4 shows strptime tailcost T=4000 - T=0 > 2 or strptime_iso > 1277.5: profile the priming branch
+1. If counts5 shows strptime tailcost T=4000 - T=0 > 2 or strptime_iso > 1277.5: profile the priming branch
    (wl_trace --list, spec in mei:~/work/STRPTIME-INPUT-CURSOR/strptime_spec.c; base source copy in
    ~/work/STRPTIME-INPUT-CURSOR/base for a base trace).
 - INFORMATIONAL: waste-counts is red on next itself: run row `strtod_digits` 63.07 per unit vs limit 51.1.
