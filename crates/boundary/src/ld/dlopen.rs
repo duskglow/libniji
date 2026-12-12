@@ -2598,8 +2598,7 @@ fn find(l: &mut Loader, name: &'static [u8], chain: &[Scope<'_>], env: &Env, k: 
     }
     let ctx = env.ctx();
     let mut out = Found::Missing;
-    // The cause of a miss is "too long" only when every candidate tried was refused as too long
-    // (probe rows 16 and 17: a search that also met a missing candidate reports the miss).
+    // Which causes the candidates' opens failed with, for the miss's text (`dl::miss_too_long`).
     let (mut too_long, mut other) = (false, false);
     let found = search::search::<Native>(name, chain, &ctx, &mut |p: &mut PathBuf| {
         let Some(c) = p.c_str() else { return false };
@@ -2618,11 +2617,7 @@ fn find(l: &mut Loader, name: &'static [u8], chain: &[Scope<'_>], env: &Env, k: 
             }
         }
     });
-    // A path given whole (no `$` to expand) of `PATH_MAX` bytes or more is past the kernel's limit
-    // and never reaches it (`PathBuf` refuses it first): its cause is "too long" too (rows 2, 15;
-    // a search-built candidate past the limit stays skipped, rows 11, 12).
-    let whole_too_long = !bare && !name.contains(&b'$') && name.len() >= search::PATH_MAX;
-    if !found && (whole_too_long || (too_long && !other)) {
+    if !found && dl::miss_too_long(name, too_long, other) {
         return Found::TooLong;
     }
     out
