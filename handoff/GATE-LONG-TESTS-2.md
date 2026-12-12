@@ -12,8 +12,10 @@ story (what was split, measured before/after) is `handoff/GATE-LONG-TESTS.md`; i
    the whole selection and the part's. `--shard-self-test N` (no compiler, 0.4 s) checks for N parts: every unit and
    module in exactly one part, results at their own units (sizes 0..3N+1), a pinned module's part is its
    `problems_part` and does not move when the list is reversed or loses a module. `header_check_shards_cover_the_whole_run`
-   runs it, asserts form is in part 4, refuses `--shard 2/2`, and makes one compiling run (below). Alone: 19.5 s on
-   a host at load 30-56, against 164.7 s before (7 full runs, cache off). Not in a priority filter (well under a minute).
+   runs it, asserts form is in part 4, refuses `--shard 2/2`, and makes one compiling run (below). Alone: 9.8 s
+   (job gate-long-tests-2-alone2, final code, host load 5; 19.5 s at load 30-56), against 164.7 s before (7 full runs,
+   cache off). Not in a priority filter (well under a minute). Gate: gate-long-tests-2-gate; plants: 6 of 6 CAUGHT
+   (gate-long-tests-2-plants, `handoff/GATE-LONG-TESTS-2.plants`).
 2. **D-X.171 names the test that runs form.** `form.py` sets `problems_part = 4`: it runs in
    `network_headers_pass_header_check_shard_4` whatever modules are added; the record names shard_4 and says so;
    the coverage test fails if form's part ever differs from `FORM_PART`.

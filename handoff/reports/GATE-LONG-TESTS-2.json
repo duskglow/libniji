@@ -1,0 +1,25 @@
+{
+ "task": "GATE-LONG-TESTS-2",
+ "result": "Both blocking review items fixed: the shard coverage test is a compiler-free self-test of the one cut function plus one --only run (9.8 s alone, was 164.7 s), and form.py pins its header check part so D-X.171 names shard_4, the test that runs it",
+ "branch": "task/gate-long-tests-2",
+ "head": "7454d1b56",
+ "jobs": [
+  {"host": "shiki", "label": "gate-long-tests-2-gate"},
+  {"host": "shiki", "label": "gate-long-tests-2-plants"},
+  {"host": "shiki", "label": "gate-long-tests-2-alone2"}
+ ],
+ "rulings": [],
+ "informational": [
+  "Keying slice modules by the CRC-32 of their name (fixed parts, no pin) was tried and dropped: longest shard test 205 s alone against 115 s with the round robin; per-module CPU: form 404 s, s13.d/d0 272, s13.d/e0 247, h2ph 39, every other titled module under 2 (job gate-long-tests-2-modcost); the round robin keeps the four in different parts, and form.py's problems_part = 4 is the part it already ran in, so the shard parts are those measured by GATE-LONG-TESTS",
+  "gate-long-tests-2-alone (probe at d5d7eed82, the CRC-32 version, host load 30-56) and gate-long-tests-2-modcost (per-module costs) are evidence for the line above, not proof of the final head",
+  "Review notes left open (not blocking): six shards at full cpu_budget() width start together at priority 95 (check the CI pass-1 log; consider --jobs slot/N); no plant reaches the collation stretch +1 (needs a stretch coverage check first); the collation corpus in a part of its own would balance the three parts",
+  "precheck health note on origin/next, not this change: tier_fns_untagged crates/rt/src/heap.rs::Heap::alloc_small_failed (D-X.233)",
+  "Pass-1 order in CI is still owed with the first CI run after landing (priority-95 SLOW lines first)"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "perf", "what": "header_check_shards_cover_the_whole_run alone, train mode (before: GATE-LONG-TESTS's measurement of the 7-run form)", "before": 164.7, "after": 9.8, "unit": "s", "measured": true},
+  {"kind": "correctness", "what": "D-X.171 names network_headers_pass_header_check_shard_4, the test that runs the form module's check; form.py pins that part and the coverage test asserts it", "before": null, "after": null, "unit": null, "measured": true},
+  {"kind": "correctness", "what": "header_check.py --only with --shard: a part with none of the selection's units passes (the empty-selection failure is the whole run's)", "before": null, "after": null, "unit": null, "measured": true}
+ ]
+}
