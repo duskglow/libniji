@@ -3,4 +3,4 @@ object-size | crates/boundary/src/ld/exec_stack.rs | lit:st.filter(|s| trust::ob
 object-owner | crates/ld/src/trust.rs | lit:root_plain(mode, S_IFREG, uid) ==> root_plain(mode, S_IFREG, 0) | cargo test -p niji-ld --lib trust:: | msg:objects.*FAILED|panicked
 object-mode | crates/ld/src/trust.rs | lit:mode & S_IFMT == ty && uid == 0 && mode & GROUP_OTHER_WRITE == 0 ==> mode & S_IFMT == ty && uid == 0 | cargo test -p niji-ld --lib trust:: | msg:(objects|directories).*FAILED|panicked
 object-type | crates/ld/src/trust.rs | lit:root_plain(mode, S_IFREG, uid) ==> root_plain(S_IFREG | mode, S_IFREG, uid) | cargo test -p niji-ld --lib trust:: | msg:objects.*FAILED|panicked
-open-nonblock | crates/boundary/src/ld/trusted.rs | lit:O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC ==> O_RDONLY | O_NOCTTY | O_CLOEXEC | cargo test -p niji-boundary --features ld --lib trusted:: | msg:open_refuses_without_waiting|timeout
+open-nonblock | crates/boundary/src/ld/trusted.rs | perl:s/O_NONBLOCK \S // | cargo test -p niji-boundary --features ld --lib trusted:: | msg:open_refuses_without_waiting|timeout
