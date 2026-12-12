@@ -36,3 +36,10 @@ Next step: land after review; follow-up story for the reported classes (start wi
 Jobs (keke, code 2fd8f929e): gate headers-alias-kernel-spelling-2-gate-2 (rc 0), plants
 headers-alias-kernel-spelling-2-plants-2 (--cold, 3/3 CAUGHT; rows in handoff/HEADERS-ALIAS-KERNEL-SPELLING-2-plants.txt).
 Superseded: -gate and -plants (green, but they ran on a copy that still held the removed aliases-order-known.tsv).
+
+OPEN (only step left): `cargo xtask precheck --jobs headers-alias-kernel-spelling-2-gate-2,headers-alias-kernel-spelling-2-plants-2
+--head <head>` is RED: "tested other content than this head (spec/tools/header_checks/aliases-order-known.tsv
+(removed))" for both jobs, although the role had no such file when gate-2 started (checked) and gate-2 rc 0. The file
+was deleted by the earlier leg (commit 4849574ab). Next: find how precheck fingerprints a job's tested content for a
+file the branch removes (sync_role.sh base snapshot vs role tree); fix or raise it, rerun precheck, then
+`ops handback-check`. Do not rerun the gate or plants blindly: precheck flags each rerun the same way.
