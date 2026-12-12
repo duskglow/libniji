@@ -558,11 +558,30 @@ fn undefined_other_categories_have_the_references_defaults() {
 /// s31_8_c_1, s31_8_i_2: the #14 locales compiled with libniji's generated charmaps
 /// (LOCALE-CHARMAPS-GEN) equal the reference's compile with its own, compared as the module
 /// comment says.
+/// One test per locale and charmap.
 #[test]
-fn generated_charmaps_compile_like_the_reference() {
-    for (locale, charmap) in [("en_US", "UTF-8"), ("de_DE", "UTF-8"), ("fr_FR", "UTF-8"), ("ja_JP", "UTF-8"), ("tr_TR", "UTF-8"), ("en_US", "ISO-8859-1")] {
-        compare_with(locale, charmap, &mut Generated, false);
-    }
+fn generated_charmaps_compile_like_the_reference_en_us_utf_8() {
+    compare_with("en_US", "UTF-8", &mut Generated, false);
+}
+#[test]
+fn generated_charmaps_compile_like_the_reference_de_de_utf_8() {
+    compare_with("de_DE", "UTF-8", &mut Generated, false);
+}
+#[test]
+fn generated_charmaps_compile_like_the_reference_fr_fr_utf_8() {
+    compare_with("fr_FR", "UTF-8", &mut Generated, false);
+}
+#[test]
+fn generated_charmaps_compile_like_the_reference_ja_jp_utf_8() {
+    compare_with("ja_JP", "UTF-8", &mut Generated, false);
+}
+#[test]
+fn generated_charmaps_compile_like_the_reference_tr_tr_utf_8() {
+    compare_with("tr_TR", "UTF-8", &mut Generated, false);
+}
+#[test]
+fn generated_charmaps_compile_like_the_reference_en_us_iso_8859_1() {
+    compare_with("en_US", "ISO-8859-1", &mut Generated, false);
 }
 
 /// The generated locale sources (LOCALE-SOURCES-GEN, D-31.27: `cargo xtask so` writes them to
@@ -597,11 +616,33 @@ fn sources() -> PathBuf {
 /// reference does not tailor (en_US, de_DE, fr_FR), the collation order of the corpus
 /// (CLDR's root collation with UTS #10 shifted variable weighting). The parts that differ
 /// (transliteration, the tailored orders) are docs/differences-from-glibc.md rows.
+/// One test per locale.
 #[test]
-fn generated_sources_keep_the_reference_ctype_numbers_and_root_order() {
+fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_en_us() {
+    ctype_numbers_and_root_order("en_US");
+}
+#[test]
+fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_de_de() {
+    ctype_numbers_and_root_order("de_DE");
+}
+#[test]
+fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_fr_fr() {
+    ctype_numbers_and_root_order("fr_FR");
+}
+#[test]
+fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_ja_jp() {
+    ctype_numbers_and_root_order("ja_JP");
+}
+#[test]
+fn generated_sources_keep_the_reference_ctype_numbers_and_root_order_tr_tr() {
+    ctype_numbers_and_root_order("tr_TR");
+}
+
+/// [`generated_sources_keep_the_reference_ctype_numbers_and_root_order_en_us`] and its siblings for `locale`.
+fn ctype_numbers_and_root_order(locale: &str) {
     let src = sources();
-    for locale in ["en_US", "de_DE", "fr_FR", "ja_JP", "tr_TR"] {
-        let Some(dir) = reference(locale, "UTF-8") else { continue };
+    {
+        let Some(dir) = reference(locale, "UTF-8") else { return };
         let ours = niji_locale::compile(locale.as_bytes(), b"UTF-8", &mut Sources(src.clone())).unwrap_or_else(|e| panic!("{locale}: the generated source does not compile: {e:?}"));
         let cat = |n: usize, theirs: bool| -> Category {
             let bytes = if theirs { std::fs::read(dir.join("out").join(FILES[n].unwrap())).unwrap() } else { ours[n].as_ref().unwrap().as_slice().to_vec() };

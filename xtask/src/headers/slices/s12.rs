@@ -56,25 +56,127 @@ fn alias(g: &mut Gen<'_>, args: &[&str]) {
 mod tests {
     use std::path::Path;
 
+    /// The parts header_check.py's whole run is cut into (`--shard K/N`), one test each.
+    const HEADER_CHECK_SHARDS: usize = 6;
+
+    /// python3 -I `script` `args` from the tree's root must exit 0.
+    fn script_passes(script: &str, args: &[&str]) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let out = std::process::Command::new("python3").arg("-I").arg(root.join(script)).args(args).output().expect("python3");
+        assert!(out.status.success(), "{script} {args:?}:\n{}", String::from_utf8_lossy(&out.stdout));
+    }
+
     // no spec clause: plan/headers.md section 3 (P1 member layouts and constants, P5 hygiene of the sixteen slice 12
     // headers, P8 with the build host's kernel UAPI headers in the libc-first order, which header_check.py skips where
-    // the host has none; P10 against the build host's own headers, run only where that input exists, and the skip is
-    // printed).
+    // the host has none): part `shard` of `of` of header_check.py's whole run (its units and its slice modules'
+    // problems, split by `--shard`; header_check_shards_cover_the_whole_run proves the parts add up to the whole).
+    fn header_check_part(shard: usize, of: usize) {
+        assert_eq!(of, HEADER_CHECK_SHARDS, "one test per part");
+        script_passes("spec/tools/header_check.py", &["--shard", &format!("{shard}/{of}")]);
+    }
+
+    // no spec clause: part 0 of [`header_check_part`].
     #[test]
-    fn network_headers_pass_header_check() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let run = |script: &str, args: &[&str]| {
-            let out = std::process::Command::new("python3").arg("-I").arg(root.join(script)).args(args).output().expect("python3");
-            assert!(out.status.success(), "{script} {args:?}:\n{}", String::from_utf8_lossy(&out.stdout));
-        };
-        run("spec/tools/header_check.py", &[]);
-        // h2ph's limits (sizeof, escaped character constants) are counted, a differing plain constant fails.
-        run("spec/tools/header_checks/h2ph.py", &["--self-test"]);
+    fn network_headers_pass_header_check_shard_0() {
+        header_check_part(0, 6);
+    }
+
+    // no spec clause: part 1 of [`header_check_part`].
+    #[test]
+    fn network_headers_pass_header_check_shard_1() {
+        header_check_part(1, 6);
+    }
+
+    // no spec clause: part 2 of [`header_check_part`].
+    #[test]
+    fn network_headers_pass_header_check_shard_2() {
+        header_check_part(2, 6);
+    }
+
+    // no spec clause: part 3 of [`header_check_part`].
+    #[test]
+    fn network_headers_pass_header_check_shard_3() {
+        header_check_part(3, 6);
+    }
+
+    // no spec clause: part 4 of [`header_check_part`].
+    #[test]
+    fn network_headers_pass_header_check_shard_4() {
+        header_check_part(4, 6);
+    }
+
+    // no spec clause: part 5 of [`header_check_part`].
+    #[test]
+    fn network_headers_pass_header_check_shard_5() {
+        header_check_part(5, 6);
+    }
+
+    // no spec clause: h2ph's limits (sizeof, escaped character constants) are counted, a differing plain constant fails
+    // (h2ph.py --self-test); P10, the network headers' macros against the build host's own headers, run only where that
+    // input exists, and the skip is printed.
+    #[test]
+    fn network_headers_pass_h2ph_and_the_hosts_macros() {
+        script_passes("spec/tools/header_checks/h2ph.py", &["--self-test"]);
         if Path::new("/usr/include/netinet/in.h").is_file() {
-            run("spec/tools/header_checks/s12.py", &[]);
+            script_passes("spec/tools/header_checks/s12.py", &[]);
         } else {
             println!("skip P10: the build host has no reference <netinet/in.h>");
         }
+    }
+
+    // no spec clause: header_check.py --shard K/N (the parts network_headers_pass_header_check_shard_* run). On a
+    // selection of units and slice modules' problems, for N = 1..=4 and HEADER_CHECK_SHARDS, the N parts' result lists
+    // are the whole run's, each unit in exactly one part, and their unit totals (a module's problems run counts one)
+    // add up to the whole run's. Defects: a unit or a module's problems in no part or in two, a part the whole run does
+    // not have.
+    #[test]
+    fn header_check_shards_cover_the_whole_run() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let dir = std::env::temp_dir().join(format!("niji-hc-shards-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let only = r"^(P5 (stdio|string|sys/rseq)\.h|levels|rseq without <linux/rseq\.h>|map-anon-order|kernel header via -iquote|exported prototypes|sys/syscall\.h over a program.s SYS_ definitions)$";
+        let mut n = 0;
+        // (sorted result list, unit total) of part `k` of `of`.
+        let mut part = |k: usize, of: usize| {
+            n += 1;
+            let list = dir.join(format!("list-{n}"));
+            let out = std::process::Command::new("python3")
+                .arg("-I")
+                .arg(root.join("spec/tools/header_check.py"))
+                .args(["--only", only, "--shard", &format!("{k}/{of}"), "--work"])
+                .arg(dir.join(format!("work-{n}")))
+                .arg("--list")
+                .arg(&list)
+                .env("NIJI_HEADER_CHECK_CACHE", "0")
+                .output()
+                .expect("python3");
+            let text = String::from_utf8_lossy(&out.stdout).into_owned();
+            assert_eq!(out.status.code(), Some(0), "part {k}/{of}:\n{text}");
+            let total: usize = text.lines().last().and_then(|l| l.rsplit(' ').next()).and_then(|t| t.parse().ok()).expect(&text);
+            let mut rows: Vec<String> = std::fs::read_to_string(&list).unwrap().lines().map(String::from).collect();
+            rows.sort();
+            (rows, total)
+        };
+        let whole = part(0, 1);
+        assert!(whole.0.len() > 20 && whole.1 > whole.0.len(), "the selection has units and modules' problems: {whole:?}");
+        for of in [2, 3, 4, HEADER_CHECK_SHARDS] {
+            let parts: Vec<(Vec<String>, usize)> = (0..of).map(|k| part(k, of)).collect();
+            let mut rows: Vec<String> = parts.iter().flat_map(|p| p.0.clone()).collect();
+            rows.sort();
+            assert_eq!(rows, whole.0, "the {of} parts' result lists are not the whole run's");
+            assert_eq!(parts.iter().map(|p| p.1).sum::<usize>(), whole.1, "the {of} parts' totals do not add up to the whole run's");
+        }
+        assert!(std::process::Command::new("python3")
+            .arg("-I")
+            .arg(root.join("spec/tools/header_check.py"))
+            .args(["--shard", "2/2"])
+            .output()
+            .expect("python3")
+            .status
+            .code()
+            .is_some_and(|c| c != 0 && c != 1), "--shard 2/2 is refused");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // no spec clause: header_check.py runs its units in parallel (HEADER-CHECK-PARALLEL) and must print what a serial
@@ -175,11 +277,7 @@ mod tests {
     // whose <stdarg.h> is shadowed by one with an #error (stdio.h units fail, string.h units pass), each run in a work
     // directory of its own: a cold and a warm cached run must print and list what an uncached run prints, the warm one
     // reusing every unit. Defects: a failing result replayed with the stored run's paths instead of this run's, a
-    // result lost or reused for the wrong unit, nothing reused on an unchanged tree. Then the cache's own self-test
-    // (unit_cache.py --self-test, direct gcc runs, each against an uncached run): a stored result used after a header
-    // it read changed, after a header was added where the search finds it first, or for another compiler; a result
-    // kept by file time instead of content (features.h put back); a "..." include cached; standard input not keyed on
-    // its text.
+    // result lost or reused for the wrong unit, nothing reused on an unchanged tree.
     #[test]
     fn header_check_cache_follows_its_inputs() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -230,7 +328,18 @@ mod tests {
         let warm = run(true);
         assert_eq!((&warm.0, &warm.1, &warm.2), (&fresh.0, &fresh.1, &fresh.2), "warm cached run differs from the uncached one");
         assert_eq!(warm.3, [cold.3[1], 0], "warm cached run: every unit reused");
-        std::fs::remove_file(inc.join("stdarg.h")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // no spec clause: the compile cache's own self-test (unit_cache.py --self-test, direct gcc runs on a copy of
+    // libc-include/, each against an uncached run): a stored result used after a header it read changed, after a header
+    // was added where the search finds it first, or for another compiler; a result kept by file time instead of content
+    // (features.h put back); a "..." include cached; standard input not keyed on its text.
+    #[test]
+    fn unit_cache_self_test_passes() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let dir = std::env::temp_dir().join(format!("niji-hc-cache-self-{}", std::process::id()));
+        let inc = include_copy(&root, &dir);
         let out = std::process::Command::new("python3")
             .arg("-I")
             .arg(root.join("spec/tools/unit_cache.py"))
@@ -243,16 +352,23 @@ mod tests {
             .expect("python3");
         let text = String::from_utf8_lossy(&out.stdout);
         assert!(out.status.success() && text == "unit_cache self-test: ok\n", "self-test:\n{text}{}", String::from_utf8_lossy(&out.stderr));
-        // The form probe's object runs (`-c` units and their `nm -S` listing, HEADER-CHECK-PROBE-CACHE), through
-        // header_check.py on <sys/vlimit.h> (its INFINITY is an enforced pair of header_checks/form.py): a warm run reuses
-        // every compile and listing; a planted INFINITY of type long must miss and fail the check as an uncached run
-        // does; put back, it passes from the store. Defects: object runs not cached, a stored listing used after the
-        // header it was made from changed.
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // no spec clause: the compile cache on the form probe's object runs (`-c` units and their `nm -S` listing,
+    // HEADER-CHECK-PROBE-CACHE), through header_check.py on <sys/vlimit.h> of a copy of libc-include/ (its INFINITY is
+    // an enforced pair of header_checks/form.py): a warm run reuses every compile and listing; a planted INFINITY of
+    // type long must miss and fail the check as an uncached run does; put back, it passes from the store. Defects:
+    // object runs not cached, a stored listing used after the header it was made from changed.
+    #[test]
+    fn header_check_cache_follows_the_form_probes_inputs() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         if !["/usr/include/sys/vlimit.h", "/usr/include/x86_64-linux-gnu/sys/vlimit.h"].iter().any(|p| Path::new(p).is_file()) {
-            eprintln!("skipped the form part: the reference has no <sys/vlimit.h> to compare with");
-            let _ = std::fs::remove_dir_all(&dir);
+            println!("skip: the reference has no <sys/vlimit.h> to compare with");
             return;
         }
+        let dir = std::env::temp_dir().join(format!("niji-hc-cache-form-{}", std::process::id()));
+        let inc = include_copy(&root, &dir);
         let mut m = 0;
         // (exit code, output, [ran, not cacheable]); probe false: NIJI_FORM_PROBE=0 (the same run without the form probe).
         let mut form = |cache: bool, probe: bool| {

@@ -35,7 +35,9 @@ edits no list or function here. For each configuration of spec/abi/ftm-configs.t
 
 Prints one FAIL line per failing unit, then (when any failed) `header_check: FAIL by check: <check> <n>, ...` (a
 slice module's or fragment's name for its problems, `slices` for the slice table's, a unit's first title word, e.g.
-`P5`, for the units) and `header_check: N failed of M`; exit 1 when any failed. `--only REGEX` runs
+`P5`, for the units) and `header_check: N failed of M`; exit 1 when any failed. `--shard K/N` runs part K of N (the
+K-th of every N units and of every N modules' problems; a gate runs the N parts as tests side by side, together the
+whole check). `--only REGEX` runs
 only the units whose title matches (no P8; slice-module problems only of a module whose `problems_title` it matches;
 a plant's command); selecting none fails. A module's problems run counts one unit per FAIL line it returns, or one
 passed unit when it returns none.
@@ -514,10 +516,12 @@ def limit_compilers(n):
     subprocess.run = limited
 
 
-def fork_problems(mods, ctx, only, work):
-    """Start the `problems(ctx)` of each slice module (under --only, of those whose `problems_title` matches) in a
-    child process of its own, its standard output in a file. Call it before this process starts a thread. Returns
-    (module name, pid, output file) in module order; `join_problems` reads them."""
+def fork_problems(mods, ctx, only, work, shard=(0, 1)):
+    """Start the `problems(ctx)` of each slice module (under --only, of those whose `problems_title` matches; under
+    --shard K/N, the K-th of every N of those) in a child process of its own, its standard output in a file. Call it
+    before this process starts a thread. Returns (module name, pid, output file) in module order; `join_problems` reads
+    them."""
+    eligible = 0
     out_dir = os.path.join(work, "problems")
     os.makedirs(out_dir, exist_ok=True)
     sys.stdout.flush()
@@ -525,6 +529,9 @@ def fork_problems(mods, ctx, only, work):
     runs = []
     for name, mod in mods:
         if not hasattr(mod, "problems") or (only and not (getattr(mod, "problems_title", "") and only.search(mod.problems_title))):
+            continue
+        eligible += 1
+        if (eligible - 1) % shard[1] != shard[0]:
             continue
         out = os.path.join(out_dir, f"{len(runs)}.out")
         pid = os.fork()
@@ -603,7 +610,15 @@ def main():
     # Every compiler runs (spec/tools/unit_cache.py: a gcc/g++ -fsyntax-only run whose inputs are unchanged since a
     # stored run gives that run's result; also off with NIJI_HEADER_CHECK_CACHE=0 and under NIJI_TRAIN=1).
     ap.add_argument("--no-cache", action="store_true")
+    # Part K of N (0 <= K < N): the K-th of every N units (in a whole run's order) and of every N slice modules'
+    # problems runs; the slice table's own problems in part 0. The N parts of a run check what the whole run checks.
+    ap.add_argument("--shard", default="0/1", metavar="K/N")
     args = ap.parse_args()
+    try:
+        shard = tuple(int(x) for x in args.shard.split("/"))
+        assert len(shard) == 2 and 0 <= shard[0] < shard[1]
+    except (ValueError, AssertionError):
+        ap.error(f"--shard {args.shard}: not K/N with 0 <= K < N")
     budget = cpu_budget()
     njobs = min(args.jobs, budget) if args.jobs > 0 else budget
     limit_compilers(njobs)
@@ -619,6 +634,8 @@ def main():
     cfgs = rows("spec/abi/ftm-configs.tsv")
     levels = {r["id"]: r for r in rows("headers/levels.tsv")}
     srows, problems = slice_rows()
+    if shard[0] != 0:
+        problems = []
     layouts = {}
     for r in rows("spec/abi/layouts.tsv"):
         if not r["member"]:
@@ -652,7 +669,7 @@ def main():
     kern = kernel_dir(work)  # before the modules' processes, which may make the same links
     # Under --only, a module's problems run when the regex matches its `problems_title` (a plant's command). Forked
     # before any thread starts; they run while this process runs the units.
-    runs = fork_problems(mods, ctx, only, work)
+    runs = fork_problems(mods, ctx, only, work, shard)
     jobs = []
     for c in cfgs:
         cxx = c["language"] == "c++"
@@ -684,7 +701,10 @@ def main():
     clang_lines, clang_jobs = clang_p5(inc, kern, work, [r["header"] for r in srows if r["header"] not in must_fail], only)
     p8_jobs = [] if only else p8(inc, gccinc, work, p8_pairs(srows))
     try:
-        results = run_jobs(jobs + clang_jobs + p8_jobs, njobs)
+        every = jobs + clang_jobs + p8_jobs
+        mine = run_jobs(every[shard[0]::shard[1]], njobs)
+        results = [None] * len(every)
+        results[shard[0]::shard[1]] = mine
     except BaseException:
         for _, pid, _ in runs:
             os.waitpid(pid, 0)
@@ -704,7 +724,7 @@ def main():
     for before, segment in (([], results[:len(jobs)]), (clang_lines, results[len(jobs):])):
         for line in before:
             print(line)
-        for failed, lines, listed in segment:
+        for failed, lines, listed in (r for r in segment if r is not None):
             for line in lines:
                 print(line)
             if failed:
