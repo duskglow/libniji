@@ -92,10 +92,11 @@ pub fn run(mut cmd: Command, limit: Duration, want: Source) -> Result<Run, Strin
         }
     };
     let stopped = if matches!(end, Some(End::Exited(_))) { Ok(()) } else { stop(&mut child, pid) };
-    end_group(pid);
+    let ended = end_group(pid);
     drop(cgroup);
     let (wall, counted) = (start.elapsed().as_secs_f64(), counted.as_secs_f64());
     stopped?;
+    ended?;
     end.map(|end| Run { end, source, wall, counted }).ok_or_else(|| {
         format!("not judged: charged {counted:.0} s of its {} s limit in {wall:.0} s, the rest lost waiting for a CPU ({source:?}), it was ended at the backstop ({BACKSTOP} x the limit); rerun on a quieter host", limit.as_secs())
     })
@@ -122,12 +123,48 @@ fn signal_group(pgid: u32, sig: &str) -> bool {
     Command::new("kill").args([sig, "--"]).arg(format!("-{pgid}")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
-/// End every process left in group `pgid`: TERM, then KILL when the group is still there after a grace period.
-pub fn end_group(pgid: u32) {
-    if signal_group(pgid, "-TERM") {
-        std::thread::sleep(Duration::from_millis(300));
-        signal_group(pgid, "-KILL");
+/// How long a process left in the group has after TERM before KILL.
+const GROUP_GRACE: Duration = Duration::from_millis(300);
+
+/// End every process left in group `pgid` and return once none is alive: TERM, then KILL after [`GROUP_GRACE`],
+/// sent again at each poll (a signal that could not be sent is retried); an error naming the processes still alive
+/// [`KILLED`] after that. Read from `/proc`, not from the signals' success.
+pub fn end_group(pgid: u32) -> Result<(), String> {
+    let since = Instant::now();
+    let mut termed = false;
+    loop {
+        let left = alive_in_group(pgid);
+        if left.is_empty() {
+            return Ok(());
+        }
+        if !termed {
+            signal_group(pgid, "-TERM");
+            termed = true;
+        } else if since.elapsed() >= GROUP_GRACE {
+            signal_group(pgid, "-KILL");
+        }
+        if since.elapsed() >= GROUP_GRACE + KILLED {
+            return Err(format!("processes {left:?} of the run's group {pgid} were still alive {} s after KILL", KILLED.as_secs()));
+        }
+        std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// The processes of group `pgid` that have not exited (a zombie has: it holds no CPU, memory or file).
+pub fn alive_in_group(pgid: u32) -> Vec<u32> {
+    let Ok(procs) = fs::read_dir("/proc") else { return Vec::new() };
+    let mut out = Vec::new();
+    for p in procs.flatten() {
+        let Some(pid) = p.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
+        let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
+        // Fields after the command name, which ends at the last ')': state, ppid, pgrp.
+        let mut f = stat.rsplit_once(')').map_or("", |(_, rest)| rest).split_whitespace();
+        let (state, pgrp) = (f.next(), f.nth(1).and_then(|g| g.parse::<u32>().ok()));
+        if pgrp == Some(pgid) && !matches!(state, Some("Z" | "X")) {
+            out.push(pid);
+        }
+    }
+    out
 }
 
 /// A child of this process's cgroup holding one run; removed (its processes killed) when dropped.

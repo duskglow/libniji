@@ -1090,7 +1090,8 @@ fn a_plant_that_times_out_is_caught() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause: a step that ends at its limit leaves no process of its group alive (a grandchild that ignores TERM, as the step's own leader does not)
+// no spec clause: a step that ends at its limit leaves no process of its group alive (a grandchild that ignores TERM, as
+// the step's own leader does not) when it returns: checked at once, as the step waits for its group to end
 #[test]
 fn a_timed_out_step_leaves_no_process_of_its_group() {
     let (src, dir) = toy("killtree");
@@ -1101,15 +1102,12 @@ fn a_timed_out_step_leaves_no_process_of_its_group() {
     let end = run_logged(&dir, &sh(&cmd), &log, 1, crate::hotlists::Layout::Ungrouped, &run_build_tag()).unwrap();
     assert_eq!(end, End::Limit);
     let pid = fs::read_to_string(&pidfile).unwrap().trim().to_string();
-    let alive = |pid: &str| fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|st| !st.rsplit(')').next().unwrap_or("").trim_start().starts_with('Z'));
-    // Reaping by init may lag the kill: poll a bounded number of times.
-    for _ in 0..500 {
-        if !alive(&pid) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    assert!(!alive(&pid), "grandchild {pid} survived the step's timeout");
+    let alive = |pid: &str| fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|st| !st.rsplit(')').next().unwrap_or("").trim_start().starts_with(['Z', 'X']));
+    let status = fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+    let keep = ["State", "PPid", "SigIgn", "SigBlk", "SigPnd", "ShdPnd"];
+    let status: Vec<&str> = status.lines().filter(|l| keep.iter().any(|k| l.starts_with(&format!("{k}:")))).collect();
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    assert!(!alive(&pid), "grandchild {pid} survived the step's timeout: {status:?}; stat {stat}; cgroup {:?}", fs::read_to_string(format!("/proc/{pid}/cgroup")));
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
