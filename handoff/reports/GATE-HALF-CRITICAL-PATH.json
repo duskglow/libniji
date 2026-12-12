@@ -1,0 +1,69 @@
+{
+ "task": "GATE-HALF-CRITICAL-PATH",
+ "result": "Gates are CPU-bound inside small slot pins (keke 4, mei 6, shiki 12 shared), not waiting; the CI gate is serial on a 12-thread pin often packed onto 8 physical cores (CI wall median 27.1 min on 8 cores, 25.0 on 10, 19.7 on 11). Ranked proposals: P1 slots-pin layering (now SLOTS-PIN-SPREAD), P2 keke tps 4->8, P3 mei agent pin 12, P4 affected step order/tail, P5a CI on 12 distinct physical cores, P5 CI on 24 threads, P6 CI step overlap, P7 split the long single tests, P8 start the SLOW tests first.",
+ "branch": "task/gate-half-critical-path",
+ "head": "617ea9c4f",
+ "jobs": [],
+ "rulings": [
+  {
+   "item": "Premise challenge #11789: the 2531 s CI step sum double-counts so/* substeps; low core use comes from slot size and pinning",
+   "recommendation": "Treat P1 (slots-pin layering defect) as the first change story; P3 and P5 depend on it"
+  },
+  {
+   "item": "Slot sizing: keke tps 4 -> 8 (N 8 -> 6), mei agent N 6 -> 12 cores (moves CI L to 24)",
+   "recommendation": "Adopt after P1, watch mem_peak on keke for the first 10 gates"
+  },
+  {
+   "item": "mei ~/slots/allowed thermal cpuset (32 of 48 threads) bounds any CI pin above 32 threads",
+   "recommendation": "Owner ruling only if P5a+P5+P6+P7 do not reach ~15 min CI; not needed for the first steps"
+  }
+ ],
+ "informational": [
+  "slots-pin alloc: layer 1 re-picks from all cores held by <=1 job and takes the lowest run (0-11) instead of keeping layer 0's free cores; on shiki 3 concurrent jobs were all pinned to 0-11 with cpus 12-20 usable and idle (~/slots/pins, 12-12 17:18Z)",
+  "keke headers-alias-kernel-spelling-gate (17:00Z) failed network_headers_pass_header_check and a_timed_out_step_leaves_no_process_of_its_group; not investigated (outside this story)",
+  "mei strptime-parse-gate4: 74 s with no step running between products-target steps and the native steps (native set-up); cause not identified"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "tooling",
+   "what": "CI gate wall, P5a (12 distinct physical cores), from 149 past CI gates by pin shape",
+   "before": 27.1,
+   "after": 21,
+   "unit": "min",
+   "measured": false
+  },
+  {
+   "kind": "tooling",
+   "what": "CI gate wall, model for P1+P5+P6+P7",
+   "before": 1732,
+   "after": 850,
+   "unit": "s",
+   "measured": false
+  },
+  {
+   "kind": "tooling",
+   "what": "keke agent gate median, model for P2",
+   "before": 32.2,
+   "after": 19,
+   "unit": "min",
+   "measured": false
+  },
+  {
+   "kind": "tooling",
+   "what": "mei agent gate median, model for P3",
+   "before": 22.8,
+   "after": 15,
+   "unit": "min",
+   "measured": false
+  },
+  {
+   "kind": "correctness",
+   "what": "slots-pin stacking defect on shiki (3 jobs on 12 of 21 usable cores)",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  }
+ ]
+}
