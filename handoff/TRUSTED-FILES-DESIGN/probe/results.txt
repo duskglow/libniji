@@ -1,0 +1,154 @@
+# run.sh on the build host (shiki, kernel 6.8), 2026-12-12
+6.8.0-151-generic
+1
+batched_discard casefold encrypted_casefold encryption fast_commit lazy_itable_init meta_bg_resize metadata_csum_seed test_dummy_encryption_v2 verity 
+/etc/ld.so.cache 61455 bytes uid=0 mode=644 type=regular file fs=/
+/dev/mapper/ubuntu--vg-ubuntu--lv ext4 392494988 91264444 284940260  25% /
+stat: cannot statx '/etc/ld.so.preload': No such file or directory
+/usr/lib/locale/locale-archive 3055776 bytes uid=0 mode=644 type=regular file fs=/
+/dev/mapper/ubuntu--vg-ubuntu--lv ext4 392494988 91264444 284940260  25% /
+/usr/lib/locale/C.utf8/LC_CTYPE 360460 bytes uid=0 mode=644 type=regular file fs=/
+/dev/mapper/ubuntu--vg-ubuntu--lv ext4 392494988 91264444 284940260  25% /
+/usr/share/locale/locale.alias 2996 bytes uid=0 mode=644 type=regular file fs=/
+/dev/mapper/ubuntu--vg-ubuntu--lv ext4 392494988 91264444 284940260  25% /
+/etc/localtime 114 bytes uid=0 mode=644 type=regular file fs=/
+/dev/mapper/ubuntu--vg-ubuntu--lv ext4 392494988 91264444 284940260  25% /
+/etc/nsswitch.conf 558 bytes uid=0 mode=644 type=regular file fs=/
+/dev/mapper/ubuntu--vg-ubuntu--lv ext4 392494988 91264444 284940260  25% /
+stat: cannot statx '/etc/niji/execstack.d': No such file or directory
+stat: cannot statx '/usr/lib/niji/execstack.d': No such file or directory
+base /etc/ld.so.cache n=100000 fails=0 size=61455 uid=0 mode=644 verity_supported=1 verity=0
+base /etc/ld.so.cache: # started on Sat Dec 12 10:52:26 2026 16722961,,instructions:u,8353817,100.00,, 670745,,instructions:k,8353817,100.00,, 
+base /usr/lib/locale/locale-archive n=100000 fails=0 size=3055776 uid=0 mode=644 verity_supported=1 verity=0
+base /usr/lib/locale/locale-archive: # started on Sat Dec 12 10:52:26 2026 16722993,,instructions:u,2977039,100.00,, 662802,,instructions:k,2977039,100.00,, 
+lseek /etc/ld.so.cache n=100000 fails=0 size=61455 uid=0 mode=644 verity_supported=1 verity=0
+lseek /etc/ld.so.cache: # started on Sat Dec 12 10:52:26 2026 4522996,,instructions:u,60416661,100.00,, 47090419,,instructions:k,60416661,100.00,, 
+lseek /usr/lib/locale/locale-archive n=100000 fails=0 size=3055776 uid=0 mode=644 verity_supported=1 verity=0
+lseek /usr/lib/locale/locale-archive: # started on Sat Dec 12 10:52:26 2026 4523032,,instructions:u,60417465,100.00,, 47086718,,instructions:k,60417465,100.00,, 
+fstat /etc/ld.so.cache n=100000 fails=0 size=61455 uid=0 mode=644 verity_supported=1 verity=0
+fstat /etc/ld.so.cache: # started on Sat Dec 12 10:52:26 2026 7223002,,instructions:u,77747782,100.00,, 119119252,,instructions:k,77747782,100.00,, 
+fstat /usr/lib/locale/locale-archive n=100000 fails=0 size=3055776 uid=0 mode=644 verity_supported=1 verity=0
+fstat /usr/lib/locale/locale-archive: # started on Sat Dec 12 10:52:26 2026 7223043,,instructions:u,77110876,100.00,, 119105882,,instructions:k,77110876,100.00,, 
+statx /etc/ld.so.cache n=100000 fails=0 size=61455 uid=0 mode=644 verity_supported=1 verity=0
+statx /etc/ld.so.cache: # started on Sat Dec 12 10:52:26 2026 10723004,,instructions:u,125947905,100.00,, 328635699,,instructions:k,125947905,100.00,, 
+statx /usr/lib/locale/locale-archive n=100000 fails=0 size=3055776 uid=0 mode=644 verity_supported=1 verity=0
+statx /usr/lib/locale/locale-archive: # started on Sat Dec 12 10:52:27 2026 10723045,,instructions:u,126707661,100.00,, 328622521,,instructions:k,126707661,100.00,, 
+verity /etc/ld.so.cache n=100000 fails=100000 size=61455 uid=0 mode=644 verity_supported=1 verity=0
+verity /etc/ld.so.cache: # started on Sat Dec 12 10:52:27 2026 15123071,,instructions:u,63105444,100.00,, 52206142,,instructions:k,63105444,100.00,, 
+verity /usr/lib/locale/locale-archive n=100000 fails=100000 size=3055776 uid=0 mode=644 verity_supported=1 verity=0
+verity /usr/lib/locale/locale-archive: # started on Sat Dec 12 10:52:27 2026 15123113,,instructions:u,62770767,100.00,, 52193993,,instructions:k,62770767,100.00,, 
+mmap /etc/ld.so.cache n=100000 fails=0 size=61455 uid=0 mode=644 verity_supported=1 verity=0
+mmap /etc/ld.so.cache: # started on Sat Dec 12 10:52:27 2026 18823069,,instructions:u,307623300,100.00,, 1011763978,,instructions:k,307623300,100.00,, 
+mmap /usr/lib/locale/locale-archive n=100000 fails=0 size=3055776 uid=0 mode=644 verity_supported=1 verity=0
+mmap /usr/lib/locale/locale-archive: # started on Sat Dec 12 10:52:27 2026 18823085,,instructions:u,393765861,100.00,, 1330310067,,instructions:k,393765861,100.00,, 
+base /etc/ld.so.cache n=1000 fails=0 size=61455 uid=0 mode=644 verity_supported=1 verity=0
+base n=1000: # started on Sat Dec 12 10:52:28 2026 288891,,instructions:u,912360,100.00,, 648343,,instructions:k,912360,100.00,, 
+mseal /etc/ld.so.cache n=1000 fails=1000 size=61455 uid=0 mode=644 verity_supported=1 verity=0
+mseal n=1000: # started on Sat Dec 12 10:52:28 2026 354939,,instructions:u,4049528,100.00,, 10308476,,instructions:k,4049528,100.00,, 
+mmap /etc/ld.so.cache n=1000 fails=0 size=61455 uid=0 mode=644 verity_supported=1 verity=0
+mmap n=1000: # started on Sat Dec 12 10:52:28 2026 309889,,instructions:u,3927295,100.00,, 10646662,,instructions:k,3927295,100.00,, 
+
+# soname.sh
+DIFF libz3.so /lib/x86_64-linux-gnu/libz3.so soname=libz3.so.4
+DIFF libzip.so /lib/x86_64-linux-gnu/libzip.so soname=libzip.so.4
+DIFF libz.so /lib/x86_64-linux-gnu/libz.so soname=libz.so.1
+DIFF libxml2.so /lib/x86_64-linux-gnu/libxml2.so soname=libxml2.so.2
+DIFF libxcb.so /lib/x86_64-linux-gnu/libxcb.so soname=libxcb.so.1
+DIFF libuv.so /lib/x86_64-linux-gnu/libuv.so soname=libuv.so.1
+DIFF libtinfo.so /lib/x86_64-linux-gnu/libtinfo.so soname=libtinfo.so.6
+DIFF libtic.so /lib/x86_64-linux-gnu/libtic.so soname=libtic.so.6
+DIFF libthread_db.so /lib/x86_64-linux-gnu/libthread_db.so soname=libthread_db.so.1
+DIFF libresolv.so /lib/x86_64-linux-gnu/libresolv.so soname=libresolv.so.2
+DIFF libreadline.so /lib/x86_64-linux-gnu/libreadline.so soname=libreadline.so.8
+DIFF libr_util.so /lib/x86_64-linux-gnu/libr_util.so soname=libr_util.so.5.5.0
+DIFF libr_syscall.so /lib/x86_64-linux-gnu/libr_syscall.so soname=libr_syscall.so.5.5.0
+DIFF libr_socket.so /lib/x86_64-linux-gnu/libr_socket.so soname=libr_socket.so.5.5.0
+DIFF libr_search.so /lib/x86_64-linux-gnu/libr_search.so soname=libr_search.so.5.5.0
+DIFF libr_reg.so /lib/x86_64-linux-gnu/libr_reg.so soname=libr_reg.so.5.5.0
+DIFF libr_parse.so /lib/x86_64-linux-gnu/libr_parse.so soname=libr_parse.so.5.5.0
+DIFF libr_main.so /lib/x86_64-linux-gnu/libr_main.so soname=libr_main.so.5.5.0
+DIFF libr_magic.so /lib/x86_64-linux-gnu/libr_magic.so soname=libr_magic.so.5.5.0
+DIFF libr_lang.so /lib/x86_64-linux-gnu/libr_lang.so soname=libr_lang.so.5.5.0
+DIFF libr_io.so /lib/x86_64-linux-gnu/libr_io.so soname=libr_io.so.5.5.0
+DIFF libr_hash.so /lib/x86_64-linux-gnu/libr_hash.so soname=libr_hash.so.5.5.0
+DIFF libr_fs.so /lib/x86_64-linux-gnu/libr_fs.so soname=libr_fs.so.5.5.0
+DIFF libr_flag.so /lib/x86_64-linux-gnu/libr_flag.so soname=libr_flag.so.5.5.0
+DIFF libr_egg.so /lib/x86_64-linux-gnu/libr_egg.so soname=libr_egg.so.5.5.0
+DIFF libr_debug.so /lib/x86_64-linux-gnu/libr_debug.so soname=libr_debug.so.5.5.0
+DIFF libr_crypto.so /lib/x86_64-linux-gnu/libr_crypto.so soname=libr_crypto.so.5.5.0
+DIFF libr_core.so /lib/x86_64-linux-gnu/libr_core.so soname=libr_core.so.5.5.0
+DIFF libr_cons.so /lib/x86_64-linux-gnu/libr_cons.so soname=libr_cons.so.5.5.0
+DIFF libr_config.so /lib/x86_64-linux-gnu/libr_config.so soname=libr_config.so.5.5.0
+DIFF libr_bp.so /lib/x86_64-linux-gnu/libr_bp.so soname=libr_bp.so.5.5.0
+DIFF libr_bin.so /lib/x86_64-linux-gnu/libr_bin.so soname=libr_bin.so.5.5.0
+DIFF libr_asm.so /lib/x86_64-linux-gnu/libr_asm.so soname=libr_asm.so.5.5.0
+DIFF libr_anal.so /lib/x86_64-linux-gnu/libr_anal.so soname=libr_anal.so.5.5.0
+DIFF libpng16.so /lib/x86_64-linux-gnu/libpng16.so soname=libpng16.so.16
+DIFF libpcre2-32.so /lib/x86_64-linux-gnu/libpcre2-32.so soname=libpcre2-32.so.0
+DIFF libpcre2-16.so /lib/x86_64-linux-gnu/libpcre2-16.so soname=libpcre2-16.so.0
+DIFF libpcre2-8.so /lib/x86_64-linux-gnu/libpcre2-8.so soname=libpcre2-8.so.0
+DIFF libpcre2-posix.so /lib/x86_64-linux-gnu/libpcre2-posix.so soname=libpcre2-posix.so.3
+DIFF libpanelw.so /lib/x86_64-linux-gnu/libpanelw.so soname=libpanelw.so.6
+DIFF libpanel.so /lib/x86_64-linux-gnu/libpanel.so soname=libpanel.so.6
+DIFF libnss_hesiod.so /lib/x86_64-linux-gnu/libnss_hesiod.so soname=libnss_hesiod.so.2
+DIFF libnss_compat.so /lib/x86_64-linux-gnu/libnss_compat.so soname=libnss_compat.so.2
+DIFF libmvec.so /lib/x86_64-linux-gnu/libmvec.so soname=libmvec.so.1
+DIFF libmono-native.so /lib/libmono-native.so soname=libmono-native.so.0
+DIFF libmenuw.so /lib/x86_64-linux-gnu/libmenuw.so soname=libmenuw.so.6
+DIFF libmenu.so /lib/x86_64-linux-gnu/libmenu.so soname=libmenu.so.6
+DIFF libmd.so /lib/x86_64-linux-gnu/libmd.so soname=libmd.so.0
+DIFF libmagic.so /lib/x86_64-linux-gnu/libmagic.so soname=libmagic.so.1
+DIFF liblz4.so /lib/x86_64-linux-gnu/liblz4.so soname=liblz4.so.1
+DIFF liblzma.so /lib/x86_64-linux-gnu/liblzma.so soname=liblzma.so.5
+DIFF liblapack.so /lib/x86_64-linux-gnu/liblapack.so soname=liblapack.so.3
+DIFF libjpeg.so /lib/x86_64-linux-gnu/libjpeg.so soname=libjpeg.so.8
+DIFF libicuuc.so /lib/x86_64-linux-gnu/libicuuc.so soname=libicuuc.so.74
+DIFF libicutu.so /lib/x86_64-linux-gnu/libicutu.so soname=libicutu.so.74
+DIFF libicutest.so /lib/x86_64-linux-gnu/libicutest.so soname=libicutest.so.74
+DIFF libicui18n.so /lib/x86_64-linux-gnu/libicui18n.so soname=libicui18n.so.74
+DIFF libicuio.so /lib/x86_64-linux-gnu/libicuio.so soname=libicuio.so.74
+DIFF libicudata.so /lib/x86_64-linux-gnu/libicudata.so soname=libicudata.so.74
+DIFF libhistory.so /lib/x86_64-linux-gnu/libhistory.so soname=libhistory.so.8
+DIFF libgmpxx.so /lib/x86_64-linux-gnu/libgmpxx.so soname=libgmpxx.so.4
+DIFF libgmp.so /lib/x86_64-linux-gnu/libgmp.so soname=libgmp.so.10
+DIFF libglut.so /lib/x86_64-linux-gnu/libglut.so soname=libglut.so.3.12
+DIFF libformw.so /lib/x86_64-linux-gnu/libformw.so soname=libformw.so.6
+DIFF libform.so /lib/x86_64-linux-gnu/libform.so soname=libform.so.6
+DIFF libffi.so /lib/x86_64-linux-gnu/libffi.so soname=libffi.so.8
+DIFF libeatmydata.so /lib/x86_64-linux-gnu/libeatmydata.so soname=libeatmydata.so.1
+DIFF libdevmapper-event-lvm2vdo.so /lib/x86_64-linux-gnu/libdevmapper-event-lvm2vdo.so soname=libdevmapper-event-lvm2vdo.so.2.03
+DIFF libdevmapper-event-lvm2thin.so /lib/x86_64-linux-gnu/libdevmapper-event-lvm2thin.so soname=libdevmapper-event-lvm2thin.so.2.03
+DIFF libdevmapper-event-lvm2snapshot.so /lib/x86_64-linux-gnu/libdevmapper-event-lvm2snapshot.so soname=libdevmapper-event-lvm2snapshot.so.2.03
+DIFF libdevmapper-event-lvm2raid.so /lib/x86_64-linux-gnu/libdevmapper-event-lvm2raid.so soname=libdevmapper-event-lvm2raid.so.2.03
+DIFF libdevmapper-event-lvm2mirror.so /lib/x86_64-linux-gnu/libdevmapper-event-lvm2mirror.so soname=libdevmapper-event-lvm2mirror.so.2.03
+DIFF libdevmapper-event-lvm2.so /lib/x86_64-linux-gnu/libdevmapper-event-lvm2.so soname=libdevmapper-event-lvm2.so.2.03
+DIFF libcrypt.so /lib/x86_64-linux-gnu/libcrypt.so soname=libcrypt.so.1
+DIFF libclingo.so /lib/x86_64-linux-gnu/libclingo.so soname=libclingo.so.4
+DIFF libcapstone.so /lib/x86_64-linux-gnu/libcapstone.so soname=libcapstone.so.4
+DIFF libc_malloc_debug.so /lib/x86_64-linux-gnu/libc_malloc_debug.so soname=libc_malloc_debug.so.0
+DIFF libbz2.so /lib/x86_64-linux-gnu/libbz2.so soname=libbz2.so.1.0
+DIFF libblas.so /lib/x86_64-linux-gnu/libblas.so soname=libblas.so.3
+DIFF libanl.so /lib/x86_64-linux-gnu/libanl.so soname=libanl.so.1
+DIFF libX11.so /lib/x86_64-linux-gnu/libX11.so soname=libX11.so.6
+DIFF libXt.so /lib/x86_64-linux-gnu/libXt.so soname=libXt.so.6
+DIFF libXext.so /lib/x86_64-linux-gnu/libXext.so soname=libXext.so.6
+DIFF libXdmcp.so /lib/x86_64-linux-gnu/libXdmcp.so soname=libXdmcp.so.6
+DIFF libXau.so /lib/x86_64-linux-gnu/libXau.so soname=libXau.so.6
+DIFF libSM.so /lib/x86_64-linux-gnu/libSM.so soname=libSM.so.6
+NOSONAME libR.so /lib/libR.so
+DIFF libOpenGL.so /lib/x86_64-linux-gnu/libOpenGL.so soname=libOpenGL.so.0
+DIFF libICE.so /lib/x86_64-linux-gnu/libICE.so soname=libICE.so.6
+DIFF libGLdispatch.so /lib/x86_64-linux-gnu/libGLdispatch.so soname=libGLdispatch.so.0
+DIFF libGLX.so /lib/x86_64-linux-gnu/libGLX.so soname=libGLX.so.0
+DIFF libGLU.so /lib/x86_64-linux-gnu/libGLU.so soname=libGLU.so.1
+DIFF libGLESv2.so /lib/x86_64-linux-gnu/libGLESv2.so soname=libGLESv2.so.2
+DIFF libGLESv1_CM.so /lib/x86_64-linux-gnu/libGLESv1_CM.so soname=libGLESv1_CM.so.1
+DIFF libGL.so /lib/x86_64-linux-gnu/libGL.so soname=libGL.so.1
+DIFF libEGL.so /lib/x86_64-linux-gnu/libEGL.so soname=libEGL.so.1
+DIFF libBrokenLocale.so /lib/x86_64-linux-gnu/libBrokenLocale.so soname=libBrokenLocale.so.1
+entries=977 key==soname=880 no_soname=1 differ=96
+
+# verity.py in a home directory on the ext4 root
+enable: ENOTSUP
+measure: ENOTSUP
+open for write: ok
