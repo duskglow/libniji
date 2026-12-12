@@ -12,7 +12,7 @@ use niji_kernel::path::KPathBuf;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{LOCK_EX, O_CLOEXEC, O_DIRECTORY, O_RDONLY};
 use niji_ld::ldconfig::sysfs::SysFs;
-use niji_ld::ldconfig::Fs;
+use niji_ld::ldconfig::{Fs, Seal};
 use niji_locale::prog::{self, Host};
 use niji_locale::TryVec;
 
@@ -46,7 +46,7 @@ impl Host for Disk<'_> {
     }
 
     fn write(&mut self, path: &[u8], data: &[u8]) -> Result<(), i32> {
-        self.fs.replace_file(path, data).map_err(|(_, e)| e)
+        self.fs.replace_file(path, data, Seal::No).map_err(|(_, e)| e)
     }
 
     fn read_stdin(&mut self, max: usize) -> Result<TryVec<u8>, i32> {

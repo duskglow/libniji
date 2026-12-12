@@ -1,0 +1,5 @@
+verity-error-fails-write | crates/ld/src/ldconfig/sysfs.rs | lit:.ok(); ==> .unwrap(); | cargo test -p niji-boundary --test appendix_a_primitives k_replace_file_seals | msg:(EOPNOTSUPP|EIO|EPERM|FAILED|panicked)
+verity-not-attempted | crates/ld/src/ldconfig/sysfs.rs | lit:        seal(self.sys, dir.1, &tmp); ==> | cargo test -p niji-boundary --test appendix_a_primitives k_replace_file_seals | msg:(seal was attempted|FAILED|panicked)
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# verity-error-fails-write: CAUGHT, caught by appendix_a_primitives k_replace_file_seals_under_fs_verity_where_supported
+# verity-not-attempted: CAUGHT, caught by appendix_a_primitives k_replace_file_seals_under_fs_verity_where_supported

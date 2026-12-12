@@ -8,7 +8,7 @@
 //! or a link names can reach outside it. More than 40 symlinks on one path is `ELOOP`.
 
 use niji_ld::arch::X86_64;
-use niji_ld::ldconfig::{self, Fs, Kind, Meta, Stage, Text};
+use niji_ld::ldconfig::{self, Fs, Kind, Meta, Seal, Stage, Text};
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
@@ -174,7 +174,7 @@ impl Fs for HostFs {
         std::fs::remove_file(self.host(path, false)?).map_err(|e| errno(&e))
     }
 
-    fn replace_file(&mut self, path: &[u8], data: &[u8]) -> Result<(), (Stage, i32)> {
+    fn replace_file(&mut self, path: &[u8], data: &[u8], _seal: Seal) -> Result<(), (Stage, i32)> {
         let dst = self.host(path, false).map_err(|e| (Stage::Create, e))?;
         let mut tmp = dst.clone().into_os_string();
         tmp.push("~");
