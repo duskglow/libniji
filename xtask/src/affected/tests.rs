@@ -226,6 +226,77 @@ fn two_test_group_steps_never_run_at_once() {
     let _ = fs::remove_dir_all(&root);
 }
 
+// GATE-CI-OVERLAP: a step that runs only after steps that ended ok is not run when one of them failed, one at a time
+// or side by side: the run fails, the failed step keeps the only FAIL line, and a step that needs nothing still runs.
+#[test]
+fn a_step_needing_a_failed_step_is_not_run() {
+    // Trace: no spec clause (gate tooling; GATE-CI-OVERLAP).
+    let root = std::env::temp_dir().join(format!("xtask-needs-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("target")).unwrap();
+    let log = root.join("target").join("affected.log");
+    for slots in [1, 2] {
+        let mut needs = sh_step("needs", "echo out-needs");
+        needs.after.push(0);
+        needs.needs_ok = true;
+        let mut after_only = sh_step("after-only", "echo out-after-only");
+        after_only.after.push(0);
+        let steps = vec![sh_step("bad", "exit 3"), needs, after_only, sh_step("free", "echo out-free")];
+        let got: Vec<Outcome> = run_steps(&root, &log, steps, slots, 4).into_iter().map(|(_, o, _)| o).collect();
+        assert_eq!(got, [Outcome::Failed, Outcome::Failed, Outcome::Ok, Outcome::Ok], "{slots} slot(s)");
+        let text = fs::read_to_string(&log).unwrap();
+        assert!(!text.contains("out-needs") && text.contains("out-after-only") && text.contains("out-free"), "{slots}: {text:?}");
+        assert!(text.contains("STEP FAILED: bad") && !text.contains("STEP FAILED: needs"), "{slots}: {text:?}");
+        let _ = fs::remove_file(&log);
+    }
+    let _ = fs::remove_dir_all(&root);
+}
+
+// GATE-CI-OVERLAP: the escalated FULL run's plan runs every check the serial gate ran (clippy, each of `cargo xtask
+// test`'s steps, the cheap steps when asked, each validation self-test), each once; the first pass waits for the
+// products and the test build, every other step that runs products for the products, the native pass for the test
+// build too; only the critical path runs at full priority, and one step at a time nothing is niced.
+#[test]
+fn the_full_plan_runs_every_gate_step_once_after_what_it_needs() {
+    // Trace: no spec clause (gate tooling; GATE-CI-OVERLAP).
+    let args = |s: &RunStep<'_>| s.cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>();
+    let name = |s: &RunStep<'_>| args(s).last().cloned().unwrap_or_default();
+    for (cheap, long, beside) in [(false, false, true), (true, true, true), (false, false, false)] {
+        let plan = full_plan(cheap, long, beside);
+        let mut got: Vec<String> = plan.iter().map(name).collect();
+        let mut want: Vec<String> = crate::GATE_STEPS.iter().chain(&["tests-build", "clippy-workspace"]).chain(VALIDATION_SELF_TESTS).map(|s| s.to_string()).collect();
+        want.retain(|s| long || s != "long-sweeps");
+        if cheap {
+            want.push("cheap".into());
+        }
+        got.sort();
+        want.sort();
+        assert_eq!(got, want, "cheap {cheap} long {long}");
+        let at = |n: &str| plan.iter().position(|s| name(s) == n).unwrap();
+        let (products, build) = (at("products"), at("tests-build"));
+        let base: Vec<usize> = if cheap { vec![at("cheap")] } else { Vec::new() };
+        for (i, s) in plan.iter().enumerate() {
+            let n = name(s);
+            let mut want_after = base.clone();
+            match n.as_str() {
+                "cheap" => want_after.clear(),
+                "tests" | "tests-native" => want_after.extend([products, build]),
+                "products" | "tests-build" | "clippy-workspace" | "status" => {}
+                v if VALIDATION_SELF_TESTS.contains(&v) => {}
+                _ => want_after.push(products),
+            }
+            assert_eq!(s.after, want_after, "{n}");
+            assert!(s.needs_ok && s.after.iter().all(|&d| d < i), "{n}");
+            let critical = ["cheap", "products", "tests-build", "tests"].contains(&n.as_str());
+            assert_eq!(s.cmd.get_program() == "nice", beside && !critical, "{n}: {:?}", args(s));
+            assert!(args(s).ends_with(&["/proc/self/exe".to_string(), "test-step".into(), n.clone()]) || (!beside || critical) && args(s) == ["test-step", n.as_str()], "{n}");
+        }
+    }
+    let text = "== a\nx\n== clippy --workspace\nerr 1\n  ctx\nSTEP FAILED: clippy --workspace\n== b\ny\n";
+    assert_eq!(log_section(text, CLIPPY_LABEL), "err 1\n  ctx\nSTEP FAILED: clippy --workspace\n");
+    assert_eq!(log_section(text, "missing"), "");
+}
+
 // AFFECTED-LAYOUT-ROWS-2: the binaries of the nextest test groups are read from the grouped overrides; any other
 // form of a grouped filter (a test name, a pattern) gives none, so no test step runs beside another; a unit-test
 // binary is the crate's name with `_`. PRODUCTS-AREA-BINARIES leg 3: a whole area binary is grouped as
