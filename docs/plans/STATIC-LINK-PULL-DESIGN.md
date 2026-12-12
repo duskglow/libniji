@@ -143,6 +143,34 @@ the start-up sections of the single member sit together in its order; after the 
 pulled members in archive order, so the splitter must write members in the object's own section order (archive
 order = today's layout order). Start-up faults of the kit are the bar (developer-flow §9).
 
+**Correction (measured on the implementation, D-X.242).** The premise "the link editor places pulled members in
+archive order" is false for GNU ld: it places them in the order it resolves their symbols. Sections whose relative
+order the start-up layout needs (the relro cluster, `.data1`, `.rodata1`) were therefore kept as one member each,
+which breaks "one member is one section" and with it "member pulling equals section reachability". Measured with
+release products (18 kit programs, static, `--version`): text 20 to 60 % below the base's default link (sort
+5 471 561 -> 3 318 170), but 1.16 to 2.11 times the base's `--gc-sections` link (sort 2 685 846; gawk 8 729 378 vs
+4 141 049), not "about equal". The GNU ld map of an empty `main` (fast-profile products; text 748 934 default vs 311 738 with
+`--gc-sections` on the same split `libc.a`) names two pull chains:
+- **Start-up cluster members.** The `.rodata1` member (about 130 sections) is taken for one constant and takes
+  the closure of every section in it (printf's renderers, getopt, the locale loader); the relro cluster does the
+  same. Of the empty `main`'s 541 K of split-member text, 253 K comes first through `.rodata1` and 46 K through
+  the relro cluster (55 %); for a printf hello, 252 K of its 2.06 M text.
+- **Whole C members.** The C layer's objects (`csys_*.o`) are not split: one reference takes the whole object and
+  everything it references (`__printf_chk` takes `csys_9.o` and through it 31 more members).
+
+A third effect shows in start-up faults: the large-bss objects (`.lbss`) a program's start-up touches (the locale
+slots and names, the message-catalog state, the secure-mode flag) are in separate members, placed in resolution
+order, and no start-up cluster holds them. `--version` page-fault addresses of the static kit (release, the base's
+default link against the split one): `.text` faults fall by 1 or 2, but those objects spread from 2 or 3 pages
+over 4 to 6, each a read and a write fault (printf 57 -> 59 faults, `.lbss` +5; du +4; gzip and ls +3). The same
+cluster placement (by name, without one member) is the fix.
+
+Next step (a story of its own): split the C members with the same splitter, and keep the clusters' order without
+merging them into one member; give the start-up `.lbss` objects a cluster of their own. A second consequence of member-granular pulling: a program's **weak** reference to a
+libc name resolves only when a strong reference takes that member (as in the reference's static link). The names
+that a compiler runtime or a `pthread_cleanup_push` frame references weakly, and that the reference's static link
+resolves, are taken by every static link through the link edge `NIJI_LINK_EDGE_WEAK_NAMES` (D-22.16, D-X.242).
+
 Alternatives not taken: no LTO and many codegen units (members per unit, but a unit's closure is large and the
 cross-crate inlining every hot path is tuned on is lost: instruction counts would move); `--gc-sections` in the
 compiler driver's specs (only for compilers libniji's packaging configures, and it changes what is kept of the

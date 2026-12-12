@@ -1833,6 +1833,10 @@ fn init_written_startup_objects_are_in_the_data1_cluster() {
         // `<value> <flags> <section>\t<size> [.hidden ]<name>`
         let Some((a, b)) = l.split_once('\t') else { continue };
         let (Some(section), Some(size), Some(name)) = (a.split_whitespace().last(), b.split_whitespace().next().and_then(|z| u64::from_str_radix(z, 16).ok()), b.split_whitespace().last()) else { continue };
+        // The split archive's alias names an object the loop counts by its own name (D-X.242).
+        if name.starts_with("__niji_split.") {
+            continue;
+        }
         // Only a static in a section of its own (`.data.<symbol>`) can be moved by name; a C object in a
         // section named otherwise (`__environ` in `.bss.environ`) is out of scope (D-X.64, open).
         if section == ".data1" && (name.ends_with("4heap4HEAP") || ["environ", "niji_machine_fold_limit", "niji_machine_cmp_sse_null", "niji_machine_set_mid"].contains(&name)) {
