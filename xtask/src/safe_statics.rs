@@ -46,6 +46,7 @@ pub(crate) struct Def {
 fn named_const(name: &str) -> Option<u64> {
     match name.rsplit("::").next()? {
         "TAG_LEN" => u64::try_from(niji_ld::start::private::TAG_LEN).ok(),
+        "PREFIX_RECORD" => u64::try_from(niji_ld::search::PREFIX_RECORD).ok(),
         _ => None,
     }
 }
