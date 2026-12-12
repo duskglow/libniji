@@ -87,6 +87,7 @@ niji_boundary::fork::FIRST  # read by every fork: the atfork handler list
 niji_boundary::fork::ATFORK_LOCK  # taken and released by every fork with threads (lock_all)
 niji_boundary::spawn::POPEN_LOCK  # taken and released by every fork with threads (lock_all)
 niji_boundary::spawn::SHELL_LOCK  # taken and released by every fork with threads (lock_all)
+niji_boundary::spawn::SHELL_USERS  # read by every fork child with threads (spawn::after_fork_child; lock_all sets USED_SPAWN)
 niji_boundary::thread::RECYCLE  # taken and released by every fork with threads (lock_all)
 niji_boundary::setxid::SERIAL  # taken and released by every fork with threads (lock_all)
 niji_legacy::time_compat::LOCK  # taken and released by every fork with threads (lock_all); localtime_r takes it
@@ -203,6 +204,5 @@ niji_legacy::intl::R_NEXT
 niji_legacy::intl::R_PREV
 niji_legacy::intl::Host::language::LANGUAGE
 niji_legacy::intl::RESOLVED
-# The inline locale records (BSS-BY-FIRST-USE, D-X.249): one page, page-aligned, last, behind the small words above
-# (declared after MAPS, a threaded fork child took 8 faults, over FORK_MT_BOUND 7: gate bss-by-first-use-gate2).
+# The inline locale records (D-X.249): one page, page-aligned, last, behind the small words above.
 niji_legacy::global_locale::SLOTS
