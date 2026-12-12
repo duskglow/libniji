@@ -37,17 +37,22 @@ planner's frame; two sites lose the inlining. Recommendation: accept O2 (worst r
 6-30 fewer). The systemic follow-up: render_simple's argument readers generic instead of `&mut dyn FnMut`, so its
 cost no longer depends on being inlined.
 
-## Exact next step (refresh of PRINTF-LITERAL-SPAN-4)
+## State after the refresh leg (PRINTF-LITERAL-SPAN-4, leg 2)
 
-Code is final at af82d0b69 (tree 3bf4df24); its jobs were green there (shiki): gate printf-literal-span-4-gate rc 0,
-plants printf-literal-span-4-plants 5/5 CAUGHT, counts above. handback-check on e8e970537 is red only because origin/next
-moved to 452915048 after the merge (gate/plants "tested other content"), and because counts/base ran through
-`jobrun --script`, which leaves no tested-content record. To finish:
-1. `git merge origin/next` (expect no conflict in these files), sync, `cargo xtask precheck`.
-2. Plain `jobrun` (not `--script`), labels `printf-literal-span-4-<suffix>` (new suffixes): gate, plants
-   (handoff/plants/PRINTF-LITERAL-SPAN-4.plants, new RAM dir), counts (kind counts: `sh <story work dir>/counts.sh sh5`).
-3. Baseline: a clean worktree at the new merge base, synced with `--base`, `jobrun <label> baseline` with counts.sh.
-4. Report json `jobs`, then handback-check; hand back DO NOT LAND + the RULING NEEDED above (unless the ruling came).
+Code unchanged since af82d0b69. Merged origin/next again (6bc60542a, no conflicts); the merge brings no printf,
+bytes or format-boundary change (only `open_memstream`'s read-back fields in crates/boundary/src/stdio.rs and
+tests), so the base counts above (origin/next 146fbb451) still describe the base's printf path. Jobs on the merged
+head (shiki, plain jobrun): printf-literal-span-4-gate2, printf-literal-span-4-plants2 (RAM dir plants-2),
+printf-literal-span-4-counts2 (counts.sh sh5, started after the gate in the same role). Handed back PENDING JOBS
+near the wall-time deadline; no fresh baseline job ran on the new merge base (the role was busy with the gate and
+counts, and the base's printf code is the same as 146fbb451's).
+
+## Exact next step
+
+If the dispatcher verifies gate2/plants2/counts2 green and the counts match the table above: the branch waits on the
+RULING NEEDED above. If origin/next moves again before the ruling, merge, sync and rerun the same three jobs with new
+suffixes (and a `baseline` job from a clean worktree at the merge base if the ruling needs fresh base numbers).
+
 
 ## Not done
 
