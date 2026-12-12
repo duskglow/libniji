@@ -1,0 +1,10 @@
+id = "D-X.249"
+section = "x"
+status = "active"
+amends = ["D-7.20"]
+story = "BSS-BY-FIRST-USE"
+date = "2026-12-12"
+tests = ["crates/products/tests/image/hot_text_products.rs::init_startup_data_pages_hold_at_every_data_phase"]
+body = '''
+**Large rarely used arrays leave `.bss` only where first use costs nothing they promise** (BSS-BY-FIRST-USE, STATIC-LINK-PULL design L4; coordinator #11440, #11618). Untouched `.bss` costs address space (VmSize), not faults or file bytes, in every process, static or dynamic. Moved: `global_locale`'s inline record table keeps 36 entries (one page, placed in the first-call data cluster as start-up state; 1024 = 112 KiB before), later entries go to the spill chunks D-7.20 already allocates. Kept static: `heap::RESERVE_MEM` (64 KiB), because it serves libniji's own diagnostics when the heap cannot map, the very moment a first-use mapping fails; `classes::POOL` (128 KiB), because a lazily made process-wide pool would need an address-to-reference primitive outside the safe crates (new unsafe surface) for address space only; `classes::FILE_TABLES` (272 KiB, D-5.10), because making a compiled view's 17 KiB table at view build (built by value, then copied into the permanent arena) measured about 9 more page faults per process under `en_US.UTF-8` (`ls -l`: 60 dynamic, 70 static over 10 processes), where the static slot's pages are touched only as used. Plants: `handoff/BSS-BY-FIRST-USE.plants`.
+'''
