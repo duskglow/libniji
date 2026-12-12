@@ -1,0 +1,13 @@
+order-by-index | xtask/src/affected/run.rs | lit:order.sort_by(|&a, &b| chain[b].total_cmp(&chain[a]).then(a.cmp(&b))); ==> | cargo test -p xtask --bins -- affected::tests::ready_steps affected::tests::the_order | msg:tests::ready_steps_start_longest_recorded_chain_first
+chain-no-dependents | xtask/src/affected/run.rs | lit:tail[d] = tail[d].max(chain[i]); ==> | cargo test -p xtask --bins -- affected::tests::ready_steps affected::tests::the_order | msg:tests::the_order_comes_from_the_recorded_chains
+static-beside-build | xtask/src/affected/run.rs | lit:"static" if c == "static" => CmdNeed::Products, ==> "static" if c == "static" => CmdNeed::Nothing, | cargo test -p xtask --bins -- affected::tests::ready_steps affected::tests::the_order | msg:tests::the_order_comes_from_the_recorded_chains
+untimed-last | xtask/src/affected/run.rs | lit:times.get(k).copied().unwrap_or(mean) ==> times.get(k).copied().unwrap_or(0.0) | cargo test -p xtask --bins -- affected::tests::ready_steps affected::tests::the_order | msg:tests::the_order_comes_from_the_recorded_chains
+times-not-recorded | xtask/src/affected/run.rs | lit:times.insert(key, s); ==> | cargo test -p xtask --bins -- affected::tests::ready_steps affected::tests::the_order | msg:tests::ready_steps_start_longest_recorded_chain_first
+conformance-report-first-step | xtask/src/affected/run.rs | lit:log.rmatch_indices(head.as_str()).map(|(i, _)| i).find( ==> log.match_indices(head.as_str()).map(|(i, _)| i).find( | cargo test -p xtask --bins -- affected::tests::ready_steps affected::tests::the_order | equivalent:a run's log holds one conformance step, so the first and the last header are the same one
+# cargo xtask plants results (6 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 1 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# order-by-index: CAUGHT, caught by xtask modules::affected::tests::the_order_comes_from_the_recorded_chains_and_the_commands_from_their_needs
+# chain-no-dependents: CAUGHT, caught by xtask modules::affected::tests::the_order_comes_from_the_recorded_chains_and_the_commands_from_their_needs
+# static-beside-build: CAUGHT, caught by xtask modules::affected::tests::the_order_comes_from_the_recorded_chains_and_the_commands_from_their_needs
+# untimed-last: CAUGHT, caught by xtask modules::affected::tests::the_order_comes_from_the_recorded_chains_and_the_commands_from_their_needs
+# times-not-recorded: CAUGHT, caught by xtask modules::affected::tests::ready_steps_start_longest_recorded_chain_first
+# conformance-report-first-step: EQUIVALENT
