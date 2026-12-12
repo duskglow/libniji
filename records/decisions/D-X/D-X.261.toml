@@ -1,0 +1,9 @@
+id = "D-X.261"
+section = "x"
+status = "active"
+story = "STEP-TIMEOUT-GRANDCHILD"
+date = "2026-12-12"
+tests = ["xtask/src/plants/tests.rs::a_timed_out_step_leaves_no_process_of_its_group"]
+body = '''
+**A plants step that ends at its limit returns only once no process of its group is alive** (STEP-TIMEOUT-GRANDCHILD). `clock::end_group` reads the group's live members from `/proc` (a zombie counts as ended), sends TERM, then KILL after 300 ms at every 20 ms poll until none is left, and fails the run naming the survivors 10 s after KILL. It used to send KILL only when the TERM `kill(1)` reported success and never checked the result, so a signal not sent left a TERM-ignoring grandchild running unreported, and the test polled 5 s of wall time for it. The process-group path is what runs in the isolated gate, whose root-owned scope gives no child cgroup. The test checks at once, through `run_logged` (a cgroup where the host gives one) and through the process group alone.
+'''
