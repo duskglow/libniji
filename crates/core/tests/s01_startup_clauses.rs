@@ -534,7 +534,7 @@ fn s1_1_g_4() {
 #[test]
 fn s1_2_c_1() {
     // Reverse order across the three kinds, and entries registered while running.
-    let r = Registry::new();
+    let r: Registry = Registry::new();
     for (k, f) in [(ATEXIT, 1u64), (ON_EXIT, 2), (CXA, 3)] {
         assert!(r.register(&CSys, &KernelPages, [k, f, 10 * f, 0]));
     }
@@ -655,8 +655,8 @@ fn s1_2_c_4_4() {
 }
 #[test]
 fn s1_2_c_5() {
-    let exit = Registry::new();
-    let quick = Registry::new();
+    let exit: Registry = Registry::new();
+    let quick: Registry = Registry::new();
     assert!(exit.register(&CSys, &KernelPages, [CXA, 1, 0, 0x10]));
     assert!(exit.register(&CSys, &KernelPages, [CXA, 2, 0, 0x20]));
     assert!(exit.register(&CSys, &KernelPages, [ATEXIT, 3, 0, 0]));
@@ -764,11 +764,11 @@ fn s1_2_i_3() {
     // limit (LIMITS-RUNTIME-SMALL: 3 million, well past the 2^20 an earlier fixed extension
     // held), all run once each, most recent first; and the memory mapped grows with the
     // handlers registered (100 take one page past the fixed entries, not a worst-case area).
-    let r = Registry::new();
+    let r: Registry = Registry::new();
     for i in 0..32 {
         assert!(r.register(&CSys, &NoPages, [ATEXIT, i, 0, 0]), "registration {i} without memory");
     }
-    let small = Registry::new();
+    let small: Registry = Registry::new();
     let counted = CountingPages { mapped: AtomicUsize::new(0), limit: usize::MAX };
     for i in 0..100 {
         assert!(small.register(&CSys, &counted, [ATEXIT, i, 0, 0]));
@@ -776,7 +776,7 @@ fn s1_2_i_3() {
     assert_eq!(counted.mapped.load(Ordering::Relaxed), 4096, "100 handlers: one page mapped");
     small.unmap(&counted);
     const MANY: u64 = 3_000_000;
-    let big = Registry::new();
+    let big: Registry = Registry::new();
     for i in 0..MANY {
         assert!(big.register(&CSys, &KernelPages, [ATEXIT, i, 0, 0]), "registration {i}");
     }
@@ -789,7 +789,7 @@ fn s1_2_i_3() {
 
 #[test]
 fn s1_2_f_1() {
-    let r = Registry::new();
+    let r: Registry = Registry::new();
     for i in 0..32 {
         assert!(r.register(&CSys, &NoPages, [ATEXIT, i, 0, 0]));
     }
@@ -798,7 +798,7 @@ fn s1_2_f_1() {
     // Memory for the first two chunks (one page, then two: 384 entries past the fixed 32) but
     // not the third: the 417th registration fails cleanly, again when retried, and the 416
     // registered still run, each once, most recent first.
-    let tight = Registry::new();
+    let tight: Registry = Registry::new();
     let pages = CountingPages { mapped: AtomicUsize::new(0), limit: 3 * 4096 };
     for i in 0..416 {
         assert!(tight.register(&CSys, &pages, [ATEXIT, i, 0, 0]), "registration {i}");
@@ -815,7 +815,7 @@ fn s1_2_f_1() {
 #[test]
 fn s1_2_f_2() {
     // exit called again from a handler: the remaining handlers still run, each once.
-    let r = Registry::new();
+    let r: Registry = Registry::new();
     for f in [1u64, 2, 99, 3] {
         assert!(r.register(&CSys, &KernelPages, [ATEXIT, f, 0, 0]));
     }

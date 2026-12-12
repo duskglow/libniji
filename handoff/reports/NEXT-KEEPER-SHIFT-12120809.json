@@ -1,0 +1,31 @@
+{
+  "task": "NEXT-KEEPER-SHIFT-12120809",
+  "result": "COMPLETE: 3 CI conflicts resolved (gate 0, pushed: THREAD-MODE-UNIFY-7, LAYOUT-RUSTC-196-2, BSS-BY-FIRST-USE-2); #83 causes named (forkmt-parent load flake, known-red #91 + fix request #92; SHELL_USERS outside the fork cluster, fixed by BSS-BY-FIRST-USE-2); #77 kept open until AIO-SUSPEND-SIGNAL-4 lands",
+  "branch": "task/next-keeper-shift-12120809",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "next-keeper-shift-12120809-tmu7-gate"},
+    {"host": "keke", "label": "next-keeper-shift-12120809-lr196-gate"},
+    {"host": "keke", "label": "next-keeper-shift-12120809-bss2-gate"},
+    {"host": "keke", "label": "next-keeper-shift-12120809-83-strp"},
+    {"host": "keke", "label": "next-keeper-shift-12120809-83-pnum"},
+    {"host": "keke", "label": "next-keeper-shift-12120809-83-pnbss"},
+    {"host": "keke", "label": "next-keeper-shift-12120809-83-dist"},
+    {"host": "keke", "label": "next-keeper-shift-12120809-83-who3"},
+    {"host": "keke", "label": "next-keeper-shift-12120809-83-map"}
+  ],
+  "rulings": [
+    {"item": "Fix story for the forkmt-parent probe flake (page_faults.c waits for the park thread before forking), team #92", "recommendation": "open it: small, test-only, zero-headroom row that any loaded CI train can trip"},
+    {"item": "Landing order PERF-NUM-PARSE-CURSOR-5 vs BSS-BY-FIRST-USE-2", "recommendation": "BSS-BY-FIRST-USE-2 first (or the same train); otherwise next goes red on FORK_MT_BOUND 8 of 7"}
+  ],
+  "informational": [
+    "All three keke n3 gates WARN init_short_programs startup-only page-fault ratio 358 of 345 (headroom -13), identical across the trees and also in the CI mei runs: a report row, not a failure, not caused by the merges",
+    "#77 aio_equals_the_reference flaky: fix chain moved to AIO-SUSPEND-SIGNAL-4 (running)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "3 story branches back to CI after mechanical merges (one release blocker: LAYOUT-RUSTC-196-2)", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "correctness", "what": "forkmt-parent page faults under load: share of single runs above the bound (idle 0/600)", "before": 0.2, "after": null, "unit": "fraction of runs", "measured": true},
+    {"kind": "correctness", "what": "fork child with threads page faults, next+PERF-NUM vs +BSS-BY-FIRST-USE-2", "before": 8, "after": 7, "unit": "faults", "measured": true}
+  ]
+}

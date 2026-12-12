@@ -8,7 +8,15 @@ use niji::error::{Errno, Result};
 use niji::locale::Locale;
 use niji::time::civil;
 use niji::time::lctime::{self, parse_era, Bound, Time};
-use niji::time::parse::{strptime, Env, Local, Options, Parsed};
+use niji::text::{Known, Source};
+use niji::time::parse::{self, Env, Local, Options, Parsed};
+
+/// The engine on a whole slice: the bytes the match used and the fields.
+fn strptime<E: Env>(input: &[u8], fmt: &[u8], loc: &Locale, env: &E, opts: Options) -> Option<(usize, Parsed<E::Zone>)> {
+    let mut t = Known::new(input);
+    let p = parse::strptime(&mut t, fmt, loc, env, opts)?;
+    Some((t.taken(), p))
+}
 
 struct Utc;
 

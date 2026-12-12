@@ -19,7 +19,7 @@ use crate::{cancel, raw, tb, thread};
 
 niji_kernel::phase! { startup(fork), zeroed;
     /// One broadcast at a time.
-    static SERIAL: RawMutex = RawMutex::new();
+    pub(crate) static SERIAL: RawMutex = RawMutex::new();
 }
 /// The request's generation: a thread whose served generation is older replays it.
 static GENERATION: AtomicU32 = AtomicU32::new(0);
