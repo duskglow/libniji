@@ -1,7 +1,7 @@
 {"task": "GATE-HALF-CRITICAL-PATH",
  "result": "Gates are CPU-bound inside small slot pins (keke 4, mei 6, shiki 12 shared), not waiting; the CI gate is fully serial on 12 cores (2531 s step sum double-counts; real 1718 s). slots-pin stacks every shiki job on cpus 0-11. Ranked 7 proposals: P1 slots-pin layering fix, P2 keke tps 4->8, P3 mei agent pin 12, P4 affected step order/tail, P5 CI on 24 cores, P6 CI step overlap, P7 split the long single tests.",
  "branch": "task/gate-half-critical-path",
- "head": null,
+ "head": "5c73cab79",
  "jobs": [],
  "rulings": [
   {"item": "Premise challenge #11789: the 2531 s CI step sum double-counts so/* substeps; low core use comes from slot size and pinning", "recommendation": "Treat P1 (slots-pin layering defect) as the first change story; P3 and P5 depend on it"},
