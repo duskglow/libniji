@@ -1,0 +1,24 @@
+{
+  "task": "REVIEW-PRINTF-LITERAL-SPAN",
+  "result": "COMPLETE: not a rabbit hole at its core (measured 8x on literal text, bar met in -2); the tripwire's 'no measured gain' is a cross-chain stacked_on defect; recommend deciding #12030 on a workload count, landing O2, stopping the residual chase",
+  "branch": "task/review-printf-literal-span",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "#12030: accept PRINTF-LITERAL-SPAN-4's O2 shape (release: \"%d\" +8 / 2.0%, short formats +4..+8; \"%d\"+4000 literal bytes 20770 -> 2605, 26-byte format -30) although #11310's +5 bar (a fast-profile count) is missed by 3 instructions", "recommendation": "accept if one workload counts job (printf-loop, gawk-printf instructions vs the merge base) is within wl_thresholds; no further layout legs"},
+    {"item": "Which standing rule governs performance trades: CLAUDE.md 'keep only changes that make no measured row slower' or thread_common principle 4 'no real workload gets slower overall'", "recommendation": "workload rows govern; micro-row trades allowed with numbers recorded (as #11259 did), bars stated as release-profile percentages"},
+    {"item": "Story job evidence voided when origin/next moves outside the change's affected set (-4 leg 2 reran gate/plants/counts for an open_memstream-only merge)", "recommendation": "accept story jobs whose tested content differs from the head only in files outside the affected set; the CI train remains the FULL gate"}
+  ],
+  "informational": [
+    "tripwire superseded rule (liella-ops ops/tripwire.py, #10281) treats a member as superseded when any story is stacked_on it; PRINTF-PLAN-ONCE (other chain) stacked on PRINTF-LITERAL-SPAN-4 hides -4's measured gains; fix: require equal chain_stem (flag #12039)",
+    "ruling #11310 resolved without code-review decide (FRICTION 24): 21 h hold, purity check landed, red #3 and most of -4 leg 1 ($4.70) followed; resolving a review's ruling should decide the review",
+    "-3's \"%d %d\" -8 came from a story-local counts loop passing one argument; move the chain's rows (\"%d\", \"x=%d\", \"%d %d\", 15/16/26-byte, 4000-byte tail) into bench/ beside snprintf_lit200",
+    "both printf workload rows (printf-loop, gawk-printf) use short formats; no workload measures literal-heavy formats, so the gain is measured on micro rows only",
+    "PRINTF-PLAN-ONCE: measure the re-plan cost first; -4's handoff lists the 40-byte cache limit and boundary strlen as below threshold",
+    "chain cost split: ~$7.5 built the gain (-2 legs 1-2), ~$6.6 chased the short-format residual (-2 leg 3, -3), ~$6.0 process (SPAN/1 admitted before its pillar, purity fold, post-merge reruns)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "planning review; no code", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
