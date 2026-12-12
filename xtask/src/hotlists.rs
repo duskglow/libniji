@@ -5,8 +5,8 @@
 //! `hot-text.signatures`) are written by
 //! every product build from a trace of that build (`tools/hottext/regen.sh`, run by `cargo xtask so`) into
 //! `target/product/<profile>`; none is committed (`cargo xtask static` refuses one in the tree,
-//! `crate::hottext::static_check`). The hand-written inputs (`hot-text.clusters`, `hot-text.first-window`,
-//! `startup-state.list`) stay in [`TRACKED`] and are always read from the tree.
+//! `crate::hottext::static_check`). Start-up data is placed by phase, on the code (`niji_kernel::phase!`, D-X.243);
+//! nothing else in [`TRACKED`] is a layout input.
 //!
 //! Every reader (the `so` grouping, the start-up read-only group, the layout contracts) asks [`dir`] where the
 //! lists are: the directory this process's build wrote them to ([`force_dir`]), or the one the checked products'

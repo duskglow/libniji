@@ -456,10 +456,12 @@ pub fn early_init(info: usize) {
     EARLY_DONE.store(true, Release);
 }
 
-/// Set by [`early_init`]: libniji's `ld.so` started the program and ran start steps 1-4, so
-/// `__libc_start_main` must not run them again (D-27.24). Never set in a static program or under
-/// another loader, which never calls `__niji_libc_early_init`.
-static EARLY_DONE: AtomicBool = AtomicBool::new(false);
+niji_kernel::phase! { startup(aux), zeroed;
+    /// Set by [`early_init`]: libniji's `ld.so` started the program and ran start steps 1-4, so
+    /// `__libc_start_main` must not run them again (D-27.24). Never set in a static program or under
+    /// another loader, which never calls `__niji_libc_early_init`.
+    static EARLY_DONE: AtomicBool = AtomicBool::new(false);
+}
 
 /// The program's `DT_INIT`, `DT_INIT_ARRAY` and its entry count, as `ld.so` passed them to
 /// [`early_init`] (0: none).

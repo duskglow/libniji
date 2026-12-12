@@ -48,6 +48,32 @@ pub(super) fn missing_in(copy: &Path, paths: &[String]) -> Vec<String> {
 /// The rsync arguments that leave a copy's build directories out of it: the source only.
 pub(super) const COPY_EXCLUDES: [&str; 4] = ["--exclude", "/target", "--exclude", "/fuzz/target"];
 
+/// The test caches a copy carries from the tree: test outputs whose absence in a copy is not a missing tool or
+/// capability. A copy has its tree's tools, CPU features and privileges and builds its own products; what remains
+/// is the locales the tests compile with `localedef` into `target/test-locales` and its `target/test-locales-<x>`
+/// siblings.
+pub(super) const CARRIED_PREFIX: &str = "test-locales";
+
+/// Copy the tree's `target/test-locales*` directories ([`CARRIED_PREFIX`]) into `copy`'s
+/// `target/`, equal to the tree's (`rsync -a --delete`), without the builders' lock files and private temporaries, so
+/// the copy's tests find the locales the tree's tests made. A test still compiles any locale missing from them. The
+/// directories carried.
+pub fn carry_test_caches(src: &Path, copy: &Path) -> Result<Vec<String>, String> {
+    let Ok(entries) = fs::read_dir(src.join("target")) else { return Ok(Vec::new()) };
+    let mut names: Vec<String> = entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.starts_with(CARRIED_PREFIX)).collect();
+    names.sort();
+    if names.is_empty() {
+        return Ok(names);
+    }
+    fs::create_dir_all(copy.join("target")).map_err(|e| format!("{}: {e}", copy.join("target").display()))?;
+    for n in &names {
+        let mut rsync = Command::new("rsync");
+        rsync.args(["-a", "--delete", "--exclude", "*.lock", "--exclude", "*.tmp-*"]).arg(format!("{}/", src.join("target").join(n).display())).arg(copy.join("target").join(n));
+        crate::run(&mut rsync).map_err(|e| format!("target/{n}: {e}"))?;
+    }
+    Ok(names)
+}
+
 /// PLANTS-WARM-COPY: the role's warm copies when `--warm` and `--cold` are not given: `plants-warm/<tree name>` in
 /// `--dir`'s grandparent, beside the story directories (`/dev/shm/claude/<story>/plants-<n>` gives
 /// `/dev/shm/claude/plants-warm/<role>`). `None` (every copy cold) when that grandparent is `/` or absent.

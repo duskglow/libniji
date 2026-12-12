@@ -169,8 +169,8 @@ the hot-text grouping to the tests that reach it. The CI FULL gate stays the exh
   every `cargo xtask so` traces the probes linked against the archive it built and writes them into
   `target/product/<profile>` (trace-at-build, D-X.88 / D-X.92; needs gdb with Python, or
   `NIJI_LAYOUT_TRACE=ungrouped` for an ungrouped product), and `cargo xtask static` refuses one in the tree
-  (LT-5, LAYOUT-DELETE-LISTS). Nothing needs regenerating on your branch. The hand-written inputs
-  (`startup-state.list` in `crates/libc-so/`; the text layout comes from the window bins, D-X.103) are still edited and
+  (LT-5, LAYOUT-DELETE-LISTS). Nothing needs regenerating on your branch. Start-up data is placed by phase on the code
+  (`niji_kernel::phase!`, D-X.243; the text layout comes from the window bins, D-X.103), edited and
   committed on your branch; the fault bounds and the layout contracts fail everywhere. A decision that replaces an earlier one is
   a new record with `supersedes = ["D-..."]`, a partial change uses `amends`; edit an existing
   record only to correct it or add a test reference. Find a decision with

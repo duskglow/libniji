@@ -1414,3 +1414,106 @@ fn a_plant_command_names_a_dispatched_xtask_command() {
         assert!(line(bad).is_err_and(|e| e.contains("names no command xtask dispatches")), "{bad}: {:?}", line(bad).map(|_| ()));
     }
 }
+
+// no spec clause: the skip lines of a log, distinct, with nextest's fold count dropped; the `SKIPPED lines:` summary
+// of `cargo xtask affected` and a set that is not one word are not skip lines (affected counts the same lines)
+#[test]
+fn skip_lines_are_read_from_a_log() {
+    let log = "test a ... ok\nSKIPPED timefmt_products: no localedef\n  SKIPPED zones_products: no localedef (x3)\nSKIPPED timefmt_products: no localedef\nSKIPPED lines: 2 (tests that skipped part of their checks)\nSKIPPED no colon here\nSKIPPED (as wanted): no cc\nSKIPPED transcripts/x.txt: no cc\n";
+    let got = skips::skips(log);
+    assert_eq!(got, vec![skips::Skip { set: "timefmt_products".into(), reason: "no localedef".into() }, skips::Skip { set: "zones_products".into(), reason: "no localedef".into() }, skips::Skip { set: "transcripts/x.txt".into(), reason: "no cc".into() }]);
+    assert!(skips::skips("test a ... ok\n").is_empty());
+}
+
+// no spec clause: `skips:<set>[,<set>]` is an optional field after the expectation, beside
+// `layout:traced` in either order; a malformed one is refused
+#[test]
+fn the_expected_skips_field_is_parsed() {
+    let p = parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:timefmt_products, zones_products").unwrap();
+    assert_eq!(p.skips, vec!["timefmt_products".to_string(), "zones_products".to_string()]);
+    assert_eq!(p.expect, Expect::Msg("FAILED".into()));
+    let q = parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:t1 | layout:traced").unwrap();
+    assert!(q.layout && q.skips == vec!["t1".to_string()] && q.cmd == "cargo test");
+    assert!(parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED").unwrap().skips.is_empty());
+    assert!(parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:").is_err());
+    assert!(parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:a b").is_err());
+    assert_eq!(parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:transcripts/x.txt").unwrap().skips, vec!["transcripts/x.txt".to_string()]);
+}
+
+/// A command that acts as a test whose only check skips under the mutant `answer=4<n>`: it prints the skip line a
+/// test prints and passes.
+fn skips_under(n: u32) -> String {
+    format!("if grep -q answer=4{n} src/value.txt; then echo 'SKIPPED fake_products: no localedef' >&2; exit 0; fi; {CHECK}")
+}
+
+// no spec clause: the copy complete: a plant whose only catching test skipped under the
+// mutant is SURVIVED with the skip named, or WARN-SKIP when the plants file expects that skip; never CAUGHT. A
+// failure of a test that ran stands as a catch, and so does a `msg:` match outside the skip lines; a failure the log
+// attributes to nothing does not, nor a `msg:` that matches only the skip line.
+#[test]
+fn a_plant_whose_catcher_skipped_is_not_caught() {
+    let (src, dir) = toy("skipcatch");
+    let plants = format!(
+        "s1 | src/value.txt | lit:answer=42 ==> answer=43 | {} | msg:WRONG-ANSWER\n\
+         s2 | src/value.txt | lit:answer=42 ==> answer=44 | {} | msg:WRONG-ANSWER | skips:fake_products\n\
+         s3 | src/value.txt | lit:answer=42 ==> answer=45 | echo 'SKIPPED fake_products: no localedef' >&2; echo 'test other ... FAILED'; {CHECK}\n\
+         s4 | src/value.txt | lit:answer=42 ==> answer=46 | echo 'SKIPPED fake_products: no localedef' >&2; grep -q answer=42 src/value.txt\n\
+         s5 | src/value.txt | lit:answer=42 ==> answer=47 | echo 'SKIPPED fake_products: no localedef' >&2; grep -q answer=42 src/value.txt || {{ echo 'MISMATCH value'; exit 1; }} | msg:MISMATCH value\n\
+         s6 | src/value.txt | lit:answer=42 ==> answer=48 | echo 'SKIPPED fake_products: no localedef' >&2; grep -q answer=42 src/value.txt | msg:localedef\n",
+        skips_under(3),
+        skips_under(4)
+    );
+    let cfg = config(&src, &dir, &plants);
+    let out = run(&cfg);
+    let v = |id: &str| out.verdicts.iter().find(|(i, _)| i == id).map(|(_, v)| *v);
+    assert_eq!(v("s1"), Some(Verdict::Survived));
+    assert_eq!(v("s2"), Some(Verdict::WarnSkip));
+    assert_eq!(v("s3"), Some(Verdict::WarnRcOnly), "a test that ran failed: the skip elsewhere does not undo the catch");
+    assert_eq!(v("s4"), Some(Verdict::Survived), "a failure the log names nothing for, with a skip, is not a catch");
+    assert_eq!(v("s5"), Some(Verdict::Caught), "the msg: failure is on a line that is not a skip: something that ran failed");
+    assert_eq!(v("s6"), Some(Verdict::Survived), "a msg: that matches only the skip line is not a catch");
+    assert_eq!(out.code, EXIT_SURVIVED);
+    let results = fs::read_to_string(dir.join("results.txt")).unwrap();
+    assert!(results.contains("\n# s1: SURVIVED; skipped under the mutant: fake_products (no localedef)"), "{results}");
+    assert!(results.contains("\n# s2: WARN-SKIP; skipped under the mutant: fake_products (no localedef)"), "{results}");
+    assert!(results.contains("\n# s3: WARN-RC-ONLY, caught by other (the test binary is not named in the log); skipped under the mutant: fake_products (no localedef)"), "{results}");
+    assert!(results.contains("1 WARN-SKIP"), "{results}");
+    let _ = fs::remove_dir_all(src.parent().unwrap());
+}
+
+/// A command that acts as a products test: it skips (passing) without the compiled locale in the copy's
+/// `target/test-locales`, and otherwise catches the mutant.
+const NEEDS_LOCALE: &str = "if [ ! -f target/test-locales/xx_XX.UTF-8/LC_COLLATE ]; then echo 'SKIPPED fake_products: no localedef' >&2; exit 0; fi; grep -q answer=42 src/value.txt || { echo WRONG-ANSWER; exit 1; }";
+
+// no spec clause: the copy carries the tree's `target/test-locales*` (and not the rest of
+// `target/`), so a test that needs them runs and catches the plant; with the tree's locale deliberately missing its
+// file the test skips in the copy and the plant is SURVIVED, the skip named, not CAUGHT
+#[test]
+fn the_copy_carries_the_test_locales_and_a_missing_one_is_not_a_catch() {
+    for (name, complete) in [("carried", true), ("carriedmissing", false)] {
+        let (src, dir) = toy(name);
+        let loc = src.join("target/test-locales/xx_XX.UTF-8");
+        fs::create_dir_all(&loc).unwrap();
+        fs::write(loc.join("LC_CTYPE"), "ctype").unwrap();
+        if complete {
+            fs::write(loc.join("LC_COLLATE"), "collate").unwrap();
+        }
+        fs::write(src.join("target/test-locales/xx_XX.UTF-8.lock"), "").unwrap();
+        let cfg = config(&src, &dir, &format!("c1 | src/value.txt | lit:answer=42 ==> answer=43 | {NEEDS_LOCALE} | msg:WRONG-ANSWER\n"));
+        let out = run(&cfg);
+        let copy = dir.join("src");
+        assert!(!copy.join("target/stale").exists(), "only the test caches are carried");
+        assert!(!copy.join("target/test-locales/xx_XX.UTF-8.lock").exists(), "a builder's lock is not carried");
+        assert_eq!(copy.join("target/test-locales/xx_XX.UTF-8/LC_COLLATE").exists(), complete);
+        let results = fs::read_to_string(dir.join("results.txt")).unwrap();
+        if complete {
+            assert_eq!(out.verdicts, vec![("c1".to_string(), Verdict::Caught)], "{results}");
+            assert_eq!(out.code, EXIT_OK);
+        } else {
+            assert_eq!(out.verdicts, vec![("c1".to_string(), Verdict::Survived)], "{results}");
+            assert!(results.contains("\n# c1: SURVIVED; skipped under the mutant: fake_products (no localedef)"), "{results}");
+            assert_eq!(out.code, EXIT_SURVIVED);
+        }
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+}

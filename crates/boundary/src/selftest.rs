@@ -275,6 +275,16 @@ pub fn timer_trace() -> [usize; 64] {
     core::array::from_fn(|i| ring.get(n.wrapping_add(i) & 63).copied().unwrap_or(0))
 }
 
+/// The `SIGEV_THREAD` timers' retry schedule as the helper decided it (D-23.3, owner rulings
+/// #269, #680): (steps so far, the last 64 steps oldest first). A step is the delay (ns) of a
+/// retry scheduled after a refused notification thread, or 0 where a failure episode ended and
+/// the back-off was reset. A test checks the back-off from it, not from elapsed time.
+pub fn timer_retry_schedule() -> (usize, std::vec::Vec<usize>) {
+    let (n, ring) = crate::timer::schedule_ring();
+    let kept = n.min(ring.len());
+    (n, (n.saturating_sub(kept)..n).map(|i| ring.get(i & 63).copied().unwrap_or(0)).collect())
+}
+
 /// Reads of a timer's descriptor the helper made anyway, with a setting still in progress after
 /// it had put the read off as long as it does, so far in this process.
 pub fn forced_timer_reads() -> usize {

@@ -26,18 +26,30 @@ use crate::ffi;
 use crate::heap::{KernelPages, HEAP};
 use crate::sys::CSys;
 
-/// `atexit`, `on_exit` and `__cxa_atexit` registrations.
-pub static EXIT_HANDLERS: Registry = Registry::new();
+niji_kernel::phase! { startup(aux), zeroed;
+    /// `atexit`, `on_exit` and `__cxa_atexit` registrations.
+    pub static EXIT_HANDLERS: Registry = Registry::new();
+}
 /// `at_quick_exit` and `__cxa_at_quick_exit` registrations.
 pub static QUICK_HANDLERS: Registry = Registry::new();
 
-static ENV_LOCK: RawMutex = RawMutex::new();
-static ENV_OWNED: AtomicUsize = AtomicUsize::new(0);
-static ENV_CAP: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(fork), zeroed;
+    static ENV_LOCK: RawMutex = RawMutex::new();
+}
+niji_kernel::phase! { first_use(setenv), zeroed;
+    static ENV_OWNED: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(setenv), zeroed;
+    static ENV_CAP: AtomicUsize = AtomicUsize::new(0);
+}
 
-/// The initial auxiliary vector (address and words), set by the runtime; 0 in test processes.
-pub(crate) static AUXV_ADDR: AtomicUsize = AtomicUsize::new(0);
-pub(crate) static AUXV_WORDS: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(aux), zeroed;
+    /// The initial auxiliary vector (address and words), set by the runtime; 0 in test processes.
+    pub(crate) static AUXV_ADDR: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup(aux), zeroed;
+    pub(crate) static AUXV_WORDS: AtomicUsize = AtomicUsize::new(0);
+}
 /// The executable's load bias when the start found it some other way than `PT_PHDR`, else 0
 /// (D-27.12). Only the static-PIE start (`niji-rcrt1.o`) sets it, once, to the bias its
 /// relocator took from `__ehdr_start`: a static PIE linked by GNU ld has no `PT_PHDR`. A
@@ -105,10 +117,12 @@ pub(crate) fn getenv_raw(name: *const u8, len: usize) -> usize {
 
 // ------------------------------------------------------------- the environment contract (D-1.12)
 
-/// Whether the environment contract is on (`niji_environ_contract`; off by default). While it
-/// is, `getenv` answers from the table (`niji_legacy::env_table`), which this library's
-/// environment writers keep current and `niji_environ_reload` rebuilds.
-static TABLE_ON: AtomicBool = AtomicBool::new(false);
+niji_kernel::phase! { first_use(setenv), zeroed;
+    /// Whether the environment contract is on (`niji_environ_contract`; off by default). While it
+    /// is, `getenv` answers from the table (`niji_legacy::env_table`), which this library's
+    /// environment writers keep current and `niji_environ_reload` rebuilds.
+    static TABLE_ON: AtomicBool = AtomicBool::new(false);
+}
 static TABLE_SEQ: AtomicU64 = AtomicU64::new(0);
 static TABLE_N: AtomicUsize = AtomicUsize::new(0);
 static TABLE_ENV: AtomicUsize = AtomicUsize::new(0);
@@ -238,13 +252,17 @@ pub fn secure_getenv(name: &[u8]) -> Option<usize> {
     if secure() { None } else { getenv(name) }
 }
 
-/// Moves after every call of this library's environment writers (`setenv`, `unsetenv`,
-/// `putenv`, `clearenv`): an [`EnvMemo`] remembered before it may be out of date.
-static ENV_VALUES: AtomicUsize = AtomicUsize::new(1);
-/// The index of the entry the last writer call replaced in place (`setenv` or `putenv` of a name
-/// already set: the first entry for it, by that call's own scan); `usize::MAX` after any other
-/// call (an entry added or removed, `clearenv`, a failure). Stored before [`ENV_VALUES`] moves.
-static ENV_REPLACED: AtomicUsize = AtomicUsize::new(usize::MAX);
+niji_kernel::phase! { first_use(setenv);
+    /// Moves after every call of this library's environment writers (`setenv`, `unsetenv`,
+    /// `putenv`, `clearenv`): an [`EnvMemo`] remembered before it may be out of date.
+    static ENV_VALUES: AtomicUsize = AtomicUsize::new(1);
+}
+niji_kernel::phase! { first_use(setenv);
+    /// The index of the entry the last writer call replaced in place (`setenv` or `putenv` of a name
+    /// already set: the first entry for it, by that call's own scan); `usize::MAX` after any other
+    /// call (an entry added or removed, `clearenv`, a failure). Stored before [`ENV_VALUES`] moves.
+    static ENV_REPLACED: AtomicUsize = AtomicUsize::new(usize::MAX);
+}
 
 /// Run `f` on the environment with the writers' lock held (MT-Unsafe `env`: readers are not
 /// excluded, as in C), then publish for [`EnvMemo`] which entry it replaced (`replaced`).
@@ -393,10 +411,14 @@ pub fn env_entry_into(i: usize, out: &mut [u8]) -> Option<usize> {
 
 // ------------------------------------------------------------------------------ arguments
 
-/// The program's argument count and vector (`argc`, the address of `argv`), recorded by the
-/// runtime at startup. A process the host C library started (a test process) has none.
-pub(crate) static ARGC: AtomicUsize = AtomicUsize::new(0);
-pub(crate) static ARGV: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(aux), zeroed;
+    /// The program's argument count and vector (`argc`, the address of `argv`), recorded by the
+    /// runtime at startup. A process the host C library started (a test process) has none.
+    pub(crate) static ARGC: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup(aux), zeroed;
+    pub(crate) static ARGV: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// The number of program arguments (`argc`; 0 in a process libniji did not start).
 pub fn arg_count() -> usize {
@@ -511,8 +533,10 @@ pub(crate) fn secure_at_start() -> bool {
     }
 }
 
-/// `AT_SECURE` as read once from the vector ([`secure`]).
-static SECURE: AtomicU8 = AtomicU8::new(0);
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    /// `AT_SECURE` as read once from the vector ([`secure`]).
+    static SECURE: AtomicU8 = AtomicU8::new(0);
+}
 
 // ------------------------------------------------------------------------------ exit
 
@@ -531,9 +555,11 @@ pub fn entry(kind: u64, f: usize, arg: usize, dso: usize) -> Entry {
     [kind, w(f), w(arg), w(dso)]
 }
 
-/// The loader's `thread_local` destructor pin (`StartInfo::dl_pin`, stored by
-/// `runtime::early_init`): 0 in a program `ld.so` did not start, which loads no object later.
-pub(crate) static LOADER_PIN: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(thread), zeroed;
+    /// The loader's `thread_local` destructor pin (`StartInfo::dl_pin`, stored by
+    /// `runtime::early_init`): 0 in a program `ld.so` did not start, which loads no object later.
+    pub(crate) static LOADER_PIN: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// The loader's pin step `(op, arg)` ([`LOADER_PIN`]); 0 without a loader.
 fn loader_pin(op: usize, arg: usize) -> usize {

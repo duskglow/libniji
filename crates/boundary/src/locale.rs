@@ -88,14 +88,22 @@ impl Permanent for Glue {
     }
 }
 
-/// The arena's lock. Taken only inside `global_locale`'s lock (interning), so a `fork` child
-/// never finds it held unless it also finds that lock held.
-static PERM_LOCK: RawMutex = RawMutex::new();
-/// The arena's next free byte and the end of its current chunk (0: no chunk yet).
-static PERM_NEXT: AtomicUsize = AtomicUsize::new(0);
-static PERM_END: AtomicUsize = AtomicUsize::new(0);
-/// The size of the next chunk: 16 KiB first (one UTF-8 locale's data fits), doubling to 1 MiB.
-static PERM_CHUNK: AtomicUsize = AtomicUsize::new(16 << 10);
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    /// The arena's lock. Taken only inside `global_locale`'s lock (interning), so a `fork` child
+    /// never finds it held unless it also finds that lock held.
+    static PERM_LOCK: RawMutex = RawMutex::new();
+}
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    /// The arena's next free byte and the end of its current chunk (0: no chunk yet).
+    static PERM_NEXT: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    static PERM_END: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(setlocale);
+    /// The size of the next chunk: 16 KiB first (one UTF-8 locale's data fits), doubling to 1 MiB.
+    static PERM_CHUNK: AtomicUsize = AtomicUsize::new(16 << 10);
+}
 /// The largest chunk the doubling reaches.
 const PERM_CHUNK_MAX: usize = 1 << 20;
 
@@ -566,12 +574,14 @@ fn publish_global() {
     }
 }
 
-/// `ld.so`'s note of the program's COPY relocations of the six legacy ctype objects
-/// (`StartInfo::ctype_copies`, set at start): the address of six words in the loader, each that
-/// object's COPY or 0; 0 when the program copies none of them. One word, not the six: it is
-/// start-up data (`startup-state.list`), and the words are read only by a `setlocale` that needs
-/// them ([`crate::conv::loader_ctype_copies`]).
-pub static LOADER_CTYPE_COPIES: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(thread), zeroed;
+    /// `ld.so`'s note of the program's COPY relocations of the six legacy ctype objects
+    /// (`StartInfo::ctype_copies`, set at start): the address of six words in the loader, each that
+    /// object's COPY or 0; 0 when the program copies none of them. One word, not the six: it is
+    /// start-up data (`niji_kernel::phase!`), and the words are read only by a `setlocale` that needs
+    /// them ([`crate::conv::loader_ctype_copies`]).
+    pub static LOADER_CTYPE_COPIES: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// Where the six legacy ctype objects (`CTYPE_STORE_ORDER` of `xtask/src/compat_objects.rs`) are
 /// for [`crate::ffi::compat_ctype_store`]: an old binary's COPY of an object (every reference then
