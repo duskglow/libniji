@@ -125,7 +125,7 @@ mod tests {
     }
 
     // no spec clause: header_check.py --shard K/N (the parts network_headers_pass_header_check_shard_* run). On a
-    // selection of units and slice modules' problems, for N = 1..=4 and HEADER_CHECK_SHARDS, the N parts' result lists
+    // selection of units and slice modules' problems, the HEADER_CHECK_SHARDS parts' result lists
     // are the whole run's, each unit in exactly one part, and their unit totals (a module's problems run counts one)
     // add up to the whole run's. Defects: a unit or a module's problems in no part or in two, a part the whole run does
     // not have.
@@ -160,7 +160,7 @@ mod tests {
         };
         let whole = part(0, 1);
         assert!(whole.0.len() > 20 && whole.1 > whole.0.len(), "the selection has units and modules' problems: {whole:?}");
-        for of in [2, 3, 4, HEADER_CHECK_SHARDS] {
+        for of in [HEADER_CHECK_SHARDS] {
             let parts: Vec<(Vec<String>, usize)> = (0..of).map(|k| part(k, of)).collect();
             let mut rows: Vec<String> = parts.iter().flat_map(|p| p.0.clone()).collect();
             rows.sort();

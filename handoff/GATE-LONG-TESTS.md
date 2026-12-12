@@ -15,7 +15,7 @@ Branch `task/gate-long-tests`. The head is in the report (`handoff/reports/GATE-
 | locale `generated_legacy_codesets_hold_...` (221 / 72), products `init_prefixed_interpreter_trace_...` (281 / 131), `deb_manifest coexist_packages_are_the_manifest` (273 / 111) | unchanged, priority 95 | not split (below) |
 
 Asserts, old against new: each old assertion is now made by exactly one of the new tests. The header check's whole run is
-the union of the 6 parts. The coverage test checks this on a selection of units and modules for N = 1-4 and 6, so a part
+the union of the 6 parts. The coverage test checks this on a selection of units and modules for the 6 parts the tests run, so a part
 cannot lose or repeat units without failing. The cache test's assertions are unchanged, cut at the part boundaries. The
 self-test and form parts used the cache test's include copy once `<stdarg.h>` was removed again, which is a plain copy;
 each part now makes its own. getpass, charmaps and ctype assert the same per case. In the collation test, the pairs
