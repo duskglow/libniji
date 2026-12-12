@@ -1,0 +1,12 @@
+{"task": "BSS-BY-FIRST-USE-2",
+ "result": "PENDING JOBS: only global_locale::SLOTS leaves .bss (1024 -> 36 inline, 112 KiB less VmSize expected); FILE_TABLES, POOL, RESERVE_MEM stay static per #11618/#11440 (D-X.249 record); SLOTS plant CAUGHT; gate3 and counts2 on 9729524a6 running on keke",
+ "branch": "task/bss-by-first-use-2",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "bss-by-first-use-2-gate3"}, {"host": "keke", "label": "bss-by-first-use-2-plants2"}, {"host": "keke", "label": "bss-by-first-use-2-counts2"}],
+ "rulings": [],
+ "informational": ["No check keeps words a fork reset step reads under a lock_all bit inside `cluster fork` (spawn::SHELL_USERS was missed by hand); candidate: fault-trace the forkmt child in the access test", "#11533 option (1) (boundary zeroed arena for compiled-view tables) not started; needs per-call cbench_locale first"],
+ "refused": [],
+ "impact": [
+  {"kind": "size", "what": "VmSize at main, every process (global_locale::SLOTS 1024 -> 36 inline records)", "before": null, "after": null, "unit": "kB", "measured": false},
+  {"kind": "faults", "what": "wl_count ls-l-enUS / sort-enUS page faults vs b48f812e0 (bar: <= base)", "before": null, "after": null, "unit": "faults", "measured": false}
+ ]}
