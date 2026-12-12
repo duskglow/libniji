@@ -1631,6 +1631,7 @@ impl Heap {
     /// [`Heap::alloc_small`] of class `c` found no block: a freed block of a class above
     /// ([`Heap::spill`]) when `c` holds the spill hint, else a new slab; failing those, a mapping
     /// of its own. Out of line, so that the refill that takes a slab carries nothing of the spill.
+    // TIER(Heap::alloc_small): its cold side; cbench_malloc rows +0.0 instr/call, a spilled malloc 655 (D-3.34).
     #[cold]
     #[inline(never)]
     fn alloc_small_failed<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize) -> Option<Block> {
