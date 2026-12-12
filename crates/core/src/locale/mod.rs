@@ -1115,6 +1115,43 @@ mod tests {
         assert!(members > 500, "{what}: {members}");
     }
 
+    /// no spec clause (D-5.10, BSS-BY-FIRST-USE: a compiled view's class table is made when the
+    /// view is built): each of the first views gets its own fresh table from the view's
+    /// permanent memory, unresolved and resolving as a compiled locale's; past the slots, or
+    /// when that memory is exhausted, a view gets the walking table and allocates nothing.
+    #[test]
+    fn compiled_view_tables_are_made_at_view_build() {
+        use crate::mem::{OnHeap, Permanent};
+        use classes::ClassTable;
+        use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+        struct Counted {
+            made: AtomicUsize,
+            fail: bool,
+        }
+        impl Permanent for Counted {
+            fn value<T: 'static>(&self, value: T) -> Result<&'static mut T, crate::error::Errno> {
+                if self.fail {
+                    return Err(crate::error::Errno::ENOMEM);
+                }
+                self.made.fetch_add(1, Relaxed);
+                OnHeap.value(value)
+            }
+        }
+        let perm = Counted { made: AtomicUsize::new(0), fail: false };
+        let last = ClassTable::FILE_SLOTS_FOR_TEST - 1;
+        let tables = [0, 1, last].map(|k| ClassTable::for_view_for_test(k, &perm));
+        assert_eq!(perm.made.load(Relaxed), 3, "one allocation per view");
+        for (i, t) in tables.iter().enumerate() {
+            assert!(!t.is_walk_for_test() && t.is_file_for_test(), "table {i}: a compiled locale's");
+            assert_eq!(t.census(), [classes_len(), 0, 0, 0], "table {i}: unresolved");
+            assert!(tables.iter().skip(i + 1).all(|u| !core::ptr::eq(*t, *u)), "table {i}: its own");
+        }
+        let past = ClassTable::for_view_for_test(last + 1, &perm);
+        assert!(past.is_walk_for_test() && perm.made.load(Relaxed) == 3, "past the slots: walk, nothing allocated");
+        let exhausted = Counted { made: AtomicUsize::new(0), fail: true };
+        assert!(ClassTable::for_view_for_test(0, &exhausted).is_walk_for_test(), "no memory: walk");
+    }
+
     /// no spec clause (D-5.10: a block is resolved once; a thread whose miss was due and that
     /// lost the race keeps the winner's result): the resolution of a block another thread
     /// already resolved answers every character by the file walk, whether the winner found no

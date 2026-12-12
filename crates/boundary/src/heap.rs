@@ -823,7 +823,8 @@ const RESERVE: usize = 64 << 10;
 /// that a program out of memory can still say so; so does a standard stream's slot when the
 /// stream is first used then (`stdio`; kept for good, at most three). A stack: a block freed at
 /// the top lowers it, and the whole reserve is free again when no block is live. Never used
-/// while the heap serves.
+/// while the heap serves. Static, never mapped at first use: it is there for the moment a
+/// mapping fails (D-X.249).
 /// Page-aligned (STARTUP-DATA-PAGE-ALIGN): start-up code addresses its head, which then takes one page
 /// wherever the objects ahead of it in `.lbss` end (it straddled two pages at an offset of 0xc18). The
 /// alignment costs at most 4 KiB of zero-filled address space, no file bytes.

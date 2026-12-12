@@ -42,7 +42,9 @@ const COUNT_BASE: u32 = 0x1_0000;
 const RESOLVE_AFTER: u32 = 64;
 
 /// How many leaves the shared pool holds (128 KiB of `.bss`, touched only by a process that
-/// resolves a block no built-in leaf matches).
+/// resolves a block no built-in leaf matches). Static, not made at first use: untouched `.bss`
+/// costs address space only, and a shared pool made later would need an address-to-reference
+/// primitive outside this crate (D-X.249).
 const POOL_LEAVES: usize = 256;
 
 /// How many compiled `LC_CTYPE` views get a table (later ones walk the file's tables).
@@ -171,13 +173,40 @@ impl ClassTable {
     /// file's tables: slower, never wrong).
     pub fn for_file(perm: &impl Permanent) -> &'static ClassTable {
         // A view without a slot never comes back here, so the counter grows by one per view.
-        if FILE_NEXT.fetch_add(1, Relaxed) >= FILE_SLOTS {
+        ClassTable::for_view(FILE_NEXT.fetch_add(1, Relaxed), perm)
+    }
+
+    /// The table of the `k`th compiled view (see [`ClassTable::for_file`]).
+    fn for_view(k: usize, perm: &impl Permanent) -> &'static ClassTable {
+        if k >= FILE_SLOTS {
             return &WALK_TABLE;
         }
         match perm.value(ClassTable::new()) {
             Ok(t) => t,
             Err(_) => &WALK_TABLE,
         }
+    }
+
+    /// [`ClassTable::for_view`] (tests).
+    #[cfg(test)]
+    pub(crate) fn for_view_for_test(k: usize, perm: &impl Permanent) -> &'static ClassTable {
+        ClassTable::for_view(k, perm)
+    }
+
+    /// The compiled-view table count past which views walk (tests).
+    #[cfg(test)]
+    pub(crate) const FILE_SLOTS_FOR_TEST: usize = FILE_SLOTS;
+
+    /// Whether this is the walking table (tests).
+    #[cfg(test)]
+    pub(crate) fn is_walk_for_test(&self) -> bool {
+        core::ptr::eq(self, &WALK_TABLE)
+    }
+
+    /// Whether this table resolves blocks as a compiled locale's (tests).
+    #[cfg(test)]
+    pub(crate) fn is_file_for_test(&self) -> bool {
+        matches!(self.mode(), Mode::File { share: true, after: RESOLVE_AFTER })
     }
 
     /// A fresh compiled-locale table outside the slots that resolves a block at its first miss
