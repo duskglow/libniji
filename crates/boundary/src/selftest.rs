@@ -25,6 +25,38 @@ use crate::sys::CSys;
 mod failalloc;
 pub mod failinject;
 
+/// Polls for the other threads to settle, at most (a hang guard, not a time limit).
+const SETTLE_POLLS: u32 = 100_000;
+
+/// Whether every other thread of this process sleeps in `futex` (x86-64 syscall 202, from
+/// `/proc/self/task/<tid>/syscall`), polled until it does, at most [`SETTLE_POLLS`] times 100 µs
+/// apart. For a test re-executed alone under libtest (`--test-threads=1`) that measures its process
+/// (the address-space size an `RLIMIT_AS` is set from, heap statistics): libtest's main thread
+/// starts the thread that runs the test, and only then sets up its wait for the result, which
+/// allocates and maps memory (std's per-thread state, the channel's waiter entry, and in the
+/// exports-interposed suite a 68 KiB `MAP_STACK` mapping right after `clone3`, strace). On a loaded
+/// host that can come well after the test has started and measured. Once asleep in that wait, the
+/// thread stays so until the test's result is sent. The caller holds no lock while it polls, so a
+/// sibling asleep in `futex` waits for that result, not for the caller.
+pub fn others_settled() -> bool {
+    let Ok(me) = std::fs::read_link("/proc/thread-self") else { return false }; // "<pid>/task/<tid>"
+    let Some(me) = me.file_name().map(std::ffi::OsStr::to_os_string) else { return false };
+    for _ in 0..SETTLE_POLLS {
+        let Ok(tasks) = std::fs::read_dir("/proc/self/task") else { return false };
+        // FS-ORDER: every entry must pass (`all`), so the order of the listing does not matter.
+        // An entry that vanished while listed is a thread that ended: it maps nothing more.
+        let parked = tasks
+            .flatten()
+            .filter(|e| e.file_name() != me)
+            .all(|e| std::fs::read(e.path().join("syscall")).is_ok_and(|s| s.starts_with(b"202 ")));
+        if parked {
+            return true;
+        }
+        std::thread::sleep(core::time::Duration::from_micros(100));
+    }
+    false
+}
+
 std::thread_local!(static CALLER_BLOCKS: core::cell::Cell<i64> = const { core::cell::Cell::new(0) });
 
 /// Caller-owned blocks (the `caller_alloc` family: `strdup`, `wordexp`, `getifaddrs`, ...) that
