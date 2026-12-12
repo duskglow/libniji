@@ -21,8 +21,13 @@ niji-boundary with `selftest`, so no shared test-support home is needed). No ass
 
 ## Numbers
 Leg 1 (mei, 4 CPUs pinned, 12 workers + 12 busy loops): before 0/880, after 0/240; the mechanism is shown by
-strace, not by a failure rate. Leg 2: see the report (`--repeat` of both targets, native and interposed passes,
-12 burners inside the job's slot on a host already loaded).
+strace, not by a failure rate. Leg 2 (keke, job `s03-placement-under-load-2-repro`, script in
+`~/work/S03-PLACEMENT-UNDER-LOAD-2/repro.sh`): `cargo xtask affected --run --only
+niji::s03_memory_clauses,niji-boundary::s03_memory_symbols --with-exports --repeat 200` with 12 busy loops in the
+job's 4-core slot, host load 20-58: 200/200 runs passed, each running every isolated body of both targets in the
+native and the exports-interposed pass. No before rate on keke (leg 1 never reproduced it either).
+Core's isolated() now also prints the child's stderr: without it a failing body (the hang guard included) was
+reported without its reason (plant `core-settle-never` first gave WARN-NO-MSG).
 
 ## Open
 - Note, out of scope: core's `s3_2_c_2` (reruns its sequence up to 100 times) and `s3_2_c_3` (brackets
