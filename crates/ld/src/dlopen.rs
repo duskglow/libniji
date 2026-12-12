@@ -91,6 +91,11 @@ pub fn mode(m: i32) -> Result<Mode, ModeError> {
 /// The text of a name that names no loadable file (also an existing file of another machine).
 pub const FILE_MISSING: &[u8] = b"cannot open shared object file: No such file or directory";
 
+/// The text of a name every open of which the kernel refused as too long (`ENAMETOOLONG`: a
+/// component past `NAME_MAX` or a path past `PATH_MAX`), by path or for every candidate a search
+/// tried (tools/probe/dl/nametoolong, rows 1-17).
+pub const NAME_TOO_LONG: &[u8] = b"cannot open shared object file: File name too long";
+
 /// Why a candidate file is not loaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {

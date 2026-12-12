@@ -127,6 +127,24 @@ int main(int argc, char **argv) {
     /* s27_1_c_5: the texts (spec/behaviour/dynlink.md, tools/probe/dl/gaps). */
     snprintf(want, sizeof want, "%s: cannot open shared object file: No such file or directory", at(dir, "missing.so"));
     TEXT(10, dlopen(path, RTLD_NOW), want);
+    /* DLOPEN-NAMETOOLONG (no spec clause; tools/probe/dl/nametoolong rows 1, 2, 8): a name the
+     * kernel refuses as too long says so, by path (a component past NAME_MAX, a path past
+     * PATH_MAX) and through the search; a missing candidate in the search keeps the miss. */
+    static char lp[8192];
+    snprintf(lp, sizeof lp, "%s/%0300d.so", dir, 0);
+    snprintf(want, sizeof want, "%s: cannot open shared object file: File name too long", lp);
+    TEXT(13, dlopen(lp, RTLD_NOW), want);
+    int n = snprintf(lp, sizeof lp, "%s/", dir);
+    for (int i = 0; i < 2100; i++) n += snprintf(lp + n, sizeof lp - n, "b/");
+    snprintf(lp + n, sizeof lp - n, "x.so");
+    snprintf(want, sizeof want, "%s: cannot open shared object file: File name too long", lp);
+    TEXT(14, dlopen(lp, RTLD_NOW), want);
+    snprintf(lp, sizeof lp, "%0300d.so", 0);
+    snprintf(want, sizeof want, "%s: cannot open shared object file: File name too long", lp);
+    TEXT(15, dlopen(lp, RTLD_NOW), want);
+    snprintf(lp, sizeof lp, "%0250d.so", 0);
+    snprintf(want, sizeof want, "%s: cannot open shared object file: No such file or directory", lp);
+    TEXT(16, dlopen(lp, RTLD_NOW), want);
     snprintf(want, sizeof want, "%s: invalid mode for dlopen(): Invalid argument", at(dir, "libok.so"));
     TEXT(11, dlopen(path, 0), want);
     for (int bit = 0; bit < 32; bit++) {
