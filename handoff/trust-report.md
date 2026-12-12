@@ -24,3 +24,14 @@ Static rc 0. Plants trust-report-plants5: 13 CAUGHT, 2 EQUIVALENT, 0 survived (r
 - Not here: LD_DEBUG=trust wiring is TF-3 (LOADER-FILES-TRUST).
 - Results: gate trust-report-2-gate rc 0 (24 suites, 12741 passed, 0 failed); plants trust-report-2-plants 15 CAUGHT, 1 EQUIVALENT (send-nosignal), 0 survived; send-dontwait is caught by the test's hang guard.
 - Next step: none; land.
+
+## Leg 5 (TRUST-REPORT-3, branch task/trust-report-3, stacked on task/trust-report-2; role keke:~/w/r3, synced with --base origin/task/trust-report-2)
+- Review CR-TRUST-REPORT-2-R1, the 3 blockers, done:
+  1. `owns_marker` also needs `st.nlink == 1`: another user's hard link to one of this user's markers never silences. Unit case (nlink 2) in `marker_owner_type_and_mode`.
+  2. `reports_once_per_version` puts a symbolic link, then a second hard link, to an own 0600 file at the marker name (private directory, so protected_symlinks/hardlinks do not apply) and expects `Sent`.
+  3. `Buf` is gone: the datagram and marker name use `core::net::Text` (new `push_hex_fixed` for the 16-digit key); `marker_path` returns `None` on Text's overflow flag (unit test `marker_name`). One stack-only `log::sockaddr` (returns `Text<110>`) serves log and trust_report; log's allocation is gone. `PATH_LOG` from log, `S_IFMT`/`S_IFREG` from uapi.
+- Decision: `Text` stays in `core::net`; it is already the crate's shared fixed text (nss, gai, nscache use it), and moving it touches ~10 files for no behaviour. Move it to a neutral module only if the reviewer insists.
+- Cheap notes done: `unsafe_euid` -> `euid`; the set-group-ID test's doc and helper (`set_group_id_from_status`, case `sgid`) say what it covers; module doc states the R5 bound (names bounded, count not, tmpfs clears at boot); superseded handoff/TRUST-REPORT-plants.txt removed.
+- Notes NOT done (outside this leg's scope): `report_to` is public in every build (selftest-only hook asked for); a marker is kept when the send is `Dropped` (a lost record silences that version until reboot: unlink the marker on Dropped would fix it); `debug_asks_for` / `report_ignored` have no caller until TF-3; old WIP commit subjects on the branch (history not rewritten: no force-push).
+- Plants: handoff/TRUST-REPORT-3-plants.txt (9: 5 new behaviours plus 4 re-proven on rewritten code: marker-owner-unit, priority, field-cap, control-bytes).
+- Jobs (keke): gate trust-report-3-gate, plants trust-report-3-plants.
