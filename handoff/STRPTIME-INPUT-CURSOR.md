@@ -35,8 +35,10 @@ Branch `task/strptime-input-cursor` (from next 6aa4a10f6). Role mei:~/w/s2. Head
 ## Jobs
 - Final head 8c623e139 (STRPTIME-INPUT-CURSOR-2, keke role n2, run one after another): strptime-input-cursor-2-gate2
   (rc 0, the 12 story files, synced with --base origin/next), strptime-input-cursor-2-plants (4 of 4 CAUGHT;
-  handoff/STRPTIME-INPUT-CURSOR-2-plants.txt), strptime-input-cursor-2-counts (rc 1: strtod_digits only, above).
-- Superseded there: strptime-input-cursor-2-gate (selected nothing: synced against the stacked branch, 0 changed files).
+  handoff/STRPTIME-INPUT-CURSOR-2-plants.txt), strptime-input-cursor-2-counts2 (rc 0, the bench rows without
+  waste-counts: strptime_iso 1265.2, strptime_tail200 1261.2).
+- Superseded there: strptime-input-cursor-2-gate (selected nothing: synced against the stacked branch, 0 changed
+  files); strptime-input-cursor-2-counts (rc 1 on strtod_digits only, as above; its tail numbers are quoted above).
 - Superseded on mei: strptime-input-cursor-gate3 (red: plants5 and counts5 rebuilt target/niji in the same role
   under it; no code cause), and the earlier runs below.
 - Superseded: -counts/-counts2/-counts3 (older heads), -plants/-plants2 (older heads), -plants3 (test did not
