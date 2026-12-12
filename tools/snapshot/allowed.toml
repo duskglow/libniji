@@ -711,3 +711,12 @@ text = '^K?COUNT +((glibc|p<n>) +)?(pie[03]|time|res0) +((glibc|p<n>) +user\[)?i
 serial = '^2026-12-12\.2$'
 reason = "libniji dynamic start-up on Zen 1, about 0.2 percent fewer user instructions on every row: the libraries, not the kit. The same run measured 2026-12-11.1's products (p234), which gave their own 2026-12-11.1 values exactly (startup min pie0 114837, pie3 175209, time 122789; faults 44/59/48), and 2026-12-12.2's: startup min pie0 114837 -> 114601 (-236), pie3 175209 -> 174998 (-211), time 122789 -> 122552 (-237); user faults pie0 44 unchanged, pie3 59 -> 60, time 48 -> 47; kstart median pie0 114793 -> 114571, pie3 175150 -> 174953, time 122745 -> 122521; rstart res0 173966 -> 173747 (-219). System calls (29/59/29, res0 41) and kernel-side faults unchanged. Reference rows: median +1 to +5 with the minimum within 1, spread (A-16/A-19). Start-up-reachable changes between the heads: LDSO-NO-TAIL-ZERO, BSS-BY-FIRST-USE-2, LAYOUT-DYN-TRACE-4, LIBC-SO-STATICS-DIRECT-2, HEAP-LARGE-MODE-3, THREAD-MODE-UNIFY-7; not measured per story here"
 ref = "RELEASE-SNAPSHOT-1212B"
+
+[[allow]]
+id = "A-80"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +((glibc|p<n>) +)?(pie[03]|time|res0) +((glibc|p<n>) +user\[)?instr_median +(N|114757|115000|122679|122923|174123|174361|175154|175372) +instr_min +(114757|114795|115000|115038|122679|122717|122923|122961|174123|174361|175154|175231|175372|175449) +instr_max +N +faults_median +(44|46|47|48|59|60) '
+serial = '^2026-12-12\.2$'
+reason = "libniji dynamic start-up on Skylake-SP, about 0.2 percent fewer user instructions on every row, as A-79 on Zen 1. The same run measured 2026-12-11.1's products (p234), which gave their own 2026-12-11.1 values exactly (startup min pie0 115038, pie3 175449, time 122961; faults 44/59/47), and 2026-12-12.2's: startup min pie0 -> 114795 (-243), pie3 -> 175231 (-218), time -> 122717 (-244); user faults pie3 59 -> 60, time 47 -> 46; kstart median pie0 115000 -> 114757, pie3 175372 -> 175154, time 122923 -> 122679; rstart res0 174361 -> 174123 (-238). System calls unchanged (30/60/30); reference rows unchanged"
+ref = "RELEASE-SNAPSHOT-1212B"
