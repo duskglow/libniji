@@ -1,8 +1,9 @@
 # EBC-PHASE-ATTRIBUTE-3: next's list changes (D-X.231, D-X.235) carried onto the phase declarations.
-# The fork group (D-X.235's `cluster fork`) placed in the first-call tier instead of after `thread`: the words a threaded
-# fork takes and releases leave the start-up pages, so a threaded fork's child or parent faults above its bound.
-fork-group-first-use | crates/kernel/src/phase.rs | lit:@place "start.5fork" ==> @place "use.7fork" | cargo xtask so && cargo test -p niji-products --test image -- --exact hot_text_products::init_data_clusters_hold_at_every_text_phase | msg:fork (child|parent) with threads above its bound
 # The environment lock (fork group) declared with no phase: it stays in ordinary `.bss`, where the localtime probe touches it.
 env-lock-unplaced | crates/boundary/src/process.rs | perl:s/niji_kernel::phase! \{ startup\(fork\), zeroed;\n    (static ENV_LOCK: RawMutex = RawMutex::new\(\);)\n\}/$1/ | cargo xtask so && cargo test -p niji-products --test image -- --exact hot_text_products::init_startup_data_accesses_are_in_the_data1_cluster | msg:\.bss\.\S*ENV_LOCK\S* \([0-9]+ bytes.*outside \.data1
 # The locale arena's next free byte (first_use(setlocale), D-X.231) declared with no phase: the first non-C setlocale writes it in `.bss`.
 perm-unplaced | crates/boundary/src/locale.rs | perl:s/niji_kernel::phase! \{ first_use\(setlocale\), zeroed;\n((?:    \/\/\/[^\n]*\n)*)    (static PERM_NEXT: [^\n]*)\n\}/$1$2/ | cargo xtask so && cargo test -p niji-products --test image -- --exact hot_text_products::init_startup_data_accesses_are_in_the_data1_cluster | msg:PERM_NEXT\S* \([0-9]+ bytes.*outside \.data1
+# cargo xtask plants results, job ebc-phase-attribute-3-plants (shiki; 2 plants: 2 CAUGHT; a third, fork-group-first-use, was
+# refused by the build's STARTUP-DATA-DECLARED check before its test ran (WARN-NO-MSG) and is replaced by plants-2's fork-group-tier-end):
+# env-lock-unplaced: CAUGHT (localtime: ENV_LOCK, 4 bytes, outside .data1), by init_startup_data_accesses_are_in_the_data1_cluster
+# perm-unplaced: CAUGHT (locale: .bss...locale9PERM_NEXT.0, 8 bytes, outside .data1), by init_startup_data_accesses_are_in_the_data1_cluster

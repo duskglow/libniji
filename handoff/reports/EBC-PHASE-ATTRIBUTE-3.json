@@ -1,0 +1,31 @@
+{
+  "task": "EBC-PHASE-ATTRIBUTE-3",
+  "result": "CI conflict resolved: next 4cc39ea72 merged; next's list changes (D-X.231, D-X.235) carried onto the phase declarations, placed set equal to next's list; gate green, 3 plants CAUGHT, full-profile startup-pair +0 and page-fault rows equal; dynamic empty main +62 user instructions (ruling asked)",
+  "branch": "task/ebc-phase-attribute-3",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "ebc-phase-attribute-3-gate"},
+    {"host": "shiki", "label": "ebc-phase-attribute-3-plants"},
+    {"host": "shiki", "label": "ebc-phase-attribute-3-plants2"},
+    {"host": "shiki", "label": "ebc-phase-attribute-3-counts"},
+    {"host": "shiki", "label": "ebc-phase-attribute-3-dyncheck"}
+  ],
+  "rulings": [
+    {"item": "Full-profile dynamic empty main: 117760 -> 117822 user instructions (+62, 0.05%), deterministic over 3 runs per side; libc.so.6 relocations and dynamic symbols equal, +440 bytes; static startup-pair rows +0 and every page-fault row equal", "recommendation": "land and find the cause in a follow-up (which of ld.so / libc.so.6 holds it, then the executed functions); the alternative is holding the chain until it is explained"}
+  ],
+  "informational": [
+    "D-X.231's reason column is enforced as the mandatory start group (phase_of refuses an unranked start tag); D-X.243 and D-X.231 records updated",
+    "Health notes (D-X.233, precheck note): policy.rs unsafe_audit 144 -> 150 lines (the branch's placement check, leg 1), stdio_compat.rs +4 code lines (phase wrappers)",
+    "Counts ran in parallel with the gate's tail and the plants (separate copies) to finish before the deadline",
+    "Static precheck notes not from this branch: tier_fns_untagged crates/rt/src/heap.rs::Heap::alloc_small_failed"
+  ],
+  "refused": [
+    "python3 -I - <<'EOF' (heredoc; hook-refused; my error, redone without one)"
+  ],
+  "impact": [
+    {"kind": "unblock", "what": "EBC-PHASE-ATTRIBUTE chain mergeable on next 4cc39ea72", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "full-profile startup-pair startup_instr_c/printf/setloc/wctype vs next", "before": 2087, "after": 2087, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "full-profile dynamic empty main user instructions vs next (cause open)", "before": 117760, "after": 117822, "unit": "instr", "measured": true},
+    {"kind": "faults", "what": "full-profile hot_text_products page-fault rows vs next (all equal)", "before": null, "after": null, "unit": "faults", "measured": true}
+  ]
+}
