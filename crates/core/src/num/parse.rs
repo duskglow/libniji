@@ -167,7 +167,12 @@ const DIGIT_VALUE: [u8; 256] = {
 /// when one was begun and the input does not complete it (its units read so far are taken).
 /// A field width is the cursor's to apply.
 #[inline(always)]
-pub(crate) fn read_integer<C: Source + ?Sized>(c: &mut C, base: Option<Radix>, bin: bool, group: &[u32]) -> Option<IntText> {
+pub(crate) fn read_integer<C: Source + ?Sized>(
+    c: &mut C,
+    base: Option<Radix>,
+    bin: bool,
+    group: &[u32],
+) -> Option<IntText> {
     let mut u = c.peek();
     let neg = u == Some(u32::from(b'-'));
     if neg || u == Some(u32::from(b'+')) {
