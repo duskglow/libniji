@@ -1229,7 +1229,7 @@ static void s_suspend(void)
     on_usr1(1);
     hcount = 0;
     k = kick(100);
-    susp("aio_suspend({blocked}, 1, 600 ms), SIGUSR1 handler with SA_RESTART after 100 ms", l1, 1, 600);
+    susp("aio_suspend({blocked}, 1, 30 s), SIGUSR1 handler with SA_RESTART after 100 ms", l1, 1, 30000);
     pthread_join(k, NULL);
     P("  handler ran: %d", (int)hcount);
     /* A blocked signal does not interrupt. */

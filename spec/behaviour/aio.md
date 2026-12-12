@@ -435,6 +435,9 @@ relies on time in these places only:
   disk took over 120 s; a completed request ends its wait at once).
 * **`LIO_WAIT` interrupted** uses none: its signal and pipe write wait for observed state (above);
   20 s bounds only end a wait that would otherwise hang, and print `sequencing failed: ...`.
+* **`aio_suspend` interrupted** uses none either: `SIGUSR1` is sent once the main thread is seen
+  parked (the `LIO_WAIT` check, after 100 ms). The `SA_RESTART` case's 30 s timeout is longer
+  than that check's 20 s bound, so neither limit decides the line on a loaded host.
 * **The `SIGEV_THREAD` notification after `aio_init`** waits (up to 5 s) for the count to pass
   its value before the request, then 50 ms for a duplicate call; the line shows the section's
   total (`calls=2` after the second round of "aio_init twice"). Until 2026-10-23 the wait was

@@ -214,7 +214,7 @@ aio_suspend({completed and already aio_return'ed}, 1, {0,0}): 0 errno=-
 aio_suspend({zeroed, never submitted}, 1, {0,0}) (POSIX: undefined): 0 errno=-
 aio_suspend({blocked}, 1, NULL), SIGUSR1 handler (no SA_RESTART) after 100 ms: -1 errno=EINTR
   handler ran: 1
-aio_suspend({blocked}, 1, 600 ms), SIGUSR1 handler with SA_RESTART after 100 ms: -1 errno=EINTR
+aio_suspend({blocked}, 1, 30 s), SIGUSR1 handler with SA_RESTART after 100 ms: -1 errno=EINTR
   handler ran: 1
 aio_suspend({blocked}, 1, 300 ms), SIGUSR1 blocked, sent after 50 ms: -1 errno=EAGAIN waited at least the timeout: yes
   SIGUSR1 pending: yes
