@@ -528,11 +528,14 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
         runs.push(fault_line(&err).unwrap_or_else(|| panic!("unexpected output {err:?}")));
     }
     let _ = std::fs::remove_dir_all(&dir);
-    let (counted, from_storage): (Vec<&(u64, u64)>, Vec<&(u64, u64)>) = runs.iter().skip(1).partition(|r| r.1 == 0);
+    let (counted, from_storage): (Vec<FaultRun>, Vec<FaultRun>) = runs.iter().skip(1).copied().partition(|r| r.1 == 0);
     let dropped = if from_storage.is_empty() { String::new() } else { format!(", not counted (minor, major: read from storage) {from_storage:?}") };
     eprintln!("minor faults {mode}: warm-up {}, runs {:?}{dropped}", runs[0].0, counted.iter().map(|r| r.0).collect::<Vec<_>>());
     layout_count(&runs).unwrap_or_else(|| panic!("{}: every one of {RUN_ATTEMPTS} runs of mode {mode} read pages from storage {from_storage:?}: the page cache keeps dropping the program's files, so no run counts its layout's faults", exe.display()))
 }
+
+/// One run's (minor, major) faults.
+type FaultRun = (u64, u64);
 
 /// Runs [`faults_env`] makes at most to get [`RUNS`] that read no page from storage, besides the warm-up.
 const RUN_ATTEMPTS: usize = 4 * RUNS;
