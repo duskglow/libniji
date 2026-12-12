@@ -35,7 +35,6 @@ use niji_legacy::gai::{self, GaiError, Hints};
 use niji_legacy::netdb_compat::{self as netdb, HOST_NOT_FOUND, NETDB_INTERNAL};
 use niji_legacy::nss::{self, Ctx, NETGROUP_CURSOR};
 use niji_legacy::nss_files::Host;
-use niji_rt::sync::RawMutex;
 use niji_rt::tls::H_ERRNO_OFFSET;
 
 use crate::caller_alloc;
@@ -394,7 +393,7 @@ pub fn gethostent_r(out: Option<&mut struct_hostent>, buf: KResult<&mut [u8]>, r
 // ------------------------------------------------------------------------------ libresolv compat (LG-7)
 
 /// The `_gethtent` cursor: its own position in the hosts file, apart from `gethostent`'s.
-static HT_CURSOR: cursors::Cursor = cursors::Cursor::new();
+pub(crate) static HT_CURSOR: cursors::Cursor = cursors::Cursor::new();
 
 /// A `_ght*` result in its own block; a failure sets `h_errno` `HOST_NOT_FOUND` only (observed:
 /// `errno` is never changed, an unknown family is `HOST_NOT_FOUND` too).
@@ -809,7 +808,7 @@ pub fn endnetgrent() {
 /// enumeration is process-wide).
 static NETGR_ADDR: AtomicUsize = AtomicUsize::new(0);
 static NETGR_SIZE: AtomicUsize = AtomicUsize::new(0);
-static NETGR_LOCK: RawMutex = RawMutex::new();
+pub(crate) static NETGR_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::NSS }> = niji_rt::sync::GroupMutex::new();
 
 /// Copy a triple's fields into `bytes` (at address `base`): each field's address (0 for an
 /// empty field), or `None` when they do not fit.
