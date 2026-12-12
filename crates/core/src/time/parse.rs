@@ -445,15 +445,43 @@ impl<E: Env> Scan<'_, E> {
         // The locale's facts are read only for a modified conversion.
         let e = modifier == Some(b'E') && self.loc.time_facts().eras;
         let alt = modifier == Some(b'O') && self.loc.time_facts().alt_digits;
-        // A bounded field: the number, or the locale's symbol for it under %O.
-        let field = |digits: usize, lo: i64, hi: i64| {
-            let digits = width.unwrap_or(digits);
-            if alt {
-                self.alt_number(pos, digits, lo, hi)
-            } else {
-                self.number(pos, digits, lo, hi)
-            }
+        // The bounded fields (digits, lowest, highest), read at one site: the number, or the
+        // locale's symbol for it under %O.
+        let bounded = match conv {
+            b'm' | b'I' | b'l' => Some((2, 1, 12)),
+            b'd' | b'e' => Some((2, 1, 31)),
+            b'H' | b'k' => Some((2, 0, 23)),
+            b'M' => Some((2, 0, 59)),
+            b'S' => Some((2, 0, 61)),
+            b'j' => Some((3, 1, 366)),
+            b'u' => Some((1, 1, 7)),
+            b'w' => Some((1, 0, 6)),
+            b'U' | b'W' => Some((2, 0, 53)),
+            b'V' => Some((2, 1, 53)),
+            b'y' if !e => Some((2, 0, 99)),
+            _ => None,
         };
+        if let Some((digits, lo, hi)) = bounded {
+            let digits = width.unwrap_or(digits);
+            let (v, p) = if alt { self.alt_number(pos, digits, lo, hi)? } else { self.number(pos, digits, lo, hi)? };
+            let o = &mut acc.out;
+            match conv {
+                b'm' => o.mon = small(v - 1),
+                b'd' | b'e' => o.mday = small(v),
+                b'H' | b'k' => (o.hour, acc.hour12) = (small(v), None),
+                b'I' | b'l' => (o.hour, acc.hour12) = (None, Some(v)),
+                b'M' => o.min = small(v),
+                b'S' => o.sec = small(v),
+                b'j' => o.yday = small(v - 1),
+                b'u' => o.wday = small(v % 7),
+                b'w' => o.wday = small(v),
+                b'U' => acc.week = Some((Week::Sunday, v)),
+                b'W' => acc.week = Some((Week::Monday, v)),
+                b'V' => acc.iso_week = Some(v),
+                _ => acc.yy = Some(v),
+            }
+            return Some(p);
+        }
         // A year-like field: unsigned, as wide as its digits allow.
         let year = |digits: usize| {
             let digits = width.unwrap_or(digits).min(9);
@@ -511,11 +539,6 @@ impl<E: Env> Scan<'_, E> {
                 acc.era_year = Some(v);
                 Some(p)
             }
-            b'y' => {
-                let (v, p) = if alt { field(2, 0, 99)? } else { self.number(pos, width.unwrap_or(2), 0, 99)? };
-                acc.yy = Some(v);
-                Some(p)
-            }
             b'Y' if e => {
                 for (k, x) in self.time.eras().enumerate() {
                     if x.format.is_empty() {
@@ -546,35 +569,6 @@ impl<E: Env> Scan<'_, E> {
             b'g' => {
                 let (v, p) = self.number(pos, width.unwrap_or(2), 0, 99)?;
                 acc.iso_year = Some(pivot(v));
-                Some(p)
-            }
-            b'm' => set(&mut o.mon, field(2, 1, 12)?, 1),
-            b'd' | b'e' => set(&mut o.mday, field(2, 1, 31)?, 0),
-            b'H' | b'k' => {
-                acc.hour12 = None;
-                set(&mut o.hour, field(2, 0, 23)?, 0)
-            }
-            b'I' | b'l' => {
-                let (v, p) = field(2, 1, 12)?;
-                (o.hour, acc.hour12) = (None, Some(v));
-                Some(p)
-            }
-            b'M' => set(&mut o.min, field(2, 0, 59)?, 0),
-            b'S' => set(&mut o.sec, field(2, 0, 61)?, 0),
-            b'j' => set(&mut o.yday, field(3, 1, 366)?, 1),
-            b'u' => {
-                let (v, p) = field(1, 1, 7)?;
-                set(&mut o.wday, (v % 7, p), 0)
-            }
-            b'w' => set(&mut o.wday, field(1, 0, 6)?, 0),
-            b'U' | b'W' => {
-                let (v, p) = field(2, 0, 53)?;
-                acc.week = Some((if conv == b'U' { Week::Sunday } else { Week::Monday }, v));
-                Some(p)
-            }
-            b'V' => {
-                let (v, p) = field(2, 1, 53)?;
-                acc.iso_week = Some(v);
                 Some(p)
             }
             b'z' => {
@@ -903,6 +897,7 @@ mod tests {
         assert_eq!(f("%w", "7"), None);
         assert_eq!(f("%Y", " 2024").unwrap().1[5], 124, "after white space");
         assert_eq!(f("%4d", "0005").unwrap().1[3], 5, "a width is the most digits");
+        assert_eq!(f("%1d", "12"), Some((1, [-1, -1, -1, 1, -1, -1, -1, -1])), "the width ends the field before the bound does");
         assert_eq!(f("%2Y", "2024").unwrap(), (2, [-1, -1, -1, -1, -1, -1880, -1, -1]));
         // Years take no sign; %C and %y in either order, %y alone 1969-2068.
         assert_eq!((f("%Y", "-5"), f("%Y", "+2024"), f("%F", "-1-1-1"), f("%G", "-1"), f("%C", "+1"), f("%y", "+5")), (None, None, None, None, None, None));
