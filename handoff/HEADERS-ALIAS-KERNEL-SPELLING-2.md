@@ -33,9 +33,11 @@ scope.
 Do not redo: the matrix design, the run timings, the class split above.
 Next step: land after review; follow-up story for the reported classes (start with `alias_matrix.py --all --table`).
 
-Jobs (keke, code 2fd8f929e): gate headers-alias-kernel-spelling-2-gate-2 (rc 0), plants
-headers-alias-kernel-spelling-2-plants-2 (--cold, 3/3 CAUGHT; rows in handoff/HEADERS-ALIAS-KERNEL-SPELLING-2-plants.txt).
-Superseded: -gate and -plants (green, but they ran on a copy that still held the removed aliases-order-known.tsv).
+Jobs (keke, final head; the role holds exactly this head's tree, nothing committed after they started):
+gate headers-alias-kernel-spelling-2-gate-3, plants headers-alias-kernel-spelling-2-plants-3 (--cold, the 3 rows in
+handoff/HEADERS-ALIAS-KERNEL-SPELLING-2-plants.txt; the results recorded there are plants-2's, 3/3 CAUGHT).
+Superseded: -gate and -plants (older head); -gate-2 (rc 0) and -plants-2 (3/3 CAUGHT) on code 2fd8f929e: green and
+the same code, rerun only so precheck can judge them (finding below).
 
 Precheck finding (leg 2; raised as ops flag #11893, not fixed here: tooling outside this story):
 `cargo xtask precheck --jobs <gate-2>,<plants-2>` on the role reports both jobs as "tested other content than this
@@ -44,7 +46,8 @@ head (spec/tools/header_checks/aliases-order-known.tsv (removed))". This is a fa
 newer than the job start. sync_role.sh (rsync --delete) removes the gate's gitignored __pycache__/ directories, which
 bumps every python directory's mtime (197 role dirs at the 19:37:25Z sync), so the file this branch deleted before the
 jobs ran (commit 4849574ab) is named after any later sync. By the verifier's git rule both tested trees (11b189f,
-aa92a11) differ from HEAD only under handoff/. Rerunning the jobs cannot clear it (the final handoff commit needs one
-more sync). `ops handback-check` (git rule) is the judge.
+aa92a11) differ from HEAD only under handoff/. `ops handback-check` runs the same role-side precheck, so it stays red.
+Precheck skips the rule when a job's tested tree equals the role's: so this handoff names gate-3/plants-3 before they
+start, and they run on the synced final head with no later commit.
 
 Next step: land after review; follow-up story for the reported classes (start with `alias_matrix.py --all --table`).
