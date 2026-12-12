@@ -80,9 +80,9 @@ fn pin_one(f: &Path) -> Result<Option<Region>, String> {
 
 /// Raises this process's soft RLIMIT_MEMLOCK to its hard limit (no privilege needed).
 fn raise_memlock() {
-    if let Ok(l) = CSys.prlimit(0, RLIMIT_MEMLOCK, None) {
-        if l.cur < l.max {
-            let _ = CSys.prlimit(0, RLIMIT_MEMLOCK, Some(&Rlimit { cur: l.max, max: l.max }));
-        }
+    if let Ok(l) = CSys.prlimit(0, RLIMIT_MEMLOCK, None)
+        && l.cur < l.max
+    {
+        let _ = CSys.prlimit(0, RLIMIT_MEMLOCK, Some(&Rlimit { cur: l.max, max: l.max }));
     }
 }
