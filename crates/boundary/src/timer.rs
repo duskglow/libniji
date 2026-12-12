@@ -660,6 +660,37 @@ pub(crate) fn trace_ring() -> (usize, [usize; TRACE_LEN]) {
     (TRACE_AT.load(Acquire), core::array::from_fn(|i| TRACE.get(i).map_or(0, |w| w.load(Acquire))))
 }
 
+/// The timers' retry schedule, the last [`TRACE_LEN`] steps (`selftest` only: a test checks
+/// the back-off as decided, not by timing it): the delay (ns) of each retry scheduled after a
+/// refused notification thread, and 0 where a failure episode ended ([`recovered`]).
+#[cfg(feature = "selftest")]
+static SCHEDULE: [AtomicUsize; TRACE_LEN] = [const { AtomicUsize::new(0) }; TRACE_LEN];
+/// Steps recorded in [`SCHEDULE`] so far.
+#[cfg(feature = "selftest")]
+static SCHEDULE_AT: AtomicUsize = AtomicUsize::new(0);
+
+/// Under the lock (which orders the writers): record a step of the retry schedule
+/// ([`SCHEDULE`]), entry before count, so a reader never sees a step not yet written.
+#[cfg(feature = "selftest")]
+fn schedule_step(delay: usize) {
+    let i = SCHEDULE_AT.load(Acquire);
+    if let Some(w) = SCHEDULE.get(i & (TRACE_LEN - 1)) {
+        w.store(delay, Release);
+    }
+    SCHEDULE_AT.store(i.wrapping_add(1), Release);
+}
+
+#[cfg(not(feature = "selftest"))]
+#[inline(always)]
+fn schedule_step(_: usize) {}
+
+/// (steps recorded so far, the [`SCHEDULE`] ring) (`selftest` only).
+#[cfg(feature = "selftest")]
+pub(crate) fn schedule_ring() -> (usize, [usize; TRACE_LEN]) {
+    let n = SCHEDULE_AT.load(Acquire);
+    (n, core::array::from_fn(|i| SCHEDULE.get(i).map_or(0, |w| w.load(Acquire))))
+}
+
 /// Under the lock, for a timer whose descriptor is disarmed (an event, or a due retry): read the
 /// expirations and start the notification thread for them and any still owed; when it cannot be
 /// started, schedule a retry ([`schedule_retry`]); with nothing to notify, arm the descriptor.
@@ -736,6 +767,7 @@ fn deliver(ep: Fd, serial: usize, r: &[AtomicUsize]) {
             set(r, MISSED, due);
             set(r, MISSED_GEN, generation);
             schedule_retry(r, delay);
+            schedule_step(delay);
         }
     }
 }
@@ -947,6 +979,9 @@ pub(crate) fn back_off(r: &[AtomicUsize], i: usize, who: Notifier) -> usize {
 pub(crate) fn recovered(r: &[AtomicUsize], i: usize, who: Notifier) {
     if word(r, i) != 0 {
         set(r, i, 0);
+        if matches!(who, Notifier::Timer) {
+            schedule_step(0);
+        }
         note_episode(who, Episode::Recovered);
     }
 }
@@ -1139,6 +1174,7 @@ pub(crate) fn abandoned(start: usize, arg: usize) {
         }
         let delay = back_off(r, BACKOFF, Notifier::Timer);
         schedule_retry(r, delay);
+        schedule_step(delay);
         let _ = CSys.write(Fd::new(wake), &1u64.to_ne_bytes());
     }
 }

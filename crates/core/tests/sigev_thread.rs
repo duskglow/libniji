@@ -382,6 +382,35 @@ fn episodes() -> (usize, usize) {
     niji_boundary::selftest::timer_thread_episodes()
 }
 
+/// The steps of the timers' retry schedule so far (`selftest::timer_retry_schedule`): a mark
+/// for [`schedule_since`].
+fn schedule_mark() -> usize {
+    niji_boundary::selftest::timer_retry_schedule().0
+}
+
+/// The retry schedule's steps since `mark`, in ms: each a scheduled retry's delay, 0 where an
+/// episode ended (the back-off reset).
+fn schedule_since(mark: usize) -> Vec<usize> {
+    let (n, kept) = niji_boundary::selftest::timer_retry_schedule();
+    assert!(n - mark <= kept.len(), "{} schedule steps since the mark, only the last {} kept", n - mark, kept.len());
+    kept[kept.len() - (n - mark)..].iter().map(|d| d / 1_000_000).collect()
+}
+
+/// The `i`th delay of a failure episode, in ms (D-23.3, owner rulings #269, #680): doubling
+/// from 10 ms up to the 1 s ceiling.
+fn back_off_ms(i: usize) -> usize {
+    10usize.checked_shl(u32::try_from(i).unwrap()).unwrap_or(usize::MAX).min(1000)
+}
+
+/// `steps` (since an episode began) are one failure episode's back-off from its first delay,
+/// then the reset when the notification started.
+fn assert_one_episode(steps: &[usize], what: &str) {
+    let (reset, delays) = steps.split_last().unwrap_or_else(|| panic!("{what}: no retry schedule"));
+    assert_eq!(*reset, 0, "{what}: the start ends the episode (back-off reset): {steps:?}");
+    let want: Vec<usize> = (0..delays.len()).map(back_off_ms).collect();
+    assert_eq!(delays, want, "{what}: the retries double from 10 ms to the 1 s ceiling");
+}
+
 #[test]
 fn timer_notification_retried() {
     // Clauses: s23_4_c_3_3, s23_4_c_3 (D-23.3, owner ruling #269).
@@ -393,23 +422,23 @@ fn timer_notification_retried() {
     let Some(err) = alone("timer_notification_retried", || {
         let ms = Duration::from_millis;
         since_epoch();
-        // 1. A one-shot whose thread is refused is notified once a thread can be made, the retries
-        //    being few (back-off) and at most 1 s apart (ceiling).
+        // 1. A one-shot whose thread is refused is retried on the back-off (the schedule the
+        //    helper chose, not timed) and notified once a thread can be made.
         let t = retry_timer();
         niji_boundary::selftest::forbid_threads();
-        let (e0, r0) = (episodes(), refused());
+        let (e0, r0, s0) = (episodes(), refused(), schedule_mark());
         assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
-        assert!(until(|| refused() > r0), "the expiry's thread was refused");
-        std::thread::sleep(ms(2600));
+        // The refusal and 8 retries, each refused: 9 delays, the last two at the ceiling.
+        assert!(until(|| schedule_since(s0).len() >= 9), "the refused notification is retried: {:?} {}", schedule_since(s0), timer_events());
+        let steps = schedule_since(s0);
+        assert_eq!(steps[..9], (0..9).map(back_off_ms).collect::<Vec<_>>(), "the retries double from 10 ms to the 1 s ceiling");
         let tries = refused() - r0;
-        // Retries due 10, 30, 70, 150, 310, 630, 1270, 2270 ms after the refusal: 9 attempts.
-        assert!((6..=11).contains(&tries), "attempts while refused for 2.6 s: {tries} (doubling from 10 ms, at most 1 s apart)");
+        assert!(tries >= 9, "each retry follows a refused attempt: {tries} refused, {steps:?} scheduled");
         assert_eq!(RETRY_CALLS.load(SeqCst), 0, "no thread, no call");
         assert_eq!(episodes(), (e0.0 + 1, e0.1), "one episode begun, noted once for {tries} refusals");
-        let allowed = spectest::elapsed::Span::start();
         niji_boundary::selftest::allow_threads();
-        assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "the one-shot is notified once a thread can be made");
-        allowed.end().assert_within("notified after threads were allowed: the retries are at most 1 s apart", ms(1500));
+        assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "the one-shot is never notified once a thread can be made: {}", timer_events());
+        assert_one_episode(&schedule_since(s0), "one-shot");
         assert_eq!(RETRY_OVERRUN.load(SeqCst), 0, "one expiration, no overrun");
         assert_eq!(episodes(), (e0.0 + 1, e0.1 + 1), "the episode's recovery noted once");
         std::thread::sleep(ms(100));
@@ -456,25 +485,25 @@ fn timer_notification_retried() {
         //    dropped retry's time (the back-off has grown to 1 s by then).
         let t = retry_timer();
         niji_boundary::selftest::forbid_threads();
-        let r3 = refused();
+        let (r3, s3) = (refused(), schedule_mark());
         assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
         assert!(until(|| refused() > r3), "the expiry's thread was refused");
-        // Retries at 10, 30, 70, 150, 310, 630, 1270 ms, then 2270 ms: the disarm comes midway,
-        // clear of an attempt in progress (one it overlaps is step 5), and the wait runs past
-        // the retry it dropped. (It came 30 ms after the 1270 ms retry once: a retry late under
-        // load was still being refused after the disarm returned, gate of 2026-10-22.)
-        std::thread::sleep(ms(1770));
+        // The attempt at 1270 ms has scheduled its retry (the 8th step), 1 s away: the disarm
+        // comes clear of an attempt in progress (one it overlaps is step 5), and the wait runs
+        // past the retry it dropped.
+        assert!(until(|| schedule_since(s3).len() >= 8), "the refused notification is retried: {:?}", schedule_since(s3));
         assert_eq!(tm::timer_settime(t, 0, Some(&its(0, 0)), None), 0);
-        let r4 = refused();
-        std::thread::sleep(ms(800));
+        let (r4, s4) = (refused(), schedule_mark());
+        std::thread::sleep(ms(1200));
         assert_eq!(refused(), r4, "no retry after the timer was disarmed");
         niji_boundary::selftest::allow_threads();
         std::thread::sleep(ms(100));
         assert_eq!(RETRY_CALLS.load(SeqCst), 0, "the dropped expiry is not notified");
-        let armed = spectest::elapsed::Span::start();
         assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
-        assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "a new arming is notified");
-        armed.end().assert_within("a new arming after a dropped retry notified late: at its expiry, not the old retry's time", ms(250));
+        assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "a new arming is never notified after a dropped retry: {}", timer_events());
+        // Notified at its expiry: no retry was scheduled since the disarm (at most the reset).
+        let steps = schedule_since(s4);
+        assert!(steps.iter().all(|&d| d == 0), "a retry scheduled after the disarm: {steps:?}");
         assert_eq!(RETRY_OVERRUN.load(SeqCst), 0, "the dropped expiry is not this setting's overrun");
         assert_eq!(tm::timer_delete(t), 0);
 
@@ -490,12 +519,15 @@ fn timer_notification_retried() {
         assert!(until(|| refused() >= r5 + 7), "the expiry's thread was refused and retried");
         niji_boundary::selftest::hold_refused_threads(true);
         assert!(until(|| refused() >= r5 + 8), "the retry at 1270 ms was refused");
-        let set_at = spectest::elapsed::Span::start();
+        // The held attempt has not yet chosen its next retry.
+        let s5 = schedule_mark();
         assert_eq!(tm::timer_settime(t, 0, Some(&its(20_000_000, 0)), None), 0);
         niji_boundary::selftest::allow_threads();
         niji_boundary::selftest::hold_refused_threads(false);
-        assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "the new setting is notified");
-        set_at.end().assert_within("a setting made during a refused attempt (due 20 ms after it) notified late: at its expiry, not at the next retry 1 s away", ms(500));
+        assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "the new setting is never notified: {}", timer_events());
+        // At its expiry, not at a retry: the held attempt scheduled none, and the start reset
+        // the back-off.
+        assert_eq!(schedule_since(s5), [0], "a setting made during a refused attempt is notified at its expiry, not at the next retry");
         assert_eq!(RETRY_OVERRUN.load(SeqCst), 0, "the old setting's expiry is not the new one's overrun");
         std::thread::sleep(ms(100));
         assert_eq!(RETRY_CALLS.load(SeqCst), 1, "the new setting is notified once");
@@ -519,33 +551,30 @@ fn timer_retry_back_off_ceiling_and_reset() {
     // in between) begins anew, its first retry 10 ms after the refusal, not 1 s. The failure
     // is injected (`forbid_threads`), in a process of its own.
     alone("timer_retry_back_off_ceiling_and_reset", || {
-        let ms = Duration::from_millis;
         since_epoch();
         let t = retry_timer();
         niji_boundary::selftest::forbid_threads();
-        let (e0, r0) = (episodes(), refused());
+        let (e0, r0, s0) = (episodes(), refused(), schedule_mark());
         // Period 5 s: the second expiry comes after the first notification (about 3.3 s in).
         assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 5_000_000_000)), None), 0);
         assert!(until(|| refused() > r0), "the first expiry's thread was refused");
-        // Retries 10, 30, 70, 150, 310, 630, 1270, 2270, 3270 ms after the refusal: the delays
-        // reach the 1 s ceiling after 1270 ms; without it the retry after 2550 ms would come at
-        // 5110 ms, 2.5 s after threads are allowed.
-        std::thread::sleep(ms(2600));
-        let allowed = spectest::elapsed::Span::start();
+        // The refusal held past the ceiling: the 8th and 9th delays are 1 s (without the
+        // ceiling, 1.28 s and 2.56 s).
+        assert!(until(|| schedule_since(s0).len() >= 9), "the refused notification is retried: {:?}", schedule_since(s0));
         niji_boundary::selftest::allow_threads();
-        assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "notified once a thread can be made");
-        allowed.end().assert_within("notified after threads were allowed, the refusal held past the ceiling: retries at most 1 s apart (back-off ceiling)", ms(1500));
+        assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "never notified once a thread can be made: {}", timer_events());
+        let steps = schedule_since(s0);
+        assert!(steps.len() >= 10, "nine retries and the reset: {steps:?}");
+        assert_one_episode(&steps, "first episode, held past the ceiling");
         assert_eq!(episodes(), (e0.0 + 1, e0.1 + 1), "the first episode begun and recovered once each");
 
         // A second episode on the same timer: its next expiry is refused.
         niji_boundary::selftest::forbid_threads();
-        let r1 = refused();
+        let (r1, s1) = (refused(), schedule_mark());
         assert!(until(|| refused() > r1), "the second expiry's thread was refused");
-        let refused_at = spectest::elapsed::Span::start();
-        assert!(until(|| refused() > r1 + 1), "the second episode is retried");
-        let first = refused_at.end();
+        assert!(until(|| schedule_since(s1).len() >= 2), "the second episode is retried: {:?}", schedule_since(s1));
         assert_eq!(episodes(), (e0.0 + 2, e0.1 + 1), "a second episode begun: the first one's recovery reset the back-off");
-        first.assert_within("the second episode's first retry came late after its refusal: it starts again from 10 ms, not from the first episode's 1 s", ms(500));
+        assert_eq!(schedule_since(s1)[..2], [10, 20], "the second episode starts again from 10 ms, not from the first episode's 1 s");
         niji_boundary::selftest::allow_threads();
         assert!(until(|| RETRY_CALLS.load(SeqCst) == 2), "the second expiry is notified");
         assert_eq!(episodes(), (e0.0 + 2, e0.1 + 2), "the second episode recovered once");
@@ -624,7 +653,7 @@ fn timer_abandoned_notification_retried() {
             assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, interval)), None), 0);
             assert!(until(|| niji_boundary::selftest::notifications_queued_for_stacks() == 1), "{what}: the expiry's notification waits for the stack");
             // 2. The stack is freed while no thread can be made: the notification is abandoned.
-            let (e0, a0) = (episodes(), niji_boundary::selftest::timer_notifications_abandoned());
+            let (e0, a0, s0) = (episodes(), niji_boundary::selftest::timer_notifications_abandoned(), schedule_mark());
             niji_boundary::selftest::forbid_threads();
             BLOCK.store(0, SeqCst);
             assert!(until(|| niji_boundary::selftest::timer_notifications_abandoned() > a0), "{what}: the waiting notification could not be started");
@@ -634,11 +663,11 @@ fn timer_abandoned_notification_retried() {
             assert!(refused() > r0, "{what}: the abandoned notification is retried while threads are refused");
             assert_eq!(episodes(), (e0.0 + 1, e0.1), "{what}: one failure episode begun");
             assert_eq!(wake_count(), 0, "{what}: the helper drained the eventfd that woke it for the retry (a level-triggered event left set would make it spin)");
-            // 3. Threads can be made again: the next retry (at most 1 s away) notifies.
-            let allowed = spectest::elapsed::Span::start();
+            // 3. Threads can be made again: the next retry (on the back-off, at most 1 s away)
+            //    notifies.
             niji_boundary::selftest::allow_threads();
-            assert!(until(|| RETRY_CALLS.load(SeqCst) >= 1), "{what}: notified once a thread can be made");
-            allowed.end().assert_within(&format!("{what}: notified after threads were allowed: the retries are at most 1 s apart"), ms(1500));
+            assert!(until(|| RETRY_CALLS.load(SeqCst) >= 1), "{what}: never notified once a thread can be made: {}", timer_events());
+            assert_one_episode(&schedule_since(s0), what);
             assert_eq!(episodes(), (e0.0 + 1, e0.1 + 1), "{what}: the episode's recovery noted once");
             let overrun = RETRY_FIRST_OVERRUN.load(SeqCst);
             if interval == 0 {
