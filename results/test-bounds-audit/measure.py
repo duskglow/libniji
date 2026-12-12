@@ -94,7 +94,7 @@ def run(path, mode, env, perfdata=None):
         r = subprocess.run(argv, executable=path, cwd='/', env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     t = r.stderr.decode(errors='replace')
     for l in t.splitlines():
-        if l.startswith('minflt '):
+        if l.startswith('minflt ') or l.startswith('faults '):
             return int(l.split()[1])
     return -1
 

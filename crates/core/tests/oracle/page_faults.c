@@ -2,7 +2,7 @@
  * (setlocale(LC_ALL, "") + malloc + printf, the shape of most command-line tools) or "tool" (the
  * shape of a coreutils program such as printf: HOTTEXT-FAULT-TEST) or "fork" (a fork child's faults,
  * see main; "forkmt" and "forkmt-parent": the same with a second thread alive). Prints the
- * process's own minor-fault count at the end (getrusage RUSAGE_SELF ru_minflt) on stderr. */
+ * process's own fault count at the end (fault_count.h: minor and major faults) on stderr. */
 #include <fcntl.h>
 #include <inttypes.h>
 #include <libintl.h>
@@ -14,6 +14,8 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+
+#include "fault_count.h"
 #include <time.h>
 #include <unistd.h>
 
@@ -43,11 +45,6 @@ static void *park(void *argp) {
                      : "D"(a->fd), "S"(&c), "d"(1L)
                      : "rcx", "r11", "memory");
     return (void *)ret;
-}
-
-static long minflt(void) {
-    struct rusage ru;
-    return getrusage(RUSAGE_SELF, &ru) == 0 ? ru.ru_minflt : -1000000;
 }
 
 static void put32(unsigned char *p, uint32_t v) {
@@ -168,9 +165,9 @@ int main(int argc, char **argv, char **envp) {
             int st;
             if (p < 0 || wait4(p, &st, 0, &ru) != p || !WIFEXITED(st) || WEXITSTATUS(st) != 0)
                 return 4;
-            child = ru.ru_minflt;
+            child = fault_count_of(&ru);
         }
-        fprintf(stderr, "minflt %ld\n", child);
+        fault_count_report(child);
         return 0;
     }
     if (argc > 1 && (strcmp(argv[1], "forkmt") == 0 || strcmp(argv[1], "forkmt-parent") == 0)) {
@@ -194,7 +191,7 @@ int main(int argc, char **argv, char **envp) {
             ;
         long child = -1, parent = -1;
         for (int i = 0; i < 2; i++) {
-            long f0 = minflt();
+            long f0 = fault_count();
             pid_t p = fork();
             if (p == 0)
                 _exit(0);
@@ -202,13 +199,13 @@ int main(int argc, char **argv, char **envp) {
             int st;
             if (p < 0 || wait4(p, &st, 0, &ru) != p || !WIFEXITED(st) || WEXITSTATUS(st) != 0)
                 return 4;
-            parent = minflt() - f0;
-            child = ru.ru_minflt;
+            parent = fault_count() - f0;
+            child = fault_count_of(&ru);
         }
         close(fds[1]);
         if (pthread_join(t, NULL) != 0)
             return 4;
-        fprintf(stderr, "minflt %ld\n", argv[1][6] == '-' ? parent : child);
+        fault_count_report(argv[1][6] == '-' ? parent : child);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "rebind") == 0) {
@@ -227,15 +224,15 @@ int main(int argc, char **argv, char **envp) {
         long n = write_mo(mo) == 0;
         n += bindtextdomain("pfrebind", dir) != NULL && strcmp(dgettext("pfrebind", "hello"), "hallo") == 0;
         n += strcmp(dgettext("pfrebind-absent", "no catalog"), "no catalog") == 0;
-        long f0 = minflt();
+        long f0 = fault_count();
         n += bindtextdomain("pfrebind", dir) != NULL && strcmp(dgettext("pfrebind", "hello"), "hallo") == 0;
-        long f1 = minflt();
+        long f1 = fault_count();
         unlink(mo);
         rmdir(sub);
         snprintf(sub, sizeof sub, "%s/en_US", dir);
         rmdir(sub);
         rmdir(dir);
-        fprintf(stderr, "minflt %ld\n", n == 4 ? f1 - f0 : -1);
+        fault_count_report(n == 4 ? f1 - f0 : -1);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "mktime") == 0) {
@@ -248,10 +245,10 @@ int main(int argc, char **argv, char **envp) {
         long n = localtime_r(&when, &r) != NULL;
         t = r;
         t.tm_isdst = -1;
-        long f0 = minflt();
+        long f0 = fault_count();
         n += mktime(&t) == when;
-        long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 2 ? f1 - f0 : -1);
+        long f1 = fault_count();
+        fault_count_report(n == 2 ? f1 - f0 : -1);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "localtime") == 0) {
@@ -263,8 +260,8 @@ int main(int argc, char **argv, char **envp) {
         time_t when = 1759579200;
         struct tm r;
         long n = localtime_r(&when, &r) != NULL;
-        long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 1 && r.tm_isdst == 1 ? f1 : -1);
+        long f1 = fault_count();
+        fault_count_report(n == 1 && r.tm_isdst == 1 ? f1 : -1);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "localtime_mktime") == 0) {
@@ -280,8 +277,8 @@ int main(int argc, char **argv, char **envp) {
         t = r;
         t.tm_isdst = -1;
         n += mktime(&t) == when;
-        long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 2 && r.tm_isdst == 1 ? f1 : -1);
+        long f1 = fault_count();
+        fault_count_report(n == 2 && r.tm_isdst == 1 ? f1 : -1);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "float") == 0) {
@@ -289,10 +286,10 @@ int main(int argc, char **argv, char **envp) {
          * (cbench_opt's first_snprintf shape); the common %.2f must not probe a large stack frame. */
         char b[64];
         volatile double v = 3.25;
-        long f0 = minflt();
+        long f0 = fault_count();
         long n = snprintf(b, sizeof b, "%s=%d (%.2f)", "key", 42, v) == 13;
-        long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 1 ? f1 - f0 : -1);
+        long f1 = fault_count();
+        fault_count_report(n == 1 ? f1 - f0 : -1);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "strings") == 0) {
@@ -309,11 +306,11 @@ int main(int argc, char **argv, char **envp) {
         void *(*mchr)(const void *, int, size_t) = mchr_fn;
         int (*mcmp)(const void *, const void *, size_t) = mcmp_fn;
         char *(*scpy)(char *, const char *) = scpy_fn;
-        long f0 = minflt();
+        long f0 = fault_count();
         long n = (long)len(s) + ncmp(s, "a line", 6) + (mchr(s, ':', 20) != NULL) + mcmp(s, "a l", 3);
         n += scpy(b, s) == b;
-        long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 26 ? f1 - f0 : -1);
+        long f1 = fault_count();
+        fault_count_report(n == 26 ? f1 - f0 : -1);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "locale") == 0) {
@@ -344,6 +341,6 @@ int main(int argc, char **argv, char **envp) {
     struct rusage ru;
     if (getrusage(RUSAGE_SELF, &ru) != 0)
         return 2;
-    fprintf(stderr, "minflt %ld\n", ru.ru_minflt);
+    fault_count_report(fault_count_of(&ru));
     return 0;
 }

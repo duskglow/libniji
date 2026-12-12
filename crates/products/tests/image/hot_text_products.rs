@@ -1,5 +1,5 @@
 //! Page faults of short static programs (PAGEFAULTS-2): `tests/oracle/page_faults.c` linked
-//! statically against the products reports its own minor-fault count (getrusage ru_minflt). The
+//! statically against the products reports its own fault count (`fault_count.h`). The
 //! library's startup, stdio, printf and setlocale functions are grouped into `.text.hot.*`
 //! (the build's traced `hot-text.list`, xtask/src/hottext.rs); scattered, the setlocale + printf
 //! program touched ~34 separate 64 KiB text windows, one fault each. The bounds below hold the
@@ -9,6 +9,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
 #[path = "../../../core/tests/support/contain.rs"]
 mod contain;
+#[path = "../../../core/tests/support/fault_count.rs"]
+mod fault_count;
 #[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
@@ -304,7 +306,7 @@ fn stage(exe: &Path, run: &Path) {
     assert!(st.success(), "cp {} {} failed: {st:?}", exe.display(), run.display());
 }
 
-/// The lowest minor-fault count the program reports over [`RUNS`] runs of `mode`, after one
+/// The lowest fault count the program reports over [`RUNS`] runs of `mode`, after one
 /// discarded warm-up run. The counter includes what the child does between fork/spawn and exec;
 /// the first spawn of a process touches spawn code its parent has not used yet (+1 once in every
 /// 200-run series without randomisation), so it is not counted.
@@ -340,6 +342,58 @@ fn call_dir() -> PathBuf {
     let n = CALL.fetch_add(1, Ordering::Relaxed);
     assert!(n < 10_000, "call_dir: {n} calls in one process; widen the number (and keep CALL_DIR_LEN)");
     PathBuf::from(format!("/tmp/n{:010}-{n:04}", std::process::id()))
+}
+
+/// FAULT-COUNT-NOISE: no spec clause (the harness's `fault_count`). A run that read a file page back from disk is
+/// refused, not counted, and a pinned file keeps its pages through an eviction that drops an unpinned file's pages
+/// (posix_fadvise DONTNEED, which drops the clean cached pages of a file nobody maps or locks).
+#[test]
+fn harness_fault_counts_refuse_a_major_fault_and_pinned_files_stay_cached() {
+    assert_eq!(fault_count::parse("faults 53 major 0\n"), Ok(53));
+    for bad in ["faults 52 major 1", "faults -1 major 0", "faults 53 major -1", "minflt 53", ""] {
+        assert!(fault_count::parse(bad).is_err(), "{bad:?} was counted");
+    }
+    // The build tree, not /tmp: the page cache of a RAM file system cannot be dropped this way.
+    let dir = root().join(format!("target/niji-pin-{:010}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pages = 64;
+    let after_eviction = |f: &Path| -> usize {
+        let file = std::fs::File::open(f).unwrap();
+        let fd = niji_kernel::Fd::new(std::os::fd::AsRawFd::as_raw_fd(&file));
+        CSys.fadvise(fd, 0, 0, niji_kernel::uapi::POSIX_FADV_DONTNEED).expect("posix_fadvise");
+        let r = CSys.mmap(0, pages * 4096, niji_kernel::uapi::PROT_READ, niji_kernel::uapi::MAP_SHARED, Some(fd), 0).expect("mmap");
+        let mut v = vec![0u8; pages];
+        CSys.mincore(&r, &mut v).expect("mincore");
+        CSys.munmap(r).expect("munmap");
+        v.iter().filter(|b| **b & 1 != 0).count()
+    };
+    let (free, pinned) = (dir.join("free"), dir.join("pinned"));
+    for f in [&free, &pinned] {
+        std::fs::write(f, vec![7u8; pages * 4096]).unwrap();
+        std::fs::File::open(f).unwrap().sync_all().unwrap();
+    }
+    let dropped = after_eviction(&free);
+    if dropped == pages {
+        let _ = std::fs::remove_dir_all(&dir);
+        skip_note::skipped("hot_text_products: posix_fadvise DONTNEED drops no page of the build tree's file system, so pinning is not shown");
+        return;
+    }
+    let held = {
+        let _pin = fault_count::pin(&[pinned.as_path()], &[]);
+        after_eviction(&pinned)
+    };
+    // A probe run from a file the page cache dropped reports its major faults, and its count is refused.
+    let probe = dir.join("page_faults");
+    build(&probe);
+    std::fs::File::open(&probe).unwrap().sync_all().unwrap();
+    after_eviction(&probe);
+    let o = Command::new(&probe).arg("true").env_clear().current_dir("/").stdin(Stdio::null()).output().expect("the probe");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(held, pages, "a pinned file lost pages to an eviction that left {dropped} of {pages} pages of an unpinned one");
+    let err = String::from_utf8_lossy(&o.stderr);
+    let why = fault_count::parse(&err).expect_err("a run from an evicted file was counted");
+    assert!(why.contains("major faults"), "the probe's report does not name its major faults: {err:?} ({why})");
 }
 
 #[test]
@@ -378,7 +432,7 @@ fn harness_failed_run_reports_its_stderr() {
     let o = Command::new("sh").args(["-c", "echo 'page_faults: not found' >&2; exit 127"]).stdin(Stdio::null()).output().expect("sh");
     let why = run_failure("probe", &o).expect("a failed run must read as a failure");
     assert!(why.contains("127") && why.contains("page_faults: not found"), "the failure does not carry the status and stderr: {why}");
-    let ok = Command::new("sh").args(["-c", "echo minflt 1 >&2"]).stdin(Stdio::null()).output().expect("sh");
+    let ok = Command::new("sh").args(["-c", "echo faults 1 major 0 >&2"]).stdin(Stdio::null()).output().expect("sh");
     assert_eq!(run_failure("probe", &ok), None);
     // STARTUP-RELAY-EXEC: the relay's `errno <n>` is named.
     let o = Command::new("sh").args(["-c", "echo 'page_faults relay: execve /x/page_faults failed: errno 2' >&2; exit 127"]).stdin(Stdio::null()).output().expect("sh");
@@ -485,6 +539,11 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
         std::fs::write(l.join("locale-archive"), a).unwrap();
         l
     });
+    // The program's files (the staged copy, the locale archive, a dynamic program's objects) stay in the page
+    // cache while it runs ([`fault_count`]).
+    let archive = locale.as_ref().map(|l| l.join("locale-archive"));
+    let libs: Vec<&Path> = env.iter().filter(|(k, _)| *k == "LD_LIBRARY_PATH").flat_map(|(_, v)| v.split(':')).map(Path::new).collect();
+    let _pinned = fault_count::pin(&[run.as_path()].into_iter().chain(archive.as_deref()).collect::<Vec<_>>(), &libs);
     no_randomisation();
     let mut seen = Vec::with_capacity(RUNS + 1);
     for _ in 0..=RUNS {
@@ -517,11 +576,11 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
             panic!("{why}");
         }
         let err = String::from_utf8_lossy(&o.stderr);
-        let n: u64 = err.trim().strip_prefix("minflt ").and_then(|v| v.parse().ok()).unwrap_or_else(|| panic!("unexpected output {err:?}"));
+        let n = fault_count::parse(&err).unwrap_or_else(|why| panic!("{} {mode}: {why}", exe.display()));
         seen.push(n);
     }
     let _ = std::fs::remove_dir_all(&dir);
-    eprintln!("minor faults {mode}: warm-up {}, runs {:?}", seen[0], &seen[1..]);
+    eprintln!("faults {mode}: warm-up {}, runs {:?}", seen[0], &seen[1..]);
     seen[1..].iter().copied().min().unwrap()
 }
 
@@ -724,7 +783,7 @@ fn init_dynamic_startup_fault_count_does_not_depend_on_the_file_system() {
 
 /// Stage ld.so and libc.so.6 of the products in the new directory `lib` (removed afterwards), link
 /// `oracle/page_faults.c` as a position-independent program whose interpreter and LD_LIBRARY_PATH are
-/// that directory, and return its whole-process minor faults in each of `modes` ([`faults_env`]).
+/// that directory, and return its whole-process faults in each of `modes` ([`faults_env`]).
 fn dyn_startup_faults(lib: &Path, modes: &[&str]) -> Vec<u64> {
     let r = root();
     let p = r.join("target/niji");

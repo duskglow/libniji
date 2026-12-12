@@ -887,7 +887,7 @@ fn image_model_and_layout_test_list_follow_the_tree() {
     for t in ["tls", "ldso_run", "ldso_link", "init_order", "map", "search_cache"] {
         assert_eq!(r.test_uses_products(Some("niji-ld"), t), Some(true), "niji-ld::{t} runs the built ld.so");
     }
-    for t in r.targets.iter().filter(|t| t.products && t.text[..t.own].contains("minflt") && t.text[..t.own].contains("-static")) {
+    for t in r.targets.iter().filter(|t| t.products && t.text[..t.own].contains("fault_count") && t.text[..t.own].contains("-static")) {
         assert!(LAYOUT_TESTS.contains(&(t.krate.as_str(), t.name.as_str())), "{}::{} counts a static program's faults: add it to LAYOUT_TESTS", t.krate, t.name);
     }
     let deps = link_deps("[dependencies]\na = { path = \"../a\", default-features = false, features = [\"x\", \"y\"] }\nb = { workspace = true }\n[dev-dependencies]\nc = \"1\"\n[target.'cfg(unix)'.dependencies]\nd = \"1\"\n");

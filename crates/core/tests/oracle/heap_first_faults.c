@@ -1,26 +1,21 @@
-/* The heap's first allocation (HEAP-FIRST-USE, D-3.19): the minor faults of a process's first
+/* The heap's first allocation (HEAP-FIRST-USE, D-3.19): the faults of a process's first
  * malloc(16) (the thread cache, the registries, the first segment's metadata, the block's slab
- * page). Prints "minflt <delta>" on stderr. */
+ * page). Prints the delta as fault_count.h reports it. */
 #include <stdio.h>
 #include <stdlib.h>
-#include <sys/resource.h>
 
-static long minflt(void) {
-    struct rusage u;
-    if (getrusage(RUSAGE_SELF, &u) != 0)
-        return -1;
-    return u.ru_minflt;
-}
+#include "fault_count.h"
+
 
 int main(void) {
-    long before = minflt();
-    if (minflt() < 0)
+    long before = fault_count();
+    if (fault_count() < 0)
         return 1;
     void *volatile p = malloc(16);
-    long after = minflt();
+    long after = fault_count();
     if (p == NULL || before < 0 || after < 0)
         return 1;
     free(p);
-    fprintf(stderr, "minflt %ld\n", after - before);
+    fault_count_report(after - before);
     return 0;
 }
