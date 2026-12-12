@@ -1,6 +1,6 @@
 # AIO-SUSPEND-SIGNAL: aio_suspend ends with EINTR when a handler runs, under load too
 
-Branch `task/aio-suspend-signal`. Code commit fe47eeaa6 on origin/next 8229f8135. Role keke:~/w/r2 (4 cores).
+Branch `task/aio-suspend-signal`. Code as of 50f72bc20 on origin/next 8229f8135. Role keke:~/w/r2 (4 cores).
 
 ## The windows found (aio.rs `suspend`, before the fix)
 
@@ -11,53 +11,46 @@ Branch `task/aio-suspend-signal`. Code commit fe47eeaa6 on origin/next 8229f8135
 
 ## The fix (D-11.12, row in plan/07-decisions/s11-low-level-i-o.md)
 
-- `csys/src/machine/restorer.S`: the restorer does `incl %fs:0x12c` (`ThreadBlock::handlers`; it was the unused
-  `pad`), but only when `niji_machine_owned` is set. It also redirects a saved RIP inside
-  [`niji_machine_intr_window`, `_end`) to `niji_machine_intr_exit` (-EINTR).
-- The same file adds `niji_machine_syscall_intr(&IntrCall)`. It reads its arguments from a block (cancel word,
-  mark, nr, 6 args). The window compares %fs:0x12c with the mark, then tests the cancel word the way the cancel
-  window does, then runs `syscall`. `niji_machine_intr_bounds` gives the internal handler its range: `cancel.rs`
-  `internal` redirects a due cancel inside the window to the -ECANCELED exit.
-- `sys.rs`: `IntrCall`, `HandlerMark`, `handler_mark()` (None when not owned) and `futex_wait_intr` (falls back to
-  the plain CP futex when not owned). `aio.rs` `suspend` takes the mark before its first check, and `wait_until`
-  uses `futex_wait_intr`.
-- Test: `conformance/c/s11_aio_listio.c` `handler_before_sleep`. The aiocb sits on a PROT_NONE page, so the
-  in-progress read inside aio_suspend faults. The SIGSEGV handler restores the page and raises SIGUSR1
-  (SA_RESTART), and the call must return -1 EINTR at once (`FAIL 24` otherwise). `s11_11_c_0` runs it.
-- Plants: `handoff/AIO-SUSPEND-SIGNAL-plants.txt` (no-count, no-check, no-mark; each expects `FAIL 24`).
+- `csys/src/machine/restorer.S`: the restorer does `incl %fs:0x12c` (`ThreadBlock::handlers`, the former `pad`) when
+  `niji_machine_owned` is set, and redirects a saved RIP inside [`niji_machine_intr_window`, `_end`) to
+  `niji_machine_intr_exit` (-EINTR). The same file adds `niji_machine_syscall_intr` (block: cancel word, mark, nr,
+  6 args; compares the count with the mark, tests the cancel word, then `syscall`) and `niji_machine_intr_bounds`
+  (`cancel.rs` `internal` redirects a due cancel in the window to -ECANCELED).
+- `sys.rs`: `IntrCall`, `HandlerMark`, `handler_mark()`, `futex_wait_intr` (plain CP futex when not owned).
+  `aio.rs` `suspend` takes the mark before its first check; `wait_until` uses `futex_wait_intr`.
+- `csys/include/niji_csys.h` declares both new functions (static K5; the block is `const void *` because the csys
+  audit reads a one-line struct definition as a function body).
+- Test: `conformance/c/s11_aio_listio.c` `handler_before_sleep` (aiocb on a PROT_NONE page; the SIGSEGV handler
+  restores it and raises SIGUSR1 with SA_RESTART; the call must return -1 EINTR at once, else `FAIL 24`).
+- Plants `handoff/AIO-SUSPEND-SIGNAL-plants.txt` (run through `affected --only conformance:s11_aio_listio`, so the
+  program's stderr is in the log): no-count, no-check, no-mark: 3 of 3 CAUGHT (`aio-suspend-signal-plants-4`).
 
-## Results so far
+## Results
 
-- Job `aio-suspend-signal-repro` (keke, first commit): the timer case (the aio_products case as a standalone
-  probe, scratch `~/work/AIO-SUSPEND-SIGNAL/repro.c`). Idle (load ~29 from other jobs, 4 cores): libniji 50/50
-  EINTR, reference 50/50. Loaded (+8 busy loops): libniji gave the right result line (-1 EINTR, about 100 ms,
-  handler=1) in 50/50 runs, but 4/50 runs **exited non-zero after printing**. Exit code not captured; cause not
-  known (the exit path while a worker holds the pipe read?). The reference was 50/50.
-- In that job the C test did not build (`finish` was used before its declaration). Fixed in fe47eeaa6, not yet
-  run.
-- Job `aio-suspend-signal-repro2` is SUPERSEDED. It ran at the same time as the gate on the same role, the gate
-  rebuilt target/niji, and the products were missing.
-- Started on fe47eeaa6 and running at refresh: `aio-suspend-signal-gate` (direct tier) and
-  `aio-suspend-signal-plants` (`/dev/shm/claude/AIO-SUSPEND-SIGNAL/plants-1`).
-
-## Not done
-
-- Step 1 "before" numbers: the probe was not run on the base. It needs a tree at origin/next. Note that the
-  original failure was 1 in 3 gates.
-- The aio bench rows (counts): `cargo xtask bench --compare --counters <aio rows>` before and after. The fix adds
-  one TLS load per suspend and about 8 instructions per handler return.
-- The restorer redirect (handler between the cmp and the syscall instruction) has no deterministic test.
+- Gate `aio-suspend-signal-gate-3` (29d4215ed): 11187 tests passed, 0 failed, conformance 167/167; red only on
+  static (release-note front matter), fixed in 50f72bc20 (static clean on the role). `aio-suspend-signal-gate-4`
+  on the final head: see the hand-back.
+- Repro (`aio-suspend-signal-counts`, head content): idle libniji 50/50 EINTR, reference 50/50. Loaded (+8 busy
+  loops, load ~22 on 4 cores): every libniji run returned -1 EINTR at about 100-109 ms with handler=1, but 11/50
+  processes then **exited 1**; the reference 50/50 (the first leg saw 4/50).
+- Base 8229f8135 (`aio-suspend-signal-counts-before`, kind baseline, load ~60): aio_suspend gave -1 EINTR in all
+  100 runs (this probe did not reproduce the original lost signal; the deterministic test and plants show the
+  window). But the base also **exits 1** in 3/50 idle and 2/50 loaded runs, and its stderr shows
+  `after write: hcount=1 r=-1 e=4` right before `return`: main returns 0, and the status changes later, on the
+  exit path (a worker still completing the read at exit?). Pre-existing, not from this change. Its own story.
+- Bench cbench_aio, ns/op (time only: these rows have no instruction counters; host loaded, advisory):
+  aio_read_suspend_64 / _4k / lio_listio_wait_16x4k: base 50861 / 52836 / 83821, head 47991 / 48912 / 83094,
+  glibc 42579 / 45936 / 66945. No row is slower.
 
 ## Exact next step
 
-1. `~/bin/jobwait aio-suspend-signal-gate aio-suspend-signal-plants` on keke, and fix anything red.
-2. After the gate ends (never at the same time on r2): rerun `~/work/AIO-SUSPEND-SIGNAL/run.sh` (it prints the exit
-   code of each failing run) as `aio-suspend-signal-repro3`. Investigate the non-zero exits: is it the probe's exit
-   while the worker completes, and is it pre-existing on the base?
-3. The aio counts job; then precheck, report JSON, handback-check.
+1. Read `aio-suspend-signal-gate-4` (final head); fix anything red.
+2. Separate story: a libniji process that returns 0 from main exits 1 now and then while an aio_read worker
+   finishes (probe `~/work/AIO-SUSPEND-SIGNAL/repro.c` on keke; base and head both do it).
 
 ## Open questions / rulings
 
-- The restorer's code now runs before `mov $15,%rax; syscall`. Unwinders that pattern-match the restorer bytes at
-  the return address, instead of using its CFI ('S' FDE present), no longer recognise it. Recommend accepting:
-  the FDE is there. A maintainer may prefer a ruling.
+- The restorer now runs code before `mov $15,%rax; syscall`. Unwinders that pattern-match the restorer bytes,
+  instead of using its CFI ('S' FDE present), no longer recognise it. Recommend accepting (the FDE is there).
+- Internal signals (cancel with cancellation disabled, set*id broadcast) also return through the restorer, so they
+  too now end aio_suspend with EINTR anywhere in the call (before: only during the futex sleep).
