@@ -2,3 +2,4 @@
 crates/boundary/src/ld/entry.rs	open_whole	2	line 395: the file `ld.so FILE` names itself (not a system path, permanent); line 538: the preload file (TF-3 LOADER-FILES-TRUST)
 crates/boundary/src/ld/image.rs	open_whole	1	read_cache: the loader cache (TF-3 LOADER-FILES-TRUST)
 crates/boundary/src/locale.rs	impl Mapper for	1	the locale loader's mapper of the archive and category files (TF-5 LOCALE-FILES-TRUST)
+crates/boundary/src/ld/trace.rs	open_whole	1	--list PROGRAM: the file the user names (not a constant system path, permanent)

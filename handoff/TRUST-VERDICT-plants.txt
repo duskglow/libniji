@@ -1,0 +1,23 @@
+# TRUST-VERDICT plants: one per clause of the verdict and of the trust-open check
+type | crates/ld/src/trust.rs | lit:facts.mode & S_IFMT != S_IFREG ==> facts.mode & S_IFMT == S_IFDIR | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+owner-root | crates/ld/src/trust.rs | lit:uid == 0 || (!who.secure ==> uid == 1 || (!who.secure | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+owner-real-user-secure | crates/ld/src/trust.rs | lit:(!who.secure && uid == who.real_uid) ==> (uid == who.real_uid) | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+owner-loader | crates/ld/src/trust.rs | lit:|| (who.loader_owner)() == Some(uid) ==> || false | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+owner-lazy | crates/ld/src/trust.rs | lit:uid == 0 || (!who.secure && uid == who.real_uid) || (who.loader_owner)() == Some(uid) ==> (who.loader_owner)() == Some(uid) || uid == 0 || (!who.secure && uid == who.real_uid) | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+mode-group | crates/ld/src/trust.rs | lit:facts.mode & GROUP_OTHER_WRITE != 0 ==> facts.mode & 0o002 != 0 | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+mode-other | crates/ld/src/trust.rs | lit:facts.mode & GROUP_OTHER_WRITE != 0 ==> facts.mode & 0o020 != 0 | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+size-preload-max | crates/ld/src/trust.rs | perl:s/(Kind::Preload => \(0, 1 << )20/${1}21/ | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+size-execlist-min | crates/ld/src/trust.rs | lit:Kind::ExecList => (0, ==> Kind::ExecList => (1, | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+size-zone-max | crates/ld/src/trust.rs | lit:Kind::Zone => (1, 1 << 20) ==> Kind::Zone => (1, 1 << 21) | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+size-cache-min | crates/ld/src/trust.rs | lit:Kind::Cache => (1, ==> Kind::Cache => (0, | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+size-cache-max | crates/ld/src/trust.rs | lit:Kind::Cache => (1, 1 << 26) ==> Kind::Cache => (1, 1 << 27) | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+size-archive-max | crates/ld/src/trust.rs | lit:Kind::LocaleArchive => (1, 1 << 30) ==> Kind::LocaleArchive => (1, 1 << 31) | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+size-locale-max | crates/ld/src/trust.rs | lit:Kind::LocaleFile => (1, 1 << 28) ==> Kind::LocaleFile => (1, 1 << 29) | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+size-least-inclusive | crates/ld/src/trust.rs | lit:Ok(n) if n < least ==> Ok(n) if n <= least | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+size-most-inclusive | crates/ld/src/trust.rs | lit:Ok(n) if n > most ==> Ok(n) if n >= most | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+size-negative | crates/ld/src/trust.rs | lit:Err(_) => Verdict::Ignored(Reason::TooSmall) ==> Err(_) => Verdict::Use | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+order-mode-before-owner | crates/ld/src/trust.rs | lit:if !owner_ok(facts.uid, who) { ==> if facts.mode & GROUP_OTHER_WRITE != 0 { return Verdict::Ignored(Reason::Writable); } if !owner_ok(facts.uid, who) { | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+dir-owner | crates/ld/src/trust.rs | lit:mode & S_IFMT == S_IFDIR && uid == 0 && ==> mode & S_IFMT == S_IFDIR && | cargo test -p niji-ld --lib trust:: | msg:(clause|loader_owner_is_lazy|directories).*FAILED|panicked
+open-row-count | xtask/src/trust_open.rs | lit:Some(&a) if n > a ==> Some(&a) if n > a + 1 | cargo test -p xtask trust_open | msg:FAILED|panicked
+open-stale-row | xtask/src/trust_open.rs | lit:if n < a { ==> if n < 0 { | cargo test -p xtask trust_open | msg:FAILED|panicked
+open-row-data | xtask/src/trust_open.tsv | perl:s/\t1\t--list PROGRAM/\t2\t--list PROGRAM/ | cargo xtask static | msg:trust-open FAILED
