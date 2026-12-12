@@ -1,0 +1,19 @@
+{
+  "task": "NEXT-KEEPER-SHIFT-12121257",
+  "result": "COMPLETE: 1 post handled: #77 kept open (fix AIO-SUSPEND-SIGNAL-4 running); #92/#93 confirmed closed by the coordinator; overlap check on 0bc036954 found dlopen-noload-error's base conflicting with next in dlopen.rs (finding #94, relay request #95)",
+  "branch": "task/next-keeper-shift-12121257",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "Relay #94 to the running DLOPEN-NOLOAD-ERROR-2 (team #95): its base conflicts with next in dlopen.rs, and one hunk is an RTLD_NOLOAD behaviour choice", "recommendation": "a note (ops tell) pointing the run at #94, so it merges origin/next before its gate"}
+  ],
+  "informational": [
+    "#77 aio_equals_the_reference known-red kept open: fix AIO-SUSPEND-SIGNAL-4 running, not landed",
+    "#91 forkmt-parent known-red kept open: fix FORKMT-PROBE-PARKED running, not landed",
+    "team post to a non-team developer run is 'delivered to no live team run': findings for running developers need a coordinator relay"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "dlopen.rs conflict between DLOPEN-NAMETOOLONG-2 (landed) and DLOPEN-NOLOAD-ERROR-2's base, flagged before its gate", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
