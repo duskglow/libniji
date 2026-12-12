@@ -48,3 +48,6 @@ row "12 bare 253 bytes, LD_LIBRARY_PATH long dir then short dir" "$LONGDIR:$W/d"
 row "13 bare 303 bytes, LD_LIBRARY_PATH, RTLD_NOLOAD" "$W/d" noload "" a 300 .so
 exact "14 path of 4095 bytes, short components" 4095
 exact "15 path of 4096 bytes, short components" 4096
+row "16 bare 253 bytes, LD_LIBRARY_PATH dir with a 303-byte component then a dir" "$W/d/$(rep a 303):$W/d" now "" a 250 .so
+row "17 bare 253 bytes, LD_LIBRARY_PATH dir then a dir with a 303-byte component" "$W/d:$W/d/$(rep a 303)" now "" a 250 .so
+row "18 control: path, last component 253 bytes, missing, RTLD_NOLOAD" - noload "$W/d/" a 250 .so
