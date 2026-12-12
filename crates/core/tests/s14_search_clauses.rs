@@ -1802,7 +1802,7 @@ mod alt {
         super::pat::text(p.expose_provenance())
     }
 
-    pub(crate) extern "C-unwind" fn v_opendir(p: *const c_char) -> *mut c_void {
+    pub(crate) extern "C" fn v_opendir(p: *const c_char) -> *mut c_void {
         let entries: Entries = match path(p).as_str() {
             "v" => vec![("x", 8), ("y", 4), ("dang", 10)],
             "v/y" => vec![("z", 8)],
@@ -1816,7 +1816,7 @@ mod alt {
         core::ptr::with_exposed_provenance_mut(BASE + i)
     }
 
-    pub(crate) extern "C-unwind" fn v_readdir(h: *mut c_void) -> *mut c_void {
+    pub(crate) extern "C" fn v_readdir(h: *mut c_void) -> *mut c_void {
         let i = h.addr() - BASE;
         let next = DIRS.with(|d| {
             let mut d = d.borrow_mut();
@@ -1835,7 +1835,7 @@ mod alt {
         })
     }
 
-    pub(crate) extern "C-unwind" fn v_closedir(_h: *mut c_void) {}
+    pub(crate) extern "C" fn v_closedir(_h: *mut c_void) {}
 
     fn stat_common(kind: &str, p: *const c_char, st: *mut c_void) -> c_int {
         let p = path(p);
@@ -1852,11 +1852,11 @@ mod alt {
         0
     }
 
-    pub(crate) extern "C-unwind" fn v_stat(p: *const c_char, st: *mut c_void) -> c_int {
+    pub(crate) extern "C" fn v_stat(p: *const c_char, st: *mut c_void) -> c_int {
         stat_common("stat", p, st)
     }
 
-    pub(crate) extern "C-unwind" fn v_lstat(p: *const c_char, st: *mut c_void) -> c_int {
+    pub(crate) extern "C" fn v_lstat(p: *const c_char, st: *mut c_void) -> c_int {
         stat_common("lstat", p, st)
     }
 }

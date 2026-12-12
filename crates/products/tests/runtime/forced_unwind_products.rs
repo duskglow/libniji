@@ -417,7 +417,7 @@ fn a_thread_ends_inside_each_glob_call_out_as_in_the_reference() {
     let tree = dir.join("tree");
     std::fs::create_dir_all(tree.join("locked")).unwrap();
     std::fs::create_dir_all(tree.join("open")).unwrap();
-    std::fs::set_permissions(tree.join("locked"), std::os::unix::fs::PermissionsExt::from_mode(0)).unwrap();
+    std::fs::set_permissions(tree.join("locked"), std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
     let kernel = std::fs::read_dir(tree.join("locked")).is_err();
     if !kernel {
         eprintln!("kernel-errfunc lines skipped: the locked directory is readable (running with CAP_DAC_OVERRIDE)");
