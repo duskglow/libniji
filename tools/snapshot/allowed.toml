@@ -666,3 +666,12 @@ text = '^K?COUNT +((glibc|p<n>) +)?(pie[03]|time|res0) +((glibc|p<n>) +user\[)?i
 serial = '^2026-12-11\.1$'
 reason = "libniji dynamic start-up on Skylake-SP, 14 to 20 percent fewer user instructions and 4 or 5 fewer user page faults on every row, one system call fewer, as A-73 on Zen 1. The same run measured 2026-12-10.2's products (p234) and 2026-12-11.1's (p235) with the same kit: startup min pie0 134183 -> 115038 (-14.3%), pie3 217960 -> 175449 (-19.5%), time 143954 -> 122961 (-14.6%), faults 48/63/51 -> 44/59/47; kstart median pie0 134145 -> 115000, pie3 217884 -> 175372, time 143916 -> 122923, system calls 31/61/31 -> 30/60/30, kernel-side faults 3/4/3 -> 1/2/1; rstart res0 206449 -> 174361 (-15.5%), faults 53 -> 48, system calls 44 -> 43. pie0 is now 7.4 percent above the reference (2026-12-10.2: 25.6). The rest of each move is the kit (SNAPSHOT-KIT-LOADER-PROOF, A-72): 2026-12-10.2's products measured 351 to 461 fewer than in their own run (startup pie0 134534 -> 134183, pie3 218421 -> 217960) and the reference rows 20 to 23 fewer, with their faults unchanged; every row gained 'libpath_len N interp_len N'"
 ref = "RELEASE-SNAPSHOT-1211A"
+
+[[allow]]
+id = "A-75"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 0 -> 1$'
+serial = '^2026-12-12\.2$'
+reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot; at 2026-12-12.2 the removals (TOTAL headers-with-removals=8: alloca.h, string.h, time.h and wctype.h, each without and with -D_GNU_SOURCE) are attribute spellings only, recorded by A-4: __malloc__ and __alloc_size__ on alloca, __warn_unused_result__ on strdup and strndup, __format__/__strftime__ on strftime, __pure__ on the isw* classifiers. No declaration or public macro went away. The headers' attributes now follow the reference's declarations as attr_probe measures them (ATTR-PROBE-DRIFT b6035d263, D-X.234; ATTR-PROBE-DECL-ALL-2 4437278cc); the same regeneration added __const__ in netinet/in.h and stdbit.h, and HEADERS-LARGEFILE-SOURCE-2 added __NIJI_LFS"
+ref = "RELEASE-SNAPSHOT-1212B"
