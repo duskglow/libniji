@@ -28,8 +28,10 @@ use crate::caller_alloc;
 use crate::raw;
 use crate::sys::CSys;
 
-/// The process heap.
-pub static HEAP: Heap = Heap::new();
+niji_kernel::phase! { startup(heap), zeroed;
+    /// The process heap.
+    pub static HEAP: Heap = Heap::new();
+}
 
 /// The heap's memory source.
 pub struct KernelPages;
@@ -274,20 +276,24 @@ fn map_plain(err: Errno, hint: usize, len: usize, prot: u32, extra: u32) -> Opti
     raw::map_plain(err, hint, len, i32::try_from(prot).unwrap_or(0), i32::try_from(extra).unwrap_or(0)).ok()
 }
 
-/// The process's address-space limit as the heap sees it (`RLIMIT_AS`, T14; D-3.27): 0 until read,
-/// `usize::MAX` for none, otherwise the limit in bytes. Read at start-up ([`read_at_start`]) and
-/// kept by libniji's own `setrlimit` and `prlimit` ([`note_address_limit`]), so that after
-/// start-up the heap asks the kernel nothing an allocator is not expected to ask: a program may
-/// put itself under a seccomp filter that kills `prlimit64` before its first allocation. A limit
-/// another process sets with `prlimit(1)` reaches the heap at the next start; until then the heap
-/// sizes its registries for the limit it knows, and a mapping the real limit refuses takes the
-/// paths it takes under any limit.
-static AS_LIMIT: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(heap), zeroed;
+    /// The process's address-space limit as the heap sees it (`RLIMIT_AS`, T14; D-3.27): 0 until read,
+    /// `usize::MAX` for none, otherwise the limit in bytes. Read at start-up ([`read_at_start`]) and
+    /// kept by libniji's own `setrlimit` and `prlimit` ([`note_address_limit`]), so that after
+    /// start-up the heap asks the kernel nothing an allocator is not expected to ask: a program may
+    /// put itself under a seccomp filter that kills `prlimit64` before its first allocation. A limit
+    /// another process sets with `prlimit(1)` reaches the heap at the next start; until then the heap
+    /// sizes its registries for the limit it knows, and a mapping the real limit refuses takes the
+    /// paths it takes under any limit.
+    static AS_LIMIT: AtomicUsize = AtomicUsize::new(0);
+}
 
-/// Whether the process may allocate on more than one NUMA node (D-3.20 as amended by D-3.27): 1
-/// for one, above 1 for several ([`raw::allowed_node_count`] stops at 2); 0 until read at
-/// start-up ([`read_at_start`]), for the reason [`AS_LIMIT`] gives (`get_mempolicy`).
-static NODES: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(heap), zeroed;
+    /// Whether the process may allocate on more than one NUMA node (D-3.20 as amended by D-3.27): 1
+    /// for one, above 1 for several ([`raw::allowed_node_count`] stops at 2); 0 until read at
+    /// start-up ([`read_at_start`]), for the reason [`AS_LIMIT`] gives (`get_mempolicy`).
+    static NODES: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// `RLIMIT_AS` (9) in [`AS_LIMIT`]'s form; a refusal is no limit, as `RLIM_INFINITY` is.
 fn ask_address_limit() -> usize {
@@ -326,9 +332,11 @@ pub(crate) fn note_address_limit(cur: u64) {
     }
 }
 
-/// Whether the kernel fills the rseq area's `node_id` (D-3.21): asked of the auxiliary vector
-/// once (0: not yet, 1: no, 2: yes).
-static RSEQ_NODE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+niji_kernel::phase! { startup(heap), zeroed;
+    /// Whether the kernel fills the rseq area's `node_id` (D-3.21): asked of the auxiliary vector
+    /// once (0: not yet, 1: no, 2: yes).
+    static RSEQ_NODE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+}
 
 /// The calling thread's node from the rseq area libniji registered for it (D-3.21), `None` when
 /// libniji does not own the thread's registration or the kernel does not fill `node_id` (its
@@ -376,21 +384,47 @@ fn node_hint() -> usize {
     }
 }
 
-/// The heap with its kernel and memory source, as the C-shaped calls take it.
-pub static CTX: Ctx<'static, CSys, KernelPages> = Ctx { heap: &HEAP, sys: &CSys, pages: &KernelPages, alloc: A };
+/// The heap with its kernel and memory source, as the C-shaped calls take it. Private: an
+/// allocating caller outside this module gets it through [`ctx`], with a token.
+static CTX: Ctx<'static, CSys, KernelPages> = Ctx::new(&HEAP, &CSys, &KernelPages, A);
 
 /// [`CTX`] for the plain `c_*` paths, reached only with [`DEBUG`]'s word clear ([`OwnPages`]).
-static OWN_CTX: Ctx<'static, CSys, OwnPages> = Ctx { heap: &HEAP, sys: &CSys, pages: &OwnPages, alloc: A };
+static OWN_CTX: Ctx<'static, CSys, OwnPages> = Ctx::new(&HEAP, &CSys, &OwnPages, A);
 
 /// The token for the heap's block entries (`niji_rt::cap`, D-22.38), made here and only here
-/// (`alloc-grant`). This module holds the allocator's entries (`malloc` and its family, the Rust
-/// global allocator, [`CTX`]), whose callers may allocate by contract. `A` itself is private,
-/// but [`CTX`] is public and so is its token field, so any boundary code can allocate through
-/// [`CTX`], [`rust_alloc`] or the global allocator without a token of its own.
+/// (`alloc-grant`). Every allocating function of this module that other code calls takes an
+/// `Alloc` of its caller's; only the Rust global allocator ([`Niji`]) uses `A` without one.
 const A: Alloc<'static> = Alloc::assume();
 
+/// The right to allocate, for an exported entry whose C contract lets it allocate (D-22.38).
+/// The `alloc-grant` static check allows a call only in an `export!` body, and not in an
+/// async-signal-safe entry's, `fork`'s, `_Fork`'s or the loader's; the code below an entry gets
+/// the token as a parameter, so code no entry handed one (a `fork` child's resets, a signal
+/// handler's path) cannot reach the allocating functions.
+#[inline(always)]
+pub(crate) const fn grant() -> Alloc<'static> {
+    A
+}
+
+/// A token for the crate's unit tests (absent from every other build).
+#[cfg(test)]
+pub(crate) const fn test_grant() -> Alloc<'static> {
+    A
+}
+
+/// [`CTX`] for a caller holding the right to allocate.
+#[inline(always)]
+pub(crate) fn ctx(_: Alloc<'_>) -> &'static Ctx<'static, CSys, KernelPages> {
+    &CTX
+}
+
+/// Release a block from [`ctx`]'s heap (`malloc_compat::free`); releasing needs no token.
+pub(crate) fn release(what: &str, addr: usize) {
+    checked(what, malloc_compat::free(&CTX, addr));
+}
+
 /// A block of `32` bytes at 16 for `__cxa_thread_atexit_impl`'s record ([`crate::process`]).
-pub(crate) fn thread_atexit_block() -> Option<niji_rt::heap::Block> {
+pub(crate) fn thread_atexit_block(_: Alloc<'_>) -> Option<niji_rt::heap::Block> {
     HEAP.alloc(A, &CSys, &KernelPages, 32, 16)
 }
 
@@ -415,7 +449,7 @@ pub fn checked<T>(what: &str, r: Result<T, Misuse>) -> T {
 
 /// Make room for `len` more bytes in the obstack's current object (`_obstack_newchunk`'s
 /// growth: the object moves to a new chunk).
-pub(crate) fn obstack_grow_room(o: &mut niji_abi::layout::struct_obstack, len: usize) {
+pub(crate) fn obstack_grow_room(_: Alloc<'_>, o: &mut niji_abi::layout::struct_obstack, len: usize) {
     // UNSAFE(slice): the obstack's chunks are memory its own functions handed to it.
     #[allow(unsafe_code)]
     // SAFETY: the obstack's chunk and object addresses are its own allocations (§3.4).
@@ -499,7 +533,7 @@ unsafe impl GlobalAlloc for Niji {
     // UNSAFE(allocator): the trait's required method.
     #[allow(unsafe_code)]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        core::ptr::with_exposed_provenance_mut(rust_alloc(layout.size(), layout.align()))
+        core::ptr::with_exposed_provenance_mut(rust_alloc(A, layout.size(), layout.align()))
     }
 
     // UNSAFE(allocator): the trait's required method.
@@ -517,13 +551,13 @@ unsafe impl GlobalAlloc for Niji {
     // UNSAFE(allocator): the trait's provided method, overridden (HEAP-CUTS C2).
     #[allow(unsafe_code)]
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        core::ptr::with_exposed_provenance_mut(rust_alloc_zeroed(layout.size(), layout.align()))
+        core::ptr::with_exposed_provenance_mut(rust_alloc_zeroed(A, layout.size(), layout.align()))
     }
 
     // UNSAFE(allocator): the trait's provided method, overridden (HEAP-CUTS C2).
     #[allow(unsafe_code)]
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        core::ptr::with_exposed_provenance_mut(rust_realloc(ptr.expose_provenance(), layout.size(), layout.align(), new_size))
+        core::ptr::with_exposed_provenance_mut(rust_realloc(A, ptr.expose_provenance(), layout.size(), layout.align(), new_size))
     }
 }
 
@@ -581,9 +615,11 @@ const RESERVE_FIRST: *mut u8 = crate::caller_alloc::REALLOC_OWN_ADDR;
 #[cfg(not(feature = "runtime"))]
 const RESERVE_FIRST: *mut u8 = core::ptr::without_provenance_mut(RESERVE_OPEN + 1);
 
-/// The largest offset from the reserve's base that the release path sends to the reserve's
-/// branch, and the allocation fast path's gate (the states above).
-static RESERVE_LAST: RouteWord = RouteWord(AtomicPtr::new(RESERVE_FIRST));
+niji_kernel::phase! { startup(heap);
+    /// The largest offset from the reserve's base that the release path sends to the reserve's
+    /// branch, and the allocation fast path's gate (the states above).
+    static RESERVE_LAST: RouteWord = RouteWord(AtomicPtr::new(RESERVE_FIRST));
+}
 
 /// [`RESERVE_LAST`]'s type: a pointer only so that the link can give its initial value, used as
 /// the integer it holds. Read through [`RouteWord::as_ptr`] as a `usize` (a pointer's bytes read
@@ -669,7 +705,7 @@ fn routed_alloc(size: usize, zero: bool) -> usize {
 /// released (a standard stream's slot stays), so it never reaches the replacement's `free`.
 #[cold]
 #[inline(never)]
-pub(crate) fn routed_reserve(size: usize) -> *mut core::ffi::c_void {
+pub(crate) fn routed_reserve(_: Alloc<'_>, size: usize) -> *mut core::ffi::c_void {
     let a = if routed() { reserve_alloc(size, 16) } else { 0 };
     core::ptr::with_exposed_provenance_mut(a)
 }
@@ -695,7 +731,7 @@ fn release_cold(addr: usize, size: usize) {
 /// [`libniji`]'s `alloc`: `size` bytes at `align` (a power of two) from [`HEAP`], else from the
 /// reserve; 0 without memory. Once routed, a block at most [`ALIGN`]-aligned comes from the
 /// replacement ([`routed_alloc`]).
-pub fn rust_alloc(size: usize, align: usize) -> usize {
+pub fn rust_alloc(_: Alloc<'_>, size: usize, align: usize) -> usize {
     if own_fast_open() {
         if let Some(b) = Heap::alloc_fast(A, &OwnPages, size, align) {
             return b.addr;
@@ -714,7 +750,7 @@ fn rust_alloc_slow(size: usize, align: usize) -> usize {
 
 /// [`libniji`]'s `alloc_zeroed`: as [`rust_alloc`], zeroed; a block the heap reports as already
 /// zero (fresh pages) is not written again, as `calloc` does.
-pub fn rust_alloc_zeroed(size: usize, align: usize) -> usize {
+pub fn rust_alloc_zeroed(_: Alloc<'_>, size: usize, align: usize) -> usize {
     if own_fast_open() {
         if let Some(b) = Heap::alloc_fast(A, &OwnPages, size, align) {
             zero_fresh(b.addr, size);
@@ -793,7 +829,7 @@ pub fn rust_dealloc_private(addr: usize, size: usize) {
 /// so does a resize the heap has no memory for, so that the reserve still serves it. Once
 /// routed, a block at most [`ALIGN`]-aligned takes the default path too, through the
 /// replacement's `malloc` and `free`.
-pub fn rust_realloc(addr: usize, size: usize, align: usize, new_size: usize) -> usize {
+pub fn rust_realloc(_: Alloc<'_>, addr: usize, size: usize, align: usize, new_size: usize) -> usize {
     if align <= ALIGN && !reserve_or_routed(addr) {
         match HEAP.resize(A, &CSys, &KernelPages, addr, new_size, copy_blocks) {
             Ok(Some(b)) => return b.addr,
@@ -801,7 +837,7 @@ pub fn rust_realloc(addr: usize, size: usize, align: usize, new_size: usize) -> 
             Err(m) => misuse("realloc", m),
         }
     }
-    let new = rust_alloc(new_size, align);
+    let new = rust_alloc(A, new_size, align);
     if new != 0 {
         copy_blocks(addr, new, size.min(new_size));
         if align > ALIGN {
@@ -831,10 +867,16 @@ const RESERVE: usize = 64 << 10;
 #[repr(C, align(4096))]
 struct Reserve([AtomicU64; RESERVE / 8]);
 static RESERVE_MEM: Reserve = Reserve([const { AtomicU64::new(0) }; RESERVE / 8]);
-static RESERVE_LOCK: niji_rt::sync::RawMutex = niji_rt::sync::RawMutex::new();
-/// The first free byte (an offset) and the number of live blocks.
-static RESERVE_TOP: AtomicUsize = AtomicUsize::new(0);
-static RESERVE_LIVE: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(heap), zeroed;
+    static RESERVE_LOCK: niji_rt::sync::RawMutex = niji_rt::sync::RawMutex::new();
+}
+niji_kernel::phase! { startup(heap), zeroed;
+    /// The first free byte (an offset) and the number of live blocks.
+    static RESERVE_TOP: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup(heap), zeroed;
+    static RESERVE_LIVE: AtomicUsize = AtomicUsize::new(0);
+}
 
 fn reserve_base() -> usize {
     core::ptr::from_ref(&RESERVE_MEM.0).expose_provenance()
@@ -878,21 +920,23 @@ fn reserve_free(addr: usize, size: usize) -> bool {
 
 // ------------------------------------------------------------------------------ the C family
 
-/// The C `malloc` family's debugging state (`niji_legacy::malloc_debug`; D-3.5 as decided
-/// in phase 13): `M_PERTURB`, `mcheck`, `mtrace`. In the products (feature `export`) libniji's
-/// heap serves the process from its start, so the state starts as `VIRGIN` and `mcheck` can
-/// succeed before the first allocation; in a test build the host's allocator served the
-/// process first, so it is always too late there. A test build (`selftest` without `runtime`:
-/// the host started the process, so [`perturb_from_start`] never ran) starts with `ENVIRON`
-/// as well: its first call through the C family reads [`TEST_PERTURB`] ([`begin`]).
-/// Every build starts with [`malloc_debug::FOREIGN`] (D-X.60): until the runtime takes the
-/// process, the heap words of the thread blocks are not known to be libniji's, so every C entry
-/// takes its general path, whose pages ([`KernelPages`]) ask whose block it is.
-pub(crate) static DEBUG: Debug = Debug::new(
-    malloc_debug::FOREIGN
-        | (if cfg!(feature = "export") { malloc_debug::VIRGIN } else { 0 })
-        | if cfg!(all(feature = "selftest", not(feature = "runtime"))) { malloc_debug::ENVIRON } else { 0 },
-);
+niji_kernel::phase! { startup(heap);
+    /// The C `malloc` family's debugging state (`niji_legacy::malloc_debug`; D-3.5 as decided
+    /// in phase 13): `M_PERTURB`, `mcheck`, `mtrace`. In the products (feature `export`) libniji's
+    /// heap serves the process from its start, so the state starts as `VIRGIN` and `mcheck` can
+    /// succeed before the first allocation; in a test build the host's allocator served the
+    /// process first, so it is always too late there. A test build (`selftest` without `runtime`:
+    /// the host started the process, so [`perturb_from_start`] never ran) starts with `ENVIRON`
+    /// as well: its first call through the C family reads [`TEST_PERTURB`] ([`begin`]).
+    /// Every build starts with [`malloc_debug::FOREIGN`] (D-X.60): until the runtime takes the
+    /// process, the heap words of the thread blocks are not known to be libniji's, so every C entry
+    /// takes its general path, whose pages ([`KernelPages`]) ask whose block it is.
+    pub(crate) static DEBUG: Debug = Debug::new(
+        malloc_debug::FOREIGN
+            | (if cfg!(feature = "export") { malloc_debug::VIRGIN } else { 0 })
+            | if cfg!(all(feature = "selftest", not(feature = "runtime"))) { malloc_debug::ENVIRON } else { 0 },
+    );
+}
 
 /// The test builds' switch for `M_PERTURB` (FREE-POISON-TESTS): decimal, as `MALLOC_PERTURB_`.
 /// The test runner sets it so that every test poisons the blocks it frees and a read after
@@ -1013,7 +1057,7 @@ fn copy_blocks(from: usize, to: usize, len: usize) {
 /// [`DEBUG`]'s word, then the plain path (P6: the hot paths pay nothing else for debugging).
 #[inline(always)]
 #[cfg_attr(feature = "selftest", allow(dead_code))] // only `caller_alloc` without `selftest` calls it
-pub(crate) fn c_malloc(n: usize) -> KResult<usize> {
+pub(crate) fn c_malloc(_a: Alloc<'_>, n: usize) -> KResult<usize> {
     if DEBUG.active() {
         return debug_alloc(n, ALIGN, false);
     }
@@ -1025,7 +1069,7 @@ pub(crate) fn c_malloc(n: usize) -> KResult<usize> {
 /// so the fast path keeps no stack frame (two of a warm `malloc`'s instructions; tar -c makes
 /// about four `malloc` calls per file). The same result as `ret::null(c_malloc(n))`.
 #[inline(always)]
-pub(crate) fn malloc_entry(n: usize) -> *mut core::ffi::c_void {
+pub(crate) fn malloc_entry(_a: Alloc<'_>, n: usize) -> *mut core::ffi::c_void {
     if !DEBUG.active()
         && let Some(b) = Heap::alloc_fast(A, &OwnPages, n, ALIGN) {
             return core::ptr::with_exposed_provenance_mut(b.addr);
@@ -1074,7 +1118,7 @@ fn free_general(p: usize) {
 
 /// `calloc`.
 #[inline(always)]
-pub(crate) fn c_calloc(k: usize, n: usize) -> KResult<usize> {
+pub(crate) fn c_calloc(_a: Alloc<'_>, k: usize, n: usize) -> KResult<usize> {
     if DEBUG.active() {
         return k.checked_mul(n).ok_or(Errno::ENOMEM).and_then(|t| debug_alloc(t, ALIGN, true));
     }
@@ -1083,7 +1127,7 @@ pub(crate) fn c_calloc(k: usize, n: usize) -> KResult<usize> {
 
 /// `realloc`.
 #[inline(always)]
-pub(crate) fn c_realloc(p: usize, n: usize) -> Result<KResult<usize>, Misuse> {
+pub(crate) fn c_realloc(_a: Alloc<'_>, p: usize, n: usize) -> Result<KResult<usize>, Misuse> {
     if DEBUG.active() {
         return debug_realloc(p, n);
     }
@@ -1112,16 +1156,16 @@ pub(crate) fn c_realloc_fit(p: usize, n: usize) -> Fit {
 /// (or by the general resize path on a miss; misuse is reported as `realloc` does). A held
 /// block comes only from [`c_realloc_fit`] with [`DEBUG`]'s word clear ([`OwnPages`]).
 #[inline(always)]
-pub(crate) fn c_realloc_held(p: usize, n: usize, h: Held) -> Result<KResult<usize>, Misuse> {
+pub(crate) fn c_realloc_held(_a: Alloc<'_>, p: usize, n: usize, h: Held) -> Result<KResult<usize>, Misuse> {
     Ok(HEAP.resize_held(A, &CSys, &KernelPages, p, n, h, copy_blocks)?.map(|b| b.addr).ok_or(Errno::ENOMEM))
 }
 
 /// `reallocarray`.
 #[inline(always)]
 #[cfg_attr(feature = "export", allow(dead_code))] // only `caller_alloc` without `export` calls it
-pub(crate) fn c_reallocarray(p: usize, k: usize, n: usize) -> Result<KResult<usize>, Misuse> {
+pub(crate) fn c_reallocarray(_a: Alloc<'_>, p: usize, k: usize, n: usize) -> Result<KResult<usize>, Misuse> {
     match k.checked_mul(n) {
-        Some(t) => c_realloc(p, t),
+        Some(t) => c_realloc(_a, p, t),
         None => Ok(Err(Errno::ENOMEM)),
     }
 }
@@ -1143,7 +1187,7 @@ pub(crate) fn c_free(p: usize) -> Result<(), Misuse> {
 
 /// `aligned_alloc` (and the native interface's allocation).
 #[inline(always)]
-pub(crate) fn c_aligned_alloc(align: usize, n: usize) -> KResult<usize> {
+pub(crate) fn c_aligned_alloc(_a: Alloc<'_>, align: usize, n: usize) -> KResult<usize> {
     if DEBUG.active() {
         return malloc_compat::aligned_request(align).and_then(|a| debug_alloc(n, a, false));
     }
@@ -1152,7 +1196,7 @@ pub(crate) fn c_aligned_alloc(align: usize, n: usize) -> KResult<usize> {
 
 /// `aligned_alloc` with the block zeroed (the native interface).
 #[inline(always)]
-pub(crate) fn c_aligned_calloc(align: usize, n: usize) -> KResult<usize> {
+pub(crate) fn c_aligned_calloc(_a: Alloc<'_>, align: usize, n: usize) -> KResult<usize> {
     if DEBUG.active() {
         return malloc_compat::aligned_request(align).and_then(|a| debug_alloc(n, a, true));
     }
@@ -1161,7 +1205,7 @@ pub(crate) fn c_aligned_calloc(align: usize, n: usize) -> KResult<usize> {
 
 /// `memalign`.
 #[inline(always)]
-pub(crate) fn c_memalign(align: usize, n: usize) -> KResult<usize> {
+pub(crate) fn c_memalign(_a: Alloc<'_>, align: usize, n: usize) -> KResult<usize> {
     if DEBUG.active() {
         return malloc_compat::memalign_request(align).and_then(|a| debug_alloc(n, a, false));
     }
@@ -1170,7 +1214,7 @@ pub(crate) fn c_memalign(align: usize, n: usize) -> KResult<usize> {
 
 /// `posix_memalign`.
 #[inline(always)]
-pub(crate) fn c_posix_memalign(mut out: impl niji_legacy::string_compat::Cursor, align: usize, n: usize) -> KResult<()> {
+pub(crate) fn c_posix_memalign(_a: Alloc<'_>, mut out: impl niji_legacy::string_compat::Cursor, align: usize, n: usize) -> KResult<()> {
     if DEBUG.active() {
         let p = malloc_compat::posix_memalign_request(align).and_then(|a| debug_alloc(n, a, false))?;
         out.set(p);
@@ -1181,7 +1225,7 @@ pub(crate) fn c_posix_memalign(mut out: impl niji_legacy::string_compat::Cursor,
 
 /// `valloc`.
 #[inline(always)]
-pub(crate) fn c_valloc(n: usize) -> KResult<usize> {
+pub(crate) fn c_valloc(_a: Alloc<'_>, n: usize) -> KResult<usize> {
     if DEBUG.active() {
         return debug_alloc(n, PAGE, false);
     }
@@ -1190,7 +1234,7 @@ pub(crate) fn c_valloc(n: usize) -> KResult<usize> {
 
 /// `pvalloc`.
 #[inline(always)]
-pub(crate) fn c_pvalloc(n: usize) -> KResult<usize> {
+pub(crate) fn c_pvalloc(_a: Alloc<'_>, n: usize) -> KResult<usize> {
     if DEBUG.active() {
         return malloc_compat::pvalloc_size(n).and_then(|s| debug_alloc(s, PAGE, false));
     }
@@ -1404,7 +1448,12 @@ pub fn muntrace() {
 /// [`CTX`] once perturbation's quarantine has given its blocks to the heap ([`Debug::drain`]):
 /// for `malloc_trim`, the statistics and `mallopt`, so they see every released block as free.
 /// One load when nothing is held.
-pub fn drained() -> &'static Ctx<'static, CSys, KernelPages> {
+pub(crate) fn drained(_: Alloc<'_>) -> &'static Ctx<'static, CSys, KernelPages> {
+    drain()
+}
+
+/// [`drained`] for this module's statistics, which do not allocate.
+fn drain() -> &'static Ctx<'static, CSys, KernelPages> {
     DEBUG.drain(&CTX, &BlockMem);
     &CTX
 }
@@ -1488,7 +1537,7 @@ impl niji::num::format::Sink for StreamLines {
 pub fn malloc_stats() {
     let saved = crate::errno::get();
     let mut out = StreamLines::new(crate::stdio::stderr());
-    malloc_compat::stats_text(&malloc_compat::stats(drained()), &mut out);
+    malloc_compat::stats_text(&malloc_compat::stats(drain()), &mut out);
     out.flush();
     crate::errno::set_raw(saved);
 }
@@ -1501,14 +1550,14 @@ pub fn malloc_info(options: core::ffi::c_int, fp: usize) -> KResult<()> {
         return Err(Errno::EINVAL);
     }
     let mut out = StreamLines::new(fp);
-    malloc_compat::info_text(&malloc_compat::stats(drained()), &mut out);
+    malloc_compat::info_text(&malloc_compat::stats(drain()), &mut out);
     out.flush();
     out.error.map_or(Ok(()), Err)
 }
 
 /// A heap block of `n` 8-byte words for an object the library hands to C (a `locale_t`):
 /// its address, or `None` when memory is exhausted.
-pub(crate) fn alloc_words(n: usize) -> Option<usize> {
+pub(crate) fn alloc_words(_a: Alloc<'_>, n: usize) -> Option<usize> {
     niji_legacy::malloc_compat::malloc(&CTX, n.checked_mul(8)?).ok().filter(|a| *a != 0)
 }
 

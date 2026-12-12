@@ -11,6 +11,7 @@
 //! not inherited, §23.4; D-23.3), parks the other threads' heap caches (their slabs stay
 //! usable, M4), registers its robust list again, and runs the *child* handlers.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
 use niji_kernel::errno::{Errno, KResult};
@@ -21,13 +22,17 @@ use niji_rt::sync::RawMutex;
 use crate::sys::CSys;
 use crate::{ffi, heap, raw, tb, thread};
 
-/// The registry's lock.
-static ATFORK_LOCK: RawMutex = RawMutex::new();
-/// The registered handlers, oldest first: heap nodes of five words (prepare, parent, child,
-/// next, the registering object's DSO handle; 0 for `pthread_atfork`). A dropped registration
-/// ([`forget_dso`]) keeps its node with the three handler words 0: a `fork` in another thread may be
-/// walking the list without the lock.
-static FIRST: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(fork), zeroed;
+    /// The registry's lock.
+    static ATFORK_LOCK: RawMutex = RawMutex::new();
+}
+niji_kernel::phase! { startup(fork), zeroed;
+    /// The registered handlers, oldest first: heap nodes of five words (prepare, parent, child,
+    /// next, the registering object's DSO handle; 0 for `pthread_atfork`). A dropped registration
+    /// ([`forget_dso`]) keeps its node with the three handler words 0: a `fork` in another thread may be
+    /// walking the list without the lock.
+    static FIRST: AtomicUsize = AtomicUsize::new(0);
+}
 static LAST: AtomicUsize = AtomicUsize::new(0);
 
 fn node(addr: usize) -> &'static [AtomicUsize] {
@@ -36,8 +41,8 @@ fn node(addr: usize) -> &'static [AtomicUsize] {
 
 /// `__register_atfork(prepare, parent, child, dso)` / `pthread_atfork`: `ENOMEM` without
 /// memory.
-pub fn register(prepare: usize, parent: usize, child: usize) -> KResult<()> {
-    register_dso(prepare, parent, child, 0)
+pub fn register(al: Alloc<'_>, prepare: usize, parent: usize, child: usize) -> KResult<()> {
+    register_dso(al, prepare, parent, child, 0)
 }
 
 /// `__cxa_finalize(dso)` for a non-zero `dso` (DL-17, DL-ATFORK-FINALIZE; spec/behaviour/dynlink.md:
@@ -75,8 +80,8 @@ pub fn forget_opted(lo: usize, hi: usize) {
     }
 }
 
-fn register_with(prepare: usize, parent: usize, child: usize, dso: usize) -> KResult<()> {
-    let n = niji_legacy::malloc_compat::malloc(&heap::CTX, 40).map_err(|_| Errno::ENOMEM)?;
+fn register_with(al: Alloc<'_>, prepare: usize, parent: usize, child: usize, dso: usize) -> KResult<()> {
+    let n = niji_legacy::malloc_compat::malloc(heap::ctx(al), 40).map_err(|_| Errno::ENOMEM)?;
     let w = node(n);
     for (slot, v) in w.iter().zip([prepare, parent, child, 0, dso]) {
         slot.store(v, Relaxed);
@@ -171,19 +176,19 @@ fn raw_fork() -> KResult<i32> {
     Ok(i32::try_from(r).unwrap_or(0))
 }
 
-/// The subsystems a `fork` child resets only once the process has used them (D-18.8,
-/// D-X.235): a child of a process that never used one reads none of its state, so that state
-/// needs no start-up page. Each sets its bit on its first-use path, never at start-up; a
-/// subsystem's lock is a [`ResetLock`], which sets it.
-static USED: AtomicU32 = AtomicU32::new(0);
+niji_kernel::phase! { startup(fork), zeroed;
+    /// The subsystems a `fork` child resets only once the process has used them (D-18.8,
+    /// D-X.235): a child of a process that never used one reads none of its state, so that state
+    /// needs no start-up page. Each sets its bit on its first-use path, never at start-up; a
+    /// subsystem's lock is a [`ResetLock`], which sets it.
+    static USED: AtomicU32 = AtomicU32::new(0);
+}
 /// `aio_*` took its lock.
 pub(crate) const USED_AIO: u32 = 1;
 /// `getaddrinfo_a` took its lock.
 pub(crate) const USED_GAI: u32 = 2;
 /// makecontext recorded a shadow stack (D-21.7 (5)).
 pub(crate) const USED_CONTEXT: u32 = 4;
-/// A thread was created (its descriptor and stack caches).
-pub(crate) const USED_THREAD: u32 = 8;
 /// The thread-stack registry took its lock.
 pub(crate) const USED_STACKS: u32 = 16;
 /// The timers' helper took its lock (`SIGEV_THREAD` timers, retries).
@@ -274,9 +279,6 @@ pub(crate) use set_if_differs;
 #[inline(never)]
 fn child_reset(used: u32) {
     thread::after_fork_child();
-    if used & USED_THREAD != 0 {
-        thread::after_fork_caches();
-    }
     if used & USED_STACKS != 0 {
         crate::stacks::after_fork_child();
     }
@@ -366,8 +368,8 @@ pub fn clone(f: usize, stack: usize, flags: i32, arg: usize, ptid: usize, tls: u
 
 /// `__register_atfork(prepare, parent, child, dso)`: `dso` names the registering object, whose
 /// handlers [`forget_dso`] drops at its `__cxa_finalize` (its `dlclose`, DL-17).
-pub fn register_dso(prepare: usize, parent: usize, child: usize, dso: usize) -> KResult<()> {
-    register_with(prepare, parent, child, dso)
+pub fn register_dso(al: Alloc<'_>, prepare: usize, parent: usize, child: usize, dso: usize) -> KResult<()> {
+    register_with(al, prepare, parent, child, dso)
 }
 
 #[cfg(test)]
@@ -420,6 +422,6 @@ mod tests {
                 gated += 1;
             }
         }
-        assert!(gated >= 9, "child_reset: {gated} gated steps");
+        assert!(gated >= 8, "child_reset: {gated} gated steps");
     }
 }

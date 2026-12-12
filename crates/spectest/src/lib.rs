@@ -19,11 +19,14 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+/// Elapsed-time bounds for tests: not too early (wall clock), not too late (CPU waits counted out). Uses `std`.
+pub mod elapsed;
+
 /// Body of every pending test. It fails, so running pending tests with `--ignored` reports them
 /// as not implemented rather than silently passing.
 #[track_caller]
 pub fn pending(id: &str) -> ! {
-    #[allow(clippy::panic)]
+    #[allow(clippy::panic, reason = "a pending test fails by panicking")]
     {
         panic!("pending: {id} has no test yet (spec clause not specified)")
     }
@@ -55,7 +58,7 @@ macro_rules! clause {
 macro_rules! commentary {
     ($name:ident, $section:literal, $field:literal, $text:literal) => {
         #[doc = concat!("Spec §", $section, " (", $field, "), commentary, not tested: ", $text)]
-        #[allow(dead_code, non_upper_case_globals)]
+        #[allow(dead_code, non_upper_case_globals, reason = "a named marker for a commentary clause, never read")]
         const $name: () = ();
     };
 }

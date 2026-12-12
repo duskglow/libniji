@@ -1,0 +1,6 @@
+# EBC-PHASE-ATTRIBUTE-3: the fork group (D-X.235's `cluster fork`) ranked after `locale`, at the end of the start
+# tier instead of after `thread`: D-X.235 measured that place as one more copy-on-write fault on each side of a
+# threaded fork (child 8, parent 5 against the exact FORK_MT_BOUND 7, FORK_MT_PARENT_BOUND 4).
+fork-group-tier-end | crates/kernel/src/phase.rs | lit:@place "start.5fork" ==> @place "start.8fork" | cargo xtask so && cargo test -p niji-products --test image -- --exact hot_text_products::init_data_clusters_hold_at_every_text_phase | msg:fork (child|parent) with threads above its bound
+# cargo xtask plants results, job ebc-phase-attribute-3-plants2 (shiki; 1 plants: 1 CAUGHT):
+# fork-group-tier-end: CAUGHT (forkmt child 8 against FORK_MT_BOUND 7, parent 5 against FORK_MT_PARENT_BOUND 4, at every lbss and data pad), by init_data_clusters_hold_at_every_text_phase

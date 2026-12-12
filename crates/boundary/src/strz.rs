@@ -745,18 +745,19 @@ unsafe fn dirent_name_at(pp: *const *const core::ffi::c_void) -> KResult<*const 
     Ok(d.cast::<i8>().wrapping_add(19))
 }
 
-/// The `d_name` of the `struct dirent` that `*pp` points to (`versionsort`).
+/// The `d_name` of the `struct dirent` that `*pp` points to as a byte cursor (`versionsort`):
+/// nothing of the name is read here.
 ///
 /// # Safety
 /// `pp` is NULL or points to a readable pointer to a `struct dirent` whose `d_name` is a
 /// NUL-terminated string, not written for the returned lifetime.
-// UNSAFE(slice): reading the C pointer variable, then the name it leads to.
+// UNSAFE(slice): reading the C pointer variable; the name it leads to becomes a cursor.
 #[allow(unsafe_code)]
-pub unsafe fn dirent_name<'a>(pp: *const *const core::ffi::c_void) -> KResult<&'a [u8]> {
+pub unsafe fn dirent_text<'a>(pp: *const *const core::ffi::c_void) -> KResult<ZText<'a, u8>> {
     // SAFETY: the caller's contract: `pp` is NULL or a readable pointer variable.
     let p = unsafe { dirent_name_at(pp) }?;
     // SAFETY: the caller's contract: `p` is the entry's NUL-terminated `d_name`.
-    unsafe { strz(p) }
+    unsafe { byte_text(p) }
 }
 
 /// `alphasort(a, b)` (§13.3): the entries' `d_name`s compared as `strcoll` compares them in

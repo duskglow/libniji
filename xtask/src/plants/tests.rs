@@ -690,6 +690,127 @@ fn a_busy_warm_copy_gives_a_cold_copy() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
+/// PLANTS-WARM-BUDGET: a warm copy `<pool>/<name>` of 1 MiB that does not compress, last used `age` seconds ago (its lock
+/// file's mtime).
+fn pool_copy(pool: &Path, name: &str, age: u64) -> PathBuf {
+    let copy = pool.join(name);
+    fs::create_dir_all(&copy).unwrap();
+    let mut x: u64 = 0x9e37_79b9_7f4a_7c15 ^ age;
+    let data: Vec<u8> = (0..1 << 20)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x as u8
+        })
+        .collect();
+    fs::write(copy.join("data"), data).unwrap();
+    let lock = fs::File::create(pool.join(format!("{name}.lock"))).unwrap();
+    lock.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(age)).unwrap();
+    copy
+}
+
+/// PLANTS-WARM-BUDGET: set the pool's budget to `mib` MiB.
+fn set_budget(pool: &Path, mib: f64) {
+    fs::write(pool.join(BUDGET_FILE), format!("{}\n", mib / 1024.0)).unwrap();
+}
+
+// no spec clause (PLANTS-WARM-BUDGET): over the budget the host's warm copies (every role's) go least recently used
+// first, only as many as the copy being taken needs (sized as the largest copy when it is new); a run's take is its use
+#[test]
+fn warm_copies_over_budget_go_least_recently_used_first() {
+    let pool = std::env::temp_dir().join(format!("xtask-plants-budget-lru-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&pool);
+    let oldest = pool_copy(&pool, "r1/copy-1", 3000);
+    let middle = pool_copy(&pool, "r2/copy-2", 2000);
+    let newest = pool_copy(&pool, "r2/copy-1", 1000);
+    fs::create_dir_all(pool.join("r1/copy-9")).unwrap();
+    let before = fs::metadata(pool.join("r2/copy-1.lock")).unwrap().modified().unwrap();
+    set_budget(&pool, 10.0);
+    let used = take_warm(&pool.join("r2"), 0).unwrap().expect("r2 copy 1 is free");
+    assert!(fs::metadata(pool.join("r2/copy-1.lock")).unwrap().modified().unwrap() > before, "taking a copy records its use");
+    let f = fit_budget(&pool.join("r2"), &used).unwrap();
+    assert!(f.fits && f.evicted.is_empty(), "within the budget nothing goes: {}", f.summary);
+    drop(used);
+    let order: Vec<PathBuf> = pool_copies(&pool).into_iter().map(|c| c.path).collect();
+    assert_eq!(order, vec![oldest.clone(), middle.clone(), newest.clone()], "least recently used first; a copy without a lock file is none");
+    // A new copy needs as much as the largest: 4 MiB of copies in 3.5 MiB, so the oldest goes and only it.
+    set_budget(&pool, 3.5);
+    let new = take_warm(&pool.join("r1"), 1).unwrap().expect("r1 copy 2 is free");
+    let f = fit_budget(&pool.join("r1"), &new).unwrap();
+    assert!(f.fits, "{}", f.summary);
+    assert_eq!(f.evicted.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>(), vec![oldest.clone()], "{}", f.summary);
+    assert!(!oldest.exists() && middle.exists() && newest.exists(), "the least recently used copy went, the others stay");
+    assert!(pool.join("r1/copy-1.lock").is_file(), "an evicted copy's lock file stays: a run may hold it open");
+    let _ = fs::remove_dir_all(&pool);
+}
+
+// no spec clause (PLANTS-WARM-BUDGET): a warm copy another run holds is never evicted; when the copies that are free
+// cannot make room, they stay unless the pool without the run's copy is over the budget, the run's copy does not
+// fit, goes (this run holds it), and the run copies cold and passes
+#[test]
+fn a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold() {
+    let (src, dir) = toy("warmbudget");
+    let pool = src.parent().unwrap().join("pool");
+    let held_copy = pool_copy(&pool, "other/copy-1", 3000);
+    let free_copy = pool_copy(&pool, "other/copy-2", 2000);
+    let held = take_warm(&pool.join("other"), 0).unwrap().expect("a new pool's copy is free");
+    let own = pool_copy(&pool, "role/copy-2", 1000);
+    fs::copy(own.join("data"), own.join("more")).unwrap();
+    let lock = fs::OpenOptions::new().write(true).open(pool.join("other/copy-1.lock")).unwrap();
+    lock.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3000)).unwrap();
+    set_budget(&pool, 2.5);
+    let w = take_warm(&pool.join("role"), 1).unwrap().expect("role copy 2 is free");
+    let evicted = |f: &Fitted| f.evicted.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>();
+    // The run's 2 MiB copy cannot fit beside the held one even with the free one gone, so it goes; the free one
+    // stays, as the pool without the run's copy fits.
+    let f = fit_budget(&pool.join("role"), &w).unwrap();
+    assert!(!f.fits && free_copy.join("data").is_file() && held_copy.join("data").is_file(), "a free copy that cannot make room stays: {}", f.summary);
+    assert_eq!(evicted(&f), vec![own.clone()], "{}", f.summary);
+    // A 1 MiB copy: two of the three copies fit. The held one is the least recently used (its lock file's mtime set
+    // back again), yet the free one goes.
+    pool_copy(&pool, "role/copy-2", 1000);
+    let f = fit_budget(&pool.join("role"), &w).unwrap();
+    assert!(f.fits && held_copy.join("data").is_file(), "the held copy stays: {}", f.summary);
+    assert_eq!(evicted(&f), vec![free_copy.clone()], "{}", f.summary);
+    // One copy's room: the run's copy does not fit, and the pool without it is over the budget too, so a free copy
+    // goes as well; the held one stays.
+    pool_copy(&pool, "other/copy-2", 2000);
+    set_budget(&pool, 1.5);
+    let f = fit_budget(&pool.join("role"), &w).unwrap();
+    assert!(!f.fits && held_copy.join("data").is_file(), "{}", f.summary);
+    assert!(!own.exists() && evicted(&f) == vec![free_copy.clone(), own.clone()], "{}", f.summary);
+    drop(w);
+    // A run over the budget with every other copy held: cold, and the verdicts are the cold run's.
+    set_budget(&pool, 0.5);
+    let plants = format!("p1 | src/value.txt | lit:answer=42 ==> answer=43 | {CHECK} | msg:WRONG-ANSWER\n");
+    let out = run(&Config { warm: Some(pool.join("role")), ..config(&src, &dir, &plants) });
+    assert_eq!((out.verdicts, out.code), (vec![("p1".to_string(), Verdict::Caught)], EXIT_OK));
+    assert!(dir.join("src/src/value.txt").is_file() && !pool.join("role/copy-1").exists(), "a cold copy; no warm copy over the budget");
+    assert!(held_copy.join("data").is_file(), "the held copy stays");
+    drop(held);
+    let _ = fs::remove_dir_all(src.parent().unwrap());
+}
+
+// no spec clause (PLANTS-WARM-BUDGET): the budget is the operator's number of GiB in the pool, else a share of the file
+// system; a budget file that is not a number is ignored and named
+#[test]
+fn the_warm_budget_is_the_operators_or_a_share_of_the_file_system() {
+    let pool = std::env::temp_dir().join(format!("xtask-plants-budget-set-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&pool);
+    fs::create_dir_all(&pool).unwrap();
+    let (share, how) = warm_budget(&pool).unwrap();
+    assert!(share > 0 && how.contains("of the"), "{how}");
+    fs::write(pool.join(BUDGET_FILE), "2.5\n").unwrap();
+    assert_eq!(warm_budget(&pool).unwrap().0, 5 << 29);
+    for bad in ["lots", "-1", "inf", ""] {
+        fs::write(pool.join(BUDGET_FILE), bad).unwrap();
+        let (b, how) = warm_budget(&pool).unwrap();
+        assert!(b == share && how.contains("ignored: not a number of GiB"), "{bad:?}: {how}");
+    }
+    let _ = fs::remove_dir_all(&pool);
+}
+
 // no spec clause (XTASK-PLANTS-CATCHER): one failing test in a recorded `cargo test` log names its binary and test
 #[test]
 fn catcher_names_the_failing_test_of_a_cargo_test_log() {
@@ -1279,4 +1400,107 @@ fn a_release_plant_command_is_warned_about() {
     let warns = release_warnings(&parse_plants(&text).unwrap());
     let want: Vec<String> = (0..warned.len()).map(|n| format!("plants: WARN-RELEASE: p{n}: its command builds with --release: {RELEASE_COST}")).collect();
     assert_eq!(warns, want);
+}
+
+// no spec clause: the skip lines of a log, distinct, with nextest's fold count dropped; the `SKIPPED lines:` summary
+// of `cargo xtask affected` and a set that is not one word are not skip lines (affected counts the same lines)
+#[test]
+fn skip_lines_are_read_from_a_log() {
+    let log = "test a ... ok\nSKIPPED timefmt_products: no localedef\n  SKIPPED zones_products: no localedef (x3)\nSKIPPED timefmt_products: no localedef\nSKIPPED lines: 2 (tests that skipped part of their checks)\nSKIPPED no colon here\nSKIPPED (as wanted): no cc\nSKIPPED transcripts/x.txt: no cc\n";
+    let got = skips::skips(log);
+    assert_eq!(got, vec![skips::Skip { set: "timefmt_products".into(), reason: "no localedef".into() }, skips::Skip { set: "zones_products".into(), reason: "no localedef".into() }, skips::Skip { set: "transcripts/x.txt".into(), reason: "no cc".into() }]);
+    assert!(skips::skips("test a ... ok\n").is_empty());
+}
+
+// no spec clause: `skips:<set>[,<set>]` is an optional field after the expectation, beside
+// `layout:traced` in either order; a malformed one is refused
+#[test]
+fn the_expected_skips_field_is_parsed() {
+    let p = parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:timefmt_products, zones_products").unwrap();
+    assert_eq!(p.skips, vec!["timefmt_products".to_string(), "zones_products".to_string()]);
+    assert_eq!(p.expect, Expect::Msg("FAILED".into()));
+    let q = parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:t1 | layout:traced").unwrap();
+    assert!(q.layout && q.skips == vec!["t1".to_string()] && q.cmd == "cargo test");
+    assert!(parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED").unwrap().skips.is_empty());
+    assert!(parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:").is_err());
+    assert!(parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:a b").is_err());
+    assert_eq!(parse_line("a | src/v.txt | lit:x ==> y | cargo test | msg:FAILED | skips:transcripts/x.txt").unwrap().skips, vec!["transcripts/x.txt".to_string()]);
+}
+
+/// A command that acts as a test whose only check skips under the mutant `answer=4<n>`: it prints the skip line a
+/// test prints and passes.
+fn skips_under(n: u32) -> String {
+    format!("if grep -q answer=4{n} src/value.txt; then echo 'SKIPPED fake_products: no localedef' >&2; exit 0; fi; {CHECK}")
+}
+
+// no spec clause: the copy complete: a plant whose only catching test skipped under the
+// mutant is SURVIVED with the skip named, or WARN-SKIP when the plants file expects that skip; never CAUGHT. A
+// failure of a test that ran stands as a catch, and so does a `msg:` match outside the skip lines; a failure the log
+// attributes to nothing does not, nor a `msg:` that matches only the skip line.
+#[test]
+fn a_plant_whose_catcher_skipped_is_not_caught() {
+    let (src, dir) = toy("skipcatch");
+    let plants = format!(
+        "s1 | src/value.txt | lit:answer=42 ==> answer=43 | {} | msg:WRONG-ANSWER\n\
+         s2 | src/value.txt | lit:answer=42 ==> answer=44 | {} | msg:WRONG-ANSWER | skips:fake_products\n\
+         s3 | src/value.txt | lit:answer=42 ==> answer=45 | echo 'SKIPPED fake_products: no localedef' >&2; echo 'test other ... FAILED'; {CHECK}\n\
+         s4 | src/value.txt | lit:answer=42 ==> answer=46 | echo 'SKIPPED fake_products: no localedef' >&2; grep -q answer=42 src/value.txt\n\
+         s5 | src/value.txt | lit:answer=42 ==> answer=47 | echo 'SKIPPED fake_products: no localedef' >&2; grep -q answer=42 src/value.txt || {{ echo 'MISMATCH value'; exit 1; }} | msg:MISMATCH value\n\
+         s6 | src/value.txt | lit:answer=42 ==> answer=48 | echo 'SKIPPED fake_products: no localedef' >&2; grep -q answer=42 src/value.txt | msg:localedef\n",
+        skips_under(3),
+        skips_under(4)
+    );
+    let cfg = config(&src, &dir, &plants);
+    let out = run(&cfg);
+    let v = |id: &str| out.verdicts.iter().find(|(i, _)| i == id).map(|(_, v)| *v);
+    assert_eq!(v("s1"), Some(Verdict::Survived));
+    assert_eq!(v("s2"), Some(Verdict::WarnSkip));
+    assert_eq!(v("s3"), Some(Verdict::WarnRcOnly), "a test that ran failed: the skip elsewhere does not undo the catch");
+    assert_eq!(v("s4"), Some(Verdict::Survived), "a failure the log names nothing for, with a skip, is not a catch");
+    assert_eq!(v("s5"), Some(Verdict::Caught), "the msg: failure is on a line that is not a skip: something that ran failed");
+    assert_eq!(v("s6"), Some(Verdict::Survived), "a msg: that matches only the skip line is not a catch");
+    assert_eq!(out.code, EXIT_SURVIVED);
+    let results = fs::read_to_string(dir.join("results.txt")).unwrap();
+    assert!(results.contains("\n# s1: SURVIVED; skipped under the mutant: fake_products (no localedef)"), "{results}");
+    assert!(results.contains("\n# s2: WARN-SKIP; skipped under the mutant: fake_products (no localedef)"), "{results}");
+    assert!(results.contains("\n# s3: WARN-RC-ONLY, caught by other (the test binary is not named in the log); skipped under the mutant: fake_products (no localedef)"), "{results}");
+    assert!(results.contains("1 WARN-SKIP"), "{results}");
+    let _ = fs::remove_dir_all(src.parent().unwrap());
+}
+
+/// A command that acts as a products test: it skips (passing) without the compiled locale in the copy's
+/// `target/test-locales`, and otherwise catches the mutant.
+const NEEDS_LOCALE: &str = "if [ ! -f target/test-locales/xx_XX.UTF-8/LC_COLLATE ]; then echo 'SKIPPED fake_products: no localedef' >&2; exit 0; fi; grep -q answer=42 src/value.txt || { echo WRONG-ANSWER; exit 1; }";
+
+// no spec clause: the copy carries the tree's `target/test-locales*` (and not the rest of
+// `target/`), so a test that needs them runs and catches the plant; with the tree's locale deliberately missing its
+// file the test skips in the copy and the plant is SURVIVED, the skip named, not CAUGHT
+#[test]
+fn the_copy_carries_the_test_locales_and_a_missing_one_is_not_a_catch() {
+    for (name, complete) in [("carried", true), ("carriedmissing", false)] {
+        let (src, dir) = toy(name);
+        let loc = src.join("target/test-locales/xx_XX.UTF-8");
+        fs::create_dir_all(&loc).unwrap();
+        fs::write(loc.join("LC_CTYPE"), "ctype").unwrap();
+        if complete {
+            fs::write(loc.join("LC_COLLATE"), "collate").unwrap();
+        }
+        fs::write(src.join("target/test-locales/xx_XX.UTF-8.lock"), "").unwrap();
+        let cfg = config(&src, &dir, &format!("c1 | src/value.txt | lit:answer=42 ==> answer=43 | {NEEDS_LOCALE} | msg:WRONG-ANSWER\n"));
+        let out = run(&cfg);
+        let copy = dir.join("src");
+        assert!(!copy.join("target/stale").exists(), "only the test caches are carried");
+        assert!(!copy.join("target/test-locales/xx_XX.UTF-8.lock").exists(), "a builder's lock is not carried");
+        assert_eq!(copy.join("target/test-locales/xx_XX.UTF-8/LC_COLLATE").exists(), complete);
+        let results = fs::read_to_string(dir.join("results.txt")).unwrap();
+        if complete {
+            assert_eq!(out.verdicts, vec![("c1".to_string(), Verdict::Caught)], "{results}");
+            assert_eq!(out.code, EXIT_OK);
+        } else {
+            assert_eq!(out.verdicts, vec![("c1".to_string(), Verdict::Survived)], "{results}");
+            assert!(results.contains("\n# c1: SURVIVED; skipped under the mutant: fake_products (no localedef)"), "{results}");
+            assert_eq!(out.code, EXIT_SURVIVED);
+        }
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
 }

@@ -42,7 +42,7 @@ struct iovec;
 extern long writev (int, const struct iovec *, int) __NIJI_FWUR;
 # endif
 #endif
-#if __NIJI_LFS64
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
 struct iovec;
 # ifndef __NIJI_D_preadv64
 #  define __NIJI_D_preadv64 1

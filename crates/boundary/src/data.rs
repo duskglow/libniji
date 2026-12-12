@@ -25,7 +25,7 @@ use niji_legacy::ctype_tables::{C_CLASS, C_CLASS32, C_TOLOWER, C_TOUPPER, ZERO};
 macro_rules! table_ptr {
     ($(#[$m:meta])* $name:ident: $t:ty = $table:ident) => {
         $(#[$m])*
-        #[allow(non_upper_case_globals)]
+        #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
         pub static $name: AtomicPtr<$t> = AtomicPtr::new($table.as_ptr().wrapping_add(ZERO).cast_mut());
     };
 }
@@ -70,7 +70,7 @@ macro_rules! data_word {
         // version node (spec Appendix B).
         #[cfg_attr(feature = "export", unsafe(no_mangle))]
         #[allow(unsafe_code)]
-        #[allow(non_upper_case_globals)]
+        #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
         pub static $name: $t = $init;
     };
 }
@@ -82,7 +82,7 @@ macro_rules! data_word {
 macro_rules! compat_word {
     ($(#[$m:meta])* $name:ident: $t:ty = $init:expr) => {
         $(#[$m])*
-        #[allow(non_upper_case_globals)]
+        #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
         pub static $name: $t = $init;
     };
 }
@@ -188,33 +188,39 @@ compat_word!(
 
 // ------------------------------------------------------------------------------ threads (§22)
 
-/// `__libc_single_threaded` (§22.1): non-zero until the process creates a thread.
-// UNSAFE(export): a C data symbol needs an unmangled name; unique per version node.
-#[cfg_attr(feature = "export", unsafe(no_mangle))]
-#[allow(unsafe_code)]
-#[allow(non_upper_case_globals)]
-pub static __libc_single_threaded: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(1);
+niji_kernel::phase! { startup(thread);
+    /// `__libc_single_threaded` (§22.1): non-zero until the process creates a thread.
+    // UNSAFE(export): a C data symbol needs an unmangled name; unique per version node.
+    #[cfg_attr(feature = "export", unsafe(no_mangle))]
+    #[allow(unsafe_code)]
+    #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
+    pub static __libc_single_threaded: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(1);
+}
 
-/// `__rseq_offset` (§22.9): the rseq area's offset from the thread pointer, in a process
-/// libniji started (glibc's `ld.so` defines its own; `libc.so.6` keeps this one local).
-// UNSAFE(export): as above.
-#[cfg_attr(feature = "runtime", unsafe(no_mangle))]
-#[allow(unsafe_code)]
-#[allow(non_upper_case_globals)]
-pub static __rseq_offset: core::sync::atomic::AtomicIsize = core::sync::atomic::AtomicIsize::new(0);
+niji_kernel::phase! { startup(thread), zeroed;
+    /// `__rseq_offset` (§22.9): the rseq area's offset from the thread pointer, in a process
+    /// libniji started (glibc's `ld.so` defines its own; `libc.so.6` keeps this one local).
+    // UNSAFE(export): as above.
+    #[cfg_attr(feature = "runtime", unsafe(no_mangle))]
+    #[allow(unsafe_code)]
+    #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
+    pub static __rseq_offset: core::sync::atomic::AtomicIsize = core::sync::atomic::AtomicIsize::new(0);
+}
 
-/// `__rseq_size` (§22.9): the registered area's size, 0 when registration is off or failed.
-// UNSAFE(export): as above.
-#[cfg_attr(feature = "runtime", unsafe(no_mangle))]
-#[allow(unsafe_code)]
-#[allow(non_upper_case_globals)]
-pub static __rseq_size: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+niji_kernel::phase! { startup(thread), zeroed;
+    /// `__rseq_size` (§22.9): the registered area's size, 0 when registration is off or failed.
+    // UNSAFE(export): as above.
+    #[cfg_attr(feature = "runtime", unsafe(no_mangle))]
+    #[allow(unsafe_code)]
+    #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
+    pub static __rseq_size: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+}
 
 /// `__rseq_flags` (§22.9): always 0.
 // UNSAFE(export): as above.
 #[cfg_attr(feature = "runtime", unsafe(no_mangle))]
 #[allow(unsafe_code)]
-#[allow(non_upper_case_globals)]
+#[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
 pub static __rseq_flags: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 // `__niji_build_tag@NIJI_PRIVATE` (L14-10, D-27.22), which libniji's `ld.so` compares with its own, is not
@@ -231,7 +237,7 @@ pub static __rseq_flags: core::sync::atomic::AtomicU32 = core::sync::atomic::Ato
 // UNSAFE(export): as above; read only by a debugger.
 #[cfg_attr(feature = "runtime", unsafe(no_mangle))]
 #[allow(unsafe_code)]
-#[allow(non_upper_case_globals)]
+#[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
 #[cfg_attr(feature = "runtime", used)]
 pub static __niji_thread_db: niji_rt::thread::Debug<'static> =
     niji_rt::thread::Debug::new(&crate::thread::HEAD, &crate::thread::LIVE, &crate::thread::TLS_IMAGE);
@@ -251,13 +257,25 @@ use niji_legacy::stdio_compat::{word, FILE_WORDS};
 // with exports: the host C library's own code reads the objects of these names (its exit-time
 // flush walks `_IO_list_all`), and must keep reading its own.
 macro_rules! product_data {
+    // Placed by phase (`niji_kernel::phase!`).
+    (phase($($p:tt)*); $(#[$m:meta])* $name:ident: $t:ty = $init:expr) => {
+        niji_kernel::phase! { $($p)*;
+            $(#[$m])*
+            // UNSAFE(export): a C data symbol needs an unmangled name; names are unique per
+            // version node (spec Appendix B).
+            #[cfg_attr(feature = "runtime", unsafe(no_mangle))]
+            #[allow(unsafe_code)]
+            #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
+            pub static $name: $t = $init;
+        }
+    };
     ($(#[$m:meta])* $name:ident: $t:ty = $init:expr) => {
         $(#[$m])*
         // UNSAFE(export): a C data symbol needs an unmangled name; names are unique per
         // version node (spec Appendix B).
         #[cfg_attr(feature = "runtime", unsafe(no_mangle))]
         #[allow(unsafe_code)]
-        #[allow(non_upper_case_globals)]
+        #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
         pub static $name: $t = $init;
     };
 }
@@ -271,7 +289,7 @@ macro_rules! libresolv_data {
         // version node (spec Appendix B).
         #[cfg_attr(any(feature = "runtime", feature = "libresolv"), unsafe(no_mangle))]
         #[allow(unsafe_code)]
-        #[allow(non_upper_case_globals)]
+        #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
         pub static $name: $t = $init;
     };
 }
@@ -294,11 +312,11 @@ product_data!(
     /// `_IO_2_1_stdin_`.
     _IO_2_1_stdin_: FileObject = FileObject::standard(0)
 );
-product_data!(
+product_data!(phase(first_use(printf));
     /// `_IO_2_1_stdout_`.
     _IO_2_1_stdout_: FileObject = FileObject::standard(1)
 );
-product_data!(
+product_data!(phase(startup(stdio));
     /// `_IO_2_1_stderr_`.
     _IO_2_1_stderr_: FileObject = FileObject::standard(2)
 );
@@ -306,15 +324,15 @@ product_data!(
     /// `stdin`.
     stdin: AtomicPtr<FileObject> = AtomicPtr::new(core::ptr::addr_of!(_IO_2_1_stdin_).cast_mut())
 );
-product_data!(
+product_data!(phase(first_use(printf));
     /// `stdout`.
     stdout: AtomicPtr<FileObject> = AtomicPtr::new(core::ptr::addr_of!(_IO_2_1_stdout_).cast_mut())
 );
-product_data!(
+product_data!(phase(startup(stdio));
     /// `stderr`.
     stderr: AtomicPtr<FileObject> = AtomicPtr::new(core::ptr::addr_of!(_IO_2_1_stderr_).cast_mut())
 );
-product_data!(
+product_data!(phase(startup(stdio), zeroed);
     /// `_IO_list_all`: the most recently opened stream (0 when none); each `_chain` the next.
     _IO_list_all: AtomicUsize = AtomicUsize::new(0)
 );
@@ -562,11 +580,11 @@ pub fn set_hconf(multi: bool, reorder: bool) {
 // (opaque), and the two strings. Products only, as the other objects the host C library's own code
 // may read.
 
-product_data!(
+product_data!(phase(first_use(setlocale), zeroed);
     /// `_nl_msg_cat_cntr` (§7.7): the change counter `gettext.h` caching code reads.
     _nl_msg_cat_cntr: AtomicI32 = AtomicI32::new(0)
 );
-product_data!(
+product_data!(phase(first_use(gettext), zeroed);
     /// `_nl_domain_bindings` (§7.7): NULL until the first binding.
     _nl_domain_bindings: AtomicUsize = AtomicUsize::new(0)
 );
@@ -596,7 +614,7 @@ macro_rules! libm_data {
         // version node (spec Appendix B).
         #[cfg_attr(feature = "libm", unsafe(no_mangle))]
         #[allow(unsafe_code)]
-        #[allow(non_upper_case_globals)]
+        #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
         pub static $name: $t = $init;
     };
 }

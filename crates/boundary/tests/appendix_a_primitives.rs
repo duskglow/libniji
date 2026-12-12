@@ -1510,9 +1510,9 @@ fn selftest_synced_child_ends_when_between_fails() {
     if probe().as_deref() == Some("synced-between-fails") {
         selftest::mark_own_process();
         std::panic::set_hook(Box::new(|_| {}));
-        let start = std::time::Instant::now();
+        let start = spectest::elapsed::Span::start();
         let r = std::panic::catch_unwind(|| selftest::in_child_synced(|_| 0, |_| 0, |_| panic!("between fails")));
-        let quick = start.elapsed() < Duration::from_millis(u64::try_from(selftest::SYNCED_GO_TIMEOUT_MS / 2).unwrap());
+        let quick = start.end().counted() < Duration::from_millis(u64::try_from(selftest::SYNCED_GO_TIMEOUT_MS / 2).unwrap());
         K.exit_group(match (r.is_err(), quick) {
             (true, true) => 0,
             (false, _) => 1,

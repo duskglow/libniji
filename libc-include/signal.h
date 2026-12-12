@@ -1300,7 +1300,7 @@ extern int fsync (int);
 # endif
 # ifndef __NIJI_D_ftruncate
 #  define __NIJI_D_ftruncate 1
-#  if (__NIJI_POSIX >= 199309 && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#  if (__NIJI_POSIX >= 199309 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern int ftruncate (int, long) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
 #   else
@@ -1456,7 +1456,7 @@ extern int pipe (int [2]) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_pread
 #  define __NIJI_D_pread 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 500
+#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
 extern long pread (int, void *, unsigned long, long) __NIJI_FWUR;
 #  elif __NIJI_FOB64
 extern long pread (int, void *, unsigned long, long) __asm__ ("pread64") __NIJI_FWUR;
@@ -1468,7 +1468,7 @@ extern int profil (short unsigned int *, unsigned long, unsigned long, unsigned 
 # endif
 # ifndef __NIJI_D_pwrite
 #  define __NIJI_D_pwrite 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 500
+#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern long pwrite (int, const void *, unsigned long, long) __asm__ ("pwrite64") __NIJI_FWUR;
 #   else
@@ -1592,7 +1592,7 @@ extern int tcsetpgrp (int, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_truncate
 #  define __NIJI_D_truncate 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern int truncate (const char *, long) __NIJI_NOTHROW __asm__ ("truncate64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #   else

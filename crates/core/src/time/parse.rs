@@ -104,6 +104,9 @@ pub struct Options {
     pub fold: bool,
 }
 
+/// The largest value of `n` decimal digits, `n` from 0 to 9: a year field's bound.
+const YEAR_MAX: [i64; 10] = [0, 9, 99, 999, 9_999, 99_999, 999_999, 9_999_999, 99_999_999, 999_999_999];
+
 /// The deepest nesting of locale formats (`%c` inside an era format inside `%EY` ...).
 const DEPTH: u8 = 8;
 
@@ -222,6 +225,22 @@ impl<E: Env> Scan<'_, E> {
         Some(i - pos)
     }
 
+    /// The weekday name at `pos` (`%a`): the weekday and the input after it. Out of line, as is
+    /// [`Scan::month_name`]: inlined, the name searches crowd the registers of `walk`'s fields.
+    #[inline(never)]
+    fn day_name(&self, pos: usize) -> Option<(i64, usize)> {
+        let t = self.time;
+        self.longest(pos, (0..7).flat_map(|w| [t.abday(w), t.day(w)].into_iter().flatten().map(move |n| (w, n))))
+    }
+
+    /// The month name at `pos` (`%b`): the month (0 = January) and the input after it.
+    #[inline(never)]
+    fn month_name(&self, pos: usize) -> Option<(i64, usize)> {
+        let t = self.time;
+        let names = [&lctime::ABMON, &lctime::MON, &lctime::ABALTMON, &lctime::ALTMON];
+        self.longest(pos, (0..12).flat_map(|m| names.into_iter().filter_map(move |b| t.month(b, m)).map(move |n| (m, n))))
+    }
+
     /// The longest non-empty candidate the input starts with (the first of equal lengths):
     /// its value and the input after it.
     fn longest(&self, pos: usize, cands: impl IntoIterator<Item = (i64, &'static [u8])>) -> Option<(i64, usize)> {
@@ -307,7 +326,7 @@ impl<E: Env> Scan<'_, E> {
         self.time.eras().nth(k)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per part of the conversion being parsed")]
     fn conversion(&self, acc: &mut Acc<E::Zone>, pos: usize, conv: u8, modifier: Option<u8>, width: Option<usize>, depth: u8, era: Option<usize>) -> Option<usize> {
         let valid = match modifier {
             Some(b'E') => matches!(conv, b'c' | b'C' | b'x' | b'X' | b'y' | b'Y'),
@@ -331,7 +350,7 @@ impl<E: Env> Scan<'_, E> {
         // A year-like field: unsigned, as wide as its digits allow.
         let year = |digits: usize| {
             let digits = width.unwrap_or(digits).min(9);
-            self.number(pos, digits, 0, 10i64.pow(u32::try_from(digits).unwrap_or(9)) - 1)
+            self.number(pos, digits, 0, YEAR_MAX.get(digits).copied().unwrap_or(999_999_999))
         };
         let set = |slot: &mut Option<i32>, (v, p): (i64, usize), base: i64| -> Option<usize> {
             *slot = Some(small(v - base)?);
@@ -341,17 +360,10 @@ impl<E: Env> Scan<'_, E> {
         match conv {
             b'%' => (self.input.get(pos) == Some(&b'%')).then_some(pos + 1),
             b'n' | b't' => Some(skip_space(self.input, pos)),
-            b'a' | b'A' => {
-                let t = self.time;
-                set(&mut o.wday, self.longest(pos, (0..7).flat_map(|w| [t.abday(w), t.day(w)].into_iter().flatten().map(move |n| (w, n))))?, 0)
-            }
-            b'b' | b'B' | b'h' => {
-                let t = self.time;
-                let bases = [lctime::ABMON, lctime::MON, lctime::ABALTMON, lctime::ALTMON];
-                set(&mut o.mon, self.longest(pos, (0..12).flat_map(|m| bases.into_iter().filter_map(move |b| t.month(b, m)).map(move |n| (m, n))))?, 0)
-            }
+            b'a' | b'A' => set(&mut o.wday, self.day_name(pos)?, 0),
+            b'b' | b'B' | b'h' => set(&mut o.mon, self.month_name(pos)?, 0),
             b'p' => {
-                let (am, pm) = (self.time.string(lctime::AM), self.time.string(lctime::PM));
+                let (am, pm) = (self.time.string(lctime::AM_STR), self.time.string(lctime::PM_STR));
                 if let Some((v, p)) = self.longest(pos, [(0, am), (1, pm)]) {
                     acc.pm = Some(v == 1);
                     Some(p)
@@ -573,7 +585,7 @@ impl<E: Env> Scan<'_, E> {
             None => iso(),
         };
         if let Some(day) = day {
-            let (cy, cm, cd) = civil::civil_from_days64(day);
+            let (cy, cm, cd, cyd) = civil::civil_days64(day);
             o.wday = o.wday.or(small(weekday(day)));
             match year {
                 // A week or day-of-year date in a neighbouring year keeps the year the input gave
@@ -599,7 +611,7 @@ impl<E: Env> Scan<'_, E> {
                     o.year = o.year.or(small(cy - 1900));
                     o.mon = o.mon.or(Some(i32::from(cm) - 1));
                     o.mday = o.mday.or(Some(i32::from(cd)));
-                    o.yday = o.yday.or(small(day - jan1(cy)));
+                    o.yday = o.yday.or(Some(i32::from(cyd)));
                 }
             }
         }

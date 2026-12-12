@@ -304,6 +304,19 @@ const NATIVE_FILE: &str = "src/ffi.rs";
 /// Rust dylib's ABI note (D-X.10, spec/abi/rust-abi.toml). Any other section is rejected.
 const NATIVE_SECTION: &str = "#[unsafe(link_section = \".note.niji.rustabi\")]";
 
+/// D-X.243: the only `link_section` outside native's ABI note: the phase macro's two section forms.
+const PLACEMENT_CATEGORY: &str = "placement";
+const PLACEMENT_FILE: &str = "src/phase.rs";
+const PLACEMENT_FORM: &str = "#[unsafe(link_section = concat!(";
+
+/// A `link_section` on the comment- and string-stripped line `l` of `rel` in the crate `dir` that is not
+/// the phase macro's (crates/kernel/src/phase.rs), as an error; native's is its own category's to check.
+fn raw_link_section(dir: &Path, rel: &str, l: &str, is_native: bool) -> Option<String> {
+    let placement = dir.ends_with("kernel") && rel == PLACEMENT_FILE && l.starts_with(PLACEMENT_FORM);
+    (l.contains("link_section") && !is_native && !placement)
+        .then(|| "a raw `#[link_section]`: place a static by phase with `niji_kernel::phase!` (crates/kernel/src/phase.rs, D-X.243)".to_string())
+}
+
 /// The `UNSAFE(<category>)` tag documenting a site, searched in the `window` source lines
 /// above `line` (inclusive).
 fn tag_above(src_lines: &[&str], line: usize, window: usize) -> Option<String> {
@@ -452,6 +465,16 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
                     continue;
                 }
                 if line.contains("forbid(unsafe_code)") || line.contains("deny(unsafe_code)") || line.contains("allow(unsafe_code)") {
+                    continue;
+                }
+                // D-X.243: a section is named only by phase (`niji_kernel::phase!`), so placement is
+                // declared on the code and collected by `cargo xtask so`; native's ABI note aside.
+                if let Some(e) = raw_link_section(dir, &rel, line.trim(), is_native) {
+                    errors.push(format!("{}:{}: {e}", f.display(), n + 1));
+                    continue;
+                }
+                if line.contains("link_section") && !is_native {
+                    *counts.entry(PLACEMENT_CATEGORY.to_string()).or_default() += 1;
                     continue;
                 }
                 if is_native {
@@ -1140,6 +1163,17 @@ pub fn reexec_audit(root: &Path) -> Result<(), String> {
         Err(format!("reexec-audit: {} problem(s):\n{}", errors.len(), errors.join("\n")))
     }
 }
+
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("crash-audit", crash_audit),
+    ("csys-audit", csys_audit),
+    ("env-audit", env_audit),
+    ("opaque-audit", opaque_audit),
+    ("purity", purity),
+    ("reexec-audit", reexec_audit),
+    ("unsafe-audit", unsafe_audit),
+];
 
 #[cfg(test)]
 mod reexec_tests {

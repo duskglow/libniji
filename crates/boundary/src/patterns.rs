@@ -26,13 +26,10 @@
 //!   the real user ID; `wordexp`'s `~` is `$HOME` whenever it is set (XCU 2.6.1), else the
 //!   passwd entry. `~user` is the passwd entry (through the name-service switch and cache).
 
-use core::sync::atomic::AtomicUsize;
-use core::sync::atomic::Ordering::{AcqRel, Acquire};
-
 use niji::error::{Errno, KResult};
 use niji::mem::{InlineVec, TryVec};
 use niji::pattern::fnmatch;
-use niji::pattern::glob::{self, Access, Failure, KernelAccess};
+use niji::pattern::glob::{self, Access, Failure};
 use niji::pattern::wordexp::{self, Shell, WordError, Words};
 use niji_abi::callback::{GlobErrFn, GlobT};
 use niji_abi::ctypes::{c_char, c_int, c_void};
@@ -42,6 +39,7 @@ use niji_legacy::nss;
 use niji_legacy::versioned::GlobExistence;
 use niji_legacy::nss_files::Key;
 
+use crate::posix::s22_threads::guarded;
 use crate::sys::CSys;
 use crate::{caller_alloc, conv, errno, locale, process, spawn, strz};
 
@@ -110,15 +108,13 @@ struct AltAccess<'a> {
     exist: GlobExistence,
 }
 
-/// `glob` calls with call-outs running in any thread (D-22.36): their frames in this library
-/// carry language-specific data (a call-out's callback type may unwind, and an unwind through
-/// it aborts), so while one runs a thread exit cannot skip its walk
-/// ([`crate::backtrace::handler_possible`]).
-static CALLOUTS: AtomicUsize = AtomicUsize::new(0);
+/// The kernel walk's guard: its undo runs when `errfunc` ends the thread or throws (D-14.26).
+struct ThreadGuard;
 
-/// Whether a `glob` with call-outs is running in some thread.
-pub(crate) fn callouts_running() -> bool {
-    CALLOUTS.load(Acquire) != 0
+impl glob::Guard for ThreadGuard {
+    fn run<T, R>(&self, state: &mut T, body: impl FnOnce(&mut T) -> R, undo: fn(&mut T)) -> Option<R> {
+        guarded(state, body, undo)
+    }
 }
 
 fn report(errfunc: Option<GlobErrFn>, path: &[u8], e: Errno) -> bool {
@@ -316,24 +312,18 @@ fn glob_versioned(pattern: KResult<&[u8]>, flags: c_int, errfunc: Option<GlobErr
         g.gl_offs = 0;
     }
     let loc = locale::current();
-    // The call-outs (`errfunc`, the `GLOB_ALTDIRFUNC` functions) are frames with unwind work
-    // (they abort an unwind through them): while one may run, a thread exit walks its stack.
-    let callouts = errfunc.is_some() || flags & glob::ALTDIRFUNC != 0;
-    if callouts {
-        CALLOUTS.fetch_add(1, AcqRel);
-    }
+    // A call-out that ends the thread (`pthread_exit`, cancellation, a C++ throw) unwinds through
+    // the walk's frames, which have no landing pads (D-14.6, D-14.26). Its heap blocks stay
+    // allocated; the caller's own `GLOB_ALTDIRFUNC` handle is the caller's to close.
     let r = if flags & glob::ALTDIRFUNC != 0 {
         let mut acc = AltAccess { g, errfunc, exist };
         glob::glob(pat, flags, loc, &mut acc)
     } else {
         let mut on_error = |p: &[u8], e: Errno| report(errfunc, p, e);
         let mut on_home = |u: Option<&[u8]>| glob_home(u);
-        let mut acc = KernelAccess { sys: &CSys, on_error: &mut on_error, on_home: &mut on_home };
-        glob::glob(pat, flags, loc, &mut acc)
+        let on_error: Option<glob::ErrorFn<'_>> = if errfunc.is_some() { Some(&mut on_error) } else { None };
+        glob::glob_kernel(&CSys, &ThreadGuard, pat, flags, loc, on_error, &mut on_home)
     };
-    if callouts {
-        CALLOUTS.fetch_sub(1, AcqRel);
-    }
     let offs = width(g.gl_offs);
     let found = match r {
         Ok(f) => f,
@@ -460,10 +450,8 @@ impl Shell for ProcessShell {
     }
 
     fn glob(&mut self, pattern: &[u8], out: &mut TryVec<TryVec<u8>>) -> KResult<()> {
-        let mut on_error = |_: &[u8], _: Errno| false;
         let mut on_home = |u: Option<&[u8]>| glob_home(u);
-        let mut acc = KernelAccess { sys: &CSys, on_error: &mut on_error, on_home: &mut on_home };
-        match glob::glob(pattern, 0, locale::current(), &mut acc) {
+        match glob::glob_kernel(&CSys, &ThreadGuard, pattern, 0, locale::current(), None, &mut on_home) {
             Ok(f) => {
                 *out = f.paths;
                 Ok(())

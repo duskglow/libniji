@@ -159,6 +159,11 @@ pub fn check(root: &Path) -> Result<(), String> {
     ))
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("old-name", check),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

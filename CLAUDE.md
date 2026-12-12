@@ -59,6 +59,7 @@ cargo xtask affected --run --repeat 20 --only <target>   # flake check: builds o
 cargo xtask clippy           # workspace, all targets, -D warnings: must be clean
 cargo xtask static           # policy checks (unsafe audit, traceability, compat ids, ...)
 cargo xtask precheck --jobs <labels> --head <sha>   # every cheap hand-back check; red = NOT READY
+cargo xtask health --base origin/next   # code health against next: each finding names its fix (CONTRIBUTING.md)
 cargo xtask bench --compare --counters <bench name>   # instructions per call, libniji vs glibc
 ```
 

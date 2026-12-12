@@ -643,6 +643,11 @@ fn run_on(root: &Path, check: bool, in_place: bool, train: bool) -> Result<(), S
     Ok(())
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("codemap", |r| run(r, true, false)),
+];
+
 #[cfg(test)]
 mod tests {
     // no spec clause: code map tooling (XTASK-CODEMAP).

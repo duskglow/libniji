@@ -28,16 +28,28 @@ pub fn parse_plants(text: &str) -> Result<Vec<Plant>, String> {
 
 pub(super) fn parse_line(line: &str) -> Result<Plant, String> {
     let mut fields: Vec<&str> = line.split(" | ").map(str::trim).collect();
-    // PLANTS-UNGROUPED-MUTANTS: an optional last field `layout:traced`, after the expectation.
+    // Optional fields after the expectation, in either order: `layout:traced`, and `skips:<set>[,<set>...]`, the
+    // test sets whose skip under the mutant is expected (a set as a skip line names it, `crate::skip_line::is_set`).
     let mut layout = false;
-    if fields.len() >= 5
-        && let Some(v) = fields[fields.len() - 1].strip_prefix("layout:") {
-            if v.trim() != "traced" {
-                return Err(format!("`layout:{v}`: the only layout mark is `layout:traced` (the plant's products are built with the traced start-up layout)"));
+    let mut skips: Option<Vec<String>> = None;
+    while fields.len() >= 5 {
+        let last = fields[fields.len() - 1];
+        if let Some(v) = last.strip_prefix("layout:") {
+            if v.trim() != "traced" || layout {
+                return Err(format!("`layout:{v}`: the only layout mark is `layout:traced`, once (the plant's products are built with the traced start-up layout)"));
             }
             layout = true;
-            fields.pop();
+        } else if let Some(v) = last.strip_prefix("skips:") {
+            let sets: Vec<String> = v.split(',').map(|t| t.trim().to_string()).collect();
+            if skips.is_some() || !sets.iter().all(|t| crate::skip_line::is_set(t)) {
+                return Err(format!("`skips:{v}`: one field naming the test sets whose skip is expected, `skips:<set>[,<set>...]`"));
+            }
+            skips = Some(sets);
+        } else {
+            break;
         }
+        fields.pop();
+    }
     if fields.len() < 4 {
         return Err("expected `id | path | pattern | cmd | msg:<regex>` (or `equivalent:<reason>` last)".into());
     }
@@ -82,7 +94,7 @@ pub(super) fn parse_line(line: &str) -> Result<Plant, String> {
             return Err(format!("{id}: a plant on a .S file must name its `niji_machine_<fn>:` label (e.g. perl:s/(niji_machine_<fn>:.*?)<pattern>/$1<replacement>/s)"));
         }
     }
-    Ok(Plant { id: id.to_string(), path: path.to_string(), pattern, cmd, expect, layout })
+    Ok(Plant { id: id.to_string(), path: path.to_string(), pattern, cmd, expect, layout, skips: skips.unwrap_or_default() })
 }
 
 /// A `perl:` pattern is one `s` substitution changing one site: no `g` (every site) and no `r`

@@ -65,7 +65,7 @@ pub struct Client {
 /// `struct clnt_ops`.
 #[repr(C)]
 #[derive(Debug)]
-#[allow(missing_docs)]
+#[allow(missing_docs, reason = "the members of the C structure, named by the RPC interface")]
 pub struct ClntOps {
     pub cl_call: Option<extern "C" fn(*mut Client, c_ulong, XdrProc, *mut c_char, XdrProc, *mut c_char, Timeval) -> c_int>,
     pub cl_abort: Option<extern "C" fn(*mut Client)>,
@@ -94,7 +94,7 @@ pub struct AuthC {
 /// `struct auth_ops`.
 #[repr(C)]
 #[derive(Debug)]
-#[allow(missing_docs)]
+#[allow(missing_docs, reason = "the members of the C structure, named by the RPC interface")]
 pub struct AuthOps {
     pub ah_nextverf: Option<extern "C" fn(*mut AuthC)>,
     pub ah_marshal: Option<extern "C" fn(*mut AuthC, *mut Xdr) -> c_int>,

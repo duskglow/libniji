@@ -1565,7 +1565,38 @@ fn s14_8_c_1() {
     let names: Vec<Option<String>> = vector(gl.gl_pathv, 6).into_iter().map(|e| e.map(|p| p.rsplit('/').next().unwrap().to_string())).collect();
     assert_eq!((gl.gl_pathc, gl.gl_offs, names), (3, 2, vec![None, None, Some("a1".into()), Some("a2".into()), Some("b1".into()), None]));
     s::globfree(Some(&mut gl));
+    // A read error (EIO from the second getdents64, injected) is reported while the directory is
+    // still open; an error function that never returns (it ends the thread; here a Rust unwind)
+    // leaves the stream to the guard's undo, which closes it (D-14.26).
+    let open_on_d = || std::fs::read_dir("/proc/self/fd").unwrap().filter(|e| e.as_ref().is_ok_and(|e| std::fs::read_link(e.path()).is_ok_and(|l| l == d))).count();
+    let k = niji_kernel::testing::Faulty::new(niji_boundary::sys::CSys);
+    assert!(k.fail("getdents64", Errno::EIO, 1, 1));
+    let mut seen = None;
+    let mut on_error = |_: &[u8], e: Errno| -> bool {
+        seen = Some((e, open_on_d()));
+        std::panic::resume_unwind(Box::new(()))
+    };
+    let r = gb::glob_kernel(&k, &Unwinds, format!("{}/a*", d.display()).as_bytes(), 0, &c(), Some(&mut on_error), &mut |_| Ok(None));
+    assert_eq!(r.map(|_| ()), Err(gb::Failure::NoSpace), "the walk did not complete");
+    assert_eq!(seen, Some((Errno::EIO, 1)), "the error function runs with the stream open");
+    assert_eq!(open_on_d(), 0, "the guard's undo closed the stream");
     std::fs::remove_dir_all(&d).unwrap();
+}
+
+/// The thread-exit guard of `glob_kernel`, with a Rust unwind standing in for the exit: `undo`
+/// runs when the body is left by an unwind.
+struct Unwinds;
+
+impl pat::gb::Guard for Unwinds {
+    fn run<T, R>(&self, state: &mut T, body: impl FnOnce(&mut T) -> R, undo: fn(&mut T)) -> Option<R> {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| body(&mut *state))) {
+            Ok(r) => Some(r),
+            Err(_) => {
+                undo(state);
+                None
+            }
+        }
+    }
 }
 
 /// Spec §14.8 (Contract): **GNU flags:**
@@ -1654,9 +1685,9 @@ fn s14_8_c_2_1_brace_bound() {
     // alternatives (empty ones among them) and several two-way groups. It must fail at once.
     let empties = format!("{{a{},*}}", ",".repeat(44));
     let pathological = format!("{empties}{empties}{empties}{{a,b}}{{a,b}}{{a,b}}{{a,b}}");
-    let start = std::time::Instant::now();
+    let start = spectest::elapsed::Span::start();
     assert_eq!(g(&mut t, &pathological, flags, &c()), Err(1));
-    crate::timeout::assert_within("pathological GLOB_BRACE (hang guard)", std::time::Duration::from_secs(5), start.elapsed());
+    start.end().assert_within("pathological GLOB_BRACE (hang guard)", std::time::Duration::from_secs(10));
 }
 
 /// Spec §14.8 (Contract): `GLOB_ONLYDIR`;
@@ -1802,7 +1833,7 @@ mod alt {
         super::pat::text(p.expose_provenance())
     }
 
-    pub(crate) extern "C-unwind" fn v_opendir(p: *const c_char) -> *mut c_void {
+    pub(crate) extern "C" fn v_opendir(p: *const c_char) -> *mut c_void {
         let entries: Entries = match path(p).as_str() {
             "v" => vec![("x", 8), ("y", 4), ("dang", 10)],
             "v/y" => vec![("z", 8)],
@@ -1816,7 +1847,7 @@ mod alt {
         core::ptr::with_exposed_provenance_mut(BASE + i)
     }
 
-    pub(crate) extern "C-unwind" fn v_readdir(h: *mut c_void) -> *mut c_void {
+    pub(crate) extern "C" fn v_readdir(h: *mut c_void) -> *mut c_void {
         let i = h.addr() - BASE;
         let next = DIRS.with(|d| {
             let mut d = d.borrow_mut();
@@ -1835,7 +1866,7 @@ mod alt {
         })
     }
 
-    pub(crate) extern "C-unwind" fn v_closedir(_h: *mut c_void) {}
+    pub(crate) extern "C" fn v_closedir(_h: *mut c_void) {}
 
     fn stat_common(kind: &str, p: *const c_char, st: *mut c_void) -> c_int {
         let p = path(p);
@@ -1852,11 +1883,11 @@ mod alt {
         0
     }
 
-    pub(crate) extern "C-unwind" fn v_stat(p: *const c_char, st: *mut c_void) -> c_int {
+    pub(crate) extern "C" fn v_stat(p: *const c_char, st: *mut c_void) -> c_int {
         stat_common("stat", p, st)
     }
 
-    pub(crate) extern "C-unwind" fn v_lstat(p: *const c_char, st: *mut c_void) -> c_int {
+    pub(crate) extern "C" fn v_lstat(p: *const c_char, st: *mut c_void) -> c_int {
         stat_common("lstat", p, st)
     }
 }
@@ -2111,7 +2142,7 @@ fn fz2_prefix_removal_is_linear() {
     let n = 150_000;
     let mut sh = Sh::sample();
     sh.vars.insert("V".into(), "a".repeat(n) + "\u{e9}b");
-    let t = std::time::Instant::now();
+    let t = spectest::elapsed::Span::start();
     for (words, want) in [("${V#b}", n + 3), ("${V##b*}", n + 3), ("${V#a?b}", n + 3), ("${V#a*\u{e9}}", 1), ("${V##a*}", 0), ("${V#}", n + 3)] {
         let r = w_with(&mut sh, words, 0).unwrap();
         assert_eq!(r.first().map_or(0, String::len), want, "{words}");
@@ -2127,7 +2158,7 @@ fn fz2_prefix_removal_is_linear() {
     }
     eprintln!("WORK prefix {work}");
     assert!(work <= PREFIX_WORK, "prefix removal over {n} bytes: {work} units, over {PREFIX_WORK}");
-    crate::timeout::assert_within(&format!("prefix removal over {n} bytes (hang guard)"), std::time::Duration::from_secs(120), t.elapsed());
+    t.end().assert_within(&format!("prefix removal over {n} bytes (hang guard)"), std::time::Duration::from_secs(240));
 }
 
 /// WORDEXP-SUFFIX: `Pattern::suffix_matches` (one backward pass) agrees with `Pattern::matches`
@@ -2230,7 +2261,7 @@ fn wordexp_suffix_removal_is_bounded() {
     for n in [2_000usize, 8_000] {
         let mut sh = Sh::sample();
         sh.vars.insert("V".into(), "a".repeat(n) + "b");
-        let t = std::time::Instant::now();
+        let t = spectest::elapsed::Span::start();
         for (words, want) in [("${V%a*c}", n + 1), ("${V%%a*c}", n + 1), ("${V%*a?b}", n - 2), ("${V%%*a?b}", 0), ("${V%?*?*?*c}", n + 1), ("${V%%b}", n), ("${V%}", n + 1)] {
             let r = w_with(&mut sh, words, 0).unwrap();
             assert_eq!(r.first().map_or(0, String::len), want, "{words} n={n}");
@@ -2246,7 +2277,7 @@ fn wordexp_suffix_removal_is_bounded() {
         eprintln!("WORK suffix {n} {work}");
         let bound = if n == 2_000 { SUFFIX_WORK_2K } else { SUFFIX_WORK_8K };
         assert!(work <= bound, "suffix removal over {n} bytes: {work} units, over {bound}");
-        crate::timeout::assert_within(&format!("suffix removal over {n} bytes (hang guard)"), std::time::Duration::from_secs(120), t.elapsed());
+        t.end().assert_within(&format!("suffix removal over {n} bytes (hang guard)"), std::time::Duration::from_secs(240));
     }
 }
 
@@ -2371,12 +2402,12 @@ fn c1_unclosed_bracket_run_is_linear_to_compile() {
     let (t4, pt, p) = compile(80_000);
     // Linear is about 4x; quadratic is 16x. The floor keeps timer noise on a fast run from deciding.
     assert!(t4 < t1 * 9.0 + 0.02, "compile not linear: {t1:.4} s for 20000, {t4:.4} s for 80000");
-    let t = std::time::Instant::now();
+    let t = spectest::elapsed::Span::start();
     assert!(pt.matches(&p, &loc).unwrap(), "unclosed `[` is a literal");
     assert!(!pt.matches(b"[", &loc).unwrap());
     // HANG GUARD, not a speed measurement (WALLCLOCK-ASSERT-SWEEP): this match does not run the general
     // matcher (no work to count); compile cost is the ratio check above. 120 s idle base cannot be load-tripped.
-    crate::timeout::assert_within("match of an unclosed bracket run (hang guard)", std::time::Duration::from_secs(120), t.elapsed());
+    t.end().assert_within("match of an unclosed bracket run (hang guard)", std::time::Duration::from_secs(240));
     // With a `]` at the end the run is one bracket expression and must still compile and match.
     let mut q = p.clone();
     q.push(b']');

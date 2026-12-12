@@ -6,6 +6,7 @@
 //! `environ`. In a test process the host C library started, `environ` and the program names are
 //! the host's objects (`crate::ffi`), and the auxiliary vector is read from `/proc/self/auxv`.
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
 use niji_kernel::auxv::Auxv;
@@ -25,18 +26,30 @@ use crate::ffi;
 use crate::heap::{KernelPages, HEAP};
 use crate::sys::CSys;
 
-/// `atexit`, `on_exit` and `__cxa_atexit` registrations.
-pub static EXIT_HANDLERS: Registry = Registry::new();
+niji_kernel::phase! { startup(aux), zeroed;
+    /// `atexit`, `on_exit` and `__cxa_atexit` registrations.
+    pub static EXIT_HANDLERS: Registry = Registry::new();
+}
 /// `at_quick_exit` and `__cxa_at_quick_exit` registrations.
 pub static QUICK_HANDLERS: Registry = Registry::new();
 
-static ENV_LOCK: RawMutex = RawMutex::new();
-static ENV_OWNED: AtomicUsize = AtomicUsize::new(0);
-static ENV_CAP: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(fork), zeroed;
+    static ENV_LOCK: RawMutex = RawMutex::new();
+}
+niji_kernel::phase! { first_use(setenv), zeroed;
+    static ENV_OWNED: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(setenv), zeroed;
+    static ENV_CAP: AtomicUsize = AtomicUsize::new(0);
+}
 
-/// The initial auxiliary vector (address and words), set by the runtime; 0 in test processes.
-pub(crate) static AUXV_ADDR: AtomicUsize = AtomicUsize::new(0);
-pub(crate) static AUXV_WORDS: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(aux), zeroed;
+    /// The initial auxiliary vector (address and words), set by the runtime; 0 in test processes.
+    pub(crate) static AUXV_ADDR: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup(aux), zeroed;
+    pub(crate) static AUXV_WORDS: AtomicUsize = AtomicUsize::new(0);
+}
 /// The executable's load bias when the start found it some other way than `PT_PHDR`, else 0
 /// (D-27.12). Only the static-PIE start (`niji-rcrt1.o`) sets it, once, to the bias its
 /// relocator took from `__ehdr_start`: a static PIE linked by GNU ld has no `PT_PHDR`. A
@@ -104,10 +117,12 @@ pub(crate) fn getenv_raw(name: *const u8, len: usize) -> usize {
 
 // ------------------------------------------------------------- the environment contract (D-1.12)
 
-/// Whether the environment contract is on (`niji_environ_contract`; off by default). While it
-/// is, `getenv` answers from the table (`niji_legacy::env_table`), which this library's
-/// environment writers keep current and `niji_environ_reload` rebuilds.
-static TABLE_ON: AtomicBool = AtomicBool::new(false);
+niji_kernel::phase! { first_use(setenv), zeroed;
+    /// Whether the environment contract is on (`niji_environ_contract`; off by default). While it
+    /// is, `getenv` answers from the table (`niji_legacy::env_table`), which this library's
+    /// environment writers keep current and `niji_environ_reload` rebuilds.
+    static TABLE_ON: AtomicBool = AtomicBool::new(false);
+}
 static TABLE_SEQ: AtomicU64 = AtomicU64::new(0);
 static TABLE_N: AtomicUsize = AtomicUsize::new(0);
 static TABLE_ENV: AtomicUsize = AtomicUsize::new(0);
@@ -145,7 +160,7 @@ fn table_getenv(name: usize, len: usize) -> Option<usize> {
 /// lock held). Without memory the table stays unusable and lookups scan.
 #[cold]
 #[inline(never)]
-fn table_rebuild() {
+fn table_rebuild(al: Alloc<'_>) {
     let t = table();
     t.invalidate();
     let env = ffi::environ.load(Acquire);
@@ -153,7 +168,7 @@ fn table_rebuild() {
     let Some(need) = env_table::slots_for(environ::count(env, &mem)) else { return };
     if TABLE_LEN.load(Relaxed) < need {
         let Some(bytes) = need.checked_mul(size_of::<usize>()) else { return };
-        match crate::heap::rust_alloc_zeroed(bytes, size_of::<usize>()) {
+        match crate::heap::rust_alloc_zeroed(al, bytes, size_of::<usize>()) {
             0 => return,
             a => {
                 TABLE_ADDR.store(a, Relaxed);
@@ -168,25 +183,25 @@ fn table_rebuild() {
 /// entry `replaced` (`Ok(Some)`), or none: keep the table current.
 #[cold]
 #[inline(never)]
-fn table_written(before: usize, r: Result<Option<usize>, ()>) {
+fn table_written(al: Alloc<'_>, before: usize, r: Result<Option<usize>, ()>) {
     let ok = match r {
         Ok(Some(_)) => before == TABLE_ENV.load(Relaxed) && table().built(),
         Ok(None) => before == TABLE_ENV.load(Relaxed) && table().appended(table_slots(), ffi::environ.load(Acquire), &conv::env_text()),
         Err(()) => false,
     };
     if !ok {
-        table_rebuild();
+        table_rebuild(al);
     }
 }
 
 /// `niji_environ_contract(on)`: turn the contract on (building the table) or off; the previous
 /// state (1: on).
-pub fn environ_contract(on: bool) -> bool {
+pub fn environ_contract(al: Alloc<'_>, on: bool) -> bool {
     let _g = ENV_LOCK.lock(&CSys);
     let was = TABLE_ON.load(Relaxed);
     if on {
         if !was {
-            table_rebuild();
+            table_rebuild(al);
         }
         TABLE_ON.store(true, Release);
     } else {
@@ -198,10 +213,10 @@ pub fn environ_contract(on: bool) -> bool {
 
 /// `niji_environ_reload()`: rebuild the table after a change to `environ` made without this
 /// library's writers (nothing while the contract is off).
-pub fn environ_reload() {
+pub fn environ_reload(al: Alloc<'_>) {
     let _g = ENV_LOCK.lock(&CSys);
     if TABLE_ON.load(Relaxed) {
-        table_rebuild();
+        table_rebuild(al);
     }
 }
 
@@ -237,17 +252,21 @@ pub fn secure_getenv(name: &[u8]) -> Option<usize> {
     if secure() { None } else { getenv(name) }
 }
 
-/// Moves after every call of this library's environment writers (`setenv`, `unsetenv`,
-/// `putenv`, `clearenv`): an [`EnvMemo`] remembered before it may be out of date.
-static ENV_VALUES: AtomicUsize = AtomicUsize::new(1);
-/// The index of the entry the last writer call replaced in place (`setenv` or `putenv` of a name
-/// already set: the first entry for it, by that call's own scan); `usize::MAX` after any other
-/// call (an entry added or removed, `clearenv`, a failure). Stored before [`ENV_VALUES`] moves.
-static ENV_REPLACED: AtomicUsize = AtomicUsize::new(usize::MAX);
+niji_kernel::phase! { first_use(setenv);
+    /// Moves after every call of this library's environment writers (`setenv`, `unsetenv`,
+    /// `putenv`, `clearenv`): an [`EnvMemo`] remembered before it may be out of date.
+    static ENV_VALUES: AtomicUsize = AtomicUsize::new(1);
+}
+niji_kernel::phase! { first_use(setenv);
+    /// The index of the entry the last writer call replaced in place (`setenv` or `putenv` of a name
+    /// already set: the first entry for it, by that call's own scan); `usize::MAX` after any other
+    /// call (an entry added or removed, `clearenv`, a failure). Stored before [`ENV_VALUES`] moves.
+    static ENV_REPLACED: AtomicUsize = AtomicUsize::new(usize::MAX);
+}
 
 /// Run `f` on the environment with the writers' lock held (MT-Unsafe `env`: readers are not
 /// excluded, as in C), then publish for [`EnvMemo`] which entry it replaced (`replaced`).
-fn with_env<T>(f: impl FnOnce(&EnvState<'static>, &mut conv::CText) -> KResult<T>, replaced: impl Fn(&T) -> Option<usize>) -> KResult<T> {
+fn with_env<T>(al: Alloc<'_>, f: impl FnOnce(&EnvState<'static>, &mut conv::CText) -> KResult<T>, replaced: impl Fn(&T) -> Option<usize>) -> KResult<T> {
     let _g = ENV_LOCK.lock(&CSys);
     let mut mem = conv::env_text();
     // The contract only changes under this lock, so it holds for the whole call.
@@ -255,7 +274,7 @@ fn with_env<T>(f: impl FnOnce(&EnvState<'static>, &mut conv::CText) -> KResult<T
     let before = if contract { ffi::environ.load(Acquire) } else { 0 };
     let r = f(&env(), &mut mem);
     if contract {
-        table_written(before, r.as_ref().map(&replaced).map_err(|_| ()));
+        table_written(al, before, r.as_ref().map(&replaced).map_err(|_| ()));
     }
     ENV_REPLACED.store(r.as_ref().ok().and_then(replaced).unwrap_or(usize::MAX), Relaxed);
     // Writers are serialised by the lock, so a plain store is enough.
@@ -360,13 +379,13 @@ impl Default for EnvMemo {
 }
 
 /// `setenv(name, value, overwrite)`.
-pub fn setenv(name: &[u8], value: &[u8], overwrite: i32) -> KResult<()> {
-    with_env(|st, mem| environ::setenv_at(st, name, value, overwrite != 0, mem), |i| *i).map(|_| ())
+pub fn setenv(al: Alloc<'_>, name: &[u8], value: &[u8], overwrite: i32) -> KResult<()> {
+    with_env(al, |st, mem| environ::setenv_at(st, name, value, overwrite != 0, mem), |i| *i).map(|_| ())
 }
 
 /// `unsetenv(name)`.
-pub fn unsetenv(name: &[u8]) -> KResult<()> {
-    with_env(|st, mem| environ::unsetenv(st, name, mem), |()| None)
+pub fn unsetenv(al: Alloc<'_>, name: &[u8]) -> KResult<()> {
+    with_env(al, |st, mem| environ::unsetenv(st, name, mem), |()| None)
 }
 
 /// The value of `name` copied into `out` if it fits whole: its length (the native interface,
@@ -392,10 +411,14 @@ pub fn env_entry_into(i: usize, out: &mut [u8]) -> Option<usize> {
 
 // ------------------------------------------------------------------------------ arguments
 
-/// The program's argument count and vector (`argc`, the address of `argv`), recorded by the
-/// runtime at startup. A process the host C library started (a test process) has none.
-pub(crate) static ARGC: AtomicUsize = AtomicUsize::new(0);
-pub(crate) static ARGV: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(aux), zeroed;
+    /// The program's argument count and vector (`argc`, the address of `argv`), recorded by the
+    /// runtime at startup. A process the host C library started (a test process) has none.
+    pub(crate) static ARGC: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup(aux), zeroed;
+    pub(crate) static ARGV: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// The number of program arguments (`argc`; 0 in a process libniji did not start).
 pub fn arg_count() -> usize {
@@ -421,16 +444,16 @@ pub fn arg_bytes(i: usize, out: &mut niji::pattern::wordexp::ValBuf) -> KResult<
 }
 
 /// `putenv(string)`: `string` is the caller's own `NAME=VALUE` text.
-pub fn putenv(string: usize) -> KResult<()> {
+pub fn putenv(al: Alloc<'_>, string: usize) -> KResult<()> {
     if string == 0 {
         return Err(Errno::EINVAL);
     }
-    with_env(|st, mem| environ::putenv_at(st, string, mem), |i| *i).map(|_| ())
+    with_env(al, |st, mem| environ::putenv_at(st, string, mem), |i| *i).map(|_| ())
 }
 
 /// `clearenv()`.
-pub fn clearenv() -> KResult<()> {
-    with_env(
+pub fn clearenv(al: Alloc<'_>) -> KResult<()> {
+    with_env(al, 
         |st, mem| {
             environ::clearenv(st, mem);
             Ok(())
@@ -510,8 +533,10 @@ pub(crate) fn secure_at_start() -> bool {
     }
 }
 
-/// `AT_SECURE` as read once from the vector ([`secure`]).
-static SECURE: AtomicU8 = AtomicU8::new(0);
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    /// `AT_SECURE` as read once from the vector ([`secure`]).
+    static SECURE: AtomicU8 = AtomicU8::new(0);
+}
 
 // ------------------------------------------------------------------------------ exit
 
@@ -530,9 +555,11 @@ pub fn entry(kind: u64, f: usize, arg: usize, dso: usize) -> Entry {
     [kind, w(f), w(arg), w(dso)]
 }
 
-/// The loader's `thread_local` destructor pin (`StartInfo::dl_pin`, stored by
-/// `runtime::early_init`): 0 in a program `ld.so` did not start, which loads no object later.
-pub(crate) static LOADER_PIN: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(thread), zeroed;
+    /// The loader's `thread_local` destructor pin (`StartInfo::dl_pin`, stored by
+    /// `runtime::early_init`): 0 in a program `ld.so` did not start, which loads no object later.
+    pub(crate) static LOADER_PIN: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// The loader's pin step `(op, arg)` ([`LOADER_PIN`]); 0 without a loader.
 fn loader_pin(op: usize, arg: usize) -> usize {
@@ -547,8 +574,8 @@ fn loader_pin(op: usize, arg: usize) -> usize {
 /// `__cxa_thread_atexit_impl(f, obj, dso)` for the calling thread; `false` without memory. A
 /// `dso` inside a `dlopen`ed object pins that object until the destructor has run (spec s1_2_c_6:
 /// a `dlclose` meanwhile leaves it loaded, its finalisers not run yet).
-pub fn thread_atexit(f: usize, obj: usize, dso: usize) -> bool {
-    match crate::heap::thread_atexit_block() {
+pub fn thread_atexit(al: Alloc<'_>, f: usize, obj: usize, dso: usize) -> bool {
+    match crate::heap::thread_atexit_block(al) {
         Some(b) => {
             let pin = if dso == 0 { 0 } else { loader_pin(0, dso) };
             // D-X.60: the calling thread's words (0x88 is another library's in a block it made).

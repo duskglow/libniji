@@ -210,7 +210,7 @@ fn root() -> PathBuf {
 /// A generated start-up list (`hot-text.list`, `startup-data.keys`, ...) as the products were grouped from it: the
 /// directory the products' `target/niji/.hot-lists` marker names (`target/product/<profile>`, written by the
 /// build's own trace). No list is committed (LT-5, LAYOUT-DELETE-LISTS): products without the marker have none.
-/// The hand-written inputs (`hot-text.clusters`, `startup-state.list`) are always the committed ones.
+/// The build also writes its start-up data placement report there (`startup-state.tsv`).
 fn generated_list(name: &str) -> PathBuf {
     let m = std::fs::read_to_string(root().join("target/niji/.hot-lists"))
         .unwrap_or_else(|e| panic!("target/niji/.hot-lists: {e}: no start-up lists (every product build writes them from a trace of itself: run `cargo xtask so`)"));
@@ -1896,7 +1896,7 @@ fn fork_bound_of(mode: &str) -> Option<(&'static str, &'static str)> {
 /// start-up function outside the hot group) is one test per traced mode, [`traced_startup_text_in_the_hot_group`]
 /// (HOT-TEXT-TRACE-SPLIT-2, D-X.221). The `forkmt` modes fork with a second thread alive, so `fork` takes and
 /// releases the library's locks on both sides: their bounds hold the child's and the parent's copy-on-write pages
-/// (the `cluster fork` group of crates/libc-so/startup-state.list, D-X.235). No spec clause (layout of the products).
+/// (the `startup(fork)` group, crates/kernel/src/phase.rs, D-X.235). No spec clause (layout of the products).
 #[test]
 fn init_data_clusters_hold_at_every_text_phase() {
     let base = std::env::temp_dir().join(format!("niji-data-phase-{}", std::process::id()));
@@ -2005,6 +2005,8 @@ fn init_fork_startup_text_is_in_the_hot_group() {
 /// The build traces `page_faults fork` once per CPU class into its fork child (tools/hottext/regen.sh). Every class
 /// run, not only the first, must run the program as configured (its arguments, environment and cwd) and follow its
 /// child: two virtual classes any x86-64 host executes, each run's line from the tracer must show a followed fork.
+/// `forkmt` forks with a second thread alive: traced twice, the two lists must be byte-identical (the layout orders
+/// by them; a trace that let both threads run gave a different order nearly every time, D-27.118).
 /// No spec clause (layout of the products).
 #[test]
 fn init_fork_trace_follows_the_child_in_every_class_run() {
@@ -2013,32 +2015,47 @@ fn init_fork_trace_follows_the_child_in_every_class_run() {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let _ = link_map(&dir, &root().join("target/niji/niji-crt1.o"));
     let classes = ["base-erms", "base"];
-    let o = Command::new("gdb")
-        .args(["-nx", "-batch", "-x"])
-        .arg(root().join("tools/hottext/trace_gdb.py"))
-        .arg("--args")
-        .arg(dir.join("page_faults"))
-        .arg("fork")
-        .env("HOT_TEXT_OUT", dir.join("names.fork"))
-        .env("HOT_TEXT_CLASSES", classes.join(","))
-        .env("HOT_TEXT_ENV_LANG", "en_US.UTF-8")
-        .env("HOT_TEXT_STDIN", "/dev/null")
-        .env("HOT_TEXT_FOLLOW_FORK", "child")
-        .env("PYTHONDONTWRITEBYTECODE", "1")
-        .stdin(Stdio::null())
-        .output()
-        .expect("gdb (the build's tracer needs it too)");
+    let mut lists = Vec::new();
+    for (i, mode) in ["fork", "forkmt", "forkmt"].into_iter().enumerate() {
+        let out = dir.join(format!("names.{i}"));
+        let o = Command::new("gdb")
+            .args(["-nx", "-batch", "-x"])
+            .arg(root().join("tools/hottext/trace_gdb.py"))
+            .arg("--args")
+            .arg(dir.join("page_faults"))
+            .arg(mode)
+            .env("HOT_TEXT_OUT", &out)
+            .env("HOT_TEXT_CLASSES", classes.join(","))
+            .env("HOT_TEXT_ENV_LANG", "en_US.UTF-8")
+            .env("HOT_TEXT_STDIN", "/dev/null")
+            .env("HOT_TEXT_FOLLOW_FORK", "child")
+            .env("PYTHONDONTWRITEBYTECODE", "1")
+            .stdin(Stdio::null())
+            .output()
+            .expect("gdb (the build's tracer needs it too)");
+        let err = String::from_utf8_lossy(&o.stderr);
+        let followed: Vec<(&str, u32)> = err
+            .lines()
+            .filter_map(|l| l.strip_prefix("trace_gdb: class ")?.split_once(": "))
+            .filter_map(|(c, rest)| Some((c, rest.split_once(" fork(s) followed")?.0.parse().ok()?)))
+            .collect();
+        let tail = err.lines().rev().take(4).collect::<Vec<_>>().join(" | ");
+        assert!(o.status.success(), "trace of page_faults {mode} over classes {classes:?} failed ({}): {tail}", o.status);
+        for c in classes {
+            assert!(followed.iter().any(|&(k, n)| k == c && n > 0), "{mode}, class {c}: its run followed no fork child ({followed:?}): {tail}");
+        }
+        lists.push(std::fs::read_to_string(&out).expect("the tracer's list"));
+    }
     let _ = std::fs::remove_dir_all(&dir);
-    let err = String::from_utf8_lossy(&o.stderr);
-    let followed: Vec<(&str, u32)> = err
-        .lines()
-        .filter_map(|l| l.strip_prefix("trace_gdb: class ")?.split_once(": "))
-        .filter_map(|(c, rest)| Some((c, rest.split_once(" fork(s) followed")?.0.parse().ok()?)))
-        .collect();
-    let tail = err.lines().rev().take(4).collect::<Vec<_>>().join(" | ");
-    assert!(o.status.success(), "trace of page_faults fork over classes {classes:?} failed ({}): {tail}", o.status);
-    for c in classes {
-        assert!(followed.iter().any(|&(k, n)| k == c && n > 0), "class {c}: its run followed no fork child ({followed:?}): {tail}");
+    if lists[1] != lists[2] {
+        let (a, b): (Vec<&str>, Vec<&str>) = (lists[1].lines().collect(), lists[2].lines().collect());
+        let at = a.iter().zip(&b).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
+        panic!(
+            "two traces of page_faults forkmt differ from line {} ({:?} vs {:?}): the list follows thread timing",
+            at + 1,
+            a.get(at),
+            b.get(at)
+        );
     }
 }
 
@@ -2414,17 +2431,17 @@ fn init_startup_data_accesses_are_in_the_data1_cluster() {
             // LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): the first-call cluster (`.lbss` itself; the cold
             // tables are `.lbss.<symbol>`) holds no state `true` touches, or every process pays its page.
             if mode == "true" && name == ".lbss" && file.contains("libc.a(") {
-                bad.insert(format!("true: first-call cluster {name} ({size} bytes, {file}): every-process state declared after `cluster first-call`"));
+                bad.insert(format!("true: first-call cluster {name} ({size} bytes, {file}): every-process state declared `first_use`"));
             }
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
     eprintln!("start-up accesses in .data/.bss/.lbss outside .data1: {touched:#?}");
-    assert!(bad.is_empty(), "STARTUP-DATA-KEYS: start-up touches statics outside the .data1 cluster (declare each in crates/libc-so/startup-state.list): {bad:#?}");
+    assert!(bad.is_empty(), "STARTUP-DATA-KEYS: start-up touches statics outside the .data1 cluster (declare each with niji_kernel::phase!, crates/kernel/src/phase.rs): {bad:#?}");
 }
 
 /// LAYOUT-STARTUP-STATE-LOCALE (ruling #4923): within each library object, the start-up state in `.data1`
-/// is linked in the order of `crates/libc-so/startup-state.list` (`xtask/src/coldbss.rs::state_order`),
+/// is linked in phase order (`xtask/src/coldbss.rs::state_order`, its report `startup-state.tsv`),
 /// not in the order the compiler emitted it: that order changed with any code change elsewhere, and the
 /// `.data1` pages then held other objects (the tool probe read 54 on next and 55 at 9 pads on a branch
 /// that only added libm code). The probe's map gives each `.data1` input section and its object; every
@@ -2443,19 +2460,17 @@ fn init_startup_state_follows_the_declared_order() {
     let lead = first_call.iter().find(|s| s.3.contains("libc.a(")).expect("no first-call cluster (.lbss) from libc.a in the link map");
     assert_eq!(lead.1 % 4096, 0, "STATE-ORDER: the first-call cluster starts at {:#x}, not on a page (FIRST_CALL_ALIGN)", lead.1);
     let inputs: Vec<(String, u64, u64, String)> = output_inputs(&map, ".data1").into_iter().chain(first_call).collect();
-    let list = std::fs::read_to_string(root().join("crates/libc-so/startup-state.list")).expect("startup-state.list");
-    // (entry position, a symbol matcher): a path by its v0 tail, a symbol or section entry by name.
-    let entries: Vec<String> = list.lines().map(|l| l.split('#').next().unwrap_or("").trim()).filter(|l| !l.is_empty()).map(str::to_string).collect();
+    // The build's placement report (`xtask so`: member, section, new name, in link order): a phase section
+    // names the object's path (`<crate>::<module>::<NAME>`, matched by its v0 tail) or a C name.
+    let report = std::fs::read_to_string(generated_list("startup-state.tsv")).expect("startup-state.tsv");
+    let entries: Vec<String> = report.lines().filter_map(|l| l.split('\t').nth(1)).map(|s| s.split_once(".niji.phase.").map_or(s, |(_, t)| t).to_string()).collect();
     let position = |sym: &str| -> Option<usize> {
         let stem = symbol_stem(sym);
         entries.iter().position(|e| {
-            let f: Vec<&str> = e.split_whitespace().filter(|w| *w != "fast-only").collect();
-            match f.as_slice() {
-                ["symbol", n] => stem == *n,
-                ["section", s] => [".data.rel.local.", ".data.", ".bss."].iter().find_map(|p| s.strip_prefix(*p)) == Some(stem),
-                [path] => stem.ends_with(&path.split("::").map(|s| format!("{}{s}", s.len())).collect::<String>()),
-                _ => false,
-            }
+            // After the tag: `start.<rank><group>.`, `use.<rank><call>.` or `so.<call>.` (D-X.243).
+            let path = e.splitn(3, '.').nth(2).unwrap_or(e.as_str());
+            let path = if path.contains("::") { path } else { path.rsplit('.').next().unwrap_or(path) };
+            if path.contains("::") { stem.ends_with(&path.split("::").map(|s| format!("{}{s}", s.len())).collect::<String>()) } else { stem == path }
         })
     };
     let (mut last, mut seen, mut bad) = (std::collections::BTreeMap::<String, (usize, String)>::new(), 0_usize, Vec::new());
@@ -2475,7 +2490,7 @@ fn init_startup_state_follows_the_declared_order() {
         }
     }
     assert!(seen.saturating_mul(2) >= entries.len(), "only {seen} declared statics found in .data1 of {} entries (symbols renamed?)", entries.len());
-    assert!(bad.is_empty(), "STATE-ORDER: .data1 is not in startup-state.list order: {bad:#?}");
+    assert!(bad.is_empty(), "STATE-ORDER: .data1 is not in phase order (startup-state.tsv): {bad:#?}");
 }
 
 /// LAYOUT-DATA-CLUSTERS-4 (D-X.68, D-27.10): every static PIE starts whatever the phase of its data.

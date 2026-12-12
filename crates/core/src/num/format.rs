@@ -746,7 +746,7 @@ fn fixed<const N: usize>(out: &mut dyn Sink, d: &Decimal<N>, neg: bool, p: usize
     put_digits(out, &r, e, e + frac_len);
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one parameter per field of the conversion")]
 fn sci<const N: usize>(out: &mut dyn Sink, d: &Decimal<N>, neg: bool, p: usize, alt: bool, case: Case, radix: &[u8], mode: Rounding, strip: bool) {
     // The usual precisions assemble the whole text on the stack and hand it over in one call
     // (the sink is a dyn call per piece otherwise: digit, radix, digits, `e`, sign, exponent).

@@ -33,6 +33,7 @@
 //! pipe (POSIX): its file actions close them. `pclose` of a stream not in the list closes it
 //! and fails with `ECHILD` (there is no child whose status it could report).
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::{Acquire, Relaxed, Release, SeqCst}};
 
 use niji::mem::TryVec;
@@ -481,10 +482,14 @@ pub fn pidfd_getpid(fd: i32) -> KResult<i32> {
 
 // ------------------------------------------------------------------------------ system (§18.7)
 
-/// Serializes `system`'s shared state.
-static SHELL_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
-/// Threads inside `system`.
-static SHELL_USERS: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(fork);
+    /// Serializes `system`'s shared state.
+    static SHELL_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
+}
+niji_kernel::phase! { startup(fork), zeroed;
+    /// Threads inside `system`.
+    static SHELL_USERS: AtomicUsize = AtomicUsize::new(0);
+}
 /// The saved `SIGINT` and `SIGQUIT` actions (handler, flags, restorer, mask each).
 static SHELL_SAVED: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 
@@ -589,8 +594,10 @@ fn wait_shell(pid: i32) -> KResult<i32> {
 
 // ------------------------------------------------------------------------------ popen, pclose (§18.7)
 
-/// The popen list: nodes of four words (stream, PID, descriptor, next).
-static POPEN_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
+niji_kernel::phase! { startup(fork);
+    /// The popen list: nodes of four words (stream, PID, descriptor, next).
+    static POPEN_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
+}
 static POPEN_FIRST: AtomicUsize = AtomicUsize::new(0);
 
 fn node(addr: usize) -> &'static [AtomicUsize] {
@@ -602,14 +609,14 @@ fn field(addr: usize, i: usize) -> usize {
 }
 
 /// `popen(cmd, mode)` with `cmd` the address of the command text: the stream.
-pub fn popen(cmd: usize, mode: KResult<&[u8]>) -> KResult<usize> {
+pub fn popen(al: Alloc<'_>, cmd: usize, mode: KResult<&[u8]>) -> KResult<usize> {
     let m = lp::popen_mode(mode?)?;
     if cmd == 0 {
         return Err(Errno::EFAULT);
     }
-    let entry = heap::alloc_words(4).ok_or(Errno::ENOMEM)?;
+    let entry = heap::alloc_words(al, 4).ok_or(Errno::ENOMEM)?;
     POPEN_LOCK.lock_raw(&CSys, Scope::Private);
-    let r = popen_locked(cmd, m, entry);
+    let r = popen_locked(al, cmd, m, entry);
     POPEN_LOCK.unlock(&CSys, Scope::Private);
     if r.is_err() {
         heap::free_words(entry);
@@ -617,7 +624,7 @@ pub fn popen(cmd: usize, mode: KResult<&[u8]>) -> KResult<usize> {
     r
 }
 
-fn popen_locked(cmd: usize, m: lp::PopenMode, entry: usize) -> KResult<usize> {
+fn popen_locked(al: Alloc<'_>, cmd: usize, m: lp::PopenMode, entry: usize) -> KResult<usize> {
     let [rd, wr] = CSys.pipe2(O_CLOEXEC)?;
     let (mine, theirs, target) = if m.read { (rd, wr, 1) } else { (wr, rd, 0) };
     let close_both = || {
@@ -654,7 +661,7 @@ fn popen_locked(cmd: usize, m: lp::PopenMode, entry: usize) -> KResult<usize> {
     if !m.cloexec {
         let _ = CSys.fcntl_int(mine, FcntlInt::SetFd, 0);
     }
-    let fp = match stdio::fdopen(mine.raw(), Ok(if m.read { b"r" } else { b"w" })) {
+    let fp = match stdio::fdopen(al, mine.raw(), Ok(if m.read { b"r" } else { b"w" })) {
         Ok(fp) => fp,
         Err(e) => {
             let _ = CSys.close(mine);
@@ -789,19 +796,14 @@ pub(crate) fn fork_locks(take: bool) {
 }
 
 /// In a `fork` or `_Fork` child (its only thread): both locks free; a `system` call that
-/// another thread of the parent was in does not exist here, so its count is reset and, if it
-/// was counted, `SIGINT` and `SIGQUIT` get the dispositions it saved. The popen list stays:
-/// its streams were copied, and `pclose` of one fails with `ECHILD` (not this process's child).
+/// another thread of the parent was in does not exist here, so its count is reset; `SIGINT` and
+/// `SIGQUIT` keep the dispositions copied at the fork (D-18.5). The popen list stays: its
+/// streams were copied, and `pclose` of one fails with `ECHILD` (not this process's child).
 pub(crate) fn after_fork_child() {
     POPEN_LOCK.reset();
     SHELL_LOCK.reset();
     // Only the words that change are written (D-18.8).
-    if SHELL_USERS.load(Relaxed) != 0 {
-        SHELL_USERS.store(0, Relaxed);
-        for (i, sig) in [SIGINT, SIGQUIT].into_iter().enumerate() {
-            let _ = raw::restore_action(sig, &saved(i));
-        }
-    }
+    crate::fork::set_if_differs!(SHELL_USERS, 0);
 }
 
 /// For the boundary's tests (`selftest`): hold both locks until another thread waits for the

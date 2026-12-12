@@ -242,7 +242,7 @@ pub extern "C" fn pthread_attr_getscope(attr: *const pthread_attr_t, scope: Opti
 export! { runtime "GLIBC_2.32";
 pub extern "C" fn pthread_attr_setaffinity_np(attr: *mut pthread_attr_t, size: usize, set: *const cpu_set_t) -> c_int {
     // UNSAFE(slice) SAFETY: attr points to an initialised pthread_attr_t; set to size bytes (§22.2).
-    ret::errnum(pthread::attr_setaffinity(unsafe { conv::obj64(attr) }, unsafe { conv::buf(set.cast(), size) }))
+    ret::errnum(pthread::attr_setaffinity(crate::heap::grant(), unsafe { conv::obj64(attr) }, unsafe { conv::buf(set.cast(), size) }))
 }}
 
 export! { runtime "GLIBC_2.34";
@@ -266,19 +266,19 @@ pub extern "C" fn pthread_attr_getsigmask_np(attr: *const pthread_attr_t, set: O
 export! { runtime "GLIBC_2.32";
 pub extern "C" fn pthread_getattr_np(thread: pthread_t, attr: *mut pthread_attr_t) -> c_int {
     // UNSAFE(slice) SAFETY: attr points to a pthread_attr_t the caller later destroys (§22.2).
-    ret::errnum(pthread::getattr_np(thread, unsafe { conv::obj64(attr) }))
+    ret::errnum(pthread::getattr_np(crate::heap::grant(), thread, unsafe { conv::obj64(attr) }))
 }}
 
 export! { runtime "GLIBC_2.34";
 pub extern "C" fn pthread_getattr_default_np(attr: *mut pthread_attr_t) -> c_int {
     // UNSAFE(slice) SAFETY: attr points to a pthread_attr_t (§22.2).
-    ret::errnum(pthread::getattr_default(unsafe { conv::obj64(attr) }))
+    ret::errnum(pthread::getattr_default(crate::heap::grant(), unsafe { conv::obj64(attr) }))
 }}
 
 export! { runtime "GLIBC_2.34";
 pub extern "C" fn pthread_setattr_default_np(attr: *const pthread_attr_t) -> c_int {
     // UNSAFE(slice) SAFETY: attr points to an initialised pthread_attr_t (§22.2).
-    ret::errnum(pthread::setattr_default(unsafe { conv::obj64(attr) }))
+    ret::errnum(pthread::setattr_default(crate::heap::grant(), unsafe { conv::obj64(attr) }))
 }}
 
 export! { "GLIBC_2.34";
@@ -780,28 +780,28 @@ crate::internal_entry! {
 /// `pthread_cond_wait@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat_pthread_cond_wait(c: *mut u64, m: *mut pthread_mutex_t) -> c_int {
     // UNSAFE(slice) SAFETY: c points to an old pthread_cond_t. m points to a pthread_mutex_t the caller holds.
-    ret::errnum(sync::old_cond_wait(unsafe { conv::obj64(c) }, unsafe { conv::mutex(m) }, None, false))
+    ret::errnum(sync::old_cond_wait(crate::heap::grant(), unsafe { conv::obj64(c) }, unsafe { conv::mutex(m) }, None, false))
 }}
 
 crate::internal_entry! {
 /// `pthread_cond_timedwait@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat_pthread_cond_timedwait(c: *mut u64, m: *mut pthread_mutex_t, abstime: Option<&Timespec>) -> c_int {
     // UNSAFE(slice) SAFETY: c points to an old pthread_cond_t. m points to a pthread_mutex_t the caller holds.
-    ret::errnum(sync::old_cond_wait(unsafe { conv::obj64(c) }, unsafe { conv::mutex(m) }, abstime, true))
+    ret::errnum(sync::old_cond_wait(crate::heap::grant(), unsafe { conv::obj64(c) }, unsafe { conv::mutex(m) }, abstime, true))
 }}
 
 crate::internal_entry! {
 /// `pthread_cond_signal@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat_pthread_cond_signal(c: *mut u64) -> c_int {
     // UNSAFE(slice) SAFETY: c points to an old pthread_cond_t (one word).
-    ret::errnum(sync::old_cond_signal(unsafe { conv::obj64(c) }, false))
+    ret::errnum(sync::old_cond_signal(crate::heap::grant(), unsafe { conv::obj64(c) }, false))
 }}
 
 crate::internal_entry! {
 /// `pthread_cond_broadcast@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat_pthread_cond_broadcast(c: *mut u64) -> c_int {
     // UNSAFE(slice) SAFETY: c points to an old pthread_cond_t (one word).
-    ret::errnum(sync::old_cond_signal(unsafe { conv::obj64(c) }, true))
+    ret::errnum(sync::old_cond_signal(crate::heap::grant(), unsafe { conv::obj64(c) }, true))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -1089,7 +1089,7 @@ pub extern "C" fn call_once(flag: *mut once_flag, func: usize) {
 // permitted here by ruling #406 (xtask policy ONCE_HELPERS).
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
+#[allow(clippy::not_unsafe_ptr_arg_deref, reason = "a C entry point: the C caller vouches for the pointers")]
 /// Before the routine (`sync::once_begin`).
 pub extern "C" fn niji_once_begin(once: *mut pthread_once_t, init: usize, record: *mut [usize; 4]) -> c_int {
     // UNSAFE(slice) SAFETY: once is the C caller's pthread_once_t (§22.5).
@@ -1102,7 +1102,7 @@ pub extern "C" fn niji_once_begin(once: *mut pthread_once_t, init: usize, record
 // returned; permitted here by ruling #406 (xtask policy ONCE_HELPERS).
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
+#[allow(clippy::not_unsafe_ptr_arg_deref, reason = "a C entry point: the C caller vouches for the pointers")]
 /// After the routine returned (`sync::once_end`).
 pub extern "C" fn niji_once_end(once: *mut pthread_once_t, record: *mut [usize; 4]) {
     // UNSAFE(slice) SAFETY: once is the object niji_once_begin made running.
@@ -1367,5 +1367,5 @@ pub extern "C" fn pthread_sigqueue(thread: pthread_t, sig: c_int, value: usize) 
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn pthread_atfork(prepare: usize, parent: usize, child: usize) -> c_int {
-    ret::errnum(fork::register(prepare, parent, child))
+    ret::errnum(fork::register(crate::heap::grant(), prepare, parent, child))
 }}

@@ -4,9 +4,12 @@
  * and whose other thread holds a stream's lock at fork, the child: gets a timer notification,
  * completes an aio request and a getaddrinfo_a request, gets a queue notification, and locks the stream. A child forked
  * before any of them was used can use them for the first time (and so can its own child).
- * A child forked while another thread is inside system() can run system(), which ignores SIGINT
- * while its shell runs and then restores the child's action; one forked while another thread holds
- * syslog's lock can closelog().
+ * A child forked while another thread is inside system() starts with SIGINT and SIGQUIT ignored
+ * and can run system(), which ignores SIGINT while its shell runs and then restores the child's
+ * action; one forked while another thread holds syslog's lock can closelog(). A child forked while
+ * a SIGEV_THREAD notification occupies a caller-supplied stack gets a notification on that stack;
+ * one of a process whose thread has ended reuses that thread's memory for its first thread
+ * (no spec clause: D-18.6).
  * A hang in a child is reported by its alarm (exit by SIGALRM), not by the runner's limit. */
 #define _GNU_SOURCE
 #include <aio.h>
@@ -186,28 +189,30 @@ static void on_int(int sig)
     interrupted = 1;
 }
 
-/* A child forked while another thread is inside system(): the parent's call is not counted there,
- * so the child's own system() ignores SIGINT while its shell runs (the shell's kill -INT $PPID is
- * not delivered) and then restores the child's handler, and leaves SIGQUIT's action as it found
- * it. The check holds whichever SIGINT and SIGQUIT actions the child starts with. */
+/* A child forked while another thread is inside system(): SIGINT and SIGQUIT are ignored there,
+ * as fork copied them (POSIX fork). The parent's call is not counted there, so the child's own
+ * system() ignores SIGINT while its shell runs (the shell's kill -INT $PPID is not delivered) and
+ * then restores the child's handler, and leaves SIGQUIT's action as it found it. */
 static int spawn_phase(void)
 {
-    struct sigaction sa;
+    struct sigaction sa, quit;
     if (pipe(shell_pipe) != 0)
         return 71;
     pthread_t th;
     if (pthread_create(&th, NULL, in_system, NULL) != 0)
         return 72;
     do
-        if (sigaction(SIGINT, NULL, &sa) != 0)
+        if (sigaction(SIGINT, NULL, &sa) != 0 || sigaction(SIGQUIT, NULL, &quit) != 0)
             return 73;
-    while (sa.sa_handler != SIG_IGN);
+    while (sa.sa_handler != SIG_IGN || quit.sa_handler != SIG_IGN);
     pid_t pid = fork();
     if (pid == 0) {
         alarm(30);
-        struct sigaction quit, quit_after;
-        if (sigaction(SIGQUIT, NULL, &quit) != 0)
+        struct sigaction quit_after;
+        if (sigaction(SIGINT, NULL, &sa) != 0 || sigaction(SIGQUIT, NULL, &quit) != 0)
             _exit(74);
+        if (sa.sa_handler != SIG_IGN || quit.sa_handler != SIG_IGN)
+            _exit(70);
         memset(&sa, 0, sizeof sa);
         sa.sa_handler = on_int;
         sigemptyset(&sa.sa_mask);
@@ -300,6 +305,100 @@ static int syslog_phase(void)
     return r;
 }
 
+static sem_t on_stack, leave_stack;
+static _Alignas(4096) char user_stack[256 << 10];
+
+/* The parent's notification: stays on the caller-supplied stack until released. */
+static void stay_on_stack(union sigval v)
+{
+    (void)v;
+    sem_post(&on_stack);
+    wait_sem(&leave_stack);
+}
+
+/* A one-shot SIGEV_THREAD timer whose notification runs fn with attributes attr. */
+static int arm_on_stack(pthread_attr_t *attr, void (*fn)(union sigval), timer_t *t)
+{
+    struct sigevent ev;
+    memset(&ev, 0, sizeof ev);
+    ev.sigev_notify = SIGEV_THREAD;
+    ev.sigev_notify_function = fn;
+    ev.sigev_notify_attributes = attr;
+    if (timer_create(CLOCK_MONOTONIC, &ev, t) != 0)
+        return 1;
+    struct itimerspec its;
+    memset(&its, 0, sizeof its);
+    its.it_value.tv_nsec = 1000000;
+    return timer_settime(*t, 0, &its, NULL) != 0 ? 2 : 0;
+}
+
+/* A child forked while the parent's notification occupies a caller-supplied stack: that thread
+ * does not exist in the child, so the child's own notification on the same stack runs. */
+static int stacks_phase(void)
+{
+    pthread_attr_t attr;
+    timer_t t;
+    if (sem_init(&on_stack, 0, 0) != 0 || sem_init(&leave_stack, 0, 0) != 0 || pthread_attr_init(&attr) != 0
+        || pthread_attr_setstack(&attr, user_stack, sizeof user_stack) != 0)
+        return 91;
+    if (arm_on_stack(&attr, stay_on_stack, &t) != 0 || wait_sem(&on_stack) != 0)
+        return 92;
+    pid_t pid = fork();
+    if (pid == 0) {
+        alarm(30);
+        timer_t c;
+        if (arm_on_stack(&attr, on_timer, &c) != 0)
+            _exit(93);
+        _exit(wait_sem(&fired) != 0 ? 94 : 0);
+    }
+    int r = reap(pid);
+    sem_post(&leave_stack);
+    if (timer_delete(t) != 0)
+        return 95;
+    return r;
+}
+
+static void *nothing(void *arg)
+{
+    return arg;
+}
+
+static long vm_size_kib(void)
+{
+    FILE *f = fopen("/proc/self/status", "r");
+    char line[128];
+    long v = -1;
+    while (f != NULL && fgets(line, sizeof line, f) != NULL)
+        if (strncmp(line, "VmSize:", 7) == 0)
+            v = strtol(line + 7, NULL, 10);
+    if (f != NULL)
+        fclose(f);
+    return v;
+}
+
+/* A child of a process whose thread has ended reuses that thread's memory, which fork copied, for
+ * its own first thread: its address space does not grow by a whole stack. */
+static int threads_phase(void)
+{
+    pthread_t th;
+    pthread_attr_t attr;
+    size_t stack;
+    if (pthread_create(&th, NULL, nothing, NULL) != 0 || pthread_join(th, NULL) != 0)
+        return 101;
+    if (pthread_getattr_default_np(&attr) != 0 || pthread_attr_getstacksize(&attr, &stack) != 0)
+        return 102;
+    pid_t pid = fork();
+    if (pid == 0) {
+        alarm(30);
+        long before = vm_size_kib();
+        if (before < 0 || pthread_create(&th, NULL, nothing, NULL) != 0 || pthread_join(th, NULL) != 0)
+            _exit(103);
+        long after = vm_size_kib();
+        _exit(after < 0 ? 104 : (after - before) * 1024 >= (long)stack ? 105 : 0);
+    }
+    return reap(pid);
+}
+
 static void *holder(void *arg)
 {
     (void)arg;
@@ -378,5 +477,15 @@ int main(void)
         fprintf(stderr, "s18_fork_reset: syslog phase status %d\n", r);
     if (r != 0)
         return 12;
+    r = stacks_phase();
+    if (r != 0)
+        fprintf(stderr, "s18_fork_reset: stacks phase status %d\n", r);
+    if (r != 0)
+        return 13;
+    r = threads_phase();
+    if (r != 0)
+        fprintf(stderr, "s18_fork_reset: threads phase status %d\n", r);
+    if (r != 0)
+        return 14;
     return 0;
 }

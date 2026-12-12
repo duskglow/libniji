@@ -48,6 +48,32 @@ pub(super) fn missing_in(copy: &Path, paths: &[String]) -> Vec<String> {
 /// The rsync arguments that leave a copy's build directories out of it: the source only.
 pub(super) const COPY_EXCLUDES: [&str; 4] = ["--exclude", "/target", "--exclude", "/fuzz/target"];
 
+/// The test caches a copy carries from the tree: test outputs whose absence in a copy is not a missing tool or
+/// capability. A copy has its tree's tools, CPU features and privileges and builds its own products; what remains
+/// is the locales the tests compile with `localedef` into `target/test-locales` and its `target/test-locales-<x>`
+/// siblings.
+pub(super) const CARRIED_PREFIX: &str = "test-locales";
+
+/// Copy the tree's `target/test-locales*` directories ([`CARRIED_PREFIX`]) into `copy`'s
+/// `target/`, equal to the tree's (`rsync -a --delete`), without the builders' lock files and private temporaries, so
+/// the copy's tests find the locales the tree's tests made. A test still compiles any locale missing from them. The
+/// directories carried.
+pub fn carry_test_caches(src: &Path, copy: &Path) -> Result<Vec<String>, String> {
+    let Ok(entries) = fs::read_dir(src.join("target")) else { return Ok(Vec::new()) };
+    let mut names: Vec<String> = entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.starts_with(CARRIED_PREFIX)).collect();
+    names.sort();
+    if names.is_empty() {
+        return Ok(names);
+    }
+    fs::create_dir_all(copy.join("target")).map_err(|e| format!("{}: {e}", copy.join("target").display()))?;
+    for n in &names {
+        let mut rsync = Command::new("rsync");
+        rsync.args(["-a", "--delete", "--exclude", "*.lock", "--exclude", "*.tmp-*"]).arg(format!("{}/", src.join("target").join(n).display())).arg(copy.join("target").join(n));
+        crate::run(&mut rsync).map_err(|e| format!("target/{n}: {e}"))?;
+    }
+    Ok(names)
+}
+
 /// PLANTS-WARM-COPY: the role's warm copies when `--warm` and `--cold` are not given: `plants-warm/<tree name>` in
 /// `--dir`'s grandparent, beside the story directories (`/dev/shm/claude/<story>/plants-<n>` gives
 /// `/dev/shm/claude/plants-warm/<role>`). `None` (every copy cold) when that grandparent is `/` or absent.
@@ -59,8 +85,8 @@ pub fn default_warm(dir: &Path, src: &Path) -> Option<PathBuf> {
 
 /// PLANTS-WARM-COPY: one warm copy, held by this run: its path and its lock (released when dropped, or when the process
 /// ends however it ends).
-pub(super) struct Warm {
-    pub(super) path: PathBuf,
+pub(crate) struct Warm {
+    pub(crate) path: PathBuf,
     pub(super) _lock: fs::File,
 }
 
@@ -73,10 +99,165 @@ pub(super) fn take_warm(root: &Path, k: usize) -> Result<Option<Warm>, String> {
     let lock = root.join(format!("copy-{}.lock", k + 1));
     let file = fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock).map_err(|e| format!("{}: {e}", lock.display()))?;
     match file.try_lock() {
-        Ok(()) => Ok(Some(Warm { path: root.join(format!("copy-{}", k + 1)), _lock: file })),
+        Ok(()) => {
+            // The lock file's mtime is the copy's last use, the order of eviction ([`fit_budget`]).
+            file.set_modified(std::time::SystemTime::now()).map_err(|e| format!("{}: {e}", lock.display()))?;
+            Ok(Some(Warm { path: root.join(format!("copy-{}", k + 1)), _lock: file }))
+        }
         Err(fs::TryLockError::WouldBlock) => Ok(None),
         Err(fs::TryLockError::Error(e)) => Err(format!("{}: {e}", lock.display())),
     }
+}
+
+/// The file in the warm copies' pool (the parent of every role's warm directory) where a host's
+/// operator sets the pool's budget, a number of GiB.
+pub const BUDGET_FILE: &str = "budget-gib";
+
+/// Without [`BUDGET_FILE`], all warm copies on a file system may take this share of it together
+/// (numerator, denominator): the rest is for the cold copies, builds and tests of the jobs running beside them.
+pub const BUDGET_SHARE: (u64, u64) = (1, 3);
+
+pub(super) fn gib(b: u64) -> String {
+    format!("{:.1} GiB", b as f64 / (1u64 << 30) as f64)
+}
+
+/// The warm copies' budget in `pool`, in bytes, and how it was found: [`BUDGET_FILE`] when it is a
+/// regular file holding a number of GiB, else [`BUDGET_SHARE`] of the file system `pool` is on. A budget file that
+/// is not one is ignored, and the reason is given.
+pub(super) fn warm_budget(pool: &Path) -> Result<(u64, String), String> {
+    use std::io::Read as _;
+    let set = pool.join(BUDGET_FILE);
+    let mut ignored = String::new();
+    if let Ok(m) = fs::symlink_metadata(&set) {
+        let mut text = String::new();
+        let read = if m.is_file() { fs::File::open(&set).and_then(|f| f.take(64).read_to_string(&mut text)).map_err(|e| e.to_string()) } else { Err("not a regular file".into()) };
+        match read.and_then(|_| text.trim().parse::<f64>().ok().filter(|g| g.is_finite() && (0.0..=1e6).contains(g)).ok_or_else(|| "not a number of GiB".to_string())) {
+            Ok(g) => {
+                let b = (g * (1u64 << 30) as f64) as u64;
+                return Ok((b, format!("{} sets {}", set.display(), gib(b))));
+            }
+            Err(e) => ignored = format!("; {} ignored: {e}", set.display()),
+        }
+    }
+    let out = Command::new("stat").args(["-f", "-c", "%b %S", "--"]).arg(pool).stdin(Stdio::null()).output().map_err(|e| format!("stat -f: {e}"))?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut f = text.split_whitespace().map(|n| n.parse::<u64>().ok());
+    let size = match (out.status.success(), f.next().flatten(), f.next().flatten()) {
+        (true, Some(blocks), Some(bsize)) => blocks.saturating_mul(bsize),
+        _ => return Err(format!("stat -f {}: {}", pool.display(), String::from_utf8_lossy(&out.stderr).trim())),
+    };
+    let (num, den) = BUDGET_SHARE;
+    Ok((size / den * num, format!("{num}/{den} of the {} file system{ignored}", gib(size))))
+}
+
+/// The space `path` takes on its file system (allocated blocks; symlinks not followed, a file
+/// with several links once). What cannot be read counts nothing.
+pub(super) fn disk_bytes(path: &Path) -> u64 {
+    use std::os::unix::fs::MetadataExt as _;
+    let mut seen = std::collections::HashSet::new();
+    let (mut total, mut stack) = (0, vec![path.to_path_buf()]);
+    while let Some(p) = stack.pop() {
+        let Ok(m) = fs::symlink_metadata(&p) else { continue };
+        if !m.is_dir() && m.nlink() > 1 && !seen.insert((m.dev(), m.ino())) {
+            continue;
+        }
+        total += m.blocks() * 512;
+        if m.is_dir() {
+            stack.extend(fs::read_dir(&p).into_iter().flatten().flatten().map(|e| e.path()));
+        }
+    }
+    total
+}
+
+/// One warm copy of the pool: `<role>/copy-<n>`, a directory beside its lock file.
+pub(super) struct PoolCopy {
+    pub(super) path: PathBuf,
+    pub(super) lock: PathBuf,
+    pub(super) bytes: u64,
+    /// The lock file's mtime: when a run last took the copy.
+    pub(super) used: std::time::SystemTime,
+}
+
+/// Every warm copy in `pool`, least recently used first (equal times by path). Only a directory
+/// (not a symlink) `<pool>/<role>/copy-<n>` with a `copy-<n>.lock` beside it is one.
+pub(super) fn pool_copies(pool: &Path) -> Vec<PoolCopy> {
+    let mut out = Vec::new();
+    for role in fs::read_dir(pool).into_iter().flatten().flatten() {
+        if !role.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        for e in fs::read_dir(role.path()).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let numbered = name.strip_prefix("copy-").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+            if !numbered || !e.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let lock = role.path().join(format!("{name}.lock"));
+            let Ok(used) = fs::symlink_metadata(&lock).and_then(|m| if m.is_file() { m.modified() } else { Err(std::io::ErrorKind::InvalidInput.into()) }) else { continue };
+            out.push(PoolCopy { bytes: disk_bytes(&e.path()), path: e.path(), lock, used });
+        }
+    }
+    out.sort_by(|a, b| a.used.cmp(&b.used).then_with(|| a.path.cmp(&b.path)));
+    out
+}
+
+/// What [`fit_budget`] did for one warm copy.
+pub(super) struct Fitted {
+    /// The copy may be used: the pool, with it at its expected size, is within the budget.
+    pub(super) fits: bool,
+    /// The copies removed, least recently used first, with their sizes (the copy itself last when it does not fit).
+    pub(super) evicted: Vec<(PathBuf, u64)>,
+    /// The budget, the pool's expected size and how the budget was found, for the run's line.
+    pub(super) summary: String,
+}
+
+/// Make room in the warm copies' pool (`root`'s parent: every role's warm copies on the host) for
+/// `own`, a copy this run holds. `own` is expected to take the larger of its size and the largest copy's (a copy grows
+/// to that in a run). Over [`warm_budget`], the other copies that are free are locked, least recently used first,
+/// each by its own lock taken without waiting (a copy another run holds is never removed), until what they free makes
+/// room. Only then are they removed. When even all of them cannot make room, `own` does not fit and is removed (this
+/// run holds it), so the cold copy the run uses instead does not sit beside an unused warm one; the free copies then go
+/// only as far as the pool without `own` exceeds the budget.
+#[allow(clippy::incompatible_msrv)]
+pub(super) fn fit_budget(root: &Path, own: &Warm) -> Result<Fitted, String> {
+    let pool = root.parent().unwrap_or(root);
+    let (budget, how) = warm_budget(pool)?;
+    let copies = pool_copies(pool);
+    let own_bytes = copies.iter().find(|c| c.path == own.path).map_or(0, |c| c.bytes);
+    let need = copies.iter().map(|c| c.bytes).max().unwrap_or(0);
+    let rest = copies.iter().filter(|c| c.path != own.path).map(|c| c.bytes).sum::<u64>();
+    // The locks are held until the copies chosen are removed, so no run takes one in between.
+    let (mut free, mut freed) = (Vec::new(), 0);
+    for c in copies.iter().filter(|c| c.path != own.path) {
+        if need + rest - freed <= budget {
+            break;
+        }
+        let file = fs::OpenOptions::new().write(true).open(&c.lock).map_err(|e| format!("{}: {e}", c.lock.display()))?;
+        match file.try_lock() {
+            Ok(()) => {
+                freed += c.bytes;
+                free.push((c, file));
+            }
+            Err(fs::TryLockError::WouldBlock) => {}
+            Err(fs::TryLockError::Error(e)) => return Err(format!("{}: {e}", c.lock.display())),
+        }
+    }
+    let fits = need + rest - freed <= budget;
+    let mut total = if fits { need + rest } else { rest };
+    let mut evicted = Vec::new();
+    for (c, _lock) in &free {
+        if total <= budget {
+            break;
+        }
+        remove_all(&c.path)?;
+        total -= c.bytes;
+        evicted.push((c.path.clone(), c.bytes));
+    }
+    if !fits && fs::symlink_metadata(&own.path).is_ok() {
+        remove_all(&own.path)?;
+        evicted.push((own.path.clone(), own_bytes));
+    }
+    Ok(Fitted { fits, evicted, summary: format!("budget {} ({how}), {} with this copy at {}", gib(budget), gib(need + rest - freed), gib(need)) })
 }
 
 /// PLANTS-WARM-COPY: cargo's own entries of a profile directory (`target/debug`, `target/product/release`, ...), the
@@ -373,4 +554,59 @@ pub(super) struct CopyRun {
     pub(super) plants: Vec<(usize, Option<Verdict>, String)>,
     /// An error was recorded for a plant (the run goes on, but exits 1).
     pub(super) failed: bool,
+}
+
+/// PLANTS-WARM-COPY: warm copy `k` of `root` when it is free, fits the warm copies' budget ([`fit_budget`]) and syncs
+/// with `src` ([`sync_warm`]), held (locked) until dropped; `None` (the reason printed after `pre`): a cold copy
+/// instead. `cargo xtask plants` and `cargo xtask mutants` both make their copies through it.
+pub(crate) fn take_synced_warm(src: &Path, root: &Path, k: usize, pre: &str) -> Option<Warm> {
+    let taken = take_warm(root, k).and_then(|w| w.map(|w| fit_budget(root, &w).map(|f| (w, f))).transpose());
+    let gone = |f: &Fitted| f.evicted.iter().map(|(p, b)| format!("{} ({})", p.display(), gib(*b))).collect::<Vec<_>>().join(", ");
+    match taken {
+        Ok(Some((w, f))) if !f.fits => println!("{pre} warm copy {} does not fit the warm copies' budget ({}; removed, least recently used first: {}): a cold copy instead", w.path.display(), f.summary, gone(&f)),
+        Ok(Some((w, f))) => {
+            if !f.evicted.is_empty() {
+                println!("{pre} warm copies' budget {}; removed, least recently used first: {}", f.summary, gone(&f));
+            }
+            let start = Instant::now();
+            match sync_warm(src, &w.path) {
+                Ok(s) => {
+                    println!("{pre} warm copy {} -> {} (synced by content in {:.1}s: {} files written with a fresh mtime, {} paths deleted; target directories pruned to cargo's cache, {} entries removed)", src.display(), w.path.display(), start.elapsed().as_secs_f64(), s.written, s.deleted, s.pruned);
+                    return Some(w);
+                }
+                Err(e) => println!("{pre} warm copy {} not used ({e}); a cold copy instead", w.path.display()),
+            }
+        }
+        Ok(None) => println!("{pre} warm copy {}/copy-{} is busy (another run holds its lock); a cold copy instead", root.display(), k + 1),
+        Err(e) => println!("{pre} warm copy in {} not used ({e}); a cold copy instead", root.display()),
+    }
+    None
+}
+
+/// Why a copy could not be made ready ([`fill_and_check`]).
+pub(crate) enum CopyFailed {
+    /// The cold copy's rsync failed.
+    Copy(String),
+    /// The copy lacks a source path of the tree, or the paths cannot be listed: the run is refused.
+    Refused(String),
+}
+
+/// Make `copy` ready for a run on `src`: a cold copy (`cold`) is filled by rsync of the source without the build
+/// directories ([`COPY_EXCLUDES`]; a warm one was synced by [`take_synced_warm`]); then every source path of `src`
+/// ([`source_paths`]) must be in it, so no test misses a file it needs. Progress lines start with `pre`.
+pub(crate) fn fill_and_check(src: &Path, copy: &Path, cold: bool, pre: &str) -> Result<(), CopyFailed> {
+    if cold {
+        let mut rsync = Command::new("rsync");
+        rsync.arg("-a").args(COPY_EXCLUDES).arg(format!("{}/", src.display())).arg(copy);
+        crate::run(&mut rsync).map_err(CopyFailed::Copy)?;
+        println!("{pre} copy {} -> {}", src.display(), copy.display());
+    }
+    let (paths, how) = source_paths(src).map_err(|e| CopyFailed::Refused(format!("cannot list the source paths of {}: {e}", src.display())))?;
+    let missing = missing_in(copy, &paths);
+    if !missing.is_empty() {
+        let shown: Vec<&str> = missing.iter().take(20).map(String::as_str).collect();
+        return Err(CopyFailed::Refused(format!("the copy lacks {} of {} source paths ({how}), so a test could miss a file it needs: {}{}", missing.len(), paths.len(), shown.join(", "), if missing.len() > 20 { ", ..." } else { "" })));
+    }
+    println!("{pre} copy check: all {} source paths ({how}) are in the copy", paths.len());
+    Ok(())
 }

@@ -460,6 +460,12 @@ fn new(root: &Path, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("records", check),
+    ("records-gen", fresh_check),
+];
+
 /// For the tests: a map of path -> text written under a fresh directory.
 #[cfg(test)]
 fn tree(files: &[(&str, &str)]) -> PathBuf {
