@@ -1,0 +1,18 @@
+{
+  "task": "NEXT-KEEPER-SHIFT-12121234",
+  "result": "COMPLETE: #77 still waiting on AIO-SUSPEND-SIGNAL-4 (running); found the 3 resolved CI conflicts never requeued (requests closed before the sweep), request #93 + flag #11712 to the coordinator; 5-story train probe clean on bc0da3e34",
+  "branch": "task/next-keeper-shift-12121234",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "Requeue LAYOUT-RUSTC-196-2 (release blocker) acd655fb6, THREAD-MODE-UNIFY-7 ad0fb13aa, BSS-BY-FIRST-USE-2 680998099 (team #93, flag #11712)", "recommendation": "requeue at those heads (each merges clean with next bc0da3e34); then STRPTIME-INPUT-CURSOR-3 as is and PERF-NUM-PARSE-CURSOR-5 after or with BSS-BY-FIRST-USE-2"}
+  ],
+  "informational": [
+    "#77 aio_equals_the_reference known-red kept open: fix AIO-SUSPEND-SIGNAL-4 running, not landed",
+    "ops/conflicts.py sweep() acts only on open CI CONFLICT requests; a request closed by the keeper strands the story red. Keeper-side fix recorded in the role KNOWLEDGE.md (never close the request)"
+  ],
+  "refused": ["a log append containing a stray heredoc (hook: no heredocs); redone without it"],
+  "impact": [
+    {"kind": "unblock", "what": "3 story branches stranded red after resolved CI conflicts, routed to the coordinator for requeue (one release blocker)", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
