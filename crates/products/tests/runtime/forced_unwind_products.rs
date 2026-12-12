@@ -400,7 +400,7 @@ fn a_dlopen_of_a_library_with_unwind_work_after_plain_exits() {
 
 /// s22_1_c_2, s22_3_c_4, §14.8 (D-14.26): a thread that calls `pthread_exit`, or acts on its own
 /// cancellation, inside each `glob` call-out (`gl_stat`, `gl_opendir`, `gl_readdir`, `gl_lstat`,
-/// `errfunc` with `GLOB_ALTDIRFUNC`, and `errfunc` between the kernel's directory reads) ends as
+/// `errfunc` with `GLOB_ALTDIRFUNC`, and `errfunc` when the kernel walk cannot open a directory) ends as
 /// in the reference: its cleanup handler runs and `pthread_join` returns 5 or `PTHREAD_CANCELED`
 /// (`glob_callout_exit.c`). Built as it is (the exit without an unwinder) and with
 /// `libgcc_s.so.1` loaded (the forced unwind through `glob`'s frames). libniji also leaves no

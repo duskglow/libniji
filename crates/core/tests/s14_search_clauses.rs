@@ -1565,7 +1565,38 @@ fn s14_8_c_1() {
     let names: Vec<Option<String>> = vector(gl.gl_pathv, 6).into_iter().map(|e| e.map(|p| p.rsplit('/').next().unwrap().to_string())).collect();
     assert_eq!((gl.gl_pathc, gl.gl_offs, names), (3, 2, vec![None, None, Some("a1".into()), Some("a2".into()), Some("b1".into()), None]));
     s::globfree(Some(&mut gl));
+    // A read error (EIO from the second getdents64, injected) is reported while the directory is
+    // still open; an error function that never returns (it ends the thread; here a Rust unwind)
+    // leaves the stream to the guard's undo, which closes it (D-14.26).
+    let open_on_d = || std::fs::read_dir("/proc/self/fd").unwrap().filter(|e| e.as_ref().is_ok_and(|e| std::fs::read_link(e.path()).is_ok_and(|l| l == d))).count();
+    let k = niji_kernel::testing::Faulty::new(niji_boundary::sys::CSys);
+    assert!(k.fail("getdents64", Errno::EIO, 1, 1));
+    let mut seen = None;
+    let mut on_error = |_: &[u8], e: Errno| -> bool {
+        seen = Some((e, open_on_d()));
+        std::panic::resume_unwind(Box::new(()))
+    };
+    let r = gb::glob_kernel(&k, &Unwinds, format!("{}/a*", d.display()).as_bytes(), 0, &c(), Some(&mut on_error), &mut |_| Ok(None));
+    assert_eq!(r.map(|_| ()), Err(gb::Failure::NoSpace), "the walk did not complete");
+    assert_eq!(seen, Some((Errno::EIO, 1)), "the error function runs with the stream open");
+    assert_eq!(open_on_d(), 0, "the guard's undo closed the stream");
     std::fs::remove_dir_all(&d).unwrap();
+}
+
+/// The thread-exit guard of `glob_kernel`, with a Rust unwind standing in for the exit: `undo`
+/// runs when the body is left by an unwind.
+struct Unwinds;
+
+impl pat::gb::Guard for Unwinds {
+    fn run<T, R>(&self, state: &mut T, body: impl FnOnce(&mut T) -> R, undo: fn(&mut T)) -> Option<R> {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| body(&mut *state))) {
+            Ok(r) => Some(r),
+            Err(_) => {
+                undo(state);
+                None
+            }
+        }
+    }
 }
 
 /// Spec §14.8 (Contract): **GNU flags:**

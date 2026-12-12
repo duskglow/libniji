@@ -27,10 +27,9 @@
 //!   passwd entry. `~user` is the passwd entry (through the name-service switch and cache).
 
 use niji::error::{Errno, KResult};
-use niji::fs::dir::DirStream;
 use niji::mem::{InlineVec, TryVec};
 use niji::pattern::fnmatch;
-use niji::pattern::glob::{self, Access, Failure, KernelAccess};
+use niji::pattern::glob::{self, Access, Failure};
 use niji::pattern::wordexp::{self, Shell, WordError, Words};
 use niji_abi::callback::{GlobErrFn, GlobT};
 use niji_abi::ctypes::{c_char, c_int, c_void};
@@ -107,6 +106,15 @@ struct AltAccess<'a> {
     g: &'a GlobT,
     errfunc: Option<GlobErrFn>,
     exist: GlobExistence,
+}
+
+/// The kernel walk's guard: its undo runs when `errfunc` ends the thread or throws (D-14.26).
+struct ThreadGuard;
+
+impl glob::Guard for ThreadGuard {
+    fn run<T, R>(&self, state: &mut T, body: impl FnOnce(&mut T) -> R, undo: fn(&mut T)) -> Option<R> {
+        guarded(state, body, undo)
+    }
 }
 
 fn report(errfunc: Option<GlobErrFn>, path: &[u8], e: Errno) -> bool {
@@ -311,19 +319,10 @@ fn glob_versioned(pattern: KResult<&[u8]>, flags: c_int, errfunc: Option<GlobErr
         let mut acc = AltAccess { g, errfunc, exist };
         glob::glob(pat, flags, loc, &mut acc)
     } else {
-        let walk = |held: &mut Option<DirStream>| {
-            let mut on_error = |p: &[u8], e: Errno| report(errfunc, p, e);
-            let mut on_home = |u: Option<&[u8]>| glob_home(u);
-            let mut acc = KernelAccess { sys: &CSys, on_error: &mut on_error, on_home: &mut on_home, held };
-            glob::glob(pat, flags, loc, &mut acc)
-        };
-        let mut held = None;
-        if errfunc.is_some() {
-            // `errfunc` runs while the walk has a directory open: closed if it never returns.
-            guarded(&mut held, walk, |h| glob::close_held(&CSys, h)).unwrap_or(Err(Failure::NoSpace))
-        } else {
-            walk(&mut held)
-        }
+        let mut on_error = |p: &[u8], e: Errno| report(errfunc, p, e);
+        let mut on_home = |u: Option<&[u8]>| glob_home(u);
+        let on_error: Option<glob::ErrorFn<'_>> = if errfunc.is_some() { Some(&mut on_error) } else { None };
+        glob::glob_kernel(&CSys, &ThreadGuard, pat, flags, loc, on_error, &mut on_home)
     };
     let offs = width(g.gl_offs);
     let found = match r {
@@ -451,11 +450,8 @@ impl Shell for ProcessShell {
     }
 
     fn glob(&mut self, pattern: &[u8], out: &mut TryVec<TryVec<u8>>) -> KResult<()> {
-        let mut on_error = |_: &[u8], _: Errno| false;
         let mut on_home = |u: Option<&[u8]>| glob_home(u);
-        let mut held = None;
-        let mut acc = KernelAccess { sys: &CSys, on_error: &mut on_error, on_home: &mut on_home, held: &mut held };
-        match glob::glob(pattern, 0, locale::current(), &mut acc) {
+        match glob::glob_kernel(&CSys, &ThreadGuard, pattern, 0, locale::current(), None, &mut on_home) {
             Ok(f) => {
                 *out = f.paths;
                 Ok(())

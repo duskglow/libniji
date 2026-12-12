@@ -1,11 +1,11 @@
 /* A thread that calls pthread_exit, or acts on its own cancellation, inside each call-out of glob
- * (spec §14.8, §22.1 s22_1_c_2, §22.3 s22_3_c_4; D-14.6, D-22.36): built by
+ * (spec §14.8, §22.1 s22_1_c_2, §22.3 s22_3_c_4; D-14.26): built by
  * forced_unwind_products.rs. The GLOB_ALTDIRFUNC functions describe a small tree of their own
  * (no file system): "." holds xa and xb (type unknown, so glob asks gl_stat whether they are
  * directories), xa holds ya and yb, and xb cannot be opened (EACCES, reported to errfunc). The
  * patterns "x*" with GLOB_MARK, "x*" + "/y*" and "x*" + "/lit" reach gl_stat, gl_opendir and
  * gl_readdir, and gl_lstat. "kernel-errfunc" globs argv[1]/ * (argv[1] holds an unreadable
- * directory) without GLOB_ALTDIRFUNC, so errfunc runs between the kernel's directory reads.
+ * directory) without GLOB_ALTDIRFUNC, so errfunc runs on the kernel walk when that open fails.
  * Each line names the call-out and the action, then the order the thread's cleanup handlers ran
  * in, the thread's result, the heap bytes in use (mallinfo2) and the open descriptors after the
  * join less before the thread: 0 when the exit released what glob held. Built with

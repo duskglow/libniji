@@ -2,7 +2,7 @@
 //! pattern, with the standard flags and the GNU ones (`GLOB_PERIOD`, `GLOB_BRACE`,
 //! `GLOB_NOMAGIC`, `GLOB_TILDE`, `GLOB_TILDE_CHECK`, `GLOB_ONLYDIR`, `GLOB_ALTDIRFUNC`).
 //!
-//! The file system is reached through an [`Access`]: the kernel ([`KernelAccess`]) or, for
+//! The file system is reached through an [`Access`]: the kernel ([`glob_kernel`]) or, for
 //! `GLOB_ALTDIRFUNC`, the caller's directory functions (the boundary). The C structure
 //! (`glob_t`, `GLOB_APPEND`, `GLOB_DOOFFS`, `gl_flags`) is the boundary's.
 //!
@@ -413,6 +413,8 @@ impl Entries {
 }
 /// A home-directory lookup (`None`: the caller's).
 pub type HomeFn<'a> = &'a mut dyn FnMut(Option<&[u8]>) -> Result<Option<TryVec<u8>>>;
+/// An error function: `true` to abort the walk.
+pub type ErrorFn<'a> = &'a mut dyn FnMut(&[u8], Errno) -> bool;
 
 fn is_dir(mode: u32) -> bool {
     mode & S_IFMT == S_IFDIR
@@ -763,22 +765,50 @@ pub fn glob<A: Access>(pattern: &[u8], flags: i32, loc: &Locale, acc: &mut A) ->
     Ok(Found { paths, magic })
 }
 
-/// The file system through the kernel, relative to the working directory, with the caller's
-/// error function and home-directory lookup.
-pub struct KernelAccess<'a, S: Sys> {
-    /// The kernel.
-    pub sys: &'a S,
-    /// The error function: `true` to abort.
-    pub on_error: &'a mut dyn FnMut(&[u8], Errno) -> bool,
-    /// The home-directory lookup.
-    pub on_home: HomeFn<'a>,
-    /// The directory the walk has open (one at a time), kept where the caller can close it if
-    /// the error function never returns ([`close_held`]).
-    pub held: &'a mut Option<DirStream>,
+/// Runs a kernel walk so that its state is put back if the error function never returns (it
+/// ended the thread): the boundary's thread-exit guard (D-14.26).
+pub trait Guard {
+    /// `Some(body(state))`; when an unwind leaves `body`, `undo(state)` runs on the way.
+    /// `None`: the body did not complete.
+    fn run<T, R>(&self, state: &mut T, body: impl FnOnce(&mut T) -> R, undo: fn(&mut T)) -> Option<R>;
 }
 
-/// Close the directory a [`KernelAccess`] walk left open (the error function ended the thread).
-pub fn close_held<S: Sys>(sys: &S, held: &mut Option<DirStream>) {
+/// What a kernel walk holds across its error function: its one open directory.
+struct Held<'s, S: Sys> {
+    sys: &'s S,
+    dir: Option<DirStream>,
+}
+
+/// [`glob`] through the kernel, relative to the working directory. With an error function the
+/// walk runs under `guard`, whose undo closes the directory the walk has open (D-14.26); without
+/// one, nothing the caller supplies runs while a directory is open.
+pub fn glob_kernel<S: Sys, G: Guard>(sys: &S, guard: &G, pattern: &[u8], flags: i32, loc: &Locale, on_error: Option<ErrorFn<'_>>, on_home: HomeFn<'_>) -> Outcome<Found> {
+    let mut held = Held { sys, dir: None };
+    let Some(on_error) = on_error else {
+        let mut quiet = |_: &[u8], _: Errno| false;
+        let mut acc = KernelAccess { sys, on_error: &mut quiet, on_home, held: &mut held.dir };
+        return glob(pattern, flags, loc, &mut acc);
+    };
+    let walk = |h: &mut Held<'_, S>| {
+        let mut acc = KernelAccess { sys: h.sys, on_error, on_home, held: &mut h.dir };
+        glob(pattern, flags, loc, &mut acc)
+    };
+    guard.run(&mut held, walk, |h| close_held(h.sys, &mut h.dir)).unwrap_or(Err(Failure::NoSpace))
+}
+
+/// The file system through the kernel, relative to the working directory, with the caller's
+/// error function and home-directory lookup.
+struct KernelAccess<'a, S: Sys> {
+    sys: &'a S,
+    /// The error function: `true` to abort.
+    on_error: ErrorFn<'a>,
+    on_home: HomeFn<'a>,
+    /// The directory the walk has open (one at a time), in [`Held`].
+    held: &'a mut Option<DirStream>,
+}
+
+/// Close the directory a [`KernelAccess`] walk has open.
+fn close_held<S: Sys>(sys: &S, held: &mut Option<DirStream>) {
     if let Some(d) = held.take() {
         let _ = d.close(sys);
     }
