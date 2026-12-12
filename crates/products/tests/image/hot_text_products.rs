@@ -404,6 +404,10 @@ fn harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault() {
     let o = Command::new(&probe).arg("true").env_clear().current_dir("/").stdin(Stdio::null()).output().expect("the probe");
     let err = String::from_utf8_lossy(&o.stderr);
     let cold = fault_count::parse(&err);
+    // The loader cache is mapped and unmapped before any report, so only its pin by name covers it (any program
+    // start on the host reads it back, so evicting it shows nothing).
+    let cache = Path::new("/etc/ld.so.cache");
+    let cache_pinned = !cache.is_file() || fault_count::pin(&[], &[]).is_ok_and(|p| p.files.iter().any(|f| f == cache));
     // The dynamic reference, run from the build tree, with every file it can lose evicted before each counted run:
     // pinned from its warm-up's maps (its file, the loader, the C library, the loader's cache), it stays green.
     let series = reference_probe(true).map(|reference| {
@@ -423,6 +427,7 @@ fn harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault() {
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(held, pages, "a pinned file lost pages to an eviction that left {dropped} of {pages} pages of an unpinned one");
     assert!(cold.as_ref().is_ok_and(|r| r.major > 0), "a run from an evicted file reported no major fault: {err:?}");
+    assert!(cache_pinned, "a series does not pin the loader cache");
     match series {
         Some((counts, evicted)) => {
             let (_, seen) = counts.unwrap_or_else(|why| panic!("a reference series with its files evicted before each run: {why}"));
