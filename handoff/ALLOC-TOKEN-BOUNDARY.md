@@ -1,8 +1,7 @@
-# ALLOC-TOKEN-BOUNDARY: handoff (leg 3, ALLOC-TOKEN-BOUNDARY-2)
+# ALLOC-TOKEN-BOUNDARY: handoff (leg 4, ALLOC-TOKEN-BOUNDARY-3)
 
-Branch `task/alloc-token-boundary-2` (continues `task/alloc-token-boundary`), code head 7f974248b (later commits: prose and handoff only).
-State: done. Precheck (static, clippy, msrv), direct gate, plants (7 of 7), startup-pair and counts ran on the
-final code in leg 3 (results below); `cargo xtask alloc-grant` passes (91 grants).
+Branch `task/alloc-token-boundary-3` (continues `task/alloc-token-boundary-2`), code head bb86fcb99.
+State: review CR-ALLOC-TOKEN-BOUNDARY-2-R1's two blocking items fixed in leg 4 (section below); proof jobs there.
 
 ## Design in force (decide nothing again)
 
@@ -19,6 +18,10 @@ final code in leg 3 (results below); `cargo xtask alloc-grant` passes (91 grants
   `GRANT_SITES` row: stdio `parts` (standard stream slot on first use), printf `custom` (trait method),
   library-started threads (stacks `service_main`, timer `helper_main`, mqueue `service`, aio `worker_main`,
   `helper_main`). A stale row is red. `heap::test_grant()` exists only under `cfg(test)`.
+- The check reads identifiers (leg 4), never a call's text: in boundary outside heap.rs `grant` stands only as
+  `heap::grant()` (an import, rename, glob import's bare call, function value is red); a site grant must lie in
+  that function's brace span (an initialiser after it is not); `assume` only in its definitions (cap.rs, mode.rs)
+  and heap.rs. Compiler enforcement (grant visible only to entry modules) was not small: 22 files name it.
 - Everything else takes `al: Alloc<'_>` from its caller: a fork child's resets (`fork::child_reset`), a signal
   handler's path and the loader hold none, so an allocation through the heap entries there does not compile.
 
@@ -94,7 +97,35 @@ statically in the no-allocate contexts; the run-time as_safety test still covers
   glibc +0.26%), popen_pclose_true +0.49% (glibc -3.3%), tty rows (tcgetattr, ttyname_r, isatty_*) +0.2..0.45% (glibc
   +0.3..0.5%), cfsetspeed_cfgetospeed 86.2 -> 86.3, openpty_close equal.
 
+## Leg 4 (ALLOC-TOKEN-BOUNDARY-3; review CR-ALLOC-TOKEN-BOUNDARY-2-R1, the two blocking items only)
+
+- Blocking 1 (grant found by text): `alloc-grant` now works on identifiers (xtask/src/mode_reads.rs `grant_check`,
+  `idents`, `fn_bodies`); unit tests `a_grant_is_counted_only_as_a_direct_call_in_an_allowed_body`,
+  `a_grant_named_any_other_way_is_red` (import, group import, rename, glob, module alias, function value, macro
+  argument, `myheap::`), `an_initialiser_after_a_grant_site_is_not_in_it`,
+  `the_token_is_made_only_by_its_constructor_in_the_heap`. Still 91 grants, all allowed. cap.rs and D-22.38 updated.
+- Blocking 2 (close path untested): sigev_thread.rs `aio_close_notifies_the_cancelled_request`, both engines (fresh
+  process each): read A blocked on an empty pipe, SIGEV_THREAD read B queued behind it, `close` of the read end ->
+  B is ECANCELED at once and its function runs once (still once 300 ms after A ends). A `write` to the pipe after
+  the close gets EPIPE, so A is ended by closing the write end.
+- Plants (handoff/ALLOC-TOKEN-BOUNDARY-3-plants.txt, 5): grant-import (import + bare `grant()` in child_reset),
+  check-form, check-span, check-assume (mutants of the check, caught by its unit tests), aio-close-queue
+  (deliver_later without the RETRIES push, caught by the new test). plants-1: 4 CAUGHT, grant-import WARN-NO-MSG
+  (caught with the right message; `\d` is not grep -E): fixed in be547b379, plants-2 reruns all five.
+- gate-1 (head bb86fcb99) failed only two existing timer tests' wall-clock asserts (`late < 1500 ms`:
+  timer_notification_retried 1.60 s, timer_retry_back_off_ceiling_and_reset 1.53 s) at host load ~21/26 CPUs; no timer
+  or library code changed in this leg; flagged #11325. gate-2 (head be547b379, no job of mine alongside): rc 0, 27
+  suites ok, 11667 passed, affected: ok. plants-2: 5 of 5 CAUGHT.
+- counts alloc-token-boundary-3-counts (same script, vs leg 3's head): every heap row and the start-up user rows
+  equal (malloc_free_64 121.1, calloc_free_64 172.2, heap_mix_real 143.9, startup_instr_c 2106, setloc 55284,
+  printf 59589, wctype 55763); startup_kinstr_c 143085 -> 143573 (+0.34%, kernel; glibc 683513 -> 677829). No
+  product code changed in this leg (cap.rs: comment only).
+- Not done (non-blocking review notes, out of this leg's scope): as_safety.rs lacks `__close`, `close_range`,
+  `closefrom`, `dup3` (the check would accept a grant there); aio.rs module text on the close path's helper delivery;
+  `_a` vs `al` token names in heap.rs; mallinfo/mallinfo2/malloc_trim/mallopt take a grant only to read statistics;
+  the stdio `parts` site covers report::emit.
+
 ## Exact next step
 
-Nothing left in this story. Possible follow-up (stated in cap.rs and D-22.38): the global allocator and
+Nothing left in this story (the non-blocking notes above are follow-ups). Possible follow-up (stated in cap.rs and D-22.38): the global allocator and
 `caller_alloc` still allocate without a token. D-22.38 text is in records/decisions/D-22/D-22.38.toml.

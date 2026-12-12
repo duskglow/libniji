@@ -1,0 +1,26 @@
+{
+  "task": "ALLOC-TOKEN-BOUNDARY-3",
+  "result": "Review CR-ALLOC-TOKEN-BOUNDARY-2-R1's two blocking items fixed: alloc-grant checks identifiers (an import, rename, glob call, module alias or function value of heap::grant, Alloc::assume under another name, and an initialiser after a GRANT_SITES function are red; still 91 grants), and a sigev_thread test proves close's cancelled SIGEV_THREAD request is ECANCELED and notified once on both engines; gate-2 green, plants 5/5, counts equal",
+  "branch": "task/alloc-token-boundary-3",
+  "head": "be547b379",
+  "jobs": [
+    {"host": "shiki", "label": "alloc-token-boundary-3-gate-2"},
+    {"host": "shiki", "label": "alloc-token-boundary-3-plants-2"},
+    {"host": "shiki", "label": "alloc-token-boundary-3-counts"}
+  ],
+  "rulings": [
+    {"item": "#11325 sigev_thread timer_notification_retried and timer_retry_back_off_ceiling_and_reset assert elapsed time (< 1.5 s after threads are allowed); they failed gate-1 at 1.60 s and 1.53 s at host load ~21 on 26 CPUs and passed gate-2; this leg changes no timer or library code", "recommendation": "a story to replace the elapsed-time asserts with a deterministic check of the retry schedule (rule 3); no change in this story"}
+  ],
+  "informational": [
+    "SUPERSEDED alloc-token-boundary-3-gate (head bb86fcb99): failed only the two timer wall-clock asserts above (step ran 22:27-22:30Z; my plants job started 22:31Z, no overlap).",
+    "SUPERSEDED alloc-token-boundary-3-plants (head bb86fcb99): 4 CAUGHT, grant-import WARN-NO-MSG (caught with the right message; the msg regex used \\d, which grep -E lacks); fixed in be547b379, plants-2 5/5 CAUGHT.",
+    "Compiler enforcement of the grant (visible only to entry modules) was not small: 22 boundary files call heap::grant(); the brief's fallback (the reviewer's lexical fix, done by identifier) was taken.",
+    "Non-blocking review notes not done (out of this leg's scope): as_safety.rs lacks __close, close_range, closefrom, dup3; aio.rs module text on the close path; _a vs al token names; mallinfo/mallinfo2/malloc_trim/mallopt take a grant to read statistics; stdio parts site covers report::emit.",
+    "counts: heap and start-up user rows equal to leg 3's head; startup_kinstr_c +0.34% is kernel work (glibc's column -0.8% between the same runs); no product code changed (cap.rs comment only)."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "alloc-grant can no longer be bypassed by importing, renaming or taking heap::grant / Alloc::assume as a value, or by a static initialiser after a grant site", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "coverage", "what": "close cancelling a not-started SIGEV_THREAD aio request: ECANCELED and one notification, both engines (new test, plant aio-close-queue caught)", "before": 0, "after": 1, "unit": "tests", "measured": true}
+  ]
+}
