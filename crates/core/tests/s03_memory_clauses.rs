@@ -101,7 +101,7 @@ fn isolated(test: &str, body: impl FnOnce()) {
         return;
     }
     let o = run_probe(test, test);
-    assert!(o.status.success(), "{test} in isolation: {}", String::from_utf8_lossy(&o.stdout));
+    assert!(o.status.success(), "{test} in isolation: {}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
 }
 
 /// A deterministic generator for the trace tests.
