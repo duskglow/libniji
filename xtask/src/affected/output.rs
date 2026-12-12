@@ -393,17 +393,30 @@ pub(super) const CONF_TAIL_WIDTH: usize = 300;
 /// D-X.27: the selected conformance programs as one step (`conformance/run.sh <name>...`): whether it passed, and when
 /// it failed the report of `conformance_failures` (empty when it passed), which the caller prints to the console, where `cargo xtask plants` matches a plant's `msg:` (before, the console
 /// named the step only, and a plant caught for the right reason by a program's own check was WARN-NO-MSG).
+/// The run makes it a step after the products build (`conformance_step`) and reports a failure with
+/// `conformance_report`; this runs the two alone.
+#[cfg(test)]
 pub(super) fn run_conformance(root: &Path, log: &Path, names: &[&str]) -> (bool, String) {
-    let from = fs::metadata(log).map_or(0, |m| m.len());
-    let mut cmd = Command::new("sh");
-    cmd.arg("conformance/run.sh").args(names);
-    let ok = step(root, log, &format!("conformance ({} programs)", names.len()), &mut cmd);
-    if ok {
+    let mut s = conformance_step(names);
+    if run_one(root, log, &mut s, &mut std::io::stdout()) == Outcome::Ok {
         return (true, String::new());
     }
-    let bytes = fs::read(log).unwrap_or_default();
-    let own = String::from_utf8_lossy(&bytes[(from as usize).min(bytes.len())..]).into_owned();
-    (false, conformance_failures(&root.join("conformance").join("build"), &own))
+    (false, conformance_report(root, &read(log), &s.label))
+}
+
+/// The selected conformance programs `names` as one step (`conformance/run.sh <name>...`).
+pub(super) fn conformance_step<'a>(names: &[&str]) -> RunStep<'a> {
+    let mut cmd = Command::new("sh");
+    cmd.arg("conformance/run.sh").args(names);
+    let mut s = RunStep::new(&format!("conformance ({} programs)", names.len()), cmd, None, false);
+    s.products = ProductsUse::Reads;
+    s
+}
+
+/// The report of a failed conformance step labelled `label`, from the run's log text `log` (`conformance_failures`
+/// of that step's own text).
+pub(super) fn conformance_report(root: &Path, log: &str, label: &str) -> String {
+    conformance_failures(&root.join("conformance").join("build"), &step_text(log, label))
 }
 
 /// Linux x86-64 signal numbers (kernel UAPI `asm/signal.h`), for a status of 128 + n.

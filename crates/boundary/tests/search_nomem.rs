@@ -99,39 +99,6 @@ fn set_limit(cur: u64) {
     CSys.prlimit(0, RLIMIT_AS, Some(&Rlimit { cur, max: RLIM_INFINITY })).unwrap();
 }
 
-/// Polls for the other threads to settle, at most (a hang guard, not a time limit).
-const SETTLE_POLLS: u32 = 100_000;
-
-/// Wait, before any limit goes on, until every other thread of this process sleeps in `futex`
-/// (x86-64 syscall 202, from `/proc/self/task/<tid>/syscall`). The child runs under libtest: its
-/// main thread spawns the thread that runs the test and then waits for the result, and its first
-/// wait sets up per-thread state that needs memory (std's current-thread handle, a
-/// `pthread_setspecific` value, the channel's waiter entry). Under the limit that setup fails and
-/// std aborts the child ("Unexpected TLS failure"). The `pthread_setspecific` part is particular
-/// to this test process: its threads are the host C library's, and libniji gives such a thread its
-/// key storage on first use (D-22.10); in libniji's products every thread has it from creation
-/// (D-22.15). The rest (std's handle, the waiter entry) is std allocating, so the wait stays
-/// whatever `pthread_setspecific` needs. Once parked, that thread stays so until this
-/// process exits: the result is never sent, the child ends with `exit_group`. This thread holds no
-/// lock while it polls, so a sibling asleep in `futex` waits for that result, not for this thread.
-fn others_settled() -> bool {
-    let me = std::fs::read_link("/proc/thread-self").unwrap(); // "<pid>/task/<tid>"
-    let me = me.file_name().unwrap().to_owned();
-    for _ in 0..SETTLE_POLLS {
-        // FS-ORDER: every entry must pass (`all`), so the order of the listing does not matter.
-        let parked = std::fs::read_dir("/proc/self/task")
-            .unwrap()
-            .map(Result::unwrap)
-            .filter(|e| e.file_name() != me)
-            .all(|e| std::fs::read(e.path().join("syscall")).is_ok_and(|s| s.starts_with(b"202 ")));
-        if parked {
-            return true;
-        }
-        std::thread::sleep(std::time::Duration::from_micros(100));
-    }
-    false
-}
-
 /// Put the process under an address-space limit that the calls under test meet soon and surely,
 /// whatever the host: the limit is set from the size this process measures, never from the
 /// host's memory or CPU count. Under a first limit of size + 1 MiB the allocator's spare memory
@@ -140,7 +107,15 @@ fn others_settled() -> bool {
 /// limit is set again to the size measured at that point plus [`SLACK`], so that memory freed
 /// back to the kernel meanwhile (a heap trim, an exited thread's stack) gives no extra room.
 fn limit_now() {
-    if !others_settled() {
+    // Before any limit goes on: libtest's main thread sets up its wait for this test's result
+    // after starting it (selftest::others_settled), and under the limit that setup fails and std
+    // aborts the child ("Unexpected TLS failure"). Part of it is particular to this test process:
+    // its threads are the host C library's, and libniji gives such a thread its key storage on
+    // first use (D-22.10); in libniji's products every thread has it from creation (D-22.15). The
+    // rest (std's handle, the waiter entry) is std allocating, so the wait stays. Once parked, that
+    // thread stays so until this process exits: the result is never sent, the child ends with
+    // `exit_group`.
+    if !niji_boundary::selftest::others_settled() {
         CSys.exit_group(report(3));
     }
     static ANCHOR: u32 = 7;

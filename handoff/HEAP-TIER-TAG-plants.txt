@@ -1,0 +1,4 @@
+# Plants for the TIER tag of Heap::alloc_small_failed (health per-site rule tier_fns_untagged, D-X.233).
+# Run: cargo xtask plants handoff/HEAP-TIER-TAG-plants.txt --dir <new RAM dir>
+# The command fails when cargo fails (baseline exit 2) and when the untagged site is listed.
+untag | crates/rt/src/heap.rs | lit:    // TIER(Heap::alloc_small): ==>     // Heap::alloc_small: | out=$(cargo xtask health --list tier_fns_untagged) && ! printf '%s\n' "$out" | grep -F Heap::alloc_small_failed | msg:crates/rt/src/heap.rs::Heap::alloc_small_failed

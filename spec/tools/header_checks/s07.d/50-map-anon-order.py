@@ -8,6 +8,7 @@ No spec clause (XSH <sys/mman.h> names MAP_ANONYMOUS only): the reference's verd
 reference's number of warnings: none where the program's text is the header's own spelling (MAP_ANONYMOUS 0x20,
 MAP_ANON MAP_ANONYMOUS), one redefinition otherwise. Defects: either name under `#ifndef` (the two expand into each
 other, or the program's 99 stays), another spelling (a redefinition warning where the reference has none).
+<sys/mman.h> with <linux/mman.h> and <fcntl.h> with <asm-generic/fcntl.h>: alias_matrix.py (KERNEL-PAIR).
 """
 import os
 import re
