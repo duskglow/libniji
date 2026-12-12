@@ -1,4 +1,4 @@
-/* The `.init`/`.fini` functions of a plain compiler-driver link (crates/core/tests/crt_products.rs,
+/* The `.init`/`.fini` functions of a plain compiler-driver link (crates/products/tests/runtime/crt_products.rs,
  * SL-CRT). This object adds code to the middle of `_init` and `_fini`, between crti.o's prologue and
  * crtn.o's epilogue, as the ELF gABI allows any object to: each addition records %rsp where it
  * calls (the x86-64 psABI wants it 16-byte aligned at a call) and calls a C function that prints

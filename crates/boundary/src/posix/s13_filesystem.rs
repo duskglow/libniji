@@ -1002,13 +1002,13 @@ pub extern "C" fn mktemp(template: *mut c_char) -> *mut c_char {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn setmntent(file: *const c_char, mode: *const c_char) -> *mut FILE {
     // UNSAFE(slice) SAFETY: file and mode are strings (§13.13).
-    ret::null(mntent::setmntent(unsafe { strz::path(file) }, unsafe { strz::strz(mode) }))
+    ret::null(mntent::setmntent(crate::heap::grant(), unsafe { strz::path(file) }, unsafe { strz::strz(mode) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __setmntent(file: *const c_char, mode: *const c_char) -> *mut FILE {
     // UNSAFE(slice) SAFETY: as setmntent.
-    ret::null(mntent::setmntent(unsafe { strz::path(file) }, unsafe { strz::strz(mode) }))
+    ret::null(mntent::setmntent(crate::heap::grant(), unsafe { strz::path(file) }, unsafe { strz::strz(mode) }))
 }}
 
 export! { "GLIBC_2.2.5";

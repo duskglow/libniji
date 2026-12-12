@@ -174,7 +174,7 @@ pub extern "C" fn mq_timedreceive(q: c_int, buf: *mut c_char, len: size_t, prio:
 export! { "GLIBC_2.34";
 pub extern "C" fn mq_notify(q: c_int, event: Option<&SigEvent>) -> c_int {
     // UNSAFE(slice) SAFETY: a SIGEV_THREAD event's sigev_notify_attributes is NULL or an initialised pthread_attr_t (§22.2).
-    ret::zero(mqueue::notify(conv::fd(q), event, unsafe { conv::opt_obj64(timer::attributes(event)) }))
+    ret::zero(mqueue::notify(crate::heap::grant(), conv::fd(q), event, unsafe { conv::opt_obj64(timer::attributes(event)) }))
 }}
 
 export! { "GLIBC_2.34";

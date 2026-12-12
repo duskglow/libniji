@@ -18,6 +18,7 @@
 //! with a positive size, a NULL `mntbuf` and a NULL key are `EFAULT`. `endmntent(NULL)` returns 1
 //! and does nothing.
 
+use niji_rt::cap::Alloc;
 use niji::error::Errno;
 use niji::fs::mnttab::{self, Entry};
 use niji::mem::TryVec;
@@ -45,7 +46,7 @@ pub type Text<'a> = &'a dyn Fn(usize) -> KResult<Option<&'a [u8]>>;
 // ------------------------------------------------------------------------------ streams
 
 /// `setmntent(file, mode)`: `fopen` with close-on-exec added (`e` after the mode's first letter).
-pub fn setmntent(path: KResult<KStr<'_>>, mode: KResult<&[u8]>) -> KResult<usize> {
+pub fn setmntent(al: Alloc<'_>, path: KResult<KStr<'_>>, mode: KResult<&[u8]>) -> KResult<usize> {
     let mode = mode?;
     let mut m = TryVec::new();
     if let Some((first, rest)) = mode.split_first() {
@@ -53,7 +54,7 @@ pub fn setmntent(path: KResult<KStr<'_>>, mode: KResult<&[u8]>) -> KResult<usize
         m.push(b'e')?;
         m.extend_from_slice(rest)?;
     }
-    stdio::fopen(path, Ok(&m))
+    stdio::fopen(al, path, Ok(&m))
 }
 
 /// `endmntent(fp)`: closes the stream; 1 always (getmntent(3)), `errno` set when the close

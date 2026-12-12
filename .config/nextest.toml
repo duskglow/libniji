@@ -14,7 +14,7 @@ dir = "target/nextest"
 # tests: one at a time, as `cargo test` ran them. dns_products also starts DNS servers with
 # timed waits the probes print (its own `ONE_AT_A_TIME` lock says load stretches them).
 privileged = { max-threads = 1 }
-# aio_products is one test (AIO-ONE-REFERENCE) whose libniji runs each start in their own private
+# aio_products (runtime area) is one test (AIO-ONE-REFERENCE) whose libniji runs each start in their own private
 # /dev/shm mount namespace, no ports and no shared files: it is in no group, so it runs beside the
 # `privileged` chain, not in it.
 
@@ -43,7 +43,7 @@ test-group = "privileged"
 # ~635 s of a ~645 s pass on Zen 1 host, aio_products alone ~290 s): its tests start first, so the chain
 # begins at once and is never queued behind other tests.
 [[profile.default.overrides]]
-filter = "binary_id(niji-products::system) | binary(=aio_products)"
+filter = "binary_id(niji-products::system) | (binary_id(niji-products::runtime) & test(/^aio_products::/))"
 priority = 100
 
 # GATE-SPEED: the longest tests (minutes each, measured in the merge gates) start first, so the
@@ -75,7 +75,7 @@ test(/^pattern::regex::plain_tests::required_strings_are_in_every_match_/)
 | (binary(=regex_subpatterns) & test(=back_references_over_unary_strings_finish))
 | (binary(=heap_threads) & test(=statistics_never_read_below_the_blocks_live_throughout))
 | (binary(=core_contracts) & test(=mutex_stress_mixed_entry_points_lose_no_update))
-| (binary(=iconv_codespace_products) & test(/^builtin_codecs_equal_the_reference_over_their_code_space_shard_/))
+| (binary_id(niji-products::runtime) & test(/^iconv_codespace_products::builtin_codecs_equal_the_reference_over_their_code_space_shard_/))
 | (binary(=reference) & test(/^generated_sources_(carry_the_probed_name_address_and_telephone|take_the_reference_values_and_its_ctype_differences)_shard_/))
 | (binary(=reference) & test(=collate_root::generated_root_collation_is_the_references_en_us))
 | test(/(^|::)headers::slices::s12::tests::network_headers_pass_header_check$/)

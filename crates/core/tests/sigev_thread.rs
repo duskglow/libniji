@@ -14,10 +14,12 @@
 //! call runs on it. Each such call checks an in-use count and a stack-canary word (a local given
 //! a value unique to the call, which another thread on the stack would overwrite).
 //!
+//! An AIO request that `close` cancels (it had not started) is still notified, once (D-11.8).
+//!
 //! The notifications are waited for by their effects (a call counter), never by time. Each case
 //! writes its own slot of the shared records (the event's value names the slot), so the tests
 //! may run in parallel; the message-queue tests run in a private IPC namespace (`unshare`), as
-//! `s25_ipc_clauses.rs` does, and the AIO stack cases in a fresh process per engine. A
+//! `s25_ipc_clauses.rs` does, and the AIO stack and close cases in a fresh process per engine. A
 //! caller-supplied stack is leaked: a detached thread may still be ending on it when the test
 //! returns.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::as_conversions, clippy::arithmetic_side_effects, missing_docs)]
@@ -104,8 +106,9 @@ const AIO_OWN: usize = 5;
 const MQ_AGAIN: usize = 6;
 const AIO_TOGETHER: usize = 7;
 const LIO_TOGETHER: usize = 8;
+const AIO_CLOSED: usize = 9;
 
-static SEEN: [Seen; 9] = [const { Seen::new() }; 9];
+static SEEN: [Seen; 10] = [const { Seen::new() }; 10];
 
 /// The notification function, `void f(union sigval)`: the value is the slot. It uses only the
 /// library's exports and atomics (it runs on a thread the library made).
@@ -1165,6 +1168,38 @@ fn aio_completions_share_stack() {
     if engine == "workers" {
         assert_eq!(niji_boundary::selftest::aio_engine(), "workers");
     }
+}
+
+const ECANCELED: c_int = 125;
+const SIGEV_NONE: c_int = 1;
+
+#[test]
+fn aio_close_notifies_the_cancelled_request() {
+    // Clauses: s11_11_c_0 (D-11.8, D-11.11).
+    // `close` cancels a request on its descriptor that has not started (read B, queued behind
+    // read A on an empty pipe) and B's SIGEV_THREAD notification still runs, once (the closing
+    // call hands it to the timers' helper instead of starting the thread).
+    let Some(engine) = per_engine("aio_close_notifies_the_cancelled_request") else { return };
+    let mut p = [-1; 2];
+    assert_eq!(mq::pipe(Some(&mut p)), 0);
+    let (mut ba, mut bb) = ([0u8; 3], [0u8; 3]);
+    let mut a = Cb { fildes: p[0], buf: ba.as_mut_ptr().addr(), nbytes: 3, notify: SIGEV_NONE, ..Cb::default() };
+    let mut b = Cb { fildes: p[0], buf: bb.as_mut_ptr().addr(), nbytes: 3, value: AIO_CLOSED as u64, notify: SIGEV_THREAD, function: observe as extern "C" fn(usize) as usize, ..Cb::default() };
+    let (pa, pb) = (&raw mut a, &raw mut b);
+    assert_eq!(io::aio_read(pa.cast()), 0);
+    assert_eq!(io::aio_read(pb.cast()), 0);
+    assert_eq!(io::aio_error(pb.cast()), EINPROGRESS, "{engine}: B waits behind A");
+    let s = &SEEN[AIO_CLOSED];
+    assert_eq!(io::close(p[0]), 0);
+    assert_eq!(io::aio_error(pb.cast()), ECANCELED, "{engine}: close cancelled the request that had not started");
+    assert!(until(|| s.calls.load(SeqCst) == 1), "{engine}: the cancelled request notified ({} calls)", s.calls.load(SeqCst));
+    assert_eq!(io::aio_return(pb.cast()), -1);
+    // A (started, or cancelled with B) ends at the end of file; B is still notified once.
+    assert_eq!(io::close(p[1]), 0);
+    assert!(until(|| io::aio_error(pa.cast()) != EINPROGRESS), "{engine}: A ended");
+    io::aio_return(pa.cast());
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(s.calls.load(SeqCst), 1, "{engine}: notified once, never twice");
 }
 
 const LIO_READ: c_int = 0;

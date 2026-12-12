@@ -176,13 +176,13 @@ pub fn add_note(obj: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// One archive member: its header's name field, its long name resolved, and its bytes.
-struct Member {
-    header: Vec<u8>,
-    name: String,
-    body: Vec<u8>,
+pub(crate) struct Member {
+    pub(crate) header: Vec<u8>,
+    pub(crate) name: String,
+    pub(crate) body: Vec<u8>,
 }
 
-fn members(data: &[u8]) -> Result<Vec<Member>, String> {
+pub(crate) fn members(data: &[u8]) -> Result<Vec<Member>, String> {
     if !data.starts_with(b"!<arch>\n") {
         return Err("not an ar archive".into());
     }

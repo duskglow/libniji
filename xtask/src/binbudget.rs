@@ -256,7 +256,11 @@ pub fn verdict(a: &Analysis, b: &Budgets, base: Option<&BTreeMap<String, u64>>) 
         if n == 0 && off > b.head_room {
             broken.push(format!("head bin starts {off} bytes into its {w}-byte window, more than head-room {}: what the probe links ahead of the group grew", b.head_room));
         }
-        if n > 0 && off != 0 {
+        // The bin's alignment rides on its first member. A static link takes only the members it reaches (D-X.242),
+        // so a bin no counted mode runs may lose that member and pack after the bin before it: no mode counts it.
+        if n > 0 && off != 0 && lb.modes().is_empty() {
+            report.push(format!("window bin {n} starts at 0x{:x}, {off} bytes off a {w}-byte boundary: its first member is not linked (no counted mode runs the bin)", lb.start));
+        } else if n > 0 && off != 0 {
             broken.push(format!("window bin {n} starts at 0x{:x}, {off} bytes off a {w}-byte boundary: the plan was not applied", lb.start));
         }
         if lb.bytes() > budget {
@@ -679,6 +683,13 @@ mod tests {
         l[3].start += 0x40;
         let (_, broken) = verdict(&analyse(&l, &sig_rows(), str::to_string, BIN).unwrap(), &budgets("true:1,locale:2,strings:1"), None);
         assert!(broken.iter().any(|x| x.contains("window bin 1 starts at 0x420040, 64 bytes off")), "{broken:?}");
+        // A bin no counted mode runs (its first member left out of a section-granular link) is reported, not red.
+        let mut rows = sig_rows();
+        rows.insert("newlocale".into(), BTreeSet::new());
+        rows.insert("strlen".into(), BTreeSet::from(["strings.pre".to_string()]));
+        let (report, broken) = verdict(&analyse(&l, &rows, str::to_string, BIN).unwrap(), &budgets("true:1,locale:1"), None);
+        assert!(!broken.iter().any(|x| x.contains("window bin 1 starts")), "{broken:?}");
+        assert!(report.iter().any(|x| x.contains("window bin 1 starts at 0x420040, 64 bytes off") && x.contains("first member is not linked")), "{report:?}");
     }
 
     #[test]

@@ -1,0 +1,5 @@
+# SANDBOX-TIER-LOADER-2: one reading of ld.so's manifest selects the sandbox tier and the niji-ld products tests.
+loader-only-ignores-libc | xtask/src/affected/repo.rs | lit:        !self.reaches_image(f) && self.reaches_loader(f) ==>         self.reaches_loader(f) | cargo test -p xtask -- affected::tests::a_loader_change | msg:not ld.so only
+loader-only-drops-niji-ld | xtask/src/affected/select.rs | lit:.filter(|t| t.krate == LDSO_TEST_CRATE && t.products) { ==> .filter(|t| t.krate == LDSO_TEST_CRATE && !t.products) { | cargo test -p xtask -- affected::tests::a_loader_change | msg:crates/boundary/src/ld/exec_stack.rs \(Direct\)
+loader-reads-libc-image | xtask/src/affected/repo.rs | lit:        self.links(&self.loader, f) ==>         self.links(&self.image, f) | cargo test -p xtask -- affected::tests::image_ | msg:linked into ld.so only
+product-crate-dir-dropped | xtask/src/affected/repo.rs | lit:        if f.starts_with(&img.own) { ==>         if f.is_empty() { | cargo test -p xtask -- affected::tests::image_ | msg:crates/ld-so/

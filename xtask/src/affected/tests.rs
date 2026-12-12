@@ -237,7 +237,7 @@ fn the_test_group_binaries_come_from_the_grouped_overrides_or_none() {
     let pkg = crate::products_area::PACKAGE;
     assert!(live.contains(&format!("{pkg}::system")) && !live.contains("aio_products"), "{live:?}");
     let grouped = |c: &str, t: &str| in_test_group(Some(&live), c, false, &[t]);
-    assert!(grouped(pkg, "dns_products") && grouped(pkg, "admin_products") && !grouped("niji", "aio_products") && !grouped(pkg, "getopt_products"), "{live:?}");
+    assert!(grouped(pkg, "dns_products") && grouped(pkg, "admin_products") && !grouped(pkg, "aio_products") && !grouped(pkg, "getopt_products"), "{live:?}");
     let cfg = |filter: &str| format!("[test-groups]\nonly = {{ max-threads = 1 }}\n[[profile.default.overrides]]\n# a filter here\nfilter = {filter}\ntest-group = \"only\"\n[[profile.default.overrides]]\nfilter = \"test(/^x/)\"\npriority = 1\n");
     assert_eq!(test_group_binaries(&cfg("\"binary(=a_b) | binary(=c-d)\"")), Some(["a_b", "c-d"].map(String::from).into()));
     assert_eq!(test_group_binaries(&cfg("\"\"\"\nbinary(=a)\n| binary(=b)\n\"\"\"")), Some(["a", "b"].map(String::from).into()));
@@ -795,7 +795,8 @@ fn has_test(s: &Selection, name: &str) -> bool {
 
 // XTASK-AFFECTED-LAYOUT, no spec clause: the start-up layout tests measure the whole static image, so every change
 // linked into libc.a selects them in the direct and wide tiers (a libm change moved start-up pages and its own
-// gate never ran them, CI trains 582/583); code built only into ld.so, a docs change and another crate's test do not.
+// gate never ran them, CI trains 582/583); a docs change and another crate's test do not. Code built only into
+// ld.so selects the image-wide tests alone (D-X.240: the loader's system calls run under the server profiles).
 #[test]
 fn image_changes_select_the_start_up_layout_tests() {
     // The image-wide tests (the sandbox tier) go with them, the direct tier included.
@@ -810,10 +811,18 @@ fn image_changes_select_the_start_up_layout_tests() {
     // target that carries no section, the layout tests among them, for any boundary change.
     {
         let tier = Tier::Direct;
-        for f in ["crates/boundary/src/ld.rs", "crates/boundary/src/ld/link.rs", "crates/boundary/src/arch/mod.rs", "docs/benchmarks.md", "crates/math/tests/fast64.rs", "crates/native/src/aio.rs"] {
+        for f in ["docs/benchmarks.md", "crates/math/tests/fast64.rs", "crates/native/src/aio.rs", "crates/boundary/src/ldconfig.rs"] {
             let s = select_tier(repo(), &[f.to_string()], tier);
             assert!(state(&s).iter().all(|&b| !b), "{f} ({tier:?}) cannot reach libc.a: no start-up layout test: {:?}", state(&s));
         }
+    }
+    // Code built only into ld.so (by its manifest's features, and the product crate itself) moves no libc.a page,
+    // but makes every dynamic program's first system calls: the sandbox tier, without the layout tests.
+    let wide = |s: &Selection| IMAGE_WIDE_TESTS.iter().all(|(k, t)| s.tests.contains_key(&(k.to_string(), t.to_string())));
+    let layout = |s: &Selection| LAYOUT_TESTS.iter().any(|(k, t)| s.tests.contains_key(&(k.to_string(), t.to_string())));
+    for f in ["crates/boundary/src/ld.rs", "crates/boundary/src/ld/link.rs", "crates/boundary/src/arch/mod.rs", "crates/ld-so/src/lib.rs", "crates/ld-so/Cargo.toml"] {
+        let s = select_tier(repo(), &[f.to_string()], Tier::Direct);
+        assert!(wide(&s) && !layout(&s), "{f} is linked into ld.so only: the sandbox tier, no layout test: {:?}", s.tests.keys().collect::<Vec<_>>());
     }
 }
 
@@ -830,6 +839,11 @@ fn image_model_and_layout_test_list_follow_the_tree() {
         assert!(!r.image.dirs.contains(d), "{d} is not linked into libc.a");
     }
     assert!(r.image.off.contains(&("niji-boundary".into(), "ld".into())) && !r.image.off.contains(&("niji-boundary".into(), "runtime".into())), "{:?}", r.image.off);
+    // ld.so by the same reading of its own manifest: boundary with `ld`, not `runtime` or `ldconfig`.
+    assert!(r.loader.own == "crates/ld-so/" && r.image.own == "crates/libc-so/", "{} {}", r.loader.own, r.image.own);
+    assert!(["crates/boundary", "crates/ld", "crates/kernel"].iter().all(|d| r.loader.dirs.contains(*d)) && !r.loader.dirs.contains("crates/native"), "{:?}", r.loader.dirs);
+    let off = |m: &str| r.loader.off.contains(&("niji-boundary".to_string(), m.to_string()));
+    assert!(!off("ld") && !off("arch") && off("runtime") && off("ldconfig"), "{:?}", r.loader.off);
     for (k, t) in LAYOUT_TESTS {
         assert!(r.targets.iter().any(|x| x.krate == *k && x.name == *t && x.products), "{k}::{t} is no products test target");
     }
@@ -875,18 +889,21 @@ fn a_loader_change_does_not_select_the_math_suites() {
     }
     let r = repo();
     assert!(r.dependents("niji-ld").contains("niji-boundary") && !r.dependents("niji-ld").contains("niji-math"), "{:?}", r.dependents("niji-ld"));
-    // AFFECTED-SELECTION-FOLLOWUPS red-before-green: a module only ld.so compiles (boundary's `ld`, `arch`) selects
-    // the niji-ld tests that run the built ld.so, in both tiers; before, `ld/exec_stack.rs` selected none of them.
-    // Boundary's other product-only modules (`selftest`, `ldconfig`, `localedef`) are not ld.so's.
-    let key = |m: &str| ("niji-boundary".to_string(), m.to_string());
-    assert!(r.image.ldso.contains(&key("ld")) && r.image.ldso.contains(&key("arch")), "{:?}", r.image.ldso);
-    assert!(["selftest", "ldconfig", "localedef", "bootstrap", "runtime"].iter().all(|m| !r.image.ldso.contains(&key(m))), "{:?}", r.image.ldso);
+    // AFFECTED-SELECTION-FOLLOWUPS red-before-green: a file only ld.so is built from (boundary's `ld`, `arch`, the
+    // ld.so product crate) selects the niji-ld tests that run the built ld.so and the sandbox tier, in both tiers;
+    // before, `ld/exec_stack.rs` selected none of them. One reading of ld.so's manifest (`Repo::loader`) decides
+    // both. Boundary's other product-only modules (`selftest`, `ldconfig`, `localedef`) are not ld.so's, and
+    // `bootstrap` (`any(runtime, ld)`) is libc.a's too.
+    let src = |m: &str| format!("crates/boundary/src/{m}.rs");
+    assert!(["ld", "ld/link", "arch/mod"].iter().all(|m| r.loader_only(&src(m))) && r.loader_only("crates/ld-so/src/lib.rs"), "built into ld.so only: {:?}", r.loader.off);
+    assert!(["selftest", "ldconfig", "localedef", "bootstrap", "runtime", "lib"].iter().all(|m| !r.loader_only(&src(m))) && !r.loader_only("crates/ld/src/lib.rs"), "not ld.so only: {:?}", r.loader.off);
     let ldso: BTreeSet<_> = r.targets.iter().filter(|t| t.krate == "niji-ld" && t.products).map(|t| ("niji-ld".to_string(), t.name.clone())).collect();
     assert!(ldso.contains(&("niji-ld".to_string(), "exec_stack".to_string())) && ldso.len() >= 20, "{ldso:?}");
+    let sandbox = |s: &Selection| IMAGE_WIDE_TESTS.iter().all(|(k, t)| s.tests.contains_key(&(k.to_string(), t.to_string())));
     for tier in [Tier::Direct, Tier::Wide] {
-        for f in ["crates/boundary/src/ld/exec_stack.rs", "crates/boundary/src/ld/entry.rs", "crates/boundary/src/arch/mod.rs"] {
+        for f in ["crates/boundary/src/ld/exec_stack.rs", "crates/boundary/src/ld/entry.rs", "crates/boundary/src/arch/mod.rs", "crates/ld-so/src/lib.rs", "crates/ld-so/Cargo.toml"] {
             let s = select_tier(r, &[f.to_string()], tier);
-            assert!(ldso.iter().all(|k| s.tests.contains_key(k)), "{f} ({tier:?}): {:?}", ldso.difference(&s.tests.keys().cloned().collect()).collect::<Vec<_>>());
+            assert!(sandbox(&s) && ldso.iter().all(|k| s.tests.contains_key(k)), "{f} ({tier:?}): {:?}", ldso.difference(&s.tests.keys().cloned().collect()).collect::<Vec<_>>());
         }
         let s = select_tier(r, &["crates/boundary/src/selftest.rs".to_string()], tier);
         assert!(!s.tests.keys().any(|(k, _)| k == "niji-ld"), "selftest ({tier:?}) is not in ld.so: {:?}", s.tests.keys().filter(|(k, _)| k == "niji-ld").collect::<Vec<_>>());
@@ -1169,7 +1186,7 @@ fn docs_read_by_code_select_their_readers() {
     let has = |s: &Selection, k: &str, n: &str| s.tests.contains_key(&(k.to_string(), n.to_string()));
     for t in [Tier::Direct, Tier::Wide] {
         let s = tier(&["spec/behaviour/aio.glibc.txt"], t);
-        assert!(s.no_escalation() && has(&s, "niji", "aio_products") && s.xtask_cmds.contains("static"), "{t:?}: {s:?}");
+        assert!(s.no_escalation() && has(&s, crate::products_area::PACKAGE, "aio_products") && s.xtask_cmds.contains("static"), "{t:?}: {s:?}");
         assert!(!has(&s, crate::products_area::PACKAGE, "syslog_products"), "only the readers: {s:?}");
         // Read by a test target and by a crate's unit-test module (`pattern::regex_oracle_diff`).
         let s = tier(&["spec/behaviour/patterns.glibc.txt.gz"], t);
@@ -1313,7 +1330,7 @@ fn a_build_module_under_src_is_source_and_a_package_root_build_script_is_configu
 fn docs_mixed_with_code_select_as_before() {
     let doc = format!("results/{}.md", "docs-paths-made-up");
     assert!(!tier(&[doc.as_str(), "crates/abi/src/lib.rs"], Tier::Direct).no_escalation(), "code still escalates");
-    for code in ["crates/kernel/src/lib.rs", "crates/core/tests/aio_products.rs", "conformance/c/fpu_control_own.c"] {
+    for code in ["crates/kernel/src/lib.rs", "crates/products/tests/runtime/aio_products.rs", "conformance/c/fpu_control_own.c"] {
         for t in [Tier::Direct, Tier::Wide] {
             let (a, b) = (tier(&[code], t), tier(&[code, doc.as_str()], t));
             assert!(a.full == b.full && a.tests.keys().eq(b.tests.keys()) && a.conf.keys().eq(b.conf.keys()) && a.libs.keys().eq(b.libs.keys()) && a.xtask_tests == b.xtask_tests, "{code} ({t:?})");
@@ -1680,7 +1697,7 @@ fn csys_assembly_selects_the_users_of_its_symbols() {
     let g = d("csys/start/gcrt1.S");
     assert!(g.no_escalation() && g.conf.is_empty() && g.tests.values().any(|r| r.contains("names `gcrt1`")), "{:?}", g.train);
     let c = d("csys/start/crti.S");
-    assert!(c.no_escalation() && c.conf.is_empty() && c.tests.keys().any(|(k, n)| k == "niji" && n == "crt_products"), "{:?}", c.tests);
+    assert!(c.no_escalation() && c.conf.is_empty() && c.tests.keys().any(|(k, n)| k == crate::products_area::PACKAGE && n == "crt_products"), "{:?}", c.tests);
     let o = d("csys/owner/owner.S");
     assert!(o.no_escalation() && o.conf.len() == repo.conf.len(), "{:?}", o.train);
     assert!(!sel(&["csys/start/gcrt1.S"]).1.no_escalation(), "the wide rules still escalate a start object");
@@ -2344,9 +2361,9 @@ fn direct_tier_selects_the_own_crate_targets_of_an_internal_module() {
 #[test]
 fn direct_tier_maps_a_support_file_to_the_targets_naming_it() {
     let repo = repo();
-    let all = repo.targets.iter().filter(|t| t.krate == "niji" && t.support.contains("oracle")).count();
+    let all = repo.targets.iter().filter(|t| (t.krate == "niji" && t.support.contains("oracle")) || (t.krate == crate::products_area::PACKAGE && t.text[..t.own].contains("crates/core/tests/oracle/"))).count();
     let d = tier(&["crates/core/tests/oracle/aio_diff.c"], Tier::Direct);
-    assert!(d.tests.contains_key(&("niji".to_string(), "aio_products".to_string())), "{:?}", d.tests.keys().collect::<Vec<_>>());
+    assert!(d.tests.contains_key(&(crate::products_area::PACKAGE.to_string(), "aio_products".to_string())), "{:?}", d.tests.keys().collect::<Vec<_>>());
     assert!(d.tests.len() < all, "{} of {all} oracle targets", d.tests.len());
     for (t, why) in &d.tests {
         let tt = repo.targets.iter().find(|x| x.krate == t.0 && x.name == t.1).unwrap_or_else(|| panic!("{t:?}"));
@@ -2512,7 +2529,7 @@ t.time("lonely", || lonely::go(root))?;
 fn direct_tier_reaches_tests_whose_c_support_files_call_the_entry() {
     for f in ["crates/boundary/src/printf.rs", "crates/boundary/src/posix/s12_stdio.rs"] {
         let d = tier(&[f], Tier::Direct);
-        assert!(d.tests.contains_key(&("niji".to_string(), "aio_products".to_string())), "{f}: {:?}", d.tests.keys().collect::<Vec<_>>());
+        assert!(d.tests.contains_key(&(crate::products_area::PACKAGE.to_string(), "aio_products".to_string())), "{f}: {:?}", d.tests.keys().collect::<Vec<_>>());
     }
 }
 
@@ -2767,7 +2784,7 @@ fn reverse_attributes_a_test_to_the_one_branch_that_selects_it() {
 fn reverse_reports_every_branch_that_selects_the_test() {
     // Trace: no spec clause (test-harness tooling; XTASK-AFFECTED-REVERSE).
     let bs = branches(&[("a", &["crates/boundary/src/printf.rs"]), ("b", &["crates/boundary/src/posix/s12_stdio.rs"])]);
-    let (atts, _) = reverse(repo(), &ids(&["FAILED: niji::aio_products t"]), &bs, Tier::Direct);
+    let (atts, _) = reverse(repo(), &ids(&["FAILED: niji-products::runtime aio_products::t"]), &bs, Tier::Direct);
     assert_eq!(hit_names(&atts[0]), ["a", "b"], "{atts:?}");
     assert!(atts[0].hits.iter().all(|h| !h.full && h.reasons.len() == 1), "{atts:?}");
 }
@@ -2925,13 +2942,15 @@ fn the_native_pass_runs_only_the_listed_products_targets() {
     // no spec clause: gate tooling (PASS2-PRODUCTS-ONCE, D-X.161), not libc behaviour.
     let ts = ["aio_products", "timers_products", "s03_memory_clauses", "printf_rules"];
     assert_eq!(pass_targets(0, "niji", &ts), ts, "the first pass runs every selected target");
-    assert_eq!(pass_targets(1, "niji", &ts), ["timers_products", "s03_memory_clauses", "printf_rules"]);
+    // A products name outside the area binaries runs in both passes, as the train's native filter leaves it in.
+    assert_eq!(pass_targets(1, "niji", &ts), ts, "a products name in niji is not an area module");
     // The area modules of niji-products: the listed ones by module, the rest of their area first pass only.
     let image = ["cold_bss_products", "hot_text_products", "heap_meta_products", "tool_symtab_products"];
     assert_eq!(pass_targets(1, crate::products_area::PACKAGE, &image), ["hot_text_products", "heap_meta_products"]);
-    assert_eq!(pass_targets(1, "niji", &["hot_text_products"]), [""; 0], "the module name in another crate is not the listed module");
+    assert_eq!(pass_targets(1, crate::products_area::PACKAGE, &["aio_products", "timers_products", "crt_products"]), ["timers_products"]);
+    assert_eq!(pass_targets(1, "niji", &["hot_text_products"]), ["hot_text_products"], "the module name in another crate is not an area module");
     assert_eq!(pass_targets(2, "niji", &ts), ["s03_memory_clauses"], "the interposed pass runs the suite's targets only");
-    assert_eq!(pass_targets(1, "niji-math", &["special_cr", "complex_products", "fast64"]), ["fast64"]);
+    assert_eq!(pass_targets(1, "niji-math", &["special_cr", "complex_products", "fast64"]), ["complex_products", "fast64"]);
 }
 
 #[test]

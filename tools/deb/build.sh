@@ -21,7 +21,7 @@
 #   --symbols-only (with --flavour system --products)
 #       Stop after libc6's symbols, shlibs and control (WORK/stage/libc6/DEBIAN): no .deb is
 #       written. The gate's check that every version node the libraries define has a dependency
-#       rule (crates/core/tests/deb_symbols_products.rs), a few seconds instead of the packaging.
+#       rule (crates/products/tests/runtime/deb_symbols_products.rs), a few seconds instead of the packaging.
 #
 # Packages: niji6 (run time: the loader and the shared libraries) and niji6-dev (link time:
 # start files, linker scripts, static archives, the niji-gcc/niji-g++ wrapper). Every file
