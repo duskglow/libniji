@@ -5451,9 +5451,15 @@ fn k_replace_file_seals_under_fs_verity_where_supported() {
         }
     }
     let st = K.statx(Fd::CWD, kp(&name).as_kstr(), 0, 0xfff).unwrap();
-    if st.attributes_mask & STATX_ATTR_VERITY == 0 {
+    // The mask can carry the bit on a file system whose feature is off, so ask the kernel on a probe file.
+    let probe = format!("{}/probe", t.0);
+    std::fs::write(&probe, b"probe").unwrap();
+    let pfd = K.openat(Fd::CWD, kp(&probe).as_kstr(), O_RDONLY, 0).unwrap();
+    let supported = K.fsverity_enable(pfd, FS_VERITY_HASH_ALG_SHA256, 4096).is_ok();
+    let _ = K.close(pfd);
+    if !supported {
         assert_eq!(st.attributes & STATX_ATTR_VERITY, 0);
-        eprintln!("SKIPPED verity half: the scratch file system reports no fs-verity support (no verity image, ruling R6)");
+        eprintln!("SKIPPED verity half: the scratch file system has no fs-verity support (no verity image, ruling R6)");
         return;
     }
     assert_ne!(st.attributes & STATX_ATTR_VERITY, 0, "sealed");
