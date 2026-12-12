@@ -230,8 +230,8 @@ p90 falls 158 to 129 and 88 to 76 min.
 * ops DB: `sqlite3 -readonly ~/state/ops.db` on chisato, tables `ci_trains` (id >= 1102), `jobs` (kind
   ci-gate / ci-instr, started >= 12-07T23), `ci_verdicts` (time >= 12-07T23), `events` (to_state in queued_ci,
   landed, red, submitted, closed, for the 297 stories in those trains), and `settings` (ci_*). The dump is at
-  `/home/claude/w/.scratch/GATE-HALF-TRAIN-SHAPE/dump.json`, written by `scripts/dump.py`.
-* Scripts in `/home/claude/w/.scratch/GATE-HALF-TRAIN-SHAPE/scripts/`:
+  `~/w/.scratch/GATE-HALF-TRAIN-SHAPE/dump.json`, written by `scripts/dump.py`.
+* Scripts in `~/w/.scratch/GATE-HALF-TRAIN-SHAPE/scripts/`:
   * `a1.py`: the section 1 table; output `a1.out`, and `a1_1195.out` since 1195.
   * `a2.py`: red runs, wrong blames, rides per head (`a2.out`).
   * `a3.py`: measured latency (`a3.out`).
