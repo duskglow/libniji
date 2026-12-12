@@ -133,6 +133,7 @@ cluster first-call
 # (setlocale + printf and tool +1 against next); declared one at a time, the faults moved to the next one
 # (NAME_COUNT, then SECURE, then GENERATION and MAPS), so the set is declared together.
 niji_legacy::global_locale::MAPS
+niji_legacy::global_locale::SLOTS
 niji_legacy::global_locale::COUNT
 niji_legacy::global_locale::NAME_COUNT
 niji_legacy::global_locale::FILE_COUNT

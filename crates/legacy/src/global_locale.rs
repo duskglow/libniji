@@ -41,10 +41,10 @@ use niji_rt::sync::RawMutex;
 
 /// Entries in the static table: interned locales, interned names and mapped files each count
 /// their own entries in it (a process that loads one locale uses a few dozen). Entries past it
-/// spill to allocated chunks, made at first use (BSS-BY-FIRST-USE, D-7.20): 64 records are
-/// 7 KiB of `.bss` in every process, where 1024 were 112 KiB that only a process with hundreds
+/// spill to allocated chunks, made at first use (D-7.20, D-X.249): 36 records are one page of
+/// the start-up data cluster, where 1024 were 112 KiB of `.bss` that only a process with hundreds
 /// of locales, names or files ever touched.
-pub const INLINE: usize = 64;
+pub const INLINE: usize = 36;
 /// The entries of the first spill chunk; chunk `k` holds `SPILL << k`, from entry
 /// `INLINE + SPILL * (2^k - 1)` on. A chunk is allocated (fallibly, under [`LOCK`]) when its first
 /// entry is about to be written, and its address published before that entry's count, so a
@@ -93,7 +93,7 @@ impl Slot {
     }
 }
 /// The table, page-aligned (STARTUP-DATA-PAGE-ALIGN-3): start-up writes its first records, whose page
-/// then stays the same wherever the objects ahead of it in `.lbss` end (unaligned, the head straddled
+/// then stays the same wherever the objects ahead of it end (unaligned, the head straddled
 /// two pages). The alignment costs at most 4 KiB of zero-filled address space, no file bytes.
 #[repr(C, align(4096))]
 struct Slots([Slot; INLINE]);
