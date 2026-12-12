@@ -1,6 +1,6 @@
 {
   "task": "MUTANTS-IN-DIFF-ADVISORY",
-  "result": "cargo xtask mutants: cargo-mutants 27.1.0 on the branch's Rust diff with the direct tier's no-products tests, in the plants' copy, survivors.txt as advice; UNWIND-EXIT-COST-2 replay identical to TOOLING-EVAL (31/2/2/7)",
+  "result": "cargo xtask mutants: cargo-mutants 27.1.0 on the branch's Rust diff with the direct tier's no-products tests, in the plants' copy, survivors.txt as advice; both replays identical to TOOLING-EVAL (UNWIND-EXIT-COST-2 31/2/2/7, CI-INSTR-REBUILDS shard 11/0/0/0)",
   "branch": "task/mutants-in-diff-advisory",
   "head": "b45bfe39b",
   "jobs": [
@@ -19,6 +19,6 @@
   "refused": [],
   "impact": [
     {"kind": "tooling", "what": "advisory survivors report for a story's Rust diff (UNWIND-EXIT-COST-2 replay: 2 missed, 2 timeout surfaced)", "before": null, "after": 4, "unit": "survivors", "measured": true},
-    {"kind": "cost", "what": "wall time of the UNWIND-EXIT-COST-2 replay (off the gate path, opt-in)", "before": null, "after": 4654, "unit": "s", "measured": true}
+    {"kind": "cost", "what": "wall time of the replays (off the gate path, opt-in): UNWIND-EXIT-COST-2 4654 s, CI-INSTR-REBUILDS 11-mutant shard 6530 s", "before": null, "after": 4654, "unit": "s", "measured": true}
   ]
 }

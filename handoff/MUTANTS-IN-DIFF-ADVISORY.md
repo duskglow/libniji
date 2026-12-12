@@ -34,7 +34,7 @@ Branch `task/mutants-in-diff-advisory`. Head: see the hand-back. Role keke r1.
 ## Replays (jobs `mutants-in-diff-advisory-replay-unwind`, `-replay-so`, keke; trees = `git archive` of the merge, full merge diff)
 
 * UNWIND-EXIT-COST-2 (eb9172d70): the full merge diff (7 files) filters to `crates/rt/src/unwind.rs`; 42 mutants; 31 caught, 2 missed, 2 timeout, 7 unviable, each set line for line identical to TOOLING-EVAL's `mutants.out` (missed 360 `<` to `<=` in `Object::scan`, 398 match guard to false in `cie_kept`; timeout 662, 663 in `last_at_or_below`). Wall 4,654 s (77.6 min) cold, against TOOLING-EVAL's 4,634 s; its plants jobs took 766 s (mei) and 1,310 s (keke).
-* CI-INSTR-REBUILDS (194586919): 6 files filter to `xtask/src/so.rs`; 85 mutants; `--shard 0/8` (slice sharding) is exactly the 11 TOOLING-EVAL ran. At hand-back 7 of 11 were done, all CAUGHT and all in TOOLING-EVAL's caught set (it caught all 11). The job is still running and is named in PENDING JOBS; read `~/logs/mutants-in-diff-advisory-replay-so.log` (`# xtask:` line) and compare `<dir>/xtask/mutants.out/caught.txt` with `~/work/TOOLING-EVAL/out/mutants/so-run/mutants.out/caught.txt`. Per mutant about 12 to 15 min: the direct tier's xtask test set is the whole no-products suite, against TOOLING-EVAL's 2 filtered tests.
+* CI-INSTR-REBUILDS (194586919): 6 files filter to `xtask/src/so.rs`; 85 mutants; `--shard 0/8` (slice sharding) is exactly the 11 TOOLING-EVAL ran: 11 caught, 0 missed, 0 timeout, 0 unviable, identical to TOOLING-EVAL's sets. Wall 6,530 s (109 min, cold) against TOOLING-EVAL's 2,468 s. Per mutant about 12 to 15 min: the direct tier's xtask test set is the whole no-products suite, against TOOLING-EVAL's 2 filtered tests.
 
 ## Open questions / next step
 
