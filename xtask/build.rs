@@ -68,7 +68,7 @@ fn commands(main: &Path, out: &Path) {
         }
         let Some(arm) = l.strip_prefix(ARM_INDENT).filter(|a| !a.starts_with(' ')) else { continue };
         // Not an arm's start: the close of a multi-line arm's body, a comment, or `_` (no listed command reaches it).
-        if arm.starts_with('}') || arm.starts_with("//") || arm.starts_with("_ ") {
+        if arm.trim().is_empty() || arm.starts_with('}') || arm.starts_with("//") || arm.starts_with("_ ") {
             continue;
         }
         names.extend(arm_commands(arm));
