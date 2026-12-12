@@ -1091,23 +1091,32 @@ fn a_plant_that_times_out_is_caught() {
 }
 
 // no spec clause: a step that ends at its limit leaves no process of its group alive (a grandchild that ignores TERM, as
-// the step's own leader does not) when it returns: checked at once, as the step waits for its group to end
+// the step's own leader does not) when it returns, with a cgroup and with the process group alone: checked at once, as
+// the step waits for its group to end
 #[test]
 fn a_timed_out_step_leaves_no_process_of_its_group() {
     let (src, dir) = toy("killtree");
     fs::create_dir_all(&dir).unwrap();
-    let pidfile = dir.join("grandchild.pid");
-    let log = dir.join("step.log");
-    let cmd = format!("(trap '' TERM; exec sleep 300) & echo $! > {}; wait", pidfile.display());
-    let end = run_logged(&dir, &sh(&cmd), &log, 1, crate::hotlists::Layout::Ungrouped, &run_build_tag()).unwrap();
-    assert_eq!(end, End::Limit);
-    let pid = fs::read_to_string(&pidfile).unwrap().trim().to_string();
+    let script = |pidfile: &Path| format!("(trap '' TERM; exec sleep 300) & echo $! > {}; wait", pidfile.display());
     let alive = |pid: &str| fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|st| !st.rsplit(')').next().unwrap_or("").trim_start().starts_with(['Z', 'X']));
-    let status = fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
-    let keep = ["State", "PPid", "SigIgn", "SigBlk", "SigPnd", "ShdPnd"];
-    let status: Vec<&str> = status.lines().filter(|l| keep.iter().any(|k| l.starts_with(&format!("{k}:")))).collect();
-    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-    assert!(!alive(&pid), "grandchild {pid} survived the step's timeout: {status:?}; stat {stat}; cgroup {:?}", fs::read_to_string(format!("/proc/{pid}/cgroup")));
+    let check = |end: End, pidfile: &Path, how: &str| {
+        assert_eq!(end, End::Limit, "{how}");
+        let pid = fs::read_to_string(pidfile).unwrap().trim().to_string();
+        let status = fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+        let keep = ["State", "PPid", "SigIgn", "SigBlk", "SigPnd", "ShdPnd"];
+        let status: Vec<&str> = status.lines().filter(|l| keep.iter().any(|k| l.starts_with(&format!("{k}:")))).collect();
+        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+        assert!(!alive(&pid), "{how}: grandchild {pid} survived the step's timeout: {status:?}; stat {stat}; cgroup {:?}", fs::read_to_string(format!("/proc/{pid}/cgroup")));
+    };
+    // A step as plants runs it: in a cgroup of its own where the host allows one (cgroup.kill ends it too).
+    let pidfile = dir.join("grandchild.pid");
+    let end = run_logged(&dir, &sh(&script(&pidfile)), &dir.join("step.log"), 1, crate::hotlists::Layout::Ungrouped, &run_build_tag()).unwrap();
+    check(end, &pidfile, "run_logged");
+    // The process group alone, as where no cgroup can be made (an isolated gate's scope is not delegated).
+    let pidfile = dir.join("grandchild-pgrp.pid");
+    let run = clock::run(clock::command(&sh(&script(&pidfile))), std::time::Duration::from_secs(1), clock::Source::ProcessGroup).unwrap();
+    assert_eq!(run.source, clock::Source::ProcessGroup);
+    check(run.end, &pidfile, "process group");
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
