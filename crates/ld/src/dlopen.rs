@@ -232,6 +232,17 @@ impl Refusal {
     }
 }
 
+/// What an `RTLD_NOLOAD` query about a file that is not loaded reports (D-27.120,
+/// tools/probe/dl/noload): it reads only the ELF header and the program header table, and a fault
+/// there keeps its refusal, except a malformed header; `None` is "not loaded" (NULL, no text).
+#[must_use]
+pub fn noload_fault<A: Arch>(file: &[u8]) -> Option<Refusal> {
+    match Elf::parse::<A>(file).map_err(of_elf_error) {
+        Ok(_) | Err(Refusal::Malformed) => None,
+        Err(r) => Some(r),
+    }
+}
+
 /// The refusal for a header the reader rejected.
 pub fn of_elf_error(e: ElfError) -> Refusal {
     match e {

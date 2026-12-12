@@ -1087,7 +1087,7 @@ extern "C" fn fork_step(step: usize) -> usize {
 
 /// `dlopen(file, mode)` (`lmid` [`LMID_CALLER`]) or `dlmopen(lmid, file, mode)` called from
 /// `caller` (a return address in the calling object): the handle, or 0 with the calling thread's
-/// dlerror text set (none for an `RTLD_NOLOAD` miss).
+/// dlerror text set (none when `RTLD_NOLOAD` finds a file that is not loaded).
 extern "C" fn entry(file: usize, mode: i32, caller: usize, lmid: i64) -> usize {
     room_wait();
     CALL.lock();
@@ -2300,8 +2300,10 @@ struct Fail;
 /// What the search for one name found.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Found {
-    /// Not found (or, under `RTLD_NOLOAD`, not loaded).
+    /// Not found.
     Missing,
+    /// Under `RTLD_NOLOAD`: a file that is not loaded and has no header fault (NULL with no text).
+    NotLoaded,
     /// From [`find`]: not found, reported as too long because the name or path exceeds the limits
     /// ([`dl::miss_too_long`], D-27.119). From [`candidate`]: this candidate's open was refused as
     /// too long, so [`find`] passes it over and keeps searching.
@@ -2433,6 +2435,17 @@ fn look_up_origin(l: &mut Loader) {
     }
 }
 
+/// [`candidate`] under `RTLD_NOLOAD`, given the file's [`dl::noload_fault`]: the file dropped, then
+/// "not loaded" (NULL, no text), passed over in a search, or refused with its text.
+fn noload_answer(l: &mut Loader, fault: Option<Refusal>, shown: &[u8], searched: bool, drop_file: impl FnOnce()) -> Option<Found> {
+    drop_file();
+    match fault {
+        None => Some(Found::NotLoaded),
+        Some(r) if r.skipped(searched) => None,
+        Some(r) => Some(l.keep(shown).map_or(Found::Full(NO_ROOM), |s| Found::Refused(r, s))),
+    }
+}
+
 /// Open the candidate `path` for the attempt whose next index is `k`; see [`Found`].
 // The arena spans and indices are checked before use.
 #[allow(clippy::indexing_slicing)]
@@ -2458,10 +2471,6 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
         close();
         return Some(Found::Loaded(j));
     }
-    if noload {
-        close();
-        return Some(Found::Missing);
-    }
     let refused = |l: &mut Loader, r: Refusal| Some(l.keep(shown).map_or(Found::Full(NO_ROOM), |s| Found::Refused(r, s)));
     if st.mode & S_IFMT == S_IFDIR {
         close();
@@ -2486,6 +2495,10 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
         let _ = raw::munmap(at, len);
         close();
     };
+    // `RTLD_NOLOAD` reads the header stage only; load policy is never asked (D-27.120).
+    if noload {
+        return noload_answer(l, dl::noload_fault::<Native>(file), shown, searched, drop_file);
+    }
     // COMPAT-19: an object asking for an executable stack, accepted under the start-time tunable.
     let mut exec_stack = false;
     let elf = match dl::check::<Native>(file, page) {
@@ -2709,7 +2722,7 @@ fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (usize, Ctor
     let r = load_set(l, given, m, caller);
     l.space = 0;
     match r {
-        // Also an `RTLD_NOLOAD` miss (handle 0): it clears the pending text (tools/probe/dl/gaps).
+        // Also an `RTLD_NOLOAD` open of a file not loaded (handle 0): it clears the pending text.
         Ok((h, ctors)) => {
             dlerr::clear();
             (h, ctors)
@@ -3202,7 +3215,7 @@ fn found_text<'a>(l: &'a Loader, name: &'a [u8], f: Found, out: &'a mut [&'a [u8
             *out = [p, b": ", r.text()];
         }
         Found::Full(t) => *out = [name, b": ", t],
-        Found::Loaded(_) | Found::New(_) => return &[],
+        Found::Loaded(_) | Found::New(_) | Found::NotLoaded => return &[],
     }
     &out[..]
 }
@@ -3233,8 +3246,7 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
             reopen(l, i, m);
             return Ok((l.node_addr(i), Ctors::none()));
         }
-        // A miss under RTLD_NOLOAD sets no text, whatever the cause.
-        Found::Missing | Found::TooLong if m.noload => return Ok((0, Ctors::none())),
+        Found::NotLoaded => return Ok((0, Ctors::none())),
         Found::New(_) => k += 1,
         f => {
             let t = fail_text(l, given, f, who);
