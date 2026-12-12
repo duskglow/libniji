@@ -10,3 +10,13 @@ skip-fold-kept | xtask/src/plants/skips.rs | lit:.filter(|(_, n)| n.parse::<u64>
 parse-skips-dropped | xtask/src/plants/parse.rs | lit:skips = Some(sets); ==> skips = Some(Vec::new()); | cargo test -p xtask --bin xtask -- plants:: | msg:the_expected_skips_field_is_parsed.*FAILED|panicked
 carry-nothing | xtask/src/plants/copies.rs | lit:.filter(|n| n.starts_with(CARRIED_PREFIX)) ==> .filter(|n| n.starts_with("no-such-cache")) | cargo test -p xtask --bin xtask -- plants:: | msg:the_copy_carries_the_test_locales_and_a_missing_one_is_not_a_catch.*FAILED|panicked
 carry-locks | xtask/src/plants/copies.rs | lit:"*.lock" ==> "*.no-such-ext" | cargo test -p xtask --bin xtask -- plants:: | msg:the_copy_carries_the_test_locales_and_a_missing_one_is_not_a_catch.*FAILED|panicked
+# cargo xtask plants results (9 plants: 9 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# msg-ran-ignored: CAUGHT, caught by xtask plants::tests::a_plant_whose_catcher_skipped_is_not_caught
+# msg-ran-reads-skips: CAUGHT, caught by xtask plants::tests::a_plant_whose_catcher_skipped_is_not_caught
+# judge-ignores-skips: CAUGHT, caught by xtask plants::tests::a_plant_whose_catcher_skipped_is_not_caught
+# judge-any-failure-catches: CAUGHT, caught by xtask plants::tests::a_plant_whose_catcher_skipped_is_not_caught
+# expected-skip-not-warn: CAUGHT, caught by xtask plants::tests::a_plant_whose_catcher_skipped_is_not_caught
+# skip-fold-kept: CAUGHT, caught by xtask plants::tests::skip_lines_are_read_from_a_log
+# parse-skips-dropped: CAUGHT, caught by xtask plants::tests::a_plant_whose_catcher_skipped_is_not_caught
+# carry-nothing: CAUGHT, caught by xtask plants::tests::the_copy_carries_the_test_locales_and_a_missing_one_is_not_a_catch
+# carry-locks: CAUGHT, caught by xtask plants::tests::the_copy_carries_the_test_locales_and_a_missing_one_is_not_a_catch
