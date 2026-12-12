@@ -33,6 +33,6 @@ scope.
 Do not redo: the matrix design, the run timings, the class split above.
 Next step: land after review; follow-up story for the reported classes (start with `alias_matrix.py --all --table`).
 
-Jobs (keke, on 2fd8f929e): gate headers-alias-kernel-spelling-2-gate (10 suites, 966 tests, 0 failed), plants
+Jobs (keke, code 2fd8f929e): gate headers-alias-kernel-spelling-2-gate-2 (rc 0), plants
 headers-alias-kernel-spelling-2-plants-2 (--cold, 3/3 CAUGHT; rows in handoff/HEADERS-ALIAS-KERNEL-SPELLING-2-plants.txt).
-Superseded: headers-alias-kernel-spelling-2-plants (3/3, but its warm copy still held the removed aliases-order-known.tsv).
+Superseded: -gate and -plants (green, but they ran on a copy that still held the removed aliases-order-known.tsv).
