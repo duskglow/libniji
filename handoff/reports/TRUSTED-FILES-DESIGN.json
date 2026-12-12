@@ -1,0 +1,24 @@
+{"task": "TRUSTED-FILES-DESIGN",
+ "result": "Design for verifying every file libniji trusts: inventory F1-F12, one fstat+verdict primitive, non-blocking rate-limited syslog report, cache DT_SONAME binding guard, writer-side fs-verity; 7 story briefs; D-X.253 proposed",
+ "branch": "task/trusted-files-design",
+ "head": null,
+ "jobs": [],
+ "rulings": [
+  {"item": "R1 adopt D-X.253 (trusted-file verdict, ignore+report)", "recommendation": "adopt as written"},
+  {"item": "R2 +720 kernel instructions per dynamic start (fstat replaces lseek for ld.so.cache/preload)", "recommendation": "accept, measured in LOADER-FILES-TRUST"},
+  {"item": "R3 cache DT_SONAME binding guard is a behaviour difference", "recommendation": "differences row, no compat option (restoring re-opens misbinding)"},
+  {"item": "R4 report priority", "recommendation": "LOG_AUTHPRIV|LOG_CRIT, ident niji-trust"},
+  {"item": "R5 cross-process O_EXCL marker in /dev/shm for unprivileged processes", "recommendation": "yes"},
+  {"item": "R6 root setup of an ext4 -O verity image for WRITERS-VERITY's proof", "recommendation": "only if verity must be proven; else skipped with reason"}
+ ],
+ "informational": [
+  "Premise: the gconv modules list is not read by libniji (iconv built in, D-6.4)",
+  "Premise: /etc/ld.so.preload (chooses code, read at every dynamic start) was missing from the list; it and ld.so.cache are opened with no fstat today",
+  "fs-verity cannot be enabled on the build host's root ext4 (EOPNOTSUPP): a default install has none, so readers must not depend on it",
+  "mseal is ENOSYS on kernel 6.8 hosts (exists from 6.10)"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "cost", "what": "kernel instructions per dynamic start once LOADER-FILES-TRUST lands (fstat for lseek)", "before": 464, "after": 1184, "unit": "kernel instr per call", "measured": true},
+  {"kind": "correctness", "what": "planned: files that choose code or binding (preload, cache) ignored and reported when writable by a less privileged party; stale/swapped cache entries skipped", "before": null, "after": null, "unit": null, "measured": false}
+ ]}
