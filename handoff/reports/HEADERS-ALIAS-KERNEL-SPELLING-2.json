@@ -2,7 +2,7 @@
  "result": "Alias-pair order matrix with warnings and the spelling oracle in the tree (alias_matrix.py, 573 pairs, 11254 cells, ~15 s); kernel-pair compares moved there; gate and 3/3 plants green",
  "branch": "task/headers-alias-kernel-spelling-2",
  "head": "2fd8f929e",
- "jobs": [{"host": "keke", "label": "headers-alias-kernel-spelling-2-gate"}, {"host": "keke", "label": "headers-alias-kernel-spelling-2-plants"}],
+ "jobs": [{"host": "keke", "label": "headers-alias-kernel-spelling-2-gate"}, {"host": "keke", "label": "headers-alias-kernel-spelling-2-plants-2"}],
  "rulings": [{"item": "alias_matrix.py fails only on pairs with a macro-spellings.tsv name and reports the rest (80 cells in default scope, 2446 with --all), split by the tables rather than an allow list", "recommendation": "accept; follow-up story to bring the reported classes to parity"}],
  "informational": [
   "Reported, not fixed: DLFO_EH_SEGMENT_TYPE text; IPTOS_CLASS_CS0..7/IPTOS_CLASS_MASK/IPTOS_LOWCOST/IPOPT_DEBMEAS warn differently under 'X as its value'; RUSAGE_LWP/RUSAGE_THREAD value missing under 'Y as X'/'both' where the reference resolves; 21 kernel-spelled names under #ifndef warn less (values kept)",
