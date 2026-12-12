@@ -704,11 +704,9 @@ impl<E: Env> Scan<'_, E> {
         let weekday = |days: i64| (days + 4).rem_euclid(7); // 1970-01-01 was a Thursday
         // A month and day of a known year: the day (at most the 31st) lies in that year, so only
         // the weekday and the day of the year follow.
-        if let (Some(y), Some(m), Some(d @ 1..=31)) = (year, o.mon, o.mday)
-            && let Some(&start) = usize::try_from(m).ok().and_then(|i| civil::MONTH_START.get(i))
-        {
+        if let (Some(y), Some(m @ 0..=11), Some(d @ 1..=31)) = (year, o.mon, o.mday) {
             let leap = i64::from(m >= 2 && civil::is_leap(y));
-            let yday = start + leap + i64::from(d) - 1;
+            let yday = civil::MONTH_START.get(usize::try_from(m).ok()?).copied().unwrap_or(0) + leap + i64::from(d) - 1;
             let day = jan1(y) + yday;
             o.wday = o.wday.or(small(weekday(day)));
             o.yday = o.yday.or(small(yday));
