@@ -1141,6 +1141,17 @@ pub fn reexec_audit(root: &Path) -> Result<(), String> {
     }
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("crash-audit", crash_audit),
+    ("csys-audit", csys_audit),
+    ("env-audit", env_audit),
+    ("opaque-audit", opaque_audit),
+    ("purity", purity),
+    ("reexec-audit", reexec_audit),
+    ("unsafe-audit", unsafe_audit),
+];
+
 #[cfg(test)]
 mod reexec_tests {
     use super::reexec_findings;

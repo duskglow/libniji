@@ -457,3 +457,8 @@ pub fn sites_check(root: &Path, t: &Tools) -> Result<(), String> {
     eprintln!("note (red from D-X.233): {text}");
     Ok(())
 }
+
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("health-sites", |r| sites_check(r, &crate::health_tools())),
+];

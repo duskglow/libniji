@@ -280,6 +280,11 @@ pub fn run(root: &Path, files: &[String]) -> Result<(), String> {
     if bad.is_empty() { Ok(()) } else { Err(bad.join("\n")) }
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("jcc-check", static_check),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -183,6 +183,11 @@ mod reach;
 mod output;
 mod run;
 mod reverse;
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("machine-exports", machine_exports_check),
+];
+
 #[cfg(test)]
 mod tests;
 
