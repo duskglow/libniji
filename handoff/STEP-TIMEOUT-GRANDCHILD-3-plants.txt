@@ -1,0 +1,10 @@
+# STEP-TIMEOUT-GRANDCHILD-3: a failing run of the step test leaves nothing running (a KILL guard on unwind, a
+# counted turn budget on the spinners).
+# The guard disabled: the check made to fail leaves the never-ended step's group running.
+no-guard-kill | xtask/src/plants/tests.rs | lit:if std::thread::panicking() && !seen_empty() { ==> if false { | cargo test -p xtask --bin xtask modules::plants::tests::a_failing_step_test_leaves_no_process_of_its_group -- --exact | msg:outlived the failing check
+# The spinners' turn budget removed: a TERMed spinner never ends by itself (the guard then KILLs it).
+no-turn-budget | xtask/src/plants/tests.rs | lit:while [ $i -lt {turns} ]; do i=$((i+1)); done ==> while :; do :; done | cargo test -p xtask --bin xtask modules::plants::tests::a_failing_step_test_leaves_no_process_of_its_group -- --exact | msg:did not end by itself
+# The group kill disabled (as in STEP-TIMEOUT-GRANDCHILD-2): the step test fails; its guard must still end the group.
+no-group-kill | xtask/src/plants/clock.rs | lit:if !kill_sent && since.elapsed() >= GROUP_GRACE { ==> if false { | cargo test -p xtask --bin xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group -- --exact | msg:a_timed_out_step_leaves_no_process_of_its_group.*(FAILED|panicked)|still alive
+# The group not read (as in STEP-TIMEOUT-GRANDCHILD-2): the step test sees the survivors; its guard ends them.
+no-group-walk | xtask/src/plants/clock.rs | lit:if left.as_ref().is_ok_and(Vec::is_empty) { ==> if true { | cargo test -p xtask --bin xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group -- --exact | msg:survived the step's timeout

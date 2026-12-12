@@ -119,7 +119,7 @@ fn stop(child: &mut Child, pgid: u32) -> Result<(), String> {
     Ok(())
 }
 
-fn signal_group(pgid: u32, sig: &str) -> bool {
+pub(super) fn signal_group(pgid: u32, sig: &str) -> bool {
     Command::new("kill").args([sig, "--"]).arg(format!("-{pgid}")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
