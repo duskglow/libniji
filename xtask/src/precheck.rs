@@ -939,13 +939,15 @@ fn role_skip(rel: &str, ignores: &Ignores) -> bool {
 /// job did not test.
 ///
 /// A removed file shows only as a newer directory, but so does an ignored build output a job or the sync added or
-/// removed there (the gate's `conformance/build`, the fuzz check's `fuzz/target`). With the merge base's source
-/// (`base`): a newer directory counts when it lacks an entry the merge base has there (removed after the job; or
-/// before it, in a directory a build output touched since, which only errs strict). A file the branch added and a
+/// removed there (the gate's `conformance/build`, the fuzz check's `fuzz/target`, a `__pycache__` the sync deletes).
+/// With the merge base's source (`base`): a newer directory counts when it lacks an entry the merge base has there
+/// that was present when the job started. `gone` is what the tested record says was already absent then
+/// ([`deleted_at_start`]); an entry it does not cover counts, so a record without that line errs only strict (a file
+/// the branch removed before the job, in a directory a build output touched since). A file the branch added and a
 /// later sync removed is not seen here, nor a removed top-level file (the root is newer after every sync, which
 /// relinks `target`); `ops handback-check` compares the content trees and sees both. Without the merge base's source
 /// every newer directory counts (strict).
-pub(crate) fn stale_files(root: &Path, since: SystemTime, base: Option<&Path>) -> Vec<String> {
+pub(crate) fn stale_files(root: &Path, since: SystemTime, base: Option<&Path>, gone: &BTreeSet<String>) -> Vec<String> {
     let base = base.filter(|b| b.is_dir());
     let mut ignores = Ignores::new();
     read_ignores(root, "", &mut ignores);
@@ -965,7 +967,7 @@ pub(crate) fn stale_files(root: &Path, since: SystemTime, base: Option<&Path>) -
                 read_ignores(root, &rs, &mut ignores);
                 if newer && !is_prose(&rs) {
                     match base {
-                        Some(b) => out.extend(removed_entries(root, b, &rs, &ignores)),
+                        Some(b) => out.extend(removed_entries(root, b, &rs, &ignores, gone)),
                         None => out.push(format!("{rs}/")),
                     }
                 }
@@ -979,14 +981,51 @@ pub(crate) fn stale_files(root: &Path, since: SystemTime, base: Option<&Path>) -
     out
 }
 
-/// The entries of the merge base's `dir` (outside prose and what the tree ignores) that the role's `dir` lacks.
-fn removed_entries(root: &Path, base: &Path, dir: &str, ignores: &Ignores) -> Vec<String> {
+/// The entries of the merge base's `dir` (outside prose and what the tree ignores) that the role's `dir` lacks and
+/// that were present when the job started (not covered by `gone`, see [`absent_at_start`]).
+fn removed_entries(root: &Path, base: &Path, dir: &str, ignores: &Ignores, gone: &BTreeSet<String>) -> Vec<String> {
     let Ok(rd) = fs::read_dir(base.join(dir)) else { return vec![] };
     rd.flatten()
         .map(|e| format!("{dir}/{}", e.file_name().to_string_lossy()))
         .filter(|r| !role_skip(r, ignores) && !is_prose(r) && fs::symlink_metadata(root.join(r)).is_err())
+        .filter(|r| !absent_at_start(base, r, gone))
         .map(|r| format!("{r} (removed)"))
         .collect()
+}
+
+/// The job's tested record line `deleted=`: the merge base's tracked files the synced worktree lacked, tab-separated
+/// (sync_role.sh: `git diff --name-only --no-renames --diff-filter=D <merge base>`; jobrun copies `.synced` to
+/// `.tested/<label>` as the job starts). They were absent from what the job tested whatever the merge base is now.
+/// No line (an older sync): empty, and every missing entry counts (the strict rule). Not `.changed`: it also names
+/// files the branch only modified, so one modified before the job and removed after it would go unseen.
+pub(crate) fn deleted_at_start(tested: &BTreeMap<String, String>) -> BTreeSet<String> {
+    tested.get("deleted").map(|v| v.split('\t').map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect()).unwrap_or_default()
+}
+
+/// Whether the merge base's entry `rel` was already absent when the job started: a file (or symlink) `gone` names, or
+/// a directory all of whose merge-base non-directory entries it names (one it does not name was there and is gone
+/// now). A directory with no such entry is not known absent.
+fn absent_at_start(base: &Path, rel: &str, gone: &BTreeSet<String>) -> bool {
+    fn leaves(base: &Path, rel: &str, out: &mut Vec<String>) {
+        let Ok(rd) = fs::read_dir(base.join(rel)) else { return };
+        for e in rd.flatten() {
+            let r = format!("{rel}/{}", e.file_name().to_string_lossy());
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                leaves(base, &r, out);
+            } else {
+                out.push(r);
+            }
+        }
+    }
+    if gone.is_empty() {
+        return false;
+    }
+    if !fs::symlink_metadata(base.join(rel)).is_ok_and(|m| m.is_dir()) {
+        return gone.contains(rel);
+    }
+    let mut files = Vec::new();
+    leaves(base, rel, &mut files);
+    !files.is_empty() && files.iter().all(|f| gone.contains(f))
 }
 
 /// The code-health ratchet against the merge base: red once enforced (D-X.233), notes until then.
@@ -1098,7 +1137,7 @@ fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
         let since = fs::metadata(&tested_path).and_then(|m| m.modified());
         match since {
             Ok(since) => {
-                let files = stale_files(root, since, base_src(root, opts).as_deref());
+                let files = stale_files(root, since, base_src(root, opts).as_deref(), &deleted_at_start(&tested));
                 if files.is_empty() {
                     notes.push(format!("{lab}: tested content {} differs from the role's {} only in prose since the job started (handoff/, docs/, records/, results/, *.md): counts", &tree[..9], now_tree.get(..9).unwrap_or("?")));
                 } else {
@@ -1742,6 +1781,7 @@ mod tests {
     fn stale_files_sees_code_and_removed_entries_not_prose() {
         // no spec clause: the role-side form of dispatcher.tested_diff
         let tmp = std::env::temp_dir().join(format!("xtask-precheck-stale-{}", std::process::id()));
+        let none = BTreeSet::new();
         let _ = fs::remove_dir_all(&tmp);
         for d in ["src/sub", "handoff", "target/debug", "conformance/build"] {
             fs::create_dir_all(tmp.join(d)).unwrap();
@@ -1757,11 +1797,11 @@ mod tests {
         for p in ["handoff/x.md", "README.md", "target/debug/y", "conformance/build/p", "handoff"] {
             newer(p);
         }
-        assert!(stale_files(&tmp, since, None).is_empty(), "{:?}", stale_files(&tmp, since, None));
+        assert!(stale_files(&tmp, since, None, &none).is_empty(), "{:?}", stale_files(&tmp, since, None, &none));
         newer("src/sub");
-        assert_eq!(stale_files(&tmp, since, None), ["src/sub/"], "without the merge base's source: a newer code directory");
+        assert_eq!(stale_files(&tmp, since, None, &none), ["src/sub/"], "without the merge base's source: a newer code directory");
         newer("src/a.rs");
-        assert_eq!(stale_files(&tmp, since, None), ["src/a.rs", "src/sub/"]);
+        assert_eq!(stale_files(&tmp, since, None, &none), ["src/a.rs", "src/sub/"]);
         let _ = fs::remove_dir_all(&tmp);
     }
 
@@ -1771,6 +1811,7 @@ mod tests {
         // `conformance/build` and precheck's own fuzz check wrote the nested-ignored `fuzz/target`: both directories
         // are newer, nothing tested changed. A file the merge base has and the role lost is a change.
         let tmp = std::env::temp_dir().join(format!("xtask-precheck-stale-base-{}", std::process::id()));
+        let none = BTreeSet::new();
         let _ = fs::remove_dir_all(&tmp);
         let (r, b) = (tmp.join("r"), tmp.join("b"));
         for d in ["r/src/sub", "r/conformance", "r/fuzz/target/debug", "b/src/sub", "b/conformance", "b/fuzz"] {
@@ -1793,11 +1834,70 @@ mod tests {
         for p in ["conformance", "fuzz", "fuzz/target", "fuzz/target/debug", "fuzz/target/debug/x"] {
             newer(p);
         }
-        assert!(stale_files(&r, since, Some(&b)).is_empty(), "build outputs only: {:?}", stale_files(&r, since, Some(&b)));
-        assert_eq!(stale_files(&r, since, None), ["conformance/", "fuzz/"], "strict without the base; fuzz/target ignored by fuzz/.gitignore");
-        assert_eq!(stale_files(&r, since, Some(&tmp.join("absent"))), ["conformance/", "fuzz/"], "a base not primed is no base");
+        assert!(stale_files(&r, since, Some(&b), &none).is_empty(), "build outputs only: {:?}", stale_files(&r, since, Some(&b), &none));
+        assert_eq!(stale_files(&r, since, None, &none), ["conformance/", "fuzz/"], "strict without the base; fuzz/target ignored by fuzz/.gitignore");
+        assert_eq!(stale_files(&r, since, Some(&tmp.join("absent")), &none), ["conformance/", "fuzz/"], "a base not primed is no base");
         newer("src/sub");
-        assert_eq!(stale_files(&r, since, Some(&b)), ["src/sub/c.rs (removed)"]);
+        assert_eq!(stale_files(&r, since, Some(&b), &none), ["src/sub/c.rs (removed)"]);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    /// A role and merge base for the removed-at-job-start tests (#11893): the merge base's `tools/` holds a script,
+    /// two files and two two-file directories; the branch removed `aliases-order-known.tsv`, all of `old/` and half of
+    /// `half/` before the job, and the job's tested record says so in its `deleted=` line (tab-separated, as the sync
+    /// writes it). After the job a sync deleted the job's ignored `tools/__pycache__`, so `tools/` is newer. Returns
+    /// (scratch, role, base, job start, the record's job-start set).
+    fn removed_case(tag: &str) -> (PathBuf, PathBuf, PathBuf, SystemTime, BTreeSet<String>) {
+        let tmp = std::env::temp_dir().join(format!("xtask-precheck-removed-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let (r, b) = (tmp.join("r"), tmp.join("b"));
+        for d in ["r/tools/half", "b/tools/old", "b/tools/half"] {
+            fs::create_dir_all(tmp.join(d)).unwrap();
+        }
+        for f in ["tools/run.py", "tools/keep.py", "tools/aliases-order-known.tsv", "tools/old/a.tsv", "tools/old/b.tsv", "tools/half/a.tsv", "tools/half/b.tsv"] {
+            fs::write(b.join(f), "x").unwrap();
+        }
+        for f in ["tools/run.py", "tools/keep.py", "tools/half/b.tsv"] {
+            fs::write(r.join(f), "x").unwrap();
+        }
+        for t in [&r, &b] {
+            fs::write(t.join(".gitignore"), "/target\n__pycache__/\n").unwrap();
+        }
+        let rec = tmp.join("tested");
+        fs::write(&rec, "content_tree=4d3dbe4334a6f7991ef7fcd6a4db2658b554309c\ndeleted=tools/aliases-order-known.tsv\ttools/old/a.tsv\ttools/old/b.tsv\ttools/half/a.tsv\n").unwrap();
+        let gone = deleted_at_start(&read_kv(&rec));
+        let since = SystemTime::now() - Duration::from_secs(3600);
+        set_all(&tmp, SystemTime::now() - Duration::from_secs(7200));
+        fs::File::open(r.join("tools")).unwrap().set_modified(SystemTime::now()).unwrap();
+        (tmp, r, b, since, gone)
+    }
+
+    #[test]
+    fn a_file_removed_before_the_job_is_not_stale_in_a_directory_a_sync_touched() {
+        // no spec clause: PRECHECK-REMOVED-AT-JOB-START (#11893). The branch removed a tracked file and a whole
+        // directory before the job; a later sync's removal of an ignored build output made their directory newer.
+        // The tested record names them as absent at the job's start, so nothing the job tested has changed.
+        let (tmp, r, b, since, gone) = removed_case("before");
+        assert_eq!(gone.len(), 4, "the record's tab-separated deleted= line: {gone:?}");
+        assert!(stale_files(&r, since, Some(&b), &gone).is_empty(), "removed before the job: {:?}", stale_files(&r, since, Some(&b), &gone));
+        let none = BTreeSet::new();
+        assert_eq!(
+            stale_files(&r, since, Some(&b), &none),
+            ["tools/aliases-order-known.tsv (removed)", "tools/old (removed)"],
+            "a record without deleted= keeps the strict rule"
+        );
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn a_file_removed_after_the_job_started_is_stale() {
+        // no spec clause: PRECHECK-REMOVED-AT-JOB-START. A tracked file and a directory that were in the tested content
+        // (the record does not name them, or names only part of the directory) and that a sync removed since are
+        // changes the job did not test.
+        let (tmp, r, b, since, gone) = removed_case("after");
+        fs::remove_file(r.join("tools/keep.py")).unwrap();
+        fs::remove_dir_all(r.join("tools/half")).unwrap();
+        assert_eq!(stale_files(&r, since, Some(&b), &gone), ["tools/half (removed)", "tools/keep.py (removed)"]);
         let _ = fs::remove_dir_all(&tmp);
     }
 
