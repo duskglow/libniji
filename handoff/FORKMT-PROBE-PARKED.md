@@ -24,7 +24,7 @@ hot_text_bounds.tsv unchanged: the fix removes the late-start faults only; parke
 ## Proof
 
 * `handoff/FORKMT-PROBE-PARKED-loaded.sh [runs] [loops]`: links the data-pad probes as
-  init_data_clusters_hold_at_every_text_phase does (its dirs kept by a scratch edit of the test, restored on exit), then
+  init_data_clusters_hold_at_every_text_phase does (its dirs kept by an edit of the test in a RAM copy of the tree), then
   runs `page_faults relay forkmt-parent` and `forkmt` N times per pad, idle and with L busy loops in the job's cgroup.
   It fails with LOADED-MISMATCH on any count other than the exact bound. It does what next-keeper's dist83.sh does,
   with the check built in.
@@ -37,8 +37,8 @@ hot_text_bounds.tsv unchanged: the fix removes the late-start faults only; parke
   200 runs, idle and with 8 busy loops: forkmt-parent 200/200 read 4, forkmt 200/200 read 7.
 * Plant no-park-wait CAUGHT: under load, forkmt-parent read 6 (a few 5) in 37-56 of 200 runs per pad.
 * The traced products build ran regen.sh's forkmt traces with the new wait and ended (so in 242 s): no hang.
-* Caution: the loaded script edits hot_text_products.rs while it runs (restored on exit). Never run it beside a gate
-  in the same tree. The first gate overlapped it and precheck rejected that gate (superseded by gate-2).
+* The loaded script first edited hot_text_products.rs in place (restored on exit); precheck rejected every job that
+  ran it or overlapped it. It now edits a RAM copy of the tree (target/ linked); the reruns carry -3 / -2 labels.
 * An ungrouped build (plants default without `layout:traced`) reads the child as 9: the bounds hold only traced.
 
 ## Not redone

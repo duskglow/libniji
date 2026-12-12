@@ -1,7 +1,7 @@
 #!/bin/sh
 # FORKMT-PROBE-PARKED: `page_faults relay forkmt-parent` and `forkmt`, $1 runs per data pad (default 200), idle and
 # with $2 busy loops (default 8) in this job's cgroup, on the probes init_data_clusters_hold_at_every_text_phase
-# links (its dirs kept by a scratch edit of the test, restored on exit). Every run must read the exact bound of
+# links (its dirs kept by an edit of the test in a RAM copy of the tree; the tree is not written). Every run must read the exact bound of
 # hot_text_bounds.tsv (FORK_MT_PARENT_BOUND, FORK_MT_BOUND); else LOADED-MISMATCH and exit 1.
 # Run from the tree root after `cargo xtask so`.
 set -eu
@@ -10,16 +10,19 @@ N=${1:-200}; L=${2:-8}
 F=crates/products/tests/image/hot_text_products.rs
 R=/dev/shm; [ -d /mnt/zram ] && [ -w /mnt/zram ] && R=/mnt/zram
 OUT=$(mktemp -d "$R/forkmt-loaded.XXXXXX")
-cp "$F" "$OUT/test.rs.orig"
 pids=""
-cleanup() { [ -n "$pids" ] && kill $pids 2>/dev/null; cp "$OUT/test.rs.orig" "$F"; rm -rf "$OUT"; }
+cleanup() { [ -n "$pids" ] && kill $pids 2>/dev/null; rm -rf "$OUT"; }
 trap cleanup EXIT INT TERM
+# The keep edit goes in a copy of the tree (its target/ the tree's own, so the products are the ones built here):
+# the tree itself is never written.
+T=$OUT/tree; mkdir "$T"
+tar -C . --exclude=./target --exclude=./.git -cf - . | tar -C "$T" -xf -
+ln -s "$(pwd)/target" "$T/target"
 awk 'BEGIN{s=0} /^fn init_data_clusters_hold_at_every_text_phase/{s=1} s==1 && /let _ = std::fs::remove_dir_all\(&base\);/{print "    // kept"; s=2; next} {print}' \
-    "$OUT/test.rs.orig" > "$F"
-grep -q '// kept' "$F" || { echo "loaded: keep edit not applied"; exit 2; }
-TMPDIR=$OUT cargo test -q -p niji-products --test image -- --exact \
-    hot_text_products::init_data_clusters_hold_at_every_text_phase --nocapture > "$OUT/test.log" 2>&1 || true
-cp "$OUT/test.rs.orig" "$F"
+    "$F" > "$T/$F"
+grep -q '// kept' "$T/$F" || { echo "loaded: keep edit not applied"; exit 2; }
+(cd "$T" && TMPDIR=$OUT cargo test -q -p niji-products --test image -- --exact \
+    hot_text_products::init_data_clusters_hold_at_every_text_phase --nocapture) > "$OUT/test.log" 2>&1 || true
 grep -E 'data phase data .*forkmt' "$OUT/test.log" || true
 B=$(ls -d "$OUT"/niji-data-phase-* | head -1)
 [ -d "$B" ] && ls -d "$B"/data-* >/dev/null || { echo "loaded: no probe dirs"; tail -20 "$OUT/test.log"; exit 2; }
