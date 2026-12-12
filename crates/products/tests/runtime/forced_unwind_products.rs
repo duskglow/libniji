@@ -389,14 +389,61 @@ fn a_dlopen_of_a_library_with_unwind_work_after_plain_exits() {
             assert_eq!(stdout, before, "{name} {mode} (reference)");
         }
     }
-    // D-22.36: a thread that exits inside a `glob` call-out (`GLOB_ALTDIRFUNC`'s opendir) has
-    // `glob`'s own frames on its stack, which have unwind work: the exit still walks (the answer
-    // kept from the two exits before says no object has a handler) and aborts as D-22.23 does.
-    // The reference ends normally here (black box, glibc 2.39: `glob-exit: order=2 result=5`);
-    // that difference predates D-22.36, which keeps it (raised for a ruling).
-    let (status, stdout, stderr) = run_status(&niji, true, &["-", "glob"]);
-    assert!(aborted(status), "glob (libniji): status {status:?}\nstdout:\n{stdout}\nstderr:\n{stderr}");
-    assert_eq!(stdout, before, "glob (libniji)");
-    assert!(stderr.contains(NO_UNWINDER), "glob (libniji): stderr:\n{stderr}");
+    // D-14.26: a thread that exits inside a `glob` call-out (`GLOB_ALTDIRFUNC`'s opendir) has
+    // no frame with unwind work on its stack (`glob`'s frames have no landing pads): it exits
+    // with the buffers-only exit, as the reference does.
+    let glob_exit = format!("{before}glob-exit: order=2 result=5\n");
+    assert_eq!(run(&reference, false, &["-", "glob"]), glob_exit, "glob: the reference differs from the expected text");
+    assert_eq!(run(&niji, true, &["-", "glob"]), glob_exit, "glob (libniji)");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// s22_1_c_2, s22_3_c_4, §14.8 (D-14.26): a thread that calls `pthread_exit`, or acts on its own
+/// cancellation, inside each `glob` call-out (`gl_stat`, `gl_opendir`, `gl_readdir`, `gl_lstat`,
+/// `errfunc` with `GLOB_ALTDIRFUNC`, and `errfunc` when the kernel walk cannot open a directory) ends as
+/// in the reference: its cleanup handler runs and `pthread_join` returns 5 or `PTHREAD_CANCELED`
+/// (`glob_callout_exit.c`). Built as it is (the exit without an unwinder) and with
+/// `libgcc_s.so.1` loaded (the forced unwind through `glob`'s frames). libniji also leaves no
+/// descriptor open, and a later `glob` in a new thread leaves the heap as it found it. The heap
+/// blocks an exit leaves are not compared (`heap=` masked): the walk's own blocks stay
+/// allocated in both libraries (D-14.26). The `records-exit` line (D-22.39): an old-style record
+/// a newer frame registered runs before the thread body's older cleanup buffer (`order=12`).
+#[test]
+fn a_thread_ends_inside_each_glob_call_out_as_in_the_reference() {
+    if !have("gcc") {
+        return;
+    }
+    let dir = scratch("glob-callout");
+    // A directory glob cannot read, for `errfunc` between the kernel's reads.
+    let tree = dir.join("tree");
+    std::fs::create_dir_all(tree.join("locked")).unwrap();
+    std::fs::create_dir_all(tree.join("open")).unwrap();
+    std::fs::set_permissions(tree.join("locked"), std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
+    // FS-ORDER: only whether the directory opens; nothing is listed.
+    let kernel = std::fs::read_dir(tree.join("locked")).is_err();
+    if !kernel {
+        eprintln!("kernel-errfunc lines skipped: the locked directory is readable (running with CAP_DAC_OVERRIDE)");
+    }
+    let args: Vec<&str> = if kernel { vec![tree.to_str().unwrap()] } else { vec![] };
+    let masked = |out: &str| -> String {
+        out.lines().map(|l| l.split(" heap=").next().unwrap_or(l).to_string() + "\n").collect()
+    };
+    for (name, flags) in [("plain", &[][..]), ("libgcc_s", &["-Wl,--no-as-needed", "-lgcc_s"][..])] {
+        let (reference, niji) = build(&dir, &format!("glob-{name}"), "gcc", "glob_callout_exit.c", flags);
+        let want = run(&reference, false, &args);
+        for line in ["opendir-exit: order=2 result=5", "errfunc-cancel: order=2 result=-1", "records-exit: order=12 result=5"] {
+            assert!(want.contains(line), "{name}: reference lacks {line:?}:\n{want}");
+        }
+        let (status, got, stderr) = run_status(&niji, true, &args);
+        assert!(status.success(), "{name} (libniji): status {status:?}\nstdout:\n{got}\nstderr:\n{stderr}");
+        assert_eq!(masked(&got), masked(&want), "{name} (libniji)");
+        for line in got.lines() {
+            assert!(line.ends_with(" fds=+0"), "{name} (libniji): a descriptor left open: {line}");
+            if line.starts_with("returns") {
+                assert!(line.contains(" heap=+0 "), "{name} (libniji): {line}");
+            }
+        }
+    }
+    std::fs::set_permissions(tree.join("locked"), std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
 }

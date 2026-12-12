@@ -117,9 +117,14 @@ fn continue_unwind(buf: usize, result: usize, first: bool) -> ! {
 }
 
 /// The exit without an unwinder: the newest cleanup buffer, or (after the last) the old-style
-/// records and the exit sequence.
+/// records and the exit sequence. The old-style records of frames newer than the buffer (below
+/// it on the stack) run before the jump to it: the buffer's handler runs on the stack those
+/// frames held, and their records point into them.
 fn fallback(buf: usize, result: usize) -> ! {
     if buf != 0 {
+        if let Ok(d) = thread::desc() {
+            run_old_records_below(d, buf);
+        }
         // The buffer was filled by `__sigsetjmp(buf, 0)` in a live frame of this thread.
         ffi::niji_machine_siglongjmp(buf, 1);
     }
@@ -141,8 +146,9 @@ fn run_old_records() {
     }
 }
 
-/// The old-style records registered in frames the forced unwind has left: those below `limit`
-/// (a canonical frame address the stop function passed), newest first.
+/// The old-style records registered in frames the exit has left or jumps over: those below
+/// `limit` (a canonical frame address the stop function passed, or a cleanup buffer), newest
+/// first.
 fn run_old_records_below(d: &niji_rt::thread::Thread, limit: usize) {
     loop {
         let rec = d.cleanup_old.load(Acquire);
