@@ -31,6 +31,16 @@ hot_text_bounds.tsv unchanged: the fix removes the late-start faults only; parke
 * Plant `no-park-wait` (handoff/FORKMT-PROBE-PARKED-plants.txt): budget 0, so the wait is gone; it must be caught by
   the loaded forkmt-parent row. The plants baseline (unmutated) is the loaded run on the final code.
 
+## Results (keke, Zen 1, traced fast build)
+
+* forkmt-probe-parked-loaded (role tree) and the plants-2 baseline: every data pad (0x800, 0x1000, 0x2000, 0x3000),
+  200 runs, idle and with 8 busy loops: forkmt-parent 200/200 read 4, forkmt 200/200 read 7.
+* Plant no-park-wait CAUGHT: under load, forkmt-parent read 6 (a few 5) in 37-56 of 200 runs per pad.
+* The traced products build ran regen.sh's forkmt traces with the new wait and ended (so in 242 s): no hang.
+* Caution: the loaded script edits hot_text_products.rs while it runs (restored on exit). Never run it beside a gate
+  in the same tree. The first gate overlapped it and precheck rejected that gate (superseded by gate-2).
+* An ungrouped build (plants default without `layout:traced`) reads the child as 9: the bounds hold only traced.
+
 ## Not redone
 
 The cause (next-keeper #90, perf page-faults per thread): every minflt-6 run was one whose park thread first faulted
