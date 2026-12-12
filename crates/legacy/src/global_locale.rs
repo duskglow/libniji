@@ -41,8 +41,10 @@ use niji_rt::sync::RawMutex;
 
 /// Entries in the static table: interned locales, interned names and mapped files each count
 /// their own entries in it (a process that loads one locale uses a few dozen). Entries past it
-/// spill to allocated chunks.
-pub const INLINE: usize = 1024;
+/// spill to allocated chunks, made at first use (D-7.20, D-X.249): 36 records are one page of
+/// the start-up data cluster, where 1024 were 112 KiB of `.bss` that only a process with hundreds
+/// of locales, names or files ever touched.
+pub const INLINE: usize = 36;
 /// The entries of the first spill chunk; chunk `k` holds `SPILL << k`, from entry
 /// `INLINE + SPILL * (2^k - 1)` on. A chunk is allocated (fallibly, under [`LOCK`]) when its first
 /// entry is about to be written, and its address published before that entry's count, so a
@@ -93,11 +95,15 @@ impl Slot {
     }
 }
 /// The table, page-aligned (STARTUP-DATA-PAGE-ALIGN-3): start-up writes its first records, whose page
-/// then stays the same wherever the objects ahead of it in `.lbss` end (unaligned, the head straddled
+/// then stays the same wherever the objects ahead of it end (unaligned, the head straddled
 /// two pages). The alignment costs at most 4 KiB of zero-filled address space, no file bytes.
 #[repr(C, align(4096))]
 struct Slots([Slot; INLINE]);
-static SLOTS: Slots = Slots([const { Slot::new() }; INLINE]);
+niji_kernel::phase! { first_use(gettext), zeroed;
+    /// The inline locale records (D-X.249): one page, page-aligned, so last in its tag, behind
+    /// the first-call cluster's small words.
+    static SLOTS: Slots = Slots([const { Slot::new() }; INLINE]);
+}
 niji_kernel::phase! { first_use(setlocale), zeroed;
     static COUNT: AtomicUsize = AtomicUsize::new(0);
 }
@@ -143,7 +149,7 @@ niji_kernel::phase! { startup(locale), zeroed;
 }
 niji_kernel::phase! { startup(locale), zeroed;
     /// Serializes interning, mapping and `setlocale`/`newlocale` (loading may read files).
-    static LOCK: RawMutex = RawMutex::new();
+    pub static LOCK: RawMutex = RawMutex::new();
 }
 
 /// Address-to-reference conversions for values this module leaked (the POSIX layer), and where

@@ -31,10 +31,10 @@ niji_kernel::phase! { startup(aux), zeroed;
     pub static EXIT_HANDLERS: Registry = Registry::new();
 }
 /// `at_quick_exit` and `__cxa_at_quick_exit` registrations.
-pub static QUICK_HANDLERS: Registry = Registry::new();
+pub static QUICK_HANDLERS: Registry<{ niji_rt::sync::group::QUICK_EXIT }> = Registry::new();
 
 niji_kernel::phase! { startup(fork), zeroed;
-    static ENV_LOCK: RawMutex = RawMutex::new();
+    pub(crate) static ENV_LOCK: RawMutex = RawMutex::new();
 }
 niji_kernel::phase! { first_use(setenv), zeroed;
     static ENV_OWNED: AtomicUsize = AtomicUsize::new(0);

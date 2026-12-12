@@ -96,7 +96,8 @@ pub struct Env<'a> {
 }
 
 niji_kernel::phase! { startup(fork), zeroed;
-    static LOCK: RawMutex = RawMutex::new();
+    /// Serializes this module's process-wide state (freed in a fork child: `fork::free_gone_holders`).
+    pub static LOCK: RawMutex = RawMutex::new();
 }
 niji_kernel::phase! { first_use(localtime), zeroed;
     static HEAD: AtomicUsize = AtomicUsize::new(0);
