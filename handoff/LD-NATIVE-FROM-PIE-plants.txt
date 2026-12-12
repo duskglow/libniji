@@ -8,3 +8,11 @@ native-loader-ignores-prefix | crates/ld/src/search.rs | lit:out.push(self.dir) 
 check-skips-record | xtask/src/so/ld.rs | lit:if bytes.windows(record.len()).any(|w| w == record) { ==> if !bytes.is_empty() { | cargo test -p xtask --bin xtask ldso_trace_redirects_the_paths_the_loader_opens | msg:ldso_trace_redirects_the_paths_the_loader_opens \.\.\. FAILED
 record-unchecked | crates/ld/src/search.rs | lit:(*slash == b'/' && named && !dir.contains(&0)) ==> (*slash == b'/') | cargo test -p niji-ld --test search_cache preload_path_is_the_prefixed_join | msg:preload_path_is_the_prefixed_join \.\.\. FAILED
 record-root-untrimmed | crates/ld/src/search.rs | lit:while n > 0 && p[n - 1] == b'/' { ==> while n > 1 && p[n - 1] == b'/' { | cargo test -p niji-ld --test search_cache | msg:search_pinned_sonames \.\.\. FAILED
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# native-wrong-prefix: CAUGHT, caught by no test the log names
+# native-wrong-prefix-object: CAUGHT, caught by no test the log names
+# native-missing-prefix: CAUGHT, caught by no test the log names
+# native-loader-ignores-prefix: CAUGHT, caught by no test the log names
+# check-skips-record: CAUGHT, caught by xtask modules::so::tests::ldso_trace_redirects_the_paths_the_loader_opens
+# record-unchecked: CAUGHT, caught by search_cache preload_path_is_the_prefixed_join
+# record-root-untrimmed: CAUGHT, caught by search_cache preload_path_is_the_prefixed_join
