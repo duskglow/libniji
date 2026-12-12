@@ -1,4 +1,10 @@
-# STATIC-ARCHIVE-SPLIT handoff (leg 6, STATIC-ARCHIVE-SPLIT-3)
+# STATIC-ARCHIVE-SPLIT handoff (leg 7, STATIC-ARCHIVE-SPLIT-4; leg 6 record below)
+
+Leg 7 (`task/static-archive-split-4`, same code as leg 6, handoff/report commits only): the leg-6 hand-back's red was
+the shared handback-check tree's corrupted incremental cache, not this branch. On mei s2 (synced `--base
+origin/task/static-archive-split-3`) at 2e768dc8d: `cargo xtask clippy` rc 0, `cargo xtask static` rc 0. Leg 6's
+named jobs all ended rc 0 (shiki gate, plants1 2/2 caught, sec9d; mei dyncounts, kitcounts), so none was rerun. The
+result line, table and next steps below stand unchanged.
 
 Branch `task/static-archive-split-3` (stacked on `task/static-archive-split-2`, which merged origin/next at 8504ae853).
 Code head 2a3ea1a45; later commits are docs and handoff only. Role shiki sh3 (synced `--base
