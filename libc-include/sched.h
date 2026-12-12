@@ -520,7 +520,7 @@ extern long mktime (struct tm *) __NIJI_NOTHROW;
 struct tm;
 # ifndef __NIJI_D_strftime
 #  define __NIJI_D_strftime 1
-extern unsigned long strftime (char *, unsigned long, const char *, const struct tm *) __NIJI_NOTHROW __attribute__ ((__format__ (__strftime__, 3, 0), __nonnull__ (1, 3, 4)));
+extern unsigned long strftime (char *, unsigned long, const char *, const struct tm *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3, 4)));
 # endif
 # ifndef __NIJI_D_time
 #  define __NIJI_D_time 1

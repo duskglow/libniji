@@ -429,8 +429,15 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
     // otherwise a cold copy in `--dir`, as without one.
     let mut warm: Option<Warm> = None;
     if let Some(root) = &cfg.warm {
-        match take_warm(root, k) {
-            Ok(Some(w)) => {
+        // A taken copy is used only when the host's warm copies with it fit their budget.
+        let taken = take_warm(root, k).and_then(|w| w.map(|w| fit_budget(root, &w).map(|f| (w, f))).transpose());
+        let gone = |f: &Fitted| f.evicted.iter().map(|(p, b)| format!("{} ({})", p.display(), gib(*b))).collect::<Vec<_>>().join(", ");
+        match taken {
+            Ok(Some((w, f))) if !f.fits => println!("{pre} warm copy {} does not fit the warm copies' budget ({}; removed, least recently used first: {}): a cold copy instead", w.path.display(), f.summary, gone(&f)),
+            Ok(Some((w, f))) => {
+                if !f.evicted.is_empty() {
+                    println!("{pre} warm copies' budget {}; removed, least recently used first: {}", f.summary, gone(&f));
+                }
                 let start = Instant::now();
                 match sync_warm(&cfg.src, &w.path) {
                     Ok(s) => {

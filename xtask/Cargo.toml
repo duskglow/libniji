@@ -12,3 +12,4 @@ publish.workspace = true
 # reader and `RelocKind`.
 [dependencies]
 niji-ld = { workspace = true }
+spectest = { workspace = true }

@@ -19,7 +19,7 @@ use std::path::Path;
 use std::process::Command;
 
 mod pad {
-    #![allow(dead_code)]
+    #![allow(dead_code, reason = "the included file's items are used here only in part")]
     include!("../../crates/boundary/jcc_pad.rs");
 }
 pub use pad::{JCC_PAD_FILES, JCC_PAD_FLAGS};

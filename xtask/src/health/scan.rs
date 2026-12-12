@@ -623,6 +623,10 @@ fn function_signals(f: &Func, t: &Text, path: &str, area: &str, rep: &mut Report
         rep.add(area, "deep_fns", 1);
         rep.site("deep_fns", area, f.fp.clone(), (path, f.line), f.nest, note);
     }
+    if f.lines > LONG_FN || f.decisions > BRANCHY_FN || f.nest >= DEEP_FN {
+        let over = super::Over { lines: f.lines, decisions: f.decisions, path: path.to_string(), line: f.line };
+        rep.over.insert(f.fp.clone(), over);
+    }
     if tier_name(&f.name) {
         rep.add(area, "tier_fns", 1);
         if !t.tagged(f.line - 1, "TIER(") {

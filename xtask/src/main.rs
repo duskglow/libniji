@@ -53,7 +53,7 @@
 //! | `jcc-check` | The hot machine assembly keeps every jump off 32-byte boundaries (D-4.67, JCC erratum): no jump or fused compare-and-jump crosses or ends on one, and each section holding one is 32-byte aligned. No file: assemble the files of `crates/boundary/jcc_pad.rs` with its flags (also a `static` check); `<file>...`: check those archives or objects (`so` checks `libc.a`). |
 //! | `partial-write` | No libm export's hot path (entry to the first call or return, both builds' branches) merges into an `xmm` register it has not written (D-10.68): `cvtss2sd`, `sqrtsd`, `cvtsi2sd`, register `movss`, ... into an unowned destination chains back-to-back calls. No file: `target/niji/libm.so.6` (also a `static` check when it is built; `so` checks the `libm.so.6` it builds); `<file>...`: those `libm.so.6` files. Prints `function+offset: instruction (why)`. |
 //! | `plants`       | Run a story's plants from a plants file (`plants.rs`, `docs/plants.md`): `<file> --dir <new RAM dir>` copies the tree there without `target/` (an existing `--dir` is refused), runs `cargo xtask so` and the baseline (failed: exit 2), applies each plant (exactly one site; `.S` plants name their `niji_machine_<fn>:` label), runs its command, restores by writing, and prints CAUGHT / SURVIVED / EQUIVALENT / WARN-RC-ONLY / WARN-NO-MSG; any SURVIVED exits 1. `--copies <n>|auto` runs the plants in n tree copies at once (auto: two when the job's RAM holds two), results in the file's order. |
-//! | `health`       | Code-health signals per crate (long, branchy and deep functions, copied code, long lines, huge files, allow sites without a reason, untagged tier functions and memo statics, shortcut pairs; reported: unreferenced functions, comment signals, name twins) from the source in seconds (`health.rs`): `--list <signal>` prints the sites, `--json`/`--tsv <file>` write them (`--tsv <file> --check` compares), `--base <ref>` measures `<ref>` too (from `git archive`) and prints the per-crate changes and the new or grown sites. Reports only; nothing is gated yet. |
+//! | `health`       | Code-health signals per crate (long, branchy and deep functions, copied code, long lines, huge files, allow sites without a reason, untagged tier functions and memo statics, shortcut pairs; reported: unreferenced functions, comment signals, name twins) from the source in seconds (`health.rs`): `--list <signal>` prints the sites, `--json`/`--tsv <file>` write them (`--tsv <file> --check` compares), `--base <ref>` measures `<ref>` too (from `git archive`), prints the per-crate changes and the new or grown sites, then the ratchet's findings (exit 1 when any). Gated by `precheck` (`health`) and `static` (`health-sites`), notes until D-X.233. |
 #![allow(clippy::disallowed_methods)] // a host tool: S8 governs the library crates only
 
 #![forbid(unsafe_code)]
@@ -132,6 +132,7 @@ fn main() -> ExitCode {
         "memo-sites" if args.iter().any(|a| a == "--list") => memos::print_rows(&root),
         "memo-sites" => memos::check(&root),
         "measure-sites" => waste::static_check(&root),
+        "time-bounds" => time_bounds::check(&root),
         "waste-counts" => waste::main(&root, &args[1..]),
         "unsafe-audit" => policy::unsafe_audit(&root),
         "csys-audit" => policy::csys_audit(&root),
@@ -221,6 +222,17 @@ fn arch_check(root: &Path) -> Result<(), String> {
     }
     println!("arch-check: ok ({} check-set crates, {})", arch::CHECK_ALL_TARGETS.len() + arch::CHECK_LIB_ONLY.len(), arch::CROSS_TARGET);
     Ok(())
+}
+
+/// precheck's `health` check (precheck names no tool module): the base is a git ref, a source directory, or neither
+/// (the per-site rules only).
+pub(crate) fn health_gate(
+    root: &Path,
+    base_ref: Option<&str>,
+    base_dir: Option<&Path>,
+) -> Result<health::Gate, String> {
+    let base = base_ref.map(health::Base::Git).or(base_dir.map(health::Base::Dir));
+    health::gate(root, base, &health_tools())
 }
 
 /// The policy audits' walker and marked stripper for `health` (audit modules stay leaves).

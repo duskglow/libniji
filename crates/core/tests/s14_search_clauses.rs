@@ -1654,9 +1654,9 @@ fn s14_8_c_2_1_brace_bound() {
     // alternatives (empty ones among them) and several two-way groups. It must fail at once.
     let empties = format!("{{a{},*}}", ",".repeat(44));
     let pathological = format!("{empties}{empties}{empties}{{a,b}}{{a,b}}{{a,b}}{{a,b}}");
-    let start = std::time::Instant::now();
+    let start = spectest::elapsed::Span::start();
     assert_eq!(g(&mut t, &pathological, flags, &c()), Err(1));
-    crate::timeout::assert_within("pathological GLOB_BRACE (hang guard)", std::time::Duration::from_secs(5), start.elapsed());
+    start.end().assert_within("pathological GLOB_BRACE (hang guard)", std::time::Duration::from_secs(10));
 }
 
 /// Spec §14.8 (Contract): `GLOB_ONLYDIR`;
@@ -2111,7 +2111,7 @@ fn fz2_prefix_removal_is_linear() {
     let n = 150_000;
     let mut sh = Sh::sample();
     sh.vars.insert("V".into(), "a".repeat(n) + "\u{e9}b");
-    let t = std::time::Instant::now();
+    let t = spectest::elapsed::Span::start();
     for (words, want) in [("${V#b}", n + 3), ("${V##b*}", n + 3), ("${V#a?b}", n + 3), ("${V#a*\u{e9}}", 1), ("${V##a*}", 0), ("${V#}", n + 3)] {
         let r = w_with(&mut sh, words, 0).unwrap();
         assert_eq!(r.first().map_or(0, String::len), want, "{words}");
@@ -2127,7 +2127,7 @@ fn fz2_prefix_removal_is_linear() {
     }
     eprintln!("WORK prefix {work}");
     assert!(work <= PREFIX_WORK, "prefix removal over {n} bytes: {work} units, over {PREFIX_WORK}");
-    crate::timeout::assert_within(&format!("prefix removal over {n} bytes (hang guard)"), std::time::Duration::from_secs(120), t.elapsed());
+    t.end().assert_within(&format!("prefix removal over {n} bytes (hang guard)"), std::time::Duration::from_secs(240));
 }
 
 /// WORDEXP-SUFFIX: `Pattern::suffix_matches` (one backward pass) agrees with `Pattern::matches`
@@ -2230,7 +2230,7 @@ fn wordexp_suffix_removal_is_bounded() {
     for n in [2_000usize, 8_000] {
         let mut sh = Sh::sample();
         sh.vars.insert("V".into(), "a".repeat(n) + "b");
-        let t = std::time::Instant::now();
+        let t = spectest::elapsed::Span::start();
         for (words, want) in [("${V%a*c}", n + 1), ("${V%%a*c}", n + 1), ("${V%*a?b}", n - 2), ("${V%%*a?b}", 0), ("${V%?*?*?*c}", n + 1), ("${V%%b}", n), ("${V%}", n + 1)] {
             let r = w_with(&mut sh, words, 0).unwrap();
             assert_eq!(r.first().map_or(0, String::len), want, "{words} n={n}");
@@ -2246,7 +2246,7 @@ fn wordexp_suffix_removal_is_bounded() {
         eprintln!("WORK suffix {n} {work}");
         let bound = if n == 2_000 { SUFFIX_WORK_2K } else { SUFFIX_WORK_8K };
         assert!(work <= bound, "suffix removal over {n} bytes: {work} units, over {bound}");
-        crate::timeout::assert_within(&format!("suffix removal over {n} bytes (hang guard)"), std::time::Duration::from_secs(120), t.elapsed());
+        t.end().assert_within(&format!("suffix removal over {n} bytes (hang guard)"), std::time::Duration::from_secs(240));
     }
 }
 
@@ -2371,12 +2371,12 @@ fn c1_unclosed_bracket_run_is_linear_to_compile() {
     let (t4, pt, p) = compile(80_000);
     // Linear is about 4x; quadratic is 16x. The floor keeps timer noise on a fast run from deciding.
     assert!(t4 < t1 * 9.0 + 0.02, "compile not linear: {t1:.4} s for 20000, {t4:.4} s for 80000");
-    let t = std::time::Instant::now();
+    let t = spectest::elapsed::Span::start();
     assert!(pt.matches(&p, &loc).unwrap(), "unclosed `[` is a literal");
     assert!(!pt.matches(b"[", &loc).unwrap());
     // HANG GUARD, not a speed measurement (WALLCLOCK-ASSERT-SWEEP): this match does not run the general
     // matcher (no work to count); compile cost is the ratio check above. 120 s idle base cannot be load-tripped.
-    crate::timeout::assert_within("match of an unclosed bracket run (hang guard)", std::time::Duration::from_secs(120), t.elapsed());
+    t.end().assert_within("match of an unclosed bracket run (hang guard)", std::time::Duration::from_secs(240));
     // With a `]` at the end the run is one bracket expression and must still compile and match.
     let mut q = p.clone();
     q.push(b']');

@@ -105,7 +105,9 @@
 //!    normal dependencies, outside modules compiled only for tests or only under a feature the product does not
 //!    enable; csys sources and headers; `crates/libc-so/`; the image tools) selects the start-up layout tests
 //!    (`LAYOUT_TESTS`). Their programs link statically against `libc.a`, so growth anywhere in it can move start-up
-//!    pages. Not selected for `ld.so`-only code (boundary's `ld` feature), other crates, tests and docs.
+//!    pages. Not selected for `ld.so`-only code (boundary's `ld` feature), other crates, tests and docs. The same
+//!    changes select the image-wide tests (`IMAGE_WIDE_TESTS`: the sandbox tier, where a new system call from
+//!    anywhere in `libc.a` kills a program under a server's profile; D-X.240).
 //! 10. HEADERS-ABI-REGEN, in addition and in every tier: a generator's input or output (`GEN_PRECHECKS`, e.g.
 //!     `spec/abi/layouts.tsv` -> `abi-gen --check`, `headers-gen --check`, `stubs`) runs those checks first, in
 //!     process; a red one ends the run in seconds, before an escalated FULL run starts. HANDBACK-INLOOP-CHECKS: a run
@@ -229,6 +231,13 @@ const IMAGE_MANIFEST: &str = "crates/libc-so/Cargo.toml";
 /// every layout contract (`layout::check_products`, D-X.48/D-X.49) as well.
 /// `cargo xtask plants` builds a plant whose command names one of them traced (PLANTS-UNGROUPED-MUTANTS).
 pub(crate) const LAYOUT_TESTS: &[(&str, &str)] = &[(crate::products_area::PACKAGE, "hot_text_products"), (crate::products_area::PACKAGE, "heap_meta_products"), (crate::products_area::PACKAGE, "cold_bss_products")];
+
+/// Selected with [`LAYOUT_TESTS`] by rule 9: the test targets that hold the whole built library to a bound on what it
+/// does rather than test one interface. `sandbox_products` runs start-up and the common paths under a server's
+/// seccomp profile, where one new system call from anywhere in `libc.a` kills the program (D-X.240). They carry no
+/// section, and the direct tier selects nothing by that, so the image rule names them. They measure no layout:
+/// plants and `run_selects_layout` keep naming only [`LAYOUT_TESTS`].
+pub(crate) const IMAGE_WIDE_TESTS: &[(&str, &str)] = &[(crate::products_area::PACKAGE, "sandbox_products")];
 
 /// XTASK-AFFECTED-LAYOUT: xtask sources that shape the image itself (the hot-text grouping, the start-up state
 /// move, the archive build). They escalate to FULL anyway; named so the rule says what it covers.

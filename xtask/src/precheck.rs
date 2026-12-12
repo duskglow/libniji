@@ -33,14 +33,22 @@
 //!    `docs/compat-flags.md` that names an id as pending or to-be-assigned. The fix names `ops reserve`. Not mirrored:
 //!    the reservation check of a real id (`decision_id_problems`) needs the ops store; `ops handback-check` runs it.
 //! 4. `train-owned`: the files of CI's train-owned rule (`ci.train_owned_changes`, also hand-back step b): a changed
-//!    generated view (`path = "..."` in `records/views.toml`, `crates/math/KERNELS.md`, `docs/codemap/symbols.tsv`)
-//!    that differs from the merge base is a NOTE here, since the dispatcher restores it at hand-back (CI's rule itself
-//!    stays red). The note names the file, the exact `git checkout <merge-base> -- <file>` command and what to edit.
+//!    generated view (`path = "..."` in `records/views.toml`, `crates/math/KERNELS.md`, `docs/codemap/symbols.tsv`,
+//!    `validation/code-health.tsv`) that differs from the merge base is a NOTE here, since the dispatcher restores it
+//!    at hand-back (CI's rule itself stays red). The note names the file, the exact `git checkout <merge-base> --
+//!    <file>` command and what to edit instead: a records view's records, fragments or prose, or for the other three
+//!    files the code they are rendered from.
 //!    `slice-contract` (plan/headers.md 4.1): a header slice story (`SL-HEADERS-*`, `--story` or the role's `.synced`)
 //!    whose branch changes the shared header generator (`xtask/src/headers.rs`, `xtask/src/headers/*.rs` outside
 //!    `slices/`, `spec/tools/header_check.py`) is red, with a `RULING NEEDED:` line naming the files. A file that an
 //!    accepted ruling of the story's chain names (a row of `plan/headers-generator-rulings.tsv` on the merge base:
 //!    the chain's first story id, matching it and its `-<n>` continuations, the file, the ruling) is a NOTE instead.
+//!    `health` (CODE-HEALTH-RATCHET): `cargo xtask health --base <merge base>` as a verdict: a gated count that rises
+//!    in an area, a function over a threshold that grows, a file over 2 000 code lines that appears or grows, a new
+//!    shortcut pair or new calls to its rare side, and the per-site rules (an allow without a reason, an untagged tier
+//!    function or memo static). Each line names the site and its fix; a row of `validation/code-health-accepted.tsv`
+//!    accepts it. The base is the merge base (`git archive` in a checkout, the primed source in a role); without it
+//!    only the per-site rules run, and that is a finding too. Notes until the switch of D-X.233, then red.
 //! 5. `jobs` (`--jobs`, the labels you will name in `JOBS:`; labels of another host are left to `ops handback-check`):
 //!    hand-back step a (`jobs_problems`): no job at all, or an ended job with rc != 0, is red (with the first failure
 //!    lines of its log); a plants job must have run through `cargo xtask plants` (a `plants: copy` line); a job with a
@@ -307,7 +315,7 @@ fn own_host() -> String {
 
 fn check_names() -> BTreeSet<&'static str> {
     let mut s: BTreeSet<&'static str> = CHEAP_STEPS.iter().copied().collect();
-    s.extend(["validation", "static", "waste-counts", "placeholders", "train-owned", "slice-contract", "jobs", "head", "clippy", "msrv"]);
+    s.extend(["validation", "static", "waste-counts", "placeholders", "train-owned", "slice-contract", "health", "jobs", "head", "clippy", "msrv"]);
     s
 }
 
@@ -351,24 +359,7 @@ pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)
         }
     }
     if wanted(opts, "static") {
-        let same: BTreeSet<&str> = STATIC_SAME_AS_CHEAP.iter().filter(|(_, c)| wanted(opts, c)).map(|(s, _)| *s).collect();
-        timed("static", &mut || {
-            let mut red = Vec::new();
-            let mut ran = 0;
-            for (name, f) in crate::static_list() {
-                if same.contains(name) {
-                    continue;
-                }
-                ran += 1;
-                if let Err(e) = f(root) {
-                    red.push(format!("{name} FAILED: {}", first_lines(&e, 3)));
-                }
-            }
-            if !red.is_empty() {
-                red.push("fix: each FAILED check's message names its rule (`cargo xtask static` for the full text)".into());
-            }
-            Verdict::from_problems(red, vec![], vec![], format!("{ran} checks (the rest ran above)"))
-        });
+        timed("static", &mut || static_verdict(root, opts));
     }
     if wanted(opts, "waste-counts") {
         timed("waste-counts", &mut || match crate::waste_counts(root) {
@@ -408,6 +399,9 @@ pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)
             None => Verdict::ok(""),
         });
     }
+    if wanted(opts, "health") {
+        timed("health", &mut || health_verdict(root, opts));
+    }
     if wanted(opts, "jobs") {
         timed("jobs", &mut || jobs_verdict(root, opts));
     }
@@ -421,6 +415,27 @@ pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)
         timed("msrv", &mut || msrv_verdict(root));
     }
     out
+}
+
+/// `cargo xtask static` but the checks run elsewhere in precheck: the cheap steps, and `health-sites` when `health`
+/// runs (the same per-site rules with the comparison).
+fn static_verdict(root: &Path, opts: &Opts) -> Verdict {
+    let same: BTreeSet<&str> = STATIC_SAME_AS_CHEAP.iter().filter(|(_, c)| wanted(opts, c)).map(|(s, _)| *s).collect();
+    let mut red = Vec::new();
+    let mut ran = 0;
+    for (name, f) in crate::static_list() {
+        if same.contains(name) || (name == "health-sites" && wanted(opts, "health")) {
+            continue;
+        }
+        ran += 1;
+        if let Err(e) = f(root) {
+            red.push(format!("{name} FAILED: {}", first_lines(&e, 3)));
+        }
+    }
+    if !red.is_empty() {
+        red.push("fix: each FAILED check's message names its rule (`cargo xtask static` for the full text)".into());
+    }
+    Verdict::from_problems(red, vec![], vec![], format!("{ran} checks (the rest ran above)"))
 }
 
 /// A cheap step's verdict: red when it failed, or when it passed but rewrote files (`stubs`: the committed tree is
@@ -636,7 +651,7 @@ fn placeholder_verdict(c: &Changes, opts: &Opts) -> Verdict {
 }
 
 /// The generated views only the train writes (CI `train_owned_files`): `path = "..."` lines of records/views.toml,
-/// KERNELS.md, the codemap symbol table. Empty without records/views.toml.
+/// KERNELS.md, the code-health trend view, the codemap symbol table. Empty without records/views.toml.
 pub(crate) fn train_owned_files(root: &Path) -> Vec<String> {
     let Ok(text) = fs::read_to_string(root.join("records/views.toml")) else { return Vec::new() };
     let mut out: Vec<String> = text
@@ -648,6 +663,7 @@ pub(crate) fn train_owned_files(root: &Path) -> Vec<String> {
         })
         .collect();
     out.push("crates/math/KERNELS.md".into());
+    out.push("validation/code-health.tsv".into());
     if root.join("docs/codemap/symbols.tsv").exists() {
         out.push("docs/codemap/symbols.tsv".into());
     }
@@ -725,11 +741,12 @@ pub(crate) fn slice_contract_problems(story: &str, c: &Changes, rulings: &[Gener
 
 /// What a story edits instead of the train-owned view `f`: what the train renders it from. A view of
 /// `records/views.toml` (`views`, from [`records::load_views`]; `None` when it does not load) names its records, its
-/// fragments or its section files, and its head/tail prose; the other two are rendered from code.
+/// fragments or its section files, and its head/tail prose; the other three are rendered from code.
 pub(crate) fn train_owned_source(views: Option<&[View]>, f: &str) -> String {
     match f {
         "crates/math/KERNELS.md" => return "the doc comments of the crates/math/src/fast* kernels (`cargo xtask kernel-index` renders it out of tree)".into(),
         "docs/codemap/symbols.tsv" => return "the code and spec it maps (`cargo xtask codemap` renders it out of tree)".into(),
+        "validation/code-health.tsv" => return "the code it measures (`cargo xtask health --tsv <file>` renders it; the train regenerates it at each landing)".into(),
         _ => {}
     }
     let Some(v) = views.and_then(|vs| vs.iter().find(|v| v.path == f)) else {
@@ -970,6 +987,45 @@ fn removed_entries(root: &Path, base: &Path, dir: &str, ignores: &Ignores) -> Ve
         .filter(|r| !role_skip(r, ignores) && !is_prose(r) && fs::symlink_metadata(root.join(r)).is_err())
         .map(|r| format!("{r} (removed)"))
         .collect()
+}
+
+/// The code-health ratchet against the merge base: red once enforced (D-X.233), notes until then.
+fn health_verdict(root: &Path, opts: &Opts) -> Verdict {
+    let mut missing = None;
+    let r = if root.join(".git").exists() {
+        let mb = Command::new("git").current_dir(root).args(["merge-base", "HEAD", &opts.base]).output();
+        match mb.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()) {
+            Some(mb) => crate::health_gate(root, Some(&mb), None),
+            None => {
+                missing = Some(format!("no merge base with {}", opts.base));
+                crate::health_gate(root, None, None)
+            }
+        }
+    } else {
+        match base_src(root, opts).filter(|d| d.is_dir()) {
+            Some(d) => crate::health_gate(root, None, Some(&d)),
+            None => {
+                missing = Some("no merge-base source (sync the role with --base, or pass --base-src)".to_string());
+                crate::health_gate(root, None, None)
+            }
+        }
+    };
+    let g = match r {
+        Ok(g) => g,
+        Err(e) => return Verdict { level: Level::Red, lines: vec![format!("cannot measure: {}", first_lines(&e, 3))] },
+    };
+    let mut found = g.findings;
+    if let Some(m) = missing {
+        found.push(format!("{m}: only the per-site rules ran; fix: give precheck the merge base"));
+    }
+    if found.is_empty() {
+        return Verdict::from_problems(vec![], vec![], g.notes, "no gated signal worse than the merge base");
+    }
+    if g.enforced {
+        return Verdict::from_problems(found, vec![], g.notes, "");
+    }
+    let lines = found.into_iter().map(|l| format!("red from D-X.233: {l}")).chain(g.notes).collect();
+    Verdict { level: Level::Note, lines }
 }
 
 fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
@@ -1284,9 +1340,11 @@ mod tests {
             merge_base: Some("0123abcd".into()),
             ..Changes::default()
         };
-        let v = train_owned_verdict(&tmp, &changes(&[h, "crates/math/KERNELS.md", diffs, "xtask/src/main.rs"], &[diffs]));
+        let health = "validation/code-health.tsv";
+        let v = train_owned_verdict(&tmp, &changes(&[h, "crates/math/KERNELS.md", diffs, "xtask/src/main.rs", health], &[diffs]));
         assert_eq!(v.level, Level::Note, "a changed view is a note, never red: {:?}", v.lines);
-        assert_eq!(v.lines.len(), 2, "one note per changed view; a restored one is not named: {:?}", v.lines);
+        assert_eq!(v.lines.len(), 3, "one note per changed view; a restored one is not named: {:?}", v.lines);
+        assert!(v.lines[2].contains(&format!("`git checkout 0123abcd -- {health}`")) && v.lines[2].ends_with("edit the code it measures (`cargo xtask health --tsv <file>` renders it; the train regenerates it at each landing)"), "{:?}", v.lines);
         let l = &v.lines[0];
         assert!(l.contains(&format!("`git checkout 0123abcd -- {h}`; to change it, edit its decision records in records/decisions/ (view h;")), "{l}");
         assert!(l.contains("`ops reserve --story <story> <D-H or D-T>`, then `cargo xtask records new decision <id>`)"), "{l}");

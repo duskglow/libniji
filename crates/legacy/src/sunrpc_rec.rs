@@ -299,7 +299,7 @@ impl RecStream {
     }
 }
 
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects, reason = "test code")]
 #[cfg(test)]
 mod tests {
     use super::*;

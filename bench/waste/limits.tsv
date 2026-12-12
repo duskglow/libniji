@@ -34,10 +34,10 @@ tail	strtoul	326	__strtoul_internal,__strtoul_l,strtoul,strtoul_l
 tail	strtoul_hex	326	-
 tail	strtoull	326	__strtoull_internal,__strtoull_l,strtoull,strtoull_l
 tail	strverscmp_diff0	636	__strverscmp,strverscmp
-tail	wcschr	24000	wcschr
-tail	wcscmp_diff0	40000	wcscmp
-tail	wcscoll_C_diff0	40000	__wcscoll_l,wcscoll,wcscoll_l
-tail	wcsspn	20000	wcsspn
+tail	wcschr	0	wcschr
+tail	wcscmp_diff0	0	wcscmp
+tail	wcscoll_C_diff0	0	__wcscoll_l,wcscoll,wcscoll_l
+tail	wcsspn	0	wcsspn
 tail	wcsstr	0	wcsstr
 tail	wcstod	20019	__wcstod_internal,__wcstod_l,wcstod,wcstod_l
 tail	wcstol	20010	__wcstol_internal,__wcstol_l,wcstol,wcstol_l

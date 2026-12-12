@@ -798,7 +798,8 @@ fn has_test(s: &Selection, name: &str) -> bool {
 // gate never ran them, CI trains 582/583); code built only into ld.so, a docs change and another crate's test do not.
 #[test]
 fn image_changes_select_the_start_up_layout_tests() {
-    let state = |s: &Selection| LAYOUT_TESTS.iter().map(|(k, t)| s.tests.contains_key(&(k.to_string(), t.to_string()))).collect::<Vec<_>>();
+    // The image-wide tests (the sandbox tier) go with them, the direct tier included.
+    let state = |s: &Selection| LAYOUT_TESTS.iter().chain(IMAGE_WIDE_TESTS).map(|(k, t)| s.tests.contains_key(&(k.to_string(), t.to_string()))).collect::<Vec<_>>();
     for tier in [Tier::Direct, Tier::Wide] {
         for f in ["crates/math/src/classify.rs", "crates/math/src/coeffs/trig.rs", "crates/ld/src/map.rs", "crates/kernel/src/fd.rs", "csys/src/machine/barrier.S", "crates/boundary/src/posix/s10_math.tsv"] {
             let s = select_tier(repo(), &[f.to_string()], tier);
@@ -1230,6 +1231,18 @@ fn direct_tier_deb_system_files_select_the_deb_symbols_test() {
     assert!(!has_test(&s, "deb_symbols_products"), "{s:?}");
 }
 
+// D-X.240; no spec clause. TOOL_REACH row 6: a server profile or its expected calls, which the sandbox tier passes
+// to the launcher it names, selects that tier; a deeper path does not.
+#[test]
+fn direct_tier_sandbox_profiles_select_the_sandbox_tier() {
+    for f in ["tools/sandbox/profiles/docker-default.txt", "tools/sandbox/profiles/docker-default.expected"] {
+        let s = tier(&[f], Tier::Direct);
+        assert!(s.no_escalation() && has_test(&s, "sandbox_products") && !s.xtask_tests, "{f}: only the sandbox tier: {s:?}");
+    }
+    let s = tier(&["tools/sandbox/profiles/made-up/x.txt"], Tier::Direct);
+    assert!(!has_test(&s, "sandbox_products"), "{s:?}");
+}
+
 // AFFECTED-PACKAGING-LD (D-X.196); no spec clause. The packages' libc.so/libm.so linker scripts under tools/deb/
 // are packaging data (#7102: they were classed a libc.a linker input): each selects the packaging checks that read
 // it, deb_manifest (lint requires every text row's file, the coexist build installs and check.sh compares it, the
@@ -1617,8 +1630,9 @@ fn locale_change_is_a_superset_of_the_tests_that_reach_it() {
 #[test]
 fn csys_change_is_full() {
     let (_, s) = sel(&["csys/src/machine/x.S"]);
-    // FULL runs everything; the only targets named are the start-up layout tests (rule 9: csys is in libc.a).
-    assert!(!s.no_escalation() && s.tests.keys().all(|(k, t)| LAYOUT_TESTS.contains(&(k.as_str(), t.as_str()))), "{s:?}");
+    // FULL runs everything; the only targets named are the start-up layout tests and the image-wide tests (rule 9:
+    // csys is in libc.a).
+    assert!(!s.no_escalation() && s.tests.keys().all(|(k, t)| LAYOUT_TESTS.iter().chain(IMAGE_WIDE_TESTS).any(|x| *x == (k.as_str(), t.as_str()))), "{s:?}");
 }
 
 #[test]

@@ -1,0 +1,9 @@
+id = "D-X.245"
+section = "x"
+status = "active"
+story = "CLOCK-TEST-UNDER-LOAD"
+date = "2026-12-11"
+tests = ["xtask/src/plants/clock.rs::the_cpus_loaded_by_one_test_process_are_held_from_every_other", "xtask/src/plants/clock.rs::a_run_of_many_processes_is_charged_its_cpu_share_under_load"]
+body = '''
+**The plants clock's load tests hold a host-wide lock of the CPUs they load, not an in-process mutex** (CLOCK-TEST-UNDER-LOAD, 2026-12-11; decided locally, test code only). The tests pin their spinners to the first CPUs, but nextest runs each test in a process of its own, and other runs of the same tests on the host pin to the same CPUs, so the previous `static` mutex kept nothing apart. Measured on the unchanged head on a host at load 30 on 26 CPUs: run under nextest, `a_run_of_many_processes_is_charged_its_cpu_share_under_load` was not judged in every iteration, ended at its 30 s backstop after being charged 1 to 2 s of its 3 s limit, because its worker on the first CPU shared it with the backstop test's 39 spinners. The clock charged what the run got, so the clock is unchanged. Each test now holds an exclusive `flock` of `/var/tmp/niji-plants-clock-cpus.lock` (in `/var/tmp` because a gated run's `/tmp` is its own) for as long as its load runs. `the_cpus_loaded_by_one_test_process_are_held_from_every_other` checks with `flock(1)` that another process cannot take such a lock, on a lock file of its own (another run may hold the shared one). Plants: handoff/CLOCK-TEST-UNDER-LOAD-plants.txt.
+'''
