@@ -2415,7 +2415,8 @@ fn init_startup_state_follows_the_declared_order() {
     let position = |sym: &str| -> Option<usize> {
         let stem = symbol_stem(sym);
         entries.iter().position(|e| {
-            let path = e.split_once('.').map_or(e.as_str(), |(_, p)| p);
+            // After the tag: `start.<rank><group>.`, `use.<rank><call>.` or `so.<call>.` (D-X.243).
+            let path = e.splitn(3, '.').nth(2).unwrap_or(e.as_str());
             let path = if path.contains("::") { path } else { path.rsplit('.').next().unwrap_or(path) };
             if path.contains("::") { stem.ends_with(&path.split("::").map(|s| format!("{}{s}", s.len())).collect::<String>()) } else { stem == path }
         })

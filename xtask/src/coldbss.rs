@@ -336,8 +336,8 @@ fn phase_of(name: &str) -> Result<Option<(Tier, &str)>, String> {
     Ok(Some((tier, key)))
 }
 
-/// One declared section: (name, tier, order key).
-type Declared = (String, Tier, String);
+/// One declared section: (name, tier, order key, aligned to a page or more).
+type Declared = (String, Tier, String, bool);
 
 /// The phase sections of `tiers` per archive member, from the members' section headers (whole names).
 fn state_sections(members: &[(String, Vec<Shdr>)], tiers: &[Tier]) -> Result<BTreeMap<String, Vec<Declared>>, String> {
@@ -350,7 +350,7 @@ fn state_sections(members: &[(String, Vec<Shdr>)], tiers: &[Tier]) -> Result<BTr
         if s.size > STATE_DECLARED_MAX {
             big.push(format!("{} ({} bytes)", s.name, s.size));
         }
-        out.entry(member.clone()).or_default().push((s.name.clone(), tier, key.to_string()));
+        out.entry(member.clone()).or_default().push((s.name.clone(), tier, key.to_string(), s.align >= FIRST_CALL_ALIGN));
     }
     if !big.is_empty() {
         return Err(format!("start-up state: declared sections over {STATE_DECLARED_MAX} bytes: {} (place only small state by phase)", big.join(", ")));
@@ -376,7 +376,7 @@ fn relocated_data_plan(members: Vec<(String, Vec<Shdr>)>, exported: &BTreeSet<St
         .into_iter()
         .map(|(m, h)| {
             let mut names = relocated_data(&h, exported);
-            names.extend(declared.get(&m).into_iter().flatten().map(|(s, _, _)| s.clone()));
+            names.extend(declared.get(&m).into_iter().flatten().map(|(s, ..)| s.clone()));
             names.sort();
             names.dedup();
             (m, names.into_iter().map(|s| (s, STATE_SECTION.to_string())).collect::<Vec<_>>())
@@ -493,7 +493,7 @@ fn state_plan(members: &[(String, Vec<Shdr>)]) -> Result<StatePlan, String> {
     // member -> its zero-filled first-call sections and their bytes.
     let mut zero: BTreeMap<String, (Vec<String>, u64)> = BTreeMap::new();
     for (m, secs) in &state {
-        for (s, tier, _) in secs {
+        for (s, tier, ..) in secs {
             let nobits = members.iter().filter(|(n, _)| n == m).flat_map(|(_, h)| h).find(|h| &h.name == s && h.kind == SHT_NOBITS);
             if let Some(h) = nobits.filter(|_| *tier == Tier::FirstUse) {
                 let e = zero.entry(m.clone()).or_default();
@@ -526,7 +526,9 @@ fn state_plan(members: &[(String, Vec<Shdr>)]) -> Result<StatePlan, String> {
 }
 
 /// LAYOUT-STARTUP-STATE-LOCALE (ruling #4923): the order of each member's start-up state: by tier, then
-/// the phase tag (its group or call rank, D-X.243) and path its name carries, then section name (one name may hold an object's split parts),
+/// the phase tag (its group or call rank, D-X.243), a page-aligned section last in its tag (it starts a page
+/// of its own; before the tag's small objects it would push them onto the next page), then the path its name
+/// carries and the section name (one name may hold an object's split parts),
 /// never the order the compiler emitted (that changed with any code change anywhere, and the `.data1`
 /// pages then held other objects). So the cluster's layout depends only on the declarations and the
 /// objects' sizes.
@@ -535,8 +537,11 @@ fn state_order(state: &BTreeMap<String, Vec<Declared>>) -> BTreeMap<String, Vec<
         .iter()
         .map(|(m, secs)| {
             let mut v: Vec<&Declared> = secs.iter().collect();
-            v.sort_by(|a, b| (a.1, &a.2, &a.0).cmp(&(b.1, &b.2, &b.0)));
-            (m.clone(), v.into_iter().map(|(s, _, _)| s.clone()).collect())
+            fn tag(d: &Declared) -> &str {
+                d.2.split_once('.').map_or("", |(t, _)| t)
+            }
+            v.sort_by(|a, b| (a.1, tag(a), a.3, &a.2, &a.0).cmp(&(b.1, tag(b), b.3, &b.2, &b.0)));
+            (m.clone(), v.into_iter().map(|(s, ..)| s.clone()).collect())
         })
         .collect()
 }
@@ -574,25 +579,26 @@ mod tests {
         ];
         let got = state_sections(&members, &[Tier::Start, Tier::FirstUse]).unwrap();
         assert_eq!((got["a.o"].len(), got["b.o"].len()), (5, 2));
-        assert!(!got["b.o"].iter().any(|(n, _, _)| n.contains("OTHER") || n.contains("getopt")));
+        assert!(!got["b.o"].iter().any(|(n, ..)| n.contains("OTHER") || n.contains("getopt")));
         // LAYOUT-STARTUP-STATE-LOCALE (#4923): tier, then the name's tag and path, whatever the headers' order.
         let order = state_order(&got);
         // By group rank, then path, not by section name: `.data.` cpu before `.bss.` heap; the `2aux` group
         // (process::ARGC) before `3heap` though its path sorts after.
         assert_eq!(order["a.o"], [".data.niji.phase.start.1cpu.niji_boundary::cpu::STATE", ".data.niji.phase.start.2aux.niji_boundary::process::ARGC", ".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", ".data.niji.phase.start.5fork.niji_boundary::timer::EPOLL", ".data.niji.phase.start.5fork.niji_boundary::timer::EPOLL"]);
         assert_eq!(order["b.o"], [".bss.niji.phase.start.2aux.__libc_stack_end", ".bss.niji.phase.start.2aux.environ"]);
-        // LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): first-use state follows every start-up object, by rank.
+        // LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): first-use state follows every start-up object, by rank;
+        // D-X.243: a page-aligned section (RESOLVED) after its tag's small objects, whatever its path.
         // The zero-filled ones of the member with the most such bytes go to the page-aligned `.lbss` cluster,
         // ahead of that member's cold tables; an initialised one, and another member's, stay in `.data1` after
         // the every-process tier.
         let fc_members = vec![
-            ("r.o".to_string(), vec![sec(".bss.big", SHT_NOBITS, 2048), sec(".bss.niji.phase.use.6gettext.niji_legacy::intl::LOCK", SHT_NOBITS, 4), sec(".data.niji.phase.use.3printf.stdout", 1, 8), sec(".bss.niji.phase.use.6gettext.niji_legacy::intl::RESOLVED", SHT_NOBITS, 4096), sec(".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS", SHT_NOBITS, 8), sec(".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", SHT_NOBITS, 5376)]),
+            ("r.o".to_string(), vec![sec(".bss.big", SHT_NOBITS, 2048), sec(".bss.niji.phase.use.6gettext.niji_legacy::intl::LOCK", SHT_NOBITS, 4), sec(".data.niji.phase.use.3printf.stdout", 1, 8), Shdr { align: 4096, ..sec(".bss.niji.phase.use.6gettext.niji_legacy::intl::RESOLVED", SHT_NOBITS, 4096) }, sec(".bss.niji.phase.use.6gettext.niji_legacy::intl::STRINGS", SHT_NOBITS, 8), sec(".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS", SHT_NOBITS, 8), sec(".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", SHT_NOBITS, 5376)]),
             ("c.o".to_string(), vec![sec(".bss.niji.phase.use.4localtime.__daylight", SHT_NOBITS, 4)]),
         ];
         let plan = state_plan(&fc_members).unwrap();
         let to = |m: &str, s: &str, want: &str| plan.renames[m].iter().any(|(f, t)| f.ends_with(s) && t == want);
         assert!(to("r.o", "::HEAP", ".data1") && to("r.o", "RESOLVED", ".lbss") && to("r.o", "::LOCK", ".lbss") && to("r.o", "stdout", ".data1") && to("c.o", "__daylight", ".data1"), "{:?}", plan.renames);
-        assert_eq!(plan.order["r.o"], [".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", ".data.niji.phase.use.3printf.stdout", ".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS", ".bss.niji.phase.use.6gettext.niji_legacy::intl::LOCK", ".bss.niji.phase.use.6gettext.niji_legacy::intl::RESOLVED", ".bss.big"]);
+        assert_eq!(plan.order["r.o"], [".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", ".data.niji.phase.use.3printf.stdout", ".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS", ".bss.niji.phase.use.6gettext.niji_legacy::intl::LOCK", ".bss.niji.phase.use.6gettext.niji_legacy::intl::STRINGS", ".bss.niji.phase.use.6gettext.niji_legacy::intl::RESOLVED", ".bss.big"]);
         assert_eq!(plan.lead, Some(("r.o".to_string(), ".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS".to_string())));
         assert_eq!(state_report(&plan).lines().next(), Some("c.o\t.bss.niji.phase.use.4localtime.__daylight\t.data1"));
         // LAYOUT-STARTUP-STATE-LOCALE-4: the build checks that the cluster's first section starts a page; a
