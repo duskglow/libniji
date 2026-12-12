@@ -24,6 +24,14 @@ tail (RULING #11332), so the waste-counts plants still cannot run; the test-judg
 - Plants: handoff/PERF-NUM-PARSE-CURSOR-2-plants.txt (10: leg 2's seven, never run, plus float-digit-skip,
   digit-table-upper, digits-zero-test); the test-judged five in PERF-NUM-PARSE-CURSOR-2-plants-tests.txt.
 
+## Jobs on code head d0e7a3ccf (keke)
+
+- perf-num-parse-cursor-2-gate: rc 0 (direct tier, `affected: ok`).
+- perf-num-parse-cursor-2-plants: rc 0, the five test-judged plants all CAUGHT (a64l-alphabet, inet-dot,
+  ether-colon, digit-safe-bound, digit-table-upper). The five waste-counts plants have not run (red baseline until
+  #11332 is applied).
+- perf-num-parse-cursor-2-counts (153cbec7d, before the limits commit): rc 1, only strtod/strtof/atof tail red.
+
 ## Measured (keke, Zen 1, static libc.a, fast products; instructions per call; harness work/<story>/cnt.sh)
 
     row                  inherited  now (d0e7a3ccf)  glibc   bar
