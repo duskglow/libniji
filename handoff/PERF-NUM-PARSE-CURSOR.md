@@ -49,18 +49,17 @@ Jobs: perf-num-parse-cursor-4-next-relcounts-2 (next, kind baseline), perf-num-p
 The next measurement above; the layout diagnosis (bin 2 room vs the {tool} group, layout-bins.tsv); the inet/ether
 and float-retry measurements.
 
-## Next step (exact; refresh of leg 7)
+## State at hand-back (leg 7, refresh 1)
 
-1. Jobs running on mei for head 5fd2ef5b0 (final code): perf-num-parse-cursor-4-gate-2 (direct gate) and
-   perf-num-parse-cursor-4-plants-2 (9 plants, dir /mnt/zram/claude/PERF-NUM-PARSE-CURSOR-4/plants-2). Wait:
-   ssh mei '~/bin/jobwait perf-num-parse-cursor-4-gate-2 perf-num-parse-cursor-4-plants-2'; fix what they find.
-   Superseded: perf-num-parse-cursor-4-gate and -plants (killed: the head changed when the strtod_digits row went back).
-2. After the gate: git fetch; if origin/next moved, merge it (ruling #11511; coordinator: merge next before the final
-   counts), sync, then final release counts on the final head:
-   ssh mei '~/bin/jobrun --script ~/work/PERF-NUM-PARSE-CURSOR-4/cs.sh perf-num-parse-cursor-4-counts counts fin' < cs.sh
-   (the script is installed on mei; send it from the scratch copy or cat it there). Expected: red only on run row
-   strtod_digits (63.07 vs 51.1, owned by WASTE-LIMIT-STRTOD-DIGITS, same on next); table as above; tool 2/2.
-3. handoff/reports/PERF-NUM-PARSE-CURSOR-4.json; ops handback-check; hand back COMPLETE with the table above,
-   JOBS: mei:perf-num-parse-cursor-4-gate-2, mei:perf-num-parse-cursor-4-plants-2, mei:perf-num-parse-cursor-4-counts;
-   INFORMATIONAL: the strtod_digits release red (coordinator-owned). Follow-ups: wcstod run gain without the +2 at
-   T = 200/4000; inet_aton/ether_aton on the cursor without the T = 0 cost.
+Final code 5fd2ef5b0; the later commits touch handoff/ only. Jobs on mei: direct gate perf-num-parse-cursor-4-gate-2
+(rc 0); plants perf-num-parse-cursor-4-plants-4 (9 plants, dir /mnt/zram/claude/PERF-NUM-PARSE-CURSOR-4/plants-4);
+release counts perf-num-parse-cursor-4-counts-2 (cs2.sh: rel.sh, clippy, static; the table above reproduced exactly).
+Release waste-counts is red on one row only: run strtod_digits 63.07 against 51.1, the value next gives too (owned by
+WASTE-LIMIT-STRTOD-DIGITS); cs2.sh and plant digits-zero-test exclude that row alone and fail on any other red or a run
+without its calibration line. Superseded: plants-2 (baseline red on that row, no plant applied), plants-3
+(strtol-long-cold survived: built ungrouped, so no window-bin section; now `layout:traced`), counts (exit 1 on that row).
+
+## Next step
+
+None on this chain once it lands. Follow-ups (not this branch): the wcstod run gain (133.8 -> 57.9 per unit) without
+the +2 at T = 200/4000; inet_aton/inet_addr/ether_aton on the cursor without the T = 0 cost.
