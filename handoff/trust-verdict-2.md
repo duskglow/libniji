@@ -14,5 +14,5 @@ D-X.254 and owner R1-R6 as before. Fragments over 1 MiB are still ignored (inten
 Duplicate S_IF* constants in niji_ld::trust; `file_trusted` builds `secure: true` to mean root-only; static check name-matching bypass; story ids in trusted.rs comments; handoff/trust-verdict.md names the old decision file path (the record is records/decisions/D-X/D-X.254.toml).
 
 ## Next
-Read gate and plants results (labels trust-verdict-2-gate, trust-verdict-2-plants); fix any survivor.
+Read gate and plants results (labels trust-verdict-2-gate, trust-verdict-2-plants2; both green); fix any survivor.
 The open-nonblock plant hangs by design (caught by the timeout).
