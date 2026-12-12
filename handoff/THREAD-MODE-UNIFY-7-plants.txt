@@ -2,3 +2,5 @@
 # fork-locks-subcommand: the fork child no longer resets setxid's SERIAL lock; the subcommand must report it by name
 # (without the `fork-locks` arm in xtask's main.rs the command prints usage and exits 0, and this plant survives).
 fork-locks-subcommand | crates/boundary/src/fork.rs | lit:&crate::setxid::SERIAL, ==> | cargo xtask fork-locks | msg:process-wide lock `SERIAL` has no fork-child reset
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# fork-locks-subcommand: CAUGHT, caught by no test the log names

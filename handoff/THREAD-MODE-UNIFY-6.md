@@ -12,7 +12,8 @@ origin/next 207202317 (later commits touch handoff/ only). Earlier legs: handoff
   - `main.rs`: next's file, unchanged (the branch's diff against next has no main.rs line). That drops the chain's
     hand-list entry for `fork-locks` and its `cargo xtask fork-locks` subcommand arm. `fork-child-alloc` has no arm
     either. The check still runs in `cargo xtask static` and in precheck by name (both read `static_list()`).
-    Nothing in docs, plants or tests calls the subcommand.
+    Correction (leg 7): `affected` does call it (classify.rs XTASK_AUDITS, the forkalloc.rs row), and without the arm
+    the command printed usage and exited 0, so this gate's `ok cargo xtask fork-locks` ran no scan. Leg 7 restores the arm.
   - `forkalloc.rs`: the chain's `fork-locks` code stays as it was. The module's `STATIC_CHECKS` lists
     `fork-child-alloc` and `fork-locks`.
 - The merge brings in the auto-merged `mode_reads.rs`, whose `STATIC_CHECKS` (`alloc-grant`, `mode-reads`) is next's.
