@@ -3,5 +3,5 @@
 ymd-yday | crates/core/src/time/parse.rs | lit:o.yday = o.yday.or(small(day - jan1(y))); ==> o.yday = o.yday.or(small(day - jan1(y) + 1)); | cargo test -p niji --lib time::parse | msg:assertion .*failed
 field-bound | crates/core/src/time/parse.rs | lit:while p < end && v * 10 <= hi { ==> while p < end && v * 10 <= hi * 10 { | cargo test -p niji --lib time::parse | msg:assertion .*failed
 field-width | crates/core/src/time/parse.rs | lit:while p < end && v * 10 <= hi { ==> while v * 10 <= hi { | cargo test -p niji --lib time::parse | msg:assertion .*failed
-spec-modifier | crates/core/src/time/parse.rs | lit:|| matches!(first, b'E' | b'O') { ==> || matches!(first, b'E') { | cargo test -p niji --lib time::parse | msg:assertion .*failed
+spec-modifier | crates/core/src/time/parse.rs | lit:matches!(first, b'E' ==> matches!(first, b'X' | cargo test -p niji --lib time::parse | msg:assertion .*failed
 facts-eras | crates/core/src/time/parse.rs | lit:&& self.loc.time_facts().eras; ==> && !self.loc.time_facts().eras; | cargo test -p niji --lib time::parse | msg:assertion .*failed

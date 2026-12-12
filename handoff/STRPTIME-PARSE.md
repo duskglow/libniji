@@ -1,6 +1,6 @@
 # STRPTIME-PARSE: strptime's parse, profiled first
 
-Branch `task/strptime-parse` (from origin/next a9379f1d3). Role mei s1 (Skylake-SP).
+Branch `task/strptime-parse` (from origin/next a9379f1d3; head: see the report). Role mei s1 (Skylake-SP).
 
 ## Profile before any change (step 1)
 Per-call counts, release products, `validation/percall/strptime.c` (new spec; C locale, zeroed tm per call), job
@@ -12,21 +12,65 @@ strptime-parse-base on origin/next code:
 | strptime_datetime `%Y-%m-%d %H:%M:%S` | 754 | 1949 | 2.58 |
 | strptime_clf `%d/%b/%Y:%H:%M:%S %z` | 7431 | 17969 | 2.42 |
 
-One call traced (`wl_trace.sh --list`, call 11), each instruction charged to the libniji source line that issued it
-(core library code inlined into a line counts against that line):
+One call traced (`wl_trace.sh --list`, call 11). Each instruction is charged to the libniji source line that issued
+it; core library code inlined into a line counts against that line:
 
 | phase (strptime_iso, 1304 traced) | instr | share |
 |---|---|---|
 | fields: `number` digit loop, its `skip_space`, `Input::at` | 330 | 25% |
-| finish: copy of `Parsed` out and Option repacking (parse.rs:299) 84, body 71, civil maths 131 | 286 | 22% |
+| finish: copy of the accumulator in (parse.rs:299) 84, body 71, civil maths 131 | 286 | 22% |
 | entry: boundary (timefmt, strz windows, strnlen x2, strlen of the format, locale) | ~250 | 19% |
-| `conversion` (validity, closures, dispatch, `set`) | 176 | 13.5% |
+| `conversion` (validity, the out-of-line `field` closure, dispatch, `set`) | 176 | 13.5% |
 | `walk` (per format character: space test, `%`, flags, width, modifier) | 170 | 13% |
 | set-up (`Time::of`, facts, `Scan`/`Acc` init) and the retry loop | 83 | 6% |
 
-- datetime (1916): the same shape; fields 641, conversion 373, walk 315, finish 286 (fixed).
-- clf (17795): the month name dominates: `%b` tries 48 candidates (4 month tables x 12) through `prefix`, each
-  character decoded (`text.rs` 4158) and case-folded through `wtrans` (`locale/mod.rs` 3435, `ctype.rs` 1196).
-  The parse proper is under 10% of that row.
-- The digit loop is about 17 instructions a digit (bounds test, digit test, width test, the early-stop multiply,
-  the accumulate); `is_space` is 8 per format character in `walk`.
+- datetime (1916 traced): the same shape. Fields 641, conversion 373, walk 315, finish 286 (fixed).
+- clf (17795 traced): the month name dominates. `%b` tries 48 candidates (4 month tables x 12) through `prefix`,
+  decoding each character (`text.rs` 4158) and case-folding it through `wtrans` (`locale/mod.rs` 3435,
+  `ctype.rs` 1196). The parse itself is under 10% of that row.
+
+## The change (each step measured, all on release, against the origin/next counts above)
+1. `finish` works on the accumulator in place (it took the ~260-byte `Acc` by value). A month and day of a known
+   year lie in that year (day at most 31), so finish computes the weekday and the day of the year from one day
+   count. There is no `civil_days64` round trip.
+2. `walk` reads flags, a width and a modifier only when the character after `%` is not already the conversion
+   letter.
+3. The bounded-field loop tests the bound and the width before it reads the next byte. A full field reads no
+   further. It is LOCAL (coordinator, #11759): no engine has the bounded-field grammar, which stops at a value
+   bound and takes no sign. read_integer was not used.
+4. The LC_TIME facts are read only for an `E`/`O` conversion. Set-up no longer stores two flag bytes that were
+   then reloaded as one 16-bit word (the store-forwarding stall).
+5. The bounded fields are read at one site (`Scan::bounded`, with `field_range` and `store`). The `field` closure
+   was compiled out of line and paid a six-register prologue and its environment stores on every call.
+- Steps 1-4: iso 1336 -> 1169, datetime 1949 -> 1700, clf 17969 -> 17719 (strptime-parse-m1).
+- Step 5: iso 1129, datetime 1568, clf 17656 (strptime-parse-m2). Then a code-health split, the same code inlined.
+- cbench_time on the final head: see "Measured" below.
+
+## Measured (final head)
+COUNTS_PLACEHOLDER
+
+## Why not 2x (950) yet: the profile of the final head (strptime_iso, 1099 traced)
+walk 178, number+Input::at 228, conversion 129, set-up 93+27, finish 80 + civil 90, boundary ~230 (timefmt 87,
+strz windows 78, strnlen 34 for two windows of a 10-byte text, strlen of the format 11).
+- The boundary's ~230 is fixed per call and outside the parse. The C text is learnt in two windows: the first ends
+  at a 64-byte group boundary, and FIRST_LOOK (32) asks for a second.
+- `walk` still costs ~35 instructions per format character. `number`'s loop is ~12 per digit. It reloads the
+  known-bytes pointer on every digit, because `Input::at` may write `looked_past` through a `Cell`.
+
+## Open / next
+1. Digit loop over a slice of the known bytes (`Input` lends `known[start..end]`; `looked_past` is checked once,
+   after the loop). Expected about -25 for iso.
+2. The day of the year from a month table plus the leap test, with no second `days_from_civil64` (about -35).
+3. The boundary's second window for short texts (FIRST_LOOK against the 64-byte group): a strz/cursor story, not
+   a parse one.
+4. clf's month names: 48 `prefix` calls, each decoding and folding through `wtrans`. Folding an ASCII byte
+   without a decode (a `Source`/text hook) is the lever there.
+
+## Jobs (mei)
+- strptime-parse-base, strptime-parse-basecounts: the origin/next counts. strptime-parse-trace0: the traces.
+- strptime-parse-m1, strptime-parse-m2: unit tests, counts and traces after the steps.
+- strptime-parse-gate2, strptime-parse-plants2 (handoff/STRPTIME-PARSE-plants.txt), strptime-parse-counts: final.
+- Superseded: strptime-parse-gate and strptime-parse-plants were killed when the code-health split changed the head.
+
+## Do not redo
+- read_integer for strptime's fields (coordinator #11759: a different grammar).
