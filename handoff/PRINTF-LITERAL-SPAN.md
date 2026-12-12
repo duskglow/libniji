@@ -37,9 +37,17 @@ planner's frame; two sites lose the inlining. Recommendation: accept O2 (worst r
 6-30 fewer). The systemic follow-up: render_simple's argument readers generic instead of `&mut dyn FnMut`, so its
 cost no longer depends on being inlined.
 
-## Exact next step
+## Exact next step (refresh of PRINTF-LITERAL-SPAN-4)
 
-Read the hand-back's jobs (gate, plants, counts on the final head); then the ruling. On accept: nothing more to do.
+Code is final at af82d0b69 (tree 3bf4df24); its jobs were green there (shiki): gate printf-literal-span-4-gate rc 0,
+plants printf-literal-span-4-plants 5/5 CAUGHT, counts above. handback-check on e8e970537 is red only because origin/next
+moved to 452915048 after the merge (gate/plants "tested other content"), and because counts/base ran through
+`jobrun --script`, which leaves no tested-content record. To finish:
+1. `git merge origin/next` (expect no conflict in these files), sync, `cargo xtask precheck`.
+2. Plain `jobrun` (not `--script`), labels `printf-literal-span-4-<suffix>` (new suffixes): gate, plants
+   (handoff/plants/PRINTF-LITERAL-SPAN-4.plants, new RAM dir), counts (kind counts: `sh <story work dir>/counts.sh sh5`).
+3. Baseline: a clean worktree at the new merge base, synced with `--base`, `jobrun <label> baseline` with counts.sh.
+4. Report json `jobs`, then handback-check; hand back DO NOT LAND + the RULING NEEDED above (unless the ruling came).
 
 ## Not done
 
