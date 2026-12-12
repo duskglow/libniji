@@ -293,6 +293,9 @@ fallible {
     fn tiocgwinsz(&self, fd: Fd) -> KResult<Winsize>;
     /// `ioctl(TIOCSWINSZ)`.
     fn tiocswinsz(&self, fd: Fd, ws: &Winsize) -> KResult<()>;
+    /// `ioctl(FS_IOC_ENABLE_VERITY)` with no salt and no signature: seals the file, which must be open
+    /// read-only and have no writer, under a Merkle tree of `hash_alg` (`FS_VERITY_HASH_ALG_*`) and `block_size`.
+    fn fsverity_enable(&self, fd: Fd, hash_alg: u32, block_size: u32) -> KResult<()>;
     /// `pipe2`: `[read end, write end]`.
     fn pipe2(&self, flags: u32) -> KResult<[Fd; 2]>;
 

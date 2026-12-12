@@ -836,6 +836,29 @@ pub struct KTermios2 { pub iflag: u32, pub oflag: u32, pub cflag: u32, pub lflag
 #[repr(C)]
 pub struct Winsize { pub row: u16, pub col: u16, pub xpixel: u16, pub ypixel: u16 }
 
+/// `struct fsverity_enable_arg` (128 bytes); the salt and signature pointers are always null here, so the
+/// kernel follows none.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[repr(C)]
+pub struct FsverityEnableArg {
+    pub version: u32,
+    pub hash_algorithm: u32,
+    pub block_size: u32,
+    pub salt_size: u32,
+    pub salt_ptr: u64,
+    pub sig_size: u32,
+    pub reserved1: u32,
+    pub sig_ptr: u64,
+    pub reserved2: [u64; 11],
+}
+const _: () = assert!(core::mem::size_of::<FsverityEnableArg>() == 128);
+/// `FS_IOC_ENABLE_VERITY`: `_IOW('f', 133, struct fsverity_enable_arg)`.
+pub const FS_IOC_ENABLE_VERITY: u32 = 0x4080_6685;
+/// `FS_VERITY_HASH_ALG_SHA256`.
+pub const FS_VERITY_HASH_ALG_SHA256: u32 = 1;
+/// `STATX_ATTR_VERITY`.
+pub const STATX_ATTR_VERITY: u64 = 0x10_0000;
+
 pub const GRND_NONBLOCK: u32 = 1;
 pub const GRND_RANDOM: u32 = 2;
 pub const GRND_INSECURE: u32 = 4;

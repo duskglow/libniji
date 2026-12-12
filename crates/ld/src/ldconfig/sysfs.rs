@@ -11,7 +11,7 @@ use niji_kernel::fd::Fd;
 use niji_kernel::path::KPathBuf;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{
-    OpenHow, AT_EMPTY_PATH, AT_SYMLINK_NOFOLLOW, O_CLOEXEC, O_CREAT, O_DIRECTORY, O_NOFOLLOW, O_PATH, O_RDONLY,
+    OpenHow, FS_VERITY_HASH_ALG_SHA256, AT_EMPTY_PATH, AT_SYMLINK_NOFOLLOW, O_CLOEXEC, O_CREAT, O_DIRECTORY, O_NOFOLLOW, O_PATH, O_RDONLY,
     O_TRUNC, O_WRONLY, RESOLVE_IN_ROOT, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG,
 };
 
@@ -53,6 +53,26 @@ pub struct SysFs<'s, S: Sys> {
 
 fn errno(e: Errno) -> i32 {
     e.get()
+}
+
+/// Bytes of one fs-verity Merkle tree block.
+const VERITY_BLOCK: u32 = 4096;
+
+/// Whether `e`, the result of enabling fs-verity, leaves the file usable: the file system, the file or
+/// the request does not support verity (`EOPNOTSUPP`, `ENOTTY`, `EINVAL`).
+fn verity_absent(e: Errno) -> bool {
+    matches!(e, Errno::EOPNOTSUPP | Errno::ENOTTY | Errno::EINVAL)
+}
+
+/// Enable fs-verity (SHA-256, 4096-byte blocks) on `name` in `dir` through a fresh read-only descriptor,
+/// the one state the kernel accepts it in. Support absent is not an error; any other failure is.
+fn seal<S: Sys>(sys: &S, dir: Fd, name: &KPathBuf) -> Result<(), i32> {
+    let fd = sys.openat(dir, name.as_kstr(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC, 0).map_err(errno)?;
+    let f = Owned(sys, fd);
+    match sys.fsverity_enable(f.1, FS_VERITY_HASH_ALG_SHA256, VERITY_BLOCK) {
+        Err(e) if !verity_absent(e) => Err(errno(e)),
+        _ => Ok(()),
+    }
 }
 
 fn kpath(path: &[u8]) -> Result<KPathBuf, i32> {
@@ -283,6 +303,9 @@ impl<S: Sys> Fs for SysFs<'_, S> {
         let f = Owned(self.sys, fd);
         let wrote = self.write_all(f.1, data).and_then(|()| self.sys.fsync(f.1).map_err(errno));
         drop(f);
+        // Sealed under fs-verity before it takes its name, so a file that is written here can never be
+        // changed in place afterwards (TF-7); a file system without verity leaves it as it is.
+        let wrote = wrote.and_then(|()| seal(self.sys, dir.1, &tmp));
         if let Err(e) = wrote {
             let _ = self.sys.unlinkat(dir.1, tmp.as_kstr(), 0);
             return Err((Stage::Write, e));

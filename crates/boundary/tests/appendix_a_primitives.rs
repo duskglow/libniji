@@ -5423,3 +5423,39 @@ fn k_expect_crash_not_dumpable() {
     assert_eq!(selftest::in_child(|_| i32::from(selftest::dumpable() != Ok(1))).unwrap(), ChildEnd::Exited(0), "a normal child stays dumpable");
     assert_eq!(selftest::dumpable(), Ok(1), "the test process stays dumpable");
 }
+
+#[test]
+fn k_replace_file_seals_under_fs_verity_where_supported() {
+    // no spec clause: libniji rule of s31_2_g_2 (TF-7): the replaced file is sealed under fs-verity when the
+    // file system has it, and written as before when not.
+    use niji_ld::ldconfig::{sysfs::SysFs, Fs};
+    let t = Tmp::new("verity");
+    let name = format!("{}/cache", t.0);
+    let mut fs = SysFs::new(&K, None, |_| None);
+    for body in [&b"first"[..], b"second, longer"] {
+        fs.replace_file(name.as_bytes(), body).unwrap();
+        assert_eq!(std::fs::read(&name).unwrap(), body);
+    }
+    assert!(!std::path::Path::new(&format!("{name}~")).exists(), "the temporary name is gone");
+    // Verity absent (any of the three errors) goes on; any other failure fails the write and leaves no
+    // temporary file and the old contents.
+    for (e, ok) in [(Errno::EOPNOTSUPP, true), (Errno::ENOTTY, true), (Errno::EINVAL, true), (Errno::EIO, false), (Errno::EPERM, false)] {
+        let faulty = niji_kernel::testing::Faulty::new(K);
+        assert!(faulty.fail("fsverity_enable", e, 0, 1));
+        let r = SysFs::new(&faulty, None, |_| None).replace_file(name.as_bytes(), b"third");
+        assert_eq!(r.is_ok(), ok, "{e:?}");
+        assert_eq!(std::fs::read(&name).unwrap(), if ok { &b"third"[..] } else { b"second, longer" });
+        assert!(!std::path::Path::new(&format!("{name}~")).exists());
+        if ok {
+            fs.replace_file(name.as_bytes(), b"second, longer").unwrap();
+        }
+    }
+    let st = K.statx(Fd::CWD, kp(&name).as_kstr(), 0, 0xfff).unwrap();
+    if st.attributes_mask & STATX_ATTR_VERITY == 0 {
+        assert_eq!(st.attributes & STATX_ATTR_VERITY, 0);
+        eprintln!("SKIPPED verity half: the scratch file system reports no fs-verity support (no verity image, ruling R6)");
+        return;
+    }
+    assert_ne!(st.attributes & STATX_ATTR_VERITY, 0, "sealed");
+    assert!(std::fs::OpenOptions::new().write(true).open(&name).is_err(), "a verity file refuses an open for writing");
+}

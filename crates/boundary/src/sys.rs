@@ -931,6 +931,10 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
     fn tiocswinsz(&self, fd: Fd, ws: &Winsize) -> KResult<()> {
         unit(niji_sys_ioctl(f(fd), 0x5414, xc(ws)))
     }
+    fn fsverity_enable(&self, fd: Fd, hash_alg: u32, block_size: u32) -> KResult<()> {
+        let arg = FsverityEnableArg { version: 1, hash_algorithm: hash_alg, block_size, ..FsverityEnableArg::default() };
+        unit(niji_sys_ioctl(f(fd), u(FS_IOC_ENABLE_VERITY), xc(&arg)))
+    }
     fn pipe2(&self, flags: u32) -> KResult<[Fd; 2]> {
         let mut p = [0i32; 2];
         unit(niji_sys_pipe2(m(&mut p), u(flags))).map(|()| p.map(Fd::new))
