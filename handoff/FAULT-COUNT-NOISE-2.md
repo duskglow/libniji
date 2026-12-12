@@ -33,8 +33,15 @@ handoff/reports/FAULT-COUNT-NOISE-2.json. Earlier record: handoff/FAULT-COUNT-NO
 * Plants: handoff/FAULT-COUNT-NOISE-2-plants.txt (8: pin derivation, loader cache, mlock, drop rule, major report,
   maps request, inode lookup in roots, deleted-file skip; consumers covered). The previous run's plants file was
   removed (its patterns and test name no longer exist).
-* Start-up plant (ruling #11879): handoff/FAULT-COUNT-NOISE-2-startup-plant.txt, run on mei with
-  NIJI_FAULT_BOUNDS=enforce as evidence; expected SURVIVED (DYN_RATIO/true 20% headroom); result in the report.
+* Start-up plant (ruling #11879): handoff/FAULT-COUNT-NOISE-2-startup-plant.txt, on mei with NIJI_FAULT_BOUNDS=enforce.
+  As inherited (a store to a static nobody reads) it SURVIVED with the dynamic counts unchanged (52 / 74 / 79, every
+  run equal): the write added no fault (store removed, or a page start-up writes anyway), so it showed nothing. With a
+  page of its own (page-aligned array, written through black_box) `cargo xtask so` stops at STARTUP-DATA-DECLARED
+  (start-up data outside the declared set) before any fault-count test runs: the per-story layout gate catches it.
+  So "the counted runs move by exactly +1" was not shown: the build refuses the products first.
+* Plants run 1 (job fault-count-noise-2-plants, older head): 2 survived and were fixed. transient-unpinned: any program
+  start on the host reads /etc/ld.so.cache back right after an eviction, so the test now checks the pin itself.
+  roots-ignored: mode true maps no locale archive, so the plant runs the static short programs (mode locale).
 
 ## Open / not here
 
