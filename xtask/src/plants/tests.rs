@@ -1275,9 +1275,11 @@ fn xtask_gate_steps_read_what_the_gate_builds_for_them() {
     let none = |_: Option<&str>, _: &str| None;
     let units = |_: Option<&str>, _: &[String], _: bool| true;
     let main = "        \"measure-sites\" => waste::static_check(&root),\n        \"long-sweeps\" => longsweeps::run(&root, &args[1..]),\n        \"time-bounds\" => time_bounds::check(&root),\n";
-    let waste = "pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[\n    (\"measure-sites\", static_check),\n];\n";
-    let bounds = "pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[\n    (\"time-bounds\", other),\n];\n";
-    let files = [("xtask/src/main.rs", main), ("xtask/src/waste.rs", waste), ("xtask/src/time_bounds.rs", bounds)];
+    // Spelt in parts: xtask/build.rs refuses the declaration anywhere but at a line's start in a module.
+    let decl = ["pub(crate) const ", "STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[\n"].concat();
+    let waste = format!("{decl}    (\"measure-sites\", static_check),\n];\n");
+    let bounds = format!("{decl}    (\"time-bounds\", other),\n];\n");
+    let files = [("xtask/src/main.rs", main), ("xtask/src/waste.rs", waste.as_str()), ("xtask/src/time_bounds.rs", bounds.as_str())];
     for (cmd, want) in [
         ("cargo xtask measure-sites", false),
         ("sh -c 'cargo xtask measure-sites && cargo xtask static'", false),
