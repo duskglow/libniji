@@ -1,6 +1,6 @@
 # PRODUCT-CACHE-ATTRIBUTION: the product cache stores in agent gates
 
-Branch `task/product-cache-attribution` (role mei:~/w/s1). Code head: `25787e104` (the notes are on top of it).
+Branch `task/product-cache-attribution` (role mei:~/w/s1). Code head: `3bfbc64fa` (the notes are on top of it).
 State: COMPLETE. Gate green, the 6 plants caught, a store and a hit in agent gates.
 
 ## What changed (and why not the brief's mechanism)
@@ -24,7 +24,7 @@ State: COMPLETE. Gate green, the 6 plants caught, a store and a hit in agent gat
   `a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it`. Its child prints its markers on lines of
   their own (the harness writes `test <name> ... ` with no newline first; matched by line start, the parent had
   waited for ever: the hang in unit2, unit3 and gate-c, which a previous note misread as a pass).
-* D-X.191 is extended. The key, the sha256 check and the store rule are unchanged.
+* D-X.191 is extended (in its record, records/decisions/D-X/D-X.191.toml; the generated view is unchanged). The key, the sha256 check and the store rule are unchanged.
 
 ## Evidence (mei, role s1)
 
@@ -34,7 +34,8 @@ State: COMPLETE. Gate green, the 6 plants caught, a store and a hit in agent gat
 * gate-d (head 25787e104, a test-only change on top of gate-c): `so: product cache hit 29b8e55e…`,
   `step: so/total 1.9s`; summary 389 s, 10 suites ok, 971 passed, 0 failed. The view test `... ok` (it asserts
   `view true write Err(Some(30))`, i.e. EROFS on a write outside target/).
-* plants-d: 6 of 6 caught (`handoff/PRODUCT-CACHE-ATTRIBUTION-plants.txt`).
+* gate-e (head 3bfbc64fa, final code: run.rs refactor and line wraps change the xtask binary, so a new key): `read watcher on this build's own view`, `trace cache stored 48d31485…`, `product cache stored ff626f72… (1693 products)`, `step: so/total 179.7s`; 10 suites ok, 971 passed; the view test ok.
+* plants-d and plants-e (final code): 6 of 6 caught (`handoff/PRODUCT-CACHE-ATTRIBUTION-plants.txt`).
 * Watched before/after (coordinator condition): before, every directory of the tree except target, fuzz/target, .git,
   `__pycache__`, plus `target/so-cache/reads/sync`; after, the same tree directories (the view's inodes inside a
   view), no sync dir. Nothing outside the tree either way.
