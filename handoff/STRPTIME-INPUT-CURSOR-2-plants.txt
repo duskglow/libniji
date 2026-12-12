@@ -1,0 +1,10 @@
+# STRPTIME-INPUT-CURSOR plants: strptime reads its input through the text cursor, only as far as the parse looks.
+cursor-reads-past-match | crates/core/src/time/parse.rs | lit:let mut ended = input.ended(); ==> while more(input) {} let mut ended = input.ended(); | cargo test -p niji --lib time::parse | msg:learnt [0-9]+ bytes
+short-unmarked | crates/core/src/time/parse.rs | lit:if b.is_none() && !self.ended { ==> if b.is_none() && !self.ended && i == usize::MAX { | cargo test -p niji --lib time::parse | msg:assertion .*failed
+return-pointer-off-by-one | crates/boundary/src/timefmt.rs | lit:Ok(base.saturating_add(text.taken())) ==> Ok(base.saturating_add(text.taken() + 1)) | cargo test -p niji --test s23_time_clauses s23_7_c_2 | msg:past the date
+first-window-past-group | crates/boundary/src/strz.rs | lit:let limit = group_rest(self.p).checked_div(size_of::<T>()).unwrap_or(1).max(1); ==> let limit = usize::MAX; | cargo test -p niji-boundary --lib strz::tests::a_first_window | msg:first window
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# cursor-reads-past-match: CAUGHT, caught by niji time::parse::tests::a_parse_reads_about_the_bytes_it_uses
+# short-unmarked: CAUGHT, caught by niji time::parse::tests::a_parse_gives_the_whole_text_answer_however_its_source_learns
+# return-pointer-off-by-one: CAUGHT, caught by s23_time_clauses s23_7_c_2
+# first-window-past-group: CAUGHT, caught by niji_boundary strz::tests::a_first_window_ends_at_its_group_or_the_text_end

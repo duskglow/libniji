@@ -26,17 +26,26 @@ Branch `task/strptime-input-cursor` (from next 6aa4a10f6). Role mei:~/w/s2. Head
 - base: strptime_iso 1277.5; tailcost strptime T=0 1263, T=4000 1577.
 - counts3 (831b3a529): strptime_iso 1261.4 (-16.1 vs base), strptime_tail200 1261.5; tailcost 1248 -> 1255 (+7: over
   the limit 2, the priming order; fixed on the final head by testing the length first; counts5 verifies).
-- counts5 (final head): PENDING at hand-back.
+- counts5 (8c623e139, mei): strptime_iso 1264.0, strptime_tail200 1260.3; tailcost 1251 -> 1254 (+3).
+- STRPTIME-INPUT-CURSOR-2 counts (8c623e139, keke): strptime_iso 1265.4 (-12.1 vs base), strptime_tail200 1261.5;
+  tailcost 1251 -> 1254 (+3, base +314). The +3 is a constant (no read grows with T): within limit 2 + slack 16.
+  The job's rc 1 is waste-counts' run row `strtod_digits` (63.07 per unit vs limit 51.1), red identically on the
+  merge base (strptime-input-cursor-base, 63.07): not this change.
 
 ## Jobs
-- Final head: strptime-input-cursor-gate3, -plants5, -counts5 (started at hand-back; PENDING).
+- Final head 8c623e139 (STRPTIME-INPUT-CURSOR-2, keke role n2, run one after another): strptime-input-cursor-2-gate2
+  (rc 0, the 12 story files, synced with --base origin/next), strptime-input-cursor-2-plants (4 of 4 CAUGHT;
+  handoff/STRPTIME-INPUT-CURSOR-2-plants.txt), strptime-input-cursor-2-counts (rc 1: strtod_digits only, above).
+- Superseded there: strptime-input-cursor-2-gate (selected nothing: synced against the stacked branch, 0 changed files).
+- Superseded on mei: strptime-input-cursor-gate3 (red: plants5 and counts5 rebuilt target/niji in the same role
+  under it; no code cause), and the earlier runs below.
 - Superseded: -counts/-counts2/-counts3 (older heads), -plants/-plants2 (older heads), -plants3 (test did not
   compile: Held not in scope), -gate and -gate2, -plants4, -counts4 (killed: clippy red on that head), -trace-* (profiling only), -base (baseline).
 
 ## Open / next
-1. If counts5 shows strptime tailcost T=4000 - T=0 > 2 or strptime_iso > 1277.5: profile the priming branch
-   (wl_trace --list, spec in mei:~/work/STRPTIME-INPUT-CURSOR/strptime_spec.c; base source copy in
-   ~/work/STRPTIME-INPUT-CURSOR/base for a base trace).
+1. Done: counts on the final head show strptime_iso 1265.4 (< 1277.5) and a tail slope of 3, a constant within the
+   check's slack; not profiled further. Nothing left in this story's code; it can land once the coordinator accepts
+   the counts job's strtod_digits red as pre-existing.
 - INFORMATIONAL: waste-counts is red on next itself: run row `strtod_digits` 63.07 per unit vs limit 51.1.
 
 ## Do not redo
