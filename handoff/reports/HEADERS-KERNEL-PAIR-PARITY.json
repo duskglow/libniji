@@ -1,0 +1,22 @@
+{
+  "task": "HEADERS-KERNEL-PAIR-PARITY",
+  "result": "UAPI/libc pair sweep added; 86 libniji-only pair breaks fixed (struct timespec kernel guard, sys/sysinfo.h); matrix error flag fixed (#11917 premise false); item 2 alias classes not done (76 cells remain, listed)",
+  "branch": "task/headers-kernel-pair-parity",
+  "head": "39c78d858",
+  "jobs": [{"host": "keke", "label": "headers-kernel-pair-parity-gate"}, {"host": "keke", "label": "headers-kernel-pair-parity-plants"}],
+  "rulings": [
+    {"item": "alias-matrix header check now ~68 s instead of ~15 s on the Zen 1 host (UAPI-PAIR sweep ~50 s)", "recommendation": "accept for now; follow-up to cache pair verdicts keyed on preprocessed-header hashes"},
+    {"item": "<asm-generic/posix_types.h> first then <sched.h>/<pthread.h>/<spawn.h>/<thread_db.h>/<sys/kd.h> compile only with the reference (sched_attr 2.41 interface includes <linux/sched/types.h>)", "recommendation": "keep reported (UAPI-PAIR-NOTE): including the generic posix_types file directly is not how the kernel headers are used on x86-64"}
+  ],
+  "informational": [
+    "#11917 premise false: the reference's <sys/resource.h> with <linux/resource.h> fails in both orders; the matrix hid the reference's header errors behind failing asserts (fixed)",
+    "item 2 not done: 76 reported cells in default scope remain (IPTOS/IPOPT spellings 60, DLFO_EH_SEGMENT_TYPE 6, RUSAGE/RLIM 4+, 21 guarded names), causes and next steps in handoff/HEADERS-KERNEL-PAIR-PARITY.md",
+    "I opened the generated libc-include/sys/resource.h once while probing (rule: never open generated files); no edit made from it"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "libc/UAPI header units only the reference compiled (default sweep)", "before": 86, "after": 0, "unit": "units", "measured": true},
+    {"kind": "coverage", "what": "libc/UAPI header units compiled both orders by the header check", "before": 0, "after": 13692, "unit": "units", "measured": true},
+    {"kind": "cost", "what": "alias-matrix header check wall time on the Zen 1 host", "before": 15, "after": 68, "unit": "s", "measured": true}
+  ]
+}
