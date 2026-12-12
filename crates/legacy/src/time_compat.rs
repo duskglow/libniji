@@ -95,12 +95,20 @@ pub struct Env<'a> {
     pub default: &'a [u8],
 }
 
-/// Serializes this module's process-wide state (freed in a fork child: `fork::free_gone_holders`).
-pub static LOCK: RawMutex = RawMutex::new();
-static HEAD: AtomicUsize = AtomicUsize::new(0);
-static CURRENT: AtomicUsize = AtomicUsize::new(0);
-/// The invalidation generation (D-X.13).
-static GENERATION: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(fork), zeroed;
+    /// Serializes this module's process-wide state (freed in a fork child: `fork::free_gone_holders`).
+    pub static LOCK: RawMutex = RawMutex::new();
+}
+niji_kernel::phase! { first_use(localtime), zeroed;
+    static HEAD: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(localtime), zeroed;
+    static CURRENT: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(localtime), zeroed;
+    /// The invalidation generation (D-X.13).
+    static GENERATION: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// `niji_tz_invalidate` (D-X.13): every kept zone read from a file is checked against its file
 /// again before its next use, and read again if the file changed. The new generation.

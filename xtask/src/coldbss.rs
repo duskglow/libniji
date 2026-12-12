@@ -286,181 +286,74 @@ pub(crate) fn order_sections(obj: &mut [u8], want: &[String]) -> Result<usize, S
     Ok(moved)
 }
 
-/// STARTUP-FAULTS-RESTORE: the small statics every static process writes (or reads, then writes)
-/// before `main` and in its first `setlocale`, by key suffix (crate hashes dropped,
-/// [`crate::hottext::key`]). Their `.data.<symbol>` / `.bss.<symbol>` sections are renamed
-/// [`STATE_SECTION`]: GNU ld's default script places `*(.data1)` right after `.data`, next to the
-/// start of `.bss`, so they share one or two pages instead of one page each among the rest of
-/// `.data` and `.bss` (printf: `SYSINFO_EHDR` and `AVX2_ERMS_FROM` dirtied a `.data` page each,
-/// `global_locale::{GLOBAL, LOCK}` a `.bss` page of their own, read first: two faults).
-/// `niji_machine_scan_level` (scan.S) is placed there by its own `.section` directive.
-/// Measured (one build host, kit printf, `setarch -R`): these six and scan_level 62 -> 61; adding
-/// `cpu::{COPY_MIN, FILL_MIN, ERMS_LARGE_FROM}`, fold.S's `cmp_sse` words and
-/// `global_locale::MAPS` gained nothing more (61: the freed pages got other first writers), so
-/// they stay where they were.
-/// STARTUP-FAULTS-RESTORE-3: `nscache::NSCACHE` (608 bytes, written by `nscache::start` in every
-/// process) joined: after a merge with next reordered `.data` it sat on a `.data` page of its own,
-/// startup only 17 -> 18 (Haswell-EP build host, perf page-fault map of both builds).
-/// LAYOUT-DATA-CLUSTERS (D-X.64): `timer::EPOLL`, which the fork child reads (`fork::child_reset`):
-/// on a page the parent's start-up never touched, it cost the child a fault of its own. Every other
-/// writable start-up key of `startup-data.keys` (then committed) joined too (now [`STATE_LIST_FILE`]), and the
-/// static anchor aligns the cluster to the smallest power of two not below its size
-/// (`startup_ro::cluster_aligns`), so it takes the fewest pages wherever `.data` ends.
-/// LAYOUT-DATA-CLUSTERS-2 (D-X.64): `heap::HEAP` (5376 bytes, above the 4 KiB keyed limit of the time), whose head and
-/// tail every process writes (its first allocation): in `.lbss` it took two pages whose place rustc's
-/// emission order decided (beside `RESERVE_MEM`, never written at start-up); here it costs 5376 file bytes.
-/// The rename runs before [`move_cold_bss`], so a keyed object of 1 KiB to 4 KiB (`process::EXIT_HANDLERS`,
-/// 1048 bytes) joins too instead of `.lbss`.
-/// LAYOUT-DATA-CLUSTERS-3 (D-X.67): `time::zone::NEXT_ID` (4 bytes) and `__tzname` (a `section` entry),
-/// written by the first zone load (localtime_r, tzset): next's `.data` ended with `__tzname`, which shared
-/// the cluster's first page; with the cluster aligned it sat alone on a `.data` page (first localtime_r
-/// 20 -> 21 faults, fast, perf page-fault map). Here they cost no page of their own.
-/// LAYOUT-DATA-CLUSTERS-6: the cluster's members are DECLARED in one hand-kept list, never taken from a
-/// trace. The trace-derived keys (`startup-data.keys`) could not converge: an object already moved into
-/// `.data1` dropped out of the next trace, so keys flipped between regenerations, and one profile's pass
-/// dropped the other's keys. The list names each static once for every profile (LLVM's split parts and
-/// ThinLTO suffixes match their static), and a trace only checks it (hot_text_products).
-pub const STATE_LIST_FILE: &str = "crates/libc-so/startup-state.list";
-/// See [`STATE_LIST_FILE`].
+/// The written start-up state (D-X.64, D-X.243): what every process's start writes, and what every fork
+/// child reads, moved into one cluster, [`STATE_SECTION`], which GNU ld's default script places right after
+/// `.data`, next to the start of `.bss`, so it takes a few pages instead of one page per object. Each
+/// object declares its phase where it is defined (`niji_kernel::phase!`, crates/kernel/src/phase.rs; C and
+/// assembler: the same section names), and its section's name carries it: `.data.` or `.bss.`, then
+/// [`PHASE_MARK`], then the tag ([`Tier`]) and the object's path. No list is read: placement follows the
+/// code, so a renamed or removed static takes its placement with it. The products test
+/// `init_startup_data_accesses_are_in_the_data1_cluster` traces the probes and names any start-up touch
+/// outside the cluster.
+pub const PHASE_MARK: &str = "niji.phase.";
+/// See [`PHASE_MARK`].
 pub const STATE_SECTION: &str = ".data1";
 /// A declared section larger than this is refused: zero-initialised members of the cluster become file
 /// bytes, and a large table would spread the cluster over pages start-up does not write.
 pub const STATE_DECLARED_MAX: u64 = 8192;
 
-/// One entry of [`STATE_LIST_FILE`].
-#[derive(Clone, Debug, PartialEq)]
-enum Declared {
-    /// A Rust static by path, as the tail of its v0 symbol (`C13niji_boundary4heap4HEAP`).
-    Path(String),
-    /// An object in `.data.<name>` or `.bss.<name>`.
-    Symbol(String),
-    /// A whole section name.
-    Section(String),
+/// The tier of a phase section, in link order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Tier {
+    /// `start.<rank><group>`: every process's start and every fork child ([`STATE_SECTION`]).
+    Start,
+    /// `use.<rank><call>`: the first call of one operation ([`FIRST_CALL_SECTION`] when zero-filled).
+    FirstUse,
+    /// `so.<call>`: placed in libc.so.6 only ([`move_relocated_data`]); libc.a keeps it where the compiler
+    /// put it, so the static layout contracts do not move.
+    SoOnly,
 }
 
-/// The line of [`STATE_LIST_FILE`] after which every entry is first-call state ([`FIRST_CALL_SECTION`]).
-pub const FIRST_CALL_LINE: &str = "cluster first-call";
-
-/// The line of [`STATE_LIST_FILE`] that opens the fork cluster (D-X.235): state every `fork` reads and the locks
-/// a `fork` with threads takes and releases. Placed as the start tier is (in `.data1`, after it), on the pages
-/// such a `fork` writes anyway; it ends at [`START_LINE`] (the start tier resumes) or [`FIRST_CALL_LINE`].
-pub const FORK_LINE: &str = "cluster fork";
-
-/// The line of [`STATE_LIST_FILE`] that closes the fork cluster: start-tier entries follow.
-pub const START_LINE: &str = "cluster start";
-
-/// The marker of a [`STATE_LIST_FILE`] entry placed in libc.so.6 only ([`move_relocated_data`]); libc.a
-/// keeps it where the compiler put it ([`move_startup_state`] skips it).
-pub const SO_ONLY: &str = "so-only";
-
-/// One parsed entry: (entry, the line as written, may be absent: `fast-only`, first-call state: after
-/// [`FIRST_CALL_LINE`], libc.so.6 only: [`SO_ONLY`]).
-type Entry = (Declared, String, bool, bool, bool);
-
-/// The entries of a `startup-state.list` text ([`Entry`]).
-fn declared(text: &str) -> Result<Vec<Entry>, String> {
-    let (mut out, mut first, mut fork, mut closed) = (Vec::new(), false, false, false);
-    for (n, raw) in text.lines().enumerate() {
-        let line = raw.split('#').next().unwrap_or("").trim();
-        let reason = raw.split_once('#').map_or("", |(_, r)| r.trim());
-        if line.is_empty() {
-            continue;
-        }
-        if line == FIRST_CALL_LINE {
-            if first {
-                return Err(format!("{STATE_LIST_FILE}:{}: a second `{FIRST_CALL_LINE}`", n + 1));
-            }
-            first = true;
-            continue;
-        }
-        if line == FORK_LINE {
-            if fork || closed || first {
-                return Err(format!("{STATE_LIST_FILE}:{}: `{FORK_LINE}` again or after `{FIRST_CALL_LINE}`", n + 1));
-            }
-            fork = true;
-            continue;
-        }
-        if line == START_LINE {
-            if !fork {
-                return Err(format!("{STATE_LIST_FILE}:{}: `{START_LINE}` without an open `{FORK_LINE}`", n + 1));
-            }
-            (fork, closed) = (false, true);
-            continue;
-        }
-        let mut f: Vec<&str> = line.split_whitespace().collect();
-        let so_only = f.last() == Some(&SO_ONLY);
-        if so_only {
-            f.pop();
-        }
-        let optional = f.last() == Some(&"fast-only");
-        if optional {
-            f.pop();
-        }
-        let ident = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') && !s.starts_with(|c: char| c.is_ascii_digit() || c == '_');
-        let d = match f.as_slice() {
-            ["symbol", name] => Declared::Symbol((*name).to_string()),
-            ["section", name] => Declared::Section((*name).to_string()),
-            [path] if path.contains("::") && path.split("::").all(ident) => {
-                Declared::Path(std::iter::once("C".to_string()).chain(path.split("::").map(|s| format!("{}{s}", s.len()))).collect())
-            }
-            _ => return Err(format!("{STATE_LIST_FILE}:{}: not an entry: {line}", n + 1)),
-        };
-        // The reason column (D-X.231): a start-tier entry names why the start path writes it, a fork-cluster
-        // entry why every fork reads or a threaded fork writes it, so nothing else joins the start-up data bin
-        // unexplained.
-        if !first && reason.is_empty() {
-            let why = if fork { "why every fork touches it" } else { "why the start path writes it" };
-            return Err(format!("{STATE_LIST_FILE}:{}: {line} names no reason (end the entry with `# <{why}>`)", n + 1));
-        }
-        out.push((d, f.join(" "), optional, first, so_only));
+/// A phase section's tier and order key (its name after the tier), `None` for any other section, an error
+/// for a phase name with an unknown tier or a `start`/`use` tag without its rank (`<tier>.<digit><group>.`).
+fn phase_of(name: &str) -> Result<Option<(Tier, &str)>, String> {
+    let Some(rest) = name.strip_prefix(".data.").or_else(|| name.strip_prefix(".bss.")).and_then(|r| r.strip_prefix(PHASE_MARK)) else {
+        return Ok(None);
+    };
+    let bad = || format!("{name}: not a phase section (crates/kernel/src/phase.rs: `.data.{PHASE_MARK}<start.<rank><group>|use.<rank><call>|so.<call>>.<path>`)");
+    let (tier, key) = rest.split_once('.').ok_or_else(bad)?;
+    let tier = match tier {
+        "start" => Tier::Start,
+        "use" => Tier::FirstUse,
+        "so" => Tier::SoOnly,
+        _ => return Err(bad()),
+    };
+    let (head, path) = key.split_once('.').ok_or_else(bad)?;
+    let ranked = |h: &str| h.len() > 1 && h.as_bytes()[0].is_ascii_digit() && h[1..].bytes().all(|b| b.is_ascii_lowercase());
+    if path.is_empty() || (tier != Tier::SoOnly && !ranked(head)) || (tier == Tier::SoOnly && head.is_empty()) {
+        return Err(bad());
     }
-    Ok(out)
+    Ok(Some((tier, key)))
 }
 
-/// `name` without an LLVM split number (`.0`) or ThinLTO suffix (`.llvm.<n>`).
-fn split_stem(name: &str) -> &str {
-    let name = name.rsplit_once(".llvm.").filter(|(_, n)| n.bytes().all(|b| b.is_ascii_digit())).map_or(name, |(s, _)| s);
-    match name.rsplit_once('.') {
-        Some((s, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => s,
-        _ => name,
-    }
-}
+/// One declared section: (name, tier, order key, aligned to a page or more).
+type Declared = (String, Tier, String, bool);
 
-/// The declared start-up state sections per archive member ([`STATE_LIST_FILE`]), from the members'
-/// section headers (whole names). Every entry not marked `fast-only` must name at least one section: a
-/// renamed or removed static is an error, not a silent return to a page of its own.
-/// Each section comes with the position of its entry in the list.
-fn state_sections(members: &[(String, Vec<Shdr>)], list: &[Entry]) -> Result<BTreeMap<String, Vec<(String, usize)>>, String> {
-    let mut out: BTreeMap<String, Vec<(String, usize)>> = BTreeMap::new();
-    let (mut seen, mut big) = (vec![0usize; list.len()], Vec::new());
+/// The phase sections of `tiers` per archive member, from the members' section headers (whole names).
+fn state_sections(members: &[(String, Vec<Shdr>)], tiers: &[Tier]) -> Result<BTreeMap<String, Vec<Declared>>, String> {
+    let (mut out, mut big): (BTreeMap<String, Vec<Declared>>, Vec<String>) = (BTreeMap::new(), Vec::new());
     for (member, s) in members.iter().flat_map(|(m, h)| h.iter().map(move |s| (m, s))) {
-        let name = s.name.as_str();
-        // `.data.rel.<symbol>`: a written static whose initial value the link gives (heap::RESERVE_LAST, D-X.225).
-        let raw = name.strip_prefix(".data.rel.").or_else(|| name.strip_prefix(".data.")).or_else(|| name.strip_prefix(".bss."));
-        // LLVM may split a static and number the part (`.data.<symbol>.0`); under ThinLTO a split part is
-        // `<symbol>.0.llvm.<n>`: both suffixes go (timer::EPOLL).
-        let k = raw.map(|sym| match sym.rsplit_once('.') {
-            Some((s, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && !s.ends_with(".llvm") => crate::hottext::key(s),
-            _ => crate::hottext::key(sym),
-        });
-        let hit = list.iter().position(|(d, _, _, _, _)| match d {
-            Declared::Section(n) => n == name,
-            Declared::Symbol(n) => raw == Some(n.as_str()),
-            Declared::Path(p) => k.as_deref().is_some_and(|k| split_stem(k).ends_with(p.as_str())),
-        });
-        let Some(i) = hit else { continue };
-        seen[i] += 1;
-        if s.size > STATE_DECLARED_MAX {
-            big.push(format!("{name} ({} bytes)", s.size));
+        let Some((tier, key)) = phase_of(&s.name).map_err(|e| format!("start-up state: {member}: {e}"))? else { continue };
+        if !tiers.contains(&tier) {
+            continue;
         }
-        out.entry(member.clone()).or_default().push((name.to_string(), i));
-    }
-    let missing: Vec<&str> = list.iter().zip(&seen).filter(|((_, _, optional, _, _), n)| !optional && **n == 0).map(|((_, l, _, _, _), _)| l.as_str()).collect();
-    if !missing.is_empty() {
-        return Err(format!("start-up state: no .data/.bss section for {} (renamed or removed? update {STATE_LIST_FILE})", missing.join(", ")));
+        if s.size > STATE_DECLARED_MAX {
+            big.push(format!("{} ({} bytes)", s.name, s.size));
+        }
+        out.entry(member.clone()).or_default().push((s.name.clone(), tier, key.to_string(), s.align >= FIRST_CALL_ALIGN));
     }
     if !big.is_empty() {
-        return Err(format!("start-up state: declared sections over {STATE_DECLARED_MAX} bytes: {} (declare only small state in {STATE_LIST_FILE})", big.join(", ")));
+        return Err(format!("start-up state: declared sections over {STATE_DECLARED_MAX} bytes: {} (place only small state by phase)", big.join(", ")));
     }
     Ok(out)
 }
@@ -475,26 +368,15 @@ pub(crate) fn relocated_data(headers: &[Shdr], exported: &BTreeSet<String>) -> V
     headers.iter().filter(|s| s.kind == SHT_PROGBITS && s.name.starts_with(".data.") && !s.name.starts_with(".data.rel.ro") && (has_rel(&s.name) || exported.contains(&s.name[".data.".len()..]))).map(|s| s.name.clone()).collect()
 }
 
-/// The entries of [`STATE_LIST_FILE`] under `root`, split: (every library's, i.e. [`move_startup_state`]'s;
-/// libc.so.6 only, [`SO_ONLY`]: [`move_relocated_data`]'s).
-fn state_list(root: &Path) -> Result<(Vec<Entry>, Vec<Entry>), String> {
-    Ok(split_so_only(declared(&fs::read_to_string(root.join(STATE_LIST_FILE)).map_err(|e| format!("{STATE_LIST_FILE}: {e}"))?)?))
-}
-
-/// See [`state_list`].
-fn split_so_only(list: Vec<Entry>) -> (Vec<Entry>, Vec<Entry>) {
-    list.into_iter().partition(|e| !e.4)
-}
-
-/// The renames of [`move_relocated_data`]: per member, its relocated `.data.<symbol>` sections and the
-/// sections the `so_only` entries name (each entry must name one), all to [`STATE_SECTION`].
-fn relocated_data_plan(members: Vec<(String, Vec<Shdr>)>, exported: &BTreeSet<String>, so_only: &[Entry]) -> Result<BTreeMap<String, Vec<(String, String)>>, String> {
-    let declared = state_sections(&members, so_only).map_err(|e| format!("{SO_ONLY} {e}"))?;
+/// The renames of [`move_relocated_data`]: per member, its relocated `.data.<symbol>` sections and its
+/// [`Tier::SoOnly`] phase sections, all to [`STATE_SECTION`].
+fn relocated_data_plan(members: Vec<(String, Vec<Shdr>)>, exported: &BTreeSet<String>) -> Result<BTreeMap<String, Vec<(String, String)>>, String> {
+    let declared = state_sections(&members, &[Tier::SoOnly])?;
     Ok(members
         .into_iter()
         .map(|(m, h)| {
             let mut names = relocated_data(&h, exported);
-            names.extend(declared.get(&m).into_iter().flatten().map(|(s, _)| s.clone()).filter(|s| s != STATE_SECTION));
+            names.extend(declared.get(&m).into_iter().flatten().map(|(s, ..)| s.clone()));
             names.sort();
             names.dedup();
             (m, names.into_iter().map(|s| (s, STATE_SECTION.to_string())).collect::<Vec<_>>())
@@ -506,10 +388,10 @@ fn relocated_data_plan(members: Vec<(String, Vec<Shdr>)>, exported: &BTreeSet<St
 /// LIBC-DATA-STARTUP-PAGES (D-X.224): rename every relocated `.data.<symbol>` section ([`relocated_data`]) of
 /// `archive` to [`STATE_SECTION`], in place (`work` is scratch). Only for libc.so.6's own input copy: there
 /// they join the written start-up cluster instead of each writing a `.data` page of its own at every
-/// start. GETOPT-STATE-SO-PAGE (D-X.226): so do the sections of the [`SO_ONLY`] entries of [`STATE_LIST_FILE`]
-/// under `root`. Returns the number renamed (each checked afterwards).
-pub fn move_relocated_data(ar: &str, archive: &Path, work: &Path, exported: &BTreeSet<String>, root: &Path) -> Result<usize, String> {
-    let renames = relocated_data_plan(archive_headers(archive)?, exported, &state_list(root)?.1)?;
+/// start. GETOPT-STATE-SO-PAGE (D-X.226): so do the [`Tier::SoOnly`] phase sections. Returns the number
+/// renamed (each checked afterwards).
+pub fn move_relocated_data(ar: &str, archive: &Path, work: &Path, exported: &BTreeSet<String>) -> Result<usize, String> {
+    let renames = relocated_data_plan(archive_headers(archive)?, exported)?;
     rename(ar, archive, work, "relocated data", &renames, None)
 }
 
@@ -530,13 +412,12 @@ pub fn move_relocated_data_object(obj: &Path, exported: &BTreeSet<String>) -> Re
     crate::hottext::check_renames(&[(m, read(obj)?)], &renames).map_err(|e| format!("relocated data: {e}"))
 }
 
-/// Rename the declared start-up state sections of `archive` ([`STATE_LIST_FILE`] under `root`) to
-/// [`STATE_SECTION`] in place; `work` is scratch. Returns the number renamed.
-pub fn move_startup_state(ar: &str, archive: &Path, root: &Path, work: &Path) -> Result<usize, String> {
-    // The libc.so.6-only entries are [`move_relocated_data`]'s.
-    let list = state_list(root)?.0;
+/// Rename the phase sections of `archive` ([`Tier::Start`], [`Tier::FirstUse`]) to [`STATE_SECTION`] or
+/// [`FIRST_CALL_SECTION`] in place, in phase order; `work` is scratch. Returns the plan's report: one line
+/// per moved section, `<member>\t<section>\t<new name>`, in link order.
+pub fn move_startup_state(ar: &str, archive: &Path, work: &Path) -> Result<String, String> {
     let members = archive_headers(archive)?;
-    let plan = state_plan(&members, &list)?;
+    let plan = state_plan(&members)?;
     if let Some((m, first)) = &plan.lead {
         // The cluster's first section starts a page, before the renames make the names ambiguous.
         let _ = fs::remove_dir_all(work);
@@ -546,12 +427,25 @@ pub fn move_startup_state(ar: &str, archive: &Path, root: &Path, work: &Path) ->
         run(Command::new(ar).current_dir(work).arg("r").arg(archive).arg(m))?;
         let _ = fs::remove_dir_all(work);
     }
-    let n = rename(ar, archive, work, "start-up state", &plan.renames, Some(&plan.order))?;
+    rename(ar, archive, work, "start-up state", &plan.renames, Some(&plan.order))?;
     if let Some((m, _)) = &plan.lead {
         let after = archive_headers(archive)?;
         cluster_starts_page(after.iter().filter(|(n, _)| n == m).flat_map(|(_, h)| h)).map_err(|e| format!("start-up state: {m}: {e}"))?;
     }
-    Ok(n)
+    Ok(state_report(&plan))
+}
+
+/// The report of [`move_startup_state`]: per member, in link order, each section and its new name.
+fn state_report(plan: &StatePlan) -> String {
+    let mut out = String::new();
+    for (m, order) in &plan.order {
+        for s in order {
+            if let Some((_, to)) = plan.renames.get(m).into_iter().flatten().find(|(f, _)| f == s) {
+                out.push_str(&format!("{m}\t{s}\t{to}\n"));
+            }
+        }
+    }
+    out
 }
 
 /// Whether the first [`FIRST_CALL_SECTION`] section of a member's headers (index order: the order
@@ -566,17 +460,16 @@ fn cluster_starts_page<'a>(headers: impl IntoIterator<Item = &'a Shdr>) -> Resul
     }
 }
 
-/// LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): the zero-filled first-call state (entries after
-/// [`FIRST_CALL_LINE`]: what the first setlocale, setenv, localtime_r, mktime and catalog lookups touch,
-/// never a process that makes none of those calls) goes here, after `.bss` in GNU ld's default script, not
-/// into [`STATE_SECTION`]: there it lay between the every-process tier and the C members' start-up words
-/// (`__libc_stack_end`, `environ`, linked after the Rust object), and the `true` probe touched one page
-/// more (intl::RESOLVED alone is 4 KiB). In `.lbss` it stays in the one writable segment a static PIE
-/// needs (`.ldata` would start a second). Initialised first-call objects cannot be zero-filled and stay in
-/// [`STATE_SECTION`], after the every-process tier (list order).
+/// LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): the zero-filled first-call state ([`Tier::FirstUse`]:
+/// what the first setlocale, setenv, localtime_r, mktime and catalog lookups touch, never a process that
+/// makes none of those calls) goes here, after `.bss` in GNU ld's default script, not into
+/// [`STATE_SECTION`], where it would lie between the every-process tier and the C members' start-up words.
+/// In `.lbss` it stays in the one writable segment a static PIE needs (`.ldata` would start a second).
+/// Initialised first-call objects cannot be zero-filled and stay in [`STATE_SECTION`], after the
+/// every-process tier.
 pub const FIRST_CALL_SECTION: &str = ".lbss";
-/// The first-call cluster starts a page, so its page split depends only on the list and the objects'
-/// sizes (anonymous zero-filled pages have no fault-around window to fit).
+/// The first-call cluster starts a page, so its page split depends only on the declared objects and
+/// their sizes (anonymous zero-filled pages have no fault-around window to fit).
 pub const FIRST_CALL_ALIGN: u64 = 4096;
 
 /// What [`move_startup_state`] does to the archive.
@@ -595,21 +488,21 @@ struct StatePlan {
 /// with the most first-call zero-filled bytes (the library's Rust object). Another member's first-call
 /// state stays in [`STATE_SECTION`]: a second piece in `.lbss` would land among the cold tables, on a page
 /// of its own wherever they put it.
-fn state_plan(members: &[(String, Vec<Shdr>)], list: &[Entry]) -> Result<StatePlan, String> {
-    let state = state_sections(members, list)?;
-    let order = state_order(&state);
-    // member -> its zero-filled first-call sections (list entries after FIRST_CALL_LINE) and their bytes.
+fn state_plan(members: &[(String, Vec<Shdr>)]) -> Result<StatePlan, String> {
+    let state = state_sections(members, &[Tier::Start, Tier::FirstUse])?;
+    // member -> its zero-filled first-call sections and their bytes.
     let mut zero: BTreeMap<String, (Vec<String>, u64)> = BTreeMap::new();
     for (m, secs) in &state {
-        for (s, i) in secs {
+        for (s, tier, ..) in secs {
             let nobits = members.iter().filter(|(n, _)| n == m).flat_map(|(_, h)| h).find(|h| &h.name == s && h.kind == SHT_NOBITS);
-            if let Some(h) = nobits.filter(|_| list[*i].3) {
+            if let Some(h) = nobits.filter(|_| *tier == Tier::FirstUse) {
                 let e = zero.entry(m.clone()).or_default();
                 e.0.push(s.clone());
                 e.1 += h.size;
             }
         }
     }
+    let order = state_order(&state);
     let lead = zero.iter().max_by_key(|(m, (_, b))| (*b, std::cmp::Reverse((*m).clone()))).map(|(m, _)| m.clone());
     let cold = cold_sections(members, MIN);
     let mut plan = StatePlan::default();
@@ -632,21 +525,34 @@ fn state_plan(members: &[(String, Vec<Shdr>)], list: &[Entry]) -> Result<StatePl
     Ok(plan)
 }
 
-/// LAYOUT-STARTUP-STATE-LOCALE (ruling #4923): the order of each member's start-up state in
-/// [`STATE_SECTION`]: list order, then section name (the split parts of one static). The whole
-/// library is one LTO object, whose compiler emitted the same objects in an order that changed with
-/// any code change anywhere; the `.data1` pages then held other objects and the start-up probes'
-/// counts moved with unrelated changes (tool 54 -> 55 at 9 of the pads measured). In list order the
-/// cluster's layout depends only on the list and the objects' sizes.
-fn state_order(state: &BTreeMap<String, Vec<(String, usize)>>) -> BTreeMap<String, Vec<String>> {
+/// LAYOUT-STARTUP-STATE-LOCALE (ruling #4923): the order of each member's start-up state: by tier, then
+/// the phase tag (its group or call rank, D-X.243), a page-aligned section last in its tag (it starts a page
+/// of its own; before the tag's small objects it would push them onto the next page), then the path its name
+/// carries and the section name (one name may hold an object's split parts),
+/// never the order the compiler emitted (that changed with any code change anywhere, and the `.data1`
+/// pages then held other objects). So the cluster's layout depends only on the declarations and the
+/// objects' sizes.
+fn state_order(state: &BTreeMap<String, Vec<Declared>>) -> BTreeMap<String, Vec<String>> {
     state
         .iter()
         .map(|(m, secs)| {
-            let mut v: Vec<&(String, usize)> = secs.iter().collect();
-            v.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
-            (m.clone(), v.into_iter().map(|(s, _)| s.clone()).collect())
+            let mut v: Vec<&Declared> = secs.iter().collect();
+            fn tag(d: &Declared) -> &str {
+                d.2.split_once('.').map_or("", |(t, _)| t)
+            }
+            v.sort_by(|a, b| (a.1, tag(a), a.3, &a.2, &a.0).cmp(&(b.1, tag(b), b.3, &b.2, &b.0)));
+            (m.clone(), v.into_iter().map(|(s, ..)| s.clone()).collect())
         })
         .collect()
+}
+
+/// `name` without an LLVM split number (`.0`) or ThinLTO suffix (`.llvm.<n>`).
+fn split_stem(name: &str) -> &str {
+    let name = name.rsplit_once(".llvm.").filter(|(_, n)| n.bytes().all(|b| b.is_ascii_digit())).map_or(name, |(s, _)| s);
+    match name.rsplit_once('.') {
+        Some((s, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => s,
+        _ => name,
+    }
 }
 
 #[cfg(test)]
@@ -654,67 +560,57 @@ mod tests {
     use super::*;
 
     #[test]
-    fn declared_startup_state_is_found_whatever_its_symbol_suffixes() {
-        // LAYOUT-DATA-CLUSTERS-6 (D-X.64; no spec clause, layout of the products): a declared Rust static is
-        // picked whatever its crate hash, split number or ThinLTO suffix, a `symbol` and a `section` entry by
-        // name; an undeclared static (also one whose path only ends like a declared one) stays; a missing
-        // entry is an error unless it is `fast-only`; a declared section over STATE_DECLARED_MAX is refused.
-        let list = declared("# c\nniji_boundary::heap::HEAP # w\nniji_boundary::timer::EPOLL # why\nsymbol __rseq_size # w\nsection .bss.environ # w\nniji_boundary::dispatch::FMA  fast-only # w\n").unwrap();
-        assert_eq!(list.len(), 5);
-        assert_eq!(list[0].0, Declared::Path("C13niji_boundary4heap4HEAP".into()));
+    fn phase_sections_are_collected_by_name_in_phase_order() {
+        // D-X.243 (no spec clause: layout of the products): a section is start-up state by its phase name
+        // (crates/kernel/src/phase.rs), whatever member and kind; any other section, also one whose symbol only
+        // looks like start-up state, stays; a phase name with an unknown tier or an unranked `start` or `use` tag is
+        // refused, as is a declared section over STATE_DECLARED_MAX.
+        assert_eq!(phase_of(".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP").unwrap(), Some((Tier::Start, "3heap.niji_boundary::heap::HEAP")));
+        assert_eq!(phase_of(".data.niji.phase.use.4localtime.__tzname").unwrap(), Some((Tier::FirstUse, "4localtime.__tzname")));
+        assert_eq!(phase_of(".data.niji.phase.so.getopt.niji_boundary::options::NEXT").unwrap(), Some((Tier::SoOnly, "getopt.niji_boundary::options::NEXT")));
+        assert_eq!(phase_of(".data._RNvNtCsQ9_13niji_boundary4heap4HEAP").unwrap(), None);
+        assert_eq!(phase_of(".lbss.niji.phase.start.x").unwrap(), None);
+        for bad in [".bss.niji.phase.later.x", ".bss.niji.phase.use.localtime.x", ".bss.niji.phase.use.4Localtime.x", ".bss.niji.phase.use.4localtime", ".bss.niji.phase.start.", ".bss.niji.phase.start.niji_boundary::heap::HEAP", ".data.niji.phase.so.x"] {
+            assert!(phase_of(bad).unwrap_err().contains("not a phase section"), "{bad}");
+        }
         let mut members = vec![
-            ("a.o".to_string(), vec![sec(".data._RNvNtCsQ9_13niji_boundary5timer5EPOLL.1", 1, 8), sec(".bss._RNvNtCsAbC12_13niji_boundary4heap4HEAP", SHT_NOBITS, 5376), sec(".data._RNvNtCsQ9_13niji_boundary5timer5EPOLL.0.llvm.42", 1, 8)]),
-            ("b.o".to_string(), vec![sec(".bss.__rseq_size", SHT_NOBITS, 4), sec(".bss.environ", SHT_NOBITS, 8), sec(".data._RNvNtCsQ9_13niji_boundary4heap5OTHER", 1, 8), sec(".bss._RNvNtCsQ9_13niji_boundary5xheap4HEAP", SHT_NOBITS, 8)]),
+            ("a.o".to_string(), vec![sec(".data.niji.phase.start.5fork.niji_boundary::timer::EPOLL", 1, 8), sec(".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", SHT_NOBITS, 5376), sec(".data.niji.phase.start.5fork.niji_boundary::timer::EPOLL", 1, 4), sec(".data.niji.phase.start.1cpu.niji_boundary::cpu::STATE", 1, 8), sec(".data.niji.phase.start.2aux.niji_boundary::process::ARGC", 1, 8)]),
+            ("b.o".to_string(), vec![sec(".bss.niji.phase.start.2aux.environ", SHT_NOBITS, 8), sec(".bss.niji.phase.start.2aux.__libc_stack_end", SHT_NOBITS, 8), sec(".data._RNvNtCsQ9_13niji_boundary4heap5OTHER", 1, 8), sec(".data.niji.phase.so.getopt.x", 1, 8)]),
         ];
-        let got = state_sections(&members, &list).unwrap();
-        assert_eq!((got["a.o"].len(), got["b.o"].len()), (3, 2));
-        assert!(!got["b.o"].iter().any(|(n, _)| n.contains("OTHER") || n.contains("xheap")));
-        // LAYOUT-STARTUP-STATE-LOCALE (#4923): list order, then name, whatever the headers' order.
+        let got = state_sections(&members, &[Tier::Start, Tier::FirstUse]).unwrap();
+        assert_eq!((got["a.o"].len(), got["b.o"].len()), (5, 2));
+        assert!(!got["b.o"].iter().any(|(n, ..)| n.contains("OTHER") || n.contains("getopt")));
+        // LAYOUT-STARTUP-STATE-LOCALE (#4923): tier, then the name's tag and path, whatever the headers' order.
         let order = state_order(&got);
-        assert_eq!(order["a.o"], [".bss._RNvNtCsAbC12_13niji_boundary4heap4HEAP", ".data._RNvNtCsQ9_13niji_boundary5timer5EPOLL.0.llvm.42", ".data._RNvNtCsQ9_13niji_boundary5timer5EPOLL.1"]);
-        assert_eq!(order["b.o"], [".bss.__rseq_size", ".bss.environ"]);
-        // LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): entries after the cluster line are first-call state.
+        // By group rank, then path, not by section name: `.data.` cpu before `.bss.` heap; the `2aux` group
+        // (process::ARGC) before `3heap` though its path sorts after.
+        assert_eq!(order["a.o"], [".data.niji.phase.start.1cpu.niji_boundary::cpu::STATE", ".data.niji.phase.start.2aux.niji_boundary::process::ARGC", ".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", ".data.niji.phase.start.5fork.niji_boundary::timer::EPOLL", ".data.niji.phase.start.5fork.niji_boundary::timer::EPOLL"]);
+        assert_eq!(order["b.o"], [".bss.niji.phase.start.2aux.__libc_stack_end", ".bss.niji.phase.start.2aux.environ"]);
+        // LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): first-use state follows every start-up object, by rank;
+        // D-X.243: a page-aligned section (RESOLVED) after its tag's small objects, whatever its path.
         // The zero-filled ones of the member with the most such bytes go to the page-aligned `.lbss` cluster,
-        // in list order, ahead of that member's cold tables; an initialised one, and another member's, stay
-        // in `.data1` after the every-process tier.
-        let fc_list = declared("niji_boundary::heap::HEAP # w\ncluster first-call\nniji_legacy::intl::RESOLVED\nsymbol stdout\nsymbol __daylight\nniji_legacy::intl::LOCK\n").unwrap();
-        assert_eq!(fc_list.iter().map(|e| e.3).collect::<Vec<_>>(), [false, true, true, true, true]);
-        assert!(declared("cluster first-call\ncluster first-call\n").unwrap_err().contains("a second"));
+        // ahead of that member's cold tables; an initialised one, and another member's, stay in `.data1` after
+        // the every-process tier.
         let fc_members = vec![
-            ("r.o".to_string(), vec![sec(".bss.big", SHT_NOBITS, 2048), sec(".bss._RNvNtCs1_11niji_legacy4intl4LOCK", SHT_NOBITS, 4), sec(".data.stdout", 1, 8), sec(".bss._RNvNtCs1_11niji_legacy4intl8RESOLVED", SHT_NOBITS, 4096), sec(".bss._RNvNtCs1_13niji_boundary4heap4HEAP", SHT_NOBITS, 5376)]),
-            ("c.o".to_string(), vec![sec(".bss.__daylight", SHT_NOBITS, 4)]),
+            ("r.o".to_string(), vec![sec(".bss.big", SHT_NOBITS, 2048), sec(".bss.niji.phase.use.6gettext.niji_legacy::intl::LOCK", SHT_NOBITS, 4), sec(".data.niji.phase.use.3printf.stdout", 1, 8), Shdr { align: 4096, ..sec(".bss.niji.phase.use.6gettext.niji_legacy::intl::RESOLVED", SHT_NOBITS, 4096) }, sec(".bss.niji.phase.use.6gettext.niji_legacy::intl::STRINGS", SHT_NOBITS, 8), sec(".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS", SHT_NOBITS, 8), sec(".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", SHT_NOBITS, 5376)]),
+            ("c.o".to_string(), vec![sec(".bss.niji.phase.use.4localtime.__daylight", SHT_NOBITS, 4)]),
         ];
-        let plan = state_plan(&fc_members, &fc_list).unwrap();
+        let plan = state_plan(&fc_members).unwrap();
         let to = |m: &str, s: &str, want: &str| plan.renames[m].iter().any(|(f, t)| f.ends_with(s) && t == want);
-        assert!(to("r.o", "4HEAP", ".data1") && to("r.o", "RESOLVED", ".lbss") && to("r.o", "4LOCK", ".lbss") && to("r.o", "stdout", ".data1") && to("c.o", "__daylight", ".data1"), "{:?}", plan.renames);
-        assert_eq!(plan.order["r.o"], [".bss._RNvNtCs1_13niji_boundary4heap4HEAP", ".data.stdout", ".bss._RNvNtCs1_11niji_legacy4intl8RESOLVED", ".bss._RNvNtCs1_11niji_legacy4intl4LOCK", ".bss.big"]);
-        assert_eq!(plan.lead, Some(("r.o".to_string(), ".bss._RNvNtCs1_11niji_legacy4intl8RESOLVED".to_string())));
+        assert!(to("r.o", "::HEAP", ".data1") && to("r.o", "RESOLVED", ".lbss") && to("r.o", "::LOCK", ".lbss") && to("r.o", "stdout", ".data1") && to("c.o", "__daylight", ".data1"), "{:?}", plan.renames);
+        assert_eq!(plan.order["r.o"], [".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", ".data.niji.phase.use.3printf.stdout", ".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS", ".bss.niji.phase.use.6gettext.niji_legacy::intl::LOCK", ".bss.niji.phase.use.6gettext.niji_legacy::intl::STRINGS", ".bss.niji.phase.use.6gettext.niji_legacy::intl::RESOLVED", ".bss.big"]);
+        assert_eq!(plan.lead, Some(("r.o".to_string(), ".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS".to_string())));
+        assert_eq!(state_report(&plan).lines().next(), Some("c.o\t.bss.niji.phase.use.4localtime.__daylight\t.data1"));
         // LAYOUT-STARTUP-STATE-LOCALE-4: the build checks that the cluster's first section starts a page; a
         // later one may be page aligned by its own type (intl::RESOLVED) and is no error.
         let aligned = |name: &str, align: u64| Shdr { align, ..sec(name, SHT_NOBITS, 8) };
         assert!(cluster_starts_page(&[aligned(".data1", 8), aligned(".lbss", 4096), aligned(".lbss", 8), aligned(".lbss", 4096)]).is_ok());
         assert!(cluster_starts_page(&[aligned(".lbss", 8), aligned(".lbss", 4096)]).unwrap_err().contains("first .lbss section aligned to 8"));
         assert!(cluster_starts_page(&[aligned(".lbss.cold", 4096)]).unwrap_err().contains("no .lbss"));
-        assert!(state_sections(&members[1..], &list).unwrap_err().contains("for niji_boundary::heap::HEAP, niji_boundary::timer::EPOLL ("));
         members[0].1[0].size = STATE_DECLARED_MAX + 1;
-        assert!(state_sections(&members, &list).unwrap_err().contains("over 8192 bytes"));
-        assert!(declared("niji_boundary::_x::Y # w\n").is_err() && declared("foo bar # w\n").is_err());
-        // D-X.231: a start-tier entry without a reason is refused; a first-call entry needs none.
-        assert!(declared("niji_boundary::heap::HEAP\n").unwrap_err().contains("names no reason"));
-        assert!(declared("niji_boundary::heap::HEAP #  \n").unwrap_err().contains("names no reason"));
-        assert!(declared("cluster first-call\nniji_legacy::intl::LOCK\n").is_ok());
-        // D-X.235: the fork cluster is placed as the start tier, needs a reason, comes once and before first-call.
-        let fk = declared("niji_boundary::heap::HEAP # w\ncluster fork\nniji_boundary::fork::USED # f\ncluster first-call\nniji_legacy::intl::LOCK\n").unwrap();
-        assert_eq!(fk.iter().map(|e| (e.1.as_str(), e.3)).collect::<Vec<_>>(), [("niji_boundary::heap::HEAP", false), ("niji_boundary::fork::USED", false), ("niji_legacy::intl::LOCK", true)]);
-        assert!(declared("cluster fork\nniji_boundary::fork::USED\n").unwrap_err().contains("why every fork touches it"));
-        assert!(declared("cluster fork\ncluster fork\n").unwrap_err().contains("again or after"));
-        assert!(declared("cluster first-call\ncluster fork\n").unwrap_err().contains("again or after"));
-        // `cluster start` closes it: the start tier resumes (reason required), and the cluster cannot open again.
-        let mid = declared("cluster fork\nniji_boundary::fork::USED # f\ncluster start\nniji_boundary::stdio::FREE # s\n").unwrap();
-        assert_eq!(mid.iter().map(|e| e.3).collect::<Vec<_>>(), [false, false]);
-        assert!(declared("cluster fork\ncluster start\nniji_boundary::stdio::FREE\n").unwrap_err().contains("why the start path writes it"));
-        assert!(declared("cluster start\n").unwrap_err().contains("without an open"));
-        assert!(declared("cluster fork\ncluster start\ncluster fork\n").unwrap_err().contains("again or after"));
+        assert!(state_sections(&members, &[Tier::Start]).unwrap_err().contains("over 8192 bytes"));
+        members[1].1.push(sec(".bss.niji.phase.soon.x", SHT_NOBITS, 8));
+        assert!(state_plan(&members[1..]).unwrap_err().contains("b.o: .bss.niji.phase.soon.x: not a phase section"));
     }
 
     #[test]
@@ -759,28 +655,22 @@ mod tests {
         assert_eq!(ours, names, "linked order");
     }
 
-    /// GETOPT-STATE-SO-PAGE (D-X.226; no spec clause: layout of the products): a `so-only` entry is parsed as
-    /// such (with `fast-only` too), [`move_relocated_data`]'s plan renames its sections with the relocated ones (once
-    /// when both pick it), and a `so-only` entry that names no section is an error.
+    /// GETOPT-STATE-SO-PAGE (D-X.226, D-X.243; no spec clause: layout of the products): a `so.` phase section
+    /// joins [`move_relocated_data`]'s plan with the relocated ones (once when both pick it), and the libc.a
+    /// pass leaves it where the compiler put it.
     #[test]
-    fn so_only_entries_join_the_library_pass_only() {
-        let list = declared("niji_boundary::heap::HEAP # w\nniji_boundary::options::NEXT  so-only # w\nsymbol stdin so-only # w\nniji_boundary::x::GONE  fast-only so-only # w\n").unwrap();
-        assert_eq!(list.iter().map(|e| (e.2, e.4)).collect::<Vec<_>>(), [(false, false), (false, true), (false, true), (true, true)]);
-        assert_eq!(list[1].1, "niji_boundary::options::NEXT");
-        let (plain, so) = split_so_only(list);
+    fn so_only_phase_sections_join_the_library_pass_only() {
         let members = || vec![
-            ("a.o".to_string(), vec![sec(".data._RNvNtCsQ9_13niji_boundary7options4NEXT", SHT_PROGBITS, 8), sec(".data._RNvNtCsQ9_13niji_boundary7options5FIRST", SHT_PROGBITS, 8), sec(".bss._RNvNtCsAbC12_13niji_boundary4heap4HEAP", SHT_NOBITS, 5376)]),
-            ("b.o".to_string(), vec![sec(".data.stdin", SHT_PROGBITS, 8), sec(".rela.data.stdin", SHT_RELA, 24), sec(".data.plain", SHT_PROGBITS, 8)]),
+            ("a.o".to_string(), vec![sec(".data.niji.phase.so.getopt.niji_boundary::options::NEXT", SHT_PROGBITS, 8), sec(".bss.niji.phase.so.getopt.niji_boundary::options::FIRST", SHT_NOBITS, 8), sec(".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", SHT_NOBITS, 5376)]),
+            ("b.o".to_string(), vec![sec(".data.niji.phase.so.getopt.stdin", SHT_PROGBITS, 8), sec(".rela.data.niji.phase.so.getopt.stdin", SHT_RELA, 24), sec(".data.plain", SHT_PROGBITS, 8)]),
         ];
-        let plan = relocated_data_plan(members(), &BTreeSet::new(), &so).unwrap();
+        let plan = relocated_data_plan(members(), &BTreeSet::new()).unwrap();
         let to = |n: &str| (n.to_string(), STATE_SECTION.to_string());
-        assert_eq!(plan["a.o"], [to(".data._RNvNtCsQ9_13niji_boundary7options4NEXT")]);
-        assert_eq!(plan["b.o"], [to(".data.stdin")]);
+        assert_eq!(plan["a.o"], [to(".bss.niji.phase.so.getopt.niji_boundary::options::FIRST"), to(".data.niji.phase.so.getopt.niji_boundary::options::NEXT")]);
+        assert_eq!(plan["b.o"], [to(".data.niji.phase.so.getopt.stdin")]);
         assert_eq!(plan.len(), 2);
-        // The libc.a pass's list leaves them out: HEAP only.
-        assert_eq!(state_sections(&members(), &plain).unwrap().values().flatten().map(|(s, _)| s.as_str()).collect::<Vec<_>>(), [".bss._RNvNtCsAbC12_13niji_boundary4heap4HEAP"]);
-        let missing = declared("niji_boundary::options::GONE so-only # w\n").unwrap();
-        assert!(relocated_data_plan(members(), &BTreeSet::new(), &missing).unwrap_err().contains("niji_boundary::options::GONE"));
+        // The libc.a pass leaves them out: HEAP only.
+        assert_eq!(state_plan(&members()).unwrap().renames.values().flatten().map(|(s, _)| s.as_str()).collect::<Vec<_>>(), [".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP"]);
     }
 
     fn sec(name: &str, kind: u32, size: u64) -> Shdr {

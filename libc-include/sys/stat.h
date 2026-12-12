@@ -90,6 +90,7 @@ struct stat {
 # endif
 #endif
 #if __NIJI_LFS64
+# if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 struct timespec {
@@ -97,6 +98,8 @@ struct timespec {
   long tv_nsec;
 };
 # endif
+# endif
+# if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 struct timespec {
@@ -104,12 +107,15 @@ struct timespec {
   long tv_nsec;
 };
 # endif
+# endif
+# if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+# endif
 # endif
 # ifndef __NIJI_D_struct_stat64
 #  define __NIJI_D_struct_stat64 1
@@ -125,9 +131,24 @@ struct stat64 {
   long st_size;
   long st_blksize;
   long st_blocks;
+#if __NIJI_POSIX >= 200809
   struct timespec st_atim;
+#else
+  long st_atime;
+  long st_atimensec;
+#endif
+#if __NIJI_POSIX >= 200809
   struct timespec st_mtim;
+#else
+  long st_mtime;
+  long st_mtimensec;
+#endif
+#if __NIJI_POSIX >= 200809
   struct timespec st_ctim;
+#else
+  long st_ctime;
+  long st_ctimensec;
+#endif
   long __glibc_reserved[3];
 };
 # endif
@@ -484,6 +505,13 @@ struct stat64;
 extern int fstat64 (int, struct stat64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 struct stat64;
+# ifndef __NIJI_D_stat64
+#  define __NIJI_D_stat64 1
+extern int stat64 (const char *, struct stat64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+#endif
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
+struct stat64;
 # ifndef __NIJI_D_fstatat64
 #  define __NIJI_D_fstatat64 1
 extern int fstatat64 (int, const char *, struct stat64 *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
@@ -492,11 +520,6 @@ struct stat64;
 # ifndef __NIJI_D_lstat64
 #  define __NIJI_D_lstat64 1
 extern int lstat64 (const char *, struct stat64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-struct stat64;
-# ifndef __NIJI_D_stat64
-#  define __NIJI_D_stat64 1
-extern int stat64 (const char *, struct stat64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 #endif
 #if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
@@ -509,7 +532,7 @@ extern int fchmod (int, unsigned int) __NIJI_NOTHROW;
 struct stat;
 # ifndef __NIJI_D_lstat
 #  define __NIJI_D_lstat 1
-#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
 extern int lstat (const char *, struct stat *) __NIJI_NOTHROW __asm__ ("lstat64") __attribute__ ((__nonnull__ (1, 2)));
 #   else

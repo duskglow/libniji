@@ -229,10 +229,12 @@ impl<S: Sys> Drop for MutexGuard<'_, S> {
     }
 }
 
-/// The process-wide lock groups some lock of which the process has taken: a `fork` child of a
-/// threaded parent frees a group's locks only under its bit, so a group never taken costs that
-/// child no read of its pages (D-22.38). Set on a group's first take, never at start-up.
-pub static LOCK_GROUPS_USED: AtomicU32 = AtomicU32::new(0);
+niji_kernel::phase! { startup(fork), zeroed;
+    /// The process-wide lock groups some lock of which the process has taken: a `fork` child of a
+    /// threaded parent frees a group's locks only under its bit, so a group never taken costs that
+    /// child no read of its pages (D-22.38). Set on a group's first take, never at start-up.
+    pub static LOCK_GROUPS_USED: AtomicU32 = AtomicU32::new(0);
+}
 
 /// The bits of [`LOCK_GROUPS_USED`]: one per subsystem whose locks lie outside the start-up and
 /// fork clusters (`fork::free_gone_holders` reads each group under its bit).

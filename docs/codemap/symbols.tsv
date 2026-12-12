@@ -1058,16 +1058,16 @@ dirfd	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:750	ret::int
 dirname	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:925	ret::path_part
 div	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1097	pack::div
 dl_iterate_phdr	GLIBC_2.2.5	crates/boundary/src/posix/s27_dynlink.rs:113	i64::from_ne_bytes
-dladdr	GLIBC_2.2.5	crates/boundary/src/posix/s27_dynlink.rs:438	core::ptr::null_mut
-dladdr	GLIBC_2.34	crates/boundary/src/posix/s27_dynlink.rs:438	core::ptr::null_mut
-dladdr1	GLIBC_2.3.3	crates/boundary/src/posix/s27_dynlink.rs:446	
-dladdr1	GLIBC_2.34	crates/boundary/src/posix/s27_dynlink.rs:446	
-dlclose	GLIBC_2.2.5	crates/boundary/src/posix/s27_dynlink.rs:397	crate::dlerr::set
-dlclose	GLIBC_2.34	crates/boundary/src/posix/s27_dynlink.rs:397	crate::dlerr::set
-dlerror	GLIBC_2.2.5	crates/boundary/src/posix/s27_dynlink.rs:413	core::ptr::with_exposed_provenance_mut
-dlerror	GLIBC_2.34	crates/boundary/src/posix/s27_dynlink.rs:413	core::ptr::with_exposed_provenance_mut
-dlinfo	GLIBC_2.3.3	crates/boundary/src/posix/s27_dynlink.rs:454	crate::dlerr::set
-dlinfo	GLIBC_2.34	crates/boundary/src/posix/s27_dynlink.rs:454	crate::dlerr::set
+dladdr	GLIBC_2.2.5	crates/boundary/src/posix/s27_dynlink.rs:440	core::ptr::null_mut
+dladdr	GLIBC_2.34	crates/boundary/src/posix/s27_dynlink.rs:440	core::ptr::null_mut
+dladdr1	GLIBC_2.3.3	crates/boundary/src/posix/s27_dynlink.rs:448	
+dladdr1	GLIBC_2.34	crates/boundary/src/posix/s27_dynlink.rs:448	
+dlclose	GLIBC_2.2.5	crates/boundary/src/posix/s27_dynlink.rs:399	crate::dlerr::set
+dlclose	GLIBC_2.34	crates/boundary/src/posix/s27_dynlink.rs:399	crate::dlerr::set
+dlerror	GLIBC_2.2.5	crates/boundary/src/posix/s27_dynlink.rs:415	core::ptr::with_exposed_provenance_mut
+dlerror	GLIBC_2.34	crates/boundary/src/posix/s27_dynlink.rs:415	core::ptr::with_exposed_provenance_mut
+dlinfo	GLIBC_2.3.3	crates/boundary/src/posix/s27_dynlink.rs:456	crate::dlerr::set
+dlinfo	GLIBC_2.34	crates/boundary/src/posix/s27_dynlink.rs:456	crate::dlerr::set
 dlmopen	GLIBC_2.3.4	csys/src/machine/compat_aliases.S:844	dlmopen
 dlmopen	GLIBC_2.34	csys/src/machine/dl.S:31	niji_dl_mopen
 dlopen	GLIBC_2.2.5	csys/src/machine/compat_aliases.S:852	dlopen
@@ -2434,7 +2434,7 @@ niji_ddivl_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:1632	mret
 niji_dfmal_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:1638	mret::Soft::enter
 niji_dl_mopen		crates/boundary/src/posix/s27_dynlink.rs:313	i64::from_ne_bytes
 niji_dl_open		crates/boundary/src/posix/s27_dynlink.rs:288	crate::strz::strz
-niji_dl_sym		crates/boundary/src/posix/s27_dynlink.rs:345	i64::from_ne_bytes
+niji_dl_sym		crates/boundary/src/posix/s27_dynlink.rs:347	i64::from_ne_bytes
 niji_dmull_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:1644	mret::Soft::enter
 niji_dreml_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:1662	mret::ret
 niji_dsqrtl_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:1667	mret::Soft::enter

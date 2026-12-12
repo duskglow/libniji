@@ -74,7 +74,9 @@ impl Outcome {
     }
 }
 
-static OUTCOME: AtomicU8 = AtomicU8::new(Outcome::NotRun.code());
+niji_kernel::phase! { startup(cpu), zeroed;
+    static OUTCOME: AtomicU8 = AtomicU8::new(Outcome::NotRun.code());
+}
 
 /// What the start-up did (for the tests and the selftest).
 pub fn outcome() -> Outcome {

@@ -228,7 +228,7 @@ FORK_BOUND	=5	page faults of the fork child at every data pad, absolute (init_da
 # "forkmt" and "forkmt-parent": the fork above with a second thread alive, so fork takes the library's locks
 # before the clone and both sides release them after it (fork::lock_all, unlock_all). The child's and the
 # parent's minor faults over the second fork; the locks' words share the pages of the `.data1` cluster
-# (startup-state.list `cluster fork`, D-X.235). Measured on the Skylake-SP host, both profiles, every lbss and data pad
+# (the `startup(fork)` phase group, D-X.235). Measured on the Skylake-SP host, both profiles, every lbss and data pad
 # identical: child 7, parent 4, as with the words in the chain's base layout; at the end of the start tier instead,
 # 8 and 5.
 FORK_MT_BOUND	=7	page faults of a fork child with threads at every data pad, absolute (init_data_clusters_hold_at_every_text_phase)
@@ -293,9 +293,9 @@ LOCALTIME_MKTIME_RATIO	1125/1125	whole-process page faults up to the end of the 
 # GATE-HONEST-METRICS: a ratio to the reference (see [`TRUE_RATIO`]).
 LOCALTIME_RATIO	1125/1125	whole-process page faults up to the end of the first localtime_r (page_faults.c localtime) against the reference, thousandths (init_first_localtime_r_stays_within_its_page_fault_bound)
 
-# The largest object `crates/libc-so/startup-state.list` may declare (xtask/src/coldbss.rs
+# The largest object a phase declaration (`niji_kernel::phase!`) may place (xtask/src/coldbss.rs
 # `STATE_DECLARED_MAX`): a start-up access to a smaller one outside the cluster is a missing entry.
-STATE_DECLARED_MAX	8192	the largest object, in bytes, startup-state.list may declare (init_startup_data_accesses_are_in_the_data1_cluster)
+STATE_DECLARED_MAX	8192	the largest object, in bytes, a phase declaration may place (init_startup_data_accesses_are_in_the_data1_cluster)
 
 # The same as EMPTY_CALLS for the main calling three libraries (DYN-START-RING; +1 for D-3.27, see EMPTY_CALLS).
 # PTHREAD-STACK-RLIMIT-ONCE: +1 again for D-22.31 (coordinator ruling #9205), see EMPTY_CALLS. 51 -> 52.

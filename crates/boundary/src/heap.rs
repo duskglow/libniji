@@ -28,8 +28,10 @@ use crate::caller_alloc;
 use crate::raw;
 use crate::sys::CSys;
 
-/// The process heap.
-pub static HEAP: Heap = Heap::new();
+niji_kernel::phase! { startup(heap), zeroed;
+    /// The process heap.
+    pub static HEAP: Heap = Heap::new();
+}
 
 /// The heap's memory source.
 pub struct KernelPages;
@@ -274,20 +276,24 @@ fn map_plain(err: Errno, hint: usize, len: usize, prot: u32, extra: u32) -> Opti
     raw::map_plain(err, hint, len, i32::try_from(prot).unwrap_or(0), i32::try_from(extra).unwrap_or(0)).ok()
 }
 
-/// The process's address-space limit as the heap sees it (`RLIMIT_AS`, T14; D-3.27): 0 until read,
-/// `usize::MAX` for none, otherwise the limit in bytes. Read at start-up ([`read_at_start`]) and
-/// kept by libniji's own `setrlimit` and `prlimit` ([`note_address_limit`]), so that after
-/// start-up the heap asks the kernel nothing an allocator is not expected to ask: a program may
-/// put itself under a seccomp filter that kills `prlimit64` before its first allocation. A limit
-/// another process sets with `prlimit(1)` reaches the heap at the next start; until then the heap
-/// sizes its registries for the limit it knows, and a mapping the real limit refuses takes the
-/// paths it takes under any limit.
-static AS_LIMIT: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(heap), zeroed;
+    /// The process's address-space limit as the heap sees it (`RLIMIT_AS`, T14; D-3.27): 0 until read,
+    /// `usize::MAX` for none, otherwise the limit in bytes. Read at start-up ([`read_at_start`]) and
+    /// kept by libniji's own `setrlimit` and `prlimit` ([`note_address_limit`]), so that after
+    /// start-up the heap asks the kernel nothing an allocator is not expected to ask: a program may
+    /// put itself under a seccomp filter that kills `prlimit64` before its first allocation. A limit
+    /// another process sets with `prlimit(1)` reaches the heap at the next start; until then the heap
+    /// sizes its registries for the limit it knows, and a mapping the real limit refuses takes the
+    /// paths it takes under any limit.
+    static AS_LIMIT: AtomicUsize = AtomicUsize::new(0);
+}
 
-/// Whether the process may allocate on more than one NUMA node (D-3.20 as amended by D-3.27): 1
-/// for one, above 1 for several ([`raw::allowed_node_count`] stops at 2); 0 until read at
-/// start-up ([`read_at_start`]), for the reason [`AS_LIMIT`] gives (`get_mempolicy`).
-static NODES: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(heap), zeroed;
+    /// Whether the process may allocate on more than one NUMA node (D-3.20 as amended by D-3.27): 1
+    /// for one, above 1 for several ([`raw::allowed_node_count`] stops at 2); 0 until read at
+    /// start-up ([`read_at_start`]), for the reason [`AS_LIMIT`] gives (`get_mempolicy`).
+    static NODES: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// `RLIMIT_AS` (9) in [`AS_LIMIT`]'s form; a refusal is no limit, as `RLIM_INFINITY` is.
 fn ask_address_limit() -> usize {
@@ -326,9 +332,11 @@ pub(crate) fn note_address_limit(cur: u64) {
     }
 }
 
-/// Whether the kernel fills the rseq area's `node_id` (D-3.21): asked of the auxiliary vector
-/// once (0: not yet, 1: no, 2: yes).
-static RSEQ_NODE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+niji_kernel::phase! { startup(heap), zeroed;
+    /// Whether the kernel fills the rseq area's `node_id` (D-3.21): asked of the auxiliary vector
+    /// once (0: not yet, 1: no, 2: yes).
+    static RSEQ_NODE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+}
 
 /// The calling thread's node from the rseq area libniji registered for it (D-3.21), `None` when
 /// libniji does not own the thread's registration or the kernel does not fill `node_id` (its
@@ -607,9 +615,11 @@ const RESERVE_FIRST: *mut u8 = crate::caller_alloc::REALLOC_OWN_ADDR;
 #[cfg(not(feature = "runtime"))]
 const RESERVE_FIRST: *mut u8 = core::ptr::without_provenance_mut(RESERVE_OPEN + 1);
 
-/// The largest offset from the reserve's base that the release path sends to the reserve's
-/// branch, and the allocation fast path's gate (the states above).
-static RESERVE_LAST: RouteWord = RouteWord(AtomicPtr::new(RESERVE_FIRST));
+niji_kernel::phase! { startup(heap);
+    /// The largest offset from the reserve's base that the release path sends to the reserve's
+    /// branch, and the allocation fast path's gate (the states above).
+    static RESERVE_LAST: RouteWord = RouteWord(AtomicPtr::new(RESERVE_FIRST));
+}
 
 /// [`RESERVE_LAST`]'s type: a pointer only so that the link can give its initial value, used as
 /// the integer it holds. Read through [`RouteWord::as_ptr`] as a `usize` (a pointer's bytes read
@@ -856,10 +866,16 @@ const RESERVE: usize = 64 << 10;
 #[repr(C, align(4096))]
 struct Reserve([AtomicU64; RESERVE / 8]);
 static RESERVE_MEM: Reserve = Reserve([const { AtomicU64::new(0) }; RESERVE / 8]);
-pub(crate) static RESERVE_LOCK: niji_rt::sync::RawMutex = niji_rt::sync::RawMutex::new();
-/// The first free byte (an offset) and the number of live blocks.
-static RESERVE_TOP: AtomicUsize = AtomicUsize::new(0);
-static RESERVE_LIVE: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(heap), zeroed;
+    pub(crate) static RESERVE_LOCK: niji_rt::sync::RawMutex = niji_rt::sync::RawMutex::new();
+}
+niji_kernel::phase! { startup(heap), zeroed;
+    /// The first free byte (an offset) and the number of live blocks.
+    static RESERVE_TOP: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup(heap), zeroed;
+    static RESERVE_LIVE: AtomicUsize = AtomicUsize::new(0);
+}
 
 fn reserve_base() -> usize {
     core::ptr::from_ref(&RESERVE_MEM.0).expose_provenance()
@@ -903,21 +919,23 @@ fn reserve_free(addr: usize, size: usize) -> bool {
 
 // ------------------------------------------------------------------------------ the C family
 
-/// The C `malloc` family's debugging state (`niji_legacy::malloc_debug`; D-3.5 as decided
-/// in phase 13): `M_PERTURB`, `mcheck`, `mtrace`. In the products (feature `export`) libniji's
-/// heap serves the process from its start, so the state starts as `VIRGIN` and `mcheck` can
-/// succeed before the first allocation; in a test build the host's allocator served the
-/// process first, so it is always too late there. A test build (`selftest` without `runtime`:
-/// the host started the process, so [`perturb_from_start`] never ran) starts with `ENVIRON`
-/// as well: its first call through the C family reads [`TEST_PERTURB`] ([`begin`]).
-/// Every build starts with [`malloc_debug::FOREIGN`] (D-X.60): until the runtime takes the
-/// process, the heap words of the thread blocks are not known to be libniji's, so every C entry
-/// takes its general path, whose pages ([`KernelPages`]) ask whose block it is.
-pub(crate) static DEBUG: Debug = Debug::new(
-    malloc_debug::FOREIGN
-        | (if cfg!(feature = "export") { malloc_debug::VIRGIN } else { 0 })
-        | if cfg!(all(feature = "selftest", not(feature = "runtime"))) { malloc_debug::ENVIRON } else { 0 },
-);
+niji_kernel::phase! { startup(heap);
+    /// The C `malloc` family's debugging state (`niji_legacy::malloc_debug`; D-3.5 as decided
+    /// in phase 13): `M_PERTURB`, `mcheck`, `mtrace`. In the products (feature `export`) libniji's
+    /// heap serves the process from its start, so the state starts as `VIRGIN` and `mcheck` can
+    /// succeed before the first allocation; in a test build the host's allocator served the
+    /// process first, so it is always too late there. A test build (`selftest` without `runtime`:
+    /// the host started the process, so [`perturb_from_start`] never ran) starts with `ENVIRON`
+    /// as well: its first call through the C family reads [`TEST_PERTURB`] ([`begin`]).
+    /// Every build starts with [`malloc_debug::FOREIGN`] (D-X.60): until the runtime takes the
+    /// process, the heap words of the thread blocks are not known to be libniji's, so every C entry
+    /// takes its general path, whose pages ([`KernelPages`]) ask whose block it is.
+    pub(crate) static DEBUG: Debug = Debug::new(
+        malloc_debug::FOREIGN
+            | (if cfg!(feature = "export") { malloc_debug::VIRGIN } else { 0 })
+            | if cfg!(all(feature = "selftest", not(feature = "runtime"))) { malloc_debug::ENVIRON } else { 0 },
+    );
+}
 
 /// The test builds' switch for `M_PERTURB` (FREE-POISON-TESTS): decimal, as `MALLOC_PERTURB_`.
 /// The test runner sets it so that every test poisons the blocks it frees and a read after

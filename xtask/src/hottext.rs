@@ -986,7 +986,7 @@ pub const DYN_MODES: [&str; 2] = ["true", "tool"];
 /// product build from a trace of that build ([`crate::hotlists::GENERATED`], under `target/product/<profile>`);
 /// the other two were hand-kept companions of the committed list (its allow-list of absent keys and its
 /// unpinned-key reasons), meaningless for a list traced from the build itself.
-pub const RETIRED: [&str; 6] = ["hot-text.list", "startup-text.keys", "probe-text.keys", "startup-data.keys", "hot-text.absent", "hot-text.unpinned"];
+pub const RETIRED: [&str; 7] = ["hot-text.list", "startup-text.keys", "probe-text.keys", "startup-data.keys", "hot-text.absent", "hot-text.unpinned", "startup-state.list"];
 
 /// The [`RETIRED`] files among the tracked paths `tracked` (workspace-relative), as errors.
 pub fn retired_lists<S: AsRef<str>>(tracked: &[S]) -> Vec<String> {
@@ -997,7 +997,16 @@ pub fn retired_lists<S: AsRef<str>>(tracked: &[S]) -> Vec<String> {
         .map(|p| {
             format!("{p}: a committed start-up list (LT-5, LAYOUT-DELETE-LISTS): every product build traces its own layout into target/product/<profile>; never commit a generated or hand-kept list again")
         })
+        .chain(tracked.iter().map(AsRef::as_ref).filter(|p| placement_list(p)).map(|p| {
+            format!("{p}: a placement list beside the library (D-X.243): placement is declared on the code (niji_kernel::phase!, crates/kernel/src/phase.rs)")
+        }))
         .collect()
+}
+
+/// D-X.243: a file directly in `crates/libc-so/` other than its manifest (and not a [`RETIRED`] name, refused
+/// as such): the library's directory holds no list beside its code.
+fn placement_list(p: &str) -> bool {
+    p.strip_prefix("crates/libc-so/").is_some_and(|r| !r.contains('/') && r != "Cargo.toml" && !RETIRED.contains(&r))
 }
 
 /// `cargo xtask static` (LAYOUT-DELETE-LISTS, LT-5): no tracked file is a [`RETIRED`] list, so the committed
@@ -1494,33 +1503,37 @@ mod tests {
         // tracked start-up list, whatever its directory, so the committed lists cannot creep back;
         // a file that only shares a prefix or suffix with one is not refused, and this tree has none.
         // The six names spelled out: a name dropped from RETIRED must fail here, not shrink the loop.
-        let six = ["hot-text.list", "startup-text.keys", "probe-text.keys", "startup-data.keys", "hot-text.absent", "hot-text.unpinned"];
+        let six = ["hot-text.list", "startup-text.keys", "probe-text.keys", "startup-data.keys", "hot-text.absent", "hot-text.unpinned", "startup-state.list"];
         assert_eq!(RETIRED.len(), six.len());
         for name in six {
             let path = format!("crates/libc-so/{name}");
-            let errs = retired_lists(&[path.as_str(), "crates/libc-so/startup-state.list", "crates/libc-so/hot-text.clusters"]);
+            let errs = retired_lists(&[path.as_str(), "crates/libc-so/Cargo.toml", "crates/libc-so/src/lib.rs", "crates/libc-so/placeholders/libnsl.tsv"]);
             assert_eq!(errs.len(), 1, "{name}: {errs:?}");
             assert!(errs[0].starts_with(&format!("{path}: a committed start-up list")), "{}", errs[0]);
         }
         assert!(retired_lists(&["x/hot-text.list.bak", "x/my-hot-text.list", "hot-text.first-window"]).is_empty());
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let tracked = crate::labnames::tracked_with(root, true).expect("git ls-files");
-        assert!(tracked.iter().any(|p| p.ends_with("startup-state.list")), "the tracked-file list misses known files");
+        assert!(tracked.iter().any(|p| p == "crates/libc-so/Cargo.toml"), "the tracked-file list misses known files");
+        // D-X.243: a new file beside the library's manifest is a placement list, whatever its name.
+        let placed = retired_lists(&["crates/libc-so/startup-data.order", "crates/libc-so/x/startup.list"]);
+        assert_eq!(placed.len(), 1, "{placed:?}");
+        assert!(placed[0].starts_with("crates/libc-so/startup-data.order: a placement list"), "{}", placed[0]);
         assert_eq!(retired_lists(&tracked), Vec::<String>::new());
     }
 
     #[test]
     fn static_refuses_a_readded_committed_list() {
         // LAYOUT-DELETE-LISTS, LT-5 (no spec clause: build tooling): end to end through git, as
-        // `cargo xtask static` runs it: a scratch repository that tracks a hand-written input passes;
+        // `cargo xtask static` runs it: a scratch repository that tracks only the manifest passes;
         // once a `hot-text.list` is added (staged is tracked) the check fails naming it.
         let root = std::env::temp_dir().join(format!("xtask-retired-static-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("crates/libc-so")).unwrap();
         let git = |args: &[&str]| assert!(std::process::Command::new("git").current_dir(&root).args(args).output().unwrap().status.success(), "git {args:?}");
         git(&["init", "-q"]);
-        std::fs::write(root.join("crates/libc-so/hot-text.clusters"), "# hand-written\n").unwrap();
-        git(&["add", "crates/libc-so/hot-text.clusters"]);
+        std::fs::write(root.join("crates/libc-so/Cargo.toml"), "[package]\n").unwrap();
+        git(&["add", "crates/libc-so/Cargo.toml"]);
         assert_eq!(super::static_check(&root), Ok(()));
         std::fs::write(root.join("crates/libc-so/hot-text.list"), "key\tstartup\tfast\n").unwrap();
         git(&["add", "crates/libc-so/hot-text.list"]);

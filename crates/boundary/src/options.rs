@@ -40,19 +40,37 @@ use niji_legacy::lock::SpinLock;
 
 use crate::{conv, data, errno, process, report, tb};
 
-/// Serializes the C functions' use of the state below.
-pub(crate) static LOCK: SpinLock<{ niji_rt::sync::group::OPTIONS }> = SpinLock::new();
-/// The process-wide parser state (`niji::getopt::State`), under [`LOCK`].
-static NEXT: AtomicUsize = AtomicUsize::new(1);
-static CURSOR: AtomicUsize = AtomicUsize::new(0);
-static FIRST: AtomicUsize = AtomicUsize::new(1);
-static LAST: AtomicUsize = AtomicUsize::new(1);
-static ENDED: AtomicBool = AtomicBool::new(false);
-static OPTOPT: AtomicI32 = AtomicI32::new(0);
-/// A parse has started (the first call starts one whatever `optind` holds).
-static STARTED: AtomicBool = AtomicBool::new(false);
-/// `POSIXLY_CORRECT` was set when the parse started.
-static POSIXLY: AtomicBool = AtomicBool::new(false);
+niji_kernel::phase! { first_use(getopt), zeroed;
+    /// Serializes the C functions' use of the state below.
+    pub(crate) static LOCK: SpinLock<{ niji_rt::sync::group::OPTIONS }> = SpinLock::new();
+}
+niji_kernel::phase! { first_use(getopt);
+    /// The process-wide parser state (`niji::getopt::State`), under [`LOCK`].
+    static NEXT: AtomicUsize = AtomicUsize::new(1);
+}
+niji_kernel::phase! { first_use(getopt), zeroed;
+    static CURSOR: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(getopt);
+    static FIRST: AtomicUsize = AtomicUsize::new(1);
+}
+niji_kernel::phase! { first_use(getopt);
+    static LAST: AtomicUsize = AtomicUsize::new(1);
+}
+niji_kernel::phase! { first_use(getopt), zeroed;
+    static ENDED: AtomicBool = AtomicBool::new(false);
+}
+niji_kernel::phase! { first_use(getopt), zeroed;
+    static OPTOPT: AtomicI32 = AtomicI32::new(0);
+}
+niji_kernel::phase! { first_use(getopt), zeroed;
+    /// A parse has started (the first call starts one whatever `optind` holds).
+    static STARTED: AtomicBool = AtomicBool::new(false);
+}
+niji_kernel::phase! { first_use(getopt), zeroed;
+    /// `POSIXLY_CORRECT` was set when the parse started.
+    static POSIXLY: AtomicBool = AtomicBool::new(false);
+}
 
 /// The size of `struct option` (Appendix C): `name`, `has_arg`, `flag`, `val`.
 const OPTION_SIZE: usize = 32;

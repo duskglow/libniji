@@ -32,10 +32,12 @@ use niji_kernel::sys::Sys;
 use crate::futex::Scope;
 use crate::sync::RawMutex;
 
-/// The mode byte (see the module text): [`UNSTARTED`], [`ONE`] while the process certainly has
-/// one thread, [`LEFT`] for good once a thread or a memory-sharing task was created. One byte, so
-/// start-up touches one object.
-static ALONE: AtomicU8 = AtomicU8::new(UNSTARTED);
+niji_kernel::phase! { startup(thread), zeroed;
+    /// The mode byte (see the module text): [`UNSTARTED`], [`ONE`] while the process certainly has
+    /// one thread, [`LEFT`] for good once a thread or a memory-sharing task was created. One byte, so
+    /// start-up touches one object.
+    static ALONE: AtomicU8 = AtomicU8::new(UNSTARTED);
+}
 /// The runtime has not taken the initial thread (or never will: another C library started the process).
 const UNSTARTED: u8 = 0;
 /// The process certainly has one thread.

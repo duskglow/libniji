@@ -124,23 +124,39 @@ pub trait Host {
     fn charmap_at(&self, addr: usize) -> &'static Charmap;
 }
 
-/// Serializes this module's process-wide state (freed in a fork child: `fork::free_gone_holders`).
-pub static LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::INTL }> = niji_rt::sync::GroupMutex::new();
-/// The check generation: moves with every change of a setting (not with `LANGUAGE`, owner
-/// ruling 2026-10-07); a catalog not checked in the current one is checked at once, a missing one
-/// tried again.
-static GENERATION: AtomicUsize = AtomicUsize::new(1);
-/// The settings generation: moves with every change of a setting that the resolution cache does
-/// not hold in its key (the default domain, a binding, `setlocale`), not with `LANGUAGE`.
-static SETTINGS: AtomicUsize = AtomicUsize::new(1);
-/// The default domain's copy (0: `messages`).
-static DOMAIN: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
-/// The heads of the record lists (0: empty).
-static STRINGS: AtomicUsize = AtomicUsize::new(0);
-static BINDINGS: AtomicUsize = AtomicUsize::new(0);
-static CATALOGS: AtomicUsize = AtomicUsize::new(0);
-/// The alias file: address, length, state (0 not read, 1 read, 2 absent).
-static ALIASES: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
+niji_kernel::phase! { first_use(gettext), zeroed;
+    /// Serializes this module's process-wide state (freed in a fork child: `fork::free_gone_holders`).
+    pub static LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::INTL }> = niji_rt::sync::GroupMutex::new();
+}
+niji_kernel::phase! { first_use(printf);
+    /// The check generation: moves with every change of a setting (not with `LANGUAGE`, owner
+    /// ruling 2026-10-07); a catalog not checked in the current one is checked at once, a missing one
+    /// tried again.
+    static GENERATION: AtomicUsize = AtomicUsize::new(1);
+}
+niji_kernel::phase! { first_use(printf);
+    /// The settings generation: moves with every change of a setting that the resolution cache does
+    /// not hold in its key (the default domain, a binding, `setlocale`), not with `LANGUAGE`.
+    static SETTINGS: AtomicUsize = AtomicUsize::new(1);
+}
+niji_kernel::phase! { first_use(gettext), zeroed;
+    /// The default domain's copy (0: `messages`).
+    static DOMAIN: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
+}
+niji_kernel::phase! { first_use(gettext), zeroed;
+    /// The heads of the record lists (0: empty).
+    static STRINGS: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(gettext), zeroed;
+    static BINDINGS: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(gettext), zeroed;
+    static CATALOGS: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(gettext), zeroed;
+    /// The alias file: address, length, state (0 not read, 1 read, 2 absent).
+    static ALIASES: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
+}
 
 // Record layouts (word indices). Word 0 of every record links its list (the next record's address).
 const S_ADDR: usize = 1;
@@ -387,12 +403,16 @@ fn join<'b>(buf: &'b mut [u8], parts: &[&[u8]]) -> Option<&'b [u8]> {
 
 /// The longest name [`alias_of`] remembers.
 const MEMO_MAX: usize = 64;
-/// The last name [`alias_of`] looked up (its bytes, then its length in `MEMO[0]`; `usize::MAX`:
-/// none yet), and the answer as an offset and length into the alias table (`MEMO[2]` is
-/// `usize::MAX` when the name has no alias). The table is loaded once and kept ([`aliases`]),
-/// so an answer never goes stale. Read and written under `LOCK`.
-static MEMO_NAME: [AtomicU8; MEMO_MAX] = [const { AtomicU8::new(0) }; MEMO_MAX];
-static MEMO: [AtomicUsize; 3] = [const { AtomicUsize::new(usize::MAX) }; 3];
+niji_kernel::phase! { first_use(gettext), zeroed;
+    /// The last name [`alias_of`] looked up (its bytes, then its length in `MEMO[0]`; `usize::MAX`:
+    /// none yet), and the answer as an offset and length into the alias table (`MEMO[2]` is
+    /// `usize::MAX` when the name has no alias). The table is loaded once and kept ([`aliases`]),
+    /// so an answer never goes stale. Read and written under `LOCK`.
+    static MEMO_NAME: [AtomicU8; MEMO_MAX] = [const { AtomicU8::new(0) }; MEMO_MAX];
+}
+niji_kernel::phase! { first_use(gettext);
+    static MEMO: [AtomicUsize; 3] = [const { AtomicUsize::new(usize::MAX) }; 3];
+}
 
 /// The alias file's value for `element`, if any (under `LOCK`). Every lookup asks for the same
 /// name until the locale or `LANGUAGE` changes, so the last answer is kept instead of scanning
@@ -1202,15 +1222,23 @@ impl Key<'_> {
 #[repr(C, align(4096))]
 struct Slots([Resolution; R_SLOTS]);
 const _: () = assert!(size_of::<Slots>() == 4096);
-static RESOLVED: Slots = Slots([const { Resolution::new() }; R_SLOTS]);
-/// The slot the next new resolution replaces (round robin).
-static R_NEXT: AtomicUsize = AtomicUsize::new(0);
-/// The slot the last lookup used, compared first (only a hint: every slot is still compared
-/// in full before it is used).
-static R_LAST: AtomicUsize = AtomicUsize::new(0);
-/// The slot used before [`R_LAST`], compared second (a hint like it): two keys used in turn
-/// (two `LANGUAGE` values alternating) hit one of the two without a scan (GETTEXT-HIT).
-static R_PREV: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { first_use(gettext), zeroed;
+    static RESOLVED: Slots = Slots([const { Resolution::new() }; R_SLOTS]);
+}
+niji_kernel::phase! { first_use(gettext), zeroed;
+    /// The slot the next new resolution replaces (round robin).
+    static R_NEXT: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(gettext), zeroed;
+    /// The slot the last lookup used, compared first (only a hint: every slot is still compared
+    /// in full before it is used).
+    static R_LAST: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { first_use(gettext), zeroed;
+    /// The slot used before [`R_LAST`], compared second (a hint like it): two keys used in turn
+    /// (two `LANGUAGE` values alternating) hit one of the two without a scan (GETTEXT-HIT).
+    static R_PREV: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// The candidates of a search (see [`translate`]'s uncached loop, which this follows step by
 /// step): the binding record's address, the catalog records in order and their count; `None` when

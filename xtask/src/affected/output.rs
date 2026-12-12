@@ -182,20 +182,10 @@ pub(super) fn near_edge_report(log: &str) -> String {
     out
 }
 
-/// The number of `SKIPPED <test>: <reason>` lines a log holds (TEST-SILENT-SKIPS): raw lines count once
-/// each; a line the nextest report folded (`... (xN)`) counts N. The report's own heading and the
-/// `SKIPPED lines:` summary do not start with `SKIPPED <word>:`.
+/// The number of skip lines a log holds ([`crate::skip_line`]): a raw line counts once, a line the nextest
+/// report folded (`... (xN)`) counts N.
 pub(super) fn count_skips(log: &str) -> u64 {
-    log.lines()
-        .filter_map(|l| {
-            let l = l.trim_start().strip_prefix("SKIPPED ")?;
-            if !l.contains(": ") || l.starts_with("lines:") {
-                return None;
-            }
-            let n = l.strip_suffix(')').and_then(|r| r.rsplit_once(" (x")).and_then(|(_, n)| n.parse::<u64>().ok());
-            Some(n.unwrap_or(1))
-        })
-        .sum()
+    log.lines().filter_map(crate::skip_line::parse).map(|s| s.n).sum()
 }
 
 /// A step's line, and for a failed test step the report of `failed_tests_report`, go to `out` (the console; a buffer in
