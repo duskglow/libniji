@@ -168,7 +168,7 @@ const NO_ENTRY: i64 = -2;
 
 /// COMPAT-19's allowlist (owner ruling 2026-11-20; `niji_ld::exec_list`): whether a trusted
 /// fragment lists the resolved path of `obj`. Never in a secure process. The object (the open
-/// file itself) and its directory must be root-owned and not writable by group or others, its
+/// file itself, of any size) and its directory must be root-owned and not writable by group or others, its
 /// path is the kernel's for the open file (`/proc/self/fd/N`, `/proc/self/exe`; no `/proc`, no
 /// acceptance) and must still name that file; then the administrator's fragments are read, then
 /// the vendor's that no administrator's entry of the same name replaces. Read only on the
@@ -185,7 +185,7 @@ pub(super) fn listed(obj: Mapped, secure: bool) -> bool {
         Mapped::Program(_) => (&b"/proc/self/exe\0"[..], stat_at(AT_FDCWD, b"/proc/self/exe\0", 0)),
         Mapped::Fd(fd) => (fd_link(fd, &mut digits), fstat(i64::from(fd))),
     };
-    let Some(st) = st.filter(file_trusted) else { return false };
+    let Some(st) = st.filter(|s| trust::object_trusted(s.mode, s.uid)) else { return false };
     if LISTED_ANY.load(Relaxed) && LISTED_ID[0].load(Relaxed) == st.dev && LISTED_ID[1].load(Relaxed) == st.ino {
         return true;
     }

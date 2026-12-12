@@ -1,0 +1,6 @@
+# TRUST-VERDICT-2 plants: the object has no size bound; open_trusted never waits
+object-size | crates/boundary/src/ld/exec_stack.rs | lit:st.filter(|s| trust::object_trusted(s.mode, s.uid)) ==> st.filter(file_trusted) | cargo test -p niji-ld --test exec_stack exec_stack_allowlist_accepts | msg:object over 1 MiB|exec_stack_allowlist_accepts.*FAILED
+object-owner | crates/ld/src/trust.rs | lit:root_plain(mode, S_IFREG, uid) ==> root_plain(mode, S_IFREG, 0) | cargo test -p niji-ld --lib trust:: | msg:objects.*FAILED|panicked
+object-mode | crates/ld/src/trust.rs | lit:mode & S_IFMT == ty && uid == 0 && mode & GROUP_OTHER_WRITE == 0 ==> mode & S_IFMT == ty && uid == 0 | cargo test -p niji-ld --lib trust:: | msg:(objects|directories).*FAILED|panicked
+object-type | crates/ld/src/trust.rs | lit:root_plain(mode, S_IFREG, uid) ==> root_plain(S_IFREG | mode, S_IFREG, uid) | cargo test -p niji-ld --lib trust:: | msg:objects.*FAILED|panicked
+open-nonblock | crates/boundary/src/ld/trusted.rs | lit:O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC ==> O_RDONLY | O_NOCTTY | O_CLOEXEC | cargo test -p niji-boundary --features ld --lib trusted:: | msg:open_refuses_without_waiting|timeout

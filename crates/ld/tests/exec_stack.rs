@@ -429,7 +429,8 @@ fn logged(path: &str, frag: &str) -> String {
 /// vendor fragment, or in an administrator's fragment, opens and makes the stacks executable; a
 /// listed path among other lines, as the last line without a newline, counts; `LD_DEBUG=execstack`
 /// (or `all`) logs the acceptance naming the fragment, other categories and no variable log
-/// nothing. Not listed, listed in a file not named `*.conf` or a hidden `.conf` file: refused.
+/// nothing. Not listed, listed in a file not named `*.conf` or a hidden `.conf` file: refused. A
+/// listed object over 1 MiB is accepted (the size bound is the fragments').
 #[test]
 fn exec_stack_allowlist_accepts() {
     let Some(c) = corpus("allow") else { return };
@@ -451,6 +452,10 @@ fn exec_stack_allowlist_accepts() {
     for (name, what) in [("x.conf.off", "not *.conf"), (".x.conf", "hidden"), ("x.conf~", "backup")] {
         assert_eq!(ns_dlopen(&c, &p, &fragment(ADMIN, name, &line), &[], &x), refused(&p, &x), "{what}");
     }
+    // A listed object is not size-bounded (only fragments are): 2 MiB, past a fragment's 1 MiB.
+    let big = obj(&c, "libbig.so");
+    let setup = format!("cp {x} {big}\ntruncate -s 2M {big}\n{}", fragment(VENDOR, "big.conf", &format!("{big}\n")));
+    assert_eq!(ns_dlopen(&c, &p, &setup, &[], &big), opened(""), "object over 1 MiB");
     let _ = std::fs::remove_dir_all(&c.d);
 }
 

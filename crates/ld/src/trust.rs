@@ -169,7 +169,19 @@ pub fn verdict<F: FnOnce() -> Option<u32>>(kind: Kind, facts: &Facts, who: Who<F
 /// that hold the execstack allowlist and its objects (root only: that check never runs in a
 /// secure process).
 pub fn dir_trusted(mode: u32, uid: u32) -> bool {
-    mode & S_IFMT == S_IFDIR && uid == 0 && mode & GROUP_OTHER_WRITE == 0
+    root_plain(mode, S_IFDIR, uid)
+}
+
+/// Whether the object an allowlist admits (a program or library, any size) is a regular,
+/// root-owned file that no group or others can write. Only the allowlist's fragments have a size
+/// bound ([`verdict`] with [`Kind::ExecList`]).
+pub fn object_trusted(mode: u32, uid: u32) -> bool {
+    root_plain(mode, S_IFREG, uid)
+}
+
+/// Whether `mode` is of type `ty`, owned by root and not writable by group or others.
+const fn root_plain(mode: u32, ty: u32, uid: u32) -> bool {
+    mode & S_IFMT == ty && uid == 0 && mode & GROUP_OTHER_WRITE == 0
 }
 
 #[cfg(test)]
@@ -298,5 +310,17 @@ mod tests {
         assert!(!dir_trusted(0o040_757, 0));
         assert!(!dir_trusted(0o041_777, 0));
         assert!(!dir_trusted(S_IFREG | 0o644, 0));
+    }
+
+    /// no spec clause (COMPAT-19 allowlist: an object is root-owned, regular, not writable by
+    /// group or others; it has no size bound, unlike a fragment).
+    #[test]
+    fn objects() {
+        assert!(object_trusted(S_IFREG | 0o755, 0));
+        assert!(!object_trusted(S_IFREG | 0o755, 1));
+        assert!(!object_trusted(S_IFREG | 0o775, 0));
+        assert!(!object_trusted(S_IFREG | 0o757, 0));
+        assert!(!object_trusted(S_IFDIR | 0o755, 0));
+        assert!(!object_trusted(0o010_644, 0));
     }
 }
