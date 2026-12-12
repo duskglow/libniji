@@ -2,6 +2,6 @@
 # inside aio_suspend before it sleeps is not seen. conformance/c/s11_aio_listio.c raises SIGUSR1
 # from a fault inside the call; with the window open aio_suspend sleeps out its 10 s timeout and
 # returns -1 EAGAIN, which the program reports as FAIL 24.
-no-count | csys/src/machine/restorer.S | perl:s/(niji_machine_restorer:.*?)incl %fs:0x12c/$1nop/s | cargo xtask so && cargo test -p niji --test s11_lowio_clauses s11_11_c_0 -- --exact | msg:FAIL 24
-no-check | csys/src/machine/restorer.S | perl:s/(niji_machine_intr_window:.*?)jne niji_machine_intr_exit/$1nop/s | cargo xtask so && cargo test -p niji --test s11_lowio_clauses s11_11_c_0 -- --exact | msg:FAIL 24
-no-mark | crates/boundary/src/sys.rs | lit:HandlerMark(ffi::niji_machine_owned.load(Ordering::Relaxed).then( ==> HandlerMark(false.then( | cargo xtask so && cargo test -p niji --test s11_lowio_clauses s11_11_c_0 -- --exact | msg:FAIL 24
+no-count | csys/src/machine/restorer.S | perl:s/(niji_machine_restorer:.*?)incl %fs:0x12c/$1nop/s | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 24
+no-check | csys/src/machine/restorer.S | perl:s/(niji_machine_intr_window:.*?)jne niji_machine_intr_exit/$1nop/s | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 24
+no-mark | crates/boundary/src/sys.rs | lit:HandlerMark(ffi::niji_machine_owned.load(Ordering::Relaxed).then( ==> HandlerMark(false.then( | cargo xtask affected --only conformance:s11_aio_listio --with-exports --run | msg:FAIL 24
