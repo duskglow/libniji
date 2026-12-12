@@ -1,0 +1,4 @@
+# THREAD-MODE-UNIFY-7 plants: `cargo xtask fork-locks` (the command the affected gate runs for forkalloc.rs) runs the scan.
+# fork-locks-subcommand: the fork child no longer resets setxid's SERIAL lock; the subcommand must report it by name
+# (without the `fork-locks` arm in xtask's main.rs the command prints usage and exits 0, and this plant survives).
+fork-locks-subcommand | crates/boundary/src/fork.rs | lit:&crate::setxid::SERIAL, ==> | cargo xtask fork-locks | msg:process-wide lock `SERIAL` has no fork-child reset

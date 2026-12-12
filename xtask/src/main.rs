@@ -116,6 +116,7 @@ fn main() -> ExitCode {
         "callsites" => callsites::check(&root),
         "mode-reads" => mode_reads::static_check(&root),
         "alloc-grant" => mode_reads::alloc_grant(&root),
+        "fork-locks" => forkalloc::fork_locks(&root),
         "register" => register::check(&root),
         "records-gen" if args[1..].iter().any(|a| a == "--check") && args[1..].iter().any(|a| !a.starts_with("--")) => {
             records::check_paths(&root, &args[1..].iter().filter(|a| !a.starts_with("--")).cloned().collect::<Vec<_>>())
