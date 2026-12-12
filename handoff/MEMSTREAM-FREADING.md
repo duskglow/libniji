@@ -27,12 +27,13 @@ Branch `task/memstream-freading` (from next d4e13a266). Build role keke `~/w/r4`
   rows, with the reference column as the expected value.
 
 ## Jobs (keke)
-- `memstream-freading-gate-4` (clippy, static, affected --run --base origin/next) and
-  `memstream-freading-plants-3` (3 plants: keep, seek, fresh) on synced tree 78ba27904 (head 07fd927e9).
-- Superseded: gate, gate-2, gate-3, plants, plants-2. They ran on content synced before the plants file and
-  were killed.
+- `memstream-freading-gate-5` (clippy, static, affected --run --base origin/next) and
+  `memstream-freading-plants-4` (3 plants: keep, seek, fresh) on the synced final head (leg 2).
+- gate-4 was red on `static: lab-names` (a host name in the test's doc comment); e59dd0eaa names the
+  reference system instead. plants-3 was killed so that both jobs run on the same content.
+- Superseded: gate to gate-4, plants to plants-3.
 
 ## Next step
-Wait for gate-4 and plants-3 (`~/logs/jobs.tsv` on keke). If either is red, fix it and rerun. Then sync the final
-head and run `cargo xtask precheck --jobs memstream-freading-gate-4,memstream-freading-plants-3 --head <sha>`,
-then `ops handback-check` and hand back.
+Wait for gate-5 and plants-4 (`~/logs/jobs.tsv` on keke). If either is red, fix it and rerun. Then run
+`cargo xtask precheck --jobs memstream-freading-gate-5,memstream-freading-plants-4 --head <synced head>` in
+keke `~/w/r4`, then `ops handback-check` and hand back.
