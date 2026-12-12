@@ -443,7 +443,7 @@ impl LocaleView {
         let cats = by_number(locale.tables.map_or([Tab::EMPTY; 12], |t| t.cats));
         let names = TimeNames::of(cats.get(2).copied().unwrap_or(Tab::EMPTY)); // LC_TIME is C category 2
         let (wide, classes, case_descs) = match locale.ctype() {
-            Ctype::File(f) => (Some((f.wide(), f.ascii_case())), ClassTable::for_file(perm), [f.case_desc(true), f.case_desc(false)]),
+            Ctype::File(f) => (Some((f.wide(), f.ascii_case())), ClassTable::for_file(), [f.case_desc(true), f.case_desc(false)]),
             Ctype::C => (None, &classes::C_TABLE, [0; 2]),
             Ctype::CUtf8 => (None, &classes::C_UTF8_TABLE, [0; 2]),
         };

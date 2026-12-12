@@ -15,7 +15,6 @@
 
 use super::ctype::Wide;
 use crate::ctype::{Class, STANDARD_MASKS, is_w_file, w_classes_file};
-use crate::mem::Permanent;
 use crate::unicode::class_words::{self, LEAVES, STAGE1_LEN};
 use core::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
@@ -52,7 +51,7 @@ const FILE_SLOTS: usize = 16;
 
 /// What a missing block does, worked out on the miss from the table's address
 /// ([`ClassTable::mode`]), never stored: every static table is all zero bytes, so all of them
-/// (the built-in locales' and the walking table, 17 KiB each) stay in `.bss` and
+/// (the slots, the built-in locales' and the walking table, 17 KiB each) stay in `.bss` and
 /// nothing reads or writes them at start-up. A table with a non-zero byte goes to `.data`
 /// whole: the slots with a stored mode (278 KiB) gave a static program one more loadable
 /// segment and its start-up one more program header to walk, and the built-in tables'
@@ -101,11 +100,11 @@ pub static C_TABLE: ClassTable = ClassTable::new();
 /// The built-in `C.UTF-8` locale's table (as [`C_TABLE`]).
 pub static C_UTF8_TABLE: ClassTable = ClassTable::new();
 
-/// How many compiled views have taken a table ([`ClassTable::for_file`]); past [`FILE_SLOTS`]
-/// a view walks. A compiled view's table is made when the view is built, in the permanent
-/// memory the view's own tables live in (BSS-BY-FIRST-USE): the 16 tables were 272 KiB of
-/// `.bss` in every process, static or dynamic, used only by a process that loads compiled
-/// locales.
+/// The tables of compiled `LC_CTYPE` views, one per view, taken when the view is built. In
+/// `.bss`: a page is touched only by a process that asks a wide class question there.
+static FILE_TABLES: [ClassTable; FILE_SLOTS] = [const { ClassTable::new() }; FILE_SLOTS];
+
+/// The next free slot of [`FILE_TABLES`].
 static FILE_NEXT: AtomicUsize = AtomicUsize::new(0);
 
 /// The table of a compiled view that found no free slot.
@@ -167,55 +166,11 @@ impl ClassTable {
         LEAVES.get(usize::from(i)).and_then(|l| l.get(usize::try_from(c & 0xff).unwrap_or(0))).copied().unwrap_or(0)
     }
 
-    /// A table for a newly built compiled view, kept in `perm` for the rest of the process: one
-    /// of the first [`FILE_SLOTS`] views gets a fresh table (every block unresolved), a later
-    /// view or one whose table cannot be allocated gets the walking table (every test walks the
-    /// file's tables: slower, never wrong).
-    pub fn for_file(perm: &impl Permanent) -> &'static ClassTable {
+    /// A table for a newly built compiled view: a free slot, else the walking table.
+    pub fn for_file() -> &'static ClassTable {
         // A view without a slot never comes back here, so the counter grows by one per view.
-        ClassTable::for_view(FILE_NEXT.fetch_add(1, Relaxed), perm)
-    }
-
-    /// The table of the `k`th compiled view (see [`ClassTable::for_file`]).
-    fn for_view(k: usize, perm: &impl Permanent) -> &'static ClassTable {
-        if k >= FILE_SLOTS {
-            return &WALK_TABLE;
-        }
-        ClassTable::make_view_table(perm)
-    }
-
-    /// A fresh compiled-view table in permanent memory, else the walking table. Out of line and
-    /// cold: the table is built by value (about 17 KiB), so only a view that gets one enters
-    /// this frame and its stack probe; a process that makes no compiled view never touches it.
-    #[cold]
-    #[inline(never)]
-    fn make_view_table(perm: &impl Permanent) -> &'static ClassTable {
-        match perm.value(ClassTable::new()) {
-            Ok(t) => t,
-            Err(_) => &WALK_TABLE,
-        }
-    }
-
-    /// [`ClassTable::for_view`] (tests).
-    #[cfg(test)]
-    pub(crate) fn for_view_for_test(k: usize, perm: &impl Permanent) -> &'static ClassTable {
-        ClassTable::for_view(k, perm)
-    }
-
-    /// The compiled-view table count past which views walk (tests).
-    #[cfg(test)]
-    pub(crate) const FILE_SLOTS_FOR_TEST: usize = FILE_SLOTS;
-
-    /// Whether this is the walking table (tests).
-    #[cfg(test)]
-    pub(crate) fn is_walk_for_test(&self) -> bool {
-        core::ptr::eq(self, &WALK_TABLE)
-    }
-
-    /// Whether this table resolves blocks as a compiled locale's (tests).
-    #[cfg(test)]
-    pub(crate) fn is_file_for_test(&self) -> bool {
-        matches!(self.mode(), Mode::File { share: true, after: RESOLVE_AFTER })
+        let k = FILE_NEXT.fetch_add(1, Relaxed);
+        FILE_TABLES.get(k).unwrap_or(&WALK_TABLE)
     }
 
     /// A fresh compiled-locale table outside the slots that resolves a block at its first miss
