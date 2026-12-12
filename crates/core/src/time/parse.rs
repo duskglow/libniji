@@ -165,12 +165,17 @@ fn is_space(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\n' | b'\x0b' | b'\x0c' | b'\r')
 }
 
-fn skip_space(input: &Input<'_>, pos: usize) -> usize {
+/// The end of the run of bytes from `pos` that `keep` accepts.
+fn skip_while(input: &Input<'_>, pos: usize, keep: impl Fn(u8) -> bool) -> usize {
     let mut p = pos;
-    while input.at(p).is_some_and(is_space) {
+    while input.at(p).is_some_and(&keep) {
         p += 1;
     }
     p
+}
+
+fn skip_space(input: &Input<'_>, pos: usize) -> usize {
+    skip_while(input, pos, is_space)
 }
 
 mod input {
@@ -179,23 +184,23 @@ mod input {
     use crate::text::{self, Decoded, Encoding, MbState};
 
     /// The input bytes the source has learnt. The parse reads them only through [`Input::at`]
-    /// and [`Input::decode`], which mark it short when it looks past them before the text's end:
-    /// its answer then rests on bytes not yet read, and it runs again on more.
+    /// and [`Input::decode`], which record when it looks past them before the text's end: its
+    /// answer then rests on bytes not yet read, and it runs again on more.
     pub(super) struct Input<'a> {
         known: &'a [u8],
         ended: bool,
-        short: Cell<bool>,
+        looked_past: Cell<bool>,
     }
 
     impl<'a> Input<'a> {
         /// `known` bytes, the whole text when `ended`.
         pub(super) fn new(known: &'a [u8], ended: bool) -> Self {
-            Input { known, ended, short: Cell::new(false) }
+            Input { known, ended, looked_past: Cell::new(false) }
         }
 
         /// Whether the parse looked past the known bytes before the end.
-        pub(super) fn short(&self) -> bool {
-            self.short.get()
+        pub(super) fn looked_past(&self) -> bool {
+            self.looked_past.get()
         }
 
         /// Byte `i`; `None` past the known bytes.
@@ -203,7 +208,7 @@ mod input {
         pub(super) fn at(&self, i: usize) -> Option<u8> {
             let b = self.known.get(i).copied();
             if b.is_none() && !self.ended {
-                self.short.set(true);
+                self.looked_past.set(true);
             }
             b
         }
@@ -217,7 +222,7 @@ mod input {
             match d {
                 Decoded::Char(c, n) if n > 0 => Some((c, n)),
                 Decoded::Incomplete if !self.ended => {
-                    self.short.set(true);
+                    self.looked_past.set(true);
                     None
                 }
                 _ => None,
@@ -269,7 +274,8 @@ pub fn strptime<S: Held<Unit = u8> + ?Sized, E: Env>(input: &mut S, fmt: &[u8], 
             input.take(n);
             return Some(p);
         }
-        // Short: each retry sees at least twice the bytes (`more`), so the work stays linear.
+        // It looked past the known bytes: each retry sees at least twice as many (`more`), so the
+        // work stays linear.
         ended = !more(input) || input.ended();
     }
 }
@@ -277,7 +283,7 @@ pub fn strptime<S: Held<Unit = u8> + ?Sized, E: Env>(input: &mut S, fmt: &[u8], 
 /// [`strptime`] on the `known` bytes of a text (all of it when `ended`): `None` when the parse
 /// needs bytes past them, else the bytes the match used and the fields determined.
 #[inline(always)]
-#[allow(clippy::option_option)] // short, or the answer
+#[allow(clippy::option_option)] // more bytes needed, or the answer
 pub(crate) fn strptime_known<E: Env>(known: &[u8], ended: bool, fmt: &[u8], loc: &Locale, env: &E, opts: Options) -> Option<Option<(usize, Parsed<E::Zone>)>> {
     let time = Time::of(loc);
     let text = loc.encoding();
@@ -287,7 +293,7 @@ pub(crate) fn strptime_known<E: Env>(known: &[u8], ended: bool, fmt: &[u8], loc:
     let scan = Scan { loc, time, env, input, fold: opts.fold, text, names: facts.encoding.unwrap_or(text), eras: facts.eras, alt: facts.alt_digits };
     let mut acc = Acc { out: Parsed::default(), year: None, century: None, yy: None, era: None, era_year: None, hour12: None, pm: None, week: None, iso_year: None, iso_week: None };
     let r = scan.walk(&mut acc, 0, fmt, DEPTH, None);
-    if scan.input.short() {
+    if scan.input.looked_past() {
         return None;
     }
     Some(r.and_then(|end| Some((end, scan.finish(acc)?))))
@@ -564,13 +570,7 @@ impl<E: Env> Scan<'_, E> {
                 o.gmtoff = Some(v);
                 Some(p)
             }
-            b'Z' => {
-                let mut p = pos;
-                while self.input.at(p).is_some_and(|b| b != 0 && !is_space(b)) {
-                    p += 1;
-                }
-                Some(p)
-            }
+            b'Z' => Some(skip_while(&self.input, pos, |b| b != 0 && !is_space(b))),
             b's' => self.seconds(acc, pos),
             _ => None,
         }
