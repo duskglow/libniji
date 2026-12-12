@@ -12,6 +12,13 @@ header's text. X's direct alias is the name Y it follows whose own followers are
 
     python3 spec/tools/header_checks/aliases.py table [--headers H,...]   write spec/abi/macro-aliases.tsv (reference)
     python3 spec/tools/header_checks/aliases.py check [--include DIR] [--headers H,...]   compare libniji's tree
+    python3 spec/tools/header_checks/aliases.py order [--include DIR]   the definition-order probe below
+
+Definition order (ALIAS-ORDER, libniji#33): for every macro-aliases.tsv pair (X defined as Y), a program that defines
+X as Y, or Y as X, before the header must still find both names at their value where the reference's do (mesa defines
+MAP_ANONYMOUS as MAP_ANON before <sys/mman.h>). One unit per header, order and group of pairs sharing no name, both
+sides, `-w`. A name the reference resolves and libniji does not fails, unless aliases-order-known.tsv lists the row
+(shrink-only: a listed row that passes fails too).
 
 As a header_check.py module: compares the two sides for the ENFORCED headers (a difference fails the run), or for
 every header with NIJI_ALIAS_ALL=1 (the others report mode: one probe side of every header takes about 4 minutes on
@@ -32,6 +39,7 @@ import form  # noqa: E402
 
 ROOT = form.ROOT
 TABLE = os.path.join(ROOT, "spec", "abi", "macro-aliases.tsv")
+KNOWN = os.path.join(HERE, "aliases-order-known.tsv")
 SENTINEL = "0x7eadbee"
 INT = {"int", "unsigned int", "long", "unsigned long"}
 LITERAL = re.compile(r"-?(0x[0-9a-fA-F]+|[0-9]+)")
@@ -135,8 +143,97 @@ def compare(inc, work, jobs, only=None, skip=()):
     return headers, ref, diffs
 
 
+def table_pairs():
+    """macro-aliases.tsv: header -> [(X, Y)], X defined as Y in the reference's header."""
+    out = {}
+    with open(TABLE) as f:
+        f.readline()
+        for line in f:
+            h, x, y = line.rstrip("\n").split("\t")
+            out.setdefault(h, []).append((x, y))
+    return out
+
+
+def rounds(pairs):
+    """The pairs in groups that share no name, one probe unit per group."""
+    out = []
+    for p in pairs:
+        for r in out:
+            if not any(n in q for n in p for q in r):
+                r.append(p)
+                break
+        else:
+            out.append([p])
+    return out
+
+
+def probe_order(side, header, pairs, names, work):
+    """{(X, Y, first): the names not equal to their value}: the program defines X as Y (first `alias`) or Y as X
+    (first `target`) before the header, then asserts each name's macros.tsv value."""
+    d = tempfile.mkdtemp(prefix="order.", dir=work)
+    src = os.path.join(d, "u.c")
+    out = {}
+    for first in ("alias", "target"):
+        for rnd in rounds([p for p in pairs if all(n in names for n in p)]):
+            pre = [f"#define {x} {y}" if first == "alias" else f"#define {y} {x}" for x, y in rnd]
+            lines = [f"_Static_assert (({n}) == ({names[n]}), \"\");" for p in rnd for n in p]
+            with open(src, "w") as f:
+                f.write("\n".join(pre + [f"#include <{header}>"] + lines) + "\n")
+            p = subprocess.run(side.compiler("c") + side.flags() + ["-D_GNU_SOURCE", "-w", "-fsyntax-only",
+                               "-fno-diagnostics-show-caret", src], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            errs = {ln - len(pre) - 2 for ln in form.error_lines(p.stderr, src)}
+            for i, (x, y) in enumerate(rnd):
+                out[(x, y, first)] = tuple(n for k, n in enumerate((x, y)) if 2 * i + k in errs)
+    return out
+
+
+def compare_order(inc, work, jobs, skip=()):
+    """Each reference alias pair, either name defined first by the program as the other: (headers, rows) with a row
+    (header, X, Y, first, unresolved in the reference, unresolved in libniji) where either side leaves a name
+    without its value."""
+    by_header, pairs = tables(), table_pairs()
+    headers = sorted(h for h in pairs if h not in skip and os.path.exists(os.path.join(inc, h)))
+    got = []
+    for side in sides(inc, work):
+        with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+            futs = {h: ex.submit(probe_order, side, h, pairs[h], by_header.get(h, {}), work) for h in headers}
+            got.append({h: f.result() for h, f in futs.items()})
+    ref, niji = got
+    rows = [(h, x, y, first, ref[h][k], niji[h].get(k, ()))
+            for h in headers for k in ref[h] for x, y, first in [k] if ref[h][k] or niji[h].get(k)]
+    return headers, rows
+
+
+def known_order():
+    """aliases-order-known.tsv: the (header, X, Y, first) rows libniji is known to fail (kernel-spelled targets)."""
+    with open(KNOWN) as f:
+        rows = [line.rstrip("\n").split("\t") for line in f if not line.startswith("#")]
+    return {tuple(r) for r in rows[1:]}
+
+
+def order_lines(rows, headers, known=None):
+    """(FAIL lines, NOTE lines) of compare_order's rows: a name the reference resolves and libniji does not fails,
+    unless the row is known; a known row of a probed header that no longer fails fails too (the list only shrinks)."""
+    known = known_order() if known is None else known
+    fails, notes, seen = [], [], set()
+    for h, x, y, first, a, b in rows:
+        pre = f"{x} defined as {y}" if first == "alias" else f"{y} defined as {x}"
+        line = (f"ALIAS-ORDER {h}: with {pre} before it, {' '.join(b) or '-'} without a value in libniji, "
+                f"{' '.join(a) or '-'} in the reference")
+        bad = bool(set(b) - set(a))
+        if bad:
+            seen.add((h, x, y, first))
+        (fails if bad and (h, x, y, first) not in known else notes).append(line + (" (known)" if bad else ""))
+    for h, x, y, first in sorted(known - seen):
+        if h in headers:
+            fails.append(f"ALIAS-ORDER {h}: {x} {y} {first} passes now; drop its row from {os.path.basename(KNOWN)}")
+    return fails, notes
+
+
 def problems(ctx):
-    """header_check.py entry: FAIL lines for the ENFORCED headers' differences; the others are NOTE lines."""
+    """header_check.py entry: FAIL lines for the ENFORCED headers' differences and for every alias pair whose name
+    keeps its value in the reference but not in libniji after the program defined either name first (ALIAS-ORDER);
+    the others are NOTE lines."""
     if os.environ.get("NIJI_ALIAS_PROBE") == "0":
         print("NOTE aliases: skipped (NIJI_ALIAS_PROBE=0)")
         return []
@@ -157,12 +254,17 @@ def problems(ctx):
         else:
             print("NOTE " + line)
     print(f"NOTE aliases: {len(headers)} headers, {sum(len(r) for r in ref.values())} reference aliases, {len(diffs)} differences")
-    return fails
+    oheaders, rows = compare_order(inc, work, jobs, skip)
+    ofails, onotes = order_lines(rows, set(oheaders))
+    for line in onotes:
+        print("NOTE " + line)
+    print(f"NOTE aliases: order of {len(oheaders)} headers' pairs, {len(ofails)} failing, {len(onotes)} noted")
+    return fails + ofails
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("mode", choices=["table", "check"])
+    ap.add_argument("mode", choices=["table", "check", "order"])
     ap.add_argument("--include", default=os.path.join(ROOT, "libc-include"))
     ap.add_argument("--headers", default="")
     ap.add_argument("--work", default="")
@@ -184,6 +286,15 @@ def main():
                     f.write(f"{h}\t{x}\t{ref[h][x]}\n")
         print(f"aliases: {len(headers)} headers, {sum(len(r) for r in ref.values())} aliases written to {TABLE}")
         return 0
+    if args.mode == "order":
+        oheaders, rows = compare_order(os.path.abspath(args.include), work, args.jobs, form.must_fail_headers())
+        ofails, onotes = order_lines(rows, set(oheaders))
+        for line in ofails:
+            print("FAIL " + line)
+        for line in onotes:
+            print("NOTE " + line)
+        print(f"aliases: order of {len(oheaders)} headers' pairs, {len(ofails)} failing, {len(onotes)} noted")
+        return 1 if ofails else 0
     headers, ref, diffs = compare(os.path.abspath(args.include), work, args.jobs, only, form.must_fail_headers())
     for h, x, a, b in diffs:
         print(f"{'FAIL' if h in ENFORCED else 'NOTE'} ALIAS-DIFF {h}: {x} is {a} in the reference, {b} in libniji")
