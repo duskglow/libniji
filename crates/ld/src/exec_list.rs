@@ -4,7 +4,7 @@
 //! replaces the vendor's of the same name (an empty one masks it). Each line is one exact resolved
 //! path (after symlinks) of an object allowed to ask for an executable stack: no patterns, no
 //! comments, no trimming, compared byte for byte. The fragment, the object and the directories
-//! holding them count only when owned by root and not writable by group or others ([`trusted`]).
+//! holding them count only when owned by root and not writable by group or others ([`crate::trust`]).
 //! The loader (`niji-boundary`) reads these files only on the `PT_GNU_STACK` executable branch and
 //! never in a secure (`AT_SECURE`) process.
 
@@ -14,15 +14,6 @@ pub const VENDOR_DIR: &[u8] = b"/usr/lib/niji/execstack.d\0";
 pub const ADMIN_DIR: &[u8] = b"/etc/niji/execstack.d\0";
 /// The `LD_DEBUG` category that logs each acceptance by the allowlist (also logged under `all`).
 pub const DEBUG_CATEGORY: &[u8] = b"execstack";
-
-/// The permission bits that make a file or directory writable by its group or by others.
-const GROUP_OTHER_WRITE: u32 = 0o022;
-
-/// Whether a file or directory with owner `uid` and mode `mode` can be trusted: root-owned and
-/// not writable by group or others.
-pub fn trusted(uid: u32, mode: u32) -> bool {
-    uid == 0 && mode & GROUP_OTHER_WRITE == 0
-}
 
 /// Whether the directory entry `name` is a fragment, as the shell pattern `*.conf` matches: it ends
 /// in `.conf` and does not begin with a dot.
@@ -164,18 +155,6 @@ mod tests {
     fn matches(target: &[u8], pieces: &[&[u8]]) -> bool {
         let mut m = LineMatch::new(target);
         pieces.iter().any(|p| m.feed(p)) || m.finish()
-    }
-
-    /// no spec clause (COMPAT-19 allowlist, owner ruling 2026-11-20: root-owned, not writable by
-    /// group or others).
-    #[test]
-    fn trust() {
-        assert!(trusted(0, 0o100644));
-        assert!(trusted(0, 0o040755));
-        assert!(!trusted(1, 0o100644));
-        assert!(!trusted(0, 0o100664));
-        assert!(!trusted(0, 0o100646));
-        assert!(!trusted(0, 0o041777));
     }
 
     /// no spec clause (COMPAT-19 allowlist: fragments are `*.conf`, as the shell pattern matches).
