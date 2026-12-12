@@ -66,4 +66,15 @@ static inline __attribute__((always_inline)) void fault_count_report(long n) {
     if (fault_count_maps_wanted())
         fault_count_maps();
 }
+
+/* Moves the stack pointer down to one fixed offset in its page (the frame address 2 KiB into a page). The
+ * randomized layout puts the initial stack at any 16-byte offset, so a counted path's frames reach a new stack
+ * page in some runs and not in others; from a fixed offset they touch the same stack pages every run. Use it first
+ * in main, before the first count. */
+#define FAULT_COUNT_FIX_STACK()                                                                                    \
+    do {                                                                                                           \
+        unsigned long fault_count_fp_ = (unsigned long)__builtin_frame_address(0);                                \
+        char *volatile fault_count_pad_ = __builtin_alloca((fault_count_fp_ - 2048) & 4095);                      \
+        (void)fault_count_pad_;                                                                                    \
+    } while (0)
 #endif

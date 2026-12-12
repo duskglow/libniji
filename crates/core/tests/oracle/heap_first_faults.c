@@ -7,6 +7,7 @@
 #include "fault_count.h"
 
 int main(void) {
+    FAULT_COUNT_FIX_STACK();
     long before = fault_count();
     if (fault_count() < 0)
         return 1;
