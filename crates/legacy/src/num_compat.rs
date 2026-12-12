@@ -12,7 +12,7 @@ use niji::error::{Errno, Result};
 use niji::num::first_trailing_one;
 use niji::num::format::{exact, format_float, round_digits, Bounded, Case, Decimal, Sink, Spec, Style};
 use niji::text::{Held, Source};
-use niji::num::parse::{parse_float_text, parse_i64, parse_u64, Dialect, FloatRange, ParsedUnsigned, Signals, Status};
+use niji::num::parse::{parse_float_text, parse_i64, parse_int, Dialect, FloatRange, ParsedUnsigned, Signals, Status};
 use niji_kernel::machine::Machine;
 use niji_rt::fpu::{self, Flags};
 use niji::num::{Float, Format, Rounding, Value};
@@ -171,43 +171,44 @@ fn end_at<T>(end: Option<impl Cursor>, addr: usize, used: usize) {
 /// `strtol` and its siblings: the value and the `errno` to report. No digits: 0 and the end at
 /// the start; overflow: the clamped value and `ERANGE`; an invalid base: 0 and `EINVAL`, the
 /// end untouched.
+#[inline(always)]
 pub fn strtol<C: Source + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (i64, Option<Errno>) {
-    let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
-    let p = parse_i64(t, b, dialect);
-    match p.status {
-        Status::InvalidBase => (0, Some(Errno::EINVAL)),
-        Status::NoDigits => {
-            end_at::<C::Unit>(end, addr, 0);
-            (0, None)
-        }
-        Status::Overflow => {
-            end_at::<C::Unit>(end, addr, p.used);
-            (p.value, Some(Errno::ERANGE))
-        }
-        Status::Ok => {
-            end_at::<C::Unit>(end, addr, p.used);
-            (p.value, None)
-        }
-    }
+    let (v, e) = strto_word(t, addr, end, base, dialect, true);
+    (v as i64, e)
 }
 
 /// `strtoul` and its siblings, as [`strtol`]; a negated magnitude wraps (D-8.2).
+#[inline(always)]
 pub fn strtoul<C: Source + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (u64, Option<Errno>) {
+    strto_word(t, addr, end, base, dialect, false)
+}
+
+/// [`strtol`] (`signed`, the value's bits) and [`strtoul`]: one body per source and end, so a
+/// program calling both carries the parser once (D-4.78).
+#[inline(never)]
+fn strto_word<C: Source + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect, signed: bool) -> (u64, Option<Errno>) {
     let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
-    let p = parse_u64(t, b, dialect);
-    match p.parsed.status {
+    let r = parse_int(t, b, dialect);
+    let (value, used, status) = if signed {
+        let p = r.signed();
+        (p.value as u64, p.used, p.status)
+    } else {
+        let p = r.unsigned();
+        (strtoul_value(p), p.parsed.used, p.parsed.status)
+    };
+    match status {
         Status::InvalidBase => (0, Some(Errno::EINVAL)),
         Status::NoDigits => {
             end_at::<C::Unit>(end, addr, 0);
             (0, None)
         }
         Status::Overflow => {
-            end_at::<C::Unit>(end, addr, p.parsed.used);
-            (u64::MAX, Some(Errno::ERANGE))
+            end_at::<C::Unit>(end, addr, used);
+            (value, Some(Errno::ERANGE))
         }
         Status::Ok => {
-            end_at::<C::Unit>(end, addr, p.parsed.used);
-            (strtoul_value(p), None)
+            end_at::<C::Unit>(end, addr, used);
+            (value, None)
         }
     }
 }

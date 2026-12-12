@@ -256,6 +256,32 @@ pub(crate) fn strto_u64(r: Option<StrtoInt>) -> ParsedUnsigned {
     ParsedUnsigned { parsed, negated: t.neg && t.digits != 0 }
 }
 
+/// The `strtol`/`strtoul` grammar's answer before either range rule is applied, so one body can
+/// serve both (D-4.78).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct IntParse(Option<StrtoInt>);
+
+impl IntParse {
+    /// As [`parse_i64`] reports it.
+    #[inline(always)]
+    pub fn signed(self) -> ParsedInt<i64> {
+        strto_i64(self.0)
+    }
+
+    /// As [`parse_u64`] reports it.
+    #[inline(always)]
+    pub fn unsigned(self) -> ParsedUnsigned {
+        strto_u64(self.0)
+    }
+}
+
+/// The `strtol`/`strtoul` grammar on the text at the source (as [`parse_i64`]), the range rule
+/// left to the caller.
+#[inline(always)]
+pub fn parse_int<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> IntParse {
+    IntParse(strto_int(c, base, dialect))
+}
+
 /// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64) on the text at the source, read up to
 /// the first unit that ends the number (a slice comes in through [`Known`]).
 pub fn parse_i64<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> ParsedInt<i64> {

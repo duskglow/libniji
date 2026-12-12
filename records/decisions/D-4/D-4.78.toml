@@ -1,0 +1,11 @@
+id = "D-4.78"
+section = "s04"
+spec = "§8.1"
+ann = "PERF"
+status = "active"
+story = "PERF-NUM-PARSE-CURSOR-3"
+date = "2026-12-12"
+tests = ["crates/core/src/text/source.rs::the_number_parsers_give_the_whole_text_answers_at_every_window_split"]
+body = '''
+**One `strtol`/`strtoul` body per source** (PERF-NUM-PARSE-CURSOR-3). `num_compat::strto_word` (out of line) parses, applies the signed or unsigned range rule (an argument) and stores the end; `strtol` and `strtoul` are inline wrappers, so a program calling both carries the parser once (`parse_int` gives the grammar's answer before a range rule). Two inlined ~2.1 KB copies pushed the release tool start-up mode from 2 to 3 text windows (WINDOW-BIN-BYTES). Out of line one level lower (`strto_int`, its answer returned in memory) cost 10 to 21 instructions per call; here the answer comes back in registers. The waste-counts `strtoul` row counts the C99 `strtoul` entry its exports name (`strtoul_hex` the C23 one).
+'''

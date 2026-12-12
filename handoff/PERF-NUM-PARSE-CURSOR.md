@@ -1,61 +1,48 @@
-# PERF-NUM-PARSE-CURSOR handoff (leg 4: PERF-NUM-PARSE-CURSOR-2, refresh leg 2)
+# PERF-NUM-PARSE-CURSOR handoff (leg 5: PERF-NUM-PARSE-CURSOR-3)
 
-Branch `task/perf-num-parse-cursor-2`, code head 42cb962a3 (merged with origin/next df3115782) plus this record.
-Role keke:~/w/n3 (sync with `--base origin/next`). Job scripts: keke ~/work/PERF-NUM-PARSE-CURSOR-2/ (m.sh, cnt.sh,
-rel.sh, relc.sh, fastc.sh).
-
-## BLOCKER: the release build breaks WINDOW-BIN-BYTES (flag #11391)
-
-`NIJI_FULL_PROFILE=1 cargo xtask so` on this branch: `mode tool: 3 windows of 65536 bytes > windows-release 2`
-(job perf-num-parse-cursor-2-rel, 01:01Z; the same red at perf-num-parse-cursor-counts4 on the previous leg's head).
-next's CI release builds (78e90c659 .. 8229f8135) are 2/2. Bins 0 and 1 are full (headroom 248 and 52 bytes) and
-tool mode spills into bin 2; the members tool runs include `num_compat::strtol/strtoul<ZText>` (2110 bytes). The
-branch must not land until this is fixed: the train builds release.
-Cause (diff of target/product/release/layout-bins.tsv, next's CI release build 00:25Z vs this branch, sections
-whose signature has `tool`; script bindiff.py in the scratch dir): tool mode +1275 bytes:
-`num_compat::strtol<ZText, PtrCell<i8>>` +2138 and `num_compat::strtoul<ZText, ..>` +2110 (new), strtoimax +86;
-gone: `s08_numeric::strtol_narrow` -1999, `parse_u64<Known>` -868, strtoul 284 -> 93.
-Next step: make strtol and strtoul (and strtoimax) share ONE out-of-line integer machine instantiation over
-`ZText` (signedness as a run-time argument or after the shared magnitude read), so tool mode carries one ~2.1 KB
-body, not two; re-count the strtol-family rows (tail 1, T=0), release build (layout 2/2), gate, plants.
+Branch `task/perf-num-parse-cursor-3` (= cursor-2's head eaf08ce1d plus this leg). Role mei:~/w/s4 (Skylake-SP;
+sync `--base origin/next`). Job scripts: mei ~/work/PERF-NUM-PARSE-CURSOR-3/ (fr.sh: fast so + counts, then release
+so + counts; br.sh: the inherited head's two files swapped in, release so + counts, restored). mei and keke give the
+same counts (fast inherited head: identical rows).
 
 ## Done (this leg)
 
-- Ruling #11332 applied (42cb962a3): tailcost counts T = 1 for rows marked `from1` (strtod, strtof, atof);
-  waste-counts judges those rows from T = 1 (T = 4000 minus T = 1) and prints the head read (T = 1 minus T = 0)
-  unbounded; a new `t0` limit kind bounds T = 0 (+2 +1%) on release products only (fast: skipped with a note); a
-  T = 1 row without a `t0` line is red. Unit test `a_row_with_a_t1_point_is_judged_from_it_and_its_t0_has_its_own_bound`.
-- Limits from the release libc.a (written before the layout check; counted by relc.sh, no .profile marker so
-  waste-counts itself would not judge it): tail strtod/strtof/atof 73 (439-366, 436-363, 439-366); t0 strtod 350,
-  strtof 347, atof 350. strtol family stays at 1.
-- D-4.77 (record) for `Stop::STOPS_AT_ZERO`, the digit table and the float digit-run skip.
-- Plants file: +2 (waste-t1-slope, waste-t0-bound); a plant dropping `from1` was removed: it cannot be caught by
-  design (the head read, 16, is inside the tail slack, and the ruling leaves it unbounded).
+- Release WINDOW-BIN-BYTES fixed (#11422): `num_compat::strto_word` (inline(never)) is the one strtol/strtoul body
+  per source and end; `strtol`/`strtoul` are inline wrappers; core `parse_int`/`IntParse` give the grammar's answer
+  before a range rule. Release so on mei: rc 0, tool mode in bins 0 and 2 (2/2). The #11332 bounds hold on release:
+  t0 strtod/strtof/atof 350/347/350, tails 73/73/73. D-4.78.
+- Rejected variant: `strto_int` out of line (answer returned in memory): fast +10 to +21 per call. Not kept.
+- Plant strtoul-measure survived because tailcost's `strtoul` row called `__isoc23_strtoul` (`_GNU_SOURCE` plus the
+  host's 2.39 headers redirect it), not the `strtoul` its exports name. The row now calls the C99 entry through an asm
+  label (tailcost.c); `strtoul_hex` keeps counting the C23 one.
+- D-4.77 corrected: STOPS_AT_ZERO is a constant ~6 instructions per call, and no row bounds it yet.
+- Plants file handoff/PERF-NUM-PARSE-CURSOR-3-plants.txt (4 plants; not run yet).
 
-## Measured (keke, Zen 1, release libc.a of 42cb962a3's code; instructions per call, harness cnt.sh)
+## Open: ruling #11460 (coordinator note 02:51Z; it is the spec now)
 
-    row                  release   glibc   bar
-    strtoul "12345"      219       198     <= 225  MET
-    strtol "12345"       220       193     <= 139
-    atoi "12345"         221       194
-    strtoul16 "0x7fff"   255       201     <= 249
-    strtod "1.5"         351       685     <= 238
-    a64l "abc"            57        42     <= 93   MET
-    inet_aton            437       656     <= 431
-    ether_aton           377       247     <= 246
+(a) strtod_digits release run row 63.42 vs limit 51.1 (fast 51.43; inherited head release also 63.42). Run ONE release
+    counts job of origin/next on mei (same row). Equal within spread: set `run strtod_digits` to the release value,
+    no headroom, say so in the commit. Lower on next: this branch made it worse; fix it here.
+(b) Keep plant digits-zero-test. Give the integer rows (strtol, strtoul, strtoul_hex, strtoull, strtoimax, atoi,
+    atol) T = 0 bounds at their release values, in the #11332 shape (mark them from1 in tailcost.c, `t0` lines in
+    bench/waste/limits.tsv). The plant must then run on release products
+    (`NIJI_FULL_PROFILE=1 cargo xtask so && cargo xtask waste-counts`, msg `t0 row .(strtol|atoi).*over its bound`).
 
-tailcost release: strtod T=0/1/4000 350/366/439 (head read 16); fast 352/370/454 (head read 18, tail 84, passes
-73 + slack 89.7). All other tail rows flat (strto* integer 1.0).
+## Open: +9 instructions per call on every integer row (FIX BEFORE SETTING (b)'s bounds)
 
-## Jobs on 42cb962a3 (keke)
+Same host and harness, release: inherited 221/220/256/222/221/221 (strtol/strtoul/strtoul_hex/atoi/atol/strtoimax)
+-> this head 230/230/266/231/230/230. Fast: 223 -> 232 strtol, 224 -> 233 atoi. atoi does not call strto_word, so
+probably a ZText helper (peek/bump/taken/window) is no longer inlined now that there is one more call site. Next
+step: objdump `atoi` and `strto_word` in both release libc.a files and count `call`s; force-inline the helper (or
+route atoi/atol through strto_word), so that it matches the inherited head (strtol 221) with layout 2/2. Then set (b)
+at the fixed values. Do not set bounds at 230.
 
-perf-num-parse-cursor-2-gate2 (direct tier) and perf-num-parse-cursor-2-plants2 (12 plants, one file): see the
-hand-back for their results. fastc (fast waste-counts green, xtask waste tests 14 ok, xtask clippy clean).
+## Then
+
+Commit, sync, the direct gate (`cargo xtask affected --run`), plants (the file above plus digits-zero-test on release),
+release counts, hand back.
 
 ## What not to redo
 
-The merge, the row deletions, the digit-run skip, the strtol step, the #11332 tooling and limits.
-
-## Later
-
-strtod T > 0 (the parse and decision on an 8-unit head); the T = 0 bars above (shared head cost, #11140/#11212).
+The merge, row deletions, digit-run skip, strtol step, #11332 tooling and limits, the layout cause hunt (done: the two
+inlined copies), the strtoul-row diagnosis.

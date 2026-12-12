@@ -110,7 +110,10 @@ static void s_rspnum(int t) { run(' ', t, "12345"); }
 
 static void c_none(void) { sink = 0; }
 static void c_strtol(void) { sink = strtol(buf, NULL, 10); }
-static void c_strtoul(void) { sink = (long)strtoul(buf, NULL, 10); }
+/* _GNU_SOURCE sends strtoul to its C23 entry; the strtoul row counts the C99 entry its exports name, strtoul_hex
+ * the C23 one. */
+extern unsigned long strtoul_c99(const char *, char **, int) __asm__("strtoul");
+static void c_strtoul(void) { sink = (long)strtoul_c99(buf, NULL, 10); }
 static void c_strtoul16(void) { sink = (long)strtoul(buf, NULL, 16); }
 static void c_strtoull(void) { sink = (long)strtoull(buf, NULL, 10); }
 static void c_strtoimax(void) { sink = (long)strtoimax(buf, NULL, 10); }
