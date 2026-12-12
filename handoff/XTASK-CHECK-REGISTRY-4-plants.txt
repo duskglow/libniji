@@ -1,0 +1,13 @@
+# XTASK-CHECK-REGISTRY-4 plants (cargo xtask plants): the registry plants of legs 1 and 3, rerun on the head merged with next after the static-archive split (whose module build.rs now collects).
+# build.rs leaves out the last module (waste, which declares checks): its checks would silently drop out of `static`.
+skip-last | xtask/build.rs | lit:let with: Vec<&str> = mods.iter() ==> let with: Vec<&str> = mods[..mods.len() - 1].iter() | cargo test -p xtask --bin xtask -- static_checks_are_collected_and_unique | msg:are those build.rs collects
+# A module declares its list in another form (`pub const`): build.rs refuses it rather than skipping it.
+other-form | xtask/src/waste.rs | lit:pub(crate) const STATIC_CHECKS: ==> pub const STATIC_CHECKS: | cargo test -p xtask --bin xtask -- static_checks_are_collected_and_unique | msg:declares its static checks only as
+# The same check registered by two modules (two branches adding it in different files).
+duplicate | xtask/src/policy.rs | perl:s/\n    \("crash-audit", crash_audit\),\n/\n    ("crash-audit", crash_audit),\n    ("trace", crash_audit),\n/ | cargo test -p xtask --bin xtask -- static_checks_are_collected_and_unique | msg:is registered twice
+# affected forgets that every module's tests sit under `modules::`: an exact filter on the real path is missed.
+no-modules-seg | xtask/src/affected/run.rs | lit:segs.insert(0, "modules".to_string()); ==> segs.truncate(segs.len()); | cargo test -p xtask --bin xtask -- unit_tests_may_read_products_follows_the_unit_rule | msg:the path under .modules.
+# health.rs declares its list in another form: build.rs refuses it rather than dropping health-sites.
+health-form | xtask/src/health.rs | lit:pub(crate) const STATIC_CHECKS: ==> pub const STATIC_CHECKS: | cargo test -p xtask --bin xtask -- static_checks_are_collected_and_unique | msg:declares its static checks only as
+# time_bounds registers a name another module already holds (trace): refused as a duplicate.
+time-bounds-dup | xtask/src/time_bounds.rs | lit:("time-bounds", check), ==> ("trace", check), | cargo test -p xtask --bin xtask -- static_checks_are_collected_and_unique | msg:is registered twice
