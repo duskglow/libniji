@@ -1,10 +1,11 @@
 # Limits of the counted waste rows (cargo xtask precheck: waste-counts; xtask/src/waste.rs, bench/waste/tailcost.c).
-# tail<TAB>row<TAB>slope limit (instructions per call, T = 4000 minus T = 0)<TAB>exports the row covers (comma separated)
+# tail<TAB>row<TAB>slope limit (instructions per call, T = 4000 minus T = 0; minus T = 1 for a row counted at T = 1)<TAB>exports the row covers (comma separated)
+# t0<TAB>row<TAB>instructions per call at T = 0 (a row counted at T = 1; release products only)
 # lock<TAB>row<TAB>locked operations per call
 # run<TAB>row<TAB>instructions per unit (a parse of a run of T units, T = 4000 to T = 100000; above it: faster than linear)
 # norow<TAB>export<TAB>reason (an export holding a reader call that has no tail row)
 tail	a64l	18	a64l
-tail	atof	74	atof
+tail	atof	73	atof
 tail	atoi	1	atoi
 tail	atol	1	atol
 tail	ether_aton	5	ether_aton
@@ -25,8 +26,8 @@ tail	strptime	320	strptime,strptime_l
 tail	strsep	318	strsep
 tail	strspn	318	strspn
 tail	strstr	0	-
-tail	strtod	74	-
-tail	strtof	74	-
+tail	strtod	73	-
+tail	strtof	73	-
 tail	strtoimax	1	-
 tail	strtok_r	318	__strtok_r,strtok_r
 tail	strtol	1	-
@@ -42,6 +43,9 @@ tail	wcsstr	0	wcsstr
 tail	wcstod	20019	__wcstod_internal,__wcstod_l,wcstod,wcstod_l
 tail	wcstol	20010	__wcstol_internal,__wcstol_l,wcstol,wcstol_l
 tail	wcstoul	20011	__wcstoul_internal,__wcstoul_l,wcstoul,wcstoul_l
+t0	atof	350
+t0	strtod	350
+t0	strtof	347
 run	strtod_digits	51.1
 run	wcstod_digits	64.0
 run	wcstod_sp	40.8

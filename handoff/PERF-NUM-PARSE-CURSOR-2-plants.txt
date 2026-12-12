@@ -9,3 +9,5 @@ digit-safe-bound | crates/core/src/text/source.rs | lit:const SAFE: u64 = 1 << 5
 float-digit-skip | crates/core/src/num/parse.rs | lit:ran = (p.used == head.len() && head.last().is_some_and(|&u| is_digit(u))).then_some(head.len()); ==> ran = None; | cargo xtask so && cargo xtask waste-counts | msg:run row .strtod_digits.*over its limit
 digit-table-upper | crates/core/src/num/parse.rs | lit:t[(b'A' + i) as usize] = 10 + i; ==> t[(b'A' + i) as usize] = 11 + i; | cargo test -p niji --lib num::parse | msg:FAILED|panicked
 digits-zero-test | crates/core/src/text/source.rs | lit:const STOPS_AT_ZERO: bool = true; ==> const STOPS_AT_ZERO: bool = false; | cargo xtask so && cargo xtask waste-counts | msg:tail row .(strtol|atoi|atol|strtoimax).*over its limit
+waste-t1-slope | xtask/src/waste.rs | lit:let slope = b - base; ==> let slope = b - a; | cargo test -p xtask --bin xtask -- waste:: | msg:a_row_with_a_t1_point.*FAILED|panicked
+waste-t0-bound | xtask/src/waste.rs | lit:a > limit + HEAD_SLACK_ABS ==> a > 2.0 * limit + HEAD_SLACK_ABS | cargo test -p xtask --bin xtask -- waste:: | msg:a_row_with_a_t1_point.*FAILED|panicked
