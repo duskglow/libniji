@@ -29,6 +29,7 @@ mutation was no longer recoverable, so B is a stand-in.
 
 ## Results
 See the report json (`impact`, `informational`). A after: 599 s cold (the warm copy was busy), 4 CAUGHT, no products built.
+A before: 1141 s (--cold; 2 copies), 4 CAUGHT, products built (596 s) and rebuilt with revert-const (382 s).
 B after: 1110 s, SURVIVED, products built and rebuilt (as before).
 
 ## Left
