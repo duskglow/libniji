@@ -209,6 +209,28 @@ mod tests {
     const REAL: u32 = 1000;
     const LOADER: u32 = 2000;
 
+    /// no spec clause (D-X.254: the key names a kind and a version; any change of either changes it).
+    #[test]
+    fn key_covers_the_kind_and_every_identity_field() {
+        let base = Identity { dev: 1, ino: 2, size: 3, mtime: (4, 5), ctime: (6, 7) };
+        let k = base.key(Kind::Cache);
+        assert_ne!(k, 0);
+        assert_eq!(k, base.key(Kind::Cache));
+        assert_ne!(k, base.key(Kind::Preload));
+        let others = [
+            Identity { dev: 9, ..base },
+            Identity { ino: 9, ..base },
+            Identity { size: 9, ..base },
+            Identity { mtime: (9, 5), ..base },
+            Identity { mtime: (4, 9), ..base },
+            Identity { ctime: (9, 7), ..base },
+            Identity { ctime: (6, 9), ..base },
+        ];
+        for o in others {
+            assert_ne!(k, o.key(Kind::Cache), "{o:?}");
+        }
+    }
+
     fn facts(mode: u32, uid: u32, size: i64) -> Facts {
         Facts { mode, uid, size, id: Identity::default() }
     }

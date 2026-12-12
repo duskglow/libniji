@@ -29,12 +29,23 @@ fn plain() -> Setting {
     Setting { secure: false, debug: false }
 }
 
+/// Whether the kernel ran this process as set-group-ID (it sets `AT_SECURE` then): the real and
+/// effective group IDs of `/proc/self/status` differ. (`/proc/self/auxv` of such a process is
+/// not readable by its own user: it is not dumpable.)
+fn at_secure_from_auxv() -> bool {
+    let st = std::fs::read_to_string("/proc/self/status").unwrap();
+    let gid = st.lines().find_map(|l| l.strip_prefix("Gid:")).unwrap();
+    let f: Vec<&str> = gid.split_whitespace().collect();
+    f[0] != f[1]
+}
+
 /// The child's work: one report; its outcome name goes to stdout.
 fn child() -> bool {
     let Ok(case) = std::env::var(CASE) else { return false };
     let key: u64 = std::env::var(KEY).unwrap().parse().unwrap();
     let how = match case.as_str() {
         "secure" => Setting { secure: true, debug: true },
+        "auxv" => Setting { secure: at_secure_from_auxv(), debug: true },
         _ => plain(),
     };
     let o = run(key, b"/var/cache/ld.so.cache", how, &std::env::var(SOCK).unwrap(), &std::env::var(DIR).unwrap());
@@ -73,17 +84,15 @@ fn drain(s: &UnixDatagram) -> Vec<String> {
 /// Not a test of its own: the child entry (it does nothing in the parent).
 #[test]
 fn children() {
-    if child() {
-        return;
-    }
+    let _ran_as_child = child();
 }
 
 #[test]
 fn reports_once_per_version() {
     let dir = scratch::Scratch::sock_dir("trust-report");
-    let sock = dir.as_path().join("log");
+    let sock = (*dir).join("log");
     let log = UnixDatagram::bind(&sock).unwrap();
-    let markers = dir.as_path().join("shm");
+    let markers = (*dir).join("shm");
     std::fs::create_dir(&markers).unwrap();
     let (s, m) = (sock.to_str().unwrap(), markers.to_str().unwrap());
     let key = 0x1000 + u64::from(std::process::id());
@@ -131,18 +140,52 @@ fn a_filter_that_kills_on_socket_gets_no_report() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let src = root.join("tests/oracle/kill_socket_trap.c");
     let dir = scratch::Scratch::sock_dir("trust-report-kill");
-    let exe = dir.as_path().join("trap");
+    let exe = (*dir).join("trap");
     if !Command::new("cc").arg("-o").arg(&exe).arg(&src).status().is_ok_and(|s| s.success()) {
         eprintln!("skipped: no C compiler for the seccomp trap");
         return;
     }
-    let sock = dir.as_path().join("log");
+    let sock = (*dir).join("log");
     let log = UnixDatagram::bind(&sock).unwrap();
-    let markers = dir.as_path().join("shm");
+    let markers = (*dir).join("shm");
     std::fs::create_dir(&markers).unwrap();
     let o = spawn("plain", 0x77 + u64::from(std::process::id()), sock.to_str().unwrap(), markers.to_str().unwrap(), &[exe.to_str().unwrap()]);
     assert!(o.status.success(), "the child must not be killed: {:?}", o.status);
     assert_eq!(outcome(&o), "Filtered");
     assert!(drain(&log).is_empty());
     assert_eq!(std::fs::read_dir(&markers).unwrap().count(), 0, "no marker when nothing was sent");
+}
+
+/// A set-group-ID copy of this test binary (tests/secure_env.rs style): the kernel sets
+/// `AT_SECURE`, the process reads it from its own auxiliary vector, and no marker or
+/// standard-error line appears while the record is still sent.
+#[test]
+fn a_set_group_id_program_leaves_no_marker_and_prints_nothing() {
+    let id = |a: &str| String::from_utf8(Command::new("id").arg(a).output().unwrap().stdout).unwrap();
+    let egid = id("-g").trim().to_owned();
+    let Some(group) = id("-G").split_whitespace().find(|g| *g != egid).map(str::to_owned) else {
+        eprintln!("skipped: this user has no supplementary group for a set-group-ID copy");
+        return;
+    };
+    let dir = scratch::Scratch::sock_dir("trust-report-sgid");
+    let exe = (*dir).join("copy");
+    std::fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+    assert!(Command::new("chgrp").arg(&group).arg(&exe).status().unwrap().success());
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o2755)).unwrap();
+    let sock = (*dir).join("log");
+    let log = UnixDatagram::bind(&sock).unwrap();
+    let markers = (*dir).join("shm");
+    std::fs::create_dir(&markers).unwrap();
+    let o = Command::new(&exe)
+        .args(["--exact", "children", "--nocapture"])
+        .env(CASE, "auxv")
+        .env(SOCK, &sock)
+        .env(DIR, &markers)
+        .env(KEY, (0x99 + u64::from(std::process::id())).to_string())
+        .output()
+        .unwrap();
+    assert_eq!(outcome(&o), "Sent", "{}", String::from_utf8_lossy(&o.stdout));
+    assert_eq!(drain(&log).len(), 1);
+    assert!(o.stderr.is_empty(), "stderr: {}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(std::fs::read_dir(&markers).unwrap().count(), 0, "a set-group-ID program makes no marker");
 }

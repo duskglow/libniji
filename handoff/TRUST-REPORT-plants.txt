@@ -1,0 +1,16 @@
+# TRUST-REPORT plants: the report of an ignored file (core::trust_report, Identity::key)
+seccomp-skip | crates/core/src/trust_report.rs | lit:if crate::system::seccomp_mode(sys) != Some(0) { ==> if false { | cargo test -p niji --test trust_report | msg:a_filter_that_kills.*FAILED|must not be killed|panicked
+excl | crates/core/src/trust_report.rs | perl:s/O_EXCL \| // | cargo test -p niji --test trust_report | msg:reports_once_per_version.*FAILED|panicked
+eexist-ours | crates/core/src/trust_report.rs | lit:Err(Errno::EEXIST) => !marker_is_ours(sys, path, euid), ==> Err(Errno::EEXIST) => false, | cargo test -p niji --test trust_report | msg:reports_once_per_version.*FAILED|panicked
+marker-mode | crates/core/src/trust_report.rs | lit:&& st.mode & 0o7777 == 0o600) ==> ) | cargo test -p niji --test trust_report | msg:reports_once_per_version.*FAILED|panicked
+marker-owner | crates/core/src/trust_report.rs | lit:st.uid == euid && ==> | cargo test -p niji --test trust_report | equivalent:a non-root test cannot make another owner's marker, so the owner check is untested here (reported as a gap)
+secure-marker | crates/core/src/trust_report.rs | lit:if !how.secure && !claim_marker(sys, marker_dir, r) { ==> if !claim_marker(sys, marker_dir, r) { | cargo test -p niji --test trust_report | msg:(a_set_group_id|reports_once).*FAILED|panicked
+secure-stderr | crates/core/src/trust_report.rs | lit:if how.debug && !how.secure { ==> if how.debug { | cargo test -p niji --test trust_report | msg:(a_set_group_id|reports_once).*FAILED|panicked
+priority | crates/core/src/trust_report.rs | perl:s/\| 2;/\| 3;/ | cargo test -p niji --lib trust_report | msg:datagram_shape.*FAILED|panicked
+field-cap | crates/core/src/trust_report.rs | lit:for &c in s.iter().take(FIELD_CAP) { ==> for &c in s.iter() { | cargo test -p niji --lib trust_report | msg:datagram_shape.*FAILED|panicked
+control-bytes | crates/core/src/trust_report.rs | lit:c < 0x20 || c == 0x7f ==> false | cargo test -p niji --lib trust_report | msg:datagram_shape.*FAILED|panicked
+in-process-table | crates/core/src/trust_report.rs | lit:Err(k) if k == key => return false, ==> Err(k) if k == key => return true, | cargo test -p niji --lib trust_report | msg:once_per_key.*FAILED|panicked
+full-table | crates/core/src/trust_report.rs | perl:s/\}\n    false\n\}\n\n\/\/\/ Appends/}\n    true\n}\n\n\/\/\/ Appends/ | cargo test -p niji --lib trust_report | msg:once_per_key.*FAILED|panicked
+send-flags | crates/core/src/trust_report.rs | perl:s/MSG_DONTWAIT \| MSG_NOSIGNAL/0/ | cargo test -p niji --test trust_report | equivalent:no test fills the logger's queue or closes its end, so the flags are untested here (reported as a gap)
+key-field | crates/ld/src/trust.rs | lit:self.ctime.1.cast_unsigned()] ==> 0] | cargo test -p niji-ld --lib trust:: | msg:key_covers.*FAILED|panicked
+key-kind | crates/ld/src/trust.rs | lit:eat(kind.name().as_bytes()); ==> | cargo test -p niji-ld --lib trust:: | msg:key_covers.*FAILED|panicked
