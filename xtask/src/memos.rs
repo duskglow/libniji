@@ -13,9 +13,9 @@
 //! - `once`: a part that names `OnceLock`, `OnceCell`, `LazyLock` or `LazyCell`, named by the field, `let`, `static`
 //!   or `type` it declares (`-` when it declares none);
 //! - `raw-item`: a raw locale item read (`.item(Cat::`, `.string(Cat::`, `.item_parsed(`, `.langinfo(`,
-//!   `.langinfo_string(`) outside the locale module: the category views and C interfaces that read items rather
-//!   than derive facts. The other crates cannot compile such a read (`Locale::item` is `pub(crate)`); this keeps
-//!   the `niji` crate honest too.
+//!   `.langinfo_string(`, `.langinfo_in(`, `.langinfo_string_in(`) outside the locale module: the category views and C interfaces that read items rather
+//!   than derive facts. A read by category and index does not compile outside the locale module (the reads take a
+//!   typed key, `locale::key`); this lists where the keyed reads are.
 //!
 //! The record modules ([`RECORDS`]) are exempt. [`LIST`] has one line per instance:
 //! `file<TAB>kind<TAB>name<TAB>reason`, matched as a multiset on file, kind and name (a moved line keeps its row; a
@@ -183,7 +183,7 @@ pub(crate) fn scan(rel: &str, src: &str) -> Result<Vec<Key>, String> {
                         found.push((k, "raw-item", m.to_string()));
                     }
                 }
-                m @ ("item_parsed" | "langinfo" | "langinfo_string") => found.push((k, "raw-item", m.to_string())),
+                m @ ("item_parsed" | "langinfo" | "langinfo_string" | "langinfo_in" | "langinfo_string_in") => found.push((k, "raw-item", m.to_string())),
                 _ => {}
             },
             _ => {}
@@ -287,6 +287,11 @@ pub(crate) fn print_rows(root: &Path) -> Result<(), String> {
     }
     if bad.is_empty() { Ok(()) } else { Err(format!("{} file(s) not read", bad.len())) }
 }
+
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("memo-sites", check),
+];
 
 #[cfg(test)]
 mod tests {

@@ -231,6 +231,20 @@ impl Selection {
         }
     }
 
+    /// Whatever else `f` selects: the tests of the product it is built into. `libc.a`: the layout and image-wide
+    /// tests (a change can move start-up pages). `ld.so` only: no layout tests, but the image-wide tests (the loader
+    /// makes every dynamic program's first system calls) and the niji-ld tests that run the built `ld.so`.
+    pub(super) fn product_tests(&mut self, repo: &Repo, f: &str) {
+        if repo.reaches_image(f) {
+            self.layout_tests(repo, f);
+        } else if repo.loader_only(f) {
+            self.image_wide_tests(repo, &format!("{f}: linked into ld.so, whose system calls start every dynamic program under a server's profile"));
+            for t in repo.targets.iter().filter(|t| t.krate == LDSO_TEST_CRATE && t.products) {
+                add(&mut self.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: built only into ld.so, which the test runs from the products"));
+            }
+        }
+    }
+
     /// XTASK-AFFECTED-LAYOUT: the start-up layout tests ([`LAYOUT_TESTS`]) for a change that reaches `libc.a`.
     pub(super) fn layout_tests(&mut self, repo: &Repo, f: &str) {
         let why = format!("{f}: linked into libc.a, whose whole static image the start-up layout tests measure");
@@ -239,10 +253,14 @@ impl Selection {
                 add(&mut self.tests, (k.to_string(), t.to_string()), &why);
             }
         }
-        let why = format!("{f}: linked into libc.a, any of whose code can make a system call a server's profile refuses");
+        self.image_wide_tests(repo, &format!("{f}: linked into libc.a, any of whose code can make a system call a server's profile refuses"));
+    }
+
+    /// The image-wide tests ([`IMAGE_WIDE_TESTS`]) for a change that reaches `libc.a` or `ld.so`.
+    pub(super) fn image_wide_tests(&mut self, repo: &Repo, why: &str) {
         for (k, t) in IMAGE_WIDE_TESTS {
             if repo.targets.iter().any(|x| x.krate == *k && x.name == *t) {
-                add(&mut self.tests, (k.to_string(), t.to_string()), &why);
+                add(&mut self.tests, (k.to_string(), t.to_string()), why);
             }
         }
     }
@@ -548,7 +566,9 @@ impl Selection {
             .map(|(s, _)| s.as_str())
             .collect();
         if !calls_in.is_empty() {
-            for t in repo.targets.iter().filter(|t| eligible.contains(&t.krate) && !t.support.is_empty()) {
+            // An area module of niji-products has no support directory of its own: it names the files by path.
+            let has_support = |t: &Target| !t.support.is_empty() || t.krate == crate::products_area::PACKAGE;
+            for t in repo.targets.iter().filter(|t| eligible.contains(&t.krate) && has_support(t)) {
                 if let Some((p, sym)) = support_c_call(repo, t, &calls_in) {
                     add(&mut self.tests, (t.krate.clone(), t.name.clone()), &via(&format!("its support file {p} calls `{sym}`, whose entry is in the module or names it")));
                 }
@@ -635,10 +655,7 @@ pub(super) fn select_files(repo: &Repo, files: &[String], products: bool, tier: 
         for r in crate::coverage::runs_for(f) {
             add(&mut sel.test_sets, r.id(), &format!("{f}: {}", r.why));
         }
-        // XTASK-AFFECTED-LAYOUT: whatever else the file selects, a change linked into libc.a can move start-up pages.
-        if repo.reaches_image(f) {
-            sel.layout_tests(repo, f);
-        }
+        sel.product_tests(repo, f);
         if f.starts_with("csys/include/") && f.ends_with(".h") && header_map(repo, f, &mut sel) {
             continue;
         }

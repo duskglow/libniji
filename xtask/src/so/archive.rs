@@ -544,17 +544,19 @@ pub(super) fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &
         Layout::Ungrouped => std::path::PathBuf::new(),
         Layout::Traced => crate::hotlists::path("hot-text.list")?,
     };
-    lay_out_archive(root, archive, product, &list, layout)?;
+    // libc.a is split into section-granular members (D-X.242): a static link takes only the sections it reaches.
+    lay_out_archive(root, archive, product, &list, layout, crate::bins::Take::Reached)?;
     let staged = tmp_name(out);
     finish_staged(root, archive, product, out, &staged)
 }
 
 /// The layout steps of [`finish_archive`] on `archive`, in place: the hot-text grouping from `list`, the start-up
 /// read-only data and the link-edge words. LAYOUT-DYN-TRACE: libc.so.6's own layout runs them on a copy of the
-/// archive before grouping, with its own list ([`relayout_libc_so`]).
-pub(super) fn lay_out_archive(root: &Path, archive: &Path, product: &Path, list: &Path, layout: Layout) -> Result<(), String> {
+/// archive before grouping, with its own list ([`relayout_libc_so`]). `take` orders the window bins' members
+/// ([`crate::bins::Take`]).
+pub(super) fn lay_out_archive(root: &Path, archive: &Path, product: &Path, list: &Path, layout: Layout, take: crate::bins::Take) -> Result<(), String> {
     // The functions short programs run, grouped into `.text.hot.*` (PAGEFAULTS-2: fewer text faults).
-    let (hot, _) = crate::hottext::group(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, list, &product.join("hot-work"), layout)?;
+    let (hot, _) = crate::hottext::group(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, list, &product.join("hot-work"), layout, take)?;
     println!("so: {hot} function sections grouped as hot text");
     // The read-only data start-up reads, after the grouping (it places STARTUP_NAMES), in one aligned section (D-X.62).
     let (ro, ro_bytes, relro, relro_bytes) = crate::startup_ro::place(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, root, &product.join("startup-ro-work"))?;
@@ -589,6 +591,17 @@ fn finish_staged(root: &Path, archive: &Path, product: &Path, out: &Path, staged
     }
     println!("so: {} GOT operands of add/cmp/... marked relaxable in {} members, {} plain GOTPCREL left (D-X.140)", got.marked, got.members, got.left);
     insert_static_anchors(root, &staged, &product.join("anchor-work"))?;
+    // STATIC-LINK-PULL L1 (D-X.242): last, so every step above edits one object; the checks below see the split.
+    let anchors: Vec<&str> = STATIC_ANCHORS.iter().map(|a| a.0).collect();
+    let split = crate::arsplit::split_archive(&staged, &anchors)?;
+    println!(
+        "so: libc.a's Rust object split into {} members, one per allocated section ({} cross-member names, {} FDEs moved, {} kept sections behind {})",
+        split.members,
+        split.proxies,
+        split.fdes,
+        split.kept,
+        crate::arsplit::KEPT
+    );
     rust_symbols_stay_local(&staged)?;
     check_archive_elf(&staged)?;
     boot_anchor_pc_relative(&staged)?;

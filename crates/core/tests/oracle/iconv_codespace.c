@@ -1,5 +1,5 @@
 /* The whole code space of each charset named on the command line, as iconv converts it, built
- * once against the reference C library and once against libniji (tests/iconv_codespace_products.rs
+ * once against the reference C library and once against libniji (crates/products/tests/runtime/iconv_codespace_products.rs
  * compares the two outputs line by line). Per charset:
  *   D <seq> <cp>...   a complete sequence and the code points it decodes to (pivot UCS-4LE)
  *   I <seq> <used>    EILSEQ for this sequence; <used> is the input consumed before it

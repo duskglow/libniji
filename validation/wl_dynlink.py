@@ -4,7 +4,7 @@
 #
 #   wl_dynlink.py bypath SRC DST        copy of shared object SRC whose DT_SONAME entry is renamed to an unused tag, so
 #                                       a link against DST records DST's path as DT_NEEDED (as conformance/run.sh's
-#                                       bypath and crates/core/tests/crt_products.rs by_path do)
+#                                       bypath and crates/products/tests/runtime/crt_products.rs by_path do)
 #   wl_dynlink.py retarget BIN DIR      in program BIN, rewrite (in place, same file offsets) every DT_NEEDED string
 #                                       DIR/lib/<lib>-by-path.so to DIR/<lib>.so.6, the shipped file with its DT_SONAME,
 #                                       and check PT_INTERP is DIR/ld-linux-x86-64.so.2

@@ -1,0 +1,6 @@
+# LANGINFO-TYPED-KEY-3 plants: each reopens a route this leg closes or breaks the typed LC_TIME read.
+items-public | crates/locale/src/lib.rs | lit:pub mod lex; ==> pub mod lex; pub mod items { pub trait Items {} } | cargo test -p niji-locale --doc | msg:compiled successfully, but it's marked
+category-item-public | crates/core/src/locale/file.rs | lit:    pub(super) fn item(&self, i: usize) ==>     pub fn item(&self, i: usize) | cargo test -p niji-locale --doc | msg:compiled successfully, but it's marked
+time-key-field-public | crates/core/src/locale/key.rs | lit:pub struct TimeKey(usize); ==> pub struct TimeKey(pub usize); | cargo test -p niji --doc locale::key | msg:compiled successfully, but it's marked
+time-read-other-category | crates/core/src/locale/mod.rs | lit:        self.item(Cat::Time, key.index()) ==>         self.item(Cat::Numeric, key.index()) | cargo test -p niji --lib locale::tests::time_keys_read_their_items | msg:TimeKey\(
+time-key-wrong-number | crates/core/src/locale/key.rs | lit:        Key::of(TIME, k.0 as u32) ==>         Key::of(NUMERIC, k.0 as u32) | cargo test -p niji --lib locale::tests::time_keys_read_their_items | msg:left == right

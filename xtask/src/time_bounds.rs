@@ -198,6 +198,11 @@ fn raw_bounds(text: &str) -> Vec<(usize, String)> {
     out
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("time-bounds", check),
+];
+
 #[cfg(test)]
 mod tests {
     // no spec clause (developer tooling): the raw elapsed-time bound check.

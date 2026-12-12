@@ -33,6 +33,7 @@
 //! pipe (POSIX): its file actions close them. `pclose` of a stream not in the list closes it
 //! and fails with `ECHILD` (there is no child whose status it could report).
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::{Acquire, Relaxed, Release, SeqCst}};
 
 use niji::mem::TryVec;
@@ -602,14 +603,14 @@ fn field(addr: usize, i: usize) -> usize {
 }
 
 /// `popen(cmd, mode)` with `cmd` the address of the command text: the stream.
-pub fn popen(cmd: usize, mode: KResult<&[u8]>) -> KResult<usize> {
+pub fn popen(al: Alloc<'_>, cmd: usize, mode: KResult<&[u8]>) -> KResult<usize> {
     let m = lp::popen_mode(mode?)?;
     if cmd == 0 {
         return Err(Errno::EFAULT);
     }
-    let entry = heap::alloc_words(4).ok_or(Errno::ENOMEM)?;
+    let entry = heap::alloc_words(al, 4).ok_or(Errno::ENOMEM)?;
     POPEN_LOCK.lock_raw(&CSys, Scope::Private);
-    let r = popen_locked(cmd, m, entry);
+    let r = popen_locked(al, cmd, m, entry);
     POPEN_LOCK.unlock(&CSys, Scope::Private);
     if r.is_err() {
         heap::free_words(entry);
@@ -617,7 +618,7 @@ pub fn popen(cmd: usize, mode: KResult<&[u8]>) -> KResult<usize> {
     r
 }
 
-fn popen_locked(cmd: usize, m: lp::PopenMode, entry: usize) -> KResult<usize> {
+fn popen_locked(al: Alloc<'_>, cmd: usize, m: lp::PopenMode, entry: usize) -> KResult<usize> {
     let [rd, wr] = CSys.pipe2(O_CLOEXEC)?;
     let (mine, theirs, target) = if m.read { (rd, wr, 1) } else { (wr, rd, 0) };
     let close_both = || {
@@ -654,7 +655,7 @@ fn popen_locked(cmd: usize, m: lp::PopenMode, entry: usize) -> KResult<usize> {
     if !m.cloexec {
         let _ = CSys.fcntl_int(mine, FcntlInt::SetFd, 0);
     }
-    let fp = match stdio::fdopen(mine.raw(), Ok(if m.read { b"r" } else { b"w" })) {
+    let fp = match stdio::fdopen(al, mine.raw(), Ok(if m.read { b"r" } else { b"w" })) {
         Ok(fp) => fp,
         Err(e) => {
             let _ = CSys.close(mine);

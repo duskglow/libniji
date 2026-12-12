@@ -7,10 +7,12 @@
 //! `__ctype_toupper` (pointers into the `LC_CTYPE` tables, which header macros read), and
 //! `__names` (13 pointers to the categories' names).
 
+use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
 use niji::error::{Errno, KResult};
 use niji::locale::file::Cat;
+use niji::locale::key::{self, Key};
 use niji::ctype::Class;
 use niji::locale::view::{LocaleView, EMPTY};
 use niji::locale::{Ctype, Item, Locale};
@@ -801,8 +803,8 @@ fn fill(words: &[AtomicUsize], handle: usize) {
 }
 
 /// A new `locale_t` for `handle`, or 0 with `ENOMEM`.
-fn new_object(handle: usize) -> usize {
-    let Some(addr) = heap::alloc_words(tb::LOCALE_WORDS) else { return 0 };
+fn new_object(al: Alloc<'_>, handle: usize) -> usize {
+    let Some(addr) = heap::alloc_words(al, tb::LOCALE_WORDS) else { return 0 };
     fill(tb::words64(addr, tb::LOCALE_WORDS), handle);
     addr
 }
@@ -832,7 +834,7 @@ fn categories(mask: i32) -> Result<([Cat; 12], usize), niji::error::Errno> {
 }
 
 /// `newlocale(mask, name, base)`: the new object (or `base`, reused), or 0 and the error.
-pub fn newlocale(mask: i32, name: Option<&[u8]>, base: usize) -> Result<usize, niji::error::Errno> {
+pub fn newlocale(al: Alloc<'_>, mask: i32, name: Option<&[u8]>, base: usize) -> Result<usize, niji::error::Errno> {
     let (cats, n) = categories(mask)?;
     let name = name.ok_or(niji::error::Errno::EINVAL)?;
     let base_locale = if base == 0 { Locale::C } else { *of(base) };
@@ -851,15 +853,15 @@ pub fn newlocale(mask: i32, name: Option<&[u8]>, base: usize) -> Result<usize, n
             refresh_views_of(base);
             return Ok(base);
         }
-    match new_object(handle) {
+    match new_object(al, handle) {
         0 => Err(niji::error::Errno::ENOMEM),
         a => Ok(a),
     }
 }
 
 /// `duplocale(loc)`: a new object for the same locale.
-pub fn duplocale(loc: usize) -> Result<usize, niji::error::Errno> {
-    match new_object(handle_of(loc)) {
+pub fn duplocale(al: Alloc<'_>, loc: usize) -> Result<usize, niji::error::Errno> {
+    match new_object(al, handle_of(loc)) {
         0 => Err(niji::error::Errno::ENOMEM),
         a => Ok(a),
     }
@@ -1005,15 +1007,14 @@ pub fn langinfo(item: i32, v: &LocaleView) -> usize {
     // The `nl_item`'s bits as unsigned: category number above 16 bits, item index below. A
     // negative item, a number past the table, `LC_ALL` and the name item (index 0xffff: no table
     // has that many entries) find no entry and take the slow path.
-    let bits = u32::from_ne_bytes(item.to_ne_bytes());
-    let index = usize::try_from(bits & 0xffff).unwrap_or(usize::MAX);
+    let key = Key::nl_item(item);
     // PARITY-SMALL-ENTRY: the view's answer table (the same words the match below works out),
     // one bounds check and one load. Until a view has decoded `ANSWERS_AFTER` entries below, its
     // table is `NO_ANSWERS` (every lookup misses): building a view costs nothing for it.
-    if let Some(a) = tb::answers_at(v.answers()).get(bits >> 16, index) {
+    if let Some(a) = tb::answers_at(v.answers()).get(key) {
         return a;
     }
-    langinfo_decode(item, v)
+    langinfo_decode(key, v)
 }
 
 /// [`langinfo`] without a table answer: decode the entry (and count the call towards the view's
@@ -1021,9 +1022,8 @@ pub fn langinfo(item: i32, v: &LocaleView) -> usize {
 /// `note_decoded` call made every `nl_langinfo` save and restore three registers
 /// (PARITY-SMALL-ENTRY-2, +5 instructions per call).
 #[inline(never)]
-fn langinfo_decode(item: i32, v: &LocaleView) -> usize {
-    let bits = u32::from_ne_bytes(item.to_ne_bytes());
-    if let Some(entry) = v.entry(bits >> 16, usize::try_from(bits & 0xffff).unwrap_or(usize::MAX)) {
+fn langinfo_decode(key: Key, v: &LocaleView) -> usize {
+    if let Some(entry) = v.entry(key) {
         v.note_decoded();
         return match entry {
             Item::Word(v) => usize::try_from(v).unwrap_or(0),
@@ -1031,22 +1031,21 @@ fn langinfo_decode(item: i32, v: &LocaleView) -> usize {
             Item::Bytes(b) => b.as_ptr().expose_provenance(),
         };
     }
-    langinfo_slow(item, v.locale())
+    langinfo_slow(key, v.locale())
 }
 
 /// [`langinfo`] for what the item table does not answer: the name item, items past the table,
 /// a category read from its file, an unknown category.
 #[cold]
 #[inline(never)]
-fn langinfo_slow(item: i32, l: &Locale) -> usize {
+fn langinfo_slow(key: Key, l: &Locale) -> usize {
     let empty = EMPTY.as_ptr().expose_provenance();
-    let (cat, Ok(index)) = (item >> 16, usize::try_from(item & 0xffff)) else { return empty };
-    let Some(cat) = Cat::from_number(cat) else { return empty };
     // `_NL_LOCALE_NAME(category)`: index 0xffff names the category's locale (glibc 2.26).
-    if index == 0xffff {
+    if let Some(cat) = key.locale_name() {
         return gl::name_z(&CSys, &Glue, l.name(cat)).map_or(empty, |s| s.as_ptr().expose_provenance());
     }
-    match l.langinfo(cat, index) {
+    // An unknown category reads as empty bytes.
+    match l.langinfo(key) {
         Item::Word(v) => usize::try_from(v).unwrap_or(0),
         Item::Bytes([]) => empty,
         Item::Bytes(b) => b.as_ptr().expose_provenance(),
@@ -1055,8 +1054,8 @@ fn langinfo_slow(item: i32, l: &Locale) -> usize {
 
 /// A string item's address for `struct lconv`; a grouping that begins with 0x7f or 0xff (no
 /// grouping) is `""`.
-fn lconv_string(l: &Locale, cat: Cat, index: usize, grouping: bool) -> usize {
-    let s = l.langinfo_string(cat, index);
+fn lconv_string(l: &Locale, k: Key, grouping: bool) -> usize {
+    let s = l.langinfo_string(k);
     if s.is_empty() || (grouping && matches!(s.first(), Some(0x7f | 0xff))) {
         return EMPTY.as_ptr().expose_provenance();
     }
@@ -1064,8 +1063,8 @@ fn lconv_string(l: &Locale, cat: Cat, index: usize, grouping: bool) -> usize {
 }
 
 /// A byte item for `struct lconv`: 0xff (none) is `CHAR_MAX`.
-fn lconv_char(l: &Locale, index: usize) -> u8 {
-    match l.langinfo(Cat::Monetary, index) {
+fn lconv_char(l: &Locale, k: Key) -> u8 {
+    match l.langinfo(k) {
         Item::Bytes(b) => match b.first() {
             None | Some(0xff) => 127,
             Some(&v) => v,
@@ -1089,19 +1088,18 @@ pub fn localeconv() -> usize {
 /// items 7..=14 and 16..=21, packed little-endian).
 fn lconv_words(l: &Locale) -> [usize; 12] {
     let strings = [
-        (Cat::Numeric, 0, false), (Cat::Numeric, 1, false), (Cat::Numeric, 2, true),
-        (Cat::Monetary, 0, false), (Cat::Monetary, 1, false), (Cat::Monetary, 2, false),
-        (Cat::Monetary, 3, false), (Cat::Monetary, 4, true), (Cat::Monetary, 5, false), (Cat::Monetary, 6, false),
+        (key::RADIXCHAR, false), (key::THOUSEP, false), (key::GROUPING, true),
+        (key::INT_CURR_SYMBOL, false), (key::CURRENCY_SYMBOL, false), (key::MON_DECIMAL_POINT, false),
+        (key::MON_THOUSANDS_SEP, false), (key::MON_GROUPING, true), (key::POSITIVE_SIGN, false), (key::NEGATIVE_SIGN, false),
     ];
     let mut out = [0usize; 12];
-    for (slot, (cat, index, grouping)) in out.iter_mut().zip(strings) {
-        *slot = lconv_string(l, cat, index, grouping);
+    for (slot, (k, grouping)) in out.iter_mut().zip(strings) {
+        *slot = lconv_string(l, k, grouping);
     }
-    let chars: [u8; 16] = [
-        lconv_char(l, 7), lconv_char(l, 8), lconv_char(l, 9), lconv_char(l, 10), lconv_char(l, 11), lconv_char(l, 12),
-        lconv_char(l, 13), lconv_char(l, 14), lconv_char(l, 16), lconv_char(l, 17), lconv_char(l, 18), lconv_char(l, 19),
-        lconv_char(l, 20), lconv_char(l, 21), 0, 0,
-    ];
+    let mut chars = [0u8; 16];
+    for (c, k) in chars.iter_mut().zip(key::LCONV_CHARS) {
+        *c = lconv_char(l, k);
+    }
     for (slot, bytes) in out.iter_mut().skip(10).zip(chars.as_chunks::<8>().0.iter()) {
         let word: [u8; 8] = *bytes;
         *slot = usize::from_le_bytes(word);
@@ -1132,8 +1130,8 @@ fn setlocale_failed(category: i32) -> usize {
 }
 
 /// `newlocale` for C (`name` NULL: `EINVAL`).
-pub fn newlocale_c(mask: i32, name: niji::error::KResult<&[u8]>, base: usize) -> niji::error::KResult<usize> {
-    newlocale(mask, name.ok(), base)
+pub fn newlocale_c(al: Alloc<'_>, mask: i32, name: niji::error::KResult<&[u8]>, base: usize) -> niji::error::KResult<usize> {
+    newlocale(al, mask, name.ok(), base)
 }
 
 /// The name of category `category` (a C `LC_*` number) of the calling thread's current locale,
@@ -1181,8 +1179,8 @@ pub fn rpmatch(response: usize) -> i32 {
         return -1;
     }
     let l = current();
-    for (index, answer) in [(0usize, 1), (1, 0)] {
-        let Item::Bytes(expr) = l.langinfo(Cat::Messages, index) else { continue };
+    for (k, answer) in [(key::YESEXPR, 1), (key::NOEXPR, 0)] {
+        let Item::Bytes(expr) = l.langinfo(k) else { continue };
         let expr = expr.split(|&b| b == 0).next().unwrap_or(&[]);
         let mut re = niji_abi::layout::regex_t { buffer: 0, allocated: 0, used: 0, syntax: 0, fastmap: 0, translate: 0, re_nsub: 0, can_be_null: [0] };
         let flags = niji::pattern::regex::cflags::EXTENDED | niji::pattern::regex::cflags::NOSUB;
@@ -1280,7 +1278,7 @@ mod tests {
             for cat in (-2..16).chain([0x7fff, 0x8000]) {
                 for index in (0..300).chain([0xfffe]) {
                     let item = (cat << 16) | index;
-                    let want = langinfo_slow(item, v.locale());
+                    let want = langinfo_slow(Key::nl_item(item), v.locale());
                     assert_eq!(langinfo(item, v), want, "{:?} item {cat:#x}:{index}", v.locale().name(Cat::Ctype));
                     asked += 1;
                     hits += usize::from(want != EMPTY.as_ptr().expose_provenance());
@@ -1288,7 +1286,7 @@ mod tests {
             }
         }
         for item in [-1, i32::MIN, i32::MAX, 0xffff, (6 << 16) | 3, 13 << 16] {
-            assert_eq!(langinfo(item, &c), langinfo_slow(item, c.locale()), "item {item:#x}");
+            assert_eq!(langinfo(item, &c), langinfo_slow(Key::nl_item(item), c.locale()), "item {item:#x}");
         }
         // Not vacuous: plenty of real entries were compared, and both tables were used.
         assert!(asked > 20_000 && hits > 600, "{asked} asked, {hits} non-empty");

@@ -20,7 +20,7 @@ use std::path::Path;
 use std::process::Command;
 
 fn build(out: &Path, niji: bool) -> bool {
-    oracle::build_pair("crates/core/tests/oracle/noproc_diff.c").quiet().build(out, niji)
+    oracle::build_pair("crates/core/tests/oracle/noproc_diff.c").quiet().niji_flags(&["-DNIJI_PRODUCTS"]).build(out, niji)
 }
 
 const PIDFD: &str = "OD-5 (D-18.5): without /proc an open descriptor cannot be asked for its process, which is ENOSYS; the reference reports EBADF, as if the descriptor were not open";

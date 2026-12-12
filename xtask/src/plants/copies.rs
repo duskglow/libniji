@@ -85,8 +85,8 @@ pub fn default_warm(dir: &Path, src: &Path) -> Option<PathBuf> {
 
 /// PLANTS-WARM-COPY: one warm copy, held by this run: its path and its lock (released when dropped, or when the process
 /// ends however it ends).
-pub(super) struct Warm {
-    pub(super) path: PathBuf,
+pub(crate) struct Warm {
+    pub(crate) path: PathBuf,
     pub(super) _lock: fs::File,
 }
 
@@ -554,4 +554,59 @@ pub(super) struct CopyRun {
     pub(super) plants: Vec<(usize, Option<Verdict>, String)>,
     /// An error was recorded for a plant (the run goes on, but exits 1).
     pub(super) failed: bool,
+}
+
+/// PLANTS-WARM-COPY: warm copy `k` of `root` when it is free, fits the warm copies' budget ([`fit_budget`]) and syncs
+/// with `src` ([`sync_warm`]), held (locked) until dropped; `None` (the reason printed after `pre`): a cold copy
+/// instead. `cargo xtask plants` and `cargo xtask mutants` both make their copies through it.
+pub(crate) fn take_synced_warm(src: &Path, root: &Path, k: usize, pre: &str) -> Option<Warm> {
+    let taken = take_warm(root, k).and_then(|w| w.map(|w| fit_budget(root, &w).map(|f| (w, f))).transpose());
+    let gone = |f: &Fitted| f.evicted.iter().map(|(p, b)| format!("{} ({})", p.display(), gib(*b))).collect::<Vec<_>>().join(", ");
+    match taken {
+        Ok(Some((w, f))) if !f.fits => println!("{pre} warm copy {} does not fit the warm copies' budget ({}; removed, least recently used first: {}): a cold copy instead", w.path.display(), f.summary, gone(&f)),
+        Ok(Some((w, f))) => {
+            if !f.evicted.is_empty() {
+                println!("{pre} warm copies' budget {}; removed, least recently used first: {}", f.summary, gone(&f));
+            }
+            let start = Instant::now();
+            match sync_warm(src, &w.path) {
+                Ok(s) => {
+                    println!("{pre} warm copy {} -> {} (synced by content in {:.1}s: {} files written with a fresh mtime, {} paths deleted; target directories pruned to cargo's cache, {} entries removed)", src.display(), w.path.display(), start.elapsed().as_secs_f64(), s.written, s.deleted, s.pruned);
+                    return Some(w);
+                }
+                Err(e) => println!("{pre} warm copy {} not used ({e}); a cold copy instead", w.path.display()),
+            }
+        }
+        Ok(None) => println!("{pre} warm copy {}/copy-{} is busy (another run holds its lock); a cold copy instead", root.display(), k + 1),
+        Err(e) => println!("{pre} warm copy in {} not used ({e}); a cold copy instead", root.display()),
+    }
+    None
+}
+
+/// Why a copy could not be made ready ([`fill_and_check`]).
+pub(crate) enum CopyFailed {
+    /// The cold copy's rsync failed.
+    Copy(String),
+    /// The copy lacks a source path of the tree, or the paths cannot be listed: the run is refused.
+    Refused(String),
+}
+
+/// Make `copy` ready for a run on `src`: a cold copy (`cold`) is filled by rsync of the source without the build
+/// directories ([`COPY_EXCLUDES`]; a warm one was synced by [`take_synced_warm`]); then every source path of `src`
+/// ([`source_paths`]) must be in it, so no test misses a file it needs. Progress lines start with `pre`.
+pub(crate) fn fill_and_check(src: &Path, copy: &Path, cold: bool, pre: &str) -> Result<(), CopyFailed> {
+    if cold {
+        let mut rsync = Command::new("rsync");
+        rsync.arg("-a").args(COPY_EXCLUDES).arg(format!("{}/", src.display())).arg(copy);
+        crate::run(&mut rsync).map_err(CopyFailed::Copy)?;
+        println!("{pre} copy {} -> {}", src.display(), copy.display());
+    }
+    let (paths, how) = source_paths(src).map_err(|e| CopyFailed::Refused(format!("cannot list the source paths of {}: {e}", src.display())))?;
+    let missing = missing_in(copy, &paths);
+    if !missing.is_empty() {
+        let shown: Vec<&str> = missing.iter().take(20).map(String::as_str).collect();
+        return Err(CopyFailed::Refused(format!("the copy lacks {} of {} source paths ({how}), so a test could miss a file it needs: {}{}", missing.len(), paths.len(), shown.join(", "), if missing.len() > 20 { ", ..." } else { "" })));
+    }
+    println!("{pre} copy check: all {} source paths ({how}) are in the copy", paths.len());
+    Ok(())
 }
