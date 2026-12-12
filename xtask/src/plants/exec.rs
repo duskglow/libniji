@@ -127,7 +127,7 @@ pub fn catcher(log: &str) -> String {
         None => match binary {
             Some(b) => format!("{b} (the log names no failing test)"),
             None if compile => "the build (the mutant does not compile)".into(),
-            None => "no test the log names".into(),
+            None => super::skips::NOTHING_NAMED.into(),
         },
     }
 }
