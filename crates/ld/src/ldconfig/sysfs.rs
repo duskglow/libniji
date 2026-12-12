@@ -58,20 +58,13 @@ fn errno(e: Errno) -> i32 {
 /// Bytes of one fs-verity Merkle tree block.
 const VERITY_BLOCK: u32 = 4096;
 
-/// Whether `e`, the result of enabling fs-verity, leaves the file usable: the file system, the file or
-/// the request does not support verity (`EOPNOTSUPP`, `ENOTTY`, `EINVAL`).
-fn verity_absent(e: Errno) -> bool {
-    matches!(e, Errno::EOPNOTSUPP | Errno::ENOTTY | Errno::EINVAL)
-}
-
 /// Enable fs-verity (SHA-256, 4096-byte blocks) on `name` in `dir` through a fresh read-only descriptor,
-/// the one state the kernel accepts it in. Support absent is not an error; any other failure is.
-fn seal<S: Sys>(sys: &S, dir: Fd, name: &KPathBuf) -> Result<(), i32> {
-    let fd = sys.openat(dir, name.as_kstr(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC, 0).map_err(errno)?;
-    let f = Owned(sys, fd);
-    match sys.fsverity_enable(f.1, FS_VERITY_HASH_ALG_SHA256, VERITY_BLOCK) {
-        Err(e) if !verity_absent(e) => Err(errno(e)),
-        _ => Ok(()),
+/// the one state the kernel accepts it in. Sealing is hardening only (D-X.255): a failure of any step
+/// leaves the file as it is and is not reported.
+fn seal<S: Sys>(sys: &S, dir: Fd, name: &KPathBuf) {
+    if let Ok(fd) = sys.openat(dir, name.as_kstr(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC, 0) {
+        let f = Owned(sys, fd);
+        sys.fsverity_enable(f.1, FS_VERITY_HASH_ALG_SHA256, VERITY_BLOCK).ok();
     }
 }
 
@@ -303,13 +296,13 @@ impl<S: Sys> Fs for SysFs<'_, S> {
         let f = Owned(self.sys, fd);
         let wrote = self.write_all(f.1, data).and_then(|()| self.sys.fsync(f.1).map_err(errno));
         drop(f);
-        // Sealed under fs-verity before it takes its name, so a file that is written here can never be
-        // changed in place afterwards (TF-7); a file system without verity leaves it as it is.
-        let wrote = wrote.and_then(|()| seal(self.sys, dir.1, &tmp));
         if let Err(e) = wrote {
             let _ = self.sys.unlinkat(dir.1, tmp.as_kstr(), 0);
             return Err((Stage::Write, e));
         }
+        // Sealed under fs-verity before it takes its name, so it cannot be changed in place afterwards
+        // (D-X.255); where that fails the file is renamed in unsealed.
+        seal(self.sys, dir.1, &tmp);
         self.sys.renameat2(dir.1, tmp.as_kstr(), dir.1, name.as_kstr(), 0).map_err(|e| {
             let _ = self.sys.unlinkat(dir.1, tmp.as_kstr(), 0);
             (Stage::Rename, errno(e))

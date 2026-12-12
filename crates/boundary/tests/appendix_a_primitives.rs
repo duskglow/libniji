@@ -5426,7 +5426,7 @@ fn k_expect_crash_not_dumpable() {
 
 #[test]
 fn k_replace_file_seals_under_fs_verity_where_supported() {
-    // no spec clause: libniji rule of s31_2_g_2 (TF-7): the replaced file is sealed under fs-verity when the
+    // no spec clause: libniji rule of s31_2_g_2: the replaced file is sealed under fs-verity when the
     // file system has it, and written as before when not.
     use niji_ld::ldconfig::{sysfs::SysFs, Fs};
     let t = Tmp::new("verity");
@@ -5437,18 +5437,17 @@ fn k_replace_file_seals_under_fs_verity_where_supported() {
         assert_eq!(std::fs::read(&name).unwrap(), body);
     }
     assert!(!std::path::Path::new(&format!("{name}~")).exists(), "the temporary name is gone");
-    // Verity absent (any of the three errors) goes on; any other failure fails the write and leaves no
-    // temporary file and the old contents.
-    for (e, ok) in [(Errno::EOPNOTSUPP, true), (Errno::ENOTTY, true), (Errno::EINVAL, true), (Errno::EIO, false), (Errno::EPERM, false)] {
+    // Sealing is best effort: whatever the kernel answers, the write completes with the new contents and
+    // leaves no temporary file.
+    for e in [Errno::EOPNOTSUPP, Errno::ENOTTY, Errno::EINVAL, Errno::EIO, Errno::EPERM, Errno::EACCES, Errno::ENOSPC, Errno::EDQUOT, Errno::EFBIG, Errno::ENOPKG, Errno::ETXTBSY] {
         let faulty = niji_kernel::testing::Faulty::new(K);
         assert!(faulty.fail("fsverity_enable", e, 0, 1));
         let r = SysFs::new(&faulty, None, |_| None).replace_file(name.as_bytes(), b"third");
-        assert_eq!(r.is_ok(), ok, "{e:?}");
-        assert_eq!(std::fs::read(&name).unwrap(), if ok { &b"third"[..] } else { b"second, longer" });
+        assert!(r.is_ok(), "{e:?}");
+        assert_eq!(faulty.injected(), 1, "{e:?}: the seal was attempted");
+        assert_eq!(std::fs::read(&name).unwrap(), b"third");
         assert!(!std::path::Path::new(&format!("{name}~")).exists());
-        if ok {
-            fs.replace_file(name.as_bytes(), b"second, longer").unwrap();
-        }
+        fs.replace_file(name.as_bytes(), b"second, longer").unwrap();
     }
     let st = K.statx(Fd::CWD, kp(&name).as_kstr(), 0, 0xfff).unwrap();
     // The mask can carry the bit on a file system whose feature is off, so ask the kernel on a probe file.
@@ -5459,7 +5458,7 @@ fn k_replace_file_seals_under_fs_verity_where_supported() {
     let _ = K.close(pfd);
     if !supported {
         assert_eq!(st.attributes & STATX_ATTR_VERITY, 0);
-        eprintln!("SKIPPED verity half: the scratch file system has no fs-verity support (no verity image, ruling R6)");
+        eprintln!("SKIPPED verity half: the scratch file system has no fs-verity support (no verity image)");
         return;
     }
     assert_ne!(st.attributes & STATX_ATTR_VERITY, 0, "sealed");

@@ -169,7 +169,8 @@ pub trait Fs {
     fn replace_link(&mut self, target: &[u8], link: &[u8]) -> Result<(), i32>;
     /// Removes the directory entry `path` (a symlink itself, never what it points to).
     fn remove(&mut self, path: &[u8]) -> Result<(), i32>;
-    /// Writes `data` to `<path>~`, syncs it and renames it over `path`.
+    /// Writes `data` to `<path>~`, syncs it, seals it under fs-verity where
+    /// the file system allows (never a failure) and renames it over `path`.
     fn replace_file(&mut self, path: &[u8], data: &[u8]) -> Result<(), (Stage, i32)>;
     /// The text of an `errno` value (as strerror gives it).
     fn error_text(&self, errno: i32, out: &mut Text);
