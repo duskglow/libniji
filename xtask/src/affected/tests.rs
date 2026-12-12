@@ -230,6 +230,32 @@ fn ready_steps_start_longest_recorded_chain_first() {
     let _ = fs::remove_dir_all(&root);
 }
 
+// D-X.265: a step that judges the CPU share of its own load starts only once no step that loads the CPUs runs,
+// runs beside a light step, and no step that loads the CPUs starts until it has ended.
+#[test]
+fn a_quiet_step_runs_beside_light_steps_only() {
+    // Trace: no spec clause (gate tooling; D-X.265).
+    let root = std::env::temp_dir().join(format!("xtask-quiet-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("target")).unwrap();
+    let log = root.join("target").join("affected.log");
+    // `glance` waits about a second (an iteration budget) for `file`, then fails with `rc` when it appeared.
+    let glance = |file: &str, rc: u8| format!("i=0; while [ ! -f {file} ] && [ $i -lt 100 ]; do sleep 0.01; i=$((i+1)); done; [ ! -f {file} ] || exit {rc}");
+    // `loads` ends only after its glance for the quiet step: begun beside it, the quiet step finds no `loads.done`.
+    let loads = sh_step("loads", &format!("{}; touch loads.done", glance("quiet.on", 8)));
+    let mut quiet = sh_step("quiet", &format!("[ -f loads.done ] || exit 7; touch quiet.on; {}; touch quiet.done", glance("later.on", 6)));
+    quiet.cpu = CpuUse::Quiet;
+    // `light` ends only when the quiet step has: it must run beside it.
+    let mut light = sh_step("light", &wait_for("quiet.done", 9));
+    light.cpu = CpuUse::Light;
+    // Ready with the quiet step and after it in order: it waits for the quiet step to end.
+    let mut later = sh_step("later", "touch later.on; [ -f quiet.done ] || exit 5");
+    later.after.push(0);
+    let got = run_steps(&root, &log, vec![loads, quiet, light, later], 3, 4);
+    assert!(got.iter().all(|(_, o, _)| *o == Outcome::Ok), "{got:?} {}", fs::read_to_string(&log).unwrap_or_default());
+    let _ = fs::remove_dir_all(&root);
+}
+
 // D-X.257: a chain is a step's time plus the longest chain that needs it; ties and untimed runs keep step order;
 // a count in a label does not make a new key; only the commands known to need nothing (or only built products)
 // leave the serial tail.
@@ -419,6 +445,27 @@ fn the_xtask_targets_that_run_products_wait_for_the_products() {
     let lint = "a_product_build_leaves_no_earlier_product_for_the_manifest_lint".to_string();
     assert!(units.contains(&lint) && beside.windows(2).any(|w| w[0] == "--skip" && w[1] == lint), "{beside:?} {units:?}");
     println!("unit tests run after the products: {:?}", &units[5..]);
+    // D-X.265: the unit tests that take the clock's CPU lock leave the light main step for a quiet one of their own,
+    // with or without the products; every other unit test stays.
+    let share = "a_run_of_many_processes_is_charged_its_cpu_share_under_load".to_string();
+    for products in [true, false] {
+        let steps = xtask_steps(&root(), "cargo", products);
+        let args = |s: &RunStep<'_>| s.cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        let (main, quiet) = (&steps[0], steps.last().unwrap());
+        assert_eq!((main.cpu, &quiet.label, quiet.cpu), (CpuUse::Light, &XTASK_CPU_LABEL.to_string(), CpuUse::Quiet), "{products}");
+        assert!(steps[1..steps.len() - 1].iter().all(|s| s.cpu == CpuUse::Loads && s.products == ProductsUse::Reads), "{products}");
+        let (m, q) = (args(main), args(quiet));
+        assert!(m.windows(2).any(|w| w[0] == "--skip" && w[1] == share) && q.contains(&share), "{m:?} {q:?}");
+        assert!(q[..5] == ["test", "-p", "xtask", "--bins", "--"] && q[5..].iter().all(|n| m.windows(2).any(|w| w[0] == "--skip" && w[1] == *n)), "{m:?} {q:?}");
+        assert!(!q.iter().any(|n| n.contains("charge_is_the_wall_time")), "a test that loads no CPU stays: {q:?}");
+    }
+    let fx = std::env::temp_dir().join(format!("xtask-cpu-{}", std::process::id()));
+    fs::create_dir_all(fx.join("xtask").join("src")).unwrap();
+    let lock = concat!("own_the", "_cpus()");
+    fs::write(fx.join("xtask").join("src").join("c.rs"), format!("#[test]\nfn spins() {{\n    let _cpu = {lock};\n}}\n#[test]\nfn sums() {{}}\n")).unwrap();
+    let cpu = cpu_unit_tests(&fx);
+    let _ = fs::remove_dir_all(&fx);
+    assert_eq!(cpu, ["spins"]);
 }
 
 #[test]

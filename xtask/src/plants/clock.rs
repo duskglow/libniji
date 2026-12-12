@@ -283,7 +283,8 @@ mod tests {
     /// load to the same CPUs. In `/var/tmp`, as a gated run's `/tmp` is its own.
     const CPU_LOCK: &str = "/var/tmp/niji-plants-clock-cpus.lock";
 
-    /// Hold [`CPU_LOCK`] until dropped, so that no other test's load lands on the CPUs this one loads.
+    /// Hold [`CPU_LOCK`] until dropped, so that no other test's load lands on the CPUs this one loads. A test that
+    /// calls this is also kept from the gate's CPU-loading steps: `affected --run` runs it in a quiet step (D-X.265).
     fn own_the_cpus() -> fs::File {
         hold(std::path::Path::new(CPU_LOCK))
     }

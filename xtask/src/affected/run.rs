@@ -113,24 +113,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
             steps.len() - 1
         });
         if sel.xtask_tests {
-            let mut xtask = |label: &str, args: &[String], reads: bool| {
-                steps.push(xtask_test_step(&cargo, label, args, reads));
-            };
-            if built.is_some() {
-                // GATE-BOUNDED-PARALLEL (D-X.142, records/decisions/D-X/D-X.142.toml): the xtask tests that run no
-                // products go beside the products build; the targets that run products go after it.
-                // AFFECTED-LAYOUT-ROWS-2: so do the unit tests that read products.
-                let (beside, after, units) = xtask_test_split(root);
-                xtask(XTASK_BESIDE_LABEL, &beside, false);
-                if !after.is_empty() {
-                    xtask("xtask tests on the fresh products", &after, true);
-                }
-                if !units.is_empty() {
-                    xtask("xtask unit tests on the fresh products", &units, true);
-                }
-            } else {
-                xtask("xtask unit tests", &["test", "-p", "xtask"].map(String::from), false);
-            }
+            steps.extend(xtask_steps(root, &cargo, built.is_some()));
         } else if sel.xtask_narrowed() {
             // XTASK-RECORD-READERS: the record readers only; a part that may read products runs after their build.
             let (units_need, itests_need) = narrowed_products(root, sel);
@@ -427,6 +410,58 @@ pub(super) fn step_text(log: &str, label: &str) -> String {
 /// GATE-BOUNDED-PARALLEL: the label of the xtask tests that run no products.
 pub(super) const XTASK_BESIDE_LABEL: &str = "xtask tests that run no products";
 
+/// The label of the xtask unit tests that load pinned CPUs ([`cpu_unit_tests`]).
+pub(super) const XTASK_CPU_LABEL: &str = "xtask tests that load pinned CPUs";
+
+/// The steps of a run's whole xtask suite (`cargo` test commands), `products` when the run builds them. With the
+/// products (D-X.142): the tests that run none go beside the build, the targets and unit tests that run or read them
+/// ([`xtask_test_split`]) after it. Either way the unit tests that load pinned CPUs ([`cpu_unit_tests`]) are a
+/// [`CpuUse::Quiet`] step of their own and the step they leave is [`CpuUse::Light`] (D-X.265).
+pub(super) fn xtask_steps<'a>(root: &Path, cargo: &str, products: bool) -> Vec<RunStep<'a>> {
+    let mut steps = Vec::new();
+    let mut quiet = cpu_unit_tests(root);
+    let mut main = if products {
+        let (beside, after, units) = xtask_test_split(root);
+        // A test of both kinds runs once, after the products.
+        quiet.retain(|q| !units.contains(q));
+        if !after.is_empty() {
+            steps.push(xtask_test_step(cargo, "xtask tests on the fresh products", &after, true));
+        }
+        if !units.is_empty() {
+            steps.push(xtask_test_step(cargo, "xtask unit tests on the fresh products", &units, true));
+        }
+        xtask_test_step(cargo, XTASK_BESIDE_LABEL, &skipping(beside, &quiet), false)
+    } else {
+        xtask_test_step(cargo, "xtask unit tests", &skipping(["test", "-p", "xtask"].map(String::from).to_vec(), &quiet), false)
+    };
+    main.cpu = CpuUse::Light;
+    steps.insert(0, main);
+    if !quiet.is_empty() {
+        let args: Vec<String> = ["test", "-p", "xtask", "--bins", "--"].iter().map(|s| s.to_string()).chain(quiet).collect();
+        let mut s = xtask_test_step(cargo, XTASK_CPU_LABEL, &args, false);
+        s.cpu = CpuUse::Quiet;
+        steps.push(s);
+    }
+    steps
+}
+
+/// `cargo test` arguments `args` that also skip the tests named `names` (libtest name filters).
+fn skipping(mut args: Vec<String>, names: &[String]) -> Vec<String> {
+    if !names.is_empty() && !args.iter().any(|a| a == "--") {
+        args.push("--".into());
+    }
+    args.extend(names.iter().flat_map(|n| ["--skip".to_string(), n.clone()]));
+    args
+}
+
+/// The names of the xtask unit tests that load pinned CPUs and judge the share they get (the plants clock): the test
+/// text ([`unit_tests_where`]) takes their CPU lock, `own_the_cpus`. Beside other work on those CPUs they measure
+/// that work, not the code under test.
+pub(super) fn cpu_unit_tests(root: &Path) -> Vec<String> {
+    let names: BTreeSet<String> = unit_tests_where(root, |t| t.contains(concat!("own_the", "_cpus()"))).into_iter().map(|(_, n)| n).collect();
+    names.into_iter().collect()
+}
+
 /// GATE-BOUNDED-PARALLEL: the memory the products build and the xtask tests take side by side, with headroom. Measured
 /// on a Zen 1 host, 60 vCPU, from cold products (`anon` of the gate's cgroup, page cache left out): the xtask tests
 /// 0.47 GiB and the products build 1.85 GiB one after the other, 2.32 GiB together; 6 GiB leaves 2.5x headroom and
@@ -510,6 +545,12 @@ pub(super) fn product_unit_tests(root: &Path) -> Vec<String> {
 /// file's path under `xtask/src` after `modules` (without `.rs`; `main`, `lib` and `mod` name no module) and every
 /// identifier after a `mod ` in the file (its inline modules, such as `tests`).
 pub(super) fn product_unit_tests_at(root: &Path) -> Vec<(Vec<String>, String)> {
+    unit_tests_where(root, |t| t.contains("join(\"target/niji") || t.contains("join(\"niji\")"))
+}
+
+/// The xtask unit tests whose text (from their test attribute to the next, or the file's end) `pick` accepts, with
+/// the module names of each ([`product_unit_tests_at`]).
+pub(super) fn unit_tests_where(root: &Path, pick: impl Fn(&str) -> bool) -> Vec<(Vec<String>, String)> {
     let src = root.join("xtask").join("src");
     let mut files = Vec::new();
     files_under(&src, &["rs"], &mut files);
@@ -530,7 +571,7 @@ pub(super) fn product_unit_tests_at(root: &Path) -> Vec<(Vec<String>, String)> {
         for seg in text.split("#[test]").skip(1) {
             let Some(at) = seg.find("fn ") else { continue };
             let name = ident(&seg[at + 3..]);
-            if !name.is_empty() && (seg.contains("join(\"target/niji") || seg.contains("join(\"niji\")")) {
+            if !name.is_empty() && pick(seg) {
                 out.push((segs.clone(), name));
             }
         }
@@ -715,6 +756,46 @@ pub(super) struct RunStep<'a> {
     pub(super) inline: bool,
     /// What it does with the products: the waits between readers and writers come from this ([`wire_products`]).
     pub(super) products: ProductsUse,
+    /// What it does with the run's CPUs: which steps may run beside it ([`may_start`]).
+    pub(super) cpu: CpuUse,
+}
+
+/// What a step does with the run's CPUs (D-X.265).
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub(super) enum CpuUse {
+    /// It may load them (builds, test passes, commands): the default.
+    Loads,
+    /// It loads them little: it may run beside a [`CpuUse::Quiet`] step.
+    Light,
+    /// It judges the CPU share its own load gets: it starts only when every running step is light, and only light
+    /// steps start while it runs.
+    Quiet,
+}
+
+/// What the running steps of a bounded run hold ([`may_start`]).
+#[derive(Debug, Default)]
+pub(super) struct Busy {
+    /// A test-group step runs.
+    pub(super) group: bool,
+    /// How many [`CpuUse::Loads`] steps run.
+    pub(super) loads: usize,
+    /// A [`CpuUse::Quiet`] step runs.
+    pub(super) quiet: bool,
+}
+
+impl Busy {
+    /// Count a step with `group` and `cpu` in when it `starts`, else out.
+    fn count(&mut self, group: bool, cpu: CpuUse, starts: bool) {
+        if group {
+            self.group = starts;
+        }
+        match cpu {
+            CpuUse::Loads if starts => self.loads += 1,
+            CpuUse::Loads => self.loads -= 1,
+            CpuUse::Quiet => self.quiet = starts,
+            CpuUse::Light => {}
+        }
+    }
 }
 
 /// What a step does with the products (`target/niji`).
@@ -751,7 +832,7 @@ impl RunStep<'_> {
     pub(super) fn new(label: &str, cmd: Command, krate: Option<&str>, skip_ok: bool) -> Self {
         let (label, krate) = (label.to_string(), krate.map(String::from));
         let (after, group, tests, prep, inline, products) = (Vec::new(), false, false, None, false, ProductsUse::None);
-        RunStep { label, cmd, krate, skip_ok, after, group, tests, prep, inline, products }
+        RunStep { label, cmd, krate, skip_ok, after, group, tests, prep, inline, products, cpu: CpuUse::Loads }
     }
 }
 
@@ -826,10 +907,17 @@ pub(super) fn share_test_threads(cmd: &mut Command, cpus: usize, k: usize) {
     }
 }
 
-/// Whether step `i` of `waiting` may start now: not started, every step it needs ended, and no test-group step
-/// running when it is one.
-pub(super) fn may_start(waiting: &[Option<RunStep<'_>>], ended: &[bool], group_running: bool, i: usize) -> bool {
-    waiting[i].as_ref().is_some_and(|s| s.after.iter().all(|&d| d < i && ended[d]) && !(s.group && group_running))
+/// Whether step `i` of `waiting` may start now: not started, every step it needs ended, no test-group step
+/// running when it is one, and the running steps' CPU use ([`Busy`]) allows its own ([`CpuUse`]).
+pub(super) fn may_start(waiting: &[Option<RunStep<'_>>], ended: &[bool], busy: &Busy, i: usize) -> bool {
+    waiting[i].as_ref().is_some_and(|s| {
+        let cpus = match s.cpu {
+            CpuUse::Light => true,
+            CpuUse::Loads => !busy.quiet,
+            CpuUse::Quiet => !busy.quiet && busy.loads == 0,
+        };
+        s.after.iter().all(|&d| d < i && ended[d]) && !(s.group && busy.group) && cpus
+    })
 }
 
 /// AFFECTED-LAYOUT-ROWS-2: run `steps` (each after the steps it names), up to `slots` at a time; returns each step's
@@ -859,30 +947,30 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
         let mut waiting: Vec<Option<RunStep<'_>>> = steps.into_iter().map(Some).collect();
         let mut ended = vec![false; n];
         let mut consoles: Vec<Vec<u8>> = vec![Vec::new(); n];
-        let (mut running, mut group_running, mut shown) = (0usize, false, 0usize);
+        let (mut running, mut busy, mut shown) = (0usize, Busy::default(), 0usize);
         std::thread::scope(|sc| {
-            let (tx, rx) = std::sync::mpsc::channel::<(usize, Outcome, Vec<u8>, bool, Option<f64>)>();
+            let (tx, rx) = std::sync::mpsc::channel::<(usize, Outcome, Vec<u8>, (bool, CpuUse), Option<f64>)>();
             while shown < n {
                 for (k, &i) in order.iter().enumerate() {
                     if running >= slots {
                         break;
                     }
-                    if !may_start(&waiting, &ended, group_running, i) {
+                    if !may_start(&waiting, &ended, &busy, i) {
                         continue;
                     }
-                    let ready = order[k..].iter().filter(|&&j| may_start(&waiting, &ended, group_running, j));
+                    let ready = order[k..].iter().filter(|&&j| may_start(&waiting, &ended, &busy, j));
                     let now = running + ready.count();
                     let Some(mut s) = waiting[i].take() else { continue };
                     if s.tests {
                         share_test_threads(&mut s.cmd, cpus, slots.min(now));
                     }
                     running += 1;
-                    group_running |= s.group;
+                    busy.count(s.group, s.cpu, true);
                     let (tx, own) = (tx.clone(), side(i));
                     sc.spawn(move || {
                         let mut console = Vec::new();
                         let (o, secs) = run_timed(root, &own, &mut s, &mut console);
-                        let _ = tx.send((i, o, console, s.group, secs));
+                        let _ = tx.send((i, o, console, (s.group, s.cpu), secs));
                     });
                 }
                 if running == 0 {
@@ -896,7 +984,7 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
                     }
                 } else if let Ok((i, o, console, g, secs)) = rx.recv() {
                     running -= 1;
-                    group_running &= !g;
+                    busy.count(g.0, g.1, false);
                     ended[i] = true;
                     outcomes[i] = o;
                     consoles[i] = console;
