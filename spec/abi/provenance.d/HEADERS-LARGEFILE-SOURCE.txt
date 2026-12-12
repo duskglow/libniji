@@ -1,0 +1,4 @@
+---
+order: 20
+---
+ftm-configs.tsv, visibility.tsv (HEADERS-LARGEFILE-SOURCE): configurations `lfs` (-std=c17 -D_LARGEFILE_SOURCE) and `lfs64strict` (-std=c17 -D_LARGEFILE64_SOURCE), the ids and flags of feature_probe.py, added by `header_probe.py --configs lfs,lfs64strict --splice` on the reference system (GCC 13.3) over every public header: each committed row gains the two configurations as probed, every other configuration kept as committed; one row added (`-` `_LARGEFILE_SOURCE`), none removed. Names the committed table never probed are not added by a splice.

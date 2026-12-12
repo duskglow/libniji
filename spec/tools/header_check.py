@@ -75,7 +75,7 @@ import unit_cache  # noqa: E402  (the compiler runs' result cache, GATE-XTASK-TE
 ROOT = hp.ROOT
 SLICES = "headers/slices"
 CHECKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "header_checks")
-COLS = [("isoc", "ISOC"), ("posix", "POSIX"), ("xsi", "XSI"), ("misc", "MISC"), ("gnu", "GNU"), ("lfs64", "LFS64"),
+COLS = [("isoc", "ISOC"), ("posix", "POSIX"), ("xsi", "XSI"), ("misc", "MISC"), ("gnu", "GNU"), ("lfs", "LFS"), ("lfs64", "LFS64"),
         ("fob64", "FOB64"), ("time64", "TIME64"), ("dynstack", "DYNSTACK"), ("fortify", "FORTIFY"), ("cxx", "CXX")]
 # Macros whose definition is not a constant expression in some configurations (limits.h.in: a sysconf call where the
 # minimum thread stack size is dynamic; signal.h's MINSIGSTKSZ and SIGSTKSZ under `_DYNAMIC_STACK_SIZE_SOURCE` and

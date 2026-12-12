@@ -166,7 +166,7 @@ extern int quotactl (int, const char *, int, char *) __NIJI_NOTHROW;
 
 /* quotactl(2)'s command word: the subcommand above SUBCMDSHIFT, the quota type in SUBCMDMASK (the kernel UAPI
    <linux/quota.h>'s form; black-box probe: the reference's has these values, types and precedence, also in #if). */
-#if 1
+#if __NIJI_POSIX >= 1 || (!__NIJI_LFS && !__NIJI_LFS64)
 # define QCMD(cmd, type) (((cmd) << SUBCMDSHIFT) | ((type) & SUBCMDMASK))
 #endif
 

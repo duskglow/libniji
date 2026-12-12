@@ -77,6 +77,8 @@ CONFIGS = [
     ("svid", "c", "-std=c17 -D_SVID_SOURCE", "_SVID_SOURCE under strict C17"),
     ("gnu", "c", "-std=gnu17 -D_GNU_SOURCE", "_GNU_SOURCE"),
     ("lfs64", "c", "-std=gnu17 -D_LARGEFILE64_SOURCE", "the *64 names"),
+    ("lfs", "c", "-std=c17 -D_LARGEFILE_SOURCE", "_LARGEFILE_SOURCE under strict C17"),
+    ("lfs64strict", "c", "-std=c17 -D_LARGEFILE64_SOURCE", "_LARGEFILE64_SOURCE under strict C17"),
     ("fob64", "c", "-std=gnu17 -D_FILE_OFFSET_BITS=64", "64-bit file offsets"),
     ("time64", "c", "-std=gnu17 -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64", "64-bit time"),
     ("time64only", "c", "-std=gnu17 -D_TIME_BITS=64", "_TIME_BITS=64 without _FILE_OFFSET_BITS=64"),
@@ -405,6 +407,31 @@ def uapi_flags():
         return ["-isystem", d]
     return ["-isystem", "/usr/include/x86_64-linux-gnu", "-isystem", "/usr/include"] if os.path.isdir("/usr/include/linux") else []
 
+def splice(out, probed, ids, all_ids):
+    """The committed tables in `out` with the configurations `ids` replaced by this run's sets `probed`: the
+    configuration list becomes the committed ids plus `ids` in CONFIGS order, every other configuration of a
+    committed row kept as it is (hand-recorded rows included)."""
+    with open(os.path.join(out, "ftm-configs.tsv")) as f:
+        old_ids = [line.split("\t")[0] for line in f.read().splitlines()[1:] if line]
+    new_ids = [i for i in all_ids if i in old_ids or i in ids]
+    sets = {}
+    with open(os.path.join(out, "visibility.tsv")) as f:
+        for line in f.read().splitlines()[1:]:
+            h, n, k, cs = line.split("\t")
+            if cs == "*":
+                got = set(old_ids)
+            elif cs.startswith("!"):
+                got = set(old_ids) - set(cs[1:].split(","))
+            else:
+                got = set(cs.split(","))
+            sets[(h, n, k)] = got - set(ids)
+    # A splice adds configurations, not candidates: a (header, name, kind) the committed table lacks was never probed
+    # in its other configurations, so only the empty unit's rows (the probed configurations' own macros) are new.
+    for key, cs in probed.items():
+        if key in sets or key[0] == "-":
+            sets[key] = sets.get(key, set()) | cs
+    return sets, new_ids
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
@@ -414,8 +441,14 @@ def main():
     ap.add_argument("--include", default="", help="probe the headers under DIR (libniji's libc-include/) instead of the system's")
     ap.add_argument("--raw-cxx", action="store_true", help="C++ compiles get -nostdinc++ (the C headers without the C++ library's wrappers)")
     ap.add_argument("--configs", default="", help="IDS: probe only these configurations (comma-separated; a partial table, for sweeps)")
+    ap.add_argument("--splice", action="store_true", help="with --configs: merge the probed configurations into the tables in --out "
+                    "(their other configurations' rows kept as committed) instead of writing a partial table")
     args = ap.parse_args()
+    if args.splice and not args.configs:
+        ap.error("--splice needs --configs")
     global CONFIGS
+    ALL_CONFIGS = list(CONFIGS)
+    all_ids = [c[0] for c in CONFIGS]
     if args.raw_cxx:
         LANG_FLAGS["c++"].append("-nostdinc++")
     if args.configs:
@@ -451,10 +484,17 @@ def main():
         for name, kind in res:
             seen.setdefault((h or "-", name, kind), set()).add(c[0])
     base = {(n, k): cs for (h, n, k), cs in seen.items() if h == "-"}
-    rows = []
+    sets = {}
     for (h, n, k), cs in seen.items():
         if h != "-":
             cs = cs - base.get((n, k), set())
+        if cs:
+            sets[(h, n, k)] = cs
+    if args.splice:
+        sets, ids = splice(args.out, sets, ids, all_ids)
+        CONFIGS = [c for i in ids for c in ALL_CONFIGS if c[0] == i]
+    rows = []
+    for (h, n, k), cs in sets.items():
         if cs:
             listed = ",".join(i for i in ids if i in cs)
             rest = "!" + ",".join(i for i in ids if i not in cs)
