@@ -282,7 +282,7 @@ fn lock_types(sources: &[String]) -> HashSet<String> {
                 current = None;
             } else if let Some(name) = &current {
                 let ty = l.split_once(':').map_or("", |(_, ty)| ty).trim().trim_end_matches(',');
-                let ty = ty.split("<{").next().unwrap_or(ty);
+                let ty = ty.split('<').next().unwrap_or(ty);
                 if ["RawMutex", "SpinLock", "GroupMutex"].contains(&ty.rsplit("::").next().unwrap_or(ty)) {
                     types.insert(name.clone());
                 }
@@ -395,6 +395,8 @@ mod tests {
         let grouped = "pub static LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::INTL }> = GroupMutex::new();\n";
         assert_eq!(lock_errors(&f("crates/legacy/src/intl.rs", grouped), fork).1.len(), 1);
         let grouped_field = "pub struct Db {\n    lock: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::ACCOUNTING }>,\n}\npub static DB: Db = Db::new();\n";
+        let generic_field = "pub struct Registry<const G: u32 = 0> {\n    lock: niji_rt::sync::GroupMutex<G>,\n}\npub static QUICK: Registry<{ group::QUICK_EXIT }> = Registry::new();\n";
+        assert_eq!(lock_errors(&f("crates/boundary/src/process.rs", generic_field), fork).1.len(), 1);
         assert_eq!(lock_errors(&f("crates/legacy/src/accounting.rs", grouped_field), fork).1.len(), 1);
         // A `&'static` lock in a signature is no static.
         let sig = format!("{lock}pub(crate) fn dir_lock() -> &'static niji_rt::sync::GroupMutex<{{ niji_rt::sync::group::DIRTREE }}> {{ &POOL }}\n");
