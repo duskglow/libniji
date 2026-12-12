@@ -303,8 +303,9 @@ EQUIVALENT and SURVIVED lines are unchanged (XTASK-PLANTS-CATCHER).
 `SKIPPED <test set>: <reason>` and passes; under a mutant it did not test the mutant. Every such line of a plant's log
 is printed (`plants: <id>: skipped under the mutant: <set>: <reason>`) and kept in its `results.txt` line. A plant
 with skip lines is caught only by a failure of something that ran (a failing test, a panic, a failing binary, the
-build) or by its limit; a pass, or a failure the log names nothing for (`no test the log names`), is SURVIVED with the
-skipped sets named, or WARN-SKIP when every one of them is listed in the plant's `skips:` field. EQUIVALENT is
+build, or its `msg:` matching a line that is not a skip line, such as a transcript's `MISMATCH`) or by its limit; a
+pass, or a failure the log names nothing for (`no test the log names`) and its `msg:` does not match outside the skip
+lines, is SURVIVED with the skipped sets named, or WARN-SKIP when every one of them is listed in the plant's `skips:` field. EQUIVALENT is
 unchanged (its skip lines are printed).
 
 At the end the tool writes `<dir>/results.txt`: the plants file with a `# cargo xtask plants results (...)` comment

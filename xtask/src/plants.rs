@@ -811,7 +811,11 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         };
         // PLANTS-SKIP-NOT-CAUGHT: a test that skipped under the mutant did not test it.
         let skipped = skips::skips(&text);
-        let (verdict, detail) = skips::judge(verdict, detail, by.as_deref(), &skipped, &p.skips);
+        let msg_ran = match &p.expect {
+            Expect::Msg(re) if verdict == Verdict::Caught && !skipped.is_empty() => exec::text_matches(&skips::without_skips(&text), re),
+            _ => false,
+        };
+        let (verdict, detail) = skips::judge(verdict, detail, by.as_deref(), msg_ran, &skipped, &p.skips);
         println!("{pre} {}: {} ({}; log {}; build: {build}; plant in {:.0}s)", p.id, verdict.label(), detail, log.display(), plant_start.elapsed().as_secs_f64());
         for s in &skipped {
             println!("{pre} {}: skipped under the mutant: {}: {}", p.id, s.set, s.reason);

@@ -1434,7 +1434,8 @@ fn skips_under(n: u32) -> String {
 
 // no spec clause: PLANTS-SKIP-NOT-CAUGHT, the copy complete: a plant whose only catching test skipped under the
 // mutant is SURVIVED with the skip named, or WARN-SKIP when the plants file expects that skip; never CAUGHT. A
-// failure of a test that ran stands as a catch; a failure the log attributes to nothing does not.
+// failure of a test that ran stands as a catch, and so does a `msg:` match outside the skip lines; a failure the log
+// attributes to nothing does not, nor a `msg:` that matches only the skip line.
 #[test]
 fn a_plant_whose_catcher_skipped_is_not_caught() {
     let (src, dir) = toy("skipcatch");
@@ -1442,7 +1443,9 @@ fn a_plant_whose_catcher_skipped_is_not_caught() {
         "s1 | src/value.txt | lit:answer=42 ==> answer=43 | {} | msg:WRONG-ANSWER\n\
          s2 | src/value.txt | lit:answer=42 ==> answer=44 | {} | msg:WRONG-ANSWER | skips:fake_products\n\
          s3 | src/value.txt | lit:answer=42 ==> answer=45 | echo 'SKIPPED fake_products: no localedef' >&2; echo 'test other ... FAILED'; {CHECK}\n\
-         s4 | src/value.txt | lit:answer=42 ==> answer=46 | echo 'SKIPPED fake_products: no localedef' >&2; grep -q answer=42 src/value.txt\n",
+         s4 | src/value.txt | lit:answer=42 ==> answer=46 | echo 'SKIPPED fake_products: no localedef' >&2; grep -q answer=42 src/value.txt\n\
+         s5 | src/value.txt | lit:answer=42 ==> answer=47 | echo 'SKIPPED fake_products: no localedef' >&2; grep -q answer=42 src/value.txt || {{ echo 'MISMATCH value'; exit 1; }} | msg:MISMATCH value\n\
+         s6 | src/value.txt | lit:answer=42 ==> answer=48 | echo 'SKIPPED fake_products: no localedef' >&2; grep -q answer=42 src/value.txt | msg:localedef\n",
         skips_under(3),
         skips_under(4)
     );
@@ -1453,6 +1456,8 @@ fn a_plant_whose_catcher_skipped_is_not_caught() {
     assert_eq!(v("s2"), Some(Verdict::WarnSkip));
     assert_eq!(v("s3"), Some(Verdict::WarnRcOnly), "a test that ran failed: the skip elsewhere does not undo the catch");
     assert_eq!(v("s4"), Some(Verdict::Survived), "a failure the log names nothing for, with a skip, is not a catch");
+    assert_eq!(v("s5"), Some(Verdict::Caught), "the msg: failure is on a line that is not a skip: something that ran failed");
+    assert_eq!(v("s6"), Some(Verdict::Survived), "a msg: that matches only the skip line is not a catch");
     assert_eq!(out.code, EXIT_SURVIVED);
     let results = fs::read_to_string(dir.join("results.txt")).unwrap();
     assert!(results.contains("\n# s1: SURVIVED; skipped under the mutant: fake_products (no localedef)"), "{results}");

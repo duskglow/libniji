@@ -1,0 +1,12 @@
+# PLANTS-SKIP-NOT-CAUGHT(-2) plants: a skip is not a catch (xtask/src/plants/skips.rs), the expected-skips field
+# (parse.rs), the copy carrying target/test-locales* (copies.rs), a msg: match outside the skip lines stands as a
+# catch (skips.rs, plants.rs). Caught by the plants:: unit tests.
+msg-ran-ignored | xtask/src/plants/skips.rs | lit:Verdict::Caught if msg_ran => true, ==> Verdict::Caught if false => true, | cargo test -p xtask --bin xtask -- plants:: | msg:a_plant_whose_catcher_skipped_is_not_caught.*FAILED|panicked
+msg-ran-reads-skips | xtask/src/plants.rs | lit:exec::text_matches(&skips::without_skips(&text), re) ==> exec::text_matches(&text, re) | cargo test -p xtask --bin xtask -- plants:: | msg:a_plant_whose_catcher_skipped_is_not_caught.*FAILED|panicked
+judge-ignores-skips | xtask/src/plants/skips.rs | lit:    if skips.is_empty() { ==>     if true { | cargo test -p xtask --bin xtask -- plants:: | msg:a_plant_whose_catcher_skipped_is_not_caught.*FAILED|panicked
+judge-any-failure-catches | xtask/src/plants/skips.rs | lit:_ if caught => by.is_some_and(|b| b != NOTHING_NAMED), ==> _ if caught => true, | cargo test -p xtask --bin xtask -- plants:: | msg:a_plant_whose_catcher_skipped_is_not_caught.*FAILED|panicked
+expected-skip-not-warn | xtask/src/plants/skips.rs | lit:    if unexpected.is_empty() { ==>     if false { | cargo test -p xtask --bin xtask -- plants:: | msg:a_plant_whose_catcher_skipped_is_not_caught.*FAILED|panicked
+skip-fold-kept | xtask/src/plants/skips.rs | lit:.filter(|(_, n)| n.parse::<u64>().is_ok()) ==> .filter(|(_, n)| n.is_empty()) | cargo test -p xtask --bin xtask -- plants:: | msg:skip_lines_are_read_from_a_log.*FAILED|panicked
+parse-skips-dropped | xtask/src/plants/parse.rs | lit:skips = Some(sets); ==> skips = Some(Vec::new()); | cargo test -p xtask --bin xtask -- plants:: | msg:the_expected_skips_field_is_parsed.*FAILED|panicked
+carry-nothing | xtask/src/plants/copies.rs | lit:.filter(|n| n.starts_with(CARRIED_PREFIX)) ==> .filter(|n| n.starts_with("no-such-cache")) | cargo test -p xtask --bin xtask -- plants:: | msg:the_copy_carries_the_test_locales_and_a_missing_one_is_not_a_catch.*FAILED|panicked
+carry-locks | xtask/src/plants/copies.rs | lit:"*.lock" ==> "*.no-such-ext" | cargo test -p xtask --bin xtask -- plants:: | msg:the_copy_carries_the_test_locales_and_a_missing_one_is_not_a_catch.*FAILED|panicked
