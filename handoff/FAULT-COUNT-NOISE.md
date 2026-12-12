@@ -22,9 +22,13 @@ fill the cgroup's page cache. A reclaimed page of ld.so / libc.so.6 is read back
 `ru_minflt` does not count, so that run reads one fewer (52). The tmpfs side never moved; the low run was in the
 middle of the series (not the first run), and the harness's minimum over runs then picked the low reading.
 A reclaimed neighbour page can also add a fault (fault-around maps only cached pages), so the count can move up too.
-Demonstrated with `posix_fadvise(DONTNEED)` (forced reclaim): see the repro rows in the hand-back. Plain load
-(600 MB written + read in a 256 MB cgroup) gave 200 of 200 runs `faults 53 major 0` unpinned: the kernel keeps the
-probe's hot files and reclaims the streamed pages, so the event needs a gate's mixed load and is rare.
+Shown by the new harness test (a probe exec'd from a file whose pages DONTNEED dropped reports major faults and is
+refused; a pinned file keeps all 64 pages through the same DONTNEED), green on shiki in gate2. Not reproduced as a
+loaded flake: shiki (~/work/FAULT-COUNT-NOISE/exp/exp.sh: the dynamic probe staged on the zram ext4 tree, run in
+`gate 1G`/`gate 256M` with a page-cache streamer of 600 MB written and re-read): repro3 200 of 200 runs
+`faults 53 major 0` unpinned and pinned; repro5 (products rebuilt, DONTNEED before each run, files not synced) 200 of
+200 `faults 52 major 0` both ways (DONTNEED cannot drop dirty pages). The kernel keeps the probe's hot files and
+reclaims the streamed pages, so the event needs a gate's mixed load; 1 low run in the history of 3 hosts.
 
 ## Change
 
@@ -41,11 +45,17 @@ probe's hot files and reclaims the streamed pages, so the event needs a gate's m
 
 * heap_meta's BOUND (3) and FIRST_BOUND (12) are measured + 1 by their own comments, so a one-fault plant passes them
   by design. RULING NEEDED whether to tighten them to the measured counts now that the counts are exact.
-* The minimum over 5 runs stays. Every gate reading seen since FORKMT-PROBE-PARKED has had five equal runs, so
-  "all runs equal" could replace it in a later story.
+* The minimum over 5 runs stays (not changed here; not measured whether all five runs now always agree, which
+  would let "all runs equal" replace it).
 * The host C library's files (reference probes) are not pinned: they are charged to the root cgroup, not a gate's;
   a major fault there is refused by name, not counted.
 
+* Start-up plant (one more .bss page written by __libc_start_main, in the plants file, commented out): not run. On
+  shiki no fault-count test can fail on one fault: fault bounds only report unless NIJI_FAULT_BOUNDS=enforce
+  (D-X.136); with enforce, the static startup-only ratio is already over its bound there (358 of 345, the reference
+  reads 28; 39 earlier shiki gate logs show it), and the dynamic one has 20% headroom (52 against 48, 1084 of 1355).
+  Run it on a ratio host (mei, Skylake-SP) with the command in the plants file.
+
 ## Next step
 
-None in this story beyond landing; the plants file is handoff/FAULT-COUNT-NOISE-plants.txt.
+Land after plants5 (3 harness plants). Then the start-up plant on mei with NIJI_FAULT_BOUNDS=enforce (above).
