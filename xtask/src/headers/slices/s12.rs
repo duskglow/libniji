@@ -319,8 +319,8 @@ mod tests {
     // no spec clause: the UAPI-PAIR sweep's stored units and verdicts (alias_matrix.py `pairs`, unit_cache.memo,
     // D-X.268) on copies of libc-include/ and of the host's kernel UAPI trees: a warm run reuses them and prints what an
     // uncached run prints; a change only the pair reaches (a libc-compat.h branch taken after <net/if.h>, the same
-    // line count, so neither header preprocessed alone shows it; a <sys/sysinfo.h> block taken after
-    // <linux/sysinfo.h>) misses and fails the pair as an uncached run does, also when served again; put back, the stored
+    // line count, so neither header preprocessed alone shows it; a macro appended to <net/if.h> that breaks <linux/if.h>
+    // after it) misses and fails the pair as an uncached run does, also when served again; put back, the stored
     // passing result is reused. Defects: a key without the kernel tree, without libniji's tree, or of the headers'
     // preprocessed texts alone; a stored failing verdict taken as passing.
     #[test]
@@ -343,7 +343,7 @@ mod tests {
             let mut cmd = std::process::Command::new("python3");
             cmd.arg("-I")
                 .arg(root.join("spec/tools/header_checks/alias_matrix.py"))
-                .args(["pairs", "--headers", "net/if.h,sys/sysinfo.h", "--include"])
+                .args(["pairs", "--headers", "net/if.h", "--include"])
                 .arg(&inc)
                 .arg("--work")
                 .arg(dir.join("work"))
@@ -368,21 +368,23 @@ mod tests {
         let compat_text = std::fs::read_to_string(&compat).unwrap();
         let guard = "#if defined(_NET_IF_H) && defined(__USE_MISC)\n";
         assert!(compat_text.contains(guard), "linux/libc-compat.h: no <net/if.h> branch");
-        let sysinfo = inc.join("sys/sysinfo.h");
-        let sysinfo_text = std::fs::read_to_string(&sysinfo).unwrap();
-        for (path, planted, line) in [
-            (&compat, compat_text.replacen(guard, "#if defined(_NET_IF_H) && defined(__USE_MISC) && 1/0\n", 1), "<net/if.h> then <linux/if.h>"),
-            (&sysinfo, format!("{sysinfo_text}#ifdef _LINUX_SYSINFO_H\n#error niji planted\n#endif\n"), "<linux/sysinfo.h> then <sys/sysinfo.h>"),
+        let netif = inc.join("net/if.h");
+        let netif_text = std::fs::read_to_string(&netif).unwrap();
+        // Each change fails <net/if.h> then <linux/if.h> only: `1/0` is evaluated only once <net/if.h> defined
+        // _NET_IF_H; `if_settings` is a tag of <linux/if.h> that <net/if.h> alone never names.
+        for (path, planted, what) in [
+            (&compat, compat_text.replacen(guard, "#if defined(_NET_IF_H) && defined(__USE_MISC) && 1/0\n", 1), "kernel linux/libc-compat.h"),
+            (&netif, format!("{netif_text}#define if_settings (\n"), "libniji net/if.h"),
         ] {
             let good = std::fs::read_to_string(path).unwrap();
             std::fs::write(path, planted).unwrap();
-            let want = format!("FAIL UAPI-PAIR {line}: the reference compiles, libniji does not");
+            let want = "FAIL UAPI-PAIR <net/if.h> then <linux/if.h>: the reference compiles, libniji does not";
             let miss = run(true);
-            assert!(!miss.2 && miss.0 == Some(1) && miss.1.contains(&want), "{line} planted: must miss and fail:\n{}", miss.1);
-            assert_eq!(run(false), (miss.0, miss.1.clone(), false), "{line} planted: uncached run");
-            assert_eq!(run(true), (miss.0, miss.1.clone(), true), "{line} planted: served from the store");
+            assert!(!miss.2 && miss.0 == Some(1) && miss.1.contains(want), "{what} planted: must miss and fail:\n{}", miss.1);
+            assert_eq!(run(false), (miss.0, miss.1.clone(), false), "{what} planted: uncached run");
+            assert_eq!(run(true), (miss.0, miss.1.clone(), true), "{what} planted: served from the store");
             std::fs::write(path, good).unwrap();
-            assert_eq!(run(true), (fresh.0, fresh.1.clone(), true), "{line} put back: the passing result from the store");
+            assert_eq!(run(true), (fresh.0, fresh.1.clone(), true), "{what} put back: the passing result from the store");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
