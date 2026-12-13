@@ -2770,13 +2770,12 @@ fn stdio_ext_direction() {
     fn step(fp: *mut FILE, steps: &str) {
         for s in steps.split(',') {
             match s {
-                "" | "fresh" => {}
                 "write" => drop(x::fputc(ch(b'x'), fp)),
                 "read" => drop(x::fgetc(fp)),
                 "fflush" => drop(x::fflush(fp)),
                 "rewind" => x::rewind(fp),
                 "fseek0cur" => drop(x::fseek(fp, 0, SEEK_CUR)),
-                other => panic!("unknown step {other:?}"),
+                other => assert!(matches!(other, "" | "fresh"), "unknown step {other:?}"),
             }
         }
     }
