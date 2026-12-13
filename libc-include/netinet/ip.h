@@ -182,26 +182,32 @@ typedef union pthread_attr_t pthread_attr_t;
 # ifndef IPOPT_RESERVED2
 #  define IPOPT_RESERVED2 96
 # endif
-# ifndef IPOPT_EOL
-#  define IPOPT_EOL 0
+# ifndef __NIJI_D_m_IPOPT_EOL
+#  define __NIJI_D_m_IPOPT_EOL 1
+# define IPOPT_EOL 0
 # endif
-# ifndef IPOPT_END
-#  define IPOPT_END IPOPT_EOL
+# ifndef __NIJI_D_m_IPOPT_END
+#  define __NIJI_D_m_IPOPT_END 1
+# define IPOPT_END IPOPT_EOL
 # endif
-# ifndef IPOPT_NOP
-#  define IPOPT_NOP 1
+# ifndef __NIJI_D_m_IPOPT_NOP
+#  define __NIJI_D_m_IPOPT_NOP 1
+# define IPOPT_NOP 1
 # endif
-# ifndef IPOPT_NOOP
-#  define IPOPT_NOOP IPOPT_NOP
+# ifndef __NIJI_D_m_IPOPT_NOOP
+#  define __NIJI_D_m_IPOPT_NOOP 1
+# define IPOPT_NOOP IPOPT_NOP
 # endif
 # ifndef IPOPT_RR
 #  define IPOPT_RR 7
 # endif
-# ifndef IPOPT_TS
-#  define IPOPT_TS 68
+# ifndef __NIJI_D_m_IPOPT_TS
+#  define __NIJI_D_m_IPOPT_TS 1
+# define IPOPT_TS 68
 # endif
-# ifndef IPOPT_TIMESTAMP
-#  define IPOPT_TIMESTAMP IPOPT_TS
+# ifndef __NIJI_D_m_IPOPT_TIMESTAMP
+#  define __NIJI_D_m_IPOPT_TIMESTAMP 1
+# define IPOPT_TIMESTAMP IPOPT_TS
 # endif
 # define IPOPT_SECURITY 130
 # ifndef IPOPT_SEC

@@ -1,0 +1,49 @@
+{
+  "task": "MEMSTREAM-READ-BACK-2",
+  "result": "A read of nothing is decided in one place (State::read_backing) for every stream read, fread's direct path included; new BUFSIZ-and-larger oracle rows also fixed write-after-read on growing buffers (reads stop at max(rend, len)); every oracle row equals the reference",
+  "branch": "task/memstream-read-back-2",
+  "head": "be2d9bd35",
+  "jobs": [
+    {
+      "host": "shiki",
+      "label": "memstream-read-back-2-gate-2"
+    },
+    {
+      "host": "shiki",
+      "label": "memstream-read-back-2-plants-2"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "precheck health note outside this change: tier_fns_untagged crates/rt/src/heap.rs::Heap::alloc_small_failed (D-X.233)",
+    "review notes not done (not blocking): Live::seek Grow Whence::Cur returns bytes not units; unreachable Ok(n) on failed slice lookup in Live::read Grow; grow_tell runs run() twice; huge_files accept row for stdio_compat.rs names no split story",
+    "__freading right after open_memstream: reference 1, libniji 0 (carried from leg 1)"
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "correctness",
+      "what": "open_memstream: fread of BUFSIZ or more past the end of the data leaves feof clear (rb_large rows, 4 sizes)",
+      "before": null,
+      "after": 0,
+      "unit": "oracle lines differing from the reference (before: not counted; plant direct-read-sets-eof restores it and is caught)",
+      "measured": true
+    },
+    {
+      "kind": "correctness",
+      "what": "open_memstream: a write after a read with no seek is visible to the next read (rb_large n=0, rb_mixed -wrXR/-wRXR)",
+      "before": 1,
+      "after": 0,
+      "unit": "oracle lines differing from the reference",
+      "measured": true
+    },
+    {
+      "kind": "coverage",
+      "what": "oracle rows: rb_large x4, rb_mixed without per-step ftell x6",
+      "before": 0,
+      "after": 10,
+      "unit": "rows",
+      "measured": true
+    }
+  ]
+}

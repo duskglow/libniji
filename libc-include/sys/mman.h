@@ -393,84 +393,109 @@ extern int mincore (void *, unsigned long, unsigned char *) __NIJI_NOTHROW;
 #endif
 #if 1
 # define __FD_SETSIZE 1024
-# ifndef MAP_32BIT
-#  define MAP_32BIT 64
+# ifndef __NIJI_D_m_MAP_32BIT
+#  define __NIJI_D_m_MAP_32BIT 1
+# define MAP_32BIT 0x40
 # endif
-# ifndef MAP_ABOVE4G
-#  define MAP_ABOVE4G 128
+# ifndef __NIJI_D_m_MAP_ABOVE4G
+#  define __NIJI_D_m_MAP_ABOVE4G 1
+# define MAP_ABOVE4G 0x80
 # endif
 #endif
 #if defined __USE_MISC
-# ifndef SHADOW_STACK_SET_TOKEN
-#  define SHADOW_STACK_SET_TOKEN 1
+# ifndef __NIJI_D_m_SHADOW_STACK_SET_TOKEN
+#  define __NIJI_D_m_SHADOW_STACK_SET_TOKEN 1
+# define SHADOW_STACK_SET_TOKEN 0x1
 # endif
 #endif
 #if 1
-# ifndef MAP_GROWSDOWN
-#  define MAP_GROWSDOWN 256
+# ifndef __NIJI_D_m_MAP_GROWSDOWN
+#  define __NIJI_D_m_MAP_GROWSDOWN 1
+# define MAP_GROWSDOWN 0x00100
 # endif
-# ifndef MAP_DENYWRITE
-#  define MAP_DENYWRITE 2048
+# ifndef __NIJI_D_m_MAP_DENYWRITE
+#  define __NIJI_D_m_MAP_DENYWRITE 1
+# define MAP_DENYWRITE 0x00800
 # endif
-# ifndef MAP_EXECUTABLE
-#  define MAP_EXECUTABLE 4096
+# ifndef __NIJI_D_m_MAP_EXECUTABLE
+#  define __NIJI_D_m_MAP_EXECUTABLE 1
+# define MAP_EXECUTABLE 0x01000
 # endif
-# ifndef MAP_LOCKED
-#  define MAP_LOCKED 8192
+# ifndef __NIJI_D_m_MAP_LOCKED
+#  define __NIJI_D_m_MAP_LOCKED 1
+# define MAP_LOCKED 0x02000
 # endif
-# ifndef MAP_NORESERVE
-#  define MAP_NORESERVE 16384
+# ifndef __NIJI_D_m_MAP_NORESERVE
+#  define __NIJI_D_m_MAP_NORESERVE 1
+# define MAP_NORESERVE 0x04000
 # endif
-# ifndef MAP_POPULATE
-#  define MAP_POPULATE 32768
+# ifndef __NIJI_D_m_MAP_POPULATE
+#  define __NIJI_D_m_MAP_POPULATE 1
+# define MAP_POPULATE 0x08000
 # endif
-# ifndef MAP_NONBLOCK
-#  define MAP_NONBLOCK 65536
+# ifndef __NIJI_D_m_MAP_NONBLOCK
+#  define __NIJI_D_m_MAP_NONBLOCK 1
+# define MAP_NONBLOCK 0x10000
 # endif
-# ifndef MAP_STACK
-#  define MAP_STACK 131072
+# ifndef __NIJI_D_m_MAP_STACK
+#  define __NIJI_D_m_MAP_STACK 1
+# define MAP_STACK 0x20000
 # endif
-# ifndef MAP_HUGETLB
-#  define MAP_HUGETLB 262144
+# ifndef __NIJI_D_m_MAP_HUGETLB
+#  define __NIJI_D_m_MAP_HUGETLB 1
+# define MAP_HUGETLB 0x40000
 # endif
-# ifndef MAP_SYNC
-#  define MAP_SYNC 524288
+# ifndef __NIJI_D_m_MAP_SYNC
+#  define __NIJI_D_m_MAP_SYNC 1
+# define MAP_SYNC 0x80000
 # endif
-# ifndef MAP_FIXED_NOREPLACE
-#  define MAP_FIXED_NOREPLACE 1048576
+# ifndef __NIJI_D_m_MAP_FIXED_NOREPLACE
+#  define __NIJI_D_m_MAP_FIXED_NOREPLACE 1
+# define MAP_FIXED_NOREPLACE 0x100000
 # endif
-# ifndef PROT_READ
-#  define PROT_READ 1
+# ifndef __NIJI_D_m_PROT_READ
+#  define __NIJI_D_m_PROT_READ 1
+# define PROT_READ 0x1
 # endif
-# ifndef PROT_WRITE
-#  define PROT_WRITE 2
+# ifndef __NIJI_D_m_PROT_WRITE
+#  define __NIJI_D_m_PROT_WRITE 1
+# define PROT_WRITE 0x2
 # endif
-# ifndef PROT_EXEC
-#  define PROT_EXEC 4
+# ifndef __NIJI_D_m_PROT_EXEC
+#  define __NIJI_D_m_PROT_EXEC 1
+# define PROT_EXEC 0x4
 # endif
-# ifndef PROT_NONE
-#  define PROT_NONE 0
+# ifndef __NIJI_D_m_PROT_NONE
+#  define __NIJI_D_m_PROT_NONE 1
+# define PROT_NONE 0x0
 # endif
-# ifndef PROT_GROWSDOWN
-#  define PROT_GROWSDOWN 16777216
+# ifndef __NIJI_D_m_PROT_GROWSDOWN
+#  define __NIJI_D_m_PROT_GROWSDOWN 1
+# define PROT_GROWSDOWN 0x01000000
 # endif
-# ifndef PROT_GROWSUP
-#  define PROT_GROWSUP 33554432
+# ifndef __NIJI_D_m_PROT_GROWSUP
+#  define __NIJI_D_m_PROT_GROWSUP 1
+# define PROT_GROWSUP 0x02000000
 # endif
-# ifndef MAP_SHARED
-#  define MAP_SHARED 1
+# ifndef __NIJI_D_m_MAP_SHARED
+#  define __NIJI_D_m_MAP_SHARED 1
+# define MAP_SHARED 0x01
 # endif
-# ifndef MAP_PRIVATE
-#  define MAP_PRIVATE 2
+# ifndef __NIJI_D_m_MAP_PRIVATE
+#  define __NIJI_D_m_MAP_PRIVATE 1
+# define MAP_PRIVATE 0x02
 # endif
-# ifndef MAP_SHARED_VALIDATE
-#  define MAP_SHARED_VALIDATE 3
+# ifndef __NIJI_D_m_MAP_SHARED_VALIDATE
+#  define __NIJI_D_m_MAP_SHARED_VALIDATE 1
+# define MAP_SHARED_VALIDATE 0x03
 # endif
-# ifndef MAP_TYPE
-#  define MAP_TYPE 15
+# ifndef __NIJI_D_m_MAP_TYPE
+#  define __NIJI_D_m_MAP_TYPE 1
+# define MAP_TYPE 0x0f
 # endif
-# ifndef MAP_FIXED
-#  define MAP_FIXED 16
+# ifndef __NIJI_D_m_MAP_FIXED
+#  define __NIJI_D_m_MAP_FIXED 1
+# define MAP_FIXED 0x10
 # endif
 # define MAP_FILE 0
 # ifndef __NIJI_D_m_MAP_ANONYMOUS
@@ -478,11 +503,13 @@ extern int mincore (void *, unsigned long, unsigned char *) __NIJI_NOTHROW;
 # define MAP_ANONYMOUS 0x20
 # endif
 # define MAP_ANON MAP_ANONYMOUS
-# ifndef MAP_HUGE_SHIFT
-#  define MAP_HUGE_SHIFT 26
+# ifndef __NIJI_D_m_MAP_HUGE_SHIFT
+#  define __NIJI_D_m_MAP_HUGE_SHIFT 1
+# define MAP_HUGE_SHIFT 26
 # endif
-# ifndef MAP_HUGE_MASK
-#  define MAP_HUGE_MASK 63
+# ifndef __NIJI_D_m_MAP_HUGE_MASK
+#  define __NIJI_D_m_MAP_HUGE_MASK 1
+# define MAP_HUGE_MASK 0x3f
 # endif
 # define MS_ASYNC 1
 # define MS_SYNC 4
@@ -552,11 +579,15 @@ extern int mincore (void *, unsigned long, unsigned char *) __NIJI_NOTHROW;
 # ifndef MLOCK_ONFAULT
 #  define MLOCK_ONFAULT 1U
 # endif
+# ifndef __NIJI_D_m_PKEY_DISABLE_ACCESS
+#  define __NIJI_D_m_PKEY_DISABLE_ACCESS 1
 # ifndef PKEY_DISABLE_ACCESS
-#  define PKEY_DISABLE_ACCESS 1
+#  define PKEY_DISABLE_ACCESS 0x1
 # endif
-# ifndef PKEY_DISABLE_WRITE
-#  define PKEY_DISABLE_WRITE 2
+# endif
+# ifndef __NIJI_D_m_PKEY_DISABLE_WRITE
+#  define __NIJI_D_m_PKEY_DISABLE_WRITE 1
+# define PKEY_DISABLE_WRITE 0x2
 # endif
 #endif
 #if 1

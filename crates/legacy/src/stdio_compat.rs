@@ -291,8 +291,14 @@ pub struct GrowStream {
     /// The bytes ever written (the terminator follows them); what lies between `len` and
     /// this stays in the buffer, as in the reference library.
     pub filled: usize,
-    /// The position, in bytes.
+    /// The position, in bytes: where writes go (reads do not move it).
     pub pos: usize,
+    /// The read cursor, in bytes: set by a seek, moved by reads.
+    pub rd: usize,
+    /// Where reads stop, or the end of the data if that is further (D-12.14): set to the end of
+    /// the data by a seek from a nonzero position and by a nonzero `ftell` ([`grow_tell`]); a
+    /// seek from position 0 keeps it.
+    pub rend: usize,
     /// Units of 4 bytes (`open_wmemstream`).
     pub wide: bool,
 }
@@ -606,7 +612,15 @@ impl<E: Env> Backing for Live<'_, E> {
                 m.pos += n;
                 Ok(n)
             }
-            Kind::Grow(_) => Err(Errno::EBADF),
+            Kind::Grow(g) => {
+                let n = g.rend.max(g.len).min(g.filled).saturating_sub(g.rd).min(buf.len());
+                let src = self.env.bytes(g.buf, g.cap);
+                if let (Some(d), Some(s)) = (buf.get_mut(..n), src.get(g.rd..g.rd + n)) {
+                    niji::mem::copy(d, s);
+                }
+                g.rd += n;
+                Ok(n)
+            }
             Kind::Cookie(c) => {
                 // A missing callback is an error, as the reference library behaves.
                 if c.read == 0 {
@@ -669,14 +683,23 @@ impl<E: Env> Backing for Live<'_, E> {
             }
             Kind::Grow(g) => {
                 let unit = if g.wide { 4 } else { 1 };
-                let base = match whence {
-                    Whence::Set => 0,
-                    Whence::Cur => g.pos / unit,
-                    Whence::End => g.len / unit,
-                };
+                if whence == Whence::Cur {
+                    // Only the engine giving back read-ahead (in bytes) seeks from here: a
+                    // caller's relative seek is made absolute first (`seek`).
+                    let by = isize::try_from(offset).map_err(|_| Errno::EINVAL)?;
+                    g.rd = g.rd.checked_add_signed(by).ok_or(Errno::EINVAL)?;
+                    return u64::try_from(g.rd).map_err(|_| Errno::EOVERFLOW);
+                }
+                let base = if whence == Whence::End { g.len / unit } else { 0 };
                 let to = i64::try_from(base).ok().and_then(|b| b.checked_add(offset)).ok_or(Errno::EINVAL)?;
                 let to = usize::try_from(to).map_err(|_| Errno::EINVAL)?;
+                // Reads restart at the target; from a nonzero position they run to the end of
+                // the data before the seek, from position 0 to where they ran before.
+                if g.pos > 0 {
+                    g.rend = g.len;
+                }
                 g.pos = to.checked_mul(unit).ok_or(Errno::EINVAL)?;
+                g.rd = g.pos;
                 // A seek back ends the data there, as the reference library's memory streams
                 // do: what follows is not published, and `SEEK_END` counts from there (the
                 // bytes stay in the buffer).
@@ -702,6 +725,10 @@ impl<E: Env> Backing for Live<'_, E> {
                 u64::try_from(off).map_err(|_| Errno::EINVAL)
             }
         }
+    }
+
+    fn ends_input(&self) -> bool {
+        !matches!(self.kind, Kind::Grow(_))
     }
 
     fn position(&self) -> Option<u64> {
@@ -1698,16 +1725,10 @@ fn read_direct<E: Env>(env: &E, ext: &mut Ext, out: &mut [u8]) -> Direct {
     let mut live = Live { env, kind: &mut ext.kind, pos: &mut ext.pos, pos_known: &mut ext.pos_known };
     let mut done = 0usize;
     while let Some(rest) = out.get_mut(done..).filter(|r| r.len() >= cap) {
-        match live.read(rest) {
-            Ok(0) => {
-                s.eof = true;
-                return Direct::Done(Transfer { done, error: None });
-            }
+        match s.read_backing(&mut live, rest) {
+            Ok(0) => return Direct::Done(Transfer { done, error: None }),
             Ok(n) => done += n,
-            Err(e) => {
-                s.err = true;
-                return Direct::Done(Transfer { done, error: Some(e) });
-            }
+            Err(e) => return Direct::Done(Transfer { done, error: Some(e) }),
         }
     }
     if done == out.len() { Direct::Done(Transfer { done, error: None }) } else { Direct::Part(done) }
@@ -2395,8 +2416,12 @@ pub fn flush<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<()
             ext.pos_known = false;
         }
     }
-    if let Kind::Grow(g) = ext.kind {
-        grow_publish(env, &g);
+    if let Kind::Grow(g) = &mut ext.kind {
+        // A position past the end of the data (a seek, no write since) extends the data there.
+        if g.pos > g.len {
+            grow_write(env, g, &[])?;
+        }
+        grow_publish(env, g);
     }
     Ok(())
 }
@@ -2411,6 +2436,13 @@ pub fn purge(file: &[AtomicUsize], ext: &mut Ext) {
 
 /// `fseeko`: the new position.
 pub fn seek<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, offset: i64, whence: Whence) -> KResult<u64> {
+    // A growing buffer counts a relative seek from what `ftell` says (D-12.14).
+    let (offset, whence) = if whence == Whence::Cur && matches!(ext.kind, Kind::Grow(_)) {
+        let here = i64::try_from(tell(env, file, ext)?).map_err(|_| Errno::EOVERFLOW)?;
+        (here.checked_add(offset).ok_or(Errno::EINVAL)?, Whence::Set)
+    } else {
+        (offset, whence)
+    };
     // A relative seek counts from the logical position, before the characters given back.
     let offset = if whence == Whence::Cur { offset.saturating_sub(i64::try_from(ext.wide.back_bytes()).unwrap_or(i64::MAX)) } else { offset };
     if let Some(at) = seek_window_fd(env, file, ext, offset, whence, false) {
@@ -2418,9 +2450,6 @@ pub fn seek<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, offset: i64, w
     }
     let r = run(env, file, ext, |s, b, back| s.seek(b, back, offset, whence))??;
     ext.wide.forget_input();
-    if let Kind::Grow(g) = ext.kind {
-        grow_publish(env, &g);
-    }
     Ok(r)
 }
 
@@ -2471,9 +2500,6 @@ pub fn rewind<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) {
     match ran {
         Ok(Ok(_)) => {
             ext.wide.forget_input();
-            if let Kind::Grow(g) = ext.kind {
-                grow_publish(env, &g);
-            }
         }
         Ok(Err(_)) => {}
         Err(_) => clear_indicators(file),
@@ -2502,8 +2528,33 @@ pub fn tell<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<u64
     if let Some(r) = tell_window_fd(file, ext) {
         return r;
     }
+    if matches!(ext.kind, Kind::Grow(_)) {
+        return grow_tell(env, file, ext);
+    }
     let p = run(env, file, ext, |s, _, back| s.tell(back))??;
     p.checked_sub(u64::try_from(ext.wide.back_bytes()).unwrap_or(u64::MAX)).ok_or(Errno::EIO)
+}
+
+/// [`tell`] of a growing buffer (D-12.14): the write position; while that is 0, a byte
+/// stream answers its read cursor instead. A nonzero answer also restarts reading there,
+/// up to the end of the data.
+fn grow_tell<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<u64> {
+    let (pending, unread) = run(env, file, ext, |s, _, _| (s.pending(), s.unread()))?;
+    let back = ext.wide.back_bytes();
+    let Kind::Grow(g) = &mut ext.kind else { return Err(Errno::EBADF) };
+    let unit = if g.wide { 4 } else { 1 };
+    let at = g.pos + pending;
+    if at == 0 && !g.wide {
+        return u64::try_from(g.rd.saturating_sub(unread)).map_err(|_| Errno::EOVERFLOW);
+    }
+    if at > 0 {
+        run(env, file, ext, |s, b, back| s.flush(b, back))??;
+        if let Kind::Grow(g) = &mut ext.kind {
+            g.rd = g.pos;
+            g.rend = g.len;
+        }
+    }
+    u64::try_from(at.checked_sub(back).ok_or(Errno::EIO)? / unit).map_err(|_| Errno::EOVERFLOW)
 }
 
 /// FTELL-BOUNDARY: [`tell`]'s answer when it comes from the window ([`tell_window_fd`]) and is

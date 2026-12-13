@@ -1,0 +1,20 @@
+{
+  "task": "GATE-PASS2-PRODUCTS-ONLY-2",
+  "result": "products-table check rebuilt on the shared rustlex splitter (moved from plants/reach.rs to rustitems.rs; second lexer deleted); raw identifiers, nested comments and unlexable files no longer hide a marked test's calls; 8/8 plants caught",
+  "branch": "task/gate-pass2-products-only-2",
+  "head": "dbce6f827",
+  "jobs": [
+    {"host": "keke", "label": "gate-pass2-products-only-2-gate2"},
+    {"host": "keke", "label": "gate-pass2-products-only-2-plants2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Review notes left for a later leg: the scan reads crates/*/tests only while the pass-2 term drops *_products_table in any binary; helper_problems does not follow T::f( or method calls into impls",
+    "s16_nameservices_symbols.rs has macro-made tests (query_tests!); with no mark in the file, its plain tests are checked and the macro-made ones run in both passes"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "products-table static check: a raw identifier, nested block comment or unlexable file can no longer hide a marked test's child spawn or in-process call", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "tooling", "what": "one Rust splitter for plants::reach and products_table (rustitems.rs on rustlex); products_table.rs 553 -> 417 lines", "before": 553, "after": 417, "unit": "lines", "measured": true}
+  ]
+}
