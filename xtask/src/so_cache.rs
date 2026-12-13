@@ -123,10 +123,11 @@ impl<'a> Ctx<'a> {
 }
 
 /// The names of the set variables a key may take: all but [`READS_ENV`] (it decides whether a read outside the key
-/// fails the build, never what the build makes: a strict build and a plain one share their entries). Every key part
+/// fails the build, never what the build makes: a strict build and a plain one share their entries), nor
+/// [`crate::tracedset::BASE_ENV`] (read after the build, D-X.276). Every key part
 /// takes its names from here, `layout_verdict::host_inputs`' `NIJI_*` lines included.
 pub(crate) fn key_env_names(mut names: Vec<String>) -> Vec<String> {
-    names.retain(|k| k != READS_ENV);
+    names.retain(|k| k != READS_ENV && k != crate::tracedset::BASE_ENV);
     names
 }
 
@@ -1211,6 +1212,7 @@ mod tests {
         put(&f.root.join("handoff/X.md"), "a note\n");
         assert_eq!(a, keys(&f), "files the product build does not read keep both keys");
         assert_eq!(a.0, set_key_of(&f, &[(READS_ENV, "strict")], "fast traced"), "a strict build shares the plain build's entries");
+        assert_eq!(a.0, set_key_of(&f, &[(crate::tracedset::BASE_ENV, "/b")], "fast traced"), "the traced-set base, read after the build, is no key input");
         for (p, text) in [("spec/abi/versions.tsv", "name\tversion\ny\tGLIBC_2.3\n"), ("spec/encoding/charmaps.tsv", "UTF-8\n"), ("scripts/niji-cc", "#!/bin/sh\n"), ("crates/c/Cargo.toml", "[package]\n")] {
             let before = keys(&f);
             put(&f.root.join(p), text);
