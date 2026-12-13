@@ -146,24 +146,22 @@ fn marker_is_ours<S: Sys>(sys: &S, path: KStr<'_>, euid: u32) -> bool {
 }
 
 /// What the marker says about one report.
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Claim {
-    /// This process made the marker (`O_EXCL`); its path, to unlink when the record is lost.
-    Made(Text<192>),
+    /// This process made the marker (`O_EXCL`): unlink it when the record is lost.
+    Made,
     /// No marker made and none of this user's there (no name, another file, an error): report.
     Unmarked,
     /// This user's own marker, made by an earlier report.
     Seen,
 }
 
-/// Make the marker of `r` in `dir`.
-fn claim_marker<S: Sys>(sys: &S, dir: &[u8], r: &Report<'_>) -> Claim {
-    let euid = sys.geteuid();
-    let Some(m) = marker_path(dir, euid, r) else { return Claim::Unmarked };
-    let Ok(path) = KStr::from_nul_free_terminated(m.as_bytes()) else { return Claim::Unmarked };
+/// Make the marker `path` ([`marker_path`]) of the user `euid`.
+fn claim_marker<S: Sys>(sys: &S, path: KStr<'_>, euid: u32) -> Claim {
     match sys.openat(Fd::CWD, path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600) {
         Ok(fd) => {
             let _ = sys.close(fd);
-            Claim::Made(m)
+            Claim::Made
         }
         Err(Errno::EEXIST) if marker_is_ours(sys, path, euid) => Claim::Seen,
         Err(_) => Claim::Unmarked,
@@ -205,8 +203,11 @@ fn report_in<S: Sys>(sys: &S, log: KStr<'_>, marker_dir: &[u8], r: &Report<'_>, 
     if crate::system::seccomp_mode(sys) != Some(0) {
         return Outcome::Filtered;
     }
-    let claim = if how.secure { Claim::Unmarked } else { claim_marker(sys, marker_dir, r) };
-    if matches!(claim, Claim::Seen) {
+    let euid = if how.secure { None } else { Some(sys.geteuid()) };
+    let name = euid.and_then(|u| marker_path(marker_dir, u, r));
+    let marker = name.as_ref().and_then(|m| KStr::from_nul_free_terminated(m.as_bytes()).ok());
+    let claim = marker.zip(euid).map_or(Claim::Unmarked, |(path, u)| claim_marker(sys, path, u));
+    if claim == Claim::Seen {
         return Outcome::SeenByMarker;
     }
     if send(sys, log, text.as_bytes()) {
@@ -214,8 +215,8 @@ fn report_in<S: Sys>(sys: &S, log: KStr<'_>, marker_dir: &[u8], r: &Report<'_>, 
     }
     // A lost record keeps no marker: a logger another user floods cannot silence later reports.
     // Only the marker this process made goes; in sticky /dev/shm no other user can swap that file.
-    if let Claim::Made(m) = claim
-        && let Ok(path) = KStr::from_nul_free_terminated(m.as_bytes())
+    if let Some(path) = marker
+        && claim == Claim::Made
     {
         let _ = sys.unlinkat(Fd::CWD, path, 0);
     }
