@@ -38,3 +38,9 @@ ruling at the round cap) is answered here; its notes 1-5 were out of the ruled s
 ## Next step
 - None if `step-timeout-grandchild-3-gate` and `step-timeout-grandchild-3-plants` (mei) are green on the head in the
   report. A follow-up for note (1)+(4) (one escalation loop, ESRCH as "nothing to kill") is the cheapest next gain.
+
+## STEP-TIMEOUT-GRANDCHILD-4 (no code change)
+- Same code as -3 (head b666294e7 plus this note); only returned to CI. Branch task/step-timeout-grandchild-4.
+- Jobs on the synced head (mei): step-timeout-grandchild-4-gate-2 green; step-timeout-grandchild-4-plants 4/4 CAUGHT.
+- step-timeout-grandchild-4-gate failed once on xtask plants test every_build_of_a_run_gets_one_build_tag ("copy 2 is free"): not this story; my plants job ran on the same role at the same time. Passes alone 5/5 and in gate-2. Do not run gate and plants at once on one role.
+- Next: none; land.
