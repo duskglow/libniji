@@ -105,6 +105,29 @@ pub const fn prefix_record(prefix: &str) -> Option<[u8; PREFIX_RECORD]> {
     Some(r)
 }
 
+/// `/<file>` and its NUL: what follows `<prefix>` in the record's path of `file`.
+// Bounds: `N` is `file.len() + 2`.
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+const fn tail<const N: usize>(file: &[u8]) -> [u8; N] {
+    let mut t = [0u8; N];
+    t[0] = b'/';
+    let mut j = 0;
+    while j < file.len() {
+        t[1 + j] = file[j];
+        j += 1;
+    }
+    t
+}
+const PRELOAD_TAIL: [u8; PRELOAD_FILE.len() + 2] = tail(PRELOAD_FILE);
+const CACHE_TAIL: [u8; CACHE_FILE.len() + 2] = tail(CACHE_FILE);
+// `of_record` checks these two paths, in this order.
+const _: () = assert!(CONFIG_FILES.len() == 2 && PRELOAD_AT == 0 && CACHE_AT == 1);
+
+/// Whether `record` holds `want` at `at`.
+fn holds<const N: usize>(record: &[u8], at: usize, want: &[u8; N]) -> bool {
+    record.get(at..).and_then(|r| r.first_chunk::<N>()) == Some(want)
+}
+
 /// An installation prefix as the loader uses it (R14-3 (a)): a view of a record ([`prefix_record`])
 /// that [`Prefix::of_record`] accepted. The accessors only slice the record, and never read past it
 /// whatever it holds.
@@ -119,15 +142,17 @@ impl<'a> Prefix<'a> {
     /// each path. The padding is never read, so it is not checked.
     pub fn of_record(record: &'a [u8; PREFIX_RECORD]) -> Option<Prefix<'a>> {
         let px = Prefix { record };
-        let dir = px.dir();
-        let dir_ok = px.len() <= PREFIX_MAX
-            && dir.len() == px.len()
+        let (n, dir) = (px.len(), px.dir());
+        let dir_ok = n <= PREFIX_MAX
+            && dir.len() == n
             && (dir.is_empty() || (dir.first() == Some(&b'/') && dir.last() != Some(&b'/')))
             && !dir.contains(&0);
-        let paths_ok = CONFIG_FILES.iter().enumerate().all(|(k, file)| {
-            let path = px.path(k).strip_prefix(dir).and_then(|p| p.strip_prefix(b"/"));
-            path.and_then(|p| p.strip_suffix(&[0])) == Some(*file)
-        });
+        // The first path's `<prefix>` is `dir` itself; the tails are fixed-size compares, which the
+        // compiler expands inline (this runs at every loader start).
+        let cache_at = n.wrapping_add(2).wrapping_add(PRELOAD_TAIL.len());
+        let paths_ok = holds(record, n.wrapping_add(2), &PRELOAD_TAIL)
+            && (n == 0 || record.get(cache_at..).and_then(|r| r.get(..n)) == Some(dir))
+            && holds(record, cache_at.wrapping_add(n), &CACHE_TAIL);
         (dir_ok && paths_ok).then_some(px)
     }
 
@@ -562,9 +587,18 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
     }
     // The default directories: the system's when the prefix is `/` (they include `/lib`), else
     // `<prefix>/<libdir>` only (R14-3 (a)).
-    if ctx.prefix.is_root() {
-        return A::SYSTEM_DIRS.iter().any(|d| in_dir(d.as_bytes(), name, ctx, &mut path, try_open));
+    // One `in_dir` call site: the callers' closures then reach `try_open` as code pointers, not
+    // vtables (four words of relocated data each, which every loader start pays for).
+    let root = ctx.prefix.is_root();
+    let mut own = PathBuf::default();
+    if !root && !ctx.prefix.own_lib(b"", &mut own) {
+        return false;
     }
-    let mut dir = PathBuf::default();
-    ctx.prefix.own_lib(b"", &mut dir) && in_dir(dir.as_bytes(), name, ctx, &mut path, try_open)
+    let system = A::SYSTEM_DIRS.iter().map(|d| d.as_bytes()).take(if root { usize::MAX } else { 0 });
+    for dir in system.chain(core::iter::once(own.as_bytes()).take(usize::from(!root))) {
+        if in_dir(dir, name, ctx, &mut path, try_open) {
+            return true;
+        }
+    }
+    false
 }
