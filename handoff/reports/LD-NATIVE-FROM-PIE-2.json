@@ -1,27 +1,71 @@
 {
-  "task": "LD-NATIVE-FROM-PIE-2",
-  "result": "Prefix record checked once at entry and only sliced after (cache path whole in the record), D-27.121 corrected; /bin/true start still +300 instructions (release), so not landable yet: exact profile and next steps in the handoff",
-  "branch": "task/ld-native-from-pie-2",
-  "head": "9d631f3d2",
-  "jobs": [
-    {"host": "shiki", "label": "ld-native-from-pie-2-gate"},
-    {"host": "shiki", "label": "ld-native-from-pie-2-plants"},
-    {"host": "shiki", "label": "ld-native-from-pie-2-startup"},
-    {"host": "shiki", "label": "ld-native-from-pie-2-startcount"},
-    {"host": "shiki", "label": "ld-native-from-pie-2-nocheck"},
-    {"host": "shiki", "label": "ld-native-from-pie-2-profile"}
-  ],
-  "rulings": [
-    {"item": "If the entry check of the prefix record cannot be made free: keep only the build-time check (check_interp_prefix proves the exact record after every link; the accessors are total) plus a length bound, saving about 150 start-up instructions", "recommendation": "decide after the next leg measures the cheaper inline check"}
-  ],
-  "informational": [
-    "report.rs trusted_dirs closure returns true, so path.system_dirs lists only the first directory (pre-existing, unchanged)",
-    "PREFIX_MAX is now 109 bytes (two whole paths in the 256-byte record); the native pass and ldso-trace prefixes are short (/tmp/niji2-<8 hex>)"
-  ],
-  "refused": ["heredoc in a Bash call (hook policy; not worked around)"],
-  "impact": [
-    {"kind": "perf", "what": "/bin/true dynamic start, instructions:u, release products, vs merge base", "before": 169131, "after": 169427, "unit": "instr", "measured": true},
-    {"kind": "perf", "what": "the same without the entry check (variant, not committed)", "before": 169118, "after": 169287, "unit": "instr", "measured": true},
-    {"kind": "cost", "what": "native interpreter build (from the earlier leg, fast profile)", "before": 97.2, "after": 0.44, "unit": "CPU-s", "measured": false}
-  ]
+ "task": "LD-NATIVE-FROM-PIE-2",
+ "result": "/bin/true start-up delta cut from +300 to +214 instructions (closure vtables gone, cheaper entry check); bar (<= 0) not met, not landable yet: profile, ruling and next steps in the handoff",
+ "branch": "task/ld-native-from-pie-2",
+ "head": "875d553fc",
+ "jobs": [
+  {
+   "host": "shiki",
+   "label": "ld-native-from-pie-2-gate3"
+  },
+  {
+   "host": "shiki",
+   "label": "ld-native-from-pie-2-plants3"
+  },
+  {
+   "host": "shiki",
+   "label": "ld-native-from-pie-2-check4"
+  },
+  {
+   "host": "shiki",
+   "label": "ld-native-from-pie-2-final-count2"
+  },
+  {
+   "host": "shiki",
+   "label": "ld-native-from-pie-2-profile2"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "The prefix record's entry check costs about 89 start-up instructions (+57 inline in niji_ld_start, +32 in bcmp): keep only the build-time check (check_interp_prefix proves the exact record after every link; the accessors are total; the record is the loader's own read-only data)",
+   "recommendation": "drop the entry check, keep the build-time check"
+  },
+  {
+   "item": "The branch conflicts with next (crates/ld/src/search.rs: next 0add13273 moved trusted_dirs/dirs to ControlFlow; validation/code-health-accepted.tsv); a merge of next the brief does not name",
+   "recommendation": "name the merge in the next leg's brief"
+  }
+ ],
+ "informational": [
+  "hot_text_products (job ld-native-from-pie-2-startup, head 9d631f3d2, passed) printed WARNs with negative page-fault headroom (init_first_localtime_r 1194 of 1125); not compared with base",
+  "#[inline(never)] on in_dir did not restore code-pointer passing (iter3: vtables again, +256): not kept"
+ ],
+ "refused": [
+  "heredoc in a Bash call (hook policy; not worked around)"
+ ],
+ "impact": [
+  {
+   "kind": "perf",
+   "what": "/bin/true dynamic start, instructions:u, release products, vs merge base (same job)",
+   "before": 169215,
+   "after": 169429,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "the previous head 9d631f3d2, same measure (leg 1 job)",
+   "before": 169131,
+   "after": 169427,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "cost",
+   "what": "native interpreter build (from the earlier leg, fast profile)",
+   "before": 97.2,
+   "after": 0.44,
+   "unit": "CPU-s",
+   "measured": false
+  }
+ ]
 }

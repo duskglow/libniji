@@ -12,3 +12,5 @@ native-wrong-prefix-object | xtask/src/so/ld.rs | lit:PREFIX_SYMBOL, &prefix_rec
 check-skips-record | xtask/src/so/ld.rs | lit:if bytes.windows(record.len()).any(|w| w == record) { ==> if !bytes.is_empty() { | cargo test -p xtask --bin xtask ldso_trace_redirects_the_paths_the_loader_opens | msg:ldso_trace_redirects_the_paths_the_loader_opens \.\.\. FAILED
 cache-dir-unchecked | crates/ld/src/search.rs | lit:(n == 0 || record.get(cache_at..) ==> (true || record.get(cache_at..) | cargo test -p niji-ld --test search_cache config_paths_are_the_prefixed_joins | msg:config_paths_are_the_prefixed_joins \.\.\. FAILED
 preload-tail-unchecked | crates/ld/src/search.rs | lit:let paths_ok = holds(record, n.wrapping_add(2), &PRELOAD_TAIL) ==> let paths_ok = true | cargo test -p niji-ld --test search_cache config_paths_are_the_prefixed_joins | msg:config_paths_are_the_prefixed_joins \.\.\. FAILED
+# cargo xtask plants results (job ld-native-from-pie-2-plants3, head 875d553fc): 11 plants: 11 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN
+# 11 (over 8): the story's whole set, each a separate part of the record check, the record, its use or its build check.

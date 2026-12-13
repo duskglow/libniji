@@ -1,71 +1,58 @@
 # LD-NATIVE-FROM-PIE-2: handoff (continues handoff/LD-NATIVE-FROM-PIE.md)
 
-Branch `task/ld-native-from-pie-2` (on `task/ld-native-from-pie`, base next 2411de3c4). Role shiki:~/w/sh4. Scratch
-(chisato): ~/w/.scratch/LD-NATIVE-FROM-PIE-2/ (startcount.sh; job copy in shiki:~/work/LD-NATIVE-FROM-PIE-2/).
+Branch `task/ld-native-from-pie-2` (on `task/ld-native-from-pie`, base next 2411de3c4). Role shiki:~/w/sh4. Job
+scripts in shiki:~/work/LD-NATIVE-FROM-PIE-2/ (startcount.sh, iter.sh, profile2.sh, relsyms.py, relstr.py,
+stepcount.c, fold.py); release RAM copies in shiki:/mnt/zram/claude/LD-NATIVE-FROM-PIE-2/startcount/{base,branch}
+(branch = the final head's products).
 
-## What this leg changed (review CR-LD-NATIVE-FROM-PIE-R1, ruling #11984)
+## Decisions in force (legs 1-2)
 
-- BLOCKING 1: the loader checks its prefix record once, at entry (`ld::check_prefix` in `niji_ld_start`, right after
-  the self-relocation; status 127 and `ld.so: the installation prefix record is malformed`). Every later use
-  (`ld::prefix()` = `Prefix::of_checked`) only slices the record: `Prefix` is one `&[u8; 256]`; `dir()`,
-  `is_root()`, `preload_path()`, `cache_path()` read the u16 length and slice (total: never read past the record).
-  The record now holds each of `search::CONFIG_FILES` whole (`<prefix>/etc/ld.so.preload\0<prefix>/etc/ld.so.cache\0`),
-  so `read_cache` opens `cache_path()` directly (no `PathBuf`, no join). Longest prefix: `PREFIX_MAX` = 109 bytes
-  after trimming (was 235).
-- BLOCKING 2: D-27.121 states the measured build cost (82-97 CPU-s, 70-73 s wall, fast profile) and the new design.
-- Review notes: `of_record` checks absolute / no trailing `/` / no NUL and each path; its doc says the padding is not
-  read. `run_ldso_trace` now runs `check_interp_prefix`. `tag_object` and `prefix_object` share `data_object`.
-  search_cache.rs and ldso_search.rs read `NIJI_PREFIX` at run time (as `cargo xtask so` does), not `option_env!`.
-- New test `ldso_refuses_a_malformed_prefix_record` (ldso_search.rs): a copy of the products' interpreter with the
-  record's length byte corrupted exits 127 with the message, even for `--version` (copy and patch done by child
-  processes, so no ETXTBSY). `preload_path_is_the_prefixed_join` became `config_paths_are_the_prefixed_joins`
-  (both paths, each refused alteration, padding not read).
+- The prefix record (D-27.121) is checked once, at entry (`ld::check_prefix`, status 127 and
+  `ld.so: the installation prefix record is malformed`); every later use slices it (`Prefix::of_checked`).
+- `Prefix::of_record` (leg 2): each path's `/<file>\0` tail is compared as a fixed-size array (`PRELOAD_TAIL`,
+  `CACHE_TAIL`, `holds`); the cache path's prefix part is compared only for a non-root prefix (the first path's
+  is `dir()` itself). A const assert ties it to the two `CONFIG_FILES`. Test: the record test also alters the `/`
+  before each file. Plants: `cache-dir-unchecked`, `preload-tail-unchecked` (11 in the file).
+- `search` (leg 2): one `in_dir` call site for the default directories (system dirs or `<prefix>/<libdir>`, one
+  `for` over a chain). With two sites (the run-time `is_root()` has both paths live) LLVM inlined `in_dir` and the
+  4 callers' `try_open` closures (link, trace::list, dlopen::find, dlsym::start_paths) became vtables: 28 words
+  of `.data.rel.ro`, 12 relocated slots, +96 in `relocate_self`. `#[inline(never)]` on `in_dir` did NOT bring
+  the code-pointer passing back (measured, iter3: vtables again, +256); not kept.
 
-## Measured
+## Measured (release products, perf stat instructions:u -r 50, 2 rounds; within-job deltas only: base itself moves
+## 169014-169215 between jobs with the job's environment)
 
-Start-up, release products (`NIJI_FULL_PROFILE=1 cargo xtask so` in RAM copies; base = merge base 2411de3c4),
-`perf stat -e instructions:u -r 50`, two rounds, through each tree's interpreter with `--library-path` at its
-products (jobs ld-native-from-pie-2-startcount, -nocheck):
+| head | /bin/true base | branch | delta | job |
+|---|---|---|---|---|
+| 9d631f3d2 (leg 1) | 169131 | 169427 | +300 | ld-native-from-pie-2-startcount |
+| iter1: one in_dir site, old check | 169079 | 169269 | +190 | ld-native-from-pie-2-iter1 |
+| iter3: inline(never) in_dir, new check | 169014 | 169270 | +256 | ld-native-from-pie-2-iter3 |
+| 875d553fc (final): one site + new check | 169215 | 169429 | +214 | ld-native-from-pie-2-final-count2 |
 
-| program | base | branch (9d631f3d2) | branch without the entry check |
-|---|---|---|---|
-| /bin/true (libc only, pinned) | 169131 / 169131; 169119 / 169117 | 169427 / 169427; 169418 / 169418 (+300) | 169287 / 169286 (+169) |
-| /usr/bin/curl --version (3 DT_NEEDED, reads the cache) | 13588752 / 13590142 | 13581748 / 13587369 | - |
-
-curl's run-to-run noise (about 1500-7000) is larger than any loader delta: it decides nothing. **Bar (delta <= 0) not
-met: DO NOT LAND as is.** Per-use cost no longer grows with libraries or dlopen calls (one check, then slices).
-
-Exact per-function profile (job ld-native-from-pie-2-profile: `stepcount`, a ptrace single-step counter of the
-interpreter's own instructions, scratch stepcount.c/fold.py/profile.sh; copies in shiki:~/work/LD-NATIVE-FROM-PIE-2/,
-steps-*.txt and nm-*.txt there), /bin/true, branch minus base:
-`relocate_self` +126, `niji_ld_start` +111 (+22 without the check: the check is inlined there), `link` +91 (+97
-without), `niji_machine_equal` +63 (0 without: the check's slice compares), `search` +22, `c_string` +13, `entry::run`
-+13, `expand` +12. `.data.rel.ro` grew 0xff8 -> 0x10d8 (+224 bytes = 28 pointers): the +126 in `relocate_self` is
-28 more self-relocations, present with or without the check.
-
-## Jobs (head 9d631f3d2; the handoff commit after it changes no code)
-
-precheck-equivalent ld-native-from-pie-2-check2 (clippy, static, search_cache, xtask so:: tests: green); gate
-ld-native-from-pie-2-gate (17 suites, 1385 passed, 0 failed, 0 skipped); plants ld-native-from-pie-2-plants (9 of 9
-CAUGHT); start-up checks ld-native-from-pie-2-startup (`cargo xtask test`, full-profile `so`, `hot_text_products`;
-running at hand-back); counts ld-native-from-pie-2-startcount, ld-native-from-pie-2-nocheck (variant),
-ld-native-from-pie-2-profile. Step-0 check on the inherited head: ld-native-from-pie-2-pre0 (green).
-SUPERSEDED: ld-native-from-pie-2-check1 (unused imports in image.rs; fixed in 9d631f3d2).
+Single-step profile of the final head (job ld-native-from-pie-2-profile2), total +211: `niji_ld_start` +57 (the
+inlined entry check), `niji_machine_equal` +32 (the tail compares still call `bcmp`: not expanded inline),
+`relocate_self` +30 (was +126: the 4-entry `SYSTEM_DIRS` table that `search`'s loop now reads, plus a GOT slot
+for `__niji_ld_prefix`), `link::finish` +27, `search` +15, `link` +14 (was +91), `c_string` +13, `entry::run`
++13, `expand` +12. **Bar (delta <= 0) not met: DO NOT LAND as is.**
 
 ## Open
 
-- report.rs `trusted_dirs` closure returns true (stops after the first directory) for `path.system_dirs`:
-  pre-existing, INFORMATIONAL (unchanged).
+- RULING NEEDED: the entry check now costs about 89 (+57 inline, +32 in bcmp). Recommend: keep only the
+  build-time check (`check_interp_prefix` proves the exact record after every link; the accessors are total)
+  plus nothing at entry; the record is the loader's own read-only data (altering it means altering ld.so).
+- The branch conflicts with next: `crates/ld/src/search.rs` (next 0add13273 made `trusted_dirs`/`dirs` take
+  `ControlFlow`; this branch moved `trusted_dirs` onto `Prefix`) and `validation/code-health-accepted.tsv`.
+  Needs a merge of next the brief does not name; it also fixes the report.rs `system_dirs` INFORMATIONAL.
+- `hot_text_products` (job ld-native-from-pie-2-startup, head 9d631f3d2, passed) printed WARNs with negative
+  page-fault headroom (e.g. init_first_localtime_r 1194 of 1125); not compared with base.
 - `NIJI_LIBDIR` stays compile-time.
 
-Next: the next leg, in order (each re-measured with startcount + profile, no row slower):
-1. Find the 28 new `.data.rel.ro` pointers (dump the section of base and branch and match words to `nm` symbols:
-   likely `dyn FnMut` vtables of the reshaped `trusted_dirs`/`dirs` closures, `CONFIG_FILES`'s slice table, or panic
-   `Location`s of new code) and remove them (e.g. generic `impl FnMut` instead of `&mut dyn FnMut`, `CONFIG_FILES`
-   not read at run time: fixed offsets for the two paths). Expected about -126.
-2. The entry check (about 150: inlined compares plus `niji_machine_equal` calls): compare fixed-size arrays the
-   compiler expands inline (`<prefix>/etc/...` tails are constants), or RULING: keep only the build-time check
-   (`check_interp_prefix` proves the exact record after every link; the accessors are total) plus `len <= PREFIX_MAX`.
-3. `link` +91, `search` +22, `expand` +12, `c_string` +13, `run` +13: diff the step counts per address
-   (steps-base.txt / steps-branch.txt) inside those functions to see which lines execute more.
-4. Then gate, plants (handoff/LD-NATIVE-FROM-PIE-2-plants.txt), the §9 start-up checks, startcount + profile.
+## Next (exact)
+
+1. Get the ruling on the entry check; with it removed, expect about +122.
+2. `SYSTEM_DIRS` table (4 relocations) and the GOT slot: make `search`'s loop read no pointer table (e.g. the
+   system dirs as one NUL-separated byte string split at run time), and reach `__niji_ld_prefix` PC-relative
+   (hidden visibility in the `.s` that `prefix_object` writes).
+3. `link::finish` +27, `c_string` +13, `run` +13, `expand` +12, `search` +15: diff steps2-base.txt and
+   steps2-branch.txt per address inside each (profile2.sh writes them).
+4. Then gate, plants (handoff/LD-NATIVE-FROM-PIE-2-plants.txt), the §9 start-up checks, iter.sh + profile2.sh.
