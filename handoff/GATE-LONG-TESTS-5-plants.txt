@@ -1,0 +1,9 @@
+fork-map-records-dropped | spec/tools/header_probe.py | lit:return got, unit_cache.take() ==> return got, None | cargo test -p xtask --bin xtask -- header_check_cache_follows | msg:compiles started
+give-results-dropped | spec/tools/unit_cache.py | lit:self.new[k] = v + self.new.get(k, []) ==> pass | cargo test -p xtask --bin xtask -- unit_cache_self_test_passes | msg:forked child given: 1 new results
+fork-records-not-reset | spec/tools/unit_cache.py | lit:os.register_at_fork(after_in_child=lambda: _cache.forked()) ==> pass | cargo test -p xtask --bin xtask -- unit_cache_self_test_passes | msg:forked child: took 2 new results
+fork-map-misordered | spec/tools/header_probe.py | lit:out.append(got) ==> out.insert(0, got) | python3 -I spec/tools/header_check.py --only "form macro probe" | msg:raised|FAIL form
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# fork-map-records-dropped: CAUGHT, caught by xtask modules::headers::slices::s12::tests::header_check_cache_follows_the_form_probes_inputs
+# give-results-dropped: CAUGHT, caught by xtask modules::headers::slices::s12::tests::unit_cache_self_test_passes
+# fork-records-not-reset: CAUGHT, caught by xtask modules::headers::slices::s12::tests::unit_cache_self_test_passes
+# fork-map-misordered: CAUGHT, caught by no test the log names
