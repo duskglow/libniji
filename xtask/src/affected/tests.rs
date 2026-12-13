@@ -268,6 +268,10 @@ fn a_step_that_reads_the_products_waits_for_every_step_that_writes_them() {
     let sel = Selection { xtask_cmds: BTreeSet::from(["so".to_string(), "static".to_string()]), ..Selection::default() };
     assert!(!needs_products(repo(), &sel) && builds_products(&root(), repo(), &sel, false), "`so` alone builds the products: {sel:?}");
     let mut steps = vec![products_step(&root(), "cargo", true)];
+    // D-X.191: beside other steps the products build runs in its own view, where a read outside the key fails it.
+    let env = |s: &RunStep<'_>| s.cmd.get_envs().map(|(k, v)| (k.to_owned(), v.map(|v| v.to_owned()))).collect::<Vec<_>>();
+    assert_eq!(env(&steps[0]), [(crate::so_cache::READS_ENV.into(), Some(crate::so_cache::READS_KEY.into()))]);
+    assert_eq!(env(&products_step(&root(), "cargo", false)), [], "alone: the plain build");
     let (cmds, tail) = command_steps(&sel.xtask_cmds, "cargo", true);
     steps.extend(cmds);
     let mut conf = sh_step("conformance (1 programs)", "true");

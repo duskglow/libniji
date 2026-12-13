@@ -326,6 +326,8 @@ fn products_command(root: &Path, cargo: &str, overlap: bool) -> Command {
     let mut cmd = Command::new("python3");
     cmd.arg("-I").arg(root.join(crate::so_cache::VIEW_SCRIPT)).arg(root).arg("--");
     cmd.arg(format!("/proc/{}/exe", std::process::id())).arg("so");
+    // A change that makes the build read a tree file outside the cache key fails its own gate here.
+    cmd.env(crate::so_cache::READS_ENV, crate::so_cache::READS_KEY);
     cmd
 }
 
