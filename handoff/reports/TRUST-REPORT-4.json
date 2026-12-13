@@ -1,0 +1,37 @@
+{
+  "task": "TRUST-REPORT-4",
+  "result": "A dropped trust report unlinks the marker this process made (never a file it found), so another user flooding /dev/log no longer silences a version (R5, #12083); report_to is selftest-only (#12084)",
+  "branch": "task/trust-report-4",
+  "head": "e45bff7cf",
+  "jobs": [
+    {"host": "mei", "label": "trust-report-4-gate"},
+    {"host": "mei", "label": "trust-report-4-plants"}
+  ],
+  "rulings": [
+    {
+      "item": "the in-process SEEN slot stays set after a Dropped send: a flooded logger loses that version for the rest of that one process (later processes report, the marker is gone)",
+      "recommendation": "next leg or accept: clear the slot on Dropped (one compare_exchange back to 0); cost is a retried send per later load of that version in the same process"
+    }
+  ],
+  "informational": [
+    "Marker path, every way another user can influence it (test or reason):",
+    "1 pre-create a file at the victim's name: EEXIST, owner check fails, report. Unit marker_owner_type_and_mode (uid 1001, root); end to end only with a second uid (needs root): the 0644 own-file squat in reports_once_per_version takes the same arm.",
+    "2 directory, FIFO, socket or device at the name: O_CREAT|O_EXCL fails with EEXIST before any open (a FIFO never blocks), S_IFREG check fails, report. Unit: the S_IFDIR case.",
+    "3 symbolic link at the name: O_NOFOLLOW|O_EXCL gives EEXIST, fstatat AT_SYMLINK_NOFOLLOW sees the link, report. End to end in reports_once_per_version; plant marker-nofollow (leg 5).",
+    "4 hard link at the name to a victim's own 0600 file (protected_hardlinks=0 only): nlink 2, report. End to end + unit; plant marker-nlink (leg 5).",
+    "5 hard link elsewhere to the victim's real marker: its nlink becomes 2, later processes report again (more records, never fewer). Unit nlink case.",
+    "6 rename onto, unlink or rename away the victim's marker: sticky /dev/shm refuses (EPERM) for a file another user owns; with no marker there, a rename is case 1-4. No test (needs a second uid): kernel sticky-directory rule.",
+    "7 swap the file between this process's create and its unlink on Dropped: sticky /dev/shm refuses; the unlink only runs for a marker this process made (plant dropped-unlinks-found: a found file survives). On a non-sticky /dev/shm the worst is removing a name, never silencing.",
+    "8 flood the logger (EAGAIN) or no logger: Dropped, own marker unlinked, the next process reports. Test a_full_or_absent_logger_drops_the_record_without_blocking; plant dropped-keeps-marker. Residual: a concurrent process of the same user inside the create-to-unlink window sees the marker once (no persistence); this process's SEEN slot (ruling item).",
+    "9 fill /dev/shm (size or inodes): openat fails (ENOSPC), the Err(_) arm, no marker, report (more records, never fewer); the same arm the squat tests cover. No dedicated test.",
+    "10 marker names of other users: the name holds the euid, so another user's markers never match the victim's.",
+    "11 long names: kind comes from libniji; an overflow gives no name (marker_name unit test), report without marker.",
+    "Review notes not in this leg (coordinator scope: nothing else): SEEN full after 32 keys counts as seen and the module doc does not say so; report_ignored and exec_list::debug_asks_for have no caller until TF-3. Module doc line 8 (control bytes of every field) and the over-long line were fixed as part of the edited paragraph.",
+    "jobrun refused labels TRUST-REPORT-4-gate/-plants (upper case); rerun under the lower-case labels it names."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "another user can no longer silence a trust report until reboot by flooding /dev/log", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "coverage", "what": "plants caught on the Dropped-unlink rule", "before": 0, "after": 2, "unit": "plants", "measured": true}
+  ]
+}

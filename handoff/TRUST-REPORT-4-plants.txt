@@ -2,3 +2,7 @@
 dropped-keeps-marker | crates/core/src/trust_report.rs | lit:        let _ = sys.unlinkat(Fd::CWD, path, 0); ==>         let _ = path; | cargo test -p niji --test trust_report a_full_or_absent_logger | msg:keeps no marker|FAILED
 dropped-unlinks-found | crates/core/src/trust_report.rs | lit:        Err(_) => Claim::Unmarked, ==>         Err(_) => Claim::Made, | cargo test -p niji --test trust_report a_full_or_absent_logger | msg:never unlinked|FAILED
 report-to-public | crates/core/src/trust_report.rs | lit:#[cfg(feature = "selftest")] ==> #[cfg(all())] | cargo test -p niji --test trust_report a_full_or_absent_logger | equivalent:a build gate with no run-time behaviour a test can see (the integration test needs selftest on); niji builds without selftest, and report, the only product entry, is unchanged
+# cargo xtask plants results (3 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 1 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# dropped-keeps-marker: CAUGHT, caught by trust_report a_full_or_absent_logger_drops_the_record_without_blocking
+# dropped-unlinks-found: CAUGHT, caught by trust_report a_full_or_absent_logger_drops_the_record_without_blocking
+# report-to-public: EQUIVALENT

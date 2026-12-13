@@ -39,3 +39,14 @@ Static rc 0. Plants trust-report-plants5: 13 CAUGHT, 2 EQUIVALENT, 0 survived (r
 - Gate trust-report-3-gate2 (final code head): see report. Next step: review round 2; then the notes listed above as NOT done, if the coordinator wants them in this story.
 - The MEMO tag on SEEN (code health D-X.233, comment only) came after the first gate; trust-report-3-gate2 is the gate of the final code head 9c0672090 (trust-report-3-gate superseded). Plants ran on the code before that comment; no plant pattern touches it.
 - Final jobs (code head 9c0672090): gate trust-report-3-gate2 rc 0 (11 suites ok, 4492 passed, 0 failed); plants trust-report-3-plants3: 9 of 9 caught. Superseded (ran before the MEMO comment): trust-report-3-gate, trust-report-3-plants, trust-report-3-plants2.
+
+## Leg 6 (TRUST-REPORT-4, branch task/trust-report-4, stacked on task/trust-report-3; role mei:~/w/s2, synced with --base origin/task/trust-report-3)
+- Inherited head 7db288c01: clippy 0, static 0.
+- Review CR-TRUST-REPORT-3-R2 blocker (= ruling #12083) done: `claim_marker` answers Made / Unmarked / Seen; `report_in` builds the marker path once and, when the send is Dropped, unlinks it only if this process made it (O_EXCL success), never a file it found there. Claim carries no path (clippy large_enum_variant).
+- Ruling #12084 done: `report_to` exists only with the `selftest` feature; `report` -> private `report_in`. niji builds without selftest.
+- Test extended: `a_full_or_absent_logger_drops_the_record_without_blocking`: marker dir empty after the absent-logger Dropped; a 0644 file found at a marker name survives a Dropped send; the same version with a logger present is Sent; after the full-logger Dropped only the earlier marker is left; drained logger -> Sent.
+- Plants: handoff/TRUST-REPORT-4-plants.txt (dropped-keeps-marker, dropped-unlinks-found caught; report-to-public equivalent: a build gate).
+- Jobs (mei): gate trust-report-4-gate rc 0 (direct tier: 6 suites ok, 445 passed, 0 failed); plants trust-report-4-plants: 2 CAUGHT, 1 EQUIVALENT, 0 survived.
+- Every way another user can touch the marker path, with its test or reason: see the hand-back in handoff/reports/TRUST-REPORT-4.json (informational).
+- Left open (not in this leg's scope): the in-process SEEN slot stays set after a Dropped send, so a flooded logger loses that version for the rest of this one process (other processes report); SEEN full after 32 keys counts as seen (module doc silent); report_ignored / debug_asks_for have no caller until TF-3.
+- Next step: review; then land.
