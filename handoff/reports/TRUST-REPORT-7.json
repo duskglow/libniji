@@ -4,11 +4,7 @@
   "branch": "task/trust-report-7",
   "head": "690fd0b59 (merged code head; later commits handoff only)",
   "jobs": [
-    {"host": "shiki", "label": "trust-report-7-fmap-head"},
-    {"host": "shiki", "label": "trust-report-7-fmap2-head"},
-    {"host": "shiki", "label": "trust-report-7-lists2-head"},
-    {"host": "shiki", "label": "trust-report-7-fmap-base"},
-    {"host": "shiki", "label": "trust-report-7-fmap2-base"}
+    {"host": "shiki", "label": "trust-report-7-precheck"}
   ],
   "rulings": [
     {"item": "DYN_TRUE_BOUND 53 > 52 on the merged head is start-up layout jitter (section 9): libc.so.6's plan puts the dyn-true block in bin 3 instead of bin 1 because a tool-only group (bindtextdomain, strtoul, strtol_narrow, ...) took bin 1's room after codegen shifts (static first-touch list lost 3 keys, Zone::kind_period +80 B)", "recommendation": "hold this story; fix the planner systemically: groups counted by the start-up modes (true, dyn-true) get first claim on the bins those modes already touch, so unrelated codegen shifts cannot cost the start-up row a window; then re-measure the merged head. Bound unchanged (not the D-X.253 fstat check)"}
@@ -16,7 +12,9 @@
   "informational": [
     "Paired fault count on shiki (Haswell-EP), fast: origin/next 7befdbf4f 52, merged head 690fd0b59 53; perf page-fault lists differ in exactly one page: __niji_libc_early_init's window (libc.so.6 +0x3e7c0 on base, shared with map_thread; +0x58b00 on head, a window of its own)",
     "cargo xtask so with a product cache hit leaves target/product/<profile>/libc-so/ (libc.so.6's plan) from the previous build: a plan read after a hit can belong to another tree; NIJI_SO_CACHE=0 avoids it",
-    "Inherited head 132bf52be: clippy and static clean; origin/next merged without conflicts"
+    "Inherited head 132bf52be: clippy and static clean; origin/next merged without conflicts",
+    "Evidence jobs (diagnostic, shiki, not in JOBS): trust-report-7-fmap-base / -fmap2-base (origin/next, 52, fault list), trust-report-7-fmap-head / -fmap2-head (merged head 690fd0b59, 53, fault list), trust-report-7-lists2-head (uncached head build, libc.so.6 plan); superseded: trust-report-7-lists-head (product cache hit, stale plan dir)",
+    "Precheck health note (not red, outside this leg's frozen scope): long_lines at crates/ld/src/trust.rs:87 from TRUST-REPORT-6 (ld long_lines 203 -> 204)"
   ],
   "refused": [],
   "impact": [
