@@ -156,6 +156,8 @@ cbench_opt	snprintf_s_path	ratio_host	1.10	target: within about 10% of glibc (ow
 cbench_opt	snprintf_s_d_colon	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_opt	snprintf_ls_line	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_opt	sprintf_chk_ls_nlink	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; ls -l mode + link count column, PRINTF-MULTI
+cbench_opt	snprintf_lit200	ratio_host	1.10	target: within about 10% of glibc, informational; a conversion then 200 bytes of literal text (a log line), PRINTF-LITERAL-SPAN-2
+cbench_opt	snprintf_lit4000	ratio_host	1.10	target: within about 10% of glibc, informational; a conversion then 4000 bytes of literal text, truncated to the 512-byte buffer, PRINTF-LITERAL-SPAN-2
 cbench_opt	snprintf_mixed	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_opt	snprintf_f2	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_opt	snprintf_g	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
