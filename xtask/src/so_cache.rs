@@ -334,6 +334,7 @@ fn key_text(magic: &str, parts: &[(&str, &[String])]) -> String {
 
 /// The set's key: the profile and layout, the tree's root, the host, the whole tree, the staged headers and the
 /// probes' system headers.
+#[cfg(test)]
 pub(crate) fn set_key(ctx: &Ctx, release: &Path) -> Result<String, String> {
     let t = set_text(ctx, release)?;
     leave_text(ctx.root, "set", &t);
@@ -488,10 +489,34 @@ fn write_entry(kind_dir: &Path, key: &str, magic: &str, records: &[String], file
     Ok(())
 }
 
+/// The key text kept in each stored set entry, so a later miss can name what changed ([`key_change`]).
+const KEY_TEXT: &str = "key.txt";
+
+/// What differs between the key text `old` of a stored entry and this build's `new`: per class (the first word of a
+/// line), how many lines only one side has, with the first such line of each side less its last word (the sum). Empty when the texts match.
+pub(crate) fn key_change(old: &str, new: &str) -> String {
+    use std::collections::{BTreeMap, BTreeSet};
+    let (o, n): (BTreeSet<&str>, BTreeSet<&str>) = (old.lines().collect(), new.lines().collect());
+    let mut by: BTreeMap<&str, (usize, Option<&str>, Option<&str>)> = BTreeMap::new();
+    for (l, gone) in o.difference(&n).map(|l| (*l, true)).chain(n.difference(&o).map(|l| (*l, false))) {
+        let (class, rest) = l.split_once(' ').unwrap_or((l, ""));
+        let what = rest.rsplit_once(' ').map_or(rest, |(id, _)| id);
+        let e = by.entry(class).or_default();
+        e.0 += 1;
+        let slot = if gone { &mut e.1 } else { &mut e.2 };
+        slot.get_or_insert(what);
+    }
+    by.iter()
+        .map(|(c, (k, was, now))| format!("{c} {k} line(s) (stored {}, now {})", was.unwrap_or("-"), now.unwrap_or("-")))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// The set cache of one build.
 pub(crate) struct Sets {
     dir: PathBuf,
     key: String,
+    text: String,
 }
 
 impl Sets {
@@ -507,8 +532,11 @@ impl Sets {
                 println!("so: product cache off: {OFF_ENV}=0");
                 None
             }
-            Mode::Use => match set_key(ctx, release) {
-                Ok(key) => Some(Sets { dir: cache_root.join(DIR).join("sets"), key }),
+            Mode::Use => match set_text(ctx, release).and_then(|t| Ok((sha256_text(&t)?, t))) {
+                Ok((key, text)) => {
+                    leave_text(ctx.root, "set", &text);
+                    Some(Sets { dir: cache_root.join(DIR).join("sets"), key, text })
+                }
                 Err(e) => {
                     println!("so: product cache not usable ({e}): every product built");
                     None
@@ -526,7 +554,7 @@ impl Sets {
         let records = match read_index(&entry, SET_MAGIC, &self.key) {
             Ok(Some(r)) => r,
             Ok(None) => {
-                println!("so: product cache miss {}: every product built", self.key);
+                println!("so: product cache miss {}: every product built{}", self.key, self.against_newest());
                 return Ok(false);
             }
             Err(e) => {
@@ -548,10 +576,22 @@ impl Sets {
         }
     }
 
+    /// On a miss, `; against the newest stored entry <key>: <`key_change`>`, or nothing when no entry kept its text.
+    fn against_newest(&self) -> String {
+        let stamp_of = |p: &Path| fs::read_to_string(p.join("stamp")).ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
+        let newest = fs::read_dir(&self.dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.join(KEY_TEXT).is_file()).max_by_key(|p| stamp_of(p));
+        let Some(p) = newest else { return String::new() };
+        let Ok(old) = fs::read_to_string(p.join(KEY_TEXT)) else { return String::new() };
+        format!("; against the newest stored entry {}: {}", p.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(), key_change(&old, &self.text))
+    }
+
     /// Stores the finished set (its manifest written): the products as the manifest lists them and the side files.
     /// A failure is printed, never a build error.
     pub(crate) fn store(&self, release: &Path, product: &Path, profile: &str) {
-        let r = store_set(&self.dir, &self.key, release, product, profile).inspect(|_| evict(&self.dir, KEEP_SETS));
+        let r = store_set(&self.dir, &self.key, release, product, profile).inspect(|_| {
+            let _ = fs::write(self.dir.join(&self.key).join(KEY_TEXT), &self.text);
+            evict(&self.dir, KEEP_SETS)
+        });
         match r {
             Ok(n) => println!("so: product cache stored {} ({n} products)", self.key),
             Err(e) => println!("so: product cache: could not store {} ({e}); the build is complete", self.key),
@@ -891,25 +931,39 @@ pub(crate) fn watch_reads(root: &Path) {
     }
 }
 
-/// Whether this build may store an entry of `what`: its watcher runs and every tree file opened so far is a key
+/// The [`READS_ENV`] value the agent gate's products step sets ([`refusal_fails`]).
+pub(crate) const READS_KEY: &str = "key";
+
+/// Whether a refused store fails the build: always under `strict`; under [`READS_KEY`] only a read outside the key
+/// seen in the build's own view of the tree, where every open is the build's (D-X.191). A missing watcher, dropped
+/// events, or a read seen without the view (any process's) only stores nothing.
+pub(crate) fn refusal_fails(mode: &str, in_view: bool, outside: bool) -> bool {
+    match mode {
+        "strict" => true,
+        READS_KEY => in_view && outside,
+        _ => false,
+    }
+}
+
+/// Whether this build may store an entry of `what`:its watcher runs and every tree file opened so far is a key
 /// input. Otherwise the reason is printed and the answer is no; under `NIJI_SO_READS=strict` a read outside the key
 /// (or no watcher) is an error.
 pub(crate) fn reads_in_key(root: &Path, what: &str) -> Result<bool, String> {
-    let strict = std::env::var(READS_ENV).is_ok_and(|v| v == "strict");
+    let mode = std::env::var(READS_ENV).unwrap_or_default();
     let mut g = READS.lock().unwrap_or_else(|e| e.into_inner());
-    let why = match g.as_mut().map(Reads::so_far) {
-        None => "no read watcher ran".to_string(),
-        Some(Err(e)) => e,
+    let (why, outside) = match g.as_mut().map(Reads::so_far) {
+        None => ("no read watcher ran".to_string(), false),
+        Some(Err(e)) => (e, false),
         Some(Ok(reads)) => {
             let out = outside_key(&reads, &crate::so::product_crates(root));
             if out.is_empty() {
                 return Ok(true);
             }
-            format!("the build read {} tree file(s) outside the product cache key: {} (add them to in_key in xtask/src/so_cache.rs)", out.len(), out.join(", "))
+            (format!("the build read {} tree file(s) outside the product cache key: {} (add them to in_key in xtask/src/so_cache.rs)", out.len(), out.join(", ")), true)
         }
     };
-    if strict {
-        return Err(format!("so: {what}: {why} ({READS_ENV}=strict)"));
+    if refusal_fails(&mode, std::env::var_os(VIEW_ENV).is_some(), outside) {
+        return Err(format!("so: {what}: {why} ({READS_ENV}={mode})"));
     }
     println!("so: {what}: not stored: {why}");
     Ok(false)
@@ -986,8 +1040,9 @@ mod tests {
         put(&f.product.join("placeholders/libnsl.so.1.bodies.c"), "int x;\n");
         let h = crate::import::Header { tag: "src-1".into(), head: "unknown".into(), toolchain: vec![], profile: flags.into() };
         crate::import::write_manifest(&f.release, &h).unwrap();
-        let s = Sets { dir: f.root.join(DIR).join("sets"), key };
+        let s = Sets { dir: f.root.join(DIR).join("sets"), key, text: String::new() };
         s.store(&f.release, &f.product, "fast");
+        assert!(s.dir.join(&s.key).join(KEY_TEXT).is_file(), "the stored entry keeps its key text");
         s
     }
 
@@ -1014,7 +1069,7 @@ mod tests {
         assert!(!present_of(&f, &pairs, flags), "{tag}: the probe must see no set for a changed input");
         let key = set_key_of(&f, &pairs, flags);
         assert_ne!(key, stored.key, "{tag}: the change must change the key");
-        let s = Sets { dir: f.root.join(DIR).join("sets"), key };
+        let s = Sets { dir: f.root.join(DIR).join("sets"), key, text: String::new() };
         assert!(!s.restore(&f.release, &f.product).unwrap(), "{tag}: a changed input must rebuild the products");
         assert!(!f.release.join(".profile").exists());
     }
@@ -1479,5 +1534,37 @@ mod tests {
         assert!(e.contains("manifest differs"), "{e}");
         assert!(!base.join("copy-5/target/niji/.products-manifest").exists());
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_read_outside_the_key_fails_only_a_build_in_its_own_view_under_the_gate_switch() {
+        // no spec clause: tooling (D-X.191): the agent gate's products step (`key`) fails on a read outside the key
+        // only where every open is the build's; strict fails on any refusal; unset never fails.
+        let cases = [("strict", false, false), ("strict", true, true), (READS_KEY, false, true), (READS_KEY, true, false), (READS_KEY, true, true), ("", true, true)];
+        let got: Vec<bool> = cases.iter().map(|&(m, view, out)| refusal_fails(m, view, out)).collect();
+        assert_eq!(got, [true, true, false, false, true, false], "{cases:?}");
+    }
+
+    #[test]
+    fn a_miss_names_the_key_lines_that_differ_from_the_newest_stored_entry() {
+        // no spec clause: tooling (D-X.191): a stored set keeps its key text; a later miss names, per class, the
+        // lines only one side has, against the entry used last.
+        let old = "magic\nhost checker aaa\nhost tool cc 111\ntree file a.rs 1\ntree file b.rs 2\n";
+        let new = "magic\nhost checker bbb\nhost tool cc 111\ntree file a.rs 1\ntree file c.rs 3\n";
+        assert_eq!(key_change(old, old), "");
+        assert_eq!(key_change(old, new), "host 2 line(s) (stored checker, now checker); tree 2 line(s) (stored file b.rs, now file c.rs)");
+        let f = fx("keytext");
+        let release = f.root.join("staged");
+        fs::create_dir_all(&release).unwrap();
+        let sets = |text: &str| Sets { dir: f.root.join(DIR).join("sets"), key: sha256_text(text).unwrap(), text: text.into() };
+        assert_eq!(sets(new).against_newest(), "", "no entry kept a text");
+        for (text, n) in [("magic\nhost checker zzz\n", "1"), (old, "2")] {
+            let e = f.root.join(DIR).join("sets").join(sha256_text(text).unwrap());
+            fs::create_dir_all(&e).unwrap();
+            fs::write(e.join(KEY_TEXT), text).unwrap();
+            fs::write(e.join("stamp"), n).unwrap();
+        }
+        let line = sets(new).against_newest();
+        assert!(line.starts_with(&format!("; against the newest stored entry {}: host 2", sha256_text(old).unwrap())), "{line}");
     }
 }
