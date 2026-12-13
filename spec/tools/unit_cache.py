@@ -994,6 +994,29 @@ def self_test(inc, base):
         step(f"object run, {what}", "ran", text=sized, rc=0, obj=True)
         os.environ["PATH"] = path
     step("object run, the tools back", "hit", text=sized, rc=0, obj=True)
+    # A forked worker (header_probe.fork_map): its records start empty and reach the parent whole through take/give.
+    # This process holds one new result when it forks; the child runs one other unit.
+    unit("int niji_f;\n", False, stdin=True)
+    ran = _cache.stats.get("ran", 0)
+    taken = os.path.join(base, "taken.pkl")
+    pid = os.fork()
+    if pid == 0:
+        try:
+            unit("int niji_g;\n", False, stdin=True)
+            with open(taken, "wb") as f:
+                pickle.dump(take(), f)
+        finally:
+            os._exit(0)
+    os.waitpid(pid, 0)
+    n[0] += 1  # the child's work directory
+    with open(taken, "rb") as f:
+        records = pickle.load(f)
+    if len(records[0]) != 1 or records[2].get("ran") != 1:
+        fails.append(f"forked child: took {len(records[0])} new results and {records[2].get('ran')} runs, want 1 and 1")
+    give(records)
+    if len(_cache.new) != 2 or _cache.stats.get("ran") != ran + 1:
+        fails.append(f"forked child given: {len(_cache.new)} new results and {_cache.stats.get('ran')} runs, want 2 and {ran + 1}")
+    step("forked child's unit, from the store", "hit", text="int niji_g;\n", rc=0, stdin=True)
     return fails
 
 

@@ -323,7 +323,8 @@ mod tests {
     // no spec clause: the compile cache's own self-test (unit_cache.py --self-test, direct gcc runs on a copy of
     // libc-include/, each against an uncached run): a stored result used after a header it read changed, after a header
     // was added where the search finds it first, or for another compiler; a result kept by file time instead of content
-    // (features.h put back); a "..." include cached; standard input not keyed on its text.
+    // (features.h put back); a "..." include cached; standard input not keyed on its text; a forked child that hands
+    // on its parent's records or whose records do not reach the parent.
     #[test]
     fn unit_cache_self_test_passes() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

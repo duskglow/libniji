@@ -1,4 +1,4 @@
 fork-map-records-dropped | spec/tools/header_probe.py | lit:return got, unit_cache.take() ==> return got, None | cargo test -p xtask --bin xtask -- header_check_cache_follows | msg:no compile counted as ran
-give-results-dropped | spec/tools/unit_cache.py | lit:self.new[k] = v + self.new.get(k, []) ==> pass | cargo test -p xtask --bin xtask -- header_check_cache_follows | msg:warm run
-fork-records-not-reset | spec/tools/unit_cache.py | lit:os.register_at_fork(after_in_child=lambda: _cache.forked()) ==> pass | cargo test -p xtask --bin xtask -- header_check_cache_follows | msg:warm run|cold cached run
+give-results-dropped | spec/tools/unit_cache.py | lit:self.new[k] = v + self.new.get(k, []) ==> pass | cargo test -p xtask --bin xtask -- unit_cache_self_test_passes | msg:forked child given: 1 new results
+fork-records-not-reset | spec/tools/unit_cache.py | lit:os.register_at_fork(after_in_child=lambda: _cache.forked()) ==> pass | cargo test -p xtask --bin xtask -- unit_cache_self_test_passes | msg:forked child: took 2 new results
 fork-map-misordered | spec/tools/header_probe.py | lit:out.append(got) ==> out.insert(0, got) | python3 -I spec/tools/header_check.py --only "form macro probe" | msg:raised|FAIL form
