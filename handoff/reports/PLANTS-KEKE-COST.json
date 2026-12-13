@@ -2,7 +2,7 @@
   "task": "PLANTS-KEKE-COST",
   "result": "Premise corrected (#12327: incremental already on for keke plant copies); measured, with the mix controlled, the cause of keke's per-plant cost: rustc compile throughput (about 3x the CPU-seconds of mei for the same plants; the test run, sync, reset and waiting are negligible), plus whether that copy's mutant product build was warm. No code change.",
   "branch": "task/plants-keke-cost",
-  "head": null,
+  "head": "7b5a6896c",
   "jobs": [{"host": "keke", "label": "plants-keke-cost-plants"}],
   "rulings": [
     {"item": "Split xtask into smaller crates so that one mutant recompiles less (86 s per xtask plant on keke, 39 s on mei)", "recommendation": "a measurement story first (recompile seconds per xtask plant before and after a trial split); it changes the build layout, so it needs a ruling"},
