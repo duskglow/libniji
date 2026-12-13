@@ -2,10 +2,10 @@
   "task": "CI-INSTR-CACHE-STORE",
   "result": "Opener named: safe_statics::decls (SAFE-STATIC-CHECK-2), already fixed by SO-CACHE-SAFE-STATICS (all 22 refusals fall 12-11 10:22..23:36; 35/35 misses since stored). Guard added: NIJI_SO_READS=key fails the gate's products build on a read outside the key in its own view. Stored entries keep their key text, so a miss names the classes that differ. Store then hit shown with CI-INSTR's bench command. The wall rise comes from more full fat-LTO libc rebuilds per day, not from the misses.",
   "branch": "task/ci-instr-cache-store",
-  "head": "9dc6cb85d",
+  "head": "3ccfcb1fb",
   "jobs": [
-    {"host": "shiki", "label": "ci-instr-cache-store-gate3"},
-    {"host": "shiki", "label": "ci-instr-cache-store-plants2"},
+    {"host": "shiki", "label": "ci-instr-cache-store-gate4"},
+    {"host": "shiki", "label": "ci-instr-cache-store-plants3"},
     {"host": "shiki", "label": "ci-instr-cache-store-storehit2"},
     {"host": "shiki", "label": "ci-instr-cache-store-gate2"}
   ],

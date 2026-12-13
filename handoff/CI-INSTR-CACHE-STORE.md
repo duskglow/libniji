@@ -1,7 +1,7 @@
 # CI-INSTR-CACHE-STORE: why CI-INSTR's product builds stored nothing, and the guard
 
 Branch `task/ci-instr-cache-store` (stacks on `task/product-cache-attribution-4`, not landed: sync with
-`--base origin/task/product-cache-attribution-4`). Role shiki:~/w/sh3. Code head `9dc6cb85d` (leg 2: env-name fix in `key_change`, D-X.191 sentence).
+`--base origin/task/product-cache-attribution-4`). Role shiki:~/w/sh3. Code head `3ccfcb1fb` (leg 2: env-name fix in `key_change`, D-X.191 record sentence, long lines wrapped).
 
 ## Findings (challenge #12111, accepted by the coordinator)
 
@@ -63,7 +63,7 @@ Branch `task/ci-instr-cache-store` (stacks on `task/product-cache-attribution-4`
 ## Jobs (shiki)
 
 gate2 (green, e974a1ba2), plants-1 (5/5 caught, 0c5b944af), storehit2 (store then hit); on `9dc6cb85d`: gate3,
-plants2 (6/6 caught), gate3 (green: 981 passed, 0 failed, 0 skipped).
+plants2 (6/6 caught), gate3 (green: 981 passed). On `3ccfcb1fb` (the final code head: the D-X.191 sentence moved from the generated view to `records/decisions/D-X/D-X.191.toml`, lines wrapped at 120): gate4 (green: 981 passed, 0 failed, 0 skipped), plants3 (6/6 caught).
 
 ## Next step
 
