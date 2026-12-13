@@ -803,10 +803,12 @@ fn pass_line(prompt: &CStr) -> String {
     format!("{what} wipes={}/{}/{}/{}", w.count, w.len, w.dirty_before, w.dirty_after)
 }
 
-/// The `pass_line` reports in a probe child's output (the harness may print its own text
-/// before the first on the same line).
+/// The `pass_line` reports (and a `stdin-lock-free=` line) in a probe child's output (the harness
+/// may print its own text before the first on the same line).
 fn reports(out: &str) -> Vec<String> {
-    out.lines().filter_map(|l| l.find("len=").or_else(|| l.find("NULL errno=")).map(|i| l[i..].to_string())).collect()
+    out.lines()
+        .filter_map(|l| l.find("len=").or_else(|| l.find("NULL errno=")).or_else(|| l.find("stdin-lock-free=")).map(|i| l[i..].to_string()))
+        .collect()
 }
 
 /// From `pass_line`'s report: the non-zero bytes before and after the zeroing.
@@ -842,6 +844,17 @@ fn getpass_bound_child() -> bool {
             for prompt in [c"at: ", c"over: ", c"after: "] {
                 println!("{}", pass_line(prompt));
             }
+            // getpass locks standard input for each line it reads and releases it after: another
+            // thread can lock it now.
+            let fp = niji_boundary::stdio::stdin();
+            let free = std::thread::spawn(move || {
+                let took = niji_boundary::stdio::ftrylockfile(fp);
+                if took {
+                    niji_boundary::stdio::funlockfile(fp);
+                }
+                took
+            });
+            println!("stdin-lock-free={}", free.join().unwrap());
             true
         }
         Some(tty) if tty.starts_with("bound-tty:") => {
@@ -928,16 +941,18 @@ fn sym_getpass_bound_without_memory() {
 
 #[test]
 fn sym_getpass_bound_set_on_a_pipe() {
-    // The override, on standard input.
+    // The override, on standard input; then (no spec clause: getpass holds standard input's lock
+    // for each line it reads) another thread can lock standard input.
     if getpass_bound_child() {
         return;
     }
     let r = getpass_bound_run("sym_getpass_bound_set_on_a_pipe", "bound-set", b"12345678\n123456789\nok\n".to_vec());
-    assert_eq!(r.len(), 3, "{r:?}");
+    assert_eq!(r.len(), 4, "{r:?}");
     assert!(r[0].starts_with("len=8 fill=false "), "at the set bound: {}", r[0]);
     assert!(r[1].starts_with(&format!("NULL errno={EOVERFLOW} ")), "over the set bound: {}", r[1]);
     assert!(wiped(&r[1]).0 >= 8 && wiped(&r[1]).1 == 0, "zeroed: {}", r[1]);
     assert!(r[2].starts_with("len=2 fill=false "), "{}", r[2]);
+    assert_eq!(r[3], "stdin-lock-free=true", "standard input's lock released after the lines");
 }
 
 #[test]

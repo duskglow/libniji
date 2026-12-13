@@ -1,0 +1,9 @@
+id = "D-X.270"
+section = "x"
+status = "active"
+story = "GATE-LONG-TESTS-3"
+date = "2026-12-13"
+tests = ["crates/boundary/tests/s17_users_symbols.rs::sym_getpass_bound_without_memory", "crates/boundary/tests/s17_users_symbols.rs::sym_getpass_bound_set_on_a_pipe", "xtask/src/headers/slices/s12.rs::network_headers_pass_header_check_shard_4", "spec/tools/header_checks/form.py", "spec/tools/macro_order.py"]
+body = '''
+**The slowest single checks do less work, each check kept** (GATE-LONG-TESTS-3). `getpass` on a stream locks it once per line (`stdio::with_lock`) and reads it unlocked: a lock per byte cost a thread-id lookup per byte in the test process, and `sym_getpass_bound_without_memory`'s 64 MiB line took 53 s alone (now 4 s; the 4 MiB test 3.3 s, now 0.3 s); no other thread's read comes between a line's bytes. form.py puts each C test that was at file scope (`ice`, `arr` as a static array, `init`) in a function of its own: C reports an undeclared identifier at file scope once per unit, so `<signal.h>`'s `si_*` names took 42 compile rounds instead of 2. form.py and macro_order.py run their probes in forked worker processes (`header_probe.fork_map`; a thread pool's interpreter lock serialized their own work); macro_order.py keeps `own_file` for the run, reads `-dD` output in one regular-expression pass, reads a definition for the names it mentions only where the order check needs them, and compares each sequence in its worker. Same results: the whole form fact table (96,928 rows) and every macro-order sequence, dependency set and report line equal the old code's on the same tree. Alone on 6 CPUs: form 98 s to 70-73 s (now bound by its ~12,000 compiler runs), macro order 106 s to 48-59 s.
+'''
