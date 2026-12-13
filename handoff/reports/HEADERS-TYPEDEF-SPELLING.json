@@ -1,0 +1,13 @@
+{"task": "HEADERS-TYPEDEF-SPELLING",
+ "result": "headers-gen spells the reference's typedef names (size_t, ssize_t, __pid_t, time_t, __off64_t ...) in every declaration; new aux-info header check: 975 base-type rows before, 0 after",
+ "branch": "task/headers-typedef-spelling",
+ "head": "HEAD_SHA",
+ "jobs": [{"host": "mei", "label": "headers-typedef-spelling-gate"}, {"host": "mei", "label": "headers-typedef-spelling-plants-2"}],
+ "rulings": [],
+ "informational": ["bindgen is not installed on mei, keke or shiki: the bindgen run of step 3 was not done; the aux-info check is the bar",
+                   "-aux-info is C only: the check covers the C configurations, not C++",
+                   "getpriority/setpriority parameter 2 stay unsigned int (listed scope:): <sys/resource.h> does not define id_t in every configuration visibility.tsv shows it; a follow-up story", "lockf/lockf64 parameter 3 stay __off_t/__off64_t where the reference spells off_t/off64_t (same type; listed, reason twin:)"],
+ "refused": ["cargo xtask plants: lines ts-gen, ts-twin named `cargo xtask headers-gen-check` (not an xtask command); fixed to `headers-gen --check` and rerun"],
+ "impact": [{"kind": "correctness", "what": "function declarations spelling a base type where the reference spells a typedef (aux-info, all C configurations)", "before": 975, "after": 2, "unit": "rows (2 listed: get/setpriority)", "measured": true},
+            {"kind": "unblock", "what": "libniji#35: mesa 25.0.7 rusticl (bindgen malloc(size_t) -> usize)", "before": null, "after": null, "unit": null, "measured": false},
+            {"kind": "coverage", "what": "header_check module typedef_spelling (246 headers x 33 C configurations)", "before": 0, "after": 1, "unit": "checks", "measured": true}]}

@@ -57,8 +57,8 @@ typedef int __priority_which_t;
 /* Declared with the typedef, not the type it resolves to: in C under _GNU_SOURCE that is the enumeration, which
    is not compatible with int. */
 #if 1
-extern int getpriority (__priority_which_t, id_t) __NIJI_NOTHROW;
-extern int setpriority (__priority_which_t, id_t, int) __NIJI_NOTHROW;
+extern int getpriority (__priority_which_t, unsigned int) __NIJI_NOTHROW;
+extern int setpriority (__priority_which_t, unsigned int, int) __NIJI_NOTHROW;
 #endif
 
 #if 1

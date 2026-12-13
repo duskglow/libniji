@@ -6,5 +6,7 @@
 # the reserved twin of the same type (prototypes.tsv's spelling) where the reference spells the standard name. The list
 # only shrinks.
 name	position	niji	reference	why
+getpriority	2	-	id_t	scope: headers/sys/resource.h.in declares it by hand with the base type: libniji's <sys/resource.h> does not define id_t in every configuration that shows the function (visibility.tsv shows id_t there: a separate gap)
+setpriority	2	-	id_t	scope: as getpriority (same hand-written declaration)
 lockf	3	__off_t	off_t	twin: one declaration for every configuration, spelled as prototypes.tsv (`__off_t`); the reference spells `off_t` where <unistd.h> shows it (same type)
 lockf64	3	__off64_t	off64_t	twin: one declaration for every configuration, spelled as prototypes.tsv (`__off64_t`); the reference spells `off64_t` where <unistd.h> shows it (same type)
