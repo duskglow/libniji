@@ -448,8 +448,13 @@ fn a_declaration_spells_the_typedef_names_its_header_shows() {
     let mut g = mk(&root, &t);
     assert_eq!(g.declaration("read").as_deref(), Some("ssize_t read (int, void *, size_t)"));
     assert_eq!(g.declaration("getpid").as_deref(), Some("__pid_t getpid (void)"), "a reserved name is spelled as recorded");
-    // unistd.h without its ssize_t and size_t: ssize_t has the reserved twin __ssize_t, size_t none.
-    t.vis.retain(|r| !(r["header"] == "unistd.h" && r["kind"] == "typedef" && (r["name"] == "ssize_t" || r["name"] == "size_t")));
+    // unistd.h showing ssize_t in fewer configurations than read, and no size_t: ssize_t has the reserved twin
+    // __ssize_t, size_t none.
+    let td = |r: &BTreeMap<String, String>, n: &str| r["header"] == "unistd.h" && r["kind"] == "typedef" && r["name"] == n;
+    for r in t.vis.iter_mut().filter(|r| td(r, "ssize_t")) {
+        r.insert("configs".into(), "gnu".into());
+    }
+    t.vis.retain(|r| !td(r, "size_t"));
     t.vis_index = VisIndex::new(&t.lv, &t.vis);
     let mut g = mk(&root, &t);
     assert_eq!(g.declaration("read").as_deref(), Some("__ssize_t read (int, void *, unsigned long)"));
