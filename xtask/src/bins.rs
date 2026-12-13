@@ -9,7 +9,8 @@
 //! still fits, or growth anywhere else, cannot move. The cost of a plan is the sum over modes of the windows
 //! each one touches, which is the sum over bins of (modes touching the bin x the bin's windows).
 //!
-//! The planner takes the signature groups from the widest signature down (first touch breaks ties), and puts
+//! The planner takes the groups of the start-up modes first ([`STARTUP_MODES`], D-X.274), then the rest, each from the
+//! widest signature down (first touch breaks ties), and puts
 //! each group whole into the existing bin it adds the fewest modes to (the first such bin), or else into
 //! fresh bins, split only where a bin is full. A group whose signature is inside a bin's modes costs
 //! nothing there, so nested signatures share bins. The gap between a bin's end and the next boundary is
@@ -47,6 +48,21 @@ pub const SIGNATURES: &str = "hot-text.signatures";
 pub const PLAN: &str = "layout-bins.tsv";
 /// The mode every program runs (start-up): its sections' members are linked by every program.
 pub const STARTUP_MODE: &str = "true";
+/// The prefix of a dynamic trace's mode in libc.so.6's signatures ([`dyn_mode`]).
+pub const DYN_PREFIX: &str = "dyn-";
+/// The start-up modes, static and dynamic ([`STARTUP_MODE`] and its [`dyn_mode`]): the modes with exact start-up
+/// fault rows (`TRUE_BOUND`, `DYN_TRUE_BOUND`). Their groups claim bins first ([`plan`], D-X.274).
+pub const STARTUP_MODES: [&str; 2] = [STARTUP_MODE, "dyn-true"];
+
+/// The mode of the dynamic trace of `page_faults` mode `mode` in libc.so.6's signatures.
+pub fn dyn_mode(mode: &str) -> String {
+    format!("{DYN_PREFIX}{mode}")
+}
+
+/// The start-up modes ([`STARTUP_MODES`]) of signature `sig`.
+fn startup_of(sig: &BTreeSet<String>) -> BTreeSet<String> {
+    sig.iter().filter(|m| STARTUP_MODES.contains(&m.as_str())).cloned().collect()
+}
 
 /// One grouped section: its name in the archive, bytes, alignment, list position and signature.
 #[derive(Clone, Debug, PartialEq)]
@@ -314,16 +330,17 @@ fn head_takes(sig: &BTreeSet<String>, phases: &BTreeSet<String>) -> bool {
 }
 
 /// Places the group `rest` of counted signature `sig`: whole into the existing bin it charges the fewest
-/// modes (the first such; a later bin before the head bin unless `tie`, [`head_takes`]), or else into
-/// fresh bins, the longest prefix (list order) that fits each. The head bin only when `head`
-/// ([`head_may_take`]).
+/// start-up modes ([`STARTUP_MODES`]), then the fewest modes (the first such; a later bin before the head bin
+/// unless `tie`, [`head_takes`]), or else into fresh bins, the longest prefix (list order) that fits each. The
+/// head bin only when `head` ([`head_may_take`]).
 fn put(items: &[Item], bins: &mut Vec<Bin>, sig: &BTreeSet<String>, head: bool, tie: bool, mut rest: Vec<usize>) {
+    let startup = startup_of(sig);
     while !rest.is_empty() {
         let best = bins
             .iter()
             .enumerate()
             .filter(|(n, b)| (head || *n > 0) && fits(items, b, *n, &rest))
-            .min_by_key(|(n, b)| (added(sig, &b.modes), !tie && *n == 0, *n))
+            .min_by_key(|(n, b)| (added(&startup, &b.modes), added(sig, &b.modes), !tie && *n == 0, *n))
             .map(|(n, _)| n);
         if let Some(n) = best {
             join(items, &mut bins[n], &mut rest);
@@ -359,7 +376,13 @@ pub enum Take {
 /// The window-bin plan of `items` with fillers from `cold` (see the module comment), members ordered for `take`. Groups are the
 /// sections of one counted signature ([`counted`], LAYOUT-WINDOW-BINS-4): a warm-up section no counted
 /// mode measures waits with the unmeasured ones, and a measured phase's sections stay one group whatever
-/// other warm-ups run them. The start-up groups go first (the head bin), then the widest.
+/// other warm-ups run them.
+///
+/// Start-up first claim (D-X.274): the groups a start-up mode counts ([`STARTUP_MODES`]) are placed before every
+/// other group, widest first, and each prefers the bins its start-up modes already touch ([`put`]). Room a
+/// later-use group could take is then never the reason a start-up group opens or joins a bin its modes would
+/// not otherwise touch, so code-size changes outside start-up text cannot move start-up text ([`Plan::claim_breaches`]).
+/// The rest follow, widest first.
 pub fn plan(items: &[Item], cold: &[Cold], take: Take) -> Plan {
     let mut groups: BTreeMap<BTreeSet<String>, Vec<usize>> = BTreeMap::new();
     for (i, it) in items.iter().enumerate() {
@@ -372,7 +395,7 @@ pub fn plan(items: &[Item], cold: &[Cold], take: Take) -> Plan {
             (s, v)
         })
         .collect();
-    order.sort_by_key(|(s, v)| (!s.contains(STARTUP_MODE), Reverse(s.len()), items[v[0]].pos));
+    order.sort_by_key(|(s, v)| (startup_of(s).is_empty(), Reverse(s.len()), items[v[0]].pos));
     let phases = phases(items);
     let mut bins: Vec<Bin> = Vec::new();
     for (sig, rest) in order {
@@ -527,11 +550,48 @@ impl Plan {
                 let ahead = b.members.iter().take_while(|&&i| i != c).filter(|&&i| items[i].pos > items[c].pos).count();
                 format!("{ahead} measured-phase sections linked ahead of {}", items[c].name)
             });
+            let breaches = self.claim_breaches(items);
+            out.push(if breaches.is_empty() { "so: start-up first claim: held".to_string() } else { format!("so: start-up first claim: BREACHED: {}", breaches.join("; ")) });
             let left = self.head_exposed(items);
             out.push(format!(
                 "so: head bin order: {order}; phase modes exposed: {}",
                 if left.is_empty() { "none".to_string() } else { left.into_iter().collect::<Vec<_>>().join(",") }
             ));
+        }
+        out
+    }
+
+    /// D-X.274, the start-up first claim checked on the plan: for each group of a bin (its members of one counted
+    /// signature) and each start-up mode `m` of the group that no other member of the bin counts, an earlier bin
+    /// that `m` touches with room for the group beside that bin's start-up members (room a later-use member
+    /// took counts as free: start-up groups claim first). Such a group costs `m` a window an earlier bin had
+    /// room to save. One line per breach: group, bins, mode.
+    pub fn claim_breaches(&self, items: &[Item]) -> Vec<String> {
+        let ph = phases(items);
+        let counts = |i: usize, m: &str| counted(&items[i].sig).contains(m);
+        let mut out = Vec::new();
+        for (n, b) in self.bins.iter().enumerate().skip(1) {
+            let mut groups: BTreeMap<BTreeSet<String>, Vec<usize>> = BTreeMap::new();
+            for &i in &b.members {
+                groups.entry(counted(&items[i].sig)).or_default().push(i);
+            }
+            for (sig, g) in &groups {
+                for m in startup_of(sig) {
+                    if b.members.iter().any(|&i| !g.contains(&i) && counts(i, &m)) {
+                        continue;
+                    }
+                    let room = (0..n).find(|&k| {
+                        let earlier = &self.bins[k];
+                        let claimed: Vec<usize> = earlier.members.iter().copied().filter(|&i| !startup_of(&counted(&items[i].sig)).is_empty()).collect();
+                        (k > 0 || head_may_take(sig, &ph)) && earlier.members.iter().any(|&i| counts(i, &m)) && extent(items, &[claimed.as_slice(), g].concat()) <= capacity(k)
+                    });
+                    if let Some(k) = room {
+                        let first = g.iter().map(|&i| items[i].name.as_str()).next().unwrap_or("-");
+                        let modes = sig.iter().cloned().collect::<Vec<_>>().join(",");
+                        out.push(format!("group {modes} ({} sections from {first}) in bin {n}, the only {m} text there; bin {k} has room for it", g.len()));
+                    }
+                }
+            }
         }
         out
     }
@@ -601,6 +661,81 @@ mod tests {
         let w = p.windows();
         assert_eq!((w["a"], w["b"], w["c"], w["true"]), (1, 1, 1, 1));
         assert_eq!(Plan::bound(&items)["c"], 1);
+    }
+
+    #[test]
+    fn start_up_groups_claim_their_bins_before_later_use_groups() {
+        // D-X.274 (no spec clause: build tooling): libc.so.6's dynamic start-up group (`d`, narrower than the
+        // tool-only group `t`) joins bin 1, which `dyn-true` already touches, before `t` can take that room;
+        // `t` then opens its own bin. Placed by width alone, `t` filled bin 1 first and `d` took a third
+        // dyn-true window (TRUST-REPORT-7's head: a code-size change outside start-up text cost a fault).
+        let items = [
+            item("a", 0xf000, 1, 0, &["dyn-tool", "dyn-true", "locale", "tool", "true"]),
+            item("b", 0x2000, 1, 1, &["dyn-tool", "dyn-true", "forkmt", "forkmt-parent"]),
+            item("t", 0xd000, 1, 2, &["dyn-tool", "locale", "tool"]),
+            item("d", 0x1800, 1, 3, &["dyn-tool", "dyn-true"]),
+        ];
+        let p = plan(&items, &[], Take::All);
+        assert_eq!(names(&p, &items), [vec!["a"], vec!["b", "d"], vec!["t"]]);
+        let w = p.windows();
+        assert_eq!((w["dyn-true"], w["tool"], w["true"]), (2, 2, 1));
+        assert!(p.claim_breaches(&items).is_empty(), "{:?}", p.claim_breaches(&items));
+        assert!(p.summary(&items, &[]).iter().any(|l| l == "so: start-up first claim: held"));
+        // The width-only order, as the planner had it: the check names the breach.
+        let old = Plan { bins: vec![p.bins[0].clone(), bin(&items, &[1, 2]), bin(&items, &[3])] };
+        assert_eq!(old.claim_breaches(&items), ["group dyn-tool,dyn-true (1 sections from d) in bin 2, the only dyn-true text there; bin 1 has room for it"]);
+        assert_eq!(super::dyn_mode(super::STARTUP_MODE), super::STARTUP_MODES[1]);
+    }
+
+    #[test]
+    fn a_start_up_group_prefers_a_bin_its_start_up_mode_touches() {
+        // D-X.274 (no spec clause: build tooling): `g` adds one mode to bin 1 (dyn-true) and one to bin 2
+        // (x); it joins bin 2, where dyn-true already is, so dyn-true keeps two windows, not three.
+        let items = [
+            item("a", 0xf000, 1, 0, &["dyn-true", "q", "r", "true"]),
+            item("h", 0xf000, 1, 1, &["true", "x", "z"]),
+            item("bb", 0x2000, 1, 2, &["dyn-true", "w"]),
+            item("g", 0x1000, 1, 3, &["dyn-true", "x"]),
+        ];
+        let p = plan(&items, &[], Take::All);
+        assert_eq!(names(&p, &items), [vec!["a"], vec!["h"], vec!["bb", "g"]]);
+        assert_eq!(p.windows()["dyn-true"], 2);
+    }
+
+    fn bin(items: &[Item], members: &[usize]) -> super::Bin {
+        let mut b = super::Bin { members: members.to_vec(), ..Default::default() };
+        b.modes = members.iter().flat_map(|&i| items[i].sig.iter().cloned()).collect();
+        b
+    }
+
+    #[test]
+    fn no_plan_breaches_the_start_up_first_claim() {
+        // D-X.274 (no spec clause: build tooling): over seeded random sections (sizes, alignments, signatures
+        // of start-up, phase and later-use modes), no start-up group sits alone for its mode in a bin while an
+        // earlier bin of that mode had room for it beside the start-up sections there.
+        const MODES: [&str; 7] = ["true", "dyn-true", "dyn-tool", "tool", "locale", "fork", "fork.pre"];
+        let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = move |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % n
+        };
+        for round in 0..300 {
+            let count = 2 + next(40) as usize;
+            let items: Vec<Item> = (0..count)
+                .map(|pos| {
+                    let sig: Vec<&str> = MODES.iter().copied().filter(|_| next(3) == 0).collect();
+                    let mut sig = sig;
+                    if sig.contains(&"fork.pre") && !sig.contains(&"fork") {
+                        sig.push("fork");
+                    }
+                    item(&format!("s{pos}"), 1 + next(0x6000), [1, 16, 64][next(3) as usize], pos, &sig)
+                })
+                .collect();
+            let p = plan(&items, &[], Take::All);
+            assert!(p.claim_breaches(&items).is_empty(), "round {round}: {:?}\n{:?}", p.claim_breaches(&items), names(&p, &items));
+        }
     }
 
     #[test]

@@ -1,0 +1,26 @@
+{
+  "task": "LAYOUT-STARTUP-FIRST-CLAIM",
+  "result": "libc's window-bin planner places start-up groups (true, dyn-true) first and prefers the bins their start-up modes touch; TRUST-REPORT-7's head DYN_TRUE 53 -> 52 with the dyn-true block back in bin 1, next unchanged; 3 plants caught",
+  "branch": "task/layout-startup-first-claim",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "layout-startup-first-claim-gate"},
+    {"host": "keke", "label": "layout-startup-first-claim-plants"},
+    {"host": "keke", "label": "layout-startup-first-claim-rows-fix"},
+    {"host": "keke", "label": "layout-startup-first-claim-rows-tr7"},
+    {"host": "keke", "label": "layout-startup-first-claim-rows-tr7fix"},
+    {"host": "keke", "label": "lsfc-rows-next"}
+  ],
+  "rulings": [],
+  "informational": [
+    "TRUST-REPORT-7's head reads first %.2f 4000/4000 (bound 4000) with or without this change, 3000 on next: that head's own, not the layout",
+    "libc.a's head window bin has 196 bytes of room (64316 of 64512) on next and on TRUST-REPORT-7: the first claim protects start-up text from later-use growth, not from growth of start-up text itself"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "faults", "what": "DYN_TRUE_BOUND, dynamic probe mode true, fast, on TRUST-REPORT-7's head (e85f63ace)", "before": 53, "after": 52, "unit": "page faults", "measured": true},
+    {"kind": "faults", "what": "libc.so.6 planned dyn-true windows on TRUST-REPORT-7's head", "before": 3, "after": 2, "unit": "windows", "measured": true},
+    {"kind": "none", "what": "every start-up and window row on next 7befdbf4f (fast, keke)", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "correctness", "what": "start-up layout no longer moves with code-size changes outside start-up text (layout jitter, section 9) for libc.so.6's dynamic start-up group", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
