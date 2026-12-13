@@ -20,3 +20,5 @@ control-bytes | crates/core/src/trust_report.rs | lit:c < 0x20 || c == 0x7f ==> 
 # control-bytes: CAUGHT, caught by niji trust_report::tests::datagram_shape
 # cargo xtask plants results, trust-report-3-plants2 (the narrowed sockaddr-path line alone: 1 CAUGHT):
 # sockaddr-path: CAUGHT, caught by syslog_stream syslog_stream_slow_reader_gets_whole_record
+# cargo xtask plants results, trust-report-3-plants3 on the final code head (9 plants: 9 CAUGHT, 0 SURVIVED):
+# every plant caught by the test its line names; sockaddr-path by syslog_stream_slow_reader_gets_whole_record
