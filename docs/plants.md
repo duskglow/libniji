@@ -137,6 +137,13 @@ command by command; a pipe, redirection, expansion, glob, subshell, variable ass
 shell syntax. Besides `cargo test`, `cargo xtask headers-gen`, `python3 spec/tools/header_check.py` and
 `python3 spec/tools/header_checks/<file>` are known not to use the products (unless an argument names them).
 
+`cargo xtask static`, an audit command (`XTASK_AUDITS`) and one check of `static` run by its name with no other
+argument (main.rs dispatches the name to the function its module registers under it in `STATIC_CHECKS`) are judged by
+the rule `cargo xtask affected` uses for its steps: they build no products (D-X.269). A check that reads products
+when they exist (`align`, `partial-write`) then passes without them and prints a skip line, so a plant only such a
+check could catch is SURVIVED (skipped) in that copy, never CAUGHT. There is no field to ask for products for a
+command judged to read none: name a product path in the command. When such a copy's baseline fails, the line says so.
+
 **Narrowed to the selected tests** (PLANTS-REBUILD-ONLY-NEEDED). A named test target the whole-target rule says uses
 the products is judged again by the tests the command's name filters select (libtest's rule, `--exact` included; no
 filter: all). The tool reads the target's source and the modules it declares (`mod x;`, `#[path]` within the tree)

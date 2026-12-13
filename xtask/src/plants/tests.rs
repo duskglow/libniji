@@ -665,6 +665,23 @@ fn a_warm_copy_is_synced_by_content_and_never_tests_a_left_mutant() {
     let _ = fs::remove_dir_all(&base);
 }
 
+// no spec clause (PLANTS-BUILD-WHAT-IS-READ): a copy whose plants were judged to read no products holds none, warm
+// or cold: a command that reads them anyway fails its baseline, an error, never a SURVIVED
+#[test]
+fn a_copy_that_builds_no_products_holds_none() {
+    let (src, _) = toy("noproducts");
+    let base = src.parent().unwrap().to_path_buf();
+    let plants = "p1 | src/value.txt | lit:answer=42 ==> answer=43 | cat target/niji/libc.so.6 | msg:x\n";
+    let warm_cfg = |dir: &str| Config { warm: Some(base.join("warm")), ..config(&src, &base.join(dir), plants) };
+    assert_eq!(run(&config(&src, &base.join("cold"), plants)).code, EXIT_BASELINE, "cold");
+    let _ = run(&warm_cfg("run-0"));
+    let stale = base.join("warm/copy-1/target/niji/libc.so.6");
+    fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    fs::write(&stale, "stale").unwrap();
+    assert_eq!(run(&warm_cfg("run-1")).code, EXIT_BASELINE, "a warm copy's earlier set is not read");
+    let _ = fs::remove_dir_all(&base);
+}
+
 // no spec clause (PLANTS-WARM-COPY): a warm copy another run holds is never shared: this run copies cold into --dir,
 // and the warm copy is free again once its holder ends
 #[test]
@@ -1329,6 +1346,42 @@ fn header_checks_read_no_products() {
         ("sh -c 'cargo xtask headers-gen && make check'", true),
     ] {
         assert_eq!(judged(cmd, lookup, units, &[]), (want, want), "uses, reads: {cmd}");
+    }
+}
+
+// no spec clause (PLANTS-BUILD-WHAT-IS-READ): an xtask command is judged by affected's rule for its gate step:
+// `static`, an audit command and a check of `static` run by name read no products; a products step, a name whose
+// dispatch is not its static check, or any argument may
+#[test]
+fn xtask_gate_steps_read_what_the_gate_builds_for_them() {
+    let none = |_: Option<&str>, _: &str| None;
+    let units = |_: Option<&str>, _: &[String], _: bool| true;
+    let main = "        \"measure-sites\" => waste::static_check(&root),\n        \"long-sweeps\" => longsweeps::run(&root, &args[1..]),\n        \"time-bounds\" => time_bounds::check(&root),\n";
+    // Spelt in parts: xtask/build.rs refuses the declaration anywhere but at a line's start in a module.
+    let decl = ["pub(crate) const ", "STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[\n"].concat();
+    let waste = format!("{decl}    (\"measure-sites\", static_check),\n];\n");
+    let bounds = format!("{decl}    (\"time-bounds\", other),\n];\n");
+    let files = [("xtask/src/main.rs", main), ("xtask/src/waste.rs", waste.as_str()), ("xtask/src/time_bounds.rs", bounds.as_str())];
+    for (cmd, want) in [
+        ("cargo xtask measure-sites", false),
+        ("sh -c 'cargo xtask measure-sites && cargo xtask static'", false),
+        ("cargo xtask fork-locks", false),
+        ("cargo xtask measure-sites --x", true),
+        ("cargo xtask symgap", true),
+        ("cargo xtask layout-check", true),
+        ("cargo xtask native", true),
+        ("cargo xtask long-sweeps", true),
+        ("cargo xtask time-bounds", true),
+        ("cargo xtask bench", true),
+        ("cargo xtask no-such-command", true),
+    ] {
+        assert_eq!(judged(cmd, none, units, &files), (want, want), "uses, reads: {cmd}");
+    }
+    // The real tree: measure-sites is static's check; long-sweeps and records name a check but dispatch elsewhere.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let disk = |p: &str| fs::read_to_string(root.join(p)).ok();
+    for (c, want) in [("measure-sites", true), ("time-bounds", true), ("static", true), ("long-sweeps", false), ("records", false), ("so", false), ("symgap", false)] {
+        assert_eq!(crate::affected::xtask_step_reads_none(&[c.to_string()], &disk), want, "cargo xtask {c}");
     }
 }
 
