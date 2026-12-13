@@ -511,7 +511,9 @@ pub(crate) fn key_change(old: &str, new: &str) -> String {
         slot.get_or_insert(what);
     }
     by.iter()
-        .map(|(c, (k, was, now))| format!("{c} {k} line(s) (stored {}, now {})", was.unwrap_or("-"), now.unwrap_or("-")))
+        .map(|(c, (k, was, now))| {
+            format!("{c} {k} line(s) (stored {}, now {})", was.unwrap_or("-"), now.unwrap_or("-"))
+        })
         .collect::<Vec<_>>()
         .join("; ")
 }
@@ -582,11 +584,16 @@ impl Sets {
 
     /// On a miss, `; against the newest stored entry <key>: <`key_change`>`, or nothing when no entry kept its text.
     fn against_newest(&self) -> String {
-        let stamp_of = |p: &Path| fs::read_to_string(p.join("stamp")).ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
-        let newest = fs::read_dir(&self.dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.join(KEY_TEXT).is_file()).max_by_key(|p| stamp_of(p));
+        let stamp_of = |p: &Path| {
+            fs::read_to_string(p.join("stamp")).ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0)
+        };
+        let newest = fs::read_dir(&self.dir).into_iter().flatten().flatten().map(|e| e.path())
+            .filter(|p| p.join(KEY_TEXT).is_file())
+            .max_by_key(|p| stamp_of(p));
         let Some(p) = newest else { return String::new() };
         let Ok(old) = fs::read_to_string(p.join(KEY_TEXT)) else { return String::new() };
-        format!("; against the newest stored entry {}: {}", p.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(), key_change(&old, &self.text))
+        let id = p.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+        format!("; against the newest stored entry {id}: {}", key_change(&old, &self.text))
     }
 
     /// Stores the finished set (its manifest written): the products as the manifest lists them and the side files.
@@ -963,7 +970,10 @@ pub(crate) fn reads_in_key(root: &Path, what: &str) -> Result<bool, String> {
             if out.is_empty() {
                 return Ok(true);
             }
-            (format!("the build read {} tree file(s) outside the product cache key: {} (add them to in_key in xtask/src/so_cache.rs)", out.len(), out.join(", ")), true)
+            let n = out.len();
+            let files = out.join(", ");
+            let why = format!("the build read {n} tree file(s) outside the product cache key: {files}");
+            (format!("{why} (add them to in_key in xtask/src/so_cache.rs)"), true)
         }
     };
     if refusal_fails(&mode, std::env::var_os(VIEW_ENV).is_some(), outside) {
@@ -1544,7 +1554,14 @@ mod tests {
     fn a_read_outside_the_key_fails_only_a_build_in_its_own_view_under_the_gate_switch() {
         // no spec clause: tooling (D-X.191): the agent gate's products step (`key`) fails on a read outside the key
         // only where every open is the build's; strict fails on any refusal; unset never fails.
-        let cases = [("strict", false, false), ("strict", true, true), (READS_KEY, false, true), (READS_KEY, true, false), (READS_KEY, true, true), ("", true, true)];
+        let cases = [
+            ("strict", false, false),
+            ("strict", true, true),
+            (READS_KEY, false, true),
+            (READS_KEY, true, false),
+            (READS_KEY, true, true),
+            ("", true, true),
+        ];
         let got: Vec<bool> = cases.iter().map(|&(m, view, out)| refusal_fails(m, view, out)).collect();
         assert_eq!(got, [true, true, false, false, true, false], "{cases:?}");
     }
@@ -1556,13 +1573,19 @@ mod tests {
         let old = "magic\nhost checker aaa\nhost tool cc 111\ntree file a.rs 1\ntree file b.rs 2\n";
         let new = "magic\nhost checker bbb\nhost tool cc 111\ntree file a.rs 1\ntree file c.rs 3\n";
         assert_eq!(key_change(old, old), "");
-        assert_eq!(key_change(old, new), "host 2 line(s) (stored checker, now checker); tree 2 line(s) (stored file b.rs, now file c.rs)");
-        let (envs_old, envs_new) = ("host env LANG=None\nhost env PATH=Some(\"/a b\")\n", "host env LANG=Some(\"C x\")\nhost env PATH=Some(\"/a b\")\n");
+        let want = "host 2 line(s) (stored checker, now checker); tree 2 line(s) (stored file b.rs, now file c.rs)";
+        assert_eq!(key_change(old, new), want);
+        let envs_old = "host env LANG=None\nhost env PATH=Some(\"/a b\")\n";
+        let envs_new = "host env LANG=Some(\"C x\")\nhost env PATH=Some(\"/a b\")\n";
         assert_eq!(key_change(envs_old, envs_new), "host 2 line(s) (stored env LANG, now env LANG)");
         let f = fx("keytext");
         let release = f.root.join("staged");
         fs::create_dir_all(&release).unwrap();
-        let sets = |text: &str| Sets { dir: f.root.join(DIR).join("sets"), key: sha256_text(text).unwrap(), text: text.into() };
+        let sets = |text: &str| Sets {
+            dir: f.root.join(DIR).join("sets"),
+            key: sha256_text(text).unwrap(),
+            text: text.into(),
+        };
         assert_eq!(sets(new).against_newest(), "", "no entry kept a text");
         for (text, n) in [("magic\nhost checker zzz\n", "1"), (old, "2")] {
             let e = f.root.join(DIR).join("sets").join(sha256_text(text).unwrap());
@@ -1571,6 +1594,7 @@ mod tests {
             fs::write(e.join("stamp"), n).unwrap();
         }
         let line = sets(new).against_newest();
-        assert!(line.starts_with(&format!("; against the newest stored entry {}: host 2", sha256_text(old).unwrap())), "{line}");
+        let head = format!("; against the newest stored entry {}: host 2", sha256_text(old).unwrap());
+        assert!(line.starts_with(&head), "{line}");
     }
 }
