@@ -493,14 +493,18 @@ fn write_entry(kind_dir: &Path, key: &str, magic: &str, records: &[String], file
 const KEY_TEXT: &str = "key.txt";
 
 /// What differs between the key text `old` of a stored entry and this build's `new`: per class (the first word of a
-/// line), how many lines only one side has, with the first such line of each side less its last word (the sum). Empty when the texts match.
+/// line), how many lines only one side has, with the first such line of each side less its last word (the sum), or
+/// for an environment line its name (`env LANG`: the value may hold spaces). Empty when the texts match.
 pub(crate) fn key_change(old: &str, new: &str) -> String {
     use std::collections::{BTreeMap, BTreeSet};
     let (o, n): (BTreeSet<&str>, BTreeSet<&str>) = (old.lines().collect(), new.lines().collect());
     let mut by: BTreeMap<&str, (usize, Option<&str>, Option<&str>)> = BTreeMap::new();
     for (l, gone) in o.difference(&n).map(|l| (*l, true)).chain(n.difference(&o).map(|l| (*l, false))) {
         let (class, rest) = l.split_once(' ').unwrap_or((l, ""));
-        let what = rest.rsplit_once(' ').map_or(rest, |(id, _)| id);
+        let what = match rest.split_once('=') {
+            Some((name, _)) if name.starts_with("env ") => name,
+            _ => rest.rsplit_once(' ').map_or(rest, |(id, _)| id),
+        };
         let e = by.entry(class).or_default();
         e.0 += 1;
         let slot = if gone { &mut e.1 } else { &mut e.2 };
@@ -1553,6 +1557,8 @@ mod tests {
         let new = "magic\nhost checker bbb\nhost tool cc 111\ntree file a.rs 1\ntree file c.rs 3\n";
         assert_eq!(key_change(old, old), "");
         assert_eq!(key_change(old, new), "host 2 line(s) (stored checker, now checker); tree 2 line(s) (stored file b.rs, now file c.rs)");
+        let (envs_old, envs_new) = ("host env LANG=None\nhost env PATH=Some(\"/a b\")\n", "host env LANG=Some(\"C x\")\nhost env PATH=Some(\"/a b\")\n");
+        assert_eq!(key_change(envs_old, envs_new), "host 2 line(s) (stored env LANG, now env LANG)");
         let f = fx("keytext");
         let release = f.root.join("staged");
         fs::create_dir_all(&release).unwrap();
