@@ -1,0 +1,8 @@
+id = "D-12.39"
+section = "s12"
+spec = "§12.4"
+ann = "ARB"
+status = "active"
+body = '''
+**The stream engine's role and last direction are private to `niji::stream`.** `State::role` and `State::last` (the direction the `<stdio_ext.h>` queries report while the buffer is idle) change only through the engine's transitions; code outside reads the role with `State::role()` and changes it with `State::begin_reading` (enter reading with an empty window) or `State::write_failed` (the one reset after a failed write, which keeps the direction). The output fast paths in `stdio_compat` use the same reset as the engine's drain, so after a failed write `__fwriting` answers the same whichever path wrote, as the reference does on every path (probe of an `r+` stream whose descriptor is swapped for a read-only one: writing reported after a failed flush, buffer-full drain, straddling `fwrite`, unbuffered and line-buffered write). The compiler, not a review, keeps a new fast path from setting the role by hand. Tests: s12_stdio_symbols `stdio_ext_direction`.
+'''

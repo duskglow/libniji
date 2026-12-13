@@ -871,7 +871,7 @@ fn load_words(file: &[AtomicUsize], ext: &mut Ext) {
         return;
     }
     let off = |p: usize| p.wrapping_sub(ext.buf);
-    match ext.state.role {
+    match ext.state.role() {
         Role::Reading => ext.state.rpos = off(get(file, word::READ_PTR)).min(ext.state.rend),
         Role::Writing => ext.state.wpos = off(get(file, word::WRITE_PTR)).clamp(RESERVE, ext.buf_len),
         Role::Idle => {}
@@ -905,7 +905,7 @@ fn store_words(file: &[AtomicUsize], ext: &Ext) {
     }
     let at = |o: usize| b + o;
     let (rp, re) = published_read_window(file, ext);
-    let (wp, we) = match s.role {
+    let (wp, we) = match s.role() {
         Role::Writing if low_int(get(file, word::MODE)) < 0 => (at(s.wpos.min(ext.buf_len)), at(s.wend.min(ext.buf_len))),
         Role::Writing => (at(s.wpos), at(s.wpos)),
         _ => (at(RESERVE), at(RESERVE)),
@@ -929,7 +929,7 @@ fn store_words(file: &[AtomicUsize], ext: &Ext) {
 #[inline(always)]
 fn published_read_window(file: &[AtomicUsize], ext: &Ext) -> (usize, usize) {
     let (s, b) = (&ext.state, ext.buf);
-    if s.role != Role::Reading {
+    if s.role() != Role::Reading {
         return (b + RESERVE, b + RESERVE);
     }
     let end = s.rend.min(ext.buf_len);
@@ -1021,13 +1021,13 @@ fn run<E: Env, T>(env: &E, file: &[AtomicUsize], ext: &mut Ext, f: impl FnOnce(&
     }
     // STDIO-4: a buffer already in place and no write role on either side: only the read
     // window and the indicators can have changed ([`store_read`]).
-    let kept = ext.buf != 0 && ext.state.role != Role::Writing;
+    let kept = ext.buf != 0 && ext.state.role() != Role::Writing;
     ensure_buffer(env, ext)?;
     load(file, ext);
     let buf = env.bytes(ext.buf, ext.buf_len);
     let mut live = Live { env, kind: &mut ext.kind, pos: &mut ext.pos, pos_known: &mut ext.pos_known };
     let r = f(&mut ext.state, buf, &mut live);
-    if kept && ext.state.role != Role::Writing {
+    if kept && ext.state.role() != Role::Writing {
         store_read(file, ext);
     } else {
         store(file, ext);
@@ -1154,7 +1154,7 @@ pub fn flush_all<E: Env>(env: &E) -> KResult<()> {
             if let Some((lock, ext)) = parts(env, file) {
                 lock.lock(env.sys(), env.tid());
                 let ext = env.ext_at(ext);
-                if (ext.state.role == Role::Writing || matches!(ext.kind, Kind::Grow(_)))
+                if (ext.state.role() == Role::Writing || matches!(ext.kind, Kind::Grow(_)))
                     && let Err(e) = flush(env, file, ext) {
                         result = Err(e);
                     }
@@ -1194,7 +1194,7 @@ fn release_buffer<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) {
         return;
     }
     load(file, ext);
-    match ext.state.role {
+    match ext.state.role() {
         Role::Writing => {
             if flush(env, file, ext).is_err() {
                 return;
@@ -1204,7 +1204,7 @@ fn release_buffer<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) {
         Role::Reading if ext.state.unread() == 0 => ext.state.purge(),
         _ => {}
     }
-    if ext.state.role != Role::Idle {
+    if ext.state.role() != Role::Idle {
         return;
     }
     env.free(ext.buf);
@@ -1244,7 +1244,7 @@ pub fn flush_line_buffered<E: Env>(env: &E, try_only: bool) {
             };
             if got {
                 let ext = env.ext_at(ext);
-                if ext.state.role == Role::Writing && ext.state.policy == Policy::Line {
+                if ext.state.role() == Role::Writing && ext.state.policy == Policy::Line {
                     let _ = run(env, file, ext, |s, b, back| s.flush(b, back));
                 }
                 lock.unlock(env.sys(), me);
@@ -1405,7 +1405,7 @@ pub fn close<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<()
         // caller's hook, so a hook that cannot seek does not fail the close (GitHub #20; probe:
         // the reference calls no seek hook at close). A descriptor still gets the give-back
         // (POSIX `fclose`).
-        Kind::Cookie(_) if ext.state.role == Role::Reading => Ok(()),
+        Kind::Cookie(_) if ext.state.role() == Role::Reading => Ok(()),
         _ => flush(env, file, ext),
     };
     let closed = match ext.kind {
@@ -1502,7 +1502,7 @@ pub fn mode_charset(mode: &[u8]) -> Option<&[u8]> {
 
 /// Whether reading from this stream first flushes the line-buffered streams (ISO C).
 fn input_flushes(ext: &Ext) -> bool {
-    ext.state.policy != Policy::Full && (ext.state.role != Role::Reading || ext.state.rpos >= ext.state.rend)
+    ext.state.policy != Policy::Full && (ext.state.role() != Role::Reading || ext.state.rpos >= ext.state.rend)
 }
 
 /// `fgetc` and `__uflow`: the next byte, `None` at end of input (a wide-oriented stream's next
@@ -1529,12 +1529,12 @@ pub fn refill<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> Option<KR
     let Kind::Fd(fd) = ext.kind else { return None };
     let (b, len) = (ext.buf, ext.buf_len);
     let s = &mut ext.state;
-    if b == 0 || s.policy != Policy::Full || !s.readable || s.role == Role::Writing || low_int(get(words, word::MODE)) >= 0 {
+    if b == 0 || s.policy != Policy::Full || !s.readable || s.role() == Role::Writing || low_int(get(words, word::MODE)) >= 0 {
         return None;
     }
     // As [`load`]: bytes left in the window (C code may have moved `_IO_read_ptr`) are the
     // engine's to hand out.
-    if s.role == Role::Reading && get(words, word::READ_PTR).wrapping_sub(b) < s.rend {
+    if s.role() == Role::Reading && get(words, word::READ_PTR).wrapping_sub(b) < s.rend {
         return None;
     }
     let flags = get(words, word::FLAGS);
@@ -1544,9 +1544,7 @@ pub fn refill<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> Option<KR
     }
     s.eof = false;
     s.err = flags & ERR_SEEN != 0;
-    s.role = Role::Reading;
-    s.rpos = RESERVE;
-    s.rend = RESERVE;
+    s.begin_reading();
     let buf = env.bytes(b, len);
     let r = env.sys().read(fd_of(fd), buf.get_mut(RESERVE..).unwrap_or(&mut []));
     // As [`Live`] and [`State::fill`] would: track the offset, note where the window ends.
@@ -1603,7 +1601,7 @@ pub fn lend_window<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KRes
     if ext.buf != 0 {
         load(file, ext);
         let s = &ext.state;
-        if s.role == Role::Reading && s.rpos < s.rend {
+        if s.role() == Role::Reading && s.rpos < s.rend {
             return Ok(env.bytes(ext.buf, ext.buf_len).get(s.rpos..s.rend).unwrap_or(&[]));
         }
     }
@@ -1633,7 +1631,7 @@ pub fn consume_window(file: &[AtomicUsize], ext: &mut Ext, n: usize) {
 pub fn read<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, out: &mut [u8]) -> Transfer {
     byte_access(file);
     load(file, ext);
-    let was_reading = ext.state.role == Role::Reading;
+    let was_reading = ext.state.role() == Role::Reading;
     match read_direct(env, ext, out) {
         Direct::Done(t) => {
             // FREAD-DIRECT: a whole direct transfer on a stream already in the read role changed
@@ -1695,13 +1693,9 @@ fn read_direct<E: Env>(env: &E, ext: &mut Ext, out: &mut [u8]) -> Direct {
     if ext.buf == 0 || cap == 0 || out.len() < cap || s.eof || s.policy != Policy::Full || !s.readable || ext.kind == Kind::Closed {
         return Direct::No;
     }
-    match s.role {
+    match s.role() {
         Role::Reading if s.rpos >= s.rend => {}
-        Role::Idle => {
-            s.role = Role::Reading;
-            s.rpos = RESERVE;
-            s.rend = RESERVE;
-        }
+        Role::Idle => s.begin_reading(),
         _ => return Direct::No,
     }
     // The backing moves past the (empty) window without it: a later seek must not count from the
@@ -1770,7 +1764,7 @@ fn write_raw<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8]) 
 /// `write` calls, results, state and `FILE` words as [`State::write`]'s head copy, drain and tail
 /// copy, without [`run`]'s set-up ([`load`], [`store`]) and the engine's loop. Only the write
 /// pointer and end change on success (the read words, base words and indicators are what the last
-/// [`store`] of a writing stream published). An error (or a zero write) is the engine's: the
+/// [`store`] of a writing stream published). An error (or a zero write) is the engine's ([`State::write_failed`]): the
 /// head is counted, the rest dropped, the stream idle with its error indicator set. `None`: it does
 /// not apply, nothing changed.
 #[cold]
@@ -1778,7 +1772,7 @@ fn write_raw<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8]) 
 fn write_straddle<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8]) -> Option<Transfer> {
     let Kind::Fd(fd) = ext.kind else { return None };
     let (len, s) = (ext.buf_len, &ext.state);
-    if ext.buf == 0 || s.role != Role::Writing || s.policy != Policy::Full || s.wend != len || data.len() >= len.saturating_sub(RESERVE) || low_int(get(file, word::MODE)) >= 0 {
+    if ext.buf == 0 || s.role() != Role::Writing || s.policy != Policy::Full || s.wend != len || data.len() >= len.saturating_sub(RESERVE) || low_int(get(file, word::MODE)) >= 0 {
         return None;
     }
     let at = get(file, word::WRITE_PTR).wrapping_sub(ext.buf);
@@ -1805,8 +1799,7 @@ fn write_straddle<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[
             None => Errno::EINVAL,
         };
         load(file, ext);
-        let s = &mut ext.state;
-        (s.role, s.rpos, s.rend, s.wpos, s.wend, s.win_known, s.err) = (Role::Idle, RESERVE, RESERVE, RESERVE, RESERVE, false, true);
+        ext.state.write_failed(e);
         store(file, ext);
         return Some(Transfer { done: head, error: Some(e) });
     }
@@ -1832,7 +1825,7 @@ fn write_straddle<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[
 ///   newline (the last byte), so the same bytes in the same calls; an error drops them and
 ///   reports all of them accepted, as the engine's buffered copy does.
 ///
-/// After an error the stream is idle with its error indicator set, else writing with an empty
+/// After an error the stream is as the engine leaves it ([`State::write_failed`]), else writing with an empty
 /// window: the window's `FILE` words are the same closed window at the reserve either way, so
 /// only an error writes the state back. `None`: it does not apply, nothing changed.
 #[inline(always)]
@@ -1850,7 +1843,7 @@ fn write_direct<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8
     };
     // Writing with nothing pending, and the published write pointer at the reserve (what
     // [`load`] would read back): no byte waits in the buffer.
-    if ext.buf == 0 || s.role != Role::Writing || s.wpos != RESERVE || s.wend != RESERVE || get(file, word::WRITE_PTR) != ext.buf.wrapping_add(RESERVE) {
+    if ext.buf == 0 || s.role() != Role::Writing || s.wpos != RESERVE || s.wend != RESERVE || get(file, word::WRITE_PTR) != ext.buf.wrapping_add(RESERVE) {
         return None;
     }
     let line = line && data.len() < ext.buf_len.saturating_sub(RESERVE);
@@ -1866,8 +1859,7 @@ fn write_direct<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8
             Err(e) => e,
         };
         load(file, ext);
-        let s = &mut ext.state;
-        (s.role, s.rpos, s.rend, s.wpos, s.wend, s.win_known, s.err) = (Role::Idle, RESERVE, RESERVE, RESERVE, RESERVE, false, true);
+        ext.state.write_failed(e);
         store(file, ext);
         return Some(Transfer { done: if line { data.len() } else { done }, error: Some(e) });
     }
@@ -1890,7 +1882,7 @@ fn window_put<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &[u8]) -> 
     // is read only once the copy is known to happen, so the write-through case does not pay for it.
     // (A `FILE` image too short to hold the pointer has none: the engine's.)
     let Some(wp) = file.get(word::WRITE_PTR) else { return false };
-    if ext.state.role != Role::Writing {
+    if ext.state.role() != Role::Writing {
         return false;
     }
     let p = wp.load(Relaxed);
@@ -1935,7 +1927,7 @@ impl Window {
     #[inline]
     pub fn open(file: &[AtomicUsize], ext: &Ext) -> Window {
         let closed = Window::closed();
-        if ext.buf == 0 || ext.state.role != Role::Writing || low_int(get(file, word::MODE)) >= 0 {
+        if ext.buf == 0 || ext.state.role() != Role::Writing || low_int(get(file, word::MODE)) >= 0 {
             return closed;
         }
         let p = get(file, word::WRITE_PTR);
@@ -2159,7 +2151,7 @@ pub fn unget_last<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResu
         return Err(Errno::EINVAL);
     }
     load(file, ext);
-    if !matches!(ext.state.role, Role::Reading) || ext.state.rpos <= RESERVE {
+    if !matches!(ext.state.role(), Role::Reading) || ext.state.rpos <= RESERVE {
         return Err(Errno::EINVAL);
     }
     let at = ext.state.rpos.checked_sub(1).ok_or(Errno::EINVAL)?;
@@ -2418,7 +2410,7 @@ pub fn flush<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<()
     // need one), so there is nothing to flush - and no buffer to allocate for it (`fclose`
     // of a stream never used made a block-size query and a malloc/free pair here).
     if ext.buf != 0 {
-        let gave_back = ext.state.role == Role::Reading;
+        let gave_back = ext.state.role() == Role::Reading;
         run(env, file, ext, |s, b, back| s.flush(b, back))??;
         // FTELL-CACHE (D-12.22): after giving read-ahead back the descriptor is handed over
         // (POSIX 2.5.1), so the next `ftell` asks the kernel again, as the reference library
@@ -2525,7 +2517,7 @@ pub fn rewind<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) {
 /// `None`: another role, an unknown offset or no buffer; the caller takes the general path.
 #[inline(always)]
 fn tell_window_fd(file: &[AtomicUsize], ext: &mut Ext) -> Option<KResult<u64>> {
-    if !matches!(ext.kind, Kind::Fd(_)) || !ext.pos_known || ext.buf == 0 || ext.state.role != Role::Reading {
+    if !matches!(ext.kind, Kind::Fd(_)) || !ext.pos_known || ext.buf == 0 || ext.state.role() != Role::Reading {
         return None;
     }
     ext.state.rpos = get(file, word::READ_PTR).wrapping_sub(ext.buf).min(ext.state.rend);
@@ -2671,7 +2663,7 @@ pub fn getwc_front<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> Opti
         return Some(c);
     }
     let b = ext.buf;
-    if ext.wide.partial != 0 || b == 0 || ext.state.role != Role::Reading || ext.kind == Kind::Closed {
+    if ext.wide.partial != 0 || b == 0 || ext.state.role() != Role::Reading || ext.kind == Kind::Closed {
         return None;
     }
     // As [`load`]: the position from `_IO_read_ptr`; the window ends at the engine's end of data
@@ -2985,9 +2977,9 @@ pub fn setvbuf<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, user: usize
     load(file, ext);
     // After I/O the buffer is flushed first (the reference library accepts a late call); bytes
     // read ahead that cannot be given back keep the old buffer.
-    if ext.state.role != Role::Idle {
+    if ext.state.role() != Role::Idle {
         run(env, file, ext, |s, b, back| s.flush(b, back))??;
-        if ext.state.role != Role::Idle {
+        if ext.state.role() != Role::Idle {
             return Err(Errno::EINVAL);
         }
     }
@@ -3016,9 +3008,9 @@ pub struct Info {
     pub pending: usize,
     /// `__flbf`.
     pub line_buffered: bool,
-    /// `__freading`: read-only, or the last operation read.
+    /// `__freading`: read-only, or readable and the last operation read or repositioned.
     pub reading: bool,
-    /// `__fwriting`: write-only, or the last operation wrote.
+    /// `__fwriting`: write-only, or writable and the last operation wrote (`fflush` keeps it).
     pub writing: bool,
     /// `__freadable`.
     pub readable: bool,
@@ -3034,8 +3026,8 @@ pub fn info(file: &[AtomicUsize], ext: &mut Ext) -> Info {
         bufsize: if ext.user_buf != 0 { ext.want } else { ext.buf_len.saturating_sub(RESERVE) },
         pending: s.pending(),
         line_buffered: s.policy == Policy::Line,
-        reading: (s.readable && !s.writable) || s.role == Role::Reading,
-        writing: (s.writable && !s.readable) || s.role == Role::Writing,
+        reading: s.readable && (!s.writable || s.reports(Role::Reading)),
+        writing: s.writable && (!s.readable || s.reports(Role::Writing)),
         readable: s.readable,
         writable: s.writable,
     };
