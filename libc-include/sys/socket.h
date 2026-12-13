@@ -156,7 +156,6 @@ typedef union pthread_attr_t pthread_attr_t;
 #if 1
 struct cmsghdr;
 struct msghdr;
-struct cmsghdr;
 # ifndef __NIJI_D___cmsg_nxthdr
 #  define __NIJI_D___cmsg_nxthdr 1
 extern struct cmsghdr *__cmsg_nxthdr (struct msghdr *, struct cmsghdr *) __NIJI_NOTHROW;

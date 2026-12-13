@@ -65,24 +65,20 @@ extern struct sgrp *sgetsgent (const char *);
 #endif
 #if defined __USE_MISC
 struct sgrp;
-struct sgrp;
 # ifndef __NIJI_D_fgetsgent_r
 #  define __NIJI_D_fgetsgent_r 1
 extern int fgetsgent_r (FILE *, struct sgrp *, char *, size_t, struct sgrp **);
 # endif
-struct sgrp;
 struct sgrp;
 # ifndef __NIJI_D_getsgent_r
 #  define __NIJI_D_getsgent_r 1
 extern int getsgent_r (struct sgrp *, char *, size_t, struct sgrp **);
 # endif
 struct sgrp;
-struct sgrp;
 # ifndef __NIJI_D_getsgnam_r
 #  define __NIJI_D_getsgnam_r 1
 extern int getsgnam_r (const char *, struct sgrp *, char *, size_t, struct sgrp **);
 # endif
-struct sgrp;
 struct sgrp;
 # ifndef __NIJI_D_sgetsgent_r
 #  define __NIJI_D_sgetsgent_r 1

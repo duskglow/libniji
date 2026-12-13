@@ -313,12 +313,10 @@ extern struct passwd *getpwuid (__uid_t);
 #endif
 #if __NIJI_POSIX >= 1
 struct passwd;
-struct passwd;
 # ifndef __NIJI_D_getpwnam_r
 #  define __NIJI_D_getpwnam_r 1
 extern int getpwnam_r (const char *, struct passwd *, char *, size_t, struct passwd **) __attribute__ ((__nonnull__ (1, 2, 3, 5)));
 # endif
-struct passwd;
 struct passwd;
 # ifndef __NIJI_D_getpwuid_r
 #  define __NIJI_D_getpwuid_r 1
@@ -338,12 +336,10 @@ struct passwd;
 extern struct passwd *fgetpwent (FILE *) __attribute__ ((__nonnull__ (1)));
 # endif
 struct passwd;
-struct passwd;
 # ifndef __NIJI_D_fgetpwent_r
 #  define __NIJI_D_fgetpwent_r 1
 extern int fgetpwent_r (FILE *, struct passwd *, char *, size_t, struct passwd **) __attribute__ ((__nonnull__ (1, 2, 3, 5)));
 # endif
-struct passwd;
 struct passwd;
 # ifndef __NIJI_D_getpwent_r
 #  define __NIJI_D_getpwent_r 1

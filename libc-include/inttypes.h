@@ -47,10 +47,6 @@ extern uintmax_t strtoumax (const char *, char **, int) __NIJI_NOTHROW;
 #  define __NIJI_D___gwchar_t 1
 typedef __NIJI_WCHAR __gwchar_t;
 # endif
-# ifndef __NIJI_D___gwchar_t
-#  define __NIJI_D___gwchar_t 1
-typedef __NIJI_WCHAR __gwchar_t;
-# endif
 # ifndef __NIJI_D_wcstoimax
 #  define __NIJI_D_wcstoimax 1
 #  if __NIJI_ISOC >= 2023
@@ -58,10 +54,6 @@ extern intmax_t wcstoimax (const __gwchar_t *, __gwchar_t **, int) __NIJI_NOTHRO
 #  elif __NIJI_ISOC < 2023
 extern intmax_t wcstoimax (const __gwchar_t *, __gwchar_t **, int) __NIJI_NOTHROW;
 #  endif
-# endif
-# ifndef __NIJI_D___gwchar_t
-#  define __NIJI_D___gwchar_t 1
-typedef __NIJI_WCHAR __gwchar_t;
 # endif
 # ifndef __NIJI_D___gwchar_t
 #  define __NIJI_D___gwchar_t 1

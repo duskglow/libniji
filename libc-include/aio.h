@@ -292,10 +292,6 @@ struct sigevent {
 typedef struct sigevent sigevent_t;
 # endif
 struct aiocb;
-struct aiocb;
-struct aiocb64;
-struct aiocb;
-struct aiocb64;
 # ifndef __NIJI_D_aio_cancel
 #  define __NIJI_D_aio_cancel 1
 #  if !__NIJI_FOB64
@@ -305,10 +301,6 @@ extern int aio_cancel (int, struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_cancel6
 #  endif
 # endif
 struct aiocb;
-struct aiocb;
-struct aiocb64;
-struct aiocb;
-struct aiocb64;
 # ifndef __NIJI_D_aio_error
 #  define __NIJI_D_aio_error 1
 #  if !__NIJI_FOB64
@@ -318,10 +310,6 @@ extern int aio_error (const struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_error64
 #  endif
 # endif
 struct aiocb;
-struct aiocb;
-struct aiocb64;
-struct aiocb;
-struct aiocb64;
 # ifndef __NIJI_D_aio_fsync
 #  define __NIJI_D_aio_fsync 1
 #  if !__NIJI_FOB64
@@ -331,10 +319,6 @@ extern int aio_fsync (int, struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_fsync64"
 #  endif
 # endif
 struct aiocb;
-struct aiocb;
-struct aiocb64;
-struct aiocb;
-struct aiocb64;
 # ifndef __NIJI_D_aio_read
 #  define __NIJI_D_aio_read 1
 #  if !__NIJI_FOB64
@@ -344,10 +328,6 @@ extern int aio_read (struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_read64") __att
 #  endif
 # endif
 struct aiocb;
-struct aiocb;
-struct aiocb64;
-struct aiocb;
-struct aiocb64;
 # ifndef __NIJI_D_aio_return
 #  define __NIJI_D_aio_return 1
 #  if !__NIJI_FOB64
@@ -358,14 +338,6 @@ extern __ssize_t aio_return (struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_return
 # endif
 struct aiocb;
 struct timespec;
-struct aiocb;
-struct timespec;
-struct aiocb64;
-struct timespec;
-struct aiocb;
-struct timespec;
-struct aiocb64;
-struct timespec;
 # ifndef __NIJI_D_aio_suspend
 #  define __NIJI_D_aio_suspend 1
 #  if !__NIJI_FOB64
@@ -375,10 +347,6 @@ extern int aio_suspend (const struct aiocb *const *, int, const struct timespec 
 #  endif
 # endif
 struct aiocb;
-struct aiocb;
-struct aiocb64;
-struct aiocb;
-struct aiocb64;
 # ifndef __NIJI_D_aio_write
 #  define __NIJI_D_aio_write 1
 #  if !__NIJI_FOB64
@@ -388,14 +356,6 @@ extern int aio_write (struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_write64") __a
 #  endif
 # endif
 struct aiocb;
-struct sigevent;
-struct aiocb;
-struct sigevent;
-struct aiocb64;
-struct sigevent;
-struct aiocb;
-struct sigevent;
-struct aiocb64;
 struct sigevent;
 # ifndef __NIJI_D_lio_listio
 #  define __NIJI_D_lio_listio 1

@@ -183,7 +183,6 @@ extern ssize_t mq_receive (mqd_t, char *, size_t, unsigned int *) __attribute__ 
 extern int mq_send (mqd_t, const char *, size_t, unsigned int) __attribute__ ((__nonnull__ (2)));
 # endif
 struct mq_attr;
-struct mq_attr;
 # ifndef __NIJI_D_mq_setattr
 #  define __NIJI_D_mq_setattr 1
 extern int mq_setattr (mqd_t, const struct mq_attr *, struct mq_attr *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));

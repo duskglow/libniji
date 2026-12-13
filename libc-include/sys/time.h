@@ -384,7 +384,6 @@ extern int select (int, fd_set *, fd_set *, fd_set *, struct timeval *);
 typedef int __itimer_which_t;
 # endif
 struct itimerval;
-struct itimerval;
 # ifndef __NIJI_D_setitimer
 #  define __NIJI_D_setitimer 1
 extern int setitimer (__itimer_which_t, const struct itimerval *, struct itimerval *) __NIJI_NOTHROW;
@@ -416,7 +415,6 @@ extern int futimesat (int, const char *, const struct timeval [2]) __NIJI_NOTHRO
 # endif
 #endif
 #if defined __USE_MISC
-struct timeval;
 struct timeval;
 # ifndef __NIJI_D_adjtime
 #  define __NIJI_D_adjtime 1

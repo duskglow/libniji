@@ -306,12 +306,10 @@ extern struct group *getgrnam (const char *);
 #endif
 #if __NIJI_POSIX >= 1
 struct group;
-struct group;
 # ifndef __NIJI_D_getgrgid_r
 #  define __NIJI_D_getgrgid_r 1
 extern int getgrgid_r (__gid_t, struct group *, char *, size_t, struct group **);
 # endif
-struct group;
 struct group;
 # ifndef __NIJI_D_getgrnam_r
 #  define __NIJI_D_getgrnam_r 1
@@ -319,7 +317,6 @@ extern int getgrnam_r (const char *, struct group *, char *, size_t, struct grou
 # endif
 #endif
 #if defined __USE_GNU
-struct group;
 struct group;
 # ifndef __NIJI_D_getgrent_r
 #  define __NIJI_D_getgrent_r 1
@@ -337,7 +334,6 @@ struct group;
 #  define __NIJI_D_fgetgrent 1
 extern struct group *fgetgrent (FILE *);
 # endif
-struct group;
 struct group;
 # ifndef __NIJI_D_fgetgrent_r
 #  define __NIJI_D_fgetgrent_r 1

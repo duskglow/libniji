@@ -489,10 +489,6 @@ typedef long blksize_t;
 extern int chmod (const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 struct stat;
-struct stat;
-struct stat64;
-struct stat;
-struct stat64;
 # ifndef __NIJI_D_fstat
 #  define __NIJI_D_fstat 1
 #  if !__NIJI_FOB64
@@ -510,10 +506,6 @@ extern int mkdir (const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnu
 extern int mkfifo (const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 struct stat;
-struct stat;
-struct stat64;
-struct stat;
-struct stat64;
 # ifndef __NIJI_D_stat
 #  define __NIJI_D_stat 1
 #  if !__NIJI_FOB64
@@ -559,10 +551,6 @@ extern int fchmod (int, __mode_t) __NIJI_NOTHROW;
 #endif
 #if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 450
 struct stat;
-struct stat;
-struct stat64;
-struct stat;
-struct stat64;
 # ifndef __NIJI_D_lstat
 #  define __NIJI_D_lstat 1
 #  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
@@ -582,10 +570,6 @@ extern int lstat (const char *, struct stat *) __NIJI_NOTHROW __asm__ ("lstat64"
 extern int fchmodat (int, const char *, __mode_t, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
 # endif
 struct stat;
-struct stat;
-struct stat64;
-struct stat;
-struct stat64;
 # ifndef __NIJI_D_fstatat
 #  define __NIJI_D_fstatat 1
 #  if __NIJI_POSIX >= 200809 && !__NIJI_FOB64

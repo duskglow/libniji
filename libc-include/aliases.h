@@ -45,7 +45,6 @@ struct aliasent;
 extern struct aliasent *getaliasbyname (const char *) __NIJI_NOTHROW;
 # endif
 struct aliasent;
-struct aliasent;
 # ifndef __NIJI_D_getaliasbyname_r
 #  define __NIJI_D_getaliasbyname_r 1
 extern int getaliasbyname_r (const char *, struct aliasent *, char *, size_t, struct aliasent **) __NIJI_NOTHROW;
@@ -55,7 +54,6 @@ struct aliasent;
 #  define __NIJI_D_getaliasent 1
 extern struct aliasent *getaliasent (void) __NIJI_NOTHROW;
 # endif
-struct aliasent;
 struct aliasent;
 # ifndef __NIJI_D_getaliasent_r
 #  define __NIJI_D_getaliasent_r 1

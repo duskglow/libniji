@@ -59,7 +59,6 @@ struct itimerspec;
 extern int timerfd_gettime (int, struct itimerspec *) __NIJI_NOTHROW;
 # endif
 struct itimerspec;
-struct itimerspec;
 # ifndef __NIJI_D_timerfd_settime
 #  define __NIJI_D_timerfd_settime 1
 extern int timerfd_settime (int, int, const struct itimerspec *, struct itimerspec *) __NIJI_NOTHROW;

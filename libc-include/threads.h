@@ -141,7 +141,6 @@ extern void thrd_exit (int) __attribute__ ((__noreturn__));
 extern int thrd_join (thrd_t, int *);
 # endif
 struct timespec;
-struct timespec;
 # ifndef __NIJI_D_thrd_sleep
 #  define __NIJI_D_thrd_sleep 1
 extern int thrd_sleep (const struct timespec *, struct timespec *);

@@ -1652,7 +1652,6 @@ extern ssize_t write (int, const void *, size_t) __NIJI_FWUR;
 extern int kill (__pid_t, int) __NIJI_NOTHROW;
 # endif
 struct sigaction;
-struct sigaction;
 # ifndef __NIJI_D_sigaction
 #  define __NIJI_D_sigaction 1
 extern int sigaction (int, const struct sigaction *, struct sigaction *) __NIJI_NOTHROW;
@@ -1710,12 +1709,6 @@ extern int sigwaitinfo (const sigset_t *, siginfo_t *) __attribute__ ((__nonnull
 # ifndef __NIJI_D_pthread_kill
 #  define __NIJI_D_pthread_kill 1
 extern int pthread_kill (pthread_t, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D___sigset_t
-#  define __NIJI_D___sigset_t 1
-typedef struct {
-  unsigned long __val[16];
-} __sigset_t;
 # endif
 # ifndef __NIJI_D___sigset_t
 #  define __NIJI_D___sigset_t 1
@@ -1915,7 +1908,6 @@ extern __sighandler_t ssignal (int, __sighandler_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 450)
-struct sigstack;
 struct sigstack;
 # ifndef __NIJI_D_sigstack
 #  define __NIJI_D_sigstack 1

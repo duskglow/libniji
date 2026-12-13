@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """TYPEDEF-SPELLING: a function declaration spells a typedef name where the reference's does, and a base type where
-the reference's does (libniji#35; no spec clause: C treats a typedef and its type alike, but a tool that reads the
-declarations by name does not: bindgen maps only a spelled `size_t` to Rust `usize`).
+the reference's does (no spec clause: C treats a typedef and its type alike, but a tool that reads the declarations
+by name does not: bindgen maps only a spelled `size_t` to Rust `usize`).
 
 spec/abi/prototypes.tsv records each function's declaration as `gcc -aux-info` prints it for the reference's headers
 (spec/tools/abi_extract.py). For each C configuration of spec/abi/ftm-configs.tsv that headers/levels.tsv does not
@@ -10,16 +10,15 @@ tree under check (`-nostdinc`, as every header_check unit), and each declaration
 and has a prototypes.tsv row is compared with that row, position by position (the return type, then each parameter),
 or with spec/abi/prototype-spellings.tsv's row where the reference spells that configuration differently (`__off64_t`
 under _FILE_OFFSET_BITS=64): the typedef names a position spells (identifiers other than keywords and tags) must be
-the reference's. A FAIL per
-(function, position, spellings): `base` where one side spells only keywords and the other a typedef name, `name`
-where both spell typedef names but different ones.
+the reference's. A FAIL per (function, position, spellings): `base` where one side spells only keywords and the
+other a typedef name, `name` where both spell typedef names but different ones.
 
 Known differences: headers/typedef-spelling-listed.tsv (name, position, niji, reference, why: `scope: ...` where the
 header under check does not show the reference's name in a configuration that shows the function, so the declaration
 spells a reserved twin or the base type; `reference: ...` where a black-box probe shows the reference's own headers
 spell it that way in that configuration; `twin: ...` where libniji spells the reserved twin of the same type, as
-prototypes.tsv does, in configurations where the reference spells the standard name). A listed row that no longer differs, or whose why is neither, fails (the
-list only shrinks).
+prototypes.tsv does, in configurations where the reference spells the standard name). A listed row that no longer
+differs, or whose why is none of these, fails (the list only shrinks).
 
     python3 spec/tools/header_checks/typedef_spelling.py [--include DIR] [--system] [--rows]
 
@@ -136,8 +135,7 @@ def find(ctx, system=False):
     found = {}
     for cid, lines in outs:
         for decl in set(lines):
-            m = re.search(r"\(?([A-Za-z_]\w*)\)? \(", decl)
-            name = next((w for w in re.findall(r"\(?([A-Za-z_]\w*)\)? \(", decl) if w not in KEYWORDS), None) if m else None
+            name = next((w for w in re.findall(r"\(?([A-Za-z_]\w*)\)? \(", decl) if w not in KEYWORDS), None)
             if name not in ref or ref[name] is None:
                 continue
             have = positions(decl[len("extern "):] if decl.startswith("extern ") else decl, name)

@@ -316,10 +316,6 @@ typedef unsigned long __uintmax_t;
 typedef unsigned int __useconds_t;
 # endif
 struct statfs;
-struct statfs;
-struct statfs64;
-struct statfs;
-struct statfs64;
 # ifndef __NIJI_D_fstatfs
 #  define __NIJI_D_fstatfs 1
 #  if !__NIJI_FOB64
@@ -329,10 +325,6 @@ extern int fstatfs (int, struct statfs *) __NIJI_NOTHROW __asm__ ("fstatfs64") _
 #  endif
 # endif
 struct statfs;
-struct statfs;
-struct statfs64;
-struct statfs;
-struct statfs64;
 # ifndef __NIJI_D_statfs
 #  define __NIJI_D_statfs 1
 #  if !__NIJI_FOB64

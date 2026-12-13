@@ -641,6 +641,10 @@ extern int posix_fallocate64 (int, off64_t, off64_t);
 # endif
 #endif
 #if __NIJI_POSIX >= 200112
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
+# endif
 # ifndef __NIJI_D_posix_fadvise
 #  define __NIJI_D_posix_fadvise 1
 #  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_LFS64 || (__NIJI_POSIX < 1 && __NIJI_LFS)
@@ -652,6 +656,10 @@ extern int posix_fadvise (int, off_t, off_t, int) __NIJI_NOTHROW;
 #  elif __NIJI_FOB64
 extern int posix_fadvise (int, __off64_t, __off64_t, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
 #  endif
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D_posix_fallocate
 #  define __NIJI_D_posix_fallocate 1

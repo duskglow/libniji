@@ -50,18 +50,15 @@ extern void setrpcent (int) __NIJI_NOTHROW;
 #endif
 #if defined __USE_MISC
 struct rpcent;
-struct rpcent;
 # ifndef __NIJI_D_getrpcbyname_r
 #  define __NIJI_D_getrpcbyname_r 1
 extern int getrpcbyname_r (const char *, struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
 struct rpcent;
-struct rpcent;
 # ifndef __NIJI_D_getrpcbynumber_r
 #  define __NIJI_D_getrpcbynumber_r 1
 extern int getrpcbynumber_r (int, struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
-struct rpcent;
 struct rpcent;
 # ifndef __NIJI_D_getrpcent_r
 #  define __NIJI_D_getrpcent_r 1

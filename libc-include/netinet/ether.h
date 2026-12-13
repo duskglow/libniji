@@ -28,7 +28,6 @@ struct ether_addr;
 extern struct ether_addr *ether_aton (const char *) __NIJI_NOTHROW;
 # endif
 struct ether_addr;
-struct ether_addr;
 # ifndef __NIJI_D_ether_aton_r
 #  define __NIJI_D_ether_aton_r 1
 extern struct ether_addr *ether_aton_r (const char *, struct ether_addr *) __NIJI_NOTHROW;

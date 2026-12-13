@@ -38,26 +38,6 @@ struct stat;
 #  define __NIJI_D___ftw_func_t 1
 typedef int (*__ftw_func_t)(char const *, struct stat const *, int);
 # endif
-struct stat;
-# ifndef __NIJI_D___ftw_func_t
-#  define __NIJI_D___ftw_func_t 1
-typedef int (*__ftw_func_t)(char const *, struct stat const *, int);
-# endif
-struct stat64;
-# ifndef __NIJI_D___ftw64_func_t
-#  define __NIJI_D___ftw64_func_t 1
-typedef int (*__ftw64_func_t)(char const *, struct stat64 const *, int);
-# endif
-struct stat;
-# ifndef __NIJI_D___ftw_func_t
-#  define __NIJI_D___ftw_func_t 1
-typedef int (*__ftw_func_t)(char const *, struct stat const *, int);
-# endif
-struct stat64;
-# ifndef __NIJI_D___ftw64_func_t
-#  define __NIJI_D___ftw64_func_t 1
-typedef int (*__ftw64_func_t)(char const *, struct stat64 const *, int);
-# endif
 # ifndef __NIJI_D_ftw
 #  define __NIJI_D_ftw 1
 #  if !__NIJI_FOB64

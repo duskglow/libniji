@@ -352,8 +352,6 @@ extern uint16_t ntohs (uint16_t) __NIJI_NOTHROW __attribute__ ((__const__));
 #endif
 #if defined __USE_GNU
 struct in_addr;
-struct in_addr;
-struct in_addr;
 # ifndef __NIJI_D_getipv4sourcefilter
 #  define __NIJI_D_getipv4sourcefilter 1
 extern int getipv4sourcefilter (int, struct in_addr, struct in_addr, uint32_t *, uint32_t *, struct in_addr *) __NIJI_NOTHROW;
@@ -447,8 +445,6 @@ extern int inet6_rth_segments (const void *) __NIJI_NOTHROW;
 #  define __NIJI_D_inet6_rth_space 1
 extern socklen_t inet6_rth_space (int, int) __NIJI_NOTHROW;
 # endif
-struct in_addr;
-struct in_addr;
 struct in_addr;
 # ifndef __NIJI_D_setipv4sourcefilter
 #  define __NIJI_D_setipv4sourcefilter 1

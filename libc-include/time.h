@@ -543,12 +543,10 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 #endif
 #if __NIJI_POSIX >= 1 || __NIJI_ISOC >= 2023
 struct tm;
-struct tm;
 # ifndef __NIJI_D_gmtime_r
 #  define __NIJI_D_gmtime_r 1
 extern struct tm *gmtime_r (const time_t *, struct tm *) __NIJI_NOTHROW;
 # endif
-struct tm;
 struct tm;
 # ifndef __NIJI_D_localtime_r
 #  define __NIJI_D_localtime_r 1
@@ -571,7 +569,6 @@ struct timespec;
 #  define __NIJI_D_clock_settime 1
 extern int clock_settime (clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
-struct timespec;
 struct timespec;
 # ifndef __NIJI_D_nanosleep
 #  define __NIJI_D_nanosleep 1
@@ -596,7 +593,6 @@ struct itimerspec;
 extern int timer_gettime (timer_t, struct itimerspec *) __NIJI_NOTHROW;
 # endif
 struct itimerspec;
-struct itimerspec;
 # ifndef __NIJI_D_timer_settime
 #  define __NIJI_D_timer_settime 1
 extern int timer_settime (timer_t, int, const struct itimerspec *, struct itimerspec *) __NIJI_NOTHROW;
@@ -607,7 +603,6 @@ extern int timer_settime (timer_t, int, const struct itimerspec *, struct itimer
 #  define __NIJI_D_clock_getcpuclockid 1
 extern int clock_getcpuclockid (pid_t, clockid_t *) __NIJI_NOTHROW;
 # endif
-struct timespec;
 struct timespec;
 # ifndef __NIJI_D_clock_nanosleep
 #  define __NIJI_D_clock_nanosleep 1

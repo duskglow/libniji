@@ -78,24 +78,20 @@ extern int ulckpwdf (void) __NIJI_NOTHROW;
 #endif
 #if defined __USE_MISC
 struct spwd;
-struct spwd;
 # ifndef __NIJI_D_fgetspent_r
 #  define __NIJI_D_fgetspent_r 1
 extern int fgetspent_r (FILE *, struct spwd *, char *, size_t, struct spwd **);
 # endif
-struct spwd;
 struct spwd;
 # ifndef __NIJI_D_getspent_r
 #  define __NIJI_D_getspent_r 1
 extern int getspent_r (struct spwd *, char *, size_t, struct spwd **);
 # endif
 struct spwd;
-struct spwd;
 # ifndef __NIJI_D_getspnam_r
 #  define __NIJI_D_getspnam_r 1
 extern int getspnam_r (const char *, struct spwd *, char *, size_t, struct spwd **);
 # endif
-struct spwd;
 struct spwd;
 # ifndef __NIJI_D_sgetspent_r
 #  define __NIJI_D_sgetspent_r 1

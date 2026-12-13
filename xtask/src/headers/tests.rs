@@ -436,6 +436,48 @@ fn a_gnu_only_function_is_redirected_to_its_64_bit_twin() {
     assert_eq!(g.extern_lines("niji_test_g", "int niji_test_g (int)", "", "niji_test_g", "#  ", false, None), ["extern int niji_test_g (int);"], "the twin is not exported");
 }
 
+// no spec clause: D-X.272 (a declaration spells the typedef names prototypes.tsv records where the header shows them
+// with the function; else the reserved twin of the same type, whose typedef it writes; else the base type).
+#[test]
+fn a_declaration_spells_the_typedef_names_its_header_shows() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut t = load(&root).unwrap();
+    fn mk<'a>(root: &'a Path, t: &'a Tables) -> Gen<'a> {
+        Gen { root, t, header: "unistd.h".into(), out: Vec::new(), errors: Vec::new(), emitted: BTreeSet::new(), covered: BTreeMap::new(), owned_macros: BTreeSet::new(), hidden_members: BTreeMap::new(), renamed: BTreeSet::new(), marks: Vec::new(), blocks: Vec::new() }
+    }
+    let mut g = mk(&root, &t);
+    assert_eq!(g.declaration("read").as_deref(), Some("ssize_t read (int, void *, size_t)"));
+    assert_eq!(g.declaration("getpid").as_deref(), Some("__pid_t getpid (void)"), "a reserved name is spelled as recorded");
+    // unistd.h without its ssize_t and size_t: ssize_t has the reserved twin __ssize_t, size_t none.
+    t.vis.retain(|r| !(r["header"] == "unistd.h" && r["kind"] == "typedef" && (r["name"] == "ssize_t" || r["name"] == "size_t")));
+    t.vis_index = VisIndex::new(&t.lv, &t.vis);
+    let mut g = mk(&root, &t);
+    assert_eq!(g.declaration("read").as_deref(), Some("__ssize_t read (int, void *, unsigned long)"));
+    assert!(g.out.iter().any(|l| l == "# ifndef __NIJI_D___ssize_t"), "the twin's typedef is written: {:#?}", g.out);
+}
+
+// no spec clause: D-X.272 (a call bound to the large-file twin spells the twin's typedef names when only those differ;
+// building that declaration writes nothing, and a twin of another type leaves no trace in the header).
+#[test]
+fn a_large_file_twin_declaration_writes_only_what_it_uses() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let t = load(&root).unwrap();
+    let mk = |h: &str| Gen { root: &root, t: &t, header: h.into(), out: Vec::new(), errors: Vec::new(), emitted: BTreeSet::new(), covered: BTreeMap::new(), owned_macros: BTreeSet::new(), hidden_members: BTreeMap::new(), renamed: BTreeSet::new(), marks: Vec::new(), blocks: Vec::new() };
+    let g = mk("unistd.h");
+    assert_eq!(g.twin_declaration("lseek", "lseek64").map(|d| d.text).as_deref(), Some("__off64_t lseek (int, __off64_t, int)"));
+    assert!(g.twin_declaration("readdir", "readdir64").is_none(), "struct dirent64 is another type than struct dirent");
+    assert!(g.out.is_empty() && g.errors.is_empty(), "{:#?} {:#?}", g.out, g.errors);
+    let mut g = mk("dirent.h");
+    g.function("readdir");
+    assert!(!g.out.iter().any(|l| l.contains("dirent64")), "a rejected twin's tag is not declared: {:#?}", g.out);
+    // Each branch of getrlimit (bound to getrlimit, or to getrlimit64 under _FILE_OFFSET_BITS=64) uses its own
+    // declaration (struct rlimit64 is another type): its typedef once, no tag of the twin.
+    let mut g = mk("sys/resource.h");
+    g.function("getrlimit");
+    assert_eq!(g.out.iter().filter(|l| *l == "# ifndef __NIJI_D___rlimit_resource_t").count(), 1, "{:#?}", g.out);
+    assert!(!g.out.iter().any(|l| l.contains("rlimit64;")), "{:#?}", g.out);
+}
+
 // no spec clause: plan/headers.md 2.4 (a structure of bytes only, alignment 1 from its members, is not marked packed).
 #[test]
 fn a_structure_of_bytes_is_not_packed() {

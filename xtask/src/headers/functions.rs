@@ -22,14 +22,67 @@ fn redirect_line(name: &str, sym: &str, nt: &str, r: &BTreeMap<String, String>) 
     format!("extern {decl}{nt} __asm__ (\"{sym}\"){at};")
 }
 
+/// What a declaration needs before it: the reserved typedefs it spells, the structure and union tags it names, and
+/// the problems found while spelling it. Each entry once, in first-use order.
+#[derive(Default)]
+pub(super) struct Needs {
+    typedefs: Vec<String>,
+    tags: Vec<String>,
+    errors: Vec<String>,
+}
+
+impl Needs {
+    fn add(&mut self, other: &Needs) {
+        for (to, from) in [(&mut self.typedefs, &other.typedefs), (&mut self.tags, &other.tags), (&mut self.errors, &other.errors)] {
+            for x in from {
+                if !to.contains(x) {
+                    to.push(x.clone());
+                }
+            }
+        }
+    }
+
+    /// The text of `d`, recording its needs: the declaration is used.
+    fn take<'a>(&mut self, d: &'a Spelled) -> &'a str {
+        self.add(&d.needs);
+        &d.text
+    }
+}
+
+/// A declaration's text and its needs. Spelling one writes nothing to the header; `Gen::emit_needs` writes the needs
+/// of the declarations a header uses.
+pub(super) struct Spelled {
+    pub(super) text: String,
+    needs: Needs,
+}
+
 impl Gen<'_> {
+    /// The declaration of `name`, its needs written to the header.
     pub(super) fn declaration(&mut self, name: &str) -> Option<String> {
-        self.declaration_shown(name, name)
+        let d = self.spell_reported(name)?;
+        let mut needs = Needs::default();
+        let text = needs.take(&d).to_string();
+        self.emit_needs(needs);
+        Some(text)
+    }
+
+    /// `spell(name, name)`; a function without a prototype is an error of this header.
+    fn spell_reported(&mut self, name: &str) -> Option<Spelled> {
+        self.spell(name, name).map_err(|e| self.errors.push(e)).ok()
+    }
+
+    /// Writes the typedefs and tags `needs` names, and records its problems.
+    fn emit_needs(&mut self, needs: Needs) {
+        for t in &needs.typedefs {
+            self.typedef(t);
+        }
+        self.out.extend(needs.tags);
+        self.errors.extend(needs.errors);
     }
 
     /// The declaration of `name` as prototypes.tsv records it, its typedef names spelled as the header shows them where
     /// it shows the function `shown`.
-    fn declaration_shown(&mut self, name: &str, shown: &str) -> Option<String> {
+    fn spell(&self, name: &str, shown: &str) -> Result<Spelled, String> {
         // A function whose prototype the reference's own header leaves unrecorded (its parameter is a tag only
         // the header names) has its resolved type in typedefs.tsv (`int (int, sgttyb*)`): spelled as a prototype.
         let from_type = self.t.typedefs.get(&("function".to_string(), name.to_string())).filter(|_| !self.t.protos.contains_key(name)).and_then(|r| {
@@ -40,13 +93,12 @@ impl Gen<'_> {
             Some(format!("{} {name} ({})", self.c_words(ret), args.join(", ")))
         });
         let Some(d) = from_type.as_ref().or_else(|| self.t.protos.get(name)) else {
-            self.errors.push(format!("{}: function {name} not in prototypes.tsv", self.header));
-            return None;
+            return Err(format!("{}: function {name} not in prototypes.tsv", self.header));
         };
         let d = d.strip_prefix("extern ").unwrap_or(d);
         let mut out = String::new();
         let mut word = String::new();
-        let mut tags = Vec::new();
+        let mut own = Needs::default();
         let mut prev = String::new();
         for c in d.chars().chain(std::iter::once(' ')) {
             if c.is_alphanumeric() || c == '_' {
@@ -55,7 +107,7 @@ impl Gen<'_> {
             }
             if !word.is_empty() {
                 if prev == "struct" || prev == "union" {
-                    tags.push(format!("{prev} {word};"));
+                    own.tags.push(format!("{prev} {word};"));
                 }
                 // `complex` is <complex.h>'s macro for the keyword (C 7.3.1): a declaration spells the keyword.
                 let w = if word == name {
@@ -65,25 +117,27 @@ impl Gen<'_> {
                 } else {
                     self.spelled(shown, &word)
                 };
-                if !scalar(&w) && omitted(&self.t.reserved, &w) && self.t.typedefs.contains_key(&("typedef".to_string(), w.clone())) {
-                    self.typedef(&w);
+                // A reserved twin stands in for a name the header does not show: the header may not show the twin either.
+                let twin = w != word && w == format!("__{word}");
+                if (twin || !scalar(&w) && omitted(&self.t.reserved, &w)) && self.t.typedefs.contains_key(&("typedef".to_string(), w.clone())) {
+                    own.typedefs.push(w.clone());
                 }
                 out.push_str(&w);
                 prev = std::mem::take(&mut word);
             }
             out.push(c);
         }
-        for t in tags {
-            self.out.push(t);
-        }
         // The decayed form of the compiler's `va_list` (an array of one `__va_list_tag`).
         let out = out.trim_end().replace("__va_list_tag *", "__builtin_va_list").replace("__va_list_tag*", "__builtin_va_list");
-        Some(self.array_params(name, out))
+        let text = self.array_params(name, out, &mut own.errors);
+        let mut needs = Needs::default();
+        needs.add(&own);
+        Ok(Spelled { text, needs })
     }
 
     /// The spelling of the type name `word` in the declaration of the function `name`: the typedef name
     /// prototypes.tsv records (the reference's `-aux-info` spelling: `size_t`, `__pid_t`), not its base type, so a tool
-    /// that reads declarations by name (bindgen maps `size_t` to `usize`) sees the same types (libniji#35). A standard
+    /// that reads declarations by name (bindgen maps `size_t` to `usize`) sees the same types. A standard
     /// name this header does not show in every configuration that shows the function is spelled with its reserved
     /// twin (`__ssize_t` for `ssize_t`), else with its base type; the caller emits a reserved name's typedef.
     fn spelled(&self, name: &str, word: &str) -> String {
@@ -116,11 +170,11 @@ impl Gen<'_> {
 
     /// headers/arrayparams.tsv: the listed parameters of `name`, pointers to an array typedef's element type in `decl`,
     /// spelled in the array form (`unsigned long long [27]`), which GCC's -Warray-parameter tells apart.
-    fn array_params(&mut self, name: &str, decl: String) -> String {
+    fn array_params(&self, name: &str, decl: String, errors: &mut Vec<String>) -> String {
         let Some(rows) = self.t.arrayparams.get(name).cloned() else { return decl };
         let open = format!("{name} (");
         let (Some(at), Some(head)) = (decl.find(&open).map(|i| i + open.len()), decl.strip_suffix(')')) else {
-            self.errors.push(format!("{}: {name}: arrayparams.tsv row, but `{decl}` is no prototype", self.header));
+            errors.push(format!("{}: {name}: arrayparams.tsv row, but `{decl}` is no prototype", self.header));
             return decl;
         };
         // The parameters, split at the commas outside parentheses and brackets.
@@ -142,7 +196,7 @@ impl Gen<'_> {
         }
         for (k, td) in rows {
             let Some(p) = params.get_mut(k - 1) else {
-                self.errors.push(format!("{}: {name}: arrayparams.tsv parameter {k} of {} parameters", self.header, params.len()));
+                errors.push(format!("{}: {name}: arrayparams.tsv parameter {k} of {} parameters", self.header, params.len()));
                 continue;
             };
             let t = p.trim();
@@ -151,7 +205,7 @@ impl Gen<'_> {
             let plain = td.strip_prefix('[').and_then(|n| n.strip_suffix(']')).filter(|n| n.parse::<u64>().is_ok());
             let (elem, bound) = if let Some(n) = plain {
                 let Some(e) = base.strip_suffix('*').map(str::trim_end).filter(|e| !e.is_empty()) else {
-                    self.errors.push(format!("{}: {name}: parameter {k} `{t}` is no pointer for the bound `{td}`", self.header));
+                    errors.push(format!("{}: {name}: parameter {k} `{t}` is no pointer for the bound `{td}`", self.header));
                     continue;
                 };
                 (e.to_string(), n.to_string())
@@ -160,7 +214,7 @@ impl Gen<'_> {
                 // `E [N]`: the element type and the bound.
                 let arr = ty.as_deref().and_then(|t| t.rsplit_once(" [")).and_then(|(e, n)| Some((e, n.strip_suffix(']')?))).filter(|(_, n)| n.parse::<u64>().is_ok());
                 let Some((elem, bound)) = arr else {
-                    self.errors.push(format!("{}: {name}: arrayparams.tsv typedef `{td}` is not an array typedef in typedefs.tsv", self.header));
+                    errors.push(format!("{}: {name}: arrayparams.tsv typedef `{td}` is not an array typedef in typedefs.tsv", self.header));
                     continue;
                 };
                 (self.c_words(elem), bound.to_string())
@@ -168,7 +222,7 @@ impl Gen<'_> {
             // The parameter's own spelling of the element (`elf_greg_t`) stays when it names the same type.
             let own = base.strip_suffix('*').map(str::trim_end).unwrap_or("");
             if own != elem && self.resolve(own) != elem {
-                self.errors.push(format!("{}: {name}: parameter {k} `{t}` is not a pointer to `{td}`'s element type `{elem}`", self.header));
+                errors.push(format!("{}: {name}: parameter {k} `{t}` is not a pointer to `{td}`'s element type `{elem}`", self.header));
                 continue;
             }
             *p = format!("{}{cst}{own} [{bound}]", if k == 1 { "" } else { " " });
@@ -176,24 +230,31 @@ impl Gen<'_> {
         format!("{}{})", &head[..at], params.join(","))
     }
 
-    /// The declaration of `name` binding to `sym`. A function that binds to its own name is redirected to its 64-bit twin under
-    /// `_FILE_OFFSET_BITS=64` where the call probes saw that (`lfs`); the addresses probed in no GNU configuration cannot show it.
-    /// `excl`: the branch's own condition already excludes `_FILE_OFFSET_BITS=64` (a plain conjunction with `!__NIJI_FOB64`).
     /// The declaration of `name` bound to its large-file twin `sym` (`lseek64`): the twin's prototype under `name`, so
-    /// it spells the twin's typedef names (`__off64_t`); None for any other symbol.
-    fn twin_declaration(&mut self, name: &str, sym: &str) -> Option<String> {
+    /// it spells the twin's typedef names (`__off64_t`); None for any other symbol. Writes nothing.
+    pub(super) fn twin_declaration(&self, name: &str, sym: &str) -> Option<Spelled> {
         if sym != format!("{name}64") || !self.t.protos.contains_key(sym) {
             return None;
         }
-        let own = self.declaration_shown(name, name)?;
-        let twin = self.declaration_shown(sym, name)?.replacen(&format!("{sym} ("), &format!("{name} ("), 1);
+        let own = self.spell(name, name).ok()?;
+        let mut twin = self.spell(sym, name).ok()?;
+        twin.text = twin.text.replacen(&format!("{sym} ("), &format!("{name} ("), 1);
         // Only a respelling: each word that differs is a scalar typedef of the same type (`__off_t`, `__off64_t`);
         // a twin of another type (`glob64_t`) keeps the function's own declaration.
-        let (a, b): (Vec<&str>, Vec<&str>) = (identifiers(&own).collect(), identifiers(&twin).collect());
+        let (a, b): (Vec<&str>, Vec<&str>) = (identifiers(&own.text).collect(), identifiers(&twin.text).collect());
         let same = |x: &str, y: &str| x == y || (self.cxx(x).is_some_and(|c| scalar(&c)) && self.resolve(x) == self.resolve(y));
         (a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| same(x, y))).then_some(twin)
     }
 
+    /// The large-file twin a declaration of `name` binding to `sym` is redirected to under `__NIJI_FOB64`, if any
+    /// (the `excl` of `extern_lines`).
+    fn fob_twin(&self, name: &str, sym: &str, excl: bool) -> Option<&String> {
+        self.t.lfs.get(name).filter(|y| sym == name && !excl && self.t.exported.contains(*y))
+    }
+
+    /// The declaration of `name` binding to `sym`. A function that binds to its own name is redirected to its 64-bit twin under
+    /// `_FILE_OFFSET_BITS=64` where the call probes saw that (`lfs`); the addresses probed in no GNU configuration cannot show it.
+    /// `excl`: the branch's own condition already excludes `_FILE_OFFSET_BITS=64` (a plain conjunction with `!__NIJI_FOB64`).
     /// `twin`: the declaration bound to the large-file twin under __NIJI_FOB64 (`decl` when None).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn extern_lines(&self, name: &str, decl: &str, nt: &str, sym: &str, ind: &str, excl: bool, twin: Option<&str>) -> Vec<String> {
@@ -203,8 +264,8 @@ impl Gen<'_> {
         // (D-X.170); `__NIJI_SIMD` comes from features.h (as `__NIJI_NOTHROW` does), empty unless the configuration
         // vectorizes.
         let simd = if sym == name && self.t.simd.contains(name) { " __NIJI_SIMD" } else { "" };
-        match self.t.lfs.get(name) {
-            Some(y) if sym == name && !excl && self.t.exported.contains(y) => vec![
+        match self.fob_twin(name, sym, excl) {
+            Some(y) => vec![
                 format!("{ind}if __NIJI_FOB64"),
                 format!("extern {}{nt} __asm__ (\"{y}\"){at};", twin.unwrap_or(decl)),
                 format!("{ind}else"),
@@ -256,9 +317,11 @@ impl Gen<'_> {
     }
 
     pub(super) fn function(&mut self, name: &str) {
-        let Some(decl) = self.declaration(name) else { return };
+        let Some(own) = self.spell_reported(name) else { return };
         // A rename target (`#define x __x` in the template): `(__x) (...)`, which no function-like macro expands.
-        let decl = if self.renamed.contains(name) { decl.replacen(&format!("{name} ("), &format!("({name}) ("), 1) } else { decl };
+        let decl = if self.renamed.contains(name) { own.text.replacen(&format!("{name} ("), &format!("({name}) ("), 1) } else { own.text.clone() };
+        // The needs of the declarations the branches below use, written before the function's block.
+        let mut used = Needs::default();
         let nt = if self.t.nothrow.contains(name) { " __NIJI_NOTHROW" } else { "" };
         // A configuration in which the probe's own `&f` did not compile (`!error`) says nothing about the symbol, and a
         // C++-mangled name that no library exports is a declaration without C linkage: libniji declares every function
@@ -273,8 +336,9 @@ impl Gen<'_> {
             if !builtin && !self.t.exported.contains(&sym) && !self.t.linked_elsewhere.contains(sym.as_str()) && !(sym == name && self.t.providers.contains_key(name)) {
                 self.errors.push(format!("{}: {name} references {sym}, not exported at a default version", self.header));
             }
-            let twin = self.t.lfs.get(name).cloned().and_then(|y| self.twin_declaration(name, &y));
-            body.extend(self.extern_lines(name, &decl, nt, &sym, "#  ", false, twin.as_deref()));
+            used.add(&own.needs);
+            let twin = self.fob_twin(name, &sym, false).and_then(|y| self.twin_declaration(name, y));
+            body.extend(self.extern_lines(name, &decl, nt, &sym, "#  ", false, twin.as_ref().map(|t| used.take(t))));
             if let Some(&k) = self.t.nonzero_noreturn.get(name) {
                 body.extend(self.nonzero_wrapper(name, &decl, nt, &sym, k));
             }
@@ -304,9 +368,17 @@ impl Gen<'_> {
                 match redirects.get(sym.as_str()) {
                     Some(r) => body.push(redirect_line(name, sym, nt, r)),
                     None => {
-                        let d = self.twin_declaration(name, sym).unwrap_or_else(|| decl.clone());
-                        let twin = if sym == name { self.t.lfs.get(name).cloned().and_then(|y| self.twin_declaration(name, &y)) } else { None };
-                        body.extend(self.extern_lines(name, &d, nt, sym, "#   ", c.contains("!__NIJI_FOB64") && !c.contains("||"), twin.as_deref()));
+                        let bound = self.twin_declaration(name, sym);
+                        let d = match &bound {
+                            Some(t) => used.take(t),
+                            None => {
+                                used.add(&own.needs);
+                                &decl
+                            }
+                        };
+                        let excl = c.contains("!__NIJI_FOB64") && !c.contains("||");
+                        let twin = self.fob_twin(name, sym, excl).and_then(|y| self.twin_declaration(name, y));
+                        body.extend(self.extern_lines(name, d, nt, sym, "#   ", excl, twin.as_ref().map(|t| used.take(t))));
                     }
                 }
             }
@@ -314,6 +386,7 @@ impl Gen<'_> {
         }
         // `_Bool` (C 6.2.5; stdbit.h's stdc_has_single_bit_*) is no C++ keyword: there the same type is `bool`.
         let body = body.into_iter().flat_map(|l| if l.starts_with("extern ") && l.contains("_Bool") { vec!["#  ifdef __cplusplus".into(), l.replace("_Bool", "bool"), "#  else".into(), l, "#  endif".into()] } else { vec![l] }).collect();
+        self.emit_needs(used);
         self.guard(name, body);
     }
 }

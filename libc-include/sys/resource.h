@@ -447,26 +447,6 @@ typedef unsigned long rlim64_t;
 typedef int __rlimit_resource_t;
 # endif
 struct rlimit;
-# ifndef __NIJI_D___rlimit_resource_t
-#  define __NIJI_D___rlimit_resource_t 1
-typedef int __rlimit_resource_t;
-# endif
-struct rlimit;
-# ifndef __NIJI_D___rlimit_resource_t
-#  define __NIJI_D___rlimit_resource_t 1
-typedef int __rlimit_resource_t;
-# endif
-struct rlimit64;
-# ifndef __NIJI_D___rlimit_resource_t
-#  define __NIJI_D___rlimit_resource_t 1
-typedef int __rlimit_resource_t;
-# endif
-struct rlimit;
-# ifndef __NIJI_D___rlimit_resource_t
-#  define __NIJI_D___rlimit_resource_t 1
-typedef int __rlimit_resource_t;
-# endif
-struct rlimit64;
 # ifndef __NIJI_D_getrlimit
 #  define __NIJI_D_getrlimit 1
 #  if !__NIJI_FOB64
@@ -489,26 +469,6 @@ extern int getrusage (__rusage_who_t, struct rusage *) __NIJI_NOTHROW;
 typedef int __rlimit_resource_t;
 # endif
 struct rlimit;
-# ifndef __NIJI_D___rlimit_resource_t
-#  define __NIJI_D___rlimit_resource_t 1
-typedef int __rlimit_resource_t;
-# endif
-struct rlimit;
-# ifndef __NIJI_D___rlimit_resource_t
-#  define __NIJI_D___rlimit_resource_t 1
-typedef int __rlimit_resource_t;
-# endif
-struct rlimit64;
-# ifndef __NIJI_D___rlimit_resource_t
-#  define __NIJI_D___rlimit_resource_t 1
-typedef int __rlimit_resource_t;
-# endif
-struct rlimit;
-# ifndef __NIJI_D___rlimit_resource_t
-#  define __NIJI_D___rlimit_resource_t 1
-typedef int __rlimit_resource_t;
-# endif
-struct rlimit64;
 # ifndef __NIJI_D_setrlimit
 #  define __NIJI_D_setrlimit 1
 #  if !__NIJI_FOB64
@@ -540,11 +500,6 @@ extern int setrlimit64 (__rlimit_resource_t, const struct rlimit64 *) __NIJI_NOT
 #endif
 #if defined __USE_GNU
 struct rlimit;
-struct rlimit;
-struct rlimit;
-struct rlimit;
-struct rlimit64;
-struct rlimit64;
 # ifndef __NIJI_D_prlimit
 #  define __NIJI_D_prlimit 1
 #  if __NIJI_FOB64
@@ -553,7 +508,6 @@ extern int prlimit (__pid_t, enum __rlimit_resource, const struct rlimit *, stru
 extern int prlimit (__pid_t, enum __rlimit_resource, const struct rlimit *, struct rlimit *) __NIJI_NOTHROW;
 #  endif
 # endif
-struct rlimit64;
 struct rlimit64;
 # ifndef __NIJI_D_prlimit64
 #  define __NIJI_D_prlimit64 1

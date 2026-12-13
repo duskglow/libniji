@@ -70,12 +70,10 @@ struct iovec;
 extern ssize_t preadv64v2 (int, const struct iovec *, int, __off64_t, int) __NIJI_FWUR;
 # endif
 struct iovec;
-struct iovec;
 # ifndef __NIJI_D_process_vm_readv
 #  define __NIJI_D_process_vm_readv 1
 extern ssize_t process_vm_readv (pid_t, const struct iovec *, long unsigned int, const struct iovec *, long unsigned int, long unsigned int) __NIJI_NOTHROW;
 # endif
-struct iovec;
 struct iovec;
 # ifndef __NIJI_D_process_vm_writev
 #  define __NIJI_D_process_vm_writev 1
@@ -98,10 +96,6 @@ extern ssize_t pwritev64v2 (int, const struct iovec *, int, __off64_t, int) __NI
 #endif
 #if defined __USE_MISC
 struct iovec;
-struct iovec;
-struct iovec;
-struct iovec;
-struct iovec;
 # ifndef __NIJI_D_preadv
 #  define __NIJI_D_preadv 1
 #  if defined __USE_MISC && !__NIJI_FOB64
@@ -110,10 +104,6 @@ extern ssize_t preadv (int, const struct iovec *, int, __off_t) __NIJI_FWUR;
 extern ssize_t preadv (int, const struct iovec *, int, __off64_t) __asm__ ("preadv64") __NIJI_FWUR;
 #  endif
 # endif
-struct iovec;
-struct iovec;
-struct iovec;
-struct iovec;
 struct iovec;
 # ifndef __NIJI_D_pwritev
 #  define __NIJI_D_pwritev 1
