@@ -23,19 +23,31 @@ const SOCK: &str = "NIJI_TEST_TR_SOCK";
 const DIR: &str = "NIJI_TEST_TR_DIR";
 const KEY: &str = "NIJI_TEST_TR_KEY";
 
-fn run<S: Sys>(sys: &S, report_key: u64, file: &[u8], how: Setting, sock: &str, dir: &str) -> Outcome {
+fn run<S: Sys>(sys: &S, report_key: u128, file: &[u8], how: Setting, sock: &str, dir: &str) -> Outcome {
     let mut s = sock.as_bytes().to_vec();
     s.push(0);
     let r = Report { kind: b"cache", key: report_key, file, reason: b"untrusted owner", program: b"/bin/prog" };
     report_to(sys, KStr::from_nul_terminated(&s).unwrap(), dir.as_bytes(), &r, how)
 }
 
-/// The markers' directory under `dir`: 0700 whatever the umask, so its mode lets markers count.
-fn marker_dir(dir: &std::path::Path) -> std::path::PathBuf {
+/// The shared directory the user's marker directory is made in, under `dir`: 01777, as
+/// `/dev/shm` is mounted.
+fn marker_parent(dir: &std::path::Path) -> std::path::PathBuf {
     let m = dir.join("shm");
     std::fs::create_dir(&m).unwrap();
-    std::fs::set_permissions(&m, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::set_permissions(&m, std::fs::Permissions::from_mode(0o1777)).unwrap();
     m
+}
+
+/// This user's marker directory in `parent`.
+fn private(parent: &std::path::Path) -> std::path::PathBuf {
+    parent.join(format!("niji-trust-{}", euid()))
+}
+
+/// The number of markers in this user's directory in `parent` (none when it is absent).
+// FS-ORDER: a count, the same in any order.
+fn markers_in(parent: &std::path::Path) -> usize {
+    std::fs::read_dir(private(parent)).map_or(0, Iterator::count)
 }
 
 fn plain() -> Setting {
@@ -55,7 +67,7 @@ fn set_group_id_from_status() -> bool {
 /// The child's work: one report; its outcome name goes to stdout.
 fn child() -> bool {
     let Ok(case) = std::env::var(CASE) else { return false };
-    let key: u64 = std::env::var(KEY).unwrap().parse().unwrap();
+    let key: u128 = std::env::var(KEY).unwrap().parse().unwrap();
     let how = match case.as_str() {
         "secure" => Setting { secure: true, debug: true },
         "sgid" => Setting { secure: set_group_id_from_status(), debug: true },
@@ -66,12 +78,12 @@ fn child() -> bool {
     true
 }
 
-fn spawn(case: &str, key: u64, sock: &str, dir: &str, wrap: &[&str]) -> std::process::Output {
+fn spawn(case: &str, key: u128, sock: &str, dir: &str, wrap: &[&str]) -> std::process::Output {
     command(case, key, sock, dir, wrap).output().unwrap()
 }
 
 /// The child for one report, not yet started (stdout piped).
-fn command(case: &str, key: u64, sock: &str, dir: &str, wrap: &[&str]) -> Command {
+fn command(case: &str, key: u128, sock: &str, dir: &str, wrap: &[&str]) -> Command {
     let me = std::env::current_exe().unwrap();
     let mut c = match wrap.split_first() {
         Some((w, rest)) => {
@@ -107,14 +119,16 @@ fn children() {
 }
 
 #[test]
-/// no spec clause (D-X.254; RFC 3164 for the record's shape): one record per kind and identity, marker rules, secure.
+/// no spec clause (D-X.254; RFC 3164 for the record's shape; D-X.271 for the marker directory):
+/// one record per kind and identity, marker rules, secure.
 fn reports_once_per_version() {
     let dir = scratch::Scratch::sock_dir("trust-report");
     let sock = (*dir).join("log");
     let log = UnixDatagram::bind(&sock).unwrap();
-    let markers = marker_dir(&dir);
-    let (s, m) = (sock.to_str().unwrap(), markers.to_str().unwrap());
-    let key = 0x1000 + u64::from(std::process::id());
+    let parent = marker_parent(&dir);
+    let markers = private(&parent);
+    let (s, m) = (sock.to_str().unwrap(), parent.to_str().unwrap());
+    let key = 0x1000 + u128::from(std::process::id());
 
     // 20 processes, one bad file: exactly one record, in the RFC 3164 shape.
     let outs: Vec<_> = (0..20).map(|_| outcome(&spawn("plain", key, s, m, &[]))).collect();
@@ -124,60 +138,49 @@ fn reports_once_per_version() {
     assert_eq!(got.len(), 1, "{got:?}");
     assert!(got[0].starts_with("<82>niji-trust["), "{got:?}");
     assert!(got[0].ends_with("]: ignored /var/cache/ld.so.cache (untrusted owner) for /bin/prog"), "{got:?}");
-    let mark = std::fs::read_dir(&markers).unwrap().next().unwrap().unwrap();
-    assert_eq!(mark.metadata().unwrap().permissions().mode() & 0o7777, 0o600);
-    assert_eq!(mark.metadata().unwrap().len(), 0);
+    // The user's own directory, made 0700, holds the one empty marker, named by the whole key.
+    let meta = std::fs::symlink_metadata(&markers).unwrap();
+    assert!(meta.is_dir());
+    assert_eq!(meta.permissions().mode() & 0o7777, 0o700);
+    let names: Vec<_> = std::fs::read_dir(&markers).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(names, [format!("cache-{key:032x}")]);
+    assert_eq!(std::fs::metadata(markers.join(&names[0])).unwrap().len(), 0);
 
     // A new identity: one more record.
     assert_eq!(outcome(&spawn("plain", key + 1, s, m, &[])), "Sent");
     assert_eq!(drain(&log).len(), 1);
 
-    // A squatted marker (a file of another mode where this one would be) does not silence.
-    let marker = |k: u64| format!("{m}/niji-trust-{}-cache-{k:016x}", euid());
-    let squat = marker(key + 2);
-    std::fs::write(&squat, b"").unwrap();
-    std::fs::set_permissions(&squat, std::fs::Permissions::from_mode(0o644)).unwrap();
-    assert_eq!(outcome(&spawn("plain", key + 2, s, m, &[])), "Sent");
-    assert_eq!(drain(&log).len(), 1);
-
-    // A symbolic link, or a second hard link, at the marker name to a file of this user's that
-    // would pass as a marker (regular, 0600, one link of its own) does not silence. The private
-    // directory keeps protected_symlinks and protected_hardlinks out of the way.
-    let own = (*dir).join("own");
-    for (i, hard) in [(4u64, false), (5, true)] {
+    // No file in the shared parent silences, even a lone link to a file of this user's: another
+    // user links one at a marker's name, this user unlinks the original (as shm_unlink and
+    // sem_unlink do). Both names, the old one in the parent and a marker's own.
+    let own = parent.join("own");
+    for (i, name) in [(4u128, format!("niji-trust-{}-cache-{:016x}", euid(), key + 4)), (5, format!("cache-{:032x}", key + 5))] {
         std::fs::write(&own, b"").unwrap();
         std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o600)).unwrap();
-        let at = marker(key + i);
-        if hard {
-            std::fs::hard_link(&own, &at).unwrap();
-        } else {
-            std::os::unix::fs::symlink(&own, &at).unwrap();
-        }
-        assert_eq!(outcome(&spawn("plain", key + i, s, m, &[])), "Sent", "hard link: {hard}");
-        assert_eq!(drain(&log).len(), 1);
-        std::fs::remove_file(&at).unwrap();
+        std::fs::hard_link(&own, parent.join(&name)).unwrap();
         std::fs::remove_file(&own).unwrap();
+        assert_eq!(outcome(&spawn("plain", key + i, s, m, &[])), "Sent", "{name}");
+        assert_eq!(drain(&log).len(), 1);
     }
 
-    // A hard link of a real marker to another version's name (what another user can do where
-    // protected_hardlinks is off): both names have two links, so neither silences. No marker is
-    // ever unlinked, so the count never falls back to one.
-    let linked = marker(key + 6);
-    std::fs::hard_link(marker(key), &linked).unwrap();
-    assert_eq!(outcome(&spawn("plain", key + 6, s, m, &[])), "Sent", "the linked name");
-    assert_eq!(outcome(&spawn("plain", key, s, m, &[])), "Sent", "the marker that was linked");
-    assert_eq!(drain(&log).len(), 2);
-    std::fs::remove_file(&linked).unwrap();
-    assert_eq!(outcome(&spawn("plain", key, s, m, &[])), "SeenByMarker");
-
-    // A marker directory other users may write to without the sticky bit (they could rename a
-    // marker in it): no marker counts. Sticky, it does.
-    std::fs::set_permissions(&markers, std::fs::Permissions::from_mode(0o777)).unwrap();
-    assert_eq!(outcome(&spawn("plain", key, s, m, &[])), "Sent", "writable by all, not sticky");
-    assert_eq!(drain(&log).len(), 1);
-    std::fs::set_permissions(&markers, std::fs::Permissions::from_mode(0o1777)).unwrap();
-    assert_eq!(outcome(&spawn("plain", key, s, m, &[])), "SeenByMarker", "sticky");
+    // The marker directory open to the group or to others, sticky or not: no marker counts.
+    for mode in [0o770, 0o705, 0o1777] {
+        std::fs::set_permissions(&markers, std::fs::Permissions::from_mode(mode)).unwrap();
+        assert_eq!(outcome(&spawn("plain", key, s, m, &[])), "Sent", "mode {mode:o}");
+        assert_eq!(drain(&log).len(), 1);
+    }
     std::fs::set_permissions(&markers, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(outcome(&spawn("plain", key, s, m, &[])), "SeenByMarker", "0700 again");
+
+    // A symbolic link at the directory's name is never followed, even to a directory of this
+    // user's that holds the marker: no marker counts.
+    let moved = parent.join("moved");
+    std::fs::rename(&markers, &moved).unwrap();
+    std::os::unix::fs::symlink(&moved, &markers).unwrap();
+    assert_eq!(outcome(&spawn("plain", key, s, m, &[])), "Sent", "a symbolic link at the directory's name");
+    assert_eq!(drain(&log).len(), 1);
+    std::fs::remove_file(&markers).unwrap();
+    std::fs::rename(&moved, &markers).unwrap();
 
     // Concurrent first loads of one version: one record or more, never none.
     let kids: Vec<_> = (0..8).map(|_| command("plain", key + 7, s, m, &[]).spawn().unwrap()).collect();
@@ -187,11 +190,11 @@ fn reports_once_per_version() {
     assert_eq!(drain(&log).len(), sent);
 
     // A secure process: reported, no marker, nothing on stderr.
-    let before = std::fs::read_dir(&markers).unwrap().count();
+    let before = markers_in(&parent);
     let o = spawn("secure", key + 3, s, m, &[]);
     assert_eq!(outcome(&o), "Sent");
     assert!(o.stderr.is_empty(), "stderr: {}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(std::fs::read_dir(&markers).unwrap().count(), before, "a secure process makes no marker");
+    assert_eq!(markers_in(&parent), before, "a secure process makes no marker");
     assert_eq!(drain(&log).len(), 1);
 }
 
@@ -204,24 +207,17 @@ fn reports_once_per_version() {
 fn a_full_or_absent_logger_drops_the_record_without_blocking() {
     use std::io::ErrorKind;
     let dir = scratch::Scratch::sock_dir("trust-report-full");
-    let markers = marker_dir(&dir);
-    let m = markers.to_str().unwrap();
-    let key = 0x2000 + u64::from(std::process::id());
+    let parent = marker_parent(&dir);
+    let m = parent.to_str().unwrap();
+    let key = 0x2000 + u128::from(std::process::id());
 
-    let markers_left = || std::fs::read_dir(&markers).unwrap().count();
+    let markers_left = || markers_in(&parent);
 
     // Absent: no socket at the path. A dropped record leaves no marker, so the next report of the
     // same version, with a logger there, is sent.
     let absent = (*dir).join("none");
     assert_eq!(outcome(&spawn("plain", key, absent.to_str().unwrap(), m, &[])), "Dropped");
     assert_eq!(markers_left(), 0, "a dropped record keeps no marker");
-    // A file found at the marker name (here of mode 0644) is not this process's: it stays.
-    let found = format!("{m}/niji-trust-{}-cache-{:016x}", euid(), key + 2);
-    std::fs::write(&found, b"").unwrap();
-    std::fs::set_permissions(&found, std::fs::Permissions::from_mode(0o644)).unwrap();
-    assert_eq!(outcome(&spawn("plain", key + 2, absent.to_str().unwrap(), m, &[])), "Dropped");
-    assert!(std::path::Path::new(&found).exists(), "a file this process did not make is never unlinked");
-    std::fs::remove_file(&found).unwrap();
     let sock = (*dir).join("log");
     let log = UnixDatagram::bind(&sock).unwrap();
     assert_eq!(outcome(&spawn("plain", key, sock.to_str().unwrap(), m, &[])), "Sent");
@@ -303,12 +299,12 @@ fn a_filter_that_kills_on_socket_gets_no_report() {
     }
     let sock = (*dir).join("log");
     let log = UnixDatagram::bind(&sock).unwrap();
-    let markers = marker_dir(&dir);
-    let o = spawn("plain", 0x77 + u64::from(std::process::id()), sock.to_str().unwrap(), markers.to_str().unwrap(), &[exe.to_str().unwrap()]);
+    let markers = marker_parent(&dir);
+    let o = spawn("plain", 0x77 + u128::from(std::process::id()), sock.to_str().unwrap(), markers.to_str().unwrap(), &[exe.to_str().unwrap()]);
     assert!(o.status.success(), "the child must not be killed: {:?}", o.status);
     assert_eq!(outcome(&o), "Filtered");
     assert!(drain(&log).is_empty());
-    assert_eq!(std::fs::read_dir(&markers).unwrap().count(), 0, "no marker when nothing was sent");
+    assert!(!private(&markers).exists(), "no marker directory when nothing was sent");
 }
 
 /// no spec clause (D-X.254). A set-group-ID copy of this test binary (tests/secure_env.rs style):
@@ -330,17 +326,17 @@ fn a_set_group_id_program_leaves_no_marker_and_prints_nothing() {
     std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o2755)).unwrap();
     let sock = (*dir).join("log");
     let log = UnixDatagram::bind(&sock).unwrap();
-    let markers = marker_dir(&dir);
+    let markers = marker_parent(&dir);
     let o = Command::new(&exe)
         .args(["--exact", "children", "--nocapture"])
         .env(CASE, "sgid")
         .env(SOCK, &sock)
         .env(DIR, &markers)
-        .env(KEY, (0x99 + u64::from(std::process::id())).to_string())
+        .env(KEY, (0x99 + u128::from(std::process::id())).to_string())
         .output()
         .unwrap();
     assert_eq!(outcome(&o), "Sent", "{}", String::from_utf8_lossy(&o.stdout));
     assert_eq!(drain(&log).len(), 1);
     assert!(o.stderr.is_empty(), "stderr: {}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(std::fs::read_dir(&markers).unwrap().count(), 0, "a set-group-ID program makes no marker");
+    assert!(!private(&markers).exists(), "a set-group-ID program makes no marker directory");
 }

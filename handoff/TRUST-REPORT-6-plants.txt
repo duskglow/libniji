@@ -1,0 +1,9 @@
+# TRUST-REPORT plants (TRUST-REPORT-6 leg): markers in the user's private directory (mode, owner, no follow, made 0700); the key a SHA-256 of the identity (KAT, schedule, padding); the marker names the whole 128-bit key
+dir-mode | crates/core/src/trust_report.rs | lit:&& st.mode & 0o077 == 0 ==> && st.mode & 0o7000 == 0 | cargo test -p niji --test trust_report reports_once_per_version | msg:mode 770|FAILED
+dir-owner | crates/core/src/trust_report.rs | lit:st.uid == euid && st.mode ==> st.uid == st.uid && st.mode | cargo test -p niji --lib trust_report::tests::marker_dir_owner_and_mode | msg:another user's directory|FAILED
+dir-nofollow | crates/core/src/trust_report.rs | lit:O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ==> O_PATH | O_DIRECTORY | O_CLOEXEC | cargo test -p niji --test trust_report reports_once_per_version | msg:symbolic link at the directory's name|FAILED
+mkdir-mode | crates/core/src/trust_report.rs | lit:sys.mkdirat(Fd::CWD, path, 0o700) ==> sys.mkdirat(Fd::CWD, path, 0o755) | cargo test -p niji --test trust_report reports_once_per_version | msg:one record for 20 processes|FAILED
+key-not-sha | crates/ld/src/trust.rs | lit:let d = crate::sha256::sha256(msg.get(..n).unwrap_or(&[])); ==> let d = [msg.iter().fold(0u8, |a, b| a ^ b); 32]; | cargo test -p niji-ld --lib trust::tests::key_covers | msg:assertion|FAILED
+sha-schedule | crates/ld/src/sha256.rs | lit:w[14].rotate_right(19) ==> w[14].rotate_right(18) | cargo test -p niji-ld --lib sha256 | msg:bytes|FAILED
+sha-padding | crates/ld/src/sha256.rs | lit:if rest.len() < 56 { ==> if rest.len() < 64 { | cargo test -p niji-ld --lib sha256 | msg:56 bytes|FAILED
+marker-64 | crates/core/src/trust_report.rs | lit:for half in [r.key.wrapping_shr(64), r.key] { ==> for half in [0, r.key] { | cargo test -p niji --lib trust_report::tests::marker_names | msg:assertion|FAILED

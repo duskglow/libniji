@@ -12,8 +12,7 @@ name = "niji"
 
 [features]
 # Test-only hooks: the regex execution path counters (`pattern::regex::paths`) and
-# `trust_report::report_to`; enabled by
-# niji-boundary's `selftest`, never by a product.
+# `trust_report::report_to`; enabled by niji-boundary's `selftest`, never by a product.
 selftest = []
 
 [dependencies]

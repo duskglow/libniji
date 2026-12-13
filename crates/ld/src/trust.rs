@@ -79,20 +79,17 @@ pub struct Identity {
 }
 
 impl Identity {
-    /// A hash (FNV-1a, 64 bits; never zero) of `kind` and this version, naming it in a report's
-    /// marker and in the process's table of what it has reported.
-    pub fn key(&self, kind: Kind) -> u64 {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        let mut eat = |bytes: &[u8]| {
-            for &b in bytes {
-                h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
-            }
-        };
-        eat(kind.name().as_bytes());
-        for v in [self.dev, self.ino, self.size, self.mtime.0.cast_unsigned(), self.mtime.1.cast_unsigned(), self.ctime.0.cast_unsigned(), self.ctime.1.cast_unsigned()] {
-            eat(&v.to_le_bytes());
-        }
-        h.max(1)
+    /// The name of `kind` and this version in a report's marker and in the process's table of
+    /// what it has reported (D-X.271): the first 128 bits of the SHA-256 of the kind's name
+    /// followed by the seven identity fields, 8 little-endian bytes each; never zero. The
+    /// file's owner sets most fields, so the hash must resist a version made to collide.
+    pub fn key(&self, kind: Kind) -> u128 {
+        let fields = [self.dev, self.ino, self.size, self.mtime.0.cast_unsigned(), self.mtime.1.cast_unsigned(), self.ctime.0.cast_unsigned(), self.ctime.1.cast_unsigned()];
+        let mut msg = [0u8; 80];
+        let bytes = kind.name().bytes().chain(fields.iter().flat_map(|v| v.to_le_bytes()));
+        let n = msg.iter_mut().zip(bytes).map(|(m, b)| *m = b).count();
+        let d = crate::sha256::sha256(msg.get(..n).unwrap_or(&[]));
+        d.first_chunk::<16>().map_or(1, |k| u128::from_be_bytes(*k).max(1))
     }
 }
 
@@ -214,7 +211,9 @@ mod tests {
     fn key_covers_the_kind_and_every_identity_field() {
         let base = Identity { dev: 1, ino: 2, size: 3, mtime: (4, 5), ctime: (6, 7) };
         let k = base.key(Kind::Cache);
-        assert_ne!(k, 0);
+        // D-X.271: SHA-256 of b"cache" and the fields as 8 little-endian bytes each, its first 16
+        // bytes (Python's hashlib on the same 61 bytes).
+        assert_eq!(k, 0x4d04_0419_771b_86bd_49ae_581f_6d6b_5e03);
         assert_eq!(k, base.key(Kind::Cache));
         assert_ne!(k, base.key(Kind::Preload));
         let others = [
