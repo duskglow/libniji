@@ -88,3 +88,10 @@ Static rc 0. Plants trust-report-plants5: 13 CAUGHT, 2 EQUIVALENT, 0 survived (r
 - Systemic fix to rule on (layout owner, not this chain): the bin planner is greedy (widest signature first, first-touch ties), so a group only `tool` counts can take room in a bin start-up already touches and push a dyn-true group into another window. Give groups the start-up modes (`true`, `dyn-true`) count first claim on the bins those modes already touch (or charge start-up windows more than others in the plan's cost); then unrelated codegen shifts cannot cost the start-up row a window.
 - Gotcha for the next agent: `cargo xtask so` with a product cache hit restores the products but not `target/product/<profile>/libc-so/` (the libc.so.6 plan): after a hit that directory can hold another tree's plan. Use `NIJI_SO_CACHE=0` when reading the plan.
 - Next step: none on this branch until the coordinator rules (hold until the planner fix lands, per §9); then re-measure DYN_TRUE_BOUND on the merged head.
+
+## Leg 10 (TRUST-REPORT-8, branch task/trust-report-8 = task/trust-report-7 e85f63ace + origin/next 1e9516ce1; role shiki:~/w/sh3, synced with --base origin/next)
+- No new code (owner 12-13). origin/next (with LAYOUT-STARTUP-FIRST-CLAIM) merged without conflicts: code head 026682338.
+- Gate trust-report-8-gate rc 0 (direct tier: 27 suites ok, 14038 passed, 0 failed; conformance 167 passed). hot_text_products ran in it, so `init_dynamic_startup_only_program_stays_within_its_page_fault_bound` (DYN_TRUE_BOUND, exact) passed. 6 near-edge WARN lines (headroom 0, not failures), none this chain's.
+- libc.so.6 plan in the role's tree (target/product/fast/libc-so/layout-bins.tsv, written during this run): `__niji_libc_early_init` and `start_under_niji_ld` (dyn-tool,dyn-true) in bin 1.
+- Plants trust-report-8-plants (handoff/TRUST-REPORT-6-plants.txt, the chain's final code): 8 of 8 CAUGHT.
+- Next step: none; land. Still open (TF-3): report_ignored / exec_list::debug_asks_for have no caller yet.
