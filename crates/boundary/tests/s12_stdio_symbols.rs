@@ -2759,9 +2759,9 @@ fn sym___freading() {
 
 /// The `<stdio_ext.h>` direction queries after each step (§12.4 `__freading`/`__fwriting`/
 /// `__freadable`/`__fwritable`; no spec clause for the state after `fflush` or a reposition: the
-/// expected column is the reference library's, probed on the x86-64 reference system,
-/// MEMSTREAM-FREADING). Each row is `__freading __fwriting __freadable __fwritable` as 0 or 1. The
-/// `open_memstream` and `open_wmemstream` rows belong to MEMSTREAM-SEEK-WIDE.
+/// expected column is the reference library's, probed on the x86-64 reference system). Each row is
+/// `__freading __fwriting __freadable __fwritable` as 0 or 1. Memory streams other than `fmemopen`
+/// are not covered here.
 #[test]
 fn stdio_ext_direction() {
     fn flags(fp: *mut FILE) -> String {
@@ -2770,12 +2770,13 @@ fn stdio_ext_direction() {
     fn step(fp: *mut FILE, steps: &str) {
         for s in steps.split(',') {
             match s {
+                "" | "fresh" => {}
                 "write" => drop(x::fputc(ch(b'x'), fp)),
                 "read" => drop(x::fgetc(fp)),
                 "fflush" => drop(x::fflush(fp)),
                 "rewind" => x::rewind(fp),
                 "fseek0cur" => drop(x::fseek(fp, 0, SEEK_CUR)),
-                _ => {}
+                other => panic!("unknown step {other:?}"),
             }
         }
     }
@@ -2799,6 +2800,53 @@ fn stdio_ext_direction() {
         step(fp, steps);
         assert_eq!(flags(fp), want, "tmpfile {steps}");
         assert_eq!(x::fclose(fp), 0);
+    }
+    // A failed write on each output path (the engine's flush and buffer-full drain, the
+    // full-buffer straddle, the unbuffered and line-buffered direct writes), from a fresh stream
+    // and after a read and a reposition: the descriptor is swapped under the stream for a
+    // read-only one. The reference reports writing afterwards on every path.
+    let t = tmp_with("direction-failed-write", b"hello world\n");
+    let big = [b'y'; 40];
+    for before in ["", "read,fseek0cur"] {
+        for (path, mode) in [("fflush", IOFBF), ("fill", IOFBF), ("straddle", IOFBF), ("unbuffered", IONBF), ("line", IOLBF)] {
+            let mut ubuf = [0 as c_char; 64];
+            let fp = open(&t, "r+");
+            let ro = std::fs::File::open(&t.0).unwrap();
+            let user = if mode == IONBF { null_mut() } else { ubuf.as_mut_ptr() };
+            assert_eq!(x::setvbuf(fp, user, mode, ubuf.len()), 0);
+            step(fp, before);
+            let swap = || assert!(io::dup2(std::os::fd::AsRawFd::as_raw_fd(&ro), x::fileno(fp)) >= 0);
+            match path {
+                "fflush" => {
+                    x::fputc(ch(b'x'), fp);
+                    swap();
+                    x::fflush(fp);
+                }
+                "fill" => {
+                    x::fputc(ch(b'x'), fp);
+                    swap();
+                    assert!((0..100).any(|_| x::fputc(ch(b'z'), fp) < 0), "the drain fails");
+                }
+                "straddle" => {
+                    x::fwrite(big.as_ptr().cast(), 1, 40, fp);
+                    swap();
+                    x::fwrite(big.as_ptr().cast(), 1, 30, fp);
+                }
+                "unbuffered" => {
+                    x::fputc(ch(b'x'), fp);
+                    swap();
+                    x::fputs(c"abc".as_ptr(), fp);
+                }
+                _ => {
+                    puts("a\n", fp);
+                    swap();
+                    x::fputs(c"b\n".as_ptr(), fp);
+                }
+            }
+            assert_eq!(flags(fp), "0111", "r+ {before:?} failed write: {path}");
+            x::fclose(fp);
+            drop(ro);
+        }
     }
 }
 

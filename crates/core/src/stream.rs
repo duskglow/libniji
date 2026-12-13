@@ -88,12 +88,13 @@ pub struct State {
     pub wpos: usize,
     /// End of the room a caller may fill directly.
     pub wend: usize,
-    /// What the buffer holds.
-    pub role: Role,
+    /// What the buffer holds ([`State::role`]). Private, with [`State::last`]: only this
+    /// module's transitions change it, so that every way to idle keeps `last` (D-12.39).
+    role: Role,
     /// The direction the `<stdio_ext.h>` queries report while the buffer is idle (§12.4, the
     /// probe table in s12_stdio_symbols `stdio_ext_direction`): the last transfer's, kept by
-    /// `fflush`; reading after a reposition; none on a fresh stream.
-    pub last: Role,
+    /// `fflush` and by a failed write; reading after a reposition; none on a fresh stream.
+    last: Role,
     /// The buffering policy.
     pub policy: Policy,
     /// End of input was seen (`feof`).
@@ -128,6 +129,28 @@ impl State {
     /// An idle stream.
     pub fn new(readable: bool, writable: bool, append: bool, policy: Policy) -> State {
         State { rpos: RESERVE, rend: RESERVE, wpos: RESERVE, wend: RESERVE, role: Role::Idle, last: Role::Idle, policy, eof: false, err: false, readable, writable, append, win_known: false, win_end: 0 }
+    }
+
+    /// What the buffer holds.
+    #[inline]
+    pub fn role(&self) -> Role {
+        self.role
+    }
+
+    /// Enter reading with an empty window: from idle, or from reading with the window consumed.
+    #[inline]
+    pub fn begin_reading(&mut self) {
+        self.role = Role::Reading;
+        self.rpos = RESERVE;
+        self.rend = RESERVE;
+    }
+
+    /// A write to the backing failed: the pending bytes are dropped and the stream is idle with
+    /// its error indicator set, still reporting writing ([`State::last`]). The one reset for a
+    /// failed write, the engine's and the output fast paths' alike; returns `e`.
+    pub fn write_failed(&mut self, e: Errno) -> Errno {
+        self.idle();
+        self.fail(e)
     }
 
     /// Whether the `<stdio_ext.h>` queries report direction `dir`: the buffer's role, or while
@@ -172,14 +195,8 @@ impl State {
         while from < upto {
             match back.write(buf.get(from..upto).unwrap_or(&[])) {
                 Ok(n) if n > 0 => from += n,
-                Ok(_) => {
-                    self.idle();
-                    return Err(self.fail(Errno::EIO));
-                }
-                Err(e) => {
-                    self.idle();
-                    return Err(self.fail(e));
-                }
+                Ok(_) => return Err(self.write_failed(Errno::EIO)),
+                Err(e) => return Err(self.write_failed(e)),
             }
         }
         if upto >= self.wpos {
@@ -212,9 +229,7 @@ impl State {
             self.drain(buf, back)?;
         }
         if self.role == Role::Idle {
-            self.role = Role::Reading;
-            self.rpos = RESERVE;
-            self.rend = RESERVE;
+            self.begin_reading();
         }
         Ok(())
     }
