@@ -48,12 +48,14 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | Path | Named at (file:line; the first is usually the constant) |
 |---|---|
 | `/dev/` | crates/legacy/src/accounting.rs:476 |
-| `/dev/console` | crates/boundary/src/fmtmsg.rs:298, crates/core/src/log.rs:65, crates/core/src/term.rs:506 |
-| `/dev/log` | crates/core/src/log.rs:63 |
-| `/dev/null` | crates/boundary/src/ld/trusted.rs:111, crates/boundary/src/selftest.rs:555, crates/boundary/src/spawn.rs:775, crates/boundary/src/spawn.rs:843, crates/rt/src/start.rs:274 |
+| `/dev/console` | crates/boundary/src/fmtmsg.rs:298, crates/core/src/log.rs:66, crates/core/src/term.rs:506 |
+| `/dev/log` | crates/core/src/log.rs:64 |
+| `/dev/null` | crates/boundary/src/ld/trusted.rs:120, crates/boundary/src/selftest.rs:555, crates/boundary/src/spawn.rs:775, crates/boundary/src/spawn.rs:843, crates/rt/src/start.rs:274 |
 | `/dev/ptmx` | crates/core/src/term.rs:335, crates/core/src/term.rs:507 |
 | `/dev/pts/` | crates/core/src/term.rs:391, crates/core/src/term.rs:502 |
+| `/dev/shm` | crates/core/src/trust_report.rs:41, crates/core/src/trust_report.rs:329 |
 | `/dev/shm/` | crates/boundary/src/mqueue.rs:372, crates/boundary/src/nscache.rs:59 |
+| `/dev/shm/niji-trust-1000` | crates/core/src/trust_report.rs:330 |
 | `/dev/shm/sem.` | crates/boundary/src/sync.rs:927 |
 | `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:979 |
 | `/dev/tty` | crates/boundary/src/stdio.rs:2244, crates/boundary/src/users.rs:917, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
@@ -85,10 +87,11 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/etc/shadow` | crates/legacy/src/nss_files.rs:47 |
 | `/etc/shells` | crates/legacy/src/accounting.rs:43 |
 | `/etc/ttys` | crates/legacy/src/accounting.rs:45 |
+| `/etc/x` | crates/core/src/trust_report.rs:313 |
 | `/proc/a` | crates/kernel/src/path.rs:22 |
 | `/proc/ab` | crates/kernel/src/path.rs:15, crates/kernel/src/path.rs:15 |
 | `/proc/loadavg` | crates/core/src/system.rs:191, crates/kernel/src/path.rs:10 |
-| `/proc/self` | crates/boundary/src/ld/trusted.rs:88 |
+| `/proc/self` | crates/boundary/src/ld/trusted.rs:97 |
 | `/proc/self/auxv` | crates/boundary/src/sys.rs:384 |
 | `/proc/self/environ` | crates/boundary/src/ld/exec_stack.rs:331 |
 | `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/link.rs:717 |
@@ -117,12 +120,12 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/usr/` | crates/core/src/catalog/xopen.rs:196 |
 | `/usr/bin/ls` | crates/rt/src/start.rs:606 |
 | `/usr/bin/prog` | crates/legacy/src/argp.rs:72 |
-| `/usr/lib` | crates/ld/src/arch.rs:334, crates/ld/src/exec_list.rs:174 |
+| `/usr/lib` | crates/ld/src/arch.rs:334, crates/ld/src/exec_list.rs:179 |
 | `/usr/lib/locale` | crates/core/src/locale/mod.rs:633, crates/locale/src/prog.rs:16 |
 | `/usr/lib/locale/C.utf8/LC_CTYPE` | crates/core/src/locale/mod.rs:1074 |
 | `/usr/lib/locale/locale-archive` | crates/core/src/locale/mod.rs:635, crates/locale/src/cmds.rs:21 |
 | `/usr/lib/niji/execstack.d` | crates/ld/src/exec_list.rs:12 |
-| `/usr/lib/x.so` | crates/ld/src/exec_list.rs:174 |
+| `/usr/lib/x.so` | crates/ld/src/exec_list.rs:179 |
 | `/usr/lib/x86_64-linux-gnu` | crates/ld/src/arch.rs:334 |
 | `/usr/share/i18n/SUPPORTED` | crates/locale/src/cmds.rs:19 |
 | `/usr/share/i18n/charmaps` | crates/locale/src/prog.rs:12 |
