@@ -122,11 +122,16 @@ impl<'a> Ctx<'a> {
     }
 }
 
-/// The names of the set variables a key may take: all but [`READS_ENV`] (it decides whether a read outside the key
-/// fails the build, never what the build makes: a strict build and a plain one share their entries). Every key part
-/// takes its names from here, `layout_verdict::host_inputs`' `NIJI_*` lines included.
+/// The variables that never change what the build makes, so no key takes them: [`READS_ENV`] decides only whether a
+/// read outside the key fails the build; [`VIEW_ENV`] and [`VIEW_OUTSIDE_ENV`] say the build runs in its own view of
+/// the tree, which shows the same files at the same path (a trace still runs outside it). So a strict build, a gate's
+/// build in its view and a plain `cargo xtask so` share their entries.
+pub(crate) const NOT_KEY_ENV: &[&str] = &[READS_ENV, VIEW_ENV, VIEW_OUTSIDE_ENV];
+
+/// The names of the set variables a key may take: all but [`NOT_KEY_ENV`]. Every key part takes its names from here,
+/// `layout_verdict::host_inputs`' `NIJI_*` lines included.
 pub(crate) fn key_env_names(mut names: Vec<String>) -> Vec<String> {
-    names.retain(|k| k != READS_ENV);
+    names.retain(|k| !NOT_KEY_ENV.contains(&k.as_str()));
     names
 }
 
@@ -824,6 +829,8 @@ pub(crate) const READS_SCRIPT: &str = "tools/so_reads.py";
 /// The build's own view of the tree (`tools/so_view.py`), which sets [`VIEW_ENV`] in it.
 pub(crate) const VIEW_SCRIPT: &str = "tools/so_view.py";
 pub(crate) const VIEW_ENV: &str = "NIJI_SO_VIEW";
+/// The view's socket for scripts run outside it (`tools/hottext/outside.py`), set with [`VIEW_ENV`].
+pub(crate) const VIEW_OUTSIDE_ENV: &str = "NIJI_SO_VIEW_OUTSIDE";
 /// `strict` makes a read outside the key a build error (the proof job and the plants); otherwise such a build
 /// stores nothing and says why.
 pub(crate) const READS_ENV: &str = "NIJI_SO_READS";
@@ -1235,7 +1242,25 @@ mod tests {
         };
         let plain = lines(&[]);
         assert_eq!(plain, lines(&[(READS_ENV, "strict")]), "the strict switch keeps the host lines");
+        let root = f.root.display().to_string();
+        assert_eq!(plain, lines(&[(VIEW_ENV, &root), (VIEW_OUTSIDE_ENV, "5")]), "the build's own view keeps the host lines");
         assert_ne!(plain, lines(&[("NIJI_FULL_PROFILE", "1")]), "a NIJI_ variable that changes the build changes them");
+    }
+
+    #[test]
+    fn a_gate_entry_serves_a_plain_build_at_the_same_tree() {
+        // no spec clause: tooling (PRODUCT-CACHE-KEY-ENV): the gate's products step stores its set from its own view
+        // of the tree (NIJI_SO_VIEW, NIJI_SO_VIEW_OUTSIDE) under NIJI_SO_READS=key; a plain `cargo xtask so` at the
+        // same tree, with none of the three, is a hit on that entry.
+        let f = fx("gate-then-plain");
+        let root = f.root.display().to_string();
+        let gate = [(READS_ENV, READS_KEY), (VIEW_ENV, root.as_str()), (VIEW_OUTSIDE_ENV, "5")];
+        let stored = build_and_store(&f, &gate, "fast traced");
+        clear(&f);
+        assert!(present_of(&f, &[], "fast traced"), "a plain build must see the gate's set");
+        let plain = Sets { dir: f.root.join(DIR).join("sets"), key: set_key_of(&f, &[], "fast traced"), text: String::new() };
+        assert_eq!(plain.key, stored.key, "a plain build must take the gate's key");
+        assert!(plain.restore(&f.release, &f.product).unwrap(), "a plain build must be served the gate's products");
     }
 
     #[test]
