@@ -1,0 +1,9 @@
+id = "D-X.271"
+section = "x"
+status = "active"
+story = "TRUST-REPORT-5"
+date = "2026-12-13"
+tests = ["crates/core/tests/trust_report.rs::reports_once_per_version", "crates/core/tests/trust_report.rs::a_full_or_absent_logger_drops_the_record_without_blocking"]
+body = '''
+**A trust report's cross-process marker is made only after the record was sent and is never unlinked** (TRUSTED-FILES-DESIGN section 5, R5; coordinator ruling #12152). `trust_report` looks for this user's marker (`fstatat`, no follow; regular, own, 0600, one link), sends, and only on a sent record creates it with `O_CREAT \| O_EXCL \| O_NOFOLLOW` and mode 0, then `fchmod` 0600 (the umask never narrows it). A dropped record leaves no marker and takes its key out of the in-process table (ruling #12135), so the next load, in this process or another, reports again. With no unlink anywhere, another user's hard link to a marker leaves two links on both names for good, and neither silences. Markers count only in a directory owned by root or the user that other users cannot write to or that is sticky (opened `O_PATH`, checked by `fstat`, markers made relative to it): elsewhere another user could rename a marker to another version's name. Cost: two processes loading one version at the same moment may both send a record (more records, never fewer).
+'''
