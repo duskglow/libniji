@@ -1760,6 +1760,16 @@ fn funlockfile_full(fp: usize) {
     }
 }
 
+/// Run `f` with the stream `fp` locked as `flockfile` locks it (recursive), released after: `f`
+/// reads and writes `fp` with [`Locking::Unlocked`]. One lock for many operations, and no other
+/// thread's operation on `fp` comes between them.
+pub fn with_lock<T>(fp: usize, f: impl FnOnce() -> T) -> T {
+    flockfile(fp);
+    let r = f();
+    funlockfile(fp);
+    r
+}
+
 /// `setvbuf(fp, buf, mode, size)`.
 pub fn setvbuf(fp: usize, buf: usize, mode: i32, size: usize) -> KResult<()> {
     with(fp, Locking::Locked, |g, file, ext| sc::setvbuf(g, file, ext, buf, mode, size))?

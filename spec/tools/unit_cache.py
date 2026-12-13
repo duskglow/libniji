@@ -3,7 +3,8 @@
 include directories hold. `install()` wraps `subprocess.run`; a run whose result is stored for the same inputs
 returns that result (return code, standard output and error) without starting the compiler.
 
-    import unit_cache; unit_cache.install(root)      # before any fork or thread; `flush()` in a forked child
+    import unit_cache; unit_cache.install(root)      # before any fork or thread; a forked child's records start
+                                                      # empty: `flush()` them, or `take()` them for the parent's `give()`
     ...; unit_cache.finish()                          # at the end: merges every process's new results into the store
 
 What a stored result is keyed on, all of it (`Run.key`):
@@ -296,6 +297,36 @@ class Store:
         with self.lock:
             self.depsets.setdefault(dep_id, deps)
             self.new.setdefault(key, []).insert(0, (dep_id, digest, rc, out, err, int(now())))
+
+    def forked(self):
+        """In a new forked child: its records (new results, uses, counts) start empty, so that the parent's, which the
+        parent hands on itself, are not handed on twice; the parent's new results stay found as stored ones. No lock
+        taken (another thread of the parent may have held it at the fork): a new one."""
+        self.lock = threading.Lock()
+        for k, v in self.new.items():
+            self.entries[k] = v + self.entries.get(k, [])
+        self.new, self.used, self.stats = {}, set(), {}
+
+    def take(self):
+        """This process's records since its fork or the last `take`, for `give` in the process that forked it; cleared
+        here (the new results stay found as stored ones)."""
+        with self.lock:
+            got = (self.new, self.used, self.stats, {e[0]: self.depsets[e[0]] for v in self.new.values() for e in v})
+            for k, v in self.new.items():
+                self.entries[k] = v + self.entries.get(k, [])
+            self.new, self.used, self.stats = {}, set(), {}
+        return got
+
+    def give(self, got):
+        """A forked child's `take`, added to this process's records."""
+        new, used, stats, depsets = got
+        with self.lock:
+            self.depsets.update(depsets)
+            for k, v in new.items():
+                self.new[k] = v + self.new.get(k, [])
+            self.used |= used
+            for k, v in stats.items():
+                self.stats[k] = self.stats.get(k, 0) + v
 
     def shard(self):
         """This process's new results and uses, in a file of its own (a forked child's, read by `finish`)."""
@@ -862,6 +893,7 @@ def install(root):
         exe = shutil.which(cc)
         if exe:
             _cache.ident(exe)
+    os.register_at_fork(after_in_child=lambda: _cache.forked())
     return True
 
 
@@ -869,6 +901,18 @@ def flush():
     """A forked child's new results to a shard (call it before `os._exit`)."""
     if _cache is not None:
         _cache.shard()
+
+
+def take():
+    """A forked child's records since its fork or the last `take` (None when the cache is off), for `give` in its
+    parent: a worker that returns them with its result instead of writing a shard."""
+    return None if _cache is None else _cache.take()
+
+
+def give(records):
+    """Add a forked child's `take` to this process's records."""
+    if _cache is not None and records is not None:
+        _cache.give(records)
 
 
 def finish():
@@ -1012,6 +1056,29 @@ def self_test(inc, base):
         step(f"object run, {what}", "ran", text=sized, rc=0, obj=True)
         os.environ["PATH"] = path
     step("object run, the tools back", "hit", text=sized, rc=0, obj=True)
+    # A forked worker (header_probe.fork_map): its records start empty and reach the parent whole through take/give.
+    # This process holds one new result when it forks; the child runs one other unit.
+    unit("int niji_f;\n", False, stdin=True)
+    ran = _cache.stats.get("ran", 0)
+    taken = os.path.join(base, "taken.pkl")
+    pid = os.fork()
+    if pid == 0:
+        try:
+            unit("int niji_g;\n", False, stdin=True)
+            with open(taken, "wb") as f:
+                pickle.dump(take(), f)
+        finally:
+            os._exit(0)
+    os.waitpid(pid, 0)
+    n[0] += 1  # the child's work directory
+    with open(taken, "rb") as f:
+        records = pickle.load(f)
+    if len(records[0]) != 1 or records[2].get("ran") != 1:
+        fails.append(f"forked child: took {len(records[0])} new results and {records[2].get('ran')} runs, want 1 and 1")
+    give(records)
+    if len(_cache.new) != 2 or _cache.stats.get("ran") != ran + 1:
+        fails.append(f"forked child given: {len(_cache.new)} new results and {_cache.stats.get('ran')} runs, want 2 and {ran + 1}")
+    step("forked child's unit, from the store", "hit", text="int niji_g;\n", rc=0, stdin=True)
     # Memos (alias_matrix.py's UAPI-PAIR sweep): a value over two trees (`inc` and one of its own) is reused only while
     # every name and content in both is unchanged; the value given is always the one a fresh computation gives.
     other = os.path.join(base, "other")

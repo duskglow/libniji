@@ -323,7 +323,8 @@ mod tests {
     // no spec clause: the compile cache's own self-test (unit_cache.py --self-test, direct gcc runs on a copy of
     // libc-include/, each against an uncached run): a stored result used after a header it read changed, after a header
     // was added where the search finds it first, or for another compiler; a result kept by file time instead of content
-    // (features.h put back); a "..." include cached; standard input not keyed on its text.
+    // (features.h put back); a "..." include cached; standard input not keyed on its text; a forked child that hands
+    // on its parent's records or whose records do not reach the parent.
     #[test]
     fn unit_cache_self_test_passes() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -348,7 +349,8 @@ mod tests {
     // HEADER-CHECK-PROBE-CACHE), through header_check.py on <sys/vlimit.h> of a copy of libc-include/ (its INFINITY is
     // an enforced pair of header_checks/form.py): a warm run reuses every compile and listing; a planted INFINITY of
     // type long must miss and fail the check as an uncached run does; put back, it passes from the store. Defects:
-    // object runs not cached, a stored listing used after the header it was made from changed.
+    // object runs not cached, a stored listing used after the header it was made from changed, a forked worker's
+    // results or counts lost.
     #[test]
     fn header_check_cache_follows_the_form_probes_inputs() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -358,13 +360,31 @@ mod tests {
         }
         let dir = std::env::temp_dir().join(format!("niji-hc-cache-form-{}", std::process::id()));
         let inc = include_copy(&root, &dir);
+        // A gcc and g++ first on PATH note each compile they start (`-c`, `-fsyntax-only`) in $NIJI_CC_LOG and run the
+        // real one: the compiles a run starts, counted outside the cache whose counts are under test.
+        use std::os::unix::fs::PermissionsExt;
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        for cc in ["gcc", "g++"] {
+            let real = std::env::split_paths(&path).map(|d| d.join(cc)).find(|p| p.is_file()).expect("gcc and g++ on PATH");
+            let script = format!(
+                "#!/bin/sh\ncase \" $* \" in *\" -c \"*|*\" -fsyntax-only \"*) echo >> \"$NIJI_CC_LOG\";; esac\nexec {} \"$@\"\n",
+                real.display()
+            );
+            std::fs::write(bin.join(cc), script).unwrap();
+            std::fs::set_permissions(bin.join(cc), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let path = std::env::join_paths(std::iter::once(bin.clone()).chain(std::env::split_paths(&path))).unwrap();
         let mut m = 0;
-        // (exit code, output, [ran, not cacheable]); probe false: NIJI_FORM_PROBE=0 (the same run without the form probe).
+        // (exit code, output, [ran, not cacheable], compiles started); probe false: NIJI_FORM_PROBE=0 (the same run
+        // without the form probe).
         let mut form = |cache: bool, probe: bool| {
             m += 1;
             let work = dir.join(format!("form-work-{m}"));
+            let log = dir.join(format!("cc-{m}.log"));
             let mut cmd = std::process::Command::new("python3");
-            cmd.arg("-I")
+            cmd.env("PATH", &path).env("NIJI_CC_LOG", &log).arg("-I")
                 .arg(root.join("spec/tools/header_check.py"))
                 .args(["--only", r"^(form macro probe|P5 sys/vlimit\.h)$", "--include"])
                 .arg(&inc)
@@ -388,7 +408,8 @@ mod tests {
                 let w: Vec<&str> = l.split_whitespace().collect();
                 [2, 6].map(|i| w.get(i).and_then(|v| v.parse::<usize>().ok()).expect("a count"))
             });
-            (out.status.code(), String::from_utf8_lossy(&out.stdout).replace(&work.display().to_string(), "<work>"), ran)
+            let started = std::fs::read_to_string(&log).map_or(0, |s| s.lines().count());
+            (out.status.code(), String::from_utf8_lossy(&out.stdout).replace(&work.display().to_string(), "<work>"), ran, started)
         };
         let fresh = form(false, true);
         assert_eq!(fresh.0, Some(0), "form probe on <sys/vlimit.h>:\n{}", fresh.1);
@@ -396,8 +417,12 @@ mod tests {
         let floor = form(true, false).2.expect("cache summary")[1];
         let cold = form(true, true);
         assert_eq!((&cold.0, &cold.1), (&fresh.0, &fresh.1), "form probe, cold cached run");
+        // Every compile the run started is counted (as ran, or not cacheable), those of the probe's forked workers too.
+        let [ran, refused] = cold.2.expect("cache summary");
+        assert!(cold.3 > 0 && ran <= cold.3 && cold.3 <= ran + refused, "form probe, cold cached run: {} compiles started, {ran} ran, {refused} not cacheable", cold.3);
         let warm = form(true, true);
         assert_eq!((&warm.0, &warm.1, warm.2), (&fresh.0, &fresh.1, Some([0, floor])), "form probe, warm run: every compile and listing reused");
+        assert!(warm.3 <= floor, "form probe, warm run: {} compiles started, {floor} not cacheable", warm.3);
         let vlimit = inc.join("sys/vlimit.h");
         let good = std::fs::read_to_string(&vlimit).unwrap();
         assert!(good.contains("# define INFINITY 2147483647\n"), "sys/vlimit.h's INFINITY moved: update this test");

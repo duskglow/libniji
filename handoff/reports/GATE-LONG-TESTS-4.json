@@ -1,0 +1,41 @@
+{
+  "task": "GATE-LONG-TESTS-4",
+  "result": "fork_map workers hand their compile cache records back to the parent (take/give; a forked child's records start empty): form's object-run cache stores and reuses again (warm, alone: 16.8 s vs 69.7 s cold); the guard test now counts the compiles a run starts outside the cache and catches a worker that drops its records",
+  "branch": "task/gate-long-tests-4",
+  "head": "cb9d63264",
+  "jobs": [
+    {
+      "host": "shiki",
+      "label": "gate-long-tests-4-gate2"
+    },
+    {
+      "host": "shiki",
+      "label": "gate-long-tests-4-plants2"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "Plant run 1 (gate-long-tests-4-plants, superseded): fork-map-records-dropped SURVIVED the first test change (cold ran > 0): header_check's other compiles and form's own outside the workers give 8 ran with every worker record lost; the test now counts started compiles through gcc/g++ wrappers.",
+    "Review notes ruled not blocking are not done: cpu_budget() for the worker count, a getpass line-split test, the release note's claim for libniji-started threads, an init plant, macro_order cleanups, _FORK_WORK nesting.",
+    "16 compiles run again on every warm full-tree form run (not stored, as before this change); not looked into."
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "perf",
+      "what": "header_check.py --only 'form macro probe', alone on 6 CPUs, warm cache (wall s; before this fix a warm run reused nothing)",
+      "before": 69.7,
+      "after": 16.8,
+      "unit": "s",
+      "measured": true
+    },
+    {
+      "kind": "coverage",
+      "what": "header_check_cache_follows_the_form_probes_inputs and the unit_cache self-test catch lost or doubled fork-worker cache records",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    }
+  ]
+}

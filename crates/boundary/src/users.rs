@@ -846,11 +846,17 @@ fn read_line_fd(fd: Fd, limit: usize) -> KResult<Secret> {
 }
 
 /// Read one line from the stream `fp`, without the newline; a line longer than `limit` as
-/// [`read_line_fd`].
+/// [`read_line_fd`]. The stream stays locked for the whole line: no other thread's read takes
+/// bytes from the middle of it.
 fn read_line_stream(fp: usize, limit: usize) -> KResult<Secret> {
+    stdio::with_lock(fp, || read_line_stream_locked(fp, limit))
+}
+
+/// [`read_line_stream`] with `fp`'s lock held.
+fn read_line_stream_locked(fp: usize, limit: usize) -> KResult<Secret> {
     let mut line = Secret::new();
     let mut fail: Option<Errno> = None;
-    while let Some(c) = stdio::getc(fp, Locking::Locked)? {
+    while let Some(c) = stdio::getc(fp, Locking::Unlocked)? {
         if c == b'\n' {
             break;
         }

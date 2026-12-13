@@ -21,7 +21,6 @@ Modes:
   common subsequence). Prints `order differs` lines and `macro-order: N differences, M sequences`; exit 1 when N > 0.
   `--inc /usr/include` (with the table) checks the table against the build host's own headers.
 """
-import concurrent.futures
 import csv
 import heapq
 import os
@@ -33,10 +32,14 @@ import tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from header_check import deprecation_flags, kernel_flags  # noqa: E402
+import header_probe as hp  # noqa: E402
 
 # Only the name: a definition's replacement text is never read.
 NAME = re.compile(r"#define ([A-Za-z_]\w*)(\()?")
 MARKER = re.compile(r'# \d+ "([^"]*)"')
+# The lines `sequence` reads, found in one pass over the output: a line marker (group 1, the file) or a definition
+# (group 2, the name; group 3, the parameter list's parenthesis).
+DIRECTIVE = re.compile(f"^(?:{MARKER.pattern}|{NAME.pattern})", re.M)
 KERNEL_DIRS = ("linux", "asm", "asm-generic", "sound", "mtd", "rdma", "scsi/fc", "video", "drm", "misc", "xen")
 MULTIARCH = "/usr/include/x86_64-linux-gnu"
 TABLE = "spec/abi/macro-order.tsv"
@@ -47,9 +50,20 @@ def tsv(rel):
         return list(csv.DictReader((x for x in f if not x.startswith("#") and x.strip()), delimiter="\t"))
 
 
+OWN = {}
+
+
 def own_file(path, inc):
     """A file of the C library's headers (inc, or the reference's /usr/include and its multiarch directory), not one of
-    the kernel UAPI's."""
+    the kernel UAPI's. Kept for the run (OWN): the trees do not change while it reads them."""
+    key = (path, inc)
+    if key not in OWN:
+        OWN[key] = own_file_now(path, inc)
+    return OWN[key]
+
+
+def own_file_now(path, inc):
+    """[`own_file`], looked up."""
     p = os.path.realpath(path)
     for base in ([os.path.realpath(inc)] if inc else [MULTIARCH, "/usr/include"]):
         if p.startswith(base + os.sep):
@@ -64,29 +78,32 @@ IDENT = re.compile(r"[A-Za-z_]\w*")
 def sequence(text, inc, deps=None, units=None):
     """The object-like macro names `-dD` output defines in the C library's own files, each at its first definition,
     in order. With `deps` (a dict; libniji's tree only, never the reference's), each name's first definition is also
-    read for the names it mentions: deps[name] = that set. With `units` (a dict), units[name] = the header the name
-    belongs to: the file defining it, or for a `bits/` file the last other header the output was in."""
-    seq, seen, own, cache, unit = [], set(), False, {}, ""
-    for line in text.splitlines():
-        if not line.startswith("#"):
-            continue
-        mk = MARKER.match(line)
-        if mk:
-            f = mk.group(1)
-            own = cache[f] if f in cache else cache.setdefault(f, not f.startswith("<") and own_file(f, inc))
+    kept for the names it mentions: deps[name] = the rest of its line ([`mentions`] reads it). With `units` (a dict),
+    units[name] = the header the name belongs to: the file defining it, or for a `bits/` file the last other header
+    the output was in."""
+    seq, seen, own, unit = [], set(), False, ""
+    for m in DIRECTIVE.finditer(text):
+        f, name = m.group(1), m.group(2)
+        if f is not None:
+            own = not f.startswith("<") and own_file(f, inc)
             if own and "/bits/" not in f:
                 unit = f
             continue
-        m = NAME.match(line)
-        if m and own and not m.group(2) and m.group(1) not in seen:
-            seen.add(m.group(1))
-            seq.append(m.group(1))
+        if own and not m.group(3) and name not in seen:
+            seen.add(name)
+            seq.append(name)
             if units is not None:
-                units[m.group(1)] = unit
+                units[name] = unit
             if deps is not None and inc:
-                body = re.sub(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'', "", line[m.end():])
-                deps[m.group(1)] = set(IDENT.findall(re.sub(r"\b\d\w*", "", body))) - {m.group(1)}
+                end = text.find("\n", m.end())
+                deps[name] = text[m.end():end if end >= 0 else len(text)]
     return seq
+
+
+def mentions(name, body):
+    """The names the definition `body` of `name` mentions (string and character literals and numbers left out)."""
+    body = re.sub(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'', "", body)
+    return set(IDENT.findall(re.sub(r"\b\d\w*", "", body))) - {name}
 
 
 def family(name):
@@ -101,11 +118,12 @@ def family(name):
 
 def expected(seq, rank, deps):
     """The names of `seq` that `rank` places, in `rank`'s order except that each comes after the names of `seq` its
-    definition mentions (HEADERS-STAGE2-GAPS-N's rule), as the generator applies it: the mentioning name waits, the
-    earliest ready name goes next, and in a cycle the earliest name left: {name: position}."""
+    definition mentions (HEADERS-STAGE2-GAPS-N's rule; `deps` as [`sequence`] fills it), as the generator applies it:
+    the mentioning name waits, the earliest ready name goes next, and in a cycle the earliest name left:
+    {name: position}."""
     names = sorted((n for n in seq if n in rank), key=rank.get)
     at = {n: i for i, n in enumerate(names)}
-    need = {n: (set(deps.get(n, ())) & at.keys()) - {n} for n in names}
+    need = {n: (mentions(n, deps[n]) & at.keys() if n in deps else set()) - {n} for n in names}
     users = {n: [] for n in names}
     for n in names:
         for d in need[n]:
@@ -163,9 +181,10 @@ def command(inc, cfg, work):
     return cmd + ["-E", "-dD", "-x", "c++" if cxx else "c", "-"]
 
 
-def run_all(inc, headers, cfgs, jobs=None, with_deps=False):
+def run_all(inc, headers, cfgs, jobs=None, with_deps=False, then=None):
     """{(header, config id): sequence} for every header and configuration that preprocesses without error
-    (`with_deps`: (sequence, deps, units), see [`sequence`])."""
+    (`with_deps`: (sequence, deps, units), see [`sequence`]; `then`: then((header, config id), that), run in the
+    worker, in its place)."""
     out = {}
     with tempfile.TemporaryDirectory(prefix="niji-macro-order-") as work:
         cmds = {c["id"]: command(inc, c, work) for c in cfgs}
@@ -173,13 +192,17 @@ def run_all(inc, headers, cfgs, jobs=None, with_deps=False):
         def one(job):
             h, cid = job
             r = subprocess.run(cmds[cid], input=f"#include <{h}>\n", capture_output=True, text=True, timeout=300)
+            if r.returncode != 0:
+                return h, cid, None
             deps, units = {}, {}
-            return h, cid, ((sequence(r.stdout, inc, deps, units), deps, units) if r.returncode == 0 else None)
+            seq = sequence(r.stdout, inc, deps, units)
+            res = (seq, deps, units) if with_deps else seq
+            return h, cid, (then((h, cid), res) if then else res)
         work_list = [(h, c["id"]) for h in headers for c in cfgs]
-        with concurrent.futures.ThreadPoolExecutor(max_workers=jobs or min(32, os.cpu_count() or 2)) as ex:
-            for h, cid, res in ex.map(one, work_list):
-                if res is not None:
-                    out[(h, cid)] = res if with_deps else res[0]
+        # In worker processes: reading the output is most of a run's own work.
+        for h, cid, res in hp.fork_map(one, work_list, jobs or len(os.sched_getaffinity(0))):
+            if res is not None:
+                out[(h, cid)] = res
     return out
 
 
@@ -251,10 +274,29 @@ def probe(out_path, jobs=None):
     print(f"macro-order probe: {len(rows)} rows, {len(headers)} headers, {len(stock)} sequences")
 
 
+def compare(k, found, rank, all_lines):
+    """For [`sweep`]: one (header, configuration) `k`'s (sequence, deps, units) against `rank`: (differences within a
+    family, between any two names, names placed after a name they mention, the lines to report)."""
+    seq, deps, units = found
+    seq = [n for n in seq if readable(n) and n in rank]
+    exp = expected(seq, rank, deps)
+    moved = len(out_of_order(sorted(exp, key=exp.get), rank))
+    anyb = out_of_order(seq, exp)
+    groups = {}
+    for n in seq:
+        groups.setdefault((units.get(n), family(n)), []).append(n)
+    famb = [n for g in groups.values() for n in out_of_order(g, exp)]
+    lines = []
+    if famb:
+        lines.append(f"family order differs [{k[0]} {k[1]}]: {len(famb)}: {' '.join(famb)}")
+    if anyb and all_lines:
+        lines.append(f"order differs [{k[0]} {k[1]}]: {len(anyb)}: {' '.join(anyb[:16])}")
+    return len(famb), len(anyb), moved, lines
+
+
 def sweep(inc, table, live, jobs=None, show=50, all_lines=False, headers=None):
     cfgs = configs()
     headers = headers or public_headers(inc if inc != "/usr/include" else None)
-    niji = run_all(None if inc == "/usr/include" else inc, headers, cfgs, jobs, with_deps=True)
     t = table_ranks(table)
     if live:
         # The reference's own sequence per configuration, over the names the table holds for the header (the macros
@@ -262,25 +304,15 @@ def sweep(inc, table, live, jobs=None, show=50, all_lines=False, headers=None):
         ref = run_all(None, headers, cfgs, jobs)
         ranks = {k: {n: i for i, n in enumerate(s) if n in t.get(k[0], {})} for k, s in ref.items()}
     else:
-        ranks = {k: t.get(k[0], {}) for k in niji}
+        ranks = None
+    # Each sequence compared in the worker that read it.
+    niji = run_all(None if inc == "/usr/include" else inc, headers, cfgs, jobs, with_deps=True,
+                   then=lambda k, res: compare(k, res, (ranks.get(k, {}) if live else t.get(k[0], {})), all_lines))
     fam_diffs, any_diffs, moved, lines = 0, 0, 0, []
     for k in sorted(niji):
-        seq, deps, units = niji[k]
-        rank = ranks.get(k, {})
-        seq = [n for n in seq if readable(n) and n in rank]
-        exp = expected(seq, rank, deps)
-        moved += len(out_of_order(sorted(exp, key=exp.get), rank))
-        anyb = out_of_order(seq, exp)
-        any_diffs += len(anyb)
-        groups = {}
-        for n in seq:
-            groups.setdefault((units.get(n), family(n)), []).append(n)
-        famb = [n for g in groups.values() for n in out_of_order(g, exp)]
-        fam_diffs += len(famb)
-        if famb:
-            lines.append(f"family order differs [{k[0]} {k[1]}]: {len(famb)}: {' '.join(famb)}")
-        if anyb and all_lines:
-            lines.append(f"order differs [{k[0]} {k[1]}]: {len(anyb)}: {' '.join(anyb[:16])}")
+        fam, anyn, mv, ls = niji[k]
+        fam_diffs, any_diffs, moved = fam_diffs + fam, any_diffs + anyn, moved + mv
+        lines += ls
     for ln in lines[:show]:
         print(ln)
     print(f"macro-order: {fam_diffs} differences within a family, {any_diffs} between any two names, {moved} names placed "
