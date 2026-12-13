@@ -1,0 +1,18 @@
+{
+  "task": "PRODUCTS-VIEW-TRACE-NAMESPACE",
+  "result": "A products build's traces run outside so_view.py's view (so_view.py serves them; runner.sh routes each guard through tools/hottext/outside.py), so a direct gate's hot-text list again holds the nscache attach/map_shared path; init_cold_startup_functions_are_grouped green in a 2-step direct gate; plants 3/3 caught",
+  "branch": "task/products-view-trace-namespace",
+  "head": "0f49773cc",
+  "jobs": [{"host": "mei", "label": "products-view-trace-namespace-gate2"}, {"host": "mei", "label": "products-view-trace-namespace-plants2"}],
+  "rulings": [],
+  "informational": [
+    "The guard's, gdb's and the probe's own reads now happen outside the view, so the gate's NIJI_SO_READS=key watcher does not see them (guard.py and trace_gdb.py are in the key; the strict proof build, run without the view, still sees them). D-X.273.",
+    "startup_data.py's perf record of page_faults true still runs in the view (start-up only, never the name service); left as is.",
+    "Superseded: mei products-view-trace-namespace-gate (head dabd9f247; red only on labnames hottext_scripts_run_python_without_bytecode, the missing -B fixed in 0f49773cc; init_cold_startup_functions_are_grouped passed there, map_shared count 1 in target/product/fast/hot-text.list) and products-view-trace-namespace-plants (head dabd9f247, 3/3 caught)."
+  ],
+  "refused": ["jobrun labels pvtn-gate and pvtn-plants (label must start with the story id); re-run as products-view-trace-namespace-*"],
+  "impact": [
+    {"kind": "correctness", "what": "map_shared entries in a direct gate's target/product/fast/hot-text.list", "before": 0, "after": 1, "unit": "lines", "measured": true},
+    {"kind": "unblock", "what": "direct gates that run niji-products: init_cold_startup_functions_are_grouped green again (known-red #136)", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
