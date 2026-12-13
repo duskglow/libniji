@@ -36,3 +36,8 @@ Head: code 1da0c9a90 (gate plants-build-what-is-read-2-gate rc 0; plants plants-
 
 ## Exact next step
 None for this story if the gate and plants of this leg are green: land it.
+
+## Leg 4 (PLANTS-BUILD-WHAT-IS-READ-3)
+- Review R1 blockers fixed: docs/plants.md section "Which commands rebuild the products" now states the static/audit/named-check rule and the align/partial-write skip lines; D-X.269 added; baseline_plants has its doc comment back; the hint no longer says a SURVIVED never happens.
+- Doc and comment/string change only: no new plant. Gate plants-build-what-is-read-3-gate rc 0; clippy and static clean on keke n2.
+- Not done (review notes, not blocking): second text parser of main.rs dispatch arms vs build.rs; test comment lists.
