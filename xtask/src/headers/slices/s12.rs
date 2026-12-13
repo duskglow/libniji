@@ -348,7 +348,8 @@ mod tests {
     // HEADER-CHECK-PROBE-CACHE), through header_check.py on <sys/vlimit.h> of a copy of libc-include/ (its INFINITY is
     // an enforced pair of header_checks/form.py): a warm run reuses every compile and listing; a planted INFINITY of
     // type long must miss and fail the check as an uncached run does; put back, it passes from the store. Defects:
-    // object runs not cached, a stored listing used after the header it was made from changed.
+    // object runs not cached, a stored listing used after the header it was made from changed, a forked worker's
+    // results or counts lost.
     #[test]
     fn header_check_cache_follows_the_form_probes_inputs() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -396,6 +397,8 @@ mod tests {
         let floor = form(true, false).2.expect("cache summary")[1];
         let cold = form(true, true);
         assert_eq!((&cold.0, &cold.1), (&fresh.0, &fresh.1), "form probe, cold cached run");
+        // The probe's runs, made in forked workers, reach the summary (and so the store): a lost count fails here.
+        assert!(cold.2.expect("cache summary")[0] > 0, "form probe, cold cached run: no compile counted as ran");
         let warm = form(true, true);
         assert_eq!((&warm.0, &warm.1, warm.2), (&fresh.0, &fresh.1, Some([0, floor])), "form probe, warm run: every compile and listing reused");
         let vlimit = inc.join("sys/vlimit.h");

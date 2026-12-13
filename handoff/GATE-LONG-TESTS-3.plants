@@ -3,4 +3,4 @@ getpass-nomem-not-drained | crates/boundary/src/users.rs | lit:if fail.is_some()
 form-arr-variable-length | spec/tools/header_checks/form.py | lit:"arr": f"static char niji_a_{i} ==> "arr": f"char niji_a_{i} | python3 -I spec/tools/header_check.py --only "form macro probe" | msg:form control NIJI_RT \w+: arr
 form-ice-not-tested | spec/tools/header_checks/form.py | lit:body = {"ice": text, ==> body = {"ice": "(void)0;", | python3 -I spec/tools/header_check.py --only "form macro probe" | msg:form control NIJI_RT \w+: ice
 macro-order-deps-lost | spec/tools/macro_order.py | lit:deps[name] = text[m.end():end if end >= 0 else len(text)] ==> deps[name] = "" | python3 -I spec/tools/header_check.py --only "macro order" | msg:GAPS-S
-fork-map-misordered | spec/tools/header_probe.py | lit:return list(ex.map(_fork_item, range(len(items)))) ==> return list(ex.map(_fork_item, range(len(items))))[::-1] | python3 -I spec/tools/header_check.py --only "form macro probe" | msg:raised|FAIL form
+fork-map-misordered | spec/tools/header_probe.py | lit:out.append(got) ==> out.insert(0, got) | python3 -I spec/tools/header_check.py --only "form macro probe" | msg:raised|FAIL form
