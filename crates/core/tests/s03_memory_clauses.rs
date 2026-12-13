@@ -92,14 +92,16 @@ fn run_probe(test: &str, name: &str) -> std::process::Output {
 }
 
 /// Run `body` alone in a re-executed copy of this binary (one test, one thread), so that heap
-/// statistics see no other test's allocations. In the copy, `body` runs directly.
+/// statistics see no other test's allocations. In the copy, `body` runs directly once libtest's
+/// main thread has parked (`selftest::others_settled`): until then it still allocates and maps.
 fn isolated(test: &str, body: impl FnOnce()) {
     if probe().as_deref() == Some(test) {
+        assert!(selftest::others_settled(), "{test}: libtest's main thread never parked in futex, or /proc unreadable (hang guard)");
         body();
         return;
     }
     let o = run_probe(test, test);
-    assert!(o.status.success(), "{test} in isolation: {}", String::from_utf8_lossy(&o.stdout));
+    assert!(o.status.success(), "{test} in isolation: {}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
 }
 
 /// A deterministic generator for the trace tests.

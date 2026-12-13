@@ -3,10 +3,121 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-11.1` below.
+snapshot's list is in `snapshot-2026-12-12.2` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: fifty-sixth pre-release, 2026-12-12 (`snapshot-2026-12-12.2`)
+
+This is the fifty-sixth public pre-release. `main` is promoted to commit `a9379f1d`, tagged `snapshot-2026-12-12.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-11.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-11.1). Snapshot 12-12.1
+was not published: its validation found two build defects, which this snapshot fixes.
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries the fix for
+[#32](https://github.com/duskglow/libniji/issues/32): `<stdio.h>` declares `fseeko` and `ftello` under
+`-std=c99 -D_LARGEFILE_SOURCE`, which aom's build uses.
+
+### Summary
+
+- **`_LARGEFILE_SOURCE` declares `fseeko` and `ftello` in every language mode
+  ([#32](https://github.com/duskglow/libniji/issues/32)).** `<stdio.h>` under `-std=c99 -D_LARGEFILE_SOURCE` declares
+  both, as with the reference. Under a strict mode with `_LARGEFILE64_SOURCE` alone, the headers show the `*64`
+  functions without `off64_t` and the other names the reference keeps for POSIX modes. Checked on this snapshot's
+  headers with the issue's probe and its whole flag table: every row matches stock.
+- **Reproducible builds.** Building one source twice now gives the same `libc.a` and `libc.so.6` layout. The build's
+  trace of its threaded fork probe no longer depends on which thread the build host happened to schedule first. On
+  this snapshot, the six product builds (the `.dsc` and the binNMU, each as system library and beside glibc, and
+  `build.sh`'s two) are identical, and the packages from the `.dsc` equal `build.sh`'s byte for byte.
+- **A static program takes only the parts of `libc.a` it uses.** `libc.a` carries libniji's Rust code as one archive
+  member per section instead of one large member. An ordinary static link (no `--gc-sections`) therefore pulls only
+  the functions and data its references reach, with the same generated code. `libc.so.6` is unchanged.
+- **`libc.so.6`'s start-up code laid out for dynamic programs.** The build traces `libc.so.6` in dynamically linked
+  programs started by libniji's loader, and groups the functions they run with the start-up code. Page faults per
+  start, measured on a Haswell-EP host against the same build without this change:
+
+  | Program | Before | After |
+  |---|---|---|
+  | Empty dynamic program | 50 | 48 |
+  | `ls /usr` | 114 | 109 |
+  | `gzip --version` | 72 | 69 |
+  | `sort --version` | 221 | 217 |
+
+  17 of 23 measured programs take fewer, 4 the same, and 2 one more each.
+- **Wide string functions read only as far as their answer.** These functions no longer measure the whole string, or
+  the set or delimiter string they are given, before they start:
+  - `wcscmp`, `wcscoll`, `wcscasecmp`, `wcschr`, `wcsspn`, `wcscspn`, `wcspbrk` and `wcstok`;
+  - every `wcsto*` conversion;
+  - `strtok`, `strtok_r` and `strsep`.
+
+  `wcslen`, `wcsnlen` and the functions that need the whole wide string measure it with a vector scanner. Results,
+  end pointers and `errno` are unchanged.
+- **Locale facts derived once.** Some facts are now derived once per locale, at the first call that needs them, not
+  on every call:
+  - `LC_TIME`'s string encoding, eras and alternative digits, as `strptime` and `strftime` read them;
+  - `LC_NUMERIC`'s wide radix and thousands separator, as the wide `strtod`/`wcstol` family and the wide `scanf`
+    read them.
+
+  Results are unchanged.
+- **`fork` children of threaded programs.**
+  - A child never waits for a library lock that a vanished thread held, so `opendir`, `closedir`, `setlocale` and
+    the like no longer hang there. A `DIR` another thread was reading at the fork is refused in the child.
+  - A child forked while another thread was inside `system` keeps `SIGINT` and `SIGQUIT` ignored, as POSIX asks.
+  - A child reuses the cached memory of ended threads for its first thread, instead of mapping a new stack.
+- **A thread may end inside a `glob` call-out.** `pthread_exit`, cancellation or a C++ exception in `errfunc` or a
+  `GLOB_ALTDIRFUNC` function now unwinds through `glob`: cleanup handlers run, `pthread_join` returns the value, and
+  the directory `glob` had open is closed. The process used to abort.
+
+Other changes:
+
+- **Header attributes match the reference's declarations.**
+  - `const` is no longer declared on functions that may set `errno` or depend on the rounding mode (`cos`, `sin`,
+    `tanh`, `fma`, `rint` and others).
+  - `pure` is no longer declared on the wide-character classifiers.
+  - `warn_unused_result` follows the reference: `abs` and kin under `_FORTIFY_SOURCE`; `strdup` without it.
+
+  This matters only to builds with `-fno-builtin`.
+- **One notion of "single-threaded" for the library's own locks.** The library decides whether to skip a lock from
+  its own private thread mode only. `__libc_single_threaded` stays exported and correct for programs, but writing it
+  no longer changes any lock. After `clone` with `CLONE_VM`, the locks are taken.
+- **Address space.**
+  - The locale record table no longer reserves 112 KiB of `.bss` in every process.
+  - Freed small blocks serve nearby smaller sizes before a new slab is mapped.
+- **A static program that replaces `malloc`, `free`, `calloc` and `realloc`** gets the library's internal
+  allocations through its own functions too, as a dynamic program already did.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261212.2+a9379f1d352a`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261212.2-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261212.2-1.dsc`, with `niji_2.39+niji20261212.2.orig.tar.xz` and
+  `niji_2.39+niji20261212.2-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-11.1, run on the attached packages | 113 steps pass, no new difference (one advisory header-comparison step reports attribute spellings only, recorded) |
+| The configure comparison against stock (cdiff) | no new difference |
+| aom's header probe and its flag table (#32) | every row matches stock |
+| Six product builds, and packages from the `.dsc` against `build.sh` | identical |
+| Debian's `rustc-web` 1.96 built against these packages | builds; its packages pass the product check |
+| `h2ph` over every installed header, then `perl -c` on each `.ph`; Debian's perl header check | pass |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, the wide-string text smoke against stock | pass on these packages |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-11.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-11.1).
 
 ## libniji: fifty-fifth pre-release, 2026-12-11 (`snapshot-2026-12-11.1`)
 

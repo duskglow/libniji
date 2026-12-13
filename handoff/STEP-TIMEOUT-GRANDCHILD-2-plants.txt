@@ -1,0 +1,21 @@
+# STEP-TIMEOUT-GRANDCHILD-2: the step's group cleanup signals before it reads, never reads an unread group as empty,
+# and shares one group walk with the plants clock.
+# The first TERM dropped: a group that cannot be read gets only the later KILL; the test sees KILL, not TERM, ended it.
+no-first-term | xtask/src/plants/clock.rs | lit:let termed = signal_group(pgid, "-TERM"); ==> let termed = false; | cargo test -p xtask --bin xtask modules::plants::clock::tests::a_group_that_cannot_be_read_is_signalled_and_reported_not_ended -- --exact | msg:not sent TERM before it was read
+# A /proc that cannot be listed read as an empty group: the cleanup reports the group ended.
+scan-error-as-empty | crates/spectest/src/elapsed.rs | lit:for p in fs::read_dir(proc).map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", proc.display())))? { ==> for p in fs::read_dir(proc).into_iter().flatten() { | cargo test -p xtask --bin xtask modules::plants::clock::tests::a_group_that_cannot_be_read_is_signalled_and_reported_not_ended -- --exact | msg:reported ended
+# Any stat read error taken for an ended process: a member whose stat cannot be read is skipped.
+stat-error-as-ended | crates/spectest/src/elapsed.rs | lit:Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(ESRCH) => Ok(None), ==> Err(_) => Ok(None), | cargo test -p spectest --lib elapsed::tests::a_group_is_read_with_each_members_liveness_and_an_unread_one_is_an_error -- --exact | msg:unreadable stat read as ended
+# A zombie leader whose other threads still run counted as ended.
+zombie-leader-ended | crates/spectest/src/elapsed.rs | lit:let live = !exited(state) || zombie_has_live_thread(&p.path().join("task"))?; ==> let live = !exited(state); | cargo test -p spectest --lib elapsed::tests::a_group_is_read_with_each_members_liveness_and_an_unread_one_is_an_error -- --exact | msg:a_group_is_read_with_each_members_liveness.*(FAILED|panicked)|assertion .*left == right
+# The group kill disabled: a grandchild that ignores TERM outlives the step; end_group names it and the run fails.
+no-group-kill | xtask/src/plants/clock.rs | lit:if !kill_sent && since.elapsed() >= GROUP_GRACE { ==> if false { | cargo test -p xtask --bin xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group -- --exact | msg:a_timed_out_step_leaves_no_process_of_its_group.*(FAILED|panicked)|still alive
+# The group not read: end_group returns after TERM; the test checks the group at once and sees the survivors.
+no-group-walk | xtask/src/plants/clock.rs | lit:if left.as_ref().is_ok_and(Vec::is_empty) { ==> if true { | cargo test -p xtask --bin xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group -- --exact | msg:survived the step's timeout
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# no-first-term: CAUGHT, caught by xtask modules::plants::clock::tests::a_group_that_cannot_be_read_is_signalled_and_reported_not_ended
+# scan-error-as-empty: CAUGHT, caught by xtask modules::plants::clock::tests::a_group_that_cannot_be_read_is_signalled_and_reported_not_ended
+# stat-error-as-ended: CAUGHT, caught by spectest elapsed::tests::a_group_is_read_with_each_members_liveness_and_an_unread_one_is_an_error
+# zombie-leader-ended: CAUGHT, caught by spectest elapsed::tests::a_group_is_read_with_each_members_liveness_and_an_unread_one_is_an_error
+# no-group-kill: CAUGHT, caught by xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group
+# no-group-walk: CAUGHT, caught by xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group

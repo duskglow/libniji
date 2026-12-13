@@ -1918,7 +1918,7 @@ fn fmemopen_contract(al: Alloc<'_>, buf: usize, size: usize, mode: KResult<&[u8]
     })
 }
 
-/// `open_memstream(&ptr, &size)`: a write-only stream to a growing buffer, published through
+/// `open_memstream(&ptr, &size)`: a read/write stream on a growing buffer, published through
 /// the caller's variables at `fflush` and `fclose`.
 pub fn open_memstream(al: Alloc<'_>, ptr: KResult<usize>, size: KResult<usize>, wide: bool) -> KResult<usize> {
     let (ptr_var, size_var) = (ptr?, size?);
@@ -1926,8 +1926,8 @@ pub fn open_memstream(al: Alloc<'_>, ptr: KResult<usize>, size: KResult<usize>, 
     if buf == 0 {
         return Err(Errno::ENOMEM);
     }
-    let g = sc::GrowStream { ptr_var, size_var, buf, cap: 64, len: 0, filled: 0, pos: 0, wide };
-    let m = sc::Mode { write: true, first: b'w', ..sc::Mode::default() };
+    let g = sc::GrowStream { ptr_var, size_var, buf, cap: 64, len: 0, filled: 0, pos: 0, rd: 0, wide };
+    let m = sc::Mode { read: true, write: true, first: b'w', ..sc::Mode::default() };
     let fp = open_stream(al, Kind::Grow(g), &m, -1).inspect_err(|_| Glue.free(buf))?;
     if wide {
         // `open_wmemstream`: wide-oriented from the start, on `wchar_t` units.

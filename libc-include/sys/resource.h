@@ -586,8 +586,9 @@ extern int prlimit64 (int, enum __rlimit_resource, const struct rlimit64 *, stru
 # ifndef RLIM_NLIMITS
 #  define RLIM_NLIMITS __RLIMIT_NLIMITS
 # endif
-# ifndef RLIM_INFINITY
-#  define RLIM_INFINITY 18446744073709551615UL
+# ifndef __NIJI_D_m_RLIM_INFINITY
+#  define __NIJI_D_m_RLIM_INFINITY 1
+# define RLIM_INFINITY 18446744073709551615UL
 # endif
 #endif
 #if __NIJI_LFS64
@@ -606,10 +607,14 @@ extern int prlimit64 (int, enum __rlimit_resource, const struct rlimit64 *, stru
 # endif
 #endif
 #if defined __USE_GNU
-# ifndef RUSAGE_THREAD
-#  define RUSAGE_THREAD RUSAGE_THREAD
+# ifndef __NIJI_D_m_RUSAGE_THREAD
+#  define __NIJI_D_m_RUSAGE_THREAD 1
+# define RUSAGE_THREAD RUSAGE_THREAD
 # endif
+# ifndef __NIJI_D_m_RUSAGE_LWP
+#  define __NIJI_D_m_RUSAGE_LWP 1
 # define RUSAGE_LWP RUSAGE_THREAD
+# endif
 #endif
 #if 1
 # define PRIO_MIN (-20)

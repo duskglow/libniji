@@ -36,24 +36,33 @@ struct flock64 {
 #if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # ifndef __NIJI_D_struct_stat64
 #  define __NIJI_D_struct_stat64 1
@@ -79,38 +88,50 @@ struct stat64 {
 #if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # ifndef __NIJI_D_struct_stat
@@ -716,14 +737,17 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 #endif
 #if 1
 # define __FD_SETSIZE 1024
-# ifndef F_GETLK64
-#  define F_GETLK64 5
+# ifndef __NIJI_D_m_F_GETLK64
+#  define __NIJI_D_m_F_GETLK64 1
+# define F_GETLK64 5
 # endif
-# ifndef F_SETLK64
-#  define F_SETLK64 6
+# ifndef __NIJI_D_m_F_SETLK64
+#  define __NIJI_D_m_F_SETLK64 1
+# define F_SETLK64 6
 # endif
-# ifndef F_SETLKW64
-#  define F_SETLKW64 7
+# ifndef __NIJI_D_m_F_SETLKW64
+#  define __NIJI_D_m_F_SETLKW64 1
+# define F_SETLKW64 7
 # endif
 # ifndef O_ACCMODE
 #  define O_ACCMODE 3
@@ -767,11 +791,7 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 # endif
 # ifndef F_GETLK
 #  define F_GETLK F_GETLK64
-# endif
-# ifndef F_SETLK
 #  define F_SETLK F_SETLK64
-# endif
-# ifndef F_SETLKW
 #  define F_SETLKW F_SETLKW64
 # endif
 #endif
@@ -792,8 +812,9 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 # ifndef O_NOFOLLOW
 #  define O_NOFOLLOW 131072
 # endif
-# ifndef O_CLOEXEC
-#  define O_CLOEXEC 524288
+# ifndef __NIJI_D_m_O_CLOEXEC
+#  define __NIJI_D_m_O_CLOEXEC 1
+# define O_CLOEXEC 0x80000
 # endif
 #endif
 #if defined __USE_GNU
@@ -946,8 +967,9 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 #if defined __USE_MISC
 # define FAPPEND O_APPEND
 # define FFSYNC O_FSYNC
-# ifndef FASYNC
-#  define FASYNC O_ASYNC
+# ifndef __NIJI_D_m_FASYNC
+#  define __NIJI_D_m_FASYNC 1
+# define FASYNC O_ASYNC
 # endif
 # define FNONBLOCK O_NONBLOCK
 # define FNDELAY O_NDELAY
@@ -1042,14 +1064,17 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 # endif
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
-# ifndef S_IRUSR
-#  define S_IRUSR 256
+# ifndef __NIJI_D_m_S_IRUSR
+#  define __NIJI_D_m_S_IRUSR 1
+# define S_IRUSR 0400
 # endif
-# ifndef S_IWUSR
-#  define S_IWUSR 128
+# ifndef __NIJI_D_m_S_IWUSR
+#  define __NIJI_D_m_S_IWUSR 1
+# define S_IWUSR 0200
 # endif
-# ifndef S_IXUSR
-#  define S_IXUSR 64
+# ifndef __NIJI_D_m_S_IXUSR
+#  define __NIJI_D_m_S_IXUSR 1
+# define S_IXUSR 0100
 # endif
 # ifndef S_IRWXU
 #  define S_IRWXU 448
@@ -1099,8 +1124,9 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 # ifndef AT_SYMLINK_NOFOLLOW
 #  define AT_SYMLINK_NOFOLLOW 256
 # endif
-# ifndef AT_REMOVEDIR
-#  define AT_REMOVEDIR 512
+# ifndef __NIJI_D_m_AT_REMOVEDIR
+#  define __NIJI_D_m_AT_REMOVEDIR 1
+# define AT_REMOVEDIR 0x200
 # endif
 #endif
 #if defined __USE_GNU

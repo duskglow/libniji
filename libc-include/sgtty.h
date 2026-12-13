@@ -138,8 +138,9 @@ extern int stty (int, const struct sgttyb *);
 # ifndef SIOCDELMULTI
 #  define SIOCDELMULTI 35122
 # endif
-# ifndef SIOCGIFINDEX
-#  define SIOCGIFINDEX 35123
+# ifndef __NIJI_D_m_SIOCGIFINDEX
+#  define __NIJI_D_m_SIOCGIFINDEX 1
+# define SIOCGIFINDEX 0x8933
 # endif
 # define SIOGIFINDEX SIOCGIFINDEX
 # ifndef SIOCSIFPFLAGS
@@ -224,11 +225,13 @@ extern int stty (int, const struct sgttyb *);
 # ifndef TIOCM_CTS
 #  define TIOCM_CTS 32
 # endif
-# ifndef TIOCM_CAR
-#  define TIOCM_CAR 64
+# ifndef __NIJI_D_m_TIOCM_CAR
+#  define __NIJI_D_m_TIOCM_CAR 1
+# define TIOCM_CAR 0x040
 # endif
-# ifndef TIOCM_RNG
-#  define TIOCM_RNG 128
+# ifndef __NIJI_D_m_TIOCM_RNG
+#  define __NIJI_D_m_TIOCM_RNG 1
+# define TIOCM_RNG 0x080
 # endif
 # ifndef TIOCM_DSR
 #  define TIOCM_DSR 256
@@ -269,7 +272,7 @@ extern int stty (int, const struct sgttyb *);
 # endif
 # ifndef __NIJI_D_m_TTYDEF_SPEED
 #  define __NIJI_D_m_TTYDEF_SPEED 1
-# define TTYDEF_SPEED B9600
+# define TTYDEF_SPEED (B9600)
 # endif
 # define CEOF 4
 # define CEOL '\000'

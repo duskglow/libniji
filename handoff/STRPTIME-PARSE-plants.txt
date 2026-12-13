@@ -1,0 +1,18 @@
+# STRPTIME-PARSE plants: finish's month-and-day date maths (month table, leap day), the bounded-field loop over the
+# known bytes (bound and width tested before the next digit; a field running past the known bytes is recorded),
+# walk's conversion-letter read, and the LC_TIME facts read only for a modified conversion.
+ymd-yday | crates/core/src/time/parse.rs | lit:+ leap + i64::from(d) - 1; ==> + leap + i64::from(d); | cargo test -p niji --lib time::parse | msg:assertion .*failed
+ymd-leap | crates/core/src/time/parse.rs | lit:i64::from(m >= 2 && civil::is_leap(y)); ==> i64::from(m >= 1 && civil::is_leap(y)); | cargo test -p niji --lib time::parse | msg:assertion .*failed
+field-bound | crates/core/src/time/parse.rs | lit:if v * 10 > hi || !d.is_ascii_digit() { ==> if v * 10 > hi * 10 || !d.is_ascii_digit() { | cargo test -p niji --lib time::parse | msg:assertion .*failed
+field-width | crates/core/src/time/parse.rs | lit:let w = self.input.known_span(start, end); ==> let w = self.input.known_span(start, usize::MAX); | cargo test -p niji --lib time::parse | msg:assertion .*failed
+field-past-known | crates/core/src/time/parse.rs | lit:if n == w.len() && p < end && v * 10 <= hi { ==> if false && n == w.len() && p < end && v * 10 <= hi { | cargo test -p niji --lib time::parse | msg:panicked
+spec-modifier | crates/core/src/time/parse.rs | lit:matches!(first, b'E' ==> matches!(first, b'X' | cargo test -p niji --lib time::parse | msg:panicked
+facts-eras | crates/core/src/time/parse.rs | lit:&& self.loc.time_facts().eras; ==> && !self.loc.time_facts().eras; | cargo test -p niji --lib time::parse | msg:assertion .*failed
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# ymd-yday: CAUGHT, caught by niji time::parse::tests::dates_and_computed_fields
+# ymd-leap: CAUGHT, caught by niji time::parse::tests::dates_and_computed_fields
+# field-bound: CAUGHT, caught by niji time::parse::tests::numbers
+# field-width: CAUGHT, caught by niji time::parse::tests::numbers
+# field-past-known: CAUGHT, caught by niji time::parse::tests::a_parse_gives_the_whole_text_answer_however_its_source_learns
+# spec-modifier: CAUGHT, caught by niji time::parse::tests::literals_and_modifiers
+# facts-eras: CAUGHT, caught by niji time::parse::tests::literals_and_modifiers

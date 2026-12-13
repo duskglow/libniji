@@ -29,28 +29,37 @@ __NIJI_BEGIN_C
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # ifndef __NIJI_D_struct_stat
@@ -93,28 +102,37 @@ struct stat {
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # ifndef __NIJI_D_struct_stat64
@@ -156,10 +174,13 @@ struct stat64 {
 #if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 #endif
 #if 1
@@ -672,14 +693,17 @@ extern int mknodat (int, const char *, unsigned int, unsigned long) __NIJI_NOTHR
 # endif
 #endif
 #if 1
-# ifndef S_IRUSR
-#  define S_IRUSR 256
+# ifndef __NIJI_D_m_S_IRUSR
+#  define __NIJI_D_m_S_IRUSR 1
+# define S_IRUSR 0400
 # endif
-# ifndef S_IWUSR
-#  define S_IWUSR 128
+# ifndef __NIJI_D_m_S_IWUSR
+#  define __NIJI_D_m_S_IWUSR 1
+# define S_IWUSR 0200
 # endif
-# ifndef S_IXUSR
-#  define S_IXUSR 64
+# ifndef __NIJI_D_m_S_IXUSR
+#  define __NIJI_D_m_S_IXUSR 1
+# define S_IXUSR 0100
 # endif
 # ifndef S_IRWXU
 #  define S_IRWXU 448

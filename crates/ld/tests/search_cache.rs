@@ -221,7 +221,7 @@ fn search_dirs_follow_the_search() {
             let mut got = Vec::new();
             search::dirs::<Native>(chain, &x, &mut |d| {
                 got.push(format!("{}/libq.so.1", String::from_utf8(d.to_vec()).unwrap()));
-                true
+                core::ops::ControlFlow::Continue(())
             });
             let want: Vec<String> = candidates("libq.so.1", chain, &x).into_iter().map(|p| p.replace("/./", "/")).collect();
             let got: Vec<String> = got.into_iter().map(|p| p.replace("/./", "/")).collect();
@@ -231,9 +231,9 @@ fn search_dirs_follow_the_search() {
     let mut first = Vec::new();
     search::dirs::<Native>(&[lib, prog], &ctx(false, None, None), &mut |d| {
         first.push(d.to_vec());
-        false
+        core::ops::ControlFlow::Break(())
     });
-    assert_eq!(first, [b"/r1".to_vec()], "returning false stops the walk");
+    assert_eq!(first, [b"/r1".to_vec()], "breaking stops the walk");
 }
 
 /// s27_1_c_1_1, threat model rules 1-3 and 5 in a secure process: LD_LIBRARY_PATH ignored, `$ORIGIN` only in a
@@ -287,7 +287,7 @@ fn search_pinned_sonames() {
         let mut listed = Vec::new();
         search::dirs::<Native>(&[Scope::default()], &x, &mut |d| {
             listed.push(String::from_utf8(d.to_vec()).unwrap());
-            true
+            core::ops::ControlFlow::Continue(())
         });
         if px.is_root() {
             assert!(Native::SYSTEM_DIRS.iter().all(|d| px.trusted::<Native>(d.as_bytes())), "prefix /: every default directory is trusted");

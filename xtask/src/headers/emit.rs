@@ -367,11 +367,17 @@ impl Gen<'_> {
         // reference names it (enum-macros.tsv), where this header declares it, else its value.
         // An alias the header shows in only some of the macro's configurations names it there only.
         // A macro-spellings.tsv row is the text everywhere (the kernel header's, token for token), in the header's form.
+        // With a `kernel_defined` condition, the definition is skipped where that kernel header already made its own.
         if let Some(s) = self.t.spellings.get(name) {
-            if self.t.redefined(&self.header, name) {
-                self.out.push(format!("# define {name} {s}"));
-            } else {
-                self.out.extend([format!("# ifndef {name}"), format!("#  define {name} {s}"), "# endif".into()]);
+            let open = match (self.t.spelling_kernel.get(name), self.t.redefined(&self.header, name)) {
+                (None, true) => None,
+                (None, false) => Some(format!("# ifndef {name}")),
+                (Some(c), true) => Some(format!("# if !({c})")),
+                (Some(c), false) => Some(format!("# if !({c}) && !defined {name}")),
+            };
+            match open {
+                None => self.out.push(format!("# define {name} {s}")),
+                Some(o) => self.out.extend([o, format!("#  define {name} {s}"), "# endif".into()]),
             }
             return;
         }

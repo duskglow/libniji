@@ -9,9 +9,44 @@
 #   as the reference's (form.py FORM-DIFF).
 # * source `-`: no kernel header defines the name, or the reference's text differs from the kernel's (SC_MASK: a
 #   redefinition either order, its definition still replaces a program's). MTIOC*CONFIG: the `_IOR`/`_IOW` form of
-#   their value ('m', 4 and 5, sizeof (struct mtconfiginfo) 48). TTYDEF_SPEED: B9600 in every header (the termios
+#   their value ('m', 4 and 5, sizeof (struct mtconfiginfo) 48). TTYDEF_SPEED: (B9600) in every header (the termios
 #   constant; with <sys/ioctl.h> alone it is no integer constant, as the reference's).
-name	spelling	source
+# * A name of a macro-aliases.tsv pair (header_checks/aliases.py order): the reference's definition replaces a
+#   program's, so a program that defines either name as the other first still gets both values. The text is the
+#   reference's where a redefinition probe found it (`#define N <text>` after the header draws no warning: the B*
+#   octal forms, the decimal F_*LK64, IPOPT_*, PF_*, SIGPOLL, the `(Y + 0)` aliases, AF_PPPOX as PF_PPPOX and the
+#   other kernel-spelled aliases as their target); else (O_CLOEXEC, RLIM_INFINITY,
+#   S_I?USR, _NSIG) a text that, like the reference's, is neither the kernel's nor the decimal value, so the same
+#   programs see a redefinition warning.
+# * <sys/mman.h> with <linux/mman.h>, either order, `-Wsystem-headers`: the reference's warnings name by name. PROT_*,
+#   MAP_SHARED/PRIVATE/TYPE/FIXED*, MAP_32BIT/ABOVE4G, PKEY_DISABLE_* in the kernel's text (no warning); MAP_DENYWRITE
+#   ... MAP_SYNC, MAP_HUGE_*, SHADOW_STACK_SET_TOKEN in the reference's text (redefinition probe), which replaces the
+#   kernel's when <linux/mman.h> came first.
+# * The hexadecimal IPTOS_CLASS_*, IPTOS_LOWCOST and IPOPT_DEBMEAS, PT_GNU_EH_FRAME (0x6474e550), and the aliases
+#   spelled as their target (IPTOS_PREC_*, IPTOS_MINCOST, IPTOS_CLASS_DEFAULT, IPOPT_MEASUREMENT/SEC/SID,
+#   ELFOSABI_LINUX, FASYNC, IFNAMSIZ, IPV6_ADD/DROP_MEMBERSHIP, SIGIOT, RUSAGE_LWP; RUSAGE_THREAD as its own enumerator): redefinition probes (alias_matrix.py oracle). DLFO_EH_SEGMENT_TYPE is the template's
+#   (`@@spelling`, dlfcn.h.in: the value where <elf.h> has not defined PT_GNU_EH_FRAME, D-X.204).
+# * kernel_defined (optional): a condition under which a kernel UAPI header included earlier has defined the name
+#   (linux/libc-compat.h's protocol); the definition is skipped there, the kernel's stays in force and nothing is
+#   redefined, as in the reference (alias_matrix.py, kernel header first). Empty or absent: none.
+name	spelling	source	kernel_defined
+ADJ_ESTERROR	0x0008	linux/timex.h
+ADJ_FREQUENCY	0x0002	linux/timex.h
+ADJ_MAXERROR	0x0004	linux/timex.h
+ADJ_MICRO	0x1000	linux/timex.h
+ADJ_NANO	0x2000	linux/timex.h
+ADJ_OFFSET	0x0001	linux/timex.h
+ADJ_OFFSET_SINGLESHOT	0x8001	linux/timex.h
+ADJ_STATUS	0x0010	linux/timex.h
+ADJ_TAI	0x0080	linux/timex.h
+ADJ_TICK	0x4000	linux/timex.h
+ADJ_TIMECONST	0x0020	linux/timex.h
+AF_PPPOX	PF_PPPOX	-
+AF_TIPC	PF_TIPC	-
+AT_REMOVEDIR	0x200	linux/fcntl.h
+B19200	0000016	-
+B38400	0000017	-
+B9600	0000015	-
 BLKBSZGET	_IOR(0x12,112,size_t)	linux/fs.h
 BLKBSZSET	_IOW(0x12,113,size_t)	linux/fs.h
 BLKFRAGET	_IO(0x12,101)	linux/fs.h
@@ -21,7 +56,76 @@ BLKSECTGET	_IO(0x12,103)	linux/fs.h
 BLKSECTSET	_IO(0x12,102)	linux/fs.h
 BLKSSZGET	_IO(0x12,104)	linux/fs.h
 BLOCK_SIZE	(1<<BLOCK_SIZE_BITS)	linux/fs.h
+DLFO_EH_SEGMENT_TYPE	PT_GNU_EH_FRAME	-
+DT_ALPHA_PLTRO	(DT_LOPROC + 0)	-
+DT_IA_64_PLT_RESERVE	(DT_LOPROC + 0)	-
+DT_LOPROC	0x70000000	linux/elf.h
+DT_PPC64_GLINK	(DT_LOPROC + 0)	-
+DT_PPC_GOT	(DT_LOPROC + 0)	-
+DT_X86_64_PLT	(DT_LOPROC + 0)	-
+ELFOSABI_LINUX	ELFOSABI_GNU	-
+FASYNC	O_ASYNC	-
+F_GETLK	F_GETLK64	-
+F_GETLK64	5	-
+F_SETLK	F_SETLK64	-
+F_SETLK64	6	-
+F_SETLKW	F_SETLKW64	-
+F_SETLKW64	7	-
+IFNAMSIZ	IF_NAMESIZE	-
+IPOPT_DEBMEAS	0x40	-
+IPOPT_END	IPOPT_EOL	-
+IPOPT_EOL	0	-
+IPOPT_MEASUREMENT	IPOPT_DEBMEAS	-
+IPOPT_NOOP	IPOPT_NOP	-
+IPOPT_NOP	1	-
+IPOPT_SEC	IPOPT_SECURITY	-
+IPOPT_SID	IPOPT_SATID	-
+IPOPT_TIMESTAMP	IPOPT_TS	-
+IPOPT_TS	68	-
+IPTOS_CLASS_CS0	0x00	-
+IPTOS_CLASS_CS1	0x20	-
+IPTOS_CLASS_CS2	0x40	-
+IPTOS_CLASS_CS3	0x60	-
+IPTOS_CLASS_CS4	0x80	-
+IPTOS_CLASS_CS5	0xa0	-
+IPTOS_CLASS_CS6	0xc0	-
+IPTOS_CLASS_CS7	0xe0	-
+IPTOS_CLASS_DEFAULT	IPTOS_CLASS_CS0	-
+IPTOS_CLASS_MASK	0xe0	-
+IPTOS_LOWCOST	0x02	-
+IPTOS_MINCOST	IPTOS_LOWCOST	-
+IPTOS_PREC_CRITIC_ECP	IPTOS_CLASS_CS5	-
+IPTOS_PREC_FLASH	IPTOS_CLASS_CS3	-
+IPTOS_PREC_FLASHOVERRIDE	IPTOS_CLASS_CS4	-
+IPTOS_PREC_IMMEDIATE	IPTOS_CLASS_CS2	-
+IPTOS_PREC_INTERNETCONTROL	IPTOS_CLASS_CS6	-
+IPTOS_PREC_MASK	IPTOS_CLASS_MASK	-
+IPTOS_PREC_NETCONTROL	IPTOS_CLASS_CS7	-
+IPTOS_PREC_PRIORITY	IPTOS_CLASS_CS1	-
+IPTOS_PREC_ROUTINE	IPTOS_CLASS_CS0	-
+IPV6_ADD_MEMBERSHIP	IPV6_JOIN_GROUP	-	defined _LINUX_IN6_H && __UAPI_DEF_IPV6_OPTIONS
+IPV6_DROP_MEMBERSHIP	IPV6_LEAVE_GROUP	-	defined _LINUX_IN6_H && __UAPI_DEF_IPV6_OPTIONS
+MAP_32BIT	0x40	asm/mman.h
+MAP_ABOVE4G	0x80	asm/mman.h
 MAP_ANONYMOUS	0x20	asm-generic/mman-common.h
+MAP_DENYWRITE	0x00800	-
+MAP_EXECUTABLE	0x01000	-
+MAP_FIXED	0x10	asm-generic/mman-common.h
+MAP_FIXED_NOREPLACE	0x100000	asm-generic/mman-common.h
+MAP_GROWSDOWN	0x00100	-
+MAP_HUGETLB	0x40000	-
+MAP_HUGE_MASK	0x3f	-
+MAP_HUGE_SHIFT	26	-
+MAP_LOCKED	0x02000	-
+MAP_NONBLOCK	0x10000	-
+MAP_NORESERVE	0x04000	-
+MAP_POPULATE	0x08000	-
+MAP_PRIVATE	0x02	linux/mman.h
+MAP_SHARED	0x01	linux/mman.h
+MAP_SHARED_VALIDATE	0x03	linux/mman.h
+MAP_STACK	0x20000	-
+MAP_SYNC	0x80000	-
+MAP_TYPE	0x0f	asm-generic/mman-common.h
 MTIOCGET	_IOR('m', 2, struct mtget)	linux/mtio.h
 MTIOCGETCONFIG	_IOR('m', 4, struct mtconfiginfo)	-
 MTIOCPOS	_IOR('m', 3, struct mtpos)	linux/mtio.h
@@ -73,6 +177,12 @@ MT_ST_SETBOOLEANS	0x30000000	linux/mtio.h
 MT_ST_SOFTERR_MASK	0xffff	linux/mtio.h
 MT_ST_TWO_FM	0x10	linux/mtio.h
 MT_ST_WRITE_THRESHOLD	0x20000000	linux/mtio.h
+NSIG	_NSIG	-
+O_CLOEXEC	0x80000	-
+PF_PPPOX	24	-
+PF_TIPC	30	-
+PKEY_DISABLE_ACCESS	0x1	asm-generic/mman-common.h
+PKEY_DISABLE_WRITE	0x2	asm-generic/mman-common.h
 PPPIOCGASYNCMAP	_IOR('t', 88, int)	linux/ppp-ioctl.h
 PPPIOCGDEBUG	_IOR('t', 65, int)	linux/ppp-ioctl.h
 PPPIOCGFLAGS	_IOR('t', 90, int)	linux/ppp-ioctl.h
@@ -92,6 +202,24 @@ PPPIOCSNPMODE	_IOW('t', 75, struct npioctl)	linux/ppp-ioctl.h
 PPPIOCSRASYNCMAP	_IOW('t', 84, int)	linux/ppp-ioctl.h
 PPPIOCSXASYNCMAP	_IOW('t', 79, ext_accm)	linux/ppp-ioctl.h
 PPPIOCXFERUNIT	_IO('t', 78)	linux/ppp-ioctl.h
+PROT_EXEC	0x4	asm-generic/mman-common.h
+PROT_GROWSDOWN	0x01000000	asm-generic/mman-common.h
+PROT_GROWSUP	0x02000000	asm-generic/mman-common.h
+PROT_NONE	0x0	asm-generic/mman-common.h
+PROT_READ	0x1	asm-generic/mman-common.h
+PROT_WRITE	0x2	asm-generic/mman-common.h
+PT_GNU_EH_FRAME	0x6474e550	-
+PT_HP_TLS	(PT_LOOS + 0x0)	-
+PT_IA_64_ARCHEXT	(PT_LOPROC + 0)	-
+PT_LOOS	0x60000000	linux/elf.h
+PT_LOPROC	0x70000000	linux/elf.h
+RLIM_INFINITY	18446744073709551615UL	-
+RTF_MTU	0x0040	linux/route.h
+RUSAGE_LWP	RUSAGE_THREAD	-
+RUSAGE_THREAD	RUSAGE_THREAD	-
+SA_NODEFER	0x40000000	asm-generic/signal-defs.h
+SA_ONSTACK	0x08000000	asm-generic/signal-defs.h
+SA_RESETHAND	0x80000000	asm-generic/signal-defs.h
 SC_CCP_OPEN	0x00000040	linux/ppp-ioctl.h
 SC_CCP_UP	0x00000080	linux/ppp-ioctl.h
 SC_COMP_AC	0x00000002	linux/ppp-ioctl.h
@@ -116,13 +244,26 @@ SC_RCV_ODDP	0x08000000	linux/ppp-ioctl.h
 SC_REJ_COMP_AC	0x00000010	linux/ppp-ioctl.h
 SC_REJ_COMP_TCP	0x00000020	linux/ppp-ioctl.h
 SC_XMIT_BUSY	0x10000000	linux/ppp-ioctl.h
+SHADOW_STACK_SET_TOKEN	0x1	-
+SHT_IA_64_EXT	(SHT_LOPROC + 0)	-
+SHT_LOPROC	0x70000000	linux/elf.h
+SIGIO	SIGPOLL	-
+SIGIOT	SIGABRT	-
+SIGPOLL	29	-
+SIOCGIFINDEX	0x8933	linux/sockios.h
 SIOCGPPPCSTATS	(SIOCDEVPRIVATE + 2)	linux/ppp-ioctl.h
 SIOCGPPPSTATS	(SIOCDEVPRIVATE + 0)	linux/ppp-ioctl.h
 SIOCGPPPVER	(SIOCDEVPRIVATE + 1)	linux/ppp-ioctl.h
 SYNC_FILE_RANGE_WRITE_AND_WAIT	(SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WAIT_AFTER)	linux/fs.h
+S_IRUSR	0400	-
+S_IWUSR	0200	-
+S_IXUSR	0100	-
+TIOCM_CAR	0x040	asm-generic/termios.h
+TIOCM_RNG	0x080	asm-generic/termios.h
 TIOCSER_TEMT	0x01	asm-generic/ioctls.h
 TTYDEF_CFLAG	(CREAD | CS7 | PARENB | HUPCL)	-
 TTYDEF_IFLAG	(BRKINT | ISTRIP | ICRNL | IMAXBEL | IXON | IXANY)	-
 TTYDEF_LFLAG	(ECHO | ICANON | ISIG | IEXTEN | ECHOE | ECHOKE | ECHOCTL)	-
 TTYDEF_OFLAG	(OPOST | ONLCR | XTABS)	-
-TTYDEF_SPEED	B9600	-
+TTYDEF_SPEED	(B9600)	-
+_NSIG	(64 + 1)	-

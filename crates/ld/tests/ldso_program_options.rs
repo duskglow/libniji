@@ -18,6 +18,7 @@ use std::process::{Command, Output};
 
 use niji_ld::arch::{Arch, Native};
 use niji_ld::program;
+use niji_ld::search;
 
 /// System calls and output, shared by the program and the objects (no libc anywhere).
 const RT: &str = r#"
@@ -317,6 +318,23 @@ fn ldso_program_inhibit_rpath_hwcaps_and_lists() {
     assert!(o.lines().any(|l| l.starts_with("env_filtered[0x") && l.ends_with("]=\"ZZ_SECRET\"")) && !o.contains("hidden"), "{o}");
     assert!(o.lines().any(|l| l.starts_with("env[0x") && l.ends_with(r#"]="LD_X=a\"b\\c\011d""#)), "{o}");
     assert!(o.contains(&format!("path.rtld=\"{}\"\n", Native::INTERP)) && o.contains("dl_pagesize=0x") && o.contains("auxv[0x0].a_type=0x"), "{o}");
+    // path.system_dirs: every trusted directory in the search's order, each ending in `/` (the
+    // reference lists all of its default directories); with the prefix `/` there are several.
+    // The products' interpreter links the prefix of `cargo xtask so`'s environment.
+    let built = std::env::var("NIJI_PREFIX").unwrap_or_else(|_| search::DEFAULT_PREFIX.into());
+    let record = search::prefix_record(&built).expect("the products' prefix has a record");
+    let px = search::Prefix::of_record(&record).expect("the record reads back");
+    let dirs: Vec<String> = if px.is_root() {
+        Native::SYSTEM_DIRS.iter().map(|d| d.to_string()).collect()
+    } else {
+        let mut own = search::PathBuf::default();
+        assert!(px.own_lib(b"", &mut own));
+        vec![String::from_utf8(own.as_bytes().to_vec()).unwrap()]
+    };
+    assert!(!px.is_root() || dirs.len() > 1, "{dirs:?}");
+    let want: Vec<String> = dirs.iter().enumerate().map(|(i, d)| format!("path.system_dirs[{i:#x}]=\"{d}/\"")).collect();
+    let got: Vec<&str> = o.lines().filter(|l| l.starts_with("path.system_dirs")).collect();
+    assert_eq!(got, want, "{o}");
     // $PLATFORM: `haswell` exactly on an Intel CPU with x86-64-v3 among the supported subdirectories
     // (D-27.106, probed on Intel and AMD hosts).
     let subdirs = o.lines().find_map(|l| l.strip_prefix("dl_hwcaps_subdirs=")).unwrap_or_default();

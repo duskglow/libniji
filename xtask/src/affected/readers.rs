@@ -116,6 +116,10 @@ pub(super) fn module_root(f: &str) -> Option<String> {
 /// a path from a bare file name (`"README.md"` in a list of names to skip), so it needs a `/` before it or `join("`.
 pub(super) fn names_path(text: &str, path: &str) -> bool {
     let at = |pre: &str| pre.ends_with('/') || (pre.ends_with('"') && (path.contains('/') || pre.ends_with("join(\"")));
+    // One search of the whole text first: most texts never name the path, and a search per line costs far more.
+    if !text.contains(path) {
+        return false;
+    }
     text.lines().filter(|l| !matches!(l.trim_start().get(..2), Some("//" | "/*" | "* "))).any(|l| l.match_indices(path).any(|(i, _)| at(&l[..i])))
 }
 

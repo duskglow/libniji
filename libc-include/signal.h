@@ -148,10 +148,13 @@ struct sigevent {
 # endif
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
@@ -3725,8 +3728,9 @@ enum {
 # define SIGKILL 9
 # define SIGPIPE 13
 # define SIGALRM 14
-# ifndef SIGIOT
-#  define SIGIOT SIGABRT
+# ifndef __NIJI_D_m_SIGIOT
+#  define __NIJI_D_m_SIGIOT 1
+# define SIGIOT SIGABRT
 # endif
 # define SIGSTKFLT 16
 # define SIGPWR 30
@@ -3744,11 +3748,13 @@ enum {
 # define SIGCLD SIGCHLD
 # define SIGTTIN 21
 # define SIGTTOU 22
-# ifndef SIGPOLL
-#  define SIGPOLL 29
+# ifndef __NIJI_D_m_SIGPOLL
+#  define __NIJI_D_m_SIGPOLL 1
+# define SIGPOLL 29
 # endif
-# ifndef SIGIO
-#  define SIGIO SIGPOLL
+# ifndef __NIJI_D_m_SIGIO
+#  define __NIJI_D_m_SIGIO 1
+# define SIGIO SIGPOLL
 # endif
 # define SIGXFSZ 25
 # define SIGXCPU 24
@@ -3759,8 +3765,9 @@ enum {
 # define SIGWINCH 28
 # define __SIGRTMIN 32
 # define __SIGRTMAX 64
-# ifndef _NSIG
-#  define _NSIG 65
+# ifndef __NIJI_D_m__NSIG
+#  define __NIJI_D_m__NSIG 1
+# define _NSIG (64 + 1)
 # endif
 #endif
 #if __NIJI_POSIX >= 199309
@@ -4017,8 +4024,9 @@ enum {
 # endif
 #endif
 #if defined __USE_MISC
-# ifndef NSIG
-#  define NSIG _NSIG
+# ifndef __NIJI_D_m_NSIG
+#  define __NIJI_D_m_NSIG 1
+# define NSIG _NSIG
 # endif
 #endif
 #if __NIJI_POSIX >= 1
@@ -4033,19 +4041,22 @@ enum {
 # endif
 #endif
 #if defined __USE_MISC || __NIJI_XSI >= 450
-# ifndef SA_ONSTACK
-#  define SA_ONSTACK 134217728
+# ifndef __NIJI_D_m_SA_ONSTACK
+#  define __NIJI_D_m_SA_ONSTACK 1
+# define SA_ONSTACK 0x08000000
 # endif
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
 # ifndef SA_RESTART
 #  define SA_RESTART 268435456
 # endif
-# ifndef SA_NODEFER
-#  define SA_NODEFER 1073741824
+# ifndef __NIJI_D_m_SA_NODEFER
+#  define __NIJI_D_m_SA_NODEFER 1
+# define SA_NODEFER 0x40000000
 # endif
-# ifndef SA_RESETHAND
-#  define SA_RESETHAND 2147483648U
+# ifndef __NIJI_D_m_SA_RESETHAND
+#  define __NIJI_D_m_SA_RESETHAND 1
+# define SA_RESETHAND 0x80000000
 # endif
 #endif
 #if defined __USE_MISC

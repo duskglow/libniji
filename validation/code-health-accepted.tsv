@@ -344,3 +344,4 @@ tier_fns_untagged	crates/rt/src/pthread_sync.rs::Mutex::unlock_fast_deferred	bas
 tier_fns_untagged	crates/rt/src/start.rs::short_name	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
 tier_fns_untagged	crates/rt/src/sync.rs::RawOnce::call_slow	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
 huge_files	crates/boundary/src/ld/dlopen.rs	one line: the search context's linked installation prefix (D-27.121); splitting dlopen.rs is its own story	LD-NATIVE-FROM-PIE
+huge_files	crates/legacy/src/stdio_compat.rs	reading back open_memstream streams (D-12.14, libniji#34 release blocker) adds the read cursor to GrowStream; splitting stdio_compat.rs is its own story	MEMSTREAM-READ-BACK
