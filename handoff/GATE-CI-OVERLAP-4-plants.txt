@@ -5,3 +5,9 @@ gco4-no-guard | xtask/src/main.rs | lit:affected::same_conditions_as_parent(name
 gco4-nice-not-compared | xtask/src/affected/run.rs | lit:Ok(vec![("nice", nice), ==> Ok(vec![("nice", String::new()), | cargo test -p xtask --bin xtask a_step_that_runs_tests_refuses_conditions | msg:under \["nice"
 gco4-cgroup-not-compared | xtask/src/affected/run.rs | lit:let differ = own.iter().zip(gate).filter(|(a, b)| a != b); ==> let differ = own.iter().zip(gate).filter(|(a, b)| a != b && a.0 != "cgroup"); | cargo test -p xtask --bin xtask a_step_that_runs_tests_refuses_conditions | msg:nice 19 \(the gate's 0\)\. Run it
 gco4-leaf-in-other-step | xtask/src/main.rs | lit:symgap::run(root)), ==> symgap::run(root).and(rust_dylib::run_rust_dylib(root, None))), | cargo test -p xtask --bin xtask step_modules_reach_only_their_steps | msg:gate_step runs rust_dylib outside its row
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# gco4-cpus-compared: CAUGHT, caught by xtask modules::affected::tests::a_step_that_runs_tests_refuses_conditions_other_than_its_gates
+# gco4-no-guard: CAUGHT, caught by xtask modules::affected::tests::a_step_that_runs_tests_refuses_conditions_other_than_its_gates
+# gco4-nice-not-compared: CAUGHT, caught by xtask modules::affected::tests::a_step_that_runs_tests_refuses_conditions_other_than_its_gates
+# gco4-cgroup-not-compared: CAUGHT, caught by xtask modules::affected::tests::a_step_that_runs_tests_refuses_conditions_other_than_its_gates
+# gco4-leaf-in-other-step: CAUGHT, caught by xtask modules::affected::tests::step_modules_reach_only_their_steps

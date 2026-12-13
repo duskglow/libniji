@@ -126,11 +126,16 @@ From the critical-path model in GATE-HALF-CRITICAL-PATH 3/4b:
 - **Test:** `a_step_that_runs_tests_refuses_conditions_other_than_its_gates` now also runs the `test-step` child
   under `taskset -c <one of its CPUs>` and expects it to pass the check. It skips that case, saying why, when the test
   may use only one CPU. The niced child is still refused.
-- **Merged origin/next** (clean) before the change.
+- **Merged origin/next** (textually clean) before the change. Next's new `step_modules_reach_only_their_steps` (D-X.262)
+  read the gate's steps from `test_steps` only (`t.time("<cmd>"` per line) and failed the first direct gate
+  (`gate-ci-overlap-4-gate`): here the steps are `gate_step`'s match arms (`"<cmd>" => t.time(name, ..)`). It now
+  reads `test_steps` and `gate_step` and accepts both forms; plant `gco4-leaf-in-other-step` (rust_dylib called
+  from the symgap arm) is caught.
 - **Not done** (ruling: this item only): the review's non-blocking notes (no test covers the `cargo xtask test`
   call at main.rs `test_steps`; the PID-namespace assumption of `/proc/<pid>`; the LOW_PRIORITY_STEPS doc on the
   loader proof; D-X.260 not pointing at D-X.267; plan order; story ids in comments).
-- **Plants:** `handoff/GATE-CI-OVERLAP-4-plants.txt` (4).
+- **Proof:** direct gate `gate-ci-overlap-4-gate2` green (10 suites, 994 tests; tier Direct, the xtask FULL lines
+  are the train's); plants `handoff/GATE-CI-OVERLAP-4-plants.txt`, 5 of 5 caught (`gate-ci-overlap-4-plants2`).
 
 ## Next step
 
