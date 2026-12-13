@@ -98,7 +98,6 @@ fn past_limit(cmd: &str, limit: u64) -> String {
     format!("`{cmd}` timed out after {limit} s (--timeout <secs>; time lost waiting for a CPU not counted)")
 }
 
-/// The plants a baseline step serves: every plant of the layout for a product build, else those whose command it is.
 /// What a failed baseline's line adds (not for a timeout): why the copy may lack what its command reads.
 /// `reads_any`: some plant of the copy reads products; `build`: the baseline is the products build.
 fn baseline_hint(reads_any: bool, layout: crate::hotlists::Layout, build: bool, rc: &End) -> &'static str {
@@ -106,7 +105,7 @@ fn baseline_hint(reads_any: bool, layout: crate::hotlists::Layout, build: bool, 
         ""
     } else if !reads_any {
         " (this copy holds no products: its plants' commands were judged to read none; a command that reads them \
-         is an error here, never a SURVIVED: name a product in it or report the judgement)"
+         fails here: name a product in it or report the judgement, docs/plants.md)"
     } else if layout == crate::hotlists::Layout::Ungrouped && !build {
         " (built ungrouped; a command that measures the start-up layout needs `layout:traced` on its plants, \
          docs/plants.md)"
@@ -115,6 +114,7 @@ fn baseline_hint(reads_any: bool, layout: crate::hotlists::Layout, build: bool, 
     }
 }
 
+/// The plants a baseline step serves: every plant of the layout for a product build, else those whose command it is.
 fn baseline_plants<'a>(plants: &'a [Plant], layouts: &[crate::hotlists::Layout], layout: crate::hotlists::Layout, argv: &[String], build: bool) -> Vec<&'a str> {
     plants.iter().zip(layouts).filter(|(p, l)| **l == layout && (build || sh(&p.cmd) == argv)).map(|(p, _)| p.id.as_str()).collect()
 }
