@@ -33,13 +33,16 @@ pub(super) struct Needs {
 
 impl Needs {
     fn add(&mut self, other: &Needs) {
-        for (to, from) in [(&mut self.typedefs, &other.typedefs), (&mut self.tags, &other.tags), (&mut self.errors, &other.errors)] {
+        let union = |to: &mut Vec<String>, from: &[String]| {
             for x in from {
                 if !to.contains(x) {
                     to.push(x.clone());
                 }
             }
-        }
+        };
+        union(&mut self.typedefs, &other.typedefs);
+        union(&mut self.tags, &other.tags);
+        union(&mut self.errors, &other.errors);
     }
 
     /// The text of `d`, recording its needs: the declaration is used.
@@ -117,9 +120,10 @@ impl Gen<'_> {
                 } else {
                     self.spelled(shown, &word)
                 };
-                // A reserved twin stands in for a name the header does not show: the header may not show the twin either.
+                // A reserved twin stands in for a name the header does not show, and may be unshown too.
                 let twin = w != word && w == format!("__{word}");
-                if (twin || !scalar(&w) && omitted(&self.t.reserved, &w)) && self.t.typedefs.contains_key(&("typedef".to_string(), w.clone())) {
+                let reserved = !scalar(&w) && omitted(&self.t.reserved, &w);
+                if (twin || reserved) && self.t.typedefs.contains_key(&("typedef".to_string(), w.clone())) {
                     own.typedefs.push(w.clone());
                 }
                 out.push_str(&w);
@@ -161,10 +165,12 @@ impl Gen<'_> {
     /// Whether this header shows the typedef `ty` in every configuration that matters where it shows the function
     /// `name` (visibility.tsv), so a declaration may spell it.
     fn shows_typedef(&self, name: &str, ty: &str) -> bool {
-        let (Some(f), Some(t)) = (self.t.vis_row(&self.header, name, "function"), self.t.vis_row(&self.header, ty, "typedef")) else { return false };
+        let row = |n: &str, kind: &str| self.t.vis_row(&self.header, n, kind);
+        let (Some(f), Some(t)) = (row(name, "function"), row(ty, "typedef")) else { return false };
         let all = (1u64 << self.t.lv.ids.len()) - 1;
         let care = all & !self.dont_care(name, "function") & !self.fortify_mask();
-        let (fm, tm) = (mask_of(&self.t.lv, &f["configs"]).unwrap_or(0), mask_of(&self.t.lv, &t["configs"]).unwrap_or(0));
+        let mask = |r: &BTreeMap<String, String>| mask_of(&self.t.lv, &r["configs"]).unwrap_or(0);
+        let (fm, tm) = (mask(f), mask(t));
         fm & care & !tm == 0
     }
 
@@ -242,7 +248,8 @@ impl Gen<'_> {
         // Only a respelling: each word that differs is a scalar typedef of the same type (`__off_t`, `__off64_t`);
         // a twin of another type (`glob64_t`) keeps the function's own declaration.
         let (a, b): (Vec<&str>, Vec<&str>) = (identifiers(&own.text).collect(), identifiers(&twin.text).collect());
-        let same = |x: &str, y: &str| x == y || (self.cxx(x).is_some_and(|c| scalar(&c)) && self.resolve(x) == self.resolve(y));
+        let scalar_td = |x: &str| self.cxx(x).is_some_and(|c| scalar(&c));
+        let same = |x: &str, y: &str| x == y || (scalar_td(x) && self.resolve(x) == self.resolve(y));
         (a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| same(x, y))).then_some(twin)
     }
 
@@ -250,6 +257,23 @@ impl Gen<'_> {
     /// (the `excl` of `extern_lines`).
     fn fob_twin(&self, name: &str, sym: &str, excl: bool) -> Option<&String> {
         self.t.lfs.get(name).filter(|y| sym == name && !excl && self.t.exported.contains(*y))
+    }
+
+    /// The lines of the branch of `name` binding to `sym` under the condition `c`: the twin's declaration where
+    /// `sym` is the large-file twin, else `own` (its needs and its text); the needs of what the lines use go to `used`.
+    fn branch_lines(&self, name: &str, own: (&Needs, &str), nt: &str, sym: &str, c: &str, used: &mut Needs)
+    -> Vec<String> {
+        let bound = self.twin_declaration(name, sym);
+        let d = match &bound {
+            Some(t) => used.take(t),
+            None => {
+                used.add(own.0);
+                own.1
+            }
+        };
+        let excl = c.contains("!__NIJI_FOB64") && !c.contains("||");
+        let twin = self.fob_twin(name, sym, excl).and_then(|y| self.twin_declaration(name, y));
+        self.extern_lines(name, d, nt, sym, "#   ", excl, twin.as_ref().map(|t| used.take(t)))
     }
 
     /// The declaration of `name` binding to `sym`. A function that binds to its own name is redirected to its 64-bit twin under
@@ -319,7 +343,10 @@ impl Gen<'_> {
     pub(super) fn function(&mut self, name: &str) {
         let Some(own) = self.spell_reported(name) else { return };
         // A rename target (`#define x __x` in the template): `(__x) (...)`, which no function-like macro expands.
-        let decl = if self.renamed.contains(name) { own.text.replacen(&format!("{name} ("), &format!("({name}) ("), 1) } else { own.text.clone() };
+        let decl = match self.renamed.contains(name) {
+            true => own.text.replacen(&format!("{name} ("), &format!("({name}) ("), 1),
+            false => own.text.clone(),
+        };
         // The needs of the declarations the branches below use, written before the function's block.
         let mut used = Needs::default();
         let nt = if self.t.nothrow.contains(name) { " __NIJI_NOTHROW" } else { "" };
@@ -367,19 +394,7 @@ impl Gen<'_> {
                 body.push(format!("#  {} {c}", if i == 0 { "if" } else { "elif" }));
                 match redirects.get(sym.as_str()) {
                     Some(r) => body.push(redirect_line(name, sym, nt, r)),
-                    None => {
-                        let bound = self.twin_declaration(name, sym);
-                        let d = match &bound {
-                            Some(t) => used.take(t),
-                            None => {
-                                used.add(&own.needs);
-                                &decl
-                            }
-                        };
-                        let excl = c.contains("!__NIJI_FOB64") && !c.contains("||");
-                        let twin = self.fob_twin(name, sym, excl).and_then(|y| self.twin_declaration(name, y));
-                        body.extend(self.extern_lines(name, d, nt, sym, "#   ", excl, twin.as_ref().map(|t| used.take(t))));
-                    }
+                    None => body.extend(self.branch_lines(name, (&own.needs, &decl), nt, sym, &c, &mut used)),
                 }
             }
             body.push("#  endif".into());
