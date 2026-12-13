@@ -2,3 +2,5 @@
 # directory reached again through a link by where it was first walked, against xtask's headers::slices::s12
 # header_check_cache_follows_its_inputs (unit_cache.py --self-test memo steps: a link retargeted between two walked directories).
 hpc2-seen-unnamed | spec/tools/unit_cache.py | lit:h.update(f"seen {seen[real]}\n".encode("utf-8", "surrogateescape")) ==> h.update(b"seen\n") | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:memo, the link retargeted to Q
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# hpc2-seen-unnamed: CAUGHT, caught by xtask modules::headers::slices::s12::tests::header_check_cache_follows_its_inputs

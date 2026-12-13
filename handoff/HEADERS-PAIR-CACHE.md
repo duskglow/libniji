@@ -1,8 +1,22 @@
 # HEADERS-PAIR-CACHE
 
-Branch task/headers-pair-cache, stacked on task/headers-kernel-pair-parity (not landed; synced with
-`--base origin/task/headers-kernel-pair-parity`). Code head 7731e8e9b (later commits touch handoff/ only). Role keke:~/w/r4.
-Decision D-X.268 (records/decisions/D-X/D-X.268.toml).
+Branch task/headers-pair-cache-2 (continues task/headers-pair-cache), stacked on task/headers-kernel-pair-parity (not
+landed; synced with `--base origin/task/headers-kernel-pair-parity`). Code head 34fdb1dca (later commits touch handoff/
+only). Role keke:~/w/n1. Decision D-X.268 (records/decisions/D-X/D-X.268.toml).
+
+## Run 2 (HEADERS-PAIR-CACHE-2): review CR-HEADERS-PAIR-CACHE-R1 blocking item fixed
+- `Store.contents` named a directory reached a second time through a link only as `seen`, so a link retargeted from
+  one walked directory to another (reviewer's P/Q/Z probe) kept the digest while `<Z/a.h>` changed. `seen` is now
+  real path -> the rel it was first walked at, hashed as `seen <rel>`. D-X.268 states the rule.
+- unit_cache `--self-test` memo steps: Z -> P added (ran), retargeted to Q (must run), back to P (hit); the step's
+  reference value now reads through links (`os.walk(..., followlinks=True)`). Plant hpc2-seen-unnamed (the old line)
+  in handoff/HEADERS-PAIR-CACHE-2-plants.txt.
+- Step 0 on the inherited head (keke n1): clippy 0, static 0. Precheck GREEN on 34fdb1dca.
+- Jobs (keke): headers-pair-cache-2-gate, headers-pair-cache-2-plants.
+- Not done (review notes, not blocking; scope of this leg was the blocking item): plants for dropping the gcc tree,
+  the compiler identity or the code files from the key; a before number for the one-header-changed run and a repeated
+  cold comparison; the nested lambda at alias_matrix.py:349; s12.rs:336 leaves its temp dir on the skip path and on a
+  failed assertion. These are the next steps, before or with the matrix memo below.
 
 ## Premise (challenge #12109, accepted by the coordinator)
 - The pair verdicts were already cached: a warm alias-matrix module ran 0 compiles (18,924 unit_cache hits) and still took
