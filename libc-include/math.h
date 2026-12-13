@@ -1176,27 +1176,27 @@ extern float fmull (long double, long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fromfp
 #  define __NIJI_D_fromfp 1
-extern long fromfp (double, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfp (double, int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fromfpf
 #  define __NIJI_D_fromfpf 1
-extern long fromfpf (float, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpf (float, int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fromfpl
 #  define __NIJI_D_fromfpl 1
-extern long fromfpl (long double, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpl (long double, int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fromfpx
 #  define __NIJI_D_fromfpx 1
-extern long fromfpx (double, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpx (double, int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fromfpxf
 #  define __NIJI_D_fromfpxf 1
-extern long fromfpxf (float, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpxf (float, int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fromfpxl
 #  define __NIJI_D_fromfpxl 1
-extern long fromfpxl (long double, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpxl (long double, int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fsqrt
 #  define __NIJI_D_fsqrt 1
@@ -1264,27 +1264,27 @@ extern long double roundevenl (long double) __NIJI_NOTHROW __attribute__ ((__con
 # endif
 # ifndef __NIJI_D_ufromfp
 #  define __NIJI_D_ufromfp 1
-extern unsigned long ufromfp (double, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfp (double, int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ufromfpf
 #  define __NIJI_D_ufromfpf 1
-extern unsigned long ufromfpf (float, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpf (float, int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ufromfpl
 #  define __NIJI_D_ufromfpl 1
-extern unsigned long ufromfpl (long double, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpl (long double, int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ufromfpx
 #  define __NIJI_D_ufromfpx 1
-extern unsigned long ufromfpx (double, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpx (double, int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ufromfpxf
 #  define __NIJI_D_ufromfpxf 1
-extern unsigned long ufromfpxf (float, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpxf (float, int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ufromfpxl
 #  define __NIJI_D_ufromfpxl 1
-extern unsigned long ufromfpxl (long double, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpxl (long double, int, unsigned int) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_GNU
@@ -3191,77 +3191,77 @@ extern long double frexpf64x (long double, int *) __NIJI_NOTHROW;
 # ifndef __NIJI_D_fromfpf128
 #  define __NIJI_D_fromfpf128 1
 #  if __NIJI_FLOAT128
-extern long fromfpf128 (_Float128, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpf128 (_Float128, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fromfpf32
 #  define __NIJI_D_fromfpf32 1
 #  if __NIJI_FLOATN
-extern long fromfpf32 (_Float32, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpf32 (_Float32, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long fromfpf32 (float, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpf32 (float, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fromfpf32x
 #  define __NIJI_D_fromfpf32x 1
 #  if __NIJI_FLOATN
-extern long fromfpf32x (_Float32x, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpf32x (_Float32x, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long fromfpf32x (double, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpf32x (double, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fromfpf64
 #  define __NIJI_D_fromfpf64 1
 #  if __NIJI_FLOATN
-extern long fromfpf64 (_Float64, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpf64 (_Float64, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long fromfpf64 (double, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpf64 (double, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fromfpf64x
 #  define __NIJI_D_fromfpf64x 1
 #  if __NIJI_FLOATN
-extern long fromfpf64x (_Float64x, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpf64x (_Float64x, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long fromfpf64x (long double, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpf64x (long double, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fromfpxf128
 #  define __NIJI_D_fromfpxf128 1
 #  if __NIJI_FLOAT128
-extern long fromfpxf128 (_Float128, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpxf128 (_Float128, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fromfpxf32
 #  define __NIJI_D_fromfpxf32 1
 #  if __NIJI_FLOATN
-extern long fromfpxf32 (_Float32, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpxf32 (_Float32, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long fromfpxf32 (float, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpxf32 (float, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fromfpxf32x
 #  define __NIJI_D_fromfpxf32x 1
 #  if __NIJI_FLOATN
-extern long fromfpxf32x (_Float32x, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpxf32x (_Float32x, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long fromfpxf32x (double, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpxf32x (double, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fromfpxf64
 #  define __NIJI_D_fromfpxf64 1
 #  if __NIJI_FLOATN
-extern long fromfpxf64 (_Float64, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpxf64 (_Float64, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long fromfpxf64 (double, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpxf64 (double, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fromfpxf64x
 #  define __NIJI_D_fromfpxf64x 1
 #  if __NIJI_FLOATN
-extern long fromfpxf64x (_Float64x, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpxf64x (_Float64x, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long fromfpxf64x (long double, int, unsigned int) __NIJI_NOTHROW;
+extern __intmax_t fromfpxf64x (long double, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_getpayload
@@ -5049,77 +5049,77 @@ extern long double truncf64x (long double) __NIJI_NOTHROW __attribute__ ((__cons
 # ifndef __NIJI_D_ufromfpf128
 #  define __NIJI_D_ufromfpf128 1
 #  if __NIJI_FLOAT128
-extern unsigned long ufromfpf128 (_Float128, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpf128 (_Float128, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_ufromfpf32
 #  define __NIJI_D_ufromfpf32 1
 #  if __NIJI_FLOATN
-extern unsigned long ufromfpf32 (_Float32, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpf32 (_Float32, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern unsigned long ufromfpf32 (float, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpf32 (float, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_ufromfpf32x
 #  define __NIJI_D_ufromfpf32x 1
 #  if __NIJI_FLOATN
-extern unsigned long ufromfpf32x (_Float32x, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpf32x (_Float32x, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern unsigned long ufromfpf32x (double, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpf32x (double, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_ufromfpf64
 #  define __NIJI_D_ufromfpf64 1
 #  if __NIJI_FLOATN
-extern unsigned long ufromfpf64 (_Float64, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpf64 (_Float64, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern unsigned long ufromfpf64 (double, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpf64 (double, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_ufromfpf64x
 #  define __NIJI_D_ufromfpf64x 1
 #  if __NIJI_FLOATN
-extern unsigned long ufromfpf64x (_Float64x, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpf64x (_Float64x, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern unsigned long ufromfpf64x (long double, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpf64x (long double, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_ufromfpxf128
 #  define __NIJI_D_ufromfpxf128 1
 #  if __NIJI_FLOAT128
-extern unsigned long ufromfpxf128 (_Float128, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpxf128 (_Float128, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_ufromfpxf32
 #  define __NIJI_D_ufromfpxf32 1
 #  if __NIJI_FLOATN
-extern unsigned long ufromfpxf32 (_Float32, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpxf32 (_Float32, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern unsigned long ufromfpxf32 (float, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpxf32 (float, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_ufromfpxf32x
 #  define __NIJI_D_ufromfpxf32x 1
 #  if __NIJI_FLOATN
-extern unsigned long ufromfpxf32x (_Float32x, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpxf32x (_Float32x, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern unsigned long ufromfpxf32x (double, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpxf32x (double, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_ufromfpxf64
 #  define __NIJI_D_ufromfpxf64 1
 #  if __NIJI_FLOATN
-extern unsigned long ufromfpxf64 (_Float64, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpxf64 (_Float64, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern unsigned long ufromfpxf64 (double, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpxf64 (double, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_ufromfpxf64x
 #  define __NIJI_D_ufromfpxf64x 1
 #  if __NIJI_FLOATN
-extern unsigned long ufromfpxf64x (_Float64x, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpxf64x (_Float64x, int, unsigned int) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern unsigned long ufromfpxf64x (long double, int, unsigned int) __NIJI_NOTHROW;
+extern __uintmax_t ufromfpxf64x (long double, int, unsigned int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_y0f128

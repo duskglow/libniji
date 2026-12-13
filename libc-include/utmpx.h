@@ -49,18 +49,15 @@ struct utmpx;
 extern struct utmpx *getutxent (void);
 # endif
 struct utmpx;
-struct utmpx;
 # ifndef __NIJI_D_getutxid
 #  define __NIJI_D_getutxid 1
 extern struct utmpx *getutxid (const struct utmpx *);
 # endif
 struct utmpx;
-struct utmpx;
 # ifndef __NIJI_D_getutxline
 #  define __NIJI_D_getutxline 1
 extern struct utmpx *getutxline (const struct utmpx *);
 # endif
-struct utmpx;
 struct utmpx;
 # ifndef __NIJI_D_pututxline
 #  define __NIJI_D_pututxline 1

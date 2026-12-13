@@ -20,7 +20,7 @@ extern int fanotify_init (unsigned int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fanotify_mark
 #  define __NIJI_D_fanotify_mark 1
-extern int fanotify_mark (int, unsigned int, unsigned long, int, const char *) __NIJI_NOTHROW;
+extern int fanotify_mark (int, unsigned int, uint64_t, int, const char *) __NIJI_NOTHROW;
 # endif
 # define FANOTIFY_METADATA_VERSION 3
 # ifndef FAN_ACCESS

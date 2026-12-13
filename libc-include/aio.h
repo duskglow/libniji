@@ -331,9 +331,9 @@ struct aiocb;
 # ifndef __NIJI_D_aio_return
 #  define __NIJI_D_aio_return 1
 #  if !__NIJI_FOB64
-extern long aio_return (struct aiocb *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern __ssize_t aio_return (struct aiocb *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 #  elif __NIJI_FOB64
-extern long aio_return (struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_return64") __attribute__ ((__nonnull__ (1)));
+extern __ssize_t aio_return (struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_return64") __attribute__ ((__nonnull__ (1)));
 #  endif
 # endif
 struct aiocb;
@@ -390,7 +390,7 @@ extern int aio_read64 (struct aiocb64 *) __NIJI_NOTHROW __attribute__ ((__nonnul
 struct aiocb64;
 # ifndef __NIJI_D_aio_return64
 #  define __NIJI_D_aio_return64 1
-extern long aio_return64 (struct aiocb64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern __ssize_t aio_return64 (struct aiocb64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 struct aiocb64;
 struct timespec;

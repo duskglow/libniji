@@ -279,7 +279,7 @@ typedef unsigned long size_t;
 # endif
 # ifndef __NIJI_D_mlock
 #  define __NIJI_D_mlock 1
-extern int mlock (const void *, unsigned long) __NIJI_NOTHROW;
+extern int mlock (const void *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mlockall
 #  define __NIJI_D_mlockall 1
@@ -288,22 +288,22 @@ extern int mlockall (int) __NIJI_NOTHROW;
 # ifndef __NIJI_D_mmap
 #  define __NIJI_D_mmap 1
 #  if !__NIJI_FOB64
-extern void *mmap (void *, unsigned long, int, int, int, long) __NIJI_NOTHROW;
+extern void *mmap (void *, size_t, int, int, int, __off_t) __NIJI_NOTHROW;
 #  elif __NIJI_FOB64
-extern void *mmap (void *, unsigned long, int, int, int, long) __NIJI_NOTHROW __asm__ ("mmap64");
+extern void *mmap (void *, size_t, int, int, int, __off64_t) __NIJI_NOTHROW __asm__ ("mmap64");
 #  endif
 # endif
 # ifndef __NIJI_D_mprotect
 #  define __NIJI_D_mprotect 1
-extern int mprotect (void *, unsigned long, int) __NIJI_NOTHROW;
+extern int mprotect (void *, size_t, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_msync
 #  define __NIJI_D_msync 1
-extern int msync (void *, unsigned long, int);
+extern int msync (void *, size_t, int);
 # endif
 # ifndef __NIJI_D_munlock
 #  define __NIJI_D_munlock 1
-extern int munlock (const void *, unsigned long) __NIJI_NOTHROW;
+extern int munlock (const void *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_munlockall
 #  define __NIJI_D_munlockall 1
@@ -311,11 +311,11 @@ extern int munlockall (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_munmap
 #  define __NIJI_D_munmap 1
-extern int munmap (void *, unsigned long) __NIJI_NOTHROW;
+extern int munmap (void *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_shm_open
 #  define __NIJI_D_shm_open 1
-extern int shm_open (const char *, int, unsigned int);
+extern int shm_open (const char *, int, mode_t);
 # endif
 # ifndef __NIJI_D_shm_unlink
 #  define __NIJI_D_shm_unlink 1
@@ -325,13 +325,13 @@ extern int shm_unlink (const char *);
 #if __NIJI_LFS64
 # ifndef __NIJI_D_mmap64
 #  define __NIJI_D_mmap64 1
-extern void *mmap64 (void *, unsigned long, int, int, int, long) __NIJI_NOTHROW;
+extern void *mmap64 (void *, size_t, int, int, int, __off64_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_POSIX >= 200112
 # ifndef __NIJI_D_posix_madvise
 #  define __NIJI_D_posix_madvise 1
-extern int posix_madvise (void *, unsigned long, int) __NIJI_NOTHROW;
+extern int posix_madvise (void *, size_t, int) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_GNU
@@ -341,11 +341,11 @@ extern int memfd_create (const char *, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mlock2
 #  define __NIJI_D_mlock2 1
-extern int mlock2 (const void *, unsigned long, unsigned int) __NIJI_NOTHROW;
+extern int mlock2 (const void *, size_t, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mremap
 #  define __NIJI_D_mremap 1
-extern void *mremap (void *, unsigned long, unsigned long, int, ...) __NIJI_NOTHROW;
+extern void *mremap (void *, size_t, size_t, int, ...) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_pkey_alloc
 #  define __NIJI_D_pkey_alloc 1
@@ -361,7 +361,7 @@ extern int pkey_get (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_pkey_mprotect
 #  define __NIJI_D_pkey_mprotect 1
-extern int pkey_mprotect (void *, unsigned long, int, int) __NIJI_NOTHROW;
+extern int pkey_mprotect (void *, size_t, int, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_pkey_set
 #  define __NIJI_D_pkey_set 1
@@ -370,7 +370,7 @@ extern int pkey_set (int, unsigned int) __NIJI_NOTHROW;
 struct iovec;
 # ifndef __NIJI_D_process_madvise
 #  define __NIJI_D_process_madvise 1
-extern long process_madvise (int, const struct iovec *, unsigned long, int, unsigned int) __NIJI_NOTHROW;
+extern __ssize_t process_madvise (int, const struct iovec *, size_t, int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_process_mrelease
 #  define __NIJI_D_process_mrelease 1
@@ -378,17 +378,17 @@ extern int process_mrelease (int, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_remap_file_pages
 #  define __NIJI_D_remap_file_pages 1
-extern int remap_file_pages (void *, unsigned long, int, unsigned long, int) __NIJI_NOTHROW;
+extern int remap_file_pages (void *, size_t, int, size_t, int) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC
 # ifndef __NIJI_D_madvise
 #  define __NIJI_D_madvise 1
-extern int madvise (void *, unsigned long, int) __NIJI_NOTHROW;
+extern int madvise (void *, size_t, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mincore
 #  define __NIJI_D_mincore 1
-extern int mincore (void *, unsigned long, unsigned char *) __NIJI_NOTHROW;
+extern int mincore (void *, size_t, unsigned char *) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1

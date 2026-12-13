@@ -297,11 +297,11 @@ extern const short unsigned int **__ctype_b_loc (void) __NIJI_NOTHROW __attribut
 # endif
 # ifndef __NIJI_D___ctype_tolower_loc
 #  define __NIJI_D___ctype_tolower_loc 1
-extern const int **__ctype_tolower_loc (void) __NIJI_NOTHROW __attribute__ ((__const__));
+extern const __int32_t **__ctype_tolower_loc (void) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 # ifndef __NIJI_D___ctype_toupper_loc
 #  define __NIJI_D___ctype_toupper_loc 1
-extern const int **__ctype_toupper_loc (void) __NIJI_NOTHROW __attribute__ ((__const__));
+extern const __int32_t **__ctype_toupper_loc (void) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 # ifndef __NIJI_D_isalnum
 #  define __NIJI_D_isalnum 1

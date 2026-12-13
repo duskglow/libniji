@@ -212,7 +212,7 @@ extern void endservent (void);
 struct hostent;
 # ifndef __NIJI_D_gethostbyaddr
 #  define __NIJI_D_gethostbyaddr 1
-extern struct hostent *gethostbyaddr (const void *, unsigned int, int);
+extern struct hostent *gethostbyaddr (const void *, __socklen_t, int);
 # endif
 struct hostent;
 # ifndef __NIJI_D_gethostbyname
@@ -227,7 +227,7 @@ extern struct hostent *gethostent (void);
 struct netent;
 # ifndef __NIJI_D_getnetbyaddr
 #  define __NIJI_D_getnetbyaddr 1
-extern struct netent *getnetbyaddr (unsigned int, int);
+extern struct netent *getnetbyaddr (uint32_t, int);
 # endif
 struct netent;
 # ifndef __NIJI_D_getnetbyname
@@ -297,7 +297,6 @@ extern void freeaddrinfo (struct addrinfo *) __NIJI_NOTHROW;
 extern const char *gai_strerror (int) __NIJI_NOTHROW;
 # endif
 struct addrinfo;
-struct addrinfo;
 # ifndef __NIJI_D_getaddrinfo
 #  define __NIJI_D_getaddrinfo 1
 extern int getaddrinfo (const char *, const char *, const struct addrinfo *, struct addrinfo **);
@@ -305,7 +304,7 @@ extern int getaddrinfo (const char *, const char *, const struct addrinfo *, str
 struct sockaddr;
 # ifndef __NIJI_D_getnameinfo
 #  define __NIJI_D_getnameinfo 1
-extern int getnameinfo (const struct sockaddr *, unsigned int, char *, unsigned int, char *, unsigned int, int);
+extern int getnameinfo (const struct sockaddr *, socklen_t, char *, socklen_t, char *, socklen_t, int);
 # endif
 #endif
 #if defined __USE_GNU
@@ -342,10 +341,9 @@ extern void endnetgrent (void);
 extern void endrpcent (void) __NIJI_NOTHROW;
 # endif
 struct hostent;
-struct hostent;
 # ifndef __NIJI_D_gethostbyaddr_r
 #  define __NIJI_D_gethostbyaddr_r 1
-extern int gethostbyaddr_r (const void *, unsigned int, int, struct hostent *, char *, unsigned long, struct hostent **, int *);
+extern int gethostbyaddr_r (const void *, __socklen_t, int, struct hostent *, char *, size_t, struct hostent **, int *);
 # endif
 struct hostent;
 # ifndef __NIJI_D_gethostbyname2
@@ -353,40 +351,34 @@ struct hostent;
 extern struct hostent *gethostbyname2 (const char *, int);
 # endif
 struct hostent;
-struct hostent;
 # ifndef __NIJI_D_gethostbyname2_r
 #  define __NIJI_D_gethostbyname2_r 1
-extern int gethostbyname2_r (const char *, int, struct hostent *, char *, unsigned long, struct hostent **, int *);
+extern int gethostbyname2_r (const char *, int, struct hostent *, char *, size_t, struct hostent **, int *);
 # endif
-struct hostent;
 struct hostent;
 # ifndef __NIJI_D_gethostbyname_r
 #  define __NIJI_D_gethostbyname_r 1
-extern int gethostbyname_r (const char *, struct hostent *, char *, unsigned long, struct hostent **, int *);
+extern int gethostbyname_r (const char *, struct hostent *, char *, size_t, struct hostent **, int *);
 # endif
-struct hostent;
 struct hostent;
 # ifndef __NIJI_D_gethostent_r
 #  define __NIJI_D_gethostent_r 1
-extern int gethostent_r (struct hostent *, char *, unsigned long, struct hostent **, int *);
+extern int gethostent_r (struct hostent *, char *, size_t, struct hostent **, int *);
 # endif
-struct netent;
 struct netent;
 # ifndef __NIJI_D_getnetbyaddr_r
 #  define __NIJI_D_getnetbyaddr_r 1
-extern int getnetbyaddr_r (unsigned int, int, struct netent *, char *, unsigned long, struct netent **, int *);
+extern int getnetbyaddr_r (uint32_t, int, struct netent *, char *, size_t, struct netent **, int *);
 # endif
-struct netent;
 struct netent;
 # ifndef __NIJI_D_getnetbyname_r
 #  define __NIJI_D_getnetbyname_r 1
-extern int getnetbyname_r (const char *, struct netent *, char *, unsigned long, struct netent **, int *);
+extern int getnetbyname_r (const char *, struct netent *, char *, size_t, struct netent **, int *);
 # endif
-struct netent;
 struct netent;
 # ifndef __NIJI_D_getnetent_r
 #  define __NIJI_D_getnetent_r 1
-extern int getnetent_r (struct netent *, char *, unsigned long, struct netent **, int *);
+extern int getnetent_r (struct netent *, char *, size_t, struct netent **, int *);
 # endif
 # ifndef __NIJI_D_getnetgrent
 #  define __NIJI_D_getnetgrent 1
@@ -394,25 +386,22 @@ extern int getnetgrent (char **, char **, char **);
 # endif
 # ifndef __NIJI_D_getnetgrent_r
 #  define __NIJI_D_getnetgrent_r 1
-extern int getnetgrent_r (char **, char **, char **, char *, unsigned long);
+extern int getnetgrent_r (char **, char **, char **, char *, size_t);
 # endif
-struct protoent;
 struct protoent;
 # ifndef __NIJI_D_getprotobyname_r
 #  define __NIJI_D_getprotobyname_r 1
-extern int getprotobyname_r (const char *, struct protoent *, char *, unsigned long, struct protoent **);
+extern int getprotobyname_r (const char *, struct protoent *, char *, size_t, struct protoent **);
 # endif
-struct protoent;
 struct protoent;
 # ifndef __NIJI_D_getprotobynumber_r
 #  define __NIJI_D_getprotobynumber_r 1
-extern int getprotobynumber_r (int, struct protoent *, char *, unsigned long, struct protoent **);
+extern int getprotobynumber_r (int, struct protoent *, char *, size_t, struct protoent **);
 # endif
-struct protoent;
 struct protoent;
 # ifndef __NIJI_D_getprotoent_r
 #  define __NIJI_D_getprotoent_r 1
-extern int getprotoent_r (struct protoent *, char *, unsigned long, struct protoent **);
+extern int getprotoent_r (struct protoent *, char *, size_t, struct protoent **);
 # endif
 struct rpcent;
 # ifndef __NIJI_D_getrpcbyname
@@ -420,10 +409,9 @@ struct rpcent;
 extern struct rpcent *getrpcbyname (const char *) __NIJI_NOTHROW;
 # endif
 struct rpcent;
-struct rpcent;
 # ifndef __NIJI_D_getrpcbyname_r
 #  define __NIJI_D_getrpcbyname_r 1
-extern int getrpcbyname_r (const char *, struct rpcent *, char *, unsigned long, struct rpcent **) __NIJI_NOTHROW;
+extern int getrpcbyname_r (const char *, struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
 struct rpcent;
 # ifndef __NIJI_D_getrpcbynumber
@@ -431,10 +419,9 @@ struct rpcent;
 extern struct rpcent *getrpcbynumber (int) __NIJI_NOTHROW;
 # endif
 struct rpcent;
-struct rpcent;
 # ifndef __NIJI_D_getrpcbynumber_r
 #  define __NIJI_D_getrpcbynumber_r 1
-extern int getrpcbynumber_r (int, struct rpcent *, char *, unsigned long, struct rpcent **) __NIJI_NOTHROW;
+extern int getrpcbynumber_r (int, struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
 struct rpcent;
 # ifndef __NIJI_D_getrpcent
@@ -442,28 +429,24 @@ struct rpcent;
 extern struct rpcent *getrpcent (void) __NIJI_NOTHROW;
 # endif
 struct rpcent;
-struct rpcent;
 # ifndef __NIJI_D_getrpcent_r
 #  define __NIJI_D_getrpcent_r 1
-extern int getrpcent_r (struct rpcent *, char *, unsigned long, struct rpcent **) __NIJI_NOTHROW;
+extern int getrpcent_r (struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
-struct servent;
 struct servent;
 # ifndef __NIJI_D_getservbyname_r
 #  define __NIJI_D_getservbyname_r 1
-extern int getservbyname_r (const char *, const char *, struct servent *, char *, unsigned long, struct servent **);
+extern int getservbyname_r (const char *, const char *, struct servent *, char *, size_t, struct servent **);
 # endif
-struct servent;
 struct servent;
 # ifndef __NIJI_D_getservbyport_r
 #  define __NIJI_D_getservbyport_r 1
-extern int getservbyport_r (int, const char *, struct servent *, char *, unsigned long, struct servent **);
+extern int getservbyport_r (int, const char *, struct servent *, char *, size_t, struct servent **);
 # endif
-struct servent;
 struct servent;
 # ifndef __NIJI_D_getservent_r
 #  define __NIJI_D_getservent_r 1
-extern int getservent_r (struct servent *, char *, unsigned long, struct servent **);
+extern int getservent_r (struct servent *, char *, size_t, struct servent **);
 # endif
 # ifndef __NIJI_D_herror
 #  define __NIJI_D_herror 1
@@ -479,11 +462,11 @@ extern int innetgr (const char *, const char *, const char *, const char *);
 # endif
 # ifndef __NIJI_D_iruserok
 #  define __NIJI_D_iruserok 1
-extern int iruserok (unsigned int, int, const char *, const char *);
+extern int iruserok (uint32_t, int, const char *, const char *);
 # endif
 # ifndef __NIJI_D_iruserok_af
 #  define __NIJI_D_iruserok_af 1
-extern int iruserok_af (const void *, int, const char *, const char *, unsigned short);
+extern int iruserok_af (const void *, int, const char *, const char *, sa_family_t);
 # endif
 # ifndef __NIJI_D_rcmd
 #  define __NIJI_D_rcmd 1
@@ -491,7 +474,7 @@ extern int rcmd (char **, short unsigned int, const char *, const char *, const 
 # endif
 # ifndef __NIJI_D_rcmd_af
 #  define __NIJI_D_rcmd_af 1
-extern int rcmd_af (char **, short unsigned int, const char *, const char *, const char *, int *, unsigned short);
+extern int rcmd_af (char **, short unsigned int, const char *, const char *, const char *, int *, sa_family_t);
 # endif
 # ifndef __NIJI_D_rexec
 #  define __NIJI_D_rexec 1
@@ -499,7 +482,7 @@ extern int rexec (char **, int, const char *, const char *, const char *, int *)
 # endif
 # ifndef __NIJI_D_rexec_af
 #  define __NIJI_D_rexec_af 1
-extern int rexec_af (char **, int, const char *, const char *, const char *, int *, unsigned short);
+extern int rexec_af (char **, int, const char *, const char *, const char *, int *, sa_family_t);
 # endif
 # ifndef __NIJI_D_rresvport
 #  define __NIJI_D_rresvport 1
@@ -507,7 +490,7 @@ extern int rresvport (int *);
 # endif
 # ifndef __NIJI_D_rresvport_af
 #  define __NIJI_D_rresvport_af 1
-extern int rresvport_af (int *, unsigned short);
+extern int rresvport_af (int *, sa_family_t);
 # endif
 # ifndef __NIJI_D_ruserok
 #  define __NIJI_D_ruserok 1
@@ -515,7 +498,7 @@ extern int ruserok (const char *, int, const char *, const char *);
 # endif
 # ifndef __NIJI_D_ruserok_af
 #  define __NIJI_D_ruserok_af 1
-extern int ruserok_af (const char *, int, const char *, const char *, unsigned short);
+extern int ruserok_af (const char *, int, const char *, const char *, sa_family_t);
 # endif
 # ifndef __NIJI_D_setnetgrent
 #  define __NIJI_D_setnetgrent 1

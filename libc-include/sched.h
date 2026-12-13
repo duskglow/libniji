@@ -412,26 +412,24 @@ extern char * tzname[2];
 #endif
 #if (__NIJI_POSIX >= 1 && __NIJI_POSIX < 200112) || (__NIJI_ISOC >= 2023 && __NIJI_POSIX < 1)
 struct tm;
-struct tm;
 # ifndef __NIJI_D_gmtime_r
 #  define __NIJI_D_gmtime_r 1
-extern struct tm *gmtime_r (const long *, struct tm *) __NIJI_NOTHROW;
+extern struct tm *gmtime_r (const time_t *, struct tm *) __NIJI_NOTHROW;
 # endif
-struct tm;
 struct tm;
 # ifndef __NIJI_D_localtime_r
 #  define __NIJI_D_localtime_r 1
-extern struct tm *localtime_r (const long *, struct tm *) __NIJI_NOTHROW;
+extern struct tm *localtime_r (const time_t *, struct tm *) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
 # ifndef __NIJI_D___sched_cpualloc
 #  define __NIJI_D___sched_cpualloc 1
-extern cpu_set_t *__sched_cpualloc (unsigned long) __NIJI_NOTHROW __NIJI_FWUR;
+extern cpu_set_t *__sched_cpualloc (size_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D___sched_cpucount
 #  define __NIJI_D___sched_cpucount 1
-extern int __sched_cpucount (unsigned long, const cpu_set_t *) __NIJI_NOTHROW;
+extern int __sched_cpucount (size_t, const cpu_set_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___sched_cpufree
 #  define __NIJI_D___sched_cpufree 1
@@ -448,26 +446,26 @@ extern int sched_get_priority_min (int) __NIJI_NOTHROW;
 struct sched_param;
 # ifndef __NIJI_D_sched_getparam
 #  define __NIJI_D_sched_getparam 1
-extern int sched_getparam (int, struct sched_param *) __NIJI_NOTHROW;
+extern int sched_getparam (__pid_t, struct sched_param *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_sched_getscheduler
 #  define __NIJI_D_sched_getscheduler 1
-extern int sched_getscheduler (int) __NIJI_NOTHROW;
+extern int sched_getscheduler (__pid_t) __NIJI_NOTHROW;
 # endif
 struct timespec;
 # ifndef __NIJI_D_sched_rr_get_interval
 #  define __NIJI_D_sched_rr_get_interval 1
-extern int sched_rr_get_interval (int, struct timespec *) __NIJI_NOTHROW;
+extern int sched_rr_get_interval (__pid_t, struct timespec *) __NIJI_NOTHROW;
 # endif
 struct sched_param;
 # ifndef __NIJI_D_sched_setparam
 #  define __NIJI_D_sched_setparam 1
-extern int sched_setparam (int, const struct sched_param *) __NIJI_NOTHROW;
+extern int sched_setparam (__pid_t, const struct sched_param *) __NIJI_NOTHROW;
 # endif
 struct sched_param;
 # ifndef __NIJI_D_sched_setscheduler
 #  define __NIJI_D_sched_setscheduler 1
-extern int sched_setscheduler (int, int, const struct sched_param *) __NIJI_NOTHROW;
+extern int sched_setscheduler (__pid_t, int, const struct sched_param *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_sched_yield
 #  define __NIJI_D_sched_yield 1
@@ -485,7 +483,7 @@ extern int timespec_get (struct timespec *, int) __NIJI_NOTHROW __attribute__ ((
 struct tm;
 # ifndef __NIJI_D_timegm
 #  define __NIJI_D_timegm 1
-extern long timegm (struct tm *) __NIJI_NOTHROW;
+extern time_t timegm (struct tm *) __NIJI_NOTHROW;
 # endif
 struct timespec;
 # ifndef __NIJI_D_timespec_getres
@@ -501,39 +499,39 @@ extern char *asctime (const struct tm *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_clock
 #  define __NIJI_D_clock 1
-extern long clock (void) __NIJI_NOTHROW;
+extern clock_t clock (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ctime
 #  define __NIJI_D_ctime 1
-extern char *ctime (const long *) __NIJI_NOTHROW;
+extern char *ctime (const time_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_difftime
 #  define __NIJI_D_difftime 1
-extern double difftime (long, long) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double difftime (time_t, time_t) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 struct tm;
 # ifndef __NIJI_D_gmtime
 #  define __NIJI_D_gmtime 1
-extern struct tm *gmtime (const long *) __NIJI_NOTHROW;
+extern struct tm *gmtime (const time_t *) __NIJI_NOTHROW;
 # endif
 struct tm;
 # ifndef __NIJI_D_localtime
 #  define __NIJI_D_localtime 1
-extern struct tm *localtime (const long *) __NIJI_NOTHROW;
+extern struct tm *localtime (const time_t *) __NIJI_NOTHROW;
 # endif
 struct tm;
 # ifndef __NIJI_D_mktime
 #  define __NIJI_D_mktime 1
-extern long mktime (struct tm *) __NIJI_NOTHROW;
+extern time_t mktime (struct tm *) __NIJI_NOTHROW;
 # endif
 struct tm;
 # ifndef __NIJI_D_strftime
 #  define __NIJI_D_strftime 1
-extern unsigned long strftime (char *, unsigned long, const char *, const struct tm *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3, 4)));
+extern size_t strftime (char *, size_t, const char *, const struct tm *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3, 4)));
 # endif
 # ifndef __NIJI_D_time
 #  define __NIJI_D_time 1
-extern long time (long *) __NIJI_NOTHROW;
+extern time_t time (time_t *) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_POSIX < 200112 && __NIJI_XSI >= 400
@@ -562,7 +560,7 @@ extern char *asctime_r (const struct tm *, char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ctime_r
 #  define __NIJI_D_ctime_r 1
-extern char *ctime_r (const long *, char *) __NIJI_NOTHROW;
+extern char *ctime_r (const time_t *, char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_tzset
 #  define __NIJI_D_tzset 1
@@ -573,19 +571,18 @@ extern void tzset (void) __NIJI_NOTHROW;
 struct timespec;
 # ifndef __NIJI_D_clock_getres
 #  define __NIJI_D_clock_getres 1
-extern int clock_getres (int, struct timespec *) __NIJI_NOTHROW;
+extern int clock_getres (clockid_t, struct timespec *) __NIJI_NOTHROW;
 # endif
 struct timespec;
 # ifndef __NIJI_D_clock_gettime
 #  define __NIJI_D_clock_gettime 1
-extern int clock_gettime (int, struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int clock_gettime (clockid_t, struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 struct timespec;
 # ifndef __NIJI_D_clock_settime
 #  define __NIJI_D_clock_settime 1
-extern int clock_settime (int, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int clock_settime (clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
-struct timespec;
 struct timespec;
 # ifndef __NIJI_D_nanosleep
 #  define __NIJI_D_nanosleep 1
@@ -594,26 +591,25 @@ extern int nanosleep (const struct timespec *, struct timespec *);
 struct sigevent;
 # ifndef __NIJI_D_timer_create
 #  define __NIJI_D_timer_create 1
-extern int timer_create (int, struct sigevent *, void * *) __NIJI_NOTHROW;
+extern int timer_create (clockid_t, struct sigevent *, timer_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_timer_delete
 #  define __NIJI_D_timer_delete 1
-extern int timer_delete (void *) __NIJI_NOTHROW;
+extern int timer_delete (timer_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_timer_getoverrun
 #  define __NIJI_D_timer_getoverrun 1
-extern int timer_getoverrun (void *) __NIJI_NOTHROW;
+extern int timer_getoverrun (timer_t) __NIJI_NOTHROW;
 # endif
 struct itimerspec;
 # ifndef __NIJI_D_timer_gettime
 #  define __NIJI_D_timer_gettime 1
-extern int timer_gettime (void *, struct itimerspec *) __NIJI_NOTHROW;
+extern int timer_gettime (timer_t, struct itimerspec *) __NIJI_NOTHROW;
 # endif
-struct itimerspec;
 struct itimerspec;
 # ifndef __NIJI_D_timer_settime
 #  define __NIJI_D_timer_settime 1
-extern int timer_settime (void *, int, const struct itimerspec *, struct itimerspec *) __NIJI_NOTHROW;
+extern int timer_settime (timer_t, int, const struct itimerspec *, struct itimerspec *) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_GNU
@@ -627,7 +623,7 @@ extern int getcpu (unsigned int *, unsigned int *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_sched_getaffinity
 #  define __NIJI_D_sched_getaffinity 1
-extern int sched_getaffinity (int, unsigned long, cpu_set_t *) __NIJI_NOTHROW;
+extern int sched_getaffinity (__pid_t, size_t, cpu_set_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_sched_getcpu
 #  define __NIJI_D_sched_getcpu 1
@@ -635,7 +631,7 @@ extern int sched_getcpu (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_sched_setaffinity
 #  define __NIJI_D_sched_setaffinity 1
-extern int sched_setaffinity (int, unsigned long, const cpu_set_t *) __NIJI_NOTHROW;
+extern int sched_setaffinity (__pid_t, size_t, const cpu_set_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_setns
 #  define __NIJI_D_setns 1

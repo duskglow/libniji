@@ -296,7 +296,7 @@ typedef struct _IO_FILE FILE;
 struct group;
 # ifndef __NIJI_D_getgrgid
 #  define __NIJI_D_getgrgid 1
-extern struct group *getgrgid (unsigned int);
+extern struct group *getgrgid (__gid_t);
 # endif
 struct group;
 # ifndef __NIJI_D_getgrnam
@@ -306,24 +306,21 @@ extern struct group *getgrnam (const char *);
 #endif
 #if __NIJI_POSIX >= 1
 struct group;
-struct group;
 # ifndef __NIJI_D_getgrgid_r
 #  define __NIJI_D_getgrgid_r 1
-extern int getgrgid_r (unsigned int, struct group *, char *, unsigned long, struct group **);
+extern int getgrgid_r (__gid_t, struct group *, char *, size_t, struct group **);
 # endif
-struct group;
 struct group;
 # ifndef __NIJI_D_getgrnam_r
 #  define __NIJI_D_getgrnam_r 1
-extern int getgrnam_r (const char *, struct group *, char *, unsigned long, struct group **);
+extern int getgrnam_r (const char *, struct group *, char *, size_t, struct group **);
 # endif
 #endif
 #if defined __USE_GNU
 struct group;
-struct group;
 # ifndef __NIJI_D_getgrent_r
 #  define __NIJI_D_getgrent_r 1
-extern int getgrent_r (struct group *, char *, unsigned long, struct group **);
+extern int getgrent_r (struct group *, char *, size_t, struct group **);
 # endif
 struct group;
 # ifndef __NIJI_D_putgrent
@@ -338,22 +335,21 @@ struct group;
 extern struct group *fgetgrent (FILE *);
 # endif
 struct group;
-struct group;
 # ifndef __NIJI_D_fgetgrent_r
 #  define __NIJI_D_fgetgrent_r 1
-extern int fgetgrent_r (FILE *, struct group *, char *, unsigned long, struct group **);
+extern int fgetgrent_r (FILE *, struct group *, char *, size_t, struct group **);
 # endif
 # ifndef __NIJI_D_getgrouplist
 #  define __NIJI_D_getgrouplist 1
-extern int getgrouplist (const char *, unsigned int, unsigned int *, int *);
+extern int getgrouplist (const char *, __gid_t, __gid_t *, int *);
 # endif
 # ifndef __NIJI_D_initgroups
 #  define __NIJI_D_initgroups 1
-extern int initgroups (const char *, unsigned int);
+extern int initgroups (const char *, __gid_t);
 # endif
 # ifndef __NIJI_D_setgroups
 #  define __NIJI_D_setgroups 1
-extern int setgroups (unsigned long, const unsigned int *) __NIJI_NOTHROW;
+extern int setgroups (size_t, const __gid_t *) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC || __NIJI_XSI >= 450

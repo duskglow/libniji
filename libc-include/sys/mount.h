@@ -92,7 +92,7 @@ extern int mount (const char *, const char *, const char *, long unsigned int, c
 struct mount_attr;
 # ifndef __NIJI_D_mount_setattr
 #  define __NIJI_D_mount_setattr 1
-extern int mount_setattr (int, const char *, unsigned int, struct mount_attr *, unsigned long) __NIJI_NOTHROW;
+extern int mount_setattr (int, const char *, unsigned int, struct mount_attr *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_move_mount
 #  define __NIJI_D_move_mount 1

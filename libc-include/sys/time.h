@@ -360,10 +360,14 @@ typedef long fd_mask;
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D___itimer_which_t
+#  define __NIJI_D___itimer_which_t 1
+typedef int __itimer_which_t;
+# endif
 struct itimerval;
 # ifndef __NIJI_D_getitimer
 #  define __NIJI_D_getitimer 1
-extern int getitimer (int, struct itimerval *) __NIJI_NOTHROW;
+extern int getitimer (__itimer_which_t, struct itimerval *) __NIJI_NOTHROW;
 # endif
 struct timeval;
 # ifndef __NIJI_D_gettimeofday
@@ -375,11 +379,14 @@ struct timeval;
 #  define __NIJI_D_select 1
 extern int select (int, fd_set *, fd_set *, fd_set *, struct timeval *);
 # endif
-struct itimerval;
+# ifndef __NIJI_D___itimer_which_t
+#  define __NIJI_D___itimer_which_t 1
+typedef int __itimer_which_t;
+# endif
 struct itimerval;
 # ifndef __NIJI_D_setitimer
 #  define __NIJI_D_setitimer 1
-extern int setitimer (int, const struct itimerval *, struct itimerval *) __NIJI_NOTHROW;
+extern int setitimer (__itimer_which_t, const struct itimerval *, struct itimerval *) __NIJI_NOTHROW;
 # endif
 struct timeval;
 # ifndef __NIJI_D_utimes
@@ -408,7 +415,6 @@ extern int futimesat (int, const char *, const struct timeval [2]) __NIJI_NOTHRO
 # endif
 #endif
 #if defined __USE_MISC
-struct timeval;
 struct timeval;
 # ifndef __NIJI_D_adjtime
 #  define __NIJI_D_adjtime 1

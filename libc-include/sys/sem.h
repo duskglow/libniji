@@ -69,12 +69,12 @@ extern int semctl (int, int, int, ...) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_semget
 #  define __NIJI_D_semget 1
-extern int semget (int, int, int) __NIJI_NOTHROW;
+extern int semget (key_t, int, int) __NIJI_NOTHROW;
 # endif
 struct sembuf;
 # ifndef __NIJI_D_semop
 #  define __NIJI_D_semop 1
-extern int semop (int, struct sembuf *, unsigned long) __NIJI_NOTHROW;
+extern int semop (int, struct sembuf *, size_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_GNU
@@ -82,7 +82,7 @@ struct sembuf;
 struct timespec;
 # ifndef __NIJI_D_semtimedop
 #  define __NIJI_D_semtimedop 1
-extern int semtimedop (int, struct sembuf *, unsigned long, const struct timespec *) __NIJI_NOTHROW;
+extern int semtimedop (int, struct sembuf *, size_t, const struct timespec *) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1

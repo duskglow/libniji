@@ -19,51 +19,51 @@ typedef int error_t;
 # endif
 # ifndef __NIJI_D_argz_add
 #  define __NIJI_D_argz_add 1
-extern int argz_add (char **, unsigned long *, const char *) __NIJI_NOTHROW;
+extern error_t argz_add (char **, size_t *, const char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_argz_add_sep
 #  define __NIJI_D_argz_add_sep 1
-extern int argz_add_sep (char **, unsigned long *, const char *, int) __NIJI_NOTHROW;
+extern error_t argz_add_sep (char **, size_t *, const char *, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_argz_append
 #  define __NIJI_D_argz_append 1
-extern int argz_append (char **, unsigned long *, const char *, unsigned long) __NIJI_NOTHROW;
+extern error_t argz_append (char **, size_t *, const char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_argz_count
 #  define __NIJI_D_argz_count 1
-extern unsigned long argz_count (const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern size_t argz_count (const char *, size_t) __NIJI_NOTHROW __attribute__ ((__pure__));
 # endif
 # ifndef __NIJI_D_argz_create
 #  define __NIJI_D_argz_create 1
-extern int argz_create (char *const *, char **, unsigned long *) __NIJI_NOTHROW;
+extern error_t argz_create (char *const *, char **, size_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_argz_create_sep
 #  define __NIJI_D_argz_create_sep 1
-extern int argz_create_sep (const char *, int, char **, unsigned long *) __NIJI_NOTHROW;
+extern error_t argz_create_sep (const char *, int, char **, size_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_argz_delete
 #  define __NIJI_D_argz_delete 1
-extern void argz_delete (char **, unsigned long *, char *) __NIJI_NOTHROW;
+extern void argz_delete (char **, size_t *, char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_argz_extract
 #  define __NIJI_D_argz_extract 1
-extern void argz_extract (const char *, unsigned long, char **) __NIJI_NOTHROW;
+extern void argz_extract (const char *, size_t, char **) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_argz_insert
 #  define __NIJI_D_argz_insert 1
-extern int argz_insert (char **, unsigned long *, char *, const char *) __NIJI_NOTHROW;
+extern error_t argz_insert (char **, size_t *, char *, const char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_argz_next
 #  define __NIJI_D_argz_next 1
-extern char *argz_next (const char *, unsigned long, const char *) __NIJI_NOTHROW;
+extern char *argz_next (const char *, size_t, const char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_argz_replace
 #  define __NIJI_D_argz_replace 1
-extern int argz_replace (char **, unsigned long *, const char *, const char *, unsigned int *);
+extern error_t argz_replace (char **, size_t *, const char *, const char *, unsigned int *);
 # endif
 # ifndef __NIJI_D_argz_stringify
 #  define __NIJI_D_argz_stringify 1
-extern void argz_stringify (char *, unsigned long, int) __NIJI_NOTHROW;
+extern void argz_stringify (char *, size_t, int) __NIJI_NOTHROW;
 # endif
 #endif
 

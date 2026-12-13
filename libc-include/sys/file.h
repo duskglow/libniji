@@ -496,9 +496,9 @@ typedef unsigned long size_t;
 # ifndef __NIJI_D_creat
 #  define __NIJI_D_creat 1
 #  if !__NIJI_FOB64
-extern int creat (const char *, unsigned int) __attribute__ ((__nonnull__ (1)));
+extern int creat (const char *, mode_t) __attribute__ ((__nonnull__ (1)));
 #  elif __NIJI_FOB64
-extern int creat (const char *, unsigned int) __asm__ ("creat64") __attribute__ ((__nonnull__ (1)));
+extern int creat (const char *, mode_t) __asm__ ("creat64") __attribute__ ((__nonnull__ (1)));
 #  endif
 # endif
 # ifndef __NIJI_D_fcntl
@@ -525,7 +525,7 @@ extern int open (const char *, int, ...) __asm__ ("open64") __attribute__ ((__no
 #if __NIJI_LFS64
 # ifndef __NIJI_D_creat64
 #  define __NIJI_D_creat64 1
-extern int creat64 (const char *, unsigned int) __attribute__ ((__nonnull__ (1)));
+extern int creat64 (const char *, mode_t) __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_fcntl64
 #  define __NIJI_D_fcntl64 1
@@ -539,7 +539,7 @@ extern int open64 (const char *, int, ...) __attribute__ ((__nonnull__ (1)));
 #if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_lockf64
 #  define __NIJI_D_lockf64 1
-extern int lockf64 (int, int, long) __NIJI_FWUR;
+extern int lockf64 (int, int, __off64_t) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_openat64
 #  define __NIJI_D_openat64 1
@@ -547,36 +547,44 @@ extern int openat64 (int, const char *, int, ...) __attribute__ ((__nonnull__ (2
 # endif
 # ifndef __NIJI_D_posix_fadvise64
 #  define __NIJI_D_posix_fadvise64 1
-extern int posix_fadvise64 (int, long, long, int) __NIJI_NOTHROW;
+extern int posix_fadvise64 (int, off64_t, off64_t, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_posix_fallocate64
 #  define __NIJI_D_posix_fallocate64 1
-extern int posix_fallocate64 (int, long, long);
+extern int posix_fallocate64 (int, off64_t, off64_t);
 # endif
 #endif
 #if __NIJI_POSIX >= 200112
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
+# endif
 # ifndef __NIJI_D_posix_fadvise
 #  define __NIJI_D_posix_fadvise 1
 #  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_LFS64 || (__NIJI_POSIX < 1 && __NIJI_LFS)
 #   if __NIJI_FOB64
-extern int posix_fadvise (int, long, long, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
+extern int posix_fadvise (int, __off64_t, __off64_t, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
 #   else
-extern int posix_fadvise (int, long, long, int) __NIJI_NOTHROW;
+extern int posix_fadvise (int, off_t, off_t, int) __NIJI_NOTHROW;
 #   endif
 #  elif __NIJI_FOB64
-extern int posix_fadvise (int, long, long, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
+extern int posix_fadvise (int, __off64_t, __off64_t, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
 #  endif
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D_posix_fallocate
 #  define __NIJI_D_posix_fallocate 1
 #  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_LFS64 || (__NIJI_POSIX < 1 && __NIJI_LFS)
 #   if __NIJI_FOB64
-extern int posix_fallocate (int, long, long) __asm__ ("posix_fallocate64");
+extern int posix_fallocate (int, __off64_t, __off64_t) __asm__ ("posix_fallocate64");
 #   else
-extern int posix_fallocate (int, long, long);
+extern int posix_fallocate (int, off_t, off_t);
 #   endif
 #  elif __NIJI_FOB64
-extern int posix_fallocate (int, long, long) __asm__ ("posix_fallocate64");
+extern int posix_fallocate (int, __off64_t, __off64_t) __asm__ ("posix_fallocate64");
 #  endif
 # endif
 #endif
@@ -594,14 +602,14 @@ extern int openat (int, const char *, int, ...) __asm__ ("openat64") __attribute
 # ifndef __NIJI_D_fallocate
 #  define __NIJI_D_fallocate 1
 #  if __NIJI_FOB64
-extern int fallocate (int, int, long, long) __asm__ ("fallocate64");
+extern int fallocate (int, int, __off64_t, __off64_t) __asm__ ("fallocate64");
 #  else
-extern int fallocate (int, int, long, long);
+extern int fallocate (int, int, __off_t, __off_t);
 #  endif
 # endif
 # ifndef __NIJI_D_fallocate64
 #  define __NIJI_D_fallocate64 1
-extern int fallocate64 (int, int, long, long);
+extern int fallocate64 (int, int, __off64_t, __off64_t);
 # endif
 struct file_handle;
 # ifndef __NIJI_D_name_to_handle_at
@@ -615,24 +623,24 @@ extern int open_by_handle_at (int, struct file_handle *, int);
 # endif
 # ifndef __NIJI_D_readahead
 #  define __NIJI_D_readahead 1
-extern long readahead (int, long, unsigned long) __NIJI_NOTHROW;
+extern __ssize_t readahead (int, __off64_t, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_splice
 #  define __NIJI_D_splice 1
-extern long splice (int, long *, int, long *, unsigned long, unsigned int);
+extern __ssize_t splice (int, __off64_t *, int, __off64_t *, size_t, unsigned int);
 # endif
 # ifndef __NIJI_D_sync_file_range
 #  define __NIJI_D_sync_file_range 1
-extern int sync_file_range (int, long, long, unsigned int);
+extern int sync_file_range (int, __off64_t, __off64_t, unsigned int);
 # endif
 # ifndef __NIJI_D_tee
 #  define __NIJI_D_tee 1
-extern long tee (int, int, unsigned long, unsigned int);
+extern __ssize_t tee (int, int, size_t, unsigned int);
 # endif
 struct iovec;
 # ifndef __NIJI_D_vmsplice
 #  define __NIJI_D_vmsplice 1
-extern long vmsplice (int, const struct iovec *, unsigned long, unsigned int);
+extern __ssize_t vmsplice (int, const struct iovec *, size_t, unsigned int);
 # endif
 #endif
 #if defined __USE_MISC
@@ -640,12 +648,12 @@ extern long vmsplice (int, const struct iovec *, unsigned long, unsigned int);
 #  define __NIJI_D_lockf 1
 #  if (defined __USE_MISC && !__NIJI_FOB64) || __NIJI_XSI >= 450
 #   if __NIJI_FOB64
-extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
+extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #   else
-extern int lockf (int, int, long) __NIJI_FWUR;
+extern int lockf (int, int, __off_t) __NIJI_FWUR;
 #   endif
 #  elif __NIJI_FOB64
-extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
+extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #  endif
 # endif
 #endif

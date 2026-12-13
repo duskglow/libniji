@@ -74,15 +74,15 @@ extern int msgctl (int, int, struct msqid_ds *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_msgget
 #  define __NIJI_D_msgget 1
-extern int msgget (int, int) __NIJI_NOTHROW;
+extern int msgget (key_t, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_msgrcv
 #  define __NIJI_D_msgrcv 1
-extern long msgrcv (int, void *, unsigned long, long int, int);
+extern ssize_t msgrcv (int, void *, size_t, long int, int);
 # endif
 # ifndef __NIJI_D_msgsnd
 #  define __NIJI_D_msgsnd 1
-extern int msgsnd (int, const void *, unsigned long, int);
+extern int msgsnd (int, const void *, size_t, int);
 # endif
 # ifndef MSG_NOERROR
 #  define MSG_NOERROR 4096

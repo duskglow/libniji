@@ -198,7 +198,7 @@ extern void argp_help (const struct argp *, FILE *, unsigned int, char *);
 struct argp;
 # ifndef __NIJI_D_argp_parse
 #  define __NIJI_D_argp_parse 1
-extern int argp_parse (const struct argp *, int, char **, unsigned int, int *, void *);
+extern error_t argp_parse (const struct argp *, int, char **, unsigned int, int *, void *);
 # endif
 struct argp_state;
 # ifndef __NIJI_D_argp_state_help

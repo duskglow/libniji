@@ -63,25 +63,25 @@ typedef struct __locale_struct * locale_t;
 #if 1
 # ifndef __NIJI_D_catclose
 #  define __NIJI_D_catclose 1
-extern int catclose (void *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int catclose (nl_catd) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_catgets
 #  define __NIJI_D_catgets 1
-extern char *catgets (void *, int, int, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern char *catgets (nl_catd, int, int, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_catopen
 #  define __NIJI_D_catopen 1
-extern void * catopen (const char *, int) __attribute__ ((__nonnull__ (1)));
+extern nl_catd catopen (const char *, int) __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_nl_langinfo
 #  define __NIJI_D_nl_langinfo 1
-extern char *nl_langinfo (int) __NIJI_NOTHROW;
+extern char *nl_langinfo (nl_item) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_nl_langinfo_l
 #  define __NIJI_D_nl_langinfo_l 1
-extern char *nl_langinfo_l (int, locale_t);
+extern char *nl_langinfo_l (nl_item, locale_t);
 # endif
 #endif
 #if 1

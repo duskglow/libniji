@@ -55,7 +55,7 @@ typedef __WCHAR_TYPE__ wchar_t;
 #if 1
 # ifndef __NIJI_D_calloc
 #  define __NIJI_D_calloc 1
-extern void *calloc (unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1, 2))) __NIJI_FWUR;
+extern void *calloc (size_t, size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1, 2))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_free
 #  define __NIJI_D_free 1
@@ -73,7 +73,7 @@ extern struct mallinfo2 mallinfo2 (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_malloc
 #  define __NIJI_D_malloc 1
-extern void *malloc (unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1))) __NIJI_FWUR;
+extern void *malloc (size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_malloc_info
 #  define __NIJI_D_malloc_info 1
@@ -85,11 +85,11 @@ extern void malloc_stats (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_malloc_trim
 #  define __NIJI_D_malloc_trim 1
-extern int malloc_trim (unsigned long) __NIJI_NOTHROW;
+extern int malloc_trim (size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_malloc_usable_size
 #  define __NIJI_D_malloc_usable_size 1
-extern unsigned long malloc_usable_size (void *) __NIJI_NOTHROW;
+extern size_t malloc_usable_size (void *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mallopt
 #  define __NIJI_D_mallopt 1
@@ -97,23 +97,23 @@ extern int mallopt (int, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_memalign
 #  define __NIJI_D_memalign 1
-extern void *memalign (unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (2))) __NIJI_FWUR;
+extern void *memalign (size_t, size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (2))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_pvalloc
 #  define __NIJI_D_pvalloc 1
-extern void *pvalloc (unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__)) __NIJI_FWUR;
+extern void *pvalloc (size_t) __NIJI_NOTHROW __attribute__ ((__malloc__)) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_realloc
 #  define __NIJI_D_realloc 1
-extern void *realloc (void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__alloc_size__ (2), __warn_unused_result__));
+extern void *realloc (void *, size_t) __NIJI_NOTHROW __attribute__ ((__alloc_size__ (2), __warn_unused_result__));
 # endif
 # ifndef __NIJI_D_reallocarray
 #  define __NIJI_D_reallocarray 1
-extern void *reallocarray (void *, unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__alloc_size__ (2, 3), __warn_unused_result__));
+extern void *reallocarray (void *, size_t, size_t) __NIJI_NOTHROW __attribute__ ((__alloc_size__ (2, 3), __warn_unused_result__));
 # endif
 # ifndef __NIJI_D_valloc
 #  define __NIJI_D_valloc 1
-extern void *valloc (unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1))) __NIJI_FWUR;
+extern void *valloc (size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1))) __NIJI_FWUR;
 # endif
 # ifndef M_MXFAST
 #  define M_MXFAST 1

@@ -79,7 +79,7 @@ typedef union pthread_attr_t pthread_attr_t;
 #if 1
 # ifndef __NIJI_D_posix_spawn
 #  define __NIJI_D_posix_spawn 1
-extern int posix_spawn (int *, const char *, const posix_spawn_file_actions_t *, const posix_spawnattr_t *, char *const *, char *const *) __attribute__ ((__nonnull__ (2, 5)));
+extern int posix_spawn (pid_t *, const char *, const posix_spawn_file_actions_t *, const posix_spawnattr_t *, char *const *, char *const *) __attribute__ ((__nonnull__ (2, 5)));
 # endif
 # ifndef __NIJI_D_posix_spawn_file_actions_addclose
 #  define __NIJI_D_posix_spawn_file_actions_addclose 1
@@ -91,7 +91,7 @@ extern int posix_spawn_file_actions_adddup2 (posix_spawn_file_actions_t *, int, 
 # endif
 # ifndef __NIJI_D_posix_spawn_file_actions_addopen
 #  define __NIJI_D_posix_spawn_file_actions_addopen 1
-extern int posix_spawn_file_actions_addopen (posix_spawn_file_actions_t *, int, const char *, int, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+extern int posix_spawn_file_actions_addopen (posix_spawn_file_actions_t *, int, const char *, int, mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
 # endif
 # ifndef __NIJI_D_posix_spawn_file_actions_destroy
 #  define __NIJI_D_posix_spawn_file_actions_destroy 1
@@ -111,7 +111,7 @@ extern int posix_spawnattr_getflags (const posix_spawnattr_t *, short int *) __N
 # endif
 # ifndef __NIJI_D_posix_spawnattr_getpgroup
 #  define __NIJI_D_posix_spawnattr_getpgroup 1
-extern int posix_spawnattr_getpgroup (const posix_spawnattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern int posix_spawnattr_getpgroup (const posix_spawnattr_t *, pid_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 struct sched_param;
 # ifndef __NIJI_D_posix_spawnattr_getschedparam
@@ -140,7 +140,7 @@ extern int posix_spawnattr_setflags (posix_spawnattr_t *, short int) __NIJI_NOTH
 # endif
 # ifndef __NIJI_D_posix_spawnattr_setpgroup
 #  define __NIJI_D_posix_spawnattr_setpgroup 1
-extern int posix_spawnattr_setpgroup (posix_spawnattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int posix_spawnattr_setpgroup (posix_spawnattr_t *, pid_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 struct sched_param;
 # ifndef __NIJI_D_posix_spawnattr_setschedparam
@@ -161,7 +161,7 @@ extern int posix_spawnattr_setsigmask (posix_spawnattr_t *, const sigset_t *) __
 # endif
 # ifndef __NIJI_D_posix_spawnp
 #  define __NIJI_D_posix_spawnp 1
-extern int posix_spawnp (int *, const char *, const posix_spawn_file_actions_t *, const posix_spawnattr_t *, char *const *, char *const *) __attribute__ ((__nonnull__ (2, 5)));
+extern int posix_spawnp (pid_t *, const char *, const posix_spawn_file_actions_t *, const posix_spawnattr_t *, char *const *, char *const *) __attribute__ ((__nonnull__ (2, 5)));
 # endif
 #endif
 #if defined __USE_MISC

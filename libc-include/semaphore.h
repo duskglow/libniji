@@ -91,7 +91,7 @@ extern int sem_timedwait (sem_t *, const struct timespec *) __attribute__ ((__no
 struct timespec;
 # ifndef __NIJI_D_sem_clockwait
 #  define __NIJI_D_sem_clockwait 1
-extern int sem_clockwait (sem_t *, int, const struct timespec *) __attribute__ ((__nonnull__ (1, 3)));
+extern int sem_clockwait (sem_t *, clockid_t, const struct timespec *) __attribute__ ((__nonnull__ (1, 3)));
 # endif
 #endif
 #if __NIJI_POSIX >= 200112
