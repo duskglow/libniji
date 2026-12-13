@@ -10,3 +10,13 @@ loader-opens-preload-as-cache | crates/boundary/src/ld/image.rs | lit:open_whole
 native-loader-ignores-prefix | crates/ld/src/search.rs | lit:out.push(self.dir()) && out.push(b"/") ==> out.push(b"") && out.push(b"/") | cargo xtask affected --only niji-boundary::pass2_native_process --with-exports --run | msg:FAIL  test -p niji-boundary \(native\)
 native-wrong-prefix-object | xtask/src/so/ld.rs | lit:PREFIX_SYMBOL, &prefix_record(prefix)?) ==> PREFIX_SYMBOL, &prefix_record("/")?) | cargo xtask affected --only niji-boundary::pass2_native_process --with-exports --run | msg:does not carry the record of its installation prefix
 check-skips-record | xtask/src/so/ld.rs | lit:if bytes.windows(record.len()).any(|w| w == record) { ==> if !bytes.is_empty() { | cargo test -p xtask --bin xtask ldso_trace_redirects_the_paths_the_loader_opens | msg:ldso_trace_redirects_the_paths_the_loader_opens \.\.\. FAILED
+# cargo xtask plants results (9 plants: 9 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# entry-check-skipped: CAUGHT, caught by no test the log names
+# paths-unchecked: CAUGHT, caught by search_cache config_paths_are_the_prefixed_joins
+# dir-unchecked: CAUGHT, caught by search_cache config_paths_are_the_prefixed_joins
+# cache-path-is-preload: CAUGHT, caught by search_cache config_paths_are_the_prefixed_joins
+# record-root-untrimmed: CAUGHT, caught by search_cache config_paths_are_the_prefixed_joins
+# loader-opens-preload-as-cache: CAUGHT, caught by no test the log names
+# native-loader-ignores-prefix: CAUGHT, caught by no test the log names
+# native-wrong-prefix-object: CAUGHT, caught by no test the log names
+# check-skips-record: CAUGHT, caught by xtask modules::so::tests::ldso_trace_redirects_the_paths_the_loader_opens

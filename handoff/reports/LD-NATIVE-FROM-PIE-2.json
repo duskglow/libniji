@@ -1,0 +1,27 @@
+{
+  "task": "LD-NATIVE-FROM-PIE-2",
+  "result": "Prefix record checked once at entry and only sliced after (cache path whole in the record), D-27.121 corrected; /bin/true start still +300 instructions (release), so not landable yet: exact profile and next steps in the handoff",
+  "branch": "task/ld-native-from-pie-2",
+  "head": "ad83c562a",
+  "jobs": [
+    {"host": "shiki", "label": "ld-native-from-pie-2-gate"},
+    {"host": "shiki", "label": "ld-native-from-pie-2-plants"},
+    {"host": "shiki", "label": "ld-native-from-pie-2-startup"},
+    {"host": "shiki", "label": "ld-native-from-pie-2-startcount"},
+    {"host": "shiki", "label": "ld-native-from-pie-2-nocheck"},
+    {"host": "shiki", "label": "ld-native-from-pie-2-profile"}
+  ],
+  "rulings": [
+    {"item": "If the entry check of the prefix record cannot be made free: keep only the build-time check (check_interp_prefix proves the exact record after every link; the accessors are total) plus a length bound, saving about 150 start-up instructions", "recommendation": "decide after the next leg measures the cheaper inline check"}
+  ],
+  "informational": [
+    "report.rs trusted_dirs closure returns true, so path.system_dirs lists only the first directory (pre-existing, unchanged)",
+    "PREFIX_MAX is now 109 bytes (two whole paths in the 256-byte record); the native pass and ldso-trace prefixes are short (/tmp/niji2-<8 hex>)"
+  ],
+  "refused": ["heredoc in a Bash call (hook policy; not worked around)"],
+  "impact": [
+    {"kind": "perf", "what": "/bin/true dynamic start, instructions:u, release products, vs merge base", "before": 169131, "after": 169427, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "the same without the entry check (variant, not committed)", "before": 169118, "after": 169287, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "native interpreter build (from the earlier leg, fast profile)", "before": 97.2, "after": 0.44, "unit": "CPU-s", "measured": false}
+  ]
+}
