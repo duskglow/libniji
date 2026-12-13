@@ -319,7 +319,8 @@ pub(super) fn simple_uses(words: &[String], judge: &Judge) -> bool {
         return false;
     }
     // A gate step's xtask command reads what the gate builds for it (`affected`'s rule).
-    if words.len() > 2 && words[..2] == ["cargo", "xtask"] && crate::affected::xtask_step_reads_none(&words[2..], judge.file) {
+    let xtask = words.len() > 2 && words[..2] == ["cargo", "xtask"];
+    if xtask && crate::affected::xtask_step_reads_none(&words[2..], judge.file) {
         return false;
     }
     match cargo_test(words) {

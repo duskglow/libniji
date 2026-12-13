@@ -1091,7 +1091,10 @@ pub(super) fn narrowed_products(root: &Path, sel: &Selection) -> (bool, bool) {
 }
 
 pub(super) fn needs_products(repo: &Repo, sel: &Selection) -> bool {
-    !sel.conf.is_empty() || sel.example_steps || sel.xtask_cmds.iter().any(|c| xtask_step_reads_products(c)) || repo.targets.iter().any(|t| t.products && sel.tests.contains_key(&(t.krate.clone(), t.name.clone())))
+    !sel.conf.is_empty()
+        || sel.example_steps
+        || sel.xtask_cmds.iter().any(|c| xtask_step_reads_products(c))
+        || repo.targets.iter().any(|t| t.products && sel.tests.contains_key(&(t.krate.clone(), t.name.clone())))
 }
 
 /// The xtask commands whose step runs on built products: `symgap` and `layout-check` read them, and the example
@@ -1120,13 +1123,20 @@ pub fn xtask_step_reads_none(words: &[String], file: &dyn Fn(&str) -> Option<Str
     }
     let Some(main) = file("xtask/src/main.rs") else { return false };
     let head = format!("\"{c}\" => ");
-    let Some(call) = main.lines().filter_map(|l| l.trim().strip_prefix(&head)?.strip_suffix("(&root),")).next() else { return false };
+    let mut calls = main.lines().filter_map(|l| l.trim().strip_prefix(&head)?.strip_suffix("(&root),"));
+    let Some(call) = calls.next() else { return false };
     let Some((module, f)) = call.rsplit_once("::") else { return false };
     if module.contains("::") || !module.chars().all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '_') {
         return false;
     }
     let src = file(&format!("xtask/src/{module}.rs")).or_else(|| file(&format!("xtask/src/{module}/mod.rs")));
-    src.is_some_and(|t| t.split("STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[").nth(1).and_then(|r| r.split("];").next()).is_some_and(|list| list.lines().any(|l| l.trim() == format!("(\"{c}\", {f}),"))))
+    src.is_some_and(|t| registers_static_check(&t, c, f))
+}
+
+/// Whether module text `src` registers `f` under the name `c` in its `STATIC_CHECKS` list (`("<c>", <f>),`).
+fn registers_static_check(src: &str, c: &str, f: &str) -> bool {
+    let list = src.split("STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[").nth(1).and_then(|r| r.split("];").next());
+    list.is_some_and(|list| list.lines().any(|l| l.trim() == format!("(\"{c}\", {f}),")))
 }
 
 /// The cargo target flag that runs a package's unit tests: `--lib`, or `--bins` for a bin-only package (xtask, which

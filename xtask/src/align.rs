@@ -141,7 +141,8 @@ pub fn static_check(root: &Path) -> Result<(), String> {
 
 /// The static check's skip line ([`crate::skip_line`]) when `so` is not built.
 fn not_built(so: &Path) -> String {
-    crate::skip_line::line("align", &format!("{} not built here; the check also runs at the end of every `cargo xtask so`", so.display()))
+    let why = format!("{} not built here; the check also runs at the end of every `cargo xtask so`", so.display());
+    crate::skip_line::line("align", &why)
 }
 
 /// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
