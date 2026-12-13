@@ -2369,8 +2369,9 @@ fn tool_modules_stay_off_the_product_path() {
 #[test]
 fn step_modules_reach_only_their_steps() {
     // no spec clause: D-X.262. A leaf module of XTASK_TRAIN is named only by main.rs (a dispatch arm, its own
-    // cheap_step arms or its own test_steps step), this command, a tool or audit module, a leaf row whose steps it
-    // lists too, or an XTASK_STEP_USES row; so a change to it can change no step but the ones its row selects.
+    // cheap_step arms or its own gate step in test_steps or gate_step), this command, a tool or audit module, a leaf
+    // row whose steps it lists too, or an XTASK_STEP_USES row; so a change to it can change no step but the ones its
+    // row selects.
     let audits: Vec<&str> = XTASK_AUDITS.iter().filter_map(|(p, _)| xtask_module(p)).collect();
     let tools: Vec<&str> = XTASK_TOOLS.iter().map(|(m, _)| *m).collect();
     let mut files = Vec::new();
@@ -2378,14 +2379,16 @@ fn step_modules_reach_only_their_steps() {
     let files: Vec<(String, String)> = files.iter().map(|p| (p.strip_prefix(root()).unwrap_or(p).to_string_lossy().replace('\\', "/"), read(p))).collect();
     let main = read(&root().join("xtask/src/main.rs"));
     let body = |name: &str| ["\nfn ", "\npub(crate) fn "].iter().find_map(|p| main.split(&format!("{p}{name}(")).nth(1)).and_then(|b| b.split("\n}\n").next()).unwrap_or_default().to_string();
-    let (steps, cheap) = (body("test_steps"), body("cheap_step"));
-    assert!(steps.contains("so::run_so") && cheap.contains("csys::run"), "main.rs's test_steps / cheap_step not found");
+    let (steps, cheap) = (body("test_steps") + &body("gate_step"), body("cheap_step"));
+    assert!(steps.contains("so::run_so") && cheap.contains("csys::run"), "main.rs's test_steps / gate_step / cheap_step not found");
     let leaves: Vec<&XtaskRow> = XTASK_TRAIN.iter().filter(|r| r.leaf).collect();
     for s in &leaves {
         let m = s.module;
         // main.rs's gate steps name the module only in the step its row selects.
         for l in steps.lines().filter(|l| names_xtask_module(l, m)) {
-            assert!(s.cmds.iter().any(|c| l.contains(&format!("t.time(\"{c}\""))), "main.rs test_steps runs {m} outside its row's commands: {l}");
+            // A step times itself by its name: `t.time("<c>", ..)`, or in gate_step the arm `"<c>" => t.time(name, ..)`.
+            let own = |c: &&str| l.contains(&format!("t.time(\"{c}\"")) || l.trim_start().starts_with(&format!("\"{c}\" =>"));
+            assert!(s.cmds.iter().any(own), "main.rs test_steps / gate_step runs {m} outside its row's commands: {l}");
         }
         for l in cheap.lines().filter(|l| names_xtask_module(l, m)) {
             assert!(s.checks.iter().any(|c| l.trim_start().starts_with(&format!("\"{c}\" =>"))), "main.rs cheap_step runs {m} outside its row's checks: {l}");
