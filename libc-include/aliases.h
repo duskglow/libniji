@@ -48,7 +48,7 @@ struct aliasent;
 struct aliasent;
 # ifndef __NIJI_D_getaliasbyname_r
 #  define __NIJI_D_getaliasbyname_r 1
-extern int getaliasbyname_r (const char *, struct aliasent *, char *, unsigned long, struct aliasent **) __NIJI_NOTHROW;
+extern int getaliasbyname_r (const char *, struct aliasent *, char *, size_t, struct aliasent **) __NIJI_NOTHROW;
 # endif
 struct aliasent;
 # ifndef __NIJI_D_getaliasent
@@ -59,7 +59,7 @@ struct aliasent;
 struct aliasent;
 # ifndef __NIJI_D_getaliasent_r
 #  define __NIJI_D_getaliasent_r 1
-extern int getaliasent_r (struct aliasent *, char *, unsigned long, struct aliasent **) __NIJI_NOTHROW;
+extern int getaliasent_r (struct aliasent *, char *, size_t, struct aliasent **) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_setaliasent
 #  define __NIJI_D_setaliasent 1

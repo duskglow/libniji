@@ -242,55 +242,55 @@ extern struct r_debug _r_debug;
 # endif
 # ifndef __NIJI_D_la_x32_gnu_pltenter
 #  define __NIJI_D_la_x32_gnu_pltenter 1
-extern unsigned int la_x32_gnu_pltenter (Elf32_Sym *, unsigned int, unsigned long *, unsigned long *, La_x86_64_regs *, unsigned int *, const char *, long int *);
+extern Elf32_Addr la_x32_gnu_pltenter (Elf32_Sym *, unsigned int, uintptr_t *, uintptr_t *, La_x86_64_regs *, unsigned int *, const char *, long int *);
 # endif
 # ifndef __NIJI_D_la_x32_gnu_pltexit
 #  define __NIJI_D_la_x32_gnu_pltexit 1
-extern unsigned int la_x32_gnu_pltexit (Elf32_Sym *, unsigned int, unsigned long *, unsigned long *, const La_x86_64_regs *, La_x86_64_retval *, const char *);
+extern unsigned int la_x32_gnu_pltexit (Elf32_Sym *, unsigned int, uintptr_t *, uintptr_t *, const La_x86_64_regs *, La_x86_64_retval *, const char *);
 # endif
 # ifndef __NIJI_D_la_x86_64_gnu_pltenter
 #  define __NIJI_D_la_x86_64_gnu_pltenter 1
-extern unsigned long la_x86_64_gnu_pltenter (Elf64_Sym *, unsigned int, unsigned long *, unsigned long *, La_x86_64_regs *, unsigned int *, const char *, long int *);
+extern Elf64_Addr la_x86_64_gnu_pltenter (Elf64_Sym *, unsigned int, uintptr_t *, uintptr_t *, La_x86_64_regs *, unsigned int *, const char *, long int *);
 # endif
 # ifndef __NIJI_D_la_x86_64_gnu_pltexit
 #  define __NIJI_D_la_x86_64_gnu_pltexit 1
-extern unsigned int la_x86_64_gnu_pltexit (Elf64_Sym *, unsigned int, unsigned long *, unsigned long *, const La_x86_64_regs *, La_x86_64_retval *, const char *);
+extern unsigned int la_x86_64_gnu_pltexit (Elf64_Sym *, unsigned int, uintptr_t *, uintptr_t *, const La_x86_64_regs *, La_x86_64_retval *, const char *);
 # endif
 #endif
 #if defined __USE_GNU
 struct dl_phdr_info;
 # ifndef __NIJI_D_dl_iterate_phdr
 #  define __NIJI_D_dl_iterate_phdr 1
-extern int dl_iterate_phdr (int (*) (struct dl_phdr_info *, unsigned long, void *), void *);
+extern int dl_iterate_phdr (int (*) (struct dl_phdr_info *, size_t, void *), void *);
 # endif
 # ifndef __NIJI_D_la_activity
 #  define __NIJI_D_la_activity 1
-extern void la_activity (unsigned long *, unsigned int);
+extern void la_activity (uintptr_t *, unsigned int);
 # endif
 # ifndef __NIJI_D_la_objclose
 #  define __NIJI_D_la_objclose 1
-extern unsigned int la_objclose (unsigned long *);
+extern unsigned int la_objclose (uintptr_t *);
 # endif
 struct link_map;
 # ifndef __NIJI_D_la_objopen
 #  define __NIJI_D_la_objopen 1
-extern unsigned int la_objopen (struct link_map *, long, unsigned long *);
+extern unsigned int la_objopen (struct link_map *, Lmid_t, uintptr_t *);
 # endif
 # ifndef __NIJI_D_la_objsearch
 #  define __NIJI_D_la_objsearch 1
-extern char *la_objsearch (const char *, unsigned long *, unsigned int);
+extern char *la_objsearch (const char *, uintptr_t *, unsigned int);
 # endif
 # ifndef __NIJI_D_la_preinit
 #  define __NIJI_D_la_preinit 1
-extern void la_preinit (unsigned long *);
+extern void la_preinit (uintptr_t *);
 # endif
 # ifndef __NIJI_D_la_symbind32
 #  define __NIJI_D_la_symbind32 1
-extern unsigned long la_symbind32 (Elf32_Sym *, unsigned int, unsigned long *, unsigned long *, unsigned int *, const char *);
+extern uintptr_t la_symbind32 (Elf32_Sym *, unsigned int, uintptr_t *, uintptr_t *, unsigned int *, const char *);
 # endif
 # ifndef __NIJI_D_la_symbind64
 #  define __NIJI_D_la_symbind64 1
-extern unsigned long la_symbind64 (Elf64_Sym *, unsigned int, unsigned long *, unsigned long *, unsigned int *, const char *);
+extern uintptr_t la_symbind64 (Elf64_Sym *, unsigned int, uintptr_t *, uintptr_t *, unsigned int *, const char *);
 # endif
 # ifndef __NIJI_D_la_version
 #  define __NIJI_D_la_version 1

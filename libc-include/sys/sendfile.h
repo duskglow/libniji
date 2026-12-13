@@ -25,16 +25,16 @@ typedef union pthread_attr_t pthread_attr_t;
 # ifndef __NIJI_D_sendfile
 #  define __NIJI_D_sendfile 1
 #  if !__NIJI_FOB64
-extern long sendfile (int, int, long *, unsigned long) __NIJI_NOTHROW;
+extern ssize_t sendfile (int, int, off_t *, size_t) __NIJI_NOTHROW;
 #  elif __NIJI_FOB64
-extern long sendfile (int, int, long *, unsigned long) __NIJI_NOTHROW __asm__ ("sendfile64");
+extern ssize_t sendfile (int, int, __off64_t *, size_t) __NIJI_NOTHROW __asm__ ("sendfile64");
 #  endif
 # endif
 #endif
 #if __NIJI_LFS64
 # ifndef __NIJI_D_sendfile64
 #  define __NIJI_D_sendfile64 1
-extern long sendfile64 (int, int, long *, unsigned long) __NIJI_NOTHROW;
+extern ssize_t sendfile64 (int, int, __off64_t *, size_t) __NIJI_NOTHROW;
 # endif
 #endif
 

@@ -24,7 +24,7 @@ struct inotify_event {
 # endif
 # ifndef __NIJI_D_inotify_add_watch
 #  define __NIJI_D_inotify_add_watch 1
-extern int inotify_add_watch (int, const char *, unsigned int) __NIJI_NOTHROW;
+extern int inotify_add_watch (int, const char *, uint32_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_inotify_init
 #  define __NIJI_D_inotify_init 1

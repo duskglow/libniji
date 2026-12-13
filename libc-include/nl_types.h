@@ -21,15 +21,15 @@ typedef int nl_item;
 # endif
 # ifndef __NIJI_D_catclose
 #  define __NIJI_D_catclose 1
-extern int catclose (void *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int catclose (nl_catd) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_catgets
 #  define __NIJI_D_catgets 1
-extern char *catgets (void *, int, int, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern char *catgets (nl_catd, int, int, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_catopen
 #  define __NIJI_D_catopen 1
-extern void * catopen (const char *, int) __attribute__ ((__nonnull__ (1)));
+extern nl_catd catopen (const char *, int) __attribute__ ((__nonnull__ (1)));
 # endif
 # define NL_SETD 1
 # define NL_CAT_LOCALE 1

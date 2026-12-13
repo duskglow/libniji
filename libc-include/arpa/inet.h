@@ -24,26 +24,26 @@ typedef union pthread_attr_t pthread_attr_t;
 #if 1
 # ifndef __NIJI_D_inet_addr
 #  define __NIJI_D_inet_addr 1
-extern unsigned int inet_addr (const char *) __NIJI_NOTHROW;
+extern in_addr_t inet_addr (const char *) __NIJI_NOTHROW;
 # endif
 struct in_addr;
 # ifndef __NIJI_D_inet_lnaof
 #  define __NIJI_D_inet_lnaof 1
-extern unsigned int inet_lnaof (struct in_addr) __NIJI_NOTHROW;
+extern in_addr_t inet_lnaof (struct in_addr) __NIJI_NOTHROW;
 # endif
 struct in_addr;
 # ifndef __NIJI_D_inet_makeaddr
 #  define __NIJI_D_inet_makeaddr 1
-extern struct in_addr inet_makeaddr (unsigned int, unsigned int) __NIJI_NOTHROW;
+extern struct in_addr inet_makeaddr (in_addr_t, in_addr_t) __NIJI_NOTHROW;
 # endif
 struct in_addr;
 # ifndef __NIJI_D_inet_netof
 #  define __NIJI_D_inet_netof 1
-extern unsigned int inet_netof (struct in_addr) __NIJI_NOTHROW;
+extern in_addr_t inet_netof (struct in_addr) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_inet_network
 #  define __NIJI_D_inet_network 1
-extern unsigned int inet_network (const char *) __NIJI_NOTHROW;
+extern in_addr_t inet_network (const char *) __NIJI_NOTHROW;
 # endif
 struct in_addr;
 # ifndef __NIJI_D_inet_ntoa
@@ -52,7 +52,7 @@ extern char *inet_ntoa (struct in_addr) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_inet_ntop
 #  define __NIJI_D_inet_ntop 1
-extern const char *inet_ntop (int, const void *, char *, unsigned int) __NIJI_NOTHROW;
+extern const char *inet_ntop (int, const void *, char *, socklen_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_inet_pton
 #  define __NIJI_D_inet_pton 1
@@ -67,15 +67,15 @@ extern int inet_aton (const char *, struct in_addr *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_inet_net_ntop
 #  define __NIJI_D_inet_net_ntop 1
-extern char *inet_net_ntop (int, const void *, int, char *, unsigned long) __NIJI_NOTHROW;
+extern char *inet_net_ntop (int, const void *, int, char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_inet_net_pton
 #  define __NIJI_D_inet_net_pton 1
-extern int inet_net_pton (int, const char *, void *, unsigned long) __NIJI_NOTHROW;
+extern int inet_net_pton (int, const char *, void *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_inet_neta
 #  define __NIJI_D_inet_neta 1
-extern char *inet_neta (unsigned int, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__deprecated__));
+extern char *inet_neta (in_addr_t, char *, size_t) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_inet_nsap_addr
 #  define __NIJI_D_inet_nsap_addr 1

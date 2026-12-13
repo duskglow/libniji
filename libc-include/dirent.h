@@ -326,6 +326,10 @@ extern int closedir (DIR *) __attribute__ ((__nonnull__ (1)));
 extern DIR *opendir (const char *) __attribute__ ((__nonnull__ (1), __malloc__));
 # endif
 struct dirent;
+struct dirent;
+struct dirent64;
+struct dirent;
+struct dirent64;
 # ifndef __NIJI_D_readdir
 #  define __NIJI_D_readdir 1
 #  if !__NIJI_FOB64
@@ -371,7 +375,7 @@ extern int readdir_r (DIR *, struct dirent *, struct dirent **) __attribute__ ((
 #if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_getdirentries64
 #  define __NIJI_D_getdirentries64 1
-extern long getdirentries64 (int, char *, unsigned long, long *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
+extern __ssize_t getdirentries64 (int, char *, size_t, __off64_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
 # endif
 struct dirent64;
 struct dirent64;
@@ -383,6 +387,14 @@ extern int readdir64_r (DIR *, struct dirent64 *, struct dirent64 **) __attribut
 #if __NIJI_POSIX >= 200809
 struct dirent;
 struct dirent;
+struct dirent;
+struct dirent;
+struct dirent64;
+struct dirent64;
+struct dirent;
+struct dirent;
+struct dirent64;
+struct dirent64;
 # ifndef __NIJI_D_alphasort
 #  define __NIJI_D_alphasort 1
 #  if __NIJI_POSIX >= 200809 && !__NIJI_FOB64
@@ -403,6 +415,22 @@ struct dirent;
 struct dirent;
 struct dirent;
 struct dirent;
+struct dirent;
+struct dirent;
+struct dirent;
+struct dirent;
+struct dirent64;
+struct dirent64;
+struct dirent64;
+struct dirent64;
+struct dirent;
+struct dirent;
+struct dirent;
+struct dirent;
+struct dirent64;
+struct dirent64;
+struct dirent64;
+struct dirent64;
 # ifndef __NIJI_D_scandir
 #  define __NIJI_D_scandir 1
 #  if __NIJI_POSIX >= 200809 && !__NIJI_FOB64
@@ -421,7 +449,7 @@ extern int alphasort64 (const struct dirent64 **, const struct dirent64 **) __NI
 # endif
 # ifndef __NIJI_D_getdents64
 #  define __NIJI_D_getdents64 1
-extern long getdents64 (int, void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern __ssize_t getdents64 (int, void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 struct dirent64;
 struct dirent64;
@@ -435,6 +463,14 @@ struct dirent;
 struct dirent;
 struct dirent;
 struct dirent;
+struct dirent;
+struct dirent;
+struct dirent;
+struct dirent;
+struct dirent64;
+struct dirent64;
+struct dirent64;
+struct dirent64;
 # ifndef __NIJI_D_scandirat
 #  define __NIJI_D_scandirat 1
 #  if __NIJI_FOB64
@@ -453,6 +489,10 @@ extern int scandirat64 (int, const char *, struct dirent64 ***, int (*) (const s
 # endif
 struct dirent;
 struct dirent;
+struct dirent;
+struct dirent;
+struct dirent64;
+struct dirent64;
 # ifndef __NIJI_D_versionsort
 #  define __NIJI_D_versionsort 1
 #  if __NIJI_FOB64
@@ -472,9 +512,9 @@ extern int versionsort64 (const struct dirent64 **, const struct dirent64 **) __
 # ifndef __NIJI_D_getdirentries
 #  define __NIJI_D_getdirentries 1
 #  if defined __USE_MISC && !__NIJI_FOB64
-extern long getdirentries (int, char *, unsigned long, long *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
+extern __ssize_t getdirentries (int, char *, size_t, __off_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
 #  elif __NIJI_FOB64
-extern long getdirentries (int, char *, unsigned long, long *) __NIJI_NOTHROW __asm__ ("getdirentries64") __attribute__ ((__nonnull__ (2, 4)));
+extern __ssize_t getdirentries (int, char *, size_t, __off64_t *) __NIJI_NOTHROW __asm__ ("getdirentries64") __attribute__ ((__nonnull__ (2, 4)));
 #  endif
 # endif
 #endif

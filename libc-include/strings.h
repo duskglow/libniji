@@ -46,7 +46,7 @@ extern int strcasecmp (const char *, const char *) __NIJI_NOTHROW __attribute__ 
 # endif
 # ifndef __NIJI_D_strncasecmp
 #  define __NIJI_D_strncasecmp 1
-extern int strncasecmp (const char *, const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
+extern int strncasecmp (const char *, const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
 # endif
 #endif
 #if __NIJI_POSIX >= 200809
@@ -56,7 +56,7 @@ extern int strcasecmp_l (const char *, const char *, locale_t) __NIJI_NOTHROW __
 # endif
 # ifndef __NIJI_D_strncasecmp_l
 #  define __NIJI_D_strncasecmp_l 1
-extern int strncasecmp_l (const char *, const char *, unsigned long, locale_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 4), __pure__));
+extern int strncasecmp_l (const char *, const char *, size_t, locale_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 4), __pure__));
 # endif
 #endif
 #if defined __USE_MISC
@@ -72,15 +72,15 @@ extern int ffsll (long long int) __NIJI_NOTHROW __attribute__ ((__const__));
 #if defined __USE_MISC || __NIJI_POSIX < 200809
 # ifndef __NIJI_D_bcmp
 #  define __NIJI_D_bcmp 1
-extern int bcmp (const void *, const void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
+extern int bcmp (const void *, const void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
 # endif
 # ifndef __NIJI_D_bcopy
 #  define __NIJI_D_bcopy 1
-extern void bcopy (const void *, void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern void bcopy (const void *, void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_bzero
 #  define __NIJI_D_bzero 1
-extern void bzero (void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern void bzero (void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
 #if defined __USE_MISC || __NIJI_POSIX < 200809 || __NIJI_XSI >= 400
@@ -107,7 +107,7 @@ extern int ffs (int) __NIJI_NOTHROW __attribute__ ((__const__));
 #if (defined __USE_MISC || __NIJI_POSIX < 200809) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_bcopy
 #  define __NIJI_F_bcopy 1
-__NIJI_FORTIFY_FN void bcopy (const void *__p0, void *__p1, unsigned long __p2) __NIJI_NOTHROW
+__NIJI_FORTIFY_FN void bcopy (const void *__p0, void *__p1, size_t __p2) __NIJI_NOTHROW
 {
   __builtin___memmove_chk (__p1, __p0, __p2, __NIJI_BOS (__p1, 0));
 }
@@ -116,7 +116,7 @@ __NIJI_FORTIFY_FN void bcopy (const void *__p0, void *__p1, unsigned long __p2) 
 #if (defined __USE_MISC || __NIJI_POSIX < 200809) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_bzero
 #  define __NIJI_F_bzero 1
-__NIJI_FORTIFY_FN void bzero (void *__p0, unsigned long __p1) __NIJI_NOTHROW
+__NIJI_FORTIFY_FN void bzero (void *__p0, size_t __p1) __NIJI_NOTHROW
 {
   __builtin___memset_chk (__p0, 0, __p1, __NIJI_BOS (__p0, 0));
 }

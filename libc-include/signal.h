@@ -1203,7 +1203,7 @@ extern int chdir (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)))
 # endif
 # ifndef __NIJI_D_chown
 #  define __NIJI_D_chown 1
-extern int chown (const char *, unsigned int, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+extern int chown (const char *, __uid_t, __gid_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_chroot
 #  define __NIJI_D_chroot 1
@@ -1219,7 +1219,7 @@ extern void closefrom (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_confstr
 #  define __NIJI_D_confstr 1
-extern unsigned long confstr (int, char *, unsigned long) __NIJI_NOTHROW;
+extern size_t confstr (int, char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_crypt
 #  define __NIJI_D_crypt 1
@@ -1275,11 +1275,11 @@ extern int fchdir (int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_fchown
 #  define __NIJI_D_fchown 1
-extern int fchown (int, unsigned int, unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+extern int fchown (int, __uid_t, __gid_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_fchownat
 #  define __NIJI_D_fchownat 1
-extern int fchownat (int, const char *, unsigned int, unsigned int, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
+extern int fchownat (int, const char *, __uid_t, __gid_t, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_fdatasync
 #  define __NIJI_D_fdatasync 1
@@ -1291,7 +1291,7 @@ extern int fexecve (int, char *const *, char *const *) __NIJI_NOTHROW __attribut
 # endif
 # ifndef __NIJI_D_fork
 #  define __NIJI_D_fork 1
-extern int fork (void) __NIJI_NOTHROW;
+extern __pid_t fork (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fpathconf
 #  define __NIJI_D_fpathconf 1
@@ -1305,21 +1305,21 @@ extern int fsync (int);
 #  define __NIJI_D_ftruncate 1
 #  if (__NIJI_POSIX >= 199309 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
-extern int ftruncate (int, long) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
+extern int ftruncate (int, __off64_t) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
 #   else
-extern int ftruncate (int, long) __NIJI_NOTHROW __NIJI_FWUR;
+extern int ftruncate (int, __off_t) __NIJI_NOTHROW __NIJI_FWUR;
 #   endif
 #  elif __NIJI_FOB64
-extern int ftruncate (int, long) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
+extern int ftruncate (int, __off64_t) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
 #  endif
 # endif
 # ifndef __NIJI_D_getcwd
 #  define __NIJI_D_getcwd 1
-extern char *getcwd (char *, unsigned long) __NIJI_NOTHROW __NIJI_FWUR;
+extern char *getcwd (char *, size_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_getdomainname
 #  define __NIJI_D_getdomainname 1
-extern int getdomainname (char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+extern int getdomainname (char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_getdtablesize
 #  define __NIJI_D_getdtablesize 1
@@ -1327,23 +1327,23 @@ extern int getdtablesize (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getegid
 #  define __NIJI_D_getegid 1
-extern unsigned int getegid (void) __NIJI_NOTHROW;
+extern __gid_t getegid (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getentropy
 #  define __NIJI_D_getentropy 1
-extern int getentropy (void *, unsigned long) __NIJI_FWUR;
+extern int getentropy (void *, size_t) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_geteuid
 #  define __NIJI_D_geteuid 1
-extern unsigned int geteuid (void) __NIJI_NOTHROW;
+extern __uid_t geteuid (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getgid
 #  define __NIJI_D_getgid 1
-extern unsigned int getgid (void) __NIJI_NOTHROW;
+extern __gid_t getgid (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getgroups
 #  define __NIJI_D_getgroups 1
-extern int getgroups (int, unsigned int *) __NIJI_NOTHROW __NIJI_FWUR;
+extern int getgroups (int, __gid_t *) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_gethostid
 #  define __NIJI_D_gethostid 1
@@ -1351,7 +1351,7 @@ extern long int gethostid (void);
 # endif
 # ifndef __NIJI_D_gethostname
 #  define __NIJI_D_gethostname 1
-extern int gethostname (char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int gethostname (char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_getlogin
 #  define __NIJI_D_getlogin 1
@@ -1359,7 +1359,7 @@ extern char *getlogin (void);
 # endif
 # ifndef __NIJI_D_getlogin_r
 #  define __NIJI_D_getlogin_r 1
-extern int getlogin_r (char *, unsigned long) __attribute__ ((__nonnull__ (1)));
+extern int getlogin_r (char *, size_t) __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_getopt
 #  define __NIJI_D_getopt 1
@@ -1375,27 +1375,27 @@ extern char *getpass (const char *) __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_getpgid
 #  define __NIJI_D_getpgid 1
-extern int getpgid (int) __NIJI_NOTHROW;
+extern __pid_t getpgid (__pid_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getpgrp
 #  define __NIJI_D_getpgrp 1
-extern int getpgrp (void) __NIJI_NOTHROW;
+extern __pid_t getpgrp (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getpid
 #  define __NIJI_D_getpid 1
-extern int getpid (void) __NIJI_NOTHROW;
+extern __pid_t getpid (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getppid
 #  define __NIJI_D_getppid 1
-extern int getppid (void) __NIJI_NOTHROW;
+extern __pid_t getppid (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getsid
 #  define __NIJI_D_getsid 1
-extern int getsid (int) __NIJI_NOTHROW;
+extern __pid_t getsid (__pid_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getuid
 #  define __NIJI_D_getuid 1
-extern unsigned int getuid (void) __NIJI_NOTHROW;
+extern __uid_t getuid (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getusershell
 #  define __NIJI_D_getusershell 1
@@ -1411,7 +1411,7 @@ extern int isatty (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_lchown
 #  define __NIJI_D_lchown 1
-extern int lchown (const char *, unsigned int, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+extern int lchown (const char *, __uid_t, __gid_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_link
 #  define __NIJI_D_link 1
@@ -1425,20 +1425,20 @@ extern int linkat (int, const char *, int, const char *, int) __NIJI_NOTHROW __a
 #  define __NIJI_D_lockf 1
 #  if (defined __USE_MISC && !__NIJI_FOB64) || __NIJI_XSI >= 450
 #   if __NIJI_FOB64
-extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
+extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #   else
-extern int lockf (int, int, long) __NIJI_FWUR;
+extern int lockf (int, int, __off_t) __NIJI_FWUR;
 #   endif
 #  elif __NIJI_FOB64
-extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
+extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #  endif
 # endif
 # ifndef __NIJI_D_lseek
 #  define __NIJI_D_lseek 1
 #  if !__NIJI_FOB64
-extern long lseek (int, long, int) __NIJI_NOTHROW;
+extern __off_t lseek (int, __off_t, int) __NIJI_NOTHROW;
 #  elif __NIJI_FOB64
-extern long lseek (int, long, int) __NIJI_NOTHROW __asm__ ("lseek64");
+extern __off64_t lseek (int, __off64_t, int) __NIJI_NOTHROW __asm__ ("lseek64");
 #  endif
 # endif
 # ifndef __NIJI_D_nice
@@ -1460,38 +1460,38 @@ extern int pipe (int [2]) __NIJI_NOTHROW __NIJI_FWUR;
 # ifndef __NIJI_D_pread
 #  define __NIJI_D_pread 1
 #  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
-extern long pread (int, void *, unsigned long, long) __NIJI_FWUR;
+extern ssize_t pread (int, void *, size_t, __off_t) __NIJI_FWUR;
 #  elif __NIJI_FOB64
-extern long pread (int, void *, unsigned long, long) __asm__ ("pread64") __NIJI_FWUR;
+extern ssize_t pread (int, void *, size_t, __off64_t) __asm__ ("pread64") __NIJI_FWUR;
 #  endif
 # endif
 # ifndef __NIJI_D_profil
 #  define __NIJI_D_profil 1
-extern int profil (short unsigned int *, unsigned long, unsigned long, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int profil (short unsigned int *, size_t, size_t, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_pwrite
 #  define __NIJI_D_pwrite 1
 #  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
-extern long pwrite (int, const void *, unsigned long, long) __asm__ ("pwrite64") __NIJI_FWUR;
+extern ssize_t pwrite (int, const void *, size_t, __off64_t) __asm__ ("pwrite64") __NIJI_FWUR;
 #   else
-extern long pwrite (int, const void *, unsigned long, long) __NIJI_FWUR;
+extern ssize_t pwrite (int, const void *, size_t, __off_t) __NIJI_FWUR;
 #   endif
 #  elif __NIJI_FOB64
-extern long pwrite (int, const void *, unsigned long, long) __asm__ ("pwrite64") __NIJI_FWUR;
+extern ssize_t pwrite (int, const void *, size_t, __off64_t) __asm__ ("pwrite64") __NIJI_FWUR;
 #  endif
 # endif
 # ifndef __NIJI_D_read
 #  define __NIJI_D_read 1
-extern long read (int, void *, unsigned long) __NIJI_FWUR;
+extern ssize_t read (int, void *, size_t) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_readlink
 #  define __NIJI_D_readlink 1
-extern long readlink (const char *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2))) __NIJI_FWUR;
+extern ssize_t readlink (const char *, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_readlinkat
 #  define __NIJI_D_readlinkat 1
-extern long readlinkat (int, const char *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3))) __NIJI_FWUR;
+extern ssize_t readlinkat (int, const char *, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_revoke
 #  define __NIJI_D_revoke 1
@@ -1503,23 +1503,23 @@ extern int rmdir (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)))
 # endif
 # ifndef __NIJI_D_sbrk
 #  define __NIJI_D_sbrk 1
-extern void *sbrk (long) __NIJI_NOTHROW;
+extern void *sbrk (intptr_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_setdomainname
 #  define __NIJI_D_setdomainname 1
-extern int setdomainname (const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+extern int setdomainname (const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setegid
 #  define __NIJI_D_setegid 1
-extern int setegid (unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+extern int setegid (__gid_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_seteuid
 #  define __NIJI_D_seteuid 1
-extern int seteuid (unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+extern int seteuid (__uid_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setgid
 #  define __NIJI_D_setgid 1
-extern int setgid (unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+extern int setgid (__gid_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_sethostid
 #  define __NIJI_D_sethostid 1
@@ -1527,7 +1527,7 @@ extern int sethostid (long int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_sethostname
 #  define __NIJI_D_sethostname 1
-extern int sethostname (const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+extern int sethostname (const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setlogin
 #  define __NIJI_D_setlogin 1
@@ -1535,7 +1535,7 @@ extern int setlogin (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1
 # endif
 # ifndef __NIJI_D_setpgid
 #  define __NIJI_D_setpgid 1
-extern int setpgid (int, int) __NIJI_NOTHROW;
+extern int setpgid (__pid_t, __pid_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_setpgrp
 #  define __NIJI_D_setpgrp 1
@@ -1543,19 +1543,19 @@ extern int setpgrp (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_setregid
 #  define __NIJI_D_setregid 1
-extern int setregid (unsigned int, unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+extern int setregid (__gid_t, __gid_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setreuid
 #  define __NIJI_D_setreuid 1
-extern int setreuid (unsigned int, unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+extern int setreuid (__uid_t, __uid_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setsid
 #  define __NIJI_D_setsid 1
-extern int setsid (void) __NIJI_NOTHROW;
+extern __pid_t setsid (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_setuid
 #  define __NIJI_D_setuid 1
-extern int setuid (unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+extern int setuid (__uid_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setusershell
 #  define __NIJI_D_setusershell 1
@@ -1587,22 +1587,22 @@ extern long int sysconf (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_tcgetpgrp
 #  define __NIJI_D_tcgetpgrp 1
-extern int tcgetpgrp (int) __NIJI_NOTHROW;
+extern __pid_t tcgetpgrp (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_tcsetpgrp
 #  define __NIJI_D_tcsetpgrp 1
-extern int tcsetpgrp (int, int) __NIJI_NOTHROW;
+extern int tcsetpgrp (int, __pid_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_truncate
 #  define __NIJI_D_truncate 1
 #  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
 #   if __NIJI_FOB64
-extern int truncate (const char *, long) __NIJI_NOTHROW __asm__ ("truncate64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+extern int truncate (const char *, __off64_t) __NIJI_NOTHROW __asm__ ("truncate64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #   else
-extern int truncate (const char *, long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+extern int truncate (const char *, __off_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #   endif
 #  elif __NIJI_FOB64
-extern int truncate (const char *, long) __NIJI_NOTHROW __asm__ ("truncate64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+extern int truncate (const char *, __off64_t) __NIJI_NOTHROW __asm__ ("truncate64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #  endif
 # endif
 # ifndef __NIJI_D_ttyname
@@ -1611,7 +1611,7 @@ extern char *ttyname (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ttyname_r
 #  define __NIJI_D_ttyname_r 1
-extern int ttyname_r (int, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
+extern int ttyname_r (int, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_ttyslot
 #  define __NIJI_D_ttyslot 1
@@ -1619,7 +1619,7 @@ extern int ttyslot (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ualarm
 #  define __NIJI_D_ualarm 1
-extern unsigned int ualarm (unsigned int, unsigned int) __NIJI_NOTHROW;
+extern __useconds_t ualarm (__useconds_t, __useconds_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_unlink
 #  define __NIJI_D_unlink 1
@@ -1631,11 +1631,11 @@ extern int unlinkat (int, const char *, int) __NIJI_NOTHROW __attribute__ ((__no
 # endif
 # ifndef __NIJI_D_usleep
 #  define __NIJI_D_usleep 1
-extern int usleep (unsigned int);
+extern int usleep (__useconds_t);
 # endif
 # ifndef __NIJI_D_vfork
 #  define __NIJI_D_vfork 1
-extern int vfork (void) __NIJI_NOTHROW;
+extern __pid_t vfork (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_vhangup
 #  define __NIJI_D_vhangup 1
@@ -1643,13 +1643,13 @@ extern int vhangup (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_write
 #  define __NIJI_D_write 1
-extern long write (int, const void *, unsigned long) __NIJI_FWUR;
+extern ssize_t write (int, const void *, size_t) __NIJI_FWUR;
 # endif
 #endif
 #if __NIJI_POSIX >= 1
 # ifndef __NIJI_D_kill
 #  define __NIJI_D_kill 1
-extern int kill (int, int) __NIJI_NOTHROW;
+extern int kill (__pid_t, int) __NIJI_NOTHROW;
 # endif
 struct sigaction;
 struct sigaction;
@@ -1694,7 +1694,7 @@ extern int sigsuspend (const sigset_t *) __attribute__ ((__nonnull__ (1)));
 union sigval;
 # ifndef __NIJI_D_sigqueue
 #  define __NIJI_D_sigqueue 1
-extern int sigqueue (int, int, const union sigval ) __NIJI_NOTHROW;
+extern int sigqueue (__pid_t, int, const union sigval ) __NIJI_NOTHROW;
 # endif
 struct timespec;
 # ifndef __NIJI_D_sigtimedwait
@@ -1709,7 +1709,7 @@ extern int sigwaitinfo (const sigset_t *, siginfo_t *) __attribute__ ((__nonnull
 #if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_kill
 #  define __NIJI_D_pthread_kill 1
-extern int pthread_kill (unsigned long, int) __NIJI_NOTHROW;
+extern int pthread_kill (pthread_t, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___sigset_t
 #  define __NIJI_D___sigset_t 1
@@ -1767,7 +1767,7 @@ extern __sighandler_t sigset (int, __sighandler_t) __NIJI_NOTHROW __attribute__ 
 #if defined __USE_GNU
 # ifndef __NIJI_D__Fork
 #  define __NIJI_D__Fork 1
-extern int _Fork (void) __NIJI_NOTHROW;
+extern __pid_t _Fork (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_close_range
 #  define __NIJI_D_close_range 1
@@ -1775,7 +1775,7 @@ extern int close_range (unsigned int, unsigned int, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_copy_file_range
 #  define __NIJI_D_copy_file_range 1
-extern long copy_file_range (int, long *, int, long *, unsigned long, unsigned int);
+extern ssize_t copy_file_range (int, __off64_t *, int, __off64_t *, size_t, unsigned int);
 # endif
 # ifndef __NIJI_D_dup3
 #  define __NIJI_D_dup3 1
@@ -1799,7 +1799,7 @@ extern int execvpe (const char *, char *const *, char *const *) __NIJI_NOTHROW _
 # endif
 # ifndef __NIJI_D_ftruncate64
 #  define __NIJI_D_ftruncate64 1
-extern int ftruncate64 (int, long) __NIJI_NOTHROW __NIJI_FWUR;
+extern int ftruncate64 (int, __off64_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_get_current_dir_name
 #  define __NIJI_D_get_current_dir_name 1
@@ -1807,27 +1807,27 @@ extern char *get_current_dir_name (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getresgid
 #  define __NIJI_D_getresgid 1
-extern int getresgid (unsigned int *, unsigned int *, unsigned int *) __NIJI_NOTHROW;
+extern int getresgid (__gid_t *, __gid_t *, __gid_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getresuid
 #  define __NIJI_D_getresuid 1
-extern int getresuid (unsigned int *, unsigned int *, unsigned int *) __NIJI_NOTHROW;
+extern int getresuid (__uid_t *, __uid_t *, __uid_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_gettid
 #  define __NIJI_D_gettid 1
-extern int gettid (void) __NIJI_NOTHROW;
+extern __pid_t gettid (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_group_member
 #  define __NIJI_D_group_member 1
-extern int group_member (unsigned int) __NIJI_NOTHROW;
+extern int group_member (__gid_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_lockf64
 #  define __NIJI_D_lockf64 1
-extern int lockf64 (int, int, long) __NIJI_FWUR;
+extern int lockf64 (int, int, __off64_t) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_lseek64
 #  define __NIJI_D_lseek64 1
-extern long lseek64 (int, long, int) __NIJI_NOTHROW;
+extern __off64_t lseek64 (int, __off64_t, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_pipe2
 #  define __NIJI_D_pipe2 1
@@ -1835,24 +1835,24 @@ extern int pipe2 (int [2], int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_pread64
 #  define __NIJI_D_pread64 1
-extern long pread64 (int, void *, unsigned long, long) __NIJI_FWUR;
+extern ssize_t pread64 (int, void *, size_t, __off64_t) __NIJI_FWUR;
 # endif
 union sigval;
 # ifndef __NIJI_D_pthread_sigqueue
 #  define __NIJI_D_pthread_sigqueue 1
-extern int pthread_sigqueue (unsigned long, int, const union sigval ) __NIJI_NOTHROW;
+extern int pthread_sigqueue (pthread_t, int, const union sigval ) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_pwrite64
 #  define __NIJI_D_pwrite64 1
-extern long pwrite64 (int, const void *, unsigned long, long) __NIJI_FWUR;
+extern ssize_t pwrite64 (int, const void *, size_t, __off64_t) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setresgid
 #  define __NIJI_D_setresgid 1
-extern int setresgid (unsigned int, unsigned int, unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+extern int setresgid (__gid_t, __gid_t, __gid_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setresuid
 #  define __NIJI_D_setresuid 1
-extern int setresuid (unsigned int, unsigned int, unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+extern int setresuid (__uid_t, __uid_t, __uid_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_sigandset
 #  define __NIJI_D_sigandset 1
@@ -1868,7 +1868,7 @@ extern int sigorset (sigset_t *, const sigset_t *, const sigset_t *) __NIJI_NOTH
 # endif
 # ifndef __NIJI_D_swab
 #  define __NIJI_D_swab 1
-extern void swab (const void *, void *, long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern void swab (const void *, void *, ssize_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_syncfs
 #  define __NIJI_D_syncfs 1
@@ -1880,11 +1880,11 @@ extern __sighandler_t sysv_signal (int, __sighandler_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_tgkill
 #  define __NIJI_D_tgkill 1
-extern int tgkill (int, int, int);
+extern int tgkill (__pid_t, __pid_t, int);
 # endif
 # ifndef __NIJI_D_truncate64
 #  define __NIJI_D_truncate64 1
-extern int truncate64 (const char *, long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+extern int truncate64 (const char *, __off64_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 #endif
 #if defined __USE_MISC
@@ -1925,7 +1925,7 @@ extern int sigstack (struct sigstack *, struct sigstack *) __NIJI_NOTHROW __attr
 #if defined __USE_MISC || __NIJI_XSI >= 450
 # ifndef __NIJI_D_killpg
 #  define __NIJI_D_killpg 1
-extern int killpg (int, int) __NIJI_NOTHROW;
+extern int killpg (__pid_t, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_sigaltstack
 #  define __NIJI_D_sigaltstack 1

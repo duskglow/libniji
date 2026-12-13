@@ -41,7 +41,7 @@ typedef union pthread_attr_t pthread_attr_t;
 #if 1
 # ifndef __NIJI_D_quotactl
 #  define __NIJI_D_quotactl 1
-extern int quotactl (int, const char *, int, char *) __NIJI_NOTHROW;
+extern int quotactl (int, const char *, int, __caddr_t) __NIJI_NOTHROW;
 # endif
 # define MAX_IQ_TIME 604800
 # define MAX_DQ_TIME 604800

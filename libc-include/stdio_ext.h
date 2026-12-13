@@ -14,7 +14,7 @@ __NIJI_BEGIN_C
 #if 1
 # ifndef __NIJI_D___fbufsize
 #  define __NIJI_D___fbufsize 1
-extern unsigned long __fbufsize (FILE *) __NIJI_NOTHROW;
+extern size_t __fbufsize (FILE *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___flbf
 #  define __NIJI_D___flbf 1
@@ -22,7 +22,7 @@ extern int __flbf (FILE *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___fpending
 #  define __NIJI_D___fpending 1
-extern unsigned long __fpending (FILE *) __NIJI_NOTHROW;
+extern size_t __fpending (FILE *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___fpurge
 #  define __NIJI_D___fpurge 1

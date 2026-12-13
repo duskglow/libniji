@@ -24,11 +24,11 @@ typedef union pthread_attr_t pthread_attr_t;
 #if 1
 # ifndef __NIJI_D_fgetxattr
 #  define __NIJI_D_fgetxattr 1
-extern long fgetxattr (int, const char *, void *, unsigned long) __NIJI_NOTHROW;
+extern ssize_t fgetxattr (int, const char *, void *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_flistxattr
 #  define __NIJI_D_flistxattr 1
-extern long flistxattr (int, char *, unsigned long) __NIJI_NOTHROW;
+extern ssize_t flistxattr (int, char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fremovexattr
 #  define __NIJI_D_fremovexattr 1
@@ -36,23 +36,23 @@ extern int fremovexattr (int, const char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fsetxattr
 #  define __NIJI_D_fsetxattr 1
-extern int fsetxattr (int, const char *, const void *, unsigned long, int) __NIJI_NOTHROW;
+extern int fsetxattr (int, const char *, const void *, size_t, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getxattr
 #  define __NIJI_D_getxattr 1
-extern long getxattr (const char *, const char *, void *, unsigned long) __NIJI_NOTHROW;
+extern ssize_t getxattr (const char *, const char *, void *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_lgetxattr
 #  define __NIJI_D_lgetxattr 1
-extern long lgetxattr (const char *, const char *, void *, unsigned long) __NIJI_NOTHROW;
+extern ssize_t lgetxattr (const char *, const char *, void *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_listxattr
 #  define __NIJI_D_listxattr 1
-extern long listxattr (const char *, char *, unsigned long) __NIJI_NOTHROW;
+extern ssize_t listxattr (const char *, char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_llistxattr
 #  define __NIJI_D_llistxattr 1
-extern long llistxattr (const char *, char *, unsigned long) __NIJI_NOTHROW;
+extern ssize_t llistxattr (const char *, char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_lremovexattr
 #  define __NIJI_D_lremovexattr 1
@@ -60,7 +60,7 @@ extern int lremovexattr (const char *, const char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_lsetxattr
 #  define __NIJI_D_lsetxattr 1
-extern int lsetxattr (const char *, const char *, const void *, unsigned long, int) __NIJI_NOTHROW;
+extern int lsetxattr (const char *, const char *, const void *, size_t, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_removexattr
 #  define __NIJI_D_removexattr 1
@@ -68,7 +68,7 @@ extern int removexattr (const char *, const char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_setxattr
 #  define __NIJI_D_setxattr 1
-extern int setxattr (const char *, const char *, const void *, unsigned long, int) __NIJI_NOTHROW;
+extern int setxattr (const char *, const char *, const void *, size_t, int) __NIJI_NOTHROW;
 # endif
 #endif
 

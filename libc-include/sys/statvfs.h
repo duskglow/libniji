@@ -314,6 +314,10 @@ typedef unsigned long fsblkcnt_t;
 typedef unsigned long fsfilcnt_t;
 # endif
 struct statvfs;
+struct statvfs;
+struct statvfs64;
+struct statvfs;
+struct statvfs64;
 # ifndef __NIJI_D_fstatvfs
 #  define __NIJI_D_fstatvfs 1
 #  if !__NIJI_FOB64
@@ -323,6 +327,10 @@ extern int fstatvfs (int, struct statvfs *) __NIJI_NOTHROW __asm__ ("fstatvfs64"
 #  endif
 # endif
 struct statvfs;
+struct statvfs;
+struct statvfs64;
+struct statvfs;
+struct statvfs64;
 # ifndef __NIJI_D_statvfs
 #  define __NIJI_D_statvfs 1
 #  if !__NIJI_FOB64

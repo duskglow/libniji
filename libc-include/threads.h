@@ -118,19 +118,19 @@ extern int mtx_unlock (mtx_t *);
 # endif
 # ifndef __NIJI_D_thrd_create
 #  define __NIJI_D_thrd_create 1
-extern int thrd_create (unsigned long *, thrd_start_t, void *);
+extern int thrd_create (thrd_t *, thrd_start_t, void *);
 # endif
 # ifndef __NIJI_D_thrd_current
 #  define __NIJI_D_thrd_current 1
-extern unsigned long thrd_current (void);
+extern thrd_t thrd_current (void);
 # endif
 # ifndef __NIJI_D_thrd_detach
 #  define __NIJI_D_thrd_detach 1
-extern int thrd_detach (unsigned long);
+extern int thrd_detach (thrd_t);
 # endif
 # ifndef __NIJI_D_thrd_equal
 #  define __NIJI_D_thrd_equal 1
-extern int thrd_equal (unsigned long, unsigned long);
+extern int thrd_equal (thrd_t, thrd_t);
 # endif
 # ifndef __NIJI_D_thrd_exit
 #  define __NIJI_D_thrd_exit 1
@@ -138,7 +138,7 @@ extern void thrd_exit (int) __attribute__ ((__noreturn__));
 # endif
 # ifndef __NIJI_D_thrd_join
 #  define __NIJI_D_thrd_join 1
-extern int thrd_join (unsigned long, int *);
+extern int thrd_join (thrd_t, int *);
 # endif
 struct timespec;
 struct timespec;
@@ -152,19 +152,19 @@ extern void thrd_yield (void);
 # endif
 # ifndef __NIJI_D_tss_create
 #  define __NIJI_D_tss_create 1
-extern int tss_create (unsigned int *, tss_dtor_t);
+extern int tss_create (tss_t *, tss_dtor_t);
 # endif
 # ifndef __NIJI_D_tss_delete
 #  define __NIJI_D_tss_delete 1
-extern void tss_delete (unsigned int);
+extern void tss_delete (tss_t);
 # endif
 # ifndef __NIJI_D_tss_get
 #  define __NIJI_D_tss_get 1
-extern void *tss_get (unsigned int);
+extern void *tss_get (tss_t);
 # endif
 # ifndef __NIJI_D_tss_set
 #  define __NIJI_D_tss_set 1
-extern int tss_set (unsigned int, void *);
+extern int tss_set (tss_t, void *);
 # endif
 # ifndef __NIJI_D_anon_mtx_plain
 #  define __NIJI_D_anon_mtx_plain 1

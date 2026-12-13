@@ -57,8 +57,8 @@ typedef int __priority_which_t;
 /* Declared with the typedef, not the type it resolves to: in C under _GNU_SOURCE that is the enumeration, which
    is not compatible with int. */
 #if 1
-extern int getpriority (__priority_which_t, unsigned int) __NIJI_NOTHROW;
-extern int setpriority (__priority_which_t, unsigned int, int) __NIJI_NOTHROW;
+extern int getpriority (__priority_which_t, id_t) __NIJI_NOTHROW;
+extern int setpriority (__priority_which_t, id_t, int) __NIJI_NOTHROW;
 #endif
 
 #if 1
@@ -442,58 +442,122 @@ typedef unsigned long rlim64_t;
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D___rlimit_resource_t
+#  define __NIJI_D___rlimit_resource_t 1
+typedef int __rlimit_resource_t;
+# endif
 struct rlimit;
+# ifndef __NIJI_D___rlimit_resource_t
+#  define __NIJI_D___rlimit_resource_t 1
+typedef int __rlimit_resource_t;
+# endif
+struct rlimit;
+# ifndef __NIJI_D___rlimit_resource_t
+#  define __NIJI_D___rlimit_resource_t 1
+typedef int __rlimit_resource_t;
+# endif
+struct rlimit64;
+# ifndef __NIJI_D___rlimit_resource_t
+#  define __NIJI_D___rlimit_resource_t 1
+typedef int __rlimit_resource_t;
+# endif
+struct rlimit;
+# ifndef __NIJI_D___rlimit_resource_t
+#  define __NIJI_D___rlimit_resource_t 1
+typedef int __rlimit_resource_t;
+# endif
+struct rlimit64;
 # ifndef __NIJI_D_getrlimit
 #  define __NIJI_D_getrlimit 1
 #  if !__NIJI_FOB64
-extern int getrlimit (int, struct rlimit *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int getrlimit (__rlimit_resource_t, struct rlimit *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 #  elif __NIJI_FOB64
-extern int getrlimit (int, struct rlimit *) __NIJI_NOTHROW __asm__ ("getrlimit64") __attribute__ ((__nonnull__ (2)));
+extern int getrlimit (__rlimit_resource_t, struct rlimit *) __NIJI_NOTHROW __asm__ ("getrlimit64") __attribute__ ((__nonnull__ (2)));
 #  endif
+# endif
+# ifndef __NIJI_D___rusage_who_t
+#  define __NIJI_D___rusage_who_t 1
+typedef int __rusage_who_t;
 # endif
 struct rusage;
 # ifndef __NIJI_D_getrusage
 #  define __NIJI_D_getrusage 1
-extern int getrusage (int, struct rusage *) __NIJI_NOTHROW;
+extern int getrusage (__rusage_who_t, struct rusage *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___rlimit_resource_t
+#  define __NIJI_D___rlimit_resource_t 1
+typedef int __rlimit_resource_t;
 # endif
 struct rlimit;
+# ifndef __NIJI_D___rlimit_resource_t
+#  define __NIJI_D___rlimit_resource_t 1
+typedef int __rlimit_resource_t;
+# endif
+struct rlimit;
+# ifndef __NIJI_D___rlimit_resource_t
+#  define __NIJI_D___rlimit_resource_t 1
+typedef int __rlimit_resource_t;
+# endif
+struct rlimit64;
+# ifndef __NIJI_D___rlimit_resource_t
+#  define __NIJI_D___rlimit_resource_t 1
+typedef int __rlimit_resource_t;
+# endif
+struct rlimit;
+# ifndef __NIJI_D___rlimit_resource_t
+#  define __NIJI_D___rlimit_resource_t 1
+typedef int __rlimit_resource_t;
+# endif
+struct rlimit64;
 # ifndef __NIJI_D_setrlimit
 #  define __NIJI_D_setrlimit 1
 #  if !__NIJI_FOB64
-extern int setrlimit (int, const struct rlimit *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int setrlimit (__rlimit_resource_t, const struct rlimit *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 #  elif __NIJI_FOB64
-extern int setrlimit (int, const struct rlimit *) __NIJI_NOTHROW __asm__ ("setrlimit64") __attribute__ ((__nonnull__ (2)));
+extern int setrlimit (__rlimit_resource_t, const struct rlimit *) __NIJI_NOTHROW __asm__ ("setrlimit64") __attribute__ ((__nonnull__ (2)));
 #  endif
 # endif
 #endif
 #if __NIJI_LFS64
+# ifndef __NIJI_D___rlimit_resource_t
+#  define __NIJI_D___rlimit_resource_t 1
+typedef int __rlimit_resource_t;
+# endif
 struct rlimit64;
 # ifndef __NIJI_D_getrlimit64
 #  define __NIJI_D_getrlimit64 1
-extern int getrlimit64 (int, struct rlimit64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int getrlimit64 (__rlimit_resource_t, struct rlimit64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+# ifndef __NIJI_D___rlimit_resource_t
+#  define __NIJI_D___rlimit_resource_t 1
+typedef int __rlimit_resource_t;
 # endif
 struct rlimit64;
 # ifndef __NIJI_D_setrlimit64
 #  define __NIJI_D_setrlimit64 1
-extern int setrlimit64 (int, const struct rlimit64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int setrlimit64 (__rlimit_resource_t, const struct rlimit64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
 #if defined __USE_GNU
 struct rlimit;
 struct rlimit;
+struct rlimit;
+struct rlimit;
+struct rlimit64;
+struct rlimit64;
 # ifndef __NIJI_D_prlimit
 #  define __NIJI_D_prlimit 1
 #  if __NIJI_FOB64
-extern int prlimit (int, enum __rlimit_resource, const struct rlimit *, struct rlimit *) __NIJI_NOTHROW __asm__ ("prlimit64");
+extern int prlimit (__pid_t, enum __rlimit_resource, const struct rlimit *, struct rlimit *) __NIJI_NOTHROW __asm__ ("prlimit64");
 #  else
-extern int prlimit (int, enum __rlimit_resource, const struct rlimit *, struct rlimit *) __NIJI_NOTHROW;
+extern int prlimit (__pid_t, enum __rlimit_resource, const struct rlimit *, struct rlimit *) __NIJI_NOTHROW;
 #  endif
 # endif
 struct rlimit64;
 struct rlimit64;
 # ifndef __NIJI_D_prlimit64
 #  define __NIJI_D_prlimit64 1
-extern int prlimit64 (int, enum __rlimit_resource, const struct rlimit64 *, struct rlimit64 *) __NIJI_NOTHROW;
+extern int prlimit64 (__pid_t, enum __rlimit_resource, const struct rlimit64 *, struct rlimit64 *) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1

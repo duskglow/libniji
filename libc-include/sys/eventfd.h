@@ -22,11 +22,11 @@ extern int eventfd (unsigned int, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_eventfd_read
 #  define __NIJI_D_eventfd_read 1
-extern int eventfd_read (int, unsigned long *);
+extern int eventfd_read (int, eventfd_t *);
 # endif
 # ifndef __NIJI_D_eventfd_write
 #  define __NIJI_D_eventfd_write 1
-extern int eventfd_write (int, unsigned long);
+extern int eventfd_write (int, eventfd_t);
 # endif
 # ifndef __NIJI_D_anon_EFD_CLOEXEC
 #  define __NIJI_D_anon_EFD_CLOEXEC 1

@@ -158,35 +158,35 @@ typedef struct sigevent sigevent_t;
 # endif
 # ifndef __NIJI_D_mq_close
 #  define __NIJI_D_mq_close 1
-extern int mq_close (int) __NIJI_NOTHROW;
+extern int mq_close (mqd_t) __NIJI_NOTHROW;
 # endif
 struct mq_attr;
 # ifndef __NIJI_D_mq_getattr
 #  define __NIJI_D_mq_getattr 1
-extern int mq_getattr (int, struct mq_attr *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int mq_getattr (mqd_t, struct mq_attr *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 struct sigevent;
 # ifndef __NIJI_D_mq_notify
 #  define __NIJI_D_mq_notify 1
-extern int mq_notify (int, const struct sigevent *) __NIJI_NOTHROW;
+extern int mq_notify (mqd_t, const struct sigevent *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mq_open
 #  define __NIJI_D_mq_open 1
-extern int mq_open (const char *, int, ...) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern mqd_t mq_open (const char *, int, ...) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_mq_receive
 #  define __NIJI_D_mq_receive 1
-extern long mq_receive (int, char *, unsigned long, unsigned int *) __attribute__ ((__nonnull__ (2)));
+extern ssize_t mq_receive (mqd_t, char *, size_t, unsigned int *) __attribute__ ((__nonnull__ (2)));
 # endif
 # ifndef __NIJI_D_mq_send
 #  define __NIJI_D_mq_send 1
-extern int mq_send (int, const char *, unsigned long, unsigned int) __attribute__ ((__nonnull__ (2)));
+extern int mq_send (mqd_t, const char *, size_t, unsigned int) __attribute__ ((__nonnull__ (2)));
 # endif
 struct mq_attr;
 struct mq_attr;
 # ifndef __NIJI_D_mq_setattr
 #  define __NIJI_D_mq_setattr 1
-extern int mq_setattr (int, const struct mq_attr *, struct mq_attr *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int mq_setattr (mqd_t, const struct mq_attr *, struct mq_attr *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 # ifndef __NIJI_D_mq_unlink
 #  define __NIJI_D_mq_unlink 1
@@ -197,12 +197,12 @@ extern int mq_unlink (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (
 struct timespec;
 # ifndef __NIJI_D_mq_timedreceive
 #  define __NIJI_D_mq_timedreceive 1
-extern long mq_timedreceive (int, char *, unsigned long, unsigned int *, const struct timespec *) __attribute__ ((__nonnull__ (2, 5)));
+extern ssize_t mq_timedreceive (mqd_t, char *, size_t, unsigned int *, const struct timespec *) __attribute__ ((__nonnull__ (2, 5)));
 # endif
 struct timespec;
 # ifndef __NIJI_D_mq_timedsend
 #  define __NIJI_D_mq_timedsend 1
-extern int mq_timedsend (int, const char *, unsigned long, unsigned int, const struct timespec *) __attribute__ ((__nonnull__ (2, 5)));
+extern int mq_timedsend (mqd_t, const char *, size_t, unsigned int, const struct timespec *) __attribute__ ((__nonnull__ (2, 5)));
 # endif
 #endif
 #if 1
@@ -252,13 +252,13 @@ extern int mq_timedsend (int, const char *, unsigned long, unsigned int, const s
 #   define __NIJI_D___mq_open_2 1
 extern int __mq_open_2 (const char *, int) __NIJI_NOTHROW;
 #  endif
-extern int __niji_plain_mq_open (const char *, int, ...) __NIJI_NOTHROW __asm__ ("mq_open");
+extern mqd_t __niji_plain_mq_open (const char *, int, ...) __NIJI_NOTHROW __asm__ ("mq_open");
 #  ifndef __NIJI_D_fortify_mode2
 #   define __NIJI_D_fortify_mode2 1
 extern void __niji_fortify_mode2 (void) __attribute__ ((__error__ ("O_CREAT needs the mode and attributes arguments")));
 extern void __niji_fortify_args2 (void) __attribute__ ((__error__ ("pass the mode and the attributes together, or neither")));
 #  endif
-__NIJI_FORTIFY_FN int mq_open (const char *__p0, int __p1, ...) __NIJI_NOTHROW
+__NIJI_FORTIFY_FN mqd_t mq_open (const char *__p0, int __p1, ...) __NIJI_NOTHROW
 {
   if (__builtin_va_arg_pack_len () != 0 && __builtin_va_arg_pack_len () != 2)
     __niji_fortify_args2 ();

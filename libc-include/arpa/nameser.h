@@ -453,11 +453,11 @@ extern struct _ns_flagdata const _ns_flagdata[];
 # endif
 # ifndef __NIJI_D_ns_datetosecs
 #  define __NIJI_D_ns_datetosecs 1
-extern unsigned int ns_datetosecs (const char *, int *) __NIJI_NOTHROW __attribute__ ((__deprecated__));
+extern uint32_t ns_datetosecs (const char *, int *) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_format_ttl
 #  define __NIJI_D_ns_format_ttl 1
-extern int ns_format_ttl (long unsigned int, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__deprecated__));
+extern int ns_format_ttl (long unsigned int, char *, size_t) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_get16
 #  define __NIJI_D_ns_get16 1
@@ -473,7 +473,7 @@ extern int ns_initparse (const unsigned char *, int, ns_msg *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ns_makecanon
 #  define __NIJI_D_ns_makecanon 1
-extern int ns_makecanon (const char *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__deprecated__));
+extern int ns_makecanon (const char *, char *, size_t) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_msg_getflag
 #  define __NIJI_D_ns_msg_getflag 1
@@ -481,15 +481,15 @@ extern int ns_msg_getflag (ns_msg, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ns_name_compress
 #  define __NIJI_D_ns_name_compress 1
-extern int ns_name_compress (const char *, unsigned char *, unsigned long, const unsigned char **, const unsigned char **) __NIJI_NOTHROW;
+extern int ns_name_compress (const char *, unsigned char *, size_t, const unsigned char **, const unsigned char **) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ns_name_ntol
 #  define __NIJI_D_ns_name_ntol 1
-extern int ns_name_ntol (const unsigned char *, unsigned char *, unsigned long) __NIJI_NOTHROW;
+extern int ns_name_ntol (const unsigned char *, unsigned char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ns_name_ntop
 #  define __NIJI_D_ns_name_ntop 1
-extern int ns_name_ntop (const unsigned char *, char *, unsigned long) __NIJI_NOTHROW;
+extern int ns_name_ntop (const unsigned char *, char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ns_name_pack
 #  define __NIJI_D_ns_name_pack 1
@@ -497,7 +497,7 @@ extern int ns_name_pack (const unsigned char *, unsigned char *, int, const unsi
 # endif
 # ifndef __NIJI_D_ns_name_pton
 #  define __NIJI_D_ns_name_pton 1
-extern int ns_name_pton (const char *, unsigned char *, unsigned long) __NIJI_NOTHROW;
+extern int ns_name_pton (const char *, unsigned char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ns_name_rollback
 #  define __NIJI_D_ns_name_rollback 1
@@ -509,11 +509,11 @@ extern int ns_name_skip (const unsigned char **, const unsigned char *) __NIJI_N
 # endif
 # ifndef __NIJI_D_ns_name_uncompress
 #  define __NIJI_D_ns_name_uncompress 1
-extern int ns_name_uncompress (const unsigned char *, const unsigned char *, const unsigned char *, char *, unsigned long) __NIJI_NOTHROW;
+extern int ns_name_uncompress (const unsigned char *, const unsigned char *, const unsigned char *, char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ns_name_unpack
 #  define __NIJI_D_ns_name_unpack 1
-extern int ns_name_unpack (const unsigned char *, const unsigned char *, const unsigned char *, unsigned char *, unsigned long) __NIJI_NOTHROW;
+extern int ns_name_unpack (const unsigned char *, const unsigned char *, const unsigned char *, unsigned char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ns_parse_ttl
 #  define __NIJI_D_ns_parse_ttl 1
@@ -545,11 +545,11 @@ extern int ns_skiprr (const unsigned char *, const unsigned char *, ns_sect, int
 # endif
 # ifndef __NIJI_D_ns_sprintrr
 #  define __NIJI_D_ns_sprintrr 1
-extern int ns_sprintrr (const ns_msg *, const ns_rr *, const char *, const char *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__deprecated__));
+extern int ns_sprintrr (const ns_msg *, const ns_rr *, const char *, const char *, char *, size_t) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_sprintrrf
 #  define __NIJI_D_ns_sprintrrf 1
-extern int ns_sprintrrf (const unsigned char *, unsigned long, const char *, ns_class, ns_type, long unsigned int, const unsigned char *, unsigned long, const char *, const char *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__deprecated__));
+extern int ns_sprintrrf (const unsigned char *, size_t, const char *, ns_class, ns_type, long unsigned int, const unsigned char *, size_t, const char *, const char *, char *, size_t) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_subdomain
 #  define __NIJI_D_ns_subdomain 1

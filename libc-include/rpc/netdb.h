@@ -53,19 +53,19 @@ struct rpcent;
 struct rpcent;
 # ifndef __NIJI_D_getrpcbyname_r
 #  define __NIJI_D_getrpcbyname_r 1
-extern int getrpcbyname_r (const char *, struct rpcent *, char *, unsigned long, struct rpcent **) __NIJI_NOTHROW;
+extern int getrpcbyname_r (const char *, struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
 struct rpcent;
 struct rpcent;
 # ifndef __NIJI_D_getrpcbynumber_r
 #  define __NIJI_D_getrpcbynumber_r 1
-extern int getrpcbynumber_r (int, struct rpcent *, char *, unsigned long, struct rpcent **) __NIJI_NOTHROW;
+extern int getrpcbynumber_r (int, struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
 struct rpcent;
 struct rpcent;
 # ifndef __NIJI_D_getrpcent_r
 #  define __NIJI_D_getrpcent_r 1
-extern int getrpcent_r (struct rpcent *, char *, unsigned long, struct rpcent **) __NIJI_NOTHROW;
+extern int getrpcent_r (struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
 #endif
 

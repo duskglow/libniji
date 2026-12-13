@@ -121,7 +121,7 @@ extern int dlinfo (void *, int, void *) __NIJI_NOTHROW __attribute__ ((__nonnull
 # endif
 # ifndef __NIJI_D_dlmopen
 #  define __NIJI_D_dlmopen 1
-extern void *dlmopen (long, const char *, int) __NIJI_NOTHROW;
+extern void *dlmopen (Lmid_t, const char *, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_dlvsym
 #  define __NIJI_D_dlvsym 1

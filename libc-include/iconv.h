@@ -21,15 +21,15 @@ typedef unsigned long size_t;
 # endif
 # ifndef __NIJI_D_iconv
 #  define __NIJI_D_iconv 1
-extern unsigned long iconv (void *, char **, unsigned long *, char **, unsigned long *);
+extern size_t iconv (iconv_t, char **, size_t *, char **, size_t *);
 # endif
 # ifndef __NIJI_D_iconv_close
 #  define __NIJI_D_iconv_close 1
-extern int iconv_close (void *);
+extern int iconv_close (iconv_t);
 # endif
 # ifndef __NIJI_D_iconv_open
 #  define __NIJI_D_iconv_open 1
-extern void * iconv_open (const char *, const char *);
+extern iconv_t iconv_open (const char *, const char *);
 # endif
 #endif
 

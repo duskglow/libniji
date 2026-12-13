@@ -429,11 +429,11 @@ fn a_gnu_only_function_is_redirected_to_its_64_bit_twin() {
     t.lfs.insert("niji_test_g".into(), "niji_test_g64".into());
     let g = Gen { root: &root, t: &t, header: "rows".into(), out: Vec::new(), errors: Vec::new(), emitted: BTreeSet::new(), covered: BTreeMap::new(), owned_macros: BTreeSet::new(), hidden_members: BTreeMap::new(), renamed: BTreeSet::new(), marks: Vec::new(), blocks: Vec::new() };
     let d = "int niji_test_f (int)";
-    let l = g.extern_lines("niji_test_f", d, "", "niji_test_f", "#  ", false);
+    let l = g.extern_lines("niji_test_f", d, "", "niji_test_f", "#  ", false, None);
     assert_eq!(l, ["#  if __NIJI_FOB64", "extern int niji_test_f (int) __asm__ (\"niji_test_f64\");", "#  else", "extern int niji_test_f (int);", "#  endif"]);
-    assert_eq!(g.extern_lines("niji_test_f", d, "", "niji_test_f", "#  ", true), ["extern int niji_test_f (int);"], "the branch excludes _FILE_OFFSET_BITS=64");
-    assert_eq!(g.extern_lines("niji_test_f", d, "", "niji_test_other", "#  ", false), ["extern int niji_test_f (int) __asm__ (\"niji_test_other\");"], "it binds elsewhere");
-    assert_eq!(g.extern_lines("niji_test_g", "int niji_test_g (int)", "", "niji_test_g", "#  ", false), ["extern int niji_test_g (int);"], "the twin is not exported");
+    assert_eq!(g.extern_lines("niji_test_f", d, "", "niji_test_f", "#  ", true, None), ["extern int niji_test_f (int);"], "the branch excludes _FILE_OFFSET_BITS=64");
+    assert_eq!(g.extern_lines("niji_test_f", d, "", "niji_test_other", "#  ", false, None), ["extern int niji_test_f (int) __asm__ (\"niji_test_other\");"], "it binds elsewhere");
+    assert_eq!(g.extern_lines("niji_test_g", "int niji_test_g (int)", "", "niji_test_g", "#  ", false, None), ["extern int niji_test_g (int);"], "the twin is not exported");
 }
 
 // no spec clause: plan/headers.md 2.4 (a structure of bytes only, alignment 1 from its members, is not marked packed).
