@@ -774,3 +774,12 @@ text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug 
 serial = '^2026-12-13\.1$'
 reason = "the loader's debug file 603048 -> 602856 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 72bb0771d1ff5679... at 2026-12-12.4, 2218d37f4c652eb8... at 2026-12-13.1; niji-ld's search.rs changed with LD-REPORT-TRUSTED-DIRS, 0add13273), so its debug file changes size, as A-17, A-21 and A-40"
 ref = "RELEASE-SNAPSHOT-1213B"
+
+[[allow]]
+id = "A-87"
+steps = '^cdiff$'
+change = "row-removed"
+text = '^readline\t(ac:build32:(ac_cv_func_strcoll_works|ac_cv_header_stdlib_h|ac_cv_header_string_h|ac_cv_header_strings_h|ac_cv_header_wchar_h|ac_cv_sizeof_wchar_t|bash_cv_func_sigsetjmp|bash_cv_func_strcoll_broken|bash_cv_wcwidth_broken)|h:build32/config\.h:(HAVE_POSIX_SIGSETJMP|HAVE_STDLIB_H|HAVE_STRCOLL|HAVE_STRINGS_H|HAVE_STRING_H|HAVE_WCHAR_H|STRCOLL_BROKEN|WCWIDTH_BROKEN))\tlibniji-vs-both$'
+serial = '^2026-12-13\.1$'
+reason = "17 libniji-vs-both rows of readline's 32-bit configure (build32, gcc -m32) went: libniji now gives the same values as both references. At 2026-12-12.4 every header check there failed on libniji, e.g. stdlib.h declared bsearch with 'long unsigned int' and defined it with size_t, which conflict under -m32 (size_t is unsigned int). HEADERS-TYPEDEF-SPELLING-2 (87c2617c8, libniji#35) spells size_t in the declarations, so stdlib.h, string.h, strings.h and wchar.h now compile under -m32 and the checks that depend on them agree. A libc change; the rows that stay (stdio.h, chown, file offset bits, sighandlers) fail on stdio.h's own size_t typedef under -m32. Probes 183029 in both runs; differing 102 -> 85"
+ref = "RELEASE-SNAPSHOT-1213B"
