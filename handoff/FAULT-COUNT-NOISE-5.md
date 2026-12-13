@@ -25,3 +25,20 @@ Probe code, plants file for FAULT-COUNT-NOISE-4, the release re-plan: all done.
 
 ## Next step
 Land after the train's release step (the direct tier cannot see a traced-set growth, D-X.145).
+
+## Second merge of next and the red it found (INCOMPLETE)
+next moved 159 commits during the run (precheck said the first gate/plants tested other content), so next was merged
+again (clean). Results on that tree (keke n3):
+* plants (fault-count-noise-5-plants2): 3 of 3 CAUGHT.
+* gate (fault-count-noise-5-gate2, then -gate3 alone on the host): RED both times, the same test:
+  niji-products::image hot_text_products::init_cold_startup_functions_are_grouped (hot_text_products.rs:1391,
+  NSCACHE-SECOND-LOOKUP's check): the section of `niji_boundary::nscache::Memory::map_shared` (impl for the legacy
+  type) is not in the hot group of the gate's build. Not a count test; not in files this branch changed.
+* The same test PASSES alone (`cargo xtask so` then nextest, fast profile) on this head
+  (fault-count-noise-5-cold-head) and on origin/next (-cold-next). So it is deterministic in the gate's build and
+  not in a plain so build: the gate's trace/group differs. Whether next's own gate shows it is not known:
+  `affected --only niji-products` is refused (no such target), and next has no diff to select the test.
+* Release step not rerun on the final merge (host time).
+Next step: find what the gate's products build does differently from `cargo xtask so` for the p_nss trace
+(compare target/niji hot-text.list from both), or see whether the train on next is red there.
+The pinning-cost numbers above stand.
