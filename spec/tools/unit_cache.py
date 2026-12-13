@@ -198,19 +198,20 @@ class Store:
 
     def contents(self, trees):
         """A digest of every name and every file's content under each directory of `trees` (in order, links
-        followed, a directory reached twice by links walked once), None when a file cannot be read."""
+        followed, a directory reached again by links walked once and named by where it was first walked), None when a
+        file cannot be read."""
         h = hashlib.sha256()
         for i, top in enumerate(trees):
             h.update(f"tree {i}\n".encode())
-            seen, todo = set(), [(top, ".")]
+            seen, todo = {}, [(top, ".")]
             while todo:
                 path, rel = todo.pop()
                 real = os.path.realpath(path)
                 h.update(f"d {rel}\n".encode("utf-8", "surrogateescape"))
                 if real in seen:
-                    h.update(b"seen\n")
+                    h.update(f"seen {seen[real]}\n".encode("utf-8", "surrogateescape"))
                     continue
-                seen.add(real)
+                seen[real] = rel
                 st, (dirs, files) = self.listing(path)
                 if st is None:
                     return None
@@ -1028,7 +1029,7 @@ def self_test(inc, base):
             calls.append(1)
             h = hashlib.sha256()
             for top in (inc, other):
-                for d, ds, fs in sorted(os.walk(top)):
+                for d, ds, fs in sorted(os.walk(top, followlinks=True)):
                     for name in sorted(fs):
                         with open(os.path.join(d, name), "rb") as f:
                             h.update(os.path.relpath(os.path.join(d, name), top).encode() + f.read())
@@ -1052,6 +1053,19 @@ def self_test(inc, base):
     memo_step("a file added", "ran")
     os.unlink(added)
     memo_step("the file removed", "hit")
+    # A link moved from one walked directory to another changes what is read through it (Z sorts after P and Q, so
+    # the walk reaches its target a second time).
+    for d, text in (("P", "int niji_p;\n"), ("Q", "int niji_q;\n")):
+        os.makedirs(os.path.join(other, d))
+        with open(os.path.join(other, d, "a.h"), "w") as f:
+            f.write(text)
+    link = os.path.join(other, "Z")
+    os.symlink("P", link)
+    memo_step("a link to a walked directory added", "ran")
+    for target, want in (("Q", "ran"), ("P", "hit")):
+        os.unlink(link)
+        os.symlink(target, link)
+        memo_step(f"the link retargeted to {target}", want)
     return fails
 
 
