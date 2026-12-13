@@ -53,8 +53,9 @@ const TRACE_MAGIC: &str = "niji so trace cache 1";
 const KEEP_SETS: usize = 3;
 /// Traces kept (about 0.2 MB each).
 const KEEP_TRACES: usize = 4;
-/// Variables that change what the build makes, besides those of `layout_verdict` and the prefixed ones below.
-const ENV_EXTRA: &[&str] = &["AR", "CFLAGS", "CPPFLAGS", "LDFLAGS", "SOURCE_DATE_EPOCH", "HOTTEXT_GDB", "LANG", "LC_ALL", "LC_COLLATE", "LC_CTYPE", "PYTHONPATH", "PYTHONHASHSEED", "TZ", "SHELL"];
+/// Variables that change what the build makes, besides those of `layout_verdict` and the prefixed ones below. `LANG`
+/// is not one: a build under `C` and one under `en_US.UTF-8` make the same bytes (D-X.277).
+const ENV_EXTRA: &[&str] = &["AR", "CFLAGS", "CPPFLAGS", "LDFLAGS", "SOURCE_DATE_EPOCH", "HOTTEXT_GDB", "LC_ALL", "LC_COLLATE", "LC_CTYPE", "PYTHONPATH", "PYTHONHASHSEED", "TZ", "SHELL"];
 /// Every variable with one of these prefixes is a key input (`NIJI_FULL_PROFILE`, `NIJI_LAYOUT_TRACE`, the plants
 /// tag, `RUSTFLAGS`, `CARGO_*`, ...).
 const ENV_PREFIXES: &[&str] = &["NIJI_", "CARGO", "RUST"];
@@ -124,9 +125,12 @@ impl<'a> Ctx<'a> {
 
 /// The variables that never change what the build makes, so no key takes them: [`READS_ENV`] decides only whether a
 /// read outside the key fails the build; [`VIEW_ENV`] and [`VIEW_OUTSIDE_ENV`] say the build runs in its own view of
-/// the tree, which shows the same files at the same path (a trace still runs outside it). So a strict build, a gate's
-/// build in its view and a plain `cargo xtask so` share their entries.
-pub(crate) const NOT_KEY_ENV: &[&str] = &[READS_ENV, VIEW_ENV, VIEW_OUTSIDE_ENV];
+/// the tree, which shows the same files at the same path (a trace still runs outside it); `CARGO_BUILD_JOBS` sets
+/// cargo's parallelism, and builds at 6 and 60 jobs make the same bytes (D-X.277). So a strict build, a gate's build in
+/// its view and a plain `cargo xtask so` share their entries.
+pub(crate) const NOT_KEY_ENV: &[&str] = &[READS_ENV, VIEW_ENV, VIEW_OUTSIDE_ENV, JOBS_ENV];
+/// Cargo's job count.
+const JOBS_ENV: &str = "CARGO_BUILD_JOBS";
 
 /// The names of the set variables a key may take: all but [`NOT_KEY_ENV`]. Every key part takes its names from here,
 /// `layout_verdict::host_inputs`' `NIJI_*` lines included.
@@ -1251,14 +1255,15 @@ mod tests {
     fn a_gate_entry_serves_a_plain_build_at_the_same_tree() {
         // no spec clause: tooling (PRODUCT-CACHE-KEY-ENV): the gate's products step stores its set from its own view
         // of the tree (NIJI_SO_VIEW, NIJI_SO_VIEW_OUTSIDE) under NIJI_SO_READS=key; a plain `cargo xtask so` at the
-        // same tree, with none of the three, is a hit on that entry.
+        // same tree, with none of the three and another LANG and CARGO_BUILD_JOBS (D-X.277), is a hit on that entry.
         let f = fx("gate-then-plain");
         let root = f.root.display().to_string();
-        let gate = [(READS_ENV, READS_KEY), (VIEW_ENV, root.as_str()), (VIEW_OUTSIDE_ENV, "5")];
+        let gate = [(READS_ENV, READS_KEY), (VIEW_ENV, root.as_str()), (VIEW_OUTSIDE_ENV, "5"), (JOBS_ENV, "6")];
         let stored = build_and_store(&f, &gate, "fast traced");
         clear(&f);
-        assert!(present_of(&f, &[], "fast traced"), "a plain build must see the gate's set");
-        let plain = Sets { dir: f.root.join(DIR).join("sets"), key: set_key_of(&f, &[], "fast traced"), text: String::new() };
+        let shell = [("LANG", "en_US.UTF-8"), (JOBS_ENV, "60")];
+        assert!(present_of(&f, &shell, "fast traced"), "a plain build must see the gate's set");
+        let plain = Sets { dir: f.root.join(DIR).join("sets"), key: set_key_of(&f, &shell, "fast traced"), text: String::new() };
         assert_eq!(plain.key, stored.key, "a plain build must take the gate's key");
         assert!(plain.restore(&f.release, &f.product).unwrap(), "a plain build must be served the gate's products");
     }
