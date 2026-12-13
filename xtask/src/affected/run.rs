@@ -109,7 +109,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
         let mut steps: Vec<RunStep<'_>> = Vec::new();
         // Every step declares what it does with the products (`ProductsUse`); `wire_products` adds the waits.
         let built = products.then(|| {
-            steps.push(products_step(&cargo, overlap));
+            steps.push(products_step(root, &cargo, overlap));
             steps.len() - 1
         });
         if sel.xtask_tests {
@@ -298,6 +298,23 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
     if ok { Ok(()) } else { Err("a selected test or check failed".into()) }
 }
 
+/// The products step's command. Alone it is `cargo xtask so`. Beside other steps it runs in its own view of the tree
+/// (`tools/so_view.py`, D-X.191), so its read watcher sees the build's opens and not the tests', and runs this
+/// process's image directly (`cargo run` would wait for the `target/debug` build lock a `cargo test` holds):
+/// `/proc/<pid>/exe`, this image even while cargo replaces `target/debug/xtask`, which so_view.py opens before it
+/// makes the view (inside the view's user namespace that link is refused).
+fn products_command(root: &Path, cargo: &str, overlap: bool) -> Command {
+    if !overlap {
+        let mut cmd = Command::new(cargo);
+        cmd.args(["xtask", "so"]);
+        return cmd;
+    }
+    let mut cmd = Command::new("python3");
+    cmd.arg("-I").arg(root.join(crate::so_cache::VIEW_SCRIPT)).arg(root).arg("--");
+    cmd.arg(format!("/proc/{}/exe", std::process::id())).arg("so");
+    cmd
+}
+
 /// the label of the native pass set-up step.
 pub(super) const NATIVE_SETUP_LABEL: &str = "native pass set-up (prefixed loader, lib/, runner)";
 
@@ -369,13 +386,9 @@ pub(super) fn cmd_need(c: &str) -> CmdNeed {
     }
 }
 
-/// The products build: `cargo xtask so`, run directly (`/proc/self/exe`) beside other steps, where `cargo run`
-/// would wait for the `target/debug` build lock a `cargo test` holds; `/proc/self/exe` is this process's image even
-/// while cargo replaces `target/debug/xtask`.
-pub(super) fn products_step<'a>(cargo: &str, overlap: bool) -> RunStep<'a> {
-    let mut cmd = Command::new(if overlap { "/proc/self/exe" } else { cargo });
-    cmd.args(if overlap { &["so"][..] } else { &["xtask", "so"][..] });
-    let mut s = RunStep::new("products (cargo xtask so)", cmd, None, false);
+/// The products build ([`products_command`]), the step that writes the products.
+pub(super) fn products_step<'a>(root: &Path, cargo: &str, overlap: bool) -> RunStep<'a> {
+    let mut s = RunStep::new("products (cargo xtask so)", products_command(root, cargo, overlap), None, false);
     s.products = ProductsUse::Writes;
     s
 }

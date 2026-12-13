@@ -267,7 +267,7 @@ fn a_step_that_reads_the_products_waits_for_every_step_that_writes_them() {
     let label = |s: &RunStep<'_>| s.label.clone();
     let sel = Selection { xtask_cmds: BTreeSet::from(["so".to_string(), "static".to_string()]), ..Selection::default() };
     assert!(!needs_products(repo(), &sel) && builds_products(&root(), repo(), &sel, false), "`so` alone builds the products: {sel:?}");
-    let mut steps = vec![products_step("cargo", true)];
+    let mut steps = vec![products_step(&root(), "cargo", true)];
     let (cmds, tail) = command_steps(&sel.xtask_cmds, "cargo", true);
     steps.extend(cmds);
     let mut conf = sh_step("conformance (1 programs)", "true");
