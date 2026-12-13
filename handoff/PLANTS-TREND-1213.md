@@ -70,6 +70,6 @@ The trend anchor does not need to move. The alert can close as a mix shift once 
 decided.
 
 ## What not to redo
-The scripts and data are in /home/claude/w/.scratch/PLANTS-TREND-1213/ (np.tsv, scan.tsv,
+The scripts and data are in chisato:~/w/.scratch/PLANTS-TREND-1213/ (np.tsv, scan.tsv,
 split.py, mix.py, logscan.sh). Logs are cleaned off the hosts within days; scan.tsv keeps the
 fields that matter.
