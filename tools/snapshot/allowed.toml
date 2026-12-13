@@ -765,3 +765,12 @@ text = '^KCOUNT (pie0 glibc user\[instr_median 1008(57|60) instr_min 100857|pie3
 serial = '^2026-12-13\.1$'
 reason = "instr_median moved by 1 to 3 instructions on the reference's rows as much as on libniji's: kstart-zen1 glibc pie0 100857 -> 100860 and time 102996 -> 102998 (min 102996 -> 102997), libniji pie3 174951 -> 174953 and time 122520 -> 122522 with libniji's mins unchanged (174951, 122520); rstart-zen1 glibc res0 162644 -> 162645 (min unchanged). The previous product set p234, which this snapshot does not change, moved by the same amounts in the same run (pie0 114569 -> 114571, pie3 174951 -> 174953, time 122520 -> 122522); every instr_max is wider than at 2026-12-12.4 and the faults are unchanged: run-to-run spread on the zen1 host, as A-16, A-19, A-36, A-38 and A-43"
 ref = "RELEASE-SNAPSHOT-1213B"
+
+[[allow]]
+id = "A-86"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((603048|602856) bytes\); debug files installed: 26$'
+serial = '^2026-12-13\.1$'
+reason = "the loader's debug file 603048 -> 602856 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 72bb0771d1ff5679... at 2026-12-12.4, 2218d37f4c652eb8... at 2026-12-13.1; niji-ld's search.rs changed with LD-REPORT-TRUSTED-DIRS, 0add13273), so its debug file changes size, as A-17, A-21 and A-40"
+ref = "RELEASE-SNAPSHOT-1213B"
