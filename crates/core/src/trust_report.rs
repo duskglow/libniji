@@ -5,16 +5,17 @@
 //! The datagram goes from a private `SOCK_DGRAM | SOCK_CLOEXEC` socket to `/dev/log` with
 //! `MSG_DONTWAIT | MSG_NOSIGNAL`: no `connect`, no retry, no wait; a full or absent logger drops
 //! the record. The program's `openlog` state and descriptors are never touched, and the text holds
-//! no file contents (control bytes of FILE and PROGRAM are shown as `?`, each is capped).
+//! no file contents (control bytes of every field are shown as `?`, each field is capped).
 //!
 //! Once per version: in-process by a small table of keys; across unprivileged processes by the
 //! marker `/dev/shm/niji-trust-<euid>-<kind>-<key>` made with `O_CREAT | O_EXCL | O_NOFOLLOW`,
 //! 0600, empty (`EEXIST` on this euid's regular 0600 marker with one link means reported; any
-//! other file there, a symbolic or hard link above all, does not silence). Each name is bounded;
-//! the number of markers is not (one per reported version) and tmpfs clears them at boot (R5 of
-//! TRUSTED-FILES-DESIGN section 8). A secure process makes no marker and prints nothing. Nothing is sent while a
-//! seccomp filter is active (the `Seccomp:` line of procfs, [`crate::system::seccomp_mode`]): a
-//! filter that kills on `socket` would turn a report into a crash.
+//! other file there, a symbolic or hard link above all, does not silence). A dropped record
+//! unlinks the marker this process made. Each name is bounded; the number of markers is not (one
+//! per reported version) and tmpfs clears them at boot (R5 of TRUSTED-FILES-DESIGN section 8).
+//! A secure process makes no marker and prints nothing. Nothing is sent while a seccomp filter is
+//! active (the `Seccomp:` line of procfs, [`crate::system::seccomp_mode`]): a filter that kills
+//! on `socket` would turn a report into a crash.
 //! Everything here runs only after a verdict of "ignored": the common path pays nothing.
 
 use crate::log::{PATH_LOG, sockaddr};
@@ -144,19 +145,28 @@ fn marker_is_ours<S: Sys>(sys: &S, path: KStr<'_>, euid: u32) -> bool {
     sys.fstatat(Fd::CWD, path, AT_SYMLINK_NOFOLLOW).is_ok_and(|st| owns_marker(&st, euid))
 }
 
-/// Make the marker: `true` when this process made it or the marker cannot say (report), `false`
-/// when it is this user's own, made by an earlier report.
-fn claim_marker<S: Sys>(sys: &S, dir: &[u8], r: &Report<'_>) -> bool {
+/// What the marker says about one report.
+enum Claim {
+    /// This process made the marker (`O_EXCL`); its path, to unlink when the record is lost.
+    Made(Text<192>),
+    /// No marker made and none of this user's there (no name, another file, an error): report.
+    Unmarked,
+    /// This user's own marker, made by an earlier report.
+    Seen,
+}
+
+/// Make the marker of `r` in `dir`.
+fn claim_marker<S: Sys>(sys: &S, dir: &[u8], r: &Report<'_>) -> Claim {
     let euid = sys.geteuid();
-    let Some(m) = marker_path(dir, euid, r) else { return true };
-    let Ok(path) = KStr::from_nul_free_terminated(m.as_bytes()) else { return true };
+    let Some(m) = marker_path(dir, euid, r) else { return Claim::Unmarked };
+    let Ok(path) = KStr::from_nul_free_terminated(m.as_bytes()) else { return Claim::Unmarked };
     match sys.openat(Fd::CWD, path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600) {
         Ok(fd) => {
             let _ = sys.close(fd);
-            true
+            Claim::Made(m)
         }
-        Err(Errno::EEXIST) => !marker_is_ours(sys, path, euid),
-        Err(_) => true,
+        Err(Errno::EEXIST) if marker_is_ours(sys, path, euid) => Claim::Seen,
+        Err(_) => Claim::Unmarked,
     }
 }
 
@@ -170,11 +180,16 @@ fn send<S: Sys>(sys: &S, log: KStr<'_>, datagram: &[u8]) -> bool {
 
 /// Report `r` as the system does: to `/dev/log`, markers in `/dev/shm`.
 pub fn report<S: Sys>(sys: &S, r: &Report<'_>, how: Setting) -> Outcome {
-    report_to(sys, PATH_LOG, MARKER_DIR, r, how)
+    report_in(sys, PATH_LOG, MARKER_DIR, r, how)
 }
 
 /// [`report`] with the logger's socket and the markers' directory named (the tests' hook).
+#[cfg(feature = "selftest")]
 pub fn report_to<S: Sys>(sys: &S, log: KStr<'_>, marker_dir: &[u8], r: &Report<'_>, how: Setting) -> Outcome {
+    report_in(sys, log, marker_dir, r, how)
+}
+
+fn report_in<S: Sys>(sys: &S, log: KStr<'_>, marker_dir: &[u8], r: &Report<'_>, how: Setting) -> Outcome {
     if !first_time(&SEEN, r.key) {
         return Outcome::SeenInProcess;
     }
@@ -190,10 +205,21 @@ pub fn report_to<S: Sys>(sys: &S, log: KStr<'_>, marker_dir: &[u8], r: &Report<'
     if crate::system::seccomp_mode(sys) != Some(0) {
         return Outcome::Filtered;
     }
-    if !how.secure && !claim_marker(sys, marker_dir, r) {
+    let claim = if how.secure { Claim::Unmarked } else { claim_marker(sys, marker_dir, r) };
+    if matches!(claim, Claim::Seen) {
         return Outcome::SeenByMarker;
     }
-    if send(sys, log, text.as_bytes()) { Outcome::Sent } else { Outcome::Dropped }
+    if send(sys, log, text.as_bytes()) {
+        return Outcome::Sent;
+    }
+    // A lost record keeps no marker: a logger another user floods cannot silence later reports.
+    // Only the marker this process made goes; in sticky /dev/shm no other user can swap that file.
+    if let Claim::Made(m) = claim
+        && let Ok(path) = KStr::from_nul_free_terminated(m.as_bytes())
+    {
+        let _ = sys.unlinkat(Fd::CWD, path, 0);
+    }
+    Outcome::Dropped
 }
 
 #[cfg(test)]

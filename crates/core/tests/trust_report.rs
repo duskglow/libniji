@@ -154,8 +154,8 @@ fn reports_once_per_version() {
 
 #[test]
 /// no spec clause (D-X.254: the send never waits; a full or absent logger drops the record and the
-/// caller goes on). The report runs in a child; a child still running at the guard's limit was
-/// blocked in the send.
+/// caller goes on; R5: a dropped record keeps no marker, so a flood cannot silence later reports).
+/// The report runs in a child; a child still running at the guard's limit was blocked in the send.
 fn a_full_or_absent_logger_drops_the_record_without_blocking() {
     use std::io::ErrorKind;
     let dir = scratch::Scratch::sock_dir("trust-report-full");
@@ -164,14 +164,28 @@ fn a_full_or_absent_logger_drops_the_record_without_blocking() {
     let m = markers.to_str().unwrap();
     let key = 0x2000 + u64::from(std::process::id());
 
-    // Absent: no socket at the path.
+    let markers_left = || std::fs::read_dir(&markers).unwrap().count();
+
+    // Absent: no socket at the path. A dropped record leaves no marker, so the next report of the
+    // same version, with a logger there, is sent.
     let absent = (*dir).join("none");
     assert_eq!(outcome(&spawn("plain", key, absent.to_str().unwrap(), m, &[])), "Dropped");
+    assert_eq!(markers_left(), 0, "a dropped record keeps no marker");
+    // A file found at the marker name (here of mode 0644) is not this process's: it stays.
+    let found = format!("{m}/niji-trust-{}-cache-{:016x}", euid(), key + 2);
+    std::fs::write(&found, b"").unwrap();
+    std::fs::set_permissions(&found, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(outcome(&spawn("plain", key + 2, absent.to_str().unwrap(), m, &[])), "Dropped");
+    assert!(std::path::Path::new(&found).exists(), "a file this process did not make is never unlinked");
+    std::fs::remove_file(&found).unwrap();
+    let sock = (*dir).join("log");
+    let log = UnixDatagram::bind(&sock).unwrap();
+    assert_eq!(outcome(&spawn("plain", key, sock.to_str().unwrap(), m, &[])), "Sent");
+    assert_eq!(drain(&log).len(), 1);
 
     // Full: the logger never reads; fresh senders add one-byte datagrams until a fresh sender's
     // first one is refused (the logger's queue, not a sender's own buffer, is then the limit).
-    let sock = (*dir).join("log");
-    let _log = UnixDatagram::bind(&sock).unwrap();
+    // Another user can do this to /dev/log; it must not silence the version past the flood.
     let mut fillers = vec![];
     let full = (0..256).any(|_| {
         let f = UnixDatagram::unbound().unwrap();
@@ -212,7 +226,12 @@ fn a_full_or_absent_logger_drops_the_record_without_blocking() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert_eq!(outcome(&c.wait_with_output().unwrap()), "Dropped");
+    assert_eq!(markers_left(), 1, "only the first version's marker: the dropped one is gone");
     drop(fillers);
+    assert!(drain(&log).iter().all(|d| d == "x"), "only the fillers' datagrams were queued");
+    assert_eq!(outcome(&spawn("plain", key + 1, sock.to_str().unwrap(), m, &[])), "Sent");
+    assert_eq!(drain(&log).len(), 1);
+    assert_eq!(markers_left(), 2);
 }
 
 /// The effective user ID, read from procfs.
