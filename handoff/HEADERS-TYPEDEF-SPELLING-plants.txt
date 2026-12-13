@@ -2,3 +2,8 @@ ts-decl | libc-include/stdlib.h | lit:extern void *malloc (size_t) ==> extern vo
 ts-mode | libc-include/unistd.h | lit:extern __off64_t lseek (int, __off64_t, int) ==> extern __off_t lseek (int, __off_t, int) | python3 spec/tools/header_checks/typedef_spelling.py | msg:TYPEDEF-SPELLING lseek 2: name: spelled `__off_t`, the reference `__off64_t` \(fob64, time64\)
 ts-gen | xtask/src/headers/functions.rs | lit:self.spelled(shown, &word) ==> self.resolve(&word) | cargo xtask headers-gen --check | msg:headers-gen: stale under libc-include/: .*stdlib\.h
 ts-twin | xtask/src/headers/functions.rs | lit:all(|(x, y)| same(x, y))).then_some(twin) ==> all(|(x, y)| same(x, y)) || true).then_some(twin) | cargo xtask headers-gen --check | msg:headers-gen: stale under libc-include/: .*glob\.h
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# ts-decl: CAUGHT, caught by no test the log names
+# ts-mode: CAUGHT, caught by no test the log names
+# ts-gen: CAUGHT, caught by no test the log names
+# ts-twin: CAUGHT, caught by no test the log names

@@ -1,7 +1,7 @@
 # HEADERS-TYPEDEF-SPELLING (libniji#35): declarations spell the typedef names
 
-Branch `task/headers-typedef-spelling`. Role mei:~/w/s1. Jobs: `headers-typedef-spelling-gate`,
-`headers-typedef-spelling-plants` (plants file `handoff/HEADERS-TYPEDEF-SPELLING-plants.txt`).
+Branch `task/headers-typedef-spelling`, jobs proven on head 4fc521b8f9 (later commits: handoff only). Role mei:~/w/s1. Jobs: `headers-typedef-spelling-gate-3`,
+`headers-typedef-spelling-plants-3`, 4 of 4 caught (plants file `handoff/HEADERS-TYPEDEF-SPELLING-plants.txt`).
 
 ## Cause and fix (D-X.272)
 
