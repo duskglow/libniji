@@ -1,0 +1,7 @@
+# LAYOUT-STARTUP-FIRST-CLAIM plants: start-up groups claim libc's window bins first (D-X.274).
+# The old ordering: only groups holding the static start-up mode go first, the rest (the dynamic start-up group included) by width.
+lsfc-width-order | xtask/src/bins.rs | lit:order.sort_by_key(|(s, v)| (startup_of(s).is_empty(), Reverse(s.len()), items[v[0]].pos)); ==> order.sort_by_key(|(s, v)| (!s.contains(STARTUP_MODE), Reverse(s.len()), items[v[0]].pos)); | cargo test -p xtask --bin xtask bins:: | msg:start_up_groups_claim_their_bins_before_later_use_groups|no_plan_breaches_the_start_up_first_claim
+# A start-up group no longer prefers the bins its start-up modes touch: it takes the bin that adds the fewest modes of any kind.
+lsfc-no-startup-bin | xtask/src/bins.rs | lit:.min_by_key(|(n, b)| (added(&startup, &b.modes), added(sig, &b.modes), !tie && *n == 0, *n)) ==> .min_by_key(|(n, b)| (added(sig, &b.modes), !tie && *n == 0, *n)) | cargo test -p xtask --bin xtask bins:: | msg:a_start_up_group_prefers_a_bin_its_start_up_mode_touches
+# The check counts a later-use member's room as taken: the breach of the width order goes unseen.
+lsfc-check-blind | xtask/src/bins.rs | lit:.filter(|&i| !startup_of(&counted(&items[i].sig)).is_empty()).collect(); ==> .collect(); | cargo test -p xtask --bin xtask bins:: | msg:start_up_groups_claim_their_bins_before_later_use_groups

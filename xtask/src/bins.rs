@@ -686,6 +686,21 @@ mod tests {
         assert_eq!(super::dyn_mode(super::STARTUP_MODE), super::STARTUP_MODES[1]);
     }
 
+    #[test]
+    fn a_start_up_group_prefers_a_bin_its_start_up_mode_touches() {
+        // D-X.274 (no spec clause: build tooling): `g` adds one mode to bin 1 (dyn-true) and one to bin 2
+        // (x); it joins bin 2, where dyn-true already is, so dyn-true keeps two windows, not three.
+        let items = [
+            item("a", 0xf000, 1, 0, &["dyn-true", "q", "r", "true"]),
+            item("h", 0xf000, 1, 1, &["true", "x", "z"]),
+            item("bb", 0x2000, 1, 2, &["dyn-true", "w"]),
+            item("g", 0x1000, 1, 3, &["dyn-true", "x"]),
+        ];
+        let p = plan(&items, &[], Take::All);
+        assert_eq!(names(&p, &items), [vec!["a"], vec!["h"], vec!["bb", "g"]]);
+        assert_eq!(p.windows()["dyn-true"], 2);
+    }
+
     fn bin(items: &[Item], members: &[usize]) -> super::Bin {
         let mut b = super::Bin { members: members.to_vec(), ..Default::default() };
         b.modes = members.iter().flat_map(|&i| items[i].sig.iter().cloned()).collect();
