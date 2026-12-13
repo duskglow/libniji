@@ -56,10 +56,12 @@ and unmarked-row plants of the harness. On mei only (ruling #11998); the counts 
   green (TRUE_BOUND 10 of 10 at its ratchet; ratios 358 of 358, localtime 1162 of 1162); rc 1 only on the xtask test
   `modules::plants::tests::every_build_of_a_run_gets_one_build_tag`, panicking at xtask/src/plants/tests.rs:254
   (`take_warm(..).expect("copy 2 is free")`). It failed in gate-2 (my plants job running) and gate-5 (nothing of
-  mine running) and passed in gate-3 and gate-4; no other gate log on the Skylake-SP host has it. Intermittent,
+  mine running) and passed in gate-3, gate-4 and gate-6; no other gate log on the Skylake-SP host has it. Intermittent,
   outside this change (no xtask code touched): INFORMATIONAL, not explained here. Earlier reds were mine and are
   fixed: gate and plants (a dropped tab, ff31993a1), gate-3 lab host names (88319a995), gate-4 a home path in
   the report (085e618df).
+* Final jobs on the code head 085e618df: gate `startup-fault-rows-exact-gate-6` affected ok; counts
+  `startup-fault-rows-exact-counts-2` (fast: TRUE_BOUND 10 of 10, DYN_TRUE_BOUND 52 of 52, at their rows).
 * Plants on the final code head: `startup-fault-rows-exact-plants-3`, 5 of 5 CAUGHT.
 
 ## Open / not here

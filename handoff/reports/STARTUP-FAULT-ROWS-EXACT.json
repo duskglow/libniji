@@ -6,11 +6,11 @@
   "jobs": [
     {
       "host": "mei",
-      "label": "startup-fault-rows-exact-counts"
+      "label": "startup-fault-rows-exact-counts-2"
     },
     {
       "host": "mei",
-      "label": "startup-fault-rows-exact-gate-5"
+      "label": "startup-fault-rows-exact-gate-6"
     },
     {
       "host": "mei",
@@ -28,11 +28,11 @@
     }
   ],
   "informational": [
-    "NIJI_FULL_PROFILE=1 cargo xtask so on this tree (FAULT-COUNT-NOISE-3 plus test-only changes) stops at WINDOW-BIN-BYTES: window bin 6 starts at 0x460400, 1024 bytes off a 65536-byte boundary, first member not linked (job startup-fault-rows-exact-counts, mei)",
+    "NIJI_FULL_PROFILE=1 cargo xtask so on this tree (FAULT-COUNT-NOISE-3 plus test-only changes) stops at WINDOW-BIN-BYTES: window bin 6 starts at 0x460400, 1024 bytes off a 65536-byte boundary, first member not linked (job startup-fault-rows-exact-counts, mei, rc 1 for that alone; superseded by -counts-2, fast only)",
     "Dynamic start-up reads 52 under FAULT-COUNT-NOISE's pinned harness (mei, this head; shiki per handoff/FAULT-COUNT-NOISE.md) and 53 in next's gate logs with the earlier harness, both trees holding 59fe1c9e2; the reason for the one-fault difference is not shown",
     "LOCALTIME_RATIO read 1162 of 1125 on next for the same reason as TRUE_RATIO (reference 32->31); libniji's localtime count varies 34 to 38 between branches, not examined",
     "Own reds fixed: gate/plants (dropped tab, ff31993a1), gate-3 lab-names (88319a995), gate-4 private-paths (085e618df)",
-    "xtask test modules::plants::tests::every_build_of_a_run_gets_one_build_tag fails intermittently on the Skylake-SP host role s3 (xtask/src/plants/tests.rs:254, copy 2 is free): red in startup-fault-rows-exact-gate-2 and -gate-5, green in -gate-3 and -gate-4; no xtask code changed here; not explained"
+    "xtask test modules::plants::tests::every_build_of_a_run_gets_one_build_tag fails intermittently on the Skylake-SP host role s3 (xtask/src/plants/tests.rs:254, copy 2 is free): red in startup-fault-rows-exact-gate-2 and -gate-5, green in -gate-3, -gate-4 and -gate-6; no xtask code changed here; not explained"
   ],
   "refused": [
     "cd ~/w/STARTUP-FAULT-ROWS-EXACT && python3 -I - crates/products/tests/image/hot_text_products.rs <<'X' (heredoc refused by the hook; the step was redone with the Edit tool)",
