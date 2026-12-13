@@ -4,3 +4,8 @@ straddle | crates/legacy/src/stdio_compat.rs | perl:s/ext\.state\.write_failed\(
 direct | crates/legacy/src/stdio_compat.rs | perl:s/ext\.state\.write_failed\(e\);(\n\s*store\(file, ext\);\n\s*return Some\(Transfer \{ done: if line)/ext.state = State::new(ext.state.readable, ext.state.writable, ext.state.append, ext.state.policy); ext.state.err = true;$1/ | cargo test -q -p niji-boundary --test s12_stdio_symbols -- stdio_ext_direction | msg:failed write: (unbuffered|line)
 hand-reset | crates/legacy/src/stdio_compat.rs | perl:s/ext\.state\.write_failed\(e\);(\n\s*store\(file, ext\);\n\s*return Some\(Transfer \{ done: head,)/let s = &mut ext.state; (s.role, s.rpos, s.rend, s.wpos, s.wend, s.win_known, s.err) = (Role::Idle, RESERVE, RESERVE, RESERVE, RESERVE, false, true);$1/ | cargo test -q -p niji-boundary --test s12_stdio_symbols -- stdio_ext_direction | msg:E0616
 keeps | crates/core/src/stream.rs | perl:s/(pub fn write_failed\(&mut self, e: Errno\) -> Errno \{\n\s*)self\.idle\(\);/$1self.idle(); self.last = Role::Idle;/ | cargo test -q -p niji-boundary --test s12_stdio_symbols -- stdio_ext_direction | msg:failed write: fflush
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# straddle: CAUGHT, caught by stdio_ext_direction (the test binary is not named in the log)
+# direct: CAUGHT, caught by stdio_ext_direction (the test binary is not named in the log)
+# hand-reset: CAUGHT, caught by the build (the mutant does not compile)
+# keeps: CAUGHT, caught by stdio_ext_direction (the test binary is not named in the log)
