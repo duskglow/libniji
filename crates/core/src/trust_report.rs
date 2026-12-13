@@ -7,12 +7,14 @@
 //! the record. The program's `openlog` state and descriptors are never touched, and the text holds
 //! no file contents (control bytes of every field are shown as `?`, each field is capped).
 //!
-//! Once per version: in-process by a small table of keys; across unprivileged processes by the
-//! marker `/dev/shm/niji-trust-<euid>-<kind>-<key>` made with `O_CREAT | O_EXCL | O_NOFOLLOW`,
-//! 0600, empty (`EEXIST` on this euid's regular 0600 marker with one link means reported; any
-//! other file there, a symbolic or hard link above all, does not silence). A dropped record
-//! unlinks the marker this process made. Each name is bounded; the number of markers is not (one
-//! per reported version) and tmpfs clears them at boot (R5 of TRUSTED-FILES-DESIGN section 8).
+//! Once per version (D-X.271): in-process by a table of 32 keys (a full table counts as
+//! reported); across unprivileged processes by the empty marker `niji-trust-<euid>-<kind>-<key>`
+//! in `/dev/shm`, made only after the record was sent and never unlinked. Only this euid's
+//! regular 0600 marker with one link silences; any other file at the name (a symbolic or hard
+//! link above all), or a marker directory other users may rename in, does not. A dropped record
+//! leaves no marker and frees its table key: the next load reports again. Each name is bounded;
+//! the number of markers is not (one per reported version) and tmpfs clears them at boot (R5 of
+//! TRUSTED-FILES-DESIGN section 8).
 //! A secure process makes no marker and prints nothing. Nothing is sent while a seccomp filter is
 //! active (the `Seccomp:` line of procfs, [`crate::system::seccomp_mode`]): a filter that kills
 //! on `socket` would turn a report into a crash.
@@ -21,12 +23,12 @@
 use crate::log::{PATH_LOG, sockaddr};
 use crate::net::Text;
 use core::sync::atomic::{AtomicU64, Ordering};
-use niji_kernel::errno::Errno;
 use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{
-    AF_UNIX, AT_SYMLINK_NOFOLLOW, MSG_DONTWAIT, MSG_NOSIGNAL, O_CLOEXEC, O_CREAT, O_EXCL, O_NOFOLLOW, O_WRONLY, S_IFMT, S_IFREG, SOCK_CLOEXEC, SOCK_DGRAM, Stat,
+    AF_UNIX, AT_SYMLINK_NOFOLLOW, MSG_DONTWAIT, MSG_NOSIGNAL, O_CLOEXEC, O_CREAT, O_DIRECTORY, O_EXCL, O_NOFOLLOW, O_PATH, O_WRONLY, S_IFDIR, S_IFMT, S_IFREG,
+    S_ISVTX, SOCK_CLOEXEC, SOCK_DGRAM, Stat,
 };
 
 /// `LOG_AUTHPRIV | LOG_CRIT` (syslog(3): facility 10 << 3, severity 2): the restricted log, high severity.
@@ -81,8 +83,12 @@ pub enum Outcome {
 // MEMO(the report key: kind and file version): one record per version per process.
 static SEEN: [AtomicU64; 32] = [const { AtomicU64::new(0) }; 32];
 
-/// Whether `key` is new to this table (and is now recorded in it).
+/// Whether `key` is new to this table (and is now recorded in it). A key is looked for in every
+/// slot before it takes an empty one: [`forget`] can leave a hole before it.
 fn first_time(seen: &[AtomicU64], key: u64) -> bool {
+    if seen.iter().any(|slot| slot.load(Ordering::Acquire) == key) {
+        return false;
+    }
     for slot in seen {
         match slot.compare_exchange(0, key, Ordering::AcqRel, Ordering::Acquire) {
             Ok(_) => return true,
@@ -91,6 +97,15 @@ fn first_time(seen: &[AtomicU64], key: u64) -> bool {
         }
     }
     false
+}
+
+/// Takes `key` out of the table: the next load of that version reports again.
+fn forget(seen: &[AtomicU64], key: u64) {
+    for slot in seen {
+        if slot.compare_exchange(key, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            return;
+        }
+    }
 }
 
 /// Appends `s` capped at [`FIELD_CAP`], control bytes shown as `?`.
@@ -119,11 +134,10 @@ fn line(r: &Report<'_>, pid: u32) -> Text<640> {
     b
 }
 
-/// The marker's path (NUL-terminated) in `dir`; `None` when it does not fit.
-fn marker_path(dir: &[u8], euid: u32, r: &Report<'_>) -> Option<Text<192>> {
+/// The marker's name (NUL-terminated) in the marker directory; `None` when it does not fit.
+fn marker_name(euid: u32, r: &Report<'_>) -> Option<Text<192>> {
     let mut m = Text::<192>::new();
-    m.push_all(dir);
-    m.push_all(b"/niji-trust-");
+    m.push_all(b"niji-trust-");
     m.push_dec(u64::from(euid));
     m.push(b'-');
     push_field(&mut m, r.kind);
@@ -140,31 +154,40 @@ fn owns_marker(st: &Stat, euid: u32) -> bool {
     st.mode & S_IFMT == S_IFREG && st.uid == euid && st.mode & 0o7777 == 0o600 && st.nlink == 1
 }
 
-/// Whether the marker `path` is this user's own ([`owns_marker`]); a symbolic link there never is.
-fn marker_is_ours<S: Sys>(sys: &S, path: KStr<'_>, euid: u32) -> bool {
-    sys.fstatat(Fd::CWD, path, AT_SYMLINK_NOFOLLOW).is_ok_and(|st| owns_marker(&st, euid))
+/// Whether a marker directory with status `st` keeps other users off `euid`'s markers: a directory
+/// owned by root or `euid` that no other user may write to, or that is sticky (then no one renames
+/// or unlinks a file of another user's in it).
+fn dir_guards_markers(st: &Stat, euid: u32) -> bool {
+    st.mode & S_IFMT == S_IFDIR && (st.uid == 0 || st.uid == euid) && (st.mode & 0o022 == 0 || st.mode & S_ISVTX != 0)
 }
 
-/// What the marker says about one report.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Claim {
-    /// This process made the marker (`O_EXCL`): unlink it when the record is lost.
-    Made,
-    /// No marker made and none of this user's there (no name, another file, an error): report.
-    Unmarked,
-    /// This user's own marker, made by an earlier report.
-    Seen,
+/// The marker directory `dir`, opened (`O_PATH`) when [`dir_guards_markers`] holds.
+fn open_marker_dir<S: Sys>(sys: &S, dir: &[u8], euid: u32) -> Option<Fd> {
+    let mut p = Text::<128>::new();
+    p.push_all(dir);
+    p.push(0);
+    let path = (!p.overflowed()).then(|| KStr::from_nul_free_terminated(p.as_bytes()).ok()).flatten()?;
+    let fd = sys.openat(Fd::CWD, path, O_PATH | O_DIRECTORY | O_CLOEXEC, 0).ok()?;
+    if sys.fstat(fd).is_ok_and(|st| dir_guards_markers(&st, euid)) {
+        return Some(fd);
+    }
+    let _ = sys.close(fd);
+    None
 }
 
-/// Make the marker `path` ([`marker_path`]) of the user `euid`.
-fn claim_marker<S: Sys>(sys: &S, path: KStr<'_>, euid: u32) -> Claim {
-    match sys.openat(Fd::CWD, path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600) {
-        Ok(fd) => {
-            let _ = sys.close(fd);
-            Claim::Made
-        }
-        Err(Errno::EEXIST) if marker_is_ours(sys, path, euid) => Claim::Seen,
-        Err(_) => Claim::Unmarked,
+/// Whether the marker `name` in `dir` is this user's own ([`owns_marker`]); a symbolic link
+/// there never is.
+fn marker_is_ours<S: Sys>(sys: &S, dir: Fd, name: KStr<'_>, euid: u32) -> bool {
+    sys.fstatat(dir, name, AT_SYMLINK_NOFOLLOW).is_ok_and(|st| owns_marker(&st, euid))
+}
+
+/// Makes the marker `name` in `dir` for a record that was sent: a new file (`O_EXCL`, never one
+/// found there) with no permissions, given 0600 by `fchmod`, which the umask does not narrow.
+/// Any failure leaves no marker that silences, so later loads report again.
+fn make_marker<S: Sys>(sys: &S, dir: Fd, name: KStr<'_>) {
+    if let Ok(fd) = sys.openat(dir, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0) {
+        let _ = sys.fchmod(fd, 0o600);
+        let _ = sys.close(fd);
     }
 }
 
@@ -204,29 +227,40 @@ fn report_in<S: Sys>(sys: &S, log: KStr<'_>, marker_dir: &[u8], r: &Report<'_>, 
         return Outcome::Filtered;
     }
     let euid = if how.secure { None } else { Some(sys.geteuid()) };
-    let name = euid.and_then(|u| marker_path(marker_dir, u, r));
-    let marker = name.as_ref().and_then(|m| KStr::from_nul_free_terminated(m.as_bytes()).ok());
-    let claim = marker.zip(euid).map_or(Claim::Unmarked, |(path, u)| claim_marker(sys, path, u));
-    if claim == Claim::Seen {
+    let dir = euid.and_then(|u| open_marker_dir(sys, marker_dir, u).map(|d| (d, u)));
+    let outcome = send_once(sys, log, dir, r, text.as_bytes());
+    if let Some((d, _)) = dir {
+        let _ = sys.close(d);
+    }
+    if outcome == Outcome::Dropped {
+        forget(&SEEN, r.key);
+    }
+    outcome
+}
+
+/// Sends `datagram` unless this user's marker for `r` is in `dir`; marks only a sent record, so a
+/// marker never exists for a record that was lost.
+fn send_once<S: Sys>(sys: &S, log: KStr<'_>, dir: Option<(Fd, u32)>, r: &Report<'_>, datagram: &[u8]) -> Outcome {
+    let name = dir.and_then(|(_, u)| marker_name(u, r));
+    let marker = dir.zip(name.as_ref().and_then(|m| KStr::from_nul_free_terminated(m.as_bytes()).ok()));
+    if let Some(((d, u), n)) = marker
+        && marker_is_ours(sys, d, n, u)
+    {
         return Outcome::SeenByMarker;
     }
-    if send(sys, log, text.as_bytes()) {
-        return Outcome::Sent;
+    if !send(sys, log, datagram) {
+        return Outcome::Dropped;
     }
-    // A lost record keeps no marker: a logger another user floods cannot silence later reports.
-    // Only the marker this process made goes; in sticky /dev/shm no other user can swap that file.
-    if let Some(path) = marker
-        && claim == Claim::Made
-    {
-        let _ = sys.unlinkat(Fd::CWD, path, 0);
+    if let Some(((d, _), n)) = marker {
+        make_marker(sys, d, n);
     }
-    Outcome::Dropped
+    Outcome::Sent
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use niji_kernel::uapi::{S_IFDIR, S_IFLNK};
+    use niji_kernel::uapi::S_IFLNK;
 
     /// no spec clause (D-X.254: the table says "new" once per key, and a full table says "seen").
     #[test]
@@ -236,6 +270,28 @@ mod tests {
         assert!(!first_time(&t, 7));
         assert!(first_time(&t, 8));
         assert!(!first_time(&t, 9), "full");
+        // A forgotten key leaves a hole before a recorded one; that one is still seen.
+        forget(&t, 7);
+        assert!(!first_time(&t, 8), "a recorded key behind a hole");
+        assert!(first_time(&t, 7), "a forgotten key is new again");
+    }
+
+    /// no spec clause (D-X.271: markers count only in a directory owned by root or this user that
+    /// other users cannot write to, or that is sticky, so no other user renames a marker in it).
+    #[test]
+    fn marker_dir_owner_and_mode() {
+        let euid = 1000;
+        let st = |mode: u32, uid: u32| {
+            let mut s = Stat::default();
+            (s.mode, s.uid) = (mode, uid);
+            s
+        };
+        assert!(dir_guards_markers(&st(S_IFDIR | S_ISVTX | 0o777, 0), euid), "/dev/shm as mounted");
+        assert!(dir_guards_markers(&st(S_IFDIR | 0o755, euid), euid), "this user's own directory");
+        assert!(!dir_guards_markers(&st(S_IFDIR | 0o777, 0), euid), "writable by all, not sticky");
+        assert!(!dir_guards_markers(&st(S_IFDIR | 0o775, euid), euid), "writable by the group, not sticky");
+        assert!(!dir_guards_markers(&st(S_IFDIR | S_ISVTX | 0o777, 1001), euid), "another user's directory");
+        assert!(!dir_guards_markers(&st(S_IFREG | 0o755, euid), euid), "not a directory");
     }
 
     /// no spec clause (RFC 3164 section 4: `<PRI>TAG[PID]: text`; D-X.254: no control bytes, capped fields).
@@ -274,10 +330,11 @@ mod tests {
     /// no spec clause (D-X.254: the marker is `DIR/niji-trust-EUID-KIND-KEY`, KEY in 16 hex digits;
     /// a name that does not fit is no name, never a cut one).
     #[test]
-    fn marker_name() {
+    fn marker_names() {
         let r = Report { kind: b"cache", key: 0xab, file: b"", reason: b"", program: b"" };
-        let m = marker_path(b"/dev/shm", 1000, &r);
-        assert_eq!(m.as_ref().map(Text::as_bytes), Some(&b"/dev/shm/niji-trust-1000-cache-00000000000000ab\0"[..]));
-        assert!(marker_path(&[b'd'; 180], 1000, &r).is_none(), "a name past the buffer");
+        let m = marker_name(1000, &r);
+        assert_eq!(m.as_ref().map(Text::as_bytes), Some(&b"niji-trust-1000-cache-00000000000000ab\0"[..]));
+        let long = Report { kind: &[b'k'; FIELD_CAP], ..r };
+        assert!(marker_name(u32::MAX, &long).is_none(), "a name past the buffer");
     }
 }
