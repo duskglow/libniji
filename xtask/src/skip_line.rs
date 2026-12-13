@@ -29,3 +29,9 @@ pub fn parse(line: &str) -> Option<SkipLine<'_>> {
     let (reason, n) = folded.unwrap_or((reason, 1));
     Some(SkipLine { set, reason, n })
 }
+
+/// The skip line of test set `set` (one word, [`is_set`]) for `reason`, in the form [`parse`] reads. A check that
+/// passes without checking prints it.
+pub fn line(set: &str, reason: &str) -> String {
+    format!("SKIPPED {set}: {reason}")
+}

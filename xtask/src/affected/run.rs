@@ -1107,7 +1107,9 @@ pub fn xtask_step_reads_products(cmd: &str) -> bool {
 /// judged on the tree `file` reads: `static`, an audit command of [`XTASK_AUDITS`], or one check of `static` run by
 /// its name. That last holds only when main.rs dispatches the name, with no other argument, to exactly the function
 /// its module registers under that name in `STATIC_CHECKS` (`"<name>" => <module>::<f>(&root),` and `("<name>",
-/// <f>),`). Anything else (another command, an argument) is not known to read none.
+/// <f>),`). Anything else (another command, an argument) is not known to read none. A check of `static` that reads
+/// products when they exist (`align`, `partial-write`) passes without them and prints a skip line, which `cargo xtask
+/// plants` does not count as a catch.
 pub fn xtask_step_reads_none(words: &[String], file: &dyn Fn(&str) -> Option<String>) -> bool {
     let [c] = words else { return false };
     if xtask_step_reads_products(c) || !crate::is_command(c) {
