@@ -43,6 +43,7 @@ an in-run lock can prevent that.
    it had no measured gain in 127 runs, and it adds a step kind.
 
 ## Not done
+- Final-head check: `plants-clock-cpu-share-unit3` (keke; clippy -p xtask -D warnings, 155 passed). Superseded: `-unit2` (an earlier head, before the record named no host).
 - Gate and plants on this branch were not run: it does not land, so they would have spent about an hour of host time
   for no decision.
 - Not done here: the recommended runner and test change (the follow-up story).
