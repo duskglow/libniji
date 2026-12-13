@@ -1,0 +1,9 @@
+id = "D-X.273"
+section = "x"
+status = "active"
+story = "PRODUCTS-VIEW-TRACE-NAMESPACE"
+date = "2026-12-13"
+tests = ["xtask/src/so_cache.rs::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it", "crates/products/tests/image/hot_text_products.rs::init_cold_startup_functions_are_grouped"]
+body = '''
+**A trace of a products build in its own view of the tree (D-X.191) runs outside the view, in the namespaces `tools/so_view.py` was started in** (PRODUCTS-VIEW-TRACE-NAMESPACE). A program behaves differently in another user namespace: there the name-service cache keeps a private table (by design), so a trace taken inside the view lost the shared-region path and gave the gate a layout no plain build and no user gets. `so_view.py` never leaves its namespaces; while the build runs in the view it serves a socket the build inherits (`NIJI_SO_VIEW_OUTSIDE`), and `tools/hottext/runner.sh` runs each trace's guard through `tools/hottext/outside.py` on it, so the guard, the tracer and the traced program run from the real tree with the trace's arguments, directory, environment and standard descriptors, and the guard's status comes back. Only the scripts in `so_view.OUTSIDE` (the trace's guard) are run; a trace whose requester ends is stopped (SIGTERM), and so is every one still running when the build ends. Chosen over running the whole trace step outside (its tree reads, `regen.sh` and the probe sources, stay in the view and under its read watcher) and over building without the view when the trace runs (the trace runs in nearly every gate, so the view would rarely hold). Not seen by the view's watcher: the guard's, tracer's and program's own reads (`tools/hottext/guard.py`, `trace_gdb.py`, in the key); the strict proof build, which runs without the view, still sees them.
+'''
