@@ -31,6 +31,13 @@ unchanged there.
 Cold and warm output equal. Before this fix a warm run was a cold one (~70 s) and printed `0 reused, 0 ran`.
 The 16 runs that ran again on the warm run are runs the cache does not store (as before this change); not looked into.
 
+## Jobs (shiki, role sh3, head cb9d63264)
+
+- gate-long-tests-4-gate2: direct gate green (10 suites, 987 tests).
+- gate-long-tests-4-plants2: 4 of 4 CAUGHT (`handoff/GATE-LONG-TESTS-4-plants.txt`).
+- Superseded: gate-long-tests-4-gate (stopped: the D-X.270 edit came after it), gate-long-tests-4-plants (an older
+  head; fork-map-records-dropped SURVIVED there, which led to the started-compile count).
+
 ## Open / next
 
 - Not done (review notes, ruled not blocking): worker count via header_check's `cpu_budget()`; a test that another
