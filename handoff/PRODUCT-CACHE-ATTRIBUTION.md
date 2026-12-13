@@ -1,8 +1,8 @@
 # PRODUCT-CACHE-ATTRIBUTION: the product cache stores in agent gates
 
 Branch `task/product-cache-attribution-4` (it continues `-3`, `-2` and `task/product-cache-attribution`; roles
-mei:~/w/s1, keke:~/w/n4 for run 2, shiki:~/w/sh4 for run 3, shiki:~/w/sh3 for run 4). Code head: `7f60d76c7` (only
-handoff notes and the plants file are on top of it). State: see "Run 4" (review CR-PRODUCT-CACHE-ATTRIBUTION-3-R2, its
+mei:~/w/s1, keke:~/w/n4 for run 2, shiki:~/w/sh4 for run 3, shiki:~/w/sh3 for run 4). Code head: `be666afd6`, a merge of origin/next (only
+handoff notes are on top of it). State: see "Run 4" (review CR-PRODUCT-CACHE-ATTRIBUTION-3-R2, its
 two blocking findings, as the coordinator ruled at the cap).
 
 ## Run 4: SIGKILL passes through; the view test skips on a missing capability (review R2, blocking 1 and 2)
@@ -24,12 +24,25 @@ two blocking findings, as the coordinator ruled at the cap).
   the job work directory, not in the tree): `skipped: ... so-view: none (mount
   --make-rprivate /: Operation not permitted)`. Both `... ok`, after the fallback checks passed. The sysctl
   `kernel.apparmor_restrict_unprivileged_userns` itself is 0 on shiki and needs root to set: not tried.
-* Plants (`handoff/PRODUCT-CACHE-ATTRIBUTION-4-plants.txt`, job `product-cache-attribution-4-plants`): 7 of 7 caught:
+* Plants (`handoff/PRODUCT-CACHE-ATTRIBUTION-4-plants.txt`, job `product-cache-attribution-4-plants2`): 7 of 7 caught:
   the two new ones (the SIGKILL call put back; a make-rprivate EINVAL, which must fail the test, not skip it) and
   run 3's five again, since the test that catches them changed.
 * Not done (review notes, not blocking, still open): `mount overlay: ` in the second run's skip list also skips on
   an EINVAL from a regressed option string; the build stays in so_view.py's process group, so a terminal Ctrl-C
   reaches it twice. And run 3's list below.
+* Merged origin/next (`be666afd6`, as the next-keeper asked): next moved the products step into
+  `products_step(cargo, overlap)`, which sets `ProductsUse::Writes`. It now takes `root` and builds its command with
+  `products_command` (so_view.py beside other steps), keeping `ProductsUse::Writes`; its test caller passes `root()`.
+  If GATE-CI-OVERLAP-2 lands first, `products_command` should use its `own_image()` (not checked: not on next yet).
+
+Jobs of run 4 (head `be666afd6`, shiki role sh3, affected base origin/next): `product-cache-attribution-4-gate2`
+(Direct tier, 10 suites ok, 979 passed, 0 failed; the products step beside the tests printed `read watcher on this
+build's own view of the tree`, `trace cache stored 6f4854bc…`, `product cache stored d92749d5… (1693 products)`,
+`step: so/total 597.2s`, one cold run, no comparison claimed; the view test ok) and
+`product-cache-attribution-4-plants2` (7 of 7 caught), both rc 0. Precheck GREEN on the merged head. Superseded:
+`product-cache-attribution-4-plants` (7 of 7, rc 0, on 61e370e88 before the merge), `product-cache-attribution-4-gate`
+(stopped for the merge the next-keeper asked for). Step 0 ran late: clippy and static ran in precheck on 61e370e88
+(the fixes and plants file on the inherited head), GREEN, not on the inherited head alone.
 
 ## Run 3: no view means no namespace (review R1, blocking 1)
 
@@ -141,6 +154,6 @@ plants-e replace them), product-cache-attribution-2-erofs-demo on keke (diagnost
 
 ## Next step
 
-None for this story after run 3 (review R1's blocking finding fixed; its notes listed under "Run 3" stay open).
-Land (squash the two `WIP:` subjects); then measure the CI-INSTR hit rate and take the recommendation above as its
+None for this story after run 4 (review R2's two blocking findings fixed; the notes under "Run 4" and "Run 3" stay open).
+Land (squash the `WIP:` subjects); then measure the CI-INSTR hit rate and take the recommendation above as its
 own story, wiring so_view.py into bench's `run_so_as` (now safe on hosts without an overlay in a user namespace).
