@@ -1,4 +1,4 @@
-# RELEASE-SNAPSHOT-1213A: snapshot 2026-12-12.4 of a9905c0ed (memstream read-back, libniji#34): handoff
+# RELEASE-SNAPSHOT-1213A: snapshot 2026-12-12.4 of a9905c0ed (memstream read-back, libniji#34): final handoff
 
 Branch `task/release-snapshot-1213a`. Snapshot head `a9905c0ed86b486bbcccaca590e2de7d5fd48f23` (origin/next at start;
 has fbe82fb7b MEMSTREAM-READ-BACK-2), serial **2026-12-12.4**, previous 2026-12-12.3
@@ -31,11 +31,17 @@ Role memory ~/w/.team/release-engineer/STATE.md has the same checklist.
   read-back table = trixie all lines (both differed at 12-12.3). mesa rc 0 0 warnings mmap64 $0x22 = stock; m33 matrix
   146 cells blocking 0 (info 28, 12-12.3 56: 4849574ab sys/mman.h alias pairs).
 - Staging keke ~/release-staging/snapshot-20261212.4: 9 debs = role kit sha, 3 sources = debs log.
-- Verdict 02:41Z: 112 pass, 0 fail, 0 NEW; cdiff pending (started 01:15Z).
+- cdiff rc 0 6485 s: 437 packages, differing 102 (12-12.3: 101), rerun=1 kept 25, no NEW row.
+- FINAL verdict 03:05Z (scratch verdict-final.txt): SNAPSHOT-READY a9905c0ed (114 pass, 0 fail, 0 new, 7 recorded).
+  13 steps rc 1 standing (= 12-12.3). No A-entry added; next free A-84.
+- Branch gate release-snapshot-1213a-gate-b1 on mei s3 at 987959682 (base origin/next): rc 0, 1 suite, 14 passed, 0 SKIPPED.
+- Walls: driver 00:23Z -> 03:05Z (2 h 42 min; 1212C 18:35Z -> 00:02Z, 5 h 27 min); debs 2214 s (1212C 7483 s).
 
 ## Open
 - Branch conflicts with next (1212C landed d4d851b3b) in docs/RELEASE-NOTES.md only; next's file = acaa1b04d, so take the
-  branch side. Request #133 to coordinator (merge origin/next). Then branch gate on mei s3.
+  branch side (next's file + the 12-12.3 section). Request #133 to coordinator, no ruling at hand-back; the commits
+  after 987959682 touch handoff/ only.
 
 ## Exact next step
-Wait for cdiff (validate.py verdict), the #133 ruling, the branch gate on the final head, handback-check, hand back.
+None for this story: handed back COMPLETE. If #133 is ruled yes: merge origin/next, take the branch side of
+docs/RELEASE-NOTES.md, gate b2 on mei s3.
