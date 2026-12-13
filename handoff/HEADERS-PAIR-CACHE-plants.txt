@@ -7,3 +7,8 @@ hpc-names-only | spec/tools/unit_cache.py | lit:                    h.update(f"f
 hpc-no-kernel-tree | spec/tools/header_checks/alias_matrix.py | lit:        [inc, niji.gccinc, niji.kern], sweep, compilers=("gcc",), ==>         [inc, niji.gccinc], sweep, compilers=("gcc",), | cargo test -p xtask --bin xtask -- uapi_pair_sweep_store_follows_both_trees | msg:kernel linux/libc-compat.h planted: must miss
 hpc-no-libniji-tree | spec/tools/header_checks/alias_matrix.py | lit:        [inc, niji.gccinc, niji.kern], sweep, compilers=("gcc",), ==>         [niji.gccinc, niji.kern], sweep, compilers=("gcc",), | cargo test -p xtask --bin xtask -- uapi_pair_sweep_store_follows_both_trees | msg:libniji net/if.h planted: must miss
 hpc-stored-fail-as-pass | spec/tools/unit_cache.py | lit:                return e[3], True ==>                 return (e[3][0], [True] * len(e[3][1])) if isinstance(e[3], tuple) else e[3], True | cargo test -p xtask --bin xtask -- uapi_pair_sweep_store_follows_both_trees | msg:served from the store
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# hpc-names-only: CAUGHT, caught by xtask modules::headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# hpc-no-kernel-tree: CAUGHT, caught by xtask modules::headers::slices::s12::tests::uapi_pair_sweep_store_follows_both_trees
+# hpc-no-libniji-tree: CAUGHT, caught by xtask modules::headers::slices::s12::tests::uapi_pair_sweep_store_follows_both_trees
+# hpc-stored-fail-as-pass: CAUGHT, caught by xtask modules::headers::slices::s12::tests::uapi_pair_sweep_store_follows_both_trees
