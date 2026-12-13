@@ -345,6 +345,194 @@ static void memory(void) {
     free(p);
 }
 
+/* ---------------------------------------------------------------- memstream read-back */
+
+/* Unit i of what the read-back cases write: letters, a newline as every 32nd unit. */
+static char rb_byte(size_t i) { return i % 32 == 31 ? '\n' : (char)('a' + i % 26); }
+static wchar_t rb_wide(size_t i) { return i % 32 == 31 ? L'\n' : (wchar_t)(0x3b1 + i % 24); }
+static char rb_buf[12000];
+static wchar_t rb_wbuf[12000];
+
+/* What a read got: its result, how many units match the data from `from` on, the bytes when few. */
+static void rb_got(const char *k, long n, const char *b, size_t from) {
+    long same = 0;
+    while (same < n && b[same] == rb_byte(from + (size_t)same)) same++;
+    kv(k, n); kv("match", same);
+    if (n > 0 && n <= 40) { ch(' '); bytes(b, (size_t)n); }
+}
+
+/* What the caller's variables hold: whether *ptr is set, and *size. */
+static void rb_pub(const char *k, const void *p, size_t sz) {
+    ch(' '); str(k); ch(':'); str(p ? "set/" : "null/"); num((long)sz);
+}
+
+/* Move f to `to`: w rewind, s/c/e fseek from the start/current/end (end: the units written),
+ * p fsetpos to the position saved at open. */
+static int rb_seek(FILE *f, char how, long to, long end, const fpos_t *start) {
+    switch (how) {
+    case 'w': rewind(f); return 0;
+    case 's': return fseek(f, to, SEEK_SET);
+    case 'c': return fseek(f, to - ftell(f), SEEK_CUR);
+    case 'e': return fseek(f, to - end, SEEK_END);
+    default: return fsetpos(f, start);
+    }
+}
+
+/* Write n bytes to an open_memstream stream, move to `to` with `how`, read once with rd
+ * (r fread, c fgetc to the end, g fgets, l getline); the variables at every step. */
+static void rb_case(size_t n, char how, long to, char rd) {
+    char *p = NULL; size_t sz = 777;
+    FILE *f = open_memstream(&p, &sz);
+    fpos_t start; fgetpos(f, &start);
+    str("rb"); kv("n", (long)n); ch(' '); ch(how); kv("to", to); ch(' '); ch(rd);
+    rb_pub("open", p, sz);
+    for (size_t i = 0; i < n; i++) fputc(rb_byte(i), f);
+    rb_pub("wrote", p, sz);
+    kv("seek", rb_seek(f, how, to, (long)n, &start));
+    rb_pub("moved", p, sz);
+    errno = 0;
+    switch (rd) {
+    case 'r': rb_got("fread", (long)fread(rb_buf, 1, n + 10, f), rb_buf, (size_t)to); break;
+    case 'c': {
+        long k = 0; int c;
+        while (k < (long)sizeof rb_buf && (c = fgetc(f)) != EOF) rb_buf[k++] = (char)c;
+        rb_got("fgetc", k, rb_buf, (size_t)to); break;
+    }
+    case 'g': { char *r = fgets(rb_buf, sizeof rb_buf, f); rb_got("fgets", r ? (long)strlen(rb_buf) : -1, rb_buf, (size_t)to); break; }
+    default: {
+        char *line = NULL; size_t cap = 0; ssize_t r = getline(&line, &cap, f);
+        rb_got("getline", (long)r, line ? line : "", (size_t)to); free(line); break;
+    }
+    }
+    kv("errno", errno); kv("eof", feof(f) != 0); kv("err", ferror(f) != 0); kv("tell", ftell(f));
+    fflush(f); rb_pub("flushed", p, sz);
+    kv("close", fclose(f)); rb_pub("closed", p, sz); kv("nul", p && p[sz] == 0); nl();
+    free(p);
+}
+
+/* rb_case for open_wmemstream, read with fgetwc to the end (C) or fgetws once (G). */
+static void rb_wcase(size_t n, char how, char rd) {
+    wchar_t *p = NULL; size_t sz = 777;
+    FILE *f = open_wmemstream(&p, &sz);
+    fpos_t start; fgetpos(f, &start);
+    str("rbw"); kv("n", (long)n); ch(' '); ch(how); ch(' '); ch(rd);
+    rb_pub("open", p, sz);
+    for (size_t i = 0; i < n; i++) fputwc(rb_wide(i), f);
+    rb_pub("wrote", p, sz);
+    kv("seek", rb_seek(f, how, 0, (long)n, &start));
+    rb_pub("moved", p, sz);
+    errno = 0;
+    long k = -1;
+    if (rd == 'C') { wint_t c; k = 0; while (k < 12000 && (c = fgetwc(f)) != WEOF) rb_wbuf[k++] = (wchar_t)c; }
+    else if (fgetws(rb_wbuf, 12000, f)) k = (long)wcslen(rb_wbuf);
+    long same = 0;
+    while (same < k && rb_wbuf[same] == rb_wide((size_t)same)) same++;
+    kv(rd == 'C' ? "fgetwc" : "fgetws", k); kv("match", same);
+    kv("errno", errno); kv("eof", feof(f) != 0); kv("err", ferror(f) != 0); kv("tell", ftell(f));
+    fflush(f); rb_pub("flushed", p, sz);
+    kv("close", fclose(f)); rb_pub("closed", p, sz); kv("nul", p && p[sz] == 0); nl();
+    free(p);
+}
+
+/* 31 bytes written, then `ops`: w rewind, 0/1/4 fseek to 0/10/40, r fread 5, R fread 100,
+ * x fputs "XY", X fputs 40 bytes, f fflush, t ftell; after each, its result, the position
+ * and the variables. A leading '-' skips the ftell after each step (a nonzero ftell restarts reading). */
+static void rb_mixed(const char *ops) {
+    char *p = NULL; size_t sz = 0;
+    FILE *f = open_memstream(&p, &sz);
+    fputs("0123456789abcdefghijklmnopqrstu", f);
+    str("rb_mixed "); str(ops);
+    int tell = *ops != '-';
+    for (const char *o = ops + !tell; *o; o++) {
+        ch(' '); ch(*o);
+        switch (*o) {
+        case 'w': rewind(f); break;
+        case '0': case '1': case '4': kv("r", fseek(f, *o == '0' ? 0 : *o == '1' ? 10 : 40, SEEK_SET)); break;
+        case 'r': case 'R': {
+            size_t r = fread(rb_buf, 1, *o == 'r' ? 5 : 100, f);
+            kv("r", (long)r); ch(' '); bytes(rb_buf, r); kv("eof", feof(f) != 0); break;
+        }
+        case 'x': kv("r", fputs("XY", f)); break;
+        case 'X': kv("r", fputs("XYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXYXY", f)); break;
+        case 't': kv("r", ftell(f)); break;
+        default: kv("r", fflush(f)); break;
+        }
+        if (tell) kv("tell", ftell(f));
+        rb_pub("", p, sz);
+    }
+    fclose(f);
+    str(" closed"); rb_pub("", p, sz); ch(' '); bytes(p, sz + 1); nl();
+    free(p);
+}
+
+/* Reads of `ask` (at least BUFSIZ) past the end of n bytes written: rewind, fread, fputs "XY",
+ * fread, rewind, fread; each read's result and feof (a read of nothing must not stick). */
+static char rb_lbuf[20000];
+static void rb_large(size_t n, size_t ask) {
+    char *p = NULL; size_t sz = 0;
+    FILE *f = open_memstream(&p, &sz);
+    for (size_t i = 0; i < n; i++) fputc(rb_byte(i), f);
+    str("rb_large"); kv("n", (long)n); kv("ask", (long)ask);
+    rewind(f);
+    for (int step = 0; step < 3; step++) {
+        if (step == 1) kv("x", fputs("XY", f));
+        if (step == 2) { rewind(f); str(" w"); }
+        rb_got("fread", (long)fread(rb_lbuf, 1, ask, f), rb_lbuf, 0);
+        kv("eof", feof(f) != 0); kv("err", ferror(f) != 0);
+    }
+    kv("tell", ftell(f));
+    kv("close", fclose(f)); rb_pub("closed", p, sz); ch(' '); bytes(p + (sz > 4 ? sz - 4 : 0), sz > 4 ? 4 : sz); nl();
+    free(p);
+}
+
+/* scipy's MessageStream get(): with *ptr still NULL, read the messages back by rewind and
+ * fread of ftell's count; with *ptr set, fflush and take them from *ptr. clear() is a rewind. */
+static void scipy_get(FILE *f, char *const *p) {
+    long pos = ftell(f);
+    str(" get"); kv("pos", pos); kv("ptr", *p != NULL);
+    if (pos <= 0) return;
+    if (*p) { fflush(f); ch(' '); bytes(*p, (size_t)pos); return; }
+    char *buf = malloc((size_t)pos);
+    rewind(f);
+    size_t r = fread(buf, 1, (size_t)pos, f);
+    kv("fread", (long)r); ch(' '); bytes(buf, r);
+    free(buf);
+}
+
+static void scipy_messagestream(void) {
+    char *p = NULL; size_t sz = 0;
+    FILE *f = open_memstream(&p, &sz);
+    str("scipy_messagestream");
+    scipy_get(f, &p);
+    rewind(f); str(" clear");
+    fputs("unuran: invalid parameter: pdf\n", f);
+    scipy_get(f, &p);
+    rewind(f); str(" clear");
+    fputs("second\n", f);
+    scipy_get(f, &p);
+    fputs("third\n", f);
+    scipy_get(f, &p);
+    fclose(f); free(p); nl();
+}
+
+static void memstream_read_back(void) {
+    str("== memstream_read_back"); nl();
+    static const size_t sizes[] = { 0, 1, 31, 10000 };
+    for (int i = 0; i < 4; i++)
+        for (const char *h = "wscep"; *h; h++) {
+            for (const char *r = "rcgl"; *r; r++) rb_case(sizes[i], *h, 0, *r);
+            for (const char *r = "CG"; *r; r++) rb_wcase(sizes[i], *h, *r);
+        }
+    for (int i = 2; i < 4; i++)
+        for (const char *h = "sce"; *h; h++) rb_case(sizes[i], *h, (long)sizes[i] / 2, 'r');
+    const char *mixed[] = { "4R", "4xf", "1R", "wrxfwR", "wRxf", "wrwR", "fwR", "1xwR", "1xfwR", "wfR",
+                            "-1R", "-1tR", "-wxR", "-wxtR", "-wrXR", "-wRXR", NULL };
+    for (int i = 0; mixed[i]; i++) rb_mixed(mixed[i]);
+    static const size_t large[][2] = { { 0, 8192 }, { 100, 9000 }, { 10000, 20000 }, { 31, 8192 } };
+    for (int i = 0; i < 4; i++) rb_large(large[i][0], large[i][1]);
+    scipy_messagestream();
+}
+
 /* ---------------------------------------------------------------- cookie streams */
 
 struct cookie { char data[64]; size_t len, pos; int closed; };
@@ -803,6 +991,7 @@ int main(int argc, char **argv) {
     errors();
     buffering();
     memory();
+    memstream_read_back();
     cookies();
     standard();
     names();

@@ -87,8 +87,10 @@
 //!    xtask unit tests, clippy, the policy checks and the module's own command.
 //!    XTASK-AFFECTED-XTASK (#4684): an xtask tool module off the product path (`XTASK_TOOLS`: the records and view
 //!    tools, the source checks of `cargo xtask static`, the bench and report commands): the xtask unit tests, clippy
-//!    and `cargo xtask static`. The product build, its image tools, the generators, the test runners and `main.rs` stay
-//!    FULL (a `hottext.rs` change also selects the start-up layout tests).
+//!    and `cargo xtask static`. A leaf row of `XTASK_TRAIN` (D-X.262: a generator the product build does not call, the
+//!    rust-dylib step) selects its steps (prechecks and commands), the xtask unit tests, clippy and
+//!    `cargo xtask static`. The product build and what it calls, the other generators, the test runners and `main.rs`
+//!    stay FULL (a `hottext.rs` change also selects the start-up layout tests).
 //! 8. XTASK-AFFECTED-MATH (ruling #3188): the math export wiring (`crates/boundary/src/posix/s10_math.tsv`,
 //!    `s10_math_gen.rs`, `csys/src/adapter/math_*.c`) selects the math export tests (`Selection::math_exports`: the
 //!    `s10_math_gen` module as if changed, every `niji-math` target, every target whose own source names `s10_math`
@@ -445,14 +447,16 @@ pub(crate) fn run_selects_layout(root: &Path, args: &[String], extra: &str) -> O
 
 /// PLANTS-NO-PRODUCTS-REBUILD: why a change to `path` reaches no product of `cargo xtask so` (`libc.a`, `libc.so.6`,
 /// `ld.so`, the crt objects, the utilities), by this command's own map ([`classify`]): a record or view input (read
-/// by `cargo xtask static` only), an xtask tool module ([`XTASK_TOOLS`]) or audit module ([`XTASK_AUDITS`]), which
-/// their unit tests keep off the product path, or xtask's integration tests. `None`: it may reach one (every other
-/// path, `affected.rs` itself included: the layout step of the product build calls it).
+/// by `cargo xtask static` only), an xtask tool module ([`XTASK_TOOLS`]), audit module ([`XTASK_AUDITS`]) or leaf step
+/// module ([`XTASK_TRAIN`]), which their unit tests keep off the product path, or xtask's integration tests. A plant
+/// on a leaf step module whose command reads the products uses the products as built. `None`: it may reach one
+/// (every other path, `affected.rs` itself included: the layout step of the product build calls it).
 pub(crate) fn reaches_no_product(path: &str) -> Option<&'static str> {
     match classify(path)? {
         Class::Records => Some("a record or view input under records/, read by `cargo xtask static` only"),
         Class::XtaskTool => Some("an xtask tool module off the product path (XTASK_TOOLS)"),
         Class::XtaskAudit(_) => Some("an xtask audit module, a leaf no product step calls (XTASK_AUDITS)"),
+        Class::XtaskStep => Some("an xtask step module, a leaf only its own steps run (XTASK_TRAIN)"),
         Class::XtaskTestCode => Some("xtask's integration tests (xtask/tests/)"),
         _ => None,
     }

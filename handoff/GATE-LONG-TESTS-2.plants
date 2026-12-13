@@ -1,0 +1,6 @@
+shard-pick-twice | spec/tools/header_check.py | lit:if k % shard[1] == shard[0]] ==> if k % shard[1] == shard[0] or i == 0] | cargo test -p xtask --bin xtask -- header_check_shards_cover_the_whole_run | msg:how many parts ran each unit
+run-part-misplaced | spec/tools/header_check.py | lit:for i, r in zip(picked, got): ==> for i, r in zip(picked[::-1], got): | cargo test -p xtask --bin xtask -- header_check_shards_cover_the_whole_run | msg:the result at position
+only-empty-part | spec/tools/header_check.py | lit:if only and not every and not chosen: ==> if only and total == 0 and not runs: | cargo test -p xtask --bin xtask -- header_check_shards_cover_the_whole_run | msg:a part with none of the --only selection
+pin-ignored | spec/tools/header_check.py | lit:[getattr(m, "problems_part", i) for i, (_, m) in enumerate(whole)] ==> [i for i, (_, m) in enumerate(whole)] | cargo test -p xtask --bin xtask -- header_check_shards_cover_the_whole_run | msg:with other modules
+form-part-moves | spec/tools/header_checks/form.py | lit:problems_part = 4 ==> problems_part = 3 | cargo test -p xtask --bin xtask -- header_check_shards_cover_the_whole_run | msg:form module's problems run in part 4
+collate-root-same | spec/locale/collate-root.txt | lit:same A784 A785 2 ==> | cargo test -p niji-locale --test reference -- collate_root | msg:pairs differ from the reference

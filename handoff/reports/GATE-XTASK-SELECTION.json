@@ -1,0 +1,14 @@
+{"task": "GATE-XTASK-SELECTION",
+ "result": "xtask step modules (XTASK_STEPS, leaf-checked) select their own steps, not FULL; affected --list on 500 files 598G -> 207G instructions; replay of 47 xtask trains: 0 misses, but no train leaves FULL (so/headers/main drive it)",
+ "branch": "task/gate-xtask-selection",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "gate-xtask-selection-gate"}, {"host": "keke", "label": "gate-xtask-selection-plants2"}],
+ "rulings": [{"item": "The xtask escalations on the 47 replayed trains come from so (32 trains), headers (16), main (15): the product build and the dispatcher. Halving train FULL runs through xtask needs those split (product-build part vs check/generator part) or a function-level reach for xtask, a design story of its own", "recommendation": "a follow-up story to split so.rs/headers.rs's gate-only checks into leaf modules, measured on this replay first"}],
+ "informational": ["The CI train runs `affected --tier full` for every non-docs train (ops ci_gate_cmd); a direct-tier narrowing reaches trains only when ops gates trains by it", "The replay uses --files (no base diff), so a change inside a module's test module counts as FULL there though a real gate narrows it (D-X.41); the real escalation count is at most the replay's", "Red trains' tips were never pushed: their files come from base...origin/<branch>, which may include commits made after that train"],
+ "refused": [],
+ "impact": [
+  {"kind": "tooling", "what": "affected --list --tier direct, 500 real train files, debug xtask, user instructions", "before": 597771786358, "after": 207316710397, "unit": "instr", "measured": true},
+  {"kind": "tooling", "what": "same run, wall time on keke (shared host)", "before": 118, "after": 48, "unit": "s", "measured": true},
+  {"kind": "coverage", "what": "xtask step modules narrowed from FULL to their own steps (11 modules), with a leaf test that refuses a product-path row", "before": 0, "after": 11, "unit": "modules", "measured": true},
+  {"kind": "none", "what": "replayed trains (47 with xtask files) leaving FULL under the new mapping", "before": 37, "after": 37, "unit": "trains", "measured": true}
+ ]}

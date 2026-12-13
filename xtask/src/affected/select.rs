@@ -677,6 +677,10 @@ pub(super) fn select_files(repo: &Repo, files: &[String], products: bool, tier: 
                 let why = xtask_module(f).and_then(|m| XTASK_TOOLS.iter().find(|(t, _)| *t == m)).map_or("", |(_, w)| *w);
                 sel.notes.push(format!("{f}: an xtask tool module off the product path, {why} (xtask unit tests, clippy, `cargo xtask static`; not FULL)"));
             }
+            Some(Class::XtaskStep) => {
+                let what = sel.xtask_steps(repo, f, &format!("{f} changed"));
+                sel.notes.push(format!("{f}: an xtask step module only its own steps run (XTASK_TRAIN leaf): {}, `cargo xtask static`; not FULL", what.join(", ")));
+            }
             Some(Class::Full(why)) => {
                 if f.starts_with("xtask/") {
                     sel.xtask_tests = true;
@@ -844,31 +848,59 @@ impl TrainClass {
     }
 }
 
-/// GATE-DEV-NO-FULL: an xtask module's own command(s) (`cargo xtask <c>`), its generator checks (precheck names, run
-/// first) and whether it shapes the start-up image (the start-up layout tests on fresh products). A module not listed
-/// gets the xtask unit tests, clippy and `cargo xtask static` (which runs every source check) only.
-pub(super) const XTASK_TRAIN: &[(&str, &[&str], &[&str], bool)] = &[
-    ("so", &[LAYOUT_CHECK], &[], true),
-    ("hottext", &[LAYOUT_CHECK], &[], true),
-    ("coldbss", &[LAYOUT_CHECK], &[], true),
-    ("layout", &[LAYOUT_CHECK], &[], true),
-    ("layout_verdict", &[LAYOUT_CHECK], &[], true),
-    ("startup_ro", &[LAYOUT_CHECK], &[], true),
-    ("native_examples", &["native"], &[], false),
-    ("rust_dylib", &["rust-dylib"], &[], false),
-    ("spec", &[], &["stubs", "trace"], false),
-    ("csys", &[], &["csys-gen-check"], false),
-    ("abi", &[], &["abi-gen-check", "headers-gen-check"], false),
-    ("headers", &[], &["headers-gen-check"], false),
-    ("unicode", &[], &["unicode-gen-check"], false),
-    ("encodings", &[], &["encodings-gen-check"], false),
-    ("charmaps", &[], &["encodings-gen-check", "locale-gen-check"], false),
-    ("langinfo", &[], &["locale-gen-check"], false),
-    ("native", &[], &["native-gen-check"], false),
-    ("compat", &[], &["compat-gen-check"], false),
-    ("math", &[], &["math-gen-check", "remez-check", "tables-check"], false),
-    ("fuzz", &[], &["fuzz-check"], false),
+/// One xtask module's gate steps ([`XTASK_TRAIN`]).
+pub(super) struct XtaskRow {
+    pub(super) module: &'static str,
+    /// Its commands (`cargo xtask <c>`).
+    pub(super) cmds: &'static [&'static str],
+    /// Its cheap steps (precheck names, run first).
+    pub(super) checks: &'static [&'static str],
+    /// It shapes the start-up image: the start-up layout tests on fresh products.
+    pub(super) startup: bool,
+    /// Only its own steps run its code (the unit test `step_modules_reach_only_their_steps`): a change to it selects
+    /// its steps in every tier but full ([`Class::XtaskStep`]). Otherwise it escalates and its steps are the per-fix
+    /// tier's bounded set ([`Selection::bounded`]).
+    pub(super) leaf: bool,
+}
+
+const fn row(module: &'static str, cmds: &'static [&'static str], checks: &'static [&'static str], startup: bool, leaf: bool) -> XtaskRow {
+    XtaskRow { module, cmds, checks, startup, leaf }
+}
+
+/// The one table from an xtask module to the gate steps it implements (D-X.262). A module not listed gets the xtask
+/// unit tests, clippy and `cargo xtask static` (which runs every source check) only. A leaf row is a generator the
+/// product build does not call (its `--check` proves the committed output still follows from it; a changed output
+/// is a changed file with its own mapping) or a step only its command runs; shared code (`main.rs`, the runners, the
+/// product build and what it calls) is never a leaf. `xtask_train_rows_are_live` keeps every row reachable.
+pub(super) const XTASK_TRAIN: &[XtaskRow] = &[
+    row("so", &[LAYOUT_CHECK], &[], true, false),
+    row("hottext", &[LAYOUT_CHECK], &[], true, false),
+    row("coldbss", &[LAYOUT_CHECK], &[], true, false),
+    row("layout", &[LAYOUT_CHECK], &[], true, false),
+    row("layout_verdict", &[LAYOUT_CHECK], &[], true, false),
+    row("startup_ro", &[LAYOUT_CHECK], &[], true, false),
+    row("native_examples", &["native"], &[], false, false),
+    row("rust_dylib", &["rust-dylib"], &[], false, true),
+    row("spec", &[], &["stubs", "trace"], false, false),
+    row("trace", &[], &["stubs", "trace"], false, true),
+    row("csys", &[], &["csys-gen-check"], false, true),
+    row("abi", &[], &["abi-gen-check", "headers-gen-check"], false, false),
+    row("headers", &[], &["headers-gen-check"], false, false),
+    row("unicode", &[], &["unicode-gen-check"], false, false),
+    row("encodings", &[], &["encodings-gen-check"], false, true),
+    row("encodings_cjk", &[], &["encodings-gen-check"], false, true),
+    row("charmaps", &[], &["encodings-gen-check", "locale-gen-check"], false, false),
+    row("langinfo", &[], &["locale-gen-check"], false, true),
+    row("native", &[], &["native-gen-check"], false, false),
+    row("compat", &[], &["compat-gen-check"], false, false),
+    row("math", &[], &["math-gen-check", "remez-check", "tables-check"], false, false),
 ];
+
+/// The [`XTASK_TRAIN`] row of the xtask module `path` belongs to.
+pub(super) fn xtask_row(path: &str) -> Option<&'static XtaskRow> {
+    let m = xtask_module(path)?;
+    XTASK_TRAIN.iter().find(|r| r.module == m)
+}
 
 impl Selection {
     /// XTASK-RECORD-READERS: the narrowed xtask tests run (record readers selected, the whole suite not).
@@ -900,6 +932,30 @@ impl Selection {
         self.train.dedup();
     }
 
+    /// The xtask set of changed xtask file `f`: the xtask unit tests, the xtask clippy, `cargo xtask static` and its
+    /// module's [`XTASK_TRAIN`] row (commands, cheap steps, the start-up layout tests). Returns what it selected.
+    pub(super) fn xtask_steps(&mut self, repo: &Repo, f: &str, why: &str) -> Vec<String> {
+        self.xtask_tests = true;
+        add(&mut self.clippy, "xtask".to_string(), why);
+        self.xtask_cmds.insert("static".to_string());
+        let mut what = vec!["the xtask unit tests, clippy".to_string()];
+        let Some(r) = xtask_row(f) else { return what };
+        for c in r.cmds {
+            self.xtask_cmds.insert(c.to_string());
+            self.example_steps |= matches!(*c, "native" | "rust-dylib");
+            what.push(format!("`cargo xtask {c}`"));
+        }
+        for c in r.checks {
+            self.gen_prechecks.insert(c.to_string());
+            what.push(format!("precheck `{c}`"));
+        }
+        if r.startup {
+            self.layout_tests(repo, f);
+            what.push("the start-up layout tests".into());
+        }
+        what
+    }
+
     /// The bounded set of changed file `f` (`""`: a reason that names no changed file, as an unknown path).
     pub(super) fn bounded(&mut self, repo: &Repo, f: &str) {
         let class = if f.is_empty() { TrainClass::Unknown } else { TrainClass::of(f) };
@@ -907,25 +963,7 @@ impl Selection {
         self.xtask_cmds.insert("static".to_string());
         let mut what: Vec<String> = Vec::new();
         match class {
-            TrainClass::Xtask => {
-                self.xtask_tests = true;
-                add(&mut self.clippy, "xtask".to_string(), &why);
-                what.push("the xtask unit tests, clippy".into());
-                if let Some((_, cmds, checks, startup)) = xtask_module(f).and_then(|m| XTASK_TRAIN.iter().find(|(t, ..)| *t == m)) {
-                    for c in *cmds {
-                        self.xtask_cmds.insert(c.to_string());
-                        self.example_steps |= matches!(*c, "native" | "rust-dylib");
-                        what.push(format!("`cargo xtask {c}`"));
-                    }
-                    for c in *checks {
-                        self.gen_prechecks.insert(c.to_string());
-                    }
-                    if *startup {
-                        self.layout_tests(repo, f);
-                        what.push("the start-up layout tests".into());
-                    }
-                }
-            }
+            TrainClass::Xtask => what.extend(self.xtask_steps(repo, f, &why)),
             TrainClass::Image => {
                 self.k5 = true;
                 self.layout_tests(repo, f);
