@@ -79,7 +79,7 @@ pub(super) fn judge_plants(copy: &Path, plants: &[Plant], uses: bool) -> Vec<boo
 /// `xtask` binary that builds the products). Anything else, an odd path included, may: a plant on it whose command
 /// reads the products gets them rebuilt with its mutant. PLANTS-NO-PRODUCTS-REBUILD: nor for a path that
 /// `cargo xtask affected`'s map says reaches no product ([`crate::affected::reaches_no_product`]: `records/`, an
-/// xtask tool or audit module).
+/// xtask tool, audit or leaf step module).
 pub fn may_change_products(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     if path.starts_with('/') || parts.iter().any(|p| p.is_empty() || *p == "." || *p == "..") {

@@ -21,7 +21,28 @@ impl Files for Root {
     }
 }
 
-/// no spec clause (generated locale data by probe: owner ruling #7791, decision #7958). The
+/// no spec clause: part 0 of [`root_collation_against_en_us`], with the corpus.
+#[test]
+fn generated_root_collation_is_the_references_en_us_shard_0() {
+    root_collation_against_en_us(0);
+}
+
+/// no spec clause: part 1 of [`root_collation_against_en_us`].
+#[test]
+fn generated_root_collation_is_the_references_en_us_shard_1() {
+    root_collation_against_en_us(1);
+}
+
+/// no spec clause: part 2 of [`root_collation_against_en_us`].
+#[test]
+fn generated_root_collation_is_the_references_en_us_shard_2() {
+    root_collation_against_en_us(2);
+}
+
+/// The parts the adjacent pairs of the reference's order are cut into, one test each; part 0 also compares the corpus.
+const ROOT_SHARDS: usize = 3;
+
+/// No spec clause (generated locale data by probe: owner ruling #7791, decision #7958). The
 /// generated root collation (`niji_collate_root`: the DUCET and spec/locale/collate-root.txt)
 /// compiled by libniji's localedef orders as the reference's en_US.UTF-8 does (the root order: 206
 /// of the reference's 327 UTF-8 locales order as en_US; results/locale-collate-2026-11-23.md).
@@ -29,8 +50,10 @@ impl Files for Root {
 /// each adjacent pair the order and the level at which the two differ (the filler test of
 /// tools/probe/collate/collorder.c) must be the same; then the corpus and `wcscoll`
 /// as [`super::diff_collate`] compares them (bracket ranges aside: see the comment there).
-#[test]
-fn generated_root_collation_is_the_references_en_us() {
+/// Part `shard` of ROOT_SHARDS compares the pairs of the `shard`-th of ROOT_SHARDS equal stretches of
+/// the order (each pair in exactly one part: a stretch's last code point starts the next one's first
+/// pair), and part 0 the corpus.
+fn root_collation_against_en_us(shard: usize) {
     use niji::locale::collate::{compare, key_bytes, Collate, Collation};
     use std::cmp::Ordering;
     let Some(dir) = reference("en_US", "UTF-8") else { return };
@@ -70,7 +93,9 @@ fn generated_root_collation_is_the_references_en_us() {
     };
     let mut diffs = Vec::new();
     let mut count = 0usize;
-    for w in sorted.windows(2) {
+    let pairs = sorted.len() - 1;
+    let part = pairs * shard / ROOT_SHARDS..pairs * (shard + 1) / ROOT_SHARDS;
+    for w in sorted[part.start..part.end + 1].windows(2) {
         let (a, b) = (&strs[w[0].1], &strs[w[1].1]);
         let (lt, lo) = (level(&t, a, b), level(&o, a, b));
         if lt != lo {
@@ -80,9 +105,11 @@ fn generated_root_collation_is_the_references_en_us() {
             }
         }
     }
-    println!("{} code points compared, {count} adjacent pairs differ", strs.len());
+    println!("{} code points ordered, adjacent pairs {part:?} of {pairs} compared, {count} differ", strs.len());
     let mut corpus = Vec::new();
-    diff_collate(cat(&theirs), cat(&ours), true, &mut corpus);
+    if shard == 0 {
+        diff_collate(cat(&theirs), cat(&ours), true, &mut corpus);
+    }
     // Bracket-range order (collation sequence numbers) is not part of the probed order: the
     // reference's differs from its strcoll order (U+03B1 before U+0041). Open, not asserted here
     // (handoff/LOCALE-COLLATE-TAILORINGS.md).

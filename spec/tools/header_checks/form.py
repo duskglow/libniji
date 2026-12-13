@@ -511,6 +511,9 @@ def control(work, gccinc):
 
 # header_check.py --only selects this module's problems by this title.
 problems_title = "form macro probe"
+# header_check.py --shard K/N runs this module's problems in part 4 (modulo N) whatever modules are added: the test
+# D-X.171 names (network_headers_pass_header_check_shard_4) runs this check.
+problems_part = 4
 
 
 def problems(ctx):

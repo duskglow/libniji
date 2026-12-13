@@ -1,0 +1,25 @@
+# GATE-XTASK-SELECTION-2 plants (cargo xtask plants): XTASK_TRAIN as the one module-to-steps table.
+# The helper both arms call: a row's commands or checks not selected (a leaf row: the step module test; a non-leaf row: its bounded set).
+drop-row-cmds | xtask/src/affected/select.rs | lit:self.xtask_cmds.insert(c.to_string()); ==> | cargo test -p xtask --bin xtask -- affected::tests::an_xtask_step_module | msg:an_xtask_step_module_selects_its_steps_not_full.*(FAILED|panicked)|its steps|has its commands
+drop-row-checks | xtask/src/affected/select.rs | lit:self.gen_prechecks.insert(c.to_string()); ==> | cargo test -p xtask --bin xtask -- affected::tests::an_xtask_step_module | msg:an_xtask_step_module_selects_its_steps_not_full.*(FAILED|panicked)|its steps|has its checks
+bounded-skips-row | xtask/src/affected/select.rs | lit:TrainClass::Xtask => what.extend(self.xtask_steps(repo, f, &why)), ==> TrainClass::Xtask => {} | cargo test -p xtask --bin xtask -- affected::tests::an_xtask_step_module | msg:bounded set of a non-leaf row
+# Classification honours the leaf flag.
+leaf-flag-ignored | xtask/src/affected/classify.rs | lit:xtask_row(path).is_some_and(|r| r.leaf) ==> xtask_row(path).is_some() | cargo test -p xtask --bin xtask -- affected::tests::xtask_train_rows_are_live | msg:does not escalate
+# A leaf flag on a module the product build reaches (unicode, through locales): the leaf test refuses it.
+leaf-on-product-path | xtask/src/affected/select.rs | lit:row("unicode", &[], &["unicode-gen-check"], false, false), ==> row("unicode", &[], &["unicode-gen-check"], false, true), | cargo test -p xtask --bin xtask -- affected::tests::step_modules_reach_only_their_steps | msg:names the step module unicode
+# A dead row (a tool module classifies first) and a duplicate row: the liveness test refuses both.
+dead-row | xtask/src/affected/select.rs | lit:row("native", &[], &["native-gen-check"], false, false), ==> row("native", &[], &["native-gen-check"], false, false), row("fuzz", &[], &["fuzz-check"], false, false), | cargo test -p xtask --bin xtask -- affected::tests::xtask_train_rows_are_live | msg:XTASK_TRAIN fuzz: .*does not escalate
+duplicate-row | xtask/src/affected/select.rs | lit:row("encodings_cjk", ==> row("encodings", | cargo test -p xtask --bin xtask -- affected::tests::xtask_train_rows_are_live | msg:names encodings twice
+# Carried from GATE-XTASK-SELECTION (the --list speed-up, unchanged, part of this unlanded change): the identifier set splits as is_word does; the whole-text search gates only.
+ident-split | xtask/src/affected/repo.rs | lit:text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).map(String::from).collect() ==> text.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect() | cargo test -p xtask --bin xtask -- affected:: | msg:panicked
+path-prefilter | xtask/src/affected/readers.rs | lit:    if !text.contains(path) { ==>     if text.contains(path) { | cargo test -p xtask --bin xtask -- affected:: | msg:panicked
+# cargo xtask plants results (9 plants: 9 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# drop-row-cmds: CAUGHT, caught by xtask modules::affected::tests::an_xtask_step_module_selects_its_steps_not_full
+# drop-row-checks: CAUGHT, caught by xtask modules::affected::tests::an_xtask_step_module_selects_its_steps_not_full
+# bounded-skips-row: CAUGHT, caught by xtask modules::affected::tests::an_xtask_step_module_selects_its_steps_not_full
+# leaf-flag-ignored: CAUGHT, caught by xtask modules::affected::tests::xtask_train_rows_are_live
+# leaf-on-product-path: CAUGHT, caught by xtask modules::affected::tests::step_modules_reach_only_their_steps
+# dead-row: CAUGHT, caught by xtask modules::affected::tests::xtask_train_rows_are_live
+# duplicate-row: CAUGHT, caught by xtask modules::affected::tests::xtask_train_rows_are_live
+# ident-split: CAUGHT, caught by xtask modules::affected::tests::csys_falls_back_to_full_when_unsure
+# path-prefilter: CAUGHT, caught by xtask modules::affected::tests::a_split_module_part_is_named_by_its_root_file
