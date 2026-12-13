@@ -747,3 +747,12 @@ text = '^KCOUNT (pie[03]|time) (glibc|p<n>) user\[instr_median (100857|100858|10
 serial = '^2026-12-12\.3$'
 reason = "Zen 1 kstart/rstart medians moved by 1 to 5 instructions on reference (glibc) and libniji rows alike, each down to its own minimum; every minimum is unchanged except kstart pie0 glibc 100858 -> 100857, the value rstart's pie0 glibc row had at both snapshots. Faults unchanged on every row (44/47/48/50/60/64). Run-to-run spread of the median, as A-16, A-19, A-36, A-38 and A-43; startup-zen1 and the skylake-sp start-up rows show no difference"
 ref = "RELEASE-SNAPSHOT-1212C"
+
+[[allow]]
+id = "A-84"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 0 -> 1$'
+serial = '^2026-12-13\.1$'
+reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot. At 2026-12-13.1 the only removal is the libniji-internal guard __NIJI_D_struct_sysinfo in sys/sysinfo.h (without and with -D_GNU_SOURCE): <sys/sysinfo.h> now takes struct sysinfo from the kernel UAPI's <linux/kernel.h>, HEADERS-KERNEL-PAIR-PARITY (39c78d858, D-X.263), so the kernel's names (_AC, __ALIGN_KERNEL, __aligned_u64, ...) are added there and the libniji definition and its guard went; no public name was removed. The other additions are _STRUCT_TIMESPEC (the same story's struct timespec guard) and reserved typedef names (__gwchar_t, __itimer_which_t, __rusage_who_t, __rlimit_resource_t, __re_size_t) with their __NIJI_D_ guards, HEADERS-TYPEDEF-SPELLING-2 (87c2617c8, libniji#35). TOTAL headers-with-removals=2 added-names=417 errors=0. The advisory 'rc=1, wanted == 0 (previous)' line follows from the same rc change"
+ref = "RELEASE-SNAPSHOT-1213B"
