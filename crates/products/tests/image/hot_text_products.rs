@@ -117,12 +117,13 @@ fn report_bound(key: &str, what: &str, value: u64, bound: u64, detail: &str) {
 
 /// The keys the tests read; besides them the table holds only `DYN_START_RATIO/<CPU model>` rows (and must hold
 /// `DYN_START_RATIO/*`).
-const BOUND_KEYS: [&str; 18] = [
+const BOUND_KEYS: [&str; 20] = [
     "CLOCK_CALLS",
     "DYN_RATIO/locale",
     "DYN_RATIO/tool",
     "DYN_RATIO/true",
     "DYN_START_RATIO/*",
+    "DYN_TRUE_BOUND",
     "EMPTY_CALLS",
     "FLOAT_RATIO",
     "FORK_BOUND",
@@ -135,6 +136,7 @@ const BOUND_KEYS: [&str; 18] = [
     "STATE_DECLARED_MAX",
     "THREE_CALLS",
     "TOOL_RATIO",
+    "TRUE_BOUND",
     "TRUE_RATIO",
 ];
 
@@ -156,7 +158,8 @@ fn harness_bounds_table_holds_exactly_the_bounds_the_tests_read() {
     }
     // Ruling #9998: the bounds set to the measured count (may only go down) are the exact rows; the ratios are
     // tolerance bounds whose near edge the gate warns.
-    let exact = ["CLOCK_CALLS", "EMPTY_CALLS", "FORK_BOUND", "FORK_MT_BOUND", "FORK_MT_PARENT_BOUND", "THREE_CALLS"];
+    // STARTUP-FAULT-ROWS-EXACT (D-X.264): the absolute start-up rows, static and dynamic, are exact too.
+    let exact = ["CLOCK_CALLS", "DYN_TRUE_BOUND", "EMPTY_CALLS", "FORK_BOUND", "FORK_MT_BOUND", "FORK_MT_PARENT_BOUND", "THREE_CALLS", "TRUE_BOUND"];
     for (key, v, is_exact) in rows {
         assert_eq!(*is_exact, exact.contains(key), "row {key:?}: exact (`=`) is for the ratchet rows {exact:?} only");
         let model = key.strip_prefix("DYN_START_RATIO/").is_some_and(|m| !m.is_empty());
@@ -661,6 +664,8 @@ fn init_short_programs_stay_within_their_page_fault_bounds() {
     let exe = private_oracle("page_faults_niji");
     build(&exe);
     let (t, l) = (faults(&exe, "true"), faults(&exe, "locale"));
+    // Before the reference: it holds on a host with no static C library of its own too.
+    check_exact("TRUE_BOUND", "startup-only program", t, "start-up wrote, read or ran a page more?");
     let Some(reference) = reference_probe(false) else { return };
     check_ratio("startup-only program", t, faults(&reference, "true"), ratio_bounds("TRUE_RATIO"), "start-up grew or its text left the hot group?");
     check_ratio("setlocale + printf program", l, faults(&reference, "locale"), ratio_bounds("LOCALE_RATIO"), "hot-text grouping lost?");
@@ -759,6 +764,44 @@ fn check_ratio(what: &str, niji: u64, reference: u64, bounds: [u64; 2], hint: &s
     );
 }
 
+/// STARTUP-FAULT-ROWS-EXACT (D-X.264): `count` page faults against the exact row `key` (`=fast/release`), printed
+/// `at its ratchet` (or how far under it). Blocking on every host and whatever [`FAULT_BOUNDS_ENV`] says, unlike the
+/// ratios: the counts are exact ([`fault_count::series`]), so one fault more is a change of the products.
+fn check_exact(key: &str, what: &str, count: u64, hint: &str) {
+    let p = profile_index();
+    let (bound, profile) = (ratio_bounds(key)[p], ["fast", "release"][p]);
+    report_bound(key, &format!("{what}, {profile}"), count, bound, "page faults, absolute, exact (D-X.264)");
+    if let Some(why) = exact_failure(key, &format!("{what} ({profile} products)"), count, bound, hint) {
+        panic!("{why}");
+    }
+}
+
+/// [`check_exact`]'s verdict: the failure message when `count` is over `bound`, else `None`.
+fn exact_failure(key: &str, what: &str, count: u64, bound: u64, hint: &str) -> Option<String> {
+    (count > bound).then(|| format!("{what}: {count} page faults > {key} {bound}, its exact row in tests/data/hot_text_bounds.tsv ({hint})"))
+}
+
+/// STARTUP-FAULT-ROWS-EXACT (D-X.264); no spec clause (the test's own bounds). An exact start-up row refuses one
+/// fault over its bound and passes at it and under it, and the verdict does not read [`FAULT_BOUNDS_ENV`] (it
+/// blocks where the ratios only report).
+#[test]
+fn harness_exact_startup_rows_refuse_one_fault_more_whatever_the_bounds_switch() {
+    for key in ["TRUE_BOUND", "DYN_TRUE_BOUND"] {
+        assert!(bound_exact(key), "{key} is not an exact (`=`) row");
+        for bound in ratio_bounds(key) {
+            assert_eq!(exact_failure(key, "probe", bound, bound, "h"), None, "{key} at its bound {bound}");
+            assert_eq!(exact_failure(key, "probe", bound.saturating_sub(1), bound, "h"), None, "{key} under its bound {bound}");
+            let e = exact_failure(key, "probe", bound + 1, bound, "h").unwrap_or_else(|| panic!("{key}: one fault over {bound} passed"));
+            assert!(e.contains(key) && e.contains(&format!("{} page faults > {key} {bound}", bound + 1)), "{e}");
+        }
+    }
+    let src = include_str!("hot_text_products.rs");
+    let body = src.split("fn exact_failure(").nth(1).and_then(|b| b.split("\n}\n").next()).expect("exact_failure's body");
+    assert!(!body.contains("FAULT_BOUNDS_ENV") && !body.contains("fault_bound("), "exact_failure reads the report-only switch");
+    let check = src.split("fn check_exact(").nth(1).and_then(|b| b.split("\n}\n").next()).expect("check_exact's body");
+    assert!(check.contains("panic!") && !check.contains("fault_bound("), "check_exact does not block");
+}
+
 /// The installation prefix of the coexist package flavour (tools/deb/build.sh): its interpreter opens its
 /// configuration files below it, not below `/`.
 const COEXIST_PREFIX: &str = "/usr/lib/niji";
@@ -794,6 +837,8 @@ fn init_prefixed_interpreter_trace_reads_no_host_file_and_matches_the_products_t
 fn init_dynamic_startup_only_program_stays_within_its_page_fault_bound() {
     let lib = PathBuf::from(format!("/tmp/niji-hot-ldso-{:010}", std::process::id()));
     let t = dyn_startup_faults(&lib, &DYN_PROBE_MODES);
+    let start = DYN_PROBE_MODES.iter().position(|m| *m == "true").expect("DYN_PROBE_MODES holds true");
+    check_exact("DYN_TRUE_BOUND", "dynamic program, mode true", t[start], "start-up or the interpreter wrote, read or ran a page more?");
     let Some(reference) = reference_probe(true) else { return };
     for (mode, n) in DYN_PROBE_MODES.iter().zip(t) {
         let bounds = ratio_bounds(&format!("DYN_RATIO/{mode}"));

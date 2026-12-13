@@ -1321,7 +1321,8 @@ mod tests {
         // watcher it starts records an out-of-key open by a child of the build (which stops the store) and not one by
         // a process outside (a test beside the build), and a write outside target/ fails there. When the view fails
         // inside its new namespace (an overlay mount refused), the build runs in this process's own namespaces, where
-        // its watcher sees the read beside it, so it stores nothing.
+        // its watcher sees the read beside it, so it stores nothing. A trace in the view (tools/hottext/runner.sh) runs
+        // outside it, in this process's user namespace as in a build without the view, and its status comes back.
         use std::io::BufRead;
         use std::os::unix::process::ExitStatusExt;
         use std::process::Command;
@@ -1342,7 +1343,7 @@ mod tests {
         let d = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../target/tmp/xtask-so-view-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        for s in [READS_SCRIPT, VIEW_SCRIPT] {
+        for s in [READS_SCRIPT, VIEW_SCRIPT, "tools/hottext/runner.sh", "tools/hottext/guard.py", "tools/hottext/outside.py"] {
             put(&d.join(s), &fs::read_to_string(repo.join(s)).unwrap());
         }
         put(&d.join("docs/build.md"), "read by the build\n");
@@ -1406,6 +1407,18 @@ mod tests {
         assert_eq!(ended("exit 7").code(), Some(7), "a build that fails in the view fails the step");
         assert_eq!(ended("kill -TERM $$").signal(), Some(15), "a build killed by a signal in the view ends the step by it");
         assert_eq!(ended("kill -KILL $$").signal(), Some(9), "a build killed by SIGKILL (which cannot be caught) ends the step by it");
+        // A trace run in the view as the products build runs it (runner.sh, its tracer replaced) leaves the view.
+        let tracer = d.join("target/tracer");
+        put(&tracer, "#!/bin/sh\nreadlink /proc/self/ns/user > \"$HOT_TEXT_OUT\"\nexit 3\n");
+        fs::set_permissions(&tracer, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let drive = "here=$1/tools/hottext; work=$1/target/trace; mkdir -p \"$work\"; . \"$here/runner.sh\"; run_traced \"$work/names\" \"$work/log\" X=1 -- /bin/true; wait";
+        let o = Command::new("python3").arg("-I").arg(d.join(VIEW_SCRIPT)).arg(&d).args(["--", "/bin/bash", "-c", drive, "drive"]).arg(&d).env("HOTTEXT_GDB", &tracer).output().unwrap();
+        let said = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+        assert!(o.status.success() && !said.contains("so-view: none"), "the trace's build side in the view: {said}");
+        let traced = fs::read_to_string(d.join("target/trace/names")).unwrap_or_default();
+        let user = own_ns().split_whitespace().next().unwrap().to_string();
+        assert_eq!(traced.trim(), user, "a trace in the view runs its tracer in this process's user namespace, as a build without the view does: {said}");
+        assert_eq!(fs::read_to_string(d.join("target/trace/log.rc")).unwrap_or_default().trim(), "3", "the tracer's status comes back through the view: {said}");
         let _ = fs::remove_dir_all(&d);
     }
 

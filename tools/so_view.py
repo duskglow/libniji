@@ -17,13 +17,24 @@ name) or a failed step in the child (no user namespace, no overlay in it, a moun
 namespaces end with it) prints `so-view: none (<why>)` and this process execs the command itself, in the real tree, as
 if it were run without this script. Its watcher then sees every process, and a reader beside it stops the store, never
 allows one. The command sees NIJI_SO_VIEW=<root> only inside a view.
+
+A trace leaves the view: a program behaves differently in another user namespace (the name-service cache keeps a
+private table there), so a trace taken inside it would describe a build users never run. While the command runs in
+the view, this process runs each script of OUTSIDE that the command asks for through the socket named by
+NIJI_SO_VIEW_OUTSIDE (`tools/hottext/outside.py`, used by `tools/hottext/runner.sh`) from <root> outside the view, in the
+namespaces this process was started in, and replies with how it ended. Its reads are not the view's, so the read
+watcher does not see them.
 """
 import ctypes
+import json
 import os
 import resource
 import signal
+import socket
+import subprocess
 import sys
 import tempfile
+import threading
 
 CLONE_NEWNS = 0x00020000
 CLONE_NEWUSER = 0x10000000
@@ -34,6 +45,13 @@ MS_PRIVATE = 1 << 18
 MNT_DETACH = 0x2
 PR_SET_PDEATHSIG = 1
 VIEW_ENV = "NIJI_SO_VIEW"
+# The descriptor of the command's end of the socket that runs a script outside the view (`serve_outside`).
+OUTSIDE_ENV = "NIJI_SO_VIEW_OUTSIDE"
+# The scripts the command may run outside the view, relative to the root: a trace's guard (and the tracer and
+# program it runs).
+OUTSIDE = ("tools/hottext/guard.py",)
+# The scripts running outside the view, and whether the command has ended (no new one starts then).
+RUNNING, RUNNING_LOCK, ENDED = set(), threading.Lock(), []
 # The view's file system type (a test names one that does not exist, to fail the view inside its new namespace).
 OVERLAY = b"overlay"
 
@@ -97,11 +115,16 @@ def main(argv):
     real = os.path.realpath(root)
     why = refused(real)
     if why is None:
-        why, pid = start_in_view(real, root, image, cmd)
+        serve, child_end = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        why, pid = start_in_view(real, root, image, cmd, child_end)
+        child_end.close()
         if pid is not None:
+            threading.Thread(target=serve_outside, args=(serve, real), daemon=True).start()
             return wait_for(pid)
+        serve.close()
     print(f"so-view: none ({why}): the build runs in the real tree; its read watcher sees every process", flush=True)
     os.environ.pop(VIEW_ENV, None)
+    os.environ.pop(OUTSIDE_ENV, None)
     return run(image, cmd)
 
 
@@ -125,9 +148,10 @@ def refused(real):
         return refusal(real, f.read())
 
 
-def start_in_view(real, root, image, cmd):
-    """Forks a child that makes the view and runs the command in it: (None, its pid) once the command runs there, or
-    (why, None) when the view was not made (the child has ended; this process is still in its own namespaces)."""
+def start_in_view(real, root, image, cmd, outside):
+    """Forks a child that makes the view and runs the command in it, with the socket `outside` as its end of
+    `serve_outside`: (None, its pid) once the command runs there, or (why, None) when the view was not made (the
+    child has ended; this process is still in its own namespaces)."""
     r, w = os.pipe()  # close-on-exec: the command's exec closes the child's end with nothing written
     sys.stdout.flush()
     sys.stderr.flush()
@@ -145,6 +169,8 @@ def start_in_view(real, root, image, cmd):
                 if os.getppid() != parent:
                     os._exit(127)
                 os.environ[VIEW_ENV] = root
+                os.set_inheritable(outside.fileno(), True)
+                os.environ[OUTSIDE_ENV] = str(outside.fileno())
                 if image is None:
                     os.execvp(cmd[0], cmd)
                 os.execve(image, cmd, os.environ)
@@ -164,11 +190,13 @@ def start_in_view(real, root, image, cmd):
 
 
 def wait_for(pid):
-    """Waits for the command in the view, passing the usual stop signals on, and ends as it ended."""
+    """Waits for the command in the view, passing the usual stop signals on, and ends as it ended. A script it
+    left running outside the view is stopped (`stop_outside`)."""
     stops = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
     for s in stops:
         signal.signal(s, lambda n, _frame: os.kill(pid, n))
     _, status = os.waitpid(pid, 0)
+    stop_outside()
     for s in stops:
         signal.signal(s, signal.SIG_DFL)
     code = os.waitstatus_to_exitcode(status)
@@ -180,6 +208,81 @@ def wait_for(pid):
         signal.signal(-code, signal.SIG_DFL)
     os.kill(os.getpid(), -code)
     return 128 - code
+
+
+def serve_outside(sock, real):
+    """Runs each request the command in the view sends on `sock` (one message each: what `outside.py` sends, with
+    its standard input, output and error and the socket to reply on) until every copy of the command's end is
+    closed. Each runs in a thread of its own: a build runs several traces at once."""
+    while True:
+        try:
+            msg, fds, flags, _ = socket.recv_fds(sock, 1 << 20, 4)
+        except OSError:
+            return
+        if not msg and not fds:
+            return
+        if flags & socket.MSG_TRUNC or flags & socket.MSG_CTRUNC:
+            msg = b""  # refused below, its descriptors closed
+        threading.Thread(target=run_outside, args=(real, msg, fds), daemon=True).start()
+
+
+def run_outside(real, msg, fds):
+    """Runs one request (`serve_outside`): a script of OUTSIDE from the real tree at `real` with the request's
+    arguments, directory, environment (less this view's names) and standard descriptors; replies `exit <n>`,
+    `signal <n>` or `error <why>`. The script is stopped (SIGTERM) when the requester's end closes first."""
+    reply = socket.socket(fileno=fds.pop()) if len(fds) == 4 else None
+    proc, why = None, None
+    try:
+        req = json.loads(msg) if reply is not None else None
+        if req is None or req.get("script") not in OUTSIDE:
+            why = f"not a request for a script so_view.py runs outside the view ({', '.join(OUTSIDE)})"
+        else:
+            env = {k: v for k, v in req["env"].items() if k not in (VIEW_ENV, OUTSIDE_ENV)}
+            argv = ["python3", "-B", os.path.join(real, req["script"]), *req["args"]]
+            with RUNNING_LOCK:
+                if ENDED:
+                    raise OSError("the build in the view has ended")
+                proc = subprocess.Popen(argv, stdin=fds[0], stdout=fds[1], stderr=fds[2], cwd=req["cwd"], env=env)
+                RUNNING.add(proc)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        why = f"{type(e).__name__}: {e}"
+    finally:
+        for fd in fds:
+            os.close(fd)
+    if reply is None:
+        return
+    with reply:
+        if proc is None:
+            reply.sendall(f"error {why}".encode("utf-8", "replace"))
+            return
+
+        def hang_up():
+            reply.recv(1)
+            if proc.poll() is None:
+                proc.terminate()
+
+        threading.Thread(target=hang_up, daemon=True).start()
+        code = proc.wait()
+        with RUNNING_LOCK:
+            RUNNING.discard(proc)
+        try:
+            reply.sendall(f"signal {-code}".encode() if code < 0 else f"exit {code}".encode())
+            reply.shutdown(socket.SHUT_RDWR)  # ends hang_up's wait
+        except OSError:
+            pass
+
+
+def stop_outside():
+    """The command has ended: stops (SIGTERM; guard.py then ends its trace's session) and waits for every script it
+    left running outside the view, which nothing would stop once this process ends, and starts no new one."""
+    with RUNNING_LOCK:
+        ENDED.append(True)
+        left = list(RUNNING)
+    for proc in left:
+        if proc.poll() is None:
+            proc.terminate()
+    for proc in left:
+        proc.wait()
 
 
 def libc():
