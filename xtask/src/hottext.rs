@@ -982,7 +982,7 @@ pub fn so_lists(list: &str, sigs: &str, runs: &[(&str, &str)], profile: &str) ->
                 order.push(k.clone());
                 added += 1;
             }
-            s.insert(format!("dyn-{mode}"));
+            s.insert(crate::bins::dyn_mode(mode));
         }
     }
     let mut out = String::from("# LAYOUT-DYN-TRACE: libc.so.6's hot-text list: libc's, then the keys only its dynamic traces ran (cargo xtask so)\n");

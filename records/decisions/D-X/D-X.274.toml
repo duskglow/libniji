@@ -1,0 +1,9 @@
+id = "D-X.274"
+section = "x"
+status = "active"
+story = "LAYOUT-STARTUP-FIRST-CLAIM"
+date = "2026-12-13"
+tests = ["xtask/src/bins.rs::start_up_groups_claim_their_bins_before_later_use_groups", "xtask/src/bins.rs::a_start_up_group_prefers_a_bin_its_start_up_mode_touches", "xtask/src/bins.rs::no_plan_breaches_the_start_up_first_claim"]
+body = '''
+**Start-up groups claim window bins first** (LAYOUT-STARTUP-FIRST-CLAIM, after TRUST-REPORT-7's head read `DYN_TRUE_BOUND` 53 against its exact 52 with no start-up code changed; amends D-X.103's group order). The window-bin planner (`xtask/src/bins.rs`, `plan`) places every group that a start-up mode counts before every other group, widest first; the start-up modes (`STARTUP_MODES`) are `true` and `dyn-true`, the modes with exact start-up fault rows (`TRUE_BOUND`, `DYN_TRUE_BOUND`). Each start-up group joins the existing bin that adds the fewest start-up modes, then the fewest modes (`put`). Before this, only groups holding `true` went first, so libc.so.6's dynamic start-up group (`{dyn-tool, dyn-true}`: `__niji_libc_early_init`, `start_under_niji_ld`, ...) came after every wider later-use group, and a code-size change outside start-up text could take its bin's room and give `dyn-true` one more window. Check: `Plan::claim_breaches` names a group that is a start-up mode's only text in its bin while an earlier bin of that mode has room for it beside that bin's start-up members (later-use members' room counts as free). `cargo xtask so` prints `start-up first claim: held` or the breaches. The fixtures and a seeded random test in `bins.rs` hold the rule. libc.a's plan is unchanged (it has no `dyn-` modes). Evidence: handoff/layout-startup-first-claim.md.
+'''
