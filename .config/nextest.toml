@@ -46,6 +46,22 @@ test-group = "privileged"
 filter = "binary_id(niji-products::system) | (binary_id(niji-products::runtime) & test(/^aio_products::/))"
 priority = 100
 
+# GATE-LONG-TESTS: the longest tests and the parts the longest were split into (each over ~3 minutes
+# in a CI pass 1) start before the rest of the long tests: the pass then ends on short tests, never on
+# one of these started late. One test over ~5 minutes is split, not just listed here.
+[[profile.default.overrides]]
+filter = """
+test(/(^|::)headers::slices::s12::tests::network_headers_pass_header_check_shard_[0-9]+$/)
+| test(/(^|::)headers::slices::s12::tests::header_check_cache_follows_(its_inputs|the_form_probes_inputs)$/)
+| (binary(=reference) & test(/^collate_root::generated_root_collation_is_the_references_en_us_shard_/))
+| (binary(=reference) & test(/^generated_(charmaps_compile_like_the_reference_|sources_keep_the_reference_ctype_numbers_and_root_order_|legacy_codesets_hold_)/))
+| (binary(=s17_users_symbols) & test(/^sym_getpass_bound/))
+| (binary_id(niji-products::image) & test(=hot_text_products::init_prefixed_interpreter_trace_reads_no_host_file_and_matches_the_products_trace))
+| (binary(=deb_manifest) & test(=coexist_packages_are_the_manifest))
+| (binary_id(niji-products::runtime) & test(/^iconv_codespace_products::builtin_codecs_equal_the_reference_over_their_code_space_shard_/))
+"""
+priority = 95
+
 # GATE-SPEED: the longest tests (minutes each, measured in the merge gates) start first, so the
 # gate does not end on one of them running alone while the other threads are idle (they used to
 # start among the last ~100 of ~4800). Priority changes only the order, never what runs. A new
@@ -75,11 +91,7 @@ test(/^pattern::regex::plain_tests::required_strings_are_in_every_match_/)
 | (binary(=regex_subpatterns) & test(=back_references_over_unary_strings_finish))
 | (binary(=heap_threads) & test(=statistics_never_read_below_the_blocks_live_throughout))
 | (binary(=core_contracts) & test(=mutex_stress_mixed_entry_points_lose_no_update))
-| (binary_id(niji-products::runtime) & test(/^iconv_codespace_products::builtin_codecs_equal_the_reference_over_their_code_space_shard_/))
 | (binary(=reference) & test(/^generated_sources_(carry_the_probed_name_address_and_telephone|take_the_reference_values_and_its_ctype_differences)_shard_/))
-| (binary(=reference) & test(=collate_root::generated_root_collation_is_the_references_en_us))
-| test(/(^|::)headers::slices::s12::tests::network_headers_pass_header_check$/)
-| test(/(^|::)headers::slices::s12::tests::header_check_cache_follows_its_inputs$/)
 """
 priority = 90
 
