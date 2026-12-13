@@ -220,8 +220,6 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
         Ok(r) if crate::bootstrap::publish_dynamic(&r).is_ok() => {}
         _ => refuse(b"ld.so: cannot relocate the interpreter\n"),
     }
-    // The installation prefix record, checked once: later uses only slice it.
-    super::check_prefix();
     // 2. The provisional thread block (L14-2).
     let tb = core::ptr::from_ref(&PROVISIONAL).expose_provenance();
     if let Some(first) = PROVISIONAL.0.first() {

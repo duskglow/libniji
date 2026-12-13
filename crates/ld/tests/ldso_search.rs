@@ -337,34 +337,6 @@ fn ldso_search_cache_opened_once_when_reached() {
 /// A library whose `x()` returns `V` read from its read-only data.
 const TABLE: &str = "static const volatile int t[2] = { V, 0 };\nint x(void) { return t[0]; }\n";
 
-// no spec clause (R14-3 (a), D-27.121): the loader checks its linked installation prefix record once, at entry,
-// before anything else it does: a record the build would not make (here a length past the record) ends every start,
-// even `--version`, with status 127 and the loader's message.
-#[test]
-fn ldso_refuses_a_malformed_prefix_record() {
-    let Some(ld) = product() else { return };
-    // The products' interpreter links the prefix of `cargo xtask so`'s environment.
-    let built = std::env::var("NIJI_PREFIX").unwrap_or_else(|_| niji_ld::search::DEFAULT_PREFIX.into());
-    let record = niji_ld::search::prefix_record(&built).expect("the products' prefix has a record");
-    let file = std::fs::read(&ld).unwrap();
-    let at: Vec<usize> = file.windows(record.len()).enumerate().filter(|(_, w)| *w == record).map(|(i, _)| i).collect();
-    assert_eq!(at.len(), 1, "{} carries its prefix record once", ld.display());
-    // The copy and the patch are written by child processes: this process never holds the file open for writing
-    // when it starts it (ETXTBSY).
-    let d = dir("prefix-record");
-    let bad = d.join("ld-bad.so");
-    assert!(Command::new("cp").arg(&ld).arg(&bad).status().unwrap().success());
-    let patch = format!("printf '\\377' | dd of=\"$1\" bs=1 seek={} conv=notrunc status=none", at[0] + 1);
-    assert!(Command::new("sh").args(["-c", &patch, "sh"]).arg(&bad).status().unwrap().success());
-    let o = output({
-        let mut c = Command::new(&bad);
-        c.arg("--version");
-        c
-    });
-    assert_eq!(o.status.code(), Some(127), "stdout: {}", String::from_utf8_lossy(&o.stdout));
-    assert_eq!(String::from_utf8_lossy(&o.stderr), "ld.so: the installation prefix record is malformed\n");
-}
-
 fn u64_at(f: &[u8], o: usize) -> u64 {
     u64::from_le_bytes(f[o..o + 8].try_into().unwrap())
 }

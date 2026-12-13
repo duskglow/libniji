@@ -157,8 +157,8 @@ impl<'a> Prefix<'a> {
         (dir_ok && paths_ok).then_some(px)
     }
 
-    /// The prefix of a record [`Prefix::of_record`] accepted before (the loader checks its own
-    /// once, at entry); nothing is checked here.
+    /// The prefix of a record known to be one [`prefix_record`] made (the loader's own, which the
+    /// build checks after every link); nothing is checked here.
     pub fn of_checked(record: &'a [u8; PREFIX_RECORD]) -> Prefix<'a> {
         Prefix { record }
     }
