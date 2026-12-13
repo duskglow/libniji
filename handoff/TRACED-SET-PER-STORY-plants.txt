@@ -1,0 +1,9 @@
+# TRACED-SET-PER-STORY: plants on the traced-set check (xtask/src/tracedset.rs, D-X.276).
+# tsps-dyn-true-key: end to end, the dynamic start-up trace gains memfrob (no reason row): the product build is red.
+#   Its base is this branch's unplanted build's two signature files, copied by hand to ~/work/TRACED-SET-PER-STORY/base.
+# tsps-reason-ignored: a reason row no longer passes its key; tsps-any-mode-reason: a reason for one mode passes the key
+# in every mode; tsps-warm-up-kept: warm-up modes are compared too.
+tsps-dyn-true-key | xtask/src/so/libc_so.rs | perl:s/runs\.push\(\(m, read\(lists\.join\(format!\("libc\.dyn\.\{m\}\.names"\)\)\)\?\)\);/runs.push((m, read(lists.join(format!("libc.dyn.{m}.names")))? + if m == "true" { "memfrob\\n" } else { "" }));/ | NIJI_TRACED_BASE=$HOME/work/TRACED-SET-PER-STORY/base cargo xtask so | msg:TRACED-SET: mode dyn-true now runs memfrob
+tsps-reason-ignored | xtask/src/tracedset.rs | perl:s/Some\(why\) => \{/Some(why) if why.is_empty() => {/ | cargo test -p xtask --bin xtask tracedset::tests::a_key_new_to_dyn_true_is_red_unless_a_reason_names_it | msg:a_key_new_to_dyn_true_is_red_unless_a_reason_names_it.*(FAILED|panicked)|assertion
+tsps-any-mode-reason | xtask/src/tracedset.rs | perl:s/reasons\.get\(&\(mode\.clone\(\), \(\*k\)\.clone\(\)\)\)/reasons.iter().find(|((_, rk), _)| rk == *k).map(|(_, w)| w)/ | cargo test -p xtask --bin xtask tracedset::tests::a_key_new_to_dyn_true_is_red_unless_a_reason_names_it | msg:a_key_new_to_dyn_true_is_red_unless_a_reason_names_it.*(FAILED|panicked)|assertion
+tsps-warm-up-kept | xtask/src/tracedset.rs | perl:s/\.filter\(\|m\| !m\.ends_with\(crate::bins::WARM_UP\)\)// | cargo test -p xtask --bin xtask tracedset::tests::a_key_new_to_dyn_true_is_red_unless_a_reason_names_it | msg:a_key_new_to_dyn_true_is_red_unless_a_reason_names_it.*(FAILED|panicked)|assertion

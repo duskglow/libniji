@@ -463,6 +463,12 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
 /// cannot be: then every product is built). A partial set is never imported or cached: its manifest's profile line
 /// names the set (`<profile> <layout> partial <set>`), and [`BASELINE_LIST`] lists the products it left.
 pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Result<(), String> {
+    build_so_only(root, profile, only)?;
+    // After the build and its cache store: each page_faults mode's traced set against a base (D-X.276).
+    crate::tracedset::check(root, profile.name())
+}
+
+fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Result<(), String> {
     let product = root.join("target/product");
     let release = root.join("target/niji");
     // One product build per tree at a time; the lock is held to the end of this function.
