@@ -1,0 +1,38 @@
+{
+  "task": "TRUST-REPORT-5",
+  "result": "The trust report's marker is made only after a sent record and never unlinked; a dropped record frees its in-process key; markers count only in a root- or user-owned directory that is closed to others or sticky (D-X.271, rulings #12152, #12135)",
+  "branch": "task/trust-report-5",
+  "head": "606e4084b",
+  "jobs": [
+    {"host": "keke", "label": "trust-report-5-gate"},
+    {"host": "keke", "label": "trust-report-5-plants"}
+  ],
+  "rulings": [
+    {
+      "item": "the marker directory check (root- or user-owned, closed to others or sticky; opened O_PATH and markers made relative to it) goes beyond the ruling's scope",
+      "recommendation": "keep: without it, in a writable non-sticky directory another user can rename a marker, or link one and unlink the original, to leave a one-link marker at another version's name; cost one openat, fstat and close, on the ignored-file path only"
+    }
+  ],
+  "informational": [
+    "Marker path, every way another user can touch it (test or reason), with the marker made only after a sent record and never unlinked:",
+    "1 pre-create any file at the victim's name (another owner, root, a mode other than 0600, a directory, FIFO, socket, device): the pre-send fstatat (no follow) says not ours, the record is sent, the post-send O_EXCL create fails with EEXIST, so no marker; later loads report (more records, never fewer). Unit marker_owner_type_and_mode; end to end the 0644 own-file squat in reports_once_per_version (another uid needs root).",
+    "2 symbolic link at the name: fstatat AT_SYMLINK_NOFOLLOW sees the link, report; O_EXCL|O_NOFOLLOW never creates through it. End to end in reports_once_per_version.",
+    "3 hard link at the name to a victim's own 0600 file (protected_hardlinks=0): nlink 2, report. End to end; plant marker-nlink.",
+    "4 hard link of a real marker to another version's name: both names have nlink 2 for good (nothing unlinks a marker, and in a sticky or closed directory the attacker cannot unlink a name of the victim's file), so neither silences. End to end (new case in reports_once_per_version); plants unlink-on-dropped, marker-nlink.",
+    "5 rename onto or away, or unlink: a sticky directory refuses it for another user's file; a directory others can write without the sticky bit, or owned by another user, counts no marker. End to end 0777 vs 01777 directory; unit marker_dir_owner_and_mode; plants dir-not-sticky, dir-owner.",
+    "6 flood the logger (EAGAIN) or no logger: Dropped, no marker exists (made only after Sent), the in-process key is freed: the same process and later ones report after the flood. Tests: Faulty send failure in-process and the real full queue in a child; plants marker-before-send, dropped-keeps-key.",
+    "7 fill /dev/shm (size or inodes): the record is already sent; the create fails (ENOSPC), no marker, later loads report again. No dedicated test (needs a size-limited tmpfs mount): make_marker ignores every create error, the same arm the squat tests reach with EEXIST.",
+    "8 swap the directory path: the directory is opened once (O_PATH) and every marker operation is relative to that descriptor, after the owner and mode check on it.",
+    "9 another user's markers never match: the name holds the euid. Long names: no name, report without marker (unit marker_names).",
+    "Same user, not another: two concurrent first loads may both send (1..N records, never zero; 8-child test); a concurrent load between create and fchmod sees a mode-0 file and reports (more records). The umask never narrows the marker (fchmod; plant no-fchmod).",
+    "The round-3 blocker (link between create and unlink) has no window now: no marker exists while the send is in flight and none is ever unlinked.",
+    "Not done (outside this leg): report_ignored and exec_list::debug_asks_for have no caller until TF-3.",
+    "Gate cost: one new constant in crates/kernel/src/uapi.rs selects 248 of 328 test targets (97 one-hop users) in the direct tier; an item-level check (a new name no other module uses) would select only its user."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "no window remains in which another user can make a one-link marker of the victim's at another version's name (no unlink, marker after the send, directory check)", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "correctness", "what": "a flooded logger no longer silences a version for the rest of a long-running process (in-process key freed on Dropped)", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "coverage", "what": "plants on the new marker order, the key table and the directory check", "before": 0, "after": 8, "unit": "plants", "measured": true}
+  ]
+}

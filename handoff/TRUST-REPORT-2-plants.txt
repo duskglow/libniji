@@ -1,0 +1,34 @@
+# TRUST-REPORT plants (TRUST-REPORT-2 leg): the report of an ignored file (core::trust_report, Identity::key)
+seccomp-skip | crates/core/src/trust_report.rs | lit:if crate::system::seccomp_mode(sys) != Some(0) { ==> if false { | cargo test -p niji --test trust_report | msg:a_filter_that_kills.*FAILED|must not be killed|panicked
+excl | crates/core/src/trust_report.rs | perl:s/O_CREAT \| O_EXCL \| O_NOFOLLOW \| O_CLOEXEC/O_CREAT\x20\x7c\x20O_NOFOLLOW\x20\x7c\x20O_CLOEXEC/ | cargo test -p niji --test trust_report | msg:reports_once_per_version.*FAILED|panicked
+eexist-ours | crates/core/src/trust_report.rs | lit:Err(Errno::EEXIST) => !marker_is_ours(sys, path, euid), ==> Err(Errno::EEXIST) => false, | cargo test -p niji --test trust_report | msg:reports_once_per_version.*FAILED|panicked
+secure-marker | crates/core/src/trust_report.rs | lit:if !how.secure && !claim_marker(sys, marker_dir, r) { ==> if !claim_marker(sys, marker_dir, r) { | cargo test -p niji --test trust_report | msg:(a_set_group_id|reports_once).*FAILED|panicked
+secure-stderr | crates/core/src/trust_report.rs | lit:if how.debug && !how.secure { ==> if how.debug { | cargo test -p niji --test trust_report | msg:(a_set_group_id|reports_once).*FAILED|panicked
+priority | crates/core/src/trust_report.rs | perl:s/\| 2;/\| 3;/ | cargo test -p niji --lib trust_report | msg:datagram_shape.*FAILED|panicked
+field-cap | crates/core/src/trust_report.rs | lit:for &c in s.iter().take(FIELD_CAP) { ==> for &c in s.iter() { | cargo test -p niji --lib trust_report | msg:datagram_shape.*FAILED|panicked
+control-bytes | crates/core/src/trust_report.rs | lit:c < 0x20 || c == 0x7f ==> false | cargo test -p niji --lib trust_report | msg:datagram_shape.*FAILED|panicked
+in-process-table | crates/core/src/trust_report.rs | lit:Err(k) if k == key => return false, ==> Err(k) if k == key => return true, | cargo test -p niji --lib trust_report | msg:once_per_key.*FAILED|panicked
+full-table | crates/core/src/trust_report.rs | perl:s/\}\n    false\n\}\n\n\/\/\/ Appends/}\n    true\n}\n\n\/\/\/ Appends/ | cargo test -p niji --lib trust_report | msg:once_per_key.*FAILED|panicked
+key-field | crates/ld/src/trust.rs | lit:self.ctime.1.cast_unsigned()] ==> 0] | cargo test -p niji-ld --lib trust:: | msg:key_covers.*FAILED|panicked
+key-kind | crates/ld/src/trust.rs | lit:eat(kind.name().as_bytes()); ==> | cargo test -p niji-ld --lib trust:: | msg:key_covers.*FAILED|panicked
+marker-mode | crates/core/src/trust_report.rs | lit: && st.mode & 0o7777 == 0o600 ==> | cargo test -p niji --test trust_report | msg:reports_once_per_version.*FAILED|panicked
+marker-owner | crates/core/src/trust_report.rs | lit:st.uid == euid && ==> | cargo test -p niji --lib trust_report | msg:marker_owner_type_and_mode.*FAILED|another user's marker
+send-dontwait | crates/core/src/trust_report.rs | perl:s/datagram, MSG_DONTWAIT \| MSG_NOSIGNAL/datagram, MSG_NOSIGNAL/ | cargo test -p niji --test trust_report | msg:blocked on a full logger|a_full_or_absent.*FAILED
+send-nosignal | crates/core/src/trust_report.rs | perl:s/datagram, MSG_DONTWAIT \| MSG_NOSIGNAL/datagram, MSG_DONTWAIT/ | cargo test -p niji --test trust_report | equivalent:EPIPE (and so SIGPIPE) comes only from a connected or shut-down sender; this socket is private, never connected and never shut down, so the flag cannot change an outcome a test can see (kept as a guard against a later connect)
+# cargo xtask plants results (16 plants: 15 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 1 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# seccomp-skip: CAUGHT, caught by trust_report a_filter_that_kills_on_socket_gets_no_report
+# excl: CAUGHT, caught by trust_report reports_once_per_version
+# eexist-ours: CAUGHT, caught by trust_report reports_once_per_version
+# secure-marker: CAUGHT, caught by trust_report a_set_group_id_program_leaves_no_marker_and_prints_nothing
+# secure-stderr: CAUGHT, caught by trust_report a_set_group_id_program_leaves_no_marker_and_prints_nothing
+# priority: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# field-cap: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# control-bytes: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# in-process-table: CAUGHT, caught by niji trust_report::tests::once_per_key
+# full-table: CAUGHT, caught by niji trust_report::tests::once_per_key
+# key-field: CAUGHT, caught by niji_ld trust::tests::key_covers_the_kind_and_every_identity_field
+# key-kind: CAUGHT, caught by niji_ld trust::tests::key_covers_the_kind_and_every_identity_field
+# marker-mode: CAUGHT, caught by trust_report reports_once_per_version
+# marker-owner: CAUGHT, caught by niji trust_report::tests::marker_owner_type_and_mode
+# send-dontwait: CAUGHT, caught by trust_report a_full_or_absent_logger_drops_the_record_without_blocking
+# send-nosignal: EQUIVALENT

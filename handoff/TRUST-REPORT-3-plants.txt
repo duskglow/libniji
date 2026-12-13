@@ -1,0 +1,24 @@
+# TRUST-REPORT plants (TRUST-REPORT-3 leg): marker link checks, the marker name on net::Text, the shared sockaddr
+marker-nlink | crates/core/src/trust_report.rs | lit: && st.nlink == 1 ==> | cargo test -p niji --test trust_report | msg:reports_once_per_version.*FAILED|panicked
+marker-nofollow | crates/core/src/trust_report.rs | lit:sys.fstatat(Fd::CWD, path, AT_SYMLINK_NOFOLLOW) ==> sys.fstatat(Fd::CWD, path, 0) | cargo test -p niji --test trust_report | msg:reports_once_per_version.*FAILED|panicked
+marker-overflow | crates/core/src/trust_report.rs | lit:(!m.overflowed()).then_some(m) ==> Some(m) | cargo test -p niji --lib trust_report | msg:marker_name.*FAILED|past the buffer
+hex-fixed-order | crates/core/src/net.rs | lit:for i in (0..digits).rev() { ==> for i in 0..digits { | cargo test -p niji --lib trust_report | msg:marker_name.*FAILED|panicked
+sockaddr-path | crates/core/src/log.rs | lit:a.push_all(p); ==> a.push_all(b"/nonexistent\0"); | cargo test -p niji --test syslog_stream syslog_stream_slow_reader_gets_whole_record | msg:slow_reader_gets_whole_record.*FAILED|panicked
+marker-owner-unit | crates/core/src/trust_report.rs | lit: && st.nlink == 1 ==> | cargo test -p niji --lib trust_report | msg:marker_owner_type_and_mode.*FAILED|hard link
+priority | crates/core/src/trust_report.rs | perl:s/\| 2;/\| 3;/ | cargo test -p niji --lib trust_report | msg:datagram_shape.*FAILED|panicked
+field-cap | crates/core/src/trust_report.rs | lit:for &c in s.iter().take(FIELD_CAP) { ==> for &c in s.iter() { | cargo test -p niji --lib trust_report | msg:datagram_shape.*FAILED|panicked
+control-bytes | crates/core/src/trust_report.rs | lit:c < 0x20 || c == 0x7f ==> false | cargo test -p niji --lib trust_report | msg:datagram_shape.*FAILED|panicked
+# cargo xtask plants results, trust-report-3-plants (9 plants: 8 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT):
+# marker-nlink: CAUGHT, caught by trust_report reports_once_per_version
+# marker-nofollow: CAUGHT, caught by trust_report reports_once_per_version
+# marker-overflow: CAUGHT, caught by niji trust_report::tests::marker_name
+# hex-fixed-order: CAUGHT, caught by niji trust_report::tests::marker_name
+# sockaddr-path: CAUGHT (timeout) with the whole syslog_stream binary (two of its tests block in accept); line narrowed, rerun below
+# marker-owner-unit: CAUGHT, caught by niji trust_report::tests::marker_owner_type_and_mode
+# priority: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# field-cap: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# control-bytes: CAUGHT, caught by niji trust_report::tests::datagram_shape
+# cargo xtask plants results, trust-report-3-plants2 (the narrowed sockaddr-path line alone: 1 CAUGHT):
+# sockaddr-path: CAUGHT, caught by syslog_stream syslog_stream_slow_reader_gets_whole_record
+# cargo xtask plants results, trust-report-3-plants3 on the final code head (9 plants: 9 CAUGHT, 0 SURVIVED):
+# every plant caught by the test its line names; sockaddr-path by syslog_stream_slow_reader_gets_whole_record

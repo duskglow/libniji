@@ -1,0 +1,19 @@
+{
+  "task": "TRUST-REPORT-8",
+  "result": "COMPLETE: chain head + origin/next (LAYOUT-STARTUP-FIRST-CLAIM) gated green, no new code: direct gate 27 suites/14038 passed/0 failed incl. DYN_TRUE_BOUND exact; dyn-true block in libc.so.6 bin 1; plants 8 of 8 caught",
+  "branch": "task/trust-report-8",
+  "head": "026682338 (merged code head; later commits handoff only)",
+  "jobs": [
+    {"host": "shiki", "label": "trust-report-8-gate"},
+    {"host": "shiki", "label": "trust-report-8-plants"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Gate WARN lines (headroom 0, not failures, not this chain's): hot_text_products first %.2f 4000/4000, first localtime_r(+mktime) 1162/1162, fork child 625/625, short programs 358/358",
+    "TF-3 still owes callers for report_ignored / exec_list::debug_asks_for"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "trusted-file report (TF-2) ready to land; dynamic start-up faults back within DYN_TRUE_BOUND", "before": 53, "after": null, "unit": "faults", "measured": false}
+  ]
+}

@@ -34,6 +34,7 @@ use niji_kernel::uapi::{
 
 use crate::error::Result;
 use crate::mem::TryVec;
+use crate::net::Text;
 
 /// `LOG_PID`: the process ID in every record.
 pub const LOG_PID: u32 = 0x01;
@@ -307,7 +308,7 @@ impl Link {
         let mut last = Errno::ENOENT;
         for (kind, stream) in [(SOCK_DGRAM, false), (SOCK_STREAM, true)] {
             let fd = crate::io::above_standard(sys, sys.socket(AF_UNIX, kind | SOCK_CLOEXEC, 0)?)?;
-            match sys.connect(fd, addr.as_slice()) {
+            match sys.connect(fd, addr.as_bytes()) {
                 Ok(()) => {
                     *self = Link { fd: fd.raw(), stream };
                     return Ok(());
@@ -367,15 +368,16 @@ impl Link {
     }
 }
 
-/// `struct sockaddr_un` for `path`: the family, then the path with its NUL.
-fn sockaddr(path: KStr<'_>) -> Result<TryVec<u8>> {
+/// `struct sockaddr_un` for `path`: the family, then the path with its NUL (at most 108 bytes,
+/// unix(7)).
+pub fn sockaddr(path: KStr<'_>) -> Result<Text<110>> {
     let p = path.with_nul();
     if p.len() > 108 {
         return Err(Errno::ENAMETOOLONG);
     }
-    let mut a = TryVec::with_capacity(p.len().saturating_add(2))?;
-    a.extend_from_slice(&u16::try_from(AF_UNIX).unwrap_or(1).to_ne_bytes())?;
-    a.extend_from_slice(p)?;
+    let mut a = Text::new();
+    a.push_all(&u16::try_from(AF_UNIX).unwrap_or(1).to_ne_bytes());
+    a.push_all(p);
     Ok(a)
 }
 

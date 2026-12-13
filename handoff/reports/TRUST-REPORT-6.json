@@ -1,0 +1,23 @@
+{
+  "task": "TRUST-REPORT-6",
+  "result": "Trust report markers live in a private per-user directory (0700, owned by the euid, opened O_NOFOLLOW, checked once), replacing the per-marker checks; the version key is the first 128 bits of SHA-256 of the identity (D-X.271)",
+  "branch": "task/trust-report-6",
+  "head": "42070e3d0 (code; later commits handoff only)",
+  "jobs": [{"host": "keke", "label": "trust-report-6-gate"}, {"host": "keke", "label": "trust-report-6-plants2"}],
+  "rulings": [],
+  "informational": [
+    "Ruling #12247 done: /dev/shm/niji-trust-<euid> is made with mkdirat 0700 and opened O_PATH|O_DIRECTORY|O_NOFOLLOW. It counts only when fstat shows a directory of the euid with no group or other bits. That one check replaces owns_marker (owner, mode, nlink) and the sticky-parent check, and closes the round-4 blocker: a link in /dev/shm to the user's own file is never in the private directory. Test: a lone link in the parent at the old and new marker names gives Sent.",
+    "Ruling #12219: the directory check is kept, moved to the private directory, and named in D-X.271. D-X.253 has no row on this branch or on next; it is only proposed in docs/plans/TRUSTED-FILES-DESIGN.md section 7.",
+    "Residuals recorded in D-X.271, per the owner's frame check: the in-process table keeps the key's low 64 bits; another user who takes the directory's name first turns this user's markers off until reboot (more records, never fewer); root may write in the directory.",
+    "LOCAL(sha256 copy): crates/ld/src/sha256.rs is a no_std SHA-256 next to the std one in crates/mathtools/src/check_cache.rs. Sharing it means a niji-ld dependency in the tool crate, or the code moved into niji-kernel or niji-rt (a wide direct tier). Unify later if wanted.",
+    "Gate trust-report-6-gate rc 0 on code head 42070e3d0: direct tier 19 suites ok, 12683 passed, 0 failed, conformance 167 passed. Plants trust-report-6-plants2: 8 of 8 CAUGHT.",
+    "Superseded: trust-report-6-plants was refused at once because a lit: pattern held ' | ', which splits a plants line. Rerun as trust-report-6-plants2 with the perl: form.",
+    "Still open from earlier rounds: report_ignored and exec_list::debug_asks_for have no non-test caller until TF-3, which should remove the allow(dead_code)."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "another user can no longer silence a trust report through any name in /dev/shm, including protected_hardlinks=0 links to the victim's later-unlinked shm and sem files", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "correctness", "what": "the version key resists a colliding version made by the file's owner (SHA-256, 128 bits, in place of the invertible FNV-1a)", "before": 64, "after": 128, "unit": "key bits", "measured": true},
+    {"kind": "coverage", "what": "plants on the new code, all caught", "before": null, "after": 8, "unit": "plants", "measured": true}
+  ]
+}

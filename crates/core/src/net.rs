@@ -96,6 +96,13 @@ impl<const N: usize> Text<N> {
         }
     }
 
+    /// Append the low `digits` nibbles of `v` in hexadecimal, leading zeros kept.
+    pub fn push_hex_fixed(&mut self, v: u64, digits: u32, upper: bool) {
+        for i in (0..digits).rev() {
+            let nibble = v.checked_shr(i.saturating_mul(4)).unwrap_or(0) & 0xf;
+            self.push(hex_digit(u32::try_from(nibble).unwrap_or(0), upper));
+        }
+    }
 }
 
 /// The digit of a nibble.

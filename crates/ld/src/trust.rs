@@ -78,6 +78,21 @@ pub struct Identity {
     pub ctime: (i64, i64),
 }
 
+impl Identity {
+    /// The name of `kind` and this version in a report's marker and in the process's table of
+    /// what it has reported (D-X.271): the first 128 bits of the SHA-256 of the kind's name
+    /// followed by the seven identity fields, 8 little-endian bytes each; never zero. The
+    /// file's owner sets most fields, so the hash must resist a version made to collide.
+    pub fn key(&self, kind: Kind) -> u128 {
+        let fields = [self.dev, self.ino, self.size, self.mtime.0.cast_unsigned(), self.mtime.1.cast_unsigned(), self.ctime.0.cast_unsigned(), self.ctime.1.cast_unsigned()];
+        let mut msg = [0u8; 80];
+        let bytes = kind.name().bytes().chain(fields.iter().flat_map(|v| v.to_le_bytes()));
+        let n = msg.iter_mut().zip(bytes).map(|(m, b)| *m = b).count();
+        let d = crate::sha256::sha256(msg.get(..n).unwrap_or(&[]));
+        d.first_chunk::<16>().map_or(1, |k| u128::from_be_bytes(*k).max(1))
+    }
+}
+
 /// What one `fstat` showed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Facts {
@@ -190,6 +205,30 @@ mod tests {
 
     const REAL: u32 = 1000;
     const LOADER: u32 = 2000;
+
+    /// no spec clause (D-X.254: the key names a kind and a version; any change of either changes it).
+    #[test]
+    fn key_covers_the_kind_and_every_identity_field() {
+        let base = Identity { dev: 1, ino: 2, size: 3, mtime: (4, 5), ctime: (6, 7) };
+        let k = base.key(Kind::Cache);
+        // D-X.271: SHA-256 of b"cache" and the fields as 8 little-endian bytes each, its first 16
+        // bytes (Python's hashlib on the same 61 bytes).
+        assert_eq!(k, 0x4d04_0419_771b_86bd_49ae_581f_6d6b_5e03);
+        assert_eq!(k, base.key(Kind::Cache));
+        assert_ne!(k, base.key(Kind::Preload));
+        let others = [
+            Identity { dev: 9, ..base },
+            Identity { ino: 9, ..base },
+            Identity { size: 9, ..base },
+            Identity { mtime: (9, 5), ..base },
+            Identity { mtime: (4, 9), ..base },
+            Identity { ctime: (9, 7), ..base },
+            Identity { ctime: (6, 9), ..base },
+        ];
+        for o in others {
+            assert_ne!(k, o.key(Kind::Cache), "{o:?}");
+        }
+    }
 
     fn facts(mode: u32, uid: u32, size: i64) -> Facts {
         Facts { mode, uid, size, id: Identity::default() }
