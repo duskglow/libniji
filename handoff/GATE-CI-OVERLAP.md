@@ -17,8 +17,8 @@ Branch `task/gate-ci-overlap`, head: see the report (`handoff/reports/GATE-CI-OV
   - pass 1 (`tests-nextest`) needs products and the test build; the native pass needs the same two;
   - doc, test-sets, interposed, conformance, native-examples, rust-dylib, symgap (and long-sweeps on nightly) need
     products only.
-- With more than one slot, every step except products, the test build and pass 1 (the critical path) runs at
-  `nice -n 19`. Every step runs `own_image()` (`/proc/<pid>/exe` of the xtask process), directly or as nice's
+- With more than one slot, only the steps that run no test (clippy, status, the validation self-tests:
+  `LOW_PRIORITY_STEPS`) run at `nice -n 19` (leg 3; before, every step off the critical path did). Every step runs `own_image()` (`/proc/<pid>/exe` of the xtask process), directly or as nice's
   program: `/proc/self/exe` under nice is nice itself (rc 127; review CR-GATE-CI-OVERLAP-R1, fixed in
   GATE-CI-OVERLAP-2). Those steps use the CPUs pass 1 leaves idle, and no step's test threads are cut
   (`share_test_threads` is not applied, because it would halve pass 1's threads for its whole run).
@@ -70,8 +70,8 @@ From the critical-path model in GATE-HALF-CRITICAL-PATH 3/4b:
 
 - Memory: pass 1 and the native pass now overlap (agent peaks 8-17 GB each; CI gate limit 64G, plus the release
   sibling, 19 GB peak). Check `mem_peak` on the first trains.
-- The native pass runs at nice 19 beside pass 1. No test asserts wall time, but its `slow-timeout` (30 min) is the
-  bound.
+- The native pass runs at the gate's priority beside pass 1 (leg 3), so the two share the CPUs equally; the side
+  steps that run no test stay niced. No test asserts wall time; `slow-timeout` (30 min) is the bound.
 - AFFECTED-ORDER (keke r2, `gate-affected-order-before`) edits `xtask/src/affected/run.rs` too: expect a merge
   conflict in `run_selection` / `run_steps`.
 
@@ -93,7 +93,29 @@ From the critical-path model in GATE-HALF-CRITICAL-PATH 3/4b:
   read; ops `ci.py` STEP_ONLY_RE's `xtask (test|affected): ` misses the new `xtask test-step: ` prefix (harmless
   today). The handoff text on the FAIL label (`test-step tests`) and on the `cheap` wait is corrected above.
 
+## Leg 3 (GATE-CI-OVERLAP-3, branch `task/gate-ci-overlap-3`): trains 1295/1296 red, the steps' conditions
+
+- **Cause:** the native pass ran niced, and six tests that set or read their own priority failed in pass 2 only
+  (`s24_3_c_1`, `k_setpriority`, `sched_setattr_changes_policy_and_nice`, `sym_nice`, `sym_sched_setattr`,
+  `sym_sched_getattr`; mei `ci-gate-413ad1259-1797117831.affected.log`). The train's xtask failure
+  (`step_modules_reach_only_their_steps`: main.rs's `test_steps / cheap_step not found`) was the merge with next; the
+  merged head already carries the updated test.
+- **Conditions, each held (D-X.267):** priority (only `LOW_PRIORITY_STEPS` and the validation self-tests are niced;
+  a plan test pins that set), and priority, CPUs and cgroup again at run time (`cargo xtask test-step` and `cargo xtask
+  test` compare `/proc/self` with the parent's nice, policy, real-time priority, `Cpus_allowed_list` and cgroup and
+  fail naming the difference; tested through `test_step` in a child under real `nice -n 19`); cwd (root, as before)
+  and environment (inherited; xtask sets no variable in process); inputs (the validation self-tests now wait for
+  products: the loader proof reads `target/niji/ld-linux-x86-64.so.2`, which the products build rewrites); test
+  groups (only pass 1 runs a grouped binary: the test-group test now checks `PASS2_PRODUCTS` and the interposed
+  runs). **Not held, watched:** the same test functions run at once in pass 1 and in the native or interposed pass.
+  The tests scanned use per-process names (mkstemp, pid, private IPC namespaces), and 1295/1296 had no such failure.
+- **Why not drop nice entirely:** clippy (workspace compile) would then compete at equal priority with the products
+  and test builds that start the critical path. The coordinator ruled (#12102): no FULL gate in the story; the gate
+  wall both ways is owed to CI (the first CI gates after landing, against the last 3 before). The cheap measurement of
+  the niced steps alone, direct vs niced, is in the report (`gate-ci-overlap-3-nicecost`).
+- **Plants:** `handoff/GATE-CI-OVERLAP-3-plants.txt` (6).
+
 ## Next step
 
-Land. Then read the first 3 CI gates' step summaries and walls, and diff their test lists against
-`ci-gate-458f0910e-1797093389`.
+Land. Then read the first 3 CI gates' step summaries and walls, compare them with the last 3 green before, and diff
+their test lists against `ci-gate-458f0910e-1797093389`.

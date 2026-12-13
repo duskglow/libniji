@@ -1,0 +1,17 @@
+{"task": "GATE-CI-OVERLAP-3",
+ "result": "FULL plan nices only the steps that run no test; test steps refuse to start under other priority/CPUs/cgroup than their gate; validation self-tests wait for products; test groups held to pass 1 (D-X.267)",
+ "branch": "task/gate-ci-overlap-3",
+ "head": "22a08d891",
+ "jobs": [{"host": "mei", "label": "gate-ci-overlap-3-gate"}, {"host": "mei", "label": "gate-ci-overlap-3-plants"}, {"host": "mei", "label": "gate-ci-overlap-3-nicecost"}],
+ "rulings": [],
+ "informational": [
+   "Gate wall with this change is owed to CI (coordinator #12102): the first 3 CI gates after landing against the last 3 green before; trains 1295/1296 ran the niced shape",
+   "Niced steps alone (mei role, 8-thread pin, host load 106-146 of 48 threads, one run each): direct clippy 48.9 s, status 0.1 s, validation self-tests 21.1 s in all; niced 32.9 s, 0.05 s, 19.1 s: no measurable cost of nice on these off-critical-path steps; host noise dominates",
+   "Not enforced, watched on trains: the same test functions run at once in pass 1 and in the native or interposed pass (scanned tests use per-process names or private IPC namespaces; 1295/1296 showed no such failure)",
+   "The train's xtask failure step_modules_reach_only_their_steps came from the merge with next; the merged head already carries the updated test (green in this gate)"
+ ],
+ "refused": ["jobrun GATE-CI-OVERLAP-3-gate / GATE-CI-OVERLAP-3-plants: label must be the story id in lower case; restarted as gate-ci-overlap-3-gate / -plants"],
+ "impact": [
+   {"kind": "correctness", "what": "native pass priority tests (6) red in CI trains 1295/1296 under nice 19", "before": 6, "after": 0, "unit": "failing tests", "measured": false},
+   {"kind": "tooling", "what": "a gate step that runs tests fails at start, naming the condition, when its nice/policy/rt-priority/CPUs/cgroup differ from its gate's", "before": null, "after": null, "unit": null, "measured": true}
+ ]}
