@@ -56,10 +56,11 @@ pub(super) fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, 
         .stdout(file)
         .stderr(err);
     let run = clock::run(cmd, std::time::Duration::from_secs(timeout), clock::Source::Cgroup).map_err(|e| format!("{argv:?}: {e}"))?;
-    if run.end == End::Limit {
+    let end = run.judged().map_err(|e| format!("{argv:?}: {e}"))?;
+    if end == End::Limit {
         println!("plants: {argv:?} ended at its {timeout} s limit after {:.0} s ({:.0} s lost waiting for a CPU, from {:?}, not counted)", run.wall, run.wall - run.counted, run.source);
     }
-    Ok(run.end)
+    Ok(end)
 }
 
 pub(super) fn sh(cmd: &str) -> Vec<String> {
