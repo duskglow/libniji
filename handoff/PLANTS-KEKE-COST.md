@@ -74,7 +74,7 @@ fgets-slow-none | crates/boundary/src/stdio.rs | lit:        Err(f) => fgets_slo
 ## Open questions / next step
 
 1. Run the same plants file (reproduced above) in a mei role with `--copies 1`, and extract the split
-   with `/home/claude/w/.scratch/PLANTS-KEKE-COST/split1.sh` (`ssh <host> bash -s < split1.sh <plants dir>`). That gives the build-vs-test split for the mei side of the comparison. This run had no mei role.
+   with `~/w/.scratch/PLANTS-KEKE-COST/split1.sh` (`ssh <host> bash -s < split1.sh <plants dir>`). That gives the build-vs-test split for the mei side of the comparison. This run had no mei role.
 2. The ops story (steps 2-3) can use the table above. Judge the plants trend per host, and weight placement by CPU-s
    per plant (keke ~3x mei for the same plants).
 
