@@ -9,7 +9,8 @@
 //! still fits, or growth anywhere else, cannot move. The cost of a plan is the sum over modes of the windows
 //! each one touches, which is the sum over bins of (modes touching the bin x the bin's windows).
 //!
-//! The planner takes the signature groups from the widest signature down (first touch breaks ties), and puts
+//! The planner takes the groups of the start-up modes first ([`STARTUP_MODES`], D-X.274), then the rest, each from the
+//! widest signature down (first touch breaks ties), and puts
 //! each group whole into the existing bin it adds the fewest modes to (the first such bin), or else into
 //! fresh bins, split only where a bin is full. A group whose signature is inside a bin's modes costs
 //! nothing there, so nested signatures share bins. The gap between a bin's end and the next boundary is
