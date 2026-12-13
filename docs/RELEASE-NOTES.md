@@ -3,10 +3,68 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-12.2` below.
+snapshot's list is in `snapshot-2026-12-12.3` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: fifty-seventh pre-release, 2026-12-12 (`snapshot-2026-12-12.3`)
+
+This is the fifty-seventh public pre-release. `main` is promoted to commit `e7228f22`, tagged `snapshot-2026-12-12.3`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-12.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-12.2).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries the fix for
+[#33](https://github.com/duskglow/libniji/issues/33): mesa's `rtasm_execmem.c`, which defines `MAP_ANONYMOUS` as
+`MAP_ANON` before `<sys/mman.h>`, compiles.
+
+### Summary
+
+- **`MAP_ANONYMOUS` and `MAP_ANON` keep their value whatever the program defined first
+  ([#33](https://github.com/duskglow/libniji/issues/33)).** A program that defines `MAP_ANONYMOUS` as `MAP_ANON`
+  (or the reverse) before `<sys/mman.h>` finds both at the flag value after the header, as with the reference.
+  `MAP_ANONYMOUS` is spelled `0x20`, as in the kernel's header. On this snapshot's headers, mesa 25.0.7's
+  `rtasm_execmem.c` compiles (on 12-12.2: "MAP_ANONYMOUS undeclared"), and the issue's probe matrix, 146 cells,
+  has no blocking difference from stock. A header check now covers alias pairs of the same shape.
+- **`dlopen` with `RTLD_NOLOAD` sets a `dlerror` text when the file cannot be read as an object.** This covers a
+  missing file, a directory, a file that is not ELF, and one with a bad ELF header. Each gets the same text as
+  without the flag, so `dlerror()` after such a failure no longer returns NULL. For any other file that is not
+  loaded (a valid object, an executable, an object asking for an executable stack), it still returns NULL with no
+  text.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261212.3+e7228f2254ac`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261212.3-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261212.3-1.dsc`, with `niji_2.39+niji20261212.3.orig.tar.xz` and
+  `niji_2.39+niji20261212.3-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-12.2, run on the attached packages | 113 steps pass, no new difference (one advisory header-comparison step reports attribute spellings only, recorded) |
+| The configure comparison against stock (cdiff) | no new difference |
+| mesa's `rtasm_execmem.c`, and the #33 probe matrix | compiles; no blocking difference from stock |
+| aom's header probe and its flag table (#32) | every row matches stock |
+| Six product builds, and packages from the `.dsc` against `build.sh` | identical |
+| Debian's `rustc-web` 1.96 built against these packages | builds; its packages pass the product check |
+| `h2ph` over every installed header, then `perl -c` on each `.ph`; Debian's perl header check | pass |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, the text smoke against stock | pass on these packages |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-11.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-11.1).
+`open_memstream` read-back (#34, scipy) is not in this snapshot; it follows in the next one.
 
 ## libniji: fifty-sixth pre-release, 2026-12-12 (`snapshot-2026-12-12.2`)
 
