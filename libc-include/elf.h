@@ -586,8 +586,9 @@ enum {
 # define ELFOSABI_HPUX 1
 # define ELFOSABI_NETBSD 2
 # define ELFOSABI_GNU 3
-# ifndef ELFOSABI_LINUX
-#  define ELFOSABI_LINUX ELFOSABI_GNU
+# ifndef __NIJI_D_m_ELFOSABI_LINUX
+#  define __NIJI_D_m_ELFOSABI_LINUX 1
+# define ELFOSABI_LINUX ELFOSABI_GNU
 # endif
 # define ELFOSABI_SOLARIS 6
 # define ELFOSABI_AIX 7
@@ -964,8 +965,9 @@ enum {
 #  define __NIJI_D_m_PT_LOOS 1
 # define PT_LOOS 0x60000000
 # endif
-# ifndef PT_GNU_EH_FRAME
-#  define PT_GNU_EH_FRAME 1685382480
+# ifndef __NIJI_D_m_PT_GNU_EH_FRAME
+#  define __NIJI_D_m_PT_GNU_EH_FRAME 1
+# define PT_GNU_EH_FRAME 0x6474e550
 # endif
 # ifndef PT_GNU_STACK
 #  define PT_GNU_STACK 1685382481

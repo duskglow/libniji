@@ -533,6 +533,113 @@ static void memstream_read_back(void) {
     scipy_messagestream();
 }
 
+
+/* ---------------------------------------------------------------- memstream positions and flags */
+
+static FILE *ms_open(int wide, char **b, wchar_t **wb, size_t *n) {
+    return wide ? open_wmemstream(wb, n) : open_memstream(b, n);
+}
+
+/* The published data, as bytes (the wide data is ASCII). */
+static void ms_pub(int wide, const char *b, const wchar_t *wb, size_t n) {
+    kv("n", (long)n); str(" s=");
+    if (wide) { for (const wchar_t *w = wb; w && *w; w++) ch((char)*w); }
+    else if (b) str(b);
+}
+
+/* The four <stdio_ext.h> answers after `steps` (w write, r read, f fflush, b rewind, c fseek 0
+ * from the current position), as truth values. */
+static void ms_flags(int wide, const char *steps) {
+    char *b = NULL; wchar_t *wb = NULL; size_t n = 0;
+    FILE *f = ms_open(wide, &b, &wb, &n);
+    for (const char *s = steps; *s; s++) {
+        if (*s == 'w') { if (wide) fputwc(L'x', f); else fputc('x', f); }
+        else if (*s == 'r') { if (wide) fgetwc(f); else fgetc(f); }
+        else if (*s == 'f') fflush(f);
+        else if (*s == 'b') rewind(f);
+        else fseek(f, 0, SEEK_CUR);
+    }
+    str("ms_flags "); ch(wide ? 'w' : 'm'); ch(' '); str(*steps ? steps : "-"); ch(' ');
+    num(!!__freading(f)); num(!!__fwriting(f)); num(!!__freadable(f)); num(!!__fwritable(f)); nl();
+    fclose(f); free(b); free(wb);
+}
+
+/* "abcd" written, then `prep` (b rewind, f fflush, 1 fseek to 1), then one fseek (to 1 from the
+ * start, 0 from the current position or from the end), fflush, then 'Z' written and closed. */
+static void ms_seek(int wide, const char *prep, int whence) {
+    char *b = NULL; wchar_t *wb = NULL; size_t n = 99;
+    FILE *f = ms_open(wide, &b, &wb, &n);
+    if (wide) fputws(L"abcd", f); else fputs("abcd", f);
+    for (const char *p = prep; *p; p++) {
+        if (*p == 'b') rewind(f);
+        else if (*p == 'f') fflush(f);
+        else fseek(f, 1, SEEK_SET);
+    }
+    str("ms_seek "); ch(wide ? 'w' : 'm'); ch(' '); str(*prep ? prep : "-"); kv("whence", whence);
+    kv("t0", ftell(f));
+    kv("r", fseek(f, whence == SEEK_SET, whence));
+    kv("t1", ftell(f));
+    fflush(f); kv("n", (long)n);
+    if (wide) fputwc(L'Z', f); else fputc('Z', f);
+    fclose(f); ch(' '); ms_pub(wide, b, wb, n); nl();
+    free(b); free(wb);
+}
+
+/* "abcd" written, then `ops`: b rewind, 0-9 fseek to that, c fseek 0 from the current position,
+ * e fseek 0 / E -1 from the end, x write "XY", z write 'Z', r one read, R a read of up to 10,
+ * f fflush (the size), t ftell; each result, errno and the indicators; then the closed data. */
+static void ms_ops(int wide, const char *ops) {
+    char *b = NULL; wchar_t *wb = NULL; size_t n = 99;
+    FILE *f = ms_open(wide, &b, &wb, &n);
+    if (wide) fputws(L"abcd", f); else fputs("abcd", f);
+    str("ms_ops "); ch(wide ? 'w' : 'm'); ch(' '); str(ops);
+    for (const char *o = ops; *o; o++) {
+        long r = 0;
+        errno = 0;
+        switch (*o) {
+        case 'b': rewind(f); break;
+        case 'c': r = fseek(f, 0, SEEK_CUR); break;
+        case 'e': r = fseek(f, 0, SEEK_END); break;
+        case 'E': r = fseek(f, -1, SEEK_END); break;
+        case 'x': r = wide ? fputws(L"XY", f) : fputs("XY", f); break;
+        case 'z': r = wide ? (long)fputwc(L'Z', f) : fputc('Z', f); break;
+        case 'r': r = wide ? (long)(int)fgetwc(f) : fgetc(f); break;
+        case 'R': {
+            if (wide) { wchar_t t[16]; r = fgetws(t, 10, f) ? (long)wcslen(t) : -1; }
+            else r = (long)fread(rb_buf, 1, 10, f);
+            break;
+        }
+        case 'f': fflush(f); r = (long)n; break;
+        case 't': r = ftell(f); break;
+        default: r = fseek(f, *o - '0', SEEK_SET); break;
+        }
+        ch(' '); ch(*o); ch('='); num(r);
+        if (errno) kv("errno", errno);
+        if (ferror(f)) str("/err");
+        if (feof(f)) str("/eof");
+    }
+    fclose(f); str(" |"); ms_pub(wide, b, wb, n); nl();
+    free(b); free(wb);
+}
+
+static void memstream_positions(void) {
+    str("== memstream_positions"); nl();
+    static const char *flag_steps[] = { "", "w", "wf", "wb", "r", "rf", "rb", "wfr", "rcw", NULL };
+    static const char *preps[] = { "", "b", "f", "bf", "1", NULL };
+    static const char *ops[] = {
+        "e", "be", "bt", "bct", "1e", "1t", "bxe", "bxt", "bxte", "bzce", "2be", "2btE", "b1e", "b3be",
+        "br", "brt", "bre", "brz", "brzt", "bR", "bRt", "bRe", "bRx", "bfe", "bfR", "1R", "1Rt", "1Re",
+        "6", "6e", "6f", "6z", "6be", "b6e", "6t", "E", "bE", "bEt", "bxbe", "bxbR", "bxfbR", "2xe", "2xbe",
+        "c", "bcR", "1cR", "6bR", "6R", "b6bR", "bxtR", "1tR", "1tbR", "2b3R", "2b3e", "6tb2e", "b2tbe",
+        "bxrt", "bxrte", "6bRt", "brxbR", "bxRbR", "bRxe", "brxe", "bzbe", "bzfe", "bzfbe", "rt", "re",
+        "Rt", "Rz", "brrrrrt", "bRxbR", NULL };
+    for (int wide = 0; wide < 2; wide++) {
+        for (int i = 0; flag_steps[i]; i++) ms_flags(wide, flag_steps[i]);
+        for (int p = 0; preps[p]; p++)
+            for (int w = SEEK_SET; w <= SEEK_END; w++) ms_seek(wide, preps[p], w);
+        for (int i = 0; ops[i]; i++) ms_ops(wide, ops[i]);
+    }
+}
 /* ---------------------------------------------------------------- cookie streams */
 
 struct cookie { char data[64]; size_t len, pos; int closed; };
@@ -992,6 +1099,7 @@ int main(int argc, char **argv) {
     buffering();
     memory();
     memstream_read_back();
+    memstream_positions();
     cookies();
     standard();
     names();

@@ -421,6 +421,79 @@ mod tests {
         inc
     }
 
+    // no spec clause: the UAPI-PAIR sweep's stored units and verdicts (alias_matrix.py `pairs`, unit_cache.memo,
+    // D-X.268) on copies of libc-include/ and of the host's kernel UAPI trees: a warm run reuses them and prints what an
+    // uncached run prints; a change only the pair reaches (a libc-compat.h branch taken after <net/if.h>, the same
+    // line count, so neither header preprocessed alone shows it; a macro appended to <net/if.h> that breaks <linux/if.h>
+    // after it) misses and fails the pair as an uncached run does, also when served again; put back, the stored
+    // passing result is reused. Defects: a key without the kernel tree, without libniji's tree, or of the headers'
+    // preprocessed texts alone; a stored failing verdict taken as passing.
+    #[test]
+    fn uapi_pair_sweep_store_follows_both_trees() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let dir = std::env::temp_dir().join(format!("niji-pair-memo-{}", std::process::id()));
+        let inc = include_copy(&root, &dir);
+        let kern = dir.join("work/kernel-uapi");
+        std::fs::create_dir_all(&kern).unwrap();
+        let asm = ["/usr/include/asm", "/usr/include/x86_64-linux-gnu/asm"].into_iter().find(|p| Path::new(p).is_dir());
+        let (Some(asm), true) = (asm, Path::new("/usr/include/linux/libc-compat.h").is_file()) else {
+            println!("skipped: no kernel UAPI headers on this host");
+            return;
+        };
+        for (from, to) in [("/usr/include/linux", "linux"), ("/usr/include/asm-generic", "asm-generic"), (asm, "asm")] {
+            assert!(std::process::Command::new("cp").args(["-rL", from]).arg(kern.join(to)).status().unwrap().success());
+        }
+        // (exit code, standard output, whether the sweep came from the store).
+        let run = |cache: bool| {
+            let mut cmd = std::process::Command::new("python3");
+            cmd.arg("-I")
+                .arg(root.join("spec/tools/header_checks/alias_matrix.py"))
+                .args(["pairs", "--headers", "net/if.h", "--include"])
+                .arg(&inc)
+                .arg("--work")
+                .arg(dir.join("work"))
+                .env("NIJI_HEADER_CHECK_CACHE_DIR", dir.join("cache"))
+                .env_remove("NIJI_TRAIN")
+                .env_remove("NIJI_HEADER_CHECK_CACHE_STATS");
+            if !cache {
+                cmd.env("NIJI_HEADER_CHECK_CACHE", "0");
+            } else {
+                cmd.env_remove("NIJI_HEADER_CHECK_CACHE");
+            }
+            let out = cmd.output().expect("python3");
+            let err = String::from_utf8_lossy(&out.stderr).into_owned();
+            assert_eq!(err.contains(", 1 memo reused, 0 computed") || err.contains(", 0 memo reused, 1 computed"), cache, "memo summary:\n{err}");
+            (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned(), err.contains(", 1 memo reused"))
+        };
+        let fresh = run(false);
+        assert!(fresh.0 == Some(0) && fresh.1.contains(" units, 0 failing"), "uncached sweep:\n{}", fresh.1);
+        assert_eq!(run(true), (fresh.0, fresh.1.clone(), false), "cold run");
+        assert_eq!(run(true), (fresh.0, fresh.1.clone(), true), "warm run");
+        let compat = kern.join("linux/libc-compat.h");
+        let compat_text = std::fs::read_to_string(&compat).unwrap();
+        let guard = "#if defined(_NET_IF_H) && defined(__USE_MISC)\n";
+        assert!(compat_text.contains(guard), "linux/libc-compat.h: no <net/if.h> branch");
+        let netif = inc.join("net/if.h");
+        let netif_text = std::fs::read_to_string(&netif).unwrap();
+        // Each change fails <net/if.h> then <linux/if.h> only: `1/0` is evaluated only once <net/if.h> defined
+        // _NET_IF_H; `if_settings` is a tag of <linux/if.h> that <net/if.h> alone never names.
+        for (path, planted, what) in [
+            (&compat, compat_text.replacen(guard, "#if defined(_NET_IF_H) && defined(__USE_MISC) && 1/0\n", 1), "kernel linux/libc-compat.h"),
+            (&netif, format!("{netif_text}#define if_settings (\n"), "libniji net/if.h"),
+        ] {
+            let good = std::fs::read_to_string(path).unwrap();
+            std::fs::write(path, planted).unwrap();
+            let want = "FAIL UAPI-PAIR <net/if.h> then <linux/if.h>: the reference compiles, libniji does not";
+            let miss = run(true);
+            assert!(!miss.2 && miss.0 == Some(1) && miss.1.contains(want), "{what} planted: must miss and fail:\n{}", miss.1);
+            assert_eq!(run(false), (miss.0, miss.1.clone(), false), "{what} planted: uncached run");
+            assert_eq!(run(true), (miss.0, miss.1.clone(), true), "{what} planted: served from the store");
+            std::fs::write(path, good).unwrap();
+            assert_eq!(run(true), (fresh.0, fresh.1.clone(), true), "{what} put back: the passing result from the store");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// header_check.py `--only only` on `inc`: (exit code, standard output).
     fn header_check_only(root: &Path, inc: &Path, work: &Path, only: &str) -> (Option<i32>, String) {
         let out = std::process::Command::new("python3")

@@ -1,0 +1,18 @@
+# GATE-CI-OVERLAP: plants on the escalated FULL run's plan (`full_plan`), the scheduler's not-run rule and the serial
+# `cargo xtask test` order.
+# Run: cargo xtask plants handoff/GATE-CI-OVERLAP-plants.txt --dir <new-directory>
+gco-step-dropped | xtask/src/affected/run.rs | lit:.filter(|n| **n != "products" && ==> .filter(|n| **n != "products" && **n != "symgap" && | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:the_full_plan_runs_every_gate_step_once.*(FAILED|panicked)
+gco-pass1-before-build | xtask/src/affected/run.rs | lit:"tests" => add(&label, &args, true, with(&[products, build])), ==> "tests" => add(&label, &args, true, with(&[products])), | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:the_full_plan_runs_every_gate_step_once.*(FAILED|panicked)
+gco-native-before-build | xtask/src/affected/run.rs | lit:"tests-native" => add(&label, &args, false, with(&[products, build])), ==> "tests-native" => add(&label, &args, false, with(&[products])), | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:the_full_plan_runs_every_gate_step_once.*(FAILED|panicked)
+gco-critical-niced | xtask/src/affected/run.rs | lit:Command::new(if beside && !critical { "nice" } else { "/proc/self/exe" }); ==> Command::new(if beside { "nice" } else { "/proc/self/exe" }); | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:the_full_plan_runs_every_gate_step_once.*(FAILED|panicked)
+gco-runs-after-failed-need | xtask/src/affected/run.rs | lit:s.needs_ok && outcomes.get(d) ==> !s.needs_ok && outcomes.get(d) | cargo test -p xtask --bin xtask a_step_needing_a_failed_step_is_not_run | msg:a_step_needing_a_failed_step_is_not_run.*(FAILED|panicked)
+gco-not-run-unlogged | xtask/src/affected/run.rs | lit:.create(true).append(true).open(log).and_then(|mut f| writeln!(f, "== {label} ==> .create(true).append(true).open("/nonexistent/gco").and_then(|mut f| writeln!(f, "== {label} | cargo test -p xtask --bin xtask a_step_needing_a_failed_step_is_not_run | msg:a_step_needing_a_failed_step_is_not_run.*(FAILED|panicked)
+gco-serial-pass1-red-lost | xtask/src/main.rs | lit:        std::mem::replace(&mut held, Ok(())).and(r)?; ==>         r?; | cargo test -p xtask --bin xtask the_serial_gate_stops_at_a_red_step | msg:the_serial_gate_stops_at_a_red_step.*(FAILED|panicked)
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# gco-step-dropped: CAUGHT, caught by xtask modules::affected::tests::the_full_plan_runs_every_gate_step_once_after_what_it_needs
+# gco-pass1-before-build: CAUGHT, caught by xtask modules::affected::tests::the_full_plan_runs_every_gate_step_once_after_what_it_needs
+# gco-native-before-build: CAUGHT, caught by xtask modules::affected::tests::the_full_plan_runs_every_gate_step_once_after_what_it_needs
+# gco-critical-niced: CAUGHT, caught by xtask modules::affected::tests::the_full_plan_runs_every_gate_step_once_after_what_it_needs
+# gco-runs-after-failed-need: CAUGHT, caught by xtask modules::affected::tests::a_step_needing_a_failed_step_is_not_run
+# gco-not-run-unlogged: CAUGHT, caught by xtask modules::affected::tests::a_step_needing_a_failed_step_is_not_run
+# gco-serial-pass1-red-lost: CAUGHT, caught by xtask tests::the_serial_gate_stops_at_a_red_step_but_reports_the_first_pass_and_its_doctests

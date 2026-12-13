@@ -107,16 +107,46 @@ typedef union pthread_attr_t pthread_attr_t;
 # define IPTOS_DSCP_EF 184
 # define IPTOS_DSCP_VA 176
 # define IPTOS_DSCP_LE 4
-# define IPTOS_CLASS_MASK 224
-# define IPTOS_CLASS_CS0 0
-# define IPTOS_CLASS_CS1 32
-# define IPTOS_CLASS_CS2 64
-# define IPTOS_CLASS_CS3 96
-# define IPTOS_CLASS_CS4 128
-# define IPTOS_CLASS_CS5 160
-# define IPTOS_CLASS_CS6 192
-# define IPTOS_CLASS_CS7 224
+# ifndef __NIJI_D_m_IPTOS_CLASS_MASK
+#  define __NIJI_D_m_IPTOS_CLASS_MASK 1
+# define IPTOS_CLASS_MASK 0xe0
+# endif
+# ifndef __NIJI_D_m_IPTOS_CLASS_CS0
+#  define __NIJI_D_m_IPTOS_CLASS_CS0 1
+# define IPTOS_CLASS_CS0 0x00
+# endif
+# ifndef __NIJI_D_m_IPTOS_CLASS_CS1
+#  define __NIJI_D_m_IPTOS_CLASS_CS1 1
+# define IPTOS_CLASS_CS1 0x20
+# endif
+# ifndef __NIJI_D_m_IPTOS_CLASS_CS2
+#  define __NIJI_D_m_IPTOS_CLASS_CS2 1
+# define IPTOS_CLASS_CS2 0x40
+# endif
+# ifndef __NIJI_D_m_IPTOS_CLASS_CS3
+#  define __NIJI_D_m_IPTOS_CLASS_CS3 1
+# define IPTOS_CLASS_CS3 0x60
+# endif
+# ifndef __NIJI_D_m_IPTOS_CLASS_CS4
+#  define __NIJI_D_m_IPTOS_CLASS_CS4 1
+# define IPTOS_CLASS_CS4 0x80
+# endif
+# ifndef __NIJI_D_m_IPTOS_CLASS_CS5
+#  define __NIJI_D_m_IPTOS_CLASS_CS5 1
+# define IPTOS_CLASS_CS5 0xa0
+# endif
+# ifndef __NIJI_D_m_IPTOS_CLASS_CS6
+#  define __NIJI_D_m_IPTOS_CLASS_CS6 1
+# define IPTOS_CLASS_CS6 0xc0
+# endif
+# ifndef __NIJI_D_m_IPTOS_CLASS_CS7
+#  define __NIJI_D_m_IPTOS_CLASS_CS7 1
+# define IPTOS_CLASS_CS7 0xe0
+# endif
+# ifndef __NIJI_D_m_IPTOS_CLASS_DEFAULT
+#  define __NIJI_D_m_IPTOS_CLASS_DEFAULT 1
 # define IPTOS_CLASS_DEFAULT IPTOS_CLASS_CS0
+# endif
 # ifndef IPTOS_TOS_MASK
 #  define IPTOS_TOS_MASK 30
 # endif
@@ -129,36 +159,49 @@ typedef union pthread_attr_t pthread_attr_t;
 # ifndef IPTOS_RELIABILITY
 #  define IPTOS_RELIABILITY 4
 # endif
-# define IPTOS_LOWCOST 2
-# ifndef IPTOS_MINCOST
-#  define IPTOS_MINCOST IPTOS_LOWCOST
+# ifndef __NIJI_D_m_IPTOS_LOWCOST
+#  define __NIJI_D_m_IPTOS_LOWCOST 1
+# define IPTOS_LOWCOST 0x02
 # endif
-# ifndef IPTOS_PREC_MASK
-#  define IPTOS_PREC_MASK IPTOS_CLASS_MASK
+# ifndef __NIJI_D_m_IPTOS_MINCOST
+#  define __NIJI_D_m_IPTOS_MINCOST 1
+# define IPTOS_MINCOST IPTOS_LOWCOST
 # endif
-# ifndef IPTOS_PREC_NETCONTROL
-#  define IPTOS_PREC_NETCONTROL IPTOS_CLASS_CS7
+# ifndef __NIJI_D_m_IPTOS_PREC_MASK
+#  define __NIJI_D_m_IPTOS_PREC_MASK 1
+# define IPTOS_PREC_MASK IPTOS_CLASS_MASK
 # endif
-# ifndef IPTOS_PREC_INTERNETCONTROL
-#  define IPTOS_PREC_INTERNETCONTROL IPTOS_CLASS_CS6
+# ifndef __NIJI_D_m_IPTOS_PREC_NETCONTROL
+#  define __NIJI_D_m_IPTOS_PREC_NETCONTROL 1
+# define IPTOS_PREC_NETCONTROL IPTOS_CLASS_CS7
 # endif
-# ifndef IPTOS_PREC_CRITIC_ECP
-#  define IPTOS_PREC_CRITIC_ECP IPTOS_CLASS_CS5
+# ifndef __NIJI_D_m_IPTOS_PREC_INTERNETCONTROL
+#  define __NIJI_D_m_IPTOS_PREC_INTERNETCONTROL 1
+# define IPTOS_PREC_INTERNETCONTROL IPTOS_CLASS_CS6
 # endif
-# ifndef IPTOS_PREC_FLASHOVERRIDE
-#  define IPTOS_PREC_FLASHOVERRIDE IPTOS_CLASS_CS4
+# ifndef __NIJI_D_m_IPTOS_PREC_CRITIC_ECP
+#  define __NIJI_D_m_IPTOS_PREC_CRITIC_ECP 1
+# define IPTOS_PREC_CRITIC_ECP IPTOS_CLASS_CS5
 # endif
-# ifndef IPTOS_PREC_FLASH
-#  define IPTOS_PREC_FLASH IPTOS_CLASS_CS3
+# ifndef __NIJI_D_m_IPTOS_PREC_FLASHOVERRIDE
+#  define __NIJI_D_m_IPTOS_PREC_FLASHOVERRIDE 1
+# define IPTOS_PREC_FLASHOVERRIDE IPTOS_CLASS_CS4
 # endif
-# ifndef IPTOS_PREC_IMMEDIATE
-#  define IPTOS_PREC_IMMEDIATE IPTOS_CLASS_CS2
+# ifndef __NIJI_D_m_IPTOS_PREC_FLASH
+#  define __NIJI_D_m_IPTOS_PREC_FLASH 1
+# define IPTOS_PREC_FLASH IPTOS_CLASS_CS3
 # endif
-# ifndef IPTOS_PREC_PRIORITY
-#  define IPTOS_PREC_PRIORITY IPTOS_CLASS_CS1
+# ifndef __NIJI_D_m_IPTOS_PREC_IMMEDIATE
+#  define __NIJI_D_m_IPTOS_PREC_IMMEDIATE 1
+# define IPTOS_PREC_IMMEDIATE IPTOS_CLASS_CS2
 # endif
-# ifndef IPTOS_PREC_ROUTINE
-#  define IPTOS_PREC_ROUTINE IPTOS_CLASS_CS0
+# ifndef __NIJI_D_m_IPTOS_PREC_PRIORITY
+#  define __NIJI_D_m_IPTOS_PREC_PRIORITY 1
+# define IPTOS_PREC_PRIORITY IPTOS_CLASS_CS1
+# endif
+# ifndef __NIJI_D_m_IPTOS_PREC_ROUTINE
+#  define __NIJI_D_m_IPTOS_PREC_ROUTINE 1
+# define IPTOS_PREC_ROUTINE IPTOS_CLASS_CS0
 # endif
 # ifndef IPOPT_COPY
 #  define IPOPT_COPY 128
@@ -175,9 +218,13 @@ typedef union pthread_attr_t pthread_attr_t;
 # ifndef IPOPT_RESERVED1
 #  define IPOPT_RESERVED1 32
 # endif
-# define IPOPT_DEBMEAS 64
-# ifndef IPOPT_MEASUREMENT
-#  define IPOPT_MEASUREMENT IPOPT_DEBMEAS
+# ifndef __NIJI_D_m_IPOPT_DEBMEAS
+#  define __NIJI_D_m_IPOPT_DEBMEAS 1
+# define IPOPT_DEBMEAS 0x40
+# endif
+# ifndef __NIJI_D_m_IPOPT_MEASUREMENT
+#  define __NIJI_D_m_IPOPT_MEASUREMENT 1
+# define IPOPT_MEASUREMENT IPOPT_DEBMEAS
 # endif
 # ifndef IPOPT_RESERVED2
 #  define IPOPT_RESERVED2 96
@@ -210,15 +257,17 @@ typedef union pthread_attr_t pthread_attr_t;
 # define IPOPT_TIMESTAMP IPOPT_TS
 # endif
 # define IPOPT_SECURITY 130
-# ifndef IPOPT_SEC
-#  define IPOPT_SEC IPOPT_SECURITY
+# ifndef __NIJI_D_m_IPOPT_SEC
+#  define __NIJI_D_m_IPOPT_SEC 1
+# define IPOPT_SEC IPOPT_SECURITY
 # endif
 # ifndef IPOPT_LSRR
 #  define IPOPT_LSRR 131
 # endif
 # define IPOPT_SATID 136
-# ifndef IPOPT_SID
-#  define IPOPT_SID IPOPT_SATID
+# ifndef __NIJI_D_m_IPOPT_SID
+#  define __NIJI_D_m_IPOPT_SID 1
+# define IPOPT_SID IPOPT_SATID
 # endif
 # ifndef IPOPT_SSRR
 #  define IPOPT_SSRR 137

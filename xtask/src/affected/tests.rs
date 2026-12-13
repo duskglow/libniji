@@ -267,7 +267,11 @@ fn a_step_that_reads_the_products_waits_for_every_step_that_writes_them() {
     let label = |s: &RunStep<'_>| s.label.clone();
     let sel = Selection { xtask_cmds: BTreeSet::from(["so".to_string(), "static".to_string()]), ..Selection::default() };
     assert!(!needs_products(repo(), &sel) && builds_products(&root(), repo(), &sel, false), "`so` alone builds the products: {sel:?}");
-    let mut steps = vec![products_step("cargo", true)];
+    let mut steps = vec![products_step(&root(), "cargo", true)];
+    // D-X.191: beside other steps the products build runs in its own view, where a read outside the key fails it.
+    let env = |s: &RunStep<'_>| s.cmd.get_envs().map(|(k, v)| (k.to_owned(), v.map(|v| v.to_owned()))).collect::<Vec<_>>();
+    assert_eq!(env(&steps[0]), [(crate::so_cache::READS_ENV.into(), Some(crate::so_cache::READS_KEY.into()))]);
+    assert_eq!(env(&products_step(&root(), "cargo", false)), [], "alone: the plain build");
     let (cmds, tail) = command_steps(&sel.xtask_cmds, "cargo", true);
     steps.extend(cmds);
     let mut conf = sh_step("conformance (1 programs)", "true");
@@ -309,6 +313,152 @@ fn two_test_group_steps_never_run_at_once() {
     let _ = fs::remove_dir_all(&root);
 }
 
+// GATE-CI-OVERLAP: a step that runs only after steps that ended ok is not run when one of them failed, one at a time
+// or side by side: the run fails, the failed step keeps the only FAIL line, and a step that needs nothing still runs.
+#[test]
+fn a_step_needing_a_failed_step_is_not_run() {
+    // Trace: no spec clause (gate tooling; GATE-CI-OVERLAP).
+    let root = std::env::temp_dir().join(format!("xtask-needs-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("target")).unwrap();
+    let log = root.join("target").join("affected.log");
+    for slots in [1, 2] {
+        let mut needs = sh_step("needs", "echo out-needs");
+        needs.after.push(0);
+        needs.needs_ok = true;
+        let mut after_only = sh_step("after-only", "echo out-after-only");
+        after_only.after.push(0);
+        let steps = vec![sh_step("bad", "exit 3"), needs, after_only, sh_step("free", "echo out-free")];
+        let got: Vec<Outcome> = run_steps(&root, &log, steps, slots, 4).into_iter().map(|(_, o, _)| o).collect();
+        assert_eq!(got, [Outcome::Failed, Outcome::Failed, Outcome::Ok, Outcome::Ok], "{slots} slot(s)");
+        let text = fs::read_to_string(&log).unwrap();
+        assert!(!text.contains("out-needs") && text.contains("out-after-only") && text.contains("out-free"), "{slots}: {text:?}");
+        assert!(text.contains("STEP FAILED: bad") && !text.contains("STEP FAILED: needs"), "{slots}: {text:?}");
+        assert!(text.contains("== needs\nnot run: it needs `bad`, which failed\n== after-only"), "{slots}: {text:?}");
+        let _ = fs::remove_file(&log);
+    }
+    let _ = fs::remove_dir_all(&root);
+}
+
+// GATE-CI-OVERLAP: the escalated FULL run's plan runs every check the serial gate ran (clippy, each of `cargo xtask
+// test`'s steps, the cheap steps when asked, each validation self-test), each once; the first pass waits for the
+// products and the test build, every other step that runs or reads products (the validation self-tests too) for the
+// products, the native pass for the test build too. Only the steps that run no test (clippy, status, the validation
+// self-tests) are niced beside others; a step that runs tests runs at the gate's priority (tests set and read their
+// own), and one step at a time nothing is niced. A niced and a direct step of the plan
+// run the given program with their arguments (`nice` runs that program, not itself), and the program the gate
+// gives, this binary, runs under `nice`.
+#[test]
+fn the_full_plan_runs_every_gate_step_once_after_what_it_needs() {
+    // Trace: no spec clause (gate tooling; GATE-CI-OVERLAP).
+    let args = |s: &RunStep<'_>| s.cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>();
+    let name = |s: &RunStep<'_>| args(s).last().cloned().unwrap_or_default();
+    let exe = Path::new("/bin/echo");
+    let root = std::env::temp_dir().join(format!("xtask-full-plan-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("target")).unwrap();
+    let log = root.join("target").join("affected.log");
+    let ran: Vec<RunStep<'_>> = full_plan(exe, false, false, true).into_iter().filter(|s| ["status", "products"].contains(&name(s).as_str())).collect();
+    assert_eq!(ran.iter().map(|s| s.cmd.get_program() == "nice").collect::<Vec<_>>(), [false, true]);
+    let got: Vec<Outcome> = run_steps(&root, &log, ran, 2, 4).into_iter().map(|(_, o, _)| o).collect();
+    let text = fs::read_to_string(&log).unwrap();
+    assert_eq!(got, [Outcome::Ok, Outcome::Ok], "planned steps did not run: {text}");
+    for n in ["products", "status"] {
+        assert!(log_section(&text, &format!("cargo xtask test-step {n}")).contains(&format!("test-step {n}\n")), "{n} did not run the plan's program: {text}");
+    }
+    let _ = fs::remove_dir_all(&root);
+    // The gate's program, this binary, runs under `nice` too (here the test binary: `--list` runs no test).
+    let out = Command::new("nice").args(["-n".as_ref(), "19".as_ref(), own_image().as_os_str(), "--list".as_ref()]).output().unwrap();
+    let listed = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success() && listed.contains("the_full_plan_runs_every_gate_step_once_after_what_it_needs"), "{out:?}");
+    for (cheap, long, beside) in [(false, false, true), (true, true, true), (false, false, false)] {
+        let plan = full_plan(exe, cheap, long, beside);
+        let mut got: Vec<String> = plan.iter().map(name).collect();
+        let mut want: Vec<String> = crate::GATE_STEPS.iter().chain(crate::PLAN_STEPS).chain(VALIDATION_SELF_TESTS).map(|s| s.to_string()).collect();
+        want.retain(|s| (long || s != "long-sweeps") && (cheap || s != "cheap"));
+        got.sort();
+        want.sort();
+        assert_eq!(got, want, "cheap {cheap} long {long}");
+        let at = |n: &str| plan.iter().position(|s| name(s) == n).unwrap();
+        let (products, build) = (at("products"), at("tests-build"));
+        let base: Vec<usize> = if cheap { vec![at("cheap")] } else { Vec::new() };
+        for (i, s) in plan.iter().enumerate() {
+            let n = name(s);
+            let mut want_after = base.clone();
+            match n.as_str() {
+                "cheap" => want_after.clear(),
+                "tests" | "tests-native" => want_after.extend([products, build]),
+                "products" | "tests-build" | "clippy-workspace" | "status" => {}
+                _ => want_after.push(products),
+            }
+            assert_eq!(s.after, want_after, "{n}");
+            assert!(s.needs_ok && s.after.iter().all(|&d| d < i), "{n}");
+            // The steps that run no test, named here, not read from the list the plan reads.
+            let untested = ["clippy-workspace", "status"].contains(&n.as_str()) || VALIDATION_SELF_TESTS.contains(&n.as_str());
+            assert_eq!(s.cmd.get_program() == "nice", beside && untested, "{n}: {:?}", args(s));
+            assert_eq!(crate::low_priority_step(&n), untested, "{n}: the gate step's own check");
+            let direct = s.cmd.get_program() == exe && args(s) == ["test-step", n.as_str()];
+            assert!(args(s) == ["-n", "19", "/bin/echo", "test-step", n.as_str()] || (!beside || !untested) && direct, "{n}");
+        }
+    }
+    let text = "== a\nx\n== clippy --workspace\nerr 1\n  ctx\nSTEP FAILED: clippy --workspace\n== b\ny\n";
+    assert_eq!(log_section(text, CLIPPY_LABEL), "err 1\n  ctx\nSTEP FAILED: clippy --workspace\n");
+    assert_eq!(log_section(text, "missing"), "");
+}
+
+// A gate step that runs tests checks, before anything else, that it runs under its gate's priority and cgroup, so a
+// plan that nices it fails at once with the step named, not in the tests that read those. CPU affinity is not
+// compared: the host may re-pin a running gate's processes one at a time, and a step started meanwhile must still run
+// (D-X.267). Here through `cargo xtask test-step`'s entry, in a child of this test: started directly or under
+// `taskset` on one CPU the check passes (the unknown step is then the error); under `nice -n 19` it names the nice.
+#[test]
+fn a_step_that_runs_tests_refuses_conditions_other_than_its_gates() {
+    // Trace: no spec clause (gate tooling).
+    const CHILD: &str = "XTASK_TEST_STEP_CONDITIONS_CHILD";
+    if let Some(want) = std::env::var_os(CHILD) {
+        let e = crate::test_step(&root(), &["no-such-step".to_string()]).expect_err("an unknown step");
+        assert!(e.contains(&*want.to_string_lossy()), "{e}");
+        println!("child checked");
+        return;
+    }
+    let row = |k: &'static str, v: &str| (k, v.to_string());
+    let gate = [row("nice", "0"), row("scheduling policy", "0"), row("cgroup", "0::/g")];
+    assert_eq!(conditions_differ("tests", &gate, &gate), Ok(()));
+    let e = conditions_differ("tests", &[row("nice", "19"), row("scheduling policy", "0"), row("cgroup", "0::/h")], &gate).unwrap_err();
+    assert!(e.contains("step tests ") && e.contains("nice 19 (the gate's 0)") && e.contains("cgroup 0::/h (the gate's 0::/g)") && !e.contains("policy"), "{e}");
+    let own = process_conditions(std::process::id()).unwrap();
+    let me = format!("{}::a_step_that_runs_tests_refuses_conditions_other_than_its_gates", module_path!().split_once("::").map_or("", |(_, p)| p));
+    // `how`: the wrapper and its arguments before this binary, if any.
+    let run = |how: &[&str], want: &str| {
+        let mut c = Command::new(how.first().map_or(own_image(), PathBuf::from));
+        if !how.is_empty() {
+            c.args(&how[1..]).arg(own_image());
+        }
+        let o = c.args([me.as_str(), "--exact", "--nocapture"]).env(CHILD, want).output().unwrap();
+        let out = String::from_utf8_lossy(&o.stdout);
+        assert!(o.status.success() && out.contains("child checked") && out.contains("1 passed"), "under {how:?}: {o:?}");
+    };
+    let usage = "usage: cargo xtask test-step <step>";
+    run(&[], usage);
+    let status = read(Path::new("/proc/self/status"));
+    let cpus = status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:")).unwrap().trim().to_string();
+    let first = cpus.split([',', '-']).next().unwrap().to_string();
+    if first == cpus {
+        println!("skip the child on fewer CPUs: this test may use only CPU {cpus}, so no smaller set exists");
+    } else {
+        run(&["taskset", "-c", &first], usage);
+    }
+    let nice = own[0].1.clone();
+    if nice == "19" {
+        println!("skip the niced child: this test runs at nice 19 already, so `nice -n 19` changes nothing");
+    } else {
+        run(&["nice", "-n", "19"], &format!("step no-such-step runs libniji's tests or processes under other conditions than its gate: nice 19 (the gate's {nice})"));
+    }
+    let keys: Vec<&str> = own.iter().map(|(k, _)| *k).collect();
+    assert_eq!(keys, ["nice", "real-time priority", "scheduling policy", "cgroup"]);
+    assert!(own.iter().all(|(_, v)| !v.is_empty()), "{own:?}");
+}
+
 // AFFECTED-LAYOUT-ROWS-2: the binaries of the nextest test groups are read from the grouped overrides; any other
 // form of a grouped filter (a test name, a pattern) gives none, so no test step runs beside another; a unit-test
 // binary is the crate's name with `_`. PRODUCTS-AREA-BINARIES leg 3: a whole area binary is grouped as
@@ -321,6 +471,19 @@ fn the_test_group_binaries_come_from_the_grouped_overrides_or_none() {
     assert!(live.contains(&format!("{pkg}::system")) && !live.contains("aio_products"), "{live:?}");
     let grouped = |c: &str, t: &str| in_test_group(Some(&live), c, false, &[t]);
     assert!(grouped(pkg, "dns_products") && grouped(pkg, "admin_products") && !grouped(pkg, "aio_products") && !grouped(pkg, "getopt_products"), "{live:?}");
+    // The FULL run's first pass runs beside the native and interposed passes, and a group orders its tests within one
+    // nextest run only: those passes run no grouped binary. The native pass runs a products area binary only for its
+    // `PASS2_PRODUCTS` modules.
+    for g in &live {
+        assert!(g.split_once("::").is_some_and(|(p, _)| p == pkg), "{g}: a grouped binary outside the products area binaries also runs in the native pass, beside the first");
+    }
+    for (k, t) in crate::nextest::PASS2_PRODUCTS {
+        assert!(!grouped(k, t), "{k}::{t} runs in the native pass, beside the first pass's grouped tests");
+    }
+    for run in crate::nextest::interposed_runs(&root()).unwrap() {
+        let ts: Vec<&str> = run.windows(2).filter(|w| w[0] == "--test").map(|w| w[1].as_str()).collect();
+        assert!(run.len() > 1 && !in_test_group(Some(&live), &run[1], run.contains(&"--lib".to_string()), &ts), "{run:?}");
+    }
     let cfg = |filter: &str| format!("[test-groups]\nonly = {{ max-threads = 1 }}\n[[profile.default.overrides]]\n# a filter here\nfilter = {filter}\ntest-group = \"only\"\n[[profile.default.overrides]]\nfilter = \"test(/^x/)\"\npriority = 1\n");
     assert_eq!(test_group_binaries(&cfg("\"binary(=a_b) | binary(=c-d)\"")), Some(["a_b", "c-d"].map(String::from).into()));
     assert_eq!(test_group_binaries(&cfg("\"\"\"\nbinary(=a)\n| binary(=b)\n\"\"\"")), Some(["a", "b"].map(String::from).into()));
@@ -2196,8 +2359,8 @@ fn tool_modules_stay_off_the_product_path() {
     // The gate's steps: test_steps and the cheap steps it runs through `cheap_step`; static's checks: what
     // `static_checks` runs and each module's `STATIC_CHECKS` list, as `<module>:: <entries>`.
     let lists: String = files.iter().filter_map(|(r, t)| Some(format!(" {}:: {}", xtask_module(r)?, t.split("STATIC_CHECKS: &[").nth(1)?.split("\n];").next()?))).collect();
-    let (steps, checks) = (body("test_steps") + &body("cheap_step"), body("static_checks") + &lists);
-    assert!(steps.contains("so::run_so") && steps.contains("fuzz::check") && names_xtask_module(&checks, "records"), "main.rs's test_steps / cheap_step / static_checks or the modules' STATIC_CHECKS not found");
+    let (steps, checks) = (body("test_steps") + &body("gate_step") + &body("cheap_step"), body("static_checks") + &lists);
+    assert!(steps.contains("so::run_so") && steps.contains("fuzz::check") && names_xtask_module(&checks, "records"), "main.rs's test_steps / gate_step / cheap_step / static_checks or the modules' STATIC_CHECKS not found");
     for m in &tools {
         assert!(!names_xtask_module(&steps, m) || names_xtask_module(&checks, m), "the full gate's steps call the tool module {m}, which `cargo xtask static` does not: take it out of XTASK_TOOLS");
     }
@@ -2210,8 +2373,9 @@ fn tool_modules_stay_off_the_product_path() {
 #[test]
 fn step_modules_reach_only_their_steps() {
     // no spec clause: D-X.262. A leaf module of XTASK_TRAIN is named only by main.rs (a dispatch arm, its own
-    // cheap_step arms or its own test_steps step), this command, a tool or audit module, a leaf row whose steps it
-    // lists too, or an XTASK_STEP_USES row; so a change to it can change no step but the ones its row selects.
+    // cheap_step arms or its own gate step in test_steps or gate_step), this command, a tool or audit module, a leaf
+    // row whose steps it lists too, or an XTASK_STEP_USES row; so a change to it can change no step but the ones its
+    // row selects.
     let audits: Vec<&str> = XTASK_AUDITS.iter().filter_map(|(p, _)| xtask_module(p)).collect();
     let tools: Vec<&str> = XTASK_TOOLS.iter().map(|(m, _)| *m).collect();
     let mut files = Vec::new();
@@ -2219,14 +2383,16 @@ fn step_modules_reach_only_their_steps() {
     let files: Vec<(String, String)> = files.iter().map(|p| (p.strip_prefix(root()).unwrap_or(p).to_string_lossy().replace('\\', "/"), read(p))).collect();
     let main = read(&root().join("xtask/src/main.rs"));
     let body = |name: &str| ["\nfn ", "\npub(crate) fn "].iter().find_map(|p| main.split(&format!("{p}{name}(")).nth(1)).and_then(|b| b.split("\n}\n").next()).unwrap_or_default().to_string();
-    let (steps, cheap) = (body("test_steps"), body("cheap_step"));
-    assert!(steps.contains("so::run_so") && cheap.contains("csys::run"), "main.rs's test_steps / cheap_step not found");
+    let (steps, cheap) = (body("test_steps") + &body("gate_step"), body("cheap_step"));
+    assert!(steps.contains("so::run_so") && cheap.contains("csys::run"), "main.rs's test_steps / gate_step / cheap_step not found");
     let leaves: Vec<&XtaskRow> = XTASK_TRAIN.iter().filter(|r| r.leaf).collect();
     for s in &leaves {
         let m = s.module;
         // main.rs's gate steps name the module only in the step its row selects.
         for l in steps.lines().filter(|l| names_xtask_module(l, m)) {
-            assert!(s.cmds.iter().any(|c| l.contains(&format!("t.time(\"{c}\""))), "main.rs test_steps runs {m} outside its row's commands: {l}");
+            // A step times itself by its name: `t.time("<c>", ..)`, or in gate_step the arm `"<c>" => t.time(name, ..)`.
+            let own = |c: &&str| l.contains(&format!("t.time(\"{c}\"")) || l.trim_start().starts_with(&format!("\"{c}\" =>"));
+            assert!(s.cmds.iter().any(own), "main.rs test_steps / gate_step runs {m} outside its row's commands: {l}");
         }
         for l in cheap.lines().filter(|l| names_xtask_module(l, m)) {
             assert!(s.checks.iter().any(|c| l.trim_start().starts_with(&format!("\"{c}\" =>"))), "main.rs cheap_step runs {m} outside its row's checks: {l}");

@@ -665,6 +665,23 @@ fn a_warm_copy_is_synced_by_content_and_never_tests_a_left_mutant() {
     let _ = fs::remove_dir_all(&base);
 }
 
+// no spec clause (PLANTS-BUILD-WHAT-IS-READ): a copy whose plants were judged to read no products holds none, warm
+// or cold: a command that reads them anyway fails its baseline, an error, never a SURVIVED
+#[test]
+fn a_copy_that_builds_no_products_holds_none() {
+    let (src, _) = toy("noproducts");
+    let base = src.parent().unwrap().to_path_buf();
+    let plants = "p1 | src/value.txt | lit:answer=42 ==> answer=43 | cat target/niji/libc.so.6 | msg:x\n";
+    let warm_cfg = |dir: &str| Config { warm: Some(base.join("warm")), ..config(&src, &base.join(dir), plants) };
+    assert_eq!(run(&config(&src, &base.join("cold"), plants)).code, EXIT_BASELINE, "cold");
+    let _ = run(&warm_cfg("run-0"));
+    let stale = base.join("warm/copy-1/target/niji/libc.so.6");
+    fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    fs::write(&stale, "stale").unwrap();
+    assert_eq!(run(&warm_cfg("run-1")).code, EXIT_BASELINE, "a warm copy's earlier set is not read");
+    let _ = fs::remove_dir_all(&base);
+}
+
 // no spec clause (PLANTS-WARM-COPY): a warm copy another run holds is never shared: this run copies cold into --dir,
 // and the warm copy is free again once its holder ends
 #[test]
@@ -1090,26 +1107,112 @@ fn a_plant_that_times_out_is_caught() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause: a step that ends at its limit leaves no process of its group alive (a grandchild that ignores TERM, as the step's own leader does not)
+/// `n` processes that each loop `turns` times once TERM comes (a count, so that one left behind still ends).
+fn step_spinners(n: usize, turns: u32) -> String {
+    format!("(trap 'i=0; while [ $i -lt {turns} ]; do i=$((i+1)); done' TERM; sleep 300 & wait) & ").repeat(n)
+}
+
+/// A step that writes its process group to `pgidfile`, runs four spinners and a grandchild that ignores TERM.
+fn step_script(pgidfile: &Path) -> String {
+    let (spin, out) = (step_spinners(4, 1_000_000), pgidfile.display());
+    format!("read -r a < /proc/$$/stat; set -- $a; echo $5 > {out}; {spin}(trap '' TERM; exec sleep 300) & wait")
+}
+
+/// KILLs the group named in its file when dropped in a panic, so that a failing step test leaves nothing running; not
+/// when the group is seen empty (its number is then free for another group).
+struct KillGroupOnPanic<'a>(&'a Path);
+
+impl Drop for KillGroupOnPanic<'_> {
+    fn drop(&mut self) {
+        let Some(pgid) = fs::read_to_string(self.0).ok().and_then(|s| s.trim().parse::<u32>().ok()) else { return };
+        let seen_empty = || spectest::elapsed::group_members(Path::new("/proc"), pgid).is_ok_and(|m| m.is_empty());
+        if std::thread::panicking() && !seen_empty() {
+            clock::signal_group(pgid, "-KILL");
+        }
+    }
+}
+
+/// Assert that the step ended at its limit and its group has no live member, each survivor named with its state.
+fn check_step_group(end: End, pgidfile: &Path, how: &str) {
+    let read = |path: String| fs::read_to_string(path).unwrap_or_default();
+    let about = |pid: u32| {
+        let keep = ["State:", "PPid:", "Threads:", "SigIgn:", "SigBlk:", "SigPnd:", "ShdPnd:"];
+        let status = read(format!("/proc/{pid}/status"));
+        let status: Vec<&str> = status.lines().filter(|l| keep.iter().any(|k| l.starts_with(k))).collect();
+        let (stat, cgroup) = (read(format!("/proc/{pid}/stat")), read(format!("/proc/{pid}/cgroup")));
+        format!("{pid}: {status:?}; stat {stat}; cgroup {cgroup}")
+    };
+    assert_eq!(end, End::Limit, "{how}");
+    let pgid: u32 = fs::read_to_string(pgidfile).unwrap().trim().parse().unwrap();
+    let members = spectest::elapsed::group_members(Path::new("/proc"), pgid).unwrap();
+    let left: Vec<String> = members.iter().filter(|m| m.live).map(|m| about(m.pid)).collect();
+    assert!(left.is_empty(), "{how}: processes of group {pgid} survived the step's timeout: {left:?}");
+}
+
+/// Poll until group `pgid` satisfies `done`; false after a minute (a hang guard).
+fn wait_for_group(pgid: u32, done: impl Fn(&[spectest::elapsed::Member]) -> bool) -> bool {
+    (0..6000).any(|_| {
+        let ok = spectest::elapsed::group_members(Path::new("/proc"), pgid).is_ok_and(|m| done(&m));
+        if !ok {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        ok
+    })
+}
+
+// no spec clause: a step that ends at its limit leaves no process of its group alive when it returns (D-X.261), with
+// a cgroup and with the process group alone; checked at once and by group, so a pid used again is no survivor
 #[test]
 fn a_timed_out_step_leaves_no_process_of_its_group() {
     let (src, dir) = toy("killtree");
     fs::create_dir_all(&dir).unwrap();
-    let pidfile = dir.join("grandchild.pid");
-    let log = dir.join("step.log");
-    let cmd = format!("(trap '' TERM; exec sleep 300) & echo $! > {}; wait", pidfile.display());
-    let end = run_logged(&dir, &sh(&cmd), &log, 1, crate::hotlists::Layout::Ungrouped, &run_build_tag()).unwrap();
-    assert_eq!(end, End::Limit);
-    let pid = fs::read_to_string(&pidfile).unwrap().trim().to_string();
-    let alive = |pid: &str| fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|st| !st.rsplit(')').next().unwrap_or("").trim_start().starts_with('Z'));
-    // Reaping by init may lag the kill: poll a bounded number of times.
-    for _ in 0..500 {
-        if !alive(&pid) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    assert!(!alive(&pid), "grandchild {pid} survived the step's timeout");
+    // A step as plants runs it: in a cgroup of its own where the host allows one (cgroup.kill ends it too).
+    let pgidfile = dir.join("step.pgid");
+    let _kill = KillGroupOnPanic(&pgidfile);
+    let step = sh(&step_script(&pgidfile));
+    let (log, layout) = (dir.join("step.log"), crate::hotlists::Layout::Ungrouped);
+    let end = run_logged(&dir, &step, &log, 1, layout, &run_build_tag()).unwrap();
+    check_step_group(end, &pgidfile, "run_logged");
+    // The process group alone, as where no cgroup can be made (an isolated gate's scope is not delegated).
+    let pgidfile = dir.join("step-pgrp.pgid");
+    let _kill = KillGroupOnPanic(&pgidfile);
+    let step = clock::command(&sh(&step_script(&pgidfile)));
+    let run = clock::run(step, std::time::Duration::from_secs(1), clock::Source::ProcessGroup).unwrap();
+    assert_eq!(run.source, clock::Source::ProcessGroup);
+    check_step_group(run.end, &pgidfile, "process group");
+    let _ = fs::remove_dir_all(src.parent().unwrap());
+}
+
+// no spec clause: a failing run of the step test leaves no process of its step's group alive: its check, failing on
+// a group never ended, KILLs the group as it unwinds; a spinner that TERM leaves behind ends after its turns
+#[test]
+fn a_failing_step_test_leaves_no_process_of_its_group() {
+    let (src, dir) = toy("killtree-fail");
+    fs::create_dir_all(&dir).unwrap();
+    use std::os::unix::process::CommandExt as _;
+    let group = |script: &str| Command::new("sh").args(["-c", script]).process_group(0).spawn().unwrap();
+    // One spinner, TERMed once its `sleep` runs (its trap is set by then), ends by itself.
+    let mut spin = group(&format!("{}wait", step_spinners(1, 1000)));
+    let (pgid, spinfile) = (spin.id(), dir.join("spin.pgid"));
+    fs::write(&spinfile, pgid.to_string()).unwrap();
+    let _kill = KillGroupOnPanic(&spinfile);
+    assert!(wait_for_group(pgid, |m| m.len() >= 3), "the spinner's group {pgid} did not start");
+    assert!(clock::signal_group(pgid, "-TERM"));
+    spin.wait().unwrap();
+    let none_live = |m: &[spectest::elapsed::Member]| !m.iter().any(|m| m.live);
+    assert!(wait_for_group(pgid, none_live), "a TERMed spinner of group {pgid} did not end by itself");
+    // The step, never ended: the check fails while its whole group runs, and the guard ends the group.
+    let pgidfile = dir.join("step.pgid");
+    let mut step = group(&step_script(&pgidfile));
+    let pgid = step.id();
+    assert!(wait_for_group(pgid, |m| m.len() >= 10), "the step's group {pgid} did not start");
+    let failed = std::panic::catch_unwind(|| {
+        let _kill = KillGroupOnPanic(&pgidfile);
+        check_step_group(End::Limit, &pgidfile, "a check made to fail (expected)");
+    });
+    assert!(failed.is_err(), "the check passed on group {pgid}, which was never ended");
+    assert!(wait_for_group(pgid, none_live), "processes of group {pgid} outlived the failing check");
+    step.wait().unwrap();
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
@@ -1243,6 +1346,42 @@ fn header_checks_read_no_products() {
         ("sh -c 'cargo xtask headers-gen && make check'", true),
     ] {
         assert_eq!(judged(cmd, lookup, units, &[]), (want, want), "uses, reads: {cmd}");
+    }
+}
+
+// no spec clause (PLANTS-BUILD-WHAT-IS-READ): an xtask command is judged by affected's rule for its gate step:
+// `static`, an audit command and a check of `static` run by name read no products; a products step, a name whose
+// dispatch is not its static check, or any argument may
+#[test]
+fn xtask_gate_steps_read_what_the_gate_builds_for_them() {
+    let none = |_: Option<&str>, _: &str| None;
+    let units = |_: Option<&str>, _: &[String], _: bool| true;
+    let main = "        \"measure-sites\" => waste::static_check(&root),\n        \"long-sweeps\" => longsweeps::run(&root, &args[1..]),\n        \"time-bounds\" => time_bounds::check(&root),\n";
+    // Spelt in parts: xtask/build.rs refuses the declaration anywhere but at a line's start in a module.
+    let decl = ["pub(crate) const ", "STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[\n"].concat();
+    let waste = format!("{decl}    (\"measure-sites\", static_check),\n];\n");
+    let bounds = format!("{decl}    (\"time-bounds\", other),\n];\n");
+    let files = [("xtask/src/main.rs", main), ("xtask/src/waste.rs", waste.as_str()), ("xtask/src/time_bounds.rs", bounds.as_str())];
+    for (cmd, want) in [
+        ("cargo xtask measure-sites", false),
+        ("sh -c 'cargo xtask measure-sites && cargo xtask static'", false),
+        ("cargo xtask fork-locks", false),
+        ("cargo xtask measure-sites --x", true),
+        ("cargo xtask symgap", true),
+        ("cargo xtask layout-check", true),
+        ("cargo xtask native", true),
+        ("cargo xtask long-sweeps", true),
+        ("cargo xtask time-bounds", true),
+        ("cargo xtask bench", true),
+        ("cargo xtask no-such-command", true),
+    ] {
+        assert_eq!(judged(cmd, none, units, &files), (want, want), "uses, reads: {cmd}");
+    }
+    // The real tree: measure-sites is static's check; long-sweeps and records name a check but dispatch elsewhere.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let disk = |p: &str| fs::read_to_string(root.join(p)).ok();
+    for (c, want) in [("measure-sites", true), ("time-bounds", true), ("static", true), ("long-sweeps", false), ("records", false), ("so", false), ("symgap", false)] {
+        assert_eq!(crate::affected::xtask_step_reads_none(&[c.to_string()], &disk), want, "cargo xtask {c}");
     }
 }
 

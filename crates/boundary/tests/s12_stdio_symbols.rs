@@ -2757,6 +2757,98 @@ fn sym___freading() {
     assert_eq!(x::fclose(fp), 0);
 }
 
+/// The `<stdio_ext.h>` direction queries after each step (§12.4 `__freading`/`__fwriting`/
+/// `__freadable`/`__fwritable`; no spec clause for the state after `fflush` or a reposition: the
+/// expected column is the reference library's, probed on the x86-64 reference system). Each row is
+/// `__freading __fwriting __freadable __fwritable` as 0 or 1. Memory streams other than `fmemopen`
+/// are not covered here.
+#[test]
+fn stdio_ext_direction() {
+    fn flags(fp: *mut FILE) -> String {
+        [x::__freading(fp), x::__fwriting(fp), x::__freadable(fp), x::__fwritable(fp)].iter().map(|&v| if v != 0 { '1' } else { '0' }).collect()
+    }
+    fn step(fp: *mut FILE, steps: &str) {
+        for s in steps.split(',') {
+            match s {
+                "write" => drop(x::fputc(ch(b'x'), fp)),
+                "read" => drop(x::fgetc(fp)),
+                "fflush" => drop(x::fflush(fp)),
+                "rewind" => x::rewind(fp),
+                "fseek0cur" => drop(x::fseek(fp, 0, SEEK_CUR)),
+                other => assert!(matches!(other, "" | "fresh"), "unknown step {other:?}"),
+            }
+        }
+    }
+    const STEPS: [&str; 9] = ["fresh", "write", "write,fflush", "write,rewind", "read", "read,fflush", "read,rewind", "write,fflush,read", "read,fseek0cur,write"];
+    const UPDATE: [&str; 9] = ["0011", "0111", "0111", "1011", "1011", "1011", "1011", "1011", "0111"];
+    for (mode, rows) in [(c"r", ["1010"; 9]), (c"w", ["0101"; 9]), (c"a", ["0101"; 9]), (c"r+", UPDATE), (c"w+", UPDATE), (c"a+", UPDATE)] {
+        for (steps, want) in STEPS.iter().zip(rows) {
+            let mut buf = [0u8; 64];
+            buf[..11].copy_from_slice(b"hello world");
+            let fp = x::fmemopen(buf.as_mut_ptr().cast(), buf.len(), mode.as_ptr());
+            assert!(!fp.is_null());
+            step(fp, steps);
+            assert_eq!(flags(fp), want, "fmemopen {mode:?} {steps}");
+            assert_eq!(x::fclose(fp), 0);
+        }
+    }
+    for (steps, want) in [("write,fflush", "0111"), ("write,rewind", "1011"), ("read,fflush", "1011"), ("read,rewind", "1011"), ("write,fseek0cur", "1011")] {
+        let fp = x::tmpfile();
+        puts("hello", fp);
+        x::rewind(fp);
+        step(fp, steps);
+        assert_eq!(flags(fp), want, "tmpfile {steps}");
+        assert_eq!(x::fclose(fp), 0);
+    }
+    // A failed write on each output path (the engine's flush and buffer-full drain, the
+    // full-buffer straddle, the unbuffered and line-buffered direct writes), from a fresh stream
+    // and after a read and a reposition: the descriptor is swapped under the stream for a
+    // read-only one. The reference reports writing afterwards on every path.
+    let t = tmp_with("direction-failed-write", b"hello world\n");
+    let big = [b'y'; 40];
+    for before in ["", "read,fseek0cur"] {
+        for (path, mode) in [("fflush", IOFBF), ("fill", IOFBF), ("straddle", IOFBF), ("unbuffered", IONBF), ("line", IOLBF)] {
+            let mut ubuf = [0 as c_char; 64];
+            let fp = open(&t, "r+");
+            let ro = std::fs::File::open(&t.0).unwrap();
+            let user = if mode == IONBF { null_mut() } else { ubuf.as_mut_ptr() };
+            assert_eq!(x::setvbuf(fp, user, mode, ubuf.len()), 0);
+            step(fp, before);
+            let swap = || assert!(io::dup2(std::os::fd::AsRawFd::as_raw_fd(&ro), x::fileno(fp)) >= 0);
+            match path {
+                "fflush" => {
+                    x::fputc(ch(b'x'), fp);
+                    swap();
+                    x::fflush(fp);
+                }
+                "fill" => {
+                    x::fputc(ch(b'x'), fp);
+                    swap();
+                    assert!((0..100).any(|_| x::fputc(ch(b'z'), fp) < 0), "the drain fails");
+                }
+                "straddle" => {
+                    x::fwrite(big.as_ptr().cast(), 1, 40, fp);
+                    swap();
+                    x::fwrite(big.as_ptr().cast(), 1, 30, fp);
+                }
+                "unbuffered" => {
+                    x::fputc(ch(b'x'), fp);
+                    swap();
+                    x::fputs(c"abc".as_ptr(), fp);
+                }
+                _ => {
+                    puts("a\n", fp);
+                    swap();
+                    x::fputs(c"b\n".as_ptr(), fp);
+                }
+            }
+            assert_eq!(flags(fp), "0111", "r+ {before:?} failed write: {path}");
+            x::fclose(fp);
+            drop(ro);
+        }
+    }
+}
+
 #[test]
 fn sym_freopen() {
     freopen_forms(x::freopen);

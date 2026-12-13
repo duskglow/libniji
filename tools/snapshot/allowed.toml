@@ -720,3 +720,30 @@ text = '^K?COUNT +((glibc|p<n>) +)?(pie[03]|time|res0) +((glibc|p<n>) +user\[)?i
 serial = '^2026-12-12\.2$'
 reason = "libniji dynamic start-up on Skylake-SP, about 0.2 percent fewer user instructions on every row, as A-79 on Zen 1. The same run measured 2026-12-11.1's products (p234), which gave their own 2026-12-11.1 values exactly (startup min pie0 115038, pie3 175449, time 122961; faults 44/59/47), and 2026-12-12.2's: startup min pie0 -> 114795 (-243), pie3 -> 175231 (-218), time -> 122717 (-244); user faults pie3 59 -> 60, time 47 -> 46; kstart median pie0 115000 -> 114757, pie3 175372 -> 175154, time 122923 -> 122679; rstart res0 174361 -> 174123 (-238). System calls unchanged (30/60/30); reference rows unchanged"
 ref = "RELEASE-SNAPSHOT-1212B"
+
+[[allow]]
+id = "A-81"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 1 -> 0$'
+serial = '^2026-12-12\.3$'
+reason = "hdrdiff ends rc 0 when no name was removed from libc6-dev against the previous snapshot. 2026-12-12.2 ended rc 1 on attribute-spelling removals (A-75); at 2026-12-12.3 TOTAL headers-with-removals=0 added-names=2 errors=0, the two additions being __NIJI_D_m_MAP_ANONYMOUS in sys/mman.h (without and with -D_GNU_SOURCE): HEADERS-MAP-ANON (458f0910e, libniji#33), the change this snapshot was cut for. The advisory 'rc=0, wanted == 1 (previous)' line follows from the same rc change"
+ref = "RELEASE-SNAPSHOT-1212C"
+
+[[allow]]
+id = "A-82"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((602032|603048) bytes\); debug files installed: 26$'
+serial = '^2026-12-12\.3$'
+reason = "the loader's debug file 602032 -> 603048 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 004b44f1... at 2026-12-12.2, 3063652e... at 2026-12-12.3; crates/ld changed with DLOPEN-NOLOAD-ERROR-2 and TRUST-VERDICT-2), so its debug file changes size, as A-17/A-21/A-40/A-77"
+ref = "RELEASE-SNAPSHOT-1212C"
+
+[[allow]]
+id = "A-83"
+steps = '^(kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^KCOUNT (pie[03]|time) (glibc|p<n>) user\[instr_median (100857|100858|100862|102996|102999|114569|114571|122520|122521|136093|136095|174951|174953) instr_min (100857|100858|102996|114569|122520|136093|174951) instr_max N faults_median (44|47|48|50|60|64) '
+serial = '^2026-12-12\.3$'
+reason = "Zen 1 kstart/rstart medians moved by 1 to 5 instructions on reference (glibc) and libniji rows alike, each down to its own minimum; every minimum is unchanged except kstart pie0 glibc 100858 -> 100857, the value rstart's pie0 glibc row had at both snapshots. Faults unchanged on every row (44/47/48/50/60/64). Run-to-run spread of the median, as A-16, A-19, A-36, A-38 and A-43; startup-zen1 and the skylake-sp start-up rows show no difference"
+ref = "RELEASE-SNAPSHOT-1212C"

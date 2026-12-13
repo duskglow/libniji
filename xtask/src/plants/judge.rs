@@ -318,6 +318,11 @@ pub(super) fn simple_uses(words: &[String], judge: &Judge) -> bool {
     if runs_no_products(words) || transcripts_read_none(words, judge.file) {
         return false;
     }
+    // A gate step's xtask command reads what the gate builds for it (`affected`'s rule).
+    let xtask = words.len() > 2 && words[..2] == ["cargo", "xtask"];
+    if xtask && crate::affected::xtask_step_reads_none(&words[2..], judge.file) {
+        return false;
+    }
     match cargo_test(words) {
         None => true,
         Some(t) if !t.unit && t.tests.is_empty() => true,

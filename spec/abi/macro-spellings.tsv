@@ -22,7 +22,14 @@
 #   MAP_SHARED/PRIVATE/TYPE/FIXED*, MAP_32BIT/ABOVE4G, PKEY_DISABLE_* in the kernel's text (no warning); MAP_DENYWRITE
 #   ... MAP_SYNC, MAP_HUGE_*, SHADOW_STACK_SET_TOKEN in the reference's text (redefinition probe), which replaces the
 #   kernel's when <linux/mman.h> came first.
-name	spelling	source
+# * The hexadecimal IPTOS_CLASS_*, IPTOS_LOWCOST and IPOPT_DEBMEAS, PT_GNU_EH_FRAME (0x6474e550), and the aliases
+#   spelled as their target (IPTOS_PREC_*, IPTOS_MINCOST, IPTOS_CLASS_DEFAULT, IPOPT_MEASUREMENT/SEC/SID,
+#   ELFOSABI_LINUX, FASYNC, IFNAMSIZ, IPV6_ADD/DROP_MEMBERSHIP, SIGIOT, RUSAGE_LWP; RUSAGE_THREAD as its own enumerator): redefinition probes (alias_matrix.py oracle). DLFO_EH_SEGMENT_TYPE is the template's
+#   (`@@spelling`, dlfcn.h.in: the value where <elf.h> has not defined PT_GNU_EH_FRAME, D-X.204).
+# * kernel_defined (optional): a condition under which a kernel UAPI header included earlier has defined the name
+#   (linux/libc-compat.h's protocol); the definition is skipped there, the kernel's stays in force and nothing is
+#   redefined, as in the reference (alias_matrix.py, kernel header first). Empty or absent: none.
+name	spelling	source	kernel_defined
 ADJ_ESTERROR	0x0008	linux/timex.h
 ADJ_FREQUENCY	0x0002	linux/timex.h
 ADJ_MAXERROR	0x0004	linux/timex.h
@@ -49,24 +56,55 @@ BLKSECTGET	_IO(0x12,103)	linux/fs.h
 BLKSECTSET	_IO(0x12,102)	linux/fs.h
 BLKSSZGET	_IO(0x12,104)	linux/fs.h
 BLOCK_SIZE	(1<<BLOCK_SIZE_BITS)	linux/fs.h
+DLFO_EH_SEGMENT_TYPE	PT_GNU_EH_FRAME	-
 DT_ALPHA_PLTRO	(DT_LOPROC + 0)	-
 DT_IA_64_PLT_RESERVE	(DT_LOPROC + 0)	-
 DT_LOPROC	0x70000000	linux/elf.h
 DT_PPC64_GLINK	(DT_LOPROC + 0)	-
 DT_PPC_GOT	(DT_LOPROC + 0)	-
 DT_X86_64_PLT	(DT_LOPROC + 0)	-
+ELFOSABI_LINUX	ELFOSABI_GNU	-
+FASYNC	O_ASYNC	-
 F_GETLK	F_GETLK64	-
 F_GETLK64	5	-
 F_SETLK	F_SETLK64	-
 F_SETLK64	6	-
 F_SETLKW	F_SETLKW64	-
 F_SETLKW64	7	-
+IFNAMSIZ	IF_NAMESIZE	-
+IPOPT_DEBMEAS	0x40	-
 IPOPT_END	IPOPT_EOL	-
 IPOPT_EOL	0	-
+IPOPT_MEASUREMENT	IPOPT_DEBMEAS	-
 IPOPT_NOOP	IPOPT_NOP	-
 IPOPT_NOP	1	-
+IPOPT_SEC	IPOPT_SECURITY	-
+IPOPT_SID	IPOPT_SATID	-
 IPOPT_TIMESTAMP	IPOPT_TS	-
 IPOPT_TS	68	-
+IPTOS_CLASS_CS0	0x00	-
+IPTOS_CLASS_CS1	0x20	-
+IPTOS_CLASS_CS2	0x40	-
+IPTOS_CLASS_CS3	0x60	-
+IPTOS_CLASS_CS4	0x80	-
+IPTOS_CLASS_CS5	0xa0	-
+IPTOS_CLASS_CS6	0xc0	-
+IPTOS_CLASS_CS7	0xe0	-
+IPTOS_CLASS_DEFAULT	IPTOS_CLASS_CS0	-
+IPTOS_CLASS_MASK	0xe0	-
+IPTOS_LOWCOST	0x02	-
+IPTOS_MINCOST	IPTOS_LOWCOST	-
+IPTOS_PREC_CRITIC_ECP	IPTOS_CLASS_CS5	-
+IPTOS_PREC_FLASH	IPTOS_CLASS_CS3	-
+IPTOS_PREC_FLASHOVERRIDE	IPTOS_CLASS_CS4	-
+IPTOS_PREC_IMMEDIATE	IPTOS_CLASS_CS2	-
+IPTOS_PREC_INTERNETCONTROL	IPTOS_CLASS_CS6	-
+IPTOS_PREC_MASK	IPTOS_CLASS_MASK	-
+IPTOS_PREC_NETCONTROL	IPTOS_CLASS_CS7	-
+IPTOS_PREC_PRIORITY	IPTOS_CLASS_CS1	-
+IPTOS_PREC_ROUTINE	IPTOS_CLASS_CS0	-
+IPV6_ADD_MEMBERSHIP	IPV6_JOIN_GROUP	-	defined _LINUX_IN6_H && __UAPI_DEF_IPV6_OPTIONS
+IPV6_DROP_MEMBERSHIP	IPV6_LEAVE_GROUP	-	defined _LINUX_IN6_H && __UAPI_DEF_IPV6_OPTIONS
 MAP_32BIT	0x40	asm/mman.h
 MAP_ABOVE4G	0x80	asm/mman.h
 MAP_ANONYMOUS	0x20	asm-generic/mman-common.h
@@ -170,12 +208,15 @@ PROT_GROWSUP	0x02000000	asm-generic/mman-common.h
 PROT_NONE	0x0	asm-generic/mman-common.h
 PROT_READ	0x1	asm-generic/mman-common.h
 PROT_WRITE	0x2	asm-generic/mman-common.h
+PT_GNU_EH_FRAME	0x6474e550	-
 PT_HP_TLS	(PT_LOOS + 0x0)	-
 PT_IA_64_ARCHEXT	(PT_LOPROC + 0)	-
 PT_LOOS	0x60000000	linux/elf.h
 PT_LOPROC	0x70000000	linux/elf.h
 RLIM_INFINITY	18446744073709551615UL	-
 RTF_MTU	0x0040	linux/route.h
+RUSAGE_LWP	RUSAGE_THREAD	-
+RUSAGE_THREAD	RUSAGE_THREAD	-
 SA_NODEFER	0x40000000	asm-generic/signal-defs.h
 SA_ONSTACK	0x08000000	asm-generic/signal-defs.h
 SA_RESETHAND	0x80000000	asm-generic/signal-defs.h
@@ -207,6 +248,7 @@ SHADOW_STACK_SET_TOKEN	0x1	-
 SHT_IA_64_EXT	(SHT_LOPROC + 0)	-
 SHT_LOPROC	0x70000000	linux/elf.h
 SIGIO	SIGPOLL	-
+SIGIOT	SIGABRT	-
 SIGPOLL	29	-
 SIOCGIFINDEX	0x8933	linux/sockios.h
 SIOCGPPPCSTATS	(SIOCDEVPRIVATE + 2)	linux/ppp-ioctl.h

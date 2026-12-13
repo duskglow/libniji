@@ -148,10 +148,13 @@ struct sigevent {
 # endif
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
@@ -3725,8 +3728,9 @@ enum {
 # define SIGKILL 9
 # define SIGPIPE 13
 # define SIGALRM 14
-# ifndef SIGIOT
-#  define SIGIOT SIGABRT
+# ifndef __NIJI_D_m_SIGIOT
+#  define __NIJI_D_m_SIGIOT 1
+# define SIGIOT SIGABRT
 # endif
 # define SIGSTKFLT 16
 # define SIGPWR 30

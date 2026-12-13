@@ -196,6 +196,33 @@ class Store:
             self.listings[path] = got
         return got
 
+    def contents(self, trees):
+        """A digest of every name and every file's content under each directory of `trees` (in order, links
+        followed, a directory reached again by links walked once and named by where it was first walked), None when a
+        file cannot be read."""
+        h = hashlib.sha256()
+        for i, top in enumerate(trees):
+            h.update(f"tree {i}\n".encode())
+            seen, todo = {}, [(top, ".")]
+            while todo:
+                path, rel = todo.pop()
+                real = os.path.realpath(path)
+                h.update(f"d {rel}\n".encode("utf-8", "surrogateescape"))
+                if real in seen:
+                    h.update(f"seen {seen[real]}\n".encode("utf-8", "surrogateescape"))
+                    continue
+                seen[real] = rel
+                st, (dirs, files) = self.listing(path)
+                if st is None:
+                    return None
+                for n in files:
+                    d = self.digest(os.path.join(path, n))
+                    if d is None:
+                        return None
+                    h.update(f"f {rel}/{n} {d}\n".encode("utf-8", "surrogateescape"))
+                todo += [(os.path.join(path, n), f"{rel}/{n}") for n in reversed(dirs)]
+        return h.hexdigest()
+
     def ident(self, exe):
         """The compiler's identity: the content of the driver and of the cc1 and cc1plus it runs."""
         got = self.idents.get(exe)
@@ -742,6 +769,39 @@ def object_run(args, post):
             pass
 
 
+def memo(key, trees, compute, compilers=(), files=()):
+    """`compute()`'s value, stored when it is a function of these alone: `key` (strings and numbers: what is computed,
+    with which options), every name and every file's content under the directories `trees` (links followed), the
+    identity of the `compilers` (as for a compiler run, and the environment variables gcc reads) and the content of
+    `files` (the computing code). A stored value is used while all of them are what they were when it was computed;
+    otherwise, with the store off, or when a file in them cannot be read, `compute()` runs. A value is stored only
+    when the trees were the same before and after `compute()`. Returns (value, whether it came from the store)."""
+    store = _cache
+    if store is None:
+        return compute(), False
+    t0 = time.monotonic()
+    ids = []
+    for c in compilers:
+        exe = shutil.which(c)
+        ids.append(store.ident(exe) if exe else f"{c}: none")
+    env = sorted((k, v) for k, v in os.environ.items() if ENV.match(k))
+    k = "memo:" + hashlib.sha256(repr((key, ids, env, [store.digest(f) for f in files])).encode(
+        "utf-8", "surrogateescape")).hexdigest()
+    before = store.contents(trees)
+    if before is not None:
+        for e in store.new.get(k, []) + store.entries.get(k, []):
+            if e[1] == before:
+                with store.lock:
+                    store.used.add((k, e[0], e[1]))
+                store.count("memo reused", t0)
+                return e[3], True
+    value = compute()
+    if before is not None and store.contents(trees) == before:
+        store.add(k, (), before, 0, value, b"")
+    store.count("memo computed", t0)
+    return value, False
+
+
 def read_deps(path):
     """The prerequisites of a gcc `-MD` file, None when there is none."""
     try:
@@ -818,6 +878,8 @@ def finish():
     s = _cache.merge()
     skipped = sum(v for k, v in s.items() if k.startswith("not cached"))
     line = f"compile cache: {s.get('hit', 0)} reused, {s.get('ran', 0)} ran ({s.get('stored', 0)} stored), {skipped} not cacheable"
+    if s.get("memo reused") or s.get("memo computed"):
+        line += f", {s.get('memo reused', 0)} memo reused, {s.get('memo computed', 0)} computed"
     if os.environ.get("NIJI_HEADER_CHECK_CACHE_STATS") == "1":
         # Counts, and for the timed ones the seconds their calls took (summed over every thread and process).
         rows = sorted(((v, k) for k, v in s.items() if not k.startswith("s:")), key=lambda x: -x[0])
@@ -950,6 +1012,60 @@ def self_test(inc, base):
         step(f"object run, {what}", "ran", text=sized, rc=0, obj=True)
         os.environ["PATH"] = path
     step("object run, the tools back", "hit", text=sized, rc=0, obj=True)
+    # Memos (alias_matrix.py's UAPI-PAIR sweep): a value over two trees (`inc` and one of its own) is reused only while
+    # every name and content in both is unchanged; the value given is always the one a fresh computation gives.
+    other = os.path.join(base, "other")
+    os.makedirs(other)
+    with open(os.path.join(other, "k.h"), "w") as f:
+        f.write("int niji_k;\n")
+    probe = os.path.join(inc, "sys", "types.h")
+    with open(probe) as f:
+        probe_text = f.read()
+
+    def memo_step(what, want):
+        calls = []
+
+        def compute():
+            calls.append(1)
+            h = hashlib.sha256()
+            for top in (inc, other):
+                for d, ds, fs in sorted(os.walk(top, followlinks=True)):
+                    for name in sorted(fs):
+                        with open(os.path.join(d, name), "rb") as f:
+                            h.update(os.path.relpath(os.path.join(d, name), top).encode() + f.read())
+            return h.hexdigest()
+        got, reused = memo(["self-test"], [inc, other], compute, compilers=("gcc",))
+        how = "hit" if reused else "ran"
+        if how != want or len(calls) != (0 if reused else 1) or got != compute():
+            fails.append(f"memo, {what}: {how} (want {want}), value {'right' if got == compute() else 'stale'}")
+    memo_step("first", "ran")
+    memo_step("unchanged", "hit")
+    for path, text_of, what in ((probe, probe_text, "a header of the first tree"),
+                                (os.path.join(other, "k.h"), "int niji_k;\n", "a header of the second tree")):
+        with open(path, "w") as f:
+            f.write(text_of.replace("niji_k", "niji_j") if path != probe else text_of + "\n/* niji */\n")
+        memo_step(f"{what} changed", "ran")
+        with open(path, "w") as f:
+            f.write(text_of)
+        memo_step(f"{what} put back", "hit")
+    added = os.path.join(other, "added.h")
+    open(added, "w").close()
+    memo_step("a file added", "ran")
+    os.unlink(added)
+    memo_step("the file removed", "hit")
+    # A link moved from one walked directory to another changes what is read through it (Z sorts after P and Q, so
+    # the walk reaches its target a second time).
+    for d, text in (("P", "int niji_p;\n"), ("Q", "int niji_q;\n")):
+        os.makedirs(os.path.join(other, d))
+        with open(os.path.join(other, d, "a.h"), "w") as f:
+            f.write(text)
+    link = os.path.join(other, "Z")
+    os.symlink("P", link)
+    memo_step("a link to a walked directory added", "ran")
+    for target, want in (("Q", "ran"), ("P", "hit")):
+        os.unlink(link)
+        os.symlink(target, link)
+        memo_step(f"the link retargeted to {target}", want)
     return fails
 
 

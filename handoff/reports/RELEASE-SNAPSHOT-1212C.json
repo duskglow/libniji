@@ -1,0 +1,30 @@
+{
+  "task": "RELEASE-SNAPSHOT-1212C",
+  "result": "snapshot 2026-12-12.3 of e7228f225 SNAPSHOT-READY (113 pass, 0 new, 22 recorded; A-81..A-83); debs 9/9 identical, rustc-web 1.96 9/9, six builds identical on 55 layout lines; steps 0/1/1b/1c pass (mesa libniji#33 fixed); staging 12/12",
+  "branch": "task/release-snapshot-1212c",
+  "head": "7240a61be",
+  "jobs": [
+    {"host": "keke", "label": "release-snapshot-1212c-gate-b1"},
+    {"host": "keke", "label": "snap-20261212-3-debs-1"},
+    {"host": "keke", "label": "snap-20261212-3-gate-1"},
+    {"host": "keke", "label": "snap-20261212-3-plants-1"},
+    {"host": "keke", "label": "snap-20261212-3-heapnode-1"},
+    {"host": "keke", "label": "snap-20261212-3-hc-1"},
+    {"host": "mei", "label": "snap-20261212-3-cdiff-2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "the coordinator's 12-12 prune removed the cdiff package list (~/work/CONFIGURE-DIFF/stage2.list) and broke 3 skylake-sp kit links; list rebuilt with mklist.sh (440 lines; same 438 names as the 11-27 set, +2 second versions: exim4 4.98.2-1+deb13u6, shadow 1:4.17.4-2+deb13u1) and links replaced by real files (team #108/#110/#111; durable kit owe #597)",
+    "cdiff attempt 1 ran on the missing list: '0 packages', rc 0 in 34 s; run-cdiff2.sh should exit non-zero on an empty list (team #108)",
+    "branch merged origin/next a9905c0ed on the coordinator's yes (#116): allowed.toml append conflict, both blocks kept, 83 unique ids",
+    "g14b, g14bstock and 11 other steps end rc 1 at every snapshot; the verdict passes them",
+    "x87 hyperbolic smoke: libniji within 0.42 ulp of the exact value, stock trixie off by up to 1.58 ulp (flag #9718)",
+    "rustc-web 1.96 builds differ from the rustc 1.95 builds only in .rodata1 WINDOW-BIN-BYTES (37608 vs 38120 B): another toolchain, not a reproducibility defect"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "mesa 25.0.7 rtasm_execmem.c compile against staged headers (libniji#33)", "before": 0, "after": 1, "unit": "rc-0 compiles", "measured": true},
+    {"kind": "correctness", "what": "MAP_ANON/MAP_ANONYMOUS matrix cells blocking against stock, staged headers", "before": 72, "after": 0, "unit": "cells", "measured": true},
+    {"kind": "correctness", "what": ".dsc debs byte-identical to build.sh", "before": 9, "after": 9, "unit": "debs", "measured": true}
+  ]
+}

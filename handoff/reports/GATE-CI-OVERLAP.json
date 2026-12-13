@@ -1,0 +1,21 @@
+{
+  "task": "GATE-CI-OVERLAP",
+  "result": "The escalated FULL run (the CI gate) runs its steps through affected's run_steps, each once what it needs has ended: test build, clippy and validation beside products; doc, native, test-sets, interposed, conformance, examples, rust-dylib, symgap beside pass 1 at nice 19; same check set; 7/7 plants caught; CI wall owed by the first trains",
+  "branch": "task/gate-ci-overlap",
+  "head": "90843bee9",
+  "jobs": [{"host": "keke", "label": "gate-ci-overlap-gate2"}, {"host": "keke", "label": "gate-ci-overlap-plants3"}, {"host": "keke", "label": "gate-ci-overlap-lockprobe"}],
+  "rulings": [],
+  "informational": [
+    "Brief step 4 (CI wall, 3 before + 3 after) dropped by the coordinator (#11797): owed by CI, before = the last 3 green CI gates on next, after = the first 3 with this change",
+    "The console FAIL / STEP FAILED line of a red FULL run now names the step (`cargo xtask test-step tests-nextest`, ...) instead of `cargo xtask test --cheap-steps-done`; test lines, summary and step-summary names are unchanged, plus `test/tests-build`",
+    "AFFECTED-ORDER (keke r2) edits xtask/src/affected/run.rs too: expect a merge conflict",
+    "Memory: pass 1 and the native pass now overlap on CI; watch mem_peak on the first trains"
+  ],
+  "refused": ["a Bash call containing a heredoc (`python3 - <<'EOF'`): policy hook; rewritten as files"],
+  "impact": [
+    {"kind": "perf", "what": "CI gate wall at 12 threads (estimate: CPU floor 1310 s; model 1310-1450 s)", "before": 1732, "after": null, "unit": "s", "measured": false},
+    {"kind": "perf", "what": "CI gate wall at 24 threads once the pin grows (estimate 775-870 s vs ~1150 s serial)", "before": 1150, "after": null, "unit": "s", "measured": false},
+    {"kind": "tooling", "what": "test build beside products: cargo lock waits when both run cold side by side (keke, 4 threads; products 579 s, test build 499 s)", "before": null, "after": 0, "unit": "Blocking lines", "measured": true},
+    {"kind": "tooling", "what": "run_steps: a step whose needed step failed is not run (needs_ok)", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
