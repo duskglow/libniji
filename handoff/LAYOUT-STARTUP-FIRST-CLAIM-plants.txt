@@ -5,3 +5,7 @@ lsfc-width-order | xtask/src/bins.rs | lit:order.sort_by_key(|(s, v)| (startup_o
 lsfc-no-startup-bin | xtask/src/bins.rs | lit:.min_by_key(|(n, b)| (added(&startup, &b.modes), added(sig, &b.modes), !tie && *n == 0, *n)) ==> .min_by_key(|(n, b)| (added(sig, &b.modes), !tie && *n == 0, *n)) | cargo test -p xtask --bin xtask bins:: | msg:a_start_up_group_prefers_a_bin_its_start_up_mode_touches
 # The check counts a later-use member's room as taken: the breach of the width order goes unseen.
 lsfc-check-blind | xtask/src/bins.rs | lit:.filter(|&i| !startup_of(&counted(&items[i].sig)).is_empty()).collect(); ==> .collect(); | cargo test -p xtask --bin xtask bins:: | msg:start_up_groups_claim_their_bins_before_later_use_groups
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# lsfc-width-order: CAUGHT, caught by xtask modules::bins::tests::start_up_groups_claim_their_bins_before_later_use_groups
+# lsfc-no-startup-bin: CAUGHT, caught by xtask modules::bins::tests::a_start_up_group_prefers_a_bin_its_start_up_mode_touches
+# lsfc-check-blind: CAUGHT, caught by xtask modules::bins::tests::start_up_groups_claim_their_bins_before_later_use_groups
