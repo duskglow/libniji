@@ -1,0 +1,6 @@
+# GATE-CI-OVERLAP-4: plants on the run-time conditions check (affinity not compared; nice and cgroup still are).
+# Run: cargo xtask plants handoff/GATE-CI-OVERLAP-4-plants.txt --dir <new-directory>
+gco4-cpus-compared | xtask/src/affected/run.rs | lit:("cgroup", cgroup)]) ==> ("cgroup", cgroup), ("CPUs", file("status")?.split("Cpus_allowed_list:").nth(1).unwrap_or("").split('\n').next().unwrap_or("").trim().to_string())]) | cargo test -p xtask --bin xtask a_step_that_runs_tests_refuses_conditions | msg:under \["taskset"
+gco4-no-guard | xtask/src/main.rs | lit:affected::same_conditions_as_parent(name)?; ==> let _ = affected::same_conditions_as_parent(name); | cargo test -p xtask --bin xtask a_step_that_runs_tests_refuses_conditions | msg:under \["nice"
+gco4-nice-not-compared | xtask/src/affected/run.rs | lit:Ok(vec![("nice", nice), ==> Ok(vec![("nice", String::new()), | cargo test -p xtask --bin xtask a_step_that_runs_tests_refuses_conditions | msg:under \["nice"
+gco4-cgroup-not-compared | xtask/src/affected/run.rs | lit:let differ = own.iter().zip(gate).filter(|(a, b)| a != b); ==> let differ = own.iter().zip(gate).filter(|(a, b)| a != b && a.0 != "cgroup"); | cargo test -p xtask --bin xtask a_step_that_runs_tests_refuses_conditions | msg:cgroup 0::/h

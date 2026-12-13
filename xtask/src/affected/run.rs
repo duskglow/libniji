@@ -644,22 +644,19 @@ pub(super) fn own_image() -> PathBuf {
     PathBuf::from(format!("/proc/{}/exe", std::process::id()))
 }
 
-/// What process `pid` runs under that its tests can observe and a gate step inherits: its nice value, real-time
-/// priority and scheduling policy (`/proc/<pid>/stat` fields 19, 40 and 41), the CPUs it may use
-/// (`Cpus_allowed_list` of `/proc/<pid>/status`) and its cgroup (`/proc/<pid>/cgroup`); proc(5).
+/// What process `pid` runs under that its tests can observe, a gate step inherits and the host never changes on a
+/// running job: its nice value, real-time priority and scheduling policy (`/proc/<pid>/stat` fields 19, 40 and 41)
+/// and its cgroup (`/proc/<pid>/cgroup`); proc(5). CPU affinity is not one: the host may re-pin a running job's
+/// processes one at a time (D-X.267).
 pub(super) fn process_conditions(pid: u32) -> Result<Vec<(&'static str, String)>, String> {
     let file = |f: &str| fs::read_to_string(format!("/proc/{pid}/{f}")).map_err(|e| format!("/proc/{pid}/{f}: {e}"));
     let stat = file("stat")?;
     // Field 3 on: after the command name, which may hold spaces and parentheses.
     let fields: Vec<&str> = stat.rsplit_once(") ").map_or(Vec::new(), |(_, r)| r.split(' ').collect());
     let field = |n: usize| fields.get(n - 3).map(|s| s.to_string()).ok_or(format!("/proc/{pid}/stat: no field {n}"));
-    let status = file("status")?;
-    let cpus = status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:"));
-    let cpus = cpus.map(|v| v.trim().to_string()).ok_or(format!("/proc/{pid}/status: no Cpus_allowed_list"))?;
     let cgroup = file("cgroup")?.trim().to_string();
     let (nice, rt, policy) = (field(19)?, field(40)?, field(41)?);
-    let priority = [("nice", nice), ("real-time priority", rt), ("scheduling policy", policy)];
-    Ok(priority.into_iter().chain([("CPUs", cpus), ("cgroup", cgroup)]).collect())
+    Ok(vec![("nice", nice), ("real-time priority", rt), ("scheduling policy", policy), ("cgroup", cgroup)])
 }
 
 /// `Err` naming each condition of step `step` (`own`) that is not its gate's (`gate`), both [`process_conditions`].
@@ -671,7 +668,7 @@ pub(super) fn conditions_differ(step: &str, own: &[(&str, String)], gate: &[(&st
     }
     Err(format!(
         "step {step} runs libniji's tests or processes under other conditions than its gate: {}. Run it as the \
-         gate's own child (no nice, chrt, taskset or other cgroup), or list it in LOW_PRIORITY_STEPS if it runs no \
+         gate's own child (no nice, chrt or other cgroup), or list it in LOW_PRIORITY_STEPS if it runs no \
          test (D-X.267)",
         diff.join(", ")
     ))

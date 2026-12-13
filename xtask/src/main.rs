@@ -433,7 +433,7 @@ fn run_serial(names: &[&str], mut run: impl FnMut(&str) -> Result<(), String>) -
 /// `cargo xtask test-step <name> [extra]`: one step of [`GATE_STEPS`] or [`PLAN_STEPS`], or one validation
 /// self-test, with its `step:` line.
 pub(crate) fn test_step(root: &Path, args: &[String]) -> Result<(), String> {
-    // Tests that set or read their priority, CPUs or cgroup see what the serial gate gave them.
+    // Tests that set or read their priority or cgroup see what the serial gate gave them.
     let name = args.first().map_or("", String::as_str);
     if !low_priority_step(name) {
         affected::same_conditions_as_parent(name)?;

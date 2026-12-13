@@ -101,9 +101,10 @@ From the critical-path model in GATE-HALF-CRITICAL-PATH 3/4b:
   (`step_modules_reach_only_their_steps`: main.rs's `test_steps / cheap_step not found`) was the merge with next; the
   merged head already carries the updated test.
 - **Conditions, each held (D-X.267):** priority (only `LOW_PRIORITY_STEPS` and the validation self-tests are niced;
-  a plan test pins that set), and priority, CPUs and cgroup again at run time (`cargo xtask test-step` and `cargo xtask
-  test` compare `/proc/self` with the parent's nice, policy, real-time priority, `Cpus_allowed_list` and cgroup and
-  fail naming the difference; tested through `test_step` in a child under real `nice -n 19`); cwd (root, as before)
+  a plan test pins that set), and priority and cgroup again at run time (`cargo xtask test-step` and `cargo xtask
+  test` compare `/proc/self` with the parent's nice, policy, real-time priority and cgroup and fail naming the
+  difference; tested through `test_step` in a child under real `nice -n 19`; CPU affinity dropped in leg 4, below);
+  cwd (root, as before)
   and environment (inherited; xtask sets no variable in process); inputs (the validation self-tests now wait for
   products: the loader proof reads `target/niji/ld-linux-x86-64.so.2`, which the products build rewrites); test
   groups (only pass 1 runs a grouped binary: the test-group test now checks `PASS2_PRODUCTS` and the interposed
@@ -114,6 +115,22 @@ From the critical-path model in GATE-HALF-CRITICAL-PATH 3/4b:
   wall both ways is owed to CI (the first CI gates after landing, against the last 3 before). The cheap measurement of
   the niced steps alone, direct vs niced, is in the report (`gate-ci-overlap-3-nicecost`).
 - **Plants:** `handoff/GATE-CI-OVERLAP-3-plants.txt` (6).
+
+## Leg 4 (GATE-CI-OVERLAP-4, branch `task/gate-ci-overlap-4`): affinity out of the run-time check
+
+- **Ruling (CR-GATE-CI-OVERLAP-3-R2, coordinator at the round-2 cap):** CPU affinity is the lab's to change while a
+  job runs (`slots-pin urgent`/`restore` re-pin a running CI job's tree one process at a time), so a step started
+  during that walk would have failed with a message blaming the plan. `process_conditions` now returns nice,
+  real-time priority, scheduling policy and cgroup only; the error text no longer names `taskset`. CPUs stay held by
+  construction (the plan test: every step's program is the gate's image or `nice`). D-X.267 updated.
+- **Test:** `a_step_that_runs_tests_refuses_conditions_other_than_its_gates` now also runs the `test-step` child
+  under `taskset -c <one of its CPUs>` and expects it to pass the check. It skips that case, saying why, when the test
+  may use only one CPU. The niced child is still refused.
+- **Merged origin/next** (clean) before the change.
+- **Not done** (ruling: this item only): the review's non-blocking notes (no test covers the `cargo xtask test`
+  call at main.rs `test_steps`; the PID-namespace assumption of `/proc/<pid>`; the LOW_PRIORITY_STEPS doc on the
+  loader proof; D-X.260 not pointing at D-X.267; plan order; story ids in comments).
+- **Plants:** `handoff/GATE-CI-OVERLAP-4-plants.txt` (4).
 
 ## Next step
 

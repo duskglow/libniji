@@ -402,13 +402,14 @@ fn the_full_plan_runs_every_gate_step_once_after_what_it_needs() {
     assert_eq!(log_section(text, "missing"), "");
 }
 
-// A gate step that runs tests checks, before anything else, that it runs under its gate's conditions (priority, CPUs,
-// cgroup), so a plan that nices or pins it fails at once with the step named, not in the tests that read those. Here
-// through `cargo xtask test-step`'s entry, in a child of this test: started directly the check passes (the unknown
-// step is then the error), started under `nice -n 19` it names the nice value.
+// A gate step that runs tests checks, before anything else, that it runs under its gate's priority and cgroup, so a
+// plan that nices it fails at once with the step named, not in the tests that read those. CPU affinity is not
+// compared: the host may re-pin a running gate's processes one at a time, and a step started meanwhile must still run
+// (D-X.267). Here through `cargo xtask test-step`'s entry, in a child of this test: started directly or under
+// `taskset` on one CPU the check passes (the unknown step is then the error); under `nice -n 19` it names the nice.
 #[test]
 fn a_step_that_runs_tests_refuses_conditions_other_than_its_gates() {
-    // Trace: no spec clause (gate tooling; GATE-CI-OVERLAP-3).
+    // Trace: no spec clause (gate tooling).
     const CHILD: &str = "XTASK_TEST_STEP_CONDITIONS_CHILD";
     if let Some(want) = std::env::var_os(CHILD) {
         let e = crate::test_step(&root(), &["no-such-step".to_string()]).expect_err("an unknown step");
@@ -417,31 +418,41 @@ fn a_step_that_runs_tests_refuses_conditions_other_than_its_gates() {
         return;
     }
     let row = |k: &'static str, v: &str| (k, v.to_string());
-    let gate = [row("nice", "0"), row("CPUs", "0-11"), row("cgroup", "0::/g")];
+    let gate = [row("nice", "0"), row("scheduling policy", "0"), row("cgroup", "0::/g")];
     assert_eq!(conditions_differ("tests", &gate, &gate), Ok(()));
-    let e = conditions_differ("tests", &[row("nice", "19"), row("CPUs", "0-11"), row("cgroup", "0::/h")], &gate).unwrap_err();
-    assert!(e.contains("step tests ") && e.contains("nice 19 (the gate's 0)") && e.contains("cgroup 0::/h (the gate's 0::/g)") && !e.contains("CPUs"), "{e}");
+    let e = conditions_differ("tests", &[row("nice", "19"), row("scheduling policy", "0"), row("cgroup", "0::/h")], &gate).unwrap_err();
+    assert!(e.contains("step tests ") && e.contains("nice 19 (the gate's 0)") && e.contains("cgroup 0::/h (the gate's 0::/g)") && !e.contains("policy"), "{e}");
     let own = process_conditions(std::process::id()).unwrap();
-    let keys: Vec<&str> = own.iter().map(|(k, _)| *k).collect();
-    assert_eq!(keys, ["nice", "real-time priority", "scheduling policy", "CPUs", "cgroup"]);
-    assert!(own.iter().all(|(_, v)| !v.is_empty()), "{own:?}");
     let me = format!("{}::a_step_that_runs_tests_refuses_conditions_other_than_its_gates", module_path!().split_once("::").map_or("", |(_, p)| p));
-    let run = |niced: bool, want: &str| {
-        let mut c = Command::new(if niced { PathBuf::from("nice") } else { own_image() });
-        if niced {
-            c.args(["-n".as_ref(), "19".as_ref(), own_image().as_os_str()]);
+    // `how`: the wrapper and its arguments before this binary, if any.
+    let run = |how: &[&str], want: &str| {
+        let mut c = Command::new(how.first().map_or(own_image(), PathBuf::from));
+        if !how.is_empty() {
+            c.args(&how[1..]).arg(own_image());
         }
         let o = c.args([me.as_str(), "--exact", "--nocapture"]).env(CHILD, want).output().unwrap();
         let out = String::from_utf8_lossy(&o.stdout);
-        assert!(o.status.success() && out.contains("child checked") && out.contains("1 passed"), "niced {niced}: {o:?}");
+        assert!(o.status.success() && out.contains("child checked") && out.contains("1 passed"), "under {how:?}: {o:?}");
     };
-    run(false, "usage: cargo xtask test-step <step>");
+    let usage = "usage: cargo xtask test-step <step>";
+    run(&[], usage);
+    let status = read(Path::new("/proc/self/status"));
+    let cpus = status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:")).unwrap().trim().to_string();
+    let first = cpus.split([',', '-']).next().unwrap().to_string();
+    if first == cpus {
+        println!("skip the child on fewer CPUs: this test may use only CPU {cpus}, so no smaller set exists");
+    } else {
+        run(&["taskset", "-c", &first], usage);
+    }
     let nice = own[0].1.clone();
     if nice == "19" {
         println!("skip the niced child: this test runs at nice 19 already, so `nice -n 19` changes nothing");
     } else {
-        run(true, &format!("step no-such-step runs libniji's tests or processes under other conditions than its gate: nice 19 (the gate's {nice})"));
+        run(&["nice", "-n", "19"], &format!("step no-such-step runs libniji's tests or processes under other conditions than its gate: nice 19 (the gate's {nice})"));
     }
+    let keys: Vec<&str> = own.iter().map(|(k, _)| *k).collect();
+    assert_eq!(keys, ["nice", "real-time priority", "scheduling policy", "cgroup"]);
+    assert!(own.iter().all(|(_, v)| !v.is_empty()), "{own:?}");
 }
 
 // AFFECTED-LAYOUT-ROWS-2: the binaries of the nextest test groups are read from the grouped overrides; any other
