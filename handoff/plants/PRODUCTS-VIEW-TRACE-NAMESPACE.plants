@@ -1,4 +1,4 @@
 # PRODUCTS-VIEW-TRACE-NAMESPACE: a trace in the products view runs outside it (D-X.273)
-trace-in-view | tools/hottext/runner.sh | lit:    [ -z "${NIJI_SO_VIEW_OUTSIDE:-}" ] || guard=(python3 -I "$here/outside.py" tools/hottext/guard.py) ==> | cargo test -p xtask --bin xtask a_build_in_its_own_view | msg:runs its tracer in this process.s user namespace
+trace-in-view | tools/hottext/runner.sh | lit:    [ -z "${NIJI_SO_VIEW_OUTSIDE:-}" ] || guard=(python3 -B -I "$here/outside.py" tools/hottext/guard.py) ==> | cargo test -p xtask --bin xtask a_build_in_its_own_view | msg:runs its tracer in this process.s user namespace
 status-lost | tools/so_view.py | lit:reply.sendall(f"signal {-code}".encode() if code < 0 else f"exit {code}".encode()) ==> reply.sendall(b"exit 0") | cargo test -p xtask --bin xtask a_build_in_its_own_view | msg:status comes back through the view
 no-outside-env | tools/so_view.py | lit:                os.environ[OUTSIDE_ENV] = str(outside.fileno()) ==> | cargo test -p xtask --bin xtask a_build_in_its_own_view | msg:runs its tracer in this process.s user namespace

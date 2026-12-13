@@ -22,8 +22,8 @@ run_traced() { # <names out> <log> <env assignment>... -- <program> <args...>: s
     # away (a CPU ceiling) or never ends (a long wall backstop); load alone never ends a trace.
     local guard=(python3 -B "$here/guard.py")
     # In a product build's view of the tree (tools/so_view.py) the trace runs outside it, in the namespaces the build
-    # was started in: a program in another user namespace takes other paths (D-X.191).
-    [ -z "${NIJI_SO_VIEW_OUTSIDE:-}" ] || guard=(python3 -I "$here/outside.py" tools/hottext/guard.py)
+    # was started in: a program in another user namespace takes other paths (D-X.273).
+    [ -z "${NIJI_SO_VIEW_OUTSIDE:-}" ] || guard=(python3 -B -I "$here/outside.py" tools/hottext/guard.py)
     ( rc=0; : > "$log"; "${guard[@]}" "$log" env "${envs[@]}" HOT_TEXT_REDIRECT="${hot_redirect:-}" HOT_TEXT_OUT="$out" ${HOTTEXT_GDB:-gdb} -nx -batch -x "$here/trace_gdb.py" --args "$@" || rc=$?; echo $rc > "$log.rc" ) &
 }
 
