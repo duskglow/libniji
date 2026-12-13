@@ -247,8 +247,14 @@ def tu_values(header, names, cxx):
 def error_lines(stderr, src):
     """The probe unit's lines that have an error: an error in the unit itself, or one inside a header whose
     `in expansion of macro` note points at the unit. Only file names, line numbers and the word `error` are read."""
+    return error_sites(stderr, src)[0]
+
+
+def error_sites(stderr, src):
+    """(error_lines, the number of errors inside headers that no note points back at the unit): a header that does
+    not compile on its own counts even where a unit line also has an error."""
     base = os.path.basename(src)
-    out, pending = set(), False
+    out, pending, orphans = set(), False, 0
     for line in stderr.splitlines():
         m = re.match(r"^(.*?):(\d+):(?:\d+:)? (error|fatal error|note|warning):", line)
         if not m:
@@ -256,6 +262,7 @@ def error_lines(stderr, src):
         mine = os.path.basename(m.group(1)) == base
         kind = m.group(3)
         if kind in ("error", "fatal error"):
+            orphans += pending
             if mine:
                 out.add(int(m.group(2)))
                 pending = False
@@ -264,7 +271,7 @@ def error_lines(stderr, src):
         elif kind == "note" and pending and mine:
             out.add(int(m.group(2)))
             pending = False
-    return out
+    return out, orphans + pending
 
 
 class Side:

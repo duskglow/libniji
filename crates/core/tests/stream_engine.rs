@@ -185,7 +185,7 @@ fn positions_count_read_ahead_and_pending() {
     s.getc(&mut b, &mut m).unwrap();
     assert_eq!((m.pos, s.tell(&mut m)), (4, Ok(1)));
     s.write(&mut b, &mut m, b"X");
-    assert_eq!(s.role, Role::Writing, "switched without a flush");
+    assert_eq!(s.role(), Role::Writing, "switched without a flush");
     assert_eq!(s.tell(&mut m), Ok(2));
     assert_eq!(s.seek(&mut b, &mut m, -1, Whence::End), Ok(9));
     assert_eq!(m.data, b"0X23456789", "the write landed at the logical position");

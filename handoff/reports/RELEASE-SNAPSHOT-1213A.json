@@ -1,0 +1,33 @@
+{
+  "task": "RELEASE-SNAPSHOT-1213A",
+  "result": "snapshot 2026-12-12.4 of a9905c0ed SNAPSHOT-READY (114 pass, 0 fail, 0 new, 7 recorded); debs 9/9 identical, rustc-web 1.96 9/9, six builds identical on 54 layout lines; steps 0/1/1b/1c pass (scipy libniji#34 fixed: issue sequence prints 31, read-back table = stock); staging 12/12",
+  "branch": "task/release-snapshot-1213a",
+  "head": "987959682",
+  "jobs": [
+    {"host": "mei", "label": "release-snapshot-1213a-gate-b1"},
+    {"host": "mei", "label": "snap-20261212-4-debs-1"},
+    {"host": "mei", "label": "snap-20261212-4-gate-1"},
+    {"host": "mei", "label": "snap-20261212-4-plants-1"},
+    {"host": "mei", "label": "snap-20261212-4-heapnode-1"},
+    {"host": "keke", "label": "snap-20261212-4-hc-1"},
+    {"host": "mei", "label": "snap-20261212-4-cdiff-1"}
+  ],
+  "rulings": [
+    {"item": "team #133: merge origin/next into task/release-snapshot-1213a (docs/RELEASE-NOTES.md conflict only, after 1212C landed d4d851b3b; next's file = this branch's acaa1b04d)", "recommendation": "yes, take the branch side (next's file + the 12-12.3 section); or let the next keeper resolve it as a mechanical CI conflict"}
+  ],
+  "informational": [
+    "1212C's branch landed (d4d851b3b) during this run; this branch carries the same 12-12.2 notes commit (cherry-picked) and the same allowed.toml, so it conflicts with next in docs/RELEASE-NOTES.md only (team #133)",
+    "13 steps end rc 1 at every snapshot (g14b, g14bstock, gn, hp4, dlcd, y14, ystage2cmp, drp, drp-ref, fp, yb9, yb10, yhc); the verdict passes them",
+    "six-build layout lines 55 -> 54: 12-12.3 printed a 'WARN near the edge (under 1%)' line for window bin 0 (headroom 184 B); at a9905c0ed bin 0 has 824 B headroom, so no WARN line; all six builds agree",
+    "rustc-web 1.96 builds differ from the rustc 1.95 builds only in .rodata1 WINDOW-BIN-BYTES (37608 vs 38120 B), as at 12-12.3: another toolchain",
+    "x87 hyperbolic smoke: libniji within 0.407 ulp of the exact value, stock trixie off by up to 1.58 ulp (flag #9718)",
+    "MAP_ANON matrix INFO cells (-Wsystem-headers with kernel headers) 56 -> 28 after 4849574ab (sys/mman.h alias pairs); blocking 0",
+    "harness: this run's mesa-dl/ was not copied with the harness, so the mesa row first ended rc 2 at the sha check; rerun with 1212C's tarball (sha 592272df) passed"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "scipy MessageStream sequence (write, ftell, rewind, fread on open_memstream) against staged debs (libniji#34)", "before": 0, "after": 31, "unit": "bytes read back", "measured": true},
+    {"kind": "correctness", "what": "MEMSTREAM-READ-BACK-2 read-back table lines differing from stock trixie, staged debs (dyn + static)", "before": 147, "after": 0, "unit": "lines", "measured": true},
+    {"kind": "correctness", "what": ".dsc debs byte-identical to build.sh", "before": 9, "after": 9, "unit": "debs", "measured": true}
+  ]
+}

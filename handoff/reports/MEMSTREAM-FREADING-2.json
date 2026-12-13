@@ -1,0 +1,14 @@
+{
+  "task": "MEMSTREAM-FREADING-2",
+  "result": "Review blocker fixed by construction (D-12.39): State::role/last private to niji::stream; one reset after a failed write (State::write_failed) for drain_to, write_straddle and write_direct; 10 failed-write rows match the reference (0111 on every path); plants 4/4 caught",
+  "branch": "task/memstream-freading-2",
+  "head": "76066afe2",
+  "jobs": [{"host": "keke", "label": "memstream-freading-2-gate"}, {"host": "keke", "label": "memstream-freading-2-plants"}],
+  "rulings": [],
+  "informational": [
+    "Straddling fwrite into a nearly full 64-byte caller buffer whose descriptor fails: libniji's fwrite fails at once (ferror 1); the reference's fwrite keeps the bytes buffered (ferror 0, error deferred to a later flush). The direction agrees; probe keke ~/work/MEMSTREAM-FREADING-2/probe/failw.c (709d533e2736). Not changed here.",
+    "Review notes left open (not blocking): __fpurge/setvbuf flush/release_buffer keep the last direction through idle() and no probe row covers __fpurge; no D-row for returning 1 rather than the raw flag value."
+  ],
+  "refused": ["a heredoc in a Bash command (hook policy; rewritten with the Write tool)"],
+  "impact": [{"kind": "correctness", "what": "__fwriting after a failed write answers the same on every output path (10 probe rows)", "before": null, "after": 10, "unit": "rows matching the reference", "measured": true}]
+}

@@ -20,6 +20,8 @@ pub(super) enum Class {
     XtaskTestCode,
     /// XTASK-AFFECTED-XTASK: a module of [`XTASK_TOOLS`]: the xtask unit tests, clippy and `cargo xtask static`.
     XtaskTool,
+    /// A leaf module of [`XTASK_TRAIN`]: its steps, the xtask unit tests, clippy and `cargo xtask static`.
+    XtaskStep,
     /// XTASK-AFFECTED-MATH: the math export wiring (`s10_math.tsv`, `s10_math_gen.rs`, `csys/src/adapter/math_*.c`).
     MathWiring,
     /// XTASK-AFFECTED-MATH: a generated coefficient file `crates/math/src/coeffs/<family>.rs`.
@@ -175,6 +177,18 @@ pub(super) const XTASK_TOOLS: &[(&str, &str)] = &[
     ("health", "the code-health signals and ratchet (static: health-sites; precheck: health through main.rs)"),
     // UTIL-HARNESS: the utilities' transcript harness; its own tests are the xtask unit tests and xtask/tests/transcripts.rs.
     ("transcript", "`cargo xtask transcript`, the utilities' transcript harness, not a gate step"),
+    ("time_bounds", "the elapsed-time assertion check (static: time-bounds)"),
+    ("memos", "the memo-site check (static: memo-sites)"),
+    ("abi_types", "the type and value tables check (static: abi-types)"),
+    ("callsites", "the call-site tables check (static: callsites)"),
+    ("visibility", "the visibility tables check (static: visibility; callsites calls it)"),
+];
+
+/// The uses of a leaf module of [`XTASK_TRAIN`] from a module that is not a leaf, each running only that module's
+/// own steps: (user, step module, why). Read by the unit test only.
+#[cfg(test)]
+pub(super) const XTASK_STEP_USES: &[(&str, &str, &str)] = &[
+    ("spec", "trace", "`spec::stubs` ends with `trace::run`, the trace step; `stubs` is in the row's checks"),
 ];
 
 /// XTASK-AFFECTED-XTASK: the uses of an [`XTASK_TOOLS`] module from a module that escalates to FULL, each a call that
@@ -188,6 +202,20 @@ pub(super) const XTASK_TOOL_USES: &[(&str, &str, &str)] = &[
     ("precheck", "records", "`train_owned_verdict` reads the views for its note's hint; only `cargo xtask precheck` runs it, and its test is an xtask unit test"),
     ("coverage", "fuzz", "the fuzz library's test set runs on the fuzz workspace's pinned nightly (`fuzz::nightly_cargo`), as the gate's fuzz-check does"),
 ];
+
+/// An xtask source off the product path (each table's unit test keeps it so): a tool module ([`XTASK_TOOLS`]) or a
+/// leaf step module ([`XTASK_TRAIN`]).
+fn xtask_leaf_class(path: &str) -> Option<Class> {
+    if !path.ends_with(".rs") {
+        None
+    } else if xtask_module(path).is_some_and(|m| XTASK_TOOLS.iter().any(|(t, _)| *t == m)) {
+        Some(Class::XtaskTool)
+    } else if xtask_row(path).is_some_and(|r| r.leaf) {
+        Some(Class::XtaskStep)
+    } else {
+        None
+    }
+}
 
 /// Is `path` the source `file` or, for an xtask file `xtask/src/<m>.rs`, a file of its module (`xtask/src/<m>/`)?
 /// The rules below name a module by its root file.
@@ -369,9 +397,8 @@ pub(super) fn classify(path: &str) -> Option<Class> {
     if path.starts_with("xtask/tests/") {
         return Some(Class::XtaskTestCode);
     }
-    // XTASK-AFFECTED-XTASK: a tool module off the product path (the table's unit test keeps it so).
-    if path.ends_with(".rs") && xtask_module(path).is_some_and(|m| XTASK_TOOLS.iter().any(|(t, _)| *t == m)) {
-        return Some(Class::XtaskTool);
+    if let Some(c) = xtask_leaf_class(path) {
+        return Some(c);
     }
     if path.starts_with("xtask/") {
         return full("xtask (its commands are part of the gate)");

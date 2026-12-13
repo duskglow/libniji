@@ -11,6 +11,7 @@
 
 use crate::arch::Arch;
 use crate::cache::Cache;
+use core::ops::ControlFlow;
 use niji_rt::cpu::Features;
 
 /// The compile-time installation prefix (R14-3 (a)): `NIJI_PREFIX` when the build sets it, else `/`
@@ -291,13 +292,16 @@ pub fn trusted<A: Arch>(dir: &[u8]) -> bool {
 
 /// Each trusted directory (threat model rule 5, the same set as [`trusted`]), in the default
 /// search's order: the system's default directories when the prefix is `/`, else
-/// `<prefix>/<libdir>`. `each` returns true to stop; returns whether it did.
-pub fn trusted_dirs<A: Arch>(each: &mut dyn FnMut(&[u8]) -> bool) -> bool {
+/// `<prefix>/<libdir>`. The walk stops when `each` breaks.
+pub fn trusted_dirs<A: Arch>(each: &mut dyn FnMut(&[u8]) -> ControlFlow<()>) {
     if PREFIX == "/" {
-        return A::SYSTEM_DIRS.iter().any(|d| each(d.as_bytes()));
+        let _ = A::SYSTEM_DIRS.iter().try_for_each(|d| each(d.as_bytes()));
+        return;
     }
     let mut own = PathBuf::default();
-    own_lib(b"", &mut own) && each(own.as_bytes())
+    if own_lib(b"", &mut own) {
+        let _ = each(own.as_bytes());
+    }
 }
 
 /// The tokens and the value each expands to, in the order they are matched.
@@ -389,31 +393,33 @@ fn in_list<A: Arch>(list: &[u8], seps: &[u8], origin: Option<&[u8]>, name: &[u8]
 /// each expanded (`RTLD_DI_SERINFO`, dlinfo(3)): the `DT_RPATH`s of the chain (when `chain[0]` has
 /// no `DT_RUNPATH`; each object's own only while it has no `DT_RUNPATH`), `LD_LIBRARY_PATH`,
 /// `chain[0]`'s `DT_RUNPATH`, then the default directories. The cache is not a directory and the
-/// `glibc-hwcaps` subdirectories are tried inside each one, so neither is listed. `each` returns
-/// false to stop.
-pub fn dirs<A: Arch>(chain: &[Scope<'_>], ctx: &Ctx<'_>, each: &mut dyn FnMut(&[u8]) -> bool) {
+/// `glibc-hwcaps` subdirectories are tried inside each one, so neither is listed. The walk stops
+/// when `each` breaks.
+pub fn dirs<A: Arch>(chain: &[Scope<'_>], ctx: &Ctx<'_>, each: &mut dyn FnMut(&[u8]) -> ControlFlow<()>) {
     let me = chain.first().copied().unwrap_or_default();
     let program_origin = chain.last().and_then(|s| s.origin);
     let env_path = if ctx.secure { None } else { ctx.library_path };
     let mut dir = PathBuf::default();
-    let mut list = |l: &[u8], seps: &[u8], origin: Option<&[u8]>, each: &mut dyn FnMut(&[u8]) -> bool| {
-        l.split(|b| seps.contains(b)).all(|elem| !expand::<A>(elem, origin, ctx, &mut dir) || each(dir.as_bytes()))
+    let mut list = |l: &[u8], seps: &[u8], origin: Option<&[u8]>, each: &mut dyn FnMut(&[u8]) -> ControlFlow<()>| {
+        l.split(|b| seps.contains(b)).try_for_each(|elem| {
+            if expand::<A>(elem, origin, ctx, &mut dir) { each(dir.as_bytes()) } else { ControlFlow::Continue(()) }
+        })
     };
     if me.runpath.is_none() {
         for s in chain.iter().filter(|s| s.runpath.is_none()) {
-            if s.rpath.is_some_and(|r| !list(r, b":", s.origin, each)) {
+            if s.rpath.is_some_and(|r| list(r, b":", s.origin, each).is_break()) {
                 return;
             }
         }
     }
-    if env_path.is_some_and(|p| !list(p, b":;", program_origin, each)) {
+    if env_path.is_some_and(|p| list(p, b":;", program_origin, each).is_break()) {
         return;
     }
-    if me.runpath.is_some_and(|r| !list(r, b":", me.origin, each)) {
+    if me.runpath.is_some_and(|r| list(r, b":", me.origin, each).is_break()) {
         return;
     }
     if PREFIX == "/" {
-        let _ = A::SYSTEM_DIRS.iter().all(|d| each(d.as_bytes()));
+        let _ = A::SYSTEM_DIRS.iter().try_for_each(|d| each(d.as_bytes()));
         return;
     }
     let mut lib = PathBuf::default();

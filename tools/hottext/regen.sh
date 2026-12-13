@@ -247,7 +247,7 @@ echo "hot-text: $(wc -l < "$work/new.keys") keys traced ($profile), $(grep -vc '
 echo "true=$work/startup.names" >> "$work/modes"
 for f in "$work"/probe/names.*; do if [ -e "$f" ]; then echo "${f##*/names.}=$f" >> "$work/modes"; fi; done
 # LAYOUT-WINDOW-BINS-4: a phase mode of page_faults.c (its block prints `f1 - f0`) counts only the faults
-# after its warm-up, which ends at its first getrusage (minflt() at f0; nothing earlier in the process
+# after its warm-up, which ends at its first getrusage (fault_count() at f0; nothing earlier in the process
 # calls it). The names its trace touched up to that call are the signature mode `<mode>.pre`, so the
 # planner (xtask/src/bins.rs, WARM_UP) puts the measured phase's sections into windows the warm-up faulted.
 phase=$(awk 'match($0, /strcmp\(argv\[1\], "[A-Za-z0-9_]+"\)/) { m = substr($0, RSTART + 17, RLENGTH - 19) } /f1 - f0/ { print m }' \
@@ -263,7 +263,7 @@ for m in $phase; do
         exit 1
     fi
     if ! grep -qx getrusage "$f"; then
-        echo "regen: phase mode $m: its trace never ran getrusage (minflt() at f0 ends the warm-up)" >&2
+        echo "regen: phase mode $m: its trace never ran getrusage (fault_count() at f0 ends the warm-up)" >&2
         exit 1
     fi
     sed '/^getrusage$/q' "$f" > "$f.pre"

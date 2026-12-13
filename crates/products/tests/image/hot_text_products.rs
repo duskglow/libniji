@@ -1,5 +1,5 @@
 //! Page faults of short static programs (PAGEFAULTS-2): `tests/oracle/page_faults.c` linked
-//! statically against the products reports its own minor-fault count (getrusage ru_minflt). The
+//! statically against the products reports its own fault count (`fault_count.h`). The
 //! library's startup, stdio, printf and setlocale functions are grouped into `.text.hot.*`
 //! (the build's traced `hot-text.list`, xtask/src/hottext.rs); scattered, the setlocale + printf
 //! program touched ~34 separate 64 KiB text windows, one fault each. The bounds below hold the
@@ -9,10 +9,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
 #[path = "../../../core/tests/support/contain.rs"]
 mod contain;
+#[path = "../../../core/tests/support/fault_count.rs"]
+mod fault_count;
 #[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
 use std::path::{Path, PathBuf};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -304,7 +307,7 @@ fn stage(exe: &Path, run: &Path) {
     assert!(st.success(), "cp {} {} failed: {st:?}", exe.display(), run.display());
 }
 
-/// The lowest minor-fault count the program reports over [`RUNS`] runs of `mode` that read no page from storage, after one
+/// The lowest fault count the program reports over [`RUNS`] runs of `mode` ([`fault_count::series`]), after one
 /// discarded warm-up run. The counter includes what the child does between fork/spawn and exec;
 /// the first spawn of a process touches spawn code its parent has not used yet (+1 once in every
 /// 200-run series without randomisation), so it is not counted.
@@ -340,6 +343,126 @@ fn call_dir() -> PathBuf {
     let n = CALL.fetch_add(1, Ordering::Relaxed);
     assert!(n < 10_000, "call_dir: {n} calls in one process; widen the number (and keep CALL_DIR_LEN)");
     PathBuf::from(format!("/tmp/n{:010}-{n:04}", std::process::id()))
+}
+
+/// no spec clause (the harness's `fault_count`). A run with a major fault is dropped, not counted, however low it
+/// reads, and the series fails only when [`RUNS`] extra runs leave fewer than [`RUNS`] clean ones. The series pins
+/// every file range its warm-up mapped, so a reference run stays exact when the page cache drops its files' pages
+/// before every run (posix_fadvise DONTNEED, which drops the clean cached pages of a file nobody maps or locks).
+#[test]
+fn harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault() {
+    let line = "7f0000001000-7f0000003000 r-xp 00002000 fc:01 123                        /usr/lib/a b.so";
+    let r = fault_count::parse(&format!("faults 53 major 0\n7ffd00000000-7ffd00001000 rw-p 00000000 00:00 0 [stack]\n{line}\n")).unwrap();
+    let a = fault_count::Mapped { path: PathBuf::from("/usr/lib/a b.so"), dev: niji::fs::makedev(0xfc, 1), ino: 123, offset: 0x2000, len: 0x2000 };
+    assert_eq!((r.count, r.major, &r.maps[..]), (53, 0, &[a.clone()][..]), "{line:?} was not read");
+    assert_eq!(fault_count::parse("faults 52 major 3\n").map(|r| (r.count, r.major)), Ok((52, 3)), "the major faults were not read");
+    for bad in ["faults -1 major 0", "faults 53 major -1", "faults 53", "major 0 faults 53", "faults 53 major", "minflt 53", "", "faults 53 major 0\n7f-7f r-xp"] {
+        assert!(fault_count::parse(bad).is_err(), "{bad:?} was counted");
+    }
+    let report = |major, maps: Vec<fault_count::Mapped>| fault_count::Report { count: 53, major, maps };
+    assert_eq!(fault_count::counted(&report(0, vec![a.clone()])), Some(53));
+    assert_eq!(fault_count::counted(&report(1, vec![a])), None, "a run with a major fault was counted");
+    // Scripted series (count, major faults), the warm-up first, mapping this test's own program.
+    let me = std::env::current_exe().unwrap();
+    let st = std::fs::metadata(&me).unwrap();
+    let mapped = format!("00400000-00401000 r--p 00000000 {:x}:{:x} {} {}", niji::fs::major(st.dev()), niji::fs::minor(st.dev()), st.ino(), me.display());
+    let scripted = |reports: &[(u64, u64)]| {
+        let mut it = reports.iter();
+        fault_count::series(RUNS, &[], |_| {}, |warm| {
+            let (n, m) = it.next().expect("the series asked for more than RUNS extra runs");
+            format!("faults {n} major {m}\n{}", if warm { mapped.as_str() } else { "" })
+        })
+    };
+    let clean = [(53, 0); RUNS];
+    let lower_major = [&[(50, 0), (52, 1)][..], &clean].concat();
+    assert_eq!(scripted(&lower_major), Ok((50, clean.map(|r| r.0).to_vec())), "a run with a major fault or the warm-up was counted");
+    let runs_extra = [&[(50, 0)][..], &[(40, 1); RUNS], &clean].concat();
+    assert_eq!(scripted(&runs_extra).map(|s| s.1), Ok(clean.map(|r| r.0).to_vec()), "{RUNS} dropped runs failed the series");
+    let one_more = [&[(50, 0)][..], &[(40, 1); RUNS + 1], &clean[1..]].concat();
+    assert!(scripted(&one_more).is_err(), "fewer than {RUNS} clean runs of {} were counted", 2 * RUNS);
+    // The build tree, not /tmp: the page cache of a RAM file system cannot be dropped this way.
+    let dir = root().join(format!("target/niji-pin-{:010}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pages = 64;
+    let evict = |f: &Path| {
+        let file = std::fs::File::open(f).unwrap();
+        let fd = niji_kernel::Fd::new(std::os::fd::AsRawFd::as_raw_fd(&file));
+        CSys.fadvise(fd, 0, 0, niji_kernel::uapi::POSIX_FADV_DONTNEED).expect("posix_fadvise");
+    };
+    let after_eviction = |f: &Path| -> usize {
+        evict(f);
+        let file = std::fs::File::open(f).unwrap();
+        let fd = niji_kernel::Fd::new(std::os::fd::AsRawFd::as_raw_fd(&file));
+        let r = CSys.mmap(0, pages * 4096, niji_kernel::uapi::PROT_READ, niji_kernel::uapi::MAP_SHARED, Some(fd), 0).expect("mmap");
+        let mut v = vec![0u8; pages];
+        CSys.mincore(&r, &mut v).expect("mincore");
+        CSys.munmap(r).expect("munmap");
+        v.iter().filter(|b| **b & 1 != 0).count()
+    };
+    let (free, pinned) = (dir.join("free"), dir.join("pinned"));
+    for f in [&free, &pinned] {
+        std::fs::write(f, vec![7u8; pages * 4096]).unwrap();
+        std::fs::File::open(f).unwrap().sync_all().unwrap();
+    }
+    let resident = after_eviction(&free);
+    if resident == pages {
+        let _ = std::fs::remove_dir_all(&dir);
+        skip_note::skipped("hot_text_products: posix_fadvise DONTNEED drops no page of the build tree's file system, so pinning is not shown");
+        return;
+    }
+    let held = {
+        let st = std::fs::metadata(&pinned).unwrap();
+        let m = fault_count::Mapped { path: pinned.clone(), dev: st.dev(), ino: st.ino(), offset: 0, len: u64::try_from(pages * 4096).unwrap() };
+        let other_fs = fault_count::Mapped { dev: st.dev() ^ 1, ..m.clone() };
+        assert!(fault_count::pin(&[other_fs], &[]).is_err(), "a file of another file system with the mapped inode number was pinned");
+        let _pin = fault_count::pin(&[m], &[]).unwrap();
+        after_eviction(&pinned)
+    };
+    // A dynamic probe of the products whose program, ld.so and libc.so.6 the page cache dropped reports the major
+    // faults that read them back.
+    let lib = dir.join("dyn");
+    let probe = dyn_startup_program(&lib);
+    let objs = [probe.clone(), lib.join("ld-linux-x86-64.so.2"), lib.join("libc.so.6")];
+    for f in &objs {
+        std::fs::File::open(f).unwrap().sync_all().unwrap();
+        after_eviction(f);
+    }
+    let o = Command::new(&probe).arg0("page_faults").arg("true").env_clear().env("LD_LIBRARY_PATH", &lib).current_dir("/").stdin(Stdio::null()).output().expect("the probe");
+    let err = String::from_utf8_lossy(&o.stderr);
+    let cold = fault_count::parse(&err);
+    // The loader cache is mapped and unmapped before any report, so only its pin by name covers it (any program
+    // start on the host reads it back, so evicting it shows nothing).
+    let cache = Path::new("/etc/ld.so.cache");
+    let cache_pinned = !cache.is_file() || fault_count::pin(&[], &[]).is_ok_and(|p| p.files.iter().any(|f| f == cache));
+    // The dynamic reference, run from the build tree, with its program evicted before each counted run: pinned
+    // from its warm-up's maps, it stays green. Only the build tree's file is evicted: the host's are shared.
+    let series = reference_probe(true).map(|reference| {
+        std::fs::File::open(&*reference).unwrap().sync_all().unwrap();
+        let mut evicted = 0;
+        let run = |warm: bool| {
+            let o = Command::new(&*reference).arg("true").env_clear().envs(warm.then_some(("NIJI_MAPS", "1"))).current_dir("/").stdin(Stdio::null()).output().expect("the reference");
+            assert!(o.status.success(), "{} true: {o:?}", reference.display());
+            String::from_utf8_lossy(&o.stderr).into_owned()
+        };
+        let counts = fault_count::series(RUNS, &[], |_| {
+            evict(&reference);
+            evicted += 1;
+        }, run);
+        (counts, evicted)
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(held, pages, "a pinned file lost pages to an eviction that left {resident} of {pages} pages of an unpinned one");
+    assert!(cold.as_ref().is_ok_and(|r| r.major > 0), "a run with its program, ld.so and libc.so.6 evicted reported no major fault: {err:?}");
+    assert!(cache_pinned, "a series does not pin the loader cache");
+    match series {
+        Some((counts, evicted)) => {
+            let (_, seen) = counts.unwrap_or_else(|why| panic!("a reference series with its program evicted before each run: {why}"));
+            assert!(evicted >= RUNS, "nothing was evicted");
+            eprintln!("reference true, files evicted before each run: {seen:?}");
+        }
+        None => skip_note::skipped("hot_text_products: no dynamic reference probe, so a reference series is not shown"),
+    }
 }
 
 #[test]
@@ -378,7 +501,7 @@ fn harness_failed_run_reports_its_stderr() {
     let o = Command::new("sh").args(["-c", "echo 'page_faults: not found' >&2; exit 127"]).stdin(Stdio::null()).output().expect("sh");
     let why = run_failure("probe", &o).expect("a failed run must read as a failure");
     assert!(why.contains("127") && why.contains("page_faults: not found"), "the failure does not carry the status and stderr: {why}");
-    let ok = Command::new("sh").args(["-c", "echo minflt 1 >&2"]).stdin(Stdio::null()).output().expect("sh");
+    let ok = Command::new("sh").args(["-c", "echo faults 1 major 0 >&2"]).stdin(Stdio::null()).output().expect("sh");
     assert_eq!(run_failure("probe", &ok), None);
     // STARTUP-RELAY-EXEC: the relay's `errno <n>` is named.
     let o = Command::new("sh").args(["-c", "echo 'page_faults relay: execve /x/page_faults failed: errno 2' >&2; exit 127"]).stdin(Stdio::null()).output().expect("sh");
@@ -486,16 +609,10 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
         l
     });
     no_randomisation();
-    // A run that read a page of the program, ld.so or libc.so.6 from storage (the page cache
-    // had dropped it under memory pressure) counts a major fault where the others count a minor one, and fault-
-    // around maps nothing that is not cached (ext4, the staged objects' cache dropped: 127 minor + 10 major
-    // against 129 + 0). It measures the cache, not the layout: only runs with no major fault count.
-    // Each run's (minor, major) faults; the first is the warm-up.
-    let mut runs: Vec<(u64, u64)> = Vec::with_capacity(RUNS + 1);
-    for _ in 0..=RUN_ATTEMPTS {
-        if runs.iter().skip(1).filter(|r| r.1 == 0).count() == RUNS {
-            break;
-        }
+    // The files the program maps stay in the page cache while it runs ([`fault_count::series`]); the archive,
+    // bind-mounted in the namespace, is found by inode in `dir`.
+    let counts = fault_count::series(RUNS, &[dir.as_path()], |_| {}, |warm| {
+        let maps = warm.then_some(("NIJI_MAPS", "1"));
         let mut cmd = match &locale {
             Some(l) => {
                 let mut c = contain::user("unshare");
@@ -507,12 +624,12 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
                     .arg(l)
                     .arg(&dir)
                     .arg(mode)
-                    .args(env.iter().map(|(k, v)| format!("{k}={v}")));
+                    .args(env.iter().chain(&maps).map(|(k, v)| format!("{k}={v}")));
                 c
             }
             None => {
                 let mut c = Command::new(&run);
-                c.arg0("page_faults").arg("relay").arg(mode).env_clear().env("LANG", "en_US.UTF-8").envs(env.iter().copied());
+                c.arg0("page_faults").arg("relay").arg(mode).env_clear().env("LANG", "en_US.UTF-8").envs(env.iter().chain(&maps).copied());
                 c
             }
         };
@@ -524,57 +641,12 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
         if let Some(why) = run_failure(&format!("{} {mode}", exe.display()), &o) {
             panic!("{why}");
         }
-        let err = String::from_utf8_lossy(&o.stderr);
-        runs.push(fault_line(&err).unwrap_or_else(|| panic!("unexpected output {err:?}")));
-    }
+        String::from_utf8_lossy(&o.stderr).into_owned()
+    });
     let _ = std::fs::remove_dir_all(&dir);
-    let (counted, from_storage): (Vec<FaultRun>, Vec<FaultRun>) = runs.iter().skip(1).copied().partition(|r| r.1 == 0);
-    let dropped = if from_storage.is_empty() { String::new() } else { format!(", not counted (minor, major: read from storage) {from_storage:?}") };
-    eprintln!("minor faults {mode}: warm-up {}, runs {:?}{dropped}", runs[0].0, counted.iter().map(|r| r.0).collect::<Vec<_>>());
-    layout_count(&runs).unwrap_or_else(|| panic!("{}: every one of {RUN_ATTEMPTS} runs of mode {mode} read pages from storage {from_storage:?}: the page cache keeps dropping the program's files, so no run counts its layout's faults", exe.display()))
-}
-
-/// One run's (minor, major) faults.
-type FaultRun = (u64, u64);
-
-/// Runs [`faults_env`] makes at most to get [`RUNS`] that read no page from storage, besides the warm-up.
-const RUN_ATTEMPTS: usize = 4 * RUNS;
-
-/// The count [`faults_env`] reports from its runs' (minor, major) faults: the lowest minor count of the runs
-/// after the first (the warm-up) that took no major fault; `None` when there is no such run.
-fn layout_count(runs: &[(u64, u64)]) -> Option<u64> {
-    runs.iter().skip(1).filter(|r| r.1 == 0).map(|r| r.0).min()
-}
-
-#[test]
-fn harness_runs_that_read_from_storage_do_not_count() {
-    // no spec clause (this file's harness). A run with a major fault took fewer minor faults than the layout
-    // gives (one start-up page read from storage): it is not the count, however low, and neither is the warm-up.
-    assert_eq!(layout_count(&[(53, 0), (53, 0), (52, 1), (53, 0)]), Some(53));
-    assert_eq!(layout_count(&[(50, 0), (53, 0), (53, 0)]), Some(53));
-    assert_eq!(layout_count(&[(53, 2), (54, 0), (53, 0)]), Some(53));
-    assert_eq!(layout_count(&[(53, 0), (40, 7), (41, 1)]), None);
-    assert_eq!(layout_count(&[(53, 0)]), None);
-}
-
-/// The last two lines of `page_faults relay <mode>`: `minflt <n>` (the mode's count) and `majflt <m>` (the
-/// major faults of the relayed run).
-fn fault_line(err: &str) -> Option<(u64, u64)> {
-    let mut lines = err.trim_end().lines().rev();
-    let major = lines.next()?.strip_prefix("majflt ")?.parse().ok()?;
-    let minor = lines.next()?.strip_prefix("minflt ")?.parse().ok()?;
-    Some((minor, major))
-}
-
-#[test]
-fn harness_fault_line_reads_both_counts_and_nothing_else() {
-    // no spec clause (this file's harness). The count and the major faults are read from the
-    // relay's last two lines; a run without the major faults, or a failed mode's -1, is not a count.
-    assert_eq!(fault_line("minflt 53\nmajflt 0\n"), Some((53, 0)));
-    assert_eq!(fault_line("note\nminflt 52\nmajflt 3"), Some((52, 3)));
-    for bad in ["minflt 53\n", "minflt -1\nmajflt 0\n", "minflt 53\nmajflt\n", "majflt 0\nminflt 53\n", "minflt 53 majflt 0\n", ""] {
-        assert_eq!(fault_line(bad), None, "{bad:?}");
-    }
+    let (warm, seen) = counts.unwrap_or_else(|why| panic!("{} {mode}: {why}", exe.display()));
+    eprintln!("faults {mode}: warm-up {warm}, runs {seen:?}");
+    seen.into_iter().min().unwrap()
 }
 
 #[test]
@@ -774,39 +846,9 @@ fn init_dynamic_startup_fault_count_does_not_depend_on_the_file_system() {
     assert_eq!(ta, tb, "the start-up fault count depends on the file system holding ld.so and libc.so.6 ({ka}: {ta}, {kb}: {tb}): a whole-file view left where the kernel places it?");
 }
 
-/// no spec clause (this file's harness, [`faults_env`]). A run of the probe whose ld.so and libc.so.6 have left the
-/// page cache reports the major faults that read them back, so [`layout_count`] leaves that run out. Staged under
-/// the build tree; skipped, with the reason printed, on tmpfs, whose pages are not dropped this way.
-#[test]
-fn init_probe_reports_the_major_faults_of_objects_read_from_storage() {
-    let lib = root().join(format!("target/niji-evict-{:010}", std::process::id()));
-    let exe = dyn_startup_program(&lib);
-    let kind = Command::new("stat").args(["-f", "-c", "%T"]).arg(&lib).output().expect("stat -f");
-    let kind = String::from_utf8_lossy(&kind.stdout).trim().to_string();
-    if kind == "tmpfs" {
-        let _ = std::fs::remove_dir_all(&lib);
-        eprintln!("SKIP: the build tree is on tmpfs, whose pages fadvise does not drop: no object can be read back from storage");
-        return;
-    }
-    let objs = ["ld-linux-x86-64.so.2", "libc.so.6"].map(|f| lib.join(f));
-    // Written back first: only clean pages are dropped.
-    assert!(Command::new("sync").args(&objs).status().expect("sync").success(), "sync of the staged objects failed");
-    for f in &objs {
-        let st = Command::new("dd").arg(format!("if={}", f.display())).args(["iflag=nocache", "count=0", "status=none"]).status().expect("dd");
-        assert!(st.success(), "dd iflag=nocache of {} failed", f.display());
-    }
-    no_randomisation();
-    let o = Command::new(&exe).arg0("page_faults").args(["relay", "true"]).env_clear().env("LANG", "en_US.UTF-8").env("LD_LIBRARY_PATH", &lib).current_dir("/").stdin(Stdio::null()).output().expect("the probe cannot be run");
-    let _ = std::fs::remove_dir_all(&lib);
-    let err = String::from_utf8_lossy(&o.stderr);
-    let (minor, major) = fault_line(&err).unwrap_or_else(|| panic!("unexpected output {err:?}"));
-    eprintln!("start-up with ld.so and libc.so.6 dropped from the page cache ({kind}): {minor} minor, {major} major faults");
-    assert!(major > 0, "ld.so and libc.so.6 were dropped from the page cache, yet the probe reports no major fault ({minor} minor): a run that read them from storage would be counted as the layout's");
-}
-
 /// Stage ld.so and libc.so.6 of the products in the new directory `lib` (removed afterwards), link
 /// `oracle/page_faults.c` as a position-independent program whose interpreter and LD_LIBRARY_PATH are
-/// that directory, and return its whole-process minor faults in each of `modes` ([`faults_env`]).
+/// that directory, and return its whole-process faults in each of `modes` ([`faults_env`]).
 fn dyn_startup_faults(lib: &Path, modes: &[&str]) -> Vec<u64> {
     let exe = dyn_startup_program(lib);
     let path = lib.display().to_string();

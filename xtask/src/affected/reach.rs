@@ -182,7 +182,7 @@ pub(super) fn example_steps(repo: &Repo, dir: &str, f: &str) -> Result<BTreeMap<
     for (p, text) in repo.xtask_texts.iter().filter(|(p, _)| xtask_module(p) != Some("affected")) {
         let Some(m) = xtask_module(p) else { continue };
         let Some(n) = examples.iter().find(|n| text.contains(&format!("\"{n}\"")) || text.contains(&format!("examples/{n}.rs"))) else { continue };
-        for line in main.lines().filter(|l| l.contains("t.time(\"")) {
+        for line in main.lines().filter(|l| l.contains("t.time(")) {
             let Some(call) = line.split(&format!("|| {m}::")).nth(1) else { continue };
             let func = call.split('(').next().unwrap_or_default();
             let step = line.split('"').nth(1).unwrap_or_default();
@@ -454,7 +454,7 @@ pub(super) fn machine_exports_problems(repo: &Repo) -> Option<Vec<String>> {
                 Some((_, _, targets)) => {
                     for t in targets.iter() {
                         let tgt = repo.targets.iter().find(|x| x.krate == CSYS_CRATE && x.name == *t);
-                        if !tgt.is_some_and(|x| is_word(&x.text, s)) {
+                        if !tgt.is_some_and(|x| x.names_ident(s)) {
                             out.push(format!("{path}: MACHINE_EXPORTS maps `{s}` to {t}, which does not exist in {CSYS_CRATE} or does not name `{s}`"));
                         }
                     }
@@ -511,7 +511,7 @@ pub(super) fn abi_reach<'a>(repo: &Repo, f: &str, abi: &[&'a str], sel: &mut Sel
         let sec = repo.abi_sections.get(s).copied();
         let mut n = 0;
         for t in &repo.targets {
-            let why = if is_word(&t.text, s) {
+            let why = if t.names_ident(s) {
                 format!("{f}: the test names exported `{s}`")
             } else if let Some(x) = sec.filter(|x| t.sections.contains(x)) {
                 format!("{f}: exported `{s}` is of spec section {x} (spec/symbols.tsv), which the test carries")
@@ -548,7 +548,7 @@ pub(super) fn asm_namers(repo: &Repo, f: &str, names: &[String], sel: &mut Selec
     for t in &repo.targets {
         let why = if t.text.contains(file) {
             format!("{f}: the test names the file")
-        } else if let Some(w) = names.iter().find(|w| is_word(&t.text, w)) {
+        } else if let Some(w) = names.iter().find(|w| t.names_ident(w)) {
             format!("{f}: the test names `{w}`")
         } else {
             continue;
@@ -863,8 +863,8 @@ pub(super) fn csys_user(repo: &Repo, f: &str, u: &str, symbols: &[String], sel: 
     // A caller names the module (as the module graph sees it: `sys::`, or a word of a `use`)
     // and one of the functions.
     let names_module = |x: &Node| x.refs.contains(&(Some(node.krate.clone()), node.name.clone())) || (x.krate == node.krate && x.refs.contains(&(None, node.name.clone())));
-    let callers: Vec<&Node> = repo.nodes.iter().filter(|x| !(x.krate == node.krate && x.name == node.name) && (x.krate == node.krate || (public && repo.may_use(&x.krate, &node.krate))) && names_module(x) && fn_list.iter().any(|w| is_word(&x.text, w))).collect();
-    let tests: Vec<&Target> = repo.targets.iter().filter(|t| repo.may_use(&t.krate, &node.krate) && fn_list.iter().any(|w| is_word(&t.text, w))).collect();
+    let callers: Vec<&Node> = repo.nodes.iter().filter(|x| !(x.krate == node.krate && x.name == node.name) && (x.krate == node.krate || (public && repo.may_use(&x.krate, &node.krate))) && names_module(x) && fn_list.iter().any(|w| x.names_ident(w))).collect();
+    let tests: Vec<&Target> = repo.targets.iter().filter(|t| repo.may_use(&t.krate, &node.krate) && fn_list.iter().any(|w| t.names_ident(w))).collect();
     if fn_list.is_empty() || (callers.is_empty() && tests.is_empty()) {
         return fallback(sel, "no module names its affected functions");
     }

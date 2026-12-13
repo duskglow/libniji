@@ -192,6 +192,7 @@ fn main() -> ExitCode {
         "locks" => locks::run(&root, &args[1..]),
         "test" => test_all(&root, &args[1..]),
         "test-pass2" => test_pass2(&root, &args[1..]),
+        "test-step" => test_step(&root, &args[1..]),
         "ctest" => ctest(&root),
         "nextest" => products_area::resolve_test_args(&args[1..]).and_then(|a| nextest::run(&std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()), &root, &a)),
         "affected" => return affected::main(&root, &args[1..]),
@@ -371,73 +372,135 @@ pub(crate) fn cheap_step(root: &Path, name: &str) -> Result<(), String> {
     }
 }
 
+/// The steps of `cargo xtask test` after the cheap steps, in the order the serial run takes them. Each runs alone
+/// as `cargo xtask test-step <name>` ([`gate_step`]): the escalated FULL run (`affected`'s `full_plan`) runs them
+/// side by side by what each needs, the serial run here one after the other; the step code is the same.
+pub(crate) const GATE_STEPS: &[&str] = &["products", "tests", "tests-doc", "tests-native", "test-sets", "tests-interposed", "long-sweeps", "conformance", "native-examples", "rust-dylib", "symgap", "status"];
+
+/// The steps `cargo xtask test-step` runs besides [`GATE_STEPS`]: the cheap steps as one, the workspace test build
+/// alone (the FULL run builds it beside the products) and the workspace clippy.
+pub(crate) const PLAN_STEPS: &[&str] = &["cheap", "tests-build", "clippy-workspace"];
+
+/// The steps that run no libniji test and start no libniji process, off the critical path: the only steps a run may
+/// start at a lower priority (`affected`'s `full_plan`), with every validation self-test. Any other step runs under
+/// its gate's conditions ([`affected::same_conditions_as_parent`], D-X.267).
+pub(crate) const LOW_PRIORITY_STEPS: &[&str] = &["clippy-workspace", "status"];
+
+/// Whether step `name` may run at a lower priority than its gate ([`LOW_PRIORITY_STEPS`]).
+pub(crate) fn low_priority_step(name: &str) -> bool {
+    LOW_PRIORITY_STEPS.contains(&name) || affected::VALIDATION_SELF_TESTS.contains(&name)
+}
+
 fn test_steps(root: &Path, cheap: bool, extra: &[String], t: &mut steptime::Steps) -> Result<(), String> {
-    // The steps that take seconds (precheck::CHEAP_STEPS, shared with `cargo xtask precheck` and the escalated
-    // `affected` run, so the three cannot drift apart), without `stubs` (the gate runs it before `test`). The fuzz
-    // harnesses still compile (HYGIENE-1); the generated coefficients still follow from their fit files (D-10.12;
-    // the remez binary prints a `step: remez/<fit>` line per fit, run in parallel, so those times overlap).
-    // Not when the escalated `affected` run has just run them all as its prechecks (TOOLING-PAPERCUTS, audit item 9).
+    affected::same_conditions_as_parent("test")?;
     if cheap {
-        for name in precheck::CHEAP_STEPS.iter().filter(|s| **s != "stubs") {
-            t.time(name, || cheap_step(root, name))?;
-        }
+        gate_step(root, "cheap", extra, t, None)?;
     } else {
         println!("cheap steps: not run again (the escalated `affected` run ran every one as a precheck, green)");
     }
+    // GATE-VARIANT-BUILD-OVERLAP: the later steps' variant builds start at nice 19 once the first pass's build has
+    // ended, beside its tests. Each later step still runs its own command, so a prebuild that fails or used other
+    // features changes only the time, never the result.
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    // The products first: tests of what only a process libniji started can show run C
-    // conformance programs against them.
-    t.time("products", || so::run_so(root))?;
-    // GATE-VARIANT-BUILD-OVERLAP: the later steps' variant builds start at nice 19 once the main run's build has
-    // ended, beside its tests (the tail leaves most threads idle). Each later step still runs its own command, so a
-    // prebuild that fails or used other features changes only the time, never the result.
     let mut ahead = overlap::Prebuild::new(root, &cargo);
-    let mut start = || ahead.start();
-    workspace_tests(root, &cargo, extra, t, "tests", Some(&mut start))?;
-    // Again as libniji processes (PASS2-NATIVE-RUNNER, `pass2.rs`): the same binaries started by
-    // libniji's loader on libniji's `libc.so.6`, so the harness runs on libniji's start-up, heap,
-    // string functions and threads, and a recursion in their paths crashes the run. No second build.
-    native_tests(root, &cargo, extra, t, "tests-native")?;
-    // The test sets none of these passes builds (crate features only a product enables, the fuzz workspace's library):
-    // `coverage::RUNS`, AFFECTED-COVERAGE.
-    t.time("test-sets", || coverage::run_all(root, &cargo))?;
-    // The interposed suite (D-4.13, ruling #6820): the targets that reach code `export` compiles
-    // differently, with libniji's exports in the host-started test process (the foreign path). Not
-    // with `runtime`: a test process must keep the host C library's start and exit.
-    interposed_suite(root, &cargo, extra, t, "tests-interposed")?;
-    // The nightly and release runs (`NIJI_NO_VERDICT_CACHE=1`, every accuracy shard) also run the ignored long
-    // sweeps in release (`longsweeps.rs`, TEST-LONG-SWEEPS-RUN); the ordinary gate leaves them out.
-    if std::env::var("NIJI_NO_VERDICT_CACHE").as_deref() == Ok("1") {
-        t.time("long-sweeps", || longsweeps::run_groups(root, &[longsweeps::Group::Long, longsweeps::Group::Count]))?;
-    }
-    t.time("conformance", || ctest(root))?;
-    // The native Rust interface's examples, on the products built above (D-X.10).
-    t.time("native-examples", || native_examples::run_native(root))?;
-    // The Rust dylib of the current Rust ABI version and its program (D-X.10).
-    t.time("rust-dylib", || rust_dylib::run_rust_dylib(root, None))?;
-    ahead.finish();
-    t.time("symgap", || symgap::run(root))?;
-    // The status table and the schedule report: a report only, not failing the gate, until the
-    // owners of the flagged work are settled (implementation-plan.md §4.3).
-    t.time("status", || status::run(root, false))
+    run_serial(GATE_STEPS, |name| {
+        if name == "symgap" {
+            ahead.finish();
+        }
+        if name == "tests" {
+            let mut start = || ahead.start();
+            return gate_step(root, name, extra, t, Some(&mut start));
+        }
+        gate_step(root, name, extra, t, None)
+    })
 }
 
-/// The workspace's tests: under nextest when it is available (`nextest.rs`; the doctests then
-/// with `cargo test --doc`, which nextest does not run), else one `cargo test --workspace`.
-/// `extra` goes to whichever runs the tests.
-/// `name` is the steps' name: `<name>-nextest` and `<name>-doc` (`<name>-cargo-test` without nextest).
-/// They run after the products build ([`test_steps`]), so they carry [`nextest::PRODUCTS_BUILT`].
-fn workspace_tests(root: &Path, cargo: &str, extra: &[String], t: &mut steptime::Steps, name: &str, on_start: Option<&mut dyn FnMut()>) -> Result<(), String> {
-    let built = nextest::PRODUCTS_BUILT;
-    if !nextest::available(cargo) {
-        return t.time(&format!("{name}-cargo-test"), || run(nextest::poison(&mut Command::new(cargo)).env(built.0, built.1).current_dir(root).args(["test", "--workspace"]).args(extra)));
+/// `names` one after the other through `run`: every failure of the first pass (`tests`) and of its doctests (the
+/// next step) is reported before the run stops; any other red step stops it at once.
+fn run_serial(names: &[&str], mut run: impl FnMut(&str) -> Result<(), String>) -> Result<(), String> {
+    let mut held = Ok(());
+    for name in names {
+        let r = run(name);
+        if *name == "tests" {
+            held = r;
+            continue;
+        }
+        std::mem::replace(&mut held, Ok(())).and(r)?;
     }
-    let mut args = vec!["--workspace".to_string()];
-    args.extend(extra.iter().cloned());
-    // Every failure of both steps is reported before the gate stops.
-    let tests = t.time(&format!("{name}-nextest"), || nextest::run_adding_hooked(cargo, root, &args, &[built], on_start));
-    let docs = t.time(&format!("{name}-doc"), || run(nextest::poison(&mut Command::new(cargo)).current_dir(root).args(["test", "--workspace", "--doc"])));
-    tests.and(docs)
+    held
+}
+
+/// `cargo xtask test-step <name> [extra]`: one step of [`GATE_STEPS`] or [`PLAN_STEPS`], or one validation
+/// self-test, with its `step:` line.
+pub(crate) fn test_step(root: &Path, args: &[String]) -> Result<(), String> {
+    // Tests that set or read their priority or cgroup see what the serial gate gave them.
+    let name = args.first().map_or("", String::as_str);
+    if !low_priority_step(name) {
+        affected::same_conditions_as_parent(name)?;
+    }
+    let known = |n: &str| GATE_STEPS.contains(&n) || PLAN_STEPS.contains(&n) || affected::VALIDATION_SELF_TESTS.contains(&n);
+    let Some((name, extra)) = args.split_first().filter(|(n, _)| known(n)) else {
+        return Err(format!("usage: cargo xtask test-step <step> [extra]; a step is one of {}, {} or a validation self-test", GATE_STEPS.join(", "), PLAN_STEPS.join(", ")));
+    };
+    gate_step(root, name, extra, &mut steptime::Steps::default(), None)
+}
+
+/// One step of `cargo xtask test` (or of the escalated FULL run: [`PLAN_STEPS`], a validation self-test), timed as
+/// step `name` (the native and interposed passes time their parts). `on_start` runs when the first pass's tests start.
+fn gate_step(root: &Path, name: &str, extra: &[String], t: &mut steptime::Steps, on_start: Option<&mut dyn FnMut()>) -> Result<(), String> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let cargo = cargo.as_str();
+    let nextest = || nextest::available(cargo);
+    // The workspace's tests run after the products build, so they carry [`nextest::PRODUCTS_BUILT`].
+    let built = nextest::PRODUCTS_BUILT;
+    match name {
+        // The steps that take seconds (precheck::CHEAP_STEPS, shared with `cargo xtask precheck` and the escalated
+        // `affected` run, so the three cannot drift apart), without `stubs` (the gate runs it before `test`). The
+        // remez binary prints a `step: remez/<fit>` line per fit, run in parallel, so those times overlap.
+        "cheap" => precheck::CHEAP_STEPS.iter().filter(|s| **s != "stubs").try_for_each(|s| t.time(s, || cheap_step(root, s))),
+        "clippy-workspace" => t.time(name, || clippy_gate(root)),
+        // What the first pass's nextest builds (`cargo test --no-run` of the workspace), so that build can run beside
+        // the products' builds, which use target directories of their own.
+        "tests-build" => t.time(name, || run(Command::new(cargo).current_dir(root).args(["test", "--workspace", "--no-run"]).args(extra))),
+        // Products first: tests of what only a process libniji started can show run C conformance programs on them.
+        "products" => t.time(name, || so::run_so(root)),
+        // The workspace's tests under nextest when it is available (`nextest.rs`), else one `cargo test` (which also
+        // runs the doctests); `extra` goes to whichever runs them.
+        "tests" if !nextest() => t.time("tests-cargo-test", || run(nextest::poison(&mut Command::new(cargo)).env(built.0, built.1).current_dir(root).args(["test", "--workspace"]).args(extra))),
+        "tests" => {
+            let args: Vec<String> = std::iter::once("--workspace".to_string()).chain(extra.iter().cloned()).collect();
+            t.time("tests-nextest", || nextest::run_adding_hooked(cargo, root, &args, &[built], on_start))
+        }
+        // nextest does not run doctests; `cargo test --doc` does.
+        "tests-doc" if !nextest() => Ok(()),
+        "tests-doc" => t.time(name, || run(nextest::poison(&mut Command::new(cargo)).current_dir(root).args(["test", "--workspace", "--doc"]))),
+        // Again as libniji processes (PASS2-NATIVE-RUNNER, `pass2.rs`): the same binaries started by libniji's loader
+        // on libniji's `libc.so.6`, so the harness runs on libniji's start-up, heap, string functions and threads, and
+        // a recursion in their paths crashes the run. No second build.
+        "tests-native" => native_tests(root, cargo, extra, t, name),
+        // The test sets none of these passes builds (crate features only a product enables, the fuzz workspace's
+        // library): `coverage::RUNS`, AFFECTED-COVERAGE.
+        "test-sets" => t.time(name, || coverage::run_all(root, cargo)),
+        // The interposed suite (D-4.13, ruling #6820): the targets that reach code `export` compiles differently, with
+        // libniji's exports in the host-started test process (the foreign path). Not with `runtime`: a test process
+        // must keep the host C library's start and exit.
+        "tests-interposed" => interposed_suite(root, cargo, extra, t, name),
+        // The nightly and release runs (`NIJI_NO_VERDICT_CACHE=1`, every accuracy shard) also run the ignored long
+        // sweeps in release (`longsweeps.rs`, TEST-LONG-SWEEPS-RUN); the ordinary gate leaves them out.
+        "long-sweeps" if std::env::var("NIJI_NO_VERDICT_CACHE").as_deref() != Ok("1") => Ok(()),
+        "long-sweeps" => t.time(name, || longsweeps::run_groups(root, &[longsweeps::Group::Long, longsweeps::Group::Count])),
+        "conformance" => t.time(name, || ctest(root)),
+        // The native Rust interface's examples, on the products built above (D-X.10).
+        "native-examples" => t.time(name, || native_examples::run_native(root)),
+        // The Rust dylib of the current Rust ABI version and its program (D-X.10).
+        "rust-dylib" => t.time(name, || rust_dylib::run_rust_dylib(root, None)),
+        "symgap" => t.time(name, || symgap::run(root)),
+        // The status table and the schedule report: a report only, not failing the gate, until the owners of the
+        // flagged work are settled (implementation-plan.md §4.3).
+        "status" => t.time(name, || status::run(root, false)),
+        s if affected::VALIDATION_SELF_TESTS.contains(&s) => t.time(s, || run(Command::new("bash").current_dir(root).arg(s))),
+        _ => Err(format!("unknown gate step `{name}`")),
+    }
 }
 
 /// The second pass (PASS2-NATIVE-RUNNER): the first pass's test binaries as libniji processes
@@ -496,6 +559,30 @@ pub(crate) fn waste_counts(root: &Path) -> Result<(Vec<String>, Vec<String>, Str
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_serial_gate_stops_at_a_red_step_but_reports_the_first_pass_and_its_doctests() {
+        // no spec clause: `cargo xtask test`'s serial order (GATE-CI-OVERLAP kept it): a red first pass still runs
+        // its doctests, then stops; any other red step stops the run before the next; green runs every step.
+        let walk = |red: &[&str]| {
+            let mut ran = Vec::new();
+            let r = super::run_serial(super::GATE_STEPS, |n| {
+                ran.push(n.to_string());
+                if red.contains(&n) { Err(format!("{n} red")) } else { Ok(()) }
+            });
+            (r, ran)
+        };
+        let (r, ran) = walk(&[]);
+        assert_eq!((r, ran.len()), (Ok(()), super::GATE_STEPS.len()));
+        let (r, ran) = walk(&["tests"]);
+        assert_eq!((r, ran), (Err("tests red".to_string()), vec!["products".to_string(), "tests".into(), "tests-doc".into()]));
+        let (r, ran) = walk(&["tests", "tests-doc"]);
+        assert_eq!((r, ran.len()), (Err("tests red".to_string()), 3));
+        let (r, ran) = walk(&["products"]);
+        assert_eq!((r, ran), (Err("products red".to_string()), vec!["products".to_string()]));
+        let (r, ran) = walk(&["conformance"]);
+        assert_eq!((r, ran.last().map(String::as_str)), (Err("conformance red".to_string()), Some("conformance")));
+    }
+
     #[test]
     fn static_checks_are_collected_and_unique() {
         // no spec clause: every module that declares `STATIC_CHECKS` is one build.rs collects (read here from the

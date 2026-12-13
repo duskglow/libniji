@@ -1,0 +1,21 @@
+{
+  "task": "REVIEW-TRUST-REPORT",
+  "result": "Chain TRUST-REPORT is not a rabbit hole in cost terms but at risk: 3 review reds share one cause (the shared /dev/shm marker); continue, landing TRUST-REPORT-5 against a written threat list and stake, with a per-user 0700 directory set in advance as the next step if round 4 finds the same class again",
+  "branch": "task/review-trust-report",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "Stake for R5: another user silencing one user's duplicate-suppressed record (the file is refused regardless) under protected_hardlinks=0 plus an outside removal of that user's marker names", "recommendation": "accept as a residual recorded in D-X.271; if round 4 finds another blocker of this class, move markers into a per-user 0700 directory instead of patching"},
+    {"item": "No sixth story in chain TRUST-REPORT without a stated stake", "recommendation": "yes: a further continuation needs the owner's frame check"}
+  ],
+  "informational": [
+    "Tripwire premise: 1 of the 4 failure reds (TRUST-REPORT gate2) is the s03 flake per LOG 12-12 ~17:20Z",
+    "Tripwire gain test never counts correctness entries and drops superseded runs' entries (TRUST-REPORT-4's coverage 0 -> 2 plants), so a security chain always reads 'no measured gain' before landing",
+    "R5's 'with a size bound and cleanup': as built, names are bounded but the marker count is not; cleanup is tmpfs at boot only; no record confirms the owner accepted this",
+    "Trust-boundary stories should carry the enumerated threat list and the stake in the design or first brief; it first appeared in TRUST-REPORT-4/-5",
+    "Coordinator rulings #12083/#12084 and #12135 arrived as holds at hand-back, adding a leg each",
+    "TRUST-REPORT-2's direct gate took 93 of the run's 197 minutes (#11908); belongs to the E1 trend alert"
+  ],
+  "refused": [],
+  "impact": [{"kind": "none", "what": "review only; no code", "before": null, "after": null, "unit": null, "measured": false}]
+}

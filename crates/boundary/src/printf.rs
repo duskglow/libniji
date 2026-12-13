@@ -411,25 +411,45 @@ fn format_routed<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, route: pf::Planne
 
 /// The rest of [`format_routed`] for a format no plan cache holds: plan it, then write a plan of
 /// one conversion or of two strings piece by piece, any other through render_simple; a format
-/// that is not simple, or any while conversions are registered, takes the general path.
+/// that is not simple, or any while conversions are registered, takes the general path. A short
+/// format is planned here as a [`niji::bytes::Bounded`] slice (the plain search loop alone,
+/// D-4.75), a longer one by [`plan_long`]; one function, so render_simple has one call site.
 #[inline(never)]
 fn format_planned<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
     // The plan is filled in place: returned by value it would be copied.
     let mut plan = pf::SimpleFormat::new();
-    if reg::active() || !pf::simple_into(fmt, &mut plan) {
+    if reg::active()
+        || !match niji::bytes::Bounded::new(fmt) {
+            Some(short) => pf::simple_into(short.get(), &mut plan),
+            None => plan_long(fmt, &mut plan),
+        }
+    {
         return format_general(fmt, flag, ap, out);
     }
+    render_planned(fmt, &plan, ap, out)
+}
+
+/// [`pf::simple_into`] of a format longer than [`niji::bytes::SHORT`] bytes, out of line: the
+/// call to the long byte search stays out of [`format_planned`]'s planning loop (D-4.75).
+#[inline(never)]
+fn plan_long(fmt: &[u8], plan: &mut pf::SimpleFormat) -> bool {
+    pf::simple_into(fmt, plan)
+}
+
+/// The rest of [`format_planned`] once `plan` holds a simple format's plan.
+#[inline(always)]
+fn render_planned<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: &mut O) -> KResult<usize> {
     // One conversion and its text (gawk's `"*.*%c"`, `"%lu"`): the pieces written directly, as
     // for a kept plan, without render_simple's loop (SPRINTF-RENDER).
     if plan.is_lone() {
-        if let Some(r) = render_lone(fmt, &plan, ap, out) {
+        if let Some(r) = render_lone(fmt, plan, ap, out) {
             return r;
         }
     } else if plan.is_pair()
-        && let Some(r) = render_pair_s(fmt, &plan, ap, out) {
+        && let Some(r) = render_pair_s(fmt, plan, ap, out) {
             return r;
         }
-    render_plan(fmt, &plan, ap, out)
+    render_plan(fmt, plan, ap, out)
 }
 
 /// A [`pf::SimpleFormat::is_lone`] plan of text around one plain `%s`, one right-justified

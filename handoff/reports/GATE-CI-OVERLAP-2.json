@@ -1,0 +1,19 @@
+{
+  "task": "GATE-CI-OVERLAP-2",
+  "result": "Review blocking item fixed: the FULL plan's niced and direct steps run own_image() (/proc/<pid>/exe of the xtask process) instead of /proc/self/exe, which under nice exec'd nice itself (rc 127); the plan test now executes a niced and a direct planned step through run_steps and own_image() under nice; 3/3 plants caught; direct gate green",
+  "branch": "task/gate-ci-overlap-2",
+  "head": "a6c3da8d0",
+  "jobs": [{"host": "mei", "label": "gate-ci-overlap-2-gate"}, {"host": "mei", "label": "gate-ci-overlap-2-plants"}],
+  "rulings": [],
+  "informational": [
+    "own_image() = /proc/<pid>/exe rather than the review's std::env::current_exe(): current_exe is a target/debug path that cargo may replace or briefly remove while relinking; the /proc/<pid>/exe link names the running image for any child, nice included (proc(5)); recorded in D-X.260",
+    "Review notes not done (non-blocking, out of this leg's scope): niced clippy/validation precede pass 1 in slot order and share the target/debug lock with pass 1's freshness build; run_serial hard-codes `tests`; full_steps builds a command vector of which only CHEAP_DONE is read; liella-ops ci.py STEP_ONLY_RE `xtask (test|affected): ` misses the new `xtask test-step: ` prefix (harmless today)",
+    "precheck health notes inherited from leg 1 (D-X.233): gate_step branchy, run_selection / run_steps / main grown, main.rs long lines",
+    "FULL: the train's (xtask commands are part of the gate); CI wall before/after still owed by the first trains (#11797)"
+  ],
+  "refused": ["jobrun labels GATE-CI-OVERLAP-2-plants and GATE-CI-OVERLAP-2-gate (label must be lower case); rerun as gate-ci-overlap-2-plants / gate-ci-overlap-2-gate", "a Bash call with a heredoc (policy hook)"],
+  "impact": [
+    {"kind": "correctness", "what": "CI gate with 2 slots: every niced side step (clippy, 7 validation self-tests, doc, native, test-sets, interposed, conformance, examples, rust-dylib, symgap, status) runs instead of exiting 127", "before": null, "after": null, "unit": null, "measured": false},
+    {"kind": "coverage", "what": "plants on the plan's program (full_plan exe, own_image)", "before": 0, "after": 3, "unit": "plants caught", "measured": true}
+  ]
+}

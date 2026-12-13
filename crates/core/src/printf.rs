@@ -471,7 +471,7 @@ pub const NL_ARGMAX: usize = 4096;
 /// (D-12.8): a modifier is matched once, after the precision and before the length; a
 /// registered letter takes the arguments its argument function asks for, in order from its
 /// position.
-pub fn parse<U: Copy + Into<u32>>(fmt: &[U], reg: &mut dyn Registry) -> Result<Parsed> {
+pub fn parse<U: Unit>(fmt: &[U], reg: &mut dyn Registry) -> Result<Parsed> {
     let mut p = Parsed::new();
     parse_into(fmt, reg, &mut p)?;
     Ok(p)
@@ -504,14 +504,14 @@ impl<const N: usize> Default for Parsed<N> {
 
 /// [`parse`] into `p` (an empty parse), which the caller keeps in place: the parse is kept
 /// inline and is not moved.
-pub fn parse_into<U: Copy + Into<u32>, const N: usize>(fmt: &[U], reg: &mut dyn Registry, p: &mut Parsed<N>) -> Result<()> {
+pub fn parse_into<U: Unit, const N: usize>(fmt: &[U], reg: &mut dyn Registry, p: &mut Parsed<N>) -> Result<()> {
     parse_from(fmt, reg, p, 0)
 }
 
 /// [`parse_into`] of the format from index `start` on (a directive's `%` or literal text),
 /// its first sequential argument numbered 0: the rest of a format whose bounded parse stopped
 /// there ([`Parsed::more`]).
-pub fn parse_from<U: Copy + Into<u32>, const N: usize>(fmt: &[U], reg: &mut dyn Registry, p: &mut Parsed<N>, start: usize) -> Result<()> {
+pub fn parse_from<U: Unit, const N: usize>(fmt: &[U], reg: &mut dyn Registry, p: &mut Parsed<N>, start: usize) -> Result<()> {
     let at = |i: usize| fmt.get(i).map_or(0, |&u| u.into());
     let mut next = 0usize; // the next sequential argument
     let mut i = start;
@@ -535,10 +535,10 @@ pub fn parse_from<U: Copy + Into<u32>, const N: usize>(fmt: &[U], reg: &mut dyn 
         }
         Ok(())
     };
-    while i < fmt.len() {
-        if at(i) != pct {
-            i += 1;
-            continue;
+    loop {
+        i = next_pct(fmt, i);
+        if i >= fmt.len() {
+            break;
         }
         // A bounded parse stops before a directive that might not fit: a directive adds at
         // most two pieces (the text before it and itself).
@@ -828,10 +828,26 @@ pub trait Unit: Copy + Default + PartialEq + core::fmt::Debug + Into<u32> {
     /// characters are ISO 10646 values, C17 7.29.1); byte output writes `s` as it is, which is
     /// also how a narrow `%s` argument's bytes reach byte output.
     fn put_ascii<O: Out<Self>>(out: &mut O, s: &[u8]);
+    /// The index of the first `%` of `s`, `None` when it holds none: how every reader of a
+    /// format skips a literal run in one step.
+    fn find_pct(s: &[Self]) -> Option<usize>;
+}
+
+/// The index of the first `%` of `fmt` at or after `from`; `fmt.len()` when there is none.
+#[inline(always)]
+fn next_pct<U: Unit>(fmt: &[U], from: usize) -> usize {
+    fmt.get(from..).and_then(U::find_pct).map_or(fmt.len(), |k| from + k)
 }
 
 impl Unit for u8 {
     const WIDE: bool = false;
+
+    /// The text cursor's unit search (D-4.74, D-4.75), which a held format's window is: one
+    /// vector search per literal run (a short run inline).
+    #[inline(always)]
+    fn find_pct(s: &[u8]) -> Option<usize> {
+        crate::bytes::find(s, b'%')
+    }
 
     fn ascii(b: u8) -> u8 {
         b
@@ -877,6 +893,13 @@ impl Unit for u8 {
 
 impl Unit for u32 {
     const WIDE: bool = true;
+
+    /// LOCAL(no wide cursor unit): a wide format's units are `u32`, not a text cursor unit; the
+    /// unit loop is the one the cursor runs for wide units ([`crate::bytes::Unit::find_unit`]).
+    #[inline(always)]
+    fn find_pct(s: &[u32]) -> Option<usize> {
+        s.iter().position(|&u| u == u32::from(b'%'))
+    }
 
     fn ascii(b: u8) -> u32 {
         u32::from(b)
@@ -2125,9 +2148,12 @@ pub fn simple(fmt: &[u8]) -> Option<SimpleFormat> {
 /// precision of at most two digits), each at most 255 bytes long; if so, its first
 /// [`SIMPLE_MAX`] conversions are in `plan` (a new one). [`render_simple`] formats exactly
 /// these as [`render`] does; the rest goes through the general parse.
+/// Inlined where called, so a caller that passes a [`crate::bytes::Bounded`] slice gets the plain
+/// search loop alone (D-4.75).
+#[inline(always)]
 pub fn simple_into(fmt: &[u8], plan: &mut SimpleFormat) -> bool {
     let mut i = 0;
-    while let Some(k) = fmt.get(i..).and_then(|r| r.iter().position(|&b| b == b'%')) {
+    while let Some(k) = fmt.get(i..).and_then(u8::find_pct) {
         let Ok((conv, next)) = simple_conv(fmt, i + k) else { return false };
         // A run of repeated flags can make a conversion longer than its stored length allows.
         let Ok(len) = u8::try_from(next - (i + k)) else { return false };
@@ -2171,7 +2197,7 @@ pub fn render_simple<const FLOAT: bool, const STAR: bool, O: Out<u8>>(fmt: &[u8]
     };
     let mut i = 0;
     let mut kept = plan.convs.get(..usize::from(plan.n)).unwrap_or(&[]).iter();
-    let find = |i: usize| fmt.get(i..).and_then(|r| r.iter().position(|&b| b == b'%')).map(|k| i + k);
+    let find = |i: usize| fmt.get(i..).and_then(u8::find_pct).map(|k| i + k);
     loop {
         // The next conversion: one the plan kept (with its literal run, so no search for its
         // `%`), or past a full plan, found and parsed here.
@@ -2603,6 +2629,14 @@ mod simple_tests {
             let s = plan.is_some();
             let outside = [&b"%12345d"[..], b"%.2d", b"%*5d", b"%.*s", b"%ls", b"%Lf"].iter().any(|t| fmt.windows(t.len()).any(|w| w == *t));
             assert_eq!(s, !outside, "{}", std::string::String::from_utf8_lossy(fmt));
+            // A format planned through its bounded slice, as the boundary plans a short one, plans alike (D-4.75).
+            if let Some(b) = crate::bytes::Bounded::new(fmt.as_slice()) {
+                let mut short = SimpleFormat::new();
+                assert_eq!(simple_into(b.get(), &mut short), s, "{}", std::string::String::from_utf8_lossy(fmt));
+                if let Some(p) = &plan {
+                    assert_eq!(std::format!("{short:?}"), std::format!("{p:?}"), "{}", std::string::String::from_utf8_lossy(fmt));
+                }
+            }
             if !s {
                 continue;
             }

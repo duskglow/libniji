@@ -22,7 +22,8 @@
 //!   Rust source: `tools/hottext/regen.sh` compiles C probes and reads `page_faults.c`).
 //!
 //! The input list is proven on every build that stores: a build that missed the set runs a read watcher
-//! (`tools/so_reads.py`, unprivileged fanotify on every directory of the tree, every process included), and a set
+//! (`tools/so_reads.py`, unprivileged fanotify on every directory of the tree; beside a gate's tests the build runs
+//! in its own view of the tree, `tools/so_view.py`, so the watcher sees the build's processes only), and a set
 //! or trace is stored only when every tree file the build opened is in the key; otherwise the build says which files
 //! and stores nothing (`NIJI_SO_READS=strict`: a build error). So no entry is ever stored from a build that read an
 //! input the key does not take. A file the build looks for and does not find is not seen (an open that fails sends
@@ -62,6 +63,8 @@ const TOOLS_EXTRA: &[&str] = &["ar", "objcopy", "strip", "ld", "as", "nm", "read
 /// The trace's C probes and the start-up probe, preprocessed for the system headers they include.
 const PROBES_DIR: &str = "tools/hottext/probes";
 const PAGE_FAULTS: &str = "crates/core/tests/oracle/page_faults.c";
+/// The header `page_faults.c` includes from its own directory (its report, so a mode's traced set).
+const FAULT_COUNT_H: &str = "crates/core/tests/oracle/fault_count.h";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Mode {
@@ -166,8 +169,8 @@ fn outside_tree(rel: &str) -> bool {
 
 /// The tree files outside the cargo inputs ([`crate::so::tag_covers`]) that a product build reads
 /// (PRODUCT-CACHE-KEY-INPUTS, measured with the read watcher on a full fast and release build): cargo's workspace
-/// files and toolchain, the trace's `page_faults.c`, the layout contracts, the package manifest, and the ABI tables
-/// the link steps read (prototypes, versions, the compat plan and lists, the message tables, sysconf and getconf).
+/// files and toolchain, the trace's `page_faults.c` and its header, the layout contracts, the package manifest, and
+/// the ABI tables the link steps read (prototypes, versions, the compat plan and lists, the message tables, sysconf and getconf).
 const KEY_FILES: &[&str] = &[
     "Cargo.toml",
     "Cargo.lock",
@@ -177,6 +180,7 @@ const KEY_FILES: &[&str] = &[
     "crates/Cargo.lock",
     "xtask/Cargo.toml",
     PAGE_FAULTS,
+    FAULT_COUNT_H,
     "layout/contracts.tsv",
     "tools/deb/manifest.tsv",
     "spec/abi/compat-missing-libm.tsv",
@@ -333,6 +337,7 @@ fn key_text(magic: &str, parts: &[(&str, &[String])]) -> String {
 
 /// The set's key: the profile and layout, the tree's root, the host, the whole tree, the staged headers and the
 /// probes' system headers.
+#[cfg(test)]
 pub(crate) fn set_key(ctx: &Ctx, release: &Path) -> Result<String, String> {
     let t = set_text(ctx, release)?;
     leave_text(ctx.root, "set", &t);
@@ -487,10 +492,40 @@ fn write_entry(kind_dir: &Path, key: &str, magic: &str, records: &[String], file
     Ok(())
 }
 
+/// The key text kept in each stored set entry, so a later miss can name what changed ([`key_change`]).
+const KEY_TEXT: &str = "key.txt";
+
+/// What differs between the key text `old` of a stored entry and this build's `new`: per class (the first word of a
+/// line), how many lines only one side has, with the first such line of each side less its last word (the sum), or
+/// for an environment line its name (`env LANG`: the value may hold spaces). Empty when the texts match.
+pub(crate) fn key_change(old: &str, new: &str) -> String {
+    use std::collections::{BTreeMap, BTreeSet};
+    let (o, n): (BTreeSet<&str>, BTreeSet<&str>) = (old.lines().collect(), new.lines().collect());
+    let mut by: BTreeMap<&str, (usize, Option<&str>, Option<&str>)> = BTreeMap::new();
+    for (l, gone) in o.difference(&n).map(|l| (*l, true)).chain(n.difference(&o).map(|l| (*l, false))) {
+        let (class, rest) = l.split_once(' ').unwrap_or((l, ""));
+        let what = match rest.split_once('=') {
+            Some((name, _)) if name.starts_with("env ") => name,
+            _ => rest.rsplit_once(' ').map_or(rest, |(id, _)| id),
+        };
+        let e = by.entry(class).or_default();
+        e.0 += 1;
+        let slot = if gone { &mut e.1 } else { &mut e.2 };
+        slot.get_or_insert(what);
+    }
+    by.iter()
+        .map(|(c, (k, was, now))| {
+            format!("{c} {k} line(s) (stored {}, now {})", was.unwrap_or("-"), now.unwrap_or("-"))
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// The set cache of one build.
 pub(crate) struct Sets {
     dir: PathBuf,
     key: String,
+    text: String,
 }
 
 impl Sets {
@@ -506,8 +541,11 @@ impl Sets {
                 println!("so: product cache off: {OFF_ENV}=0");
                 None
             }
-            Mode::Use => match set_key(ctx, release) {
-                Ok(key) => Some(Sets { dir: cache_root.join(DIR).join("sets"), key }),
+            Mode::Use => match set_text(ctx, release).and_then(|t| Ok((sha256_text(&t)?, t))) {
+                Ok((key, text)) => {
+                    leave_text(ctx.root, "set", &text);
+                    Some(Sets { dir: cache_root.join(DIR).join("sets"), key, text })
+                }
                 Err(e) => {
                     println!("so: product cache not usable ({e}): every product built");
                     None
@@ -525,7 +563,7 @@ impl Sets {
         let records = match read_index(&entry, SET_MAGIC, &self.key) {
             Ok(Some(r)) => r,
             Ok(None) => {
-                println!("so: product cache miss {}: every product built", self.key);
+                println!("so: product cache miss {}: every product built{}", self.key, self.against_newest());
                 return Ok(false);
             }
             Err(e) => {
@@ -547,10 +585,27 @@ impl Sets {
         }
     }
 
+    /// On a miss, `; against the newest stored entry <key>: <`key_change`>`, or nothing when no entry kept its text.
+    fn against_newest(&self) -> String {
+        let stamp_of = |p: &Path| {
+            fs::read_to_string(p.join("stamp")).ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0)
+        };
+        let newest = fs::read_dir(&self.dir).into_iter().flatten().flatten().map(|e| e.path())
+            .filter(|p| p.join(KEY_TEXT).is_file())
+            .max_by_key(|p| stamp_of(p));
+        let Some(p) = newest else { return String::new() };
+        let Ok(old) = fs::read_to_string(p.join(KEY_TEXT)) else { return String::new() };
+        let id = p.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+        format!("; against the newest stored entry {id}: {}", key_change(&old, &self.text))
+    }
+
     /// Stores the finished set (its manifest written): the products as the manifest lists them and the side files.
     /// A failure is printed, never a build error.
     pub(crate) fn store(&self, release: &Path, product: &Path, profile: &str) {
-        let r = store_set(&self.dir, &self.key, release, product, profile).inspect(|_| evict(&self.dir, KEEP_SETS));
+        let r = store_set(&self.dir, &self.key, release, product, profile).inspect(|_| {
+            let _ = fs::write(self.dir.join(&self.key).join(KEY_TEXT), &self.text);
+            evict(&self.dir, KEEP_SETS)
+        });
         match r {
             Ok(n) => println!("so: product cache stored {} ({n} products)", self.key),
             Err(e) => println!("so: product cache: could not store {} ({e}); the build is complete", self.key),
@@ -766,6 +821,9 @@ pub(crate) fn trace_store(cache_root: &Path, key: &str, lists: &Path, names: &[S
 
 /// The read watcher (`tools/so_reads.py`, an unprivileged fanotify listener on every directory of the tree).
 pub(crate) const READS_SCRIPT: &str = "tools/so_reads.py";
+/// The build's own view of the tree (`tools/so_view.py`), which sets [`VIEW_ENV`] in it.
+pub(crate) const VIEW_SCRIPT: &str = "tools/so_view.py";
+pub(crate) const VIEW_ENV: &str = "NIJI_SO_VIEW";
 /// `strict` makes a read outside the key a build error (the proof job and the plants); otherwise such a build
 /// stores nothing and says why.
 pub(crate) const READS_ENV: &str = "NIJI_SO_READS";
@@ -773,9 +831,9 @@ pub(crate) const READS_ENV: &str = "NIJI_SO_READS";
 /// The read watcher of one build: every tree file any process opened since [`Reads::start`].
 pub(crate) struct Reads {
     child: std::process::Child,
+    ask: std::process::ChildStdin,
     ctl: std::io::BufReader<std::process::ChildStdout>,
     file: PathBuf,
-    sync_dir: PathBuf,
     n: u32,
 }
 
@@ -791,19 +849,18 @@ impl Reads {
         use std::io::BufRead;
         let dir = dir.to_path_buf();
         let _ = fs::remove_dir_all(&dir);
-        let sync_dir = dir.join("sync");
-        fs::create_dir_all(&sync_dir).map_err(|e| format!("{}: {e}", sync_dir.display()))?;
+        fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let file = dir.join("reads");
         let mut child = std::process::Command::new("python3")
             .arg("-I")
             .arg(root.join(READS_SCRIPT))
             .arg(watched)
             .arg(&file)
-            .arg(&sync_dir)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .spawn()
             .map_err(|e| format!("python3 {READS_SCRIPT}: {e}"))?;
+        let ask = child.stdin.take().ok_or("the watcher's input")?;
         let mut ctl = std::io::BufReader::new(child.stdout.take().ok_or("the watcher's output")?);
         let mut line = String::new();
         let _ = ctl.read_line(&mut line);
@@ -812,16 +869,17 @@ impl Reads {
             let _ = child.wait();
             return Err(format!("{READS_SCRIPT}: {}", if line.is_empty() { "ended before its marks were in place" } else { line.trim_end() }));
         }
-        Ok(Reads { child, ctl, file, sync_dir, n: 0 })
+        Ok(Reads { child, ask, ctl, file, n: 0 })
     }
 
     /// The tree paths opened so far (`?<name>` for an open the watcher could not place), every open before this
-    /// call included: it opens a file the watcher waits for, and the kernel reports events in order.
+    /// call included: the watcher answers once it has read its own marker open, made after this request, and the
+    /// kernel reports events in order.
     pub(crate) fn so_far(&mut self) -> Result<Vec<String>, String> {
-        use std::io::BufRead;
+        use std::io::{BufRead, Write};
         self.n += 1;
         let name = format!("sync-{}", self.n);
-        fs::File::create(self.sync_dir.join(&name)).map_err(|e| format!("{}: {e}", self.sync_dir.display()))?;
+        writeln!(self.ask, "sync {name}").and_then(|()| self.ask.flush()).map_err(|e| format!("{READS_SCRIPT}: {e}"))?;
         let want = format!("sync {name}");
         loop {
             let mut line = String::new();
@@ -874,30 +932,55 @@ pub(crate) fn watch_reads(root: &Path) {
     let mut g = READS.lock().unwrap_or_else(|e| e.into_inner());
     *g = None;
     match Reads::start(root) {
-        Ok(r) => *g = Some(r),
+        Ok(r) => {
+            let seen = if std::env::var_os(VIEW_ENV).is_some() {
+                "this build's own view of the tree (its processes only)"
+            } else {
+                "the tree (every process)"
+            };
+            println!("so: product cache: read watcher on {seen}");
+            *g = Some(r)
+        }
         Err(e) => println!("so: product cache: no read watcher ({e}): this build stores no set and no trace"),
     }
 }
 
-/// Whether this build may store an entry of `what`: its watcher runs and every tree file opened so far is a key
+/// The [`READS_ENV`] value the agent gate's products step sets ([`refusal_fails`]).
+pub(crate) const READS_KEY: &str = "key";
+
+/// Whether a refused store fails the build: always under `strict`; under [`READS_KEY`] only a read outside the key
+/// seen in the build's own view of the tree, where every open is the build's (D-X.191). A missing watcher, dropped
+/// events, or a read seen without the view (any process's) only stores nothing.
+pub(crate) fn refusal_fails(mode: &str, in_view: bool, outside: bool) -> bool {
+    match mode {
+        "strict" => true,
+        READS_KEY => in_view && outside,
+        _ => false,
+    }
+}
+
+/// Whether this build may store an entry of `what`:its watcher runs and every tree file opened so far is a key
 /// input. Otherwise the reason is printed and the answer is no; under `NIJI_SO_READS=strict` a read outside the key
 /// (or no watcher) is an error.
 pub(crate) fn reads_in_key(root: &Path, what: &str) -> Result<bool, String> {
-    let strict = std::env::var(READS_ENV).is_ok_and(|v| v == "strict");
+    let mode = std::env::var(READS_ENV).unwrap_or_default();
     let mut g = READS.lock().unwrap_or_else(|e| e.into_inner());
-    let why = match g.as_mut().map(Reads::so_far) {
-        None => "no read watcher ran".to_string(),
-        Some(Err(e)) => e,
+    let (why, outside) = match g.as_mut().map(Reads::so_far) {
+        None => ("no read watcher ran".to_string(), false),
+        Some(Err(e)) => (e, false),
         Some(Ok(reads)) => {
             let out = outside_key(&reads, &crate::so::product_crates(root));
             if out.is_empty() {
                 return Ok(true);
             }
-            format!("the build read {} tree file(s) outside the product cache key: {} (add them to in_key in xtask/src/so_cache.rs)", out.len(), out.join(", "))
+            let n = out.len();
+            let files = out.join(", ");
+            let why = format!("the build read {n} tree file(s) outside the product cache key: {files}");
+            (format!("{why} (add them to in_key in xtask/src/so_cache.rs)"), true)
         }
     };
-    if strict {
-        return Err(format!("so: {what}: {why} ({READS_ENV}=strict)"));
+    if refusal_fails(&mode, std::env::var_os(VIEW_ENV).is_some(), outside) {
+        return Err(format!("so: {what}: {why} ({READS_ENV}={mode})"));
     }
     println!("so: {what}: not stored: {why}");
     Ok(false)
@@ -974,8 +1057,9 @@ mod tests {
         put(&f.product.join("placeholders/libnsl.so.1.bodies.c"), "int x;\n");
         let h = crate::import::Header { tag: "src-1".into(), head: "unknown".into(), toolchain: vec![], profile: flags.into() };
         crate::import::write_manifest(&f.release, &h).unwrap();
-        let s = Sets { dir: f.root.join(DIR).join("sets"), key };
+        let s = Sets { dir: f.root.join(DIR).join("sets"), key, text: String::new() };
         s.store(&f.release, &f.product, "fast");
+        assert!(s.dir.join(&s.key).join(KEY_TEXT).is_file(), "the stored entry keeps its key text");
         s
     }
 
@@ -1002,7 +1086,7 @@ mod tests {
         assert!(!present_of(&f, &pairs, flags), "{tag}: the probe must see no set for a changed input");
         let key = set_key_of(&f, &pairs, flags);
         assert_ne!(key, stored.key, "{tag}: the change must change the key");
-        let s = Sets { dir: f.root.join(DIR).join("sets"), key };
+        let s = Sets { dir: f.root.join(DIR).join("sets"), key, text: String::new() };
         assert!(!s.restore(&f.release, &f.product).unwrap(), "{tag}: a changed input must rebuild the products");
         assert!(!f.release.join(".profile").exists());
     }
@@ -1176,11 +1260,160 @@ mod tests {
         *READS.lock().unwrap() = None;
     }
 
+    const VIEW_CHILD: &str = "XTASK_SO_VIEW_CHILD";
+    const VIEW_NS: &str = "XTASK_SO_VIEW_NS";
+
+    /// This process's user and mount namespaces.
+    fn own_ns() -> String {
+        ["user", "mnt"].map(|n| fs::read_link(format!("/proc/self/ns/{n}")).unwrap().display().to_string()).join(" ")
+    }
+
+    /// Runs the view test's build side under so_view.py over the tree `d` (with `overlay`: a so_view.py whose overlay
+    /// mount names that file system type), and reads docs/test.md beside it: its `so-view: none` line if it printed
+    /// one, its `view` line and the reads its watcher saw.
+    fn view_build(d: &Path, overlay: Option<&str>) -> (Option<String>, String, Vec<String>) {
+        use std::io::{BufRead, Write};
+        use std::process::{Command, Stdio};
+        let mut cmd = Command::new("python3");
+        cmd.arg("-I");
+        match overlay {
+            None => cmd.arg(d.join(VIEW_SCRIPT)),
+            Some(t) => cmd.arg("-c").arg(format!("import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); import so_view; so_view.OVERLAY = b'{t}'; sys.exit(so_view.main(sys.argv[2:]))")).arg(d.join("tools")),
+        };
+        let mut child = cmd
+            .arg(d)
+            .arg("--")
+            // As the gate names it (`affected/run.rs`): this process's image, which the view itself may not open.
+            .arg(format!("/proc/{}/exe", std::process::id()))
+            .arg("--exact")
+            .arg(format!("{}::a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it", module_path!().split_once("::").map_or(module_path!(), |(_, m)| m)))
+            .args(["--nocapture", "--test-threads", "1"])
+            .env(VIEW_CHILD, d)
+            .env(VIEW_NS, own_ns())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut out = std::io::BufReader::new(child.stdout.take().unwrap());
+        let mut none = None;
+        let mut next = |want: &str| -> String {
+            loop {
+                let mut l = String::new();
+                assert_ne!(out.read_line(&mut l).unwrap(), 0, "the build side ended before `{want}`");
+                if l.starts_with("so-view: none") {
+                    none = Some(l.trim_end().to_string());
+                } else if l.starts_with(want) {
+                    return l.trim_end().to_string();
+                }
+            }
+        };
+        let view = next("view ");
+        fs::read(d.join("docs/test.md")).unwrap();
+        child.stdin.as_mut().unwrap().write_all(b"go\n").unwrap();
+        let reads = next("reads ").trim_start_matches("reads ").split(' ').map(String::from).collect();
+        assert!(child.wait().unwrap().success(), "the build side failed");
+        (none, view, reads)
+    }
+
+    #[test]
+    fn a_build_in_its_own_view_sees_its_children_and_not_a_test_beside_it() {
+        // no spec clause: tooling (D-X.191): the products step runs in tools/so_view.py's view of the tree, so the
+        // watcher it starts records an out-of-key open by a child of the build (which stops the store) and not one by
+        // a process outside (a test beside the build), and a write outside target/ fails there. When the view fails
+        // inside its new namespace (an overlay mount refused), the build runs in this process's own namespaces, where
+        // its watcher sees the read beside it, so it stores nothing.
+        use std::io::BufRead;
+        use std::os::unix::process::ExitStatusExt;
+        use std::process::Command;
+        if let Some(root) = std::env::var_os(VIEW_CHILD) {
+            // The build's side (this test binary run again by so_view.py).
+            let root = PathBuf::from(root);
+            let mut r = Reads::start_on(&root, &root, &root.join("target/watch")).unwrap();
+            Command::new("sh").arg("-c").arg("cat docs/build.md >/dev/null").current_dir(&root).status().unwrap();
+            let wrote = fs::write(root.join("docs/new.md"), "x").map_err(|e| e.raw_os_error());
+            let ns = if std::env::var(VIEW_NS).ok() == Some(own_ns()) { "own" } else { "new" };
+            // On a line of its own: the harness has written `test <name> ... ` with no newline before it.
+            println!("\nview {} write {wrote:?} ns {ns}", std::env::var_os(VIEW_ENV).is_some());
+            std::io::stdin().lock().read_line(&mut String::new()).unwrap();
+            println!("\nreads {}", r.so_far().unwrap().join(" "));
+            return;
+        }
+        // Below the real target/ (a private /tmp is itself another route to its file system, which the view refuses).
+        let d = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../target/tmp/xtask-so-view-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        for s in [READS_SCRIPT, VIEW_SCRIPT] {
+            put(&d.join(s), &fs::read_to_string(repo.join(s)).unwrap());
+        }
+        put(&d.join("docs/build.md"), "read by the build\n");
+        put(&d.join("docs/test.md"), "read by a test beside it\n");
+        put(&d.join("target/junk"), "build output\n");
+        // The view is refused when its overlay would not be the only route to the tree: another mount of the same
+        // file system showing it, or a mount inside it (target/ excepted, which is bound back).
+        let refusal = |mounts: &str| -> String {
+            let py = "import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); import so_view; print(so_view.refusal('/srv/x/tree', sys.argv[2]))";
+            let o = Command::new("python3").args(["-I", "-c", py]).arg(d.join("tools")).arg(mounts).output().unwrap();
+            assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8_lossy(&o.stdout).trim().to_string()
+        };
+        let base = "1 0 8:1 / / rw - ext4 /dev/sda rw\n";
+        assert_eq!(refusal(base), "None");
+        assert_eq!(refusal(&format!("{base}2 1 0:9 / /srv/x/tree/target rw - tmpfs t rw\n")), "None");
+        assert_eq!(refusal(&format!("{base}2 1 8:1 /srv/x /mnt/alias rw - ext4 /dev/sda rw\n")), "the tree is also reachable through the mount at /mnt/alias");
+        assert_eq!(refusal(&format!("{base}2 1 0:9 / /srv/x/tree/sub rw - tmpfs t rw\n")), "/srv/x/tree/sub is a mount inside the tree");
+        // Why no view: a step a host without the capability refuses (no user namespace, or one with no capability,
+        // as under a restriction of unprivileged user namespaces), else None.
+        let absent = |why: &str, overlay: bool| {
+            let eperm = ["/proc/self/setgroups: ", "/proc/self/uid_map: ", "/proc/self/gid_map: ", "mount --make-rprivate /: ", "mount tmpfs: "].map(|s| format!("{s}Operation not permitted"));
+            let mut steps: Vec<&str> = eperm.iter().map(String::as_str).collect();
+            steps.push("unshare: ");
+            if overlay {
+                steps.push("mount overlay: ");
+            }
+            steps.iter().any(|s| why.starts_with(&format!("so-view: none ({s}")))
+        };
+        // On every host: no view (here an overlay type that does not exist) runs the build in the real tree.
+        let (none, view, reads) = view_build(&d, Some("so-view-no-such-fs"));
+        let none = none.expect("a view not made is named");
+        assert_eq!(view, "view false write Ok(()) ns own", "a view not made: the build runs in the real tree, in no new namespace ({none})");
+        assert!(outside_key(&reads, &Default::default()).contains(&"docs/test.md".to_string()), "its watcher sees the read beside it, so it stores nothing: {reads:?}");
+        fs::remove_file(d.join("docs/new.md")).unwrap();
+        // Only a missing capability skips: another failure here would stop every gate's store unseen.
+        let skip = |why: &str| {
+            let _ = fs::remove_dir_all(&d);
+            println!("skipped: this host gives no unprivileged user namespace with an overlay: {why}");
+        };
+        if absent(&none, false) {
+            return skip(&none);
+        }
+        assert!(none.starts_with("so-view: none (mount overlay: "), "the namespace was made, and the overlay mount fails: {none}");
+        let (none, view, reads) = view_build(&d, None);
+        if let Some(why) = none {
+            assert!(absent(&why, true), "no view for a reason other than a missing capability: {why}");
+            return skip(&why);
+        }
+        assert_eq!(view, "view true write Err(Some(30)) ns new", "inside the view, and a write outside target/ fails with EROFS");
+        assert!(reads.contains(&"docs/build.md".to_string()), "the build's grandchild's open is seen: {reads:?}");
+        assert!(!reads.contains(&"docs/test.md".to_string()), "an open beside the build is not: {reads:?}");
+        assert_eq!(outside_key(&reads, &Default::default()), ["docs/build.md"], "so the build's open stops the store");
+        assert!(!d.join("docs/new.md").exists());
+        // so_view.py waits for the command in the view and ends as it ended.
+        let ended = |script: &str| {
+            let o = Command::new("python3").arg("-I").arg(d.join(VIEW_SCRIPT)).arg(&d).args(["--", "/bin/sh", "-c", script]).output().unwrap();
+            assert!(!String::from_utf8_lossy(&o.stdout).contains("so-view: none"), "{}", String::from_utf8_lossy(&o.stdout));
+            o.status
+        };
+        assert_eq!(ended("exit 7").code(), Some(7), "a build that fails in the view fails the step");
+        assert_eq!(ended("kill -TERM $$").signal(), Some(15), "a build killed by a signal in the view ends the step by it");
+        assert_eq!(ended("kill -KILL $$").signal(), Some(9), "a build killed by SIGKILL (which cannot be caught) ends the step by it");
+        let _ = fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn the_key_takes_what_the_build_reads() {
         // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): the input list against the reads of a full build.
         let crates: std::collections::BTreeSet<String> = ["core".to_string()].into();
-        for p in ["Cargo.lock", ".cargo/config.toml", "crates/core/src/lib.rs", "crates/core/build.rs", "crates/core/data/x.tsv", "crates/native/src/aio.rs", "crates/native/examples/demo/mod.rs", "crates/core/examples/e.rs", "crates/spectest/Cargo.toml", "csys/README.md", "include/niji/native.h", "libc-include/sys/types.h", "spec/abi/versions.tsv", "spec/encoding/unicode/ISO8859/8859-2.TXT", "spec/iconv-aliases.tsv", "tools/hottext/probes/p_true.c", PAGE_FAULTS] {
+        for p in ["Cargo.lock", ".cargo/config.toml", "crates/core/src/lib.rs", "crates/core/build.rs", "crates/core/data/x.tsv", "crates/native/src/aio.rs", "crates/native/examples/demo/mod.rs", "crates/core/examples/e.rs", "crates/spectest/Cargo.toml", "csys/README.md", "include/niji/native.h", "libc-include/sys/types.h", "spec/abi/versions.tsv", "spec/encoding/unicode/ISO8859/8859-2.TXT", "spec/iconv-aliases.tsv", "tools/hottext/probes/p_true.c", PAGE_FAULTS, FAULT_COUNT_H] {
             assert_eq!(in_key(p, &crates), p != "spec/iconv-aliases.tsv", "{p}");
         }
         for p in ["crates/core/tests/t.rs", "crates/core/tests/oracle/x.c", "crates/native/src/tests/t.rs", "crates/native/link/nounwind.c", "crates/native/examples/data.txt", "docs/x.md", "spec/abi/visibility.tsv", "spec/tools/probe.py", "tools/deb/rules", "xtask/src/so.rs", "cargo.toml", "libc-includes/x.h"] {
@@ -1318,5 +1551,53 @@ mod tests {
         assert!(e.contains("manifest differs"), "{e}");
         assert!(!base.join("copy-5/target/niji/.products-manifest").exists());
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_read_outside_the_key_fails_only_a_build_in_its_own_view_under_the_gate_switch() {
+        // no spec clause: tooling (D-X.191): the agent gate's products step (`key`) fails on a read outside the key
+        // only where every open is the build's; strict fails on any refusal; unset never fails.
+        let cases = [
+            ("strict", false, false),
+            ("strict", true, true),
+            (READS_KEY, false, true),
+            (READS_KEY, true, false),
+            (READS_KEY, true, true),
+            ("", true, true),
+        ];
+        let got: Vec<bool> = cases.iter().map(|&(m, view, out)| refusal_fails(m, view, out)).collect();
+        assert_eq!(got, [true, true, false, false, true, false], "{cases:?}");
+    }
+
+    #[test]
+    fn a_miss_names_the_key_lines_that_differ_from_the_newest_stored_entry() {
+        // no spec clause: tooling (D-X.191): a stored set keeps its key text; a later miss names, per class, the
+        // lines only one side has, against the entry used last.
+        let old = "magic\nhost checker aaa\nhost tool cc 111\ntree file a.rs 1\ntree file b.rs 2\n";
+        let new = "magic\nhost checker bbb\nhost tool cc 111\ntree file a.rs 1\ntree file c.rs 3\n";
+        assert_eq!(key_change(old, old), "");
+        let want = "host 2 line(s) (stored checker, now checker); tree 2 line(s) (stored file b.rs, now file c.rs)";
+        assert_eq!(key_change(old, new), want);
+        let envs_old = "host env LANG=None\nhost env PATH=Some(\"/a b\")\n";
+        let envs_new = "host env LANG=Some(\"C x\")\nhost env PATH=Some(\"/a b\")\n";
+        assert_eq!(key_change(envs_old, envs_new), "host 2 line(s) (stored env LANG, now env LANG)");
+        let f = fx("keytext");
+        let release = f.root.join("staged");
+        fs::create_dir_all(&release).unwrap();
+        let sets = |text: &str| Sets {
+            dir: f.root.join(DIR).join("sets"),
+            key: sha256_text(text).unwrap(),
+            text: text.into(),
+        };
+        assert_eq!(sets(new).against_newest(), "", "no entry kept a text");
+        for (text, n) in [("magic\nhost checker zzz\n", "1"), (old, "2")] {
+            let e = f.root.join(DIR).join("sets").join(sha256_text(text).unwrap());
+            fs::create_dir_all(&e).unwrap();
+            fs::write(e.join(KEY_TEXT), text).unwrap();
+            fs::write(e.join("stamp"), n).unwrap();
+        }
+        let line = sets(new).against_newest();
+        let head = format!("; against the newest stored entry {}: host 2", sha256_text(old).unwrap());
+        assert!(line.starts_with(&head), "{line}");
     }
 }
