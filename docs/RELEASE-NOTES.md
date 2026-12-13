@@ -3,10 +3,79 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-12.3` below.
+snapshot's list is in `snapshot-2026-12-12.4` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: fifty-eighth pre-release, 2026-12-12 (`snapshot-2026-12-12.4`)
+
+This is the fifty-eighth public pre-release. `main` is promoted to commit `a9905c0e`, tagged `snapshot-2026-12-12.4`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-12.3`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-12.3).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries the fix for
+[#34](https://github.com/duskglow/libniji/issues/34): `open_memstream` streams read back what was written, which
+scipy's `MessageStream` relies on.
+
+### Summary
+
+- **`open_memstream` and `open_wmemstream` streams read back what was written
+  ([#34](https://github.com/duskglow/libniji/issues/34)).** After `rewind`, `fseek` or `fsetpos`, `fread`, `fgetc`,
+  `fgets`, `getline` and `fgetwc` return the data written instead of nothing, as scipy's `MessageStream` expects.
+  `*ptr` and `*size` are set at `fflush` and `fclose` only, not at a seek. On this snapshot's packages the issue's
+  sequence prints the same result as stock, and the read-back table matches stock on every line (both differed on
+  12-12.3).
+- **Every alias pair keeps its value whatever the program defined first.** A program that defines one name of an
+  alias pair as the other before the header (for example `#define ADJ_OFFSET MOD_OFFSET` before `<sys/timex.h>`, or
+  `#define SIGPOLL SIGIO` before `<signal.h>`) finds both names at their value after the header, in every order, as
+  with the reference. This extends the 12-12.3 fix for `MAP_ANONYMOUS` and `MAP_ANON` to every pair of that shape.
+  `<sys/mman.h>` and `<linux/mman.h>` in one unit, in either order, give the same redefinition warnings as the
+  reference under `-Wsystem-headers`, and a program's own `F_GETLK` keeps `F_SETLK` and `F_SETLKW` out of
+  `<fcntl.h>`. `PROT_NONE` is spelled `0x0` and `PT_HP_TLS` `(PT_LOOS + 0x0)`, so the `.ph` files `h2ph` makes of
+  `<sys/mman.h>` and `<elf.h>` define neither, as with the reference's headers.
+- **The loader cache written by `ldconfig` is sealed under fs-verity where the file system supports it.** A sealed
+  cache cannot be rewritten in place; it is replaced by rename. Sealing never fails a write: where it is refused,
+  the file is installed unsealed. `locale-archive` and the other files `localedef` writes are not sealed. A
+  temporary file left by a run that died is removed before the next write.
+- **`cargo xtask bench --compare` measures libniji's `libc.so.6`.** Each benchmark is also built dynamically against
+  libniji's `libc.so.6` under libniji's own loader, shown as a `libniji (dynamic)` column with its ratio over glibc
+  (dynamic), and with `--counters` its instructions per operation.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261212.4+a9905c0ed86b`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261212.4-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261212.4-1.dsc`, with `niji_2.39+niji20261212.4.orig.tar.xz` and
+  `niji_2.39+niji20261212.4-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-12.3, run on the attached packages | 114 steps pass, no new difference |
+| The configure comparison against stock (cdiff) | no new difference |
+| scipy's #34 sequence and the memstream read-back table | match stock |
+| mesa's `rtasm_execmem.c`, and the #33 probe matrix | compiles; no blocking difference from stock |
+| aom's header probe and its flag table (#32) | every row matches stock |
+| Six product builds, and packages from the `.dsc` against `build.sh` | identical |
+| Debian's `rustc-web` 1.96 built against these packages | builds; its packages pass the product check |
+| `h2ph` over every installed header, then `perl -c` on each `.ph`; Debian's perl header check | pass |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, the text smoke against stock | pass on these packages |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-11.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-11.1),
+except that `open_memstream` read-back (#34) is fixed.
 
 ## libniji: fifty-seventh pre-release, 2026-12-12 (`snapshot-2026-12-12.3`)
 
