@@ -1,0 +1,6 @@
+# LD-NATIVE-FROM-PIE-3 plants: the merge of next moved the trusted-directory walk's ControlFlow onto Prefix (D-27.121).
+# Each changed behaviour must fail a test: the walk stops when its callback breaks, and a non-root prefix walks its
+# own library directory. The run-time entry check is gone (ruling #12178), so LD-NATIVE-FROM-PIE-2's
+# entry-check-skipped has nothing left to plant on; its other ten plants target code this run did not change.
+trusted-dirs-ignores-break | crates/ld/src/search.rs | lit:let _ = A::SYSTEM_DIRS.iter().try_for_each(|d| each(d.as_bytes())); ==> A::SYSTEM_DIRS.iter().for_each(|d| { let _ = each(d.as_bytes()); }); | cargo test -p niji-ld --test search_cache search_dirs_follow_the_search | msg:search_dirs_follow_the_search \.\.\. FAILED
+trusted-dirs-own-skipped | crates/ld/src/search.rs | lit:let _ = each(own.as_bytes()); ==> let _ = own.as_bytes(); | cargo test -p niji-ld --test search_cache search_pinned_sonames | msg:search_pinned_sonames \.\.\. FAILED

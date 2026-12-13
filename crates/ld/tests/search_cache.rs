@@ -234,6 +234,12 @@ fn search_dirs_follow_the_search() {
         core::ops::ControlFlow::Break(())
     });
     assert_eq!(first, [b"/r1".to_vec()], "breaking stops the walk");
+    first.clear();
+    search::dirs::<Native>(&[Scope::default()], &ctx(false, None, None), &mut |d| {
+        first.push(d.to_vec());
+        core::ops::ControlFlow::Break(())
+    });
+    assert_eq!(first, [Native::SYSTEM_DIRS[0].as_bytes().to_vec()], "breaking stops the default directories' walk");
 }
 
 /// s27_1_c_1_1, threat model rules 1-3 and 5 in a secure process: LD_LIBRARY_PATH ignored, `$ORIGIN` only in a
