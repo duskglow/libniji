@@ -1,0 +1,20 @@
+{
+  "task": "HEADERS-TYPEDEF-SPELLING-2",
+  "result": "Review R1 blocking fixed: spelling a declaration writes nothing (Gen::spell takes &self); a function writes only the typedefs and tags of the declarations its branches use, once; forward decls 766 -> 536 (next 630), adjacent repeats 147 -> 0, repeated guards 418 -> 409 (next 399); 2 unit tests, 6/6 plants caught",
+  "branch": "task/headers-typedef-spelling-2",
+  "head": "b16e29a15",
+  "jobs": [{"host": "shiki", "label": "headers-typedef-spelling-2-gate-2"}, {"host": "shiki", "label": "headers-typedef-spelling-2-plants-2"}],
+  "rulings": [],
+  "informational": [
+    "Branch is 41 commits behind origin/next (no merge named by the brief); the landing train merges it.",
+    "Repeated __NIJI_D_ typedef guard blocks across functions (399 on next) are a generator-wide pattern: a typedef already written unconditionally earlier in the header could be skipped; not changed here.",
+    "typedef_spelling.py: no unit_cache.memo/problems_part (~8100 gcc runs per gate, one shard); a failed compile or unparsed declaration is skipped silently; __gwchar_t still hard-coded in spelled(); get/setpriority id_t visibility gap (scope: rows). Review notes left open, listed in the handoff."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "struct/union forward declarations in libc-include", "before": 766, "after": 536, "unit": "lines", "measured": true},
+    {"kind": "correctness", "what": "adjacent repeated forward declarations in libc-include", "before": 147, "after": 0, "unit": "lines", "measured": true},
+    {"kind": "correctness", "what": "repeated __NIJI_D_ guard blocks in libc-include", "before": 418, "after": 409, "unit": "blocks", "measured": true},
+    {"kind": "unblock", "what": "libniji#35 (mesa rusticl bindgen size_t) via the parent story", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

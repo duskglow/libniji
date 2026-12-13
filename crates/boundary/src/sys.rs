@@ -21,7 +21,9 @@ use core::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
 use niji_kernel::machine::{Machine, X87Env, MXCSR_DEFINED};
-use niji_kernel::mem::{IoVec, IoVecMut, KPtrArray, MMsgHdr, MMsgHdrMut, MsgHdr, MsgHdrMut, Region, RegionKind, RemoteIoVec, PAGE_SIZE};
+use niji_kernel::mem::{
+    IoVec, IoVecMut, KPtrArray, MMsgHdr, MMsgHdrMut, MsgHdr, MsgHdrMut, Region, RegionKind, RemoteIoVec, PAGE_SIZE,
+};
 use niji_kernel::ops::*;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::{Disposition, FsValue, FutexArg, Sys};
@@ -931,6 +933,11 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
     fn tiocswinsz(&self, fd: Fd, ws: &Winsize) -> KResult<()> {
         unit(niji_sys_ioctl(f(fd), 0x5414, xc(ws)))
     }
+    fn fsverity_enable(&self, fd: Fd, hash_alg: u32, block_size: u32) -> KResult<()> {
+        let arg =
+            FsverityEnableArg { version: 1, hash_algorithm: hash_alg, block_size, ..FsverityEnableArg::default() };
+        unit(niji_sys_ioctl(f(fd), u(FS_IOC_ENABLE_VERITY), xc(&arg)))
+    }
     fn pipe2(&self, flags: u32) -> KResult<[Fd; 2]> {
         let mut p = [0i32; 2];
         unit(niji_sys_pipe2(m(&mut p), u(flags))).map(|()| p.map(Fd::new))
@@ -1797,6 +1804,19 @@ impl Machine for CSys {
     fn barrier(&self, bytes: &[u8]) {
         ffi::niji_machine_barrier(bytes.as_ptr());
     }
+}
+
+/// `FUTEX_WAIT_BITSET` on `word` while it holds `expected`, until `at` on `CLOCK_MONOTONIC`, inside
+/// the cancellation window (D-22.11): a request due before or during the sleep is acted on by the
+/// export (`crate::cancel::point`). LOCAL(the `CP` kernel's `futex` is the plain call for every op,
+/// PI locks included; this is the one timed wait that must be a cancellation point, D-11.13).
+pub(crate) fn futex_wait_until_cp(word: &AtomicU32, expected: u32, at: &Timespec) -> KResult<()> {
+    if niji_rt::futex::past(at) {
+        return Err(Errno::ETIMEDOUT);
+    }
+    let op = i64::from(FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG);
+    let (w, t) = (word.as_ptr().addr() as i64, ptr::from_ref(at).addr() as i64);
+    unit(call::<true>(nr::FUTEX, [w, op, i64::from(expected), t, 0, i64::from(FUTEX_BITSET_MATCH_ANY)]))
 }
 
 /// The restorer's address, for handler installation in `raw`.

@@ -388,31 +388,31 @@ typedef union pthread_attr_t pthread_attr_t;
 #if 1
 # ifndef __NIJI_D_wait
 #  define __NIJI_D_wait 1
-extern int wait (int *);
+extern __pid_t wait (int *);
 # endif
 # ifndef __NIJI_D_waitpid
 #  define __NIJI_D_waitpid 1
-extern int waitpid (int, int *, int);
+extern __pid_t waitpid (__pid_t, int *, int);
 # endif
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
 # ifndef __NIJI_D_waitid
 #  define __NIJI_D_waitid 1
-extern int waitid (idtype_t, unsigned int, siginfo_t *, int);
+extern int waitid (idtype_t, __id_t, siginfo_t *, int);
 # endif
 #endif
 #if defined __USE_MISC
 struct rusage;
 # ifndef __NIJI_D_wait4
 #  define __NIJI_D_wait4 1
-extern int wait4 (int, int *, int, struct rusage *) __NIJI_NOTHROW;
+extern __pid_t wait4 (__pid_t, int *, int, struct rusage *) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 450)
 struct rusage;
 # ifndef __NIJI_D_wait3
 #  define __NIJI_D_wait3 1
-extern int wait3 (int *, int, struct rusage *) __NIJI_NOTHROW;
+extern __pid_t wait3 (int *, int, struct rusage *) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1

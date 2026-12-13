@@ -28,10 +28,11 @@ pub trait CMem {
     fn bytes(&mut self, addr: usize, len: usize) -> Option<&mut [u8]>;
 }
 
-static LOCK: SpinLock = SpinLock::new();
+/// Serializes the global generators' state (freed in a fork child: `fork::free_gone_holders`).
+pub static LOCK: SpinLock<{ niji_rt::sync::group::PRNG }> = SpinLock::new();
 
 /// Hold the global generator's lock while the guard lives (`fork`, the AS-safety harness).
-pub fn hold() -> crate::lock::Guard<'static> {
+pub fn hold() -> crate::lock::Guard<'static, { niji_rt::sync::group::PRNG }> {
     LOCK.lock()
 }
 

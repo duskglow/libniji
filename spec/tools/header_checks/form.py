@@ -25,13 +25,13 @@ type, `same-as` whether it is one type with the enumeration-typed name before it
 any difference of an `ENFORCED` (macro, header) pair (HEADERS-FORM-BREAKS: the groups A1, B1, B2, B3), and for every
 other difference not in `ACCEPTED`, where each accepted row names its decision or the story that owns it
 (HEADERS-FORMS-FOLLOWUPS, D-X.204). Set
-NIJI_FORM_PROBE=0 to skip it, NIJI_FORM_JOBS=<n> for the parallel compilers (default: CPUs, at most 16).
+NIJI_FORM_PROBE=0 to skip it, NIJI_FORM_JOBS=<n> for the probe's worker processes (default: the CPUs it may use, at
+most 16).
 
 Stand-alone: python3 spec/tools/header_checks/form.py [--include DIR] [--work DIR] [--tsv FILE] [--diff FILE]
 [--values --niji-cc CMD --niji-cxx CMD] [--headers H,...]
 """
 import argparse
-import concurrent.futures
 import os
 import re
 import shlex
@@ -157,6 +157,13 @@ def tu_tests(header, tests, cxx):
                 "ice": f"{std}((({n}) & 1) + 1, \"niji\");", "arr": f"typedef char niji_a_{i}[(({n}) & 1) + 1];",
                 "init": f"static __typeof__({n}) niji_i_{i} = {n};",
                 "cx": f"constexpr auto niji_c_{i} = ({n});"}[fact]
+        if not cxx and fact in ("ice", "arr", "init"):
+            # In a function of its own: C reports an undeclared identifier at file scope once per unit, so every
+            # later test naming it would wait a round of its own; in a function, at each use. A static object's size
+            # and initializer must be constant as at file scope (an array size: no variable length).
+            body = {"ice": text, "arr": f"static char niji_a_{i}[(({n}) & 1) + 1]; (void)niji_a_{i};",
+                    "init": f"{text} (void)niji_i_{i};"}[fact]
+            text = f"static void niji_{fact}_{i}(void) {{ {body} }}"
         lines.append(f"#ifndef {n}" if fact == "def" else f"#ifdef {n}")
         lines.append(text)
         at[len(lines)] = (i, n, fact)
@@ -240,8 +247,14 @@ def tu_values(header, names, cxx):
 def error_lines(stderr, src):
     """The probe unit's lines that have an error: an error in the unit itself, or one inside a header whose
     `in expansion of macro` note points at the unit. Only file names, line numbers and the word `error` are read."""
+    return error_sites(stderr, src)[0]
+
+
+def error_sites(stderr, src):
+    """(error_lines, the number of errors inside headers that no note points back at the unit): a header that does
+    not compile on its own counts even where a unit line also has an error."""
     base = os.path.basename(src)
-    out, pending = set(), False
+    out, pending, orphans = set(), False, 0
     for line in stderr.splitlines():
         m = re.match(r"^(.*?):(\d+):(?:\d+:)? (error|fatal error|note|warning):", line)
         if not m:
@@ -249,6 +262,7 @@ def error_lines(stderr, src):
         mine = os.path.basename(m.group(1)) == base
         kind = m.group(3)
         if kind in ("error", "fatal error"):
+            orphans += pending
             if mine:
                 out.add(int(m.group(2)))
                 pending = False
@@ -257,7 +271,7 @@ def error_lines(stderr, src):
         elif kind == "note" and pending and mine:
             out.add(int(m.group(2)))
             pending = False
-    return out
+    return out, orphans + pending
 
 
 class Side:
@@ -412,12 +426,10 @@ def run(inc, work, jobs, values=False, niji_cc=None, niji_cxx=None, only=None, m
     sides = [Side("niji", inc, gccinc, kern, niji_cc, niji_cxx), Side("ref", None, gccinc, None)]
     tasks = [(s, h, c, ns) for h, ns in sorted(by_header.items()) for c in CONFIGS for s in sides]
     out = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as ex:
-        futs = {ex.submit(probe_one, s, h, c, ns, work, values): (s.name, h, c[0]) for s, h, c, ns in tasks}
-        for fut in concurrent.futures.as_completed(futs):
-            sname, h, cid = futs[fut]
-            for n, f in fut.result().items():
-                out.setdefault((n, h, cid), {})[sname] = f
+    got = hp.fork_map(lambda t: probe_one(t[0], t[1], t[2], t[3], work, values), tasks, jobs)
+    for (s, h, c, _), facts in zip(tasks, got):
+        for n, f in facts.items():
+            out.setdefault((n, h, c[0]), {})[s.name] = f
     return inv, out
 
 
@@ -511,6 +523,9 @@ def control(work, gccinc):
 
 # header_check.py --only selects this module's problems by this title.
 problems_title = "form macro probe"
+# header_check.py --shard K/N runs this module's problems in part 4 (modulo N) whatever modules are added: the test
+# D-X.171 names (network_headers_pass_header_check_shard_4) runs this check.
+problems_part = 4
 
 
 def problems(ctx):
@@ -525,7 +540,7 @@ def problems(ctx):
     if not reference_compiles(work):
         print("NOTE form: report skipped, the build host's own C library headers do not compile (no reference)")
         return fails
-    jobs = int(os.environ.get("NIJI_FORM_JOBS", min(16, os.cpu_count() or 1)))
+    jobs = int(os.environ.get("NIJI_FORM_JOBS", min(16, len(os.sched_getaffinity(0)))))
     skip = {x for _, mod in ctx.mods for x in getattr(mod, "must_fail", ())} if hasattr(ctx, "mods") else must_fail_headers()
     # NIJI_FORM_HEADERS=h1,h2: the inventory of those headers only (a test's or a plant's command).
     only = set(os.environ["NIJI_FORM_HEADERS"].split(",")) if os.environ.get("NIJI_FORM_HEADERS") else None
@@ -635,7 +650,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--include", default=os.path.join(ROOT, "libc-include"))
     ap.add_argument("--work", default="")
-    ap.add_argument("--jobs", type=int, default=min(16, os.cpu_count() or 1))
+    ap.add_argument("--jobs", type=int, default=min(16, len(os.sched_getaffinity(0))))
     ap.add_argument("--tsv", default="", help="every fact, one row per (macro, configuration)")
     ap.add_argument("--diff", default="", help="the FORM lines, also printed")
     ap.add_argument("--values", action="store_true", help="also run each unit for the values (libniji needs --niji-cc)")

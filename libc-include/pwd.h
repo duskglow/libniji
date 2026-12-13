@@ -308,27 +308,25 @@ extern struct passwd *getpwnam (const char *) __attribute__ ((__nonnull__ (1)));
 struct passwd;
 # ifndef __NIJI_D_getpwuid
 #  define __NIJI_D_getpwuid 1
-extern struct passwd *getpwuid (unsigned int);
+extern struct passwd *getpwuid (__uid_t);
 # endif
 #endif
 #if __NIJI_POSIX >= 1
 struct passwd;
-struct passwd;
 # ifndef __NIJI_D_getpwnam_r
 #  define __NIJI_D_getpwnam_r 1
-extern int getpwnam_r (const char *, struct passwd *, char *, unsigned long, struct passwd **) __attribute__ ((__nonnull__ (1, 2, 3, 5)));
+extern int getpwnam_r (const char *, struct passwd *, char *, size_t, struct passwd **) __attribute__ ((__nonnull__ (1, 2, 3, 5)));
 # endif
-struct passwd;
 struct passwd;
 # ifndef __NIJI_D_getpwuid_r
 #  define __NIJI_D_getpwuid_r 1
-extern int getpwuid_r (unsigned int, struct passwd *, char *, unsigned long, struct passwd **) __attribute__ ((__nonnull__ (2, 3, 5)));
+extern int getpwuid_r (__uid_t, struct passwd *, char *, size_t, struct passwd **) __attribute__ ((__nonnull__ (2, 3, 5)));
 # endif
 #endif
 #if defined __USE_GNU
 # ifndef __NIJI_D_getpw
 #  define __NIJI_D_getpw 1
-extern int getpw (unsigned int, char *);
+extern int getpw (__uid_t, char *);
 # endif
 #endif
 #if defined __USE_MISC
@@ -338,16 +336,14 @@ struct passwd;
 extern struct passwd *fgetpwent (FILE *) __attribute__ ((__nonnull__ (1)));
 # endif
 struct passwd;
-struct passwd;
 # ifndef __NIJI_D_fgetpwent_r
 #  define __NIJI_D_fgetpwent_r 1
-extern int fgetpwent_r (FILE *, struct passwd *, char *, unsigned long, struct passwd **) __attribute__ ((__nonnull__ (1, 2, 3, 5)));
+extern int fgetpwent_r (FILE *, struct passwd *, char *, size_t, struct passwd **) __attribute__ ((__nonnull__ (1, 2, 3, 5)));
 # endif
-struct passwd;
 struct passwd;
 # ifndef __NIJI_D_getpwent_r
 #  define __NIJI_D_getpwent_r 1
-extern int getpwent_r (struct passwd *, char *, unsigned long, struct passwd **) __attribute__ ((__nonnull__ (1, 2, 4)));
+extern int getpwent_r (struct passwd *, char *, size_t, struct passwd **) __attribute__ ((__nonnull__ (1, 2, 4)));
 # endif
 struct passwd;
 # ifndef __NIJI_D_putpwent

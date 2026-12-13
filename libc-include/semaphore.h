@@ -14,10 +14,13 @@ __NIJI_BEGIN_C
 #if __NIJI_POSIX >= 200112
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 #endif
 #if 1
@@ -88,7 +91,7 @@ extern int sem_timedwait (sem_t *, const struct timespec *) __attribute__ ((__no
 struct timespec;
 # ifndef __NIJI_D_sem_clockwait
 #  define __NIJI_D_sem_clockwait 1
-extern int sem_clockwait (sem_t *, int, const struct timespec *) __attribute__ ((__nonnull__ (1, 3)));
+extern int sem_clockwait (sem_t *, clockid_t, const struct timespec *) __attribute__ ((__nonnull__ (1, 3)));
 # endif
 #endif
 #if __NIJI_POSIX >= 200112

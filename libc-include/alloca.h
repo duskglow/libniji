@@ -17,7 +17,7 @@ typedef unsigned long size_t;
 # endif
 # ifndef __NIJI_D_alloca
 #  define __NIJI_D_alloca 1
-extern void *alloca (unsigned long) __NIJI_NOTHROW;
+extern void *alloca (size_t) __NIJI_NOTHROW;
 # endif
 #endif
 

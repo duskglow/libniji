@@ -486,8 +486,10 @@ niji_kernel::phase! { startup(fork);
     /// Serializes `system`'s shared state.
     static SHELL_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
 }
-/// Threads inside `system`.
-static SHELL_USERS: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup(fork), zeroed;
+    /// Threads inside `system`.
+    static SHELL_USERS: AtomicUsize = AtomicUsize::new(0);
+}
 /// The saved `SIGINT` and `SIGQUIT` actions (handler, flags, restorer, mask each).
 static SHELL_SAVED: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 

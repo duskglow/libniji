@@ -298,7 +298,7 @@ typedef unsigned int uid_t;
 # endif
 # ifndef __NIJI_D_ftok
 #  define __NIJI_D_ftok 1
-extern int ftok (const char *, int) __NIJI_NOTHROW;
+extern key_t ftok (const char *, int) __NIJI_NOTHROW;
 # endif
 # define __FD_SETSIZE 1024
 # ifndef IPC_CREAT

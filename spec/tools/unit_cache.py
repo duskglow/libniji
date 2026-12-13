@@ -3,7 +3,8 @@
 include directories hold. `install()` wraps `subprocess.run`; a run whose result is stored for the same inputs
 returns that result (return code, standard output and error) without starting the compiler.
 
-    import unit_cache; unit_cache.install(root)      # before any fork or thread; `flush()` in a forked child
+    import unit_cache; unit_cache.install(root)      # before any fork or thread; a forked child's records start
+                                                      # empty: `flush()` them, or `take()` them for the parent's `give()`
     ...; unit_cache.finish()                          # at the end: merges every process's new results into the store
 
 What a stored result is keyed on, all of it (`Run.key`):
@@ -196,6 +197,33 @@ class Store:
             self.listings[path] = got
         return got
 
+    def contents(self, trees):
+        """A digest of every name and every file's content under each directory of `trees` (in order, links
+        followed, a directory reached again by links walked once and named by where it was first walked), None when a
+        file cannot be read."""
+        h = hashlib.sha256()
+        for i, top in enumerate(trees):
+            h.update(f"tree {i}\n".encode())
+            seen, todo = {}, [(top, ".")]
+            while todo:
+                path, rel = todo.pop()
+                real = os.path.realpath(path)
+                h.update(f"d {rel}\n".encode("utf-8", "surrogateescape"))
+                if real in seen:
+                    h.update(f"seen {seen[real]}\n".encode("utf-8", "surrogateescape"))
+                    continue
+                seen[real] = rel
+                st, (dirs, files) = self.listing(path)
+                if st is None:
+                    return None
+                for n in files:
+                    d = self.digest(os.path.join(path, n))
+                    if d is None:
+                        return None
+                    h.update(f"f {rel}/{n} {d}\n".encode("utf-8", "surrogateescape"))
+                todo += [(os.path.join(path, n), f"{rel}/{n}") for n in reversed(dirs)]
+        return h.hexdigest()
+
     def ident(self, exe):
         """The compiler's identity: the content of the driver and of the cc1 and cc1plus it runs."""
         got = self.idents.get(exe)
@@ -269,6 +297,36 @@ class Store:
         with self.lock:
             self.depsets.setdefault(dep_id, deps)
             self.new.setdefault(key, []).insert(0, (dep_id, digest, rc, out, err, int(now())))
+
+    def forked(self):
+        """In a new forked child: its records (new results, uses, counts) start empty, so that the parent's, which the
+        parent hands on itself, are not handed on twice; the parent's new results stay found as stored ones. No lock
+        taken (another thread of the parent may have held it at the fork): a new one."""
+        self.lock = threading.Lock()
+        for k, v in self.new.items():
+            self.entries[k] = v + self.entries.get(k, [])
+        self.new, self.used, self.stats = {}, set(), {}
+
+    def take(self):
+        """This process's records since its fork or the last `take`, for `give` in the process that forked it; cleared
+        here (the new results stay found as stored ones)."""
+        with self.lock:
+            got = (self.new, self.used, self.stats, {e[0]: self.depsets[e[0]] for v in self.new.values() for e in v})
+            for k, v in self.new.items():
+                self.entries[k] = v + self.entries.get(k, [])
+            self.new, self.used, self.stats = {}, set(), {}
+        return got
+
+    def give(self, got):
+        """A forked child's `take`, added to this process's records."""
+        new, used, stats, depsets = got
+        with self.lock:
+            self.depsets.update(depsets)
+            for k, v in new.items():
+                self.new[k] = v + self.new.get(k, [])
+            self.used |= used
+            for k, v in stats.items():
+                self.stats[k] = self.stats.get(k, 0) + v
 
     def shard(self):
         """This process's new results and uses, in a file of its own (a forked child's, read by `finish`)."""
@@ -742,6 +800,39 @@ def object_run(args, post):
             pass
 
 
+def memo(key, trees, compute, compilers=(), files=()):
+    """`compute()`'s value, stored when it is a function of these alone: `key` (strings and numbers: what is computed,
+    with which options), every name and every file's content under the directories `trees` (links followed), the
+    identity of the `compilers` (as for a compiler run, and the environment variables gcc reads) and the content of
+    `files` (the computing code). A stored value is used while all of them are what they were when it was computed;
+    otherwise, with the store off, or when a file in them cannot be read, `compute()` runs. A value is stored only
+    when the trees were the same before and after `compute()`. Returns (value, whether it came from the store)."""
+    store = _cache
+    if store is None:
+        return compute(), False
+    t0 = time.monotonic()
+    ids = []
+    for c in compilers:
+        exe = shutil.which(c)
+        ids.append(store.ident(exe) if exe else f"{c}: none")
+    env = sorted((k, v) for k, v in os.environ.items() if ENV.match(k))
+    k = "memo:" + hashlib.sha256(repr((key, ids, env, [store.digest(f) for f in files])).encode(
+        "utf-8", "surrogateescape")).hexdigest()
+    before = store.contents(trees)
+    if before is not None:
+        for e in store.new.get(k, []) + store.entries.get(k, []):
+            if e[1] == before:
+                with store.lock:
+                    store.used.add((k, e[0], e[1]))
+                store.count("memo reused", t0)
+                return e[3], True
+    value = compute()
+    if before is not None and store.contents(trees) == before:
+        store.add(k, (), before, 0, value, b"")
+    store.count("memo computed", t0)
+    return value, False
+
+
 def read_deps(path):
     """The prerequisites of a gcc `-MD` file, None when there is none."""
     try:
@@ -802,6 +893,7 @@ def install(root):
         exe = shutil.which(cc)
         if exe:
             _cache.ident(exe)
+    os.register_at_fork(after_in_child=lambda: _cache.forked())
     return True
 
 
@@ -811,6 +903,18 @@ def flush():
         _cache.shard()
 
 
+def take():
+    """A forked child's records since its fork or the last `take` (None when the cache is off), for `give` in its
+    parent: a worker that returns them with its result instead of writing a shard."""
+    return None if _cache is None else _cache.take()
+
+
+def give(records):
+    """Add a forked child's `take` to this process's records."""
+    if _cache is not None and records is not None:
+        _cache.give(records)
+
+
 def finish():
     """Merge every process's new results into the store. Returns a one-line summary, or None when the cache is off."""
     if _cache is None:
@@ -818,6 +922,8 @@ def finish():
     s = _cache.merge()
     skipped = sum(v for k, v in s.items() if k.startswith("not cached"))
     line = f"compile cache: {s.get('hit', 0)} reused, {s.get('ran', 0)} ran ({s.get('stored', 0)} stored), {skipped} not cacheable"
+    if s.get("memo reused") or s.get("memo computed"):
+        line += f", {s.get('memo reused', 0)} memo reused, {s.get('memo computed', 0)} computed"
     if os.environ.get("NIJI_HEADER_CHECK_CACHE_STATS") == "1":
         # Counts, and for the timed ones the seconds their calls took (summed over every thread and process).
         rows = sorted(((v, k) for k, v in s.items() if not k.startswith("s:")), key=lambda x: -x[0])
@@ -950,6 +1056,83 @@ def self_test(inc, base):
         step(f"object run, {what}", "ran", text=sized, rc=0, obj=True)
         os.environ["PATH"] = path
     step("object run, the tools back", "hit", text=sized, rc=0, obj=True)
+    # A forked worker (header_probe.fork_map): its records start empty and reach the parent whole through take/give.
+    # This process holds one new result when it forks; the child runs one other unit.
+    unit("int niji_f;\n", False, stdin=True)
+    ran = _cache.stats.get("ran", 0)
+    taken = os.path.join(base, "taken.pkl")
+    pid = os.fork()
+    if pid == 0:
+        try:
+            unit("int niji_g;\n", False, stdin=True)
+            with open(taken, "wb") as f:
+                pickle.dump(take(), f)
+        finally:
+            os._exit(0)
+    os.waitpid(pid, 0)
+    n[0] += 1  # the child's work directory
+    with open(taken, "rb") as f:
+        records = pickle.load(f)
+    if len(records[0]) != 1 or records[2].get("ran") != 1:
+        fails.append(f"forked child: took {len(records[0])} new results and {records[2].get('ran')} runs, want 1 and 1")
+    give(records)
+    if len(_cache.new) != 2 or _cache.stats.get("ran") != ran + 1:
+        fails.append(f"forked child given: {len(_cache.new)} new results and {_cache.stats.get('ran')} runs, want 2 and {ran + 1}")
+    step("forked child's unit, from the store", "hit", text="int niji_g;\n", rc=0, stdin=True)
+    # Memos (alias_matrix.py's UAPI-PAIR sweep): a value over two trees (`inc` and one of its own) is reused only while
+    # every name and content in both is unchanged; the value given is always the one a fresh computation gives.
+    other = os.path.join(base, "other")
+    os.makedirs(other)
+    with open(os.path.join(other, "k.h"), "w") as f:
+        f.write("int niji_k;\n")
+    probe = os.path.join(inc, "sys", "types.h")
+    with open(probe) as f:
+        probe_text = f.read()
+
+    def memo_step(what, want):
+        calls = []
+
+        def compute():
+            calls.append(1)
+            h = hashlib.sha256()
+            for top in (inc, other):
+                for d, ds, fs in sorted(os.walk(top, followlinks=True)):
+                    for name in sorted(fs):
+                        with open(os.path.join(d, name), "rb") as f:
+                            h.update(os.path.relpath(os.path.join(d, name), top).encode() + f.read())
+            return h.hexdigest()
+        got, reused = memo(["self-test"], [inc, other], compute, compilers=("gcc",))
+        how = "hit" if reused else "ran"
+        if how != want or len(calls) != (0 if reused else 1) or got != compute():
+            fails.append(f"memo, {what}: {how} (want {want}), value {'right' if got == compute() else 'stale'}")
+    memo_step("first", "ran")
+    memo_step("unchanged", "hit")
+    for path, text_of, what in ((probe, probe_text, "a header of the first tree"),
+                                (os.path.join(other, "k.h"), "int niji_k;\n", "a header of the second tree")):
+        with open(path, "w") as f:
+            f.write(text_of.replace("niji_k", "niji_j") if path != probe else text_of + "\n/* niji */\n")
+        memo_step(f"{what} changed", "ran")
+        with open(path, "w") as f:
+            f.write(text_of)
+        memo_step(f"{what} put back", "hit")
+    added = os.path.join(other, "added.h")
+    open(added, "w").close()
+    memo_step("a file added", "ran")
+    os.unlink(added)
+    memo_step("the file removed", "hit")
+    # A link moved from one walked directory to another changes what is read through it (Z sorts after P and Q, so
+    # the walk reaches its target a second time).
+    for d, text in (("P", "int niji_p;\n"), ("Q", "int niji_q;\n")):
+        os.makedirs(os.path.join(other, d))
+        with open(os.path.join(other, d, "a.h"), "w") as f:
+            f.write(text)
+    link = os.path.join(other, "Z")
+    os.symlink("P", link)
+    memo_step("a link to a walked directory added", "ran")
+    for target, want in (("Q", "ran"), ("P", "hit")):
+        os.unlink(link)
+        os.symlink(target, link)
+        memo_step(f"the link retargeted to {target}", want)
     return fails
 
 

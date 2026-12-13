@@ -1,0 +1,17 @@
+timespec-guard-dropped | headers/kernel-guards.tsv | perl:s/^struct timespec\t_STRUCT_TIMESPEC\tlinux\/time\.h\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/alias_matrix.py pairs --headers sched.h' | msg:FAIL UAPI-PAIR <(sched\.h> then <linux/time\.h|linux/time\.h> then <sched\.h)>: the reference compiles, libniji does not
+sysinfo-own-struct | headers/sys/sysinfo.h.in | perl:s/^\@\@owns struct:sysinfo\n#include <linux\/kernel\.h>\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/alias_matrix.py pairs --headers sys/sysinfo.h' | msg:FAIL UAPI-PAIR <(sys/sysinfo\.h> then <linux|linux/[a-z]+\.h> then <sys/sysinfo\.h)
+header-error-hidden | spec/tools/header_checks/form.py | perl:s/return out, orphans \+ pending/return out, 0/ | python3 spec/tools/header_checks/alias_matrix.py --headers sys/resource.h | msg:FAIL ALIAS-MATRIX-SELFTEST: a header error beside a failing assert
+iptos-hex-row | spec/abi/macro-spellings.tsv | perl:s/^IPTOS_CLASS_CS3\t0x60\t-\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/alias_matrix.py --headers netinet/ip.h' | msg:FAIL ALIAS-MATRIX netinet/ip\.h: IPTOS_CLASS_CS3 as its value before it
+guarded-alias-row | spec/abi/macro-spellings.tsv | perl:s/^SIGIOT\tSIGABRT\t-\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/alias_matrix.py --headers signal.h' | msg:FAIL ALIAS-MATRIX-GUARDED: .*\bSIGIOT\b
+rusage-thread-row | spec/abi/macro-spellings.tsv | perl:s/^RUSAGE_THREAD\tRUSAGE_THREAD\t-\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/alias_matrix.py --headers sys/resource.h' | msg:FAIL ALIAS-MATRIX(-GUARDED)?[: ].*\bRUSAGE_THREAD\b
+dlfo-spelled-value | headers/dlfcn.h.in | perl:s/^# ifdef PT_GNU_EH_FRAME$/# if 0/m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/alias_matrix.py --headers link.h' | msg:FAIL ALIAS-MATRIX link\.h: DLFO_EH_SEGMENT_TYPE as PT_GNU_EH_FRAME before it
+kernel-defined-ignored | xtask/src/headers/emit.rs | perl:s/self\.t\.spelling_kernel\.get\(name\)/None::<&String>/ | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/alias_matrix.py --headers netinet/in.h' | msg:FAIL ALIAS-MATRIX netinet/in\.h: .*kernel header first: libniji .*warns [A-Z_ ]*IPV6_(ADD|DROP)_MEMBERSHIP
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# timespec-guard-dropped: CAUGHT, caught by no test the log names
+# sysinfo-own-struct: CAUGHT, caught by no test the log names
+# header-error-hidden: CAUGHT, caught by no test the log names
+# iptos-hex-row: CAUGHT, caught by no test the log names
+# guarded-alias-row: CAUGHT, caught by no test the log names
+# rusage-thread-row: CAUGHT, caught by no test the log names
+# dlfo-spelled-value: CAUGHT, caught by no test the log names
+# kernel-defined-ignored: CAUGHT, caught by no test the log names

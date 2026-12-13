@@ -2,7 +2,7 @@
  * (setlocale(LC_ALL, "") + malloc + printf, the shape of most command-line tools) or "tool" (the
  * shape of a coreutils program such as printf: HOTTEXT-FAULT-TEST) or "fork" (a fork child's faults,
  * see main; "forkmt" and "forkmt-parent": the same with a second thread alive). Prints the
- * process's own minor-fault count at the end (getrusage RUSAGE_SELF ru_minflt) on stderr. */
+ * process's own fault count at the end (fault_count.h: minor and major faults) on stderr. */
 #include <fcntl.h>
 #include <inttypes.h>
 #include <libintl.h>
@@ -17,6 +17,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "fault_count.h"
+
 static size_t (*volatile len_fn)(const char *) = strlen;
 static int (*volatile ncmp_fn)(const char *, const char *, size_t) = strncmp;
 static void *(*volatile mchr_fn)(const void *, int, size_t) = memchr;
@@ -25,15 +27,24 @@ static char *(*volatile scpy_fn)(char *, const char *) = strcpy;
 
 static void at_exit_hook(void) {}
 
-/* "forkmt"'s other thread: blocks until the pipe's write end closes. */
-static void *park(void *fd) {
-    char c;
-    return (void *)(intptr_t)read((int)(intptr_t)fd, &c, 1);
-}
+/* "forkmt"'s other thread: blocks in read until the pipe's write end closes. */
+struct park_arg {
+    long fd;
+    int parked; /* set by the thread just before it blocks; main waits for it before forking */
+};
 
-static long minflt(void) {
-    struct rusage ru;
-    return getrusage(RUSAGE_SELF, &ru) == 0 ? ru.ru_minflt : -1000000;
+/* The store of `parked` is the thread's last write to memory before its read system call blocks (a raw
+ * `syscall` right after it: no call, so no stack write between them). Once main has seen it, no fork main
+ * makes catches this thread writing a page (a copy-on-write fault in the parent's count). */
+static void *park(void *argp) {
+    struct park_arg *a = argp;
+    char c;
+    long ret = 0; /* read(2): x86-64 system call 0 */
+    __asm__ volatile("movl $1, %[parked]\n\tsyscall"
+                     : "+a"(ret), [parked] "=m"(a->parked)
+                     : "D"(a->fd), "S"(&c), "d"(1L)
+                     : "rcx", "r11", "memory");
+    return (void *)ret;
 }
 
 static void put32(unsigned char *p, uint32_t v) {
@@ -141,7 +152,7 @@ int main(int argc, char **argv, char **envp) {
         return WIFEXITED(st) ? WEXITSTATUS(st) : 6;
     }
     if (argc > 1 && strcmp(argv[1], "fork") == 0) {
-        /* TIMING-COV-FORK-COW-FAULTS: "fork" = fork + _exit(0) + wait4, twice; prints the minor
+        /* TIMING-COV-FORK-COW-FAULTS: "fork" = fork + _exit(0) + wait4, twice; prints the
          * faults of the second child (wait4's rusage: from fork to exit). fork copies no page
          * tables of the file-backed text, so the child faults once per 64 KiB text window its
          * path touches, plus its copy-on-write writes. */
@@ -154,23 +165,33 @@ int main(int argc, char **argv, char **envp) {
             int st;
             if (p < 0 || wait4(p, &st, 0, &ru) != p || !WIFEXITED(st) || WEXITSTATUS(st) != 0)
                 return 4;
-            child = ru.ru_minflt;
+            child = fault_count_of(&ru);
         }
-        fprintf(stderr, "minflt %ld\n", child);
+        fault_count_report(child);
         return 0;
     }
     if (argc > 1 && (strcmp(argv[1], "forkmt") == 0 || strcmp(argv[1], "forkmt-parent") == 0)) {
         /* "fork" with one other thread alive (parked in read on a pipe), so fork takes the library's locks
-         * before the clone and both sides release them after it. Prints the second child's minor faults
+         * before the clone and both sides release them after it. Prints the second child's faults
          * ("forkmt") or the parent's over the second fork, from just before it to the child's reaping
          * ("forkmt-parent"). */
         int fds[2];
         pthread_t t;
-        if (pipe(fds) != 0 || pthread_create(&t, NULL, park, (void *)(intptr_t)fds[0]) != 0)
+        struct park_arg arg = {0, 0};
+        if (pipe(fds) != 0)
             return 4;
+        arg.fd = fds[0];
+        if (pthread_create(&t, NULL, park, &arg) != 0)
+            return 4;
+        /* Fork only once the thread has parked; one still starting adds its own
+         * copy-on-write faults to the count. An iteration budget, not a blocking wait: the hot-text tracer
+         * (tools/hottext/trace_gdb.py, scheduler-locking) never runs a created thread, so under it the budget
+         * runs out, and the traced path gains no function (an inline loop, no call). */
+        for (unsigned long spin = 0; spin < (1UL << 28) && !__atomic_load_n(&arg.parked, __ATOMIC_ACQUIRE); spin++)
+            ;
         long child = -1, parent = -1;
         for (int i = 0; i < 2; i++) {
-            long f0 = minflt();
+            long f0 = fault_count();
             pid_t p = fork();
             if (p == 0)
                 _exit(0);
@@ -178,13 +199,13 @@ int main(int argc, char **argv, char **envp) {
             int st;
             if (p < 0 || wait4(p, &st, 0, &ru) != p || !WIFEXITED(st) || WEXITSTATUS(st) != 0)
                 return 4;
-            parent = minflt() - f0;
-            child = ru.ru_minflt;
+            parent = fault_count() - f0;
+            child = fault_count_of(&ru);
         }
         close(fds[1]);
         if (pthread_join(t, NULL) != 0)
             return 4;
-        fprintf(stderr, "minflt %ld\n", argv[1][6] == '-' ? parent : child);
+        fault_count_report(argv[1][6] == '-' ? parent : child);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "rebind") == 0) {
@@ -203,15 +224,15 @@ int main(int argc, char **argv, char **envp) {
         long n = write_mo(mo) == 0;
         n += bindtextdomain("pfrebind", dir) != NULL && strcmp(dgettext("pfrebind", "hello"), "hallo") == 0;
         n += strcmp(dgettext("pfrebind-absent", "no catalog"), "no catalog") == 0;
-        long f0 = minflt();
+        long f0 = fault_count();
         n += bindtextdomain("pfrebind", dir) != NULL && strcmp(dgettext("pfrebind", "hello"), "hallo") == 0;
-        long f1 = minflt();
+        long f1 = fault_count();
         unlink(mo);
         rmdir(sub);
         snprintf(sub, sizeof sub, "%s/en_US", dir);
         rmdir(sub);
         rmdir(dir);
-        fprintf(stderr, "minflt %ld\n", n == 4 ? f1 - f0 : -1);
+        fault_count_report(n == 4 ? f1 - f0 : -1);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "mktime") == 0) {
@@ -224,10 +245,10 @@ int main(int argc, char **argv, char **envp) {
         long n = localtime_r(&when, &r) != NULL;
         t = r;
         t.tm_isdst = -1;
-        long f0 = minflt();
+        long f0 = fault_count();
         n += mktime(&t) == when;
-        long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 2 ? f1 - f0 : -1);
+        long f1 = fault_count();
+        fault_count_report(n == 2 ? f1 - f0 : -1);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "localtime") == 0) {
@@ -239,8 +260,8 @@ int main(int argc, char **argv, char **envp) {
         time_t when = 1759579200;
         struct tm r;
         long n = localtime_r(&when, &r) != NULL;
-        long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 1 && r.tm_isdst == 1 ? f1 : -1);
+        long f1 = fault_count();
+        fault_count_report(n == 1 && r.tm_isdst == 1 ? f1 : -1);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "localtime_mktime") == 0) {
@@ -256,8 +277,8 @@ int main(int argc, char **argv, char **envp) {
         t = r;
         t.tm_isdst = -1;
         n += mktime(&t) == when;
-        long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 2 && r.tm_isdst == 1 ? f1 : -1);
+        long f1 = fault_count();
+        fault_count_report(n == 2 && r.tm_isdst == 1 ? f1 : -1);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "float") == 0) {
@@ -265,10 +286,10 @@ int main(int argc, char **argv, char **envp) {
          * (cbench_opt's first_snprintf shape); the common %.2f must not probe a large stack frame. */
         char b[64];
         volatile double v = 3.25;
-        long f0 = minflt();
+        long f0 = fault_count();
         long n = snprintf(b, sizeof b, "%s=%d (%.2f)", "key", 42, v) == 13;
-        long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 1 ? f1 - f0 : -1);
+        long f1 = fault_count();
+        fault_count_report(n == 1 ? f1 - f0 : -1);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "strings") == 0) {
@@ -285,11 +306,11 @@ int main(int argc, char **argv, char **envp) {
         void *(*mchr)(const void *, int, size_t) = mchr_fn;
         int (*mcmp)(const void *, const void *, size_t) = mcmp_fn;
         char *(*scpy)(char *, const char *) = scpy_fn;
-        long f0 = minflt();
+        long f0 = fault_count();
         long n = (long)len(s) + ncmp(s, "a line", 6) + (mchr(s, ':', 20) != NULL) + mcmp(s, "a l", 3);
         n += scpy(b, s) == b;
-        long f1 = minflt();
-        fprintf(stderr, "minflt %ld\n", n == 26 ? f1 - f0 : -1);
+        long f1 = fault_count();
+        fault_count_report(n == 26 ? f1 - f0 : -1);
         return 0;
     }
     if (argc > 1 && strcmp(argv[1], "locale") == 0) {
@@ -320,6 +341,6 @@ int main(int argc, char **argv, char **envp) {
     struct rusage ru;
     if (getrusage(RUSAGE_SELF, &ru) != 0)
         return 2;
-    fprintf(stderr, "minflt %ld\n", ru.ru_minflt);
+    fault_count_report(fault_count_of(&ru));
     return 0;
 }

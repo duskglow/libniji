@@ -25,11 +25,11 @@ typedef union pthread_attr_t pthread_attr_t;
 #if 1
 # ifndef __NIJI_D_setfsgid
 #  define __NIJI_D_setfsgid 1
-extern int setfsgid (unsigned int) __NIJI_NOTHROW;
+extern int setfsgid (__gid_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_setfsuid
 #  define __NIJI_D_setfsuid 1
-extern int setfsuid (unsigned int) __NIJI_NOTHROW;
+extern int setfsuid (__uid_t) __NIJI_NOTHROW;
 # endif
 #endif
 

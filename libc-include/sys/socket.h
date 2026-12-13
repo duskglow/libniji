@@ -156,7 +156,6 @@ typedef union pthread_attr_t pthread_attr_t;
 #if 1
 struct cmsghdr;
 struct msghdr;
-struct cmsghdr;
 # ifndef __NIJI_D___cmsg_nxthdr
 #  define __NIJI_D___cmsg_nxthdr 1
 extern struct cmsghdr *__cmsg_nxthdr (struct msghdr *, struct cmsghdr *) __NIJI_NOTHROW;
@@ -185,7 +184,7 @@ typedef union __attribute__ ((__transparent_union__)) {
 # endif
 # ifndef __NIJI_D_accept
 #  define __NIJI_D_accept 1
-extern int accept (int, __SOCKADDR_ARG, unsigned int *);
+extern int accept (int, __SOCKADDR_ARG, socklen_t *);
 # endif
 # ifndef __NIJI_D___CONST_SOCKADDR_ARG
 #  define __NIJI_D___CONST_SOCKADDR_ARG 1
@@ -211,7 +210,7 @@ typedef union __attribute__ ((__transparent_union__)) {
 # endif
 # ifndef __NIJI_D_bind
 #  define __NIJI_D_bind 1
-extern int bind (int, __CONST_SOCKADDR_ARG, unsigned int) __NIJI_NOTHROW;
+extern int bind (int, __CONST_SOCKADDR_ARG, socklen_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___CONST_SOCKADDR_ARG
 #  define __NIJI_D___CONST_SOCKADDR_ARG 1
@@ -237,7 +236,7 @@ typedef union __attribute__ ((__transparent_union__)) {
 # endif
 # ifndef __NIJI_D_connect
 #  define __NIJI_D_connect 1
-extern int connect (int, __CONST_SOCKADDR_ARG, unsigned int);
+extern int connect (int, __CONST_SOCKADDR_ARG, socklen_t);
 # endif
 # ifndef __NIJI_D___SOCKADDR_ARG
 #  define __NIJI_D___SOCKADDR_ARG 1
@@ -263,7 +262,7 @@ typedef union __attribute__ ((__transparent_union__)) {
 # endif
 # ifndef __NIJI_D_getpeername
 #  define __NIJI_D_getpeername 1
-extern int getpeername (int, __SOCKADDR_ARG, unsigned int *) __NIJI_NOTHROW;
+extern int getpeername (int, __SOCKADDR_ARG, socklen_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___SOCKADDR_ARG
 #  define __NIJI_D___SOCKADDR_ARG 1
@@ -289,11 +288,11 @@ typedef union __attribute__ ((__transparent_union__)) {
 # endif
 # ifndef __NIJI_D_getsockname
 #  define __NIJI_D_getsockname 1
-extern int getsockname (int, __SOCKADDR_ARG, unsigned int *) __NIJI_NOTHROW;
+extern int getsockname (int, __SOCKADDR_ARG, socklen_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getsockopt
 #  define __NIJI_D_getsockopt 1
-extern int getsockopt (int, int, int, void *, unsigned int *) __NIJI_NOTHROW;
+extern int getsockopt (int, int, int, void *, socklen_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_listen
 #  define __NIJI_D_listen 1
@@ -301,7 +300,7 @@ extern int listen (int, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_recv
 #  define __NIJI_D_recv 1
-extern long recv (int, void *, unsigned long, int);
+extern ssize_t recv (int, void *, size_t, int);
 # endif
 # ifndef __NIJI_D___SOCKADDR_ARG
 #  define __NIJI_D___SOCKADDR_ARG 1
@@ -327,21 +326,21 @@ typedef union __attribute__ ((__transparent_union__)) {
 # endif
 # ifndef __NIJI_D_recvfrom
 #  define __NIJI_D_recvfrom 1
-extern long recvfrom (int, void *, unsigned long, int, __SOCKADDR_ARG, unsigned int *);
+extern ssize_t recvfrom (int, void *, size_t, int, __SOCKADDR_ARG, socklen_t *);
 # endif
 struct msghdr;
 # ifndef __NIJI_D_recvmsg
 #  define __NIJI_D_recvmsg 1
-extern long recvmsg (int, struct msghdr *, int);
+extern ssize_t recvmsg (int, struct msghdr *, int);
 # endif
 # ifndef __NIJI_D_send
 #  define __NIJI_D_send 1
-extern long send (int, const void *, unsigned long, int);
+extern ssize_t send (int, const void *, size_t, int);
 # endif
 struct msghdr;
 # ifndef __NIJI_D_sendmsg
 #  define __NIJI_D_sendmsg 1
-extern long sendmsg (int, const struct msghdr *, int);
+extern ssize_t sendmsg (int, const struct msghdr *, int);
 # endif
 # ifndef __NIJI_D___CONST_SOCKADDR_ARG
 #  define __NIJI_D___CONST_SOCKADDR_ARG 1
@@ -367,11 +366,11 @@ typedef union __attribute__ ((__transparent_union__)) {
 # endif
 # ifndef __NIJI_D_sendto
 #  define __NIJI_D_sendto 1
-extern long sendto (int, const void *, unsigned long, int, __CONST_SOCKADDR_ARG, unsigned int);
+extern ssize_t sendto (int, const void *, size_t, int, __CONST_SOCKADDR_ARG, socklen_t);
 # endif
 # ifndef __NIJI_D_setsockopt
 #  define __NIJI_D_setsockopt 1
-extern int setsockopt (int, int, int, const void *, unsigned int) __NIJI_NOTHROW;
+extern int setsockopt (int, int, int, const void *, socklen_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_shutdown
 #  define __NIJI_D_shutdown 1
@@ -417,7 +416,7 @@ typedef union __attribute__ ((__transparent_union__)) {
 # endif
 # ifndef __NIJI_D_accept4
 #  define __NIJI_D_accept4 1
-extern int accept4 (int, __SOCKADDR_ARG, unsigned int *, int);
+extern int accept4 (int, __SOCKADDR_ARG, socklen_t *, int);
 # endif
 struct mmsghdr;
 struct timespec;
@@ -636,16 +635,18 @@ enum {
 # define PF_RDS 21
 # define PF_SNA 22
 # define PF_IRDA 23
-# ifndef PF_PPPOX
-#  define PF_PPPOX 24
+# ifndef __NIJI_D_m_PF_PPPOX
+#  define __NIJI_D_m_PF_PPPOX 1
+# define PF_PPPOX 24
 # endif
 # define PF_WANPIPE 25
 # define PF_LLC 26
 # define PF_IB 27
 # define PF_MPLS 28
 # define PF_CAN 29
-# ifndef PF_TIPC
-#  define PF_TIPC 30
+# ifndef __NIJI_D_m_PF_TIPC
+#  define __NIJI_D_m_PF_TIPC 1
+# define PF_TIPC 30
 # endif
 # define PF_BLUETOOTH 31
 # define PF_IUCV 32
@@ -690,16 +691,18 @@ enum {
 # define AF_RDS PF_RDS
 # define AF_SNA PF_SNA
 # define AF_IRDA PF_IRDA
-# ifndef AF_PPPOX
-#  define AF_PPPOX PF_PPPOX
+# ifndef __NIJI_D_m_AF_PPPOX
+#  define __NIJI_D_m_AF_PPPOX 1
+# define AF_PPPOX PF_PPPOX
 # endif
 # define AF_WANPIPE PF_WANPIPE
 # define AF_LLC PF_LLC
 # define AF_IB PF_IB
 # define AF_MPLS PF_MPLS
 # define AF_CAN PF_CAN
-# ifndef AF_TIPC
-#  define AF_TIPC PF_TIPC
+# ifndef __NIJI_D_m_AF_TIPC
+#  define __NIJI_D_m_AF_TIPC 1
+# define AF_TIPC PF_TIPC
 # endif
 # define AF_BLUETOOTH PF_BLUETOOTH
 # define AF_IUCV PF_IUCV
@@ -972,8 +975,8 @@ enum {
 #   define __NIJI_D___recv_chk 1
 extern long __recv_chk (int, void *, unsigned long, unsigned long, int);
 #  endif
-extern long __niji_plain_recv (int, void *, unsigned long, int) __asm__ ("recv");
-__NIJI_FORTIFY_FN long recv (int __p0, void *__p1, unsigned long __p2, int __p3)
+extern ssize_t __niji_plain_recv (int, void *, size_t, int) __asm__ ("recv");
+__NIJI_FORTIFY_FN ssize_t recv (int __p0, void *__p1, size_t __p2, int __p3)
 {
   if (__NIJI_BOS (__p1, 0) == (__SIZE_TYPE__) -1 || (__builtin_constant_p (__p2 <= __NIJI_BOS (__p1, 0)) && (__p2 <= __NIJI_BOS (__p1, 0))))
     return __niji_plain_recv (__p0, __p1, __p2, __p3);
@@ -1032,8 +1035,8 @@ typedef union __attribute__ ((__transparent_union__)) {
 #   define __NIJI_D___recvfrom_chk 1
 extern long __recvfrom_chk (int, void *, unsigned long, unsigned long, int, __SOCKADDR_ARG, unsigned int *);
 #  endif
-extern long __niji_plain_recvfrom (int, void *, unsigned long, int, __SOCKADDR_ARG, unsigned int *) __asm__ ("recvfrom");
-__NIJI_FORTIFY_FN long recvfrom (int __p0, void *__p1, unsigned long __p2, int __p3, __SOCKADDR_ARG __p4, unsigned int *__p5)
+extern ssize_t __niji_plain_recvfrom (int, void *, size_t, int, __SOCKADDR_ARG, socklen_t *) __asm__ ("recvfrom");
+__NIJI_FORTIFY_FN ssize_t recvfrom (int __p0, void *__p1, size_t __p2, int __p3, __SOCKADDR_ARG __p4, socklen_t *__p5)
 {
   if (__NIJI_BOS (__p1, 0) == (__SIZE_TYPE__) -1 || (__builtin_constant_p (__p2 <= __NIJI_BOS (__p1, 0)) && (__p2 <= __NIJI_BOS (__p1, 0))))
     return __niji_plain_recvfrom (__p0, __p1, __p2, __p3, __p4, __p5);

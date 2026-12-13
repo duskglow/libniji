@@ -1,0 +1,33 @@
+# The reference's typedef spelling of a function declaration where, in some C configurations of ftm-configs.tsv, it
+# differs from prototypes.tsv's row: name, position (`return` or the parameter's number), spelling (the typedef names
+# spelled there, `-` for none), configs (where). Black-box probe, `gcc -aux-info` of each header alone (glibc 2.39,
+# gcc 13.3, x86-64): `python3 spec/tools/header_checks/typedef_spelling.py --include /usr/include --system --rows`,
+# columns 1, 2, 3 and 5. Read by spec/tools/header_checks/typedef_spelling.py.
+name	position	spelling	configs
+accept	2	-	c89,c99,c11,c17,c2x,gnu17,gnu2x,posix1,posix2,posix199309,posix199506,posix200112,posix200809,xopen,xopen500,xopen600,xopen700,xopenext,isoc99,isoc11,isoc2x,default,bsd,svid,lfs64,lfs,lfs64strict,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3
+bind	2	-	c89,c99,c11,c17,c2x,gnu17,gnu2x,posix1,posix2,posix199309,posix199506,posix200112,posix200809,xopen,xopen500,xopen600,xopen700,xopenext,isoc99,isoc11,isoc2x,default,bsd,svid,lfs64,lfs,lfs64strict,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3
+connect	2	-	c89,c99,c11,c17,c2x,gnu17,gnu2x,posix1,posix2,posix199309,posix199506,posix200112,posix200809,xopen,xopen500,xopen600,xopen700,xopenext,isoc99,isoc11,isoc2x,default,bsd,svid,lfs64,lfs,lfs64strict,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3
+fseeko	2	__off64_t	fob64,time64
+ftello	return	__off64_t	fob64,time64
+ftruncate	2	__off64_t	fob64,time64
+getdirentries	4	__off64_t	fob64,time64
+getpeername	2	-	c89,c99,c11,c17,c2x,gnu17,gnu2x,posix1,posix2,posix199309,posix199506,posix200112,posix200809,xopen,xopen500,xopen600,xopen700,xopenext,isoc99,isoc11,isoc2x,default,bsd,svid,lfs64,lfs,lfs64strict,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3
+getsockname	2	-	c89,c99,c11,c17,c2x,gnu17,gnu2x,posix1,posix2,posix199309,posix199506,posix200112,posix200809,xopen,xopen500,xopen600,xopen700,xopenext,isoc99,isoc11,isoc2x,default,bsd,svid,lfs64,lfs,lfs64strict,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3
+lockf	3	__off64_t	fob64,time64
+lockf	3	off_t	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,dynstack,reentrant,fortify1,fortify2,fortify3
+lockf64	3	off64_t	gnu,lfs64
+lseek	2	__off64_t	fob64,time64
+lseek	return	__off64_t	fob64,time64
+mmap	6	__off64_t	fob64,time64
+posix_fadvise	2	__off64_t	fob64,time64
+posix_fadvise	3	__off64_t	fob64,time64
+posix_fallocate	2	__off64_t	fob64,time64
+posix_fallocate	3	__off64_t	fob64,time64
+pread	4	__off64_t	fob64,time64
+preadv	4	__off64_t	fob64,time64
+pwrite	4	__off64_t	fob64,time64
+pwritev	4	__off64_t	fob64,time64
+recvfrom	5	-	c89,c99,c11,c17,c2x,gnu17,gnu2x,posix1,posix2,posix199309,posix199506,posix200112,posix200809,xopen,xopen500,xopen600,xopen700,xopenext,isoc99,isoc11,isoc2x,default,bsd,svid,lfs64,lfs,lfs64strict,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3
+sendfile	3	__off64_t	fob64,time64
+sendto	5	-	c89,c99,c11,c17,c2x,gnu17,gnu2x,posix1,posix2,posix199309,posix199506,posix200112,posix200809,xopen,xopen500,xopen600,xopen700,xopenext,isoc99,isoc11,isoc2x,default,bsd,svid,lfs64,lfs,lfs64strict,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3
+truncate	2	__off64_t	fob64,time64

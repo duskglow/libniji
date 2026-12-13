@@ -803,10 +803,12 @@ fn pass_line(prompt: &CStr) -> String {
     format!("{what} wipes={}/{}/{}/{}", w.count, w.len, w.dirty_before, w.dirty_after)
 }
 
-/// The `pass_line` reports in a probe child's output (the harness may print its own text
-/// before the first on the same line).
+/// The `pass_line` reports (and a `stdin-lock-free=` line) in a probe child's output (the harness
+/// may print its own text before the first on the same line).
 fn reports(out: &str) -> Vec<String> {
-    out.lines().filter_map(|l| l.find("len=").or_else(|| l.find("NULL errno=")).map(|i| l[i..].to_string())).collect()
+    out.lines()
+        .filter_map(|l| l.find("len=").or_else(|| l.find("NULL errno=")).or_else(|| l.find("stdin-lock-free=")).map(|i| l[i..].to_string()))
+        .collect()
 }
 
 /// From `pass_line`'s report: the non-zero bytes before and after the zeroing.
@@ -815,22 +817,16 @@ fn wiped(line: &str) -> (usize, usize) {
     (f[2], f[3])
 }
 
-#[test]
-fn sym_getpass_bound() {
-    // D-17.8, D-17.9 (§17.5, getpass; getpass(3) names no bound): no bound by default (a 4 MiB
-    // line, four times the 1 MiB bound D-17.9 removed, comes back whole); a line over a bound
-    // the process set with niji_getpass_set_limit, or one there is no memory to hold, is read
-    // to its end, discarded and zeroed, and the call fails with EOVERFLOW (ENOMEM), never
-    // returning a truncated password; the next line is read normally. The 4 MiB line goes
-    // through standard input: a terminal in canonical mode passes at most 4095 bytes of a line.
+/// The probe children of the `sym_getpass_bound*` tests: each prints its `pass_line` reports.
+/// True in a probe child.
+fn getpass_bound_child() -> bool {
     const MIB: usize = 1 << 20;
-    const ENOMEM: i32 = 12;
     match probe().as_deref() {
         Some("bound") => {
             for prompt in [c"long: ", c"after: "] {
                 println!("{}", pass_line(prompt));
             }
-            return;
+            true
         }
         Some("bound-nomem") => {
             // The address space capped a little above what the process uses: the 64 MiB line
@@ -841,14 +837,25 @@ fn sym_getpass_bound() {
             for prompt in [c"huge: ", c"after: "] {
                 println!("{}", pass_line(prompt));
             }
-            return;
+            true
         }
         Some("bound-set") => {
             assert_eq!(niji_boundary::native::getpass::niji_getpass_set_limit(8), 0, "no bound by default");
             for prompt in [c"at: ", c"over: ", c"after: "] {
                 println!("{}", pass_line(prompt));
             }
-            return;
+            // getpass locks standard input for each line it reads and releases it after: another
+            // thread can lock it now.
+            let fp = niji_boundary::stdio::stdin();
+            let free = std::thread::spawn(move || {
+                let took = niji_boundary::stdio::ftrylockfile(fp);
+                if took {
+                    niji_boundary::stdio::funlockfile(fp);
+                }
+                took
+            });
+            println!("stdin-lock-free={}", free.join().unwrap());
+            true
         }
         Some(tty) if tty.starts_with("bound-tty:") => {
             CSys.setsid().unwrap();
@@ -859,61 +866,105 @@ fn sym_getpass_bound() {
             for prompt in [c"P1: ", c"P2: "] {
                 println!("{}", pass_line(prompt));
             }
-            return;
+            true
         }
-        _ => {}
+        _ => false,
     }
-    let run = |mode: &str, input: Vec<u8>| -> Vec<String> {
-        let mut child = std::process::Command::new("setsid")
-            // reexec-guard: allow(spawned; the child's marker output is asserted below)
-            .arg(std::env::current_exe().unwrap())
-            .args(["sym_getpass_bound", "--exact", "--include-ignored", "--test-threads=1", "--nocapture"])
-            .env(PROBE, mode)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut stdin = child.stdin.take().unwrap();
-        let writer = std::thread::spawn(move || {
-            let _ = std::io::Write::write_all(&mut stdin, &input);
-        });
-        let o = child.wait_with_output().unwrap();
-        writer.join().unwrap();
-        let out = String::from_utf8_lossy(&o.stdout).into_owned();
-        assert!(o.status.success(), "{out}{}", String::from_utf8_lossy(&o.stderr));
-        reports(&out)
-    };
-    // No bound by default, on standard input: a 4 MiB line whole.
+}
+
+/// Runs the test `test` again in a new session as a probe child in `mode`, `input` on its standard
+/// input: the child's `pass_line` reports.
+fn getpass_bound_run(test: &str, mode: &str, input: Vec<u8>) -> Vec<String> {
+    let mut child = std::process::Command::new("setsid")
+        // reexec-guard: allow(spawned; the child's marker output is asserted below)
+        .arg(std::env::current_exe().unwrap())
+        .args([test, "--exact", "--include-ignored", "--test-threads=1", "--nocapture"])
+        .env(PROBE, mode)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let writer = std::thread::spawn(move || {
+        let _ = std::io::Write::write_all(&mut stdin, &input);
+    });
+    let o = child.wait_with_output().unwrap();
+    writer.join().unwrap();
+    let out = String::from_utf8_lossy(&o.stdout).into_owned();
+    assert!(o.status.success(), "{out}{}", String::from_utf8_lossy(&o.stderr));
+    reports(&out)
+}
+
+// D-17.8, D-17.9, D-17.10 (§17.5, getpass; getpass(3) names no bound): no bound by default, a line
+// over a bound the process set with niji_getpass_set_limit, or one there is no memory to hold, is
+// read to its end, discarded and zeroed, and the call fails with EOVERFLOW (ENOMEM), never
+// returning a truncated password; the next line is read normally. One test per case, each its
+// own probe child.
+
+#[test]
+fn sym_getpass_bound() {
+    // No bound by default: a 4 MiB line, four times the 1 MiB bound D-17.9 removed, comes back
+    // whole. It goes through standard input: a terminal in canonical mode passes at most 4095
+    // bytes of a line.
+    const MIB: usize = 1 << 20;
+    if getpass_bound_child() {
+        return;
+    }
     let mut input = std::iter::repeat_n(b'a', 4 * MIB).collect::<Vec<u8>>();
     input.extend(b"\nafter\n");
-    let r = run("bound", input);
+    let r = getpass_bound_run("sym_getpass_bound", "bound", input);
     assert_eq!(r.len(), 2, "{r:?}");
     assert!(r[0].starts_with(&format!("len={} fill=true ", 4 * MIB)), "a 4 MiB line, whole: {}", r[0]);
     assert!(r[1].starts_with("len=5 fill=false "), "{}", r[1]);
     for line in &r {
         assert_eq!(wiped(line).1, 0, "every buffer zeroed completely: {line}");
     }
+}
+
+#[test]
+fn sym_getpass_bound_without_memory() {
     // No memory for the line: ENOMEM, the line read to its end and the next one read normally.
+    const MIB: usize = 1 << 20;
+    const ENOMEM: i32 = 12;
+    if getpass_bound_child() {
+        return;
+    }
     let mut input = std::iter::repeat_n(b'h', 64 * MIB).collect::<Vec<u8>>();
     input.extend(b"\nafter\n");
-    let r = run("bound-nomem", input);
+    let r = getpass_bound_run("sym_getpass_bound_without_memory", "bound-nomem", input);
     assert_eq!(r.len(), 2, "{r:?}");
     assert!(r[0].starts_with(&format!("NULL errno={ENOMEM} ")), "no memory for the line: {}", r[0]);
     assert!(r[1].starts_with("len=5 fill=false "), "the rest of the huge line was consumed: {}", r[1]);
     assert_eq!(wiped(&r[0]).1, 0, "zeroed: {}", r[0]);
-    // The override, on standard input.
-    let r = run("bound-set", b"12345678\n123456789\nok\n".to_vec());
-    assert_eq!(r.len(), 3, "{r:?}");
+}
+
+#[test]
+fn sym_getpass_bound_set_on_a_pipe() {
+    // The override, on standard input; then (no spec clause: getpass holds standard input's lock
+    // for each line it reads) another thread can lock standard input.
+    if getpass_bound_child() {
+        return;
+    }
+    let r = getpass_bound_run("sym_getpass_bound_set_on_a_pipe", "bound-set", b"12345678\n123456789\nok\n".to_vec());
+    assert_eq!(r.len(), 4, "{r:?}");
     assert!(r[0].starts_with("len=8 fill=false "), "at the set bound: {}", r[0]);
     assert!(r[1].starts_with(&format!("NULL errno={EOVERFLOW} ")), "over the set bound: {}", r[1]);
     assert!(wiped(&r[1]).0 >= 8 && wiped(&r[1]).1 == 0, "zeroed: {}", r[1]);
     assert!(r[2].starts_with("len=2 fill=false "), "{}", r[2]);
+    assert_eq!(r[3], "stdin-lock-free=true", "standard input's lock released after the lines");
+}
+
+#[test]
+fn sym_getpass_bound_set_on_a_terminal() {
     // The override on a terminal (read in chunks: the chunk is zeroed too).
+    if getpass_bound_child() {
+        return;
+    }
     let (m, tty) = pty();
     // reexec-guard: allow(spawned; the child's marker output is asserted below)
     let child = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["sym_getpass_bound", "--exact", "--include-ignored", "--test-threads=1", "--nocapture"])
+        .args(["sym_getpass_bound_set_on_a_terminal", "--exact", "--include-ignored", "--test-threads=1", "--nocapture"])
         .env(PROBE, format!("bound-tty:{tty}"))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())

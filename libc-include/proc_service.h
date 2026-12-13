@@ -40,42 +40,42 @@ typedef union pthread_attr_t pthread_attr_t;
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_get_thread_area
 #  define __NIJI_D_ps_get_thread_area 1
-extern ps_err_e ps_get_thread_area (struct ps_prochandle *, int, int, void * *);
+extern ps_err_e ps_get_thread_area (struct ps_prochandle *, lwpid_t, int, psaddr_t *);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_getpid
 #  define __NIJI_D_ps_getpid 1
-extern int ps_getpid (struct ps_prochandle *);
+extern pid_t ps_getpid (struct ps_prochandle *);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_lcontinue
 #  define __NIJI_D_ps_lcontinue 1
-extern ps_err_e ps_lcontinue (struct ps_prochandle *, int);
+extern ps_err_e ps_lcontinue (struct ps_prochandle *, lwpid_t);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_lgetfpregs
 #  define __NIJI_D_ps_lgetfpregs 1
-extern ps_err_e ps_lgetfpregs (struct ps_prochandle *, int, prfpregset_t *);
+extern ps_err_e ps_lgetfpregs (struct ps_prochandle *, lwpid_t, prfpregset_t *);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_lgetregs
 #  define __NIJI_D_ps_lgetregs 1
-extern ps_err_e ps_lgetregs (struct ps_prochandle *, int, unsigned long long [27]);
+extern ps_err_e ps_lgetregs (struct ps_prochandle *, lwpid_t, elf_greg_t [27]);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_lsetfpregs
 #  define __NIJI_D_ps_lsetfpregs 1
-extern ps_err_e ps_lsetfpregs (struct ps_prochandle *, int, const prfpregset_t *);
+extern ps_err_e ps_lsetfpregs (struct ps_prochandle *, lwpid_t, const prfpregset_t *);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_lsetregs
 #  define __NIJI_D_ps_lsetregs 1
-extern ps_err_e ps_lsetregs (struct ps_prochandle *, int, const unsigned long long [27]);
+extern ps_err_e ps_lsetregs (struct ps_prochandle *, lwpid_t, const elf_greg_t [27]);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_lstop
 #  define __NIJI_D_ps_lstop 1
-extern ps_err_e ps_lstop (struct ps_prochandle *, int);
+extern ps_err_e ps_lstop (struct ps_prochandle *, lwpid_t);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_pcontinue
@@ -85,17 +85,17 @@ extern ps_err_e ps_pcontinue (struct ps_prochandle *);
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_pdread
 #  define __NIJI_D_ps_pdread 1
-extern ps_err_e ps_pdread (struct ps_prochandle *, void *, void *, unsigned long);
+extern ps_err_e ps_pdread (struct ps_prochandle *, psaddr_t, void *, size_t);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_pdwrite
 #  define __NIJI_D_ps_pdwrite 1
-extern ps_err_e ps_pdwrite (struct ps_prochandle *, void *, const void *, unsigned long);
+extern ps_err_e ps_pdwrite (struct ps_prochandle *, psaddr_t, const void *, size_t);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_pglobal_lookup
 #  define __NIJI_D_ps_pglobal_lookup 1
-extern ps_err_e ps_pglobal_lookup (struct ps_prochandle *, const char *, const char *, void * *);
+extern ps_err_e ps_pglobal_lookup (struct ps_prochandle *, const char *, const char *, psaddr_t *);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_pstop
@@ -105,12 +105,12 @@ extern ps_err_e ps_pstop (struct ps_prochandle *);
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_ptread
 #  define __NIJI_D_ps_ptread 1
-extern ps_err_e ps_ptread (struct ps_prochandle *, void *, void *, unsigned long);
+extern ps_err_e ps_ptread (struct ps_prochandle *, psaddr_t, void *, size_t);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_ps_ptwrite
 #  define __NIJI_D_ps_ptwrite 1
-extern ps_err_e ps_ptwrite (struct ps_prochandle *, void *, const void *, unsigned long);
+extern ps_err_e ps_ptwrite (struct ps_prochandle *, psaddr_t, const void *, size_t);
 # endif
 #endif
 

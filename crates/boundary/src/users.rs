@@ -34,7 +34,6 @@ use niji::names::nss::Database;
 use niji_legacy::cursors::{self, Cursor, Step};
 use niji_legacy::nss::{self, Ctx};
 use niji_legacy::nss_files::{self as files, Key};
-use niji_rt::sync::RawMutex;
 
 use crate::caller_alloc;
 use crate::conv::{self, CPod};
@@ -733,7 +732,7 @@ pub fn setlogin(_name: usize) -> KResult<()> {
 static PASS_ADDR: AtomicUsize = AtomicUsize::new(0);
 static PASS_SIZE: AtomicUsize = AtomicUsize::new(0);
 /// Serializes `getpass` (it changes the terminal).
-static PASS_LOCK: RawMutex = RawMutex::new();
+pub(crate) static PASS_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::USERS }> = niji_rt::sync::GroupMutex::new();
 
 /// `getpass`'s default bound: 0, no bound (D-17.9: the line grows with use, memory permitting).
 pub const PASS_DEFAULT_LIMIT: usize = 0;
@@ -847,11 +846,17 @@ fn read_line_fd(fd: Fd, limit: usize) -> KResult<Secret> {
 }
 
 /// Read one line from the stream `fp`, without the newline; a line longer than `limit` as
-/// [`read_line_fd`].
+/// [`read_line_fd`]. The stream stays locked for the whole line: no other thread's read takes
+/// bytes from the middle of it.
 fn read_line_stream(fp: usize, limit: usize) -> KResult<Secret> {
+    stdio::with_lock(fp, || read_line_stream_locked(fp, limit))
+}
+
+/// [`read_line_stream`] with `fp`'s lock held.
+fn read_line_stream_locked(fp: usize, limit: usize) -> KResult<Secret> {
     let mut line = Secret::new();
     let mut fail: Option<Errno> = None;
-    while let Some(c) = stdio::getc(fp, Locking::Locked)? {
+    while let Some(c) = stdio::getc(fp, Locking::Unlocked)? {
         if c == b'\n' {
             break;
         }

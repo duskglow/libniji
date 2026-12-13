@@ -92,7 +92,7 @@ typedef __WCHAR_TYPE__ wchar_t;
 #if 1
 # ifndef __NIJI_D_parse_printf_format
 #  define __NIJI_D_parse_printf_format 1
-extern unsigned long parse_printf_format (const char *, unsigned long, int *) __NIJI_NOTHROW;
+extern size_t parse_printf_format (const char *, size_t, int *) __NIJI_NOTHROW;
 # endif
 struct printf_info;
 # ifndef __NIJI_D_printf_size
@@ -102,7 +102,7 @@ extern int printf_size (FILE *, const struct printf_info *, const void *const *)
 struct printf_info;
 # ifndef __NIJI_D_printf_size_info
 #  define __NIJI_D_printf_size_info 1
-extern int printf_size_info (const struct printf_info *, unsigned long, int *) __NIJI_NOTHROW;
+extern int printf_size_info (const struct printf_info *, size_t, int *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_register_printf_function
 #  define __NIJI_D_register_printf_function 1

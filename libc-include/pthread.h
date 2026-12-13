@@ -259,7 +259,7 @@ extern int pthread_attr_getdetachstate (const pthread_attr_t *, int *) __NIJI_NO
 # endif
 # ifndef __NIJI_D_pthread_attr_getguardsize
 #  define __NIJI_D_pthread_attr_getguardsize 1
-extern int pthread_attr_getguardsize (const pthread_attr_t *, unsigned long *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern int pthread_attr_getguardsize (const pthread_attr_t *, size_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_pthread_attr_getinheritsched
 #  define __NIJI_D_pthread_attr_getinheritsched 1
@@ -284,7 +284,7 @@ extern int pthread_attr_getstackaddr (const pthread_attr_t *, void **) __NIJI_NO
 # endif
 # ifndef __NIJI_D_pthread_attr_getstacksize
 #  define __NIJI_D_pthread_attr_getstacksize 1
-extern int pthread_attr_getstacksize (const pthread_attr_t *, unsigned long *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern int pthread_attr_getstacksize (const pthread_attr_t *, size_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_pthread_attr_init
 #  define __NIJI_D_pthread_attr_init 1
@@ -296,7 +296,7 @@ extern int pthread_attr_setdetachstate (pthread_attr_t *, int) __NIJI_NOTHROW __
 # endif
 # ifndef __NIJI_D_pthread_attr_setguardsize
 #  define __NIJI_D_pthread_attr_setguardsize 1
-extern int pthread_attr_setguardsize (pthread_attr_t *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int pthread_attr_setguardsize (pthread_attr_t *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_pthread_attr_setinheritsched
 #  define __NIJI_D_pthread_attr_setinheritsched 1
@@ -321,11 +321,11 @@ extern int pthread_attr_setstackaddr (pthread_attr_t *, void *) __NIJI_NOTHROW _
 # endif
 # ifndef __NIJI_D_pthread_attr_setstacksize
 #  define __NIJI_D_pthread_attr_setstacksize 1
-extern int pthread_attr_setstacksize (pthread_attr_t *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int pthread_attr_setstacksize (pthread_attr_t *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_pthread_cancel
 #  define __NIJI_D_pthread_cancel 1
-extern int pthread_cancel (unsigned long);
+extern int pthread_cancel (pthread_t);
 # endif
 # ifndef __NIJI_D_pthread_cond_broadcast
 #  define __NIJI_D_pthread_cond_broadcast 1
@@ -370,15 +370,15 @@ extern int pthread_condattr_setpshared (pthread_condattr_t *, int) __NIJI_NOTHRO
 # endif
 # ifndef __NIJI_D_pthread_create
 #  define __NIJI_D_pthread_create 1
-extern int pthread_create (unsigned long *, const pthread_attr_t *, void *(*) (void *), void *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+extern int pthread_create (pthread_t *, const pthread_attr_t *, void *(*) (void *), void *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
 # endif
 # ifndef __NIJI_D_pthread_detach
 #  define __NIJI_D_pthread_detach 1
-extern int pthread_detach (unsigned long) __NIJI_NOTHROW;
+extern int pthread_detach (pthread_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_pthread_equal
 #  define __NIJI_D_pthread_equal 1
-extern int pthread_equal (unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__const__));
+extern int pthread_equal (pthread_t, pthread_t) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 # ifndef __NIJI_D_pthread_exit
 #  define __NIJI_D_pthread_exit 1
@@ -387,23 +387,23 @@ extern void pthread_exit (void *) __attribute__ ((__noreturn__));
 struct sched_param;
 # ifndef __NIJI_D_pthread_getschedparam
 #  define __NIJI_D_pthread_getschedparam 1
-extern int pthread_getschedparam (unsigned long, int *, struct sched_param *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
+extern int pthread_getschedparam (pthread_t, int *, struct sched_param *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
 # endif
 # ifndef __NIJI_D_pthread_getspecific
 #  define __NIJI_D_pthread_getspecific 1
-extern void *pthread_getspecific (unsigned int) __NIJI_NOTHROW;
+extern void *pthread_getspecific (pthread_key_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_pthread_join
 #  define __NIJI_D_pthread_join 1
-extern int pthread_join (unsigned long, void **);
+extern int pthread_join (pthread_t, void **);
 # endif
 # ifndef __NIJI_D_pthread_key_create
 #  define __NIJI_D_pthread_key_create 1
-extern int pthread_key_create (unsigned int *, void (*) (void *)) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int pthread_key_create (pthread_key_t *, void (*) (void *)) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_pthread_key_delete
 #  define __NIJI_D_pthread_key_delete 1
-extern int pthread_key_delete (unsigned int) __NIJI_NOTHROW;
+extern int pthread_key_delete (pthread_key_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_pthread_mutex_destroy
 #  define __NIJI_D_pthread_mutex_destroy 1
@@ -467,11 +467,11 @@ extern int pthread_mutexattr_setpshared (pthread_mutexattr_t *, int) __NIJI_NOTH
 # endif
 # ifndef __NIJI_D_pthread_once
 #  define __NIJI_D_pthread_once 1
-extern int pthread_once (int *, void (*) (void)) __attribute__ ((__nonnull__ (1, 2)));
+extern int pthread_once (pthread_once_t *, void (*) (void)) __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_pthread_self
 #  define __NIJI_D_pthread_self 1
-extern unsigned long pthread_self (void) __NIJI_NOTHROW __attribute__ ((__const__));
+extern pthread_t pthread_self (void) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 # ifndef __NIJI_D_pthread_setcancelstate
 #  define __NIJI_D_pthread_setcancelstate 1
@@ -484,15 +484,15 @@ extern int pthread_setcanceltype (int, int *);
 struct sched_param;
 # ifndef __NIJI_D_pthread_setschedparam
 #  define __NIJI_D_pthread_setschedparam 1
-extern int pthread_setschedparam (unsigned long, int, const struct sched_param *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int pthread_setschedparam (pthread_t, int, const struct sched_param *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 # endif
 # ifndef __NIJI_D_pthread_setschedprio
 #  define __NIJI_D_pthread_setschedprio 1
-extern int pthread_setschedprio (unsigned long, int) __NIJI_NOTHROW;
+extern int pthread_setschedprio (pthread_t, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_pthread_setspecific
 #  define __NIJI_D_pthread_setspecific 1
-extern int pthread_setspecific (unsigned int, const void *) __NIJI_NOTHROW;
+extern int pthread_setspecific (pthread_key_t, const void *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_pthread_testcancel
 #  define __NIJI_D_pthread_testcancel 1
@@ -522,11 +522,11 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 #if __NIJI_POSIX >= 200112
 # ifndef __NIJI_D_pthread_attr_getstack
 #  define __NIJI_D_pthread_attr_getstack 1
-extern int pthread_attr_getstack (const pthread_attr_t *, void **, unsigned long *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 3)));
+extern int pthread_attr_getstack (const pthread_attr_t *, void **, size_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 3)));
 # endif
 # ifndef __NIJI_D_pthread_attr_setstack
 #  define __NIJI_D_pthread_attr_setstack 1
-extern int pthread_attr_setstack (pthread_attr_t *, void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int pthread_attr_setstack (pthread_attr_t *, void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_pthread_barrier_destroy
 #  define __NIJI_D_pthread_barrier_destroy 1
@@ -558,15 +558,15 @@ extern int pthread_barrierattr_setpshared (pthread_barrierattr_t *, int) __NIJI_
 # endif
 # ifndef __NIJI_D_pthread_condattr_getclock
 #  define __NIJI_D_pthread_condattr_getclock 1
-extern int pthread_condattr_getclock (const pthread_condattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern int pthread_condattr_getclock (const pthread_condattr_t *, __clockid_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_pthread_condattr_setclock
 #  define __NIJI_D_pthread_condattr_setclock 1
-extern int pthread_condattr_setclock (pthread_condattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int pthread_condattr_setclock (pthread_condattr_t *, __clockid_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_pthread_getcpuclockid
 #  define __NIJI_D_pthread_getcpuclockid 1
-extern int pthread_getcpuclockid (unsigned long, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int pthread_getcpuclockid (pthread_t, __clockid_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 struct timespec;
 # ifndef __NIJI_D_pthread_mutex_timedlock
@@ -695,7 +695,7 @@ extern int pthread_setconcurrency (int) __NIJI_NOTHROW;
 #if defined __USE_GNU
 # ifndef __NIJI_D_pthread_attr_getaffinity_np
 #  define __NIJI_D_pthread_attr_getaffinity_np 1
-extern int pthread_attr_getaffinity_np (const pthread_attr_t *, unsigned long, cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+extern int pthread_attr_getaffinity_np (const pthread_attr_t *, size_t, cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
 # endif
 # ifndef __NIJI_D___sigset_t
 #  define __NIJI_D___sigset_t 1
@@ -709,7 +709,7 @@ extern int pthread_attr_getsigmask_np (const pthread_attr_t *, __sigset_t *);
 # endif
 # ifndef __NIJI_D_pthread_attr_setaffinity_np
 #  define __NIJI_D_pthread_attr_setaffinity_np 1
-extern int pthread_attr_setaffinity_np (pthread_attr_t *, unsigned long, const cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+extern int pthread_attr_setaffinity_np (pthread_attr_t *, size_t, const cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
 # endif
 # ifndef __NIJI_D___sigset_t
 #  define __NIJI_D___sigset_t 1
@@ -724,16 +724,16 @@ extern int pthread_attr_setsigmask_np (pthread_attr_t *, const __sigset_t *);
 struct timespec;
 # ifndef __NIJI_D_pthread_clockjoin_np
 #  define __NIJI_D_pthread_clockjoin_np 1
-extern int pthread_clockjoin_np (unsigned long, void **, int, const struct timespec *);
+extern int pthread_clockjoin_np (pthread_t, void **, clockid_t, const struct timespec *);
 # endif
 struct timespec;
 # ifndef __NIJI_D_pthread_cond_clockwait
 #  define __NIJI_D_pthread_cond_clockwait 1
-extern int pthread_cond_clockwait (pthread_cond_t *, pthread_mutex_t *, int, const struct timespec *) __attribute__ ((__nonnull__ (1, 2, 4)));
+extern int pthread_cond_clockwait (pthread_cond_t *, pthread_mutex_t *, __clockid_t, const struct timespec *) __attribute__ ((__nonnull__ (1, 2, 4)));
 # endif
 # ifndef __NIJI_D_pthread_getaffinity_np
 #  define __NIJI_D_pthread_getaffinity_np 1
-extern int pthread_getaffinity_np (unsigned long, unsigned long, cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int pthread_getaffinity_np (pthread_t, size_t, cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 # endif
 # ifndef __NIJI_D_pthread_getattr_default_np
 #  define __NIJI_D_pthread_getattr_default_np 1
@@ -741,16 +741,16 @@ extern int pthread_getattr_default_np (pthread_attr_t *) __NIJI_NOTHROW __attrib
 # endif
 # ifndef __NIJI_D_pthread_getattr_np
 #  define __NIJI_D_pthread_getattr_np 1
-extern int pthread_getattr_np (unsigned long, pthread_attr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int pthread_getattr_np (pthread_t, pthread_attr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 # ifndef __NIJI_D_pthread_getname_np
 #  define __NIJI_D_pthread_getname_np 1
-extern int pthread_getname_np (unsigned long, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int pthread_getname_np (pthread_t, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 struct timespec;
 # ifndef __NIJI_D_pthread_mutex_clocklock
 #  define __NIJI_D_pthread_mutex_clocklock 1
-extern int pthread_mutex_clocklock (pthread_mutex_t *, int, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+extern int pthread_mutex_clocklock (pthread_mutex_t *, clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
 # endif
 # ifndef __NIJI_D_pthread_mutex_consistent_np
 #  define __NIJI_D_pthread_mutex_consistent_np 1
@@ -767,16 +767,16 @@ extern int pthread_mutexattr_setrobust_np (pthread_mutexattr_t *, int) __NIJI_NO
 struct timespec;
 # ifndef __NIJI_D_pthread_rwlock_clockrdlock
 #  define __NIJI_D_pthread_rwlock_clockrdlock 1
-extern int pthread_rwlock_clockrdlock (pthread_rwlock_t *, int, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+extern int pthread_rwlock_clockrdlock (pthread_rwlock_t *, clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
 # endif
 struct timespec;
 # ifndef __NIJI_D_pthread_rwlock_clockwrlock
 #  define __NIJI_D_pthread_rwlock_clockwrlock 1
-extern int pthread_rwlock_clockwrlock (pthread_rwlock_t *, int, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+extern int pthread_rwlock_clockwrlock (pthread_rwlock_t *, clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
 # endif
 # ifndef __NIJI_D_pthread_setaffinity_np
 #  define __NIJI_D_pthread_setaffinity_np 1
-extern int pthread_setaffinity_np (unsigned long, unsigned long, const cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int pthread_setaffinity_np (pthread_t, size_t, const cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 # endif
 # ifndef __NIJI_D_pthread_setattr_default_np
 #  define __NIJI_D_pthread_setattr_default_np 1
@@ -784,16 +784,16 @@ extern int pthread_setattr_default_np (const pthread_attr_t *) __NIJI_NOTHROW __
 # endif
 # ifndef __NIJI_D_pthread_setname_np
 #  define __NIJI_D_pthread_setname_np 1
-extern int pthread_setname_np (unsigned long, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int pthread_setname_np (pthread_t, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 struct timespec;
 # ifndef __NIJI_D_pthread_timedjoin_np
 #  define __NIJI_D_pthread_timedjoin_np 1
-extern int pthread_timedjoin_np (unsigned long, void **, const struct timespec *);
+extern int pthread_timedjoin_np (pthread_t, void **, const struct timespec *);
 # endif
 # ifndef __NIJI_D_pthread_tryjoin_np
 #  define __NIJI_D_pthread_tryjoin_np 1
-extern int pthread_tryjoin_np (unsigned long, void **) __NIJI_NOTHROW;
+extern int pthread_tryjoin_np (pthread_t, void **) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_pthread_yield
 #  define __NIJI_D_pthread_yield 1

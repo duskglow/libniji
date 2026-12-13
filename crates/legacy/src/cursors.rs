@@ -15,7 +15,6 @@ use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{O_CLOEXEC, O_RDONLY};
-use niji_rt::sync::RawMutex;
 
 /// What an enumeration does with the line it reads.
 #[derive(Debug)]
@@ -33,7 +32,7 @@ pub enum Step<T> {
 /// offset of the next line.
 #[derive(Debug)]
 pub struct Cursor {
-    lock: RawMutex,
+    lock: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::CURSORS }>,
     /// The open file, -1 when closed.
     fd: AtomicI32,
     /// The offset of the next line.
@@ -61,9 +60,16 @@ pub fn line_at<S: Sys>(sys: &S, fd: Fd, offset: u64, line: &mut TryVec<u8>) -> R
 }
 
 impl Cursor {
+    /// Free the lock whoever held it, if the process took a lock of its group (`used`,
+    /// `niji_rt::sync::groups_used`): in a `fork` child, for a holder that does not exist there
+    /// (`fork::free_gone_holders`, D-22.38).
+    pub fn reset_lock_if_used(&self, used: u32) {
+        self.lock.reset_if_used(used);
+    }
+
     /// Closed, at the start.
     pub const fn new() -> Cursor {
-        Cursor { lock: RawMutex::new(), fd: AtomicI32::new(-1), offset: AtomicU64::new(0) }
+        Cursor { lock: niji_rt::sync::GroupMutex::new(), fd: AtomicI32::new(-1), offset: AtomicU64::new(0) }
     }
 
     /// Back to the first line (`setpwent`).

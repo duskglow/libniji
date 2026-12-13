@@ -53,7 +53,6 @@ extern FILE *setmntent (const char *, const char *) __NIJI_NOTHROW;
 #endif
 #if defined __USE_MISC
 struct mntent;
-struct mntent;
 # ifndef __NIJI_D_getmntent_r
 #  define __NIJI_D_getmntent_r 1
 extern struct mntent *getmntent_r (FILE *, struct mntent *, char *, int) __NIJI_NOTHROW;

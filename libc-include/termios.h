@@ -301,22 +301,22 @@ typedef int pid_t;
 struct termios;
 # ifndef __NIJI_D_cfgetispeed
 #  define __NIJI_D_cfgetispeed 1
-extern unsigned int cfgetispeed (const struct termios *) __NIJI_NOTHROW;
+extern speed_t cfgetispeed (const struct termios *) __NIJI_NOTHROW;
 # endif
 struct termios;
 # ifndef __NIJI_D_cfgetospeed
 #  define __NIJI_D_cfgetospeed 1
-extern unsigned int cfgetospeed (const struct termios *) __NIJI_NOTHROW;
+extern speed_t cfgetospeed (const struct termios *) __NIJI_NOTHROW;
 # endif
 struct termios;
 # ifndef __NIJI_D_cfsetispeed
 #  define __NIJI_D_cfsetispeed 1
-extern int cfsetispeed (struct termios *, unsigned int) __NIJI_NOTHROW;
+extern int cfsetispeed (struct termios *, speed_t) __NIJI_NOTHROW;
 # endif
 struct termios;
 # ifndef __NIJI_D_cfsetospeed
 #  define __NIJI_D_cfsetospeed 1
-extern int cfsetospeed (struct termios *, unsigned int) __NIJI_NOTHROW;
+extern int cfsetospeed (struct termios *, speed_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_tcdrain
 #  define __NIJI_D_tcdrain 1
@@ -348,7 +348,7 @@ extern int tcsetattr (int, int, const struct termios *) __NIJI_NOTHROW;
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
 # ifndef __NIJI_D_tcgetsid
 #  define __NIJI_D_tcgetsid 1
-extern int tcgetsid (int) __NIJI_NOTHROW;
+extern __pid_t tcgetsid (int) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC
@@ -360,7 +360,7 @@ extern void cfmakeraw (struct termios *) __NIJI_NOTHROW;
 struct termios;
 # ifndef __NIJI_D_cfsetspeed
 #  define __NIJI_D_cfsetspeed 1
-extern int cfsetspeed (struct termios *, unsigned int) __NIJI_NOTHROW;
+extern int cfsetspeed (struct termios *, speed_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
@@ -574,14 +574,17 @@ extern int cfsetspeed (struct termios *, unsigned int) __NIJI_NOTHROW;
 # ifndef B4800
 #  define B4800 12
 # endif
-# ifndef B9600
-#  define B9600 13
+# ifndef __NIJI_D_m_B9600
+#  define __NIJI_D_m_B9600 1
+# define B9600 0000015
 # endif
-# ifndef B19200
-#  define B19200 14
+# ifndef __NIJI_D_m_B19200
+#  define __NIJI_D_m_B19200 1
+# define B19200 0000016
 # endif
-# ifndef B38400
-#  define B38400 15
+# ifndef __NIJI_D_m_B38400
+#  define __NIJI_D_m_B38400 1
+# define B38400 0000017
 # endif
 #endif
 #if defined __USE_MISC
@@ -783,7 +786,7 @@ extern int cfsetspeed (struct termios *, unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_m_TTYDEF_SPEED
 #  define __NIJI_D_m_TTYDEF_SPEED 1
-# define TTYDEF_SPEED B9600
+# define TTYDEF_SPEED (B9600)
 # endif
 # define CEOF 4
 # define CEOL '\000'

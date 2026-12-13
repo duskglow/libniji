@@ -14,17 +14,23 @@ __NIJI_BEGIN_C
 #if 1
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # ifndef __NIJI_D_struct_itimerspec
 #  define __NIJI_D_struct_itimerspec 1
@@ -35,21 +41,23 @@ struct itimerspec {
 # endif
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # ifndef __NIJI_D_timerfd_create
 #  define __NIJI_D_timerfd_create 1
-extern int timerfd_create (int, int) __NIJI_NOTHROW;
+extern int timerfd_create (__clockid_t, int) __NIJI_NOTHROW;
 # endif
 struct itimerspec;
 # ifndef __NIJI_D_timerfd_gettime
 #  define __NIJI_D_timerfd_gettime 1
 extern int timerfd_gettime (int, struct itimerspec *) __NIJI_NOTHROW;
 # endif
-struct itimerspec;
 struct itimerspec;
 # ifndef __NIJI_D_timerfd_settime
 #  define __NIJI_D_timerfd_settime 1

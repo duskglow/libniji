@@ -48,10 +48,13 @@ struct random_data {
 # endif
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # ifndef __NIJI_D_struct_timeval
 #  define __NIJI_D_struct_timeval 1
@@ -758,7 +761,7 @@ typedef int volatile pthread_spinlock_t;
 #if 1
 # ifndef __NIJI_D___ctype_get_mb_cur_max
 #  define __NIJI_D___ctype_get_mb_cur_max 1
-extern unsigned long __ctype_get_mb_cur_max (void) __NIJI_NOTHROW __NIJI_FWUR;
+extern size_t __ctype_get_mb_cur_max (void) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_abort
 #  define __NIJI_D_abort 1
@@ -790,11 +793,11 @@ typedef int (*__compar_fn_t)(void const *, void const *);
 # endif
 # ifndef __NIJI_D_bsearch
 #  define __NIJI_D_bsearch 1
-extern void *bsearch (const void *, const void *, unsigned long, unsigned long, __compar_fn_t) __attribute__ ((__nonnull__ (1, 2, 5))) __NIJI_FWUR;
+extern void *bsearch (const void *, const void *, size_t, size_t, __compar_fn_t) __attribute__ ((__nonnull__ (1, 2, 5))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_calloc
 #  define __NIJI_D_calloc 1
-extern void *calloc (unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1, 2))) __NIJI_FWUR;
+extern void *calloc (size_t, size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1, 2))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_div
 #  define __NIJI_D_div 1
@@ -822,19 +825,19 @@ extern ldiv_t ldiv (long int, long int) __NIJI_NOTHROW __attribute__ ((__const__
 # endif
 # ifndef __NIJI_D_malloc
 #  define __NIJI_D_malloc 1
-extern void *malloc (unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1))) __NIJI_FWUR;
+extern void *malloc (size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_mblen
 #  define __NIJI_D_mblen 1
-extern int mblen (const char *, unsigned long) __NIJI_NOTHROW;
+extern int mblen (const char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mbstowcs
 #  define __NIJI_D_mbstowcs 1
-extern unsigned long mbstowcs (wchar_t *, const char *, unsigned long) __NIJI_NOTHROW;
+extern size_t mbstowcs (wchar_t *, const char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mbtowc
 #  define __NIJI_D_mbtowc 1
-extern int mbtowc (wchar_t *, const char *, unsigned long) __NIJI_NOTHROW;
+extern int mbtowc (wchar_t *, const char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___compar_fn_t
 #  define __NIJI_D___compar_fn_t 1
@@ -842,7 +845,7 @@ typedef int (*__compar_fn_t)(void const *, void const *);
 # endif
 # ifndef __NIJI_D_qsort
 #  define __NIJI_D_qsort 1
-extern void qsort (void *, unsigned long, unsigned long, __compar_fn_t) __attribute__ ((__nonnull__ (1, 4)));
+extern void qsort (void *, size_t, size_t, __compar_fn_t) __attribute__ ((__nonnull__ (1, 4)));
 # endif
 # ifndef __NIJI_D_rand
 #  define __NIJI_D_rand 1
@@ -850,7 +853,7 @@ extern int rand (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_realloc
 #  define __NIJI_D_realloc 1
-extern void *realloc (void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__alloc_size__ (2), __warn_unused_result__));
+extern void *realloc (void *, size_t) __NIJI_NOTHROW __attribute__ ((__alloc_size__ (2), __warn_unused_result__));
 # endif
 # ifndef __NIJI_D_srand
 #  define __NIJI_D_srand 1
@@ -882,7 +885,7 @@ extern int system (const char *) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_wcstombs
 #  define __NIJI_D_wcstombs 1
-extern unsigned long wcstombs (char *, const wchar_t *, unsigned long) __NIJI_NOTHROW;
+extern size_t wcstombs (char *, const wchar_t *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_wctomb
 #  define __NIJI_D_wctomb 1
@@ -934,7 +937,7 @@ extern long long unsigned int strtoull (const char *, char **, int) __NIJI_NOTHR
 #if __NIJI_ISOC >= 2011
 # ifndef __NIJI_D_aligned_alloc
 #  define __NIJI_D_aligned_alloc 1
-extern void *aligned_alloc (unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (2))) __NIJI_FWUR;
+extern void *aligned_alloc (size_t, size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (2))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_at_quick_exit
 #  define __NIJI_D_at_quick_exit 1
@@ -948,15 +951,15 @@ extern void quick_exit (int) __NIJI_NOTHROW __attribute__ ((__noreturn__));
 #if __NIJI_ISOC >= 2023
 # ifndef __NIJI_D_strfromd
 #  define __NIJI_D_strfromd 1
-extern int strfromd (char *, unsigned long, const char *, double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int strfromd (char *, size_t, const char *, double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 # endif
 # ifndef __NIJI_D_strfromf
 #  define __NIJI_D_strfromf 1
-extern int strfromf (char *, unsigned long, const char *, float) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int strfromf (char *, size_t, const char *, float) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 # endif
 # ifndef __NIJI_D_strfroml
 #  define __NIJI_D_strfroml 1
-extern int strfroml (char *, unsigned long, const char *, long double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int strfroml (char *, size_t, const char *, long double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 # endif
 #endif
 #if __NIJI_POSIX < 200112 && __NIJI_XSI >= 450
@@ -984,7 +987,7 @@ extern int rand_r (unsigned int *) __NIJI_NOTHROW;
 #if __NIJI_POSIX >= 200112
 # ifndef __NIJI_D_posix_memalign
 #  define __NIJI_D_posix_memalign 1
-extern int posix_memalign (void **, unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+extern int posix_memalign (void **, size_t, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setenv
 #  define __NIJI_D_setenv 1
@@ -1078,7 +1081,7 @@ typedef int (*__compar_d_fn_t)(void const *, void const *, void *);
 # endif
 # ifndef __NIJI_D_qsort_r
 #  define __NIJI_D_qsort_r 1
-extern void qsort_r (void *, unsigned long, unsigned long, __compar_d_fn_t, void *) __attribute__ ((__nonnull__ (1, 4)));
+extern void qsort_r (void *, size_t, size_t, __compar_d_fn_t, void *) __attribute__ ((__nonnull__ (1, 4)));
 # endif
 # ifndef __NIJI_D_secure_getenv
 #  define __NIJI_D_secure_getenv 1
@@ -1087,39 +1090,39 @@ extern char *secure_getenv (const char *) __NIJI_NOTHROW __attribute__ ((__nonnu
 # ifndef __NIJI_D_strfromf128
 #  define __NIJI_D_strfromf128 1
 #  if __NIJI_FLOAT128
-extern int strfromf128 (char *, unsigned long, const char *, _Float128) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int strfromf128 (char *, size_t, const char *, _Float128) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 #  endif
 # endif
 # ifndef __NIJI_D_strfromf32
 #  define __NIJI_D_strfromf32 1
 #  if __NIJI_FLOATN
-extern int strfromf32 (char *, unsigned long, const char *, _Float32) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int strfromf32 (char *, size_t, const char *, _Float32) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 #  elif !defined __cplusplus
-extern int strfromf32 (char *, unsigned long, const char *, float) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int strfromf32 (char *, size_t, const char *, float) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 #  endif
 # endif
 # ifndef __NIJI_D_strfromf32x
 #  define __NIJI_D_strfromf32x 1
 #  if __NIJI_FLOATN
-extern int strfromf32x (char *, unsigned long, const char *, _Float32x) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int strfromf32x (char *, size_t, const char *, _Float32x) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 #  elif !defined __cplusplus
-extern int strfromf32x (char *, unsigned long, const char *, double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int strfromf32x (char *, size_t, const char *, double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 #  endif
 # endif
 # ifndef __NIJI_D_strfromf64
 #  define __NIJI_D_strfromf64 1
 #  if __NIJI_FLOATN
-extern int strfromf64 (char *, unsigned long, const char *, _Float64) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int strfromf64 (char *, size_t, const char *, _Float64) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 #  elif !defined __cplusplus
-extern int strfromf64 (char *, unsigned long, const char *, double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int strfromf64 (char *, size_t, const char *, double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 #  endif
 # endif
 # ifndef __NIJI_D_strfromf64x
 #  define __NIJI_D_strfromf64x 1
 #  if __NIJI_FLOATN
-extern int strfromf64x (char *, unsigned long, const char *, _Float64x) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int strfromf64x (char *, size_t, const char *, _Float64x) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 #  elif !defined __cplusplus
-extern int strfromf64x (char *, unsigned long, const char *, long double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+extern int strfromf64x (char *, size_t, const char *, long double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
 #  endif
 # endif
 # ifndef __NIJI_D_strtod_l
@@ -1230,25 +1233,25 @@ extern long long unsigned int strtoull_l (const char *, char **, int, locale_t) 
 #if defined __USE_GNU || __NIJI_FORTIFY >= 1
 # ifndef __NIJI_D_ptsname_r
 #  define __NIJI_D_ptsname_r 1
-extern int ptsname_r (int, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int ptsname_r (int, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
 #if defined __USE_MISC
 # ifndef __NIJI_D_alloca
 #  define __NIJI_D_alloca 1
-extern void *alloca (unsigned long) __NIJI_NOTHROW;
+extern void *alloca (size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_arc4random
 #  define __NIJI_D_arc4random 1
-extern unsigned int arc4random (void) __NIJI_NOTHROW __NIJI_FWUR;
+extern __uint32_t arc4random (void) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_arc4random_buf
 #  define __NIJI_D_arc4random_buf 1
-extern void arc4random_buf (void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern void arc4random_buf (void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_arc4random_uniform
 #  define __NIJI_D_arc4random_uniform 1
-extern unsigned int arc4random_uniform (unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+extern __uint32_t arc4random_uniform (__uint32_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_clearenv
 #  define __NIJI_D_clearenv 1
@@ -1261,7 +1264,7 @@ extern int drand48_r (struct drand48_data *, double *) __NIJI_NOTHROW __attribut
 # endif
 # ifndef __NIJI_D_ecvt_r
 #  define __NIJI_D_ecvt_r 1
-extern int ecvt_r (double, int, int *, int *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3, 4, 5)));
+extern int ecvt_r (double, int, int *, int *, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3, 4, 5)));
 # endif
 struct drand48_data;
 # ifndef __NIJI_D_erand48_r
@@ -1270,7 +1273,7 @@ extern int erand48_r (short unsigned int [3], struct drand48_data *, double *) _
 # endif
 # ifndef __NIJI_D_fcvt_r
 #  define __NIJI_D_fcvt_r 1
-extern int fcvt_r (double, int, int *, int *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3, 4, 5)));
+extern int fcvt_r (double, int, int *, int *, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3, 4, 5)));
 # endif
 # ifndef __NIJI_D_getloadavg
 #  define __NIJI_D_getloadavg 1
@@ -1279,7 +1282,7 @@ extern int getloadavg (double *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__
 struct random_data;
 # ifndef __NIJI_D_initstate_r
 #  define __NIJI_D_initstate_r 1
-extern int initstate_r (unsigned int, char *, unsigned long, struct random_data *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
+extern int initstate_r (unsigned int, char *, size_t, struct random_data *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
 # endif
 struct drand48_data;
 # ifndef __NIJI_D_jrand48_r
@@ -1335,7 +1338,7 @@ extern char *qecvt (long double, int, int *, int *) __NIJI_NOTHROW __attribute__
 # endif
 # ifndef __NIJI_D_qecvt_r
 #  define __NIJI_D_qecvt_r 1
-extern int qecvt_r (long double, int, int *, int *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3, 4, 5)));
+extern int qecvt_r (long double, int, int *, int *, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3, 4, 5)));
 # endif
 # ifndef __NIJI_D_qfcvt
 #  define __NIJI_D_qfcvt 1
@@ -1343,7 +1346,7 @@ extern char *qfcvt (long double, int, int *, int *) __NIJI_NOTHROW __attribute__
 # endif
 # ifndef __NIJI_D_qfcvt_r
 #  define __NIJI_D_qfcvt_r 1
-extern int qfcvt_r (long double, int, int *, int *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3, 4, 5)));
+extern int qfcvt_r (long double, int, int *, int *, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3, 4, 5)));
 # endif
 # ifndef __NIJI_D_qgcvt
 #  define __NIJI_D_qgcvt 1
@@ -1352,11 +1355,11 @@ extern char *qgcvt (long double, int, char *) __NIJI_NOTHROW __attribute__ ((__n
 struct random_data;
 # ifndef __NIJI_D_random_r
 #  define __NIJI_D_random_r 1
-extern int random_r (struct random_data *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern int random_r (struct random_data *, int32_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_reallocarray
 #  define __NIJI_D_reallocarray 1
-extern void *reallocarray (void *, unsigned long, unsigned long) __NIJI_NOTHROW __attribute__ ((__alloc_size__ (2, 3), __warn_unused_result__));
+extern void *reallocarray (void *, size_t, size_t) __NIJI_NOTHROW __attribute__ ((__alloc_size__ (2, 3), __warn_unused_result__));
 # endif
 # ifndef __NIJI_D_rpmatch
 #  define __NIJI_D_rpmatch 1
@@ -1407,7 +1410,7 @@ extern long long unsigned int strtouq (const char *, char **, int) __NIJI_NOTHRO
 #if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 450)
 # ifndef __NIJI_D_valloc
 #  define __NIJI_D_valloc 1
-extern void *valloc (unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1))) __NIJI_FWUR;
+extern void *valloc (size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1))) __NIJI_FWUR;
 # endif
 #endif
 #if defined __USE_MISC || (__NIJI_POSIX < 200809 && __NIJI_XSI >= 450)
@@ -1477,7 +1480,7 @@ extern long int a64l (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (
 # endif
 # ifndef __NIJI_D_initstate
 #  define __NIJI_D_initstate 1
-extern char *initstate (unsigned int, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern char *initstate (unsigned int, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 # ifndef __NIJI_D_l64a
 #  define __NIJI_D_l64a 1
@@ -1621,8 +1624,8 @@ __bswap_64 (unsigned long int __x)
 #   define __NIJI_D___mbstowcs_chk 1
 extern unsigned long __mbstowcs_chk (wchar_t *, const char *, unsigned long, unsigned long) __NIJI_NOTHROW;
 #  endif
-extern unsigned long __niji_plain_mbstowcs (wchar_t *, const char *, unsigned long) __NIJI_NOTHROW __asm__ ("mbstowcs");
-__NIJI_FORTIFY_FN unsigned long mbstowcs (wchar_t *__p0, const char *__p1, unsigned long __p2) __NIJI_NOTHROW
+extern size_t __niji_plain_mbstowcs (wchar_t *, const char *, size_t) __NIJI_NOTHROW __asm__ ("mbstowcs");
+__NIJI_FORTIFY_FN size_t mbstowcs (wchar_t *__p0, const char *__p1, size_t __p2) __NIJI_NOTHROW
 {
   if (__NIJI_BOS (__p0, 0) == (__SIZE_TYPE__) -1 || (__builtin_constant_p (__p2 <= (__NIJI_BOS (__p0, 0) / sizeof (*__p0))) && (__p2 <= (__NIJI_BOS (__p0, 0) / sizeof (*__p0)))))
     return __niji_plain_mbstowcs (__p0, __p1, __p2);
@@ -1637,8 +1640,8 @@ __NIJI_FORTIFY_FN unsigned long mbstowcs (wchar_t *__p0, const char *__p1, unsig
 #   define __NIJI_D___ptsname_r_chk 1
 extern int __ptsname_r_chk (int, char *, unsigned long, unsigned long) __NIJI_NOTHROW;
 #  endif
-extern int __niji_plain_ptsname_r (int, char *, unsigned long) __NIJI_NOTHROW __asm__ ("ptsname_r");
-__NIJI_FORTIFY_FN int ptsname_r (int __p0, char *__p1, unsigned long __p2) __NIJI_NOTHROW
+extern int __niji_plain_ptsname_r (int, char *, size_t) __NIJI_NOTHROW __asm__ ("ptsname_r");
+__NIJI_FORTIFY_FN int ptsname_r (int __p0, char *__p1, size_t __p2) __NIJI_NOTHROW
 {
   if (__NIJI_BOS (__p1, 0) == (__SIZE_TYPE__) -1 || (__builtin_constant_p (__p2 <= __NIJI_BOS (__p1, 0)) && (__p2 <= __NIJI_BOS (__p1, 0))))
     return __niji_plain_ptsname_r (__p0, __p1, __p2);
@@ -1669,8 +1672,8 @@ __NIJI_FORTIFY_FN char *realpath (const char *__p0, char *__p1) __NIJI_NOTHROW
 #   define __NIJI_D___wcstombs_chk 1
 extern unsigned long __wcstombs_chk (char *, const wchar_t *, unsigned long, unsigned long) __NIJI_NOTHROW;
 #  endif
-extern unsigned long __niji_plain_wcstombs (char *, const wchar_t *, unsigned long) __NIJI_NOTHROW __asm__ ("wcstombs");
-__NIJI_FORTIFY_FN unsigned long wcstombs (char *__p0, const wchar_t *__p1, unsigned long __p2) __NIJI_NOTHROW
+extern size_t __niji_plain_wcstombs (char *, const wchar_t *, size_t) __NIJI_NOTHROW __asm__ ("wcstombs");
+__NIJI_FORTIFY_FN size_t wcstombs (char *__p0, const wchar_t *__p1, size_t __p2) __NIJI_NOTHROW
 {
   if (__NIJI_BOS (__p0, 0) == (__SIZE_TYPE__) -1 || (__builtin_constant_p (__p2 <= __NIJI_BOS (__p0, 0)) && (__p2 <= __NIJI_BOS (__p0, 0))))
     return __niji_plain_wcstombs (__p0, __p1, __p2);

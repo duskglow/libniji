@@ -128,11 +128,11 @@ extern int regcomp (regex_t *, const char *, int);
 # endif
 # ifndef __NIJI_D_regerror
 #  define __NIJI_D_regerror 1
-extern unsigned long regerror (int, const regex_t *, char *, unsigned long);
+extern size_t regerror (int, const regex_t *, char *, size_t);
 # endif
 # ifndef __NIJI_D_regexec
 #  define __NIJI_D_regexec 1
-extern int regexec (const regex_t *, const char *, unsigned long, regmatch_t *, int);
+extern int regexec (const regex_t *, const char *, size_t, regmatch_t *, int);
 # endif
 # ifndef __NIJI_D_regfree
 #  define __NIJI_D_regfree 1
@@ -148,41 +148,45 @@ extern int re_compile_fastmap (struct re_pattern_buffer *);
 struct re_pattern_buffer;
 # ifndef __NIJI_D_re_compile_pattern
 #  define __NIJI_D_re_compile_pattern 1
-extern const char *re_compile_pattern (const char *, unsigned long, struct re_pattern_buffer *);
+extern const char *re_compile_pattern (const char *, size_t, struct re_pattern_buffer *);
 # endif
 struct re_pattern_buffer;
 struct re_registers;
 # ifndef __NIJI_D_re_match
 #  define __NIJI_D_re_match 1
-extern int re_match (struct re_pattern_buffer *, const char *, int, int, struct re_registers *);
+extern regoff_t re_match (struct re_pattern_buffer *, const char *, regoff_t, regoff_t, struct re_registers *);
 # endif
 struct re_pattern_buffer;
 struct re_registers;
 # ifndef __NIJI_D_re_match_2
 #  define __NIJI_D_re_match_2 1
-extern int re_match_2 (struct re_pattern_buffer *, const char *, int, const char *, int, int, struct re_registers *, int);
+extern regoff_t re_match_2 (struct re_pattern_buffer *, const char *, regoff_t, const char *, regoff_t, regoff_t, struct re_registers *, regoff_t);
 # endif
 struct re_pattern_buffer;
 struct re_registers;
 # ifndef __NIJI_D_re_search
 #  define __NIJI_D_re_search 1
-extern int re_search (struct re_pattern_buffer *, const char *, int, int, int, struct re_registers *);
+extern regoff_t re_search (struct re_pattern_buffer *, const char *, regoff_t, regoff_t, regoff_t, struct re_registers *);
 # endif
 struct re_pattern_buffer;
 struct re_registers;
 # ifndef __NIJI_D_re_search_2
 #  define __NIJI_D_re_search_2 1
-extern int re_search_2 (struct re_pattern_buffer *, const char *, int, const char *, int, int, int, struct re_registers *, int);
+extern regoff_t re_search_2 (struct re_pattern_buffer *, const char *, regoff_t, const char *, regoff_t, regoff_t, regoff_t, struct re_registers *, regoff_t);
+# endif
+# ifndef __NIJI_D___re_size_t
+#  define __NIJI_D___re_size_t 1
+typedef unsigned int __re_size_t;
 # endif
 struct re_pattern_buffer;
 struct re_registers;
 # ifndef __NIJI_D_re_set_registers
 #  define __NIJI_D_re_set_registers 1
-extern void re_set_registers (struct re_pattern_buffer *, struct re_registers *, unsigned int, int *, int *);
+extern void re_set_registers (struct re_pattern_buffer *, struct re_registers *, __re_size_t, regoff_t *, regoff_t *);
 # endif
 # ifndef __NIJI_D_re_set_syntax
 #  define __NIJI_D_re_set_syntax 1
-extern unsigned long re_set_syntax (unsigned long);
+extern reg_syntax_t re_set_syntax (reg_syntax_t);
 # endif
 # define RE_BACKSLASH_ESCAPE_IN_LISTS ((unsigned long) 1UL)
 # define RE_BK_PLUS_QM ((unsigned long) 2UL)

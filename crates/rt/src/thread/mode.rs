@@ -5,7 +5,11 @@
 //! one private byte, owned here: set when the runtime takes the initial thread of a process it
 //! started (so it creates every thread), cleared for good before the first thread or task that
 //! shares the memory is created (`pthread_create`, `clone` with `CLONE_VM`). A fork child keeps
-//! its parent's value. Nothing outside this module reads the byte (the `mode-reads` static check).
+//! its parent's value: the child of a threaded parent stays shared, though it has one thread
+//! (D-22.38: its inherited lock words may be held for threads that do not exist there, and the
+//! plain forms' proof is that no other thread ever existed). Nothing outside this module reads
+//! the byte (the `mode-reads` static check); `__libc_single_threaded` is the programs' variable,
+//! kept for them and never read for a lock choice.
 //!
 //! Code that depends on the mode takes it as a type parameter `M: Mode`, read once at its entry
 //! ([`now`], [`crate::with_mode`]) and carried down: [`Alone`] or [`Shared`], both zero-sized, so
@@ -21,7 +25,7 @@
 //! cookie function).
 
 use core::sync::atomic::Ordering::{self, Relaxed, Release};
-use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize};
+use core::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, AtomicUsize};
 
 use niji_kernel::sys::Sys;
 
@@ -29,27 +33,38 @@ use crate::futex::Scope;
 use crate::sync::RawMutex;
 
 niji_kernel::phase! { startup(thread), zeroed;
-    /// The mode byte: true while the process certainly has one thread (see the module text).
-    static ALONE: AtomicBool = AtomicBool::new(false);
+    /// The mode byte (see the module text): [`UNSTARTED`], [`ONE`] while the process certainly has
+    /// one thread, [`LEFT`] for good once a thread or a memory-sharing task was created. One byte, so
+    /// start-up touches one object.
+    static ALONE: AtomicU8 = AtomicU8::new(UNSTARTED);
 }
+/// The runtime has not taken the initial thread (or never will: another C library started the process).
+const UNSTARTED: u8 = 0;
+/// The process certainly has one thread.
+const ONE: u8 = 1;
+/// A thread or a memory-sharing task was created: [`start`] must not turn the mode alone (a
+/// constructor may create one before the runtime takes the thread).
+const LEFT: u8 = 2;
 
-/// The runtime took the initial thread of a process it started: `single` is whether no other
-/// thread exists yet (`__libc_single_threaded`). Called once, before any other thread exists.
-pub fn start(single: bool) {
-    ALONE.store(single, Release);
+/// The runtime took the initial thread of a process it started (so it creates every thread):
+/// alone unless [`leave`] already ran. Called once, by that thread.
+pub fn start() {
+    if ALONE.load(Relaxed) == UNSTARTED {
+        ALONE.store(ONE, Release);
+    }
 }
 
 /// A thread or a task sharing the memory is about to exist: every later read is [`Shared`],
 /// for good. Called before the system call that creates it (a failed creation leaves the
 /// mode shared, which only costs speed).
 pub fn leave() {
-    ALONE.store(false, Release);
+    ALONE.store(LEFT, Release);
 }
 
 /// The mode now: read once at an entry, then carried as a type.
 #[inline(always)]
 pub fn now() -> Now {
-    if ALONE.load(Relaxed) { Now::Alone(Alone { _proof: () }) } else { Now::Shared(Shared) }
+    if ALONE.load(Relaxed) == ONE { Now::Alone(Alone { _proof: () }) } else { Now::Shared(Shared) }
 }
 
 /// [`now`]'s answer.
@@ -325,6 +340,15 @@ mod tests {
     fn a_process_the_runtime_did_not_start_is_shared() {
         // no spec clause (D-22.38); the test harness started this process, so the mode never
         // turned alone: every read is Shared.
+        assert!(matches!(now(), Now::Shared(_)));
+    }
+
+    #[test]
+    fn start_after_a_thread_was_created_stays_shared() {
+        // no spec clause (D-22.38): a thread created before the runtime takes the initial
+        // thread (a constructor's) keeps the mode shared; `start` cannot turn it alone again.
+        leave();
+        start();
         assert!(matches!(now(), Now::Shared(_)));
     }
 

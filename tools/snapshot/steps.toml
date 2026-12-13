@@ -75,7 +75,9 @@ kind = "plants"
 needs = ["debs"]
 blocking = true
 pass = ["rc == 0", "survived == 0", "caught > 0"]
-extract = { survived = '(\d+) SURVIVED', caught = '(\d+) CAUGHT' }
+# caught: the summary's total only ("6 CAUGHT,"), not its later "0 CAUGHT (timeout)" field, which the last-match
+# rule would otherwise read as caught=0.
+extract = { survived = '(\d+) SURVIVED', caught = '(\d+) CAUGHT,' }
 
 [[step]]
 id = "heapnode"

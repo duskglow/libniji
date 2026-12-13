@@ -448,18 +448,30 @@ pub(crate) fn check_built(root: &Path, so: &Path) -> Result<(), String> {
 /// nothing about this one's [`ALLOW`] list: it is skipped, and `cargo xtask so` builds and checks the current one.
 pub fn static_check(root: &Path) -> Result<(), String> {
     let so = root.join("target/niji/libm.so.6");
-    if !so.exists() {
-        println!("partial-write: skipped: {} not built (`cargo xtask so` builds and checks it)", so.display());
-        return Ok(());
+    match skipped(root, &so) {
+        Some(line) => {
+            println!("{line}");
+            Ok(())
+        }
+        None => check_file(root, &so),
     }
-    let built = std::fs::read_to_string(stamp_path(&so)).unwrap_or_default();
-    let now = source_digest(root);
-    if built != now {
+}
+
+/// The skip line ([`crate::skip_line`]) when `so` is not this tree's product (not built, or built from another
+/// tree); `None` when it is, and is checked.
+fn skipped(root: &Path, so: &Path) -> Option<String> {
+    let why = if so.exists() {
+        let built = std::fs::read_to_string(stamp_path(so)).unwrap_or_default();
+        let now = source_digest(root);
+        if built == now {
+            return None;
+        }
         let built = if built.is_empty() { "no digest" } else { built.as_str() };
-        println!("partial-write: skipped: {} was not built from this tree (built: {built}; tree: {now}; `cargo xtask so` builds and checks it)", so.display());
-        return Ok(());
-    }
-    check_file(root, &so)
+        format!("{} was not built from this tree (built: {built}; tree: {now}; `cargo xtask so` builds and checks it)", so.display())
+    } else {
+        format!("{} not built (`cargo xtask so` builds and checks it)", so.display())
+    };
+    Some(crate::skip_line::line("partial-write", &why))
 }
 
 /// `cargo xtask partial-write [<libm.so.6>...]`.
@@ -497,10 +509,16 @@ mod tests {
         let src = root.join("crates/math/src/lib.rs");
         std::fs::write(&src, "a").unwrap();
         let so = root.join("target/niji/libm.so.6");
+        // A skip passes without checking: it prints a skip line, so a plant it alone could catch is not CAUGHT.
+        let skip = |root: &Path, so: &Path| skipped(root, so).and_then(|l| crate::skip_line::parse(&l).map(|s| s.set.to_string()));
+        assert!(static_check(&root).is_ok(), "not built: skipped");
+        assert_eq!(skip(&root, &so).as_deref(), Some("partial-write"), "not built: a skip line");
         std::fs::write(&so, "not an ELF").unwrap();
         assert!(static_check(&root).is_ok(), "no digest: skipped");
+        assert_eq!(skip(&root, &so).as_deref(), Some("partial-write"), "no digest: a skip line");
         std::fs::write(stamp_path(&so), source_digest(&root)).unwrap();
         assert!(static_check(&root).is_err(), "built from this tree: checked");
+        assert_eq!(skipped(&root, &so), None, "built from this tree: no skip line");
         std::fs::write(&src, "b").unwrap();
         assert!(static_check(&root).is_ok(), "a source changed since the build: skipped");
         std::fs::write(&src, "a").unwrap();

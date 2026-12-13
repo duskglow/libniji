@@ -63,7 +63,7 @@ extern int fegetenv (fenv_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fegetexceptflag
 #  define __NIJI_D_fegetexceptflag 1
-extern int fegetexceptflag (unsigned short *, int) __NIJI_NOTHROW;
+extern int fegetexceptflag (fexcept_t *, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fegetround
 #  define __NIJI_D_fegetround 1
@@ -83,7 +83,7 @@ extern int fesetenv (const fenv_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fesetexceptflag
 #  define __NIJI_D_fesetexceptflag 1
-extern int fesetexceptflag (const unsigned short *, int) __NIJI_NOTHROW;
+extern int fesetexceptflag (const fexcept_t *, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fesetround
 #  define __NIJI_D_fesetround 1
@@ -113,7 +113,7 @@ extern int fesetmode (const femode_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fetestexceptflag
 #  define __NIJI_D_fetestexceptflag 1
-extern int fetestexceptflag (const unsigned short *, int) __NIJI_NOTHROW;
+extern int fetestexceptflag (const fexcept_t *, int) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_GNU

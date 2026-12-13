@@ -1,0 +1,9 @@
+id = "D-X.269"
+section = "x"
+status = "active"
+story = "PLANTS-BUILD-WHAT-IS-READ-2"
+date = "2026-12-13"
+tests = ["xtask/src/plants/tests.rs::xtask_gate_steps_read_what_the_gate_builds_for_them", "xtask/src/plants/tests.rs::a_copy_that_builds_no_products_holds_none"]
+body = '''
+**`cargo xtask plants` judges `static`, the audit commands and a named static check as reading no products** (PLANTS-BUILD-WHAT-IS-READ-2). The plants judge uses the step rule of `cargo xtask affected` (`xtask_step_reads_none`), so a copy whose plants all run such commands builds no products. A command the parser cannot read is judged "may read", so that misjudgement only builds products and never yields a false CAUGHT. The other direction, a command judged to read none that does read products, fails its baseline (or, for `align` and `partial-write`, skips). The checks that read products when present (`align`, `partial-write`) print skip lines in a copy without them, and the tool does not count a skip as a catch. Not a declared plants-file field: a command that needs products names one.
+'''

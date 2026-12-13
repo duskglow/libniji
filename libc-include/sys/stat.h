@@ -29,28 +29,37 @@ __NIJI_BEGIN_C
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # ifndef __NIJI_D_struct_stat
@@ -93,28 +102,37 @@ struct stat {
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # endif
 # ifndef __NIJI_D_struct_stat64
@@ -156,10 +174,13 @@ struct stat64 {
 #if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 #endif
 #if 1
@@ -465,7 +486,7 @@ typedef long blksize_t;
 #if 1
 # ifndef __NIJI_D_chmod
 #  define __NIJI_D_chmod 1
-extern int chmod (const char *, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int chmod (const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 struct stat;
 # ifndef __NIJI_D_fstat
@@ -478,11 +499,11 @@ extern int fstat (int, struct stat *) __NIJI_NOTHROW __asm__ ("fstat64") __attri
 # endif
 # ifndef __NIJI_D_mkdir
 #  define __NIJI_D_mkdir 1
-extern int mkdir (const char *, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int mkdir (const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_mkfifo
 #  define __NIJI_D_mkfifo 1
-extern int mkfifo (const char *, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int mkfifo (const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 struct stat;
 # ifndef __NIJI_D_stat
@@ -495,7 +516,7 @@ extern int stat (const char *, struct stat *) __NIJI_NOTHROW __asm__ ("stat64") 
 # endif
 # ifndef __NIJI_D_umask
 #  define __NIJI_D_umask 1
-extern unsigned int umask (unsigned int) __NIJI_NOTHROW;
+extern __mode_t umask (__mode_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_LFS64
@@ -525,7 +546,7 @@ extern int lstat64 (const char *, struct stat64 *) __NIJI_NOTHROW __attribute__ 
 #if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
 # ifndef __NIJI_D_fchmod
 #  define __NIJI_D_fchmod 1
-extern int fchmod (int, unsigned int) __NIJI_NOTHROW;
+extern int fchmod (int, __mode_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 450
@@ -546,7 +567,7 @@ extern int lstat (const char *, struct stat *) __NIJI_NOTHROW __asm__ ("lstat64"
 #if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_fchmodat
 #  define __NIJI_D_fchmodat 1
-extern int fchmodat (int, const char *, unsigned int, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
+extern int fchmodat (int, const char *, __mode_t, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
 # endif
 struct stat;
 # ifndef __NIJI_D_fstatat
@@ -564,11 +585,11 @@ extern int futimens (int, const struct timespec [2]) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mkdirat
 #  define __NIJI_D_mkdirat 1
-extern int mkdirat (int, const char *, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int mkdirat (int, const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 # ifndef __NIJI_D_mkfifoat
 #  define __NIJI_D_mkfifoat 1
-extern int mkfifoat (int, const char *, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int mkfifoat (int, const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 struct timespec;
 # ifndef __NIJI_D_utimensat
@@ -586,19 +607,19 @@ extern int statx (int, const char *, int, unsigned int, struct statx *) __NIJI_N
 #if defined __USE_MISC
 # ifndef __NIJI_D_lchmod
 #  define __NIJI_D_lchmod 1
-extern int lchmod (const char *, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int lchmod (const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
 #if defined __USE_MISC || __NIJI_XSI >= 450
 # ifndef __NIJI_D_mknod
 #  define __NIJI_D_mknod 1
-extern int mknod (const char *, unsigned int, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern int mknod (const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
 #if defined __USE_MISC || __NIJI_XSI >= 700
 # ifndef __NIJI_D_mknodat
 #  define __NIJI_D_mknodat 1
-extern int mknodat (int, const char *, unsigned int, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int mknodat (int, const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
 #if 1
@@ -672,14 +693,17 @@ extern int mknodat (int, const char *, unsigned int, unsigned long) __NIJI_NOTHR
 # endif
 #endif
 #if 1
-# ifndef S_IRUSR
-#  define S_IRUSR 256
+# ifndef __NIJI_D_m_S_IRUSR
+#  define __NIJI_D_m_S_IRUSR 1
+# define S_IRUSR 0400
 # endif
-# ifndef S_IWUSR
-#  define S_IWUSR 128
+# ifndef __NIJI_D_m_S_IWUSR
+#  define __NIJI_D_m_S_IWUSR 1
+# define S_IWUSR 0200
 # endif
-# ifndef S_IXUSR
-#  define S_IXUSR 64
+# ifndef __NIJI_D_m_S_IXUSR
+#  define __NIJI_D_m_S_IXUSR 1
+# define S_IXUSR 0100
 # endif
 # ifndef S_IRWXU
 #  define S_IRWXU 448

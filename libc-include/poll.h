@@ -20,10 +20,13 @@ struct pollfd {
 #if defined __USE_GNU
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 #endif
 #if 1
@@ -296,7 +299,7 @@ typedef long time_t;
 struct pollfd;
 # ifndef __NIJI_D_poll
 #  define __NIJI_D_poll 1
-extern int poll (struct pollfd *, unsigned long, int);
+extern int poll (struct pollfd *, nfds_t, int);
 # endif
 #endif
 #if defined __USE_GNU
@@ -310,7 +313,7 @@ struct pollfd;
 struct timespec;
 # ifndef __NIJI_D_ppoll
 #  define __NIJI_D_ppoll 1
-extern int ppoll (struct pollfd *, unsigned long, const struct timespec *, const __sigset_t *);
+extern int ppoll (struct pollfd *, nfds_t, const struct timespec *, const __sigset_t *);
 # endif
 #endif
 #if 1
@@ -408,8 +411,8 @@ struct pollfd;
 #   define __NIJI_D___poll_chk 1
 extern int __poll_chk (struct pollfd *, unsigned long, int, long unsigned int);
 #  endif
-extern int __niji_plain_poll (struct pollfd *, unsigned long, int) __asm__ ("poll");
-__NIJI_FORTIFY_FN int poll (struct pollfd *__p0, unsigned long __p1, int __p2)
+extern int __niji_plain_poll (struct pollfd *, nfds_t, int) __asm__ ("poll");
+__NIJI_FORTIFY_FN int poll (struct pollfd *__p0, nfds_t __p1, int __p2)
 {
   if (__NIJI_BOS (__p0, 0) == (__SIZE_TYPE__) -1 || (__builtin_constant_p (__p1 <= (__NIJI_BOS (__p0, 0) / sizeof (*__p0))) && (__p1 <= (__NIJI_BOS (__p0, 0) / sizeof (*__p0)))))
     return __niji_plain_poll (__p0, __p1, __p2);
@@ -438,8 +441,8 @@ typedef struct {
 #   define __NIJI_D___ppoll_chk 1
 extern int __ppoll_chk (struct pollfd *, unsigned long, const struct timespec *, const __sigset_t *, long unsigned int);
 #  endif
-extern int __niji_plain_ppoll (struct pollfd *, unsigned long, const struct timespec *, const __sigset_t *) __asm__ ("ppoll");
-__NIJI_FORTIFY_FN int ppoll (struct pollfd *__p0, unsigned long __p1, const struct timespec *__p2, const __sigset_t *__p3)
+extern int __niji_plain_ppoll (struct pollfd *, nfds_t, const struct timespec *, const __sigset_t *) __asm__ ("ppoll");
+__NIJI_FORTIFY_FN int ppoll (struct pollfd *__p0, nfds_t __p1, const struct timespec *__p2, const __sigset_t *__p3)
 {
   if (__NIJI_BOS (__p0, 0) == (__SIZE_TYPE__) -1 || (__builtin_constant_p (__p1 <= (__NIJI_BOS (__p0, 0) / sizeof (*__p0))) && (__p1 <= (__NIJI_BOS (__p0, 0) / sizeof (*__p0)))))
     return __niji_plain_ppoll (__p0, __p1, __p2, __p3);

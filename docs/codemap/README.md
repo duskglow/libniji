@@ -47,18 +47,18 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 
 | Path | Named at (file:line; the first is usually the constant) |
 |---|---|
-| `/dev/` | crates/legacy/src/accounting.rs:470 |
-| `/dev/console` | crates/boundary/src/fmtmsg.rs:299, crates/core/src/log.rs:65, crates/core/src/term.rs:506 |
+| `/dev/` | crates/legacy/src/accounting.rs:476 |
+| `/dev/console` | crates/boundary/src/fmtmsg.rs:298, crates/core/src/log.rs:65, crates/core/src/term.rs:506 |
 | `/dev/log` | crates/core/src/log.rs:63 |
-| `/dev/null` | crates/boundary/src/selftest.rs:521, crates/boundary/src/spawn.rs:773, crates/boundary/src/spawn.rs:841, crates/rt/src/start.rs:274 |
+| `/dev/null` | crates/boundary/src/ld/trusted.rs:111, crates/boundary/src/selftest.rs:555, crates/boundary/src/spawn.rs:775, crates/boundary/src/spawn.rs:843, crates/rt/src/start.rs:274 |
 | `/dev/ptmx` | crates/core/src/term.rs:335, crates/core/src/term.rs:507 |
 | `/dev/pts/` | crates/core/src/term.rs:391, crates/core/src/term.rs:502 |
 | `/dev/shm/` | crates/boundary/src/mqueue.rs:372, crates/boundary/src/nscache.rs:59 |
 | `/dev/shm/sem.` | crates/boundary/src/sync.rs:927 |
 | `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:979 |
-| `/dev/tty` | crates/boundary/src/stdio.rs:2229, crates/boundary/src/users.rs:912, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
+| `/dev/tty` | crates/boundary/src/stdio.rs:2244, crates/boundary/src/users.rs:917, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
 | `/dev/ttyS` | crates/core/src/term.rs:504 |
-| `/etc/.pwd.lock` | crates/legacy/src/accounting.rs:42 |
+| `/etc/.pwd.lock` | crates/legacy/src/accounting.rs:41 |
 | `/etc/aliases` | crates/legacy/src/nss.rs:94 |
 | `/etc/ethers` | crates/legacy/src/nss_files.rs:136 |
 | `/etc/fstab` | crates/boundary/src/mntent.rs:41 |
@@ -68,8 +68,8 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/etc/host.conf` | crates/legacy/src/nss.rs:85 |
 | `/etc/hostid` | crates/legacy/src/sys_compat.rs:281 |
 | `/etc/hosts` | crates/legacy/src/nss.rs:87 |
-| `/etc/ld.so.cache` | crates/ld/src/ldconfig/mod.rs:181 |
-| `/etc/ld.so.conf` | crates/ld/src/ldconfig/mod.rs:179 |
+| `/etc/ld.so.cache` | crates/ld/src/ldconfig/mod.rs:192 |
+| `/etc/ld.so.conf` | crates/ld/src/ldconfig/mod.rs:190 |
 | `/etc/locale.conf` | crates/locale/src/cmds.rs:17 |
 | `/etc/locale.gen` | crates/locale/src/cmds.rs:15 |
 | `/etc/localtime` | crates/core/src/time.rs:42 |
@@ -83,54 +83,57 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/etc/rpc` | crates/legacy/src/nss.rs:91 |
 | `/etc/services` | crates/legacy/src/nss.rs:89 |
 | `/etc/shadow` | crates/legacy/src/nss_files.rs:47 |
-| `/etc/shells` | crates/legacy/src/accounting.rs:44 |
-| `/etc/ttys` | crates/legacy/src/accounting.rs:46 |
+| `/etc/shells` | crates/legacy/src/accounting.rs:43 |
+| `/etc/ttys` | crates/legacy/src/accounting.rs:45 |
 | `/proc/a` | crates/kernel/src/path.rs:22 |
 | `/proc/ab` | crates/kernel/src/path.rs:15, crates/kernel/src/path.rs:15 |
 | `/proc/loadavg` | crates/core/src/system.rs:191, crates/kernel/src/path.rs:10 |
-| `/proc/self/auxv` | crates/boundary/src/sys.rs:382 |
-| `/proc/self/environ` | crates/boundary/src/ld/exec_stack.rs:330 |
-| `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:184, crates/boundary/src/ld/exec_stack.rs:184, crates/boundary/src/ld/link.rs:713 |
+| `/proc/self` | crates/boundary/src/ld/trusted.rs:88 |
+| `/proc/self/auxv` | crates/boundary/src/sys.rs:384 |
+| `/proc/self/environ` | crates/boundary/src/ld/exec_stack.rs:331 |
+| `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/link.rs:717 |
 | `/proc/self/fd` | crates/core/src/process.rs:451, crates/legacy/src/io_compat.rs:39 |
-| `/proc/self/fd/` | crates/boundary/src/ld/exec_stack.rs:353, crates/core/src/term.rs:462, crates/legacy/src/fs_compat.rs:66 |
-| `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:447 |
+| `/proc/self/fd/` | crates/boundary/src/ld/exec_stack.rs:354, crates/core/src/term.rs:462, crates/legacy/src/fs_compat.rs:66 |
+| `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:453 |
 | `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:430 |
-| `/proc/self/loginuid` | crates/legacy/src/accounting.rs:48 |
-| `/proc/self/maps` | crates/boundary/src/ld/image.rs:1501, crates/boundary/src/ld/image.rs:1550, crates/boundary/src/pthread.rs:301, crates/mathtools/src/check_cache.rs:192 |
+| `/proc/self/loginuid` | crates/legacy/src/accounting.rs:47 |
+| `/proc/self/maps` | crates/boundary/src/ld/image.rs:1501, crates/boundary/src/ld/image.rs:1550, crates/boundary/src/pthread.rs:300, crates/mathtools/src/check_cache.rs:192 |
 | `/proc/self/mountinfo` | crates/core/src/system.rs:592 |
 | `/proc/self/ns/user` | crates/legacy/src/nscache.rs:324 |
 | `/proc/self/pagemap` | crates/boundary/src/classed.rs:133 |
-| `/proc/self/status` | crates/legacy/src/cred_compat.rs:54, crates/spectest/src/elapsed.rs:253 |
+| `/proc/self/stat` | crates/spectest/src/elapsed.rs:308 |
+| `/proc/self/status` | crates/legacy/src/cred_compat.rs:54, crates/spectest/src/elapsed.rs:368 |
+| `/proc/self/task` | crates/boundary/src/selftest.rs:47 |
 | `/proc/self/task/` | crates/legacy/src/pthread_compat.rs:352 |
 | `/proc/self/task/4321/comm` | crates/legacy/src/pthread_compat.rs:443 |
 | `/proc/stat` | crates/core/src/system.rs:321 |
 | `/proc/sys/kernel/ngroups_max` | crates/core/src/system.rs:492 |
 | `/proc/sys/kernel/random/boot_id` | crates/legacy/src/nscache.rs:352 |
 | `/proc/sys/vm/mmap_min_addr` | crates/boundary/src/dispatch.rs:359 |
-| `/proc/thread-self` | crates/spectest/src/elapsed.rs:109 |
+| `/proc/thread-self` | crates/boundary/src/selftest.rs:44, crates/spectest/src/elapsed.rs:172 |
 | `/proc/thread-self/status` | crates/core/src/system.rs:228 |
 | `/sys/devices/system/cpu` | crates/core/src/system.rs:351 |
 | `/sys/devices/system/cpu/online` | crates/core/src/system.rs:331 |
 | `/usr/` | crates/core/src/catalog/xopen.rs:196 |
 | `/usr/bin/ls` | crates/rt/src/start.rs:606 |
 | `/usr/bin/prog` | crates/legacy/src/argp.rs:72 |
-| `/usr/lib` | crates/ld/src/arch.rs:334, crates/ld/src/exec_list.rs:195 |
+| `/usr/lib` | crates/ld/src/arch.rs:334, crates/ld/src/exec_list.rs:174 |
 | `/usr/lib/locale` | crates/core/src/locale/mod.rs:633, crates/locale/src/prog.rs:16 |
 | `/usr/lib/locale/C.utf8/LC_CTYPE` | crates/core/src/locale/mod.rs:1074 |
 | `/usr/lib/locale/locale-archive` | crates/core/src/locale/mod.rs:635, crates/locale/src/cmds.rs:21 |
 | `/usr/lib/niji/execstack.d` | crates/ld/src/exec_list.rs:12 |
-| `/usr/lib/x.so` | crates/ld/src/exec_list.rs:195 |
+| `/usr/lib/x.so` | crates/ld/src/exec_list.rs:174 |
 | `/usr/lib/x86_64-linux-gnu` | crates/ld/src/arch.rs:334 |
 | `/usr/share/i18n/SUPPORTED` | crates/locale/src/cmds.rs:19 |
 | `/usr/share/i18n/charmaps` | crates/locale/src/prog.rs:12 |
-| `/usr/share/i18n/charmaps/` | crates/legacy/src/global_locale.rs:138 |
+| `/usr/share/i18n/charmaps/` | crates/legacy/src/global_locale.rs:144 |
 | `/usr/share/i18n/locales` | crates/locale/src/prog.rs:14 |
-| `/usr/share/locale` | crates/legacy/src/intl.rs:62 |
-| `/usr/share/locale-langpack` | crates/legacy/src/intl.rs:66 |
+| `/usr/share/locale` | crates/legacy/src/intl.rs:61 |
+| `/usr/share/locale-langpack` | crates/legacy/src/intl.rs:65 |
 | `/usr/share/locale/locale.alias` | crates/core/src/locale/mod.rs:637 |
 | `/usr/share/zoneinfo` | crates/core/src/time.rs:44 |
-| `/var/log/wtmp` | crates/legacy/src/accounting.rs:40 |
-| `/var/run/utmp` | crates/legacy/src/accounting.rs:38 |
+| `/var/log/wtmp` | crates/legacy/src/accounting.rs:39 |
+| `/var/run/utmp` | crates/legacy/src/accounting.rs:37 |
 
 ## Shared helpers (errno save/restore, reading files, ...)
 

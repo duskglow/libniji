@@ -79,7 +79,7 @@ pub(super) fn judge_plants(copy: &Path, plants: &[Plant], uses: bool) -> Vec<boo
 /// `xtask` binary that builds the products). Anything else, an odd path included, may: a plant on it whose command
 /// reads the products gets them rebuilt with its mutant. PLANTS-NO-PRODUCTS-REBUILD: nor for a path that
 /// `cargo xtask affected`'s map says reaches no product ([`crate::affected::reaches_no_product`]: `records/`, an
-/// xtask tool or audit module).
+/// xtask tool, audit or leaf step module).
 pub fn may_change_products(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     if path.starts_with('/') || parts.iter().any(|p| p.is_empty() || *p == "." || *p == "..") {
@@ -316,6 +316,11 @@ pub(super) fn transcripts_read_none(words: &[String], file: Reader) -> bool {
 /// command or a [`transcripts_read_none`] check no, anything else may.
 pub(super) fn simple_uses(words: &[String], judge: &Judge) -> bool {
     if runs_no_products(words) || transcripts_read_none(words, judge.file) {
+        return false;
+    }
+    // A gate step's xtask command reads what the gate builds for it (`affected`'s rule).
+    let xtask = words.len() > 2 && words[..2] == ["cargo", "xtask"];
+    if xtask && crate::affected::xtask_step_reads_none(&words[2..], judge.file) {
         return false;
     }
     match cargo_test(words) {

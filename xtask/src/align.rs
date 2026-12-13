@@ -133,10 +133,16 @@ pub fn check(so: &Path) -> Result<(), String> {
 pub fn static_check(root: &Path) -> Result<(), String> {
     let so = root.join("target/niji/libc.so.6");
     if !so.exists() {
-        println!("align: {} not built here; the check also runs at the end of every `cargo xtask so`", so.display());
+        println!("{}", not_built(&so));
         return Ok(());
     }
     check(&so)
+}
+
+/// The static check's skip line ([`crate::skip_line`]) when `so` is not built.
+fn not_built(so: &Path) -> String {
+    let why = format!("{} not built here; the check also runs at the end of every `cargo xtask so`", so.display());
+    crate::skip_line::line("align", &why)
 }
 
 /// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
@@ -155,6 +161,12 @@ mod tests {
         let (bad, checked) = parse(TABLE);
         assert_eq!(checked, 2);
         assert_eq!(bad, vec![("strlen@@GLIBC_2.2.5".to_string(), 0x1230)], "0x1040 is aligned, 0x1230 is 0x30 mod 64");
+        // Without the product the static check passes unchecked and says so in a skip line, so a plant it alone
+        // could catch is not CAUGHT in a run without products.
+        let none = Path::new("/nonexistent-niji-root");
+        assert!(static_check(none).is_ok());
+        let line = not_built(&none.join("target/niji/libc.so.6"));
+        assert_eq!(crate::skip_line::parse(&line).map(|s| s.set), Some("align"), "{line}");
     }
 
     #[test]

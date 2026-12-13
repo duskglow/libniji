@@ -1,0 +1,12 @@
+id = "D-4.79"
+section = "s04"
+spec = "§4.3, §8.1"
+ann = "SAFETY"
+status = "active"
+amends = ["D-4.74"]
+story = "PERF-NUM-PARSE-CURSOR-5"
+date = "2026-12-12"
+tests = ["crates/core/src/text/source.rs::a_digit_run_holds_for_the_zero_unit_and_only_bases_2_to_36_make_one"]
+body = '''
+**The C-text cursor skips its per-unit terminator test only for a stop that holds for the terminator by construction** (PERF-NUM-PARSE-CURSOR-5; amends D-4.74). `Stop` carries no such hint: `ZText::seek` always tests the terminator; `ZText::digits` alone calls the `unsafe fn ZText::seek_zero_stop` (precondition: `stop(0)` holds in every state) with a `DigitRun`, which only a `Radix` (2 to 36, `Radix::new` refuses any other base) builds, so the zero unit (digit value 36) always stops it. `read_integer` takes `Option<Radix>` (`None`: by prefix): the base is checked once where it arrives (`strto_int`, the check it already had; scanf's conversions are constants). The shortcut pays 6 to 10 instructions per call at T = 1 and longer tails on release (strtoul, strtoul_hex, wcstol, wcstoul against the per-unit test). An `unsafe trait` was not used: the unsafe audit permits `unsafe impl` only in the allocator category; an `unsafe fn` precondition is the `slice` category strz.rs already has.
+'''

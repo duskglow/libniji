@@ -286,13 +286,17 @@ pub struct GrowStream {
     pub buf: usize,
     /// Its capacity in bytes, room for the terminator included.
     pub cap: usize,
-    /// The end of the data, in bytes (a seek back moves it back).
+    /// The end of the data, in bytes: where reads stop and what `SEEK_END` counts from. Writes
+    /// extend it; a seek or a nonzero `ftell` from a nonzero position moves it to that position,
+    /// one from position 0 keeps it (D-12.14). Never past `filled`.
     pub len: usize,
-    /// The bytes ever written (the terminator follows them); what lies between `len` and
-    /// this stays in the buffer, as in the reference library.
+    /// The bytes ever written or reached by a seek (zeros fill a gap; the terminator follows
+    /// them); what lies between `len` and this stays in the buffer, as in the reference library.
     pub filled: usize,
-    /// The position, in bytes.
+    /// The position, in bytes: where writes go (reads do not move it). Never past `filled`.
     pub pos: usize,
+    /// The read cursor, in bytes: set by a seek, moved by reads.
+    pub rd: usize,
     /// Units of 4 bytes (`open_wmemstream`).
     pub wide: bool,
 }
@@ -606,7 +610,15 @@ impl<E: Env> Backing for Live<'_, E> {
                 m.pos += n;
                 Ok(n)
             }
-            Kind::Grow(_) => Err(Errno::EBADF),
+            Kind::Grow(g) => {
+                let n = g.len.min(g.filled).saturating_sub(g.rd).min(buf.len());
+                let src = self.env.bytes(g.buf, g.cap);
+                if let (Some(d), Some(s)) = (buf.get_mut(..n), src.get(g.rd..g.rd + n)) {
+                    niji::mem::copy(d, s);
+                }
+                g.rd += n;
+                Ok(n)
+            }
             Kind::Cookie(c) => {
                 // A missing callback is an error, as the reference library behaves.
                 if c.read == 0 {
@@ -669,20 +681,24 @@ impl<E: Env> Backing for Live<'_, E> {
             }
             Kind::Grow(g) => {
                 let unit = if g.wide { 4 } else { 1 };
-                let base = match whence {
-                    Whence::Set => 0,
-                    Whence::Cur => g.pos / unit,
-                    Whence::End => g.len / unit,
-                };
+                if whence == Whence::Cur {
+                    // Only the engine giving back read-ahead (in bytes) seeks from here: a
+                    // caller's relative seek is made absolute first (`seek`).
+                    let by = isize::try_from(offset).map_err(|_| Errno::EINVAL)?;
+                    g.rd = g.rd.checked_add_signed(by).ok_or(Errno::EINVAL)?;
+                    return u64::try_from(g.rd).map_err(|_| Errno::EOVERFLOW);
+                }
+                // From a nonzero position the data ends there; from position 0 it keeps its end.
+                let end = if g.pos > 0 { g.pos } else { g.len };
+                let base = if whence == Whence::End { end / unit } else { 0 };
                 let to = i64::try_from(base).ok().and_then(|b| b.checked_add(offset)).ok_or(Errno::EINVAL)?;
                 let to = usize::try_from(to).map_err(|_| Errno::EINVAL)?;
-                g.pos = to.checked_mul(unit).ok_or(Errno::EINVAL)?;
-                // A seek back ends the data there, as the reference library's memory streams
-                // do: what follows is not published, and `SEEK_END` counts from there (the
-                // bytes stay in the buffer).
-                if g.pos < g.len {
-                    g.len = g.pos;
-                }
+                let at = to.checked_mul(unit).ok_or(Errno::EINVAL)?;
+                // A target past the data is reached now (zeros), or the seek fails, nothing moved.
+                grow_fill(self.env, g, at)?;
+                g.len = end;
+                g.pos = at;
+                g.rd = at;
                 u64::try_from(to).map_err(|_| Errno::EOVERFLOW)
             }
             Kind::Cookie(c) => {
@@ -702,6 +718,10 @@ impl<E: Env> Backing for Live<'_, E> {
                 u64::try_from(off).map_err(|_| Errno::EINVAL)
             }
         }
+    }
+
+    fn ends_input(&self) -> bool {
+        !matches!(self.kind, Kind::Grow(_))
     }
 
     fn position(&self) -> Option<u64> {
@@ -770,11 +790,9 @@ pub fn mem_backing<E: Env>(env: &E, addr: usize, size: usize, m: &Mode, owned: b
     MemStream { addr, size, len, pos, owned, old, append: m.append, nul: old || m.first != b'r' }
 }
 
-/// A write to a growing buffer: grows it (zero-filling a gap after a seek past the end), and
-/// keeps a terminator after the data.
-fn grow_write<E: Env>(env: &E, g: &mut GrowStream, data: &[u8]) -> KResult<usize> {
+/// Room in a growing buffer for `end` bytes and the terminator after them (and after `filled`).
+fn grow_reserve<E: Env>(env: &E, g: &mut GrowStream, end: usize) -> KResult<()> {
     let unit = if g.wide { 4 } else { 1 };
-    let end = g.pos.checked_add(data.len()).ok_or(Errno::ENOMEM)?;
     let need = end.max(g.filled).checked_add(unit).ok_or(Errno::ENOMEM)?;
     if need > g.cap {
         let cap = need.max(g.cap.saturating_mul(2)).max(64);
@@ -785,11 +803,31 @@ fn grow_write<E: Env>(env: &E, g: &mut GrowStream, data: &[u8]) -> KResult<usize
         g.buf = nb;
         g.cap = cap;
     }
+    Ok(())
+}
+
+/// Extend a growing buffer's bytes to `at` with zeros and a terminator (a seek past them);
+/// nothing changes if that fails.
+fn grow_fill<E: Env>(env: &E, g: &mut GrowStream, at: usize) -> KResult<()> {
+    if at <= g.filled {
+        return Ok(());
+    }
+    grow_reserve(env, g, at)?;
+    let unit = if g.wide { 4 } else { 1 };
+    if let Some(gap) = env.bytes(g.buf, g.cap).get_mut(g.filled..at + unit) {
+        niji::mem::fill(gap, 0);
+    }
+    g.filled = at;
+    Ok(())
+}
+
+/// A write to a growing buffer: grows it and keeps a terminator after the data.
+fn grow_write<E: Env>(env: &E, g: &mut GrowStream, data: &[u8]) -> KResult<usize> {
+    let unit = if g.wide { 4 } else { 1 };
+    let end = g.pos.checked_add(data.len()).ok_or(Errno::ENOMEM)?;
+    grow_fill(env, g, g.pos)?;
+    grow_reserve(env, g, end)?;
     let buf = env.bytes(g.buf, g.cap);
-    if g.pos > g.filled
-        && let Some(gap) = buf.get_mut(g.filled..g.pos) {
-            niji::mem::fill(gap, 0);
-        }
     if let Some(d) = buf.get_mut(g.pos..end) {
         niji::mem::copy(d, data);
     }
@@ -833,7 +871,7 @@ fn load_words(file: &[AtomicUsize], ext: &mut Ext) {
         return;
     }
     let off = |p: usize| p.wrapping_sub(ext.buf);
-    match ext.state.role {
+    match ext.state.role() {
         Role::Reading => ext.state.rpos = off(get(file, word::READ_PTR)).min(ext.state.rend),
         Role::Writing => ext.state.wpos = off(get(file, word::WRITE_PTR)).clamp(RESERVE, ext.buf_len),
         Role::Idle => {}
@@ -867,7 +905,7 @@ fn store_words(file: &[AtomicUsize], ext: &Ext) {
     }
     let at = |o: usize| b + o;
     let (rp, re) = published_read_window(file, ext);
-    let (wp, we) = match s.role {
+    let (wp, we) = match s.role() {
         Role::Writing if low_int(get(file, word::MODE)) < 0 => (at(s.wpos.min(ext.buf_len)), at(s.wend.min(ext.buf_len))),
         Role::Writing => (at(s.wpos), at(s.wpos)),
         _ => (at(RESERVE), at(RESERVE)),
@@ -891,7 +929,7 @@ fn store_words(file: &[AtomicUsize], ext: &Ext) {
 #[inline(always)]
 fn published_read_window(file: &[AtomicUsize], ext: &Ext) -> (usize, usize) {
     let (s, b) = (&ext.state, ext.buf);
-    if s.role != Role::Reading {
+    if s.role() != Role::Reading {
         return (b + RESERVE, b + RESERVE);
     }
     let end = s.rend.min(ext.buf_len);
@@ -983,13 +1021,13 @@ fn run<E: Env, T>(env: &E, file: &[AtomicUsize], ext: &mut Ext, f: impl FnOnce(&
     }
     // STDIO-4: a buffer already in place and no write role on either side: only the read
     // window and the indicators can have changed ([`store_read`]).
-    let kept = ext.buf != 0 && ext.state.role != Role::Writing;
+    let kept = ext.buf != 0 && ext.state.role() != Role::Writing;
     ensure_buffer(env, ext)?;
     load(file, ext);
     let buf = env.bytes(ext.buf, ext.buf_len);
     let mut live = Live { env, kind: &mut ext.kind, pos: &mut ext.pos, pos_known: &mut ext.pos_known };
     let r = f(&mut ext.state, buf, &mut live);
-    if kept && ext.state.role != Role::Writing {
+    if kept && ext.state.role() != Role::Writing {
         store_read(file, ext);
     } else {
         store(file, ext);
@@ -1116,7 +1154,7 @@ pub fn flush_all<E: Env>(env: &E) -> KResult<()> {
             if let Some((lock, ext)) = parts(env, file) {
                 lock.lock(env.sys(), env.tid());
                 let ext = env.ext_at(ext);
-                if (ext.state.role == Role::Writing || matches!(ext.kind, Kind::Grow(_)))
+                if (ext.state.role() == Role::Writing || matches!(ext.kind, Kind::Grow(_)))
                     && let Err(e) = flush(env, file, ext) {
                         result = Err(e);
                     }
@@ -1156,7 +1194,7 @@ fn release_buffer<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) {
         return;
     }
     load(file, ext);
-    match ext.state.role {
+    match ext.state.role() {
         Role::Writing => {
             if flush(env, file, ext).is_err() {
                 return;
@@ -1166,7 +1204,7 @@ fn release_buffer<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) {
         Role::Reading if ext.state.unread() == 0 => ext.state.purge(),
         _ => {}
     }
-    if ext.state.role != Role::Idle {
+    if ext.state.role() != Role::Idle {
         return;
     }
     env.free(ext.buf);
@@ -1206,7 +1244,7 @@ pub fn flush_line_buffered<E: Env>(env: &E, try_only: bool) {
             };
             if got {
                 let ext = env.ext_at(ext);
-                if ext.state.role == Role::Writing && ext.state.policy == Policy::Line {
+                if ext.state.role() == Role::Writing && ext.state.policy == Policy::Line {
                     let _ = run(env, file, ext, |s, b, back| s.flush(b, back));
                 }
                 lock.unlock(env.sys(), me);
@@ -1367,7 +1405,7 @@ pub fn close<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<()
         // caller's hook, so a hook that cannot seek does not fail the close (GitHub #20; probe:
         // the reference calls no seek hook at close). A descriptor still gets the give-back
         // (POSIX `fclose`).
-        Kind::Cookie(_) if ext.state.role == Role::Reading => Ok(()),
+        Kind::Cookie(_) if ext.state.role() == Role::Reading => Ok(()),
         _ => flush(env, file, ext),
     };
     let closed = match ext.kind {
@@ -1464,7 +1502,7 @@ pub fn mode_charset(mode: &[u8]) -> Option<&[u8]> {
 
 /// Whether reading from this stream first flushes the line-buffered streams (ISO C).
 fn input_flushes(ext: &Ext) -> bool {
-    ext.state.policy != Policy::Full && (ext.state.role != Role::Reading || ext.state.rpos >= ext.state.rend)
+    ext.state.policy != Policy::Full && (ext.state.role() != Role::Reading || ext.state.rpos >= ext.state.rend)
 }
 
 /// `fgetc` and `__uflow`: the next byte, `None` at end of input (a wide-oriented stream's next
@@ -1491,12 +1529,12 @@ pub fn refill<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> Option<KR
     let Kind::Fd(fd) = ext.kind else { return None };
     let (b, len) = (ext.buf, ext.buf_len);
     let s = &mut ext.state;
-    if b == 0 || s.policy != Policy::Full || !s.readable || s.role == Role::Writing || low_int(get(words, word::MODE)) >= 0 {
+    if b == 0 || s.policy != Policy::Full || !s.readable || s.role() == Role::Writing || low_int(get(words, word::MODE)) >= 0 {
         return None;
     }
     // As [`load`]: bytes left in the window (C code may have moved `_IO_read_ptr`) are the
     // engine's to hand out.
-    if s.role == Role::Reading && get(words, word::READ_PTR).wrapping_sub(b) < s.rend {
+    if s.role() == Role::Reading && get(words, word::READ_PTR).wrapping_sub(b) < s.rend {
         return None;
     }
     let flags = get(words, word::FLAGS);
@@ -1506,9 +1544,7 @@ pub fn refill<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> Option<KR
     }
     s.eof = false;
     s.err = flags & ERR_SEEN != 0;
-    s.role = Role::Reading;
-    s.rpos = RESERVE;
-    s.rend = RESERVE;
+    s.begin_reading();
     let buf = env.bytes(b, len);
     let r = env.sys().read(fd_of(fd), buf.get_mut(RESERVE..).unwrap_or(&mut []));
     // As [`Live`] and [`State::fill`] would: track the offset, note where the window ends.
@@ -1565,7 +1601,7 @@ pub fn lend_window<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KRes
     if ext.buf != 0 {
         load(file, ext);
         let s = &ext.state;
-        if s.role == Role::Reading && s.rpos < s.rend {
+        if s.role() == Role::Reading && s.rpos < s.rend {
             return Ok(env.bytes(ext.buf, ext.buf_len).get(s.rpos..s.rend).unwrap_or(&[]));
         }
     }
@@ -1595,7 +1631,7 @@ pub fn consume_window(file: &[AtomicUsize], ext: &mut Ext, n: usize) {
 pub fn read<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, out: &mut [u8]) -> Transfer {
     byte_access(file);
     load(file, ext);
-    let was_reading = ext.state.role == Role::Reading;
+    let was_reading = ext.state.role() == Role::Reading;
     match read_direct(env, ext, out) {
         Direct::Done(t) => {
             // FREAD-DIRECT: a whole direct transfer on a stream already in the read role changed
@@ -1657,13 +1693,9 @@ fn read_direct<E: Env>(env: &E, ext: &mut Ext, out: &mut [u8]) -> Direct {
     if ext.buf == 0 || cap == 0 || out.len() < cap || s.eof || s.policy != Policy::Full || !s.readable || ext.kind == Kind::Closed {
         return Direct::No;
     }
-    match s.role {
+    match s.role() {
         Role::Reading if s.rpos >= s.rend => {}
-        Role::Idle => {
-            s.role = Role::Reading;
-            s.rpos = RESERVE;
-            s.rend = RESERVE;
-        }
+        Role::Idle => s.begin_reading(),
         _ => return Direct::No,
     }
     // The backing moves past the (empty) window without it: a later seek must not count from the
@@ -1698,16 +1730,10 @@ fn read_direct<E: Env>(env: &E, ext: &mut Ext, out: &mut [u8]) -> Direct {
     let mut live = Live { env, kind: &mut ext.kind, pos: &mut ext.pos, pos_known: &mut ext.pos_known };
     let mut done = 0usize;
     while let Some(rest) = out.get_mut(done..).filter(|r| r.len() >= cap) {
-        match live.read(rest) {
-            Ok(0) => {
-                s.eof = true;
-                return Direct::Done(Transfer { done, error: None });
-            }
+        match s.read_backing(&mut live, rest) {
+            Ok(0) => return Direct::Done(Transfer { done, error: None }),
             Ok(n) => done += n,
-            Err(e) => {
-                s.err = true;
-                return Direct::Done(Transfer { done, error: Some(e) });
-            }
+            Err(e) => return Direct::Done(Transfer { done, error: Some(e) }),
         }
     }
     if done == out.len() { Direct::Done(Transfer { done, error: None }) } else { Direct::Part(done) }
@@ -1738,7 +1764,7 @@ fn write_raw<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8]) 
 /// `write` calls, results, state and `FILE` words as [`State::write`]'s head copy, drain and tail
 /// copy, without [`run`]'s set-up ([`load`], [`store`]) and the engine's loop. Only the write
 /// pointer and end change on success (the read words, base words and indicators are what the last
-/// [`store`] of a writing stream published). An error (or a zero write) is the engine's: the
+/// [`store`] of a writing stream published). An error (or a zero write) is the engine's ([`State::write_failed`]): the
 /// head is counted, the rest dropped, the stream idle with its error indicator set. `None`: it does
 /// not apply, nothing changed.
 #[cold]
@@ -1746,7 +1772,7 @@ fn write_raw<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8]) 
 fn write_straddle<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8]) -> Option<Transfer> {
     let Kind::Fd(fd) = ext.kind else { return None };
     let (len, s) = (ext.buf_len, &ext.state);
-    if ext.buf == 0 || s.role != Role::Writing || s.policy != Policy::Full || s.wend != len || data.len() >= len.saturating_sub(RESERVE) || low_int(get(file, word::MODE)) >= 0 {
+    if ext.buf == 0 || s.role() != Role::Writing || s.policy != Policy::Full || s.wend != len || data.len() >= len.saturating_sub(RESERVE) || low_int(get(file, word::MODE)) >= 0 {
         return None;
     }
     let at = get(file, word::WRITE_PTR).wrapping_sub(ext.buf);
@@ -1773,8 +1799,7 @@ fn write_straddle<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[
             None => Errno::EINVAL,
         };
         load(file, ext);
-        let s = &mut ext.state;
-        (s.role, s.rpos, s.rend, s.wpos, s.wend, s.win_known, s.err) = (Role::Idle, RESERVE, RESERVE, RESERVE, RESERVE, false, true);
+        ext.state.write_failed(e);
         store(file, ext);
         return Some(Transfer { done: head, error: Some(e) });
     }
@@ -1800,7 +1825,7 @@ fn write_straddle<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[
 ///   newline (the last byte), so the same bytes in the same calls; an error drops them and
 ///   reports all of them accepted, as the engine's buffered copy does.
 ///
-/// After an error the stream is idle with its error indicator set, else writing with an empty
+/// After an error the stream is as the engine leaves it ([`State::write_failed`]), else writing with an empty
 /// window: the window's `FILE` words are the same closed window at the reserve either way, so
 /// only an error writes the state back. `None`: it does not apply, nothing changed.
 #[inline(always)]
@@ -1818,7 +1843,7 @@ fn write_direct<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8
     };
     // Writing with nothing pending, and the published write pointer at the reserve (what
     // [`load`] would read back): no byte waits in the buffer.
-    if ext.buf == 0 || s.role != Role::Writing || s.wpos != RESERVE || s.wend != RESERVE || get(file, word::WRITE_PTR) != ext.buf.wrapping_add(RESERVE) {
+    if ext.buf == 0 || s.role() != Role::Writing || s.wpos != RESERVE || s.wend != RESERVE || get(file, word::WRITE_PTR) != ext.buf.wrapping_add(RESERVE) {
         return None;
     }
     let line = line && data.len() < ext.buf_len.saturating_sub(RESERVE);
@@ -1834,8 +1859,7 @@ fn write_direct<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8
             Err(e) => e,
         };
         load(file, ext);
-        let s = &mut ext.state;
-        (s.role, s.rpos, s.rend, s.wpos, s.wend, s.win_known, s.err) = (Role::Idle, RESERVE, RESERVE, RESERVE, RESERVE, false, true);
+        ext.state.write_failed(e);
         store(file, ext);
         return Some(Transfer { done: if line { data.len() } else { done }, error: Some(e) });
     }
@@ -1858,7 +1882,7 @@ fn window_put<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &[u8]) -> 
     // is read only once the copy is known to happen, so the write-through case does not pay for it.
     // (A `FILE` image too short to hold the pointer has none: the engine's.)
     let Some(wp) = file.get(word::WRITE_PTR) else { return false };
-    if ext.state.role != Role::Writing {
+    if ext.state.role() != Role::Writing {
         return false;
     }
     let p = wp.load(Relaxed);
@@ -1903,7 +1927,7 @@ impl Window {
     #[inline]
     pub fn open(file: &[AtomicUsize], ext: &Ext) -> Window {
         let closed = Window::closed();
-        if ext.buf == 0 || ext.state.role != Role::Writing || low_int(get(file, word::MODE)) >= 0 {
+        if ext.buf == 0 || ext.state.role() != Role::Writing || low_int(get(file, word::MODE)) >= 0 {
             return closed;
         }
         let p = get(file, word::WRITE_PTR);
@@ -2127,7 +2151,7 @@ pub fn unget_last<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResu
         return Err(Errno::EINVAL);
     }
     load(file, ext);
-    if !matches!(ext.state.role, Role::Reading) || ext.state.rpos <= RESERVE {
+    if !matches!(ext.state.role(), Role::Reading) || ext.state.rpos <= RESERVE {
         return Err(Errno::EINVAL);
     }
     let at = ext.state.rpos.checked_sub(1).ok_or(Errno::EINVAL)?;
@@ -2386,7 +2410,7 @@ pub fn flush<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<()
     // need one), so there is nothing to flush - and no buffer to allocate for it (`fclose`
     // of a stream never used made a block-size query and a malloc/free pair here).
     if ext.buf != 0 {
-        let gave_back = ext.state.role == Role::Reading;
+        let gave_back = ext.state.role() == Role::Reading;
         run(env, file, ext, |s, b, back| s.flush(b, back))??;
         // FTELL-CACHE (D-12.22): after giving read-ahead back the descriptor is handed over
         // (POSIX 2.5.1), so the next `ftell` asks the kernel again, as the reference library
@@ -2395,8 +2419,12 @@ pub fn flush<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<()
             ext.pos_known = false;
         }
     }
-    if let Kind::Grow(g) = ext.kind {
-        grow_publish(env, &g);
+    if let Kind::Grow(g) = &mut ext.kind {
+        // A position past the end of the data (a seek, no write since) extends the data there.
+        if g.pos > g.len {
+            grow_write(env, g, &[])?;
+        }
+        grow_publish(env, g);
     }
     Ok(())
 }
@@ -2411,6 +2439,13 @@ pub fn purge(file: &[AtomicUsize], ext: &mut Ext) {
 
 /// `fseeko`: the new position.
 pub fn seek<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, offset: i64, whence: Whence) -> KResult<u64> {
+    // A growing buffer counts a relative seek from what `ftell` says (D-12.14).
+    let (offset, whence) = if whence == Whence::Cur && matches!(ext.kind, Kind::Grow(_)) {
+        let here = i64::try_from(tell(env, file, ext)?).map_err(|_| Errno::EOVERFLOW)?;
+        (here.checked_add(offset).ok_or(Errno::EINVAL)?, Whence::Set)
+    } else {
+        (offset, whence)
+    };
     // A relative seek counts from the logical position, before the characters given back.
     let offset = if whence == Whence::Cur { offset.saturating_sub(i64::try_from(ext.wide.back_bytes()).unwrap_or(i64::MAX)) } else { offset };
     if let Some(at) = seek_window_fd(env, file, ext, offset, whence, false) {
@@ -2418,9 +2453,6 @@ pub fn seek<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, offset: i64, w
     }
     let r = run(env, file, ext, |s, b, back| s.seek(b, back, offset, whence))??;
     ext.wide.forget_input();
-    if let Kind::Grow(g) = ext.kind {
-        grow_publish(env, &g);
-    }
     Ok(r)
 }
 
@@ -2471,9 +2503,6 @@ pub fn rewind<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) {
     match ran {
         Ok(Ok(_)) => {
             ext.wide.forget_input();
-            if let Kind::Grow(g) = ext.kind {
-                grow_publish(env, &g);
-            }
         }
         Ok(Err(_)) => {}
         Err(_) => clear_indicators(file),
@@ -2488,7 +2517,7 @@ pub fn rewind<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) {
 /// `None`: another role, an unknown offset or no buffer; the caller takes the general path.
 #[inline(always)]
 fn tell_window_fd(file: &[AtomicUsize], ext: &mut Ext) -> Option<KResult<u64>> {
-    if !matches!(ext.kind, Kind::Fd(_)) || !ext.pos_known || ext.buf == 0 || ext.state.role != Role::Reading {
+    if !matches!(ext.kind, Kind::Fd(_)) || !ext.pos_known || ext.buf == 0 || ext.state.role() != Role::Reading {
         return None;
     }
     ext.state.rpos = get(file, word::READ_PTR).wrapping_sub(ext.buf).min(ext.state.rend);
@@ -2502,8 +2531,33 @@ pub fn tell<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<u64
     if let Some(r) = tell_window_fd(file, ext) {
         return r;
     }
+    if matches!(ext.kind, Kind::Grow(_)) {
+        return grow_tell(env, file, ext);
+    }
     let p = run(env, file, ext, |s, _, back| s.tell(back))??;
     p.checked_sub(u64::try_from(ext.wide.back_bytes()).unwrap_or(u64::MAX)).ok_or(Errno::EIO)
+}
+
+/// [`tell`] of a growing buffer (D-12.14): the write position; while that is 0, a byte
+/// stream answers its read cursor instead. A nonzero answer also ends the data there and
+/// restarts reading there, as a seek to it does.
+fn grow_tell<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<u64> {
+    let (pending, unread) = run(env, file, ext, |s, _, _| (s.pending(), s.unread()))?;
+    let back = ext.wide.back_bytes();
+    let Kind::Grow(g) = &mut ext.kind else { return Err(Errno::EBADF) };
+    let unit = if g.wide { 4 } else { 1 };
+    let at = g.pos + pending;
+    if at == 0 && !g.wide {
+        return u64::try_from(g.rd.saturating_sub(unread)).map_err(|_| Errno::EOVERFLOW);
+    }
+    if at > 0 {
+        run(env, file, ext, |s, b, back| s.flush(b, back))??;
+        if let Kind::Grow(g) = &mut ext.kind {
+            g.rd = g.pos;
+            g.len = g.pos;
+        }
+    }
+    u64::try_from(at.checked_sub(back).ok_or(Errno::EIO)? / unit).map_err(|_| Errno::EOVERFLOW)
 }
 
 /// FTELL-BOUNDARY: [`tell`]'s answer when it comes from the window ([`tell_window_fd`]) and is
@@ -2609,7 +2663,7 @@ pub fn getwc_front<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> Opti
         return Some(c);
     }
     let b = ext.buf;
-    if ext.wide.partial != 0 || b == 0 || ext.state.role != Role::Reading || ext.kind == Kind::Closed {
+    if ext.wide.partial != 0 || b == 0 || ext.state.role() != Role::Reading || ext.kind == Kind::Closed {
         return None;
     }
     // As [`load`]: the position from `_IO_read_ptr`; the window ends at the engine's end of data
@@ -2923,9 +2977,9 @@ pub fn setvbuf<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, user: usize
     load(file, ext);
     // After I/O the buffer is flushed first (the reference library accepts a late call); bytes
     // read ahead that cannot be given back keep the old buffer.
-    if ext.state.role != Role::Idle {
+    if ext.state.role() != Role::Idle {
         run(env, file, ext, |s, b, back| s.flush(b, back))??;
-        if ext.state.role != Role::Idle {
+        if ext.state.role() != Role::Idle {
             return Err(Errno::EINVAL);
         }
     }
@@ -2954,9 +3008,9 @@ pub struct Info {
     pub pending: usize,
     /// `__flbf`.
     pub line_buffered: bool,
-    /// `__freading`: read-only, or the last operation read.
+    /// `__freading`: read-only, or readable and the last operation read or repositioned.
     pub reading: bool,
-    /// `__fwriting`: write-only, or the last operation wrote.
+    /// `__fwriting`: write-only, or writable and the last operation wrote (`fflush` keeps it).
     pub writing: bool,
     /// `__freadable`.
     pub readable: bool,
@@ -2968,14 +3022,20 @@ pub struct Info {
 pub fn info(file: &[AtomicUsize], ext: &mut Ext) -> Info {
     load(file, ext);
     let s = &ext.state;
-    Info {
+    let info = Info {
         bufsize: if ext.user_buf != 0 { ext.want } else { ext.buf_len.saturating_sub(RESERVE) },
         pending: s.pending(),
         line_buffered: s.policy == Policy::Line,
-        reading: (s.readable && !s.writable) || s.role == Role::Reading,
-        writing: (s.writable && !s.readable) || s.role == Role::Writing,
+        reading: s.readable && (!s.writable || s.reports(Role::Reading)),
+        writing: s.writable && (!s.readable || s.reports(Role::Writing)),
         readable: s.readable,
         writable: s.writable,
+    };
+    match ext.kind {
+        // A growing buffer answers the same in every state, as the reference library does:
+        // reading for a byte stream, neither for a wide one (D-12.14).
+        Kind::Grow(g) => Info { reading: !g.wide, writing: false, ..info },
+        _ => info,
     }
 }
 

@@ -54,7 +54,6 @@ use niji::locale::file::Cat;
 use niji::locale::{name, Data, Locale, ALIAS_FILE};
 use niji::mem::TryVec;
 use niji_kernel::sys::Sys;
-use niji_rt::sync::RawMutex;
 
 use crate::recheck;
 
@@ -126,7 +125,8 @@ pub trait Host {
 }
 
 niji_kernel::phase! { first_use(gettext), zeroed;
-    static LOCK: RawMutex = RawMutex::new();
+    /// Serializes this module's process-wide state (freed in a fork child: `fork::free_gone_holders`).
+    pub static LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::INTL }> = niji_rt::sync::GroupMutex::new();
 }
 niji_kernel::phase! { first_use(printf);
     /// The check generation: moves with every change of a setting (not with `LANGUAGE`, owner

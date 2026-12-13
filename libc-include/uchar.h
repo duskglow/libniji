@@ -297,29 +297,29 @@ typedef unsigned long size_t;
 # endif
 # ifndef __NIJI_D_c16rtomb
 #  define __NIJI_D_c16rtomb 1
-extern unsigned long c16rtomb (char *, char16_t, mbstate_t *) __NIJI_NOTHROW;
+extern size_t c16rtomb (char *, char16_t, mbstate_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_c32rtomb
 #  define __NIJI_D_c32rtomb 1
-extern unsigned long c32rtomb (char *, char32_t, mbstate_t *) __NIJI_NOTHROW;
+extern size_t c32rtomb (char *, char32_t, mbstate_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mbrtoc16
 #  define __NIJI_D_mbrtoc16 1
-extern unsigned long mbrtoc16 (char16_t *, const char *, unsigned long, mbstate_t *) __NIJI_NOTHROW;
+extern size_t mbrtoc16 (char16_t *, const char *, size_t, mbstate_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mbrtoc32
 #  define __NIJI_D_mbrtoc32 1
-extern unsigned long mbrtoc32 (char32_t *, const char *, unsigned long, mbstate_t *) __NIJI_NOTHROW;
+extern size_t mbrtoc32 (char32_t *, const char *, size_t, mbstate_t *) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_ISOC >= 2023
 # ifndef __NIJI_D_c8rtomb
 #  define __NIJI_D_c8rtomb 1
-extern unsigned long c8rtomb (char *, char8_t, mbstate_t *) __NIJI_NOTHROW;
+extern size_t c8rtomb (char *, char8_t, mbstate_t *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mbrtoc8
 #  define __NIJI_D_mbrtoc8 1
-extern unsigned long mbrtoc8 (char8_t *, const char *, unsigned long, mbstate_t *) __NIJI_NOTHROW;
+extern size_t mbrtoc8 (char8_t *, const char *, size_t, mbstate_t *) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1

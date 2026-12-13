@@ -45,6 +45,11 @@ pub trait Backing {
     fn write(&mut self, buf: &[u8]) -> Result<usize>;
     /// Move the position; the new position. `ESPIPE` if the backing cannot.
     fn seek(&mut self, offset: i64, whence: Whence) -> Result<u64>;
+    /// Whether a read of nothing is end of input (`feof`); a growing memory buffer says no
+    /// (D-12.14).
+    fn ends_input(&self) -> bool {
+        true
+    }
     /// The backing's position as last learnt from its own successful seek and advanced by the
     /// reads since (STDIO-SEEKWIN, D-12.22); `None` when not known (no seek yet, a write, an
     /// error) or not tracked. Only a backing that can seek ever answers `Some`.
@@ -88,8 +93,13 @@ pub struct State {
     pub wpos: usize,
     /// End of the room a caller may fill directly.
     pub wend: usize,
-    /// What the buffer holds.
-    pub role: Role,
+    /// What the buffer holds ([`State::role`]). Private, with [`State::last`]: only this
+    /// module's transitions change it, so that every way to idle keeps `last` (D-12.39).
+    role: Role,
+    /// The direction the `<stdio_ext.h>` queries report while the buffer is idle (§12.4, the
+    /// probe table in s12_stdio_symbols `stdio_ext_direction`): the last transfer's, kept by
+    /// `fflush` and by a failed write; reading after a reposition; none on a fresh stream.
+    last: Role,
     /// The buffering policy.
     pub policy: Policy,
     /// End of input was seen (`feof`).
@@ -123,7 +133,35 @@ pub struct Transfer {
 impl State {
     /// An idle stream.
     pub fn new(readable: bool, writable: bool, append: bool, policy: Policy) -> State {
-        State { rpos: RESERVE, rend: RESERVE, wpos: RESERVE, wend: RESERVE, role: Role::Idle, policy, eof: false, err: false, readable, writable, append, win_known: false, win_end: 0 }
+        State { rpos: RESERVE, rend: RESERVE, wpos: RESERVE, wend: RESERVE, role: Role::Idle, last: Role::Idle, policy, eof: false, err: false, readable, writable, append, win_known: false, win_end: 0 }
+    }
+
+    /// What the buffer holds.
+    #[inline]
+    pub fn role(&self) -> Role {
+        self.role
+    }
+
+    /// Enter reading with an empty window: from idle, or from reading with the window consumed.
+    #[inline]
+    pub fn begin_reading(&mut self) {
+        self.role = Role::Reading;
+        self.rpos = RESERVE;
+        self.rend = RESERVE;
+    }
+
+    /// A write to the backing failed: the pending bytes are dropped and the stream is idle with
+    /// its error indicator set, still reporting writing ([`State::last`]). The one reset for a
+    /// failed write, the engine's and the output fast paths' alike; returns `e`.
+    pub fn write_failed(&mut self, e: Errno) -> Errno {
+        self.idle();
+        self.fail(e)
+    }
+
+    /// Whether the `<stdio_ext.h>` queries report direction `dir`: the buffer's role, or while
+    /// idle the last one ([`State::last`]).
+    pub fn reports(&self, dir: Role) -> bool {
+        if self.role == Role::Idle { self.last == dir } else { self.role == dir }
     }
 
     /// Bytes read ahead and not yet consumed.
@@ -137,12 +175,26 @@ impl State {
     }
 
     fn idle(&mut self) {
-        *self = State { rpos: RESERVE, rend: RESERVE, wpos: RESERVE, wend: RESERVE, role: Role::Idle, win_known: false, ..*self };
+        *self = State { rpos: RESERVE, rend: RESERVE, wpos: RESERVE, wend: RESERVE, role: Role::Idle, last: if self.role == Role::Idle { self.last } else { self.role }, win_known: false, ..*self };
     }
 
     fn fail(&mut self, e: Errno) -> Errno {
         self.err = true;
         e
+    }
+
+    /// One read of the backing into `dst`, with the indicator it sets: a read of nothing is end
+    /// of input only where the backing says so (D-12.14), a failure sets the error indicator.
+    /// Every engine read of a backing, the library's direct reads included, goes through here.
+    pub fn read_backing(&mut self, back: &mut dyn Backing, dst: &mut [u8]) -> Result<usize> {
+        match back.read(dst) {
+            Ok(0) => {
+                self.eof = back.ends_input();
+                Ok(0)
+            }
+            Ok(n) => Ok(n),
+            Err(e) => Err(self.fail(e)),
+        }
     }
 
     /// Write the pending bytes, retrying partial writes. On an error the bytes not written are
@@ -162,14 +214,8 @@ impl State {
         while from < upto {
             match back.write(buf.get(from..upto).unwrap_or(&[])) {
                 Ok(n) if n > 0 => from += n,
-                Ok(_) => {
-                    self.idle();
-                    return Err(self.fail(Errno::EIO));
-                }
-                Err(e) => {
-                    self.idle();
-                    return Err(self.fail(e));
-                }
+                Ok(_) => return Err(self.write_failed(Errno::EIO)),
+                Err(e) => return Err(self.write_failed(e)),
             }
         }
         if upto >= self.wpos {
@@ -202,9 +248,7 @@ impl State {
             self.drain(buf, back)?;
         }
         if self.role == Role::Idle {
-            self.role = Role::Reading;
-            self.rpos = RESERVE;
-            self.rend = RESERVE;
+            self.begin_reading();
         }
         Ok(())
     }
@@ -242,19 +286,11 @@ impl State {
             self.win_known = false;
             return Ok(0);
         }
-        let r = back.read(buf.get_mut(RESERVE..).unwrap_or(&mut []));
+        let r = self.read_backing(back, buf.get_mut(RESERVE..).unwrap_or(&mut []));
         self.mark_window(back.position(), &r, buf.len());
-        match r {
-            Ok(0) => {
-                self.eof = true;
-                Ok(0)
-            }
-            Ok(n) => {
-                self.rend = RESERVE + n.min(buf.len().saturating_sub(RESERVE));
-                Ok(n)
-            }
-            Err(e) => Err(self.fail(e)),
-        }
+        let n = r?;
+        self.rend = RESERVE + n.min(buf.len().saturating_sub(RESERVE));
+        Ok(n)
     }
 
     /// After a fill of `buf[RESERVE..]` that returned `r`, with the backing now at `at`: the
@@ -319,13 +355,10 @@ impl State {
                 }
                 // A direct read moves the backing past the window (D-12.22).
                 self.win_known = false;
-                match back.read(out.get_mut(done..).unwrap_or(&mut [])) {
-                    Ok(0) => {
-                        self.eof = true;
-                        break;
-                    }
+                match self.read_backing(back, out.get_mut(done..).unwrap_or(&mut [])) {
+                    Ok(0) => break,
                     Ok(n) => done += n,
-                    Err(e) => return Transfer { done, error: Some(self.fail(e)) },
+                    Err(e) => return Transfer { done, error: Some(e) },
                 }
             } else {
                 match self.fill(buf, back) {
@@ -480,6 +513,7 @@ impl State {
         self.drain(buf, back)?;
         let at = back.seek(target, from)?;
         self.idle();
+        self.last = Role::Reading;
         self.eof = false;
         Ok(at)
     }
@@ -542,7 +576,7 @@ impl State {
     /// Read up to and including `delim` (`getdelim`), giving the bytes to `sink` in pieces; the
     /// total. `Ok(0)` is end of input before any byte.
     pub fn read_until(&mut self, buf: &mut [u8], back: &mut dyn Backing, delim: u8, sink: &mut dyn FnMut(&[u8]) -> Result<()>) -> Result<usize> {
-        self.read_until_with(buf, back, delim, &niji_mem::find_u8, sink)
+        self.read_until_with(buf, back, delim, &crate::bytes::find_u8, sink)
     }
 
     /// [`State::read_until`] with the caller's scanner for the delimiter (`find(window, delim)`:

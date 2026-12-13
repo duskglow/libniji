@@ -161,7 +161,7 @@ pub(super) fn diagnostics(hwcaps: &[&[u8]], page: u64, platform: &str, envp: usi
         o.put(d);
         o.put(b"/\"\n");
         i = i.wrapping_add(1);
-        true
+        core::ops::ControlFlow::Continue(())
     });
     o.put(b"version.libniji=");
     o.quoted(env!("CARGO_PKG_VERSION").as_bytes());

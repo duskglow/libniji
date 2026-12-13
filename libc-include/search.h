@@ -70,7 +70,7 @@ typedef int (*comparison_fn_t)(void const *, void const *);
 #if 1
 # ifndef __NIJI_D_hcreate
 #  define __NIJI_D_hcreate 1
-extern int hcreate (unsigned long) __NIJI_NOTHROW;
+extern int hcreate (size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_hdestroy
 #  define __NIJI_D_hdestroy 1
@@ -86,7 +86,7 @@ typedef int (*__compar_fn_t)(void const *, void const *);
 # endif
 # ifndef __NIJI_D_lfind
 #  define __NIJI_D_lfind 1
-extern void *lfind (const void *, const void *, unsigned long *, unsigned long, __compar_fn_t);
+extern void *lfind (const void *, const void *, size_t *, size_t, __compar_fn_t);
 # endif
 # ifndef __NIJI_D___compar_fn_t
 #  define __NIJI_D___compar_fn_t 1
@@ -94,7 +94,7 @@ typedef int (*__compar_fn_t)(void const *, void const *);
 # endif
 # ifndef __NIJI_D_lsearch
 #  define __NIJI_D_lsearch 1
-extern void *lsearch (const void *, void *, unsigned long *, unsigned long, __compar_fn_t);
+extern void *lsearch (const void *, void *, size_t *, size_t, __compar_fn_t);
 # endif
 # ifndef __NIJI_D___compar_fn_t
 #  define __NIJI_D___compar_fn_t 1
@@ -142,7 +142,7 @@ extern void twalk (const void *, __action_fn_t);
 struct hsearch_data;
 # ifndef __NIJI_D_hcreate_r
 #  define __NIJI_D_hcreate_r 1
-extern int hcreate_r (unsigned long, struct hsearch_data *) __NIJI_NOTHROW;
+extern int hcreate_r (size_t, struct hsearch_data *) __NIJI_NOTHROW;
 # endif
 struct hsearch_data;
 # ifndef __NIJI_D_hdestroy_r

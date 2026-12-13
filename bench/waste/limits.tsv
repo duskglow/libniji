@@ -1,9 +1,10 @@
 # Limits of the counted waste rows (cargo xtask precheck: waste-counts; xtask/src/waste.rs, bench/waste/tailcost.c).
-# tail<TAB>row<TAB>slope limit (instructions per call, T = 4000 minus T = 0)<TAB>exports the row covers (comma separated)
+# tail<TAB>row<TAB>slope limit (instructions per call, T = 4000 minus T = 0; minus T = 1 for a row counted at T = 1)<TAB>exports the row covers (comma separated)
+# t0<TAB>row<TAB>instructions per call at T = 0 (a row counted at T = 1; release products only)
 # lock<TAB>row<TAB>locked operations per call
 # run<TAB>row<TAB>instructions per unit (a parse of a run of T units, T = 4000 to T = 100000; above it: faster than linear)
 # norow<TAB>export<TAB>reason (an export holding a reader call that has no tail row)
-tail	a64l	322	a64l
+tail	a64l	18	a64l
 tail	atof	130	atof
 tail	atoi	1	atoi
 tail	atol	1	atol
@@ -11,8 +12,8 @@ tail	ether_aton	318	ether_aton
 tail	fnmatch_fail0	318	fnmatch
 tail	inet_addr	318	inet_addr
 tail	inet_aton	318	inet_aton
-tail	snprintf_big_fmt_tail	24751	-
-tail	snprintf_fmt_tail	24377	-
+tail	snprintf_big_fmt_tail	2566	-
+tail	snprintf_fmt_tail	2200	-
 tail	sscanf_d	0	-
 tail	strcasecmp_diff0	0	-
 tail	strcasestr	351	__strcasestr,strcasestr
@@ -21,7 +22,7 @@ tail	strcoll_C_diff0	0	-
 tail	strcspn	2	strcspn
 tail	strncat_3	1	strncat
 tail	strpbrk	2	strpbrk
-tail	strptime	320	strptime,strptime_l
+tail	strptime	3	strptime,strptime_l
 tail	strsep	318	strsep
 tail	strspn	2	strspn
 tail	strstr	0	-
@@ -30,9 +31,9 @@ tail	strtof	127	-
 tail	strtoimax	1	-
 tail	strtok_r	318	__strtok_r,strtok_r
 tail	strtol	1	-
-tail	strtoul	326	__strtoul_internal,__strtoul_l,strtoul,strtoul_l
-tail	strtoul_hex	326	-
-tail	strtoull	326	__strtoull_internal,__strtoull_l,strtoull,strtoull_l
+tail	strtoul	1	__strtoul_internal,__strtoul_l,strtoul,strtoul_l
+tail	strtoul_hex	16	-
+tail	strtoull	16	__strtoull_internal,__strtoull_l,strtoull,strtoull_l
 tail	strverscmp_diff0	2	__strverscmp,strverscmp
 tail	wcschr	0	wcschr
 tail	wcscmp_diff0	0	wcscmp
@@ -42,10 +43,20 @@ tail	wcsstr	0	wcsstr
 tail	wcstod	20019	__wcstod_internal,__wcstod_l,wcstod,wcstod_l
 tail	wcstol	20010	__wcstol_internal,__wcstol_l,wcstol,wcstol_l
 tail	wcstoul	20011	__wcstoul_internal,__wcstoul_l,wcstoul,wcstoul_l
+t0	atof	268
+t0	atoi	131
+t0	atol	130
+t0	strtod	268
+t0	strtof	267
+t0	strtoimax	130
+t0	strtol	130
+t0	strtoul	220
+t0	strtoul_hex	256
+t0	strtoull	220
 run	strtod_digits	63.07
 run	wcstod_digits	150.0
 run	wcstod_sp	40.8
-run	wcstol_digits	24.8
+run	wcstol_digits	18.8
 run	wcstol_sp	14.7
 lock	fputc_mem	0.00
 lock	getc_mem	0.00
@@ -67,11 +78,6 @@ norow	__dcgettext	SEED: no tail row yet (in place before measure-sites)
 norow	__dgettext	SEED: no tail row yet (in place before measure-sites)
 norow	__dn_count_labels	SEED: no tail row yet (in place before measure-sites)
 norow	__hostalias	SEED: no tail row yet (in place before measure-sites)
-norow	__isoc23_strtoul	SEED: no tail row yet (in place before measure-sites)
-norow	__isoc23_strtoul_l	SEED: no tail row yet (in place before measure-sites)
-norow	__isoc23_strtoull	SEED: no tail row yet (in place before measure-sites)
-norow	__isoc23_strtoull_l	SEED: no tail row yet (in place before measure-sites)
-norow	__isoc23_strtoumax	SEED: no tail row yet (in place before measure-sites)
 norow	__isoc23_vfscanf	SEED: no tail row yet (in place before measure-sites)
 norow	__isoc23_vfwscanf	SEED: no tail row yet (in place before measure-sites)
 norow	__isoc23_vscanf	SEED: no tail row yet (in place before measure-sites)
@@ -323,8 +329,6 @@ norow	strlcat	SEED: no tail row yet (in place before measure-sites)
 norow	strlcpy	SEED: no tail row yet (in place before measure-sites)
 norow	strlen	SEED: no tail row yet (in place before measure-sites)
 norow	strrchr	SEED: no tail row yet (in place before measure-sites)
-norow	strtoumax	SEED: no tail row yet (in place before measure-sites)
-norow	strtouq	SEED: no tail row yet (in place before measure-sites)
 norow	strxfrm	SEED: no tail row yet (in place before measure-sites)
 norow	strxfrm_l	SEED: no tail row yet (in place before measure-sites)
 norow	tempnam	SEED: no tail row yet (in place before measure-sites)

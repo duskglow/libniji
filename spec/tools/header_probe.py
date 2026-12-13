@@ -392,6 +392,41 @@ def probe(header, cfg, names, tags, work, macro_only=()):
     return out
 
 
+_FORK_WORK = None
+
+
+def _fork_item(i):
+    import unit_cache
+    fn, items = _FORK_WORK
+    got = fn(items[i])
+    return got, unit_cache.take()
+
+
+def fork_map(fn, items, jobs):
+    """[fn(x) for x in items] (in that order), run in at most `jobs` forked worker processes: the Python work of a
+    probe runs in parallel too, which a thread pool's one interpreter lock serializes. The workers inherit `fn` and
+    `items` (nothing is pickled but the results) and this process's state, header_check.py's compiler limit included;
+    each item's compile cache records (unit_cache.take) come back with its result and are added to this process's.
+    Call it before this process starts a thread of its own."""
+    global _FORK_WORK
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    import unit_cache
+    items = list(items)
+    if not items:
+        return []
+    _FORK_WORK = (fn, items)
+    out = []
+    try:
+        with ProcessPoolExecutor(max_workers=max(1, min(jobs, len(items))), mp_context=multiprocessing.get_context("fork")) as ex:
+            for got, records in ex.map(_fork_item, range(len(items))):
+                unit_cache.give(records)
+                out.append(got)
+        return out
+    finally:
+        _FORK_WORK = None
+
+
 def public_headers():
     with open(INVENTORY, newline="") as f:
         rows = list(csv.DictReader(f, delimiter="\t"))

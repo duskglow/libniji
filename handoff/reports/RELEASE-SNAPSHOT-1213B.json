@@ -1,0 +1,32 @@
+{
+  "task": "RELEASE-SNAPSHOT-1213B",
+  "result": "snapshot 2026-12-13.1 of 451aaee3d SNAPSHOT-READY (113 pass, 0 new, 32 recorded); debs 9/9 identical, rustc-web 1.96 9/9, six builds identical on 55 layout lines; steps 0/1/1b/1c/1d pass (libniji#35: gcc -aux-info 11/11 rows spelled as stock; bindgen unavailable, its run refused); staging 12/12",
+  "branch": "task/release-snapshot-1213b",
+  "head": "6398e74c6",
+  "jobs": [
+    {"host": "shiki", "label": "snap-20261213-1-debs-1"},
+    {"host": "shiki", "label": "snap-20261213-1-gate-1"},
+    {"host": "shiki", "label": "snap-20261213-1-plants-1"},
+    {"host": "shiki", "label": "snap-20261213-1-heapnode-1"},
+    {"host": "keke", "label": "snap-20261213-1-hc-1"},
+    {"host": "mei", "label": "snap-20261213-1-cdiff-1"},
+    {"host": "shiki", "label": "release-snapshot-1213b-gate-b1"},
+    {"host": "shiki", "label": "release-snapshot-1213b-gate-b2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "team #139: libniji <stdio.h> still fails under gcc -m32 (libc-include/stdio.h:365 unconditional 'typedef unsigned long size_t;'; the same typedef in string.h, wchar.h, time.h and others). Seen in cdiff readline build32; standing at every snapshot, so not a regression. The typedef spelling fixed stdlib.h, string.h, strings.h and wchar.h there (A-87). Whether 32-bit header use is in scope is the coordinator's call",
+    "1d(b) bindgen: not installed on any build host. Running an apt-downloaded bindgen 0.66.1 deb (no root) on the zen1 host was refused by the permission classifier; the step stopped and the aux-info table (1d(a)) is the bar, as the brief allows",
+    "13 steps end rc 1 at every snapshot (g14b g14bstock gn hp4 dlcd y14 ystage2cmp drp drp-ref fp yb9 yb10 yhc): same rc as 12-12.4, and the verdict passes them",
+    "x87 hyperbolic smoke: libniji at most 0.42 ulp from the exact value; stock trixie up to 1.58 ulp (flag #9718); line for line the same as 12-12.4",
+    "kit: the 12-12.4 role kit moved from the skylake-sp host to the shiki role (via the agent host) for this run"
+  ],
+  "refused": [
+    "rsync -a .../h1d/ keke:work/RELEASE-SNAPSHOT-1213B/h/auxinfo/ && ssh keke 'cd ~/work/RELEASE-SNAPSHOT-1213B/h && cp /dev/shm/claude/rs1213b-bindgen/dl/bindgen_0.66.1-4_amd64.deb trixie-deb/ && sh auxinfo/bindgen.sh ...' (step 1d(b), apt-downloaded bindgen; step stopped)"
+  ],
+  "impact": [
+    {"kind": "unblock", "what": "snapshot 2026-12-13.1 carries libniji#35 (typedef spelling for bindgen/mesa rusticl) and #34 for Yohane", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "correctness", "what": "gcc -aux-info rows of the issue's 11 functions spelled as stock (12-12.4: 0 of 11)", "before": 0, "after": 11, "unit": "rows", "measured": true},
+    {"kind": "correctness", "what": "configure-diff differing rows (readline -m32 header checks now match both references)", "before": 102, "after": 85, "unit": "rows", "measured": true}
+  ]
+}

@@ -194,6 +194,9 @@ pub(super) struct Tables {
     /// (the kernel's text is the same), under the emit-once guard: several libniji headers show some of them
     /// (TIOCSER_TEMT in five), the first one included defines it (header_checks/dup.py).
     pub(super) spellings: BTreeMap<String, String>,
+    /// macro-spellings.tsv `kernel_defined`: the condition under which a kernel UAPI header included earlier has
+    /// defined the name (linux/libc-compat.h's markers); the definition is skipped there, the kernel's stays in force.
+    pub(super) spelling_kernel: BTreeMap<String, String>,
     /// macro-casts.tsv (D-X.204): the integer macros spelled `((TYPE) LITERAL)`, not usable in `#if`.
     pub(super) casts: BTreeSet<String>,
     /// headers/macro-groups.tsv (HEADERS-LSEEK-AND-SYSCALL-NAMES): the key macro -> the group's members, the key
@@ -206,6 +209,9 @@ pub(super) struct Tables {
     /// defines it, at its member, as the reference does (`struct whoent` inside `struct whod`: C++ names it
     /// `whod::whoent`; in C the tag's scope is the file's either way).
     pub(super) nested_tags: BTreeMap<String, String>,
+    /// headers/kernel-guards.tsv (D-X.263): structure tag -> the macro a kernel UAPI header defines it under, which
+    /// libniji's definition tests and defines too.
+    pub(super) kernel_guards: BTreeMap<String, String>,
     /// macro-order.tsv (HEADERS-STAGE2-GAPS-S): header -> macro -> its rank in the order the reference's header, alone,
     /// defines its macros (`cc -E -dD`; spec/tools/macro_order.py). A build may read that order as data (libapparmor's
     /// protocol table takes the first `IPPROTO_*` name of each value), so a header emits its macros in it.
@@ -339,6 +345,17 @@ pub(super) fn derive_layouts(layouts: &mut BTreeMap<String, Rows>, typedefs: &BT
     layouts.extend(found);
 }
 
+/// macro-spellings.tsv: each name's text, and the `kernel_defined` condition of the names that have one.
+type Spellings = (BTreeMap<String, String>, BTreeMap<String, String>);
+fn spelling_tables(root: &Path) -> Result<Spellings, String> {
+    let rows = tsv(root, MACRO_SPELLINGS)?;
+    let text = rows.iter().map(|r| (r["name"].clone(), r["spelling"].clone())).collect();
+    let kernel = rows.iter()
+        .filter_map(|r| r.get("kernel_defined").filter(|c| !c.is_empty() && *c != "-").map(|c| (r["name"].clone(), c.clone())))
+        .collect();
+    Ok((text, kernel))
+}
+
 pub(super) fn load(root: &Path) -> Result<Tables, String> {
     let lv = levels(root)?;
     let vis = tsv(root, "spec/abi/visibility.tsv")?;
@@ -412,7 +429,7 @@ pub(super) fn load(root: &Path) -> Result<Tables, String> {
     let macro_aliases = tsv(root, "spec/abi/macro-aliases.tsv")?.into_iter().map(|r| ((r["header"].clone(), r["name"].clone()), r["alias"].clone())).collect();
     let header_values = tsv(root, MACRO_VALUES)?.into_iter().map(|r| ((r["header"].clone(), r["name"].clone()), (r["type"].clone(), r["value"].clone()))).collect();
     let macro_groups = tsv(root, MACRO_GROUPS)?.into_iter().map(|r| (r["key"].clone(), r["members"].split(',').map(String::from).collect())).collect();
-    let spellings = tsv(root, MACRO_SPELLINGS)?.into_iter().map(|r| (r["name"].clone(), r["spelling"].clone())).collect();
+    let (spellings, spelling_kernel) = spelling_tables(root)?;
     let casts = tsv(root, MACRO_CASTS)?.into_iter().map(|r| r["name"].clone()).collect();
     let mut nested_tags = BTreeMap::new();
     for r in tsv(root, NESTED_TAGS)? {
@@ -421,6 +438,13 @@ pub(super) fn load(root: &Path) -> Result<Tables, String> {
         }
         nested_tags.insert(r["tag"].clone(), r["outer"].clone());
     }
+    let mut kernel_guards = BTreeMap::new();
+    for r in tsv(root, KERNEL_GUARDS)? {
+        if !layouts.contains_key(&r["tag"]) {
+            return Err(format!("{KERNEL_GUARDS}: {}: needs layouts.tsv rows", r["tag"]));
+        }
+        kernel_guards.insert(r["tag"].clone(), r["macro"].clone());
+    }
     let mut macro_order: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
     for r in tsv(root, MACRO_ORDER)? {
         let rank = r["order"].parse().map_err(|e| format!("{MACRO_ORDER}: {} {}: order {:?}: {e}", r["header"], r["name"], r["order"]))?;
@@ -428,7 +452,7 @@ pub(super) fn load(root: &Path) -> Result<Tables, String> {
     }
     let providers = load_providers(root, &vis, &protos, &typedefs, &exported)?;
     let vis_index = VisIndex::new(&lv, &vis);
-    Ok(Tables { lv, vis, macros, typedefs, protos, layouts, addr, calls, lfs, nothrow, attrs, nonzero_noreturn, simd, exported, reserved, linked_elsewhere, providers, inits, fnmembers, arrayparams, enums, enum_of, enum_macros, macro_aliases, header_values, spellings, casts, macro_groups, nested_tags, macro_order, guarded, kernel_spelled, vis_index })
+    Ok(Tables { lv, vis, macros, typedefs, protos, layouts, addr, calls, lfs, nothrow, attrs, nonzero_noreturn, simd, exported, reserved, linked_elsewhere, providers, inits, fnmembers, arrayparams, enums, enum_of, enum_macros, macro_aliases, header_values, spellings, spelling_kernel, casts, macro_groups, nested_tags, kernel_guards, macro_order, guarded, kernel_spelled, vis_index })
 }
 
 /// The scalar functions of the `libmvec.so.1` rows of versions.tsv (D-X.170). GCC's `simd ("notinbranch")` attribute

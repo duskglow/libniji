@@ -1,5 +1,5 @@
 //! Page faults of short static programs (PAGEFAULTS-2): `tests/oracle/page_faults.c` linked
-//! statically against the products reports its own minor-fault count (getrusage ru_minflt). The
+//! statically against the products reports its own fault count (`fault_count.h`). The
 //! library's startup, stdio, printf and setlocale functions are grouped into `.text.hot.*`
 //! (the build's traced `hot-text.list`, xtask/src/hottext.rs); scattered, the setlocale + printf
 //! program touched ~34 separate 64 KiB text windows, one fault each. The bounds below hold the
@@ -9,10 +9,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
 #[path = "../../../core/tests/support/contain.rs"]
 mod contain;
+#[path = "../../../core/tests/support/fault_count.rs"]
+mod fault_count;
 #[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
 use std::path::{Path, PathBuf};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -114,12 +117,13 @@ fn report_bound(key: &str, what: &str, value: u64, bound: u64, detail: &str) {
 
 /// The keys the tests read; besides them the table holds only `DYN_START_RATIO/<CPU model>` rows (and must hold
 /// `DYN_START_RATIO/*`).
-const BOUND_KEYS: [&str; 18] = [
+const BOUND_KEYS: [&str; 20] = [
     "CLOCK_CALLS",
     "DYN_RATIO/locale",
     "DYN_RATIO/tool",
     "DYN_RATIO/true",
     "DYN_START_RATIO/*",
+    "DYN_TRUE_BOUND",
     "EMPTY_CALLS",
     "FLOAT_RATIO",
     "FORK_BOUND",
@@ -132,6 +136,7 @@ const BOUND_KEYS: [&str; 18] = [
     "STATE_DECLARED_MAX",
     "THREE_CALLS",
     "TOOL_RATIO",
+    "TRUE_BOUND",
     "TRUE_RATIO",
 ];
 
@@ -153,7 +158,8 @@ fn harness_bounds_table_holds_exactly_the_bounds_the_tests_read() {
     }
     // Ruling #9998: the bounds set to the measured count (may only go down) are the exact rows; the ratios are
     // tolerance bounds whose near edge the gate warns.
-    let exact = ["CLOCK_CALLS", "EMPTY_CALLS", "FORK_BOUND", "FORK_MT_BOUND", "FORK_MT_PARENT_BOUND", "THREE_CALLS"];
+    // STARTUP-FAULT-ROWS-EXACT (D-X.264): the absolute start-up rows, static and dynamic, are exact too.
+    let exact = ["CLOCK_CALLS", "DYN_TRUE_BOUND", "EMPTY_CALLS", "FORK_BOUND", "FORK_MT_BOUND", "FORK_MT_PARENT_BOUND", "THREE_CALLS", "TRUE_BOUND"];
     for (key, v, is_exact) in rows {
         assert_eq!(*is_exact, exact.contains(key), "row {key:?}: exact (`=`) is for the ratchet rows {exact:?} only");
         let model = key.strip_prefix("DYN_START_RATIO/").is_some_and(|m| !m.is_empty());
@@ -304,7 +310,7 @@ fn stage(exe: &Path, run: &Path) {
     assert!(st.success(), "cp {} {} failed: {st:?}", exe.display(), run.display());
 }
 
-/// The lowest minor-fault count the program reports over [`RUNS`] runs of `mode`, after one
+/// The lowest fault count the program reports over [`RUNS`] runs of `mode` ([`fault_count::series`]), after one
 /// discarded warm-up run. The counter includes what the child does between fork/spawn and exec;
 /// the first spawn of a process touches spawn code its parent has not used yet (+1 once in every
 /// 200-run series without randomisation), so it is not counted.
@@ -340,6 +346,126 @@ fn call_dir() -> PathBuf {
     let n = CALL.fetch_add(1, Ordering::Relaxed);
     assert!(n < 10_000, "call_dir: {n} calls in one process; widen the number (and keep CALL_DIR_LEN)");
     PathBuf::from(format!("/tmp/n{:010}-{n:04}", std::process::id()))
+}
+
+/// no spec clause (the harness's `fault_count`). A run with a major fault is dropped, not counted, however low it
+/// reads, and the series fails only when [`RUNS`] extra runs leave fewer than [`RUNS`] clean ones. The series pins
+/// every file range its warm-up mapped, so a reference run stays exact when the page cache drops its files' pages
+/// before every run (posix_fadvise DONTNEED, which drops the clean cached pages of a file nobody maps or locks).
+#[test]
+fn harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault() {
+    let line = "7f0000001000-7f0000003000 r-xp 00002000 fc:01 123                        /usr/lib/a b.so";
+    let r = fault_count::parse(&format!("faults 53 major 0\n7ffd00000000-7ffd00001000 rw-p 00000000 00:00 0 [stack]\n{line}\n")).unwrap();
+    let a = fault_count::Mapped { path: PathBuf::from("/usr/lib/a b.so"), dev: niji::fs::makedev(0xfc, 1), ino: 123, offset: 0x2000, len: 0x2000 };
+    assert_eq!((r.count, r.major, &r.maps[..]), (53, 0, &[a.clone()][..]), "{line:?} was not read");
+    assert_eq!(fault_count::parse("faults 52 major 3\n").map(|r| (r.count, r.major)), Ok((52, 3)), "the major faults were not read");
+    for bad in ["faults -1 major 0", "faults 53 major -1", "faults 53", "major 0 faults 53", "faults 53 major", "minflt 53", "", "faults 53 major 0\n7f-7f r-xp"] {
+        assert!(fault_count::parse(bad).is_err(), "{bad:?} was counted");
+    }
+    let report = |major, maps: Vec<fault_count::Mapped>| fault_count::Report { count: 53, major, maps };
+    assert_eq!(fault_count::counted(&report(0, vec![a.clone()])), Some(53));
+    assert_eq!(fault_count::counted(&report(1, vec![a])), None, "a run with a major fault was counted");
+    // Scripted series (count, major faults), the warm-up first, mapping this test's own program.
+    let me = std::env::current_exe().unwrap();
+    let st = std::fs::metadata(&me).unwrap();
+    let mapped = format!("00400000-00401000 r--p 00000000 {:x}:{:x} {} {}", niji::fs::major(st.dev()), niji::fs::minor(st.dev()), st.ino(), me.display());
+    let scripted = |reports: &[(u64, u64)]| {
+        let mut it = reports.iter();
+        fault_count::series(RUNS, &[], |_| {}, |warm| {
+            let (n, m) = it.next().expect("the series asked for more than RUNS extra runs");
+            format!("faults {n} major {m}\n{}", if warm { mapped.as_str() } else { "" })
+        })
+    };
+    let clean = [(53, 0); RUNS];
+    let lower_major = [&[(50, 0), (52, 1)][..], &clean].concat();
+    assert_eq!(scripted(&lower_major), Ok((50, clean.map(|r| r.0).to_vec())), "a run with a major fault or the warm-up was counted");
+    let runs_extra = [&[(50, 0)][..], &[(40, 1); RUNS], &clean].concat();
+    assert_eq!(scripted(&runs_extra).map(|s| s.1), Ok(clean.map(|r| r.0).to_vec()), "{RUNS} dropped runs failed the series");
+    let one_more = [&[(50, 0)][..], &[(40, 1); RUNS + 1], &clean[1..]].concat();
+    assert!(scripted(&one_more).is_err(), "fewer than {RUNS} clean runs of {} were counted", 2 * RUNS);
+    // The build tree, not /tmp: the page cache of a RAM file system cannot be dropped this way.
+    let dir = root().join(format!("target/niji-pin-{:010}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pages = 64;
+    let evict = |f: &Path| {
+        let file = std::fs::File::open(f).unwrap();
+        let fd = niji_kernel::Fd::new(std::os::fd::AsRawFd::as_raw_fd(&file));
+        CSys.fadvise(fd, 0, 0, niji_kernel::uapi::POSIX_FADV_DONTNEED).expect("posix_fadvise");
+    };
+    let after_eviction = |f: &Path| -> usize {
+        evict(f);
+        let file = std::fs::File::open(f).unwrap();
+        let fd = niji_kernel::Fd::new(std::os::fd::AsRawFd::as_raw_fd(&file));
+        let r = CSys.mmap(0, pages * 4096, niji_kernel::uapi::PROT_READ, niji_kernel::uapi::MAP_SHARED, Some(fd), 0).expect("mmap");
+        let mut v = vec![0u8; pages];
+        CSys.mincore(&r, &mut v).expect("mincore");
+        CSys.munmap(r).expect("munmap");
+        v.iter().filter(|b| **b & 1 != 0).count()
+    };
+    let (free, pinned) = (dir.join("free"), dir.join("pinned"));
+    for f in [&free, &pinned] {
+        std::fs::write(f, vec![7u8; pages * 4096]).unwrap();
+        std::fs::File::open(f).unwrap().sync_all().unwrap();
+    }
+    let resident = after_eviction(&free);
+    if resident == pages {
+        let _ = std::fs::remove_dir_all(&dir);
+        skip_note::skipped("hot_text_products: posix_fadvise DONTNEED drops no page of the build tree's file system, so pinning is not shown");
+        return;
+    }
+    let held = {
+        let st = std::fs::metadata(&pinned).unwrap();
+        let m = fault_count::Mapped { path: pinned.clone(), dev: st.dev(), ino: st.ino(), offset: 0, len: u64::try_from(pages * 4096).unwrap() };
+        let other_fs = fault_count::Mapped { dev: st.dev() ^ 1, ..m.clone() };
+        assert!(fault_count::pin(&[other_fs], &[]).is_err(), "a file of another file system with the mapped inode number was pinned");
+        let _pin = fault_count::pin(&[m], &[]).unwrap();
+        after_eviction(&pinned)
+    };
+    // A dynamic probe of the products whose program, ld.so and libc.so.6 the page cache dropped reports the major
+    // faults that read them back.
+    let lib = dir.join("dyn");
+    let probe = dyn_startup_program(&lib);
+    let objs = [probe.clone(), lib.join("ld-linux-x86-64.so.2"), lib.join("libc.so.6")];
+    for f in &objs {
+        std::fs::File::open(f).unwrap().sync_all().unwrap();
+        after_eviction(f);
+    }
+    let o = Command::new(&probe).arg0("page_faults").arg("true").env_clear().env("LD_LIBRARY_PATH", &lib).current_dir("/").stdin(Stdio::null()).output().expect("the probe");
+    let err = String::from_utf8_lossy(&o.stderr);
+    let cold = fault_count::parse(&err);
+    // The loader cache is mapped and unmapped before any report, so only its pin by name covers it (any program
+    // start on the host reads it back, so evicting it shows nothing).
+    let cache = Path::new("/etc/ld.so.cache");
+    let cache_pinned = !cache.is_file() || fault_count::pin(&[], &[]).is_ok_and(|p| p.files.iter().any(|f| f == cache));
+    // The dynamic reference, run from the build tree, with its program evicted before each counted run: pinned
+    // from its warm-up's maps, it stays green. Only the build tree's file is evicted: the host's are shared.
+    let series = reference_probe(true).map(|reference| {
+        std::fs::File::open(&*reference).unwrap().sync_all().unwrap();
+        let mut evicted = 0;
+        let run = |warm: bool| {
+            let o = Command::new(&*reference).arg("true").env_clear().envs(warm.then_some(("NIJI_MAPS", "1"))).current_dir("/").stdin(Stdio::null()).output().expect("the reference");
+            assert!(o.status.success(), "{} true: {o:?}", reference.display());
+            String::from_utf8_lossy(&o.stderr).into_owned()
+        };
+        let counts = fault_count::series(RUNS, &[], |_| {
+            evict(&reference);
+            evicted += 1;
+        }, run);
+        (counts, evicted)
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(held, pages, "a pinned file lost pages to an eviction that left {resident} of {pages} pages of an unpinned one");
+    assert!(cold.as_ref().is_ok_and(|r| r.major > 0), "a run with its program, ld.so and libc.so.6 evicted reported no major fault: {err:?}");
+    assert!(cache_pinned, "a series does not pin the loader cache");
+    match series {
+        Some((counts, evicted)) => {
+            let (_, seen) = counts.unwrap_or_else(|why| panic!("a reference series with its program evicted before each run: {why}"));
+            assert!(evicted >= RUNS, "nothing was evicted");
+            eprintln!("reference true, files evicted before each run: {seen:?}");
+        }
+        None => skip_note::skipped("hot_text_products: no dynamic reference probe, so a reference series is not shown"),
+    }
 }
 
 #[test]
@@ -378,7 +504,7 @@ fn harness_failed_run_reports_its_stderr() {
     let o = Command::new("sh").args(["-c", "echo 'page_faults: not found' >&2; exit 127"]).stdin(Stdio::null()).output().expect("sh");
     let why = run_failure("probe", &o).expect("a failed run must read as a failure");
     assert!(why.contains("127") && why.contains("page_faults: not found"), "the failure does not carry the status and stderr: {why}");
-    let ok = Command::new("sh").args(["-c", "echo minflt 1 >&2"]).stdin(Stdio::null()).output().expect("sh");
+    let ok = Command::new("sh").args(["-c", "echo faults 1 major 0 >&2"]).stdin(Stdio::null()).output().expect("sh");
     assert_eq!(run_failure("probe", &ok), None);
     // STARTUP-RELAY-EXEC: the relay's `errno <n>` is named.
     let o = Command::new("sh").args(["-c", "echo 'page_faults relay: execve /x/page_faults failed: errno 2' >&2; exit 127"]).stdin(Stdio::null()).output().expect("sh");
@@ -486,8 +612,10 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
         l
     });
     no_randomisation();
-    let mut seen = Vec::with_capacity(RUNS + 1);
-    for _ in 0..=RUNS {
+    // The files the program maps stay in the page cache while it runs ([`fault_count::series`]); the archive,
+    // bind-mounted in the namespace, is found by inode in `dir`.
+    let counts = fault_count::series(RUNS, &[dir.as_path()], |_| {}, |warm| {
+        let maps = warm.then_some(("NIJI_MAPS", "1"));
         let mut cmd = match &locale {
             Some(l) => {
                 let mut c = contain::user("unshare");
@@ -499,12 +627,12 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
                     .arg(l)
                     .arg(&dir)
                     .arg(mode)
-                    .args(env.iter().map(|(k, v)| format!("{k}={v}")));
+                    .args(env.iter().chain(&maps).map(|(k, v)| format!("{k}={v}")));
                 c
             }
             None => {
                 let mut c = Command::new(&run);
-                c.arg0("page_faults").arg("relay").arg(mode).env_clear().env("LANG", "en_US.UTF-8").envs(env.iter().copied());
+                c.arg0("page_faults").arg("relay").arg(mode).env_clear().env("LANG", "en_US.UTF-8").envs(env.iter().chain(&maps).copied());
                 c
             }
         };
@@ -516,13 +644,12 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
         if let Some(why) = run_failure(&format!("{} {mode}", exe.display()), &o) {
             panic!("{why}");
         }
-        let err = String::from_utf8_lossy(&o.stderr);
-        let n: u64 = err.trim().strip_prefix("minflt ").and_then(|v| v.parse().ok()).unwrap_or_else(|| panic!("unexpected output {err:?}"));
-        seen.push(n);
-    }
+        String::from_utf8_lossy(&o.stderr).into_owned()
+    });
     let _ = std::fs::remove_dir_all(&dir);
-    eprintln!("minor faults {mode}: warm-up {}, runs {:?}", seen[0], &seen[1..]);
-    seen[1..].iter().copied().min().unwrap()
+    let (warm, seen) = counts.unwrap_or_else(|why| panic!("{} {mode}: {why}", exe.display()));
+    eprintln!("faults {mode}: warm-up {warm}, runs {seen:?}");
+    seen.into_iter().min().unwrap()
 }
 
 #[test]
@@ -537,6 +664,8 @@ fn init_short_programs_stay_within_their_page_fault_bounds() {
     let exe = private_oracle("page_faults_niji");
     build(&exe);
     let (t, l) = (faults(&exe, "true"), faults(&exe, "locale"));
+    // Before the reference: it holds on a host with no static C library of its own too.
+    check_exact("TRUE_BOUND", "startup-only program", t, "start-up wrote, read or ran a page more?");
     let Some(reference) = reference_probe(false) else { return };
     check_ratio("startup-only program", t, faults(&reference, "true"), ratio_bounds("TRUE_RATIO"), "start-up grew or its text left the hot group?");
     check_ratio("setlocale + printf program", l, faults(&reference, "locale"), ratio_bounds("LOCALE_RATIO"), "hot-text grouping lost?");
@@ -635,9 +764,51 @@ fn check_ratio(what: &str, niji: u64, reference: u64, bounds: [u64; 2], hint: &s
     );
 }
 
+/// STARTUP-FAULT-ROWS-EXACT (D-X.264): `count` page faults against the exact row `key` (`=fast/release`), printed
+/// `at its ratchet` (or how far under it). Blocking on every host and whatever [`FAULT_BOUNDS_ENV`] says, unlike the
+/// ratios: the counts are exact ([`fault_count::series`]), so one fault more is a change of the products.
+fn check_exact(key: &str, what: &str, count: u64, hint: &str) {
+    let p = profile_index();
+    let (bound, profile) = (ratio_bounds(key)[p], ["fast", "release"][p]);
+    report_bound(key, &format!("{what}, {profile}"), count, bound, "page faults, absolute, exact (D-X.264)");
+    if let Some(why) = exact_failure(key, &format!("{what} ({profile} products)"), count, bound, hint) {
+        panic!("{why}");
+    }
+}
+
+/// [`check_exact`]'s verdict: the failure message when `count` is over `bound`, else `None`.
+fn exact_failure(key: &str, what: &str, count: u64, bound: u64, hint: &str) -> Option<String> {
+    (count > bound).then(|| format!("{what}: {count} page faults > {key} {bound}, its exact row in tests/data/hot_text_bounds.tsv ({hint})"))
+}
+
+/// STARTUP-FAULT-ROWS-EXACT (D-X.264); no spec clause (the test's own bounds). An exact start-up row refuses one
+/// fault over its bound and passes at it and under it, and the verdict does not read [`FAULT_BOUNDS_ENV`] (it
+/// blocks where the ratios only report).
+#[test]
+fn harness_exact_startup_rows_refuse_one_fault_more_whatever_the_bounds_switch() {
+    for key in ["TRUE_BOUND", "DYN_TRUE_BOUND"] {
+        assert!(bound_exact(key), "{key} is not an exact (`=`) row");
+        for bound in ratio_bounds(key) {
+            assert_eq!(exact_failure(key, "probe", bound, bound, "h"), None, "{key} at its bound {bound}");
+            assert_eq!(exact_failure(key, "probe", bound.saturating_sub(1), bound, "h"), None, "{key} under its bound {bound}");
+            let e = exact_failure(key, "probe", bound + 1, bound, "h").unwrap_or_else(|| panic!("{key}: one fault over {bound} passed"));
+            assert!(e.contains(key) && e.contains(&format!("{} page faults > {key} {bound}", bound + 1)), "{e}");
+        }
+    }
+    let src = include_str!("hot_text_products.rs");
+    let body = src.split("fn exact_failure(").nth(1).and_then(|b| b.split("\n}\n").next()).expect("exact_failure's body");
+    assert!(!body.contains("FAULT_BOUNDS_ENV") && !body.contains("fault_bound("), "exact_failure reads the report-only switch");
+    let check = src.split("fn check_exact(").nth(1).and_then(|b| b.split("\n}\n").next()).expect("check_exact's body");
+    assert!(check.contains("panic!") && !check.contains("fault_bound("), "check_exact does not block");
+}
+
 /// The installation prefix of the coexist package flavour (tools/deb/build.sh): its interpreter opens its
 /// configuration files below it, not below `/`.
 const COEXIST_PREFIX: &str = "/usr/lib/niji";
+
+/// LDSO-TRACE-SCRATCH-RACE: the lock `cargo xtask ldso-trace` holds for its whole run (`LDSO_TRACE_LOCK` of
+/// xtask/src/so/ld.rs; the same path).
+const LDSO_TRACE_LOCK: &str = "target/product/ld-prefix/.lock";
 
 /// LDSO-TRACE-PREFIX; no spec clause (the product build's interpreter trace). A product build traces its
 /// interpreter with the build's installation prefix: `cargo xtask ldso-trace` compiles the interpreter again
@@ -645,22 +816,77 @@ const COEXIST_PREFIX: &str = "/usr/lib/niji";
 /// (trace_gdb.py fails it on a configuration file below the prefix that the trace does not redirect) and must
 /// give the same names as the products' own trace (the hot list is the same function of the tree in both
 /// flavours).
+///
+/// LDSO-TRACE-SCRATCH-RACE; no spec clause (the tooling's own contract). Two runs at once on one tree both pass:
+/// the command holds the tree's [`LDSO_TRACE_LOCK`] for its whole run (its cargo build output and scratch
+/// directory are fixed paths; two runs once wiped each other's files, #141). Deterministic: this test holds the
+/// lock while it starts both runs, and each must say it waits for it before it ends (a run that takes no lock
+/// ends first, whatever the timing), then both must succeed once the lock is released.
 #[test]
 fn init_prefixed_interpreter_trace_reads_no_host_file_and_matches_the_products_trace() {
+    use std::io::{BufRead, BufReader, Read};
     let r = root();
     assert!(r.join("target/niji/ld-linux-x86-64.so.2").exists(), "the products are missing: run `cargo xtask so`");
     assert!(r.join("tools/hottext/ldso_trace.sh").exists());
+    let path = r.join(LDSO_TRACE_LOCK);
+    std::fs::create_dir_all(path.parent().expect("the lock's directory")).expect("the lock's directory");
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path).expect("the ldso-trace lock");
+    lock.lock().expect("flock of the ldso-trace lock");
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let o = Command::new(cargo)
-        .current_dir(&r)
-        .args(["xtask", "ldso-trace", "--prefix", COEXIST_PREFIX])
-        .stdin(Stdio::null())
-        .output()
-        .expect("cargo xtask ldso-trace");
-    let (out, err) = (String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
-    let tail: Vec<&str> = err.lines().rev().take(12).collect::<Vec<_>>().into_iter().rev().collect();
-    assert!(o.status.success(), "prefixed interpreter trace failed ({}):\n{out}\n{}", o.status, tail.join("\n"));
-    assert_eq!(out.matches("the same as the products' own trace").count(), 2, "{out}");
+    let (tx, rx) = std::sync::mpsc::channel::<(usize, Option<String>)>();
+    let mut runs: Vec<_> = (0..2)
+        .map(|i| {
+            let mut c = Command::new(&cargo)
+                .current_dir(&r)
+                .args(["xtask", "ldso-trace", "--prefix", COEXIST_PREFIX])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("cargo xtask ldso-trace");
+            let mut stdout = c.stdout.take().expect("stdout");
+            let out = std::thread::spawn(move || {
+                let mut s = String::new();
+                let _ = stdout.read_to_string(&mut s);
+                s
+            });
+            let (stderr, tx) = (c.stderr.take().expect("stderr"), tx.clone());
+            let err = std::thread::spawn(move || {
+                let mut all = Vec::new();
+                for l in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    let _ = tx.send((i, Some(l.clone())));
+                    all.push(l);
+                }
+                let _ = tx.send((i, None));
+                all
+            });
+            (c, out, err)
+        })
+        .collect();
+    drop(tx);
+    let mut waiting = [false; 2];
+    while waiting != [true; 2] {
+        let (i, line) = rx.recv().expect("a line or the end of a run's stderr");
+        match line {
+            Some(l) => waiting[i] |= l.contains("ldso-trace: another run in this tree holds") && l.contains("waiting for it to finish"),
+            None if !waiting[i] => {
+                for (c, _, _) in &mut runs {
+                    let _ = c.kill();
+                    let _ = c.wait();
+                }
+                panic!("run {i} of `cargo xtask ldso-trace` ended without waiting for {} held by this test: two runs at once share its build output and scratch", path.display());
+            }
+            None => {}
+        }
+    }
+    drop(lock);
+    for (i, (mut c, out, err)) in runs.into_iter().enumerate() {
+        let st = c.wait().expect("wait for cargo xtask ldso-trace");
+        let (out, err) = (out.join().expect("stdout reader"), err.join().expect("stderr reader"));
+        let tail = &err[err.len().saturating_sub(12)..];
+        assert!(st.success(), "prefixed interpreter trace (run {i} of two at once) failed ({st}):\n{out}\n{}", tail.join("\n"));
+        assert_eq!(out.matches("the same as the products' own trace").count(), 2, "run {i}: {out}");
+    }
 }
 
 /// LAYOUT-LDSO-ORDER; no spec clause (layout of the products). `page_faults.c` linked as a dynamic program of the
@@ -670,6 +896,8 @@ fn init_prefixed_interpreter_trace_reads_no_host_file_and_matches_the_products_t
 fn init_dynamic_startup_only_program_stays_within_its_page_fault_bound() {
     let lib = PathBuf::from(format!("/tmp/niji-hot-ldso-{:010}", std::process::id()));
     let t = dyn_startup_faults(&lib, &DYN_PROBE_MODES);
+    let start = DYN_PROBE_MODES.iter().position(|m| *m == "true").expect("DYN_PROBE_MODES holds true");
+    check_exact("DYN_TRUE_BOUND", "dynamic program, mode true", t[start], "start-up or the interpreter wrote, read or ran a page more?");
     let Some(reference) = reference_probe(true) else { return };
     for (mode, n) in DYN_PROBE_MODES.iter().zip(t) {
         let bounds = ratio_bounds(&format!("DYN_RATIO/{mode}"));
@@ -724,8 +952,18 @@ fn init_dynamic_startup_fault_count_does_not_depend_on_the_file_system() {
 
 /// Stage ld.so and libc.so.6 of the products in the new directory `lib` (removed afterwards), link
 /// `oracle/page_faults.c` as a position-independent program whose interpreter and LD_LIBRARY_PATH are
-/// that directory, and return its whole-process minor faults in each of `modes` ([`faults_env`]).
+/// that directory, and return its whole-process faults in each of `modes` ([`faults_env`]).
 fn dyn_startup_faults(lib: &Path, modes: &[&str]) -> Vec<u64> {
+    let exe = dyn_startup_program(lib);
+    let path = lib.display().to_string();
+    let t = modes.iter().map(|m| faults_env(&exe, m, &[("LD_LIBRARY_PATH", path.as_str())])).collect();
+    let _ = std::fs::remove_dir_all(lib);
+    t
+}
+
+/// Stages ld.so and libc.so.6 of the products in the new directory `lib` and links `oracle/page_faults.c` there
+/// as a position-independent program whose interpreter is that directory's ld.so; returns the program.
+fn dyn_startup_program(lib: &Path) -> PathBuf {
     let r = root();
     let p = r.join("target/niji");
     assert!(p.join("ld-linux-x86-64.so.2").exists(), "the products are missing: run `cargo xtask so`");
@@ -758,10 +996,7 @@ fn dyn_startup_faults(lib: &Path, modes: &[&str]) -> Vec<u64> {
         .status()
         .expect("cc");
     assert!(st.success(), "page_faults.c does not link as a dynamic program of the products");
-    let path = lib.display().to_string();
-    let t = modes.iter().map(|m| faults_env(&exe, m, &[("LD_LIBRARY_PATH", path.as_str())])).collect();
-    let _ = std::fs::remove_dir_all(&lib);
-    t
+    exe
 }
 
 /// GATE-HONEST-METRICS (#8144): the run-to-run spread of the kernel's instructions for the dynamic empty main, 20
@@ -2219,14 +2454,27 @@ fn init_startup_data_pages_hold_at_every_data_phase() {
             bad.push(format!("{region} {pad:#x}: .data.rel.ro holds {fill:#x} bytes of fill, a page or more"));
         }
         // The written start-up objects of a page or more: RESERVE_MEM, and (STARTUP-DATA-PAGE-ALIGN-3) the locale
-        // table global_locale::SLOTS, whose first records start-up writes.
+        // table global_locale::SLOTS, whose first records start-up writes. BSS-BY-FIRST-USE (D-X.249): SLOTS is a
+        // first-call entry of startup-state.list, so it is in a bare `.lbss` input of its split member; the map's
+        // symbol line (the `__niji_split.` alias) gives its address.
         let lbss = map_inputs(&map, ".lbss");
+        let symbol_at = |suffix: &str| {
+            map.lines().find_map(|l| match l.split_whitespace().collect::<Vec<_>>().as_slice() {
+                [a, n] if n.ends_with(suffix) => a.strip_prefix("0x").and_then(|h| u64::from_str_radix(h, 16).ok()),
+                _ => None,
+            })
+        };
         for (suffix, what) in [("4heap11RESERVE_MEM", "heap::RESERVE_MEM"), ("13global_locale5SLOTS", "global_locale::SLOTS")] {
-            let found: Vec<&(String, u64, u64)> = lbss.iter().filter(|s| s.0.ends_with(suffix)).collect();
+            let mut found: Vec<(String, u64)> = lbss.iter().filter(|s| s.0.ends_with(suffix)).map(|s| (s.0.clone(), s.1)).collect();
+            if found.is_empty()
+                && let Some(a) = symbol_at(suffix).filter(|a| lbss.iter().any(|s| s.0 == ".lbss" && s.1 <= *a && *a < s.1.saturating_add(s.2)))
+            {
+                found.push((what.to_string(), a));
+            }
             if found.is_empty() {
                 bad.push(format!("{region} {pad:#x}: {what} not found in .lbss"));
             }
-            for (name, a, _) in found {
+            for (name, a) in found {
                 if a & 0xfff != 0 {
                     bad.push(format!("{region} {pad:#x}: {name} at {a:#x}, not on a page boundary"));
                 }

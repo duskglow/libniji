@@ -42,7 +42,7 @@ use crate::{conv, data, errno, process, report, tb};
 
 niji_kernel::phase! { first_use(getopt), zeroed;
     /// Serializes the C functions' use of the state below.
-    static LOCK: SpinLock = SpinLock::new();
+    pub(crate) static LOCK: SpinLock<{ niji_rt::sync::group::OPTIONS }> = SpinLock::new();
 }
 niji_kernel::phase! { first_use(getopt);
     /// The process-wide parser state (`niji::getopt::State`), under [`LOCK`].

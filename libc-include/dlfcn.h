@@ -121,7 +121,7 @@ extern int dlinfo (void *, int, void *) __NIJI_NOTHROW __attribute__ ((__nonnull
 # endif
 # ifndef __NIJI_D_dlmopen
 #  define __NIJI_D_dlmopen 1
-extern void *dlmopen (long, const char *, int) __NIJI_NOTHROW;
+extern void *dlmopen (Lmid_t, const char *, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_dlvsym
 #  define __NIJI_D_dlvsym 1
@@ -231,9 +231,15 @@ enum {
 
 /* dlsym(3): the pseudo-handles. RTLD_DEFAULT searches the global scope; RTLD_NEXT the objects after the caller. */
 
-/* dl_find_object(3): the segment type that carries the exception-handling frame table (PT_GNU_EH_FRAME). */
+/* dl_find_object(3): the segment type that carries the exception-handling frame table (PT_GNU_EH_FRAME). Spelled as
+   that name where <elf.h> has defined it (<link.h>), as the reference's text; else its value, so that the macro is
+   usable with this header alone (D-X.204). */
 #if defined __USE_GNU
-# define DLFO_EH_SEGMENT_TYPE 1685382480
+# ifdef PT_GNU_EH_FRAME
+#  define DLFO_EH_SEGMENT_TYPE PT_GNU_EH_FRAME
+# else
+#  define DLFO_EH_SEGMENT_TYPE 1685382480
+# endif
 #endif
 
 __NIJI_END_C

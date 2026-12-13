@@ -14,27 +14,27 @@ __NIJI_BEGIN_C
 #if 1
 # ifndef __NIJI_D_envz_add
 #  define __NIJI_D_envz_add 1
-extern int envz_add (char **, unsigned long *, const char *, const char *) __NIJI_NOTHROW;
+extern error_t envz_add (char **, size_t *, const char *, const char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_envz_entry
 #  define __NIJI_D_envz_entry 1
-extern char *envz_entry (const char *, unsigned long, const char *) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern char *envz_entry (const char *, size_t, const char *) __NIJI_NOTHROW __attribute__ ((__pure__));
 # endif
 # ifndef __NIJI_D_envz_get
 #  define __NIJI_D_envz_get 1
-extern char *envz_get (const char *, unsigned long, const char *) __NIJI_NOTHROW __attribute__ ((__pure__));
+extern char *envz_get (const char *, size_t, const char *) __NIJI_NOTHROW __attribute__ ((__pure__));
 # endif
 # ifndef __NIJI_D_envz_merge
 #  define __NIJI_D_envz_merge 1
-extern int envz_merge (char **, unsigned long *, const char *, unsigned long, int) __NIJI_NOTHROW;
+extern error_t envz_merge (char **, size_t *, const char *, size_t, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_envz_remove
 #  define __NIJI_D_envz_remove 1
-extern void envz_remove (char **, unsigned long *, const char *) __NIJI_NOTHROW;
+extern void envz_remove (char **, size_t *, const char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_envz_strip
 #  define __NIJI_D_envz_strip 1
-extern void envz_strip (char **, unsigned long *) __NIJI_NOTHROW;
+extern void envz_strip (char **, size_t *) __NIJI_NOTHROW;
 # endif
 #endif
 

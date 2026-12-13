@@ -1079,7 +1079,7 @@ fn s12_3_c_2() {
     let mut n = Box::new(99usize);
     let fp = x::open_memstream(Some(&mut *p), Some(&mut *n));
     assert!(!fp.is_null());
-    assert_eq!(x::__freadable(fp), 0, "write only");
+    assert_ne!(x::__freadable(fp), 0, "readable: what was written reads back (D-12.14)");
     puts("hello", fp);
     assert_eq!(x::fflush(fp), 0);
     assert_eq!((*n, text(*p)), (5, b"hello".to_vec()), "published at fflush");
@@ -1099,6 +1099,46 @@ fn s12_3_c_2() {
     assert_eq!(*wn, 4, "in wide characters");
     assert_eq!(wide(*wp, 4), &w("wide")[..4]);
     assert_eq!(x::fclose(fp), 0);
+}
+
+/// §12.3 (D-12.14): scipy's MessageStream reads its `open_memstream` messages back while `*ptr`
+/// is still NULL: `ftell` for the count, `rewind`, `fread`; its clear() is a `rewind`. The bytes
+/// written are read back; `*ptr` is set only at `fflush`, after which the same bytes are there.
+#[test]
+fn scipy_messagestream_reads_back() {
+    // Clauses: s12_3_c_2 (D-12.14).
+    let m = MemOut::new();
+    let get = |want: &[u8]| {
+        assert_eq!(x::ftell(m.fp), want.len() as i64, "the count of bytes written");
+        assert!(m.p.is_null(), "*ptr is not set before fflush");
+        x::rewind(m.fp);
+        let mut b = vec![0u8; want.len()];
+        assert_eq!(x::fread(b.as_mut_ptr().cast(), 1, want.len(), m.fp), want.len(), "fread after rewind");
+        assert_eq!(b, want);
+    };
+    assert_eq!(x::ftell(m.fp), 0);
+    x::rewind(m.fp);
+    puts("unuran: invalid parameter: pdf\n", m.fp);
+    get(b"unuran: invalid parameter: pdf\n");
+    x::rewind(m.fp);
+    puts("second\n", m.fp);
+    get(b"second\n");
+    puts("third\n", m.fp);
+    get(b"third\n");
+    assert_eq!(x::fflush(m.fp), 0);
+    assert!(!m.p.is_null(), "*ptr is set at fflush");
+    assert_eq!(bytes((*m.p).cast(), 6), b"third\n");
+    m.close();
+
+    // A read asking for more than was written gets what was written; no end-of-file indicator.
+    let m = MemOut::new();
+    puts("abcdefghijklmnopqrstuvwxyzabcde", m.fp);
+    x::rewind(m.fp);
+    let mut b = [0u8; 41];
+    assert_eq!(x::fread(b.as_mut_ptr().cast(), 1, 41, m.fp), 31);
+    assert_eq!(&b[..31], b"abcdefghijklmnopqrstuvwxyzabcde");
+    assert_eq!(x::feof(m.fp), 0, "a growing buffer has no end of file");
+    m.close();
 }
 
 /// §12.3: `fopencookie` makes a stream whose backing is the caller's callbacks.

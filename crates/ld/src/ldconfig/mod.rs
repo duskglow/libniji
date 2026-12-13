@@ -137,6 +137,16 @@ pub struct Meta {
     pub ino: u64,
 }
 
+/// Whether [`Fs::replace_file`] seals the new file under fs-verity (D-X.255). Only a file that every tool
+/// replaces by rename is sealed: a sealed file cannot be rewritten in place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seal {
+    /// Written as an ordinary file.
+    No,
+    /// Sealed where the file system allows it.
+    Yes,
+}
+
 /// Where replacing a file failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -169,8 +179,9 @@ pub trait Fs {
     fn replace_link(&mut self, target: &[u8], link: &[u8]) -> Result<(), i32>;
     /// Removes the directory entry `path` (a symlink itself, never what it points to).
     fn remove(&mut self, path: &[u8]) -> Result<(), i32>;
-    /// Writes `data` to `<path>~`, syncs it and renames it over `path`.
-    fn replace_file(&mut self, path: &[u8], data: &[u8]) -> Result<(), (Stage, i32)>;
+    /// Writes `data` to `<path>~` (a leftover one is removed first), syncs it, seals it under fs-verity
+    /// when `seal` asks and the file system allows (never a failure) and renames it over `path`.
+    fn replace_file(&mut self, path: &[u8], data: &[u8], seal: Seal) -> Result<(), (Stage, i32)>;
     /// The text of an `errno` value (as strerror gives it).
     fn error_text(&self, errno: i32, out: &mut Text);
 }

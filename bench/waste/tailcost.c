@@ -3,8 +3,9 @@
  * minimum of 3 rounds of ITERS calls, the empty call's count subtracted:
  *
  *   tailcost tail        instructions per call of a function whose result needs only the head of its input, with
- *                        a tail of T = 0 and T = 4000 units after that head (`tail<TAB>row<TAB>T<TAB>instr`). A
- *                        cost that grows with the tail is a whole-input measure or a scan the result never needed.
+ *                        a tail of T = 0 and T = 4000 units after that head (`tail<TAB>row<TAB>T<TAB>instr`), and
+ *                        T = 1 for the rows marked from1. A cost that grows with the tail is a whole-input measure
+ *                        or a scan the result never needed.
  *                        Then the run rows (`run<TAB>row<TAB>T<TAB>instr`, T = 4000 and T = 100000, RUN_ITERS calls):
  *                        the result needs every unit of a run of T + 1 digits or T spaces, so the cost is linear
  *                        at best; instructions per unit from T = 4000 to T = 100000 above the row's limit is cost
@@ -73,7 +74,8 @@ static long long now(void) {
 /* One row: set-up (outside the count), then ITERS calls. */
 typedef void (*setup_fn)(int tail);
 typedef void (*call_fn)(void);
-struct row { const char *name; setup_fn setup; call_fn call; };
+/* from1: the row also counts T = 1; its tail is judged from T = 1 and T = 0 has its own bound (`t0` limits). */
+struct row { const char *name; setup_fn setup; call_fn call; int from1; };
 
 static char *p_tok;
 static struct tm tmv;
@@ -108,7 +110,10 @@ static void s_rspnum(int t) { run(' ', t, "12345"); }
 
 static void c_none(void) { sink = 0; }
 static void c_strtol(void) { sink = strtol(buf, NULL, 10); }
-static void c_strtoul(void) { sink = (long)strtoul(buf, NULL, 10); }
+/* _GNU_SOURCE sends strtoul to its C23 entry; the strtoul row counts the C99 entry its exports name, strtoul_hex
+ * the C23 one. */
+extern unsigned long strtoul_c99(const char *, char **, int) __asm__("strtoul");
+static void c_strtoul(void) { sink = (long)strtoul_c99(buf, NULL, 10); }
 static void c_strtoul16(void) { sink = (long)strtoul(buf, NULL, 16); }
 static void c_strtoull(void) { sink = (long)strtoull(buf, NULL, 10); }
 static void c_strtoimax(void) { sink = (long)strtoimax(buf, NULL, 10); }
@@ -169,16 +174,16 @@ static void c_localtime(void) { sink = (long)localtime_r(&t0, &tmv); }
 
 /* Tail rows: the row name is the key of bench/waste/limits.tsv. */
 static const struct row rows[] = {
-    {"strtol", s_num, c_strtol},
-    {"strtoul", s_num, c_strtoul},
-    {"strtoul_hex", s_hex, c_strtoul16},
-    {"strtoull", s_num, c_strtoull},
-    {"strtoimax", s_num, c_strtoimax},
-    {"atoi", s_num, c_atoi},
-    {"atol", s_num, c_atol},
-    {"strtod", s_flt, c_strtod},
-    {"strtof", s_flt, c_strtof},
-    {"atof", s_flt, c_atof},
+    {"strtol", s_num, c_strtol, 1},
+    {"strtoul", s_num, c_strtoul, 1},
+    {"strtoul_hex", s_hex, c_strtoul16, 1},
+    {"strtoull", s_num, c_strtoull, 1},
+    {"strtoimax", s_num, c_strtoimax, 1},
+    {"atoi", s_num, c_atoi, 1},
+    {"atol", s_num, c_atol, 1},
+    {"strtod", s_flt, c_strtod, 1},
+    {"strtof", s_flt, c_strtof, 1},
+    {"atof", s_flt, c_atof, 1},
     {"a64l", s_a64, c_a64l},
     {"sscanf_d", s_num, c_sscanf},
     {"wcstol", s_wnum, c_wcstol},
@@ -275,10 +280,11 @@ int main(int argc, char **argv) {
             printf("lock\t%s\t%.2f\n", lrows[k].name, (double)(count_row(&lrows[k], 0, ITERS) - base) / ITERS);
         return 0;
     }
-    static const int tails[] = {0, 4000};
+    static const int tails[] = {0, 1, 4000};
     for (size_t k = 0; k < sizeof rows / sizeof rows[0]; k++)
-        for (size_t j = 0; j < 2; j++)
-            printf("tail\t%s\t%d\t%.1f\n", rows[k].name, tails[j], (double)(count_row(&rows[k], tails[j], ITERS) - base) / ITERS);
+        for (size_t j = 0; j < 3; j++)
+            if (tails[j] != 1 || rows[k].from1)
+                printf("tail\t%s\t%d\t%.1f\n", rows[k].name, tails[j], (double)(count_row(&rows[k], tails[j], ITERS) - base) / ITERS);
     static const int lens[] = {4000, RUNT};
     for (size_t k = 0; k < sizeof runs / sizeof runs[0]; k++)
         for (size_t j = 0; j < 2; j++)

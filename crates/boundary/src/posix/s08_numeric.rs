@@ -298,8 +298,8 @@ fn wcstof_group(s: *const wchar_t, e: Option<&mut *mut wchar_t>, fmt: Format) ->
 }
 
 /// The narrow signed `strtol` family (§8.1): the common shapes from the first
-/// [`STRTOL_HEAD`] bytes without measuring the text (STRTOIMAX), the rest by the full parse.
-// UNSAFE(slice): the export's C string is read through `strz`.
+/// [`STRTOL_HEAD`] bytes without measuring the text (STRTOIMAX), the rest by [`strtol_long`].
+// UNSAFE(slice): the export's C string is read through `strz_n`.
 #[allow(unsafe_code)]
 fn strtol_narrow(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, dialect: Dialect) -> c_long {
     // UNSAFE(slice) SAFETY: s is a string; at most STRTOL_HEAD bytes of it are read (§8.1).
@@ -308,6 +308,16 @@ fn strtol_narrow(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, dia
     if let Some(v) = num_compat::strtol_short(head, conv::addr(s), conv::end(e.as_deref_mut()), base, head.len() < STRTOL_HEAD) {
         return v;
     }
+    strtol_long(s, e, base, dialect)
+}
+
+/// [`strtol_narrow`] when its head does not decide: the full parse, out of line so the head's
+/// start-up text stays small (D-4.78).
+// UNSAFE(slice): the export's C string is read through `strz`.
+#[allow(unsafe_code)]
+#[cold]
+#[inline(never)]
+fn strtol_long(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, dialect: Dialect) -> c_long {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
     ret::with_errno(num_compat::strtol(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, dialect))
 }
@@ -396,49 +406,49 @@ pub extern "C" fn __isoc23_strtoll_l(s: *const c_char, e: Option<&mut *mut c_cha
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strtoul(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C99))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strtoull(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C99))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strtouq(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C99))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strtoumax(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C99))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
 }}
 
 export! { "GLIBC_2.3";
 pub extern "C" fn strtoul_l(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, _loc: locale_t) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C99))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strtoul_l(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, _loc: locale_t) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C99))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
 }}
 
 export! { "GLIBC_2.3.3";
 pub extern "C" fn strtoull_l(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, _loc: locale_t) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C99))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strtoull_l(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, _loc: locale_t) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C99))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -447,7 +457,7 @@ pub extern "C" fn __strtoul_internal(s: *const c_char, e: Option<&mut *mut c_cha
         return strtol_group(s, e, base, |t, c| num_compat::strtoul(&mut Known::new(t), 0, c, base, Dialect::C99));
     }
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C99))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -456,37 +466,37 @@ pub extern "C" fn __strtoull_internal(s: *const c_char, e: Option<&mut *mut c_ch
         return strtol_group(s, e, base, |t, c| num_compat::strtoul(&mut Known::new(t), 0, c, base, Dialect::C99));
     }
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C99))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
 }}
 
 export! { "GLIBC_2.38";
 pub extern "C" fn __isoc23_strtoul(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C23))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
 }}
 
 export! { "GLIBC_2.38";
 pub extern "C" fn __isoc23_strtoull(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C23))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
 }}
 
 export! { "GLIBC_2.38";
 pub extern "C" fn __isoc23_strtoumax(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C23))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
 }}
 
 export! { "GLIBC_2.38";
 pub extern "C" fn __isoc23_strtoul_l(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, _loc: locale_t) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C23))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
 }}
 
 export! { "GLIBC_2.38";
 pub extern "C" fn __isoc23_strtoull_l(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, _loc: locale_t) -> c_ulong {
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtoul(&mut Known::new(ret::must(unsafe { strz::strz(s) })), conv::addr(s), conv::end(e), base, Dialect::C23))
+    ret::with_errno(num_compat::strtoul(&mut ret::must(unsafe { strz::byte_text(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -1141,7 +1151,7 @@ pub extern "C" fn l64a(n: c_long) -> *mut c_char {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn a64l(s: *const c_char) -> c_long {
     // UNSAFE(slice) SAFETY: s is a string (§8.10).
-    ret::must(unsafe { strz::strz(s) }.map(num::a64l))
+    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| num::a64l(&mut t)))
 }}
 
 export! { "GLIBC_2.39";

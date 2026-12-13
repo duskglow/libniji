@@ -1,0 +1,7 @@
+storage-runs-counted | crates/products/tests/image/hot_text_products.rs | lit:r.1 == 0).map( ==> r.1 < 1000).map( | cargo test -p niji-products --test image harness_runs_that_read_from_storage_do_not_count | msg:Some\(52\)
+major-not-parsed | crates/products/tests/image/hot_text_products.rs | lit:strip_prefix("majflt ")?.parse().ok()?; ==> strip_prefix("majflt ")?.len().min(0) as u64; | cargo test -p niji-products --test image harness_fault_line_reads_both_counts | msg:Some\(\(52, 0\)\)
+probe-major-zero | crates/core/tests/oracle/page_faults.c | lit:"majflt %ld\n", ru.ru_majflt); ==> "majflt %ld\n", 0L * ru.ru_majflt); | cargo test -p niji-products --test image init_probe_reports_the_major_faults | msg:yet the probe reports no major fault
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# storage-runs-counted: CAUGHT, caught by image hot_text_products::harness_runs_that_read_from_storage_do_not_count
+# major-not-parsed: CAUGHT, caught by image hot_text_products::harness_fault_line_reads_both_counts_and_nothing_else
+# probe-major-zero: CAUGHT, caught by image hot_text_products::init_probe_reports_the_major_faults_of_objects_read_from_storage

@@ -1,0 +1,20 @@
+{
+  "task": "GATE-LONG-TESTS-5",
+  "result": "GATE-LONG-TESTS-4's head merged with origin/next (with the #136 fix), no new code: direct gate green (15 suites, 3328 passed, 0 failed) and plants 4 of 4 CAUGHT, the reviewer's blocker (fork-map-records-dropped) included",
+  "branch": "task/gate-long-tests-5",
+  "head": "e0a581e48",
+  "jobs": [
+    {"host": "keke", "label": "gate-long-tests-5-gate"},
+    {"host": "keke", "label": "gate-long-tests-5-plants"}
+  ],
+  "rulings": [],
+  "informational": [
+    "The open items of handoff/GATE-LONG-TESTS-4.md (review notes ruled not blocking; pass 1's tail owed on the first CI gates after landing) still hold."
+  ],
+  "refused": [
+    "A no-op Bash heredoc (python3 - <<'X' ... X) was refused by the no-heredoc hook; nothing depended on it."
+  ],
+  "impact": [
+    {"kind": "unblock", "what": "GATE-LONG-TESTS-4's change (fork_map compile cache hand-back) gated green on current next and ready to land", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

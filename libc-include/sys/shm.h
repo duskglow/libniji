@@ -91,7 +91,7 @@ extern int shmdt (const void *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_shmget
 #  define __NIJI_D_shmget 1
-extern int shmget (int, unsigned long, int) __NIJI_NOTHROW;
+extern int shmget (key_t, size_t, int) __NIJI_NOTHROW;
 # endif
 # ifndef SHM_R
 #  define SHM_R 256

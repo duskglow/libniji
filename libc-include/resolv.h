@@ -113,11 +113,11 @@ typedef union pthread_attr_t pthread_attr_t;
 #if 1
 # ifndef __NIJI_D___b64_ntop
 #  define __NIJI_D___b64_ntop 1
-extern int (__b64_ntop) (const unsigned char *, unsigned long, char *, unsigned long) __NIJI_NOTHROW;
+extern int (__b64_ntop) (const unsigned char *, size_t, char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___b64_pton
 #  define __NIJI_D___b64_pton 1
-extern int (__b64_pton) (const char *, unsigned char *, unsigned long) __NIJI_NOTHROW;
+extern int (__b64_pton) (const char *, unsigned char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___dn_count_labels
 #  define __NIJI_D___dn_count_labels 1
@@ -181,7 +181,7 @@ extern const char *(__p_rcode) (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___p_time
 #  define __NIJI_D___p_time 1
-extern const char *(__p_time) (unsigned int) __NIJI_NOTHROW;
+extern const char *(__p_time) (uint32_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___p_type
 #  define __NIJI_D___p_type 1
@@ -189,11 +189,11 @@ extern const char *(__p_type) (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___putlong
 #  define __NIJI_D___putlong 1
-extern void (__putlong) (unsigned int, unsigned char *) __NIJI_NOTHROW;
+extern void (__putlong) (uint32_t, unsigned char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___putshort
 #  define __NIJI_D___putshort 1
-extern void (__putshort) (unsigned short, unsigned char *) __NIJI_NOTHROW;
+extern void (__putshort) (uint16_t, unsigned char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___res_close
 #  define __NIJI_D___res_close 1
@@ -201,7 +201,7 @@ extern void (__res_close) (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___res_hostalias
 #  define __NIJI_D___res_hostalias 1
-extern const char *(__res_hostalias) (const res_state , const char *, char *, unsigned long) __NIJI_NOTHROW;
+extern const char *(__res_hostalias) (const res_state , const char *, char *, size_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___res_init
 #  define __NIJI_D___res_init 1
@@ -336,7 +336,7 @@ extern FILE *freopen64 (const char *, const char *, FILE *) __attribute__ ((__no
 # endif
 # ifndef __NIJI_D_fseeko64
 #  define __NIJI_D_fseeko64 1
-extern int fseeko64 (FILE *, long, int) __attribute__ ((__nonnull__ (1)));
+extern int fseeko64 (FILE *, __off64_t, int) __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_fsetpos64
 #  define __NIJI_D_fsetpos64 1
@@ -344,7 +344,7 @@ extern int fsetpos64 (FILE *, const fpos64_t *) __attribute__ ((__nonnull__ (1))
 # endif
 # ifndef __NIJI_D_ftello64
 #  define __NIJI_D_ftello64 1
-extern long ftello64 (FILE *) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+extern __off64_t ftello64 (FILE *) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_tmpfile64
 #  define __NIJI_D_tmpfile64 1

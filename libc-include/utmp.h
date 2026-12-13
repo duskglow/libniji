@@ -73,12 +73,10 @@ struct utmp;
 extern struct utmp *getutent (void) __NIJI_NOTHROW;
 # endif
 struct utmp;
-struct utmp;
 # ifndef __NIJI_D_getutid
 #  define __NIJI_D_getutid 1
 extern struct utmp *getutid (const struct utmp *) __NIJI_NOTHROW;
 # endif
-struct utmp;
 struct utmp;
 # ifndef __NIJI_D_getutline
 #  define __NIJI_D_getutline 1
@@ -102,7 +100,6 @@ extern int logout (const char *) __NIJI_NOTHROW;
 extern void logwtmp (const char *, const char *, const char *) __NIJI_NOTHROW;
 # endif
 struct utmp;
-struct utmp;
 # ifndef __NIJI_D_pututline
 #  define __NIJI_D_pututline 1
 extern struct utmp *pututline (const struct utmp *) __NIJI_NOTHROW;
@@ -123,20 +120,15 @@ extern int utmpname (const char *) __NIJI_NOTHROW;
 #endif
 #if defined __USE_MISC
 struct utmp;
-struct utmp;
 # ifndef __NIJI_D_getutent_r
 #  define __NIJI_D_getutent_r 1
 extern int getutent_r (struct utmp *, struct utmp **) __NIJI_NOTHROW;
 # endif
 struct utmp;
-struct utmp;
-struct utmp;
 # ifndef __NIJI_D_getutid_r
 #  define __NIJI_D_getutid_r 1
 extern int getutid_r (const struct utmp *, struct utmp *, struct utmp **) __NIJI_NOTHROW;
 # endif
-struct utmp;
-struct utmp;
 struct utmp;
 # ifndef __NIJI_D_getutline_r
 #  define __NIJI_D_getutline_r 1

@@ -626,11 +626,11 @@ extern td_err_e td_ta_get_stats (const td_thragent_t *, td_ta_stats_t *);
 # endif
 # ifndef __NIJI_D_td_ta_map_id2thr
 #  define __NIJI_D_td_ta_map_id2thr 1
-extern td_err_e td_ta_map_id2thr (const td_thragent_t *, unsigned long, td_thrhandle_t *);
+extern td_err_e td_ta_map_id2thr (const td_thragent_t *, pthread_t, td_thrhandle_t *);
 # endif
 # ifndef __NIJI_D_td_ta_map_lwp2thr
 #  define __NIJI_D_td_ta_map_lwp2thr 1
-extern td_err_e td_ta_map_lwp2thr (const td_thragent_t *, int, td_thrhandle_t *);
+extern td_err_e td_ta_map_lwp2thr (const td_thragent_t *, lwpid_t, td_thrhandle_t *);
 # endif
 struct ps_prochandle;
 # ifndef __NIJI_D_td_ta_new
@@ -687,7 +687,7 @@ extern td_err_e td_thr_getfpregs (const td_thrhandle_t *, prfpregset_t *);
 # endif
 # ifndef __NIJI_D_td_thr_getgregs
 #  define __NIJI_D_td_thr_getgregs 1
-extern td_err_e td_thr_getgregs (const td_thrhandle_t *, unsigned long long [27]);
+extern td_err_e td_thr_getgregs (const td_thrhandle_t *, elf_greg_t [27]);
 # endif
 # ifndef __NIJI_D_td_thr_getxregs
 #  define __NIJI_D_td_thr_getxregs 1
@@ -707,7 +707,7 @@ extern td_err_e td_thr_setfpregs (const td_thrhandle_t *, const prfpregset_t *);
 # endif
 # ifndef __NIJI_D_td_thr_setgregs
 #  define __NIJI_D_td_thr_setgregs 1
-extern td_err_e td_thr_setgregs (const td_thrhandle_t *, unsigned long long [27]);
+extern td_err_e td_thr_setgregs (const td_thrhandle_t *, elf_greg_t [27]);
 # endif
 # ifndef __NIJI_D_td_thr_setprio
 #  define __NIJI_D_td_thr_setprio 1
@@ -727,15 +727,15 @@ extern td_err_e td_thr_sigsetmask (const td_thrhandle_t *, const sigset_t *);
 # endif
 # ifndef __NIJI_D_td_thr_tls_get_addr
 #  define __NIJI_D_td_thr_tls_get_addr 1
-extern td_err_e td_thr_tls_get_addr (const td_thrhandle_t *, void *, unsigned long, void * *);
+extern td_err_e td_thr_tls_get_addr (const td_thrhandle_t *, psaddr_t, size_t, psaddr_t *);
 # endif
 # ifndef __NIJI_D_td_thr_tlsbase
 #  define __NIJI_D_td_thr_tlsbase 1
-extern td_err_e td_thr_tlsbase (const td_thrhandle_t *, long unsigned int, void * *);
+extern td_err_e td_thr_tlsbase (const td_thrhandle_t *, long unsigned int, psaddr_t *);
 # endif
 # ifndef __NIJI_D_td_thr_tsd
 #  define __NIJI_D_td_thr_tsd 1
-extern td_err_e td_thr_tsd (const td_thrhandle_t *, const unsigned int , void **);
+extern td_err_e td_thr_tsd (const td_thrhandle_t *, const thread_key_t , void **);
 # endif
 # ifndef __NIJI_D_td_thr_validate
 #  define __NIJI_D_td_thr_validate 1

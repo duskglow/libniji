@@ -666,3 +666,120 @@ text = '^K?COUNT +((glibc|p<n>) +)?(pie[03]|time|res0) +((glibc|p<n>) +user\[)?i
 serial = '^2026-12-11\.1$'
 reason = "libniji dynamic start-up on Skylake-SP, 14 to 20 percent fewer user instructions and 4 or 5 fewer user page faults on every row, one system call fewer, as A-73 on Zen 1. The same run measured 2026-12-10.2's products (p234) and 2026-12-11.1's (p235) with the same kit: startup min pie0 134183 -> 115038 (-14.3%), pie3 217960 -> 175449 (-19.5%), time 143954 -> 122961 (-14.6%), faults 48/63/51 -> 44/59/47; kstart median pie0 134145 -> 115000, pie3 217884 -> 175372, time 143916 -> 122923, system calls 31/61/31 -> 30/60/30, kernel-side faults 3/4/3 -> 1/2/1; rstart res0 206449 -> 174361 (-15.5%), faults 53 -> 48, system calls 44 -> 43. pie0 is now 7.4 percent above the reference (2026-12-10.2: 25.6). The rest of each move is the kit (SNAPSHOT-KIT-LOADER-PROOF, A-72): 2026-12-10.2's products measured 351 to 461 fewer than in their own run (startup pie0 134534 -> 134183, pie3 218421 -> 217960) and the reference rows 20 to 23 fewer, with their faults unchanged; every row gained 'libpath_len N interp_len N'"
 ref = "RELEASE-SNAPSHOT-1211A"
+
+[[allow]]
+id = "A-75"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 0 -> 1$'
+serial = '^2026-12-12\.2$'
+reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot; at 2026-12-12.2 the removals (TOTAL headers-with-removals=8: alloca.h, string.h, time.h and wctype.h, each without and with -D_GNU_SOURCE) are attribute spellings only, recorded by A-4: __malloc__ and __alloc_size__ on alloca, __warn_unused_result__ on strdup and strndup, __format__/__strftime__ on strftime, __pure__ on the isw* classifiers. No declaration or public macro went away. The headers' attributes now follow the reference's declarations as attr_probe measures them (ATTR-PROBE-DRIFT b6035d263, D-X.234; ATTR-PROBE-DECL-ALL-2 4437278cc); the same regeneration added __const__ in netinet/in.h and stdbit.h, and HEADERS-LARGEFILE-SOURCE-2 added __NIJI_LFS"
+ref = "RELEASE-SNAPSHOT-1212B"
+
+[[allow]]
+id = "A-76"
+steps = '^fm$'
+change = "added|removed"
+text = '^SUMMARY units=N COMPILE=(83|87)$'
+serial = '^2026-12-12\.2$'
+reason = "HEADERS-LARGEFILE-SOURCE-2 (08fc9595e) added two header configurations to the matrix, lfs (-std=c17 -D_LARGEFILE_SOURCE) and lfs64strict (-std=c17 -D_LARGEFILE64_SOURCE), at -O0 and -O2: 4 more configurations, units 20086 -> 21054, bad=0. Each configuration has the one standing COMPILE row 'sys/vm86.h COMPILE stock=fail niji=ok', so COMPILE goes 83 -> 87 with no new kind of row"
+ref = "RELEASE-SNAPSHOT-1212B"
+
+[[allow]]
+id = "A-77"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((624584|602032) bytes\); debug files installed: 26$'
+serial = '^2026-12-12\.2$'
+reason = "the loader's debug file 624584 -> 602032 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (6 files in crates/ld and 11 in crates/rt, which is linked into ld.so; LDSO-NO-TAIL-ZERO among the changes), so its debug file changes size, as A-17/A-21/A-40/A-71"
+ref = "RELEASE-SNAPSHOT-1212B"
+
+[[allow]]
+id = "A-78"
+steps = '^plants$'
+change = "added|removed"
+text = '^plants: 6 plants: 6 CAUGHT, (0 CAUGHT \(timeout\), )?0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, (0 WARN-SKIP, )?0 BUILD-TIMEOUT$'
+serial = '^2026-12-12\.2$'
+reason = "the summary line's format only: xtask plants now also counts 'CAUGHT (timeout)' (PLANTS-TIMEOUT-PRESSURE-2, d0f48d3d8) and 'WARN-SKIP' (PLANTS-SKIP-NOT-CAUGHT, 32b260ca3). The same 6 plants, all 6 caught, none by timeout or skip"
+ref = "RELEASE-SNAPSHOT-1212B"
+
+[[allow]]
+id = "A-79"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +((glibc|p<n>) +)?(pie[03]|time|res0) +((glibc|p<n>) +user\[)?instr_median +(N|100857|100858|100862|102996|102999|114569|114571|114793|122521|122745|136093|136095|173747|173966|174953|175150) +instr_min +(100857|100858|102996|114569|114601|114793|114837|122520|122552|122745|122789|136093|173747|173966|174951|174998|175150|175209) +instr_max +N +faults_median +(44|47|48|50|59|60|64) '
+serial = '^2026-12-12\.2$'
+reason = "libniji dynamic start-up on Zen 1, about 0.2 percent fewer user instructions on every row: the libraries, not the kit. The same run measured 2026-12-11.1's products (p234), which gave their own 2026-12-11.1 values exactly (startup min pie0 114837, pie3 175209, time 122789; faults 44/59/48), and 2026-12-12.2's: startup min pie0 114837 -> 114601 (-236), pie3 175209 -> 174998 (-211), time 122789 -> 122552 (-237); user faults pie0 44 unchanged, pie3 59 -> 60, time 48 -> 47; kstart median pie0 114793 -> 114571, pie3 175150 -> 174953, time 122745 -> 122521; rstart res0 173966 -> 173747 (-219). System calls (29/59/29, res0 41) and kernel-side faults unchanged. Reference rows: median +1 to +5 with the minimum within 1, spread (A-16/A-19). Start-up-reachable changes between the heads: LDSO-NO-TAIL-ZERO, BSS-BY-FIRST-USE-2, LAYOUT-DYN-TRACE-4, LIBC-SO-STATICS-DIRECT-2, HEAP-LARGE-MODE-3, THREAD-MODE-UNIFY-7; not measured per story here"
+ref = "RELEASE-SNAPSHOT-1212B"
+
+[[allow]]
+id = "A-80"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +((glibc|p<n>) +)?(pie[03]|time|res0) +((glibc|p<n>) +user\[)?instr_median +(N|114757|115000|122679|122923|174123|174361|175154|175372) +instr_min +(114757|114795|115000|115038|122679|122717|122923|122961|174123|174361|175154|175231|175372|175449) +instr_max +N +faults_median +(44|46|47|48|59|60) '
+serial = '^2026-12-12\.2$'
+reason = "libniji dynamic start-up on Skylake-SP, about 0.2 percent fewer user instructions on every row, as A-79 on Zen 1. The same run measured 2026-12-11.1's products (p234), which gave their own 2026-12-11.1 values exactly (startup min pie0 115038, pie3 175449, time 122961; faults 44/59/47), and 2026-12-12.2's: startup min pie0 -> 114795 (-243), pie3 -> 175231 (-218), time -> 122717 (-244); user faults pie3 59 -> 60, time 47 -> 46; kstart median pie0 115000 -> 114757, pie3 175372 -> 175154, time 122923 -> 122679; rstart res0 174361 -> 174123 (-238). System calls unchanged (30/60/30); reference rows unchanged"
+ref = "RELEASE-SNAPSHOT-1212B"
+
+[[allow]]
+id = "A-81"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 1 -> 0$'
+serial = '^2026-12-12\.3$'
+reason = "hdrdiff ends rc 0 when no name was removed from libc6-dev against the previous snapshot. 2026-12-12.2 ended rc 1 on attribute-spelling removals (A-75); at 2026-12-12.3 TOTAL headers-with-removals=0 added-names=2 errors=0, the two additions being __NIJI_D_m_MAP_ANONYMOUS in sys/mman.h (without and with -D_GNU_SOURCE): HEADERS-MAP-ANON (458f0910e, libniji#33), the change this snapshot was cut for. The advisory 'rc=0, wanted == 1 (previous)' line follows from the same rc change"
+ref = "RELEASE-SNAPSHOT-1212C"
+
+[[allow]]
+id = "A-82"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((602032|603048) bytes\); debug files installed: 26$'
+serial = '^2026-12-12\.3$'
+reason = "the loader's debug file 602032 -> 603048 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 004b44f1... at 2026-12-12.2, 3063652e... at 2026-12-12.3; crates/ld changed with DLOPEN-NOLOAD-ERROR-2 and TRUST-VERDICT-2), so its debug file changes size, as A-17/A-21/A-40/A-77"
+ref = "RELEASE-SNAPSHOT-1212C"
+
+[[allow]]
+id = "A-83"
+steps = '^(kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^KCOUNT (pie[03]|time) (glibc|p<n>) user\[instr_median (100857|100858|100862|102996|102999|114569|114571|122520|122521|136093|136095|174951|174953) instr_min (100857|100858|102996|114569|122520|136093|174951) instr_max N faults_median (44|47|48|50|60|64) '
+serial = '^2026-12-12\.3$'
+reason = "Zen 1 kstart/rstart medians moved by 1 to 5 instructions on reference (glibc) and libniji rows alike, each down to its own minimum; every minimum is unchanged except kstart pie0 glibc 100858 -> 100857, the value rstart's pie0 glibc row had at both snapshots. Faults unchanged on every row (44/47/48/50/60/64). Run-to-run spread of the median, as A-16, A-19, A-36, A-38 and A-43; startup-zen1 and the skylake-sp start-up rows show no difference"
+ref = "RELEASE-SNAPSHOT-1212C"
+
+[[allow]]
+id = "A-84"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 0 -> 1$'
+serial = '^2026-12-13\.1$'
+reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot. At 2026-12-13.1 the only removal is the libniji-internal guard __NIJI_D_struct_sysinfo in sys/sysinfo.h (without and with -D_GNU_SOURCE): <sys/sysinfo.h> now takes struct sysinfo from the kernel UAPI's <linux/kernel.h>, HEADERS-KERNEL-PAIR-PARITY (39c78d858, D-X.263), so the kernel's names (_AC, __ALIGN_KERNEL, __aligned_u64, ...) are added there and the libniji definition and its guard went; no public name was removed. The other additions are _STRUCT_TIMESPEC (the same story's struct timespec guard) and reserved typedef names (__gwchar_t, __itimer_which_t, __rusage_who_t, __rlimit_resource_t, __re_size_t) with their __NIJI_D_ guards, HEADERS-TYPEDEF-SPELLING-2 (87c2617c8, libniji#35). TOTAL headers-with-removals=2 added-names=417 errors=0. The advisory 'rc=1, wanted == 0 (previous)' line follows from the same rc change"
+ref = "RELEASE-SNAPSHOT-1213B"
+
+[[allow]]
+id = "A-85"
+steps = '^(kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^KCOUNT (pie0 glibc user\[instr_median 1008(57|60) instr_min 100857|pie3 p<n> user\[instr_median 17495[13] instr_min 174951|time glibc user\[instr_median 10299[68] instr_min 10299[67]|time p<n> user\[instr_median 12252[02] instr_min 122520|res0 glibc user\[instr_median 16264[45] instr_min 162644) '
+serial = '^2026-12-13\.1$'
+reason = "instr_median moved by 1 to 3 instructions on the reference's rows as much as on libniji's: kstart-zen1 glibc pie0 100857 -> 100860 and time 102996 -> 102998 (min 102996 -> 102997), libniji pie3 174951 -> 174953 and time 122520 -> 122522 with libniji's mins unchanged (174951, 122520); rstart-zen1 glibc res0 162644 -> 162645 (min unchanged). The previous product set p234, which this snapshot does not change, moved by the same amounts in the same run (pie0 114569 -> 114571, pie3 174951 -> 174953, time 122520 -> 122522); every instr_max is wider than at 2026-12-12.4 and the faults are unchanged: run-to-run spread on the zen1 host, as A-16, A-19, A-36, A-38 and A-43"
+ref = "RELEASE-SNAPSHOT-1213B"
+
+[[allow]]
+id = "A-86"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((603048|602856) bytes\); debug files installed: 26$'
+serial = '^2026-12-13\.1$'
+reason = "the loader's debug file 603048 -> 602856 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 72bb0771d1ff5679... at 2026-12-12.4, 2218d37f4c652eb8... at 2026-12-13.1; niji-ld's search.rs changed with LD-REPORT-TRUSTED-DIRS, 0add13273), so its debug file changes size, as A-17, A-21 and A-40"
+ref = "RELEASE-SNAPSHOT-1213B"
+
+[[allow]]
+id = "A-87"
+steps = '^cdiff$'
+change = "row-removed"
+text = '^readline\t(ac:build32:(ac_cv_func_strcoll_works|ac_cv_header_stdlib_h|ac_cv_header_string_h|ac_cv_header_strings_h|ac_cv_header_wchar_h|ac_cv_sizeof_wchar_t|bash_cv_func_sigsetjmp|bash_cv_func_strcoll_broken|bash_cv_wcwidth_broken)|h:build32/config\.h:(HAVE_POSIX_SIGSETJMP|HAVE_STDLIB_H|HAVE_STRCOLL|HAVE_STRINGS_H|HAVE_STRING_H|HAVE_WCHAR_H|STRCOLL_BROKEN|WCWIDTH_BROKEN))\tlibniji-vs-both$'
+serial = '^2026-12-13\.1$'
+reason = "17 libniji-vs-both rows of readline's 32-bit configure (build32, gcc -m32) went: libniji now gives the same values as both references. At 2026-12-12.4 every header check there failed on libniji, e.g. stdlib.h declared bsearch with 'long unsigned int' and defined it with size_t, which conflict under -m32 (size_t is unsigned int). HEADERS-TYPEDEF-SPELLING-2 (87c2617c8, libniji#35) spells size_t in the declarations, so stdlib.h, string.h, strings.h and wchar.h now compile under -m32 and the checks that depend on them agree. A libc change; the rows that stay (stdio.h, chown, file offset bits, sighandlers) fail on stdio.h's own size_t typedef under -m32. Probes 183029 in both runs; differing 102 -> 85"
+ref = "RELEASE-SNAPSHOT-1213B"

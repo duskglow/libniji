@@ -42,19 +42,19 @@ typedef struct __locale_struct * locale_t;
 #if 1
 # ifndef __NIJI_D_memcmp
 #  define __NIJI_D_memcmp 1
-extern int memcmp (const void *, const void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
+extern int memcmp (const void *, const void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
 # endif
 # ifndef __NIJI_D_memcpy
 #  define __NIJI_D_memcpy 1
-extern void *memcpy (void *, const void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern void *memcpy (void *, const void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_memmove
 #  define __NIJI_D_memmove 1
-extern void *memmove (void *, const void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern void *memmove (void *, const void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_memset
 #  define __NIJI_D_memset 1
-extern void *memset (void *, int, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern void *memset (void *, int, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_strcat
 #  define __NIJI_D_strcat 1
@@ -74,7 +74,7 @@ extern char *strcpy (char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonn
 # endif
 # ifndef __NIJI_D_strcspn
 #  define __NIJI_D_strcspn 1
-extern unsigned long strcspn (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
+extern size_t strcspn (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
 # endif
 # ifndef __NIJI_D_strerror
 #  define __NIJI_D_strerror 1
@@ -82,23 +82,23 @@ extern char *strerror (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_strlen
 #  define __NIJI_D_strlen 1
-extern unsigned long strlen (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __pure__));
+extern size_t strlen (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __pure__));
 # endif
 # ifndef __NIJI_D_strncat
 #  define __NIJI_D_strncat 1
-extern char *strncat (char *, const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern char *strncat (char *, const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_strncmp
 #  define __NIJI_D_strncmp 1
-extern int strncmp (const char *, const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
+extern int strncmp (const char *, const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
 # endif
 # ifndef __NIJI_D_strncpy
 #  define __NIJI_D_strncpy 1
-extern char *strncpy (char *, const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern char *strncpy (char *, const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_strspn
 #  define __NIJI_D_strspn 1
-extern unsigned long strspn (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
+extern size_t strspn (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
 # endif
 # ifndef __NIJI_D_strtok
 #  define __NIJI_D_strtok 1
@@ -106,7 +106,7 @@ extern char *strtok (char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonn
 # endif
 # ifndef __NIJI_D_strxfrm
 #  define __NIJI_D_strxfrm 1
-extern unsigned long strxfrm (char *, const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern size_t strxfrm (char *, const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
 #if __NIJI_POSIX >= 1
@@ -119,9 +119,9 @@ extern char *strtok_r (char *, const char *, char **) __NIJI_NOTHROW __attribute
 # ifndef __NIJI_D_strerror_r
 #  define __NIJI_D_strerror_r 1
 #  if __NIJI_POSIX >= 200112 && !defined __USE_GNU
-extern int strerror_r (int, char *, unsigned long) __NIJI_NOTHROW __asm__ ("__xpg_strerror_r") __attribute__ ((__nonnull__ (2)));
+extern int strerror_r (int, char *, size_t) __NIJI_NOTHROW __asm__ ("__xpg_strerror_r") __attribute__ ((__nonnull__ (2)));
 #  elif defined __USE_GNU
-extern char *strerror_r (int, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
+extern char *strerror_r (int, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
 #  endif
 # endif
 #endif
@@ -132,7 +132,7 @@ extern char *stpcpy (char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonn
 # endif
 # ifndef __NIJI_D_stpncpy
 #  define __NIJI_D_stpncpy 1
-extern char *stpncpy (char *, const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern char *stpncpy (char *, const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_strcoll_l
 #  define __NIJI_D_strcoll_l 1
@@ -144,7 +144,7 @@ extern char *strerror_l (int, locale_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_strnlen
 #  define __NIJI_D_strnlen 1
-extern unsigned long strnlen (const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __pure__));
+extern size_t strnlen (const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __pure__));
 # endif
 # ifndef __NIJI_D_strsignal
 #  define __NIJI_D_strsignal 1
@@ -152,13 +152,13 @@ extern char *strsignal (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_strxfrm_l
 #  define __NIJI_D_strxfrm_l 1
-extern unsigned long strxfrm_l (char *, const char *, unsigned long, locale_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
+extern size_t strxfrm_l (char *, const char *, size_t, locale_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
 # endif
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_ISOC >= 2023
 # ifndef __NIJI_D_strndup
 #  define __NIJI_D_strndup 1
-extern char *strndup (const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __malloc__));
+extern char *strndup (const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __malloc__));
 # endif
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450 || __NIJI_ISOC >= 2023
@@ -170,7 +170,7 @@ extern char *strdup (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1
 #if defined __USE_GNU
 # ifndef __NIJI_D_memfrob
 #  define __NIJI_D_memfrob 1
-extern void *memfrob (void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern void *memfrob (void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_sigabbrev_np
 #  define __NIJI_D_sigabbrev_np 1
@@ -200,19 +200,19 @@ extern int strverscmp (const char *, const char *) __NIJI_NOTHROW __attribute__ 
 #if defined __USE_MISC
 # ifndef __NIJI_D_bcmp
 #  define __NIJI_D_bcmp 1
-extern int bcmp (const void *, const void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
+extern int bcmp (const void *, const void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
 # endif
 # ifndef __NIJI_D_bcopy
 #  define __NIJI_D_bcopy 1
-extern void bcopy (const void *, void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern void bcopy (const void *, void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_bzero
 #  define __NIJI_D_bzero 1
-extern void bzero (void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern void bzero (void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_explicit_bzero
 #  define __NIJI_D_explicit_bzero 1
-extern void explicit_bzero (void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+extern void explicit_bzero (void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_ffs
 #  define __NIJI_D_ffs 1
@@ -228,11 +228,11 @@ extern int ffsll (long long int) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 # ifndef __NIJI_D_memmem
 #  define __NIJI_D_memmem 1
-extern void *memmem (const void *, unsigned long, const void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3), __pure__));
+extern void *memmem (const void *, size_t, const void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3), __pure__));
 # endif
 # ifndef __NIJI_D_mempcpy
 #  define __NIJI_D_mempcpy 1
-extern void *mempcpy (void *, const void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern void *mempcpy (void *, const void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_strcasecmp
 #  define __NIJI_D_strcasecmp 1
@@ -244,19 +244,19 @@ extern int strcasecmp_l (const char *, const char *, locale_t) __NIJI_NOTHROW __
 # endif
 # ifndef __NIJI_D_strlcat
 #  define __NIJI_D_strlcat 1
-extern unsigned long strlcat (char *, const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern size_t strlcat (char *, const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_strlcpy
 #  define __NIJI_D_strlcpy 1
-extern unsigned long strlcpy (char *, const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern size_t strlcpy (char *, const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_strncasecmp
 #  define __NIJI_D_strncasecmp 1
-extern int strncasecmp (const char *, const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
+extern int strncasecmp (const char *, const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
 # endif
 # ifndef __NIJI_D_strncasecmp_l
 #  define __NIJI_D_strncasecmp_l 1
-extern int strncasecmp_l (const char *, const char *, unsigned long, locale_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 4), __pure__));
+extern int strncasecmp_l (const char *, const char *, size_t, locale_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 4), __pure__));
 # endif
 # ifndef __NIJI_D_strsep
 #  define __NIJI_D_strsep 1
@@ -266,7 +266,7 @@ extern char *strsep (char **, const char *) __NIJI_NOTHROW __attribute__ ((__non
 #if defined __USE_MISC || __NIJI_XSI >= 400 || __NIJI_ISOC >= 2023
 # ifndef __NIJI_D_memccpy
 #  define __NIJI_D_memccpy 1
-extern void *memccpy (void *, const void *, int, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+extern void *memccpy (void *, const void *, int, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 #endif
 #if __NIJI_FORTIFY > 0
@@ -287,7 +287,7 @@ extern void *memccpy (void *, const void *, int, unsigned long) __NIJI_NOTHROW _
 #if (defined __USE_MISC) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_bcopy
 #  define __NIJI_F_bcopy 1
-__NIJI_FORTIFY_FN void bcopy (const void *__p0, void *__p1, unsigned long __p2) __NIJI_NOTHROW
+__NIJI_FORTIFY_FN void bcopy (const void *__p0, void *__p1, size_t __p2) __NIJI_NOTHROW
 {
   __builtin___memmove_chk (__p1, __p0, __p2, __NIJI_BOS (__p1, 0));
 }
@@ -296,7 +296,7 @@ __NIJI_FORTIFY_FN void bcopy (const void *__p0, void *__p1, unsigned long __p2) 
 #if (defined __USE_MISC) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_bzero
 #  define __NIJI_F_bzero 1
-__NIJI_FORTIFY_FN void bzero (void *__p0, unsigned long __p1) __NIJI_NOTHROW
+__NIJI_FORTIFY_FN void bzero (void *__p0, size_t __p1) __NIJI_NOTHROW
 {
   __builtin___memset_chk (__p0, 0, __p1, __NIJI_BOS (__p0, 0));
 }
@@ -309,8 +309,8 @@ __NIJI_FORTIFY_FN void bzero (void *__p0, unsigned long __p1) __NIJI_NOTHROW
 #   define __NIJI_D___explicit_bzero_chk 1
 extern void __explicit_bzero_chk (void *, unsigned long, unsigned long) __NIJI_NOTHROW;
 #  endif
-extern void __niji_plain_explicit_bzero (void *, unsigned long) __NIJI_NOTHROW __asm__ ("explicit_bzero");
-__NIJI_FORTIFY_FN void explicit_bzero (void *__p0, unsigned long __p1) __NIJI_NOTHROW
+extern void __niji_plain_explicit_bzero (void *, size_t) __NIJI_NOTHROW __asm__ ("explicit_bzero");
+__NIJI_FORTIFY_FN void explicit_bzero (void *__p0, size_t __p1) __NIJI_NOTHROW
 {
   if (__NIJI_BOS (__p0, 0) == (__SIZE_TYPE__) -1 || (__builtin_constant_p (__p1 <= __NIJI_BOS (__p0, 0)) && (__p1 <= __NIJI_BOS (__p0, 0))))
     { __niji_plain_explicit_bzero (__p0, __p1); return; }
@@ -321,7 +321,7 @@ __NIJI_FORTIFY_FN void explicit_bzero (void *__p0, unsigned long __p1) __NIJI_NO
 #if (1) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_memcpy
 #  define __NIJI_F_memcpy 1
-__NIJI_FORTIFY_FN void *memcpy (void *__p0, const void *__p1, unsigned long __p2) __NIJI_NOTHROW
+__NIJI_FORTIFY_FN void *memcpy (void *__p0, const void *__p1, size_t __p2) __NIJI_NOTHROW
 {
   return __builtin___memcpy_chk (__p0, __p1, __p2, __NIJI_BOS (__p0, 0));
 }
@@ -330,7 +330,7 @@ __NIJI_FORTIFY_FN void *memcpy (void *__p0, const void *__p1, unsigned long __p2
 #if (1) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_memmove
 #  define __NIJI_F_memmove 1
-__NIJI_FORTIFY_FN void *memmove (void *__p0, const void *__p1, unsigned long __p2) __NIJI_NOTHROW
+__NIJI_FORTIFY_FN void *memmove (void *__p0, const void *__p1, size_t __p2) __NIJI_NOTHROW
 {
   return __builtin___memmove_chk (__p0, __p1, __p2, __NIJI_BOS (__p0, 0));
 }
@@ -339,7 +339,7 @@ __NIJI_FORTIFY_FN void *memmove (void *__p0, const void *__p1, unsigned long __p
 #if (defined __USE_MISC) && __NIJI_GNU && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_mempcpy
 #  define __NIJI_F_mempcpy 1
-__NIJI_FORTIFY_FN void *mempcpy (void *__p0, const void *__p1, unsigned long __p2) __NIJI_NOTHROW
+__NIJI_FORTIFY_FN void *mempcpy (void *__p0, const void *__p1, size_t __p2) __NIJI_NOTHROW
 {
   return __builtin___mempcpy_chk (__p0, __p1, __p2, __NIJI_BOS (__p0, 0));
 }
@@ -348,7 +348,7 @@ __NIJI_FORTIFY_FN void *mempcpy (void *__p0, const void *__p1, unsigned long __p
 #if (1) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_memset
 #  define __NIJI_F_memset 1
-__NIJI_FORTIFY_FN void *memset (void *__p0, int __p1, unsigned long __p2) __NIJI_NOTHROW
+__NIJI_FORTIFY_FN void *memset (void *__p0, int __p1, size_t __p2) __NIJI_NOTHROW
 {
   return __builtin___memset_chk (__p0, __p1, __p2, __NIJI_BOS (__p0, 0));
 }
@@ -366,7 +366,7 @@ __NIJI_FORTIFY_FN char *stpcpy (char *__p0, const char *__p1) __NIJI_NOTHROW
 #if (__NIJI_POSIX >= 200809) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_stpncpy
 #  define __NIJI_F_stpncpy 1
-__NIJI_FORTIFY_FN char *stpncpy (char *__p0, const char *__p1, unsigned long __p2) __NIJI_NOTHROW
+__NIJI_FORTIFY_FN char *stpncpy (char *__p0, const char *__p1, size_t __p2) __NIJI_NOTHROW
 {
   return __builtin___stpncpy_chk (__p0, __p1, __p2, __NIJI_BOS (__p0, (__NIJI_FORTIFY > 1)));
 }
@@ -397,8 +397,8 @@ __NIJI_FORTIFY_FN char *strcpy (char *__p0, const char *__p1) __NIJI_NOTHROW
 #   define __NIJI_D___strlcat_chk 1
 extern unsigned long __strlcat_chk (char *, const char *, unsigned long, unsigned long) __NIJI_NOTHROW;
 #  endif
-extern unsigned long __niji_plain_strlcat (char *, const char *, unsigned long) __NIJI_NOTHROW __asm__ ("strlcat");
-__NIJI_FORTIFY_FN unsigned long strlcat (char *__p0, const char *__p1, unsigned long __p2) __NIJI_NOTHROW
+extern size_t __niji_plain_strlcat (char *, const char *, size_t) __NIJI_NOTHROW __asm__ ("strlcat");
+__NIJI_FORTIFY_FN size_t strlcat (char *__p0, const char *__p1, size_t __p2) __NIJI_NOTHROW
 {
   if (__NIJI_BOS (__p0, (__NIJI_FORTIFY > 1)) == (__SIZE_TYPE__) -1 || (__builtin_constant_p (__p2 <= __NIJI_BOS (__p0, (__NIJI_FORTIFY > 1))) && (__p2 <= __NIJI_BOS (__p0, (__NIJI_FORTIFY > 1)))))
     return __niji_plain_strlcat (__p0, __p1, __p2);
@@ -413,8 +413,8 @@ __NIJI_FORTIFY_FN unsigned long strlcat (char *__p0, const char *__p1, unsigned 
 #   define __NIJI_D___strlcpy_chk 1
 extern unsigned long __strlcpy_chk (char *, const char *, unsigned long, unsigned long) __NIJI_NOTHROW;
 #  endif
-extern unsigned long __niji_plain_strlcpy (char *, const char *, unsigned long) __NIJI_NOTHROW __asm__ ("strlcpy");
-__NIJI_FORTIFY_FN unsigned long strlcpy (char *__p0, const char *__p1, unsigned long __p2) __NIJI_NOTHROW
+extern size_t __niji_plain_strlcpy (char *, const char *, size_t) __NIJI_NOTHROW __asm__ ("strlcpy");
+__NIJI_FORTIFY_FN size_t strlcpy (char *__p0, const char *__p1, size_t __p2) __NIJI_NOTHROW
 {
   if (__NIJI_BOS (__p0, (__NIJI_FORTIFY > 1)) == (__SIZE_TYPE__) -1 || (__builtin_constant_p (__p2 <= __NIJI_BOS (__p0, (__NIJI_FORTIFY > 1))) && (__p2 <= __NIJI_BOS (__p0, (__NIJI_FORTIFY > 1)))))
     return __niji_plain_strlcpy (__p0, __p1, __p2);
@@ -425,7 +425,7 @@ __NIJI_FORTIFY_FN unsigned long strlcpy (char *__p0, const char *__p1, unsigned 
 #if (1) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_strncat
 #  define __NIJI_F_strncat 1
-__NIJI_FORTIFY_FN char *strncat (char *__p0, const char *__p1, unsigned long __p2) __NIJI_NOTHROW
+__NIJI_FORTIFY_FN char *strncat (char *__p0, const char *__p1, size_t __p2) __NIJI_NOTHROW
 {
   return __builtin___strncat_chk (__p0, __p1, __p2, __NIJI_BOS (__p0, (__NIJI_FORTIFY > 1)));
 }
@@ -434,7 +434,7 @@ __NIJI_FORTIFY_FN char *strncat (char *__p0, const char *__p1, unsigned long __p
 #if (1) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_strncpy
 #  define __NIJI_F_strncpy 1
-__NIJI_FORTIFY_FN char *strncpy (char *__p0, const char *__p1, unsigned long __p2) __NIJI_NOTHROW
+__NIJI_FORTIFY_FN char *strncpy (char *__p0, const char *__p1, size_t __p2) __NIJI_NOTHROW
 {
   return __builtin___strncpy_chk (__p0, __p1, __p2, __NIJI_BOS (__p0, (__NIJI_FORTIFY > 1)));
 }

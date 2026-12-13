@@ -1,0 +1,19 @@
+{
+  "task": "PLANTS-BUILD-WHAT-IS-READ-2",
+  "result": "merged next; plants judges `cargo xtask <cmd>` by affected's step rule (no products for static, its named checks, audits); the earlier survivor was a mis-aimed plant (fixed); static's product-reading checks (align, partial-write) now print skip lines so a products-less copy never reports them as caught",
+  "branch": "task/plants-build-what-is-read-2",
+  "head": "1da0c9a90",
+  "jobs": [{"host": "keke", "label": "plants-build-what-is-read-2-gate"}, {"host": "keke", "label": "plants-build-what-is-read-2-plants2"}],
+  "rulings": [],
+  "informational": [
+    "pbr-layout-check-dropped SURVIVED in plants-build-what-is-read-plants because its command ran the judge test, which the mutation cannot reach (layout-check is never a by-name static check, so xtask_step_reads_none stays false). The mutation breaks affected's needs_products only. The plant now runs layout_manifest_names_select_the_layout_check. Not a hole in the rule.",
+    "next's cmd_need (GATE-PASS2-PRODUCTS-ONLY-2) is a step-ordering rule (what a step waits for), not a second list of steps that read products; kept separate",
+    "Not done: a doctest rule (`cargo test --doc` is still judged may-read). No test yet enforces that a future static check that reads products prints a skip line",
+    "The merge commit carries git's default message without a Co-Authored-By trailer (amending would need a force-push)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "plants run of 4 EBC-CONST-LITERALS-2 plants (no products read), wall seconds; leg 1-2 numbers, not re-measured this leg", "before": 1141, "after": 599, "unit": "s", "measured": false},
+    {"kind": "correctness", "what": "a plant only align or partial-write could catch under `cargo xtask static` in a copy without products: SURVIVED with no reason -> SURVIVED naming the skipped check", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

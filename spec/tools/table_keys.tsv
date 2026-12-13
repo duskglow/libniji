@@ -21,6 +21,7 @@ headers/export-decls-accept.tsv	name	key	row
 headers/fnmembers.tsv	type,member	-	row
 headers/fortify.tsv	name	key	row
 headers/iso10646.tsv	unicode	-	row
+headers/kernel-guards.tsv	tag	key	row
 headers/levels.tsv	id	-	row
 headers/macro-groups.tsv	key	key	row
 headers/nested-tags.tsv	tag	key	row
@@ -42,6 +43,7 @@ headers/slices/s14.tsv	header	-	row
 headers/slices/s15.tsv	header	-	row
 headers/slices/s16.tsv	header	-	row
 headers/slices/s17.tsv	header	-	row
+headers/typedef-spelling-listed.tsv	name,position,niji	key	row
 spec/abi/callsites.tsv	name,header,mode,configs	-	row
 spec/abi/chk-prototypes.tsv	name	key	row
 spec/abi/compat-missing-libm.tsv	symbol	key	row
@@ -77,6 +79,7 @@ spec/abi/macros.tsv	name	key	row
 spec/abi/native.tsv	kind,name	-	row
 spec/abi/noexcept.tsv	name	key	row
 spec/abi/prototypes-additions.tsv	name	-	row
+spec/abi/prototype-spellings.tsv	name,position,spelling	key	row
 spec/abi/prototypes.tsv	name	key	row
 spec/abi/sigmsgs.tsv	signal	-	row
 spec/abi/stubs.tsv	function	key	row
