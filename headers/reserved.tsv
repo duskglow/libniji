@@ -59,7 +59,7 @@ _NETINET_IN_H	emit	R-H2: include guard tested by the kernel's linux/libc-compat.
 _SYS_XATTR_H	emit	R-H2: include guard tested by the kernel's linux/libc-compat.h
 _STDIO_H	emit	R-H2: include guard tested by perl 5.40's nostdio.h (stdio.h already included: keep its FILE)
 _SIGSET_NWORDS	omit	D-X.118: internal size constant; sigset_t's size comes from typedefs.tsv
-_STRUCT_TIMESPEC	omit	D-X.118: internal guard of the reference
+_STRUCT_TIMESPEC	omit	D-X.263: defined with struct timespec, under the kernel's guard (headers/kernel-guards.tsv), not as a row of its own
 __assert_fail	emit	C.9: assert expands to a call of __assert_fail
 __assert_perror_fail	emit	C.9: assert_perror (GNU) expands to a call of __assert_perror_fail
 __assert	emit	declared by assert.h in the same configurations as __assert_fail

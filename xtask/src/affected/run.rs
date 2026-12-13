@@ -16,25 +16,39 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
         run_prechecks_or_stop(root, &log, sel)?;
     }
     if !sel.full.is_empty() {
-        println!("escalated to FULL: running the workspace clippy and `cargo xtask test`");
-        // Step times (XTASK-TEST-STEP-TIMES): a `step:` line per step on the console, those `cargo xtask test` wrote
-        // to the log among them, and the summary of all of them, slowest first.
+        println!("escalated to FULL: running the workspace clippy and `cargo xtask test`, each step as soon as what it needs has ended");
+        // Step times (XTASK-TEST-STEP-TIMES): a `step:` line per step on the console, those the steps wrote to the log
+        // among them, and the summary of all of them, slowest first.
         let mut times = crate::steptime::Steps::default();
         let (stubs_again, test_args) = full_steps(sel);
         if stubs_again {
             ok &= times.time("stubs", || step(root, &log, "stubs", Command::new(&cargo).args(["xtask", "stubs"])));
         }
-        ok &= times.time("clippy-workspace", || step_saving(root, &log, "clippy --workspace", Command::new(&cargo).args(["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]), "clippy.log"));
+        let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+        let host = host_free_cpus(&read(Path::new("/proc/stat")), &read(Path::new("/proc/loadavg")));
+        let (slots, why) = step_slots(memory_room(), cpus, host);
+        println!("note: {why}");
         let from = fs::metadata(&log).map_or(0, |m| m.len());
-        ok &= step(root, &log, &test_args.join(" "), Command::new(&cargo).args(&test_args[1..]));
-        // GATE-VALIDATION-SH-TESTS: everything includes the validation self-tests (`cargo xtask test` does not run them).
-        for s in VALIDATION_SELF_TESTS {
-            ok &= times.time(s, || step(root, &log, &format!("validation self-test {s}"), Command::new("bash").arg(s)));
+        let cheap = !test_args.contains(&crate::precheck::CHEAP_DONE);
+        let long = std::env::var("NIJI_NO_VERDICT_CACHE").as_deref() == Ok("1");
+        let plan = full_plan(&own_image(), cheap, long, slots > 1);
+        for (label, o, _) in run_steps(root, &log, plan, slots, cpus) {
+            ok &= o == Outcome::Ok;
+            if label == CLIPPY_LABEL {
+                // TOOLS-7 (1): the clippy step's whole output in one file, so a red shows every error with its context.
+                let dest = root.join("target").join("clippy.log");
+                let _ = fs::write(&dest, log_section(&read(&log), CLIPPY_LABEL));
+                if o != Outcome::Ok {
+                    println!("        full output of the failed step: {}", dest.display());
+                }
+            }
         }
         let bytes = fs::read(&log).unwrap_or_default();
         for (name, secs) in String::from_utf8_lossy(&bytes[(from as usize).min(bytes.len())..]).lines().filter_map(crate::steptime::parse) {
-            // The remez binary's per-fit lines are parts of the `remez-check` step: shown, not summed again.
-            if name.contains('/') {
+            if name == "clippy-workspace" || VALIDATION_SELF_TESTS.contains(&name) {
+                times.add(name, Duration::from_secs_f64(secs));
+            } else if name.contains('/') {
+                // The remez binary's per-fit lines are parts of the `remez-check` step: shown, not summed again.
                 println!("{}", crate::steptime::line(name, Duration::from_secs_f64(secs)));
             } else {
                 times.add(&format!("test/{name}"), Duration::from_secs_f64(secs));
@@ -109,7 +123,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
         let mut steps: Vec<RunStep<'_>> = Vec::new();
         // Every step declares what it does with the products (`ProductsUse`); `wire_products` adds the waits.
         let built = products.then(|| {
-            steps.push(products_step(&cargo, overlap));
+            steps.push(products_step(root, &cargo, overlap));
             steps.len() - 1
         });
         if sel.xtask_tests {
@@ -298,6 +312,25 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
     if ok { Ok(()) } else { Err("a selected test or check failed".into()) }
 }
 
+/// The products step's command. Alone it is `cargo xtask so`. Beside other steps it runs in its own view of the tree
+/// (`tools/so_view.py`, D-X.191), so its read watcher sees the build's opens and not the tests', and runs this
+/// process's image directly (`cargo run` would wait for the `target/debug` build lock a `cargo test` holds):
+/// `/proc/<pid>/exe`, this image even while cargo replaces `target/debug/xtask`, which so_view.py opens before it
+/// makes the view (inside the view's user namespace that link is refused).
+fn products_command(root: &Path, cargo: &str, overlap: bool) -> Command {
+    if !overlap {
+        let mut cmd = Command::new(cargo);
+        cmd.args(["xtask", "so"]);
+        return cmd;
+    }
+    let mut cmd = Command::new("python3");
+    cmd.arg("-I").arg(root.join(crate::so_cache::VIEW_SCRIPT)).arg(root).arg("--");
+    cmd.arg(format!("/proc/{}/exe", std::process::id())).arg("so");
+    // A change that makes the build read a tree file outside the cache key fails its own gate here.
+    cmd.env(crate::so_cache::READS_ENV, crate::so_cache::READS_KEY);
+    cmd
+}
+
 /// the label of the native pass set-up step.
 pub(super) const NATIVE_SETUP_LABEL: &str = "native pass set-up (prefixed loader, lib/, runner)";
 
@@ -369,13 +402,9 @@ pub(super) fn cmd_need(c: &str) -> CmdNeed {
     }
 }
 
-/// The products build: `cargo xtask so`, run directly (`/proc/self/exe`) beside other steps, where `cargo run`
-/// would wait for the `target/debug` build lock a `cargo test` holds; `/proc/self/exe` is this process's image even
-/// while cargo replaces `target/debug/xtask`.
-pub(super) fn products_step<'a>(cargo: &str, overlap: bool) -> RunStep<'a> {
-    let mut cmd = Command::new(if overlap { "/proc/self/exe" } else { cargo });
-    cmd.args(if overlap { &["so"][..] } else { &["xtask", "so"][..] });
-    let mut s = RunStep::new("products (cargo xtask so)", cmd, None, false);
+/// The products build ([`products_command`]), the step that writes the products.
+pub(super) fn products_step<'a>(root: &Path, cargo: &str, overlap: bool) -> RunStep<'a> {
+    let mut s = RunStep::new("products (cargo xtask so)", products_command(root, cargo, overlap), None, false);
     s.products = ProductsUse::Writes;
     s
 }
@@ -623,6 +652,108 @@ pub(super) fn step_slots(room: Option<u64>, cpus: usize, host: Option<usize>) ->
     }
 }
 
+/// This process's image as a path a child can run, also through `nice` (proc(5) `/proc/<pid>/exe`): it names the
+/// running binary even while cargo replaces `target/debug/xtask`. `/proc/self/exe` would name the image of the
+/// process that resolves it, which under `nice` is `nice` itself.
+pub(super) fn own_image() -> PathBuf {
+    PathBuf::from(format!("/proc/{}/exe", std::process::id()))
+}
+
+/// What process `pid` runs under that its tests can observe, a gate step inherits and the host never changes on a
+/// running job: its nice value, real-time priority and scheduling policy (`/proc/<pid>/stat` fields 19, 40 and 41)
+/// and its cgroup (`/proc/<pid>/cgroup`); proc(5). CPU affinity is not one: the host may re-pin a running job's
+/// processes one at a time (D-X.267).
+pub(super) fn process_conditions(pid: u32) -> Result<Vec<(&'static str, String)>, String> {
+    let file = |f: &str| fs::read_to_string(format!("/proc/{pid}/{f}")).map_err(|e| format!("/proc/{pid}/{f}: {e}"));
+    let stat = file("stat")?;
+    // Field 3 on: after the command name, which may hold spaces and parentheses.
+    let fields: Vec<&str> = stat.rsplit_once(") ").map_or(Vec::new(), |(_, r)| r.split(' ').collect());
+    let field = |n: usize| fields.get(n - 3).map(|s| s.to_string()).ok_or(format!("/proc/{pid}/stat: no field {n}"));
+    let cgroup = file("cgroup")?.trim().to_string();
+    let (nice, rt, policy) = (field(19)?, field(40)?, field(41)?);
+    Ok(vec![("nice", nice), ("real-time priority", rt), ("scheduling policy", policy), ("cgroup", cgroup)])
+}
+
+/// `Err` naming each condition of step `step` (`own`) that is not its gate's (`gate`), both [`process_conditions`].
+pub(super) fn conditions_differ(step: &str, own: &[(&str, String)], gate: &[(&str, String)]) -> Result<(), String> {
+    let differ = own.iter().zip(gate).filter(|(a, b)| a != b);
+    let diff: Vec<String> = differ.map(|((k, a), (_, b))| format!("{k} {a} (the gate's {b})")).collect();
+    if diff.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "step {step} runs libniji's tests or processes under other conditions than its gate: {}. Run it as the \
+         gate's own child (no nice, chrt or other cgroup), or list it in LOW_PRIORITY_STEPS if it runs no \
+         test (D-X.267)",
+        diff.join(", ")
+    ))
+}
+
+/// Whether this process (gate step `step`) runs under its parent's conditions ([`process_conditions`]): the parent
+/// is the gate (`affected`'s run, or `cargo` for `cargo xtask test`).
+pub(crate) fn same_conditions_as_parent(step: &str) -> Result<(), String> {
+    let parent = process_conditions(std::os::unix::process::parent_id())?;
+    conditions_differ(step, &process_conditions(std::process::id())?, &parent)
+}
+
+/// The label of the escalated FULL run's workspace clippy step.
+pub(super) const CLIPPY_LABEL: &str = "clippy --workspace";
+
+/// The escalated FULL run's steps after the prechecks: `cargo xtask test`'s steps ([`crate::GATE_STEPS`], each as
+/// `cargo xtask test-step <name>` of this binary), the workspace clippy and the validation self-tests, each after
+/// what it needs. The workspace test build goes beside the products build (the products' cargo builds use target
+/// directories of their own); the first pass after both; every other step that runs or reads products after the
+/// products. `cheap`: the cheap steps first, everything after them; `long`: the long sweeps too. `beside` (more than
+/// one step at a time): the steps that run no test ([`crate::low_priority_step`]) run at nice 19, so they take the
+/// CPUs the others leave idle; every other step runs at the gate's priority, as in the serial gate, and keeps its own
+/// test threads. `exe` is the program each step runs ([`own_image`] in the gate).
+pub(super) fn full_plan<'a>(exe: &Path, cheap: bool, long: bool, beside: bool) -> Vec<RunStep<'a>> {
+    let mut steps: Vec<RunStep<'a>> = Vec::new();
+    let mut add = |label: &str, args: &[&str], after: Vec<usize>| {
+        let niced = beside && args.get(1).is_some_and(|s| crate::low_priority_step(s));
+        let mut cmd = Command::new(if niced { Path::new("nice") } else { exe });
+        if niced {
+            cmd.args(["-n".as_ref(), "19".as_ref(), exe.as_os_str()]);
+        }
+        cmd.args(args);
+        let mut s = RunStep::new(label, cmd, None, false);
+        s.after = after;
+        s.needs_ok = true;
+        steps.push(s);
+        steps.len() - 1
+    };
+    let first = cheap.then(|| add("cargo xtask test-step cheap", &["test-step", "cheap"], Vec::new()));
+    let base: Vec<usize> = first.into_iter().collect();
+    let with = |more: &[usize]| base.iter().chain(more).copied().collect::<Vec<usize>>();
+    let products = add("cargo xtask test-step products", &["test-step", "products"], with(&[]));
+    let build = add("cargo xtask test-step tests-build", &["test-step", "tests-build"], with(&[]));
+    add(CLIPPY_LABEL, &["test-step", "clippy-workspace"], with(&[]));
+    // After the products, as in the serial gate: a self-test may read them (the loader proof reads libniji's ld.so).
+    for s in VALIDATION_SELF_TESTS {
+        add(&format!("validation self-test {s}"), &["test-step", s], with(&[products]));
+    }
+    for name in crate::GATE_STEPS.iter().filter(|n| **n != "products" && (long || **n != "long-sweeps")) {
+        let label = format!("cargo xtask test-step {name}");
+        let args = ["test-step", name];
+        match *name {
+            // The native pass runs copies of the first pass's test binaries.
+            "tests" | "tests-native" => add(&label, &args, with(&[products, build])),
+            // A report, from the sources only.
+            "status" => add(&label, &args, with(&[])),
+            _ => add(&label, &args, with(&[products])),
+        };
+    }
+    steps
+}
+
+/// The section of `step_out`'s log `text` that step `label` wrote: from its `== <label>` line to the next step's.
+pub(super) fn log_section<'t>(text: &'t str, label: &str) -> &'t str {
+    let head = format!("== {label}\n");
+    let Some(at) = text.find(&head).filter(|&i| i == 0 || text[..i].ends_with('\n')) else { return "" };
+    let rest = &text[at + head.len()..];
+    &rest[..rest.find("\n== ").map_or(rest.len(), |i| i + 1)]
+}
+
 /// The host's CPUs not taken by its load: the `cpuN` lines of `/proc/stat` text `stat` (online CPUs) minus the
 /// one-minute load average of `/proc/loadavg` text `loadavg`, rounded up. `None` when either cannot be read.
 pub(super) fn host_free_cpus(stat: &str, loadavg: &str) -> Option<usize> {
@@ -710,6 +841,8 @@ pub(super) struct RunStep<'a> {
     pub(super) tests: bool,
     /// Run first, in the step's turn, with the step's log and console: false = the step failed (and was logged).
     pub(super) prep: Option<Prep<'a>>,
+    /// It runs only when every step it needs ended ok; else it is reported not run (and fails the run).
+    pub(super) needs_ok: bool,
     /// the prep is the whole step (work done in this process, the native pass set-up); `cmd`
     /// is not run.
     pub(super) inline: bool,
@@ -751,7 +884,7 @@ impl RunStep<'_> {
     pub(super) fn new(label: &str, cmd: Command, krate: Option<&str>, skip_ok: bool) -> Self {
         let (label, krate) = (label.to_string(), krate.map(String::from));
         let (after, group, tests, prep, inline, products) = (Vec::new(), false, false, None, false, ProductsUse::None);
-        RunStep { label, cmd, krate, skip_ok, after, group, tests, prep, inline, products }
+        RunStep { label, cmd, krate, skip_ok, after, group, tests, prep, inline, products, needs_ok: false }
     }
 }
 
@@ -789,6 +922,23 @@ pub(super) fn check_into(log: &Path, label: &str, r: Result<(), String>, out: &m
             Err(())
         }
     }
+}
+
+/// When step `s` runs only after steps that ended ok ([`RunStep::needs_ok`]): the first step it needs that failed in
+/// `outcomes` (`meta`: the steps' labels), as the reason it does not run.
+pub(super) fn failed_need(s: &RunStep<'_>, outcomes: &[Outcome], meta: &[(String, bool)]) -> Option<String> {
+    let d = s.after.iter().find(|&&d| s.needs_ok && outcomes.get(d) == Some(&Outcome::Failed))?;
+    Some(format!("it needs `{}`, which failed", meta[*d].0))
+}
+
+/// A step not run because a step it needs failed: its section in `log` and one console line, each saying why (not a
+/// FAIL line: the failure is the other step's), and the run fails.
+pub(super) fn not_run(log: &Path, label: &str, why: &str, out: &mut dyn std::io::Write) -> Outcome {
+    use std::io::Write;
+    let _ = fs::OpenOptions::new().create(true).append(true).open(log).and_then(|mut f| writeln!(f, "== {label}
+not run: {why}"));
+    let _ = writeln!(out, "  not run  {label}: {why}");
+    Outcome::Failed
 }
 
 pub(super) fn run_one(root: &Path, log: &Path, s: &mut RunStep<'_>, out: &mut dyn std::io::Write) -> Outcome {
@@ -849,7 +999,10 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
     let mut took: Vec<Option<f64>> = vec![None; n];
     if slots <= 1 {
         for (i, mut s) in steps.into_iter().enumerate() {
-            (outcomes[i], took[i]) = run_timed(root, log, &mut s, &mut std::io::stdout());
+            (outcomes[i], took[i]) = match failed_need(&s, &outcomes[..i], &meta) {
+                Some(why) => (not_run(log, &s.label, &why, &mut std::io::stdout()), None),
+                None => run_timed(root, log, &mut s, &mut std::io::stdout()),
+            };
         }
     } else {
         let dir = root.join("target").join(STEP_LOGS);
@@ -873,6 +1026,11 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
                     let ready = order[k..].iter().filter(|&&j| may_start(&waiting, &ended, group_running, j));
                     let now = running + ready.count();
                     let Some(mut s) = waiting[i].take() else { continue };
+                    if let Some(why) = failed_need(&s, &outcomes, &meta) {
+                        outcomes[i] = not_run(&side(i), &s.label, &why, &mut consoles[i]);
+                        ended[i] = true;
+                        continue;
+                    }
                     if s.tests {
                         share_test_threads(&mut s.cmd, cpus, slots.min(now));
                     }
@@ -1091,7 +1249,52 @@ pub(super) fn narrowed_products(root: &Path, sel: &Selection) -> (bool, bool) {
 }
 
 pub(super) fn needs_products(repo: &Repo, sel: &Selection) -> bool {
-    !sel.conf.is_empty() || sel.example_steps || sel.xtask_cmds.contains("symgap") || sel.xtask_cmds.contains(LAYOUT_CHECK) || repo.targets.iter().any(|t| t.products && sel.tests.contains_key(&(t.krate.clone(), t.name.clone())))
+    !sel.conf.is_empty()
+        || sel.example_steps
+        || sel.xtask_cmds.iter().any(|c| xtask_step_reads_products(c))
+        || repo.targets.iter().any(|t| t.products && sel.tests.contains_key(&(t.krate.clone(), t.name.clone())))
+}
+
+/// The xtask commands whose step runs on built products: `symgap` and `layout-check` read them, and the example
+/// steps (`native`, `rust-dylib`) link against them.
+pub const PRODUCTS_XTASK_CMDS: &[&str] = &["symgap", LAYOUT_CHECK, "native", "rust-dylib"];
+
+/// Whether the step `cargo xtask <cmd>` (`cmd` may carry its flags) runs on built products ([`PRODUCTS_XTASK_CMDS`]).
+pub fn xtask_step_reads_products(cmd: &str) -> bool {
+    cmd.split_whitespace().next().is_some_and(|c| PRODUCTS_XTASK_CMDS.contains(&c))
+}
+
+/// Whether `cargo xtask <words>` is a step a run starts without building products ([`needs_products`] leaves it out),
+/// judged on the tree `file` reads: `static`, an audit command of [`XTASK_AUDITS`], or one check of `static` run by
+/// its name. That last holds only when main.rs dispatches the name, with no other argument, to exactly the function
+/// its module registers under that name in `STATIC_CHECKS` (`"<name>" => <module>::<f>(&root),` and `("<name>",
+/// <f>),`). Anything else (another command, an argument) is not known to read none. A check of `static` that reads
+/// products when they exist (`align`, `partial-write`) passes without them and prints a skip line, which `cargo xtask
+/// plants` does not count as a catch.
+pub fn xtask_step_reads_none(words: &[String], file: &dyn Fn(&str) -> Option<String>) -> bool {
+    let [c] = words else { return false };
+    if xtask_step_reads_products(c) || !crate::is_command(c) {
+        return false;
+    }
+    if c == "static" || XTASK_AUDITS.iter().any(|(_, cmds)| cmds.contains(&c.as_str())) {
+        return true;
+    }
+    let Some(main) = file("xtask/src/main.rs") else { return false };
+    let head = format!("\"{c}\" => ");
+    let mut calls = main.lines().filter_map(|l| l.trim().strip_prefix(&head)?.strip_suffix("(&root),"));
+    let Some(call) = calls.next() else { return false };
+    let Some((module, f)) = call.rsplit_once("::") else { return false };
+    if module.contains("::") || !module.chars().all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '_') {
+        return false;
+    }
+    let src = file(&format!("xtask/src/{module}.rs")).or_else(|| file(&format!("xtask/src/{module}/mod.rs")));
+    src.is_some_and(|t| registers_static_check(&t, c, f))
+}
+
+/// Whether module text `src` registers `f` under the name `c` in its `STATIC_CHECKS` list (`("<c>", <f>),`).
+fn registers_static_check(src: &str, c: &str, f: &str) -> bool {
+    let list = src.split("STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[").nth(1).and_then(|r| r.split("];").next());
+    list.is_some_and(|list| list.lines().any(|l| l.trim() == format!("(\"{c}\", {f}),")))
 }
 
 /// The cargo target flag that runs a package's unit tests: `--lib`, or `--bins` for a bin-only package (xtask, which

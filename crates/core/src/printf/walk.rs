@@ -20,7 +20,7 @@ pub trait VaArgs {
     fn long_double(&mut self) -> u128;
 }
 
-use super::{builtin_class, conv_piece, int_bits, is_conversion, signed, unsigned, Arg, Class, Conv, Count, Env, Field, Flags, Len, Out, Unit};
+use super::{builtin_class, conv_piece, int_bits, is_conversion, next_pct, signed, unsigned, Arg, Class, Conv, Count, Env, Field, Flags, Len, Out, Unit};
 
 /// Where [`walk`] takes its arguments: in order from a `va_list` ([`InOrder`]), or by index from
 /// the arguments read after a types pre-pass ([`ByIndex`], a format that names them by position).
@@ -142,15 +142,15 @@ static SKIM_CLASS: [u8; 128] = {
 /// every character [`super::parse_from`] can read before a conversion letter (flags, digits, `*`,
 /// `.`, `$`, length modifiers), so the letter it stops at is at or before the parser's.
 #[inline]
-pub fn skim<U: Copy + Into<u32>>(fmt: &[U], count_checked: bool) -> Skim {
+pub fn skim<U: Unit>(fmt: &[U], count_checked: bool) -> Skim {
     let class = |c: u32| usize::try_from(c).ok().and_then(|c| SKIM_CLASS.get(c)).copied().unwrap_or(SK_LETTER);
-    let mut units = fmt.iter();
     let mut positional = false;
     let mut floating = false;
-    while let Some(&u) = units.next() {
-        if u.into() != PCT {
-            continue;
-        }
+    let mut i = 0usize;
+    loop {
+        i = next_pct(fmt, i);
+        let Some(after) = fmt.get(i + 1..) else { break };
+        let mut units = after.iter();
         let mut run = 0u32;
         // Past the directive's flags, digits, counts and modifiers to its letter (`%` of `%%`
         // included; none at the end of the format).
@@ -175,6 +175,7 @@ pub fn skim<U: Copy + Into<u32>>(fmt: &[U], count_checked: bool) -> Skim {
                 _ => break,
             }
         }
+        i = fmt.len() - units.as_slice().len();
     }
     // A positional format with a floating conversion measured slower through the loop by index
     // (`%1$.2f` 2,030 instructions against 1,912 on the whole-format path; PRINTF-ONE-ENGINE).
@@ -209,9 +210,7 @@ pub fn walk<U: Unit, O: Out<U>, S: Source>(fmt: &[U], src: &mut S, env: &mut dyn
     let mut skipped = 0usize;
     loop {
         let lit = i;
-        while i < fmt.len() && at(i) != PCT {
-            i += 1;
-        }
+        i = next_pct(fmt, i);
         if lit < i {
             let s = fmt.get(lit..i).unwrap_or(&[]);
             out.put(s);

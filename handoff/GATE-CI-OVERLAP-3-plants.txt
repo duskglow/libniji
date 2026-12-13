@@ -1,0 +1,15 @@
+# GATE-CI-OVERLAP-3: plants on the conditions the escalated FULL run's steps run under (priority, read inputs, groups).
+# Run: cargo xtask plants handoff/GATE-CI-OVERLAP-3-plants.txt --dir <new-directory>
+gco3-nice-test-step | xtask/src/affected/run.rs | lit:let niced = beside && args.get(1).is_some_and(|s| crate::low_priority_step(s)); ==> let niced = beside && args.get(1).is_some_and(|s| crate::low_priority_step(s) || *s == "tests-native"); | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:failed: tests-native
+gco3-low-priority-tests | xtask/src/main.rs | lit:pub(crate) const LOW_PRIORITY_STEPS: &[&str] = &["clippy-workspace", "status"]; ==> pub(crate) const LOW_PRIORITY_STEPS: &[&str] = &["clippy-workspace", "status", "tests-native"]; | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:failed: tests-native
+gco3-validation-before-products | xtask/src/affected/run.rs | lit:add(&format!("validation self-test {s}"), &["test-step", s], with(&[products])); ==> add(&format!("validation self-test {s}"), &["test-step", s], with(&[])); | cargo test -p xtask --bin xtask the_full_plan_runs_every_gate_step_once | msg:failed: validation/
+gco3-no-guard | xtask/src/main.rs | lit:affected::same_conditions_as_parent(name)?; ==> let _ = affected::same_conditions_as_parent(name); | cargo test -p xtask --bin xtask a_step_that_runs_tests_refuses_conditions | msg:niced true
+gco3-conditions-never-differ | xtask/src/affected/run.rs | lit:.filter(|(a, b)| a != b) ==> .filter(|(a, b)| a.0 != b.0) | cargo test -p xtask --bin xtask a_step_that_runs_tests_refuses_conditions | msg:unwrap_err
+gco3-grouped-in-pass2 | xtask/src/nextest.rs | lit:(crate::products_area::PACKAGE, "timers_products")]; ==> (crate::products_area::PACKAGE, "timers_products"), (crate::products_area::PACKAGE, "dns_products")]; | cargo test -p xtask --bin xtask the_test_group_binaries_come_from | msg:runs in the native pass, beside
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# gco3-nice-test-step: CAUGHT, caught by xtask modules::affected::tests::the_full_plan_runs_every_gate_step_once_after_what_it_needs
+# gco3-low-priority-tests: CAUGHT, caught by xtask modules::affected::tests::the_full_plan_runs_every_gate_step_once_after_what_it_needs
+# gco3-validation-before-products: CAUGHT, caught by xtask modules::affected::tests::the_full_plan_runs_every_gate_step_once_after_what_it_needs
+# gco3-no-guard: CAUGHT, caught by xtask modules::affected::tests::a_step_that_runs_tests_refuses_conditions_other_than_its_gates
+# gco3-conditions-never-differ: CAUGHT, caught by xtask modules::affected::tests::a_step_that_runs_tests_refuses_conditions_other_than_its_gates
+# gco3-grouped-in-pass2: CAUGHT, caught by xtask modules::affected::tests::the_test_group_binaries_come_from_the_grouped_overrides_or_none

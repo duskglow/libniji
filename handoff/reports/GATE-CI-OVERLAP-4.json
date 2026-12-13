@@ -1,0 +1,17 @@
+{"task": "GATE-CI-OVERLAP-4",
+ "result": "Gate step conditions check no longer compares CPU affinity (lab re-pins running jobs); nice, policy, rt priority and cgroup still refused; merged next and fitted its step-module test to gate_step",
+ "branch": "task/gate-ci-overlap-4",
+ "head": "4a9685fef",
+ "jobs": [{"host": "mei", "label": "gate-ci-overlap-4-gate2"}, {"host": "mei", "label": "gate-ci-overlap-4-plants2"}],
+ "rulings": [],
+ "informational": [
+   "Merged origin/next (textually clean); next's step_modules_reach_only_their_steps (D-X.262) read gate steps from test_steps only and failed the first direct gate (gate-ci-overlap-4-gate); it now reads test_steps and gate_step (plant gco4-leaf-in-other-step caught)",
+   "precheck health notes (D-X.233) are from the earlier legs' code, not this leg's: branchy_fns main.rs::gate_step, long_lines main.rs, grown_fns run_selection / run_steps / main; left as the ruling scoped this leg to the affinity item",
+   "Review non-blocking notes still open (ruling: this item only): no test covers the same_conditions_as_parent call in cargo xtask test (test_steps); /proc/<pid> under a PID namespace; LOW_PRIORITY_STEPS doc vs the loader proof; D-X.260 not pointing at D-X.267; plan order; story ids in comments",
+   "Gate wall both ways still owed to the first CI trains after landing (coordinator #12102)"
+ ],
+ "refused": ["jobrun GATE-CI-OVERLAP-4-gate / GATE-CI-OVERLAP-4-plants: label must be the story id in lower case; restarted as gate-ci-overlap-4-gate / -plants"],
+ "impact": [
+   {"kind": "correctness", "what": "CI gate steps no longer fail when the lab re-pins a running CI job's CPUs (slots-pin urgent/restore) during a step start", "before": null, "after": null, "unit": null, "measured": false},
+   {"kind": "coverage", "what": "plants on the conditions check and on the step-module test", "before": 0, "after": 5, "unit": "plants caught", "measured": true}
+ ]}

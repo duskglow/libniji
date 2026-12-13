@@ -98,6 +98,22 @@ fn past_limit(cmd: &str, limit: u64) -> String {
     format!("`{cmd}` timed out after {limit} s (--timeout <secs>; time lost waiting for a CPU not counted)")
 }
 
+/// What a failed baseline's line adds (not for a timeout): why the copy may lack what its command reads.
+/// `reads_any`: some plant of the copy reads products; `build`: the baseline is the products build.
+fn baseline_hint(reads_any: bool, layout: crate::hotlists::Layout, build: bool, rc: &End) -> &'static str {
+    if *rc == End::Limit {
+        ""
+    } else if !reads_any {
+        " (this copy holds no products: its plants' commands were judged to read none; a command that reads them \
+         fails here: name a product in it or report the judgement, docs/plants.md)"
+    } else if layout == crate::hotlists::Layout::Ungrouped && !build {
+        " (built ungrouped; a command that measures the start-up layout needs `layout:traced` on its plants, \
+         docs/plants.md)"
+    } else {
+        ""
+    }
+}
+
 /// The plants a baseline step serves: every plant of the layout for a product build, else those whose command it is.
 fn baseline_plants<'a>(plants: &'a [Plant], layouts: &[crate::hotlists::Layout], layout: crate::hotlists::Layout, argv: &[String], build: bool) -> Vec<&'a str> {
     plants.iter().zip(layouts).filter(|(p, l)| **l == layout && (build || sh(&p.cmd) == argv)).map(|(p, _)| p.id.as_str()).collect()
@@ -453,6 +469,8 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             return stop(out, EXIT_REFUSED);
         }
     }
+    // A copy whose plants read no products builds none and holds none (a warm copy is pruned to the cargo cache).
+    let reads_any = share.iter().any(|&i| needs[i].reads);
     // The test caches the tree's tests made, so the copy's tests find them instead of skipping.
     match copies::carry_test_caches(&cfg.src, &copy) {
         Ok(n) if n.is_empty() => println!("{pre} test caches: the tree has no target/{}* (the tests compile what they need)", copies::CARRIED_PREFIX),
@@ -580,7 +598,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                 return stop(out, EXIT_BASELINE);
             }
             Ok(rc) => {
-                let hint = if *layout == Layout::Ungrouped && !build && rc != End::Limit { " (built ungrouped; a command that measures the start-up layout needs `layout:traced` on its plants, docs/plants.md)" } else { "" };
+                let hint = baseline_hint(reads_any, *layout, build, &rc);
                 // The plants whose command this baseline is: a failed baseline names them, not only `baseline-N`.
                 let of = baseline_plants(&owned, &layouts, *layout, argv, build);
                 let how = ended(rc, limit, if build { "--prepare-timeout" } else { "--timeout" });
