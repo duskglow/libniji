@@ -124,10 +124,10 @@ pub const PRODUCT_ONLY: &[(&str, &str, &str)] = &[
 /// The train's steps that run every test binary again as libniji processes and with the exports interposed, and
 /// these sets: the text `cargo xtask test` must hold (`xtask/src/main.rs`), so the train keeps running them.
 const TRAIN_STEPS: &[(&str, &str)] = &[
-    ("native_tests(root, &cargo, extra, t, \"tests-native\")", "the native pass (pass 2: every test binary that holds niji-boundary code, as a libniji process)"),
+    ("\"tests-native\" => native_tests(root, cargo, extra, t, name)", "the native pass (pass 2: every test binary that holds niji-boundary code, as a libniji process)"),
     ("pass2::patch_listed(cargo, root, &[\"--workspace\".to_string()])", "the native pass covers the whole workspace"),
-    ("interposed_suite(root, &cargo, extra, t, \"tests-interposed\")", "the interposed suite"),
-    ("coverage::run_all(root, &cargo)", "the test sets of `coverage::RUNS`"),
+    ("\"tests-interposed\" => interposed_suite(root, cargo, extra, t, name)", "the interposed suite"),
+    ("coverage::run_all(root, cargo)", "the test sets of `coverage::RUNS`"),
 ];
 
 impl Run {

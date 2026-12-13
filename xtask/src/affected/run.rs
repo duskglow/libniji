@@ -16,25 +16,39 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
         run_prechecks_or_stop(root, &log, sel)?;
     }
     if !sel.full.is_empty() {
-        println!("escalated to FULL: running the workspace clippy and `cargo xtask test`");
-        // Step times (XTASK-TEST-STEP-TIMES): a `step:` line per step on the console, those `cargo xtask test` wrote
-        // to the log among them, and the summary of all of them, slowest first.
+        println!("escalated to FULL: running the workspace clippy and `cargo xtask test`, each step as soon as what it needs has ended");
+        // Step times (XTASK-TEST-STEP-TIMES): a `step:` line per step on the console, those the steps wrote to the log
+        // among them, and the summary of all of them, slowest first.
         let mut times = crate::steptime::Steps::default();
         let (stubs_again, test_args) = full_steps(sel);
         if stubs_again {
             ok &= times.time("stubs", || step(root, &log, "stubs", Command::new(&cargo).args(["xtask", "stubs"])));
         }
-        ok &= times.time("clippy-workspace", || step_saving(root, &log, "clippy --workspace", Command::new(&cargo).args(["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]), "clippy.log"));
+        let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+        let host = host_free_cpus(&read(Path::new("/proc/stat")), &read(Path::new("/proc/loadavg")));
+        let (slots, why) = step_slots(memory_room(), cpus, host);
+        println!("note: {why}");
         let from = fs::metadata(&log).map_or(0, |m| m.len());
-        ok &= step(root, &log, &test_args.join(" "), Command::new(&cargo).args(&test_args[1..]));
-        // GATE-VALIDATION-SH-TESTS: everything includes the validation self-tests (`cargo xtask test` does not run them).
-        for s in VALIDATION_SELF_TESTS {
-            ok &= times.time(s, || step(root, &log, &format!("validation self-test {s}"), Command::new("bash").arg(s)));
+        let cheap = !test_args.contains(&crate::precheck::CHEAP_DONE);
+        let long = std::env::var("NIJI_NO_VERDICT_CACHE").as_deref() == Ok("1");
+        let plan = full_plan(&own_image(), cheap, long, slots > 1);
+        for (label, o, _) in run_steps(root, &log, plan, slots, cpus) {
+            ok &= o == Outcome::Ok;
+            if label == CLIPPY_LABEL {
+                // TOOLS-7 (1): the clippy step's whole output in one file, so a red shows every error with its context.
+                let dest = root.join("target").join("clippy.log");
+                let _ = fs::write(&dest, log_section(&read(&log), CLIPPY_LABEL));
+                if o != Outcome::Ok {
+                    println!("        full output of the failed step: {}", dest.display());
+                }
+            }
         }
         let bytes = fs::read(&log).unwrap_or_default();
         for (name, secs) in String::from_utf8_lossy(&bytes[(from as usize).min(bytes.len())..]).lines().filter_map(crate::steptime::parse) {
-            // The remez binary's per-fit lines are parts of the `remez-check` step: shown, not summed again.
-            if name.contains('/') {
+            if name == "clippy-workspace" || VALIDATION_SELF_TESTS.contains(&name) {
+                times.add(name, Duration::from_secs_f64(secs));
+            } else if name.contains('/') {
+                // The remez binary's per-fit lines are parts of the `remez-check` step: shown, not summed again.
                 println!("{}", crate::steptime::line(name, Duration::from_secs_f64(secs)));
             } else {
                 times.add(&format!("test/{name}"), Duration::from_secs_f64(secs));
@@ -636,6 +650,108 @@ pub(super) fn step_slots(room: Option<u64>, cpus: usize, host: Option<usize>) ->
     }
 }
 
+/// This process's image as a path a child can run, also through `nice` (proc(5) `/proc/<pid>/exe`): it names the
+/// running binary even while cargo replaces `target/debug/xtask`. `/proc/self/exe` would name the image of the
+/// process that resolves it, which under `nice` is `nice` itself.
+pub(super) fn own_image() -> PathBuf {
+    PathBuf::from(format!("/proc/{}/exe", std::process::id()))
+}
+
+/// What process `pid` runs under that its tests can observe, a gate step inherits and the host never changes on a
+/// running job: its nice value, real-time priority and scheduling policy (`/proc/<pid>/stat` fields 19, 40 and 41)
+/// and its cgroup (`/proc/<pid>/cgroup`); proc(5). CPU affinity is not one: the host may re-pin a running job's
+/// processes one at a time (D-X.267).
+pub(super) fn process_conditions(pid: u32) -> Result<Vec<(&'static str, String)>, String> {
+    let file = |f: &str| fs::read_to_string(format!("/proc/{pid}/{f}")).map_err(|e| format!("/proc/{pid}/{f}: {e}"));
+    let stat = file("stat")?;
+    // Field 3 on: after the command name, which may hold spaces and parentheses.
+    let fields: Vec<&str> = stat.rsplit_once(") ").map_or(Vec::new(), |(_, r)| r.split(' ').collect());
+    let field = |n: usize| fields.get(n - 3).map(|s| s.to_string()).ok_or(format!("/proc/{pid}/stat: no field {n}"));
+    let cgroup = file("cgroup")?.trim().to_string();
+    let (nice, rt, policy) = (field(19)?, field(40)?, field(41)?);
+    Ok(vec![("nice", nice), ("real-time priority", rt), ("scheduling policy", policy), ("cgroup", cgroup)])
+}
+
+/// `Err` naming each condition of step `step` (`own`) that is not its gate's (`gate`), both [`process_conditions`].
+pub(super) fn conditions_differ(step: &str, own: &[(&str, String)], gate: &[(&str, String)]) -> Result<(), String> {
+    let differ = own.iter().zip(gate).filter(|(a, b)| a != b);
+    let diff: Vec<String> = differ.map(|((k, a), (_, b))| format!("{k} {a} (the gate's {b})")).collect();
+    if diff.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "step {step} runs libniji's tests or processes under other conditions than its gate: {}. Run it as the \
+         gate's own child (no nice, chrt or other cgroup), or list it in LOW_PRIORITY_STEPS if it runs no \
+         test (D-X.267)",
+        diff.join(", ")
+    ))
+}
+
+/// Whether this process (gate step `step`) runs under its parent's conditions ([`process_conditions`]): the parent
+/// is the gate (`affected`'s run, or `cargo` for `cargo xtask test`).
+pub(crate) fn same_conditions_as_parent(step: &str) -> Result<(), String> {
+    let parent = process_conditions(std::os::unix::process::parent_id())?;
+    conditions_differ(step, &process_conditions(std::process::id())?, &parent)
+}
+
+/// The label of the escalated FULL run's workspace clippy step.
+pub(super) const CLIPPY_LABEL: &str = "clippy --workspace";
+
+/// The escalated FULL run's steps after the prechecks: `cargo xtask test`'s steps ([`crate::GATE_STEPS`], each as
+/// `cargo xtask test-step <name>` of this binary), the workspace clippy and the validation self-tests, each after
+/// what it needs. The workspace test build goes beside the products build (the products' cargo builds use target
+/// directories of their own); the first pass after both; every other step that runs or reads products after the
+/// products. `cheap`: the cheap steps first, everything after them; `long`: the long sweeps too. `beside` (more than
+/// one step at a time): the steps that run no test ([`crate::low_priority_step`]) run at nice 19, so they take the
+/// CPUs the others leave idle; every other step runs at the gate's priority, as in the serial gate, and keeps its own
+/// test threads. `exe` is the program each step runs ([`own_image`] in the gate).
+pub(super) fn full_plan<'a>(exe: &Path, cheap: bool, long: bool, beside: bool) -> Vec<RunStep<'a>> {
+    let mut steps: Vec<RunStep<'a>> = Vec::new();
+    let mut add = |label: &str, args: &[&str], after: Vec<usize>| {
+        let niced = beside && args.get(1).is_some_and(|s| crate::low_priority_step(s));
+        let mut cmd = Command::new(if niced { Path::new("nice") } else { exe });
+        if niced {
+            cmd.args(["-n".as_ref(), "19".as_ref(), exe.as_os_str()]);
+        }
+        cmd.args(args);
+        let mut s = RunStep::new(label, cmd, None, false);
+        s.after = after;
+        s.needs_ok = true;
+        steps.push(s);
+        steps.len() - 1
+    };
+    let first = cheap.then(|| add("cargo xtask test-step cheap", &["test-step", "cheap"], Vec::new()));
+    let base: Vec<usize> = first.into_iter().collect();
+    let with = |more: &[usize]| base.iter().chain(more).copied().collect::<Vec<usize>>();
+    let products = add("cargo xtask test-step products", &["test-step", "products"], with(&[]));
+    let build = add("cargo xtask test-step tests-build", &["test-step", "tests-build"], with(&[]));
+    add(CLIPPY_LABEL, &["test-step", "clippy-workspace"], with(&[]));
+    // After the products, as in the serial gate: a self-test may read them (the loader proof reads libniji's ld.so).
+    for s in VALIDATION_SELF_TESTS {
+        add(&format!("validation self-test {s}"), &["test-step", s], with(&[products]));
+    }
+    for name in crate::GATE_STEPS.iter().filter(|n| **n != "products" && (long || **n != "long-sweeps")) {
+        let label = format!("cargo xtask test-step {name}");
+        let args = ["test-step", name];
+        match *name {
+            // The native pass runs copies of the first pass's test binaries.
+            "tests" | "tests-native" => add(&label, &args, with(&[products, build])),
+            // A report, from the sources only.
+            "status" => add(&label, &args, with(&[])),
+            _ => add(&label, &args, with(&[products])),
+        };
+    }
+    steps
+}
+
+/// The section of `step_out`'s log `text` that step `label` wrote: from its `== <label>` line to the next step's.
+pub(super) fn log_section<'t>(text: &'t str, label: &str) -> &'t str {
+    let head = format!("== {label}\n");
+    let Some(at) = text.find(&head).filter(|&i| i == 0 || text[..i].ends_with('\n')) else { return "" };
+    let rest = &text[at + head.len()..];
+    &rest[..rest.find("\n== ").map_or(rest.len(), |i| i + 1)]
+}
+
 /// The host's CPUs not taken by its load: the `cpuN` lines of `/proc/stat` text `stat` (online CPUs) minus the
 /// one-minute load average of `/proc/loadavg` text `loadavg`, rounded up. `None` when either cannot be read.
 pub(super) fn host_free_cpus(stat: &str, loadavg: &str) -> Option<usize> {
@@ -723,6 +839,8 @@ pub(super) struct RunStep<'a> {
     pub(super) tests: bool,
     /// Run first, in the step's turn, with the step's log and console: false = the step failed (and was logged).
     pub(super) prep: Option<Prep<'a>>,
+    /// It runs only when every step it needs ended ok; else it is reported not run (and fails the run).
+    pub(super) needs_ok: bool,
     /// the prep is the whole step (work done in this process, the native pass set-up); `cmd`
     /// is not run.
     pub(super) inline: bool,
@@ -764,7 +882,7 @@ impl RunStep<'_> {
     pub(super) fn new(label: &str, cmd: Command, krate: Option<&str>, skip_ok: bool) -> Self {
         let (label, krate) = (label.to_string(), krate.map(String::from));
         let (after, group, tests, prep, inline, products) = (Vec::new(), false, false, None, false, ProductsUse::None);
-        RunStep { label, cmd, krate, skip_ok, after, group, tests, prep, inline, products }
+        RunStep { label, cmd, krate, skip_ok, after, group, tests, prep, inline, products, needs_ok: false }
     }
 }
 
@@ -802,6 +920,23 @@ pub(super) fn check_into(log: &Path, label: &str, r: Result<(), String>, out: &m
             Err(())
         }
     }
+}
+
+/// When step `s` runs only after steps that ended ok ([`RunStep::needs_ok`]): the first step it needs that failed in
+/// `outcomes` (`meta`: the steps' labels), as the reason it does not run.
+pub(super) fn failed_need(s: &RunStep<'_>, outcomes: &[Outcome], meta: &[(String, bool)]) -> Option<String> {
+    let d = s.after.iter().find(|&&d| s.needs_ok && outcomes.get(d) == Some(&Outcome::Failed))?;
+    Some(format!("it needs `{}`, which failed", meta[*d].0))
+}
+
+/// A step not run because a step it needs failed: its section in `log` and one console line, each saying why (not a
+/// FAIL line: the failure is the other step's), and the run fails.
+pub(super) fn not_run(log: &Path, label: &str, why: &str, out: &mut dyn std::io::Write) -> Outcome {
+    use std::io::Write;
+    let _ = fs::OpenOptions::new().create(true).append(true).open(log).and_then(|mut f| writeln!(f, "== {label}
+not run: {why}"));
+    let _ = writeln!(out, "  not run  {label}: {why}");
+    Outcome::Failed
 }
 
 pub(super) fn run_one(root: &Path, log: &Path, s: &mut RunStep<'_>, out: &mut dyn std::io::Write) -> Outcome {
@@ -862,7 +997,10 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
     let mut took: Vec<Option<f64>> = vec![None; n];
     if slots <= 1 {
         for (i, mut s) in steps.into_iter().enumerate() {
-            (outcomes[i], took[i]) = run_timed(root, log, &mut s, &mut std::io::stdout());
+            (outcomes[i], took[i]) = match failed_need(&s, &outcomes[..i], &meta) {
+                Some(why) => (not_run(log, &s.label, &why, &mut std::io::stdout()), None),
+                None => run_timed(root, log, &mut s, &mut std::io::stdout()),
+            };
         }
     } else {
         let dir = root.join("target").join(STEP_LOGS);
@@ -886,6 +1024,11 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
                     let ready = order[k..].iter().filter(|&&j| may_start(&waiting, &ended, group_running, j));
                     let now = running + ready.count();
                     let Some(mut s) = waiting[i].take() else { continue };
+                    if let Some(why) = failed_need(&s, &outcomes, &meta) {
+                        outcomes[i] = not_run(&side(i), &s.label, &why, &mut consoles[i]);
+                        ended[i] = true;
+                        continue;
+                    }
                     if s.tests {
                         share_test_threads(&mut s.cmd, cpus, slots.min(now));
                     }
