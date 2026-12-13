@@ -2,7 +2,7 @@
   "task": "TRUST-REPORT-7",
   "result": "INCOMPLETE: LAYOUT-JITTER: the +1 dynamic start-up fault (53 > 52) is libc.so.6's window-bin plan moving the dyn-true block (__niji_libc_early_init, start_under_niji_ld, ...) from bin 1 to bin 3 after unrelated codegen shifts; no trust-report code runs at start-up and it is not the loader's fstat check (D-X.253), so no bound change",
   "branch": "task/trust-report-7",
-  "head": null,
+  "head": "690fd0b59 (merged code head; later commits handoff only)",
   "jobs": [
     {"host": "shiki", "label": "trust-report-7-fmap-head"},
     {"host": "shiki", "label": "trust-report-7-fmap2-head"},
