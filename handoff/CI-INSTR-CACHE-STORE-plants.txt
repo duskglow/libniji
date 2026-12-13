@@ -5,3 +5,10 @@ cics-gate-step-no-switch | xtask/src/affected/run.rs | lit:    cmd.env(crate::so
 cics-store-keeps-no-text | xtask/src/so_cache.rs | lit:            let _ = fs::write(self.dir.join(&self.key).join(KEY_TEXT), &self.text); ==>  | cargo test -p xtask --bin xtask so_cache::tests:: | msg:the stored entry keeps its key text
 cics-miss-oldest-entry | xtask/src/so_cache.rs | lit:.max_by_key(|p| stamp_of(p)); ==> .min_by_key(|p| stamp_of(p)); | cargo test -p xtask --bin xtask so_cache::tests::a_miss_names | msg:a_miss_names_the_key_lines_that_differ_from_the_newest_stored_entry
 cics-miss-env-name | xtask/src/so_cache.rs | lit:            Some((name, _)) if name.starts_with("env ") => name, ==>             Some((name, _)) if name.starts_with("vne ") => name, | cargo test -p xtask --bin xtask so_cache::tests::a_miss_names | msg:a_miss_names_the_key_lines_that_differ_from_the_newest_stored_entry
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# cics-key-mode-ignores-view: CAUGHT, caught by xtask modules::so_cache::tests::a_read_outside_the_key_fails_only_a_build_in_its_own_view_under_the_gate_switch
+# cics-key-mode-never-fails: CAUGHT, caught by xtask modules::so_cache::tests::a_read_outside_the_key_fails_only_a_build_in_its_own_view_under_the_gate_switch
+# cics-gate-step-no-switch: CAUGHT, caught by xtask modules::affected::tests::a_step_that_reads_the_products_waits_for_every_step_that_writes_them
+# cics-store-keeps-no-text: CAUGHT, caught by xtask modules::so_cache::tests::a_change_of_the_profile_or_layout_rebuilds_the_products
+# cics-miss-oldest-entry: CAUGHT, caught by xtask modules::so_cache::tests::a_miss_names_the_key_lines_that_differ_from_the_newest_stored_entry
+# cics-miss-env-name: CAUGHT, caught by xtask modules::so_cache::tests::a_miss_names_the_key_lines_that_differ_from_the_newest_stored_entry

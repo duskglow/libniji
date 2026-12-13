@@ -1,7 +1,7 @@
 # CI-INSTR-CACHE-STORE: why CI-INSTR's product builds stored nothing, and the guard
 
 Branch `task/ci-instr-cache-store` (stacks on `task/product-cache-attribution-4`, not landed: sync with
-`--base origin/task/product-cache-attribution-4`). Role shiki:~/w/sh3. Code head `0c5b944af`.
+`--base origin/task/product-cache-attribution-4`). Role shiki:~/w/sh3. Code head `9dc6cb85d` (leg 2: env-name fix in `key_change`, D-X.191 sentence).
 
 ## Findings (challenge #12111, accepted by the coordinator)
 
@@ -41,18 +41,31 @@ Branch `task/ci-instr-cache-store` (stacks on `task/product-cache-attribution-4`
   `a_step_that_reads_the_products_waits_for_every_step_that_writes_them` (extended), and `build_and_store` asserts the
   key text is kept. 3 passed on shiki before the gate. Plants: `handoff/CI-INSTR-CACHE-STORE-plants.txt` (5).
 
-## Jobs started on shiki (head 0c5b944af), results pending
+## Leg 2 (refresh 1)
 
-* `ci-instr-cache-store-gate` (direct tier), `ci-instr-cache-store-plants` (5 plants, dir
-  /mnt/zram/claude/CI-INSTR-CACHE-STORE/plants-1), `ci-instr-cache-store-storehit`
-  (~/work/CI-INSTR-CACHE-STORE/storehit.sh: CI-INSTR's bench command minus `--time-only`, run 1, an xtask rebuild
-  through another source state and back, run 2; expect `product cache stored` then `product cache hit`).
+* `9dc6cb85d`: a miss against the newest stored entry named an env line `env` (shiki printed `host 11 line(s)
+  (stored env, now env)`); it now names the variable (`env LANG`; the value may hold spaces). Test extended, plant
+  `cics-miss-env-name` added (6 plants). `e974a1ba2`: D-X.191 records the `key` mode and the kept key text.
+* Leg 1's gate (`ci-instr-cache-store-gate`, rc 1, `deb_loader_prefix_built_loader_passes`: ld.so missing) and
+  store-hit (`ci-instr-cache-store-storehit`: link of cbench_memref, libc.a missing; both stores refused with 12062
+  tree files) ran at the same time in the same role: they share `target/niji`, and the gate read the tree beside the
+  bench build. Not a defect of the change; never run two jobs in one role at once. Rerun alone: gate2 green on
+  `e974a1ba2` (981 passed, 0 failed, 0 skipped).
+* Store then hit, alone (`ci-instr-cache-store-storehit2`, CI-INSTR's bench command, on `e974a1ba2`): run 1 `product
+  cache stored 440f7dde... (1693 products)` and trace stored, so/total 235.7 s; xtask rebuilt through another source
+  state (e5369d02) and back (d0b37b83); run 2 `product cache hit 440f7dde...`, so/total 3.1 s.
+* Seen in the key texts (RULING, not changed: the brief keeps the key): the gate's products build keys
+  `host env NIJI_SO_VIEW=...` (from PRODUCT-CACHE-ATTRIBUTION-4's `so_view.py`), plus `LANG` and
+  `CARGO_BUILD_JOBS` from the gate/jobrun environment, so a gate entry never serves a plain `cargo xtask so` or bench
+  at the same tree. Recommendation: leave `NIJI_SO_VIEW` out of the key like `NIJI_SO_READS` (`key_env_names`);
+  the view shows the same tree at the same path, so the products are the same.
+
+## Jobs (shiki)
+
+gate2 (green, e974a1ba2), plants-1 (5/5 caught, 0c5b944af), storehit2 (store then hit); on `9dc6cb85d`: gate3,
+plants2 (6/6 caught), gate3 (green: 981 passed, 0 failed, 0 skipped).
 
 ## Next step
 
-`~/bin/jobwait ci-instr-cache-store-gate ci-instr-cache-store-plants ci-instr-cache-store-storehit` on shiki; read
-the store/hit lines (`grep -a "product cache\|xtask other\|xtask back\|^== run\|rc=" ~/logs/ci-instr-cache-store-storehit.log`)
-and the gate summary; fix any red; then write `handoff/reports/CI-INSTR-CACHE-STORE.json`, push, `ops handback-check
-CI-INSTR-CACHE-STORE --head <sha> --jobs "ci-instr-cache-store-gate, ci-instr-cache-store-plants"`, hand back.
-Owed after landing: the CI-INSTR hit rate over the runs after it (no change to CI-INSTR's own hit rate is expected:
-its misses are new keys per tip). Not done: D-X.191 record not yet extended with the `key` mode (one sentence).
+None for this story once gate3 and plants2 are green. Owed after landing: CI-INSTR's hit rate over the runs after it
+(no change is expected: its misses are new keys per tip).

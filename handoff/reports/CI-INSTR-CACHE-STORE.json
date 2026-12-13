@@ -1,0 +1,25 @@
+{
+  "task": "CI-INSTR-CACHE-STORE",
+  "result": "Opener named: safe_statics::decls (SAFE-STATIC-CHECK-2), already fixed by SO-CACHE-SAFE-STATICS (all 22 refusals fall 12-11 10:22..23:36; 35/35 misses since stored). Guard added: NIJI_SO_READS=key fails the gate's products build on a read outside the key in its own view. Stored entries keep their key text, so a miss names the classes that differ. Store then hit shown with CI-INSTR's bench command. The wall rise comes from more full fat-LTO libc rebuilds per day, not from the misses.",
+  "branch": "task/ci-instr-cache-store",
+  "head": "9dc6cb85d",
+  "jobs": [
+    {"host": "shiki", "label": "ci-instr-cache-store-gate3"},
+    {"host": "shiki", "label": "ci-instr-cache-store-plants2"},
+    {"host": "shiki", "label": "ci-instr-cache-store-storehit2"},
+    {"host": "shiki", "label": "ci-instr-cache-store-gate2"}
+  ],
+  "rulings": [
+    {"item": "The gate's products build keys host env NIJI_SO_VIEW (from PRODUCT-CACHE-ATTRIBUTION-4's so_view.py), and LANG and CARGO_BUILD_JOBS from the gate/jobrun environment. A gate entry therefore never serves a plain cargo xtask so or a bench at the same tree. Not changed here: the brief keeps the key as it is.", "recommendation": "Leave NIJI_SO_VIEW out of the key, the way NIJI_SO_READS is left out (so_cache::key_env_names): the view shows the same tree at the same path. Do it in PRODUCT-CACHE-ATTRIBUTION-4 or a follow-up. Whether CARGO_BUILD_JOBS belongs in the key needs a measurement first."}
+  ],
+  "informational": [
+    "FAULT-COUNT-NOISE-3 candidate a38ad7742 adds crates/core/tests/oracle/fault_count.h, which the trace reads outside in_key. That story must add it to the key or move it before it lands, or its gate (now in key mode) fails.",
+    "Leg 1 ran its gate and store-hit at the same time in one role (shared target/niji): gate rc 1 (deb_loader_prefix: ld.so missing), store-hit link failure. Both reran alone and passed. Not a defect of the change."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "tooling", "what": "product build on the same tip, CI-INSTR bench command on shiki, after a stored entry and an xtask rebuild (so/total)", "before": 235.7, "after": 3.1, "unit": "s", "measured": true},
+    {"kind": "correctness", "what": "a read outside the product cache key fails the agent gate's products step instead of silently storing nothing", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "tooling", "what": "CI-INSTR hit rate after landing (owed; no change is expected, since its misses are new keys per tip)", "before": null, "after": null, "unit": "hits/runs", "measured": false}
+  ]
+}
