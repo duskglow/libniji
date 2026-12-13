@@ -2,7 +2,7 @@
   "task": "LD-NATIVE-FROM-PIE-2",
   "result": "Prefix record checked once at entry and only sliced after (cache path whole in the record), D-27.121 corrected; /bin/true start still +300 instructions (release), so not landable yet: exact profile and next steps in the handoff",
   "branch": "task/ld-native-from-pie-2",
-  "head": "ad83c562a",
+  "head": "9d631f3d2",
   "jobs": [
     {"host": "shiki", "label": "ld-native-from-pie-2-gate"},
     {"host": "shiki", "label": "ld-native-from-pie-2-plants"},
