@@ -4,18 +4,38 @@
   "branch": "task/ld-native-from-pie-3",
   "head": "3ad6fe567",
   "jobs": [
-    {"host": "shiki", "label": "ld-native-from-pie-3-static2"},
-    {"host": "shiki", "label": "ld-native-from-pie-3-plants"},
-    {"host": "shiki", "label": "ld-native-from-pie-3-gate2"}
+    {
+      "host": "shiki",
+      "label": "ld-native-from-pie-3-static2"
+    },
+    {
+      "host": "shiki",
+      "label": "ld-native-from-pie-3-plants"
+    }
   ],
   "rulings": [],
   "informational": [
+    "SUPERSEDED: shiki:ld-native-from-pie-3-gate2 (direct gate on code head 3ad6fe567, red: 1 of 1411, hot_text_products::init_cold_startup_functions_are_grouped; cause open, handoff step 0)",
     "Direct gate red: niji-products::image hot_text_products::init_cold_startup_functions_are_grouped; this head's fast hot-text.list lacks nscache Memory::map_shared, which roles sh4 (pre-merge) and sh5 trace; cause not found (the nscache region directory is run-time state); next step 0 in handoff/LD-NATIVE-FROM-PIE-3.md",
     "The __niji_ld_prefix GOT slot was used only by the removed entry check (add from GOTPCREL, not relaxable in a shared object); the other 4 new relocated words are the SYSTEM_DIRS pointer table"
   ],
   "refused": [],
   "impact": [
-    {"kind": "perf", "what": "/bin/true start-up instructions through the interpreter, delta vs next (release)", "before": 214, "after": null, "unit": "instr", "measured": false},
-    {"kind": "tooling", "what": "native interpreter linked from the ld-pie build instead of compiled again (gate CPU)", "before": null, "after": null, "unit": "cpu-s", "measured": false}
+    {
+      "kind": "perf",
+      "what": "/bin/true start-up instructions through the interpreter, delta vs next (release)",
+      "before": 214,
+      "after": null,
+      "unit": "instr",
+      "measured": false
+    },
+    {
+      "kind": "tooling",
+      "what": "native interpreter linked from the ld-pie build instead of compiled again (gate CPU)",
+      "before": null,
+      "after": null,
+      "unit": "cpu-s",
+      "measured": false
+    }
   ]
 }
