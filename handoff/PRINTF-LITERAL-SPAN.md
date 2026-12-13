@@ -1,7 +1,23 @@
-# PRINTF-LITERAL-SPAN handoff (after PRINTF-LITERAL-SPAN-4)
+# PRINTF-LITERAL-SPAN handoff (after PRINTF-LITERAL-SPAN-5)
 
-Branch `task/printf-literal-span-4` (= `task/printf-literal-span-3` + a merge of origin/next 146fbb451 + one commit).
-Role shiki sh5 (sync with `--base origin/next`). Head: the hand-back of PRINTF-LITERAL-SPAN-4.
+Branch `task/printf-literal-span-5` (= `task/printf-literal-span-4` 586cef7f0 + handoff records only; code as
+af82d0b69, origin/next a9905c0ed merged). Head: the hand-back of PRINTF-LITERAL-SPAN-5.
+
+## PRINTF-LITERAL-SPAN-5 (jobs-only leg; ruling #12030 accepted the kept shape)
+
+No code change; no merge needed (origin/next a9905c0ed already in the head). On keke r5, head 586cef7f0:
+clippy, static and precheck green; `printf-literal-span-5-gate` (direct tier) rc 0;
+`printf-literal-span-5-plants` 11 of 11 CAUGHT (handoff/plants/PRINTF-LITERAL-SPAN-5.plants: SPAN-4's 5 plus
+SPAN-3's 6 whose code is still on the branch; results handoff/PRINTF-LITERAL-SPAN-5-plants.txt);
+`printf-literal-span-5-counts` (`cargo xtask bench --compare --counters cbench_opt`, release) rc 0.
+SPAN-3's `high-half-shift` was left out: the check of its pattern was refused by the heredoc hook (`<<` in a grep).
+
+Release instructions per call (keke, Zen 1), libniji / glibc: snprintf_d 491.2 / 582.7, snprintf_lit200
+695.6 / 765.7, snprintf_lit4000 2744.1 / 3633.9, snprintf_s_d_colon 931.0 / 955.7, snprintf_ls_line
+2487.1 / 2434.8. No baseline job: base cbench_opt has no lit rows, and #12030 already settled the short-row cost.
+The gate's page-fault WARNs (358 of 345, 1162 of 1125) appear the same in every keke gate of the night (not this branch).
+
+---
 
 ## Done (do not redo)
 
@@ -29,7 +45,7 @@ Role shiki sh5 (sync with `--base origin/next`). Head: the hand-back of PRINTF-L
 call sites and LLVM left it out of line (perf samples: 48% in render_simple; base and O2 inline it). SPAN-3's own
 shape (format_planned + format_planned_long) is the same two-site shape: its approval rested on fast-profile counts.
 
-## Open (RULING NEEDED)
+## Ruling (resolved: #12030 accepted O2, the kept shape)
 
 Neither shape meets the coordinator's bar (no-literal rows at most +5, long gains kept): O2 `"%d"` +8 (2.0%), H1
 `"%d %d"` +38 (5.3%). With LLVM's inliner as it is, one render_simple call site needs the long-plan call in the
@@ -49,9 +65,8 @@ counts, and the base's printf code is the same as 146fbb451's).
 
 ## Exact next step
 
-If the dispatcher verifies gate2/plants2/counts2 green and the counts match the table above: the branch waits on the
-RULING NEEDED above. If origin/next moves again before the ruling, merge, sync and rerun the same three jobs with new
-suffixes (and a `baseline` job from a clean worktree at the merge base if the ruling needs fresh base numbers).
+The ruling above is resolved (#12030: kept shape accepted). Land `task/printf-literal-span-5` through the train. The
+short-row residual and generic render_simple readers are PRINTF-PLAN-ONCE's, not this chain's (no further SPAN legs).
 
 
 ## Not done
