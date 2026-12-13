@@ -1,6 +1,6 @@
 //! Heap metadata page faults (HEAP-META-DENSE, D-3.15): `tests/oracle/heap_meta_faults.c`, linked statically against
 //! the products, allocates the first block of 14 size classes after a warm-up allocation, frees them again and reports
-//! the minor faults this took (getrusage ru_minflt). The blocks are never written, so only heap metadata is counted. A
+//! the faults this took (`fault_count.h`). The blocks are never written, so only heap metadata is counted. A
 //! same-thread free must not read the remote bitmaps (their pages stay untouched while the segment had no remote free:
 //! 14 more). With one 4144-byte record per slab every new class touched a record page of its own (14+); with the slab
 //! heads in one page and bitmaps written only as far as their class uses them, two classes shared a bitmap page (7);
@@ -8,6 +8,8 @@
 //! (WL gate rule), not timing.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
+#[path = "../../../core/tests/support/fault_count.rs"]
+mod fault_count;
 #[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
@@ -49,6 +51,17 @@ fn build(src: &str, out: &Path) {
     assert!(st.success(), "{src} does not link against the products");
 }
 
+/// The lowest count of [`RUNS`] runs of `exe` after a warm-up, the files it maps pinned ([`fault_count::series`]).
+fn lowest(exe: &Path) -> u64 {
+    let run = |warm: bool| {
+        let o = Command::new(exe).env_clear().envs(warm.then_some(("NIJI_MAPS", "1"))).stdin(Stdio::null()).output().unwrap();
+        assert!(o.status.success(), "{} failed: {:?}", exe.display(), o.status);
+        String::from_utf8_lossy(&o.stderr).into_owned()
+    };
+    let (_, seen) = fault_count::series(RUNS, &[], |_| {}, run).unwrap_or_else(|why| panic!("{}: {why}", exe.display()));
+    seen.into_iter().min().unwrap()
+}
+
 #[test]
 fn init_heap_metadata_of_new_size_classes_stays_dense() {
     // Trace: D-3.15, D-3.32
@@ -58,14 +71,7 @@ fn init_heap_metadata_of_new_size_classes_stays_dense() {
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join("heap_meta_faults_niji");
     build("heap_meta_faults.c", &exe);
-    let mut best = u64::MAX;
-    for _ in 0..RUNS {
-        let o = Command::new(&exe).env_clear().stdin(Stdio::null()).output().unwrap();
-        assert!(o.status.success(), "{} failed: {:?}", exe.display(), o.status);
-        let err = String::from_utf8_lossy(&o.stderr);
-        let n: u64 = err.trim().strip_prefix("minflt ").and_then(|v| v.parse().ok()).unwrap_or_else(|| panic!("unexpected output {err:?}"));
-        best = best.min(n);
-    }
+    let best = lowest(&exe);
     eprintln!("heap metadata faults for 14 new classes (malloc + free): {best} (bound {BOUND})");
     assert!(best <= BOUND, "14 new size classes took {best} page faults > {BOUND} (dense slab metadata lost?)");
 }
@@ -79,14 +85,7 @@ fn the_first_allocation_touches_few_pages() {
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join("heap_first_faults_niji");
     build("heap_first_faults.c", &exe);
-    let mut best = u64::MAX;
-    for _ in 0..RUNS {
-        let o = Command::new(&exe).env_clear().stdin(Stdio::null()).output().unwrap();
-        assert!(o.status.success(), "{} failed: {:?}", exe.display(), o.status);
-        let err = String::from_utf8_lossy(&o.stderr);
-        let n: u64 = err.trim().strip_prefix("minflt ").and_then(|v| v.parse().ok()).unwrap_or_else(|| panic!("unexpected output {err:?}"));
-        best = best.min(n);
-    }
+    let best = lowest(&exe);
     eprintln!("page faults of the first malloc(16): {best} (bound {FIRST_BOUND})");
     assert!(best <= FIRST_BOUND, "the first malloc(16) took {best} page faults > {FIRST_BOUND} (first reservation split again?)");
 }

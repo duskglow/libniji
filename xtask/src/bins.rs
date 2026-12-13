@@ -164,7 +164,7 @@ pub const GROUP_END: &str = ".text.sorted.h9z.niji_group_end";
 /// The suffix of a phase mode's warm-up mode in the signatures (LAYOUT-WINDOW-BINS-4). A **phase mode** of
 /// `page_faults.c` (one that prints `f1 - f0`) counts only the faults of its measured phase, after its
 /// warm-up; `tools/hottext/regen.sh` writes the names the warm-up runs (up to the first `getrusage`, the
-/// `minflt()` at f0) as the mode `<mode>.pre`. Every window a warm-up section is in has faulted before the
+/// `fault_count()` at f0) as the mode `<mode>.pre`. Every window a warm-up section is in has faulted before the
 /// phase starts, so the phase's own sections cost nothing there.
 pub const WARM_UP: &str = ".pre";
 

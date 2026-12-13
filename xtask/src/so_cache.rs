@@ -63,6 +63,8 @@ const TOOLS_EXTRA: &[&str] = &["ar", "objcopy", "strip", "ld", "as", "nm", "read
 /// The trace's C probes and the start-up probe, preprocessed for the system headers they include.
 const PROBES_DIR: &str = "tools/hottext/probes";
 const PAGE_FAULTS: &str = "crates/core/tests/oracle/page_faults.c";
+/// The header `page_faults.c` includes from its own directory (its report, so a mode's traced set).
+const FAULT_COUNT_H: &str = "crates/core/tests/oracle/fault_count.h";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Mode {
@@ -167,8 +169,8 @@ fn outside_tree(rel: &str) -> bool {
 
 /// The tree files outside the cargo inputs ([`crate::so::tag_covers`]) that a product build reads
 /// (PRODUCT-CACHE-KEY-INPUTS, measured with the read watcher on a full fast and release build): cargo's workspace
-/// files and toolchain, the trace's `page_faults.c`, the layout contracts, the package manifest, and the ABI tables
-/// the link steps read (prototypes, versions, the compat plan and lists, the message tables, sysconf and getconf).
+/// files and toolchain, the trace's `page_faults.c` and its header, the layout contracts, the package manifest, and
+/// the ABI tables the link steps read (prototypes, versions, the compat plan and lists, the message tables, sysconf and getconf).
 const KEY_FILES: &[&str] = &[
     "Cargo.toml",
     "Cargo.lock",
@@ -178,6 +180,7 @@ const KEY_FILES: &[&str] = &[
     "crates/Cargo.lock",
     "xtask/Cargo.toml",
     PAGE_FAULTS,
+    FAULT_COUNT_H,
     "layout/contracts.tsv",
     "tools/deb/manifest.tsv",
     "spec/abi/compat-missing-libm.tsv",
@@ -1410,7 +1413,7 @@ mod tests {
     fn the_key_takes_what_the_build_reads() {
         // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): the input list against the reads of a full build.
         let crates: std::collections::BTreeSet<String> = ["core".to_string()].into();
-        for p in ["Cargo.lock", ".cargo/config.toml", "crates/core/src/lib.rs", "crates/core/build.rs", "crates/core/data/x.tsv", "crates/native/src/aio.rs", "crates/native/examples/demo/mod.rs", "crates/core/examples/e.rs", "crates/spectest/Cargo.toml", "csys/README.md", "include/niji/native.h", "libc-include/sys/types.h", "spec/abi/versions.tsv", "spec/encoding/unicode/ISO8859/8859-2.TXT", "spec/iconv-aliases.tsv", "tools/hottext/probes/p_true.c", PAGE_FAULTS] {
+        for p in ["Cargo.lock", ".cargo/config.toml", "crates/core/src/lib.rs", "crates/core/build.rs", "crates/core/data/x.tsv", "crates/native/src/aio.rs", "crates/native/examples/demo/mod.rs", "crates/core/examples/e.rs", "crates/spectest/Cargo.toml", "csys/README.md", "include/niji/native.h", "libc-include/sys/types.h", "spec/abi/versions.tsv", "spec/encoding/unicode/ISO8859/8859-2.TXT", "spec/iconv-aliases.tsv", "tools/hottext/probes/p_true.c", PAGE_FAULTS, FAULT_COUNT_H] {
             assert_eq!(in_key(p, &crates), p != "spec/iconv-aliases.tsv", "{p}");
         }
         for p in ["crates/core/tests/t.rs", "crates/core/tests/oracle/x.c", "crates/native/src/tests/t.rs", "crates/native/link/nounwind.c", "crates/native/examples/data.txt", "docs/x.md", "spec/abi/visibility.tsv", "spec/tools/probe.py", "tools/deb/rules", "xtask/src/so.rs", "cargo.toml", "libc-includes/x.h"] {
