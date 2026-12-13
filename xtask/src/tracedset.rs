@@ -99,7 +99,9 @@ fn read_sets(dir: &Path, what: &str) -> Result<Option<BTreeMap<String, BTreeSet<
     for f in FILES.iter().map(|f| dir.join(f)).filter(|p| p.is_file()) {
         texts.push(fs::read_to_string(&f).map_err(|e| format!("traced-set: {what} {}: {e}", f.display()))?);
     }
-    traced_sets(&texts.iter().map(String::as_str).collect::<Vec<_>>()).map(Some).map_err(|e| format!("traced-set: {what} {}: {e}", dir.display()))
+    // An ungrouped build writes signatures that name no mode: no set to compare.
+    let sets = traced_sets(&texts.iter().map(String::as_str).collect::<Vec<_>>()).map_err(|e| format!("traced-set: {what} {}: {e}", dir.display()))?;
+    Ok(Some(sets).filter(|s| !s.is_empty()))
 }
 
 /// The check after a product build of `profile`: `Err` names every key added without a reason.
@@ -107,7 +109,7 @@ pub fn check(root: &Path, profile: &str) -> Result<(), String> {
     let started = std::time::Instant::now();
     let lists = root.join("target/product").join(profile);
     let Some(now) = read_sets(&lists, "this build's")? else {
-        println!("traced-set: NOT CHECKED: no {} in {} (an ungrouped build traces no set)", FILES[0], lists.display());
+        println!("traced-set: NOT CHECKED: no traced mode in {} of {} (an ungrouped build traces no set)", FILES[0], lists.display());
         return Ok(());
     };
     let Some(base_dir) = std::env::var_os(BASE_ENV) else {
@@ -115,7 +117,7 @@ pub fn check(root: &Path, profile: &str) -> Result<(), String> {
         return Ok(());
     };
     let base_dir = Path::new(&base_dir);
-    let base = read_sets(base_dir, "the base's")?.ok_or_else(|| format!("traced-set: {BASE_ENV}={}: no {} there", base_dir.display(), FILES[0]))?;
+    let base = read_sets(base_dir, "the base's")?.ok_or_else(|| format!("traced-set: {BASE_ENV}={}: no traced mode in {} there", base_dir.display(), FILES[0]))?;
     let mut frags = Vec::new();
     if let Ok(rd) = fs::read_dir(root.join(REASONS_DIR)) {
         for e in rd.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "tsv")) {
