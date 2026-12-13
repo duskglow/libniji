@@ -806,28 +806,87 @@ fn harness_exact_startup_rows_refuse_one_fault_more_whatever_the_bounds_switch()
 /// configuration files below it, not below `/`.
 const COEXIST_PREFIX: &str = "/usr/lib/niji";
 
+/// LDSO-TRACE-SCRATCH-RACE: the lock `cargo xtask ldso-trace` holds for its whole run (`LDSO_TRACE_LOCK` of
+/// xtask/src/so/ld.rs; the same path).
+const LDSO_TRACE_LOCK: &str = "target/product/ld-prefix/.lock";
+
 /// LDSO-TRACE-PREFIX; no spec clause (the product build's interpreter trace). A product build traces its
 /// interpreter with the build's installation prefix: `cargo xtask ldso-trace` compiles the interpreter again
 /// with the coexist prefix and runs `tools/hottext/ldso_trace.sh` on it. The trace must read no host file
 /// (trace_gdb.py fails it on a configuration file below the prefix that the trace does not redirect) and must
 /// give the same names as the products' own trace (the hot list is the same function of the tree in both
 /// flavours).
+///
+/// LDSO-TRACE-SCRATCH-RACE; no spec clause (the tooling's own contract). Two runs at once on one tree both pass:
+/// the command holds the tree's [`LDSO_TRACE_LOCK`] for its whole run (its cargo build output and scratch
+/// directory are fixed paths; two runs once wiped each other's files, #141). Deterministic: this test holds the
+/// lock while it starts both runs, and each must say it waits for it before it ends (a run that takes no lock
+/// ends first, whatever the timing), then both must succeed once the lock is released.
 #[test]
 fn init_prefixed_interpreter_trace_reads_no_host_file_and_matches_the_products_trace() {
+    use std::io::{BufRead, BufReader, Read};
     let r = root();
     assert!(r.join("target/niji/ld-linux-x86-64.so.2").exists(), "the products are missing: run `cargo xtask so`");
     assert!(r.join("tools/hottext/ldso_trace.sh").exists());
+    let path = r.join(LDSO_TRACE_LOCK);
+    std::fs::create_dir_all(path.parent().expect("the lock's directory")).expect("the lock's directory");
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path).expect("the ldso-trace lock");
+    lock.lock().expect("flock of the ldso-trace lock");
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let o = Command::new(cargo)
-        .current_dir(&r)
-        .args(["xtask", "ldso-trace", "--prefix", COEXIST_PREFIX])
-        .stdin(Stdio::null())
-        .output()
-        .expect("cargo xtask ldso-trace");
-    let (out, err) = (String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
-    let tail: Vec<&str> = err.lines().rev().take(12).collect::<Vec<_>>().into_iter().rev().collect();
-    assert!(o.status.success(), "prefixed interpreter trace failed ({}):\n{out}\n{}", o.status, tail.join("\n"));
-    assert_eq!(out.matches("the same as the products' own trace").count(), 2, "{out}");
+    let (tx, rx) = std::sync::mpsc::channel::<(usize, Option<String>)>();
+    let mut runs: Vec<_> = (0..2)
+        .map(|i| {
+            let mut c = Command::new(&cargo)
+                .current_dir(&r)
+                .args(["xtask", "ldso-trace", "--prefix", COEXIST_PREFIX])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("cargo xtask ldso-trace");
+            let mut stdout = c.stdout.take().expect("stdout");
+            let out = std::thread::spawn(move || {
+                let mut s = String::new();
+                let _ = stdout.read_to_string(&mut s);
+                s
+            });
+            let (stderr, tx) = (c.stderr.take().expect("stderr"), tx.clone());
+            let err = std::thread::spawn(move || {
+                let mut all = Vec::new();
+                for l in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    let _ = tx.send((i, Some(l.clone())));
+                    all.push(l);
+                }
+                let _ = tx.send((i, None));
+                all
+            });
+            (c, out, err)
+        })
+        .collect();
+    drop(tx);
+    let mut waiting = [false; 2];
+    while waiting != [true; 2] {
+        let (i, line) = rx.recv().expect("a line or the end of a run's stderr");
+        match line {
+            Some(l) => waiting[i] |= l.contains("ldso-trace: another run in this tree holds") && l.contains("waiting for it to finish"),
+            None if !waiting[i] => {
+                for (c, _, _) in &mut runs {
+                    let _ = c.kill();
+                    let _ = c.wait();
+                }
+                panic!("run {i} of `cargo xtask ldso-trace` ended without waiting for {} held by this test: two runs at once share its build output and scratch", path.display());
+            }
+            None => {}
+        }
+    }
+    drop(lock);
+    for (i, (mut c, out, err)) in runs.into_iter().enumerate() {
+        let st = c.wait().expect("wait for cargo xtask ldso-trace");
+        let (out, err) = (out.join().expect("stdout reader"), err.join().expect("stderr reader"));
+        let tail = &err[err.len().saturating_sub(12)..];
+        assert!(st.success(), "prefixed interpreter trace (run {i} of two at once) failed ({st}):\n{out}\n{}", tail.join("\n"));
+        assert_eq!(out.matches("the same as the products' own trace").count(), 2, "run {i}: {out}");
+    }
 }
 
 /// LAYOUT-LDSO-ORDER; no spec clause (layout of the products). `page_faults.c` linked as a dynamic program of the

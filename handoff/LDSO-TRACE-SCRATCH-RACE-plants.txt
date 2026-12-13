@@ -1,0 +1,3 @@
+# LDSO-TRACE-SCRATCH-RACE plants: two `cargo xtask ldso-trace` runs at once on one tree both pass.
+# The run takes no lock: two runs at once share the fixed build output and scratch directory (the state before this story).
+ltsr-no-lock | xtask/src/so/ld.rs | lit:let _lock = super::lock_exclusive(&root.join(LDSO_TRACE_LOCK), "ldso-trace: another run in this tree")?; ==> let _lock = (); | cargo test -p niji-products --test image hot_text_products::init_prefixed_interpreter_trace_reads_no_host_file_and_matches_the_products_trace | msg:ended without waiting for
