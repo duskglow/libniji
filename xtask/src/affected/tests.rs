@@ -338,10 +338,12 @@ fn a_step_needing_a_failed_step_is_not_run() {
 
 // GATE-CI-OVERLAP: the escalated FULL run's plan runs every check the serial gate ran (clippy, each of `cargo xtask
 // test`'s steps, the cheap steps when asked, each validation self-test), each once; the first pass waits for the
-// products and the test build, every other step that runs products for the products, the native pass for the test
-// build too; only the critical path runs at full priority, and one step at a time nothing is niced. A niced and a
-// direct step of the plan run the given program with their arguments (`nice` runs that program, not itself), and
-// the program the gate gives, this binary, runs under `nice`.
+// products and the test build, every other step that runs or reads products (the validation self-tests too) for the
+// products, the native pass for the test build too. Only the steps that run no test (clippy, status, the validation
+// self-tests) are niced beside others; a step that runs tests runs at the gate's priority (tests set and read their
+// own), and one step at a time nothing is niced. A niced and a direct step of the plan
+// run the given program with their arguments (`nice` runs that program, not itself), and the program the gate
+// gives, this binary, runs under `nice`.
 #[test]
 fn the_full_plan_runs_every_gate_step_once_after_what_it_needs() {
     // Trace: no spec clause (gate tooling; GATE-CI-OVERLAP).
@@ -383,20 +385,63 @@ fn the_full_plan_runs_every_gate_step_once_after_what_it_needs() {
                 "cheap" => want_after.clear(),
                 "tests" | "tests-native" => want_after.extend([products, build]),
                 "products" | "tests-build" | "clippy-workspace" | "status" => {}
-                v if VALIDATION_SELF_TESTS.contains(&v) => {}
                 _ => want_after.push(products),
             }
             assert_eq!(s.after, want_after, "{n}");
             assert!(s.needs_ok && s.after.iter().all(|&d| d < i), "{n}");
-            let critical = ["cheap", "products", "tests-build", "tests"].contains(&n.as_str());
-            assert_eq!(s.cmd.get_program() == "nice", beside && !critical, "{n}: {:?}", args(s));
+            // The steps that run no test, named here, not read from the list the plan reads.
+            let untested = ["clippy-workspace", "status"].contains(&n.as_str()) || VALIDATION_SELF_TESTS.contains(&n.as_str());
+            assert_eq!(s.cmd.get_program() == "nice", beside && untested, "{n}: {:?}", args(s));
+            assert_eq!(crate::low_priority_step(&n), untested, "{n}: the gate step's own check");
             let direct = s.cmd.get_program() == exe && args(s) == ["test-step", n.as_str()];
-            assert!(args(s) == ["-n", "19", "/bin/echo", "test-step", n.as_str()] || (!beside || critical) && direct, "{n}");
+            assert!(args(s) == ["-n", "19", "/bin/echo", "test-step", n.as_str()] || (!beside || !untested) && direct, "{n}");
         }
     }
     let text = "== a\nx\n== clippy --workspace\nerr 1\n  ctx\nSTEP FAILED: clippy --workspace\n== b\ny\n";
     assert_eq!(log_section(text, CLIPPY_LABEL), "err 1\n  ctx\nSTEP FAILED: clippy --workspace\n");
     assert_eq!(log_section(text, "missing"), "");
+}
+
+// A gate step that runs tests checks, before anything else, that it runs under its gate's conditions (priority, CPUs,
+// cgroup), so a plan that nices or pins it fails at once with the step named, not in the tests that read those. Here
+// through `cargo xtask test-step`'s entry, in a child of this test: started directly the check passes (the unknown
+// step is then the error), started under `nice -n 19` it names the nice value.
+#[test]
+fn a_step_that_runs_tests_refuses_conditions_other_than_its_gates() {
+    // Trace: no spec clause (gate tooling; GATE-CI-OVERLAP-3).
+    const CHILD: &str = "XTASK_TEST_STEP_CONDITIONS_CHILD";
+    if let Some(want) = std::env::var_os(CHILD) {
+        let e = crate::test_step(&root(), &["no-such-step".to_string()]).expect_err("an unknown step");
+        assert!(e.contains(&*want.to_string_lossy()), "{e}");
+        println!("child checked");
+        return;
+    }
+    let row = |k: &'static str, v: &str| (k, v.to_string());
+    let gate = [row("nice", "0"), row("CPUs", "0-11"), row("cgroup", "0::/g")];
+    assert_eq!(conditions_differ("tests", &gate, &gate), Ok(()));
+    let e = conditions_differ("tests", &[row("nice", "19"), row("CPUs", "0-11"), row("cgroup", "0::/h")], &gate).unwrap_err();
+    assert!(e.contains("step tests ") && e.contains("nice 19 (the gate's 0)") && e.contains("cgroup 0::/h (the gate's 0::/g)") && !e.contains("CPUs"), "{e}");
+    let own = process_conditions(std::process::id()).unwrap();
+    let keys: Vec<&str> = own.iter().map(|(k, _)| *k).collect();
+    assert_eq!(keys, ["nice", "real-time priority", "scheduling policy", "CPUs", "cgroup"]);
+    assert!(own.iter().all(|(_, v)| !v.is_empty()), "{own:?}");
+    let me = format!("{}::a_step_that_runs_tests_refuses_conditions_other_than_its_gates", module_path!().split_once("::").map_or("", |(_, p)| p));
+    let run = |niced: bool, want: &str| {
+        let mut c = Command::new(if niced { PathBuf::from("nice") } else { own_image() });
+        if niced {
+            c.args(["-n".as_ref(), "19".as_ref(), own_image().as_os_str()]);
+        }
+        let o = c.args([me.as_str(), "--exact", "--nocapture"]).env(CHILD, want).output().unwrap();
+        let out = String::from_utf8_lossy(&o.stdout);
+        assert!(o.status.success() && out.contains("child checked") && out.contains("1 passed"), "niced {niced}: {o:?}");
+    };
+    run(false, "usage: cargo xtask test-step <step>");
+    let nice = own[0].1.clone();
+    if nice == "19" {
+        println!("skip the niced child: this test runs at nice 19 already, so `nice -n 19` changes nothing");
+    } else {
+        run(true, &format!("step no-such-step runs libniji's tests or processes under other conditions than its gate: nice 19 (the gate's {nice})"));
+    }
 }
 
 // AFFECTED-LAYOUT-ROWS-2: the binaries of the nextest test groups are read from the grouped overrides; any other
@@ -411,6 +456,19 @@ fn the_test_group_binaries_come_from_the_grouped_overrides_or_none() {
     assert!(live.contains(&format!("{pkg}::system")) && !live.contains("aio_products"), "{live:?}");
     let grouped = |c: &str, t: &str| in_test_group(Some(&live), c, false, &[t]);
     assert!(grouped(pkg, "dns_products") && grouped(pkg, "admin_products") && !grouped(pkg, "aio_products") && !grouped(pkg, "getopt_products"), "{live:?}");
+    // The FULL run's first pass runs beside the native and interposed passes, and a group orders its tests within one
+    // nextest run only: those passes run no grouped binary. The native pass runs a products area binary only for its
+    // `PASS2_PRODUCTS` modules.
+    for g in &live {
+        assert!(g.split_once("::").is_some_and(|(p, _)| p == pkg), "{g}: a grouped binary outside the products area binaries also runs in the native pass, beside the first");
+    }
+    for (k, t) in crate::nextest::PASS2_PRODUCTS {
+        assert!(!grouped(k, t), "{k}::{t} runs in the native pass, beside the first pass's grouped tests");
+    }
+    for run in crate::nextest::interposed_runs(&root()).unwrap() {
+        let ts: Vec<&str> = run.windows(2).filter(|w| w[0] == "--test").map(|w| w[1].as_str()).collect();
+        assert!(run.len() > 1 && !in_test_group(Some(&live), &run[1], run.contains(&"--lib".to_string()), &ts), "{run:?}");
+    }
     let cfg = |filter: &str| format!("[test-groups]\nonly = {{ max-threads = 1 }}\n[[profile.default.overrides]]\n# a filter here\nfilter = {filter}\ntest-group = \"only\"\n[[profile.default.overrides]]\nfilter = \"test(/^x/)\"\npriority = 1\n");
     assert_eq!(test_group_binaries(&cfg("\"binary(=a_b) | binary(=c-d)\"")), Some(["a_b", "c-d"].map(String::from).into()));
     assert_eq!(test_group_binaries(&cfg("\"\"\"\nbinary(=a)\n| binary(=b)\n\"\"\"")), Some(["a", "b"].map(String::from).into()));

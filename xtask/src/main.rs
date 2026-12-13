@@ -381,7 +381,18 @@ pub(crate) const GATE_STEPS: &[&str] = &["products", "tests", "tests-doc", "test
 /// alone (the FULL run builds it beside the products) and the workspace clippy.
 pub(crate) const PLAN_STEPS: &[&str] = &["cheap", "tests-build", "clippy-workspace"];
 
+/// The steps that run no libniji test and start no libniji process, off the critical path: the only steps a run may
+/// start at a lower priority (`affected`'s `full_plan`), with every validation self-test. Any other step runs under
+/// its gate's conditions ([`affected::same_conditions_as_parent`], D-X.267).
+pub(crate) const LOW_PRIORITY_STEPS: &[&str] = &["clippy-workspace", "status"];
+
+/// Whether step `name` may run at a lower priority than its gate ([`LOW_PRIORITY_STEPS`]).
+pub(crate) fn low_priority_step(name: &str) -> bool {
+    LOW_PRIORITY_STEPS.contains(&name) || affected::VALIDATION_SELF_TESTS.contains(&name)
+}
+
 fn test_steps(root: &Path, cheap: bool, extra: &[String], t: &mut steptime::Steps) -> Result<(), String> {
+    affected::same_conditions_as_parent("test")?;
     if cheap {
         gate_step(root, "cheap", extra, t, None)?;
     } else {
@@ -421,7 +432,12 @@ fn run_serial(names: &[&str], mut run: impl FnMut(&str) -> Result<(), String>) -
 
 /// `cargo xtask test-step <name> [extra]`: one step of [`GATE_STEPS`] or [`PLAN_STEPS`], or one validation
 /// self-test, with its `step:` line.
-fn test_step(root: &Path, args: &[String]) -> Result<(), String> {
+pub(crate) fn test_step(root: &Path, args: &[String]) -> Result<(), String> {
+    // Tests that set or read their priority, CPUs or cgroup see what the serial gate gave them.
+    let name = args.first().map_or("", String::as_str);
+    if !low_priority_step(name) {
+        affected::same_conditions_as_parent(name)?;
+    }
     let known = |n: &str| GATE_STEPS.contains(&n) || PLAN_STEPS.contains(&n) || affected::VALIDATION_SELF_TESTS.contains(&n);
     let Some((name, extra)) = args.split_first().filter(|(n, _)| known(n)) else {
         return Err(format!("usage: cargo xtask test-step <step> [extra]; a step is one of {}, {} or a validation self-test", GATE_STEPS.join(", "), PLAN_STEPS.join(", ")));

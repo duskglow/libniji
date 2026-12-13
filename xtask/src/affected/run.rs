@@ -644,21 +644,61 @@ pub(super) fn own_image() -> PathBuf {
     PathBuf::from(format!("/proc/{}/exe", std::process::id()))
 }
 
+/// What process `pid` runs under that its tests can observe and a gate step inherits: its nice value, real-time
+/// priority and scheduling policy (`/proc/<pid>/stat` fields 19, 40 and 41), the CPUs it may use
+/// (`Cpus_allowed_list` of `/proc/<pid>/status`) and its cgroup (`/proc/<pid>/cgroup`); proc(5).
+pub(super) fn process_conditions(pid: u32) -> Result<Vec<(&'static str, String)>, String> {
+    let file = |f: &str| fs::read_to_string(format!("/proc/{pid}/{f}")).map_err(|e| format!("/proc/{pid}/{f}: {e}"));
+    let stat = file("stat")?;
+    // Field 3 on: after the command name, which may hold spaces and parentheses.
+    let fields: Vec<&str> = stat.rsplit_once(") ").map_or(Vec::new(), |(_, r)| r.split(' ').collect());
+    let field = |n: usize| fields.get(n - 3).map(|s| s.to_string()).ok_or(format!("/proc/{pid}/stat: no field {n}"));
+    let status = file("status")?;
+    let cpus = status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:"));
+    let cpus = cpus.map(|v| v.trim().to_string()).ok_or(format!("/proc/{pid}/status: no Cpus_allowed_list"))?;
+    let cgroup = file("cgroup")?.trim().to_string();
+    let (nice, rt, policy) = (field(19)?, field(40)?, field(41)?);
+    let priority = [("nice", nice), ("real-time priority", rt), ("scheduling policy", policy)];
+    Ok(priority.into_iter().chain([("CPUs", cpus), ("cgroup", cgroup)]).collect())
+}
+
+/// `Err` naming each condition of step `step` (`own`) that is not its gate's (`gate`), both [`process_conditions`].
+pub(super) fn conditions_differ(step: &str, own: &[(&str, String)], gate: &[(&str, String)]) -> Result<(), String> {
+    let differ = own.iter().zip(gate).filter(|(a, b)| a != b);
+    let diff: Vec<String> = differ.map(|((k, a), (_, b))| format!("{k} {a} (the gate's {b})")).collect();
+    if diff.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "step {step} runs libniji's tests or processes under other conditions than its gate: {}. Run it as the \
+         gate's own child (no nice, chrt, taskset or other cgroup), or list it in LOW_PRIORITY_STEPS if it runs no \
+         test (D-X.267)",
+        diff.join(", ")
+    ))
+}
+
+/// Whether this process (gate step `step`) runs under its parent's conditions ([`process_conditions`]): the parent
+/// is the gate (`affected`'s run, or `cargo` for `cargo xtask test`).
+pub(crate) fn same_conditions_as_parent(step: &str) -> Result<(), String> {
+    let parent = process_conditions(std::os::unix::process::parent_id())?;
+    conditions_differ(step, &process_conditions(std::process::id())?, &parent)
+}
+
 /// The label of the escalated FULL run's workspace clippy step.
 pub(super) const CLIPPY_LABEL: &str = "clippy --workspace";
 
 /// The escalated FULL run's steps after the prechecks: `cargo xtask test`'s steps ([`crate::GATE_STEPS`], each as
 /// `cargo xtask test-step <name>` of this binary), the workspace clippy and the validation self-tests, each after
 /// what it needs. The workspace test build goes beside the products build (the products' cargo builds use target
-/// directories of their own); the first pass after both; every other step that runs products after the products.
-/// `cheap`: the cheap steps first, everything after them; `long`: the long sweeps too. `beside` (more than one step
-/// at a time): every step but products, the test build and the first pass (the critical path) runs at nice 19, so
-/// it takes the CPUs the critical path leaves idle; each step keeps its own test threads. `exe` is the program each
-/// step runs ([`own_image`] in the gate).
+/// directories of their own); the first pass after both; every other step that runs or reads products after the
+/// products. `cheap`: the cheap steps first, everything after them; `long`: the long sweeps too. `beside` (more than
+/// one step at a time): the steps that run no test ([`crate::low_priority_step`]) run at nice 19, so they take the
+/// CPUs the others leave idle; every other step runs at the gate's priority, as in the serial gate, and keeps its own
+/// test threads. `exe` is the program each step runs ([`own_image`] in the gate).
 pub(super) fn full_plan<'a>(exe: &Path, cheap: bool, long: bool, beside: bool) -> Vec<RunStep<'a>> {
     let mut steps: Vec<RunStep<'a>> = Vec::new();
-    let mut add = |label: &str, args: &[&str], critical: bool, after: Vec<usize>| {
-        let niced = beside && !critical;
+    let mut add = |label: &str, args: &[&str], after: Vec<usize>| {
+        let niced = beside && args.get(1).is_some_and(|s| crate::low_priority_step(s));
         let mut cmd = Command::new(if niced { Path::new("nice") } else { exe });
         if niced {
             cmd.args(["-n".as_ref(), "19".as_ref(), exe.as_os_str()]);
@@ -670,25 +710,25 @@ pub(super) fn full_plan<'a>(exe: &Path, cheap: bool, long: bool, beside: bool) -
         steps.push(s);
         steps.len() - 1
     };
-    let first = cheap.then(|| add("cargo xtask test-step cheap", &["test-step", "cheap"], true, Vec::new()));
+    let first = cheap.then(|| add("cargo xtask test-step cheap", &["test-step", "cheap"], Vec::new()));
     let base: Vec<usize> = first.into_iter().collect();
     let with = |more: &[usize]| base.iter().chain(more).copied().collect::<Vec<usize>>();
-    let products = add("cargo xtask test-step products", &["test-step", "products"], true, with(&[]));
-    let build = add("cargo xtask test-step tests-build", &["test-step", "tests-build"], true, with(&[]));
-    add(CLIPPY_LABEL, &["test-step", "clippy-workspace"], false, with(&[]));
+    let products = add("cargo xtask test-step products", &["test-step", "products"], with(&[]));
+    let build = add("cargo xtask test-step tests-build", &["test-step", "tests-build"], with(&[]));
+    add(CLIPPY_LABEL, &["test-step", "clippy-workspace"], with(&[]));
+    // After the products, as in the serial gate: a self-test may read them (the loader proof reads libniji's ld.so).
     for s in VALIDATION_SELF_TESTS {
-        add(&format!("validation self-test {s}"), &["test-step", s], false, with(&[]));
+        add(&format!("validation self-test {s}"), &["test-step", s], with(&[products]));
     }
     for name in crate::GATE_STEPS.iter().filter(|n| **n != "products" && (long || **n != "long-sweeps")) {
         let label = format!("cargo xtask test-step {name}");
         let args = ["test-step", name];
         match *name {
-            "tests" => add(&label, &args, true, with(&[products, build])),
             // The native pass runs copies of the first pass's test binaries.
-            "tests-native" => add(&label, &args, false, with(&[products, build])),
+            "tests" | "tests-native" => add(&label, &args, with(&[products, build])),
             // A report, from the sources only.
-            "status" => add(&label, &args, false, with(&[])),
-            _ => add(&label, &args, false, with(&[products])),
+            "status" => add(&label, &args, with(&[])),
+            _ => add(&label, &args, with(&[products])),
         };
     }
     steps
