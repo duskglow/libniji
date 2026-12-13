@@ -344,6 +344,11 @@ pub(super) fn ldso_layout(
 /// `cargo xtask so` traces its own ([`ldso_trace`]). The trace must read no host file (a configuration file
 /// below `<dir>` that the trace does not redirect fails it) and must run the same functions in the same order
 /// as the products' own trace: the hot list is the same function of the tree in both flavours.
+///
+/// LDSO-TRACE-SCRATCH-RACE: one run per tree at a time. The command holds the exclusive `flock` of
+/// [`LDSO_TRACE_LOCK`] from before its cargo build to its last read: its cargo build output (the archive
+/// `LdLink::prepare` copies) and its scratch directory `work` are fixed paths of the tree, and two runs at once
+/// (the gate's passes, #141) wiped and rewrote each other's files. A second run says so and waits.
 pub fn run_ldso_trace(root: &Path, args: &[String]) -> Result<(), String> {
     use niji_ld::arch::Arch as _;
     let prefix = match args {
@@ -356,8 +361,11 @@ pub fn run_ldso_trace(root: &Path, args: &[String]) -> Result<(), String> {
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let product = root.join("target/product");
     let build = ProductBuild { subdir: "ld-prefix", ..LD_BUILD };
+    let dir = build.target_dir(&product);
+    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let _lock = super::lock_exclusive(&root.join(LDSO_TRACE_LOCK), "ldso-trace: another run in this tree")?;
     run(build.command(root, &product, profile, None).env("NIJI_PREFIX", prefix))?;
-    let work = build.target_dir(&product).join("work");
+    let work = dir.join("work");
     let _ = fs::remove_dir_all(&work);
     let (tdir, lists) = (work.join("trace"), work.join("lists"));
     for d in [&tdir, &lists] {
@@ -378,6 +386,10 @@ pub fn run_ldso_trace(root: &Path, args: &[String]) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// LDSO-TRACE-SCRATCH-RACE: the lock file of `cargo xtask ldso-trace`, relative to the tree ([`run_ldso_trace`]).
+/// `crates/products/tests/image/hot_text_products.rs` names the same path.
+pub const LDSO_TRACE_LOCK: &str = "target/product/ld-prefix/.lock";
 
 /// LDSO-TRACE-PREFIX: why the `m` trace `got` of the interpreter compiled with `prefix` is not the products' own
 /// `want`, or `None` when both run the same functions in the same order. Names are compared without ThinLTO's
