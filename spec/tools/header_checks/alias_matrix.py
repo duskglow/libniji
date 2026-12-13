@@ -34,11 +34,13 @@ enumerator or typedef that libniji's own text defines in the libc header and a k
 one the other's declaration), with the kernel file that defines it (with --all, also names the libc header gets from
 kernel headers it includes). Kernel headers for another ABI (`*_32.h`, `*_x32.h`, int-l64.h) are left out; pairs
 with asm-generic/posix_types.h are reported (UAPI-PAIR-NOTE, REPORTED). An "other error" of a cell counts an error in
-a header even where an assert also fails (form.error_sites).
+a header even where an assert also fails (form.error_sites). The units and libniji's verdicts are stored (unit_cache.memo,
+D-X.268) and reused while every name and file under libniji's three search trees, the compiler and this code are
+unchanged; any change recomputes them through the per-unit compile cache.
 
     python3 spec/tools/header_checks/alias_matrix.py [--include DIR] [--headers H,...] [--table OUT]
     python3 spec/tools/header_checks/alias_matrix.py oracle H:N[:TARGET] ...   texts of N the reference's equals
-    python3 spec/tools/header_checks/alias_matrix.py pairs [--all] [--headers H,...]   the UAPI-PAIR sweep alone
+    python3 spec/tools/header_checks/alias_matrix.py pairs [--all] [--headers H,...] [--work DIR]   the UAPI-PAIR sweep alone
 
 The oracle mode (report mode) tries the literal forms of N's macros.tsv value, or with TARGET the alias forms of that
 name, and prints those that draw no redefinition warning after the reference's <H>. NIJI_ALIAS_PROBE=0 skips the module.
@@ -57,6 +59,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import aliases  # noqa: E402
 import form  # noqa: E402
 import kernel_spelled  # noqa: E402
+import unit_cache  # noqa: E402
 
 problems_title = "alias-matrix"
 
@@ -323,17 +326,28 @@ def compiles(side, src):
 def pair_sweep(sides, work, jobs, inc, only=None, every=False):
     """UAPI-PAIR lines: a libc header and a kernel UAPI header in one unit, either order, that the reference compiles
     and libniji does not (exit status only)."""
-    units = []
-    for h, k in uapi_pairs(sides[1], inc, work, jobs, only, every):
-        for order in ((h, k), (k, h)):
-            src = os.path.join(work, f"pair.{len(units)}.c")
-            with open(src, "w") as f:
-                f.write("".join(f"#include <{x}>\n" for x in order))
-            units.append((order, src))
-    # libniji first: the reference is compiled only where libniji does not.
+    niji = sides[1]
+
+    def src_of(i, order):
+        src = os.path.join(work, f"pair.{i}.c")
+        with open(src, "w") as f:
+            f.write("".join(f"#include <{x}>\n" for x in order))
+        return src
+
+    def sweep():
+        units = [order for h, k in uapi_pairs(niji, inc, work, jobs, only, every) for order in ((h, k), (k, h))]
+        with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+            return units, list(ex.map(lambda i: compiles(niji, src_of(i, units[i])), range(len(units))))
+    # The units and libniji's verdicts are a function of libniji's three search trees alone (D-X.268): stored with
+    # their names and contents, reused while none changed. The reference is compiled only where libniji does not.
+    (units, niji_ok), _ = unit_cache.memo(
+        ["alias-matrix UAPI-PAIR", FLAGS, sorted(only or ()), every, sorted(form.must_fail_headers()), OTHER_ABI.pattern],
+        [inc, niji.gccinc, niji.kern], sweep, compilers=("gcc",),
+        files=[os.path.join(HERE, m) for m in ("alias_matrix.py", "form.py", "kernel_spelled.py")])
+    todo = [i for i, good in enumerate(niji_ok) if not good]
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
-        ok = list(ex.map(lambda u: compiles(sides[1], u[1]) or not compiles(sides[0], u[1]), units))
-    bad = [(a, b) for ((a, b), _), good in zip(units, ok) if not good]
+        ok = dict(zip(todo, ex.map(lambda i: (lambda s: compiles(niji, s) or not compiles(sides[0], s))(src_of(i, units[i])), todo)))
+    bad = [units[i] for i in todo if not ok[i]]
     line = "UAPI-PAIR{} <{}> then <{}>: the reference compiles, libniji does not"
     return ([line.format("", a, b) for a, b in bad if not {a, b} & REPORTED],
             [line.format("-NOTE", a, b) for a, b in bad if {a, b} & REPORTED], len(units))
@@ -478,15 +492,22 @@ def main():
     ap.add_argument("--table", default="")
     ap.add_argument("--all", action="store_true", help="every macro-aliases.tsv pair (report mode beyond the default)")
     ap.add_argument("--jobs", type=int, default=min(16, os.cpu_count() or 1))
+    ap.add_argument("--work", default="", help="work directory (pairs: an existing kernel-uapi/ in it is used as the kernel trees)")
     a = ap.parse_args()
-    work = tempfile.mkdtemp(prefix="alias-matrix.")
+    work = os.path.abspath(a.work) if a.work else tempfile.mkdtemp(prefix="alias-matrix.")
+    os.makedirs(work, exist_ok=True)
     if a.mode == "oracle":
         oracle(a.names, work)
         return 0
     if a.mode == "pairs":
         inc = os.path.abspath(a.include)
+        # Cached as in header_check.py (off with NIJI_HEADER_CHECK_CACHE=0); the summary goes to standard error.
+        unit_cache.install(ROOT)
         swept, known, nunits = pair_sweep(aliases.sides(inc, work), work, a.jobs, inc,
                                           set(a.headers.split(",")) if a.headers else None, a.all)
+        summary = unit_cache.finish()
+        if summary:
+            print(f"alias-matrix: {summary}", file=sys.stderr)
         print("".join(f"FAIL {line}\n" for line in swept) + "".join(f"NOTE {line}\n" for line in known)
               + f"NOTE {nunits} units, {len(swept)} failing")
         return 1 if swept else 0

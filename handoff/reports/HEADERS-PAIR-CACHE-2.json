@@ -1,0 +1,9 @@
+{"task": "HEADERS-PAIR-CACHE-2",
+ "result": "Review blocking item fixed: Store.contents names a directory reached again through a link by where it was first walked, so a link retargeted between two walked directories misses the stored sweep; self-test step and plant added",
+ "branch": "task/headers-pair-cache-2", "head": "34fdb1dca",
+ "jobs": [{"host": "keke", "label": "headers-pair-cache-2-gate"}, {"host": "keke", "label": "headers-pair-cache-2-plants"}],
+ "rulings": [],
+ "informational": ["precheck health note (red from D-X.233) on crates/rt/src/heap.rs::Heap::alloc_small_failed: tier-named function without a TIER tag; not touched by this story",
+                   "Review notes left for the next leg (not blocking): key-part plants for the gcc tree, compiler identity and code files; one-header-changed before number; alias_matrix.py:349 nested lambda; s12.rs:336 temp dir left on skip/failure"],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "tree digest under unit_cache.memo: a symlink retargeted between two already-walked directories now changes the digest (stale stored verdict no longer served)", "before": null, "after": null, "unit": null, "measured": true}]}
