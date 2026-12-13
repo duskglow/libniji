@@ -1,0 +1,4 @@
+# LD-REPORT-TRUSTED-DIRS plants
+report-early-stop | crates/boundary/src/ld/report.rs | lit:        core::ops::ControlFlow::Continue(()) ==>         core::ops::ControlFlow::Break(()) | cargo test -p niji-ld --test ldso_program_options -- ldso_program_inhibit_rpath_hwcaps_and_lists | msg:ldso_program_inhibit_rpath_hwcaps_and_lists.*(FAILED|panicked)|path.system_dirs
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# report-early-stop: CAUGHT, caught by ldso_program_options ldso_program_inhibit_rpath_hwcaps_and_lists

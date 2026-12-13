@@ -37,7 +37,8 @@ struct Level {
 impl Level {
     /// A level whose members start at `base` (table offsets are from the start of the outermost aggregate).
     fn new(base: u64) -> Self {
-        Level { lines: Vec::new(), end: Some(base), offs: BTreeSet::new(), count: 0, bits: false, wide: false, align: Some(1) }
+        let (offs, align) = (BTreeSet::new(), Some(1));
+        Level { lines: Vec::new(), end: Some(base), offs, count: 0, bits: false, wide: false, align }
     }
 
     /// One member at `off`, of `size` bytes and alignment `align` (None: unknown).
@@ -382,6 +383,12 @@ impl Gen<'_> {
                 self.errors.push(format!("{}: {key} has no usable layouts.tsv rows", self.header));
                 return;
             }
+        };
+        // A tag a kernel UAPI header defines under a macro (headers/kernel-guards.tsv): under and with the same macro,
+        // so either header may come first.
+        let body = match self.t.kernel_guards.get(&key) {
+            Some(m) => [vec![format!("#  ifndef {m}"), format!("#   define {m} 1")], body, vec!["#  endif".into()]].concat(),
+            None => body,
         };
         self.guard(&format!("{kind}_{name}"), body);
     }

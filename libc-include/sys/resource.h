@@ -607,10 +607,14 @@ extern int prlimit64 (int, enum __rlimit_resource, const struct rlimit64 *, stru
 # endif
 #endif
 #if defined __USE_GNU
-# ifndef RUSAGE_THREAD
-#  define RUSAGE_THREAD RUSAGE_THREAD
+# ifndef __NIJI_D_m_RUSAGE_THREAD
+#  define __NIJI_D_m_RUSAGE_THREAD 1
+# define RUSAGE_THREAD RUSAGE_THREAD
 # endif
+# ifndef __NIJI_D_m_RUSAGE_LWP
+#  define __NIJI_D_m_RUSAGE_LWP 1
 # define RUSAGE_LWP RUSAGE_THREAD
+# endif
 #endif
 #if 1
 # define PRIO_MIN (-20)

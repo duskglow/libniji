@@ -1,0 +1,5 @@
+# STEP-TIMEOUT-GRANDCHILD: the step timeout ends every process of its group before it returns.
+# The group kill disabled: a grandchild that ignores TERM outlives the step; end_group names it and the run fails.
+no-group-kill | xtask/src/plants/clock.rs | lit:} else if since.elapsed() >= GROUP_GRACE { ==> } else if false { | cargo test -p xtask --bin xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group -- --exact | msg:a_timed_out_step_leaves_no_process_of_its_group.*(FAILED|panicked)|still alive
+# The group not read: end_group returns at once, no signal sent; the test checks at once (no polling) and sees it.
+no-group-walk | xtask/src/plants/clock.rs | lit:        if left.is_empty() { ==>         if true { | cargo test -p xtask --bin xtask modules::plants::tests::a_timed_out_step_leaves_no_process_of_its_group -- --exact | msg:survived the step's timeout
