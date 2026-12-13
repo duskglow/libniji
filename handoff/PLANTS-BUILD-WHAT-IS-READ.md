@@ -1,7 +1,7 @@
 # PLANTS-BUILD-WHAT-IS-READ (handoff; leg 3 = PLANTS-BUILD-WHAT-IS-READ-2)
 
 Branch `task/plants-build-what-is-read-2` (from `task/plants-build-what-is-read`, merged with origin/next). Role keke n2.
-Head: see the report json (`handoff/reports/PLANTS-BUILD-WHAT-IS-READ-2.json`).
+Head: code 1da0c9a90 (gate plants-build-what-is-read-2-gate rc 0; plants plants-build-what-is-read-2-plants2 7/7 CAUGHT, keke); the report commit sits on top.
 
 ## What the story does
 - `affected/run.rs`: `PRODUCTS_XTASK_CMDS` + `xtask_step_reads_products` (used by `needs_products`), and
