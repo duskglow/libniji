@@ -1,50 +1,48 @@
-# PLANTS-CLOCK-CPU-SHARE: the CPU-loading clock tests get a gate step no CPU-loading step overlaps
+# PLANTS-CLOCK-CPU-SHARE: premise not reproduced; the step rule on this branch does not land
 
-Branch `task/plants-clock-cpu-share` (base next a9905c0ed). Role keke:~/w/n4. Decision D-X.265 (reserved, record
-written: `records/decisions/D-X/D-X.265.toml`, amends D-X.257).
+Branch `task/plants-clock-cpu-share` (base next a9905c0ed). Role keke:~/w/n4. Verdict: DO NOT LAND (evidence only).
+Challenge #12110 was accepted by the coordinator (00:26Z): not reproduced, and the cause is host load outside the run.
 
-## Decisions in force
+## What the branch holds (kept for the record, not to land)
 
-- Each bounded-run step declares `CpuUse` (`Loads` default, `Light`, `Quiet`). A `Quiet` step starts only when every
-  running step is `Light`; only `Light` steps start beside it (`may_start`, `Busy` in xtask/src/affected/run.rs).
-- `xtask_steps` builds the whole-suite xtask steps (with or without products). The unit tests that call the clock's
-  CPU lock (`own_the_cpus()`, found by `cpu_unit_tests` via `unit_tests_where`, the scan `product_unit_tests_at` now
-  shares) are skipped in the main step and run in "xtask tests that load pinned CPUs" (`Quiet`). The main step is
-  `Light`, because the clock tests ran inside it in every gate before. A test that both reads products and loads CPUs runs
-  once, in the products units step.
-- Why not a cross-process lock: the gate is pinned to its slot's CPUs, so the contention is the run's own steps. A host
-  lock would also wait for other roles' builds, and it could starve.
-- `mutant_tests` (plants' xtask args) is unchanged: plants still run the clock tests in their one command, as before.
-- Not covered: the narrowed xtask path (XTASK-RECORD-READERS, `sel.xtask_narrowed()`) still runs any selected clock
-  test without the quiet rule (INFORMATIONAL).
+8120d9844 / 8b932d18d: bounded-run steps declare `CpuUse` (`Loads`, `Light`, `Quiet`). The clock tests that call
+`own_the_cpus()` run in a `Quiet` step that no `Loads` step overlaps (D-X.265, reserved, record written). Unit tests
+green (`plants-clock-cpu-share-unit`, 155 passed, clippy clean). It is not worth its complexity: there was no
+measured gain (below).
 
-## Evidence so far
+## Evidence (keke, 6-CPU slot, test binary xtask-c2b31d337bf7461a, test
+`a_run_of_many_processes_is_charged_its_cpu_share_under_load`; backstop 10 s)
 
-- `plants-clock-cpu-share-unit` (keke): clippy -p xtask --all-targets -D warnings clean; `affected:: plants::clock`
-  155 passed (head 8120d9844; 8b932d18d only extends the split test's fixture and adds the plants file).
-- `plants-clock-cpu-share-repro` (killed, superseded): its `cargo test` waited on cargo's build lock held by
-  `xtask so`, so the test hardly overlapped the build (3 of 3 passed; walls 6-10 s against about 4.5 s expected).
-- `plants-clock-cpu-share-pair` (keke, started 23:35Z, queued for a slot): `~/work/PLANTS-CLOCK-CPU-SHARE/pair.sh 50`.
-  Phase A runs the share test from its built binary, over and over, beside `cargo xtask so` after touching core and
-  kernel: this is the reproduction. Phase B runs it 50 times beside the looped light xtask unit tests (quiet tests skipped),
-  the only load the fix still lets overlap it. Last line: `RESULT phase A ...: x of n failed; phase B ...: y of 50
-  failed`. Exit 0 iff A > 0 and B == 0.
+| job | load beside the test | runs | failed | spinning-hang wall mean / max |
+|---|---|---|---|---|
+| plants-clock-cpu-share-pair, phase A | `cargo xtask so` after touching core and kernel (6 jobs) | 56 | 0 | 2.33 / 3.38 s |
+| plants-clock-cpu-share-pair2, A2 | the products build + the step's other xtask unit tests looped (3 threads), the gate's pre-fix overlap | 21 | 0 | about 3.0 / 3.14 s |
+| plants-clock-cpu-share-pair, phase B | the light xtask unit tests only (what the fix still lets overlap) | 50 | 0 | 2.80 / 3.90 s |
 
-## Exact next step
+Both pair jobs exit 1 by design ("a reproduction was expected"). They are evidence, not verification jobs.
+The products build adds nothing measurable: phase B (no build) is slower than phase A. The failing gate
+(mei s1, next-keeper-shift-12122140-gco2-gate, 22:52Z) logged "3 of the run's 8 CPUs free on the host"
+(host loadavg about 45 of 48), so the workers waited behind host load from outside the run. Neither a step rule nor
+an in-run lock can prevent that.
 
-1. `ssh keke '~/bin/jobwait plants-clock-cpu-share-pair'` until it ends; read the RESULT line. If phase A shows 0
-   failures, the reproduction did not trigger at this host's load: report the walls and charged values, and note that
-   the gate's known-red was 1 in 106. Do not loop forever.
-2. Sync: `bash ~/src/liella-ops/tools/sync_role.sh --story PLANTS-CLOCK-CPU-SHARE --base origin/next
-   /home/claude/w/PLANTS-CLOCK-CPU-SHARE keke n4` (rc 4 = busy).
-3. Start both, detached:
-   gate `plants-clock-cpu-share-gate` (developer-flow §2 command) and plants
-   `plants-clock-cpu-share-plants` with `cargo xtask plants handoff/PLANTS-CLOCK-CPU-SHARE-plants.txt --dir
-   /dev/shm/claude/PLANTS-CLOCK-CPU-SHARE/plants-1 --timeout 600` (9 plants; each site checked unique).
-4. Gate timeline: compare the step times in `~/w/n4/target/affected.log` (and the `affected-steps` logs) with a
-   recent xtask-touching gate (memstream-freading-gate-6). The new step "xtask tests that load pinned CPUs" must not
-   lengthen the wall time. Report its start, end and length.
-5. Report `handoff/reports/PLANTS-CLOCK-CPU-SHARE.json`; `ops handback-check PLANTS-CLOCK-CPU-SHARE --head <sha> --jobs
-   "plants-clock-cpu-share-gate, plants-clock-cpu-share-plants"`. JOBS: gate, plants (and the pair job as evidence).
+## Recommendation (for the follow-up story; the known-flake entry stays until it lands)
 
-Do not redo: the design choice, the scheduler change, or the tests (green).
+1. Make "not judged" decidable, not inferred. The runner says "the rest lost waiting for a CPU" without measuring it.
+   It can measure it the way it already sums CPU per process: the run-queue wait of each process
+   (`/proc/<pid>/schedstat` field 2; Documentation/scheduler/sched-stats.rst), or the run cgroup's `cpu.pressure`
+   (PSI, Documentation/accounting/psi.rst) for the Cgroup source. It would then return a typed not-judged result
+   `{counted, wall, waited}` instead of a String.
+2. With that in place, the test asserts a property that holds at any host load: counted + waited is about
+   workers x wall (every worker's time is either charged or spent waiting). A counting regression (one process
+   charged instead of four, or none) breaks that identity whether or not the host is busy, so it is never hidden.
+   When the run was not judged and the identity holds, the test reruns, at most 3 attempts. If every attempt is not
+   judged it fails, and its message names the measured wait, so host starvation and a regression read differently.
+   Not judged never becomes a pass, and the backstop stays.
+3. Not recommended: reserving CPUs. Load from outside the run can only be kept off the CPUs with an exclusive cpuset
+   partition, which needs root and would starve other roles. The step rule on this branch is also not recommended:
+   it had no measured gain in 127 runs, and it adds a step kind.
+
+## Not done
+- Gate and plants on this branch were not run: it does not land, so they would have spent about an hour of host time
+  for no decision.
+- Not done here: the recommended runner and test change (the follow-up story).
