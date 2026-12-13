@@ -2,6 +2,8 @@
 # (1800: the first command builds the release products, about 15 min cold and 6 min after a probe change.)
 # The report goes back to one format of two conversions: printf's general renderer joins the traced set of true,
 # float and the phase modes, and the release layout puts true over its one window.
-report-two-conversions | crates/core/tests/oracle/fault_count.h | perl:s/"faults %ld", n\);\n\s*fprintf\(stderr, " major %ld\\n", major\);/"faults %ld major %ld\\n", n, major);/ | NIJI_FULL_PROFILE=1 cargo xtask so | msg:WINDOW-BIN-BYTES BROKEN: window bins: mode true
+report-two-conversions | crates/core/tests/oracle/fault_count.h | perl:s/"faults %ld", n\);\n\s*fprintf\(stderr, " major %ld\\n", major\);/"faults %ld major %ld\\n", n, major);/ | NIJI_FULL_PROFILE=1 cargo xtask so | msg:WINDOW-BIN-BYTES BROKEN: window bins: mode true | layout:traced
 # The split report loses its second half: the line is "faults <n>" alone.
 report-half | crates/core/tests/oracle/fault_count.h | lit:    fprintf(stderr, " major %ld\n", major); ==>     fprintf(stderr, "\n"); | cargo test -p niji-products --test image -- hot_text_products::init_short_programs_stay_within_their_page_fault_bounds | msg:unexpected output
+# The product cache key leaves out the header page_faults.c includes (its traced report).
+key-no-header | xtask/src/so_cache.rs | lit:    FAULT_COUNT_H, ==>     // FAULT_COUNT_H, | cargo test -p xtask -- so_cache::tests::the_key_takes_what_the_build_reads | msg:fault_count.h
