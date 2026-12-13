@@ -50,3 +50,17 @@ Static rc 0. Plants trust-report-plants5: 13 CAUGHT, 2 EQUIVALENT, 0 survived (r
 - Every way another user can touch the marker path, with its test or reason: see the hand-back in handoff/reports/TRUST-REPORT-4.json (informational).
 - Left open (not in this leg's scope): the in-process SEEN slot stays set after a Dropped send, so a flooded logger loses that version for the rest of this one process (other processes report); SEEN full after 32 keys counts as seen (module doc silent); report_ignored / debug_asks_for have no caller until TF-3.
 - Next step: review; then land.
+
+## Leg 7 (TRUST-REPORT-5, branch task/trust-report-5, stacked on task/trust-report-4; role keke:~/w/n4, synced with --base origin/task/trust-report-4)
+- Inherited head 2908c07c0: clippy 0, static 0.
+- Coordinator ruling #12152 done (design change, D-X.271): `send_once` looks for this user's marker (fstatat, no follow), sends, and only on Sent makes the marker (`O_CREAT|O_EXCL|O_NOFOLLOW`, mode 0, then `fchmod` 0600: umask-proof; a failed fchmod leaves a mode-0 file that never silences). Nothing unlinks a marker anywhere; the `Claim` enum and the Dropped unlink are gone.
+- Ruling #12135 done: on Dropped, `forget` frees the key in SEEN; `first_time` now looks for the key in every slot before taking an empty one (a freed slot can leave a hole before a recorded key).
+- Added (my decision, in D-X.271): markers count only in a directory owned by root or the euid that others cannot write to, or that is sticky (`dir_guards_markers`); it is opened `O_PATH|O_DIRECTORY` and checked by `fstat`, markers made relative to that fd. Why: without it, in a writable non-sticky directory another user can rename a marker, or hard-link one and unlink the original, to get a one-link marker at another version's name. `S_ISVTX` added to kernel uapi.
+- Review notes done: umask (fchmod), Cargo.toml selftest comment, module doc states the 32-key table. Not done: report_ignored / exec_list::debug_asks_for have no caller until TF-3.
+- Tests (extended, no new file): `a_full_or_absent_logger_drops_the_record_without_blocking` fails one send in-process through `Faulty` (no marker, no unlinkat called, same process reports again, then SeenInProcess); `reports_once_per_version` adds a hard link of a real marker (both names report, never silenced; after the link goes, SeenByMarker), a 0777 vs 01777 marker directory, 8 concurrent first loads (>= 1 record, records == Sent); unit `marker_dir_owner_and_mode`, `once_per_key` hole case; `marker_name` test renamed `marker_names` (it shadowed the helper).
+- Test marker directories are made 0700 by a helper (`marker_dir`): under umask 002 a plain create_dir is group-writable and would no longer count markers.
+- Plants: handoff/TRUST-REPORT-5-plants.txt (8: marker-before-send, unlink-on-dropped, no-fchmod, dropped-keeps-key, seen-behind-hole, dir-not-sticky, dir-owner, marker-nlink re-proven on the new path).
+- The threat list (every way another user can touch the marker path) is in handoff/reports/TRUST-REPORT-5.json, informational.
+- Gate cost: adding one constant to crates/kernel/src/uapi.rs puts 248 of 328 test targets in the direct tier (97 one-hop users); a constant no other module names cannot change them.
+- Jobs (keke, code head 606e4084b): gate trust-report-5-gate rc 0 (direct tier: 16 suites ok, 10890 passed, 0 failed; conformance 68 passed); plants trust-report-5-plants: 8 of 8 CAUGHT (results in handoff/TRUST-REPORT-5-plants.txt).
+- Next step: review; then land. Open: report_ignored / debug_asks_for wait for TF-3.
