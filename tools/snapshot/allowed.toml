@@ -756,3 +756,12 @@ text = '^rc 0 -> 1$'
 serial = '^2026-12-13\.1$'
 reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot. At 2026-12-13.1 the only removal is the libniji-internal guard __NIJI_D_struct_sysinfo in sys/sysinfo.h (without and with -D_GNU_SOURCE): <sys/sysinfo.h> now takes struct sysinfo from the kernel UAPI's <linux/kernel.h>, HEADERS-KERNEL-PAIR-PARITY (39c78d858, D-X.263), so the kernel's names (_AC, __ALIGN_KERNEL, __aligned_u64, ...) are added there and the libniji definition and its guard went; no public name was removed. The other additions are _STRUCT_TIMESPEC (the same story's struct timespec guard) and reserved typedef names (__gwchar_t, __itimer_which_t, __rusage_who_t, __rlimit_resource_t, __re_size_t) with their __NIJI_D_ guards, HEADERS-TYPEDEF-SPELLING-2 (87c2617c8, libniji#35). TOTAL headers-with-removals=2 added-names=417 errors=0. The advisory 'rc=1, wanted == 0 (previous)' line follows from the same rc change"
 ref = "RELEASE-SNAPSHOT-1213B"
+
+[[allow]]
+id = "A-85"
+steps = '^(kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^KCOUNT (pie0 glibc user\[instr_median 1008(57|60) instr_min 100857|pie3 p<n> user\[instr_median 17495[13] instr_min 174951|time glibc user\[instr_median 10299[68] instr_min 10299[67]|time p<n> user\[instr_median 12252[02] instr_min 122520|res0 glibc user\[instr_median 16264[45] instr_min 162644) '
+serial = '^2026-12-13\.1$'
+reason = "instr_median moved by 1 to 3 instructions on the reference's rows as much as on libniji's: kstart-zen1 glibc pie0 100857 -> 100860 and time 102996 -> 102998 (min 102996 -> 102997), libniji pie3 174951 -> 174953 and time 122520 -> 122522 with libniji's mins unchanged (174951, 122520); rstart-zen1 glibc res0 162644 -> 162645 (min unchanged). The previous product set p234, which this snapshot does not change, moved by the same amounts in the same run (pie0 114569 -> 114571, pie3 174951 -> 174953, time 122520 -> 122522); every instr_max is wider than at 2026-12-12.4 and the faults are unchanged: run-to-run spread on the zen1 host, as A-16, A-19, A-36, A-38 and A-43"
+ref = "RELEASE-SNAPSHOT-1213B"
