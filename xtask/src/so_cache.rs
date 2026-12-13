@@ -168,8 +168,8 @@ fn outside_tree(rel: &str) -> bool {
 
 /// The tree files outside the cargo inputs ([`crate::so::tag_covers`]) that a product build reads
 /// (PRODUCT-CACHE-KEY-INPUTS, measured with the read watcher on a full fast and release build): cargo's workspace
-/// files and toolchain, the trace's `page_faults.c` and its header, the layout contracts, the package manifest, and the ABI tables
-/// the link steps read (prototypes, versions, the compat plan and lists, the message tables, sysconf and getconf).
+/// files and toolchain, the trace's `page_faults.c` and its header, the layout contracts, the package manifest, and
+/// the ABI tables the link steps read (prototypes, versions, the compat plan and lists, the message tables, sysconf and getconf).
 const KEY_FILES: &[&str] = &[
     "Cargo.toml",
     "Cargo.lock",
