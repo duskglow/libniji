@@ -35,10 +35,13 @@ struct __attribute__ ((__packed__)) epoll_event {
 # endif
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
 struct timespec {
   long tv_sec;
   long tv_nsec;
 };
+#  endif
 # endif
 # ifndef __NIJI_D_enum_EPOLL_EVENTS
 #  define __NIJI_D_enum_EPOLL_EVENTS 1

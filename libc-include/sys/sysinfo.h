@@ -8,29 +8,14 @@
 
 #include <features.h>
 
+/* struct sysinfo is the kernel UAPI's own, from <linux/kernel.h>, so a program that includes <linux/kernel.h> or
+   <linux/sysinfo.h> in either order sees one definition (black-box probe: the reference's header defines both
+   headers' include guards; D-X.263). */
+#include <linux/kernel.h>
+
 __NIJI_BEGIN_C
 
 #if 1
-# ifndef __NIJI_D_struct_sysinfo
-#  define __NIJI_D_struct_sysinfo 1
-struct sysinfo {
-  long uptime;
-  unsigned long loads[3];
-  unsigned long totalram;
-  unsigned long freeram;
-  unsigned long sharedram;
-  unsigned long bufferram;
-  unsigned long totalswap;
-  unsigned long freeswap;
-  unsigned short procs;
-  unsigned short pad;
-  unsigned long totalhigh;
-  unsigned long freehigh;
-  unsigned int mem_unit;
-  char _f[0];
-  int : 32;
-};
-# endif
 # ifndef __NIJI_D_get_avphys_pages
 #  define __NIJI_D_get_avphys_pages 1
 extern long int get_avphys_pages (void) __NIJI_NOTHROW;

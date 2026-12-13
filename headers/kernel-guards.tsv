@@ -1,0 +1,8 @@
+# Structure tags a kernel UAPI header defines only while a macro is undefined, and defines that macro with them
+# (xtask/src/headers.rs, KERNEL_GUARDS; D-X.263). libniji defines the tag the same way, inside its emit-once guard:
+# `#ifndef MACRO`, `#define MACRO 1`, the definition. So either header may come first and the tag is defined once.
+# Black-box probes of the reference: after each of its headers that shows the tag the macro is defined, and with the
+# macro defined first the tag stays incomplete; the kernel header and the libc header compile in one unit either
+# order (spec/tools/header_checks/alias_matrix.py UAPI-PAIR). tag is a layouts.tsv key.
+tag	macro	kernel_header
+struct timespec	_STRUCT_TIMESPEC	linux/time.h
