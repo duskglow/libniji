@@ -1,0 +1,11 @@
+{"task": "HEADERS-PAIR-CACHE",
+ "result": "UAPI-PAIR sweep stored whole in the header-check cache (unit_cache.memo, keyed on every file of its three trees): alias-matrix warm 99.6 s -> 41.5 s on keke; 15 s bar not met (the matrix's own per-unit hits remain)",
+ "branch": "task/headers-pair-cache", "head": "7731e8e9b",
+ "jobs": [{"host": "keke", "label": "headers-pair-cache-gate"}, {"host": "keke", "label": "headers-pair-cache-plants"}],
+ "rulings": [],
+ "informational": ["Premise challenge #12109 accepted: pair verdicts were already cached; the brief's preprocessed-text key was unsound",
+                   "Cold alias-matrix run measured 186.5 s before vs 207.0 s after, one run each, host load not controlled"],
+ "refused": [],
+ "impact": [{"kind": "perf", "what": "alias-matrix header check warm, keke 6-CPU slot (wall s)", "before": 99.6, "after": 41.5, "unit": "s", "measured": true},
+            {"kind": "perf", "what": "alias-matrix warm compiler-cache lookups (unit_cache hits + uncached -E runs)", "before": 20041, "after": 6169, "unit": "runs", "measured": true},
+            {"kind": "coverage", "what": "pair-only header changes (kernel and libniji) proven to miss the stored sweep", "before": null, "after": null, "unit": null, "measured": true}]}
