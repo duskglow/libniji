@@ -52,9 +52,15 @@ and unmarked-row plants of the harness. On mei only (ruling #11998); the counts 
   stopped at WINDOW-BIN-BYTES (job rc 1 for that reason only).
 * Plants `startup-fault-rows-exact-plants-2`: 5 of 5 CAUGHT (static stack page: "11 page faults > TRUE_BOUND 10";
   dynamic stack page: DYN_TRUE_BOUND; off-by-one; report-only; unmarked row).
-* Gate: `startup-fault-rows-exact-gate` and `-plants` red on my dropped tab (fixed in ff31993a1);
-  `startup-fault-rows-exact-gate-2` red only on xtask `modules::plants::tests::every_build_of_a_run_gets_one_build_tag`
-  ("copy 2 is free"), which ran while my plants job ran; `startup-fault-rows-exact-gate-3` re-runs it alone.
+* Gate: `startup-fault-rows-exact-gate-5` on the code head 085e618df: static, clippy and every products test
+  green (TRUE_BOUND 10 of 10 at its ratchet; ratios 358 of 358, localtime 1162 of 1162); rc 1 only on the xtask test
+  `modules::plants::tests::every_build_of_a_run_gets_one_build_tag`, panicking at xtask/src/plants/tests.rs:254
+  (`take_warm(..).expect("copy 2 is free")`). It failed in gate-2 (my plants job running) and gate-5 (nothing of
+  mine running) and passed in gate-3 and gate-4; no other gate log on the Skylake-SP host has it. Intermittent,
+  outside this change (no xtask code touched): INFORMATIONAL, not explained here. Earlier reds were mine and are
+  fixed: gate and plants (a dropped tab, ff31993a1), gate-3 lab host names (88319a995), gate-4 a home path in
+  the report (085e618df).
+* Plants on the final code head: `startup-fault-rows-exact-plants-3`, 5 of 5 CAUGHT.
 
 ## Open / not here
 
