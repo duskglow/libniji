@@ -17,6 +17,7 @@ selftest = []
 
 [dependencies]
 niji-kernel = { workspace = true }
+niji-ld = { workspace = true }
 niji-mem = { workspace = true }
 niji-rt = { workspace = true }
 

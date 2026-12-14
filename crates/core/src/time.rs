@@ -36,7 +36,9 @@ use crate::mem::TryVec;
 use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
-use niji_kernel::uapi::{Stat, O_CLOEXEC, O_RDONLY, S_IFMT, S_IFREG};
+use crate::trust_report::{self, Report, Setting};
+use niji_kernel::uapi::{Stat, O_CLOEXEC, O_RDONLY};
+use niji_ld::trust::{self, Facts, Identity, Kind as TrustKind, Reason, Verdict, Who};
 
 /// The system's default zone, used when `TZ` is unset.
 pub const LOCALTIME: &[u8] = b"/etc/localtime\0";
@@ -59,6 +61,11 @@ pub struct FileId {
     size: i64,
     mtime: (i64, i64),
     ctime: (i64, i64),
+}
+
+/// The version of the file `st` describes, as the trust report names it.
+fn identity(st: &Stat) -> Identity {
+    Identity { dev: st.dev, ino: st.ino, size: u64::try_from(st.size).unwrap_or(0), mtime: (st.mtime.sec, st.mtime.nsec), ctime: (st.ctime.sec, st.ctime.nsec) }
 }
 
 impl FileId {
@@ -91,22 +98,39 @@ pub fn file_id<S: Sys>(sys: &S, path: &[u8]) -> Option<FileId> {
 /// Read the zone file at `path` (NUL-terminated): the zone if it is a regular TZif file, and
 /// the identity of what was opened. A file that cannot be opened, examined or read is no zone;
 /// only memory exhaustion fails.
-fn read_zone<S: Sys>(sys: &S, path: &[u8]) -> Result<(Option<Zone>, Option<FileId>)> {
-    let Ok(path) = KStr::from_nul_terminated(path) else { return Ok((None, None)) };
-    let Ok(fd) = sys.openat(Fd::CWD, path, O_RDONLY | O_CLOEXEC, 0) else { return Ok((None, None)) };
-    let read = read_open(sys, fd);
+fn read_zone<S: Sys>(sys: &S, path: &[u8], secure: bool) -> Result<(Option<Zone>, Option<FileId>)> {
+    let Ok(kpath) = KStr::from_nul_terminated(path) else { return Ok((None, None)) };
+    let Ok(fd) = sys.openat(Fd::CWD, kpath, O_RDONLY | O_CLOEXEC, 0) else { return Ok((None, None)) };
+    let read = read_open(sys, fd, path, secure);
     // Read-only: nothing is lost if closing fails.
     let _ = sys.close(fd);
     read
 }
 
-/// [`read_zone`] on the open `fd`. The identity is the one of the file opened, so a file
-/// replaced while it is read is noticed at the next check.
-fn read_open<S: Sys>(sys: &S, fd: Fd) -> Result<(Option<Zone>, Option<FileId>)> {
+/// [`read_zone`] on the open `fd` (named `path`, NUL-terminated, for the report). The identity is
+/// the one of the file opened, so a file replaced while it is read is noticed at the next check.
+/// The open file must pass the shared verdict (D-X.254, kind zone: regular, owned by root or, in a
+/// process that is not secure, the real user, not writable by group or others); one that fails
+/// is no zone, and is reported once per version (D-X.271). It adds no system call on the common
+/// path: the `fstat` is the one this read made already.
+fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Option<Zone>, Option<FileId>)> {
     let Ok(st) = sys.fstat(fd) else { return Ok((None, None)) };
     let id = Some(FileId::of(&st));
     let size = usize::try_from(st.size).unwrap_or(usize::MAX);
-    if st.mode & S_IFMT != S_IFREG || size > FILE_LIMIT {
+    let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
+    let who = |real_uid| Who { secure, real_uid, loader_owner: || None };
+    let mut v = trust::verdict(TrustKind::Zone, &facts, who(0));
+    // A file of another owner: the real user's (asked only now, and only outside a secure process).
+    if !secure && v == Verdict::Ignored(Reason::Owner) {
+        v = trust::verdict(TrustKind::Zone, &facts, who(sys.getuid()));
+    }
+    if let Verdict::Ignored(why) = v {
+        let file = path.strip_suffix(b"\0").unwrap_or(path);
+        let r = Report { kind: TrustKind::Zone.name().as_bytes(), key: facts.id.key(TrustKind::Zone), file, reason: why.name().as_bytes(), program: b"" };
+        let _ = trust_report::report(sys, &r, Setting { secure, debug: false });
+        return Ok((None, id));
+    }
+    if size > FILE_LIMIT {
         return Ok((None, id));
     }
     let Some(bytes) = read_all(sys, fd, size)? else { return Ok((None, id)) };
@@ -203,7 +227,7 @@ pub fn load<S: Sys>(sys: &S, tz: Option<&[u8]>, tzdir: Option<&[u8]>, default: &
 pub fn load_in<S: Sys>(sys: &S, tz: Option<&[u8]>, tzdir: Option<&[u8]>, default: &[u8], trusted: Option<&[u8]>) -> Result<Loaded> {
     let Some(tz) = tz else {
         // Unset: the default file, watched even when it cannot be read (it may appear later).
-        let (zone, id) = read_zone(sys, default)?;
+        let (zone, id) = read_zone(sys, default, trusted.is_some())?;
         let mut path = TryVec::new();
         path.extend_from_slice(default)?;
         return Ok(Loaded { zone, fixed: &UTC, file: Some((path, id)) });
@@ -214,7 +238,7 @@ pub fn load_in<S: Sys>(sys: &S, tz: Option<&[u8]>, tzdir: Option<&[u8]>, default
     }
     if trusted.is_none_or(|dir| trusted_name(value, dir)) {
         let path = zone_path(value, trusted.or(tzdir))?;
-        if let (Some(zone), id) = read_zone(sys, &path)? {
+        if let (Some(zone), id) = read_zone(sys, &path, trusted.is_some())? {
             return Ok(Loaded { zone: Some(zone), fixed: &UTC, file: Some((path, id)) });
         }
     }

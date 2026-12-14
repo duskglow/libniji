@@ -43,7 +43,7 @@ impl Kind {
         match self {
             Kind::Preload => (0, 1 << 20),
             Kind::ExecList => (0, 1 << 20),
-            Kind::Zone => (1, 1 << 20),
+            Kind::Zone => (0, 4 << 20),
             Kind::Cache => (1, 1 << 26),
             Kind::LocaleArchive => (1, 1 << 30),
             Kind::LocaleFile => (1, 1 << 28),
@@ -187,6 +187,20 @@ pub fn dir_trusted(mode: u32, uid: u32) -> bool {
     root_plain(mode, S_IFDIR, uid)
 }
 
+/// Why [`dir_trusted`] is false for a directory of `mode` and `uid` (`None`: it is trusted), in the
+/// order type, owner, mode: what a report of an ignored directory says.
+pub const fn dir_refusal(mode: u32, uid: u32) -> Option<Reason> {
+    if mode & S_IFMT != S_IFDIR {
+        Some(Reason::NotRegular)
+    } else if uid != 0 {
+        Some(Reason::Owner)
+    } else if mode & GROUP_OTHER_WRITE != 0 {
+        Some(Reason::Writable)
+    } else {
+        None
+    }
+}
+
 /// Whether the object an allowlist admits (a program or library, any size) is a regular,
 /// root-owned file that no group or others can write. Only the allowlist's fragments have a size
 /// bound ([`verdict`] with [`Kind::ExecList`]).
@@ -320,7 +334,7 @@ mod tests {
     fn size_bounds_table() {
         assert_eq!(Kind::Preload.bounds(), (0, 1 << 20));
         assert_eq!(Kind::ExecList.bounds(), (0, 1 << 20));
-        assert_eq!(Kind::Zone.bounds(), (1, 1 << 20));
+        assert_eq!(Kind::Zone.bounds(), (0, 4 << 20));
         assert_eq!(Kind::Cache.bounds(), (1, 1 << 26));
         assert_eq!(Kind::LocaleArchive.bounds(), (1, 1 << 30));
         assert_eq!(Kind::LocaleFile.bounds(), (1, 1 << 28));
