@@ -783,3 +783,12 @@ text = '^readline\t(ac:build32:(ac_cv_func_strcoll_works|ac_cv_header_stdlib_h|a
 serial = '^2026-12-13\.1$'
 reason = "17 libniji-vs-both rows of readline's 32-bit configure (build32, gcc -m32) went: libniji now gives the same values as both references. At 2026-12-12.4 every header check there failed on libniji, e.g. stdlib.h declared bsearch with 'long unsigned int' and defined it with size_t, which conflict under -m32 (size_t is unsigned int). HEADERS-TYPEDEF-SPELLING-2 (87c2617c8, libniji#35) spells size_t in the declarations, so stdlib.h, string.h, strings.h and wchar.h now compile under -m32 and the checks that depend on them agree. A libc change; the rows that stay (stdio.h, chown, file offset bits, sighandlers) fail on stdio.h's own size_t typedef under -m32. Probes 183029 in both runs; differing 102 -> 85"
 ref = "RELEASE-SNAPSHOT-1213B"
+
+[[allow]]
+id = "A-88"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 1 -> 0$'
+serial = '^2026-12-14\.1$'
+reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot; 2026-12-13.1 removed only the libniji-internal guard __NIJI_D_struct_sysinfo (A-84), 2026-12-14.1 removes none (hdrdiff: 0 headers changed size; TOTAL headers-with-removals=0 added-names=0 errors=0), so rc 0 is the expected value, as A-14 and A-47. The advisory 'rc=0, wanted == 1 (previous)' line follows from the same rc change"
+ref = "RELEASE-SNAPSHOT-1214A"
