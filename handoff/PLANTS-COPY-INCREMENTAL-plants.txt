@@ -4,7 +4,7 @@ pci-whole-job | xtask/src/plants/exec.rs | lit:cmd.envs(inc.map(|i| i.env_for(ar
 pci-product-keeps | xtask/src/so.rs | lit:        if in_plants { ==>         if !in_plants { | cargo test -p xtask --bin xtask plants::tests::incremental | msg:incremental_product_build_removes_the_switch_under_plants
 pci-caller-overridden | xtask/src/plants/incremental.rs | lit:if let Some(v) = caller { ==> if let Some(v) = caller.filter(|_| false) { | cargo test -p xtask --bin xtask plants::tests::incremental | msg:the caller.s CARGO_INCREMENTAL was overridden
 # cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
-# pci-release: CAUGHT, caught by xtask modules::plants::tests::incremental_set_only_for_dev_profile_cargo_commands
+# pci-release: CAUGHT, caught by xtask modules::plants::tests::incremental_env_never_reaches_a_product_build
 # pci-whole-job: CAUGHT, caught by xtask modules::plants::tests::incremental_switch_not_on_every_step
 # pci-product-keeps: CAUGHT, caught by xtask modules::plants::tests::incremental_product_build_removes_the_switch_under_plants
 # pci-caller-overridden: CAUGHT, caught by xtask modules::plants::tests::incremental_env_never_reaches_a_product_build

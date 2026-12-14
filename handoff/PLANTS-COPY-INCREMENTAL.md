@@ -32,7 +32,10 @@ Same 4-plant file (handoff/PLANTS-COPY-INCREMENTAL-plants.txt), `--cold --copies
 - Leg 1's measure (head aa4f67228, cap version) is SUPERSEDED (its after-run baseline failed on the marker bug).
 
 ## Jobs on the final code (leg 2)
-- shiki:plants-copy-incremental-plants (4 of 4 CAUGHT, warm copy in /mnt/zram, switch on, 14 s per plant), shiki:plants-copy-incremental-gate (affected --run).
+- shiki:plants-copy-incremental-plants-2 and shiki:plants-copy-incremental-gate-2 (affected --run) on head 3272c64d2: 4 of 4 CAUGHT (warm copy, 13 s baseline and per plant), gate 11 of 11 suites ok.
+- SUPERSEDED: shiki:plants-copy-incremental-plants (4 of 4 CAUGHT, warm copy, 14 s per plant; older head),
+  shiki:plants-copy-incremental-gate (rc 1: audit_modules_are_leaves, so.rs used `plants::`; fixed in 3272c64d2 by
+  moving the two env names into so.rs so plants stays a leaf).
 
 ## Next step
 None in this story: hand back. Only follow-up: after landing, the dispatcher verifies keke's plant times.
