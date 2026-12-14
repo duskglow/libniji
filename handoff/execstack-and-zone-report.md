@@ -30,3 +30,7 @@ clippy and static clean on the inherited head. Plants 8/8 CAUGHT (execstack-and-
 Nothing left but the hand-back.
 
 Gate-3: only 2 fails: hot_text_products init_first_localtime_r(_and_mktime) (probe runs in unshare -r: host-root zone files stat as uid 65534, so the owner rule ignores them -> UTC). Ruling #12447 asked (recommend dropping the owner check, keep group/other-writable). Next: apply the answer in crates/core/src/time.rs read_open + trust.rs Zone, update the differences row, rerun gate and plants.
+
+## Leg 6 (EXECSTACK-AND-ZONE-REPORT-3), ruling #12447/#12448 applied
+Who gains `unmapped_owner: Option<u32>` (niji-trust): the overflow uid is an owner only when given and not secure. core/time.rs read_open computes it only after an Owner refusal and only for uid == /proc/sys/kernel/overflowuid with /proc/self/uid_map not "0 0 4294967295" (`time::unmapped_owner`). Loader callers (ld trusted.rs, exec_stack.rs) pass None: no loader behaviour change. Differences row updated (no new flag). Gate 3 green (probes pass), plants 3/3 CAUGHT. Threat-model review item: the rule "overflow-uid owner accepted inside a non-initial user namespace, never when secure".
+Nothing left but the hand-back.
