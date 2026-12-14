@@ -1,7 +1,7 @@
 # DL-LAZY-UNRESOLVED-2 handoff (libniji#36, D-27.121; review CR-DL-LAZY-UNRESOLVED-R1)
 
 Branch `task/dl-lazy-unresolved-2` (stacked on `task/dl-lazy-unresolved`, whose handoff is
-`handoff/DL-LAZY-UNRESOLVED.md`); code head `a869f8968`. Role: shiki `sh3` (Haswell-EP), synced with
+`handoff/DL-LAZY-UNRESOLVED.md`); code head `a869f8968` (later commits: handoff/ only). Role: shiki `sh3` (Haswell-EP), synced with
 `--base origin/task/dl-lazy-unresolved`.
 
 ## Done (this leg)
@@ -34,7 +34,9 @@ Branch `task/dl-lazy-unresolved-2` (stacked on `task/dl-lazy-unresolved`, whose 
 
 ## Jobs (shiki)
 
-- `dl-lazy-unresolved-2-gate`, `dl-lazy-unresolved-2-plants` (plant `exit-runs-handlers`): see the report.
+- `dl-lazy-unresolved-2-gate`: GREEN on a869f8968 (8 suites incl. niji-ld::dlopen, 672 passed, 0 failed; 1 near-edge WARN).
+- `dl-lazy-unresolved-2-plants2` (5c4e292a5): `reopen-now-fails` CAUGHT (1/1).
+- SUPERSEDED `dl-lazy-unresolved-2-plants`: its plant (process exit in ld.so) did not build (L14-1): WARN-NO-MSG.
 - Diagnosis only: `-lazytest` (link error: `atexit` is in the nonshared part), `-lazytest2` (green).
 
 ## Not this leg (DL-20, coordinator files them)
