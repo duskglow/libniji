@@ -1,0 +1,2 @@
+# FORK-TRACE-FOLLOW-FLAKE: the tracer's parsed lines reach only the stderr the traced program shares (the interleave's channel)
+report-stderr-only | tools/hottext/trace_gdb.py | lit:    if report_path: ==>     if False: | cargo test -p niji-products --test image -- hot_text_products::init_fork_trace_follows_the_child_in_every_class_run | msg:class base-erms: its run followed no fork child
