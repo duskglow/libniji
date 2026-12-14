@@ -57,7 +57,10 @@ const KEEP_TRACES: usize = 4;
 /// is not one: a build under `C` and one under `en_US.UTF-8` make the same bytes; nor `LC_CTYPE`: a build with
 /// `C.UTF-8` (which python3 sets for its children when LANG is unset or `C`, so in the gate's products step run by
 /// `tools/so_view.py`) and one without it make the same bytes (D-X.277).
-const ENV_EXTRA: &[&str] = &["AR", "CFLAGS", "CPPFLAGS", "LDFLAGS", "SOURCE_DATE_EPOCH", "HOTTEXT_GDB", "LC_ALL", "LC_COLLATE", "PYTHONPATH", "PYTHONHASHSEED", "TZ", "SHELL"];
+const ENV_EXTRA: &[&str] = &[
+    "AR", "CFLAGS", "CPPFLAGS", "LDFLAGS", "SOURCE_DATE_EPOCH", "HOTTEXT_GDB", "LC_ALL", "LC_COLLATE", "PYTHONPATH",
+    "PYTHONHASHSEED", "TZ", "SHELL",
+];
 /// Every variable with one of these prefixes is a key input (`NIJI_FULL_PROFILE`, `NIJI_LAYOUT_TRACE`, the plants
 /// tag, `RUSTFLAGS`, `CARGO_*`, ...).
 const ENV_PREFIXES: &[&str] = &["NIJI_", "CARGO", "RUST"];
