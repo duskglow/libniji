@@ -553,7 +553,7 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
         let name = if path != 0 { path } else { usize::try_from(stack_word(sp.wrapping_add(8))).unwrap_or(0) };
         super::state::keep_program_name(name);
         if path == 0 {
-            let interp = headers.as_chunks::<PHDR_WORDS>().0.iter().take(prog.phnum).find(|h| h.first().is_some_and(|w| lo32(*w) == u64::from(niji_ld::elf::pt::INTERP))).and_then(|h| h.get(2));
+            let interp = headers.as_chunks::<PHDR_WORDS>().0.iter().take(prog.phnum).find(|h| h.first().is_some_and(|w| lo32(*w) == niji_ld::elf::pt::INTERP)).and_then(|h| h.get(2));
             super::state::keep_loader_path(interp.map_or(0, |v| bias.wrapping_add(usize::try_from(*v).unwrap_or(0))));
         }
         // The preload file: one open per start when it is absent (the reference's one `access`).
