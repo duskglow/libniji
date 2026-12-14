@@ -33,7 +33,7 @@ this handoff, the plants file and the report. Role: shiki `sh3` (Haswell-EP).
 ## Jobs (shiki)
 
 - `dl-lazy-unresolved-gate4`: GREEN on b311e3a52 (17 suites, 1440 passed, 0 failed; 5 near-edge WARN lines, gate3 had 6).
-- `dl-lazy-unresolved-plants3` (code ed1d7ee30): 8 CAUGHT, 3 SURVIVED = the marker plants against the old test, superseded by
+- SUPERSEDED `dl-lazy-unresolved-plants3` (code ed1d7ee30, rc 1; the test changed after it in the marker case only): 8 CAUGHT, 3 SURVIVED = the marker plants against the old test, superseded by
 - `dl-lazy-unresolved-plants-markers` (code 0b53f0c8d): df1/df/dt-bind-now-ignored 3 CAUGHT. Combined: 11/11 CAUGHT
   (handoff/DL-LAZY-UNRESOLVED-plants.txt).
 - `dl-lazy-unresolved-counts`: done (above).
