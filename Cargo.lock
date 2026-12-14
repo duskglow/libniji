@@ -38,6 +38,7 @@ dependencies = [
  "niji-locale",
  "niji-math",
  "niji-rt",
+ "niji-trust",
  "spectest",
 ]
 

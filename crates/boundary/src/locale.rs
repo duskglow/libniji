@@ -24,7 +24,7 @@ use niji_kernel::uapi::{MAP_ANONYMOUS, MAP_PRIVATE, O_CLOEXEC, O_DIRECTORY, O_RD
 use niji_legacy::ctype_tables::{self, C_CLASS, C_TOLOWER, C_TOUPPER, ZERO};
 use niji_legacy::global_locale::{self as gl, Mapper, Objects};
 
-use niji_ld::trust::{self, Facts, Identity as TrustIdentity, Kind as TrustKind, Verdict, Who};
+use niji_trust::trust::{self, Facts, Identity as TrustIdentity, Kind as TrustKind, Verdict, Who};
 
 use crate::trusted::{Opened, open_judged, report_ignored};
 use crate::sys::CSys;

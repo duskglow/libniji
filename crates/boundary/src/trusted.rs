@@ -1,13 +1,13 @@
 //! The one way libniji gets a view of a system file it acts on without being told (D-X.254,
 //! TRUSTED-FILES-DESIGN): open it, `fstat` the open descriptor, ask the pure policy
-//! [`niji_ld::trust::verdict`], and map it only when the verdict is `Use`. The loader
+//! [`niji_trust::trust::verdict`], and map it only when the verdict is `Use`. The loader
 //! (`ld::trusted`, which supplies its view mapper) and the locale reader share it, so the sequence,
 //! the non-blocking open and the report exist once. `cargo xtask static` forbids `open_whole` and
 //! a mapping of a constant system path anywhere else (allow-list rows until the readers move here).
 
 use core::ffi::c_void;
 use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_NONBLOCK, O_RDONLY, Stat};
-use niji_ld::trust::{Facts, Identity, Kind, Reason, Verdict};
+use niji_trust::trust::{Facts, Identity, Kind, Reason, Verdict};
 use crate::conv;
 
 /// `AT_FDCWD` (kernel UAPI `linux/fcntl.h`): a relative path is taken from the current directory.
