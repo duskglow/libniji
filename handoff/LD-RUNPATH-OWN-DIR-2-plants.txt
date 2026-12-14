@@ -1,0 +1,2 @@
+# LD-RUNPATH-OWN-DIR-2: the start calls the foreign pinned C library reporter
+foreign-call-removed | crates/boundary/src/ld/link.rs | lit:if start::foreign_pinned::<Native>(objs.get(b) ==> if false && start::foreign_pinned::<Native>(objs.get(b) | cargo test -p niji-ld --test ldso_run | msg:ldso_run_foreign_pinned_libc_named.*FAILED
