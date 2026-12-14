@@ -243,7 +243,7 @@ fn zone_file_takes_the_trust_verdict() {
         .into_iter()
         .find(|p| std::fs::metadata(&p[..p.len() - 1]).is_ok_and(|m| m.uid() == overflow && m.mode() & 0o022 == 0));
     match host_owned {
-        Some(p) if time::unmapped_owner(&CSys, overflow).is_some() => {
+        Some(p) if niji::trust_report::unmapped_owner(&CSys, overflow).is_some() => {
             assert_eq!(attempts(None, p.as_bytes(), false).1, 0, "host-owned zone file, not secure");
             assert_eq!(attempts(None, p.as_bytes(), true).1, 1, "host-owned zone file, secure");
         }
@@ -264,10 +264,10 @@ fn unmapped_owner_is_the_overflow_id_only_when_uid_map_leaves_it_unmapped() {
         let f: Vec<u64> = l.split_whitespace().map(|x| x.parse().unwrap()).collect();
         (f[0]..f[0] + f[2]).contains(&u64::from(overflow))
     });
-    let got = time::unmapped_owner(&CSys, overflow).map(|u| u.uid());
+    let got = niji::trust_report::unmapped_owner(&CSys, overflow).map(|u| u.uid());
     assert_eq!(got, if covered { None } else { Some(overflow) }, "uid_map {map:?}");
-    assert!(time::unmapped_owner(&CSys, overflow.wrapping_add(1)).is_none());
-    assert!(time::unmapped_owner(&CSys, 0).is_none());
+    assert!(niji::trust_report::unmapped_owner(&CSys, overflow.wrapping_add(1)).is_none());
+    assert!(niji::trust_report::unmapped_owner(&CSys, 0).is_none());
 }
 
 /// A locale file the verdict refuses for owner or mode is reported once (one `sendto` attempt,
@@ -285,7 +285,7 @@ fn locale_file_refusal_is_reported_once() {
         let f = Facts { mode, uid, size, id };
         let v = trust::verdict(kind, &f, Who { secure: true, real_uid: 0, loader_owner: || None, unmapped_owner: None });
         assert!(matches!(v, Verdict::Ignored(_)));
-        let stands = time::refused_stands(&sys, kind, &f, true, b"/x/locale-archive", v);
+        let stands = niji::trust_report::refused_stands(&sys, kind, &f, true, b"/x/locale-archive", v);
         (stands, sys.injected())
     };
     assert_eq!(tries(Kind::LocaleArchive, 0o100_666, 0, 100, 10), (false, 1), "archive 0666");

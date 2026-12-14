@@ -1,9 +1,9 @@
 //! `trust-open` (static): a system file libniji acts on unasked is mapped only through
-//! `open_trusted` (D-X.254, TRUSTED-FILES-DESIGN section 6 item 1).
+//! `open_judged`/`open_trusted` (D-X.254, TRUSTED-FILES-DESIGN section 6 item 1).
 //!
 //! In every `crates/*/src` source (comments and string literals stripped) the whole-file openers are
 //! [`TOKENS`]: `open_whole` (the loader's open-and-map of a path) and `impl Mapper for` (the locale
-//! loader's file mapper). The helper's own file `crates/boundary/src/ld/trusted.rs` may use them. Any
+//! loader's file mapper). The helper's own files ([`HELPERS`]) may use them. Any
 //! other use must have a row in `trust_open.tsv` (`path`, `token`, `count`, `why`): a reader that has
 //! not moved yet (the row names the story that moves it), or a file the caller named itself rather than
 //! a constant system path. A use beyond its row's count fails; a row that matches fewer uses than its
@@ -21,7 +21,7 @@ const ROWS: &str = include_str!("trust_open.tsv");
 const TOKENS: &[&str] = &["open_whole", "impl Mapper for"];
 
 /// The helper's own file.
-const HELPER: &str = "crates/boundary/src/ld/trusted.rs";
+const HELPERS: &[&str] = &["crates/boundary/src/trusted.rs", "crates/boundary/src/ld/trusted.rs"];
 
 fn ident(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
@@ -79,11 +79,11 @@ fn check(sources: &[(String, String)], text: &str) -> Vec<String> {
     };
     let mut seen: BTreeMap<(String, String), usize> = BTreeMap::new();
     let mut errors = Vec::new();
-    for (path, src) in sources.iter().filter(|(p, _)| p != HELPER) {
+    for (path, src) in sources.iter().filter(|(p, _)| !HELPERS.contains(&p.as_str())) {
         for (tok, n) in uses(&strip(src)) {
             let key = (path.clone(), tok.to_string());
             match allowed.get(&key) {
-                None => errors.push(format!("{path}: `{tok}` ({n}x) outside `open_trusted` with no row in xtask/src/trust_open.tsv - map a system file through `open_trusted` (crates/boundary/src/ld/trusted.rs)")),
+                None => errors.push(format!("{path}: `{tok}` ({n}x) outside `open_trusted` with no row in xtask/src/trust_open.tsv - map a system file through `open_judged` (crates/boundary/src/trusted.rs)")),
                 Some(&a) if n > a => errors.push(format!("{path}: `{tok}` used {n}x, its row allows {a}")),
                 Some(_) => {}
             }
@@ -139,7 +139,7 @@ mod tests {
         let row = "crates/a/src/x.rs\topen_whole\t1\tTF-3\n";
         let ok = "use super::open_whole;\n/// open_whole is not used here\nfn open_whole(p: &[u8]) {}\nfn f() { open_whole(p); let s = \"open_whole\"; my_open_whole(p); }\n";
         assert!(check(&src("crates/a/src/x.rs", ok), row).is_empty());
-        assert!(check(&src(HELPER, "fn f() { open_whole(p); }\n"), "").is_empty());
+        assert!(check(&src(HELPERS[0], "fn f() { open_whole(p); }\n"), "").is_empty());
     }
 
     #[test]

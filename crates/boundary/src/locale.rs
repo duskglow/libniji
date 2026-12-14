@@ -26,6 +26,7 @@ use niji_legacy::global_locale::{self as gl, Mapper, Objects};
 
 use niji_ld::trust::{self, Facts, Identity as TrustIdentity, Kind as TrustKind, Verdict, Who};
 
+use crate::trusted::{Opened, open_judged, report_ignored};
 use crate::sys::CSys;
 use crate::{conv, heap, process, strz, tb};
 
@@ -164,59 +165,70 @@ fn trust_kind(path: &[u8]) -> TrustKind {
     if path.ends_with(b"/locale-archive") { TrustKind::LocaleArchive } else { TrustKind::LocaleFile }
 }
 
-/// The version of the file `st` describes, as the trust report names it.
-fn trust_identity(st: &niji_kernel::uapi::Stat) -> TrustIdentity {
-    TrustIdentity {
-        dev: st.dev,
-        ino: st.ino,
-        size: u64::try_from(st.size).unwrap_or(0),
-        mtime: (st.mtime.sec, st.mtime.nsec),
-        ctime: (st.ctime.sec, st.ctime.nsec),
-    }
+/// A file's identity for `global_locale`, from the version the trust code names.
+fn identity_from(id: &TrustIdentity) -> gl::Identity {
+    let u = |v: i64| u64::from_ne_bytes(v.to_ne_bytes());
+    [id.dev, id.ino, id.size, u(id.mtime.0), u(id.mtime.1), u(id.ctime.0), u(id.ctime.1)]
 }
 
-/// The file `st` describes (opened from `path`) must pass the shared verdict (D-X.254): regular,
-/// owned by root or, in a process that is not secure, the real user (or the overflow ID no
-/// uid_map range covers), not writable by group or others, within the kind's size bounds. One
-/// that fails is as the file absent (`ENOENT`: the locale is not installed), and an owner or mode
-/// refusal is reported once per version. The common path adds no system call: the `fstat` is the
-/// one this map made already (a root-owned file is judged by the pure verdict alone).
-fn trusted(st: &niji_kernel::uapi::Stat, path: &[u8]) -> KResult<()> {
+/// The version the trust code names, from a file's identity for `global_locale`.
+fn trust_identity(id: &gl::Identity) -> TrustIdentity {
+    let i = |v: u64| i64::from_ne_bytes(v.to_ne_bytes());
+    TrustIdentity { dev: id[0], ino: id[1], size: id[2], mtime: (i(id[3]), i(id[4])), ctime: (i(id[5]), i(id[6])) }
+}
+
+/// `len` bytes of the file `fd` mapped read-only (the address), for [`open_judged`].
+fn map_view(fd: i32, len: usize) -> Option<usize> {
+    crate::raw::mmap(0, len, i32::try_from(PROT_READ).ok()?, i32::try_from(MAP_PRIVATE).ok()?, fd, 0).ok()
+}
+
+/// The locale file at `path`, mapped when the shared verdict trusts it (D-X.254, [`open_judged`]):
+/// regular, owned by root or, in a process that is not secure, the real user (or the overflow ID
+/// no uid_map range covers), not writable by group or others, within the kind's size bounds.
+/// One that fails is as the file absent (`ENOENT`: the locale is not installed), and an owner or
+/// mode refusal is reported once per file version.
+fn map_trusted(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
+    let mut z = [0u8; 1024];
+    z.get_mut(..path.len()).ok_or(Errno::ENAMETOOLONG)?.copy_from_slice(path);
     let kind = trust_kind(path);
-    let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: trust_identity(st) };
     let secure = process::secure();
-    let v = trust::verdict(kind, &facts, Who { secure, real_uid: 0, loader_owner: || None, unmapped_owner: None });
-    if matches!(v, Verdict::Ignored(_)) && !niji::time::refused_stands(&CSys, kind, &facts, secure, path, v) {
-        return Err(Errno::ENOENT);
+    let judge = |facts: &Facts| {
+        let v = trust::verdict(kind, facts, Who { secure, real_uid: 0, loader_owner: || None, unmapped_owner: None });
+        if matches!(v, Verdict::Ignored(_)) { niji::trust_report::second_verdict(&CSys, kind, facts, secure, v) } else { v }
+    };
+    match open_judged(z.get(..=path.len()).ok_or(Errno::ENAMETOOLONG)?, judge, map_view) {
+        Opened::Mapped(file, id) => Ok((file.as_ptr().expose_provenance(), file.len(), identity_from(&id))),
+        Opened::Ignored(why, id) => {
+            if niji::trust_report::reportable(why) {
+                report_ignored(kind, &id, why, path, b"", secure, false);
+            }
+            Err(Errno::ENOENT)
+        }
+        Opened::Unmapped => Err(Errno::ENOMEM),
+        Opened::Absent => Err(Errno::ENOENT),
     }
-    Ok(())
 }
 
 impl Mapper for Glue {
-    /// A file `map` returned that is no locale file (bad magic, offsets outside it): reported
-    /// once per version, as an ignored file is.
+    /// A file `map` returned (as version `id`) that is no locale file (bad magic, offsets outside
+    /// it): reported once per version, as an ignored file is.
     #[cold]
     #[inline(never)]
-    fn rejected(&self, path: &[u8]) {
+    fn rejected(&self, path: &[u8], id: &gl::Identity) {
         let kind = trust_kind(path);
-        let Some(st) = with_path(path, |p| CSys.fstatat(Fd::CWD, p, 0).ok()) else { return };
-        let r = niji::trust_report::Report {
-            kind: kind.name().as_bytes(),
-            key: trust_identity(&st).key(kind),
-            file: path,
-            reason: b"malformed",
-            program: b"",
-        };
+        let r = niji::trust_report::Report { kind: kind.name().as_bytes(), key: trust_identity(id).key(kind), file: path, reason: b"malformed", program: b"" };
         let _ = niji::trust_report::report(&CSys, &r, niji::trust_report::Setting { secure: process::secure(), debug: false });
     }
 
-    fn map(&self, path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
+    fn map(&self, path: &[u8], locale: bool) -> KResult<(usize, usize, gl::Identity)> {
+        if locale {
+            return map_trusted(path);
+        }
         // A path that does not fit the buffer names no file the kernel would open.
         let fd = with_path(path, |p| Some(CSys.openat(Fd::CWD, p, O_RDONLY | O_CLOEXEC, 0)))
             .unwrap_or(Err(Errno::ENAMETOOLONG))?;
         let mapped = (|| {
             let st = CSys.fstat(fd)?;
-            trusted(&st, path)?;
             let size = usize::try_from(st.size).map_err(|_| Errno::EFBIG)?;
             if size == 0 {
                 return Ok((0, 0, identity_of(&st)));

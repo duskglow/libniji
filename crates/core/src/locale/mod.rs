@@ -623,6 +623,10 @@ pub trait Source {
     /// The bytes of the file at `path` (no terminator), mapped or read once and kept for the
     /// life of the process; `None` if it cannot be read.
     fn file(&self, path: &[u8]) -> Option<&'static [u8]>;
+    /// The alias table at `path`: a file the load reads but does not act on as locale data.
+    fn alias_file(&self, path: &[u8]) -> Option<&'static [u8]> {
+        self.file(path)
+    }
     /// `LOCPATH`, unless unset or in secure mode.
     fn locpath(&self) -> Option<&[u8]>;
     /// The charmap of the charset named `name` (D-6.8), loaded once.
@@ -767,7 +771,7 @@ pub fn find_cached(src: &impl Source, cat: Cat, requested: &'static [u8], cache:
         return Some(found);
     }
     let alias = *cache.alias.get_or_insert_with(|| {
-        src.file(ALIAS_FILE)
+        src.alias_file(ALIAS_FILE)
             .and_then(|t| name::lookup_alias(t, requested))
             .filter(|&v| v != requested && name::acceptable(v))
     });

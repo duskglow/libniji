@@ -26,9 +26,11 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
+use niji_trust::trust::{self, Facts, Kind as TrustKind, Reason, UidMapScan, Unmapped, Verdict, Who};
+use crate::error::Errno;
 use niji_kernel::uapi::{
     AF_UNIX, AT_SYMLINK_NOFOLLOW, MSG_DONTWAIT, MSG_NOSIGNAL, O_CLOEXEC, O_CREAT, O_DIRECTORY, O_EXCL, O_NOFOLLOW, O_PATH, O_WRONLY, S_IFDIR, S_IFMT, S_IFREG,
-    SOCK_CLOEXEC, SOCK_DGRAM, Stat,
+    O_RDONLY, SOCK_CLOEXEC, SOCK_DGRAM, Stat,
 };
 
 /// `LOG_AUTHPRIV | LOG_CRIT` (syslog(3): facility 10 << 3, severity 2): the restricted log, high severity.
@@ -263,6 +265,92 @@ fn send_once<S: Sys>(sys: &S, log: KStr<'_>, dir: Option<Fd>, r: &Report<'_>, da
     }
     Outcome::Sent
 }
+
+/// The verdict for a file that the root-only verdict `v` ignored, asked again as the process's
+/// real user and then as the overflow ID when no uid_map range covers it (D-X.281): a secure
+/// process admits none, so its `v` stands. Each step is asked only when the one before refused
+/// for the owner, so the real user's file reads no /proc file. Cold: the accepted path never
+/// enters.
+#[cold]
+#[inline(never)]
+pub fn second_verdict<S: Sys>(sys: &S, kind: TrustKind, facts: &Facts, secure: bool, mut v: Verdict) -> Verdict {
+    let who = |real_uid, unmapped_owner| Who { secure, real_uid, loader_owner: || None, unmapped_owner };
+    if v == Verdict::Ignored(Reason::Owner) && !secure {
+        let uid = sys.getuid();
+        v = trust::verdict(kind, facts, who(uid, None));
+        if v == Verdict::Ignored(Reason::Owner) {
+            v = trust::verdict(kind, facts, who(uid, unmapped_owner(sys, facts.uid)));
+        }
+    }
+    v
+}
+
+/// Whether a refusal for `why` says something is wrong and is reported (D-X.271): an owner or
+/// mode refusal. A directory, a device or an oversized file is no file of the kind, quietly.
+pub const fn reportable(why: Reason) -> bool {
+    matches!(why, Reason::Owner | Reason::Writable)
+}
+
+/// Whether a file of `kind` (a zone, a locale file) the root-only verdict `v` ignored is used
+/// after all ([`second_verdict`]), and the report of the refusal when not.
+#[cold]
+#[inline(never)]
+pub fn refused_stands<S: Sys>(sys: &S, kind: TrustKind, facts: &Facts, secure: bool, path: &[u8], v: Verdict) -> bool {
+    let Verdict::Ignored(why) = second_verdict(sys, kind, facts, secure, v) else { return true };
+    if reportable(why) {
+        let file = path.strip_suffix(b"\0").unwrap_or(path);
+        let r = Report {
+            kind: kind.name().as_bytes(),
+            key: facts.id.key(kind),
+            file,
+            reason: why.name().as_bytes(),
+            program: b"",
+        };
+        let _ = report(sys, &r, Setting { secure, debug: false });
+    }
+    false
+}
+
+/// `uid` when it is the overflow user ID (what an owner the user namespace does not map appears
+/// as) and no range of `/proc/self/uid_map` covers it ([`UidMapScan`]); else `None`. Reads
+/// the two /proc files only on this rare path; a read that fails gives `None`.
+pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<Unmapped> {
+    let mut buf = [0u8; 64];
+    let n = read_proc_text(sys, b"/proc/sys/kernel/overflowuid\0", &mut buf)?;
+    let text = buf.get(..n)?;
+    let digits = text.trim_ascii();
+    let overflow = core::str::from_utf8(digits).ok()?.parse::<u32>().ok()?;
+    if overflow != uid {
+        return None;
+    }
+    let fd = sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/uid_map"), O_RDONLY | O_CLOEXEC, 0).ok()?;
+    let mut scan = UidMapScan::new(uid);
+    let mut chunk = [0u8; 256];
+    // Stops as soon as the answer is fixed (a covering range, or a map past the kernel's size).
+    let complete = loop {
+        if scan.settled() {
+            break true;
+        }
+        match sys.read(fd, &mut chunk) {
+            Ok(0) => break true,
+            Ok(n) => scan.feed(chunk.get(..n).unwrap_or_default()),
+            Err(e) if e == Errno::EINTR => {}
+            Err(_) => break false,
+        }
+    };
+    let _ = sys.close(fd);
+    if complete { scan.finish() } else { None }
+}
+
+/// Up to `buf.len()` bytes of the file at `path` (NUL-terminated): the count read.
+fn read_proc_text<S: Sys>(sys: &S, path: &[u8], buf: &mut [u8]) -> Option<usize> {
+    let kpath = KStr::from_nul_terminated(path).ok()?;
+    let fd = sys.openat(Fd::CWD, kpath, O_RDONLY | O_CLOEXEC, 0).ok()?;
+    let r = sys.read(fd, buf).ok();
+    let _ = sys.close(fd);
+    r
+}
+
 
 #[cfg(test)]
 mod tests {

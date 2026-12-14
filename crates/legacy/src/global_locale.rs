@@ -174,7 +174,11 @@ pub trait Mapper: Objects {
     /// Map the file at `path` read-only, for the rest of the process: its address, length and
     /// identity, or the error (`ENOMEM` when the mapping did not fit; anything else is a file
     /// that cannot be read).
-    fn map(&self, path: &[u8]) -> KResult<(usize, usize, Identity)>;
+    ///
+    /// `locale`: the file is an archive or category file the load acts on, so the mapper judges
+    /// whether it may be trusted (a file it refuses is as an absent one, `ENOENT`); a charmap or
+    /// the alias table is mapped as it is.
+    fn map(&self, path: &[u8], locale: bool) -> KResult<(usize, usize, Identity)>;
     /// Unmap a mapping [`Mapper::map`] just returned and nothing has used (it could not be
     /// recorded, or it holds the bytes of the mapping already in use).
     fn unmap(&self, addr: usize, len: usize);
@@ -186,9 +190,9 @@ pub trait Mapper: Objects {
     fn read_prefix(&self, path: &[u8], buf: &mut [u8]) -> Option<usize>;
     /// Call `f` with the name of each entry of the directory `path`.
     fn list_dir(&self, path: &[u8], f: &mut dyn FnMut(&[u8]));
-    /// The file at `path`, which [`Mapper::map`] returned, is not a locale file: the load goes
-    /// on as if it were absent (the POSIX layer reports it).
-    fn rejected(&self, _path: &[u8]) {}
+    /// The file at `path`, which [`Mapper::map`] returned as version `id`, is not a locale file:
+    /// the load goes on as if it were absent (the POSIX layer reports it).
+    fn rejected(&self, _path: &[u8], _id: &Identity) {}
 }
 
 fn addr_of<T: ?Sized>(r: &'static T) -> usize {
@@ -700,8 +704,8 @@ impl<'a, M: Mapper> Files<'a, M> {
     }
 
     /// The file at `path` mapped ([`Mapper::map`]); a failure for want of memory is noted.
-    fn mapped(&self, path: &[u8]) -> Option<(usize, usize, Identity)> {
-        self.recorded(self.m.map(path))
+    fn mapped(&self, path: &[u8], locale: bool) -> Option<(usize, usize, Identity)> {
+        self.recorded(self.m.map(path, locale))
     }
 
     /// The error a load that found nothing reports: `ENOMEM` when memory ran out on the way,
@@ -716,7 +720,7 @@ impl<'a, M: Mapper> Files<'a, M> {
     /// of line: a process that never invalidates never runs it.
     #[cold]
     #[inline(never)]
-    fn revisit(&self, path: &[u8], i: usize, old: (usize, usize), generation: usize) -> Option<&'static [u8]> {
+    fn revisit(&self, path: &[u8], locale: bool, i: usize, old: (usize, usize), generation: usize) -> Option<&'static [u8]> {
         let current = self.m.bytes_at(old.0, old.1);
         if self.m.identity(path) == Some(file_id(self.m, i)) {
             if let Some(g) = slot(self.m, i).map(|e| &e.file_gen) {
@@ -724,7 +728,7 @@ impl<'a, M: Mapper> Files<'a, M> {
             }
             return Some(current);
         }
-        let (addr, len, id) = self.mapped(path)?;
+        let (addr, len, id) = self.mapped(path, locale)?;
         if self.m.bytes_at(addr, len) == current {
             // Replaced by the same bytes: the mapping in use stays and the new one goes, so an
             // update that changes nothing grows nothing (and the locale built on the file stays
@@ -784,28 +788,60 @@ impl<M: Mapper> Source for Files<'_, M> {
     #[cold]
     #[inline(never)]
     fn rejected(&self, path: &[u8]) {
-        self.m.rejected(path);
+        let n = FILE_COUNT.load(Acquire);
+        if let Some(i) = self.find_file(path, n) {
+            self.m.rejected(path, &file_id(self.m, i));
+        }
     }
 
     fn file(&self, path: &[u8]) -> Option<&'static [u8]> {
+        self.file_as(path, true)
+    }
+
+    fn alias_file(&self, path: &[u8]) -> Option<&'static [u8]> {
+        self.file_as(path, false)
+    }
+
+    fn charmap(&self, name: &[u8]) -> Option<&'static Charmap> {
+        self.recorded(self.load_charmap(name, name::same_codeset, no_alias)).flatten()
+    }
+
+    fn locpath(&self) -> Option<&[u8]> {
+        if let Some(p) = self.locpath.get() {
+            return p;
+        }
+        let p = self.m.locpath();
+        self.locpath.set(Some(p));
+        p
+    }
+}
+
+impl<M: Mapper> Files<'_, M> {
+    /// The recorded slot of the file at `path`, of the `n` recorded.
+    fn find_file(&self, path: &[u8], n: usize) -> Option<usize> {
+        let path_is = |i: usize| name_bytes(self.m, field(self.m, |s| &s.file_name, i)) == path;
+        if n < INDEXED_AT { (0..n).find(|&i| path_is(i)) } else { index_find(self.m, FILES, n, hash(path), path_is) }
+    }
+
+    /// [`Source::file`] (`locale`: an archive or category file, judged by the mapper) or
+    /// [`Source::alias_file`].
+    fn file_as(&self, path: &[u8], locale: bool) -> Option<&'static [u8]> {
         let generation = GENERATION.load(Acquire);
         let n = FILE_COUNT.load(Acquire);
-        let path_is = |i: usize| name_bytes(self.m, field(self.m, |s| &s.file_name, i)) == path;
-        let found = if n < INDEXED_AT { (0..n).find(|&i| path_is(i)) } else { index_find(self.m, FILES, n, hash(path), path_is) };
-        if let Some(i) = found {
+        if let Some(i) = self.find_file(path, n) {
             let (addr, len, checked) =
                 slot(self.m, i).map_or((0, 0, 0), |e| (e.file_addr.load(Acquire), e.file_len.load(Acquire), e.file_gen.load(Acquire)));
             let current = self.m.bytes_at(addr, len);
             if checked == generation {
                 return Some(current);
             }
-            return self.revisit(path, i, (addr, len), generation);
+            return self.revisit(path, locale, i, (addr, len), generation);
         }
         // A new file: only when it can be recorded (a load that cannot record it fails, for want
         // of memory, instead of mapping again at every call).
         let fname = &self.recorded(slot_for_write(self.m, n))?.file_name;
         self.recorded(index_reserve(FILES, n))?;
-        let (addr, len, id) = self.mapped(path)?;
+        let (addr, len, id) = self.mapped(path, locale)?;
         let Some((slot, _)) = self.recorded(intern_name_locked(self.m, path)) else {
             if len != 0 {
                 self.m.unmap(addr, len);
@@ -820,21 +856,6 @@ impl<M: Mapper> Source for Files<'_, M> {
         Some(self.m.bytes_at(addr, len))
     }
 
-    fn locpath(&self) -> Option<&[u8]> {
-        if let Some(p) = self.locpath.get() {
-            return p;
-        }
-        let p = self.m.locpath();
-        self.locpath.set(Some(p));
-        p
-    }
-
-    fn charmap(&self, name: &[u8]) -> Option<&'static Charmap> {
-        self.recorded(self.load_charmap(name, name::same_codeset, no_alias)).flatten()
-    }
-}
-
-impl<M: Mapper> Files<'_, M> {
     /// [`Source::file`], with `Err(ENOMEM)` when memory for the file (its mapping, its recorded
     /// name) cannot be had; `Ok(None)`: no such file, or one that cannot be used.
     ///
@@ -845,7 +866,7 @@ impl<M: Mapper> Files<'_, M> {
     #[inline(never)]
     fn file_or_error(&self, path: &[u8]) -> KResult<Option<&'static [u8]>> {
         let call = Files::new(self.m);
-        let found = call.file(path);
+        let found = call.file_as(path, false);
         if found.is_none() && call.nomem.get() { Err(Errno::ENOMEM) } else { Ok(found) }
     }
 
