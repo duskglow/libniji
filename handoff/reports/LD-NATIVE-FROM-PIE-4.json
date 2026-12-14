@@ -2,7 +2,7 @@
   "task": "LD-NATIVE-FROM-PIE-4",
   "result": "Chain closed as evidence (ruling #12421): prefix-as-link-data costs +33 instr per process start measured from equal-length product paths (earlier +214 was mostly a path-length artifact); SYSTEM_DIRS table and prefix GOT slot removed (relocations equal base); no code lands",
   "branch": "task/ld-native-from-pie-4",
-  "head": null,
+  "head": "7c3f41df9",
   "jobs": [
     {"host": "keke", "label": "ld-native-from-pie-4-check5"},
     {"host": "keke", "label": "ld-native-from-pie-4-plants"},
