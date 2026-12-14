@@ -30,8 +30,9 @@ trust-overflow-owner-range-2-gate (green), -plants (plants file handoff/TRUST-OV
 
 ## Open questions
 - None blocking. Not done (review notes, non-blocking): nothing tests that a failed read in the middle of uid_map
-  gives None (`break false`). In the initial namespace the map covers the ID anyway, so a test would need a
-  fake Sys that serves a map. M2 (`Who::for_process`) is still doc only: whoever builds it must make the
+  gives None (`break false`). No fake map is needed: a scan fed no bytes finishes as `Unmapped`, so
+  `Faulty::fail("read", EIO, 1, 1)` (the overflowuid read passes, the first uid_map read fails) tells
+  `break false` from `break true` in the initial namespace too. M2 (`Who::for_process`) is still doc only: whoever builds it must make the
   loader owner None at the overflow uid.
 
 ## Not to redo
