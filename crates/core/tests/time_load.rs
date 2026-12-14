@@ -246,15 +246,20 @@ fn zone_file_takes_the_trust_verdict() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// The overflow user ID counts as an owner only in a non-initial user namespace (read from
-/// `/proc/self/uid_map`); any other ID never does.
+/// The overflow user ID counts as an owner only when no range of this process's
+/// `/proc/self/uid_map` covers it (never in the initial namespace, whose one range covers every
+/// ID; yes under `unshare -r`); any other ID never does.
 #[test]
-fn unmapped_owner_is_the_overflow_id_in_a_user_namespace_only() {
-    // no spec clause (D-X.254 zone owner rule; coordinator ruling on user namespaces).
+fn unmapped_owner_is_the_overflow_id_only_when_uid_map_leaves_it_unmapped() {
+    // no spec clause (D-X.281 overflow owner rule; user_namespaces(7) uid_map).
     let overflow: u32 = std::fs::read_to_string("/proc/sys/kernel/overflowuid").unwrap().trim().parse().unwrap();
     let map = std::fs::read_to_string("/proc/self/uid_map").unwrap();
-    let initial = map.split_whitespace().collect::<Vec<_>>() == ["0", "0", "4294967295"];
-    assert_eq!(time::unmapped_owner(&CSys, overflow), if initial { None } else { Some(overflow) });
-    assert_eq!(time::unmapped_owner(&CSys, overflow.wrapping_add(1)), None);
-    assert_eq!(time::unmapped_owner(&CSys, 0), None);
+    let covered = map.lines().any(|l| {
+        let f: Vec<u64> = l.split_whitespace().map(|x| x.parse().unwrap()).collect();
+        (f[0]..f[0] + f[2]).contains(&u64::from(overflow))
+    });
+    let got = time::unmapped_owner(&CSys, overflow).map(|u| u.uid());
+    assert_eq!(got, if covered { None } else { Some(overflow) }, "uid_map {map:?}");
+    assert!(time::unmapped_owner(&CSys, overflow.wrapping_add(1)).is_none());
+    assert!(time::unmapped_owner(&CSys, 0).is_none());
 }
