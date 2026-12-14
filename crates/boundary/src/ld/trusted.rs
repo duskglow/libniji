@@ -93,7 +93,7 @@ pub(super) fn report_ignored(kind: Kind, id: &Identity, why: Reason, file: &[u8]
 /// the user namespace shows for an unmapped one (the overflow rule admits it, in a process that
 /// is not secure, and only when no `uid_map` range covers it).
 fn loader_owner(path_addr: usize) -> Option<u32> {
-    let path: *const c_void = if path_addr == 0 { b"/proc/self/exe\0".as_ptr().cast() } else { path_addr as *const c_void };
+    let path: *const c_void = if path_addr == 0 { c"/proc/self/exe".as_ptr().cast() } else { core::ptr::with_exposed_provenance(path_addr) };
     let mut st = Stat::default();
     if crate::ffi_sys::niji_sys_newfstatat(AT_FDCWD, path, core::ptr::from_mut(&mut st).cast::<c_void>(), 0) != 0 {
         return None;

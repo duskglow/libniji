@@ -1,18 +1,20 @@
-# LOADER-FILES-TRUST (TF-3), branch task/loader-files-trust, WIP leg 1 (NOT built, NOT tested)
+# LOADER-FILES-TRUST (TF-3), branch task/loader-files-trust
 
-Done (uncompiled edits; script /home/claude/w/.scratch/LOADER-FILES-TRUST/edit1.py, already applied):
-- niji_trust Reason::Malformed (+name). state.rs: TRUST facts (keep_trust/keep_loader_path/keep_program_name/trust_facts).
-- trusted.rs: open_trusted(kind,path,secure,real_uid,loader_owner:Fn,unmapped:FnOnce): empty file = Absent (never reported); second verdict with
-  niji::time::unmapped_owner on an Owner refusal (not secure); system_file(kind,path) -> Option<(view,Identity)> reports Ignored; malformed();
-  loader_owner() (PT_INTERP path or /proc/self/exe; None if owner is the unmapped overflow uid); LD_DEBUG=trust via envp.
-- image.rs read_cache and entry.rs preload read go through system_file; entry.rs keep_trust(secure, AT_UID==AT_EUID, envp).
+Done (leg 2): compiled and wired. The loader's preload file and cache read through `system_file`/`open_trusted`
+(openat non-blocking, fstat, mmap, close; empty = absent, never reported; Ignored = absent + one record; a cache that
+fails its parse = Malformed record). run() keeps the program name and, when the kernel started the program, the
+PT_INTERP path (M2 loader owner). trust_open.tsv rows for entry.rs/image.rs removed. Tests: crates/ld/tests/files_trust.rs
+(cache: 0666, 0664, owner 1, FIFO, directory, malformed, empty, missing; secure start with a user-owned cache;
+preload: 0666, owner, FIFO, directory, empty, missing). Plants: handoff/LOADER-FILES-TRUST-plants.txt, 6 plants, 5 CAUGHT,
+1 WARN-NO-MSG (lft-secure-forgotten caught by the preload test, not the named one; the file's msg now accepts either; not rerun).
+Record D-X.283 (extends D-X.254), differences row (no compat flag, R3-style rule shared with D-X.253).
+Clippy clean. `cargo xtask static`: only D-X.253 "no record" (report only, pre-existing) after the handoff path fix.
 
-Next steps:
-1. Sync to shiki:~/w/sh3, cargo check; fix errors (AT_UID/AT_EUID import added by sed on entry.rs line 9; the `path_addr as *const c_void` cast in loader_owner needs the repo's conv idiom; clippy).
-2. entry.rs run(): before the preload read call state::keep_program_name(path, else argv[0]) and keep_loader_path(bias+p_vaddr of PT_INTERP, type 3) only when kernel-started (path==0); else 0.
-3. Remove the trust-open ROWS for entry.rs/image.rs in xtask/src/trust_open.rs (open_whole stays for trace.rs etc.).
-4. Tests: rule-5 cache corpus (0666, FIFO, directory, user-owned under secure -> default dirs + one record), preload 0666 -> nothing preloaded + one record, unshare -r (C12), Malformed. Plants via cargo xtask plants (handoff/LOADER-FILES-TRUST-plants.txt).
-5. Measure start-up rows before/after vs origin/next products (+720 kernel/start expected) and dlopen rows (K5; anything beyond R2 = RULING NEEDED).
-6. D-X.254 extension record (Malformed, M2, G3).
+Measured (shiki, perf stat -r 50, program via `env`, origin/next products vs this branch; kernel counts noisy):
+- plain dynamic start (puts): user 385,567 -> 385,866 instr (+300, deterministic); kernel 1.889M -> 1.894M..1.903M (noise about +-7k; +720 not resolvable).
+- dlopen of libm: user 574,253 -> 574,466 (+213); kernel 2.384M both. strace: lseek 2 -> 1, fstat +1.
+Informational: +300 user instructions per start is above the brief's +-0; cost is the verdict and the facts kept.
 
-Informational: loader_owner is None when the owner is the unmapped overflow uid (exact K1 would also exclude a mapped 65534; minor). No jobs run yet.
+Open: the gate (lft-gate, affected --run direct tier) result; loader_owner is None when the owner is the unmapped
+overflow uid (a mapped 65534 not told apart); F8 (time.rs) taking the per-process Who from auxv is a later story (K2).
+Next step if the gate is red: read ~/lft-gate.log on shiki, fix, rerun.
