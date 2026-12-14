@@ -160,6 +160,18 @@ pub fn check(root: &Path, profile: &str, made: Made) -> Result<(), String> {
     r
 }
 
+/// The NOT CHECKED line for a store without the merge base build. A root that holds `<mb>/` itself is a profile's
+/// directory exported in the root's place: the line says so.
+fn no_base_build(root: Option<&Path>, store: &Path, mb: &str) -> String {
+    let hint = match root {
+        Some(r) if r.join(mb).is_dir() => {
+            format!(" ({BASE_ENV} holds {mb}/ itself: it names the store root, not a profile's directory)")
+        }
+        _ => String::new(),
+    };
+    format!("traced-set: NOT CHECKED: no base build of the merge base {mb} in {}{hint}", store.display())
+}
+
 /// [`check`] given a full build's manifest head and profile line (`built`) and the base store root (holding
 /// `<profile>/<commit>/`): its lines and verdict.
 fn check_in(root: &Path, profile: &str, made: Made, built: Option<(&str, &str)>, base: Option<&Path>) -> (Vec<String>, Result<(), String>) {
@@ -201,12 +213,7 @@ fn check_in(root: &Path, profile: &str, made: Made, built: Option<(&str, &str)>,
     };
     let dir = store.join(&mb);
     if !dir.is_dir() {
-        // A root that holds commits itself is a profile's directory exported in the root's place.
-        let hint = match base {
-            Some(b) if b.join(&mb).is_dir() => format!(" ({BASE_ENV} holds {mb}/ itself: it names the store root, not a profile's directory)"),
-            _ => String::new(),
-        };
-        lines.push(format!("traced-set: NOT CHECKED: no base build of the merge base {mb} in {}{hint}", store.display()));
+        lines.push(no_base_build(base, &store, &mb));
         return (lines, Ok(()));
     }
     let tag = format!("[base {} {profile}]", &mb[..mb.len().min(12)]);
@@ -343,7 +350,8 @@ mod tests {
         for p in ["fast", "release"] {
             let (l, r) = run(p);
             assert!(r.is_ok() && l.iter().any(|l| l.contains(&format!("NOT CHECKED: no base build of the merge base abcd in {}", store.join(p).display()))), "{p}: {l:?}");
-            assert!(l.iter().any(|l| l.contains("it names the store root, not a profile's directory")), "{p}: {l:?}");
+            let hint = "it names the store root, not a profile's directory";
+            assert!(l.iter().any(|l| l.contains(hint)), "{p}: {l:?}");
         }
         // Each profile's base in its own directory: fast passes against fast's; release reds on k9 against release's.
         base_of(&store, "fast", "head abcd\nprofile fast traced\n", "k1\ttrue\n", Some("k1\ttrue,dyn-true\n"));
