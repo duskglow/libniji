@@ -783,3 +783,48 @@ text = '^readline\t(ac:build32:(ac_cv_func_strcoll_works|ac_cv_header_stdlib_h|a
 serial = '^2026-12-13\.1$'
 reason = "17 libniji-vs-both rows of readline's 32-bit configure (build32, gcc -m32) went: libniji now gives the same values as both references. At 2026-12-12.4 every header check there failed on libniji, e.g. stdlib.h declared bsearch with 'long unsigned int' and defined it with size_t, which conflict under -m32 (size_t is unsigned int). HEADERS-TYPEDEF-SPELLING-2 (87c2617c8, libniji#35) spells size_t in the declarations, so stdlib.h, string.h, strings.h and wchar.h now compile under -m32 and the checks that depend on them agree. A libc change; the rows that stay (stdio.h, chown, file offset bits, sighandlers) fail on stdio.h's own size_t typedef under -m32. Probes 183029 in both runs; differing 102 -> 85"
 ref = "RELEASE-SNAPSHOT-1213B"
+
+[[allow]]
+id = "A-88"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 1 -> 0$'
+serial = '^2026-12-14\.1$'
+reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot; 2026-12-13.1 removed only the libniji-internal guard __NIJI_D_struct_sysinfo (A-84), 2026-12-14.1 removes none (hdrdiff: 0 headers changed size; TOTAL headers-with-removals=0 added-names=0 errors=0), so rc 0 is the expected value, as A-14 and A-47. The advisory 'rc=0, wanted == 1 (previous)' line follows from the same rc change"
+ref = "RELEASE-SNAPSHOT-1214A"
+
+[[allow]]
+id = "A-89"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|114569|174953|122522|173747|114770|175210|122724|174051) +instr_min +(114601|174998|122552|114802|175257|122756|114569|174951|122520|173747|114770|175210|122724|174051) +instr_max +N +faults_median +(44|47|48|59|60) '
+serial = '^2026-12-14\.1$'
+reason = "libniji start-up on Zen 1: +201 to +304 user instructions on every libniji row, one user page fault fewer on pie3: startup min pie0 114601 -> 114802, pie3 174998 -> 175257 (faults 60 -> 59), time 122552 -> 122756; kstart pie0 114569 -> 114770, pie3 174951 -> 175210 (faults 60 -> 59), time 122520 -> 122724; rstart pie0 114569 -> 114770, res0 173747 -> 174051; system calls 29, 59, 29 and 41 unchanged. The same runs measured 2026-12-13.1's products (p234) at exactly their own 2026-12-13.1 minimums (startup pie0 114601, kstart pie0 114569, rstart res0 173747) and the reference's minimums did not move, so the move is the libraries, not the host. The start-up-reachable change between the heads is the relocation pass of DL-LAZY-UNRESOLVED-2 (crates/ld/src/reloc.rs: each JUMP_SLOT goes through the lazy-or path, D-27.121); the trust report code added by TRUST-REPORT runs only after an ignored file. The story's own count read the same move as kernel slack (startup_kinstr_c +222 median)"
+ref = "RELEASE-SNAPSHOT-1214A"
+
+[[allow]]
+id = "A-90"
+steps = '^(kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^KCOUNT (pie0 glibc user\[instr_median 1008(57|58|60) instr_min 100857|time glibc user\[instr_median 10299[68] instr_min 10299[67]|res0 glibc user\[instr_median 16264[45] instr_min 162644) '
+serial = '^2026-12-14\.1$'
+reason = "instr_median of the reference's rows moved by 1 to 3 instructions: kstart-zen1 glibc pie0 100860 -> 100857 and time 102998 -> 102996 (min 102997 -> 102996), rstart-zen1 glibc pie0 100857 -> 100858 and res0 162645 -> 162644, with the reference's minimums at 2026-12-13.1's values (100857, 102996 to 102997, 162644) and the faults unchanged. Nothing in the snapshot changes the reference: run-to-run spread on the zen1 host, as A-16, A-19, A-36, A-38, A-43 and A-85"
+ref = "RELEASE-SNAPSHOT-1214A"
+
+[[allow]]
+id = "A-91"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|114757|175154|122679|174123|114958|175413|122883|174427) +instr_min +(114795|175231|122717|114996|175490|122921|114757|175154|122679|174123|114958|175413|122883|174427) +instr_max +N +faults_median +(44|46|48|59|60) '
+serial = '^2026-12-14\.1$'
+reason = "libniji start-up on Skylake-SP: +201 to +304 user instructions on every libniji row, one user page fault fewer on pie3: startup min pie0 114795 -> 114996, pie3 175231 -> 175490 (faults 60 -> 59), time 122717 -> 122921; kstart pie0 114757 -> 114958, pie3 175154 -> 175413 (faults 60 -> 59), time 122679 -> 122883; rstart pie0 114757 -> 114958, res0 174123 -> 174427; system calls 30, 60, 30 and 43 unchanged. The same runs measured 2026-12-13.1's products (p234) and the reference at exactly their 2026-12-13.1 values: the libraries, the same move as A-89 on Zen 1 (DL-LAZY-UNRESOLVED-2's relocation pass)"
+ref = "RELEASE-SNAPSHOT-1214A"
+
+[[allow]]
+id = "A-92"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((602856|614944) bytes\); debug files installed: 26$'
+serial = '^2026-12-14\.1$'
+reason = "the loader's debug file 602856 -> 614944 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 2218d37f4c652eb8... at 2026-12-13.1, 21d1c14a13d65028... at 2026-12-14.1; the lazy binding entry and resolver of DL-LAZY-UNRESOLVED-2 and niji-ld's trust code), so its debug file changes size, as A-17, A-21, A-40 and A-86"
+ref = "RELEASE-SNAPSHOT-1214A"
