@@ -1,0 +1,9 @@
+id = "D-X.283"
+section = "x"
+status = "active"
+story = "FORK-TRACE-FOLLOW-FLAKE"
+date = "2026-12-14"
+tests = ["crates/products/tests/image/hot_text_products.rs::init_fork_trace_follows_the_child_in_every_class_run"]
+body = '''
+**The hot-text tracer writes the lines a caller parses (one per class run under `HOT_TEXT_FOLLOW_FORK=child`, the node-count line) to stderr and also to `HOT_TEXT_REPORT=<file>`; `init_fork_trace_follows_the_child_in_every_class_run` parses the file** (FORK-TRACE-FOLLOW-FLAKE; tooling only, no check changed). The traced program shares the tracer's stderr, and in `page_faults fork` the fork parent gdb detached writes its fault line there in two writes while the trace goes on: the tracer's line could land between them and fail the test without a missed fork. The file is the tracer's alone. regen.sh keeps reading the node-count line from the log of a `true` trace, where the program has exited before the line is written.
+'''
