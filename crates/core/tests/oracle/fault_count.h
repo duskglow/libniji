@@ -7,6 +7,7 @@
  * (a fault) to the start-up count (D-X.49). */
 #ifndef NIJI_FAULT_COUNT_H
 #define NIJI_FAULT_COUNT_H
+#include <elf.h>
 #include <stdio.h>
 #include <sys/resource.h>
 
@@ -69,5 +70,42 @@ static inline __attribute__((always_inline)) void fault_count_report(long n) {
     fprintf(stderr, " major %ld\n", major);
     if (fault_count_maps_wanted())
         fault_count_maps();
+}
+
+/* The program's own ELF header (the linker defines the symbol when the headers are in a loaded segment). */
+extern const Elf64_Ehdr __ehdr_start;
+
+/* Maps every page of the program's loaded segments (text, read-only data, data, bss) and the 128 KiB of stack below
+ * the caller, so a count taken after it holds only the pages the measured code maps or allocates (the heap's).
+ * Otherwise whether a call's text, a constant or a global sits on a page already touched depends on the link
+ * layout, and whether a frame reaches a new stack page on the stack's random offset and the size of the
+ * environment. Each writable page outside RELRO is written with its own value, so a later store takes no
+ * copy-on-write fault. Call it from main, in a single-threaded probe, before the first count. */
+static __attribute__((noinline, unused)) void fault_count_populate(void) {
+    volatile unsigned char stack[128 * 1024];
+    for (unsigned long o = 0; o < sizeof stack; o += 4096)
+        stack[o] = 0;
+    const unsigned char *base = (const unsigned char *)&__ehdr_start;
+    const Elf64_Phdr *ph = (const Elf64_Phdr *)(base + __ehdr_start.e_phoff);
+    unsigned long bias = 0, relro_lo = 0, relro_hi = 0;
+    for (unsigned i = 0; i < __ehdr_start.e_phnum; i++)
+        if (ph[i].p_type == PT_LOAD && ph[i].p_offset == 0)
+            bias = (unsigned long)base - ph[i].p_vaddr;
+    for (unsigned i = 0; i < __ehdr_start.e_phnum; i++)
+        if (ph[i].p_type == PT_GNU_RELRO) {
+            relro_lo = bias + ph[i].p_vaddr;
+            relro_hi = relro_lo + ph[i].p_memsz;
+        }
+    for (unsigned i = 0; i < __ehdr_start.e_phnum; i++) {
+        if (ph[i].p_type != PT_LOAD)
+            continue;
+        unsigned long hi = bias + ph[i].p_vaddr + ph[i].p_memsz;
+        for (unsigned long p = (bias + ph[i].p_vaddr) & ~4095UL; p < hi; p += 4096) {
+            volatile unsigned char *q = (volatile unsigned char *)p;
+            unsigned char v = *q;
+            if ((ph[i].p_flags & PF_W) && (p + 4096 <= relro_lo || p >= relro_hi))
+                *q = v;
+        }
+    }
 }
 #endif

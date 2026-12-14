@@ -4,8 +4,9 @@
 //! same-thread free must not read the remote bitmaps (their pages stay untouched while the segment had no remote free:
 //! 14 more). With one 4144-byte record per slab every new class touched a record page of its own (14+); with the slab
 //! heads in one page and bitmaps written only as far as their class uses them, two classes shared a bitmap page (7);
-//! with bitmaps sized by their class and packed (D-3.32) the 15 slabs share two (2). Faults are deterministic counters
-//! (WL gate rule), not timing.
+//! with bitmaps sized by their class and packed (D-3.32) the 15 slabs share two, one of them the warm-up's (1). The
+//! probe maps its own image and stack before counting (`fault_count_populate`), so the count holds heap pages only,
+//! whatever the link layout. Faults are deterministic counters (WL gate rule), not timing.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
 #[path = "../../../core/tests/support/fault_count.rs"]
@@ -20,17 +21,14 @@ use niji_boundary::sys::CSys;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{ADDR_NO_RANDOMIZE, PERSONALITY_QUERY};
 
-/// Upper bound on the lowest of [`RUNS`] counts: 2 bitmap pages for 14 classes (D-3.32; 7 with a fixed 2 KiB
-/// bitmap per slab) plus one.
-const BOUND: u64 = 3;
+/// The lowest of [`RUNS`] counts, exact (one more page is a regression): 1 bitmap page for 14 new classes beyond
+/// the warm-up's (D-3.32; 7 with a fixed 2 KiB bitmap per slab).
+const BOUND: u64 = 1;
 const RUNS: usize = 5;
-/// Upper bound on the lowest of [`RUNS`] counts of the process's first `malloc(16)` (D-3.19): 11
-/// measured (one registry page, the first cache, the segment's head and bitmap pages, the
-/// block's slab page, the first `getcpu`'s vDSO page, and the text and stack pages of the path),
-/// plus one. A regression guard only: a heap that maps the three registries separately again
-/// stayed within it (plant run, HEAP-FIRST-USE); `the_first_allocation_reserves_one_mapping` (rt)
-/// holds the one mapping.
-const FIRST_BOUND: u64 = 12;
+/// The lowest of [`RUNS`] counts of the process's first `malloc(16)` (D-3.19), exact (one more page is a
+/// regression): the heap's own 4 pages, the probe's image and stack mapped before the count.
+/// `the_first_allocation_reserves_one_mapping` (rt) holds the one mapping.
+const FIRST_BOUND: u64 = 4;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")

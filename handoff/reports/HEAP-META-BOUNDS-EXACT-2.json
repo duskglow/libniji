@@ -1,0 +1,22 @@
+{
+  "task": "HEAP-META-BOUNDS-EXACT-2",
+  "result": "CI red cause fixed: the heap fault probes counted the program's own text/rodata/stack pages (layout-dependent: next's layout read heap_meta 3); fault_count_populate maps image and stack before the count, so the counts hold heap pages only; bounds now exact at heap_meta 1 (was 2) and first malloc 4 (was 5), same on two layouts, mei and keke under load",
+  "branch": "task/heap-meta-bounds-exact-2",
+  "head": null,
+  "jobs": [
+    {"host": "mei", "label": "heap-meta-bounds-exact-2-gate"},
+    {"host": "mei", "label": "heap-meta-bounds-exact-2-plants-2"},
+    {"host": "mei", "label": "heap-meta-bounds-exact-2-load-mei"},
+    {"host": "keke", "label": "heap-meta-bounds-exact-2-load-keke"}
+  ],
+  "rulings": [],
+  "informational": [
+    "FAULT_COUNT_FIX_STACK (added in run 1, not landed) is replaced by the stack part of fault_count_populate: a fixed in-page offset did not fix whether start-up had touched the page below"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "coverage", "what": "heap_meta_products bound: 14 new size classes, heap metadata page faults (exact, layout-independent)", "before": 2, "after": 1, "unit": "faults", "measured": true},
+    {"kind": "coverage", "what": "heap_meta_products bound: first malloc(16) page faults (exact, layout-independent)", "before": 5, "after": 4, "unit": "faults", "measured": true},
+    {"kind": "correctness", "what": "heap_meta CI red on the merge with next (read 3 > 2 from probe text/rodata faults) fixed", "before": 3, "after": 1, "unit": "faults", "measured": true}
+  ]
+}
