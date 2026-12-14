@@ -1,4 +1,4 @@
-# DL-LAZY-START-COST handoff (leg 2, final)
+# DL-LAZY-START-COST handoff (leg 3, final)
 
 Branch task/dl-lazy-start-cost, merge base 567155013 (origin/next). Final head: see `git log -1` (code head 4de94151b).
 
@@ -33,23 +33,20 @@ Why fix < base: not analysed (next's other start-up changes are not in reloc.rs)
 ## Jobs (keke unless named)
 counts6, counts8..11 (Zen 1 counts), ratio (test ratios), dl-lazy-start-cost-skl (mei). Killed or superseded:
 gate, gate2, gate3, gate5 (on a tsv with a lost tab), plants (baseline failed on that same tsv: my edit joined the
-value and description columns; fixed in d70135bcd).
-RUNNING on d70135bcd (started 16:29Z, synced clean): dl-lazy-start-cost-plants2 (RAM dir
-/dev/shm/claude-dlsc/plants2/run) and dl-lazy-start-cost-gate6 (~/work/DL-LAZY-START-COST/gate.sh: affected --run,
-NIJI_FULL_PROFILE=1 so, NIJI_FULL_PROFILE=1 nextest --test hot_text_products).
+value and description columns; fixed in d70135bcd), gate6.
+- plants2 (on d70135bcd; the plant's file and code unchanged since): lazy-per-entry CAUGHT by
+  init_dynamic_empty_main_stays_within_its_instruction_bound (fast: 136927 user instructions with the plant against
+  128996 without; bound 13467/10000 of 95828). Results: handoff/DL-LAZY-START-COST-plants.txt.
+- gate6 (on d70135bcd) was red on two things. (1) static lab-names: the Zen 1 row's history named the host; fixed in
+  7032a58ac. (2) xtask `plants::tests::every_build_of_a_run_gets_one_build_tag` failed with `warm run 1: ""`. In the
+  same test process the log says "warm copy .../warm/copy-1 is busy (another run holds its lock); a cold copy instead",
+  so copy 2 did not restore copy 1's baseline. This story does not touch that code (xtask/src/plants), and it is the
+  test's first failure in keke's logs. Reported as INFORMATIONAL.
+- gate7 (on 7032a58ac, synced clean; same gate.sh: affected --run, then NIJI_FULL_PROFILE=1 so + hot_text_products).
 
-## Exact next step (leg 3)
-1. `ssh keke '~/bin/jobwait --max 570 dl-lazy-start-cost-plants2 dl-lazy-start-cost-gate6'` (repeat while exit 3).
-   Plants: `lazy-per-entry` must be CAUGHT (`grep -E "CAUGHT|SURVIVED|BASELINE" ~/logs/dl-lazy-start-cost-plants2.log`).
-   If it survives, the +5 margin is too wide for this plant's cost: read its measured ratio and either tighten or
-   make the plant per-entry costlier (it must model the removed check, not be a strawman).
-   Gate: `grep -E "^ *[0-9.]+s +(ok|FAIL)|dynamic empty main, (fast|release)" ~/logs/dl-lazy-start-cost-gate6.log`;
-   the release ratio must be <= 12278 and the fast <= 13467 (measured 12273 / 13462).
-2. `cargo xtask precheck --jobs dl-lazy-start-cost-gate6,dl-lazy-start-cost-plants2 --head <final sha>` on keke
-   (~/w/n1, synced). Fix any red it names.
-3. handoff/reports/DL-LAZY-START-COST.json: set `jobs` to gate6/plants2/counts11/skl/ratio and `head`; push;
-   `ops handback-check`; hand-back first line COMPLETE: with JOBS: dl-lazy-start-cost-gate6,
-   dl-lazy-start-cost-plants2, dl-lazy-start-cost-counts11, dl-lazy-start-cost-skl.
+## Exact next step
+None if gate7 and precheck are green. If gate7 is red only on the plants-test race above, that is the informational
+item. If it is red on anything else, fix that.
 
 ## Open
 - None for the code. The `*` row of DYN_START_RATIO and the Skylake-SP / Haswell-EP rows were not tightened (not
