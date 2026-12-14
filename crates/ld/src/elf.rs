@@ -3309,6 +3309,17 @@ impl<A: Arch> Iterator for Relas<'_, A> {
     }
 }
 
+impl<A: Arch> Relas<'_, A> {
+    /// The entry [`Iterator::next`] last returned (`None` before the first): the one a walk
+    /// stopped on, decoded again off its hot path.
+    #[must_use]
+    pub fn just_read(&self) -> Option<Rela> {
+        let mut at = self.clone();
+        at.off = self.off.checked_sub(RELA_SIZE)?;
+        at.next()
+    }
+}
+
 /// The bytes one RELR bitmap covers: 63 words of 8 bytes; the next bitmap starts after them.
 const RELR_BITMAP_SPAN: u64 = 504;
 
