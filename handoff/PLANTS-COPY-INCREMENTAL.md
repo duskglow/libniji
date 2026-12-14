@@ -1,4 +1,4 @@
-# PLANTS-COPY-INCREMENTAL handoff (leg 1 -> leg 2)
+# PLANTS-COPY-INCREMENTAL handoff (leg 2, final)
 
 Branch `task/plants-copy-incremental`; role shiki:~/w/sh5 (on /mnt/zram). Head: see `git log -1`.
 
@@ -16,20 +16,26 @@ Branch `task/plants-copy-incremental`; role shiki:~/w/sh5 (on /mnt/zram). Head: 
 - Marker value is the process id so a plants test run inside a plants copy tells its own switch from an inherited one
   (leg 1's measure "after" run failed its baseline on exactly that; fixed, tests pass with the switch inherited).
 
-## Measured (leg 1, job plants-copy-incremental-measure, shiki, head aa4f67228 = the earlier cap version)
-Same plants file (handoff/PLANTS-COPY-INCREMENTAL-plants.txt then 7 plants), `--cold --copies 1`, /dev/shm.
-- before (`CARGO_INCREMENTAL=0`, = keke today): per plant 55 55 60 56 83 61 64 s; wall 10:22; FS outputs 128232
-  blocks; peak /dev/shm used 2.92 GB.
-- after (`CARGO_BUILD_INCREMENTAL=false`, keke's setting): baseline FAILED (test bug above), so no per-plant numbers;
-  incremental peak 925 MiB in the copy; FS outputs 88 blocks. SUPERSEDED.
+## Measured (leg 2, job shiki:plants-copy-incremental-measure-2, code head cfd2dcf6c = the final code)
+Same 4-plant file (handoff/PLANTS-COPY-INCREMENTAL-plants.txt), `--cold --copies 1`, copy in /dev/shm, one role.
+"before" runs with `CARGO_INCREMENTAL=0` (what keke's `incremental = false` gives today); "after" with
+`CARGO_BUILD_INCREMENTAL=false` (keke's config setting, which the per-command switch must beat).
+- Seconds per no-product plant: before 55 55 59 60 (mean 57.3); after 11 12 11 11 (mean 11.3): **5.1x (-80%)**.
+- Baseline build (first compile in the copy): 62 s before, 79 s after (+17 s writing the incremental data once).
+- Job wall: 6:37 before, 2:09 after (3.1x).
+- Disk writes of the job (`/usr/bin/time` File system outputs, ru_oublock; tmpfs writes do not count, so this is
+  the NVMe proxy): before 76080 blocks, after 136 blocks: not risen.
+- RAM: incremental data in the copy peaked at 806836181 bytes (769 MiB). /dev/shm used (whole host, other roles
+  share it): before 3.33 -> 3.67 GB peak, after 3.16 -> 4.49 GB peak. The data stays in the copy's target/ and is
+  counted and evicted by the warm copies' budget (no second cap, coordinator note #12362).
+- keke itself not measured (no keke role); shiki stands in for the per-plant factor.
+- Leg 1's measure (head aa4f67228, cap version) is SUPERSEDED (its after-run baseline failed on the marker bug).
 
-## Exact next step (leg 2, ~25 calls)
-1. ALREADY STARTED by leg 1 at cfd2dcf6c (01:40Z): jobrun `plants-copy-incremental-measure-2` (`measure.sh 2`); just `~/bin/jobwait` it
-   (kind counts; script already on shiki; it uses the current plants file, now 4 plants). Report the per-plant
-   factor before/after, FS outputs (NVMe proxy, ru_oublock) and peak /dev/shm.
-2. Plants: `jobrun plants-copy-incremental-plants plants -- sh -c '. ~/.cargo/env; cd ~/w/sh5 && cargo xtask plants
-   handoff/PLANTS-COPY-INCREMENTAL-plants.txt --dir /mnt/zram/claude/PLANTS-COPY-INCREMENTAL/plants-2 --timeout 600'`.
-3. Gate: `jobrun plants-copy-incremental-gate gate` (affected --run). Then report json, precheck, handback-check.
+## Jobs on the final code (leg 2)
+- shiki:plants-copy-incremental-plants (4 of 4 CAUGHT, warm copy in /mnt/zram, switch on, 14 s per plant), shiki:plants-copy-incremental-gate (affected --run).
+
+## Next step
+None in this story: hand back. Only follow-up: after landing, the dispatcher verifies keke's plant times.
 
 ## Open
 - Informational: keke itself not measured (no keke role); the dispatcher verifies there after landing (coordinator).

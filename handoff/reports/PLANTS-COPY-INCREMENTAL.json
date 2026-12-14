@@ -1,0 +1,23 @@
+{
+  "task": "PLANTS-COPY-INCREMENTAL",
+  "result": "plants copies in RAM build their dev-profile commands incrementally (never products, the job env or host config): no-product plant 57.3 s -> 11.3 s (5.1x) on shiki with keke's incremental=false config, disk writes 76080 -> 136 blocks",
+  "branch": "task/plants-copy-incremental",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "plants-copy-incremental-plants"},
+    {"host": "shiki", "label": "plants-copy-incremental-gate"}
+  ],
+  "rulings": [],
+  "informational": [
+    "No second RAM cap and no removal at job end, per COORDINATOR NOTE #12362 (overrides brief step 2): incremental data stays in the copy's target/ and is counted and evicted by the warm copies' budget (D-X.246); the brief's bar 'the cap shown to hold' is replaced by that budget.",
+    "keke itself not measured (no keke role); shiki stands in for the per-plant factor; the dispatcher verifies on keke after landing.",
+    "The first compile in a copy is about 17 s slower (62 s -> 79 s) while it writes the incremental data; each plant after it is about 46 s faster."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "tooling", "what": "seconds per no-product plant, shiki, same 4 plants, cold copy in /dev/shm, keke's incremental=false config", "before": 57.3, "after": 11.3, "unit": "s", "measured": true},
+    {"kind": "tooling", "what": "plants job wall time, same 4 plants, cold copy", "before": 397, "after": 129, "unit": "s", "measured": true},
+    {"kind": "tooling", "what": "plants job disk writes (ru_oublock, NVMe proxy)", "before": 76080, "after": 136, "unit": "512-byte blocks", "measured": true},
+    {"kind": "cost", "what": "RAM: incremental data per warm copy (in the warm copies' budget)", "before": 0, "after": 806836181, "unit": "bytes", "measured": true}
+  ]
+}
