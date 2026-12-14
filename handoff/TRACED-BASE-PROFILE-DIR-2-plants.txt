@@ -1,0 +1,6 @@
+# TRACED-BASE-PROFILE-DIR-2 plants
+root-without-profile | xtask/src/tracedset.rs | lit:base.map(|b| b.join(profile)) ==> base.map(|b| b.to_path_buf()) | cargo test -p xtask --bin xtask -- tracedset:: | msg:one_store_root_serves_both_profiles.*(FAILED|panicked)|panicked at xtask/src/tracedset.rs
+no-profile-dir-hint | xtask/src/tracedset.rs | lit:Some(r) if r.join(mb).is_dir() => ==> Some(r) if r.join(mb).is_file() => | cargo test -p xtask --bin xtask -- tracedset:: | msg:one_store_root_serves_both_profiles.*(FAILED|panicked)|panicked at xtask/src/tracedset.rs
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# root-without-profile: CAUGHT, caught by xtask modules::tracedset::tests::one_store_root_serves_both_profiles_each_from_its_own_directory
+# no-profile-dir-hint: CAUGHT, caught by xtask modules::tracedset::tests::one_store_root_serves_both_profiles_each_from_its_own_directory
