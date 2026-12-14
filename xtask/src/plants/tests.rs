@@ -1670,23 +1670,21 @@ fn incremental_set_only_for_dev_profile_cargo_commands() {
 }
 
 // D-X.279 (no spec clause): a product build, or any step that is not `sh -c`, never gets the switch; a dev command gets
-// 1 with a slot, 0 without, nothing when the caller set it.
+// it in RAM; nothing when the caller set it or the copy is not in RAM.
 #[test]
 fn incremental_env_never_reaches_a_product_build() {
     use super::incremental::{Mode, ENV, MARK_ENV};
-    let dir = tempdir("inc-env");
     let prepare: Vec<String> = ["cargo", "xtask", "so"].map(String::from).to_vec();
-    let on = Incremental::with_mode(&dir, "t:", Mode::On, None, 1 << 30);
+    let on = Incremental::with_mode("t:", Mode::On);
     assert!(on.env_for(&prepare).is_empty());
     assert!(on.env_for(&sh("cargo test -p x --release")).is_empty());
-    assert_eq!(on.env_for(&sh("cargo test -p x")), vec![(ENV, "1"), (MARK_ENV, "1")]);
-    let off = Incremental::with_mode(&dir, "t:", Mode::Off("full".into()), None, 0);
-    assert_eq!(off.env_for(&sh("cargo test -p x")), vec![(ENV, "0"), (MARK_ENV, "1")]);
-    let caller = Incremental::start_with(&dir, "t:", Some("0".into()), true);
-    assert!(matches!(caller.mode(), Mode::Untouched(_)));
+    assert_eq!(on.env_for(&sh("cargo test -p x")), vec![(ENV, "1".to_string()), (MARK_ENV, super::incremental::mark())]);
+    let caller = Incremental::start_with("t:", Some("0".into()), true);
+    assert!(matches!(caller.mode(), Mode::Untouched(_)), "the caller's CARGO_INCREMENTAL was overridden");
     assert!(caller.env_for(&sh("cargo test -p x")).is_empty());
-    let disk = Incremental::start_with(&dir, "t:", None, false);
+    let disk = Incremental::start_with("t:", None, false);
     assert!(matches!(disk.mode(), Mode::Untouched(_)));
+    assert_eq!(Incremental::start_with("t:", None, true).mode(), Mode::On);
 }
 
 // D-X.279 (no spec clause): the product builds a plants command starts drop the switch; others keep the caller's.
@@ -1698,60 +1696,16 @@ fn incremental_product_build_removes_the_switch_under_plants() {
     assert!(!removed(false));
 }
 
-// D-X.279 (no spec clause): at most the slots the cap allows build incrementally at once; the next copy gets none.
-#[test]
-fn incremental_slots_hold_the_cap() {
-    use super::incremental::{slots_for, take_slot, CAP_BYTES, SLOTS};
-    assert_eq!(slots_for(None), SLOTS);
-    assert_eq!(slots_for(Some(39 << 30)), SLOTS);
-    assert_eq!(slots_for(Some(48 << 30)), SLOTS);
-    assert!(slots_for(Some(16 << 30)) * (CAP_BYTES / SLOTS) <= (16u64 << 30) * 44 / 100);
-    let dir = tempdir("inc-slots");
-    let held: Vec<_> = (0..3).map(|_| take_slot(&dir, 3).unwrap().expect("a free slot")).collect();
-    assert!(take_slot(&dir, 3).unwrap().is_none(), "a fourth copy past three slots");
-    drop(held);
-    assert!(take_slot(&dir, 3).unwrap().is_some());
-}
-
-// D-X.279 (no spec clause): data past the copy's share is removed and the copy builds without; the copy's end removes
-// what is left.
-#[test]
-fn incremental_data_over_the_share_or_at_the_end_is_removed() {
-    use super::incremental::{data_bytes, Mode};
-    let copy = tempdir("inc-data");
-    let inc_dir = copy.join("target/debug/incremental/x-1");
-    fs::create_dir_all(&inc_dir).unwrap();
-    fs::write(inc_dir.join("q.bin"), vec![7u8; 64 << 10]).unwrap();
-    let small = Incremental::with_mode(&copy, "t:", Mode::On, None, 4096);
-    small.after();
-    assert!(matches!(small.mode(), Mode::Off(_)));
-    assert_eq!(data_bytes(&copy), 0);
-    fs::create_dir_all(&inc_dir).unwrap();
-    fs::write(inc_dir.join("q.bin"), vec![7u8; 64 << 10]).unwrap();
-    let big = Incremental::with_mode(&copy, "t:", Mode::On, None, 1 << 30);
-    big.after();
-    assert_eq!(big.mode(), Mode::On);
-    assert!(data_bytes(&copy) >= 64 << 10);
-    drop(big);
-    assert!(!copy.join("target/debug/incremental").exists());
-}
-
-/// A fresh empty scratch directory for the incremental tests.
-fn tempdir(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("xtask-plants-{tag}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(&d).unwrap();
-    d
-}
-
 // D-X.279 (no spec clause): run_logged gives the switch to a dev command only, never to a step that is not one.
 #[test]
 fn incremental_switch_not_on_every_step() {
     use super::incremental::{Mode, MARK_ENV};
-    let dir = tempdir("inc-step");
-    let on = Incremental::with_mode(&dir, "t:", Mode::On, None, 1 << 30);
+    let dir = std::env::temp_dir().join(format!("xtask-plants-inc-step-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let on = Incremental::with_mode("t:", Mode::On);
     let log = dir.join("env.log");
     let end = run_logged(&dir, &["env".to_string()], &log, 30, crate::hotlists::Layout::Ungrouped, &run_build_tag(), Some(&on)).unwrap();
     assert_eq!(end, End::Exited(0));
-    assert!(!fs::read_to_string(&log).unwrap().contains(MARK_ENV), "a step that is not a dev command got the switch");
+    assert!(!fs::read_to_string(&log).unwrap().lines().any(|l| l == format!("{MARK_ENV}={}", super::incremental::mark())), "a step that is not a dev command got the switch");
 }

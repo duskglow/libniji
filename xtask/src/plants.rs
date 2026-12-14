@@ -472,8 +472,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             return stop(out, EXIT_REFUSED);
         }
     }
-    // D-X.279: incremental builds for the copy's dev-profile commands, within the host's cap; its data goes when the
-    // copy ends (dropped before `warm`, while the warm copy is still held).
+    // D-X.279: incremental builds for the copy's dev-profile commands.
     let inc = Incremental::start(&copy, &pre);
     // A copy whose plants read no products builds none and holds none (a warm copy is pruned to the cargo cache).
     let reads_any = share.iter().any(|&i| needs[i].reads);

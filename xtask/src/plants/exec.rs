@@ -8,11 +8,6 @@ pub(super) fn on_ram(dir: &Path) -> Option<bool> {
     Some(fstype == "tmpfs" || fstype == "ramfs" || dev.starts_with("/dev/zram"))
 }
 
-/// The mount point of the file system holding `dir`, from `/proc/mounts`.
-pub(super) fn mount_of(dir: &Path) -> Option<PathBuf> {
-    mount_entry(dir).map(|(_, mnt, _)| PathBuf::from(mnt))
-}
-
 /// The device, mount point and type of the longest mount point `dir` lies under.
 fn mount_entry(dir: &Path) -> Option<(String, String, String)> {
     let mounts = fs::read_to_string("/proc/mounts").ok()?;
@@ -67,11 +62,7 @@ pub(super) fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, 
         .stdout(file)
         .stderr(err);
     cmd.envs(inc.map(|i| i.env_for(argv)).unwrap_or_default());
-    let run = clock::run(cmd, std::time::Duration::from_secs(timeout), clock::Source::Cgroup).map_err(|e| format!("{argv:?}: {e}"));
-    if let Some(i) = inc {
-        i.after();
-    }
-    let run = run?;
+    let run = clock::run(cmd, std::time::Duration::from_secs(timeout), clock::Source::Cgroup).map_err(|e| format!("{argv:?}: {e}"))?;
     let end = run.judged().map_err(|e| format!("{argv:?}: {e}"))?;
     if end == End::Limit {
         println!("plants: {argv:?} ended at its {timeout} s limit after {:.0} s ({:.0} s lost waiting for a CPU, from {:?}, not counted)", run.wall, run.wall - run.counted, run.source);

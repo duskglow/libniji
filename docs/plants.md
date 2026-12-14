@@ -92,12 +92,9 @@ So in a copy in RAM:
   `cargo xtask so`. The product builds (`cargo xtask so` run by the tool) and any other command get nothing, and the
   run says once per command why not (`incremental: not set for ...`). A product build started under the switch
   (`cargo xtask so && cargo test ...`) removes it (`ProductBuild::command`), so the products never build incrementally.
-- A cap: the incremental data of every copy on one RAM file system is at most 17 GiB, in 7 slots (fewer when 44% of
-  the file system holds fewer), each an exclusive `flock` in `plants-incremental/` of the topmost directory the user owns on it (`/dev/shm/claude/`). A copy without
-  a free slot, or whose data passes its share (17 GiB / 7) after a command, builds with `CARGO_INCREMENTAL=0` from
-  then on and says so (`incremental: off ...`).
-- The copy's incremental data (`target/*/incremental`, `target/*/*/incremental`) is removed when the copy ends, and
-  any a killed run left in a warm copy when the next run takes it; the run prints the copy's peak.
+- The data is cargo's cache in the copy's `target/` (`incremental` is one of the entries a warm sync keeps): a warm
+  copy keeps it between runs, and the warm copies' budget above counts it in the copy's size and evicts it with the
+  copy, least recently used first. A cold copy's goes with its `--dir`.
 - Untouched: a copy not in RAM, or a run whose caller set `CARGO_INCREMENTAL` (CI sets 0), builds as the host does.
 
 ## What it does
