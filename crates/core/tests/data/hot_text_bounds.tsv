@@ -172,7 +172,12 @@ DYN_RATIO/true	1355/1355	page faults of the dynamic probe in mode true against t
 DYN_START_RATIO/*	13969/12803	user instructions of a dynamic empty main against the host C library's, ten-thousandths, a CPU model without a row
 
 # Zen 1 host (history: the DYN_START_RATIO/* block).
-DYN_START_RATIO/AMD EPYC 7551 32-Core Processor	13969/12803	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Zen 1
+# DL-LAZY-START-COST: tightened to the measured ratio plus 5 (about 48 user instructions over the host's 95,828), so
+# that a start-up regression of the size this story removed (+201 user instructions, +21/10000) fails here. Measured
+# on the fix (this test, keke, exact): fast 128,996 -> 13462, release 117,604 -> 12273 (rows were 13969/12803, 3.6% and
+# 4.1% over). The run clears its environment and stages at a fixed-length /tmp path, so the count does not depend on
+# the checkout.
+DYN_START_RATIO/AMD EPYC 7551 32-Core Processor	13467/12278user instructions of a dynamic empty main against the host C library's, ten-thousandths, Zen 1
 
 # Haswell-EP host (history: the DYN_START_RATIO/* block).
 # START-UP-RESIDUALS: release 16524 -> 16489, the measured gain of the loader's load/finish split on this CPU (kit empty main, release, exact over 3 rounds of 101: 159539 -> 159199 user instructions, -340, against 98324: -35 ten-thousandths); fast not measured, unchanged.
