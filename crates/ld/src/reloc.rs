@@ -919,7 +919,7 @@ pub fn lazy_slot<A: Arch>(o: &Obj<'_>, index: u64) -> Option<(u64, u32)> {
 #[cold]
 #[inline(never)]
 fn unresolved_slot<'a, A: Arch, I: Image>(
-    o: &Obj<'a>, i: usize, loads: &Loads, rs: &crate::elf::Relas<'a, A>, deferred: bool, img: &mut I, e: RelocError<'a>,
+    o: &Obj<'a>, i: usize, loads: &Loads, rs: crate::elf::Relas<'a, A>, deferred: bool, img: &mut I, e: RelocError<'a>,
 ) -> Result<(), RelocError<'a>> {
     let Some(r) = rs.just_read() else { return Err(e) };
     if r.kind != RelocKind::JumpSlot || !matches!(e, RelocError::Undefined(_)) || !binds_lazily(o) {
@@ -1114,7 +1114,7 @@ pub fn relocate_deferred<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize,
         let Some(mut rs) = table.map_err(RelocError::Elf)? else { continue };
         // An entry's error ends the walk; [`unresolved_slot`] resumes it past a lazy `JUMP_SLOT`.
         while let Err(e) = pass2_walk::<A, I>(&mut rs, set, i, &o, &loads, text, img, unique, &vmemo, &mut wants, &mut answers) {
-            unresolved_slot::<A, I>(&o, i, &loads, &rs, true, img, e)?;
+            unresolved_slot::<A, I>(&o, i, &loads, rs.clone(), true, img, e)?;
         }
     }
     if set.syms.first().is_some_and(Object::has_canonical_plt) {
@@ -1228,18 +1228,40 @@ fn pass1<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, te
     let mut answers = memo.begin::<A>(set, i, [tables[0].as_ref().ok().and_then(Option::as_ref), tables[1].as_ref().ok().and_then(Option::as_ref)], prefix);
     // Two copies of the entry loop: an object below the memo's threshold (most) runs the one that
     // never asks it, so the memo costs that object nothing per entry.
-    if answers.slots.is_empty() {
-        pass1_entries::<A, I, false>(set, i, o, &loads, text, img, unique, tables, prefix, &mut answers)
+    let done = if answers.slots.is_empty() {
+        pass1_entries::<A, I, false, false>(set, i, o, &loads, text, img, unique, tables, prefix, &mut answers)
     } else {
-        pass1_entries::<A, I, true>(set, i, o, &loads, text, img, unique, tables, prefix, &mut answers)
+        pass1_entries::<A, I, true, false>(set, i, o, &loads, text, img, unique, tables, prefix, &mut answers)
+    };
+    // Lazy binding is decided here, once per object and only after a lookup failed: the walks above
+    // carry no lazy check per entry (DL-LAZY-START-COST).
+    match done {
+        Err(RelocError::Undefined(_)) if binds_lazily(o) => pass1_lazy::<A, I>(set, i, o, &loads, text, img, unique, prefix, &mut answers),
+        done => done,
     }
 }
 
-/// [`pass1`]'s walk of the RELA and JMPREL `tables`, through the memo's `answers` when `MEMO`.
+/// [`pass1`]'s entries of object `o` again, after its plain walk stopped on a symbol nothing in
+/// scope defines and the object binds lazily: this walk leaves each such `JUMP_SLOT` to
+/// [`unresolved_slot`]. Writing an entry again is harmless: each write is the same B + A, S + A or
+/// IFUNC deferral as the first walk's. Not taken by an object whose symbols all resolve.
+#[cold]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn pass1_lazy<'a, A: Arch, I: Image>(
+    set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, prefix: usize,
+    answers: &mut Answers<'_>,
+) -> Result<bool, RelocError<'a>> {
+    let tables = [o.dynm.rela::<A>(), o.dynm.jmprel::<A>()];
+    pass1_entries::<A, I, false, true>(set, i, o, loads, text, img, unique, tables, prefix, answers)
+}
+
+/// [`pass1`]'s walk of the RELA and JMPREL `tables`, through the memo's `answers` when `MEMO`, and
+/// with an unresolved `JUMP_SLOT` left to [`unresolved_slot`] when `LAZY` ([`pass1_lazy`] only).
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::inline_always)]
 #[inline(always)]
-fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, tables: [Result<Option<crate::elf::Relas<'a, A>>, crate::elf::ElfError>; 2], prefix: usize, answers: &mut Answers<'_>) -> Result<bool, RelocError<'a>> {
+fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool, const LAZY: bool>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, tables: [Result<Option<crate::elf::Relas<'a, A>>, crate::elf::ElfError>; 2], prefix: usize, answers: &mut Answers<'_>) -> Result<bool, RelocError<'a>> {
     let mut deferred = false;
     let vmemo = VersionMemo::default();
     let mut wants = Wants::new();
@@ -1250,9 +1272,13 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(set: &Objects<'_, 'a>,
             let mut window = loads.window(text);
             rs.relative_prefix(prefix, |at, a| relative::<A, I>(img, loads, o, &mut window, at, a, text))?;
         }
-        // An entry's error ends the walk; [`unresolved_slot`] resumes it past a lazy `JUMP_SLOT`.
-        while let Err(e) = pass1_walk::<A, I, MEMO>(&mut rs, &mut deferred, set, i, o, loads, text, img, unique, &vmemo, &mut wants, answers) {
-            unresolved_slot::<A, I>(o, i, loads, &rs, false, img, e)?;
+        if LAZY {
+            // An entry's error ends the walk; [`unresolved_slot`] resumes it past a lazy `JUMP_SLOT`.
+            while let Err(e) = pass1_walk::<A, I, MEMO>(&mut rs, &mut deferred, set, i, o, loads, text, img, unique, &vmemo, &mut wants, answers) {
+                unresolved_slot::<A, I>(o, i, loads, rs.clone(), false, img, e)?;
+            }
+        } else {
+            pass1_walk::<A, I, MEMO>(&mut rs, &mut deferred, set, i, o, loads, text, img, unique, &vmemo, &mut wants, answers)?;
         }
     }
     Ok(deferred)
