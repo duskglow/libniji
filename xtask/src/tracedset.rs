@@ -7,17 +7,18 @@
 //! Warm-up modes (`<mode>.pre`) are left out: their keys are a prefix of their mode's.
 //!
 //! Every full build (or product-cache restore) writes [`ID_FILE`] beside its lists: the commit it was built from and
-//! its profile. The base is `$`[`BASE_ENV`]`/<merge base>/`: a copy of that build's [`ID_FILE`] and two signature
-//! files, laid out as `target/product/<profile>` holds them. Its [`ID_FILE`] must name the tree's merge base and this
-//! build's profile, or the check is red: a base of another build is never compared. No variable, no merge base or no
-//! base of it: a NOT CHECKED line, and the check passes. It reads a few small text files and runs no program, so it
+//! its profile. The base is `$`[`BASE_ENV`]`/<profile>/<merge base>/` for the profile being built (so one export
+//! serves a job that builds both profiles): a copy of that build's [`ID_FILE`] and two signature files, laid out as
+//! `target/product/<profile>` holds them. Its [`ID_FILE`] must name the tree's merge base and this build's profile, or
+//! the check is red: a base of another build is never compared. No variable, no merge base, or no base of it in the
+//! profile's directory: a NOT CHECKED line, and the check passes. It reads a few small text files and runs no program, so it
 //! runs after every build, outside the layout verdict cache.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-/// The directory holding one base per merge base: `<dir>/<commit>/`.
+/// The store root holding one base per profile and merge base: `<dir>/<profile>/<commit>/`.
 pub const BASE_ENV: &str = "NIJI_TRACED_BASE";
 /// The reason fragments, workspace-relative: `*.tsv`, rows `<mode> TAB <key> TAB <reason>`.
 pub const REASONS_DIR: &str = "layout/traced-keys.d";
@@ -190,13 +191,15 @@ fn check_in(root: &Path, profile: &str, made: Made, built: Option<(&str, &str)>,
         }
     };
     let Some(store) = base else {
-        lines.push(format!("traced-set: NOT CHECKED: no base ({BASE_ENV} unset; it names a directory of merge base builds, <dir>/<commit>/)"));
+        lines.push(format!("traced-set: NOT CHECKED: no base ({BASE_ENV} unset; it names a store of merge base builds, <dir>/<profile>/<commit>/)"));
         return (lines, Ok(()));
     };
     let Some(mb) = merge_base(root) else {
         lines.push("traced-set: NOT CHECKED: this tree's merge base is unknown (no merge_base in .synced, no git)".into());
         return (lines, Ok(()));
     };
+    // The profile's own directory: a job that builds both profiles exports one root.
+    let store = store.join(profile);
     let dir = store.join(&mb);
     if !dir.is_dir() {
         lines.push(format!("traced-set: NOT CHECKED: no base build of the merge base {mb} in {}", store.display()));
@@ -308,12 +311,52 @@ mod tests {
         (root, d.join("store"))
     }
 
-    fn base(store: &Path, id: &str, sigs: &str, so_sigs: Option<&str>) {
-        put(&store.join("abcd").join(ID_FILE), id);
-        put(&store.join("abcd/hot-text.signatures"), sigs);
+    /// The base of profile `p` on merge base `abcd` in the store.
+    fn base_of(store: &Path, p: &str, id: &str, sigs: &str, so_sigs: Option<&str>) {
+        let d = store.join(p).join("abcd");
+        put(&d.join(ID_FILE), id);
+        put(&d.join("hot-text.signatures"), sigs);
+        let _ = fs::remove_file(d.join("libc-so/hot-text.signatures"));
         if let Some(s) = so_sigs {
-            put(&store.join("abcd/libc-so/hot-text.signatures"), s);
+            put(&d.join("libc-so/hot-text.signatures"), s);
         }
+    }
+
+    fn base(store: &Path, id: &str, sigs: &str, so_sigs: Option<&str>) {
+        base_of(store, "fast", id, sigs, so_sigs);
+    }
+
+    #[test]
+    fn one_store_root_serves_both_profiles_each_from_its_own_directory() {
+        // D-X.280 (no spec clause: build tooling): one NIJI_TRACED_BASE for a job that builds fast and release.
+        let (root, store) = tree("profiles", "k1\ttrue\n", "k1\ttrue,dyn-true\n");
+        put(&root.join("target/product/release/hot-text.signatures"), "k1\ttrue\nk9\ttrue\n");
+        put(&root.join("target/product/release/libc-so/hot-text.signatures"), "k1\ttrue,dyn-true\n");
+        let run = |p: &str| check_in(&root, p, Made::Full, Some(("1111", &format!("{p} traced"))), Some(&store));
+        // A base laid out at the root (no profile directory) is not read: each profile is NOT CHECKED.
+        put(&store.join("abcd").join(ID_FILE), "head abcd\nprofile fast traced\n");
+        put(&store.join("abcd/hot-text.signatures"), "k1\ttrue\n");
+        for p in ["fast", "release"] {
+            let (l, r) = run(p);
+            assert!(r.is_ok() && l.iter().any(|l| l.contains(&format!("NOT CHECKED: no base build of the merge base abcd in {}", store.join(p).display()))), "{p}: {l:?}");
+        }
+        // Each profile's base in its own directory: fast passes against fast's; release reds on k9 against release's.
+        base_of(&store, "fast", "head abcd\nprofile fast traced\n", "k1\ttrue\n", Some("k1\ttrue,dyn-true\n"));
+        base_of(&store, "release", "head abcd\nprofile release traced\n", "k1\ttrue\n", Some("k1\ttrue,dyn-true\n"));
+        let (l, r) = run("fast");
+        assert!(r.is_ok() && l.iter().any(|l| l.contains(&format!("against {}", store.join("fast/abcd").display()))), "{l:?}");
+        let e = run("release").1.unwrap_err();
+        assert!(e.starts_with("TRACED-SET [base abcd release]: mode true now runs k9,"), "{e}");
+        // A missing profile directory is NOT CHECKED, never red; the other profile is still judged.
+        fs::remove_dir_all(store.join("release")).unwrap();
+        let (l, r) = run("release");
+        assert!(r.is_ok() && l.iter().any(|l| l.contains("NOT CHECKED: no base build of the merge base abcd")), "{l:?}");
+        assert!(run("fast").1.is_ok());
+        // A mismatch inside a profile's directory is still refused: release's directory holding fast's build.
+        base_of(&store, "release", "head abcd\nprofile fast traced\n", "k1\ttrue\nk9\ttrue\n", Some("k1\ttrue,dyn-true\n"));
+        let e = run("release").1.unwrap_err();
+        assert!(e.starts_with("TRACED-SET [base abcd release]: base refused"), "{e}");
+        let _ = fs::remove_dir_all(root.parent().unwrap());
     }
 
     #[test]
@@ -351,7 +394,7 @@ mod tests {
         assert!(!id.exists(), "a partial build is never a base");
         // A base without libc.so.6's lists: its modes are named, not compared.
         base(&store, "head abcd\nprofile fast traced\n", "k1\ttrue\n", None);
-        let _ = fs::remove_file(store.join("abcd/libc-so/hot-text.signatures"));
+        let _ = fs::remove_file(store.join("fast/abcd/libc-so/hot-text.signatures"));
         let (l, r) = run(Made::Full, Some(&store));
         assert!(r.is_ok() && l.iter().any(|l| l.contains("libc-so/hot-text.signatures only in this build")), "{l:?}");
         // A malformed reason fragment on disk is an error naming it.

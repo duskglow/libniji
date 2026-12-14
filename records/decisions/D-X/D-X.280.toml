@@ -1,0 +1,9 @@
+id = "D-X.280"
+section = "x"
+status = "active"
+story = "TRACED-BASE-PROFILE-DIR"
+date = "2026-12-14"
+tests = ["xtask/src/tracedset.rs::one_store_root_serves_both_profiles_each_from_its_own_directory", "xtask/src/tracedset.rs::the_check_compares_only_this_builds_lists_with_the_merge_base_build_of_its_profile"]
+body = '''
+**`NIJI_TRACED_BASE` names the traced-set store root; the check reads `$NIJI_TRACED_BASE/<profile>/<merge base>/` for the profile it builds** (TRACED-BASE-PROFILE-DIR, ruling #12383; tooling only; amends the base path of D-X.276). A start-up story builds the fast and the release profile in one job, so one job-wide export has to serve both: each build joins its own profile name (`fast`, `release`) to the root. A missing profile or merge base directory is the existing `traced-set: NOT CHECKED` line, a pass; a base inside a profile's directory whose `traced-set.id` names another commit or profile is still refused. What the check compares is unchanged.
+'''
