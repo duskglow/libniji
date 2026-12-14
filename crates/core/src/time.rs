@@ -126,11 +126,14 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
     let who = |real_uid, unmapped_owner| Who { secure, real_uid, loader_owner: || None, unmapped_owner };
     let mut v = trust::verdict(TrustKind::Zone, &facts, who(0, None));
-    // A file of another owner: the real user's, or the host's in a user namespace, asked only now
-    // (a secure process admits neither).
+    // A file of another owner: the real user's, asked only now; then, only if that fails too, the
+    // unmapped overflow owner's (the /proc reads). A secure process admits neither.
     if v == Verdict::Ignored(Reason::Owner) {
-        let unmapped = if secure { None } else { unmapped_owner(sys, facts.uid) };
-        v = trust::verdict(TrustKind::Zone, &facts, who(sys.getuid(), unmapped));
+        let real = sys.getuid();
+        v = trust::verdict(TrustKind::Zone, &facts, who(real, None));
+        if v == Verdict::Ignored(Reason::Owner) && !secure {
+            v = trust::verdict(TrustKind::Zone, &facts, who(real, unmapped_owner(sys, facts.uid)));
+        }
     }
     if let Verdict::Ignored(why) = v {
         let file = path.strip_suffix(b"\0").unwrap_or(path);

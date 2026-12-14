@@ -224,6 +224,12 @@ fn zone_file_takes_the_trust_verdict() {
     let mut tz = [&b":"[..], &put("tz", 0o644)[..]].concat();
     tz.pop();
     assert_eq!(attempts(Some(&tz), b"/nonexistent\0", false), (32_400, 0), "TZ=:file");
+    // The real user's file is accepted with no /proc read (D-X.281): every open after the zone
+    // file's own fails and would be counted.
+    let sys = Faulty::new(CSys);
+    assert!(sys.fail("openat", Errno::EACCES, 1, 8));
+    let l = time::load(&sys, Some(&tz), None, b"/nonexistent\0", false).unwrap();
+    assert_eq!((offset(&l), sys.injected()), (32_400, 0), "TZ=:file: no /proc read");
     // A secure process takes only root's files: the user's is reported and is no zone.
     let secure = attempts(None, &put("sec", 0o644), true);
     assert_eq!(secure, if me_is_root { (32_400, 0) } else { (0, 1) }, "secure process");
