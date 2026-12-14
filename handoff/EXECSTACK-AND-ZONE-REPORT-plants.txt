@@ -8,3 +8,13 @@ zone-empty-reported | crates/trust/src/trust.rs | lit:Kind::Zone => (0, 4 << 20)
 fragment-report-off | crates/boundary/src/ld/exec_stack.rs | lit:report(&s, why, chunk.get(..n).unwrap_or(&[]), path); ==> let _ = (&s, why, path); | cargo test -p niji-ld --test exec_stack exec_stack_allowlist_reports_ignored | msg:exec_stack_allowlist_reports_ignored.*(FAILED|panicked)|one record
 directory-report-off | crates/boundary/src/ld/exec_stack.rs | lit:report(&s, why, dir.strip_suffix(b"\0").unwrap_or(dir), program); ==> let _ = (&s, why, program); | cargo test -p niji-ld --test exec_stack exec_stack_allowlist_reports_ignored | msg:exec_stack_allowlist_reports_ignored.*(FAILED|panicked)|one record
 zone-report-every-reason | crates/core/src/time.rs | lit:if matches!(why, Reason::Owner ==> if true || matches!(why, Reason::Owner | cargo test -p niji --test time_load zone_file_takes_the_trust_verdict | msg:zone_file_takes_the_trust_verdict.*(FAILED|panicked)|names a directory
+# cargo xtask plants results (9 plants: 9 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# zone-verdict-off: CAUGHT, caught by time_load zone_file_takes_the_trust_verdict
+# zone-report-off: CAUGHT, caught by time_load zone_file_takes_the_trust_verdict
+# zone-real-user-dropped: CAUGHT, caught by time_load zone_file_takes_the_trust_verdict
+# zone-real-user-in-secure: CAUGHT, caught by time_load zone_file_takes_the_trust_verdict
+# zone-size-bound: CAUGHT, caught by time_load s23_6_c_0
+# zone-empty-reported: CAUGHT, caught by niji_trust trust::tests::size_bounds_table
+# fragment-report-off: CAUGHT, caught by exec_stack exec_stack_allowlist_reports_ignored
+# directory-report-off: CAUGHT, caught by exec_stack exec_stack_allowlist_reports_ignored
+# zone-report-every-reason: CAUGHT, caught by time_load zone_file_takes_the_trust_verdict
