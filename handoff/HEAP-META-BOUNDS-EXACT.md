@@ -1,51 +1,46 @@
 # HEAP-META-BOUNDS-EXACT: heap_meta's fault bounds at the measured counts
 
-Branch task/heap-meta-bounds-exact, stacked on task/fault-count-noise-3 (911089dac; not on next yet). Role mei:~/w/s2.
-Code head ec1857679 (gate and plants ran there); later commits touch handoff/ only.
+Branch task/heap-meta-bounds-exact-2 (continues task/heap-meta-bounds-exact; its base FAULT-COUNT-NOISE-3 is on
+next now). Role mei:~/w/s1. Code head 761c3acd8 (gate and plants ran on that code); later commits touch handoff/
+only.
 
-## Done
+## Run 2 (HEAP-META-BOUNDS-EXACT-2)
 
-* BOUND 3 -> 2, FIRST_BOUND 12 -> 5 (`crates/products/tests/image/heap_meta_products.rs`); comments say exact.
-* Premise: BOUND was count + 1 (2 measured). FIRST_BOUND was count + 7, not + 1: the first malloc(16) now takes 5
-  faults, not the 11 the old comment listed (flagged #12018).
-* The first-malloc probe's per-run count was not one value: 5 or 6 (6 in 21/200 mei, 11/200 keke, 24/200 shiki,
-  no major fault; the series minimum read 5 in 40/40 on mei, but 5 runs all at 6 is about 1e-5 per test run, a
-  rare flake at an exact bound). Cause: the randomized layout. With `setarch -R`, 200 of 200 read 5. The initial
-  stack sits at a random offset in its page, so the path's frames reached a new stack page in some runs only.
-  Fix (coordinator ruling on #12018: fix the measurement): `FAULT_COUNT_FIX_STACK()` in
-  `crates/core/tests/oracle/fault_count.h` moves the stack pointer to one offset in its page (alloca) before
-  the first count; heap_first_faults.c uses it. heap_meta_faults.c needs none: its warm-up malloc already touched
-  those stack pages (2 in 600 of 600 runs).
+* CI red of run 1 (train dc8f637eb, merged with next): heap_meta read 3 > 2. Cause, measured on current next
+  (job heap-meta-bounds-exact-2-m1-next, 60/60 runs at 3; perf page-fault samples with addresses): the counted
+  window held one heap bitmap page, the probe's own `sizes` rodata page and a text page of `free` (first called in
+  the window). Next's text layout had moved free off a page the warm-up had mapped. With free warmed: 2. So both
+  heap probes counted the program's own pages, and any layout change could move them. Neither count was a heap
+  regression.
+* Fix (shared, in the probe primitive): `fault_count_populate()` in `crates/core/tests/oracle/fault_count.h` maps
+  the program's loaded segments (from `__ehdr_start`'s program headers; writable pages written with their own
+  value, RELRO only read) and 128 KiB of stack below the caller, before the count. It replaces
+  `FAULT_COUNT_FIX_STACK` (run 1): a fixed in-page offset did not fix whether start-up had already touched the page
+  below (perf showed a stack fault in the first malloc under another environment). Both heap probes call it first.
+* Bounds: BOUND 2 -> 1 (the one new bitmap page), FIRST_BOUND 5 -> 4 (the heap's own 4 pages: 2 in first_cache, 2
+  in refill, per perf).
 
-## Results (job logs under ~/logs on each host; scripts ~/work/HEAP-META-BOUNDS-EXACT/{measure,aslr}.sh)
+## Results (logs ~/logs/<label>.log on each host; scripts ~/work/HEAP-META-BOUNDS-EXACT-2/)
 
-200 counted runs per probe per host after one warm-up, under load (1 GiB memory cgroup, 600 MB page-cache
-streamer on disk, 4 busy loops), probes run from disk (fault-around as in the test), same static binaries on all hosts.
+| job | products | heap_meta | heap_first |
+|---|---|---|---|
+| mei heap-meta-bounds-exact-2-m1-next (old probe) | next | 60 at 3 (free warmed: 60 at 2) | - |
+| mei heap-meta-bounds-exact-2-m3-next (populate; env empty, 15 KB, job; 200 each) | next | 599 at 1, +1 major at 1 | 599 at 4, +1 major at 4 |
+| mei heap-meta-bounds-exact-2-m3-branch (same) | branch (other layout) | 599 at 1, +1 major at 1 | 600 at 4 |
+| keke heap-meta-bounds-exact-2-load-keke (load: 1 GiB cgroup, streamer, 4 busy loops; 200) | branch | 198 at 1, +2 major at 1 | 200 at 4 |
+| mei heap-meta-bounds-exact-2-load-mei (same load, + 40 series per test) | branch | 200 at 1; series 40/40 at 1 | 200 at 4; series 40/40 at 4 |
 
-| job | heap_meta | heap_first |
-|---|---|---|
-| mei heap-meta-bounds-exact-counts-mei (before the fix) | 200 at 2 | 179 at 5, 21 at 6 |
-| keke heap-meta-bounds-exact-counts-keke (before) | 199 at 2, +1 major-fault run at 2 | 188 at 5, 11 at 6, +1 major at 5 |
-| shiki heap-meta-bounds-exact-counts-shiki (before) | 200 at 2 | 176 at 5, 24 at 6 |
-| mei heap-meta-bounds-exact-aslr-mei (no load) | 200 at 2 (aslr), 199 at 2 + 1 major (fixed) | aslr 174 at 5, 25 at 6, +1 major; fixed 200 at 5 |
-| mei heap-meta-bounds-exact-counts2-mei (fixed stack) | 200 at 2 | 199 at 5, +1 major at 5 |
-| keke heap-meta-bounds-exact-counts2-keke (fixed stack) | 198 at 2, +2 major at 2 | 200 at 5 |
-| shiki heap-meta-bounds-exact-counts2-shiki (fixed stack) | 200 at 2 | 200 at 5 |
-
-Series (the asserted value, 40 test runs each under the same load, mei, counts2): heap_meta 40/40 at 2, heap_first
-40/40 at 5. shiki ran cleanly despite the reported storage pressure (rc 0, 0 failures).
-
-* Gate `heap-meta-bounds-exact-gate` (mei): affected ok, direct tier, 32 targets.
-* Plants `heap-meta-bounds-exact-plants` (mei): 2 of 2 CAUGHT (handoff/HEAP-META-BOUNDS-EXACT-plants.txt): a
-  fresh page touched inside each probe's counted window fails with exactly `3 page faults > 2` and `6 page faults > 5`.
-  The stack fix has no plant: without it the test fails about once in 1e5 runs, which no plant can show; the
-  per-host runs above are its evidence.
+* Gate heap-meta-bounds-exact-2-gate (mei): affected ok, direct, 32 targets, 1005 passed. Precheck GREEN.
+* Plants (handoff/HEAP-META-BOUNDS-EXACT-2-plants.txt): a fresh heap block touched in each window caught (count over
+  1, over 4); populate skipping read-only segments caught (heap_meta over 1). The write-back of writable pages
+  survived (plants-1): neither probe today writes a data/bss page start-up left clean; kept as a guard against
+  a layout where one does, declared `equivalent:` (plants-2).
+* shiki not measured (ruling #12018: mei + keke enough while shiki is under I/O pressure).
 
 ## Open / not here
 
-* page_faults.c (start-up probes) may share the stack-offset spread (FAULT-COUNT-NOISE-3 saw the reference at
-  49 in 197 and 50 in 3 runs, no major fault); `FAULT_COUNT_FIX_STACK` is there for it. Not measured here.
+* page_faults.c (start-up probes) counts text and data faults on purpose; `fault_count_populate` is not for it.
 
 ## Next step
 
-Land after FAULT-COUNT-NOISE-3 (this branch stacks on it).
+Land (train). Nothing left on this chain.
