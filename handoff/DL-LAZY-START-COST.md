@@ -58,6 +58,9 @@ value and description columns; fixed in d70135bcd), gate6.
 - gate8 (on d81ca0cc2, synced clean, started 17:28Z): RUNNING at hand-back (xtask suites ok so far).
 
 ## Exact next step
+0. `ops handback-check --head e1e5a06c2` is red only because plants2 tested the tsv before 7032a58ac (a comment line
+   in the Zen 1 row's history: host name -> processor class; the bound and the plant are unchanged). Rerun the plants
+   job on the synced head as dl-lazy-start-cost-plants3. I did not start it: under 35 minutes were left.
 1. `ssh keke '~/bin/jobwait dl-lazy-start-cost-gate8'`. If gate8 is green, run precheck with
    `--jobs dl-lazy-start-cost-gate8,dl-lazy-start-cost-plants2` and it is done.
 2. If it is red only on the fork-trace test: make the test robust. Its parse in hot_text_products.rs (~line 2272)
