@@ -2,8 +2,8 @@
  "task": "EXECSTACK-AND-ZONE-REPORT",
  "result": "TF-6: the default zone file takes the shared trust verdict (an ignored zone file gives UTC and one niji-trust record); the execstack allowlist reports an ignored fragment or directory (object still refused); the pure policy moved to a new crate niji-trust so core does not depend on the loader",
  "branch": "task/execstack-and-zone-report",
- "head": "a78fe11a2",
- "jobs": [{"host": "keke", "label": "execstack-and-zone-report-gate-6"}, {"host": "keke", "label": "execstack-and-zone-report-plants-6"}],
+ "head": "20dcb39c9",
+ "jobs": [{"host": "keke", "label": "execstack-and-zone-report-gate-7"}, {"host": "keke", "label": "execstack-and-zone-report-plants-6"}],
  "rulings": [
   {"item": "zone files writable by group or others (or of another owner) are now ignored: differences row added, no COMPAT flag (a security guard shared with the loader's trust rule); glibc reads any zone file (probed: a 0666 file is read)", "recommendation": "no compat flag"},
   {"item": "new workspace crate niji-trust (pure verdict + sha256, moved from niji-ld, re-exported there) so core depends on it and not on the loader", "recommendation": "accept: otherwise every loader change selects the niji-math suites"}
