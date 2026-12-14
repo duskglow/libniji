@@ -1246,9 +1246,11 @@ fn pass1<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, te
 
 /// [`pass1`]'s RELA and `JMPREL` entries of object `o` again, after its walk stopped on a symbol
 /// nothing in scope defines and the object binds lazily: this walk leaves each such `JUMP_SLOT` to
-/// [`unresolved_slot`]. Writing an entry again is harmless: each write is the same B + A, S + A or
-/// IFUNC deferral as the first walk's (the RELR words, which add to the word in place, are not walked
-/// again). Not taken by an object whose symbols all resolve.
+/// [`unresolved_slot`]. Every entry before the one that walk stopped on is written again with the
+/// bytes the first walk wrote (B + A, S + A, an IFUNC deferral, a COPY, a TLS value), except a TLS
+/// descriptor: its dynamic block's record was taken from the image then, so that entry is only looked
+/// up again. The RELR words, which add to the word in place, are not walked again. Not taken by an
+/// object whose symbols all resolve.
 #[cold]
 #[inline(never)]
 fn pass1_lazy<'a, A: Arch, I: Image>(
@@ -1274,6 +1276,8 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool, const LAZY: bool>(
     prefix: usize, answers: &mut Answers<'_>,
 ) -> Result<bool, RelocError<'a>> {
     let mut deferred = false;
+    // `LAZY` only: whether the walk has met its first error, the entry [`pass1`]'s walk stopped on.
+    let mut past = false;
     let vmemo = VersionMemo::default();
     let mut wants = Wants::new();
     for (k, table) in tables.into_iter().enumerate() {
@@ -1301,6 +1305,7 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool, const LAZY: bool>(
                         Ok(t) => t,
                         // Only in [`pass1_lazy`]'s copy: a `JUMP_SLOT` left to its first call.
                         Err(e) if LAZY => {
+                            past = true;
                             unresolved_slot::<A, I>(o, i, loads, rs.clone(), false, img, e)?;
                             continue;
                         }
@@ -1317,9 +1322,17 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool, const LAZY: bool>(
                     continue;
                 }
             }
+            // A TLS descriptor the first walk wrote keeps the record it took: only its lookup again,
+            // which fails on the entry that walk stopped on.
+            if LAZY && !past && r.kind == RelocKind::TlsDesc && (r.sym == 0 || answers.target(set, i, r.sym, unique, &vmemo).is_ok()) {
+                continue;
+            }
             match one::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers) {
                 Ok(d) => deferred |= d,
-                Err(e) if LAZY => unresolved_slot::<A, I>(o, i, loads, rs.clone(), false, img, e)?,
+                Err(e) if LAZY => {
+                    past = true;
+                    unresolved_slot::<A, I>(o, i, loads, rs.clone(), false, img, e)?;
+                }
                 Err(e) => return Err(e),
             }
         }

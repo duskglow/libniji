@@ -649,7 +649,8 @@ fn s27_1_c_2_dlmopen_namespaces() {
 
 /// Lazy binding's object: `answer` needs nothing; the other functions call through `JUMP_SLOT`s that
 /// no object defines when it is opened (`not_defined_anywhere`, `vec_args`, `ymm_args`, `zmm_args`,
-/// `raced`) or ever (`really_missing`).
+/// `raced`) or ever (`really_missing`). `picked`, its own IFUNC called through its PLT, is bound at
+/// load, after its resolver runs, among those unresolved slots.
 const LIB_LAZY: &str = r#"#include <immintrin.h>
 extern int not_defined_anywhere(int);
 extern int really_missing(int);
@@ -666,6 +667,10 @@ __attribute__((target("avx512f"))) double use_zmm(void) {
     return zmm_args(_mm512_set_pd(1, 2, 4, 8, 16, 32, 64, 128), _mm512_set_pd(256, 512, 1024, 2048, 4096, 8192, 16384, 32768));
 }
 int use_raced(int x) { return raced(x); }
+static int picked_impl(int x) { return x + 40; }
+static void *picked_resolve(void) { return (void *)picked_impl; }
+int picked(int) __attribute__((ifunc("picked_resolve")));
+int use_picked(int x) { return picked(x); }
 "#;
 /// The definitions, opened later `RTLD_GLOBAL`. `vec_args`, `ymm_args` and `zmm_args` are IFUNCs whose
 /// resolvers clear every vector register (`vzeroall` with AVX, else `pxor`; `zmm_args`'s also every
@@ -752,6 +757,8 @@ int main(int argc, char **argv) {
     if (!h) return fail(10, "lazy dlopen");
     int (*answer)(void) = (int (*)(void))dlsym(h, "answer");
     if (!answer || answer() != 42) return fail(11, "answer");
+    int (*use_picked)(int) = (int (*)(int))dlsym(h, "use_picked");
+    if (!use_picked || use_picked(2) != 42) return fail(24, "use_picked");
     if (!strcmp(c, "missing")) {
         int (*use_missing)(int) = (int (*)(int))dlsym(h, "use_missing");
         /* The end is immediate: no exit handler runs and buffered output stays unwritten (probed). */
@@ -832,7 +839,8 @@ fn now_marker_only(src: &Path, dst: &Path, keep: &str) {
 }
 
 /// s27_1_c_1_2 (`RTLD_LAZY`: functions bound at their first call; libniji#36): an object opened
-/// `RTLD_LAZY` whose `JUMP_SLOT`s name functions no object defines yet loads; a later `RTLD_GLOBAL`
+/// `RTLD_LAZY` whose `JUMP_SLOT`s name functions no object defines yet loads, with its slot bound to
+/// its own IFUNC bound at load among them; a later `RTLD_GLOBAL`
 /// object's definitions are reached at the first call with every integer, `xmm`, `ymm` and `zmm`
 /// argument intact across an IFUNC resolver that clears the vector registers; eight threads racing a
 /// first call all reach the definition; `dlclose` of the definer keeps it while the caller stays; a
