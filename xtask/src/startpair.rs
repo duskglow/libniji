@@ -215,6 +215,21 @@ fn print_pair(label: &str, p: &Pair) {
         let v = if worse(b, h, *k) { "WORSE" } else { "ok" };
         println!("| {row}{} | {bl:.0} / {bm:.0} / {bh:.0} | {hl:.0} / {hm:.0} / {hh:.0} | {:+.0} | {v} |", if *k { " (user+kernel)" } else { "" }, hm - bm);
     }
+    if let Some(s) = kernel_split(p) {
+        println!("{s}");
+    }
+    println!("(static programs only: a dynamic start, ld.so and libc.so.6, is not counted here; count it with tools/snapshot/kit/execcount.c)");
+}
+
+/// `startup_kinstr_c` split into its user part (`startup_instr_c`, the same program and environment) and its kernel
+/// part (the difference), medians, so a user-mode move is not read as kernel slack. `None` without both rows.
+pub fn kernel_split(p: &Pair) -> Option<String> {
+    let (kb, kh, _) = p.rows.get("startup_kinstr_c")?;
+    let (ub, uh, _) = p.rows.get("startup_instr_c")?;
+    let med = |v: &[f64]| crate::bench::stats(v).0;
+    let (ub, uh) = (med(ub), med(uh));
+    let (kb, kh) = (med(kb) - ub, med(kh) - uh);
+    Some(format!("startup_kinstr_c split (medians): user base {ub:.0} head {uh:.0} ({:+.0}, code); kernel base {kb:.0} head {kh:.0} ({:+.0}, slack up to {:.0})", uh - ub, kh - kb, KERNEL_SLACK * (kb + ub)))
 }
 
 /// How a wl_prep base's products are had in another profile: (commit, profile) -> products directory.
@@ -375,6 +390,10 @@ mod tests {
         // kernel noise within the slack is not a cost; one user instruction above the base's maximum is.
         let noise: Vec<f64> = base_k.iter().map(|v| v + 1_000.0).collect();
         assert!(!worse(&base_k, &noise, true) && worse(&user, &[2_152.0; 5], false));
+        // The split names the user and kernel parts of the kinstr row apart: here +6 user (code), +2994 kernel.
+        let s = kernel_split(&cost).expect("both rows");
+        assert!(s.contains("user base 2151 head 2157 (+6, code)") && s.contains("(+2994, slack"), "{s}");
+        assert!(kernel_split(&pair(&[("startup_kinstr_c", &base_k, &base_k, true)])).is_none());
     }
 
     /// A tree with products of `profile` (`None`: no `.profile` marker) in `<dir>/<name>/target/niji`.

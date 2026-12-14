@@ -3314,8 +3314,7 @@ impl<A: Arch> Relas<'_, A> {
     /// stopped on, decoded again off its hot path.
     #[must_use]
     pub fn just_read(&self) -> Option<Rela> {
-        let mut at = self.clone();
-        at.off = self.off.checked_sub(RELA_SIZE)?;
+        let mut at = Relas::<A> { rd: self.rd, off: self.off.checked_sub(RELA_SIZE)?, arch: PhantomData };
         at.next()
     }
 }
