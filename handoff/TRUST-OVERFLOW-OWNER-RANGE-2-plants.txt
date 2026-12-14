@@ -3,3 +3,9 @@ overflow-secure-check-skipped | crates/trust/src/trust.rs | lit:(!who.secure && 
 overflow-read-before-real-user | crates/core/src/time.rs | lit:v = trust::verdict(TrustKind::Zone, facts, who(uid, None)); ==> v = trust::verdict(TrustKind::Zone, facts, who(uid, unmapped_owner(sys, facts.uid))); | cargo test -p niji --test time_load zone_file_takes_the_trust_verdict | msg:no /proc read
 uid-map-line-bound-dropped | crates/trust/src/trust.rs | lit:if self.lines > MAP_LINES { ==> if false { | cargo test -p niji-trust uid_map_scan | msg:more lines than the kernel allows
 uid-map-settled-never | crates/trust/src/trust.rs | perl:s/(pub const fn settled\(&self\) -> bool \{\s*)self\.mapped/${1}false/s | cargo test -p niji-trust uid_map_scan | msg:a covering range
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# overflow-range-test-skipped: CAUGHT, caught by niji_trust trust::tests::unmapped_owner_clause
+# overflow-secure-check-skipped: CAUGHT, caught by niji_trust trust::tests::unmapped_owner_clause
+# overflow-read-before-real-user: CAUGHT, caught by time_load zone_file_takes_the_trust_verdict
+# uid-map-line-bound-dropped: CAUGHT, caught by niji_trust trust::tests::uid_map_scan
+# uid-map-settled-never: CAUGHT, caught by niji_trust trust::tests::uid_map_scan
