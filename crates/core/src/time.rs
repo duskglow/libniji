@@ -168,14 +168,14 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
 /// only on this rare path.
 pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<u32> {
     let mut buf = [0u8; 64];
-    let n = read_small(sys, b"/proc/sys/kernel/overflowuid\0", &mut buf)?;
+    let n = read_proc_text(sys, b"/proc/sys/kernel/overflowuid\0", &mut buf)?;
     let text = buf.get(..n)?;
     let digits = text.trim_ascii();
     let overflow = core::str::from_utf8(digits).ok()?.parse::<u32>().ok()?;
     if overflow != uid {
         return None;
     }
-    let n = read_small(sys, b"/proc/self/uid_map\0", &mut buf)?;
+    let n = read_proc_text(sys, b"/proc/self/uid_map\0", &mut buf)?;
     let map = buf.get(..n)?;
     // The initial namespace maps the whole range: one line "0 0 4294967295". Anything else
     // (also a map too long for the buffer) is a non-initial namespace.
@@ -189,7 +189,7 @@ pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<u32> {
 }
 
 /// Up to `buf.len()` bytes of the file at `path` (NUL-terminated): the count read.
-fn read_small<S: Sys>(sys: &S, path: &[u8], buf: &mut [u8]) -> Option<usize> {
+fn read_proc_text<S: Sys>(sys: &S, path: &[u8], buf: &mut [u8]) -> Option<usize> {
     let kpath = KStr::from_nul_terminated(path).ok()?;
     let fd = sys.openat(Fd::CWD, kpath, O_RDONLY | O_CLOEXEC, 0).ok()?;
     let r = sys.read(fd, buf).ok();
