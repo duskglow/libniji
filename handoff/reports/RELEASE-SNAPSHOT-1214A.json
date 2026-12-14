@@ -1,0 +1,30 @@
+{
+  "task": "RELEASE-SNAPSHOT-1214A",
+  "result": "snapshot 2026-12-14.1 of 40f3a29e1 SNAPSHOT-READY (113 pass, 0 new, 49 recorded); debs 9/9 identical, rustc-web 1.96 9/9, six builds identical on 55 layout lines; steps 0/1/1b/1c/1d/1e pass (libniji#36 lazy binding: 0 of 8 rows differ from stock; 12-13.1 debs 4 of 8); staging 12/12",
+  "branch": "task/release-snapshot-1214a",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "snap-20261214-1-debs-1"},
+    {"host": "shiki", "label": "snap-20261214-1-gate-1"},
+    {"host": "shiki", "label": "snap-20261214-1-plants-1"},
+    {"host": "shiki", "label": "snap-20261214-1-heapnode-1"},
+    {"host": "keke", "label": "snap-20261214-1-hc-1"},
+    {"host": "mei", "label": "snap-20261214-1-cdiff-1"},
+    {"host": "shiki", "label": "release-snapshot-1214a-gate-b1"}
+  ],
+  "rulings": [],
+  "informational": [
+    "team #149 (finding to the coordinator): every dynamic start-up costs +201 to +304 user instructions on 40f3a29e1 against 451aaee3d on both CPU classes, deterministically (minimums move, maxima tight; previous products and the reference exact in the same runs; system calls unchanged; pie3 one page fault fewer). Cause: DL-LAZY-UNRESOLVED-2's relocation pass (crates/ld/src/reloc.rs lazy-or wrapper on each relocation). The story's own count read it as kernel slack (startup_kinstr_c +222). Recorded A-89/A-91; whether the ratchet wants a follow-up is the coordinator's call",
+    "team #148: a kernel-started program whose DT_RUNPATH names the directory holding the running libniji ld.so fails ('version GLIBC_PRIVATE not found (required by libc.so.6)'); stock trixie runs it. Found by the 1e harness's INFO row; not a snapshot row (system installs are not affected)",
+    "cdiff coverage 433 of 437 packages (12-13.1: 437): cairo, capnproto, cdebconf and pcre2 ended NODATA after two tries ('mmdebstrap rc=0 without results', all in the first minutes at 12:26Z with 20 roots starting at load ~50 on the skylake-sp host); package list unchanged (440 lines, sha 605ac13c). None of the four had a differing row at 12-13.1, so the verdict shows no NEW line. Cause not established (the brief limits investigation to FAIL/NEW lines)",
+    "cdiff: differing 85 -> 83, all six changed rows the rwlock wait-queue timing probe (gnutls28 class flip, libunistring rows gone), standing A-2; rerun=1 kept=8 as 12-13.1; noisy 0 -> 3",
+    "13 steps end rc 1 at every snapshot (g14b g14bstock gn hp4 dlcd y14 ystage2cmp drp drp-ref fp yb9 yb10 yhc): same set and rc as 12-13.1, passed by the verdict",
+    "x87 hyperbolic smoke: libniji at most 0.407 ulp from the exact value; stock trixie up to 1.58 ulp (flag #9718); line for line = 12-13.1",
+    "1d(b) bindgen: not installed on any build host (refused to run an apt-downloaded one at 12-13.1); the aux-info table (1d(a)) is the bar: 11/11 rows spelled as stock"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "snapshot 2026-12-14.1 carries libniji#36 (RTLD_LAZY dlopen of objects with unresolved function slots; Xorg video drivers) for Yohane alpha 3", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "libniji dynamic start-up user instructions, Zen 1 kstart pie0 (lazy binding relocation pass)", "before": 114569, "after": 114770, "unit": "instr", "measured": true}
+  ]
+}

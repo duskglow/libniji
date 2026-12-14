@@ -25,10 +25,14 @@ Role class shiki ~/w/sh3 (jobs 1): gate and heapnode follow plants. Do not resta
   DL-LAZY-UNRESOLVED-2 reloc.rs lazy-or path), 249bb49cb A-90 zen1 glibc median spread. Post #149 (finding to the
   coordinator: real per-start cost, the story read it as slack). Staging keke snapshot-20261214.1: 12/12 equal. Next free A-91.
 
+- Shift 2 (13:14Z): 1a4ac3ea4 A-91 skl libniji start-up (= A-89 class; p234 and glibc exact), 9925b3ca1 A-92 y13 loader
+  debug file 602856 -> 614944 (ld.so 2218d37f.. -> 21d1c14a..). Next free A-id: A-93.
+- Role steps: plants rc 0 3070 s (6 CAUGHT), gate rc 0 135 s, heapnode rc 0 65 s; hc pass (system/coexist/tree 28884/28884,
+  problems-FAIL=0); g14b/g14bstock rc 1 (standing); cdiff rc 0 6241 s (433 packages: cairo capnproto cdebconf pcre2 NODATA,
+  INFO; differing 85 -> 83 = A-2 rwlock rows).
+- Branch gate release-snapshot-1214a-gate-b1 (shiki sh3, 9925b3ca1): rc 0, 1 suite, 14 passed, 0 SKIPPED.
+- FINAL 14:07Z: SNAPSHOT-READY 40f3a29e1 (113 pass, 1 fail = advisory hdrdiff A-88, 0 new, 49 recorded); scratch
+  verdict-final.txt. Driver 10:58 -> 14:06Z (3 h 08 min; 1213B 3 h 03 min).
+
 ## Exact next step
-1. Skylake-SP start-up rows (startup/kstart/rstart-skl queue behind cdiff): expect the same +200..+300 move; check p234
-   = its own 12-13.1 values in st141/evidence/<step>/log, then A-91 (libniji, as A-61) and a spread entry if glibc moves.
-2. Wait for gate/plants/heapnode/hc/cdiff (cdiff ~1.6 h on skylake-sp); classify any NEW; final verdict -> verdict-final.txt.
-3. Branch gate on shiki sh3 after gate/plants/heapnode end (bash ~/src/liella-ops/tools/sync_role.sh --story
-   RELEASE-SNAPSHOT-1214A --base origin/next <wt> shiki sh3; label release-snapshot-1214a-gate-b1).
-4. Report json, handback-check, hand-back (brief format; walls vs 1213B: driver 3 h 03 min).
+None: handed back COMPLETE (report handoff/reports/RELEASE-SNAPSHOT-1214A.json). The coordinator publishes the tag.
