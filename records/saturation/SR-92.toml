@@ -1,0 +1,13 @@
+id = "SR-92"
+section = "6"
+row = "`snprintf` short formats with little or no text (`\"%d\"`, `\"x=%d\"`, 15-byte, `\"%d %d\"`; rows `snprintf_d`, `snprintf_x_eq_d`, `snprintf_fmt15`, `snprintf_d_d`)"
+now = "i 410, 445, 545, 728 per call (release, Haswell-EP, `snprintf(dst, 8, fmt, 42, 42)`): +8, +8, +4, +6 against the planner before the length route (D-4.75, accepted price)"
+limit = "not at a limit: planning is 106 to 197 of them (D-12.40)"
+reason_class = "design"
+basis = "M"
+source = "PRINTF-PLAN-ONCE"
+tried = "no length route (every length through `find_u8`): short rows +14 to +19, long rows -20 to -24; a 16-byte mask over a padded copy for short runs: ~35 instructions flat against 2 + 5 per byte for the plain loop (D-12.40)"
+flag = "plan once per thread: waits for the full parity measurement (ruling #12422)"
+status = "active"
+body = '''
+'''

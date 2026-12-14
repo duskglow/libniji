@@ -19,7 +19,7 @@ table below, the others failed on the harness (layout trace in a copy, a compile
   `snprintf_fmt16` (`abcdefghijklm=%d`), `snprintf_fmt26` (`request %d served, all good`), `snprintf_d_d` ("%d %d"),
   beside `snprintf_d`, `snprintf_lit200`, `snprintf_lit4000`; informational `ratio_host` rows in bench/budgets.tsv,
   no limits yet (instr_limits/host_limits rows come with the next limits pass).
-- Step 1: the split, recorded in D-12.40 and the printf saturation row. No library code changed.
+- Step 1: the split, recorded in D-12.40 and saturation row SR-92 (fragments under records/; the views regenerate on the train). No library code changed.
 
 ## Step 1: release split (shiki, Haswell-EP, NIJI_FULL_PROFILE=1; snprintf(dst, 8, fmt, 42, 42), instr per call)
 
