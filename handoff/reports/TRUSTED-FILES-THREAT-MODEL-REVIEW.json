@@ -2,7 +2,7 @@
   "task": "TRUSTED-FILES-THREAT-MODEL-REVIEW",
   "result": "Adversarial review of the trusted-files threat model: 19 findings (4 blocking: two conflicting namespace rules vs #12447, overflow-uid ambiguity when mapped, G1 unsound for set-group-ID static programs, TRUST-MSEAL brief vs G2), 14 text-only fixes applied; TF-4 can be unheld now",
   "branch": "task/trusted-files-threat-model-review",
-  "head": null,
+  "head": "e307f2750",
   "jobs": [],
   "rulings": [
     {"item": "RV1/RV2/RV3 (K1): niji-trust has two rules for an overflow-uid owner (model M2/G1 loader-owner, secure included, no namespace check; #12447 unmapped_owner, plain only, non-initial namespace); both miss that a namespace may map the overflow uid to a real user", "recommendation": "one rule: #12447's unmapped_owner, admitted only when overflowuid lies outside every /proc/self/uid_map range, never in secure processes; M2's loader owner None when it equals overflowuid; drop G1; apply the range test on task/execstack-and-zone-report-4 before it lands"},
