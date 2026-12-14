@@ -715,6 +715,7 @@ int main(int argc, char **argv) {
             e = dlerror();
             if (!e || strncmp(e, want, strlen(want))) { fprintf(stderr, "%s: %s\n", nows[k], e ? e : "(none)"); return 4; }
         }
+        if (!dlopen(at(dir, "libnow-none.so"), RTLD_LAZY)) { fprintf(stderr, "libnow-none.so: %s\n", dlerror()); return 5; }
         return 0;
     }
     if (!strcmp(c, "bindnow")) return dlopen(at(dir, "liblazy.so"), RTLD_LAZY) ? 1 : 0;
@@ -753,9 +754,9 @@ int main(int argc, char **argv) {
 "#;
 
 /// A copy at `dst` of the `-z now` object `src` that keeps one of its "bind now" markers: `flags1`
-/// (`DF_1_NOW` in `DT_FLAGS_1` only), `flags` (`DF_BIND_NOW` in `DT_FLAGS` only) or `bindnow`
-/// (`DT_FLAGS` rewritten as a `DT_BIND_NOW` entry, `DF_1_NOW` cleared). The link editor sets both
-/// flags for `-z now`, so each marker alone needs an object written this way.
+/// (`DF_1_NOW` in `DT_FLAGS_1` only), `flags` (`DF_BIND_NOW` in `DT_FLAGS` only), `bindnow`
+/// (`DT_FLAGS` rewritten as a `DT_BIND_NOW` entry, `DF_1_NOW` cleared) or `none` (both flags cleared).
+/// The link editor sets both flags for `-z now`, so each marker alone needs an object written this way.
 fn now_marker_only(src: &Path, dst: &Path, keep: &str) {
     use niji_ld::dlopen::{DF_1_NOW, DF_BIND_NOW, DT_BIND_NOW, DT_FLAGS_1};
     let mut so = std::fs::read(src).unwrap();
@@ -807,8 +808,10 @@ fn s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called() {
         cc(&d, out, src, &f)
     };
     so("liblazy.so", LIB_LAZY, &["-Wl,-z,lazy"]);
-    let now = so("libnow.so", LIB_LAZY, &["-Wl,-z,now"]);
-    for keep in ["flags1", "flags", "bindnow"] {
+    // `-z norelro`: `-z now` alone puts `.got.plt` inside `PT_GNU_RELRO`, which also keeps a slot from
+    // waiting for its first call; without it the markers alone decide (the `none` copy loads lazily).
+    let now = so("libnow.so", LIB_LAZY, &["-Wl,-z,now", "-Wl,-z,norelro"]);
+    for keep in ["flags1", "flags", "bindnow", "none"] {
         now_marker_only(&now, &d.join(format!("libnow-{keep}.so")), keep);
     }
     so("libibt.so", LIB_LAZY, &["-Wl,-z,lazy", "-fcf-protection=full", "-Wl,-z,ibtplt"]);
