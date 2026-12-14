@@ -21,14 +21,14 @@ Role class shiki ~/w/sh3 (jobs 1): gate and heapnode follow plants. Do not resta
   debs: 4 of 8, catches #36). Team post #148: DT_RUNPATH = loader dir start-up failure (INFO only, not a row).
 - 88616c39d A-88: hdrdiff rc 1 -> 0 (no removals). Next free A-id: A-89.
 
+- Shift 2 (12:37Z): 9e50fe22a A-89 zen1 libniji start-up +201..+304 instr = libraries (p234 at its own 12-13.1 mins;
+  DL-LAZY-UNRESOLVED-2 reloc.rs lazy-or path), 249bb49cb A-90 zen1 glibc median spread. Post #149 (finding to the
+  coordinator: real per-start cost, the story read it as slack). Staging keke snapshot-20261214.1: 12/12 equal. Next free A-91.
+
 ## Exact next step
-1. `sh ~/w/.scratch/RELEASE-SNAPSHOT-1214A/vmid.sh` and classify the NEW lines. Open: startup-zen1, kstart-zen1,
-   rstart-zen1 libniji rows +200..+300 instr (pie0 114569 -> 114770, pie3 174951 -> 175210 faults 60 -> 59, time
-   122520 -> 122724, res0 173747 -> 174051); glibc rows +-1. Check the previous set's (p131) values in the same run
-   (st141/evidence/<step>/log KCOUNT lines; KNOWLEDGE "Start-up move pattern"): if p131 is unchanged, it is the
-   libraries (crates/ld lazy-binding code from DL-LAZY-UNRESOLVED-2; check `git diff --stat 451aaee3d 40f3a29e1 -- crates`).
-   One A-entry per class, own commit. Skylake-SP rows will follow.
-2. Staging check (keke ~/release-staging/snapshot-20261214.1, 12 names vs shiki role kit debs and the debs log).
-3. Wait for gate/plants/heapnode/hc/cdiff (cdiff ~1.6 h on skylake-sp); final `validate.py verdict` -> verdict-final.txt.
-4. Branch gate on shiki sh3 after gate/plants/heapnode end (sync_role.sh --story RELEASE-SNAPSHOT-1214A --base origin/next).
-5. Report json, handback-check, hand-back (brief format; walls vs 1213B: driver 3 h 03 min).
+1. Skylake-SP start-up rows (startup/kstart/rstart-skl queue behind cdiff): expect the same +200..+300 move; check p234
+   = its own 12-13.1 values in st141/evidence/<step>/log, then A-91 (libniji, as A-61) and a spread entry if glibc moves.
+2. Wait for gate/plants/heapnode/hc/cdiff (cdiff ~1.6 h on skylake-sp); classify any NEW; final verdict -> verdict-final.txt.
+3. Branch gate on shiki sh3 after gate/plants/heapnode end (bash ~/src/liella-ops/tools/sync_role.sh --story
+   RELEASE-SNAPSHOT-1214A --base origin/next <wt> shiki sh3; label release-snapshot-1214a-gate-b1).
+4. Report json, handback-check, hand-back (brief format; walls vs 1213B: driver 3 h 03 min).
