@@ -9,7 +9,7 @@
 //! (acl(5)), so `mode & 0o022 == 0` covers named users and groups too.
 //! Trusted owners: root; the owner of the loader's own file (asked only when the file's owner is
 //! neither root nor admitted as the real user, so the common path pays nothing); the real user,
-//! in a process that is not secure.
+//! in a process that is not secure; the overflow ID, when proven unmapped and not secure (D-X.281).
 
 /// The file-type bits of `st_mode`.
 pub const S_IFMT: u32 = 0o170_000;
@@ -160,16 +160,108 @@ pub struct Who<F: FnOnce() -> Option<u32>> {
     /// The owner of the loader's file, asked at most once and only when needed; `None`: unknown
     /// (no one is admitted by it).
     pub loader_owner: F,
-    /// The overflow user ID when the process is in a non-initial user namespace, else `None`: a
-    /// file owned by it belongs to the host outside the namespace, which the namespace cannot
-    /// write; admitted only when not secure.
-    pub unmapped_owner: Option<u32>,
+    /// The overflow user ID, when [`UidMapScan`] found it outside every range of the process's
+    /// `uid_map`: a file it owns belongs to no user the namespace has, so no one inside can
+    /// write it. Admitted only when not secure (D-X.281).
+    pub unmapped_owner: Option<Unmapped>,
+}
+
+/// The overflow user ID, proven unmapped: only [`UidMapScan::finish`] makes one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Unmapped(u32);
+
+impl Unmapped {
+    /// The user ID.
+    pub const fn uid(self) -> u32 {
+        self.0
+    }
+}
+
+/// The longest `uid_map` line taken: three 10-digit fields, their separators and spare.
+const MAP_LINE: usize = 48;
+
+/// The most lines a `uid_map` can have (user_namespaces(7)).
+const MAP_LINES: usize = 340;
+
+/// Scans `/proc/self/uid_map` (user_namespaces(7): lines of "inside outside count") for one user
+/// ID, the overflow ID, fed in pieces of any size. Fails closed: a line that is too long or
+/// malformed, or a map of more lines than the kernel allows, counts as a range that covers it.
+pub struct UidMapScan {
+    uid: u32,
+    line: [u8; MAP_LINE],
+    len: usize,
+    lines: usize,
+    mapped: bool,
+}
+
+impl UidMapScan {
+    /// A scan for the overflow ID `uid` (`/proc/sys/kernel/overflowuid`).
+    pub const fn new(uid: u32) -> Self {
+        Self { uid, line: [0; MAP_LINE], len: 0, lines: 0, mapped: false }
+    }
+
+    /// Whether the answer is fixed whatever follows: some range covers the ID. The reader stops
+    /// then, so a file that never ends cannot keep it reading.
+    pub const fn settled(&self) -> bool {
+        self.mapped
+    }
+
+    /// Takes the next bytes of the map.
+    pub fn feed(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            if self.mapped {
+                return;
+            }
+            if b == b'\n' {
+                self.end_line();
+            } else if let Some(slot) = self.line.get_mut(self.len) {
+                *slot = b;
+                self.len = self.len.saturating_add(1);
+            } else {
+                self.mapped = true;
+            }
+        }
+    }
+
+    /// Judges the line taken so far (an empty line covers nothing).
+    fn end_line(&mut self) {
+        let line = self.line.get(..self.len).unwrap_or_default();
+        self.len = 0;
+        self.lines = self.lines.saturating_add(1);
+        if self.lines > MAP_LINES {
+            self.mapped = true;
+            return;
+        }
+        let mut fields = line.split(u8::is_ascii_whitespace).filter(|f| !f.is_empty()).map(number);
+        let covers = match (fields.next(), fields.next(), fields.next(), fields.next()) {
+            (None, ..) => false,
+            (Some(Some(first)), Some(Some(_)), Some(Some(count)), None) => {
+                self.uid.checked_sub(first).is_some_and(|d| d < count)
+            }
+            _ => true,
+        };
+        self.mapped |= covers;
+    }
+
+    /// The overflow ID when no range of the whole map covers it. A last line with no newline is
+    /// judged too; nothing after the last newline is no line.
+    pub fn finish(mut self) -> Option<Unmapped> {
+        if self.len > 0 {
+            self.end_line();
+        }
+        if self.mapped { None } else { Some(Unmapped(self.uid)) }
+    }
+}
+
+/// A decimal `u32` map field.
+fn number(f: &[u8]) -> Option<u32> {
+    core::str::from_utf8(f).ok()?.parse().ok()
 }
 
 /// Whether `uid` is a trusted owner for `who`.
 fn owner_ok<F: FnOnce() -> Option<u32>>(uid: u32, who: Who<F>) -> bool {
     uid == 0
-        || (!who.secure && (uid == who.real_uid || who.unmapped_owner == Some(uid)))
+        || (!who.secure && (uid == who.real_uid || who.unmapped_owner.map(Unmapped::uid) == Some(uid)))
         || (who.loader_owner)() == Some(uid)
 }
 
@@ -306,19 +398,72 @@ mod tests {
         assert_eq!(run(Kind::Cache, &f, false, None).0, Verdict::Ignored(Reason::Owner));
     }
 
-    /// no spec clause (D-X.254: the unmapped owner of a user namespace counts only when given and
-    /// not secure).
+    /// The scan of `map` for the overflow ID 65534, fed in pieces of `step` bytes.
+    fn scan(map: &[u8], step: usize) -> Option<Unmapped> {
+        let mut s = UidMapScan::new(65534);
+        for piece in map.chunks(step) {
+            s.feed(piece);
+        }
+        s.finish()
+    }
+
+    /// no spec clause (D-X.281, user_namespaces(7) uid_map: the overflow ID owns a trusted file
+    /// only when no range of the map covers it, and never in a secure process).
     #[test]
     fn unmapped_owner_clause() {
         let f = facts(S_IFREG | 0o644, 65534, 10);
-        let run = |secure, unmapped_owner| {
-            let who = Who { secure, real_uid: REAL, loader_owner: || None, unmapped_owner };
+        let run = |secure, map: &[u8]| {
+            let who = Who { secure, real_uid: REAL, loader_owner: || None, unmapped_owner: scan(map, 7) };
             verdict(Kind::Zone, &f, who)
         };
-        assert_eq!(run(false, None), Verdict::Ignored(Reason::Owner));
-        assert_eq!(run(false, Some(65533)), Verdict::Ignored(Reason::Owner));
-        assert_eq!(run(true, Some(65534)), Verdict::Ignored(Reason::Owner));
-        assert_eq!(run(false, Some(65534)), Verdict::Use);
+        // `unshare -r`: only the user's own ID is mapped.
+        let rootless = b"         0       1000          1\n";
+        assert_eq!(run(false, rootless), Verdict::Use, "unmapped, not secure");
+        assert_eq!(run(true, rootless), Verdict::Ignored(Reason::Owner), "secure");
+        // The initial namespace, and a namespace that maps 65534 to a real outside user.
+        for map in [&b"0 0 4294967295\n"[..], b"0 100000 65536\n", b"0 1000 1\n65534 2000 1\n", b"65000 0 535\n"] {
+            assert_eq!(run(false, map), Verdict::Ignored(Reason::Owner), "{}", map.escape_ascii());
+        }
+        // Another owner is never admitted by the overflow rule.
+        let other = facts(S_IFREG | 0o644, 65533, 10);
+        let who = Who { secure: false, real_uid: REAL, loader_owner: || None, unmapped_owner: scan(rootless, 64) };
+        assert_eq!(verdict(Kind::Zone, &other, who), Verdict::Ignored(Reason::Owner));
+    }
+
+    /// no spec clause (D-X.281: the uid_map scan; ranges end before `first + count`, any piece
+    /// size gives the same answer, and a map it cannot read counts as covering).
+    #[test]
+    fn uid_map_scan() {
+        let mut s = UidMapScan::new(65534);
+        s.feed(b"0 1000 1\n");
+        assert!(!s.settled(), "a range that does not cover it");
+        s.feed(b"65534 1 1\n");
+        assert!(s.settled(), "a covering range");
+        for step in [1, 2, 5, 64] {
+            assert_eq!(scan(b"", step).map(Unmapped::uid), Some(65534), "no map yet");
+            assert!(scan(b"0 1000 1\n", step).is_some());
+            assert!(scan(b"0 1000 65534\n", step).is_some(), "ends just below");
+            assert!(scan(b"0 1000 65535\n", step).is_none(), "ends at it");
+            assert!(scan(b"65535 1000 10\n", step).is_some(), "starts just above");
+            assert!(scan(b"65534 1000 1", step).is_none(), "last line without newline");
+            assert!(scan(b"0 1000 1\n\n", step).is_some(), "blank line");
+            for bad in [&b"0 1000\n"[..], b"0 1000 1 2\n", b"x 1000 1\n", b"0 1000 -1\n", b"0 1000 99999999999\n"] {
+                assert!(scan(bad, step).is_none(), "{}", bad.escape_ascii());
+            }
+            let long = [b' '; MAP_LINE + 1];
+            assert!(scan(&long, step).is_none(), "line too long");
+            let mut many = b"0 1000 1\n".repeat(MAP_LINES - 1);
+            many.extend_from_slice(b"0 1000 1");
+            assert!(scan(&many, step).is_some(), "the most lines, the last one unended");
+            many.extend_from_slice(b"\n");
+            assert!(scan(&many, step).is_some(), "the most lines");
+            many.truncate(many.len() - b"0 1000 1\n".len());
+            many.extend_from_slice(b"60000 1 6000\n");
+            assert!(scan(&many, step).is_none(), "a late covering line");
+            let mut over = b"\n".repeat(MAP_LINES);
+            over.extend_from_slice(b"0 1000 1");
+            assert!(scan(&over, step).is_none(), "more lines than the kernel allows");
+        }
     }
 
     /// no spec clause (D-X.254: the loader-owner query is lazy).
