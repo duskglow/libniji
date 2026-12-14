@@ -1,12 +1,25 @@
 {
   "task": "DL-LAZY-UNRESOLVED",
-  "result": "dlopen(RTLD_LAZY) leaves an unresolvable JUMP_SLOT to its first call (x86_64 entry with XSAVE, 127 + reference text when still missing); resolvable slots and start-up unchanged; the ld.so start-up trace now covers the COPY lookup path (dynamic start probe 52 -> 51 faults)",
+  "result": "dlopen(RTLD_LAZY) leaves an unresolvable JUMP_SLOT to its first call (x86_64 entry with XSAVE, 127 + reference text when still missing); resolvable slots and start-up unchanged; the ld.so start-up trace now covers the COPY lookup path (dynamic start probe 52 -> 51 faults); gate4 green on the final code (17 suites, 1440 passed), plants 11/11 caught",
   "branch": "task/dl-lazy-unresolved",
-  "head": "9227ce70a",
+  "head": "b311e3a52",
   "jobs": [
-    {"host": "shiki", "label": "dl-lazy-unresolved-gate3"},
-    {"host": "shiki", "label": "dl-lazy-unresolved-plants3"},
-    {"host": "shiki", "label": "dl-lazy-unresolved-counts"}
+    {
+      "host": "shiki",
+      "label": "dl-lazy-unresolved-gate4"
+    },
+    {
+      "host": "shiki",
+      "label": "dl-lazy-unresolved-plants3"
+    },
+    {
+      "host": "shiki",
+      "label": "dl-lazy-unresolved-plants-markers"
+    },
+    {
+      "host": "shiki",
+      "label": "dl-lazy-unresolved-counts"
+    }
   ],
   "rulings": [],
   "informational": [
@@ -17,8 +30,29 @@
   ],
   "refused": [],
   "impact": [
-    {"kind": "correctness", "what": "dlopen(RTLD_LAZY) of an object calling a function defined later (Xorg drivers before their helper modules, libniji#36) loads and binds at first call", "before": null, "after": null, "unit": null, "measured": true},
-    {"kind": "faults", "what": "dynamic start probe, mode true (fast products, Haswell-EP): merge base vs head", "before": 52, "after": 51, "unit": "page faults", "measured": true},
-    {"kind": "perf", "what": "static start-up rows startup_instr_c/printf/setloc/wctype (startup-pair, 5 rounds, exact)", "before": 2096, "after": 2096, "unit": "instr (startup_instr_c; the other three also +0)", "measured": true}
+    {
+      "kind": "correctness",
+      "what": "dlopen(RTLD_LAZY) of an object calling a function defined later (Xorg drivers before their helper modules, libniji#36) loads and binds at first call",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "dynamic start probe, mode true (fast products, Haswell-EP): merge base vs head",
+      "before": 52,
+      "after": 51,
+      "unit": "page faults",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "static start-up rows startup_instr_c/printf/setloc/wctype (startup-pair, 5 rounds, exact)",
+      "before": 2096,
+      "after": 2096,
+      "unit": "instr (startup_instr_c; the other three also +0)",
+      "measured": true
+    }
   ]
 }
