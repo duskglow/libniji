@@ -1,0 +1,22 @@
+{
+  "task": "PLANTS-KEKE-COST-2",
+  "result": "keke's per-plant excess comes from its ~/.cargo/config.toml build.incremental=false, not from cold copies, copy count or fixed costs. Same plants: no-product plants keke/mei 7.5x (1 copy, n=5), product plants (never incremental) 2.1x (n=29). keke's fixed share of a job is 45-56% (mei 52-58%). Product baselines are full on every host (warm 7/138 keke, 0/113 mei). Copies cost 1.1x everywhere. shiki A/B, same 3 plants: incremental on 33 s vs off 131 s (-75%), 2.4 GiB per copy. Recommended: a per-copy CARGO_INCREMENTAL=1 inside xtask plants (not products), with the incremental dirs removed at job end; the owner decides.",
+  "branch": "task/plants-keke-cost-2",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "plants-keke-cost-2-plants-inc"},
+    {"host": "shiki", "label": "plants-keke-cost-2-plants-noinc"}
+  ],
+  "rulings": [
+    {"item": "Incremental builds for plant copies on keke (owner 10-21 BUILD-IN-RAM keeps it off host-wide)", "recommendation": "adopt for plant copies only: CARGO_INCREMENTAL=1 on the copy's dev-profile commands inside xtask plants (never the job env or the host config; product builds unchanged), remove the copy's incremental dirs at job end (<= 17 GiB /dev/shm at keke's 7-day peak of 7 copies in use); expected -75% per no-product plant (shiki A/B); a story measures keke before and after"},
+    {"item": "Placement weight for the ops story (#12329, owe #630)", "recommendation": "do not use 3x (job CPU-s per plant with keke's non-incremental builds); re-derive after the incremental decision; compile throughput alone is 1.6-2.1x (product plants, same ids)"}
+  ],
+  "informational": [
+    "Product baseline builds are a full rebuild in practically every plants job on every host (13-37% of copy-seconds); an unchanged copy still rebuilt for 354 s because the previous plant's restored file gets a fresh mtime: candidate story",
+    "Run 1's #12327 premise correction was wrong (it checked only CARGO_INCREMENTAL); corrected via #12338"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "no code change (measurement and a recommendation)", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

@@ -1,12 +1,23 @@
 {
   "task": "PLANTS-KEKE-COST",
-  "result": "Premise corrected (#12327: incremental already on for keke plant copies); measured, with the mix controlled, the cause of keke's per-plant cost: rustc compile throughput (about 3x the CPU-seconds of mei for the same plants; the test run, sync, reset and waiting are negligible), plus whether that copy's mutant product build was warm. No code change.",
+  "result": "Measurement only (run 1). Corrected by PLANTS-KEKE-COST-2 (#12338): keke builds plant copies without incremental (~/.cargo/config.toml build.incremental=false); the 912 vs 311 figure was job CPU-s per plant, not a compile rate; see handoff/PLANTS-KEKE-COST.md.",
   "branch": "task/plants-keke-cost",
   "head": "7b5a6896c",
-  "jobs": [{"host": "keke", "label": "plants-keke-cost-plants"}],
+  "jobs": [
+    {
+      "host": "keke",
+      "label": "plants-keke-cost-plants"
+    }
+  ],
   "rulings": [
-    {"item": "Split xtask into smaller crates so that one mutant recompiles less (86 s per xtask plant on keke, 39 s on mei)", "recommendation": "a measurement story first (recompile seconds per xtask plant before and after a trial split); it changes the build layout, so it needs a ruling"},
-    {"item": "Ops story for brief steps 2-3 (placement weight, per-host plants trend)", "recommendation": "weight plants placement by CPU-s per plant (keke 912 vs mei 311 for the same plants); normalise the plants trend per host"}
+    {
+      "item": "Split xtask into smaller crates so that one mutant recompiles less (86 s per xtask plant on keke, 39 s on mei)",
+      "recommendation": "a measurement story first (recompile seconds per xtask plant before and after a trial split); it changes the build layout, so it needs a ruling"
+    },
+    {
+      "item": "Ops story for brief steps 2-3 (placement weight, per-host plants trend)",
+      "recommendation": "weight plants placement by CPU-s per plant (keke 912 vs mei 311 for the same plants); normalise the plants trend per host"
+    }
   ],
   "informational": [
     "Developer-flow rules show no CARGO_INCREMENTAL for plants; only ops/ci.py sets it, and only for CI",
@@ -15,8 +26,13 @@
   ],
   "refused": [],
   "impact": [
-    {"kind": "tooling", "what": "keke vs mei per-plant median, same plants (keke / mei ratio)", "before": null, "after": 5.2, "unit": "ratio", "measured": true},
-    {"kind": "tooling", "what": "CPU-s per plant, same plants, keke vs mei", "before": 311, "after": 912, "unit": "cpu-s", "measured": true},
-    {"kind": "none", "what": "no code change", "before": null, "after": null, "unit": null, "measured": false}
+    {
+      "kind": "none",
+      "what": "no code change",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": false
+    }
   ]
 }

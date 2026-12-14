@@ -1,69 +1,96 @@
-# PLANTS-KEKE-COST: why a plant costs more on keke (handoff)
+# PLANTS-KEKE-COST: why a plant costs more on keke (handoff, run 2: PLANTS-KEKE-COST-2)
 
-Branch `task/plants-keke-cost` (base 7ab7c927f). No code change: measurement only, as the coordinator's note on #12327
-narrowed the scope. Steps 2-3 of the brief (placement weight, per-host trend) went to an ops story.
+Branch `task/plants-keke-cost-2` (stacks on `task/plants-keke-cost`). No code change: measurement only. Steps 2-3 of
+the first brief (placement weight, per-host trend) are an ops story (#12329, owe #630); it waits for these numbers.
 
-## Premise corrections (#12327, accepted)
+## Correction of run 1 (#12338, accepted): keke DOES build plants without incremental
 
-- keke plant copies are **not** built with `CARGO_INCREMENTAL=0`. Nothing in the plants path sets it: the prescribed
-  command (`jobrun ... cargo xtask plants`), `~/bin/jobrun`, `~/bin/shared`, xtask plants, `Cargo.toml` and
-  `.cargo/config.toml`. Only `ops/ci.py` (`job_cmd`, `gate_cmd`) sets it, and only for CI. keke role targets hold
-  incremental data (`r1-plant`: 623 units, 7.7 GB). Incremental is already on, so step 1's adopt rule did not apply.
-- Steps 2-3 change `ops/dispatcher.py` and `ops/trend.py` (liella-ops). This worktree is libniji.
+keke's `~/.cargo/config.toml` has `[build] incremental = false` (BUILD-IN-RAM, 10-21: role targets in tmpfs). Cargo's
+`build.incremental` overrides every profile, and every plants copy inherits it. Run 1 checked only `CARGO_INCREMENTAL`
+and missed it. mei and shiki have no such line. Evidence: in every keke warm copy, `target/debug/incremental` has 0
+entries; on mei it has 8, on shiki:sh3 2.4 GiB after one run. Run 1's "not incremental" conclusion and its 3x
+"CPU-s per plant" placement weight are withdrawn.
 
-## Numbers (7 days of plants logs and `~/logs/jobs.tsv` on keke, mei, shiki; scripts in the scratch dir)
+## 1. A keke plants job: fixed cost vs per-plant time (7 days to 12-14 00:20Z; plants logs joined to jobs.tsv)
 
-| what | keke (EPYC 7551, Zen 1) | mei (Xeon Platinum 8151) | shiki (Xeon E5-2697 v3) |
+Copy-seconds = job wall x copies used. "Rest" = baselines that print no time, plus a copy idling while the other ends.
+
+| | keke | mei | shiki |
 |---|---|---|---|
-| "plant in" median, all plants (n) | 117 s (917) | 15 s (887) | 22 s (1063) |
-| mutant product rebuild median (n) | 342 s (391) | 163 s (463) | 285 s (298) |
-| same plant id run by the same story on both hosts: keke/other ratio, median (p25-p75) | - | 5.2x (3.1-8.7), n=98 | 3.5x (1.6-5.0), n=69 |
-| plants jobs holding those shared ids: wall per plant / CPU-s per plant | 297 s / 912 s | 119 s / 311 s | - |
-| cpu/wall of a plants job, median (all jobs) | 2.97 | 2.53 | 2.70 |
-| cold warm-copy syncs (>= 10,000 files written) | 103 of 293 (35%) | 78 of 258 (30%) | 52 of 228 (23%) |
-| warm-copy root | /dev/shm (roles on /mnt/nvme) | /mnt/zram mostly | /mnt/zram mostly |
+| jobs (logs) | 190 | 151 | 166 |
+| 1-copy jobs: fixed share of copy-s (product baselines / rest / timed baselines; sync ~0) | 45% (21 / 21 / 2) | 52% (35 / 15 / 2) | 65% (37 / 26 / 2) |
+| 2+-copy jobs: fixed share | 56% | 58% | 64% |
+| plant time per plant, copy-s (1 copy / 2+ copies) | 187 / 197 | 94 / 77 | 99 / 90 |
+| job copy-s per plant (1 / 2+) | 340 / 444 | 195 / 186 | 279 / 253 |
+| job CPU-s per plant (cpu_tree_s / plants; whole job, includes fixed costs) | 882 / 813 | 430 / 266 | 794 / 364 |
 
-What the numbers rule out:
-- **Plant mix**: with the same plants on both hosts, keke is still 5.2x mei (per "plant in") and 2.5x (per job wall).
-- **Waiting** (slot queue, a lock, the other copy): cpu/wall is the same on all three (2.5-3.0). keke spends about
-  **3x the CPU-seconds** for the same plants (912 vs 311 s per plant).
-- **Cold copies**: keke's cold-sync rate (35%) is close to mei's (30%). No plants job ran under `~/bin/gate`, and
-  nothing evicted a warm copy (no budget or eviction line in any log). The copy sync takes about 2 s and the reset
-  under 1 s on every host.
-- **Copies interfering**: one plant (`snap-postrm-not-packaged`) took 20 s in a one-copy keke run and 505 s / 542 s
-  in two-copy runs. In those runs its product rebuild took 490 s against 2 s, because that copy rebuilt the products
-  from cold. The per-plant time includes a mutant product rebuild, so the cold-vs-warm state of *that copy's* product
-  build dominates.
+keke's fixed share is **not** higher than the other hosts'. Its excess is in per-plant time. The run-1 figure
+"912 vs 311 CPU-s per plant" was job CPU-s per plant, not a compile rate.
 
-### The split: one controlled plants run on keke:n3 (job `plants-keke-cost-plants`, 3 plants, `--copies 1`)
+**Per-plant build ratio.** Same plant id, same story, median of keke / other:
 
-| step | fgets-count | fgets-slow-none | ram-limit-max |
+| plants | keke / mei | keke / shiki |
+|---|---|---|
+| no product (incremental debug test build), 1 copy on both | **7.5x** (78 s vs 10 s, n=5) | 5.4x (n=4) |
+| no product, 2+ copies on both | 5.8x (n=40) | 4.6x (n=36) |
+| product (mutant rebuild of the release fat-LTO products, never incremental) | **2.1x** (n=29) | 1.6x (n=18) |
+
+Product plants (which no host builds incrementally) measure compile throughput: 1.6-2.1x. No-product plants are
+5-7.5x, because keke alone rebuilds them without incremental.
+
+## 2. Cold product builds and multi-copy jobs, per host (same 7 days)
+
+| | keke | mei | shiki |
 |---|---|---|---|
-| cargo build (units recompiled) | 43.8 s (niji-boundary, niji) | 40.7 s (niji-boundary, niji) | 86 s (xtask, opt-level 0 per D-X.212) |
-| test run | 0.03 s | 0.04 s | < 0.01 s |
-| plant in (total) | 44 s | 41 s | 87 s |
+| jobs using 2+ copies | 112 of 190 (59%) | 90 of 151 (60%) | 146 of 166 (88%) |
+| same plant, 2+-copy job vs 1-copy job (same host), median | 1.1x (n=77) | 1.1x (n=13) | 1.0x (n=11) |
+| product baseline builds (jobs with one): median (p25-p75) | 488 s (312-536), 138 (114) | 269 s (171-322), 113 (98) | 406 s (242-583), 115 (102) |
+| warm product baselines (< 30 s) | 7 of 138 | 0 of 113 | 2 of 115 |
 
-The rest of the job: warm-copy sync 2.1 s (cold: n3's warm copy was empty), the cold `cargo xtask so` baseline 470 s,
-and baselines of 69 s and 81 s. Job: 922 s wall, 3,227 CPU-s, mem_peak 3.9 GB, anon_peak 2.7 GB. Host during the
-run: load 25-32 on 60 vCPUs, 2000 MHz reported. Compare mei: its xtask plants rebuilt the same one unit (xtask,
-opt-level 0) in a mean of 39 s (n=4, per-plant logs still on mei), against 86 s here (2.2x).
+The product baseline is a full rebuild in practically every job on every host. keke's rate is no higher (cost ratio
+1.8x = throughput). Copies cost about 1.1x everywhere. Cold copies and copy count do not explain keke's gap.
 
-**Cause, with numbers.** A plant's time is almost entirely rustc: recompiling the mutated crate and the crates that
-depend on it. The test run is under 0.1 s; sync, reset and waiting are about 3 s. keke does the same compile work at
-about 1/3 of mei's throughput per CPU-second (912 vs 311 CPU-s per plant for the same plants), on Zen 1 cores at
-2.0 GHz under shared load. That makes the compile step 2.2-3x slower on keke. The rest of the 5.2x "plant in" median
-gap comes from the plants with a mutant product rebuild, whose time depends on whether that copy's product build was
-warm (2 s vs 490 s for the same plant). It is not incremental compilation, not the copy, not the queue and not the
-mix.
+## 3. A/B on shiki:sh3: incremental for the copy's builds (same 3 plants, `--copies 1`)
 
-**Proposed fixes (none small enough or inside libniji/xtask for this run):**
-- Ops story (steps 2-3): weight plants placement by CPU-s per plant (keke ~3x mei), and judge the trend per host.
-- Systemic (helps every host): cut what one mutant recompiles. A mutant anywhere in `xtask` recompiles the whole
-  crate (86 s here, 39 s on mei). A mutant in `niji-boundary` recompiles `niji-boundary` and `niji` (41-44 s). Split
-  `xtask` into a small crate per tool area, so a plant in `xtask/src/plants/` rebuilds only that crate. Measure that
-  first; it is a design change needing a ruling.
+| plant (units recompiled) | on (shiki default) | `CARGO_INCREMENTAL=0` (keke's config) | keke, run 1 (off) |
+|---|---|---|---|
+| fgets-count (niji-boundary, niji) | 7 s | 39 s | 44 s |
+| fgets-slow-none (niji-boundary, niji) | 13 s | 38 s | 41 s |
+| ram-limit-max (xtask) | 13 s | 54 s | 87 s |
+| sum | **33 s** | **131 s** (-75% with incremental) | 172 s |
 
-The plants file used (`--copies 1`, run from the role root):
+Jobs `plants-keke-cost-2-plants-inc` (564 s wall, 1,743 CPU-s, mem_peak 5.55 GB; cold copy, product baseline 392 s) and
+`plants-keke-cost-2-plants-noinc` (706 s, 2,143 CPU-s, mem_peak 3.74 GB; product baseline 354 s). Incremental data is
+2.4 GiB per copy (3.3 GiB target). The plants reset restores `incremental` with the other cache entries, so it does not
+grow per plant. Products' `target/product/fast/incremental` stays empty: the release profile is not incremental.
+
+**keke /dev/shm projection** (39 GiB, 36 GiB free now): at most 7 warm copies in use at once in 7 days, giving
++17 GiB during jobs. But idle copies live until 6 idle hours have passed (ram-sweep), and keke used up to 18 distinct
+copies in one 6-hour window. Keeping incremental data across jobs could add 43 GiB, which does not fit.
+
+**Recommendation (the owner decides; the coordinator takes it, #12338).** Adopt incremental for plant copies only:
+- Make it a per-copy override inside xtask plants: `CARGO_INCREMENTAL=1` on the copy's commands, never the job env or
+  the host config. The copy builds into its own target (`exec.rs` removes `CARGO_TARGET_DIR`), so nothing reaches
+  keke's NVMe role targets. With the env on the whole job, the `cargo xtask` self-build in the NVMe role would write
+  there too.
+- Keep the product build as it is: `CARGO_INCREMENTAL=1` would also make the release/LTO product build incremental.
+  Leave that profile off, and check the product bytes are unchanged.
+- Remove the copy's `incremental` directories when the job ends. The saving is the reuse within the job (the
+  baseline's state reused by every plant), and this caps the RAM at the copies in use (≤ 17 GiB at the 7-day peak).
+  Job mem_peak +1.8 GB, under `COPY_PEAK_BYTES` (14 GiB).
+- Expected: no-product plants on keke -75% (shiki A/B; that change's own story measures keke before and after). Then
+  re-derive the placement weight: compile throughput is 1.6-2.1x, not 3x.
+
+## Open questions / next step
+
+1. Owner ruling on the recommendation above. If it is adopted, a story changes `xtask/src/plants/exec.rs` (the env
+   override), adds the end-of-job removal, and adds plants for both. It measures keke with the same plants file
+   before and after.
+2. Product baselines cost 13-37% of plants copy-seconds on every host and are almost never warm. A fully
+   unchanged copy still rebuilt for 354 s: the previous run's restored plant file gets a fresh mtime, and that
+   invalidates the release fat-LTO chain. This is not measured further; it is a candidate for its own story.
+
+The plants file (run from the role root, `--copies 1`):
 
 ```
 fgets-count | crates/boundary/src/stdio.rs | lit:    with(fp, how, |g, file, ext| sc::gets_into(g, file, ext, buf))? ==>     with(fp, how, |g, file, ext| sc::gets_into(g, file, ext, &mut buf[1..]))? | cargo test -p niji --test stdio_short_io | msg:FAILED|panicked
@@ -71,12 +98,17 @@ ram-limit-max | xtask/src/plants/copies.rs | lit:env.into_iter().chain(cgroups).
 fgets-slow-none | crates/boundary/src/stdio.rs | lit:        Err(f) => fgets_slow(buf, fp, how, f), ==>         Err(_) => Ok(None), | cargo test -p niji --test stdio_short_io | msg:FAILED|panicked
 ```
 
-## Open questions / next step
+The per-plant split (build seconds and units recompiled per plant log), run on the host with the plants `--dir`:
 
-1. Run the same plants file (reproduced above) in a mei role with `--copies 1`, and extract the split
-   with `~/w/.scratch/PLANTS-KEKE-COST/split1.sh` (`ssh <host> bash -s < split1.sh <plants dir>`). That gives the build-vs-test split for the mei side of the comparison. This run had no mei role.
-2. The ops story (steps 2-3) can use the table above. Judge the plants trend per host, and weight placement by CPU-s
-   per plant (keke ~3x mei for the same plants).
+```
+for f in "$1"/logs/*.log; do
+  case "$f" in *.so.log|*.so-restore.log) continue;; esac
+  fin=$(grep -oE "Finished .* in [0-9.]+(s|m [0-9]+s)" "$f" | tail -1 | sed -E 's/.* in //')
+  units=$(grep -E "^ *Compiling " "$f" | awk '{print $2}' | tr '\n' ' ')
+  echo "$(basename "$f" .log): build ${fin:-?}; compiled: ${units:-none}"
+done
+```
 
-Not to redo: the incremental A/B (incremental is already on), the gate hypothesis (no plants job ran under the gate),
-warm-copy eviction (none happened).
+Not to redo: the per-host split and pairing (sections 1-2), the shiki A/B (decisive at -75% against a 25% bar), the
+gate hypothesis (no plants job ran under the gate). The collection scripts are in the run's scratch dir; this page
+carries their results.
