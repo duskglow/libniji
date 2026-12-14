@@ -1,0 +1,2 @@
+charge-waits-unbounded | xtask/src/plants/clock.rs | lit:wall - waited.min(unserved) ==> wall.saturating_sub(waited) | cargo test -p xtask --bins -- plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load | msg:not 4 x wall .* within a tenth
+backstop-not-raised | xtask/src/plants/clock.rs | lit:run_until(cmd, limit, source, LOADED_BACKSTOP) ==> run_until(cmd, limit, source, BACKSTOP) | cargo test -p xtask --bins -- plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load | msg:not judged in 4 runs
