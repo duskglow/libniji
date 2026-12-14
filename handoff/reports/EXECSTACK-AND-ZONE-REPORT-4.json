@@ -2,7 +2,7 @@
  "task": "EXECSTACK-AND-ZONE-REPORT-4",
  "result": "secure TZ confinement proven again on an ordinary-user gate via Faulty::owned_by; 3 plants caught",
  "branch": "task/execstack-and-zone-report-4",
- "head": "HEAD",
+ "head": "48191ae0b",
  "jobs": [
   {
    "host": "keke",
