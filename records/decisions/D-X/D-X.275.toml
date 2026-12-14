@@ -1,0 +1,9 @@
+id = "D-X.275"
+section = "x"
+status = "active"
+story = "CLOCK-CPU-SHARE-WAIT"
+date = "2026-12-13"
+tests = ["xtask/src/plants/clock.rs::a_run_of_many_processes_is_charged_its_cpu_share_under_load", "xtask/src/plants/clock.rs::a_run_that_cannot_reach_its_limit_is_not_judged_at_the_backstop", "xtask/src/plants/clock.rs::a_run_starved_by_other_load_is_not_ended_at_the_limit"]
+body = '''
+**The plants clock returns what it measured, `{end, counted, wall, waited}`, with `end: None` for a run it could not judge, and its load tests judge the charge against the measured wait** (CLOCK-CPU-SHARE-WAIT, 2026-12-13; amends D-X.238; decided locally, tooling only, no product code). Other work on the CPUs a load test pins (a products build beside it in a gate) starved its four spinning workers to about a tenth of a CPU, so the run reached its wall-clock backstop before its 1 s limit and the test failed on a result the clock had correctly left unjudged. (1) `clock::run` returns the run, not an error, at the backstop; `Run::judged` gives the end or the not-judged message, now with the measured wait (the plants executor uses it, so a step's verdict is unchanged). (2) For either source the runner sums its threads' `schedstat` run delay over the measured window (`cgroup.threads` of the run's cgroup, or the process group), with the per-thread carry of D-X.238; `wall` is that window, to the last sample. (3) A load test whose `n` threads could run all along asserts `n x counted + waited = n x wall` within a tenth of `n x wall`, on every attempt, judged or not: it holds however much other work shares the CPUs, and fails a charge that counts waits for other work or misses the run's share. A not-judged attempt is run again at most 3 times; the failure lists each attempt's measured wait. Measured on an idle host: 0.1 % off (process group) and 1.1 % off (cgroup, from `cpu.pressure`, an independent reading). Plants: handoff/CLOCK-CPU-SHARE-WAIT-plants.txt.
+'''

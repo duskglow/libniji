@@ -1179,7 +1179,7 @@ fn a_timed_out_step_leaves_no_process_of_its_group() {
     let step = clock::command(&sh(&step_script(&pgidfile)));
     let run = clock::run(step, std::time::Duration::from_secs(1), clock::Source::ProcessGroup).unwrap();
     assert_eq!(run.source, clock::Source::ProcessGroup);
-    check_step_group(run.end, &pgidfile, "process group");
+    check_step_group(run.judged().unwrap(), &pgidfile, "process group");
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
