@@ -13,6 +13,7 @@ name = "niji_ld"
 [dependencies]
 niji-kernel = { workspace = true }
 niji-rt = { workspace = true }
+niji-trust = { workspace = true }
 
 [dev-dependencies]
 spectest = { workspace = true }
