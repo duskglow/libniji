@@ -1084,9 +1084,10 @@ fn tlsdesc_first(file: &[u8]) -> Vec<u8> {
 /// a TLS descriptor of a block with no static place before a `JUMP_SLOT` nothing defines, relocates
 /// in pass 1 and in pass 2 (its own IFUNC called through its PLT) with that slot left to its first
 /// call: the descriptor keeps the one record pass 1 took, the slot holds its PLT entry's address plus
-/// the bias, GOT[1] and GOT[2] the image's words, the IFUNC's slot its resolver's answer. So through
-/// the quick lookups (GNU hash) and the exact ones (SysV hash only). A descriptor naming an undefined
-/// TLS variable before the slot still fails the load.
+/// the bias, GOT[1] and GOT[2] the image's words, the IFUNC's slot its resolver's answer. Both lookup
+/// paths are covered: the quick one (GNU hash) and the exact one (SysV hash only). Each file is also
+/// run as linked, with the descriptor after the unresolved slot: there the lazy walk writes it and
+/// takes its one record. A descriptor naming an undefined TLS variable still fails the load.
 #[test]
 fn reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record() {
     if !cc_ok() {
@@ -1100,40 +1101,46 @@ int picked(int) __attribute__((ifunc(\"pick\")));\nint use_picked(int x) { retur
     for (name, src, hash) in [("libgnu.so", src, "gnu"), ("libsysv.so", src, "sysv"), ("libbad.so", bad_src, "gnu")] {
         let style = format!("-Wl,--hash-style={hash}");
         let lib = build(&d, name, src, &["-fPIC", "-shared", "-mtls-dialect=gnu2", "-Wl,-z,lazy", &style]);
-        let files = [tlsdesc_first(&std::fs::read(&lib).unwrap())];
-        let names = [name.as_bytes().to_vec()];
-        let (m, mut objs) = model_of(&files, &names);
-        objs[0].tls = Some(niji_ld::tls::Placed { module: 1, tp_offset: niji_ld::tls::NO_STATIC });
-        let syms: Vec<Object> = objs.iter().map(|o| Object::new(o.dynm).unwrap()).collect();
-        let set = Objects { objs: &objs, syms: &syms, global: &[0] };
-        let mut img = LazyImage(m, 0);
-        let first = reloc::relocate_first::<Native, _>(&set, 0, &mut img, 4096, &mut Counting::default(), &mut memo_room());
-        if name == "libbad.so" {
-            assert!(matches!(first, Err(RelocError::Undefined(b"nope"))), "{name}: {first:?}");
-            continue;
-        }
-        assert!(matches!(first, Ok(true)), "{name}: pass 1 {first:?}");
-        let second = reloc::relocate_deferred::<Native, _>(&set, 0, &mut img, &mut Counting::default(), &mut memo_room());
-        assert!(second.is_ok(), "{name}: pass 2 {second:?}");
-        assert_eq!(img.1, 1, "{name}: TLS descriptor records taken");
-        let (mut orig, _) = model_of(&files, &names);
-        let mut seen = (0, 0, 0);
-        for r in objs[0].dynm.jmprel::<Native>().unwrap().unwrap() {
-            let at = bias(0) + r.offset;
-            let w = word(&mut img.0, at);
-            if r.kind == RelocKind::TlsDesc {
-                assert_eq!((w, word(&mut img.0, at + 8)), (0xd0d0, 1), "{name}: the descriptor's first record");
-                seen.0 += 1;
-            } else if w >> 40 == 0xab {
-                seen.1 += 1;
-            } else {
-                assert_eq!(w, word(&mut orig, at) + bias(0), "{name}: the unresolved slot");
-                seen.2 += 1;
+        let linked = std::fs::read(&lib).unwrap();
+        for (desc_first, file) in [(false, linked.clone()), (true, tlsdesc_first(&linked))] {
+            let label = &format!("{name} ({})", if desc_first { "descriptor first" } else { "as linked" });
+            let files = [file];
+            let names = [name.as_bytes().to_vec()];
+            let name = label;
+            let (m, mut objs) = model_of(&files, &names);
+            objs[0].tls = Some(niji_ld::tls::Placed { module: 1, tp_offset: niji_ld::tls::NO_STATIC });
+            let syms: Vec<Object> = objs.iter().map(|o| Object::new(o.dynm).unwrap()).collect();
+            let set = Objects { objs: &objs, syms: &syms, global: &[0] };
+            let mut img = LazyImage(m, 0);
+            let first = reloc::relocate_first::<Native, _>(&set, 0, &mut img, 4096, &mut Counting::default(), &mut memo_room());
+            if name.starts_with("libbad.so") {
+                assert!(matches!(first, Err(RelocError::Undefined(b"nope"))), "{name}: {first:?}");
+                continue;
             }
+            assert!(matches!(first, Ok(true)), "{name}: pass 1 {first:?}");
+            let second = reloc::relocate_deferred::<Native, _>(&set, 0, &mut img, &mut Counting::default(), &mut memo_room());
+            assert!(second.is_ok(), "{name}: pass 2 {second:?}");
+            assert_eq!(img.1, 1, "{name}: TLS descriptor records taken");
+            let (mut orig, _) = model_of(&files, &names);
+            let mut seen = (0, 0, 0);
+            for r in objs[0].dynm.jmprel::<Native>().unwrap().unwrap() {
+                let at = bias(0) + r.offset;
+                let w = word(&mut img.0, at);
+                if r.kind == RelocKind::TlsDesc {
+                    assert_eq!(seen.2, i32::from(!desc_first), "{name}: unresolved slots before the descriptor");
+                    assert_eq!((w, word(&mut img.0, at + 8)), (0xd0d0, 1), "{name}: the descriptor's first record");
+                    seen.0 += 1;
+                } else if w >> 40 == 0xab {
+                    seen.1 += 1;
+                } else {
+                    assert_eq!(w, word(&mut orig, at) + bias(0), "{name}: the unresolved slot");
+                    seen.2 += 1;
+                }
+            }
+            assert_eq!(seen, (1, 1, 1), "{name}: descriptor, IFUNC slot, unresolved slot");
+            let got = bias(0) + objs[0].dynm.get(dt::PLTGOT).unwrap() + 8;
+            assert_eq!((word(&mut img.0, got), word(&mut img.0, got + 8)), (0x1111, 0x2222), "{name}: GOT[1], GOT[2]");
         }
-        assert_eq!(seen, (1, 1, 1), "{name}: descriptor, IFUNC slot, unresolved slot");
-        let got = bias(0) + objs[0].dynm.get(dt::PLTGOT).unwrap() + 8;
-        assert_eq!((word(&mut img.0, got), word(&mut img.0, got + 8)), (0x1111, 0x2222), "{name}: GOT[1], GOT[2]");
     }
 }
 
