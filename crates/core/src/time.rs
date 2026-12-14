@@ -170,8 +170,7 @@ pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<Unmapped> {
     if overflow != uid {
         return None;
     }
-    let kpath = KStr::from_nul_terminated(b"/proc/self/uid_map\0").ok()?;
-    let fd = sys.openat(Fd::CWD, kpath, O_RDONLY | O_CLOEXEC, 0).ok()?;
+    let fd = sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/uid_map"), O_RDONLY | O_CLOEXEC, 0).ok()?;
     let mut scan = UidMapScan::new(uid);
     let mut chunk = [0u8; 256];
     let complete = loop {
