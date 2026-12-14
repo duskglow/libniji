@@ -1,19 +1,17 @@
 {
   "task": "LD-RUNPATH-OWN-DIR",
-  "result": "DO NOT LAND: evidence only. #148 is not a RUNPATH double load. The pinned libc.so.6 resolves to the compile-time <prefix>/<libdir>, which is the reference's libc when a prefix-/ loader runs outside its install dir (fails with or without DT_RUNPATH/DT_RPATH). Coexist runs in every shape. Fix needs a ruling on the pinning rule.",
+  "result": "COMPLETE: #148 is the pinned libc.so.6 resolving to the reference's libc when a prefix-/ libniji loader runs outside its install dir (RUNPATH plays no part). The start now names the foreign C library and LD_LIBRARY_PATH instead of 'GLIBC_PRIVATE not found'. Pin unchanged (owner 12-14).",
   "branch": "task/ld-runpath-own-dir",
-  "head": "17ab1850a042",
-  "jobs": [{"host": "mei", "label": "ld-runpath-own-dir-gate"}],
-  "rulings": [
-    {"item": "Pinned sonames (libc.so.6, libm.so.6, placeholders) of a loader started from outside its build's install path: today they resolve to the compile-time <prefix>/<libdir>. On a stock host that is the reference's libc, which loads a second C library and fails with 'GLIBC_PRIVATE not found' (#148). Stock runs the program (threat-model rule 9, D-27.16, ruling #7280, COMPAT-37 row).",
-     "recommendation": "Pin to the running loader's own directory when PT_INTERP (or the command path) is not the build's install path. A byte compare keeps installed starts free of extra syscalls. Secure processes keep <prefix>/<libdir>. Update D-27.16, the difference row and COMPAT-37. Fallback: a clear 'not libniji's C library' diagnostic instead of the version error."}
-  ],
+  "head": "d5eaacd188e5",
+  "jobs": [{"host": "mei", "label": "ld-runpath-own-dir-gate-3"}, {"host": "mei", "label": "ld-runpath-own-dir-plants-2"}, {"host": "mei", "label": "ld-runpath-own-dir-startup"}],
+  "rulings": [],
   "informational": [
-    "Reproduced on mei (stock trixie host). Products built with NIJI_PREFIX=/ NIJI_LIBDIR=lib/x86_64-linux-gnu and copied to a scratch dir X, PT_INTERP X/ld-linux-x86-64.so.2. DT_RUNPATH=X, DT_RPATH=X and plain all fail rc 1 with the #148 text. LD_LIBRARY_PATH=X runs. The stock loader and libc copied the same way run in all 4 shapes. --list: libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6.",
-    "Coexist niji6 layout (prefix /usr/lib/niji, libdir usr/lib/x86_64-linux-gnu, PT_INTERP via usr/lib64 link; overlay on /usr/lib inside unshare -r -m): RUNPATH, RPATH and LD_LIBRARY_PATH naming either loader dir, and the plain program, all run (7 of 7). The brief's niji6 premise does not reproduce.",
-    "Snapshot 2026-12-14.1 notes say the failure needs DT_RUNPATH to name the loader's dir. It needs only a libniji loader started outside its install dir on a host whose <prefix>/<libdir> holds another C library.",
-    "The diagnostic builds (ld-runpath-own-dir-so, -so-coexist, -so-system) ran on the base head, rc 0. They are evidence, not final-head jobs."
+    "Premise false (challenge #12544 accepted). Reproduced on mei with system-flavour products (NIJI_PREFIX=/ NIJI_LIBDIR=lib/x86_64-linux-gnu) copied to a scratch dir X, PT_INTERP X/ld-linux-x86-64.so.2. DT_RUNPATH=X, DT_RPATH=X and plain all failed rc 1 with the #148 text. --list showed libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6. LD_LIBRARY_PATH=X ran. Stock ran in all 4 shapes.",
+    "Coexist niji6 layout (overlay on /usr/lib inside unshare -r -m): RUNPATH, RPATH and LD_LIBRARY_PATH naming either loader dir, and plain, all run (7 of 7).",
+    "End to end after the change (diagnostic job ld-runpath-own-dir-e2e, not a final-head job): the 3 failing shapes print the new text, rc 1. LD_LIBRARY_PATH runs. No automated end-to-end test: it needs a prefix-/ multiarch build on a host whose libdir holds another libc.",
+    "dlopen of a pinned soname that resolves to a foreign libc still gives the plain version error (out of scope: the finding concerns the start).",
+    "Snapshot 2026-12-14.1 notes tie the failure to DT_RUNPATH. It needs only a libniji loader started outside its install dir on a host whose <prefix>/<libdir> holds another C library."
   ],
   "refused": [],
-  "impact": [{"kind": "none", "what": "evidence and ruling request only; no code change", "before": null, "after": null, "unit": null, "measured": false}]
+  "impact": [{"kind": "correctness", "what": "start-up diagnostic for a loader run outside its install dir (was a misleading version error)", "before": null, "after": null, "unit": null, "measured": true}]
 }

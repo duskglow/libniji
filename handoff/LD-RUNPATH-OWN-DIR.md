@@ -1,62 +1,47 @@
 # LD-RUNPATH-OWN-DIR: team #148, "version GLIBC_PRIVATE not found (required by libc.so.6)"
 
-Branch `task/ld-runpath-own-dir`, evidence only (no code change). Verdict: DO NOT LAND, RULING NEEDED.
+Branch `task/ld-runpath-own-dir`. Verdict: COMPLETE. The change is a diagnostic, as ruled on #12544. The owner
+confirmed on 12-14 that the pinning rule stays ("LD_LIBRARY_PATH should be sufficient").
 
-## What was found (mei, stock trixie host)
+## Cause (mei, stock trixie host)
 
-The brief's premise (a second copy of an object found by path through `DT_RUNPATH`, versions checked
-against the wrong instance) is not the cause.
+The brief's premise was a second copy of an object, found by path through `DT_RUNPATH`. That is not the
+cause, and the identity match in `crates/boundary/src/ld/link.rs` works.
 
-- **Reproduced exactly** with the system-flavour loader the snapshot ships (`NIJI_PREFIX=/`,
-  `NIJI_LIBDIR=lib/x86_64-linux-gnu`). Its products are copied to a directory X that is not their install
-  directory, and the program's `PT_INTERP` is `X/ld-linux-x86-64.so.2`. Results:
-  `DT_RUNPATH=X`, `DT_RPATH=X` and **no search list at all** all fail with
-  `ld.so: ld-linux-x86-64.so.2: version 'GLIBC_PRIVATE' not found (required by libc.so.6)`, rc 1.
-  `LD_LIBRARY_PATH=X` runs. The stock loader and libc copied to Y the same way run in all four shapes.
-- `X/ld-linux-x86-64.so.2 --list` prints `libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6`: the
-  **reference's** C library. The pinned sonames resolve to the compile-time `<prefix>/<libdir>` before any
-  search (D-27.16, D-X.95, ruling #7280; difference row "libc.so.6, libm.so.6, the placeholder libraries ...",
-  COMPAT-37). On a host whose `/lib/x86_64-linux-gnu` holds the reference's libc, that pin loads a second C
-  library: the reference's libc next to libniji's loader. That libc's version requirement on the loader
-  (`GLIBC_PRIVATE`) is the error. libniji's own `libc.so.6` has no `DT_NEEDED` or version requirement on the
-  loader.
-- **The coexist flavour is not affected.** I laid out the niji6 package (prefix `/usr/lib/niji`, libdir
-  `usr/lib/x86_64-linux-gnu`, `PT_INTERP` through the `usr/lib64` link) with an overlay on `/usr/lib` inside
-  `unshare -r -m`. `DT_RUNPATH`, `DT_RPATH` and `LD_LIBRARY_PATH` naming either loader directory all run
-  (6 of 6), and so does the plain program.
-- Neither is the system install affected: there the pin is libniji's own libc.
+- A system-flavour loader (`NIJI_PREFIX=/`, `NIJI_LIBDIR=lib/x86_64-linux-gnu`, as the snapshot ships it)
+  started from a directory X that is not its install directory pins `libc.so.6` to
+  `/lib/x86_64-linux-gnu/libc.so.6` (D-27.16, D-X.95, ruling #7280, COMPAT-37). On a stock host that file is
+  the reference's C library. That library needs `GLIBC_PRIVATE` of the loader, and libniji's loader does
+  not define it.
+- The failure has nothing to do with `DT_RUNPATH`: `DT_RUNPATH=X`, `DT_RPATH=X` and a program with neither
+  all fail the same way. `LD_LIBRARY_PATH=X` runs. Stock runs in all four shapes.
+- The coexist niji6 layout is not affected. I checked it with an overlay on `/usr/lib` inside `unshare -r -m`:
+  every shape ran, 7 of 7. A system install is not affected either.
 
-So the failure needs a libniji loader running from outside its build's install directory on a host whose
-`<prefix>/<libdir>` holds another C library. `DT_RUNPATH` plays no part.
+## Change
 
-## Ruling needed (trust boundary: rule 9 and ruling #7280)
+- `niji_ld::start::foreign_pinned` decides when a missing version is this case: a version of the loader,
+  required by a pinned soname. libniji's own libraries need no version of the loader.
+  `start::foreign_pinned_report` builds the text.
+- `crates/boundary/src/ld/link.rs` asks this only on the `VersionError::Missing` path. The cold function
+  `foreign_pinned` prints:
+  `<path>: not libniji's C library (it needs version 'GLIBC_PRIVATE' of ld-linux-x86-64.so.2); this loader
+  takes its own libraries from <prefix>/<libdir>: to run a loader not installed there, set LD_LIBRARY_PATH to
+  the loader's directory`. The exit status stays 1. A start that passes the version check runs no new code.
+- Test: `ldso_run_aux_rewrite_and_env` in `crates/ld/tests/ldso_run.rs` covers the decision (pinned
+  requirer, unpinned requirer, no soname, a provider that is not the loader) and the exact text.
+  Plants: `handoff/LD-RUNPATH-OWN-DIR-plants.txt`, 2 of 2 caught.
+- End to end, as a diagnostic run on mei (system-flavour products copied to a scratch directory): the
+  `DT_RUNPATH`, `DT_RPATH` and plain shapes print the text above with rc 1, `LD_LIBRARY_PATH` runs, and stock
+  runs. No automated test covers this end to end: it needs a prefix-`/` build with a multiarch libdir
+  and a host whose libdir holds another libc.
 
-To make the program run as on stock, the pinned sonames must resolve somewhere other than the
-compile-time path. Options:
+## Not done here
 
-1. (recommended) Pin to the **running loader's own directory** when the loader was started from a path
-   other than its build's install path. Check the program's `PT_INTERP` string (or the command path)
-   against the build's known interpreter path(s) with a byte compare. Installed starts then make no
-   extra system call and pay no start-up cost. Only a loader run from elsewhere pays to resolve its own
-   directory. Secure processes keep `<prefix>/<libdir>`, so rule 9 is unchanged. The gain of the pin,
-   "one C library per process, the one installed with the loader", holds better than today. Needs
-   changes to D-27.16, to the difference row's text and to the COMPAT-37 wording.
-2. Keep the pin and replace the misleading version error with a clear diagnostic when the pinned file is
-   not libniji's C library (for example, it has no `NIJI_PRIVATE` version definition). The program still
-   fails, unlike stock.
-3. No change. Extend the difference row: the start also fails when `<prefix>/<libdir>` holds another C
-   library.
-
-## Do not redo
-
-- The coexist reproduction (overlay in `unshare -r -m`) and the system-shape reproduction: the scripts are
-  described above. Rebuild them from this note, not from scratch thinking.
-- The identity match (`ids`, `FileId`, the interpreter by `DT_SONAME`) in
-  `crates/boundary/src/ld/link.rs` works. Nothing here loads the same file twice.
+- `dlopen` of a pinned soname that resolves to a foreign libc still gives the plain version error. The
+  finding concerns the start only.
+- The owner's decision closes the pin-to-own-directory option.
 
 ## Next step
 
-Wait for the ruling on #12544. If option 1 is chosen: add an "own directory" resolution to `search::own_lib`'s caller
-for the start (`crates/boundary/src/ld/link.rs`) and to `dlopen`, keeping the secure-mode path. Tests: the
-system-shape reproduction (prefix `/` products copied to a scratch directory, with `DT_RUNPATH`, `DT_RPATH`,
-`LD_LIBRARY_PATH` and none), plus a plant that drops the own-directory resolution.
+None for this story.
