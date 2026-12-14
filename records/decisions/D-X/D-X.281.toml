@@ -1,0 +1,9 @@
+id = "D-X.281"
+section = "x"
+status = "active"
+story = "DL-LAZY-UNRESOLVED"
+date = "2026-12-14"
+tests = ["crates/products/tests/image/hot_text_products.rs::init_dynamic_startup_only_program_stays_within_its_page_fault_bound"]
+body = '''
+**The interpreter's start-up trace programs read `stderr`, so the COPY lookup path is traced and grouped** (LAYOUT-LDSO-ORDER; tools/hottext/ldso_trace.sh). The `true` and `libs3` programs had no COPY relocation, but the gate's dynamic start probe has one (its `stderr`), and so do most programs (stdout, stderr, environ, optind). So the interpreter's COPY lookup at start (`ld::debug::note_copy`, `niji_ld::symbols::resolve`) was never traced and sat ungrouped in the cold tail of `.text`. Whether it shared a fault-around window with a hot page then depended on the size of unrelated code. DL-LAZY-UNRESOLVED grew ld.so's text by 11 KiB, moved `symbols::resolve` from 0x6f000 to 0x71b00 and gave the probe a 53rd fault (DYN_TRUE_BOUND 52; merge base 52; perf page-fault map, Haswell-EP, fast). With the trace reading `stderr`, `symbols::resolve` is in the start-up group and the probe reads 51 on the same host. A crtbeginS.o/crtendS.o link of the trace programs was tried first: it traces nothing more (the probe still read 53).
+'''
