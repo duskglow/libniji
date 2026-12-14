@@ -84,7 +84,15 @@ impl Identity {
     /// followed by the seven identity fields, 8 little-endian bytes each; never zero. The
     /// file's owner sets most fields, so the hash must resist a version made to collide.
     pub fn key(&self, kind: Kind) -> u128 {
-        let fields = [self.dev, self.ino, self.size, self.mtime.0.cast_unsigned(), self.mtime.1.cast_unsigned(), self.ctime.0.cast_unsigned(), self.ctime.1.cast_unsigned()];
+        let fields = [
+            self.dev,
+            self.ino,
+            self.size,
+            self.mtime.0.cast_unsigned(),
+            self.mtime.1.cast_unsigned(),
+            self.ctime.0.cast_unsigned(),
+            self.ctime.1.cast_unsigned(),
+        ];
         let mut msg = [0u8; 80];
         let bytes = kind.name().bytes().chain(fields.iter().flat_map(|v| v.to_le_bytes()));
         let n = msg.iter_mut().zip(bytes).map(|(m, b)| *m = b).count();
