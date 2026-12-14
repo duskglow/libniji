@@ -46,7 +46,8 @@ pub(super) fn after_load() {
 /// handle) and the lazy binding entry, when the set binds lazily and `LD_BIND_NOW` is not set to a
 /// non-empty string (read here, on the rare unresolved slot only).
 pub(in crate::ld) fn lazy_words(i: usize) -> Option<[u64; 2]> {
-    if !LAZY_SET.load(Relaxed) || niji_ld::start::ld_env(crate::ld::ld_entries(super::start_arg(2))).bind_now {
+    let bind_now = || niji_ld::start::ld_env(crate::ld::ld_entries(super::start_arg(2))).bind_now;
+    if !LAZY_SET.load(Relaxed) || bind_now() {
         return None;
     }
     let node = u64::try_from(super::node_address(i)).ok().filter(|&n| n != 0)?;
@@ -96,8 +97,9 @@ fn store_slot(slot: usize, at: usize) {
 // Every index is below `l.n` and every count at most `l.n` (the scope's room).
 #[allow(clippy::indexing_slicing)]
 fn bind_locked(handle: usize, index: usize) -> (usize, Bound) {
-    let Some(l) = loader() else { super::super::io::refuse(b"ld.so: lazy binding: cannot set up the dynamic loader's state\n") };
-    let Some(i) = dlsym::handle_index(l, handle) else { super::super::io::refuse(b"ld.so: lazy binding: invalid object handle\n") };
+    let refuse = crate::ld::io::refuse;
+    let Some(l) = loader() else { refuse(b"ld.so: lazy binding: cannot set up the dynamic loader's state\n") };
+    let Some(i) = dlsym::handle_index(l, handle) else { refuse(b"ld.so: lazy binding: invalid object handle\n") };
     let o = objs_of(&l.objs, l.n)[i];
     let me = &syms_of(&l.syms, l.n)[i];
     let at = |v: u64| usize::try_from(v).unwrap_or(0);
@@ -125,7 +127,8 @@ fn bind_locked(handle: usize, index: usize) -> (usize, Bound) {
     let mark = l.unique.len();
     let syms = syms_of(&l.syms, l.n);
     let start = l.global.slice(l.n_start_global).unwrap_or(&[]);
-    let found = symbols::lookup(syms, Scope::global(&buf[..len]), &Request::new(name, want), &mut Uniq { table: &mut l.unique, syms, start, binds: None, space: l.nodes[i].ns, nodes: &l.nodes });
+    let mut uniq = Uniq { table: &mut l.unique, syms, start, binds: None, space: l.nodes[i].ns, nodes: &l.nodes };
+    let found = symbols::lookup(syms, Scope::global(&buf[..len]), &Request::new(name, want), &mut uniq);
     let Ok(Some(f)) = found.map(|f| f.filter(|f| f.def.st.kind() != STT_TLS)) else { undefined(l, i, name, want) };
     if f.def.st.bind() == STB_GNU_UNIQUE {
         pin_unique(l, mark);
@@ -147,7 +150,9 @@ fn undefined(l: &Loader, i: usize, name: &[u8], want: Want<'_>) -> ! {
     let mut path = PathBuf::default();
     let obj = dlsym::object_name(l, i, &mut path);
     match want {
-        Want::Reference(v) | Want::Version(v) => fatal(l, &[obj, b": undefined symbol: ", name, b", version ", v]),
+        Want::Reference(v) | Want::Version(v) => {
+            fatal(l, &[obj, b": undefined symbol: ", name, b", version ", v]);
+        }
         _ => fatal(l, &[obj, b": undefined symbol: ", name]),
     }
 }
@@ -165,9 +170,10 @@ fn fatal(l: &Loader, parts: &[&[u8]]) -> ! {
     crate::ld::io::exit(niji_ld::program::FAILURE)
 }
 
-/// Object `j` joins the bindings of object `i` (a `JUMP_SLOT` the lazy binding entry bound), as `super::record_binds` records a load's: `dlclose` keeps `j` while `i` stays. A new span
-/// of the old list and `j` (the old span is reclaimed with the arena's top); when it cannot be made,
-/// `j` is never unloaded instead, as there.
+/// Object `j` joins the bindings of object `i` (a `JUMP_SLOT` the lazy binding entry bound), as
+/// `super::record_binds` records a load's: `dlclose` keeps `j` while `i` stays. A new span of the
+/// old list and `j` (the old span is reclaimed with the arena's top); when it cannot be made, `j` is
+/// never unloaded instead, as there.
 fn add_bind(l: &mut Loader, i: usize, j: usize) {
     if i == j || j < l.n_start || l.deps_of(i).contains(&ix32(j)) || l.binds_of(i).contains(&ix32(j)) {
         return;
@@ -182,7 +188,9 @@ fn add_bind(l: &mut Loader, i: usize, j: usize) {
         l.deps.push(ix32(j)).then_some(start)
     });
     match (made, l.nodes.get_mut(i)) {
-        (Some(start), Some(nd)) => nd.binds = (u32::try_from(start).unwrap_or(0), u32::try_from(n.saturating_add(1)).unwrap_or(0)),
+        (Some(start), Some(nd)) => {
+            nd.binds = (u32::try_from(start).unwrap_or(0), u32::try_from(n.saturating_add(1)).unwrap_or(0));
+        }
         _ => {
             if let Some(nd) = l.nodes.get_mut(j) {
                 nd.nodelete = true;

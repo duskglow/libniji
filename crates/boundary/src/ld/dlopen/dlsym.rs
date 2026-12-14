@@ -203,7 +203,6 @@ fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> O
     let (mut buf0, mut local0) = ([0usize; CAP], [0u32; CAP]);
     let buf = super::room(&mut buf0, s_buf, l.n, 0);
     let local = super::room(&mut local0, s_local, l.n, 0);
-    let cap = buf.len();
     let (len, named, space) = match handle {
     RTLD_DEFAULT | RTLD_NEXT => {
         let who = caller_index(l, caller);

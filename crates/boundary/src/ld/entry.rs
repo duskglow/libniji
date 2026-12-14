@@ -50,7 +50,7 @@ pub static __rseq_flags: core::sync::atomic::AtomicU32 = core::sync::atomic::Ato
 // UNSAFE(export): a hidden entry of the ld.so product, called from its machine primitive.
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
-pub extern "C" fn niji_ld_lazy_resolve(handle: usize, index: usize) -> usize {
+pub(crate) extern "C" fn niji_ld_lazy_resolve(handle: usize, index: usize) -> usize {
     super::dlopen::lazy::resolve(handle, index)
 }
 

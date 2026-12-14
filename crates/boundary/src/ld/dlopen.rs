@@ -797,7 +797,6 @@ static STATE: Reentrant = Reentrant::new();
 pub(super) mod dladdr;
 pub(super) mod dlsym;
 pub(super) mod lazy;
-pub(super) use lazy::lazy_words;
 
 /// One reader's view of the published objects (plan §4 `read_section`, D-27.1, D-27.30). It reads
 /// only what publication made final: the chain (`l_next`, Acquire), and each published node's

@@ -959,6 +959,17 @@ fn lazy_or<'a, A: Arch, I: Image>(
     }
 }
 
+/// [`one`] in pass 1, with an unresolved `JUMP_SLOT` left to [`unresolved_slot`].
+#[allow(clippy::too_many_arguments, clippy::inline_always)]
+#[inline(always)]
+fn one_or_lazy<'a, A: Arch, I: Image>(
+    set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, r: &Rela, text: bool, img: &mut I,
+    unique: &mut dyn UniqueRegistry, memo: &VersionMemo, answers: &mut Answers<'_>,
+) -> Result<bool, RelocError<'a>> {
+    let d = one::<A, I>(set, i, loads, r, false, text, img, unique, memo, answers);
+    d.or_else(|e| unresolved_slot::<A, I>(o, i, loads, r, false, img, e).map(|()| false))
+}
+
 /// One relocation of object `i` in pass `deferred` (false: everything but the deferred entries;
 /// true: only them). Returns whether the entry is deferred (pass 1) or was applied (pass 2).
 #[allow(clippy::too_many_arguments)]
@@ -1272,8 +1283,7 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(set: &Objects<'_, 'a>,
                     continue;
                 }
             }
-            let d = one::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers);
-            deferred |= d.or_else(|e| unresolved_slot::<A, I>(o, i, loads, &r, false, img, e).map(|()| false))?;
+            deferred |= one_or_lazy::<A, I>(set, i, o, loads, &r, text, img, unique, &vmemo, answers)?;
         }
     }
     Ok(deferred)

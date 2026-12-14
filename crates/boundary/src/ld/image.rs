@@ -643,7 +643,7 @@ impl niji_ld::reloc::Image for ProcImage {
     }
 
     fn lazy_words(&mut self, i: usize) -> Option<[u64; 2]> {
-        super::dlopen::lazy_words(i)
+        super::dlopen::lazy::lazy_words(i)
     }
 
     fn tlsdesc_dynamic(&mut self, module: u64, offset: u64) -> Option<[u64; 2]> {
