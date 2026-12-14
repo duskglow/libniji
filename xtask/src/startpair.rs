@@ -218,7 +218,10 @@ fn print_pair(label: &str, p: &Pair) {
     if let Some(s) = kernel_split(p) {
         println!("{s}");
     }
-    println!("(static programs only: a dynamic start, ld.so and libc.so.6, is not counted here; count it with tools/snapshot/kit/execcount.c)");
+    println!(
+        "(static programs only: a dynamic start, ld.so and libc.so.6, is not counted here; \
+         count it with tools/snapshot/kit/execcount.c)"
+    );
 }
 
 /// `startup_kinstr_c` split into its user part (`startup_instr_c`, the same program and environment) and its kernel
@@ -229,7 +232,11 @@ pub fn kernel_split(p: &Pair) -> Option<String> {
     let med = |v: &[f64]| crate::bench::stats(v).0;
     let (ub, uh) = (med(ub), med(uh));
     let (kb, kh) = (med(kb) - ub, med(kh) - uh);
-    Some(format!("startup_kinstr_c split (medians): user base {ub:.0} head {uh:.0} ({:+.0}, code); kernel base {kb:.0} head {kh:.0} ({:+.0}, slack up to {:.0})", uh - ub, kh - kb, KERNEL_SLACK * (kb + ub)))
+    let (du, dk, slack) = (uh - ub, kh - kb, KERNEL_SLACK * (kb + ub));
+    Some(format!(
+        "startup_kinstr_c split (medians): user base {ub:.0} head {uh:.0} ({du:+.0}, code); \
+         kernel base {kb:.0} head {kh:.0} ({dk:+.0}, slack up to {slack:.0})"
+    ))
 }
 
 /// How a wl_prep base's products are had in another profile: (commit, profile) -> products directory.
