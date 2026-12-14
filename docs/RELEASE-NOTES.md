@@ -3,10 +3,86 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-12.4` below.
+snapshot's list is in `snapshot-2026-12-13.1` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: fifty-ninth pre-release, 2026-12-13 (`snapshot-2026-12-13.1`)
+
+This is the fifty-ninth public pre-release. `main` is promoted to commit `451aaee3`, tagged `snapshot-2026-12-13.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-12.4`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-12.4).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries the fix for
+[#35](https://github.com/duskglow/libniji/issues/35): the headers declare functions with the typedef names, so
+bindgen maps `size_t` to Rust's `usize` and mesa's OpenCL frontend (rusticl) builds. It also carries the
+[#34](https://github.com/duskglow/libniji/issues/34) fix from `snapshot-2026-12-12.4`, which Yohane Linux gates
+together with this one.
+
+### Summary
+
+- **Declarations spell the typedef names ([#35](https://github.com/duskglow/libniji/issues/35)).** The installed
+  headers declare functions with the typedef names programs see with the reference (`void *malloc (size_t)`,
+  `ssize_t read (int, void *, size_t)`, `__pid_t getpid (void)`, `time_t time (time_t *)`), not their base types.
+  Tools that read type names see the right ones: bindgen maps `size_t` and `ssize_t` parameters to `usize` and
+  `isize`, so mesa 25.0.7's rusticl builds. The types themselves are unchanged, so there is no ABI change. On this
+  snapshot's headers, the issue's `gcc -aux-info` table matches stock in every row, and a header check now compares
+  every installed declaration with the reference. A side effect: `<stdlib.h>`, `<string.h>`, `<strings.h>` and
+  `<wchar.h>` now compile under `gcc -m32`.
+- **`open_memstream` positions keep the data.** After `rewind`, `fseek(f, 0, SEEK_END)` goes to the end of what was
+  written instead of 0, and a write there appends instead of replacing. A seek past the data extends it with zeros
+  at once, or fails with `ENOMEM`, as the reference does. `__freadable`, `__freading` and `__fwriting` answer as
+  with the reference on these streams, in every state.
+- **Literal text in a `printf` format costs about an eighth of the instructions it did.** The `printf` family
+  skips each run of literal text with one vector search for the next `%`, instead of reading it a byte at a time.
+  `snprintf` with `"%d"` followed by 4000 bytes of text takes about 2,600 instructions per call, against about
+  20,800 before. Output, return values and `%n` positions are unchanged. A format of 16 bytes or more with literal
+  text takes fewer instructions than before; a shorter one takes up to 8 more.
+- **Kernel UAPI headers beside libc headers.** `<linux/time.h>` or `<linux/timex.h>` now compiles together with
+  `<sched.h>`, `<signal.h>`, `<sys/stat.h>`, `<fcntl.h>`, `<poll.h>`, `<sys/wait.h>` and the other headers that define
+  `struct timespec`, in either order, and `<linux/kernel.h>` or `<linux/sysinfo.h>` with `<sys/sysinfo.h>`. Several
+  macros (`IPTOS_*`, `IPOPT_*`, `IFNAMSIZ`, `FASYNC`, `SIGIOT`, `ELFOSABI_LINUX`, `PT_GNU_EH_FRAME`, `RUSAGE_THREAD`,
+  `RUSAGE_LWP`, `IPV6_ADD_MEMBERSHIP`, `IPV6_DROP_MEMBERSHIP`) now have the replacement text programs see with the
+  reference, so a program's own definition draws the same redefinition warnings.
+- **`ld.so --list-diagnostics` lists every trusted system directory.** The `path.system_dirs` lines name each
+  default directory the loader searches, in its search order, instead of only the first.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261213.1+451aaee3dc31`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261213.1-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261213.1-1.dsc`, with `niji_2.39+niji20261213.1.orig.tar.xz` and
+  `niji_2.39+niji20261213.1-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-12.4, run on the attached packages | 113 steps pass, no new difference (the advisory header-comparison step reports one internal guard removed, recorded) |
+| The configure comparison against stock (cdiff) | no new difference; 85 packages differ, down from 102 |
+| The #35 `gcc -aux-info` table | matches stock in every row |
+| scipy's #34 sequence and the memstream read-back table | match stock |
+| mesa's `rtasm_execmem.c` (#33) and aom's header probe (#32) | compile; match stock |
+| Six product builds, and packages from the `.dsc` against `build.sh` | identical |
+| Debian's `rustc-web` 1.96 built against these packages | builds; its packages pass the product check |
+| `h2ph` over every installed header, then `perl -c` on each `.ph`; Debian's perl header check | pass |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, the text smoke against stock | pass on these packages |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-11.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-11.1).
+In addition: `<stdio.h>` and some other headers still define `size_t` as `unsigned long` unconditionally, so they do
+not compile under `gcc -m32` (32-bit multilib builds against the shared `/usr/include`).
 
 ## libniji: fifty-eighth pre-release, 2026-12-12 (`snapshot-2026-12-12.4`)
 
