@@ -1,0 +1,23 @@
+{
+  "task": "PRODUCT-CACHE-KEY-ENV-2",
+  "result": "review R1 blocking 1 closed: a products build in the gate's view (so_view.py, NIJI_SO_READS=key) and a plain cargo xtask so made byte-identical files (0/3187 differ); notes 2-3 fixed, ENV_EXTRA wrapped (long_lines back to base)",
+  "branch": "task/product-cache-key-env-2",
+  "head": "f935dc0e8",
+  "jobs": [
+    {"host": "keke", "label": "product-cache-key-env-2-gate"},
+    {"host": "keke", "label": "product-cache-key-env-2-plants2"}
+  ],
+  "rulings": [
+    {"item": "Review note 1: pin the products build's children's locale (e.g. LC_ALL=C.UTF-8) so no locale variable is a key input by construction and LC_ALL/LC_COLLATE can leave ENV_EXTRA", "recommendation": "a follow-up tooling story (S); LANG/LC_CTYPE are measured only at C, unset, C.UTF-8 and en_US.UTF-8"}
+  ],
+  "informational": [
+    "An xtask image run without cargo (no CARGO_* run-time variables) keys differently from a cargo-run build (bytes3: P 6c92401f vs V 136bff36, same bytes); whether cargo's run-time variables need keying is a separate question",
+    "cargo xtask health --base origin/next cannot run in a synced role (not a git checkout: git archive fails); precheck's health check covers it",
+    "clippy and static logs on keke end with a stray 'Terminated' line although both exit 0"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "files differing between a products build in the gate's view and a plain build (3187 files)", "before": null, "after": 0, "unit": "files", "measured": true},
+    {"kind": "tooling", "what": "a plain cargo xtask so after a gate at the same tree is a product cache hit (leg 2, hit2)", "before": 410, "after": 2.1, "unit": "s", "measured": false}
+  ]
+}
