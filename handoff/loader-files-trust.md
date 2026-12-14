@@ -16,6 +16,7 @@ Measured (shiki, perf stat -r 50, program via `env`, origin/next products vs thi
 Informational: +300 user instructions per start is above the brief's +-0; cost is the verdict and the facts kept.
 
 Gate: lft-gate (6 red: files tests made at umask 002 are now refused, fixed in the tests), lft-gate2 (2717 passed, only zone_load_alloc red: its scratch zone file at umask 002, fixed by mode 0644, verified by a direct run at umask 002; not rerun as a whole).
+Final: lft-gate4 green (23 suites, 5077 passed); lft-gate3 red was a shared scratch path in files_trust, fixed.
 Open: loader_owner is None when the owner is the unmapped
 overflow uid (a mapped 65534 not told apart); F8 (time.rs) taking the per-process Who from auxv is a later story (K2).
 Next step if the gate is red: read ~/lft-gate.log on shiki, fix, rerun.
