@@ -229,6 +229,12 @@ impl ProductBuild {
     /// The `cargo rustc` command of this build in `product`. `rustflags` (measurement builds only, MEASURE-1) come
     /// after the build's own flags. No build tag: the links add it ([`tag_object`], BUILD-TAG-NARROW).
     pub(crate) fn command(&self, root: &Path, product: &Path, profile: Profile, rustflags: Option<&str>) -> Command {
+        self.command_in(root, product, profile, rustflags, std::env::var_os(crate::plants::INCREMENTAL_MARK_ENV).is_some())
+    }
+
+    /// [`ProductBuild::command`]; `in_plants`: started by a plants command, whose incremental switch a product build
+    /// never takes (D-X.279; the plants copy set it only where the caller had none, so removing it restores theirs).
+    pub(crate) fn command_in(&self, root: &Path, product: &Path, profile: Profile, rustflags: Option<&str>, in_plants: bool) -> Command {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
         let mut cmd = Command::new(cargo);
         cmd.current_dir(root).args(["rustc", "-q", "--profile", profile.name(), "--crate-type", "staticlib", "--manifest-path"]).arg(root.join(self.manifest)).arg("--target-dir").arg(self.target_dir(product));
@@ -236,6 +242,9 @@ impl ProductBuild {
         let flags: Vec<&str> = self.extra.into_iter().chain(debug).chain(rustflags).collect();
         let flags = flags.join("\x1f");
         cmd.env("CARGO_ENCODED_RUSTFLAGS", crate::align::encoded_rustflags(root, (!flags.is_empty()).then_some(flags.as_str())));
+        if in_plants {
+            cmd.env_remove(crate::plants::INCREMENTAL_ENV);
+        }
         cmd
     }
 }

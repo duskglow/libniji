@@ -4,16 +4,26 @@ use super::*;
 
 /// Whether `dir` lies on a RAM file system (tmpfs, or a zram device), from `/proc/mounts`.
 pub(super) fn on_ram(dir: &Path) -> Option<bool> {
+    let (dev, _, fstype) = mount_entry(dir)?;
+    Some(fstype == "tmpfs" || fstype == "ramfs" || dev.starts_with("/dev/zram"))
+}
+
+/// The mount point of the file system holding `dir`, from `/proc/mounts`.
+pub(super) fn mount_of(dir: &Path) -> Option<PathBuf> {
+    mount_entry(dir).map(|(_, mnt, _)| PathBuf::from(mnt))
+}
+
+/// The device, mount point and type of the longest mount point `dir` lies under.
+fn mount_entry(dir: &Path) -> Option<(String, String, String)> {
     let mounts = fs::read_to_string("/proc/mounts").ok()?;
-    let best = mounts
+    mounts
         .lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split_whitespace().collect();
-            (f.len() >= 3).then(|| (f[0], f[1].replace("\\040", " "), f[2]))
+            (f.len() >= 3).then(|| (f[0].to_string(), f[1].replace("\\040", " "), f[2].to_string()))
         })
         .filter(|(_, mnt, _)| dir.starts_with(mnt))
-        .max_by_key(|(_, mnt, _)| mnt.len())?;
-    Some(best.2 == "tmpfs" || best.2 == "ramfs" || best.0.starts_with("/dev/zram"))
+        .max_by_key(|(_, mnt, _)| mnt.len())
 }
 
 /// The one build tag of this plants run (PLANTS-BUILD-2): the baseline and every mutant copy build their products with
@@ -41,8 +51,9 @@ pub(super) fn warm_build_tag() -> String {
 /// Run `argv` (or `sh -c <cmd>`) in `cwd` under `timeout` seconds counted by [`clock`] (time spent waiting for a CPU
 /// is not counted), its output into `log`, with `NIJI_LAYOUT_TRACE` set for `layout` (a product build, and a command
 /// that builds the products itself, get the plant's layout) and the copy's build `tag` ([`run_build_tag`],
-/// [`warm_build_tag`]); how it ended, or an error (not judged at the wall-clock backstop, or not run or ended).
-pub(super) fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<End, String> {
+/// [`warm_build_tag`]), and the copy's incremental switch for a dev-profile command (`inc`, [`Incremental::env_for`]);
+/// how it ended, or an error (not judged at the wall-clock backstop, or not run or ended).
+pub(super) fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str, inc: Option<&Incremental>) -> Result<End, String> {
     let file = fs::File::create(log).map_err(|e| format!("cannot create {}: {e}", log.display()))?;
     let err = file.try_clone().map_err(|e| e.to_string())?;
     // The child leads its own process group, so one group signal reaches every grandchild, such as the gdb and probes
@@ -55,7 +66,12 @@ pub(super) fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, 
         .env(crate::so::PLANTS_TAG_ENV, tag)
         .stdout(file)
         .stderr(err);
-    let run = clock::run(cmd, std::time::Duration::from_secs(timeout), clock::Source::Cgroup).map_err(|e| format!("{argv:?}: {e}"))?;
+    cmd.envs(inc.map(|i| i.env_for(argv)).unwrap_or_default());
+    let run = clock::run(cmd, std::time::Duration::from_secs(timeout), clock::Source::Cgroup).map_err(|e| format!("{argv:?}: {e}"));
+    if let Some(i) = inc {
+        i.after();
+    }
+    let run = run?;
     let end = run.judged().map_err(|e| format!("{argv:?}: {e}"))?;
     if end == End::Limit {
         println!("plants: {argv:?} ended at its {timeout} s limit after {:.0} s ({:.0} s lost waiting for a CPU, from {:?}, not counted)", run.wall, run.wall - run.counted, run.source);

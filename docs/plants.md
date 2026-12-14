@@ -81,6 +81,25 @@ copy `k` of a run uses the role's **warm copy** `<warm>/copy-<k>` instead, kept 
   are those of a cold run (measured: handoff/PLANTS-WARM-COPY.md, handoff/PLANTS-WARM-COPY-2.md). Its build tag is
   fixed (step 4), so the products' tagged crates are part of what cargo judges fresh.
 
+### Incremental builds in a copy (D-X.279)
+
+A plant edits one file and rebuilds its crate, which incremental compilation makes cheap; a host may turn it off for
+its disk (`[build] incremental = false`), and only `CARGO_INCREMENTAL` overrides that, for every profile of a cargo run.
+So in a copy in RAM:
+
+- A command that builds in the dev profile only gets `CARGO_INCREMENTAL=1` (with `NIJI_PLANTS_INCREMENTAL=1`): every
+  part of it is `cargo test|build|check|nextest|clippy` without `--release`, `-r` or a named profile, or
+  `cargo xtask so`. The product builds (`cargo xtask so` run by the tool) and any other command get nothing, and the
+  run says once per command why not (`incremental: not set for ...`). A product build started under the switch
+  (`cargo xtask so && cargo test ...`) removes it (`ProductBuild::command`), so the products never build incrementally.
+- A cap: the incremental data of every copy on one RAM file system is at most 17 GiB, in 7 slots (fewer when 44% of
+  the file system holds fewer), each an exclusive `flock` in `plants-incremental/` of the topmost directory the user owns on it (`/dev/shm/claude/`). A copy without
+  a free slot, or whose data passes its share (17 GiB / 7) after a command, builds with `CARGO_INCREMENTAL=0` from
+  then on and says so (`incremental: off ...`).
+- The copy's incremental data (`target/*/incremental`, `target/*/*/incremental`) is removed when the copy ends, and
+  any a killed run left in a warm copy when the next run takes it; the run prints the copy's peak.
+- Untouched: a copy not in RAM, or a run whose caller set `CARGO_INCREMENTAL` (CI sets 0), builds as the host does.
+
 ## What it does
 
 1. It refuses the run (exit 3, nothing created) when `--dir` exists, when the plants file is malformed, or when any

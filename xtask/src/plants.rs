@@ -57,6 +57,7 @@ mod judge;
 mod parse;
 mod exec;
 mod copies;
+mod incremental;
 mod skips;
 pub(crate) mod mutants;
 #[cfg(test)]
@@ -66,6 +67,8 @@ pub(crate) use self::judge::*;
 pub(crate) use self::parse::*;
 pub(crate) use self::exec::*;
 pub(crate) use self::copies::*;
+pub(crate) use self::incremental::Incremental;
+pub(crate) use self::incremental::{ENV as INCREMENTAL_ENV, MARK_ENV as INCREMENTAL_MARK_ENV};
 
 /// Exit status: every plant CAUGHT (or EQUIVALENT).
 const EXIT_OK: u8 = 0;
@@ -469,6 +472,9 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             return stop(out, EXIT_REFUSED);
         }
     }
+    // D-X.279: incremental builds for the copy's dev-profile commands, within the host's cap; its data goes when the
+    // copy ends (dropped before `warm`, while the warm copy is still held).
+    let inc = Incremental::start(&copy, &pre);
     // A copy whose plants read no products builds none and holds none (a warm copy is pruned to the cargo cache).
     let reads_any = share.iter().any(|&i| needs[i].reads);
     // The test caches the tree's tests made, so the copy's tests find them instead of skipping.
@@ -564,7 +570,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         if let Some(fast) = xtask_unoptimised(&argv[2]).filter(|_| !build) {
             let fast_log = logs.join(format!("{name}-unoptimised.log"));
             let fast_limit = limit.min(XTASK_UNOPT_BASELINE_SECS);
-            let kept = run_logged(&copy, &sh(&fast), &fast_log, fast_limit, *layout, &tag).and_then(|end| keeps_unoptimised(end, &fs::read_to_string(&fast_log).unwrap_or_default()));
+            let kept = run_logged(&copy, &sh(&fast), &fast_log, fast_limit, *layout, &tag, Some(&inc)).and_then(|end| keeps_unoptimised(end, &fs::read_to_string(&fast_log).unwrap_or_default()));
             match kept {
                 Ok(secs) => {
                     println!("{pre} {name} ok ({fast}; layout {}; xtask's tests unoptimised (D-X.212): tests {secs:.1} s, in {:.0}s)", layout_name(*layout), start.elapsed().as_secs_f64());
@@ -574,7 +580,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                 Err(why) => println!("{pre} {name}: xtask's tests unoptimised not kept ({why}; limit {fast_limit} s; log {}); run as written", fast_log.display()),
             }
         }
-        match run_logged(&copy, argv, &log, limit, *layout, &tag) {
+        match run_logged(&copy, argv, &log, limit, *layout, &tag, Some(&inc)) {
             Ok(End::Exited(0)) if build => {
                 held = *layout;
                 println!("{pre} {name} ok ({}; layout {}, NIJI_LAYOUT_TRACE={}, in {:.0}s)", argv.join(" "), layout_name(*layout), layout_env(*layout), start.elapsed().as_secs_f64());
@@ -635,7 +641,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         if restore {
             let log = logs.join(format!("{}.so-restore.log", p.id));
             let start = Instant::now();
-            match run_logged(&copy, &cfg.prepare, &log, cfg.prepare_timeout, restore_layout, &tag) {
+            match run_logged(&copy, &cfg.prepare, &log, cfg.prepare_timeout, restore_layout, &tag, Some(&inc)) {
                 Ok(End::Exited(0)) => {
                     products_hold_mutant = false;
                     niji_clean = restore_layout == Layout::Ungrouped;
@@ -698,7 +704,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             let start = Instant::now();
             let mut argv = cfg.prepare.clone();
             argv.extend(only.iter().flat_map(|s| ["--products".to_string(), s.clone()]));
-            built = run_logged(&copy, &argv, &so_log, cfg.prepare_timeout, layout, &tag);
+            built = run_logged(&copy, &argv, &so_log, cfg.prepare_timeout, layout, &tag, Some(&inc));
             held = layout;
             let what = only.as_ref().map_or(String::new(), |s| format!(" (only {s}; the other products the baseline's)"));
             build = format!("the products, rebuilt with the mutant{what}, layout {}, in {:.0}s (log {})", layout_name(layout), start.elapsed().as_secs_f64(), so_log.display());
@@ -711,18 +717,18 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         let mut build_timed_out = products && matches!(built, Ok(End::Limit));
         // XTASK-PLANT-BUILD-OPT: the command as its baseline kept it (unoptimised xtask tests, D-X.212) or as written.
         let cmd = unoptimised.iter().find(|(c, l, _)| *c == p.cmd && *l == layout).map_or(p.cmd.as_str(), |(_, _, fast)| fast.as_str());
-        let rc = if matches!(built, Ok(End::Exited(0))) { run_watched(&copy, &logs, &p.id, cmd, only.is_some() && products, &log, cfg.timeout, layout, &tag) } else { Ok((built, None)) };
+        let rc = if matches!(built, Ok(End::Exited(0))) { run_watched(&copy, &logs, &p.id, cmd, only.is_some() && products, &log, cfg.timeout, layout, &tag, Some(&inc)) } else { Ok((built, None)) };
         // SO-MUTANT-PRODUCTS: a command that read a product the partial build left (or ran unwatched) is not judged
         // on it: the products are rebuilt in full with the mutant and the command runs again.
         let rc = match rc {
             Ok((rc, Some(why))) => {
                 let so_log = logs.join(format!("{}.so-full.log", p.id));
                 let start = Instant::now();
-                let full = run_logged(&copy, &cfg.prepare, &so_log, cfg.prepare_timeout, layout, &tag);
+                let full = run_logged(&copy, &cfg.prepare, &so_log, cfg.prepare_timeout, layout, &tag, Some(&inc));
                 build = format!("{build}; its command ({}) {why}: the products rebuilt in full with the mutant in {:.0}s (log {}) and the command run again", rc_text(&rc), start.elapsed().as_secs_f64(), so_log.display());
                 build_timed_out = matches!(full, Ok(End::Limit));
                 if matches!(full, Ok(End::Exited(0))) {
-                    run_logged(&copy, &sh(cmd), &log, cfg.timeout, layout, &tag)
+                    run_logged(&copy, &sh(cmd), &log, cfg.timeout, layout, &tag, Some(&inc))
                 } else {
                     build = format!("the products build failed on the mutant: {build}");
                     log = so_log;
@@ -829,15 +835,15 @@ fn rc_text(rc: &Result<End, String>) -> String {
 /// SO-MUTANT-PRODUCTS: plant `id`'s command `cmd` in `copy`, watched (when `watch`) for opens below `target/niji`; with
 /// its result, why it must run again on a full rebuild: it read products the partial build left, or the watch failed.
 #[allow(clippy::too_many_arguments)]
-fn run_watched(copy: &Path, logs: &Path, id: &str, cmd: &str, watch: bool, log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<(Result<End, String>, Option<String>), String> {
+fn run_watched(copy: &Path, logs: &Path, id: &str, cmd: &str, watch: bool, log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str, inc: Option<&Incremental>) -> Result<(Result<End, String>, Option<String>), String> {
     if !watch {
-        return Ok((run_logged(copy, &sh(cmd), log, timeout, layout, tag), None));
+        return Ok((run_logged(copy, &sh(cmd), log, timeout, layout, tag, inc), None));
     }
     let mut reads = match crate::so_cache::Reads::start_on(copy, &copy.join("target/niji"), &logs.join(format!("{id}.reads"))) {
         Ok(r) => r,
         Err(e) => return Ok((Err(format!("not run: no read watcher ({e})")), Some("could not be watched".into()))),
     };
-    let rc = run_logged(copy, &sh(cmd), log, timeout, layout, tag);
+    let rc = run_logged(copy, &sh(cmd), log, timeout, layout, tag, inc);
     let why = match reads.so_far().and_then(|r| stale_reads(copy, &r)) {
         Ok(stale) if stale.is_empty() => None,
         Ok(stale) => Some(format!("read {} product(s) left from the baseline ({}{})", stale.len(), stale.iter().take(5).cloned().collect::<Vec<_>>().join(", "), if stale.len() > 5 { ", ..." } else { "" })),
