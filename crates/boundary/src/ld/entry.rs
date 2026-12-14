@@ -546,6 +546,15 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
         // SAFETY: `dynamic` is the run-time address (bias + `p_vaddr`) of `PT_DYNAMIC`'s `p_memsz` bytes
         // in the mapped program.
         let dyn_words = unsafe { conv::words_at(dynamic, usize::try_from(img.dynamic.1).unwrap_or(0) / 8) };
+        // The facts the trust verdicts name (M2): the program's name for reports and, when the kernel
+        // started it, the loader file's path (its PT_INTERP as written); run as a command, the
+        // loader is `/proc/self/exe`.
+        let name = if path != 0 { path } else { usize::try_from(stack_word(sp.wrapping_add(8))).unwrap_or(0) };
+        super::state::keep_program_name(name);
+        if path == 0 {
+            let interp = headers.as_chunks::<PHDR_WORDS>().0.iter().take(prog.phnum).find(|h| h.first().is_some_and(|w| lo32(*w) == 3)).and_then(|h| h.get(2));
+            super::state::keep_loader_path(interp.map_or(0, |v| bias.wrapping_add(usize::try_from(*v).unwrap_or(0))));
+        }
         // The preload file: one open per start when it is absent (the reference's one `access`).
         // Its path is made when the loader is built: no path buffer in this frame, which `link` sits under.
         let file = super::trusted::system_file(niji_ld::trust::Kind::Preload, search::PRELOAD_PATH).map_or(&[][..], |(f, _)| f);
