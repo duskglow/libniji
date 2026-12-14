@@ -1,6 +1,6 @@
 # DL-LAZY-UNRESOLVED handoff (libniji#36, D-27.121, D-X.281)
 
-Branch `task/dl-lazy-unresolved`; code head `ed1d7ee30` (gate and plants ran on it); later commits add only the
+Branch `task/dl-lazy-unresolved`; final code head `0b53f0c8d` (test fix); gate3 ran on `ed1d7ee30`; later commits add only the
 decision record D-X.281 and this handoff/report. Role: shiki `sh3` (Haswell-EP).
 
 ## Done (leg 1)
@@ -23,19 +23,32 @@ decision record D-X.281 and this handoff/report. Role: shiki `sh3` (Haswell-EP).
   each fails at load, the no-marker copy loads. New plants: `df-bind-now-ignored`, `dt-bind-now-ignored`,
   `trace-without-copy` (11 total).
 
-## Jobs (shiki): `dl-lazy-unresolved-gate3`, `dl-lazy-unresolved-plants3`, `dl-lazy-unresolved-counts`
 
-Superseded (do not cite): `-gate` (red, ec32eafb7), `-plants` (stopped), `-gate2` (stopped, foreground form).
-Diagnosis: `-basefault2` (base 52 + map), `-verify`, `-verify2` (head 51, lazy test ok).
+- Still SURVIVED on ed1d7ee30: `-z now` also puts .got.plt in RELRO, so `lazy_writable` refused every copy whatever
+  the flags. 0b53f0c8d links libnow.so `-z now -z norelro` and adds a `none` copy that must load lazily (reference
+  probe with norelro: same answers). The strengthened test has NOT run yet (no gate on 0b53f0c8d).
+- Start-up counts (`dl-lazy-unresolved-counts`, startup-pair vs merge base 835957df2, 5 rounds): startup_instr_c 2096,
+  printf 58307, setloc 53758, wctype 54240: +0 each; startup_kinstr_c +222 median (kernel slack, ok; -144 randomised).
 
-## Open / informational
+## Jobs (shiki)
 
-- DYN_TRUE_BOUND could ratchet to 51 (fast), measured on Haswell-EP only; left at 52.
-- Start-time objects still bind eagerly; re-opening with RTLD_NOW does not bind pending slots; RTLD_DEEPBIND keeps
-  today's failure; not probed whether the reference runs atexit handlers on the 127 exit (libniji: exit_group).
-- Other targets: the loader's Native arch is x86_64 only (aarch64 toolchain target, loader not ported, A-12).
+- `dl-lazy-unresolved-gate3`: GREEN on ed1d7ee30 (17 suites, 1440 passed). Needs a rerun on the final head.
+- `dl-lazy-unresolved-counts`: done (above).
+- `dl-lazy-unresolved-plants3`: RUNNING in ~/w/sh3 on ed1d7ee30 (11 plants; dir plants-2). Its three marker plants
+  (df1/df/dt) run against the old test and are expected to SURVIVE: they are superseded by
+- `dl-lazy-unresolved-plants-markers`: RUNNING from /mnt/zram/claude/DL-LAZY-UNRESOLVED/tree2 (git archive of
+  0b53f0c8d), the 3 marker plants against the strengthened test.
+- Superseded (do not cite): `-gate` (red, ec32eafb7), `-plants` (stopped), `-gate2` (stopped). Diagnosis only:
+  `-basefault2` (base 52 + fault map), `-verify`, `-verify2` (head 51, lazy test ok).
 
-## Exact next step
+## Exact next step (deadline 10:16Z)
 
-jobwait the three jobs; fix any red; `cargo xtask precheck --jobs <labels> --head <sha>` on the role; report json;
-`ops handback-check`.
+1. `ssh shiki ~/bin/jobwait dl-lazy-unresolved-plants-markers dl-lazy-unresolved-plants3`. Every plant of plants3
+   except the three marker ones must be CAUGHT (trace-without-copy included); the three must be CAUGHT in -markers.
+   A marker survivor: inspect its log under plants-markers/logs.
+2. When plants3 has ended: `bash ~/src/liella-ops/tools/sync_role.sh --story DL-LAZY-UNRESOLVED --base origin/next . shiki sh3`,
+   then the gate on the final head: `ssh shiki ~/bin/jobrun --script /mnt/zram/claude/DL-LAZY-UNRESOLVED/gate.sh dl-lazy-unresolved-gate4 gate`
+   (the `--script` form; the `-- cmd` form ran in the foreground).
+3. Update handoff/reports/DL-LAZY-UNRESOLVED.json (head, jobs: gate4, plants3, plants-markers, counts), push, then
+   `ops handback-check DL-LAZY-UNRESOLVED --head <sha> --jobs "shiki:dl-lazy-unresolved-gate4, ..."` (it runs precheck).
+   If gate4 cannot end by ~09:30Z, push and hand back `PENDING JOBS:`.
