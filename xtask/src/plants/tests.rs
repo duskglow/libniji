@@ -1171,7 +1171,7 @@ fn a_timed_out_step_leaves_no_process_of_its_group() {
     let _kill = KillGroupOnPanic(&pgidfile);
     let step = sh(&step_script(&pgidfile));
     let (log, layout) = (dir.join("step.log"), crate::hotlists::Layout::Ungrouped);
-    let end = run_logged(&dir, &step, &log, 1, layout, &run_build_tag()).unwrap();
+    let end = run_logged(&dir, &step, &log, 1, layout, &run_build_tag(), None).unwrap();
     check_step_group(end, &pgidfile, "run_logged");
     // The process group alone, as where no cgroup can be made (an isolated gate's scope is not delegated).
     let pgidfile = dir.join("step-pgrp.pgid");
@@ -1655,4 +1655,57 @@ fn the_copy_carries_the_test_locales_and_a_missing_one_is_not_a_catch() {
         }
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
+}
+
+// D-X.279 (no spec clause): a plants copy's incremental switch reaches its dev-profile commands only.
+#[test]
+fn incremental_set_only_for_dev_profile_cargo_commands() {
+    use super::incremental::dev_only;
+    for ok in ["cargo test -p xtask --bin xtask plants::", "cargo --config profile.dev.package.xtask.opt-level=0 test -p xtask --bin xtask x", "cargo xtask so && cargo test -p niji --test t", "RUST_BACKTRACE=1 cargo nextest run -p niji-math"] {
+        assert_eq!(dev_only(ok), Ok(()), "{ok}");
+    }
+    for no in ["cargo test -p niji-math --release --lib", "cargo test -r -p x", "cargo nextest run --cargo-profile release", "cargo xtask headers-gen --check", "cd crates && cargo test", "sh tools/x.sh", "cargo test $(echo -p) x", "cargo xtask so-traced", "python3 -I t.py"] {
+        assert!(dev_only(no).is_err(), "{no}");
+    }
+}
+
+// D-X.279 (no spec clause): a product build, or any step that is not `sh -c`, never gets the switch; a dev command gets
+// it in RAM; nothing when the caller set it or the copy is not in RAM.
+#[test]
+fn incremental_env_never_reaches_a_product_build() {
+    use super::incremental::{Mode, ENV, MARK_ENV};
+    let prepare: Vec<String> = ["cargo", "xtask", "so"].map(String::from).to_vec();
+    let on = Incremental::with_mode("t:", Mode::On);
+    assert!(on.env_for(&prepare).is_empty());
+    assert!(on.env_for(&sh("cargo test -p x --release")).is_empty());
+    assert_eq!(on.env_for(&sh("cargo test -p x")), vec![(ENV, "1".to_string()), (MARK_ENV, super::incremental::mark())]);
+    let caller = Incremental::start_with("t:", Some("0".into()), true);
+    assert!(matches!(caller.mode(), Mode::Untouched(_)), "the caller's CARGO_INCREMENTAL was overridden");
+    assert!(caller.env_for(&sh("cargo test -p x")).is_empty());
+    let disk = Incremental::start_with("t:", None, false);
+    assert!(matches!(disk.mode(), Mode::Untouched(_)));
+    assert_eq!(Incremental::start_with("t:", None, true).mode(), Mode::On);
+}
+
+// D-X.279 (no spec clause): the product builds a plants command starts drop the switch; others keep the caller's.
+#[test]
+fn incremental_product_build_removes_the_switch_under_plants() {
+    let root = Path::new("/nonexistent");
+    let removed = |in_plants: bool| crate::so::LIBC_BUILD.command_in(root, root, crate::so::Profile::Release, None, in_plants).get_envs().any(|(k, v)| k == super::incremental::ENV && v.is_none());
+    assert!(removed(true));
+    assert!(!removed(false));
+}
+
+// D-X.279 (no spec clause): run_logged gives the switch to a dev command only, never to a step that is not one.
+#[test]
+fn incremental_switch_not_on_every_step() {
+    use super::incremental::{Mode, MARK_ENV};
+    let dir = std::env::temp_dir().join(format!("xtask-plants-inc-step-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let on = Incremental::with_mode("t:", Mode::On);
+    let log = dir.join("env.log");
+    let end = run_logged(&dir, &["env".to_string()], &log, 30, crate::hotlists::Layout::Ungrouped, &run_build_tag(), Some(&on)).unwrap();
+    assert_eq!(end, End::Exited(0));
+    assert!(!fs::read_to_string(&log).unwrap().lines().any(|l| l == format!("{MARK_ENV}={}", super::incremental::mark())), "a step that is not a dev command got the switch");
 }

@@ -215,6 +215,12 @@ pub(crate) const LIBRESOLV_BUILD: ProductBuild = ProductBuild { manifest: "crate
 /// The interpreter ([`run_ld`]): its own flags, so its own target directory.
 pub(crate) const LD_BUILD: ProductBuild = ProductBuild { manifest: "crates/ld-so/Cargo.toml", archive: "libld_so.a", subdir: "ld-pie", extra: Some(LD_RUSTFLAGS) };
 
+/// Cargo's switch, which overrides a host's `build.incremental` for every profile of the run.
+pub(crate) const INCREMENTAL_ENV: &str = "CARGO_INCREMENTAL";
+/// Set beside [`INCREMENTAL_ENV`] on a plants command: the product builds it starts remove [`INCREMENTAL_ENV`]
+/// (D-X.279). Here, not in `plants`, so `plants` stays a leaf no other module uses.
+pub(crate) const PLANTS_INCREMENTAL_MARK_ENV: &str = "NIJI_PLANTS_INCREMENTAL";
+
 impl ProductBuild {
     /// The cargo target directory of this build in `product`.
     pub(crate) fn target_dir(&self, product: &Path) -> std::path::PathBuf {
@@ -229,6 +235,12 @@ impl ProductBuild {
     /// The `cargo rustc` command of this build in `product`. `rustflags` (measurement builds only, MEASURE-1) come
     /// after the build's own flags. No build tag: the links add it ([`tag_object`], BUILD-TAG-NARROW).
     pub(crate) fn command(&self, root: &Path, product: &Path, profile: Profile, rustflags: Option<&str>) -> Command {
+        self.command_in(root, product, profile, rustflags, std::env::var_os(PLANTS_INCREMENTAL_MARK_ENV).is_some())
+    }
+
+    /// [`ProductBuild::command`]; `in_plants`: started by a plants command, whose incremental switch a product build
+    /// never takes (D-X.279; the plants copy set it only where the caller had none, so removing it restores theirs).
+    pub(crate) fn command_in(&self, root: &Path, product: &Path, profile: Profile, rustflags: Option<&str>, in_plants: bool) -> Command {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
         let mut cmd = Command::new(cargo);
         cmd.current_dir(root).args(["rustc", "-q", "--profile", profile.name(), "--crate-type", "staticlib", "--manifest-path"]).arg(root.join(self.manifest)).arg("--target-dir").arg(self.target_dir(product));
@@ -236,6 +248,9 @@ impl ProductBuild {
         let flags: Vec<&str> = self.extra.into_iter().chain(debug).chain(rustflags).collect();
         let flags = flags.join("\x1f");
         cmd.env("CARGO_ENCODED_RUSTFLAGS", crate::align::encoded_rustflags(root, (!flags.is_empty()).then_some(flags.as_str())));
+        if in_plants {
+            cmd.env_remove(INCREMENTAL_ENV);
+        }
         cmd
     }
 }
