@@ -125,8 +125,10 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     let id = Some(FileId::of(&st));
     let size = usize::try_from(st.size).unwrap_or(usize::MAX);
     let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
-    let v = trust::verdict(TrustKind::Zone, &facts, Who { secure, real_uid: 0, loader_owner: || None, unmapped_owner: None });
-    if matches!(v, Verdict::Ignored(_)) && !refused_zone_stands(sys, &facts, secure, path, v) {
+    let who = Who { secure, real_uid: || sys.getuid(), loader_owner: || None, unmapped_owner: |uid| unmapped_owner(sys, uid) };
+    let v = trust::verdict(TrustKind::Zone, &facts, who);
+    if let Verdict::Ignored(why) = v {
+        report_refused_zone(sys, &facts, secure, path, why);
         return Ok((None, id));
     }
     if size > FILE_LIMIT {
@@ -140,24 +142,12 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     }
 }
 
-/// Whether a zone file the root-only verdict `v` ignored is used after all, and the report of
-/// the refusal when not. Another owner (a secure process admits none) is tried as the real user,
-/// then as the overflow ID when no uid_map range covers it (D-X.281); each asked only when the
-/// one before refused, so the real user's file reads no /proc file. Only an owner or mode refusal
-/// says something is wrong and is reported (D-X.271); a directory, a device or an oversized file
-/// is no zone, quietly. Cold: the accepted path never enters.
+/// Report the refusal of a zone file (cold). Only an owner or mode refusal says something is
+/// wrong and is reported (D-X.271); a directory, a device or an oversized file is no zone,
+/// quietly.
 #[cold]
 #[inline(never)]
-fn refused_zone_stands<S: Sys>(sys: &S, facts: &Facts, secure: bool, path: &[u8], mut v: Verdict) -> bool {
-    let who = |real_uid, unmapped_owner| Who { secure, real_uid, loader_owner: || None, unmapped_owner };
-    if v == Verdict::Ignored(Reason::Owner) && !secure {
-        let uid = sys.getuid();
-        v = trust::verdict(TrustKind::Zone, facts, who(uid, None));
-        if v == Verdict::Ignored(Reason::Owner) {
-            v = trust::verdict(TrustKind::Zone, facts, who(uid, unmapped_owner(sys, facts.uid)));
-        }
-    }
-    let Verdict::Ignored(why) = v else { return true };
+fn report_refused_zone<S: Sys>(sys: &S, facts: &Facts, secure: bool, path: &[u8], why: Reason) {
     if matches!(why, Reason::Owner | Reason::Writable) {
         let file = path.strip_suffix(b"\0").unwrap_or(path);
         let r = Report {
@@ -169,7 +159,6 @@ fn refused_zone_stands<S: Sys>(sys: &S, facts: &Facts, secure: bool, path: &[u8]
         };
         let _ = trust_report::report(sys, &r, Setting { secure, debug: false });
     }
-    false
 }
 
 /// `uid` when it is the overflow user ID (what an owner the user namespace does not map appears

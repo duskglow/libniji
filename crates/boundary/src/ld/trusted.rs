@@ -11,7 +11,6 @@ use crate::conv;
 use super::image::{AT_FDCWD, map_view, unmap_view};
 
 /// What [`open_trusted`] found.
-// TF-3 (loader files) uses it; TF-5 (locale) and TF-6 (zone) switch their readers to it.
 pub(super) enum Opened {
     /// No such file, one that could not be opened or mapped, or an empty one (never reported).
     Absent,
@@ -38,10 +37,9 @@ fn identity(st: &Stat) -> Identity {
 /// that cannot be opened or mapped, or is empty, is `Absent`, as it is for every reader today; the
 /// descriptor is closed before returning, and the mapping outlives it.
 ///
-/// The owner clause is asked with no overflow owner first; a file refused for its owner in a
-/// process that is not secure is asked again with `unmapped(owner)` (D-X.281: the overflow ID,
-/// proven outside every `uid_map` range), so that cost falls only on that rare path.
-pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32, loader_owner: impl Fn() -> Option<u32>, unmapped: impl FnOnce(u32) -> Option<Unmapped>) -> Opened {
+/// The owner clause asks `unmapped` (D-X.281: the overflow ID, proven outside every `uid_map`
+/// range) and `loader_owner` only when root and the real user did not match, each at most once.
+pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32, loader_owner: impl FnOnce() -> Option<u32>, unmapped: impl FnOnce(u32) -> Option<Unmapped>) -> Opened {
     let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
     if fd < 0 {
         return Opened::Absent;
@@ -58,12 +56,8 @@ pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32,
     }
     let id = identity(&st);
     let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id };
-    let who = |unmapped_owner| Who { secure, real_uid, loader_owner: &loader_owner, unmapped_owner };
-    let mut v = trust::verdict(kind, &facts, who(None));
-    if v == Verdict::Ignored(Reason::Owner) && !secure {
-        v = trust::verdict(kind, &facts, who(unmapped(st.uid)));
-    }
-    if let Verdict::Ignored(why) = v {
+    let who = Who { secure, real_uid: || real_uid, loader_owner, unmapped_owner: unmapped };
+    if let Verdict::Ignored(why) = trust::verdict(kind, &facts, who) {
         let _ = crate::ffi_sys::niji_sys_close(fd);
         return Opened::Ignored(why, id);
     }

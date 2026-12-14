@@ -154,19 +154,29 @@ pub enum Verdict {
     Ignored(Reason),
 }
 
-/// Who is asking: the process, and the loader's owner when needed.
-pub struct Who<F: FnOnce() -> Option<u32>> {
+/// Who is asking: the process, and the owners that need a probe, each asked at most once and
+/// only when the clauses before it refuse (so the common file, root's, runs none).
+pub struct Who<R: FnOnce() -> u32, F: FnOnce() -> Option<u32>, U: FnOnce(u32) -> Option<Unmapped>> {
     /// `AT_SECURE`: only root and the loader's owner count.
     pub secure: bool,
-    /// The real user ID.
-    pub real_uid: u32,
-    /// The owner of the loader's file, asked at most once and only when needed; `None`: unknown
-    /// (no one is admitted by it).
+    /// The real user ID; asked only when not secure.
+    pub real_uid: R,
+    /// The owner of the loader's file; `None`: unknown (no one is admitted by it).
     pub loader_owner: F,
-    /// The overflow user ID, when [`UidMapScan`] found it outside every range of the process's
-    /// `uid_map`: a file it owns belongs to no user the namespace has, so no one inside can
-    /// write it. Admitted only when not secure (D-X.281).
-    pub unmapped_owner: Option<Unmapped>,
+    /// Given a file's owner: the overflow user ID when it is that and [`UidMapScan`] found it
+    /// outside every range of the process's `uid_map` (a file it owns belongs to no user the
+    /// namespace has, so no one inside can write it). Asked only when not secure (D-X.281).
+    pub unmapped_owner: U,
+}
+
+/// The [`Who`] of a probe-free query: secure, root only, no loader owner known.
+pub type RootOnly = Who<fn() -> u32, fn() -> Option<u32>, fn(u32) -> Option<Unmapped>>;
+
+impl RootOnly {
+    /// Only root's files pass.
+    pub const fn root_only() -> Self {
+        Who { secure: true, real_uid: || 0, loader_owner: || None, unmapped_owner: |_| None }
+    }
 }
 
 /// The overflow user ID, proven unmapped: only [`UidMapScan::finish`] makes one.
@@ -261,16 +271,18 @@ fn number(f: &[u8]) -> Option<u32> {
     core::str::from_utf8(f).ok()?.parse().ok()
 }
 
-/// Whether `uid` is a trusted owner for `who`.
-fn owner_ok<F: FnOnce() -> Option<u32>>(uid: u32, who: Who<F>) -> bool {
+/// Whether `uid` is a trusted owner for `who`: root; outside a secure process the real user,
+/// then the unmapped overflow owner; the loader's owner. Each probe runs only if those before it
+/// refused.
+fn owner_ok<R: FnOnce() -> u32, F: FnOnce() -> Option<u32>, U: FnOnce(u32) -> Option<Unmapped>>(uid: u32, who: Who<R, F, U>) -> bool {
     uid == 0
-        || (!who.secure && (uid == who.real_uid || who.unmapped_owner.map(Unmapped::uid) == Some(uid)))
+        || (!who.secure && (uid == (who.real_uid)() || (who.unmapped_owner)(uid).map(Unmapped::uid) == Some(uid)))
         || (who.loader_owner)() == Some(uid)
 }
 
 /// The verdict on a file of `kind` with `facts`, for `who`. The clauses are checked in the order
 /// type, owner, mode, size.
-pub fn verdict<F: FnOnce() -> Option<u32>>(kind: Kind, facts: &Facts, who: Who<F>) -> Verdict {
+pub fn verdict<R: FnOnce() -> u32, F: FnOnce() -> Option<u32>, U: FnOnce(u32) -> Option<Unmapped>>(kind: Kind, facts: &Facts, who: Who<R, F, U>) -> Verdict {
     if facts.mode & S_IFMT != S_IFREG {
         return Verdict::Ignored(Reason::NotRegular);
     }
@@ -362,12 +374,12 @@ mod tests {
         let asked = core::cell::Cell::new(false);
         let who = Who {
             secure,
-            real_uid: REAL,
+            real_uid: || REAL,
             loader_owner: || {
                 asked.set(true);
                 loader
             },
-            unmapped_owner: None,
+            unmapped_owner: |_| None,
         };
         (verdict(kind, f, who), asked.get())
     }
@@ -416,7 +428,7 @@ mod tests {
     fn unmapped_owner_clause() {
         let f = facts(S_IFREG | 0o644, 65534, 10);
         let run = |secure, map: &[u8]| {
-            let who = Who { secure, real_uid: REAL, loader_owner: || None, unmapped_owner: scan(map, 7) };
+            let who = Who { secure, real_uid: || REAL, loader_owner: || None, unmapped_owner: |u| scan(map, 7).filter(|s| s.uid() == u) };
             verdict(Kind::Zone, &f, who)
         };
         // `unshare -r`: only the user's own ID is mapped.
@@ -429,7 +441,7 @@ mod tests {
         }
         // Another owner is never admitted by the overflow rule.
         let other = facts(S_IFREG | 0o644, 65533, 10);
-        let who = Who { secure: false, real_uid: REAL, loader_owner: || None, unmapped_owner: scan(rootless, 64) };
+        let who = Who { secure: false, real_uid: || REAL, loader_owner: || None, unmapped_owner: |u| scan(rootless, 64).filter(|s| s.uid() == u) };
         assert_eq!(verdict(Kind::Zone, &other, who), Verdict::Ignored(Reason::Owner));
     }
 

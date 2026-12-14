@@ -271,10 +271,11 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // 4. Secure mode, decided once (AT_SECURE only); the UNSECURE names leave the environment before
     // anything below reads an LD_* name (threat model rule 1). The vector then moves down to follow
     // the shorter environment, so the program finds it where the kernel's layout puts it.
-    let secure = start::secure(&Auxv::from_words(first));
+    let aux = Auxv::from_words(first);
+    let secure = start::secure(&aux);
     // The trust facts (D-X.254, M2), from the vector alone: the real user counts only when it is
     // the effective one.
-    let real_uid = Auxv::from_words(first).get(AT_UID).zip(Auxv::from_words(first).get(AT_EUID)).filter(|(u, e)| u == e).and_then(|(u, _)| u32::try_from(u).ok()).unwrap_or(0);
+    let real_uid = aux.get(AT_UID).zip(aux.get(AT_EUID)).filter(|(u, e)| u == e).and_then(|(u, _)| u32::try_from(u).ok()).unwrap_or(0);
     super::state::keep_trust(secure, real_uid, envp);
     // The one LD_* name a secure process still reads (threat model rule 1's exception): its
     // LD_PRELOAD, taken before the clear and used only under `start::preload_rule`.
@@ -552,7 +553,7 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
         let name = if path != 0 { path } else { usize::try_from(stack_word(sp.wrapping_add(8))).unwrap_or(0) };
         super::state::keep_program_name(name);
         if path == 0 {
-            let interp = headers.as_chunks::<PHDR_WORDS>().0.iter().take(prog.phnum).find(|h| h.first().is_some_and(|w| lo32(*w) == 3)).and_then(|h| h.get(2));
+            let interp = headers.as_chunks::<PHDR_WORDS>().0.iter().take(prog.phnum).find(|h| h.first().is_some_and(|w| lo32(*w) == u64::from(niji_ld::elf::pt::INTERP))).and_then(|h| h.get(2));
             super::state::keep_loader_path(interp.map_or(0, |v| bias.wrapping_add(usize::try_from(*v).unwrap_or(0))));
         }
         // The preload file: one open per start when it is absent (the reference's one `access`).
@@ -562,7 +563,7 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
         let preloads = Preloads { env: env.preload.unwrap_or(&[]), file, file_path };
         if start::needs_objects(dyn_words) || preloads.names().next().is_some() {
             // The program's name in messages: its path (`ld.so PROGRAM`), else argv[0].
-            let at = if path != 0 { path } else { usize::try_from(stack_word(sp.wrapping_add(8))).unwrap_or(0) };
+            let at = name;
             // Its `$ORIGIN`: from the path it was run by (`ld.so PROGRAM`), else from the file the
             // kernel ran (threat model rule 2), looked up only when a search expands it.
             let origin = Origin { path };

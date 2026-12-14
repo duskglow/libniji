@@ -158,29 +158,36 @@ pub(super) fn intel() -> bool {
 /// address of the loader file's path (0: `/proc/self/exe`, the loader run as a command), the
 /// environment's address (for `LD_DEBUG`, read only when a report is made) and the program's name.
 static TRUST: [AtomicUsize; 5] = [AtomicUsize::new(1), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)];
+const T_SECURE: usize = 0;
+const T_UID: usize = 1;
+const T_LOADER: usize = 2;
+const T_ENVP: usize = 3;
+const T_NAME: usize = 4;
+
+/// The slot `i` of [`TRUST`] (always in range: the indices are the `T_*` constants).
+fn slot(i: usize) -> &'static AtomicUsize {
+    static NONE: AtomicUsize = AtomicUsize::new(0);
+    TRUST.get(i).unwrap_or(&NONE)
+}
 
 /// Keep the process's trust facts (once, from the auxiliary vector, before any system file is read).
 pub(super) fn keep_trust(secure: bool, real_uid: u32, envp: usize) {
-    let [s, u, _, e, _] = &TRUST;
-    s.store(usize::from(secure), Relaxed);
-    u.store(usize::try_from(real_uid).unwrap_or(0), Relaxed);
-    e.store(envp, Relaxed);
+    slot(T_SECURE).store(usize::from(secure), Relaxed);
+    slot(T_UID).store(usize::try_from(real_uid).unwrap_or(0), Relaxed);
+    slot(T_ENVP).store(envp, Relaxed);
 }
 
 /// Keep the address of the NUL-terminated `PT_INTERP` path of the program the kernel started.
 pub(super) fn keep_loader_path(addr: usize) {
-    let [_, _, i, ..] = &TRUST;
-    i.store(addr, Relaxed);
+    slot(T_LOADER).store(addr, Relaxed);
 }
 
 /// Keep the address of the program's name (for reports).
 pub(super) fn keep_program_name(addr: usize) {
-    let [.., p] = &TRUST;
-    p.store(addr, Relaxed);
+    slot(T_NAME).store(addr, Relaxed);
 }
 
 /// `(secure, real user, loader path address, environment address, program name address)`.
 pub(super) fn trust_facts() -> (bool, u32, usize, usize, usize) {
-    let [s, u, i, e, p] = &TRUST;
-    (s.load(Relaxed) != 0, u32::try_from(u.load(Relaxed)).unwrap_or(0), i.load(Relaxed), e.load(Relaxed), p.load(Relaxed))
+    (slot(T_SECURE).load(Relaxed) != 0, u32::try_from(slot(T_UID).load(Relaxed)).unwrap_or(0), slot(T_LOADER).load(Relaxed), slot(T_ENVP).load(Relaxed), slot(T_NAME).load(Relaxed))
 }
