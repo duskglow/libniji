@@ -24,7 +24,7 @@ Same plants file (handoff/PLANTS-COPY-INCREMENTAL-plants.txt then 7 plants), `--
   incremental peak 925 MiB in the copy; FS outputs 88 blocks. SUPERSEDED.
 
 ## Exact next step (leg 2, ~25 calls)
-1. Rerun `bash ~/work/PLANTS-COPY-INCREMENTAL/measure.sh 2` on shiki as jobrun `plants-copy-incremental-measure-2`
+1. ALREADY STARTED by leg 1 at cfd2dcf6c (01:40Z): jobrun `plants-copy-incremental-measure-2` (`measure.sh 2`); just `~/bin/jobwait` it
    (kind counts; script already on shiki; it uses the current plants file, now 4 plants). Report the per-plant
    factor before/after, FS outputs (NVMe proxy, ru_oublock) and peak /dev/shm.
 2. Plants: `jobrun plants-copy-incremental-plants plants -- sh -c '. ~/.cargo/env; cd ~/w/sh5 && cargo xtask plants
