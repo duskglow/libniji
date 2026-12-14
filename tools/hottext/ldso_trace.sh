@@ -65,11 +65,20 @@ probe() { # <name> <libraries>: a program of this build calling one function in 
         libs="$libs -l:libl$k.so"; decl="$decl int f$k(void);"; body="$body s+=f$k();"
     done
     printf '%s int main(void){long s=0;%s return s==%d?0:1;}\n' "$decl" "$body" $((n * (n + 1) / 2)) > "$name.c"
+    # Linked as the compiler links every position-independent program (its crtbeginS.o and crtendS.o,
+    # libc_nonshared.a), as the start-up fault probe of crates/products/tests/image/hot_text_products.rs
+    # is: crtbeginS.o's weak references (`_ITM_*`, `__cxa_finalize`) take the interpreter's full lookup
+    # at start, so those functions are traced and grouped, not left wherever the rest of .text puts them.
     # shellcheck disable=SC2086
     "$cc" -O1 -fno-stack-protector -fcf-protection=none -nostdlib -fPIE -pie -Wl,--no-as-needed \
-        -Wl,--dynamic-linker="$work/ld.so" "$P/niji-crt1.o" "$name.c" -L. $libs -Wl,-rpath,"$work" \
-        "$work/libc.so.6" "$work/ld.so" -lgcc -o "$name"
+        -Wl,--dynamic-linker="$work/ld.so" "$P/niji-crt1.o" "$crtbegin" "$name.c" -L. $libs -Wl,-rpath,"$work" \
+        "$P/libc_nonshared.a" "$work/libc.so.6" "$work/ld.so" -lgcc "$crtend" -o "$name"
 }
+crtbegin=$("$cc" -print-file-name=crtbeginS.o)
+crtend=$("$cc" -print-file-name=crtendS.o)
+for f in "$crtbegin" "$crtend"; do
+    [ -f "$f" ] || { echo "ldso_trace: $cc has no $f" >&2; exit 1; }
+done
 probe true 0
 probe libs3 3
 # LAYOUT-DYN-TRACE: the tool probe (dyn_tool.c, `ls <dir>`-shaped), over a directory of fixed names made here
