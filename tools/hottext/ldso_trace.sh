@@ -64,7 +64,10 @@ probe() { # <name> <libraries>: a program of this build calling one function in 
         "$cc" -O1 -fPIC -shared -nostdlib -Wl,-soname,"libl$k.so" "l$k.c" -o "libl$k.so"
         libs="$libs -l:libl$k.so"; decl="$decl int f$k(void);"; body="$body s+=f$k();"
     done
-    printf '%s int main(void){long s=0;%s return s==%d?0:1;}\n' "$decl" "$body" $((n * (n + 1) / 2)) > "$name.c"
+    # `stderr` read by the program: a COPY relocation, as most programs have (stdout, stderr, environ,
+    # optind), so the interpreter's COPY lookup at start (ld::debug::note_copy, niji_ld::symbols::resolve)
+    # is traced and grouped, not left wherever the rest of .text puts it.
+    printf '%s extern void *stderr; int main(void){long s=stderr!=0;%s return s==%d?0:1;}\n' "$decl" "$body" $((n * (n + 1) / 2 + 1)) > "$name.c"
     # shellcheck disable=SC2086
     "$cc" -O1 -fno-stack-protector -fcf-protection=none -nostdlib -fPIE -pie -Wl,--no-as-needed \
         -Wl,--dynamic-linker="$work/ld.so" "$P/niji-crt1.o" "$name.c" -L. $libs -Wl,-rpath,"$work" \

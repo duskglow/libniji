@@ -1,0 +1,55 @@
+{
+  "task": "DL-LAZY-UNRESOLVED",
+  "result": "dlopen(RTLD_LAZY) leaves an unresolvable JUMP_SLOT to its first call (x86_64 entry with XSAVE, 127 + reference text when still missing); resolvable slots and start-up unchanged; the ld.so start-up trace now covers the COPY lookup path (dynamic start probe 52 -> 51 faults); gate4 green on the final code (17 suites, 1440 passed), plants 11/11 caught",
+  "branch": "task/dl-lazy-unresolved",
+  "head": "b311e3a52",
+  "jobs": [
+    {
+      "host": "shiki",
+      "label": "dl-lazy-unresolved-gate4"
+    },
+    {
+      "host": "shiki",
+      "label": "dl-lazy-unresolved-plants-markers"
+    },
+    {
+      "host": "shiki",
+      "label": "dl-lazy-unresolved-counts"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "DYN_TRUE_BOUND (fast) could ratchet 52 -> 51: measured on Haswell-EP only, left at 52",
+    "start-time objects still bind every JUMP_SLOT eagerly; re-opening a lazily loaded object with RTLD_NOW does not bind its pending slots; RTLD_DEEPBIND loads keep today's failure (DL-20)",
+    "not probed: whether the reference runs atexit handlers / flushes stdio on the 127 exit of an unresolvable lazy call (libniji: exit_group)",
+    "the loader's Native arch is x86_64 only (aarch64 is a toolchain target, the loader is not ported, A-12): no other target changes",
+    "SUPERSEDED dl-lazy-unresolved-plants3 (shiki, ed1d7ee30; rc 1): 8 CAUGHT, 3 SURVIVED; ed1d7ee30..0b53f0c8d changes only crates/ld/tests/dlopen.rs (the bind-now marker case) and records; its 3 survivors are caught in dl-lazy-unresolved-plants-markers on the final code"
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "correctness",
+      "what": "dlopen(RTLD_LAZY) of an object calling a function defined later (Xorg drivers before their helper modules, libniji#36) loads and binds at first call",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "dynamic start probe, mode true (fast products, Haswell-EP): merge base vs head",
+      "before": 52,
+      "after": 51,
+      "unit": "page faults",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "static start-up rows startup_instr_c/printf/setloc/wctype (startup-pair, 5 rounds, exact)",
+      "before": 2096,
+      "after": 2096,
+      "unit": "instr (startup_instr_c; the other three also +0)",
+      "measured": true
+    }
+  ]
+}

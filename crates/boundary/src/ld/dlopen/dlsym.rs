@@ -203,61 +203,14 @@ fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> O
     let (mut buf0, mut local0) = ([0usize; CAP], [0u32; CAP]);
     let buf = super::room(&mut buf0, s_buf, l.n, 0);
     let local = super::room(&mut local0, s_local, l.n, 0);
-    let cap = buf.len();
     let (len, named, space) = match handle {
         RTLD_DEFAULT | RTLD_NEXT => {
             let who = caller_index(l, caller);
-            let start_time = who < l.n_start;
-            let space = l.nodes[who].ns;
-            let len = if space != 0 && handle == RTLD_DEFAULT {
-                // A caller in another namespace (DL-22, N-2): that namespace's global scope,
-                // then the local scope it was loaded with.
-                let root = super::ix(l.nodes[who].root);
-                let Some(n) = l.global_of(space, buf, local) else {
-                    dlerr::set(&[fname, b": cannot allocate memory"]);
-                    return None;
-                };
-                let llen = super::local_scope(l, root, local);
-                let mut n = n;
-                for &o in &local[..llen] {
-                    let o = super::ix(o);
-                    if n < cap && !buf[..n].contains(&o) {
-                        buf[n] = o;
-                        n += 1;
-                    }
-                }
-                n
-            } else if start_time {
-                // A start-time caller: the global scope (from the caller on, for RTLD_NEXT).
-                let g = l.global();
-                let from = if handle == RTLD_NEXT { g.iter().position(|&o| o == who).map_or(g.len(), |p| p + 1) } else { 0 };
-                let part = &g[from..];
-                buf[..part.len()].copy_from_slice(part);
-                part.len()
-            } else {
-                let root = super::ix(l.nodes[who].root);
-                let llen = super::local_scope(l, root, local);
-                let loc = local[..llen].iter().map(|&o| super::ix(o));
-                if handle == RTLD_NEXT {
-                    let mut n = 0usize;
-                    for o in loc.skip_while(|&o| o != who).skip(1) {
-                        buf[n] = o;
-                        n += 1;
-                    }
-                    n
-                } else {
-                    let mut n = l.n_global;
-                    buf[..n].copy_from_slice(l.global());
-                    for o in loc {
-                        if !l.nodes[o].global && n < cap {
-                            buf[n] = o;
-                            n += 1;
-                        }
-                    }
-                    n
-                }
+            let Some(len) = caller_scope(l, who, handle == RTLD_NEXT, buf, local) else {
+                dlerr::set(&[fname, b": cannot allocate memory"]);
+                return None;
             };
-            (len, who, space)
+            (len, who, l.nodes[who].ns)
         }
         h if h == crate::ld::debug::vdso_map() => return vdso_find(sym, ver),
         h => {
@@ -319,6 +272,64 @@ fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> O
     }
 }
 
+/// The scope `RTLD_DEFAULT` (`RTLD_NEXT` when `next`) searches for a caller in object `who`, written
+/// to `buf` (`local` is room for a local scope): its length, `None` when another namespace's
+/// global scope cannot be made. A `dlopen`ed object's is also the scope its relocations were
+/// resolved in (without `RTLD_DEEPBIND`), so the lazy binding entry searches it too.
+// Every index is below `l.n` and every count at most `l.n` (the scope's room).
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+pub(super) fn caller_scope(l: &Loader, who: usize, next: bool, buf: &mut [usize], local: &mut [u32]) -> Option<usize> {
+    let cap = buf.len();
+    let start_time = who < l.n_start;
+    let space = l.nodes[who].ns;
+    let len = if space != 0 && !next {
+        // A caller in another namespace (DL-22, N-2): that namespace's global scope,
+        // then the local scope it was loaded with.
+        let root = super::ix(l.nodes[who].root);
+        let n = l.global_of(space, buf, local)?;
+        let llen = super::local_scope(l, root, local);
+        let mut n = n;
+        for &o in &local[..llen] {
+            let o = super::ix(o);
+            if n < cap && !buf[..n].contains(&o) {
+                buf[n] = o;
+                n += 1;
+            }
+        }
+        n
+    } else if start_time {
+        // A start-time caller: the global scope (from the caller on, for RTLD_NEXT).
+        let g = l.global();
+        let from = if next { g.iter().position(|&o| o == who).map_or(g.len(), |p| p + 1) } else { 0 };
+        let part = &g[from..];
+        buf[..part.len()].copy_from_slice(part);
+        part.len()
+    } else {
+        let root = super::ix(l.nodes[who].root);
+        let llen = super::local_scope(l, root, local);
+        let loc = local[..llen].iter().map(|&o| super::ix(o));
+        if next {
+            let mut n = 0usize;
+            for o in loc.skip_while(|&o| o != who).skip(1) {
+                buf[n] = o;
+                n += 1;
+            }
+            n
+        } else {
+            let mut n = l.n_global;
+            buf[..n].copy_from_slice(l.global());
+            for o in loc {
+                if !l.nodes[o].global && n < cap {
+                    buf[n] = o;
+                    n += 1;
+                }
+            }
+            n
+        }
+    };
+    Some(len)
+}
+
 /// `dlsym`/`dlvsym` on the vDSO's handle (`dlopen("linux-vdso.so.1")`, D-27.107): its own dynamic
 /// symbols only (it needs no object), read from the image the kernel mapped as `vdso_dladdr` reads it
 /// (nothing allocated); a miss names `linux-vdso.so.1` (probed on the Zen 1 host). Out of line: rare.
@@ -350,7 +361,7 @@ fn vdso_find(sym: &'static [u8], ver: Option<&'static [u8]>) -> Option<Answer> {
 /// as opened; a start-time object's path as the start's search found it (searched again here, only
 /// for a text), else its `DT_SONAME`. Only the search's result goes through `out`; the other names
 /// are given whole, whatever their length (an `argv[0]` may be longer than `PATH_MAX`).
-fn object_name<'a>(l: &'a Loader, i: usize, out: &'a mut PathBuf) -> &'a [u8] {
+pub(super) fn object_name<'a>(l: &'a Loader, i: usize, out: &'a mut PathBuf) -> &'a [u8] {
     if i == 0 {
         let argv = start_arg(1);
         let a0 = if argv == 0 { 0 } else { usize::try_from(super::super::stack_word(argv)).unwrap_or(0) };

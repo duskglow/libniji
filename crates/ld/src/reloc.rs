@@ -106,6 +106,14 @@ pub trait Image {
         let _ = (module, offset);
         None
     }
+    /// Object `i`'s handle and the run-time address of the lazy binding entry when this image binds
+    /// it lazily (`RTLD_LAZY`): the words its GOT[1] and GOT[2] get when one of its `JUMP_SLOT`s
+    /// does not resolve at load ([`unresolved_slot`]). `None` (the default): such a slot fails
+    /// the load.
+    fn lazy_words(&mut self, i: usize) -> Option<[u64; 2]> {
+        let _ = i;
+        None
+    }
     /// Report a warning that does not stop the load: `parts` make one line. Nothing by default.
     fn warn(&mut self, _parts: &[&[u8]]) {}
     /// The program's COPY of object `k` of [`NOTED_COPIES`] (at version [`NOTED_COPY_VERSION`]) is
@@ -869,6 +877,99 @@ fn noted_copy(o: &Obj<'_>, me: &Object<'_>, name: u32, sym: u32, memo: &VersionM
     matches!(me.reference_want_origin(sym, memo), Ok((symbols::Want::Reference(v), _)) if v == NOTED_COPY_VERSION).then_some(k)
 }
 
+/// Whether object `o` may be bound lazily: none of `DT_BIND_NOW`, `DF_BIND_NOW` in `DT_FLAGS` and
+/// `DF_1_NOW` in `DT_FLAGS_1` (gABI; the last a GNU extension) asks for every reference at load.
+#[must_use]
+pub fn binds_lazily(o: &Obj<'_>) -> bool {
+    use crate::dlopen::{DF_1_NOW, DF_BIND_NOW, DT_BIND_NOW, DT_FLAGS_1};
+    o.dynm.get(DT_BIND_NOW).is_none()
+        && o.dynm.get(dt::FLAGS).is_none_or(|f| f & DF_BIND_NOW == 0)
+        && o.dynm.get(DT_FLAGS_1).is_none_or(|f| f & DF_1_NOW == 0)
+}
+
+/// Whether the `len` bytes at link-time address `at` of `o` lie in one of its writable segments and
+/// outside its `PT_GNU_RELRO` range: a word the lazy binding entry may still write after the RELRO
+/// pages are protected.
+fn lazy_writable(o: &Obj<'_>, loads: &Loads, at: u64, len: u64) -> bool {
+    let end = at.checked_add(len);
+    let relro = o.elf().find(pt::GNU_RELRO);
+    let relro = relro.is_some_and(|r| end.is_some_and(|e| e > r.vaddr && at < r.vaddr.saturating_add(r.memsz)));
+    at.is_multiple_of(8) && !relro && loads.inside(o.elf(), at, len, false)
+}
+
+/// The run-time address of `JUMP_SLOT` entry `index` of `o`'s `DT_JMPREL` table and its symbol
+/// index, for the lazy binding entry: `None` unless the entry exists, is a `JUMP_SLOT` and its word
+/// is one the entry may write ([`lazy_writable`]). The index comes from the object's own PLT.
+#[must_use]
+pub fn lazy_slot<A: Arch>(o: &Obj<'_>, index: u64) -> Option<(u64, u32)> {
+    let r = o.dynm.jmprel::<A>().ok()??.nth(usize::try_from(index).ok()?)?;
+    let loads = Loads::of(o.elf());
+    let ok = r.kind == RelocKind::JumpSlot && lazy_writable(o, &loads, r.offset, 8);
+    ok.then(|| (o.bias.wrapping_add(r.offset), r.sym))
+}
+
+/// `JUMP_SLOT` `r` of object `o` (index `i`) whose symbol nothing in scope defines (`e`), in pass 1
+/// or (`deferred`) pass 2: left to its first call when the image binds the object lazily
+/// ([`Image::lazy_words`]) and the object allows it ([`binds_lazily`]). Pass 1 adds the bias to the
+/// slot (the link editor wrote its PLT entry's address there, x86-64 psABI "Procedure Linkage
+/// Table") and stores the image's words in GOT[1] and GOT[2]; pass 2 leaves it. Any other error, or
+/// a slot or GOT word the entry could not write later, is `e`.
+#[cold]
+#[inline(never)]
+#[allow(clippy::too_many_arguments, reason = "a cold helper given the relocation pass's state")]
+fn unresolved_slot<'a, A: Arch, I: Image>(
+    o: &Obj<'a>, i: usize, loads: &Loads, r: &Rela, deferred: bool, img: &mut I, e: RelocError<'a>,
+) -> Result<(), RelocError<'a>> {
+    if r.kind != RelocKind::JumpSlot || !matches!(e, RelocError::Undefined(_)) || !binds_lazily(o) {
+        return Err(e);
+    }
+    let Some(words) = img.lazy_words(i) else { return Err(e) };
+    let got = o.dynm.get(dt::PLTGOT).and_then(|g| g.checked_add(8));
+    // GOT[1] and GOT[2] are written now, before the RELRO pages are protected (the link editor puts
+    // them inside `PT_GNU_RELRO`); the slot is written again at its first call, so it must not be.
+    let fits = |g: u64| loads.inside(o.elf(), g, 16, false) && lazy_writable(o, loads, r.offset, 8);
+    let Some(got) = got.filter(|&g| fits(g)) else { return Err(e) };
+    if deferred {
+        return Ok(());
+    }
+    let order = |v: u64| if A::EI_DATA == ELFDATA2LSB { v.to_le_bytes() } else { v.to_be_bytes() };
+    let p = o.bias.wrapping_add(r.offset);
+    let mut w = [0u8; 8];
+    img.load(p, &mut w);
+    let v = if A::EI_DATA == ELFDATA2LSB { u64::from_le_bytes(w) } else { u64::from_be_bytes(w) };
+    img.store(p, &order(v.wrapping_add(o.bias)));
+    let mut both = [0u8; 16];
+    for (b, w) in both.as_chunks_mut::<8>().0.iter_mut().zip(words) {
+        b.copy_from_slice(&order(w));
+    }
+    img.store(o.bias.wrapping_add(got), &both);
+    Ok(())
+}
+
+/// A quick-path answer `t` for entry `r` of object `o` (index `i`): the target, or `None` when
+/// [`unresolved_slot`] left the `JUMP_SLOT` to its first call.
+#[allow(clippy::inline_always)]
+#[inline(always)]
+fn lazy_or<'a, A: Arch, I: Image>(
+    t: Result<Target, RelocError<'a>>, o: &Obj<'a>, i: usize, loads: &Loads, r: &Rela, deferred: bool, img: &mut I,
+) -> Result<Option<Target>, RelocError<'a>> {
+    match t {
+        Ok(t) => Ok(Some(t)),
+        Err(e) => unresolved_slot::<A, I>(o, i, loads, r, deferred, img, e).map(|()| None),
+    }
+}
+
+/// [`one`] in pass 1, with an unresolved `JUMP_SLOT` left to [`unresolved_slot`].
+#[allow(clippy::too_many_arguments, clippy::inline_always)]
+#[inline(always)]
+fn one_or_lazy<'a, A: Arch, I: Image>(
+    set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, r: &Rela, text: bool, img: &mut I,
+    unique: &mut dyn UniqueRegistry, memo: &VersionMemo, answers: &mut Answers<'_>,
+) -> Result<bool, RelocError<'a>> {
+    let d = one::<A, I>(set, i, loads, r, false, text, img, unique, memo, answers);
+    d.or_else(|e| unresolved_slot::<A, I>(o, i, loads, r, false, img, e).map(|()| false))
+}
+
 /// One relocation of object `i` in pass `deferred` (false: everything but the deferred entries;
 /// true: only them). Returns whether the entry is deferred (pass 1) or was applied (pass 2).
 #[allow(clippy::too_many_arguments)]
@@ -1036,14 +1137,16 @@ pub fn relocate_deferred<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize,
             // As `one` in this pass: only a reference bound to an IFUNC definition is written.
             if quick_kind(r.kind)
                 && let Some(t) = answers.quick(set, i, r.sym, unique, &mut wants) {
-                    let t = t?;
+                    let Some(t) = lazy_or::<A, I>(t, &o, i, &loads, &r, true, img)? else { continue };
                     if t.ifunc {
                         let s = img.call(t.s);
                         put::<A, I>(img, &loads, &o, &r, field::<A>(r.kind, s, o.bias, &r)?, false)?;
                     }
                     continue;
                 }
-            one::<A, I>(set, i, &loads, &r, true, text, img, unique, &vmemo, &mut answers)?;
+            if let Err(e) = one::<A, I>(set, i, &loads, &r, true, text, img, unique, &vmemo, &mut answers) {
+                unresolved_slot::<A, I>(&o, i, &loads, &r, true, img, e)?;
+            }
         }
     }
     if set.syms.first().is_some_and(Object::has_canonical_plt) {
@@ -1168,7 +1271,7 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(set: &Objects<'_, 'a>,
             if quick_kind(r.kind) {
                 let quick = if MEMO { answers.quick(set, i, r.sym, unique, &mut wants) } else { quick_target(set, i, r.sym, unique, &mut wants) };
                 if let Some(t) = quick {
-                    let t = t?;
+                    let Some(t) = lazy_or::<A, I>(t, o, i, loads, &r, false, img)? else { continue };
                     if t.ifunc {
                         if !loads.inside(o.elf(), r.offset, 8, false) {
                             return Err(RelocError::Outside(r.offset));
@@ -1180,7 +1283,7 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(set: &Objects<'_, 'a>,
                     continue;
                 }
             }
-            deferred |= one::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers)?;
+            deferred |= one_or_lazy::<A, I>(set, i, o, loads, &r, text, img, unique, &vmemo, answers)?;
         }
     }
     Ok(deferred)

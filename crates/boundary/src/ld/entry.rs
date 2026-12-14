@@ -45,6 +45,15 @@ pub static __rseq_size: core::sync::atomic::AtomicU32 = core::sync::atomic::Atom
 #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
 pub static __rseq_flags: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
+/// The lazy binding entry's resolver, which `csys/src/machine/lazy.S` calls by name: binds `JUMP_SLOT`
+/// entry `index` of the object whose node is `handle` and returns the definition (D-27.121).
+// UNSAFE(export): a hidden entry of the ld.so product, called from its machine primitive.
+#[unsafe(no_mangle)]
+#[allow(unsafe_code)]
+pub(crate) extern "C" fn niji_ld_lazy_resolve(handle: usize, index: usize) -> usize {
+    super::dlopen::lazy::resolve(handle, index)
+}
+
 /// Whether the tunables leave rseq registration on (`glibc.pthread.rseq`, D-22.7), read at start.
 static RSEQ_WANTED: AtomicBool = AtomicBool::new(true);
 

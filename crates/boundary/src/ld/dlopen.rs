@@ -29,7 +29,10 @@
 //!   holding `CALL` only, still published; then they are unpublished under `STATE` and unmapped once
 //!   every reader that may have seen them has left ([`reclaim`]); a slot is reused after that.
 //!
-//! Not here yet (plan §6): lazy binding (DL-20).
+//! * **Lazy binding** (`RTLD_LAZY`, D-27.121): a `JUMP_SLOT` that does not resolve at load waits for
+//!   its first call ([`lazy`]); every other reference is bound at load.
+//!
+//! Not here yet (plan §6): lazy binding of resolvable slots, `LD_BIND_NOT` (DL-20).
 
 use super::{array_words, c_string, dyn_string, env_entries, image_view, ld_entries, own_object, read_auxv, read_cache, report_nonshared, ProcImage, SysMapper};
 use super::table::{Arena, Gens, Grown, MemoMap, Records, Spill, Table, Wide, ZeroValid, INLINE};
@@ -793,6 +796,7 @@ static STATE: Reentrant = Reentrant::new();
 
 pub(super) mod dladdr;
 pub(super) mod dlsym;
+pub(super) mod lazy;
 
 /// One reader's view of the published objects (plan §4 `read_section`, D-27.1, D-27.30). It reads
 /// only what publication made final: the chain (`l_next`, Acquire), and each published node's
@@ -2719,7 +2723,9 @@ fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (usize, Ctor
         return (h, Ctors::none());
     }
     l.space = space;
+    lazy::during_load(m);
     let r = load_set(l, given, m, caller);
+    lazy::after_load();
     l.space = 0;
     match r {
         // Also an `RTLD_NOLOAD` open of a file not loaded (handle 0): it clears the pending text.

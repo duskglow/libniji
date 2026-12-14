@@ -1,0 +1,28 @@
+{
+  "task": "DL-LAZY-UNRESOLVED-2",
+  "result": "Review CR-DL-LAZY-UNRESOLVED-R1 addressed: find_in_state indentation restored (dlsym.rs diff vs next 201 -> 115 lines, the extraction only); architecture.md states what lazy binding provides; probes of the reference pinned in the lazy test (a missing call exits 127 at once: no exit handler, no stdout flush; an RTLD_NOW reopen of a lazily opened object with an unresolved slot succeeds, so no known-limitation note); 512-bit argument case added (SKIP without AVX-512; proven by the CI train on mei); gate green, plant caught",
+  "branch": "task/dl-lazy-unresolved-2",
+  "head": "5c4e292a5",
+  "jobs": [
+    {"host": "shiki", "label": "dl-lazy-unresolved-2-gate"},
+    {"host": "shiki", "label": "dl-lazy-unresolved-2-plants2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Brief item 2 premise was false (challenge #12457, accepted): the reference also loads an RTLD_NOW reopen of an object opened RTLD_LAZY or RTLD_LAZY|RTLD_GLOBAL with an unresolved JUMP_SLOT; libniji matches; recorded in D-27.121 and tested",
+    "Probe (#12453): on the reference a lazily bound call that finds no definition exits 127 without running atexit handlers or destructors and without writing buffered stdout (pipe and file); libniji's exit_group(127) matches; tested for the pipe case",
+    "AVX-512 (ruling #12458): no mei role this leg; the zmm case has not run on any host yet (shiki prints its SKIP); the CI train on mei runs it; the save-mask plant andl $0xe7 -> $0x7 is owed on mei after landing",
+    "No plant for the immediate exit: it runs in ld.so, which cannot reach the program's exit handlers or stdio; the plant that called the process exit does not link (ld.so invariant L14-1)",
+    "precheck health note: dlsym.rs long_lines 2 -> 3 against the stacked base only; the 121-column line is byte-identical to next's (the re-indent restored it); not wrapped to keep the diff to the extraction",
+    "SUPERSEDED dl-lazy-unresolved-2-plants (shiki; rc 0 but WARN-NO-MSG): its one plant did not build (L14-1), replaced by plants2",
+    "diagnosis only: dl-lazy-unresolved-2-lazytest (atexit not linkable under -nostdlib), dl-lazy-unresolved-2-lazytest2 (green)",
+    "gate ran on a869f8968; later commits change only handoff/"
+  ],
+  "refused": [
+    "python3 -I ~/work/DL-LAZY-UNRESOLVED-2/extract.py ~/w/DL-LAZY-UNRESOLVED-2/crates/ld/tests/dlopen.rs ~/work/DL-LAZY-UNRESOLVED-2/zmmprobe && ls ~/work/DL-LAZY-UNRESOLVED-2/zmmprobe && bash ~/src/liella-ops/tools/lab_copy.sh --story DL-LAZY-UNRESOLVED-2 local mei work/DL-LAZY-UNRESOLVED-2/zmmprobe 2>&1 | tail -1 && ssh mei 'sh ~/work/DL-LAZY-UNRESOLVED-2/zmmprobe/run.sh 2>&1 | tail -8'"
+  ],
+  "impact": [
+    {"kind": "correctness", "what": "lazy test pins the immediate 127 exit (no handlers, no flush) and RTLD_NOW reopen success, both probed on the reference", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "coverage", "what": "zmm (512-bit) arguments through the lazy binding entry, on AVX-512 hosts", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

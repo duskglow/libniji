@@ -1,0 +1,28 @@
+# DL-LAZY-UNRESOLVED plants (D-27.121): s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called must catch each (the last: the dynamic start-up fault bound, DYN_TRUE_BOUND).
+no-vector-restore | csys/src/machine/lazy.S | perl:s/(niji_machine_ld_lazy_bind:.*?)xrstor \(%rsp\)/$1nop/s | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case main
+sse-only-save | csys/src/machine/lazy.S | perl:s/(niji_machine_ld_lazy_bind:.*?)andl \$0xe7, %eax/$1andl \$0x3, %eax/s | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case main
+mode-not-lazy | crates/ld/src/dlopen.rs | lit:lazy: m & RTLD_LAZY != 0 ==> lazy: m & RTLD_LAZY == 2 | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case main
+bind-now-ignored | crates/boundary/src/ld/dlopen/lazy.rs | lit:start_arg(2))).bind_now; ==> start_arg(2))).bind_now && false; | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case bindnow
+df1-now-ignored | crates/ld/src/reloc.rs | lit:f & DF_1_NOW == 0) ==> f & DF_1_NOW != 2) | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case now
+no-binding-record | crates/boundary/src/ld/dlopen/lazy.rs | lit:    add_bind(l, i, f.obj); ==>     let _ = add_bind; | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case main
+no-bias | crates/ld/src/reloc.rs | lit:img.store(p, &order(v.wrapping_add(o.bias))); ==> img.store(p, &order(v)); | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case main
+wrong-text | crates/boundary/src/ld/dlopen/lazy.rs | lit:io(b": symbol lookup error: "); ==> io(b": lookup error: "); | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:a call that finds no definition
+df-bind-now-ignored | crates/ld/src/reloc.rs | lit:f & DF_BIND_NOW == 0) ==> f & DF_BIND_NOW != 1) | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case now
+dt-bind-now-ignored | crates/ld/src/reloc.rs | lit:o.dynm.get(DT_BIND_NOW).is_none() ==> o.dynm.get(DT_BIND_NOW).is_none() == o.dynm.get(DT_BIND_NOW).is_none() | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case now
+trace-without-copy | tools/hottext/ldso_trace.sh | lit:long s=stderr!=0; ==> long s=1; | sh -c 'cargo xtask so && cargo test -p niji-products --test image hot_text_products::init_dynamic_startup_only_program_stays_within_its_page_fault_bound' | msg:DYN_TRUE_BOUND
+# cargo xtask plants results, combined from two runs:
+# dl-lazy-unresolved-plants3 (shiki, code ed1d7ee30; 11 plants: 8 CAUGHT, 3 SURVIVED). The 3 survivors were the
+# marker plants against the old test (libnow.so linked -z now kept .got.plt in RELRO); superseded by
+# dl-lazy-unresolved-plants-markers (shiki, code 0b53f0c8d = the final code; 3 plants: 3 CAUGHT, 0 SURVIVED).
+# Final: 11 plants: 11 CAUGHT, 0 SURVIVED.
+# no-vector-restore: CAUGHT, caught by dlopen s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called (plants3)
+# sse-only-save: CAUGHT, caught by dlopen s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called (plants3)
+# mode-not-lazy: CAUGHT, caught by dlopen s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called (plants3)
+# bind-now-ignored: CAUGHT, caught by dlopen s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called (plants3)
+# df1-now-ignored: CAUGHT, caught by dlopen s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called (plants-markers)
+# no-binding-record: CAUGHT, caught by dlopen s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called (plants3)
+# no-bias: CAUGHT, caught by dlopen s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called (plants3)
+# wrong-text: CAUGHT, caught by dlopen s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called (plants3)
+# df-bind-now-ignored: CAUGHT, caught by dlopen s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called (plants-markers)
+# dt-bind-now-ignored: CAUGHT, caught by dlopen s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called (plants-markers)
+# trace-without-copy: CAUGHT, caught by image hot_text_products::init_dynamic_startup_only_program_stays_within_its_page_fault_bound (plants3)

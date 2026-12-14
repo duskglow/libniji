@@ -642,6 +642,10 @@ impl niji_ld::reloc::Image for ProcImage {
         Some(crate::arch::tlsdesc_static())
     }
 
+    fn lazy_words(&mut self, i: usize) -> Option<[u64; 2]> {
+        super::dlopen::lazy::lazy_words(i)
+    }
+
     fn tlsdesc_dynamic(&mut self, module: u64, offset: u64) -> Option<[u64; 2]> {
         let record = super::tls::desc_record(module, offset)?;
         Some([crate::arch::tlsdesc_dynamic(), u64::try_from(record).ok()?])
