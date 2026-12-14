@@ -25,7 +25,8 @@ Branch `task/traced-set-per-story-2` (run 2; run 1 was `task/traced-set-per-stor
    `~/ci/traced-base/<p>/<head>/` (temp dir + rename). Keep the newest ~30 heads per profile (a story's merge base
    is a recent next head); about 120 KB each (fast, measured).
 2. Copy `~/ci/traced-base/` to each role host after each update.
-3. Story gates (fast): `export NIJI_TRACED_BASE=~/ci/traced-base/fast`; a release-profile step: `.../release`.
+3. Story gates: `export NIJI_TRACED_BASE=~/ci/traced-base` (the root; each build reads its own `<profile>/`
+   directory, D-X.280), so one export serves the fast and the release step of a job.
    The train's release step stays unchanged unless decided separately.
 - The check picks the merge base's dir by itself, so a store holding newer heads never reds a story on a key a
   later story removed (the review's "base newer than the merge base" case).

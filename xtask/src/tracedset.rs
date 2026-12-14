@@ -9,10 +9,10 @@
 //! Every full build (or product-cache restore) writes [`ID_FILE`] beside its lists: the commit it was built from and
 //! its profile. The base is `$`[`BASE_ENV`]`/<profile>/<merge base>/` for the profile being built (so one export
 //! serves a job that builds both profiles): a copy of that build's [`ID_FILE`] and two signature files, laid out as
-//! `target/product/<profile>` holds them. Its [`ID_FILE`] must name the tree's merge base and this build's profile, or
-//! the check is red: a base of another build is never compared. No variable, no merge base, or no base of it in the
-//! profile's directory: a NOT CHECKED line, and the check passes. It reads a few small text files and runs no program, so it
-//! runs after every build, outside the layout verdict cache.
+//! `target/product/<profile>` holds them. Its [`ID_FILE`] must name the tree's merge base and this build's profile,
+//! or the check is red: a base of another build is never compared. No variable, no merge base, or no base of it in
+//! the profile's directory: a NOT CHECKED line, and the check passes. It reads a few small text files and runs no
+//! program, so it runs after every build, outside the layout verdict cache.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -190,7 +190,8 @@ fn check_in(root: &Path, profile: &str, made: Made, built: Option<(&str, &str)>,
             return (lines, Ok(()));
         }
     };
-    let Some(store) = base else {
+    // The profile's own directory: a job that builds both profiles exports one root.
+    let Some(store) = base.map(|b| b.join(profile)) else {
         lines.push(format!("traced-set: NOT CHECKED: no base ({BASE_ENV} unset; it names a store of merge base builds, <dir>/<profile>/<commit>/)"));
         return (lines, Ok(()));
     };
@@ -198,8 +199,6 @@ fn check_in(root: &Path, profile: &str, made: Made, built: Option<(&str, &str)>,
         lines.push("traced-set: NOT CHECKED: this tree's merge base is unknown (no merge_base in .synced, no git)".into());
         return (lines, Ok(()));
     };
-    // The profile's own directory: a job that builds both profiles exports one root.
-    let store = store.join(profile);
     let dir = store.join(&mb);
     if !dir.is_dir() {
         lines.push(format!("traced-set: NOT CHECKED: no base build of the merge base {mb} in {}", store.display()));
