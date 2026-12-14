@@ -2,7 +2,7 @@
   "task": "PLANTS-KEKE-COST-2",
   "result": "keke's per-plant excess comes from its ~/.cargo/config.toml build.incremental=false, not from cold copies, copy count or fixed costs. Same plants: no-product plants keke/mei 7.5x (1 copy, n=5), product plants (never incremental) 2.1x (n=29). keke's fixed share of a job is 45-56% (mei 52-58%). Product baselines are full on every host (warm 7/138 keke, 0/113 mei). Copies cost 1.1x everywhere. shiki A/B, same 3 plants: incremental on 33 s vs off 131 s (-75%), 2.4 GiB per copy. Recommended: a per-copy CARGO_INCREMENTAL=1 inside xtask plants (not products), with the incremental dirs removed at job end; the owner decides.",
   "branch": "task/plants-keke-cost-2",
-  "head": null,
+  "head": "9fe799c69",
   "jobs": [
     {"host": "shiki", "label": "plants-keke-cost-2-plants-inc"},
     {"host": "shiki", "label": "plants-keke-cost-2-plants-noinc"}
