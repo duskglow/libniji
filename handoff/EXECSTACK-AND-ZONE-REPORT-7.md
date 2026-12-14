@@ -16,5 +16,9 @@ LOCALTIME rows 1259 of 1259). Direct gate: green except two corpus tests in niji
 target/niji/libc.a missing mid-run (an environment race with my release build in the same role, not code); both
 rerun alone green. Plants (10): 9 caught, 1 equivalent.
 
-Not done: the review's non-blocking notes (FIFO O_NONBLOCK on TZ=:file, open_dir duplicate rule, load() secure-directory plant).
+Not done: the reviews' non-blocking notes, for a follow-up story: FIFO O_NONBLOCK on TZ=:file (time.rs read_zone);
+the `size > FILE_LIMIT` check after the verdict cannot be true (FILE_LIMIT equals Kind::Zone's bound; derive one from
+the other); open_dir's duplicate directory rule (dir_trusted beside dir_refusal) and the inline Stat-to-Identity copy in
+exec_stack.rs `report`, whose doc still cites a story id; no plant on load()'s secure-directory choice; the host-owned
+zone file case of time_load runs only in a user namespace, so the gate skips it.
 Not redone: nothing else. Next step: none; CI confirms the release step.
