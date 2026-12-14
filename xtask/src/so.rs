@@ -215,6 +215,12 @@ pub(crate) const LIBRESOLV_BUILD: ProductBuild = ProductBuild { manifest: "crate
 /// The interpreter ([`run_ld`]): its own flags, so its own target directory.
 pub(crate) const LD_BUILD: ProductBuild = ProductBuild { manifest: "crates/ld-so/Cargo.toml", archive: "libld_so.a", subdir: "ld-pie", extra: Some(LD_RUSTFLAGS) };
 
+/// Cargo's switch, which overrides a host's `build.incremental` for every profile of the run.
+pub(crate) const INCREMENTAL_ENV: &str = "CARGO_INCREMENTAL";
+/// Set beside [`INCREMENTAL_ENV`] on a plants command: the product builds it starts remove [`INCREMENTAL_ENV`]
+/// (D-X.279). Here, not in `plants`, so `plants` stays a leaf no other module uses.
+pub(crate) const PLANTS_INCREMENTAL_MARK_ENV: &str = "NIJI_PLANTS_INCREMENTAL";
+
 impl ProductBuild {
     /// The cargo target directory of this build in `product`.
     pub(crate) fn target_dir(&self, product: &Path) -> std::path::PathBuf {
@@ -229,6 +235,12 @@ impl ProductBuild {
     /// The `cargo rustc` command of this build in `product`. `rustflags` (measurement builds only, MEASURE-1) come
     /// after the build's own flags. No build tag: the links add it ([`tag_object`], BUILD-TAG-NARROW).
     pub(crate) fn command(&self, root: &Path, product: &Path, profile: Profile, rustflags: Option<&str>) -> Command {
+        self.command_in(root, product, profile, rustflags, std::env::var_os(PLANTS_INCREMENTAL_MARK_ENV).is_some())
+    }
+
+    /// [`ProductBuild::command`]; `in_plants`: started by a plants command, whose incremental switch a product build
+    /// never takes (D-X.279; the plants copy set it only where the caller had none, so removing it restores theirs).
+    pub(crate) fn command_in(&self, root: &Path, product: &Path, profile: Profile, rustflags: Option<&str>, in_plants: bool) -> Command {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
         let mut cmd = Command::new(cargo);
         cmd.current_dir(root).args(["rustc", "-q", "--profile", profile.name(), "--crate-type", "staticlib", "--manifest-path"]).arg(root.join(self.manifest)).arg("--target-dir").arg(self.target_dir(product));
@@ -236,6 +248,9 @@ impl ProductBuild {
         let flags: Vec<&str> = self.extra.into_iter().chain(debug).chain(rustflags).collect();
         let flags = flags.join("\x1f");
         cmd.env("CARGO_ENCODED_RUSTFLAGS", crate::align::encoded_rustflags(root, (!flags.is_empty()).then_some(flags.as_str())));
+        if in_plants {
+            cmd.env_remove(INCREMENTAL_ENV);
+        }
         cmd
     }
 }
@@ -463,6 +478,15 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
 /// cannot be: then every product is built). A partial set is never imported or cached: its manifest's profile line
 /// names the set (`<profile> <layout> partial <set>`), and [`BASELINE_LIST`] lists the products it left.
 pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Result<(), String> {
+    let made = build_so_only(root, profile, only)?;
+    // After the build and its cache store: each page_faults mode's traced set against a base (D-X.276).
+    crate::tracedset::check(root, profile.name(), made)
+}
+
+/// How `target/product/<profile>`'s lists came to be: a full build or a product-cache restore writes all of them;
+/// a partial build writes libc.so.6's only with `ld` in its set; an import writes none.
+fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Result<crate::tracedset::Made, String> {
+    use crate::tracedset::Made;
     let product = root.join("target/product");
     let release = root.join("target/niji");
     // One product build per tree at a time; the lock is held to the end of this function.
@@ -499,7 +523,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     if only.is_none() && crate::import::try_import(&release, &built_from)? {
         print_dropped(&release, &cleared);
         println!("{}", phase_line("total", run_started.elapsed()));
-        return Ok(());
+        return Ok(Made::Imported);
     }
     // The headers programs compile against (plan/headers.md 2.4, staging): no build input, so first. Before the
     // product cache's key, which takes them (they copy the host's kernel UAPI headers) by content.
@@ -517,12 +541,12 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         }
     };
     if let Some(s) = &sets {
-        if s.restore(&release, &product)? {
+        if s.restore(&release, &product, profile.name())? {
             crate::import::write_manifest(&release, &built_from)?;
             phases.mark("cache-restore");
             print_dropped(&release, &cleared);
             println!("{}", phase_line("total", run_started.elapsed()));
-            return Ok(());
+            return Ok(Made::Full);
         }
         // A partial restore leaves copies behind: the build starts from the staged headers again.
         clear_products(&release)?;
@@ -829,5 +853,8 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     }
     print_dropped(&release, &cleared);
     println!("{}", phase_line("total", run_started.elapsed()));
-    Ok(())
+    Ok(match only {
+        None => Made::Full,
+        Some(_) => Made::Partial { ld: want(Group::Ld) },
+    })
 }

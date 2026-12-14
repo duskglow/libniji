@@ -1,0 +1,10 @@
+# PLANTS-COPY-INCREMENTAL (D-X.279): the incremental switch reaches a plants copy's dev-profile commands only, never a product build or the whole job.
+pci-release | xtask/src/plants/incremental.rs | lit:    if builds_release(cmd) { ==>     if false && builds_release(cmd) { | cargo test -p xtask --bin xtask plants::tests::incremental | msg:incremental_set_only_for_dev_profile_cargo_commands
+pci-whole-job | xtask/src/plants/exec.rs | lit:cmd.envs(inc.map(|i| i.env_for(argv)).unwrap_or_default()); ==> cmd.envs(inc.map(|i| i.env_for(&sh("cargo test"))).unwrap_or_default()); | cargo test -p xtask --bin xtask plants::tests::incremental | msg:a step that is not a dev command got the switch
+pci-product-keeps | xtask/src/so.rs | lit:        if in_plants { ==>         if !in_plants { | cargo test -p xtask --bin xtask plants::tests::incremental | msg:incremental_product_build_removes_the_switch_under_plants
+pci-caller-overridden | xtask/src/plants/incremental.rs | lit:if let Some(v) = caller { ==> if let Some(v) = caller.filter(|_| false) { | cargo test -p xtask --bin xtask plants::tests::incremental | msg:the caller.s CARGO_INCREMENTAL was overridden
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# pci-release: CAUGHT, caught by xtask modules::plants::tests::incremental_env_never_reaches_a_product_build
+# pci-whole-job: CAUGHT, caught by xtask modules::plants::tests::incremental_switch_not_on_every_step
+# pci-product-keeps: CAUGHT, caught by xtask modules::plants::tests::incremental_product_build_removes_the_switch_under_plants
+# pci-caller-overridden: CAUGHT, caught by xtask modules::plants::tests::incremental_env_never_reaches_a_product_build

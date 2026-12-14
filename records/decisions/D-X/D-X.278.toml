@@ -1,0 +1,9 @@
+id = "D-X.278"
+section = "x"
+status = "active"
+story = "CLOCK-SHARE-UNDER-LOAD"
+date = "2026-12-14"
+tests = ["xtask/src/plants/clock.rs::a_run_of_many_processes_is_charged_its_cpu_share_under_load", "xtask/src/plants/clock.rs::a_run_starved_by_other_load_is_not_ended_at_the_limit"]
+body = '''
+**The plants clock's load tests run with a backstop of 40 x the limit, so they judge a run that gets more than a fortieth of a CPU** (CLOCK-SHARE-UNDER-LOAD, 2026-12-14; amends D-X.275; decided locally, tooling only, no product code). A products build beside the tests held each pinned CPU at a tenth of a CPU or less, and the plants backstop (10 x the limit, D-X.238) judges only runs that get more than a tenth, so the four-process spinning hang could not be judged under the load that caused its flake. `clock::run` keeps `BACKSTOP`; the runner takes the backstop as a parameter (`run_until`) and `Run` carries it, so the not-judged message names the one used. The tests' runs that may be rerun while not judged (`until_judged`) use `LOADED_BACKSTOP` = 40: four times below the recorded load, at most 40 s for a 1 s limit. The test of the plants backstop itself still uses `BACKSTOP`. A not-judged attempt is still never a pass. The share check (`n x counted + waited = n x wall`) is held within (n + 1) polls plus a tenth of `n x counted`, not a tenth of `n x wall`: at a fourteenth of a CPU a tenth of `n x wall` (5.6 s for 14 s) exceeded the whole charge (4 s), so a zero charge passed it; measured error there 0.07 s (process group) and 0.15 s (cgroup; the same 0.15 s for one spinner at a fifty-second), tolerance 1.4 s and 0.42 s. Proof: 20/20 nextest iterations with 12 extra spinners on each pinned CPU (worker share a fourteenth); plants: handoff/CLOCK-SHARE-UNDER-LOAD-plants.txt, run under the same load.
+'''

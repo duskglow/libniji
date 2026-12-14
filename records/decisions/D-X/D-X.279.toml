@@ -1,0 +1,9 @@
+id = "D-X.279"
+section = "x"
+status = "active"
+story = "PLANTS-COPY-INCREMENTAL"
+date = "2026-12-14"
+tests = ["xtask/src/plants/tests.rs::incremental_set_only_for_dev_profile_cargo_commands", "xtask/src/plants/tests.rs::incremental_env_never_reaches_a_product_build", "xtask/src/plants/tests.rs::incremental_product_build_removes_the_switch_under_plants", "xtask/src/plants/tests.rs::incremental_switch_not_on_every_step"]
+body = '''
+**A plants copy in RAM builds its dev-profile commands incrementally; never its products** (PLANTS-COPY-INCREMENTAL, owner ruling #12347; tooling only). `cargo xtask plants` sets `CARGO_INCREMENTAL=1` on each copy command that is dev-profile cargo only (`cargo test/build/check/nextest/clippy` without a release or named profile, or `cargo xtask so`), never on its product builds, the job's environment or the host config; `ProductBuild::command` removes it under `NIJI_PLANTS_INCREMENTAL`. Why per command: on cargo 1.99 `CARGO_PROFILE_DEV_INCREMENTAL=true` does not beat `[build] incremental = false`, and `CARGO_INCREMENTAL=1` makes `--release` incremental too (probe on a one-file crate). RAM: no second cap; the data is cargo cache in the copy's `target/`, counted and evicted by the warm copies' budget (D-X.246, `fit_budget`), and kept between runs as hosts with incremental on already keep it (coordinator note on #12362). Left as the host builds: a copy not in RAM, or a caller that set `CARGO_INCREMENTAL`. Measured: handoff/PLANTS-COPY-INCREMENTAL.md.
+'''
