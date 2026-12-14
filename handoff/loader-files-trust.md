@@ -3,7 +3,7 @@
 Done (leg 2): compiled and wired. The loader's preload file and cache read through `system_file`/`open_trusted`
 (openat non-blocking, fstat, mmap, close; empty = absent, never reported; Ignored = absent + one record; a cache that
 fails its parse = Malformed record). run() keeps the program name and, when the kernel started the program, the
-PT_INTERP path (M2 loader owner). trust_open.tsv rows for entry.rs/image.rs removed. Tests: crates/ld/tests/files_trust.rs
+PT_INTERP path (M2 loader owner). trust_open.tsv rows for entry.rs/image.rs removed. Tests: crates/ld/tests/search_cache.rs (mod files_trust)
 (cache: 0666, 0664, owner 1, FIFO, directory, malformed, empty, missing; secure start with a user-owned cache;
 preload: 0666, owner, FIFO, directory, empty, missing). Plants: handoff/LOADER-FILES-TRUST-plants.txt, 6 plants, 5 CAUGHT,
 1 WARN-NO-MSG (lft-secure-forgotten caught by the preload test, not the named one; the file's msg now accepts either; not rerun).
