@@ -1,6 +1,6 @@
 # PRODUCT-CACHE-KEY-ENV (legs 1-2) and PRODUCT-CACHE-KEY-ENV-2 (review round 1)
 
-Branch `task/product-cache-key-env-2` (continues `task/product-cache-key-env`). Code head `2844a9ab5`; later commits
+Branch `task/product-cache-key-env-2` (continues `task/product-cache-key-env`). Code head `f935dc0e8` (ENV_EXTRA wrapped at 120 characters); later commits
 touch records/ and handoff/ only. Status: COMPLETE (review CR-PRODUCT-CACHE-KEY-ENV-R1 blocking finding 1 closed by
 measurement; notes 2 and 3 fixed; note 1 left as a follow-up, below).
 
@@ -62,4 +62,4 @@ keys. In the gate the image is the `cargo xtask affected` process, which has the
 
 ## Not to redo
 
-The byte measurements above, plants `product-cache-key-env-2-plants` (5/5 CAUGHT on `2844a9ab5`). Next step: none.
+The byte measurements above, plants `product-cache-key-env-2-plants2` (5/5 CAUGHT) and gate `product-cache-key-env-2-gate` (1010 passed, 0 failed), both on `f935dc0e8` (FULL: the train's, xtask). Next step: none.
