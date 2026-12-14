@@ -1324,7 +1324,9 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool, const LAZY: bool>(
             }
             // A TLS descriptor the first walk wrote keeps the record it took: only its lookup again,
             // which fails on the entry that walk stopped on.
-            if LAZY && !past && r.kind == RelocKind::TlsDesc && (r.sym == 0 || answers.target(set, i, r.sym, unique, &vmemo).is_ok()) {
+            if LAZY && !past && r.kind == RelocKind::TlsDesc
+                && (r.sym == 0 || answers.target(set, i, r.sym, unique, &vmemo).is_ok())
+            {
                 continue;
             }
             match one::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers) {

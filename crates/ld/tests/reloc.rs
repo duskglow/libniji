@@ -1059,7 +1059,8 @@ impl Image for LazyImage {
     }
 }
 
-const R_X86_64_TLSDESC: u32 = 36;
+// ARCH(x86_64): the psABI's R_X86_64_TLSDESC.
+const TLSDESC: u32 = 36;
 
 /// A copy of `file` with its TLS descriptor entries first in its `DT_JMPREL` table, the others in
 /// their order: the link editor writes them after the `JUMP_SLOT`s, so a walk would meet them last.
@@ -1073,8 +1074,8 @@ fn tlsdesc_first(file: &[u8]) -> Vec<u8> {
     let table = &mut out[off..off + size as usize];
     let kind = |e: &[u8]| u32::from_le_bytes(e[8..12].try_into().unwrap());
     let mut ents: Vec<Vec<u8>> = table.chunks(24).map(<[u8]>::to_vec).collect();
-    ents.sort_by_key(|e| kind(e) != R_X86_64_TLSDESC);
-    assert_eq!(kind(&ents[0]), R_X86_64_TLSDESC, "a TLS descriptor in DT_JMPREL");
+    ents.sort_by_key(|e| kind(e) != TLSDESC);
+    assert_eq!(kind(&ents[0]), TLSDESC, "a TLS descriptor in DT_JMPREL");
     table.copy_from_slice(&ents.concat());
     out
 }
