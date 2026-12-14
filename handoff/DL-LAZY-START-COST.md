@@ -42,11 +42,28 @@ value and description columns; fixed in d70135bcd), gate6.
   same test process the log says "warm copy .../warm/copy-1 is busy (another run holds its lock); a cold copy instead",
   so copy 2 did not restore copy 1's baseline. This story does not touch that code (xtask/src/plants), and it is the
   test's first failure in keke's logs. Reported as INFORMATIONAL.
-- gate7 (on 7032a58ac, synced clean; same gate.sh: affected --run, then NIJI_FULL_PROFILE=1 so + hot_text_products).
+- gate7 (on 7032a58ac): static and the plants test green this time. Red on one test:
+  hot_text_products::init_fork_trace_follows_the_child_in_every_class_run, "fork, class base-erms: its run followed
+  no fork child ([("base", 1)])". The four-line stderr tail in the message holds a lone " major 0" line, so the
+  detached fork parent's "faults N major 0" output was split by another write. Likely cause (not proven; the full
+  stderr was overwritten): the tracer's "trace_gdb: class base-erms: N fork(s) followed" line interleaves with the
+  parent's output, so it no longer starts with that prefix and the test's `strip_prefix` parse misses it. That is a
+  harness race (the test reads gdb's stderr and the program's stderr as one stream), not the relocation code.
+- forkrep (head, `affected --run --repeat 8 --only hot_text_products`): 7 of 8 passed. Run 1, the run right after the
+  products build, failed the same way.
+- forkbase (merge base 567155013, synced from a clean worktree, kind baseline, `--repeat 4`): 4 of 4 passed,
+  including the run right after a build. So the base did not show the race in 4 runs, while the head showed it in 2 of
+  its 3 first-after-build runs (gate6 passed it). The numbers are small. The interleaving explanation does not depend
+  on the head's code, but it is not proven.
+- gate8 (on d81ca0cc2, synced clean, started 17:28Z): RUNNING at hand-back (xtask suites ok so far).
 
 ## Exact next step
-None if gate7 and precheck are green. If gate7 is red only on the plants-test race above, that is the informational
-item. If it is red on anything else, fix that.
+1. `ssh keke '~/bin/jobwait dl-lazy-start-cost-gate8'`. If gate8 is green, run precheck with
+   `--jobs dl-lazy-start-cost-gate8,dl-lazy-start-cost-plants2` and it is done.
+2. If it is red only on the fork-trace test: make the test robust. Its parse in hot_text_products.rs (~line 2272)
+   should find "trace_gdb: class " anywhere in a line, or better, the tracer should write its class report to a file
+   (HOT_TEXT_OUT's directory) and not to the stderr it shares with the program. Plant that, then gate again. Also
+   check why one "faults N major 0" line reaches stderr as two writes (fault_count.h; fprintf to unbuffered stderr).
 
 ## Open
 - None for the code. The `*` row of DYN_START_RATIO and the Skylake-SP / Haswell-EP rows were not tightened (not
