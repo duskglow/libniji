@@ -51,6 +51,11 @@ unsafe extern "C" {
     /// from Rust.
     // ARCH(x86_64): the %rax-only descriptor convention (tlsdesc.S header); aarch64's is AAELF64's (A-12).
     pub(crate) safe fn niji_machine_ld_tlsdesc_ondemand();
+    /// `csys/src/machine/lazy.S`: the lazy binding entry (GOT[2] of an object bound lazily): binds
+    /// the `JUMP_SLOT` its PLT entry names at its first call through `ld::niji_ld_lazy_resolve`,
+    /// every argument register kept, and jumps to the definition. Never called from Rust.
+    // ARCH(x86_64): the PLT's two pushed words and the argument registers are x86-64 psABI's (A-12).
+    pub(crate) safe fn niji_machine_ld_lazy_bind();
     /// The loader's own build tag (L14-10, D-27.22, D-27.100): `__niji_build_tag`, the
     /// `TAG_LEN`-byte read-only object `cargo xtask so` assembles from the build's tag and links
     /// into `ld.so` (as into `libc.so.6`); never written. `ld::link` compares the C library's tag
@@ -73,5 +78,13 @@ pub(crate) fn tlsdesc_dynamic() -> u64 {
 #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
 pub(crate) fn tlsdesc_static() -> u64 {
     let f: extern "C" fn() = niji_machine_ld_tlsdesc_static;
+    u64::try_from((f as *const ()).expose_provenance()).unwrap_or(0)
+}
+
+/// The address the relocator stores in GOT[2] of an object bound lazily:
+/// [`niji_machine_ld_lazy_bind`].
+#[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
+pub(crate) fn lazy_bind() -> u64 {
+    let f: extern "C" fn() = niji_machine_ld_lazy_bind;
     u64::try_from((f as *const ()).expose_provenance()).unwrap_or(0)
 }

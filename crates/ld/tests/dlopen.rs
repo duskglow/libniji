@@ -646,3 +646,146 @@ fn s27_1_c_2_dlmopen_namespaces() {
     }
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// Lazy binding's object: `answer` needs nothing; the other functions call through `JUMP_SLOT`s that
+/// no object defines when it is opened (`not_defined_anywhere`, `vec_args`, `ymm_args`, `raced`) or
+/// ever (`really_missing`).
+const LIB_LAZY: &str = r#"#include <immintrin.h>
+extern int not_defined_anywhere(int);
+extern int really_missing(int);
+extern double vec_args(double, double, double, double, double, double, double, double, long, long, long, long, long, long, long);
+extern int raced(int);
+__attribute__((target("avx"))) extern double ymm_args(__m256d, __m256d);
+int answer(void) { return 42; }
+int use_it(int x) { return not_defined_anywhere(x); }
+int use_missing(int x) { return really_missing(x); }
+double use_vec(void) { return vec_args(1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384); }
+__attribute__((target("avx"))) double use_ymm(void) { return ymm_args(_mm256_set_pd(1, 2, 4, 8), _mm256_set_pd(16, 32, 64, 128)); }
+int use_raced(int x) { return raced(x); }
+"#;
+/// The definitions, opened later `RTLD_GLOBAL`. `vec_args` and `ymm_args` are IFUNCs whose resolvers
+/// clear every vector register (`vzeroall` with AVX, else `pxor`) inside the lazy binding entry.
+const LIB_LAZY_DEFS: &str = r#"#include <immintrin.h>
+int not_defined_anywhere(int x) { return x + 1000; }
+int raced(int x) { return x * 3; }
+static void clobber(void) {
+    unsigned a, b, c, d;
+    __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1), "c"(0));
+    if ((c >> 27 & 1) && (c >> 28 & 1)) __asm__ volatile("vzeroall" ::: "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15");
+    else __asm__ volatile("pxor %%xmm0,%%xmm0; pxor %%xmm1,%%xmm1; pxor %%xmm2,%%xmm2; pxor %%xmm3,%%xmm3; pxor %%xmm4,%%xmm4; pxor %%xmm5,%%xmm5; pxor %%xmm6,%%xmm6; pxor %%xmm7,%%xmm7" ::: "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7");
+}
+static double vec_impl(double a, double b, double c, double d, double e, double f, double g, double h, long i, long j, long k, long l, long m, long n, long o) {
+    return a + b + c + d + e + f + g + h + (double)(i + j + k + l + m + n + o);
+}
+static void *vec_resolve(void) { clobber(); return (void *)vec_impl; }
+double vec_args(double, double, double, double, double, double, double, double, long, long, long, long, long, long, long) __attribute__((ifunc("vec_resolve")));
+__attribute__((target("avx"))) static double ymm_impl(__m256d x, __m256d y) {
+    double o[4];
+    _mm256_storeu_pd(o, _mm256_add_pd(x, y));
+    return o[0] + o[1] + o[2] + o[3];
+}
+static void *ymm_resolve(void) { clobber(); return (void *)ymm_impl; }
+__attribute__((target("avx"))) double ymm_args(__m256d, __m256d) __attribute__((ifunc("ymm_resolve")));
+"#;
+/// argv[1]: the directory, argv[2]: the case; exits with the number of the first failed check.
+const LAZY_PROG: &str = r#"#include <dlfcn.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <string.h>
+static char path[4096];
+static const char *at(const char *dir, const char *f) { snprintf(path, sizeof path, "%s/%s", dir, f); return path; }
+static int fail(int n, const char *what) { const char *e = dlerror(); fprintf(stderr, "%s: %s\n", what, e ? e : "(no text)"); return n; }
+static int (*raced_fn)(int);
+static volatile int go;
+static void *racer(void *arg) { while (!go) {} return (void *)(long)raced_fn((int)(long)arg); }
+static int avx(void) { unsigned a, b, c, d; __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1), "c"(0)); return (c >> 27 & 1) && (c >> 28 & 1); }
+int main(int argc, char **argv) {
+    if (argc < 3) return 99;
+    const char *dir = argv[1], *c = argv[2];
+    char want[4300];
+    if (!strcmp(c, "now")) {
+        snprintf(want, sizeof want, "%s: undefined symbol: ", at(dir, "liblazy.so"));
+        if (dlopen(path, RTLD_NOW | RTLD_GLOBAL)) return 1;
+        const char *e = dlerror();
+        if (!e || strncmp(e, want, strlen(want))) { fprintf(stderr, "RTLD_NOW: %s\n", e ? e : "(none)"); return 2; }
+        snprintf(want, sizeof want, "%s: undefined symbol: ", at(dir, "libnow.so"));
+        if (dlopen(path, RTLD_LAZY | RTLD_GLOBAL)) return 3;
+        e = dlerror();
+        if (!e || strncmp(e, want, strlen(want))) { fprintf(stderr, "DF_1_NOW: %s\n", e ? e : "(none)"); return 4; }
+        return 0;
+    }
+    if (!strcmp(c, "bindnow")) return dlopen(at(dir, "liblazy.so"), RTLD_LAZY) ? 1 : 0;
+    void *h = dlopen(at(dir, strcmp(c, "ibt") ? "liblazy.so" : "libibt.so"), RTLD_LAZY | RTLD_GLOBAL);
+    if (!h) return fail(10, "lazy dlopen");
+    int (*answer)(void) = (int (*)(void))dlsym(h, "answer");
+    if (!answer || answer() != 42) return fail(11, "answer");
+    if (!strcmp(c, "missing")) {
+        int (*use_missing)(int) = (int (*)(int))dlsym(h, "use_missing");
+        use_missing(1);
+        return 12;
+    }
+    void *d = dlopen(at(dir, "liblazydefs.so"), RTLD_LAZY | RTLD_GLOBAL);
+    if (!d) return fail(13, "definitions");
+    int (*use_it)(int) = (int (*)(int))dlsym(h, "use_it");
+    if (use_it(5) != 1005 || use_it(6) != 1006) return fail(14, "use_it");
+    if (!strcmp(c, "ibt")) return 0;
+    double (*use_vec)(void) = (double (*)(void))dlsym(h, "use_vec");
+    if (use_vec() != 32767.0) { fprintf(stderr, "use_vec %f\n", use_vec()); return 15; }
+    if (avx()) {
+        double (*use_ymm)(void) = (double (*)(void))dlsym(h, "use_ymm");
+        double v = use_ymm();
+        if (v != 255.0) { fprintf(stderr, "use_ymm %f\n", v); return 16; }
+    } else {
+        fprintf(stderr, "SKIP ymm arguments: no AVX\n");
+    }
+    raced_fn = (int (*)(int))dlsym(h, "use_raced");
+    pthread_t t[8];
+    for (long i = 0; i < 8; i++) if (pthread_create(&t[i], 0, racer, (void *)i)) return 17;
+    go = 1;
+    for (long i = 0; i < 8; i++) { void *r; pthread_join(t[i], &r); if ((long)r != 3 * i) return 18; }
+    if (dlclose(d)) return fail(19, "dlclose");
+    if (use_it(7) != 1007) return 20;
+    return 0;
+}
+"#;
+
+/// s27_1_c_1_2 (`RTLD_LAZY`: functions bound at their first call; libniji#36): an object opened
+/// `RTLD_LAZY` whose `JUMP_SLOT`s name functions no object defines yet loads; a later `RTLD_GLOBAL`
+/// object's definitions are reached at the first call with every integer, `xmm` and `ymm` argument
+/// intact across an IFUNC resolver that clears the vector registers; eight threads racing a first
+/// call all reach the definition; `dlclose` of the definer keeps it while the caller stays; a
+/// `-z ibtplt` object (second PLT) binds the same way. A call that still finds no definition ends
+/// the process with the reference's text and 127 (probed). `RTLD_NOW`, a `DF_1_NOW` object and
+/// `LD_BIND_NOW=1` still fail at load.
+#[test]
+fn s27_1_c_1_2_rtld_lazy_binds_missing_functions_at_first_call() {
+    let Some((d, ld, libc, crt1)) = setup("lazy") else { return };
+    let so = |out: &str, src: &str, extra: &[&str]| {
+        let mut f = vec!["-nostdlib", "-fPIC", "-shared", "-O1"];
+        f.extend_from_slice(extra);
+        cc(&d, out, src, &f)
+    };
+    so("liblazy.so", LIB_LAZY, &["-Wl,-z,lazy"]);
+    so("libnow.so", LIB_LAZY, &["-Wl,-z,now"]);
+    so("libibt.so", LIB_LAZY, &["-Wl,-z,lazy", "-fcf-protection=full", "-Wl,-z,ibtplt"]);
+    so("liblazydefs.so", LIB_LAZY_DEFS, &[]);
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let p = cc(&d, "lazyprog", LAZY_PROG, &["-nostdlib", "-fPIE", "-pie", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc"]);
+    use std::os::unix::process::ExitStatusExt;
+    let run = |case: &str, env: Option<(&str, &str)>| {
+        let mut cmd = Command::new(&p);
+        cmd.arg(&d).arg(case).env_remove("LD_BIND_NOW");
+        if let Some((k, v)) = env {
+            cmd.env(k, v);
+        }
+        cmd.output().unwrap()
+    };
+    for (case, env) in [("main", None), ("ibt", None), ("now", None), ("bindnow", Some(("LD_BIND_NOW", "1")))] {
+        let o = run(case, env);
+        assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "case {case}; stderr: {}", String::from_utf8_lossy(&o.stderr));
+    }
+    let o = run("missing", None);
+    let want = format!("{}: symbol lookup error: {}/liblazy.so: undefined symbol: really_missing\n", p.display(), d.display());
+    assert_eq!((o.status.code(), String::from_utf8_lossy(&o.stderr).into_owned()), (Some(127), want), "a call that finds no definition");
+    std::fs::remove_dir_all(&d).ok();
+}

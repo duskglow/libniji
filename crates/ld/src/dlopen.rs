@@ -7,7 +7,8 @@ use crate::arch::Arch;
 use crate::elf::{et, Dynamic, Elf, ElfError};
 use crate::map::{self, MapError};
 
-/// `RTLD_LAZY` (`<dlfcn.h>`). Bound eagerly, like `RTLD_NOW`, until DL-20 brings lazy binding.
+/// `RTLD_LAZY` (`<dlfcn.h>`). A function reference that resolves at load is bound then; one that
+/// does not is left to its first call ([`Mode::lazy`]).
 pub const RTLD_LAZY: i32 = 0x1;
 /// `RTLD_NOW`.
 pub const RTLD_NOW: i32 = 0x2;
@@ -26,6 +27,8 @@ pub const KNOWN: i32 = RTLD_LAZY | RTLD_NOW | RTLD_NOLOAD | RTLD_DEEPBIND | RTLD
 pub const DT_FLAGS_1: u64 = 0x6fff_fffb;
 /// `DF_1_NODELETE` in `DT_FLAGS_1`: the object is never unloaded.
 pub const DF_1_NODELETE: u64 = 0x8;
+/// `DF_1_NOW` in `DT_FLAGS_1`: every reference is resolved at load.
+pub const DF_1_NOW: u64 = 0x1;
 /// `DF_1_PIE` in `DT_FLAGS_1`: a position-independent executable.
 pub const DF_1_PIE: u64 = 0x0800_0000;
 
@@ -40,6 +43,9 @@ pub struct Mode {
     pub deepbind: bool,
     /// `RTLD_NODELETE`.
     pub nodelete: bool,
+    /// `RTLD_LAZY` (also with `RTLD_NOW`, as the reference binds that mode; probed): a `JUMP_SLOT`
+    /// that does not resolve at load waits for its first call.
+    pub lazy: bool,
 }
 
 /// Why a mode word is refused.
@@ -85,7 +91,7 @@ pub fn mode(m: i32) -> Result<Mode, ModeError> {
     if m & (RTLD_LAZY | RTLD_NOW) == 0 {
         return Err(ModeError::NoBinding);
     }
-    Ok(Mode { noload: m & RTLD_NOLOAD != 0, global: m & RTLD_GLOBAL != 0, deepbind: m & RTLD_DEEPBIND != 0, nodelete: m & RTLD_NODELETE != 0 })
+    Ok(Mode { noload: m & RTLD_NOLOAD != 0, global: m & RTLD_GLOBAL != 0, deepbind: m & RTLD_DEEPBIND != 0, nodelete: m & RTLD_NODELETE != 0, lazy: m & RTLD_LAZY != 0 })
 }
 
 /// The text of a name that names no loadable file (also an existing file of another machine).

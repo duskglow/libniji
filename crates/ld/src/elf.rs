@@ -126,6 +126,10 @@ pub mod dt {
     /// `DF_STATIC_TLS` in `DT_FLAGS` (gABI): the object uses the static TLS model (initial-exec), so
     /// its block needs a place in every thread's static area.
     pub const DF_STATIC_TLS: u64 = 0x10;
+    /// `DF_BIND_NOW` in `DT_FLAGS` (gABI): every reference is resolved at load.
+    pub const DF_BIND_NOW: u64 = 8;
+    /// Every reference is resolved at load (gABI `DT_BIND_NOW`).
+    pub const BIND_NOW: u64 = 24;
     /// Address of the PLT relocations.
     pub const JMPREL: u64 = 23;
     /// Library search path (string table offset).

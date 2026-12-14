@@ -29,7 +29,10 @@
 //!   holding `CALL` only, still published; then they are unpublished under `STATE` and unmapped once
 //!   every reader that may have seen them has left ([`reclaim`]); a slot is reused after that.
 //!
-//! Not here yet (plan §6): lazy binding (DL-20).
+//! * **Lazy binding** (`RTLD_LAZY`, D-27.121): a `JUMP_SLOT` that does not resolve at load waits for
+//!   its first call ([`lazy`]); every other reference is bound at load.
+//!
+//! Not here yet (plan §6): lazy binding of resolvable slots, `LD_BIND_NOT` (DL-20).
 
 use super::{array_words, c_string, dyn_string, env_entries, image_view, ld_entries, own_object, read_auxv, read_cache, report_nonshared, ProcImage, SysMapper};
 use super::table::{Arena, Gens, Grown, MemoMap, Records, Spill, Table, Wide, ZeroValid, INLINE};
@@ -793,6 +796,23 @@ static STATE: Reentrant = Reentrant::new();
 
 pub(super) mod dladdr;
 pub(super) mod dlsym;
+mod lazy;
+
+/// Whether the set `dlopen` is relocating binds lazily (`RTLD_LAZY`, not `RTLD_DEEPBIND`, no
+/// `LD_BIND_NOW`): a `JUMP_SLOT` that does not resolve at load is left to its first call
+/// ([`lazy`]). Written under [`CALL`] before each set's relocation and cleared after it; the
+/// start's relocation (before any `dlopen`) reads it false.
+static LAZY_SET: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// [`niji_ld::reloc::Image::lazy_words`] for object `i` of the set being relocated: its node (the
+/// handle) and the lazy binding entry, when the set binds lazily on a target that has the entry.
+pub(super) fn lazy_words(i: usize) -> Option<[u64; 2]> {
+    if !LAZY_SET.load(Relaxed) {
+        return None;
+    }
+    let node = u64::try_from(node_address(i)).ok().filter(|&n| n != 0)?;
+    Some([node, lazy::entry()?])
+}
 
 /// One reader's view of the published objects (plan §4 `read_section`, D-27.1, D-27.30). It reads
 /// only what publication made final: the chain (`l_next`, Acquire), and each published node's
@@ -2293,6 +2313,33 @@ fn record_binds(l: &mut Loader, base: usize, k: usize, end: usize, b: &Binds) {
     }
 }
 
+/// Object `j` joins the bindings of object `i` (a `JUMP_SLOT` the lazy binding entry bound,
+/// `lazy`), as [`record_binds`] records a load's: `dlclose` keeps `j` while `i` stays. A new span
+/// of the old list and `j` (the old span is reclaimed with the arena's top); when it cannot be made,
+/// `j` is never unloaded instead, as there.
+fn add_bind(l: &mut Loader, i: usize, j: usize) {
+    if i == j || j < l.n_start || l.deps_of(i).contains(&ix32(j)) || l.binds_of(i).contains(&ix32(j)) {
+        return;
+    }
+    let old = l.nodes.get(i).map_or((0, 0), |nd| nd.binds);
+    let n = usize::try_from(old.1).unwrap_or(0);
+    let made = l.deps.open(n.saturating_add(1)).and_then(|start| {
+        for k in 0..n {
+            let v = l.dep_span(old).get(k).copied()?;
+            l.deps.push(v).then_some(())?;
+        }
+        l.deps.push(ix32(j)).then_some(start)
+    });
+    match (made, l.nodes.get_mut(i)) {
+        (Some(start), Some(nd)) => nd.binds = (u32::try_from(start).unwrap_or(0), u32::try_from(n.saturating_add(1)).unwrap_or(0)),
+        _ => {
+            if let Some(nd) = l.nodes.get_mut(j) {
+                nd.nodelete = true;
+            }
+        }
+    }
+}
+
 /// A failed call whose dlerror text is set (always before the attempt is unwound: the text's parts
 /// may lie in the attempt's mappings and arena spans).
 struct Fail;
@@ -2325,6 +2372,8 @@ struct Env {
     origin_path: Option<&'static [u8]>,
     features: niji_rt::cpu::Features,
     cache: Option<(&'static [u8], Cache<'static>)>,
+    /// `LD_BIND_NOW` set to a non-empty string: no `JUMP_SLOT` is left to its first call.
+    bind_now: bool,
 }
 
 impl Env {
@@ -2351,7 +2400,7 @@ impl Env {
         // (`read_cache` reads none after `--inhibit-cache`.)
         let (option_path, _) = super::state::program_options();
         let cache = if with_cache { read_cache() } else { None };
-        Env { secure, library_path: option_path.or(ld.library_path), origin_path: ld.origin_path, features, cache }
+        Env { secure, library_path: option_path.or(ld.library_path), origin_path: ld.origin_path, features, cache, bind_now: ld.bind_now }
     }
 
     fn ctx(&self) -> Ctx<'_> {
@@ -3387,10 +3436,12 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
     // One memo room for both passes of the set, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
     let mut room = MemoMap::default();
     let mut memo = reloc::SymbolMemo::new(&mut room);
+    LAZY_SET.store(m.lazy && !m.deepbind && !env.bind_now, Relaxed);
     for i in (base..k).rev() {
         match reloc::relocate_first::<Native, _>(&set, i, &mut ProcImage, page, &mut unique, &mut memo) {
             Ok(d) => deferred[i - base] = d,
             Err(e) => {
+                LAZY_SET.store(false, Relaxed);
                 let t = reloc_text(l, i, e);
                 unwind(l, base, k, names_top, deps_top);
                 return Err(t);
@@ -3400,11 +3451,13 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
     // Pass 2: the IFUNC resolvers, only now (ruling #5125).
     for i in (base..k).rev().filter(|&i| deferred[i - base]) {
         if let Err(e) = reloc::relocate_deferred::<Native, _>(&set, i, &mut ProcImage, &mut unique, &mut memo) {
+            LAZY_SET.store(false, Relaxed);
             let t = reloc_text(l, i, e);
             unwind(l, base, k, names_top, deps_top);
             return Err(t);
         }
     }
+    LAZY_SET.store(false, Relaxed);
     // Each new dynamic array's address entries as run-time addresses, before any reader or
     // constructor sees the object (DL-DYNAMIC-RELOC).
     for o in &objs[base..k] {

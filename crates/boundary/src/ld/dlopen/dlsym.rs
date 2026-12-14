@@ -205,77 +205,31 @@ fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> O
     let local = super::room(&mut local0, s_local, l.n, 0);
     let cap = buf.len();
     let (len, named, space) = match handle {
-        RTLD_DEFAULT | RTLD_NEXT => {
-            let who = caller_index(l, caller);
-            let start_time = who < l.n_start;
-            let space = l.nodes[who].ns;
-            let len = if space != 0 && handle == RTLD_DEFAULT {
-                // A caller in another namespace (DL-22, N-2): that namespace's global scope,
-                // then the local scope it was loaded with.
-                let root = super::ix(l.nodes[who].root);
-                let Some(n) = l.global_of(space, buf, local) else {
-                    dlerr::set(&[fname, b": cannot allocate memory"]);
-                    return None;
-                };
-                let llen = super::local_scope(l, root, local);
-                let mut n = n;
-                for &o in &local[..llen] {
-                    let o = super::ix(o);
-                    if n < cap && !buf[..n].contains(&o) {
-                        buf[n] = o;
-                        n += 1;
-                    }
-                }
-                n
-            } else if start_time {
-                // A start-time caller: the global scope (from the caller on, for RTLD_NEXT).
-                let g = l.global();
-                let from = if handle == RTLD_NEXT { g.iter().position(|&o| o == who).map_or(g.len(), |p| p + 1) } else { 0 };
-                let part = &g[from..];
-                buf[..part.len()].copy_from_slice(part);
-                part.len()
-            } else {
-                let root = super::ix(l.nodes[who].root);
-                let llen = super::local_scope(l, root, local);
-                let loc = local[..llen].iter().map(|&o| super::ix(o));
-                if handle == RTLD_NEXT {
-                    let mut n = 0usize;
-                    for o in loc.skip_while(|&o| o != who).skip(1) {
-                        buf[n] = o;
-                        n += 1;
-                    }
-                    n
-                } else {
-                    let mut n = l.n_global;
-                    buf[..n].copy_from_slice(l.global());
-                    for o in loc {
-                        if !l.nodes[o].global && n < cap {
-                            buf[n] = o;
-                            n += 1;
-                        }
-                    }
-                    n
-                }
-            };
-            (len, who, space)
-        }
-        h if h == crate::ld::debug::vdso_map() => return vdso_find(sym, ver),
-        h => {
-            let Some(i) = handle_index(l, h) else {
-                dlerr::set(&[fname, b": invalid handle"]);
-                return None;
-            };
-            if i == 0 {
-                buf[..l.n_global].copy_from_slice(l.global());
-                (l.n_global, 0, 0)
-            } else {
-                let llen = super::local_scope(l, i, local);
-                for (b, &o) in buf.iter_mut().zip(&local[..llen]) {
-                    *b = super::ix(o);
-                }
-                (llen, i, l.nodes[i].ns)
+    RTLD_DEFAULT | RTLD_NEXT => {
+        let who = caller_index(l, caller);
+        let Some(len) = caller_scope(l, who, handle == RTLD_NEXT, buf, local) else {
+            dlerr::set(&[fname, b": cannot allocate memory"]);
+            return None;
+        };
+        (len, who, l.nodes[who].ns)
+    }
+    h if h == crate::ld::debug::vdso_map() => return vdso_find(sym, ver),
+    h => {
+        let Some(i) = handle_index(l, h) else {
+            dlerr::set(&[fname, b": invalid handle"]);
+            return None;
+        };
+        if i == 0 {
+            buf[..l.n_global].copy_from_slice(l.global());
+            (l.n_global, 0, 0)
+        } else {
+            let llen = super::local_scope(l, i, local);
+            for (b, &o) in buf.iter_mut().zip(&local[..llen]) {
+                *b = super::ix(o);
             }
+            (llen, i, l.nodes[i].ns)
         }
+    }
     };
     let want = ver.map_or(Want::Default, Want::Version);
     let req = Request::new(sym, want);
@@ -284,39 +238,97 @@ fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> O
     let start = l.global.slice(l.n_start_global).unwrap_or(&[]);
     let found = symbols::lookup(syms, Scope::global(&buf[..len]), &req, &mut Uniq { table: &mut l.unique, syms, start, binds: None, space, nodes: &l.nodes });
     let Ok(Some(f)) = found else {
-        let mut path = PathBuf::default();
-        let obj = object_name(l, named, &mut path);
-        if matches!(found, Err(LookupError::NoMemory)) {
-            let t = symbols::UNIQUE_NO_MEMORY;
-            dlerr::set(&[obj, b": ", t.strip_suffix(b"\n").unwrap_or(t)]);
-            return None;
-        }
-        match ver {
-            Some(v) => dlerr::set(&[obj, b": undefined symbol: ", sym, b", version ", v]),
-            None => dlerr::set(&[obj, b": undefined symbol: ", sym]),
-        }
+    let mut path = PathBuf::default();
+    let obj = object_name(l, named, &mut path);
+    if matches!(found, Err(LookupError::NoMemory)) {
+        let t = symbols::UNIQUE_NO_MEMORY;
+        dlerr::set(&[obj, b": ", t.strip_suffix(b"\n").unwrap_or(t)]);
         return None;
+    }
+    match ver {
+        Some(v) => dlerr::set(&[obj, b": undefined symbol: ", sym, b", version ", v]),
+        None => dlerr::set(&[obj, b": undefined symbol: ", sym]),
+    }
+    return None;
     };
     if f.def.st.bind() == STB_GNU_UNIQUE {
-        super::pin_unique(l, mark);
+    super::pin_unique(l, mark);
     }
     let o = objs_of(&l.objs, l.n)[f.obj];
     let st = f.def.st;
     let at = |v: u64| usize::try_from(v).unwrap_or(0);
     match st.kind() {
-        STT_TLS => {
-            let Some(p) = o.tls else {
-                let mut path = PathBuf::default();
-                dlerr::set(&[object_name(l, f.obj, &mut path), b": cannot find the thread-local block of symbol ", sym]);
-                return None;
-            };
-            // An on-demand block (DL-19) is made for the calling thread now, as an access would.
-            Some(Answer::At(super::super::tls::thread_address(p, st.value, true)))
-        }
-        STT_GNU_IFUNC => Some(Answer::Resolve(at(o.bias.wrapping_add(st.value)))),
-        _ if st.shndx == SHN_ABS => Some(Answer::At(at(st.value))),
-        _ => Some(Answer::At(at(o.bias.wrapping_add(st.value)))),
+    STT_TLS => {
+        let Some(p) = o.tls else {
+            let mut path = PathBuf::default();
+            dlerr::set(&[object_name(l, f.obj, &mut path), b": cannot find the thread-local block of symbol ", sym]);
+            return None;
+        };
+        // An on-demand block (DL-19) is made for the calling thread now, as an access would.
+        Some(Answer::At(super::super::tls::thread_address(p, st.value, true)))
     }
+    STT_GNU_IFUNC => Some(Answer::Resolve(at(o.bias.wrapping_add(st.value)))),
+    _ if st.shndx == SHN_ABS => Some(Answer::At(at(st.value))),
+    _ => Some(Answer::At(at(o.bias.wrapping_add(st.value)))),
+    }
+}
+
+/// The scope `RTLD_DEFAULT` (`RTLD_NEXT` when `next`) searches for a caller in object `who`, written
+/// to `buf` (`local` is room for a local scope): its length, `None` when another namespace's
+/// global scope cannot be made. A `dlopen`ed object's is also the scope its relocations were
+/// resolved in (without `RTLD_DEEPBIND`), so the lazy binding entry searches it too.
+// Every index is below `l.n` and every count at most `l.n` (the scope's room).
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+pub(super) fn caller_scope(l: &Loader, who: usize, next: bool, buf: &mut [usize], local: &mut [u32]) -> Option<usize> {
+    let cap = buf.len();
+    let start_time = who < l.n_start;
+    let space = l.nodes[who].ns;
+    let len = if space != 0 && !next {
+        // A caller in another namespace (DL-22, N-2): that namespace's global scope,
+        // then the local scope it was loaded with.
+        let root = super::ix(l.nodes[who].root);
+        let n = l.global_of(space, buf, local)?;
+        let llen = super::local_scope(l, root, local);
+        let mut n = n;
+        for &o in &local[..llen] {
+            let o = super::ix(o);
+            if n < cap && !buf[..n].contains(&o) {
+                buf[n] = o;
+                n += 1;
+            }
+        }
+        n
+    } else if start_time {
+        // A start-time caller: the global scope (from the caller on, for RTLD_NEXT).
+        let g = l.global();
+        let from = if next { g.iter().position(|&o| o == who).map_or(g.len(), |p| p + 1) } else { 0 };
+        let part = &g[from..];
+        buf[..part.len()].copy_from_slice(part);
+        part.len()
+    } else {
+        let root = super::ix(l.nodes[who].root);
+        let llen = super::local_scope(l, root, local);
+        let loc = local[..llen].iter().map(|&o| super::ix(o));
+        if next {
+            let mut n = 0usize;
+            for o in loc.skip_while(|&o| o != who).skip(1) {
+                buf[n] = o;
+                n += 1;
+            }
+            n
+        } else {
+            let mut n = l.n_global;
+            buf[..n].copy_from_slice(l.global());
+            for o in loc {
+                if !l.nodes[o].global && n < cap {
+                    buf[n] = o;
+                    n += 1;
+                }
+            }
+            n
+        }
+    };
+    Some(len)
 }
 
 /// `dlsym`/`dlvsym` on the vDSO's handle (`dlopen("linux-vdso.so.1")`, D-27.107): its own dynamic
@@ -350,7 +362,7 @@ fn vdso_find(sym: &'static [u8], ver: Option<&'static [u8]>) -> Option<Answer> {
 /// as opened; a start-time object's path as the start's search found it (searched again here, only
 /// for a text), else its `DT_SONAME`. Only the search's result goes through `out`; the other names
 /// are given whole, whatever their length (an `argv[0]` may be longer than `PATH_MAX`).
-fn object_name<'a>(l: &'a Loader, i: usize, out: &'a mut PathBuf) -> &'a [u8] {
+pub(super) fn object_name<'a>(l: &'a Loader, i: usize, out: &'a mut PathBuf) -> &'a [u8] {
     if i == 0 {
         let argv = start_arg(1);
         let a0 = if argv == 0 { 0 } else { usize::try_from(super::super::stack_word(argv)).unwrap_or(0) };
