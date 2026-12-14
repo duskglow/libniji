@@ -12,3 +12,12 @@ Leg 2 (tests, written; NOT yet run green on the gate):
 2. tzset row unchanged: `cargo xtask bench --compare --counters` (name the tzset bench; no added syscall expected).
 3. Differences/compat rows: none expected (the rule is unchanged, new reports only); zone files writable by group/others being ignored is a new ignore: consider whether it needs a docs/differences.d row + COMPAT id (glibc reads any zone file); decide and say so in the report (ruling item if unsure).
 4. handoff/reports/EXECSTACK-AND-ZONE-REPORT.json, `ops handback-check`, hand-back with JOBS:.
+
+## Leg 3 (this session) state
+- Done: lock files refreshed (core->niji-ld), long lines wrapped, differences row docs/differences.d/behaviour/a-zone-file-that-group-or-others-can-write.md (no COMPAT flag; ruling item for the report: confirm no flag, a security guard shared with the loader's trust rule). glibc probe: reads a 0666 zone file (JST), confirmed.
+- precheck was red only on lock-fresh/fuzz-check (fixed) and health long_lines (fixed); clippy and msrv ok. Rerun `cargo xtask precheck --jobs <labels> --head <sha>` at the end.
+- Job labels must be lower case: execstack-and-zone-report-gate / -plants. Plants dir used: /dev/shm/claude/EXECSTACK-AND-ZONE-REPORT/plants-1 (use plants-2 next).
+- Plants run 1 (8 plants): 5 CAUGHT, 3 SURVIVED:
+  * zone-real-user-in-secure: the guard `!secure &&` in time.rs was redundant with the verdict's own secure flag. FIXED: guard removed, plant now mutates the closure `Who { secure, ..}` to `secure: false` (rerun to see it CAUGHT).
+  * fragment-report-off, directory-report-off SURVIVED with the test "ok" and no SKIP seen in the plant log: the test may return early silently (`let Some(c) = corpus("report") else { return }`), or the log socket never gets records, or the asserts are weak. NEXT: on keke after the gate ends, run `cargo test -p niji-ld --test exec_stack exec_stack_allowlist_reports_ignored -- --nocapture` in the plants warm copy (/dev/shm/claude/plants-warm/n2; it has products), find why the mutant passes, fix; a skip is never proof.
+- Gate execstack-and-zone-report-gate was still running when this leg ended (tree before the guard removal); read ~/logs/execstack-and-zone-report-gate.log, then rerun after the next sync.

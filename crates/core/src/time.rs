@@ -126,8 +126,8 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
     let who = |real_uid| Who { secure, real_uid, loader_owner: || None };
     let mut v = trust::verdict(TrustKind::Zone, &facts, who(0));
-    // A file of another owner: the real user's (asked only now, and only outside a secure process).
-    if !secure && v == Verdict::Ignored(Reason::Owner) {
+    // A file of another owner: the real user's, asked only now (a secure process admits none).
+    if v == Verdict::Ignored(Reason::Owner) {
         v = trust::verdict(TrustKind::Zone, &facts, who(sys.getuid()));
     }
     if let Verdict::Ignored(why) = v {
