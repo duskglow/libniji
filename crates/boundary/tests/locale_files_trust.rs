@@ -15,6 +15,7 @@ fn dir() -> std::path::PathBuf {
     d
 }
 
+// Trace: no spec clause (libniji trust boundary for the locale archive and category files; TRUSTED-FILES-DESIGN F4-F6, D-X.253).
 #[test]
 fn locale_files_take_the_verdict() {
     let d = dir();
