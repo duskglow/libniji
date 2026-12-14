@@ -3,7 +3,7 @@
 - Branch: task/traced-base-profile-dir (from origin/next 935bc61ef); code head ef4bcfca1 (gate2, plants2 green on keke).
 - Change: `xtask/src/tracedset.rs` now treats `NIJI_TRACED_BASE` as the store root. The check reads
   `$NIJI_TRACED_BASE/<profile>/<merge base>/`, where `<profile>` is the `fast` or `release` profile being built.
-  The fix is one line (`store.join(profile)`) plus doc comments.
+  The fix is one line (`base.map(|b| b.join(profile))`, where the base option is unwrapped) plus doc comments.
 - Decisions: D-X.280 (new, reserved through ops); D-X.276's base path sentence now points to it. What the check
   compares is unchanged. The decision views are train-owned, so records-gen leaves the tree as it is.
 - Tests: `one_store_root_serves_both_profiles_each_from_its_own_directory` covers four cases:
