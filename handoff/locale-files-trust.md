@@ -1,18 +1,30 @@
-# LOCALE-FILES-TRUST handoff (TF-5), leg 2
+# LOCALE-FILES-TRUST handoff (TF-5), leg 4 (LOCALE-FILES-TRUST-3)
 
-Branch task/locale-files-trust-2 (stacks on task/locale-files-trust).
+Branch task/locale-files-trust-3 (stacks on task/locale-files-trust-2, which holds the code).
 
-Done (review CR-LOCALE-FILES-TRUST-R1, five blockers):
-- One shared open: crates/boundary/src/trusted.rs (`open_judged`: non-blocking open, fstat, judge, map; `report_ignored`). `ld::trusted::open_trusted` wraps it with the loader's view mapper. It could not stay in `ld/` as written: `ld` is the ld.so product's feature and libc.so does not compile it.
-- `niji::trust_report` owns the second verdict (real user, overflow ID): `second_verdict`, `refused_stands`, `unmapped_owner` (moved out of `niji::time`; the zone reader calls them there).
-- Glue::map(path, locale): `true` (archive, category files, LOCPATH: `Source::file`) goes through `open_judged`; `false` (`Source::alias_file`, charmaps via `file_or_error`) is the old plain map, not judged (design F7/F9). One allow-list row stays for that plain `impl Mapper for` (permanent).
-- Mapping failure of a trusted file is ENOMEM (`Opened::Unmapped`), as before; open, fstat failure or empty: ENOENT.
-- `Mapper::rejected(path, id)`: the malformed report is keyed on the identity recorded for the mapped file.
-- Tests: `locale_files_take_the_verdict` in locale_ctype_l.rs (FIFO, 0666 plain map not judged; the other-owner half runs only as root, the real-user fallback only as non-root); `a_file_that_is_no_locale_file_is_absent_and_reported` in locale_data.rs; plants handoff/LOCALE-FILES-TRUST-plants.txt.
+Code of the story (legs 1-2): see git log; one shared trusted open in `crates/boundary/src/trusted.rs`
+(`open_judged`, `report_ignored`), `niji::trust_report` owns the second verdict; archive, category files
+and LOCPATH files are judged (`Source::file`), alias table and charmaps are not (design F7/F9).
 
-Not done / open: no iconv_open-level test of a 0666 charmap (the charmap directory is a fixed system path; the Glue-level plain map is tested instead). No setlocale before/after counts. D-X.253 record not written. `handoff` of the D-X.253 note in `trace` stays report-only.
+This leg (the gate only, no change of behaviour):
+- Cause of the s05_ctype_words / s05_ctype_legacy_objects refusals: the C conformance programs run the host
+  `localedef` through `system()`, which follows the umask (0664 under 002), so the loader refused their
+  locale. All five conformance programs that compile a locale (s04_casecmp_locales, s05_ctype_words,
+  s05_ctype_legacy_objects, s06_mbrtowc_quick_ceiling, s08_strto_internal_group) now `chmod -R u=rwX,go=rX`
+  the result; the Rust helpers that build locales (reload.rs, s23_time_symbols.rs, strto_internal_group.rs,
+  s07_locale_symbols.rs, support/oracle.rs) set modes the same way. No fixture depends on the process umask.
+- The rule is unchanged: a locale file writable by group or others is ignored, also in a process that is not
+  secure. The report line names the file and the reason ("writable by group or others"); it reaches stderr
+  only under `LD_DEBUG=trust` (otherwise the syslog datagram and the marker), as `trust_report` was designed.
+- `a_loader_change_does_not_select_the_math_suites` failed because of this branch: `locale.rs` and `trusted.rs`
+  named `niji_ld::trust`, a loader edge in boundary modules every build compiles (selftest included), so a
+  loader change selected niji-math. They now name `niji_trust::trust` (same types; boundary gets the
+  `niji-trust` dependency, lock files updated). Plant `locale-via-ld`.
+- The four niji-products failures of the first gate (printf corpus, catalogs, fstree, iconv) came from the
+  same fixture cause: all of niji-products passes in the gate on this head.
+- Plants: handoff/LOCALE-FILES-TRUST-3-plants.txt (fixture modes of the five conformance programs, the loader edge).
 
-Open at hand-back (INCOMPLETE):
-- Gate: first run (before the fixture fix) failed locale/gettext/iconv/catalog tests because localedef fixtures follow umask 002 (0664) and the verdict refuses them; fixed in tests/support/oracle.rs and s07_locale_symbols.rs (chmod go-w). Reruns locale-files-trust-2-gate2/-gate3 were killed (rc 143, cause unknown, after ~7 min), so no green gate for the final head.
-- After the fix: s07_locale_clauses 41/41 and s23_time_clauses green on keke; s07_locale_symbols still has 2 failures (ctype_words_follow_uselocale_and_setlocale, legacy_ctype_objects_give_an_old_binary_the_c_tables): conformance C programs s05_ctype_words fail status 1; stderr empty; probably a fixture locale in a path the helper does not fix (e.g. other-owner or 0664 dirs under target/test-locales built by another helper, reload.rs or the C program build). Next step: run that test with LD_DEBUG=trust or strace -e openat to see which locale file is refused, fix the fixture at its builder.
-- Unrelated in the first gate: xtask a_loader_change_does_not_select_the_math_suites, plants tests copy-2-free (concurrency with my plants), niji-products printf_corpus/catalogs/fstree/iconv (not examined).
+Not done / open: no iconv_open-level test of a 0666 charmap; no setlocale before/after counts; D-X.253 record
+not written (the trace check reports it, report-only).
+
+Do not redo: the fixture fixes above, the dependency change. Long jobs run detached (jobrun, jobwait).
