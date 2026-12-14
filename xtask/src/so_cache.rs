@@ -125,14 +125,15 @@ impl<'a> Ctx<'a> {
     }
 }
 
-/// The variables that never change what the build makes, so no key takes them: [`READS_ENV`] decides only whether a
-/// read outside the key fails the build; [`VIEW_ENV`] and [`VIEW_OUTSIDE_ENV`] say the build runs in its own view of
-/// the tree, which shows the same files at the same path (a trace still runs outside it); `CARGO_BUILD_JOBS` sets
-/// cargo's parallelism, and builds at 6 and 60 jobs make the same bytes (D-X.277). So a strict build, a gate's build in
-/// its view and a plain `cargo xtask so` share their entries.
-pub(crate) const NOT_KEY_ENV: &[&str] = &[READS_ENV, VIEW_ENV, VIEW_OUTSIDE_ENV, JOBS_ENV];
 /// Cargo's job count.
 const JOBS_ENV: &str = "CARGO_BUILD_JOBS";
+/// The variables that never change what the build makes, so no key takes them although a keyed prefix
+/// ([`ENV_PREFIXES`]) would: [`READS_ENV`] decides only whether a read outside the key fails the build; [`VIEW_ENV`] and
+/// [`VIEW_OUTSIDE_ENV`] say the build runs in its own view of the tree, and a build in the view and one without it make
+/// the same bytes; [`JOBS_ENV`] sets cargo's parallelism, and builds at 6 and 60 jobs make the same bytes (D-X.277).
+/// So a strict build, a gate's build in its view and a plain `cargo xtask so` share their entries. Unprefixed
+/// variables left out of the key are those [`ENV_EXTRA`] does not name (`LANG`, `LC_CTYPE`).
+const NOT_KEY_ENV: &[&str] = &[READS_ENV, VIEW_ENV, VIEW_OUTSIDE_ENV, JOBS_ENV];
 
 /// The names of the set variables a key may take: all but [`NOT_KEY_ENV`]. Every key part takes its names from here,
 /// `layout_verdict::host_inputs`' `NIJI_*` lines included.
