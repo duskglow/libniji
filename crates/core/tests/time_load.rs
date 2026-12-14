@@ -269,3 +269,27 @@ fn unmapped_owner_is_the_overflow_id_only_when_uid_map_leaves_it_unmapped() {
     assert!(time::unmapped_owner(&CSys, overflow.wrapping_add(1)).is_none());
     assert!(time::unmapped_owner(&CSys, 0).is_none());
 }
+
+/// A locale file the verdict refuses for owner or mode is reported once (one `sendto` attempt,
+/// made to fail so nothing reaches the system log); a refusal of type or size is quiet.
+#[test]
+fn locale_file_refusal_is_reported_once() {
+    // no spec clause (TRUSTED-FILES-DESIGN F4-F6; D-X.254, D-X.271).
+    use niji_trust::trust::{self, Facts, Identity, Kind, Verdict, Who};
+    use niji_kernel::errno::Errno;
+    use niji_kernel::testing::Faulty;
+    let tries = |kind: Kind, mode: u32, uid: u32, size: i64, ino: u64| {
+        let sys = Faulty::new(CSys);
+        assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
+        let id = Identity { dev: 1, ino, size: 3, mtime: (4, 5), ctime: (6, 7) };
+        let f = Facts { mode, uid, size, id };
+        let v = trust::verdict(kind, &f, Who { secure: true, real_uid: 0, loader_owner: || None, unmapped_owner: None });
+        assert!(matches!(v, Verdict::Ignored(_)));
+        let stands = time::refused_stands(&sys, kind, &f, true, b"/x/locale-archive", v);
+        (stands, sys.injected())
+    };
+    assert_eq!(tries(Kind::LocaleArchive, 0o100_666, 0, 100, 10), (false, 1), "archive 0666");
+    assert_eq!(tries(Kind::LocaleFile, 0o100_644, 4242, 100, 11), (false, 1), "other owner");
+    assert_eq!(tries(Kind::LocaleFile, 0o040_755, 0, 100, 12), (false, 0), "directory is quiet");
+    assert_eq!(tries(Kind::LocaleFile, 0o100_644, 0, 0, 13), (false, 0), "empty is quiet");
+}

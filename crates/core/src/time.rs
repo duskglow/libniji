@@ -126,7 +126,7 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     let size = usize::try_from(st.size).unwrap_or(usize::MAX);
     let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
     let v = trust::verdict(TrustKind::Zone, &facts, Who { secure, real_uid: 0, loader_owner: || None, unmapped_owner: None });
-    if matches!(v, Verdict::Ignored(_)) && !refused_zone_stands(sys, &facts, secure, path, v) {
+    if matches!(v, Verdict::Ignored(_)) && !refused_stands(sys, TrustKind::Zone, &facts, secure, path, v) {
         return Ok((None, id));
     }
     if size > FILE_LIMIT {
@@ -140,7 +140,7 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     }
 }
 
-/// Whether a zone file the root-only verdict `v` ignored is used after all, and the report of
+/// Whether a file of `kind` (a zone, a locale file) the root-only verdict `v` ignored is used after all, and the report of
 /// the refusal when not. Another owner (a secure process admits none) is tried as the real user,
 /// then as the overflow ID when no uid_map range covers it (D-X.281); each asked only when the
 /// one before refused, so the real user's file reads no /proc file. Only an owner or mode refusal
@@ -148,21 +148,21 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
 /// is no zone, quietly. Cold: the accepted path never enters.
 #[cold]
 #[inline(never)]
-fn refused_zone_stands<S: Sys>(sys: &S, facts: &Facts, secure: bool, path: &[u8], mut v: Verdict) -> bool {
+pub fn refused_stands<S: Sys>(sys: &S, kind: TrustKind, facts: &Facts, secure: bool, path: &[u8], mut v: Verdict) -> bool {
     let who = |real_uid, unmapped_owner| Who { secure, real_uid, loader_owner: || None, unmapped_owner };
     if v == Verdict::Ignored(Reason::Owner) && !secure {
         let uid = sys.getuid();
-        v = trust::verdict(TrustKind::Zone, facts, who(uid, None));
+        v = trust::verdict(kind, facts, who(uid, None));
         if v == Verdict::Ignored(Reason::Owner) {
-            v = trust::verdict(TrustKind::Zone, facts, who(uid, unmapped_owner(sys, facts.uid)));
+            v = trust::verdict(kind, facts, who(uid, unmapped_owner(sys, facts.uid)));
         }
     }
     let Verdict::Ignored(why) = v else { return true };
     if matches!(why, Reason::Owner | Reason::Writable) {
         let file = path.strip_suffix(b"\0").unwrap_or(path);
         let r = Report {
-            kind: TrustKind::Zone.name().as_bytes(),
-            key: facts.id.key(TrustKind::Zone),
+            kind: kind.name().as_bytes(),
+            key: facts.id.key(kind),
             file,
             reason: why.name().as_bytes(),
             program: b"",

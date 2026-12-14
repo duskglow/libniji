@@ -627,6 +627,9 @@ pub trait Source {
     fn locpath(&self) -> Option<&[u8]>;
     /// The charmap of the charset named `name` (D-6.8), loaded once.
     fn charmap(&self, name: &[u8]) -> Option<&'static crate::charmap::Charmap>;
+    /// The file at `path`, which `file` returned, is not a locale file (bad magic, offsets
+    /// outside it): the loader goes on as if it were absent, and a source may report it.
+    fn rejected(&self, _path: &[u8]) {}
 }
 
 /// The default directory of compiled locales and the archive.
@@ -803,10 +806,21 @@ fn in_archive(
     archive_slot: &mut Option<Option<archive::Archive>>,
     looked: &mut Looked,
 ) -> Option<Option<Data>> {
-    let archive = (*archive_slot.get_or_insert_with(|| src.file(ARCHIVE).and_then(archive::Archive::parse)))?;
+    let archive = (*archive_slot.get_or_insert_with(|| {
+        let bytes = src.file(ARCHIVE)?;
+        let parsed = archive::Archive::parse(bytes);
+        if parsed.is_none() {
+            src.rejected(ARCHIVE);
+        }
+        parsed
+    }))?;
     let (record, matches) = looked.record.get_or_insert_with(|| (archive.lookup(name::archive_form(parts).as_bytes()), None));
     let record = (*record)?;
-    let f = Category::parse(record.category(cat)?)?;
+    let image = record.category(cat)?;
+    let Some(f) = Category::parse(image) else {
+        src.rejected(ARCHIVE);
+        return None;
+    };
     let matches = *matches.get_or_insert_with(|| codeset_matches(record.category(Cat::Ctype), parts.codeset));
     Some(matches.then_some(Data::File(f)))
 }
@@ -816,8 +830,12 @@ fn in_archive(
 /// candidate's codeset is not the requested one.
 fn in_dir(src: &impl Source, cat: Cat, dir: &[u8], cand: &[u8], codeset: Option<&[u8]>) -> Option<Option<Data>> {
     let mut buf = [0u8; 3 * name::MAX_NAME];
-    let data = src.file(path(&mut buf, &[dir, b"/", cand, b"/", cat.file_name()])?)?;
-    let f = Category::parse(data)?;
+    let file = path(&mut buf, &[dir, b"/", cand, b"/", cat.file_name()])?;
+    let data = src.file(file)?;
+    let Some(f) = Category::parse(data) else {
+        src.rejected(file);
+        return None;
+    };
     let ctype = if cat == Cat::Ctype { Some(data) } else { src.file(path(&mut buf, &[dir, b"/", cand, b"/LC_CTYPE"])?) };
     Some(codeset_matches(ctype, codeset).then_some(Data::File(f)))
 }

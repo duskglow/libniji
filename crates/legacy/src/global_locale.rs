@@ -186,6 +186,9 @@ pub trait Mapper: Objects {
     fn read_prefix(&self, path: &[u8], buf: &mut [u8]) -> Option<usize>;
     /// Call `f` with the name of each entry of the directory `path`.
     fn list_dir(&self, path: &[u8], f: &mut dyn FnMut(&[u8]));
+    /// The file at `path`, which [`Mapper::map`] returned, is not a locale file: the load goes
+    /// on as if it were absent (the POSIX layer reports it).
+    fn rejected(&self, _path: &[u8]) {}
 }
 
 fn addr_of<T: ?Sized>(r: &'static T) -> usize {
@@ -778,6 +781,12 @@ pub fn invalidate() -> usize {
 }
 
 impl<M: Mapper> Source for Files<'_, M> {
+    #[cold]
+    #[inline(never)]
+    fn rejected(&self, path: &[u8]) {
+        self.m.rejected(path);
+    }
+
     fn file(&self, path: &[u8]) -> Option<&'static [u8]> {
         let generation = GENERATION.load(Acquire);
         let n = FILE_COUNT.load(Acquire);
