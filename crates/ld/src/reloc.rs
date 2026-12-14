@@ -1272,54 +1272,50 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool, const LAZY: bool>(set:
             let mut window = loads.window(text);
             rs.relative_prefix(prefix, |at, a| relative::<A, I>(img, loads, o, &mut window, at, a, text))?;
         }
-        if LAZY {
-            // An entry's error ends the walk; [`unresolved_slot`] resumes it past a lazy `JUMP_SLOT`.
-            while let Err(e) = pass1_walk::<A, I, MEMO>(&mut rs, &mut deferred, set, i, o, loads, text, img, unique, &vmemo, &mut wants, answers) {
-                unresolved_slot::<A, I>(o, i, loads, rs.clone(), false, img, e)?;
+        // A `while let` rather than `for`, so that the `LAZY` copy can hand the walk on to
+        // [`unresolved_slot`]; the plain copy keeps the iterator in registers all the same.
+        while let Some(r) = rs.next() {
+            // B + A, most of a shared object's entries: written here as `one` would, without its
+            // object lookup and dispatch.
+            if r.kind == RelocKind::Relative {
+                put::<A, I>(img, loads, o, &r, field::<A>(r.kind, 0, o.bias, &r)?, text)?;
+                continue;
             }
-        } else {
-            pass1_walk::<A, I, MEMO>(&mut rs, &mut deferred, set, i, o, loads, text, img, unique, &vmemo, &mut wants, answers)?;
+            // A symbol reference over the validated tables (LD-SYMBOL-VALIDATE-ONCE), as `one` would
+            // write it: the field now, or for an IFUNC definition the field checked and deferred.
+            if quick_kind(r.kind) {
+                let quick = if MEMO { answers.quick(set, i, r.sym, unique, &mut wants) } else { quick_target(set, i, r.sym, unique, &mut wants) };
+                if let Some(t) = quick {
+                    let t = match t {
+                        Ok(t) => t,
+                        // Only in [`pass1_lazy`]'s copy: a `JUMP_SLOT` left to its first call.
+                        Err(e) if LAZY => {
+                            unresolved_slot::<A, I>(o, i, loads, rs.clone(), false, img, e)?;
+                            continue;
+                        }
+                        Err(e) => return Err(e),
+                    };
+                    if t.ifunc {
+                        if !loads.inside(o.elf(), r.offset, 8, false) {
+                            return Err(RelocError::Outside(r.offset));
+                        }
+                        deferred = true;
+                    } else {
+                        put::<A, I>(img, loads, o, &r, field::<A>(r.kind, t.s, o.bias, &r)?, text)?;
+                    }
+                    continue;
+                }
+            }
+            match one::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers) {
+                Ok(d) => deferred |= d,
+                Err(e) if LAZY => unresolved_slot::<A, I>(o, i, loads, rs.clone(), false, img, e)?,
+                Err(e) => return Err(e),
+            }
         }
     }
     Ok(deferred)
 }
 
-/// [`pass1_entries`]' walk of the entries left in `rs`, stopping at the first error; `deferred` is
-/// set when an entry is deferred.
-#[allow(clippy::too_many_arguments, clippy::inline_always)]
-#[inline(always)]
-fn pass1_walk<'a, A: Arch, I: Image, const MEMO: bool>(
-    rs: &mut crate::elf::Relas<'a, A>, deferred: &mut bool, set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool,
-    img: &mut I, unique: &mut dyn UniqueRegistry, vmemo: &VersionMemo, wants: &mut Wants, answers: &mut Answers<'_>,
-) -> Result<(), RelocError<'a>> {
-    for r in rs.by_ref() {
-        // B + A, most of a shared object's entries: written here as `one` would, without its
-        // object lookup and dispatch.
-        if r.kind == RelocKind::Relative {
-            put::<A, I>(img, loads, o, &r, field::<A>(r.kind, 0, o.bias, &r)?, text)?;
-            continue;
-        }
-        // A symbol reference over the validated tables (LD-SYMBOL-VALIDATE-ONCE), as `one` would
-        // write it: the field now, or for an IFUNC definition the field checked and deferred.
-        if quick_kind(r.kind) {
-            let quick = if MEMO { answers.quick(set, i, r.sym, unique, wants) } else { quick_target(set, i, r.sym, unique, wants) };
-            if let Some(t) = quick {
-                let t = t?;
-                if t.ifunc {
-                    if !loads.inside(o.elf(), r.offset, 8, false) {
-                        return Err(RelocError::Outside(r.offset));
-                    }
-                    *deferred = true;
-                } else {
-                    put::<A, I>(img, loads, o, &r, field::<A>(r.kind, t.s, o.bias, &r)?, text)?;
-                }
-                continue;
-            }
-        }
-        *deferred |= one::<A, I>(set, i, loads, &r, false, text, img, unique, vmemo, answers)?;
-    }
-    Ok(())
-}
 
 /// Relocate every object of `set`, in reverse load order (the program last; L14-8).
 ///
