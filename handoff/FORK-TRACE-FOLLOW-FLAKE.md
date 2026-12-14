@@ -9,7 +9,7 @@ Branch `task/fork-trace-follow-flake` (from next 845572c1d).
 gdb follows the first fork child and detaches the parent, which keeps running and prints its fault line with two
 `fprintf` calls (`fault_count.h`: "faults N", then " major M\n", two writes on purpose, for the traced layout). The
 tracer's class line can land between the two writes, so it no longer starts a line and the class looks unfollowed.
-The 12-14 keke failure (dl-lazy-start-cost-forkrep, run 1) shows this in its tail, newest first:
+The 12-14 keke failure (dl-lazy-start-cost-forkrep, run 1) shows this in its tail (the test prints it newest first; here oldest first):
 ` major 0 | trace_gdb: class base: 1 fork(s) followed | node count ... | faults 2 major 0`. The base-erms line is
 missing and the parsed list is `[("base", 1)]`: base-erms's line started with "faults 2". The fork was followed.
 
