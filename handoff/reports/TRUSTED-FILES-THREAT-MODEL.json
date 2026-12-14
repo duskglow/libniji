@@ -1,0 +1,22 @@
+{
+  "task": "TRUSTED-FILES-THREAT-MODEL",
+  "result": "Threat model for TF-3, TF-4, TF-5 and TRUST-MSEAL: 17 attacker capabilities (in/out), per-story closes/must-never/residuals, 7 shared mechanisms, a 17-item review checklist; finds a user-namespace compatibility gap (G1) and a TRUST-MSEAL scope error (G2)",
+  "branch": "task/trusted-files-threat-model",
+  "head": "9c09c6848",
+  "jobs": [],
+  "rulings": [
+    {"item": "G1: in a user namespace without root mapped, host files show owner 65534; a static program has no loader owner, so TF-5 as briefed refuses every system locale there", "recommendation": "a static program treats its own file's owner as the loader owner; test dynamic and static under unshare -r (checklist C12)"},
+    {"item": "G2: TRUST-MSEAL's brief seals the cache and preload in open_trusted, but the loader unmaps both after use and callers discard views that fail their parse", "recommendation": "scope TRUST-MSEAL to the accepted locale mappings (keep-for-life step after acceptance), count on setlocale rows, state its gain as exploit hardening only"},
+    {"item": "G3: real user admitted only when AT_UID == AT_EUID, from the auxiliary vector (tightens D-X.254)", "recommendation": "yes, recorded in TF-3's extension of D-X.254"},
+    {"item": "G4: in a secure process, require objects found through the cache to pass object_trusted (no extra system call; differences row)", "recommendation": "yes, as a separate decision after TF-4, not in TF-4's brief"}
+  ],
+  "informational": [
+    "Q1: TF-3 should check that the readers parse the cache a distribution's ldconfig writes on Yohane; otherwise Malformed records fire at LOG_CRIT on every secure start",
+    "Q3: R5's 'size bound and cleanup' is met only by bounded names and the tmpfs clear at boot; no count bound; no record of the owner confirming that reading",
+    "A lab host runs kernel 7.0, so TRUST-MSEAL's 'with mseal' tests can run there instead of being skipped"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "design document only; the gain is review rounds avoided on four stories", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
