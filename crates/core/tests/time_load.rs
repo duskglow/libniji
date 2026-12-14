@@ -225,7 +225,7 @@ fn zone_file_takes_the_trust_verdict() {
     tz.pop();
     assert_eq!(attempts(Some(&tz), b"/nonexistent\0", false), (32_400, 0), "TZ=:file");
     // A directory is no zone and is not reported (only owner and mode refusals are).
-    let dir = [&b":"[..], d.as_os_str().as_encoded_bytes(), b"\0"].concat();
+    let dir = [&b":"[..], d.as_os_str().as_encoded_bytes()].concat();
     assert_eq!(attempts(Some(&dir), b"/nonexistent\0", false), (0, 0), "TZ names a directory");
     // A secure process takes only root's files: the user's is reported and is no zone.
     let secure = attempts(None, &put("sec", 0o644), true);
