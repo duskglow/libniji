@@ -13,6 +13,6 @@ directory-report-off | crates/boundary/src/ld/exec_stack.rs | lit:report(&s, why
 # zone-real-user-dropped: CAUGHT, caught by time_load zone_file_takes_the_trust_verdict
 # zone-real-user-in-secure: CAUGHT, caught by time_load zone_file_takes_the_trust_verdict
 # zone-size-bound: CAUGHT, caught by time_load s23_6_c_0
-# zone-empty-reported: CAUGHT, caught by niji_ld trust::tests::size_bounds_table
+# zone-empty-reported: CAUGHT, caught by niji_trust trust::tests::size_bounds_table
 # fragment-report-off: CAUGHT, caught by exec_stack exec_stack_allowlist_reports_ignored
 # directory-report-off: CAUGHT, caught by exec_stack exec_stack_allowlist_reports_ignored

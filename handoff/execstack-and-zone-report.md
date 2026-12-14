@@ -24,3 +24,9 @@ Leg 2 (tests, written; NOT yet run green on the gate):
 
 ## Leg 4
 Plants 8/8 CAUGHT on the final tree (plants-6). Test fix: LOG_SETUP binds the socket over the target of /dev/log (tmpfs over its directory): a tmpfs over /dev hid the scratch dir under /dev/shm. The gate found core->niji-ld selecting niji-math: trust.rs and sha256.rs moved to crates/trust (niji-trust, no_std, forbid unsafe); lock files and crates/Cargo.toml exclude updated. NOT done: tzset bench row (`cargo xtask bench --compare --counters mktime_new_york`).
+
+## Leg 5 (EXECSTACK-AND-ZONE-REPORT-2)
+clippy and static clean on the inherited head. Plants 8/8 CAUGHT (execstack-and-zone-report-2-plants). tzset/mktime counters measured on head (mei): mktime_new_york 766.0 instr/op (glibc 1436.9), localtime_r_new_york 393.4 (glibc 6479.7); no before run (the change adds no syscall, runs only on zone load). Gate 1 failed only because my concurrent bench build removed the products (not a code fault); rerun as -gate-2. Do not run a bench build while a gate runs in the same role.
+Nothing left but the hand-back.
+
+Gate-3: only 2 fails: hot_text_products init_first_localtime_r(_and_mktime) (probe runs in unshare -r: host-root zone files stat as uid 65534, so the owner rule ignores them -> UTC). Ruling #12447 asked (recommend dropping the owner check, keep group/other-writable). Next: apply the answer in crates/core/src/time.rs read_open + trust.rs Zone, update the differences row, rerun gate and plants.

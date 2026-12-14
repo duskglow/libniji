@@ -1,0 +1,11 @@
+{
+ "task": "EXECSTACK-AND-ZONE-REPORT-2",
+ "result": "INCOMPLETE: gate red on 2 localtime page-fault probes (zone owner rule vs user namespace); ruling #12447",
+ "branch": "task/execstack-and-zone-report-2",
+ "head": "HEAD",
+ "jobs": [{"host": "mei", "label": "execstack-and-zone-report-2-gate-3"}, {"host": "mei", "label": "execstack-and-zone-report-2-plants"}, {"host": "mei", "label": "execstack-and-zone-report-2-counts-3"}],
+ "rulings": [{"item": "zone owner rule ignores host-root zone files inside a user namespace (uid 65534)", "recommendation": "drop the owner check, keep the group/other-writable check"}],
+ "informational": ["counts: no before run; mktime_new_york 766.0 instr/op, localtime_r_new_york 393.4 on head, both far under glibc; the change adds no system call"],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "ignored zone file or execstack fragment reported once", "before": null, "after": null, "unit": null, "measured": true}, {"kind": "perf", "what": "mktime_new_york instr/op on head (no before)", "before": null, "after": 766, "unit": "instr", "measured": true}]
+}
