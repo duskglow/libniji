@@ -54,8 +54,10 @@ const KEEP_SETS: usize = 3;
 /// Traces kept (about 0.2 MB each).
 const KEEP_TRACES: usize = 4;
 /// Variables that change what the build makes, besides those of `layout_verdict` and the prefixed ones below. `LANG`
-/// is not one: a build under `C` and one under `en_US.UTF-8` make the same bytes (D-X.277).
-const ENV_EXTRA: &[&str] = &["AR", "CFLAGS", "CPPFLAGS", "LDFLAGS", "SOURCE_DATE_EPOCH", "HOTTEXT_GDB", "LC_ALL", "LC_COLLATE", "LC_CTYPE", "PYTHONPATH", "PYTHONHASHSEED", "TZ", "SHELL"];
+/// is not one: a build under `C` and one under `en_US.UTF-8` make the same bytes; nor `LC_CTYPE`: a build with
+/// `C.UTF-8` (which python3 sets for its children when LANG is unset or `C`, so in the gate's products step run by
+/// `tools/so_view.py`) and one without it make the same bytes (D-X.277).
+const ENV_EXTRA: &[&str] = &["AR", "CFLAGS", "CPPFLAGS", "LDFLAGS", "SOURCE_DATE_EPOCH", "HOTTEXT_GDB", "LC_ALL", "LC_COLLATE", "PYTHONPATH", "PYTHONHASHSEED", "TZ", "SHELL"];
 /// Every variable with one of these prefixes is a key input (`NIJI_FULL_PROFILE`, `NIJI_LAYOUT_TRACE`, the plants
 /// tag, `RUSTFLAGS`, `CARGO_*`, ...).
 const ENV_PREFIXES: &[&str] = &["NIJI_", "CARGO", "RUST"];
@@ -1255,10 +1257,11 @@ mod tests {
     fn a_gate_entry_serves_a_plain_build_at_the_same_tree() {
         // no spec clause: tooling (PRODUCT-CACHE-KEY-ENV): the gate's products step stores its set from its own view
         // of the tree (NIJI_SO_VIEW, NIJI_SO_VIEW_OUTSIDE) under NIJI_SO_READS=key; a plain `cargo xtask so` at the
-        // same tree, with none of the three and another LANG and CARGO_BUILD_JOBS (D-X.277), is a hit on that entry.
+        // same tree, with none of the three, without the LC_CTYPE python3 gives the view's children, and with another
+        // LANG and CARGO_BUILD_JOBS (D-X.277), is a hit on that entry.
         let f = fx("gate-then-plain");
         let root = f.root.display().to_string();
-        let gate = [(READS_ENV, READS_KEY), (VIEW_ENV, root.as_str()), (VIEW_OUTSIDE_ENV, "5"), (JOBS_ENV, "6")];
+        let gate = [(READS_ENV, READS_KEY), (VIEW_ENV, root.as_str()), (VIEW_OUTSIDE_ENV, "5"), (JOBS_ENV, "6"), ("LC_CTYPE", "C.UTF-8")];
         let stored = build_and_store(&f, &gate, "fast traced");
         clear(&f);
         let shell = [("LANG", "en_US.UTF-8"), (JOBS_ENV, "60")];
