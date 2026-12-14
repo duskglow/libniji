@@ -243,9 +243,12 @@ impl UidMapScan {
         self.mapped |= covers;
     }
 
-    /// The overflow ID when no range of the whole map covers it.
+    /// The overflow ID when no range of the whole map covers it. A last line with no newline is
+    /// judged too; nothing after the last newline is no line.
     pub fn finish(mut self) -> Option<Unmapped> {
-        self.end_line();
+        if self.len > 0 {
+            self.end_line();
+        }
         if self.mapped { None } else { Some(Unmapped(self.uid)) }
     }
 }
@@ -450,10 +453,11 @@ mod tests {
             let long = [b' '; MAP_LINE + 1];
             assert!(scan(&long, step).is_none(), "line too long");
             let mut many = b"0 1000 1\n".repeat(MAP_LINES - 1);
+            many.extend_from_slice(b"0 1000 1");
             assert!(scan(&many, step).is_some(), "the most lines, the last one unended");
             many.extend_from_slice(b"\n");
             assert!(scan(&many, step).is_some(), "the most lines");
-            many.truncate(many.len() - 1);
+            many.truncate(many.len() - b"0 1000 1\n".len());
             many.extend_from_slice(b"60000 1 6000\n");
             assert!(scan(&many, step).is_none(), "a late covering line");
             let mut over = b"\n".repeat(MAP_LINES);
