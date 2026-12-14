@@ -648,23 +648,28 @@ fn s27_1_c_2_dlmopen_namespaces() {
 }
 
 /// Lazy binding's object: `answer` needs nothing; the other functions call through `JUMP_SLOT`s that
-/// no object defines when it is opened (`not_defined_anywhere`, `vec_args`, `ymm_args`, `raced`) or
-/// ever (`really_missing`).
+/// no object defines when it is opened (`not_defined_anywhere`, `vec_args`, `ymm_args`, `zmm_args`,
+/// `raced`) or ever (`really_missing`).
 const LIB_LAZY: &str = r#"#include <immintrin.h>
 extern int not_defined_anywhere(int);
 extern int really_missing(int);
 extern double vec_args(double, double, double, double, double, double, double, double, long, long, long, long, long, long, long);
 extern int raced(int);
 __attribute__((target("avx"))) extern double ymm_args(__m256d, __m256d);
+__attribute__((target("avx512f"))) extern double zmm_args(__m512d, __m512d);
 int answer(void) { return 42; }
 int use_it(int x) { return not_defined_anywhere(x); }
 int use_missing(int x) { return really_missing(x); }
 double use_vec(void) { return vec_args(1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384); }
 __attribute__((target("avx"))) double use_ymm(void) { return ymm_args(_mm256_set_pd(1, 2, 4, 8), _mm256_set_pd(16, 32, 64, 128)); }
+__attribute__((target("avx512f"))) double use_zmm(void) {
+    return zmm_args(_mm512_set_pd(1, 2, 4, 8, 16, 32, 64, 128), _mm512_set_pd(256, 512, 1024, 2048, 4096, 8192, 16384, 32768));
+}
 int use_raced(int x) { return raced(x); }
 "#;
-/// The definitions, opened later `RTLD_GLOBAL`. `vec_args` and `ymm_args` are IFUNCs whose resolvers
-/// clear every vector register (`vzeroall` with AVX, else `pxor`) inside the lazy binding entry.
+/// The definitions, opened later `RTLD_GLOBAL`. `vec_args`, `ymm_args` and `zmm_args` are IFUNCs whose
+/// resolvers clear every vector register (`vzeroall` with AVX, else `pxor`; `zmm_args`'s also every
+/// `zmm` argument register whole) inside the lazy binding entry.
 const LIB_LAZY_DEFS: &str = r#"#include <immintrin.h>
 int not_defined_anywhere(int x) { return x + 1000; }
 int raced(int x) { return x * 3; }
@@ -686,6 +691,17 @@ __attribute__((target("avx"))) static double ymm_impl(__m256d x, __m256d y) {
 }
 static void *ymm_resolve(void) { clobber(); return (void *)ymm_impl; }
 __attribute__((target("avx"))) double ymm_args(__m256d, __m256d) __attribute__((ifunc("ymm_resolve")));
+__attribute__((target("avx512f"))) static double zmm_impl(__m512d x, __m512d y) {
+    double o[8];
+    _mm512_storeu_pd(o, _mm512_add_pd(x, y));
+    return o[0] + o[1] + o[2] + o[3] + o[4] + o[5] + o[6] + o[7];
+}
+static void *zmm_resolve(void) {
+    clobber();
+    __asm__ volatile("vpxord %%zmm0,%%zmm0,%%zmm0; vpxord %%zmm1,%%zmm1,%%zmm1; vpxord %%zmm2,%%zmm2,%%zmm2; vpxord %%zmm3,%%zmm3,%%zmm3; vpxord %%zmm4,%%zmm4,%%zmm4; vpxord %%zmm5,%%zmm5,%%zmm5; vpxord %%zmm6,%%zmm6,%%zmm6; vpxord %%zmm7,%%zmm7,%%zmm7" ::: "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7");
+    return (void *)zmm_impl;
+}
+__attribute__((target("avx512f"))) double zmm_args(__m512d, __m512d) __attribute__((ifunc("zmm_resolve")));
 "#;
 /// argv[1]: the directory, argv[2]: the case; exits with the number of the first failed check.
 const LAZY_PROG: &str = r#"#include <dlfcn.h>
@@ -699,6 +715,18 @@ static int (*raced_fn)(int);
 static volatile int go;
 static void *racer(void *arg) { while (!go) {} return (void *)(long)raced_fn((int)(long)arg); }
 static int avx(void) { unsigned a, b, c, d; __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1), "c"(0)); return (c >> 27 & 1) && (c >> 28 & 1); }
+/* AVX512F, with the OS saving opmask, ZMM_Hi256 and Hi16_ZMM (XCR0 bits 5-7) besides SSE and AVX. */
+static int avx512(void) {
+    unsigned a, b, c, d, hi;
+    if (!avx()) return 0;
+    __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(7), "c"(0));
+    if (!(b >> 16 & 1)) return 0;
+    __asm__ volatile("xgetbv" : "=a"(a), "=d"(hi) : "c"(0));
+    return (a & 0xe6) == 0xe6;
+}
+/* What atexit registers through (atexit itself is in the static part this link leaves out). */
+extern int __cxa_atexit(void (*)(void *), void *, void *);
+static void at_exit(void *arg) { (void)arg; fputs("exit handler ran\n", stderr); }
 int main(int argc, char **argv) {
     if (argc < 3) return 99;
     const char *dir = argv[1], *c = argv[2];
@@ -719,15 +747,21 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (!strcmp(c, "bindnow")) return dlopen(at(dir, "liblazy.so"), RTLD_LAZY) ? 1 : 0;
-    void *h = dlopen(at(dir, strcmp(c, "ibt") ? "liblazy.so" : "libibt.so"), RTLD_LAZY | RTLD_GLOBAL);
+    const char *lazy = strcmp(c, "ibt") ? "liblazy.so" : "libibt.so";
+    void *h = dlopen(at(dir, lazy), RTLD_LAZY | RTLD_GLOBAL);
     if (!h) return fail(10, "lazy dlopen");
     int (*answer)(void) = (int (*)(void))dlsym(h, "answer");
     if (!answer || answer() != 42) return fail(11, "answer");
     if (!strcmp(c, "missing")) {
         int (*use_missing)(int) = (int (*)(int))dlsym(h, "use_missing");
+        /* The end is immediate: no exit handler runs and buffered output stays unwritten (probed). */
+        if (__cxa_atexit(at_exit, 0, 0)) return 21;
+        printf("buffered output\n");
         use_missing(1);
         return 12;
     }
+    /* Opening it again with RTLD_NOW succeeds while `really_missing` is still unresolved (probed). */
+    if (!dlopen(at(dir, lazy), RTLD_NOW)) return fail(22, "RTLD_NOW again");
     void *d = dlopen(at(dir, "liblazydefs.so"), RTLD_LAZY | RTLD_GLOBAL);
     if (!d) return fail(13, "definitions");
     int (*use_it)(int) = (int (*)(int))dlsym(h, "use_it");
@@ -741,6 +775,13 @@ int main(int argc, char **argv) {
         if (v != 255.0) { fprintf(stderr, "use_ymm %f\n", v); return 16; }
     } else {
         fprintf(stderr, "SKIP ymm arguments: no AVX\n");
+    }
+    if (avx512()) {
+        double (*use_zmm)(void) = (double (*)(void))dlsym(h, "use_zmm");
+        double v = use_zmm();
+        if (v != 65535.0) { fprintf(stderr, "use_zmm %f\n", v); return 23; }
+    } else {
+        fprintf(stderr, "SKIP zmm arguments: no AVX512F or the OS does not save its state\n");
     }
     raced_fn = (int (*)(int))dlsym(h, "use_raced");
     pthread_t t[8];
@@ -792,11 +833,13 @@ fn now_marker_only(src: &Path, dst: &Path, keep: &str) {
 
 /// s27_1_c_1_2 (`RTLD_LAZY`: functions bound at their first call; libniji#36): an object opened
 /// `RTLD_LAZY` whose `JUMP_SLOT`s name functions no object defines yet loads; a later `RTLD_GLOBAL`
-/// object's definitions are reached at the first call with every integer, `xmm` and `ymm` argument
-/// intact across an IFUNC resolver that clears the vector registers; eight threads racing a first
-/// call all reach the definition; `dlclose` of the definer keeps it while the caller stays; a
-/// `-z ibtplt` object (second PLT) binds the same way. A call that still finds no definition ends
-/// the process with the reference's text and 127 (probed). `RTLD_NOW`, an object with any one of
+/// object's definitions are reached at the first call with every integer, `xmm`, `ymm` and `zmm`
+/// argument intact across an IFUNC resolver that clears the vector registers; eight threads racing a
+/// first call all reach the definition; `dlclose` of the definer keeps it while the caller stays; a
+/// `-z ibtplt` object (second PLT) binds the same way; opening it again with `RTLD_NOW` succeeds
+/// while a slot is unresolved. A call that still finds no definition ends the process with the
+/// reference's text and 127, running no exit handler and writing no buffered output (each probed).
+/// `RTLD_NOW` on a first open, an object with any one of
 /// `DF_1_NOW`, `DF_BIND_NOW` or `DT_BIND_NOW` (each fails at load on the reference too; probed) and
 /// `LD_BIND_NOW=1` still fail at load.
 #[test]
@@ -829,10 +872,13 @@ fn s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called() {
     };
     for (case, env) in [("main", None), ("ibt", None), ("now", None), ("bindnow", Some(("LD_BIND_NOW", "1")))] {
         let o = run(case, env);
-        assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "case {case}; stderr: {}", String::from_utf8_lossy(&o.stderr));
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "case {case}; stderr: {err}");
+        err.lines().filter(|l| l.starts_with("SKIP")).for_each(|l| eprintln!("case {case}: {l}"));
     }
     let o = run("missing", None);
     let want = format!("{}: symbol lookup error: {}/liblazy.so: undefined symbol: really_missing\n", p.display(), d.display());
-    assert_eq!((o.status.code(), String::from_utf8_lossy(&o.stderr).into_owned()), (Some(127), want), "a call that finds no definition");
+    let got = (o.status.code(), String::from_utf8_lossy(&o.stderr).into_owned(), String::from_utf8_lossy(&o.stdout).into_owned());
+    assert_eq!(got, (Some(127), want, String::new()), "a call that finds no definition (status, stderr, stdout)");
     std::fs::remove_dir_all(&d).ok();
 }

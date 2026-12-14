@@ -1,0 +1,3 @@
+# DL-LAZY-UNRESOLVED-2: the unresolved-call end runs no exit handler and writes no buffered output.
+# The 512-bit save-mask plant (andl $0xe7 -> $0x7) needs an AVX-512 host; owed after landing (D-27.121).
+exit-runs-handlers | crates/boundary/src/ld/dlopen/lazy.rs | lit:crate::ld::io::exit(niji_ld::program::FAILURE) ==> crate::process::exit(niji_ld::program::FAILURE) | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:a call that finds no definition

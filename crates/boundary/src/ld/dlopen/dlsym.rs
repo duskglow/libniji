@@ -204,31 +204,31 @@ fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> O
     let buf = super::room(&mut buf0, s_buf, l.n, 0);
     let local = super::room(&mut local0, s_local, l.n, 0);
     let (len, named, space) = match handle {
-    RTLD_DEFAULT | RTLD_NEXT => {
-        let who = caller_index(l, caller);
-        let Some(len) = caller_scope(l, who, handle == RTLD_NEXT, buf, local) else {
-            dlerr::set(&[fname, b": cannot allocate memory"]);
-            return None;
-        };
-        (len, who, l.nodes[who].ns)
-    }
-    h if h == crate::ld::debug::vdso_map() => return vdso_find(sym, ver),
-    h => {
-        let Some(i) = handle_index(l, h) else {
-            dlerr::set(&[fname, b": invalid handle"]);
-            return None;
-        };
-        if i == 0 {
-            buf[..l.n_global].copy_from_slice(l.global());
-            (l.n_global, 0, 0)
-        } else {
-            let llen = super::local_scope(l, i, local);
-            for (b, &o) in buf.iter_mut().zip(&local[..llen]) {
-                *b = super::ix(o);
-            }
-            (llen, i, l.nodes[i].ns)
+        RTLD_DEFAULT | RTLD_NEXT => {
+            let who = caller_index(l, caller);
+            let Some(len) = caller_scope(l, who, handle == RTLD_NEXT, buf, local) else {
+                dlerr::set(&[fname, b": cannot allocate memory"]);
+                return None;
+            };
+            (len, who, l.nodes[who].ns)
         }
-    }
+        h if h == crate::ld::debug::vdso_map() => return vdso_find(sym, ver),
+        h => {
+            let Some(i) = handle_index(l, h) else {
+                dlerr::set(&[fname, b": invalid handle"]);
+                return None;
+            };
+            if i == 0 {
+                buf[..l.n_global].copy_from_slice(l.global());
+                (l.n_global, 0, 0)
+            } else {
+                let llen = super::local_scope(l, i, local);
+                for (b, &o) in buf.iter_mut().zip(&local[..llen]) {
+                    *b = super::ix(o);
+                }
+                (llen, i, l.nodes[i].ns)
+            }
+        }
     };
     let want = ver.map_or(Want::Default, Want::Version);
     let req = Request::new(sym, want);
@@ -237,38 +237,38 @@ fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> O
     let start = l.global.slice(l.n_start_global).unwrap_or(&[]);
     let found = symbols::lookup(syms, Scope::global(&buf[..len]), &req, &mut Uniq { table: &mut l.unique, syms, start, binds: None, space, nodes: &l.nodes });
     let Ok(Some(f)) = found else {
-    let mut path = PathBuf::default();
-    let obj = object_name(l, named, &mut path);
-    if matches!(found, Err(LookupError::NoMemory)) {
-        let t = symbols::UNIQUE_NO_MEMORY;
-        dlerr::set(&[obj, b": ", t.strip_suffix(b"\n").unwrap_or(t)]);
+        let mut path = PathBuf::default();
+        let obj = object_name(l, named, &mut path);
+        if matches!(found, Err(LookupError::NoMemory)) {
+            let t = symbols::UNIQUE_NO_MEMORY;
+            dlerr::set(&[obj, b": ", t.strip_suffix(b"\n").unwrap_or(t)]);
+            return None;
+        }
+        match ver {
+            Some(v) => dlerr::set(&[obj, b": undefined symbol: ", sym, b", version ", v]),
+            None => dlerr::set(&[obj, b": undefined symbol: ", sym]),
+        }
         return None;
-    }
-    match ver {
-        Some(v) => dlerr::set(&[obj, b": undefined symbol: ", sym, b", version ", v]),
-        None => dlerr::set(&[obj, b": undefined symbol: ", sym]),
-    }
-    return None;
     };
     if f.def.st.bind() == STB_GNU_UNIQUE {
-    super::pin_unique(l, mark);
+        super::pin_unique(l, mark);
     }
     let o = objs_of(&l.objs, l.n)[f.obj];
     let st = f.def.st;
     let at = |v: u64| usize::try_from(v).unwrap_or(0);
     match st.kind() {
-    STT_TLS => {
-        let Some(p) = o.tls else {
-            let mut path = PathBuf::default();
-            dlerr::set(&[object_name(l, f.obj, &mut path), b": cannot find the thread-local block of symbol ", sym]);
-            return None;
-        };
-        // An on-demand block (DL-19) is made for the calling thread now, as an access would.
-        Some(Answer::At(super::super::tls::thread_address(p, st.value, true)))
-    }
-    STT_GNU_IFUNC => Some(Answer::Resolve(at(o.bias.wrapping_add(st.value)))),
-    _ if st.shndx == SHN_ABS => Some(Answer::At(at(st.value))),
-    _ => Some(Answer::At(at(o.bias.wrapping_add(st.value)))),
+        STT_TLS => {
+            let Some(p) = o.tls else {
+                let mut path = PathBuf::default();
+                dlerr::set(&[object_name(l, f.obj, &mut path), b": cannot find the thread-local block of symbol ", sym]);
+                return None;
+            };
+            // An on-demand block (DL-19) is made for the calling thread now, as an access would.
+            Some(Answer::At(super::super::tls::thread_address(p, st.value, true)))
+        }
+        STT_GNU_IFUNC => Some(Answer::Resolve(at(o.bias.wrapping_add(st.value)))),
+        _ if st.shndx == SHN_ABS => Some(Answer::At(at(st.value))),
+        _ => Some(Answer::At(at(o.bias.wrapping_add(st.value)))),
     }
 }
 
