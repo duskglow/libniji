@@ -271,8 +271,7 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // 4. Secure mode, decided once (AT_SECURE only); the UNSECURE names leave the environment before
     // anything below reads an LD_* name (threat model rule 1). The vector then moves down to follow
     // the shorter environment, so the program finds it where the kernel's layout puts it.
-    let aux = Auxv::from_words(first);
-    let secure = start::secure(&aux);
+    let aux = Auxv::from_words(first); let secure = start::secure(&aux);
     // The trust facts (D-X.254, M2), from the vector alone: the real user counts only when it is
     // the effective one.
     let real_uid = aux.get(AT_UID).zip(aux.get(AT_EUID)).filter(|(u, e)| u == e).and_then(|(u, _)| u32::try_from(u).ok()).unwrap_or(0);
