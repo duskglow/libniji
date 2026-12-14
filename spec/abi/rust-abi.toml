@@ -34,7 +34,7 @@ status = "current"
 # The native C ABI version node the dylib's stateful services call (spec/abi/native.tsv,
 # include/niji/native.h); the newest node any of its references names.
 native_c_abi = "NIJI_NATIVE_1"
-hash = "b4a17b0ef811ee2c"
+hash = "39fc9a4fcb5903de"
 
 # The compiler, exactly as `rustc -vV` reports it on the reference system (the test VM:
 # Ubuntu 24.04, x86_64; rustup channel "stable" on 2026-10-02).
@@ -94,11 +94,12 @@ remap_path_prefix = "/niji"
 # The crates compiled into the dylib, in build order. Each entry: the crate root, then the
 # crates it is given with --extern. All but the last are rlibs; the last is the dylib.
 [lr1.crates]
-order = ["niji_kernel", "niji_rt", "niji_mem", "niji", "niji_math", "niji_native"]
+order = ["niji_kernel", "niji_rt", "niji_mem", "niji_trust", "niji", "niji_math", "niji_native"]
 niji_kernel = ["crates/kernel/src/lib.rs"]
 niji_rt = ["crates/rt/src/lib.rs", "niji_kernel"]
 niji_mem = ["crates/mem/src/lib.rs"]
-niji = ["crates/core/src/lib.rs", "niji_kernel", "niji_mem", "niji_rt"]
+niji_trust = ["crates/trust/src/lib.rs"]
+niji = ["crates/core/src/lib.rs", "niji_kernel", "niji_mem", "niji_rt", "niji_trust"]
 niji_math = ["crates/math/src/lib.rs", "niji_rt"]
 niji_native = ["crates/native/src/lib.rs", "niji", "niji_math"]
 # Cargo features of niji_native (passed as --cfg feature="..."); the other crates have none.
