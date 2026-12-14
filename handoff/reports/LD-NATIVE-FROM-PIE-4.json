@@ -1,0 +1,24 @@
+{
+  "task": "LD-NATIVE-FROM-PIE-4",
+  "result": "Chain closed as evidence (ruling #12421): prefix-as-link-data costs +33 instr per process start measured from equal-length product paths (earlier +214 was mostly a path-length artifact); SYSTEM_DIRS table and prefix GOT slot removed (relocations equal base); no code lands",
+  "branch": "task/ld-native-from-pie-4",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "ld-native-from-pie-4-check5"},
+    {"host": "keke", "label": "ld-native-from-pie-4-plants"},
+    {"host": "keke", "label": "ld-native-from-pie-4-count2"},
+    {"host": "keke", "label": "ld-native-from-pie-4-count3"}
+  ],
+  "rulings": [
+    {"item": "#12421: accept +33 instr/start for 82-97 CPU-s per native build, or close", "recommendation": "answered: close as evidence (coordinator note)"}
+  ],
+  "informational": [
+    "Direct gate ld-native-from-pie-4-gate (head 7c3f41df9) red only on niji-products hot_text_products::init_cold_startup_functions_are_grouped (libc.a nscache map_shared not in the hot group): known-red #136, fixed on next by cf9de70b6 (PRODUCTS-VIEW-TRACE-NAMESPACE), after this branch's base 4debe9e83; 2203 passed, 1 failed",
+    "Start-up comparisons of two product trees must use product paths of equal length: the loader copies --library-path, argv[0] and candidate paths, and a 2-byte longer directory name added about +127 instructions to /bin/true (count2 +160 vs count3 +33)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "chain closed as evidence; no code lands", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "/bin/true start-up instructions:u, prefix as link-time record vs next (equal-length paths), not adopted", "before": 168133, "after": 168166, "unit": "instr", "measured": true}
+  ]
+}

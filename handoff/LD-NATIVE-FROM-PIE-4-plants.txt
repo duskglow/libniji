@@ -17,3 +17,4 @@ trusted-dirs-ignores-break | crates/ld/src/search.rs | lit:let _ = A::SYSTEM_DIR
 dirlist-decode-short | crates/ld/src/arch.rs | lit:tail.split_at_checked(usize::from(n))? ==> tail.split_at_checked(usize::from(n).saturating_sub(1))? | cargo test -p niji-ld --test search_cache search_order | msg:search_order \.\.\. FAILED
 dirlist-encode-wrong | crates/ld/src/arch.rs | lit:out[at + 1 + i] = d[i]; ==> out[at + 1 + i] = d[0]; | cargo test -p niji-ld --test search_cache search_order | msg:search_order \.\.\. FAILED
 search-skips-system-dirs | crates/ld/src/search.rs | lit:if root { A::SYSTEM_DIRS } else { DirList::EMPTY } ==> if root { DirList::EMPTY } else { DirList::EMPTY } | cargo test -p niji-ld --test search_cache search_order | msg:search_order \.\.\. FAILED
+# cargo xtask plants results (job ld-native-from-pie-4-plants, head 7c3f41df9): 15 plants: 15 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN
