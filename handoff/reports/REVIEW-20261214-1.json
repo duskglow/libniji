@@ -1,0 +1,25 @@
+{
+  "task": "REVIEW-20261214-1",
+  "result": "Periodic review: continue with named changes; spend +45% with flat landings after cap 14->16 and code review (CI line 72-88% busy is the cap); gate-halving read on idle hosts; owner's 12-13 rulings missing from LOG/context",
+  "branch": "task/review-20261214-1",
+  "head": "955139e31",
+  "jobs": [],
+  "rulings": [
+    {"item": "Governor on, with admissions capped from the CI line's capacity rather than a fixed A_max (the 11-23 'governor stays off' was for one vacation week; spend +45%, landings +0%, quota 88% before any system warning)", "recommendation": "yes"},
+    {"item": "Judge the gate-halving goal at normal load against the fixed per-host baseline, CPU-min per gate beside wall time (12-13 figures were at load 0.1-2)", "recommendation": "yes"},
+    {"item": "Text-only code-review blockers fixed in place by the reviewer, no continuation leg (review is 18% of spend; ~70 continuations cite a review blocker)", "recommendation": "yes"},
+    {"item": "Trust-boundary stories start with a reviewed threat-model design leg, before the seven held file-trust/product stories go (TRUST-REPORT: 8 legs, 5 review rounds)", "recommendation": "yes"}
+  ],
+  "informational": [
+    "Owes #384, #387, #402, #537 are done (branches merged in the ops repo) but still DUE; the previous review asked the same",
+    "LOG.md has no entry after 12-12 ~19:00Z; the owner's 12-13 quota pause and tooling-first order exist only in holds and owes, so context pages show 30 h old owner words",
+    "Fleet story-gate trend alert (+80% vs anchor) lags: last 24 h median 13.5 min; per-host anchors from the previous review not done",
+    "INFORMATIONAL escalations: 667 (12-11), 557 (12-12), 196 (12-13); none older than 2 days, but the reading load is large",
+    "NEXT-KEEPER-SHIFT: 17 runs, $30, 9.6 agent-h in the window, latest impact 'none (triage only)' (friction #23)",
+    "runs.cost_usd excludes the coordinator session; runs.tokens unset on live runs (owe #317)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "review only; no code change", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
