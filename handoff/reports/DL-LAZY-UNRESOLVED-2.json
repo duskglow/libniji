@@ -19,7 +19,7 @@
     "gate ran on a869f8968; later commits change only handoff/"
   ],
   "refused": [
-    "python3 -I /home/claude/work/DL-LAZY-UNRESOLVED-2/extract.py /home/claude/w/DL-LAZY-UNRESOLVED-2/crates/ld/tests/dlopen.rs /home/claude/work/DL-LAZY-UNRESOLVED-2/zmmprobe && ls /home/claude/work/DL-LAZY-UNRESOLVED-2/zmmprobe && bash ~/src/liella-ops/tools/lab_copy.sh --story DL-LAZY-UNRESOLVED-2 local mei work/DL-LAZY-UNRESOLVED-2/zmmprobe 2>&1 | tail -1 && ssh mei 'sh ~/work/DL-LAZY-UNRESOLVED-2/zmmprobe/run.sh 2>&1 | tail -8'"
+    "python3 -I ~/work/DL-LAZY-UNRESOLVED-2/extract.py ~/w/DL-LAZY-UNRESOLVED-2/crates/ld/tests/dlopen.rs ~/work/DL-LAZY-UNRESOLVED-2/zmmprobe && ls ~/work/DL-LAZY-UNRESOLVED-2/zmmprobe && bash ~/src/liella-ops/tools/lab_copy.sh --story DL-LAZY-UNRESOLVED-2 local mei work/DL-LAZY-UNRESOLVED-2/zmmprobe 2>&1 | tail -1 && ssh mei 'sh ~/work/DL-LAZY-UNRESOLVED-2/zmmprobe/run.sh 2>&1 | tail -8'"
   ],
   "impact": [
     {"kind": "correctness", "what": "lazy test pins the immediate 127 exit (no handlers, no flush) and RTLD_NOW reopen success, both probed on the reference", "before": null, "after": null, "unit": null, "measured": true},
