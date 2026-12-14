@@ -1,43 +1,39 @@
-# DL-LAZY-START-COST handoff (leg 1)
+# DL-LAZY-START-COST handoff (leg 2, final)
 
-Branch task/dl-lazy-start-cost, merge base 567155013 (origin/next). Commits:
-- 0efdf3a4a reloc.rs: pass 1 and pass 2 entry walks (`pass1_walk`, `pass2_walk`) are again the plain 451aaee3d loop
-  bodies (`let t = t?;`, `one(...)?`). Per table, `while let Err(e) = walk(&mut rs, ..) { unresolved_slot(.., &rs, ..)? }`:
-  the cold `unresolved_slot` decodes the entry the walk stopped on (`Relas::just_read`, elf.rs: the entry before
-  `off`) and either leaves a lazy JUMP_SLOT, so the walk resumes past it, or returns the error. `lazy_or` and
-  `one_or_lazy` are gone. (Does not build alone: e1a9294ff fixes `just_read`.)
-- e1a9294ff startup-pair prints `startup_kinstr_c split (medians): user .. kernel ..` (`kernel_split`, unit test
-  extended in `a_flip_alone_passes...`) and a line saying its programs are static. Also fixes `just_read`.
+Branch task/dl-lazy-start-cost, merge base 567155013 (origin/next). Final head: see `git log -1` (code head 4de94151b).
 
-## Premise check (flag #12536, info)
-startup-pair's cbench_startup is linked STATICALLY for libniji, so its user rows were +0 and the +222 in
-startup_kinstr_c was kernel. The real gap is that no dynamic row is counted there. The step-3 change prints the
-split and the static-only note.
+## What changed
+- crates/ld/src/reloc.rs: pass 1 is the code of 451aaee3d again (`pass1` / `pass1_entries`, one entry loop, no lazy
+  code; `const LAZY = false`). `relocate_first` decides lazy binding once per object, only after pass 1 failed:
+  `Err(Undefined) if binds_lazily(&o)` -> `#[cold] pass1_lazy`, which sets up its own walk (RELA + JMPREL, not RELR:
+  RELR adds to the word in place) and runs `pass1_entries::<.., LAZY = true>`. That copy sends an entry's error to
+  `unresolved_slot` and goes on. Re-writing RELA entries is idempotent (B + A, S + A, IFUNC deferral).
+  Pass 2 (`relocate_deferred`): `pass2_walk` + `while let Err(e) = walk { unresolved_slot(rs.clone())? }`.
+  `unresolved_slot` takes a copy of the iterator (`Relas::just_read` decodes the entry it stopped on).
+- crates/ld/src/elf.rs: `Relas::just_read`; `Clone` by hand (the derive asked `A: Clone`).
+- xtask/src/startpair.rs: `startup_kinstr_c split (medians): user .. kernel ..`, and a note that its programs are
+  static (so a dynamic start-up change never shows there; leg 1).
+- crates/core/tests/data/hot_text_bounds.tsv: DYN_START_RATIO Zen 1 row 13969/12803 -> 13467/12278 (measured
+  13462/12273 + 5), with history.
 
-## Counts so far (Zen 1, keke, kit execcount, ASLR off, 2 rounds x 101, min; script ~/work/DL-LAZY-START-COST/counts.sh)
-- base 12-13.1 (451aaee3d) pie0 114677, pie3 175104 (60 faults), time 122628
-- head 12-14.1 (40f3a29e1) pie0 114878 (+201), pie3 175363 (+259, 59 faults), time 122832 (+204): finding reproduced
-- fix (e1a9294ff, NIJI_FULL_PROFILE=1 on keke, crt1 from head): pie0 115350, pie3 176057, time 123326. NOT comparable:
-  a different build (host, recipe, trace/product cache). The control is running: `dl-lazy-start-cost-ctl` builds
-  origin/next (copy of ~/wl/src/567155013..) the same way, then `dl-lazy-start-cost-counts5` counts base/head/ctl/fix.
-  Judge fix against ctl (same recipe): the bar is fix <= ctl - ~201 (i.e. back to the base's code cost).
-- The fast-profile build (counts2) read +11k: the role's default `cargo xtask so` is not the snapshot's profile.
+## Counts (kit execcount, ASLR off, min of 101 x 2 rounds, exact; ~/work/DL-LAZY-START-COST/counts.sh)
+Zen 1 (keke, counts11): base 451aaee3d / head 40f3a29e1 / ctl (next, same recipe) / fix 1c4314e7b
+- pie0 114281 / (114444+38) / 114450 / 114116   fix - base -165
+- pie3 174498 / - / 174725 / 174337             fix - base -161
+- time 122232 / - / 122404 / 122072             fix - base -160
+Skylake-SP (mei, dl-lazy-start-cost-skl): base / head / ctl / fix
+- pie0 114725 / 114926 / 114894 / 114560 (-165); pie3 175107 / 175366 / 175334 / 174946 (-161);
+  time 122647 / 122851 / 122819 / 122487 (-160). head - base reproduces #149 (+201 / +259 / +204).
+Faults unchanged within each class (pie0 44, pie3 59, time 47 on Zen 1).
+Variants tried (Zen 1, pie0 vs ctl 114412 in their run): walk + resume with &rs to the cold fn +508; rs copied +430;
+LAZY const with a walk fn and the decision in pass1 +233 (vs base +59, ~20 per object). Only pass1 left exactly as
+451aaee3d with the decision in its caller got under base. ld.so pass1 bytes: base 9901, ctl 10551, fix 9987.
+Why fix < base: not analysed (next's other start-up changes are not in reloc.rs); treat -160 as measured, not explained.
 
-## Jobs (keke)
-- dl-lazy-start-cost-gate: affected --run + FULL_PROFILE so + hot_text_products on e1a9294ff (started after counts3).
-- dl-lazy-start-cost-ctl -> dl-lazy-start-cost-counts5 (chained).
-- SUPERSEDED: counts (compile error), counts2 (fast profile), counts3 (tar of missing crt1), counts4 (no control).
+## Jobs (keke unless named)
+counts6, counts8..11 (Zen 1 counts), ratio (test ratios), dl-lazy-start-cost-skl (mei), dl-lazy-start-cost-plants,
+dl-lazy-start-cost-gate5 (final gate). Killed as superseded: gate, gate2, gate3.
 
-## Exact next step
-1. `~/bin/jobwait dl-lazy-start-cost-counts5` on keke; grep `^COUNT` in ~/logs/dl-lazy-start-cost-counts5.log.
-   If fix > ctl - 150 on any row, the walk restructure did not remove the cost: compare `objdump -d` of ld.so's
-   pass1 (libniji's own products) between ctl and fix.
-2. Skylake-SP (mei): lab_copy `work/DL-LAZY-START-COST/{counts.sh,fix-products.tgz,ctl-products.tgz}` keke -> mei;
-   run counts.sh nobuild with RAM dir /mnt/zram/claude/DL-LAZY-START-COST/counts-skl-1 (K path exists on mei).
-3. Read the gate log's `dynamic empty main, release, AMD EPYC 7551` ratio line; tighten
-   `DYN_START_RATIO/AMD EPYC 7551 32-Core Processor` (crates/core/tests/data/hot_text_bounds.tsv) to the measured
-   ratio + 2 with a history comment (both columns, if both measured), so +200 user instructions (~+24/10000) fails.
-4. Plant file handoff/DL-LAZY-START-COST-plants.txt: a per-relocation lazy check put back in pass1_walk, e.g.
-   `lazy-per-entry | crates/ld/src/reloc.rs | lit:            if let Some(t) = quick { ==>            if core::hint::black_box(r.kind == RelocKind::JumpSlot) && binds_lazily(o) { core::hint::black_box(img.lazy_words(i)); } if let Some(t) = quick { | NIJI_FULL_PROFILE=1 cargo xtask nextest --test hot_text_products init_dynamic_empty_main | msg:the interpreter's or libc.so.6's start-up grew`
-   (check `lit` occurs once; check the nextest filter form). Run through `cargo xtask plants` (developer-flow step 5).
-5. Final gate on the final head, then report JSON + hand-back (JOBS: gate, plants, counts).
+## Open
+- None for the code. The `*` row of DYN_START_RATIO and the Skylake-SP / Haswell-EP rows were not tightened (not
+  measured by the test on those hosts in this story).

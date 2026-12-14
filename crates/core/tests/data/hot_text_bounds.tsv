@@ -177,7 +177,7 @@ DYN_START_RATIO/*	13969/12803	user instructions of a dynamic empty main against 
 # on the fix (this test, keke, exact): fast 128,996 -> 13462, release 117,604 -> 12273 (rows were 13969/12803, 3.6% and
 # 4.1% over). The run clears its environment and stages at a fixed-length /tmp path, so the count does not depend on
 # the checkout.
-DYN_START_RATIO/AMD EPYC 7551 32-Core Processor	13467/12278user instructions of a dynamic empty main against the host C library's, ten-thousandths, Zen 1
+DYN_START_RATIO/AMD EPYC 7551 32-Core Processor	13467/12278	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Zen 1
 
 # Haswell-EP host (history: the DYN_START_RATIO/* block).
 # START-UP-RESIDUALS: release 16524 -> 16489, the measured gain of the loader's load/finish split on this CPU (kit empty main, release, exact over 3 rounds of 101: 159539 -> 159199 user instructions, -340, against 98324: -35 ten-thousandths); fast not measured, unchanged.
