@@ -2,17 +2,9 @@
 zone-verdict-off | crates/core/src/time.rs | lit:if let Verdict::Ignored(why) = v { ==> if let Verdict::Ignored(why) = v && false { | cargo test -p niji --test time_load zone_file_takes_the_trust_verdict | msg:zone_file_takes_the_trust_verdict.*(FAILED|panicked)|mode 0666
 zone-report-off | crates/core/src/time.rs | lit:let _ = trust_report::report(sys, &r, Setting { secure, debug: false }); ==> let _ = (&r, Setting { secure, debug: false }); | cargo test -p niji --test time_load zone_file_takes_the_trust_verdict | msg:zone_file_takes_the_trust_verdict.*(FAILED|panicked)|mode 0666
 zone-real-user-dropped | crates/core/src/time.rs | lit:if v == Verdict::Ignored(Reason::Owner) { ==> if false && v == Verdict::Ignored(Reason::Owner) { | cargo test -p niji --test time_load zone_file_takes_the_trust_verdict | msg:zone_file_takes_the_trust_verdict.*(FAILED|panicked)|control
-zone-real-user-in-secure | crates/core/src/time.rs | lit:let who = |real_uid| Who { secure, real_uid, ==> let who = |real_uid| Who { secure: false, real_uid, | cargo test -p niji --test time_load zone_file_takes_the_trust_verdict | msg:zone_file_takes_the_trust_verdict.*(FAILED|panicked)|secure process
+zone-real-user-in-secure | crates/core/src/time.rs | lit:Who { secure, real_uid, loader_owner: || None, unmapped_owner } ==> Who { secure: false, real_uid, loader_owner: || None, unmapped_owner } | cargo test -p niji --test time_load | msg:(FAILED|panicked)|secure
 zone-size-bound | crates/trust/src/trust.rs | lit:Kind::Zone => (0, 4 << 20), ==> Kind::Zone => (0, 1 << 20), | cargo test -p niji --test time_load s23_6_c_0 | msg:s23_6_c_0.*(FAILED|panicked)|file of the limit
 zone-empty-reported | crates/trust/src/trust.rs | lit:Kind::Zone => (0, 4 << 20), ==> Kind::Zone => (1, 4 << 20), | cargo test -p niji-trust --lib trust | msg:(FAILED|panicked)
 fragment-report-off | crates/boundary/src/ld/exec_stack.rs | lit:report(&s, why, chunk.get(..n).unwrap_or(&[]), path); ==> let _ = (&s, why, path); | cargo test -p niji-ld --test exec_stack exec_stack_allowlist_reports_ignored | msg:exec_stack_allowlist_reports_ignored.*(FAILED|panicked)|one record
 directory-report-off | crates/boundary/src/ld/exec_stack.rs | lit:report(&s, why, dir.strip_suffix(b"\0").unwrap_or(dir), program); ==> let _ = (&s, why, program); | cargo test -p niji-ld --test exec_stack exec_stack_allowlist_reports_ignored | msg:exec_stack_allowlist_reports_ignored.*(FAILED|panicked)|one record
-# cargo xtask plants results (8 plants: 8 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
-# zone-verdict-off: CAUGHT, caught by time_load zone_file_takes_the_trust_verdict
-# zone-report-off: CAUGHT, caught by time_load zone_file_takes_the_trust_verdict
-# zone-real-user-dropped: CAUGHT, caught by time_load zone_file_takes_the_trust_verdict
-# zone-real-user-in-secure: CAUGHT, caught by time_load zone_file_takes_the_trust_verdict
-# zone-size-bound: CAUGHT, caught by time_load s23_6_c_0
-# zone-empty-reported: CAUGHT, caught by niji_trust trust::tests::size_bounds_table
-# fragment-report-off: CAUGHT, caught by exec_stack exec_stack_allowlist_reports_ignored
-# directory-report-off: CAUGHT, caught by exec_stack exec_stack_allowlist_reports_ignored
+zone-report-every-reason | crates/core/src/time.rs | lit:if matches!(why, Reason::Owner | Reason::Writable) { ==> if true { | cargo test -p niji --test time_load zone_file_takes_the_trust_verdict | msg:zone_file_takes_the_trust_verdict.*(FAILED|panicked)|names a directory

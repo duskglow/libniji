@@ -133,15 +133,19 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
         v = trust::verdict(TrustKind::Zone, &facts, who(sys.getuid(), unmapped));
     }
     if let Verdict::Ignored(why) = v {
-        let file = path.strip_suffix(b"\0").unwrap_or(path);
-        let r = Report {
-            kind: TrustKind::Zone.name().as_bytes(),
-            key: facts.id.key(TrustKind::Zone),
-            file,
-            reason: why.name().as_bytes(),
-            program: b"",
-        };
-        let _ = trust_report::report(sys, &r, Setting { secure, debug: false });
+        // Only an owner or mode refusal says something is wrong; a directory, a device or an
+        // oversized file is no zone, quietly.
+        if matches!(why, Reason::Owner | Reason::Writable) {
+            let file = path.strip_suffix(b"\0").unwrap_or(path);
+            let r = Report {
+                kind: TrustKind::Zone.name().as_bytes(),
+                key: facts.id.key(TrustKind::Zone),
+                file,
+                reason: why.name().as_bytes(),
+                program: b"",
+            };
+            let _ = trust_report::report(sys, &r, Setting { secure, debug: false });
+        }
         return Ok((None, id));
     }
     if size > FILE_LIMIT {
