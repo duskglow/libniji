@@ -146,7 +146,7 @@ fn drain(log: &std::os::unix::net::UnixDatagram) -> Vec<String> {
 /// The shell commands making `/etc/ld.so.cache` (by the built `ldconfig`, listing the directory
 /// holding the dependency) owned by root, mode 0644.
 fn cache_setup(c: &Corpus) -> String {
-    format!("echo \"$D/ns/obj\" > /tmp/files-trust.conf\n{} -X -f /tmp/files-trust.conf -C /etc/ld.so.cache\nchown 0:0 /etc/ld.so.cache\nchmod 0644 /etc/ld.so.cache\n", c.ldconfig.display())
+    format!("echo \"$D/ns/obj\" > $D/ns/files-trust.conf\n{} -X -f $D/ns/files-trust.conf -C /etc/ld.so.cache\nchown 0:0 /etc/ld.so.cache\nchmod 0644 /etc/ld.so.cache\n", c.ldconfig.display())
 }
 
 fn run_prog(c: &Corpus, setup: &str) -> (Option<i32>, String, String) {
