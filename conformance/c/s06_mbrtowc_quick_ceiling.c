@@ -173,6 +173,7 @@ static void prepare(void)
     char cmd[600];
     snprintf(cmd, sizeof cmd,
              "cd '%s' && localedef -i en_US -f UTF-8 ./en_US.UTF-8 >/dev/null 2>&1;"
+             " chmod -R u=rwX,go=rX en_US.UTF-8;"
              " ln -s en_US.UTF-8 en_US.utf8; true", dir);
     if (system(cmd) == -1 || setenv("LOCPATH", dir, 1) != 0) {
         printf("FAIL: compiling en_US.UTF-8 (localedef from the locales package)\n");

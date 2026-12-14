@@ -55,6 +55,7 @@ static void prepare(void) {
              " localedef -i tr_TR -f ISO-8859-9 ./tr_TR.ISO-8859-9 >/dev/null 2>&1;"
              " localedef -i en_US -f UTF-8 ./en_US.UTF-8 >/dev/null 2>&1;"
              " localedef -i de_DE -f ISO-8859-1 ./de_DE.ISO-8859-1 >/dev/null 2>&1;"
+             " chmod -R u=rwX,go=rX tr_TR.UTF-8 tr_TR.ISO-8859-9 en_US.UTF-8 de_DE.ISO-8859-1;"
              " ln -s tr_TR.UTF-8 tr_TR.utf8; ln -s tr_TR.ISO-8859-9 tr_TR.iso88599;"
              " ln -s en_US.UTF-8 en_US.utf8; ln -s de_DE.ISO-8859-1 de_DE.iso88591; true",
              dir);

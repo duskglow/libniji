@@ -54,7 +54,7 @@ static void prepare(void) {
     fputs("comment_char %\nescape_char /\nLC_NUMERIC\ndecimal_point \"<U002E>\"\nthousands_sep \"<U002C>\"\ngrouping 3;3\nEND LC_NUMERIC\n", f);
     fclose(f);
     char cmd[800];
-    snprintf(cmd, sizeof cmd, "localedef -c -f UTF-8 -i '%s' '%s/en_US.UTF-8' >/dev/null 2>&1", def, dir);
+    snprintf(cmd, sizeof cmd, "localedef -c -f UTF-8 -i '%s' '%s/en_US.UTF-8' >/dev/null 2>&1; chmod -R u=rwX,go=rX '%s/en_US.UTF-8'", def, dir, dir);
     if (system(cmd) == -1 || setenv("LOCPATH", dir, 1) != 0 || !setlocale(LC_NUMERIC, "en_US.UTF-8")) {
         printf("FAIL: compiling and loading the test's en_US.UTF-8 LC_NUMERIC (localedef)\n");
         exit(1);

@@ -1652,6 +1652,8 @@ fn compile_locale_atomic(dest: &std::path::Path, lang: &str, charset: &str, prob
         }
     };
     if made && tmp.join(probe).exists() {
+        // The loader ignores a file group or others can write (D-X.254); localedef follows the umask.
+        let _ = std::process::Command::new("chmod").args(["-R", "u=rwX,go=rX"]).arg(&tmp).status();
         // Losing the race (the destination appeared meanwhile) is fine: theirs is complete too.
         let _ = std::fs::rename(&tmp, dest);
     }

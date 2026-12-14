@@ -226,6 +226,7 @@ pub(crate) fn locale(dest: &Path, lang: &str, charset: &str, probe: &str) -> boo
 /// `dest/<probe>` exists, with the files of `dest` not writable by group or others: the locale
 /// loader ignores a file that is (D-X.254), and `localedef` follows the umask. Fixed once, in place,
 /// for a locale built before this or by a test of another run.
+// FS-ORDER: every entry gets the same mask; the order of the walk does not matter.
 fn not_writable_by_others(dest: &Path, probe: &str) -> bool {
     use std::os::unix::fs::PermissionsExt;
     let Ok(meta) = std::fs::metadata(dest.join(probe)) else { return false };
