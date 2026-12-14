@@ -1,43 +1,44 @@
-# TRACED-SET-PER-STORY: each page_faults mode's traced set against a base, per story
+# TRACED-SET-PER-STORY: each page_faults mode's traced set against the merge base build's, per story
 
-Branch `task/traced-set-per-story`; decision D-X.276; plants `handoff/TRACED-SET-PER-STORY-plants.txt`.
+Branch `task/traced-set-per-story-2` (run 2; run 1 was `task/traced-set-per-story`); decision D-X.276; plants
+`handoff/TRACED-SET-PER-STORY-2-plants.txt`. Run 2 fixed review CR-TRACED-SET-PER-STORY-R1's two blocking findings.
 
 ## What is in force
-- `xtask/src/tracedset.rs`, run by `so::run_so_only` after every product build (full or partial, any profile):
-  each mode's key set from `target/product/<profile>/hot-text.signatures` + `libc-so/hot-text.signatures`
-  (warm-up `<mode>.pre` left out). With `NIJI_TRACED_BASE=<dir>` (the base's two files, same layout, same
-  profile) a key new to a mode is red unless `layout/traced-keys.d/<STORY-ID>.tsv` has `<mode> TAB <key> TAB <reason>`.
-  Gone keys and new or vanished modes are reported only. Without the variable: `traced-set: NOT CHECKED`, pass
-  (coordinator note #12321).
-- `NIJI_TRACED_BASE` is no cache key input (`so_cache::key_env_names`): changing the base never misses the product
-  or layout verdict cache.
-- The train's release step is unchanged (it exports no NIJI_TRACED_BASE, so it prints NOT CHECKED).
+- `xtask/src/tracedset.rs`, run by `so::run_so_only` after every product build. `build_so_only` returns `Made`:
+  `Full` (built or product-cache restore), `Partial { ld }`, `Imported`. Only this run's lists are judged: an
+  import prints NOT CHECKED; a partial build without `ld` leaves the `dyn-` modes out (libc-so/ is the full build's).
+- Product cache (`so_cache::side_files`): the profile's `libc-so/` lists are side files now, and a restore (hit or
+  PLANTS-ONE-BASELINE snapshot) removes every side file the entry lacks before copying: the side files are the
+  entry's exactly (review blocking 1).
+- Identity (review blocking 2): every `Full` build writes `target/product/<profile>/traced-set.id` = the manifest's
+  `head <commit>` and `profile <profile> <layout>` (not a side file: written after every build, a hit included).
+  The base is `$NIJI_TRACED_BASE/<merge base>/{traced-set.id, hot-text.signatures, libc-so/hot-text.signatures}`.
+  Merge base: the role's `.synced` `merge_base`, else `git merge-base HEAD origin/next`. An id naming another
+  commit or profile (or none): red `base refused`. No variable / no merge base / no `<merge base>/` dir: NOT
+  CHECKED, pass. Every line carries `[base <commit12> <profile>]`.
+- `NIJI_TRACED_BASE` stays out of the cache keys.
 
-## What the ops follow-up must deliver (the check is inert in story gates until then)
-1. After a green train, keep per profile, beside `~/ci/layout-base/<profile>/layout-bins.tsv`, the files
-   `target/product/<profile>/hot-text.signatures` and `target/product/<profile>/libc-so/hot-text.signatures`
-   (the release ones from the `-rel` tree), as `~/ci/layout-base/<profile>/hot-text.signatures` and
-   `~/ci/layout-base/<profile>/libc-so/hot-text.signatures` (only when newer than LAYOUT_GATE_MARK, as now).
-2. Copy that directory to every role host (e.g. `~/ci/layout-base/` there) after each update.
-3. Export `NIJI_TRACED_BASE=~/ci/layout-base/<profile>` in story gates (fast) and, if wanted, in the train's fast
-   and release steps (that changes the release step: a separate decision). Same profile as the build, or the
-   comparison is noise.
-4. Optional: a stale base (older than the story's merge base) only over-reports keys next added since; acceptable,
-   the red names them.
-
-## Measured (keke, role n2, fast profile)
-- Gate `traced-set-per-story-gate2` (direct tier, xtask bounded set, rc 0) with the hand-built base:
-  `traced-set: 14 modes against <base>, 0 red, 10 ms` in the products step (dyn-true 49 keys, true 94). Added time
-  about 10 ms. With the base set, a rebuild was a 2.0 s product-cache hit (the variable is no key input).
-- Plants `traced-set-per-story-plants2`: 4 of 4 CAUGHT. tsps-dyn-true-key (traced build, memfrob added to the dynamic
-  start-up trace) red with `TRACED-SET: mode dyn-true now runs memfrob`; the reason, mode and warm-up plants are
-  caught by the unit tests. The base: this branch's own unplanted build (`traced-set-per-story-base`; the change is
-  xtask-only, so libc's archive and trace equal the merge base's).
+## What the ops follow-up (#629) must deliver
+1. After a green train, per profile (fast from the role tree, release from its `-rel` tree), when
+   `target/product/<p>/traced-set.id` is newer than LAYOUT_GATE_MARK: read its `head` (= the train's synced tip, the
+   commit next becomes) and copy `traced-set.id`, `hot-text.signatures`, `libc-so/hot-text.signatures` into
+   `~/ci/traced-base/<p>/<head>/` (temp dir + rename). Keep the newest ~30 heads per profile (a story's merge base
+   is a recent next head); about 120 KB each (fast, measured).
+2. Copy `~/ci/traced-base/` to each role host after each update.
+3. Story gates (fast): `export NIJI_TRACED_BASE=~/ci/traced-base/fast`; a release-profile step: `.../release`.
+   The train's release step stays unchanged unless decided separately.
+- The check picks the merge base's dir by itself, so a store holding newer heads never reds a story on a key a
+  later story removed (the review's "base newer than the merge base" case).
 
 ## Open
-- The reason fragments accumulate (one per story that adds a start-up key); stale rows are harmless (a row only
-  passes a key that is new against the base). A prune is cheap later if they grow.
+- RULING NEEDED (in the hand-back): host independence of the traced set is not established. The base is built on
+  the train host and compared on role hosts; start-up code may take CPU-dependent paths (boundary/src/dispatch.rs
+  picks kernels at start-up). Recommendation: the ops story compares one role build with the train's base for the
+  same head once (expect 0 new keys) before enabling; if it differs, add the host's CPU class to the id and store.
+- Not done (review notes, non-blocking): ld.so's own trace (`ldso-text.signatures`) is not compared; reason
+  fragments never expire and are not parsed by `cargo xtask static`; NIJI_TRACED_BASE is a third base variable
+  beside NIJI_LAYOUT_BASE_BINS/_DATA (unify when ops delivers both from one store).
 
 ## Next step
-Land; then the ops story above. Do not redo: the base cannot come from the role (no .git, no lists in ~/wl/products;
-building the base's lists costs a trace-at-build); a committed key record is forbidden by LT-5.
+Land; then ops #629 as above. Do not redo: the base cannot come from the role (no .git, building the base's lists costs
+a trace-at-build); a committed key record is forbidden by LT-5.
