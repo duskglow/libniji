@@ -1,25 +1,39 @@
-# LOADER-FILES-TRUST (TF-3), branch task/loader-files-trust
+# LOADER-FILES-TRUST (TF-3), branch task/loader-files-trust-3
 
-Done (leg 2): compiled and wired. The loader's preload file and cache read through `system_file`/`open_trusted`
-(openat non-blocking, fstat, mmap, close; empty = absent, never reported; Ignored = absent + one record; a cache that
-fails its parse = Malformed record). run() keeps the program name and, when the kernel started the program, the
-PT_INTERP path (M2 loader owner). trust_open.tsv rows for entry.rs/image.rs removed. Tests: crates/ld/tests/search_cache.rs (mod files_trust)
-(cache: 0666, 0664, owner 1, FIFO, directory, malformed, empty, missing; secure start with a user-owned cache;
-preload: 0666, owner, FIFO, directory, empty, missing). Plants: handoff/LOADER-FILES-TRUST-plants.txt, 6 plants, 5 CAUGHT,
-1 WARN-NO-MSG (lft-secure-forgotten caught by the preload test, not the named one; the file's msg now accepts either; not rerun).
-Record D-X.283 (extends D-X.254), differences row (no compat flag, R3-style rule shared with D-X.253).
-Clippy clean. `cargo xtask static`: only D-X.253 "no record" (report only, pre-existing) after the handoff path fix.
+Stacks on task/loader-files-trust-2 (review CR-LOADER-FILES-TRUST-2-R1, 7 blocking, all fixed here).
 
-Measured (shiki, perf stat -r 50, program via `env`, origin/next products vs this branch; kernel counts noisy):
-- plain dynamic start (puts): user 385,567 -> 385,866 instr (+300, deterministic); kernel 1.889M -> 1.894M..1.903M (noise about +-7k; +720 not resolvable).
-- dlopen of libm: user 574,253 -> 574,466 (+213); kernel 2.384M both. strace: lseek 2 -> 1, fstat +1.
-Informational: +300 user instructions per start is above the brief's +-0; cost is the verdict and the facts kept.
+State: the loader's cache and preload file read through `system_file`/`open_trusted` (openat non-blocking, fstat,
+mmap, close; empty = absent, never reported; Ignored = absent + one record; a cache failing its parse = Malformed).
+D-X.283 (extends D-X.254), differences row (no compat flag: trust boundary shared with D-X.253).
 
-Gate: lft-gate (6 red: files tests made at umask 002 are now refused, fixed in the tests), lft-gate2 (2717 passed, only zone_load_alloc red: its scratch zone file at umask 002, fixed by mode 0644, verified by a direct run at umask 002; not rerun as a whole).
-Final: lft-gate4 green (23 suites, 5077 passed); lft-gate3 red was a shared scratch path in files_trust, fixed.
-Open: loader_owner is None when the owner is the unmapped
-overflow uid (a mapped 65534 not told apart); F8 (time.rs) taking the per-process Who from auxv is a later story (K2).
-Next step if the gate is red: read ~/lft-gate.log on shiki, fix, rerun.
+Done in this leg
+- B1/B2/B3: `Who` (crates/trust) now takes the real user, the loader owner and the unmapped-owner probe as lazy
+  closures; `owner_ok` asks root, then (not secure) real user, then the unmapped overflow owner (D-X.281), then the
+  loader owner, each at most once. The two-pass retries in open_trusted and in time.rs `refused_zone_stands` are
+  gone (time.rs keeps only `report_refused_zone`); `RootOnly::root_only()` replaces the exec_stack literal.
+- B1/B2 tests: `cache_loader_owner_and_overflow_owner` (search_cache.rs, files_trust): loader owned by uid 7 via a bind
+  mount over PT_INTERP, and the `ld.so PROGRAM` form (/proc/self/exe, separate copy, PT_INTERP stays root's); cache
+  owner 7 used, 8 refused, root's loader admits no one else; nested user namespace showing an unmapped owner as the
+  overflow ID used with no record; overflow ID mapped: refused. Skips (printed) when no such namespace.
+- Plants: handoff/LOADER-FILES-TRUST-3-plants.txt, 10 plants, 10 CAUGHT, each by the test its msg names (the first
+  leg's and LOADER-FILES-TRUST-2 plants files are gone; lft-secure-forgotten now names cache_secure_admits_root_only
+  and was verified to be caught by it).
+- B5/B6 records: D-X.283 cites D-X.281 and lists the probe order and size bounds; the differences row states the size
+  bounds and the full owner rule.
+- Notes: PT_INTERP constant, `aux` built once, `at` = `name`, named TRUST slots in state.rs, plan comment dropped.
 
-## LOADER-FILES-TRUST-2 (test placement only)
-Branch task/loader-files-trust-2. The three files_trust cases now live as `mod files_trust` in crates/ld/tests/search_cache.rs; files_trust.rs deleted, no new test binary. Code unchanged. Plants: handoff/LOADER-FILES-TRUST-2-plants.txt (same six, run with --test search_cache). Gate loader-files-trust-2-gate and plants loader-files-trust-2-plants green on the final head. Nothing left.
+Measured (shiki, perf stat -r 50, `env LD_LIBRARY_PATH=... prog`; base = merge base 5d20d9f5 built at its own path):
+- plain dynamic start: user 397,255 -> 396,820 (-435); kernel 1,913,727 -> 1,933,690 (+20k, see below).
+- dlopen of an absolute path (no search): user 585,222 -> 583,276 (-1,946).
+- dlopen of libm.so.6 by name (searches): user 585,867 -> 584,193 (-1,674) (first leg: +213).
+- The leg-1 +300 user per start is gone (now negative). The syscall sequence of the start is identical in both
+  trees (39 calls after execve; only the preload open gains O_NOCTTY|O_NONBLOCK), faults 132 -> 131.
+- Kernel instructions +1% (+20k) per start and +22k per dlopen are not explained by any call; the same +22k shows with
+  the loader run as a command on one program, so it follows the products (layout: libc text mapping 4 KiB shorter),
+  not the calls. Not resolved; INFORMATIONAL.
+
+Gate loader-files-trust-3-gate green (shiki); plants loader-files-trust-3-plants green.
+
+Open / LOCAL: the argv[0]/LD_DEBUG read at dlopen time from the start's stack vectors (a program may have rewritten
+them) is a follow-up (IMPROVEMENT). F8 (time.rs taking the per-process Who from auxv) is a later story (K2).
+Nothing else to do.

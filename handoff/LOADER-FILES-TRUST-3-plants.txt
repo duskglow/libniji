@@ -10,3 +10,14 @@ lft-loader-path-lost | crates/boundary/src/ld/entry.rs | lit:            super::
 lft-loader-owner-none | crates/boundary/src/ld/trusted.rs | lit:    unmapped_owner(st.uid).is_none().then_some(st.uid) ==> unmapped_owner(st.uid).is_none().then_some(st.uid).filter(|_| false) | cargo test -p niji-ld --test search_cache files_trust | msg:cache_loader_owner_and_overflow_owner \.\.\. FAILED
 lft-loader-exe-path | crates/boundary/src/ld/trusted.rs | lit:c"/proc/self/exe" ==> c"/proc/self/cwd" | cargo test -p niji-ld --test search_cache files_trust | msg:cache_loader_owner_and_overflow_owner \.\.\. FAILED
 lft-overflow-retry-removed | crates/trust/src/trust.rs | lit:(who.unmapped_owner)(uid).map(Unmapped::uid) == Some(uid) ==> false | cargo test -p niji-ld --test search_cache files_trust | msg:cache_loader_owner_and_overflow_owner \.\.\. FAILED
+# cargo xtask plants results (10 plants: 10 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# lft-ignored-silent: CAUGHT, caught by search_cache files_trust::cache_is_used_only_when_trusted
+# lft-ignored-silent-preload: CAUGHT, caught by search_cache files_trust::cache_is_used_only_when_trusted
+# lft-empty-reported: CAUGHT, caught by search_cache files_trust::cache_is_used_only_when_trusted
+# lft-malformed-silent: CAUGHT, caught by search_cache files_trust::cache_is_used_only_when_trusted
+# lft-secure-forgotten: CAUGHT, caught by search_cache files_trust::cache_secure_admits_root_only
+# lft-real-uid-forged: CAUGHT, caught by search_cache files_trust::preload_file_is_used_only_when_trusted
+# lft-loader-path-lost: CAUGHT, caught by search_cache files_trust::cache_loader_owner_and_overflow_owner
+# lft-loader-owner-none: CAUGHT, caught by search_cache files_trust::cache_loader_owner_and_overflow_owner
+# lft-loader-exe-path: CAUGHT, caught by search_cache files_trust::cache_loader_owner_and_overflow_owner
+# lft-overflow-retry-removed: CAUGHT, caught by search_cache files_trust::cache_loader_owner_and_overflow_owner
