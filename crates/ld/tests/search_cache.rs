@@ -22,6 +22,14 @@ use niji_ld::search::{self, Ctx, PlatformRef, Prefix, Scope};
 
 const V3: &[&[u8]] = &[b"x86-64-v3", b"x86-64-v2"];
 
+/// `Native::SYSTEM_DIRS` as the list walks it, checked against the reference's system search path
+/// (its `ld.so --help`, DL-8 probe, D-27.16).
+fn system_dirs() -> Vec<&'static str> {
+    let dirs: Vec<_> = Native::SYSTEM_DIRS.iter().map(|d| std::str::from_utf8(d).unwrap()).collect();
+    assert_eq!(dirs, ["/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib", "/usr/lib"], "the default directories, in order");
+    dirs
+}
+
 /// A new-format cache: entries `(flags, key, value, hwcaps index)` in file order, hwcaps names.
 fn cache_file(entries: &[(u32, &str, &str, Option<u32>)], names: &[&str]) -> Vec<u8> {
     let strings_at = 48 + 24 * entries.len();
@@ -197,7 +205,7 @@ fn search_order() {
     want.push("/cached/libq.so.1".into());
     assert_eq!(&got[..want.len()], &want[..]);
     let defaults: Vec<_> = got[want.len()..].iter().filter(|p| !p.contains("glibc-hwcaps")).cloned().collect();
-    let sys: Vec<_> = Native::SYSTEM_DIRS.iter().map(|d| format!("{d}/libq.so.1")).collect();
+    let sys: Vec<_> = system_dirs().iter().map(|d| format!("{d}/libq.so.1")).collect();
     assert_eq!(defaults, sys, "prefix /: the default directories are the system's");
     let with_runpath = Scope { rpath: Some(b"/r1"), runpath: Some(b"/u1"), origin: None };
     let got = candidates("libq.so.1", &[with_runpath, prog], &ctx(false, None, None));
@@ -239,7 +247,7 @@ fn search_dirs_follow_the_search() {
         first.push(d.to_vec());
         core::ops::ControlFlow::Break(())
     });
-    assert_eq!(first, [Native::SYSTEM_DIRS[0].as_bytes().to_vec()], "breaking stops the default directories' walk");
+    assert_eq!(first, [system_dirs()[0].as_bytes().to_vec()], "breaking stops the default directories' walk");
 }
 
 /// s27_1_c_1_1, threat model rules 1-3 and 5 in a secure process: LD_LIBRARY_PATH ignored, `$ORIGIN` only in a
@@ -255,11 +263,11 @@ fn search_secure_rules() {
     assert_eq!(got.first().map(String::as_str), Some(format!("/abs/{}/libq.so.1", Native::LIB).as_str()));
     {
         // Owner #4237: for prefix `/` the trusted directories are exactly the default ones.
-        assert!(Native::SYSTEM_DIRS.iter().all(|d| prefix("/").trusted::<Native>(d.as_bytes())), "every default directory is trusted");
+        assert!(system_dirs().iter().all(|d| prefix("/").trusted::<Native>(d.as_bytes())), "every default directory is trusted");
         for t in ["/lib64", "/usr/lib64", "/usr/local/lib", "/lib/x86_64-linux-gnu/sub"] {
             assert!(!prefix("/").trusted::<Native>(t.as_bytes()), "{t} is not a default directory, so not trusted");
         }
-        let t = Native::SYSTEM_DIRS[0];
+        let t = system_dirs()[0];
         let trusted = Scope { rpath: None, runpath: Some(b"$ORIGIN/sub"), origin: Some(t.as_bytes()) };
         let got = candidates("libq.so.1", &[trusted], &x);
         assert_eq!(got.first(), Some(&format!("{t}/sub/libq.so.1")), "a trusted $ORIGIN is used");
@@ -296,13 +304,13 @@ fn search_pinned_sonames() {
             core::ops::ControlFlow::Continue(())
         });
         if px.is_root() {
-            assert!(Native::SYSTEM_DIRS.iter().all(|d| px.trusted::<Native>(d.as_bytes())), "prefix /: every default directory is trusted");
-            assert_eq!(listed, Native::SYSTEM_DIRS.iter().map(|d| d.to_string()).collect::<Vec<_>>(), "prefix /: the listed default directories");
+            assert!(system_dirs().iter().all(|d| px.trusted::<Native>(d.as_bytes())), "prefix /: every default directory is trusted");
+            assert_eq!(listed, system_dirs().iter().map(|d| d.to_string()).collect::<Vec<_>>(), "prefix /: the listed default directories");
         } else {
             // Another prefix: the default (and listed, and trusted) directory is <prefix>/<libdir> alone.
             assert_eq!(got, [format!("{dir}/libq.so.1")], "{p}: the default directory is <prefix>/<libdir>");
             assert_eq!(listed, std::slice::from_ref(&dir), "{p}: the listed default directory");
-            assert!(Native::SYSTEM_DIRS.iter().all(|d| !px.trusted::<Native>(d.as_bytes()) || d.as_bytes() == dir.as_bytes()), "{p}: no system directory is trusted");
+            assert!(system_dirs().iter().all(|d| !px.trusted::<Native>(d.as_bytes()) || d.as_bytes() == dir.as_bytes()), "{p}: no system directory is trusted");
         }
     }
     if option_env!("NIJI_LIBDIR").is_none() {

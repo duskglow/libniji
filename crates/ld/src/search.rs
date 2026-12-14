@@ -9,7 +9,7 @@
 //! tries to open it and says whether it found a usable object. The boundary (`boundary/src/ld.rs`)
 //! opens and maps; tests record the paths.
 
-use crate::arch::Arch;
+use crate::arch::{Arch, DirList};
 use crate::cache::Cache;
 use core::ops::ControlFlow;
 use niji_rt::cpu::Features;
@@ -227,7 +227,7 @@ impl<'a> Prefix<'a> {
         };
         let mut own = PathBuf::default();
         (self.own_lib(b"", &mut own) && own.as_bytes() == dir)
-            || (self.is_root() && A::SYSTEM_DIRS.iter().any(|t| t.as_bytes() == dir))
+            || (self.is_root() && A::SYSTEM_DIRS.iter().any(|t| t == dir))
     }
 
     /// Each trusted directory (threat model rule 5, the same set as [`Prefix::trusted`]), in the
@@ -235,7 +235,7 @@ impl<'a> Prefix<'a> {
     /// `<prefix>/<libdir>`. The walk stops when `each` breaks.
     pub fn trusted_dirs<A: Arch>(&self, each: &mut dyn FnMut(&[u8]) -> ControlFlow<()>) {
         if self.is_root() {
-            let _ = A::SYSTEM_DIRS.iter().try_for_each(|d| each(d.as_bytes()));
+            let _ = A::SYSTEM_DIRS.iter().try_for_each(&mut *each);
             return;
         }
         let mut own = PathBuf::default();
@@ -600,7 +600,7 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
     if !root && !ctx.prefix.own_lib(b"", &mut own) {
         return false;
     }
-    let system = A::SYSTEM_DIRS.iter().map(|d| d.as_bytes()).take(if root { usize::MAX } else { 0 });
+    let system = if root { A::SYSTEM_DIRS } else { DirList::EMPTY }.iter();
     for dir in system.chain(core::iter::once(own.as_bytes()).take(usize::from(!root))) {
         if in_dir(dir, name, ctx, &mut path, try_open) {
             return true;

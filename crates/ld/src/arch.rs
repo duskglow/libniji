@@ -72,10 +72,10 @@ pub trait Arch {
     /// The value of the `$LIB` dynamic string token (design §4, DL-8, D-27.16): a fixed string, no
     /// environment input (threat model rule 2).
     const LIB: &'static str;
-    /// The system's default directories, in search order, searched after `<prefix>/lib` when the
-    /// compile-time prefix is `/` (R14-3 (a), [`crate::search`]). For that prefix they are also
-    /// exactly the trusted directories (threat model rule 5, owner #4237).
-    const SYSTEM_DIRS: &'static [&'static str];
+    /// The system's default directories, in search order: the default search's directories when the
+    /// prefix is `/` (R14-3 (a), [`crate::search`]), and then exactly the trusted ones (threat model
+    /// rule 5, owner #4237). A [`DirList`], so the loader holds no pointer table for them.
+    const SYSTEM_DIRS: DirList;
     /// The `flags` an `ld.so.cache` entry for this architecture carries (spec Appendix D.3.1); an entry
     /// with other flags is skipped.
     const CACHE_FLAGS: u32;
@@ -279,6 +279,72 @@ pub enum RelocKind {
     Unsupported(u32),
 }
 
+/// A constant list of directories held as one byte string, each directory preceded by its length
+/// in one byte: no table of pointers, so the loader that walks it has no relocated words for it
+/// (D-27.121). [`dir_list`] builds the bytes; [`DirList::iter`] yields each directory.
+#[derive(Clone, Copy, Debug)]
+pub struct DirList(&'static [u8]);
+
+impl DirList {
+    /// No directory.
+    pub const EMPTY: DirList = DirList(&[]);
+
+    /// The list `bytes` holds ([`dir_list`]'s layout).
+    pub const fn new(bytes: &'static [u8]) -> DirList {
+        DirList(bytes)
+    }
+
+    /// Each directory, in order (a truncated last entry ends the walk).
+    pub fn iter<'a>(self) -> impl Iterator<Item = &'a [u8]> + Clone {
+        let mut rest = self.0;
+        core::iter::from_fn(move || {
+            let (&n, tail) = rest.split_first()?;
+            let (dir, after) = tail.split_at_checked(usize::from(n))?;
+            rest = after;
+            Some(dir)
+        })
+    }
+}
+
+/// The size of [`dir_list`]`(dirs)`.
+// Evaluated by the compiler only: an overflow is a build error.
+#[allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
+pub const fn dir_list_len(dirs: &[&str]) -> usize {
+    let (mut n, mut k) = (0, 0);
+    while k < dirs.len() {
+        n += 1 + dirs[k].len();
+        k += 1;
+    }
+    n
+}
+
+/// `dirs` in [`DirList`]'s layout; `N` is [`dir_list_len`]`(dirs)`. A directory of 256 bytes or more
+/// is a build error.
+// Evaluated by the compiler only: an index out of range or an overflow is a build error.
+#[allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
+pub const fn dir_list<const N: usize>(dirs: &[&str]) -> [u8; N] {
+    let mut out = [0u8; N];
+    let (mut at, mut k) = (0, 0);
+    while k < dirs.len() {
+        let d = dirs[k].as_bytes();
+        assert!(d.len() < 256, "a directory of the list is longer than 255 bytes");
+        out[at] = d.len().to_le_bytes()[0];
+        let mut i = 0;
+        while i < d.len() {
+            out[at + 1 + i] = d[i];
+            i += 1;
+        }
+        at += 1 + d.len();
+        k += 1;
+    }
+    assert!(at == N, "N is not dir_list_len(dirs)");
+    out
+}
+
+/// The reference's system search path as its `ld.so --help` prints it (DL-8 probe, D-27.16).
+const X86_64_SYSTEM_DIRS: &[&str] = &["/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib", "/usr/lib"];
+const X86_64_SYSTEM_DIR_LIST: [u8; dir_list_len(X86_64_SYSTEM_DIRS)] = dir_list(X86_64_SYSTEM_DIRS);
+
 /// x86-64 (the x86-64 psABI): `EM_X86_64`, 64-bit, little-endian.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct X86_64;
@@ -330,8 +396,8 @@ impl Arch for X86_64 {
 
     /// `$LIB` as the reference expands it in a `DT_RUNPATH` (spec/behaviour/dynlink.md, DL-0b probe).
     const LIB: &'static str = "lib/x86_64-linux-gnu";
-    /// The reference's system search path as its `ld.so --help` prints it (DL-8 probe, D-27.16).
-    const SYSTEM_DIRS: &'static [&'static str] = &["/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib", "/usr/lib"];
+    /// The reference's system search path ([`X86_64_SYSTEM_DIRS`]).
+    const SYSTEM_DIRS: DirList = DirList::new(&X86_64_SYSTEM_DIR_LIST);
     /// Type 3 (ELF libc6) with ABI byte 3 (x86-64): `0x0303` (Appendix D.3.1; `0x0003` and `0x0803`
     /// were observed skipped by the reference x86-64 loader).
     const CACHE_FLAGS: u32 = 0x0303;

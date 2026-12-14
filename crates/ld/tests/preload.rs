@@ -233,7 +233,7 @@ fn secure_preload_only_trusted_set_user_id() {
         return eprintln!("SKIP: the kernel did not set AT_SECURE for a set-group-ID program in {} or {} (nosuid file system or no_new_privs)", d.display(), tmp.display());
     };
     // A library every trusted-directory system has, not set-user-ID: found there, refused for the bit.
-    let system = ["libz.so.1", "liblzma.so.5", "libbz2.so.1.0"].into_iter().find(|n| Native::SYSTEM_DIRS.iter().any(|s| std::fs::metadata(Path::new(s).join(n)).is_ok_and(|m| m.is_file())));
+    let system = ["libz.so.1", "liblzma.so.5", "libbz2.so.1.0"].into_iter().find(|n| Native::SYSTEM_DIRS.iter().filter_map(|s| std::str::from_utf8(s).ok()).any(|s| std::fs::metadata(Path::new(s).join(n)).is_ok_and(|m| m.is_file())));
     let ds = d.to_str().unwrap();
     let mut value = format!("{ds}/libpre.so libpre.so");
     let mut want = ignored("libpre.so", "LD_PRELOAD", "cannot open shared object file");

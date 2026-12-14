@@ -325,7 +325,7 @@ fn ldso_program_inhibit_rpath_hwcaps_and_lists() {
     let record = search::prefix_record(&built).expect("the products' prefix has a record");
     let px = search::Prefix::of_record(&record).expect("the record reads back");
     let dirs: Vec<String> = if px.is_root() {
-        Native::SYSTEM_DIRS.iter().map(|d| d.to_string()).collect()
+        Native::SYSTEM_DIRS.iter().map(|d| String::from_utf8_lossy(d).into_owned()).collect()
     } else {
         let mut own = search::PathBuf::default();
         assert!(px.own_lib(b"", &mut own));

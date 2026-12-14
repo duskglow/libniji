@@ -312,7 +312,7 @@ fn secure_setup(tag: &str) -> Option<Corpus> {
 /// A default directory that is no symbolic link, when unprivileged user and mount namespaces work
 /// (`unshare -r -m`): the trusted directory the corpus's bin/ is bound over. `None` printed a SKIP.
 fn trusted_bind_target(part: &str) -> Option<&'static str> {
-    match Native::SYSTEM_DIRS.iter().find(|t| std::fs::canonicalize(t).is_ok_and(|r| r == Path::new(t))) {
+    match Native::SYSTEM_DIRS.iter().filter_map(|t| std::str::from_utf8(t).ok()).find(|t| std::fs::canonicalize(t).is_ok_and(|r| r == Path::new(t))) {
         Some(t) if Command::new("unshare").args(["-r", "-m", "true"]).status().is_ok_and(|s| s.success()) => Some(t),
         Some(_) => {
             eprintln!("SKIP ({part}): unprivileged user and mount namespaces are not available (unshare -r -m)");

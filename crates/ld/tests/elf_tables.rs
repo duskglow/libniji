@@ -66,7 +66,7 @@ impl Arch for OtherTable {
     const BASE_PAGE: u64 = 0x1_0000;
     const USER_END: u64 = 1 << 48;
     const LIB: &'static str = "lib";
-    const SYSTEM_DIRS: &'static [&'static str] = &[];
+    const SYSTEM_DIRS: niji_ld::arch::DirList = niji_ld::arch::DirList::EMPTY;
     const CACHE_FLAGS: u32 = 0;
     fn hwcaps(_: &niji_rt::cpu::Features) -> &'static [&'static [u8]] {
         &[]

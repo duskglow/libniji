@@ -506,9 +506,9 @@ fn go<A: Arch, F: Fs>(me: &[u8], o: &Options<'_>, fs: &mut F, generator: &[u8], 
                 return Ok(1);
             }
         }
-        for &t in A::SYSTEM_DIRS {
+        for t in A::SYSTEM_DIRS.iter() {
             let mut d = conf::Dir { path: Vec::new(), from: Vec::new(), line: 0 };
-            extend(&mut d.path, t.as_bytes())?;
+            extend(&mut d.path, t)?;
             extend(&mut d.from, b"<builtin>")?;
             reader.add(d, me, &mut r.err)?;
         }
