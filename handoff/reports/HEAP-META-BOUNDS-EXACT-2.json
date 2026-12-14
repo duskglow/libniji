@@ -6,11 +6,8 @@
   "jobs": [
     {"host": "mei", "label": "heap-meta-bounds-exact-2-gate"},
     {"host": "mei", "label": "heap-meta-bounds-exact-2-plants-2"},
-    {"host": "mei", "label": "heap-meta-bounds-exact-2-precheck"},
     {"host": "mei", "label": "heap-meta-bounds-exact-2-load-mei"},
-    {"host": "keke", "label": "heap-meta-bounds-exact-2-load-keke"},
-    {"host": "mei", "label": "heap-meta-bounds-exact-2-m3-next"},
-    {"host": "mei", "label": "heap-meta-bounds-exact-2-m3-branch"}
+    {"host": "keke", "label": "heap-meta-bounds-exact-2-load-keke"}
   ],
   "rulings": [],
   "informational": [
