@@ -29,6 +29,10 @@ pub const DT_FLAGS_1: u64 = 0x6fff_fffb;
 pub const DF_1_NODELETE: u64 = 0x8;
 /// `DF_1_NOW` in `DT_FLAGS_1`: every reference is resolved at load.
 pub const DF_1_NOW: u64 = 0x1;
+/// `DT_BIND_NOW` (gABI): every reference is resolved at load.
+pub const DT_BIND_NOW: u64 = 24;
+/// `DF_BIND_NOW` in `DT_FLAGS` (gABI): every reference is resolved at load.
+pub const DF_BIND_NOW: u64 = 8;
 /// `DF_1_PIE` in `DT_FLAGS_1`: a position-independent executable.
 pub const DF_1_PIE: u64 = 0x0800_0000;
 

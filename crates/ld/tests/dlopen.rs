@@ -758,7 +758,7 @@ int main(int argc, char **argv) {
 /// the process with the reference's text and 127 (probed). `RTLD_NOW`, a `DF_1_NOW` object and
 /// `LD_BIND_NOW=1` still fail at load.
 #[test]
-fn s27_1_c_1_2_rtld_lazy_binds_missing_functions_at_first_call() {
+fn s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called() {
     let Some((d, ld, libc, crt1)) = setup("lazy") else { return };
     let so = |out: &str, src: &str, extra: &[&str]| {
         let mut f = vec!["-nostdlib", "-fPIC", "-shared", "-O1"];

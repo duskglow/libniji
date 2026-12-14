@@ -881,9 +881,10 @@ fn noted_copy(o: &Obj<'_>, me: &Object<'_>, name: u32, sym: u32, memo: &VersionM
 /// `DF_1_NOW` in `DT_FLAGS_1` (gABI; the last a GNU extension) asks for every reference at load.
 #[must_use]
 pub fn binds_lazily(o: &Obj<'_>) -> bool {
-    o.dynm.get(dt::BIND_NOW).is_none()
-        && o.dynm.get(dt::FLAGS).is_none_or(|f| f & dt::DF_BIND_NOW == 0)
-        && o.dynm.get(crate::dlopen::DT_FLAGS_1).is_none_or(|f| f & crate::dlopen::DF_1_NOW == 0)
+    use crate::dlopen::{DF_1_NOW, DF_BIND_NOW, DT_BIND_NOW, DT_FLAGS_1};
+    o.dynm.get(DT_BIND_NOW).is_none()
+        && o.dynm.get(dt::FLAGS).is_none_or(|f| f & DF_BIND_NOW == 0)
+        && o.dynm.get(DT_FLAGS_1).is_none_or(|f| f & DF_1_NOW == 0)
 }
 
 /// Whether the `len` bytes at link-time address `at` of `o` lie in one of its writable segments and
@@ -891,8 +892,9 @@ pub fn binds_lazily(o: &Obj<'_>) -> bool {
 /// pages are protected.
 fn lazy_writable(o: &Obj<'_>, loads: &Loads, at: u64, len: u64) -> bool {
     let end = at.checked_add(len);
-    let relro = o.elf().find(pt::GNU_RELRO).is_some_and(|r| end.is_some_and(|e| e > r.vaddr && at < r.vaddr.saturating_add(r.memsz)));
-    at % 8 == 0 && !relro && loads.inside(o.elf(), at, len, false)
+    let relro = o.elf().find(pt::GNU_RELRO);
+    let relro = relro.is_some_and(|r| end.is_some_and(|e| e > r.vaddr && at < r.vaddr.saturating_add(r.memsz)));
+    at.is_multiple_of(8) && !relro && loads.inside(o.elf(), at, len, false)
 }
 
 /// The run-time address of `JUMP_SLOT` entry `index` of `o`'s `DT_JMPREL` table and its symbol
@@ -902,7 +904,8 @@ fn lazy_writable(o: &Obj<'_>, loads: &Loads, at: u64, len: u64) -> bool {
 pub fn lazy_slot<A: Arch>(o: &Obj<'_>, index: u64) -> Option<(u64, u32)> {
     let r = o.dynm.jmprel::<A>().ok()??.nth(usize::try_from(index).ok()?)?;
     let loads = Loads::of(o.elf());
-    (r.kind == RelocKind::JumpSlot && lazy_writable(o, &loads, r.offset, 8)).then(|| (o.bias.wrapping_add(r.offset), r.sym))
+    let ok = r.kind == RelocKind::JumpSlot && lazy_writable(o, &loads, r.offset, 8);
+    ok.then(|| (o.bias.wrapping_add(r.offset), r.sym))
 }
 
 /// `JUMP_SLOT` `r` of object `o` (index `i`) whose symbol nothing in scope defines (`e`), in pass 1
@@ -913,7 +916,10 @@ pub fn lazy_slot<A: Arch>(o: &Obj<'_>, index: u64) -> Option<(u64, u32)> {
 /// a slot or GOT word the entry could not write later, is `e`.
 #[cold]
 #[inline(never)]
-fn unresolved_slot<'a, A: Arch, I: Image>(o: &Obj<'a>, i: usize, loads: &Loads, r: &Rela, deferred: bool, img: &mut I, e: RelocError<'a>) -> Result<(), RelocError<'a>> {
+#[allow(clippy::too_many_arguments, reason = "a cold helper given the relocation pass's state")]
+fn unresolved_slot<'a, A: Arch, I: Image>(
+    o: &Obj<'a>, i: usize, loads: &Loads, r: &Rela, deferred: bool, img: &mut I, e: RelocError<'a>,
+) -> Result<(), RelocError<'a>> {
     if r.kind != RelocKind::JumpSlot || !matches!(e, RelocError::Undefined(_)) || !binds_lazily(o) {
         return Err(e);
     }
@@ -921,7 +927,8 @@ fn unresolved_slot<'a, A: Arch, I: Image>(o: &Obj<'a>, i: usize, loads: &Loads, 
     let got = o.dynm.get(dt::PLTGOT).and_then(|g| g.checked_add(8));
     // GOT[1] and GOT[2] are written now, before the RELRO pages are protected (the link editor puts
     // them inside `PT_GNU_RELRO`); the slot is written again at its first call, so it must not be.
-    let Some(got) = got.filter(|&g| loads.inside(o.elf(), g, 16, false) && lazy_writable(o, loads, r.offset, 8)) else { return Err(e) };
+    let fits = |g: u64| loads.inside(o.elf(), g, 16, false) && lazy_writable(o, loads, r.offset, 8);
+    let Some(got) = got.filter(|&g| fits(g)) else { return Err(e) };
     if deferred {
         return Ok(());
     }
@@ -937,6 +944,19 @@ fn unresolved_slot<'a, A: Arch, I: Image>(o: &Obj<'a>, i: usize, loads: &Loads, 
     }
     img.store(o.bias.wrapping_add(got), &both);
     Ok(())
+}
+
+/// A quick-path answer `t` for entry `r` of object `o` (index `i`): the target, or `None` when
+/// [`unresolved_slot`] left the `JUMP_SLOT` to its first call.
+#[allow(clippy::inline_always)]
+#[inline(always)]
+fn lazy_or<'a, A: Arch, I: Image>(
+    t: Result<Target, RelocError<'a>>, o: &Obj<'a>, i: usize, loads: &Loads, r: &Rela, deferred: bool, img: &mut I,
+) -> Result<Option<Target>, RelocError<'a>> {
+    match t {
+        Ok(t) => Ok(Some(t)),
+        Err(e) => unresolved_slot::<A, I>(o, i, loads, r, deferred, img, e).map(|()| None),
+    }
 }
 
 /// One relocation of object `i` in pass `deferred` (false: everything but the deferred entries;
@@ -1106,13 +1126,7 @@ pub fn relocate_deferred<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize,
             // As `one` in this pass: only a reference bound to an IFUNC definition is written.
             if quick_kind(r.kind)
                 && let Some(t) = answers.quick(set, i, r.sym, unique, &mut wants) {
-                    let t = match t {
-                        Ok(t) => t,
-                        Err(e) => {
-                            unresolved_slot::<A, I>(&o, i, &loads, &r, true, img, e)?;
-                            continue;
-                        }
-                    };
+                    let Some(t) = lazy_or::<A, I>(t, &o, i, &loads, &r, true, img)? else { continue };
                     if t.ifunc {
                         let s = img.call(t.s);
                         put::<A, I>(img, &loads, &o, &r, field::<A>(r.kind, s, o.bias, &r)?, false)?;
@@ -1246,13 +1260,7 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(set: &Objects<'_, 'a>,
             if quick_kind(r.kind) {
                 let quick = if MEMO { answers.quick(set, i, r.sym, unique, &mut wants) } else { quick_target(set, i, r.sym, unique, &mut wants) };
                 if let Some(t) = quick {
-                    let t = match t {
-                        Ok(t) => t,
-                        Err(e) => {
-                            unresolved_slot::<A, I>(o, i, loads, &r, false, img, e)?;
-                            continue;
-                        }
-                    };
+                    let Some(t) = lazy_or::<A, I>(t, o, i, loads, &r, false, img)? else { continue };
                     if t.ifunc {
                         if !loads.inside(o.elf(), r.offset, 8, false) {
                             return Err(RelocError::Outside(r.offset));
@@ -1264,10 +1272,8 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(set: &Objects<'_, 'a>,
                     continue;
                 }
             }
-            match one::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers) {
-                Ok(d) => deferred |= d,
-                Err(e) => unresolved_slot::<A, I>(o, i, loads, &r, false, img, e)?,
-            }
+            let d = one::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers);
+            deferred |= d.or_else(|e| unresolved_slot::<A, I>(o, i, loads, &r, false, img, e).map(|()| false))?;
         }
     }
     Ok(deferred)

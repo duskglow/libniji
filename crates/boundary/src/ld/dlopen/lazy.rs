@@ -3,21 +3,23 @@
 //! that resolves at load is still bound then; one that does not keeps its PLT entry
 //! (`niji_ld::reloc::Image::lazy_words`), whose first call reaches `niji_machine_ld_lazy_bind`
 //! (csys/src/machine/lazy.S) with the object's handle (GOT[1]) and the slot's `DT_JMPREL` index.
-//! That entry keeps every argument register and calls [`niji_ld_lazy_resolve`].
+//! That entry keeps every argument register and calls [`resolve`].
 //!
 //! * **Scope.** The object's `RTLD_DEFAULT` scope ([`dlsym::caller_scope`]): the global scope as it
 //!   is now (an object opened `RTLD_GLOBAL` since the load included), then its root's local scope,
 //!   the order its relocations used. The reference's version, as at load.
 //! * **Binding.** The slot gets the definition by one aligned word store: threads racing the first
 //!   call each store the same word and reach the same definition. The definer joins the object's
-//!   bindings ([`super::add_bind`]), so `dlclose` keeps it while the object stays.
+//!   bindings ([`add_bind`]), so `dlclose` keeps it while the object stays.
 //! * **Lock.** `CALL`, then `STATE`, as `dlsym`; an IFUNC resolver runs after `STATE` is released.
 //!   As safe in a signal handler as `dlsym` is (neither is async-signal-safe).
 //! * **Still undefined:** `<program>: symbol lookup error: <object>: undefined symbol: <name>`
 //!   (`, version <v>` for a versioned reference) on standard error and status 127, the reference's
 //!   text and status (black-box probe).
 
-use super::{add_bind, dlsym, loader, objs_of, pin_unique, room, scratch, syms_of, Loader, Uniq, CALL, CAP, SHN_ABS, STATE};
+use super::{dlsym, ix32, loader, objs_of, pin_unique, room, scratch, syms_of, Loader, Uniq, CALL, CAP, SHN_ABS, STATE};
+use core::sync::atomic::AtomicBool;
+use core::sync::atomic::Ordering::Relaxed;
 use core::sync::atomic::{AtomicU64, Ordering::Release};
 use niji_ld::arch::Native;
 use niji_ld::elf::{STB_GNU_UNIQUE, STT_GNU_IFUNC, STT_TLS};
@@ -25,9 +27,30 @@ use niji_ld::reloc;
 use niji_ld::search::PathBuf;
 use niji_ld::symbols::{self, Request, Scope, Want};
 
-/// The run-time address of the lazy binding entry, for GOT[2] (`super::lazy_words`).
-pub(super) fn entry() -> Option<u64> {
-    Some(crate::arch::lazy_bind()).filter(|&a| a != 0)
+/// Whether the set `dlopen` is loading binds lazily (`RTLD_LAZY` without `RTLD_DEEPBIND`): written
+/// under `CALL` around each set's load ([`during_load`], [`after_load`]); the start's relocation,
+/// before any `dlopen`, reads it false.
+static LAZY_SET: AtomicBool = AtomicBool::new(false);
+
+/// A set opened with mode `m` is being loaded.
+pub(super) fn during_load(m: niji_ld::dlopen::Mode) {
+    LAZY_SET.store(m.lazy && !m.deepbind, Relaxed);
+}
+
+/// The set's load has ended.
+pub(super) fn after_load() {
+    LAZY_SET.store(false, Relaxed);
+}
+
+/// [`niji_ld::reloc::Image::lazy_words`] for object `i` of the set being relocated: its node (the
+/// handle) and the lazy binding entry, when the set binds lazily and `LD_BIND_NOW` is not set to a
+/// non-empty string (read here, on the rare unresolved slot only).
+pub(in crate::ld) fn lazy_words(i: usize) -> Option<[u64; 2]> {
+    if !LAZY_SET.load(Relaxed) || niji_ld::start::ld_env(crate::ld::ld_entries(super::start_arg(2))).bind_now {
+        return None;
+    }
+    let node = u64::try_from(super::node_address(i)).ok().filter(|&n| n != 0)?;
+    Some([node, crate::arch::lazy_bind()]).filter(|w| w[1] != 0)
 }
 
 /// What the slot is bound to.
@@ -38,13 +61,10 @@ enum Bound {
     Resolve(usize),
 }
 
-/// The lazy binding entry's resolver: binds `JUMP_SLOT` entry `index` of the object whose node is
-/// `handle` and returns the definition's address (the entry jumps there). A definition still
-/// missing ends the process (module documentation).
-// UNSAFE(export): the resolver `csys/src/machine/lazy.S` calls by name (ld.so product only).
-#[unsafe(no_mangle)]
-#[allow(unsafe_code)]
-pub extern "C" fn niji_ld_lazy_resolve(handle: usize, index: usize) -> usize {
+/// The lazy binding entry's resolver (`ld::niji_ld_lazy_resolve`): binds `JUMP_SLOT` entry `index`
+/// of the object whose node is `handle` and returns the definition's address (the entry jumps
+/// there). A definition still missing ends the process (module documentation).
+pub(in crate::ld) fn resolve(handle: usize, index: usize) -> usize {
     CALL.lock();
     STATE.lock();
     let (slot, bound) = bind_locked(handle, index);
@@ -143,4 +163,30 @@ fn fatal(l: &Loader, parts: &[&[u8]]) -> ! {
     parts.iter().for_each(|p| io(p));
     io(b"\n");
     crate::ld::io::exit(niji_ld::program::FAILURE)
+}
+
+/// Object `j` joins the bindings of object `i` (a `JUMP_SLOT` the lazy binding entry bound), as `super::record_binds` records a load's: `dlclose` keeps `j` while `i` stays. A new span
+/// of the old list and `j` (the old span is reclaimed with the arena's top); when it cannot be made,
+/// `j` is never unloaded instead, as there.
+fn add_bind(l: &mut Loader, i: usize, j: usize) {
+    if i == j || j < l.n_start || l.deps_of(i).contains(&ix32(j)) || l.binds_of(i).contains(&ix32(j)) {
+        return;
+    }
+    let old = l.nodes.get(i).map_or((0, 0), |nd| nd.binds);
+    let n = usize::try_from(old.1).unwrap_or(0);
+    let made = l.deps.open(n.saturating_add(1)).and_then(|start| {
+        for k in 0..n {
+            let v = l.dep_span(old).get(k).copied()?;
+            l.deps.push(v).then_some(())?;
+        }
+        l.deps.push(ix32(j)).then_some(start)
+    });
+    match (made, l.nodes.get_mut(i)) {
+        (Some(start), Some(nd)) => nd.binds = (u32::try_from(start).unwrap_or(0), u32::try_from(n.saturating_add(1)).unwrap_or(0)),
+        _ => {
+            if let Some(nd) = l.nodes.get_mut(j) {
+                nd.nodelete = true;
+            }
+        }
+    }
 }
