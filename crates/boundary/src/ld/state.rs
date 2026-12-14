@@ -152,3 +152,35 @@ pub(super) fn in_preload_option(name: &[u8]) -> bool {
 pub(super) fn intel() -> bool {
     Native::intel(&crate::sys::CSys)
 }
+
+/// What the trust verdicts need, kept at start (D-X.254, M2): `AT_SECURE` (until known, the strict
+/// answer), the real user ID admitted (`AT_UID` when it equals `AT_EUID`, else 0 = root only), the
+/// address of the loader file's path (0: `/proc/self/exe`, the loader run as a command), the
+/// environment's address (for `LD_DEBUG`, read only when a report is made) and the program's name.
+static TRUST: [AtomicUsize; 5] = [AtomicUsize::new(1), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)];
+
+/// Keep the process's trust facts (once, from the auxiliary vector, before any system file is read).
+pub(super) fn keep_trust(secure: bool, real_uid: u32, envp: usize) {
+    let [s, u, _, e, _] = &TRUST;
+    s.store(usize::from(secure), Relaxed);
+    u.store(usize::try_from(real_uid).unwrap_or(0), Relaxed);
+    e.store(envp, Relaxed);
+}
+
+/// Keep the address of the NUL-terminated `PT_INTERP` path of the program the kernel started.
+pub(super) fn keep_loader_path(addr: usize) {
+    let [_, _, i, ..] = &TRUST;
+    i.store(addr, Relaxed);
+}
+
+/// Keep the address of the program's name (for reports).
+pub(super) fn keep_program_name(addr: usize) {
+    let [.., p] = &TRUST;
+    p.store(addr, Relaxed);
+}
+
+/// `(secure, real user, loader path address, environment address, program name address)`.
+pub(super) fn trust_facts() -> (bool, u32, usize, usize, usize) {
+    let [s, u, i, e, p] = &TRUST;
+    (s.load(Relaxed) != 0, u32::try_from(u.load(Relaxed)).unwrap_or(0), i.load(Relaxed), e.load(Relaxed), p.load(Relaxed))
+}

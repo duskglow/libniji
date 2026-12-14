@@ -6,7 +6,7 @@ use core::sync::atomic::{AtomicBool, AtomicUsize};
 use core::sync::atomic::Ordering::{Relaxed, Release};
 use niji::config::Tunables;
 use niji_kernel::auxv::Auxv;
-use niji_kernel::uapi::{AT_ENTRY, AT_EXECFN, AT_RANDOM, AT_SYSINFO_EHDR};
+use niji_kernel::uapi::{AT_ENTRY, AT_EUID, AT_EXECFN, AT_UID, AT_RANDOM, AT_SYSINFO_EHDR};
 use niji_ld::arch::{Arch, Native};
 use niji_ld::program::{self, Action};
 use niji_ld::search::{self, CacheRef, Ctx, PlatformRef};
@@ -272,6 +272,10 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // anything below reads an LD_* name (threat model rule 1). The vector then moves down to follow
     // the shorter environment, so the program finds it where the kernel's layout puts it.
     let secure = start::secure(&Auxv::from_words(first));
+    // The trust facts (D-X.254, M2), from the vector alone: the real user counts only when it is
+    // the effective one.
+    let real_uid = Auxv::from_words(first).get(AT_UID).zip(Auxv::from_words(first).get(AT_EUID)).filter(|(u, e)| u == e).and_then(|(u, _)| u32::try_from(u).ok()).unwrap_or(0);
+    super::state::keep_trust(secure, real_uid, envp);
     // The one LD_* name a secure process still reads (threat model rule 1's exception): its
     // LD_PRELOAD, taken before the clear and used only under `start::preload_rule`.
     let secure_preload = if secure { env_entries(envp).find_map(|e| start::value_of(e, b"LD_PRELOAD")) } else { None };
@@ -544,10 +548,7 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
         let dyn_words = unsafe { conv::words_at(dynamic, usize::try_from(img.dynamic.1).unwrap_or(0) / 8) };
         // The preload file: one open per start when it is absent (the reference's one `access`).
         // Its path is made when the loader is built: no path buffer in this frame, which `link` sits under.
-        let file = open_whole(search::PRELOAD_PATH).map_or(&[][..], |(f, fd)| {
-            let _ = crate::ffi_sys::niji_sys_close(fd);
-            f
-        });
+        let file = super::trusted::system_file(niji_ld::trust::Kind::Preload, search::PRELOAD_PATH).map_or(&[][..], |(f, _)| f);
         let file_path = search::PRELOAD_PATH.split_last().map_or(&[][..], |(_, p)| p);
         let preloads = Preloads { env: env.preload.unwrap_or(&[]), file, file_path };
         if start::needs_objects(dyn_words) || preloads.names().next().is_some() {

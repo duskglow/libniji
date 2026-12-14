@@ -127,6 +127,8 @@ pub enum Reason {
     TooSmall,
     /// Larger than its kind allows.
     TooLarge,
+    /// Passed the verdict but failed its reader's parse (D-X.254, M3).
+    Malformed,
 }
 
 impl Reason {
@@ -138,6 +140,7 @@ impl Reason {
             Reason::Writable => "writable by group or others",
             Reason::TooSmall => "too small",
             Reason::TooLarge => "too large",
+            Reason::Malformed => "malformed",
         }
     }
 }
