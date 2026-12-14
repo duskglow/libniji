@@ -415,11 +415,13 @@ mod tests {
     }
 
     /// For a run of `n` threads that each could run all along (spinning, never sleeping): its threads ran or waited
-    /// for a CPU all of `wall`, and it was charged its CPU share, so `n` x counted + waited = `n` x wall, within a
-    /// tenth of `n` x wall (the start of the threads, waits booked after the last sample). Judged or not.
+    /// for a CPU all of `wall`, and it was charged its CPU share, so `n` x counted + waited = `n` x wall, within a poll
+    /// per thread and one for the start (waits booked after the last sample) plus a tenth of `n` x counted. Judged or
+    /// not. The bound scales with the charge, not the wall time, so that a starved run's small charge is checked too.
     fn charged_its_share(what: &str, n: f64, r: &Run) {
         let (got, want) = (n * r.counted + r.waited, n * r.wall);
-        assert!((got - want).abs() <= want / 10.0, "{what}: {n} x counted {:.2} s + waited {:.2} s = {got:.2} s, not {n} x wall {:.2} s = {want:.2} s within a tenth: {r:?}", r.counted, r.waited, r.wall);
+        let tol = (n + 1.0) * POLL.as_secs_f64() + n * r.counted / 10.0;
+        assert!((got - want).abs() <= tol, "{what}: {n} x counted {:.2} s + waited {:.2} s = {got:.2} s, not {n} x wall {:.2} s = {want:.2} s within {tol:.2} s: {r:?}", r.counted, r.waited, r.wall);
     }
 
     #[test]
