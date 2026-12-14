@@ -1,8 +1,9 @@
 /* Heap metadata page faults (HEAP-META-DENSE, D-3.15): after one warm-up allocation (the thread
  * cache, the first segment, its first slab), the first block of each of 14 further size classes
  * is allocated, never written, and freed again by the same thread. Only the heap's own metadata
- * is touched, so the fault delta counts metadata pages (a single-threaded free must not
- * read the remote bitmaps' pages). Prints the delta as fault_count.h reports it. */
+ * is touched, and the program's image and stack are mapped first (fault_count_populate), so the
+ * fault delta counts metadata pages (a single-threaded free must not read the remote bitmaps'
+ * pages). Prints the delta as fault_count.h reports it. */
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -11,6 +12,7 @@
 int main(void) {
     static const size_t sizes[] = {32, 48, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 448};
     void *volatile keep[sizeof sizes / sizeof sizes[0]];
+    fault_count_populate();
     void *volatile warm = malloc(16);
     if (warm == NULL)
         return 1;

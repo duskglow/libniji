@@ -7,6 +7,7 @@
  * (a fault) to the start-up count (D-X.49). */
 #ifndef NIJI_FAULT_COUNT_H
 #define NIJI_FAULT_COUNT_H
+#include <elf.h>
 #include <stdio.h>
 #include <sys/resource.h>
 
@@ -67,14 +68,40 @@ static inline __attribute__((always_inline)) void fault_count_report(long n) {
         fault_count_maps();
 }
 
-/* Moves the stack pointer down to one fixed offset in its page (the frame address 2 KiB into a page). The
- * randomized layout puts the initial stack at any 16-byte offset, so a counted path's frames reach a new stack
- * page in some runs and not in others; from a fixed offset they touch the same stack pages every run. Use it first
- * in main, before the first count. */
-#define FAULT_COUNT_FIX_STACK()                                                                                    \
-    do {                                                                                                           \
-        unsigned long fault_count_fp_ = (unsigned long)__builtin_frame_address(0);                                \
-        char *volatile fault_count_pad_ = __builtin_alloca((fault_count_fp_ - 2048) & 4095);                      \
-        (void)fault_count_pad_;                                                                                    \
-    } while (0)
+/* The program's own ELF header (the linker defines the symbol when the headers are in a loaded segment). */
+extern const Elf64_Ehdr __ehdr_start;
+
+/* Maps every page of the program's loaded segments (text, read-only data, data, bss) and the 128 KiB of stack below
+ * the caller, so a count taken after it holds only the pages the measured code maps or allocates (the heap's).
+ * Otherwise whether a call's text, a constant or a global sits on a page already touched depends on the link
+ * layout, and whether a frame reaches a new stack page on the stack's random offset and the size of the
+ * environment. Each writable page outside RELRO is written with its own value, so a later store takes no
+ * copy-on-write fault. Call it from main, in a single-threaded probe, before the first count. */
+static __attribute__((noinline, unused)) void fault_count_populate(void) {
+    volatile unsigned char stack[128 * 1024];
+    for (unsigned long o = 0; o < sizeof stack; o += 4096)
+        stack[o] = 0;
+    const unsigned char *base = (const unsigned char *)&__ehdr_start;
+    const Elf64_Phdr *ph = (const Elf64_Phdr *)(base + __ehdr_start.e_phoff);
+    unsigned long bias = 0, relro_lo = 0, relro_hi = 0;
+    for (unsigned i = 0; i < __ehdr_start.e_phnum; i++)
+        if (ph[i].p_type == PT_LOAD && ph[i].p_offset == 0)
+            bias = (unsigned long)base - ph[i].p_vaddr;
+    for (unsigned i = 0; i < __ehdr_start.e_phnum; i++)
+        if (ph[i].p_type == PT_GNU_RELRO) {
+            relro_lo = bias + ph[i].p_vaddr;
+            relro_hi = relro_lo + ph[i].p_memsz;
+        }
+    for (unsigned i = 0; i < __ehdr_start.e_phnum; i++) {
+        if (ph[i].p_type != PT_LOAD)
+            continue;
+        unsigned long hi = bias + ph[i].p_vaddr + ph[i].p_memsz;
+        for (unsigned long p = (bias + ph[i].p_vaddr) & ~4095UL; p < hi; p += 4096) {
+            volatile unsigned char *q = (volatile unsigned char *)p;
+            unsigned char v = *q;
+            if ((ph[i].p_flags & PF_W) && (p + 4096 <= relro_lo || p >= relro_hi))
+                *q = v;
+        }
+    }
+}
 #endif
