@@ -57,14 +57,16 @@ pub struct Run {
     pub counted: f64,
     pub waited: f64,
     pub limit: Duration,
+    /// Its wall-clock backstop, in multiples of the limit.
+    pub backstop: u32,
 }
 
 impl Run {
     /// How it ended, or why it was not judged, with what was measured.
     pub fn judged(&self) -> Result<End, String> {
-        let Run { source, wall, counted, waited, limit, .. } = *self;
+        let Run { source, wall, counted, waited, limit, backstop, .. } = *self;
         self.end.ok_or_else(|| {
-            format!("not judged: charged {counted:.2} s of its {} s limit in {wall:.1} s, its threads waited {waited:.1} s for a CPU ({source:?}), it was ended at the backstop ({BACKSTOP} x the limit); rerun on a quieter host", limit.as_secs_f64())
+            format!("not judged: charged {counted:.2} s of its {} s limit in {wall:.1} s, its threads waited {waited:.1} s for a CPU ({source:?}), it was ended at the backstop ({backstop} x the limit); rerun on a quieter host", limit.as_secs_f64())
         })
     }
 }
@@ -79,7 +81,13 @@ pub fn command(argv: &[String]) -> Command {
 /// Run `cmd` (made by [`command`]) under `limit`, its waits read from `want` or, when that is the cgroup and none can
 /// be made, from the process group; [`Run::end`] says when it reached the backstop (not judged). An error when it
 /// could not be run or ended.
-pub fn run(mut cmd: Command, limit: Duration, want: Source) -> Result<Run, String> {
+pub fn run(cmd: Command, limit: Duration, want: Source) -> Result<Run, String> {
+    run_until(cmd, limit, want, BACKSTOP)
+}
+
+/// [`run`] with a wall-clock backstop of `backstop` times the limit: it judges a run that gets more than
+/// 1/`backstop` of a CPU.
+fn run_until(mut cmd: Command, limit: Duration, want: Source, backstop: u32) -> Result<Run, String> {
     let mut child = cmd.spawn().map_err(|e| format!("cannot run {cmd:?}: {e}"))?;
     let pid = child.id();
     let cgroup = if want == Source::Cgroup { Cgroup::make(pid) } else { None };
@@ -105,7 +113,7 @@ pub fn run(mut cmd: Command, limit: Duration, want: Source) -> Result<Run, Strin
         if counted >= limit {
             break Some(End::Limit);
         }
-        if now - start >= limit * BACKSTOP {
+        if now - start >= limit * backstop {
             break None;
         }
     };
@@ -116,7 +124,7 @@ pub fn run(mut cmd: Command, limit: Duration, want: Source) -> Result<Run, Strin
     ended?;
     // The wall time to the last sample: the window `counted` and `waited` were measured over.
     let wall = (last - start).as_secs_f64();
-    Ok(Run { end, source, wall, counted: counted.as_secs_f64(), waited: waited.as_secs_f64(), limit })
+    Ok(Run { end, source, wall, counted: counted.as_secs_f64(), waited: waited.as_secs_f64(), limit, backstop })
 }
 
 /// TERM group `pgid` led by `child`, KILL after [`GRACE`]; an error when it is still there [`KILLED`] after that.
@@ -382,6 +390,15 @@ mod tests {
     /// How many times a run that was not judged (other work starved it until the backstop) is run again.
     const RERUNS: usize = 3;
 
+    /// The backstop of the load tests' runs, in multiples of the limit: they are judged down to a fortieth of a CPU,
+    /// four times less than other work on the pinned CPUs has left them (D-X.278).
+    const LOADED_BACKSTOP: u32 = 40;
+
+    /// Run `cmd` under `limit` with [`LOADED_BACKSTOP`].
+    fn loaded(cmd: Command, limit: Duration, source: Source) -> Run {
+        run_until(cmd, limit, source, LOADED_BACKSTOP).unwrap()
+    }
+
     /// The run `go` makes and checks, run again up to [`RERUNS`] times while it is not judged; a failure naming each
     /// run's measured waits when it never is.
     fn until_judged(what: &str, mut go: impl FnMut() -> Run) -> (Run, End) {
@@ -398,11 +415,13 @@ mod tests {
     }
 
     /// For a run of `n` threads that each could run all along (spinning, never sleeping): its threads ran or waited
-    /// for a CPU all of `wall`, and it was charged its CPU share, so `n` x counted + waited = `n` x wall, within a
-    /// tenth of `n` x wall (the start of the threads, waits booked after the last sample). Judged or not.
+    /// for a CPU all of `wall`, and it was charged its CPU share, so `n` x counted + waited = `n` x wall, within a poll
+    /// per thread and one for the start (waits booked after the last sample) plus a tenth of `n` x counted. Judged or
+    /// not. The bound scales with the charge, not the wall time, so that a starved run's small charge is checked too.
     fn charged_its_share(what: &str, n: f64, r: &Run) {
         let (got, want) = (n * r.counted + r.waited, n * r.wall);
-        assert!((got - want).abs() <= want / 10.0, "{what}: {n} x counted {:.2} s + waited {:.2} s = {got:.2} s, not {n} x wall {:.2} s = {want:.2} s within a tenth: {r:?}", r.counted, r.waited, r.wall);
+        let tol = (n + 1.0) * POLL.as_secs_f64() + n * r.counted / 10.0;
+        assert!((got - want).abs() <= tol, "{what}: {n} x counted {:.2} s + waited {:.2} s = {got:.2} s, not {n} x wall {:.2} s = {want:.2} s within {tol:.2} s: {r:?}", r.counted, r.waited, r.wall);
     }
 
     #[test]
@@ -414,7 +433,7 @@ mod tests {
         let cpu = first_cpu();
         for source in sources() {
             let _load = hogs(&cpu, 19);
-            let (r, end) = until_judged(&format!("starved run, {source:?}"), || run(on(&cpu, &needs(50)), Duration::from_secs(5), source).unwrap());
+            let (r, end) = until_judged(&format!("starved run, {source:?}"), || loaded(on(&cpu, &needs(50)), Duration::from_secs(5), source));
             assert_eq!(r.source, source);
             // At most a twentieth of the CPU: the run took longer than its limit, so a wall-clock limit would end it.
             assert!(r.wall > 5.0, "{source:?}: the load did not starve the run: {r:?}");
@@ -439,7 +458,7 @@ mod tests {
             // run takes about 4.5 s and is charged about 1.5 s.
             let load: Vec<Hogs> = cpus.iter().map(|c| hogs(c, 2)).collect();
             let what = format!("starved run of four processes, {source:?}");
-            let (r, end) = until_judged(&what, || run(workers(&cpus, &needs(150)), Duration::from_secs(3), source).unwrap());
+            let (r, end) = until_judged(&what, || loaded(workers(&cpus, &needs(150)), Duration::from_secs(3), source));
             assert_eq!(r.source, source);
             assert!(r.wall > 3.0, "{source:?}: the load did not starve the run: {r:?}");
             assert_eq!(end, End::Exited(0), "{source:?}: {r:?}");
@@ -449,7 +468,7 @@ mod tests {
             let _load: Vec<Hogs> = cpus.iter().map(|c| hogs(c, 1)).collect();
             let what = format!("spinning hang of four processes, {source:?}");
             let (_, end) = until_judged(&what, || {
-                let r = run(workers(&cpus, SPIN), Duration::from_secs(1), source).unwrap();
+                let r = loaded(workers(&cpus, SPIN), Duration::from_secs(1), source);
                 charged_its_share(&what, 4.0, &r);
                 r
             });

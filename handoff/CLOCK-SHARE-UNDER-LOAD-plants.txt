@@ -1,0 +1,7 @@
+charge-waits-unbounded | xtask/src/plants/clock.rs | lit:wall - waited.min(unserved) ==> wall.saturating_sub(waited) | cargo test -p xtask --bins -- plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load | msg:not 4 x wall .* within [0-9.]+ s
+backstop-not-raised | xtask/src/plants/clock.rs | lit:run_until(cmd, limit, source, LOADED_BACKSTOP) ==> run_until(cmd, limit, source, BACKSTOP) | cargo test -p xtask --bins -- plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load | msg:not judged in 4 runs
+charge-halved | xtask/src/plants/clock.rs | lit:        counted += charged; ==>         counted += charged / 2; | cargo test -p xtask --bins -- plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load | msg:not 4 x wall .* within [0-9.]+ s
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# charge-waits-unbounded: CAUGHT, caught by xtask modules::plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load
+# backstop-not-raised: CAUGHT, caught by xtask modules::plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load
+# charge-halved: CAUGHT, caught by xtask modules::plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load
