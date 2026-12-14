@@ -5,6 +5,7 @@
 
 use niji::time::{self, Loaded, Zone};
 use niji_boundary::sys::CSys;
+use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 
 /// A TZif version 1 file with no transitions and one type: `offset`, abbreviation `abbr`.
@@ -22,12 +23,20 @@ fn tzif(offset: i32, abbr: &[u8]) -> Vec<u8> {
     f
 }
 
+/// Write a zone file as the system holds one (mode 0644: the loader ignores a file writable by
+/// group or others, so the creating umask must not decide).
+fn put_file(p: impl AsRef<std::path::Path>, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(p.as_ref(), bytes)?;
+    std::fs::set_permissions(p.as_ref(), std::fs::Permissions::from_mode(0o644))
+}
+
 fn scratch() -> PathBuf {
     let d = std::env::temp_dir().join(format!("niji-time-load-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("Area")).unwrap();
-    std::fs::write(d.join("Area/Nine"), tzif(32_400, b"NST")).unwrap();
-    std::fs::write(d.join("junk"), b"not a zone file").unwrap();
+    put_file(d.join("Area/Nine"), tzif(32_400, b"NST")).unwrap();
+    put_file(d.join("junk"), b"not a zone file").unwrap();
     d
 }
 
@@ -102,10 +111,10 @@ fn s23_6_c_0() {
     // more and it is not a zone (the value is then a rule: UTC named by its leading name).
     let mut big = tzif(32_400, b"NST");
     big.resize(4 << 20, 0);
-    std::fs::write(d.join("Big"), &big).unwrap();
+    put_file(d.join("Big"), &big).unwrap();
     assert_eq!(offset(&load(Some(b"Big"), &missing)), 32_400, "a file of the limit is read");
     big.push(0);
-    std::fs::write(d.join("Big"), &big).unwrap();
+    put_file(d.join("Big"), &big).unwrap();
     let l = load(Some(b"Big"), &missing);
     assert_eq!((offset(&l), abbr(&l)), (0, b"Big".to_vec()), "a file over the limit is not a zone");
     let _ = std::fs::remove_dir_all(&d);
@@ -123,7 +132,7 @@ fn s23_6_c_2_secure_names_files_only_inside_the_zone_directory() {
         std::fs::create_dir_all(dir).unwrap();
     }
     for f in [inside.join("Area/Nine"), out.join("Nine"), sibling.join("Nine")] {
-        std::fs::write(f, tzif(32_400, b"NST")).unwrap();
+        put_file(f, tzif(32_400, b"NST")).unwrap();
     }
     let s = |p: &std::path::Path| p.to_str().unwrap().as_bytes().to_vec();
     let dir = s(&inside);
@@ -145,10 +154,17 @@ fn s23_6_c_2_secure_names_files_only_inside_the_zone_directory() {
         (b"Area/../Area/Nine".to_vec(), b"Area"),
         (dotdot_abs, b""),
     ];
+    // A secure process takes only root's files (the verdict, D-X.254): a file of the user running
+    // this test is read only when that user is root; otherwise it is ignored, whatever its name.
+    let root = std::fs::metadata(&inside).unwrap().uid() == 0;
     for tz in &read {
         let l = load_in(tz, None, Some(&dir));
-        assert_eq!((offset(&l), abbr(&l)), (32_400, b"NST".to_vec()), "secure {:?}", String::from_utf8_lossy(tz));
-        assert!(l.file.is_some(), "a file zone is watched");
+        if root {
+            assert_eq!((offset(&l), abbr(&l)), (32_400, b"NST".to_vec()), "secure {:?}", String::from_utf8_lossy(tz));
+            assert!(l.file.is_some(), "a file zone is watched");
+        } else {
+            assert_eq!(offset(&l), 0, "secure {:?}: the user's file is ignored", String::from_utf8_lossy(tz));
+        }
     }
     for (tz, name) in &refused {
         let l = load_in(tz, None, Some(&dir));
@@ -175,4 +191,43 @@ fn s23_6_c_2_secure_names_files_only_inside_the_zone_directory() {
         assert_eq!(offset(&l), if secure { 0 } else { 32_400 }, "load secure={secure}: TZDIR");
     }
     let _ = std::fs::remove_dir_all(&base);
+}
+
+/// The default zone file takes the shared verdict (D-X.254, kind zone) on the file opened: a
+/// file writable by group or others is no zone (UTC) and is reported once; a secure process
+/// reads only root's files; `TZ=:file` owned by the real user is read. A report attempt is
+/// counted as the one `sendto` the test makes fail (nothing reaches the system log).
+#[test]
+fn zone_file_takes_the_trust_verdict() {
+    // no spec clause (TRUSTED-FILES-DESIGN F3/F8: the default zone file; D-X.254 reports).
+    use niji_kernel::errno::Errno;
+    use niji_kernel::testing::Faulty;
+    use std::os::unix::fs::PermissionsExt;
+    let d = { let d = std::env::temp_dir().join(format!("niji-zone-verdict-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d };
+    let put = |name: &str, mode: u32| {
+        let p = d.join(name);
+        std::fs::write(&p, tzif(32_400, b"NST")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
+        z(&p)
+    };
+    let attempts = |tz: Option<&[u8]>, default: &[u8], secure: bool| {
+        let sys = Faulty::new(CSys);
+        assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
+        let l = time::load(&sys, tz, None, default, secure).unwrap();
+        (offset(&l), sys.injected())
+    };
+    let me_is_root = std::fs::metadata(&d).unwrap().uid() == 0;
+    // Control: 0644, the real user's: read, no report.
+    assert_eq!(attempts(None, &put("ok", 0o644), false), (32_400, 0), "control");
+    // Writable by others or by the group: UTC and one report each.
+    assert_eq!(attempts(None, &put("w6", 0o666), false), (0, 1), "mode 0666");
+    assert_eq!(attempts(None, &put("g2", 0o664), false), (0, 1), "mode 0664");
+    // TZ=:file naming the real user's 0644 file: still accepted, nothing reported.
+    let mut tz = [&b":"[..], &put("tz", 0o644)[..]].concat();
+    tz.pop();
+    assert_eq!(attempts(Some(&tz), b"/nonexistent\0", false), (32_400, 0), "TZ=:file");
+    // A secure process takes only root's files: the user's is reported and is no zone.
+    let secure = attempts(None, &put("sec", 0o644), true);
+    assert_eq!(secure, if me_is_root { (32_400, 0) } else { (0, 1) }, "secure process");
+    let _ = std::fs::remove_dir_all(&d);
 }

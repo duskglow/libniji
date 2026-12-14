@@ -1,0 +1,9 @@
+id = "D-X.281"
+section = "x"
+status = "active"
+story = "EXECSTACK-AND-ZONE-REPORT"
+date = "2026-12-14"
+tests = ["crates/core/tests/time_load.rs::zone_file_takes_the_trust_verdict", "crates/ld/tests/exec_stack.rs::exec_stack_allowlist_reports_ignored"]
+body = '''
+**The zone file and the execstack allowlist take the shared verdict and report what they ignore** (TRUSTED-FILES-DESIGN F3/F8, TF-6; D-X.254, D-X.253). The open zone file (the default `/etc/localtime`, `TZ=name`, `TZ=:file`) is judged by `niji_ld::trust::verdict(Kind::Zone, ...)` on the `fstat` the read already made (no added system call): root's, or the real user's in a process that is not secure (the real user is asked only when the owner clause fails), not writable by group or others. An ignored file is no zone (UTC) and makes one report with an empty PROGRAM (the core library has no program name). `Kind::Zone` bounds are (0, 4 MiB): the zone reader's own 4 MiB limit (time_load) stays and an empty file is not reported as a trust failure. An execstack fragment or fragment directory the rule ignores still refuses the object, and now makes one report naming the fragment (or directory) and the object; the rule is unchanged. A test that writes zone files sets mode 0644 itself (the umask must not decide).
+'''
