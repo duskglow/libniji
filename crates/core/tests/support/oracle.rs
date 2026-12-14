@@ -186,7 +186,7 @@ pub(crate) fn build_quiet(cmd: Command, out: &Path) -> bool {
 /// after. localedef reports warnings with status 1 and still writes the locale.
 pub(crate) fn locale(dest: &Path, lang: &str, charset: &str, probe: &str) -> bool {
     if dest.join(probe).exists() {
-        return true;
+        return not_writable_by_others(dest, probe);
     }
     let Some(parent) = dest.parent() else { return false };
     if std::fs::create_dir_all(parent).is_err() {
@@ -197,7 +197,7 @@ pub(crate) fn locale(dest: &Path, lang: &str, charset: &str, probe: &str) -> boo
         let _ = CSys.flock(Fd::new(f.as_raw_fd()), LOCK_EX);
     }
     if dest.join(probe).exists() {
-        return true;
+        return not_writable_by_others(dest, probe);
     }
     let tmp = sibling(dest, &format!(".tmp-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&tmp);
@@ -220,7 +220,29 @@ pub(crate) fn locale(dest: &Path, lang: &str, charset: &str, probe: &str) -> boo
         let _ = std::fs::rename(&tmp, dest);
     }
     let _ = std::fs::remove_dir_all(&tmp);
-    dest.join(probe).exists()
+    not_writable_by_others(dest, probe)
+}
+
+/// `dest/<probe>` exists, with the files of `dest` not writable by group or others: the locale
+/// loader ignores a file that is (D-X.254), and `localedef` follows the umask. Fixed once, in place,
+/// for a locale built before this or by a test of another run.
+fn not_writable_by_others(dest: &Path, probe: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(meta) = std::fs::metadata(dest.join(probe)) else { return false };
+    if meta.permissions().mode() & 0o022 != 0 {
+        let mut dirs = vec![dest.to_path_buf()];
+        while let Some(d) = dirs.pop() {
+            let Ok(entries) = std::fs::read_dir(&d) else { continue };
+            for e in entries.flatten() {
+                let Ok(m) = e.metadata() else { continue };
+                let _ = std::fs::set_permissions(e.path(), std::fs::Permissions::from_mode(m.permissions().mode() & !0o022));
+                if m.is_dir() {
+                    dirs.push(e.path());
+                }
+            }
+        }
+    }
+    true
 }
 
 fn sibling(out: &Path, suffix: &str) -> PathBuf {

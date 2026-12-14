@@ -8,3 +8,13 @@ locale-reject-image | crates/core/src/locale/mod.rs | perl:s/else \{\n        sr
 locale-reject-file | crates/core/src/locale/mod.rs | lit:src.rejected(file); ==> let _ = file; | cargo test -p niji --test locale_data a_file_that_is_no_locale_file | msg:bad category file
 locale-report-off | crates/core/src/trust_report.rs | lit:let _ = report(sys, &r, Setting { secure, debug: false }); ==> let _ = (&r, Setting { secure, debug: false }); | cargo test -p niji --test time_load locale_file_refusal_is_reported_once | msg:locale_file_refusal_is_reported_once.*(FAILED|panicked)|archive 0666
 locale-reject-key | crates/legacy/src/global_locale.rs | lit:self.m.rejected(path, &file_id(self.m, i)); ==> let _ = i; | cargo test -p niji-boundary --test locale_ctype_l | equivalent:the report key only names the marker; no test reads the datagram (it needs /dev/log, which a test cannot redirect without a mount namespace)
+# cargo xtask plants results (9 plants: 7 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED, 1 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# locale-verdict-off: CAUGHT, caught by locale_ctype_l locale_files_take_the_verdict
+# locale-fallback-off: CAUGHT, caught by locale_ctype_l locale_files_take_the_verdict
+# locale-blocking-open: CAUGHT (timeout), caught by timeout: `cargo test -p niji-boundary --test locale_ctype_l locale_files_take_the_verdict` timed out after 120 s (--timeout <secs>; time lost waiting for a CPU not counted)
+# locale-plain-judged: CAUGHT, caught by locale_ctype_l locale_files_take_the_verdict
+# locale-reject-magic: CAUGHT, caught by locale_data a_file_that_is_no_locale_file_is_absent_and_reported
+# locale-reject-image: CAUGHT, caught by locale_data a_file_that_is_no_locale_file_is_absent_and_reported
+# locale-reject-file: CAUGHT, caught by locale_data a_file_that_is_no_locale_file_is_absent_and_reported
+# locale-report-off: CAUGHT, caught by time_load locale_file_refusal_is_reported_once
+# locale-reject-key: EQUIVALENT

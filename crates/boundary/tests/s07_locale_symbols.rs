@@ -752,7 +752,7 @@ fn legacy_ctype_objects_give_an_old_binary_the_c_tables() {
 fn compile_locale_atomic(dest: &std::path::Path, lang: &str, charset: &str, probe: &str) -> bool {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     if dest.join(probe).exists() {
-        return true;
+        return not_writable_by_others(dest);
     }
     let Some(parent) = dest.parent() else { return false };
     let _ = std::fs::create_dir_all(parent);
@@ -764,7 +764,13 @@ fn compile_locale_atomic(dest: &std::path::Path, lang: &str, charset: &str, prob
         let _ = std::fs::rename(&tmp, dest);
     }
     let _ = std::fs::remove_dir_all(&tmp);
-    dest.join(probe).exists()
+    dest.join(probe).exists() && not_writable_by_others(dest)
+}
+
+/// The files of `dest` made not writable by group or others (the locale loader ignores a file that
+/// is, D-X.254, and `localedef` follows the umask).
+fn not_writable_by_others(dest: &std::path::Path) -> bool {
+    std::process::Command::new("chmod").args(["-R", "go-w"]).arg(dest).status().is_ok_and(|s| s.success())
 }
 
 /// The child's exit status, stdout and stderr (the last 60 lines of each) for a failure message.
