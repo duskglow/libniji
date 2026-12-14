@@ -694,6 +694,8 @@ mod files_trust {
         d: PathBuf,
         prog: PathBuf,
         ldconfig: PathBuf,
+        /// The loader the program names (`PT_INTERP`), made absolute.
+        ld: PathBuf,
     }
 
     fn corpus(name: &str) -> Option<Corpus> {
@@ -738,7 +740,8 @@ mod files_trust {
             "-lgcc".to_owned(),
         ];
         let prog = cc(&d, "prog", PROG, &flags.iter().map(String::as_str).collect::<Vec<_>>());
-        Some(Corpus { d, prog, ldconfig })
+        let ld = std::fs::canonicalize(&ld).unwrap();
+        Some(Corpus { d, prog, ldconfig, ld })
     }
 
     /// The namespace base: overlays on `/etc` (the cache and the preload file) and a directory
@@ -865,6 +868,67 @@ mod files_trust {
         let got = drain(&log);
         assert_eq!(got.len(), 1, "one record: {got:?} {}", String::from_utf8_lossy(&o.stderr));
         assert!(got[0].contains("]: ignored /etc/ld.so.cache (untrusted owner)"), "{got:?}");
+        let _ = std::fs::remove_dir_all(&c.d);
+    }
+
+    /// no spec clause (D-X.254 M2: the loader's owner is admitted as a file owner; D-X.281: so is
+    /// the overflow ID, only in a process that is not secure and only when no `uid_map` range
+    /// covers it). Admission by the loader's owner: a cache owned by uid 7, which is neither root
+    /// nor the user the program runs as, is used when the loader file the kernel ran (the program's
+    /// `PT_INTERP`) is owned by 7, and refused (one record) when owned by anyone else. The same
+    /// when the loader is run as a command (`/proc/self/exe`), where the program's `PT_INTERP`
+    /// (still root's) is not the file asked. Admission by the overflow ID: a cache owned by a user
+    /// the namespace does not map (shown as the overflow ID in a nested user namespace mapping only
+    /// root) is used with no record; owned by the overflow ID in a namespace that maps it, it is
+    /// refused.
+    #[test]
+    fn cache_loader_owner_and_overflow_owner() {
+        let Some((c, log)) = setup("owners") else { return };
+        let base = cache_setup(&c);
+        let ld = c.ld.to_str().unwrap();
+        let prog = c.prog.to_str().unwrap();
+        let copy = c.d.join("ns/ld7");
+        let copy_s = copy.to_str().unwrap();
+        let owned_copy = |uid: u32| format!("cp {ld} $D/ns/ld7\nchown {uid} $D/ns/ld7\nchmod 0755 $D/ns/ld7\n");
+        let refused = |what: &str, o: &Output, log: &std::os::unix::net::UnixDatagram| {
+            assert_eq!(o.status.code(), Some(127), "{what}: the dependency is not found: {}", String::from_utf8_lossy(&o.stderr));
+            let got = drain(log);
+            assert_eq!(got.len(), 1, "{what}: one record: {got:?}");
+            assert!(got[0].contains("]: ignored /etc/ld.so.cache (untrusted owner)"), "{what}: {got:?}");
+        };
+        let used = |what: &str, o: &Output, log: &std::os::unix::net::UnixDatagram| {
+            assert_eq!((o.status.code(), String::from_utf8_lossy(&o.stdout).as_ref()), (Some(0), "hi\n"), "{what}: {}", String::from_utf8_lossy(&o.stderr));
+            assert!(drain(log).is_empty(), "{what}: no record");
+        };
+        // The loader the kernel ran, owned by 7 (a copy bound over its path).
+        let bound = |cache_owner: u32| format!("{base}{}mount --bind $D/ns/ld7 {ld}\nchown {cache_owner} /etc/ld.so.cache\n", owned_copy(7));
+        used("PT_INTERP, cache 7, loader 7", &ns(&c, &bound(7), &[prog]), &log);
+        refused("PT_INTERP, cache 8, loader 7", &ns(&c, &bound(8), &[prog]), &log);
+        // Root's loader admits no one else.
+        refused("PT_INTERP, cache 7, loader root", &ns(&c, &format!("{base}chown 7 /etc/ld.so.cache\n"), &[prog]), &log);
+        // The loader run as a command: its own file, not the program's PT_INTERP.
+        let cmd = |cache_owner: u32| format!("{base}{}chown {cache_owner} /etc/ld.so.cache\n", owned_copy(7));
+        used("command, cache 7, loader 7", &ns(&c, &cmd(7), &[copy_s, prog]), &log);
+        refused("command, cache 8, loader 7", &ns(&c, &cmd(8), &[copy_s, prog]), &log);
+        refused("command, cache 7, loader root", &ns(&c, &format!("{base}chown 7 /etc/ld.so.cache\n"), &[ld, prog]), &log);
+
+        // The overflow ID: needs the namespace to map the overflow ID (65534) and a nested one that
+        // does not map the owner.
+        let map = ns(&c, "true", &["cat", "/proc/self/uid_map"]);
+        let maps_overflow = String::from_utf8_lossy(&map.stdout).lines().any(|l| {
+            let f: Vec<u64> = l.split_whitespace().filter_map(|n| n.parse().ok()).collect();
+            matches!(f[..], [first, _, count] if first <= 65534 && 65534 < first + count)
+        });
+        let nested = ["unshare", "--user", "--map-root-user"];
+        let shown = ns(&c, &format!("{base}chown 5 /etc/ld.so.cache\n"), &[nested.as_slice(), &["stat", "-c", "%u", "/etc/ld.so.cache"]].concat());
+        if !maps_overflow || String::from_utf8_lossy(&shown.stdout) != "65534\n" {
+            eprintln!("SKIP: no nested user namespace showing an unmapped owner as the overflow ID: {:?}", String::from_utf8_lossy(&shown.stdout));
+            let _ = std::fs::remove_dir_all(&c.d);
+            return;
+        }
+        let unmapped = ns(&c, &format!("{base}chown 5 /etc/ld.so.cache\n"), &[nested.as_slice(), &[prog]].concat());
+        used("unmapped overflow owner", &unmapped, &log);
+        refused("overflow ID mapped", &ns(&c, &format!("{base}chown 65534 /etc/ld.so.cache\n"), &[prog]), &log);
         let _ = std::fs::remove_dir_all(&c.d);
     }
 
