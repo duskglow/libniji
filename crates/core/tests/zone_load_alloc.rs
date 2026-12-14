@@ -51,6 +51,8 @@ fn a_zone_load_makes_one_allocation_per_table() {
     let dir = std::env::temp_dir().join(format!("niji-zone-load-alloc-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("Zone"), &f).unwrap();
+    // A zone file group- or other-writable is ignored (D-X.281): the umask must not decide.
+    std::fs::set_permissions(dir.join("Zone"), std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
     let d = dir.as_os_str().as_encoded_bytes();
     let loaded = at_most(5, || time::load(&CSys, Some(b"Zone"), Some(d), b"/nonexistent\0", false));
     let named = time::load(&CSys, Some(b"Zone"), Some(d), b"/nonexistent\0", false).map(|l| l.zone.is_some() && l.file.is_some());
