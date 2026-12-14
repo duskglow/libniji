@@ -275,6 +275,8 @@ fn open_dir(dir: &[u8], program: &[u8]) -> Option<(i64, bool)> {
 /// Report that the allowlist's file `file` (a fragment or a directory), version `st`, was ignored
 /// for `why`, for the object `program` (D-X.254, D-X.271). The loader's `LD_DEBUG=trust` line is
 /// not read here (TF-3's); this runs only in a process that is not secure.
+#[cold]
+#[inline(never)]
 fn report(st: &Stat, why: trust::Reason, file: &[u8], program: &[u8]) {
     let id = trust::Identity {
         dev: st.dev,
@@ -284,6 +286,23 @@ fn report(st: &Stat, why: trust::Reason, file: &[u8], program: &[u8]) {
         ctime: (st.ctime.sec, st.ctime.nsec),
     };
     super::trusted::report_ignored(trust::Kind::ExecList, &id, why, file, program, false, false);
+}
+
+/// [`report`] for the refused fragment `name` of `dir`; its path is built in the read buffer,
+/// which a refused fragment does not need.
+#[cold]
+#[inline(never)]
+fn report_fragment(st: &Stat, why: trust::Reason, dir: &[u8], name: &[u8], program: &[u8], chunk: &mut [u8]) {
+    let (dir, mut n) = (dir.strip_suffix(b"\0").unwrap_or(dir), 0usize);
+    for part in [dir, b"/", name] {
+        for &b in part {
+            if let Some(slot) = chunk.get_mut(n) {
+                *slot = b;
+                n = n.saturating_add(1);
+            }
+        }
+    }
+    report(st, why, chunk.get(..n).unwrap_or(&[]), program);
 }
 
 /// Whether a fragment `*.conf` of the open directory `dirfd` (`dir`, for the log) lists `path`,
@@ -330,17 +349,7 @@ fn fragment_lists(dirfd: i64, dir: &[u8], name: &[u8], name_z: &[u8], path: &[u8
     let st = fstat(fd);
     let mut found = st.is_some_and(|s| file_trusted(&s));
     if let Some((s, why)) = st.and_then(|s| refusal(&s).map(|w| (s, w))) {
-        // The path is built in the read buffer, which this refused fragment does not need.
-        let (dir, mut n) = (dir.strip_suffix(b"\0").unwrap_or(dir), 0usize);
-        for part in [dir, b"/", name] {
-            for &b in part {
-                if let Some(slot) = chunk.get_mut(n) {
-                    *slot = b;
-                    n = n.saturating_add(1);
-                }
-            }
-        }
-        report(&s, why, chunk.get(..n).unwrap_or(&[]), path);
+        report_fragment(&s, why, dir, name, path, chunk);
     }
     if found {
         let mut m = LineMatch::new(path);
