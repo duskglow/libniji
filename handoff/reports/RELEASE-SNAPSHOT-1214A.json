@@ -2,7 +2,7 @@
   "task": "RELEASE-SNAPSHOT-1214A",
   "result": "snapshot 2026-12-14.1 of 40f3a29e1 SNAPSHOT-READY (113 pass, 0 new, 49 recorded); debs 9/9 identical, rustc-web 1.96 9/9, six builds identical on 55 layout lines; steps 0/1/1b/1c/1d/1e pass (libniji#36 lazy binding: 0 of 8 rows differ from stock; 12-13.1 debs 4 of 8); staging 12/12",
   "branch": "task/release-snapshot-1214a",
-  "head": null,
+  "head": "9925b3ca1",
   "jobs": [
     {"host": "shiki", "label": "snap-20261214-1-debs-1"},
     {"host": "shiki", "label": "snap-20261214-1-gate-1"},
