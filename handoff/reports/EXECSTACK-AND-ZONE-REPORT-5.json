@@ -1,0 +1,25 @@
+{
+ "task": "EXECSTACK-AND-ZONE-REPORT-5",
+ "result": "niji-trust added to the Rust dylib crate list (rust-dylib green); zone reports only for owner/mode refusals; plants file fixed and rerun (9 caught); tzset fault bound red explained (user-namespace-only cost), not loosened",
+ "branch": "task/execstack-and-zone-report-5",
+ "head": "5b6d2a564",
+ "jobs": [
+  {"host": "mei", "label": "execstack-and-zone-report-5-direct"},
+  {"host": "mei", "label": "execstack-and-zone-report-5-direct3"},
+  {"host": "mei", "label": "execstack-and-zone-report-5-plants3"}
+ ],
+ "rulings": [
+  {"item": "init_first_localtime_r(_and_mktime) page-fault ratio: 39 faults (1259) vs bound 1162 (36); origin/next 36, same host. The probe runs in unshare -r, so every run takes the unmapped_owner path (2 small /proc reads). Outside a user namespace the perf fault maps of the probe match (37 vs 37).", "recommendation": "accept the cost (user-namespace-only) and re-base LOCALTIME_RATIO / LOCALTIME_MKTIME_RATIO to 1259 with the reason, or cache the unmapped_owner answer per process; owner decides"},
+  {"item": "lr1 crate list changed in place (hash b4a17b0ef811ee2c -> 39fc9a4fcb5903de); lr1 was never shipped (same precedent as the rename)", "recommendation": "accept"}
+ ],
+ "informational": [
+  "the full affected gate (gate, gate3, gate4) was killed with exit 143 at 1000-1460 s on mei (host load ~48, peak memory at the 16G limit), twice during test -p xtask; gate2 completed every step except init_fork_trace_follows_the_child_in_every_class_run (gdb trace followed no fork child under load); that test passed 2 of 2 runs when rerun alone (direct3). Direct tests (time_load, niji-trust, rust-dylib on the final code) passed in direct.",
+  "plants file lines may not contain a pipe inside the lit field"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "tooling", "what": "rust-dylib step builds again (niji-trust in the lr1 crate list)", "before": null, "after": null, "unit": null, "measured": true},
+  {"kind": "correctness", "what": "a TZ naming a directory or device is ignored without a log report", "before": null, "after": null, "unit": null, "measured": true},
+  {"kind": "perf", "what": "init_first_localtime_r page faults in the user-namespace probe", "before": 36, "after": 39, "unit": "faults", "measured": true}
+ ]
+}
