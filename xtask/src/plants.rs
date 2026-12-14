@@ -68,7 +68,6 @@ pub(crate) use self::parse::*;
 pub(crate) use self::exec::*;
 pub(crate) use self::copies::*;
 pub(crate) use self::incremental::Incremental;
-pub(crate) use self::incremental::{ENV as INCREMENTAL_ENV, MARK_ENV as INCREMENTAL_MARK_ENV};
 
 /// Exit status: every plant CAUGHT (or EQUIVALENT).
 const EXIT_OK: u8 = 0;

@@ -11,10 +11,9 @@
 
 use super::*;
 
-/// Cargo's switch, which overrides a host's `build.incremental` for every profile of the run.
-pub(crate) const ENV: &str = "CARGO_INCREMENTAL";
-/// Set beside [`ENV`] on a plants command ([`mark`]): the product builds it starts remove [`ENV`].
-pub(crate) const MARK_ENV: &str = "NIJI_PLANTS_INCREMENTAL";
+/// Cargo's switch ([`crate::so::INCREMENTAL_ENV`]); [`MARK_ENV`] is set beside it ([`mark`]) and the product builds
+/// a plants command starts remove it.
+pub(crate) use crate::so::{INCREMENTAL_ENV as ENV, PLANTS_INCREMENTAL_MARK_ENV as MARK_ENV};
 
 /// Whether a copy sets [`ENV`] on its dev-profile commands.
 #[derive(Debug, Clone, PartialEq, Eq)]
