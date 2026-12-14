@@ -4,3 +4,8 @@ pcke-view-in-key | xtask/src/so_cache.rs | lit:VIEW_ENV, VIEW_OUTSIDE_ENV, JOBS_
 pcke-view-outside-in-key | xtask/src/so_cache.rs | lit:VIEW_ENV, VIEW_OUTSIDE_ENV, JOBS_ENV]; ==> VIEW_ENV, JOBS_ENV]; | cargo test -p xtask --bin xtask so_cache::tests:: | msg:a_gate_entry_serves_a_plain_build_at_the_same_tree
 pcke-lang-in-key | xtask/src/so_cache.rs | lit:"HOTTEXT_GDB", "LC_ALL", ==> "HOTTEXT_GDB", "LANG", "LC_ALL", | cargo test -p xtask --bin xtask so_cache::tests:: | msg:a_gate_entry_serves_a_plain_build_at_the_same_tree
 pcke-jobs-in-key | xtask/src/so_cache.rs | lit:VIEW_OUTSIDE_ENV, JOBS_ENV]; ==> VIEW_OUTSIDE_ENV]; | cargo test -p xtask --bin xtask so_cache::tests:: | msg:a_gate_entry_serves_a_plain_build_at_the_same_tree
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# pcke-view-in-key: CAUGHT, caught by xtask modules::so_cache::tests::a_gate_entry_serves_a_plain_build_at_the_same_tree
+# pcke-view-outside-in-key: CAUGHT, caught by xtask modules::so_cache::tests::a_gate_entry_serves_a_plain_build_at_the_same_tree
+# pcke-lang-in-key: CAUGHT, caught by xtask modules::so_cache::tests::a_gate_entry_serves_a_plain_build_at_the_same_tree
+# pcke-jobs-in-key: CAUGHT, caught by xtask modules::so_cache::tests::a_gate_entry_serves_a_plain_build_at_the_same_tree
