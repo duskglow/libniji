@@ -230,6 +230,19 @@ fn zone_file_takes_the_trust_verdict() {
     // A secure process takes only root's files: the user's is reported and is no zone.
     let secure = attempts(None, &put("sec", 0o644), true);
     assert_eq!(secure, if me_is_root { (32_400, 0) } else { (0, 1) }, "secure process");
+    // In a user namespace a host-owned system zone file (owner = the overflow ID) is accepted
+    // by a process that is not secure and refused, with one report, by a secure one.
+    let overflow: u32 = std::fs::read_to_string("/proc/sys/kernel/overflowuid").unwrap().trim().parse().unwrap();
+    let host_owned = ["/etc/localtime\0", "/usr/share/zoneinfo/UTC\0", "/usr/share/zoneinfo/Etc/UTC\0"]
+        .into_iter()
+        .find(|p| std::fs::metadata(&p[..p.len() - 1]).is_ok_and(|m| m.uid() == overflow && m.mode() & 0o022 == 0));
+    match host_owned {
+        Some(p) if time::unmapped_owner(&CSys, overflow).is_some() => {
+            assert_eq!(attempts(None, p.as_bytes(), false).1, 0, "host-owned zone file, not secure");
+            assert_eq!(attempts(None, p.as_bytes(), true).1, 1, "host-owned zone file, secure");
+        }
+        _ => eprintln!("skip: host-owned zone file case needs a user namespace and a host-owned system zone file"),
+    }
     let _ = std::fs::remove_dir_all(&d);
 }
 
