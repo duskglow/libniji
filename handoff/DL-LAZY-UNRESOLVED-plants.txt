@@ -1,0 +1,9 @@
+# DL-LAZY-UNRESOLVED plants (D-27.121): s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called must catch each.
+no-vector-restore | csys/src/machine/lazy.S | perl:s/(niji_machine_ld_lazy_bind:.*?)xrstor \(%rsp\)/$1nop/s | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case main
+sse-only-save | csys/src/machine/lazy.S | perl:s/(niji_machine_ld_lazy_bind:.*?)andl \$0xe7, %eax/$1andl \$0x3, %eax/s | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case main
+mode-not-lazy | crates/ld/src/dlopen.rs | lit:lazy: m & RTLD_LAZY != 0 ==> lazy: m & RTLD_LAZY == 2 | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case main
+bind-now-ignored | crates/boundary/src/ld/dlopen/lazy.rs | lit:start_arg(2))).bind_now; ==> start_arg(2))).bind_now && false; | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case bindnow
+df1-now-ignored | crates/ld/src/reloc.rs | lit:f & DF_1_NOW == 0) ==> f & DF_1_NOW != 2) | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case now
+no-binding-record | crates/boundary/src/ld/dlopen/lazy.rs | lit:    add_bind(l, i, f.obj); ==>     let _ = add_bind; | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case main
+no-bias | crates/ld/src/reloc.rs | lit:img.store(p, &order(v.wrapping_add(o.bias))); ==> img.store(p, &order(v)); | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:case main
+wrong-text | crates/boundary/src/ld/dlopen/lazy.rs | lit:io(b": symbol lookup error: "); ==> io(b": lookup error: "); | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:a call that finds no definition
