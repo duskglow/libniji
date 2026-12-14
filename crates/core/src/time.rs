@@ -38,7 +38,7 @@ use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use crate::trust_report::{self, Report, Setting};
 use niji_kernel::uapi::{Stat, O_CLOEXEC, O_RDONLY};
-use niji_trust::trust::{self, Facts, Identity, Kind as TrustKind, Reason, Verdict, Who};
+use niji_trust::trust::{self, Facts, Identity, Kind as TrustKind, Reason, UidMapScan, Unmapped, Verdict, Who};
 
 /// The system's default zone, used when `TZ` is unset.
 pub const LOCALTIME: &[u8] = b"/etc/localtime\0";
@@ -155,10 +155,10 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     }
 }
 
-/// `uid` when it is the overflow user ID (what an owner outside the user namespace appears as)
-/// and the process is in a non-initial user namespace; else `None`. Reads two small /proc files,
-/// only on this rare path.
-pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<u32> {
+/// `uid` when it is the overflow user ID (what an owner the user namespace does not map appears
+/// as) and no range of `/proc/self/uid_map` covers it ([`UidMapScan`]); else `None`. Reads
+/// the two /proc files only on this rare path; a read that fails gives `None`.
+pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<Unmapped> {
     let mut buf = [0u8; 64];
     let n = read_small(sys, b"/proc/sys/kernel/overflowuid\0", &mut buf)?;
     let text = buf.get(..n)?;
@@ -167,17 +167,20 @@ pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<u32> {
     if overflow != uid {
         return None;
     }
-    let n = read_small(sys, b"/proc/self/uid_map\0", &mut buf)?;
-    let map = buf.get(..n)?;
-    // The initial namespace maps the whole range: one line "0 0 4294967295". Anything else
-    // (also a map too long for the buffer) is a non-initial namespace.
-    let mut fields = map.split(u8::is_ascii_whitespace).filter(|f| !f.is_empty());
-    let initial = n < buf.len()
-        && fields.next() == Some(b"0")
-        && fields.next() == Some(b"0")
-        && fields.next() == Some(b"4294967295")
-        && fields.next().is_none();
-    if initial { None } else { Some(uid) }
+    let kpath = KStr::from_nul_terminated(b"/proc/self/uid_map\0").ok()?;
+    let fd = sys.openat(Fd::CWD, kpath, O_RDONLY | O_CLOEXEC, 0).ok()?;
+    let mut scan = UidMapScan::new(uid);
+    let mut chunk = [0u8; 256];
+    let complete = loop {
+        match sys.read(fd, &mut chunk) {
+            Ok(0) => break true,
+            Ok(n) => scan.feed(chunk.get(..n).unwrap_or_default()),
+            Err(e) if e == Errno::EINTR => {}
+            Err(_) => break false,
+        }
+    };
+    let _ = sys.close(fd);
+    if complete { scan.finish() } else { None }
 }
 
 /// Up to `buf.len()` bytes of the file at `path` (NUL-terminated): the count read.

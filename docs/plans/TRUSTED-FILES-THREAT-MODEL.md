@@ -17,8 +17,8 @@ The owner's frame (12-09) sets the scope: "what we're really trying to protect a
 or replacement".
 
 Two findings change other stories' briefs before they start. They are in section 6. **G1:** in a user namespace
-that does not map root (`unshare -r`, rootless sandboxes), every host root-owned file shows owner 65534. A static
-program there has no loader owner, so TF-5 as briefed would refuse every system locale. **G2:** the loader unmaps
+that does not map root (`unshare -r`, rootless sandboxes), every host root-owned file shows owner 65534 (decided:
+one overflow rule, trusted only when `uid_map` leaves that ID unmapped and never when secure). **G2:** the loader unmaps
 its cache and preload file after use, so TRUST-MSEAL can seal only the locale mappings, and only after the reader
 has accepted them.
 
@@ -136,8 +136,9 @@ defended, and the line says why.
   * **X1**: a trusted owner rewrites or truncates in place while mapped (S4, own owner's choice; our writers rename).
   * **X2**: a directory others can write on the path of a co-install lets them present a root-owned file (S1 for F1
     if any root-owned file of attacker-influenced text exists on that file system; the default paths are root-only).
-  * **X3**: under the loader-owner rule, 65534 trusts every outside owner (S2 in a namespace whose creator mounted an
-    outsider's writable directory at a trusted path; the creator's choice).
+  * **X3**: under the overflow rule (G1), the overflow ID, when no range of `uid_map` covers it and the process is
+    not secure, trusts every outside owner (S2 in a namespace whose creator mounted an outsider's writable directory
+    at a trusted path; the creator's choice). A namespace that maps the overflow ID to a user gets no such trust.
   * **X4**: `RLIMIT_AS` set by the caller makes the map fail, so the file counts as absent (no cache: a library known
     only through the cache is not found; S6 for that one caller's run, never a misbinding).
 
@@ -174,9 +175,9 @@ defended, and the line says why.
 * **Must never:** use a different result than an absent file would give (state `setlocale`'s return per case, as the
   brief asks); cost a system call on the normal path (the `fstat` is already there; the real user comes from the
   auxiliary vector, not `getuid`); unmap a mapping after it was handed out (D-7.7); refuse the system locales of a
-  static program in a namespace where they show as 65534 (G1).
+  program that is not secure in a namespace where they show as the unmapped overflow ID (G1).
 * **Residuals:** X1 (in-place rewrite by root: `SIGBUS` on a lost page, S4); X3 (65534); and for a static
-  co-installed program, the installer's locale files, if G1 is decided against.
+  co-installed program, the installer's locale files (a static program has no loader owner, G1).
 
 ### 3.4 TRUST-MSEAL
 
@@ -209,8 +210,12 @@ defended, and the line says why.
   for the loader and libc. `secure` is `AT_SECURE`. `real_uid` is `AT_UID`, admitted only when it equals `AT_EUID`;
   this is free from the auxiliary vector and no stricter in a normal process (ruling G3). `loader_owner` is lazy and
   computed at most once per process, from the file the kernel ran as the loader (the `PT_INTERP` path of the
-  program, or the loader itself when run as a command), never from the environment, and `None` on any failure. The
-  loader computes it, and libc reuses the loader's value. A static program uses its own file's owner (ruling G1).
+  program, or the loader itself when run as a command), never from the environment, and `None` on any failure or
+  when it equals the overflow ID (`/proc/sys/kernel/overflowuid`). The loader computes it, and libc reuses the
+  loader's value. A static program has none. An owner shown as the overflow ID is admitted only by niji-trust's one
+  overflow rule (G1, D-X.281): `Who::unmapped_owner`, which only `UidMapScan` makes, when no range of
+  `/proc/self/uid_map` covers that ID, and never in a secure process. `uid_map` is read only on that path (the file's
+  owner is the overflow ID and neither root nor the real user).
 * **M3 `Reason` and the key.** New reasons are added once in `niji_ld::trust::Reason`: `Malformed` (TF-3 and TF-5:
   a trusted file that fails its parse) and `Binding` (TF-4). Keys come from `Identity::key`. TF-4 extends it once
   with the name (`key_with(kind, extra)`, the same SHA-256), and builds no second hash or table.
@@ -250,14 +255,16 @@ defended, and the line says why.
 
 ## 6. Rulings and open questions
 
-* **G1 (RULING: a static program's trusted owner; needed before TF-5).** In a user namespace that does not map root
-  (probe: `unshare -r`), every host file shows owner 65534. A dynamic program is covered by the loader-owner rule:
-  the loader is also 65534 there, so the system files are trusted, provided M2 takes the owner as the namespace shows
-  it. A static program has no loader, so TF-5 as briefed would refuse every system locale in such a namespace, where
-  today they work (S6: rootless sandboxes, build sandboxes, `unshare -r`). **Recommend:** a static program treats
-  its own file's owner (the file the kernel ran) as the loader owner, by the same argument (whoever can replace it
-  chooses the code), and C12 tests both kinds of program. The cost is lazy: one `fstat` only when a file's owner is
-  neither root nor the real user. The cost of 65534 standing for every outside owner is residual X3.
+* **G1 (DECIDED, threat-model review K1: one overflow rule for every program).** In a user namespace that does not
+  map root (probe: `unshare -r`), every host file shows owner 65534, the overflow ID. A namespace can also map the
+  overflow ID to a real user, and a file "owned by 65534" is then that user's. So the overflow ID is a trusted owner
+  only when no range of `/proc/self/uid_map` covers it, and never in a secure process: one rule in niji-trust
+  (`UidMapScan` makes the only `Unmapped`; `Who::unmapped_owner`), the same for a dynamic and a static program. M2's
+  loader owner is `None` when it equals the overflow ID, so no second, wider path admits it (the loader-owner rule
+  admitted it with no namespace check, also when secure), and a static program needs no owner of its own. The cost
+  is lazy: `/proc/sys/kernel/overflowuid` and `uid_map` are read only when a file's owner is neither root nor the
+  real user. C12 tests both kinds of program. The cost of the overflow ID standing for every outside owner is
+  residual X3.
 * **G2 (CHALLENGE to TRUST-MSEAL's brief).** The brief seals "the cache, the locale archive and locale files,
   preload" in `open_trusted`. The code unmaps the cache and preload views (start-up end, each `dlopen`), and
   `open_trusted`'s callers discard views that fail their parse. **Recommend:** scope it to M7, the accepted locale

@@ -1,0 +1,2 @@
+overflow-range-test-skipped | crates/trust/src/trust.rs | lit:self.mapped |= covers; ==> let _ = covers; | cargo test -p niji-trust unmapped_owner_clause | msg:unmapped_owner_clause.*(FAILED|panicked)|left
+overflow-secure-check-skipped | crates/trust/src/trust.rs | lit:(!who.secure && (uid == who.real_uid || who.unmapped_owner.map(Unmapped::uid) == Some(uid))) ==> ((!who.secure && uid == who.real_uid) || who.unmapped_owner.map(Unmapped::uid) == Some(uid)) | cargo test -p niji-trust unmapped_owner_clause | msg:unmapped_owner_clause.*(FAILED|panicked)|left
