@@ -10,3 +10,13 @@ exact-lazy-arm | crates/ld/src/reloc.rs | lit:Ok(d) => deferred |= d, ==> Ok(d) 
 tlsdesc-rewritten | crates/ld/src/reloc.rs | lit:if LAZY && !past && r.kind == RelocKind::TlsDesc ==> if false && r.kind == RelocKind::TlsDesc | cargo test -p niji-ld --test reloc reloc_lazy_slot | msg:\(descriptor first\): TLS descriptor records taken
 tlsdesc-no-lookup | crates/ld/src/reloc.rs | lit:(r.sym == 0 || answers.target(set, i, r.sym, unique, &vmemo).is_ok()) ==> true | cargo test -p niji-ld --test reloc reloc_lazy_slot | msg:libbad\.so \(descriptor first\): Ok
 pass2-resume | crates/ld/src/reloc.rs | lit:unresolved_slot::<A, I>(&o, i, &loads, rs.clone(), true, img, e)?; ==> return Err(e); | cargo test -p niji-ld --test reloc reloc_lazy_slot | msg:\(as linked\): pass 2 Err
+# cargo xtask plants results (9 plants: 9 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# quick-past: CAUGHT, caught by reloc reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record
+# exact-past: CAUGHT, caught by reloc reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record
+# no-past-test: CAUGHT, caught by reloc reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record
+# first-lazy-arm: CAUGHT, caught by reloc reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record
+# quick-lazy-arm: CAUGHT, caught by reloc reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record
+# exact-lazy-arm: CAUGHT, caught by reloc reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record
+# tlsdesc-rewritten: CAUGHT, caught by reloc reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record
+# tlsdesc-no-lookup: CAUGHT, caught by reloc reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record
+# pass2-resume: CAUGHT, caught by reloc reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record
