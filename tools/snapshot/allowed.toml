@@ -801,3 +801,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-14\.1$'
 reason = "libniji start-up on Zen 1: +201 to +304 user instructions on every libniji row, one user page fault fewer on pie3: startup min pie0 114601 -> 114802, pie3 174998 -> 175257 (faults 60 -> 59), time 122552 -> 122756; kstart pie0 114569 -> 114770, pie3 174951 -> 175210 (faults 60 -> 59), time 122520 -> 122724; rstart pie0 114569 -> 114770, res0 173747 -> 174051; system calls 29, 59, 29 and 41 unchanged. The same runs measured 2026-12-13.1's products (p234) at exactly their own 2026-12-13.1 minimums (startup pie0 114601, kstart pie0 114569, rstart res0 173747) and the reference's minimums did not move, so the move is the libraries, not the host. The start-up-reachable change between the heads is the relocation pass of DL-LAZY-UNRESOLVED-2 (crates/ld/src/reloc.rs: each JUMP_SLOT goes through the lazy-or path, D-27.121); the trust report code added by TRUST-REPORT runs only after an ignored file. The story's own count read the same move as kernel slack (startup_kinstr_c +222 median)"
 ref = "RELEASE-SNAPSHOT-1214A"
+
+[[allow]]
+id = "A-90"
+steps = '^(kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^KCOUNT (pie0 glibc user\[instr_median 1008(57|58|60) instr_min 100857|time glibc user\[instr_median 10299[68] instr_min 10299[67]|res0 glibc user\[instr_median 16264[45] instr_min 162644) '
+serial = '^2026-12-14\.1$'
+reason = "instr_median of the reference's rows moved by 1 to 3 instructions: kstart-zen1 glibc pie0 100860 -> 100857 and time 102998 -> 102996 (min 102997 -> 102996), rstart-zen1 glibc pie0 100857 -> 100858 and res0 162645 -> 162644, with the reference's minimums at 2026-12-13.1's values (100857, 102996 to 102997, 162644) and the faults unchanged. Nothing in the snapshot changes the reference: run-to-run spread on the zen1 host, as A-16, A-19, A-36, A-38, A-43 and A-85"
+ref = "RELEASE-SNAPSHOT-1214A"
