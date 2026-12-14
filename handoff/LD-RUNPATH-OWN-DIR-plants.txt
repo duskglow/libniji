@@ -1,0 +1,3 @@
+# LD-RUNPATH-OWN-DIR: the foreign pinned C library diagnostic
+foreign-any-requirer | crates/ld/src/start.rs | lit:file == A::INTERP.as_bytes() && by_soname.is_some_and(crate::search::pinned) ==> file == A::INTERP.as_bytes() && by_soname.is_some() | cargo test -p niji-ld --test ldso_run | msg:ldso_run_aux_rewrite_and_env.*FAILED
+foreign-any-provider | crates/ld/src/start.rs | lit:file == A::INTERP.as_bytes() && by_soname.is_some_and(crate::search::pinned) ==> by_soname.is_some_and(crate::search::pinned) | cargo test -p niji-ld --test ldso_run | msg:ldso_run_aux_rewrite_and_env.*FAILED

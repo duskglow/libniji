@@ -365,7 +365,12 @@ fn finish(
         let by = |i: usize| objs.get(i).map_or(&b"?"[..], |o| o.name);
         match e {
             reloc::VersionError::NoVersions { by: b, file, version } => fail_with(&[file, b": version `", version, b"' not found (the object has no version information; required by ", by(b), b")\n"], program::FAILURE),
-            reloc::VersionError::Missing { by: b, file, version } => fail_with(&[file, b": version `", version, b"' not found (required by ", by(b), b")\n"], 1),
+            reloc::VersionError::Missing { by: b, file, version } => {
+                if start::foreign_pinned::<Native>(objs.get(b).and_then(|o| o.soname), file) {
+                    foreign_pinned(paths.get(b).copied().filter(|p| !p.is_empty()).unwrap_or_else(|| by(b)), file, version);
+                }
+                fail_with(&[file, b": version `", version, b"' not found (required by ", by(b), b")\n"], 1)
+            }
             reloc::VersionError::Elf(b, _) => fail_with(&[by(b), b": malformed version tables\n"], program::FAILURE),
         }
     }
@@ -761,4 +766,14 @@ impl Preloads<'_> {
             write_all(2, part);
         }
     }
+}
+
+/// The start's failure for a pinned library that is another C library's ([`start::foreign_pinned`]):
+/// failure-path only, so its path buffer is never on a start's stack.
+#[cold]
+#[inline(never)]
+fn foreign_pinned(path: &[u8], file: &[u8], version: &[u8]) -> ! {
+    let mut dir = PathBuf::default();
+    let dir: &[u8] = if search::own_lib(b"", &mut dir) { dir.as_bytes() } else { b"?" };
+    fail_with(&start::foreign_pinned_report(path, file, version, dir), 1)
 }

@@ -247,6 +247,31 @@ pub fn preload_mode_admits(mode: u32) -> bool {
 /// The reason a preload that was not found gives (the reference's text, probed).
 pub const PRELOAD_MISSING: &[u8] = b"cannot open shared object file";
 
+/// Whether a version missing from `file` and required by an object whose `DT_SONAME` is
+/// `by_soname` means the pinned library is another C library's: libniji's own pinned libraries need
+/// no version of the loader, so a pinned requirer of one is not libniji's (a loader started outside
+/// `<prefix>/<libdir>` on a host whose copy there is another C library). Asked only after the
+/// version check has failed.
+pub fn foreign_pinned<A: crate::arch::Arch>(by_soname: Option<&[u8]>, file: &[u8]) -> bool {
+    file == A::INTERP.as_bytes() && by_soname.is_some_and(crate::search::pinned)
+}
+
+/// The start's diagnostic for [`foreign_pinned`]: the requirer's `path`, the missing `version` of
+/// `file`, and `dir`, the `<prefix>/<libdir>` the loader takes its own libraries from.
+pub fn foreign_pinned_report<'a>(path: &'a [u8], file: &'a [u8], version: &'a [u8], dir: &'a [u8]) -> [&'a [u8]; 9] {
+    [
+        path,
+        b": not libniji's C library (it needs version `",
+        version,
+        b"' of ",
+        file,
+        b"); this loader takes its own libraries from ",
+        dir,
+        b": to run a loader not installed there, set LD_LIBRARY_PATH to the loader's directory",
+        b"\n",
+    ]
+}
+
 /// The diagnostic for a preload that cannot be loaded (standard error, in order): the reference's
 /// line (probed), naming the object, its source ([`PRELOAD_ENV`] or the file's path) and the
 /// reason. The program still runs, as there.

@@ -198,6 +198,17 @@ fn ldso_run_aux_rewrite_and_env() {
     assert!(start::preload_mode_admits(0o104_755) && start::preload_mode_admits(0o4000));
     assert!(!start::preload_mode_admits(0o102_755) && !start::preload_mode_admits(0o100_755) && !start::preload_mode_admits(0o1777));
     assert_eq!(start::preload_ignored(b"n", b"/etc/ld.so.preload", b"r").concat(), b"ERROR: ld.so: object 'n' from /etc/ld.so.preload cannot be preloaded (r): ignored.\n");
+    // No spec clause (a libniji diagnostic): a version of the loader missing for a pinned soname
+    // means the pinned file is another C library's; any other requirer or provider is the plain
+    // version error.
+    let ld = Native::INTERP.as_bytes();
+    assert!(start::foreign_pinned::<Native>(Some(b"libc.so.6"), ld) && start::foreign_pinned::<Native>(Some(b"libm.so.6"), ld));
+    assert!(!start::foreign_pinned::<Native>(Some(b"libfoo.so.1"), ld), "a library that is not pinned");
+    assert!(!start::foreign_pinned::<Native>(None, ld), "a requirer without DT_SONAME");
+    assert!(!start::foreign_pinned::<Native>(Some(b"libc.so.6"), b"libm.so.6"), "a provider that is not the loader");
+    let report = start::foreign_pinned_report(b"/l/libc.so.6", ld, b"GLIBC_PRIVATE", b"/p/lib").concat();
+    let want = format!("/l/libc.so.6: not libniji's C library (it needs version `GLIBC_PRIVATE' of {}); this loader takes its own libraries from /p/lib: to run a loader not installed there, set LD_LIBRARY_PATH to the loader's directory\n", Native::INTERP);
+    assert_eq!(String::from_utf8_lossy(&report), want);
     assert!(start::needs_objects(&[0x6ffffef5, 0, 1, 7, 0, 0]));
     assert!(!start::needs_objects(&[5, 0, 0, 0, 1, 7]));
 }
