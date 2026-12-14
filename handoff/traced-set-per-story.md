@@ -30,6 +30,15 @@ Branch `task/traced-set-per-story-2` (run 2; run 1 was `task/traced-set-per-stor
 - The check picks the merge base's dir by itself, so a store holding newer heads never reds a story on a key a
   later story removed (the review's "base newer than the merge base" case).
 
+## Measured (run 2; shiki, role sh4, fast profile)
+- `traced-set-per-story-2-base`: full build (cache miss, 360 s), `NOT CHECKED: no base`, check 3 ms; it wrote
+  `traced-set.id` (head = the synced head) and stored a cache entry including `libc-so/`.
+- `traced-set-per-story-2-hit`: same tree with the base: product-cache hit (2.7 s) and the restored `libc-so/` gave
+  dyn-true 49 / dyn-tool 191 keys. 14 modes against the base, 0 red, 5 ms.
+- Gate `traced-set-per-story-2-gate2` (direct tier, xtask bounded set) rc 0; plants `traced-set-per-story-2-plants2`
+  9 of 9 CAUGHT. The plant base is `~/work/TRACED-SET-PER-STORY-2/base/<merge base>/`, built from this branch's
+  unplanted build with the id's head set to the merge base by hand (xtask-only change).
+
 ## Open
 - RULING NEEDED (in the hand-back): host independence of the traced set is not established. The base is built on
   the train host and compared on role hosts; start-up code may take CPU-dependent paths (boundary/src/dispatch.rs
