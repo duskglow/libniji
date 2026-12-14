@@ -1,51 +1,46 @@
 # PRODUCT-CACHE-KEY-ENV
 
-Branch `task/product-cache-key-env`. Code head `d8b483725`; later commits touch handoff/ only.
+Branch `task/product-cache-key-env`. Code head `d5fb63cdc`; later commits touch handoff/ only. Status: COMPLETE.
 
 ## Done (in force)
 
 * `so_cache::NOT_KEY_ENV` (read by `key_env_names`, so by the set key, the trace key and `layout_verdict::host_inputs`'
-  `NIJI_*` lines) holds `NIJI_SO_READS` (as before), `NIJI_SO_VIEW`, `NIJI_SO_VIEW_OUTSIDE` (the view's socket, also
-  set only in the view and also keyed before) and `CARGO_BUILD_JOBS`. `LANG` is out of `ENV_EXTRA`. D-X.277.
-* Test `a_gate_entry_serves_a_plain_build_at_the_same_tree` (an entry stored with the view, reads switch and job
-  count of a gate is a hit for a build with none of them and another LANG/job count); host-lines test extended.
-* keke role n1, all on `d8b483725`: gate `product-cache-key-env-gate` green (1010 passed, 0 failed); plants
-  `product-cache-key-env-plants` 4/4 CAUGHT (`handoff/PRODUCT-CACHE-KEY-ENV-plants.txt`); precheck green (38 checks).
+  `NIJI_*` lines) holds `NIJI_SO_READS` (as before), `NIJI_SO_VIEW`, `NIJI_SO_VIEW_OUTSIDE` (the view's socket) and
+  `CARGO_BUILD_JOBS`. `LANG` and `LC_CTYPE` are out of `ENV_EXTRA`. D-X.277 records all of it.
+* Where LC_CTYPE came from: python3's C-locale coercion (PEP 538). With LANG unset or `C`, python3 sets
+  `LC_CTYPE=C.UTF-8` in its own environment, so every child of `tools/so_view.py` (the gate's products step) had it;
+  a plain build did not. Checked on keke: `env -i python3 -c 'print(os.environ.get("LC_CTYPE"))'` prints `C.UTF-8`
+  (also with LANG=C; `None` with LANG=en_US.UTF-8).
+* Test `a_gate_entry_serves_a_plain_build_at_the_same_tree`: the gate side carries the view, reads switch, job count
+  and LC_CTYPE=C.UTF-8; the plain side another LANG and job count; it must hit.
+* keke role n1, all on `d5fb63cdc`: precheck `product-cache-key-env-precheck2` GREEN (38 checks); plants
+  `product-cache-key-env-plants2` 5/5 CAUGHT; gate `product-cache-key-env-gate2` green (1010 passed, 0 failed);
+  hit `product-cache-key-env-hit2`: the gate stored set `2d168ce1...`, then a plain `cargo xtask so` under `~/bin/gate`
+  at the same tree: `product cache hit 2d168ce1...`, 1693 products restored, so/total 2.1 s (a full build: ~410 s).
 
-## Byte measurement (job `product-cache-key-env-bytes`)
+## Byte measurement (jobs `product-cache-key-env-bytes`, `-bytes2`)
 
-Four `cargo xtask so` builds from a clean `target/`, `NIJI_SO_CACHE=0`, environment only HOME, PATH, SHELL and
-the variables below; sha256 of every file under `target/niji` and `target/product` (3187 files):
+Products builds from a clean `target/`, `NIJI_SO_CACHE=0`, only HOME, PATH, SHELL and the variables below; sha256 of
+every file under `target/niji` and `target/product` (3187 files):
 
-| build | CARGO_BUILD_JOBS | LANG | so/total | files differing from A |
-|---|---|---|---|---|
-| A | 60 | C | 417.7 s | - |
-| B | 6 | C | 414.5 s | 0 / 3187 |
-| C | 60 | en_US.UTF-8 | 441.4 s | 0 / 3187 |
-| A2 | 60 | C | (repeat of A) | 0 / 3187 |
+| build | tree | CARGO_BUILD_JOBS | LANG | LC_CTYPE | so/total | files differing |
+|---|---|---|---|---|---|---|
+| A | 736dd7e28 | 60 | C | unset | 417.7 s | - |
+| B | 736dd7e28 | 6 | C | unset | 414.5 s | 0 / 3187 vs A |
+| C | 736dd7e28 | 60 | en_US.UTF-8 | unset | 441.4 s | 0 / 3187 vs A |
+| A2 | 736dd7e28 | 60 | C | unset | - | 0 / 3187 vs A |
+| E | d8b483725 | 60 | unset | unset | 405.7 s | - |
+| D | d8b483725 | 60 | unset | C.UTF-8 | 420.2 s | 0 / 3187 vs E |
 
-## The real-host hit: NOT shown yet (job `product-cache-key-env-hit`)
+A vs E and A vs D differ only in `niji/.products-manifest` (it records the tree's head; the trees differ).
 
-After the gate stored set `eb55f7aa...`, a plain `cargo xtask so` under `~/bin/gate` (the same environment) MISSED
-(`ff651d74...`). Its key text (`target/so-cache/sets/<key>/key.txt`) differs from the gate's in one line only:
-`host env LC_CTYPE=Some("C.UTF-8")` (gate's products step) vs `None` (plain under ~/bin/gate). The view variables,
-NIJI_SO_READS, LANG and the job count no longer split the key. Not found yet: where the gate's products step gets
-LC_CTYPE (no `LC_CTYPE`/`C.UTF-8` in `xtask/src/affected/`; `~/bin/gate` uses `setpriv --reset-env`).
-The same build from a jobrun shell (`5f673231...`) also differs in PATH (`~/bin/queued:...` first) and so in the
-`cargo` tool resolved (`~/bin/queued/cargo` wrapper vs `~/.cargo/bin/cargo`). That is outside this story (PATH is in
-`layout_verdict::ENV`): INFORMATIONAL.
+## Open (INFORMATIONAL, not this story)
 
-## Exact next step
-
-1. Find where LC_CTYPE=C.UTF-8 enters the gate's products build (start: `ssh keke 'tr "\0" "\n" < /proc/<pid>/environ'`
-   is not possible after the fact; read jobrun/gate/`shared`, and `xtask/src/affected/run.rs` step env).
-2. Measure LC_CTYPE as LANG was (`~/work/PRODUCT-CACHE-KEY-ENV/bytes.sh` on keke: one build with
-   LC_CTYPE=C.UTF-8 against A's sums in `~/work/PRODUCT-CACHE-KEY-ENV/bytes/A.sums`; note the role's target/ is wiped).
-   Same bytes: leave LC_CTYPE out of `ENV_EXTRA` (extend D-X.277, the hit test, a plant). Different bytes: keep it,
-   and make the gate's products step and a plain build agree instead (fix where it is set).
-3. Re-gate, plants, then rerun `hit.sh` (in `~/work/PRODUCT-CACHE-KEY-ENV/`, label `product-cache-key-env-hit2`;
-   it cuts lines at 200 columns, so read the key texts' diff, not its miss line) and show `product cache hit`.
+A `cargo xtask so` from a jobrun shell on keke also misses a gate's entry on PATH (`~/bin/queued` first) and so on the
+`cargo` tool resolved (the queued wrapper). PATH is in `layout_verdict::ENV`; whether PATH needs keying when every
+tool is keyed by content is a separate question. `LC_ALL` and `LC_COLLATE` stay keyed (not measured; nothing sets
+them in the gate).
 
 ## Not to redo
 
-The byte measurement of CARGO_BUILD_JOBS and LANG above (all four builds identical, the repeat included).
+The byte measurements above, the gate, plants and hit on `d5fb63cdc`. Next step: none (hand-back done).
