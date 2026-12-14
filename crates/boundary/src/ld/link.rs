@@ -769,7 +769,9 @@ impl Preloads<'_> {
 /// on a start's stack.
 #[cold]
 #[inline(never)]
-fn fail_missing_version(objs: &[niji_ld::reloc::Obj<'static>], paths: &[&'static [u8]], b: usize, file: &[u8], version: &[u8]) -> ! {
+fn fail_missing_version(
+    objs: &[niji_ld::reloc::Obj<'static>], paths: &[&'static [u8]], b: usize, file: &[u8], version: &[u8],
+) -> ! {
     let by = objs.get(b).map_or(&b"?"[..], |o| o.name);
     if start::foreign_pinned::<Native>(objs.get(b).and_then(|o| o.soname), file) {
         let mut dir = PathBuf::default();
