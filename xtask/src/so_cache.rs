@@ -373,19 +373,20 @@ pub(crate) fn trace_key(ctx: &Ctx, archive: &Path) -> Result<String, String> {
 }
 
 /// The files of `product` (`target/product`) a later command reads: every regular file directly in the profile's
-/// directory but the archives and dep-info (`*.a`, `*.d`), and every regular file below `placeholders/`. Relative,
-/// sorted.
+/// directory but the archives, dep-info (`*.a`, `*.d`) and the traced-set id (written after every build), and every
+/// regular file below the profile's `libc-so/` and below `placeholders/`. Relative, sorted.
 pub(crate) fn side_files(product: &Path, profile: &str) -> Vec<String> {
     let mut out = Vec::new();
     if let Ok(rd) = fs::read_dir(product.join(profile)) {
         for e in rd.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
-            if e.file_type().is_ok_and(|t| t.is_file()) && !n.ends_with(".a") && !n.ends_with(".d") {
+            if e.file_type().is_ok_and(|t| t.is_file()) && !n.ends_with(".a") && !n.ends_with(".d") && n != crate::tracedset::ID_FILE {
                 out.push(format!("{profile}/{n}"));
             }
         }
     }
-    let mut stack = vec!["placeholders".to_string()];
+    // libc.so.6's lists, read after the build like the profile's own.
+    let mut stack = vec!["placeholders".to_string(), format!("{profile}/{}", crate::hottext::SO_LISTS)];
     while let Some(rel) = stack.pop() {
         let Ok(rd) = fs::read_dir(product.join(&rel)) else { continue };
         for e in rd.flatten() {
@@ -559,7 +560,7 @@ impl Sets {
     /// `product`, each copy checked against its stored sha256, the profile marker last. `Ok(true)`: restored. On a
     /// miss or an entry that does not verify, `Ok(false)` (the reason printed; `release` may hold partial copies but
     /// no profile marker: the caller clears it).
-    pub(crate) fn restore(&self, release: &Path, product: &Path) -> Result<bool, String> {
+    pub(crate) fn restore(&self, release: &Path, product: &Path, profile: &str) -> Result<bool, String> {
         let entry = self.dir.join(&self.key);
         let records = match read_index(&entry, SET_MAGIC, &self.key) {
             Ok(Some(r)) => r,
@@ -572,7 +573,7 @@ impl Sets {
                 return Ok(false);
             }
         };
-        match restore_records(&entry, &records, release, product) {
+        match restore_records(&entry, &records, release, product, profile) {
             Ok(n) => {
                 stamp(&entry, &self.dir);
                 println!("so: product cache hit {}: the tree, the staged headers, the tools, the xtask binary, the environment, the profile and the layout are those of a full build; {n} products restored and checked by sha256 ({OFF_ENV}=0 builds them)", self.key);
@@ -667,7 +668,8 @@ pub(crate) fn restore_snapshot(dir: &Path, name: &str, root: &Path) -> Result<us
         let want = fs::read_to_string(entry.join(SNAPSHOT_MANIFEST)).map_err(|e| format!("manifest: {e}"))?;
         let (header, _) = crate::import::parse_manifest(&want)?;
         let records = read_index(&entry, SET_MAGIC, name)?.ok_or_else(|| format!("{}: no entry", entry.display()))?;
-        let n = restore_records(&entry, &records, &release, &root.join("target/product"))?;
+        let profile = header.profile.split(' ').next().unwrap_or_default();
+        let n = restore_records(&entry, &records, &release, &root.join("target/product"), profile)?;
         crate::import::write_manifest(&release, &header)?;
         let got = fs::read_to_string(release.join(crate::import::MANIFEST)).map_err(|e| format!("manifest: {e}"))?;
         if got != want {
@@ -683,7 +685,7 @@ pub(crate) fn restore_snapshot(dir: &Path, name: &str, root: &Path) -> Result<us
 }
 
 /// Copies an entry's records into place and checks every copy; the number of products.
-fn restore_records(entry: &Path, records: &[String], release: &Path, product: &Path) -> Result<usize, String> {
+fn restore_records(entry: &Path, records: &[String], release: &Path, product: &Path, profile: &str) -> Result<usize, String> {
     let mut want: Vec<Entry> = Vec::new();
     let mut side: Vec<(String, String)> = Vec::new();
     for r in records {
@@ -719,6 +721,11 @@ fn restore_records(entry: &Path, records: &[String], release: &Path, product: &P
                 std::os::unix::fs::symlink(target, &dst).map_err(|e| format!("{}: {e}", dst.display()))?;
             }
         }
+    }
+    // The side files become the entry's exactly: one an earlier build left and the entry lacks would be read as this
+    // set's.
+    for p in side_files(product, profile).into_iter().filter(|p| !side.iter().any(|(s, _)| s == p)) {
+        fs::remove_file(product.join(&p)).map_err(|e| format!("{p}: {e}"))?;
     }
     for (p, _) in &side {
         copy_into(&entry.join("files/side").join(p), &product.join(p))?;
@@ -1081,14 +1088,14 @@ mod tests {
         let text = fs::read_to_string(f.root.join(DIR).join("set.key")).unwrap();
         assert!(present_of(&f, &base, "fast ungrouped"), "{tag}: the probe must see the stored set");
         assert_eq!(fs::read_to_string(f.root.join(DIR).join("set.key")).unwrap(), text, "{tag}: the probe must not write set.key");
-        assert!(stored.restore(&f.release, &f.product).unwrap(), "{tag}: the unchanged inputs are served");
+        assert!(stored.restore(&f.release, &f.product, "fast").unwrap(), "{tag}: the unchanged inputs are served");
         clear(&f);
         let (pairs, flags) = change(&f);
         assert!(!present_of(&f, &pairs, flags), "{tag}: the probe must see no set for a changed input");
         let key = set_key_of(&f, &pairs, flags);
         assert_ne!(key, stored.key, "{tag}: the change must change the key");
         let s = Sets { dir: f.root.join(DIR).join("sets"), key, text: String::new() };
-        assert!(!s.restore(&f.release, &f.product).unwrap(), "{tag}: a changed input must rebuild the products");
+        assert!(!s.restore(&f.release, &f.product, "fast").unwrap(), "{tag}: a changed input must rebuild the products");
         assert!(!f.release.join(".profile").exists());
     }
 
@@ -1444,20 +1451,27 @@ mod tests {
     fn a_restored_set_is_the_stored_one_and_a_damaged_entry_is_a_miss() {
         // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): every copy is checked by sha256, the marker last.
         let f = fx("restore");
+        put(&f.product.join("fast/libc-so/hot-text.signatures"), "k\tdyn-true\n");
         let s = build_and_store(&f, &[], "fast traced");
         let before = fs::read_to_string(f.release.join(crate::import::MANIFEST)).unwrap();
         clear(&f);
         fs::remove_file(f.product.join("fast/hot-text.list")).unwrap();
-        assert!(s.restore(&f.release, &f.product).unwrap());
+        // D-X.276: another build's lists in the tree (libc.so.6's, and one this set has not) never outlive a hit.
+        put(&f.product.join("fast/libc-so/hot-text.signatures"), "other\tdyn-true\n");
+        put(&f.product.join("fast/libc-so/stale.list"), "x\n");
+        put(&f.product.join("fast/ldso-text.signatures"), "x\ttrue\n");
+        assert!(s.restore(&f.release, &f.product, "fast").unwrap());
         assert_eq!(fs::read(f.release.join("libc.so.6")).unwrap(), b"\x7fELF libc\n");
         assert_eq!(fs::read(f.product.join("fast/hot-text.list")).unwrap(), b"f1\nf2\n");
+        assert_eq!(fs::read(f.product.join("fast/libc-so/hot-text.signatures")).unwrap(), b"k\tdyn-true\n");
+        assert!(!f.product.join("fast/libc-so/stale.list").exists() && !f.product.join("fast/ldso-text.signatures").exists());
         assert_eq!(fs::read(f.release.join(".profile")).unwrap(), b"fast\n");
         crate::import::write_manifest(&f.release, &crate::import::Header { tag: "src-1".into(), head: "unknown".into(), toolchain: vec![], profile: "fast traced".into() }).unwrap();
         assert_eq!(before, fs::read_to_string(f.release.join(crate::import::MANIFEST)).unwrap());
         // A stored product whose bytes changed.
         put(&f.root.join(DIR).join("sets").join(&s.key).join("files/products/libc.so.6"), "\x7fELF other\n");
         clear(&f);
-        assert!(!s.restore(&f.release, &f.product).unwrap());
+        assert!(!s.restore(&f.release, &f.product, "fast").unwrap());
         assert!(!f.release.join(".profile").exists(), "a set that does not verify has no profile marker");
         // An index whose text no longer matches its sum.
         let s = build_and_store(&f, &[], "fast traced");
@@ -1465,7 +1479,7 @@ mod tests {
         let t = fs::read_to_string(&idx).unwrap().replace("product file", "product  file");
         fs::write(&idx, t).unwrap();
         clear(&f);
-        assert!(!s.restore(&f.release, &f.product).unwrap());
+        assert!(!s.restore(&f.release, &f.product, "fast").unwrap());
     }
 
     #[test]

@@ -463,12 +463,15 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
 /// cannot be: then every product is built). A partial set is never imported or cached: its manifest's profile line
 /// names the set (`<profile> <layout> partial <set>`), and [`BASELINE_LIST`] lists the products it left.
 pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Result<(), String> {
-    build_so_only(root, profile, only)?;
+    let made = build_so_only(root, profile, only)?;
     // After the build and its cache store: each page_faults mode's traced set against a base (D-X.276).
-    crate::tracedset::check(root, profile.name())
+    crate::tracedset::check(root, profile.name(), made)
 }
 
-fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Result<(), String> {
+/// How `target/product/<profile>`'s lists came to be: a full build or a product-cache restore writes all of them;
+/// a partial build writes libc.so.6's only with `ld` in its set; an import writes none.
+fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Result<crate::tracedset::Made, String> {
+    use crate::tracedset::Made;
     let product = root.join("target/product");
     let release = root.join("target/niji");
     // One product build per tree at a time; the lock is held to the end of this function.
@@ -505,7 +508,7 @@ fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Resu
     if only.is_none() && crate::import::try_import(&release, &built_from)? {
         print_dropped(&release, &cleared);
         println!("{}", phase_line("total", run_started.elapsed()));
-        return Ok(());
+        return Ok(Made::Imported);
     }
     // The headers programs compile against (plan/headers.md 2.4, staging): no build input, so first. Before the
     // product cache's key, which takes them (they copy the host's kernel UAPI headers) by content.
@@ -523,12 +526,12 @@ fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Resu
         }
     };
     if let Some(s) = &sets {
-        if s.restore(&release, &product)? {
+        if s.restore(&release, &product, profile.name())? {
             crate::import::write_manifest(&release, &built_from)?;
             phases.mark("cache-restore");
             print_dropped(&release, &cleared);
             println!("{}", phase_line("total", run_started.elapsed()));
-            return Ok(());
+            return Ok(Made::Full);
         }
         // A partial restore leaves copies behind: the build starts from the staged headers again.
         clear_products(&release)?;
@@ -835,5 +838,8 @@ fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Resu
     }
     print_dropped(&release, &cleared);
     println!("{}", phase_line("total", run_started.elapsed()));
-    Ok(())
+    Ok(match only {
+        None => Made::Full,
+        Some(_) => Made::Partial { ld: want(Group::Ld) },
+    })
 }
