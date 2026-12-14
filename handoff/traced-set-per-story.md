@@ -12,7 +12,7 @@ Branch `task/traced-set-per-story-2` (run 2; run 1 was `task/traced-set-per-stor
   entry's exactly (review blocking 1).
 - Identity (review blocking 2): every `Full` build writes `target/product/<profile>/traced-set.id` = the manifest's
   `head <commit>` and `profile <profile> <layout>` (not a side file: written after every build, a hit included).
-  The base is `$NIJI_TRACED_BASE/<merge base>/{traced-set.id, hot-text.signatures, libc-so/hot-text.signatures}`.
+  The base is `$NIJI_TRACED_BASE/<profile>/<merge base>/{traced-set.id, hot-text.signatures, libc-so/hot-text.signatures}` (D-X.280).
   Merge base: the role's `.synced` `merge_base`, else `git merge-base HEAD origin/next`. An id naming another
   commit or profile (or none): red `base refused`. No variable / no merge base / no `<merge base>/` dir: NOT
   CHECKED, pass. Every line carries `[base <commit12> <profile>]`.

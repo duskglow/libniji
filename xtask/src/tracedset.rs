@@ -160,8 +160,8 @@ pub fn check(root: &Path, profile: &str, made: Made) -> Result<(), String> {
     r
 }
 
-/// [`check`] given a full build's manifest head and profile line (`built`) and the base directory: its lines and
-/// verdict.
+/// [`check`] given a full build's manifest head and profile line (`built`) and the base store root (holding
+/// `<profile>/<commit>/`): its lines and verdict.
 fn check_in(root: &Path, profile: &str, made: Made, built: Option<(&str, &str)>, base: Option<&Path>) -> (Vec<String>, Result<(), String>) {
     let lists = root.join("target/product").join(profile);
     let id = lists.join(ID_FILE);
@@ -201,7 +201,12 @@ fn check_in(root: &Path, profile: &str, made: Made, built: Option<(&str, &str)>,
     };
     let dir = store.join(&mb);
     if !dir.is_dir() {
-        lines.push(format!("traced-set: NOT CHECKED: no base build of the merge base {mb} in {}", store.display()));
+        // A root that holds commits itself is a profile's directory exported in the root's place.
+        let hint = match base {
+            Some(b) if b.join(&mb).is_dir() => format!(" ({BASE_ENV} holds {mb}/ itself: it names the store root, not a profile's directory)"),
+            _ => String::new(),
+        };
+        lines.push(format!("traced-set: NOT CHECKED: no base build of the merge base {mb} in {}{hint}", store.display()));
         return (lines, Ok(()));
     }
     let tag = format!("[base {} {profile}]", &mb[..mb.len().min(12)]);
@@ -338,6 +343,7 @@ mod tests {
         for p in ["fast", "release"] {
             let (l, r) = run(p);
             assert!(r.is_ok() && l.iter().any(|l| l.contains(&format!("NOT CHECKED: no base build of the merge base abcd in {}", store.join(p).display()))), "{p}: {l:?}");
+            assert!(l.iter().any(|l| l.contains("it names the store root, not a profile's directory")), "{p}: {l:?}");
         }
         // Each profile's base in its own directory: fast passes against fast's; release reds on k9 against release's.
         base_of(&store, "fast", "head abcd\nprofile fast traced\n", "k1\ttrue\n", Some("k1\ttrue,dyn-true\n"));
@@ -393,7 +399,6 @@ mod tests {
         assert!(!id.exists(), "a partial build is never a base");
         // A base without libc.so.6's lists: its modes are named, not compared.
         base(&store, "head abcd\nprofile fast traced\n", "k1\ttrue\n", None);
-        let _ = fs::remove_file(store.join("fast/abcd/libc-so/hot-text.signatures"));
         let (l, r) = run(Made::Full, Some(&store));
         assert!(r.is_ok() && l.iter().any(|l| l.contains("libc-so/hot-text.signatures only in this build")), "{l:?}");
         // A malformed reason fragment on disk is an error naming it.
