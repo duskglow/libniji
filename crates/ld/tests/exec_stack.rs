@@ -671,16 +671,13 @@ fn exec_stack_allowlist_not_read_on_normal_start() {
 }
 
 /// The setup that makes `/dev/log` the datagram socket `$D/log.sock` (the test's own), in the
-/// namespace: a tmpfs on `/dev` (the name is a symbolic link on some systems) holding the devices
-/// and `shm` of the real one, and the socket bind-mounted on the name.
-const LOG_SETUP: &str = "mkdir $D/ns/olddev $D/ns/ud
-mount --rbind /dev $D/ns/olddev
-mount -t tmpfs -o mode=0755 t /dev
-for n in null zero urandom random tty; do touch /dev/$n; mount --bind $D/ns/olddev/$n /dev/$n; done
-mkdir /dev/shm
-mount --bind $D/ns/olddev/shm /dev/shm
-touch /dev/log
-mount --bind \"$D/log.sock\" /dev/log
+/// namespace: the name's target (`/dev/log` is a symbolic link on some systems) sits in a directory
+/// that a tmpfs replaces (not `/dev` itself: the scratch directory may be under `/dev/shm`), and
+/// the socket is bind-mounted on the target. A target directly in `/dev` is bound over in place.
+const LOG_SETUP: &str = "t=$(readlink -f /dev/log)
+d=$(dirname \"$t\")
+if [ \"$d\" != /dev ]; then mount -t tmpfs -o mode=0755 t \"$d\"; touch \"$t\"; fi
+mount --bind \"$D/log.sock\" \"$t\"
 ";
 
 /// no spec clause (TRUSTED-FILES-DESIGN F3: an ignored fragment or fragment directory is
