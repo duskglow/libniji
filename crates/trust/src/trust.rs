@@ -43,7 +43,7 @@ impl Kind {
         match self {
             Kind::Preload => (0, 1 << 20),
             Kind::ExecList => (0, 1 << 20),
-            Kind::Zone => (1, 1 << 20),
+            Kind::Zone => (0, 4 << 20),
             Kind::Cache => (1, 1 << 26),
             Kind::LocaleArchive => (1, 1 << 30),
             Kind::LocaleFile => (1, 1 << 28),
@@ -84,7 +84,15 @@ impl Identity {
     /// followed by the seven identity fields, 8 little-endian bytes each; never zero. The
     /// file's owner sets most fields, so the hash must resist a version made to collide.
     pub fn key(&self, kind: Kind) -> u128 {
-        let fields = [self.dev, self.ino, self.size, self.mtime.0.cast_unsigned(), self.mtime.1.cast_unsigned(), self.ctime.0.cast_unsigned(), self.ctime.1.cast_unsigned()];
+        let fields = [
+            self.dev,
+            self.ino,
+            self.size,
+            self.mtime.0.cast_unsigned(),
+            self.mtime.1.cast_unsigned(),
+            self.ctime.0.cast_unsigned(),
+            self.ctime.1.cast_unsigned(),
+        ];
         let mut msg = [0u8; 80];
         let bytes = kind.name().bytes().chain(fields.iter().flat_map(|v| v.to_le_bytes()));
         let n = msg.iter_mut().zip(bytes).map(|(m, b)| *m = b).count();
@@ -152,11 +160,17 @@ pub struct Who<F: FnOnce() -> Option<u32>> {
     /// The owner of the loader's file, asked at most once and only when needed; `None`: unknown
     /// (no one is admitted by it).
     pub loader_owner: F,
+    /// The overflow user ID when the process is in a non-initial user namespace, else `None`: a
+    /// file owned by it belongs to the host outside the namespace, which the namespace cannot
+    /// write; admitted only when not secure.
+    pub unmapped_owner: Option<u32>,
 }
 
 /// Whether `uid` is a trusted owner for `who`.
 fn owner_ok<F: FnOnce() -> Option<u32>>(uid: u32, who: Who<F>) -> bool {
-    uid == 0 || (!who.secure && uid == who.real_uid) || (who.loader_owner)() == Some(uid)
+    uid == 0
+        || (!who.secure && (uid == who.real_uid || who.unmapped_owner == Some(uid)))
+        || (who.loader_owner)() == Some(uid)
 }
 
 /// The verdict on a file of `kind` with `facts`, for `who`. The clauses are checked in the order
@@ -185,6 +199,20 @@ pub fn verdict<F: FnOnce() -> Option<u32>>(kind: Kind, facts: &Facts, who: Who<F
 /// secure process).
 pub fn dir_trusted(mode: u32, uid: u32) -> bool {
     root_plain(mode, S_IFDIR, uid)
+}
+
+/// Why [`dir_trusted`] is false for a directory of `mode` and `uid` (`None`: it is trusted), in the
+/// order type, owner, mode: what a report of an ignored directory says.
+pub const fn dir_refusal(mode: u32, uid: u32) -> Option<Reason> {
+    if mode & S_IFMT != S_IFDIR {
+        Some(Reason::NotRegular)
+    } else if uid != 0 {
+        Some(Reason::Owner)
+    } else if mode & GROUP_OTHER_WRITE != 0 {
+        Some(Reason::Writable)
+    } else {
+        None
+    }
 }
 
 /// Whether the object an allowlist admits (a program or library, any size) is a regular,
@@ -237,7 +265,15 @@ mod tests {
     /// Run the verdict; also returns whether the loader-owner query was asked.
     fn run(kind: Kind, f: &Facts, secure: bool, loader: Option<u32>) -> (Verdict, bool) {
         let asked = core::cell::Cell::new(false);
-        let who = Who { secure, real_uid: REAL, loader_owner: || { asked.set(true); loader } };
+        let who = Who {
+            secure,
+            real_uid: REAL,
+            loader_owner: || {
+                asked.set(true);
+                loader
+            },
+            unmapped_owner: None,
+        };
         (verdict(kind, f, who), asked.get())
     }
 
@@ -268,6 +304,21 @@ mod tests {
         // An unknown loader owner admits no one.
         let f = facts(m, 3000, 10);
         assert_eq!(run(Kind::Cache, &f, false, None).0, Verdict::Ignored(Reason::Owner));
+    }
+
+    /// no spec clause (D-X.254: the unmapped owner of a user namespace counts only when given and
+    /// not secure).
+    #[test]
+    fn unmapped_owner_clause() {
+        let f = facts(S_IFREG | 0o644, 65534, 10);
+        let run = |secure, unmapped_owner| {
+            let who = Who { secure, real_uid: REAL, loader_owner: || None, unmapped_owner };
+            verdict(Kind::Zone, &f, who)
+        };
+        assert_eq!(run(false, None), Verdict::Ignored(Reason::Owner));
+        assert_eq!(run(false, Some(65533)), Verdict::Ignored(Reason::Owner));
+        assert_eq!(run(true, Some(65534)), Verdict::Ignored(Reason::Owner));
+        assert_eq!(run(false, Some(65534)), Verdict::Use);
     }
 
     /// no spec clause (D-X.254: the loader-owner query is lazy).
@@ -320,7 +371,7 @@ mod tests {
     fn size_bounds_table() {
         assert_eq!(Kind::Preload.bounds(), (0, 1 << 20));
         assert_eq!(Kind::ExecList.bounds(), (0, 1 << 20));
-        assert_eq!(Kind::Zone.bounds(), (1, 1 << 20));
+        assert_eq!(Kind::Zone.bounds(), (0, 4 << 20));
         assert_eq!(Kind::Cache.bounds(), (1, 1 << 26));
         assert_eq!(Kind::LocaleArchive.bounds(), (1, 1 << 30));
         assert_eq!(Kind::LocaleFile.bounds(), (1, 1 << 28));

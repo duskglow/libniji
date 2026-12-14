@@ -70,7 +70,6 @@ pub(super) fn open_trusted<F: FnOnce() -> Option<u32>>(kind: Kind, path: &[u8], 
 /// Report that `file` (of `kind`, version `id`) was ignored for `reason`, as the loader does: the
 /// datagram, the marker and the `LD_DEBUG=trust` line are `niji::trust_report`'s. `secure` is
 /// `AT_SECURE`, `debug` whether `LD_DEBUG` names `trust`. Runs only after an `Ignored` verdict.
-#[allow(dead_code)]
 pub(super) fn report_ignored(kind: Kind, id: &Identity, why: Reason, file: &[u8], program: &[u8], secure: bool, debug: bool) {
     let r = niji::trust_report::Report { kind: kind.name().as_bytes(), key: id.key(kind), file, reason: why.name().as_bytes(), program };
     let _ = niji::trust_report::report(&crate::sys::CSys, &r, niji::trust_report::Setting { secure, debug });
@@ -95,7 +94,7 @@ mod tests {
         let mut z = p.as_os_str().as_encoded_bytes().to_vec();
         z.push(0);
         let uid = std::fs::metadata("/proc/self").unwrap().uid();
-        open_trusted(kind, &z, Who { secure: false, real_uid: uid, loader_owner: || None })
+        open_trusted(kind, &z, Who { secure: false, real_uid: uid, loader_owner: || None, unmapped_owner: None })
     }
 
     fn refused(o: &Opened) -> Option<Reason> {

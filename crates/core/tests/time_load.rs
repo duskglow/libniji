@@ -5,6 +5,7 @@
 
 use niji::time::{self, Loaded, Zone};
 use niji_boundary::sys::CSys;
+use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 
 /// A TZif version 1 file with no transitions and one type: `offset`, abbreviation `abbr`.
@@ -22,12 +23,20 @@ fn tzif(offset: i32, abbr: &[u8]) -> Vec<u8> {
     f
 }
 
+/// Write a zone file as the system holds one (mode 0644: the loader ignores a file writable by
+/// group or others, so the creating umask must not decide).
+fn put_file(p: impl AsRef<std::path::Path>, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(p.as_ref(), bytes)?;
+    std::fs::set_permissions(p.as_ref(), std::fs::Permissions::from_mode(0o644))
+}
+
 fn scratch() -> PathBuf {
     let d = std::env::temp_dir().join(format!("niji-time-load-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("Area")).unwrap();
-    std::fs::write(d.join("Area/Nine"), tzif(32_400, b"NST")).unwrap();
-    std::fs::write(d.join("junk"), b"not a zone file").unwrap();
+    put_file(d.join("Area/Nine"), tzif(32_400, b"NST")).unwrap();
+    put_file(d.join("junk"), b"not a zone file").unwrap();
     d
 }
 
@@ -102,10 +111,10 @@ fn s23_6_c_0() {
     // more and it is not a zone (the value is then a rule: UTC named by its leading name).
     let mut big = tzif(32_400, b"NST");
     big.resize(4 << 20, 0);
-    std::fs::write(d.join("Big"), &big).unwrap();
+    put_file(d.join("Big"), &big).unwrap();
     assert_eq!(offset(&load(Some(b"Big"), &missing)), 32_400, "a file of the limit is read");
     big.push(0);
-    std::fs::write(d.join("Big"), &big).unwrap();
+    put_file(d.join("Big"), &big).unwrap();
     let l = load(Some(b"Big"), &missing);
     assert_eq!((offset(&l), abbr(&l)), (0, b"Big".to_vec()), "a file over the limit is not a zone");
     let _ = std::fs::remove_dir_all(&d);
@@ -123,12 +132,11 @@ fn s23_6_c_2_secure_names_files_only_inside_the_zone_directory() {
         std::fs::create_dir_all(dir).unwrap();
     }
     for f in [inside.join("Area/Nine"), out.join("Nine"), sibling.join("Nine")] {
-        std::fs::write(f, tzif(32_400, b"NST")).unwrap();
+        put_file(f, tzif(32_400, b"NST")).unwrap();
     }
     let s = |p: &std::path::Path| p.to_str().unwrap().as_bytes().to_vec();
     let dir = s(&inside);
     let missing = z(&base.join("absent"));
-    let load_in = |tz: &[u8], tzdir: Option<&[u8]>, trusted: Option<&[u8]>| time::load_in(&CSys, Some(tz), tzdir, &missing, trusted).unwrap();
     let cat = |a: &[u8], b: &[u8]| [a, b].concat();
     let abs_in = s(&inside.join("Area/Nine"));
     let abs_out = s(&out.join("Nine"));
@@ -145,6 +153,12 @@ fn s23_6_c_2_secure_names_files_only_inside_the_zone_directory() {
         (b"Area/../Area/Nine".to_vec(), b"Area"),
         (dotdot_abs, b""),
     ];
+    // A secure process takes only root's files (the verdict, D-X.254): the system reports every
+    // scratch file as root's, so what is read or refused here is decided by the name alone. The
+    // user's own file, as it is, is ignored: `zone_file_takes_the_trust_verdict`.
+    let as_root = niji_kernel::testing::Faulty::new(CSys);
+    as_root.owned_by(0);
+    let load_in = |tz: &[u8], tzdir: Option<&[u8]>, trusted: Option<&[u8]>| time::load_in(&as_root, Some(tz), tzdir, &missing, trusted).unwrap();
     for tz in &read {
         let l = load_in(tz, None, Some(&dir));
         assert_eq!((offset(&l), abbr(&l)), (32_400, b"NST".to_vec()), "secure {:?}", String::from_utf8_lossy(tz));
@@ -169,10 +183,78 @@ fn s23_6_c_2_secure_names_files_only_inside_the_zone_directory() {
     // `load` with the process's flag: secure trusts only the system directory, which the scratch
     // directory is not; plain reads the same values.
     for secure in [true, false] {
-        let l = time::load(&CSys, Some(&abs_out), None, &missing, secure).unwrap();
+        let l = time::load(&as_root, Some(&abs_out), None, &missing, secure).unwrap();
         assert_eq!(offset(&l), if secure { 0 } else { 32_400 }, "load secure={secure}: absolute path outside");
-        let l = time::load(&CSys, Some(b"Nine"), Some(&s(&out)), &missing, secure).unwrap();
+        let l = time::load(&as_root, Some(b"Nine"), Some(&s(&out)), &missing, secure).unwrap();
         assert_eq!(offset(&l), if secure { 0 } else { 32_400 }, "load secure={secure}: TZDIR");
     }
     let _ = std::fs::remove_dir_all(&base);
+}
+
+/// The default zone file takes the shared verdict (D-X.254, kind zone) on the file opened: a
+/// file writable by group or others is no zone (UTC) and is reported once; a secure process
+/// reads only root's files; `TZ=:file` owned by the real user is read. A report attempt is
+/// counted as the one `sendto` the test makes fail (nothing reaches the system log).
+#[test]
+fn zone_file_takes_the_trust_verdict() {
+    // no spec clause (TRUSTED-FILES-DESIGN F3/F8: the default zone file; D-X.254 reports).
+    use niji_kernel::errno::Errno;
+    use niji_kernel::testing::Faulty;
+    use std::os::unix::fs::PermissionsExt;
+    let d = { let d = std::env::temp_dir().join(format!("niji-zone-verdict-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d };
+    let put = |name: &str, mode: u32| {
+        let p = d.join(name);
+        std::fs::write(&p, tzif(32_400, b"NST")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
+        z(&p)
+    };
+    let attempts = |tz: Option<&[u8]>, default: &[u8], secure: bool| {
+        let sys = Faulty::new(CSys);
+        assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
+        let l = time::load(&sys, tz, None, default, secure).unwrap();
+        (offset(&l), sys.injected())
+    };
+    let me_is_root = std::fs::metadata(&d).unwrap().uid() == 0;
+    // Control: 0644, the real user's: read, no report.
+    assert_eq!(attempts(None, &put("ok", 0o644), false), (32_400, 0), "control");
+    // Writable by others or by the group: UTC and one report each.
+    assert_eq!(attempts(None, &put("w6", 0o666), false), (0, 1), "mode 0666");
+    assert_eq!(attempts(None, &put("g2", 0o664), false), (0, 1), "mode 0664");
+    // TZ=:file naming the real user's 0644 file: still accepted, nothing reported.
+    let mut tz = [&b":"[..], &put("tz", 0o644)[..]].concat();
+    tz.pop();
+    assert_eq!(attempts(Some(&tz), b"/nonexistent\0", false), (32_400, 0), "TZ=:file");
+    // A directory is no zone and is not reported (only owner and mode refusals are).
+    let dir = [&b":"[..], d.as_os_str().as_encoded_bytes()].concat();
+    assert_eq!(attempts(Some(&dir), b"/nonexistent\0", false), (0, 0), "TZ names a directory");
+    // A secure process takes only root's files: the user's is reported and is no zone.
+    let secure = attempts(None, &put("sec", 0o644), true);
+    assert_eq!(secure, if me_is_root { (32_400, 0) } else { (0, 1) }, "secure process");
+    // In a user namespace a host-owned system zone file (owner = the overflow ID) is accepted
+    // by a process that is not secure and refused, with one report, by a secure one.
+    let overflow: u32 = std::fs::read_to_string("/proc/sys/kernel/overflowuid").unwrap().trim().parse().unwrap();
+    let host_owned = ["/etc/localtime\0", "/usr/share/zoneinfo/UTC\0", "/usr/share/zoneinfo/Etc/UTC\0"]
+        .into_iter()
+        .find(|p| std::fs::metadata(&p[..p.len() - 1]).is_ok_and(|m| m.uid() == overflow && m.mode() & 0o022 == 0));
+    match host_owned {
+        Some(p) if time::unmapped_owner(&CSys, overflow).is_some() => {
+            assert_eq!(attempts(None, p.as_bytes(), false).1, 0, "host-owned zone file, not secure");
+            assert_eq!(attempts(None, p.as_bytes(), true).1, 1, "host-owned zone file, secure");
+        }
+        _ => eprintln!("skip: host-owned zone file case needs a user namespace and a host-owned system zone file"),
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The overflow user ID counts as an owner only in a non-initial user namespace (read from
+/// `/proc/self/uid_map`); any other ID never does.
+#[test]
+fn unmapped_owner_is_the_overflow_id_in_a_user_namespace_only() {
+    // no spec clause (D-X.254 zone owner rule; coordinator ruling on user namespaces).
+    let overflow: u32 = std::fs::read_to_string("/proc/sys/kernel/overflowuid").unwrap().trim().parse().unwrap();
+    let map = std::fs::read_to_string("/proc/self/uid_map").unwrap();
+    let initial = map.split_whitespace().collect::<Vec<_>>() == ["0", "0", "4294967295"];
+    assert_eq!(time::unmapped_owner(&CSys, overflow), if initial { None } else { Some(overflow) });
+    assert_eq!(time::unmapped_owner(&CSys, overflow.wrapping_add(1)), None);
+    assert_eq!(time::unmapped_owner(&CSys, 0), None);
 }

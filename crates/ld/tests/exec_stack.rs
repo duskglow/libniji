@@ -669,3 +669,64 @@ fn exec_stack_allowlist_not_read_on_normal_start() {
     }
     let _ = std::fs::remove_dir_all(&c.d);
 }
+
+/// The setup that makes `/dev/log` the datagram socket `$D/log.sock` (the test's own), in the
+/// namespace: the name's target (`/dev/log` is a symbolic link on some systems) sits in a directory
+/// that a tmpfs replaces (not `/dev` itself: the scratch directory may be under `/dev/shm`), and
+/// the socket is bind-mounted on the target. A target directly in `/dev` is bound over in place.
+const LOG_SETUP: &str = "t=$(readlink -f /dev/log)
+d=$(dirname \"$t\")
+if [ \"$d\" != /dev ]; then mount -t tmpfs -o mode=0755 t \"$d\"; touch \"$t\"; fi
+mount --bind \"$D/log.sock\" \"$t\"
+";
+
+/// no spec clause (TRUSTED-FILES-DESIGN F3: an ignored fragment or fragment directory is
+/// reported, D-X.254/D-X.271; the rule is unchanged). With the control accepted and silent, a
+/// fragment of another owner or writable by group or others, and a fragment directory owned by
+/// another user or writable by others, each still refuse the object and make exactly one record
+/// naming the file, the reason and the object.
+#[test]
+fn exec_stack_allowlist_reports_ignored() {
+    let Some(c) = corpus("report") else { return };
+    if !ns_ok(&c) {
+        return;
+    }
+    let sock = c.d.join("log.sock");
+    let log = std::os::unix::net::UnixDatagram::bind(&sock).unwrap();
+    log.set_nonblocking(true).unwrap();
+    let drain = || {
+        let mut got = Vec::new();
+        let mut b = [0u8; 2048];
+        while let Ok(n) = log.recv(&mut b) {
+            got.push(String::from_utf8_lossy(&b[..n]).into_owned());
+        }
+        got
+    };
+    let p = c.prog("prog", PROG, &[]);
+    let x = obj(&c, "libx.so");
+    let frag = format!("{ADMIN}/x.conf");
+    let listed = fragment(ADMIN, "x.conf", &format!("{x}\n"));
+    let base = format!("{LOG_SETUP}{listed}chown 0:0 {frag} {x}\nchmod 0644 {frag}\n");
+    // The log is reachable in the namespace: skip with the reason when the overlay is not.
+    let probe = ns_dlopen(&c, &p, &base, &[], &x);
+    if probe != opened("") {
+        eprintln!("SKIP: /dev/log cannot be replaced in the namespace: {probe:?}");
+        let _ = std::fs::remove_dir_all(&c.d);
+        return;
+    }
+    assert!(drain().is_empty(), "control: an accepted object reports nothing");
+    for (change, file, reason) in [
+        (format!("chmod o+w {frag}"), frag.as_str(), "writable by group or others"),
+        (format!("chmod g+w {frag}"), frag.as_str(), "writable by group or others"),
+        (format!("chown 1 {frag}"), frag.as_str(), "untrusted owner"),
+        (format!("chmod o+w {ADMIN}"), ADMIN, "writable by group or others"),
+        (format!("chown 1 {ADMIN}"), ADMIN, "untrusted owner"),
+    ] {
+        assert_eq!(ns_dlopen(&c, &p, &format!("{base}{change}\n"), &[], &x), refused(&p, &x), "{change}: still refused");
+        let got = drain();
+        assert_eq!(got.len(), 1, "{change}: one record: {got:?}");
+        let want = format!("]: ignored {file} ({reason})");
+        assert!(got[0].starts_with("<82>niji-trust[") && got[0].contains(&want) && got[0].ends_with(&format!("for {x}")), "{change}: {got:?}");
+    }
+    let _ = std::fs::remove_dir_all(&c.d);
+}

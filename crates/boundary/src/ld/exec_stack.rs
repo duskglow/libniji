@@ -243,10 +243,10 @@ fn dir_trusted(buf: &mut [u8], k: usize) -> bool {
 /// vendor fragment is passed over when the administrator's directory has an entry of its name,
 /// whatever that entry is (a mask needs no trust: it can only refuse).
 fn search(path: &[u8], bufs: &mut [u8]) -> bool {
-    let admin = open_dir(exec_list::ADMIN_DIR);
+    let admin = open_dir(exec_list::ADMIN_DIR, path);
     let mut yes = admin.is_some_and(|(fd, ok)| ok && scan(fd, exec_list::ADMIN_DIR, path, None, bufs));
     if !yes
-        && let Some((fd, ok)) = open_dir(exec_list::VENDOR_DIR) {
+        && let Some((fd, ok)) = open_dir(exec_list::VENDOR_DIR, path) {
             yes = ok && scan(fd, exec_list::VENDOR_DIR, path, admin.map(|a| a.0), bufs);
             let _ = crate::ffi_sys::niji_sys_close(fd);
         }
@@ -258,13 +258,51 @@ fn search(path: &[u8], bufs: &mut [u8]) -> bool {
 
 /// The directory `dir` (NUL-terminated) opened, and whether it is trusted; `None` when it cannot
 /// be opened as a directory.
-fn open_dir(dir: &[u8]) -> Option<(i64, bool)> {
+fn open_dir(dir: &[u8], program: &[u8]) -> Option<(i64, bool)> {
     let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, dir.as_ptr().cast(), i64::from(O_RDONLY | O_DIRECTORY | O_CLOEXEC), 0);
     if fd < 0 {
         return None;
     }
-    let ok = fstat(fd).is_some_and(|s| trust::dir_trusted(s.mode, s.uid));
+    let st = fstat(fd);
+    let ok = st.is_some_and(|s| trust::dir_trusted(s.mode, s.uid));
+    if let Some((s, why)) = st.and_then(|s| trust::dir_refusal(s.mode, s.uid).map(|w| (s, w))) {
+        // An ignored directory refuses the object, as before; the report is the new part.
+        report(&s, why, dir.strip_suffix(b"\0").unwrap_or(dir), program);
+    }
     Some((fd, ok))
+}
+
+/// Report that the allowlist's file `file` (a fragment or a directory), version `st`, was ignored
+/// for `why`, for the object `program` (D-X.254, D-X.271). The loader's `LD_DEBUG=trust` line is
+/// not read here (TF-3's); this runs only in a process that is not secure.
+#[cold]
+#[inline(never)]
+fn report(st: &Stat, why: trust::Reason, file: &[u8], program: &[u8]) {
+    let id = trust::Identity {
+        dev: st.dev,
+        ino: st.ino,
+        size: u64::try_from(st.size).unwrap_or(0),
+        mtime: (st.mtime.sec, st.mtime.nsec),
+        ctime: (st.ctime.sec, st.ctime.nsec),
+    };
+    super::trusted::report_ignored(trust::Kind::ExecList, &id, why, file, program, false, false);
+}
+
+/// [`report`] for the refused fragment `name` of `dir`; its path is built in the read buffer,
+/// which a refused fragment does not need.
+#[cold]
+#[inline(never)]
+fn report_fragment(st: &Stat, why: trust::Reason, dir: &[u8], name: &[u8], program: &[u8], chunk: &mut [u8]) {
+    let (dir, mut n) = (dir.strip_suffix(b"\0").unwrap_or(dir), 0usize);
+    for part in [dir, b"/", name] {
+        for &b in part {
+            if let Some(slot) = chunk.get_mut(n) {
+                *slot = b;
+                n = n.saturating_add(1);
+            }
+        }
+    }
+    report(st, why, chunk.get(..n).unwrap_or(&[]), program);
 }
 
 /// Whether a fragment `*.conf` of the open directory `dirfd` (`dir`, for the log) lists `path`,
@@ -286,7 +324,7 @@ fn scan(dirfd: i64, dir: &[u8], path: &[u8], shadow: Option<i64>, bufs: &mut [u8
             if !exec_list::is_fragment_name(name) || shadow.is_some_and(|s| present(s, name_z)) {
                 continue;
             }
-            if fragment_lists(dirfd, name_z, path, chunk) {
+            if fragment_lists(dirfd, dir, name, name_z, path, chunk) {
                 log_acceptance(path, dir, name, chunk);
                 return true;
             }
@@ -303,12 +341,16 @@ fn present(dirfd: i64, name_z: &[u8]) -> bool {
 
 /// Whether fragment `name_z` of `dirfd` is a trusted regular file (not a symlink: its directory
 /// is the one checked) with a line equal to `path`. Opened without blocking (a FIFO is no fragment).
-fn fragment_lists(dirfd: i64, name_z: &[u8], path: &[u8], chunk: &mut [u8]) -> bool {
+fn fragment_lists(dirfd: i64, dir: &[u8], name: &[u8], name_z: &[u8], path: &[u8], chunk: &mut [u8]) -> bool {
     let fd = crate::ffi_sys::niji_sys_openat(dirfd, name_z.as_ptr().cast(), i64::from(O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC), 0);
     if fd < 0 {
         return false;
     }
-    let mut found = fstat(fd).is_some_and(|s| file_trusted(&s));
+    let st = fstat(fd);
+    let mut found = st.is_some_and(|s| file_trusted(&s));
+    if let Some((s, why)) = st.and_then(|s| refusal(&s).map(|w| (s, w))) {
+        report_fragment(&s, why, dir, name, path, chunk);
+    }
     if found {
         let mut m = LineMatch::new(path);
         found = loop {
@@ -379,10 +421,25 @@ fn fd_link(fd: i32, out: &mut [u8; 32]) -> &[u8] {
 /// Whether the open file `st` is a trusted file of the allowlist's kind: this check never runs in a
 /// secure process, and only root counts (the real user and the loader's owner are not asked).
 fn file_trusted(st: &Stat) -> bool {
-    let facts = trust::Facts { mode: st.mode, uid: st.uid, size: st.size, id: trust::Identity::default() };
-    // Root only: the real user is never admitted (`secure`), and no loader owner is known.
-    let who = trust::Who { secure: true, real_uid: 0, loader_owner: || None };
-    trust::verdict(trust::Kind::ExecList, &facts, who) == trust::Verdict::Use
+    refusal(st).is_none()
+}
+
+/// What the verdict is given of a fragment.
+fn fragment_facts(st: &Stat) -> trust::Facts {
+    trust::Facts { mode: st.mode, uid: st.uid, size: st.size, id: trust::Identity::default() }
+}
+
+/// Root only: the real user is never admitted (`secure`), and no loader owner is known.
+fn root_only() -> trust::Who<fn() -> Option<u32>> {
+    trust::Who { secure: true, real_uid: 0, loader_owner: || None, unmapped_owner: None }
+}
+
+/// Why the verdict ignores the fragment `st`, if it does.
+fn refusal(st: &Stat) -> Option<trust::Reason> {
+    match trust::verdict(trust::Kind::ExecList, &fragment_facts(st), root_only()) {
+        trust::Verdict::Use => None,
+        trust::Verdict::Ignored(why) => Some(why),
+    }
 }
 
 /// `fstat(fd)`.

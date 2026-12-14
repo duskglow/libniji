@@ -286,7 +286,7 @@ toolchain or with the build's output; "recorded" fields document the reference b
 | `identifier` | `lr1` | The version's name: `lr` and a number (a test may add `-<suffix>`). At most 31 bytes of `a-z`, `0-9`, `-`. Equal to the table name. | Used, checked |
 | `status` | `current` | `current` (built by default; exactly one), `supported` (still built and shipped), `retired`. Not part of the hash. | Used |
 | `native_c_abi` | `NIJI_NATIVE_1` | The newest native C ABI node the dylib may reference. Its programs need a `libc.so.6` that has this node. | Checked |
-| `hash` | `b4a17b0ef811ee2c` | FNV-1a 64 of the canonical form (section 6.3). | Checked, embedded |
+| `hash` | `39fc9a4fcb5903de` | FNV-1a 64 of the canonical form (section 6.3). | Checked, embedded |
 | `toolchain.rustup_toolchain` | `1.99.0` | The pinned toolchain: the rustup channel name it is installed under (`rustup toolchain install 1.99.0 --profile minimal --target x86_64-unknown-linux-gnu`). Every rustc command of the version runs its rustc (`rustup which --toolchain 1.99.0-x86_64-unknown-linux-gnu rustc`). Independent of `rust-toolchain.toml`. | Used |
 | `toolchain.rustc_release` | `1.99.0` | `release:` of `rustc -vV`. | Checked |
 | `toolchain.rustc_commit_hash` | `b940084d7eb6a299eb4bfeb8e34901bc051e7ac4` | `commit-hash:` of `rustc -vV`. Two compilers with the same release number but different commits are different toolchains. | Checked |
@@ -314,7 +314,7 @@ toolchain or with the build's output; "recorded" fields document the reference b
 | `codegen.debuginfo` | `0` | `-C debuginfo=0`. | Used |
 | `codegen.metadata` | `lr1` | `-C metadata` of every crate: the identifier. It enters every Rust symbol name (the crate disambiguator), so two versions in one process never share a symbol of libniji's crates. Checked equal to `identifier`. | Used, checked |
 | `codegen.remap_path_prefix` | `/niji` | `--remap-path-prefix=<checkout>=/niji`: the checkout's absolute path, which rustc records, is written as `/niji`, so the dylib is the same wherever it is built. | Used |
-| `crates.order` | `niji_kernel`, `niji_rt`, `niji_mem`, `niji`, `niji_math`, `niji_native` | The crates compiled, in order. All but the last are rlibs. | Used |
+| `crates.order` | `niji_kernel`, `niji_rt`, `niji_mem`, `niji_trust`, `niji`, `niji_math`, `niji_native` | The crates compiled, in order. All but the last are rlibs. | Used |
 | `crates.<name>` | for example `niji_rt = ["crates/rt/src/lib.rs", "niji_kernel"]` | The crate root, then the crates given with `--extern`. | Used |
 | `crates.niji_native_features` | `dynamic`, `dylib` | `--cfg feature="..."` for the last crate. The other crates have no features. | Used |
 | `crates.global_allocator` | `dylib` | The dylib defines the global allocator (`niji_native::heap::Allocator`, over `niji_heap_*`); its programs must not. rustc requires a dylib to have one. | Recorded |
@@ -359,13 +359,15 @@ lr1 --crate-name niji_kernel crates/kernel/src/lib.rs --crate-type rlib
 lr1 --crate-name niji_rt crates/rt/src/lib.rs --crate-type rlib \
     --extern niji_kernel="$OUT/libniji_kernel.rlib"
 lr1 --crate-name niji_mem crates/mem/src/lib.rs --crate-type rlib
+lr1 --crate-name niji_trust crates/trust/src/lib.rs --crate-type rlib
 lr1 --crate-name niji crates/core/src/lib.rs --crate-type rlib \
     --extern niji_kernel="$OUT/libniji_kernel.rlib" \
     --extern niji_mem="$OUT/libniji_mem.rlib" \
+    --extern niji_trust="$OUT/libniji_trust.rlib" \
     --extern niji_rt="$OUT/libniji_rt.rlib"
 lr1 --crate-name niji_math crates/math/src/lib.rs --crate-type rlib \
     --extern niji_rt="$OUT/libniji_rt.rlib"
-NIJI_RUST_ABI=lr1 NIJI_RUST_ABI_HASH=b4a17b0ef811ee2c \
+NIJI_RUST_ABI=lr1 NIJI_RUST_ABI_HASH=39fc9a4fcb5903de \
 lr1 --crate-name niji_native crates/native/src/lib.rs --crate-type dylib \
     --cfg 'feature="dynamic"' --cfg 'feature="dylib"' \
     --extern niji="$OUT/libniji.rlib" --extern niji_math="$OUT/libniji_math.rlib" \
@@ -428,7 +430,7 @@ $ readelf --dyn-syms -W libniji_rust.so.lr1 | grep NIJI_RUST_ABI
    528: 000000000008d000     4 OBJECT  GLOBAL DEFAULT   12 NIJI_RUST_ABI
 ```
 
-The description data is `lr1\0` followed by `b4a17b0ef811ee2c\0`. The symbol's contents can
+The description data is `lr1\0` followed by `39fc9a4fcb5903de\0`. The symbol's contents can
 be read with `readelf -x .rodata` (or the section its `Ndx` names) at its address.
 
 For a program, `readelf -d` names the version it needs:

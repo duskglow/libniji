@@ -41,6 +41,7 @@ members = [
     "crates/math",
     "crates/boundary",
     "crates/ld",
+    "crates/trust",
     "crates/native",
     "crates/mathtools",
     "crates/locale",
@@ -64,6 +65,7 @@ default-members = [
     "crates/math",
     "crates/boundary",
     "crates/ld",
+    "crates/trust",
     "crates/native",
     "crates/mathtools",
     "crates/locale",
@@ -90,6 +92,7 @@ spectest = { path = "crates/spectest" }
 niji-kernel = { path = "crates/kernel" }
 niji-abi = { path = "crates/abi" }
 niji-rt = { path = "crates/rt" }
+niji-trust = { path = "crates/trust" }
 niji-ld = { path = "crates/ld" }
 niji-mem = { path = "crates/mem" }
 niji = { path = "crates/core" }

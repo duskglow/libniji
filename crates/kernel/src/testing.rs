@@ -36,12 +36,13 @@ pub struct Faulty<S> {
     inner: S,
     plan: [Cell<Option<Fault>>; MAX_FAULTS],
     injected: Cell<u32>,
+    owner: Cell<Option<u32>>,
 }
 
 impl<S> Faulty<S> {
     /// Wrap `inner` with an empty plan (every call passes through).
     pub fn new(inner: S) -> Faulty<S> {
-        Faulty { inner, plan: Default::default(), injected: Cell::new(0) }
+        Faulty { inner, plan: Default::default(), injected: Cell::new(0), owner: Cell::new(None) }
     }
 
     /// Make `method` fail with `errno` `count` times after `skip` successful calls. Returns
@@ -58,6 +59,17 @@ impl<S> Faulty<S> {
             }
             None => false,
         }
+    }
+
+    /// Make `fstat` report `uid` as the owner of every file (a test that needs root's files
+    /// without being root).
+    pub fn owned_by(&self, uid: u32) {
+        self.owner.set(Some(uid));
+    }
+
+    /// The owner `fstat` reports, if set with [`Faulty::owned_by`].
+    pub fn owner(&self) -> Option<u32> {
+        self.owner.get()
     }
 
     /// Faults injected so far.

@@ -12,6 +12,7 @@ dependencies = [
  "niji-legacy",
  "niji-mem",
  "niji-rt",
+ "niji-trust",
  "spectest",
 ]
 
@@ -64,6 +65,7 @@ version = "0.0.0"
 dependencies = [
  "niji-kernel",
  "niji-rt",
+ "niji-trust",
  "spectest",
 ]
 
@@ -138,6 +140,13 @@ version = "0.0.0"
 dependencies = [
  "niji-boundary",
  "niji-kernel",
+ "spectest",
+]
+
+[[package]]
+name = "niji-trust"
+version = "0.0.0"
+dependencies = [
  "spectest",
 ]
 

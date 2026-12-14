@@ -56,6 +56,22 @@ pub enum Disposition {
     Ignore,
 }
 
+/// The result a [`Faulty`](crate::testing::Faulty) hands back: `fstat` reports the owner set
+/// with `owned_by`; every other method its inner result unchanged.
+macro_rules! sys_shape {
+    (fstat, $w:ident, $r:expr) => {
+        $r.map(|mut st| {
+            if let Some(uid) = $w.owner() {
+                st.uid = uid;
+            }
+            st
+        })
+    };
+    ($other:ident, $w:ident, $r:expr) => {
+        $r
+    };
+}
+
 /// Generate the `Sys` trait and its fault-injecting wrapper from one list.
 ///
 /// Two sections: `fallible` methods return `KResult<T>` and can have an error injected;
@@ -88,7 +104,7 @@ macro_rules! sys_api {
             $( fn $fname $(<$($flt),*>)? (&self $(, $fa: $ft)*) -> KResult<$fr> {
                 match self.take(stringify!($fname)) {
                     Some(e) => Err(e),
-                    None => self.inner().$fname($($fa),*),
+                    None => sys_shape!($fname, self, self.inner().$fname($($fa),*)),
                 }
             } )*
             $( fn $iname (&self $(, $ia: $it)*) -> $ir { self.inner().$iname($($ia),*) } )*

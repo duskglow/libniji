@@ -36,7 +36,9 @@ use crate::mem::TryVec;
 use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
-use niji_kernel::uapi::{Stat, O_CLOEXEC, O_RDONLY, S_IFMT, S_IFREG};
+use crate::trust_report::{self, Report, Setting};
+use niji_kernel::uapi::{Stat, O_CLOEXEC, O_RDONLY};
+use niji_trust::trust::{self, Facts, Identity, Kind as TrustKind, Reason, Verdict, Who};
 
 /// The system's default zone, used when `TZ` is unset.
 pub const LOCALTIME: &[u8] = b"/etc/localtime\0";
@@ -59,6 +61,17 @@ pub struct FileId {
     size: i64,
     mtime: (i64, i64),
     ctime: (i64, i64),
+}
+
+/// The version of the file `st` describes, as the trust report names it.
+fn identity(st: &Stat) -> Identity {
+    Identity {
+        dev: st.dev,
+        ino: st.ino,
+        size: u64::try_from(st.size).unwrap_or(0),
+        mtime: (st.mtime.sec, st.mtime.nsec),
+        ctime: (st.ctime.sec, st.ctime.nsec),
+    }
 }
 
 impl FileId {
@@ -91,22 +104,32 @@ pub fn file_id<S: Sys>(sys: &S, path: &[u8]) -> Option<FileId> {
 /// Read the zone file at `path` (NUL-terminated): the zone if it is a regular TZif file, and
 /// the identity of what was opened. A file that cannot be opened, examined or read is no zone;
 /// only memory exhaustion fails.
-fn read_zone<S: Sys>(sys: &S, path: &[u8]) -> Result<(Option<Zone>, Option<FileId>)> {
-    let Ok(path) = KStr::from_nul_terminated(path) else { return Ok((None, None)) };
-    let Ok(fd) = sys.openat(Fd::CWD, path, O_RDONLY | O_CLOEXEC, 0) else { return Ok((None, None)) };
-    let read = read_open(sys, fd);
+fn read_zone<S: Sys>(sys: &S, path: &[u8], secure: bool) -> Result<(Option<Zone>, Option<FileId>)> {
+    let Ok(kpath) = KStr::from_nul_terminated(path) else { return Ok((None, None)) };
+    let Ok(fd) = sys.openat(Fd::CWD, kpath, O_RDONLY | O_CLOEXEC, 0) else { return Ok((None, None)) };
+    let read = read_open(sys, fd, path, secure);
     // Read-only: nothing is lost if closing fails.
     let _ = sys.close(fd);
     read
 }
 
-/// [`read_zone`] on the open `fd`. The identity is the one of the file opened, so a file
-/// replaced while it is read is noticed at the next check.
-fn read_open<S: Sys>(sys: &S, fd: Fd) -> Result<(Option<Zone>, Option<FileId>)> {
+/// [`read_zone`] on the open `fd` (named `path`, NUL-terminated, for the report). The identity is
+/// the one of the file opened, so a file replaced while it is read is noticed at the next check.
+/// The open file must pass the shared verdict (D-X.254, kind zone: regular, owned by root or, in a
+/// process that is not secure, the real user or, in a user namespace, the host; not writable by
+/// group or others). One that fails is no zone; an owner or mode refusal is also reported once
+/// per version (D-X.271). The common path adds no system call: the `fstat` is the one this read
+/// made already.
+fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Option<Zone>, Option<FileId>)> {
     let Ok(st) = sys.fstat(fd) else { return Ok((None, None)) };
     let id = Some(FileId::of(&st));
     let size = usize::try_from(st.size).unwrap_or(usize::MAX);
-    if st.mode & S_IFMT != S_IFREG || size > FILE_LIMIT {
+    let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
+    let v = trust::verdict(TrustKind::Zone, &facts, Who { secure, real_uid: 0, loader_owner: || None, unmapped_owner: None });
+    if matches!(v, Verdict::Ignored(_)) && !refused_zone_stands(sys, &facts, secure, path, v) {
+        return Ok((None, id));
+    }
+    if size > FILE_LIMIT {
         return Ok((None, id));
     }
     let Some(bytes) = read_all(sys, fd, size)? else { return Ok((None, id)) };
@@ -115,6 +138,71 @@ fn read_open<S: Sys>(sys: &S, fd: Fd) -> Result<(Option<Zone>, Option<FileId>)> 
         Err(e) if e == Errno::ENOMEM => Err(e),
         Err(_) => Ok((None, id)),
     }
+}
+
+/// Whether a zone file the root-only verdict `v` ignored is used after all, and the report of
+/// the refusal when not. Another owner (a secure process admits none) is tried as the real user,
+/// then, in a user namespace, as the host; each asked only when the one before refused. Only an
+/// owner or mode refusal says something is wrong and is reported (D-X.271); a directory, a device
+/// or an oversized file is no zone, quietly. Cold: the accepted path never enters.
+#[cold]
+#[inline(never)]
+fn refused_zone_stands<S: Sys>(sys: &S, facts: &Facts, secure: bool, path: &[u8], mut v: Verdict) -> bool {
+    let who = |real_uid, unmapped_owner| Who { secure, real_uid, loader_owner: || None, unmapped_owner };
+    if v == Verdict::Ignored(Reason::Owner) && !secure {
+        let uid = sys.getuid();
+        v = trust::verdict(TrustKind::Zone, facts, who(uid, None));
+        if v == Verdict::Ignored(Reason::Owner) {
+            v = trust::verdict(TrustKind::Zone, facts, who(uid, unmapped_owner(sys, facts.uid)));
+        }
+    }
+    let Verdict::Ignored(why) = v else { return true };
+    if matches!(why, Reason::Owner | Reason::Writable) {
+        let file = path.strip_suffix(b"\0").unwrap_or(path);
+        let r = Report {
+            kind: TrustKind::Zone.name().as_bytes(),
+            key: facts.id.key(TrustKind::Zone),
+            file,
+            reason: why.name().as_bytes(),
+            program: b"",
+        };
+        let _ = trust_report::report(sys, &r, Setting { secure, debug: false });
+    }
+    false
+}
+
+/// `uid` when it is the overflow user ID (what an owner outside the user namespace appears as)
+/// and the process is in a non-initial user namespace; else `None`. Reads two small /proc files,
+/// only on this rare path.
+pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<u32> {
+    let mut buf = [0u8; 64];
+    let n = read_proc_text(sys, b"/proc/sys/kernel/overflowuid\0", &mut buf)?;
+    let text = buf.get(..n)?;
+    let digits = text.trim_ascii();
+    let overflow = core::str::from_utf8(digits).ok()?.parse::<u32>().ok()?;
+    if overflow != uid {
+        return None;
+    }
+    let n = read_proc_text(sys, b"/proc/self/uid_map\0", &mut buf)?;
+    let map = buf.get(..n)?;
+    // The initial namespace maps the whole range: one line "0 0 4294967295". Anything else
+    // (also a map too long for the buffer) is a non-initial namespace.
+    let mut fields = map.split(u8::is_ascii_whitespace).filter(|f| !f.is_empty());
+    let initial = n < buf.len()
+        && fields.next() == Some(b"0")
+        && fields.next() == Some(b"0")
+        && fields.next() == Some(b"4294967295")
+        && fields.next().is_none();
+    if initial { None } else { Some(uid) }
+}
+
+/// Up to `buf.len()` bytes of the file at `path` (NUL-terminated): the count read.
+fn read_proc_text<S: Sys>(sys: &S, path: &[u8], buf: &mut [u8]) -> Option<usize> {
+    let kpath = KStr::from_nul_terminated(path).ok()?;
+    let fd = sys.openat(Fd::CWD, kpath, O_RDONLY | O_CLOEXEC, 0).ok()?;
+    let r = sys.read(fd, buf).ok();
+    let _ = sys.close(fd);
+    r
 }
 
 /// The contents of `fd` to its end, `hint` bytes expected; `None` if a read fails or the file
@@ -203,7 +291,7 @@ pub fn load<S: Sys>(sys: &S, tz: Option<&[u8]>, tzdir: Option<&[u8]>, default: &
 pub fn load_in<S: Sys>(sys: &S, tz: Option<&[u8]>, tzdir: Option<&[u8]>, default: &[u8], trusted: Option<&[u8]>) -> Result<Loaded> {
     let Some(tz) = tz else {
         // Unset: the default file, watched even when it cannot be read (it may appear later).
-        let (zone, id) = read_zone(sys, default)?;
+        let (zone, id) = read_zone(sys, default, trusted.is_some())?;
         let mut path = TryVec::new();
         path.extend_from_slice(default)?;
         return Ok(Loaded { zone, fixed: &UTC, file: Some((path, id)) });
@@ -214,7 +302,7 @@ pub fn load_in<S: Sys>(sys: &S, tz: Option<&[u8]>, tzdir: Option<&[u8]>, default
     }
     if trusted.is_none_or(|dir| trusted_name(value, dir)) {
         let path = zone_path(value, trusted.or(tzdir))?;
-        if let (Some(zone), id) = read_zone(sys, &path)? {
+        if let (Some(zone), id) = read_zone(sys, &path, trusted.is_some())? {
             return Ok(Loaded { zone: Some(zone), fixed: &UTC, file: Some((path, id)) });
         }
     }

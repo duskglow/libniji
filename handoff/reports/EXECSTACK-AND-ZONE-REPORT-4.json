@@ -1,0 +1,31 @@
+{
+ "task": "EXECSTACK-AND-ZONE-REPORT-4",
+ "result": "secure TZ confinement proven again on an ordinary-user gate via Faulty::owned_by; 3 plants caught",
+ "branch": "task/execstack-and-zone-report-4",
+ "head": "48191ae0b",
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "execstack-and-zone-report-4-gate"
+  },
+  {
+   "host": "keke",
+   "label": "execstack-and-zone-report-4-plants"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "review notes (unmapped_owner for mapped nobody, extra syscalls on owner refusal, duplicated Stat->Identity, D-X.281 text, stale plant zone-real-user-in-secure) not addressed by instruction"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "coverage",
+   "what": "secure TZ confinement test asserts read/refuse on non-root gate",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": false
+  }
+ ]
+}

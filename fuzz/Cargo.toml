@@ -30,6 +30,7 @@ niji-legacy = { path = "../crates/legacy" }
 niji-abi = { path = "../crates/abi" }
 niji-boundary = { path = "../crates/boundary" }
 niji-ld = { path = "../crates/ld" }
+niji-trust = { path = "../crates/trust" }
 
 [profile.release]
 debug = 1

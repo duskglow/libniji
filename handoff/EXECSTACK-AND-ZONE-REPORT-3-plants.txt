@@ -1,0 +1,3 @@
+zone-unmapped-no-namespace-check | crates/core/src/time.rs | lit:if initial { None } else { Some(uid) } ==> Some(uid) | cargo test -p niji --test time_load unmapped_owner_is_the_overflow_id_in_a_user_namespace_only | msg:unmapped_owner_is_the_overflow_id.*(FAILED|panicked)|left
+unmapped-admitted-when-secure | crates/trust/src/trust.rs | lit:(!who.secure && (uid == who.real_uid ==> ((uid == who.real_uid | cargo test -p niji-trust unmapped_owner_clause | msg:unmapped_owner_clause.*(FAILED|panicked)|left
+unmapped-never-admitted | crates/trust/src/trust.rs | lit:who.unmapped_owner == Some(uid) ==> false | cargo test -p niji-trust unmapped_owner_clause | msg:unmapped_owner_clause.*(FAILED|panicked)|left

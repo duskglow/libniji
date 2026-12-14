@@ -9,6 +9,7 @@ dependencies = [
  "niji-kernel",
  "niji-mem",
  "niji-rt",
+ "niji-trust",
 ]
 
 [[package]]
@@ -43,6 +44,7 @@ version = "0.0.0"
 dependencies = [
  "niji-kernel",
  "niji-rt",
+ "niji-trust",
 ]
 
 [[package]]
@@ -121,3 +123,7 @@ version = "0.0.0"
 dependencies = [
  "niji-kernel",
 ]
+
+[[package]]
+name = "niji-trust"
+version = "0.0.0"
