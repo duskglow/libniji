@@ -708,10 +708,13 @@ int main(int argc, char **argv) {
         if (dlopen(path, RTLD_NOW | RTLD_GLOBAL)) return 1;
         const char *e = dlerror();
         if (!e || strncmp(e, want, strlen(want))) { fprintf(stderr, "RTLD_NOW: %s\n", e ? e : "(none)"); return 2; }
-        snprintf(want, sizeof want, "%s: undefined symbol: ", at(dir, "libnow.so"));
-        if (dlopen(path, RTLD_LAZY | RTLD_GLOBAL)) return 3;
-        e = dlerror();
-        if (!e || strncmp(e, want, strlen(want))) { fprintf(stderr, "DF_1_NOW: %s\n", e ? e : "(none)"); return 4; }
+        static const char *const nows[] = {"libnow.so", "libnow-flags1.so", "libnow-flags.so", "libnow-bindnow.so"};
+        for (int k = 0; k < 4; k++) {
+            snprintf(want, sizeof want, "%s: undefined symbol: ", at(dir, nows[k]));
+            if (dlopen(path, RTLD_LAZY | RTLD_GLOBAL)) { fprintf(stderr, "%s: loaded lazily\n", nows[k]); return 3; }
+            e = dlerror();
+            if (!e || strncmp(e, want, strlen(want))) { fprintf(stderr, "%s: %s\n", nows[k], e ? e : "(none)"); return 4; }
+        }
         return 0;
     }
     if (!strcmp(c, "bindnow")) return dlopen(at(dir, "liblazy.so"), RTLD_LAZY) ? 1 : 0;
@@ -749,13 +752,51 @@ int main(int argc, char **argv) {
 }
 "#;
 
+/// A copy at `dst` of the `-z now` object `src` that keeps one of its "bind now" markers: `flags1`
+/// (`DF_1_NOW` in `DT_FLAGS_1` only), `flags` (`DF_BIND_NOW` in `DT_FLAGS` only) or `bindnow`
+/// (`DT_FLAGS` rewritten as a `DT_BIND_NOW` entry, `DF_1_NOW` cleared). The link editor sets both
+/// flags for `-z now`, so each marker alone needs an object written this way.
+fn now_marker_only(src: &Path, dst: &Path, keep: &str) {
+    use niji_ld::dlopen::{DF_1_NOW, DF_BIND_NOW, DT_BIND_NOW, DT_FLAGS_1};
+    let mut so = std::fs::read(src).unwrap();
+    let dynph = Elf::parse::<Native>(&so).unwrap().find(pt::DYNAMIC).unwrap();
+    let (off, len) = (usize::try_from(dynph.offset).unwrap(), usize::try_from(dynph.filesz).unwrap());
+    let mut seen = (false, false);
+    for o in (off..off + len).step_by(16) {
+        let word = |s: &[u8], at: usize| u64::from_le_bytes(s[at..at + 8].try_into().unwrap());
+        let (tag, val) = (word(&so, o), word(&so, o + 8));
+        let (tag, val) = match tag {
+            dt::FLAGS => {
+                assert_ne!(val & DF_BIND_NOW, 0, "{}: -z now sets DF_BIND_NOW", src.display());
+                seen.0 = true;
+                match keep {
+                    "flags" => (tag, val),
+                    "bindnow" => (DT_BIND_NOW, 0),
+                    _ => (tag, val & !DF_BIND_NOW),
+                }
+            }
+            DT_FLAGS_1 => {
+                assert_ne!(val & DF_1_NOW, 0, "{}: -z now sets DF_1_NOW", src.display());
+                seen.1 = true;
+                (tag, if keep == "flags1" { val } else { val & !DF_1_NOW })
+            }
+            _ => continue,
+        };
+        so[o..o + 8].copy_from_slice(&tag.to_le_bytes());
+        so[o + 8..o + 16].copy_from_slice(&val.to_le_bytes());
+    }
+    assert_eq!(seen, (true, true), "{}: DT_FLAGS and DT_FLAGS_1", src.display());
+    std::fs::write(dst, &so).unwrap();
+}
+
 /// s27_1_c_1_2 (`RTLD_LAZY`: functions bound at their first call; libniji#36): an object opened
 /// `RTLD_LAZY` whose `JUMP_SLOT`s name functions no object defines yet loads; a later `RTLD_GLOBAL`
 /// object's definitions are reached at the first call with every integer, `xmm` and `ymm` argument
 /// intact across an IFUNC resolver that clears the vector registers; eight threads racing a first
 /// call all reach the definition; `dlclose` of the definer keeps it while the caller stays; a
 /// `-z ibtplt` object (second PLT) binds the same way. A call that still finds no definition ends
-/// the process with the reference's text and 127 (probed). `RTLD_NOW`, a `DF_1_NOW` object and
+/// the process with the reference's text and 127 (probed). `RTLD_NOW`, an object with any one of
+/// `DF_1_NOW`, `DF_BIND_NOW` or `DT_BIND_NOW` (each fails at load on the reference too; probed) and
 /// `LD_BIND_NOW=1` still fail at load.
 #[test]
 fn s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called() {
@@ -766,7 +807,10 @@ fn s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called() {
         cc(&d, out, src, &f)
     };
     so("liblazy.so", LIB_LAZY, &["-Wl,-z,lazy"]);
-    so("libnow.so", LIB_LAZY, &["-Wl,-z,now"]);
+    let now = so("libnow.so", LIB_LAZY, &["-Wl,-z,now"]);
+    for keep in ["flags1", "flags", "bindnow"] {
+        now_marker_only(&now, &d.join(format!("libnow-{keep}.so")), keep);
+    }
     so("libibt.so", LIB_LAZY, &["-Wl,-z,lazy", "-fcf-protection=full", "-Wl,-z,ibtplt"]);
     so("liblazydefs.so", LIB_LAZY_DEFS, &[]);
     let interp = format!("-Wl,--dynamic-linker={}", ld.display());
