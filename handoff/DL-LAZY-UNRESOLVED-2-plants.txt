@@ -1,3 +1,5 @@
-# DL-LAZY-UNRESOLVED-2: the unresolved-call end runs no exit handler and writes no buffered output.
+# DL-LAZY-UNRESOLVED-2: opening a lazily opened object again with RTLD_NOW succeeds (probed on the reference).
+# No plant for the immediate end of a missing call: it runs in ld.so, which cannot reach the program's exit
+# handlers or stdio (a plant calling the process exit does not link: ld.so invariant L14-1).
 # The 512-bit save-mask plant (andl $0xe7 -> $0x7) needs an AVX-512 host; owed after landing (D-27.121).
-exit-runs-handlers | crates/boundary/src/ld/dlopen/lazy.rs | lit:crate::ld::io::exit(niji_ld::program::FAILURE) ==> crate::process::exit(niji_ld::program::FAILURE) | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:a call that finds no definition
+reopen-now-fails | crates/boundary/src/ld/dlopen.rs | lit:Found::Loaded(i) => { ==> Found::Loaded(i) if m.lazy => { | sh -c 'cargo xtask so && cargo test -p niji-ld --test dlopen s27_1_c_1_2' | msg:RTLD_NOW again
