@@ -1,0 +1,24 @@
+{
+  "task": "REVIEW-EXECSTACK-AND-ZONE-REPORT",
+  "result": "Not a rabbit hole: 4 reds with 4 distinct causes (refusal, real userns design gap, review catch, rust-abi.toml crate wiring), $4.90; continue with -5 scoped to rust-dylib wiring + the never-measured tzset/fault cost bar; route dropped review notes; fix the rust-abi.toml cross-check systemically",
+  "branch": "task/review-execstack-and-zone-report",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "Tripwire story-count trigger (#8157) fires on correctness/security chains with distinct red causes and falling cost per leg; is_gain can never count correctness impact", "recommendation": "count a continuation toward the 5-story trigger only when its red repeats an earlier red's cause group, or require cost >= half the $ threshold alongside the story count"}
+  ],
+  "informational": [
+    "Premise numbers are correct ($4.90, 7 legs, about 6.1-6.2 agent-h); 'no measured gain' is structural (is_gain excludes correctness kinds), not evidence about the chain",
+    "Run -1 was 71% of the cost ($3.47, 233 calls, 4 legs) for an S story; the new crate niji-trust was decided mid-run, not flagged at the time",
+    "Brief cost bar 'show the tzset row unchanged' never measured in 4 runs (#12442, #12449 head only); #12473 first-localtime_r faults 1259 vs bound 1162 printed as WARN, not compared with next",
+    "R1 note 5 dropped from #12472: every zone Ignored verdict, including TZ naming a directory or device and TooLarge, sends a LOG_AUTHPRIV|LOG_CRIT report; recommend reporting only trust reasons (owner, mode)",
+    "R1 note 2: unmapped_owner reads /proc before the real-uid verdict, so 3 extra syscalls on the TZ=:file path; route to TRUST-OVERFLOW-OWNER-RANGE with R2 note 3 (no plant on secure TZDIR branch)",
+    "Stale plant zone-real-user-in-secure (R1 n7 = R2 n4) open two rounds; plants file not rerunnable",
+    "spec/abi/rust-abi.toml duplicates Cargo's crate graph with no static check; only the CI release step builds rust-dylib; add a cargo xtask static cross-check against Cargo path deps",
+    "tools/draft_continuation.py RECHECK marker is not idempotent: -5 premise carries it four times per number, including on section numbers"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "planning review; no code change", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
