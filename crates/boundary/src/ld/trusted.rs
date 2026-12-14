@@ -94,7 +94,7 @@ mod tests {
         let mut z = p.as_os_str().as_encoded_bytes().to_vec();
         z.push(0);
         let uid = std::fs::metadata("/proc/self").unwrap().uid();
-        open_trusted(kind, &z, Who { secure: false, real_uid: uid, loader_owner: || None })
+        open_trusted(kind, &z, Who { secure: false, real_uid: uid, loader_owner: || None, unmapped_owner: None })
     }
 
     fn refused(o: &Opened) -> Option<Reason> {

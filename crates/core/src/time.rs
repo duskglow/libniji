@@ -116,7 +116,7 @@ fn read_zone<S: Sys>(sys: &S, path: &[u8], secure: bool) -> Result<(Option<Zone>
 /// [`read_zone`] on the open `fd` (named `path`, NUL-terminated, for the report). The identity is
 /// the one of the file opened, so a file replaced while it is read is noticed at the next check.
 /// The open file must pass the shared verdict (D-X.254, kind zone: regular, owned by root or, in a
-/// process that is not secure, the real user, not writable by group or others); one that fails
+/// process that is not secure, the real user or (in a user namespace) the host, not writable by group or others); one that fails
 /// is no zone, and is reported once per version (D-X.271). It adds no system call on the common
 /// path: the `fstat` is the one this read made already.
 fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Option<Zone>, Option<FileId>)> {
@@ -124,11 +124,13 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     let id = Some(FileId::of(&st));
     let size = usize::try_from(st.size).unwrap_or(usize::MAX);
     let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
-    let who = |real_uid| Who { secure, real_uid, loader_owner: || None };
-    let mut v = trust::verdict(TrustKind::Zone, &facts, who(0));
-    // A file of another owner: the real user's, asked only now (a secure process admits none).
+    let who = |real_uid, unmapped_owner| Who { secure, real_uid, loader_owner: || None, unmapped_owner };
+    let mut v = trust::verdict(TrustKind::Zone, &facts, who(0, None));
+    // A file of another owner: the real user's, or the host's in a user namespace, asked only now
+    // (a secure process admits neither).
     if v == Verdict::Ignored(Reason::Owner) {
-        v = trust::verdict(TrustKind::Zone, &facts, who(sys.getuid()));
+        let unmapped = if secure { None } else { unmapped_owner(sys, facts.uid) };
+        v = trust::verdict(TrustKind::Zone, &facts, who(sys.getuid(), unmapped));
     }
     if let Verdict::Ignored(why) = v {
         let file = path.strip_suffix(b"\0").unwrap_or(path);
@@ -151,6 +153,40 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
         Err(e) if e == Errno::ENOMEM => Err(e),
         Err(_) => Ok((None, id)),
     }
+}
+
+/// `uid` when it is the overflow user ID (what an owner outside the user namespace appears as)
+/// and the process is in a non-initial user namespace; else `None`. Reads two small /proc files,
+/// only on this rare path.
+pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<u32> {
+    let mut buf = [0u8; 64];
+    let n = read_small(sys, b"/proc/sys/kernel/overflowuid\0", &mut buf)?;
+    let text = buf.get(..n)?;
+    let digits = text.trim_ascii();
+    let overflow = core::str::from_utf8(digits).ok()?.parse::<u32>().ok()?;
+    if overflow != uid {
+        return None;
+    }
+    let n = read_small(sys, b"/proc/self/uid_map\0", &mut buf)?;
+    let map = buf.get(..n)?;
+    // The initial namespace maps the whole range: one line "0 0 4294967295". Anything else
+    // (also a map too long for the buffer) is a non-initial namespace.
+    let mut fields = map.split(u8::is_ascii_whitespace).filter(|f| !f.is_empty());
+    let initial = n < buf.len()
+        && fields.next() == Some(b"0")
+        && fields.next() == Some(b"0")
+        && fields.next() == Some(b"4294967295")
+        && fields.next().is_none();
+    if initial { None } else { Some(uid) }
+}
+
+/// Up to `buf.len()` bytes of the file at `path` (NUL-terminated): the count read.
+fn read_small<S: Sys>(sys: &S, path: &[u8], buf: &mut [u8]) -> Option<usize> {
+    let kpath = KStr::from_nul_terminated(path).ok()?;
+    let fd = sys.openat(Fd::CWD, kpath, O_RDONLY | O_CLOEXEC, 0).ok()?;
+    let r = sys.read(fd, buf).ok();
+    let _ = sys.close(fd);
+    r
 }
 
 /// The contents of `fd` to its end, `hint` bytes expected; `None` if a read fails or the file

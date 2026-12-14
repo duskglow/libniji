@@ -231,3 +231,16 @@ fn zone_file_takes_the_trust_verdict() {
     assert_eq!(secure, if me_is_root { (32_400, 0) } else { (0, 1) }, "secure process");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// The overflow user ID counts as an owner only in a non-initial user namespace (read from
+/// `/proc/self/uid_map`); any other ID never does.
+#[test]
+fn unmapped_owner_is_the_overflow_id_in_a_user_namespace_only() {
+    // no spec clause (D-X.254 zone owner rule; coordinator ruling on user namespaces).
+    let overflow: u32 = std::fs::read_to_string("/proc/sys/kernel/overflowuid").unwrap().trim().parse().unwrap();
+    let map = std::fs::read_to_string("/proc/self/uid_map").unwrap();
+    let initial = map.split_whitespace().collect::<Vec<_>>() == ["0", "0", "4294967295"];
+    assert_eq!(time::unmapped_owner(&CSys, overflow), if initial { None } else { Some(overflow) });
+    assert_eq!(time::unmapped_owner(&CSys, overflow.wrapping_add(1)), None);
+    assert_eq!(time::unmapped_owner(&CSys, 0), None);
+}

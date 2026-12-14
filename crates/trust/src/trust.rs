@@ -160,11 +160,17 @@ pub struct Who<F: FnOnce() -> Option<u32>> {
     /// The owner of the loader's file, asked at most once and only when needed; `None`: unknown
     /// (no one is admitted by it).
     pub loader_owner: F,
+    /// The overflow user ID when the process is in a non-initial user namespace, else `None`: a
+    /// file owned by it belongs to the host outside the namespace, which the namespace cannot
+    /// write; admitted only when not secure.
+    pub unmapped_owner: Option<u32>,
 }
 
 /// Whether `uid` is a trusted owner for `who`.
 fn owner_ok<F: FnOnce() -> Option<u32>>(uid: u32, who: Who<F>) -> bool {
-    uid == 0 || (!who.secure && uid == who.real_uid) || (who.loader_owner)() == Some(uid)
+    uid == 0
+        || (!who.secure && (uid == who.real_uid || who.unmapped_owner == Some(uid)))
+        || (who.loader_owner)() == Some(uid)
 }
 
 /// The verdict on a file of `kind` with `facts`, for `who`. The clauses are checked in the order
@@ -259,7 +265,15 @@ mod tests {
     /// Run the verdict; also returns whether the loader-owner query was asked.
     fn run(kind: Kind, f: &Facts, secure: bool, loader: Option<u32>) -> (Verdict, bool) {
         let asked = core::cell::Cell::new(false);
-        let who = Who { secure, real_uid: REAL, loader_owner: || { asked.set(true); loader } };
+        let who = Who {
+            secure,
+            real_uid: REAL,
+            loader_owner: || {
+                asked.set(true);
+                loader
+            },
+            unmapped_owner: None,
+        };
         (verdict(kind, f, who), asked.get())
     }
 
@@ -290,6 +304,21 @@ mod tests {
         // An unknown loader owner admits no one.
         let f = facts(m, 3000, 10);
         assert_eq!(run(Kind::Cache, &f, false, None).0, Verdict::Ignored(Reason::Owner));
+    }
+
+    /// no spec clause (D-X.254: the unmapped owner of a user namespace counts only when given and
+    /// not secure).
+    #[test]
+    fn unmapped_owner_clause() {
+        let f = facts(S_IFREG | 0o644, 65534, 10);
+        let run = |secure, unmapped_owner| {
+            let who = Who { secure, real_uid: REAL, loader_owner: || None, unmapped_owner };
+            verdict(Kind::Zone, &f, who)
+        };
+        assert_eq!(run(false, None), Verdict::Ignored(Reason::Owner));
+        assert_eq!(run(false, Some(65533)), Verdict::Ignored(Reason::Owner));
+        assert_eq!(run(true, Some(65534)), Verdict::Ignored(Reason::Owner));
+        assert_eq!(run(false, Some(65534)), Verdict::Use);
     }
 
     /// no spec clause (D-X.254: the loader-owner query is lazy).

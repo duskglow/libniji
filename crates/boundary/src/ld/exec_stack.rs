@@ -422,7 +422,7 @@ fn fragment_facts(st: &Stat) -> trust::Facts {
 
 /// Root only: the real user is never admitted (`secure`), and no loader owner is known.
 fn root_only() -> trust::Who<fn() -> Option<u32>> {
-    trust::Who { secure: true, real_uid: 0, loader_owner: || None }
+    trust::Who { secure: true, real_uid: 0, loader_owner: || None, unmapped_owner: None }
 }
 
 /// Why the verdict ignores the fragment `st`, if it does.
