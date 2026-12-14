@@ -4,7 +4,7 @@ Branch: task/trust-overflow-owner-range. It is stacked on the EXECSTACK-AND-ZONE
 Head: the commit that adds this note. Code commits: 83ed59110 (rule) and 61b7823f1 (the coordinator note
 from tripwire review #12505: uid_map read only after the real-user verdict fails; plants on the secure TZDIR
 branch), and a static fix (kpath! for the uid_map literal). Jobs on the final head: shiki trust-overflow-owner-range-gate-3
-and -plants-3. Superseded: gate-2 (red only on static measure-sites, now fixed), plants-2 (5/5 caught). The first
+and -plants-3 (5/5 caught); gate-4 (PENDING). Superseded: gate-3 (red only on 2 niji-products corpus tests: products missing, probably because plants-3 ran at the same time on the role), gate-2 (red only on static measure-sites, now fixed), plants-2 (5/5 caught). The first
 gate on 83ed59110 was stopped when it was superseded; the first plants run there caught 2 of 2.
 
 ## Decisions in force
