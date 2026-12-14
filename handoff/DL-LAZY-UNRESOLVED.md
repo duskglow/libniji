@@ -1,51 +1,41 @@
-# DL-LAZY-UNRESOLVED handoff (libniji#36, D-27.121)
+# DL-LAZY-UNRESOLVED handoff (libniji#36, D-27.121, D-X.281)
 
-Branch `task/dl-lazy-unresolved`, head: see `git log -1` (pushed; the plants and gate jobs below ran on
-`ec32eafb7`, the handoff commit only adds this file). Role: the Haswell build host, role `sh3`.
+Branch `task/dl-lazy-unresolved`; code head `ed1d7ee30` (gate and plants ran on it); later commits add only the
+decision record D-X.281 and this handoff/report. Role: shiki `sh3` (Haswell-EP).
 
-## Done
+## Done (leg 1)
 
-- `dlopen(RTLD_LAZY)` (also `RTLD_LAZY|RTLD_NOW`, the reference binds it lazily; probed): a `JUMP_SLOT` that
-  does not resolve at load is left at its PLT entry; GOT[1] = node address, GOT[2] = `niji_machine_ld_lazy_bind`.
-  Not with `RTLD_DEEPBIND`, non-empty `LD_BIND_NOW`, `DT_BIND_NOW`/`DF_BIND_NOW`/`DF_1_NOW`; slot must be
-  8-aligned, writable, outside `PT_GNU_RELRO` (GOT[1..2] are inside RELRO by design and written before it).
-  Resolvable slots: bound at load exactly as before. Code: `crates/ld/src/reloc.rs` (`unresolved_slot`,
-  `lazy_or`, `one_or_lazy`, `binds_lazily`, `lazy_slot`, `Image::lazy_words`), `crates/ld/src/dlopen.rs`
-  (`Mode::lazy`, constants), `crates/boundary/src/ld/dlopen/lazy.rs` (flag, `lazy_words`, resolver, `add_bind`),
-  `ld/entry.rs` (the exported `niji_ld_lazy_resolve` shim: `export` unsafe category lives there),
-  `dlsym.rs` (`caller_scope` shared with `RTLD_DEFAULT`), `csys/src/machine/lazy.S` (endbr64, XSAVE of
-  components 0-2,5-7 sized by CPUID 0xD; FXSAVE without OSXSAVE; ends in `jmp *%r11`).
-- Reference probes (scratch only): texts and statuses match for unversioned/versioned missing calls
-  (`<argv0>: symbol lookup error: <obj>: undefined symbol: <name>[, version V]`, 127), `-z ibtplt`, `RTLD_NOW`,
-  `-z now`, `LD_BIND_NOW=1` and empty.
-- Test `crates/ld/tests/dlopen.rs::s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called`: green on the
-  role host (repro, later RTLD_GLOBAL definer, xmm/ymm args through IFUNC resolvers that vzeroall, 8 racing
-  threads, dlclose keeps the definer, ibtplt object, RTLD_NOW / -z now / LD_BIND_NOW fail at load, 127 text).
-- Plants: `handoff/DL-LAZY-UNRESOLVED-plants.txt` (8).
+- `dlopen(RTLD_LAZY)`: a `JUMP_SLOT` that does not resolve at load is left at its PLT entry (GOT[1] = node,
+  GOT[2] = `niji_machine_ld_lazy_bind`), bound at its first call; resolvable slots bound at load as before. Code:
+  `crates/ld/src/reloc.rs`, `crates/ld/src/dlopen.rs`, `crates/boundary/src/ld/dlopen/lazy.rs`, `ld/entry.rs`,
+  `dlsym.rs`, `csys/src/machine/lazy.S`. Details in D-27.121.
 
-## Jobs started (wait for them: `ssh <role host> ~/bin/jobwait dl-lazy-unresolved-gate dl-lazy-unresolved-plants`)
+## Done (leg 2)
 
-- `dl-lazy-unresolved-gate` (direct tier), `dl-lazy-unresolved-plants` (dir /mnt/zram/claude/DL-LAZY-UNRESOLVED/plants-1).
-- SUPERSEDED: `DL-LAZY-UNRESOLVED-gate`, `DL-LAZY-UNRESOLVED-plants` (refused by jobrun: upper-case labels; never ran).
+- Gate on ec32eafb7 was RED: `init_dynamic_startup_only_program_stays_within_its_page_fault_bound`, 53 > exact
+  DYN_TRUE_BOUND 52. Merge base 835957df2 read 52 on the same host. A perf page-fault map put the extra fault in
+  `niji_ld::symbols::resolve` (ld.so text 0x6f000 -> 0x71b00 after +11 KiB of text): it is never traced because the
+  ld.so trace programs had no COPY relocation, while the probe (and most programs) do. Fix at the shared cause
+  (D-X.281): `tools/hottext/ldso_trace.sh` trace programs read `stderr` (COPY). Probe now reads 51 (base 52).
+  A crtbeginS/crtendS attempt (commit 9cb65d54a) traced nothing new and was reverted in ed1d7ee30.
+- Plant `df1-now-ignored` SURVIVED (`-z now` sets DF_BIND_NOW and DF_1_NOW together). The test now edits copies of
+  libnow.so keeping one marker each (DF_1_NOW / DF_BIND_NOW / DT_BIND_NOW); all must fail at load. Reference probe:
+  each fails at load, the no-marker copy loads. New plants: `df-bind-now-ignored`, `dt-bind-now-ignored`,
+  `trace-without-copy` (11 total).
 
-## Exact next steps
+## Jobs (shiki): `dl-lazy-unresolved-gate3`, `dl-lazy-unresolved-plants3`, `dl-lazy-unresolved-counts`
 
-1. jobwait both; fix any red (a surviving plant: strengthen the test, not the plant).
-2. Brief item 6: start-up rows vs origin/next must be <= 0 (deterministic counts; docs/benchmarks.md names
-   the start-up rows). The hot relocation loop changed only on its error path (`lazy_or`, `one_or_lazy`
-   inline); expect 0. Run as a `counts` job, name it in JOBS.
-3. `cargo xtask precheck --jobs <labels> --head <sha>` on the role; last run was RED only on clippy, now fixed
-   (unverified). Remaining health notes (not in the RED list): `dlopen.rs` huge_files +2-3 code lines (`mod lazy`,
-   `during_load`/`after_load` around `load_set`), check `cargo xtask health --base origin/next`.
-4. Report json + `ops handback-check`.
+Superseded (do not cite): `-gate` (red, ec32eafb7), `-plants` (stopped), `-gate2` (stopped, foreground form).
+Diagnosis: `-basefault2` (base 52 + map), `-verify`, `-verify2` (head 51, lazy test ok).
 
-## Hand-back content to carry
+## Open / informational
 
-- Other targets: the loader's `Native` arch is x86_64 only (aarch64 is a toolchain target, the loader is not
-  ported, A-12), so no other target changes; `lazy_words` returns None when the entry address is 0.
-- Signal safety: as `dlsym` (CALL+STATE, not async-signal-safe). `.got.plt` slots stay writable (outside
-  RELRO, checked at load and at the call); nothing else becomes writable.
-- INFORMATIONAL: start-time objects still bind eagerly (a program's own unresolved function still fails at start);
-  re-opening a lazily loaded object with `RTLD_NOW` does not bind its pending slots; `RTLD_DEEPBIND` loads keep
-  today's failure; an IFUNC resolver in pass 2 that calls a lazy slot re-enters the loader as `dlsym` would.
-- Not probed: whether the reference runs atexit handlers / flushes stdio on the 127 exit (libniji: exit_group).
+- DYN_TRUE_BOUND could ratchet to 51 (fast), measured on Haswell-EP only; left at 52.
+- Start-time objects still bind eagerly; re-opening with RTLD_NOW does not bind pending slots; RTLD_DEEPBIND keeps
+  today's failure; not probed whether the reference runs atexit handlers on the 127 exit (libniji: exit_group).
+- Other targets: the loader's Native arch is x86_64 only (aarch64 toolchain target, loader not ported, A-12).
+
+## Exact next step
+
+jobwait the three jobs; fix any red; `cargo xtask precheck --jobs <labels> --head <sha>` on the role; report json;
+`ops handback-check`.
