@@ -288,7 +288,10 @@ LOCALE_RATIO	1132/1132	page faults of the setlocale + printf static probe (page_
 # (10, 37, 41, 34, 5: the Skylake-SP host's CI gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
 # count it allowed against the old reference (1125 at 32: 36), over the new reference (31):
 # 1125 -> 1162. The exact start-up row is TRUE_BOUND.
-LOCALTIME_MKTIME_RATIO	1162/1162	whole-process page faults up to the end of the first mktime after the first localtime_r against the reference, thousandths (init_first_localtime_r_and_mktime_stay_within_their_combined_page_fault_bound)
+# EXECSTACK-AND-ZONE-REPORT-6: 1162 -> 1259 (36 -> 39 faults). The probe runs in `unshare -r`, where host-root zone files
+# stat as the overflow uid, so every run reads two small /proc files (stack buffers, no heap) to tell a host owner from a
+# stranger (D-X.281). Outside a user namespace the same probe takes 37 faults on both trees. User-namespace-only cost.
+LOCALTIME_MKTIME_RATIO	1259/1259	whole-process page faults up to the end of the first mktime after the first localtime_r against the reference, thousandths (init_first_localtime_r_and_mktime_stay_within_their_combined_page_fault_bound)
 
 # The faults of the first `localtime_r` (PERF-ZONE-LOAD-FAULTS): it reads, parses and keeps
 # the zone file. Zen 1 host role, every run identical: 25 before the change (the path, the
@@ -328,7 +331,10 @@ LOCALTIME_MKTIME_RATIO	1162/1162	whole-process page faults up to the end of the 
 # (10, 37, 41, 34, 5: the Skylake-SP host's CI gate logs of next 3a05e4b2b and 7ae60b5bd). Each row is re-based to the libniji
 # count it allowed against the old reference (1125 at 32: 36), over the new reference (31):
 # 1125 -> 1162. The exact start-up row is TRUE_BOUND.
-LOCALTIME_RATIO	1162/1162	whole-process page faults up to the end of the first localtime_r (page_faults.c localtime) against the reference, thousandths (init_first_localtime_r_stays_within_its_page_fault_bound)
+# EXECSTACK-AND-ZONE-REPORT-6: 1162 -> 1259 (36 -> 39 faults). The probe runs in `unshare -r`, where host-root zone files
+# stat as the overflow uid, so every run reads two small /proc files (stack buffers, no heap) to tell a host owner from a
+# stranger (D-X.281). Outside a user namespace the same probe takes 37 faults on both trees. User-namespace-only cost.
+LOCALTIME_RATIO	1259/1259	whole-process page faults up to the end of the first localtime_r (page_faults.c localtime) against the reference, thousandths (init_first_localtime_r_stays_within_its_page_fault_bound)
 
 # The largest object a phase declaration (`niji_kernel::phase!`) may place (xtask/src/coldbss.rs
 # `STATE_DECLARED_MAX`): a start-up access to a smaller one outside the cluster is a missing entry.

@@ -116,9 +116,10 @@ fn read_zone<S: Sys>(sys: &S, path: &[u8], secure: bool) -> Result<(Option<Zone>
 /// [`read_zone`] on the open `fd` (named `path`, NUL-terminated, for the report). The identity is
 /// the one of the file opened, so a file replaced while it is read is noticed at the next check.
 /// The open file must pass the shared verdict (D-X.254, kind zone: regular, owned by root or, in a
-/// process that is not secure, the real user or (in a user namespace) the host, not writable by group or others); one that fails
-/// is no zone, and is reported once per version (D-X.271). It adds no system call on the common
-/// path: the `fstat` is the one this read made already.
+/// process that is not secure, the real user or, in a user namespace, the host; not writable by
+/// group or others). One that fails is no zone; an owner or mode refusal is also reported once
+/// per version (D-X.271). The common path adds no system call: the `fstat` is the one this read
+/// made already.
 fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Option<Zone>, Option<FileId>)> {
     let Ok(st) = sys.fstat(fd) else { return Ok((None, None)) };
     let id = Some(FileId::of(&st));
@@ -126,11 +127,14 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
     let who = |real_uid, unmapped_owner| Who { secure, real_uid, loader_owner: || None, unmapped_owner };
     let mut v = trust::verdict(TrustKind::Zone, &facts, who(0, None));
-    // A file of another owner: the real user's, or the host's in a user namespace, asked only now
-    // (a secure process admits neither).
-    if v == Verdict::Ignored(Reason::Owner) {
-        let unmapped = if secure { None } else { unmapped_owner(sys, facts.uid) };
-        v = trust::verdict(TrustKind::Zone, &facts, who(sys.getuid(), unmapped));
+    // Another owner (a secure process admits none): the real user first, then, in a user
+    // namespace, the host; each asked only when the one before refused.
+    if v == Verdict::Ignored(Reason::Owner) && !secure {
+        let uid = sys.getuid();
+        v = trust::verdict(TrustKind::Zone, &facts, who(uid, None));
+        if v == Verdict::Ignored(Reason::Owner) {
+            v = trust::verdict(TrustKind::Zone, &facts, who(uid, unmapped_owner(sys, facts.uid)));
+        }
     }
     if let Verdict::Ignored(why) = v {
         // Only an owner or mode refusal says something is wrong; a directory, a device or an
