@@ -1,0 +1,10 @@
+{"task": "TRUST-OVERFLOW-OWNER-RANGE",
+ "result": "niji-trust has one overflow-uid rule: admitted only when no uid_map range covers it and never in a secure process (an Unmapped type only UidMapScan makes); uid_map is read only after the real-user verdict fails; M2/G1 docs, D-X.281 and the differences row updated; plants 5/5 caught",
+ "branch": "task/trust-overflow-owner-range",
+ "head": "61b7823f1",
+ "jobs": [{"host": "shiki", "label": "trust-overflow-owner-range-gate-3"}, {"host": "shiki", "label": "trust-overflow-owner-range-plants-3"}],
+ "rulings": [],
+ "informational": ["Branch is stacked on task/execstack-and-zone-report-4 (1273d88d9); it lands after EXECSTACK-AND-ZONE-REPORT-5, which fixes that branch's rust-dylib wiring. Nothing from it was copied.", "M2 Who::for_process is not built yet: whoever builds it (TF-3/TF-5) must set loader_owner to None when it equals overflowuid, as the threat model now says.", "G1's static own-file-owner rule is gone: a co-installed static program no longer trusts the owner of its own file (residual noted in the threat model)."],
+ "refused": ["a heredoc in a bash command (hook: no heredocs); the change was made with the Edit tool instead"],
+ "impact": [{"kind": "correctness", "what": "a file owned by the overflow uid is no longer trusted in a namespace that maps that uid to a user", "before": null, "after": null, "unit": null, "measured": true},
+            {"kind": "coverage", "what": "plants on the overflow rule and the secure TZDIR branch", "before": 0, "after": 5, "unit": "plants caught", "measured": true}]}
