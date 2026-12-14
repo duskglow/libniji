@@ -20,3 +20,6 @@ Final: lft-gate4 green (23 suites, 5077 passed); lft-gate3 red was a shared scra
 Open: loader_owner is None when the owner is the unmapped
 overflow uid (a mapped 65534 not told apart); F8 (time.rs) taking the per-process Who from auxv is a later story (K2).
 Next step if the gate is red: read ~/lft-gate.log on shiki, fix, rerun.
+
+## LOADER-FILES-TRUST-2 (test placement only)
+Branch task/loader-files-trust-2. The three files_trust cases now live as `mod files_trust` in crates/ld/tests/search_cache.rs; files_trust.rs deleted, no new test binary. Code unchanged. Plants: handoff/LOADER-FILES-TRUST-2-plants.txt (same six, run with --test search_cache). Gate loader-files-trust-2-gate and plants loader-files-trust-2-plants green on the final head. Nothing left.
