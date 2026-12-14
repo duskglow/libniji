@@ -1,21 +1,21 @@
 # TRACED-BASE-PROFILE-DIR handoff
 
-- Branch: task/traced-base-profile-dir (from origin/next 935bc61ef); code head ef4bcfca1 (gate2, plants2 green on keke).
+- Branch: task/traced-base-profile-dir-2 (continues task/traced-base-profile-dir; from origin/next 935bc61ef).
+  Code head 987ca1cf5: gate `traced-base-profile-dir-2-gate` and plants `traced-base-profile-dir-2-plants` green on mei.
 - Change: `xtask/src/tracedset.rs` now treats `NIJI_TRACED_BASE` as the store root. The check reads
   `$NIJI_TRACED_BASE/<profile>/<merge base>/`, where `<profile>` is the `fast` or `release` profile being built.
-  The fix is one line (`base.map(|b| b.join(profile))`, where the base option is unwrapped) plus doc comments.
-- Decisions: D-X.280 (new, reserved through ops); D-X.276's base path sentence now points to it. What the check
-  compares is unchanged. The decision views are train-owned, so records-gen leaves the tree as it is.
-- Tests: `one_store_root_serves_both_profiles_each_from_its_own_directory` covers four cases:
-  - a root-level (old layout) base is NOT CHECKED for both profiles;
-  - fast and release each read their own directory (fast passes, release reds on its own new key);
+  If the root itself holds `<merge base>/`, a profile's directory was exported in the root's place. The NOT CHECKED
+  line then says so (`no_base_build`). It stays a pass, because the store is not delivered yet (owe #629).
+- Decisions: D-X.280 (`amends = ["D-X.276"]`). D-X.276's body is unchanged from its 12-13 text (review R1 blocking 1).
+  What the check compares is unchanged.
+- Review R1 notes: all four were done: the check_in doc names the store root, the no-op remove_file is gone,
+  handoff/traced-set-per-story.md line 15 names `<profile>/`, and there is a hint for the profile-directory export.
+- Tests: `one_store_root_serves_both_profiles_each_from_its_own_directory` covers these cases:
+  - an old-layout base (at the root) is NOT CHECKED for both profiles, with the hint;
+  - each profile reads its own directory;
   - a missing profile directory is NOT CHECKED;
-  - a mismatched id inside a profile's directory is still refused.
-  The existing check test now writes its base under `fast/`.
-- Plant `root-without-profile` (drops the profile join) is in the scratch plants file, which is also on keke at
-  `~/work/TRACED-BASE-PROFILE-DIR/plants.txt`.
-- For ops (TRACED-BASE-DELIVERY): story gates can export the store root (e.g. `~/ci/traced-base`) instead of the
-  fast-only `~/ci/traced-base/fast`. The store layout (`<root>/fast/<commit>/`, `<root>/release/<commit>/`) is
-  what handoff/traced-set-per-story.md step 3 already describes, so delivery's copy step needs no change.
+  - a mismatched id is still refused.
+- Plants: `root-without-profile` and `no-profile-dir-hint` were both CAUGHT. See handoff/TRACED-BASE-PROFILE-DIR-2-plants.txt.
+- For ops (TRACED-BASE-DELIVERY): story gates export the store root (`~/ci/traced-base`), not `~/ci/traced-base/fast`.
 - Open questions: none.
-- Next step: none once the gate and plants are green; otherwise fix what they name.
+- Next step: none (land).
