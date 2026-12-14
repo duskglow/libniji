@@ -65,7 +65,13 @@ pub struct FileId {
 
 /// The version of the file `st` describes, as the trust report names it.
 fn identity(st: &Stat) -> Identity {
-    Identity { dev: st.dev, ino: st.ino, size: u64::try_from(st.size).unwrap_or(0), mtime: (st.mtime.sec, st.mtime.nsec), ctime: (st.ctime.sec, st.ctime.nsec) }
+    Identity {
+        dev: st.dev,
+        ino: st.ino,
+        size: u64::try_from(st.size).unwrap_or(0),
+        mtime: (st.mtime.sec, st.mtime.nsec),
+        ctime: (st.ctime.sec, st.ctime.nsec),
+    }
 }
 
 impl FileId {
@@ -126,7 +132,13 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     }
     if let Verdict::Ignored(why) = v {
         let file = path.strip_suffix(b"\0").unwrap_or(path);
-        let r = Report { kind: TrustKind::Zone.name().as_bytes(), key: facts.id.key(TrustKind::Zone), file, reason: why.name().as_bytes(), program: b"" };
+        let r = Report {
+            kind: TrustKind::Zone.name().as_bytes(),
+            key: facts.id.key(TrustKind::Zone),
+            file,
+            reason: why.name().as_bytes(),
+            program: b"",
+        };
         let _ = trust_report::report(sys, &r, Setting { secure, debug: false });
         return Ok((None, id));
     }

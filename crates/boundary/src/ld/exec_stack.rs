@@ -276,7 +276,13 @@ fn open_dir(dir: &[u8], program: &[u8]) -> Option<(i64, bool)> {
 /// for `why`, for the object `program` (D-X.254, D-X.271). The loader's `LD_DEBUG=trust` line is
 /// not read here (TF-3's); this runs only in a process that is not secure.
 fn report(st: &Stat, why: trust::Reason, file: &[u8], program: &[u8]) {
-    let id = trust::Identity { dev: st.dev, ino: st.ino, size: u64::try_from(st.size).unwrap_or(0), mtime: (st.mtime.sec, st.mtime.nsec), ctime: (st.ctime.sec, st.ctime.nsec) };
+    let id = trust::Identity {
+        dev: st.dev,
+        ino: st.ino,
+        size: u64::try_from(st.size).unwrap_or(0),
+        mtime: (st.mtime.sec, st.mtime.nsec),
+        ctime: (st.ctime.sec, st.ctime.nsec),
+    };
     super::trusted::report_ignored(trust::Kind::ExecList, &id, why, file, program, false, false);
 }
 

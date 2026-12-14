@@ -74,6 +74,7 @@ name = "niji"
 version = "0.0.0"
 dependencies = [
  "niji-kernel",
+ "niji-ld",
  "niji-mem",
  "niji-rt",
 ]

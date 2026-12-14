@@ -9,6 +9,7 @@ dependencies = [
  "niji-abi",
  "niji-boundary",
  "niji-kernel",
+ "niji-ld",
  "niji-legacy",
  "niji-mem",
  "niji-rt",
