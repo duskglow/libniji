@@ -161,7 +161,7 @@ cbench_opt	snprintf_lit4000	ratio_host	1.10	target: within about 10% of glibc, i
 cbench_opt	snprintf_x_eq_d	ratio_host	1.10	target: within about 10% of glibc, informational; "x=%d": two bytes of text before one conversion, PRINTF-PLAN-ONCE
 cbench_opt	snprintf_fmt15	ratio_host	1.10	target: within about 10% of glibc, informational; a 15-byte format (the planner's plain search alone), PRINTF-PLAN-ONCE
 cbench_opt	snprintf_fmt16	ratio_host	1.10	target: within about 10% of glibc, informational; a 16-byte format (the planner's long search), PRINTF-PLAN-ONCE
-cbench_opt	snprintf_fmt26	ratio_host	1.10	target: within about 10% of glibc, informational; a 26-byte log line format with one conversion, PRINTF-PLAN-ONCE
+cbench_opt	snprintf_fmt27	ratio_host	1.10	target: within about 10% of glibc, informational; a 27-byte log line format with one conversion, PRINTF-PLAN-ONCE
 cbench_opt	snprintf_d_d	ratio_host	1.10	target: within about 10% of glibc, informational; "%d %d": two conversions, PRINTF-PLAN-ONCE
 cbench_opt	snprintf_mixed	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_opt	snprintf_f2	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv

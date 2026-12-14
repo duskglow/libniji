@@ -1,6 +1,6 @@
 id = "D-4.75"
 section = "s04"
-spec = "§4.5, §12.7"
+spec = "§4.5, §12.6"
 ann = "PERF"
 status = "active"
 story = "PRINTF-LITERAL-SPAN-2"
