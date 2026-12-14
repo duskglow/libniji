@@ -1,0 +1,18 @@
+{
+  "task": "LD-RUNPATH-OWN-DIR",
+  "result": "COMPLETE: #148 is the pinned libc.so.6 resolving to the reference's libc when a prefix-/ libniji loader runs outside its install dir (RUNPATH plays no part). The start now names the foreign C library and LD_LIBRARY_PATH instead of 'GLIBC_PRIVATE not found'. Pin unchanged (owner 12-14).",
+  "branch": "task/ld-runpath-own-dir",
+  "head": "2df2cb0de7ec",
+  "jobs": [{"host": "mei", "label": "ld-runpath-own-dir-gate-3"}, {"host": "mei", "label": "ld-runpath-own-dir-plants-2"}, {"host": "mei", "label": "ld-runpath-own-dir-startup-2"}],
+  "rulings": [],
+  "informational": [
+    "Premise false (challenge #12544 accepted). Reproduced on mei with system-flavour products (NIJI_PREFIX=/ NIJI_LIBDIR=lib/x86_64-linux-gnu) copied to a scratch dir X, PT_INTERP X/ld-linux-x86-64.so.2. DT_RUNPATH=X, DT_RPATH=X and plain all failed rc 1 with the #148 text. --list showed libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6. LD_LIBRARY_PATH=X ran. Stock ran in all 4 shapes.",
+    "Coexist niji6 layout (overlay on /usr/lib inside unshare -r -m): RUNPATH, RPATH and LD_LIBRARY_PATH naming either loader dir, and plain, all run (7 of 7).",
+    "End to end after the change (diagnostic job ld-runpath-own-dir-e2e, not a final-head job): the 3 failing shapes print the new text, rc 1. LD_LIBRARY_PATH runs. No automated end-to-end test: it needs a prefix-/ multiarch build on a host whose libdir holds another libc.",
+    "dlopen of a pinned soname that resolves to a foreign libc still gives the plain version error (out of scope: the finding concerns the start).",
+    "Snapshot 2026-12-14.1 notes tie the failure to DT_RUNPATH. It needs only a libniji loader started outside its install dir on a host whose <prefix>/<libdir> holds another C library."
+  ],
+  "superseded": ["ld-runpath-own-dir-gate, -gate-2, -plants: earlier heads", "ld-runpath-own-dir-startup: cargo xtask test is the whole suite (the train's FULL run); stopped, the start-up layout check ran as -startup-2"],
+  "refused": [],
+  "impact": [{"kind": "correctness", "what": "start-up diagnostic for a loader run outside its install dir (was a misleading version error)", "before": null, "after": null, "unit": null, "measured": true}]
+}

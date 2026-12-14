@@ -3,12 +3,14 @@
 //! auxiliary-vector rewrite), the CPU-feature seam, and the built product running a `-nostdlib` PIE
 //! with no dependencies 100 times each way (named in `PT_INTERP`, and as `ld.so PROGRAM ARGS`), half
 //! with address randomisation off, plus a secure-mode (set-group-ID) child whose environment has
-//! lost every `UNSECURE` name before the loader read any `LD_*` name.
+//! lost every `UNSECURE` name before the loader read any `LD_*` name, and a start whose pinned
+//! `libc.so.6` is another C library (the diagnostic that names it).
 //!
 //! no spec clause: plan/ph14/design.md §1, spec/security/threat-model.md "Who clears, and when"
 //! (owner approval #2661), phase 14 DL-6 (D-27.14).
 //! Skips (with the reason) when `cc` is absent, the product is not built, or (secure test only) the
-//! user has no supplementary group or the file system ignores the set-group-ID bit.
+//! user has no supplementary group or the file system ignores the set-group-ID bit, and (foreign C library
+//! test only) when the host's `libc.so.6` needs no version of the loader.
 // ARCH(x86_64): the test program is x86-64 assembly and system call numbers; the product is x86_64's.
 #![cfg(target_arch = "x86_64")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions, missing_docs)]
@@ -198,6 +200,17 @@ fn ldso_run_aux_rewrite_and_env() {
     assert!(start::preload_mode_admits(0o104_755) && start::preload_mode_admits(0o4000));
     assert!(!start::preload_mode_admits(0o102_755) && !start::preload_mode_admits(0o100_755) && !start::preload_mode_admits(0o1777));
     assert_eq!(start::preload_ignored(b"n", b"/etc/ld.so.preload", b"r").concat(), b"ERROR: ld.so: object 'n' from /etc/ld.so.preload cannot be preloaded (r): ignored.\n");
+    // No spec clause (a libniji diagnostic): a version of the loader missing for a pinned soname
+    // means the pinned file is another C library's; any other requirer or provider is the plain
+    // version error.
+    let ld = Native::INTERP.as_bytes();
+    assert!(start::foreign_pinned::<Native>(Some(b"libc.so.6"), ld) && start::foreign_pinned::<Native>(Some(b"libm.so.6"), ld));
+    assert!(!start::foreign_pinned::<Native>(Some(b"libfoo.so.1"), ld), "a library that is not pinned");
+    assert!(!start::foreign_pinned::<Native>(None, ld), "a requirer without DT_SONAME");
+    assert!(!start::foreign_pinned::<Native>(Some(b"libc.so.6"), b"libm.so.6"), "a provider that is not the loader");
+    let report = start::foreign_pinned_report(b"/l/libc.so.6", ld, b"GLIBC_PRIVATE", b"/p/lib").concat();
+    let want = format!("/l/libc.so.6: not libniji's C library (it needs version `GLIBC_PRIVATE' of {}); this loader takes its own libraries from /p/lib: to run a loader not installed there, set LD_LIBRARY_PATH to the loader's directory\n", Native::INTERP);
+    assert_eq!(String::from_utf8_lossy(&report), want);
     assert!(start::needs_objects(&[0x6ffffef5, 0, 1, 7, 0, 0]));
     assert!(!start::needs_objects(&[5, 0, 0, 0, 1, 7]));
 }
@@ -305,6 +318,55 @@ fn ldso_run_reads_ld_settings() {
     for n in ["liba.so", "libb.so"] {
         assert!(err.contains(&format!("ERROR: ld.so: object '{n}' from LD_PRELOAD cannot be preloaded (cannot open shared object file): ignored.\n")), "{err}");
     }
+}
+
+/// A start whose pinned `libc.so.6` is another C library (here `LD_LIBRARY_PATH` names a directory
+/// holding the host's `libc.so.6`, which needs versions of the loader) fails with status 1 and the
+/// diagnostic that names the file as not libniji's, the loader's own directory and `LD_LIBRARY_PATH`,
+/// in place of the plain version error. Skips when the host's `libc.so.6` needs no version of the
+/// loader (it is not another C library).
+/// (no spec clause: a libniji diagnostic; the pin is threat model rule 9, D-27.16.)
+#[test]
+fn ldso_run_foreign_pinned_libc_named() {
+    let (Some(ld), true) = (product(), cc_ok()) else { return eprintln!("SKIP: no product or no cc") };
+    let host = Command::new("cc").arg("-print-file-name=libc.so.6").output().unwrap();
+    let host = PathBuf::from(String::from_utf8_lossy(&host.stdout).trim());
+    let Ok(v) = Command::new("readelf").args(["-V", "--wide"]).arg(&host).output() else { return eprintln!("SKIP: no readelf") };
+    let needs = String::from_utf8_lossy(&v.stdout);
+    let mut file = "";
+    let needs_loader = needs.lines().map(str::trim).any(|l| {
+        if let Some(f) = l.split("File: ").nth(1) {
+            file = f.split_whitespace().next().unwrap_or("");
+        }
+        file == Native::INTERP && l.contains("Name: GLIBC_")
+    });
+    if !host.is_absolute() || !needs_loader {
+        return eprintln!("SKIP: {} needs no version of the loader (not another C library)", host.display());
+    }
+    let d = dir("foreign-libc");
+    let libs = d.join("libs");
+    std::fs::create_dir(&libs).unwrap();
+    std::fs::copy(&host, libs.join("libc.so.6")).unwrap();
+    std::fs::write(d.join("prog.c"), PROGRAM).unwrap();
+    let prog = d.join("prog");
+    let o = Command::new("cc")
+        .args(["-fPIE", "-pie", "-O1", "-fno-stack-protector", "-nostartfiles", "-Wl,--no-as-needed", "-lc"])
+        .arg(format!("-Wl,--dynamic-linker={}", ld.display()))
+        .arg(d.join("prog.c"))
+        .arg("-o")
+        .arg(&prog)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let o = run(Command::new("timeout").arg("60").arg(&prog).env("LD_LIBRARY_PATH", &libs));
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+    let err = String::from_utf8_lossy(&o.stderr);
+    let head = format!("ld.so: {}: not libniji's C library (it needs version `GLIBC_", libs.join("libc.so.6").display());
+    assert!(err.starts_with(&head), "{err}");
+    let tail = "; this loader takes its own libraries from /";
+    assert!(err.contains(&format!("' of {}){tail}", Native::INTERP)), "{err}");
+    assert!(err.ends_with(": to run a loader not installed there, set LD_LIBRARY_PATH to the loader's directory\n"), "{err}");
+    assert!(!err.contains("not found (required by"), "the plain version error: {err}");
 }
 
 /// R14-18: a set-group-ID program (the kernel sets AT_SECURE; a supplementary group of the user, no

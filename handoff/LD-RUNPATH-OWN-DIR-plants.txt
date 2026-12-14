@@ -1,0 +1,6 @@
+# LD-RUNPATH-OWN-DIR: the foreign pinned C library diagnostic
+foreign-any-requirer | crates/ld/src/start.rs | lit:file == A::INTERP.as_bytes() && by_soname.is_some_and(crate::search::pinned) ==> file == A::INTERP.as_bytes() && by_soname.is_some() | cargo test -p niji-ld --test ldso_run | msg:ldso_run_aux_rewrite_and_env.*FAILED
+foreign-any-provider | crates/ld/src/start.rs | lit:file == A::INTERP.as_bytes() && by_soname.is_some_and(crate::search::pinned) ==> by_soname.is_some_and(crate::search::pinned) | cargo test -p niji-ld --test ldso_run | msg:ldso_run_aux_rewrite_and_env.*FAILED
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# foreign-any-requirer: CAUGHT, caught by ldso_run ldso_run_aux_rewrite_and_env
+# foreign-any-provider: CAUGHT, caught by ldso_run ldso_run_aux_rewrite_and_env
