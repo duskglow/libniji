@@ -33,6 +33,8 @@ Same 4-plant file (handoff/PLANTS-COPY-INCREMENTAL-plants.txt), `--cold --copies
 
 ## Jobs on the final code (leg 2)
 - shiki:plants-copy-incremental-plants-2 and shiki:plants-copy-incremental-gate-2 (affected --run) on head 3272c64d2: 4 of 4 CAUGHT (warm copy, 13 s baseline and per plant), gate 11 of 11 suites ok.
+- After the gate: b2f172085 moves the D-X.279 row into records/decisions/D-X/D-X.279.toml and restores the
+  generated view (no code; handback-check static + clippy ok on it).
 - SUPERSEDED: shiki:plants-copy-incremental-plants (4 of 4 CAUGHT, warm copy, 14 s per plant; older head),
   shiki:plants-copy-incremental-gate (rc 1: audit_modules_are_leaves, so.rs used `plants::`; fixed in 3272c64d2 by
   moving the two env names into so.rs so plants stays a leaf).

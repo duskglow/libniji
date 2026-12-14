@@ -2,7 +2,7 @@
   "task": "PLANTS-COPY-INCREMENTAL",
   "result": "plants copies in RAM build their dev-profile commands incrementally (never products, the job env or host config): no-product plant 57.3 s -> 11.3 s (5.1x) on shiki with keke's incremental=false config, disk writes 76080 -> 136 blocks",
   "branch": "task/plants-copy-incremental",
-  "head": "3272c64d2",
+  "head": "b2f172085",
   "jobs": [
     {"host": "shiki", "label": "plants-copy-incremental-plants-2"},
     {"host": "shiki", "label": "plants-copy-incremental-gate-2"}
