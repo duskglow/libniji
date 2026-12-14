@@ -754,6 +754,13 @@ int main(int argc, char **argv)
     MEASURE("snprintf_ls_line", 125000, ls_line(buf, sizeof buf, i));
     MEASURE("snprintf_lit200", 250000, snprintf_fn(buf, sizeof buf, lit_fmt200, (int)i));
     MEASURE("snprintf_lit4000", 50000, snprintf_fn(buf, sizeof buf, lit_fmt4000, (int)i));
+    /* Short formats around the planner's length route (D-4.75): 2-byte text, 15 bytes (the plain search
+     * alone), 16 bytes (the long search), 26 bytes, and two conversions. */
+    MEASURE("snprintf_x_eq_d", 500000, snprintf_fn(buf, sizeof buf, "x=%d", (int)(i & 0xffff) * 7919));
+    MEASURE("snprintf_fmt15", 500000, snprintf_fn(buf, sizeof buf, "abcdefghijkl=%d", (int)(i & 0xffff) * 7919));
+    MEASURE("snprintf_fmt16", 500000, snprintf_fn(buf, sizeof buf, "abcdefghijklm=%d", (int)(i & 0xffff) * 7919));
+    MEASURE("snprintf_fmt26", 500000, snprintf_fn(buf, sizeof buf, "request %d served, all good", (int)i & 1023));
+    MEASURE("snprintf_d_d", 500000, snprintf_fn(buf, sizeof buf, "%d %d", (int)i & 1023, (int)(i & 0xffff) * 7919));
     /* ls -l (coreutils, fortified): mode and link count column, "%s %*s " */
     MEASURE("sprintf_chk_ls_nlink", 500000, sprintf_chk_fn(buf, 1, sizeof buf, "%s %*s ", "-rw-r--r--", 2, (i & 1) ? "1" : "12"));
     MEASURE("snprintf_mixed", 125000, snprintf_fn(buf, sizeof buf, "%s=%d (%5.2f) %x", "key", (int)i, (double)i * 0.25, (unsigned)i));
