@@ -1,0 +1,18 @@
+{
+  "task": "TRUSTED-FILES-THREAT-MODEL-REVIEW",
+  "result": "Adversarial review of the trusted-files threat model: 19 findings (4 blocking: two conflicting namespace rules vs #12447, overflow-uid ambiguity when mapped, G1 unsound for set-group-ID static programs, TRUST-MSEAL brief vs G2), 14 text-only fixes applied; TF-4 can be unheld now",
+  "branch": "task/trusted-files-threat-model-review",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "RV1/RV2/RV3 (K1): niji-trust has two rules for an overflow-uid owner (model M2/G1 loader-owner, secure included, no namespace check; #12447 unmapped_owner, plain only, non-initial namespace); both miss that a namespace may map the overflow uid to a real user", "recommendation": "one rule: #12447's unmapped_owner, admitted only when overflowuid lies outside every /proc/self/uid_map range, never in secure processes; M2's loader owner None when it equals overflowuid; drop G1; apply the range test on task/execstack-and-zone-report-4 before it lands"},
+    {"item": "RV19: TRUST-MSEAL brief still seals cache/preload in open_trusted", "recommendation": "amend the brief to G2's scope (accepted locale mappings, after acceptance, setlocale rows)"},
+    {"item": "K2: F8 (time.rs) builds its own Who with getuid() per call, unlike M2/G3 (auxv, fixed per process)", "recommendation": "F8 moves to M2 when M2 lands; record in D-X.254's extension"},
+    {"item": "K3: owner R5 asked for a size bound; markers have no count bound (model Q3)", "recommendation": "take Q3 to the owner; does not block the four stories"},
+    {"item": "K4: secure by default: a secure program still binds a cache-found object that group/others can write (G4/X5b), deferred until after TF-4", "recommendation": "owner rules on G4 now, and on whether the same zero-cost check covers default-directory objects"},
+    {"item": "K5: R2's +720 per dynamic start did not count the preload file or the per-dlopen cache map", "recommendation": "confirm R2 covers them once TF-3 measures the dlopen rows"}
+  ],
+  "informational": ["The design's cost table says +720 per first dlopen cache use; the code maps the cache on every dlopen that searches (dlopen.rs Env::read_with)"],
+  "refused": ["git commit with a heredoc message (hook: no heredocs); redone with -F <file>"],
+  "impact": [{"kind": "unblock", "what": "TF-4 LOADER-CACHE-SONAME can be unheld; the blockers of TF-3, TF-5 and TRUST-MSEAL are named", "before": null, "after": null, "unit": null, "measured": false}]
+}

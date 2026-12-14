@@ -9,6 +9,9 @@ D-X.271; owner rulings R1 to R6 of 2026-12-12):
 * **TF-5 LOCALE-FILES-TRUST**: the locale archive and per-locale files through the verdict.
 * **TRUST-MSEAL**: seal the read-only mappings of trusted files where the kernel has `mseal` (Linux 6.10+).
 
+**Reviewed** by TRUSTED-FILES-THREAT-MODEL-REVIEW (docs/plans/TRUSTED-FILES-THREAT-MODEL-REVIEW.md, findings RV1 to
+RV19). Its text-only fixes are applied here; its blocking findings are open until the coordinator settles them.
+
 **How to use it.** Each story's code review is judged against section 5 (the checklist), which is derived from
 sections 2 and 3. A review finding outside this document is first a question about the document: amend the
 capability list or a residual here, with its stake, before anyone asks for a new continuation. TRUST-REPORT took
@@ -77,9 +80,12 @@ duplicated, flooded or misleading. **S6** compatibility: a program that works wi
 | T3 marker directory | `/dev/shm/niji-trust-<euid>` | `trust_report` in plain processes | the user; created 0700 | counts only when it is a directory of the euid with no group or other bits | unchanged (D-X.271) | S5 |
 | T4 auxiliary vector | `AT_SECURE`, `AT_UID`, `AT_EUID`, `AT_BASE` | the loader and libc start | the kernel | trusted | the source of `Who` (M2) | out of scope (kernel) |
 
-The execstack allowlist (F3) and the zone file (F8) are TF-6's. They share every mechanism here, and the checklist
-applies to them unchanged. Files a program names (`fopen`, `dlopen` paths, catalogs) are outside this model, as in
-the design (section 2).
+The execstack allowlist (F3) and the zone file (F8) are TF-6's. They share the verdict and M3 to M5; F8 follows
+rulings #12440 (default path, and a `TZ=:file` owned by the real user) and #12447 (the overflow owner in a non-initial
+user namespace, plain processes only) and builds its own `Who` until it moves to M2 (review RV12). The locale alias
+file (F7), the charmaps (F9) and the name-service files (F10) stay outside the verdict by the design's section 4
+(bounded parsers, R1); `Glue::read_prefix` and `Glue::list_dir` serve them. Files a program names (`fopen`, `dlopen`
+paths, catalogs) are outside this model, as in the design (section 2).
 
 **What the verdict asserts.** For the opened inode, at the moment of the `fstat`: a regular file; its owner is root,
 the loader owner, or (in a plain process) the real user; no group or other write bit (ACL mask included); its size
@@ -97,7 +103,7 @@ defended, and the line says why.
 | A2 | **Alter a file in place** (write, truncate) | in | Needs write permission: the owner, or a group or other bit (the mode clause refuses it, ACL masks included). A trusted owner who does it is their own choice (residual X1). |
 | A3 | **Rename and link games in a shared directory** (hard link, symbolic link, rename over, squat a name first) | in | The verdict judges the inode that was opened, so a link or rename can only present a file whose owner passes. In a directory others can write on a trusted path (a misconfigured co-install), they can present a *root-owned* file of their choosing, reaching root files through a symbolic link, or through a hard link when `protected_hardlinks=0` (residual X2). Markers live in a private directory (D-X.271), so none of these touch them; a squat of the directory's name gives more records, never fewer. |
 | A4 | **Race between check and use** | in | One `fstat` on the descriptor that is then mapped: there is no second lookup to race. The bytes can still change after the check, through A2 by a trusted owner (X1), so every parser must re-check bounds on each access (checklist C7). |
-| A5 | **A different user namespace** | in | Inside a namespace, "root" is the namespace's root, which is correct: that is who the process trusts. An owner that is not mapped shows as 65534 (probe), covering both outside root and outside users (finding G1, residual X3). A set-user-ID file whose owner is not mapped grants nothing (user_namespaces(7)), so a namespace's mounts can only affect processes its creator already controls. |
+| A5 | **A different user namespace** | in | Inside a namespace, "root" is the namespace's root, which is correct: that is who the process trusts. An owner that is not mapped shows as the overflow uid (`/proc/sys/kernel/overflowuid`, 65534 by default; probe), covering both outside root and outside users (finding G1, residual X3). When the namespace's `uid_map` maps the overflow uid itself (a rootless container mapping 0 to 65535), a file of that mapped user shows the same uid and that user can rewrite it (review RV2). A set-user-ID file whose owner is not mapped grants nothing (user_namespaces(7)), so a namespace's mounts can only affect processes its creator already controls. |
 | A6 | **A kernel without fs-verity or mseal** | in | Nothing depends on them. Verity is enabled on the writer side only (TF-7), and mseal is optional hardening that is skipped silently (TRUST-MSEAL). Behaviour must be identical without them. |
 | A7 | **`protected_hardlinks` / `protected_symlinks` off** | in | Assumed off. It widens A3 only in directories others can write (X2), and markers do not depend on it (D-X.271). |
 | A8 | **A crafted file that parses** (hostile but well formed) | in, for what an untrusted party can place | A file that passes the verdict was chosen by a trusted owner, so its well-formed contents are that owner's choice. The exceptions are a stale or swapped root-owned cache (TF-4's guard) and root-owned files whose bytes others influenced (X2). A crafted file that is malformed must never crash, hang or misbind (rule 4, and C7). |
@@ -125,8 +131,9 @@ defended, and the line says why.
 * **Must never:** use any byte of an ignored file; turn an ignored file into a start-up failure (the program starts
   from the default directories, exit status as with no file); write a marker or standard error in a secure process;
   leave a descriptor open; read the environment to decide `Who`; cost more on the normal start than +720 kernel
-  instructions per dynamic start that reads the cache (and none when it does not), ±0 user instructions and ±0 page
-  faults against the exact start-up bounds (the report code is cold and off the start-up pages).
+  instructions per file read (the cache, and the preload file when it exists; none when neither is read), ±0 user
+  instructions and ±0 page faults against the exact start-up bounds (the report code is cold and off the start-up
+  pages), and +720 per `dlopen` that maps the cache (`dlopen.rs` `Env` maps it per call; the `dlopen` rows).
 * **Proof beyond the brief:** under `unshare -r`, with the host's cache and loader (owner 65534 inside), the program
   uses the cache and no record is sent (A5, G1); a symbolic link at the cache path to a file of another owner is
   refused (A3); a cache that changes size after the `fstat` (truncated by its owner while mapped) gives the
@@ -134,12 +141,23 @@ defended, and the line says why.
   and assert the parse's checks, since `SIGBUS` on a lost page is residual X1).
 * **Residuals:**
   * **X1**: a trusted owner rewrites or truncates in place while mapped (S4, own owner's choice; our writers rename).
-  * **X2**: a directory others can write on the path of a co-install lets them present a root-owned file (S1 for F1
-    if any root-owned file of attacker-influenced text exists on that file system; the default paths are root-only).
-  * **X3**: under the loader-owner rule, 65534 trusts every outside owner (S2 in a namespace whose creator mounted an
-    outsider's writable directory at a trusted path; the creator's choice).
+  * **X2**: a directory others can write on the path of a co-install lets them present a file of any owner the
+    verdict admits: root, the loader owner, or (in a plain process) the real user (S1 for F1 if any such file of
+    attacker-influenced text exists on that file system; the default paths are root-only). The same holds for a
+    directory the user names that others can write (`LOCPATH`, a `TZ=:file` path of ruling #12440): S3 or S4 to that
+    user's process. Symbolic links reach any such file; hard links do when `protected_hardlinks=0`, and symbolic links
+    in a sticky world-writable directory when `protected_symlinks=0`.
+  * **X3**: under the loader-owner rule, the overflow uid trusts every outside owner (S2 in a namespace whose creator
+    mounted an outsider's writable directory at a trusted path; the creator's choice), and also the namespace's own
+    user of that uid when `uid_map` maps it (review RV2; not the creator's choice).
   * **X4**: `RLIMIT_AS` set by the caller makes the map fail, so the file counts as absent (no cache: a library known
     only through the cache is not found; S6 for that one caller's run, never a misbinding).
+  * **X8**: a device node at the path is refused only after `openat`, so the driver's open runs first; what
+    `O_NONBLOCK` means there is the driver's (S4; reachable only through X2 or a directory the user names).
+  * **X9**: an administrator may use F1 for hardening (a preloaded allocator or audit library). A preload file the
+    verdict ignores (a mode or owner mistake) removes it from every process, signalled only by the `LOG_CRIT` record
+    (S1 weakening by mistake, accepted with ignore-as-absent in R1; C4's "grants" holds for the file, not for what
+    the administrator meant by it).
 
 ### 3.2 TF-4 LOADER-CACHE-SONAME (binding guard)
 
@@ -169,7 +187,8 @@ defended, and the line says why.
   defect). A FIFO under `LOCPATH` blocks `Glue::map` today, because it opens without `O_NONBLOCK`; `open_trusted`
   refuses it without waiting (S4).
 * **Mechanism:** `Glue::map` calls `open_trusted(kind, path, Who::for_process(..))`; `Ignored` and a parse failure
-  take the loader's existing "not installed" path, then the report; the real user is trusted only in a plain process;
+  take the locale loader's existing "not installed" path, then the report;
+  the real user is trusted only in a plain process;
   the `Mapper` row of `trust-open` is removed.
 * **Must never:** use a different result than an absent file would give (state `setlocale`'s return per case, as the
   brief asks); cost a system call on the normal path (the `fstat` is already there; the real user comes from the
@@ -209,7 +228,9 @@ defended, and the line says why.
   for the loader and libc. `secure` is `AT_SECURE`. `real_uid` is `AT_UID`, admitted only when it equals `AT_EUID`;
   this is free from the auxiliary vector and no stricter in a normal process (ruling G3). `loader_owner` is lazy and
   computed at most once per process, from the file the kernel ran as the loader (the `PT_INTERP` path of the
-  program, or the loader itself when run as a command), never from the environment, and `None` on any failure. The
+  program, or the loader itself when run as a command), never from the environment, and `None` on any failure.
+  "The file the kernel ran" means `PT_INTERP` as written in the program, or `/proc/self/exe`; never `AT_EXECFN`,
+  `argv[0]` or another name the caller chose, which can be made to resolve to a different file after the exec. The
   loader computes it, and libc reuses the loader's value. A static program uses its own file's owner (ruling G1).
 * **M3 `Reason` and the key.** New reasons are added once in `niji_ld::trust::Reason`: `Malformed` (TF-3 and TF-5:
   a trusted file that fails its parse) and `Binding` (TF-4). Keys come from `Identity::key`. TF-4 extends it once
@@ -231,16 +252,16 @@ defended, and the line says why.
 | # | check | from |
 |---|---|---|
 | C1 | Every read of F1, F2, F4-F6 goes through M1; the story's `trust-open` rows are gone; no new `open_whole`, `Mapper` or raw `openat`+`mmap` of a constant system path. | M1 |
-| C2 | The verdict uses the `fstat` of the descriptor that is mapped; there is no path `stat` before or a re-open after. | A4 |
+| C2 | The verdict uses the `fstat` of the descriptor that is mapped; there is no path `stat` before or a re-open after. The one path `stat` kept is `Glue::identity` in `global_locale` `revisit` (D-X.13): an unchanged identity reuses a mapping already accepted, and a changed one goes through M1. | A4 |
 | C3 | "Ignored" behaves exactly like "absent": a test runs the absent case and the ignored case and compares what the program sees (exit status, output, `setlocale` result, which object was bound). | design section 5 |
 | C4 | Ignoring never grants more than absence. Each kind here grants (code, bindings, data); a future kind that denies must not use this path unchanged. | A1, A2 |
 | C5 | The open is `O_RDONLY\|O_NONBLOCK\|O_NOCTTY\|O_CLOEXEC`; the descriptor is closed on every path; a FIFO, directory and device at the path are each refused without waiting. | A3, A9 |
-| C6 | `Who` comes from M2 only: the auxiliary vector, no environment, the loader owner lazy and `None` on failure; secure processes admit only root and the loader owner. | A5, A9 |
-| C7 | The parsers check bounds on every access to the mapped bytes (checked `get`, no unchecked indexing, no bound computed once and reused after the bytes could change); a test cuts the file after its `fstat` size. | A2, A4, A8 |
+| C6 | `Who` comes from M2 only: the auxiliary vector, no environment, the loader owner lazy and `None` on failure, and identified from `PT_INTERP` or `/proc/self/exe`, never `AT_EXECFN` or `argv[0]`; secure processes admit only root and the loader owner. | A5, A9 |
+| C7 | The parsers check bounds on every access to the mapped bytes (checked `get` against the mapping's length, no unchecked indexing); each field is read from the mapping once and the copy is used (no second read of a field already checked); every value a consumer later uses as a size, count, index or limit is range-checked at parse (for example `MB_CUR_MAX` within `MB_LEN_MAX`), and out of range is `Malformed`. Tests run the pure parser over a slice shorter than its header claims and over in-range-but-hostile values. | A2, A4, A8 |
 | C8 | Reports go through M4 only, with reasons and keys from M3; empty and missing files are never reported; one record per version per process (two loads, one record), and a new version gives one more. | A10, M3-M5 |
 | C9 | No decision reads a marker, a record or the log. PROGRAM and FILE text never authorise anything; tests check that control bytes and caps are applied to `argv[0]`. | A11 |
 | C10 | A secure process (the set-group-ID fixture of `crates/core/tests/secure_env.rs`) ignores the file, sends at most one record, and writes no marker and nothing to standard error. | A9, R5 |
-| C11 | Cost: start-up rows against origin/next's release products. TF-3 adds at most +720 kernel instructions per dynamic start, ±0 user instructions and ±0 page faults (exact bounds). TF-4 adds one compare per cached object. TF-5 and TRUST-MSEAL change only the `setlocale` rows. The report code is cold. | D-X.254 R2 |
+| C11 | Cost: start-up rows against origin/next's release products. TF-3 adds at most +720 kernel instructions per file read at start (cache; preload file when present), ±0 user instructions and ±0 page faults (exact bounds), and +720 per `dlopen` that maps the cache (`dlopen` rows). TF-4 adds one compare per cached object. TF-5 and TRUST-MSEAL change only the `setlocale` rows. The report code is cold. The rare path (owner neither root nor the real user: the loader-owner `fstat`, the `/proc` reads of #12447) is counted once under `unshare -r` and stated, not hidden in the +720. | D-X.254 R2 |
 | C12 | `unshare -r` with host files (owners 65534): the cache and system locales are used and no record is sent, for a dynamic program (TF-3, TF-5) and a static one (TF-5). | A5, G1 |
 | C13 | A symbolic link and (where the test can make one) a hard link at a trusted path in a directory the test owns: the verdict judges the target's owner and mode. | A3, A7 |
 | C14 | A group-write ACL grant (named user via `setfacl`; skipped with a printed reason when `setfacl` or ACL support is absent) is refused as `Writable`. | acl(5) |
@@ -276,7 +297,8 @@ defended, and the line says why.
 * **Q1.** Do the readers parse the cache format a distribution's own ldconfig writes on Yohane? If they do not,
   `Malformed` fires once per secure-process start at `LOG_CRIT` for a file nobody tampered with (S5 noise, which
   makes security reports harder to act on). TF-3 should check this with a cache from the distribution's tool before
-  it lands.
+  it lands. TF-4 should count, on the same cache, the entries whose object's `DT_SONAME` fails its guard: each would be
+  skipped and reported at every start that looks it up.
 * **Q2 (from the design, still open).** Whether other tools rewrite these files in place (X1's exposure).
 * **Q3 (from REVIEW-TRUST-REPORT).** R5's "with a size bound and cleanup" is met by bounded names and the boot-time
   clear of tmpfs. There is no count bound. No record shows that the owner confirmed that reading.
