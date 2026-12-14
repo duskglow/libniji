@@ -1,6 +1,6 @@
 # TRACED-BASE-PROFILE-DIR handoff
 
-- Branch: task/traced-base-profile-dir (from origin/next 935bc61ef).
+- Branch: task/traced-base-profile-dir (from origin/next 935bc61ef); code head ef4bcfca1 (gate2, plants2 green on keke).
 - Change: `xtask/src/tracedset.rs` now treats `NIJI_TRACED_BASE` as the store root. The check reads
   `$NIJI_TRACED_BASE/<profile>/<merge base>/`, where `<profile>` is the `fast` or `release` profile being built.
   The fix is one line (`store.join(profile)`) plus doc comments.
