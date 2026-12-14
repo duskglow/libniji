@@ -4,7 +4,7 @@
  "branch": "task/execstack-and-zone-report-5",
  "head": "5b6d2a564",
  "jobs": [
-  {"host": "mei", "label": "execstack-and-zone-report-5-direct"},
+  {"host": "mei", "label": "execstack-and-zone-report-5-direct4"},
   {"host": "mei", "label": "execstack-and-zone-report-5-direct3"},
   {"host": "mei", "label": "execstack-and-zone-report-5-plants3"}
  ],
