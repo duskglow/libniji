@@ -1,2 +1,4 @@
 # LD-RUNPATH-OWN-DIR-2: the start calls the foreign pinned C library reporter
 foreign-call-removed | crates/boundary/src/ld/link.rs | lit:if start::foreign_pinned::<Native>(objs.get(b) ==> if false && start::foreign_pinned::<Native>(objs.get(b) | cargo test -p niji-ld --test ldso_run | msg:ldso_run_foreign_pinned_libc_named.*FAILED
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# foreign-call-removed: CAUGHT, caught by ldso_run ldso_run_foreign_pinned_libc_named

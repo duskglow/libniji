@@ -1,0 +1,15 @@
+{
+  "task": "LD-RUNPATH-OWN-DIR-2",
+  "result": "COMPLETE: review blocker fixed: ldso_run_foreign_pinned_libc_named runs a program under the dev build's ld.so with LD_LIBRARY_PATH naming a copy of the host's libc.so.6 and asserts rc 1 and the foreign C library text; a plant disabling the link.rs call is caught. The Missing arm now calls one cold fail_missing_version, so finish is back to its size (health D-X.233).",
+  "branch": "task/ld-runpath-own-dir-2",
+  "head": "4d40b1e05",
+  "jobs": [{"host": "shiki", "label": "ld-runpath-own-dir-2-gate"}, {"host": "shiki", "label": "ld-runpath-own-dir-2-plants-2"}, {"host": "shiki", "label": "ld-runpath-own-dir-2-startup"}],
+  "rulings": [],
+  "informational": [
+    "Review notes 2-5 of CR-LD-RUNPATH-OWN-DIR-R1 are left open (coordinator: fix only the blocker): no product check that libniji's pinned libraries need no loader version; the LD_LIBRARY_PATH advice is ignored in secure mode; the predicate asserts stay in ldso_run_aux_rewrite_and_env. Note 1 (two functions named foreign_pinned) is resolved by the refactor.",
+    "The dev build's loader names /lib as the directory it takes its own libraries from (seen in the end-to-end run)."
+  ],
+  "superseded": ["ld-runpath-own-dir-2-plants: head 5a953a0e5 (CAUGHT 1 of 1; the final head only wraps a signature)", "LD-RUNPATH-OWN-DIR-2-plants: refused by jobrun (label must be lower case); never ran"],
+  "refused": [],
+  "impact": [{"kind": "coverage", "what": "the start path of the foreign pinned C library diagnostic is tested end to end and planted", "before": null, "after": null, "unit": null, "measured": true}]
+}

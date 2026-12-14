@@ -1,6 +1,7 @@
 # LD-RUNPATH-OWN-DIR: team #148, "version GLIBC_PRIVATE not found (required by libc.so.6)"
 
-Branch `task/ld-runpath-own-dir`. Verdict: COMPLETE. The change is a diagnostic, as ruled on #12544. The owner
+Branch `task/ld-runpath-own-dir-2` (LD-RUNPATH-OWN-DIR-2; it carries `task/ld-runpath-own-dir` and the fix for
+review CR-LD-RUNPATH-OWN-DIR-R1). Verdict: COMPLETE. The change is a diagnostic, as ruled on #12544. The owner
 confirmed on 12-14 that the pinning rule stays ("LD_LIBRARY_PATH should be sufficient").
 
 ## Cause (mei, stock trixie host)
@@ -23,18 +24,34 @@ cause, and the identity match in `crates/boundary/src/ld/link.rs` works.
 - `niji_ld::start::foreign_pinned` decides when a missing version is this case: a version of the loader,
   required by a pinned soname. libniji's own libraries need no version of the loader.
   `start::foreign_pinned_report` builds the text.
-- `crates/boundary/src/ld/link.rs` asks this only on the `VersionError::Missing` path. The cold function
-  `foreign_pinned` prints:
-  `<path>: not libniji's C library (it needs version 'GLIBC_PRIVATE' of ld-linux-x86-64.so.2); this loader
-  takes its own libraries from <prefix>/<libdir>: to run a loader not installed there, set LD_LIBRARY_PATH to
-  the loader's directory`. The exit status stays 1. A start that passes the version check runs no new code.
-- Test: `ldso_run_aux_rewrite_and_env` in `crates/ld/tests/ldso_run.rs` covers the decision (pinned
+- `crates/boundary/src/ld/link.rs`: the `VersionError::Missing` arm of `finish` calls the cold, diverging
+  `fail_missing_version`, which asks the predicate and prints either the plain version error or:
+  ``ld.so: <path>: not libniji's C library (it needs version `GLIBC_PRIVATE' of ld-linux-x86-64.so.2); this
+  loader takes its own libraries from <prefix>/<libdir>: to run a loader not installed there, set
+  LD_LIBRARY_PATH to the loader's directory``. The exit status stays 1. `finish` is back to its size on next
+  (code health D-X.233); a start that passes the version check runs no new code.
+- Tests (`crates/ld/tests/ldso_run.rs`): `ldso_run_aux_rewrite_and_env` covers the decision (pinned
   requirer, unpinned requirer, no soname, a provider that is not the loader) and the exact text.
-  Plants: `handoff/LD-RUNPATH-OWN-DIR-plants.txt`, 2 of 2 caught.
+  `ldso_run_foreign_pinned_libc_named` covers the start path end to end with the ordinary dev build: a
+  program run under `target/niji`'s loader with `LD_LIBRARY_PATH` naming a scratch directory that holds a
+  copy of the host's `libc.so.6` (`LD_LIBRARY_PATH` overrides the pin outside secure mode) gets status 1 and
+  the text, not the plain version error. It skips with the reason when the host's `libc.so.6` needs no
+  version of the loader (readelf -V). The earlier claim that no automated end-to-end test was possible was
+  wrong.
+  Plants: `handoff/LD-RUNPATH-OWN-DIR-plants.txt` (predicate, 2 of 2 caught) and
+  `handoff/LD-RUNPATH-OWN-DIR-2-plants.txt` (the call in link.rs disabled, caught by the end-to-end test).
 - End to end, as a diagnostic run on mei (system-flavour products copied to a scratch directory): the
   `DT_RUNPATH`, `DT_RPATH` and plain shapes print the text above with rc 1, `LD_LIBRARY_PATH` runs, and stock
-  runs. No automated test covers this end to end: it needs a prefix-`/` build with a multiarch libdir
-  and a host whose libdir holds another libc.
+  runs.
+
+## Review notes left open (CR-LD-RUNPATH-OWN-DIR-R1, not blocking; the coordinator scoped the leg to the blocker)
+
+- The predicate relies on libniji's pinned libraries needing no version of the loader; nothing enforces it
+  (a product check reading their verneed would).
+- The advice to set `LD_LIBRARY_PATH` is ignored in secure mode, and in the test's shape `LD_LIBRARY_PATH`
+  itself chose the foreign file.
+- The predicate's asserts still sit in `ldso_run_aux_rewrite_and_env`. Note 1 (two functions named
+  `foreign_pinned`) is resolved: the reporter is now `fail_missing_version`.
 
 ## Not done here
 
