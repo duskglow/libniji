@@ -1,0 +1,3 @@
+zone-trusted-name-always | crates/core/src/time.rs | lit:fn trusted_name(value: &[u8], dir: &[u8]) -> bool { ==> fn trusted_name(value: &[u8], dir: &[u8]) -> bool { if true { return true; } | cargo test -p niji --test time_load s23_6_c_2_secure | msg:s23_6_c_2_secure.*(FAILED|panicked)|left
+zone-secure-dotdot-allowed | crates/core/src/time.rs | lit:.any(|c| c == b"..") ==> .any(|c| c == b"...") | cargo test -p niji --test time_load s23_6_c_2_secure | msg:s23_6_c_2_secure.*(FAILED|panicked)|left
+zone-outside-dir-allowed | crates/core/src/time.rs | lit:components(dir).all(|d| parts.next() == Some(d)) && parts.next().is_some() ==> parts.next().is_some() | cargo test -p niji --test time_load s23_6_c_2_secure | msg:s23_6_c_2_secure.*(FAILED|panicked)|left

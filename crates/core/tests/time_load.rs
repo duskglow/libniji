@@ -137,7 +137,6 @@ fn s23_6_c_2_secure_names_files_only_inside_the_zone_directory() {
     let s = |p: &std::path::Path| p.to_str().unwrap().as_bytes().to_vec();
     let dir = s(&inside);
     let missing = z(&base.join("absent"));
-    let load_in = |tz: &[u8], tzdir: Option<&[u8]>, trusted: Option<&[u8]>| time::load_in(&CSys, Some(tz), tzdir, &missing, trusted).unwrap();
     let cat = |a: &[u8], b: &[u8]| [a, b].concat();
     let abs_in = s(&inside.join("Area/Nine"));
     let abs_out = s(&out.join("Nine"));
@@ -154,17 +153,16 @@ fn s23_6_c_2_secure_names_files_only_inside_the_zone_directory() {
         (b"Area/../Area/Nine".to_vec(), b"Area"),
         (dotdot_abs, b""),
     ];
-    // A secure process takes only root's files (the verdict, D-X.254): a file of the user running
-    // this test is read only when that user is root; otherwise it is ignored, whatever its name.
-    let root = std::fs::metadata(&inside).unwrap().uid() == 0;
+    // A secure process takes only root's files (the verdict, D-X.254): the system reports every
+    // scratch file as root's, so what is read or refused here is decided by the name alone. The
+    // user's own file, as it is, is ignored: `zone_file_takes_the_trust_verdict`.
+    let as_root = niji_kernel::testing::Faulty::new(CSys);
+    as_root.owned_by(0);
+    let load_in = |tz: &[u8], tzdir: Option<&[u8]>, trusted: Option<&[u8]>| time::load_in(&as_root, Some(tz), tzdir, &missing, trusted).unwrap();
     for tz in &read {
         let l = load_in(tz, None, Some(&dir));
-        if root {
-            assert_eq!((offset(&l), abbr(&l)), (32_400, b"NST".to_vec()), "secure {:?}", String::from_utf8_lossy(tz));
-            assert!(l.file.is_some(), "a file zone is watched");
-        } else {
-            assert_eq!(offset(&l), 0, "secure {:?}: the user's file is ignored", String::from_utf8_lossy(tz));
-        }
+        assert_eq!((offset(&l), abbr(&l)), (32_400, b"NST".to_vec()), "secure {:?}", String::from_utf8_lossy(tz));
+        assert!(l.file.is_some(), "a file zone is watched");
     }
     for (tz, name) in &refused {
         let l = load_in(tz, None, Some(&dir));
@@ -185,9 +183,9 @@ fn s23_6_c_2_secure_names_files_only_inside_the_zone_directory() {
     // `load` with the process's flag: secure trusts only the system directory, which the scratch
     // directory is not; plain reads the same values.
     for secure in [true, false] {
-        let l = time::load(&CSys, Some(&abs_out), None, &missing, secure).unwrap();
+        let l = time::load(&as_root, Some(&abs_out), None, &missing, secure).unwrap();
         assert_eq!(offset(&l), if secure { 0 } else { 32_400 }, "load secure={secure}: absolute path outside");
-        let l = time::load(&CSys, Some(b"Nine"), Some(&s(&out)), &missing, secure).unwrap();
+        let l = time::load(&as_root, Some(b"Nine"), Some(&s(&out)), &missing, secure).unwrap();
         assert_eq!(offset(&l), if secure { 0 } else { 32_400 }, "load secure={secure}: TZDIR");
     }
     let _ = std::fs::remove_dir_all(&base);
