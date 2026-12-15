@@ -247,7 +247,7 @@ fn vdso_linux_note_gives_the_kernel_version() {
     // descriptor is LINUX_VERSION_CODE; D-X.286 gates mseal on it). The note is found after other
     // notes; a note of another name or type, or of another descriptor size, is not it; a note that
     // runs past its segment is never read.
-    let code = 0x060c_05u32.to_le_bytes();
+    let code = 0x0006_0c05_u32.to_le_bytes();
     let mut notes = note(b"GNU\0", 3, &[0xab; 20]);
     notes.extend(note(b"Linux\0", 0, &code));
     assert_eq!(vdso::linux_version(&note_image(&notes)), Some(0x060c05));
@@ -262,7 +262,7 @@ fn vdso_linux_note_gives_the_kernel_version() {
     assert_eq!(vdso::linux_version(&note_image(&[])), None, "no note");
     // The running kernel's own vDSO, read through /proc/self/mem, names the release uname shows.
     let words = std::fs::read("/proc/self/auxv").unwrap();
-    let base = words.chunks_exact(16).find_map(|w| (u64::from_le_bytes(w[..8].try_into().unwrap()) == 33).then(|| u64::from_le_bytes(w[8..].try_into().unwrap())));
+    let base = words.as_chunks::<16>().0.iter().find_map(|w| (u64::from_le_bytes(w[..8].try_into().unwrap()) == 33).then(|| u64::from_le_bytes(w[8..].try_into().unwrap())));
     let Some(base) = base.filter(|&b| b != 0) else {
         eprintln!("partly skipped: this process has no vDSO");
         return;
@@ -275,7 +275,7 @@ fn vdso_linux_note_gives_the_kernel_version() {
     image.resize(vdso::image_len(&image).unwrap(), 0);
     mem.seek(SeekFrom::Start(base)).unwrap();
     mem.read_exact(&mut image).unwrap();
-    let v = vdso::linux_version(&image).expect("the vDSO has a Linux note");
+    let Some(v) = vdso::linux_version(&image) else { panic!("the vDSO has no Linux note") };
     let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap();
     let mut parts = release.trim().split(|c: char| !c.is_ascii_digit());
     let (major, minor): (u32, u32) = (parts.next().unwrap().parse().unwrap(), parts.next().unwrap().parse().unwrap());
