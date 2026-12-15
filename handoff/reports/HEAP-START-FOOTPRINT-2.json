@@ -1,0 +1,25 @@
+{
+  "task": "HEAP-START-FOOTPRINT-2",
+  "result": "INCOMPLETE: miss-path area take back with its layout fixed (bin 0 headroom 56 -> 1080 B, tool 2/2 windows); faults lower on every row; en start-up instructions still +1.2K..+3.4K over the base, du +0.09%",
+  "branch": "task/heap-start-footprint-2",
+  "head": "5baeecfde",
+  "jobs": [
+    {"host": "shiki", "label": "heap-start-footprint-2-gate-5"},
+    {"host": "shiki", "label": "heap-start-footprint-2-plants-5"}
+  ],
+  "rulings": [],
+  "informational": [
+    "crates/rt/src/heap.rs over the huge-files health bound and grown (2068 -> 2081 code lines): precheck note, a split into modules is its own change",
+    "The window-bin planner charges 64-byte-aligned hot members in whole lines, so +19..+27 bytes in three heap functions cost bin 0 +128 B and moved a 528 B group across bins, which cascaded into another mode's windows: start-up layout reds can come from far smaller growth than the headroom suggests"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "faults", "what": "du -s tree page faults per run (en_US)", "before": 345, "after": 334, "unit": "faults", "measured": true},
+    {"kind": "faults", "what": "ls --version C page faults per start", "before": 187, "after": 185, "unit": "faults", "measured": true},
+    {"kind": "faults", "what": "sed --version C page faults per start", "before": 195, "after": 187, "unit": "faults", "measured": true},
+    {"kind": "perf", "what": "ls --version en_US user instructions per start (over the merge base)", "before": 863586, "after": 865192, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "gawk --version en_US user instructions per start (over the merge base)", "before": 2226323, "after": 2229710, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "du -s tree user instructions", "before": 18436575, "after": 18453560, "unit": "instr", "measured": true},
+    {"kind": "size", "what": "start-up window bin 0 headroom (release, WINDOW-BIN-BYTES)", "before": 824, "after": 1080, "unit": "bytes", "measured": true}
+  ]
+}

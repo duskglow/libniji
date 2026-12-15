@@ -4,3 +4,8 @@ seg-no-halving | crates/rt/src/heap.rs | lit:if slabs == 1 { ==> if slabs > 0 { 
 seg-wrong-count | crates/rt/src/heap.rs | lit:return Some((base, slabs)); ==> return Some((base, SEG_STEP)); | cargo test -p niji-rt --test heap_and_sync a_segment_after_the_first | msg:a_segment_after_the_first_maps_one_growth_step_first
 area-take-has-slab | crates/rt/src/heap.rs | lit:if k.class(c, K_CUR) != 0 || st >> 16 >= AREA_TAKES { ==> if st >> 16 >= AREA_TAKES { | cargo test -p niji-rt --test heap_and_sync the_young_heap | msg:the_young_heap_packs_small_classes_into_one_area
 area-take-mode | crates/rt/src/heap.rs | lit:let mode::Now::Alone(m) = mode::now() else { return None }; ==> let m = mode::Alone::assume(); | cargo test -p niji-rt --test heap_and_sync the_young_heap | msg:the_young_heap_packs_small_classes_into_one_area
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# seg-no-halving: CAUGHT, caught by heap_and_sync a_segment_after_the_first_maps_one_growth_step_first
+# seg-wrong-count: CAUGHT, caught by heap_and_sync a_segment_after_the_first_maps_one_growth_step_first
+# area-take-has-slab: CAUGHT, caught by heap_and_sync the_young_heap_packs_small_classes_into_one_area
+# area-take-mode: CAUGHT, caught by heap_and_sync the_young_heap_packs_small_classes_into_one_area
