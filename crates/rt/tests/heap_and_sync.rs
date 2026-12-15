@@ -410,8 +410,9 @@ fn the_young_heap_packs_small_classes_into_one_area() {
     let takes: Vec<usize> = (0..9).map(|_| al(64, ALIGN).addr).collect();
     assert!(takes[..8].iter().all(|x| (area..area + (8 << 10)).contains(x)) && !(area..area + (256 << 10)).contains(&takes[8]), "{takes:x?}");
     // realloc: in place while the class fits, else a move.
-    let same = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, a.addr, 20, |_, _, _| panic!("no copy")).unwrap().unwrap();
-    assert_eq!(same.addr, a.addr);
+    let copied_in_place = Cell::new(false);
+    let same = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, a.addr, 20, |_, _, _| copied_in_place.set(true)).unwrap().unwrap();
+    assert_eq!((same.addr, copied_in_place.get()), (a.addr, false), "in place, no copy");
     let copied = Cell::new((0, 0, 0));
     let moved = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, a.addr, 300, |f, t, n| copied.set((f, t, n))).unwrap().unwrap();
     assert_eq!(copied.get(), (a.addr, moved.addr, 32));
