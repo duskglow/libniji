@@ -1,5 +1,5 @@
 # START-WRITABLE-LAYOUT plants: libc.so.6's RELRO ends with .dynamic, the interpreter's page-aligned cold tables after .lbss, and their checks.
-relro-order-removed | xtask/src/so/checks.rs | lit:INSERT AFTER .got;\n"; ==> INSERT AFTER .data.rel.ro;\n"; | cargo xtask so | msg:RELRO pages where [0-9]+ hold
+relro-order-removed | xtask/src/so/checks.rs | lit:INSERT AFTER .got;\n"; ==> INSERT AFTER .data.rel.ro;\n"; | cargo xtask so | msg:RELRO pages where [0-9]+ hold | layout:traced
 relro-check-blind | xtask/src/so/checks.rs | lit:if pages.len() as u64 > least { ==> if pages.len() as u64 > least + 1 { | cargo test -p xtask -- so::tests::relocated_data_errors_names | msg:relocated_data_errors_names.*FAILED|panicked
 page-cold-kept | xtask/src/coldbss.rs | lit:s.kind == SHT_NOBITS && s.align >= 4096 ==> s.kind == SHT_NOBITS && s.align > 4096 | cargo xtask so | msg:past the page .bss ends on
 lbss-check-blind | xtask/src/so/checks.rs | lit:lbss >= (end ==> lbss > (end | cargo test -p xtask -- so::tests::relocated_data_errors_names | msg:relocated_data_errors_names.*FAILED|panicked
