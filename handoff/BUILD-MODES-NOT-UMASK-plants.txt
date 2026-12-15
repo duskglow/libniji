@@ -1,0 +1,7 @@
+modes-settle-dropped | xtask/src/so.rs | lit:    let n = crate::product_modes::settle(&release)?; ==>     let n = 0usize; | cargo xtask so && cargo test -p niji-products --test runtime -- deb_symbols_products::no_product_is_group_or_other_writable | msg:group- or other-writable, first
+modes-by-content-dropped | xtask/src/product_modes.rs | lit:    if elf_run || head.starts_with(b"#!") { EXEC } else { DATA } ==>     EXEC | cargo test -p xtask -- product_modes | msg:settle_sets_modes_by_content_whatever_the_umask_left.*FAILED|panicked
+fixture-mode-dropped | crates/core/tests/support/scratch.rs | lit:    system_modes(p); ==> | cargo test -p niji --test zone_load_alloc | msg:FAILED|panicked
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# modes-settle-dropped: CAUGHT, caught by no test the log names
+# modes-by-content-dropped: CAUGHT, caught by xtask modules::product_modes::tests::settle_sets_modes_by_content_whatever_the_umask_left
+# fixture-mode-dropped: CAUGHT, caught by zone_load_alloc a_zone_load_makes_one_allocation_per_table

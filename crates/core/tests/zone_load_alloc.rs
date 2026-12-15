@@ -5,6 +5,9 @@
 //! hook counts the failure) instead of `EINVAL`.
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, missing_docs)]
 
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use niji::error::Errno;
 use niji::time::{self, Zone};
 use niji_boundary::selftest::failinject::{self, FailAlloc};
@@ -50,9 +53,7 @@ fn a_zone_load_makes_one_allocation_per_table() {
     assert!(at_most(3, || Zone::from_tzif(&f)), "the zone's tables took more than one allocation each");
     let dir = std::env::temp_dir().join(format!("niji-zone-load-alloc-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("Zone"), &f).unwrap();
-    // A zone file group- or other-writable is ignored (D-X.281): the umask must not decide.
-    std::fs::set_permissions(dir.join("Zone"), std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
+    scratch::write_system_file(&dir.join("Zone"), &f);
     let d = dir.as_os_str().as_encoded_bytes();
     let loaded = at_most(5, || time::load(&CSys, Some(b"Zone"), Some(d), b"/nonexistent\0", false));
     let named = time::load(&CSys, Some(b"Zone"), Some(d), b"/nonexistent\0", false).map(|l| l.zone.is_some() && l.file.is_some());
