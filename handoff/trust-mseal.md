@@ -1,55 +1,61 @@
 # TRUST-MSEAL handoff
 
-Branch `task/trust-mseal`, stacked on `task/locale-files-trust-5` (1c2b85aa2). The story now stacks on
-LOCALE-FILES-TRUST-6 (running, chartered to fix -5's CI red); rebase only when -6 has a branch head that lands.
+Branch `task/trust-mseal`, stacked on `task/locale-files-trust-5` (1c2b85aa2); sync with
+`--base origin/task/locale-files-trust-5`. The story will stack on LOCALE-FILES-TRUST-6 (running, chartered to fix -5's
+CI red); rebase only when -6 has a branch head that lands.
 
 ## What is in force
 
 * Scope (threat model G2, review RV19): only the locale archive and category files the trust verdict accepted are
-  sealed; the ldconfig cache and the preload file are NOT sealed. Seal point `global_locale::Mapper::kept`
-  (`Files::file_as`, `Files::revisit`); `boundary::locale::Glue::kept` seals `locale && len != 0` only.
-* `crate::trusted::seal_kept` -> cold `seal_now`: today asks `niji::system::seccomp_filtered` (the shared check,
-  moved from aio in 721c9117e: procfs `Seccomp:`, then `PR_GET_SECCOMP`) BEFORE EVERY `mseal`; a filter, `ENOSYS` or
-  `EPERM` sets `SEAL_OFF` (now under `phase! first_use(setlocale), zeroed`). `raw::mseal` = number 462 via `raw::syscall`.
-* D-X.286, design note (`docs/plans/TRUSTED-FILES-DESIGN.md`) and release note updated for the filter rule (f7e3b2f2a).
-* Why the filter check: gate-2 saw `s07_setlocale_first_case` die with SIGSYS (status 159) under the sandbox
-  profiles: a filter without `mseal` kills before a 6.8 kernel can answer ENOSYS. With the check (gate-3, 721c9117e)
-  all 10193 tests pass, both sandbox profiles and STARTUP-DATA-KEYS included.
+  sealed; the ldconfig cache and the preload file are NOT sealed. Seal point `global_locale::Mapper::kept(path, addr,
+  len, locale)` (`Files::file_as`, `Files::revisit`); `boundary::locale::Glue::kept` seals `locale && len != 0` only.
+* `crate::trusted::seal_kept(path, addr, len)` -> cold `seal_now`. State `SEAL: AtomicU8` (UNASKED, ON, OFF) under
+  `phase! first_use(setlocale), zeroed`. The seccomp check (`niji::system::seccomp_filtered`) is asked ONCE, at the
+  first seal (ruling #12737). Filter -> OFF + report; `ENOSYS` -> OFF silently; `EPERM` -> OFF + report.
+* Report (owner 12-15): `niji::trust_report::report_not_sealed(sys, path, reason, secure)`, the shared `report_in`
+  path. `Report` gained `what` (`ignored` / `not sealed`), so the line reads `niji-trust[PID]: not sealed FILE (REASON)
+  for `. One fixed key (`NOT_SEALED_KEY`, kind `seal`): once per process (the OFF swap); the datagram plus user marker
+  only without a filter (the shared rule: no `socket` under a filter), so under a filter only the `LD_DEBUG=trust`
+  line shows. Reasons: `a seccomp filter is active`, `mseal refused`.
+* Tests (`locale_products`): `accepted_locale_files_are_sealed_where_the_kernel_can` (now also: 0 not-sealed lines),
+  `locale_files_are_not_sealed_under_a_kill_filter` (locale_seal.c `filter`: installs SECCOMP_RET_KILL_PROCESS on
+  462 before setlocale; coordinator 12-15, the Yohane/Devuan case), `locale_files_are_not_sealed_under_system_service`
+  (seccomp_run `--mode kill` with systemd-system-service profile). Each: lives, rows all `ok ok`, exactly 1 line.
+* D-X.286, design note, release note (front matter fixed: was the static red) updated.
+* Plants file `handoff/TRUST-MSEAL-plants.txt`: 7 plants (anchors fixed: the old `SEAL_OFF.store` refusal is gone).
 
-## Rulings received this leg (COORDINATOR NOTEs, 12-15; they win over the brief)
+## State (head 13a2c1cd2, pushed; mei:~/w/s1 synced at it; precheck GREEN)
 
-1. #12737: ask the seccomp check ONCE per process and cache it (cost: one check per process, not per mseal). A
-   process under any filter never seals; the first failed mseal also turns sealing off.
-2. OWNER 12-15 (state/PH14-OWNER-RULINGS.md): when sealing is skipped because of a filter (or a failed mseal), report
-   it ONCE per process through the shared trust report path (`niji::trust_report`, as `report_ignored` in
-   `crates/boundary/src/trusted.rs` does), e.g. "sealing off: a syscall filter does not allow mseal". Test: the
-   report appears once under @system-service, and not without a filter. No RULING NEEDED for the filter case.
-3. Tests: add the systemd @system-service case: the program runs and does not seal (strace or the report).
-4. Hand-back states the measured cost per locale-loading process on 6.8 and (if any host has it) on a kernel with
-   mseal, and names who loses sealing: any systemd unit with SystemCallFilter (Aqours handles the Yohane groups).
+* Jobs started on 13a2c1cd2: `trust-mseal-gate-4` (gate), `trust-mseal-plants-4` (plants). Check with
+  `ssh mei '~/bin/jobwait trust-mseal-gate-4 trust-mseal-plants-4'`; read `~/logs/<label>.log` (tail only).
+* Release layout WINDOW-BIN-BYTES red is inherited from the base (base CI log mei ci-gate-ebf69422b-1797305938.log;
+  this story adds only `seal_now` to bin 2: 62091 -> 62219 B, +128 at 721c9117e; re-measure, `seal_off` adds a little).
+* Counts never measured. Way: `cargo xtask bench --build-only ...` (ends red on the inherited layout after writing
+  products), then `cargo xtask bench --no-build --compare --counters --only cbench_locale,cbench_startup`; same on
+  the clean base worktree (`/home/claude/w/.scratch/TRUST-MSEAL/base` at 1c2b85aa2) synced with `--base`, as a
+  `jobrun <label> baseline`; never beside the gate in the role.
+* `cargo xtask test` on the final head not run yet (§9), plus the release `hot_text_products` run (stays red on the
+  inherited WINDOW-BIN-BYTES).
 
-Open point for the hand-back: "once per process" means a filter installed AFTER a successful check on 6.10+ is not
-seen, and a later mseal could hit a kill filter. The note says a kill filter must never be reached; raise this
-(recommend: cache only the "filtered" answer; or keep the cached answer and state the residual).
+## Open ruling for the hand-back
 
-## State (head f7e3b2f2a, pushed; role mei:~/w/s1 synced at 721c9117e)
-
-* Release layout (trust-mseal-layout-rel, 1d95e7069): WINDOW-BIN-BYTES red, inherited from the base: the base's CI
-  release log (mei ci-gate-ebf69422b-1797305938.log) has the same locale 3/2, tool 3/2, fork 1/2 and identical bins 0
-  and 1; mine adds only `seal_now` to bin 2 (62091 -> 62219 B, +128, headroom 3317). Not this story's to fix.
-* Gate trust-mseal-gate-3 (721c9117e): tests all green; `cargo xtask static` FAILED (also in gate-2), cause not read
-  yet: `~/w/s1/target/affected-steps/` (the static step's log) or `cargo xtask static` on the role.
-* Plants-3 REFUSED: `seal-off-never` pattern now matches 2 `SEAL_OFF.store` sites; anchor it. Plants-2 (1d95e7069):
-  3 of 3 CAUGHT. A 4th plant `seal-under-filter` was added (sandbox test, msg `status 159`).
-* Counts never measured: `xtask bench` stops at the inherited layout red. Way through: build
-  (`cargo xtask bench --build-only ...`, ends red after writing products), then
-  `cargo xtask bench --no-build --compare --counters --only cbench_locale,cbench_startup`; same on a clean base worktree
-  (scratch `base` worktree exists at 1c2b85aa2) synced with `--base`; never beside the gate in the role.
-* trust-mseal-test-3 (full `cargo xtask test`) was stopped by me (stale head, held the role); §9 needs it on the
-  final head, plus the release `hot_text_products` run (will stay red on the inherited WINDOW-BIN-BYTES).
+"Once per process" (#12737) means a filter installed AFTER the first seal on 6.10+ is not seen; a later `setlocale`
+loading a new file then calls `mseal` and a kill filter kills the process (coordinator 12-15: "never crash").
+Recommend: cache only the "filtered"/OFF answer (do not store ON; one line in `seal_now`): on 6.8 identical cost
+(ENOSYS turns sealing off at the first call), on 6.10+ one procfs read per sealed locale file. Not testable on 6.8.
 
 ## Next step
 
-1. Read the static failure; fix it. 2. Implement rulings 1-3 (cached check, one report, tests), anchor the plant,
-add a plant for the report. 3. Sync, gate alone + plants; then counts (head and base); then `cargo xtask test` and the
-release hot_text run. 4. Hand back: release layout red as INFORMATIONAL (inherited, numbers above).
+1. `jobwait` gate-4 and plants-4; fix what they find (plant results: 7 expected CAUGHT; `seal-system-service` and
+   `seal-under-filter` need seccomp; on 6.8 a filter-free kill only via the filter tests).
+2. Counts: head and base as above (cbench_locale, cbench_startup rows; state the cost per locale-loading process on
+   6.8: one procfs `Seccomp:` read + one failed mseal). 3. `cargo xtask test` (jobrun kind `test`) on the final head.
+4. Hand back: JOBS gate-4, plants-4, the counts labels; release layout red INFORMATIONAL; the ruling above; who loses
+   sealing: any process under a seccomp filter (systemd units with SystemCallFilter=, self-sandboxing programs).
+
+## Results this leg (head 13a2c1cd2)
+
+* trust-mseal-gate-4 GREEN: 10199 passed, 0 failed; conformance 51 passed.
+* trust-mseal-plants-4: 5 CAUGHT, 2 WARN-NO-MSG (`seal-under-filter`, `seal-system-service`): both mutants died with
+  SIGSYS as intended (`failed: status Some(159)`), the plant msg said `status 159`. Fixed in the plants file (msg
+  `status Some(159)`); rerun the plants on the new head (all 7) as `trust-mseal-plants-5`. Skip step 1 below.
