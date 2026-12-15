@@ -28,5 +28,5 @@ Bar revised by the coordinator (#12644): relro 8 -> 7 pages, no `.data1` packing
   and add a traced mode with version needs and a PT_TLS object.
 
 ## Next step
-Wait for the jobs named in the hand-back; if a layout contract or window budget goes red, compare against base
+Final head 6698e02c7 (code); jobs on it: start-writable-layout-clippy (clippy, static), -gate-4, -plants-3 (the RELRO order plant runs with layout:traced: it survived on the default ungrouped layout in plants-1), -release-layout-3, and the counts (start-writable-layout-counts, on products of the same code). Wait for the jobs named in the hand-back; if a layout contract or window budget goes red, compare against base
 products in ~/work/START-WRITABLE-LAYOUT/base on shiki.
