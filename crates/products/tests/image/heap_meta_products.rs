@@ -37,8 +37,7 @@ fn root() -> PathBuf {
 }
 
 /// Link `crates/core/tests/oracle/<src>` against the products into `out` through the shared oracle builder
-/// (`support/oracle.rs`): the program is linked under a name of its own and renamed onto `out`, so a test that
-/// runs `out` while another test builds the same name never meets a file open for writing (ETXTBSY, ORACLE-BUILD-RACE).
+/// (see the module doc of `support/oracle.rs` for why it never writes `out` in place).
 fn build(src: &str, out: &Path) {
     let path = format!("crates/core/tests/oracle/{src}");
     assert!(oracle::build_pair(&path).build(out, true), "{src} does not link against the products");
