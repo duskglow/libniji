@@ -3,10 +3,84 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-14.1` below.
+snapshot's list is in `snapshot-2026-12-15.1` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: sixty-first pre-release, 2026-12-15 (`snapshot-2026-12-15.1`)
+
+This is the sixty-first public pre-release. `main` is promoted to commit `8d1577b2`, tagged `snapshot-2026-12-15.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-14.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-14.1).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries the fix for
+[#37](https://github.com/duskglow/libniji/issues/37): C++ code that includes `<arpa/nameser.h>` and declares its own
+`QUERY` compiles again. nodejs needs this, and firefox-esr through it.
+
+### Summary
+
+- **`<arpa/nameser.h>` and C++ programs with their own `QUERY`
+  ([#37](https://github.com/duskglow/libniji/issues/37)).** The 111 BIND 4 names of `<arpa/nameser_compat.h>`
+  (`QUERY`, `NOERROR`, `SERVFAIL`, `T_A`, `C_IN`, ...) now expand to the matching `ns_*` enumerators (`ns_o_query`,
+  `ns_r_noerror`, ...) instead of integer literals. A C++ program that includes the header and then declares its own
+  identifier with one of those names, such as `enum class state { QUERY, ... }` (nodejs through c-ares), compiles
+  again. Values are unchanged. The names now need `<arpa/nameser.h>` (or `<resolv.h>`), which declares the
+  enumerators, and in `#if` they evaluate as 0.
+- **The start-up cost from the #36 fix is gone.** `snapshot-2026-12-14.1` listed about 200 to 300 more user
+  instructions per dynamic start as a known limitation. On this commit, start-up takes 20 to 181 instructions fewer
+  per program than on `snapshot-2026-12-14.1` (Zen 1 and Skylake-SP). Each start takes one more user page fault on two
+  of the measured programs, and two more on `time`.
+- **The loader ignores an untrusted `/etc/ld.so.cache` or `/etc/ld.so.preload`, and says so.** A file that is not a
+  regular file, is writable by group or others, is too large, or is owned by someone other than root, the loader's
+  owner, or (outside a secure process) the real user or an unmapped owner is treated as absent. One report goes to
+  the system log.
+- **A zone file that others can change is no longer read.** A zone file (`/etc/localtime`, `TZ=name`, `TZ=:file`)
+  that group or others can write, or that is owned by someone other than root, is ignored. Only a process that is not
+  secure admits other owners: the real user and, inside a user namespace, an owner outside the namespace (the file
+  shows the overflow user ID). The program then runs in UTC, and a `LOG_AUTHPRIV|LOG_CRIT` system-log record names the
+  file, once per version. A directory, a device or a file of an impossible size is ignored without a record. An
+  execstack allowlist fragment or directory that is ignored now also writes a system-log record naming it.
+- **A libniji loader started outside its install directory gives a clear error.** libniji's own sonames
+  (`libc.so.6`, `libm.so.6`, ...) still resolve only to the directory the loader was built for, or to
+  `LD_LIBRARY_PATH`. When the file there belongs to another C library, the start used to fail with
+  ``version `GLIBC_PRIVATE' not found (required by libc.so.6)``. It now says which file is not libniji's C library,
+  names the directory the loader takes its libraries from, and points to `LD_LIBRARY_PATH` set to the loader's
+  directory. Installed loaders are not affected.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261215.1+8d1577b29689`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261215.1-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261215.1-1.dsc`, with `niji_2.39+niji20261215.1.orig.tar.xz` and
+  `niji_2.39+niji20261215.1-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-14.1, run on the attached packages | 114 steps pass, no new difference |
+| The configure comparison against stock (cdiff) | no new difference; 83 packages differ (437 compared) |
+| The #37 table (a C++ `enum class` with the BIND names, and the names' values in C) | matches stock in every row; the C++ rows print `ok 8` |
+| The #36 lazy-binding table, the #35 `gcc -aux-info` table, scipy's #34 sequence, mesa's `rtasm_execmem.c` (#33), aom's header probe (#32) | match stock |
+| Six product builds, and packages from the `.dsc` against `build.sh` | identical |
+| Debian's `rustc-web` 1.96 built against these packages | builds |
+| `h2ph` over every installed header, then `perl -c` on each `.ph`; Debian's perl header check | pass |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, the text smoke against stock | pass on these packages |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-14.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-14.1),
+except that its start-up cost entry is resolved (above).
 
 ## libniji: sixtieth pre-release, 2026-12-14 (`snapshot-2026-12-14.1`)
 

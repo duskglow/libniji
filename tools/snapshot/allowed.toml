@@ -864,3 +864,39 @@ text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug 
 serial = '^2026-12-15\.1$'
 reason = "the loader's debug file grew from 614944 to 636704 bytes (26 debug files installed, unchanged) because ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 21d1c14a13d65028... at 2026-12-14.1, 123d5873333a249b... at 2026-12-15.1; DL-LAZY-START-COST-4's relocation pass and the loader trust code in the new niji-trust crate), as A-17, A-21, A-40, A-86 and A-92"
 ref = "RELEASE-SNAPSHOT-1215A"
+
+[[allow]]
+id = "A-97"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|114747|175135|122704|173870|114372|174586|122328|173484) +instr_min +(114779|175182|122736|114747|175135|122704|173870|114404|174632|122360|114372|174585|122328|173483) +instr_max +N +faults_median +(44|45|47|48|49|59) '
+serial = '^2026-12-15\.2$'
+reason = "libniji start-up on Zen 1: 375 to 550 user instructions fewer on every libniji row, and one user page fault fewer on pie0 and res0 and two fewer on time: startup min pie0 114779 -> 114404 (faults 45 -> 44), pie3 175182 -> 174632 (faults 59), time 122736 -> 122360 (faults 49 -> 47); kstart pie0 114747 -> 114372 (faults 45 -> 44), pie3 175135 -> 174585, time 122704 -> 122328 (faults 49 -> 47); rstart pie0 114747 -> 114372 (faults 45 -> 44), res0 173870 -> 173483 (faults 49 -> 48); the system calls (29, 59, 29 and 41) did not change. The same runs measured 2026-12-15.1's products (p234) at exactly their own 2026-12-15.1 values (startup pie0 114779, kstart pie3 175135, rstart res0 173870, faults included), and the reference's minimums did not move, so the change comes from the libraries, not the host. The start-up-reachable changes between the heads are EMPTY-MAIN-BOUND-DRIFT (6a78142ff, the loader reads the auxiliary vector once), START-WRITABLE-LAYOUT and SEGMENT-GAPS-CLOSED (xtask link layout: relro ends with .dynamic, no gap between text and read-only data in libc.so.6 and ld.so) and the locale and loader trust changes (LOCALE-FILES-TRUST, LOADER-CACHE-SONAME); not bisected"
+ref = "RELEASE-SNAPSHOT-1215B"
+
+[[allow]]
+id = "A-98"
+steps = '^(kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^KCOUNT (pie3 glibc user\[instr_median 13609[34] instr_min 136093|res0 glibc user\[instr_median 16264[45] instr_min 162644) '
+serial = '^2026-12-15\.2$'
+reason = "instr_median of the reference's kstart pie3 row (136093 -> 136094) and rstart res0 row (162644 -> 162645) moved by 1 instruction, with each minimum at its 2026-12-15.1 value (136093, 162644) and the faults unchanged. Nothing in the snapshot changes the reference: run-to-run spread on the zen1 host, as A-16, A-19, A-36, A-38, A-43, A-85, A-90 and A-94"
+ref = "RELEASE-SNAPSHOT-1215B"
+
+[[allow]]
+id = "A-99"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|114935|175338|122863|174246|114590|174818|122517|173917) +instr_min +(114973|175415|122901|114935|175338|122863|174246|114628|174893|122555|114590|174818|122517|173917) +instr_max +N +faults_median +(44|45|46|48|49|59) '
+serial = '^2026-12-15\.2$'
+reason = "libniji start-up on Skylake-SP: 329 to 522 user instructions fewer on every libniji row, and one user page fault fewer on pie0 and res0 and two fewer on time: startup min pie0 114973 -> 114628 (faults 45 -> 44), pie3 175415 -> 174893 (faults 59), time 122901 -> 122555 (faults 48 -> 46); kstart pie0 114935 -> 114590 (faults 45 -> 44), pie3 175338 -> 174818, time 122863 -> 122517 (faults 48 -> 46); rstart pie0 114935 -> 114590 (faults 45 -> 44), res0 174246 -> 173917 (faults 49 -> 48); the system calls (30, 60, 30 and 43) did not change. The same runs measured 2026-12-15.1's products (p234) and the reference at exactly their 2026-12-15.1 values, faults included, so the change comes from the libraries: the same move as A-97 on Zen 1"
+ref = "RELEASE-SNAPSHOT-1215B"
+
+[[allow]]
+id = "A-100"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((636704|640584) bytes\); debug files installed: 26$'
+serial = '^2026-12-15\.2$'
+reason = "the loader's debug file grew from 636704 to 640584 bytes (26 debug files installed, unchanged) because ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 123d5873333a249b... at 2026-12-15.1, 97580d6d47ae2871... at 2026-12-15.2; EMPTY-MAIN-BOUND-DRIFT's auxiliary vector read, SEGMENT-GAPS-CLOSED's layout and LOADER-CACHE-SONAME's cache binding guard), as A-17, A-21, A-40, A-86, A-92 and A-96"
+ref = "RELEASE-SNAPSHOT-1215B"

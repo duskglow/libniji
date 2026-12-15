@@ -1,0 +1,31 @@
+{
+  "task": "RELEASE-SNAPSHOT-1215B",
+  "result": "snapshot 2026-12-15.2 of 39c94d117 SNAPSHOT-READY (114 pass, 0 fail, 0 new, 44 recorded); debs 9/9 identical, rustc-web 1.96 9/9, six builds identical on 54 layout lines; steps 0/1/1b-1g pass (libniji#38 C++ namespace probe: 0 of 33 rows differ from stock, 6 better; 12-15.1 debs 18 of 33); staging 12/12",
+  "branch": "task/release-snapshot-1215b",
+  "head": "10588ca69",
+  "jobs": [
+    {"host": "shiki", "label": "snap-20261215-2-debs-1"},
+    {"host": "shiki", "label": "snap-20261215-2-gate-1"},
+    {"host": "shiki", "label": "snap-20261215-2-plants-1"},
+    {"host": "shiki", "label": "snap-20261215-2-heapnode-1"},
+    {"host": "keke", "label": "snap-20261215-2-hc-1"},
+    {"host": "mei", "label": "snap-20261215-2-cdiff-1"},
+    {"host": "shiki", "label": "release-snapshot-1215b-gate-b1"}
+  ],
+  "rulings": [],
+  "informational": [
+    "team #162 (finding to the coordinator): at 2026-12-15.2 every libniji start-up row is 329 to 550 user instructions cheaper and 1 to 2 user page faults fewer (pie0, time, res0) on both CPU classes. Syscalls are unchanged, and 12-15.1's products and the reference measured their own values in the same runs, so the libraries changed. pie0 and time faults are back to their 12-14.1 values (#150's +1/+2 is undone). Recorded A-97..A-99. (The post says 'back below'; 'back to' is right.)",
+    "harness: smoke-zen1 attempt 1 failed (no ld.so, 0.28 s) because gaimass.sh empties and refills target/niji in the shared zen1 kit tree and leaves 12-15.1's products there; tree restored from products.tgz, attempt 2 rc 0. Kit fix candidate: gaimass in its own copy of the tree, or smoke-zen1 ordered after gaimass with a restore.",
+    "harness: shift 1's step1 run had an empty debs dir (run-probes.sh deletes debs-<tag> and then copies from its argument, which was that same dir); rerun from a separate dir, all rows pass. Lesson in the role KNOWLEDGE.md.",
+    "window bin 2 headroom 61 bytes (WARN near the edge) in all six builds",
+    "team #159 known red (empty-main bound) was not hit: the snapshot gate step and branch gate b1 passed",
+    "bindgen is not installed on any build host: step 1d(b) not run; the aux-info table (blocking 0) is the bar",
+    "standing done-fail steps, rc 1 at 12-15.1 as well: hp4 yb9 yb10 gn ystage2cmp fp dlcd drp drp-ref yhc y14 g14b g14bstock"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "libniji#38 (firefox-esr, Yohane alpha 4 browser) in a validated snapshot", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "dynamic start-up pie0 user instructions, Zen 1 (2026-12-15.1 -> 2026-12-15.2 products)", "before": 114747, "after": 114372, "unit": "instr", "measured": true},
+    {"kind": "faults", "what": "dynamic start-up time user page faults, Zen 1 (2026-12-15.1 -> 2026-12-15.2 products)", "before": 49, "after": 47, "unit": "faults", "measured": true}
+  ]
+}
