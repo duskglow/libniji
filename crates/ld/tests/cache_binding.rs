@@ -1,4 +1,4 @@
-//! The cache's binding guard (LOADER-CACHE-SONAME, D-X.253, TRUSTED-FILES-DESIGN section 4): a
+//! The cache's binding guard (LOADER-CACHE-SONAME, D-X.287, TRUSTED-FILES-DESIGN section 4): a
 //! library the cache names for a lookup is used only when its `DT_SONAME` is the name looked up, the
 //! name plus `.` and more (a development link), or absent. Otherwise the entry is skipped, the search
 //! goes on and the skip is reported once (`LD_DEBUG=trust` shows it on standard error). A cache of

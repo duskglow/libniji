@@ -15,7 +15,7 @@ Role mei:~/w/s3; job labels start `loader-cache-soname-2-`.
   (cache, /usr/lib). Covered: default dir, pinned libm.so.6, cache entry, `--list`, `dlopen`; each against a plain run and a
   non-writable library. No test-only hook. Needs newuidmap and /etc/subgid (skips with a note otherwise).
 - #12689: the harness set LD_DEBUG for glibc's own tools (their warning); it is now set for the program alone.
-- #12690 (decided, in D-X.253): a skipped entry falls to the default directories, not to the cache's next same-key entry.
+- #12690 (decided, in D-X.287): a skipped entry falls to the default directories, not to the cache's next same-key entry.
 - Plants: handoff/LOADER-CACHE-SONAME-2-plants.txt, 9 CAUGHT (plants-1 run on mei).
 
 ## Not done / open
