@@ -10,7 +10,7 @@
 //! into the arch-neutral [`RelocKind`], and the RELA iterators of [`crate::elf`] yield only that. Later
 //! stories add the other rows (relocation arithmetic, TLS variant, loader name and paths, ...) here.
 
-use niji_kernel::auxv::Auxv;
+use niji_kernel::auxv::{AuxRead, Auxv};
 use niji_kernel::machine::Machine;
 use niji_rt::cpu::Features;
 
@@ -63,7 +63,7 @@ pub trait Arch {
     /// The page size the loader maps with (DL-7, D-27.15): `AT_PAGESZ` when it is a power of two
     /// not below [`Arch::BASE_PAGE`], otherwise [`Arch::BASE_PAGE`]. The only source of the page size
     /// in the loader.
-    fn page_size(aux: &Auxv<'_>) -> u64 {
+    fn page_size(aux: &impl AuxRead) -> u64 {
         match aux.get(AT_PAGESZ) {
             Some(p) if p.is_power_of_two() && p >= Self::BASE_PAGE => p,
             _ => Self::BASE_PAGE,

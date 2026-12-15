@@ -5,7 +5,7 @@
 use core::sync::atomic::{AtomicBool, AtomicUsize};
 use core::sync::atomic::Ordering::{Relaxed, Release};
 use niji::config::Tunables;
-use niji_kernel::auxv::Auxv;
+use niji_kernel::auxv::AuxIndex;
 use niji_kernel::uapi::{AT_ENTRY, AT_EUID, AT_EXECFN, AT_UID, AT_RANDOM, AT_SYSINFO_EHDR};
 use niji_ld::arch::{Arch, Native};
 use niji_ld::program::{self, Action};
@@ -250,10 +250,12 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // start's deepest stack); only secure mode's move and program mode's rewrite copy it, both cold.
     let Some(words) = auxv_len(auxv) else { refuse(b"ld.so: the auxiliary vector is too long\n") };
     let first = auxv_view(auxv, words);
+    // Read once: every key below is answered from this pass (no scan per key).
+    let aux = AuxIndex::from_words(first);
     OWN_BASE.store(ehdr, Relaxed);
     // The canary and the pointer guard from AT_RANDOM (spec §1.1), kept in the provisional block's
     // slots; the final thread block takes them from there (DL-12).
-    if let Some(r) = Auxv::from_words(first).get(AT_RANDOM).and_then(|a| usize::try_from(a).ok()).filter(|&a| a != 0) {
+    if let Some(r) = aux.get(AT_RANDOM).and_then(|a| usize::try_from(a).ok()).filter(|&a| a != 0) {
         // UNSAFE(slice): the 16 AT_RANDOM bytes.
         #[allow(unsafe_code)]
         // SAFETY: the kernel put 16 random bytes at AT_RANDOM on the initial stack (⚑ KERN, execve),
@@ -271,7 +273,7 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // 4. Secure mode, decided once (AT_SECURE only); the UNSECURE names leave the environment before
     // anything below reads an LD_* name (threat model rule 1). The vector then moves down to follow
     // the shorter environment, so the program finds it where the kernel's layout puts it.
-    let aux = Auxv::from_words(first); let secure = start::secure(&aux);
+    let secure = start::secure(&aux);
     // The trust facts (D-X.254, M2), from the vector alone: the real user counts only when it is
     // the effective one.
     let real_uid = aux.get(AT_UID).zip(aux.get(AT_EUID)).filter(|(u, e)| u == e).and_then(|(u, _)| u32::try_from(u).ok()).unwrap_or(0);
@@ -279,12 +281,14 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // The one LD_* name a secure process still reads (threat model rule 1's exception): its
     // LD_PRELOAD, taken before the clear and used only under `start::preload_rule`.
     let secure_preload = if secure { env_entries(envp).find_map(|e| start::value_of(e, b"LD_PRELOAD")) } else { None };
-    // `first` is not read past here: the move may overwrite those words.
-    let aux_words = if secure {
+    // `first` (and `aux`, which reads it) is not read past here: the move may overwrite those
+    // words, so secure mode reads the moved vector again.
+    let (aux_words, aux) = if secure {
         auxv = secure_move(envp, auxv, words);
-        auxv_view(auxv, words)
+        let moved = auxv_view(auxv, words);
+        (moved, AuxIndex::from_words(moved))
     } else {
-        first
+        (first, aux)
     };
     // 5. The LD_* settings, the tunables (D-1.8, the secure filter) and the CPU features: the
     // features come from the arch seam only (design §0a); the hwcaps search (DL-8) reads them.
@@ -305,11 +309,10 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
         super::tls::ask_surplus(bytes);
     }
     REPORT_NONSHARED.store(ld.report_nonshared && !secure, Relaxed);
-    let features = Native::features(&Auxv::from_words(aux_words), &crate::sys::CSys);
+    let features = Native::features(&aux.auxv(), &crate::sys::CSys);
     // 6. The program: the kernel's (started for its PT_INTERP) or, run as a program, the one named.
     #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
     let own_entry = (crate::arch::niji_machine_ld_entry as *const ()).expose_provenance();
-    let aux = Auxv::from_words(aux_words);
     // The page size, from AT_PAGESZ through the arch seam only (DL-7, D-27.15).
     let page = Native::page_size(&aux);
     // LD_TRACE_LOADED_OBJECTS lists the dependencies instead of running (ldd); never in secure mode
