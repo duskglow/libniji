@@ -196,7 +196,9 @@ pub trait Mapper: Objects {
     /// The mapping of `path` [`Mapper::map`] returned (`locale` as given to it) is recorded and
     /// kept for the rest of the process: nothing unmaps, remaps or reprotects it from here on
     /// (D-7.7; a changed file is mapped again beside it). The mapper may seal it (D-X.254, G2).
-    fn kept(&self, _path: &[u8], _addr: usize, _len: usize, _locale: bool) {}
+    /// `unfiltered` is the call's own: set once this call (one thread, one selection) found no
+    /// seccomp filter, so a call that maps many files asks once.
+    fn kept(&self, _path: &[u8], _addr: usize, _len: usize, _locale: bool, _unfiltered: &core::cell::Cell<bool>) {}
 }
 
 fn addr_of<T: ?Sized>(r: &'static T) -> usize {
@@ -688,11 +690,13 @@ struct Files<'a, M: Mapper> {
     /// Whether a file could not be mapped or recorded for want of memory: a load that then
     /// finds nothing fails with `ENOMEM`, not as a missing locale.
     nomem: core::cell::Cell<bool>,
+    /// [`Mapper::kept`]'s note for this call: no seccomp filter was found on this thread.
+    unfiltered: core::cell::Cell<bool>,
 }
 
 impl<'a, M: Mapper> Files<'a, M> {
     fn new(m: &'a M) -> Self {
-        Files { m, locpath: core::cell::Cell::new(None), nomem: core::cell::Cell::new(false) }
+        Files { m, locpath: core::cell::Cell::new(None), nomem: core::cell::Cell::new(false), unfiltered: core::cell::Cell::new(false) }
     }
 
     /// `r`'s value; an error is noted when it is `ENOMEM`.
@@ -744,7 +748,7 @@ impl<'a, M: Mapper> Files<'a, M> {
             return Some(current);
         }
         MAPS.fetch_add(1, Release);
-        self.m.kept(path, addr, len, locale);
+        self.m.kept(path, addr, len, locale, &self.unfiltered);
         record_file(self.m, i, addr, len, &id, generation);
         Some(self.m.bytes_at(addr, len))
     }
@@ -855,7 +859,7 @@ impl<M: Mapper> Files<'_, M> {
             return None;
         };
         MAPS.fetch_add(1, Release);
-        self.m.kept(path, addr, len, locale);
+        self.m.kept(path, addr, len, locale, &self.unfiltered);
         fname.store(slot, Release);
         record_file(self.m, n, addr, len, &id, generation);
         index_add(self.m, FILES, n);

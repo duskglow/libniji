@@ -5,6 +5,7 @@
 //! the non-blocking open and the report exist once. `cargo xtask static` forbids `open_whole` and
 //! a mapping of a constant system path anywhere else (allow-list rows until the readers move here).
 
+use core::cell::Cell;
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use niji::error::Errno;
@@ -108,8 +109,9 @@ const MSEAL_KERNEL: u32 = 0x060a00;
 niji_kernel::phase! { first_use(setlocale), zeroed;
     /// Whether this process seals. Off for good once the vDSO names a kernel before 6.10 (or no
     /// version), a seccomp filter was seen (a filter is never removed), or `mseal` failed with
-    /// `ENOSYS` or `EPERM`. Only off is final: a filter can be installed after a seal, so every
-    /// seal asks again (D-X.286). A `fork` child inherits it with the same kernel and filters.
+    /// `ENOSYS` or `EPERM`. Only off is final: a filter can be installed after a seal, so each
+    /// locale call that maps a file asks again, once (D-X.286). A `fork` child inherits it with the
+    /// same kernel and filters.
     static SEAL: AtomicU8 = AtomicU8::new(SEAL_UNASKED);
 }
 
@@ -121,11 +123,13 @@ niji_kernel::phase! { first_use(setlocale), zeroed;
 /// reported; a process under a seccomp filter seals nothing (a filter that does not list `mseal`
 /// may kill the process at the call, before the kernel could answer), and that, or an `EPERM`, is
 /// reported once ([`niji::trust_report::report_not_sealed`]); `ENOSYS` turns sealing off
-/// silently. Any other failure leaves the view as it was.
+/// silently. Any other failure leaves the view as it was. `unfiltered` is the calling locale
+/// call's note (a filter belongs to a thread): set once this call found no filter, so the call's
+/// other files are sealed without asking again.
 #[inline(always)]
-pub(crate) fn seal_kept(path: &[u8], addr: usize, len: usize) {
+pub(crate) fn seal_kept(path: &[u8], addr: usize, len: usize, unfiltered: &Cell<bool>) {
     if SEAL.load(Relaxed) != SEAL_OFF {
-        seal_now(path, addr, len);
+        seal_now(path, addr, len, unfiltered);
     }
 }
 
@@ -133,7 +137,7 @@ pub(crate) fn seal_kept(path: &[u8], addr: usize, len: usize) {
 /// read only), else once per newly mapped file until sealing is off.
 #[cold]
 #[inline(never)]
-fn seal_now(path: &[u8], addr: usize, len: usize) {
+fn seal_now(path: &[u8], addr: usize, len: usize, unfiltered: &Cell<bool>) {
     if SEAL.load(Relaxed) == SEAL_UNASKED {
         if !crate::sys::kernel_version().is_some_and(|v| v >= MSEAL_KERNEL) {
             SEAL.store(SEAL_OFF, Relaxed);
@@ -141,17 +145,20 @@ fn seal_now(path: &[u8], addr: usize, len: usize) {
         }
         let _ = SEAL.compare_exchange(SEAL_UNASKED, SEAL_ON, Relaxed, Relaxed);
     }
-    seal_checked(path, addr, len);
+    seal_checked(path, addr, len, unfiltered);
 }
 
 /// The seccomp check and the `mseal` call, apart from [`seal_now`]'s version read so that a
 /// kernel before 6.10 never runs (and the start-up layout never places) this code.
 #[cold]
 #[inline(never)]
-fn seal_checked(path: &[u8], addr: usize, len: usize) {
-    if niji::system::seccomp_filtered(&crate::sys::CSys) {
-        seal_off(path, b"a seccomp filter is active");
-        return;
+fn seal_checked(path: &[u8], addr: usize, len: usize, unfiltered: &Cell<bool>) {
+    if !unfiltered.get() {
+        if niji::system::seccomp_filtered(&crate::sys::CSys) {
+            seal_off(path, b"a seccomp filter is active");
+            return;
+        }
+        unfiltered.set(true);
     }
     match crate::raw::mseal(addr, len) {
         Err(Errno::ENOSYS) => SEAL.store(SEAL_OFF, Relaxed),

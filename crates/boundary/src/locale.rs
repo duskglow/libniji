@@ -237,11 +237,11 @@ impl Mapper for Glue {
     }
 
     #[inline(always)]
-    fn kept(&self, path: &[u8], addr: usize, len: usize, locale: bool) {
+    fn kept(&self, path: &[u8], addr: usize, len: usize, locale: bool, unfiltered: &core::cell::Cell<bool>) {
         // Only the archive and category files the trust verdict accepted (D-X.254, G2): the
         // alias table and charmaps are mapped as they are.
         if locale && len != 0 {
-            crate::trusted::seal_kept(path, addr, len);
+            crate::trusted::seal_kept(path, addr, len, unfiltered);
         }
     }
 
