@@ -20,6 +20,7 @@
 #ifdef __has_include
 # if __has_include ("linux/rseq.h")
 #  include <linux/rseq.h>
+#  define __NIJI_KERNEL_RSEQ 1
 # endif
 #endif
 
@@ -55,10 +56,11 @@ extern unsigned int const __rseq_size;
 # define RSEQ_SIG 1392848979
 #endif
 
-#ifndef _LINUX_RSEQ_H
-/* Without the kernel's header, what the reference gives then (black-box probe, HEADERS-STAGE2-GAPS-R): the kernel's
-   four enumerations (no macros of their names), struct rseq_cs, and struct rseq with the members up to flags only;
-   the kernel's offsets, size 32 and alignment 32 (the area the loader registers). */
+#ifndef __NIJI_KERNEL_RSEQ
+/* Keyed on the include above, not on the kernel header's guard (the kernel tree's own copy uses another, and the
+   header defines no macro to test). Without the kernel's header, what the reference gives then (black-box probe): the
+   kernel's four enumerations (no macros of their names), struct rseq_cs, and struct rseq with the members up to flags
+   only; the kernel's offsets, size 32 and alignment 32 (the area the loader registers). */
 # ifndef __NIJI_D_enum_rseq_cpu_id_state
 #  define __NIJI_D_enum_rseq_cpu_id_state 1
 enum rseq_cpu_id_state {

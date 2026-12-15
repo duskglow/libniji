@@ -24,6 +24,42 @@
 
 __NIJI_BEGIN_C
 
+/* The kernel's struct statx is in force when its header has been taken, under whatever include guard (the kernel
+   tree's own copy uses another): every copy defines STATX_TYPE with the structure. Tested here, before this
+   header's own STATX_* names. Without it, what the reference gives then (black-box probe): the members up to
+   stx_dev_minor (no stx_mnt_id, no stx_dio_*), the 64-bit members unsigned long and tv_sec long, the rest of the
+   kernel's 256 bytes reserved (8-aligned); every STATX_* name below but STATX_MNT_ID_UNIQUE. */
+#if defined __USE_GNU && !defined STATX_TYPE
+struct statx_timestamp {
+  __INT64_TYPE__ tv_sec;
+  __UINT32_TYPE__ tv_nsec;
+  __INT32_TYPE__ __niji_reserved;
+};
+struct statx {
+  __UINT32_TYPE__ stx_mask;
+  __UINT32_TYPE__ stx_blksize;
+  __UINT64_TYPE__ stx_attributes;
+  __UINT32_TYPE__ stx_nlink;
+  __UINT32_TYPE__ stx_uid;
+  __UINT32_TYPE__ stx_gid;
+  __UINT16_TYPE__ stx_mode;
+  __UINT16_TYPE__ __niji_spare0;
+  __UINT64_TYPE__ stx_ino;
+  __UINT64_TYPE__ stx_size;
+  __UINT64_TYPE__ stx_blocks;
+  __UINT64_TYPE__ stx_attributes_mask;
+  struct statx_timestamp stx_atime;
+  struct statx_timestamp stx_btime;
+  struct statx_timestamp stx_ctime;
+  struct statx_timestamp stx_mtime;
+  __UINT32_TYPE__ stx_rdev_major;
+  __UINT32_TYPE__ stx_rdev_minor;
+  __UINT32_TYPE__ stx_dev_major;
+  __UINT32_TYPE__ stx_dev_minor;
+  __UINT64_TYPE__ __niji_spare2[14];
+};
+#endif
+
 
 #if 1
 # if __NIJI_POSIX >= 200809
@@ -847,40 +883,6 @@ extern int mknodat (int, const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attri
 # ifndef STATX__RESERVED
 #  define STATX__RESERVED 2147483648U
 # endif
-#endif
-
-#if defined __USE_GNU && !defined _LINUX_STAT_H
-/* Without the kernel's header, what the reference gives then (black-box probe, HEADERS-STATX-KERNEL): the members up to
-   stx_dev_minor (no stx_mnt_id, no stx_dio_*), the 64-bit members unsigned long and tv_sec long, the rest of the
-   kernel's 256 bytes reserved (8-aligned); every STATX_* name above but STATX_MNT_ID_UNIQUE. */
-struct statx_timestamp {
-  __INT64_TYPE__ tv_sec;
-  __UINT32_TYPE__ tv_nsec;
-  __INT32_TYPE__ __niji_reserved;
-};
-struct statx {
-  __UINT32_TYPE__ stx_mask;
-  __UINT32_TYPE__ stx_blksize;
-  __UINT64_TYPE__ stx_attributes;
-  __UINT32_TYPE__ stx_nlink;
-  __UINT32_TYPE__ stx_uid;
-  __UINT32_TYPE__ stx_gid;
-  __UINT16_TYPE__ stx_mode;
-  __UINT16_TYPE__ __niji_spare0;
-  __UINT64_TYPE__ stx_ino;
-  __UINT64_TYPE__ stx_size;
-  __UINT64_TYPE__ stx_blocks;
-  __UINT64_TYPE__ stx_attributes_mask;
-  struct statx_timestamp stx_atime;
-  struct statx_timestamp stx_btime;
-  struct statx_timestamp stx_ctime;
-  struct statx_timestamp stx_mtime;
-  __UINT32_TYPE__ stx_rdev_major;
-  __UINT32_TYPE__ stx_rdev_minor;
-  __UINT32_TYPE__ stx_dev_major;
-  __UINT32_TYPE__ stx_dev_minor;
-  __UINT64_TYPE__ __niji_spare2[14];
-};
 #endif
 
 /* XSH <sys/stat.h>: the file type tests, with the S_IFMT bits of st_mode. The bits are spelled as values, not as the
