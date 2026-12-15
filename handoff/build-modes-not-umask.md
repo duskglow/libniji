@@ -8,8 +8,9 @@ Branch `task/build-modes-not-umask`. Role mei:~/w/s1 (umask 0002); gate and plan
   `so::build_so_only` now takes the product lock and runs `settle` after `build_so_locked` returns, so it covers
   all three ways products arrive (fresh build, product-cache restore, import). No individual writer chmods.
 - Fixtures: `crates/core/tests/support/scratch.rs` has `write_system_file` (0644) and `system_modes` (tree: 0755/0644).
-  The tests that did write-then-chmod themselves (time_load, zone_load_alloc, aio_engine, nscache, preload,
-  search_cache) use it now. The fixtures that had no mode at all now use it too: hot_text_products locale archive,
+  These tests did write-then-chmod themselves and use it now: time_load, zone_load_alloc, aio_engine, nscache,
+  preload, search_cache. `crates/ld/tests/cache_binding.rs` still writes its loader caches and sets 0644 itself, in
+  two `put` closures (not migrated: they already set the mode). The fixtures that had no mode at all now use it too: hot_text_products locale archive,
   cache_write niji.cache, and localedef output in the three `compile_locale_atomic` copies.
 - Proof: `deb_symbols_products::no_product_is_group_or_other_writable` checks the gate's real `target/niji`.
   The xtask unit test `product_modes::tests` covers the content rule.
