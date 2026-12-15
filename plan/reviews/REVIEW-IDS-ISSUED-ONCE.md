@@ -79,7 +79,7 @@ What follows from this:
 - A story that reserved while it owned no role, or any reservation made before the -4/-5 deploy, is refused the same
   way. No backfill exists.
 - The agent's ways out are re-reserving, which leaves X's number cited but unwritten (the D-X.253 class this chain set
-  out to remove), writing the record by hand, or the pending D-NEW fallback.
+  out to remove), writing the record by hand, or the pending-record fallback.
 
 Why it escaped: -3's review read only the libniji branch and -4's only the liella-ops branch. The divergence sits on
 the seam between the two repos, so it is a true review escape for the freeze review's count.
