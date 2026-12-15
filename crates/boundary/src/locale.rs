@@ -26,7 +26,7 @@ use niji_legacy::global_locale::{self as gl, Mapper, Objects};
 
 use niji_trust::trust::{self, Facts, Identity as TrustIdentity, Kind as TrustKind, Verdict, Who};
 
-use crate::trusted::{Opened, open_judged, report_ignored};
+use crate::trusted::{Opened, open_judged};
 use crate::sys::CSys;
 use crate::{conv, heap, process, strz, tb};
 
@@ -192,20 +192,15 @@ fn map_trusted(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
     z.get_mut(..path.len()).ok_or(Errno::ENAMETOOLONG)?.copy_from_slice(path);
     let kind = trust_kind(path);
     let secure = process::secure();
+    // The shared sequence: the second verdict, and the report when the refusal stands.
     let judge = |facts: &Facts| {
         let v = trust::verdict(kind, facts, Who { secure, real_uid: 0, loader_owner: || None, unmapped_owner: None });
-        if matches!(v, Verdict::Ignored(_)) { niji::trust_report::second_verdict(&CSys, kind, facts, secure, v) } else { v }
+        if matches!(v, Verdict::Ignored(_)) && niji::trust_report::refused_stands(&CSys, kind, facts, secure, path, v) { Verdict::Use } else { v }
     };
     match open_judged(z.get(..=path.len()).ok_or(Errno::ENAMETOOLONG)?, judge, map_view) {
         Opened::Mapped(file, id) => Ok((file.as_ptr().expose_provenance(), file.len(), identity_from(&id))),
-        Opened::Ignored(why, id) => {
-            if niji::trust_report::reportable(why) {
-                report_ignored(kind, &id, why, path, b"", secure, false);
-            }
-            Err(Errno::ENOENT)
-        }
+        Opened::Ignored(..) | Opened::Absent => Err(Errno::ENOENT),
         Opened::Unmapped => Err(Errno::ENOMEM),
-        Opened::Absent => Err(Errno::ENOENT),
     }
 }
 
@@ -215,9 +210,7 @@ impl Mapper for Glue {
     #[cold]
     #[inline(never)]
     fn rejected(&self, path: &[u8], id: &gl::Identity) {
-        let kind = trust_kind(path);
-        let r = niji::trust_report::Report { kind: kind.name().as_bytes(), key: trust_identity(id).key(kind), file: path, reason: b"malformed", program: b"" };
-        let _ = niji::trust_report::report(&CSys, &r, niji::trust_report::Setting { secure: process::secure(), debug: false });
+        let _ = niji::trust_report::report_refused(&CSys, trust_kind(path), &trust_identity(id), path, b"malformed", process::secure());
     }
 
     fn map(&self, path: &[u8], locale: bool) -> KResult<(usize, usize, gl::Identity)> {

@@ -26,6 +26,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
+use niji_trust::env::{EnvValue, debug_asks_for};
 use niji_trust::trust::{self, Facts, Kind as TrustKind, Reason, UidMapScan, Unmapped, Verdict, Who};
 use crate::error::Errno;
 use niji_kernel::uapi::{
@@ -291,22 +292,38 @@ pub const fn reportable(why: Reason) -> bool {
     matches!(why, Reason::Owner | Reason::Writable)
 }
 
+/// Whether `LD_DEBUG` in the environment the process started with (`/proc/self/environ`) names
+/// `trust` (or `all`). Read only when a refusal is reported, never in a secure process.
+fn debug_asks_trust<S: Sys>(sys: &S) -> bool {
+    let Ok(fd) = sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/environ"), O_RDONLY | O_CLOEXEC, 0) else { return false };
+    let mut v = EnvValue::<256>::new(b"LD_DEBUG");
+    let mut chunk = [0u8; 256];
+    while let Ok(n @ 1..) = sys.read(fd, &mut chunk) {
+        v.feed(chunk.get(..n).unwrap_or(&[]));
+    }
+    let _ = sys.close(fd);
+    v.value().is_some_and(|w| debug_asks_for(w, b"trust"))
+}
+
+/// Report that the file `path` (of `kind`, version `id`) was ignored for `reason`: the one report
+/// of a refused file for the zone and locale readers, with the `LD_DEBUG=trust` line on standard
+/// error in a process that is not secure.
+#[cold]
+#[inline(never)]
+pub fn report_refused<S: Sys>(sys: &S, kind: TrustKind, id: &trust::Identity, path: &[u8], reason: &[u8], secure: bool) -> Outcome {
+    let file = path.strip_suffix(b"\0").unwrap_or(path);
+    let r = Report { kind: kind.name().as_bytes(), key: id.key(kind), file, reason, program: b"" };
+    report(sys, &r, Setting { secure, debug: !secure && debug_asks_trust(sys) })
+}
+
 /// Whether a file of `kind` (a zone, a locale file) the root-only verdict `v` ignored is used
-/// after all ([`second_verdict`]), and the report of the refusal when not.
+/// after all ([`second_verdict`]), and the report of the refusal when not ([`report_refused`]).
 #[cold]
 #[inline(never)]
 pub fn refused_stands<S: Sys>(sys: &S, kind: TrustKind, facts: &Facts, secure: bool, path: &[u8], v: Verdict) -> bool {
     let Verdict::Ignored(why) = second_verdict(sys, kind, facts, secure, v) else { return true };
     if reportable(why) {
-        let file = path.strip_suffix(b"\0").unwrap_or(path);
-        let r = Report {
-            kind: kind.name().as_bytes(),
-            key: facts.id.key(kind),
-            file,
-            reason: why.name().as_bytes(),
-            program: b"",
-        };
-        let _ = report(sys, &r, Setting { secure, debug: false });
+        let _ = report_refused(sys, kind, &facts.id, path, why.name().as_bytes(), secure);
     }
     false
 }
@@ -350,7 +367,6 @@ fn read_proc_text<S: Sys>(sys: &S, path: &[u8], buf: &mut [u8]) -> Option<usize>
     let _ = sys.close(fd);
     r
 }
-
 
 #[cfg(test)]
 mod tests {
