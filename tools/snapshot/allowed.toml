@@ -909,3 +909,12 @@ text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug 
 serial = '^2026-12-15\.3$'
 reason = "the loader's debug file grew from 640584 to 641512 bytes (26 debug files installed, unchanged) because ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 97580d6d47ae2871... at 2026-12-15.2, 08d0c5b79effe449... at 2026-12-15.3; SECCOMP-MODE-SCAN's rewrite of the procfs status scan in crates/core/src/system.rs is the only library code change between them), as A-17, A-21, A-40, A-86, A-92, A-96 and A-100"
 ref = "RELEASE-SNAPSHOT-1215C"
+
+[[allow]]
+id = "A-102"
+steps = '^(kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^KCOUNT (pie3 glibc user\[instr_median 13609[34] instr_min 136093|res0 glibc user\[instr_median 16264[45] instr_min 162644|pie0 p<n> user\[instr_median 11437[23] instr_min 114372|res0 p<n> user\[instr_median 17348[34] instr_min 173483) '
+serial = '^2026-12-15\.3$'
+reason = "instr_median moved by 1 instruction on four Zen 1 rows with each minimum and the faults at their 2026-12-15.2 values: the reference's kstart pie3 (136094 -> 136093, min 136093) and rstart res0 (162645 -> 162644, min 162644), and libniji's rstart pie0 (114372 -> 114373, min 114372, faults 44) and res0 (173484 -> 173483, min 173483, faults 48). libniji's start-up did not change between the two heads (2026-12-15.2's products, p234 in this run, measure the same minimums): run-to-run spread on the zen1 host, as A-16, A-19, A-36, A-38, A-43, A-85, A-90, A-94 and A-98"
+ref = "RELEASE-SNAPSHOT-1215C"
