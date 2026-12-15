@@ -2339,21 +2339,10 @@ impl Heap {
         }
         let map = pages.words(self.area_map.load(Relaxed), AREA_WORDS);
         let tag = w64(c) + 1;
-        if self.area_freed.load(Relaxed) & (1 << c) != 0 {
-            // A byte equal to the tag (class + 1, not live): the lowest zero byte of the XOR.
-            const ONES: u64 = 0x0101_0101_0101_0101;
-            for (j, w) in map.iter().enumerate() {
-                let v = w.load(Relaxed);
-                let x = v ^ (tag * ONES);
-                let z = x.wrapping_sub(ONES) & !x & (ONES << 7);
-                if z != 0 {
-                    let sh = z.trailing_zeros() & !7;
-                    w.fetch_or(AREA_LIVE << sh, Relaxed);
-                    let g = j * 8 + uz(u64::from(sh / 8));
-                    return Some(Block { addr: base + g * ALIGN, usable: size, zeroed: false });
-                }
-            }
-            self.area_freed.fetch_and(!(1 << c), Relaxed);
+        if self.area_freed.load(Relaxed) & (1 << c) != 0
+            && let Some(g) = self.area_reuse(map, c)
+        {
+            return Some(Block { addr: base + g * ALIGN, usable: size, zeroed: false });
         }
         let g = self.area_top.load(Relaxed);
         if g + size / ALIGN > AREA_MAP {
@@ -2362,6 +2351,27 @@ impl Heap {
         self.area_top.store(g + size / ALIGN, Relaxed);
         map[g / 8].fetch_or((tag | AREA_LIVE) << (8 * (g % 8)), Release);
         Some(Block { addr: base + g * ALIGN, usable: size, zeroed: false })
+    }
+
+    /// The lowest freed area block of class `c`, marked live again (its granule), or `None`,
+    /// which clears the class's freed flag. Under [`Heap::area_take`]'s one-thread proof.
+    #[cold]
+    #[inline(never)]
+    fn area_reuse(&self, map: &[AtomicU64], c: usize) -> Option<usize> {
+        // A byte equal to the tag (class + 1, not live): the lowest zero byte of the XOR.
+        const ONES: u64 = 0x0101_0101_0101_0101;
+        let tag = w64(c) + 1;
+        for (j, w) in map.iter().enumerate() {
+            let x = w.load(Relaxed) ^ (tag * ONES);
+            let z = x.wrapping_sub(ONES) & !x & (ONES << 7);
+            if z != 0 {
+                let sh = z.trailing_zeros() & !7;
+                w.fetch_or(AREA_LIVE << sh, Relaxed);
+                return Some(j * 8 + uz(u64::from(sh / 8)));
+            }
+        }
+        self.area_freed.fetch_and(!(1 << c), Relaxed);
+        None
     }
 
     /// The packing area's base, claimed once by the first block that goes there (D-3.35): slab
