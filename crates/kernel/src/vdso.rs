@@ -117,7 +117,8 @@ pub fn linux_version(image: &[u8]) -> Option<u32> {
             if next > end {
                 break;
             }
-            if u32_at(image, at.checked_add(8)?)? == 0 && descsz == 4 && same_bytes(image.get(name..name.checked_add(namesz)?)?, b"Linux\0") {
+            if u32_at(image, at.checked_add(8)?)? == 0 && descsz == 4
+                && same_bytes(image.get(name..name.checked_add(namesz)?)?, b"Linux\0") {
                 return u32_at(image, desc);
             }
             at = next;
