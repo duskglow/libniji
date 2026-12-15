@@ -2,7 +2,7 @@
   "task": "DYN-START-FAULTS-ATTRIBUTE",
   "result": "Dynamic start's +22..+36 faults (en_US) attributed per mapping (sums within 2 of measured); causes: heap start footprint, UTF-8 locale start, libc relocated pages (11 vs 6), loader stack, ld.so layout; est. geomean 1.086 -> ~1.03 after three fixes",
   "branch": "task/dyn-start-faults-attribute",
-  "head": null,
+  "head": "c932e6949",
   "jobs": [],
   "rulings": [
     {"item": "F1 heap start footprint changes the heap's one-page-per-class layout (HEAP-DESIGN-ANALYSIS)", "recommendation": "rule on a young-heap packing area plus metadata on already-touched pages before briefing F1"}
