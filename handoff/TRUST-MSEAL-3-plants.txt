@@ -4,3 +4,9 @@ gate-threshold-6.8 | crates/boundary/src/trusted.rs | lit:const MSEAL_KERNEL: u3
 gate-after-filter-check | crates/boundary/src/trusted.rs | lit:if !crate::sys::kernel_version().is_some_and(|v| v >= MSEAL_KERNEL) { ==> if !crate::sys::kernel_version().is_some_and(|v| v >= MSEAL_KERNEL) && !niji::system::seccomp_filtered(&crate::sys::CSys) { | cargo test -p niji-products --test text locale_files_are_not_sealed_under_a_kill_filter | msg:not-sealed lines under a filter
 note-any-type | crates/kernel/src/vdso.rs | lit:if u32_at(image, at.checked_add(8)?)? == 0 && descsz == 4 ==> if descsz == 4 | cargo test -p niji-kernel --test kernel_types vdso_linux_note_gives_the_kernel_version | msg:type 1
 note-past-segment | crates/kernel/src/vdso.rs | lit:if next > end { ==> if false { | cargo test -p niji-kernel --test kernel_types vdso_linux_note_gives_the_kernel_version | msg:note past the end of its segment
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# gate-never: CAUGHT, caught by text locale_products::accepted_locale_files_are_sealed_where_the_kernel_can
+# gate-threshold-6.8: CAUGHT, caught by text locale_products::accepted_locale_files_are_sealed_where_the_kernel_can
+# gate-after-filter-check: CAUGHT, caught by text locale_products::locale_files_are_not_sealed_under_a_kill_filter
+# note-any-type: CAUGHT, caught by kernel_types vdso_linux_note_gives_the_kernel_version
+# note-past-segment: CAUGHT, caught by kernel_types vdso_linux_note_gives_the_kernel_version
