@@ -16,7 +16,7 @@ Base c43f65bf4 (origin/next when the run started; next has since gained only BUI
   into the caller's `&mut Option<Found>`; `link` reads `found` in place (no take/put-back round trip).
   Differences in order only: on a soname refusal the View path now unmaps before closing (open_candidate's
   order); `bind_view` also clears `checked` for `open_candidate` (its doc already said so).
-- Decision D-27.122.
+- Decision D-27.122 (records/decisions/D-27/D-27.122.toml; the s26-29 view is the train's).
 
 ## Counts (mei, Skylake-SP, the test's exact program, 21 identical runs; reference 101,501)
 
@@ -34,7 +34,7 @@ bound (-217 on mei). Zen 1 (keke) was not measured (not this run's role): its ne
 
 - Plant for the Unmapped soname guard: no test makes a cache hit whose headers pass but whose mapping fails;
   the old wrapper's `_ => None` arm had no such test either.
-- Jobs: embd-plants (9/9 CAUGHT), embd-gate2 (direct gate on the final code), embd-s9 (§9: `cargo xtask test`, full-profile so + hot_text_products). embd-gate (superseded: only red was static lab-names, a host name in D-27.122, fixed in a73fe7d13; 2407 tests passed).
+- Jobs (labels prefixed empty-main-bound-drift-): embd-plants (9/9 CAUGHT), embd-gate3 (direct gate on the final head; embd-gate2 the same code before the record move), embd-s9 (§9: `cargo xtask test`, full-profile so + hot_text_products). embd-gate (superseded: only red was static lab-names, a host name in D-27.122, fixed in a73fe7d13; 2407 tests passed).
 
 ## Tools (mei ~/work/EMPTY-MAIN-BOUND-DRIFT/)
 
