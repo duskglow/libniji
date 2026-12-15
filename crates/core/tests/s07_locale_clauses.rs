@@ -1864,19 +1864,19 @@ fn catalog_images_touch_each_file_page_once() {
         let counted = |load: &dyn Fn() -> Load| {
             let (m, r) = (FILE_MAPS.load(Relaxed), READS.load(Relaxed));
             let image = match load() {
-                Load::Image(i) => Catalogs.bytes_at(i.addr, i.len).to_vec(),
-                _ => panic!("the file was not loaded"),
+                Load::Image(i) => Some(Catalogs.bytes_at(i.addr, i.len).to_vec()),
+                _ => None,
             };
             (image, FILE_MAPS.load(Relaxed) - m, READS.load(Relaxed) - r)
         };
         let (image, maps, reads) = counted(&|| Catalogs.load_text(&at("alias")));
         assert_eq!((maps, reads), (0, 1), "alias file: read once into its copy, never mapped");
-        assert_eq!(image, b"de de_DE.UTF-8\n\0", "alias file: the text and a NUL");
+        assert_eq!(image.as_deref(), Some(&b"de de_DE.UTF-8\n\0"[..]), "alias file: the text and a NUL");
         let (image, maps, reads) = counted(&|| Catalogs.load(&at("term.mo")));
         assert_eq!((maps, reads), (1, 0), "terminated catalog: mapped, no read call");
-        assert_eq!(image, b"catalog\0", "terminated catalog: the file itself");
+        assert_eq!(image.as_deref(), Some(&b"catalog\0"[..]), "terminated catalog: the file itself");
         let (image, maps, reads) = counted(&|| Catalogs.load(&at("open.mo")));
         assert_eq!((maps, reads), (1, 1), "unterminated catalog: mapped, then read into its copy");
-        assert_eq!(image, b"catalog\0", "unterminated catalog: the file and a NUL");
+        assert_eq!(image.as_deref(), Some(&b"catalog\0"[..]), "unterminated catalog: the file and a NUL");
     });
 }
