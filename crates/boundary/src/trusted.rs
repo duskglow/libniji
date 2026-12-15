@@ -22,12 +22,12 @@ pub(crate) enum Opened {
     Ignored(Reason, Identity),
     /// A file the policy trusts that could not be mapped (for want of memory or address space).
     Unmapped,
-    /// The whole file, mapped read-only (its `fstat` is in the caller's `Stat`).
-    Mapped(&'static [u8]),
+    /// The whole file, mapped read-only, and its version.
+    Mapped(&'static [u8], Identity),
 }
 
 /// The version of the file `st` describes.
-pub(crate) fn identity(st: &Stat) -> Identity {
+fn identity(st: &Stat) -> Identity {
     Identity {
         dev: st.dev,
         ino: st.ino,
@@ -42,23 +42,23 @@ pub(crate) fn identity(st: &Stat) -> Identity {
 /// one `mmap`, one `close` (no `lseek`). Opened without blocking (a FIFO or device is refused by
 /// its type, never waited for). A file that cannot be opened or is empty is `Absent` (one that
 /// cannot be mapped, `Unmapped`), as it is for every reader today; the descriptor is closed before
-/// returning, and the mapping outlives it. `st` receives the file's `fstat`, which the caller
-/// reads its version from after a `Mapped`.
-pub(crate) fn open_judged(path: &[u8], st: &mut Stat, judge: impl FnOnce(&Facts) -> Verdict, map: impl FnOnce(i32, usize) -> Option<usize>) -> Opened {
+/// returning, and the mapping outlives it.
+pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, map: impl FnOnce(i32, usize) -> Option<usize>) -> Opened {
     let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
     if fd < 0 {
         return Opened::Absent;
     }
+    let mut st = Stat::default();
     // Every way out closes `fd` at the one place below, so the start path holds one `close`.
     let found = 'judged: {
-        if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(st).cast::<c_void>()) != 0 {
+        if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
             break 'judged Err(Opened::Absent);
         }
         if st.size == 0 && st.mode & S_IFMT == S_IFREG {
             // An empty file is as good as none (never reported).
             break 'judged Err(Opened::Absent);
         }
-        let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(st) };
+        let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
         if let Verdict::Ignored(why) = judge(&facts) {
             break 'judged Err(Opened::Ignored(why, facts.id));
         }
@@ -81,7 +81,8 @@ pub(crate) fn open_judged(path: &[u8], st: &mut Stat, judge: impl FnOnce(&Facts)
     // SAFETY: `len` bytes from `at` are a private read-only mapping of the file, which the caller
     // keeps until the process exits or unmaps after its last use of the slice.
     let file = unsafe { conv::bytes_at(at, len) };
-    Opened::Mapped(file)
+    // Read from the `Stat` in memory, not kept in registers across the calls above: that spilled a second copy.
+    Opened::Mapped(file, identity(core::hint::black_box(&st)))
 }
 
 /// Report that `file` (of `kind`, version `id`) was ignored for `reason`, as the loader does: the
