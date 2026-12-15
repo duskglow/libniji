@@ -1,0 +1,26 @@
+{
+  "task": "TRUST-MSEAL-3",
+  "result": "vDSO version gate in force: on Linux 6.8 setloc/printf/wctype equal the no-seal base; seal checks off the pre-6.10 start-up path; fork release budget 1; 6.10+ cost unmeasured (chisato unreachable): RULING NEEDED",
+  "branch": "task/trust-mseal-3",
+  "head": "92b6ba060",
+  "jobs": [
+    {"host": "keke", "label": "trust-mseal-3-gate4"},
+    {"host": "keke", "label": "trust-mseal-3-plants2"},
+    {"host": "keke", "label": "trust-mseal-3-counts2"}
+  ],
+  "rulings": [
+    {"item": "6.10+ cost of sealing: about 15k user instructions per newly mapped locale file (procfs Seccomp: scan, one byte at a time, + prctl + mseal), estimated from the 6.8 decomposition, not measured on 6.10+; far over a few hundred", "recommendation": "a line-at-a-time Seccomp: scan (memchr + prefix compare) in niji::system::StatusField, shared with aio and trust_report (no new risk), measured on a 6.10+ host; then PR_GET_SECCOMP alone only if still over budget"},
+    {"item": "chisato (6.10+ measurement host) unreachable: `ssh -o BatchMode=yes chisato uname -r` answers 'Host key verification failed' from the agent machine and from keke", "recommendation": "the owner or coordinator fixes the host key entry; not worked around"}
+  ],
+  "informational": [
+    "Release layout WINDOW-BIN-BYTES locale 3>2 and tool 3>2: the same on this branch without sealing (trust-mseal-3-layoutbase); origin/next c43f65bf4 gives locale 2/2 (trust-mseal-3-layoutnext), so the red comes from the stacked locale-files-trust chain, not from sealing",
+    "trust-mseal-3-gate2 and -gate3 ended rc 143 (SIGTERM to the gate scope, no test failure, memory at the 16G cap, not jobrun's time cap); sender not found; gate4 reruns the same head",
+    "init_dynamic_empty_main bound: pre-existing (coordinator's base 129385)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "startup_instr_setloc on Linux 6.8, no-seal base vs head (previous run's head: 70505)", "before": 54133, "after": 54133, "unit": "instr", "measured": true},
+    {"kind": "size", "what": "sealing code in the release start-up hot group (seal_now)", "before": 881, "after": 751, "unit": "bytes", "measured": true},
+    {"kind": "cost", "what": "6.10+ per newly mapped locale file: seccomp check + mseal (estimate; fix-forward: faster Seccomp: scan)", "before": 0, "after": 15000, "unit": "instr", "measured": false}
+  ]
+}

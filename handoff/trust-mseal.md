@@ -1,56 +1,54 @@
-# TRUST-MSEAL handoff (after TRUST-MSEAL-3, leg 1)
+# TRUST-MSEAL handoff (after TRUST-MSEAL-3, leg 2)
 
-Branch `task/trust-mseal-3` (continues `task/trust-mseal-2`; merged origin/next c43f65bf4). Sync with
-`--base origin/next` (the locale-files-trust chain and mseal are all not on next).
+Branch `task/trust-mseal-3` (continues `task/trust-mseal-2`; merged origin/next c43f65bf4, which is still next's
+head). Sync with `--base origin/next` (the locale-files-trust chain and mseal are both not on next yet).
 
 ## What is in force
 
 * Scope (threat model G2): only the locale archive and category files the trust verdict accepted are sealed
-  (`Mapper::kept` -> `crate::trusted::seal_kept` -> cold `seal_now`). List of what is not sealed: design doc.
-* **vDSO version gate (coordinator #12793), done**: `niji_kernel::vdso::linux_version` reads the vDSO's `Linux` ELF
-  note (type 0, 4-byte LINUX_VERSION_CODE), `boundary::sys::kernel_version` reads the vDSO recorded at entry. `SEAL`
-  is a three-state `AtomicU8` (unasked, on, off). First seal: below 6.10 (or no vDSO/note) -> off, silent, nothing
-  asked or called. From 6.10 unchanged: seccomp check before every seal, only off kept, filter/EPERM reported once,
-  ENOSYS silent (#12778).
-* Tests: `kernel_types::vdso_linux_note_gives_the_kernel_version` (synthetic notes + the running kernel's vDSO vs
-  osrelease: passes on keke 6.8); `locale_products` seal tests now expect 0 mseal calls and 0 reports before 6.10,
-  also under the kill filter, the late filter and @system-service (`kernel_seals()` from osrelease).
-* D-X.286 is now a record (`records/decisions/D-X/D-X.286.toml`): next generates the decision table from records and
-  the table is train-owned (`records-gen` leaves it); the table file is next's copy. Static had reported D-X.286 as
-  "cited without a record".
-* Merge conflict resolved: next's `report_binding`/`soname_of_view` in `ld/trusted.rs` use `crate::trusted::identity`
-  (now `pub(crate)`).
+  (`Mapper::kept` -> `crate::trusted::seal_kept` -> cold `seal_now` -> cold `seal_checked`).
+* vDSO version gate (#12793): `seal_now` reads the kernel version from the vDSO's `Linux` note on the first seal;
+  below 6.10 (or no note) sealing is off for the process, silent, with no system call. From 6.10, `seal_checked`
+  runs the seccomp check before every seal (only off is cached), reports a filter or `EPERM` once, and stays silent
+  on `ENOSYS` (#12778). D-X.286.
+* Leg 2: the seccomp check and `mseal` moved out of `seal_now` into `seal_checked`, so a pre-6.10 kernel never runs
+  them and the trace-driven start-up layout no longer places them. Release hot group: `seal_now` 881 -> 751 bytes
+  (bin 2, modes locale/tool); `seal_checked` not in the group.
+* `layout/contracts.tsv` WINDOW-BIN-BYTES `windows-release` fork 2 -> 1 (the contract asked for it; it holds with
+  and without sealing).
 
-## Jobs (keke, role n1)
+## Measured (keke, Linux 6.8, role n1)
 
-* `trust-mseal-3-plants` rc 0: 5/5 caught (handoff/TRUST-MSEAL-3-plants.txt), on 8fea26507 (code identical to head).
-* `trust-mseal-3-gate` rc 1 on 8fea26507: SUPERSEDED. Reds: xtask `plants::tests::every_build_of_a_run_gets_one_build_tag`
-  ("copy 2 is free": my plants job ran at the same time on the role); `printf_corpus`/`regex_corpus` "products are
-  missing" (likely the same overlap; not proven); `init_dynamic_empty_main` 129523 vs 95829 (pre-existing per the
-  coordinator: base 129385).
-* `trust-mseal-3-gate2` rc 143 on 6974f2fe2 (terminated after "xtask tests that run no products", 8 min): cause NOT
-  known yet. First step: `grep -n -i -e terminat -e kill -e signal ~/logs/trust-mseal-3-gate2.log` and the jobrun
-  record; then rerun the gate alone.
-* `trust-mseal-3-counts` (started when gate2 ended; script `~/work/trust-mseal-3/counts.sh`): base = copy of the role
-  with `seal_kept` a no-op (`~/work/trust-mseal-3/base`), `cargo xtask startup-pair --base` (rows setloc, printf,
-  wctype, c; 6.8 kernel), then `NIJI_FULL_PROFILE=1 cargo xtask so` (release layout: was `locale 3 > 2`, `tool 3 > 2`,
-  `fork 1 < 2`). Results: `~/work/trust-mseal-3/pair.log`, `layout-rel.log`, the job log.
+* `trust-mseal-3-counts` (startup-pair, base = the same tree with `seal_kept` a no-op): setloc 54133/54133,
+  printf 59051/59051, wctype 54615/54615, c 2099/2099 (fixed layout, judged: all ok). The previous run's
+  +14956 per locale-loading process on 6.8 is gone. (Randomised layout, never judged: setloc +5 median, noise.)
+* Release layout (`NIJI_FULL_PROFILE=1 cargo xtask so`): head `locale 3/2`, `tool 3/2` red; the no-seal base gives
+  the same (`trust-mseal-3-layoutbase`); origin/next c43f65bf4 is green (`trust-mseal-3-layoutnext`: locale 2/2,
+  fork 2/2). So the red comes from the stacked locale-files-trust chain (e.g. `trust_report::judge_file`, 1961
+  bytes in bin 1 for locale/tool), not from sealing; LOCALE-FILES-TRUST-6/7's planner change is the expected fix.
+  Logs: `~/work/trust-mseal-3/layout-rel{,-base,-head,-next}.log` on keke.
+* gate2 (6974f2fe2) and gate3 (92b6ba060) both ended rc 143 (SIGTERM) with no test failure and no
+  `gate: peak memory` line (the gate scope itself got the signal), at 8 and 35 min, both with memory at the 16G
+  cap (mem_peak 17.19 GB, oom_kill not recorded). It is not jobrun's time cap (that records 124). Each time a
+  queued counts job of this story took the freed slot 1-3 s later; that is a consequence, not shown to be the
+  cause. Sender NOT found (journal: user scope only; `~/bin/shared`, `~/bin/queued/cargo` show no kill).
+  gate4 (same head) is queued behind counts2 on the role's products lock: if it ends 143 too, the cause is in the
+  host's gate/slot tooling; look at memory pressure handling at the 16G cap first.
+* `trust-mseal-3-plants2` on 92b6ba060: 5 of 5 caught. `trust-mseal-3-counts2`: startup-pair on 92b6ba060 (copies
+  of the role; base = seal_kept no-op), log `~/work/trust-mseal-3/pair2.log`.
 
-## Not measured: the 6.10+ cost (coordinator note items 1 and 2)
+## Not measured: the 6.10+ cost (RULING NEEDED)
 
-chisato is unreachable from the agent machine: `bash tools/vm_ssh.sh`-style `"${VSSH[@]}" chisato ...` and plain
-`ssh chisato` both answer "Host key verification failed". Not worked around (no host-key override). Report it as
-REFUSED/INFORMATIONAL; the owner or coordinator must fix access. Expected from the 6.8 decomposition of the previous
-run (+14956 per process = procfs Seccomp: scan + prctl + one failed mseal): on 6.10+ about that much PER NEWLY MAPPED
-LOCALE FILE (the check runs before every seal), i.e. one archive -> ~15k, per-category en_US.UTF-8 (12 files) ->
-~180k user instructions. Far over "a few hundred": RULING NEEDED. Options: (a) `prctl(PR_GET_SECCOMP)` alone per seal
-(one call; a filter that kills or lies on prctl is the risk the procfs-first order avoids); (b) a faster `Seccomp:`
-scan (one read, a word-at-a-time key search) shared with aio and trust_report; (c) seal the archive only. Recommend
-(b) first (no new risk), measured on 6.10+, with (a) if still over budget.
+chisato: `ssh -o BatchMode=yes chisato uname -r` answers "Host key verification failed", both from the agent
+machine and from keke. Not worked around. Estimate from the 6.8 decomposition: about 15k user instructions per
+newly mapped locale file (procfs `Seccomp:` scan, which dominates, + prctl + mseal), plus the kernel's cost of
+generating `/proc/self/status` (unmeasured). The scan (`niji::system::StatusField`) reads one byte at a time, and
+`Seccomp:` sits about 1.1 KB into the file. Options: (b) a line-at-a-time scan (memchr for newlines, a prefix
+compare per line) shared with aio and trust_report, with no new risk; (a) `PR_GET_SECCOMP` alone (risk: a filter
+that kills on prctl); (c) seal the archive only. Recommendation: (b), measured on a 6.10+ host, then (a) if it is
+still over budget.
 
 ## Next step
 
-1. Read the counts job results (startup-pair WORSE/OK lines; release layout windows). Expect setloc/printf/wctype
-   near the no-seal base on 6.8 (vDSO read only); fork's budget: tighten to 1 if it holds (coordinator item 3).
-2. Find why gate2 was terminated; rerun the gate alone on the final head; empty-main bound red = pre-existing.
-3. Hand back with RULING NEEDED for the 6.10+ cost (above) and chisato access.
+Ruling on the 6.10+ cost and on chisato access; then implement (b) and measure setloc/printf/wctype base vs head on
+a 6.10+ kernel.
