@@ -1,0 +1,13 @@
+# IDS-ISSUED-ONCE-3: plants on `cargo xtask records new` (an id is accepted only when the role's .issued lists it
+# for this story) and its story detection.
+# Run: cargo xtask plants handoff/IDS-ISSUED-ONCE-3-plants.txt --dir <new-directory>
+ids-other-story | xtask/src/records/mod.rs | lit:(Some(id), Some(s), None) if s == story => ==> (Some(id), Some(_), None) => | cargo test -p xtask -- records::tests | msg:new_writes_a_skeleton_that_check_rejects_until_filled \.\.\. FAILED
+ids-malformed-line | xtask/src/records/mod.rs | lit:(Some(id), Some(s), None) if s == story => ==> (Some(id), Some(s), _) if s == story => | cargo test -p xtask -- records::tests | msg:new_writes_a_skeleton_that_check_rejects_until_filled \.\.\. FAILED
+ids-no-check | xtask/src/records/mod.rs | lit:if !issued_to(root, story).iter().any(|i| i == id) { ==> if false { | cargo test -p xtask -- records::tests | msg:new_writes_a_skeleton_that_check_rejects_until_filled \.\.\. FAILED
+ids-placeholder-checked | xtask/src/records/mod.rs | lit:if id != kind.placeholder() { ==> if true { | cargo test -p xtask -- records::tests | msg:new_writes_a_skeleton_that_check_rejects_until_filled \.\.\. FAILED
+ids-refusal-no-how | xtask/src/records/mod.rs | lit:does not list it for {story}): {}", how_to_issue(story))); ==> does not list it for {story})")); | cargo test -p xtask -- records::tests | msg:new_writes_a_skeleton_that_check_rejects_until_filled \.\.\. FAILED
+ids-no-size-cap | xtask/src/records/mod.rs | lit:|| text.len() as u64 > ISSUED_MAX ==> | cargo test -p xtask -- records::tests | msg:issued_lists_only_the_story_and_nothing_from_an_oversized_file \.\.\. FAILED
+ids-env-before-flag | xtask/src/records/mod.rs | lit:flag.or(env.filter(|s| !s.is_empty())) ==> env.filter(|s| !s.is_empty()).or(flag) | cargo test -p xtask -- records::tests | msg:story_comes_from_the_flag_then_the_environment_then_the_task_branch \.\.\. FAILED
+ids-empty-env | xtask/src/records/mod.rs | lit:flag.or(env.filter(|s| !s.is_empty())) ==> flag.or(env) | cargo test -p xtask -- records::tests | msg:story_comes_from_the_flag_then_the_environment_then_the_task_branch \.\.\. FAILED
+ids-branch-case | xtask/src/records/mod.rs | lit:.map(str::to_ascii_uppercase) ==> .map(str::to_string) | cargo test -p xtask -- records::tests | msg:story_comes_from_the_flag_then_the_environment_then_the_task_branch \.\.\. FAILED
+ids-branch-prefix | xtask/src/records/mod.rs | lit:b.strip_prefix("task/") ==> Some(b) | cargo test -p xtask -- records::tests | msg:story_comes_from_the_flag_then_the_environment_then_the_task_branch \.\.\. FAILED
