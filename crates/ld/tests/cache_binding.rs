@@ -106,7 +106,9 @@ fn list(ld: &Path, prog: &Path, cache: &Path) -> Output {
 }
 
 fn skipped(o: &Output) -> usize {
-    String::from_utf8_lossy(&o.stderr).matches("soname does not match").count()
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(!err.contains("unknown"), "LD_DEBUG=trust is a known debug option: {err}");
+    err.matches("soname does not match").count()
 }
 
 /// Clause s27_1_c_1_1: swapped entries bind nothing wrong (each name reports one skip and is not
@@ -204,6 +206,7 @@ const DL_CACHE: &str = r#"
 #include <dlfcn.h>
 int main(void) {
     if (dlopen("libfoo.so.1", RTLD_NOW)) return 2;
+    if (dlopen("libqux.so.1", RTLD_NOW)) return 4;
     void *g = dlopen("libgood.so.1", RTLD_NOW);
     return g ? ((int (*)(void))dlsym(g, "x"))() : 3;
 }
@@ -283,6 +286,12 @@ fn secure_refusal_and_dlopen_binding() {
     assert_eq!(plain.status.code(), Some(43), "plain: the same library binds: {}", String::from_utf8_lossy(&plain.stderr));
     let (sec, _) = both(&p, &[(cok.as_path(), "/etc/ld.so.cache")]);
     assert_eq!(sec.status.code(), Some(43), "secure: a library not writable binds from the cache: {}", String::from_utf8_lossy(&sec.stderr));
+    // The dependency list (`ld.so --list`) of a secure loader refuses it too.
+    let ld_sg = d.join("ld.sg");
+    std::fs::copy(&ld, &ld_sg).unwrap();
+    let (sec, plain) = (ns(Some(&ld_sg), &[(cw.as_path(), "/etc/ld.so.cache")], &[&ld_sg, Path::new("--list"), &p]), list(&ld, &p, &cw));
+    assert_eq!(plain.status.code(), Some(0), "plain --list binds: {}", String::from_utf8_lossy(&plain.stderr));
+    assert_eq!(sec.status.code(), Some(127), "secure --list refuses the writable library: {}", String::from_utf8_lossy(&sec.stderr));
     // dlopen by name from a default directory, in a program on libniji's C library (the directory holds a copy of it).
     let with_libc = |name: &str, files: &[(&str, i32, u32)]| {
         let dir = dir_of(&d, name, files);
@@ -301,9 +310,13 @@ fn secure_refusal_and_dlopen_binding() {
     let foo = d.join("inst/foo/libfoo.so.1");
     std::fs::create_dir_all(foo.parent().unwrap()).unwrap();
     std::os::unix::fs::symlink(bar.join("libbar.so.1"), &foo).unwrap();
-    let c = put("dl.cache", &[("libfoo.so.1", foo.to_str().unwrap(), 0), ("libgood.so.1", &good, 0)]);
+    // And one whose object is not loaded yet but is named otherwise.
+    let qux = d.join("inst/qux/libqux.so.1");
+    std::fs::create_dir_all(qux.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(lib(&d, 5, "real/libother.so.1", "libother.so.1"), &qux).unwrap();
+    let c = put("dl.cache", &[("libfoo.so.1", foo.to_str().unwrap(), 0), ("libqux.so.1", qux.to_str().unwrap(), 0), ("libgood.so.1", &good, 0)]);
     let p = cprog(&d, &ld, &niji, "p_dlcache", DL_CACHE, &["libbar.so.1"]);
     let o = ns(None, &[(c.as_path(), "/etc/ld.so.cache"), (bar.as_path(), "/usr/lib")], &[&p]);
     assert_eq!(o.status.code(), Some(21), "dlopen does not give the loaded object's handle for another name: {}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(skipped(&o), 1, "one report for the entry: {}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(skipped(&o), 2, "one report for each entry: {}", String::from_utf8_lossy(&o.stderr));
 }
