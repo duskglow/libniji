@@ -1,12 +1,11 @@
 {
   "task": "HEAP-START-FOOTPRINT",
-  "result": "Young-heap packing area (D-3.35) built, layout contract green, plants 9/9; faults -1..-6 per start (target ~-7 not reached) but en_US start-up instructions +0.25..0.42% above next, so it does not meet the brief's instruction bar yet",
+  "result": "Young-heap packing area (D-3.35) built, layout contract green, plants 9/9, gate red on two product tests (empty-main instruction bound +11, find address space under a limit); faults -1..-6 per start (target ~-7 not reached) but en_US start-up instructions +0.25..0.42% above next, so it does not meet the brief's instruction bar yet",
   "branch": "task/heap-start-footprint",
   "head": null,
   "jobs": [
-    {"host": "keke", "label": "heap-start-footprint-gate-2"},
-    {"host": "keke", "label": "heap-start-footprint-plants-3"},
-    {"host": "keke", "label": "heap-start-footprint-plants-2"},
+    {"host": "keke", "label": "heap-start-footprint-gate-3"},
+    {"host": "keke", "label": "heap-start-footprint-plants-4"},
     {"host": "keke", "label": "heap-start-footprint-counts-3"},
     {"host": "keke", "label": "heap-start-footprint-so-head6"},
     {"host": "keke", "label": "heap-start-footprint-so-base2"}

@@ -36,10 +36,26 @@ First version (leg 1, no cap, scan reuse) had -3..-7 faults but gawk +74K instru
    an area fast path in `malloc_entry`'s miss (bump/reuse inline), or a smaller cap for classes that churn.
 2. Faults -1..-6 vs the brief's ~-7: step 1 (metadata placement) is the rest.
 3. Bin 0 headroom 56 bytes.
+4. Gate heap-start-footprint-gate-3 (a77289378) RED, two product tests (static's two hits, a host name in D-3.35 and a
+   home path here, are fixed on the head after it; clippy is clean there):
+   - `hot_text_products::init_dynamic_empty_main_stays_within_its_instruction_bound`: 13478 of 13467 (+11). An empty
+     main's few allocations now run `area_take`/`area_claim` on the slow path. Same root as item 1.
+   - `heap_meta_products::find_over_200000_entries_bounds_its_address_space` (heap_meta_products.rs:462): under an
+     address-space limit find needs 44688 KiB vs 42888 without one (+1800 > 548 allowed). Not diagnosed. Suspect: the
+     first segment skips slab 0 for the area, or `area_claim_slab` takes a shard slab when the limit changes the first
+     reservation; compare the segment/slab layout with and without the limit.
+   The §9 steps (full-profile so + hot_text_products, `cargo xtask test`) did not run (the gate stops at affected).
+   Full-profile so itself was green on head6 (job so-head6).
+
+## Exact next step (continuation)
+
+Fix item 4's two tests and item 1's instruction cost together (an inline area take at `malloc_entry`'s fast-path miss
+would serve both), rebuild with `prod.sh`, re-count with `faults.sh base <tag>` (scripts in the story's work directory
+on the role), then the gate script (affected, full-profile so + hot_text_products, `cargo xtask test`) and the plants file.
 
 ## Jobs
 
-heap-start-footprint-so-head6 (build, green layout), heap-start-footprint-counts-3 (counts), heap-start-footprint-gate
-(affected + full-profile so + hot_text_products + xtask test), heap-start-footprint-plants-2 (9 plants). Superseded:
-so-head2..5 (layout red), so-base2 (baseline bins), counts-2, plants. Layout files: keke ~/work/HEAP-START-FOOTPRINT/lay-base,
-lay-head5. Merge-base worktree: /home/claude/w/.scratch/HEAP-START-FOOTPRINT/base (remove with `git worktree remove`).
+heap-start-footprint-so-head6 (build, green layout), heap-start-footprint-counts-3 (counts), heap-start-footprint-gate-3
+(affected + full-profile so + hot_text_products + xtask test), heap-start-footprint-plants-4 (9 plants, 9 caught). Superseded:
+so-head2..5 (layout red), so-base2 (baseline bins), counts-2, plants, plants-2, plants-3, gate and gate-2 (clippy red, fixed). Layout files: keke ~/work/HEAP-START-FOOTPRINT/lay-base,
+lay-head5. Merge-base worktree: `base/` in the story's scratch directory (remove with `git worktree remove`).
