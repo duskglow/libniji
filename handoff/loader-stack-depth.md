@@ -16,7 +16,7 @@ touched 5 stack pages. State after leg 2: stack bar met (3 pages), instruction b
 Scripts in mei:~/work/LOADER-STACK-DEPTH: `run2.sh <tag>` (base vs head counts, median of 5),
 `split.sh <tag>` (start alone: entry patched to exit_group), `instr.sh`, `pad.sh` (stack offset sweep),
 `step.py` + `symbolize.py` (exact per-symbol instruction counts by gdb single-step of our own ld.so/libc;
-ls start-only takes < 60 s). Head h5 = this commit (job `loader-stack-depth-counts-5`):
+ls start-only takes < 60 s). Head h5 = this commit (jobs `loader-stack-depth-counts-5`, rerun on the final head as `loader-stack-depth-counts-7`: same counts within 15):
 
 | row | base | h5 |
 |---|---|---|
