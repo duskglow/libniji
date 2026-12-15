@@ -406,6 +406,9 @@ fn the_young_heap_packs_small_classes_into_one_area() {
     // A freed block is reused by its own class only, lowest first.
     let d = al(16, ALIGN);
     assert_eq!((d.addr, al(112, ALIGN).addr), (area + 160, b.addr), "first fit by class");
+    // A class takes at most eight area blocks, then its slab.
+    let takes: Vec<usize> = (0..9).map(|_| al(64, ALIGN).addr).collect();
+    assert!(takes[..8].iter().all(|x| (area..area + (8 << 10)).contains(x)) && !(area..area + (256 << 10)).contains(&takes[8]), "{takes:x?}");
     // realloc: in place while the class fits, else a move.
     let same = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, a.addr, 20, |_, _, _| panic!("no copy")).unwrap().unwrap();
     assert_eq!(same.addr, a.addr);

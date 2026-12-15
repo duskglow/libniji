@@ -333,11 +333,18 @@ const K_FREE: usize = 5;
 /// words, at least one, at most the words that hold blocks. The words past it hold no live block
 /// and are never read; [`Heap::refill`] moves it up one word at a time.
 const K_END: usize = 6;
+/// The class's packing-area state (D-3.35): bits 0..16 the granule + 1 of its latest freed area
+/// block (0: none), bits 16..24 the blocks it has taken from the area. Written only while the
+/// process has one thread, when that thread's cache is the only one.
+const K_AREA: usize = 7;
+/// Area blocks a class takes at most (reuse included); then it takes its slab, whose fast paths
+/// serve a class that allocates often for less than the area's slow path.
+const AREA_TAKES: u64 = 8;
 /// Bitmap words per `K_FREE` bit: 64 bits cover a whole bitmap.
 const GROUP_SHIFT: u32 = 2;
 const _: () = assert!(BITMAP_WORDS >> GROUP_SHIFT <= 64);
 /// Eight words (one cache line) per class: the index is a shift, and a class's words never
-/// straddle two lines. Word 7 is unused.
+/// straddle two lines. Word 7 ([`K_AREA`]): the class's packing-area state.
 const CLASS_WORDS: usize = 8;
 const C_LARGE: usize = C_CLASS + NCLASSES * CLASS_WORDS;
 const CACHE_WORDS: usize = 496;
@@ -621,11 +628,10 @@ pub struct Heap {
     peak_large_blocks: AtomicUsize,
     peak_large_mapped: AtomicUsize,
     /// The packing area ([`AREA`]): its base (0: none), its map, the granules carved so far,
-    /// and the classes that may have a freed block in it.
+    /// (Per class, the cache word [`K_AREA`].)
     area: AtomicUsize,
     area_map: AtomicUsize,
     area_top: AtomicUsize,
-    area_freed: AtomicU64,
 }
 
 impl Default for Heap {
@@ -908,7 +914,6 @@ impl Heap {
             area: AtomicUsize::new(0),
             area_map: AtomicUsize::new(0),
             area_top: AtomicUsize::new(0),
-            area_freed: AtomicU64::new(0),
         }
     }
 
@@ -2293,7 +2298,7 @@ impl Heap {
                 if let Some(kk) = k.as_ref()
                     && kk.class(c, K_CUR) == 0
                     && let mode::Now::Alone(m) = mode::now()
-                    && let Some(b) = self.area_take(m, sys, pages, c, align)
+                    && let Some(b) = self.area_take(m, sys, pages, kk, c, align)
                 {
                     return Some(b);
                 }
@@ -2316,7 +2321,7 @@ impl Heap {
         if let Some(c) = class_for(size, align).filter(|_| size <= MAX_REQUEST && align.is_power_of_two())
             && let Some(k) = self.cache(sys, pages)
             && k.class(c, K_CUR) == 0
-            && let Some(b) = self.area_take(m, sys, pages, c, align)
+            && let Some(b) = self.area_take(m, sys, pages, &k, c, align)
         {
             return Some(b);
         }
@@ -2328,9 +2333,10 @@ impl Heap {
     /// is full. Only while the process has one thread (`Alone`): nothing else carves or reuses
     /// area blocks concurrently, and once a thread exists the area only takes frees.
     #[inline(never)]
-    fn area_take<S: Sys, P: Pages>(&self, m: mode::Alone, sys: &S, pages: &P, c: usize, align: usize) -> Option<Block> {
+    fn area_take<S: Sys, P: Pages>(&self, m: mode::Alone, sys: &S, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Block> {
         let size = CLASSES[c];
-        if align > ALIGN || size > AREA_BLOCK_MAX {
+        let st = k.class(c, K_AREA);
+        if align > ALIGN || size > AREA_BLOCK_MAX || st >> 16 >= AREA_TAKES {
             return None;
         }
         let mut base = self.area.load(Relaxed);
@@ -2339,39 +2345,21 @@ impl Heap {
         }
         let map = pages.words(self.area_map.load(Relaxed), AREA_WORDS);
         let tag = w64(c) + 1;
-        if self.area_freed.load(Relaxed) & (1 << c) != 0
-            && let Some(g) = self.area_reuse(map, c)
-        {
-            return Some(Block { addr: base + g * ALIGN, usable: size, zeroed: false });
-        }
-        let g = self.area_top.load(Relaxed);
-        if g + size / ALIGN > AREA_MAP {
-            return None;
-        }
-        self.area_top.store(g + size / ALIGN, Relaxed);
-        map[g / 8].fetch_or((tag | AREA_LIVE) << (8 * (g % 8)), Release);
-        Some(Block { addr: base + g * ALIGN, usable: size, zeroed: false })
-    }
-
-    /// The lowest freed area block of class `c`, marked live again (its granule), or `None`,
-    /// which clears the class's freed flag. Under [`Heap::area_take`]'s one-thread proof.
-    #[cold]
-    #[inline(never)]
-    fn area_reuse(&self, map: &[AtomicU64], c: usize) -> Option<usize> {
-        // A byte equal to the tag (class + 1, not live): the lowest zero byte of the XOR.
-        const ONES: u64 = 0x0101_0101_0101_0101;
-        let tag = w64(c) + 1;
-        for (j, w) in map.iter().enumerate() {
-            let x = w.load(Relaxed) ^ (tag * ONES);
-            let z = x.wrapping_sub(ONES) & !x & (ONES << 7);
-            if z != 0 {
-                let sh = z.trailing_zeros() & !7;
-                w.fetch_or(AREA_LIVE << sh, Relaxed);
-                return Some(j * 8 + uz(u64::from(sh / 8)));
+        // The class's latest freed block, if it is still free (first fit by class).
+        let g = match uz(st & 0xffff).checked_sub(1) {
+            Some(g) if (map[(g / 8) % AREA_WORDS].load(Relaxed) >> (8 * (g % 8))) & 0xff == tag => g,
+            _ => {
+                let g = self.area_top.load(Relaxed);
+                if g + size / ALIGN > AREA_MAP {
+                    return None;
+                }
+                self.area_top.store(g + size / ALIGN, Relaxed);
+                g
             }
-        }
-        self.area_freed.fetch_and(!(1 << c), Relaxed);
-        None
+        };
+        map[(g / 8) % AREA_WORDS].fetch_or((tag | AREA_LIVE) << (8 * (g % 8)), Release);
+        k.set_class(c, K_AREA, ((st >> 16) + 1) << 16);
+        Some(Block { addr: base + g * ALIGN, usable: size, zeroed: false })
     }
 
     /// The packing area's base, claimed once by the first block that goes there (D-3.35): slab
@@ -2430,7 +2418,13 @@ impl Heap {
             if w.fetch_and(!(AREA_LIVE << sh), AcqRel) & (AREA_LIVE << sh) == 0 {
                 return Err(Misuse::DoubleFree);
             }
-            self.area_freed.fetch_or(1 << c, Relaxed);
+            // Kept in the freeing thread's cache for its class's next area block: while the
+            // process has one thread that cache is the only one; once threads exist the area
+            // takes no blocks and the word is never read.
+            if let Some(k) = Self::own_cache(pages) {
+                let g = (addr - self.area.load(Relaxed)) / ALIGN;
+                k.set_class(c, K_AREA, (k.class(c, K_AREA) & !0xffff) | (w64(g) + 1));
+            }
             Ok(())
         }))
     }
