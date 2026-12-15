@@ -37,7 +37,16 @@ docs/release-notes.d/HEAP-START-FOOTPRINT.md.
    bitmaps on already-touched pages) is not started.
 3. Window bin 0 headroom: 56 bytes at head6 (824 at base) from the area code in free_entry/alloc_slow; not yet moved.
 
+## Jobs (shiki)
+
+Running on 57d49b992 (code = ba3e3f254 + the test's unwrap): heap-start-footprint-2-gate-3 (gate.sh: affected tier,
+full-profile so + hot_text_products, cargo xtask test, then counts.sh base vs final) and heap-start-footprint-2-plants-3.
+Superseded: heap-start-footprint-2-gate (clippy expect_used in the new test), -gate-2 and -plants-2 (killed: started
+on an unsynced tree, sync was BUSY), -plants-1 (2/2 caught, before the unwrap fix). Measurement jobs: -prod-base
+(baseline), -prod-head6, -variants, -variants-2 (miss8/miss3 products), -counts-ab (the A/B table above).
+
 ## Exact next step
 
-Read the gate log heap-start-footprint-2-gate (shiki) for the final counts; then item 1 above, measuring with
-~/work/HEAP-START-FOOTPRINT-2/counts.sh (shiki) and variants.sh for AREA_TAKES A/B.
+`~/bin/jobwait heap-start-footprint-2-gate-3 heap-start-footprint-2-plants-3` on shiki; fix any red (find and
+empty-main should now be green). Then item 1 above, measuring with ~/work/HEAP-START-FOOTPRINT-2/counts.sh and
+variants.sh (shiki) for AREA_TAKES A/B.
