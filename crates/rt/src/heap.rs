@@ -390,7 +390,8 @@ const AREA_MAP: usize = AREA / ALIGN;
 const AREA_WORDS: usize = AREA_MAP / 8;
 const AREA_BLOCK_MAX: usize = 1024;
 const AREA_LIVE: u64 = 0x80;
-const _: () = assert!(AREA <= SLAB && NCLASSES < AREA_LIVE as usize && AREA_BLOCK_MAX <= AREA);
+// A class + 1 fits below the live bit.
+const _: () = assert!(AREA <= SLAB && AREA_LIVE == 0x80 && NCLASSES < 0x80 && AREA_BLOCK_MAX <= AREA);
 
 /// The size classes: 16-byte steps to 128, eight per doubling to 1024 (a step of at most an
 /// eighth of the class below), then four per doubling up to 64 KiB (D-3.26). Eight per

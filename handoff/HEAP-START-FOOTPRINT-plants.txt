@@ -8,3 +8,13 @@ area-bound | crates/rt/src/heap.rs | lit:if g + size / ALIGN > AREA_MAP { ==> if
 area-stats | crates/rt/src/heap.rs | lit:if t & AREA_LIVE != 0 { ==> if t & AREA_LIVE == 0x100 { | cargo test -p niji-rt --test heap_and_sync the_young_heap | msg:the_young_heap_packs_small_classes_into_one_area
 area-reuse-slot | crates/rt/src/heap.rs | lit:& 0xff == tag => g, ==> & 0xff == tag + 1 => g, | cargo test -p niji-rt --test heap_and_sync the_young_heap | msg:the_young_heap_packs_small_classes_into_one_area
 area-take-cap | crates/rt/src/heap.rs | lit:st >> 16 >= AREA_TAKES ==> st >> 16 >= AREA_TAKES + 8 | cargo test -p niji-rt --test heap_and_sync the_young_heap | msg:the_young_heap_packs_small_classes_into_one_area
+# cargo xtask plants results (9 plants: 9 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# area-unaligned: CAUGHT, caught by heap_and_sync the_young_heap_packs_small_classes_into_one_area
+# area-double-free: CAUGHT, caught by heap_and_sync the_young_heap_packs_small_classes_into_one_area
+# area-class: CAUGHT, caught by heap_and_sync the_young_heap_packs_small_classes_into_one_area
+# area-slab0: CAUGHT, caught by heap_and_sync the_young_heap_packs_small_classes_into_one_area
+# area-one-thread: CAUGHT, caught by heap_and_sync the_young_heap_packs_small_classes_into_one_area
+# area-bound: CAUGHT, caught by heap_and_sync the_young_heap_packs_small_classes_into_one_area
+# area-stats: CAUGHT, caught by heap_and_sync the_young_heap_packs_small_classes_into_one_area
+# area-reuse-slot: CAUGHT, caught by heap_and_sync the_young_heap_packs_small_classes_into_one_area
+# area-take-cap: CAUGHT, caught by heap_and_sync the_young_heap_packs_small_classes_into_one_area
