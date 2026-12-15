@@ -2,3 +2,4 @@
 seal-off-never | crates/boundary/src/trusted.rs | lit:SEAL_OFF.store(true, Relaxed); ==> | cargo test -p niji-products --test text accepted_locale_files_are_sealed | msg:mseal calls in a process
 seal-skipped | crates/boundary/src/locale.rs | lit:if locale && len != 0 { ==> if false && len != 0 { | cargo test -p niji-products --test text accepted_locale_files_are_sealed | msg:mseal calls in a process
 seal-off-any-error | crates/boundary/src/trusted.rs | lit:matches!(e, Errno::ENOSYS ==> matches!(e, Errno::EINVAL | cargo test -p niji-products --test text accepted_locale_files_are_sealed | msg:mseal calls in a process
+seal-under-filter | crates/boundary/src/trusted.rs | lit:if niji::system::seccomp_filtered(&crate::sys::CSys) { ==> if false { | cargo test -p niji-products --test image sandbox_products::systemd_system_service_profile | msg:status 159

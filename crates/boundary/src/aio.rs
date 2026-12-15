@@ -145,7 +145,7 @@ use core::sync::atomic::{AtomicI32, AtomicU32, AtomicUsize, Ordering::{AcqRel, A
 
 use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
-use niji_kernel::ops::{FcntlInt, PrctlInt};
+use niji_kernel::ops::FcntlInt;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{SigEvent, SigInfo, Timespec, CLOCK_MONOTONIC, EFD_CLOEXEC, EFD_NONBLOCK, O_DSYNC, O_NONBLOCK, O_SYNC, S_IFBLK, S_IFMT, S_IFREG, SIGEV_NONE, SIGEV_SIGNAL, SIGEV_THREAD};
 use niji_legacy::pthread_compat::ATTR_WORDS;
@@ -1155,19 +1155,7 @@ fn ring_excluded<K: Uring>(k: &K) -> bool {
     FORCE_WORKERS.load(Relaxed) != 0
         || crate::process::secure_getenv(b"NIJI_AIO_URING").map(crate::strz::env_value) == Some(&b"0"[..])
         || crate::process::secure()
-        || seccomp_filtered(k)
-}
-
-/// Whether a seccomp filter may be installed on the calling thread (which makes the ring and its
-/// helper). First procfs, which needs no `prctl`: a `Seccomp:` value other than 0 settles it
-/// (a filter that kills or lies on `prctl` is then never asked). Only when procfs says 0 or
-/// cannot be read is `PR_GET_SECCOMP` asked, and anything but 0 from it (2 with a filter; a
-/// filter may also make the call fail, with any error) counts as a filter too.
-fn seccomp_filtered<K: Uring>(k: &K) -> bool {
-    match niji::system::seccomp_mode(k) {
-        Some(m) if m != 0 => true,
-        _ => k.prctl_int(PrctlInt::GetSeccomp, 0, 0) != Ok(0),
-    }
+        || niji::system::seccomp_filtered(k)
 }
 
 /// The kernel as the engine choice sees it: the `Sys` calls, and the io_uring calls, which are

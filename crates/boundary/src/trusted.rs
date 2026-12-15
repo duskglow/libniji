@@ -87,16 +87,20 @@ pub(crate) fn report_ignored(kind: Kind, id: &Identity, why: Reason, file: &[u8]
     let _ = niji::trust_report::report(&crate::sys::CSys, &r, niji::trust_report::Setting { secure, debug });
 }
 
-/// Whether `mseal` was refused once in this process (`ENOSYS`: a kernel before 6.10; `EPERM`: a
-/// sandbox that denies it). A `fork` child inherits it with the same kernel.
-static SEAL_OFF: AtomicBool = AtomicBool::new(false);
+niji_kernel::phase! { first_use(setlocale), zeroed;
+    /// Whether sealing is off for this process: a seccomp filter was seen, or `mseal` was refused
+    /// (`ENOSYS`: a kernel before 6.10; `EPERM`: a filter that fails it). A `fork` child inherits
+    /// it with the same kernel and filters.
+    static SEAL_OFF: AtomicBool = AtomicBool::new(false);
+}
 
 /// Seal the read-only view `[addr, addr + len)` of a trusted file the reader accepted and keeps
 /// until exit (D-X.254, TRUSTED-FILES-THREAT-MODEL G2): exploit hardening, so no later
 /// `mprotect`, `munmap` or `mremap` in the process changes it. Never a view libniji unmaps later
 /// (the loader's cache and preload views, a `dlopen`'s cache view). Silent: the first `ENOSYS` or
 /// `EPERM` turns sealing off for the process, so a kernel without `mseal` pays one failed call;
-/// any other failure leaves the view as it was.
+/// any other failure leaves the view as it was. Under a seccomp filter nothing is sealed: a filter
+/// that does not list `mseal` may kill the process at the call, before the kernel could answer.
 #[inline(always)]
 pub(crate) fn seal_kept(addr: usize, len: usize) {
     if !SEAL_OFF.load(Relaxed) {
@@ -104,10 +108,16 @@ pub(crate) fn seal_kept(addr: usize, len: usize) {
     }
 }
 
-/// [`seal_kept`]'s call, out of line and cold: a kernel without `mseal` runs it once.
+/// [`seal_kept`]'s calls, out of line and cold: a kernel without `mseal`, or a filtered process,
+/// runs it once. The filter check comes before every `mseal`: a filter installed after an
+/// earlier seal is still seen.
 #[cold]
 #[inline(never)]
 fn seal_now(addr: usize, len: usize) {
+    if niji::system::seccomp_filtered(&crate::sys::CSys) {
+        SEAL_OFF.store(true, Relaxed);
+        return;
+    }
     if let Err(e) = crate::raw::mseal(addr, len)
         && matches!(e, Errno::ENOSYS | Errno::EPERM)
     {

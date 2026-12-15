@@ -12,6 +12,7 @@ use crate::mem::TryVec;
 use niji_kernel::fd::Fd;
 use niji_kernel::machine::Machine;
 use niji_kernel::path::KStr;
+use niji_kernel::ops::PrctlInt;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{Rlimit, Statfs, O_CLOEXEC, O_RDONLY};
 
@@ -240,6 +241,19 @@ pub fn seccomp_mode<S: Sys>(sys: &S) -> Option<u32> {
     }
     let _ = sys.close(fd);
     mode.and_then(|v| u32::try_from(v).ok())
+}
+
+/// Whether a seccomp filter may be installed on the calling thread, so that a system call the
+/// filter does not list may kill the process before the kernel answers. First procfs
+/// ([`seccomp_mode`]), which needs no `prctl`: a value other than 0 settles it (a filter that
+/// kills or lies on `prctl` is then never asked). Only when procfs says 0 or cannot be read is
+/// `PR_GET_SECCOMP` asked, and anything but 0 from it (2 with a filter, or any failure) counts as
+/// a filter. A filter is never removed, so `true` stays true for the thread.
+pub fn seccomp_filtered<S: Sys>(sys: &S) -> bool {
+    match seccomp_mode(sys) {
+        Some(m) if m != 0 => true,
+        _ => sys.prctl_int(PrctlInt::GetSeccomp, 0, 0) != Ok(0),
+    }
 }
 
 /// A scanner for one numeric field of a procfs `status` text, fed in chunks: the line that
