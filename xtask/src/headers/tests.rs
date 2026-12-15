@@ -524,3 +524,33 @@ fn a_vector_typedef_is_emitted_as_a_vector() {
     let summary = r.unwrap_or_else(|e| panic!("{e}"));
     assert!(summary.contains("typedefs 3 rows, 0 failed"), "{summary}");
 }
+
+/// C11 7.20.2 and 7.8.1 (the limits and formats match their type), GCC manual "Common Predefined Macros": the ILP32
+/// definition of a data-model macro (D-X.290). Defects: a 64-bit format left "l", a pointer format given a modifier, an
+/// LP64 limit kept under ILP32, an unsigned long mask truncated to the wrong value, an unknown wide value let through.
+#[test]
+fn ilp32_values_follow_the_compiler_model() {
+    use super::datamodel::{compiler_type, ilp32_intc, ilp32_value};
+    let v = |n: &str, t: &str, x: &str| ilp32_value(n, t, x);
+    assert_eq!(v("PRId64", "", "\"ld\""), Ok(Some("\"lld\"".into())));
+    assert_eq!(v("SCNuMAX", "", "\"lu\""), Ok(Some("\"llu\"".into())));
+    assert_eq!(v("PRIxPTR", "", "\"lx\""), Ok(Some("\"x\"".into())));
+    assert_eq!(v("PRId32", "", "\"d\""), Ok(None));
+    assert!(v("PRId64", "", "\"lld\"").is_err());
+    assert_eq!(v("SIZE_MAX", "unsigned long", "18446744073709551615"), Ok(Some("__SIZE_MAX__".into())));
+    assert_eq!(v("LONG_MAX", "long", "9223372036854775807"), Ok(Some("__LONG_MAX__".into())));
+    assert_eq!(v("LONG_MIN", "long", "-9223372036854775808"), Ok(Some("(-__LONG_MAX__ - 1L)".into())));
+    assert_eq!(v("ULONG_MAX", "unsigned long", "18446744073709551615"), Ok(Some("(__LONG_MAX__ * 2UL + 1UL)".into())));
+    assert_eq!(v("PAGE_MASK", "unsigned long", "18446744073709547520"), Ok(Some("4294963200UL".into())));
+    assert_eq!(v("X_SMALL", "long", "4096"), Ok(None));
+    assert!(v("X_WIDE", "long", "4294967296").is_err());
+    assert!(v("X_WIDE", "unsigned long", "4294967296").is_err());
+    assert_eq!(ilp32_intc("INT64_C"), Some("c ## LL"));
+    assert_eq!(ilp32_intc("INT32_C"), None);
+    assert_eq!(compiler_type("u_int64_t").as_deref(), Some("__UINT64_TYPE__"));
+    assert_eq!(compiler_type("__quad_t").as_deref(), Some("__INT64_TYPE__"));
+    assert_eq!(compiler_type("__off64_t").as_deref(), Some("__INT64_TYPE__"));
+    assert_eq!(compiler_type("uint_least16_t").as_deref(), Some("__UINT_LEAST16_TYPE__"));
+    assert_eq!(compiler_type("register_t"), None);
+    assert_eq!(compiler_type("int_fast32_t"), None);
+}
