@@ -2,7 +2,7 @@
   "task": "HEAP-START-FOOTPRINT-2",
   "result": "INCOMPLETE: miss-path area take back with its layout fixed (bin 0 headroom 56 -> 1080 B, tool 2/2 windows); faults lower on every row; en start-up instructions still +1.2K..+3.4K over the base, du +0.09%",
   "branch": "task/heap-start-footprint-2",
-  "head": "5baeecfde",
+  "head": "dc8963e2c",
   "jobs": [
     {"host": "shiki", "label": "heap-start-footprint-2-gate-5"},
     {"host": "shiki", "label": "heap-start-footprint-2-plants-5"}
