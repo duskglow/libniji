@@ -1,67 +1,42 @@
-# EMPTY-MAIN-BOUND-DRIFT (leg 1: attribution), branch task/empty-main-bound-drift
+# EMPTY-MAIN-BOUND-DRIFT (legs 1-2), branch task/empty-main-bound-drift
 
-Base and head: origin/next c43f65bf4; this leg only measured (no code change, nothing to land yet).
+Base c43f65bf4 (origin/next when the run started; next has since gained only BUILD-MODES-NOT-UMASK). Code commit
+6a78142ff; the head is the commit that adds this note and the report.
 
-## Attribution (done; do not redo)
+## What leg 2 did (done; do not redo)
 
-The bound was set by DL-LAZY-START-COST (4de94151b, landed with merge 6b761cb1e): Zen 1 fast 128,996 / 95,828 =
-13462, limit 13467 = 129,051 user instructions. Since then three merges changed loader or libc.so.6 code. Each was
-built on mei (Skylake-SP, fast products, `cargo xtask so` in one RAM tree) and the test's exact program was counted
-(its link, `oracle/exec_instr.c`, 21 runs, every run identical; reference 101,501 in all four):
+- `niji_kernel::auxv::AuxIndex` + `AuxRead` (extend the pillar, §19): one pass over the vector notes each key's
+  first pair (keys below 64, `u8` pair numbers); keys >= 64 and keys first seen past pair 255 fall back to
+  `Auxv::get`'s scan, so every answer is `Auxv::get`'s by construction (test `aux_index_answers_as_auxv` compares
+  all keys 0..80 plus large ones over five vectors). `start::secure`, `start::program`, `Arch::page_size` take
+  `&impl AuxRead`; `Arch::features` still takes `&Auxv` (test impls override it).
+- `niji_ld_start` builds one `AuxIndex`; secure mode reads the moved vector again (the move may overwrite `first`).
+- `open_start`: the wrapper is gone. The binding guard runs where a candidate is accepted (Mapped: its `dynm`;
+  Unmapped: no soname, as before; View: `bind_view`, shared with `open_candidate`), and the `Found` is written
+  into the caller's `&mut Option<Found>`; `link` reads `found` in place (no take/put-back round trip).
+  Differences in order only: on a soname refusal the View path now unmaps before closing (open_candidate's
+  order); `bind_view` also clears `checked` for `open_candidate` (its doc already said so).
+- Decision D-27.122.
 
-| merge | landing | user instr (perf) | delta | callgrind delta |
-| 6b761cb1e | dl-lazy-start-cost-4 (bound set) | 129,292 | | (30,584 total) |
-| 36dae9f42 | loader-files-trust-4 | 129,532 | +240 | +227 |
-| fc29c9a68 | loader-cache-soname-3 | 129,749 | +217 | +238 |
-| 4e754dc9b | start-writable-layout-3 (= products of head c43f65bf4) | 129,716 | -33 | 0 |
+## Counts (mei, Skylake-SP, the test's exact program, 21 identical runs; reference 101,501)
 
-On mei next passes (12780 against 13182). On the Zen 1 host (keke) next reads 129,531 (locale-files-trust-8-nextbase2,
-95,828 reference: 13518), so Zen 1 needs at least -480 user instructions to pass at 13467. Keke's other 12-15 gate logs
-read 129,102 to 129,524 on story branches. mei shows no environment effect: CPU affinity (1 to 48 CPUs) and cwd give the same
-129,292. The count on keke at 6b761cb1e itself was not measured, so how much of keke's +535 came before the two
-trust merges is unknown (mei's matching delta is +424).
+| build | user instr (perf) | callgrind total |
+| 6b761cb1e (bound set) | 129,292 | 30,584 |
+| 4e754dc9b (= base products) | 129,716 | 31,049 |
+| head (l2b) | 129,075 | 30,282 |
 
-Per function (callgrind, exact; scripts below):
-- loader-files-trust-4 (+227): `niji_ld_start` +153: `aux.get(AT_UID)` and `aux.get(AT_EUID)` (entry.rs ~277) are two
-  more full linear scans of the auxiliary vector, on top of `Auxv::from_words` rescans at lines 256, 274, 308, 312 and
-  the gets for AT_RANDOM, AT_SECURE, AT_SYSINFO_EHDR, AT_ENTRY, AT_EXECFN. `entry::run` +34 (keep_program_name etc.),
-  `trusted::system_file` +34 (trust_facts loads, open_trusted when the preload file is absent).
-- loader-cache-soname-3 (+238): `niji_machine_memmove` +92, `image::open_start` +67, `link::link::{closure#12}` +65.
-  On the measured path (libc.so.6 found through LD_LIBRARY_PATH, `Via::Listed`) the new checks short-circuit, so this
-  is the new wrapper `open_start` -> `open_start_in` returning `Found` (a large enum) by value one more time, plus
-  `Bind` and the out-parameter `st`. It is waste, not the feature's cost.
+Per function (callgrind, base -> head): niji_ld_start 1713 -> 1173 (-540), niji_machine_memmove 1021 -> 791
+(-230), open_start 754 -> 723, link +23, link closure +12, Bind::binds +4. Head is below the build that set the
+bound (-217 on mei). Zen 1 (keke) was not measured (not this run's role): its next read 129,531 against the limit
+129,051; with mei's -641 it would read about 128,890. Projection only.
 
-The brief's premise counted the trust files cost (+227..+300) as an accepted feature cost. Per function, most of
-it is waste on this path: ~150 of loader-files-trust-4's +227 is repeated auxv scanning, and all of
-loader-cache-soname-3's +238 is moving data on a path whose checks do nothing.
+## Not done / open
 
-## Exact next step (leg 2)
+- Plant for the Unmapped soname guard: no test makes a cache hit whose headers pass but whose mapping fails;
+  the old wrapper's `_ => None` arm had no such test either.
+- Jobs: embd-plants (9/9 CAUGHT), embd-gate2 (direct gate on the final code), embd-s9 (§9: `cargo xtask test`, full-profile so + hot_text_products). embd-gate (superseded: only red was static lab-names, a host name in D-27.122, fixed in a73fe7d13; 2407 tests passed).
 
-1. Extend the pillar: give `niji_kernel::auxv::Auxv` (crates/kernel/src/auxv.rs) a one-pass multi-key read (e.g.
-   `pick<const N>(&self, keys: [u64; N]) -> [Option<u64>; N]`). In `niji_ld_start` build the `Auxv` once and read
-   AT_RANDOM, AT_SECURE, AT_UID, AT_EUID in one pass, and after the secure move read AT_SYSINFO_EHDR, AT_ENTRY,
-   AT_EXECFN in one pass. `words` is already bounded at AT_NULL by `auxv_len`, so an unchecked constructor can skip
-   from_words' rescan. Expected: most of the +153.
-2. loader-cache-soname-3: keep `Found` in place. Either do the soname/mode check inside `open_start_in` (one
-   function, the check before returning), or `#[inline(always)]` the inner function so the result is not copied.
-   Same for `open_candidate`. Check `link::{closure#12}` (try_open) for the `Bind` copy. Expected: ~+200 back.
-3. Count after each step with cgattr.sh (exact, callgrind) and attr.sh (perf, the test's counter), base 6b761cb1e and
-   head. If Zen 1 still reads over 129,051 after both, RULING NEEDED with the numbers: the remaining accepted
-   trust cost (about +75: preload open through `open_trusted`, trust facts) against the bound. Never loosen the row.
-   If the run can, measure on keke at 6b761cb1e and head (the 128,996 was a branch head, not the merge).
-4. Then: start-up code, so §9 applies: final gate plus `cargo xtask test` and
-   `NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1 cargo xtask nextest --test hot_text_products`,
-   plants for the pick primitive and the moved checks, release counts (§11).
+## Tools (mei ~/work/EMPTY-MAIN-BOUND-DRIFT/)
 
-## Tools (mei, ~/work/EMPTY-MAIN-BOUND-DRIFT/)
-
-trees/<sha> (git archive of each merge), attr.sh (build each tree in /mnt/zram/claude/EMPTY-MAIN-BOUND-DRIFT/build,
-count with exec_instr, keep products in out2/), cgattr.sh (callgrind per function; libc.so.6 found through
-`-rpath` so valgrind's launcher never sees LD_LIBRARY_PATH; with it, the host's interpreter loads libniji's libc and
-asserts), cgdiff.py (per-function deltas). Traps: (a) `rsync -a` of a git archive keeps commit-time mtimes, so cargo
-rebuilds nothing; use `rsync -rlpc`. (b) perf sampling (`-c 97`) was throttled to ~800 samples: useless here.
-
-## Jobs (mei)
-
-embd-attr2 (counts per merge, valid), embd-cgattr (callgrind per merge), embd-envprobe (affinity/cwd: no effect).
-Superseded: embd-attr (stale build: mtime trap), embd-perfattr (throttled sampling).
+count-l2.sh <tag> (snapshot ~/w/s1 into trees/<tag>, attr.sh, cgattr.sh against 4e754dc9b), cgd.py (per-function
+deltas). Traps from leg 1 still apply (rsync -rlpc, perf sampling throttled).
