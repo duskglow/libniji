@@ -20,6 +20,7 @@ pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<
     check_executable_segment(so)?;
     check_rw_file_page_end(so)?;
     check_relocated_data(so)?;
+    check_lbss_head(so)?;
     check_no_link_edge(so)?;
     check_no_static_unwinder(so)?;
     let symbolic = check_self_binding(so)?;
@@ -67,7 +68,9 @@ pub(super) fn exported_names(scopes: &BTreeMap<(String, String), String>) -> BTr
 /// `so.` phase sections (getopt's state, D-X.226, D-X.243). `tag` keeps each link's work directories apart.
 pub(super) fn prepare_libc_so_input(archive: &Path, product: &Path, tag: &str, input: &Path, scopes: &BTreeMap<(String, String), String>) -> Result<(), String> {
     weaken_names_in_archive(archive, &product.join(format!("weaken-so{tag}")), input, &weak_names(scopes)?)?;
-    crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), input, &product.join(format!("reloc-data-work{tag}")), &exported_names(scopes))?;
+    let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
+    crate::coldbss::move_relocated_data(&ar, input, &product.join(format!("reloc-data-work{tag}")), &exported_names(scopes))?;
+    crate::coldbss::move_page_cold(&ar, input, &product.join(format!("page-cold-work{tag}")))?;
     Ok(())
 }
 
