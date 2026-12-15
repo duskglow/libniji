@@ -13,7 +13,11 @@ __NIJI_BEGIN_C
 #if 1
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __blkcnt64_t;
+#  else
 typedef long __blkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___blkcnt_t
 #  define __NIJI_D___blkcnt_t 1
@@ -45,7 +49,11 @@ typedef unsigned long __dev_t;
 # endif
 # ifndef __NIJI_D___fsblkcnt64_t
 #  define __NIJI_D___fsblkcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __fsblkcnt64_t;
+#  else
 typedef unsigned long __fsblkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___fsblkcnt_t
 #  define __NIJI_D___fsblkcnt_t 1
@@ -53,7 +61,11 @@ typedef unsigned long __fsblkcnt_t;
 # endif
 # ifndef __NIJI_D___fsfilcnt64_t
 #  define __NIJI_D___fsfilcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __fsfilcnt64_t;
+#  else
 typedef unsigned long __fsfilcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___fsfilcnt_t
 #  define __NIJI_D___fsfilcnt_t 1
@@ -79,7 +91,11 @@ typedef unsigned int __id_t;
 # endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __ino64_t;
+#  else
 typedef unsigned long __ino64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___ino_t
 #  define __NIJI_D___ino_t 1
@@ -171,7 +187,11 @@ typedef int __key_t;
 # endif
 # ifndef __NIJI_D___loff_t
 #  define __NIJI_D___loff_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __loff_t;
+#  else
 typedef long __loff_t;
+#  endif
 # endif
 # ifndef __NIJI_D___mode_t
 #  define __NIJI_D___mode_t 1
@@ -183,7 +203,11 @@ typedef unsigned long __nlink_t;
 # endif
 # ifndef __NIJI_D___off64_t
 #  define __NIJI_D___off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __off64_t;
+#  else
 typedef long __off64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -203,7 +227,11 @@ typedef long __quad_t;
 # endif
 # ifndef __NIJI_D___rlim64_t
 #  define __NIJI_D___rlim64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __rlim64_t;
+#  else
 typedef unsigned long __rlim64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___rlim_t
 #  define __NIJI_D___rlim_t 1
@@ -227,7 +255,11 @@ typedef long __ssize_t;
 # endif
 # ifndef __NIJI_D___suseconds64_t
 #  define __NIJI_D___suseconds64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __suseconds64_t;
+#  else
 typedef long __suseconds64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___suseconds_t
 #  define __NIJI_D___suseconds_t 1
@@ -395,7 +427,11 @@ typedef long int_fast32_t;
 # endif
 # ifndef __NIJI_D_int_fast64_t
 #  define __NIJI_D_int_fast64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ int_fast64_t;
+#  else
 typedef long int_fast64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_int_fast8_t
 #  define __NIJI_D_int_fast8_t 1
@@ -491,7 +527,11 @@ typedef unsigned long uint_fast32_t;
 # endif
 # ifndef __NIJI_D_uint_fast64_t
 #  define __NIJI_D_uint_fast64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ uint_fast64_t;
+#  else
 typedef unsigned long uint_fast64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_uint_fast8_t
 #  define __NIJI_D_uint_fast8_t 1
@@ -549,54 +589,158 @@ typedef unsigned long uintptr_t;
 # define INT8_MIN (-128)
 # define INT16_MIN (-32768)
 # define INT32_MIN (-2147483647-1)
-# define INT64_MIN (-9223372036854775807L-1)
+# if defined __ILP32__
+#  define INT64_MIN (-__INT64_MAX__ - 1)
+# else
+#  define INT64_MIN (-9223372036854775807L-1)
+# endif
 # define INT8_MAX 127
 # define INT16_MAX 32767
 # define INT32_MAX 2147483647
-# define INT64_MAX 9223372036854775807L
+# if defined __ILP32__
+#  define INT64_MAX __INT64_MAX__
+# else
+#  define INT64_MAX 9223372036854775807L
+# endif
 # define UINT8_MAX 255
 # define UINT16_MAX 65535
 # define UINT32_MAX 4294967295U
-# define UINT64_MAX 18446744073709551615UL
+# if defined __ILP32__
+#  define UINT64_MAX __UINT64_MAX__
+# else
+#  define UINT64_MAX 18446744073709551615UL
+# endif
 # define INT_LEAST8_MIN (-128)
 # define INT_LEAST16_MIN (-32768)
 # define INT_LEAST32_MIN (-2147483647-1)
-# define INT_LEAST64_MIN (-9223372036854775807L-1)
+# if defined __ILP32__
+#  define INT_LEAST64_MIN (-__INT_LEAST64_MAX__ - 1)
+# else
+#  define INT_LEAST64_MIN (-9223372036854775807L-1)
+# endif
 # define INT_LEAST8_MAX 127
 # define INT_LEAST16_MAX 32767
 # define INT_LEAST32_MAX 2147483647
-# define INT_LEAST64_MAX 9223372036854775807L
+# if defined __ILP32__
+#  define INT_LEAST64_MAX __INT_LEAST64_MAX__
+# else
+#  define INT_LEAST64_MAX 9223372036854775807L
+# endif
 # define UINT_LEAST8_MAX 255
 # define UINT_LEAST16_MAX 65535
 # define UINT_LEAST32_MAX 4294967295U
-# define UINT_LEAST64_MAX 18446744073709551615UL
+# if defined __ILP32__
+#  define UINT_LEAST64_MAX __UINT_LEAST64_MAX__
+# else
+#  define UINT_LEAST64_MAX 18446744073709551615UL
+# endif
 # define INT_FAST8_MIN (-128)
-# define INT_FAST16_MIN (-9223372036854775807L-1)
-# define INT_FAST32_MIN (-9223372036854775807L-1)
-# define INT_FAST64_MIN (-9223372036854775807L-1)
+# if defined __ILP32__
+#  define INT_FAST16_MIN (-__LONG_MAX__ - 1L)
+# else
+#  define INT_FAST16_MIN (-9223372036854775807L-1)
+# endif
+# if defined __ILP32__
+#  define INT_FAST32_MIN (-__LONG_MAX__ - 1L)
+# else
+#  define INT_FAST32_MIN (-9223372036854775807L-1)
+# endif
+# if defined __ILP32__
+#  define INT_FAST64_MIN (-__INT64_MAX__ - 1)
+# else
+#  define INT_FAST64_MIN (-9223372036854775807L-1)
+# endif
 # define INT_FAST8_MAX 127
-# define INT_FAST16_MAX 9223372036854775807L
-# define INT_FAST32_MAX 9223372036854775807L
-# define INT_FAST64_MAX 9223372036854775807L
+# if defined __ILP32__
+#  define INT_FAST16_MAX __LONG_MAX__
+# else
+#  define INT_FAST16_MAX 9223372036854775807L
+# endif
+# if defined __ILP32__
+#  define INT_FAST32_MAX __LONG_MAX__
+# else
+#  define INT_FAST32_MAX 9223372036854775807L
+# endif
+# if defined __ILP32__
+#  define INT_FAST64_MAX __INT64_MAX__
+# else
+#  define INT_FAST64_MAX 9223372036854775807L
+# endif
 # define UINT_FAST8_MAX 255
-# define UINT_FAST16_MAX 18446744073709551615UL
-# define UINT_FAST32_MAX 18446744073709551615UL
-# define UINT_FAST64_MAX 18446744073709551615UL
-# define INTPTR_MIN (-9223372036854775807L-1)
-# define INTPTR_MAX 9223372036854775807L
-# define UINTPTR_MAX 18446744073709551615UL
-# define INTMAX_MIN (-9223372036854775807L-1)
-# define INTMAX_MAX 9223372036854775807L
-# define UINTMAX_MAX 18446744073709551615UL
-# define PTRDIFF_MIN (-9223372036854775807L-1)
-# define PTRDIFF_MAX 9223372036854775807L
+# if defined __ILP32__
+#  define UINT_FAST16_MAX (__LONG_MAX__ * 2UL + 1UL)
+# else
+#  define UINT_FAST16_MAX 18446744073709551615UL
+# endif
+# if defined __ILP32__
+#  define UINT_FAST32_MAX (__LONG_MAX__ * 2UL + 1UL)
+# else
+#  define UINT_FAST32_MAX 18446744073709551615UL
+# endif
+# if defined __ILP32__
+#  define UINT_FAST64_MAX __UINT64_MAX__
+# else
+#  define UINT_FAST64_MAX 18446744073709551615UL
+# endif
+# if defined __ILP32__
+#  define INTPTR_MIN (-__INTPTR_MAX__ - 1)
+# else
+#  define INTPTR_MIN (-9223372036854775807L-1)
+# endif
+# if defined __ILP32__
+#  define INTPTR_MAX __INTPTR_MAX__
+# else
+#  define INTPTR_MAX 9223372036854775807L
+# endif
+# if defined __ILP32__
+#  define UINTPTR_MAX __UINTPTR_MAX__
+# else
+#  define UINTPTR_MAX 18446744073709551615UL
+# endif
+# if defined __ILP32__
+#  define INTMAX_MIN (-__INTMAX_MAX__ - 1)
+# else
+#  define INTMAX_MIN (-9223372036854775807L-1)
+# endif
+# if defined __ILP32__
+#  define INTMAX_MAX __INTMAX_MAX__
+# else
+#  define INTMAX_MAX 9223372036854775807L
+# endif
+# if defined __ILP32__
+#  define UINTMAX_MAX __UINTMAX_MAX__
+# else
+#  define UINTMAX_MAX 18446744073709551615UL
+# endif
+# if defined __ILP32__
+#  define PTRDIFF_MIN (-__PTRDIFF_MAX__ - 1)
+# else
+#  define PTRDIFF_MIN (-9223372036854775807L-1)
+# endif
+# if defined __ILP32__
+#  define PTRDIFF_MAX __PTRDIFF_MAX__
+# else
+#  define PTRDIFF_MAX 9223372036854775807L
+# endif
 # define SIG_ATOMIC_MIN (-2147483647-1)
 # define SIG_ATOMIC_MAX 2147483647
-# define SIZE_MAX 18446744073709551615UL
-# ifndef WCHAR_MIN
-#  define WCHAR_MIN (-2147483647-1)
+# if defined __ILP32__
+#  define SIZE_MAX __SIZE_MAX__
+# else
+#  define SIZE_MAX 18446744073709551615UL
 # endif
-# define WCHAR_MAX 2147483647
+# ifndef WCHAR_MIN
+#  if defined __ILP32__
+#   define WCHAR_MIN (-__WCHAR_MAX__ - 1)
+#  else
+#   define WCHAR_MIN (-2147483647-1)
+#  endif
+# endif
+# if defined __ILP32__
+#  define WCHAR_MAX __WCHAR_MAX__
+# else
+#  define WCHAR_MAX 2147483647
+# endif
 # define WINT_MIN 0U
 # define WINT_MAX 4294967295U
 #endif
@@ -619,19 +763,51 @@ typedef unsigned long uintptr_t;
 # define UINT_LEAST64_WIDTH 64
 # define INT_FAST8_WIDTH 8
 # define UINT_FAST8_WIDTH 8
-# define INT_FAST16_WIDTH 64
-# define UINT_FAST16_WIDTH 64
-# define INT_FAST32_WIDTH 64
-# define UINT_FAST32_WIDTH 64
+# if defined __ILP32__
+#  define INT_FAST16_WIDTH __LONG_WIDTH__
+# else
+#  define INT_FAST16_WIDTH 64
+# endif
+# if defined __ILP32__
+#  define UINT_FAST16_WIDTH __LONG_WIDTH__
+# else
+#  define UINT_FAST16_WIDTH 64
+# endif
+# if defined __ILP32__
+#  define INT_FAST32_WIDTH __LONG_WIDTH__
+# else
+#  define INT_FAST32_WIDTH 64
+# endif
+# if defined __ILP32__
+#  define UINT_FAST32_WIDTH __LONG_WIDTH__
+# else
+#  define UINT_FAST32_WIDTH 64
+# endif
 # define INT_FAST64_WIDTH 64
 # define UINT_FAST64_WIDTH 64
-# define INTPTR_WIDTH 64
-# define UINTPTR_WIDTH 64
+# if defined __ILP32__
+#  define INTPTR_WIDTH __INTPTR_WIDTH__
+# else
+#  define INTPTR_WIDTH 64
+# endif
+# if defined __ILP32__
+#  define UINTPTR_WIDTH __INTPTR_WIDTH__
+# else
+#  define UINTPTR_WIDTH 64
+# endif
 # define INTMAX_WIDTH 64
 # define UINTMAX_WIDTH 64
-# define PTRDIFF_WIDTH 64
+# if defined __ILP32__
+#  define PTRDIFF_WIDTH __PTRDIFF_WIDTH__
+# else
+#  define PTRDIFF_WIDTH 64
+# endif
 # define SIG_ATOMIC_WIDTH 32
-# define SIZE_WIDTH 64
+# if defined __ILP32__
+#  define SIZE_WIDTH __SIZE_WIDTH__
+# else
+#  define SIZE_WIDTH 64
+# endif
 # define WCHAR_WIDTH 32
 # define WINT_WIDTH 32
 #endif
@@ -643,10 +819,26 @@ typedef unsigned long uintptr_t;
 # define UINT16_C(c) c
 # define INT32_C(c) c
 # define UINT32_C(c) c ## U
-# define INT64_C(c) c ## L
-# define UINT64_C(c) c ## UL
-# define INTMAX_C(c) c ## L
-# define UINTMAX_C(c) c ## UL
+# if defined __ILP32__
+#  define INT64_C(c) c ## LL
+# else
+#  define INT64_C(c) c ## L
+# endif
+# if defined __ILP32__
+#  define UINT64_C(c) c ## ULL
+# else
+#  define UINT64_C(c) c ## UL
+# endif
+# if defined __ILP32__
+#  define INTMAX_C(c) c ## LL
+# else
+#  define INTMAX_C(c) c ## L
+# endif
+# if defined __ILP32__
+#  define UINTMAX_C(c) c ## ULL
+# else
+#  define UINTMAX_C(c) c ## UL
+# endif
 
 __NIJI_END_C
 

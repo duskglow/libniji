@@ -4,14 +4,15 @@
 //! * `@@intc`: the `INTn_C`/`UINTn_C`/`INTMAX_C`/`UINTMAX_C` macros, derived from the `typedefs.tsv` rows of the
 //!   least-width types (C 7.20.4); a missing row is an error.
 //! * `@@iso10646` (inline): the `__STDC_ISO_10646__` value of the Unicode tables in `spec/unicode/`.
+//! * `@@ilp32` (inline): the data-model switch, [`datamodel::ILP32`] (D-X.290).
 //! * `@@stubs`: `__stub_<f>` for each function `spec/abi/stubs.tsv` lists as linkable but ENOSYS-only.
-use super::super::{tsv, Gen, Inline, Marker, Slice};
+use super::super::{datamodel, tsv, Gen, Inline, Marker, Slice};
 use std::fs;
 use std::path::Path;
 
 pub(super) const SLICE: Slice = Slice {
     markers: &[Marker { name: "@@intc", run: intc }, Marker { name: "@@stubs", run: stubs }],
-    inline: &[Inline { token: "@@iso10646", value: iso10646 }],
+    inline: &[Inline { token: "@@iso10646", value: iso10646 }, Inline { token: "@@ilp32", value: |_| Ok(datamodel::ILP32.into()) }],
     linked_elsewhere: &[],
 };
 
@@ -39,11 +40,9 @@ fn intc(g: &mut Gen<'_>, _args: &[&str]) {
         };
         let body = if suffix.is_empty() { "c".to_string() } else { format!("c ## {suffix}") };
         // The reference's form (macro-forms.tsv, as for the object-like macros): its definition replaces a program's.
-        if g.t.redefined(&g.header, &m) {
-            g.out.push(format!("# define {m}(c) {body}"));
-        } else {
-            g.out.extend([format!("# ifndef {m}"), format!("#  define {m}(c) {body}"), "# endif".into()]);
-        }
+        // Under ILP32 the 64-bit and greatest-width types are `long long` (D-X.290).
+        let redefined = g.t.redefined(&g.header, &m);
+        g.out.extend(datamodel::define(&m, &format!("{m}(c)"), &body, datamodel::ilp32_intc(&m), redefined));
     }
 }
 

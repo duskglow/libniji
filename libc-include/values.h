@@ -15,8 +15,16 @@ __NIJI_BEGIN_C
 # define CHARBITS ((unsigned long) 8UL)
 # define SHORTBITS ((unsigned long) 16UL)
 # define INTBITS ((unsigned long) 32UL)
-# define LONGBITS ((unsigned long) 64UL)
-# define PTRBITS ((unsigned long) 64UL)
+# if defined __ILP32__
+#  define LONGBITS ((unsigned long) (__LONG_WIDTH__ * 1UL))
+# else
+#  define LONGBITS ((unsigned long) 64UL)
+# endif
+# if defined __ILP32__
+#  define PTRBITS ((unsigned long) (__INTPTR_WIDTH__ * 1UL))
+# else
+#  define PTRBITS ((unsigned long) 64UL)
+# endif
 # define DOUBLEBITS ((unsigned long) 64UL)
 # define FLOATBITS ((unsigned long) 32UL)
 # define MINSHORT SHRT_MIN

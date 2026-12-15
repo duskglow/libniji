@@ -499,7 +499,11 @@ enum {
 #  endif
 # endif
 # ifndef LSMT_ROOT
-#  define LSMT_ROOT 18446744073709551615UL
+#  if defined __ILP32__
+#   define LSMT_ROOT (__LONG_MAX__ * 2UL + 1UL)
+#  else
+#   define LSMT_ROOT 18446744073709551615UL
+#  endif
 # endif
 # define MNT_ID_REQ_SIZE_VER0 24
 # ifndef MOVE_MOUNT__MASK

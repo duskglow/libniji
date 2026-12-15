@@ -44,10 +44,18 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 #  define UINT_WIDTH 32
 # endif
 # ifndef LONG_WIDTH
-#  define LONG_WIDTH 64
+#  if defined __ILP32__
+#   define LONG_WIDTH __LONG_WIDTH__
+#  else
+#   define LONG_WIDTH 64
+#  endif
 # endif
 # ifndef ULONG_WIDTH
-#  define ULONG_WIDTH 64
+#  if defined __ILP32__
+#   define ULONG_WIDTH __LONG_WIDTH__
+#  else
+#   define ULONG_WIDTH 64
+#  endif
 # endif
 # ifndef LLONG_WIDTH
 #  define LLONG_WIDTH 64
@@ -119,11 +127,19 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define SEM_VALUE_MAX 2147483647
 #endif
 #if 1
-# define LONG_MAX 9223372036854775807L
+# if defined __ILP32__
+#  define LONG_MAX __LONG_MAX__
+# else
+#  define LONG_MAX 9223372036854775807L
+# endif
 #endif
 #if __NIJI_POSIX >= 1
 # ifndef SSIZE_MAX
-#  define SSIZE_MAX LONG_MAX
+#  if defined __ILP32__
+#   define SSIZE_MAX __PTRDIFF_MAX__
+#  else
+#   define SSIZE_MAX LONG_MAX
+#  endif
 # endif
 #endif
 #if __NIJI_POSIX >= 2
@@ -186,7 +202,11 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define NL_TEXTMAX INT_MAX
 # define NZERO 20
 # define WORD_BIT 32
-# define LONG_BIT 64
+# if defined __ILP32__
+#  define LONG_BIT __LONG_WIDTH__
+# else
+#  define LONG_BIT 64
+# endif
 #endif
 #if 1
 # define CHAR_BIT 8
@@ -195,12 +215,20 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define SCHAR_MIN (-128)
 # define CHAR_MIN SCHAR_MIN
 # define INT_MIN (-2147483647-1)
-# define LONG_MIN (-9223372036854775807L-1)
+# if defined __ILP32__
+#  define LONG_MIN (-__LONG_MAX__ - 1L)
+# else
+#  define LONG_MIN (-9223372036854775807L-1)
+# endif
 # define SHRT_MAX 32767
 # define SHRT_MIN (-32768)
 # define UCHAR_MAX 255
 # define UINT_MAX 4294967295U
-# define ULONG_MAX 18446744073709551615UL
+# if defined __ILP32__
+#  define ULONG_MAX (__LONG_MAX__ * 2UL + 1UL)
+# else
+#  define ULONG_MAX 18446744073709551615UL
+# endif
 # define USHRT_MAX 65535
 #endif
 #if __NIJI_POSIX >= 1

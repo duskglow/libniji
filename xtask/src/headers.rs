@@ -48,6 +48,7 @@ use std::path::Path;
 
 mod aggregates;
 mod cond;
+mod datamodel;
 mod enums;
 mod functions;
 mod objects;

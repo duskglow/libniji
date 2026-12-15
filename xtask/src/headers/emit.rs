@@ -410,22 +410,31 @@ impl Gen<'_> {
             }
             return;
         }
-        let v = match self.macro_alias(name).map(|(a, _)| a).or_else(|| self.enum_macro(name)) {
-            Some(e) => e,
-            // macro-casts.tsv (D-X.204): a cast of the literal to the macro's type, which `#if` rejects.
-            None if self.t.casts.contains(name) => match self.macro_row(name).cloned() {
-                Some((ty, _)) => format!("(({ty}) {})", self.value(name)),
-                None => self.value(name),
-            },
-            None => self.value(name),
+        let named = self.macro_alias(name).map(|(a, _)| a).or_else(|| self.enum_macro(name));
+        // A data-model value (D-X.290): its ILP32 definition beside the tables' (x86-64) one.
+        let ilp32 = match (&named, self.macro_row(name).cloned()) {
+            (None, Some((ty, val))) => super::datamodel::ilp32_value(name, &ty, &val).unwrap_or_else(|e| {
+                self.errors.push(format!("{}: {e}", self.header));
+                None
+            }),
+            // A macro the reference spells as another (SSIZE_MAX as LONG_MAX): its own ILP32 value where it has one.
+            _ => super::datamodel::compiler_value(name).map(String::from),
         };
+        // macro-casts.tsv (D-X.204): a cast of the literal to the macro's type, which `#if` rejects.
+        let cast_to = self.macro_row(name).filter(|_| self.t.casts.contains(name)).map(|(ty, _)| ty.clone());
+        let cast = |v: String| match &cast_to {
+            Some(ty) => format!("(({ty}) {v})"),
+            None => v,
+        };
+        let v = match named {
+            Some(e) => e,
+            None => cast(self.value(name)),
+        };
+        let ilp32 = ilp32.map(cast);
         // The reference's form (macro-forms.tsv): a definition that replaces a program's earlier one is emitted
         // unconditionally, so the program's spelling (flex's `SIZE_MAX (~(size_t)0)`) is not the one in force.
-        if self.t.redefined(&self.header, name) {
-            self.out.push(format!("# define {name} {v}"));
-        } else {
-            self.out.extend([format!("# ifndef {name}"), format!("#  define {name} {v}"), "# endif".into()]);
-        }
+        let redefined = self.t.redefined(&self.header, name);
+        self.out.extend(super::datamodel::define(name, name, &v, ilp32.as_deref(), redefined));
     }
 
     /// The declaration of one table name of a visibility.tsv kind: every placement (`@@emit`, the rows test of
