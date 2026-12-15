@@ -1,0 +1,4 @@
+# TRUST-MSEAL plants (cargo xtask plants; run on a 6.8 kernel, where mseal is ENOSYS)
+seal-off-never | crates/boundary/src/trusted.rs | lit:SEAL_OFF.store(true, Relaxed); ==> | cargo test -p niji-products --test text accepted_locale_files_are_sealed | msg:mseal calls in a process
+seal-skipped | crates/boundary/src/locale.rs | lit:if locale && len != 0 { ==> if false && len != 0 { | cargo test -p niji-products --test text accepted_locale_files_are_sealed | msg:mseal calls in a process
+seal-off-any-error | crates/boundary/src/trusted.rs | lit:matches!(e, Errno::ENOSYS ==> matches!(e, Errno::EINVAL | cargo test -p niji-products --test text accepted_locale_files_are_sealed | msg:mseal calls in a process

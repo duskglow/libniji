@@ -6,6 +6,8 @@
 //! a mapping of a constant system path anywhere else (allow-list rows until the readers move here).
 
 use core::ffi::c_void;
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use niji::error::Errno;
 use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_NONBLOCK, O_RDONLY, Stat};
 use niji_trust::trust::{Facts, Identity, Kind, Reason, S_IFMT, S_IFREG, Verdict};
 use crate::conv;
@@ -83,4 +85,32 @@ pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, ma
 pub(crate) fn report_ignored(kind: Kind, id: &Identity, why: Reason, file: &[u8], program: &[u8], secure: bool, debug: bool) {
     let r = niji::trust_report::Report { kind: kind.name().as_bytes(), key: id.key(kind), file, reason: why.name().as_bytes(), program };
     let _ = niji::trust_report::report(&crate::sys::CSys, &r, niji::trust_report::Setting { secure, debug });
+}
+
+/// Whether `mseal` was refused once in this process (`ENOSYS`: a kernel before 6.10; `EPERM`: a
+/// sandbox that denies it). A `fork` child inherits it with the same kernel.
+static SEAL_OFF: AtomicBool = AtomicBool::new(false);
+
+/// Seal the read-only view `[addr, addr + len)` of a trusted file the reader accepted and keeps
+/// until exit (D-X.254, TRUSTED-FILES-THREAT-MODEL G2): exploit hardening, so no later
+/// `mprotect`, `munmap` or `mremap` in the process changes it. Never a view libniji unmaps later
+/// (the loader's cache and preload views, a `dlopen`'s cache view). Silent: the first `ENOSYS` or
+/// `EPERM` turns sealing off for the process, so a kernel without `mseal` pays one failed call;
+/// any other failure leaves the view as it was.
+pub(crate) fn seal_kept(addr: usize, len: usize) {
+    if SEAL_OFF.load(Relaxed) {
+        return;
+    }
+    if let Err(e) = crate::raw::mseal(addr, len) {
+        seal_refused(e);
+    }
+}
+
+/// [`seal_kept`]'s failure: `ENOSYS` or `EPERM` turns sealing off.
+#[cold]
+#[inline(never)]
+fn seal_refused(e: Errno) {
+    if matches!(e, Errno::ENOSYS | Errno::EPERM) {
+        SEAL_OFF.store(true, Relaxed);
+    }
 }

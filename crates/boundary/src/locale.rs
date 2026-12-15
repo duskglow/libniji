@@ -229,6 +229,14 @@ impl Mapper for Glue {
         mapped
     }
 
+    fn kept(&self, addr: usize, len: usize, locale: bool) {
+        // Only the archive and category files the trust verdict accepted (D-X.254, G2): the
+        // alias table and charmaps are mapped as they are.
+        if locale && len != 0 {
+            crate::trusted::seal_kept(addr, len);
+        }
+    }
+
     fn unmap(&self, addr: usize, len: usize) {
         // A mapping `map` made a moment ago and nothing has seen (D-7.7).
         let _ = crate::raw::munmap(addr, len);

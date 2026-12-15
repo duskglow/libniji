@@ -164,3 +164,70 @@ fn newlocale_masks_equal_the_reference() {
     assert_eq!(want.lines().count(), got.lines().count(), "line counts differ");
     assert_eq!(diffs, 0, "lines that differ from the reference");
 }
+
+/// The results `locale_seal.c` prints for its mappings of files under `LOCPATH`: the kernel line
+/// (`None` in a quiet run) and one `"<mprotect> <munmap>"` per mapping.
+fn seal_run(exe: &Path, locales: &Path, quiet: bool) -> (Option<String>, Vec<String>) {
+    let mut c = Command::new(exe);
+    c.env_clear().env("LOCPATH", locales).env("LANG", "en_US.UTF-8");
+    if quiet {
+        c.arg("quiet");
+    }
+    let o = c.output().unwrap();
+    assert!(o.status.success(), "{} failed: {:?}", exe.display(), o.status);
+    let out = String::from_utf8_lossy(&o.stdout).into_owned();
+    let kernel = out.lines().find_map(|l| l.strip_prefix("mseal ")).map(str::to_string);
+    let rows = out.lines().skip_while(|l| !l.starts_with("mappings ")).skip(1).map(str::to_string).collect();
+    (kernel, rows)
+}
+
+#[test]
+fn accepted_locale_files_are_sealed_where_the_kernel_can() {
+    // No spec clause: D-X.254 (TRUSTED-FILES-THREAT-MODEL G2). Where the kernel has mseal
+    // (Linux 6.10), every accepted locale mapping refuses mprotect and munmap with EPERM; without
+    // it, both succeed as on the reference, and the process makes one failed mseal call in all.
+    let r = root();
+    assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
+    let locales = r.join("target/test-locales");
+    std::fs::create_dir_all(&locales).unwrap();
+    if !ensure_locale(&locales, "en_US.UTF-8") {
+        skip_note::skipped("skipped: no localedef");
+        return;
+    }
+    if skip_note::missing("cc") {
+        skip_note::skipped("skipped: no C compiler");
+        return;
+    }
+    let dir = r.join("target/test-oracles");
+    std::fs::create_dir_all(&dir).unwrap();
+    let (host, ours) = (dir.join("locale_seal_host"), dir.join("locale_seal_niji"));
+    let pair = oracle::build_pair("crates/core/tests/oracle/locale_seal.c");
+    assert!(pair.build(&host, false), "locale_seal.c does not build against the host C library");
+    assert!(pair.build(&ours, true), "locale_seal.c does not link against the products");
+    let (kernel, rows) = seal_run(&ours, &locales, false);
+    // en_US.UTF-8 is one file per category: more than one mapping exercises the once-per-process switch.
+    assert!(rows.len() > 1, "libniji mapped {} locale files under LOCPATH", rows.len());
+    match kernel.as_deref() {
+        Some("available") => {
+            assert!(rows.iter().all(|x| x == "EPERM EPERM"), "a locale mapping is not sealed: {rows:?}");
+            skip_note::skipped("partly skipped: the kernel has mseal, so the one-failed-call count does not apply");
+        }
+        Some("absent") => {
+            assert!(rows.iter().all(|x| x == "ok ok"), "without mseal a locale mapping must change as on the reference: {rows:?}");
+            let (_, want) = seal_run(&host, &locales, false);
+            assert!(want.iter().all(|x| x == "ok ok"), "the reference's locale mappings: {want:?}");
+            if skip_note::missing("strace") {
+                skip_note::skipped("partly skipped: no strace to count the mseal calls");
+            } else {
+                let log = dir.join("locale_seal_niji.strace");
+                let o = Command::new("strace").arg("-o").arg(&log).arg(&ours).arg("quiet").env_clear().env("LOCPATH", &locales).env("LANG", "en_US.UTF-8").output().unwrap();
+                assert!(o.status.success(), "strace of locale_seal failed: {:?}", o.status);
+                let trace = std::fs::read_to_string(&log).unwrap();
+                let calls = trace.lines().filter(|l| l.starts_with("mseal(") || l.starts_with("syscall_0x1ce(")).count();
+                assert_eq!(calls, 1, "mseal calls in a process with {} locale mappings and no mseal", rows.len());
+            }
+            skip_note::skipped("partly skipped: the kernel has no mseal (Linux 6.10), so sealed mappings are not checked");
+        }
+        other => panic!("mseal probe: {other:?}"),
+    }
+}

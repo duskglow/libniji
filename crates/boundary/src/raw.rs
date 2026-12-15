@@ -198,6 +198,15 @@ pub(crate) fn munmap(addr: usize, len: usize) -> KResult<()> {
     Errno::decode(niji_sys_munmap(addr as i64, len as i64)).map(|_| ())
 }
 
+/// `mseal` (Linux 6.10; number 462 in the x86_64 and the generic table) of `[addr, addr + len)`:
+/// no later `mprotect`, `munmap`, `mremap` or discarding `madvise` in the process changes the
+/// range (mseal(2)). Not in `csys/syscalls.tsv`: the build host's 6.8 UAPI headers do not name
+/// it. Contract: the range is a mapping the caller keeps until exit.
+pub(crate) fn mseal(addr: usize, len: usize) -> KResult<()> {
+    const MSEAL: i64 = 462;
+    syscall(MSEAL, [addr as i64, len as i64, 0, 0, 0, 0]).map(|_| ())
+}
+
 /// `madvise(MADV_DONTNEED)`: the pages of the range read as zero afterwards. Contract: as for
 /// [`munmap`]; the contents are no longer needed.
 pub(crate) fn madvise_dontneed(addr: usize, len: usize) -> KResult<()> {
