@@ -1,0 +1,10 @@
+# NAMESER-COMPAT-IDENTIFIERS plants
+gen-literals | xtask/src/headers/enums.rs | lit:return (tag.is_some() && !shows_part).then_some(e); ==> return None; | cargo xtask headers-gen && python3 spec/tools/header_check.py --only 'nameser compat' | msg:header_check: [1-9][0-9]* failed
+one-literal | libc-include/arpa/nameser_compat.h | lit:# define T_TA ns_t_ta ==> # define T_TA 32768 | python3 spec/tools/header_check.py --only 'nameser compat' | msg:header_check: [1-9][0-9]* failed
+other-enumerator | libc-include/arpa/nameser_compat.h | lit:# define S_ZONE ns_s_zn ==> # define S_ZONE ns_s_qd | python3 spec/tools/header_check.py --only 'nameser compat' | msg:header_check: [1-9][0-9]* failed
+test-literal | libc-include/arpa/nameser_compat.h | lit:# define QUERY ns_o_query ==> # define QUERY 0 | cargo xtask so && cargo test -p niji-boundary --test niji_cc_headers -- nameser_compat | msg:nameser_compat_names_are.*(FAILED|panicked)
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# gen-literals: CAUGHT, caught by no test the log names
+# one-literal: CAUGHT, caught by no test the log names
+# other-enumerator: CAUGHT, caught by no test the log names
+# test-literal: CAUGHT, caught by niji_cc_headers nameser_compat_names_are_enumerators_that_leave_program_identifiers_alone
