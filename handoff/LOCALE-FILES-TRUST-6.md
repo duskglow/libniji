@@ -1,41 +1,49 @@
-# LOCALE-FILES-TRUST-6 handoff (TF-5, leg 7: the release-profile layout red)
+# LOCALE-FILES-TRUST-6 handoff (TF-5, leg 8: the release-profile layout red, tool mode 3/2)
 
-Branch task/locale-files-trust-6 (continues task/locale-files-trust-5; code approved there, this leg is layout only).
-Head: see handoff/reports/LOCALE-FILES-TRUST-6.json.
+Branch task/locale-files-trust-6 (continues task/locale-files-trust-5; code approved there, this story is layout only).
+Head: see handoff/reports/LOCALE-FILES-TRUST-6.json. Role keke:~/w/n2 (jobrun labels start `locale-files-trust-6-`).
 
-Step 0: clippy and `cargo xtask static` were green on the inherited head (1c2b85aa2).
+Do not redo: the trust code (approved at -5); the diagnosis below; the commits already on the branch.
 
-Cause of CI's red (release profile, WINDOW-BIN-BYTES): the locale start path grew hot text, and the planner
-(xtask/src/bins.rs: groups placed whole, widest signature first) then put the tool-mode-only group
-(textdomain, strtoul, strtol_narrow, getenv: 4020 bytes, plus the rebind,tool group 1428) in bin 1 instead of
-bin 2, so tool mode ran in 3 windows (budget 2). Measured on keke, NIJI_FULL_PROFILE=1 cargo xtask so:
-- origin/next: tool 2/2; tool-run bytes 117939 (bin0 59860, bin2 58079; bin 2 used 64649 of 65536).
-- inherited head, CI log: judge_file (1961 B, new) in bin 1, Mapper::map +751, file_as new 794, find_file new 284.
-- after commit 0b7b0262b (unmapped_owner `#[cold] #[inline(never)]`: it had been inlined into judge_file; find_file
-  `#[inline(always)]`): judge_file left the hot group, locale 2/2 (was 3), fork 2/2 (CI saw 1: layout jitter, so
-  the fork budget is NOT tightened: on this head it is 2, not 1), tool still 3/2: tool-run bytes 118855 (+916 over
-  next), the 5448-byte tool group sits in bin 1.
-- commit eec68b132: the charmap/alias branch of Mapper::map moved to `#[cold] #[inline(never)] map_plain`
-  (only locale files are on the start path). Result, job locale-files-trust-6-so2 (red, only WINDOW-BIN-BYTES):
-  locale 2/2, fork 2/2, tool still 3/2. Tool-run bytes 118278 (next 117939, so +339 left to remove; bin 1 still holds
-  the 5448-byte tool group). Members new or grown against next (tool mode): file_as new 1105 (a rename of the old
-  Source::file, ~+27 for the `locale` flag), Mapper::map +425 (631 -> 1056), find_named +44, niji_sys_openat new 15.
-  Layout files on keke: ~/work/lft6-base-layout-bins.tsv (next), ~/work/lft6-so2-layout-bins.tsv (this head).
+## Measured (keke, `NIJI_LAYOUT_BASE_BINS=~/work/lft6-base-layout-bins.tsv NIJI_FULL_PROFILE=1 cargo xtask so`)
+Windows per mode (release): every mode within budget except tool 3/2 (locale 2/2, fork 2/2: fork never read 1).
+Tool-run bytes (sum of hot members whose signature has `tool`; layout files in keke:~/work/lft6-*-layout-bins.tsv):
+- next 117939 (bin0 59860, bin2 58079); so2 (eec68b132) 118278; so3 (fbd9abfa8) 118212; so4 (fast path) 118248.
+- Growth against next sits in: Mapper::map 631 -> 990, Source::file/file_as 984 -> 1105, find_named +44,
+  niji_sys_openat +15 (new symbol).
+- fbd9abfa8 (one close site in open_judged; refusal test + reason name moved to cold `report_if_wrong`) saved only 66 bytes.
+- TRIED AND REVERTED (695ce7ffb, reverted at 8774c50df): a root-owned fast path in `trust::verdict`
+  with `verdict_checked` out of line. It cut Mapper::map by 131 bytes but the traced run (locale files owned by the
+  build user, not root) goes through `verdict_checked`, so it entered the hot list (+167): net +36. Lesson: the
+  trace's locale files are user-owned; the owner clauses ARE on the traced start path.
 
-Next step: remove about 400+ more bytes of tool-run text from the locale accept path (Mapper::map's locale branch is
-the +425), rebuild with `NIJI_LAYOUT_BASE_BINS=~/work/lft6-base-layout-bins.tsv NIJI_FULL_PROFILE=1 cargo xtask so`
-(role n2 holds this branch, synced at eec68b132; jobrun label must start `locale-files-trust-6-`) and read
-`~/logs/locale-files-trust-6-<label>.log` (`grep "windows per mode"`). Target: tool 2/2, every mode within its budget, start-up rows <= next. If tool is still 3: the
-tool group needs about 4020 bytes free in bin 2 at placement (base layout: ~/work/lft6-base-layout-bins.tsv on
-keke); cut tool-run bytes of the accept path further (candidates: Kind::bounds match inlined in verdict,
-Opened/Facts/Identity copies in open_judged, the 1024-byte path buffer in map_trusted, report_refused's
-reportable/name call moved into one cold function) and rebuild. No budget goes up (owner R2).
-If fork reads 1/2 on the final head, tighten its budget to 1 (layout/contracts.tsv, windows-release) only if it
-holds in the run that names it; it read 2 in this run's two builds.
+## Why tool is 3/2 (planner, xtask/src/bins.rs `plan` / `put`)
+The tool-only group (textdomain, strtoul, strtol_narrow, getenv: 4020 bytes) and the `rebind,rebind.pre,tool` group
+(1428) sit in bin 1 (together 5448 B) instead of bin 2 as on next. Bin 2 holds (so3/so4): locale,rebind,rebind.pre,tool
+44486 (+551 over next); locale,strings,strings.pre,tool 8696; rebind,rebind.pre,strings 2594; rebind-only 1224
+(that group was in bin 1 on next). Hot bytes in bin 2 ~60.8k of 65536, but `fits` uses the extent with 64-byte
+alignment padding, and the 1428 group (placed first, wider signature) did not fit bin 2 at its turn, so it opened
+`tool` in bin 1, and bin 1 then wins the 4020 group on the lowest-bin tie. Needed: about 400-700 fewer bytes in bin 2
+(or in bin 0, whose head-room is 1024) at placement time; exact number unknown (extent with padding is not printed).
 
-Then: `cargo xtask precheck`, direct-tier gate (`cargo xtask affected --run`), plants for the changed behaviour
-(the cold outlining has no behavioural change: one plant, cold-path accept still maps: the existing
-locale tests cover it), and the section-9 checks:
-`NIJI_FULL_PROFILE=1 cargo xtask nextest --test hot_text_products`, `cargo xtask test`.
+## Next step (one of; first is cheapest)
+1. Read the placement numerically instead of guessing: add a throw-away test or `eprintln!` run of `bins::plan` over
+   keke:~/work/lft6-so4-layout-bins.tsv items (bytes, align from the section name's prefix `h0xxxx`: members of
+   start-up-only groups align 16, others 64; see STARTUP_ALIGN) to print each group's turn, the extents of bins 0 and 2
+   and which bin refused it. That gives the exact number of bytes the 44486 group (Mapper::map, file_as, find_named,
+   openat) must lose. (Throw-away: do not commit it.)
+2. Then cut that many bytes on the locale accept path without touching the trust semantics: candidates measured
+   in the asm of Mapper::map (231 instructions): the 1024-byte buffer memset+memcpy in `map_trusted`; `trust_kind`'s
+   15-byte memcmp (secure() is called on both arms: compute it first); Identity copies (Stat -> trust Identity ->
+   Facts -> Opened -> gl::Identity, ~100 B); Opened returned through memory; file_as's new-file branch (record_file's
+   7 identity stores). A cut that keeps open_judged shared (the review asked for one sequence) is the rule.
+3. If the exact number is over ~600 bytes, flag a ruling: either the planner should put the `rebind,tool` group in the
+   bin both its start-up modes already touch before taking the lowest bin, or the rebind-only 1224-byte group
+   should not be placed ahead of the tool groups; both are tooling changes (owner R2 forbids only budget increases).
+   Do not raise any budget.
 
-Do not redo: the trust code (approved at -5); the diagnosis above.
+After the tool count is 2/2 with every mode within budget and start-up rows <= next: `cargo xtask precheck`,
+direct-tier gate (`cargo xtask affected --run`), plants for the changed behaviour (the cold outlining has no
+behaviour change: one plant, e.g. a refusal not reported through `report_if_wrong`; the existing locale tests cover
+the accept path), then `NIJI_FULL_PROFILE=1 cargo xtask nextest --test hot_text_products` and `cargo xtask test`.
+Fork's budget is not tightened (it reads 2/2 in every build here).
