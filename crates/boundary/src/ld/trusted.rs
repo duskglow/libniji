@@ -19,7 +19,6 @@ pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32,
     let who = Who { secure, real_uid: || real_uid, loader_owner, unmapped_owner: unmapped };
     crate::trusted::open_judged(path, |facts| trust::verdict(kind, facts, who), |fd, len| map_view(fd, len).ok())
 }
-}
 
 /// The owner of the file the kernel ran as the loader (M2): the `PT_INTERP` path of the program
 /// as written (`path_addr`), or `/proc/self/exe` when the loader was run as a command (0); never
