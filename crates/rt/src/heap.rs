@@ -2425,7 +2425,9 @@ impl Heap {
         Some(self.area_block(pages, addr)?.and_then(|(w, sh, c)| if (w.load(Acquire) >> sh) & AREA_LIVE != 0 { Ok(c) } else { Err(Misuse::DoubleFree) }))
     }
 
-    /// Free the packing-area block at `addr` from any thread: `None` outside the area.
+    /// Free the packing-area block at `addr` from any thread: `None` outside the area. Out of
+    /// line: inlined, it grew `free_slow` and the start-up text bin that holds it past its window.
+    #[inline(never)]
     fn area_free<P: Pages>(&self, pages: &P, addr: usize) -> Option<Result<(), Misuse>> {
         Some(self.area_block(pages, addr)?.and_then(|(w, sh, c)| {
             if w.fetch_and(!(AREA_LIVE << sh), AcqRel) & (AREA_LIVE << sh) == 0 {
