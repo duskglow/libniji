@@ -3,7 +3,7 @@
 //! `_nl_msg_cat_cntr`, and the `nl_catd` descriptors of `catopen`.
 //!
 //! Catalog files are opened with `O_NONBLOCK` and used only when `fstat` shows a regular file, so a
-//! FIFO never blocks; a regular file is mapped read-only, or copied into an anonymous mapping with
+//! FIFO never blocks; a regular file is mapped read-only, or read into an anonymous mapping with
 //! a NUL appended when its last byte is not one (so every string in it is terminated). An `nl_catd`
 //! is a heap block of [`CAT_WORDS`] words: a tag, then the image's address, length, file length and
 //! mapping length.
@@ -65,30 +65,48 @@ fn terminated<T>(buf: &mut [u8], path: &[u8], f: impl FnOnce(KStr<'_>) -> KResul
     f(KStr::from_nul_terminated(z).map_err(|_| Errno::ENOENT)?)
 }
 
-/// The image of the open regular file `fd` of `size` bytes (see the module documentation).
+/// The image of the open regular file `fd` of `size` bytes (see the module documentation). The
+/// last byte is read first: a file that ends in a NUL is mapped, any other is read straight into
+/// its copy (no page of it is touched twice).
 fn image_of(fd: Fd, size: usize, id: Identity) -> Load {
     if size == 0 {
         return Load::Image(Image { addr: EMPTY.as_ptr().expose_provenance(), len: 1, file_len: 0, map_len: 0, id });
     }
-    let Ok(region) = CSys.mmap(0, size, PROT_READ, MAP_PRIVATE, Some(fd), 0) else { return Load::Missing(Errno::ENOMEM) };
-    let addr = region.addr();
-    let bytes = conv::mapped_bytes(addr, size);
-    if bytes.last() == Some(&0) {
-        return Load::Image(Image { addr, len: size, file_len: size, map_len: size, id });
+    let mut last = [0xffu8];
+    let at = size.checked_sub(1).and_then(|l| i64::try_from(l).ok()).unwrap_or(i64::MAX);
+    if CSys.pread(fd, &mut last, at) == Ok(1) && last == [0] {
+        let Ok(region) = CSys.mmap(0, size, PROT_READ, MAP_PRIVATE, Some(fd), 0) else { return Load::Missing(Errno::ENOMEM) };
+        return Load::Image(Image { addr: region.addr(), len: size, file_len: size, map_len: size, id });
     }
-    let Some(len) = size.checked_add(1) else { return Load::Missing(Errno::ENOMEM) };
-    let copy = CSys.mmap(0, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0).map(|r| r.addr());
-    let r = match copy.ok().and_then(|c| conv::own_bytes(c, len).map(|dst| (c, dst))) {
-        Some((c, dst)) => {
-            if let Some(d) = dst.get_mut(..size) {
-                d.copy_from_slice(bytes);
-            }
-            Load::Image(Image { addr: c, len, file_len: size, map_len: len, id })
-        }
-        None => Load::Missing(Errno::ENOMEM),
+    copy_of(fd, size, id)
+}
+
+/// The file `fd`'s first `size` bytes (fewer if it is shorter now) in an anonymous mapping, a NUL
+/// after them.
+#[cold]
+#[inline(never)]
+fn copy_of(fd: Fd, size: usize, id: Identity) -> Load {
+    let Some(map_len) = size.checked_add(1) else { return Load::Missing(Errno::ENOMEM) };
+    let Ok(copy) = CSys.mmap(0, map_len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0).map(|r| r.addr()) else {
+        return Load::Missing(Errno::ENOMEM);
     };
-    let _ = raw::munmap(addr, size);
-    r
+    let Some(dst) = conv::own_bytes(copy, size) else {
+        let _ = raw::munmap(copy, map_len);
+        return Load::Missing(Errno::ENOMEM);
+    };
+    let mut got = 0usize;
+    while let Some(rest) = dst.get_mut(got..).filter(|r| !r.is_empty()) {
+        match CSys.pread(fd, rest, i64::try_from(got).unwrap_or(i64::MAX)) {
+            Ok(0) => break,
+            Ok(n) => got = got.saturating_add(n),
+            Err(Errno::EINTR) => {}
+            Err(e) => {
+                let _ = raw::munmap(copy, map_len);
+                return Load::Missing(e);
+            }
+        }
+    }
+    Load::Image(Image { addr: copy, len: got.saturating_add(1), file_len: got, map_len, id })
 }
 
 impl intl::Host for Catalogs {

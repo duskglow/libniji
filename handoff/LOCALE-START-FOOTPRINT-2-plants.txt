@@ -1,0 +1,7 @@
+# LOCALE-START-FOOTPRINT plants (run with `cargo xtask plants handoff/LOCALE-START-FOOTPRINT-plants.txt --dir <RAM dir> --timeout 900`)
+# The runner rebuilds the products for each mutant through `cargo xtask so` in the command.
+unterminated-copy-empty | crates/boundary/src/catalog.rs | lit:            Ok(n) => got = got.saturating_add(n), ==>             Ok(_) => break, | cargo xtask so && cargo test -p niji-products --test system -- catalogs_products::catalogs_equal_the_reference | msg:(FAILED|panicked)
+ctype-alnum-unchecked | crates/core/src/locale/ctype.rs | lit:let tables_ok = (0..nclasses).all( ==> let tables_ok = (0..nclasses.min(11)).all( | cargo test -p niji --test locale_data -- ctype_parse_rejects_a_corrupt_file_at_load | msg:(FAILED|panicked)
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# unterminated-copy-empty: CAUGHT, caught by system catalogs_products::catalogs_equal_the_reference
+# ctype-alnum-unchecked: CAUGHT, caught by locale_data ctype_parse_rejects_a_corrupt_file_at_load
