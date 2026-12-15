@@ -26,9 +26,11 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
+use niji_trust::env::{EnvValue, debug_asks_for};
+use niji_trust::trust::{self, Facts, Kind as TrustKind, Reason, Verdict, Who};
 use niji_kernel::uapi::{
     AF_UNIX, AT_SYMLINK_NOFOLLOW, MSG_DONTWAIT, MSG_NOSIGNAL, O_CLOEXEC, O_CREAT, O_DIRECTORY, O_EXCL, O_NOFOLLOW, O_PATH, O_WRONLY, S_IFDIR, S_IFMT, S_IFREG,
-    SOCK_CLOEXEC, SOCK_DGRAM, Stat,
+    O_RDONLY, SOCK_CLOEXEC, SOCK_DGRAM, Stat,
 };
 
 /// `LOG_AUTHPRIV | LOG_CRIT` (syslog(3): facility 10 << 3, severity 2): the restricted log, high severity.
@@ -209,21 +211,23 @@ fn send<S: Sys>(sys: &S, log: KStr<'_>, datagram: &[u8]) -> bool {
 
 /// Report `r` as the system does: to `/dev/log`, markers in the user's directory in `/dev/shm`.
 pub fn report<S: Sys>(sys: &S, r: &Report<'_>, how: Setting) -> Outcome {
-    report_in(sys, PATH_LOG, MARKER_DIR, r, how)
+    report_in(sys, PATH_LOG, MARKER_DIR, r, how.secure, || how.debug)
 }
 
 /// [`report`] with the logger's socket and the parent of the markers' directory named (the tests' hook).
 #[cfg(feature = "selftest")]
 pub fn report_to<S: Sys>(sys: &S, log: KStr<'_>, parent: &[u8], r: &Report<'_>, how: Setting) -> Outcome {
-    report_in(sys, log, parent, r, how)
+    report_in(sys, log, parent, r, how.secure, || how.debug)
 }
 
-fn report_in<S: Sys>(sys: &S, log: KStr<'_>, parent: &[u8], r: &Report<'_>, how: Setting) -> Outcome {
+/// The one report: `debug` (whether `LD_DEBUG=trust` was asked for) is asked only for a report
+/// that is new to the process and not secure.
+fn report_in<S: Sys>(sys: &S, log: KStr<'_>, parent: &[u8], r: &Report<'_>, secure: bool, debug: impl FnOnce() -> bool) -> Outcome {
     if !first_time(&SEEN, table_key(r.key)) {
         return Outcome::SeenInProcess;
     }
     let text = line(r, u32::try_from(sys.getpid()).unwrap_or(0));
-    if how.debug && !how.secure {
+    if !secure && debug() {
         let mut l = Text::<700>::new();
         l.push_all(b"niji: ");
         let from = text.as_bytes().iter().position(|&c| c == b'>').map_or(0, |i| i.saturating_add(1));
@@ -234,7 +238,7 @@ fn report_in<S: Sys>(sys: &S, log: KStr<'_>, parent: &[u8], r: &Report<'_>, how:
     if crate::system::seccomp_mode(sys) != Some(0) {
         return Outcome::Filtered;
     }
-    let dir = if how.secure { None } else { open_marker_dir(sys, parent, sys.geteuid()) };
+    let dir = if secure { None } else { open_marker_dir(sys, parent, sys.geteuid()) };
     let outcome = send_once(sys, log, dir, r, text.as_bytes());
     if let Some(d) = dir {
         let _ = sys.close(d);
@@ -262,6 +266,62 @@ fn send_once<S: Sys>(sys: &S, log: KStr<'_>, dir: Option<Fd>, r: &Report<'_>, da
         make_marker(sys, d, n);
     }
     Outcome::Sent
+}
+
+/// Whether a refusal for `why` says something is wrong and is reported (D-X.271): an owner or
+/// mode refusal. A directory, a device or an oversized file is no file of the kind, quietly.
+pub const fn reportable(why: Reason) -> bool {
+    matches!(why, Reason::Owner | Reason::Writable)
+}
+
+/// Whether `LD_DEBUG` in the environment the process started with (`/proc/self/environ`) names
+/// `trust` (or `all`).
+fn debug_asks_trust<S: Sys>(sys: &S) -> bool {
+    let environ = niji_kernel::kpath!("/proc/self/environ");
+    let Ok(fd) = sys.openat(Fd::CWD, environ, O_RDONLY | O_CLOEXEC, 0) else { return false };
+    let mut v = EnvValue::<256>::new(b"LD_DEBUG");
+    let mut chunk = [0u8; 256];
+    while let Ok(n @ 1..) = sys.read(fd, &mut chunk) {
+        v.feed(chunk.get(..n).unwrap_or(&[]));
+    }
+    let _ = sys.close(fd);
+    v.value().is_some_and(|w| debug_asks_for(w, b"trust"))
+}
+
+/// Report that the file `path` (of `kind`, version `id`) was ignored for `reason`: the one report
+/// of a refused file for the zone and locale readers, with the `LD_DEBUG=trust` line on standard
+/// error in a process that is not secure. `/proc/self/environ` is read only for a report that is
+/// new to the process (a repeated one, and any in a secure process, read nothing).
+#[cold]
+#[inline(never)]
+pub fn report_refused<S: Sys>(sys: &S, kind: TrustKind, id: &trust::Identity, path: &[u8], reason: &[u8], secure: bool) -> Outcome {
+    let file = path.strip_suffix(b"\0").unwrap_or(path);
+    let r = Report { kind: kind.name().as_bytes(), key: id.key(kind), file, reason, program: b"" };
+    report_in(sys, PATH_LOG, MARKER_DIR, &r, secure, || debug_asks_trust(sys))
+}
+
+/// The verdict for the file `path` (of `kind`, a zone or a locale file) that `facts` describe, for
+/// this process: the owner is the real user's, or the overflow ID when no uid_map range covers it
+/// (D-X.281), each asked only when the clause before it refuses and never in a secure process, so
+/// root's file reads no /proc file. A refusal that says something is wrong ([`reportable`]) is
+/// reported ([`report_refused`]).
+pub fn judge_file<S: Sys>(sys: &S, kind: TrustKind, facts: &Facts, secure: bool, path: &[u8]) -> Verdict {
+    let who = Who { secure, real_uid: || sys.getuid(), loader_owner: || None, unmapped_owner: |uid| crate::time::unmapped_owner(sys, uid) };
+    let v = trust::verdict(kind, facts, who);
+    if let Verdict::Ignored(why) = v {
+        report_if_wrong(sys, kind, &facts.id, path, why, secure);
+    }
+    v
+}
+
+/// [`report_refused`] for a refusal that [`reportable`] says is wrong. Out of line, whole: an
+/// accepted file (the start path) never reaches the test, the reason's name or the report.
+#[cold]
+#[inline(never)]
+fn report_if_wrong<S: Sys>(sys: &S, kind: TrustKind, id: &trust::Identity, path: &[u8], why: trust::Reason, secure: bool) {
+    if reportable(why) {
+        let _ = report_refused(sys, kind, id, path, why.name().as_bytes(), secure);
+    }
 }
 
 #[cfg(test)]

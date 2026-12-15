@@ -1,85 +1,24 @@
-//! The one way the loader (and, after TF-5/TF-6, the locale and zone code) gets a view of a system
-//! file it acts on without being told (D-X.254, TRUSTED-FILES-DESIGN): open it, `fstat` the open
-//! descriptor, ask the pure policy [`niji_ld::trust::verdict`], and map it only when the verdict
-//! is `Use`. `cargo xtask static` forbids `open_whole` and a mapping of a constant system path
-//! anywhere else (allow-list rows until the readers move here).
+//! The loader's door to the shared trusted-file open ([`crate::trusted`], D-X.254,
+//! TRUSTED-FILES-DESIGN): its own view mapper (the start's view arena) and the descriptor-free
+//! unmap. `cargo xtask static` forbids `open_whole` and a mapping of a constant system path
+//! anywhere else (allow-list rows until the loader's readers move here).
 
 use core::ffi::c_void;
-use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_NONBLOCK, O_RDONLY, Stat};
+use niji_kernel::uapi::Stat;
 pub(super) use niji_ld::trust::Reason;
-use niji_ld::trust::{self, Facts, Identity, Kind, Unmapped, Verdict, Who};
-use crate::conv;
+use niji_ld::trust::{self, Identity, Kind, Unmapped, Who};
 use super::image::{AT_FDCWD, map_view, unmap_view};
-
-/// What [`open_trusted`] found.
-pub(super) enum Opened {
-    /// No such file, one that could not be opened or mapped, or an empty one (never reported).
-    Absent,
-    /// A file that is not used, and the version that was refused (for the report).
-    Ignored(Reason, Identity),
-    /// The whole file, mapped read-only, and its version.
-    Mapped(&'static [u8], Identity),
-}
-
-/// The version of the file `st` describes.
-fn identity(st: &Stat) -> Identity {
-    Identity {
-        dev: st.dev,
-        ino: st.ino,
-        size: u64::try_from(st.size).unwrap_or(0),
-        mtime: (st.mtime.sec, st.mtime.nsec),
-        ctime: (st.ctime.sec, st.ctime.nsec),
-    }
-}
+pub(crate) use crate::trusted::{Opened, report_ignored};
 
 /// Open the NUL-terminated `path` (a file of `kind`) and map the whole file read-only when the
-/// policy trusts it for `who`: one `openat`, one `fstat`, one `mmap`, one `close` (no `lseek`).
-/// Opened without blocking (a FIFO or device is refused by its type, never waited for). A file
-/// that cannot be opened or mapped, or is empty, is `Absent`, as it is for every reader today; the
-/// descriptor is closed before returning, and the mapping outlives it.
+/// policy trusts it for the process ([`crate::trusted::open_judged`], with the loader's view
+/// mapper).
 ///
 /// The owner clause asks `unmapped` (D-X.281: the overflow ID, proven outside every `uid_map`
 /// range) and `loader_owner` only when root and the real user did not match, each at most once.
 pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32, loader_owner: impl FnOnce() -> Option<u32>, unmapped: impl FnOnce(u32) -> Option<Unmapped>) -> Opened {
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
-    if fd < 0 {
-        return Opened::Absent;
-    }
-    let mut st = Stat::default();
-    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
-        return Opened::Absent;
-    }
-    if st.size == 0 && st.mode & trust::S_IFMT == trust::S_IFREG {
-        // An empty file is as good as none (never reported).
-        let _ = crate::ffi_sys::niji_sys_close(fd);
-        return Opened::Absent;
-    }
-    let id = identity(&st);
-    let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id };
     let who = Who { secure, real_uid: || real_uid, loader_owner, unmapped_owner: unmapped };
-    if let Verdict::Ignored(why) = trust::verdict(kind, &facts, who) {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
-        return Opened::Ignored(why, id);
-    }
-    let len = usize::try_from(st.size).ok().filter(|&n| n > 0);
-    let at = len.and_then(|len| map_view(i32::try_from(fd).unwrap_or(-1), len).ok());
-    let _ = crate::ffi_sys::niji_sys_close(fd);
-    let (Some(len), Some(at)) = (len, at) else { return Opened::Absent };
-    // UNSAFE(slice): a file mapped read-only above, never unmapped while the slice is in use.
-    #[allow(unsafe_code)]
-    // SAFETY: `len` bytes from `at` are a private read-only mapping of the file, which the caller
-    // keeps until the process exits or unmaps after its last use of the slice.
-    let file = unsafe { conv::bytes_at(at, len) };
-    Opened::Mapped(file, id)
-}
-
-/// Report that `file` (of `kind`, version `id`) was ignored for `reason`, as the loader does: the
-/// datagram, the marker and the `LD_DEBUG=trust` line are `niji::trust_report`'s. `secure` is
-/// `AT_SECURE`, `debug` whether `LD_DEBUG` names `trust`. Runs only after an `Ignored` verdict.
-pub(super) fn report_ignored(kind: Kind, id: &Identity, why: Reason, file: &[u8], program: &[u8], secure: bool, debug: bool) {
-    let r = niji::trust_report::Report { kind: kind.name().as_bytes(), key: id.key(kind), file, reason: why.name().as_bytes(), program };
-    let _ = niji::trust_report::report(&crate::sys::CSys, &r, niji::trust_report::Setting { secure, debug });
+    crate::trusted::open_judged(path, |facts| trust::verdict(kind, facts, who), |fd, len| map_view(fd, len).ok())
 }
 
 /// The owner of the file the kernel ran as the loader (M2): the `PT_INTERP` path of the program
@@ -112,7 +51,7 @@ pub(super) fn system_file(kind: Kind, path: &[u8]) -> Option<(&'static [u8], Ide
     let (secure, real_uid, interp, envp, name) = super::state::trust_facts();
     match open_trusted(kind, path, secure, real_uid, || loader_owner(interp), unmapped_owner) {
         Opened::Mapped(f, id) => Some((f, id)),
-        Opened::Absent => None,
+        Opened::Absent | Opened::Unmapped => None,
         Opened::Ignored(why, id) => {
             report_system_file(kind, &id, why, path, name, secure, envp);
             None
@@ -149,7 +88,7 @@ pub(super) fn soname_of_view(file: &'static [u8]) -> Option<&'static [u8]> {
 #[inline(never)]
 pub(super) fn report_binding(st: &Stat, path: &[u8], why: Reason) {
     let (secure, _, _, envp, name) = super::state::trust_facts();
-    report_system_file(Kind::Library, &identity(st), why, path, name, secure, envp);
+    report_system_file(Kind::Library, &crate::trusted::identity(st), why, path, name, secure, envp);
 }
 
 /// Give back a view [`open_trusted`] returned that its reader rejected after parsing it.

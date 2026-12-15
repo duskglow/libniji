@@ -48,6 +48,7 @@ localedef = ["ldconfig", "dep:niji-locale"]
 niji-kernel = { workspace = true }
 niji-rt = { workspace = true }
 niji-ld = { workspace = true }
+niji-trust = { workspace = true }
 niji-abi = { workspace = true }
 niji = { workspace = true }
 niji-legacy = { workspace = true }

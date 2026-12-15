@@ -98,6 +98,7 @@ dependencies = [
  "niji-legacy",
  "niji-math",
  "niji-rt",
+ "niji-trust",
 ]
 
 [[package]]

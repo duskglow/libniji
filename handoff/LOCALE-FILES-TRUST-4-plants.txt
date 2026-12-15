@@ -1,0 +1,14 @@
+# LOCALE-FILES-TRUST-4 plants (run with `cargo xtask plants handoff/LOCALE-FILES-TRUST-4-plants.txt --dir <RAM dir> --timeout 600`)
+locale-refusal-report-off | crates/boundary/src/locale.rs | lit:&& niji::trust_report::refused_stands(&CSys, kind, facts, secure, path, v) { ==> && false { | cargo test -p niji-boundary --test s07_locale_symbols refused_locale_files | msg:one line per refused file|refused_locale_files_are_reported_once_each.*(FAILED|panicked)
+locale-malformed-report-off | crates/boundary/src/locale.rs | lit:let _ = niji::trust_report::report_refused(&CSys, trust_kind(path), &trust_identity(id), path, b"malformed", process::secure()); ==> let _ = (path, id); | cargo test -p niji-boundary --test s07_locale_symbols refused_locale_files | msg:one line per refused file|refused_locale_files_are_reported_once_each.*(FAILED|panicked)
+locale-reject-key | crates/legacy/src/global_locale.rs | lit:self.m.rejected(path, &file_id(self.m, i)); ==> let _ = i; | cargo test -p niji-boundary --test s07_locale_symbols refused_locale_files | msg:one line per refused file|refused_locale_files_are_reported_once_each.*(FAILED|panicked)
+trust-debug-never | crates/core/src/trust_report.rs | lit:debug: !secure && debug_asks_trust(sys) ==> debug: false | cargo test -p niji-boundary --test s07_locale_symbols refused_locale_files | msg:one line per refused file|refused_locale_files_are_reported_once_each.*(FAILED|panicked)
+trust-debug-always | crates/core/src/trust_report.rs | lit:debug: !secure && debug_asks_trust(sys) ==> debug: !secure | cargo test -p niji-boundary --test s07_locale_symbols refused_locale_files | msg:no LD_DEBUG: no line|refused_locale_files_are_reported_once_each.*(FAILED|panicked)
+trust-debug-secure | crates/core/src/trust_report.rs | lit:debug: !secure && debug_asks_trust(sys) ==> debug: debug_asks_trust(sys) | cargo test -p niji --test trust_report | equivalent:report_in itself prints only when not secure, so the extra guard in report_refused only skips the /proc/self/environ read in a secure process
+# cargo xtask plants results (6 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 1 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# locale-refusal-report-off: CAUGHT, caught by s07_locale_symbols refused_locale_files_are_reported_once_each
+# locale-malformed-report-off: CAUGHT, caught by s07_locale_symbols refused_locale_files_are_reported_once_each
+# locale-reject-key: CAUGHT, caught by s07_locale_symbols refused_locale_files_are_reported_once_each
+# trust-debug-never: CAUGHT, caught by s07_locale_symbols refused_locale_files_are_reported_once_each
+# trust-debug-always: CAUGHT, caught by s07_locale_symbols refused_locale_files_are_reported_once_each
+# trust-debug-secure: EQUIVALENT

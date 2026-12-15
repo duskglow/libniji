@@ -24,6 +24,9 @@ use niji_kernel::uapi::{MAP_ANONYMOUS, MAP_PRIVATE, O_CLOEXEC, O_DIRECTORY, O_RD
 use niji_legacy::ctype_tables::{self, C_CLASS, C_TOLOWER, C_TOUPPER, ZERO};
 use niji_legacy::global_locale::{self as gl, Mapper, Objects};
 
+use niji_trust::trust::{Facts, Identity as TrustIdentity, Kind as TrustKind};
+
+use crate::trusted::{Opened, open_judged};
 use crate::sys::CSys;
 use crate::{conv, heap, process, strz, tb};
 
@@ -157,22 +160,80 @@ fn identity_of(st: &niji_kernel::uapi::Stat) -> gl::Identity {
     [st.dev, st.ino, u(st.size), u(st.mtime.sec), u(st.mtime.nsec), u(st.ctime.sec), u(st.ctime.nsec)]
 }
 
+/// The kind of locale file at `path`: the archive or one category file.
+fn trust_kind(path: &[u8]) -> TrustKind {
+    if path.ends_with(b"/locale-archive") { TrustKind::LocaleArchive } else { TrustKind::LocaleFile }
+}
+
+/// A file's identity for `global_locale`, from the version the trust code names.
+fn identity_from(id: &TrustIdentity) -> gl::Identity {
+    let u = |v: i64| u64::from_ne_bytes(v.to_ne_bytes());
+    [id.dev, id.ino, id.size, u(id.mtime.0), u(id.mtime.1), u(id.ctime.0), u(id.ctime.1)]
+}
+
+/// The version the trust code names, from a file's identity for `global_locale`.
+fn trust_identity(id: &gl::Identity) -> TrustIdentity {
+    let i = |v: u64| i64::from_ne_bytes(v.to_ne_bytes());
+    TrustIdentity { dev: id[0], ino: id[1], size: id[2], mtime: (i(id[3]), i(id[4])), ctime: (i(id[5]), i(id[6])) }
+}
+
+/// `len` bytes of the file `fd` mapped read-only (the address), for [`open_judged`].
+fn map_view(fd: i32, len: usize) -> Option<usize> {
+    crate::raw::mmap(0, len, i32::try_from(PROT_READ).ok()?, i32::try_from(MAP_PRIVATE).ok()?, fd, 0).ok()
+}
+
+/// The locale file at `path`, mapped when the shared verdict trusts it (D-X.254, [`open_judged`]):
+/// regular, owned by root or, in a process that is not secure, the real user (or the overflow ID
+/// no uid_map range covers), not writable by group or others, within the kind's size bounds.
+/// One that fails is as the file absent (`ENOENT`: the locale is not installed), and an owner or
+/// mode refusal is reported once per file version.
+fn map_trusted(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
+    let mut z = [0u8; 1024];
+    z.get_mut(..path.len()).ok_or(Errno::ENAMETOOLONG)?.copy_from_slice(path);
+    let kind = trust_kind(path);
+    let secure = process::secure();
+    let judge = |facts: &Facts| niji::trust_report::judge_file(&CSys, kind, facts, secure, path);
+    match open_judged(z.get(..=path.len()).ok_or(Errno::ENAMETOOLONG)?, judge, map_view) {
+        Opened::Mapped(file, id) => Ok((file.as_ptr().expose_provenance(), file.len(), identity_from(&id))),
+        Opened::Ignored(..) | Opened::Absent => Err(Errno::ENOENT),
+        Opened::Unmapped => Err(Errno::ENOMEM),
+    }
+}
+
+/// A charmap or the alias table at `path`, mapped as it is (no verdict). Out of line: only the
+/// locale files are on the start path, so these bytes stay out of the hot group.
+#[cold]
+#[inline(never)]
+fn map_plain(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
+    // A path that does not fit the buffer names no file the kernel would open.
+    let fd = with_path(path, |p| Some(CSys.openat(Fd::CWD, p, O_RDONLY | O_CLOEXEC, 0))).unwrap_or(Err(Errno::ENAMETOOLONG))?;
+    let mapped = (|| {
+        let st = CSys.fstat(fd)?;
+        let size = usize::try_from(st.size).map_err(|_| Errno::EFBIG)?;
+        if size == 0 {
+            return Ok((0, 0, identity_of(&st)));
+        }
+        let region = CSys.mmap(0, size, PROT_READ, MAP_PRIVATE, Some(fd), 0)?;
+        Ok((region.addr(), size, identity_of(&st)))
+    })();
+    let _ = CSys.close(fd);
+    mapped
+}
+
 impl Mapper for Glue {
-    fn map(&self, path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
-        // A path that does not fit the buffer names no file the kernel would open.
-        let fd = with_path(path, |p| Some(CSys.openat(Fd::CWD, p, O_RDONLY | O_CLOEXEC, 0)))
-            .unwrap_or(Err(Errno::ENAMETOOLONG))?;
-        let mapped = (|| {
-            let st = CSys.fstat(fd)?;
-            let size = usize::try_from(st.size).map_err(|_| Errno::EFBIG)?;
-            if size == 0 {
-                return Ok((0, 0, identity_of(&st)));
-            }
-            let region = CSys.mmap(0, size, PROT_READ, MAP_PRIVATE, Some(fd), 0)?;
-            Ok((region.addr(), size, identity_of(&st)))
-        })();
-        let _ = CSys.close(fd);
-        mapped
+    /// A file `map` returned (as version `id`) that is no locale file (bad magic, offsets outside
+    /// it): reported once per version, as an ignored file is.
+    #[cold]
+    #[inline(never)]
+    fn rejected(&self, path: &[u8], id: &gl::Identity) {
+        let _ = niji::trust_report::report_refused(&CSys, trust_kind(path), &trust_identity(id), path, b"malformed", process::secure());
+    }
+
+    fn map(&self, path: &[u8], locale: bool) -> KResult<(usize, usize, gl::Identity)> {
+        if locale {
+            return map_trusted(path);
+        }
+        map_plain(path)
     }
 
     fn unmap(&self, addr: usize, len: usize) {

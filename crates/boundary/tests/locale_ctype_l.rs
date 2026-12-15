@@ -5,6 +5,10 @@
 //! runs in a locale whose classes differ (so an entry that reads the thread's locale instead of its
 //! argument fails); the object follows `newlocale` over a base, `duplocale` and the global locale
 //! (`LC_GLOBAL_LOCALE`, null).
+//!
+//! Also the locale files' trust verdict (D-X.254, TRUSTED-FILES-DESIGN F4-F6): `Glue::map` of an
+//! archive or category file that fails it is as the file absent, and the alias table and charmaps
+//! (F7, F9) are mapped as they are.
 #![no_builtins]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
@@ -229,4 +233,46 @@ fn global_and_null_locale_name_the_global_locale() {
         assert_ne!(s::iswalpha_l(u32::from(b'a'), loc), 0);
         assert_eq!(s::iswalpha_l(0xe9, loc), 0);
     }
+}
+
+/// Trace: no spec clause (libniji trust boundary for the locale archive and category files;
+/// TRUSTED-FILES-DESIGN F4-F6, D-X.253). A file that fails the verdict is as the file absent
+/// (`ENOENT`: the locale is not installed), a FIFO is refused by its type without a wait, the
+/// real user's own file is used, and the plain (alias table, charmap) map is not judged.
+#[test]
+fn locale_files_take_the_verdict() {
+    use niji_kernel::errno::Errno;
+    use niji_legacy::global_locale::Mapper;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let d = std::env::temp_dir().join(format!("niji-locale-trust-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let put = |name: &str, mode: u32, bytes: &[u8]| {
+        let p = d.join(name);
+        std::fs::write(&p, bytes).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
+        p.as_os_str().as_encoded_bytes().to_vec()
+    };
+    let g = niji_boundary::locale::Glue;
+    let bytes = [7u8; 64];
+    let (_, len, _) = g.map(&put("LC_CTYPE", 0o644, &bytes), true).unwrap();
+    assert_eq!(len, 64, "the real user's 0644 file");
+    assert_eq!(g.map(&put("LC_TIME", 0o666, &bytes), true).err(), Some(Errno::ENOENT), "0666 category file");
+    assert_eq!(g.map(&put("LC_TIME2", 0o664, &bytes), true).err(), Some(Errno::ENOENT), "0664 category file");
+    assert_eq!(g.map(&put("locale-archive", 0o666, &bytes), true).err(), Some(Errno::ENOENT), "0666 archive");
+    assert_eq!(g.map(d.as_os_str().as_encoded_bytes(), true).err(), Some(Errno::ENOENT), "directory");
+    assert_eq!(g.map(&put("empty", 0o644, b""), true).err(), Some(Errno::ENOENT), "empty");
+    let fifo = d.join("LC_FIFO");
+    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    assert_eq!(g.map(fifo.as_os_str().as_encoded_bytes(), true).err(), Some(Errno::ENOENT), "FIFO (no wait)");
+    let (_, len, _) = g.map(&put("charmap", 0o666, &bytes), false).unwrap();
+    assert_eq!(len, 64, "a 0666 charmap or alias file is not judged");
+    if std::fs::metadata(&d).unwrap().uid() == 0 {
+        let p = put("LC_NUMERIC", 0o644, &bytes);
+        std::os::unix::fs::chown(std::str::from_utf8(&p).unwrap(), Some(12345), None).unwrap();
+        assert_eq!(g.map(&p, true).err(), Some(Errno::ENOENT), "another user's file");
+    } else {
+        eprintln!("skip: the other-owner case needs root to chown a file");
+    }
+    let _ = std::fs::remove_dir_all(&d);
 }

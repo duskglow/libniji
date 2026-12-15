@@ -754,7 +754,7 @@ fn legacy_ctype_objects_give_an_old_binary_the_c_tables() {
 fn compile_locale_atomic(dest: &std::path::Path, lang: &str, charset: &str, probe: &str) -> bool {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     if dest.join(probe).exists() {
-        return true;
+        return not_writable_by_others(dest);
     }
     let Some(parent) = dest.parent() else { return false };
     let _ = std::fs::create_dir_all(parent);
@@ -769,7 +769,13 @@ fn compile_locale_atomic(dest: &std::path::Path, lang: &str, charset: &str, prob
         let _ = std::fs::rename(&tmp, dest);
     }
     let _ = std::fs::remove_dir_all(&tmp);
-    dest.join(probe).exists()
+    dest.join(probe).exists() && not_writable_by_others(dest)
+}
+
+/// The files of `dest` made not writable by group or others (the locale loader ignores a file that
+/// is, D-X.254, and `localedef` follows the umask).
+fn not_writable_by_others(dest: &std::path::Path) -> bool {
+    std::process::Command::new("chmod").args(["-R", "go-w"]).arg(dest).status().is_ok_and(|s| s.success())
 }
 
 /// The child's exit status, stdout and stderr (the last 60 lines of each) for a failure message.
@@ -830,4 +836,49 @@ fn latin1_wide_answers_after_setlocale() {
         .unwrap();
     assert!(String::from_utf8_lossy(&o.stdout).contains("running 1 test"), "the child ran no test (libtest filtered it out): {:?}", o.status);
     assert!(o.status.success(), "{TEST} failed in its child: {}", child_report(&o));
+}
+
+/// A locale file the verdict refuses (group-writable) and one that is no locale file (malformed)
+/// are each reported once per process; the line on standard error appears only under
+/// `LD_DEBUG=trust`, and names the file and the reason.
+#[test]
+fn refused_locale_files_are_reported_once_each() {
+    // no spec clause (TRUSTED-FILES-DESIGN section 5: the LD_DEBUG=trust line; D-X.254, D-X.271).
+    use std::os::unix::fs::PermissionsExt;
+    const TEST: &str = "refused_locale_files_are_reported_once_each";
+    if std::env::var(PROBE).is_ok_and(|v| v == TEST) {
+        for _ in 0..2 {
+            for name in ["wr_W.UTF-8", "bad_M.UTF-8"] {
+                assert!(s::setlocale(LC_ALL, c(name).as_ptr()).is_null(), "{name} is no locale");
+            }
+        }
+        CSys.exit_group(0);
+    }
+    let dir = root().join(format!("target/test-scratch/s07-trust-report-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    for (name, mode) in [("wr_W.UTF-8", 0o664), ("bad_M.UTF-8", 0o644)] {
+        write(&dir, &format!("{name}/LC_CTYPE"), &[b'x'; 4096]);
+        std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(dir.join(name).join("LC_CTYPE"), std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |debug: Option<&str>| {
+        let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+        cmd.args([TEST, "--exact", "--include-ignored", "--test-threads=1", "--nocapture"]).env(PROBE, TEST).env("LOCPATH", &dir).env_remove("LD_DEBUG");
+        if let Some(v) = debug {
+            cmd.env("LD_DEBUG", v);
+        }
+        let o = cmd.output().unwrap();
+        assert!(String::from_utf8_lossy(&o.stdout).contains("running 1 test"), "the child ran no test (libtest filtered it out): {:?}", o.status);
+        assert!(o.status.success(), "{TEST} failed in its child: {}", child_report(&o));
+        String::from_utf8_lossy(&o.stderr).lines().filter(|l| l.starts_with("niji: ")).map(str::to_owned).collect::<Vec<_>>()
+    };
+    let quiet = run(None);
+    let lines = run(Some("trust"));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(quiet.is_empty(), "no LD_DEBUG: no line on standard error: {quiet:?}");
+    assert_eq!(lines.len(), 2, "one line per refused file: {lines:?}");
+    let has = |tail: &str| lines.iter().filter(|l| l.contains(&format!("/{tail}"))).count();
+    assert_eq!(has("wr_W.UTF-8/LC_CTYPE (writable by group or others)"), 1, "{lines:?}");
+    assert_eq!(has("bad_M.UTF-8/LC_CTYPE (malformed)"), 1, "{lines:?}");
 }

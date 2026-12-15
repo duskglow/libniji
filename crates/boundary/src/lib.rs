@@ -60,6 +60,7 @@ pub mod sync;
 pub mod setxid;
 pub mod nscache;
 pub mod locale;
+pub(crate) mod trusted;
 pub mod regex;
 pub mod patterns;
 pub mod iconv;

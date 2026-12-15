@@ -73,6 +73,8 @@ fn build_locales() -> Option<std::path::PathBuf> {
         let _ = std::fs::remove_dir_all(&tmp);
         let made = std::process::Command::new("localedef").args(["-c", "-f", "UTF-8", "-i"]).arg(&def).arg(&tmp).output().is_ok_and(|o| o.status.code().is_some_and(|c| c <= 1));
         if made && tmp.join("LC_NUMERIC").exists() {
+            // The loader ignores a file group or others can write (D-X.254); localedef follows the umask.
+            let _ = std::process::Command::new("chmod").args(["-R", "u=rwX,go=rX"]).arg(&tmp).status();
             let _ = std::fs::rename(&tmp, &dest);
         }
         let _ = std::fs::remove_dir_all(&tmp);

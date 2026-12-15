@@ -1,4 +1,4 @@
 # path	token	count	why (a row names the story that removes it, or why the use is not a constant system path)
 crates/boundary/src/ld/entry.rs	open_whole	1	the file `ld.so FILE` names itself (not a system path, permanent)
-crates/boundary/src/locale.rs	impl Mapper for	1	the locale loader's mapper of the archive and category files (TF-5 LOCALE-FILES-TRUST)
 crates/boundary/src/ld/trace.rs	open_whole	1	--list PROGRAM: the file the user names (not a constant system path, permanent)
+crates/boundary/src/locale.rs	impl Mapper for	1	the plain map of the alias table and charmaps (not judged: TRUSTED-FILES-DESIGN F7/F9, no change proposed, permanent); the archive and category files go through open_judged

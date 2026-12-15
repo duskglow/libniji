@@ -36,9 +36,9 @@ use crate::mem::TryVec;
 use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
-use crate::trust_report::{self, Report, Setting};
+use crate::trust_report;
 use niji_kernel::uapi::{Stat, O_CLOEXEC, O_RDONLY};
-use niji_trust::trust::{self, Facts, Identity, Kind as TrustKind, Reason, UidMapScan, Unmapped, Verdict, Who};
+use niji_trust::trust::{Facts, Identity, Kind as TrustKind, UidMapScan, Unmapped, Verdict};
 
 /// The system's default zone, used when `TZ` is unset.
 pub const LOCALTIME: &[u8] = b"/etc/localtime\0";
@@ -125,10 +125,8 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     let id = Some(FileId::of(&st));
     let size = usize::try_from(st.size).unwrap_or(usize::MAX);
     let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
-    let who = Who { secure, real_uid: || sys.getuid(), loader_owner: || None, unmapped_owner: |uid| unmapped_owner(sys, uid) };
-    let v = trust::verdict(TrustKind::Zone, &facts, who);
-    if let Verdict::Ignored(why) = v {
-        report_refused_zone(sys, &facts, secure, path, why);
+    let v = trust_report::judge_file(sys, TrustKind::Zone, &facts, secure, path);
+    if matches!(v, Verdict::Ignored(_)) {
         return Ok((None, id));
     }
     if size > FILE_LIMIT {
@@ -142,28 +140,11 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     }
 }
 
-/// Report the refusal of a zone file (cold). Only an owner or mode refusal says something is
-/// wrong and is reported (D-X.271); a directory, a device or an oversized file is no zone,
-/// quietly.
-#[cold]
-#[inline(never)]
-fn report_refused_zone<S: Sys>(sys: &S, facts: &Facts, secure: bool, path: &[u8], why: Reason) {
-    if matches!(why, Reason::Owner | Reason::Writable) {
-        let file = path.strip_suffix(b"\0").unwrap_or(path);
-        let r = Report {
-            kind: TrustKind::Zone.name().as_bytes(),
-            key: facts.id.key(TrustKind::Zone),
-            file,
-            reason: why.name().as_bytes(),
-            program: b"",
-        };
-        let _ = trust_report::report(sys, &r, Setting { secure, debug: false });
-    }
-}
-
 /// `uid` when it is the overflow user ID (what an owner the user namespace does not map appears
 /// as) and no range of `/proc/self/uid_map` covers it ([`UidMapScan`]); else `None`. Reads
 /// the two /proc files only on this rare path; a read that fails gives `None`.
+#[cold]
+#[inline(never)]
 pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<Unmapped> {
     let mut buf = [0u8; 64];
     let n = read_proc_text(sys, b"/proc/sys/kernel/overflowuid\0", &mut buf)?;

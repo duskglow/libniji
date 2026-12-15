@@ -87,8 +87,8 @@ static void setlocale_rows(void)
     if (!mkdtemp(dir)) { printf("FAIL: mkdtemp\n"); exit(1); }
     atexit(cleanup);
     char cmd[400];
-    snprintf(cmd, sizeof cmd, "localedef -i de_DE -f ISO-8859-1 '%s/" DE "' >/dev/null 2>&1; cd '%s' && ln -s " DE " de_DE.iso88591", dir, dir);
-    if (system(cmd) == -1 || setenv("LOCPATH", dir, 1) != 0 || !setlocale(LC_ALL, DE)) {
+    snprintf(cmd, sizeof cmd, "localedef -i de_DE -f ISO-8859-1 '%s/" DE "' >/dev/null 2>&1; cd '%s' && chmod -R u=rwX,go=rX " DE " && test -z \"$(find " DE " -perm /022)\" && ln -s " DE " de_DE.iso88591", dir, dir);
+    if (system(cmd) != 0 || setenv("LOCPATH", dir, 1) != 0 || !setlocale(LC_ALL, DE)) {
         printf("FAIL: compiling and loading " DE " (localedef from the locales package)\n");
         exit(1);
     }

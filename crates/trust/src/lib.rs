@@ -6,5 +6,6 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))] // S8: fallible allocation only
 
+pub mod env;
 pub mod sha256;
 pub mod trust;

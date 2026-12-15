@@ -873,3 +873,71 @@ fn ctype_parse_rejects_a_corrupt_file_at_load() {
         }
     }
 }
+
+/// A [`MemFiles`] that keeps the paths of the files its loader called `rejected` for.
+struct Counting(MemFiles, std::cell::RefCell<Vec<Vec<u8>>>);
+
+impl niji::locale::Source for Counting {
+    fn file(&self, path: &[u8]) -> Option<&'static [u8]> {
+        self.0.file(path)
+    }
+    fn locpath(&self) -> Option<&[u8]> {
+        self.0.locpath()
+    }
+    fn charmap(&self, name: &[u8]) -> Option<&'static niji::charmap::Charmap> {
+        self.0.charmap(name)
+    }
+    fn rejected(&self, path: &[u8]) {
+        self.1.borrow_mut().push(path.to_vec());
+    }
+}
+
+/// An archive image with the two names `xx_YY` and `xx_YY.utf8` (whichever form the archive stores)
+/// in a one-slot-each name table, whose record's every category is the `junk` bytes.
+fn forged_archive(magic_ok: bool, namehash: u32) -> &'static [u8] {
+    let junk_at = 512u32;
+    let mut d = vec![0u8; 600];
+    d[0..4].copy_from_slice(&(if magic_ok { 0xde02_0109u32 } else { 0 }).to_le_bytes());
+    d[8..12].copy_from_slice(&namehash.to_le_bytes());
+    d[16..20].copy_from_slice(&2u32.to_le_bytes());
+    for (k, n) in [&b"xx_YY"[..], b"xx_YY.utf8"].into_iter().enumerate() {
+        let off = u32::try_from(256 + k * 16).unwrap();
+        d[off as usize..off as usize + n.len()].copy_from_slice(n);
+        let e = 64 + k * 12;
+        d[e + 4..e + 8].copy_from_slice(&off.to_le_bytes());
+        d[e + 8..e + 12].copy_from_slice(&128u32.to_le_bytes());
+    }
+    for slot in 0..16usize {
+        let at = 128 + 4 + slot * 8;
+        d[at..at + 4].copy_from_slice(&junk_at.to_le_bytes());
+        d[at + 4..at + 8].copy_from_slice(&16u32.to_le_bytes());
+    }
+    d[512..528].copy_from_slice(&[0xa5; 16]);
+    Box::leak(d.into_boxed_slice())
+}
+
+#[test]
+fn a_file_that_is_no_locale_file_is_absent_and_reported() {
+    // no spec clause (libniji trust boundary: a malformed archive or category file is as the file
+    // absent and reported through `Source::rejected`; TRUSTED-FILES-DESIGN F4-F6).
+    use niji::locale::file::Cat;
+    use niji::locale::{ARCHIVE, find};
+    let run = |fs: MemFiles| {
+        let c = Counting(fs, std::cell::RefCell::new(Vec::new()));
+        let got = find(&c, Cat::Ctype, b"xx_YY.utf8");
+        assert!(got.is_none(), "no locale from a bad file");
+        c.1.into_inner()
+    };
+    let with = |a: &'static [u8]| {
+        let mut fs = MemFiles::default();
+        fs.files.insert(ARCHIVE.to_vec(), a);
+        fs
+    };
+    assert_eq!(run(with(forged_archive(false, 64))), vec![ARCHIVE.to_vec()], "bad magic");
+    assert_eq!(run(with(forged_archive(true, 0xffff_0000))), vec![ARCHIVE.to_vec()], "offsets out of range");
+    let r = run(with(forged_archive(true, 64)));
+    assert!(!r.is_empty() && r.iter().all(|p| p == ARCHIVE), "bad category image in the archive: {r:?}");
+    let mut fs = MemFiles { locpath: Some(b"/lp"), ..MemFiles::default() };
+    fs.files.insert(b"/lp/xx_YY.utf8/LC_CTYPE".to_vec(), &[0xa5; 64]);
+    assert_eq!(run(fs), vec![b"/lp/xx_YY.utf8/LC_CTYPE".to_vec()], "bad category file");
+}
