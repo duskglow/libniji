@@ -288,53 +288,71 @@ typedef unsigned int gid_t;
 #if defined __USE_MISC
 # ifndef __NIJI_D_FILE
 #  define __NIJI_D_FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE FILE;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct group;
+# endif
 # ifndef __NIJI_D_getgrgid
 #  define __NIJI_D_getgrgid 1
 extern struct group *getgrgid (__gid_t);
 # endif
+# ifndef __cplusplus
 struct group;
+# endif
 # ifndef __NIJI_D_getgrnam
 #  define __NIJI_D_getgrnam 1
 extern struct group *getgrnam (const char *);
 # endif
 #endif
 #if __NIJI_POSIX >= 1
+# ifndef __cplusplus
 struct group;
+# endif
 # ifndef __NIJI_D_getgrgid_r
 #  define __NIJI_D_getgrgid_r 1
 extern int getgrgid_r (__gid_t, struct group *, char *, size_t, struct group **);
 # endif
+# ifndef __cplusplus
 struct group;
+# endif
 # ifndef __NIJI_D_getgrnam_r
 #  define __NIJI_D_getgrnam_r 1
 extern int getgrnam_r (const char *, struct group *, char *, size_t, struct group **);
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct group;
+# endif
 # ifndef __NIJI_D_getgrent_r
 #  define __NIJI_D_getgrent_r 1
 extern int getgrent_r (struct group *, char *, size_t, struct group **);
 # endif
+# ifndef __cplusplus
 struct group;
+# endif
 # ifndef __NIJI_D_putgrent
 #  define __NIJI_D_putgrent 1
 extern int putgrent (const struct group *, FILE *);
 # endif
 #endif
 #if defined __USE_MISC
+# ifndef __cplusplus
 struct group;
+# endif
 # ifndef __NIJI_D_fgetgrent
 #  define __NIJI_D_fgetgrent 1
 extern struct group *fgetgrent (FILE *);
 # endif
+# ifndef __cplusplus
 struct group;
+# endif
 # ifndef __NIJI_D_fgetgrent_r
 #  define __NIJI_D_fgetgrent_r 1
 extern int fgetgrent_r (FILE *, struct group *, char *, size_t, struct group **);
@@ -357,7 +375,9 @@ extern int setgroups (size_t, const __gid_t *) __NIJI_NOTHROW;
 #  define __NIJI_D_endgrent 1
 extern void endgrent (void);
 # endif
+# ifndef __cplusplus
 struct group;
+# endif
 # ifndef __NIJI_D_getgrent
 #  define __NIJI_D_getgrent 1
 extern struct group *getgrent (void);

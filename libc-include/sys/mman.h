@@ -367,7 +367,9 @@ extern int pkey_mprotect (void *, size_t, int, int) __NIJI_NOTHROW;
 #  define __NIJI_D_pkey_set 1
 extern int pkey_set (int, unsigned int) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct iovec;
+# endif
 # ifndef __NIJI_D_process_madvise
 #  define __NIJI_D_process_madvise 1
 extern __ssize_t process_madvise (int, const struct iovec *, size_t, int, unsigned int) __NIJI_NOTHROW;

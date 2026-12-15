@@ -154,8 +154,10 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct cmsghdr;
 struct msghdr;
+# endif
 # ifndef __NIJI_D___cmsg_nxthdr
 #  define __NIJI_D___cmsg_nxthdr 1
 extern struct cmsghdr *__cmsg_nxthdr (struct msghdr *, struct cmsghdr *) __NIJI_NOTHROW;
@@ -328,7 +330,9 @@ typedef union __attribute__ ((__transparent_union__)) {
 #  define __NIJI_D_recvfrom 1
 extern ssize_t recvfrom (int, void *, size_t, int, __SOCKADDR_ARG, socklen_t *);
 # endif
+# ifndef __cplusplus
 struct msghdr;
+# endif
 # ifndef __NIJI_D_recvmsg
 #  define __NIJI_D_recvmsg 1
 extern ssize_t recvmsg (int, struct msghdr *, int);
@@ -337,7 +341,9 @@ extern ssize_t recvmsg (int, struct msghdr *, int);
 #  define __NIJI_D_send 1
 extern ssize_t send (int, const void *, size_t, int);
 # endif
+# ifndef __cplusplus
 struct msghdr;
+# endif
 # ifndef __NIJI_D_sendmsg
 #  define __NIJI_D_sendmsg 1
 extern ssize_t sendmsg (int, const struct msghdr *, int);
@@ -418,13 +424,17 @@ typedef union __attribute__ ((__transparent_union__)) {
 #  define __NIJI_D_accept4 1
 extern int accept4 (int, __SOCKADDR_ARG, socklen_t *, int);
 # endif
+# ifndef __cplusplus
 struct mmsghdr;
 struct timespec;
+# endif
 # ifndef __NIJI_D_recvmmsg
 #  define __NIJI_D_recvmmsg 1
 extern int recvmmsg (int, struct mmsghdr *, unsigned int, int, struct timespec *);
 # endif
+# ifndef __cplusplus
 struct mmsghdr;
+# endif
 # ifndef __NIJI_D_sendmmsg
 #  define __NIJI_D_sendmmsg 1
 extern int sendmmsg (int, struct mmsghdr *, unsigned int, int);

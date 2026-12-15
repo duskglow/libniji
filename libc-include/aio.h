@@ -291,7 +291,9 @@ struct sigevent {
 #  define __NIJI_D_sigevent_t 1
 typedef struct sigevent sigevent_t;
 # endif
+# ifndef __cplusplus
 struct aiocb;
+# endif
 # ifndef __NIJI_D_aio_cancel
 #  define __NIJI_D_aio_cancel 1
 #  if !__NIJI_FOB64
@@ -300,7 +302,9 @@ extern int aio_cancel (int, struct aiocb *) __NIJI_NOTHROW;
 extern int aio_cancel (int, struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_cancel64");
 #  endif
 # endif
+# ifndef __cplusplus
 struct aiocb;
+# endif
 # ifndef __NIJI_D_aio_error
 #  define __NIJI_D_aio_error 1
 #  if !__NIJI_FOB64
@@ -309,7 +313,9 @@ extern int aio_error (const struct aiocb *) __NIJI_NOTHROW __attribute__ ((__non
 extern int aio_error (const struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_error64") __attribute__ ((__nonnull__ (1)));
 #  endif
 # endif
+# ifndef __cplusplus
 struct aiocb;
+# endif
 # ifndef __NIJI_D_aio_fsync
 #  define __NIJI_D_aio_fsync 1
 #  if !__NIJI_FOB64
@@ -318,7 +324,9 @@ extern int aio_fsync (int, struct aiocb *) __NIJI_NOTHROW __attribute__ ((__nonn
 extern int aio_fsync (int, struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_fsync64") __attribute__ ((__nonnull__ (2)));
 #  endif
 # endif
+# ifndef __cplusplus
 struct aiocb;
+# endif
 # ifndef __NIJI_D_aio_read
 #  define __NIJI_D_aio_read 1
 #  if !__NIJI_FOB64
@@ -327,7 +335,9 @@ extern int aio_read (struct aiocb *) __NIJI_NOTHROW __attribute__ ((__nonnull__ 
 extern int aio_read (struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_read64") __attribute__ ((__nonnull__ (1)));
 #  endif
 # endif
+# ifndef __cplusplus
 struct aiocb;
+# endif
 # ifndef __NIJI_D_aio_return
 #  define __NIJI_D_aio_return 1
 #  if !__NIJI_FOB64
@@ -336,8 +346,10 @@ extern __ssize_t aio_return (struct aiocb *) __NIJI_NOTHROW __attribute__ ((__no
 extern __ssize_t aio_return (struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_return64") __attribute__ ((__nonnull__ (1)));
 #  endif
 # endif
+# ifndef __cplusplus
 struct aiocb;
 struct timespec;
+# endif
 # ifndef __NIJI_D_aio_suspend
 #  define __NIJI_D_aio_suspend 1
 #  if !__NIJI_FOB64
@@ -346,7 +358,9 @@ extern int aio_suspend (const struct aiocb *const *, int, const struct timespec 
 extern int aio_suspend (const struct aiocb *const *, int, const struct timespec *) __asm__ ("aio_suspend64") __attribute__ ((__nonnull__ (1)));
 #  endif
 # endif
+# ifndef __cplusplus
 struct aiocb;
+# endif
 # ifndef __NIJI_D_aio_write
 #  define __NIJI_D_aio_write 1
 #  if !__NIJI_FOB64
@@ -355,8 +369,10 @@ extern int aio_write (struct aiocb *) __NIJI_NOTHROW __attribute__ ((__nonnull__
 extern int aio_write (struct aiocb *) __NIJI_NOTHROW __asm__ ("aio_write64") __attribute__ ((__nonnull__ (1)));
 #  endif
 # endif
+# ifndef __cplusplus
 struct aiocb;
 struct sigevent;
+# endif
 # ifndef __NIJI_D_lio_listio
 #  define __NIJI_D_lio_listio 1
 #  if !__NIJI_FOB64
@@ -367,51 +383,69 @@ extern int lio_listio (int, struct aiocb *const *, int, struct sigevent *) __NIJ
 # endif
 #endif
 #if __NIJI_LFS64
+# ifndef __cplusplus
 struct aiocb64;
+# endif
 # ifndef __NIJI_D_aio_cancel64
 #  define __NIJI_D_aio_cancel64 1
 extern int aio_cancel64 (int, struct aiocb64 *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct aiocb64;
+# endif
 # ifndef __NIJI_D_aio_error64
 #  define __NIJI_D_aio_error64 1
 extern int aio_error64 (const struct aiocb64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct aiocb64;
+# endif
 # ifndef __NIJI_D_aio_fsync64
 #  define __NIJI_D_aio_fsync64 1
 extern int aio_fsync64 (int, struct aiocb64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
+# ifndef __cplusplus
 struct aiocb64;
+# endif
 # ifndef __NIJI_D_aio_read64
 #  define __NIJI_D_aio_read64 1
 extern int aio_read64 (struct aiocb64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct aiocb64;
+# endif
 # ifndef __NIJI_D_aio_return64
 #  define __NIJI_D_aio_return64 1
 extern __ssize_t aio_return64 (struct aiocb64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct aiocb64;
 struct timespec;
+# endif
 # ifndef __NIJI_D_aio_suspend64
 #  define __NIJI_D_aio_suspend64 1
 extern int aio_suspend64 (const struct aiocb64 *const *, int, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct aiocb64;
+# endif
 # ifndef __NIJI_D_aio_write64
 #  define __NIJI_D_aio_write64 1
 extern int aio_write64 (struct aiocb64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct aiocb64;
 struct sigevent;
+# endif
 # ifndef __NIJI_D_lio_listio64
 #  define __NIJI_D_lio_listio64 1
 extern int lio_listio64 (int, struct aiocb64 *const *, int, struct sigevent *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct aioinit;
+# endif
 # ifndef __NIJI_D_aio_init
 #  define __NIJI_D_aio_init 1
 extern void aio_init (const struct aioinit *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));

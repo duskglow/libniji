@@ -22,7 +22,9 @@ struct sgrp {
 # endif
 # ifndef __NIJI_D_FILE
 #  define __NIJI_D_FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE FILE;
 # endif
 # ifndef __NIJI_D_size_t
@@ -33,22 +35,30 @@ typedef unsigned long size_t;
 #  define __NIJI_D_endsgent 1
 extern void endsgent (void);
 # endif
+# ifndef __cplusplus
 struct sgrp;
+# endif
 # ifndef __NIJI_D_fgetsgent
 #  define __NIJI_D_fgetsgent 1
 extern struct sgrp *fgetsgent (FILE *);
 # endif
+# ifndef __cplusplus
 struct sgrp;
+# endif
 # ifndef __NIJI_D_getsgent
 #  define __NIJI_D_getsgent 1
 extern struct sgrp *getsgent (void);
 # endif
+# ifndef __cplusplus
 struct sgrp;
+# endif
 # ifndef __NIJI_D_getsgnam
 #  define __NIJI_D_getsgnam 1
 extern struct sgrp *getsgnam (const char *);
 # endif
+# ifndef __cplusplus
 struct sgrp;
+# endif
 # ifndef __NIJI_D_putsgent
 #  define __NIJI_D_putsgent 1
 extern int putsgent (const struct sgrp *, FILE *);
@@ -57,29 +67,39 @@ extern int putsgent (const struct sgrp *, FILE *);
 #  define __NIJI_D_setsgent 1
 extern void setsgent (void);
 # endif
+# ifndef __cplusplus
 struct sgrp;
+# endif
 # ifndef __NIJI_D_sgetsgent
 #  define __NIJI_D_sgetsgent 1
 extern struct sgrp *sgetsgent (const char *);
 # endif
 #endif
 #if defined __USE_MISC
+# ifndef __cplusplus
 struct sgrp;
+# endif
 # ifndef __NIJI_D_fgetsgent_r
 #  define __NIJI_D_fgetsgent_r 1
 extern int fgetsgent_r (FILE *, struct sgrp *, char *, size_t, struct sgrp **);
 # endif
+# ifndef __cplusplus
 struct sgrp;
+# endif
 # ifndef __NIJI_D_getsgent_r
 #  define __NIJI_D_getsgent_r 1
 extern int getsgent_r (struct sgrp *, char *, size_t, struct sgrp **);
 # endif
+# ifndef __cplusplus
 struct sgrp;
+# endif
 # ifndef __NIJI_D_getsgnam_r
 #  define __NIJI_D_getsgnam_r 1
 extern int getsgnam_r (const char *, struct sgrp *, char *, size_t, struct sgrp **);
 # endif
+# ifndef __cplusplus
 struct sgrp;
+# endif
 # ifndef __NIJI_D_sgetsgent_r
 #  define __NIJI_D_sgetsgent_r 1
 extern int sgetsgent_r (const char *, struct sgrp *, char *, size_t, struct sgrp **);

@@ -22,7 +22,9 @@ struct utsname {
   char domainname[65];
 };
 # endif
+# ifndef __cplusplus
 struct utsname;
+# endif
 # ifndef __NIJI_D_uname
 #  define __NIJI_D_uname 1
 extern int uname (struct utsname *) __NIJI_NOTHROW;

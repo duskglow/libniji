@@ -21,7 +21,7 @@
 //!   D-27.22): the build tag both products carry, [`private::StartInfo`] and the lookup of
 //!   `__niji_libc_early_init` with the tag check.
 
-use niji_kernel::auxv::Auxv;
+use niji_kernel::auxv::AuxRead;
 use niji_kernel::uapi::{AT_BASE, AT_ENTRY, AT_PHDR, AT_PHENT, AT_PHNUM, AT_SECURE};
 
 /// `sizeof(Elf64_Phdr)`: the only program-header size the loader reads.
@@ -74,7 +74,7 @@ impl StartError {
 
 /// Secure mode: `AT_SECURE` present and non-zero, and nothing else (owner approval #2661; the
 /// hosted rule on real and effective IDs stays in the tests). The same rule as libc's start.
-pub fn secure(aux: &Auxv<'_>) -> bool {
+pub fn secure(aux: &impl AuxRead) -> bool {
     aux.get(AT_SECURE).is_some_and(|v| v != 0)
 }
 
@@ -84,7 +84,7 @@ pub fn secure(aux: &Auxv<'_>) -> bool {
 /// # Errors
 ///
 /// [`StartError`] for a malformed vector.
-pub fn program(aux: &Auxv<'_>) -> Result<Program, StartError> {
+pub fn program(aux: &impl AuxRead) -> Result<Program, StartError> {
     let word = |key| aux.get(key).filter(|&v| v != 0).and_then(|v| usize::try_from(v).ok());
     let phdr = word(AT_PHDR).ok_or(StartError::NoPhdr)?;
     let entry = word(AT_ENTRY).ok_or(StartError::NoEntry)?;

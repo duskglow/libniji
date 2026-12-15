@@ -140,36 +140,48 @@ extern void regfree (regex_t *);
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct re_pattern_buffer;
+# endif
 # ifndef __NIJI_D_re_compile_fastmap
 #  define __NIJI_D_re_compile_fastmap 1
 extern int re_compile_fastmap (struct re_pattern_buffer *);
 # endif
+# ifndef __cplusplus
 struct re_pattern_buffer;
+# endif
 # ifndef __NIJI_D_re_compile_pattern
 #  define __NIJI_D_re_compile_pattern 1
 extern const char *re_compile_pattern (const char *, size_t, struct re_pattern_buffer *);
 # endif
+# ifndef __cplusplus
 struct re_pattern_buffer;
 struct re_registers;
+# endif
 # ifndef __NIJI_D_re_match
 #  define __NIJI_D_re_match 1
 extern regoff_t re_match (struct re_pattern_buffer *, const char *, regoff_t, regoff_t, struct re_registers *);
 # endif
+# ifndef __cplusplus
 struct re_pattern_buffer;
 struct re_registers;
+# endif
 # ifndef __NIJI_D_re_match_2
 #  define __NIJI_D_re_match_2 1
 extern regoff_t re_match_2 (struct re_pattern_buffer *, const char *, regoff_t, const char *, regoff_t, regoff_t, struct re_registers *, regoff_t);
 # endif
+# ifndef __cplusplus
 struct re_pattern_buffer;
 struct re_registers;
+# endif
 # ifndef __NIJI_D_re_search
 #  define __NIJI_D_re_search 1
 extern regoff_t re_search (struct re_pattern_buffer *, const char *, regoff_t, regoff_t, regoff_t, struct re_registers *);
 # endif
+# ifndef __cplusplus
 struct re_pattern_buffer;
 struct re_registers;
+# endif
 # ifndef __NIJI_D_re_search_2
 #  define __NIJI_D_re_search_2 1
 extern regoff_t re_search_2 (struct re_pattern_buffer *, const char *, regoff_t, const char *, regoff_t, regoff_t, regoff_t, struct re_registers *, regoff_t);
@@ -178,8 +190,10 @@ extern regoff_t re_search_2 (struct re_pattern_buffer *, const char *, regoff_t,
 #  define __NIJI_D___re_size_t 1
 typedef unsigned int __re_size_t;
 # endif
+# ifndef __cplusplus
 struct re_pattern_buffer;
 struct re_registers;
+# endif
 # ifndef __NIJI_D_re_set_registers
 #  define __NIJI_D_re_set_registers 1
 extern void re_set_registers (struct re_pattern_buffer *, struct re_registers *, __re_size_t, regoff_t *, regoff_t *);

@@ -187,6 +187,35 @@ fn auxv_parsing() {
 }
 
 #[test]
+fn aux_index_answers_as_auxv() {
+    // Clauses: s0_6_c0_8_2, s1_5_g_0 (D-X.3). The one-pass index gives `Auxv::get`'s answer for
+    // every key: the first entry wins, nothing past AT_NULL, keys past the index by scan, a key
+    // first seen past pair 255 by scan.
+    use niji_kernel::uapi::{AT_EUID, AT_NULL, AT_PAGESZ, AT_SECURE, AT_UID};
+    let mut long: Vec<u64> = (0..260).flat_map(|i| [2, i]).collect();
+    long.extend([40, 7, 41, 8, AT_UID, 9, AT_NULL, 0]);
+    let vectors: [&[u64]; 5] = [
+        &[AT_UID, 5, AT_PAGESZ, 4096, AT_UID, 7, 70, 1, 70, 2, AT_NULL, 0, AT_EUID, 9, AT_SECURE, 1],
+        &[AT_UID, 5, AT_PAGESZ],
+        &[AT_UID, 5, 3, 6],
+        &[AT_NULL, 0, AT_UID, 1],
+        &long,
+    ];
+    for v in vectors {
+        let (a, x) = (auxv::Auxv::from_words(v), auxv::AuxIndex::from_words(v));
+        assert_eq!(x.auxv().len(), a.len(), "same vector: {v:?}");
+        for key in (0..80).chain([u64::MAX, 1 << 40]) {
+            assert_eq!(x.get(key), a.get(key), "key {key} of {v:?}");
+            assert_eq!(auxv::AuxRead::get(&x, key), a.get(key), "trait, key {key}");
+        }
+    }
+    let x = auxv::AuxIndex::from_words(vectors[0]);
+    assert_eq!((x.get(AT_UID), x.get(AT_PAGESZ), x.get(70), x.get(AT_EUID), x.get(AT_SECURE)), (Some(5), Some(4096), Some(1), None, None));
+    let x = auxv::AuxIndex::from_words(&long);
+    assert_eq!((x.get(2), x.get(40), x.get(41), x.get(AT_UID), x.get(42)), (Some(0), Some(7), Some(8), Some(9), None));
+}
+
+#[test]
 fn vdso_parser_rejects_damage() {
     // Clauses: s0_6_c0_8_3 (P3, D-X.3).
     assert!(vdso::image_len(&[]).is_none());

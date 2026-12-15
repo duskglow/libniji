@@ -113,7 +113,9 @@ extern int posix_spawnattr_getflags (const posix_spawnattr_t *, short int *) __N
 #  define __NIJI_D_posix_spawnattr_getpgroup 1
 extern int posix_spawnattr_getpgroup (const posix_spawnattr_t *, pid_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
+# ifndef __cplusplus
 struct sched_param;
+# endif
 # ifndef __NIJI_D_posix_spawnattr_getschedparam
 #  define __NIJI_D_posix_spawnattr_getschedparam 1
 extern int posix_spawnattr_getschedparam (const posix_spawnattr_t *, struct sched_param *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
@@ -142,7 +144,9 @@ extern int posix_spawnattr_setflags (posix_spawnattr_t *, short int) __NIJI_NOTH
 #  define __NIJI_D_posix_spawnattr_setpgroup 1
 extern int posix_spawnattr_setpgroup (posix_spawnattr_t *, pid_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct sched_param;
+# endif
 # ifndef __NIJI_D_posix_spawnattr_setschedparam
 #  define __NIJI_D_posix_spawnattr_setschedparam 1
 extern int posix_spawnattr_setschedparam (posix_spawnattr_t *, const struct sched_param *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));

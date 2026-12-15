@@ -278,7 +278,9 @@ typedef unsigned int __useconds_t;
 #  define __NIJI_D_clock_t 1
 typedef long clock_t;
 # endif
+# ifndef __cplusplus
 struct tms;
+# endif
 # ifndef __NIJI_D_times
 #  define __NIJI_D_times 1
 extern clock_t times (struct tms *) __NIJI_NOTHROW;

@@ -78,7 +78,9 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct if_nameindex;
+# endif
 # ifndef __NIJI_D_if_freenameindex
 #  define __NIJI_D_if_freenameindex 1
 extern void if_freenameindex (struct if_nameindex *) __NIJI_NOTHROW;
@@ -87,7 +89,9 @@ extern void if_freenameindex (struct if_nameindex *) __NIJI_NOTHROW;
 #  define __NIJI_D_if_indextoname 1
 extern char *if_indextoname (unsigned int, char [16]) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct if_nameindex;
+# endif
 # ifndef __NIJI_D_if_nameindex
 #  define __NIJI_D_if_nameindex 1
 extern struct if_nameindex *if_nameindex (void) __NIJI_NOTHROW;

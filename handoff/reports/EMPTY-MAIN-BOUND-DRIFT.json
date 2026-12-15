@@ -1,0 +1,56 @@
+{
+ "task": "EMPTY-MAIN-BOUND-DRIFT",
+ "result": "Empty dynamic main back under its bound by removing waste: one-pass auxv index at loader start, Found built in place (Skylake-SP 129,716 -> 129,075 user instr, below the 129,292 where the bound was set)",
+ "branch": "task/empty-main-bound-drift",
+ "head": null,
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "empty-main-bound-drift-embd-gate3"
+  },
+  {
+   "host": "mei",
+   "label": "empty-main-bound-drift-embd-plants"
+  },
+  {
+   "host": "mei",
+   "label": "empty-main-bound-drift-embd-s9"
+  },
+  {
+   "host": "mei",
+   "label": "empty-main-bound-drift-embd-l2b-count"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "Zen 1 not measured this run: projected 129,531 - 641 = ~128,890 against the 129,051 limit; the next Zen 1 gate confirms it",
+  "No test makes a cache hit whose headers pass but whose mapping fails (Found::Unmapped soname guard); this gap existed before this change"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "perf",
+   "what": "dynamic empty main start-up, user instructions (perf, Skylake-SP, exec_instr)",
+   "before": 129716,
+   "after": 129075,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "dynamic empty main start-up, callgrind total",
+   "before": 31049,
+   "after": 30282,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "unblock",
+   "what": "hot_text_products::init_dynamic_empty_main_stays_within_its_instruction_bound red on next for every story's gate (Zen 1)",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": false
+  }
+ ]
+}

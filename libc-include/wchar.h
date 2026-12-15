@@ -315,7 +315,9 @@ typedef unsigned long wctype_t;
 #if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
 # ifndef __NIJI_D_FILE
 #  define __NIJI_D_FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE FILE;
 # endif
 #endif
@@ -340,7 +342,9 @@ extern wint_t btowc (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_fgetwc
@@ -349,7 +353,9 @@ extern wint_t fgetwc (__FILE *);
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_fgetws
@@ -358,7 +364,9 @@ extern wchar_t *fgetws (wchar_t *, int, __FILE *) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_fputwc
@@ -367,7 +375,9 @@ extern wint_t fputwc (wchar_t, __FILE *);
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_fputws
@@ -376,7 +386,9 @@ extern int fputws (const wchar_t *, __FILE *);
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_getwc
@@ -405,7 +417,9 @@ extern size_t mbsrtowcs (wchar_t *, const char **, size_t, mbstate_t *) __NIJI_N
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_putwc
@@ -418,7 +432,9 @@ extern wint_t putwchar (wchar_t);
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_ungetwc
@@ -449,7 +465,9 @@ extern wchar_t *wcscpy (wchar_t *, const wchar_t *) __NIJI_NOTHROW __attribute__
 #  define __NIJI_D_wcscspn 1
 extern size_t wcscspn (const wchar_t *, const wchar_t *) __NIJI_NOTHROW __attribute__ ((__pure__));
 # endif
+# ifndef __cplusplus
 struct tm;
+# endif
 # ifndef __NIJI_D_wcsftime
 #  define __NIJI_D_wcsftime 1
 extern size_t wcsftime (wchar_t *, size_t, const wchar_t *, const struct tm *) __NIJI_NOTHROW;
@@ -596,7 +614,9 @@ extern wctype_t wctype (const char *) __NIJI_NOTHROW;
 #if __NIJI_ISOC >= 1999
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_fwide
@@ -605,7 +625,9 @@ extern int fwide (__FILE *, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_fwprintf
@@ -614,7 +636,9 @@ extern int fwprintf (__FILE *, const wchar_t *, ...);
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_fwscanf
@@ -643,7 +667,9 @@ extern int swscanf (const wchar_t *, const wchar_t *, ...) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_vfwprintf
@@ -652,7 +678,9 @@ extern int vfwprintf (__FILE *, const wchar_t *, __builtin_va_list);
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_vfwscanf
@@ -739,7 +767,9 @@ extern size_t mbsnrtowcs (wchar_t *, const char **, size_t, size_t, mbstate_t *)
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_open_wmemstream
@@ -804,7 +834,9 @@ extern int wcwidth (wchar_t) __NIJI_NOTHROW;
 #if defined __USE_GNU
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_fgetwc_unlocked
@@ -813,7 +845,9 @@ extern wint_t fgetwc_unlocked (__FILE *);
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_fgetws_unlocked
@@ -822,7 +856,9 @@ extern wchar_t *fgetws_unlocked (wchar_t *, int, __FILE *) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_fputwc_unlocked
@@ -831,7 +867,9 @@ extern wint_t fputwc_unlocked (wchar_t, __FILE *);
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_fputws_unlocked
@@ -840,7 +878,9 @@ extern int fputws_unlocked (const wchar_t *, __FILE *);
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_getwc_unlocked
@@ -853,7 +893,9 @@ extern wint_t getwchar_unlocked (void);
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D_putwc_unlocked
@@ -868,7 +910,9 @@ extern wint_t putwchar_unlocked (wchar_t);
 #  define __NIJI_D_wcschrnul 1
 extern wchar_t *wcschrnul (const wchar_t *, wchar_t) __NIJI_NOTHROW __attribute__ ((__pure__));
 # endif
+# ifndef __cplusplus
 struct tm;
+# endif
 # ifndef __NIJI_D_wcsftime_l
 #  define __NIJI_D_wcsftime_l 1
 extern size_t wcsftime_l (wchar_t *, size_t, const wchar_t *, const struct tm *, locale_t) __NIJI_NOTHROW;
@@ -1064,12 +1108,16 @@ extern size_t wcslcpy (wchar_t *, const wchar_t *, size_t) __NIJI_NOTHROW __attr
 #endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 #if (1) && __NIJI_FORTIFY >= 1
@@ -1090,12 +1138,16 @@ __NIJI_FORTIFY_FN wchar_t *fgetws (wchar_t *__p0, int __p1, __FILE *__p2)
 #endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 #if (defined __USE_GNU) && __NIJI_GNU && __NIJI_FORTIFY >= 1
@@ -1116,17 +1168,23 @@ __NIJI_FORTIFY_FN wchar_t *fgetws_unlocked (wchar_t *__p0, int __p1, __FILE *__p
 #endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 #if (__NIJI_ISOC >= 1999) && __NIJI_FORTIFY >= 2
@@ -1208,12 +1266,16 @@ extern int __swprintf_chk (wchar_t *, unsigned long, int, unsigned long, const w
 #endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 # ifndef __NIJI_D___FILE
 #  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE __FILE;
 # endif
 #if (__NIJI_ISOC >= 1999) && __NIJI_FORTIFY >= 2

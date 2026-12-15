@@ -298,22 +298,30 @@ typedef int pid_t;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct termios;
+# endif
 # ifndef __NIJI_D_cfgetispeed
 #  define __NIJI_D_cfgetispeed 1
 extern speed_t cfgetispeed (const struct termios *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct termios;
+# endif
 # ifndef __NIJI_D_cfgetospeed
 #  define __NIJI_D_cfgetospeed 1
 extern speed_t cfgetospeed (const struct termios *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct termios;
+# endif
 # ifndef __NIJI_D_cfsetispeed
 #  define __NIJI_D_cfsetispeed 1
 extern int cfsetispeed (struct termios *, speed_t) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct termios;
+# endif
 # ifndef __NIJI_D_cfsetospeed
 #  define __NIJI_D_cfsetospeed 1
 extern int cfsetospeed (struct termios *, speed_t) __NIJI_NOTHROW;
@@ -330,7 +338,9 @@ extern int tcflow (int, int) __NIJI_NOTHROW;
 #  define __NIJI_D_tcflush 1
 extern int tcflush (int, int) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct termios;
+# endif
 # ifndef __NIJI_D_tcgetattr
 #  define __NIJI_D_tcgetattr 1
 extern int tcgetattr (int, struct termios *) __NIJI_NOTHROW;
@@ -339,7 +349,9 @@ extern int tcgetattr (int, struct termios *) __NIJI_NOTHROW;
 #  define __NIJI_D_tcsendbreak 1
 extern int tcsendbreak (int, int) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct termios;
+# endif
 # ifndef __NIJI_D_tcsetattr
 #  define __NIJI_D_tcsetattr 1
 extern int tcsetattr (int, int, const struct termios *) __NIJI_NOTHROW;
@@ -352,12 +364,16 @@ extern __pid_t tcgetsid (int) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC
+# ifndef __cplusplus
 struct termios;
+# endif
 # ifndef __NIJI_D_cfmakeraw
 #  define __NIJI_D_cfmakeraw 1
 extern void cfmakeraw (struct termios *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct termios;
+# endif
 # ifndef __NIJI_D_cfsetspeed
 #  define __NIJI_D_cfsetspeed 1
 extern int cfsetspeed (struct termios *, speed_t) __NIJI_NOTHROW;

@@ -61,12 +61,16 @@ extern void *calloc (size_t, size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, 
 #  define __NIJI_D_free 1
 extern void free (void *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct mallinfo;
+# endif
 # ifndef __NIJI_D_mallinfo
 #  define __NIJI_D_mallinfo 1
 extern struct mallinfo mallinfo (void) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
+# ifndef __cplusplus
 struct mallinfo2;
+# endif
 # ifndef __NIJI_D_mallinfo2
 #  define __NIJI_D_mallinfo2 1
 extern struct mallinfo2 mallinfo2 (void) __NIJI_NOTHROW;

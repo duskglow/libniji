@@ -36,12 +36,16 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct ifaddrs;
+# endif
 # ifndef __NIJI_D_freeifaddrs
 #  define __NIJI_D_freeifaddrs 1
 extern void freeifaddrs (struct ifaddrs *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct ifaddrs;
+# endif
 # ifndef __NIJI_D_getifaddrs
 #  define __NIJI_D_getifaddrs 1
 extern int getifaddrs (struct ifaddrs **) __NIJI_NOTHROW;

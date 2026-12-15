@@ -1,0 +1,11 @@
+id = "D-27.122"
+section = "s26-29"
+spec = "§27"
+ann = "—"
+status = "active"
+story = "EMPTY-MAIN-BOUND-DRIFT"
+date = "2026-12-15"
+tests = ["crates/kernel/tests/kernel_types.rs::aux_index_answers_as_auxv"]
+body = '''
+**The loader's start reads the auxiliary vector once, and a start candidate is built once, in place (EMPTY-MAIN-BOUND-DRIFT).** `niji_ld_start` answers every key from one `niji_kernel::auxv::AuxIndex` pass (a key's first pair noted per key below 64; larger keys, and keys first seen past pair 255, by `Auxv::get`'s scan; secure mode reads the moved vector again); `open_start` checks the binding guard where it accepts a candidate and writes the `Found` into the caller's slot, which `link` reads in place. Same answers and checks; measured on the dynamic empty main (Skylake-SP, exec_instr and callgrind) against the merge base.
+'''

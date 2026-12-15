@@ -33,8 +33,10 @@ struct winsize {
   unsigned short ws_ypixel;
 };
 # endif
+# ifndef __cplusplus
 struct termios;
 struct winsize;
+# endif
 # ifndef __NIJI_D_forkpty
 #  define __NIJI_D_forkpty 1
 extern int forkpty (int *, char *, const struct termios *, const struct winsize *) __NIJI_NOTHROW;
@@ -43,8 +45,10 @@ extern int forkpty (int *, char *, const struct termios *, const struct winsize 
 #  define __NIJI_D_ioctl 1
 extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct termios;
 struct winsize;
+# endif
 # ifndef __NIJI_D_openpty
 #  define __NIJI_D_openpty 1
 extern int openpty (int *, int *, char *, const struct termios *, const struct winsize *) __NIJI_NOTHROW;

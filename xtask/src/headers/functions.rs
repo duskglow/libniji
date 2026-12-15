@@ -79,7 +79,7 @@ impl Gen<'_> {
         for t in &needs.typedefs {
             self.typedef(t);
         }
-        self.out.extend(needs.tags);
+        self.forward_tags(needs.tags);
         self.errors.extend(needs.errors);
     }
 
