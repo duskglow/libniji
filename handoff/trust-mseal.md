@@ -5,7 +5,7 @@ Two branches, both merged with origin/next 39c94d117:
 * `task/trust-mseal-4-scan` (head d527aee9f: 5c0e8c4eb + the merge): the faster shared `Seccomp:` scan
   (`niji::system::StatusField::feed`, one 2 KiB read). Landable alone. Gate **trust-mseal-4-scan-gate rc 0** (keke).
   Plants: the same commit is in the sealing branch; trust-mseal-4-plants3 covers it.
-* `task/trust-mseal-4` (sealing): head ae4b2edea + this handoff. Does NOT land until the owner rules on the items
+* `task/trust-mseal-4` (sealing): head ae4b2edea + this handoff. Gate trust-mseal-4-gate5 rc 0, plants trust-mseal-4-plants3 7 of 7 caught (keke). Does NOT land until the owner rules on the items
   below (6.10+ cost from Aqours' kit run, release tool window).
 
 ## In force on the sealing branch
@@ -63,5 +63,5 @@ The scan, the kit's zero-file guard, the version gate, the forced-check counts a
 
 ## Next step
 
-1. Read gate5/plants3 (if this leg handed back PENDING). 2. Apply the owner's rulings 1-3. 3. Re-run startup-pair
+1. Apply the owner's rulings 1-3. 3. Re-run startup-pair
 (lean read) for the record. 4. Aqours runs the kit; the owner decides on its numbers.
