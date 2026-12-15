@@ -105,7 +105,7 @@ pub const PINNED: &[&str] =
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Via {
     /// A path the program or the environment named: a name with `/`, a `DT_RPATH`, `DT_RUNPATH` or
-    X
+    /// `LD_LIBRARY_PATH` directory, or a trusted preload directory.
     Listed,
     /// The cache's answer for the name.
     Cache,
