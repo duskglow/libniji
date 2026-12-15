@@ -95,6 +95,27 @@ pub fn move_cold_bss_first(ar: &str, archive: &Path, work: &Path, min: u64, firs
     rename(ar, archive, work, "coldbss", &renames, (!order.is_empty()).then_some(&order))
 }
 
+/// The output section of the interpreter's page-aligned cold tables ([`move_page_cold`]); its link script places
+/// it right after `.lbss` (the default script's `.lbss.*` pattern does not take `.lbss_page.*`).
+pub const PAGE_COLD_SECTION: &str = ".lbss_page";
+
+/// Rename the page-aligned (`align >= 4096`) `.lbss.*` sections of `archive` to `.lbss_page.*` in place (`work`
+/// is scratch), for the interpreter's link. An output section starts on its largest member's alignment, so one
+/// page-aligned table put `.lbss` on a page of its own and the start-written head of its first table off the
+/// page `.bss`'s last words share. Not for libc.so.6: its `.lbss` starts with the first-call cluster, page
+/// aligned by design. Returns the number renamed (each checked afterwards).
+pub fn move_page_cold(ar: &str, archive: &Path, work: &Path) -> Result<usize, String> {
+    let renames: BTreeMap<String, Vec<(String, String)>> = archive_headers(archive)?
+        .into_iter()
+        .map(|(m, h)| {
+            let list = h.iter().filter(|s| s.kind == SHT_NOBITS && s.align >= 4096).filter_map(|s| s.name.strip_prefix(".lbss.").map(|r| (s.name.clone(), format!("{PAGE_COLD_SECTION}.{r}")))).collect::<Vec<_>>();
+            (m, list)
+        })
+        .filter(|(_, l)| !l.is_empty())
+        .collect();
+    rename(ar, archive, work, "page-aligned cold tables", &renames, None)
+}
+
 /// The section order [`move_cold_bss_first`] gives each member holding an entry of `first`.
 fn first_order(cold: &BTreeMap<String, Vec<String>>, first: &[&str]) -> Result<BTreeMap<String, Vec<String>>, String> {
     let mut order = BTreeMap::new();

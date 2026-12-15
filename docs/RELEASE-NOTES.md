@@ -3,10 +3,73 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-13.1` below.
+snapshot's list is in `snapshot-2026-12-14.1` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: sixtieth pre-release, 2026-12-14 (`snapshot-2026-12-14.1`)
+
+This is the sixtieth public pre-release. `main` is promoted to commit `40f3a29e`, tagged `snapshot-2026-12-14.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-13.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-13.1).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries the fix for
+[#36](https://github.com/duskglow/libniji/issues/36): `dlopen` with `RTLD_LAZY` loads an object whose functions call
+into another object that is not loaded yet. Xorg needs this to load its video drivers.
+
+### Summary
+
+- **`dlopen` with `RTLD_LAZY` binds unresolved functions at their first call
+  ([#36](https://github.com/duskglow/libniji/issues/36)).** An object opened lazily (no `BIND_NOW`, no
+  `LD_BIND_NOW`) whose functions call into an object that is not loaded yet now opens. Each such function is looked
+  up at its first call, so an object opened later with `RTLD_GLOBAL` can define it. A call that still finds no
+  definition ends the process with `symbol lookup error` and status 127, as with the reference, without running exit
+  handlers or flushing stdio. Data references, `RTLD_NOW` and `LD_BIND_NOW` behave as before. Functions that can be
+  resolved when the object loads are still bound at once. Start-time objects are still bound when the program
+  starts; full lazy binding is later work. Xorg's video drivers, opened before the helper modules that define their
+  calls, load again.
+- **`getpass` reading standard input locks the stream once per line.** Another thread's read of standard input no
+  longer takes bytes from the middle of a password line, and a long line is read faster.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261214.1+40f3a29e12ee`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261214.1-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261214.1-1.dsc`, with `niji_2.39+niji20261214.1.orig.tar.xz` and
+  `niji_2.39+niji20261214.1-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-13.1, run on the attached packages | 113 steps pass, no new difference |
+| The configure comparison against stock (cdiff) | no new difference; 83 packages differ, down from 85 (433 of 437 packages compared; four ended without data and differed in nothing last time) |
+| The #36 lazy-binding table (lazy open, a later definition, a still-missing call, `RTLD_NOW`, `LD_BIND_NOW`) | matches stock in every row |
+| The #35 `gcc -aux-info` table, scipy's #34 sequence, mesa's `rtasm_execmem.c` (#33), aom's header probe (#32) | match stock |
+| Six product builds, and packages from the `.dsc` against `build.sh` | identical |
+| Debian's `rustc-web` 1.96 built against these packages | builds; its packages pass the product check |
+| `h2ph` over every installed header, then `perl -c` on each `.ph`; Debian's perl header check | pass |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, the text smoke against stock | pass on these packages |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-13.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-13.1).
+In addition:
+- Every dynamically linked program's start costs about 200 to 300 more user instructions than with
+  `snapshot-2026-12-13.1`, from the relocation pass that handles lazy functions. System calls and page faults are
+  unchanged. A fix is being worked on.
+- A program whose `DT_RUNPATH` names the directory that holds the running libniji `ld.so` fails to start
+  (`version GLIBC_PRIVATE not found`), where stock trixie runs it. System installs are not affected.
 
 ## libniji: fifty-ninth pre-release, 2026-12-13 (`snapshot-2026-12-13.1`)
 

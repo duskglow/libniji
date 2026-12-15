@@ -49,7 +49,7 @@ use niji_ld::cache::Cache;
 use niji_ld::dlopen::{self as dl, Mode, Refusal};
 use niji_ld::elf::{dt, pt, STB_GNU_UNIQUE};
 use niji_ld::reloc::{self, Obj, Objects, RelocError, VersionError};
-use niji_ld::search::{self, Ctx, PathBuf, PlatformRef, Scope};
+use niji_ld::search::{self, Ctx, PathBuf, PlatformRef, Scope, Via};
 use niji_ld::symbols::{self, Found as SymFound, LookupError, Object, Request, UniqueRegistry, Want};
 use niji_ld::tls::{self as ltls, Module, Placed};
 use niji_ld::{init, map, start};
@@ -2453,7 +2453,8 @@ fn noload_answer(l: &mut Loader, fault: Option<Refusal>, shown: &[u8], searched:
 /// Open the candidate `path` for the attempt whose next index is `k`; see [`Found`].
 // The arena spans and indices are checked before use.
 #[allow(clippy::indexing_slicing)]
-fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, searched: bool, noload: bool, page: u64) -> Option<Found> {
+fn candidate(l: &mut Loader, path: &[u8], bind: super::image::Bind<'static>, k: usize, searched: bool, noload: bool, page: u64) -> Option<Found> {
+    let given = bind.name;
     let cpath = path.as_ptr().expose_provenance();
     let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(cpath), i64::from(O_RDONLY | O_CLOEXEC), 0);
     // A name the kernel refuses as too long: passed over like any unopened candidate, with its
@@ -2471,8 +2472,19 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
         close();
         return None;
     }
+    // The binding guard (TRUSTED-FILES-DESIGN section 4), before an already-loaded match: a secure process takes no library that group or others can write from the cache or a default directory.
+    if bind.refuses_mode(st.mode) {
+        close();
+        super::trusted::report_binding(&st, path, super::trusted::Reason::Writable);
+        return None;
+    }
     if let Some(j) = (0..k).find(|&j| l.nodes.get(j).is_some_and(|nd| !nd.gone && (nd.dev, nd.ino) == (st.dev, st.ino)) && l.in_space(j)) {
         close();
+        // A cache entry answers for its key only when the loaded object's own `DT_SONAME` agrees.
+        if !bind.binds(|| l.objs_upto(k).get(j).and_then(|o| o.soname)) {
+            super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
+            return None;
+        }
         return Some(Found::Loaded(j));
     }
     let refused = |l: &mut Loader, r: Refusal| Some(l.keep(shown).map_or(Found::Full(NO_ROOM), |s| Found::Refused(r, s)));
@@ -2530,6 +2542,12 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
         drop_file();
         return refused(l, Refusal::NoDynamic);
     };
+    // A cache entry whose object names another soname than the name looked up is not the name's library: skipped, the search goes on.
+    if !bind.binds(|| dyn_string(&dynm, DT_SONAME)) {
+        drop_file();
+        super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
+        return None;
+    }
     // D-21.6: with the calling thread's shadow stack on, an object not marked for it.
     if crate::ffi::niji_machine_ssp() != 0 && !niji_ld::shstk::marked::<Native>(&elf) && !shstk_unmarked(l) {
         drop_file();
@@ -2619,9 +2637,9 @@ fn find(l: &mut Loader, name: &'static [u8], chain: &[Scope<'_>], env: &Env, k: 
     let mut out = Found::Missing;
     // Which causes the candidates' opens failed with, for the miss's text (`dl::miss_too_long`).
     let (mut too_long, mut other) = (false, false);
-    let found = search::search::<Native>(name, chain, &ctx, &mut |p: &mut PathBuf| {
+    let found = search::search::<Native>(name, chain, &ctx, &mut |p: &mut PathBuf, via: Via| {
         let Some(c) = p.c_str() else { return false };
-        match candidate(l, c, name, k, bare, noload, page) {
+        match candidate(l, c, super::image::Bind { via, name }, k, bare, noload, page) {
             Some(Found::TooLong) => {
                 too_long = true;
                 false
