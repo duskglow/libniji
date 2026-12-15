@@ -1,3 +1,6 @@
 # LOCALE-LAZY-CTYPE plants (run with `cargo xtask plants handoff/LOCALE-LAZY-CTYPE-plants.txt --dir <RAM dir> --timeout 600`)
 alias-mapped-then-copied | crates/boundary/src/catalog.rs | lit:open_image(path, true) ==> open_image(path, false) | cargo test -p niji --test s07_locale_clauses -- --exact catalog_images_touch_each_file_page_once | msg:(FAILED|panicked)
 catalog-copied-not-mapped | crates/boundary/src/catalog.rs | lit:if conv::mapped_bytes(region.addr(), size).last() == Some(&0) { ==> if conv::mapped_bytes(region.addr(), size).last() == Some(&1) { | cargo test -p niji --test s07_locale_clauses -- --exact catalog_images_touch_each_file_page_once | msg:(FAILED|panicked)
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# alias-mapped-then-copied: CAUGHT, caught by s07_locale_clauses catalog_images_touch_each_file_page_once
+# catalog-copied-not-mapped: CAUGHT, caught by s07_locale_clauses catalog_images_touch_each_file_page_once

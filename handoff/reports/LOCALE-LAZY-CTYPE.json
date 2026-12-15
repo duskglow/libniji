@@ -1,1 +1,72 @@
-{"task": "LOCALE-LAZY-CTYPE", "result": "lazy per-category tables measured at under 3 faults per en start even as an upper bound (archive -1, anon -0.7 to -1.7), so not built (ruling #12928); #3348 checks stay at load (Table3 checks read table bodies, not answerable from the header); catalog follow-ups landed on the branch (alias file read straight via Host::load_text, catalogs mapped with no probe pread, regression guard + 2/2 plants, gate green) but bash en shows +1 libc text fault from layout: needs a layout pass before landing", "branch": "task/locale-lazy-ctype", "head": null, "jobs": [{"host": "shiki", "label": "locale-lazy-ctype-gate-2"}, {"host": "shiki", "label": "locale-lazy-ctype-plants-2"}], "rulings": [{"item": "catalog follow-up (#12928 point 4) costs +1 libc text fault on bash en start by layout (fault maps, 5 runs: head 143-147 vs base 140-144; printf::render_simple and __gettimeofday pages)", "recommendation": "a layout pass (developer flow section 9) in the next leg before landing; do not land as is"}], "informational": ["prototype edit skipping LC_CTYPE checks for an upper-bound measurement was refused by the permission classifier (Security Test Removal); not worked around; answered by ruling #12928", "gate-1 (locale-lazy-ctype-gate) red on a test lint (panic! in test code), fixed in d1f9d25f5; superseded by gate-2", "hot_text_products WARN in both gates: init_first_localtime_r and the combined localtime_r+mktime bound at 1291 of 1259 (headroom -32), reported as a warning not a failure; the change does not touch time code", "init_short_programs unchanged at 358 of 358", "crates/legacy/src/intl.rs edited outside the brief's Touches (Host::load_text)", "mapped catalog last-byte read can SIGBUS if the file is truncated between fstat and the read; same exposure as every later read of a mapped catalog (pre-existing); item for the trusted-files threat model"], "refused": ["perl in-place edits of crates/core/src/locale/ctype.rs and view.rs to skip CtypeFile table checks, ascii_case and wide() at load (throwaway upper-bound prototype)"], "impact": [{"kind": "none", "what": "lazy per-category tables: upper bound under the 3-fault bar, not built", "before": null, "after": null, "unit": "faults", "measured": true}, {"kind": "cost", "what": "bash en_US.UTF-8 start, libc text faults (layout), catalog follow-up; fix-forward: layout pass", "before": 142, "after": 143, "unit": "faults", "measured": true}]}
+{
+ "task": "LOCALE-LAZY-CTYPE",
+ "result": "laziness not built (upper bound under the 3-fault bar, ruling #12928; #3348 checks stay at load); catalog follow-up (alias file read straight, catalogs mapped without a probe read) made layout-neutral in its own bins (bins 0-7 byte-identical, bin 8 ~250 B smaller) and instructions below base on all six start rows, but bash en keeps +1 libc text window from untraced snprintf render_simple<ToBuffer> straddling a window boundary after a codegen-unit reorder: ruling needed to land",
+ "branch": "task/locale-lazy-ctype",
+ "head": null,
+ "jobs": [
+  {
+   "host": "shiki",
+   "label": "locale-lazy-ctype-gate-3"
+  },
+  {
+   "host": "shiki",
+   "label": "locale-lazy-ctype-plants-3"
+  },
+  {
+   "host": "shiki",
+   "label": "locale-lazy-ctype-counts-3"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "bash en_US.UTF-8 --version start: +1 libc text window (exact fault maps: base 20 in 10 of 10, head 21 in 8 of 8). snprintf's render_simple<ToBuffer> (8.6 KB, outside the hot group: no traced mode calls integer snprintf) moved from 0x326e40 to 0x37f9c0 and now straddles the 0x380000 window boundary. The cause is a niji_boundary codegen-unit reorder; the change's own code is in bin 8, which shrank by ~250 B. Instructions are below base on all six rows.",
+   "recommendation": "land it, and fix forward with a traced probe that calls integer snprintf, gettimeofday, geteuid and ttyname, so that shell-like starts are in the hot group. A further code variant here only re-rolls the link order."
+  }
+ ],
+ "informational": [
+  "leg 1's head (open_image taking a fn pointer, plus a text_of wrapper) was +2 windows on bash en (22); this leg's single open_image(path, text) recovered one",
+  "gate-3 ran the direct tier plus NIJI_FULL_PROFILE so and hot_text_products (section 9); the layout contracts of cargo xtask test's products step run inside cargo xtask so; the full cargo xtask test is FULL, which is the train's",
+  "counts-3 measured head products built from the final head's code (63ec5d845; later commits change handoff files only)",
+  "the brief's step-4 rows ls -l /usr/bin and sed UTF-8 (#12919) were not taken: they belonged to the laziness change, which was not built",
+  "crates/legacy/src/intl.rs edited outside the brief's Touches (Host::load_text), from leg 1",
+  "mapped catalog last-byte read can SIGBUS if the file is truncated between fstat and the read; same exposure as every later read of a mapped catalog; item for the trusted-files threat model",
+  "init_short_programs unchanged at 358 of 358"
+ ],
+ "refused": [
+  "leg 1: perl in-place edits of crates/core/src/locale/ctype.rs and view.rs to skip CtypeFile table checks at load (throwaway upper-bound prototype)"
+ ],
+ "impact": [
+  {
+   "kind": "none",
+   "what": "lazy per-category tables: upper bound under the 3-fault bar, not built",
+   "before": null,
+   "after": null,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "bash en_US.UTF-8 --version start, user instructions (median of 7)",
+   "before": 694175,
+   "after": 694051,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "cost",
+   "what": "bash en_US.UTF-8 start, libc text windows (layout; fix-forward: trace integer snprintf into the hot group)",
+   "before": 20,
+   "after": 21,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "size",
+   "what": "hot-group bin 8 (catalog code), bytes",
+   "before": 62367,
+   "after": 62114,
+   "unit": "bytes",
+   "measured": true
+  }
+ ]
+}

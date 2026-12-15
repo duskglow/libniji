@@ -1,6 +1,6 @@
 # LOCALE-LAZY-CTYPE handoff
 
-* Branch `task/locale-lazy-ctype`, stacked on `task/locale-start-footprint-2` (`ab744a128`, not landed yet). Role
+* Branch `task/locale-lazy-ctype`, stacked on `task/locale-start-footprint-2` (`ab744a128`, merged into next as `e1700dab7`). Role
   shiki sh4. Scratch `shiki:~/work/LOCALE-LAZY-CTYPE/` (`count.sh`, `rec.sh`, `base-so/`, `rec-base-*`, `rec-proto-*`).
 * Rulings in force: #12928. The #3348 checks stay at load: a broken locale still makes setlocale/newlocale return
   NULL. Build-only laziness may land only if it saves at least 3 faults per en start on ls, sed and bash. Checks may
@@ -51,20 +51,49 @@ was not run in any other form.
   fstat and that read raises SIGBUS. Every later read of a mapped catalog has the same exposure, so this adds no new
   one, but it is a trust-boundary item for the threat-model story.
 
-## Final-head results
+## Layout pass (leg 2, developer flow section 9)
 
-* Gate `locale-lazy-ctype-gate-2` green (7004 tests, 0 failed). Plants `locale-lazy-ctype-plants-2` caught 2 of 2
-  (`handoff/LOCALE-LAZY-CTYPE-plants-results.txt`).
-* Start counts, head against base (shiki, 2 x 7-run medians): user instructions equal within 60 on all six rows.
-  Fault totals are within the +-4 noise band, but bash en fault maps (5 runs each) read head 143,147,143,145,143
-  against base 141,140,144,142,142. Per function, head has one more libc text fault: `printf::render_simple`
-  2 against 1, plus `__gettimeofday`. The new catalog functions move start-up code across a page boundary. This is
-  a measured row that got worse, so the catalog follow-up needs a layout pass (developer flow section 9) before it
-  lands. Not done in this run because the context budget ran out.
-* `init_short_programs` unchanged at 358 of 358 (its program never reads a catalog or the alias file).
+Text faults are counted per 64 KiB window: kernel fault-around maps the whole window on the first fault. The
+libc text windows of a bash en start come from exact fault maps (`textpages.py` in the scratch dir):
+
+| build | bash en libc text windows | maps |
+|---|---|---|
+| base `ab744a128` | 20 | 10 of 10 |
+| leg-1 head (`open_image` taking a fn pointer, plus `text_of`) | 22 | 5 of 5 |
+| this head (one `open_image(path, text)`) | 21 | 3 + 5 of 8 |
+
+* Cause: the leg-1 split repartitioned `niji_boundary`'s 16 codegen units. These are named by size rank, so the
+  archive member order and all text past the hot group were reordered. Two functions bash calls that are outside
+  the hot group, `__gettimeofday` and snprintf's `render_simple<ToBuffer>`, each took a window of their own.
+* Hot group: bins 0-7 are byte-identical to the base. Bin 8 (rebind mode, the catalog code) is about 250 B
+  smaller: `open_image` is 1218 B against the base's `Host::load` at 1274 B, and its callers are 197 B smaller.
+  So the change's own code fits.
+* The remaining +1 is `render_simple<ToBuffer>` (8.6 KB): 0x37f9c0-0x381b4c straddles the window boundary at
+  0x380000. In the base it sat at 0x326e40, inside one window. No traced mode calls snprintf without floats, so
+  its position is whatever the link order gives. Any size change in `niji_boundary` moves it, so a further code
+  variant here would only be a lottery ticket. Systemic fix (not this story's Touches): a traced probe that calls
+  integer snprintf, plus gettimeofday, geteuid and ttyname, so that bash-like shell starts are in the hot group.
+
+## Final-head results (head code = `63ec5d845`; later commits change handoff files only)
+
+* Counts `locale-lazy-ctype-counts-3` (shiki, medians of 7, faults / user instructions). The base is
+  `ab744a128`'s products; the head is this code's products:
+
+| | ls C | ls en | sed C | sed en | bash C | bash en |
+|---|---|---|---|---|---|---|
+| base | 124 / 541301 | 142 / 630580 | 130 / 707317 | 146 / 779066 | 124 / 610408 | 142 / 694175 |
+| head | 120 / 541109 | 141 / 630389 | 126 / 707040 | 144 / 778840 | 125 / 610298 | 144 / 694051 |
+| glibc | 80 / 350737 | 90 / 504330 | 83 / 490350 | 94 / 655702 | 98 / 411922 | 110 / 574127 |
+
+  Instructions are below base on all six rows. Fault totals are within the +-4 run-to-run band. The exact map for
+  bash en is +1 libc text window (above).
+* Gate `locale-lazy-ctype-gate-3`: the direct tier, then `NIJI_FULL_PROFILE=1 cargo xtask so` and
+  `hot_text_products` (section 9). The layout contracts of `cargo xtask test`'s products step are checked by
+  `cargo xtask so`. The full `cargo xtask test` run is FULL, which is the train's. Plants: `locale-lazy-ctype-plants-3`.
+  The alias plant now mutates `open_image(path, true)`.
 
 ## Exact next step
 
-Catalog follow-up: run the section 9 layout check on bash en and fix the +1 libc text fault, then land. Laziness: closed at under 3 faults. The en-minus-C gap is now mostly the archive (find_named,
-replace, the checks that stay) and gettext state. A further gain needs a different route, such as fewer archive
-pages per name lookup.
+Ruling on the bash en +1 libc text window (recommendation: land; fix it forward with the traced-probe coverage
+above). Laziness is closed at under 3 faults (#12928). A further en-start gain needs a different route, such as
+fewer archive pages per name lookup.
