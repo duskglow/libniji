@@ -21,7 +21,8 @@ import re
 import subprocess
 
 problems_title = "compiler types: typedefs from the compiler's predefined type macros"
-FORM = re.compile(r"^#  ifdef (__\w+_TYPE__)\ntypedef \1 (\w+);\n#  else\ntypedef ([^;\n]+) \2;\n#  endif$", re.M)
+# The guarded form, whatever the guarded typedef spells (the m32 units check that it is the macro's type).
+FORM = re.compile(r"^#  ifdef (__\w+_TYPE__)\ntypedef [^;\n]+ (\w+);\n#  else\ntypedef ([^;\n]+) \2;\n#  endif$", re.M)
 FIRST = ("stddef.h", "stdio.h", "stdint.h", "sys/types.h", "wchar.h")
 FLAGS = ["-D_GNU_SOURCE", "-Wall", "-Wextra", "-Wsystem-headers", "-Werror", "-fsyntax-only", "-nostdinc"]
 
@@ -56,7 +57,7 @@ def problems(ctx):
     gccinc = subprocess.run(["gcc", "-print-file-name=include"], capture_output=True, text=True, check=True).stdout.strip()
     names = typed(ctx.inc)
     if "size_t" not in names:
-        return ["compiler types: no size_t typedef takes __SIZE_TYPE__ in the tree"]
+        return ["compiler types m32: no size_t typedef under #ifdef __SIZE_TYPE__ in the tree"]
     by_header = {}
     for n, (m, old, h) in sorted(names.items()):
         by_header.setdefault(h, []).append((n, m, old))
