@@ -17,7 +17,9 @@ const AT_FDCWD: i64 = -100;
 pub(crate) enum Opened {
     /// No such file, one that could not be opened, or an empty one (never reported).
     Absent,
-    /// A file that is not used, and the version that was refused (for the report).
+    /// A file that is not used, and the version that was refused (for the report). Read by the
+    /// loader's readers (and its tests), not by the locale reader, which reports from its judge.
+    #[allow(dead_code)]
     Ignored(Reason, Identity),
     /// A file the policy trusts that could not be mapped (for want of memory or address space).
     Unmapped,

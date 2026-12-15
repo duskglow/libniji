@@ -295,7 +295,8 @@ pub const fn reportable(why: Reason) -> bool {
 /// Whether `LD_DEBUG` in the environment the process started with (`/proc/self/environ`) names
 /// `trust` (or `all`). Read only when a refusal is reported, never in a secure process.
 fn debug_asks_trust<S: Sys>(sys: &S) -> bool {
-    let Ok(fd) = sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/environ"), O_RDONLY | O_CLOEXEC, 0) else { return false };
+    let environ = niji_kernel::kpath!("/proc/self/environ");
+    let Ok(fd) = sys.openat(Fd::CWD, environ, O_RDONLY | O_CLOEXEC, 0) else { return false };
     let mut v = EnvValue::<256>::new(b"LD_DEBUG");
     let mut chunk = [0u8; 256];
     while let Ok(n @ 1..) = sys.read(fd, &mut chunk) {
@@ -310,7 +311,14 @@ fn debug_asks_trust<S: Sys>(sys: &S) -> bool {
 /// error in a process that is not secure.
 #[cold]
 #[inline(never)]
-pub fn report_refused<S: Sys>(sys: &S, kind: TrustKind, id: &trust::Identity, path: &[u8], reason: &[u8], secure: bool) -> Outcome {
+pub fn report_refused<S: Sys>(
+    sys: &S,
+    kind: TrustKind,
+    id: &trust::Identity,
+    path: &[u8],
+    reason: &[u8],
+    secure: bool,
+) -> Outcome {
     let file = path.strip_suffix(b"\0").unwrap_or(path);
     let r = Report { kind: kind.name().as_bytes(), key: id.key(kind), file, reason, program: b"" };
     report(sys, &r, Setting { secure, debug: !secure && debug_asks_trust(sys) })
