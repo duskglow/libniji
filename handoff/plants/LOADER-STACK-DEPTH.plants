@@ -1,3 +1,3 @@
 # LOADER-STACK-DEPTH: the start's tables grow in the scratch arena; growth keeps entries and never unmaps the arena.
 growth-copy-short | crates/boundary/src/ld/table.rs | lit:core::ptr::copy_nonoverlapping(p, to, self.len); ==> core::ptr::copy_nonoverlapping(p, to, self.len / 2); | cargo test -p niji-ld --test start_objects | msg:panicked|FAILED|failed
-arena-unmapped | crates/boundary/src/ld/table.rs | lit:if !self.in_arena { ==> if self.heap != 1 { | cargo test -p niji-ld --test start_objects | msg:panicked|FAILED|failed
+arena-range-short | crates/boundary/src/ld/table.rs | lit:super::image::arena_bytes(bytes) ==> super::image::arena_bytes(bytes / 2) | cargo test -p niji-ld --test start_objects | msg:panicked|FAILED|failed
