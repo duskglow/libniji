@@ -1291,7 +1291,9 @@ impl Heap {
     }
 
     /// An empty or never-used slab of `shard` (its lock held), mapping a new segment when the
-    /// current one is spent.
+    /// current one is spent. Inlined: `refill` runs it at start-up, and a shared out-of-line
+    /// copy (it has a cold second caller) costs the start-up text its call and frame.
+    #[inline(always)]
     fn take_slab<S: Sys, P: Pages>(&self, sys: &S, pages: &P, shard: usize) -> Option<u64> {
         if let Some(s) = self.take_held(pages, shard) {
             return Some(s);
@@ -2308,9 +2310,7 @@ impl Heap {
                 let k = self.cache(sys, pages);
                 // A class without a slab yet: the packing area (a thread's first block, which
                 // `malloc`'s fast-path miss could not take without a cache).
-                if k.as_ref().is_some_and(|k| k.class(c, K_CUR) == 0)
-                    && let Some(b) = self.area_take(sys, pages, size, align)
-                {
+                if let Some(b) = self.area_take(sys, pages, size, align) {
                     return Some(b);
                 }
                 if let Some(b) = k.as_ref().and_then(|k| self.alloc_small(sys, pages, k, c)) {

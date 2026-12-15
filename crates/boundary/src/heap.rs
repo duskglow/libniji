@@ -746,9 +746,7 @@ pub fn rust_alloc(_: Alloc<'_>, size: usize, align: usize) -> usize {
 /// their constant alignment).
 #[inline(never)]
 fn rust_alloc_slow(size: usize, align: usize) -> usize {
-    if align <= ALIGN
-        && let Some(b) = HEAP.area_take(&CSys, &KernelPages, size, align)
-    {
+    if let Some(b) = HEAP.area_take(&CSys, &KernelPages, size, align) {
         return b.addr;
     }
     HEAP.alloc_slow(A, &CSys, &KernelPages, size, align).map_or_else(|| reserve_alloc(size, align), |b| b.addr)
