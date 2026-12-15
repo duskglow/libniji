@@ -13,6 +13,8 @@
 mod fault_count;
 #[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
+#[path = "../../../core/tests/support/oracle.rs"]
+mod oracle;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -34,19 +36,18 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// Link `crates/core/tests/oracle/<src>` against the products into `out` through the shared oracle builder
+/// (see the module doc of `support/oracle.rs` for why it never writes `out` in place).
 fn build(src: &str, out: &Path) {
-    let r = root();
-    let st = Command::new("cc")
-        .args(["-std=gnu17", "-O1", "-static", "-nostdlib", "-fno-builtin"])
-        .arg(r.join("target/niji/niji-crt1.o"))
-        .arg(r.join("crates/core/tests/oracle").join(src))
-        .arg(r.join("target/niji/libc.a"))
-        .arg("-lgcc")
-        .arg("-o")
-        .arg(out)
-        .status()
-        .expect("cc");
-    assert!(st.success(), "{src} does not link against the products");
+    let path = format!("crates/core/tests/oracle/{src}");
+    assert!(oracle::build_pair(&path).build(out, true), "{src} does not link against the products");
+}
+
+/// Compile `crates/core/tests/oracle/vm_size_at_exit.c` as a preload library into `out` (the shared builder).
+fn build_preload(out: &Path) {
+    let mut cc = Command::new("cc");
+    cc.args(["-O1", "-shared", "-fPIC", "-nostdlib", "-fno-builtin"]).arg(root().join("crates/core/tests/oracle/vm_size_at_exit.c"));
+    assert!(oracle::build(cc, out), "vm_size_at_exit.c does not build");
 }
 
 /// The lowest count of [`RUNS`] runs of `exe` after a warm-up, the files it maps pinned ([`fault_count::series`]).
@@ -419,14 +420,7 @@ fn find_over_200000_entries_bounds_its_address_space() {
     let oracles = r.join("target/test-oracles");
     std::fs::create_dir_all(&oracles).unwrap();
     let preload = oracles.join("vm_size_at_exit.so");
-    let st = Command::new("cc")
-        .args(["-O1", "-shared", "-fPIC", "-nostdlib", "-fno-builtin"])
-        .arg(r.join("crates/core/tests/oracle/vm_size_at_exit.c"))
-        .arg("-o")
-        .arg(&preload)
-        .status()
-        .expect("cc");
-    assert!(st.success(), "vm_size_at_exit.c does not build");
+    build_preload(&preload);
     let base = Dirs(shm.join(format!("niji-find-entries-{}", std::process::id())));
     let (d3, d200k) = (base.0.join("d3"), base.0.join("d200k"));
     for (d, n) in [(&d3, 3), (&d200k, 200_000)] {
@@ -531,14 +525,7 @@ fn a_utf8_locale_costs_no_more_address_space_than_the_references() {
     let oracles = r.join("target/test-oracles");
     std::fs::create_dir_all(&oracles).unwrap();
     let preload = oracles.join("vm_size_at_exit-locale.so");
-    let st = Command::new("cc")
-        .args(["-O1", "-shared", "-fPIC", "-nostdlib", "-fno-builtin"])
-        .arg(r.join("crates/core/tests/oracle/vm_size_at_exit.c"))
-        .arg("-o")
-        .arg(&preload)
-        .status()
-        .expect("cc");
-    assert!(st.success(), "vm_size_at_exit.c does not build");
+    build_preload(&preload);
     let base = Dirs(shm.join(format!("niji-locale-as-{}", std::process::id())));
     std::fs::create_dir_all(&base.0).unwrap();
     for i in 0..3 {
@@ -701,7 +688,9 @@ fn the_heap_grows_under_the_openssh_preauth_filter() {
     // filter): the reference's thread creation fails there.
     let reference = dir.join("heap_address_space_sshd_glibc");
     let src = r.join("crates/core/tests/oracle/heap_address_space.c");
-    if Command::new("cc").args(["-std=gnu17", "-O1", "-pthread"]).arg(&src).arg("-o").arg(&reference).status().is_ok_and(|s| s.success()) {
+    let mut cc = Command::new("cc");
+    cc.args(["-std=gnu17", "-O1", "-pthread"]).arg(&src);
+    if oracle::build_quiet(cc, &reference) {
         let o = Command::new(&reference).arg("sshd-threads").env_clear().stdin(Stdio::null()).output().unwrap();
         assert_eq!(o.status.code(), Some(17), "the reference's pthread_create under the flag mask: the listed difference is gone? {}", sshd_step(&o));
     } else {

@@ -17,6 +17,9 @@
 #![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::panic, missing_docs)]
 
+#[path = "support/oracle.rs"]
+mod oracle;
+
 use core::ffi::{c_char, c_long};
 use core::ptr::{null, null_mut, with_exposed_provenance_mut};
 use std::ffi::CString;
@@ -213,16 +216,7 @@ fn s2_1_c_0() {
     let dir = root.join("target/test-oracles");
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join("errno_owned_niji");
-    let st = std::process::Command::new("cc")
-        .args(["-std=gnu17", "-O1", "-static", "-nostdlib", "-fno-builtin"])
-        .arg(root.join("target/niji/niji-crt1.o"))
-        .arg(root.join("crates/core/tests/oracle/errno_owned.c"))
-        .arg(root.join("target/niji/libc.a"))
-        .args(["-lgcc", "-o"])
-        .arg(&exe)
-        .status()
-        .unwrap();
-    assert!(st.success(), "errno_owned.c does not link against the products");
+    assert!(oracle::build_pair("crates/core/tests/oracle/errno_owned.c").build(&exe, true), "errno_owned.c does not link against the products");
     let o = std::process::Command::new(&exe).env_clear().output().unwrap();
     assert_eq!(o.status.code(), Some(0), "errno in a started process is not tp + 0x80 (1: initial thread, 2: created thread, 3: no thread)");
 }
