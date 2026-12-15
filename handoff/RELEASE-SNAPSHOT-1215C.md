@@ -1,51 +1,42 @@
-# RELEASE-SNAPSHOT-1215C: snapshot 2026-12-15.3 of 9999e41c5 (statx after a kernel linux/stat.h copy, libniji#39): IN PROGRESS
+# RELEASE-SNAPSHOT-1215C: snapshot 2026-12-15.3 of 9999e41c5 (statx after a kernel linux/stat.h copy, libniji#39): DONE (SNAPSHOT-READY)
 
 Branch `task/release-snapshot-1215c`. Snapshot head `9999e41c5d6f7801f7a413b223e5be6d908faa36` (origin/next at start, commit
 date 12-15 18:08Z; has HEADERS-STATX-KERNEL-COPY 715833ed5 and SECCOMP-MODE-SCAN 813130c8b). Serial **2026-12-15.3**, prev
 2026-12-15.2 (`~/w/.scratch/RELEASE-SNAPSHOT-1215B/st152`). State `~/w/.scratch/RELEASE-SNAPSHOT-1215C/st153`; scripts in that
-scratch dir (1215B's, repointed: start.sh status.sh vmid.sh waitsteps.sh waitstep1.sh aside_step.py layout6.py libsha.sh).
-Build role shiki ~/w/sh3 (synced 9999e41c5, base origin/next); role jobs 1. Role memory STATE.md has the step list.
+scratch dir. Build role shiki ~/w/sh3. Gated branch head b25417f6f (A-101, A-102 on top of the notes commit d13fb6a39).
 
-## Done (shift 1, 18:24-19:55Z)
-- Kits: role shiki ~/work/snap-20261215.3-role, mei/keke ~/work/snap-20261215.3: mismatches 0, lint 0 (forbid 39c94d117 8d1577b29),
-  NO hc overlay. cdiff list mei 440 lines sha 605ac13c. Driver started 18:26Z (run-1.log).
-- Release notes d13fb6a39 (pushed): 12-15.2 published notes inserted; fragments dropped HEADERS-FWD-STRUCT-CXX, LOADER-CACHE-SONAME-2,
-  LOCALE-FILES-TRUST, LOCALE-FILES-TRUST-4, SEGMENT-GAPS-CLOSED, START-WRITABLE-LAYOUT; kept HEADERS-STATX-KERNEL-COPY. Pending dir empty.
-  INFO: LOCALE-FILES-TRUST-4 also named time-zone files; the published 12-15.2 section mentions locale files only.
-- SECCOMP-MODE-SCAN (for the notes): nothing user-visible. The seccomp check reads /proc/thread-self/status in one 2 KiB read
-  (was 512-byte chunks) and scans it a line at a time; same answers, fewer instructions. No release note.
-- smoke 703 s, source 197 s, debs rc 0 3663 s: identical=9, SRC 18/18, NMU 7 suffixed + 2 plain, REPREPRO dsc + nmu rc 0 9 entries,
-  DBG 25/25, rustc-web 1.96.0+dfsg1-1~deb13u1+b1 checkbuilddeps rc 0, dpkg-buildpackage rc 0, 9/9 (step 000 pass).
-  Sources: orig 747fe2dcad89379c6dc5ce95ede639098b8db588476285feb0ea17cd64e5ee59, debian.tar
-  6ac8d810fb3209264eab7bf69a4c3aa4b70f6e20bc3567f44dad64f974c4bad5, dsc 56035b3c81d926469ab50fd9afce86fbae6085c55bc25eb847e322bd48f698e0.
-- Step 00: six builds + rustc-web pair 54/54 layout lines identical (scratch debs-logs/layout6.txt; bin 2 headroom 61 WARN as 12-15.2).
-  libc.so.6 f90df06c68336889, libc.a 861882bd608332b9 in .dsc + nmu, system + coexist (shiki ~/work/RELEASE-SNAPSHOT-1215C/libsha.txt).
-- New 1h harness (libniji#39): keke ~/work/RELEASE-SNAPSHOT-1215C/h/statx/{statx.sh,probe.c,copy/linux/stat.h} (scratch h-new/statx),
-  in step1.sh (statx-<tag>.txt). 10 rows: sys/copy x gcc default, -std=c17 -Wall -Wextra -Werror, -std=gnu89 -Wall -Werror, g++,
-  g++ -std=c++17 -Wall -Wextra -Werror (g++ rows -U_GNU_SOURCE). Baseline 12-15.2 debs (statx-base152.txt): 5 of 10 differ (every copy
-  row: redefinition of struct statx; stock ok 1), sys rows SAME: the probe catches #39.
-- step1.sh started ~19:50Z on keke ~/work/RELEASE-SNAPSHOT-1215C/debs153-system (libc6 c585d073, -dev f3e8a5e7, libc-bin d58563a0),
-  tag new; done marker h/step1-new.done.
+## Verdict
+`SNAPSHOT-READY 9999e41c5d6f7801f7a413b223e5be6d908faa36`: 114 pass, 0 fail, 0 not run; 0 new, 10 recorded (A-101 x2, A-102 x8).
+No FAIL or NEW lines in report. Driver 18:26 -> 21:24Z (2 h 58 min; 12-15.2 3 h 03 min).
 
-## OPEN: gaimass rc 1 (passed at 12-15.2) - classify before anything is called ready
-- st153/evidence/gaimass/log; full log keke ~/work/snap-20261215.3/gai-p235.log. p235: dns_products::resolv_equals_the_reference FAILED
-  after 3 runs ("resolv_diff.c, name-service cache on: 1 lines differ"); p234 (12-15.2 products, same test binary, load 35) passed.
-- The only unrecorded difference in runs 1/2 is scenario `par.test` (parallel A/AAAA, resolv_diff.c:441/1367/1399), and it flips
-  sides: run 1 reference -3 (timeout) vs niji both answers; run 2 reference both answers vs niji AAAA only. Looks like a timed wait
-  under load (keke zen1 kit runs 10 jobs; load rose from 1 to 35 during p235). No change to the test or the resolver since 39c94d117;
-  the one core change is system.rs seccomp_mode (SECCOMP-MODE-SCAN), read by trust_report and the aio engine choice - check whether
-  getaddrinfo_a's worker path reads it (git grep seccomp_mode / aio_engine in crates/core/src) before calling it load.
-- smoke-zen1 ran concurrently with gaimass (1215B race) but passed in 46 s on p235 (printed sha 97d07b03 = products-so.sha, before the
-  p234 swap). The keke kit tree now holds p234 products.
+## Done
+- Kits: role shiki ~/work/snap-20261215.3-role, mei/keke ~/work/snap-20261215.3: mismatches 0, lint 0, NO hc overlay. Driver 18:26Z.
+- Release notes d13fb6a39: 12-15.2's published notes inserted; shipped fragments dropped; HEADERS-STATX-KERNEL-COPY kept pending
+  (covers <sys/stat.h>, <sys/rseq.h>, <netinet/in.h>: commit dc90950ce). ~/work/release-notes-pending/ empty.
+  SECCOMP-MODE-SCAN: nothing user-visible (one 2 KiB read of /proc/thread-self/status, line scan; same answers), no note.
+- debs rc 0 3663 s (shiki role): 9/9 byte-identical to build.sh; SRC 18/18; NMU 7 suffixed +0yohane1 + 2 plain (_all); reprepro
+  dsc (unstable) + nmu (excalibur) rc 0, 9 entries each; DBG 25/25; rustc-web 1.96.0+dfsg1-1~deb13u1+b1 checkbuilddeps rc 0,
+  dpkg-buildpackage rc 0, 9/9 product check. Sources: orig 747fe2dcad89379c6dc5ce95ede639098b8db588476285feb0ea17cd64e5ee59,
+  debian.tar 6ac8d810fb3209264eab7bf69a4c3aa4b70f6e20bc3567f44dad64f974c4bad5, dsc 56035b3c81d926469ab50fd9afce86fbae6085c55bc25eb847e322bd48f698e0.
+- Step 00: six builds + rustc-web pair identical on 54/54 layout lines (bin 2 headroom 61 WARN, as 12-15.2); libc.so.6
+  f90df06c68336889 and libc.a 861882bd608332b9 in .dsc, nmu and build.sh, system and coexist.
+- Step 0/1/1b-1h (keke, debs153-system, tag new; scratch s1/new vs 1215B s1/new): every output = 12-15.2's except deb names, times
+  and shas. New 1h statx (libniji#39): 10 rows (system linux/stat.h and an own _UAPI_LINUX_STAT_H copy x gcc default, c17 -Werror,
+  gnu89, g++, c++17 -Werror) 0 differ, ok 1 in all 10 (12-15.2 debs: 5 of 10 differ, every copy row). mesa (h/m33/mesa-new.txt) rc 0.
+- gaimass: attempt 1 rc 1 (par.test timed wait under load, both sides; load 1 -> 35 on 8 cpus), attempt 2 rc 0 (p235 + p234 2/2).
+  Keeper: known-red #164 (flaky, 1 of 26 snapshot runs, 0 of 238 gates; not red on next). keke kit tree restored after each run.
+- A-101 a58952e5b (y13 loader debug file 640584 -> 641512; ld.so 97580d6d -> 08d0c5b7), A-102 b25417f6f (zen1 kstart/rstart medians
+  +-1 with minimums and faults unchanged: libniji start-up unchanged since 12-15.2). Next free A-103.
+- Staging keke ~/release-staging/snapshot-20261215.3: SHA256SUMS 12/12 OK = role kit by sha256 (niji6 names use '.' for '~').
+- plants rc 0 3153 s, gate rc 0 192 s, heapnode rc 0 96 s, hc pass. Branch gate release-snapshot-1215c-gate-b1 at b25417f6f rc 0
+  (1 suite, 14 passed, 0 SKIPPED).
+- Standing done-fail (rc 1 at 12-15.1/12-15.2 too): hp4 yb9 yb10 gn g14b g14bstock ystage2cmp fp dlcd drp drp-ref yhc y14.
+- cdiff rc 0 5829 s (mei): 437 packages, 183029 probes, differing 85, rerun=1 kept 8 dropped 0, rerun subset differing 1: the
+  same totals as 12-15.2, no NEW.
 
-## Exact next steps
-1. Read wait-step1.txt / ssh keke `ls ~/work/RELEASE-SNAPSHOT-1215C/h/step1-new.done`; then compare every h/*-new.txt with
-   ~/work/RELEASE-SNAPSHOT-1215B/h/*-new.txt (1215B's s1/ method) and read h/statx-new.txt (all 10 SAME, ok 1 on both copy rows = 1h pass).
-2. gaimass: restore the keke tree (cd ~/work/snap-20261215.3; rm -rf tree/target/niji; tar xzf products.tgz -C tree target/niji;
-   sha256sum -c products-so.sha from tree/), stop the driver (ps -eo pid,args | grep "[v]alidate.py run --state"), python3
-   aside_step.py gaimass load-rerun, start.sh. If attempt 2 passes at low load and the seccomp_mode check is clean: a flake under load,
-   post a finding to next-keeper with the diff. If it fails again: BLOCKED (or a request for a ruling) with the par.test lines.
-3. Wait (waitsteps.sh, timeout 7200000); vmid.sh mid verdict; classify NEW lines (start-up rows: KNOWLEDGE.md; next free A-101, one
-   commit each); staging keke ~/release-staging/snapshot-20261215.3 vs role kit; after role steps (gate, plants, heapnode) end: sync
-   shiki sh3 to the branch head (bash ~/src/liella-ops/tools/sync_role.sh --story RELEASE-SNAPSHOT-1215C --base origin/next ...) and
-   branch gate b1; cdiff (mei, ~100 min) ends last; final verdict; report json + hand-back per the brief.
+## Not to redo
+Everything above. The coordinator publishes the tag and tells Yohane.
+
+## Next step
+None in this story: handed back COMPLETE. The coordinator publishes snapshot-2026-12-15.3 (staging keke
+~/release-staging/snapshot-20261215.3) and lands this branch (A-101, A-102; next free A-103).
