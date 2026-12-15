@@ -2426,10 +2426,18 @@ impl Heap {
         Some(self.area_block(pages, addr)?.and_then(|(w, sh, c)| if (w.load(Acquire) >> sh) & AREA_LIVE != 0 { Ok(c) } else { Err(Misuse::DoubleFree) }))
     }
 
+    /// Whether `addr` lies in the packing area (D-3.35; false before it is claimed, for any
+    /// pointer at or above [`AREA`]): the free entry's test after its slab-hint path, so the
+    /// start's frees of area blocks never run the general free path.
+    #[inline(always)]
+    pub fn in_area(&self, addr: usize) -> bool {
+        addr.wrapping_sub(self.area.load(Relaxed)) < AREA
+    }
+
     /// Free the packing-area block at `addr` from any thread: `None` outside the area. Out of
-    /// line: inlined, it grew `free_slow` and the start-up text bin that holds it past its window.
+    /// line: the free entry and `free_slow` both reach it, and the start's text pays it once.
     #[inline(never)]
-    fn area_free<P: Pages>(&self, pages: &P, addr: usize) -> Option<Result<(), Misuse>> {
+    pub fn area_free<P: Pages>(&self, pages: &P, addr: usize) -> Option<Result<(), Misuse>> {
         // No cache word is written: `area_take` finds the class's latest block free in the map.
         Some(self.area_block(pages, addr)?.and_then(|(w, sh, _)| {
             if w.fetch_and(!(AREA_LIVE << sh), AcqRel) & (AREA_LIVE << sh) == 0 {

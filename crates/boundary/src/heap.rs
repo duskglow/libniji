@@ -1099,7 +1099,20 @@ pub(crate) fn free_entry(p: usize) {
     if p == 0 || (!DEBUG.active() && Heap::free_hint(&OwnPages, p)) {
         return;
     }
+    if !DEBUG.active() && HEAP.in_area(p) {
+        return free_area(p);
+    }
     free_general(p);
+}
+
+/// [`free_entry`] for a block in the young heap's packing area (D-3.35): checked as any free,
+/// without the general path, which a start's frees then never run.
+#[inline(never)]
+fn free_area(p: usize) {
+    match HEAP.area_free(&KernelPages, p) {
+        Some(r) => checked("free", r),
+        None => free_general(p),
+    }
 }
 
 /// [`free_entry`] past the slab-hint path: the debugging free, or the heap's segment fast path
