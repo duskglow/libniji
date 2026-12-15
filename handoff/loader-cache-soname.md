@@ -33,3 +33,6 @@ role shiki:~/w/sh5; job labels must start `loader-cache-soname-`).
 3. Start-up counts vs origin/next release products (no added syscall expected; one compare per cache hit).
 4. Check the `Via` tagging of `PREFIX != "/"` default dir and pinned names (Listed) is intended.
 5. handoff/reports/LOADER-CACHE-SONAME.json update with jobs, then `ops handback-check`.
+
+## Leg 3 result
+11 plants CAUGHT (plants3), gate2 green, static and clippy clean. Not done: start-up counts vs origin/next (no added syscall), secure end-to-end test (gap, see report). Branch not rebased onto moved base 87a86e10f.
