@@ -378,13 +378,13 @@ const CACHE_CHUNK: usize = 64 << 10;
 const FIRST_SEGS: usize = 128;
 const FIRST_CACHES: usize = 64;
 const _: () = assert!((FIRST_CACHES + 3 * FIRST_SEGS) * 8 + AREA_MAP <= PAGE && FIRST_SEGS.is_power_of_two() && FIRST_CACHES.is_power_of_two());
-/// The young-heap packing area (D-3.35): the first [`AREA`] bytes of the first reservation's
-/// slab 0, where blocks of different classes up to [`AREA_BLOCK_MAX`] are carved side by side
-/// while the process has one thread, so a short program's start touches one or two pages
-/// instead of a page per class plus their bitmap pages. Slab 0 of that segment is never handed
-/// out. The area's map is out of band, at the end of the first reservation's table page: a
-/// byte per 16-byte granule, 0 where no block starts, else the block's class + 1 with
-/// [`AREA_LIVE`] while it is allocated.
+/// The young-heap packing area (D-3.35): [`AREA`] bytes of the first reservation, between its
+/// tables and its first cache chunk, where blocks of different classes up to [`AREA_BLOCK_MAX`]
+/// are carved side by side while the process has one thread, so a short program's start
+/// touches one or two pages instead of a page per class plus their bitmap pages. Outside every
+/// segment, it costs no slab: the address space it adds is its own 8 KiB. The area's map is
+/// out of band, at the end of the first reservation's table page: a byte per 16-byte granule,
+/// 0 where no block starts, else the block's class + 1 with [`AREA_LIVE`] while it is allocated.
 const AREA: usize = 8 << 10;
 const AREA_MAP: usize = AREA / ALIGN;
 const AREA_WORDS: usize = AREA_MAP / 8;
@@ -1034,15 +1034,16 @@ impl Heap {
         }
         let (caches, segs) = (self.caches.load(Relaxed), self.seg.cap.load(Relaxed));
         let tables = ((caches + 3 * segs) * 8 + AREA_MAP).next_multiple_of(PAGE);
-        let Some(base) = pages.map_room(tables + CACHE_CHUNK, SEG_MIN, SEG, SEG, self.node_for(shard)) else { return };
-        let tab = base - tables - CACHE_CHUNK;
+        let Some(base) = pages.map_room(tables + AREA + CACHE_CHUNK, SEG_MIN, SEG, SEG, self.node_for(shard)) else { return };
+        let tab = base - tables - AREA - CACHE_CHUNK;
         self.area_map.store(tab + tables - AREA_MAP, Relaxed);
+        self.area.store(tab + tables, Release);
         self.cache_tab[0].store(tab, Release);
         self.cache_ngens.store(1, Release);
         self.seg.bases[0].store(tab + caches * 8, Release);
         self.seg.hash[0].store(tab + (caches + segs) * 8, Release);
         self.seg.ngens.store(1, Release);
-        self.cache_room.store(tab + tables, Relaxed);
+        self.cache_room.store(tab + tables + AREA, Relaxed);
         self.cache_left.store(CACHE_CHUNK, Relaxed);
         self.spare_shard.store(shard, Relaxed);
         self.spare_seg.store(base, Relaxed);
@@ -1293,12 +1294,10 @@ impl Heap {
             return Some(s);
         }
         let (idx, first) = self.new_segment(sys, pages, shard)?;
-        // The packing area's segment keeps its slab 0 (D-3.35).
-        let skip = usize::from(self.area.load(Relaxed) == self.seg_base(pages, idx) + META);
         sh.seg.store(idx + 1, Relaxed);
-        sh.next_slab.store(skip + 1, Relaxed);
+        sh.next_slab.store(1, Relaxed);
         sh.mapped.store(first, Relaxed);
-        Some(w64(idx * SLABS + skip))
+        Some(w64(idx * SLABS))
     }
 
     /// Map more of the current segment of `shard` (its lock held) in place, doubling its mapped
@@ -2299,7 +2298,7 @@ impl Heap {
                 if let Some(kk) = k.as_ref()
                     && kk.class(c, K_CUR) == 0
                     && let mode::Now::Alone(m) = mode::now()
-                    && let Some(b) = self.area_take(m, sys, pages, kk, c, align)
+                    && let Some(b) = self.area_take(m, pages, kk, c, align)
                 {
                     return Some(b);
                 }
@@ -2322,7 +2321,7 @@ impl Heap {
         if let Some(c) = class_for(size, align).filter(|_| size <= MAX_REQUEST && align.is_power_of_two())
             && let Some(k) = self.cache(sys, pages)
             && k.class(c, K_CUR) == 0
-            && let Some(b) = self.area_take(m, sys, pages, &k, c, align)
+            && let Some(b) = self.area_take(m, pages, &k, c, align)
         {
             return Some(b);
         }
@@ -2334,15 +2333,12 @@ impl Heap {
     /// is full. Only while the process has one thread (`Alone`): nothing else carves or reuses
     /// area blocks concurrently, and once a thread exists the area only takes frees.
     #[inline(never)]
-    fn area_take<S: Sys, P: Pages>(&self, m: mode::Alone, sys: &S, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Block> {
+    fn area_take<P: Pages>(&self, _: mode::Alone, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Block> {
         let size = CLASSES[c];
         let st = k.class(c, K_AREA);
-        if align > ALIGN || size > AREA_BLOCK_MAX || st >> 16 >= AREA_TAKES {
+        let base = self.area.load(Relaxed);
+        if align > ALIGN || size > AREA_BLOCK_MAX || st >> 16 >= AREA_TAKES || base == 0 {
             return None;
-        }
-        let mut base = self.area.load(Relaxed);
-        if base == 0 {
-            base = self.area_claim(m, sys, pages)?;
         }
         let map = pages.words(self.area_map.load(Relaxed), AREA_WORDS);
         let tag = w64(c) + 1;
@@ -2362,48 +2358,6 @@ impl Heap {
         map[(g / 8) % AREA_WORDS].fetch_or((tag | AREA_LIVE) << (8 * (g % 8)), Release);
         k.set_class(c, K_AREA, (((st >> 16) + 1) << 16) | (w64(g) + 1));
         Some(Block { addr: base + g * ALIGN, usable: size, zeroed: false })
-    }
-
-    /// The packing area's base, claimed once by the first block that goes there (D-3.35): slab
-    /// 0 of the first reservation's segment while that is not registered yet (registering it
-    /// then skips the slab), else a slab of the calling thread's shard ([`Heap::area_claim_slab`]).
-    /// `None`, for good, without a first reservation (its page holds the map) or a slab. A
-    /// process that never has one thread at its first small allocations never claims one and
-    /// keeps every slab. It runs once in every start, so it holds only the spare segment's
-    /// branch: the start-up text pays for that alone.
-    #[cold]
-    #[inline(never)]
-    fn area_claim<S: Sys, P: Pages>(&self, m: mode::Alone, sys: &S, pages: &P) -> Option<usize> {
-        let spare = self.spare_seg.load(Relaxed);
-        // Area 0 with granules carved: an earlier claim failed.
-        if self.area_top.load(Relaxed) != 0 || self.area_map.load(Relaxed) == 0 || spare == 0 {
-            return self.area_claim_slab(m, sys, pages);
-        }
-        self.area.store(spare + META, Release);
-        Some(spare + META)
-    }
-
-    /// [`Heap::area_claim`] without a spare segment: a slab of the calling thread's shard, else
-    /// no area, for good.
-    #[cold]
-    #[inline(never)]
-    fn area_claim_slab<S: Sys, P: Pages>(&self, _: mode::Alone, sys: &S, pages: &P) -> Option<usize> {
-        // Area 0 with granules carved: an earlier claim failed.
-        if self.area_top.load(Relaxed) != 0 {
-            return None;
-        }
-        let base = if self.area_map.load(Relaxed) == 0 {
-            None
-        } else {
-            let shard = self.shard_of(pages);
-            let _g = self.shards[shard].lock.lock(sys);
-            self.take_slab(sys, pages, shard).map(|s| self.slab_base(pages, s))
-        };
-        match base {
-            Some(b) => self.area.store(b, Release),
-            None => self.area_top.store(AREA_MAP, Relaxed),
-        }
-        base
     }
 
     /// The packing-area block at `addr` (D-3.35): `None` when `addr` is outside the area, else

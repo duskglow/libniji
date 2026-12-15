@@ -382,17 +382,22 @@ fn misuse_is_detected() {
 fn the_young_heap_packs_small_classes_into_one_area() {
     // Clauses: s3_1_f_3, s3_1_c_1 (D-3.35). While the process has one thread (the proof is
     // assumed for this heap, which only this thread touches), blocks of classes without a slab
-    // are carved side by side from the area at the start of the first segment's slab 0; this
-    // test process itself is not alone, so `alloc` never uses the area.
+    // are carved side by side from the area between the first reservation's tables and its first
+    // cache chunk; this test process itself is not alone, so `alloc` never uses the area.
     let heap = Heap::new();
     let pages = FakePages::new();
     let m = niji_rt::thread::mode::Alone::assume();
     let al = |size: usize, align: usize| heap.alloc_alone(m, niji_rt::cap::Alloc::assume(), &CSys, &pages, size, align).unwrap();
     let a = al(24, ALIGN);
     let base = *pages.maps.borrow().keys().next().unwrap();
-    let area = base + PAGE + (64 << 10) + 4096 + 2 * 63 * 2048;
+    let area = base + PAGE;
     let (b, c) = (al(100, ALIGN), al(16, ALIGN));
     assert_eq!((a.addr, a.usable, b.addr, b.usable, c.addr), (area, 32, area + 32, 112, area + 144), "carved in order, classes mixed");
+    // The blocks are the caller's: writing all of them leaves the heap's own words (the thread
+    // cache past the area, the map on the table page) intact.
+    for x in [&a, &b, &c] {
+        pages.words(x.addr, x.usable / 8).iter().for_each(|w| w.store(u64::MAX, Ordering::Relaxed));
+    }
     assert_eq!(heap.usable(&CSys, &pages, b.addr), Ok(112), "the class is found from the map");
     assert_eq!(heap.stats(&CSys, &pages).in_use, 160);
     // The integrity checks hold inside the area.
@@ -408,7 +413,7 @@ fn the_young_heap_packs_small_classes_into_one_area() {
     assert_eq!((d.addr, al(112, ALIGN).addr), (area + 160, b.addr), "first fit by class");
     // A class takes at most eight area blocks, then its slab.
     let takes: Vec<usize> = (0..9).map(|_| al(64, ALIGN).addr).collect();
-    assert!(takes[..8].iter().all(|x| (area..area + (8 << 10)).contains(x)) && !(area..area + (256 << 10)).contains(&takes[8]), "{takes:x?}");
+    assert!(takes[..8].iter().all(|x| (area..area + (8 << 10)).contains(x)) && !(area..area + (8 << 10)).contains(&takes[8]), "{takes:x?}");
     // realloc: in place while the class fits, else a move.
     let copied_in_place = Cell::new(false);
     let same = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, a.addr, 20, |_, _, _| copied_in_place.set(true)).unwrap().unwrap();
@@ -419,12 +424,12 @@ fn the_young_heap_packs_small_classes_into_one_area() {
     assert_ne!(moved.addr, a.addr);
     assert_eq!(heap.free(&CSys, &pages, a.addr), Err(Misuse::DoubleFree), "the old block was freed");
     // Not in the area: a class above 1 KiB, an alignment above the fundamental one.
-    assert!(!(area..area + (256 << 10)).contains(&al(2048, ALIGN).addr), "a big class takes a slab, never slab 0");
-    assert!(!(area..area + (256 << 10)).contains(&al(48, 64).addr));
+    assert!(!(area..area + (8 << 10)).contains(&al(2048, ALIGN).addr), "a big class takes a slab");
+    assert!(!(area..area + (8 << 10)).contains(&al(48, 64).addr));
     // The area is bounded: full, a class goes to its slab.
     let fill: Vec<usize> = (0..12).map(|_| al(1024, ALIGN).addr).collect();
     let inside = fill.iter().filter(|&&x| x < area + (8 << 10)).count();
-    assert!((1..8).contains(&inside) && fill[inside..].iter().all(|x| !(area..area + (256 << 10)).contains(x)), "{inside} {fill:x?}");
+    assert!((1..8).contains(&inside) && fill[inside..].iter().all(|x| !(area..area + (8 << 10)).contains(x)), "{inside} {fill:x?}");
     // Another thread frees an area block; the owner then finds it free.
     pages.thread.set(1);
     heap.free(&CSys, &pages, c.addr).unwrap();
@@ -432,7 +437,7 @@ fn the_young_heap_packs_small_classes_into_one_area() {
     assert_eq!(heap.free(&CSys, &pages, c.addr), Err(Misuse::DoubleFree));
     // Without the proof (this process has threads), a class without a slab never uses the area.
     let shared = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 200, ALIGN).unwrap().addr;
-    assert!(!(area..area + (256 << 10)).contains(&shared), "{shared:#x}");
+    assert!(!(area..area + (8 << 10)).contains(&shared), "{shared:#x}");
 }
 
 #[test]
@@ -473,15 +478,15 @@ fn an_address_space_limit_sizes_the_registries() {
     // Clauses: s3_1_c_1, s3_1_f_1 (T14). Under a limit of 20 MiB the registries are small and a
     // segment maps only the slabs it hands out (HEAP-ADDRESS-SPACE: four segments' first parts
     // fit well under the limit): 100 blocks of 7 classes take one mapping, one page of
-    // registries, the cache chunk, the segment's 256 KiB of metadata and the 16 slabs a new
-    // segment maps first, 7 of them used; no large registry. Under 1 GiB the same small
-    // registries.
+    // registries, the packing area (D-3.35), the cache chunk, the segment's 256 KiB of
+    // metadata and the 16 slabs a new segment maps first, 7 of them used; no large registry.
+    // Under 1 GiB the same small registries.
     let pages = FakePages::new();
     pages.limit.set(Some(20 << 20));
     let heap = Heap::new();
     let blocks: Vec<usize> = (0..100).map(|i| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 24 + i, ALIGN).unwrap().addr).collect();
     let lens: Vec<usize> = pages.maps.borrow().values().map(|m| m.len).collect();
-    assert_eq!(lens, [PAGE + (64 << 10) + 17 * (256 << 10)], "small registries, a segment's first slabs: {lens:?}");
+    assert_eq!(lens, [PAGE + (8 << 10) + (64 << 10) + 17 * (256 << 10)], "small registries, a segment's first slabs: {lens:?}");
     for b in blocks {
         heap.free(&CSys, &pages, b).unwrap();
     }
@@ -491,9 +496,10 @@ fn an_address_space_limit_sizes_the_registries() {
     let heap = Heap::new();
     let a = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 40, ALIGN).unwrap().addr;
     let lens: Vec<usize> = pages.maps.borrow().values().map(|m| m.len).collect();
-    // One mapping: one page of registries sized to 1 GiB, the first cache chunk (D-3.19), then
-    // the segment's first part: its 256 KiB of metadata and sixteen 256 KiB slabs.
-    assert_eq!(lens, [PAGE + (64 << 10) + 17 * (256 << 10)], "small registries and a segment's first slabs: {lens:?}");
+    // One mapping: one page of registries sized to 1 GiB, the packing area (D-3.35), the first
+    // cache chunk (D-3.19), then the segment's first part: its 256 KiB of metadata and sixteen
+    // 256 KiB slabs.
+    assert_eq!(lens, [PAGE + (8 << 10) + (64 << 10) + 17 * (256 << 10)], "small registries and a segment's first slabs: {lens:?}");
     heap.free(&CSys, &pages, a).unwrap();
 }
 
@@ -540,8 +546,9 @@ fn a_raised_address_space_limit_lets_the_heap_grow() {
 fn the_first_allocation_reserves_one_mapping() {
     // Clauses: s3_1_c_1 (T14, D-3.14, D-3.19). No limit (or 64 GiB and more): the first
     // allocation maps one range, one page holding the generation-0 cache table, segment bases
-    // and segment hash, then the first cache chunk, then the first segment at its 16 MiB
-    // boundary, mapped as far as its first 16 slabs (HEAP-ADDRESS-SPACE); the next 99 blocks
+    // and segment hash, then the packing area (8 KiB, D-3.35), the first cache chunk, then the
+    // first segment at its 16 MiB boundary, mapped as far as its first 16 slabs
+    // (HEAP-ADDRESS-SPACE); the next 99 blocks
     // (7 classes in all) fit in them: still one mapping. Growth in place is tested by
     // `segments_are_aligned_and_found_from_any_address`. The generations that follow are tested under a
     // raised limit (`a_raised_address_space_limit_lets_the_heap_grow`).
@@ -555,17 +562,17 @@ fn the_first_allocation_reserves_one_mapping() {
         let maps: Vec<(usize, usize)> = pages.maps.borrow().iter().map(|(&b, m)| (b, m.len)).collect();
         assert_eq!(maps.len(), 1, "{limit:?}: {maps:?}");
         let (base, len) = maps[0];
-        let seg = base + PAGE + (64 << 10);
-        assert_eq!((seg % SEG, len), (0, PAGE + (64 << 10) + 17 * (256 << 10)), "{limit:?}");
+        let seg = base + PAGE + (8 << 10) + (64 << 10);
+        assert_eq!((seg % SEG, len), (0, PAGE + (8 << 10) + (64 << 10) + 17 * (256 << 10)), "{limit:?}");
         // The registry page, the mapping's first, holds without overlap the cache table (64
-        // words; entry 0 is the first cache, at the chunk after the page), the segment bases
+        // words; entry 0 is the first cache, at the chunk after the page and the area), the segment bases
         // (128 words; entry 0 is the segment) and the segment hash (256 words; the entry
         // `key << 21 | index + 1` at the key's slot of the heap's multiplicative hash).
         let w = |x: usize| u64::try_from(x).unwrap();
         let reg: Vec<(usize, u64)> = pages.words(base, PAGE / 8).iter().map(|v| v.load(Ordering::Relaxed)).enumerate().filter(|&(_, v)| v != 0).collect();
         let key = w(seg / SEG);
         let slot = usize::try_from(key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (64 - 21)).unwrap() & 255;
-        assert_eq!(reg, [(0, w(base + PAGE)), (64, w(seg)), (192 + slot, (key << 21) | 1)], "{limit:?}: registry page");
+        assert_eq!(reg, [(0, w(base + PAGE + (8 << 10))), (64, w(seg)), (192 + slot, (key << 21) | 1)], "{limit:?}: registry page");
         assert_eq!(first / SEG, seg / SEG, "{limit:?}: the block is in the first segment");
         heap.free(&CSys, &pages, first).unwrap();
         for b in blocks {
