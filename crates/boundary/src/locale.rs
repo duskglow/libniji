@@ -165,12 +165,6 @@ fn trust_kind(path: &[u8]) -> TrustKind {
     if path.ends_with(b"/locale-archive") { TrustKind::LocaleArchive } else { TrustKind::LocaleFile }
 }
 
-/// A file's identity for `global_locale`, from the version the trust code names.
-fn identity_from(id: &TrustIdentity) -> gl::Identity {
-    let u = |v: i64| u64::from_ne_bytes(v.to_ne_bytes());
-    [id.dev, id.ino, id.size, u(id.mtime.0), u(id.mtime.1), u(id.ctime.0), u(id.ctime.1)]
-}
-
 /// The version the trust code names, from a file's identity for `global_locale`.
 fn trust_identity(id: &gl::Identity) -> TrustIdentity {
     let i = |v: u64| i64::from_ne_bytes(v.to_ne_bytes());
@@ -193,8 +187,9 @@ fn map_trusted(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
     let kind = trust_kind(path);
     let secure = process::secure();
     let judge = |facts: &Facts| niji::trust_report::judge_file(&CSys, kind, facts, secure, path);
-    match open_judged(z.get(..=path.len()).ok_or(Errno::ENAMETOOLONG)?, judge, map_view) {
-        Opened::Mapped(file, id) => Ok((file.as_ptr().expose_provenance(), file.len(), identity_from(&id))),
+    let mut st = niji_kernel::uapi::Stat::default();
+    match open_judged(z.get(..=path.len()).ok_or(Errno::ENAMETOOLONG)?, &mut st, judge, map_view) {
+        Opened::Mapped(file) => Ok((file.as_ptr().expose_provenance(), file.len(), identity_of(&st))),
         Opened::Ignored(..) | Opened::Absent => Err(Errno::ENOENT),
         Opened::Unmapped => Err(Errno::ENOMEM),
     }
