@@ -1,0 +1,1 @@
+{"task": "LOADER-CACHE-SONAME", "result": "INCOMPLETE: guard implemented and compiling; integration test, plants, gate and counts remain", "branch": "task/loader-cache-soname", "head": null, "jobs": [{"host": "shiki", "label": "sh5-cargo-check-and-unit-tests"}], "rulings": [], "informational": [], "refused": [], "impact": []}
