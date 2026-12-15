@@ -1,0 +1,10 @@
+# LOADER-STACK-DEPTH: the start's tables share one scratch-arena range per step and grow beyond it in the arena; growth keeps entries and never unmaps the arena.
+growth-copy-short | crates/boundary/src/ld/table.rs | lit:core::ptr::copy_nonoverlapping(p, to, self.len); ==> core::ptr::copy_nonoverlapping(p, to, self.len / 2); | cargo test -p niji-ld --test start_objects | msg:panicked|FAILED|failed
+arena-range-short | crates/boundary/src/ld/table.rs | lit:super::image::arena_bytes(bytes) ==> super::image::arena_bytes(bytes / 2) | cargo test -p niji-ld --test start_objects | msg:panicked|FAILED|failed
+block-carve-stays | crates/boundary/src/ld/table.rs | lit:self.at = at.wrapping_add(bytes); ==> self.at = at; | cargo test -p niji-ld --test start_objects | msg:panicked|FAILED|failed
+block-room-short | crates/boundary/src/ld/table.rs | lit:cap.saturating_mul(size_of::<T>()).saturating_add(Self::ALIGN - 1) ==> (cap.saturating_mul(size_of::<T>()) / 2).saturating_add(Self::ALIGN - 1) | cargo test -p niji-ld --test start_objects | msg:panicked|FAILED|failed
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# growth-copy-short: CAUGHT, caught by start_objects start_objects_past_every_old_bound
+# arena-range-short: CAUGHT, caught by start_objects start_objects_out_of_memory_is_clean
+# block-carve-stays: CAUGHT, caught by start_objects start_objects_past_every_old_bound
+# block-room-short: CAUGHT, caught by start_objects start_objects_past_every_old_bound
