@@ -21,19 +21,12 @@
 
 __NIJI_BEGIN_C
 
-@@owns struct:statx struct:statx_timestamp
-@@owns-macro STATX_MNT_ID_UNIQUE
-
-@@hidden-member st_atim st_atime st_atimensec
-@@hidden-member st_mtim st_mtime st_mtimensec
-@@hidden-member st_ctim st_ctime st_ctimensec
-@@owns-macro S_ISBLK S_ISCHR S_ISDIR S_ISFIFO S_ISREG S_ISLNK S_TYPEISSEM S_TYPEISSHM st_atime st_mtime st_ctime
-@@emit
-
-#if defined __USE_GNU && !defined _LINUX_STAT_H
-/* Without the kernel's header, what the reference gives then (black-box probe, HEADERS-STATX-KERNEL): the members up to
+/* The kernel's struct statx is in force when its header has been taken, under whatever include guard (the kernel
+   tree's own copy uses another): every copy defines STATX_TYPE with the structure. Tested here, before this
+   header's own STATX_* names. Without it, what the reference gives then (black-box probe): the members up to
    stx_dev_minor (no stx_mnt_id, no stx_dio_*), the 64-bit members unsigned long and tv_sec long, the rest of the
-   kernel's 256 bytes reserved (8-aligned); every STATX_* name above but STATX_MNT_ID_UNIQUE. */
+   kernel's 256 bytes reserved (8-aligned); every STATX_* name below but STATX_MNT_ID_UNIQUE. */
+#if defined __USE_GNU && !defined STATX_TYPE
 struct statx_timestamp {
   __INT64_TYPE__ tv_sec;
   __UINT32_TYPE__ tv_nsec;
@@ -63,6 +56,15 @@ struct statx {
   __UINT64_TYPE__ __niji_spare2[14];
 };
 #endif
+
+@@owns struct:statx struct:statx_timestamp
+@@owns-macro STATX_MNT_ID_UNIQUE
+
+@@hidden-member st_atim st_atime st_atimensec
+@@hidden-member st_mtim st_mtime st_mtimensec
+@@hidden-member st_ctim st_ctime st_ctimensec
+@@owns-macro S_ISBLK S_ISCHR S_ISDIR S_ISFIFO S_ISREG S_ISLNK S_TYPEISSEM S_TYPEISSHM st_atime st_mtime st_ctime
+@@emit
 
 /* XSH <sys/stat.h>: the file type tests, with the S_IFMT bits of st_mode. The bits are spelled as values, not as the
    S_IF* names: the tests are visible in configurations where those names belong to the program (strict POSIX). */

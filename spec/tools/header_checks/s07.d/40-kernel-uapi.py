@@ -33,7 +33,7 @@ STUBS = {
                     "struct statx_timestamp { long long tv_sec; unsigned int tv_nsec; int __reserved; };\n"
                     "struct statx { unsigned int stx_mask; unsigned int stx_atomic_write_unit_min;\n"
                     "  struct statx_timestamp stx_btime; unsigned long long __spare3[29]; };\n"
-                    "#define STATX_WRITE_ATOMIC 0x00010000U\n#endif\n",
+                    "#define STATX_TYPE 0x00000001U\n#define STATX_WRITE_ATOMIC 0x00010000U\n#endif\n",
     "linux/prctl.h": "#ifndef _LINUX_PRCTL_H\n#define _LINUX_PRCTL_H\n#define PR_RISCV_SET_ICACHE_FLUSH_CTX 71\n#endif\n",
     "asm/socket.h": "#ifndef __ASM_GENERIC_SOCKET_H\n#define __ASM_GENERIC_SOCKET_H\n#define SO_DEVMEM_LINEAR 78\n#endif\n",
 }
