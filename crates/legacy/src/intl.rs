@@ -108,8 +108,10 @@ pub trait Host {
     fn bytes_at(&self, addr: usize, len: usize) -> &'static [u8];
     /// The `n` words at `addr`, a record this module leaked.
     fn words_at(&self, addr: usize, n: usize) -> &'static [AtomicUsize];
-    /// Load the file at `path` (without a terminator).
+    /// Load the compiled catalog at `path` (without a terminator).
     fn load(&self, path: &[u8]) -> Load;
+    /// Load the text file at `path` (the alias file), which does not end in a NUL.
+    fn load_text(&self, path: &[u8]) -> Load;
     /// Unmap an image [`Host::load`] returned.
     fn unload(&self, image: &Image);
     /// The identity of the file at `path` now, if it exists.
@@ -373,7 +375,7 @@ fn aliases<H: Host>(h: &H) -> Option<&'static [u8]> {
         2 => return None,
         _ => {}
     }
-    match h.load(ALIAS_FILE) {
+    match h.load_text(ALIAS_FILE) {
         Load::Image(img) => {
             ALIASES[0].store(img.addr, Release);
             ALIASES[1].store(img.len, Release);
