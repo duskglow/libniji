@@ -1,72 +1,67 @@
-# TRUST-MSEAL handoff (after TRUST-MSEAL-4)
+# TRUST-MSEAL handoff (after TRUST-MSEAL-4, leg 2)
 
-Two branches (coordinator note from REVIEW-TRUST-MSEAL):
+Two branches, both merged with origin/next 39c94d117:
 
-* `task/trust-mseal-4-scan` (on origin/next cc2a9dfe3, one commit 5c0e8c4eb): the faster shared `Seccomp:` scan.
-  `niji::system::StatusField::feed` compares the key once per line start and finds the line end with the vector
-  memchr (`bytes::find_u8`); `seccomp_mode` reads into a 2 KiB stack buffer, which holds a usual
-  `/proc/thread-self/status` (1533 bytes on keke, `Seccomp:` at byte 926) whole: one read. aio's engine choice uses
-  it. Landable alone. Tests: `aio_engine seccomp_from_procfs` (chunks of every size with an empty line and a cut
-  key; one read answers, a second read injected to fail).
-* `task/trust-mseal-4` (sealing half; contains the same scan commit as 4cbfa6733): merged origin/next (LOCALE-FILES-TRUST
-  landed; conflict in hot_text_products.rs resolved to next's `scratch::write_system_file`). Does NOT land until
-  the sealed path runs in our own gate on a 6.10+ kernel (owner decides on the host).
+* `task/trust-mseal-4-scan` (head d527aee9f: 5c0e8c4eb + the merge): the faster shared `Seccomp:` scan
+  (`niji::system::StatusField::feed`, one 2 KiB read). Landable alone. Gate **trust-mseal-4-scan-gate rc 0** (keke).
+  Plants: the same commit is in the sealing branch; trust-mseal-4-plants3 covers it.
+* `task/trust-mseal-4` (sealing): head ae4b2edea + this handoff. Does NOT land until the owner rules on the items
+  below (6.10+ cost from Aqours' kit run, release tool window).
 
 ## In force on the sealing branch
 
-* vDSO version gate (D-X.286): below 6.10 nothing is asked or called. Only-off cache; filter/EPERM reported once;
-  ENOSYS silent. Unchanged.
-* New: the filter check runs once per locale call, not per newly mapped file. The loader's per-call `Files` holds
-  `unfiltered: Cell<bool>`, passed through `Mapper::kept` to `trusted::seal_kept`: set once the call finds no filter
-  (a filter belongs to a thread; the note lives on the calling thread's stack for one selection; the next call asks
-  again). Not reachable on our 6.8 hosts (the version gate returns first), so no plant can be caught here: a plant
-  for it needs a 6.10+ host.
+* vDSO version gate (D-X.286): below 6.10 nothing is asked or called; only-off cache; filter/EPERM reported once;
+  ENOSYS silent; the filter check once per locale call (`Files::unfiltered`).
+* `vdso::linux_version` is lean now (cf4b4b78e): trusts its caller's `image_len` header check, walks the PT_NOTE
+  segment as a slice, compares the name as two integers. Plants vnote-* in handoff/TRUST-MSEAL-4-plants.txt.
+* layout/contracts.tsv equals next's again (fork release budget 2: next and this branch both count 2).
 
-## Kit for Aqours (validation/mseal-kit)
+## Measured (keke, Linux 6.8, en_US.UTF-8 = the locale archive, 1 file; setarch -R, perf mean of 200; job
+trust-mseal-4-v3, on the tree of 71d22f0c2 = ae4b2edea minus a line wrap; logs ~/work/trust-mseal-4/ on keke)
 
-`run.sh` copies a libniji tree, adds a kit-only switch to the copy (`NIJI_SEAL_KIT=no` = sealing off; no switch in
-the product), builds it, and counts `mseal_kit.c` for rows 1, 2, 3 categories, `LC_ALL` and `env`
-(`setlocale(LC_ALL, "")`, 12 categories): instructions:u and :k (perf stat, mean of N; else wall time), system
-calls (strace -c), callgrind lines. It prints `BAR:` first (MSEAL_BAR, default 300 user instructions per setlocale
-call) and a `VERDICT` per row. Command for Aqours on the Yohane 6.12 image, unfiltered, with `$SRC` the libniji
-source tree at the sealing branch head:
+| what (user instr per locale-loading process, on - off) | old | now |
+|---|---|---|
+| 6.8 path: the version read only (unforced) | +238 | +170 |
+| check forced on, procfs status + prctl + ENOSYS mseal (job counts2, archive) | +15277 (byte scan) | +4390 |
+| check forced on, PR_GET_SECCOMP alone + ENOSYS mseal (`--check prctl`) | | +241 |
+
+* The procfs check also costs about +87k kernel instructions (instructions:k 849695 -> 936362) and 4 system calls
+  (openat, fstatfs, read, close of /proc/thread-self/status) besides prctl and mseal; prctl-only adds 1 (prctl).
+* startup-pair (counts2, before the lean read): setloc/printf/wctype +270 each; the lean read should be about
+  +200 there (not re-run: one call left in the budget). +0 is not reachable with a per-process version read: the
+  start-up rows map the archive through the trusted reader.
+* valgrind gives its guest no vDSO: under callgrind the version gate reads no kernel and seals nothing (on vs off
+  +18). The kit's callgrind step is gone for that reason.
+* Release layout (NIJI_FULL_PROFILE=1): next = tool 2/2, fork 2/2; this branch = tool **3/2** (WINDOW-BIN-BYTES red),
+  fork 2/2, locale 2/2. Cause: seal_now (751 bytes lean, 811 before; it runs in tool and locale modes for the
+  version read) joins bin 2, which on next already holds 64604 bytes (over the 64512 a bin takes with head-room),
+  so 10 tool members (5448 bytes: strtoul, textdomain, getenv, ...) move to bin 1. Any added locale-path byte does
+  this; no size cut fixes it. `python3 -I ~/work/trust-mseal-4/bins.py BASE HEAD` (keke) prints the moves.
+
+## Rulings needed (in the hand-back)
+
+1. Seccomp check: PR_GET_SECCOMP alone (+241 user, 2 syscalls with mseal) instead of procfs first (+4390 user,
+   +87k kernel, 6 syscalls). Risk of prctl alone: a filter that kills on prctl kills the process at its first
+   locale load on 6.10+ (procfs first avoids asking it). Recommend prctl alone (the bar is 300).
+2. The 6.8 version read: +170 user per locale-loading process (accept), or seal nothing until the owner wants it.
+3. Release tool window 3 > 2: next's bin 2 is full; raise tool's release budget to 3, or a layout change that keeps
+   one-time members out of full bins (layout owner).
+
+## Kit command for Aqours (Yohane 6.12, unfiltered; `$SRC` = libniji tree at task/trust-mseal-4's head)
 
     sh "$SRC/validation/mseal-kit/run.sh" --runs 1000 "$SRC" /var/tmp/mseal-kit 2>&1 | tee /var/tmp/mseal-kit.log
+    sh "$SRC/validation/mseal-kit/run.sh" --check prctl --runs 1000 "$SRC" /var/tmp/mseal-kit-prctl 2>&1 |
+      tee /var/tmp/mseal-kit-prctl.log
 
-(`LOCALE=<name>` for a locale installed as category files if C.UTF-8 is not one; output: `BAR`, `COUNT`,
-`VERDICT`, `SYSCALLS`, `CALLGRIND` lines.)
+(`LOCALE=<name>` picks a locale libniji maps from files; a row that maps none stops the kit, exit 7. Lines: `BAR`,
+`COUNT`, `VERDICT`, `SYSCALLS`.)
 
-## Measured (keke, Linux 6.8, job trust-mseal-4-counts2, logs ~/work/trust-mseal-4/)
+## Not to redo
 
-* Jobs on eeba49b6c (sealing head; contains the scan): trust-mseal-4-gate2 rc 1, only red
-  init_dynamic_empty_main_stays_within_its_instruction_bound 13517/10000 > 13467 (next's own: 13518 on next,
-  EMPTY-MAIN-BOUND-DRIFT); 12211 passed. trust-mseal-4-plants2: 4 of 4 caught (scan-newline-kept by timeout: the
-  loop stops advancing). The scan branch 5c0e8c4eb holds the same scan commit; its own gate is not run yet.
-* trust-mseal-4-counts2 startup-pair (fixed layout, judged), head vs head with seal_kept a no-op: setloc, printf,
-  wctype +270 each (WORSE; e.g. setloc 53789 -> 54059), c +0. The last run saw +0 on 92b6ba060. On 6.8 the only
-  difference is seal_now's one vDSO version read per locale-loading process. Hypothesis (UNVERIFIED): since the
-  LOCALE-FILES-TRUST merge the start-up rows' locale loads reach Mapper::kept, so that read now runs. Pair log:
-  ~/work/trust-mseal-4/pair.log on keke.
-* Kit on keke (--force-gate, new and old scan): INVALID, every row mapped 0 locale files (C.UTF-8 under libniji maps
-  no file here), so on == no and nothing was sealed or checked. Fixed in 60d6be2bd (a row with 0 files stops the
-  kit, exit 7; strace calls column). The check's own cost (new vs old scan) is still UNMEASURED.
-* Release layout (NIJI_FULL_PROFILE=1 so of the head): the tail of trust-mseal-4-counts2 (still running at
-  hand-off); read ~/logs/trust-mseal-4-counts2.log for 'release so rc' and 'windows per mode'.
-
-## gate4 rc 143 (TRUST-MSEAL-3), cause not found in code
-
-gate2, gate3 and gate4 all ended rc 143 in the pass2 phase (test binaries run under libniji's ld.so), with no
-`gate: peak memory` line and memory at the 16G cap. jobrun records 143 when its shell gets TERM (124 for the slots
-cap; no CAPPED line). The branch's code on 6.8 reads the vDSO only and sends no signal; no test in the diff signals
-a group. The sender stays unknown: a group-wide TERM from a pass2 test, or host tooling. INFORMATIONAL.
+The scan, the kit's zero-file guard, the version gate, the forced-check counts above, the next release baseline
+(~/work/trust-mseal-4/nextrel on keke).
 
 ## Next step
 
-1. Read the release-layout lines of trust-mseal-4-counts2 (above).
-2. Find the +270: callgrind one start-up row (setloc) on head vs base (copies in ~/work/trust-mseal-4/{head,base},
-   products built); if it is kernel_version (vdso::image_len + linux_version parse), make the read cheap (one PT_NOTE
-   walk, no second image_len) or move it where the vDSO is already parsed, and re-run startup-pair to +0.
-3. Find a locale libniji maps from files on keke (the startup rows' probe archive, or LOCPATH to a compiled
-   directory locale), re-run measure.sh (kit-new vs kit-old with LOCALE=...): the check's cost per call.
-4. Gate the scan branch task/trust-mseal-4-scan on its own head (sync the role from a worktree of it).
-5. Then hand back both branches with the kit command below. Owner: a 6.10+ gate host; Aqours: run the kit.
+1. Read gate5/plants3 (if this leg handed back PENDING). 2. Apply the owner's rulings 1-3. 3. Re-run startup-pair
+(lean read) for the record. 4. Aqours runs the kit; the owner decides on its numbers.
