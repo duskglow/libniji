@@ -59,3 +59,9 @@ heap-start-footprint-so-head6 (build, green layout), heap-start-footprint-counts
 (affected + full-profile so + hot_text_products + xtask test), heap-start-footprint-plants-4 (9 plants, 9 caught). Superseded:
 so-head2..5 (layout red), so-base2 (baseline bins), counts-2, plants, plants-2, plants-3, gate and gate-2 (clippy red, fixed). Layout files: keke ~/work/HEAP-START-FOOTPRINT/lay-base,
 lay-head5. Merge-base worktree: `base/` in the story's scratch directory (remove with `git worktree remove`).
+
+## For leg 3 (run deadline 2026-12-15T04:50Z)
+
+About 70 minutes remain at this refresh. First the two red product tests of item 4 (a gate run is ~15 min on keke),
+then re-gate; the en_US instruction bar (item 1) needs design work a continuation run should own. Hand back
+INCOMPLETE naming the last gate if the red cannot be fixed in time (handback-check is red while gate-3 is the last gate).
