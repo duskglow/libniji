@@ -76,3 +76,50 @@ fn freshness_follows_content(include_dir: bool, tag: &str) {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// ORACLE-BUILD-RACE: a program another test is running is never rewritten. Nextest runs each test in a
+/// process of its own, so one test can run a shared oracle (`target/test-oracles/<name>`) while another
+/// rebuilds it (an input changed, or the pass-2 run of the same binary): a compiler that writes the final
+/// name exposes it, open for writing, to `exec` (ETXTBSY, or a half-written file). Here one thread
+/// starts the program in a loop while the other rebuilds it `ROUNDS` times with a changed header (the
+/// stamp is stale each time, so every round links); no start may fail, and the exit status must be one
+/// the header named (a whole file, old or new).
+#[test]
+fn a_program_being_run_is_never_rewritten_in_place() {
+    // Trace: no spec clause (test-harness behaviour; ORACLE-BUILD-RACE).
+    use std::sync::atomic::{AtomicBool, Ordering};
+    const ROUNDS: i32 = 40;
+    if skip_note::missing("cc") {
+        skip_note::skipped("skipped: no C compiler");
+        return;
+    }
+    let dir = crate::scratch::base().join(format!("oracle-race-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("main.c"), "#include \"v.h\"\nint main(void) { return V; }\n").unwrap();
+    std::fs::write(dir.join("v.h"), "#define V 1\n").unwrap();
+    let out = dir.join("prog");
+    assert!(compile(&dir, &out, false));
+    let done = AtomicBool::new(false);
+    let started = std::thread::scope(|s| {
+        let runner = s.spawn(|| {
+            let mut n = 0u32;
+            while !done.load(Ordering::Acquire) {
+                let st = Command::new(&out).status().unwrap_or_else(|e| panic!("starting the program while it is rebuilt: {e:?}"));
+                let code = st.code().unwrap_or(-1);
+                assert!((1..=ROUNDS + 1).contains(&code), "the program ended with {st:?}: not a whole build");
+                n += 1;
+            }
+            n
+        });
+        for i in 2..=ROUNDS + 1 {
+            std::fs::write(dir.join("v.h"), format!("#define V {i}\n")).unwrap();
+            assert!(compile(&dir, &out, false));
+        }
+        done.store(true, Ordering::Release);
+        runner.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
+    });
+    assert!(started > 0, "the program was never started");
+    assert_eq!(exit_code(&out), ROUNDS + 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
