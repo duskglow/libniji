@@ -43,22 +43,30 @@ typedef int pid_t;
 #  define __NIJI_D_endutxent 1
 extern void endutxent (void);
 # endif
+# ifndef __cplusplus
 struct utmpx;
+# endif
 # ifndef __NIJI_D_getutxent
 #  define __NIJI_D_getutxent 1
 extern struct utmpx *getutxent (void);
 # endif
+# ifndef __cplusplus
 struct utmpx;
+# endif
 # ifndef __NIJI_D_getutxid
 #  define __NIJI_D_getutxid 1
 extern struct utmpx *getutxid (const struct utmpx *);
 # endif
+# ifndef __cplusplus
 struct utmpx;
+# endif
 # ifndef __NIJI_D_getutxline
 #  define __NIJI_D_getutxline 1
 extern struct utmpx *getutxline (const struct utmpx *);
 # endif
+# ifndef __cplusplus
 struct utmpx;
+# endif
 # ifndef __NIJI_D_pututxline
 #  define __NIJI_D_pututxline 1
 extern struct utmpx *pututxline (const struct utmpx *);
@@ -69,19 +77,25 @@ extern void setutxent (void);
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct utmpx;
 struct utmp;
+# endif
 # ifndef __NIJI_D_getutmp
 #  define __NIJI_D_getutmp 1
 extern void getutmp (const struct utmpx *, struct utmp *);
 # endif
+# ifndef __cplusplus
 struct utmp;
 struct utmpx;
+# endif
 # ifndef __NIJI_D_getutmpx
 #  define __NIJI_D_getutmpx 1
 extern void getutmpx (const struct utmp *, struct utmpx *);
 # endif
+# ifndef __cplusplus
 struct utmpx;
+# endif
 # ifndef __NIJI_D_updwtmpx
 #  define __NIJI_D_updwtmpx 1
 extern void updwtmpx (const char *, const struct utmpx *);

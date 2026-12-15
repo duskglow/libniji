@@ -27,6 +27,18 @@ pub(super) struct Gen<'a> {
     pub(super) blocks: Vec<(String, usize, usize)>,
 }
 
+/// Forward declarations of tags (`struct timespec;`) under `#ifndef __cplusplus`, `hash` the directives' `#` and
+/// indentation; no tags: nothing (D-X.289). C needs them: a tag first named in a prototype has prototype scope
+/// (C 6.2.1p4). C++ does not: an elaborated type specifier finds a visible `::X` and declares the tag in the enclosing
+/// namespace only where none is visible ([basic.lookup.elab]), while a bare `struct X;` always declares a new X in the
+/// current scope, so a header included inside a namespace would hide a complete `::X` behind an incomplete `ns::X`.
+pub(super) fn c_only_tags(hash: &str, tags: Vec<String>) -> Vec<String> {
+    if tags.is_empty() {
+        return tags;
+    }
+    [vec![format!("{hash}ifndef __cplusplus")], tags, vec![format!("{hash}endif")]].concat()
+}
+
 /// The targets `__x` of the object-like renames `#define x __x` in a template's text (resolv.h's b64_ntop and
 /// res_ninit family). The reference declares the `__x` name whatever function-like `__x` macro a program defined
 /// before the include (openssh's openbsd-compat/base64.h defines `__b64_ntop(a,b,c,d)`; black-box probe,
@@ -67,6 +79,13 @@ impl Gen<'_> {
             }
         }
         out
+    }
+
+    /// Writes forward declarations of the structure and union tags a declaration names (`struct timespec;`), for C
+    /// only (`c_only_tags`), at the directive depth of the output so far.
+    pub(super) fn forward_tags(&mut self, tags: Vec<String>) {
+        let hash = format!("#{}", " ".repeat(usize::try_from(self.cond_depth() - 1).unwrap_or(0)));
+        self.out.extend(c_only_tags(&hash, tags));
     }
 
     pub(super) fn guard(&mut self, key: &str, body: Vec<String>) {

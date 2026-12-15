@@ -446,7 +446,9 @@ typedef unsigned long rlim64_t;
 #  define __NIJI_D___rlimit_resource_t 1
 typedef int __rlimit_resource_t;
 # endif
+# ifndef __cplusplus
 struct rlimit;
+# endif
 # ifndef __NIJI_D_getrlimit
 #  define __NIJI_D_getrlimit 1
 #  if !__NIJI_FOB64
@@ -459,7 +461,9 @@ extern int getrlimit (__rlimit_resource_t, struct rlimit *) __NIJI_NOTHROW __asm
 #  define __NIJI_D___rusage_who_t 1
 typedef int __rusage_who_t;
 # endif
+# ifndef __cplusplus
 struct rusage;
+# endif
 # ifndef __NIJI_D_getrusage
 #  define __NIJI_D_getrusage 1
 extern int getrusage (__rusage_who_t, struct rusage *) __NIJI_NOTHROW;
@@ -468,7 +472,9 @@ extern int getrusage (__rusage_who_t, struct rusage *) __NIJI_NOTHROW;
 #  define __NIJI_D___rlimit_resource_t 1
 typedef int __rlimit_resource_t;
 # endif
+# ifndef __cplusplus
 struct rlimit;
+# endif
 # ifndef __NIJI_D_setrlimit
 #  define __NIJI_D_setrlimit 1
 #  if !__NIJI_FOB64
@@ -483,7 +489,9 @@ extern int setrlimit (__rlimit_resource_t, const struct rlimit *) __NIJI_NOTHROW
 #  define __NIJI_D___rlimit_resource_t 1
 typedef int __rlimit_resource_t;
 # endif
+# ifndef __cplusplus
 struct rlimit64;
+# endif
 # ifndef __NIJI_D_getrlimit64
 #  define __NIJI_D_getrlimit64 1
 extern int getrlimit64 (__rlimit_resource_t, struct rlimit64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
@@ -492,14 +500,18 @@ extern int getrlimit64 (__rlimit_resource_t, struct rlimit64 *) __NIJI_NOTHROW _
 #  define __NIJI_D___rlimit_resource_t 1
 typedef int __rlimit_resource_t;
 # endif
+# ifndef __cplusplus
 struct rlimit64;
+# endif
 # ifndef __NIJI_D_setrlimit64
 #  define __NIJI_D_setrlimit64 1
 extern int setrlimit64 (__rlimit_resource_t, const struct rlimit64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct rlimit;
+# endif
 # ifndef __NIJI_D_prlimit
 #  define __NIJI_D_prlimit 1
 #  if __NIJI_FOB64
@@ -508,7 +520,9 @@ extern int prlimit (__pid_t, enum __rlimit_resource, const struct rlimit *, stru
 extern int prlimit (__pid_t, enum __rlimit_resource, const struct rlimit *, struct rlimit *) __NIJI_NOTHROW;
 #  endif
 # endif
+# ifndef __cplusplus
 struct rlimit64;
+# endif
 # ifndef __NIJI_D_prlimit64
 #  define __NIJI_D_prlimit64 1
 extern int prlimit64 (__pid_t, enum __rlimit_resource, const struct rlimit64 *, struct rlimit64 *) __NIJI_NOTHROW;

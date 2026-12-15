@@ -322,7 +322,9 @@ typedef long fd_mask;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct timeval;
+# endif
 # ifndef __NIJI_D_select
 #  define __NIJI_D_select 1
 extern int select (int, fd_set *, fd_set *, fd_set *, struct timeval *);
@@ -335,7 +337,9 @@ typedef struct {
   unsigned long __val[16];
 } __sigset_t;
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pselect
 #  define __NIJI_D_pselect 1
 extern int pselect (int, fd_set *, fd_set *, fd_set *, const struct timespec *, const __sigset_t *);

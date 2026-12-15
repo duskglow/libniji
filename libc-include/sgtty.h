@@ -9,7 +9,10 @@
 
 __NIJI_BEGIN_C
 
+/* C only: C++ needs no forward declaration, and one would hide a global tag (D-X.289). */
+#ifndef __cplusplus
 struct sgttyb;
+#endif
 #if 1
 # ifndef __NIJI_D_struct_termio
 #  define __NIJI_D_struct_termio 1
@@ -31,7 +34,9 @@ struct winsize {
   unsigned short ws_ypixel;
 };
 # endif
+# ifndef __cplusplus
 struct sgttyb;
+# endif
 # ifndef __NIJI_D_gtty
 #  define __NIJI_D_gtty 1
 extern int gtty (int, struct sgttyb *);
@@ -40,7 +45,9 @@ extern int gtty (int, struct sgttyb *);
 #  define __NIJI_D_ioctl 1
 extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct sgttyb;
+# endif
 # ifndef __NIJI_D_stty
 #  define __NIJI_D_stty 1
 extern int stty (int, const struct sgttyb *);

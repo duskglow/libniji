@@ -14,7 +14,9 @@
 __NIJI_BEGIN_C
 
 #if 1
+# ifndef __cplusplus
 struct argp_state;
+# endif
 # ifndef __NIJI_D_argp_parser_t
 #  define __NIJI_D_argp_parser_t 1
 typedef int (*argp_parser_t)(int, char *, struct argp_state *);
@@ -148,7 +150,9 @@ struct argp_state {
   void * pstate;
 };
 # endif
+# ifndef __cplusplus
 struct argp_state;
+# endif
 # ifndef __NIJI_D_argp_parser_t
 #  define __NIJI_D_argp_parser_t 1
 typedef int (*argp_parser_t)(int, char *, struct argp_state *);
@@ -169,43 +173,61 @@ extern char const * argp_program_bug_address;
 #  define __NIJI_D_argp_program_version 1
 extern char const * argp_program_version;
 # endif
+# ifndef __cplusplus
 struct _IO_FILE;
+# endif
+# ifndef __cplusplus
 struct argp_state;
+# endif
 # ifndef __NIJI_D_argp_program_version_hook
 #  define __NIJI_D_argp_program_version_hook 1
 extern void (*argp_program_version_hook)(struct _IO_FILE *, struct argp_state *);
 # endif
+# ifndef __cplusplus
 struct argp_option;
+# endif
 # ifndef __NIJI_D__option_is_end
 #  define __NIJI_D__option_is_end 1
 extern int _option_is_end (const struct argp_option *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct argp_state;
+# endif
 # ifndef __NIJI_D_argp_error
 #  define __NIJI_D_argp_error 1
 extern void argp_error (const struct argp_state *, const char *, ...) __attribute__ ((__format__ (__printf__, 2, 3)));
 # endif
+# ifndef __cplusplus
 struct argp_state;
+# endif
 # ifndef __NIJI_D_argp_failure
 #  define __NIJI_D_argp_failure 1
 extern void argp_failure (const struct argp_state *, int, int, const char *, ...) __attribute__ ((__format__ (__printf__, 4, 5)));
 # endif
+# ifndef __cplusplus
 struct argp;
+# endif
 # ifndef __NIJI_D_argp_help
 #  define __NIJI_D_argp_help 1
 extern void argp_help (const struct argp *, FILE *, unsigned int, char *);
 # endif
+# ifndef __cplusplus
 struct argp;
+# endif
 # ifndef __NIJI_D_argp_parse
 #  define __NIJI_D_argp_parse 1
 extern error_t argp_parse (const struct argp *, int, char **, unsigned int, int *, void *);
 # endif
+# ifndef __cplusplus
 struct argp_state;
+# endif
 # ifndef __NIJI_D_argp_state_help
 #  define __NIJI_D_argp_state_help 1
 extern void argp_state_help (const struct argp_state *, FILE *, unsigned int);
 # endif
+# ifndef __cplusplus
 struct argp_state;
+# endif
 # ifndef __NIJI_D_argp_usage
 #  define __NIJI_D_argp_usage 1
 extern void argp_usage (const struct argp_state *);

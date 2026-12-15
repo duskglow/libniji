@@ -879,12 +879,16 @@ extern char *fgets_unlocked (char *, int, FILE *) __attribute__ ((__nonnull__ (3
 #  define __NIJI_D_fputs_unlocked 1
 extern int fputs_unlocked (const char *, FILE *) __attribute__ ((__nonnull__ (2)));
 # endif
+# ifndef __cplusplus
 struct obstack;
+# endif
 # ifndef __NIJI_D_obstack_printf
 #  define __NIJI_D_obstack_printf 1
 extern int obstack_printf (struct obstack *, const char *, ...) __NIJI_NOTHROW __attribute__ ((__format__ (__printf__, 2, 3)));
 # endif
+# ifndef __cplusplus
 struct obstack;
+# endif
 # ifndef __NIJI_D_obstack_vprintf
 #  define __NIJI_D_obstack_vprintf 1
 extern int obstack_vprintf (struct obstack *, const char *, __builtin_va_list) __NIJI_NOTHROW __attribute__ ((__format__ (__printf__, 2, 0)));
@@ -1268,7 +1272,9 @@ __NIJI_FORTIFY_FN size_t fread_unlocked (void *__p0, size_t __p1, size_t __p2, F
 }
 # endif
 #endif
+#ifndef __cplusplus
 struct obstack;
+#endif
 #if (defined __USE_GNU) && __NIJI_GNU && __NIJI_FORTIFY >= 2
 # ifndef __NIJI_F_obstack_printf
 #  define __NIJI_F_obstack_printf 1
@@ -1290,7 +1296,9 @@ extern int __obstack_printf_chk (struct obstack *, int, const char *, ...) __NIJ
 #  endif
 # endif
 #endif
+#ifndef __cplusplus
 struct obstack;
+#endif
 #if (defined __USE_GNU) && __NIJI_GNU && __NIJI_FORTIFY >= 2
 # ifndef __NIJI_F_obstack_vprintf
 #  define __NIJI_F_obstack_vprintf 1

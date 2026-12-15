@@ -1651,7 +1651,9 @@ extern ssize_t write (int, const void *, size_t) __NIJI_FWUR;
 #  define __NIJI_D_kill 1
 extern int kill (__pid_t, int) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct sigaction;
+# endif
 # ifndef __NIJI_D_sigaction
 #  define __NIJI_D_sigaction 1
 extern int sigaction (int, const struct sigaction *, struct sigaction *) __NIJI_NOTHROW;
@@ -1690,12 +1692,16 @@ extern int sigsuspend (const sigset_t *) __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
 #if __NIJI_POSIX >= 199309
+# ifndef __cplusplus
 union sigval;
+# endif
 # ifndef __NIJI_D_sigqueue
 #  define __NIJI_D_sigqueue 1
 extern int sigqueue (__pid_t, int, const union sigval ) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_sigtimedwait
 #  define __NIJI_D_sigtimedwait 1
 extern int sigtimedwait (const sigset_t *, siginfo_t *, const struct timespec *) __attribute__ ((__nonnull__ (1)));
@@ -1830,7 +1836,9 @@ extern int pipe2 (int [2], int) __NIJI_NOTHROW __NIJI_FWUR;
 #  define __NIJI_D_pread64 1
 extern ssize_t pread64 (int, void *, size_t, __off64_t) __NIJI_FWUR;
 # endif
+# ifndef __cplusplus
 union sigval;
+# endif
 # ifndef __NIJI_D_pthread_sigqueue
 #  define __NIJI_D_pthread_sigqueue 1
 extern int pthread_sigqueue (pthread_t, int, const union sigval ) __NIJI_NOTHROW;
@@ -1893,7 +1901,9 @@ extern int sigblock (int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 #  define __NIJI_D_siggetmask 1
 extern int siggetmask (void) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
+# ifndef __cplusplus
 struct sigcontext;
+# endif
 # ifndef __NIJI_D_sigreturn
 #  define __NIJI_D_sigreturn 1
 extern int sigreturn (struct sigcontext *) __NIJI_NOTHROW;
@@ -1908,7 +1918,9 @@ extern __sighandler_t ssignal (int, __sighandler_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 450)
+# ifndef __cplusplus
 struct sigstack;
+# endif
 # ifndef __NIJI_D_sigstack
 #  define __NIJI_D_sigstack 1
 extern int sigstack (struct sigstack *, struct sigstack *) __NIJI_NOTHROW __attribute__ ((__deprecated__));

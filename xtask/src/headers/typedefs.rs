@@ -104,7 +104,7 @@ impl Gen<'_> {
         } else if cxx == "_IO_FILE" && !self.t.vis.iter().any(|v| v["header"] == self.header && v["name"] == cxx && v["kind"] == "struct") {
             // `FILE` named by a header that does not show the tag (`wchar.h`; `stdio.h` defines `struct _IO_FILE`)
             // only declares the tag: visibility.tsv has the structure incomplete there.
-            vec![format!("struct {cxx};"), format!("typedef struct {cxx} {name};")]
+            [c_only_tags("#  ", vec![format!("struct {cxx};")]), vec![format!("typedef struct {cxx} {name};")]].concat()
         } else {
             // The structure or union is named for linkage by `cxx` (`fpos_t` is `struct _G_fpos_t`, `__sigval_t`
             // `union sigval`): defined here, under the guard its tag row (tag()) uses, so it is defined once.

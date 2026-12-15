@@ -17,7 +17,9 @@ struct cpuid_feature {
   unsigned int active_array[4];
 };
 # endif
+# ifndef __cplusplus
 struct cpuid_feature;
+# endif
 # ifndef __NIJI_D___x86_get_cpuid_feature_leaf
 #  define __NIJI_D___x86_get_cpuid_feature_leaf 1
 extern const struct cpuid_feature *__x86_get_cpuid_feature_leaf (unsigned int) __attribute__ ((__pure__));

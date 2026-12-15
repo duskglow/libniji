@@ -27,17 +27,23 @@ struct fstab {
 #  define __NIJI_D_endfsent 1
 extern void endfsent (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct fstab;
+# endif
 # ifndef __NIJI_D_getfsent
 #  define __NIJI_D_getfsent 1
 extern struct fstab *getfsent (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct fstab;
+# endif
 # ifndef __NIJI_D_getfsfile
 #  define __NIJI_D_getfsfile 1
 extern struct fstab *getfsfile (const char *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct fstab;
+# endif
 # ifndef __NIJI_D_getfsspec
 #  define __NIJI_D_getfsspec 1
 extern struct fstab *getfsspec (const char *) __NIJI_NOTHROW;

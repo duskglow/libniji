@@ -32,7 +32,9 @@ extern int get_nprocs_conf (void) __NIJI_NOTHROW;
 #  define __NIJI_D_get_phys_pages 1
 extern long int get_phys_pages (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct sysinfo;
+# endif
 # ifndef __NIJI_D_sysinfo
 #  define __NIJI_D_sysinfo 1
 extern int sysinfo (struct sysinfo *) __NIJI_NOTHROW;

@@ -33,7 +33,9 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct stat;
+# endif
 # ifndef __NIJI_D___ftw_func_t
 #  define __NIJI_D___ftw_func_t 1
 typedef int (*__ftw_func_t)(char const *, struct stat const *, int);
@@ -48,7 +50,9 @@ extern int ftw (const char *, __ftw_func_t, int) __asm__ ("ftw64") __attribute__
 # endif
 #endif
 #if __NIJI_LFS64
+# ifndef __cplusplus
 struct stat64;
+# endif
 # ifndef __NIJI_D___ftw64_func_t
 #  define __NIJI_D___ftw64_func_t 1
 typedef int (*__ftw64_func_t)(char const *, struct stat64 const *, int);
@@ -59,8 +63,12 @@ extern int ftw64 (const char *, __ftw64_func_t, int) __attribute__ ((__nonnull__
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct stat64;
+# endif
+# ifndef __cplusplus
 struct FTW;
+# endif
 # ifndef __NIJI_D___nftw64_func_t
 #  define __NIJI_D___nftw64_func_t 1
 typedef int (*__nftw64_func_t)(char const *, struct stat64 const *, int, struct FTW *);

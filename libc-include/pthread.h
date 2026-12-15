@@ -21,7 +21,10 @@ __NIJI_BEGIN_C
    (black-box probe: a program's own declaration of __sigsetjmp after <pthread.h>, with any parameter form, is its
    first, so -Warray-parameter has nothing to compare). The macros call the __sigsetjmp symbol under libniji's own
    name; that name no longer tells the compiler the call returns twice, so the attribute says it. */
+/* C only: C++ needs no forward declaration, and one would hide a global tag (D-X.289). */
+#ifndef __cplusplus
 struct __jmp_buf_tag;
+#endif
 extern int __niji_sigsetjmp (struct __jmp_buf_tag *, int) __NIJI_NOTHROW __asm__ ("__sigsetjmp") __attribute__ ((__returns_twice__));
 
 #if 1
@@ -240,7 +243,9 @@ typedef union {
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct __cancel_jmp_buf_tag;
+# endif
 # ifndef __NIJI_D___sigsetjmp_cancel
 #  define __NIJI_D___sigsetjmp_cancel 1
 extern int __sigsetjmp_cancel (struct __cancel_jmp_buf_tag [1], int) __NIJI_NOTHROW __asm__ ("__sigsetjmp");
@@ -265,7 +270,9 @@ extern int pthread_attr_getguardsize (const pthread_attr_t *, size_t *) __NIJI_N
 #  define __NIJI_D_pthread_attr_getinheritsched 1
 extern int pthread_attr_getinheritsched (const pthread_attr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
+# ifndef __cplusplus
 struct sched_param;
+# endif
 # ifndef __NIJI_D_pthread_attr_getschedparam
 #  define __NIJI_D_pthread_attr_getschedparam 1
 extern int pthread_attr_getschedparam (const pthread_attr_t *, struct sched_param *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
@@ -302,7 +309,9 @@ extern int pthread_attr_setguardsize (pthread_attr_t *, size_t) __NIJI_NOTHROW _
 #  define __NIJI_D_pthread_attr_setinheritsched 1
 extern int pthread_attr_setinheritsched (pthread_attr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct sched_param;
+# endif
 # ifndef __NIJI_D_pthread_attr_setschedparam
 #  define __NIJI_D_pthread_attr_setschedparam 1
 extern int pthread_attr_setschedparam (pthread_attr_t *, const struct sched_param *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
@@ -343,7 +352,9 @@ extern int pthread_cond_init (pthread_cond_t *, const pthread_condattr_t *) __NI
 #  define __NIJI_D_pthread_cond_signal 1
 extern int pthread_cond_signal (pthread_cond_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pthread_cond_timedwait
 #  define __NIJI_D_pthread_cond_timedwait 1
 extern int pthread_cond_timedwait (pthread_cond_t *, pthread_mutex_t *, const struct timespec *) __attribute__ ((__nonnull__ (1, 2, 3)));
@@ -384,7 +395,9 @@ extern int pthread_equal (pthread_t, pthread_t) __NIJI_NOTHROW __attribute__ ((_
 #  define __NIJI_D_pthread_exit 1
 extern void pthread_exit (void *) __attribute__ ((__noreturn__));
 # endif
+# ifndef __cplusplus
 struct sched_param;
+# endif
 # ifndef __NIJI_D_pthread_getschedparam
 #  define __NIJI_D_pthread_getschedparam 1
 extern int pthread_getschedparam (pthread_t, int *, struct sched_param *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
@@ -481,7 +494,9 @@ extern int pthread_setcancelstate (int, int *);
 #  define __NIJI_D_pthread_setcanceltype 1
 extern int pthread_setcanceltype (int, int *);
 # endif
+# ifndef __cplusplus
 struct sched_param;
+# endif
 # ifndef __NIJI_D_pthread_setschedparam
 #  define __NIJI_D_pthread_setschedparam 1
 extern int pthread_setschedparam (pthread_t, int, const struct sched_param *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
@@ -568,7 +583,9 @@ extern int pthread_condattr_setclock (pthread_condattr_t *, __clockid_t) __NIJI_
 #  define __NIJI_D_pthread_getcpuclockid 1
 extern int pthread_getcpuclockid (pthread_t, __clockid_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pthread_mutex_timedlock
 #  define __NIJI_D_pthread_mutex_timedlock 1
 extern int pthread_mutex_timedlock (pthread_mutex_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
@@ -581,12 +598,16 @@ extern int pthread_mutexattr_getrobust (const pthread_mutexattr_t *, int *) __NI
 #  define __NIJI_D_pthread_mutexattr_setrobust 1
 extern int pthread_mutexattr_setrobust (pthread_mutexattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pthread_rwlock_timedrdlock
 #  define __NIJI_D_pthread_rwlock_timedrdlock 1
 extern int pthread_rwlock_timedrdlock (pthread_rwlock_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pthread_rwlock_timedwrlock
 #  define __NIJI_D_pthread_rwlock_timedwrlock 1
 extern int pthread_rwlock_timedwrlock (pthread_rwlock_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
@@ -721,12 +742,16 @@ typedef struct {
 #  define __NIJI_D_pthread_attr_setsigmask_np 1
 extern int pthread_attr_setsigmask_np (pthread_attr_t *, const __sigset_t *);
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pthread_clockjoin_np
 #  define __NIJI_D_pthread_clockjoin_np 1
 extern int pthread_clockjoin_np (pthread_t, void **, clockid_t, const struct timespec *);
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pthread_cond_clockwait
 #  define __NIJI_D_pthread_cond_clockwait 1
 extern int pthread_cond_clockwait (pthread_cond_t *, pthread_mutex_t *, __clockid_t, const struct timespec *) __attribute__ ((__nonnull__ (1, 2, 4)));
@@ -747,7 +772,9 @@ extern int pthread_getattr_np (pthread_t, pthread_attr_t *) __NIJI_NOTHROW __att
 #  define __NIJI_D_pthread_getname_np 1
 extern int pthread_getname_np (pthread_t, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pthread_mutex_clocklock
 #  define __NIJI_D_pthread_mutex_clocklock 1
 extern int pthread_mutex_clocklock (pthread_mutex_t *, clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
@@ -764,12 +791,16 @@ extern int pthread_mutexattr_getrobust_np (pthread_mutexattr_t *, int *) __NIJI_
 #  define __NIJI_D_pthread_mutexattr_setrobust_np 1
 extern int pthread_mutexattr_setrobust_np (pthread_mutexattr_t *, int) __NIJI_NOTHROW __asm__ ("pthread_mutexattr_setrobust") __attribute__ ((__nonnull__ (1), __deprecated__));
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pthread_rwlock_clockrdlock
 #  define __NIJI_D_pthread_rwlock_clockrdlock 1
 extern int pthread_rwlock_clockrdlock (pthread_rwlock_t *, clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pthread_rwlock_clockwrlock
 #  define __NIJI_D_pthread_rwlock_clockwrlock 1
 extern int pthread_rwlock_clockwrlock (pthread_rwlock_t *, clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
@@ -786,7 +817,9 @@ extern int pthread_setattr_default_np (const pthread_attr_t *) __NIJI_NOTHROW __
 #  define __NIJI_D_pthread_setname_np 1
 extern int pthread_setname_np (pthread_t, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pthread_timedjoin_np
 #  define __NIJI_D_pthread_timedjoin_np 1
 extern int pthread_timedjoin_np (pthread_t, void **, const struct timespec *);

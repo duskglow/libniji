@@ -106,7 +106,9 @@ extern locale_t duplocale (locale_t) __NIJI_NOTHROW;
 #  define __NIJI_D_freelocale 1
 extern void freelocale (locale_t) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct lconv;
+# endif
 # ifndef __NIJI_D_localeconv
 #  define __NIJI_D_localeconv 1
 extern struct lconv *localeconv (void) __NIJI_NOTHROW;

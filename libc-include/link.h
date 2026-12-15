@@ -235,7 +235,9 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct r_debug;
+# endif
 # ifndef __NIJI_D__r_debug
 #  define __NIJI_D__r_debug 1
 extern struct r_debug _r_debug;
@@ -258,7 +260,9 @@ extern unsigned int la_x86_64_gnu_pltexit (Elf64_Sym *, unsigned int, uintptr_t 
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct dl_phdr_info;
+# endif
 # ifndef __NIJI_D_dl_iterate_phdr
 #  define __NIJI_D_dl_iterate_phdr 1
 extern int dl_iterate_phdr (int (*) (struct dl_phdr_info *, size_t, void *), void *);
@@ -271,7 +275,9 @@ extern void la_activity (uintptr_t *, unsigned int);
 #  define __NIJI_D_la_objclose 1
 extern unsigned int la_objclose (uintptr_t *);
 # endif
+# ifndef __cplusplus
 struct link_map;
+# endif
 # ifndef __NIJI_D_la_objopen
 #  define __NIJI_D_la_objopen 1
 extern unsigned int la_objopen (struct link_map *, Lmid_t, uintptr_t *);

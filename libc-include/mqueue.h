@@ -160,12 +160,16 @@ typedef struct sigevent sigevent_t;
 #  define __NIJI_D_mq_close 1
 extern int mq_close (mqd_t) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct mq_attr;
+# endif
 # ifndef __NIJI_D_mq_getattr
 #  define __NIJI_D_mq_getattr 1
 extern int mq_getattr (mqd_t, struct mq_attr *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
+# ifndef __cplusplus
 struct sigevent;
+# endif
 # ifndef __NIJI_D_mq_notify
 #  define __NIJI_D_mq_notify 1
 extern int mq_notify (mqd_t, const struct sigevent *) __NIJI_NOTHROW;
@@ -182,7 +186,9 @@ extern ssize_t mq_receive (mqd_t, char *, size_t, unsigned int *) __attribute__ 
 #  define __NIJI_D_mq_send 1
 extern int mq_send (mqd_t, const char *, size_t, unsigned int) __attribute__ ((__nonnull__ (2)));
 # endif
+# ifndef __cplusplus
 struct mq_attr;
+# endif
 # ifndef __NIJI_D_mq_setattr
 #  define __NIJI_D_mq_setattr 1
 extern int mq_setattr (mqd_t, const struct mq_attr *, struct mq_attr *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
@@ -193,12 +199,16 @@ extern int mq_unlink (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (
 # endif
 #endif
 #if __NIJI_POSIX >= 200112
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_mq_timedreceive
 #  define __NIJI_D_mq_timedreceive 1
 extern ssize_t mq_timedreceive (mqd_t, char *, size_t, unsigned int *, const struct timespec *) __attribute__ ((__nonnull__ (2, 5)));
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_mq_timedsend
 #  define __NIJI_D_mq_timedsend 1
 extern int mq_timedsend (mqd_t, const char *, size_t, unsigned int, const struct timespec *) __attribute__ ((__nonnull__ (2, 5)));

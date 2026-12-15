@@ -62,7 +62,9 @@ typedef struct __locale_struct * locale_t;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct lconv;
+# endif
 # ifndef __NIJI_D_localeconv
 #  define __NIJI_D_localeconv 1
 extern struct lconv *localeconv (void) __NIJI_NOTHROW;
