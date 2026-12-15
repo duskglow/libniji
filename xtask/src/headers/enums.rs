@@ -159,7 +159,9 @@ impl Gen<'_> {
             // (libniji#37: C++ `enum class state { QUERY, ... }` after <arpa/nameser.h>).
             let shows_part = tag.is_some_and(|t| {
                 t.strip_prefix("enum ").is_some_and(|n| self.t.vis_row(&self.header, n, "enum").is_some())
-                    || self.t.enums.get(t).is_some_and(|ms| ms.iter().any(|(m, _)| self.t.vis_row(&self.header, m, "enumerator").is_some()))
+                    || self.t.enums.get(t).is_some_and(|ms| {
+                        ms.iter().any(|(m, _)| self.t.vis_row(&self.header, m, "enumerator").is_some())
+                    })
             });
             return (tag.is_some() && !shows_part).then_some(e);
         }
