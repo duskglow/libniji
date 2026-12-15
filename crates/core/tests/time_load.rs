@@ -7,7 +7,7 @@ use niji::time::{self, Loaded, Zone};
 use niji_boundary::sys::CSys;
 use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
-#[path = "core/tests/support/scratch.rs"]
+#[path = "support/scratch.rs"]
 mod scratch;
 
 /// A TZif version 1 file with no transitions and one type: `offset`, abbreviation `abbr`.
