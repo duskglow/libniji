@@ -58,7 +58,6 @@ pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, ma
             // An empty file is as good as none (never reported).
             break 'judged Err(Opened::Absent);
         }
-        // The one copy of the version: read back from `facts` below.
         let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
         if let Verdict::Ignored(why) = judge(&facts) {
             break 'judged Err(Opened::Ignored(why, facts.id));
@@ -68,12 +67,12 @@ pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, ma
             None => Err(Opened::Absent),
             Some(len) => match map(i32::try_from(fd).unwrap_or(-1), len) {
                 None => Err(Opened::Unmapped),
-                Some(at) => Ok((at, len, facts.id)),
+                Some(at) => Ok((at, len)),
             },
         }
     };
     let _ = crate::ffi_sys::niji_sys_close(fd);
-    let (at, len, id) = match found {
+    let (at, len) = match found {
         Ok(f) => f,
         Err(o) => return o,
     };
@@ -82,7 +81,8 @@ pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, ma
     // SAFETY: `len` bytes from `at` are a private read-only mapping of the file, which the caller
     // keeps until the process exits or unmaps after its last use of the slice.
     let file = unsafe { conv::bytes_at(at, len) };
-    Opened::Mapped(file, id)
+    // Read from the `Stat` in memory, not kept in registers across the calls above: that spilled a second copy.
+    Opened::Mapped(file, identity(core::hint::black_box(&st)))
 }
 
 /// Report that `file` (of `kind`, version `id`) was ignored for `reason`, as the loader does: the
