@@ -22,7 +22,9 @@ Kernel instructions per start (mean of 3 rounds; user in brackets):
 Floor: base vs noop differ by -0.7k (direct) and +6k (under jobrun, whose spread is ~7k); head is +14.5k / +17k over base.
 
 Result: nostart equals head (-0.2k / +0.2k). Removing every start-path change leaves the whole +14.5k, so the start
-path (fstat for lseek, O_NONBLOCK|O_NOCTTY on the preload open, the atomic stores) does not cause it. It is outside the
+path (O_NONBLOCK|O_NOCTTY on the preload open, the atomic stores) does not cause it. The measured start does not read
+ld.so.cache (LD_LIBRARY_PATH finds libc.so.6, and the cache is read only when a search reaches it), so the cache's
+fstat for lseek is not on this start and is not measured here; a start that reads the cache pays it on top. It is outside the
 noise floor, so it is real but comes with the product, not with a call: libc.so.6 (time.rs, trust crate code) and
 ld.so bytes differ; the syscall count (88 under strace) and page faults (131) are the same in all four. A copy of the
 libc file (`cp`) changes nothing, so it is not page-cache state of the file. Not tied to one function; a further
