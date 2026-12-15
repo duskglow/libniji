@@ -18,6 +18,8 @@
 mod exec_stage;
 #[path = "../../core/tests/support/contain.rs"]
 mod contain;
+#[path = "../../core/tests/support/scratch.rs"]
+mod scratch;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -265,9 +267,7 @@ fn preload_file_after_environment_names() {
     let etc = d.join("etc");
     std::fs::create_dir(&etc).unwrap();
     let text = format!("# {ds}/libdep.so\n{ds}/libepre.so\t\n\n/nonexistent/y.so:{ds}/libpre.so#{ds}/libpre2.so");
-    std::fs::write(etc.join("ld.so.preload"), text).unwrap();
-    // A preload file group- or other-writable is ignored (D-X.284): the umask must not decide.
-    std::fs::set_permissions(etc.join("ld.so.preload"), std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
+    scratch::write_system_file(&etc.join("ld.so.preload"), text);
     // `exec` is the shell's own: no program of the host system starts under the private /etc. Only
     // the program gets LD_PRELOAD: `unshare`, `sh` and `mount` are the host's programs, and the
     // corpus libraries need libniji's libc.
