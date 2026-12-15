@@ -629,6 +629,9 @@ mod tests {
         assert!(soname_binds(b"libz.so", None));
         assert!(!soname_binds(b"libz.so.1", Some(b"libm.so.6")));
         assert!(!soname_binds(b"libz.so", Some(b"libzz.so.1")));
+        // The name must be followed by a dot, not another character.
+        assert!(!soname_binds(b"libz", Some(b"libzz.so.1")));
+        assert!(!soname_binds(b"libz.so", Some(b"libz.sox")));
         assert!(!soname_binds(b"libz.so.1", Some(b"libz.so")));
         assert!(!soname_binds(b"libz", Some(b"")));
     }

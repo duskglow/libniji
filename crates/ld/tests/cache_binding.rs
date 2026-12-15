@@ -89,6 +89,19 @@ fn run(prog: &Path, cache: &Path) -> Output {
         .unwrap()
 }
 
+/// `ld.so --list prog` with `cache` over `/etc/ld.so.cache`.
+fn list(ld: &Path, prog: &Path, cache: &Path) -> Output {
+    contain::user("unshare")
+        .args(["-r", "-m", "sh", "-c", "mount --bind \"$1\" /etc/ld.so.cache && exec timeout 60 \"$2\" --list \"$3\"", "sh"])
+        .arg(cache)
+        .arg(ld)
+        .arg(prog)
+        .env_remove("LD_LIBRARY_PATH")
+        .env("LD_DEBUG", "trust")
+        .output()
+        .unwrap()
+}
+
 fn skipped(o: &Output) -> usize {
     String::from_utf8_lossy(&o.stderr).matches("soname does not match").count()
 }
@@ -143,6 +156,15 @@ fn cache_binds_only_the_named_object() {
         assert_eq!(o.status.code(), Some(127), "swapped entry for {what} is not bound: {}", String::from_utf8_lossy(&o.stderr));
         assert_eq!(skipped(&o), 1, "swapped {what}: one report: {}", String::from_utf8_lossy(&o.stderr));
     }
+    // The dependency list (`ld.so --list`) searches by its own path: the same guard, one report each.
+    for (p, what) in [(&swap_a, "a"), (&swap_b, "b")] {
+        let o = list(&ld, p, &swapped);
+        assert_eq!(o.status.code(), Some(127), "--list: swapped entry for {what} is not bound: {}", String::from_utf8_lossy(&o.stderr));
+        assert_eq!(skipped(&o), 1, "--list swapped {what}: one report: {}", String::from_utf8_lossy(&o.stderr));
+    }
+    let o = list(&ld, &swap_a, &honest);
+    assert_eq!(o.status.code(), Some(0), "--list with an honest cache: {}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(skipped(&o), 0, "--list with an honest cache: nothing skipped");
     assert_eq!(run(&swap_a, &honest).status.code(), Some(31), "honest cache: a");
     assert_eq!(run(&swap_b, &honest).status.code(), Some(32), "honest cache: b");
     let o = run(&prog(&d, &ld, "p_pick", "link", "libpick.so.1"), &pick);
