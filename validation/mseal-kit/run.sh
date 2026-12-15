@@ -3,7 +3,10 @@
 # kernel this runs on. It copies a libniji source tree, adds the kit's switch to the copy (NIJI_SEAL_KIT=no turns
 # sealing off for the process; the product has no such switch), builds the products there, and counts mseal_kit.c
 # loading 1, 2 and 3 locale categories and LC_ALL with sealing on and off:
-#   COUNT    user instructions per process (perf stat -e instructions:u, mean of RUNS), else wall ns per process;
+#   BAR      first, before anything is measured: what sealing may add per setlocale call (MSEAL_BAR, default 300
+#            user instructions);
+#   COUNT    user and kernel instructions per process (perf stat -e instructions:u,instructions:k, mean of RUNS),
+#            else wall ns per process; VERDICT: (on - no) user instructions per setlocale call against the bar;
 #   SYSCALLS the system calls of one process (strace -f -c), the ones sealing adds and the total;
 #   CALLGRIND (valgrind present) the instructions of the seal's own functions in one process, sealing on.
 #
@@ -27,6 +30,7 @@ src=$1
 work=$2
 kit=$(cd "$(dirname "$0")" && pwd)
 locale=${LOCALE:-C.UTF-8}
+bar=${MSEAL_BAR:-300}
 mkdir -p "$work/tree" || exit 2
 work=$(cd "$work" && pwd)
 t=$work/tree
@@ -47,6 +51,7 @@ if [ "$force" = 1 ]; then
   grep -q '^const MSEAL_KERNEL: u32 = 0x030000;$' "$f" || { echo "mseal-kit: --force-gate does not fit this tree" >&2; exit 3; }
 fi
 
+echo "BAR: sealing may add at most $bar user instructions per setlocale call (on - no, each row divided by its calls)"
 echo "mseal-kit: kernel $(uname -r), force-gate $force, locale $locale, runs $runs"
 (cd "$t" && cargo xtask so) > "$work/so.log" 2>&1 || { tail -20 "$work/so.log"; echo "mseal-kit: build failed" >&2; exit 4; }
 libc=$(find "$t/target/niji" -name libc.so.6 | head -1)
@@ -58,17 +63,25 @@ ${CC:-cc} -O2 -o "$work/mseal_kit" "$kit/mseal_kit.c" || exit 5
 
 # One process: the loader started by hand, the same arguments and an environment of one variable on both sides
 # (on and no are of equal length, so the environment moves nothing).
-prog() { env -i NIJI_SEAL_KIT="$1" "$ldso" --library-path "$lib" "$work/mseal_kit" "$2" "$locale" ${3:-}; }
+prog() { env -i NIJI_SEAL_KIT="$1" LC_ALL="$locale" "$ldso" --library-path "$lib" "$work/mseal_kit" "$2" "$locale" ${3:-}; }
 perf=$(command -v perf || true)
 if [ -n "$perf" ] && "$perf" stat -e instructions:u true > /dev/null 2>&1; then how=perf; else how=wall; fi
+calls() { case $1 in all|env) echo 1 ;; *) echo "$1" ;; esac; }
 echo "mseal-kit: counting with $how"
-for n in 1 2 3 all; do
+for n in 1 2 3 all env; do
+  u_on=
   for s in on no; do
     m=$(prog "$s" "$n" maps) || { echo "mseal-kit: setlocale $n $locale failed (rc $?): pick an installed LOCALE" >&2; exit 6; }
     if [ "$how" = perf ]; then
-      v=$(env -i NIJI_SEAL_KIT="$s" "$perf" stat -x, -e instructions:u -r "$runs" "$ldso" --library-path "$lib" \
-        "$work/mseal_kit" "$n" "$locale" 2>&1 > /dev/null | awk -F, '/instructions/ { print $1; exit }')
-      echo "COUNT n=$n seal=$s instr_u_mean=$v ($m)"
+      out=$(env -i NIJI_SEAL_KIT="$s" LC_ALL="$locale" "$perf" stat -x, -e instructions:u,instructions:k -r "$runs" \
+        "$ldso" --library-path "$lib" "$work/mseal_kit" "$n" "$locale" 2>&1 > /dev/null)
+      u=$(printf '%s\n' "$out" | awk -F, '$3 ~ /instructions:u/ { print $1; exit }')
+      k=$(printf '%s\n' "$out" | awk -F, '$3 ~ /instructions:k/ { print $1; exit }')
+      echo "COUNT n=$n seal=$s instr_u_mean=$u instr_k_mean=$k ($m)"
+      if [ "$s" = on ]; then u_on=$u; else
+        awk -v n="$n" -v a="$u_on" -v b="$u" -v c="$(calls "$n")" -v bar="$bar" 'BEGIN { d = (a - b) / c;
+          printf "VERDICT n=%s per_call_u=%.0f bar=%d %s\n", n, d, bar, (d <= bar ? "within" : "OVER") }'
+      fi
     else
       a=$(date +%s%N); i=0
       while [ $i -lt "$runs" ]; do prog "$s" "$n" > /dev/null; i=$((i + 1)); done
@@ -76,7 +89,7 @@ for n in 1 2 3 all; do
       echo "COUNT n=$n seal=$s wall_ns_per_process=$(( (b - a) / runs )) ($m)"
     fi
     if command -v strace > /dev/null; then
-      env -i NIJI_SEAL_KIT="$s" strace -f -c -o "$work/strace-$n-$s.txt" "$ldso" --library-path "$lib" \
+      env -i NIJI_SEAL_KIT="$s" LC_ALL="$locale" strace -f -c -o "$work/strace-$n-$s.txt" "$ldso" --library-path "$lib" \
         "$work/mseal_kit" "$n" "$locale" > /dev/null 2>&1
       echo "SYSCALLS n=$n seal=$s $(awk '$NF ~ /^(openat|read|fstatfs|prctl|mseal|close|total)$/ { printf "%s=%s ", $NF, ($NF == "total" ? $3 : $4) }' "$work/strace-$n-$s.txt")"
     fi

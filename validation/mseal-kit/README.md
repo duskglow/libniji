@@ -1,15 +1,19 @@
 # Sealing measurement kit
 
 What sealing the trusted locale files (D-X.286, `crates/boundary/src/trusted.rs`) costs a process on the kernel it
-runs on: user instructions and system calls per process that loads 1, 2 and 3 locale categories (`LC_CTYPE`,
-`LC_COLLATE`, `LC_TIME`) and `LC_ALL`, with sealing on and off.
+runs on: user and kernel instructions and system calls per process that loads 1, 2 and 3 locale categories
+(`LC_CTYPE`, `LC_COLLATE`, `LC_TIME`), `LC_ALL` and `setlocale(LC_ALL, "")` (`env`: all 12 categories from the
+environment), with sealing on and off.
+
+The bar, stated before measuring (the first output line, `BAR:`): sealing may add at most `MSEAL_BAR` (default
+300) user instructions per `setlocale` call; each row's `VERDICT` divides `on - no` by its calls.
 
 * `run.sh [--force-gate] [--runs N] SRC WORK`: copies the libniji tree `SRC` into `WORK/tree`, adds the kit's switch
   to the copy (`NIJI_SEAL_KIT=no` turns sealing off for the process; the products of the tree itself have no
   switch), builds it (`cargo xtask so`), compiles `mseal_kit.c` with `${CC:-cc}` and counts it, started through
   the copy's loader.
 * Output lines: `COUNT n=<categories> seal=<on|no> instr_u_mean=<mean of N runs> (locale files mapped: K)` (`perf
-  stat -e instructions:u`; without a usable perf, `wall_ns_per_process=` over N runs), `SYSCALLS ...` (one process
+  stat -e instructions:u,instructions:k`; the kernel count needs `perf_event_paranoid` 1 or lower; without a usable perf, `wall_ns_per_process=` over N runs), `SYSCALLS ...` (one process
   under `strace -f -c`: openat, read, fstatfs, prctl, mseal, close and the total) and, with valgrind,
   `CALLGRIND` lines (inclusive instructions of the seal functions in one process, sealing on).
 * The cost of sealing is `on - no` per row. The `locale files mapped` count says what a row measured: a locale whose
