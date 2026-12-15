@@ -1,0 +1,9 @@
+id = "D-X.290"
+section = "x"
+status = "active"
+story = "HEADERS-SIZE-TYPE-M32"
+date = "2026-12-15"
+tests = ["spec/tools/header_checks/compiler_types.py"]
+body = '''
+**The headers define the data-model integer typedefs from the compiler's predefined type macros** (HEADERS-SIZE-TYPE-M32). `size_t`, `wint_t`, `int`/`uint` `8..64_t`, the `least` types, `intptr_t`, `uintptr_t`, `intmax_t`, `uintmax_t`, their `__` twins and `__quad_t`/`__u_quad_t` are `#ifdef __X_TYPE__` / `typedef __X_TYPE__ name;` / `#else` / the typedefs.tsv spelling (xtask/src/headers/typedefs.rs `compiler_type`, `scalar_typedef`). `ssize_t` and `__ssize_t` take `__PTRDIFF_TYPE__` (the signed type of size_t's width on LP64, ILP32 and x32). Left out: the `fast` types and `sig_atomic_t` (the libc ABI fixes them; clang-19 and gcc 13 disagree on `int_fast16_t` for x86-64) and the file-offset types (they follow `_FILE_OFFSET_BITS`). Probed on gcc 13 and clang-19, x86-64: each macro is the fallback's type, so layouts, mangling and the ABI are unchanged (header_checks/compiler_types.py checks it in C and C++). Why: the compiler's `<stddef.h>` defines size_t from `__SIZE_TYPE__`; a fixed `unsigned long` conflicts with it under `-m32`. Spec: C11 7.19, 7.20.1; GCC manual, Common Predefined Macros.
+'''

@@ -37,7 +37,7 @@ impl Gen<'_> {
             let aligned = if r["align"] != r["size"] { format!(", __aligned__ ({})", r["align"]) } else { String::new() };
             vec![format!("typedef {elem} {name} __attribute__ ((__vector_size__ ({}){aligned}));", r["size"])]
         } else if scalar(&cxx) || scalar(cxx.replace("volatile", "").replace("const", "").trim()) {
-            vec![format!("typedef {} {name};", cxx.replace('*', " *"))]
+            scalar_typedef(name, &cxx)
         } else if cxx.ends_with(']') && !cxx.contains('(') {
             // An array type (`elf_gregset_t` is `unsigned long long [27]`; `jmp_buf` an array of one structure).
             let i = cxx.find('[').unwrap_or(0);
@@ -185,3 +185,47 @@ impl Gen<'_> {
 /// `gnu_types` fix tests for a typedef of one of the three (fixincludes/inclhack.def, gcc 14; the libniji headers of
 /// that name). Elsewhere the typedef stays.
 const COMPILER_STDDEF_HEADERS: &[&str] = &["stdlib.h", "unistd.h", "sys/types.h", "sys/stdtypes.h", "memory.h", "stddef.h"];
+
+/// A scalar typedef: the compiler's own type where it predefines one (`compiler_type`), so a program built for another
+/// data model (`-m32`) sees the type its compiler's <stddef.h> and <stdint.h> use; typedefs.tsv's spelling, the same
+/// type on x86-64, where it does not (D-X.290).
+fn scalar_typedef(name: &str, cxx: &str) -> Vec<String> {
+    let spelled = format!("typedef {} {name};", cxx.replace('*', " *"));
+    match compiler_type(name) {
+        Some(m) => {
+            vec![format!("#  ifdef {m}"), format!("typedef {m} {name};"), "#  else".into(), spelled, "#  endif".into()]
+        }
+        None => vec![spelled],
+    }
+}
+
+/// The compiler's predefined macro for a typedef whose type is the data model's, not a libc choice (GCC manual,
+/// "Common Predefined Macros"; clang defines the same names): the width-named integers, the pointer- and size-wide
+/// ones and wint_t. `ssize_t` is the signed type of size_t's width, which is ptrdiff_t's on every data model of the
+/// x86 psABIs (LP64, ILP32, x32). Not here: the `fast` types and sig_atomic_t, which the libc's ABI fixes (clang and
+/// gcc disagree on int_fast16_t for x86-64), and the file-offset types, which depend on _FILE_OFFSET_BITS.
+fn compiler_type(name: &str) -> Option<String> {
+    let n = name.strip_prefix("__").unwrap_or(name);
+    let m = match n {
+        "size_t" if n == name => "SIZE",
+        "ssize_t" => "PTRDIFF",
+        "intptr_t" => "INTPTR",
+        "uintptr_t" if n == name => "UINTPTR",
+        "intmax_t" => "INTMAX",
+        "uintmax_t" => "UINTMAX",
+        "wint_t" if n == name => "WINT",
+        "quad_t" if n != name => "INT64",
+        "u_quad_t" if n != name => "UINT64",
+        _ => {
+            let core = n.strip_suffix("_t")?;
+            let (u, rest) = core.strip_prefix('u').map_or(("", core), |r| ("U", r));
+            let rest = rest.strip_prefix("int")?;
+            let (least, bits) = rest.strip_prefix("_least").map_or(("", rest), |b| ("_LEAST", b));
+            if !matches!(bits, "8" | "16" | "32" | "64") {
+                return None;
+            }
+            return Some(format!("__{u}INT{least}{bits}_TYPE__"));
+        }
+    };
+    Some(format!("__{m}_TYPE__"))
+}
