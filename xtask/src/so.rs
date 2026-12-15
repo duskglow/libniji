@@ -493,6 +493,10 @@ fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Resu
     let release = root.join("target/niji");
     let n = crate::product_modes::settle(&release)?;
     println!("so: product modes set (0755 programs, shared objects and directories, 0644 data): {n} changed");
+    let left = crate::product_modes::writable(&release)?;
+    if !left.is_empty() {
+        return Err(format!("so: {} product(s) still group- or other-writable, first: {:?}", left.len(), &left[..left.len().min(5)]));
+    }
     Ok(made)
 }
 
