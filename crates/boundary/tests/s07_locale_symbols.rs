@@ -16,6 +16,8 @@ use std::sync::Mutex;
 
 #[path = "../../core/tests/support/skip_note.rs"]
 mod skip_note;
+#[path = "../../core/tests/support/scratch.rs"]
+mod scratch;
 
 use core::ffi::c_char;
 use core::ptr::{null, null_mut};
@@ -760,6 +762,9 @@ fn compile_locale_atomic(dest: &std::path::Path, lang: &str, charset: &str, prob
     let _ = std::fs::remove_dir_all(&tmp);
     let made = std::process::Command::new("localedef").args(["-i", lang, "-f", charset]).arg(&tmp).output().is_ok_and(|o| o.status.code().is_some_and(|c| c <= 1));
     if made && tmp.join(probe).exists() {
+        // As an installed locale tree: localedef writes with the umask, and a locale file group- or
+        // other-writable is ignored (D-X.254).
+        scratch::system_modes(&tmp);
         // Losing the race (the destination appeared meanwhile) is fine: theirs is complete too.
         let _ = std::fs::rename(&tmp, dest);
     }

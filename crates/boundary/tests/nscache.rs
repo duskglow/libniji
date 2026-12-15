@@ -164,8 +164,7 @@ fn squatted_regions_are_refused() {
     // Clauses: s17_3_c_1, s16_1_g_3 (D-16.10).
     let _g = serial();
     refused("mode", |p| {
-        std::fs::write(p, vec![0u8; 8 << 20]).unwrap();
-        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o644)).unwrap();
+        scratch::write_system_file(p, vec![0u8; 8 << 20]);
     });
     refused("symlink", |p| std::os::unix::fs::symlink("/etc/hostname", p).unwrap());
     refused("fifo", |p| {

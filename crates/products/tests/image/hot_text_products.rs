@@ -13,6 +13,8 @@ mod contain;
 mod fault_count;
 #[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
+#[path = "../../../core/tests/support/scratch.rs"]
+mod scratch;
 
 use std::path::{Path, PathBuf};
 use std::os::unix::fs::MetadataExt;
@@ -608,7 +610,7 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
     let locale = probe_locale_archive().ok().map(|a| {
         let l = dir.join("locale");
         std::fs::create_dir_all(&l).unwrap();
-        std::fs::write(l.join("locale-archive"), a).unwrap();
+        scratch::write_system_file(&l.join("locale-archive"), a);
         l
     });
     no_randomisation();
