@@ -1,10 +1,14 @@
 # LOCALE-FILES-TRUST handoff (TF-5), leg 4 (LOCALE-FILES-TRUST-3)
 
+Current state: handoff/LOCALE-FILES-TRUST-5.md (leg 6) on task/locale-files-trust-5. This page records
+leg 4; leg 5 is handoff/LOCALE-FILES-TRUST-4.md.
+
 Branch task/locale-files-trust-3 (stacks on task/locale-files-trust-2, which holds the code).
 
-Code of the story (legs 1-2): see git log; one shared trusted open in `crates/boundary/src/trusted.rs`
-(`open_judged`, `report_ignored`), `niji::trust_report` owns the second verdict; archive, category files
-and LOCPATH files are judged (`Source::file`), alias table and charmaps are not (design F7/F9).
+Code of the story: one shared trusted open in `crates/boundary/src/trusted.rs` (`open_judged`; the
+loader's `ld/trusted.rs::open_trusted` is a door over it). Zone and locale readers take the verdict and
+report through `niji::trust_report::judge_file` (the second verdict of legs 1-4 is gone); archive, category
+files and LOCPATH files are judged (`Source::file`), alias table and charmaps are not (design F7/F9).
 
 This leg (the gate only, no change of behaviour):
 - Cause of the s05_ctype_words / s05_ctype_legacy_objects refusals: the C conformance programs run the host
