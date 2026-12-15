@@ -183,7 +183,7 @@ fn seal_run(exe: &Path, locales: &Path, quiet: bool) -> (Option<String>, Vec<Str
 
 #[test]
 fn accepted_locale_files_are_sealed_where_the_kernel_can() {
-    // No spec clause: D-X.254 (TRUSTED-FILES-THREAT-MODEL G2). Where the kernel has mseal
+    // no spec clause (D-X.286, D-X.254; TRUSTED-FILES-THREAT-MODEL G2). Where the kernel has mseal
     // (Linux 6.10), every accepted locale mapping refuses mprotect and munmap with EPERM; without
     // it, both succeed as on the reference, and the process makes one failed mseal call in all.
     let r = root();
