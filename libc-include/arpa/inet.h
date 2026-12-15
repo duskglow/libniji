@@ -26,17 +26,23 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define __NIJI_D_inet_addr 1
 extern in_addr_t inet_addr (const char *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct in_addr;
+# endif
 # ifndef __NIJI_D_inet_lnaof
 #  define __NIJI_D_inet_lnaof 1
 extern in_addr_t inet_lnaof (struct in_addr) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct in_addr;
+# endif
 # ifndef __NIJI_D_inet_makeaddr
 #  define __NIJI_D_inet_makeaddr 1
 extern struct in_addr inet_makeaddr (in_addr_t, in_addr_t) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct in_addr;
+# endif
 # ifndef __NIJI_D_inet_netof
 #  define __NIJI_D_inet_netof 1
 extern in_addr_t inet_netof (struct in_addr) __NIJI_NOTHROW;
@@ -45,7 +51,9 @@ extern in_addr_t inet_netof (struct in_addr) __NIJI_NOTHROW;
 #  define __NIJI_D_inet_network 1
 extern in_addr_t inet_network (const char *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct in_addr;
+# endif
 # ifndef __NIJI_D_inet_ntoa
 #  define __NIJI_D_inet_ntoa 1
 extern char *inet_ntoa (struct in_addr) __NIJI_NOTHROW;
@@ -60,7 +68,9 @@ extern int inet_pton (int, const char *, void *) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC
+# ifndef __cplusplus
 struct in_addr;
+# endif
 # ifndef __NIJI_D_inet_aton
 #  define __NIJI_D_inet_aton 1
 extern int inet_aton (const char *, struct in_addr *) __NIJI_NOTHROW;

@@ -89,7 +89,9 @@ extern int fspick (int, const char *, unsigned int) __NIJI_NOTHROW;
 #  define __NIJI_D_mount 1
 extern int mount (const char *, const char *, const char *, long unsigned int, const void *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct mount_attr;
+# endif
 # ifndef __NIJI_D_mount_setattr
 #  define __NIJI_D_mount_setattr 1
 extern int mount_setattr (int, const char *, unsigned int, struct mount_attr *, size_t) __NIJI_NOTHROW;

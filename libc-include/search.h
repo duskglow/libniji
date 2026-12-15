@@ -139,17 +139,23 @@ extern void twalk (const void *, __action_fn_t);
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct hsearch_data;
+# endif
 # ifndef __NIJI_D_hcreate_r
 #  define __NIJI_D_hcreate_r 1
 extern int hcreate_r (size_t, struct hsearch_data *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct hsearch_data;
+# endif
 # ifndef __NIJI_D_hdestroy_r
 #  define __NIJI_D_hdestroy_r 1
 extern void hdestroy_r (struct hsearch_data *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct hsearch_data;
+# endif
 # ifndef __NIJI_D_hsearch_r
 #  define __NIJI_D_hsearch_r 1
 extern int hsearch_r (ENTRY, ACTION, ENTRY **, struct hsearch_data *) __NIJI_NOTHROW;

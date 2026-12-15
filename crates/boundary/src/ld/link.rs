@@ -167,15 +167,16 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 let set_uid_only = rule == Some(start::PreloadRule::TrustedSetUid);
                 let mut try_open = |p: &mut PathBuf, via: Via| {
                     let Some(c) = p.c_str() else { return false };
-                    match open_start(c, page, env, &mut checked, Bind { via, name }) {
+                    match open_start(c, page, env, &mut checked, Bind { via, name }, &mut found) {
                         Err(Unusable::Skip) => return false,
                         Err(Unusable::Refused(r)) => refused = Some(r),
-                        Ok(hit) if set_uid_only && !start::preload_mode_admits(file_mode(hit.fd())) => {
-                            hit.release();
-                            checked = None;
-                            return false;
+                        Ok(()) => {
+                            if set_uid_only && let Some(hit) = found.take_if(|hit| !start::preload_mode_admits(file_mode(hit.fd()))) {
+                                hit.release();
+                                checked = None;
+                                return false;
+                            }
                         }
-                        Ok(hit) => found = Some(hit),
                     }
                     at_path = store.keep(p.as_bytes()).unwrap_or_else(|_| no_memory(name));
                     true
@@ -206,26 +207,22 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             let id = if is_interp {
                 (u64::MAX, u64::MAX)
             } else {
-                let f = match found.take() {
-                    Some(f) => f,
-                    // Read from its headers as a search's candidate is (the string table entry is
-                    // NUL-terminated in the mapped object); anything that would refuse it is left to
-                    // the whole-file path below, which reports it as before.
-                    None => match open_start(name, page, env, &mut checked, Bind { via: Via::Listed, name }) {
-                        Ok(f) => f,
-                        Err(_) => by_path(name, prog_name, &mut checked),
-                    },
-                };
+                // Read from its headers as a search's candidate is (the string table entry is
+                // NUL-terminated in the mapped object); anything that would refuse it is left to
+                // the whole-file path below, which reports it as before. The object stays in
+                // `found` (read in place: no copy of it).
+                if found.is_none() && open_start(name, page, env, &mut checked, Bind { via: Via::Listed, name }, &mut found).is_err() {
+                    found = Some(by_path(name, prog_name, &mut checked));
+                }
                 // `ld.so` by any name it was found by is the start-time `ld.so` (ruling #5126).
-                let dynm = match &f {
-                    Found::Mapped(_) => checked.map(|c| c.dynm),
-                    Found::View(_, _, file, _) => checked.map(|c| c.dynm).or_else(|| dynamic_of(file)),
-                    Found::Unmapped(..) => None,
+                let dynm = match &found {
+                    Some(Found::Mapped(_)) => checked.map(|c| c.dynm),
+                    Some(Found::View(_, _, file, _)) => checked.map(|c| c.dynm).or_else(|| dynamic_of(file)),
+                    Some(Found::Unmapped(..)) | None => None,
                 };
                 is_interp = bare && dynm.and_then(|d| dyn_string(&d, elf::dt::SONAME)) == Some(Native::INTERP.as_bytes());
-                let id = f.id();
-                found = Some(f);
-                id
+                // `found` holds the object here (the search's hit, or one of the two opens above).
+                found.as_ref().map_or((u64::MAX, u64::MAX), Found::id)
             };
             // Another path to an object already loaded (L14-4): the same object, loaded once.
             let again = if is_interp { interp } else { ids[..n].iter().position(|x| *x == id) };

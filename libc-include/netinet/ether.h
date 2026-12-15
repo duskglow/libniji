@@ -22,37 +22,51 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if defined __USE_MISC
+# ifndef __cplusplus
 struct ether_addr;
+# endif
 # ifndef __NIJI_D_ether_aton
 #  define __NIJI_D_ether_aton 1
 extern struct ether_addr *ether_aton (const char *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct ether_addr;
+# endif
 # ifndef __NIJI_D_ether_aton_r
 #  define __NIJI_D_ether_aton_r 1
 extern struct ether_addr *ether_aton_r (const char *, struct ether_addr *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct ether_addr;
+# endif
 # ifndef __NIJI_D_ether_hostton
 #  define __NIJI_D_ether_hostton 1
 extern int ether_hostton (const char *, struct ether_addr *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct ether_addr;
+# endif
 # ifndef __NIJI_D_ether_line
 #  define __NIJI_D_ether_line 1
 extern int ether_line (const char *, struct ether_addr *, char *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct ether_addr;
+# endif
 # ifndef __NIJI_D_ether_ntoa
 #  define __NIJI_D_ether_ntoa 1
 extern char *ether_ntoa (const struct ether_addr *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct ether_addr;
+# endif
 # ifndef __NIJI_D_ether_ntoa_r
 #  define __NIJI_D_ether_ntoa_r 1
 extern char *ether_ntoa_r (const struct ether_addr *, char *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct ether_addr;
+# endif
 # ifndef __NIJI_D_ether_ntohost
 #  define __NIJI_D_ether_ntohost 1
 extern int ether_ntohost (char *, const struct ether_addr *) __NIJI_NOTHROW;

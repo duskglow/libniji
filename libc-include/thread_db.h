@@ -15,8 +15,11 @@
 
 __NIJI_BEGIN_C
 
-/* The debugger's handle on the target process: defined by the debugger, opaque here. */
+/* The debugger's handle on the target process: defined by the debugger, opaque here; C++ needs no forward
+   declaration, and one would hide a global tag (D-X.289). */
+#ifndef __cplusplus
 struct ps_prochandle;
+#endif
 
 #if 1
 # ifndef __NIJI_D_td_event_e
@@ -427,7 +430,9 @@ struct td_thr_events {
 #  define __NIJI_D_td_thr_events_t 1
 typedef struct td_thr_events td_thr_events_t;
 # endif
+# ifndef __cplusplus
 struct td_thrhandle;
+# endif
 # ifndef __NIJI_D_td_thr_iter_f
 #  define __NIJI_D_td_thr_iter_f 1
 typedef int td_thr_iter_f(struct td_thrhandle const *, void *);
@@ -615,7 +620,9 @@ extern td_err_e td_ta_event_getmsg (const td_thragent_t *, td_event_msg_t *);
 #  define __NIJI_D_td_ta_get_nthreads 1
 extern td_err_e td_ta_get_nthreads (const td_thragent_t *, int *);
 # endif
+# ifndef __cplusplus
 struct ps_prochandle;
+# endif
 # ifndef __NIJI_D_td_ta_get_ph
 #  define __NIJI_D_td_ta_get_ph 1
 extern td_err_e td_ta_get_ph (const td_thragent_t *, struct ps_prochandle **);
@@ -632,7 +639,9 @@ extern td_err_e td_ta_map_id2thr (const td_thragent_t *, pthread_t, td_thrhandle
 #  define __NIJI_D_td_ta_map_lwp2thr 1
 extern td_err_e td_ta_map_lwp2thr (const td_thragent_t *, lwpid_t, td_thrhandle_t *);
 # endif
+# ifndef __cplusplus
 struct ps_prochandle;
+# endif
 # ifndef __NIJI_D_td_ta_new
 #  define __NIJI_D_td_ta_new 1
 extern td_err_e td_ta_new (struct ps_prochandle *, td_thragent_t **);

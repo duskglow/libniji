@@ -53,21 +53,31 @@ struct printf_info {
 # endif
 # ifndef __NIJI_D_FILE
 #  define __NIJI_D_FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE FILE;
 # endif
+# ifndef __cplusplus
 struct printf_info;
+# endif
 # ifndef __NIJI_D_printf_arginfo_function
 #  define __NIJI_D_printf_arginfo_function 1
 typedef int printf_arginfo_function(struct printf_info const *, unsigned long, int *);
 # endif
+# ifndef __cplusplus
 struct printf_info;
+# endif
 # ifndef __NIJI_D_printf_arginfo_size_function
 #  define __NIJI_D_printf_arginfo_size_function 1
 typedef int printf_arginfo_size_function(struct printf_info const *, unsigned long, int *, int *);
 # endif
+# ifndef __cplusplus
 struct _IO_FILE;
+# endif
+# ifndef __cplusplus
 struct printf_info;
+# endif
 # ifndef __NIJI_D_printf_function
 #  define __NIJI_D_printf_function 1
 typedef int printf_function(struct _IO_FILE *, struct printf_info const *, void const * const *);
@@ -94,12 +104,16 @@ typedef __WCHAR_TYPE__ wchar_t;
 #  define __NIJI_D_parse_printf_format 1
 extern size_t parse_printf_format (const char *, size_t, int *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct printf_info;
+# endif
 # ifndef __NIJI_D_printf_size
 #  define __NIJI_D_printf_size 1
 extern int printf_size (FILE *, const struct printf_info *, const void *const *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct printf_info;
+# endif
 # ifndef __NIJI_D_printf_size_info
 #  define __NIJI_D_printf_size_info 1
 extern int printf_size_info (const struct printf_info *, size_t, int *) __NIJI_NOTHROW;

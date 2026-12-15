@@ -26,12 +26,16 @@ struct ttyent {
 #  define __NIJI_D_endttyent 1
 extern int endttyent (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct ttyent;
+# endif
 # ifndef __NIJI_D_getttyent
 #  define __NIJI_D_getttyent 1
 extern struct ttyent *getttyent (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct ttyent;
+# endif
 # ifndef __NIJI_D_getttynam
 #  define __NIJI_D_getttynam 1
 extern struct ttyent *getttynam (const char *) __NIJI_NOTHROW;

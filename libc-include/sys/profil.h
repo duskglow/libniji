@@ -33,8 +33,10 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct prof;
 struct timeval;
+# endif
 # ifndef __NIJI_D_sprofil
 #  define __NIJI_D_sprofil 1
 extern int sprofil (struct prof *, int, struct timeval *, unsigned int) __NIJI_NOTHROW;

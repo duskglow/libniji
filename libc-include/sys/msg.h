@@ -67,7 +67,9 @@ typedef long ssize_t;
 #  define __NIJI_D_time_t 1
 typedef long time_t;
 # endif
+# ifndef __cplusplus
 struct msqid_ds;
+# endif
 # ifndef __NIJI_D_msgctl
 #  define __NIJI_D_msgctl 1
 extern int msgctl (int, int, struct msqid_ds *) __NIJI_NOTHROW;

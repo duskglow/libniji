@@ -278,7 +278,9 @@ typedef unsigned int __useconds_t;
 #  define __NIJI_D_time_t 1
 typedef long time_t;
 # endif
+# ifndef __cplusplus
 struct timeb;
+# endif
 # ifndef __NIJI_D_ftime
 #  define __NIJI_D_ftime 1
 extern int ftime (struct timeb *) __attribute__ ((__nonnull__ (1), __deprecated__));

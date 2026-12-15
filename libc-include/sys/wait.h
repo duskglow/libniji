@@ -402,14 +402,18 @@ extern int waitid (idtype_t, __id_t, siginfo_t *, int);
 # endif
 #endif
 #if defined __USE_MISC
+# ifndef __cplusplus
 struct rusage;
+# endif
 # ifndef __NIJI_D_wait4
 #  define __NIJI_D_wait4 1
 extern __pid_t wait4 (__pid_t, int *, int, struct rusage *) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 450)
+# ifndef __cplusplus
 struct rusage;
+# endif
 # ifndef __NIJI_D_wait3
 #  define __NIJI_D_wait3 1
 extern __pid_t wait3 (int *, int, struct rusage *) __NIJI_NOTHROW;

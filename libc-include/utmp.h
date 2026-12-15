@@ -67,22 +67,30 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define __NIJI_D_endutent 1
 extern void endutent (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct utmp;
+# endif
 # ifndef __NIJI_D_getutent
 #  define __NIJI_D_getutent 1
 extern struct utmp *getutent (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct utmp;
+# endif
 # ifndef __NIJI_D_getutid
 #  define __NIJI_D_getutid 1
 extern struct utmp *getutid (const struct utmp *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct utmp;
+# endif
 # ifndef __NIJI_D_getutline
 #  define __NIJI_D_getutline 1
 extern struct utmp *getutline (const struct utmp *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct utmp;
+# endif
 # ifndef __NIJI_D_login
 #  define __NIJI_D_login 1
 extern void login (const struct utmp *) __NIJI_NOTHROW;
@@ -99,7 +107,9 @@ extern int logout (const char *) __NIJI_NOTHROW;
 #  define __NIJI_D_logwtmp 1
 extern void logwtmp (const char *, const char *, const char *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct utmp;
+# endif
 # ifndef __NIJI_D_pututline
 #  define __NIJI_D_pututline 1
 extern struct utmp *pututline (const struct utmp *) __NIJI_NOTHROW;
@@ -108,7 +118,9 @@ extern struct utmp *pututline (const struct utmp *) __NIJI_NOTHROW;
 #  define __NIJI_D_setutent 1
 extern void setutent (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct utmp;
+# endif
 # ifndef __NIJI_D_updwtmp
 #  define __NIJI_D_updwtmp 1
 extern void updwtmp (const char *, const struct utmp *) __NIJI_NOTHROW;
@@ -119,17 +131,23 @@ extern int utmpname (const char *) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC
+# ifndef __cplusplus
 struct utmp;
+# endif
 # ifndef __NIJI_D_getutent_r
 #  define __NIJI_D_getutent_r 1
 extern int getutent_r (struct utmp *, struct utmp **) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct utmp;
+# endif
 # ifndef __NIJI_D_getutid_r
 #  define __NIJI_D_getutid_r 1
 extern int getutid_r (const struct utmp *, struct utmp *, struct utmp **) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct utmp;
+# endif
 # ifndef __NIJI_D_getutline_r
 #  define __NIJI_D_getutline_r 1
 extern int getutline_r (const struct utmp *, struct utmp *, struct utmp **) __NIJI_NOTHROW;

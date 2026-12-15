@@ -24,10 +24,14 @@ struct mntent {
 # endif
 # ifndef __NIJI_D_FILE
 #  define __NIJI_D_FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE FILE;
 # endif
+# ifndef __cplusplus
 struct mntent;
+# endif
 # ifndef __NIJI_D_addmntent
 #  define __NIJI_D_addmntent 1
 extern int addmntent (FILE *, const struct mntent *) __NIJI_NOTHROW;
@@ -36,12 +40,16 @@ extern int addmntent (FILE *, const struct mntent *) __NIJI_NOTHROW;
 #  define __NIJI_D_endmntent 1
 extern int endmntent (FILE *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct mntent;
+# endif
 # ifndef __NIJI_D_getmntent
 #  define __NIJI_D_getmntent 1
 extern struct mntent *getmntent (FILE *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct mntent;
+# endif
 # ifndef __NIJI_D_hasmntopt
 #  define __NIJI_D_hasmntopt 1
 extern char *hasmntopt (const struct mntent *, const char *) __NIJI_NOTHROW;
@@ -52,7 +60,9 @@ extern FILE *setmntent (const char *, const char *) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC
+# ifndef __cplusplus
 struct mntent;
+# endif
 # ifndef __NIJI_D_getmntent_r
 #  define __NIJI_D_getmntent_r 1
 extern struct mntent *getmntent_r (FILE *, struct mntent *, char *, int) __NIJI_NOTHROW;

@@ -148,7 +148,7 @@ impl Gen<'_> {
                     out.push_str(&w);
                 } else if !typedef_known && (self.t.layouts.contains_key(&tag) || self.tag_of_typedef(&w) || self.t.typedefs.contains_key(&(kind.to_string(), w.clone()))) {
                     // The tag is declared first: a tag first named in a parameter list is a different, unreachable type.
-                    self.out.push(format!("{tag};"));
+                    self.forward_tags(vec![format!("{tag};")]);
                     out.push_str(&tag);
                 } else if typedef_known && !scalar(&self.resolve(&w)) && w != "__va_list_tag" {
                     self.typedef(&w);
@@ -156,7 +156,7 @@ impl Gen<'_> {
                 } else if !typedef_known && !self.c_plain(&w) && self.resolve(&w) == w {
                     // A name no table describes is a class in the C++ spelling (`td_thrhandle const*`): an
                     // incomplete structure, declared first.
-                    self.out.push(format!("struct {w};"));
+                    self.forward_tags(vec![format!("struct {w};")]);
                     out.push_str(&format!("struct {w}"));
                 } else {
                     out.push_str(&self.resolve(&w));

@@ -446,7 +446,9 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct _ns_flagdata;
+# endif
 # ifndef __NIJI_D__ns_flagdata
 #  define __NIJI_D__ns_flagdata 1
 extern struct _ns_flagdata const _ns_flagdata[];

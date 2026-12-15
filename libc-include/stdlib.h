@@ -1257,7 +1257,9 @@ extern __uint32_t arc4random_uniform (__uint32_t) __NIJI_NOTHROW __NIJI_FWUR;
 #  define __NIJI_D_clearenv 1
 extern int clearenv (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct drand48_data;
+# endif
 # ifndef __NIJI_D_drand48_r
 #  define __NIJI_D_drand48_r 1
 extern int drand48_r (struct drand48_data *, double *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
@@ -1266,7 +1268,9 @@ extern int drand48_r (struct drand48_data *, double *) __NIJI_NOTHROW __attribut
 #  define __NIJI_D_ecvt_r 1
 extern int ecvt_r (double, int, int *, int *, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3, 4, 5)));
 # endif
+# ifndef __cplusplus
 struct drand48_data;
+# endif
 # ifndef __NIJI_D_erand48_r
 #  define __NIJI_D_erand48_r 1
 extern int erand48_r (short unsigned int [3], struct drand48_data *, double *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
@@ -1279,22 +1283,30 @@ extern int fcvt_r (double, int, int *, int *, char *, size_t) __NIJI_NOTHROW __a
 #  define __NIJI_D_getloadavg 1
 extern int getloadavg (double *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct random_data;
+# endif
 # ifndef __NIJI_D_initstate_r
 #  define __NIJI_D_initstate_r 1
 extern int initstate_r (unsigned int, char *, size_t, struct random_data *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
 # endif
+# ifndef __cplusplus
 struct drand48_data;
+# endif
 # ifndef __NIJI_D_jrand48_r
 #  define __NIJI_D_jrand48_r 1
 extern int jrand48_r (short unsigned int [3], struct drand48_data *, long int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
+# ifndef __cplusplus
 struct drand48_data;
+# endif
 # ifndef __NIJI_D_lcong48_r
 #  define __NIJI_D_lcong48_r 1
 extern int lcong48_r (short unsigned int [7], struct drand48_data *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
+# ifndef __cplusplus
 struct drand48_data;
+# endif
 # ifndef __NIJI_D_lrand48_r
 #  define __NIJI_D_lrand48_r 1
 extern int lrand48_r (struct drand48_data *, long int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
@@ -1307,12 +1319,16 @@ extern int mkstemps (char *, int) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 extern int mkstemps (char *, int) __asm__ ("mkstemps64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #  endif
 # endif
+# ifndef __cplusplus
 struct drand48_data;
+# endif
 # ifndef __NIJI_D_mrand48_r
 #  define __NIJI_D_mrand48_r 1
 extern int mrand48_r (struct drand48_data *, long int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
+# ifndef __cplusplus
 struct drand48_data;
+# endif
 # ifndef __NIJI_D_nrand48_r
 #  define __NIJI_D_nrand48_r 1
 extern int nrand48_r (short unsigned int [3], struct drand48_data *, long int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
@@ -1327,7 +1343,9 @@ typedef struct {
   unsigned long __val[16];
 } __sigset_t;
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pselect
 #  define __NIJI_D_pselect 1
 extern int pselect (int, fd_set *, fd_set *, fd_set *, const struct timespec *, const __sigset_t *);
@@ -1352,7 +1370,9 @@ extern int qfcvt_r (long double, int, int *, int *, char *, size_t) __NIJI_NOTHR
 #  define __NIJI_D_qgcvt 1
 extern char *qgcvt (long double, int, char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3))) __NIJI_FWUR;
 # endif
+# ifndef __cplusplus
 struct random_data;
+# endif
 # ifndef __NIJI_D_random_r
 #  define __NIJI_D_random_r 1
 extern int random_r (struct random_data *, int32_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
@@ -1365,27 +1385,37 @@ extern void *reallocarray (void *, size_t, size_t) __NIJI_NOTHROW __attribute__ 
 #  define __NIJI_D_rpmatch 1
 extern int rpmatch (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
+# ifndef __cplusplus
 struct drand48_data;
+# endif
 # ifndef __NIJI_D_seed48_r
 #  define __NIJI_D_seed48_r 1
 extern int seed48_r (short unsigned int [3], struct drand48_data *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
+# ifndef __cplusplus
 struct timeval;
+# endif
 # ifndef __NIJI_D_select
 #  define __NIJI_D_select 1
 extern int select (int, fd_set *, fd_set *, fd_set *, struct timeval *);
 # endif
+# ifndef __cplusplus
 struct random_data;
+# endif
 # ifndef __NIJI_D_setstate_r
 #  define __NIJI_D_setstate_r 1
 extern int setstate_r (char *, struct random_data *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
+# ifndef __cplusplus
 struct drand48_data;
+# endif
 # ifndef __NIJI_D_srand48_r
 #  define __NIJI_D_srand48_r 1
 extern int srand48_r (long int, struct drand48_data *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
+# ifndef __cplusplus
 struct random_data;
+# endif
 # ifndef __NIJI_D_srandom_r
 #  define __NIJI_D_srandom_r 1
 extern int srandom_r (unsigned int, struct random_data *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));

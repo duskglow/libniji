@@ -1,0 +1,24 @@
+{
+  "task": "REVIEW-TRUST-MSEAL",
+  "result": "COMPLETE: TRUST-MSEAL is not open-ended but cannot be proven in-house: continue -4 with the shared seccomp-check speed-up split out as its own gain; land sealing only after its sealed path runs on a 6.10+ unfiltered lab kernel, else park",
+  "branch": "task/review-trust-mseal",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "No lab machine can run the sealed path: every build and CI host is a 6.8 KVM guest; the only 7.0 machine is an LXC container under a seccomp filter. Sealing would first run in Yohane processes (6.12)", "recommendation": "give one KVM build guest a 6.10+ kernel (or add a small dedicated guest) for the sealed-path tests, the X7 probe and the 6.10+ counts"},
+    {"item": "Landing TRUST-MSEAL's sealing code while its gate is green only on the skip path", "recommendation": "do not land sealing until the sealed path runs in our own gate on 6.10+; land -4's faster shared seccomp_mode scan separately; with no such host by the wind-down, park the sealing half (branch kept)"},
+    {"item": "Aqours kit (owe #703/#708) counts instructions:u with a wall-time fallback, over 1-3 locale files, with no bar stated", "recommendation": "count :u and :k plus system calls, include a 12-category locale under setlocale(LC_ALL, \"\"), and set the bar (instructions per setlocale) before the measurement"}
+  ],
+  "informational": [
+    "Tripwire premise: the 8th leg (TRUST-MSEAL-4) was admitted 31 s before the alert and had done no work; it was owner-directed at 12:38Z",
+    "runs.impact is not empty: 8 rows, 5 measured; none is a gain (+14956 instr regression on 6.8 and its removal; own code 881->751 bytes)",
+    "None of the 3 reds came from chain code: run 1 umask fixture (#12795, fixed on next); run 3 three gates killed rc 143 mid pass 2, no failing test, cause unexplained (#12836)",
+    "Continuation Premise lines still say sealing belongs in open_trusted (overruled by RV19 #12475 on 12-14) and repeat '(to recheck on current next)' markers (twice per number in -3)",
+    "TRUSTED-FILES-THREAT-MODEL on next is stale: §3.4 and C16 keep 'the first ENOSYS or EPERM' / 'one failed mseal'; G2's 'a 6.10+ kernel exists in the lab' is not usable (LXC, filtered, no perf)",
+    "Threat-model-first missed kill-action filters although the shared aio seccomp check already handles them; a threat-model leg should cite existing handling of the same primitive",
+    "Recommend checking for a filter once per setlocale call, not once per newly mapped file: a concurrent synchronised filter can slip in between any check and the mseal either way, and a category-file locale may map 12 files",
+    "Tripwire should count ended legs and cite a newer owner ruling instead of asking for a frame check; 'impact recorded, no gain' should be worded apart from 'nothing recorded'"
+  ],
+  "refused": [],
+  "impact": [{"kind": "none", "what": "planning review", "before": null, "after": null, "unit": null, "measured": false}]
+}

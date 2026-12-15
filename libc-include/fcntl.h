@@ -607,12 +607,16 @@ extern int fallocate (int, int, __off_t, __off_t);
 #  define __NIJI_D_fallocate64 1
 extern int fallocate64 (int, int, __off64_t, __off64_t);
 # endif
+# ifndef __cplusplus
 struct file_handle;
+# endif
 # ifndef __NIJI_D_name_to_handle_at
 #  define __NIJI_D_name_to_handle_at 1
 extern int name_to_handle_at (int, const char *, struct file_handle *, int *, int) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct file_handle;
+# endif
 # ifndef __NIJI_D_open_by_handle_at
 #  define __NIJI_D_open_by_handle_at 1
 extern int open_by_handle_at (int, struct file_handle *, int);
@@ -633,7 +637,9 @@ extern int sync_file_range (int, __off64_t, __off64_t, unsigned int);
 #  define __NIJI_D_tee 1
 extern __ssize_t tee (int, int, size_t, unsigned int);
 # endif
+# ifndef __cplusplus
 struct iovec;
+# endif
 # ifndef __NIJI_D_vmsplice
 #  define __NIJI_D_vmsplice 1
 extern __ssize_t vmsplice (int, const struct iovec *, size_t, unsigned int);

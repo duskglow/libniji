@@ -82,7 +82,9 @@ extern int cnd_init (cnd_t *);
 #  define __NIJI_D_cnd_signal 1
 extern int cnd_signal (cnd_t *);
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_cnd_timedwait
 #  define __NIJI_D_cnd_timedwait 1
 extern int cnd_timedwait (cnd_t *, mtx_t *, const struct timespec *);
@@ -103,7 +105,9 @@ extern int mtx_init (mtx_t *, int);
 #  define __NIJI_D_mtx_lock 1
 extern int mtx_lock (mtx_t *);
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_mtx_timedlock
 #  define __NIJI_D_mtx_timedlock 1
 extern int mtx_timedlock (mtx_t *, const struct timespec *);
@@ -140,7 +144,9 @@ extern void thrd_exit (int) __attribute__ ((__noreturn__));
 #  define __NIJI_D_thrd_join 1
 extern int thrd_join (thrd_t, int *);
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_thrd_sleep
 #  define __NIJI_D_thrd_sleep 1
 extern int thrd_sleep (const struct timespec *, struct timespec *);

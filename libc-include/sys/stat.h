@@ -488,7 +488,9 @@ typedef long blksize_t;
 #  define __NIJI_D_chmod 1
 extern int chmod (const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct stat;
+# endif
 # ifndef __NIJI_D_fstat
 #  define __NIJI_D_fstat 1
 #  if !__NIJI_FOB64
@@ -505,7 +507,9 @@ extern int mkdir (const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnu
 #  define __NIJI_D_mkfifo 1
 extern int mkfifo (const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct stat;
+# endif
 # ifndef __NIJI_D_stat
 #  define __NIJI_D_stat 1
 #  if !__NIJI_FOB64
@@ -520,24 +524,32 @@ extern __mode_t umask (__mode_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_LFS64
+# ifndef __cplusplus
 struct stat64;
+# endif
 # ifndef __NIJI_D_fstat64
 #  define __NIJI_D_fstat64 1
 extern int fstat64 (int, struct stat64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
+# ifndef __cplusplus
 struct stat64;
+# endif
 # ifndef __NIJI_D_stat64
 #  define __NIJI_D_stat64 1
 extern int stat64 (const char *, struct stat64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 #endif
 #if __NIJI_POSIX >= 1 && __NIJI_LFS64
+# ifndef __cplusplus
 struct stat64;
+# endif
 # ifndef __NIJI_D_fstatat64
 #  define __NIJI_D_fstatat64 1
 extern int fstatat64 (int, const char *, struct stat64 *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
 # endif
+# ifndef __cplusplus
 struct stat64;
+# endif
 # ifndef __NIJI_D_lstat64
 #  define __NIJI_D_lstat64 1
 extern int lstat64 (const char *, struct stat64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
@@ -550,7 +562,9 @@ extern int fchmod (int, __mode_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 450
+# ifndef __cplusplus
 struct stat;
+# endif
 # ifndef __NIJI_D_lstat
 #  define __NIJI_D_lstat 1
 #  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
@@ -569,7 +583,9 @@ extern int lstat (const char *, struct stat *) __NIJI_NOTHROW __asm__ ("lstat64"
 #  define __NIJI_D_fchmodat 1
 extern int fchmodat (int, const char *, __mode_t, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
 # endif
+# ifndef __cplusplus
 struct stat;
+# endif
 # ifndef __NIJI_D_fstatat
 #  define __NIJI_D_fstatat 1
 #  if __NIJI_POSIX >= 200809 && !__NIJI_FOB64
@@ -578,7 +594,9 @@ extern int fstatat (int, const char *, struct stat *, int) __NIJI_NOTHROW __attr
 extern int fstatat (int, const char *, struct stat *, int) __NIJI_NOTHROW __asm__ ("fstatat64") __attribute__ ((__nonnull__ (2, 3)));
 #  endif
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_futimens
 #  define __NIJI_D_futimens 1
 extern int futimens (int, const struct timespec [2]) __NIJI_NOTHROW;
@@ -591,14 +609,18 @@ extern int mkdirat (int, const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((
 #  define __NIJI_D_mkfifoat 1
 extern int mkfifoat (int, const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_utimensat
 #  define __NIJI_D_utimensat 1
 extern int utimensat (int, const char *, const struct timespec [2], int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct statx;
+# endif
 # ifndef __NIJI_D_statx
 #  define __NIJI_D_statx 1
 extern int statx (int, const char *, int, unsigned int, struct statx *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 5)));

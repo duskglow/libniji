@@ -323,12 +323,16 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct in6_addr;
+# endif
 # ifndef __NIJI_D_in6addr_any
 #  define __NIJI_D_in6addr_any 1
 extern struct in6_addr const in6addr_any;
 # endif
+# ifndef __cplusplus
 struct in6_addr;
+# endif
 # ifndef __NIJI_D_in6addr_loopback
 #  define __NIJI_D_in6addr_loopback 1
 extern struct in6_addr const in6addr_loopback;
@@ -351,13 +355,17 @@ extern uint16_t ntohs (uint16_t) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct in_addr;
+# endif
 # ifndef __NIJI_D_getipv4sourcefilter
 #  define __NIJI_D_getipv4sourcefilter 1
 extern int getipv4sourcefilter (int, struct in_addr, struct in_addr, uint32_t *, uint32_t *, struct in_addr *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct sockaddr;
 struct sockaddr_storage;
+# endif
 # ifndef __NIJI_D_getsourcefilter
 #  define __NIJI_D_getsourcefilter 1
 extern int getsourcefilter (int, uint32_t, const struct sockaddr *, socklen_t, uint32_t *, uint32_t *, struct sockaddr_storage *) __NIJI_NOTHROW;
@@ -390,27 +398,37 @@ extern int inet6_opt_next (void *, socklen_t, int, uint8_t *, socklen_t *, void 
 #  define __NIJI_D_inet6_opt_set_val 1
 extern int inet6_opt_set_val (void *, int, void *, socklen_t) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct cmsghdr;
+# endif
 # ifndef __NIJI_D_inet6_option_alloc
 #  define __NIJI_D_inet6_option_alloc 1
 extern uint8_t *inet6_option_alloc (struct cmsghdr *, int, int, int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
+# ifndef __cplusplus
 struct cmsghdr;
+# endif
 # ifndef __NIJI_D_inet6_option_append
 #  define __NIJI_D_inet6_option_append 1
 extern int inet6_option_append (struct cmsghdr *, const uint8_t *, int, int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
+# ifndef __cplusplus
 struct cmsghdr;
+# endif
 # ifndef __NIJI_D_inet6_option_find
 #  define __NIJI_D_inet6_option_find 1
 extern int inet6_option_find (const struct cmsghdr *, uint8_t **, int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
+# ifndef __cplusplus
 struct cmsghdr;
+# endif
 # ifndef __NIJI_D_inet6_option_init
 #  define __NIJI_D_inet6_option_init 1
 extern int inet6_option_init (void *, struct cmsghdr **, int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
+# ifndef __cplusplus
 struct cmsghdr;
+# endif
 # ifndef __NIJI_D_inet6_option_next
 #  define __NIJI_D_inet6_option_next 1
 extern int inet6_option_next (const struct cmsghdr *, uint8_t **) __NIJI_NOTHROW __attribute__ ((__deprecated__));
@@ -419,12 +437,16 @@ extern int inet6_option_next (const struct cmsghdr *, uint8_t **) __NIJI_NOTHROW
 #  define __NIJI_D_inet6_option_space 1
 extern int inet6_option_space (int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
+# ifndef __cplusplus
 struct in6_addr;
+# endif
 # ifndef __NIJI_D_inet6_rth_add
 #  define __NIJI_D_inet6_rth_add 1
 extern int inet6_rth_add (void *, const struct in6_addr *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct in6_addr;
+# endif
 # ifndef __NIJI_D_inet6_rth_getaddr
 #  define __NIJI_D_inet6_rth_getaddr 1
 extern struct in6_addr *inet6_rth_getaddr (const void *, int) __NIJI_NOTHROW;
@@ -445,20 +467,26 @@ extern int inet6_rth_segments (const void *) __NIJI_NOTHROW;
 #  define __NIJI_D_inet6_rth_space 1
 extern socklen_t inet6_rth_space (int, int) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct in_addr;
+# endif
 # ifndef __NIJI_D_setipv4sourcefilter
 #  define __NIJI_D_setipv4sourcefilter 1
 extern int setipv4sourcefilter (int, struct in_addr, struct in_addr, uint32_t, uint32_t, const struct in_addr *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct sockaddr;
 struct sockaddr_storage;
+# endif
 # ifndef __NIJI_D_setsourcefilter
 #  define __NIJI_D_setsourcefilter 1
 extern int setsourcefilter (int, uint32_t, const struct sockaddr *, socklen_t, uint32_t, uint32_t, const struct sockaddr_storage *) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC
+# ifndef __cplusplus
 struct sockaddr_in;
+# endif
 # ifndef __NIJI_D_bindresvport
 #  define __NIJI_D_bindresvport 1
 extern int bindresvport (int, struct sockaddr_in *) __NIJI_NOTHROW;

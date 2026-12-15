@@ -28,17 +28,23 @@ typedef unsigned long size_t;
 #  define __NIJI_D_endrpcent 1
 extern void endrpcent (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct rpcent;
+# endif
 # ifndef __NIJI_D_getrpcbyname
 #  define __NIJI_D_getrpcbyname 1
 extern struct rpcent *getrpcbyname (const char *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct rpcent;
+# endif
 # ifndef __NIJI_D_getrpcbynumber
 #  define __NIJI_D_getrpcbynumber 1
 extern struct rpcent *getrpcbynumber (int) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct rpcent;
+# endif
 # ifndef __NIJI_D_getrpcent
 #  define __NIJI_D_getrpcent 1
 extern struct rpcent *getrpcent (void) __NIJI_NOTHROW;
@@ -49,17 +55,23 @@ extern void setrpcent (int) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC
+# ifndef __cplusplus
 struct rpcent;
+# endif
 # ifndef __NIJI_D_getrpcbyname_r
 #  define __NIJI_D_getrpcbyname_r 1
 extern int getrpcbyname_r (const char *, struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct rpcent;
+# endif
 # ifndef __NIJI_D_getrpcbynumber_r
 #  define __NIJI_D_getrpcbynumber_r 1
 extern int getrpcbynumber_r (int, struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct rpcent;
+# endif
 # ifndef __NIJI_D_getrpcent_r
 #  define __NIJI_D_getrpcent_r 1
 extern int getrpcent_r (struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;

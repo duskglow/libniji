@@ -27,7 +27,9 @@ struct spwd {
 # endif
 # ifndef __NIJI_D_FILE
 #  define __NIJI_D_FILE 1
+#  ifndef __cplusplus
 struct _IO_FILE;
+#  endif
 typedef struct _IO_FILE FILE;
 # endif
 # ifndef __NIJI_D_size_t
@@ -38,17 +40,23 @@ typedef unsigned long size_t;
 #  define __NIJI_D_endspent 1
 extern void endspent (void);
 # endif
+# ifndef __cplusplus
 struct spwd;
+# endif
 # ifndef __NIJI_D_fgetspent
 #  define __NIJI_D_fgetspent 1
 extern struct spwd *fgetspent (FILE *);
 # endif
+# ifndef __cplusplus
 struct spwd;
+# endif
 # ifndef __NIJI_D_getspent
 #  define __NIJI_D_getspent 1
 extern struct spwd *getspent (void);
 # endif
+# ifndef __cplusplus
 struct spwd;
+# endif
 # ifndef __NIJI_D_getspnam
 #  define __NIJI_D_getspnam 1
 extern struct spwd *getspnam (const char *);
@@ -57,7 +65,9 @@ extern struct spwd *getspnam (const char *);
 #  define __NIJI_D_lckpwdf 1
 extern int lckpwdf (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct spwd;
+# endif
 # ifndef __NIJI_D_putspent
 #  define __NIJI_D_putspent 1
 extern int putspent (const struct spwd *, FILE *);
@@ -66,7 +76,9 @@ extern int putspent (const struct spwd *, FILE *);
 #  define __NIJI_D_setspent 1
 extern void setspent (void);
 # endif
+# ifndef __cplusplus
 struct spwd;
+# endif
 # ifndef __NIJI_D_sgetspent
 #  define __NIJI_D_sgetspent 1
 extern struct spwd *sgetspent (const char *);
@@ -77,22 +89,30 @@ extern int ulckpwdf (void) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC
+# ifndef __cplusplus
 struct spwd;
+# endif
 # ifndef __NIJI_D_fgetspent_r
 #  define __NIJI_D_fgetspent_r 1
 extern int fgetspent_r (FILE *, struct spwd *, char *, size_t, struct spwd **);
 # endif
+# ifndef __cplusplus
 struct spwd;
+# endif
 # ifndef __NIJI_D_getspent_r
 #  define __NIJI_D_getspent_r 1
 extern int getspent_r (struct spwd *, char *, size_t, struct spwd **);
 # endif
+# ifndef __cplusplus
 struct spwd;
+# endif
 # ifndef __NIJI_D_getspnam_r
 #  define __NIJI_D_getspnam_r 1
 extern int getspnam_r (const char *, struct spwd *, char *, size_t, struct spwd **);
 # endif
+# ifndef __cplusplus
 struct spwd;
+# endif
 # ifndef __NIJI_D_sgetspent_r
 #  define __NIJI_D_sgetspent_r 1
 extern int sgetspent_r (const char *, struct spwd *, char *, size_t, struct spwd **);

@@ -39,22 +39,30 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define __NIJI_D_endaliasent 1
 extern void endaliasent (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct aliasent;
+# endif
 # ifndef __NIJI_D_getaliasbyname
 #  define __NIJI_D_getaliasbyname 1
 extern struct aliasent *getaliasbyname (const char *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct aliasent;
+# endif
 # ifndef __NIJI_D_getaliasbyname_r
 #  define __NIJI_D_getaliasbyname_r 1
 extern int getaliasbyname_r (const char *, struct aliasent *, char *, size_t, struct aliasent **) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct aliasent;
+# endif
 # ifndef __NIJI_D_getaliasent
 #  define __NIJI_D_getaliasent 1
 extern struct aliasent *getaliasent (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct aliasent;
+# endif
 # ifndef __NIJI_D_getaliasent_r
 #  define __NIJI_D_getaliasent_r 1
 extern int getaliasent_r (struct aliasent *, char *, size_t, struct aliasent **) __NIJI_NOTHROW;
