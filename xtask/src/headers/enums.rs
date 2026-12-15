@@ -148,8 +148,22 @@ impl Gen<'_> {
         // An enumerator without a row of its own here (`PTRACE_ATTACH` for `PT_ATTACH`, a reserved `__RLIMIT_NLIMITS`)
         // is declared where this header declares its whole enumeration (`@@enum`, or a member's row).
         if self.t.vis_row(&self.header, &e, "enumerator").is_none() && !e.starts_with("__niji_") {
-            let whole = self.t.enum_of.get(&e).is_some_and(|t| self.emitted.contains(t));
-            return whole.then_some(e);
+            let tag = self.t.enum_of.get(&e);
+            if tag.is_some_and(|t| self.emitted.contains(t)) {
+                return Some(e);
+            }
+            // A header that shows no part of the enumeration (no tag, no member) still names the enumerator, as the
+            // reference's does: <arpa/nameser_compat.h>'s QUERY, T_A, C_IN... are `ns_o_query`, `ns_t_a`, `ns_c_in`,
+            // declared by <arpa/nameser.h> (which includes it) and undeclared when it is included alone (black-box
+            // probe, NAMESER-COMPAT-IDENTIFIERS). A literal would break a program's own identifier of that name
+            // (libniji#37: C++ `enum class state { QUERY, ... }` after <arpa/nameser.h>).
+            let shows_part = tag.is_some_and(|t| {
+                t.strip_prefix("enum ").is_some_and(|n| self.t.vis_row(&self.header, n, "enum").is_some())
+                    || self.t.enums.get(t).is_some_and(|ms| {
+                        ms.iter().any(|(m, _)| self.t.vis_row(&self.header, m, "enumerator").is_some())
+                    })
+            });
+            return (tag.is_some() && !shows_part).then_some(e);
         }
         let erow = if let Some(m) = e.strip_prefix("__niji_") {
             (m == name).then(|| mrow.clone())

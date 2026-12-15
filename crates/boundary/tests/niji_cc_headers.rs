@@ -362,3 +362,81 @@ fn complex_and_tgmath_programs_match_the_reference() {
         }
     }
 }
+
+/// The owner's probe of libniji#37: a C++ program's own `enum class` members named as compat names
+/// of `<arpa/nameser_compat.h>`, after `<arpa/nameser.h>`.
+const NAMESER_OWN_ENUM: &str = "#include <arpa/nameser.h>\n#include <cstdio>\n\
+enum class state { QUERY, IQUERY, STATUS, NOERROR, FORMERR, SERVFAIL, NXDOMAIN, NOTIMP, REFUSED };\n\
+int main() { std::printf(\"ok %d\\n\", static_cast<int>(state::REFUSED)); return 0; }\n";
+
+/// (name, enumerator, value) of each compat name `<arpa/nameser_compat.h>` shows that
+/// spec/abi/enum-macros.tsv maps to an enumerator, with its spec/abi/macros.tsv value.
+#[allow(clippy::indexing_slicing)] // A table row missing a column panics the test, as it should.
+fn nameser_compat_names() -> Vec<(String, String, String)> {
+    let rows = |rel: &str| -> Vec<Vec<String>> {
+        let text = std::fs::read_to_string(root().join(rel)).unwrap();
+        text.lines().filter(|l| !l.starts_with('#')).skip(1).map(|l| l.split('\t').map(String::from).collect()).collect()
+    };
+    let em: std::collections::BTreeMap<String, (String, String)> =
+        rows("spec/abi/enum-macros.tsv").into_iter().map(|r| (r[0].clone(), (r[1].clone(), r.get(2).cloned().unwrap_or_default()))).collect();
+    let values: std::collections::BTreeMap<String, String> =
+        rows("spec/abi/macros.tsv").into_iter().filter(|r| r[1] == "arpa/nameser.h").map(|r| (r[0].clone(), r[3].clone())).collect();
+    let mut out: Vec<_> = rows("spec/abi/visibility.tsv")
+        .into_iter()
+        .filter(|r| r[0] == "arpa/nameser_compat.h" && r[2] == "macro")
+        .filter_map(|r| {
+            let (e, not_in) = em.get(&r[1])?;
+            (!not_in.split(',').any(|h| h == "arpa/nameser_compat.h")).then(|| (r[1].clone(), e.clone(), values[&r[1]].clone()))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn nameser_compat_names_are_enumerators_that_leave_program_identifiers_alone() {
+    // Trace: no spec clause (RFC 1035's field values; the form by black-box probe of the reference,
+    // libniji#37). Each compat name expands to exactly its enumerator (a token paste onto a declared
+    // `niji_is_<enumerator>`) with its value (a static assertion per name, C11), a C++11 program may
+    // name its own `enum class` members as all of them, and the owner's probe prints `ok 8`: compiled
+    // with niji-cc and the packaged niji-g++, and on the reference; the run time is the system's.
+    let names = nameser_compat_names();
+    assert!(names.len() >= 100, "the tables show {} compat names of <arpa/nameser_compat.h>", names.len());
+    let mut ens: Vec<&str> = names.iter().map(|(_, e, _)| e.as_str()).collect();
+    ens.sort_unstable();
+    ens.dedup();
+    let mut c = String::from("#include <arpa/nameser.h>\n#define NIJI_CAT(a, b) a##b\n#define NIJI_IS(n) NIJI_CAT (niji_is_, n)\n");
+    c += &format!("enum {{ {} }};\n", ens.iter().map(|e| format!("niji_is_{e} = 1")).collect::<Vec<_>>().join(", "));
+    for (n, _, v) in &names {
+        c += &format!("_Static_assert (NIJI_IS ({n}) && ({n}) == ({v}), \"{n}\");\n");
+    }
+    let own: Vec<&str> = names.iter().map(|(n, _, _)| n.as_str()).collect();
+    let cc = format!(
+        "#include <arpa/nameser.h>\nenum class niji_own {{ {} }};\nstatic_assert (static_cast<int> (niji_own::{}) == {}, \"own\");\n",
+        own.join(", "),
+        own.last().unwrap(),
+        own.len() - 1
+    );
+    let dir = scratch("nameser");
+    std::fs::write(dir.join("compat.c"), c).unwrap();
+    std::fs::write(dir.join("compat.cc"), cc).unwrap();
+    std::fs::write(dir.join("own.cc"), NAMESER_OWN_ENUM).unwrap();
+    let niji = root().join("scripts/niji-cc");
+    let root_dir = sysroot(&dir);
+    let sr = root_dir.to_str().unwrap();
+    let gxx = dir.join("niji-g++");
+    std::os::unix::fs::symlink(root().join("tools/deb/niji-gcc"), &gxx).unwrap();
+    for (src, std) in [("compat.c", "-std=c11"), ("compat.cc", "-std=c++11"), ("own.cc", "-std=c++17")] {
+        let reference = if src.ends_with(".c") { "gcc" } else { "g++" };
+        ok(&Command::new(reference).current_dir(&dir).args([std, "-c", src, "-o", "r.o"]).output().unwrap(), &format!("{reference} {src} (the reference)"));
+        ok(&run(&niji, &dir, &[], &[std, "-c", src, "-o", "n.o"]), &format!("niji-cc -c {src}"));
+        if src.ends_with(".cc") {
+            ok(&run(&gxx, &dir, &[("NIJI_SYSROOT", sr)], &[std, "-c", src, "-o", "d.o"]), &format!("packaged niji-g++ -c {src}"));
+        }
+    }
+    // own.cc's last object is niji-cc's (built on libniji's headers): link it with the system's C++ run time.
+    ok(&run(&niji, &dir, &[], &["-std=c++17", "-c", "own.cc", "-o", "own.o"]), "niji-cc -c own.cc");
+    ok(&Command::new("g++").current_dir(&dir).args(["own.o", "-o", "own"]).output().unwrap(), "g++ own.o");
+    let o = Command::new(dir.join("own")).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "ok 8\n", "the owner's probe on libniji's headers");
+}
