@@ -14,6 +14,7 @@ pub const MAX_IMAGE: usize = 1 << 20;
 
 const PT_LOAD: u32 = 1;
 const PT_DYNAMIC: u32 = 2;
+const PT_NOTE: u32 = 4;
 const DT_NULL: u64 = 0;
 const DT_HASH: u64 = 4;
 const DT_STRTAB: u64 = 5;
@@ -88,6 +89,41 @@ pub fn image_len(header: &[u8]) -> Option<usize> {
     let ph_end = phoff.checked_add(phentsize.checked_mul(phnum)?)?;
     let len = sh_end.max(ph_end).max(HEADER_LEN);
     (len <= MAX_IMAGE).then_some(len)
+}
+
+/// The kernel's version code, `major << 16 | minor << 8 | patch` (kernel UAPI `linux/version.h`
+/// `KERNEL_VERSION`), from the vDSO's ELF note named `Linux` of type 0 with a 4-byte descriptor;
+/// `None` if `image` (the whole mapping) has no such note or is malformed. Reads memory only: no
+/// system call, so a seccomp filter never sees it.
+pub fn linux_version(image: &[u8]) -> Option<u32> {
+    image_len(image)?;
+    let phoff = usz(u64_at(image, 32)?)?;
+    let phentsize = usize::from(u16_at(image, 54)?);
+    let phnum = usize::from(u16_at(image, 56)?);
+    let align4 = |n: usize| n.checked_add(3).map(|n| n & !3);
+    for i in 0..phnum {
+        let ph = phoff.checked_add(i.checked_mul(phentsize)?)?;
+        if u32_at(image, ph)? != PT_NOTE {
+            continue;
+        }
+        let mut at = usz(u64_at(image, ph.checked_add(8)?)?)?;
+        let end = at.checked_add(usz(u64_at(image, ph.checked_add(32)?)?)?)?;
+        while at.checked_add(12)? <= end {
+            let namesz = usz(u64::from(u32_at(image, at)?))?;
+            let descsz = usz(u64::from(u32_at(image, at.checked_add(4)?)?))?;
+            let name = at.checked_add(12)?;
+            let desc = name.checked_add(align4(namesz)?)?;
+            let next = desc.checked_add(align4(descsz)?)?;
+            if next > end {
+                break;
+            }
+            if u32_at(image, at.checked_add(8)?)? == 0 && descsz == 4 && same_bytes(image.get(name..name.checked_add(namesz)?)?, b"Linux\0") {
+                return u32_at(image, desc);
+            }
+            at = next;
+        }
+    }
+    None
 }
 
 /// A parsed vDSO image.

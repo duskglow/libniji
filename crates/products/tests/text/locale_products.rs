@@ -215,33 +215,42 @@ fn seal_programs() -> Option<(std::path::PathBuf, std::path::PathBuf, std::path:
     Some((host, ours, locales))
 }
 
-/// Under a filter, every locale mapping changes as on the reference, the process lives, and one
-/// `not sealed` line is printed.
+/// Whether libniji seals here: the running kernel is Linux 6.10 or later (its release, which the
+/// vDSO's version note libniji reads matches).
+fn kernel_seals() -> bool {
+    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap();
+    let mut parts = release.trim().split(|c: char| !c.is_ascii_digit()).map(|p| p.parse::<u32>().unwrap_or(0));
+    (parts.next().unwrap_or(0), parts.next().unwrap_or(0)) >= (6, 10)
+}
+
+/// Under a filter, every locale mapping changes as on the reference and the process lives; one
+/// `not sealed` line is printed from Linux 6.10, none before it (nothing is asked there).
 fn not_sealed_under(wrap: &[String], ours: &Path, locales: &Path, arg: &str) {
     let (_, rows, lines) = seal_run(wrap, ours, locales, Some(arg));
     assert!(rows.len() > 1, "libniji mapped {} locale files under LOCPATH", rows.len());
     assert!(rows.iter().all(|x| x == "ok ok"), "under a filter a locale mapping must change as on the reference: {rows:?}");
-    assert_eq!(lines, 1, "not-sealed lines under a filter, with {} locale mappings", rows.len());
+    let want = usize::from(kernel_seals());
+    assert_eq!(lines, want, "not-sealed lines under a filter, with {} locale mappings", rows.len());
 }
 
 #[test]
 fn accepted_locale_files_are_sealed_where_the_kernel_can() {
-    // no spec clause (D-X.286, D-X.254; TRUSTED-FILES-THREAT-MODEL G2). Where the kernel has mseal
-    // (Linux 6.10), every accepted locale mapping refuses mprotect and munmap with EPERM; without
-    // it, both succeed as on the reference, and the process makes one failed mseal call in all.
-    // Neither reports anything (no filter).
+    // no spec clause (D-X.286, D-X.254; TRUSTED-FILES-THREAT-MODEL G2). From Linux 6.10, every
+    // accepted locale mapping refuses mprotect and munmap with EPERM; before it, both succeed as on
+    // the reference and the process makes no mseal call (the version comes from the vDSO). Neither
+    // reports anything (no filter).
     let Some((host, ours, locales)) = seal_programs() else { return };
     let (kernel, rows, lines) = seal_run(&[], &ours, &locales, None);
     // en_US.UTF-8 is one file per category: more than one mapping exercises the once-per-process switch.
     assert!(rows.len() > 1, "libniji mapped {} locale files under LOCPATH", rows.len());
     assert_eq!(lines, 0, "not-sealed lines without a filter");
-    match kernel.as_deref() {
-        Some("available") => {
+    match (kernel_seals(), kernel.as_deref()) {
+        (true, Some("available")) => {
             assert!(rows.iter().all(|x| x == "EPERM EPERM"), "a locale mapping is not sealed: {rows:?}");
-            skip_note::skipped("partly skipped: the kernel has mseal, so the one-failed-call count does not apply");
+            skip_note::skipped("partly skipped: the kernel has mseal, so the no-call count does not apply");
         }
-        Some("absent") => {
-            assert!(rows.iter().all(|x| x == "ok ok"), "without mseal a locale mapping must change as on the reference: {rows:?}");
+        (false, Some("absent" | "available")) => {
+            assert!(rows.iter().all(|x| x == "ok ok"), "before Linux 6.10 a locale mapping must change as on the reference: {rows:?}");
             let (_, want, _) = seal_run(&[], &host, &locales, None);
             assert!(want.iter().all(|x| x == "ok ok"), "the reference's locale mappings: {want:?}");
             if skip_note::missing("strace") {
@@ -252,11 +261,11 @@ fn accepted_locale_files_are_sealed_where_the_kernel_can() {
                 assert!(o.status.success(), "strace of locale_seal failed: {:?}", o.status);
                 let trace = std::fs::read_to_string(&log).unwrap();
                 let calls = trace.lines().filter(|l| l.starts_with("mseal(") || l.starts_with("syscall_0x1ce(")).count();
-                assert_eq!(calls, 1, "mseal calls in a process with {} locale mappings and no mseal", rows.len());
+                assert_eq!(calls, 0, "mseal calls before Linux 6.10 in a process with {} locale mappings", rows.len());
             }
-            skip_note::skipped("partly skipped: the kernel has no mseal (Linux 6.10), so sealed mappings are not checked");
+            skip_note::skipped("partly skipped: the kernel is before Linux 6.10, so sealed mappings are not checked");
         }
-        other => panic!("mseal probe: {other:?}"),
+        other => panic!("kernel 6.10 or later, mseal probe: {other:?}"),
     }
 }
 
@@ -264,7 +273,7 @@ fn accepted_locale_files_are_sealed_where_the_kernel_can() {
 fn locale_files_are_not_sealed_under_a_kill_filter() {
     // no spec clause (D-X.286; coordinator 12-15). A program that installs a seccomp filter
     // killing the process at mseal (as a browser sandbox does) before setlocale lives: nothing is
-    // sealed, and the one report is the LD_DEBUG=trust line.
+    // sealed; from Linux 6.10 the one report is the LD_DEBUG=trust line.
     let Some((_, ours, locales)) = seal_programs() else { return };
     if !std::fs::read_to_string("/proc/self/status").unwrap().lines().any(|l| l.starts_with("Seccomp:")) {
         skip_note::skipped("skipped: the kernel has no seccomp");
@@ -276,9 +285,9 @@ fn locale_files_are_not_sealed_under_a_kill_filter() {
 #[test]
 fn locale_files_loaded_after_a_late_kill_filter_are_not_sealed() {
     // no spec clause (D-X.286; coordinator #12768). A kill filter installed after the first locale
-    // file was mapped (and, where the kernel has mseal, sealed) is seen at the next file: the
-    // process lives, and where sealing was on, that is reported once. On a kernel without mseal
-    // the first file already turned sealing off, silently.
+    // file was mapped (and, from Linux 6.10, sealed) is seen at the next file: the process lives,
+    // and where sealing was on, that is reported once. Before 6.10 the first file already turned
+    // sealing off, silently.
     let Some((_, ours, locales)) = seal_programs() else { return };
     if !std::fs::read_to_string("/proc/self/status").unwrap().lines().any(|l| l.starts_with("Seccomp:")) {
         skip_note::skipped("skipped: the kernel has no seccomp");
@@ -286,14 +295,14 @@ fn locale_files_loaded_after_a_late_kill_filter_are_not_sealed() {
     }
     let (kernel, rows, lines) = seal_run(&[], &ours, &locales, Some("late"));
     assert!(rows.len() > 1, "libniji mapped {} locale files under LOCPATH", rows.len());
-    match kernel.as_deref() {
-        Some("available") => assert_eq!(lines, 1, "not-sealed lines after a late filter: {rows:?}"),
-        Some("absent") => {
-            assert_eq!(lines, 0, "not-sealed lines without mseal (ENOSYS is not reported)");
-            assert!(rows.iter().all(|x| x == "ok ok"), "without mseal a locale mapping must change as on the reference: {rows:?}");
-            skip_note::skipped("partly skipped: the kernel has no mseal (Linux 6.10), so the filter is never reached by a seal");
+    match (kernel_seals(), kernel.as_deref()) {
+        (true, Some("available")) => assert_eq!(lines, 1, "not-sealed lines after a late filter: {rows:?}"),
+        (false, Some("absent" | "available")) => {
+            assert_eq!(lines, 0, "not-sealed lines before Linux 6.10 (nothing is asked)");
+            assert!(rows.iter().all(|x| x == "ok ok"), "before Linux 6.10 a locale mapping must change as on the reference: {rows:?}");
+            skip_note::skipped("partly skipped: the kernel is before Linux 6.10, so the filter is never reached by a seal");
         }
-        other => panic!("mseal probe: {other:?}"),
+        other => panic!("kernel 6.10 or later, mseal probe: {other:?}"),
     }
 }
 
@@ -301,7 +310,8 @@ fn locale_files_loaded_after_a_late_kill_filter_are_not_sealed() {
 fn locale_files_are_not_sealed_under_system_service() {
     // no spec clause (D-X.286, D-X.240; owner 12-15). Under systemd's SystemCallFilter=@system-service
     // (which does not list mseal), every call outside it killing the process
-    // (tools/sandbox/seccomp_run.c), the program lives, seals nothing and reports it once.
+    // (tools/sandbox/seccomp_run.c), the program lives and seals nothing; from Linux 6.10 it
+    // reports that once.
     let Some((_, ours, locales)) = seal_programs() else { return };
     if !std::fs::read_to_string("/proc/self/status").unwrap().lines().any(|l| l.starts_with("Seccomp:")) {
         skip_note::skipped("skipped: the kernel has no seccomp");

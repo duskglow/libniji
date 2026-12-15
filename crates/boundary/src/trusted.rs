@@ -6,7 +6,7 @@
 //! a mapping of a constant system path anywhere else (allow-list rows until the readers move here).
 
 use core::ffi::c_void;
-use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use niji::error::Errno;
 use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_NONBLOCK, O_RDONLY, Stat};
 use niji_trust::trust::{Facts, Identity, Kind, Reason, S_IFMT, S_IFREG, Verdict};
@@ -87,40 +87,58 @@ pub(crate) fn report_ignored(kind: Kind, id: &Identity, why: Reason, file: &[u8]
     let _ = niji::trust_report::report(&crate::sys::CSys, &r, niji::trust_report::Setting { secure, debug });
 }
 
+/// [`SEAL`]: the kernel version has not been read yet.
+const SEAL_UNASKED: u8 = 0;
+/// [`SEAL`]: the kernel is 6.10 or later; every seal asks the seccomp check first.
+const SEAL_ON: u8 = 1;
+/// [`SEAL`]: this process seals nothing more.
+const SEAL_OFF: u8 = 2;
+
+/// The first kernel version with `mseal`, 6.10 (`KERNEL_VERSION(6, 10, 0)`).
+const MSEAL_KERNEL: u32 = 0x060a00;
+
 niji_kernel::phase! { first_use(setlocale), zeroed;
-    /// Set once this process seals nothing more: a seccomp filter was seen (a filter is never
-    /// removed), or `mseal` failed with `ENOSYS` (a kernel before 6.10) or `EPERM`. Only this
-    /// answer is kept: a filter can be installed after a seal, so every seal asks again (D-X.286).
-    /// A `fork` child inherits it with the same kernel and filters.
-    static UNSEALED: AtomicBool = AtomicBool::new(false);
+    /// Whether this process seals. Off for good once the vDSO names a kernel before 6.10 (or no
+    /// version), a seccomp filter was seen (a filter is never removed), or `mseal` failed with
+    /// `ENOSYS` or `EPERM`. Only off is final: a filter can be installed after a seal, so every
+    /// seal asks again (D-X.286). A `fork` child inherits it with the same kernel and filters.
+    static SEAL: AtomicU8 = AtomicU8::new(SEAL_UNASKED);
 }
 
 /// Seal the read-only view `[addr, addr + len)` of the trusted file `path` the reader accepted and
 /// keeps until exit (D-X.254, TRUSTED-FILES-THREAT-MODEL G2): exploit hardening, so no later
 /// `mprotect`, `munmap` or `mremap` in the process changes it. Never a view libniji unmaps later
 /// (the loader's cache and preload views, a `dlopen`'s cache view). Never an error to the program:
-/// a kernel without `mseal` pays one failed call and nothing is reported; a process under a
-/// seccomp filter seals nothing (a filter that does not list `mseal` may kill the process at the
-/// call, before the kernel could answer), and that, or an `EPERM`, is reported once
-/// ([`niji::trust_report::report_not_sealed`]). Any other failure leaves the view as it was.
+/// below Linux 6.10 (read from the vDSO, no system call) nothing is asked or called and nothing is
+/// reported; a process under a seccomp filter seals nothing (a filter that does not list `mseal`
+/// may kill the process at the call, before the kernel could answer), and that, or an `EPERM`, is
+/// reported once ([`niji::trust_report::report_not_sealed`]); `ENOSYS` turns sealing off
+/// silently. Any other failure leaves the view as it was.
 #[inline(always)]
 pub(crate) fn seal_kept(path: &[u8], addr: usize, len: usize) {
-    if !UNSEALED.load(Relaxed) {
+    if SEAL.load(Relaxed) != SEAL_OFF {
         seal_now(path, addr, len);
     }
 }
 
-/// [`seal_kept`]'s calls, out of line and cold: they run once per newly mapped file, and on a
-/// kernel without `mseal` or in a filtered process once per process.
+/// [`seal_kept`]'s calls, out of line and cold: once per process below Linux 6.10 (the version
+/// read only), else once per newly mapped file until sealing is off.
 #[cold]
 #[inline(never)]
 fn seal_now(path: &[u8], addr: usize, len: usize) {
+    if SEAL.load(Relaxed) == SEAL_UNASKED {
+        if !crate::sys::kernel_version().is_some_and(|v| v >= MSEAL_KERNEL) {
+            SEAL.store(SEAL_OFF, Relaxed);
+            return;
+        }
+        let _ = SEAL.compare_exchange(SEAL_UNASKED, SEAL_ON, Relaxed, Relaxed);
+    }
     if niji::system::seccomp_filtered(&crate::sys::CSys) {
         seal_off(path, b"a seccomp filter is active");
         return;
     }
     match crate::raw::mseal(addr, len) {
-        Err(Errno::ENOSYS) => UNSEALED.store(true, Relaxed),
+        Err(Errno::ENOSYS) => SEAL.store(SEAL_OFF, Relaxed),
         Err(Errno::EPERM) => seal_off(path, b"mseal refused"),
         _ => {}
     }
@@ -130,7 +148,7 @@ fn seal_now(path: &[u8], addr: usize, len: usize) {
 #[cold]
 #[inline(never)]
 fn seal_off(path: &[u8], reason: &[u8]) {
-    if !UNSEALED.swap(true, Relaxed) {
+    if SEAL.swap(SEAL_OFF, Relaxed) != SEAL_OFF {
         let _ = niji::trust_report::report_not_sealed(&crate::sys::CSys, path, reason, crate::process::secure());
     }
 }

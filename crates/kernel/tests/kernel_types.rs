@@ -1,6 +1,7 @@
 //! Internal tests of the kernel crate's own logic (no system calls): `Errno` decoding, `KStr`
 //! and `KStrBuf` limits (spec §0.4 Path), `Region` bookkeeping, `KPtrArray`, `Faulty`, and the
-//! auxiliary-vector and vDSO parsers on synthetic input.
+//! auxiliary-vector and vDSO parsers on synthetic input (and the version note on the running
+//! kernel's own vDSO, read through procfs).
 
 #![allow(clippy::arithmetic_side_effects, clippy::identity_op, clippy::drop_non_drop, clippy::bool_assert_comparison, clippy::erasing_op, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::panic, missing_docs)]
 
@@ -207,6 +208,78 @@ fn vdso_parser_rejects_damage() {
     // Big-endian or 32-bit images are not a vDSO for this target.
     h[5] = 2;
     assert!(vdso::image_len(&h).is_none());
+}
+
+/// An image of one `PT_NOTE` program header (at 64) whose segment holds `notes` (at 120).
+fn note_image(notes: &[u8]) -> Vec<u8> {
+    let mut img = vec![0u8; 120];
+    img[..4].copy_from_slice(b"\x7fELF");
+    img[4] = 2;
+    img[5] = 1;
+    img[16] = 3;
+    img[18] = 62;
+    img[32..40].copy_from_slice(&64u64.to_le_bytes());
+    img[54..56].copy_from_slice(&56u16.to_le_bytes());
+    img[56..58].copy_from_slice(&1u16.to_le_bytes());
+    img[64..68].copy_from_slice(&4u32.to_le_bytes());
+    img[72..80].copy_from_slice(&120u64.to_le_bytes());
+    img[96..104].copy_from_slice(&(notes.len() as u64).to_le_bytes());
+    img.extend_from_slice(notes);
+    img
+}
+
+/// One ELF note: the header, the name and descriptor each padded to 4 bytes.
+fn note(name: &[u8], kind: u32, desc: &[u8]) -> Vec<u8> {
+    let mut n = Vec::new();
+    for v in [name.len() as u32, desc.len() as u32, kind] {
+        n.extend_from_slice(&v.to_le_bytes());
+    }
+    for part in [name, desc] {
+        n.extend_from_slice(part);
+        n.resize(n.len().next_multiple_of(4), 0);
+    }
+    n
+}
+
+#[test]
+fn vdso_linux_note_gives_the_kernel_version() {
+    // no spec clause (the kernel's vDSO carries an ELF note named "Linux", type 0, whose 4-byte
+    // descriptor is LINUX_VERSION_CODE; D-X.286 gates mseal on it). The note is found after other
+    // notes; a note of another name or type, or of another descriptor size, is not it; a note that
+    // runs past its segment is never read.
+    let code = 0x060c_05u32.to_le_bytes();
+    let mut notes = note(b"GNU\0", 3, &[0xab; 20]);
+    notes.extend(note(b"Linux\0", 0, &code));
+    assert_eq!(vdso::linux_version(&note_image(&notes)), Some(0x060c05));
+    assert_eq!(vdso::linux_version(&note_image(&note(b"Linux\0", 1, &code))), None, "type 1");
+    assert_eq!(vdso::linux_version(&note_image(&note(b"Linux", 0, &code))), None, "name without its NUL");
+    assert_eq!(vdso::linux_version(&note_image(&note(b"Linus\0", 0, &code))), None, "another name");
+    assert_eq!(vdso::linux_version(&note_image(&note(b"Linux\0", 0, &[5, 12, 6, 0, 0, 0, 0, 0]))), None, "8-byte descriptor");
+    let mut cut = note_image(&note(b"Linux\0", 0, &code));
+    let seg = (cut.len() - 120 - 1) as u64;
+    cut[96..104].copy_from_slice(&seg.to_le_bytes());
+    assert_eq!(vdso::linux_version(&cut), None, "note past the end of its segment");
+    assert_eq!(vdso::linux_version(&note_image(&[])), None, "no note");
+    // The running kernel's own vDSO, read through /proc/self/mem, names the release uname shows.
+    let words = std::fs::read("/proc/self/auxv").unwrap();
+    let base = words.chunks_exact(16).find_map(|w| (u64::from_le_bytes(w[..8].try_into().unwrap()) == 33).then(|| u64::from_le_bytes(w[8..].try_into().unwrap())));
+    let Some(base) = base.filter(|&b| b != 0) else {
+        eprintln!("partly skipped: this process has no vDSO");
+        return;
+    };
+    use std::io::{Read, Seek, SeekFrom};
+    let mut mem = std::fs::File::open("/proc/self/mem").unwrap();
+    let mut image = vec![0u8; 64];
+    mem.seek(SeekFrom::Start(base)).unwrap();
+    mem.read_exact(&mut image).unwrap();
+    image.resize(vdso::image_len(&image).unwrap(), 0);
+    mem.seek(SeekFrom::Start(base)).unwrap();
+    mem.read_exact(&mut image).unwrap();
+    let v = vdso::linux_version(&image).expect("the vDSO has a Linux note");
+    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap();
+    let mut parts = release.trim().split(|c: char| !c.is_ascii_digit());
+    let (major, minor): (u32, u32) = (parts.next().unwrap().parse().unwrap(), parts.next().unwrap().parse().unwrap());
+    assert_eq!((v >> 16, (v >> 8) & 0xff), (major, minor), "vDSO version code {v:#x}, release {release:?}");
 }
 
 #[test]

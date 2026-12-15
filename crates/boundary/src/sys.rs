@@ -342,6 +342,17 @@ pub(crate) fn set_sysinfo_ehdr(base: usize) {
     SYSINFO_EHDR.store(base, Ordering::Release);
 }
 
+/// The running kernel's version code from its vDSO's `Linux` note ([`vdso::linux_version`]); no
+/// system call once the entry code has recorded the vDSO. `None` without a vDSO or the note.
+pub(crate) fn kernel_version() -> Option<u32> {
+    let base = sysinfo_ehdr();
+    if base == 0 {
+        return None;
+    }
+    let len = vdso::image_len(conv::kernel_image(base, vdso::HEADER_LEN))?;
+    vdso::linux_version(conv::kernel_image(base, len))
+}
+
 fn sysinfo_ehdr() -> usize {
     let known = SYSINFO_EHDR.load(Ordering::Acquire);
     if known != usize::MAX {
