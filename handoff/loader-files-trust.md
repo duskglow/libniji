@@ -4,7 +4,7 @@ Stacks on task/loader-files-trust-2 (review CR-LOADER-FILES-TRUST-2-R1, 7 blocki
 
 State: the loader's cache and preload file read through `system_file`/`open_trusted` (openat non-blocking, fstat,
 mmap, close; empty = absent, never reported; Ignored = absent + one record; a cache failing its parse = Malformed).
-D-X.283 (extends D-X.254), differences row (no compat flag: trust boundary shared with D-X.253).
+D-X.284 (extends D-X.254), differences row (no compat flag: trust boundary shared with D-X.253).
 
 Done in this leg
 - B1/B2/B3: `Who` (crates/trust) now takes the real user, the loader owner and the unmapped-owner probe as lazy
@@ -18,7 +18,7 @@ Done in this leg
 - Plants: handoff/LOADER-FILES-TRUST-3-plants.txt, 10 plants, 10 CAUGHT, each by the test its msg names (the first
   leg's and LOADER-FILES-TRUST-2 plants files are gone; lft-secure-forgotten now names cache_secure_admits_root_only
   and was verified to be caught by it).
-- B5/B6 records: D-X.283 cites D-X.281 and lists the probe order and size bounds; the differences row states the size
+- B5/B6 records: D-X.284 cites D-X.281 and lists the probe order and size bounds; the differences row states the size
   bounds and the full owner rule.
 - Notes: PT_INTERP constant, `aux` built once, `at` = `name`, named TRUST slots in state.rs, plan comment dropped.
 
