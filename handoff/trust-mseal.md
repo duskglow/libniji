@@ -25,7 +25,7 @@ Branch `task/trust-mseal`, stacked on `task/locale-files-trust-5` (1c2b85aa2; sy
 * counts-head-2 (66cab7aaf, release, `NIJI_LAYOUT_TRACE=ungrouped`: the traced release build stops on the
   WINDOW-BIN-BYTES red that the base has too, mode tool 3 windows > 2): niji instructions:u startup_instr_c 2084,
   startup_instr_setloc 70505, startup_instr_printf 75166, startup_instr_wctype 70979, startup_kinstr_c 193880,
-  setlocale_en_us_repeat 134.1, newlocale_free 12311.6 (`/home/claude/w/.scratch/TRUST-MSEAL/counts/head.tsv`).
+  setlocale_en_us_repeat 134.1, newlocale_free 12311.6 (the agent scratch `counts/head.tsv`; mei `target/niji/bench/counters.tsv` until rebuilt).
 * `cargo xtask test` (trust-mseal-test): 8039 passed, 2 failed, both `hot_text_products`:
   `init_zero_fault_calls_hold_at_every_text_phase` (also red in the base CI log ci-gate-ebf69422b-1797305938) and
   `init_second_bindtextdomain_gettext_takes_no_text_fault` (rebind probe: `the probe did not count: "faults -1"`;
