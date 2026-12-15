@@ -49,26 +49,34 @@ pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, ma
         return Opened::Absent;
     }
     let mut st = Stat::default();
-    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
-        return Opened::Absent;
-    }
-    if st.size == 0 && st.mode & S_IFMT == S_IFREG {
-        // An empty file is as good as none (never reported).
-        let _ = crate::ffi_sys::niji_sys_close(fd);
-        return Opened::Absent;
-    }
-    let id = identity(&st);
-    let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id };
-    if let Verdict::Ignored(why) = judge(&facts) {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
-        return Opened::Ignored(why, id);
-    }
-    let len = usize::try_from(st.size).ok().filter(|&n| n > 0);
-    let at = len.and_then(|len| map(i32::try_from(fd).unwrap_or(-1), len));
+    // Every way out closes `fd` at the one place below, so the start path holds one `close`.
+    let found = 'judged: {
+        if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
+            break 'judged Err(Opened::Absent);
+        }
+        if st.size == 0 && st.mode & S_IFMT == S_IFREG {
+            // An empty file is as good as none (never reported).
+            break 'judged Err(Opened::Absent);
+        }
+        let id = identity(&st);
+        let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id };
+        if let Verdict::Ignored(why) = judge(&facts) {
+            break 'judged Err(Opened::Ignored(why, id));
+        }
+        let len = usize::try_from(st.size).ok().filter(|&n| n > 0);
+        match len {
+            None => Err(Opened::Absent),
+            Some(len) => match map(i32::try_from(fd).unwrap_or(-1), len) {
+                None => Err(Opened::Unmapped),
+                Some(at) => Ok((at, len, id)),
+            },
+        }
+    };
     let _ = crate::ffi_sys::niji_sys_close(fd);
-    let Some(len) = len else { return Opened::Absent };
-    let Some(at) = at else { return Opened::Unmapped };
+    let (at, len, id) = match found {
+        Ok(f) => f,
+        Err(o) => return o,
+    };
     // UNSAFE(slice): a file mapped read-only above, never unmapped while the slice is in use.
     #[allow(unsafe_code)]
     // SAFETY: `len` bytes from `at` are a private read-only mapping of the file, which the caller
