@@ -29,7 +29,7 @@ pub(crate) enum Opened {
 }
 
 /// The version of the file `st` describes.
-fn identity(st: &Stat) -> Identity {
+pub(crate) fn identity(st: &Stat) -> Identity {
     Identity {
         dev: st.dev,
         ino: st.ino,

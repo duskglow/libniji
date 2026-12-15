@@ -27,7 +27,7 @@
 use super::{c_string, dlerr, file_id, loader, objs_of, scope_of, start_arg, syms_of, Env, Loader, Uniq, CALL, CAP, SHN_ABS, STATE};
 use niji_ld::arch::Native;
 use niji_ld::elf::{STB_GNU_UNIQUE, STT_GNU_IFUNC, STT_TLS};
-use niji_ld::search::{self, PathBuf};
+use niji_ld::search::{self, PathBuf, Via};
 use niji_ld::symbols::{self, LookupError, Request, Scope, Want};
 
 /// `RTLD_DEFAULT` (`<dlfcn.h>`): the NULL handle.
@@ -401,7 +401,7 @@ pub(super) fn start_path(l: &Loader, i: usize, out: &mut PathBuf) -> bool {
             }
             let chain = [scope_of(l, q), scope_of(l, 0)];
             let mut hit = false;
-            search::search::<Native>(needed, &chain, &ctx, &mut |p: &mut PathBuf| {
+            search::search::<Native>(needed, &chain, &ctx, &mut |p: &mut PathBuf, _: Via| {
                 let found = p.as_bytes().strip_suffix(b"\0").unwrap_or(p.as_bytes());
                 if file_id(found) == Some(id) {
                     out.clear();

@@ -1,0 +1,28 @@
+{
+  "task": "RELEASE-SNAPSHOT-1215A",
+  "result": "snapshot 2026-12-15.1 of 8d1577b29 SNAPSHOT-READY (114 pass, 0 fail, 0 new, 40 recorded); debs 9/9 identical, rustc-web 1.96 9/9, six builds identical on 55 layout lines; steps 0/1/1b/1c/1d/1e/1f pass (libniji#37 BIND compat names: 0 of 7 rows differ from stock; 12-14.1 debs 4 of 7); staging 12/12",
+  "branch": "task/release-snapshot-1215a",
+  "head": "51ed86491",
+  "jobs": [
+    {"host": "keke", "label": "snap-20261215-1-debs-1"},
+    {"host": "keke", "label": "snap-20261215-1-gate-1"},
+    {"host": "keke", "label": "snap-20261215-1-plants-1"},
+    {"host": "keke", "label": "snap-20261215-1-heapnode-1"},
+    {"host": "keke", "label": "snap-20261215-1-hc-1"},
+    {"host": "mei", "label": "snap-20261215-1-cdiff-1"},
+    {"host": "keke", "label": "release-snapshot-1215a-gate-b1"}
+  ],
+  "rulings": [],
+  "informational": [
+    "team #150 (finding to the coordinator): on 8d1577b29 every dynamic start is 20 to 181 user instructions cheaper than on 40f3a29e1 (DL-LAZY-START-COST-4 got back part of #149's +201..+304), but costs one more user page fault on pie0 and res0 and two more on time, deterministically on both CPU classes (2026-12-14.1's products and the reference exact in the same runs; system calls unchanged). Reachable changes: crates/ld reloc/start/elf, boundary/ld + new crates/trust (LOADER-FILES-TRUST), core/src/time.rs. Not bisected. Recorded A-93/A-95",
+    "team #148 follow-up: the lazy probe's INFO runpath row (DT_RUNPATH = the running loader's directory) now stops with a clear 'not libniji's C library ... set LD_LIBRARY_PATH' message instead of 'GLIBC_PRIVATE not found' (LD-RUNPATH-OWN-DIR-2); stock still runs it",
+    "standing rc 1 steps, the same as 2026-12-14.1: hp4 yb9 yb10 gn fp dlcd drp drp-ref yhc y14 g14b g14bstock ystage2cmp",
+    "bindgen not installed on the build hosts: step 1d(a) aux-info table is the bar (11/11 = reference spelling)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "libniji#37 (nodejs, firefox-esr for Yohane batch 7) in a validated snapshot", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "dynamic start-up pie0 user instructions, Zen 1 (2026-12-14.1 -> 2026-12-15.1 products)", "before": 114770, "after": 114747, "unit": "instr", "measured": true},
+    {"kind": "faults", "what": "dynamic start-up pie0 user page faults, Zen 1 and Skylake-SP", "before": 44, "after": 45, "unit": "faults", "measured": true}
+  ]
+}

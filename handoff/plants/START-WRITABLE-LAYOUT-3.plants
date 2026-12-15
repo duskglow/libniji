@@ -1,0 +1,2 @@
+# START-WRITABLE-LAYOUT-3 plants: the locked-instruction oracle takes its two counts as a signed difference.
+oracle-unsigned-diff | crates/core/tests/oracle/heap_large_locked.c | lit:(double)((int64_t)c[1] - (int64_t)c[0]) / 2000.0 ==> (double)(c[1] - c[0]) / 2000.0 | cargo test -p niji-products --test image a_large_pair_alone_takes_no_locked_instruction | equivalent:the wrap happens only when the 1000-pair count exceeds the 3000-pair count, counter noise that no test can force; with ordinary counts both forms give the same rate
