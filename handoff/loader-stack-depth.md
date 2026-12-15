@@ -1,57 +1,48 @@
 # LOADER-STACK-DEPTH handoff
 
 Branch `task/loader-stack-depth` (from next `6b761cb1e`). Story: DYN-START-FAULTS E3/F3, the loader's start
-touched 5 stack pages under the exec page. Verdict: INCOMPLETE (do not land as is; see Results).
+touched 5 stack pages. State after leg 2: stack bar met (3 pages), instruction bar NOT met; do not land yet.
 
-## What was found (step 1)
+## Decisions in force
 
-Tool: our own ld.so's prologues (`objdump -d` of `target/niji/ld-linux-x86-64.so.2`, frame = pushes + every
-`sub $N,%rsp` of the unrolled probe + return address; `frames.py`), plus `-Zprint-type-sizes` for the types, and
-`perf record -e page-faults -d` with ASLR off for the stack pages each start touches and the code touching
-them. Scripts (scratch, not committed): mei:~/work/LOADER-STACK-DEPTH (`frames.py`, `setup.sh`, `counts.sh`,
-`run2.sh`). Frames over 1 KiB on the start path at the base:
+- Start tables live in the loader's scratch arena, not on the stack (leg 1: `Table::at_start`, never unmapped).
+- Leg 2: one arena range per start step (`Block`, table.rs): `link`'s 8 per-object tables (room for
+  `FIRST_OBJS` = 8 objects, edges 16), `finish`'s 5 and `run_init`'s 2 (room for `n`, known there). A table
+  past its room grows on its own (`Table::grow`, cold, out of line; `reserve` keeps only the in-room path).
+- The kit programs have 2-3 objects (gdb read `RECS_LEN` = 3); arena use at exit 4656 B (base) vs 7696 B.
 
-| frame | bytes | what fills it |
+## Measured (mei; release products: `NIJI_FULL_PROFILE=1 cargo xtask so`, NOT the default fast profile)
+
+Scripts in mei:~/work/LOADER-STACK-DEPTH: `run2.sh <tag>` (base vs head counts, median of 5),
+`split.sh <tag>` (start alone: entry patched to exit_group), `instr.sh`, `pad.sh` (stack offset sweep),
+`step.py` + `symbolize.py` (exact per-symbol instruction counts by gdb single-step of our own ld.so/libc;
+ls start-only takes < 60 s). Head h5 = this commit (job `loader-stack-depth-counts-5`):
+
+| row | base | h5 |
 |---|---|---|
-| `ld::link::link` | 9184 | 16-entry inline tables: objs 3696 (Obj 216 B), requester chain 840, edges (32) 552, parent/paths/maps/vmaps/ids/phdrs 160-296 each, `Found` 144, path store 136 |
-| `ld::link::finish` | 5152 | hooks 1112, TLS mods 704, the one-view table 616, placed 432, global/biases 160 each |
-| `search::search` | 8480 | `PathBuf` (4104) and more; bare-name searches only (the kit programs name libc by path, so never search) |
-| `search::dirs` | 4320 | `PathBuf` |
-| `image::read_cache` | 4192 | `PathBuf` |
-| `reloc::pass1` | 2384 | not examined |
-| `reloc::fill_wants` | 2048 | not examined |
+| stack pages (all 4) | 5 | 3 |
+| instr ls en / C | 341539 / 251776 | 341935 / 252132 |
+| instr bash en / C | 504102 / 418240 | 504475 / 419347 |
+| instr gawk en / C | 718285 / 594210 | 718702 / 595325 |
+| faults | within +-2 of base, no clear gain | |
 
-Stack touchers at the base (ls, en): `link` 2 pages (its probes), `image_spans` 1, `rendezvous_start` 1,
-`fill_wants` 1. The initialisers ran beneath `link` + `finish` (about 14 KiB).
-
-## Change on the branch
-
-`Table::at_start` (table.rs): a start-time table with no inline room grows in the loader's scratch arena
-(`ARENA_FIRST` = 4 entries, then doubling; a mapping once the arena is full, as before; arena ranges are never
-unmapped). Used by `link`, `finish` and `run_init`; `link`'s requester chain is made once and cleared per
-search. `link` is now 3456 B and `finish` 3968 B. Reserving 16 entries of arena per table was rejected before
-coding: the used prefixes would spread over 2-3 arena pages.
-
-## Results
-
-Counts job `loader-stack-depth-counts` (mei; median of 5; base = merge-base products, head = this branch):
-
-| program | stack pages | faults en | faults C | instr en | instr C |
-|---|---|---|---|---|---|
-| ls | 5 -> 3 | 99 -> 99 | 79 -> 78 | 341454 -> 342092 | 251662 -> 252293 |
-| sed | 5 -> 3 | 101 -> 100 | 80 -> 80 | 422412 -> 423036 | 330067 -> 330688 |
-| bash | 5 -> 3 | 123 -> 122 | 103 -> 103 | 504043 -> 504644 | 418150 -> 419527 |
-| gawk | 5 -> 3 | 146 -> 147 | 122 -> 123 | 718212 -> 718856 | 594099 -> 595470 |
-
-The stack bar (<= 3) is met. Total faults do not move: the tables take 1 (ls) to 2 (gawk) arena pages
-(`Table::reserve` faults; gawk's tables regrow past 4 objects and the abandoned ranges stay touched).
-Start-up instructions rise 600-1400 (one arena take per table, ~16 tables, plus regrowth copies), so the
-`instr <= next` bar fails. Gate, plants (2/2 caught) and the start-up checks are green.
+Facts established (do not redo): instruction counts are deterministic with ASLR off and the delta is
+real work, not stack alignment (pad.sh: constant across 16 stack offsets); libc.so.6 is identical but for
+36 bytes, so the delta is all in ld.so; ld.so's memmove has no alignment-dependent path at these sizes;
+`ld.so --list` differs by +23 only. Start-only delta (ls) +457 by step.py: `finish` +193, `run_init` +92,
+`link` +72 net, memmove/move_sse2 +73, memset -42. The per-take cost was NOT the cause (leg 1's ~20 takes
+vs one per step: same total); force-inlining the Block helpers changed nothing (h6, reverted).
+bash/gawk C carry about +650 more AFTER the start (full minus start-only), not attributed yet: the gdb
+single-step of full `bash --version` ran > 10 min (first try spewed 59 MB of gdb output; rerun with output
+to /dev/null was stopped at hand-back after 8 min unfinished: give it a job and up to 15 min per run).
 
 ## Next (exact step)
 
-Give the start ONE arena range for all its per-object tables (one record per object, or one take sized
-for every table at once, grown together), so one take replaces ~16 and the used bytes pack onto the page the
-views already touch; then re-measure with `run2.sh`. Bare-name starts (distributions): `search::search`,
-`dirs` and `read_cache` each carry a 4 KiB `PathBuf` (link 3.5K + search 8.5K + dirs 4.3K deep); one shared
-path buffer is the next stack step, measured on a program whose libc is a bare `DT_NEEDED`.
+1. Attribute the run-time +650 (bash C): step `bin-base/bash` and `bin-h5/bash --version` (step.py, output
+   to /dev/null, STEP_OUT=stepb-<tag>.hist), then `symbolize.py <p-base dir> <p-h5 dir> stepb-base.hist stepb-h5.hist`.
+2. Cut the start delta: in `finish`/`run_init` the tables are reserved to `n` at once and then overwritten
+   (global, biases, hooks): build them straight in the block without the fill pass, or keep `finish`'s and
+   `run_init`'s tables on the stack (their frames were not the deep pages; measure the stack pages again) and
+   use the Block only for `link`, whose frame was the 2-page toucher.
+3. Then gate, plants (file has 4 rows: 2 from leg 1, block-carve-stays and block-room-short), counts on the
+   final head; JOBS: gate, plants, counts.
