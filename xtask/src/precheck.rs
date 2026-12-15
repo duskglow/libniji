@@ -750,14 +750,14 @@ pub(crate) fn train_owned_source(views: Option<&[View]>, f: &str) -> String {
         _ => {}
     }
     let Some(v) = views.and_then(|vs| vs.iter().find(|v| v.path == f)) else {
-        return "its records under records/ (a new one: `cargo xtask records new <kind> <reserved id>`)".into();
+        return "its records under records/ (a new one: `cargo xtask records new <kind> --story <story>`; the service issues its number)".into();
     };
     let dir = v.dir.as_deref().unwrap_or("?");
     let mut what = match v.kind {
         ViewKind::Table(k) => {
             let series = if v.series.len() == 1 { v.series[0].clone() } else { format!("<{}>", if v.series.is_empty() { "series".to_string() } else { v.series.join(" or ") }) };
             format!(
-                "its {} records in records/{}/ (view {}; a new one: reserve its id with `ops reserve --story <story> {series}`, then `cargo xtask records new {} <id>`)",
+                "its {} records in records/{}/ (view {}; a new one: `cargo xtask records new {} --series {series} --story <story>`; the service issues its number)",
                 k.name(),
                 k.dir(),
                 v.name,
@@ -1387,7 +1387,7 @@ mod tests {
         assert!(v.lines[2].contains(&format!("`git checkout 0123abcd -- {health}`")) && v.lines[2].ends_with("edit the code it measures (`cargo xtask health --tsv <file>` renders it; the train regenerates it at each landing)"), "{:?}", v.lines);
         let l = &v.lines[0];
         assert!(l.contains(&format!("`git checkout 0123abcd -- {h}`; to change it, edit its decision records in records/decisions/ (view h;")), "{l}");
-        assert!(l.contains("`ops reserve --story <story> <D-H or D-T>`, then `cargo xtask records new decision <id>`)"), "{l}");
+        assert!(l.contains("`cargo xtask records new decision --series <D-H or D-T> --story <story>`; the service issues its number)"), "{l}");
         assert!(l.ends_with(" and its prose in records/views/h.head.md, records/views/h.tail.md"), "{l}");
         assert!(v.lines[1].contains("`git checkout 0123abcd -- crates/math/KERNELS.md`") && v.lines[1].contains("kernel-index"), "{:?}", v.lines);
         let v = train_owned_verdict(&tmp, &changes(&[compat, diffs, index], &[]));

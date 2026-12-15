@@ -345,8 +345,8 @@ pub fn cmd(root: &Path, args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("check") => check(root),
         Some("fmt") => fmt(root, args.iter().any(|a| a == "--check")),
-        Some("new") => new(root, &args[1..]),
-        _ => Err("usage: cargo xtask records <check | fmt [--check] | new <decision|compat|saturation> <id> [--section S] [--series S] [--story S]>".into()),
+        Some("new") => new(root, &args[1..], &ops_issue),
+        _ => Err(format!("usage: cargo xtask records <check | fmt [--check] | new {NEW_USAGE}>")),
     }
 }
 
@@ -392,12 +392,71 @@ fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
 }
 
-/// `records new <kind> <id> [--section S] [--series S] [--story S]`: a canonical skeleton whose empty values must be
-/// filled before `records check` passes. Placeholder ids (`D-NEW`, ...) go to `records/pending/<story>-<k>.toml`.
-fn new(root: &Path, args: &[String]) -> Result<(), String> {
-    let (Some(kind), Some(id)) = (args.first().and_then(|k| Kind::from_name(k)), args.get(1)) else {
-        return Err("usage: records new <decision|compat|saturation> <id> [--section S] [--series S] [--story S]".into());
+const NEW_USAGE: &str = "<decision|compat|saturation> [--series D-<s>|D-X] [--section S] [--story S] [--pending]";
+
+/// The story a new record's number is issued to: `--story`, else `LIELLA_STORY`, else the current branch
+/// `task/<story>` (upper-cased, as the dispatcher names branches).
+fn story_of(root: &Path, args: &[String]) -> Option<String> {
+    if let Some(s) = opt(args, "--story") {
+        return Some(s.to_string());
+    }
+    if let Ok(s) = std::env::var("LIELLA_STORY") && !s.is_empty() {
+        return Some(s);
+    }
+    let out = std::process::Command::new("git").args(["rev-parse", "--abbrev-ref", "HEAD"]).current_dir(root).output().ok()?;
+    let b = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    b.strip_prefix("task/").map(str::to_ascii_uppercase)
+}
+
+/// IDS-ISSUED-ONCE (owner 12-15): the reservation service is the only source of numbers. Runs
+/// `python3 $LIELLA_OPS reserve --story <story> <series>` (default `~/src/liella-ops/bin/ops`), which issues the next
+/// number never issued before in the series, to this story's chain, and prints it.
+fn ops_issue(story: &str, series: &str) -> Result<String, String> {
+    let ops = std::env::var("LIELLA_OPS")
+        .unwrap_or_else(|_| format!("{}/src/liella-ops/bin/ops", std::env::var("HOME").unwrap_or_default()));
+    let out = std::process::Command::new("python3")
+        .args([ops.as_str(), "reserve", "--story", story, series])
+        .output()
+        .map_err(|e| format!("cannot run the reservation service ({ops}): {e}; use --pending"))?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    if !out.status.success() {
+        return Err(format!("the reservation service refused: {}{}; use --pending only if it is unreachable",
+                           String::from_utf8_lossy(&out.stderr).trim(), text.trim()));
+    }
+    text.split_whitespace().last().map(str::to_string).ok_or_else(|| "the reservation service printed no id".into())
+}
+
+/// `records new <kind> [--series S] [--section S] [--story S] [--pending]`: a canonical skeleton, under a number the
+/// reservation service issues to the story (IDS-ISSUED-ONCE: no number is ever typed), whose empty values must be
+/// filled before `records check` passes. `--pending` (the service is unreachable) writes `D-NEW`, ... to
+/// `records/pending/<story>-<k>.toml`; the coordinator assigns its number.
+fn new(root: &Path, args: &[String], issue: &dyn Fn(&str, &str) -> Result<String, String>) -> Result<(), String> {
+    let Some(kind) = args.first().and_then(|k| Kind::from_name(k)) else {
+        return Err(format!("usage: records new {NEW_USAGE}"));
     };
+    let given = args.get(1).filter(|a| !a.starts_with("--"));
+    if let Some(g) = given && *g != kind.placeholder() {
+        return Err(format!("records new takes no number ({g}): the reservation service issues it (IDS-ISSUED-ONCE); \
+                            give --series for a decision and --story if your branch is not task/<story>"));
+    }
+    let pending = given.is_some() || args.iter().any(|a| a == "--pending");
+    let story = story_of(root, args);
+    let id = if pending {
+        kind.placeholder().to_string()
+    } else {
+        let series = match kind {
+            Kind::Decision => opt(args, "--series").ok_or("a decision needs --series (D-X or D-<section>, e.g. D-10)")?,
+            Kind::Compat => "COMPAT",
+            Kind::Saturation => "SR",
+        };
+        let story = story.as_deref().ok_or("no story: give --story (or set LIELLA_STORY, or work on task/<story>)")?;
+        let id = issue(story, series)?;
+        if schema::parse_id(kind, &id).is_none() || (kind == Kind::Decision && !id.starts_with(&format!("{series}."))) {
+            return Err(format!("the reservation service returned {id:?}, not a {series} {} id", kind.name()));
+        }
+        id
+    };
+    let id = &id;
     let views = load_views(root)?;
     let (records, _) = load_records(root);
     if !id.ends_with("-NEW") && records.iter().any(|r| r.id().eq_ignore_ascii_case(id)) {
@@ -435,12 +494,12 @@ fn new(root: &Path, args: &[String]) -> Result<(), String> {
     if kind == Kind::Compat {
         e.push(("decisions".into(), Value::List(vec![String::new()])));
     }
-    e.push(("story".into(), s(opt(args, "--story").unwrap_or(""))));
+    e.push(("story".into(), s(story.as_deref().unwrap_or(""))));
     e.push(("date".into(), s("")));
     e.push(("body".into(), Value::Body(String::new())));
     let text = toml::write(&canonical(kind, e.into_iter().map(|(key, value)| toml::Entry { key, value, line: 0 }).collect()));
     let path = if pending {
-        let stem = opt(args, "--story").unwrap_or("new").to_string();
+        let stem = story.clone().unwrap_or_else(|| "new".to_string());
         let k = (1..).find(|k| !root.join(format!("{DIR}/pending/{stem}-{k}.toml")).exists()).unwrap_or(1);
         format!("{DIR}/pending/{stem}-{k}.toml")
     } else if kind == Kind::Decision {
@@ -456,7 +515,7 @@ fn new(root: &Path, args: &[String]) -> Result<(), String> {
         std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
     }
     std::fs::write(&p, text).map_err(|e| format!("{path}: {e}"))?;
-    println!("records new: wrote {path}; fill every empty value (story, date, the view's columns, body), then `cargo xtask records check`");
+    println!("records new: wrote {path} ({id}); fill every empty value (story, date, the view's columns, body), then `cargo xtask records check`");
     Ok(())
 }
 
@@ -595,12 +654,21 @@ mod tests {
     #[test]
     fn new_writes_a_skeleton_that_check_rejects_until_filled() {
         let root = root_with(&[]);
-        new(&root, &["decision".into(), "D-4.11".into()]).expect("new");
+        let issued = |story: &str, series: &str| -> Result<String, String> {
+            assert_eq!((story, series), ("S-1", "D-4"));
+            Ok("D-4.11".into())
+        };
+        let a = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<String>>();
+        assert!(new(&root, &a(&["decision", "D-4.11", "--story", "S-1"]), &issued).is_err(), "a typed number is refused");
+        new(&root, &a(&["decision", "--series", "D-4", "--story", "S-1"]), &issued).expect("new");
         let t = std::fs::read_to_string(root.join("records/decisions/D-4/D-4.11.toml")).expect("skeleton");
-        assert_eq!(t, "id = \"D-4.11\"\nsection = \"s04\"\nstatus = \"active\"\nstory = \"\"\ndate = \"\"\nbody = '''\n'''\n");
+        assert_eq!(t, "id = \"D-4.11\"\nsection = \"s04\"\nstatus = \"active\"\nstory = \"S-1\"\ndate = \"\"\nbody = '''\n'''\n");
         assert!(check(&root).is_err(), "empty story/date/body");
-        assert!(new(&root, &["decision".into(), "d-4.11".into()]).is_err(), "an existing id (any case) is refused");
-        new(&root, &["decision".into(), "D-NEW".into(), "--series".into(), "D-4".into(), "--story".into(), "S-1".into()]).expect("pending");
+        assert!(new(&root, &a(&["decision", "--series", "D-4", "--story", "S-1"]), &issued).is_err(), "an existing id is refused");
+        let wrong = |_: &str, _: &str| -> Result<String, String> { Ok("D-5.1".into()) };
+        assert!(new(&root, &a(&["decision", "--series", "D-4", "--story", "S-1"]), &wrong).is_err(), "a wrong series is refused");
+        let never = |_: &str, _: &str| -> Result<String, String> { panic!("pending asks no service") };
+        new(&root, &a(&["decision", "--pending", "--series", "D-4", "--story", "S-1"]), &never).expect("pending");
         assert!(root.join("records/pending/S-1-1.toml").exists());
     }
 
