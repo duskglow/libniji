@@ -893,12 +893,22 @@ fn relocated_data_errors_names_relocations_into_data() {
 /// library shaped like libc.so.6 (the 64 KiB-aligned `.rodata1` anchor first, 20 KiB of `.rodata`) keeps
 /// one read-only PT_LOAD led by the group at text sizes 0x30 + k * 4 KiB, k = 0..16 (every 4 KiB phase of
 /// a 64 KiB window); linked without it, some of those sizes give two (the split this guards against).
+/// D-X.288: with the fragment and its lead object the segments leave no unmapped page at any of those sizes,
+/// and neither does the interpreter's phase fragment ([`ldso_phase_script`], `.rodata` at the text's phase);
+/// without them most sizes leave one.
 #[test]
 fn startup_group_first_keeps_one_read_only_segment_at_every_text_size() {
     let dir = std::env::temp_dir().join(format!("niji-ro-stable-{}", std::process::id()));
     fs::create_dir_all(&dir).expect("temp dir");
     let frag = dir.join("ro-first.ld");
     fs::write(&frag, RODATA1_FIRST).expect("fragment");
+    let phase = dir.join("ld-phase.ld");
+    fs::write(&phase, ldso_phase_script()).expect("phase fragment");
+    let lead = ro_lead_object("cc", &dir).expect("lead object");
+    // The phase move without the lead (the rule before D-X.288).
+    let bare = dir.join("ld-phase-bare.ld");
+    fs::write(&bare, "SECTIONS\n{\n  . = ALIGN(. - (ADDR(.text) & 0xffff), 0x10000) + (ADDR(.text) & 0xffff);\n}\nINSERT BEFORE .rodata;\n").expect("bare fragment");
+    let (mut gap_without, mut ldso_gap_without) = (0, 0);
     let readelf = |flag: &str, so: &Path| String::from_utf8_lossy(&Command::new("readelf").arg(flag).arg(so).output().expect("readelf").stdout).into_owned();
     let mut split_without = 0;
     for k in 0..16u64 {
@@ -910,7 +920,7 @@ fn startup_group_first_keeps_one_read_only_segment_at_every_text_size() {
             let mut cc = Command::new("cc");
             cc.args(["-shared", "-nostdlib"]);
             if with {
-                cc.arg(format!("-Wl,-T,{}", frag.display()));
+                cc.arg(format!("-Wl,-T,{}", frag.display())).arg(&lead);
             }
             assert!(cc.arg(&src).arg("-o").arg(&so).status().expect("cc").success(), "text {text:#x}: link failed");
             let verdict = read_only_segment_errors(&readelf("-lW", &so), &readelf("-SW", &so));
@@ -918,15 +928,41 @@ fn startup_group_first_keeps_one_read_only_segment_at_every_text_size() {
             // (GNU ld's default script names it `.rodata1`, which aborts valgrind with libc6-dbg).
             let rodata = debug_reader_rodata_errors(&readelf("-SW", &so));
             assert_eq!(rodata.is_ok(), with, "text {text:#x}, fragment {with}: {rodata:?}");
+            let gaps = segment_gap_errors(&readelf("-lW", &so));
+            assert!(gaps.is_ok() || !with, "text {text:#x} with the fragment: {gaps:?}");
+            gap_without += usize::from(!with && gaps.is_err());
             if with {
                 assert_eq!(verdict, Ok(()), "text {text:#x} with the fragment");
             } else if verdict.is_err_and(|e| e.starts_with("2 read-only PT_LOADs")) {
                 split_without += 1;
             }
         }
+        // The interpreter's shape: page-aligned text, `.rodata` placed at the text's 64 KiB phase.
+        let src = dir.join(format!("ld{k}.s"));
+        fs::write(&src, format!("\t.section .rodata,\"a\",@progbits\n\t.fill 20480,1,2\n\t.text\n\t.balign 4096\n\t.globl niji_test_f\nniji_test_f:\n\t.fill {text},1,0x90\n\tret\n\t.section .note.GNU-stack,\"\",@progbits\n")).expect("source");
+        for with in [true, false] {
+            let so = dir.join(format!("ld{k}-{with}.so"));
+            let mut cc = Command::new("cc");
+            cc.args(["-shared", "-nostdlib"]);
+            if with {
+                cc.arg(format!("-Wl,-T,{}", phase.display())).arg(&lead);
+            } else {
+                cc.arg(format!("-Wl,-T,{}", bare.display()));
+            }
+            assert!(cc.arg(&src).arg("-o").arg(&so).status().expect("cc").success(), "interpreter shape, text {text:#x}: link failed");
+            let gaps = segment_gap_errors(&readelf("-lW", &so));
+            if with {
+                assert_eq!(gaps, Ok(()), "interpreter shape, text {text:#x}");
+                assert_eq!(interp_ro_phase_errors(&readelf("-SW", &so)), Ok(()), "interpreter shape, text {text:#x}");
+                assert_eq!(executable_segment_errors(&readelf("-lW", &so)), Ok(()), "interpreter shape, text {text:#x}: the lead is not executable");
+            } else {
+                ldso_gap_without += usize::from(gaps.is_err());
+            }
+        }
     }
     let _ = fs::remove_dir_all(&dir);
     assert!(split_without > 0, "no text size split the read-only data without the fragment: the test no longer sees the case it guards");
+    assert!(gap_without > 0 && ldso_gap_without > 0, "no text size left a gap without the lead ({gap_without}, {ldso_gap_without}): the test no longer sees the case it guards");
 }
 
 /// DYN-START-RING (no spec clause: layout of the products): one executable PT_LOAD passes, the split a

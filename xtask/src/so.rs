@@ -619,8 +619,10 @@ fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Resu
         // D-22.21: the unwinder entries' form that returns 0 (the C layer leaves the file out of the product).
         let unwinder = product.join("libc-so-unwinder.o");
         run(Command::new(&cc).arg("-c").arg(root.join(UNWINDER_SRC)).arg("-o").arg(&unwinder))?;
-        // LAYOUT-RO-STABLE (D-X.143): the group leads the read-only segment in both links.
+        // LAYOUT-RO-STABLE (D-X.143): the group leads the read-only data in both links;
+        // the zero lead (D-X.288) before it starts the segment on the text's next page.
         let ro_first = product.join("libc-rodata1-first.ld");
+        let ro_lead = ro_lead_object(&cc, &product)?;
         fs::write(&ro_first, RODATA1_FIRST).map_err(|e| format!("{}: {e}", ro_first.display()))?;
         // DYN-START-RING: one executable segment whatever the size of the tables before the text.
         let plt_after = product.join("libc-plt-after-text.ld");
@@ -652,6 +654,7 @@ fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Resu
                 .arg("-Wl,-soname,libc.so.6")
                 .args(&defsyms)
                 .arg(&anchor)
+                .arg(&ro_lead)
                 .arg(&tag_obj)
                 .arg("-Wl,--whole-archive")
                 .arg(&so_input)
