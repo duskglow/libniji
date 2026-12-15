@@ -12,7 +12,10 @@ use std::path::Path;
 
 pub(super) const SLICE: Slice = Slice {
     markers: &[Marker { name: "@@intc", run: intc }, Marker { name: "@@stubs", run: stubs }],
-    inline: &[Inline { token: "@@iso10646", value: iso10646 }, Inline { token: "@@ilp32", value: |_| Ok(datamodel::ILP32.into()) }],
+    inline: &[
+        Inline { token: "@@iso10646", value: iso10646 },
+        Inline { token: "@@ilp32", value: |_| Ok(datamodel::ILP32.into()) },
+    ],
     linked_elsewhere: &[],
 };
 

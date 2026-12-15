@@ -14,7 +14,7 @@ clang++ (`-Wall -Wextra -Wsystem-headers -Werror`, `-D_GNU_SOURCE`):
 * alone   every installed header (the slice tables less the ones shipped to fail) compiles alone under -m32 (x86-64:
           P5 already).
 
--m32 is skipped, with the reason printed, where `gcc -m32` cannot compile (gcc-multilib not installed; keke has it);
+-m32 is skipped, with the reason printed, where `gcc -m32` cannot compile (gcc-multilib not installed);
 the clang units where no clang is installed.
 """
 import concurrent.futures
@@ -126,7 +126,7 @@ def problems(ctx):
     if run("gcc", "c", ["-isystem", gccinc], ["-m32"], "int niji_m32_probe;\n") is None:
         models.append(("m32", ["-m32"]))
     else:
-        print("NOTE data model: m32 skipped: gcc -m32 cannot compile here (gcc-multilib not installed; keke has it)")
+        print("NOTE data model: m32 skipped: gcc -m32 cannot compile here (gcc-multilib not installed)")
     pairs = twins(ctx.root)
     heads = "".join(f"#include <{h}>\n" for h in ("stddef.h", "stdint.h", "inttypes.h", "limits.h", "stdio.h", "sys/types.h",
                                                    "sys/resource.h", "fcntl.h", "elf.h", "wchar.h", "signal.h"))

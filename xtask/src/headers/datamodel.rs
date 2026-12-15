@@ -1,6 +1,6 @@
 //! The data model (D-X.290): the tables are x86-64's (LP64). Where a type or a value is the data model's rather than a
-//! libc ABI choice, the headers follow the compiler's model, so a 32-bit compile (`-m32`, `-mx32`) against them sees one
-//! consistent ILP32 model: the typedefs take the compiler's predefined type ([`compiler_type`]), and the limits,
+//! libc ABI choice, the headers follow the compiler's model, so a 32-bit compile (`-m32`, `-mx32`) against them sees
+//! one consistent ILP32 model: the typedefs take the compiler's predefined type ([`compiler_type`]), and the limits,
 //! formats and constant macros have an ILP32 definition beside the tables' one ([`ilp32_value`], [`ilp32_intc`]),
 //! chosen by the one switch [`ILP32`]. Under LP64 every definition is the tables' one, unchanged.
 //!
@@ -31,9 +31,10 @@ pub(super) fn compiler_type(name: &str) -> Option<String> {
         "intmax_t" => "INTMAX",
         "uintmax_t" => "UINTMAX",
         "wint_t" => "WINT",
-        "quad_t" | "off64_t" | "blkcnt64_t" | "loff_t" | "suseconds64_t" | "int_fast64_t" | "Elf32_Sxword" | "Elf64_Sxword" => "INT64",
-        "u_quad_t" | "ino64_t" | "fsblkcnt64_t" | "fsfilcnt64_t" | "rlim64_t" | "uint_fast64_t" | "Elf32_Xword" | "Elf64_Xword"
-        | "Elf64_Addr" | "Elf64_Off" | "Elf64_Relr" => "UINT64",
+        "quad_t" | "off64_t" | "blkcnt64_t" | "loff_t" | "suseconds64_t" | "int_fast64_t" | "Elf32_Sxword"
+        | "Elf64_Sxword" => "INT64",
+        "u_quad_t" | "ino64_t" | "fsblkcnt64_t" | "fsfilcnt64_t" | "rlim64_t" | "uint_fast64_t" | "Elf32_Xword"
+        | "Elf64_Xword" | "Elf64_Addr" | "Elf64_Off" | "Elf64_Relr" => "UINT64",
         _ => {
             let core = n.strip_suffix("_t")?;
             let (u, rest) = match core.strip_prefix("u_").or_else(|| core.strip_prefix('u')) {
@@ -98,8 +99,9 @@ pub(super) fn compiler_value(name: &str) -> Option<&'static str> {
 
 /// The ILP32 definition of a macro whose macros.tsv value (type `ty`, x86-64's) is LP64's, or None where the value
 /// is the same in both models. By name ([`COMPILER_VALUES`]); a `PRI`/`SCN` format of a type that is `long long`
-/// (64-bit, greatest-width) or `int` (pointer-wide) under ILP32; else by type: a `long` or `unsigned long` value outside
-/// the 32-bit type is LONG_MIN, LONG_MAX or a sign-extended 32-bit value (ULONG_MAX, `~4095UL`), any other is an error.
+/// (64-bit, greatest-width) or `int` (pointer-wide) under ILP32; else by type: a `long` or `unsigned long` value
+/// outside the 32-bit type is LONG_MIN, LONG_MAX or a sign-extended 32-bit value (ULONG_MAX, `~4095UL`), any other is
+/// an error.
 pub(super) fn ilp32_value(name: &str, ty: &str, value: &str) -> Result<Option<String>, String> {
     if let Some(v) = compiler_value(name) {
         return Ok(Some(v.to_string()));
@@ -150,7 +152,10 @@ pub(super) fn ilp32_intc(name: &str) -> Option<&'static str> {
 pub(super) fn define(name: &str, head: &str, lp64: &str, ilp32: Option<&str>, redefined: bool) -> Vec<String> {
     let body = match ilp32 {
         None => vec![format!("define {head} {lp64}")],
-        Some(i) => vec![format!("if {ILP32}"), format!(" define {head} {i}"), "else".into(), format!(" define {head} {lp64}"), "endif".into()],
+        Some(i) => {
+            let (ilp32, lp64) = (format!(" define {head} {i}"), format!(" define {head} {lp64}"));
+            vec![format!("if {ILP32}"), ilp32, "else".into(), lp64, "endif".into()]
+        }
     };
     if redefined {
         body.into_iter().map(|l| format!("# {l}")).collect()
