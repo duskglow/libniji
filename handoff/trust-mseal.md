@@ -27,6 +27,23 @@ Branch `task/trust-mseal`, stacked on `task/locale-files-trust-5` (LOCALE-FILES-
 * The sealed half has never run on a 6.10+ kernel. Before landing for Yohane, run the test on one (threat model S6/X7
   also asks for a checkpoint tool probe there).
 
+## State at refresh (head b5729aef0, pushed)
+
+* Plants: trust-mseal-plants on 311f5d946: 3 of 3 CAUGHT (seal code unchanged in shape since; re-run on the final head).
+* Gate trust-mseal-gate (311f5d946) red is SUPERSEDED: "products are missing" in s21/s03, because my counts job
+  rebuilt target/niji in the same role at the same time. Never run bench/counts beside the gate in one role.
+* Counts trust-mseal-counts-2 (311f5d946, release): layout contract WINDOW-BIN-BYTES broken, windows per mode
+  locale 3/2 and tool 3/2 (bin 0 headroom 24 bytes). 178da1569 inlines the SEAL_OFF check and moves the call into one
+  cold function (seal_now). Not yet measured on release.
+* trust-mseal-test-3 (cargo xtask test on b5729aef0) was running at refresh; its fast-profile layout is report-only
+  (locale 3/2 there too; D-X.145 says fast does not block).
+
 ## Next step
 
-Wait for or check the jobs named in the hand-back; nothing else is left on this story.
+1. Wait for trust-mseal-test-3 (or read ~/logs/trust-mseal-test-3.log on the role).
+2. Job: NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1 cargo xtask nextest --test hot_text_products
+   (section 9). If WINDOW-BIN-BYTES still has locale 3/2: measure origin/next (stack base) with the same command on a
+   clean role. If next is 2/2, the seal path must leave the locale trace: for example, call seal_kept from a cold
+   per-load hook that runs once after the load (not once per file), or decide SEAL_OFF before the first load.
+3. Then the gate alone (cargo xtask affected --run), plants on the final head, counts cbench_locale and
+   cbench_startup in a separate step (never beside the gate).
