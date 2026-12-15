@@ -50,16 +50,16 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // The search state, used only for a name without `/`: each object's first requester and the
     // path it was opened by (empty: unknown, or the program's, from `origin`); the store for the
     // paths found (address space mapped at the first search hit, so it never runs out); the cache.
-    let mut parent: Table<usize, INLINE> = Table::new(0);
-    let mut paths: Table<&'static [u8], INLINE> = Table::new(&[]);
+    let mut parent: Table<usize, 0> = Table::at_start(0);
+    let mut paths: Table<&'static [u8], 0> = Table::at_start(&[]);
     let mut store = PathStore::at_start();
     let cache: search::LazyCache<'_> = core::cell::OnceCell::new();
     // The mappings released after the start: the dependencies' whole-file views and image views' scratch.
-    let mut maps: Table<(usize, usize), INLINE> = Table::new((0, 0));
+    let mut maps: Table<(usize, usize), 0> = Table::at_start((0, 0));
     let mut nm = 0usize;
     // The image views' own scratch mappings of the dependencies read from their headers: kept with
     // the objects' records when those are kept (LOADER-OBJECT-RECORD), else released with `maps`.
-    let mut vmaps: Table<(usize, usize), INLINE> = Table::new((0, 0));
+    let mut vmaps: Table<(usize, usize), 0> = Table::at_start((0, 0));
     let mut nv = 0usize;
     // Bit `k`: object `k`'s views live in memory the start keeps or can keep (the arena, its own
     // scratch mappings, the mapped image), not in a whole-file view: its record can be kept.
@@ -72,12 +72,12 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     let (prog_views, own_views) = views.split_at_mut(3);
     let image = image_view(prog, bias, name, prog_views, false);
     // The program's own file is not known (no file is read): (dev, ino) that no file has.
-    let mut ids: Table<FileId, INLINE> = Table::new((u64::MAX, u64::MAX));
+    let mut ids: Table<FileId, 0> = Table::at_start((u64::MAX, u64::MAX));
     // Each object's run-time program header table (address, count), for `dlopen` (DL-16a).
-    let mut phdrs: Table<(usize, usize), INLINE> = Table::new((prog.phdr, prog.phnum));
+    let mut phdrs: Table<(usize, usize), 0> = Table::at_start((prog.phdr, prog.phnum));
     let dynm = image.dynamic().ok().flatten().unwrap_or_else(|| fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE));
     let first = Obj::new(dynm, u64::try_from(bias).unwrap_or(0), name, None);
-    let mut objs: Table<Obj<'static>, INLINE> = Table::new(first);
+    let mut objs: Table<Obj<'static>, 0> = Table::at_start(first);
     // Entry 0, the program, in every per-object table (inline: nothing can fail).
     let grown = [parent.reserve(1), paths.reserve(1), ids.reserve(1), phdrs.reserve(1), objs.reserve(1)];
     if grown.iter().any(Result::is_err) {
@@ -89,7 +89,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // scope with its exports, never relocated again (D-27.20); read from its memory image.
     let mut interp: Option<usize> = None;
     // The DT_NEEDED links (dependent, dependency) in the order each object names them (DL-11).
-    let mut edges: Table<(usize, usize), EDGES_INLINE> = Table::new((0, 0));
+    let mut edges: Table<(usize, usize), 0> = Table::at_start((0, 0));
     let mut ne = 0usize;
     let mut edge = |from: usize, to: usize, name: &[u8]| {
         edges.reserve(ne + 1).unwrap_or_else(|_| no_memory(name));
@@ -99,6 +99,8 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // The preloads (DL-LD-PRELOAD) come first, as the program's (q == 0) names before its own
     // DT_NEEDED: after the program and before its dependencies in the scope, linked by no edge.
     let mut pending = preloads.names();
+    // The requester chain of the current search (made once, emptied for each search).
+    let mut chain: Table<Scope<'_>, 0> = Table::at_start(Scope::default());
     while q < n {
         let needed = objs[q].dynm;
         let pre_names = core::iter::from_fn(|| if q == 0 { pending.next() } else { None }).map(|(p, from_env)| Ok((p, Some(from_env))));
@@ -121,7 +123,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             if is_interp && pre.is_some() {
                 continue;
             }
-            // Room for object `n` in every per-object table (each holds INLINE entries without a mapping).
+            // Room for object `n` in every per-object table (each grows in the scratch arena, then in a mapping).
             let grown = [parent.reserve(n + 1), paths.reserve(n + 1), ids.reserve(n + 1), phdrs.reserve(n + 1), objs.reserve(n + 1)];
             if grown.iter().any(Result::is_err) {
                 no_memory(name);
@@ -131,7 +133,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             let mut checked = None;
             if (bare || pre.is_some()) && !is_interp {
                 // The requester chain: this object, then each first requester up to the program.
-                let mut chain: Table<Scope<'_>, INLINE> = Table::new(Scope::default());
+                chain.clear();
                 let (mut depth, mut k) = (0usize, q);
                 loop {
                     chain.reserve(depth + 1).unwrap_or_else(|_| no_memory(name));
@@ -316,7 +318,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
 #[inline(never)]
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_arguments, clippy::too_many_lines)]
 fn finish(
-    prog: &start::Program, objs: &mut Table<niji_ld::reloc::Obj<'static>, INLINE>, n: usize, interp: Option<usize>, paths: &[&'static [u8]], ids: &[FileId],
+    prog: &start::Program, objs: &mut Table<niji_ld::reloc::Obj<'static>, 0>, n: usize, interp: Option<usize>, paths: &[&'static [u8]], ids: &[FileId],
     phdrs: &[(usize, usize)], maps: &[(usize, usize)], edges: &[(usize, usize)], views: &[(usize, usize)],
     (vmaps, keepable): (&[(usize, usize)], u64), cache: &search::LazyCache<'_>, preloads: &Preloads<'_>,
     env: &List<'_>, prog_name: &'static [u8], sp: usize, page: u64,
@@ -328,8 +330,8 @@ fn finish(
         }
     }
     // Static TLS of the initially loaded objects (design §7, R14-4, D-27.20).
-    let mut mods: Table<Option<Module>, INLINE> = Table::new(None);
-    let mut placed: Table<Option<Placed>, INLINE> = Table::new(None);
+    let mut mods: Table<Option<Module>, 0> = Table::at_start(None);
+    let mut placed: Table<Option<Placed>, 0> = Table::at_start(None);
     if mods.reserve(n).is_err() || placed.reserve(n).is_err() {
         no_memory(prog_name);
     }
@@ -378,13 +380,12 @@ fn finish(
         s
     };
     // Each object's lookup view, built in its record when the arena has room for the records
-    // (LOADER-OBJECT-RECORD, D-27.113: kept below, copying nothing), else in a table of its own (one
-    // view inline: this frame does not carry room for views the records hold, whose stack pages
-    // every start would touch). `ld.so` joins last when no object named it; its record is made at
+    // (LOADER-OBJECT-RECORD, D-27.113: kept below, copying nothing), else in a start-time table of its own
+    // (no room on this frame for views the records hold). `ld.so` joins last when no object named it; its record is made at
     // adoption.
     let total = if interp.is_some() { n } else { n + 1 };
     let first_view = view(0, &objs[0]);
-    let mut stack_syms: Table<niji_ld::symbols::Object<'static>, 1> = Table::new(first_view);
+    let mut stack_syms: Table<niji_ld::symbols::Object<'static>, 0> = Table::at_start(first_view);
     let in_records = super::image::records_open(total);
     if in_records {
         for (k, o) in objs.iter().enumerate() {
@@ -401,7 +402,7 @@ fn finish(
         Some(s) => s,
         None => &stack_syms[..n],
     };
-    let mut global: Table<usize, INLINE> = Table::new(0);
+    let mut global: Table<usize, 0> = Table::at_start(0);
     if global.reserve(n).is_err() {
         no_memory(prog_name);
     }
@@ -448,8 +449,8 @@ fn finish(
         reloc::relro_range(&objs[0], page).map_or((0, 0), |(at, len)| (usize::try_from(at).unwrap_or(0), usize::try_from(at.saturating_add(len)).unwrap_or(usize::MAX)))
     });
     // The images are copied after relocation: a `.tdata` word may hold a relocated address.
-    let mut biases: Table<u64, INLINE> = Table::new(0);
-    let mut hooks: Table<init::Hooks, INLINE> = Table::new(init::Hooks::default());
+    let mut biases: Table<u64, 0> = Table::at_start(0);
+    let mut hooks: Table<init::Hooks, 0> = Table::at_start(init::Hooks::default());
     if biases.reserve(n).is_err() || hooks.reserve(n).is_err() {
         no_memory(prog_name);
     }
@@ -568,7 +569,7 @@ fn by_path(name: &[u8], prog_name: &[u8], checked: &mut Option<niji_ld::dlopen::
 /// Keep `m` (address, length; length 0: nothing to unmap) in the list of mappings `link` releases
 /// after the start, whose first `*nm` entries are in use.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
-fn keep_map(maps: &mut Table<(usize, usize), INLINE>, nm: &mut usize, m: (usize, usize), name: &[u8]) {
+fn keep_map(maps: &mut Table<(usize, usize), 0>, nm: &mut usize, m: (usize, usize), name: &[u8]) {
     if m.1 != 0 {
         maps.reserve(*nm + 1).unwrap_or_else(|_| no_memory(name));
         maps[*nm] = m;
@@ -669,8 +670,6 @@ fn interp_name(prog: &niji_ld::reloc::Obj<'_>) -> usize {
     if last[0] == 0 { at } else { empty }
 }
 
-/// `DT_NEEDED` links one start holds without a mapping (more grow the table): twice [`INLINE`].
-const EDGES_INLINE: usize = 2 * INLINE;
 
 /// Where the program's `$ORIGIN` comes from ([`Origin::dir`]): the path it was run by (`ld.so
 /// PROGRAM`, nonzero), else the file the kernel ran, read only when a search expands the token (a

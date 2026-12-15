@@ -24,6 +24,9 @@ use crate::{conv, raw};
 /// each) cost a dynamic start about a dozen page faults it did not need.
 pub(super) const INLINE: usize = 16;
 
+/// Entries a start-time table ([`Table::at_start`]) takes room for first: the objects of a small start.
+const ARENA_FIRST: usize = 4;
+
 /// A table could not grow: no address space (or a size that does not fit a word).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct NoMemory;
@@ -39,6 +42,10 @@ pub(super) struct Table<T: Copy, const N: usize> {
     heap: usize,
     cap: usize,
     fill: T,
+    /// A start-time table ([`Table::at_start`]): it grows in the loader's scratch arena while that has room.
+    at_start: bool,
+    /// `heap` is a range of the scratch arena (kept for the process, never unmapped).
+    in_arena: bool,
 }
 
 impl<T: Copy, const N: usize> Table<T, N> {
@@ -49,7 +56,17 @@ impl<T: Copy, const N: usize> Table<T, N> {
     #[inline(always)]
     pub(super) fn new(fill: T) -> Self {
         let () = Self::FITS;
-        Self { inline: [const { MaybeUninit::uninit() }; N], len: 0, heap: 0, cap: 0, fill }
+        Self { inline: [const { MaybeUninit::uninit() }; N], len: 0, heap: 0, cap: 0, fill, at_start: false, in_arena: false }
+    }
+
+    /// A table of the program start (`link`, which runs once, before any other thread): it grows in
+    /// the loader's scratch arena ([`super::image::arena_bytes`]), [`ARENA_FIRST`] entries first, then
+    /// doubling, while the arena has room, then in mappings as [`Table::new`]'s. Entries reserved are
+    /// the only bytes written, packed with the start's other tables, where inline room would deepen
+    /// the start's stack by the room for [`INLINE`] objects (LOADER-STACK-DEPTH).
+    #[inline(always)]
+    pub(super) fn at_start(fill: T) -> Self {
+        Self { at_start: true, ..Self::new(fill) }
     }
 
     /// The first entry's address and the entries the storage holds.
@@ -72,20 +89,28 @@ impl<T: Copy, const N: usize> Table<T, N> {
         }
         let (mut p, room) = self.storage();
         if len > room {
-            let cap = len.max(room.saturating_mul(2));
+            let first = if self.at_start { ARENA_FIRST } else { 0 };
+            let cap = len.max(room.saturating_mul(2)).max(first);
             let bytes = cap.checked_mul(size_of::<T>()).ok_or(NoMemory)?;
-            let at = raw::mmap(0, bytes, map::PROT_READ | map::PROT_WRITE, MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32, -1, 0).map_err(|_| NoMemory)?;
+            // The arena hands out 16-byte aligned ranges.
+            let arena = if self.at_start && align_of::<T>() <= 16 { super::image::arena_bytes(bytes).map(|b| b.as_mut_ptr().expose_provenance()) } else { None };
+            let at = match arena {
+                Some(at) => at,
+                None => raw::mmap(0, bytes, map::PROT_READ | map::PROT_WRITE, MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32, -1, 0).map_err(|_| NoMemory)?,
+            };
             let to = core::ptr::with_exposed_provenance_mut::<T>(at);
             // UNSAFE(slice): the table's entries copied into its new mapping.
             #[allow(unsafe_code)]
-            // SAFETY: `p` holds `self.len` written entries (aligned, in the old storage); `to` is a fresh private
-            // read-write mapping of `cap` >= `len` > `self.len` entries, page-aligned (so aligned for `T`: FITS),
+            // SAFETY: `p` holds `self.len` written entries (aligned, in the old storage); `to` is a fresh private range
+            // (a mapping, page-aligned, or an arena range never handed out before, 16-byte aligned and `align_of::<T>()`
+            // <= 16 checked) of `cap` >= `len` > `self.len` read-write entries, so aligned for `T`,
             // which nothing else refers to; the two do not overlap.
             unsafe {
                 core::ptr::copy_nonoverlapping(p, to, self.len);
             }
             self.release();
             (self.heap, self.cap, p) = (at, cap, to);
+            self.in_arena = arena.is_some();
         }
         for i in self.len..len {
             // UNSAFE(slice): one new entry of the table, written before it is reserved.
@@ -119,11 +144,14 @@ impl<T: Copy, const N: usize> Table<T, N> {
         self.len = 0;
     }
 
-    /// Unmap the table's mapping, if it has one (its entries are `Copy`: nothing to drop).
+    /// Unmap the table's mapping, if it has one (its entries are `Copy`: nothing to drop); a range of
+    /// the scratch arena is left as it is (the arena is never given back).
     fn release(&mut self) {
         if self.heap != 0 {
-            let _ = raw::munmap(self.heap, self.cap.saturating_mul(size_of::<T>()));
-            (self.heap, self.cap) = (0, 0);
+            if !self.in_arena {
+                let _ = raw::munmap(self.heap, self.cap.saturating_mul(size_of::<T>()));
+            }
+            (self.heap, self.cap, self.in_arena) = (0, 0, false);
         }
     }
 }

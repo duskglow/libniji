@@ -60,8 +60,8 @@ static FINI_DONE: AtomicBool = AtomicBool::new(false);
 /// `.preinit_array` included, sees an initialised C library.
 pub(super) fn run_init(hooks: &[init::Hooks], edges: &[(usize, usize)], sp: usize, early: Option<u64>, rseq_size: usize) -> usize {
     let n = hooks.len();
-    let mut order: Table<usize, INLINE> = Table::new(0);
-    let mut work: Table<init::Walk, INLINE> = Table::new(init::Walk::default());
+    let mut order: Table<usize, 0> = Table::at_start(0);
+    let mut work: Table<init::Walk, 0> = Table::at_start(init::Walk::default());
     if order.reserve(n).is_err() || work.reserve(n).is_err() {
         no_memory(b"ld.so");
     }
