@@ -128,6 +128,8 @@ fn cache_binds_only_the_named_object() {
     let put = |name: &str, rows: &[(&str, &str, u32)]| {
         let p = d.join(name);
         std::fs::write(&p, cache_of(rows)).unwrap();
+        // A cache that group or others can write is ignored whole (LOADER-FILES-TRUST): not the case under test.
+        std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
         p
     };
     let swapped = put("swapped.cache", &[("libswapa.so.1", &swap_to_b, 0), ("libswapb.so.1", &swap_to_a, 0)]);
