@@ -133,6 +133,14 @@ fn seal_now(path: &[u8], addr: usize, len: usize) {
         }
         let _ = SEAL.compare_exchange(SEAL_UNASKED, SEAL_ON, Relaxed, Relaxed);
     }
+    seal_checked(path, addr, len);
+}
+
+/// The seccomp check and the `mseal` call, apart from [`seal_now`]'s version read so that a
+/// kernel before 6.10 never runs (and the start-up layout never places) this code.
+#[cold]
+#[inline(never)]
+fn seal_checked(path: &[u8], addr: usize, len: usize) {
     if niji::system::seccomp_filtered(&crate::sys::CSys) {
         seal_off(path, b"a seccomp filter is active");
         return;
