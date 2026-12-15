@@ -864,11 +864,17 @@ fn ctype_parse_rejects_a_corrupt_file_at_load() {
         let width_at = word(data, 8 + 4 * 12);
         // The class names (item 10): the first standard name changed.
         let names_at = word(data, 8 + 4 * 10);
-        for (what, at, byte) in [("magic", 0, 0u8), ("width table shift", width_at, 0xff), ("class name", names_at, b'X')] {
+        // The tables a view holds: the last standard class (alnum) and the second standard map
+        // (tolower), each by its item number from the class and map offset items (17, 18).
+        let item_at = |i: usize| word(data, 8 + 4 * i);
+        let (co, mo) = (word(data, item_at(17)), word(data, item_at(18)));
+        let corrupt = |at: usize, byte: u8| -> &'static [u8] {
             let mut bad = data.to_vec();
             bad[at] = byte;
-            let bad: &'static [u8] = Box::leak(bad.into_boxed_slice());
-            let parsed = Category::parse(bad).and_then(CtypeFile::parse);
+            Box::leak(bad.into_boxed_slice())
+        };
+        for (what, at, byte) in [("magic", 0, 0u8), ("width table shift", width_at, 0xff), ("class name", names_at, b'X'), ("alnum table shift", item_at(co + 11), 0xff), ("tolower table shift", item_at(mo + 1), 0xff)] {
+            let parsed = Category::parse(corrupt(at, byte)).and_then(CtypeFile::parse);
             assert!(parsed.is_none(), "{name}: parse rejects a corrupt {what}");
         }
     }
