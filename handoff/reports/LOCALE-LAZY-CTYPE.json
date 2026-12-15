@@ -6,11 +6,11 @@
  "jobs": [
   {
    "host": "shiki",
-   "label": "locale-lazy-ctype-gate-3"
+   "label": "locale-lazy-ctype-gate-4"
   },
   {
    "host": "shiki",
-   "label": "locale-lazy-ctype-plants-3"
+   "label": "locale-lazy-ctype-plants-4"
   },
   {
    "host": "shiki",
@@ -26,7 +26,7 @@
  "informational": [
   "leg 1's head (open_image taking a fn pointer, plus a text_of wrapper) was +2 windows on bash en (22); this leg's single open_image(path, text) recovered one",
   "gate-3 ran the direct tier plus NIJI_FULL_PROFILE so and hot_text_products (section 9); the layout contracts of cargo xtask test's products step run inside cargo xtask so; the full cargo xtask test is FULL, which is the train's",
-  "counts-3 measured head products built from the final head's code (63ec5d845; later commits change handoff files only)",
+  "counts-3 measured products built from 63ec5d845; the final code f26346469 only wraps two lines: its libc.so.6 .text (gate-4 build) is byte-identical to the counted build; gate-3 and plants-3 (green, 2 of 2) ran on 63ec5d845 and are superseded by gate-4 and plants-4",
   "the brief's step-4 rows ls -l /usr/bin and sed UTF-8 (#12919) were not taken: they belonged to the laziness change, which was not built",
   "crates/legacy/src/intl.rs edited outside the brief's Touches (Host::load_text), from leg 1",
   "mapped catalog last-byte read can SIGBUS if the file is truncated between fstat and the read; same exposure as every later read of a mapped catalog; item for the trusted-files threat model",

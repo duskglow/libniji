@@ -74,7 +74,7 @@ libc text windows of a bash en start come from exact fault maps (`textpages.py` 
   variant here would only be a lottery ticket. Systemic fix (not this story's Touches): a traced probe that calls
   integer snprintf, plus gettimeofday, geteuid and ttyname, so that bash-like shell starts are in the hot group.
 
-## Final-head results (head code = `63ec5d845`; later commits change handoff files only)
+## Final-head results (head code = `f26346469`: `63ec5d845` plus line wrapping; its libc.so.6 `.text` is byte-identical to the counted build; later commits change handoff files only)
 
 * Counts `locale-lazy-ctype-counts-3` (shiki, medians of 7, faults / user instructions). The base is
   `ab744a128`'s products; the head is this code's products:
@@ -87,9 +87,9 @@ libc text windows of a bash en start come from exact fault maps (`textpages.py` 
 
   Instructions are below base on all six rows. Fault totals are within the +-4 run-to-run band. The exact map for
   bash en is +1 libc text window (above).
-* Gate `locale-lazy-ctype-gate-3`: the direct tier, then `NIJI_FULL_PROFILE=1 cargo xtask so` and
+* Gate `locale-lazy-ctype-gate-4` (`locale-lazy-ctype-gate-3` was green on `63ec5d845`, before the wrap): the direct tier, then `NIJI_FULL_PROFILE=1 cargo xtask so` and
   `hot_text_products` (section 9). The layout contracts of `cargo xtask test`'s products step are checked by
-  `cargo xtask so`. The full `cargo xtask test` run is FULL, which is the train's. Plants: `locale-lazy-ctype-plants-3`.
+  `cargo xtask so`. The full `cargo xtask test` run is FULL, which is the train's. Plants: `locale-lazy-ctype-plants-4` (`-plants-3` caught 2 of 2 before the wrap).
   The alias plant now mutates `open_image(path, true)`.
 
 ## Exact next step
