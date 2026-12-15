@@ -15,9 +15,9 @@ pub(crate) use crate::trusted::{Opened, report_ignored};
 ///
 /// The owner clause asks `unmapped` (D-X.281: the overflow ID, proven outside every `uid_map`
 /// range) and `loader_owner` only when root and the real user did not match, each at most once.
-pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32, loader_owner: impl FnOnce() -> Option<u32>, unmapped: impl FnOnce(u32) -> Option<Unmapped>) -> Opened {
+pub(super) fn open_trusted(kind: Kind, path: &[u8], st: &mut Stat, secure: bool, real_uid: u32, loader_owner: impl FnOnce() -> Option<u32>, unmapped: impl FnOnce(u32) -> Option<Unmapped>) -> Opened {
     let who = Who { secure, real_uid: || real_uid, loader_owner, unmapped_owner: unmapped };
-    crate::trusted::open_judged(path, |facts| trust::verdict(kind, facts, who), |fd, len| map_view(fd, len).ok())
+    crate::trusted::open_judged(path, st, |facts| trust::verdict(kind, facts, who), |fd, len| map_view(fd, len).ok())
 }
 
 /// The owner of the file the kernel ran as the loader (M2): the `PT_INTERP` path of the program
@@ -48,8 +48,9 @@ fn debug_trust(envp: usize) -> bool {
 /// made). The one entry the loader's readers use (D-X.254, M1/M2).
 pub(super) fn system_file(kind: Kind, path: &[u8]) -> Option<(&'static [u8], Identity)> {
     let (secure, real_uid, interp, envp, name) = super::state::trust_facts();
-    match open_trusted(kind, path, secure, real_uid, || loader_owner(interp), unmapped_owner) {
-        Opened::Mapped(f, id) => Some((f, id)),
+    let mut st = Stat::default();
+    match open_trusted(kind, path, &mut st, secure, real_uid, || loader_owner(interp), unmapped_owner) {
+        Opened::Mapped(f) => Some((f, crate::trusted::identity(&st))),
         Opened::Absent | Opened::Unmapped => None,
         Opened::Ignored(why, id) => {
             report_system_file(kind, &id, why, path, name, secure, envp);
@@ -93,7 +94,7 @@ mod tests {
         let mut z = p.as_os_str().as_encoded_bytes().to_vec();
         z.push(0);
         let uid = std::fs::metadata("/proc/self").unwrap().uid();
-        open_trusted(kind, &z, false, uid, || None, |_| None)
+        open_trusted(kind, &z, &mut Stat::default(), false, uid, || None, |_| None)
     }
 
     fn refused(o: &Opened) -> Option<Reason> {
@@ -125,7 +126,7 @@ mod tests {
         std::fs::set_permissions(&loose, std::fs::Permissions::from_mode(0o666)).unwrap();
         assert_eq!(refused(&open(Kind::Cache, &loose)), Some(Reason::Writable), "0666 file");
         std::fs::set_permissions(&loose, std::fs::Permissions::from_mode(0o644)).unwrap();
-        assert!(matches!(open(Kind::Cache, &loose), Opened::Mapped(b"x", _)), "ordinary file");
+        assert!(matches!(open(Kind::Cache, &loose), Opened::Mapped(b"x")), "ordinary file");
         let _ = std::fs::remove_dir_all(&d);
     }
 }
