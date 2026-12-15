@@ -229,6 +229,7 @@ impl Mapper for Glue {
         mapped
     }
 
+    #[inline(always)]
     fn kept(&self, addr: usize, len: usize, locale: bool) {
         // Only the archive and category files the trust verdict accepted (D-X.254, G2): the
         // alias table and charmaps are mapped as they are.

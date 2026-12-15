@@ -97,20 +97,20 @@ static SEAL_OFF: AtomicBool = AtomicBool::new(false);
 /// (the loader's cache and preload views, a `dlopen`'s cache view). Silent: the first `ENOSYS` or
 /// `EPERM` turns sealing off for the process, so a kernel without `mseal` pays one failed call;
 /// any other failure leaves the view as it was.
+#[inline(always)]
 pub(crate) fn seal_kept(addr: usize, len: usize) {
-    if SEAL_OFF.load(Relaxed) {
-        return;
-    }
-    if let Err(e) = crate::raw::mseal(addr, len) {
-        seal_refused(e);
+    if !SEAL_OFF.load(Relaxed) {
+        seal_now(addr, len);
     }
 }
 
-/// [`seal_kept`]'s failure: `ENOSYS` or `EPERM` turns sealing off.
+/// [`seal_kept`]'s call, out of line and cold: a kernel without `mseal` runs it once.
 #[cold]
 #[inline(never)]
-fn seal_refused(e: Errno) {
-    if matches!(e, Errno::ENOSYS | Errno::EPERM) {
+fn seal_now(addr: usize, len: usize) {
+    if let Err(e) = crate::raw::mseal(addr, len)
+        && matches!(e, Errno::ENOSYS | Errno::EPERM)
+    {
         SEAL_OFF.store(true, Relaxed);
     }
 }

@@ -202,6 +202,7 @@ pub(crate) fn munmap(addr: usize, len: usize) -> KResult<()> {
 /// no later `mprotect`, `munmap`, `mremap` or discarding `madvise` in the process changes the
 /// range (mseal(2)). Not in `csys/syscalls.tsv`: the build host's 6.8 UAPI headers do not name
 /// it. Contract: the range is a mapping the caller keeps until exit.
+#[inline(always)]
 pub(crate) fn mseal(addr: usize, len: usize) -> KResult<()> {
     const MSEAL: i64 = 462;
     syscall(MSEAL, [addr as i64, len as i64, 0, 0, 0, 0]).map(|_| ())
