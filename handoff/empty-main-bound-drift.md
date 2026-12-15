@@ -3,6 +3,16 @@
 Base c43f65bf4 (origin/next when the run started; next has since gained only BUILD-MODES-NOT-UMASK). Code commit
 6a78142ff; the head is the commit that adds this note and the report.
 
+## Attribution (leg 1, commit 4ba4c6609; done, do not redo)
+
+Each loader landing since the bound was set, counted on mei (Skylake-SP, the test's exact program, perf user
+instructions / callgrind): loader-files-trust-4 (36dae9f42) +240 / +227, of which about 150 was repeated auxiliary-vector
+scans in `niji_ld_start` (waste); loader-cache-soname-3 (fc29c9a68) +217 / +238, all of it `Found` moved through
+the new `open_start` wrapper on a path where its checks short-circuit (waste); start-writable-layout-3 (4e754dc9b)
+-33 / 0. So most of the cost counted as an accepted trust-file feature cost was waste, removed by leg 2. The
+remaining accepted trust cost is about +75 (preload open through `open_trusted`, trust facts). Zen 1 (keke) read
+129,531 against its 129,051 limit; its count at the bound's merge was not measured.
+
 ## What leg 2 did (done; do not redo)
 
 - `niji_kernel::auxv::AuxIndex` + `AuxRead` (extend the pillar, §19): one pass over the vector notes each key's
