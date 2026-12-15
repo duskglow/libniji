@@ -6,7 +6,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize};
 use core::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
 use niji_ld::{init, start};
 use crate::conv;
-use super::table::{Block, Kept, Table, INLINE};
+use super::table::{Kept, Table, INLINE};
 use super::{dlopen, readers};
 use super::exec_stack::{EXEC_STACK, exec_stacks_at_start};
 use super::io::{no_memory, refuse, stack_word};
@@ -60,9 +60,8 @@ static FINI_DONE: AtomicBool = AtomicBool::new(false);
 /// `.preinit_array` included, sees an initialised C library.
 pub(super) fn run_init(hooks: &[init::Hooks], edges: &[(usize, usize)], sp: usize, early: Option<u64>, rseq_size: usize) -> usize {
     let n = hooks.len();
-    let mut block = Block::take(&[Block::room::<usize>(n), Block::room::<init::Walk>(n)]);
-    let mut order: Table<usize, 0> = Table::at_start_in(0, &mut block, n);
-    let mut work: Table<init::Walk, 0> = Table::at_start_in(init::Walk::default(), &mut block, n);
+    let mut order: Table<usize, INLINE> = Table::new(0);
+    let mut work: Table<init::Walk, INLINE> = Table::new(init::Walk::default());
     if order.reserve(n).is_err() || work.reserve(n).is_err() {
         no_memory(b"ld.so");
     }

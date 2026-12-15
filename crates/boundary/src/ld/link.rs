@@ -31,6 +31,14 @@ use crate::arch::LOADER_BUILD_TAG;
 static LOADER_BUILD_TAG: [u8; start::private::TAG_LEN] = start::private::tag("unit-test");
 use super::tls::{INITIAL_TAIL, install_tls, map_area, surplus_bytes};
 
+/// Objects the start's per-object tables have room for in their shared arena range: a program with
+/// a few libraries never grows them.
+const FIRST_OBJS: usize = 8;
+
+/// Objects [`finish`]'s per-object tables hold in its frame: a small start takes no arena range
+/// for them, and the room stays small enough not to deepen the start's stack by a page.
+const FINISH_ROOM: usize = 4;
+
 /// Load the program's dependencies, check their versions, relocate everything and protect the RELRO
 /// pages (DL-10, design §6, D-27.17). A `DT_NEEDED` name with `/` is opened as given; one without is
 /// found by [`search::search`], the search `--list` and `dlopen` use (DL-START-SEARCH): the requester
@@ -39,10 +47,6 @@ use super::tls::{INITIAL_TAIL, install_tls, map_area, surplus_bytes};
 /// cache is read only when a search reaches it. The program is read from its memory image
 /// ([`image_view`], ruling #4229, D-27.18), never from its file; `name` names it in messages (its
 /// path for `ld.so PROGRAM`, else `argv[0]`).
-/// Objects the start's per-object tables have room for in their shared arena range: a program with
-/// a few libraries never grows them.
-const FIRST_OBJS: usize = 8;
-
 // Indices stay below `n`; every per-object table is reserved to `n + 1` entries before each store.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_arguments, clippy::too_many_lines)]
 pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static [u8], sp: usize, env: &List<'_>, origin: Origin, preloads: &Preloads<'_>) -> ! {
@@ -339,12 +343,9 @@ fn finish(
         }
     }
     // Static TLS of the initially loaded objects (design §7, R14-4, D-27.20).
-    // One arena range for this step's per-object tables (the count is known: no table grows).
-    let mut block = Block::take(&[
-        Block::room::<Option<Module>>(n), Block::room::<Option<Placed>>(n), Block::room::<usize>(n), Block::room::<u64>(n), Block::room::<init::Hooks>(n),
-    ]);
-    let mut mods: Table<Option<Module>, 0> = Table::at_start_in(None, &mut block, n);
-    let mut placed: Table<Option<Placed>, 0> = Table::at_start_in(None, &mut block, n);
+    // This step's per-object tables hold [`FINISH_ROOM`] objects in place; more grow in the arena.
+    let mut mods: Table<Option<Module>, FINISH_ROOM> = Table::at_start(None);
+    let mut placed: Table<Option<Placed>, FINISH_ROOM> = Table::at_start(None);
     if mods.reserve(n).is_err() || placed.reserve(n).is_err() {
         no_memory(prog_name);
     }
@@ -415,7 +416,7 @@ fn finish(
         Some(s) => s,
         None => &stack_syms[..n],
     };
-    let mut global: Table<usize, 0> = Table::at_start_in(0, &mut block, n);
+    let mut global: Table<usize, FINISH_ROOM> = Table::at_start(0);
     if global.reserve(n).is_err() {
         no_memory(prog_name);
     }
@@ -462,8 +463,8 @@ fn finish(
         reloc::relro_range(&objs[0], page).map_or((0, 0), |(at, len)| (usize::try_from(at).unwrap_or(0), usize::try_from(at.saturating_add(len)).unwrap_or(usize::MAX)))
     });
     // The images are copied after relocation: a `.tdata` word may hold a relocated address.
-    let mut biases: Table<u64, 0> = Table::at_start_in(0, &mut block, n);
-    let mut hooks: Table<init::Hooks, 0> = Table::at_start_in(init::Hooks::default(), &mut block, n);
+    let mut biases: Table<u64, FINISH_ROOM> = Table::at_start(0);
+    let mut hooks: Table<init::Hooks, FINISH_ROOM> = Table::at_start(init::Hooks::default());
     if biases.reserve(n).is_err() || hooks.reserve(n).is_err() {
         no_memory(prog_name);
     }
