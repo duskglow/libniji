@@ -425,6 +425,9 @@ fn the_young_heap_packs_small_classes_into_one_area() {
     let fill: Vec<usize> = (0..12).map(|_| al(1024, ALIGN).addr).collect();
     let inside = fill.iter().filter(|&&x| x < area + (8 << 10)).count();
     assert!((1..8).contains(&inside) && fill[inside..].iter().all(|x| !(area..area + (256 << 10)).contains(x)), "{inside} {fill:x?}");
+    // A class with a slab takes no area block, not even its latest one freed.
+    heap.free(&CSys, &pages, fill[inside - 1]).unwrap();
+    assert!(!(area..area + (256 << 10)).contains(&al(1024, ALIGN).addr), "the class has its slab");
     // Another thread frees an area block; the owner then finds it free.
     pages.thread.set(1);
     heap.free(&CSys, &pages, c.addr).unwrap();

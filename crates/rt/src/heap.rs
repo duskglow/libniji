@@ -1291,9 +1291,7 @@ impl Heap {
     }
 
     /// An empty or never-used slab of `shard` (its lock held), mapping a new segment when the
-    /// current one is spent. Inlined: `refill` runs it at start-up, and a shared out-of-line
-    /// copy (it has a cold second caller) costs the start-up text its call and frame.
-    #[inline(always)]
+    /// current one is spent.
     fn take_slab<S: Sys, P: Pages>(&self, sys: &S, pages: &P, shard: usize) -> Option<u64> {
         if let Some(s) = self.take_held(pages, shard) {
             return Some(s);

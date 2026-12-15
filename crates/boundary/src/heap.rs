@@ -1277,10 +1277,18 @@ struct Caller {
 }
 
 impl Caller {
+    /// The caller's text when `f` traces. The test stays inline: the first allocation runs it at
+    /// start-up, where the capture (with its table of entry points) is start-up text never run.
+    #[inline(always)]
     fn new(f: u32) -> Caller {
         if f & malloc_debug::TRACE == 0 {
             return Caller { buf: None, len: 0 };
         }
+        Caller::capture()
+    }
+    #[cold]
+    #[inline(never)]
+    fn capture() -> Caller {
         let mut buf = [0; 256];
         let len = crate::backtrace::caller_text(&entry_points(), &mut buf);
         Caller { buf: Some(buf), len }
