@@ -24,7 +24,7 @@ use niji_kernel::uapi::{MAP_ANONYMOUS, MAP_PRIVATE, O_CLOEXEC, O_DIRECTORY, O_RD
 use niji_legacy::ctype_tables::{self, C_CLASS, C_TOLOWER, C_TOUPPER, ZERO};
 use niji_legacy::global_locale::{self as gl, Mapper, Objects};
 
-use niji_trust::trust::{self, Facts, Identity as TrustIdentity, Kind as TrustKind, Verdict, Who};
+use niji_trust::trust::{Facts, Identity as TrustIdentity, Kind as TrustKind};
 
 use crate::trusted::{Opened, open_judged};
 use crate::sys::CSys;
@@ -192,11 +192,7 @@ fn map_trusted(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
     z.get_mut(..path.len()).ok_or(Errno::ENAMETOOLONG)?.copy_from_slice(path);
     let kind = trust_kind(path);
     let secure = process::secure();
-    // The shared sequence: the second verdict, and the report when the refusal stands.
-    let judge = |facts: &Facts| {
-        let v = trust::verdict(kind, facts, Who { secure, real_uid: 0, loader_owner: || None, unmapped_owner: None });
-        if matches!(v, Verdict::Ignored(_)) && niji::trust_report::refused_stands(&CSys, kind, facts, secure, path, v) { Verdict::Use } else { v }
-    };
+    let judge = |facts: &Facts| niji::trust_report::judge_file(&CSys, kind, facts, secure, path);
     match open_judged(z.get(..=path.len()).ok_or(Errno::ENAMETOOLONG)?, judge, map_view) {
         Opened::Mapped(file, id) => Ok((file.as_ptr().expose_provenance(), file.len(), identity_from(&id))),
         Opened::Ignored(..) | Opened::Absent => Err(Errno::ENOENT),

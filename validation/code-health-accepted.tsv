@@ -344,3 +344,5 @@ tier_fns_untagged	crates/rt/src/pthread_sync.rs::Mutex::unlock_fast_deferred	bas
 tier_fns_untagged	crates/rt/src/start.rs::short_name	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
 tier_fns_untagged	crates/rt/src/sync.rs::RawOnce::call_slow	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
 huge_files	crates/legacy/src/stdio_compat.rs	reading back open_memstream streams (D-12.14, libniji#34 release blocker) adds the read cursor to GrowStream; splitting stdio_compat.rs is its own story	MEMSTREAM-READ-BACK
+grown_fns	crates/ld/src/reloc.rs::pass1_entries	the LAZY arms stay inline: an inlined helper for them changed pass1 (10100 -> 10083 or 10131 bytes); the LAZY copy's first-error flag and TLS descriptor skip fold out of pass1, whose code is unchanged (10100 bytes, the same instructions)	DL-LAZY-START-COST-3
+huge_files	crates/ld/src/elf.rs	Relas::just_read and a hand-written Clone (12 lines) let unresolved_slot decode the entry a walk stopped on; splitting elf.rs is its own story	DL-LAZY-START-COST-2

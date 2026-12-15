@@ -363,6 +363,8 @@ const NS_BASE: &str = r#"set -e
 mount -t tmpfs -o mode=0755 t "$D/ns"
 mkdir "$D/ns/ue" "$D/ns/we" "$D/ns/ul" "$D/ns/wl" "$D/ns/obj"
 mount -t overlay o -o "lowerdir=/etc,upperdir=$D/ns/ue,workdir=$D/ns/we" /etc
+# the host's cache shows an unmapped owner here and would add a record to every case
+rm -f /etc/ld.so.cache
 mount -t overlay o -o "lowerdir=/usr/lib,upperdir=$D/ns/ul,workdir=$D/ns/wl" /usr/lib
 mkdir -p /etc/niji/execstack.d /usr/lib/niji/execstack.d
 chmod 0755 /etc/niji /etc/niji/execstack.d /usr/lib/niji /usr/lib/niji/execstack.d

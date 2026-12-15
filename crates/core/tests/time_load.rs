@@ -243,7 +243,7 @@ fn zone_file_takes_the_trust_verdict() {
         .into_iter()
         .find(|p| std::fs::metadata(&p[..p.len() - 1]).is_ok_and(|m| m.uid() == overflow && m.mode() & 0o022 == 0));
     match host_owned {
-        Some(p) if niji::trust_report::unmapped_owner(&CSys, overflow).is_some() => {
+        Some(p) if niji::time::unmapped_owner(&CSys, overflow).is_some() => {
             assert_eq!(attempts(None, p.as_bytes(), false).1, 0, "host-owned zone file, not secure");
             assert_eq!(attempts(None, p.as_bytes(), true).1, 1, "host-owned zone file, secure");
         }
@@ -264,10 +264,10 @@ fn unmapped_owner_is_the_overflow_id_only_when_uid_map_leaves_it_unmapped() {
         let f: Vec<u64> = l.split_whitespace().map(|x| x.parse().unwrap()).collect();
         (f[0]..f[0] + f[2]).contains(&u64::from(overflow))
     });
-    let got = niji::trust_report::unmapped_owner(&CSys, overflow).map(|u| u.uid());
+    let got = niji::time::unmapped_owner(&CSys, overflow).map(|u| u.uid());
     assert_eq!(got, if covered { None } else { Some(overflow) }, "uid_map {map:?}");
-    assert!(niji::trust_report::unmapped_owner(&CSys, overflow.wrapping_add(1)).is_none());
-    assert!(niji::trust_report::unmapped_owner(&CSys, 0).is_none());
+    assert!(niji::time::unmapped_owner(&CSys, overflow.wrapping_add(1)).is_none());
+    assert!(niji::time::unmapped_owner(&CSys, 0).is_none());
 }
 
 /// A locale file the verdict refuses for owner or mode is reported once (one `sendto` attempt,
@@ -275,7 +275,7 @@ fn unmapped_owner_is_the_overflow_id_only_when_uid_map_leaves_it_unmapped() {
 #[test]
 fn locale_file_refusal_is_reported_once() {
     // no spec clause (TRUSTED-FILES-DESIGN F4-F6; D-X.254, D-X.271).
-    use niji_trust::trust::{self, Facts, Identity, Kind, Verdict, Who};
+    use niji_trust::trust::{Facts, Identity, Kind, Verdict};
     use niji_kernel::errno::Errno;
     use niji_kernel::testing::Faulty;
     let tries = |kind: Kind, mode: u32, uid: u32, size: i64, ino: u64| {
@@ -283,13 +283,32 @@ fn locale_file_refusal_is_reported_once() {
         assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
         let id = Identity { dev: 1, ino, size: 3, mtime: (4, 5), ctime: (6, 7) };
         let f = Facts { mode, uid, size, id };
-        let v = trust::verdict(kind, &f, Who { secure: true, real_uid: 0, loader_owner: || None, unmapped_owner: None });
-        assert!(matches!(v, Verdict::Ignored(_)));
-        let stands = niji::trust_report::refused_stands(&sys, kind, &f, true, b"/x/locale-archive", v);
-        (stands, sys.injected())
+        let admitted = niji::trust_report::judge_file(&sys, kind, &f, true, b"/x/locale-archive") == Verdict::Use;
+        (admitted, sys.injected())
     };
     assert_eq!(tries(Kind::LocaleArchive, 0o100_666, 0, 100, 10), (false, 1), "archive 0666");
     assert_eq!(tries(Kind::LocaleFile, 0o100_644, 4242, 100, 11), (false, 1), "other owner");
     assert_eq!(tries(Kind::LocaleFile, 0o040_755, 0, 100, 12), (false, 0), "directory is quiet");
     assert_eq!(tries(Kind::LocaleFile, 0o100_644, 0, 0, 13), (false, 0), "empty is quiet");
+}
+
+/// A second refusal of the same file version in a process that is not secure costs no
+/// `/proc/self/environ` read: the `LD_DEBUG` setting is asked only for a report that is new
+/// (every `openat` is made to fail and counted).
+#[test]
+fn repeated_locale_refusal_reads_no_environ() {
+    // no spec clause (D-X.271: one report per file version; no environment read rebuilt per call).
+    use niji_trust::trust::{Facts, Identity, Kind, Verdict};
+    use niji_kernel::errno::Errno;
+    use niji_kernel::testing::Faulty;
+    let sys = Faulty::new(CSys);
+    assert!(sys.fail("openat", Errno::ENOENT, 0, 1000));
+    let id = Identity { dev: 1, ino: 20, size: 3, mtime: (4, 5), ctime: (6, 7) };
+    let f = Facts { mode: 0o100_666, uid: 0, size: 100, id };
+    let judge = || niji::trust_report::judge_file(&sys, Kind::LocaleFile, &f, false, b"/x/repeat-locale");
+    assert!(matches!(judge(), Verdict::Ignored(_)));
+    let first = sys.injected();
+    assert!(first >= 1, "the first refusal reads /proc/self/environ");
+    assert!(matches!(judge(), Verdict::Ignored(_)));
+    assert_eq!(sys.injected(), first, "the repeated refusal opens nothing");
 }

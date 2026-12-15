@@ -27,8 +27,7 @@ use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_trust::env::{EnvValue, debug_asks_for};
-use niji_trust::trust::{self, Facts, Kind as TrustKind, Reason, UidMapScan, Unmapped, Verdict, Who};
-use crate::error::Errno;
+use niji_trust::trust::{self, Facts, Kind as TrustKind, Reason, Verdict, Who};
 use niji_kernel::uapi::{
     AF_UNIX, AT_SYMLINK_NOFOLLOW, MSG_DONTWAIT, MSG_NOSIGNAL, O_CLOEXEC, O_CREAT, O_DIRECTORY, O_EXCL, O_NOFOLLOW, O_PATH, O_WRONLY, S_IFDIR, S_IFMT, S_IFREG,
     O_RDONLY, SOCK_CLOEXEC, SOCK_DGRAM, Stat,
@@ -212,21 +211,23 @@ fn send<S: Sys>(sys: &S, log: KStr<'_>, datagram: &[u8]) -> bool {
 
 /// Report `r` as the system does: to `/dev/log`, markers in the user's directory in `/dev/shm`.
 pub fn report<S: Sys>(sys: &S, r: &Report<'_>, how: Setting) -> Outcome {
-    report_in(sys, PATH_LOG, MARKER_DIR, r, how)
+    report_in(sys, PATH_LOG, MARKER_DIR, r, how.secure, || how.debug)
 }
 
 /// [`report`] with the logger's socket and the parent of the markers' directory named (the tests' hook).
 #[cfg(feature = "selftest")]
 pub fn report_to<S: Sys>(sys: &S, log: KStr<'_>, parent: &[u8], r: &Report<'_>, how: Setting) -> Outcome {
-    report_in(sys, log, parent, r, how)
+    report_in(sys, log, parent, r, how.secure, || how.debug)
 }
 
-fn report_in<S: Sys>(sys: &S, log: KStr<'_>, parent: &[u8], r: &Report<'_>, how: Setting) -> Outcome {
+/// The one report: `debug` (whether `LD_DEBUG=trust` was asked for) is asked only for a report
+/// that is new to the process and not secure.
+fn report_in<S: Sys>(sys: &S, log: KStr<'_>, parent: &[u8], r: &Report<'_>, secure: bool, debug: impl FnOnce() -> bool) -> Outcome {
     if !first_time(&SEEN, table_key(r.key)) {
         return Outcome::SeenInProcess;
     }
     let text = line(r, u32::try_from(sys.getpid()).unwrap_or(0));
-    if how.debug && !how.secure {
+    if !secure && debug() {
         let mut l = Text::<700>::new();
         l.push_all(b"niji: ");
         let from = text.as_bytes().iter().position(|&c| c == b'>').map_or(0, |i| i.saturating_add(1));
@@ -237,7 +238,7 @@ fn report_in<S: Sys>(sys: &S, log: KStr<'_>, parent: &[u8], r: &Report<'_>, how:
     if crate::system::seccomp_mode(sys) != Some(0) {
         return Outcome::Filtered;
     }
-    let dir = if how.secure { None } else { open_marker_dir(sys, parent, sys.geteuid()) };
+    let dir = if secure { None } else { open_marker_dir(sys, parent, sys.geteuid()) };
     let outcome = send_once(sys, log, dir, r, text.as_bytes());
     if let Some(d) = dir {
         let _ = sys.close(d);
@@ -267,25 +268,6 @@ fn send_once<S: Sys>(sys: &S, log: KStr<'_>, dir: Option<Fd>, r: &Report<'_>, da
     Outcome::Sent
 }
 
-/// The verdict for a file that the root-only verdict `v` ignored, asked again as the process's
-/// real user and then as the overflow ID when no uid_map range covers it (D-X.281): a secure
-/// process admits none, so its `v` stands. Each step is asked only when the one before refused
-/// for the owner, so the real user's file reads no /proc file. Cold: the accepted path never
-/// enters.
-#[cold]
-#[inline(never)]
-pub fn second_verdict<S: Sys>(sys: &S, kind: TrustKind, facts: &Facts, secure: bool, mut v: Verdict) -> Verdict {
-    let who = |real_uid, unmapped_owner| Who { secure, real_uid, loader_owner: || None, unmapped_owner };
-    if v == Verdict::Ignored(Reason::Owner) && !secure {
-        let uid = sys.getuid();
-        v = trust::verdict(kind, facts, who(uid, None));
-        if v == Verdict::Ignored(Reason::Owner) {
-            v = trust::verdict(kind, facts, who(uid, unmapped_owner(sys, facts.uid)));
-        }
-    }
-    v
-}
-
 /// Whether a refusal for `why` says something is wrong and is reported (D-X.271): an owner or
 /// mode refusal. A directory, a device or an oversized file is no file of the kind, quietly.
 pub const fn reportable(why: Reason) -> bool {
@@ -293,7 +275,7 @@ pub const fn reportable(why: Reason) -> bool {
 }
 
 /// Whether `LD_DEBUG` in the environment the process started with (`/proc/self/environ`) names
-/// `trust` (or `all`). Read only when a refusal is reported, never in a secure process.
+/// `trust` (or `all`).
 fn debug_asks_trust<S: Sys>(sys: &S) -> bool {
     let environ = niji_kernel::kpath!("/proc/self/environ");
     let Ok(fd) = sys.openat(Fd::CWD, environ, O_RDONLY | O_CLOEXEC, 0) else { return false };
@@ -308,72 +290,30 @@ fn debug_asks_trust<S: Sys>(sys: &S) -> bool {
 
 /// Report that the file `path` (of `kind`, version `id`) was ignored for `reason`: the one report
 /// of a refused file for the zone and locale readers, with the `LD_DEBUG=trust` line on standard
-/// error in a process that is not secure.
+/// error in a process that is not secure. `/proc/self/environ` is read only for a report that is
+/// new to the process (a repeated one, and any in a secure process, read nothing).
 #[cold]
 #[inline(never)]
-pub fn report_refused<S: Sys>(
-    sys: &S,
-    kind: TrustKind,
-    id: &trust::Identity,
-    path: &[u8],
-    reason: &[u8],
-    secure: bool,
-) -> Outcome {
+pub fn report_refused<S: Sys>(sys: &S, kind: TrustKind, id: &trust::Identity, path: &[u8], reason: &[u8], secure: bool) -> Outcome {
     let file = path.strip_suffix(b"\0").unwrap_or(path);
     let r = Report { kind: kind.name().as_bytes(), key: id.key(kind), file, reason, program: b"" };
-    report(sys, &r, Setting { secure, debug: !secure && debug_asks_trust(sys) })
+    report_in(sys, PATH_LOG, MARKER_DIR, &r, secure, || debug_asks_trust(sys))
 }
 
-/// Whether a file of `kind` (a zone, a locale file) the root-only verdict `v` ignored is used
-/// after all ([`second_verdict`]), and the report of the refusal when not ([`report_refused`]).
-#[cold]
-#[inline(never)]
-pub fn refused_stands<S: Sys>(sys: &S, kind: TrustKind, facts: &Facts, secure: bool, path: &[u8], v: Verdict) -> bool {
-    let Verdict::Ignored(why) = second_verdict(sys, kind, facts, secure, v) else { return true };
-    if reportable(why) {
+/// The verdict for the file `path` (of `kind`, a zone or a locale file) that `facts` describe, for
+/// this process: the owner is the real user's, or the overflow ID when no uid_map range covers it
+/// (D-X.281), each asked only when the clause before it refuses and never in a secure process, so
+/// root's file reads no /proc file. A refusal that says something is wrong ([`reportable`]) is
+/// reported ([`report_refused`]).
+pub fn judge_file<S: Sys>(sys: &S, kind: TrustKind, facts: &Facts, secure: bool, path: &[u8]) -> Verdict {
+    let who = Who { secure, real_uid: || sys.getuid(), loader_owner: || None, unmapped_owner: |uid| crate::time::unmapped_owner(sys, uid) };
+    let v = trust::verdict(kind, facts, who);
+    if let Verdict::Ignored(why) = v
+        && reportable(why)
+    {
         let _ = report_refused(sys, kind, &facts.id, path, why.name().as_bytes(), secure);
     }
-    false
-}
-
-/// `uid` when it is the overflow user ID (what an owner the user namespace does not map appears
-/// as) and no range of `/proc/self/uid_map` covers it ([`UidMapScan`]); else `None`. Reads
-/// the two /proc files only on this rare path; a read that fails gives `None`.
-pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<Unmapped> {
-    let mut buf = [0u8; 64];
-    let n = read_proc_text(sys, b"/proc/sys/kernel/overflowuid\0", &mut buf)?;
-    let text = buf.get(..n)?;
-    let digits = text.trim_ascii();
-    let overflow = core::str::from_utf8(digits).ok()?.parse::<u32>().ok()?;
-    if overflow != uid {
-        return None;
-    }
-    let fd = sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/uid_map"), O_RDONLY | O_CLOEXEC, 0).ok()?;
-    let mut scan = UidMapScan::new(uid);
-    let mut chunk = [0u8; 256];
-    // Stops as soon as the answer is fixed (a covering range, or a map past the kernel's size).
-    let complete = loop {
-        if scan.settled() {
-            break true;
-        }
-        match sys.read(fd, &mut chunk) {
-            Ok(0) => break true,
-            Ok(n) => scan.feed(chunk.get(..n).unwrap_or_default()),
-            Err(e) if e == Errno::EINTR => {}
-            Err(_) => break false,
-        }
-    };
-    let _ = sys.close(fd);
-    if complete { scan.finish() } else { None }
-}
-
-/// Up to `buf.len()` bytes of the file at `path` (NUL-terminated): the count read.
-fn read_proc_text<S: Sys>(sys: &S, path: &[u8], buf: &mut [u8]) -> Option<usize> {
-    let kpath = KStr::from_nul_terminated(path).ok()?;
-    let fd = sys.openat(Fd::CWD, kpath, O_RDONLY | O_CLOEXEC, 0).ok()?;
-    let r = sys.read(fd, buf).ok();
-    let _ = sys.close(fd);
-    r
+    v
 }
 
 #[cfg(test)]

@@ -125,8 +125,8 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     let id = Some(FileId::of(&st));
     let size = usize::try_from(st.size).unwrap_or(usize::MAX);
     let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
-    let v = trust::verdict(TrustKind::Zone, &facts, Who { secure, real_uid: 0, loader_owner: || None, unmapped_owner: None });
-    if matches!(v, Verdict::Ignored(_)) && !trust_report::refused_stands(sys, TrustKind::Zone, &facts, secure, path, v) {
+    let v = trust_report::judge_file(sys, TrustKind::Zone, &facts, secure, path);
+    if matches!(v, Verdict::Ignored(_)) {
         return Ok((None, id));
     }
     if size > FILE_LIMIT {
@@ -138,6 +138,46 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
         Err(e) if e == Errno::ENOMEM => Err(e),
         Err(_) => Ok((None, id)),
     }
+}
+
+/// `uid` when it is the overflow user ID (what an owner the user namespace does not map appears
+/// as) and no range of `/proc/self/uid_map` covers it ([`UidMapScan`]); else `None`. Reads
+/// the two /proc files only on this rare path; a read that fails gives `None`.
+pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<Unmapped> {
+    let mut buf = [0u8; 64];
+    let n = read_proc_text(sys, b"/proc/sys/kernel/overflowuid\0", &mut buf)?;
+    let text = buf.get(..n)?;
+    let digits = text.trim_ascii();
+    let overflow = core::str::from_utf8(digits).ok()?.parse::<u32>().ok()?;
+    if overflow != uid {
+        return None;
+    }
+    let fd = sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/uid_map"), O_RDONLY | O_CLOEXEC, 0).ok()?;
+    let mut scan = UidMapScan::new(uid);
+    let mut chunk = [0u8; 256];
+    // Stops as soon as the answer is fixed (a covering range, or a map past the kernel's size).
+    let complete = loop {
+        if scan.settled() {
+            break true;
+        }
+        match sys.read(fd, &mut chunk) {
+            Ok(0) => break true,
+            Ok(n) => scan.feed(chunk.get(..n).unwrap_or_default()),
+            Err(e) if e == Errno::EINTR => {}
+            Err(_) => break false,
+        }
+    };
+    let _ = sys.close(fd);
+    if complete { scan.finish() } else { None }
+}
+
+/// Up to `buf.len()` bytes of the file at `path` (NUL-terminated): the count read.
+fn read_proc_text<S: Sys>(sys: &S, path: &[u8], buf: &mut [u8]) -> Option<usize> {
+    let kpath = KStr::from_nul_terminated(path).ok()?;
+    let fd = sys.openat(Fd::CWD, kpath, O_RDONLY | O_CLOEXEC, 0).ok()?;
+    let r = sys.read(fd, buf).ok();
+    let _ = sys.close(fd);
+    r
 }
 
 /// The contents of `fd` to its end, `hint` bytes expected; `None` if a read fails or the file

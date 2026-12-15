@@ -7,7 +7,7 @@
 
 use core::ffi::c_void;
 use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_NONBLOCK, O_RDONLY, Stat};
-use niji_trust::trust::{Facts, Identity, Kind, Reason, Verdict};
+use niji_trust::trust::{Facts, Identity, Kind, Reason, S_IFMT, S_IFREG, Verdict};
 use crate::conv;
 
 /// `AT_FDCWD` (kernel UAPI `linux/fcntl.h`): a relative path is taken from the current directory.
@@ -17,9 +17,8 @@ const AT_FDCWD: i64 = -100;
 pub(crate) enum Opened {
     /// No such file, one that could not be opened, or an empty one (never reported).
     Absent,
-    /// A file that is not used, and the version that was refused (for the report). Read by the
-    /// loader's readers (and its tests), not by the locale reader, which reports from its judge.
-    #[allow(dead_code)]
+    /// A file that is not used, and the version that was refused (for the report; the locale
+    /// reader reports from its judge, so it ignores the fields).
     Ignored(Reason, Identity),
     /// A file the policy trusts that could not be mapped (for want of memory or address space).
     Unmapped,
@@ -51,6 +50,11 @@ pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, ma
     }
     let mut st = Stat::default();
     if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
+        let _ = crate::ffi_sys::niji_sys_close(fd);
+        return Opened::Absent;
+    }
+    if st.size == 0 && st.mode & S_IFMT == S_IFREG {
+        // An empty file is as good as none (never reported).
         let _ = crate::ffi_sys::niji_sys_close(fd);
         return Opened::Absent;
     }

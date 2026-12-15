@@ -1192,11 +1192,11 @@ pub(super) fn read_cache() -> Option<(&'static [u8], Cache<'static>)> {
         return None;
     }
     let mut path = PathBuf::default();
-    let (f, fd) = if search::prefixed(search::CACHE_FILE, &mut path) { path.c_str().and_then(open_whole) } else { None }?;
-    let _ = crate::ffi_sys::niji_sys_close(fd);
+    let p = if search::prefixed(search::CACHE_FILE, &mut path) { path.c_str() } else { None }?;
+    let (f, id) = super::trusted::system_file(niji_ld::trust::Kind::Cache, p)?;
     let parsed = Cache::parse(f);
     if parsed.is_none() {
-        unmap_view(f.as_ptr().expose_provenance(), f.len());
+        super::trusted::malformed(niji_ld::trust::Kind::Cache, &id, f, p);
     }
     parsed.map(|c| (f, c))
 }
