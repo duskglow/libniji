@@ -445,7 +445,7 @@ pub fn lbss_head_errors(sections: &str) -> Result<(), String> {
     };
     let (Some((bss, size)), Some((lbss, _))) = (find(".bss"), find(".lbss")) else { return Ok(()) };
     let end = bss + size;
-    if end % 4096 != 0 && lbss >= (end | 0xfff) + 1 {
+    if end % 4096 != 0 && lbss > (end | 0xfff) {
         return Err(format!(".lbss at {lbss:#x}, past the page .bss ends on ({end:#x}): a page-aligned table left in .lbss"));
     }
     Ok(())
