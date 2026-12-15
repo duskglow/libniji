@@ -264,11 +264,13 @@ fn secure_refusal_and_dlopen_binding() {
     for (n, want) in [("libsd.so.1", 41), ("libm.so.6", 42)] {
         let p = prog(&d, &ld, &format!("p_{n}"), "link", n);
         let (w, ok) = (dir_of(&d, &format!("w_{n}"), &[(n, want, 0o775)]), dir_of(&d, &format!("ok_{n}"), &[(n, want, 0o755)]));
-        let at = |dir: &Path| [(unrelated.as_path(), "/etc/ld.so.cache"), (dir, "/usr/lib")];
-        let (sec, plain) = both(&p, &at(&w));
+        fn at<'a>(u: &'a Path, dir: &'a Path) -> [(&'a Path, &'static str); 2] {
+            [(u, "/etc/ld.so.cache"), (dir, "/usr/lib")]
+        }
+        let (sec, plain) = both(&p, &at(&unrelated, &w));
         assert_eq!(sec.status.code(), Some(127), "secure: group-writable {n} from a default directory is refused: {}", String::from_utf8_lossy(&sec.stderr));
         assert_eq!(plain.status.code(), Some(want), "plain: the same {n} binds: {}", String::from_utf8_lossy(&plain.stderr));
-        let (sec, _) = both(&p, &at(&ok));
+        let (sec, _) = both(&p, &at(&unrelated, &ok));
         assert_eq!(sec.status.code(), Some(want), "secure: {n} not writable binds: {}", String::from_utf8_lossy(&sec.stderr));
     }
     // The cache's answer: refused in the secure run when group-writable.
