@@ -30,7 +30,7 @@ maple-tree work at map time and at exit) is the only kernel work that differs.
 ## Evidence
 
 Method as LOADER-FILES-TRUST-4: `perf stat -r 50 -e instructions:u,instructions:k,page-faults env LD_LIBRARY_PATH=<dir>
-<prog>`, the `puts("hi")` program linked per variant. **15** interleaved rounds instead of 3, because shiki's load
+<prog>`, the `puts("hi")` program linked per variant. **15** interleaved rounds instead of 3, because the build host's load
 average was 15-30 throughout and a single round's kernel count spreads by ~50k. Numbers are the **median of the
 per-round paired differences** against base, with the IQR. The noise floor is `LbCbx`, a byte-identical copy of base's
 two files in another directory.
