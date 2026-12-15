@@ -830,7 +830,7 @@ fn a_segment_after_the_first_maps_one_growth_step_first() {
     let mut big = Vec::new();
     while big.last().is_none_or(|&p: &usize| p & !(SEG - 1) == seg0) {
         assert!(big.len() <= 16 * 4, "16 slabs of 64 KiB blocks fill the first segment");
-        big.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).expect("a block under the limit").addr);
+        big.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr);
     }
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 2 * slab, "8 and 4 slabs do not fit the limit: the new segment maps its metadata and 2");
     for p in big.into_iter().chain([a]) {
