@@ -1,0 +1,3 @@
+# ORACLE-BUILD-RACE-3 plants. Run: cargo xtask plants handoff/ORACLE-BUILD-RACE-3-plants.txt --dir <new RAM dir>
+# The shared builder links under a name of its own and renames it onto the final name; the revert writes the final name (a program run while it is relinked fails to start).
+oracle-write-in-place | crates/core/tests/support/oracle.rs | lit:    let tmp = sibling(out, &tag); ==>     let tmp = out.to_path_buf(); | cargo test -p niji --test oracle_freshness a_program_being_run_is_never_rewritten_in_place | msg:starting the program while it is rebuilt|not a whole build|only [0-9]+ starts ended|assertion failed

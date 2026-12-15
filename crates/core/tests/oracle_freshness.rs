@@ -92,7 +92,8 @@ impl Drop for SetOnDrop<'_> {
 /// half-written file). One thread starts the program in a loop while the other rebuilds it with a
 /// changed header each round (the stamp is stale, so every round links). The rebuilds begin only after
 /// the first start and go on until `MIN_OVERLAP` more starts have ended, within `MAX_ROUNDS`; no
-/// start may fail, and every exit status must be one the header named (a whole file).
+/// start may fail, and every run must print a number the header named (a whole file). The program
+/// prints the number, so no round can wrap in an exit status.
 #[test]
 fn a_program_being_run_is_never_rewritten_in_place() {
     // Trace: no spec clause (test-harness behaviour: a shared test program is replaced atomically).
@@ -100,7 +101,6 @@ fn a_program_being_run_is_never_rewritten_in_place() {
     const MIN_ROUNDS: i32 = 40;
     const MAX_ROUNDS: i32 = 400;
     const MIN_OVERLAP: u32 = 5;
-    const MAX_WAIT_SPINS: u32 = 1_000_000;
     if skip_note::missing("cc") {
         skip_note::skipped("skipped: no C compiler");
         return;
@@ -108,30 +108,29 @@ fn a_program_being_run_is_never_rewritten_in_place() {
     let dir = crate::scratch::base().join(format!("oracle-race-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("main.c"), "#include \"v.h\"\nint main(void) { return V; }\n").unwrap();
+    std::fs::write(dir.join("main.c"), "#include <stdio.h>\n#include \"v.h\"\nint main(void) { printf(\"%d\\n\", V); return 0; }\n").unwrap();
     std::fs::write(dir.join("v.h"), "#define V 1\n").unwrap();
     let out = dir.join("prog");
     assert!(compile(&dir, &out, false));
+    let (first_start, first_start_ended) = std::sync::mpsc::channel::<()>();
     let builder_done = AtomicBool::new(false);
     let runner_done = AtomicBool::new(false);
     let starts = AtomicU32::new(0);
     let last = std::thread::scope(|s| {
         let runner = s.spawn(|| {
             let _end = SetOnDrop(&runner_done);
+            let first_start = first_start;
             while !builder_done.load(Ordering::Acquire) {
-                let st = Command::new(&out).status().unwrap_or_else(|e| panic!("starting the program while it is rebuilt: {e:?}"));
-                let code = st.code().unwrap_or(-1);
-                assert!((1..=MAX_ROUNDS + 1).contains(&code), "the program ended with {st:?}: not a whole build");
+                let res = Command::new(&out).output().unwrap_or_else(|e| panic!("starting the program while it is rebuilt: {e:?}"));
+                let printed = String::from_utf8_lossy(&res.stdout).trim().parse::<i32>().unwrap_or(-1);
+                assert!(res.status.success() && (1..=MAX_ROUNDS + 1).contains(&printed), "the program ended with {:?} printing {:?}: not a whole build", res.status, res.stdout);
                 starts.fetch_add(1, Ordering::Release);
+                let _ = first_start.send(());
             }
         });
         let _end = SetOnDrop(&builder_done);
-        let mut spins = 0u32;
-        while starts.load(Ordering::Acquire) == 0 && !runner_done.load(Ordering::Acquire) {
-            spins += 1;
-            assert!(spins < MAX_WAIT_SPINS, "the program was never started");
-            std::thread::yield_now();
-        }
+        // Ends on the first completed start, or when the runner's panic drops its sender.
+        let _ = first_start_ended.recv();
         let first = starts.load(Ordering::Acquire);
         let mut last = 1;
         for i in 2..=MAX_ROUNDS + 1 {
@@ -151,6 +150,7 @@ fn a_program_being_run_is_never_rewritten_in_place() {
         assert!(overlap >= MIN_OVERLAP, "only {overlap} starts ended while the program was rebuilt {last} times");
         last
     });
-    assert_eq!(exit_code(&out), last);
+    let res = Command::new(&out).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&res.stdout).trim(), last.to_string());
     let _ = std::fs::remove_dir_all(&dir);
 }
