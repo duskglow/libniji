@@ -891,3 +891,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-15\.2$'
 reason = "libniji start-up on Skylake-SP: 329 to 522 user instructions fewer on every libniji row, and one user page fault fewer on pie0 and res0 and two fewer on time: startup min pie0 114973 -> 114628 (faults 45 -> 44), pie3 175415 -> 174893 (faults 59), time 122901 -> 122555 (faults 48 -> 46); kstart pie0 114935 -> 114590 (faults 45 -> 44), pie3 175338 -> 174818, time 122863 -> 122517 (faults 48 -> 46); rstart pie0 114935 -> 114590 (faults 45 -> 44), res0 174246 -> 173917 (faults 49 -> 48); the system calls (30, 60, 30 and 43) did not change. The same runs measured 2026-12-15.1's products (p234) and the reference at exactly their 2026-12-15.1 values, faults included, so the change comes from the libraries: the same move as A-97 on Zen 1"
 ref = "RELEASE-SNAPSHOT-1215B"
+
+[[allow]]
+id = "A-100"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((636704|640584) bytes\); debug files installed: 26$'
+serial = '^2026-12-15\.2$'
+reason = "the loader's debug file grew from 636704 to 640584 bytes (26 debug files installed, unchanged) because ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 123d5873333a249b... at 2026-12-15.1, 97580d6d47ae2871... at 2026-12-15.2; EMPTY-MAIN-BOUND-DRIFT's auxiliary vector read, SEGMENT-GAPS-CLOSED's layout and LOADER-CACHE-SONAME's cache binding guard), as A-17, A-21, A-40, A-86, A-92 and A-96"
+ref = "RELEASE-SNAPSHOT-1215B"
