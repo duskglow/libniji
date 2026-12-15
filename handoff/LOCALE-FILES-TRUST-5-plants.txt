@@ -3,3 +3,8 @@ trust-debug-eager | crates/core/src/trust_report.rs | lit:report_in(sys, PATH_LO
 judge-reports-all | crates/core/src/trust_report.rs | lit:&& reportable(why) ==> && true | cargo test -p niji --test time_load locale_file_refusal | msg:directory is quiet|locale_file_refusal_is_reported_once.*(FAILED|panicked)
 judge-report-off | crates/core/src/trust_report.rs | lit:let _ = report_refused(sys, kind, &facts.id, path, why.name().as_bytes(), secure); ==> let _ = (path, why, secure); | cargo test -p niji --test time_load locale_file_refusal | msg:archive 0666|other owner|locale_file_refusal_is_reported_once.*(FAILED|panicked)
 locale-judge-admits | crates/boundary/src/locale.rs | lit:niji::trust_report::judge_file(&CSys, kind, facts, secure, path); ==> { let _ = (kind, secure, path); niji_trust::trust::Verdict::Use }; | cargo test -p niji-boundary --test s07_locale_symbols refused_locale_files | msg:one line per refused file|refused_locale_files_are_reported_once_each.*(FAILED|panicked)
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# trust-debug-eager: CAUGHT, caught by time_load repeated_locale_refusal_reads_no_environ
+# judge-reports-all: CAUGHT, caught by time_load locale_file_refusal_is_reported_once
+# judge-report-off: CAUGHT, caught by time_load locale_file_refusal_is_reported_once
+# locale-judge-admits: CAUGHT, caught by s07_locale_symbols refused_locale_files_are_reported_once_each
