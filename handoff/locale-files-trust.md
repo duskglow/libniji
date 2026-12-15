@@ -22,7 +22,9 @@ This leg (the gate only, no change of behaviour):
   `niji-trust` dependency, lock files updated). Plant `locale-via-ld`.
 - The four niji-products failures of the first gate (printf corpus, catalogs, fstree, iconv) came from the
   same fixture cause: all of niji-products passes in the gate on this head.
-- Plants: handoff/LOCALE-FILES-TRUST-3-plants.txt (fixture modes of the five conformance programs, the loader edge).
+- Plants: handoff/LOCALE-FILES-TRUST-3-plants.txt (4 CAUGHT, 2 EQUIVALENT with reason: s04/s06 compile a locale only when the host lacks it; the role host has it); the earlier file LOCALE-FILES-TRUST-plants.txt was rerun on this head (9 plants: 7 CAUGHT, 1 CAUGHT (timeout), 1 EQUIVALENT).
+- The programs also check the modes themselves (`test -z "$(find ... -perm /022)"`), because on a host whose system archive holds the locale a refused fixture fell back to the archive and the program still passed.
+- Jobs on the final head (host mei): locale-files-trust-3-gate3, -plants5, -plants6. Superseded: -gate, -gate2 (before the programs checked modes), -plants, -plants2, -plants3, -plants4 (failed or survivors before the check and the umask in the commands).
 
 Not done / open: no iconv_open-level test of a 0666 charmap; no setlocale before/after counts; D-X.253 record
 not written (the trace check reports it, report-only).

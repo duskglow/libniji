@@ -11,7 +11,7 @@ locale-reject-key | crates/legacy/src/global_locale.rs | lit:self.m.rejected(pat
 # cargo xtask plants results (9 plants: 7 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED, 1 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
 # locale-verdict-off: CAUGHT, caught by locale_ctype_l locale_files_take_the_verdict
 # locale-fallback-off: CAUGHT, caught by locale_ctype_l locale_files_take_the_verdict
-# locale-blocking-open: CAUGHT (timeout), caught by timeout: `cargo test -p niji-boundary --test locale_ctype_l locale_files_take_the_verdict` timed out after 120 s (--timeout <secs>; time lost waiting for a CPU not counted)
+# locale-blocking-open: CAUGHT (timeout), caught by timeout: `cargo test -p niji-boundary --test locale_ctype_l locale_files_take_the_verdict` timed out after 600 s (--timeout <secs>; time lost waiting for a CPU not counted)
 # locale-plain-judged: CAUGHT, caught by locale_ctype_l locale_files_take_the_verdict
 # locale-reject-magic: CAUGHT, caught by locale_data a_file_that_is_no_locale_file_is_absent_and_reported
 # locale-reject-image: CAUGHT, caught by locale_data a_file_that_is_no_locale_file_is_absent_and_reported

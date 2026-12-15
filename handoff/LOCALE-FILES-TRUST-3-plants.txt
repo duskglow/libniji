@@ -5,3 +5,10 @@ fixture-group-modes | conformance/c/s08_strto_internal_group.c | perl:s#chmod -R
 fixture-casecmp-modes | conformance/c/s04_casecmp_locales.c | perl:s#" chmod -R u=rwX,go=rX tr_TR[^"]*"#""# | sh -c 'umask 002; sh conformance/run.sh s04_casecmp_locales' | equivalent:prepare() runs only on a host that lacks the locale in its system archive; the role host has it, so the mutant is not reached here (the same chmod and check text is caught in the three rows above)
 fixture-quick-modes | conformance/c/s06_mbrtowc_quick_ceiling.c | perl:s#" chmod -R u=rwX,go=rX en_US.UTF-8;"#""# | sh -c 'umask 002; sh conformance/run.sh s06_mbrtowc_quick_ceiling' | equivalent:prepare() runs only on a host that lacks the locale in its system archive; the role host has it, so the mutant is not reached here (the same chmod and check text is caught in the three rows above)
 locale-via-ld | crates/boundary/src/locale.rs | lit:use niji_trust::trust::{self, ==> use niji_ld::trust::{self, | cargo test -p xtask a_loader_change_does_not_select_the_math_suites | msg:no niji-math suite
+# cargo xtask plants results (6 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 2 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# fixture-words-modes: CAUGHT, caught by no test the log names
+# fixture-legacy-modes: CAUGHT, caught by no test the log names
+# fixture-group-modes: CAUGHT, caught by no test the log names
+# fixture-casecmp-modes: EQUIVALENT
+# fixture-quick-modes: EQUIVALENT
+# locale-via-ld: CAUGHT, caught by xtask modules::affected::tests::a_loader_change_does_not_select_the_math_suites
