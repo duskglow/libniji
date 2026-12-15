@@ -1220,14 +1220,31 @@ pub(super) enum Unusable {
 /// the tunable again).
 pub(super) fn open_candidate(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>) -> Result<(i32, usize, &'static [u8], FileId), Unusable> {
     let mut st = niji_kernel::uapi::Stat::default();
-    let (fd, at, file, id) = open_candidate_in(path, page, env, checked, bind, &mut st)?;
+    let view = open_candidate_in(path, page, env, checked, bind, &mut st)?;
+    bind_view(view, path, bind, &st, checked)
+}
+
+/// The binding guard (TRUSTED-FILES-DESIGN section 4) on a candidate checked through its whole-file
+/// view: one that may not answer `bind`'s lookup is unmapped, closed, reported and skipped (and
+/// `checked` cleared).
+fn bind_view(view: (i32, usize, &'static [u8], FileId), path: &[u8], bind: Bind<'_>, st: &niji_kernel::uapi::Stat, checked: &mut Option<Checked<'static>>) -> Result<(i32, usize, &'static [u8], FileId), Unusable> {
+    let (fd, at, file, _) = view;
     if !bind.binds(|| super::trusted::soname_of_view(file)) {
         unmap_view(at, file.len());
         let _ = crate::ffi_sys::niji_sys_close(i64::from(fd));
-        super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
-        return Err(Unusable::Skip);
+        *checked = None;
+        return Err(unbound(st, path));
     }
-    Ok((fd, at, file, id))
+    Ok(view)
+}
+
+/// A candidate the binding guard refused: reported (a cache hit whose `DT_SONAME` does not bind to
+/// the name looked up) and skipped.
+#[cold]
+#[inline(never)]
+fn unbound(st: &niji_kernel::uapi::Stat, path: &[u8]) -> Unusable {
+    super::trusted::report_binding(st, path, super::trusted::Reason::Soname);
+    Unusable::Skip
 }
 
 fn open_candidate_in(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>, st: &mut niji_kernel::uapi::Stat) -> Result<(i32, usize, &'static [u8], FileId), Unusable> {
@@ -1343,33 +1360,6 @@ fn release_mapped(loaded: &map::Loaded, fd: i32, maps: &[(usize, usize); 3]) {
     }
 }
 
-/// [`open_candidate`] for a program start's dependency (LD-START-MAPS): the same verdict in the
-/// same order (the headers, `ET_EXEC`, the plan, then the dynamic section), without a whole-file
-/// view. The ELF header and program header table are read with one `pread` into the scratch arena;
-/// the plan is made from them against the file's length ([`map::plan_headers`]); the object is
-/// mapped by that plan and its dynamic section read from its mapped image, as the program's is
-/// ([`image_spans`], D-27.18). A refusal at that last step unmaps the object again. An
-/// executable-stack request, headers past [`HEAD_READ`] or a full arena take [`open_candidate`]'s
-/// path ([`Found::View`]); so does nothing else. For [`Found::Mapped`], `checked` receives the
-/// object in image mode (the reader the relocator uses), its plan and its dynamic section; for
-/// [`Found::View`], what [`open_candidate`] gives it.
-pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>) -> Result<Found, Unusable> {
-    let mut st = niji_kernel::uapi::Stat::default();
-    let found = open_start_in(path, page, env, checked, bind, &mut st)?;
-    let soname = || match (&found, checked.as_ref()) {
-        (Found::Mapped(_), Some(c)) => dyn_string(&c.dynm, elf::dt::SONAME),
-        (Found::View(_, _, file, _), _) => super::trusted::soname_of_view(file),
-        _ => None,
-    };
-    if !bind.binds(soname) {
-        found.release();
-        *checked = None;
-        super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
-        return Err(Unusable::Skip);
-    }
-    Ok(found)
-}
-
 /// What a search callback knows about the candidate it was handed: how the search reached it and
 /// the name it looked up (the binding guard, TRUSTED-FILES-DESIGN section 4).
 #[derive(Clone, Copy)]
@@ -1391,7 +1381,24 @@ impl Bind<'_> {
     }
 }
 
-fn open_start_in(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>, st: &mut niji_kernel::uapi::Stat) -> Result<Found, Unusable> {
+/// [`open_candidate`] for a program start's dependency (LD-START-MAPS): the same verdict in the
+/// same order (the headers, `ET_EXEC`, the plan, then the dynamic section), without a whole-file
+/// view. The ELF header and program header table are read with one `pread` into the scratch arena;
+/// the plan is made from them against the file's length ([`map::plan_headers`]); the object is
+/// mapped by that plan and its dynamic section read from its mapped image, as the program's is
+/// ([`image_spans`], D-27.18). A refusal at that last step unmaps the object again. An
+/// executable-stack request, headers past [`HEAD_READ`] or a full arena take [`open_candidate`]'s
+/// path ([`Found::View`]); so does nothing else. For [`Found::Mapped`], `checked` receives the
+/// object in image mode (the reader the relocator uses), its plan and its dynamic section; for
+/// [`Found::View`], what [`open_candidate`] gives it.
+///
+/// The binding guard is checked where the candidate is accepted, before the [`Found`] is made
+/// (a cache hit whose `DT_SONAME` does not bind is released, reported and skipped), so the
+/// accepted [`Found`] is built once, in place: in `found` (left as it was when the candidate is
+/// not used).
+pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>, found: &mut Option<Found>) -> Result<(), Unusable> {
+    let mut st = niji_kernel::uapi::Stat::default();
+    let st = &mut st;
     *checked = None;
     let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_CLOEXEC), 0);
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0).ok_or(Unusable::Skip)?;
@@ -1416,7 +1423,7 @@ fn open_start_in(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Ch
     let id = (st.dev, st.ino);
     let head: &'static [u8] = match read_headers(fd32, len) {
         Ok(Some(head)) => head,
-        Ok(None) => return start_by_view(fd32, len, id, page, env, checked),
+        Ok(None) => return start_by_view(fd32, len, id, page, env, checked, (path, bind, &*st)).map(|f| *found = Some(f)),
         Err(r) => return Err(refuse(r)),
     };
     let elf = elf::Elf::parse::<Native>(head).map_err(|e| refuse(niji_ld::dlopen::of_elf_error(e)))?;
@@ -1425,18 +1432,31 @@ fn open_start_in(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Ch
     }
     let plan = match map::plan_headers::<Native>(&elf, page, u64::try_from(len).unwrap_or(u64::MAX)) {
         Ok(plan) => plan,
-        Err(map::MapError::ExecutableStack) => return start_by_view(fd32, len, id, page, env, checked),
+        Err(map::MapError::ExecutableStack) => return start_by_view(fd32, len, id, page, env, checked, (path, bind, &*st)).map(|f| *found = Some(f)),
         Err(e) => return Err(refuse(niji_ld::dlopen::of_map_error(e))),
     };
     let loaded = match map::map_planned(&mut StartMapper { fd: fd32 }, &elf, &plan, head, page) {
         Ok(l) => l,
-        Err(e) => return Ok(Found::Unmapped(fd32, id, e)),
+        Err(e) => {
+            if !bind.binds(|| None) {
+                let _ = crate::ffi_sys::niji_sys_close(fd);
+                return Err(unbound(st, path));
+            }
+            *found = Some(Found::Unmapped(fd32, id, e));
+            return Ok(());
+        }
     };
     let mut maps = [(0usize, 0usize); 3];
     match image_object(fd32, head, &elf, loaded.bias, path, &mut maps) {
         Ok((elf, dynm)) => {
+            if !bind.binds(|| dyn_string(&dynm, niji_ld::elf::dt::SONAME)) {
+                let _ = crate::ffi_sys::niji_sys_close(fd);
+                release_mapped(&loaded, fd32, &maps);
+                return Err(unbound(st, path));
+            }
             *checked = Some(Checked { elf, plan, dynm });
-            Ok(Found::Mapped(Mapped { fd: fd32, id, loaded, maps }))
+            *found = Some(Found::Mapped(Mapped { fd: fd32, id, loaded, maps }));
+            Ok(())
         }
         Err(r) => {
             release_mapped(&loaded, fd32, &maps);
@@ -1495,8 +1515,10 @@ fn read_headers(fd: i32, len: usize) -> Result<Option<&'static mut [u8]>, Refusa
 /// path, which maps the file whole (rare: an executable-stack request, very long headers).
 #[cold]
 #[inline(never)]
-fn start_by_view(fd32: i32, len: usize, id: FileId, page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>) -> Result<Found, Unusable> {
-    view_candidate(fd32, len, id, page, env, checked).map(|(fd, at, file, id)| Found::View(fd, at, file, id))
+fn start_by_view(fd32: i32, len: usize, id: FileId, page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, guard: (&[u8], Bind<'_>, &niji_kernel::uapi::Stat)) -> Result<Found, Unusable> {
+    let (path, bind, st) = guard;
+    let view = view_candidate(fd32, len, id, page, env, checked)?;
+    bind_view(view, path, bind, st, checked).map(|(fd, at, file, id)| Found::View(fd, at, file, id))
 }
 
 /// The dependency mapped at load bias `bias` by the plan of `elf`, the parse of its first bytes
