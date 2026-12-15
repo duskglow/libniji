@@ -72,13 +72,10 @@ fn terminated<T>(buf: &mut [u8], path: &[u8], f: impl FnOnce(KStr<'_>) -> KResul
     f(KStr::from_nul_terminated(z).map_err(|_| Errno::ENOENT)?)
 }
 
-/// The image of the open regular file `fd` of `size` bytes, a compiled catalog (see the module
-/// documentation): mapped, its last byte read through the mapping; a file that does not end in a
-/// NUL (rare for a catalog) is unmapped and read into its copy instead.
+/// The image of the open regular file `fd` of `size` (non-zero) bytes, a compiled catalog (see the
+/// module documentation): mapped, its last byte read through the mapping; a file that does not end
+/// in a NUL (rare for a catalog) is unmapped and read into its copy instead.
 fn image_of(fd: Fd, size: usize, id: Identity) -> Load {
-    if size == 0 {
-        return Load::Image(Image { addr: EMPTY.as_ptr().expose_provenance(), len: 1, file_len: 0, map_len: 0, id });
-    }
     let Ok(region) = CSys.mmap(0, size, PROT_READ, MAP_PRIVATE, Some(fd), 0) else { return Load::Missing(Errno::ENOMEM) };
     #[cfg(feature = "selftest")]
     FILE_MAPS.fetch_add(1, Relaxed);
@@ -86,16 +83,6 @@ fn image_of(fd: Fd, size: usize, id: Identity) -> Load {
         return Load::Image(Image { addr: region.addr(), len: size, file_len: size, map_len: size, id });
     }
     let _ = raw::munmap(region.addr(), size);
-    copy_of(fd, size, id)
-}
-
-/// The image of the open regular file `fd` of `size` bytes, a text file (the alias file, which
-/// does not end in a NUL): read straight into its copy, never mapped (no page of it is touched
-/// twice).
-fn text_of(fd: Fd, size: usize, id: Identity) -> Load {
-    if size == 0 {
-        return Load::Image(Image { addr: EMPTY.as_ptr().expose_provenance(), len: 1, file_len: 0, map_len: 0, id });
-    }
     copy_of(fd, size, id)
 }
 
@@ -129,8 +116,10 @@ fn copy_of(fd: Fd, size: usize, id: Identity) -> Load {
     Load::Image(Image { addr: copy, len: got.saturating_add(1), file_len: got, map_len, id })
 }
 
-/// The image of the regular file at `path`, made by `image` from its descriptor, size and identity.
-fn open_image(path: &[u8], image: fn(Fd, usize, Identity) -> Load) -> Load {
+/// The image of the regular file at `path`: a compiled catalog's by [`image_of`]; a text file's
+/// (`text`: the alias file, which does not end in a NUL) read straight into its copy, never mapped,
+/// so no page of it is touched twice.
+fn open_image(path: &[u8], text: bool) -> Load {
     #[cfg(feature = "selftest")]
     FS_CALLS.fetch_add(1, Relaxed);
     let fd = match with_path(path, |p| CSys.openat(Fd::CWD, p, O_RDONLY | O_CLOEXEC | O_NONBLOCK, 0)) {
@@ -139,7 +128,9 @@ fn open_image(path: &[u8], image: fn(Fd, usize, Identity) -> Load) -> Load {
     };
     let r = match CSys.fstat(fd) {
         Ok(st) if st.mode & S_IFMT == S_IFREG => match usize::try_from(st.size) {
-            Ok(size) => image(fd, size, identity(&st)),
+            Ok(0) => Load::Image(Image { addr: EMPTY.as_ptr().expose_provenance(), len: 1, file_len: 0, map_len: 0, id: identity(&st) }),
+            Ok(size) if text => copy_of(fd, size, identity(&st)),
+            Ok(size) => image_of(fd, size, identity(&st)),
             Err(_) => Load::NotRegular,
         },
         _ => Load::NotRegular,
@@ -158,11 +149,11 @@ impl intl::Host for Catalogs {
     }
 
     fn load(&self, path: &[u8]) -> Load {
-        open_image(path, image_of)
+        open_image(path, false)
     }
 
     fn load_text(&self, path: &[u8]) -> Load {
-        open_image(path, text_of)
+        open_image(path, true)
     }
 
     fn unload(&self, image: &Image) {
