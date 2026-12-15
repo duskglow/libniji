@@ -1,45 +1,40 @@
-# SEGMENT-GAPS-CLOSED: handoff (leg 1 done, leg 2 next)
+# SEGMENT-GAPS-CLOSED: handoff (leg 2, hand-back)
 
-Branch `task/segment-gaps-closed`, head 8395441d7 (commit body says WIP: proof not run yet). Role shiki:~/w/sh4.
+Branch `task/segment-gaps-closed`; code head db538309e, then the docs-only commit holding this file. Role shiki:~/w/sh4.
 
-## Done (leg 1)
-- Rule (D-X.288, row in plan/07-decisions/x-implementation-decisions.md): the read-only PT_LOAD of libc.so.6 and
-  ld.so starts on the page after the text. `RO_LEAD` (`.niji_ro_lead`, xtask/src/so/checks.rs): output section at
-  `ALIGN(CONSTANT (MAXPAGESIZE))`, `KEEP` of an empty `"a"` input from `ro_lead_object` (generated .o), padded to
-  `ALIGN(ALIGNOF(.startup_ro))` (libc, in `RODATA1_FIRST`) or the text's 64 KiB phase (ld.so, `ldso_phase_script`).
-  The lead object is an input of both libc links (so.rs `link_libc`, reused by the relink) and of `LdLink::link`.
-- Checks: `segment_gap_errors`/`check_segment_gaps` (each PT_LOAD starts on the page the previous ends on) run in
-  `check_libc_so` and `check_interp_ro_phase`; `read_only_segment_errors` now wants `.startup_ro` at the RO
-  segment's first address on its alignment; `interp_ro_phase_errors` now reads `readelf -SW` (.rodata vs .text).
-- Test extended: so/tests.rs `startup_group_first_keeps_one_read_only_segment_at_every_text_size` (libc shape and
-  ld.so shape, 16 text phases; no gap with the rules, gaps without). 3 related unit tests pass on sh4.
+## Decisions in force
+- D-X.288 (plan/07-decisions/x-implementation-decisions.md): the read-only PT_LOAD of libc.so.6 and ld.so starts on
+  the page after the text, led by `.niji_ro_lead` (zero file bytes up to `.startup_ro`'s alignment in libc, the text's
+  64 KiB phase in ld.so). Content addresses do not move. Report option (a); the padding is never executable.
+- `cargo xtask so` refuses an image with a gap between PT_LOADs (`segment_gap_errors`) or a lead that is not
+  `PROGBITS` with flags `A` (`ro_lead_errors`, added in leg 2: without the lead object GNU ld made the padding
+  `NOBITS WA` in libc and `PROGBITS W` in ld.so, and the gap checks still passed; plants libc-link-no-lead and
+  ldso-link-no-lead survived until then).
 
-## Toy findings (do not redo; scripts in ~/work/SEGMENT-GAPS-CLOSED/ on shiki)
-- A pad with no input section: GNU ld 2.42 makes it NOBITS WA in the text segment (RWX). `(READONLY)` type: NOBITS,
-  own extra PT_LOAD. A pad inserted at the text's end byte or with `-z max-page-size=0x10000`: joins the R E
-  segment (padding executable). Page-aligned pad + empty "a" input with the real 4 KiB max page: correct.
-- Header rewrite survives strip/objcopy, but ld.so's file has no padding behind its gap (offset 0x80000 maps vaddr
-  0x81000): rejected.
-- Base (origin/next 476ae555) layout: libc text ends page 0x3ef000, RO at 0x3f0000 (1-page hole); header and RW
-  segments already gapless. ld.so text page end 0x80000, .rodata 0x81000 (offset 0x80000).
-- Correction: `executable_segment_errors` on next is intact (I misread a spliced sed range at first).
+## Proof (shiki, Haswell-EP, load 10-17 while plants and the gate ran)
+- VMA lists, plain dynamic start, ASLR off (method of docs/plans/TRUST-KERNEL-COST, smaps.sh): base (next 476ae555)
+  28 VMAs, head 26, Rss 1176K both. Gone: libc's `---p` page (c8f000-c90000) and the anonymous page inside ld.so's
+  gap (f7f000-f80000); that small anonymous mmap now merges with its neighbour (89a000-89e000).
+- Kernel instructions per start (swap2.sh/summ.py, perf stat -r 50 under `env LD_LIBRARY_PATH`, paired rounds vs
+  base; floor is a byte copy of base): 45 rounds: head -4.0k [IQR -7.4k, +0.8k], floor +1.4k [-3.5k, +6.1k];
+  15 rounds: head -5.9k [-15.0k, +1.1k], floor +3.7k [-4.5k, +5.9k]. Lower in both sets, but the IQRs overlap the
+  floor's, and the saving is below the report's -13.7k (that was measured against a different layout; it said the
+  per-VMA cost is non-additive).
+- User per start: head -5 / -4 (median paired), floor +50 / +44; faults 131.7 vs 131.8. Both <= next.
+- Logs: shiki ~/logs/segment-gaps-closed-counts{,-2}.log; scripts ~/work/SEGMENT-GAPS-CLOSED/proof.sh, summ.py.
+- A direct run without `env` is not possible: libniji resolves libc.so.6 only from its libdir or LD_LIBRARY_PATH,
+  never DT_RUNPATH (recorded difference), so that run (counts-direct) measured a failed start. Disregard it.
 
-## State of jobs
-- `segment-gaps-closed-so-head` (build, `cargo xtask so` of 8395441d7) started 07:2xZ; base products saved in
-  shiki:~/work/SEGMENT-GAPS-CLOSED/base/ (libc.so.6, ld-linux-x86-64.so.2 of 476ae555).
+## Jobs (shiki)
+segment-gaps-closed-plants-2 (9/9 CAUGHT on db538309e), segment-gaps-closed-counts-2 (45 rounds),
+segment-gaps-closed-gate-2 (direct tier; label segment-gaps-closed-gate is a killed run, rc 124, and a relaunch
+that never started), segment-gaps-closed-release-layout (NIJI_FULL_PROFILE so + hot_text_products), precheck.
 
-## Next steps (leg 2)
-1. `~/bin/jobwait segment-gaps-closed-so-head`; if red, read the failing check (likely a layout contract that
-   expects the RO segment start, e.g. STARTUP-DATA-WINDOWS, or hot_text checks) and adapt. Inspect
-   `readelf -lW` of both products: no gap, `.niji_ro_lead` in the R segment, not R E.
-2. Plants (docs/plants.md lines, `cargo xtask plants`): (a) drop `KEEP(*(.niji_ro_lead))` padding -> layout test
-   and `segment_gap_errors` red; (b) `segment_gap_errors` comparing `<=` / always Ok -> layout test red;
-   (c) `read_only_segment_errors` back to `at != ro[0]` -> layout test red; (d) `interp_ro_phase_errors` always Ok.
-3. Proof (docs/plans/TRUST-KERNEL-COST/ scripts: smaps.sh, setup*.sh, swap*.sh, summ.py): VMA list ASLR off (no
-   `---p` hole inside libc, no anon map inside ld.so); 15 paired rounds kernel instr head vs base with floor copy;
-   faults and user rows <= next. Pair base = saved base dir.
-4. Gate: `cargo xtask precheck`, `cargo xtask affected --run` (label segment-gaps-closed-gate); §9 start-up checks:
-   `cargo xtask test` products step and `NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1 cargo xtask
-   nextest --test hot_text_products` (label segment-gaps-closed-release-layout).
-5. Final commit subject without WIP body line; release note `docs/release-notes.d/SEGMENT-GAPS-CLOSED.md` (one line:
-   fewer mappings per start); report json; handback-check; JOBS: gate, plants, counts, release layout gate.
+## Not to redo
+Toy findings of leg 1 (pad variants, header rewrite) stand; see D-X.288's rejected list.
+
+## Open
+- Kernel saving is moderate evidence (IQR overlap at this load). A quiet-host rerun of proof.sh 45 would tighten it.
+- INFORMATIONAL: two START-WRITABLE-LAYOUT jobs (release-layout-2/-3) have been waiting in shiki:~/w/sh4 since ~02:00Z.
+  Their `pgrep -f "shared:start-writable-layout-gate-N"` loop matches its own shell, so it never ends. Left
+  running (not mine).
