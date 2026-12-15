@@ -12,3 +12,15 @@ ids-empty-env | xtask/src/records/mod.rs | lit:flag.or(env.filter(|s| !s.is_empt
 ids-branch-case | xtask/src/records/mod.rs | lit:.map(str::to_ascii_uppercase) ==> .map(str::to_string) | cargo test -p xtask -- records::tests | msg:story_comes_from_the_flag_then_the_environment_then_the_task_branch \.\.\. FAILED
 ids-branch-prefix | xtask/src/records/mod.rs | lit:b.strip_prefix("task/") ==> Some(b) | cargo test -p xtask -- records::tests | msg:story_comes_from_the_flag_then_the_environment_then_the_task_branch \.\.\. FAILED
 ids-role-branch | xtask/src/records/mod.rs | lit:let synced = std::fs::read_to_string(root.join(".synced")).ok()?; ==> let synced = std::fs::read_to_string(root.join(".synced")).ok().filter(|_| false)?; | cargo test -p xtask -- records::tests | msg:story_comes_from_the_flag_then_the_environment_then_the_task_branch \.\.\. FAILED
+# cargo xtask plants results (11 plants: 11 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# ids-other-story: CAUGHT, caught by xtask modules::records::tests::issued_lists_only_the_story_and_nothing_from_an_oversized_file
+# ids-malformed-line: CAUGHT, caught by xtask modules::records::tests::new_writes_a_skeleton_that_check_rejects_until_filled
+# ids-no-check: CAUGHT, caught by xtask modules::records::tests::new_writes_a_skeleton_that_check_rejects_until_filled
+# ids-placeholder-checked: CAUGHT, caught by xtask modules::records::tests::new_writes_a_skeleton_that_check_rejects_until_filled
+# ids-refusal-no-how: CAUGHT, caught by xtask modules::records::tests::new_writes_a_skeleton_that_check_rejects_until_filled
+# ids-no-size-cap: CAUGHT, caught by xtask modules::records::tests::issued_lists_only_the_story_and_nothing_from_an_oversized_file
+# ids-env-before-flag: CAUGHT, caught by xtask modules::records::tests::story_comes_from_the_flag_then_the_environment_then_the_task_branch
+# ids-empty-env: CAUGHT, caught by xtask modules::records::tests::story_comes_from_the_flag_then_the_environment_then_the_task_branch
+# ids-branch-case: CAUGHT, caught by xtask modules::records::tests::story_comes_from_the_flag_then_the_environment_then_the_task_branch
+# ids-branch-prefix: CAUGHT, caught by xtask modules::records::tests::story_comes_from_the_flag_then_the_environment_then_the_task_branch
+# ids-role-branch: CAUGHT, caught by xtask modules::records::tests::story_comes_from_the_flag_then_the_environment_then_the_task_branch
