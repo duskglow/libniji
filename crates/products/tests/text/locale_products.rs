@@ -182,7 +182,7 @@ fn seal_run(wrap: &[String], exe: &Path, locales: &Path, arg: Option<&str>) -> (
     c.env_clear().env("LOCPATH", locales).env("LANG", "en_US.UTF-8").env("LD_DEBUG", "trust");
     c.args(arg);
     let o = c.output().unwrap();
-    let status = o.status.code().or_else(|| o.status.signal().map(|n| n + 128));
+    let status = o.status.code().or_else(|| o.status.signal().map(|n| n.saturating_add(128)));
     assert!(o.status.success(), "{} {arg:?} failed: status {status:?}", exe.display());
     let out = String::from_utf8_lossy(&o.stdout).into_owned();
     let kernel = out.lines().find_map(|l| l.strip_prefix("mseal ")).map(str::to_string);
