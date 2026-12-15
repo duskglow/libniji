@@ -171,3 +171,126 @@ the TRUST-MSEAL hand-back). A kernel without `mseal` pays that check and one fai
 made by the first `setlocale` that loads a file, never at start-up. A `fork` child inherits the
 sealed mappings and the off switch; `execve` replaces the address space (mseal(2)). Not probed on a 6.10+ kernel: no
 lab build host runs one (the test's sealed half skips there with its reason).
+**PKU (not adopted).** Protection keys restrict which threads may read or write pages. These mappings are already
+read-only, and their contents are not secret, so a key protects nothing here. Keys are also scarce (15) and the
+program allocates from the same set (pkeys(7)).
+
+**Copying instead of mapping (not adopted).** A copy makes a later in-place change harmless, but it reads the whole
+file (61 KB per start for F2, 3 MB for F4) where a mapping touches a few pages. The threat it covers is (a) in
+section 3: root writing in place.
+
+## 5. The detection path
+
+One verdict type, three outcomes: **use**, **absent** (no file, which is normal and never reported), **ignored(reason)**.
+Ignored means the reader goes on exactly as if the file were absent, which is already its tested fallback:
+
+| file | where the reader takes "ignored" | what the program sees |
+|---|---|---|
+| F1 | `entry.rs`, the preload file read: `file = &[]` | no preloads from the file (the environment's still apply) |
+| F2 | `read_cache` returns `None` (today's "inconsistent" path); a binding-guard miss skips one entry in the search | default directories, as with no cache |
+| F3 | `exec_stack.rs` `open_dir`/`scan` already return false | the object is refused, as today: ignoring a permission-granting file denies |
+| F4/F5 | `Glue::map` returns an error, taking the locale loader's existing "not installed" path | what an absent archive or file gives today (TF-5 states it and tests it) |
+| F6 | as F4 (the real user is trusted, so only mode or type failures apply) | as F4 |
+| F8 | `read_open` returns `(None, id)` | what an unreadable zone file gives today (TF-6 states it and tests it) |
+
+**The report.** It is one RFC 3164 datagram to `/dev/log`: `<PRI>niji-trust[PID]: ignored FILE (REASON) for PROGRAM`.
+FILE and PROGRAM are capped, and the text holds no file contents. The datagram is sent with `MSG_DONTWAIT |
+MSG_NOSIGNAL` from a private socket (`SOCK_DGRAM|SOCK_CLOEXEC`), with no `connect`, no retry and no wait: if the
+logger is full or absent, the record is dropped. It never touches the program's `openlog` state or descriptors. The
+loader sends it with its own raw calls (libc is not up yet), and libc through the same small function; it does not
+go through `core::log`'s 'wait up to `WAIT_NS`' delivery. It is skipped when a seccomp filter is active (the
+`Seccomp:` line of `/proc/thread-self/status`, the primitive D-11.11 already uses), because a filter that kills on
+`socket` would turn a report into a crash. The proposed priority is `LOG_AUTHPRIV | LOG_CRIT`: security events go to
+the restricted log, at high severity. That choice needs the owner's ruling (section 8). An `LD_DEBUG` category
+`trust` also prints the line on standard error, in processes that are not secure only.
+
+**Rate limit, once per file version.** A version is the identity `(dev, ino, size, mtime, ctime)` the `fstat`
+already gave.
+
+* In-process: one bit per kind and identity, so a process reports a file once.
+* Across processes, unprivileged ones only: before sending, create the marker `/dev/shm/niji-trust-<euid>-<kind>-<hash of identity>`
+  with `O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC`, 0600, and no content. `EEXIST` with a marker of this euid, mode 0600,
+  means the file was reported already. A marker of another owner (a squat) is no reason to stay silent: report.
+  tmpfs clears the markers at boot, and a new file version has a new name.
+* Privileged (secure) processes write nothing: they log once per process, and the logger's own rate limit bounds
+  the rest. That is the "privileged processes only log" rule.
+
+Every path above runs only after a file has failed, so the common path pays nothing for the reporting.
+
+## 6. Build plan
+
+Each story has a brief in `handoff/TRUSTED-FILES-DESIGN/<BRIEF-ID>.md` (the id after the TF number). Each is small, lands on its own, and proves itself with a corrupted-file test per file, plants, and counts
+on the start-up rows. Order: TF-1 and TF-2 first; TF-3 to TF-7 in any order after them.
+
+1. **TF-1 TRUST-VERDICT** (S). A pure policy in a crate that makes no system calls (next to `ld/src/exec_list.rs`,
+   whose `trusted` it absorbs): `verdict(facts, who) -> Use | Ignored(Reason)`. `facts` is type, owner, mode,
+   size and identity; `who` is secure or not, real UID, and a lazy loader-owner query. Plus one boundary
+   helper, `open_trusted(kind, path) -> Absent | Ignored(reason, id) | Mapped(view, id)` (openat, fstat, verdict,
+   map). This is the only way a reader in the loader or locale code gets a view of a system file; an `xtask static`
+   check forbids `open_whole` or `Mapper::map` on a constant path outside it. Proof: a unit table over owner, mode
+   and type, ACL-mask mode included; plants on each clause. Cost: none (nothing switched yet).
+2. **TF-2 TRUST-REPORT** (S). The sender, the markers and the seccomp skip of section 5, plus a `selftest`-only hook
+   that redirects the socket path. Proof: 20 processes reading one bad file give exactly one record; a new version
+   gives one more; a marker squatted by another user does not silence the report; under a seccomp filter that kills on
+   `socket`, the program exits 0 and sends no record; a secure (set-group-ID, as `tests/secure_env.rs` builds it)
+   program leaves no marker. Cost: none on the common path.
+3. **TF-3 LOADER-FILES-TRUST** (S). F1 and F2 through `open_trusted`, with `fstat` in place of `lseek`. Proof:
+   the cache corpus of threat model rule 5, extended with a cache of mode 0666, a FIFO and a directory at the path,
+   and a cache owned by the user run under a secure program: the program starts from the default directories and
+   logs one record. A preload file of mode 0666: nothing is preloaded, and a record is sent. Counts: start-up rows
+   before and after (expected +720 kernel and ±0 user instructions per dynamic start); `dlopen` rows.
+4. **TF-4 LOADER-CACHE-SONAME** (S). The binding guard (section 4). Proof: a cache from our ldconfig with two entries
+   swapped: each name binds the right object through the default directories and a record is sent; the
+   development-link and no-`DT_SONAME` shapes still resolve through the cache. It needs a differences row (a stale
+   or hostile cache entry is skipped; RULING, section 8). Counts: start-up rows (expected: one compare per cached object).
+5. **TF-5 LOCALE-FILES-TRUST** (S). F4 to F6 through `open_trusted` (the `fstat` is already there). Proof: an
+   archive of mode 0666, one with bad magic, one with out-of-range offsets, and an `LC_CTYPE` owned by another user
+   under `LOCPATH`: `setlocale` behaves as with the file absent, and each case sends one record. Counts: the
+   `setlocale` rows (user instructions only).
+6. **TF-6 EXECSTACK-AND-ZONE-REPORT** (XS). F3 keeps its rule (now TF-1's) and reports an ignored fragment or
+   directory. F8 takes the owner rule for `/etc/localtime` and the default zone directory. Proof: a fragment of mode
+   0666 still refuses the object, with one record; a world-writable zone file at the default path gives
+   the unreadable-zone result and one record.
+7. **TF-7 WRITERS-VERITY** (XS). `replace_file` turns on fs-verity before the rename when the file system accepts it.
+   Proof: on a file system without verity (the default), writes behave exactly as before (existing ldconfig and
+   localedef tests). On one with verity, the new file has `STATX_ATTR_VERITY` and cannot be opened for writing.
+   That half needs an ext4 image made with `-O verity` and mounted, which is a root action: RULING for the host
+   setup, or the test is skipped with a printed reason.
+8. **TF-8** (constraint, not a story now). Whenever the loader symbol cache (F12) is built, it comes from its first
+   commit through `open_trusted` and TF-4's binding rule (an entry is checked against the objects' build IDs before
+   use), written through `replace_file`.
+
+## 7. Decision row proposed for the owner
+
+| D-X.253 | **Files libniji trusts are verified before use; failures are ignored and reported once per version
+(TRUSTED-FILES-DESIGN, owe #347; proposed).** A file libniji reads and acts on unasked (the loader's preload file
+and cache, the execstack allowlist, the locale archive and locale files, the default zone file, and any future
+cache) is used only when one `fstat` of the opened descriptor shows a regular file, owned by root or by the
+owner of libniji's loader (in a process that is not secure, also by its real user), not writable by group or others
+(ACL masks included), and within its kind's size and magic. Otherwise it is ignored exactly as if absent, the
+process continues, and one `LOG_AUTHPRIV\|LOG_CRIT` datagram goes to `/dev/log` (non-blocking, skipped under a
+seccomp filter), once per file identity per process. Unprivileged processes also dedupe across processes with an
+`O_EXCL` marker in `/dev/shm`; secure processes write nothing. A loader cache entry whose object's `DT_SONAME` is
+neither the name looked up nor that name plus a `.` suffix is skipped. libniji's writers turn on fs-verity before
+the rename where the file system allows it; readers do not depend on it. mseal and PKU are not used for this.
+Cost: +720 kernel instructions per dynamic start (one `fstat` for one `lseek`, kernel 6.8), 0 elsewhere.
+Evidence: docs/plans/TRUSTED-FILES-DESIGN.md. |
+
+## 8. Rulings needed and open questions
+
+* **R1 (the row above).** Recommend: adopt as written.
+* **R2: the cost of F2/F1.** +720 kernel instructions per dynamic start. Recommend: accept, measured in TF-3; the
+  alternative (secure processes only) leaves the binding decision of ordinary processes unchecked.
+* **R3: the binding guard is a behaviour difference** for a cache whose entry names an object with another
+  `DT_SONAME`. Recommend: a differences row, and no compat option, because restoring the old behaviour re-opens
+  misbinding. That is the "very good reason" the row must state. Zero real entries are affected on the build host.
+* **R4: priority.** Recommend `LOG_AUTHPRIV | LOG_CRIT`, identifier `niji-trust`.
+* **R5: the cross-process marker in `/dev/shm`** (section 5). Recommend yes. The alternative is to rely on the
+  logger's own rate limit, which still lets a bad system file produce one record per process start.
+* **R6: a root host setup for TF-7's verity half** (an ext4 image with `-O verity`, loop-mounted). Recommend:
+  only if the owner wants verity proven; otherwise skipped with a printed reason.
+* **Q1 (owner's words).** "Privileged processes only log" is read here as: no standard-error output, and no files
+  written; the file is still ignored. Confirm.
+* **Q2.** Whether other tools that write these files (the reference's localedef and ldconfig, distribution
+  scripts) rewrite in place. Probe: inode before and after, in `unshare -r -m` on a copied prefix. If they do, the
+  mapped readers inherit the root-only `SIGBUS` case of section 3 (a).
