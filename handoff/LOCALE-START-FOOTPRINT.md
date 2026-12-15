@@ -5,7 +5,8 @@
   `rec-head/` from DYN-START-FAULTS's `rec.sh` and `classify.py`; kits `kit-base`, `kit-head`; `wl.sh` workload counts).
 * Landed here: `catalog::image_of` reads the last byte with pread. A NUL-terminated file is mapped as before. Any other
   file (the alias file, gencat catalogs) is read with pread into its NUL-terminated anonymous copy, never mapped.
-  ls en: 99 -> 98 faults (`locale.alias` page + copy page -> one kernel-written page). C unchanged.
+  Per-mapping maps: ls en 99 -> 98 (`locale.alias` page + copy page -> one kernel-written page); perf-stat medians
+  move within noise (ls en 98/98, sed 100/99, gawk 144/146, spread 2-4). C unchanged. Workloads unchanged.
 * Measured and dropped: checking only the standard ctype tables at load moved no fault (archive stays 9 pages: the
   pages `CtypeFile::parse` reads are the standard tables that `wide()` and the start use anyway). Reverted; the load
   check stays whole. The test now also covers corrupt alnum and tolower headers.
