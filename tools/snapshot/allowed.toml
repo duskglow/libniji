@@ -837,3 +837,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-15\.1$'
 reason = "libniji start-up on Zen 1: 20 to 181 user instructions fewer on every libniji row, one user page fault more on pie0 and res0 and two more on time: startup min pie0 114802 -> 114779 (faults 44 -> 45), pie3 175257 -> 175182 (faults 59), time 122756 -> 122736 (faults 47 -> 49); kstart pie0 114770 -> 114747 (faults 44 -> 45), pie3 175210 -> 175135, time 122724 -> 122704 (faults 47 -> 49); rstart pie0 114770 -> 114747 (faults 44 -> 45), res0 174051 -> 173870 (faults 48 -> 49); every fault count is the same in all runs (min = max), and the system calls (29, 59, 29) did not change. The same runs measured 2026-12-14.1's products (p234) at exactly their own 2026-12-14.1 values (startup pie0 114802, kstart pie0 114770, rstart res0 174051), and the reference's minimums did not move, so the change comes from the libraries, not the host. The start-up-reachable changes between the heads are DL-LAZY-START-COST-4 (crates/ld/src/reloc.rs, start.rs, elf.rs), the loader trust code moved into the new crates/trust and boundary/ld (entry, link, state, trusted, exec_stack; LOADER-FILES-TRUST) and crates/core/src/time.rs (zone report); not bisected"
 ref = "RELEASE-SNAPSHOT-1215A"
+
+[[allow]]
+id = "A-94"
+steps = '^rstart-zen1$'
+change = "added|removed"
+text = '^KCOUNT pie0 glibc user\[instr_median 10085[78] instr_min 100857 '
+serial = '^2026-12-15\.1$'
+reason = "instr_median of the reference's rstart pie0 row moved by 1 instruction (100858 -> 100857), with its minimum at 2026-12-14.1's value (100857) and the faults unchanged. Nothing in the snapshot changes the reference: run-to-run spread on the zen1 host, as A-16, A-19, A-36, A-38, A-43, A-85 and A-90"
+ref = "RELEASE-SNAPSHOT-1215A"
