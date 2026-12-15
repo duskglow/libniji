@@ -190,8 +190,8 @@ fn map_view(fd: i32, len: usize) -> Option<usize> {
 fn map_trusted(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
     let mut z = [0u8; 1024];
     z.get_mut(..path.len()).ok_or(Errno::ENAMETOOLONG)?.copy_from_slice(path);
-    let kind = trust_kind(path);
     let secure = process::secure();
+    let kind = trust_kind(path);
     let judge = |facts: &Facts| niji::trust_report::judge_file(&CSys, kind, facts, secure, path);
     match open_judged(z.get(..=path.len()).ok_or(Errno::ENAMETOOLONG)?, judge, map_view) {
         Opened::Mapped(file, id) => Ok((file.as_ptr().expose_provenance(), file.len(), identity_from(&id))),

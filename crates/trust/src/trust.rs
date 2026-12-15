@@ -287,7 +287,31 @@ fn owner_ok<R: FnOnce() -> u32,
 
 /// The verdict on a file of `kind` with `facts`, for `who`. The clauses are checked in the order
 /// type, owner, mode, size.
+///
+/// The common answer is decided here, inline and with no probe: a regular file of root's that no
+/// group or others can write, within the kind's size bounds is `Use` whoever asks (root owns it,
+/// and every `who` admits root). Anything else goes to [`verdict_checked`], which holds every
+/// clause and the owner probes, out of line: the same answer, kept off the start path.
 pub fn verdict<
+    R: FnOnce() -> u32,
+    F: FnOnce() -> Option<u32>,
+    U: FnOnce(u32) -> Option<Unmapped>,
+>(
+    kind: Kind,
+    facts: &Facts,
+    who: Who<R, F, U>,
+) -> Verdict {
+    let (least, most) = kind.bounds();
+    let plain = facts.mode & S_IFMT == S_IFREG && facts.uid == 0 && facts.mode & GROUP_OTHER_WRITE == 0;
+    if plain && u64::try_from(facts.size).is_ok_and(|n| n >= least && n <= most) {
+        return Verdict::Use;
+    }
+    verdict_checked(kind, facts, who)
+}
+
+/// [`verdict`]'s clauses in order, all of them: type, owner, mode, size.
+#[inline(never)]
+fn verdict_checked<
     R: FnOnce() -> u32,
     F: FnOnce() -> Option<u32>,
     U: FnOnce(u32) -> Option<Unmapped>,
