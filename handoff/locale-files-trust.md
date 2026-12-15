@@ -38,3 +38,9 @@ Not done / open: no iconv_open-level test of a 0666 charmap; no setlocale before
 not written (the trace check reports it, report-only).
 
 Do not redo: the fixture fixes above, the dependency change. Long jobs run detached (jobrun, jobwait).
+
+## Leg 9 (merge only)
+Branch task/locale-files-trust-9. Merged origin/next (929ae794c): reload.rs and s23_time_symbols.rs conflicted;
+kept next's `scratch::system_modes` and dropped this chain's duplicate chmod. Precheck green; plants rerun with
+LOCALE-FILES-TRUST-7-plants.txt (the older -plants.txt patterns no longer match sites; not touched).
+Pre-existing: the empty-main instruction bound red is next's own (EMPTY-MAIN-BOUND-DRIFT).
