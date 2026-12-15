@@ -1,6 +1,6 @@
 # TRUST-KERNEL-COST: where the +14.5k kernel instructions per dynamic start come from (owner #12646)
 
-Findings only; no product change. Host shiki (Linux 6.8.0-151, x86-64, kernel symbols hidden: `kptr_restrict=1`), the
+Findings only; no product change. Build host (Haswell-EP Xeon, Linux 6.8.0-151, x86-64, kernel symbols hidden: `kptr_restrict=1`), the
 four builds of LOADER-FILES-TRUST-4 (`~/work/LOADER-FILES-TRUST-4/{base,noop,head,nostart}`; base = 5d20d9f5, head =
 the merged branch, nostart = head with `entry.rs`/`image.rs` reverted). Scripts and raw outputs:
 [`TRUST-KERNEL-COST/`](TRUST-KERNEL-COST/). No spec clause (layout of the products).
