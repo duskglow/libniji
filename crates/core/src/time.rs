@@ -38,7 +38,7 @@ use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use crate::trust_report;
 use niji_kernel::uapi::{Stat, O_CLOEXEC, O_RDONLY};
-use niji_trust::trust::{self, Facts, Identity, Kind as TrustKind, Verdict, Who};
+use niji_trust::trust::{Facts, Identity, Kind as TrustKind, UidMapScan, Unmapped, Verdict};
 
 /// The system's default zone, used when `TZ` is unset.
 pub const LOCALTIME: &[u8] = b"/etc/localtime\0";
