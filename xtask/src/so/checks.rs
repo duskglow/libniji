@@ -354,8 +354,8 @@ pub(super) fn static_realloc_member(root: &Path, archive: &Path, work: &Path) ->
 /// `.rodata1` (the start-up read-only group, 64 KiB aligned) after `.rodata`, so the gap ahead of the group
 /// followed the text's size, and the linker starts a new segment where a gap holds a whole page: one or two
 /// read-only PT_LOADs by the text's size (DYN-START-BISECT-1120: two cost each dynamic start about 1,250
-/// user instructions, the loader's extra mapping). Placed first, the group starts the read-only segment on
-/// its alignment (the gap is the one between segments) and `.rodata` follows it without a gap.
+/// user instructions, the loader's extra mapping). Placed first, the group leads the read-only data, after the
+/// zero lead that starts the segment, and `.rodata` follows it without a gap.
 /// VALGRIND-DBG-RODATA (D-X.150): the group's output section is [`LIBC_SO_STARTUP_RO`], not `.rodata1`.
 /// D-X.288: the read-only segment starts on the text's next page with [`RO_LEAD`] up to the group's
 /// alignment, so no reserved page between them is left unmapped.
@@ -365,7 +365,7 @@ pub(super) const RODATA1_FIRST: &str = "SECTIONS\n{\n  .niji_ro_lead ALIGN(CONST
 /// It starts on the page after the text and holds zero file bytes up to where the read-only data's alignment or
 /// phase puts its first section, so the segments meet with no unmapped page between them (a loader's reservation
 /// left `PROT_NONE`, or free address space where the kernel maps the interpreter). GNU ld gives an output section
-/// with no input no read-only flags, so the link takes the empty input section of [`ro_lead_object`]. Never
+/// with no input no read-only flags, and so the link takes the empty input section of [`ro_lead_object`]. Never
 /// executable: it starts on a page of its own after the text, which ends the executable segment.
 pub(super) const RO_LEAD: &str = ".niji_ro_lead";
 
@@ -725,7 +725,7 @@ pub fn relocated_data_errors(sections: &str, bytes: &[u8]) -> Result<(), String>
     Ok(())
 }
 
-/// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, led by the start-up group.
+/// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, whose zero lead ([`RO_LEAD`]) is followed by the start-up group.
 pub(super) fn check_read_only_segment(so: &Path) -> Result<(), String> {
     let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
@@ -753,7 +753,7 @@ pub fn read_only_segment_errors(phdrs: &str, sections: &str) -> Result<(), Strin
         })
         .ok_or_else(|| format!("no {sec} section"))?;
     if at != ro[0].next_multiple_of(align) {
-        return Err(format!("the read-only PT_LOAD starts at {list}, not at {sec} ({at:#x}): the start-up group no longer leads it"));
+        return Err(format!("the read-only PT_LOAD starts at {list}; {sec} is at {at:#x}, not the first address on its alignment after the segment start: something other than the zero lead precedes it"));
     }
     Ok(())
 }

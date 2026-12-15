@@ -229,13 +229,13 @@ pub(super) fn check_interp_span(path: &Path) -> Result<u64, String> {
     Ok(span)
 }
 
-/// LAYOUT-DYN-PHASE (D-X.133): the interpreter's read-only data (its first section, `.rodata`, and with it
-/// every segment after the text) starts at the same phase modulo this window size as its `.text`. The
+/// LAYOUT-DYN-PHASE (D-X.133): the interpreter's `.rodata` starts at the same phase modulo this window
+/// size as its `.text` (the read-only segment starts on the text's next page with [`RO_LEAD`], its first section). The
 /// kernel places the interpreter's base (its end at the mmap base, [`LDSO_SPAN_BUCKET`]) at a fixed phase,
 /// one page below a 64 KiB boundary with ASLR off, so the text (image offset 0x1000) starts a fault-around
 /// window; the read-only data followed the text's end, and the start-up reads in its first 12 KiB
 /// straddled a window boundary for 2 of 16 text sizes (+1 fault, Skylake-SP host, fast profile). Cost:
-/// up to 60 KiB of address space and file bytes between text and read-only data, never touched.
+/// up to 60 KiB of file bytes between text and `.rodata`, mapped read-only as the zero lead and never touched.
 pub(crate) const LDSO_RO_PHASE: u64 = 0x1_0000;
 
 /// The linker script fragment of [`LDSO_RO_PHASE`]: the read-only segment led by [`RO_LEAD`] from the text's next

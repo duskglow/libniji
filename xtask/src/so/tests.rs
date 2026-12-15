@@ -833,7 +833,7 @@ fn libc_so_read_only_data_is_one_segment_led_by_the_startup_group() {
     let e = read_only_segment_errors(&split, &secs(0x3b0000));
     assert!(e.as_ref().is_err_and(|e| e.starts_with("2 read-only PT_LOADs after the text (0x30e000, 0x3b0000)")), "{e:?}");
     let after = format!("{text}{}{}", load(0x30e000, "R  "), load(0x3f6000, "RW "));
-    assert!(read_only_segment_errors(&after, &secs(0x3a0000)).is_err_and(|e| e.contains("no longer leads it")));
+    assert!(read_only_segment_errors(&after, &secs(0x3a0000)).is_err_and(|e| e.contains("not the first address on its alignment")));
     assert!(read_only_segment_errors(&one, "").is_err_and(|e| e.contains("no .startup_ro")));
     assert!(read_only_segment_errors(&load(0, "R  "), &secs(0)).is_err_and(|e| e.contains("no executable")));
 }
