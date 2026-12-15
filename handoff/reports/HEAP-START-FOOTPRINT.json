@@ -1,35 +1,150 @@
 {
   "task": "HEAP-START-FOOTPRINT",
-  "result": "Young-heap packing area (D-3.35) built, layout contract green, plants 9/9, gate red on two product tests (empty-main instruction bound +11, find address space under a limit); faults -1..-6 per start (target ~-7 not reached) but en_US start-up instructions +0.25..0.42% above next, so it does not meet the brief's instruction bar yet",
+  "result": "Leg 3: the find address-space red is diagnosed, not fixed: the need under a limit equals the merge base's (44420 vs 44416 KiB at phase 4096) while the run without a limit maps 1788 KiB less, so the test's need<=mapped rule fails (ruling asked). Moving the area out of slab 0 did not help and cost +8 KiB in two bounds, so it was reverted. Empty-main bound still red (13475 of 13467); en_US instruction bar not met",
   "branch": "task/heap-start-footprint",
-  "head": "0313107b9",
+  "head": "bc9db28f5",
   "jobs": [
-    {"host": "keke", "label": "heap-start-footprint-gate-3"},
-    {"host": "keke", "label": "heap-start-footprint-plants-4"},
-    {"host": "keke", "label": "heap-start-footprint-counts-3"},
-    {"host": "keke", "label": "heap-start-footprint-so-head6"},
-    {"host": "keke", "label": "heap-start-footprint-so-base2"}
+    {
+      "host": "keke",
+      "label": "heap-start-footprint-gate-4"
+    },
+    {
+      "host": "keke",
+      "label": "heap-start-footprint-plants-6"
+    },
+    {
+      "host": "keke",
+      "label": "heap-start-footprint-counts-4"
+    },
+    {
+      "host": "keke",
+      "label": "heap-start-footprint-gate-3"
+    },
+    {
+      "host": "keke",
+      "label": "heap-start-footprint-plants-4"
+    },
+    {
+      "host": "keke",
+      "label": "heap-start-footprint-counts-3"
+    },
+    {
+      "host": "keke",
+      "label": "heap-start-footprint-so-head6"
+    }
   ],
   "rulings": [
-    {"item": "Land with en_US start-up instructions +1.8K..+2.5K per start (+0.25..0.42%) and du +0.40% against faults -1..-6 per start (du and ls -lR -10)?", "recommendation": "No: a continuation first takes the area's blocks off the malloc slow path (an inline area take at the fast path's miss) and adds the brief's step 1 (metadata placement), then lands"}
+    {
+      "item": "heap_meta_products::find_over_200000_entries_bounds_its_address_space at layout phase 4096 KiB: the head needs 44420 KiB under a limit (merge base 44416) but maps 42620 without one (base 44408), so need - mapped = 1800 > 548. Fix the limited placement, or accept the base's need as this test's reference?",
+      "recommendation": "Fix: a continuation compares the two runs' mappings at phase 4096 to find the placement step the limited run misses; changing the test's reference would hide a real gap between the limited and unlimited heap"
+    },
+    {
+      "item": "Land with en_US start-up instructions +1.8K..+2.5K per start (+0.25..0.42%) and du +0.40% against faults -1..-6 per start (du and ls -lR -10)?",
+      "recommendation": "No: a continuation first takes the area's blocks off the malloc slow path (an inline area take at the fast path's miss) and adds the brief's step 1 (metadata placement), then lands"
+    }
   ],
   "informational": [
+    "Empty-main instruction test: other branches read 13462 of 13467 on 12-14; on keke em.sh gives merge base 131229 vs head6 131287 (+58 instructions), so part of gate-3/4's 13475..13478 may be the merge base's own reading (not run at the base)",
     "Start-up window bin 0 headroom is 56 bytes on this head (824 at the merge base): the next start-up text growth anywhere will hit WINDOW-BIN-BYTES",
-    "Leg 2 cause of the layout red: frees of area blocks ran free_general/free_slow, which no start-up free ran at the base; fixed by an area test in free_entry"
+    "counts-4 was stopped: it waited for gate-4's full-profile products, which were never built because the affected tier was red"
   ],
   "refused": [],
   "impact": [
-    {"kind": "faults", "what": "ls --version en_US per start", "before": 171, "after": 170, "unit": "faults", "measured": true},
-    {"kind": "faults", "what": "ls --version C per start", "before": 150, "after": 146, "unit": "faults", "measured": true},
-    {"kind": "faults", "what": "sed --version en_US per start", "before": 172, "after": 167, "unit": "faults", "measured": true},
-    {"kind": "faults", "what": "sed --version C per start", "before": 152, "after": 146, "unit": "faults", "measured": true},
-    {"kind": "faults", "what": "bash --version en_US per start", "before": 196, "after": 194, "unit": "faults", "measured": true},
-    {"kind": "faults", "what": "gawk --version en_US per start", "before": 215, "after": 213, "unit": "faults", "measured": true},
-    {"kind": "faults", "what": "gawk --version C per start", "before": 191, "after": 188, "unit": "faults", "measured": true},
-    {"kind": "faults", "what": "du -s tree", "before": 447, "after": 437, "unit": "faults", "measured": true},
-    {"kind": "cost", "what": "ls --version en_US user instructions", "before": 593124, "after": 595602, "unit": "instr", "measured": true},
-    {"kind": "cost", "what": "gawk --version en_US user instructions", "before": 965994, "after": 968415, "unit": "instr", "measured": true},
-    {"kind": "cost", "what": "du -s tree user instructions", "before": 11116536, "after": 11161098, "unit": "instr", "measured": true},
-    {"kind": "perf", "what": "ls --version C user instructions", "before": 502846, "after": 501006, "unit": "instr", "measured": true}
+    {
+      "kind": "faults",
+      "what": "ls --version en_US per start",
+      "before": 171,
+      "after": 170,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "ls --version C per start",
+      "before": 150,
+      "after": 146,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "sed --version en_US per start",
+      "before": 172,
+      "after": 167,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "sed --version C per start",
+      "before": 152,
+      "after": 146,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "bash --version en_US per start",
+      "before": 196,
+      "after": 194,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "gawk --version en_US per start",
+      "before": 215,
+      "after": 213,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "gawk --version C per start",
+      "before": 191,
+      "after": 188,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "du -s tree",
+      "before": 447,
+      "after": 437,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "cost",
+      "what": "ls --version en_US user instructions",
+      "before": 593124,
+      "after": 595602,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "cost",
+      "what": "gawk --version en_US user instructions",
+      "before": 965994,
+      "after": 968415,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "cost",
+      "what": "du -s tree user instructions",
+      "before": 11116536,
+      "after": 11161098,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "ls --version C user instructions",
+      "before": 502846,
+      "after": 501006,
+      "unit": "instr",
+      "measured": true
+    }
   ]
 }
