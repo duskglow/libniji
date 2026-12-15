@@ -38,7 +38,7 @@ pub(super) struct Table<T: Copy, const N: usize> {
     inline: [MaybeUninit<T>; N],
     /// Entries reserved (each holds a value), in `inline` or in the mapping.
     len: usize,
-    /// The mapping holding the entries once they outgrow `inline` (0: none) and its entry count.
+    /// The mapping or arena range holding the entries once they outgrow `inline` (0: none) and its entry count.
     heap: usize,
     cap: usize,
     fill: T,
@@ -69,6 +69,17 @@ impl<T: Copy, const N: usize> Table<T, N> {
         Self { at_start: true, ..Self::new(fill) }
     }
 
+    /// A start-time table ([`Table::at_start`]) whose first `cap` entries are the next room of
+    /// `block` (no arena take of its own); it grows beyond them as [`Table::at_start`]'s, and also so
+    /// when `block` has no room left.
+    pub(super) fn at_start_in(fill: T, block: &mut Block, cap: usize) -> Self {
+        let mut t = Self::at_start(fill);
+        if let Some(at) = block.carve(Block::room::<T>(cap)).filter(|_| align_of::<T>() <= Block::ALIGN) {
+            (t.heap, t.cap, t.in_arena) = (at, cap, true);
+        }
+        t
+    }
+
     /// The first entry's address and the entries the storage holds.
     fn storage(&mut self) -> (*mut T, usize) {
         if self.heap == 0 {
@@ -83,39 +94,19 @@ impl<T: Copy, const N: usize> Table<T, N> {
     /// # Errors
     ///
     /// [`NoMemory`] when a mapping is needed and fails; the table is unchanged.
+    #[inline]
     pub(super) fn reserve(&mut self, len: usize) -> Result<(), NoMemory> {
         if len <= self.len {
             return Ok(());
         }
         let (mut p, room) = self.storage();
         if len > room {
-            let first = if self.at_start { ARENA_FIRST } else { 0 };
-            let cap = len.max(room.saturating_mul(2)).max(first);
-            let bytes = cap.checked_mul(size_of::<T>()).ok_or(NoMemory)?;
-            // The arena hands out 16-byte aligned ranges.
-            let arena = if self.at_start && align_of::<T>() <= 16 { super::image::arena_bytes(bytes).map(|b| b.as_mut_ptr().expose_provenance()) } else { None };
-            let at = match arena {
-                Some(at) => at,
-                None => raw::mmap(0, bytes, map::PROT_READ | map::PROT_WRITE, MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32, -1, 0).map_err(|_| NoMemory)?,
-            };
-            let to = core::ptr::with_exposed_provenance_mut::<T>(at);
-            // UNSAFE(slice): the table's entries copied into its new mapping.
-            #[allow(unsafe_code)]
-            // SAFETY: `p` holds `self.len` written entries (aligned, in the old storage); `to` is a fresh private range
-            // (a mapping, page-aligned, or an arena range never handed out before, 16-byte aligned and `align_of::<T>()`
-            // <= 16 checked) of `cap` >= `len` > `self.len` read-write entries, so aligned for `T`,
-            // which nothing else refers to; the two do not overlap.
-            unsafe {
-                core::ptr::copy_nonoverlapping(p, to, self.len);
-            }
-            self.release();
-            (self.heap, self.cap, p) = (at, cap, to);
-            self.in_arena = arena.is_some();
+            p = self.grow(len, p, room)?;
         }
         for i in self.len..len {
             // UNSAFE(slice): one new entry of the table, written before it is reserved.
             #[allow(unsafe_code)]
-            // SAFETY: `i < len`, at most the storage's entry count (inline `N`, or the mapping's `cap`, grown above),
+            // SAFETY: `i < len`, at most the storage's entry count (inline `N`, or the mapping's or arena range's `cap`, grown above),
             // `p` its aligned first entry; the table is borrowed uniquely.
             unsafe {
                 p.wrapping_add(i).write(self.fill);
@@ -123,6 +114,36 @@ impl<T: Copy, const N: usize> Table<T, N> {
         }
         self.len = len;
         Ok(())
+    }
+
+    /// New storage for at least `len` (> `room`, the entries of the storage at `p`) entries, the
+    /// entries so far copied into it: its first entry. Out of line: a start's tables seldom grow.
+    #[cold]
+    #[inline(never)]
+    fn grow(&mut self, len: usize, p: *mut T, room: usize) -> Result<*mut T, NoMemory> {
+        let first = if self.at_start { ARENA_FIRST } else { 0 };
+        let cap = len.max(room.saturating_mul(2)).max(first);
+        let bytes = cap.checked_mul(size_of::<T>()).ok_or(NoMemory)?;
+        // The arena hands out 16-byte aligned ranges.
+        let arena = if self.at_start && align_of::<T>() <= 16 { super::image::arena_bytes(bytes).map(|b| b.as_mut_ptr().expose_provenance()) } else { None };
+        let at = match arena {
+            Some(at) => at,
+            None => raw::mmap(0, bytes, map::PROT_READ | map::PROT_WRITE, MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32, -1, 0).map_err(|_| NoMemory)?,
+        };
+        let to = core::ptr::with_exposed_provenance_mut::<T>(at);
+        // UNSAFE(slice): the table's entries copied into its new mapping.
+        #[allow(unsafe_code)]
+        // SAFETY: `p` holds `self.len` written entries (aligned, in the old storage); `to` is a fresh private range
+        // (a mapping, page-aligned, or an arena range never handed out before, 16-byte aligned and `align_of::<T>()`
+        // <= 16 checked) of `cap` >= `len` > `self.len` read-write entries, so aligned for `T`,
+        // which nothing else refers to; the two do not overlap.
+        unsafe {
+            core::ptr::copy_nonoverlapping(p, to, self.len);
+        }
+        self.release();
+        (self.heap, self.cap) = (at, cap);
+        self.in_arena = arena.is_some();
+        Ok(to)
     }
 
     /// Append `v` (one more entry, growing as [`Table::reserve`] does).
@@ -156,6 +177,45 @@ impl<T: Copy, const N: usize> Table<T, N> {
     }
 }
 
+/// One range of the loader's scratch arena shared by the start-time tables of one step of the start
+/// ([`Table::at_start_in`]): one take for all of them, their entries packed one table after the
+/// other, where a take per table cost a call each and a copy at each regrowth.
+pub(super) struct Block {
+    /// The next free byte of the range (16-byte aligned) and the bytes left after it.
+    at: usize,
+    left: usize,
+}
+
+impl Block {
+    /// The alignment of every room the block hands out (the arena's).
+    const ALIGN: usize = 16;
+
+    /// Bytes a table of `cap` entries of `T` takes in a block.
+    pub(super) const fn room<T>(cap: usize) -> usize {
+        cap.saturating_mul(size_of::<T>()).saturating_add(Self::ALIGN - 1) & !(Self::ALIGN - 1)
+    }
+
+    /// A range of the scratch arena for `rooms`, the [`Block::room`]s of the tables carved from it;
+    /// an empty block when the arena has no room (each table then grows on its own).
+    pub(super) fn take(rooms: &[usize]) -> Self {
+        match super::image::arena_bytes(rooms.iter().fold(0, |a, &r| a.saturating_add(r))) {
+            Some(b) => Self { at: b.as_mut_ptr().expose_provenance(), left: b.len() },
+            None => Self { at: 0, left: 0 },
+        }
+    }
+
+    /// The address of the next `bytes` (a multiple of [`Block::ALIGN`]) of the block, never handed out before.
+    fn carve(&mut self, bytes: usize) -> Option<usize> {
+        if bytes == 0 || bytes > self.left {
+            return None;
+        }
+        let at = self.at;
+        self.at = at.wrapping_add(bytes);
+        self.left = self.left.wrapping_sub(bytes);
+        Some(at)
+    }
+}
+
 impl<T: Copy, const N: usize> Deref for Table<T, N> {
     type Target = [T];
 
@@ -163,8 +223,8 @@ impl<T: Copy, const N: usize> Deref for Table<T, N> {
         let p = if self.heap == 0 { self.inline.as_ptr().cast::<T>() } else { core::ptr::with_exposed_provenance::<T>(self.heap) };
         // UNSAFE(slice): a table's reserved entries.
         #[allow(unsafe_code)]
-        // SAFETY: `reserve` wrote the first `len` entries of the current storage (inline, or the mapping it made,
-        // aligned for `T`, which only this table refers to and which stays mapped until `release`, called only
+        // SAFETY: `reserve` wrote the first `len` entries of the current storage (inline, or the mapping or
+        // arena range it holds, `cap` entries aligned for `T`, which only this table refers to and which stays mapped until `release`, called only
         // through `&mut self`, so not while this borrow lives).
         unsafe {
             core::slice::from_raw_parts(p, self.len)
