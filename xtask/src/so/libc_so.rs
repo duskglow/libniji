@@ -17,6 +17,7 @@ pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<
     check_valgrind_string_names(so)?;
     check_rodata1_anchor(so, c.rodata1_align)?;
     check_read_only_segment(so)?;
+    check_segment_gaps(so)?;
     check_executable_segment(so)?;
     check_rw_file_page_end(so)?;
     check_relocated_data(so)?;

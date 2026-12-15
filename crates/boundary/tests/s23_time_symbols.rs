@@ -1652,8 +1652,9 @@ fn compile_locale_atomic(dest: &std::path::Path, lang: &str, charset: &str, prob
         }
     };
     if made && tmp.join(probe).exists() {
-        // The loader ignores a file group or others can write (D-X.254); localedef follows the umask.
-        let _ = std::process::Command::new("chmod").args(["-R", "u=rwX,go=rX"]).arg(&tmp).status();
+        // As an installed locale tree: localedef writes with the umask, and a locale file group- or
+        // other-writable is ignored (D-X.254).
+        scratch::system_modes(&tmp);
         // Losing the race (the destination appeared meanwhile) is fine: theirs is complete too.
         let _ = std::fs::rename(&tmp, dest);
     }

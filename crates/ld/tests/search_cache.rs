@@ -590,9 +590,7 @@ fn ldso_program_without_slash() {
         return eprintln!("SKIP (cache cases): needs {system_cache} and `unshare -r -m`");
     }
     let target_x = d.join("cache/libprogx.so.1").display().to_string();
-    std::fs::write(d.join("ld.so.cache"), cache_file(&[(FLAGS, "libprogx.so.1", &target_x, None)], &[])).unwrap();
-    // A cache group- or other-writable is ignored (D-X.284): the umask must not decide.
-    std::fs::set_permissions(d.join("ld.so.cache"), std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
+    scratch::write_system_file(&d.join("ld.so.cache"), cache_file(&[(FLAGS, "libprogx.so.1", &target_x, None)], &[]));
     // `trace` exports `LD_TRACE_LOADED_OBJECTS=1` just before the loader starts (not to `unshare`
     // or `sh`, which would list themselves).
     let in_ns_with = |trace: bool, args: &[&str]| {

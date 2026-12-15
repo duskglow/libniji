@@ -823,6 +823,7 @@ impl<M: Mapper> Source for Files<'_, M> {
 
 impl<M: Mapper> Files<'_, M> {
     /// The recorded slot of the file at `path`, of the `n` recorded.
+    #[inline(always)]
     fn find_file(&self, path: &[u8], n: usize) -> Option<usize> {
         let path_is = |i: usize| name_bytes(self.m, field(self.m, |s| &s.file_name, i)) == path;
         if n < INDEXED_AT { (0..n).find(|&i| path_is(i)) } else { index_find(self.m, FILES, n, hash(path), path_is) }

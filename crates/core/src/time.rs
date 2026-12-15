@@ -143,6 +143,8 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
 /// `uid` when it is the overflow user ID (what an owner the user namespace does not map appears
 /// as) and no range of `/proc/self/uid_map` covers it ([`UidMapScan`]); else `None`. Reads
 /// the two /proc files only on this rare path; a read that fails gives `None`.
+#[cold]
+#[inline(never)]
 pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<Unmapped> {
     let mut buf = [0u8; 64];
     let n = read_proc_text(sys, b"/proc/sys/kernel/overflowuid\0", &mut buf)?;

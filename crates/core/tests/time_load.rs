@@ -7,6 +7,8 @@ use niji::time::{self, Loaded, Zone};
 use niji_boundary::sys::CSys;
 use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 /// A TZif version 1 file with no transitions and one type: `offset`, abbreviation `abbr`.
 fn tzif(offset: i32, abbr: &[u8]) -> Vec<u8> {
@@ -26,9 +28,8 @@ fn tzif(offset: i32, abbr: &[u8]) -> Vec<u8> {
 /// Write a zone file as the system holds one (mode 0644: the loader ignores a file writable by
 /// group or others, so the creating umask must not decide).
 fn put_file(p: impl AsRef<std::path::Path>, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::write(p.as_ref(), bytes)?;
-    std::fs::set_permissions(p.as_ref(), std::fs::Permissions::from_mode(0o644))
+    scratch::write_system_file(p.as_ref(), bytes);
+    Ok(())
 }
 
 fn scratch() -> PathBuf {

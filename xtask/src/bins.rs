@@ -329,10 +329,12 @@ fn head_takes(sig: &BTreeSet<String>, phases: &BTreeSet<String>) -> bool {
     sig.is_disjoint(phases)
 }
 
-/// Places the group `rest` of counted signature `sig`: whole into the existing bin it charges the fewest
-/// start-up modes ([`STARTUP_MODES`]), then the fewest modes (the first such; a later bin before the head bin
-/// unless `tie`, [`head_takes`]), or else into fresh bins, the longest prefix (list order) that fits each. The
-/// head bin only when `head` ([`head_may_take`]).
+/// Places the group `rest` of counted signature `sig`. When no existing bin holds it whole, or the best one would
+/// add a window to a mode of `sig`, it is first spread across the bins that already count every mode of `sig`
+/// ([`spread`]), so the group adds no window to any mode. Otherwise it goes whole into the existing bin it
+/// charges the fewest start-up modes ([`STARTUP_MODES`]), then the fewest modes (the first such; a later bin
+/// before the head bin unless `tie`, [`head_takes`]), or else into fresh bins, the longest prefix (list order)
+/// that fits each. The head bin only when `head` ([`head_may_take`]).
 fn put(items: &[Item], bins: &mut Vec<Bin>, sig: &BTreeSet<String>, head: bool, tie: bool, mut rest: Vec<usize>) {
     let startup = startup_of(sig);
     while !rest.is_empty() {
@@ -342,6 +344,9 @@ fn put(items: &[Item], bins: &mut Vec<Bin>, sig: &BTreeSet<String>, head: bool, 
             .filter(|(n, b)| (head || *n > 0) && fits(items, b, *n, &rest))
             .min_by_key(|(n, b)| (added(&startup, &b.modes), added(sig, &b.modes), !tie && *n == 0, *n))
             .map(|(n, _)| n);
+        if best.is_none_or(|n| added(sig, &bins[n].modes) > 0) && spread(items, bins, sig, head, &mut rest) {
+            return;
+        }
         if let Some(n) = best {
             join(items, &mut bins[n], &mut rest);
             return;
@@ -361,6 +366,35 @@ fn put(items: &[Item], bins: &mut Vec<Bin>, sig: &BTreeSet<String>, head: bool, 
         join(items, &mut b, &mut rest.drain(..take).collect());
         bins.push(b);
     }
+}
+
+/// Places the whole of `rest` across bins that already count every mode of `sig` (each takes the longest prefix, in
+/// list order, that fits), so a group no single such bin holds adds no window to any mode. All or nothing: `false`
+/// (nothing moved) when those bins together cannot hold it, or one of them holds it whole (the caller's fit).
+fn spread(items: &[Item], bins: &mut [Bin], sig: &BTreeSet<String>, head: bool, rest: &mut Vec<usize>) -> bool {
+    let mut parts: Vec<(usize, usize)> = Vec::new();
+    let mut at = 0;
+    for (n, b) in bins.iter().enumerate() {
+        if (n == 0 && !head) || added(sig, &b.modes) > 0 {
+            continue;
+        }
+        let k = (1..=rest.len() - at).rev().find(|&k| fits(items, b, n, &rest[at..at + k])).unwrap_or(0);
+        if k > 0 {
+            parts.push((n, k));
+            at += k;
+        }
+        if at == rest.len() {
+            break;
+        }
+    }
+    if at != rest.len() || parts.len() < 2 {
+        return false;
+    }
+    for (n, k) in parts {
+        let mut part: Vec<usize> = rest.drain(..k).collect();
+        join(items, &mut bins[n], &mut part);
+    }
+    true
 }
 
 /// What a program links of the laid-out image, which orders each bin's members ([`plan`]).
@@ -661,6 +695,23 @@ mod tests {
         let w = p.windows();
         assert_eq!((w["a"], w["b"], w["c"], w["true"]), (1, 1, 1, 1));
         assert_eq!(Plan::bound(&items)["c"], 1);
+    }
+
+    #[test]
+    fn a_group_no_counting_bin_holds_whole_is_spread_over_them() {
+        // LOCALE-FILES-TRUST-6 (no spec clause: build tooling): mode `t` is counted by bins 0 and 1, each with
+        // 0x2000 bytes left; its two 0x1800-byte functions fit neither whole, and bin 2 (mode `q`) has room for
+        // both. Placed there, `t` would count a third window; one function in each counted bin keeps it at two.
+        let items = [
+            item("a", 0xd000, 1, 0, &["t", "u", "v"]),
+            item("b", 0xe000, 1, 1, &["t", "w"]),
+            item("q", 0x8000, 1, 2, &["q"]),
+            item("t1", 0x1800, 1, 3, &["t"]),
+            item("t2", 0x1800, 1, 4, &["t"]),
+        ];
+        let p = plan(&items, &[], Take::All);
+        assert_eq!(p.windows()["t"], 2, "{:?}", names(&p, &items));
+        assert_eq!(names(&p, &items), [vec!["a", "t1"], vec!["b", "t2"], vec!["q"]]);
     }
 
     #[test]

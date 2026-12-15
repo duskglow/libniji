@@ -354,10 +354,91 @@ pub(super) fn static_realloc_member(root: &Path, archive: &Path, work: &Path) ->
 /// `.rodata1` (the start-up read-only group, 64 KiB aligned) after `.rodata`, so the gap ahead of the group
 /// followed the text's size, and the linker starts a new segment where a gap holds a whole page: one or two
 /// read-only PT_LOADs by the text's size (DYN-START-BISECT-1120: two cost each dynamic start about 1,250
-/// user instructions, the loader's extra mapping). Placed first, the group starts the read-only segment on
-/// its alignment (the gap is the one between segments) and `.rodata` follows it without a gap.
+/// user instructions, the loader's extra mapping). Placed first, the group leads the read-only data, after the
+/// zero lead that starts the segment, and `.rodata` follows it without a gap.
 /// VALGRIND-DBG-RODATA (D-X.150): the group's output section is [`LIBC_SO_STARTUP_RO`], not `.rodata1`.
-pub(super) const RODATA1_FIRST: &str = "SECTIONS\n{\n  .startup_ro : { *(.rodata1) }\n}\nINSERT BEFORE .rodata;\n";
+/// D-X.288: the read-only segment starts on the text's next page with [`RO_LEAD`] up to the group's
+/// alignment, so no reserved page between them is left unmapped.
+pub(super) const RODATA1_FIRST: &str = "SECTIONS\n{\n  .niji_ro_lead ALIGN(CONSTANT (MAXPAGESIZE)) : { KEEP(*(.niji_ro_lead)) . = ALIGN(ALIGNOF(.startup_ro)); }\n  .startup_ro : { *(.rodata1) }\n}\nINSERT BEFORE .rodata;\n";
+
+/// D-X.288: the output section that leads the read-only PT_LOAD of libc.so.6 and the interpreter.
+/// It starts on the page after the text and holds zero file bytes up to where the read-only data's alignment or
+/// phase puts its first section, so the segments meet with no unmapped page between them (a loader's reservation
+/// left `PROT_NONE`, or free address space where the kernel maps the interpreter). GNU ld gives an output section
+/// with no input no read-only flags, and so the link takes the empty input section of [`ro_lead_object`]. Never
+/// executable: it starts on a page of its own after the text, which ends the executable segment.
+pub(super) const RO_LEAD: &str = ".niji_ro_lead";
+
+/// The output-section line of [`RO_LEAD`] for a linker-script fragment, the padding ending at `end` (an expression).
+pub(super) fn ro_lead_section(end: &str) -> String {
+    format!("  {RO_LEAD} ALIGN(CONSTANT (MAXPAGESIZE)) : {{ KEEP(*({RO_LEAD})) . = {end}; }}\n")
+}
+
+/// The object holding the empty read-only input section [`RO_LEAD`] takes (made in `dir`).
+pub(super) fn ro_lead_object(cc: &str, dir: &Path) -> Result<PathBuf, String> {
+    let (s, o) = (dir.join("ro-lead.s"), dir.join("ro-lead.o"));
+    fs::write(&s, format!("\t.section {RO_LEAD},\"a\",@progbits\n\t.section .note.GNU-stack,\"\",@progbits\n")).map_err(|e| format!("{}: {e}", s.display()))?;
+    run(Command::new(cc).arg("-c").arg(&s).arg("-o").arg(&o))?;
+    Ok(o)
+}
+
+/// `LOAD off vaddr paddr filesz memsz flags align` rows of `readelf -lW` text: (vaddr, memsz, flags), the flags
+/// as one word (`RE`).
+fn load_rows(phdrs: &str) -> Vec<(u64, u64, String)> {
+    let hex = |s: &str| u64::from_str_radix(s.trim_start_matches("0x"), 16).ok();
+    phdrs
+        .lines()
+        .filter_map(|l| {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            (w.first() == Some(&"LOAD") && w.len() >= 8).then_some(())?;
+            Some((hex(w[2])?, hex(w[5])?, w[6..w.len() - 1].concat()))
+        })
+        .collect()
+}
+
+/// D-X.288: `so`'s PT_LOADs leave no page unmapped between them ([`segment_gap_errors`]), and the zero lead that
+/// closes the gap is read-only file data ([`ro_lead_errors`]).
+pub(super) fn check_segment_gaps(so: &Path) -> Result<(), String> {
+    let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    segment_gap_errors(&String::from_utf8_lossy(&ph.stdout))
+        .and_then(|()| ro_lead_errors(&String::from_utf8_lossy(&secs.stdout)))
+        .map_err(|e| format!("{}: {e} (RO_LEAD in xtask/src/so/checks.rs)", so.display()))
+}
+
+/// The check of [`RO_LEAD`] on `readelf -SW` text: the section is there, `PROGBITS`, flags exactly `A`. Linked
+/// without its read-only input ([`ro_lead_object`]) GNU ld gives the padding other flags (writable `NOBITS`, or the
+/// text's), which still closes the gap but maps the padding writable or executable.
+pub fn ro_lead_errors(sections: &str) -> Result<(), String> {
+    let row = sections
+        .lines()
+        .find_map(|l| {
+            let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
+            (g.first() == Some(&RO_LEAD)).then_some(g)
+        })
+        .ok_or_else(|| format!("no {RO_LEAD} section"))?;
+    match (row.get(1), row.get(6)) {
+        (Some(&"PROGBITS"), Some(&"A")) => Ok(()),
+        (ty, flags) => Err(format!("{RO_LEAD} is {} with flags {}, not PROGBITS A: its padding is not read-only file data (lead object not linked?)", ty.unwrap_or(&"?"), flags.unwrap_or(&"?"))),
+    }
+}
+
+/// The check of [`check_segment_gaps`] on `readelf -lW` text: each PT_LOAD starts on the page the one before it
+/// ends on, or the next. A gap would be one more mapping per load (a loader's `PROT_NONE` remainder) or free
+/// address space inside the image where the kernel maps it, and its size would follow the text's.
+pub fn segment_gap_errors(phdrs: &str) -> Result<(), String> {
+    let loads = load_rows(phdrs);
+    if loads.is_empty() {
+        return Err("no PT_LOAD".into());
+    }
+    for w in loads.windows(2) {
+        let (end, next) = ((w[0].0 + w[0].1).next_multiple_of(0x1000), w[1].0 & !0xfff);
+        if end != next {
+            return Err(format!("{:#x} bytes between the PT_LOAD ending at page {end:#x} and the one at {:#x} are not mapped by either: the image has a gap", next.wrapping_sub(end), w[1].0));
+        }
+    }
+    Ok(())
+}
 
 /// VALGRIND-DBG-RODATA (D-X.150, GitHub issue #13): the output section of libc.so.6's start-up read-only group
 /// (the archive's `.rodata1` input sections, [`RODATA1_FIRST`]). Valgrind's ELF reader (3.24) takes the
@@ -644,7 +725,7 @@ pub fn relocated_data_errors(sections: &str, bytes: &[u8]) -> Result<(), String>
     Ok(())
 }
 
-/// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, led by the start-up group.
+/// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, whose zero lead ([`RO_LEAD`]) is followed by the start-up group.
 pub(super) fn check_read_only_segment(so: &Path) -> Result<(), String> {
     let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
@@ -652,34 +733,27 @@ pub(super) fn check_read_only_segment(so: &Path) -> Result<(), String> {
 }
 
 /// The check of [`check_read_only_segment`] on `readelf -lW` and `readelf -SW` text: exactly one read-only
-/// (`R`) PT_LOAD after the last executable one, starting at the start-up group's section.
+/// (`R`) PT_LOAD after the last executable one, the start-up group's section at its first address on the group's
+/// alignment (before it only the zero lead, [`RO_LEAD`]).
 pub fn read_only_segment_errors(phdrs: &str, sections: &str) -> Result<(), String> {
-    // `LOAD off vaddr paddr filesz memsz flags align`, the flags as separate words (`R E`).
-    let loads: Vec<(u64, String)> = phdrs
-        .lines()
-        .filter_map(|l| {
-            let w: Vec<&str> = l.split_whitespace().collect();
-            (w.first() == Some(&"LOAD") && w.len() >= 8).then_some(())?;
-            Some((u64::from_str_radix(w[2].trim_start_matches("0x"), 16).ok()?, w[6..w.len() - 1].concat()))
-        })
-        .collect();
-    let text = loads.iter().rposition(|(_, f)| f.contains('E')).ok_or("no executable PT_LOAD")?;
-    let ro: Vec<u64> = loads[text + 1..].iter().filter(|(_, f)| f == "R").map(|(a, _)| *a).collect();
+    let loads = load_rows(phdrs);
+    let text = loads.iter().rposition(|(_, _, f)| f.contains('E')).ok_or("no executable PT_LOAD")?;
+    let ro: Vec<u64> = loads[text + 1..].iter().filter(|(_, _, f)| f == "R").map(|(a, _, _)| *a).collect();
     let list = ro.iter().map(|a| format!("{a:#x}")).collect::<Vec<_>>().join(", ");
     if ro.len() != 1 {
         return Err(format!("{} read-only PT_LOADs after the text ({list}), not one: the read-only layout depends on the text's size again", ro.len()));
     }
     let sec = LIBC_SO_STARTUP_RO;
-    let at = sections
+    let (at, align) = sections
         .lines()
         .find_map(|l| {
             let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
             (g.first() == Some(&sec)).then_some(())?;
-            u64::from_str_radix(g.get(2)?, 16).ok()
+            Some((u64::from_str_radix(g.get(2)?, 16).ok()?, g.last()?.parse::<u64>().ok()?.max(1)))
         })
         .ok_or_else(|| format!("no {sec} section"))?;
-    if at != ro[0] {
-        return Err(format!("the read-only PT_LOAD starts at {list}, not at {sec} ({at:#x}): the start-up group no longer leads it"));
+    if at != ro[0].next_multiple_of(align) {
+        return Err(format!("the read-only PT_LOAD starts at {list}; {sec} is at {at:#x}, not the first address on its alignment after the segment start: something other than the zero lead precedes it"));
     }
     Ok(())
 }

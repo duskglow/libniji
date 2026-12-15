@@ -486,11 +486,25 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
 /// How `target/product/<profile>`'s lists came to be: a full build or a product-cache restore writes all of them;
 /// a partial build writes libc.so.6's only with `ld` in its set; an import writes none.
 fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Result<crate::tracedset::Made, String> {
+    // One product build per tree at a time; the lock is held to the end of this function.
+    let _lock = lock_product_dir(&root.join("target/product"))?;
+    let made = build_so_locked(root, profile, only)?;
+    // Every way the products arrive (built, restored, imported) ends with their modes set (D-X.254).
+    let release = root.join("target/niji");
+    let n = crate::product_modes::settle(&release)?;
+    println!("so: product modes set (0755 programs, shared objects and directories, 0644 data): {n} changed");
+    let left = crate::product_modes::writable(&release)?;
+    if !left.is_empty() {
+        return Err(format!("so: {} product(s) still group- or other-writable, first: {:?}", left.len(), &left[..left.len().min(5)]));
+    }
+    Ok(made)
+}
+
+/// [`build_so_only`] under the product lock, before the modes are set.
+fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Result<crate::tracedset::Made, String> {
     use crate::tracedset::Made;
     let product = root.join("target/product");
     let release = root.join("target/niji");
-    // One product build per tree at a time; the lock is held to the end of this function.
-    let _lock = lock_product_dir(&product)?;
     // PLANTS-BUILD-2: a `step: so/<phase> <seconds>s` line per phase (the `so/cargo-*` and `so/early-cargo-*` lines are
     // parts of the phases that hold them, or beside them), so a phase that grows shows in every plants and gate log.
     let (mut phases, run_started) = (Phases(std::time::Instant::now()), std::time::Instant::now());
@@ -619,8 +633,10 @@ fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Resu
         // D-22.21: the unwinder entries' form that returns 0 (the C layer leaves the file out of the product).
         let unwinder = product.join("libc-so-unwinder.o");
         run(Command::new(&cc).arg("-c").arg(root.join(UNWINDER_SRC)).arg("-o").arg(&unwinder))?;
-        // LAYOUT-RO-STABLE (D-X.143): the group leads the read-only segment in both links.
+        // LAYOUT-RO-STABLE (D-X.143): the group leads the read-only data in both links;
+        // the zero lead (D-X.288) before it starts the segment on the text's next page.
         let ro_first = product.join("libc-rodata1-first.ld");
+        let ro_lead = ro_lead_object(&cc, &product)?;
         fs::write(&ro_first, RODATA1_FIRST).map_err(|e| format!("{}: {e}", ro_first.display()))?;
         // DYN-START-RING: one executable segment whatever the size of the tables before the text.
         let plt_after = product.join("libc-plt-after-text.ld");
@@ -652,6 +668,7 @@ fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Resu
                 .arg("-Wl,-soname,libc.so.6")
                 .args(&defsyms)
                 .arg(&anchor)
+                .arg(&ro_lead)
                 .arg(&tag_obj)
                 .arg("-Wl,--whole-archive")
                 .arg(&so_input)

@@ -98,6 +98,35 @@ impl Drop for Scratch {
     }
 }
 
+/// Write `bytes` to `p` with the mode of an installed system file, 0644, whatever the umask: libniji
+/// ignores a trusted file (zone, locale, loader cache or preload file) its group or others can
+/// write (D-X.254). The one way a test writes such a fixture.
+pub(crate) fn write_system_file(p: &Path, bytes: impl AsRef<[u8]>) {
+    let wrote = std::fs::write(p, bytes);
+    assert!(wrote.is_ok(), "{}: {wrote:?}", p.display());
+    system_modes(p);
+}
+
+/// Give `p` and, for a directory, everything under it (written by another program, such as
+/// `localedef`) the modes of an installed tree: 0755 for directories, 0644 for files, links left
+/// alone.
+// FS-ORDER: every entry is visited; the order of visiting is irrelevant
+pub(crate) fn system_modes(p: &Path) {
+    let Ok(m) = std::fs::symlink_metadata(p) else { return };
+    let mode = if m.is_dir() {
+        for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
+            system_modes(&e.path());
+        }
+        0o755
+    } else if m.is_file() {
+        0o644
+    } else {
+        return;
+    };
+    let set = std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode));
+    assert!(set.is_ok(), "{}: {set:?}", p.display());
+}
+
 /// The target directory's scratch base (`CARGO_TARGET_TMPDIR`), made if it does not exist (a CI
 /// role removes `target/tmp` before the run). The one place a test takes that base from.
 pub(crate) fn base() -> PathBuf {

@@ -200,6 +200,26 @@ fn map_trusted(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
     }
 }
 
+/// A charmap or the alias table at `path`, mapped as it is (no verdict). Out of line: only the
+/// locale files are on the start path, so these bytes stay out of the hot group.
+#[cold]
+#[inline(never)]
+fn map_plain(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
+    // A path that does not fit the buffer names no file the kernel would open.
+    let fd = with_path(path, |p| Some(CSys.openat(Fd::CWD, p, O_RDONLY | O_CLOEXEC, 0))).unwrap_or(Err(Errno::ENAMETOOLONG))?;
+    let mapped = (|| {
+        let st = CSys.fstat(fd)?;
+        let size = usize::try_from(st.size).map_err(|_| Errno::EFBIG)?;
+        if size == 0 {
+            return Ok((0, 0, identity_of(&st)));
+        }
+        let region = CSys.mmap(0, size, PROT_READ, MAP_PRIVATE, Some(fd), 0)?;
+        Ok((region.addr(), size, identity_of(&st)))
+    })();
+    let _ = CSys.close(fd);
+    mapped
+}
+
 impl Mapper for Glue {
     /// A file `map` returned (as version `id`) that is no locale file (bad magic, offsets outside
     /// it): reported once per version, as an ignored file is.
@@ -213,20 +233,7 @@ impl Mapper for Glue {
         if locale {
             return map_trusted(path);
         }
-        // A path that does not fit the buffer names no file the kernel would open.
-        let fd = with_path(path, |p| Some(CSys.openat(Fd::CWD, p, O_RDONLY | O_CLOEXEC, 0)))
-            .unwrap_or(Err(Errno::ENAMETOOLONG))?;
-        let mapped = (|| {
-            let st = CSys.fstat(fd)?;
-            let size = usize::try_from(st.size).map_err(|_| Errno::EFBIG)?;
-            if size == 0 {
-                return Ok((0, 0, identity_of(&st)));
-            }
-            let region = CSys.mmap(0, size, PROT_READ, MAP_PRIVATE, Some(fd), 0)?;
-            Ok((region.addr(), size, identity_of(&st)))
-        })();
-        let _ = CSys.close(fd);
-        mapped
+        map_plain(path)
     }
 
     #[inline(always)]

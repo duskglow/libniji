@@ -329,12 +329,20 @@ pub fn report_not_sealed<S: Sys>(sys: &S, path: &[u8], reason: &[u8], secure: bo
 pub fn judge_file<S: Sys>(sys: &S, kind: TrustKind, facts: &Facts, secure: bool, path: &[u8]) -> Verdict {
     let who = Who { secure, real_uid: || sys.getuid(), loader_owner: || None, unmapped_owner: |uid| crate::time::unmapped_owner(sys, uid) };
     let v = trust::verdict(kind, facts, who);
-    if let Verdict::Ignored(why) = v
-        && reportable(why)
-    {
-        let _ = report_refused(sys, kind, &facts.id, path, why.name().as_bytes(), secure);
+    if let Verdict::Ignored(why) = v {
+        report_if_wrong(sys, kind, &facts.id, path, why, secure);
     }
     v
+}
+
+/// [`report_refused`] for a refusal that [`reportable`] says is wrong. Out of line, whole: an
+/// accepted file (the start path) never reaches the test, the reason's name or the report.
+#[cold]
+#[inline(never)]
+fn report_if_wrong<S: Sys>(sys: &S, kind: TrustKind, id: &trust::Identity, path: &[u8], why: trust::Reason, secure: bool) {
+    if reportable(why) {
+        let _ = report_refused(sys, kind, id, path, why.name().as_bytes(), secure);
+    }
 }
 
 #[cfg(test)]

@@ -104,3 +104,34 @@ fn every_version_node_has_a_dependency_rule() {
     }
     let _ = std::fs::remove_dir_all(&work);
 }
+
+/// The mode step of `cargo xtask so`, named as a path so that `cargo xtask affected` selects the test below.
+const MODE_STEP: &str = "xtask/src/product_modes.rs";
+
+/// no spec clause (D-X.254: libniji ignores a library, locale or zone file its group or others can
+/// write). Whatever the umask of the role that built them (the gate runs under 0002 on some), no
+/// product in `target/niji` is group- or other-writable: a set-ID program, and the packages that
+/// stage these files, see the modes of an installed tree.
+#[test]
+fn no_product_is_group_or_other_writable() {
+    use std::os::unix::fs::PermissionsExt as _;
+    assert!(root().join(MODE_STEP).is_file(), "{MODE_STEP} moved: name it again here");
+    let products = root().join("target/niji");
+    if !products.join("libc.so.6").is_file() {
+        skip_note::skipped("skipped: no products (cargo xtask so)");
+        return;
+    }
+    let mut bad = Vec::new();
+    let mut todo = vec![products.clone()];
+    while let Some(p) = todo.pop() {
+        let m = std::fs::symlink_metadata(&p).unwrap();
+        if m.is_dir() {
+            todo.extend(std::fs::read_dir(&p).unwrap().map(|e| e.unwrap().path()));
+        }
+        if !m.file_type().is_symlink() && m.permissions().mode() & 0o022 != 0 {
+            bad.push(format!("{} {:o}", p.strip_prefix(&products).unwrap().display(), m.permissions().mode() & 0o7777));
+        }
+    }
+    bad.sort();
+    assert!(bad.is_empty(), "{} product(s) group- or other-writable, first: {:?}", bad.len(), &bad[..bad.len().min(5)]);
+}
