@@ -965,6 +965,19 @@ fn startup_group_first_keeps_one_read_only_segment_at_every_text_size() {
     assert!(gap_without > 0 && ldso_gap_without > 0, "no text size left a gap without the lead ({gap_without}, {ldso_gap_without}): the test no longer sees the case it guards");
 }
 
+/// LAYOUT-DYN-PHASE, D-X.288 (no spec clause: layout of the products): the interpreter's phase check on
+/// `readelf -SW` rows passes `.rodata` at `.text`'s 64 KiB phase (after the zero lead) and names one a page off it.
+#[test]
+fn interp_ro_phase_errors_names_rodata_off_the_text_phase() {
+    let rows = |ro: u64| {
+        format!("  [ 1] .text             PROGBITS        0000000000001000 001000 07e497 00  AX  0   0 4096\n  [ 2] .niji_ro_lead     PROGBITS        0000000000080000 080000 001000 00   A  0   0  1\n  [ 3] .rodata           PROGBITS        {ro:016x} {ro:06x} 0044a1 00   A  0   0 16\n")
+    };
+    assert_eq!(interp_ro_phase_errors(&rows(0x81000)), Ok(()));
+    let off = interp_ro_phase_errors(&rows(0x80000));
+    assert!(off.as_ref().is_err_and(|e| e.contains("not the same 0x10000-byte phase")), "{off:?}");
+    assert!(interp_ro_phase_errors("  [ 1] .text             PROGBITS        0000000000001000 001000 07e497 00  AX  0   0 4096\n").is_err_and(|e| e.contains("no .rodata")));
+}
+
 /// DYN-START-RING (no spec clause: layout of the products): one executable PT_LOAD passes, the split a
 /// whole-page gap between `.plt` and the 64 KiB-aligned `.text` gave (0x2e000 and 0x30000) fails, and so
 /// does a library with no executable segment.
