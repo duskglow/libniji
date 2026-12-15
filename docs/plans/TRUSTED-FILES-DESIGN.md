@@ -160,7 +160,10 @@ unmaps them: the loader's `/etc/ld.so.cache` and `/etc/ld.so.preload` views (unm
 `finish`), each `dlopen`'s cache view (`dlopen.rs` `Env`, unmapped in `Drop`), a just-made locale mapping that could
 not be recorded or that repeats the bytes already in use (unmapped at once, `Mapper::unmap`), and every view a reader
 `discard`s. Also not sealed: the alias table and charmaps (mapped as they are, not judged). Support is found by use:
-the first `ENOSYS` (before 6.10) or `EPERM` (a sandbox) turns sealing off for the process, so a kernel without it pays
-one failed call, made by the first `setlocale` that loads a file, never at start-up. A `fork` child inherits the
+the first `ENOSYS` (before 6.10) or `EPERM` (a filter that fails it) turns sealing off for the process. Before each
+`mseal` the shared seccomp check runs (`niji::system::seccomp_filtered`, as aio uses it) and a filter turns sealing
+off too: a filter that does not list `mseal` (systemd's `@system-service` under `SystemCallFilter=`) kills the process
+at the call, before a kernel without it could answer. A kernel without `mseal` pays that check and one failed call,
+made by the first `setlocale` that loads a file, never at start-up. A `fork` child inherits the
 sealed mappings and the off switch; `execve` replaces the address space (mseal(2)). Not probed on a 6.10+ kernel: no
 lab build host runs one (the test's sealed half skips there with its reason).
