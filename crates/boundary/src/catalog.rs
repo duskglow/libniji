@@ -76,7 +76,9 @@ fn terminated<T>(buf: &mut [u8], path: &[u8], f: impl FnOnce(KStr<'_>) -> KResul
 /// module documentation): mapped, its last byte read through the mapping; a file that does not end
 /// in a NUL (rare for a catalog) is unmapped and read into its copy instead.
 fn image_of(fd: Fd, size: usize, id: Identity) -> Load {
-    let Ok(region) = CSys.mmap(0, size, PROT_READ, MAP_PRIVATE, Some(fd), 0) else { return Load::Missing(Errno::ENOMEM) };
+    let Ok(region) = CSys.mmap(0, size, PROT_READ, MAP_PRIVATE, Some(fd), 0) else {
+        return Load::Missing(Errno::ENOMEM);
+    };
     #[cfg(feature = "selftest")]
     FILE_MAPS.fetch_add(1, Relaxed);
     if conv::mapped_bytes(region.addr(), size).last() == Some(&0) {
@@ -128,7 +130,13 @@ fn open_image(path: &[u8], text: bool) -> Load {
     };
     let r = match CSys.fstat(fd) {
         Ok(st) if st.mode & S_IFMT == S_IFREG => match usize::try_from(st.size) {
-            Ok(0) => Load::Image(Image { addr: EMPTY.as_ptr().expose_provenance(), len: 1, file_len: 0, map_len: 0, id: identity(&st) }),
+            Ok(0) => Load::Image(Image {
+                addr: EMPTY.as_ptr().expose_provenance(),
+                len: 1,
+                file_len: 0,
+                map_len: 0,
+                id: identity(&st),
+            }),
             Ok(size) if text => copy_of(fd, size, identity(&st)),
             Ok(size) => image_of(fd, size, identity(&st)),
             Err(_) => Load::NotRegular,
