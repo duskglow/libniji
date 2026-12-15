@@ -628,11 +628,9 @@ fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Resu
         // LDSO-NO-TAIL-ZERO (D-X.252): the writable segment's file part ends on a page, so the loader zeroes nothing.
         let rw_end = product.join("libc-rw-page-end.ld");
         fs::write(&rw_end, RW_FILE_TO_PAGE_END).map_err(|e| format!("{}: {e}", rw_end.display()))?;
-        // RELRO's relocated sections on the fewest pages; `.lbss` on the page `.bss` ends on.
+        // RELRO's relocated sections on the fewest pages.
         let relro_last = product.join("libc-relro-dynamic-last.ld");
         fs::write(&relro_last, RELRO_DYNAMIC_LAST).map_err(|e| format!("{}: {e}", relro_last.display()))?;
-        let page_cold = product.join("libc-lbss-page.ld");
-        fs::write(&page_cold, crate::coldbss::page_cold_script()).map_err(|e| format!("{}: {e}", page_cold.display()))?;
         // LIBC-SELF-BIND (D-27.76): the library's own function references bind at link time, but for the malloc family.
         let dyn_list = product.join("libc-preemptible.list");
         fs::write(&dyn_list, libc_dynamic_list()).map_err(|e| format!("{}: {e}", dyn_list.display()))?;
@@ -649,7 +647,6 @@ fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Resu
                 .arg(format!("-Wl,-T,{}", plt_after.display()))
                 .arg(format!("-Wl,-T,{}", rw_end.display()))
                 .arg(format!("-Wl,-T,{}", relro_last.display()))
-                .arg(format!("-Wl,-T,{}", page_cold.display()))
                 .args(extra)
                 .arg(format!("-Wl,--version-script={}", map.display()))
                 .arg("-Wl,-soname,libc.so.6")

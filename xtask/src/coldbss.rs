@@ -95,19 +95,15 @@ pub fn move_cold_bss_first(ar: &str, archive: &Path, work: &Path, min: u64, firs
     rename(ar, archive, work, "coldbss", &renames, (!order.is_empty()).then_some(&order))
 }
 
-/// The output section of the page-aligned cold tables in the shared objects' links ([`move_page_cold`]).
+/// The output section of the interpreter's page-aligned cold tables ([`move_page_cold`]); its link script places
+/// it right after `.lbss` (the default script's `.lbss.*` pattern does not take `.lbss_page.*`).
 pub const PAGE_COLD_SECTION: &str = ".lbss_page";
 
-/// The linker-script fragment that places [`PAGE_COLD_SECTION`] right after `.lbss` (the default script's
-/// `.lbss.*` pattern does not take `.lbss_page.*`).
-pub fn page_cold_script() -> String {
-    format!("SECTIONS\n{{\n  {PAGE_COLD_SECTION} : {{ *({PAGE_COLD_SECTION}.*) }}\n}}\nINSERT AFTER .lbss;\n")
-}
-
 /// Rename the page-aligned (`align >= 4096`) `.lbss.*` sections of `archive` to `.lbss_page.*` in place (`work`
-/// is scratch), for a shared object's link only. An output section starts on its largest member's alignment, so
-/// one page-aligned table put `.lbss` on a page of its own and the start-written head of its first table off
-/// the page `.bss`'s last words share. Returns the number renamed (each checked afterwards).
+/// is scratch), for the interpreter's link. An output section starts on its largest member's alignment, so one
+/// page-aligned table put `.lbss` on a page of its own and the start-written head of its first table off the
+/// page `.bss`'s last words share. Not for libc.so.6: its `.lbss` starts with the first-call cluster, page
+/// aligned by design. Returns the number renamed (each checked afterwards).
 pub fn move_page_cold(ar: &str, archive: &Path, work: &Path) -> Result<usize, String> {
     let renames: BTreeMap<String, Vec<(String, String)>> = archive_headers(archive)?
         .into_iter()
