@@ -431,7 +431,7 @@ fn issued_to(root: &Path, story: &str) -> Vec<String> {
         .collect()
 }
 
-/// The story a new record's number was issued to: `--story`, else `LIELLA_STORY` (when not empty), else the branch
+/// The story a new record's number was issued to: `--story`, else `NIJI_STORY` (when not empty), else the branch
 /// `task/<story>` (upper-cased, as the dispatcher names branches).
 fn story_from(flag: Option<&str>, env: Option<&str>, branch: Option<&str>) -> Option<String> {
     flag.or(env.filter(|s| !s.is_empty()))
@@ -439,14 +439,19 @@ fn story_from(flag: Option<&str>, env: Option<&str>, branch: Option<&str>) -> Op
         .or_else(|| branch.and_then(|b| b.strip_prefix("task/")).filter(|s| !s.is_empty()).map(str::to_ascii_uppercase))
 }
 
-/// The checked-out branch of the tree at `root` (None: detached, or not a git tree, as in a synced role).
+/// The branch of the tree at `root`: the checked-out one in a git tree, else the `branch=` line of `.synced` that
+/// sync_role.sh writes in a role (a synced role has no `.git`, and it is where `records new` runs); None: neither.
 fn branch_of(root: &Path) -> Option<String> {
-    let out = std::process::Command::new("git").args(["symbolic-ref", "--short", "-q", "HEAD"]).current_dir(root).output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+    let git = std::process::Command::new("git").args(["symbolic-ref", "--short", "-q", "HEAD"]).current_dir(root).output().ok();
+    if let Some(out) = git.filter(|o| o.status.success()) {
+        return Some(String::from_utf8_lossy(&out.stdout).trim().to_string());
+    }
+    let synced = std::fs::read_to_string(root.join(".synced")).ok()?;
+    synced.lines().find_map(|l| l.strip_prefix("branch=")).map(|b| b.trim().to_string())
 }
 
 fn story_of(root: &Path, args: &[String]) -> Option<String> {
-    let env = std::env::var("LIELLA_STORY").ok();
+    let env = std::env::var("NIJI_STORY").ok();
     story_from(opt(args, "--story"), env.as_deref(), branch_of(root).as_deref())
 }
 
@@ -465,7 +470,7 @@ fn new(root: &Path, args: &[String]) -> Result<(), String> {
     };
     if id != kind.placeholder() {
         let Some(story) = story.as_deref() else {
-            return Err(format!("no story: give --story (or set LIELLA_STORY, or work on task/<story>); {}", how_to_issue("<your story>")));
+            return Err(format!("no story: give --story (or set NIJI_STORY, or work on task/<story>); {}", how_to_issue("<your story>")));
         };
         if !issued_to(root, story).iter().any(|i| i == id) {
             return Err(format!("{id} was not issued to {story} (this role's {ISSUED_FILE} does not list it for {story}): {}", how_to_issue(story)));
@@ -713,6 +718,9 @@ mod tests {
         assert_eq!(story_from(None, None, Some("next")), None);
         assert_eq!(story_from(None, None, Some("task/")), None);
         assert_eq!(story_from(None, None, None), None);
+        let role = tree(&[(".synced", "tree=abc\nbranch=task/ids-issued-once-3\nstory=IDS-ISSUED-ONCE-3\n")]);
+        assert_eq!(branch_of(&role).as_deref(), Some("task/ids-issued-once-3"), "a synced role has no .git: its .synced");
+        assert_eq!(branch_of(&tree(&[("f", "x")])), None);
         let root = tree(&[("f", "x")]);
         let git = |args: &[&str]| std::process::Command::new("git").args(args).current_dir(&root).status().expect("git").success();
         assert!(git(&["init", "-q"]) && git(&["checkout", "-q", "-b", "task/ids-issued-once-3"]), "git init");

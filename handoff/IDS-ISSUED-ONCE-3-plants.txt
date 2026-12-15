@@ -1,5 +1,5 @@
 # IDS-ISSUED-ONCE-3: plants on `cargo xtask records new` (an id is accepted only when the role's .issued lists it
-# for this story) and its story detection.
+# for this story) and its story detection (--story, NIJI_STORY, the task/<story> branch from git or the role's .synced).
 # Run: cargo xtask plants handoff/IDS-ISSUED-ONCE-3-plants.txt --dir <new-directory>
 ids-other-story | xtask/src/records/mod.rs | lit:(Some(id), Some(s), None) if s == story => ==> (Some(id), Some(_), None) => | cargo test -p xtask -- records::tests | msg:new_writes_a_skeleton_that_check_rejects_until_filled \.\.\. FAILED
 ids-malformed-line | xtask/src/records/mod.rs | lit:(Some(id), Some(s), None) if s == story => ==> (Some(id), Some(s), _) if s == story => | cargo test -p xtask -- records::tests | msg:new_writes_a_skeleton_that_check_rejects_until_filled \.\.\. FAILED
@@ -11,3 +11,4 @@ ids-env-before-flag | xtask/src/records/mod.rs | lit:flag.or(env.filter(|s| !s.i
 ids-empty-env | xtask/src/records/mod.rs | lit:flag.or(env.filter(|s| !s.is_empty())) ==> flag.or(env) | cargo test -p xtask -- records::tests | msg:story_comes_from_the_flag_then_the_environment_then_the_task_branch \.\.\. FAILED
 ids-branch-case | xtask/src/records/mod.rs | lit:.map(str::to_ascii_uppercase) ==> .map(str::to_string) | cargo test -p xtask -- records::tests | msg:story_comes_from_the_flag_then_the_environment_then_the_task_branch \.\.\. FAILED
 ids-branch-prefix | xtask/src/records/mod.rs | lit:b.strip_prefix("task/") ==> Some(b) | cargo test -p xtask -- records::tests | msg:story_comes_from_the_flag_then_the_environment_then_the_task_branch \.\.\. FAILED
+ids-role-branch | xtask/src/records/mod.rs | lit:let synced = std::fs::read_to_string(root.join(".synced")).ok()?; ==> let synced = std::fs::read_to_string(root.join(".synced")).ok().filter(|_| false)?; | cargo test -p xtask -- records::tests | msg:story_comes_from_the_flag_then_the_environment_then_the_task_branch \.\.\. FAILED
