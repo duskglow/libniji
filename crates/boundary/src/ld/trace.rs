@@ -4,11 +4,11 @@
 use niji_ld::arch::{Arch, Native};
 use niji_ld::program;
 use niji_ld::dlopen::Refusal;
-use niji_ld::search::{self, PathBuf, Scope};
+use niji_ld::search::{self, PathBuf, Scope, Via};
 use niji_ld::{elf, map};
 use super::table::{PathStore, Table, INLINE};
 use super::entry::List;
-use super::image::{SysMapper, Unusable, dir_of, dyn_string, dynamic_of, fail_program, open_candidate, open_program, open_whole, read_cache, search_list};
+use super::image::{Bind, SysMapper, Unusable, dir_of, dyn_string, dynamic_of, fail_program, open_candidate, open_program, open_whole, read_cache, search_list};
 use super::io::{exit, fail_loading, write_all};
 
 /// One object of the dependency list: the name it was needed as, its `DT_SONAME`, its file (empty
@@ -143,11 +143,11 @@ pub(super) fn list(env: &List<'_>, prog: &'static [u8], strict: bool, invoked: O
             let mut hit: Option<(&'static [u8], i64)> = None;
             let mut refused: Option<Refusal> = None;
             let mut hit_path = PathBuf::default();
-            search::search::<Native>(name, chain, &ctx, &mut |p: &mut PathBuf| {
+            search::search::<Native>(name, chain, &ctx, &mut |p: &mut PathBuf, via: Via| {
                 // The program-start rule: another machine's object or class is skipped, the search
                 // goes on; any other unusable file ends the list as it ends a start.
                 let Some(c) = p.c_str() else { return false };
-                let found = match open_candidate(c, env.page, env, &mut None) {
+                let found = match open_candidate(c, env.page, env, &mut None, Bind { via, name }) {
                     Err(Unusable::Skip) => return false,
                     Err(Unusable::Refused(r)) => {
                         refused = Some(r);

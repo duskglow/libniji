@@ -7,7 +7,7 @@ use core::sync::atomic::Ordering::{Relaxed, Release};
 use niji_ld::arch::{Arch, Native};
 use niji_ld::program;
 use niji_ld::dlopen::Refusal;
-use niji_ld::search::{self, CacheRef, PathBuf, Scope};
+use niji_ld::search::{self, CacheRef, PathBuf, Scope, Via};
 use niji_ld::{boot, elf, init, map, start};
 use niji_ld::tls::{self as ltls, Module, Placed};
 use crate::ffi_sys::{niji_sys_getcwd, niji_sys_readlinkat};
@@ -16,7 +16,7 @@ use super::{debug, dlopen};
 use super::entry::{List, __libc_stack_end, register_rseq, report_nonshared};
 use super::exec_stack::{exec_stack_dependency, listed_at_start};
 use super::entry::EXEC_STACK_LISTED;
-use super::image::{AT_FDCWD, FileId, ProcImage, StartMapper, Unusable, dir_of, dyn_string, dynamic_of, file_mode, image_view, open_file, open_start, Found, own_object, parse, read_cache, read_image, search_list, unmap_view, views_arm, views_close};
+use super::image::{AT_FDCWD, Bind, FileId, ProcImage, StartMapper, Unusable, dir_of, dyn_string, dynamic_of, file_mode, image_view, open_file, open_start, Found, own_object, parse, read_cache, read_image, search_list, unmap_view, views_arm, views_close};
 use super::initfini::run_init;
 use super::io::{c_string, fail_loading, fail_with, no_memory, write_all};
 use super::state::{OWN_BASE, START_INTERP, START_N, START_OBJS, START_ORIGIN, START_PAGE, START_SPILL};
@@ -165,9 +165,9 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 // no path buffer of its own in this frame, which every start's stack would carry).
                 let mut at_path: &'static [u8] = &[];
                 let set_uid_only = rule == Some(start::PreloadRule::TrustedSetUid);
-                let mut try_open = |p: &mut PathBuf| {
+                let mut try_open = |p: &mut PathBuf, via: Via| {
                     let Some(c) = p.c_str() else { return false };
-                    match open_start(c, page, env, &mut checked) {
+                    match open_start(c, page, env, &mut checked, Bind { via, name }) {
                         Err(Unusable::Skip) => return false,
                         Err(Unusable::Refused(r)) => refused = Some(r),
                         Ok(hit) if set_uid_only && !start::preload_mode_admits(file_mode(hit.fd())) => {
@@ -211,7 +211,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                     // Read from its headers as a search's candidate is (the string table entry is
                     // NUL-terminated in the mapped object); anything that would refuse it is left to
                     // the whole-file path below, which reports it as before.
-                    None => match open_start(name, page, env, &mut checked) {
+                    None => match open_start(name, page, env, &mut checked, Bind { via: Via::Listed, name }) {
                         Ok(f) => f,
                         Err(_) => by_path(name, prog_name, &mut checked),
                     },
@@ -544,11 +544,11 @@ const DT_DEBUG: u64 = 21;
 /// in this rare call's frame, not in [`link`]'s, which every start's stack carries.
 #[cold]
 #[inline(never)]
-fn trusted_search(name: &[u8], try_open: &mut dyn FnMut(&mut PathBuf) -> bool) {
+fn trusted_search(name: &[u8], try_open: &mut dyn FnMut(&mut PathBuf, Via) -> bool) {
     let mut cand = PathBuf::default();
     search::trusted_dirs::<Native>(&mut |dir| {
         cand.clear();
-        if cand.push(dir) && cand.push(b"/") && cand.push(name) && try_open(&mut cand) {
+        if cand.push(dir) && cand.push(b"/") && cand.push(name) && try_open(&mut cand, Via::Listed) {
             core::ops::ControlFlow::Break(())
         } else {
             core::ops::ControlFlow::Continue(())
