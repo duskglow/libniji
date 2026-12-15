@@ -1,0 +1,8 @@
+id = "D-X.285"
+section = "x"
+status = "active"
+story = "START-WRITABLE-LAYOUT"
+date = "2026-12-15"
+body = '''
+**libc.so.6's RELRO ends with `.dynamic`; the interpreter's page-aligned cold tables go after `.lbss`** (START-WRITABLE-LAYOUT, from DYN-START-FAULTS F4/F5, coordinator #12644, 2026-12-15). RELRO's relocated sections (`.data.rel.ro`, `.got`) come first, so its relocations write the fewest pages (8 -> 7 in libc.so.6: `.got` no longer crosses onto a page of its own); `.dynamic`, which the loader only reads, takes the tail page (a page-cache read instead of a private copy: unchanged fault count, one private page fewer per process). `xtask so` checks the page count (`relocated_data_errors`). In the interpreter, `ld::image::ARENA`'s page alignment put `.lbss` on a page of its own, so `ld::dlopen::NODES`' start-written head (DL-23-2, `LDSO_LBSS_FIRST`) missed the page `.bss`'s last words share; page-aligned `.lbss.*` tables are renamed `.lbss_page.*` and placed after `.lbss` (`coldbss::move_page_cold`), checked by `lbss_head_errors`. Not for libc.so.6: its `.lbss` starts with the first-call cluster, page-aligned by design. Measured (Haswell-EP host, ASLR off, median of 5, ls/sed/bash/gawk `--version`, C and en_US.UTF-8, explicit loader): -1 page fault and -31 to -33 user instructions per start on every row. Not done, measured: packing `.data1`'s relocated words (soft-dirty after relocation shows all 3 `.data1` pages written again by start-up code: 0 gain); reordering `.data.rel.ro` (all 211 input sections carry relocations: no relocation-free bytes to move). The remaining floor (7 RELRO + 3 `.data1` pages) falls only with smaller RELRO content (pointer tables as offsets), a separate story.
+'''

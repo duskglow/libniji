@@ -422,6 +422,35 @@ pub(super) const PLT_AFTER_TEXT: &str = "SECTIONS\n{\n  .plt : { *(.plt) *(.iplt
 /// cost) followed the layout; with no such bytes it zeroes nothing. 4 KiB: the x86-64 page.
 pub(super) const RW_FILE_TO_PAGE_END: &str = "SECTIONS\n{\n  .data1 : { *(.data1) . = ALIGN(0x1000); }\n}\nINSERT AFTER .data;\n";
 
+/// The linker-script fragment that ends libc.so.6's RELRO with `.dynamic`, which the loader reads but never
+/// writes: the relocated sections (`.data.rel.ro`, `.got`) come first and take the fewest pages, so a tail of
+/// `.got` cannot write a RELRO page of its own at every start ([`relocated_data_errors`]).
+pub(super) const RELRO_DYNAMIC_LAST: &str = "SECTIONS\n{\n  .dynamic : { *(.dynamic) }\n}\nINSERT AFTER .got;\n";
+
+/// `.lbss` of `so` starts on the page `.bss` ends on ([`lbss_head_errors`]).
+pub(super) fn check_lbss_head(so: &Path) -> Result<(), String> {
+    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    lbss_head_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (xtask/src/coldbss.rs move_page_cold)", so.display()))
+}
+
+/// The check of [`check_lbss_head`] on `readelf -SW` text: when `.bss` ends inside a page, `.lbss` starts on
+/// that page, so the head of its first table shares the page `.bss`'s last words already write.
+pub fn lbss_head_errors(sections: &str) -> Result<(), String> {
+    let find = |n: &str| {
+        sections.lines().find_map(|l| {
+            let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
+            (g.first() == Some(&n)).then_some(())?;
+            Some((u64::from_str_radix(g.get(2)?, 16).ok()?, u64::from_str_radix(g.get(4)?, 16).ok()?))
+        })
+    };
+    let (Some((bss, size)), Some((lbss, _))) = (find(".bss"), find(".lbss")) else { return Ok(()) };
+    let end = bss + size;
+    if end % 4096 != 0 && lbss > (end | 0xfff) {
+        return Err(format!(".lbss at {lbss:#x}, past the page .bss ends on ({end:#x}): a page-aligned table left in .lbss"));
+    }
+    Ok(())
+}
+
 /// LDSO-NO-TAIL-ZERO: no PT_LOAD of `so` leaves the loader bytes to zero on its last file page ([`RW_FILE_TO_PAGE_END`]).
 pub(super) fn check_rw_file_page_end(so: &Path) -> Result<(), String> {
     let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
@@ -544,12 +573,13 @@ pub fn executable_segment_errors(phdrs: &str) -> Result<(), String> {
     }
 }
 
-/// LIBC-DATA-STARTUP-PAGES (D-X.224): no dynamic relocation of `so` writes into `.data`, and `.data1` (the
-/// written start-up cluster, which holds the relocated writable objects) starts a page.
+/// LIBC-DATA-STARTUP-PAGES (D-X.224): no dynamic relocation of `so` writes into `.data`, `.data1` (the
+/// written start-up cluster, which holds the relocated writable objects) starts a page, and the relocations
+/// into RELRO write no more pages than its relocated sections need together. Each error names its fix site.
 pub(super) fn check_relocated_data(so: &Path) -> Result<(), String> {
     let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     let bytes = fs::read(so).map_err(|e| format!("{}: {e}", so.display()))?;
-    relocated_data_errors(&String::from_utf8_lossy(&secs.stdout), &bytes).map_err(|e| format!("{}: {e} (xtask/src/coldbss.rs move_relocated_data)", so.display()))
+    relocated_data_errors(&String::from_utf8_lossy(&secs.stdout), &bytes).map_err(|e| format!("{}: {e}", so.display()))
 }
 
 /// The addresses the words of a `DT_RELR` table relocate (ELF gABI: an even word is an address, an odd word
@@ -569,7 +599,8 @@ pub fn relr_targets(words: impl IntoIterator<Item = u64>) -> Vec<u64> {
 }
 
 /// The check of [`check_relocated_data`] on `readelf -SW` text and the object's bytes: no target of its
-/// `RELR` or `RELA` sections (the dynamic relocations) inside `.data`, and `.data1` page-aligned.
+/// `RELR` or `RELA` sections (the dynamic relocations) inside `.data`, `.data1` page-aligned, and the RELRO
+/// pages written no more than the sections with targets need when they lie together.
 pub fn relocated_data_errors(sections: &str, bytes: &[u8]) -> Result<(), String> {
     // `[Nr] Name Type Address Off Size ...`
     let secs: Vec<(String, String, u64, usize, usize)> = sections
@@ -583,7 +614,7 @@ pub fn relocated_data_errors(sections: &str, bytes: &[u8]) -> Result<(), String>
     let find = |n: &str| secs.iter().find(|s| s.0 == n);
     let (_, _, data1, _, _) = find(".data1").ok_or("no .data1 section (the written start-up cluster)")?;
     if data1 % 4096 != 0 {
-        return Err(format!(".data1 at {data1:#x}, not on a page: its anchor (entry.S with NIJI_LIBC_SO) is missing"));
+        return Err(format!(".data1 at {data1:#x}, not on a page: its anchor (entry.S with NIJI_LIBC_SO) is missing (fix: entry.S)"));
     }
     let Some((_, _, d0, _, dsize)) = find(".data") else { return Ok(()) };
     let mut targets = Vec::new();
@@ -596,11 +627,21 @@ pub fn relocated_data_errors(sections: &str, bytes: &[u8]) -> Result<(), String>
         }
     }
     let inside: Vec<String> = targets.iter().filter(|a| (*d0..d0 + *dsize as u64).contains(a)).map(|a| format!("{a:#x}")).collect();
-    if inside.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("{} dynamic relocations write into .data ({}): each such page is written at every start", inside.len(), inside.join(", ")))
+    if !inside.is_empty() {
+        return Err(format!("{} dynamic relocations write into .data ({}): each such page is written at every start (fix: xtask/src/coldbss.rs move_relocated_data)", inside.len(), inside.join(", ")));
     }
+    // RELRO (the sections below `.data`) written on the fewest pages: those holding a target, against what
+    // the sections with targets take when they lie together ([`RELRO_DYNAMIC_LAST`]).
+    let below: Vec<&(String, String, u64, usize, usize)> = secs.iter().filter(|s| s.2 != 0 && s.2 < *d0 && targets.iter().any(|a| (s.2..s.2 + s.4 as u64).contains(a))).collect();
+    let Some(lo) = below.iter().map(|s| s.2).min() else { return Ok(()) };
+    let bytes: u64 = below.iter().map(|s| s.4 as u64).sum();
+    let least = ((lo & 0xfff) + bytes).div_ceil(4096);
+    let pages: BTreeSet<u64> = targets.iter().filter(|a| below.iter().any(|s| (s.2..s.2 + s.4 as u64).contains(a))).map(|a| a & !0xfff).collect();
+    if pages.len() as u64 > least {
+        let names: Vec<&str> = below.iter().map(|s| s.0.as_str()).collect();
+        return Err(format!("relocations write {} RELRO pages where {} hold {} ({bytes:#x} bytes): a section without targets lies between them (fix: the RELRO_DYNAMIC_LAST link order, xtask/src/so/checks.rs and xtask/src/so.rs)", pages.len(), least, names.join(", ")));
+    }
+    Ok(())
 }
 
 /// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, led by the start-up group.

@@ -43,7 +43,8 @@ static double per_step(int fd, int which) {
         ioctl(fd, PERF_EVENT_IOC_DISABLE, 0);
         if (read(fd, &c[k], 8) != 8) return -1;
     }
-    return (double)(c[1] - c[0]) / 2000.0;
+    /* Signed: noise in the shorter run can exceed the longer one; unsigned would wrap to a huge rate. */
+    return (double)((int64_t)c[1] - (int64_t)c[0]) / 2000.0;
 }
 
 int main(void) {
