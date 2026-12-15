@@ -72,7 +72,16 @@ The branch's real cost (shiki, ASLR off, min of 5, the same products; whole run 
 the start): ls en/C +118/+118, sed +133/+133, bash +115/+115, gawk +113/+113 instructions over the merge base.
 With the stack gain netting about -1 fault per start (above), the rule says do not land: every row is above.
 
+callgrind (coordinator note: valgrind now on mei; job `loader-stack-depth-2-callgrind-1` on mei, scripts cg.sh and
+cgdiff.py in mei:~/work/LOADER-STACK-DEPTH-2; X=1, equal paths; valgrind's own CPU view, so totals differ from perf):
+- branch vs base, all in ld-linux-x86-64.so.2: bash C +198, gawk C +208 = `link` +113/+132, `link::{closure#1}`
+  -52/-104, `Table<Scope, 0>::grow` +69 (a room-0 table: every program takes the cold grow) with memmove +63 and
+  move_sse2 +21/+79, memset -42, `run_init` +30/+39, `finish` -5/-30. No libc.so.6 or program function moves.
+- the path step (base alone, argv[0] 47 vs 48 bytes): +734, libc.so.6 +766, all heap slow path: `Heap::refill` +337,
+  `make_current` +124, `alloc_slow` +104, `place_bits` +88, `shard` +46 (one more refill at that length).
+
 Not done, not to redo: the branch was not rebased on current next (40 commits on); the delta lives in the start
 this branch changes and was measured against its merge base. The ~750-instruction path-length step (bash/gawk, C
-locale, in the program's part) is not attributed: a candidate for its own story if wanted (glibc not probed).
+locale, in the program's part) is one extra heap refill (callgrind above); why that length takes one more refill is
+not traced: a candidate for a heap story if wanted (glibc not probed).
 Start-up comparisons should use execcount --pair (it normalises argv[0] and AT_EXECFN), never per-tag paths.
