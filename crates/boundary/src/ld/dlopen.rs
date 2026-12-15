@@ -2453,7 +2453,8 @@ fn noload_answer(l: &mut Loader, fault: Option<Refusal>, shown: &[u8], searched:
 /// Open the candidate `path` for the attempt whose next index is `k`; see [`Found`].
 // The arena spans and indices are checked before use.
 #[allow(clippy::indexing_slicing)]
-fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, searched: bool, noload: bool, page: u64, via: Via) -> Option<Found> {
+fn candidate(l: &mut Loader, path: &[u8], bind: super::image::Bind<'static>, k: usize, searched: bool, noload: bool, page: u64) -> Option<Found> {
+    let (given, via) = (bind.name, bind.via);
     let cpath = path.as_ptr().expose_provenance();
     let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(cpath), i64::from(O_RDONLY | O_CLOEXEC), 0);
     // A name the kernel refuses as too long: passed over like any unopened candidate, with its
@@ -2633,7 +2634,7 @@ fn find(l: &mut Loader, name: &'static [u8], chain: &[Scope<'_>], env: &Env, k: 
     let (mut too_long, mut other) = (false, false);
     let found = search::search::<Native>(name, chain, &ctx, &mut |p: &mut PathBuf, via: Via| {
         let Some(c) = p.c_str() else { return false };
-        match candidate(l, c, name, k, bare, noload, page, via) {
+        match candidate(l, c, super::image::Bind { via, name }, k, bare, noload, page) {
             Some(Found::TooLong) => {
                 too_long = true;
                 false
