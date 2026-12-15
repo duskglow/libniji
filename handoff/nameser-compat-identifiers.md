@@ -1,6 +1,6 @@
 # NAMESER-COMPAT-IDENTIFIERS (libniji#37)
 
-Branch `task/nameser-compat-identifiers`; code head fc2aca650 (report commit on top). Role shiki:~/w/sh3.
+Branch `task/nameser-compat-identifiers`; code head fd1d8c5fe (report commit on top). Role shiki:~/w/sh3. Jobs on that head: nameser-compat-identifiers-gate2 (direct tier, 12 suites, 1033 passed; FULL escalated: the train's), nameser-compat-identifiers-plants2 (4 of 4 CAUGHT). Superseded: -gate, -plants (fc2aca650, before a line wrap).
 
 ## What landed
 - `xtask/src/headers/enums.rs` `enum_macro`: a macro with an enum-macros.tsv row is spelled as its enumerator also in
