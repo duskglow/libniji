@@ -741,10 +741,16 @@ pub fn rust_alloc(_: Alloc<'_>, size: usize, align: usize) -> usize {
     rust_alloc_gated(size, align, false)
 }
 
-/// [`rust_alloc`] past its fast path: the heap's slow path, else the reserve. Out of line, so
-/// that `rust_alloc` stays small (the callers that inline it keep their constant alignment).
+/// [`rust_alloc`] past its fast path: a packing-area block (D-3.35), the heap's slow path, else
+/// the reserve. Out of line, so that `rust_alloc` stays small (the callers that inline it keep
+/// their constant alignment).
 #[inline(never)]
 fn rust_alloc_slow(size: usize, align: usize) -> usize {
+    if align <= ALIGN
+        && let Some(b) = HEAP.area_take(&CSys, &KernelPages, size, align)
+    {
+        return b.addr;
+    }
     HEAP.alloc_slow(A, &CSys, &KernelPages, size, align).map_or_else(|| reserve_alloc(size, align), |b| b.addr)
 }
 
@@ -1078,14 +1084,14 @@ pub(crate) fn malloc_entry(_a: Alloc<'_>, n: usize) -> *mut core::ffi::c_void {
 }
 
 /// [`malloc_entry`] past the fast path: the debugging allocation, the lowest free block of the
-/// current slab when its hint word was full (D-3.16; here, so the fast path stays frameless), or
-/// the heap's slow path.
+/// current slab when its hint word was full (D-3.16; here, so the fast path stays frameless), a
+/// packing-area block (D-3.35), or the heap's slow path.
 #[inline(never)]
 fn malloc_general(n: usize) -> *mut core::ffi::c_void {
     if DEBUG.active() {
         return crate::ret::null(debug_alloc(n, ALIGN, false));
     }
-    if let Some(b) = Heap::alloc_group(A, &OwnPages, n) {
+    if let Some(b) = Heap::alloc_group(A, &OwnPages, n).or_else(|| HEAP.area_take(&CSys, &KernelPages, n, ALIGN)) {
         return core::ptr::with_exposed_provenance_mut(b.addr);
     }
     crate::ret::null(HEAP.alloc_slow(A, &CSys, &KernelPages, n, ALIGN).map(|b| b.addr).ok_or(Errno::ENOMEM))

@@ -2306,11 +2306,10 @@ impl Heap {
         match class_for(size, align) {
             Some(c) => {
                 let k = self.cache(sys, pages);
-                // A class without a slab yet, while the process has one thread: the packing area.
-                if let Some(kk) = k.as_ref()
-                    && kk.class(c, K_CUR) == 0
-                    && let mode::Now::Alone(m) = mode::now()
-                    && let Some(b) = self.area_take(m, sys, pages, kk, c, align)
+                // A class without a slab yet: the packing area (a thread's first block, which
+                // `malloc`'s fast-path miss could not take without a cache).
+                if k.as_ref().is_some_and(|k| k.class(c, K_CUR) == 0)
+                    && let Some(b) = self.area_take(sys, pages, size, align)
                 {
                     return Some(b);
                 }
@@ -2327,30 +2326,43 @@ impl Heap {
     }
 
     /// [`Heap::alloc_slow`] as a process with one thread runs it (`m` the proof), for a test's
-    /// own heap that only its thread touches. Self-test only: the library's mode is read where
-    /// [`Heap::alloc_slow`] runs.
+    /// own heap that only its thread touches. Self-test only: the library's mode is read in
+    /// [`Heap::area_take`].
     pub fn alloc_alone<S: Sys, P: Pages>(&self, m: mode::Alone, a: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
-        if let Some(c) = class_for(size, align).filter(|_| size <= MAX_REQUEST && align.is_power_of_two())
-            && let Some(k) = self.cache(sys, pages)
-            && k.class(c, K_CUR) == 0
-            && let Some(b) = self.area_take(m, sys, pages, &k, c, align)
+        if self.cache(sys, pages).is_some()
+            && let Some(b) = self.area_take_alone(m, sys, pages, size, align)
         {
             return Some(b);
         }
         self.alloc_slow(a, sys, pages, size, align)
     }
 
-    /// A block of class `c` from the packing area (D-3.35): the class's latest block if it was freed,
-    /// else the next granules; `None` when the class or alignment does not go there or the area
-    /// is full. Only while the process has one thread (`Alone`): nothing else carves or reuses
+    /// A block for `size` (alignment `align`) from the packing area (D-3.35), taken at the
+    /// allocation fast path's miss (`malloc`, the Rust allocator) and in [`Heap::alloc_slow`]:
+    /// `None` unless the process has one thread, the calling thread has a cache whose class for
+    /// `size` has no slab and has taken fewer than [`AREA_TAKES`] area blocks, and the area has
+    /// room. Only while the process has one thread (`Alone`): nothing else carves or reuses
     /// area blocks concurrently, and once a thread exists the area only takes frees.
     #[inline(never)]
-    fn area_take<S: Sys, P: Pages>(&self, m: mode::Alone, sys: &S, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Block> {
-        let size = CLASSES[c];
-        let st = k.class(c, K_AREA);
-        if align > ALIGN || size > AREA_BLOCK_MAX || st >> 16 >= AREA_TAKES {
+    pub fn area_take<S: Sys, P: Pages>(&self, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
+        let mode::Now::Alone(m) = mode::now() else { return None };
+        self.area_take_alone(m, sys, pages, size, align)
+    }
+
+    /// [`Heap::area_take`] with the one-thread proof `m`: the class's latest block if it was
+    /// freed, else the next granules.
+    #[inline(always)]
+    fn area_take_alone<S: Sys, P: Pages>(&self, m: mode::Alone, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
+        if size > AREA_BLOCK_MAX || align > ALIGN {
             return None;
         }
+        let c = class_for(size, ALIGN)?;
+        let k = Self::own_cache(pages)?;
+        let st = k.class(c, K_AREA);
+        if k.class(c, K_CUR) != 0 || st >> 16 >= AREA_TAKES {
+            return None;
+        }
+        let size = CLASSES[c];
         let mut base = self.area.load(Relaxed);
         if base == 0 {
             base = self.area_claim(m, sys, pages)?;
