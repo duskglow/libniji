@@ -855,3 +855,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-15\.1$'
 reason = "libniji start-up on Skylake-SP: 20 to 181 user instructions fewer on every libniji row, one user page fault more on pie0 and res0 and two more on time: startup min pie0 114996 -> 114973 (faults 44 -> 45), pie3 175490 -> 175415 (faults 59), time 122921 -> 122901 (faults 46 -> 48); kstart pie0 114958 -> 114935 (faults 44 -> 45), pie3 175413 -> 175338, time 122883 -> 122863 (faults 46 -> 48); rstart pie0 114958 -> 114935 (faults 44 -> 45), res0 174427 -> 174246 (faults 48 -> 49); the system calls (30, 60, 30 and 43) did not change. The same runs measured 2026-12-14.1's products (p234) and the reference at exactly their 2026-12-14.1 values, so the change comes from the libraries: the same move as A-93 on Zen 1"
 ref = "RELEASE-SNAPSHOT-1215A"
+
+[[allow]]
+id = "A-96"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((614944|636704) bytes\); debug files installed: 26$'
+serial = '^2026-12-15\.1$'
+reason = "the loader's debug file grew from 614944 to 636704 bytes (26 debug files installed, unchanged) because ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 21d1c14a13d65028... at 2026-12-14.1, 123d5873333a249b... at 2026-12-15.1; DL-LAZY-START-COST-4's relocation pass and the loader trust code in the new niji-trust crate), as A-17, A-21, A-40, A-86 and A-92"
+ref = "RELEASE-SNAPSHOT-1215A"
