@@ -32,7 +32,7 @@ Measured (shiki, perf stat -r 50, `env LD_LIBRARY_PATH=... prog`; base = merge b
   the loader run as a command on one program, so it follows the products (layout: libc text mapping 4 KiB shorter),
   not the calls. Not resolved; INFORMATIONAL.
 
-Gate loader-files-trust-3-gate green (shiki); plants loader-files-trust-3-plants green.
+Gate loader-files-trust-3-gate2 and plants loader-files-trust-3-plants2 green on the final head (the first pair ran before a format-only commit).
 
 Open / LOCAL: the argv[0]/LD_DEBUG read at dlopen time from the start's stack vectors (a program may have rewritten
 them) is a follow-up (IMPROVEMENT). F8 (time.rs taking the per-process Who from auxv) is a later story (K2).
