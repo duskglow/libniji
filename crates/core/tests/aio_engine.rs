@@ -261,11 +261,11 @@ fn seccomp_filter_selects_threads() {
 #[test]
 fn seccomp_from_procfs() {
     // Trace: no spec clause (which engine runs AIO is internal; seccomp detected through procfs); D-11.11.
-    let text = b"Name:\tx\nSeccomp_filters:\t7\nNoNewPrivs:\t1\nSeccomp:\t2\nSpeculation_Store_Bypass:\tthread vulnerable\n";
+    let text = b"Name:\tx\n\nSecc\nSeccomp_filters:\t7\nNoNewPrivs:\t1\nSeccomp:\t2\nSpeculation_Store_Bypass:\tthread vulnerable\n";
     for size in 1..=text.len() {
         let mut f = StatusField::new(b"Seccomp:");
         let got = text.chunks(size).find_map(|c| f.feed(c));
-        assert_eq!(got, Some(Some(2)), "chunks of {size}: Seccomp_filters is another field");
+        assert_eq!(got, Some(Some(2)), "chunks of {size}: an empty line, a cut key and Seccomp_filters are other lines");
     }
     let one = |t: &[u8]| StatusField::new(b"Seccomp:").feed(t);
     assert_eq!(one(b"Seccomp:\t0\n"), Some(Some(0)), "at the start of the text");
@@ -277,6 +277,10 @@ fn seccomp_from_procfs() {
     assert_eq!(one(b"Seccomp:\t2"), None, "a line is complete only with its newline");
     // This test process has no filter.
     assert_eq!(system::seccomp_mode(&CSys), Some(0));
+    // The buffer holds a usual status file whole: one read answers (a second read would fail here).
+    let k = Faulty::new(CSys);
+    assert!(k.fail("read", Errno::EACCES, 1, 1));
+    assert_eq!((system::seccomp_mode(&k), k.injected()), (Some(0), 0), "one read answers");
     for call in ["openat", "fstatfs", "read"] {
         let k = Faulty::new(CSys);
         assert!(k.fail(call, Errno::EACCES, 0, 1));

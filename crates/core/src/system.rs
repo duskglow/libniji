@@ -224,14 +224,16 @@ const PROC_SUPER_MAGIC: i64 = 0x9fa0;
 /// line of `/proc/thread-self/status` (proc(5): 0 none, 1 strict, 2 filter; the calling
 /// thread's, as `prctl(PR_GET_SECCOMP)` answers, since a filter belongs to a thread). `None` when
 /// the file cannot be opened or read, is not procfs's (`fstatfs`: a file mounted over it says
-/// nothing), or has no such line (a kernel before 3.8). Allocates nothing.
+/// nothing), or has no such line (a kernel before 3.8). Allocates nothing. The buffer holds the
+/// whole file of a usual process (about 1.5 KiB), so one `read` answers; a longer file (a long
+/// `Groups:` line) takes more.
 pub fn seccomp_mode<S: Sys>(sys: &S) -> Option<u32> {
     let path = niji_kernel::kpath!("/proc/thread-self/status");
     let fd = sys.openat(Fd::CWD, path, O_RDONLY | O_CLOEXEC, 0).ok()?;
     let mut mode = None;
     if sys.fstatfs(fd).is_ok_and(|s| s.ftype == PROC_SUPER_MAGIC) {
         let mut field = StatusField::new(b"Seccomp:");
-        let mut chunk = [0u8; 512];
+        let mut chunk = [0u8; 2048];
         while let Ok(n @ 1..) = sys.read(fd, &mut chunk) {
             if let Some(v) = field.feed(chunk.get(..n).unwrap_or(&[])) {
                 mode = v;
@@ -274,30 +276,38 @@ impl<'k> StatusField<'k> {
     }
 
     /// Feed the next chunk: `Some` once the field's line has been read (`Some(None)`: the line
-    /// is not a number), `None` while it has not been seen whole.
+    /// is not a number), `None` while it has not been seen whole. A line at a time: one key
+    /// compare at its start, then a vector search for its end ([`crate::bytes::find_u8`]).
     pub fn feed(&mut self, chunk: &[u8]) -> Option<Option<u64>> {
-        for &b in chunk {
-            if self.inside {
-                match b {
-                    b' ' | b'\t' if self.value.is_none() => {}
-                    b'0'..=b'9' => match self.value.unwrap_or(0).checked_mul(10).and_then(|v| v.checked_add(u64::from(b.wrapping_sub(b'0')))) {
-                        Some(v) => self.value = Some(v),
-                        None => return Some(None),
-                    },
-                    b'\n' => return Some(self.value),
-                    _ => return Some(None),
-                }
+        let mut rest = chunk;
+        while !self.inside {
+            if self.matched == 0 {
+                let end = crate::bytes::find_u8(rest, b'\n')?;
+                rest = rest.get(end.saturating_add(1)..).unwrap_or(&[]);
+                self.matched = 1;
+            }
+            let want = self.key.get(self.matched.saturating_sub(1)..).unwrap_or(&[]);
+            let n = want.len().min(rest.len());
+            if rest.get(..n) != want.get(..n) {
+                self.matched = 0;
                 continue;
             }
-            let want = match self.matched {
-                0 => Some(&b'\n'),
-                m => self.key.get(m.saturating_sub(1)),
-            };
-            if want == Some(&b) {
-                self.matched = self.matched.saturating_add(1);
-                self.inside = self.matched == self.key.len().saturating_add(1);
-            } else {
-                self.matched = usize::from(b == b'\n');
+            self.matched = self.matched.saturating_add(n);
+            rest = rest.get(n..).unwrap_or(&[]);
+            if n < want.len() {
+                return None;
+            }
+            self.inside = true;
+        }
+        for &b in rest {
+            match b {
+                b' ' | b'\t' if self.value.is_none() => {}
+                b'0'..=b'9' => match self.value.unwrap_or(0).checked_mul(10).and_then(|v| v.checked_add(u64::from(b.wrapping_sub(b'0')))) {
+                    Some(v) => self.value = Some(v),
+                    None => return Some(None),
+                },
+                b'\n' => return Some(self.value),
+                _ => return Some(None),
             }
         }
         None
