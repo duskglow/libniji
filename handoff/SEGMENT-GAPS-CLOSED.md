@@ -1,9 +1,9 @@
 # SEGMENT-GAPS-CLOSED: handoff (leg 2, hand-back)
 
-Branch `task/segment-gaps-closed`; code head db538309e, then the docs-only commit holding this file. Role shiki:~/w/sh4.
+Branch `task/segment-gaps-closed`; head 6b51d4054 (code db538309e; later commits: handoff, report, D-X.288 record). Role shiki:~/w/sh4.
 
 ## Decisions in force
-- D-X.288 (plan/07-decisions/x-implementation-decisions.md): the read-only PT_LOAD of libc.so.6 and ld.so starts on
+- D-X.288 (records/decisions/D-X/D-X.288.toml; the plan view is generated): the read-only PT_LOAD of libc.so.6 and ld.so starts on
   the page after the text, led by `.niji_ro_lead` (zero file bytes up to `.startup_ro`'s alignment in libc, the text's
   64 KiB phase in ld.so). Content addresses do not move. Report option (a); the padding is never executable.
 - `cargo xtask so` refuses an image with a gap between PT_LOADs (`segment_gap_errors`) or a lead that is not
@@ -41,3 +41,5 @@ Toy findings of leg 1 (pad variants, header rewrite) stand; see D-X.288's reject
 - INFORMATIONAL: two START-WRITABLE-LAYOUT jobs (release-layout-2/-3) have been waiting in shiki:~/w/sh4 since ~02:00Z.
   Their `pgrep -f "shared:start-writable-layout-gate-N"` loop matches its own shell, so it never ends. Left
   running (not mine).
+- Health note (precheck): build_so_only grew 252 -> 254 lines (D-X.233 threshold) by the lead object wiring;
+  left as is (a refactor of so.rs would void the gate and plants runs). Next touch of so.rs: move the new part out.
