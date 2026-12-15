@@ -1,15 +1,22 @@
 /* The mappings of the locale files setlocale loaded from LOCPATH: whether mprotect and munmap
    can change them. Prints whether the kernel has mseal (unless run with the argument "quiet",
-   which makes no call of its own), then one line per mapping of a file under LOCPATH:
+   which makes no call of its own, or "filter", which first installs a seccomp filter that kills
+   the process at an mseal call, as a sandboxed program does), then one line per mapping of a
+   file under LOCPATH:
    "<mprotect result> <munmap result>", each "ok" or the error number. The locale is switched to
    "C" before the first munmap, so nothing reads the unmapped files. */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
 #include <locale.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -27,14 +34,34 @@ static const char *result(int rc, int err) {
     return b;
 }
 
+/* Every call is allowed except mseal (462), which kills the process. */
+static int kill_mseal(void) {
+    struct sock_filter f[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_X86_64, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 462, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    };
+    struct sock_fprog prog = { .len = sizeof f / sizeof f[0], .filter = f };
+    return prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog);
+}
+
 int main(int argc, char **argv) {
+    int quiet = argc >= 2 && (strcmp(argv[1], "quiet") == 0 || strcmp(argv[1], "filter") == 0);
+    if (argc >= 2 && strcmp(argv[1], "filter") == 0 && kill_mseal() != 0) {
+        puts("seccomp filter not installed");
+        return 1;
+    }
     /* /proc/self/maps names the files by their resolved path. */
     char *dir = getenv("LOCPATH") ? realpath(getenv("LOCPATH"), NULL) : NULL;
     if (!dir || !setlocale(LC_ALL, "")) {
         puts("setlocale failed");
         return 1;
     }
-    if (argc < 2 || strcmp(argv[1], "quiet") != 0) {
+    if (!quiet) {
         long r = syscall(462, 0L, 0L, 0L);
         printf("mseal %s\n", r == 0 ? "available" : errno == ENOSYS ? "absent" : "refused");
     }

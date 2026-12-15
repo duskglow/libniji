@@ -26,7 +26,7 @@ const KEY: &str = "NIJI_TEST_TR_KEY";
 fn run<S: Sys>(sys: &S, report_key: u128, file: &[u8], how: Setting, sock: &str, dir: &str) -> Outcome {
     let mut s = sock.as_bytes().to_vec();
     s.push(0);
-    let r = Report { kind: b"cache", key: report_key, file, reason: b"untrusted owner", program: b"/bin/prog" };
+    let r = Report { what: b"ignored", kind: b"cache", key: report_key, file, reason: b"untrusted owner", program: b"/bin/prog" };
     report_to(sys, KStr::from_nul_terminated(&s).unwrap(), dir.as_bytes(), &r, how)
 }
 

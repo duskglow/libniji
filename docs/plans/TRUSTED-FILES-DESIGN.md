@@ -160,10 +160,14 @@ unmaps them: the loader's `/etc/ld.so.cache` and `/etc/ld.so.preload` views (unm
 `finish`), each `dlopen`'s cache view (`dlopen.rs` `Env`, unmapped in `Drop`), a just-made locale mapping that could
 not be recorded or that repeats the bytes already in use (unmapped at once, `Mapper::unmap`), and every view a reader
 `discard`s. Also not sealed: the alias table and charmaps (mapped as they are, not judged). Support is found by use:
-the first `ENOSYS` (before 6.10) or `EPERM` (a filter that fails it) turns sealing off for the process. Before each
-`mseal` the shared seccomp check runs (`niji::system::seccomp_filtered`, as aio uses it) and a filter turns sealing
-off too: a filter that does not list `mseal` (systemd's `@system-service` under `SystemCallFilter=`) kills the process
-at the call, before a kernel without it could answer. A kernel without `mseal` pays that check and one failed call,
+the first `ENOSYS` (before 6.10) or `EPERM` (a filter that fails it) turns sealing off for the process. Before the
+first `mseal` the shared seccomp check runs once (`niji::system::seccomp_filtered`, as aio uses it; ruling #12737) and
+a filter turns sealing off too: a filter that does not list `mseal` (systemd's `@system-service` under
+`SystemCallFilter=`, a browser-style sandbox the program installs itself) kills the process at the call, before a
+kernel without it could answer. A filter or an `EPERM` is reported once per process through the trust report
+(`niji::trust_report::report_not_sealed`: `not sealed FILE (REASON)`; under a filter only the `LD_DEBUG=trust` line, as
+for every trust report); `ENOSYS` is not reported. A filter installed after that check is not seen (open ruling in
+the TRUST-MSEAL hand-back). A kernel without `mseal` pays that check and one failed call,
 made by the first `setlocale` that loads a file, never at start-up. A `fork` child inherits the
 sealed mappings and the off switch; `execve` replaces the address space (mseal(2)). Not probed on a 6.10+ kernel: no
 lab build host runs one (the test's sealed half skips there with its reason).

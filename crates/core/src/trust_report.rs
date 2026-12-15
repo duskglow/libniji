@@ -1,6 +1,7 @@
 //! The report of a file libniji refused to trust (D-X.254, TRUSTED-FILES-DESIGN section 5): one
 //! RFC 3164 datagram, `<PRI>niji-trust[PID]: ignored FILE (REASON) for PROGRAM`, sent once per
-//! file version. The loader (its own raw calls, libc not yet up) and libc use this one function.
+//! file version. A trusted file left unsealed (D-X.286) is reported the same way, `not sealed`
+//! for `ignored`, once per process. The loader (its own raw calls, libc not yet up) and libc use this one function.
 //!
 //! The datagram goes from a private `SOCK_DGRAM | SOCK_CLOEXEC` socket to `/dev/log` with
 //! `MSG_DONTWAIT | MSG_NOSIGNAL`: no `connect`, no retry, no wait; a full or absent logger drops
@@ -45,6 +46,8 @@ pub const MARKER_DIR: &[u8] = b"/dev/shm";
 /// What is reported: the pieces are plain bytes so the loader's types need not reach here.
 #[derive(Clone, Copy, Debug)]
 pub struct Report<'a> {
+    /// What happened to the file: `ignored`, or `not sealed`.
+    pub what: &'a [u8],
     /// The kind of file (`preload`, `cache`, ...).
     pub kind: &'a [u8],
     /// A collision-resistant hash of the kind and the file version (`Identity::key`); not zero.
@@ -123,7 +126,7 @@ fn push_field<const N: usize>(t: &mut Text<N>, s: &[u8]) {
     }
 }
 
-/// The datagram: `<PRI>niji-trust[PID]: ignored FILE (REASON) for PROGRAM` (every field capped:
+/// The datagram: `<PRI>niji-trust[PID]: WHAT FILE (REASON) for PROGRAM` (every field capped:
 /// it always fits).
 fn line(r: &Report<'_>, pid: u32) -> Text<640> {
     let mut b = Text::<640>::new();
@@ -133,7 +136,9 @@ fn line(r: &Report<'_>, pid: u32) -> Text<640> {
     b.push_all(IDENT);
     b.push(b'[');
     b.push_dec(u64::from(pid));
-    b.push_all(b"]: ignored ");
+    b.push_all(b"]: ");
+    push_field(&mut b, r.what);
+    b.push(b' ');
     push_field(&mut b, r.file);
     b.push_all(b" (");
     push_field(&mut b, r.reason);
@@ -296,7 +301,23 @@ fn debug_asks_trust<S: Sys>(sys: &S) -> bool {
 #[inline(never)]
 pub fn report_refused<S: Sys>(sys: &S, kind: TrustKind, id: &trust::Identity, path: &[u8], reason: &[u8], secure: bool) -> Outcome {
     let file = path.strip_suffix(b"\0").unwrap_or(path);
-    let r = Report { kind: kind.name().as_bytes(), key: id.key(kind), file, reason, program: b"" };
+    let r = Report { what: b"ignored", kind: kind.name().as_bytes(), key: id.key(kind), file, reason, program: b"" };
+    report_in(sys, PATH_LOG, MARKER_DIR, &r, secure, || debug_asks_trust(sys))
+}
+
+/// The report key of [`report_not_sealed`]: one for every file (the kind `seal`), so a process
+/// reports once and a user's marker holds one record until reboot.
+const NOT_SEALED_KEY: u128 = u128::from_be_bytes(*b"niji-not-sealed!");
+
+/// Report that the trusted file `path` is kept without a seal for `reason` (D-X.286); the caller
+/// turns sealing off for the process and reports once. The path of [`report_refused`]: the
+/// `LD_DEBUG=trust` line on standard error in a process that is not secure, and the datagram only
+/// without a seccomp filter (the usual reason here: a filtered process shows only the line).
+#[cold]
+#[inline(never)]
+pub fn report_not_sealed<S: Sys>(sys: &S, path: &[u8], reason: &[u8], secure: bool) -> Outcome {
+    let file = path.strip_suffix(b"\0").unwrap_or(path);
+    let r = Report { what: b"not sealed", kind: b"seal", key: NOT_SEALED_KEY, file, reason, program: b"" };
     report_in(sys, PATH_LOG, MARKER_DIR, &r, secure, || debug_asks_trust(sys))
 }
 
@@ -362,7 +383,7 @@ mod tests {
     #[test]
     fn datagram_shape() {
         let big = [b'a'; 500];
-        let r = Report { kind: b"cache", key: 1, file: b"/etc/x\ny\0z", reason: b"untrusted owner", program: &big };
+        let r = Report { what: b"ignored", kind: b"cache", key: 1, file: b"/etc/x\ny\0z", reason: b"untrusted owner", program: &big };
         let l = line(&r, 42);
         let head = b"<82>niji-trust[42]: ignored /etc/x?y?z (untrusted owner) for ";
         assert!(l.as_bytes().starts_with(head));
@@ -373,7 +394,7 @@ mod tests {
     /// 128 bits in 32 hex digits; a name that does not fit is no name, never a cut one).
     #[test]
     fn marker_names() {
-        let r = Report { kind: b"cache", key: 0x0123 << 64 | 0xab, file: b"", reason: b"", program: b"" };
+        let r = Report { what: b"ignored", kind: b"cache", key: 0x0123 << 64 | 0xab, file: b"", reason: b"", program: b"" };
         let m = marker_name(&r);
         assert_eq!(m.as_ref().map(Text::as_bytes), Some(&b"cache-000000000000012300000000000000ab\0"[..]));
         let long = Report { kind: &[b'k'; FIELD_CAP], ..r };
