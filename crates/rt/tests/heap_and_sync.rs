@@ -379,6 +379,59 @@ fn misuse_is_detected() {
 }
 
 #[test]
+fn the_young_heap_packs_small_classes_into_one_area() {
+    // Clauses: s3_1_f_3, s3_1_c_1 (D-3.35). While the process has one thread (the proof is
+    // assumed for this heap, which only this thread touches), blocks of classes without a slab
+    // are carved side by side from the area at the start of the first segment's slab 0; this
+    // test process itself is not alone, so `alloc` never uses the area.
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let m = niji_rt::thread::mode::Alone::assume();
+    let al = |size: usize, align: usize| heap.alloc_alone(m, niji_rt::cap::Alloc::assume(), &CSys, &pages, size, align).unwrap();
+    let a = al(24, ALIGN);
+    let base = *pages.maps.borrow().keys().next().unwrap();
+    let area = base + PAGE + (64 << 10) + 4096 + 2 * 63 * 2048;
+    let (b, c) = (al(100, ALIGN), al(16, ALIGN));
+    assert_eq!((a.addr, a.usable, b.addr, b.usable, c.addr), (area, 32, area + 32, 112, area + 144), "carved in order, classes mixed");
+    assert_eq!(heap.usable(&CSys, &pages, b.addr), Ok(112), "the class is found from the map");
+    assert_eq!(heap.stats(&CSys, &pages).in_use, 160);
+    // The integrity checks hold inside the area.
+    assert_eq!(heap.free(&CSys, &pages, b.addr + 16), Err(Misuse::InvalidPointer), "inside a block");
+    assert_eq!(heap.free(&CSys, &pages, area + 4096), Err(Misuse::InvalidPointer), "not carved");
+    assert_eq!(heap.free(&CSys, &pages, a.addr + 8), Err(Misuse::InvalidPointer), "unaligned");
+    heap.free(&CSys, &pages, b.addr).unwrap();
+    assert_eq!(heap.free(&CSys, &pages, b.addr), Err(Misuse::DoubleFree));
+    assert_eq!(heap.usable(&CSys, &pages, b.addr), Err(Misuse::DoubleFree));
+    assert_eq!(heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, b.addr, 10, |_, _, _| {}), Err(Misuse::DoubleFree));
+    // A freed block is reused by its own class only, lowest first.
+    let d = al(16, ALIGN);
+    assert_eq!((d.addr, al(112, ALIGN).addr), (area + 160, b.addr), "first fit by class");
+    // realloc: in place while the class fits, else a move.
+    let same = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, a.addr, 20, |_, _, _| panic!("no copy")).unwrap().unwrap();
+    assert_eq!(same.addr, a.addr);
+    let copied = Cell::new((0, 0, 0));
+    let moved = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, a.addr, 300, |f, t, n| copied.set((f, t, n))).unwrap().unwrap();
+    assert_eq!(copied.get(), (a.addr, moved.addr, 32));
+    assert_ne!(moved.addr, a.addr);
+    assert_eq!(heap.free(&CSys, &pages, a.addr), Err(Misuse::DoubleFree), "the old block was freed");
+    // Not in the area: a class above 1 KiB, an alignment above the fundamental one.
+    assert!(!(area..area + (256 << 10)).contains(&al(2048, ALIGN).addr), "a big class takes a slab, never slab 0");
+    assert!(!(area..area + (256 << 10)).contains(&al(48, 64).addr));
+    // The area is bounded: full, a class goes to its slab.
+    let fill: Vec<usize> = (0..12).map(|_| al(1024, ALIGN).addr).collect();
+    let inside = fill.iter().filter(|&&x| x < area + (8 << 10)).count();
+    assert!((1..8).contains(&inside) && fill[inside..].iter().all(|x| !(area..area + (256 << 10)).contains(x)), "{inside} {fill:x?}");
+    // Another thread frees an area block; the owner then finds it free.
+    pages.thread.set(1);
+    heap.free(&CSys, &pages, c.addr).unwrap();
+    pages.thread.set(0);
+    assert_eq!(heap.free(&CSys, &pages, c.addr), Err(Misuse::DoubleFree));
+    // Without the proof (this process has threads), a class without a slab never uses the area.
+    let shared = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 200, ALIGN).unwrap().addr;
+    assert!(!(area..area + (256 << 10)).contains(&shared), "{shared:#x}");
+}
+
+#[test]
 fn every_page_request_can_fail_without_damage() {
     // Clauses: s3_1_f_1 (S8, X5).
     let probe = FakePages::new();

@@ -370,7 +370,20 @@ const CACHE_CHUNK: usize = 64 << 10;
 /// segment bases, segment hash at twice the entries) share one page; later generations double.
 const FIRST_SEGS: usize = 128;
 const FIRST_CACHES: usize = 64;
-const _: () = assert!((FIRST_CACHES + 3 * FIRST_SEGS) * 8 <= PAGE && FIRST_SEGS.is_power_of_two() && FIRST_CACHES.is_power_of_two());
+const _: () = assert!((FIRST_CACHES + 3 * FIRST_SEGS) * 8 + AREA_MAP <= PAGE && FIRST_SEGS.is_power_of_two() && FIRST_CACHES.is_power_of_two());
+/// The young-heap packing area (D-3.35): the first [`AREA`] bytes of the first reservation's
+/// slab 0, where blocks of different classes up to [`AREA_BLOCK_MAX`] are carved side by side
+/// while the process has one thread, so a short program's start touches one or two pages
+/// instead of a page per class plus their bitmap pages. Slab 0 of that segment is never handed
+/// out. The area's map is out of band, at the end of the first reservation's table page: a
+/// byte per 16-byte granule, 0 where no block starts, else the block's class + 1 with
+/// [`AREA_LIVE`] while it is allocated.
+const AREA: usize = 8 << 10;
+const AREA_MAP: usize = AREA / ALIGN;
+const AREA_WORDS: usize = AREA_MAP / 8;
+const AREA_BLOCK_MAX: usize = 1024;
+const AREA_LIVE: u64 = 0x80;
+const _: () = assert!(AREA <= SLAB && NCLASSES < AREA_LIVE as usize && AREA_BLOCK_MAX <= AREA);
 
 /// The size classes: 16-byte steps to 128, eight per doubling to 1024 (a step of at most an
 /// eighth of the class below), then four per doubling up to 64 KiB (D-3.26). Eight per
@@ -607,6 +620,12 @@ pub struct Heap {
     peak_mapped: AtomicUsize,
     peak_large_blocks: AtomicUsize,
     peak_large_mapped: AtomicUsize,
+    /// The packing area ([`AREA`]): its base (0: none), its map, the granules carved so far,
+    /// and the classes that may have a freed block in it.
+    area: AtomicUsize,
+    area_map: AtomicUsize,
+    area_top: AtomicUsize,
+    area_freed: AtomicU64,
 }
 
 impl Default for Heap {
@@ -886,6 +905,10 @@ impl Heap {
             peak_mapped: AtomicUsize::new(0),
             peak_large_blocks: AtomicUsize::new(0),
             peak_large_mapped: AtomicUsize::new(0),
+            area: AtomicUsize::new(0),
+            area_map: AtomicUsize::new(0),
+            area_top: AtomicUsize::new(0),
+            area_freed: AtomicU64::new(0),
         }
     }
 
@@ -1004,9 +1027,10 @@ impl Heap {
             return;
         }
         let (caches, segs) = (self.caches.load(Relaxed), self.seg.cap.load(Relaxed));
-        let tables = ((caches + 3 * segs) * 8).next_multiple_of(PAGE);
+        let tables = ((caches + 3 * segs) * 8 + AREA_MAP).next_multiple_of(PAGE);
         let Some(base) = pages.map_room(tables + CACHE_CHUNK, SEG_MIN, SEG, SEG, self.node_for(shard)) else { return };
         let tab = base - tables - CACHE_CHUNK;
+        self.area_map.store(tab + tables - AREA_MAP, Relaxed);
         self.cache_tab[0].store(tab, Release);
         self.cache_ngens.store(1, Release);
         self.seg.bases[0].store(tab + caches * 8, Release);
@@ -1263,10 +1287,12 @@ impl Heap {
             return Some(s);
         }
         let (idx, first) = self.new_segment(sys, pages, shard)?;
+        // The packing area's segment keeps its slab 0 (D-3.35).
+        let skip = usize::from(self.area.load(Relaxed) == self.seg_base(pages, idx) + META);
         sh.seg.store(idx + 1, Relaxed);
-        sh.next_slab.store(1, Relaxed);
+        sh.next_slab.store(skip + 1, Relaxed);
         sh.mapped.store(first, Relaxed);
-        Some(w64(idx * SLABS))
+        Some(w64(idx * SLABS + skip))
     }
 
     /// Map more of the current segment of `shard` (its lock held) in place, doubling its mapped
@@ -2263,6 +2289,14 @@ impl Heap {
         match class_for(size, align) {
             Some(c) => {
                 let k = self.cache(sys, pages);
+                // A class without a slab yet, while the process has one thread: the packing area.
+                if let Some(kk) = k.as_ref()
+                    && kk.class(c, K_CUR) == 0
+                    && let mode::Now::Alone(m) = mode::now()
+                    && let Some(b) = self.area_take(m, sys, pages, c, align)
+                {
+                    return Some(b);
+                }
                 if let Some(b) = k.as_ref().and_then(|k| self.alloc_small(sys, pages, k, c)) {
                     return Some(b);
                 }
@@ -2273,6 +2307,122 @@ impl Heap {
                 crate::with_mode!(m => self.alloc_large(m, sys, pages, k.as_ref(), size, align))
             }
         }
+    }
+
+    /// [`Heap::alloc_slow`] as a process with one thread runs it (`m` the proof), for a test's
+    /// own heap that only its thread touches. Self-test only: the library's mode is read where
+    /// [`Heap::alloc_slow`] runs.
+    pub fn alloc_alone<S: Sys, P: Pages>(&self, m: mode::Alone, a: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
+        if let Some(c) = class_for(size, align).filter(|_| size <= MAX_REQUEST && align.is_power_of_two())
+            && let Some(k) = self.cache(sys, pages)
+            && k.class(c, K_CUR) == 0
+            && let Some(b) = self.area_take(m, sys, pages, c, align)
+        {
+            return Some(b);
+        }
+        self.alloc_slow(a, sys, pages, size, align)
+    }
+
+    /// A block of class `c` from the packing area (D-3.35): the lowest freed block of the class,
+    /// else the next granules; `None` when the class or alignment does not go there or the area
+    /// is full. Only while the process has one thread (`Alone`): nothing else carves or reuses
+    /// area blocks concurrently, and once a thread exists the area only takes frees.
+    #[inline(never)]
+    fn area_take<S: Sys, P: Pages>(&self, m: mode::Alone, sys: &S, pages: &P, c: usize, align: usize) -> Option<Block> {
+        let size = CLASSES[c];
+        if align > ALIGN || size > AREA_BLOCK_MAX {
+            return None;
+        }
+        let mut base = self.area.load(Relaxed);
+        if base == 0 {
+            base = self.area_claim(m, sys, pages)?;
+        }
+        let map = pages.words(self.area_map.load(Relaxed), AREA_WORDS);
+        let tag = w64(c) + 1;
+        if self.area_freed.load(Relaxed) & (1 << c) != 0 {
+            // A byte equal to the tag (class + 1, not live): the lowest zero byte of the XOR.
+            const ONES: u64 = 0x0101_0101_0101_0101;
+            for (j, w) in map.iter().enumerate() {
+                let v = w.load(Relaxed);
+                let x = v ^ (tag * ONES);
+                let z = x.wrapping_sub(ONES) & !x & (ONES << 7);
+                if z != 0 {
+                    let sh = z.trailing_zeros() & !7;
+                    w.fetch_or(AREA_LIVE << sh, Relaxed);
+                    let g = j * 8 + uz(u64::from(sh / 8));
+                    return Some(Block { addr: base + g * ALIGN, usable: size, zeroed: false });
+                }
+            }
+            self.area_freed.fetch_and(!(1 << c), Relaxed);
+        }
+        let g = self.area_top.load(Relaxed);
+        if g + size / ALIGN > AREA_MAP {
+            return None;
+        }
+        self.area_top.store(g + size / ALIGN, Relaxed);
+        map[g / 8].fetch_or((tag | AREA_LIVE) << (8 * (g % 8)), Release);
+        Some(Block { addr: base + g * ALIGN, usable: size, zeroed: false })
+    }
+
+    /// The packing area's base, claimed once by the first block that goes there (D-3.35): slab
+    /// 0 of the first reservation's segment while that is not registered yet (registering it
+    /// then skips the slab), else a slab of the calling thread's shard. `None`, for good, without
+    /// a first reservation (its page holds the map) or a slab. A process that never has one
+    /// thread at its first small allocations never claims one and keeps every slab.
+    #[cold]
+    #[inline(never)]
+    fn area_claim<S: Sys, P: Pages>(&self, _: mode::Alone, sys: &S, pages: &P) -> Option<usize> {
+        // Area 0 with granules carved: an earlier claim failed.
+        if self.area_top.load(Relaxed) != 0 {
+            return None;
+        }
+        let spare = self.spare_seg.load(Relaxed);
+        let base = if self.area_map.load(Relaxed) == 0 {
+            None
+        } else if spare != 0 {
+            Some(spare + META)
+        } else {
+            let shard = self.shard_of(pages);
+            let _g = self.shards[shard].lock.lock(sys);
+            self.take_slab(sys, pages, shard).map(|s| self.slab_base(pages, s))
+        };
+        match base {
+            Some(b) => self.area.store(b, Release),
+            None => self.area_top.store(AREA_MAP, Relaxed),
+        }
+        base
+    }
+
+    /// The packing-area block at `addr` (D-3.35): `None` when `addr` is outside the area, else
+    /// its map word, its byte's shift and its class, or [`Misuse::InvalidPointer`] where no block
+    /// starts.
+    fn area_block<'p, P: Pages>(&self, pages: &'p P, addr: usize) -> Option<Result<(&'p AtomicU64, u32, usize), Misuse>> {
+        let base = self.area.load(Acquire);
+        let off = addr.wrapping_sub(base);
+        if base == 0 || off >= AREA {
+            return None;
+        }
+        let g = off / ALIGN;
+        let w = &pages.words(self.area_map.load(Relaxed), AREA_WORDS)[g / 8];
+        let sh = 8 * u32::try_from(g % 8).unwrap_or(0);
+        let c = uz((w.load(Acquire) >> sh) & !AREA_LIVE & 0xff).checked_sub(1).filter(|&c| c < CLASSES.len() && off.is_multiple_of(ALIGN));
+        Some(c.map(|c| (w, sh, c)).ok_or(Misuse::InvalidPointer))
+    }
+
+    /// The class of the live packing-area block at `addr`: `None` outside the area.
+    fn area_live<P: Pages>(&self, pages: &P, addr: usize) -> Option<Result<usize, Misuse>> {
+        Some(self.area_block(pages, addr)?.and_then(|(w, sh, c)| if (w.load(Acquire) >> sh) & AREA_LIVE != 0 { Ok(c) } else { Err(Misuse::DoubleFree) }))
+    }
+
+    /// Free the packing-area block at `addr` from any thread: `None` outside the area.
+    fn area_free<P: Pages>(&self, pages: &P, addr: usize) -> Option<Result<(), Misuse>> {
+        Some(self.area_block(pages, addr)?.and_then(|(w, sh, c)| {
+            if w.fetch_and(!(AREA_LIVE << sh), AcqRel) & (AREA_LIVE << sh) == 0 {
+                return Err(Misuse::DoubleFree);
+            }
+            self.area_freed.fetch_or(1 << c, Relaxed);
+            Ok(())
+        }))
     }
 
     /// Where the block at `addr` would be. Lock-free: a slab's class does not change while it
@@ -2447,7 +2597,12 @@ impl Heap {
                     self.free_remote(pages, s, ra, r, owner, i)
                 }
             }
-            Loc::Large => crate::with_mode!(m => self.free_large(m, sys, pages, addr)),
+            Loc::Large => {
+                if let Some(r) = self.area_free(pages, addr) {
+                    return r;
+                }
+                crate::with_mode!(m => self.free_large(m, sys, pages, addr))
+            }
         }
     }
 
@@ -2516,6 +2671,9 @@ impl Heap {
                 if Self::is_live(Self::rec_at(pages, ra, si), i) { Ok(CLASSES[class]) } else { Err(Misuse::DoubleFree) }
             }
             Loc::Large => {
+                if let Some(c) = self.area_live(pages, addr) {
+                    return c.map(|c| CLASSES[c]);
+                }
                 let (_, _, lw) = self.large_find(pages, addr)?;
                 if lw & CACHED != 0 { Err(Misuse::DoubleFree) } else { Ok(len_of(lw)) }
             }
@@ -2690,8 +2848,11 @@ impl Heap {
         if size > MAX_REQUEST {
             return Ok(None);
         }
-        let (usable, secure) = match self.locate(pages, addr)? {
-            Loc::Small(_, ra, class, i, si) => {
+        let loc = self.locate(pages, addr)?;
+        // A packing-area block is found where a large one would be (its slab has no owner).
+        let area = if matches!(loc, Loc::Large) { self.area_live(pages, addr) } else { None };
+        let (usable, secure) = match (loc, area) {
+            (Loc::Small(_, ra, class, i, si), _) => {
                 if !Self::is_live(Self::rec_at(pages, ra, si), i) {
                     return Err(Misuse::DoubleFree);
                 }
@@ -2701,7 +2862,15 @@ impl Heap {
                 }
                 (usable, false)
             }
-            Loc::Large => {
+            (Loc::Large, Some(c)) => {
+                let class = c?;
+                let usable = CLASSES[class];
+                if Self::keeps_in_place(class, size) {
+                    return Ok(Some(Block { addr, usable, zeroed: false }));
+                }
+                (usable, false)
+            }
+            (Loc::Large, None) => {
                 let (_, _, lw) = self.large_find(pages, addr)?;
                 if lw & CACHED != 0 {
                     return Err(Misuse::DoubleFree);
@@ -2801,6 +2970,17 @@ impl Heap {
                 let r = self.record(pages, w64(seg * SLABS + i));
                 if r.head[R_OWNER].load(Acquire) != 0 && !r.local.is_empty() && let Some(c) = rec_class(r.head[R_HEAD].load(Acquire)) {
                     in_use += Self::in_use_bits(r, c) * CLASSES[c];
+                }
+            }
+        }
+        if self.area.load(Acquire) != 0 {
+            for w in pages.words(self.area_map.load(Relaxed), AREA_WORDS) {
+                let v = w.load(Acquire);
+                for sh in (0..64).step_by(8) {
+                    let t = (v >> sh) & 0xff;
+                    if t & AREA_LIVE != 0 {
+                        in_use += uz(t & !AREA_LIVE).checked_sub(1).and_then(|c| CLASSES.get(c)).copied().unwrap_or(0);
+                    }
                 }
             }
         }
