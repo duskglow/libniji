@@ -1,0 +1,19 @@
+{
+  "task": "DYN-START-FAULTS-ATTRIBUTE",
+  "result": "Dynamic start's +22..+36 faults (en_US) attributed per mapping (sums within 2 of measured); causes: heap start footprint, UTF-8 locale start, libc relocated pages (11 vs 6), loader stack, ld.so layout; est. geomean 1.086 -> ~1.03 after three fixes",
+  "branch": "task/dyn-start-faults-attribute",
+  "head": "c932e6949",
+  "jobs": [],
+  "rulings": [
+    {"item": "F1 heap start footprint changes the heap's one-page-per-class layout (HEAP-DESIGN-ANALYSIS)", "recommendation": "rule on a young-heap packing area plus metadata on already-touched pages before briefing F1"}
+  ],
+  "informational": [
+    "measurement job keke:dyn-start-faults-attribute-so (shipped-profile products of 6b761cb1e, rc 0); probes ran from scratch on keke, not as jobs",
+    "nightly per-start numbers are the LANG=en_US.UTF-8 case; under C.UTF-8 ls is at parity (glibc 84, libniji 82)",
+    "WL-KITS-RED-CAUSES G1a (dlopen state at first ctype change) is gone on current next: 0 of 12 maps touch it"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "planning document only; fixes F1-F6 estimated in docs/plans/DYN-START-FAULTS.md", "before": null, "after": null, "unit": "faults/start", "measured": false}
+  ]
+}
