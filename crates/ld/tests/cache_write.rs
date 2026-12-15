@@ -13,6 +13,8 @@
 
 #[path = "../../core/tests/support/contain.rs"]
 mod contain;
+#[path = "../../core/tests/support/scratch.rs"]
+mod scratch;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -574,7 +576,7 @@ fn reference_loader_resolves_through_liella_cache() {
     std::fs::write(d.join("abs.conf"), conf).unwrap();
     let st = Command::new(&ldconfig).args(["-X", "-i", "-f"]).arg(d.join("abs.conf")).arg("-C").arg(d.join("ref.cache")).output().unwrap();
     assert!(st.status.success(), "reference ldconfig: {}", String::from_utf8_lossy(&st.stderr));
-    std::fs::write(d.join("niji.cache"), build(&rows, "niji")).unwrap();
+    scratch::write_system_file(&d.join("niji.cache"), build(&rows, "niji"));
     let want = resolved(&ldso, &d.join("ref.cache"), &d.join("main"), &r);
     let got = resolved(&ldso, &d.join("niji.cache"), &d.join("main"), &r);
     eprintln!("reference cache: {want:?}\nniji cache: {got:?}");

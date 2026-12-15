@@ -174,8 +174,7 @@ fn field<'a>(report: &'a str, name: &str) -> &'a str {
 /// The file the children read.
 fn data() -> Scratch {
     let f = Scratch::path("aio-engine");
-    std::fs::write(&*f, b"abcd").unwrap();
-    std::fs::set_permissions(&*f, std::fs::Permissions::from_mode(0o644)).unwrap();
+    scratch::write_system_file(&f, b"abcd");
     f
 }
 
