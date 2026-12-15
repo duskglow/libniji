@@ -696,7 +696,12 @@ struct Files<'a, M: Mapper> {
 
 impl<'a, M: Mapper> Files<'a, M> {
     fn new(m: &'a M) -> Self {
-        Files { m, locpath: core::cell::Cell::new(None), nomem: core::cell::Cell::new(false), unfiltered: core::cell::Cell::new(false) }
+        Files {
+            m,
+            locpath: core::cell::Cell::new(None),
+            nomem: core::cell::Cell::new(false),
+            unfiltered: core::cell::Cell::new(false),
+        }
     }
 
     /// `r`'s value; an error is noted when it is `ENOMEM`.
