@@ -15,7 +15,7 @@ met (start rows +70..+135, bash/gawk C +860/+920), no clear fault gain. Do not l
 
 ## Measured (mei; release products `NIJI_FULL_PROFILE=1 cargo xtask so`; scripts in mei:~/work/LOADER-STACK-DEPTH)
 
-Head h8 = c5408a5a6 (job `loader-stack-depth-counts-8`; ran on the same tree before the commit; rerun on the final head is in the report):
+Head h8 = c5408a5a6 (job `loader-stack-depth-counts-8`; the final head, same content, `loader-stack-depth-counts-11`: same counts within 30):
 
 | row (median of 5) | base | h8 |
 |---|---|---|
