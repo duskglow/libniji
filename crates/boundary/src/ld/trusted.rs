@@ -5,7 +5,8 @@
 
 use core::ffi::c_void;
 use niji_kernel::uapi::Stat;
-use niji_ld::trust::{self, Identity, Kind, Reason, Unmapped, Who};
+pub(super) use niji_ld::trust::Reason;
+use niji_ld::trust::{self, Identity, Kind, Unmapped, Who};
 use super::image::{AT_FDCWD, map_view, unmap_view};
 pub(crate) use crate::trusted::{Opened, report_ignored};
 
@@ -73,6 +74,21 @@ pub(super) fn malformed(kind: Kind, id: &Identity, view: &'static [u8], path: &[
     let (secure, _, _, envp, name) = super::state::trust_facts();
     discard(view);
     report_system_file(kind, id, Reason::Malformed, path, name, secure, envp);
+}
+
+/// The `DT_SONAME` of the object file `file`, when it has one.
+pub(super) fn soname_of_view(file: &'static [u8]) -> Option<&'static [u8]> {
+    super::image::dynamic_of(file).and_then(|d| super::image::dyn_string(&d, niji_ld::elf::dt::SONAME))
+}
+
+/// Report a shared object the search found (`st` is its `fstat`, `path` NUL-terminated) and did not
+/// use, for `why` ([`Reason::Soname`]: the cache's entry names another object than the name looked
+/// up; [`Reason::Writable`]: a secure process refuses a library others can write).
+#[cold]
+#[inline(never)]
+pub(super) fn report_binding(st: &Stat, path: &[u8], why: Reason) {
+    let (secure, _, _, envp, name) = super::state::trust_facts();
+    report_system_file(Kind::Library, &crate::trusted::identity(st), why, path, name, secure, envp);
 }
 
 /// Give back a view [`open_trusted`] returned that its reader rejected after parsing it.

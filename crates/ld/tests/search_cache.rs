@@ -71,7 +71,7 @@ fn ctx<'a>(secure: bool, library_path: Option<&'a [u8]>, cache: Option<&'a Cache
 /// Every candidate path the search tries for `name`, in order (nothing is found).
 fn candidates(name: &str, chain: &[Scope<'_>], c: &Ctx<'_>) -> Vec<String> {
     let mut seen = Vec::new();
-    let found = search::search::<Native>(name.as_bytes(), chain, c, &mut |p| {
+    let found = search::search::<Native>(name.as_bytes(), chain, c, &mut |p, _| {
         seen.push(String::from_utf8(p.as_bytes().to_vec()).unwrap());
         false
     });

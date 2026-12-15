@@ -35,6 +35,8 @@ pub enum Kind {
     LocaleFile,
     /// A zone file.
     Zone,
+    /// A shared object the search found through the cache or a default directory.
+    Library,
 }
 
 impl Kind {
@@ -44,6 +46,7 @@ impl Kind {
             Kind::Preload => (0, 1 << 20),
             Kind::ExecList => (0, 1 << 20),
             Kind::Zone => (0, 4 << 20),
+            Kind::Library => (0, 1 << 62),
             Kind::Cache => (1, 1 << 26),
             Kind::LocaleArchive => (1, 1 << 30),
             Kind::LocaleFile => (1, 1 << 28),
@@ -59,6 +62,7 @@ impl Kind {
             Kind::LocaleArchive => "locale-archive",
             Kind::LocaleFile => "locale",
             Kind::Zone => "zone",
+            Kind::Library => "library",
         }
     }
 }
@@ -129,6 +133,8 @@ pub enum Reason {
     TooLarge,
     /// Passed the verdict but failed its reader's parse (D-X.254, M3).
     Malformed,
+    /// A library the cache gave for a name whose `DT_SONAME` is another name.
+    Soname,
 }
 
 impl Reason {
@@ -141,6 +147,7 @@ impl Reason {
             Reason::TooSmall => "too small",
             Reason::TooLarge => "too large",
             Reason::Malformed => "malformed",
+            Reason::Soname => "soname does not match the name looked up",
         }
     }
 }
@@ -312,6 +319,22 @@ pub fn verdict<
         Ok(_) => Verdict::Use,
         Err(_) => Verdict::Ignored(Reason::TooSmall),
     }
+}
+
+/// Whether the object with `DT_SONAME` `soname` may answer a lookup of `name` through the cache
+/// (TRUSTED-FILES-DESIGN section 4): the names are equal, or `name` is the soname's development
+/// link (`name` followed by `.` and more), or the object has no `DT_SONAME`.
+pub fn soname_binds(name: &[u8], soname: Option<&[u8]>) -> bool {
+    match soname {
+        None => true,
+        Some(s) => s == name || s.strip_prefix(name).is_some_and(|rest| rest.first() == Some(&b'.')),
+    }
+}
+
+/// Whether a secure process refuses the shared object of `mode` the search found through the
+/// cache or a default directory (`searched`): group or others can write it.
+pub const fn library_refused(secure: bool, searched: bool, mode: u32) -> bool {
+    secure && searched && mode & GROUP_OTHER_WRITE != 0
 }
 
 /// Whether a directory (type, root owner, no group or other write) is trusted: the directories
@@ -532,7 +555,7 @@ mod tests {
     #[test]
     fn size_clause() {
         let m = S_IFREG | 0o644;
-        for k in [Kind::Preload, Kind::Cache, Kind::ExecList, Kind::LocaleArchive, Kind::LocaleFile, Kind::Zone] {
+        for k in [Kind::Preload, Kind::Cache, Kind::ExecList, Kind::LocaleArchive, Kind::LocaleFile, Kind::Zone, Kind::Library] {
             let (lo, hi) = k.bounds();
             let at = |n: i64| run(k, &facts(m, 0, n), false, None).0;
             let (lo, hi) = (lo.cast_signed(), hi.cast_signed());
@@ -595,5 +618,32 @@ mod tests {
         assert!(!object_trusted(S_IFREG | 0o757, 0));
         assert!(!object_trusted(S_IFDIR | 0o755, 0));
         assert!(!object_trusted(0o010_644, 0));
+    }
+
+    /// no spec clause (TRUSTED-FILES-DESIGN section 4): a cache hit binds when the soname equals
+    /// the name, extends it after a dot, or is absent.
+    #[test]
+    fn soname_binding() {
+        assert!(soname_binds(b"libz.so.1", Some(b"libz.so.1")));
+        assert!(soname_binds(b"libz.so", Some(b"libz.so.1")));
+        assert!(soname_binds(b"libz.so", None));
+        assert!(!soname_binds(b"libz.so.1", Some(b"libm.so.6")));
+        assert!(!soname_binds(b"libz.so", Some(b"libzz.so.1")));
+        // The name must be followed by a dot, not another character.
+        assert!(!soname_binds(b"libz", Some(b"libzz.so.1")));
+        assert!(!soname_binds(b"libz.so", Some(b"libz.sox")));
+        assert!(!soname_binds(b"libz.so.1", Some(b"libz.so")));
+        assert!(!soname_binds(b"libz", Some(b"")));
+    }
+
+    /// no spec clause (owner ruling #12478): only a secure process refuses a group- or
+    /// other-writable library found by search.
+    #[test]
+    fn secure_library_mode() {
+        assert!(library_refused(true, true, S_IFREG | 0o775));
+        assert!(library_refused(true, true, S_IFREG | 0o757));
+        assert!(!library_refused(true, true, S_IFREG | 0o755));
+        assert!(!library_refused(false, true, S_IFREG | 0o777));
+        assert!(!library_refused(true, false, S_IFREG | 0o777));
     }
 }

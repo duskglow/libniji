@@ -9,7 +9,7 @@ use niji_ld::arch::{Arch, Native};
 use niji_ld::program;
 use niji_ld::cache::Cache;
 use niji_ld::dlopen::{Checked, Refusal};
-use niji_ld::search::{self, PathBuf};
+use niji_ld::search::{self, PathBuf, Via};
 use niji_ld::{boot, elf, map, start};
 use crate::{conv, raw};
 use super::debug;
@@ -1218,7 +1218,19 @@ pub(super) enum Unusable {
 /// `None` after a refusal and for an object whose executable-stack request the tunable accepted
 /// (its plan refused that request, so the caller maps it through the accepting path, which asks
 /// the tunable again).
-pub(super) fn open_candidate(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>) -> Result<(i32, usize, &'static [u8], FileId), Unusable> {
+pub(super) fn open_candidate(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>) -> Result<(i32, usize, &'static [u8], FileId), Unusable> {
+    let mut st = niji_kernel::uapi::Stat::default();
+    let (fd, at, file, id) = open_candidate_in(path, page, env, checked, bind, &mut st)?;
+    if !bind.binds(|| super::trusted::soname_of_view(file)) {
+        unmap_view(at, file.len());
+        let _ = crate::ffi_sys::niji_sys_close(i64::from(fd));
+        super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
+        return Err(Unusable::Skip);
+    }
+    Ok((fd, at, file, id))
+}
+
+fn open_candidate_in(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>, st: &mut niji_kernel::uapi::Stat) -> Result<(i32, usize, &'static [u8], FileId), Unusable> {
     *checked = None;
     let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_CLOEXEC), 0);
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0).ok_or(Unusable::Skip)?;
@@ -1226,15 +1238,19 @@ pub(super) fn open_candidate(path: &[u8], page: u64, env: &List<'_>, checked: &m
         let _ = crate::ffi_sys::niji_sys_close(fd);
         if r.skipped_at_start() { Unusable::Skip } else { Unusable::Refused(r) }
     };
-    let mut st = niji_kernel::uapi::Stat::default();
-    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
+    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(st).cast::<c_void>()) != 0 {
         let _ = crate::ffi_sys::niji_sys_close(fd);
+        return Err(Unusable::Skip);
+    }
+    if bind.refuses_mode(st.mode) {
+        let _ = crate::ffi_sys::niji_sys_close(fd);
+        super::trusted::report_binding(st, path, super::trusted::Reason::Writable);
         return Err(Unusable::Skip);
     }
     if st.mode & niji_kernel::uapi::S_IFMT == niji_kernel::uapi::S_IFDIR {
         return Err(refuse(Refusal::Directory));
     }
-    let size = file_size(fd, &st);
+    let size = file_size(fd, st);
     let Some(len) = usize::try_from(size).ok().filter(|&n| n >= niji_ld::elf::EHDR_SIZE) else { return Err(refuse(Refusal::TooShort)) };
     view_candidate(fd32, len, (st.dev, st.ino), page, env, checked)
 }
@@ -1337,7 +1353,45 @@ fn release_mapped(loaded: &map::Loaded, fd: i32, maps: &[(usize, usize); 3]) {
 /// path ([`Found::View`]); so does nothing else. For [`Found::Mapped`], `checked` receives the
 /// object in image mode (the reader the relocator uses), its plan and its dynamic section; for
 /// [`Found::View`], what [`open_candidate`] gives it.
-pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>) -> Result<Found, Unusable> {
+pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>) -> Result<Found, Unusable> {
+    let mut st = niji_kernel::uapi::Stat::default();
+    let found = open_start_in(path, page, env, checked, bind, &mut st)?;
+    let soname = || match (&found, checked.as_ref()) {
+        (Found::Mapped(_), Some(c)) => dyn_string(&c.dynm, elf::dt::SONAME),
+        (Found::View(_, _, file, _), _) => super::trusted::soname_of_view(file),
+        _ => None,
+    };
+    if !bind.binds(soname) {
+        found.release();
+        *checked = None;
+        super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
+        return Err(Unusable::Skip);
+    }
+    Ok(found)
+}
+
+/// What a search callback knows about the candidate it was handed: how the search reached it and
+/// the name it looked up (the binding guard, TRUSTED-FILES-DESIGN section 4).
+#[derive(Clone, Copy)]
+pub(super) struct Bind<'a> {
+    pub(super) via: Via,
+    pub(super) name: &'a [u8],
+}
+
+impl Bind<'_> {
+    /// Whether this candidate's file mode is refused: a secure process takes no library that group
+    /// or others can write from the cache or a default directory.
+    pub(super) fn refuses_mode(&self, mode: u32) -> bool {
+        self.via != Via::Listed && niji_ld::trust::library_refused(super::state::trust_facts().0, true, mode)
+    }
+    /// Whether the object may answer this lookup: always, but for a cache hit, whose `DT_SONAME`
+    /// (read only then, by `soname`) must bind to the name looked up.
+    pub(super) fn binds<'a>(&self, soname: impl FnOnce() -> Option<&'a [u8]>) -> bool {
+        self.via != Via::Cache || niji_ld::trust::soname_binds(self.name, soname())
+    }
+}
+
+fn open_start_in(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>, st: &mut niji_kernel::uapi::Stat) -> Result<Found, Unusable> {
     *checked = None;
     let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_CLOEXEC), 0);
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0).ok_or(Unusable::Skip)?;
@@ -1345,15 +1399,19 @@ pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut O
         let _ = crate::ffi_sys::niji_sys_close(fd);
         if r.skipped_at_start() { Unusable::Skip } else { Unusable::Refused(r) }
     };
-    let mut st = niji_kernel::uapi::Stat::default();
-    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
+    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(st).cast::<c_void>()) != 0 {
         let _ = crate::ffi_sys::niji_sys_close(fd);
+        return Err(Unusable::Skip);
+    }
+    if bind.refuses_mode(st.mode) {
+        let _ = crate::ffi_sys::niji_sys_close(fd);
+        super::trusted::report_binding(st, path, super::trusted::Reason::Writable);
         return Err(Unusable::Skip);
     }
     if st.mode & niji_kernel::uapi::S_IFMT == niji_kernel::uapi::S_IFDIR {
         return Err(refuse(Refusal::Directory));
     }
-    let size = file_size(fd, &st);
+    let size = file_size(fd, st);
     let Some(len) = usize::try_from(size).ok().filter(|&n| n >= niji_ld::elf::EHDR_SIZE) else { return Err(refuse(Refusal::TooShort)) };
     let id = (st.dev, st.ino);
     let head: &'static [u8] = match read_headers(fd32, len) {

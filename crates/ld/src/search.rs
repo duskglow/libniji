@@ -100,6 +100,19 @@ pub const PATH_MAX: usize = 4096;
 pub const PINNED: &[&str] =
     &["libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1", "libutil.so.1", "libanl.so.1", "libc_malloc_debug.so.0"];
 
+/// How a candidate path came to be tried ([`search`]'s second argument to its callback): the
+/// binding guard (TRUSTED-FILES-DESIGN section 4) judges a candidate by where the name led to it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Via {
+    /// A path the program or the environment named: a name with `/`, a `DT_RPATH`, `DT_RUNPATH` or
+    /// `LD_LIBRARY_PATH` directory, or a trusted preload directory.
+    Listed,
+    /// The cache's answer for the name.
+    Cache,
+    /// A default (system) directory, including the pinned libraries' own directory.
+    Default,
+}
+
 /// A path being built, NUL-terminated on request.
 pub struct PathBuf {
     buf: [u8; PATH_MAX],
@@ -361,28 +374,28 @@ pub fn expand<A: Arch>(elem: &[u8], origin: Option<&[u8]>, ctx: &Ctx<'_>, out: &
 }
 
 /// Try `dir`'s supported `glibc-hwcaps` subdirectories, highest first, then `dir` itself.
-fn in_dir(dir: &[u8], name: &[u8], ctx: &Ctx<'_>, path: &mut PathBuf, try_open: &mut dyn FnMut(&mut PathBuf) -> bool) -> bool {
+fn in_dir(dir: &[u8], name: &[u8], ctx: &Ctx<'_>, path: &mut PathBuf, via: Via, try_open: &mut dyn FnMut(&mut PathBuf, Via) -> bool) -> bool {
     let dir = match dir {
         [rest @ .., b'/'] if !rest.is_empty() => rest,
         d => d,
     };
     for h in ctx.hwcaps {
         path.clear();
-        if path.push(dir) && path.push(b"/glibc-hwcaps/") && path.push(h) && path.push(b"/") && path.push(name) && try_open(path) {
+        if path.push(dir) && path.push(b"/glibc-hwcaps/") && path.push(h) && path.push(b"/") && path.push(name) && try_open(path, via) {
             return true;
         }
     }
     path.clear();
-    path.push(dir) && path.push(b"/") && path.push(name) && try_open(path)
+    path.push(dir) && path.push(b"/") && path.push(name) && try_open(path, via)
 }
 
 /// Each element of the search list `list` (separated by any byte of `seps`), expanded for `origin`,
 /// tried as a directory.
-fn in_list<A: Arch>(list: &[u8], seps: &[u8], origin: Option<&[u8]>, name: &[u8], ctx: &Ctx<'_>, try_open: &mut dyn FnMut(&mut PathBuf) -> bool) -> bool {
+fn in_list<A: Arch>(list: &[u8], seps: &[u8], origin: Option<&[u8]>, name: &[u8], ctx: &Ctx<'_>, try_open: &mut dyn FnMut(&mut PathBuf, Via) -> bool) -> bool {
     let mut dir = PathBuf::default();
     let mut path = PathBuf::default();
     for elem in list.split(|b| seps.contains(b)) {
-        if expand::<A>(elem, origin, ctx, &mut dir) && in_dir(dir.as_bytes(), name, ctx, &mut path, try_open) {
+        if expand::<A>(elem, origin, ctx, &mut dir) && in_dir(dir.as_bytes(), name, ctx, &mut path, Via::Listed, try_open) {
             return true;
         }
     }
@@ -432,13 +445,13 @@ pub fn dirs<A: Arch>(chain: &[Scope<'_>], ctx: &Ctx<'_>, each: &mut dyn FnMut(&[
 /// to the program), handing each candidate path to `try_open` until it returns true. Returns
 /// whether an object was found. A name with `/` is tried as given (after token expansion); the
 /// loader's own name ([`Arch::INTERP`]) is the caller's (the loader is already loaded).
-pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open: &mut dyn FnMut(&mut PathBuf) -> bool) -> bool {
+pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open: &mut dyn FnMut(&mut PathBuf, Via) -> bool) -> bool {
     let me = chain.first().copied().unwrap_or_default();
     let program_origin = chain.last().and_then(|s| s.origin);
     let env_path = if ctx.secure { None } else { ctx.library_path };
     if name.contains(&b'/') {
         let mut path = PathBuf::default();
-        return expand::<A>(name, me.origin, ctx, &mut path) && try_open(&mut path);
+        return expand::<A>(name, me.origin, ctx, &mut path) && try_open(&mut path, Via::Listed);
     }
     if name.contains(&b'$') {
         return false;
@@ -450,7 +463,7 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
             return true;
         }
         let mut path = PathBuf::default();
-        return own_lib(name, &mut path) && try_open(&mut path);
+        return own_lib(name, &mut path) && try_open(&mut path, Via::Default);
     }
     if me.runpath.is_none() {
         for s in chain.iter().filter(|s| s.runpath.is_none()) {
@@ -468,15 +481,15 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
     let mut path = PathBuf::default();
     if let Some(found) = ctx.cache.get().and_then(|c| c.lookup(name, A::CACHE_FLAGS, ctx.hwcaps)) {
         path.clear();
-        if path.push(found) && try_open(&mut path) {
+        if path.push(found) && try_open(&mut path, Via::Cache) {
             return true;
         }
     }
     // The default directories: the system's when the prefix is `/` (they include `/lib`), else
     // `<prefix>/<libdir>` only (R14-3 (a)).
     if PREFIX == "/" {
-        return A::SYSTEM_DIRS.iter().any(|d| in_dir(d.as_bytes(), name, ctx, &mut path, try_open));
+        return A::SYSTEM_DIRS.iter().any(|d| in_dir(d.as_bytes(), name, ctx, &mut path, Via::Default, try_open));
     }
     let mut dir = PathBuf::default();
-    own_lib(b"", &mut dir) && in_dir(dir.as_bytes(), name, ctx, &mut path, try_open)
+    own_lib(b"", &mut dir) && in_dir(dir.as_bytes(), name, ctx, &mut path, Via::Default, try_open)
 }
