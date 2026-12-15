@@ -1,0 +1,14 @@
+# LOADER-CACHE-SONAME-3: plants on the one binding judge (Bind::binds) and the guards that call it, plus the -2 plants whose patterns moved. Run: cargo xtask plants handoff/LOADER-CACHE-SONAME-3-plants.txt --dir <new-directory>
+lcs3-binds-via | crates/boundary/src/ld/image.rs | lit:self.via != Via::Cache || niji_ld::trust::soname_binds ==> self.via == Via::Cache || niji_ld::trust::soname_binds | cargo test -p niji-ld --test cache_binding | msg:\.\.\. FAILED
+lcs3-binds-soname | crates/boundary/src/ld/image.rs | lit:self.via != Via::Cache || niji_ld::trust::soname_binds(self.name, soname()) ==> self.via != Via::Cache || { let _ = soname(); true } | cargo test -p niji-ld --test cache_binding | msg:\.\.\. FAILED
+lcs3-dl-loaded-soname | crates/boundary/src/ld/dlopen.rs | lit:if !bind.binds(|| l.objs_upto(k) ==> if false && !bind.binds(|| l.objs_upto(k) | cargo test -p niji-ld --test cache_binding | msg:secure_refusal_and_dlopen_binding \.\.\. FAILED
+lcs3-dl-new-soname | crates/boundary/src/ld/dlopen.rs | lit:if !bind.binds(|| dyn_string(&dynm, DT_SONAME)) { ==> if false && !bind.binds(|| dyn_string(&dynm, DT_SONAME)) { | cargo test -p niji-ld --test cache_binding | msg:secure_refusal_and_dlopen_binding \.\.\. FAILED
+lcs3-list-soname | crates/boundary/src/ld/image.rs | lit:if !bind.binds(|| super::trusted::soname_of_view(file)) { ==> if false && !bind.binds(|| super::trusted::soname_of_view(file)) { | cargo test -p niji-ld --test cache_binding | msg:\.\.\. FAILED
+lcs3-start-soname-bind | crates/boundary/src/ld/image.rs | lit:    if !bind.binds(soname) { ==> if false && !bind.binds(soname) { | cargo test -p niji-ld --test cache_binding | msg:cache_binds_only_the_named_object \.\.\. FAILED
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# lcs3-binds-via: CAUGHT, caught by cache_binding cache_binds_only_the_named_object
+# lcs3-binds-soname: CAUGHT, caught by cache_binding cache_binds_only_the_named_object
+# lcs3-dl-loaded-soname: CAUGHT, caught by cache_binding secure_refusal_and_dlopen_binding
+# lcs3-dl-new-soname: CAUGHT, caught by cache_binding secure_refusal_and_dlopen_binding
+# lcs3-list-soname: CAUGHT, caught by cache_binding cache_binds_only_the_named_object
+# lcs3-start-soname-bind: CAUGHT, caught by cache_binding cache_binds_only_the_named_object
