@@ -2454,7 +2454,7 @@ fn noload_answer(l: &mut Loader, fault: Option<Refusal>, shown: &[u8], searched:
 // The arena spans and indices are checked before use.
 #[allow(clippy::indexing_slicing)]
 fn candidate(l: &mut Loader, path: &[u8], bind: super::image::Bind<'static>, k: usize, searched: bool, noload: bool, page: u64) -> Option<Found> {
-    let (given, via) = (bind.name, bind.via);
+    let given = bind.name;
     let cpath = path.as_ptr().expose_provenance();
     let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(cpath), i64::from(O_RDONLY | O_CLOEXEC), 0);
     // A name the kernel refuses as too long: passed over like any unopened candidate, with its
@@ -2481,7 +2481,7 @@ fn candidate(l: &mut Loader, path: &[u8], bind: super::image::Bind<'static>, k: 
     if let Some(j) = (0..k).find(|&j| l.nodes.get(j).is_some_and(|nd| !nd.gone && (nd.dev, nd.ino) == (st.dev, st.ino)) && l.in_space(j)) {
         close();
         // A cache entry answers for its key only when the loaded object's own `DT_SONAME` agrees.
-        if via == Via::Cache && !bind.binds(l.objs_upto(k).get(j).and_then(|o| o.soname)) {
+        if !bind.binds(|| l.objs_upto(k).get(j).and_then(|o| o.soname)) {
             super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
             return None;
         }
@@ -2543,7 +2543,7 @@ fn candidate(l: &mut Loader, path: &[u8], bind: super::image::Bind<'static>, k: 
         return refused(l, Refusal::NoDynamic);
     };
     // A cache entry whose object names another soname than the name looked up is not the name's library: skipped, the search goes on.
-    if via == Via::Cache && !bind.binds(dyn_string(&dynm, DT_SONAME)) {
+    if !bind.binds(|| dyn_string(&dynm, DT_SONAME)) {
         drop_file();
         super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
         return None;

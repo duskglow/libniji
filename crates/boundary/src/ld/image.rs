@@ -1221,7 +1221,7 @@ pub(super) enum Unusable {
 pub(super) fn open_candidate(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>) -> Result<(i32, usize, &'static [u8], FileId), Unusable> {
     let mut st = niji_kernel::uapi::Stat::default();
     let (fd, at, file, id) = open_candidate_in(path, page, env, checked, bind, &mut st)?;
-    if bind.via == Via::Cache && !bind.binds(super::trusted::soname_of_view(file)) {
+    if !bind.binds(|| super::trusted::soname_of_view(file)) {
         unmap_view(at, file.len());
         let _ = crate::ffi_sys::niji_sys_close(i64::from(fd));
         super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
@@ -1356,18 +1356,16 @@ fn release_mapped(loaded: &map::Loaded, fd: i32, maps: &[(usize, usize); 3]) {
 pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>) -> Result<Found, Unusable> {
     let mut st = niji_kernel::uapi::Stat::default();
     let found = open_start_in(path, page, env, checked, bind, &mut st)?;
-    if bind.via == Via::Cache {
-        let soname = match (&found, checked.as_ref()) {
-            (Found::Mapped(_), Some(c)) => dyn_string(&c.dynm, elf::dt::SONAME),
-            (Found::View(_, _, file, _), _) => super::trusted::soname_of_view(file),
-            _ => None,
-        };
-        if !bind.binds(soname) {
-            found.release();
-            *checked = None;
-            super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
-            return Err(Unusable::Skip);
-        }
+    let soname = || match (&found, checked.as_ref()) {
+        (Found::Mapped(_), Some(c)) => dyn_string(&c.dynm, elf::dt::SONAME),
+        (Found::View(_, _, file, _), _) => super::trusted::soname_of_view(file),
+        _ => None,
+    };
+    if !bind.binds(soname) {
+        found.release();
+        *checked = None;
+        super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
+        return Err(Unusable::Skip);
     }
     Ok(found)
 }
@@ -1386,9 +1384,10 @@ impl Bind<'_> {
     pub(super) fn refuses_mode(&self, mode: u32) -> bool {
         self.via != Via::Listed && niji_ld::trust::library_refused(super::state::trust_facts().0, true, mode)
     }
-    /// Whether an object with `DT_SONAME` `soname` may answer this lookup (always, but for a cache hit).
-    pub(super) fn binds(&self, soname: Option<&[u8]>) -> bool {
-        niji_ld::trust::soname_binds(self.name, soname)
+    /// Whether the object may answer this lookup: always, but for a cache hit, whose `DT_SONAME`
+    /// (read only then, by `soname`) must bind to the name looked up.
+    pub(super) fn binds<'a>(&self, soname: impl FnOnce() -> Option<&'a [u8]>) -> bool {
+        self.via != Via::Cache || niji_ld::trust::soname_binds(self.name, soname())
     }
 }
 

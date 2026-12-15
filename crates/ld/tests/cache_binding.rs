@@ -5,12 +5,12 @@
 //! our own writer is bind-mounted over `/etc/ld.so.cache` in an unprivileged user and mount
 //! namespace (the host's `/etc` is never changed); `-nostdlib` programs run on the built `ld.so`.
 //!
-//! Clause: s27_1_c_1_1 (the cache step of path search). Secure-start half (a library that group or
-//! others can write is refused from the cache and from a default directory): the pure rule is
-//! covered by `niji-trust`'s unit tests; an end-to-end secure start needs a set-group-ID program
-//! with a mapped group, which a user namespace that can bind-mount cannot give, so it is not run
-//! here (reported as a gap). Skips (with the reason) when `cc`, the product, user namespaces are
-//! absent or the build is prefixed.
+//! Clause: s27_1_c_1_1 (the cache step of path search). Two tests: the plain cache binding, and
+//! `secure_refusal_and_dlopen_binding`, which starts a set-group-ID program (secure start) in a
+//! namespace that maps a range of ids and checks that a library group or others can write is
+//! refused at the start, under `--list` and under `dlopen`. Each skips (with the reason) when `cc`,
+//! the product or user namespaces are absent or the build is prefixed; the second also needs a
+//! namespace that maps a range of ids (`setpriv`).
 // ARCH(x86_64): the test programs are x86-64 assembly and system call numbers; the product is x86_64's.
 #![cfg(target_arch = "x86_64")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions, missing_docs)]
