@@ -159,17 +159,19 @@ too (so the same version is not mapped again), so sealing it unmaps nothing libn
 unmaps them: the loader's `/etc/ld.so.cache` and `/etc/ld.so.preload` views (unmapped when start-up ends, `link.rs`
 `finish`), each `dlopen`'s cache view (`dlopen.rs` `Env`, unmapped in `Drop`), a just-made locale mapping that could
 not be recorded or that repeats the bytes already in use (unmapped at once, `Mapper::unmap`), and every view a reader
-`discard`s. Also not sealed: the alias table and charmaps (mapped as they are, not judged). Support is found by use:
-the first `ENOSYS` (before 6.10) or `EPERM` (a filter that fails it) turns sealing off for the process. Before
-every `mseal` the shared seccomp check runs (`niji::system::seccomp_filtered`, as aio uses it) and a filter turns
-sealing off too; only the off answer is kept, since a filter can be installed after a seal: a filter that does not list `mseal` (systemd's `@system-service` under
-`SystemCallFilter=`, a browser-style sandbox the program installs itself) kills the process at the call, before a
-kernel without it could answer. A filter or an `EPERM` is reported once per process through the trust report
+`discard`s. Also not sealed: the alias table and charmaps (mapped as they are, not judged). The first seal reads the
+kernel version from the vDSO's `Linux` ELF note (memory only, no system call, so no filter sees it); below 6.10, or
+without a vDSO or the note, sealing is off for the process and nothing is asked, called or reported (a backported
+`mseal` stays unused, the safe side). From 6.10, before every `mseal` the shared seccomp check runs
+(`niji::system::seccomp_filtered`, as aio uses it) and a filter turns sealing off; only the off answer is kept, since a
+filter can be installed after a seal: a filter that does not list `mseal` (systemd's `@system-service` under
+`SystemCallFilter=`, a browser-style sandbox the program installs itself) kills the process at the call. `ENOSYS`
+(silent) and `EPERM` also turn it off. A filter or an `EPERM` is reported once per process through the trust report
 (`niji::trust_report::report_not_sealed`: `not sealed FILE (REASON)`; under a filter only the `LD_DEBUG=trust` line, as
-for every trust report); `ENOSYS` is not reported. A kernel without `mseal` pays that check and one failed call,
-made by the first `setlocale` that loads a file, never at start-up. A `fork` child inherits the
-sealed mappings and the off switch; `execve` replaces the address space (mseal(2)). Not probed on a 6.10+ kernel: no
-lab build host runs one (the test's sealed half skips there with its reason).
+for every trust report). Cost below 6.10: one read of the vDSO's headers and notes, made by the first `setlocale`
+that loads a file, never at start-up. From 6.10: the seccomp check and one `mseal` per newly mapped locale file. A
+`fork` child inherits the sealed mappings and the off switch; `execve` replaces the address space (mseal(2)). Not
+probed on a 6.10+ kernel: no lab build host runs one (the tests' sealed halves skip there with their reason).
 **PKU (not adopted).** Protection keys restrict which threads may read or write pages. These mappings are already
 read-only, and their contents are not secret, so a key protects nothing here. Keys are also scarce (15) and the
 program allocates from the same set (pkeys(7)).
