@@ -69,14 +69,24 @@ coordinator approved both. That is the normal shape of convergence, not a spiral
 
 ## Processes due for a rethink
 
-1. **CI conflict handling does the work twice (E3).** On CI CONFLICT the dispatcher posts a request to the
-   next-keeper (#151 at 09:39Z, #157 at 12:01Z), and within minutes a continuation story is submitted. The
-   continuation then closes the request ("continuation took over"). The next-keeper resolved both anyway: it
-   pushed a8d7247a8 for -7 (#154), and #158 says it had resolved -8's conflict before -9 was admitted. -8 (2.0
-   agent-h) produced a merge "identical to the next-keeper resolution" (coordinator, 11:57Z), and had to be told
-   mid-run to discard its own merge. One owner per conflict: let the next-keeper resolve mechanical conflicts and
-   push to the existing branch, and have CI retake that branch. Submit a continuation only when the next-keeper
-   answers "not mechanical".
+1. **Duplicate CI-conflict handling: merge_only.py legs against next-keeper requests (E3; its own item).** The
+   routing in ops/conflicts.py sends a CI CONFLICT to the next-keeper first. If the answer is
+   `resolved <head> gate 0`, the story goes back into CI with its review kept. Any other answer drafts a developer
+   continuation. Here, the coordinator submitted a merge-only continuation (tools/merge_only.py) 6 minutes after
+   request #151 (-8, 09:45Z) and 3 minutes after #157 (-9, 12:04Z). Each continuation closed the open request
+   ("continuation took over"), but the next-keeper did the merge anyway both times. It pushed a8d7247a8 to -7's
+   branch (#154, 10:37Z), so -8 had to be told mid-run to drop its own merge. Its 2.0 agent-h produced a merge
+   "identical to the next-keeper resolution" (coordinator, 11:57Z). #158 (12:03Z) says the next-keeper had already
+   resolved -8's conflict before -9 was admitted. The cost: two continuations, two stories in the chain count, and
+   about 2.7 agent-h for work the keeper path already does.
+   **Fix (recommended):**
+   - merge_only.py refuses while the story has an open next-keeper conflict request. It may run only after the
+     keeper answers something other than `resolved ... gate 0`, or after a stated time-out with no answer.
+   - The dispatcher stops closing an open request when a continuation is submitted; it refuses the submit instead,
+     naming the request.
+   - The next-keeper stops work on a request once it is closed. Today it finished and pushed after closure.
+   - A merge-only continuation's red does not add to the tripwire's story count when the keeper path was
+     available.
 2. **Byte-budget layout bounds pull tooling work into product stories (E1, E2).** A trust check on the locale
    accept path pushed the start-up "tool" group 257 B over bin 2. Fixing that cost four legs and $4.57. It ended
    in a change to the bin planner (xtask/src/bins.rs `spread`) shipped inside a locale-trust branch, together
@@ -94,9 +104,10 @@ coordinator approved both. That is the normal shape of convergence, not a spiral
 4. **Parallel trust stories on one set of files.** LOADER-FILES-TRUST, LOADER-CACHE-SONAME, TRUST-MSEAL,
    EXECSTACK-AND-ZONE-REPORT, BUILD-MODES-NOT-UMASK and this chain all edited boundary/src/trusted.rs,
    ld/trusted.rs, trust_report.rs or the locale fixtures within the same 24 hours. Each landing forced a merge
-   leg on the others: two conflicts here, and three inherited by TRUST-MSEAL-3 (#158). The owner rejects
-   dedicated lanes, but chained holds already exist (the 11-20 SL-HEADERS ruling). For one shared module,
-   "land, then start the next" costs less than parallel branches that merge into each other.
+   leg on the others: two conflicts here, and three inherited by TRUST-MSEAL-3 (#158). The owner ruled on this
+   cause on 12-15 (#12816, after this review started): one writer per shared code area, enforced by the dispatcher
+   (ONE-WRITER-PER-AREA). This chain is the evidence for that ruling. Nothing more is needed here beyond making
+   sure LOCALE-START-FOOTPRINT and the TRUST-MSEAL continuation start only after -9 lands, as they are held now.
 
 ## Cost vs gain
 
@@ -125,6 +136,18 @@ coordinator approved both. That is the normal shape of convergence, not a spiral
    `Reason::Malformed.name()` for the locale reject, a D-X row for the planner `spread` rule, a test of the
    failure path of `spread()` and of `tie`, and the `black_box` code-size trick replaced or documented as a
    layout dependency.
-4. Fix the two tool-side causes that made this chain look worse than it is: the double handling of CI conflicts
-   (next-keeper versus continuation), and `NOT_FAILURE_REDS` missing INCOMPLETE hand-backs whose verify reason is
-   a stale job.
+4. Fix the double handling of CI conflicts (process item 1). The owner ruled 12-15 that the tripwire stays as
+   it is, so the red classification (`NOT_FAILURE_REDS` missing LFT-2's INCOMPLETE hand-back) and the gain lens
+   in premise 2 are recorded for information only. No tripwire change is recommended.
+
+## Backlog rows (debts this chain leaves; owed nowhere at review time)
+
+| Row | What | Why | Proposed home |
+|---|---|---|---|
+| B1 | setlocale (C, en_US.UTF-8) and en_US dynamic-start counts: user and kernel instructions, faults; base = next before -9 lands, head = after | first brief's Cost section and owner R2 ask for it; paid by every process that calls setlocale; never taken in 9 runs | small measurement story, or LOCALE-START-FOOTPRINT's base step (re-point its stale Stacks-on) |
+| B2 | one report builder: `boundary::trusted::report_ignored` folded into `trust_report::report_refused` | two builders of one record shape; carried in review rounds 3, 4 and 5 | trust follow-up story (after -9 lands; one writer per area) |
+| B3 | one /proc/self/environ read loop (ld/exec_stack.rs `log_acceptance` and `trust_report::debug_asks_trust`) | duplicate idiom; rounds 3, 4 and 5 | same story as B2 |
+| B4 | locale reject uses `Reason::Malformed.name()`, not the literal `b"malformed"`; trust_open.rs error text names `open_judged` | second spelling of a reason; half-done rename; rounds 4 and 5 | same story as B2 |
+| B5 | D-X row for the bin planner's `spread` rule; tests of its failure path and of `tie` | a planner rule for every layout landed inside a locale branch with no decision record; r5 notes 1-3 | tooling story |
+| B6 | the `black_box` code-size trick in boundary/src/trusted.rs: replace, or record it as a layout dependency | best-effort hint that a compiler update can undo silently; r5 note 4 | same story as B5 |
+| B7 | duplicate CI-conflict handling fix (process item 1) | about 2.7 agent-h and two chain stories in this chain alone | ops story |
