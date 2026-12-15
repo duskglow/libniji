@@ -2472,15 +2472,20 @@ fn candidate(l: &mut Loader, path: &[u8], bind: super::image::Bind<'static>, k: 
         close();
         return None;
     }
-    if let Some(j) = (0..k).find(|&j| l.nodes.get(j).is_some_and(|nd| !nd.gone && (nd.dev, nd.ino) == (st.dev, st.ino)) && l.in_space(j)) {
-        close();
-        return Some(Found::Loaded(j));
-    }
-    // The binding guard (TRUSTED-FILES-DESIGN section 4): a secure process takes no library that group or others can write from the cache or a default directory.
-    if via != Via::Listed && niji_ld::trust::library_refused(super::state::trust_facts().0, true, st.mode) {
+    // The binding guard (TRUSTED-FILES-DESIGN section 4), before an already-loaded match: a secure process takes no library that group or others can write from the cache or a default directory.
+    if bind.refuses_mode(st.mode) {
         close();
         super::trusted::report_binding(&st, path, super::trusted::Reason::Writable);
         return None;
+    }
+    if let Some(j) = (0..k).find(|&j| l.nodes.get(j).is_some_and(|nd| !nd.gone && (nd.dev, nd.ino) == (st.dev, st.ino)) && l.in_space(j)) {
+        close();
+        // A cache entry answers for its key only when the loaded object's own `DT_SONAME` agrees.
+        if via == Via::Cache && !bind.binds(l.objs_upto(k).get(j).and_then(|o| o.soname)) {
+            super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
+            return None;
+        }
+        return Some(Found::Loaded(j));
     }
     let refused = |l: &mut Loader, r: Refusal| Some(l.keep(shown).map_or(Found::Full(NO_ROOM), |s| Found::Refused(r, s)));
     if st.mode & S_IFMT == S_IFDIR {
@@ -2538,7 +2543,7 @@ fn candidate(l: &mut Loader, path: &[u8], bind: super::image::Bind<'static>, k: 
         return refused(l, Refusal::NoDynamic);
     };
     // A cache entry whose object names another soname than the name looked up is not the name's library: skipped, the search goes on.
-    if via == Via::Cache && !niji_ld::trust::soname_binds(given, dyn_string(&dynm, DT_SONAME)) {
+    if via == Via::Cache && !bind.binds(dyn_string(&dynm, DT_SONAME)) {
         drop_file();
         super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
         return None;

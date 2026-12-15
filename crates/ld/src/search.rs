@@ -105,11 +105,11 @@ pub const PINNED: &[&str] =
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Via {
     /// A path the program or the environment named: a name with `/`, a `DT_RPATH`, `DT_RUNPATH` or
-    /// `LD_LIBRARY_PATH` directory, or the pinned libraries' own directory.
+    X
     Listed,
     /// The cache's answer for the name.
     Cache,
-    /// A default (system) directory.
+    /// A default (system) directory, including the pinned libraries' own directory.
     Default,
 }
 
@@ -463,7 +463,7 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
             return true;
         }
         let mut path = PathBuf::default();
-        return own_lib(name, &mut path) && try_open(&mut path, Via::Listed);
+        return own_lib(name, &mut path) && try_open(&mut path, Via::Default);
     }
     if me.runpath.is_none() {
         for s in chain.iter().filter(|s| s.runpath.is_none()) {

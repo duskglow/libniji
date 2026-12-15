@@ -77,29 +77,32 @@ fn cache_of(rows: &[(&str, &str, u32)]) -> Vec<u8> {
     out
 }
 
-/// Run `prog` with `cache` over `/etc/ld.so.cache`.
-fn run(prog: &Path, cache: &Path) -> Output {
-    contain::user("unshare")
-        .args(["-r", "-m", "sh", "-c", "mount --bind \"$1\" /etc/ld.so.cache && exec timeout 60 \"$2\"", "sh"])
-        .arg(cache)
-        .arg(prog)
-        .env_remove("LD_LIBRARY_PATH")
-        .env("LD_DEBUG", "trust")
-        .output()
-        .unwrap()
+/// Run `argv` in a user and mount namespace that maps a range of group ids (so a set-group-ID file can
+/// name a mapped group), with each of `binds` (source, target) bind-mounted in order (a bind over a
+/// system directory goes last: it hides the tools). `sg`: a program made set-group-ID first (the
+/// kernel then runs it in secure mode). `LD_DEBUG=trust` is set for the program alone.
+fn ns(sg: Option<&Path>, binds: &[(&Path, &str)], argv: &[&Path]) -> Output {
+    const SCRIPT: &str = "sg=$1; shift; [ \"$sg\" = - ] || { chgrp 1 \"$sg\" && chmod 2755 \"$sg\"; } || exit 125; \
+                          while [ \"$1\" != -- ]; do mount --bind \"$1\" \"$2\" || exit 125; shift 2; done; shift; LD_DEBUG=trust exec \"$@\"";
+    // The hang guard runs outside the namespace: a bind over a system directory hides its tools.
+    let mut c = Command::new("timeout");
+    c.arg("60").arg("setpriv").args(contain::USER_IDS).args(["sh", "-c", SCRIPT, "sh"]).arg(sg.unwrap_or(Path::new("-")));
+    for (src, dst) in binds {
+        c.arg(src).arg(dst);
+    }
+    c.arg("--").args(argv).env_remove("LD_LIBRARY_PATH").output().unwrap()
+}
+
+/// Run `prog` with `cache` over `/etc/ld.so.cache` and `over` (if any) over `/usr/lib`.
+fn run(prog: &Path, cache: &Path, over: Option<&Path>) -> Output {
+    let mut b = vec![(cache, "/etc/ld.so.cache")];
+    b.extend(over.map(|o| (o, "/usr/lib")));
+    ns(None, &b, &[prog])
 }
 
 /// `ld.so --list prog` with `cache` over `/etc/ld.so.cache`.
 fn list(ld: &Path, prog: &Path, cache: &Path) -> Output {
-    contain::user("unshare")
-        .args(["-r", "-m", "sh", "-c", "mount --bind \"$1\" /etc/ld.so.cache && exec timeout 60 \"$2\" --list \"$3\"", "sh"])
-        .arg(cache)
-        .arg(ld)
-        .arg(prog)
-        .env_remove("LD_LIBRARY_PATH")
-        .env("LD_DEBUG", "trust")
-        .output()
-        .unwrap()
+    ns(None, &[(cache, "/etc/ld.so.cache")], &[ld, Path::new("--list"), prog])
 }
 
 fn skipped(o: &Output) -> usize {
@@ -152,7 +155,7 @@ fn cache_binds_only_the_named_object() {
     let swap_a = prog(&d, &ld, "p_swapa", "link", "libswapa.so.1");
     let swap_b = prog(&d, &ld, "p_swapb", "link", "libswapb.so.1");
     for (p, what) in [(&swap_a, "a"), (&swap_b, "b")] {
-        let o = run(p, &swapped);
+        let o = run(p, &swapped, None);
         assert_eq!(o.status.code(), Some(127), "swapped entry for {what} is not bound: {}", String::from_utf8_lossy(&o.stderr));
         assert_eq!(skipped(&o), 1, "swapped {what}: one report: {}", String::from_utf8_lossy(&o.stderr));
     }
@@ -165,16 +168,140 @@ fn cache_binds_only_the_named_object() {
     let o = list(&ld, &swap_a, &honest);
     assert_eq!(o.status.code(), Some(0), "--list with an honest cache: {}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(skipped(&o), 0, "--list with an honest cache: nothing skipped");
-    assert_eq!(run(&swap_a, &honest).status.code(), Some(31), "honest cache: a");
-    assert_eq!(run(&swap_b, &honest).status.code(), Some(32), "honest cache: b");
-    let o = run(&prog(&d, &ld, "p_pick", "link", "libpick.so.1"), &pick);
+    assert_eq!(run(&swap_a, &honest, None).status.code(), Some(31), "honest cache: a");
+    assert_eq!(run(&swap_b, &honest, None).status.code(), Some(32), "honest cache: b");
+    let pick_p = prog(&d, &ld, "p_pick", "link", "libpick.so.1");
+    let o = run(&pick_p, &pick, None);
     // The cache answers a lookup with one entry (the first in its order); a skipped one sends the search on to
     // the default directories (none holds the name here), not to the cache's next entry.
     assert_eq!(o.status.code(), Some(127), "wrong entry skipped, the search went on: {}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(skipped(&o), 1, "one report for the skipped entry");
     for (n, want) in [("libdev.so", 23), ("libnos.so", 24), ("libgood.so.1", 21)] {
-        let o = run(&prog(&d, &ld, &format!("p_{n}"), "link", n), &links);
+        let o = run(&prog(&d, &ld, &format!("p_{n}"), "link", n), &links, None);
         assert_eq!(o.status.code(), Some(want), "{n} resolves through the cache: {}", String::from_utf8_lossy(&o.stderr));
         assert_eq!(skipped(&o), 0, "{n}: nothing skipped");
     }
+    // Skipping an entry goes on to the default directories: the right object there answers (a refusal
+    // that stopped the start instead would exit 127 too).
+    lib(&d, 31, "dflt/libswapa.so.1", "libswapa.so.1");
+    lib(&d, 22, "dflt/libpick.so.1", "libpick.so.1");
+    for (p, c, want) in [(&swap_a, &swapped, 31), (&pick_p, &pick, 22)] {
+        let o = run(p, c, Some(&d.join("dflt")));
+        assert_eq!(o.status.code(), Some(want), "the default directory's object binds after the skip: {}", String::from_utf8_lossy(&o.stderr));
+        assert_eq!(skipped(&o), 1, "one report for the skipped entry");
+    }
+}
+
+const DL_SECURE: &str = r#"
+#include <dlfcn.h>
+int main(void) {
+    void *w = dlopen("libdlw.so.1", RTLD_NOW), *o = dlopen("libdlok.so.1", RTLD_NOW);
+    if (!o) return 1;
+    return ((int (*)(void))dlsym(o, "x"))() + (w ? 100 : 0);
+}
+"#;
+const DL_CACHE: &str = r#"
+#include <dlfcn.h>
+int main(void) {
+    if (dlopen("libfoo.so.1", RTLD_NOW)) return 2;
+    void *g = dlopen("libgood.so.1", RTLD_NOW);
+    return g ? ((int (*)(void))dlsym(g, "x"))() : 3;
+}
+"#;
+
+/// A program (C source `src`, linked with libniji's C library) needing `needs` (link-time copies in `link`).
+fn cprog(d: &Path, ld: &Path, niji: &Path, out: &str, src: &str, needs: &[&str]) -> PathBuf {
+    let mut a: Vec<String> = ["-fPIE", "-pie", "-Wl,--no-as-needed"].map(str::to_owned).to_vec();
+    a.extend([format!("-Wl,--dynamic-linker={}", ld.display()), niji.join("niji-crt1.o").display().to_string(), format!("-L{}", d.join("link").display())]);
+    a.extend(needs.iter().map(|n| format!("-l:{n}")));
+    a.extend([format!("-L{}", niji.display()), "-l:libc.so.6".to_owned(), ld.display().to_string()]);
+    cc(d, src, 0, out, &a);
+    d.join(out)
+}
+
+/// A directory `name` holding libraries (file, value, mode), each with its file name as `DT_SONAME`.
+fn dir_of(d: &Path, name: &str, files: &[(&str, i32, u32)]) -> PathBuf {
+    for (f, v, mode) in files {
+        let p = lib(d, *v, &format!("{name}/{f}"), f);
+        std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(*mode)).unwrap();
+    }
+    d.join(name)
+}
+
+/// Clause s27_1_c_1_1 (search by name through the cache and the default directories), the secure
+/// half (TRUSTED-FILES-DESIGN section 4, owner ruling 12-09): a set-group-ID start (`AT_SECURE`, in a
+/// namespace that maps a group) refuses a library that group or others can write from the cache,
+/// from a default directory and as a pinned name, at start and under `dlopen`; the same objects bind
+/// in a plain start. A cache entry's object that is already loaded under another name is not bound
+/// to the name by `dlopen`. Skips (with the reason) when the products, `cc` or the namespaces are absent.
+#[test]
+fn secure_refusal_and_dlopen_binding() {
+    let niji = target().join("niji");
+    let ld = niji.join(Native::INTERP);
+    let mapped = Command::new("setpriv").args(contain::USER_IDS).arg("true").status().is_ok_and(|s| s.success());
+    if !ld.exists() || !niji.join("libc.so.6").exists() || !niji.join("niji-crt1.o").exists() || !mapped || option_env!("NIJI_PREFIX").is_some() || option_env!("NIJI_LIBDIR").is_some() || !Command::new("cc").arg("--version").output().is_ok_and(|o| o.status.success()) || !Path::new("/etc/ld.so.cache").exists() {
+        return eprintln!("SKIP: needs the built product (unprefixed), cc, /etc/ld.so.cache and a user namespace that maps a range of ids");
+    }
+    let (niji, ld) = (std::fs::canonicalize(&niji).unwrap(), std::fs::canonicalize(&ld).unwrap());
+    let d = Scratch::dir_in(&std::fs::canonicalize(target()).unwrap(), "cache-secure");
+    let put = |name: &str, rows: &[(&str, &str, u32)]| {
+        let p = d.join(name);
+        std::fs::write(&p, cache_of(rows)).unwrap();
+        std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
+        p
+    };
+    let unrelated = put("unrelated.cache", &[("libunrelated.so.1", "/nonexistent/libunrelated.so.1", 0)]);
+    // A secure run of a copy of `p`, and a plain run of `p`, each over `binds`.
+    let both = |p: &Path, binds: &[(&Path, &str)]| {
+        let sg = PathBuf::from(format!("{}.sg", p.display()));
+        std::fs::copy(p, &sg).unwrap();
+        (ns(Some(&sg), binds, &[&sg]), ns(None, binds, &[p]))
+    };
+    for n in ["libsd.so.1", "libm.so.6", "libcsh.so.1", "libbar.so.1"] {
+        lib(&d, 0, &format!("link/{n}"), n);
+    }
+    // Default directory and pinned name: refused in the secure run when group-writable.
+    for (n, want) in [("libsd.so.1", 41), ("libm.so.6", 42)] {
+        let p = prog(&d, &ld, &format!("p_{n}"), "link", n);
+        let (w, ok) = (dir_of(&d, &format!("w_{n}"), &[(n, want, 0o775)]), dir_of(&d, &format!("ok_{n}"), &[(n, want, 0o755)]));
+        let at = |dir: &Path| [(unrelated.as_path(), "/etc/ld.so.cache"), (dir, "/usr/lib")];
+        let (sec, plain) = both(&p, &at(&w));
+        assert_eq!(sec.status.code(), Some(127), "secure: group-writable {n} from a default directory is refused: {}", String::from_utf8_lossy(&sec.stderr));
+        assert_eq!(plain.status.code(), Some(want), "plain: the same {n} binds: {}", String::from_utf8_lossy(&plain.stderr));
+        let (sec, _) = both(&p, &at(&ok));
+        assert_eq!(sec.status.code(), Some(want), "secure: {n} not writable binds: {}", String::from_utf8_lossy(&sec.stderr));
+    }
+    // The cache's answer: refused in the secure run when group-writable.
+    let p = prog(&d, &ld, "p_csh", "link", "libcsh.so.1");
+    let (w, ok) = (dir_of(&d, "inst_w", &[("libcsh.so.1", 43, 0o775)]), dir_of(&d, "inst_ok", &[("libcsh.so.1", 43, 0o755)]));
+    let at = |tag: &str, dir: &Path| put(&format!("csh_{tag}.cache"), &[("libcsh.so.1", dir.join("libcsh.so.1").to_str().unwrap(), 0)]);
+    let (cw, cok) = (at("w", &w), at("ok", &ok));
+    let (sec, plain) = both(&p, &[(cw.as_path(), "/etc/ld.so.cache")]);
+    assert_eq!(sec.status.code(), Some(127), "secure: group-writable library from the cache is refused: {}", String::from_utf8_lossy(&sec.stderr));
+    assert_eq!(plain.status.code(), Some(43), "plain: the same library binds: {}", String::from_utf8_lossy(&plain.stderr));
+    let (sec, _) = both(&p, &[(cok.as_path(), "/etc/ld.so.cache")]);
+    assert_eq!(sec.status.code(), Some(43), "secure: a library not writable binds from the cache: {}", String::from_utf8_lossy(&sec.stderr));
+    // dlopen by name from a default directory, in a program on libniji's C library (the directory holds a copy of it).
+    let with_libc = |name: &str, files: &[(&str, i32, u32)]| {
+        let dir = dir_of(&d, name, files);
+        std::fs::copy(niji.join("libc.so.6"), dir.join("libc.so.6")).unwrap();
+        std::fs::set_permissions(dir.join("libc.so.6"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        dir
+    };
+    let dl = with_libc("dl_secure", &[("libdlw.so.1", 45, 0o775), ("libdlok.so.1", 44, 0o755)]);
+    let p = cprog(&d, &ld, &niji, "p_dlsecure", DL_SECURE, &[]);
+    let (sec, plain) = both(&p, &[(unrelated.as_path(), "/etc/ld.so.cache"), (dl.as_path(), "/usr/lib")]);
+    assert_eq!(sec.status.code(), Some(44), "secure dlopen: the writable library is refused, the other binds: {}", String::from_utf8_lossy(&sec.stderr));
+    assert_eq!(plain.status.code(), Some(144), "plain dlopen binds both: {}", String::from_utf8_lossy(&plain.stderr));
+    // dlopen of a name whose cache entry is the file of an object loaded under another name.
+    let bar = with_libc("dl_cache", &[("libbar.so.1", 32, 0o755)]);
+    let good = lib(&d, 21, "inst/libgood.so.1", "libgood.so.1");
+    let foo = d.join("inst/foo/libfoo.so.1");
+    std::fs::create_dir_all(foo.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(bar.join("libbar.so.1"), &foo).unwrap();
+    let c = put("dl.cache", &[("libfoo.so.1", foo.to_str().unwrap(), 0), ("libgood.so.1", &good, 0)]);
+    let p = cprog(&d, &ld, &niji, "p_dlcache", DL_CACHE, &["libbar.so.1"]);
+    let o = ns(None, &[(c.as_path(), "/etc/ld.so.cache"), (bar.as_path(), "/usr/lib")], &[&p]);
+    assert_eq!(o.status.code(), Some(21), "dlopen does not give the loaded object's handle for another name: {}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(skipped(&o), 1, "one report for the entry: {}", String::from_utf8_lossy(&o.stderr));
 }

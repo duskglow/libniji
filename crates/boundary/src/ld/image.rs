@@ -1383,11 +1383,11 @@ pub(super) struct Bind<'a> {
 impl Bind<'_> {
     /// Whether this candidate's file mode is refused: a secure process takes no library that group
     /// or others can write from the cache or a default directory.
-    fn refuses_mode(&self, mode: u32) -> bool {
+    pub(super) fn refuses_mode(&self, mode: u32) -> bool {
         self.via != Via::Listed && niji_ld::trust::library_refused(super::state::trust_facts().0, true, mode)
     }
     /// Whether an object with `DT_SONAME` `soname` may answer this lookup (always, but for a cache hit).
-    fn binds(&self, soname: Option<&[u8]>) -> bool {
+    pub(super) fn binds(&self, soname: Option<&[u8]>) -> bool {
         niji_ld::trust::soname_binds(self.name, soname)
     }
 }
