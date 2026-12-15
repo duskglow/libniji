@@ -1,7 +1,7 @@
-# LOCALE-FILES-TRUST-3 plants (locale fixtures get explicit modes; run with `cargo xtask plants handoff/LOCALE-FILES-TRUST-3-plants.txt --dir <RAM dir> --timeout 600` under umask 002)
-fixture-words-modes | conformance/c/s05_ctype_words.c | perl:s#chmod -R u=rwX,go=rX " DE " && ## | sh conformance/run.sh s05_ctype_words | msg:FAIL|failed
-fixture-legacy-modes | conformance/c/s05_ctype_legacy_objects.c | perl:s#chmod -R u=rwX,go=rX " DE " && ## | sh conformance/run.sh s05_ctype_legacy_objects | msg:FAIL|failed
-fixture-group-modes | conformance/c/s08_strto_internal_group.c | perl:s#; chmod -R u=rwX,go=rX '%s/en_US.UTF-8'## | sh conformance/run.sh s08_strto_internal_group | msg:FAIL|failed
-fixture-casecmp-modes | conformance/c/s04_casecmp_locales.c | perl:s#" chmod -R u=rwX,go=rX tr_TR[^"]*"#""# | sh conformance/run.sh s04_casecmp_locales | msg:FAIL|failed
-fixture-quick-modes | conformance/c/s06_mbrtowc_quick_ceiling.c | perl:s#" chmod -R u=rwX,go=rX en_US.UTF-8;"#""# | sh conformance/run.sh s06_mbrtowc_quick_ceiling | msg:FAIL|failed
+# LOCALE-FILES-TRUST-3 plants (locale fixtures get explicit modes; run with `cargo xtask plants handoff/LOCALE-FILES-TRUST-3-plants.txt --dir <RAM dir> --timeout 600`; the commands set umask 002 themselves)
+fixture-words-modes | conformance/c/s05_ctype_words.c | perl:s#chmod -R u=rwX,go=rX " DE " && ## | sh -c 'umask 002; sh conformance/run.sh s05_ctype_words' | msg:FAIL|failed
+fixture-legacy-modes | conformance/c/s05_ctype_legacy_objects.c | perl:s#chmod -R u=rwX,go=rX " DE " && ## | sh -c 'umask 002; sh conformance/run.sh s05_ctype_legacy_objects' | msg:FAIL|failed
+fixture-group-modes | conformance/c/s08_strto_internal_group.c | perl:s#; chmod -R u=rwX,go=rX '%s/en_US.UTF-8'## | sh -c 'umask 002; sh conformance/run.sh s08_strto_internal_group' | msg:FAIL|failed
+fixture-casecmp-modes | conformance/c/s04_casecmp_locales.c | perl:s#" chmod -R u=rwX,go=rX tr_TR[^"]*"#""# | sh -c 'umask 002; sh conformance/run.sh s04_casecmp_locales' | msg:FAIL|failed
+fixture-quick-modes | conformance/c/s06_mbrtowc_quick_ceiling.c | perl:s#" chmod -R u=rwX,go=rX en_US.UTF-8;"#""# | sh -c 'umask 002; sh conformance/run.sh s06_mbrtowc_quick_ceiling' | msg:FAIL|failed
 locale-via-ld | crates/boundary/src/locale.rs | lit:use niji_trust::trust::{self, ==> use niji_ld::trust::{self, | cargo test -p xtask a_loader_change_does_not_select_the_math_suites | msg:no niji-math suite
