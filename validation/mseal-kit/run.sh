@@ -72,6 +72,7 @@ for n in 1 2 3 all env; do
   u_on=
   for s in on no; do
     m=$(prog "$s" "$n" maps) || { echo "mseal-kit: setlocale $n $locale failed (rc $?): pick an installed LOCALE" >&2; exit 6; }
+    case $m in *": 0") echo "mseal-kit: row $n mapped no locale file ($locale is built in or not installed): set LOCALE to a locale libniji loads from files" >&2; exit 7 ;; esac
     if [ "$how" = perf ]; then
       out=$(env -i NIJI_SEAL_KIT="$s" LC_ALL="$locale" "$perf" stat -x, -e instructions:u,instructions:k -r "$runs" \
         "$ldso" --library-path "$lib" "$work/mseal_kit" "$n" "$locale" 2>&1 > /dev/null)
@@ -91,7 +92,7 @@ for n in 1 2 3 all env; do
     if command -v strace > /dev/null; then
       env -i NIJI_SEAL_KIT="$s" LC_ALL="$locale" strace -f -c -o "$work/strace-$n-$s.txt" "$ldso" --library-path "$lib" \
         "$work/mseal_kit" "$n" "$locale" > /dev/null 2>&1
-      echo "SYSCALLS n=$n seal=$s $(awk '$NF ~ /^(openat|read|fstatfs|prctl|mseal|close|total)$/ { printf "%s=%s ", $NF, ($NF == "total" ? $3 : $4) }' "$work/strace-$n-$s.txt")"
+      echo "SYSCALLS n=$n seal=$s $(awk '$NF ~ /^(openat|read|fstatfs|prctl|mseal|close|total)$/ { printf "%s=%s ", $NF, $4 }' "$work/strace-$n-$s.txt")"
     fi
   done
 done
