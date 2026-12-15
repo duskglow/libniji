@@ -8,24 +8,30 @@
 #   COUNT    user and kernel instructions per process (perf stat -e instructions:u,instructions:k, mean of RUNS),
 #            else wall ns per process; VERDICT: (on - no) user instructions per setlocale call against the bar;
 #   SYSCALLS the system calls of one process (strace -f -c), the ones sealing adds and the total;
-#   CALLGRIND (valgrind present) the instructions of the seal's own functions in one process, sealing on.
+# Counted at a fixed layout (setarch -R, when present). Not under valgrind: it hides the vDSO from its guest, so the
+# version gate reads no kernel and nothing is sealed.
 #
-#   run.sh [--force-gate] [--runs N] SRC WORK
+#   run.sh [--force-gate] [--check prctl] [--runs N] SRC WORK
 #
 # SRC: a libniji source tree (read only); WORK: a new directory for the copy, products and results.
 # --force-gate: seal from Linux 3.0 instead of 6.10, so that a kernel without mseal runs the check and one failing
-# mseal call (ENOSYS); for measuring the check where mseal does not exist. LOCALE (default C.UTF-8): the locale set.
+# mseal call (ENOSYS); for measuring the check where mseal does not exist. --check prctl: the seccomp check asks
+# PR_GET_SECCOMP alone, without reading procfs status first (the cheaper check, to compare). LOCALE (default
+# C.UTF-8): the locale set.
 set -u
 force=0
+check=procfs
 runs=1000
 while [ $# -gt 0 ]; do
   case $1 in
     --force-gate) force=1; shift ;;
     --runs) runs=$2; shift 2 ;;
+    --check) check=$2; shift 2 ;;
     *) break ;;
   esac
 done
-[ $# -eq 2 ] || { echo "usage: run.sh [--force-gate] [--runs N] SRC WORK" >&2; exit 1; }
+[ $# -eq 2 ] || { echo "usage: run.sh [--force-gate] [--check prctl] [--runs N] SRC WORK" >&2; exit 1; }
+case $check in procfs|prctl) ;; *) echo "run.sh: --check procfs|prctl" >&2; exit 1 ;; esac
 src=$1
 work=$2
 kit=$(cd "$(dirname "$0")" && pwd)
@@ -50,9 +56,14 @@ if [ "$force" = 1 ]; then
   sed -i 's/^const MSEAL_KERNEL: u32 = 0x060a00;$/const MSEAL_KERNEL: u32 = 0x030000;/' "$f"
   grep -q '^const MSEAL_KERNEL: u32 = 0x030000;$' "$f" || { echo "mseal-kit: --force-gate does not fit this tree" >&2; exit 3; }
 fi
+if [ "$check" = prctl ]; then
+  g=$t/crates/core/src/system.rs
+  grep -qxF '    match seccomp_mode(sys) {' "$g" || { echo "mseal-kit: --check prctl does not fit this tree" >&2; exit 3; }
+  sed -i 's/^    match seccomp_mode(sys) {$/    match None::<u32> {/' "$g" || exit 3
+fi
 
 echo "BAR: sealing may add at most $bar user instructions per setlocale call (on - no, each row divided by its calls)"
-echo "mseal-kit: kernel $(uname -r), force-gate $force, locale $locale, runs $runs"
+echo "mseal-kit: kernel $(uname -r), force-gate $force, check $check, locale $locale, runs $runs"
 (cd "$t" && cargo xtask so) > "$work/so.log" 2>&1 || { tail -20 "$work/so.log"; echo "mseal-kit: build failed" >&2; exit 4; }
 libc=$(find "$t/target/niji" -name libc.so.6 | head -1)
 ldso=$(find "$t/target/niji" -name ld-linux-x86-64.so.2 | head -1)
@@ -66,6 +77,7 @@ ${CC:-cc} -O2 -o "$work/mseal_kit" "$kit/mseal_kit.c" || exit 5
 prog() { env -i NIJI_SEAL_KIT="$1" LC_ALL="$locale" "$ldso" --library-path "$lib" "$work/mseal_kit" "$2" "$locale" ${3:-}; }
 perf=$(command -v perf || true)
 if [ -n "$perf" ] && "$perf" stat -e instructions:u true > /dev/null 2>&1; then how=perf; else how=wall; fi
+fixed=$(command -v setarch > /dev/null && setarch -R true 2> /dev/null && echo "setarch -R")
 calls() { case $1 in all|env) echo 1 ;; *) echo "$1" ;; esac; }
 echo "mseal-kit: counting with $how"
 for n in 1 2 3 all env; do
@@ -74,7 +86,7 @@ for n in 1 2 3 all env; do
     m=$(prog "$s" "$n" maps) || { echo "mseal-kit: setlocale $n $locale failed (rc $?): pick an installed LOCALE" >&2; exit 6; }
     case $m in *": 0") echo "mseal-kit: row $n mapped no locale file ($locale is built in or not installed): set LOCALE to a locale libniji loads from files" >&2; exit 7 ;; esac
     if [ "$how" = perf ]; then
-      out=$(env -i NIJI_SEAL_KIT="$s" LC_ALL="$locale" "$perf" stat -x, -e instructions:u,instructions:k -r "$runs" \
+      out=$(env -i NIJI_SEAL_KIT="$s" LC_ALL="$locale" $fixed "$perf" stat -x, -e instructions:u,instructions:k -r "$runs" \
         "$ldso" --library-path "$lib" "$work/mseal_kit" "$n" "$locale" 2>&1 > /dev/null)
       u=$(printf '%s\n' "$out" | awk -F, '$3 ~ /instructions:u/ { print $1; exit }')
       k=$(printf '%s\n' "$out" | awk -F, '$3 ~ /instructions:k/ { print $1; exit }')
@@ -96,10 +108,4 @@ for n in 1 2 3 all env; do
     fi
   done
 done
-if command -v valgrind > /dev/null && command -v callgrind_annotate > /dev/null; then
-  env -i NIJI_SEAL_KIT=on valgrind --tool=callgrind --callgrind-out-file="$work/callgrind.out" "$ldso" \
-    --library-path "$lib" "$work/mseal_kit" 1 "$locale" > /dev/null 2>&1
-  callgrind_annotate --inclusive=yes "$work/callgrind.out" 2> /dev/null | grep -E 'seal_|seccomp_|StatusField|PROGRAM TOTALS' |
-    sed 's/^/CALLGRIND /' | head -12
-fi
 echo "mseal-kit: done; the strace tables and logs are in $work"

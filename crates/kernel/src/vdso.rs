@@ -93,36 +93,39 @@ pub fn image_len(header: &[u8]) -> Option<usize> {
 
 /// The kernel's version code, `major << 16 | minor << 8 | patch` (kernel UAPI `linux/version.h`
 /// `KERNEL_VERSION`), from the vDSO's ELF note named `Linux` of type 0 with a 4-byte descriptor;
-/// `None` if `image` (the whole mapping) has no such note or is malformed. Reads memory only: no
-/// system call, so a seccomp filter never sees it.
+/// `None` if `image` (the whole mapping, its header accepted by [`image_len`]) has no such note
+/// or a read falls outside it. Reads memory only: no system call, so a seccomp filter never sees
+/// it. Runs once in every process that maps a trusted file, so it reads the fields it needs and
+/// compares the name as two integers.
 pub fn linux_version(image: &[u8]) -> Option<u32> {
-    image_len(image)?;
-    let phoff = usz(u64_at(image, 32)?)?;
     let phentsize = usize::from(u16_at(image, 54)?);
-    let phnum = usize::from(u16_at(image, 56)?);
-    let align4 = |n: usize| n.checked_add(3).map(|n| n & !3);
-    for i in 0..phnum {
-        let ph = phoff.checked_add(i.checked_mul(phentsize)?)?;
-        if u32_at(image, ph)? != PT_NOTE {
-            continue;
-        }
-        let mut at = usz(u64_at(image, ph.checked_add(8)?)?)?;
-        let end = at.checked_add(usz(u64_at(image, ph.checked_add(32)?)?)?)?;
-        while at.checked_add(12)? <= end {
-            let namesz = usz(u64::from(u32_at(image, at)?))?;
-            let descsz = usz(u64::from(u32_at(image, at.checked_add(4)?)?))?;
-            let name = at.checked_add(12)?;
-            let desc = name.checked_add(align4(namesz)?)?;
-            let next = desc.checked_add(align4(descsz)?)?;
-            if next > end {
-                break;
+    let mut ph = usz(u64_at(image, 32)?)?;
+    for _ in 0..u16_at(image, 56)? {
+        if u32_at(image, ph)? == PT_NOTE {
+            let at = usz(u64_at(image, ph.checked_add(8)?)?)?;
+            let segment = image.get(at..at.checked_add(usz(u64_at(image, ph.checked_add(32)?)?)?)?)?;
+            if let Some(v) = version_note(segment) {
+                return Some(v);
             }
-            if u32_at(image, at.checked_add(8)?)? == 0 && descsz == 4
-                && same_bytes(image.get(name..name.checked_add(namesz)?)?, b"Linux\0") {
-                return u32_at(image, desc);
-            }
-            at = next;
         }
+        ph = ph.checked_add(phentsize)?;
+    }
+    None
+}
+
+/// The `Linux` version note's descriptor among the notes of one `PT_NOTE` segment.
+fn version_note(mut notes: &[u8]) -> Option<u32> {
+    // namesz 6 ("Linux\0"), descsz 4, type 0; the name padded to 8, so the descriptor at 20.
+    const NAME: (u32, u16) = (u32::from_le_bytes(*b"Linu"), u16::from_le_bytes(*b"x\0"));
+    let align4 = |n: u32| usz(u64::from(n).checked_add(3)? & !3);
+    while notes.len() >= 12 {
+        let (namesz, descsz, kind) = (u32_at(notes, 0)?, u32_at(notes, 4)?, u32_at(notes, 8)?);
+        let next = align4(namesz)?.checked_add(align4(descsz)?)?.checked_add(12)?;
+        let Some(rest) = notes.get(next..) else { break };
+        if (namesz, descsz, kind) == (6, 4, 0) && (u32_at(notes, 12)?, u16_at(notes, 16)?) == NAME {
+            return u32_at(notes, 20);
+        }
+        notes = rest;
     }
     None
 }

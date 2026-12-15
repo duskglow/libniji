@@ -1,5 +1,8 @@
-# TRUST-MSEAL-4 plants (cargo xtask plants): the line-at-a-time Seccomp: scan and its one-read buffer
+# TRUST-MSEAL-4 plants (cargo xtask plants): the line-at-a-time Seccomp: scan, its one-read buffer, the vDSO version note read
 scan-newline-kept | crates/core/src/system.rs | lit:rest = rest.get(end.saturating_add(1)..).unwrap_or(&[]); ==> rest = rest.get(end..).unwrap_or(&[]); | cargo test -p niji --test aio_engine seccomp_from_procfs | msg:chunks of 1
 scan-first-byte-only | crates/core/src/system.rs | lit:if rest.get(..n) != want.get(..n) { ==> if rest.first() != want.first() { | cargo test -p niji --test aio_engine seccomp_from_procfs | msg:Seccomp_filters are other lines
 scan-key-cut-lost | crates/core/src/system.rs | lit:if n < want.len() { ==> if n < want.len() { self.matched = 0; | cargo test -p niji --test aio_engine seccomp_from_procfs | msg:chunks of
 buffer-512 | crates/core/src/system.rs | lit:let mut chunk = [0u8; 2048]; ==> let mut chunk = [0u8; 512]; | cargo test -p niji --test aio_engine seccomp_from_procfs | msg:one read answers
+vnote-type-ignored | crates/kernel/src/vdso.rs | lit:if (namesz, descsz, kind) == (6, 4, 0) && ==> if (namesz, descsz, kind.min(0)) == (6, 4, 0) && | cargo test -p niji-kernel --test kernel_types vdso_linux_note | msg:vdso_linux_note_gives_the_kernel_version.*FAILED|panicked
+vnote-name-prefix | crates/kernel/src/vdso.rs | lit:(u32_at(notes, 12)?, u16_at(notes, 16)?) == NAME ==> u32_at(notes, 12)? == NAME.0 | cargo test -p niji-kernel --test kernel_types vdso_linux_note | msg:vdso_linux_note_gives_the_kernel_version.*FAILED|panicked
+vnote-phdr-stride | crates/kernel/src/vdso.rs | lit:ph = ph.checked_add(phentsize)?; ==> ph = ph.checked_add(0)?; | cargo test -p niji-kernel --test kernel_types vdso_linux_note | msg:vdso_linux_note_gives_the_kernel_version.*FAILED|panicked
