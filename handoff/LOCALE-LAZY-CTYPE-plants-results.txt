@@ -1,0 +1,4 @@
+plants: alias-mapped-then-copied: CAUGHT (rc 101, /(FAILED|panicked)/ in the log; log /mnt/zram/claude/LOCALE-LAZY-CTYPE
+plants: alias-mapped-then-copied: caught by s07_locale_clauses catalog_images_touch_each_file_page_once
+plants: catalog-copied-not-mapped: CAUGHT (rc 101, /(FAILED|panicked)/ in the log; log /mnt/zram/claude/LOCALE-LAZY-CTYP
+plants: catalog-copied-not-mapped: caught by s07_locale_clauses catalog_images_touch_each_file_page_once
