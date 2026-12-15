@@ -329,10 +329,12 @@ fn head_takes(sig: &BTreeSet<String>, phases: &BTreeSet<String>) -> bool {
     sig.is_disjoint(phases)
 }
 
-/// Places the group `rest` of counted signature `sig`: whole into the existing bin it charges the fewest
-/// start-up modes ([`STARTUP_MODES`]), then the fewest modes (the first such; a later bin before the head bin
-/// unless `tie`, [`head_takes`]), or else into fresh bins, the longest prefix (list order) that fits each. The
-/// head bin only when `head` ([`head_may_take`]).
+/// Places the group `rest` of counted signature `sig`. When no existing bin holds it whole, or the best one would
+/// add a window to a mode of `sig`, it is first spread across the bins that already count every mode of `sig`
+/// ([`spread`]), so the group adds no window to any mode. Otherwise it goes whole into the existing bin it
+/// charges the fewest start-up modes ([`STARTUP_MODES`]), then the fewest modes (the first such; a later bin
+/// before the head bin unless `tie`, [`head_takes`]), or else into fresh bins, the longest prefix (list order)
+/// that fits each. The head bin only when `head` ([`head_may_take`]).
 fn put(items: &[Item], bins: &mut Vec<Bin>, sig: &BTreeSet<String>, head: bool, tie: bool, mut rest: Vec<usize>) {
     let startup = startup_of(sig);
     while !rest.is_empty() {

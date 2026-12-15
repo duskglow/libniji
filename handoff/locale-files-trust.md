@@ -1,7 +1,9 @@
 # LOCALE-FILES-TRUST handoff (TF-5), leg 4 (LOCALE-FILES-TRUST-3)
 
-Current state: handoff/LOCALE-FILES-TRUST-5.md (leg 6) on task/locale-files-trust-5. This page records
-leg 4; leg 5 is handoff/LOCALE-FILES-TRUST-4.md.
+Current state: task/locale-files-trust-7. Leg 7 (LOCALE-FILES-TRUST-6) moved the release layout fix into
+the bin planner (xtask/src/bins.rs `spread`); leg 8 (LOCALE-FILES-TRUST-7) reran its jobs on that head.
+The trust code is unchanged since handoff/LOCALE-FILES-TRUST-5.md (leg 6). This page records leg 4; leg 5 is
+handoff/LOCALE-FILES-TRUST-4.md.
 
 Branch task/locale-files-trust-3 (stacks on task/locale-files-trust-2, which holds the code).
 
