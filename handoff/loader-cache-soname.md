@@ -1,32 +1,35 @@
 # LOADER-CACHE-SONAME (TF-4) handoff
 
-Branch task/loader-cache-soname, stacked on origin/task/loader-files-trust-4 (sync with `--base` that).
+Branch task/loader-cache-soname, stacked on origin/task/loader-files-trust-4 (sync with `--base origin/task/loader-files-trust-4`;
+role shiki:~/w/sh5; job labels must start `loader-cache-soname-`).
 
-## Done (pushed, compiles on shiki:~/w/sh5, niji-trust unit tests and ld search_cache pass)
-- `niji_ld::search::Via {Listed, Cache, Default}`: the search callback is now `FnMut(&mut PathBuf, Via) -> bool`
-  (callers: link.rs start + trusted_search, dlopen.rs find/candidate, trace.rs, dlsym.rs; test search_cache.rs).
-- crates/trust: `Kind::Library`, `Reason::Soname`, pure `soname_binds(name, soname)` and `library_refused(secure, searched, mode)`
-  with unit tests.
-- image.rs: `Bind {via, name}`; `open_start` / `open_candidate` wrap `_in` fns: mode check right after the existing
-  fstat (secure + Cache/Default + g/o-writable -> skip, report Writable), soname check after parse for Via::Cache
-  (Mapped: checked.dynm; View: `trusted::soname_of_view`) -> release, report Soname, `Unusable::Skip`.
-- dlopen.rs `candidate` has the same two checks (new `via` param).
-- trusted.rs: `report_binding(st, path, reason)` reports kind `library`.
-- Differences row docs/differences.d/behaviour/a-library-the-cache-binds-... (no compat flag, R3 and ruling #12478).
-  Decision record D-X.253 is NOT yet written ("write it as a record in the first story that needs it": check
-  `records/decisions/D-X/` for what LOADER-FILES-TRUST already wrote; the row cites D-X.253).
+## Done (pushed)
+- Guard: `niji_ld::search::Via`, `Kind::Library`, `Reason::Soname`, `soname_binds`, `library_refused` (crates/trust),
+  image.rs `Bind`/`open_start`/`open_candidate`, dlopen.rs `candidate`, trusted.rs `report_binding`.
+- Differences row (no compat flag) and decision record D-X.253 (records/decisions/D-X/D-X.253.toml; its tests list
+  cache_binding.rs::cache_binds_only_the_named_object and trust.rs::soname_binding).
+- Integration test crates/ld/tests/cache_binding.rs PASSES on shiki (job loader-cache-soname-test4): swapped entries
+  (links named by the key to the other object) bind nothing, one report each, exit 127; honest cache resolves;
+  dev-link, no-soname and plain entries resolve with no report. Bind-mounted cache in `unshare -r -m`; cache files must be 0644.
+
+## Findings
+- The cache answers a lookup with ONE entry; a skipped entry sends the search to the next step (default dirs), not to
+  the cache's next same-key entry. Test says so. Brief's "continue the search" read that way.
+- `LD_DEBUG=trust` prints "debug option `trust' unknown" warnings (several) from the loader's debug-option parser though
+  the trust reports work: INFORMATIONAL, someone should teach that parser the `trust` category (not this story).
+- Secure half (AT_SECURE refuses 0775 library from cache and from a default dir, ruling #12478) has NO end-to-end test:
+  a setgid start needs a mapped supplementary group, which the userns that can bind-mount a cache cannot give, and a
+  default dir cannot be made writable. Only the pure rule `library_refused` is unit tested. Report as a gap/ruling item
+  (options: a test-only env hook, or a sudo harness: sudo was refused here, not worked around).
 
 ## Not done
-1. Integration test (crates/ld/tests or crates/core/tests, pattern: trust_report.rs / ldso_search.rs): a cache from our
-   ldconfig with two entries swapped -> each name binds the right object through the default directories, one report
-   each; development-link and no-DT_SONAME entries still resolve via the cache; secure program (AT_SECURE, e.g. setuid
-   or the loader's secure test hook) refuses a 0775 library from the cache and from a default directory.
-2. Plants via `cargo xtask plants` (docs/plants.md: one per clause: soname compare, dev-link rule, absent soname,
-   secure mode check on both paths, Via tagging, report).
-3. `cargo xtask static`, clippy, `precheck`, affected gate; xtask/src/trust_open.tsv may need rows if static complains.
-4. Start-up counts vs origin/next release products (brief's Cost): expect one compare per cache hit, nothing on the
-   measured default start if it takes no cache path; no added system call.
-5. Check the `Via` tagging of `PREFIX != "/"` default dir and pinned names (Listed) is intended.
-
-## Next step
-Sync (`--base origin/task/loader-files-trust-4`), write the integration test, run precheck, then gate + plants.
+1. Plants via `cargo xtask plants` (docs/plants.md format `id | path | pattern | cmd | msg:`): soname compare
+   (crates/trust/src/trust.rs soname_binds: drop the '.' rule, drop None rule, equal check), `Bind::binds` bypass
+   in image.rs, `refuses_mode` and `library_refused` mutations (caught by trust unit tests), the Via tag, the report.
+   Cmd for loader plants: `cargo test -p niji-ld --test cache_binding` (needs `cargo xtask so` products; use xtask
+   affected --only form if plain test cannot rebuild products).
+2. `cargo xtask static`, clippy, `cargo xtask precheck`, affected gate (`jobrun loader-cache-soname-gate`).
+   xtask/src/trust_open.tsv may need rows.
+3. Start-up counts vs origin/next release products (no added syscall expected; one compare per cache hit).
+4. Check the `Via` tagging of `PREFIX != "/"` default dir and pinned names (Listed) is intended.
+5. handoff/reports/LOADER-CACHE-SONAME.json update with jobs, then `ops handback-check`.
