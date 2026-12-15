@@ -58,17 +58,17 @@ pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, ma
             // An empty file is as good as none (never reported).
             break 'judged Err(Opened::Absent);
         }
-        let id = identity(&st);
-        let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id };
+        // The one copy of the version: read back from `facts` below.
+        let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
         if let Verdict::Ignored(why) = judge(&facts) {
-            break 'judged Err(Opened::Ignored(why, id));
+            break 'judged Err(Opened::Ignored(why, facts.id));
         }
         let len = usize::try_from(st.size).ok().filter(|&n| n > 0);
         match len {
             None => Err(Opened::Absent),
             Some(len) => match map(i32::try_from(fd).unwrap_or(-1), len) {
                 None => Err(Opened::Unmapped),
-                Some(at) => Ok((at, len, id)),
+                Some(at) => Ok((at, len, facts.id)),
             },
         }
     };
