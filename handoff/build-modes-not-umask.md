@@ -22,5 +22,5 @@ Branch `task/build-modes-not-umask`. Role mei:~/w/s1 (umask 0002); gate and plan
 - The three `compile_locale_atomic` copies are duplicates (not merged here).
 
 ## Next step
-Read the gate and plants logs on mei (labels below). Then close #152:
+Gate (build-modes-not-umask-gate3, umask 0002), plants (plants3: 3/3 caught) and a umask 0022 run (build-modes-not-umask-u022) are green on the code head. On landing, close #152:
 `ops team close 152 "fixed by BUILD-MODES-NOT-UMASK: products and fixtures get explicit modes"` once it lands.
