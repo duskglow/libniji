@@ -2364,21 +2364,34 @@ impl Heap {
 
     /// The packing area's base, claimed once by the first block that goes there (D-3.35): slab
     /// 0 of the first reservation's segment while that is not registered yet (registering it
-    /// then skips the slab), else a slab of the calling thread's shard. `None`, for good, without
-    /// a first reservation (its page holds the map) or a slab. A process that never has one
-    /// thread at its first small allocations never claims one and keeps every slab.
+    /// then skips the slab), else a slab of the calling thread's shard ([`Heap::area_claim_slab`]).
+    /// `None`, for good, without a first reservation (its page holds the map) or a slab. A
+    /// process that never has one thread at its first small allocations never claims one and
+    /// keeps every slab. It runs once in every start, so it holds only the spare segment's
+    /// branch: the start-up text pays for that alone.
     #[cold]
     #[inline(never)]
-    fn area_claim<S: Sys, P: Pages>(&self, _: mode::Alone, sys: &S, pages: &P) -> Option<usize> {
+    fn area_claim<S: Sys, P: Pages>(&self, m: mode::Alone, sys: &S, pages: &P) -> Option<usize> {
+        let spare = self.spare_seg.load(Relaxed);
+        // Area 0 with granules carved: an earlier claim failed.
+        if self.area_top.load(Relaxed) != 0 || self.area_map.load(Relaxed) == 0 || spare == 0 {
+            return self.area_claim_slab(m, sys, pages);
+        }
+        self.area.store(spare + META, Release);
+        Some(spare + META)
+    }
+
+    /// [`Heap::area_claim`] without a spare segment: a slab of the calling thread's shard, else
+    /// no area, for good.
+    #[cold]
+    #[inline(never)]
+    fn area_claim_slab<S: Sys, P: Pages>(&self, _: mode::Alone, sys: &S, pages: &P) -> Option<usize> {
         // Area 0 with granules carved: an earlier claim failed.
         if self.area_top.load(Relaxed) != 0 {
             return None;
         }
-        let spare = self.spare_seg.load(Relaxed);
         let base = if self.area_map.load(Relaxed) == 0 {
             None
-        } else if spare != 0 {
-            Some(spare + META)
         } else {
             let shard = self.shard_of(pages);
             let _g = self.shards[shard].lock.lock(sys);
