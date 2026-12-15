@@ -146,7 +146,9 @@ fn cache_binds_only_the_named_object() {
     assert_eq!(run(&swap_a, &honest).status.code(), Some(31), "honest cache: a");
     assert_eq!(run(&swap_b, &honest).status.code(), Some(32), "honest cache: b");
     let o = run(&prog(&d, &ld, "p_pick", "link", "libpick.so.1"), &pick);
-    assert_eq!(o.status.code(), Some(22), "wrong entry skipped, the right one used: {}", String::from_utf8_lossy(&o.stderr));
+    // The cache answers a lookup with one entry (the first in its order); a skipped one sends the search on to
+    // the default directories (none holds the name here), not to the cache's next entry.
+    assert_eq!(o.status.code(), Some(127), "wrong entry skipped, the search went on: {}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(skipped(&o), 1, "one report for the skipped entry");
     for (n, want) in [("libdev.so", 23), ("libnos.so", 24), ("libgood.so.1", 21)] {
         let o = run(&prog(&d, &ld, &format!("p_{n}"), "link", n), &links);
