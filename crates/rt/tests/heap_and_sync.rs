@@ -816,6 +816,26 @@ fn a_segment_after_the_first_maps_one_growth_step_first() {
         heap.free(&CSys, &pages, p).unwrap();
     }
     assert_eq!(heap.stats(&CSys, &pages).in_use, 0);
+
+    // Under a limit that leaves room for 3 slabs, a segment opened because the first one's
+    // growth is refused (another mapping right past its mapped part, the locale archive under
+    // a limit) maps its metadata and 2 slabs: halving from 8 until it fits, as growth does.
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let a = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap().addr;
+    let seg0 = a & !(SEG - 1);
+    pages.maps.borrow_mut().insert(seg0 + meta + 16 * slab, Mapping { len: PAGE, slot: usize::MAX, node: None });
+    let mapped: usize = pages.maps.borrow().values().map(|m| m.len).sum();
+    pages.limit.set(Some(mapped + meta + 3 * slab));
+    let mut big = Vec::new();
+    while big.last().is_none_or(|&p: &usize| p & !(SEG - 1) == seg0) {
+        assert!(big.len() <= 16 * 4, "16 slabs of 64 KiB blocks fill the first segment");
+        big.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).expect("a block under the limit").addr);
+    }
+    assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 2 * slab, "8 and 4 slabs do not fit the limit: the new segment maps its metadata and 2");
+    for p in big.into_iter().chain([a]) {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
 }
 
 #[test]

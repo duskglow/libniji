@@ -1204,7 +1204,7 @@ impl Heap {
             self.spare_seg.store(0, Relaxed);
             (spare, SEG_FIRST)
         } else {
-            (self.map_later_segment(pages, shard)?, SEG_STEP)
+            self.map_later_segment(pages, shard)?
         };
         self.seg_mapped.fetch_add(META + first * SLAB, Relaxed);
         pages.words(base, 1)[0].store(w64(shard) + 1, Release);
@@ -1223,19 +1223,30 @@ impl Heap {
         Some((n, first))
     }
 
-    /// The base of a segment other than the first reservation's (a second node's, or a node's
-    /// next one), mapped as far as its metadata and [`SEG_STEP`] slabs (HEAP-SECOND-NODE-MAP), or
-    /// `None` when it should wait for the slabs other shards hold ([`Heap::held_elsewhere`]) or
-    /// the mapping fails. Mapping [`SEG_FIRST`] slabs here left a second node, under an
-    /// address-space limit, 2 MiB above the first node's next growth step. Cold and out of
-    /// line: it runs once per segment after the first.
+    /// The base and mapped slabs of a segment other than the first reservation's (a second
+    /// node's, or a node's next one), mapped as far as its metadata and [`SEG_STEP`] slabs
+    /// (HEAP-SECOND-NODE-MAP), or `None` when it should wait for the slabs other shards hold
+    /// ([`Heap::held_elsewhere`]) or no mapping fits. Mapping [`SEG_FIRST`] slabs here left a
+    /// second node, under an address-space limit, 2 MiB above the first node's next growth step.
+    /// When [`SEG_STEP`] slabs do not fit (a limit), half as many, down to one: a segment that
+    /// opens because an earlier one's room was taken by another mapping then costs the limit
+    /// only the slabs it uses. Cold and out of line: it runs once per segment after the first.
     #[cold]
     #[inline(never)]
-    fn map_later_segment<P: Pages>(&self, pages: &P, shard: usize) -> Option<usize> {
+    fn map_later_segment<P: Pages>(&self, pages: &P, shard: usize) -> Option<(usize, usize)> {
         if self.held_elsewhere(pages, shard) {
             return None;
         }
-        pages.map_room(0, META + SEG_STEP * SLAB, SEG, SEG, self.node_for(shard))
+        let mut slabs = SEG_STEP;
+        loop {
+            if let Some(base) = pages.map_room(0, META + slabs * SLAB, SEG, SEG, self.node_for(shard)) {
+                return Some((base, slabs));
+            }
+            if slabs == 1 {
+                return None;
+            }
+            slabs /= 2;
+        }
     }
 
     /// Whether `shard`'s new segment should wait (HEAP-SPILL-COLD-2, ruling #7441): under an

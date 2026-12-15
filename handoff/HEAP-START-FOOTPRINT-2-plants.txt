@@ -1,0 +1,4 @@
+# Plants for HEAP-START-FOOTPRINT-2: a later heap segment halves its first mapping under a limit (D-3.24 amended).
+# Run: cargo xtask plants <this file> --dir <ram dir>
+seg-no-halving | crates/rt/src/heap.rs | lit:if slabs == 1 { ==> if slabs > 0 { | cargo test -p niji-rt --test heap_and_sync a_segment_after_the_first | msg:a_segment_after_the_first_maps_one_growth_step_first
+seg-wrong-count | crates/rt/src/heap.rs | lit:return Some((base, slabs)); ==> return Some((base, SEG_STEP)); | cargo test -p niji-rt --test heap_and_sync a_segment_after_the_first | msg:a_segment_after_the_first_maps_one_growth_step_first
