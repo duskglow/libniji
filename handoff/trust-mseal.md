@@ -40,7 +40,7 @@ Branch `task/trust-mseal`, stacked on `task/locale-files-trust-5` (LOCALE-FILES-
 
 ## Next step
 
-1. Wait for trust-mseal-test-3 (or read ~/logs/trust-mseal-test-3.log on the role).
+1. Wait for trust-mseal-test-3 (or read its jobrun log on the role).
 2. Job: NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1 cargo xtask nextest --test hot_text_products
    (section 9). If WINDOW-BIN-BYTES still has locale 3/2: measure origin/next (stack base) with the same command on a
    clean role. If next is 2/2, the seal path must leave the locale trace: for example, call seal_kept from a cold
