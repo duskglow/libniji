@@ -880,6 +880,7 @@ fn relocated_data_errors_names_relocations_into_data() {
     };
     let e = relocated_data_errors(&relro(0x5fc0, 0x5f80), &file([0x5000, 0x6038], [0x5fc0, 1]));
     assert!(e.as_ref().is_err_and(|e| e.starts_with("relocations write 2 RELRO pages where 1 hold .data.rel.ro, .got")), "{e:?}");
+    assert!(e.is_err_and(|e| e.contains("RELRO_DYNAMIC_LAST") && !e.contains("move_relocated_data")), "the RELRO error names its own fix");
     assert_eq!(relocated_data_errors(&relro(0x5f80, 0x6000), &file([0x5000, 0x5ff8], [0x5f80, 1])), Ok(()));
     // `.lbss` on the page `.bss` ends on, unless `.bss` ends on a page.
     let bss = |end: u64, lbss: u64| format!("  [23] .bss NOBITS 0000000000009000 009000 {:06x} 00 WA 0 0 64\n  [24] .lbss NOBITS {lbss:016x} 009000 008000 00 WA 0 0 64\n", end - 0x9000);
