@@ -109,11 +109,20 @@ fn cache_binds_only_the_named_object() {
     for n in ["libswapa.so.1", "libswapb.so.1", "libpick.so.1", "libdev.so", "libnos.so", "libgood.so.1"] {
         lib(&d, 0, &format!("link/{n}"), if n == "libnos.so" { "" } else { n });
     }
-    let a = lib(&d, 31, "inst/libswapa.so.1", "libswapa.so.1");
-    let b = lib(&d, 32, "inst/libswapb.so.1", "libswapb.so.1");
-    let wrong = lib(&d, 1, "inst/libother.so.1", "libother.so.1");
+    // The writer wants an entry's path to end with its key, so a swap is a link of that name to the other object.
+    let (ra, rb) = (lib(&d, 31, "real/liba.so.1", "libswapa.so.1"), lib(&d, 32, "real/libb.so.1", "libswapb.so.1"));
+    let link = |to: &str, at: &str| {
+        let at = d.join(at);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(to, &at).unwrap();
+        at.to_str().unwrap().to_owned()
+    };
+    let (a, b) = (link(&ra, "inst/a/libswapa.so.1"), link(&rb, "inst/a/libswapb.so.1"));
+    let (swap_to_b, swap_to_a) = (link(&rb, "inst/s/libswapa.so.1"), link(&ra, "inst/s/libswapb.so.1"));
+    let wrong = lib(&d, 1, "inst/wrong/libpick.so.1", "libother.so.1");
     let right = lib(&d, 22, "inst/right/libpick.so.1", "libpick.so.1");
-    let dev = lib(&d, 23, "inst/libdev.so.1", "libdev.so.1");
+    let dev_real = lib(&d, 23, "real/libdev.so.1", "libdev.so.1");
+    let dev = link(&dev_real, "inst/libdev.so");
     let nos = lib(&d, 24, "inst/libnos.so", "");
     let good = lib(&d, 21, "inst/libgood.so.1", "libgood.so.1");
     let put = |name: &str, rows: &[(&str, &str, u32)]| {
@@ -121,7 +130,7 @@ fn cache_binds_only_the_named_object() {
         std::fs::write(&p, cache_of(rows)).unwrap();
         p
     };
-    let swapped = put("swapped.cache", &[("libswapa.so.1", &b, 0), ("libswapb.so.1", &a, 0)]);
+    let swapped = put("swapped.cache", &[("libswapa.so.1", &swap_to_b, 0), ("libswapb.so.1", &swap_to_a, 0)]);
     let honest = put("honest.cache", &[("libswapa.so.1", &a, 0), ("libswapb.so.1", &b, 0)]);
     let pick = put("pick.cache", &[("libpick.so.1", &wrong, 0), ("libpick.so.1", &right, 1)]);
     let links = put("links.cache", &[("libdev.so", &dev, 0), ("libnos.so", &nos, 0), ("libgood.so.1", &good, 0)]);
