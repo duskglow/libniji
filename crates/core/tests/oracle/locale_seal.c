@@ -1,8 +1,9 @@
 /* The mappings of the locale files setlocale loaded from LOCPATH: whether mprotect and munmap
    can change them. Prints whether the kernel has mseal (unless run with the argument "quiet",
    which makes no call of its own, or "filter", which first installs a seccomp filter that kills
-   the process at an mseal call, as a sandboxed program does), then one line per mapping of a
-   file under LOCPATH:
+   the process at an mseal call, as a sandboxed program does, or "late", which loads LC_CTYPE,
+   prints the kernel line, installs that filter and then loads the other categories), then one
+   line per mapping of a file under LOCPATH:
    "<mprotect result> <munmap result>", each "ok" or the error number. The locale is switched to
    "C" before the first munmap, so nothing reads the unmapped files. */
 #define _GNU_SOURCE
@@ -57,13 +58,22 @@ int main(int argc, char **argv) {
     }
     /* /proc/self/maps names the files by their resolved path. */
     char *dir = getenv("LOCPATH") ? realpath(getenv("LOCPATH"), NULL) : NULL;
-    if (!dir || !setlocale(LC_ALL, "")) {
+    int late = argc >= 2 && strcmp(argv[1], "late") == 0;
+    if (late && (!dir || !setlocale(LC_CTYPE, ""))) {
         puts("setlocale failed");
         return 1;
     }
     if (!quiet) {
         long r = syscall(462, 0L, 0L, 0L);
         printf("mseal %s\n", r == 0 ? "available" : errno == ENOSYS ? "absent" : "refused");
+    }
+    if (late && kill_mseal() != 0) {
+        puts("seccomp filter not installed");
+        return 1;
+    }
+    if (!dir || !setlocale(LC_ALL, "")) {
+        puts("setlocale failed");
+        return 1;
     }
     unsigned long lo[MAX_RANGES], hi[MAX_RANGES];
     int n = 0;

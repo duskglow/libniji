@@ -608,7 +608,10 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
     let locale = probe_locale_archive().ok().map(|a| {
         let l = dir.join("locale");
         std::fs::create_dir_all(&l).unwrap();
-        std::fs::write(l.join("locale-archive"), a).unwrap();
+        let archive = l.join("locale-archive");
+        std::fs::write(&archive, a).unwrap();
+        // Not writable by group or others under any umask: the reader ignores such an archive (D-X.254).
+        std::fs::set_permissions(&archive, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
         l
     });
     no_randomisation();

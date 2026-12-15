@@ -274,6 +274,30 @@ fn locale_files_are_not_sealed_under_a_kill_filter() {
 }
 
 #[test]
+fn locale_files_loaded_after_a_late_kill_filter_are_not_sealed() {
+    // no spec clause (D-X.286; coordinator #12768). A kill filter installed after the first locale
+    // file was mapped (and, where the kernel has mseal, sealed) is seen at the next file: the
+    // process lives, and where sealing was on, that is reported once. On a kernel without mseal
+    // the first file already turned sealing off, silently.
+    let Some((_, ours, locales)) = seal_programs() else { return };
+    if !std::fs::read_to_string("/proc/self/status").unwrap().lines().any(|l| l.starts_with("Seccomp:")) {
+        skip_note::skipped("skipped: the kernel has no seccomp");
+        return;
+    }
+    let (kernel, rows, lines) = seal_run(&[], &ours, &locales, Some("late"));
+    assert!(rows.len() > 1, "libniji mapped {} locale files under LOCPATH", rows.len());
+    match kernel.as_deref() {
+        Some("available") => assert_eq!(lines, 1, "not-sealed lines after a late filter: {rows:?}"),
+        Some("absent") => {
+            assert_eq!(lines, 0, "not-sealed lines without mseal (ENOSYS is not reported)");
+            assert!(rows.iter().all(|x| x == "ok ok"), "without mseal a locale mapping must change as on the reference: {rows:?}");
+            skip_note::skipped("partly skipped: the kernel has no mseal (Linux 6.10), so the filter is never reached by a seal");
+        }
+        other => panic!("mseal probe: {other:?}"),
+    }
+}
+
+#[test]
 fn locale_files_are_not_sealed_under_system_service() {
     // no spec clause (D-X.286, D-X.240; owner 12-15). Under systemd's SystemCallFilter=@system-service
     // (which does not list mseal), every call outside it killing the process
