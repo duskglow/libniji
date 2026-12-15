@@ -9,7 +9,10 @@
 __NIJI_BEGIN_C
 
 @@owns TCSETS2
+/* C only: C++ needs no forward declaration, and one would hide a global tag (D-X.289). */
+#ifndef __cplusplus
 struct sgttyb;
+#endif
 @@emit
 
 @@fragments

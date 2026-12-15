@@ -209,62 +209,86 @@ extern void endprotoent (void);
 #  define __NIJI_D_endservent 1
 extern void endservent (void);
 # endif
+# ifndef __cplusplus
 struct hostent;
+# endif
 # ifndef __NIJI_D_gethostbyaddr
 #  define __NIJI_D_gethostbyaddr 1
 extern struct hostent *gethostbyaddr (const void *, __socklen_t, int);
 # endif
+# ifndef __cplusplus
 struct hostent;
+# endif
 # ifndef __NIJI_D_gethostbyname
 #  define __NIJI_D_gethostbyname 1
 extern struct hostent *gethostbyname (const char *);
 # endif
+# ifndef __cplusplus
 struct hostent;
+# endif
 # ifndef __NIJI_D_gethostent
 #  define __NIJI_D_gethostent 1
 extern struct hostent *gethostent (void);
 # endif
+# ifndef __cplusplus
 struct netent;
+# endif
 # ifndef __NIJI_D_getnetbyaddr
 #  define __NIJI_D_getnetbyaddr 1
 extern struct netent *getnetbyaddr (uint32_t, int);
 # endif
+# ifndef __cplusplus
 struct netent;
+# endif
 # ifndef __NIJI_D_getnetbyname
 #  define __NIJI_D_getnetbyname 1
 extern struct netent *getnetbyname (const char *);
 # endif
+# ifndef __cplusplus
 struct netent;
+# endif
 # ifndef __NIJI_D_getnetent
 #  define __NIJI_D_getnetent 1
 extern struct netent *getnetent (void);
 # endif
+# ifndef __cplusplus
 struct protoent;
+# endif
 # ifndef __NIJI_D_getprotobyname
 #  define __NIJI_D_getprotobyname 1
 extern struct protoent *getprotobyname (const char *);
 # endif
+# ifndef __cplusplus
 struct protoent;
+# endif
 # ifndef __NIJI_D_getprotobynumber
 #  define __NIJI_D_getprotobynumber 1
 extern struct protoent *getprotobynumber (int);
 # endif
+# ifndef __cplusplus
 struct protoent;
+# endif
 # ifndef __NIJI_D_getprotoent
 #  define __NIJI_D_getprotoent 1
 extern struct protoent *getprotoent (void);
 # endif
+# ifndef __cplusplus
 struct servent;
+# endif
 # ifndef __NIJI_D_getservbyname
 #  define __NIJI_D_getservbyname 1
 extern struct servent *getservbyname (const char *, const char *);
 # endif
+# ifndef __cplusplus
 struct servent;
+# endif
 # ifndef __NIJI_D_getservbyport
 #  define __NIJI_D_getservbyport 1
 extern struct servent *getservbyport (int, const char *);
 # endif
+# ifndef __cplusplus
 struct servent;
+# endif
 # ifndef __NIJI_D_getservent
 #  define __NIJI_D_getservent 1
 extern struct servent *getservent (void);
@@ -287,7 +311,9 @@ extern void setservent (int);
 # endif
 #endif
 #if __NIJI_POSIX >= 200112
+# ifndef __cplusplus
 struct addrinfo;
+# endif
 # ifndef __NIJI_D_freeaddrinfo
 #  define __NIJI_D_freeaddrinfo 1
 extern void freeaddrinfo (struct addrinfo *) __NIJI_NOTHROW;
@@ -296,36 +322,48 @@ extern void freeaddrinfo (struct addrinfo *) __NIJI_NOTHROW;
 #  define __NIJI_D_gai_strerror 1
 extern const char *gai_strerror (int) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct addrinfo;
+# endif
 # ifndef __NIJI_D_getaddrinfo
 #  define __NIJI_D_getaddrinfo 1
 extern int getaddrinfo (const char *, const char *, const struct addrinfo *, struct addrinfo **);
 # endif
+# ifndef __cplusplus
 struct sockaddr;
+# endif
 # ifndef __NIJI_D_getnameinfo
 #  define __NIJI_D_getnameinfo 1
 extern int getnameinfo (const struct sockaddr *, socklen_t, char *, socklen_t, char *, socklen_t, int);
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct gaicb;
+# endif
 # ifndef __NIJI_D_gai_cancel
 #  define __NIJI_D_gai_cancel 1
 extern int gai_cancel (struct gaicb *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct gaicb;
+# endif
 # ifndef __NIJI_D_gai_error
 #  define __NIJI_D_gai_error 1
 extern int gai_error (struct gaicb *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct gaicb;
 struct timespec;
+# endif
 # ifndef __NIJI_D_gai_suspend
 #  define __NIJI_D_gai_suspend 1
 extern int gai_suspend (const struct gaicb *const *, int, const struct timespec *);
 # endif
+# ifndef __cplusplus
 struct gaicb;
 struct sigevent;
+# endif
 # ifndef __NIJI_D_getaddrinfo_a
 #  define __NIJI_D_getaddrinfo_a 1
 extern int getaddrinfo_a (int, struct gaicb **, int, struct sigevent *);
@@ -340,42 +378,58 @@ extern void endnetgrent (void);
 #  define __NIJI_D_endrpcent 1
 extern void endrpcent (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct hostent;
+# endif
 # ifndef __NIJI_D_gethostbyaddr_r
 #  define __NIJI_D_gethostbyaddr_r 1
 extern int gethostbyaddr_r (const void *, __socklen_t, int, struct hostent *, char *, size_t, struct hostent **, int *);
 # endif
+# ifndef __cplusplus
 struct hostent;
+# endif
 # ifndef __NIJI_D_gethostbyname2
 #  define __NIJI_D_gethostbyname2 1
 extern struct hostent *gethostbyname2 (const char *, int);
 # endif
+# ifndef __cplusplus
 struct hostent;
+# endif
 # ifndef __NIJI_D_gethostbyname2_r
 #  define __NIJI_D_gethostbyname2_r 1
 extern int gethostbyname2_r (const char *, int, struct hostent *, char *, size_t, struct hostent **, int *);
 # endif
+# ifndef __cplusplus
 struct hostent;
+# endif
 # ifndef __NIJI_D_gethostbyname_r
 #  define __NIJI_D_gethostbyname_r 1
 extern int gethostbyname_r (const char *, struct hostent *, char *, size_t, struct hostent **, int *);
 # endif
+# ifndef __cplusplus
 struct hostent;
+# endif
 # ifndef __NIJI_D_gethostent_r
 #  define __NIJI_D_gethostent_r 1
 extern int gethostent_r (struct hostent *, char *, size_t, struct hostent **, int *);
 # endif
+# ifndef __cplusplus
 struct netent;
+# endif
 # ifndef __NIJI_D_getnetbyaddr_r
 #  define __NIJI_D_getnetbyaddr_r 1
 extern int getnetbyaddr_r (uint32_t, int, struct netent *, char *, size_t, struct netent **, int *);
 # endif
+# ifndef __cplusplus
 struct netent;
+# endif
 # ifndef __NIJI_D_getnetbyname_r
 #  define __NIJI_D_getnetbyname_r 1
 extern int getnetbyname_r (const char *, struct netent *, char *, size_t, struct netent **, int *);
 # endif
+# ifndef __cplusplus
 struct netent;
+# endif
 # ifndef __NIJI_D_getnetent_r
 #  define __NIJI_D_getnetent_r 1
 extern int getnetent_r (struct netent *, char *, size_t, struct netent **, int *);
@@ -388,62 +442,86 @@ extern int getnetgrent (char **, char **, char **);
 #  define __NIJI_D_getnetgrent_r 1
 extern int getnetgrent_r (char **, char **, char **, char *, size_t);
 # endif
+# ifndef __cplusplus
 struct protoent;
+# endif
 # ifndef __NIJI_D_getprotobyname_r
 #  define __NIJI_D_getprotobyname_r 1
 extern int getprotobyname_r (const char *, struct protoent *, char *, size_t, struct protoent **);
 # endif
+# ifndef __cplusplus
 struct protoent;
+# endif
 # ifndef __NIJI_D_getprotobynumber_r
 #  define __NIJI_D_getprotobynumber_r 1
 extern int getprotobynumber_r (int, struct protoent *, char *, size_t, struct protoent **);
 # endif
+# ifndef __cplusplus
 struct protoent;
+# endif
 # ifndef __NIJI_D_getprotoent_r
 #  define __NIJI_D_getprotoent_r 1
 extern int getprotoent_r (struct protoent *, char *, size_t, struct protoent **);
 # endif
+# ifndef __cplusplus
 struct rpcent;
+# endif
 # ifndef __NIJI_D_getrpcbyname
 #  define __NIJI_D_getrpcbyname 1
 extern struct rpcent *getrpcbyname (const char *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct rpcent;
+# endif
 # ifndef __NIJI_D_getrpcbyname_r
 #  define __NIJI_D_getrpcbyname_r 1
 extern int getrpcbyname_r (const char *, struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct rpcent;
+# endif
 # ifndef __NIJI_D_getrpcbynumber
 #  define __NIJI_D_getrpcbynumber 1
 extern struct rpcent *getrpcbynumber (int) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct rpcent;
+# endif
 # ifndef __NIJI_D_getrpcbynumber_r
 #  define __NIJI_D_getrpcbynumber_r 1
 extern int getrpcbynumber_r (int, struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct rpcent;
+# endif
 # ifndef __NIJI_D_getrpcent
 #  define __NIJI_D_getrpcent 1
 extern struct rpcent *getrpcent (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct rpcent;
+# endif
 # ifndef __NIJI_D_getrpcent_r
 #  define __NIJI_D_getrpcent_r 1
 extern int getrpcent_r (struct rpcent *, char *, size_t, struct rpcent **) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct servent;
+# endif
 # ifndef __NIJI_D_getservbyname_r
 #  define __NIJI_D_getservbyname_r 1
 extern int getservbyname_r (const char *, const char *, struct servent *, char *, size_t, struct servent **);
 # endif
+# ifndef __cplusplus
 struct servent;
+# endif
 # ifndef __NIJI_D_getservbyport_r
 #  define __NIJI_D_getservbyport_r 1
 extern int getservbyport_r (int, const char *, struct servent *, char *, size_t, struct servent **);
 # endif
+# ifndef __cplusplus
 struct servent;
+# endif
 # ifndef __NIJI_D_getservent_r
 #  define __NIJI_D_getservent_r 1
 extern int getservent_r (struct servent *, char *, size_t, struct servent **);

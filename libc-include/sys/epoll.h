@@ -106,7 +106,9 @@ extern int epoll_create (int) __NIJI_NOTHROW;
 #  define __NIJI_D_epoll_create1 1
 extern int epoll_create1 (int) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct epoll_event;
+# endif
 # ifndef __NIJI_D_epoll_ctl
 #  define __NIJI_D_epoll_ctl 1
 extern int epoll_ctl (int, int, int, struct epoll_event *) __NIJI_NOTHROW;
@@ -117,7 +119,9 @@ typedef struct {
   unsigned long __val[16];
 } __sigset_t;
 # endif
+# ifndef __cplusplus
 struct epoll_event;
+# endif
 # ifndef __NIJI_D_epoll_pwait
 #  define __NIJI_D_epoll_pwait 1
 extern int epoll_pwait (int, struct epoll_event *, int, int, const __sigset_t *) __attribute__ ((__nonnull__ (2)));
@@ -128,13 +132,17 @@ typedef struct {
   unsigned long __val[16];
 } __sigset_t;
 # endif
+# ifndef __cplusplus
 struct epoll_event;
 struct timespec;
+# endif
 # ifndef __NIJI_D_epoll_pwait2
 #  define __NIJI_D_epoll_pwait2 1
 extern int epoll_pwait2 (int, struct epoll_event *, int, const struct timespec *, const __sigset_t *) __attribute__ ((__nonnull__ (2)));
 # endif
+# ifndef __cplusplus
 struct epoll_event;
+# endif
 # ifndef __NIJI_D_epoll_wait
 #  define __NIJI_D_epoll_wait 1
 extern int epoll_wait (int, struct epoll_event *, int, int) __attribute__ ((__nonnull__ (2)));

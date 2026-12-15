@@ -80,7 +80,9 @@ typedef int pid_t;
 #  define __NIJI_D_shmat 1
 extern void *shmat (int, const void *, int) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct shmid_ds;
+# endif
 # ifndef __NIJI_D_shmctl
 #  define __NIJI_D_shmctl 1
 extern int shmctl (int, int, struct shmid_ds *) __NIJI_NOTHROW;

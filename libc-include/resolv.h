@@ -207,7 +207,9 @@ extern const char *(__res_hostalias) (const res_state , const char *, char *, si
 #  define __NIJI_D___res_init 1
 extern int (__res_init) (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct sockaddr_in;
+# endif
 # ifndef __NIJI_D___res_isourserver
 #  define __NIJI_D___res_isourserver 1
 extern int (__res_isourserver) (const struct sockaddr_in *) __NIJI_NOTHROW;
@@ -232,22 +234,30 @@ extern int (__res_queriesmatch) (const unsigned char *, const unsigned char *, c
 #  define __NIJI_D___res_randomid 1
 extern unsigned int (__res_randomid) (void) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct __res_state;
+# endif
 # ifndef __NIJI_D___res_state
 #  define __NIJI_D___res_state 1
 extern struct __res_state *__res_state (void) __attribute__ ((__const__));
 # endif
+# ifndef __cplusplus
 struct res_sym;
+# endif
 # ifndef __NIJI_D___sym_ntop
 #  define __NIJI_D___sym_ntop 1
 extern const char *(__sym_ntop) (const struct res_sym *, int, int *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct res_sym;
+# endif
 # ifndef __NIJI_D___sym_ntos
 #  define __NIJI_D___sym_ntos 1
 extern const char *(__sym_ntos) (const struct res_sym *, int, int *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct res_sym;
+# endif
 # ifndef __NIJI_D___sym_ston
 #  define __NIJI_D___sym_ston 1
 extern int (__sym_ston) (const struct res_sym *, const char *, int *) __NIJI_NOTHROW;

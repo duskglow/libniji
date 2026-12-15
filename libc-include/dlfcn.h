@@ -98,7 +98,9 @@ extern void *dlsym (void *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnu
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct dl_find_object;
+# endif
 # ifndef __NIJI_D__dl_find_object
 #  define __NIJI_D__dl_find_object 1
 extern int _dl_find_object (void *, struct dl_find_object *) __NIJI_NOTHROW;

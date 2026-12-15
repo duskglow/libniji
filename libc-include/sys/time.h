@@ -364,17 +364,23 @@ typedef long fd_mask;
 #  define __NIJI_D___itimer_which_t 1
 typedef int __itimer_which_t;
 # endif
+# ifndef __cplusplus
 struct itimerval;
+# endif
 # ifndef __NIJI_D_getitimer
 #  define __NIJI_D_getitimer 1
 extern int getitimer (__itimer_which_t, struct itimerval *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct timeval;
+# endif
 # ifndef __NIJI_D_gettimeofday
 #  define __NIJI_D_gettimeofday 1
 extern int gettimeofday (struct timeval *, void *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct timeval;
+# endif
 # ifndef __NIJI_D_select
 #  define __NIJI_D_select 1
 extern int select (int, fd_set *, fd_set *, fd_set *, struct timeval *);
@@ -383,12 +389,16 @@ extern int select (int, fd_set *, fd_set *, fd_set *, struct timeval *);
 #  define __NIJI_D___itimer_which_t 1
 typedef int __itimer_which_t;
 # endif
+# ifndef __cplusplus
 struct itimerval;
+# endif
 # ifndef __NIJI_D_setitimer
 #  define __NIJI_D_setitimer 1
 extern int setitimer (__itimer_which_t, const struct itimerval *, struct itimerval *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct timeval;
+# endif
 # ifndef __NIJI_D_utimes
 #  define __NIJI_D_utimes 1
 extern int utimes (const char *, const struct timeval [2]) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
@@ -401,37 +411,49 @@ typedef struct {
   unsigned long __val[16];
 } __sigset_t;
 # endif
+# ifndef __cplusplus
 struct timespec;
+# endif
 # ifndef __NIJI_D_pselect
 #  define __NIJI_D_pselect 1
 extern int pselect (int, fd_set *, fd_set *, fd_set *, const struct timespec *, const __sigset_t *);
 # endif
 #endif
 #if defined __USE_GNU
+# ifndef __cplusplus
 struct timeval;
+# endif
 # ifndef __NIJI_D_futimesat
 #  define __NIJI_D_futimesat 1
 extern int futimesat (int, const char *, const struct timeval [2]) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_MISC
+# ifndef __cplusplus
 struct timeval;
+# endif
 # ifndef __NIJI_D_adjtime
 #  define __NIJI_D_adjtime 1
 extern int adjtime (const struct timeval *, struct timeval *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct timeval;
+# endif
 # ifndef __NIJI_D_futimes
 #  define __NIJI_D_futimes 1
 extern int futimes (int, const struct timeval [2]) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct timeval;
+# endif
 # ifndef __NIJI_D_lutimes
 #  define __NIJI_D_lutimes 1
 extern int lutimes (const char *, const struct timeval [2]) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+# ifndef __cplusplus
 struct timeval;
 struct timezone;
+# endif
 # ifndef __NIJI_D_settimeofday
 #  define __NIJI_D_settimeofday 1
 extern int settimeofday (const struct timeval *, const struct timezone *) __NIJI_NOTHROW;

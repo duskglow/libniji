@@ -53,12 +53,16 @@ struct timespec {
 #  define __NIJI_D_timerfd_create 1
 extern int timerfd_create (__clockid_t, int) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct itimerspec;
+# endif
 # ifndef __NIJI_D_timerfd_gettime
 #  define __NIJI_D_timerfd_gettime 1
 extern int timerfd_gettime (int, struct itimerspec *) __NIJI_NOTHROW;
 # endif
+# ifndef __cplusplus
 struct itimerspec;
+# endif
 # ifndef __NIJI_D_timerfd_settime
 #  define __NIJI_D_timerfd_settime 1
 extern int timerfd_settime (int, int, const struct itimerspec *, struct itimerspec *) __NIJI_NOTHROW;

@@ -296,7 +296,9 @@ typedef long time_t;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
 struct pollfd;
+# endif
 # ifndef __NIJI_D_poll
 #  define __NIJI_D_poll 1
 extern int poll (struct pollfd *, nfds_t, int);
@@ -309,8 +311,10 @@ typedef struct {
   unsigned long __val[16];
 } __sigset_t;
 # endif
+# ifndef __cplusplus
 struct pollfd;
 struct timespec;
+# endif
 # ifndef __NIJI_D_ppoll
 #  define __NIJI_D_ppoll 1
 extern int ppoll (struct pollfd *, nfds_t, const struct timespec *, const __sigset_t *);
@@ -403,7 +407,9 @@ extern int ppoll (struct pollfd *, nfds_t, const struct timespec *, const __sigs
 # endif
 #endif
 #endif
+#ifndef __cplusplus
 struct pollfd;
+#endif
 #if (1) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_poll
 #  define __NIJI_F_poll 1
@@ -426,8 +432,10 @@ typedef struct {
   unsigned long __val[16];
 } __sigset_t;
 # endif
+#ifndef __cplusplus
 struct pollfd;
 struct timespec;
+#endif
 # ifndef __NIJI_D___sigset_t
 #  define __NIJI_D___sigset_t 1
 typedef struct {

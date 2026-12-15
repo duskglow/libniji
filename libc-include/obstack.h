@@ -59,27 +59,37 @@ extern void (*obstack_alloc_failed_handler)(void);
 #  define __NIJI_D_obstack_exit_failure 1
 extern int obstack_exit_failure;
 # endif
+# ifndef __cplusplus
 struct obstack;
+# endif
 # ifndef __NIJI_D__obstack_begin
 #  define __NIJI_D__obstack_begin 1
 extern int _obstack_begin (struct obstack *, int, int, void *(*) (long int), void (*) (void *));
 # endif
+# ifndef __cplusplus
 struct obstack;
+# endif
 # ifndef __NIJI_D__obstack_begin_1
 #  define __NIJI_D__obstack_begin_1 1
 extern int _obstack_begin_1 (struct obstack *, int, int, void *(*) (void *, long int), void (*) (void *, void *), void *);
 # endif
+# ifndef __cplusplus
 struct obstack;
+# endif
 # ifndef __NIJI_D__obstack_memory_used
 #  define __NIJI_D__obstack_memory_used 1
 extern int _obstack_memory_used (struct obstack *) __attribute__ ((__pure__));
 # endif
+# ifndef __cplusplus
 struct obstack;
+# endif
 # ifndef __NIJI_D__obstack_newchunk
 #  define __NIJI_D__obstack_newchunk 1
 extern void _obstack_newchunk (struct obstack *, int);
 # endif
+# ifndef __cplusplus
 struct obstack;
+# endif
 # ifndef __NIJI_D_obstack_free
 #  define __NIJI_D_obstack_free 1
 extern void obstack_free (struct obstack *, void *);
