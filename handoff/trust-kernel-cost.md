@@ -1,6 +1,6 @@
 # TRUST-KERNEL-COST-BISECT (planning; findings only), branch task/trust-kernel-cost-bisect
 
-Output: docs/plans/TRUST-KERNEL-COST.md (scripts and raw outputs in docs/plans/TRUST-KERNEL-COST/). No product change.
+Head: dcddc0158 (findings). Output: docs/plans/TRUST-KERNEL-COST.md (scripts and raw outputs in docs/plans/TRUST-KERNEL-COST/). No product change.
 
 Finding: the +14.5k kernel instructions per plain dynamic start are **two extra VMAs from layout luck**, not trust
 code:
