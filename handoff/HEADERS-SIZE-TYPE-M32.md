@@ -1,10 +1,10 @@
 # HEADERS-SIZE-TYPE-M32 handoff
 
-Branch `task/headers-size-type-m32`, code commit 9fbac9ab7 (the head is the commit that adds this note).
+Branch `task/headers-size-type-m32`; code commits 9fbac9ab7, 4ad775656 (check by guard), 15d54f65a (scalar_typedef split for code health); the head is the report commit after them.
 
 ## What landed on the branch
-- `xtask/src/headers/typedefs.rs`: `compiler_type(name)` maps a typedef to its compiler macro. Scalar rows it maps
-  are written as `#  ifdef __X_TYPE__` / `typedef __X_TYPE__ name;` / `#  else` / the typedefs.tsv spelling. Covered:
+- `xtask/src/headers/typedefs.rs`: `compiler_type(name)` maps a typedef to its compiler macro; `scalar_typedef` writes the rows it maps
+  as `#  ifdef __X_TYPE__` / `typedef __X_TYPE__ name;` / `#  else` / the typedefs.tsv spelling. Covered:
   size_t, ssize_t and __ssize_t (via `__PTRDIFF_TYPE__`), wint_t, [u]int{8,16,32,64}_t, [u]int_least*_t, intptr_t,
   uintptr_t, intmax_t, uintmax_t, their `__` twins, __quad_t and __u_quad_t. size_t, ptrdiff_t and wchar_t in the
   fixincludes headers still come from the compiler's `<stddef.h>`, as before.
@@ -23,8 +23,8 @@ Branch `task/headers-size-type-m32`, code commit 9fbac9ab7 (the head is the comm
   scope (types only). A follow-up story could take them from `__SIZE_MAX__`, `__INTPTR_MAX__` and the other limit macros.
 
 ## Jobs (keke, role n1)
-- `headers-size-type-m32-hstm32-gate`: direct-tier gate
-- `headers-size-type-m32-hstm32-plants`: 2 plants. m32-hardcoded-long must be caught by the m32 check;
+- `headers-size-type-m32-hstm32-gate3`: direct-tier gate on 15d54f65a (gate2 on 4ad775656 was green rc 0; gate1 was killed as stale)
+- `headers-size-type-m32-hstm32-plants3`: 2 plants (plants2 on 4ad775656: 2 CAUGHT; plants1: the m32 plant WARN-NO-MSG, which led to the guard-keyed regex). m32-hardcoded-long must be caught by the m32 check;
   ssize-unsigned must be caught by the amd64 check.
 
 ## Next step
