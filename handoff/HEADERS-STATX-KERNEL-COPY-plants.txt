@@ -6,3 +6,9 @@ stat-key-not-in-copy | headers/sys/stat.h.in | lit:#if defined __USE_GNU && !def
 rseq-guard-key | headers/sys/rseq.h.in | lit:#ifndef __NIJI_KERNEL_RSEQ ==> #ifndef _LINUX_RSEQ_H | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel copy guard"' | msg:conditional on the kernel include guard _LINUX_RSEQ_H
 rseq-marker-dropped | headers/sys/rseq.h.in | lit:#  define __NIJI_KERNEL_RSEQ 1 ==> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel copy guard"' | msg:kernel copy guard rseq, copy first
 in6-guard-key | headers/netinet/in.h.in | lit:#if defined s6_addr && defined __UAPI_DEF_IN6_ADDR ==> #if defined _LINUX_IN6_H && defined __UAPI_DEF_IN6_ADDR | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel copy guard"' | msg:kernel copy guard in6, copy first
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# stat-guard-key: CAUGHT, caught by no test the log names
+# stat-key-not-in-copy: CAUGHT, caught by no test the log names
+# rseq-guard-key: CAUGHT, caught by no test the log names
+# rseq-marker-dropped: CAUGHT, caught by no test the log names
+# in6-guard-key: CAUGHT, caught by no test the log names
