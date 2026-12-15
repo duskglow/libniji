@@ -403,7 +403,7 @@ fn the_young_heap_packs_small_classes_into_one_area() {
     assert_eq!(heap.free(&CSys, &pages, b.addr), Err(Misuse::DoubleFree));
     assert_eq!(heap.usable(&CSys, &pages, b.addr), Err(Misuse::DoubleFree));
     assert_eq!(heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, b.addr, 10, |_, _, _| {}), Err(Misuse::DoubleFree));
-    // A freed block is reused by its own class only, lowest first.
+    // A class reuses its latest block once freed; another class never does.
     let d = al(16, ALIGN);
     assert_eq!((d.addr, al(112, ALIGN).addr), (area + 160, b.addr), "first fit by class");
     // A class takes at most eight area blocks, then its slab.
