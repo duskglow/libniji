@@ -46,7 +46,7 @@ impl Kind {
             Kind::Preload => (0, 1 << 20),
             Kind::ExecList => (0, 1 << 20),
             Kind::Zone => (0, 4 << 20),
-            Kind::Library => (0, u64::MAX),
+            Kind::Library => (0, 1 << 62),
             Kind::Cache => (1, 1 << 26),
             Kind::LocaleArchive => (1, 1 << 30),
             Kind::LocaleFile => (1, 1 << 28),
