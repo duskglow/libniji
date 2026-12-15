@@ -42,7 +42,19 @@ then goes unsealed (the safe side). Alternative: a cheaper `Seccomp:` scanner (s
 95828, ratio 13497 > 13467, identical on the inherited head and this head; this story does not touch start-up
 (startup_instr_c equal base/head). Not investigated further.
 
+## Release layout (keke trust-mseal-2-layout-rel, NIJI_FULL_PROFILE=1 cargo xtask so, head 787db7df8)
+
+WINDOW-BIN-BYTES red (blocking in release): `mode locale: 3 windows > windows-release 2`, `mode tool: 3 > 2`, and
+`mode fork: 1 < 2` (tighten). The previous run saw `tool 3 > 2` on the base; whether `locale 3` is the base's too is
+NOT known: the seccomp scan now on every setlocale start-up path (6.8) is a likely cause. Not landable until settled.
+
 ## Next step
 
-The ruling above; if yes, implement the vDSO version gate in `seal_now`'s caller, update the ENOSYS test (0 calls
+1. Release layout on the base (sync a clean worktree at 1c2b85aa2, `NIJI_FULL_PROFILE=1 cargo xtask so`): is
+   `mode locale: 3` inherited? 2. If not, or if the ruling below says yes: the vDSO version gate takes the scan and the
+   failed call off pre-6.10 start-up paths (likely back to 2 windows); then rerun the release layout, the gate and
+   plants (update the ENOSYS call count test to 0 below 6.10).
+
+
+(Older plan, superseded by the list above:) implement the vDSO version gate in `seal_now`'s caller, update the ENOSYS test (0 calls
 below 6.10) and its plants, re-measure startup_instr_setloc against the base.
