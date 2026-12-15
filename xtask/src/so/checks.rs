@@ -396,10 +396,31 @@ fn load_rows(phdrs: &str) -> Vec<(u64, u64, String)> {
         .collect()
 }
 
-/// D-X.288: `so`'s PT_LOADs leave no page unmapped between them ([`segment_gap_errors`]).
+/// D-X.288: `so`'s PT_LOADs leave no page unmapped between them ([`segment_gap_errors`]), and the zero lead that
+/// closes the gap is read-only file data ([`ro_lead_errors`]).
 pub(super) fn check_segment_gaps(so: &Path) -> Result<(), String> {
     let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
-    segment_gap_errors(&String::from_utf8_lossy(&ph.stdout)).map_err(|e| format!("{}: {e} (RO_LEAD in xtask/src/so/checks.rs)", so.display()))
+    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    segment_gap_errors(&String::from_utf8_lossy(&ph.stdout))
+        .and_then(|()| ro_lead_errors(&String::from_utf8_lossy(&secs.stdout)))
+        .map_err(|e| format!("{}: {e} (RO_LEAD in xtask/src/so/checks.rs)", so.display()))
+}
+
+/// The check of [`RO_LEAD`] on `readelf -SW` text: the section is there, `PROGBITS`, flags exactly `A`. Linked
+/// without its read-only input ([`ro_lead_object`]) GNU ld gives the padding other flags (writable `NOBITS`, or the
+/// text's), which still closes the gap but maps the padding writable or executable.
+pub fn ro_lead_errors(sections: &str) -> Result<(), String> {
+    let row = sections
+        .lines()
+        .find_map(|l| {
+            let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
+            (g.first() == Some(&RO_LEAD)).then_some(g)
+        })
+        .ok_or_else(|| format!("no {RO_LEAD} section"))?;
+    match (row.get(1), row.get(6)) {
+        (Some(&"PROGBITS"), Some(&"A")) => Ok(()),
+        (ty, flags) => Err(format!("{RO_LEAD} is {} with flags {}, not PROGBITS A: its padding is not read-only file data (lead object not linked?)", ty.unwrap_or(&"?"), flags.unwrap_or(&"?"))),
+    }
 }
 
 /// The check of [`check_segment_gaps`] on `readelf -lW` text: each PT_LOAD starts on the page the one before it

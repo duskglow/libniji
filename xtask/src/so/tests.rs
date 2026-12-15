@@ -908,7 +908,7 @@ fn startup_group_first_keeps_one_read_only_segment_at_every_text_size() {
     // The phase move without the lead (the rule before D-X.288).
     let bare = dir.join("ld-phase-bare.ld");
     fs::write(&bare, "SECTIONS\n{\n  . = ALIGN(. - (ADDR(.text) & 0xffff), 0x10000) + (ADDR(.text) & 0xffff);\n}\nINSERT BEFORE .rodata;\n").expect("bare fragment");
-    let (mut gap_without, mut ldso_gap_without) = (0, 0);
+    let (mut gap_without, mut ldso_gap_without, mut lead_flagged) = (0, 0, 0);
     let readelf = |flag: &str, so: &Path| String::from_utf8_lossy(&Command::new("readelf").arg(flag).arg(so).output().expect("readelf").stdout).into_owned();
     let mut split_without = 0;
     for k in 0..16u64 {
@@ -933,6 +933,7 @@ fn startup_group_first_keeps_one_read_only_segment_at_every_text_size() {
             gap_without += usize::from(!with && gaps.is_err());
             if with {
                 assert_eq!(verdict, Ok(()), "text {text:#x} with the fragment");
+                assert_eq!(ro_lead_errors(&readelf("-SW", &so)), Ok(()), "text {text:#x} with the fragment: the lead");
             } else if verdict.is_err_and(|e| e.starts_with("2 read-only PT_LOADs")) {
                 split_without += 1;
             }
@@ -955,11 +956,20 @@ fn startup_group_first_keeps_one_read_only_segment_at_every_text_size() {
                 assert_eq!(gaps, Ok(()), "interpreter shape, text {text:#x}");
                 assert_eq!(interp_ro_phase_errors(&readelf("-SW", &so)), Ok(()), "interpreter shape, text {text:#x}");
                 assert_eq!(executable_segment_errors(&readelf("-lW", &so)), Ok(()), "interpreter shape, text {text:#x}: the lead is not executable");
+                assert_eq!(ro_lead_errors(&readelf("-SW", &so)), Ok(()), "interpreter shape, text {text:#x}: the lead");
             } else {
                 ldso_gap_without += usize::from(gaps.is_err());
             }
         }
+        // Both fragments linked without the lead object: GNU ld gives the padding other flags.
+        for (shape, script) in [("lib", &frag), ("ld", &phase)] {
+            let so = dir.join(format!("{shape}{k}-nolead.so"));
+            let ok = Command::new("cc").args(["-shared", "-nostdlib"]).arg(format!("-Wl,-T,{}", script.display())).arg(dir.join(format!("{shape}{k}.s"))).arg("-o").arg(&so).status().expect("cc").success();
+            assert!(ok, "{shape} shape without the lead object, text {text:#x}: link failed");
+            lead_flagged += usize::from(ro_lead_errors(&readelf("-SW", &so)).is_err());
+        }
     }
+    assert!(lead_flagged > 0, "no link without the lead object was flagged: the lead check no longer sees the case it guards");
     let _ = fs::remove_dir_all(&dir);
     assert!(split_without > 0, "no text size split the read-only data without the fragment: the test no longer sees the case it guards");
     assert!(gap_without > 0 && ldso_gap_without > 0, "no text size left a gap without the lead ({gap_without}, {ldso_gap_without}): the test no longer sees the case it guards");
