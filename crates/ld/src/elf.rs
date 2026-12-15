@@ -3226,11 +3226,18 @@ pub struct Rela {
 }
 
 /// The entries of a RELA table, in order. The table was range-checked when made, so items cannot fail.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Relas<'a, A: Arch> {
     rd: Rd<'a>,
     off: usize,
     arch: PhantomData<A>,
+}
+
+// By hand: the derive would ask `A: Clone` of the architecture marker, which only `PhantomData` holds.
+impl<A: Arch> Clone for Relas<'_, A> {
+    fn clone(&self) -> Self {
+        Self { rd: self.rd, off: self.off, arch: PhantomData }
+    }
 }
 
 impl<'a, A: Arch> Relas<'a, A> {
@@ -3306,6 +3313,16 @@ impl<A: Arch> Iterator for Relas<'_, A> {
     fn nth(&mut self, n: usize) -> Option<Rela> {
         self.off = n.checked_mul(RELA_SIZE).and_then(|b| self.off.checked_add(b)).unwrap_or(usize::MAX);
         self.next()
+    }
+}
+
+impl<A: Arch> Relas<'_, A> {
+    /// The entry [`Iterator::next`] last returned (`None` before the first): the one a walk
+    /// stopped on, decoded again off its hot path.
+    #[must_use]
+    pub fn just_read(&self) -> Option<Rela> {
+        let mut at = Relas::<A> { rd: self.rd, off: self.off.checked_sub(RELA_SIZE)?, arch: PhantomData };
+        at.next()
     }
 }
 

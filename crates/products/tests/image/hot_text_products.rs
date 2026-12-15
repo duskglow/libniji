@@ -2239,7 +2239,8 @@ fn init_fork_startup_text_is_in_the_hot_group() {
 
 /// The build traces `page_faults fork` once per CPU class into its fork child (tools/hottext/regen.sh). Every class
 /// run, not only the first, must run the program as configured (its arguments, environment and cwd) and follow its
-/// child: two virtual classes any x86-64 host executes, each run's line from the tracer must show a followed fork.
+/// child: two virtual classes any x86-64 host executes, each run's line in the tracer's report file
+/// (`HOT_TEXT_REPORT`) must show a followed fork.
 /// `forkmt` forks with a second thread alive: traced twice, the two lists must be byte-identical (the layout orders
 /// by them; a trace that let both threads run gave a different order nearly every time, D-27.118).
 /// No spec clause (layout of the products).
@@ -2252,7 +2253,7 @@ fn init_fork_trace_follows_the_child_in_every_class_run() {
     let classes = ["base-erms", "base"];
     let mut lists = Vec::new();
     for (i, mode) in ["fork", "forkmt", "forkmt"].into_iter().enumerate() {
-        let out = dir.join(format!("names.{i}"));
+        let (out, report) = (dir.join(format!("names.{i}")), dir.join(format!("report.{i}")));
         let o = Command::new("gdb")
             .args(["-nx", "-batch", "-x"])
             .arg(root().join("tools/hottext/trace_gdb.py"))
@@ -2260,6 +2261,7 @@ fn init_fork_trace_follows_the_child_in_every_class_run() {
             .arg(dir.join("page_faults"))
             .arg(mode)
             .env("HOT_TEXT_OUT", &out)
+            .env("HOT_TEXT_REPORT", &report)
             .env("HOT_TEXT_CLASSES", classes.join(","))
             .env("HOT_TEXT_ENV_LANG", "en_US.UTF-8")
             .env("HOT_TEXT_STDIN", "/dev/null")
@@ -2268,8 +2270,11 @@ fn init_fork_trace_follows_the_child_in_every_class_run() {
             .stdin(Stdio::null())
             .output()
             .expect("gdb (the build's tracer needs it too)");
+        // The tracer's lines are read from its report file, never from stderr: the detached fork parent writes its
+        // fault line there in two writes while the trace goes on, and the tracer's line can land between them.
         let err = String::from_utf8_lossy(&o.stderr);
-        let followed: Vec<(&str, u32)> = err
+        let lines = std::fs::read_to_string(&report).unwrap_or_default();
+        let followed: Vec<(&str, u32)> = lines
             .lines()
             .filter_map(|l| l.strip_prefix("trace_gdb: class ")?.split_once(": "))
             .filter_map(|(c, rest)| Some((c, rest.split_once(" fork(s) followed")?.0.parse().ok()?)))

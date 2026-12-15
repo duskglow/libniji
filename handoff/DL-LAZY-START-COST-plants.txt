@@ -1,0 +1,5 @@
+# DL-LAZY-START-COST: a per-relocation lazy-binding check put back in the loader's pass-1 entry loop must fail the
+# dynamic empty main's user-instruction bound (DYN_START_RATIO, tightened by this story on the Zen 1 host).
+lazy-per-entry | crates/ld/src/reloc.rs | lit:                if let Some(t) = quick { ==>                if core::hint::black_box(binds_lazily(o)) && r.kind == RelocKind::JumpSlot { core::hint::black_box(img.lazy_words(i)); } if let Some(t) = quick { | cargo xtask so && cargo xtask nextest --test hot_text_products init_dynamic_empty_main_stays_within_its_instruction_bound | msg:the interpreter's or libc.so.6's start-up grew
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# lazy-per-entry: CAUGHT, caught by niji-products::image hot_text_products::init_dynamic_empty_main_stays_within_its_instruction_bound

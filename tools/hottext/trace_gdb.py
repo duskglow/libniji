@@ -84,6 +84,22 @@ def fail(msg):
     os._exit(2)
 
 
+# The lines a caller parses (report()) go to stderr and, with HOT_TEXT_REPORT=<file>, to that file too. Parse the
+# file: the program writes to the same stderr, and a fork parent gdb detached goes on writing there while the trace
+# runs, so a line of the program can land inside a line of the tracer. The file is the tracer's alone.
+report_path = os.environ.get("HOT_TEXT_REPORT")
+if report_path:
+    open(report_path, "w").close()
+
+
+def report(line):
+    sys.stderr.write("trace_gdb: %s\n" % line)
+    sys.stderr.flush()
+    if report_path:
+        with open(report_path, "a") as f:
+            f.write("trace_gdb: %s\n" % line)
+
+
 # The virtual CPUs (Intel SDM vol. 2A, CPUID; bit numbers as crates/rt/src/cpu.rs reads them).
 L1D_BASE = (1 << 0) | (1 << 4) | (1 << 8) | (1 << 15) | (1 << 23) | (1 << 24) | (1 << 25) | (1 << 26)  # FPU TSC CX8 CMOV MMX FXSR SSE SSE2
 L1C_V3 = (1 << 0) | (1 << 9) | (1 << 12) | (1 << 13) | (1 << 19) | (1 << 20) | (1 << 22) | (1 << 23) | (1 << 26) | (1 << 27) | (1 << 28) | (1 << 29)
@@ -672,7 +688,7 @@ def run_one(cls):
             break
     if FOLLOW_CHILD:
         # One line per run: a test reads it to see that every class run followed the child.
-        sys.stderr.write("trace_gdb: class %s: %d fork(s) followed, %d functions\n" % (cls, forks, len(hit)))
+        report("class %s: %d fork(s) followed, %d functions" % (cls, forks, len(hit)))
         if not forks:
             fail("HOT_TEXT_FOLLOW_FORK=child, and the program never forked in the run of class %s" % cls)
     late = sorted(gdb_breakpoint_addrs() & EVER)  # one gdb set after arm() over an armed byte: its shadow was the int3
@@ -711,7 +727,7 @@ runs = [run_one(c) for c in classes]
 for c, r in zip(classes[1:], runs[1:]):
     if r[:1] != runs[0][:1]:
         fail("class %s: its run did not start at the function the first run started at (one-shot bytes not armed)" % c)
-sys.stderr.write("trace_gdb: node count answered %d times, node read %d times\n" % (TOPO_ANSWERS["count"], TOPO_ANSWERS["read"]))
+report("node count answered %d times, node read %d times" % (TOPO_ANSWERS["count"], TOPO_ANSWERS["read"]))
 shutil.rmtree(stage, ignore_errors=True)
 if host_reads:
     fail("the program read host files the tree does not supply (canon_host.sh): %s" % " ".join(sorted(host_reads)))

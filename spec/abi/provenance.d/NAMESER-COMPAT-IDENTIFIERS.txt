@@ -1,0 +1,8 @@
+---
+order: 273
+---
+enum-macros.tsv rows S_ZONE, S_PREREQ and S_UPDATE (NAMESER-COMPAT-IDENTIFIERS, libniji#37): the enumerator each one
+names in the reference, `ns_s_zn`, `ns_s_pr` and `ns_s_ud`, by black-box probe on the reference system (GCC 13.3,
+glibc 2.39: each of the 111 compat names of <arpa/nameser_compat.h> token-pasted after `#include <arpa/nameser.h>`
+onto a declared `niji_is_<enumerator>`; no header text read). `--derive` had picked `ns_s_qd`, `ns_s_an` and
+`ns_s_ns`, the first enumerators of the same value in the same enumeration. The other 108 rows matched as derived.
