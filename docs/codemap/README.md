@@ -101,7 +101,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:430 |
 | `/proc/self/loginuid` | crates/legacy/src/accounting.rs:47 |
 | `/proc/self/maps` | crates/boundary/src/ld/image.rs:1585, crates/boundary/src/ld/image.rs:1634, crates/boundary/src/pthread.rs:300, crates/mathtools/src/check_cache.rs:192 |
-| `/proc/self/mountinfo` | crates/core/src/system.rs:592 |
+| `/proc/self/mountinfo` | crates/core/src/system.rs:602 |
 | `/proc/self/ns/user` | crates/legacy/src/nscache.rs:324 |
 | `/proc/self/pagemap` | crates/boundary/src/classed.rs:133 |
 | `/proc/self/stat` | crates/spectest/src/elapsed.rs:308 |
@@ -110,15 +110,15 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/self/task/` | crates/legacy/src/pthread_compat.rs:352 |
 | `/proc/self/task/4321/comm` | crates/legacy/src/pthread_compat.rs:443 |
 | `/proc/self/uid_map` | crates/core/src/time.rs:157 |
-| `/proc/stat` | crates/core/src/system.rs:321 |
-| `/proc/sys/kernel/ngroups_max` | crates/core/src/system.rs:492 |
+| `/proc/stat` | crates/core/src/system.rs:331 |
+| `/proc/sys/kernel/ngroups_max` | crates/core/src/system.rs:502 |
 | `/proc/sys/kernel/overflowuid` | crates/core/src/time.rs:150 |
 | `/proc/sys/kernel/random/boot_id` | crates/legacy/src/nscache.rs:352 |
 | `/proc/sys/vm/mmap_min_addr` | crates/boundary/src/dispatch.rs:359 |
 | `/proc/thread-self` | crates/boundary/src/selftest.rs:44, crates/spectest/src/elapsed.rs:172 |
-| `/proc/thread-self/status` | crates/core/src/system.rs:228 |
-| `/sys/devices/system/cpu` | crates/core/src/system.rs:351 |
-| `/sys/devices/system/cpu/online` | crates/core/src/system.rs:331 |
+| `/proc/thread-self/status` | crates/core/src/system.rs:230 |
+| `/sys/devices/system/cpu` | crates/core/src/system.rs:361 |
+| `/sys/devices/system/cpu/online` | crates/core/src/system.rs:341 |
 | `/usr/` | crates/core/src/catalog/xopen.rs:196 |
 | `/usr/bin/ls` | crates/rt/src/start.rs:606 |
 | `/usr/bin/prog` | crates/legacy/src/argp.rs:72 |
@@ -143,7 +143,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 ## Shared helpers (errno save/restore, reading files, ...)
 
 * crates/boundary/src/errno.rs: `set` :17, `get` :24, `set_raw` :33
-* crates/core/src/system.rs: `read_file` :99, `find_line` :119, `hostname` :173, `domainname` :181, `loadavg` :189, `seccomp_mode` :227, `new` :258, `feed` :264, `count_cpu_list` :294, `nprocs` :330, `nprocs_conf` :349, `pages` :386, `min_sigstksz` :397, `sigstksz` :419, `cache` :469, `sysconf` :478, `link_max` :552, `filesize_bits` :571, `has_symlinks` :581
+* crates/core/src/system.rs: `read_file` :99, `find_line` :119, `hostname` :173, `domainname` :181, `loadavg` :189, `seccomp_mode` :229, `new` :260, `feed` :267, `count_cpu_list` :304, `nprocs` :340, `nprocs_conf` :359, `pages` :396, `min_sigstksz` :407, `sigstksz` :429, `cache` :479, `sysconf` :488, `link_max` :562, `filesize_bits` :581, `has_symlinks` :591
 * crates/kernel/src/errno.rs: `name` :47
 
 ## Moving an export into assembly (checklist, COPY-FILL 2026-10-10)
