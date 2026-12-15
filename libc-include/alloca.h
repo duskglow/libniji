@@ -13,7 +13,11 @@ __NIJI_BEGIN_C
 #if 1
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
+#  ifdef __SIZE_TYPE__
+typedef __SIZE_TYPE__ size_t;
+#  else
 typedef unsigned long size_t;
+#  endif
 # endif
 # ifndef __NIJI_D_alloca
 #  define __NIJI_D_alloca 1

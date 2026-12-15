@@ -36,6 +36,12 @@ impl Gen<'_> {
             // size 32, alignment 16) keeps that alignment; on a typedef, GCC's `aligned` may lower it.
             let aligned = if r["align"] != r["size"] { format!(", __aligned__ ({})", r["align"]) } else { String::new() };
             vec![format!("typedef {elem} {name} __attribute__ ((__vector_size__ ({}){aligned}));", r["size"])]
+        } else if let Some(m) = compiler_type(name).filter(|_| scalar(&cxx)) {
+            // The compiler's own type where it predefines one (GCC manual, "Common Predefined Macros"): a program
+            // built for another data model (`-m32`) sees the type its compiler and that compiler's <stddef.h> and
+            // <stdint.h> use; typedefs.tsv's spelling, the same type on x86-64, where it does not
+            // (D-X.290).
+            vec![format!("#  ifdef {m}"), format!("typedef {m} {name};"), "#  else".into(), format!("typedef {} {name};", cxx.replace('*', " *")), "#  endif".into()]
         } else if scalar(&cxx) || scalar(cxx.replace("volatile", "").replace("const", "").trim()) {
             vec![format!("typedef {} {name};", cxx.replace('*', " *"))]
         } else if cxx.ends_with(']') && !cxx.contains('(') {
@@ -185,3 +191,34 @@ impl Gen<'_> {
 /// `gnu_types` fix tests for a typedef of one of the three (fixincludes/inclhack.def, gcc 14; the libniji headers of
 /// that name). Elsewhere the typedef stays.
 const COMPILER_STDDEF_HEADERS: &[&str] = &["stdlib.h", "unistd.h", "sys/types.h", "sys/stdtypes.h", "memory.h", "stddef.h"];
+
+/// The compiler's predefined macro for a typedef whose type is the data model's, not a libc choice (GCC manual,
+/// "Common Predefined Macros"; clang defines the same names): the width-named integers, the pointer- and size-wide
+/// ones and wint_t. `ssize_t` is the signed type of size_t's width, which is ptrdiff_t's on every data model of the
+/// x86 psABIs (LP64, ILP32, x32). Not here: the `fast` types and sig_atomic_t, which the libc's ABI fixes (clang and
+/// gcc disagree on int_fast16_t for x86-64), and the file-offset types, which depend on _FILE_OFFSET_BITS.
+fn compiler_type(name: &str) -> Option<String> {
+    let n = name.strip_prefix("__").unwrap_or(name);
+    let m = match n {
+        "size_t" if n == name => "SIZE",
+        "ssize_t" => "PTRDIFF",
+        "intptr_t" => "INTPTR",
+        "uintptr_t" if n == name => "UINTPTR",
+        "intmax_t" => "INTMAX",
+        "uintmax_t" => "UINTMAX",
+        "wint_t" if n == name => "WINT",
+        "quad_t" if n != name => "INT64",
+        "u_quad_t" if n != name => "UINT64",
+        _ => {
+            let core = n.strip_suffix("_t")?;
+            let (u, rest) = core.strip_prefix('u').map_or(("", core), |r| ("U", r));
+            let rest = rest.strip_prefix("int")?;
+            let (least, bits) = rest.strip_prefix("_least").map_or(("", rest), |b| ("_LEAST", b));
+            if !matches!(bits, "8" | "16" | "32" | "64") {
+                return None;
+            }
+            return Some(format!("__{u}INT{least}{bits}_TYPE__"));
+        }
+    };
+    Some(format!("__{m}_TYPE__"))
+}

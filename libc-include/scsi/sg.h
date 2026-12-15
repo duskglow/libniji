@@ -213,7 +213,11 @@ typedef struct sg_req_info sg_req_info_t;
 # endif
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
+#  ifdef __SIZE_TYPE__
+typedef __SIZE_TYPE__ size_t;
+#  else
 typedef unsigned long size_t;
+#  endif
 # endif
 # define SG_DXFER_NONE (-1)
 # define SG_DXFER_TO_DEV (-2)

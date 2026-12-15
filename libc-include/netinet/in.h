@@ -299,19 +299,35 @@ typedef unsigned short in_port_t;
 # endif
 # ifndef __NIJI_D_uint16_t
 #  define __NIJI_D_uint16_t 1
+#  ifdef __UINT16_TYPE__
+typedef __UINT16_TYPE__ uint16_t;
+#  else
 typedef unsigned short uint16_t;
+#  endif
 # endif
 # ifndef __NIJI_D_uint32_t
 #  define __NIJI_D_uint32_t 1
+#  ifdef __UINT32_TYPE__
+typedef __UINT32_TYPE__ uint32_t;
+#  else
 typedef unsigned int uint32_t;
+#  endif
 # endif
 # ifndef __NIJI_D_uint64_t
 #  define __NIJI_D_uint64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ uint64_t;
+#  else
 typedef unsigned long uint64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_uint8_t
 #  define __NIJI_D_uint8_t 1
+#  ifdef __UINT8_TYPE__
+typedef __UINT8_TYPE__ uint8_t;
+#  else
 typedef unsigned char uint8_t;
+#  endif
 # endif
 #endif
 #if __NIJI_POSIX >= 199506
