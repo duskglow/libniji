@@ -24,7 +24,9 @@ Role shiki:~/w/sh3.
 - The first leg's handoff got this wrong. Of the 28 include-error groups, 12 were **new**: rendering a name alone broke
   them (`__USE_XOPEN2K` c17: pthread.h, sched.h, spawn.h, sys/timerfd.h, thread_db.h, threads.h, time.h;
   `__USE_POSIX199309` c17: arpa/nameser.h, resolv.h, signal.h, sys/param.h, sys/signal.h). The family rendering fixes
-  all 12, and they are no longer on the known list, so the check now holds them. The other 16 (`__USE_GNU`/`__USE_MISC`)
+  all 12. The check holds 10 of them, which are no longer on the known list. The `__USE_XOPEN2K` c17 groups of
+  sched.h and spawn.h still have all 14 of their rows on the known list (sched.h keeps its level gate, see above), so
+  they get no unit. Only the one-off regression check below shows they compile. The other 16 (`__USE_GNU`/`__USE_MISC`)
   predate this story.
 - Regression check (one-off, script outside the tree): compile status of every (probed name or none, -std=c89/c99/c11/
   c17/gnu89/gnu17, public header) on origin/next's libc-include against this branch's: 39,852 units per tree. 0 that
