@@ -695,7 +695,7 @@ fn a_failed_test_step_names_its_failures_under_its_fail_line() {
     // A step a signal stops (XTASK-GATE-HONEST item 2): its FAIL line says tooling, its failing tests are still named,
     // and this run's marker records it, so the marker stays for the next run.
     let marker = root.join("target").join(super::memory::BUILD_MARKER);
-    fs::write(&marker, "1\trun 1 did not end\n").unwrap();
+    super::memory::distrust_stopped_build(&root, "false", &[]).unwrap();
     let mut out: Vec<u8> = Vec::new();
     assert_eq!(step_out(&root, &log, "test -p niji-v", &mut sh("cat fails.txt; kill -KILL $$"), Some("niji-v"), &mut out), Outcome::Failed);
     let got = String::from_utf8(out).unwrap();
@@ -3608,6 +3608,18 @@ fn a_stopped_build_is_cleaned_before_the_next_run_builds() {
     assert!(!d.join("target").join(BUILD_MARKER).exists());
     distrust_stopped_build(&d, cargo.to_str().unwrap(), &names).unwrap();
     assert_eq!(fs::read_to_string(d.join("asked")).unwrap(), "clean -p niji-boundary\n", "no second clean");
+    // The real writers in a run's order: its marker, then one stopped step, then a second: end_build sees every stop
+    // and keeps the marker, and the next run cleans what this run built.
+    let marker = d.join("target").join(BUILD_MARKER);
+    super::memory::mark_stopped(&d, "test -p niji-a");
+    super::memory::end_build(&d);
+    assert_eq!(marker_read(&fs::read_to_string(&marker).expect("one stop keeps the marker")).1, "stopped steps: test -p niji-a");
+    super::memory::mark_stopped(&d, "test -p niji-b");
+    super::memory::end_build(&d);
+    assert_eq!(marker_read(&fs::read_to_string(&marker).expect("two stops keep the marker")).1, "stopped steps: test -p niji-a, test -p niji-b");
+    stamp("libniji_kernel-4567ef01.rlib", SystemTime::now());
+    distrust_stopped_build(&d, cargo.to_str().unwrap(), &names).unwrap();
+    assert_eq!(fs::read_to_string(d.join("asked")).unwrap(), "clean -p niji-boundary\nclean -p niji-kernel\n", "the next run cleans the stopped run's build");
     let _ = fs::remove_dir_all(&d);
 }
 

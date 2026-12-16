@@ -194,7 +194,8 @@ pub(crate) fn distrust_stopped_build(root: &Path, cargo: &str, names: &[String])
     }
     let _ = fs::create_dir_all(&target);
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    fs::write(&marker, format!("{now}\trun {} did not end", std::process::id())).map_err(|e| format!("cannot write {}: {e}", marker.display()))
+    // Every marker line ends in a newline: `mark_stopped` appends whole lines after it.
+    fs::write(&marker, format!("{now}\trun {} did not end\n", std::process::id())).map_err(|e| format!("cannot write {}: {e}", marker.display()))
 }
 
 /// The marker's text: when its run started (first line `<unix seconds>\t<why>`; unreadable: the epoch, so every
