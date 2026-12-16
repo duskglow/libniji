@@ -63,6 +63,7 @@ pub(crate) fn record_peaks(root: &Path, key: impl Fn(&str) -> String) {
 }
 
 /// The peak measured for step `label` in this process, if any.
+#[cfg(test)]
 pub(crate) fn measured(label: &str) -> Option<u64> {
     MEASURED.lock().unwrap_or_else(|e| e.into_inner()).get(label).copied()
 }

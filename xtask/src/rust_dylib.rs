@@ -844,7 +844,7 @@ pub(crate) fn read_manifest(dir: &str, text: &str, workspace: &str) -> Manifest 
     let section = |t: &str, want: &str| -> Vec<(String, String)> {
         let mut cur = String::new();
         let mut out = Vec::new();
-        for l in t.lines().map(|l| uncomment(l)) {
+        for l in t.lines().map(uncomment) {
             if let Some(h) = l.strip_prefix('[') {
                 cur = h.trim_end_matches(']').to_string();
             } else if cur == want && let Some((k, v)) = l.split_once('=') {
