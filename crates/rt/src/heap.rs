@@ -1590,6 +1590,10 @@ impl Heap {
         n
     }
 
+    /// Out of line: it runs once per thread exit, and its bytes stay out of the start-up text
+    /// that inlines [`Heap::park`].
+    #[cold]
+    #[inline(never)]
     fn park_cache<S: Sys, P: Pages>(&self, sys: &S, pages: &P, c: &Cache<'_>) {
         self.drop_large(Shared, sys, pages, c, 0);
         self.collect(sys, pages, c);
