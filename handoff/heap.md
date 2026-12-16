@@ -20,7 +20,7 @@ Earlier legs (1-11) are in this file's git history; what still holds is summaris
 - `heap_threads.rs::threads_exiting_together_leave_only_their_pools_head_warm`: 8 real threads on CPU 0 released from one
   barrier to park at once, 20 rounds; `selftest::parked_heap_caches_holding` must be 0.
 - Plants `handoff/HEAP-PARK-RELEASE-6.plants`: park-decision-split (decide before the push, push trusts it) and
-  trim-push-on-top (trim's old push-back): 2/2 CAUGHT by the deterministic test (job heap-park-release-6-plants-2 on the final head).
+  trim-push-on-top (trim's old push-back): 2/2 CAUGHT by the deterministic test (job heap-park-release-6-plants-3 on the final head).
 
 ## Numbers (refresh leg 2, mei, profile "fast", base = merge base 5ef914bd9, medians of 5, kB Private_Dirty)
 Job heap-park-release-6-shape-3 (`shape.sh head 5` on s1 at d291c3c5a, CPUs 16-23 = one NUMA node; base from baseline job
@@ -36,7 +36,7 @@ Harness fix: a libc.so.6 copied seconds before a run still has dirty page-cache 
 void). shape.sh now `sync`s the libraries before measuring.
 
 ## Next step
-1. Land (gate heap-park-release-6-gate-5 and plants heap-park-release-6-plants-2 on the final content).
+1. Land (gate heap-park-release-6-gate-5 and plants heap-park-release-6-plants-3 on the final content).
 2. P3 (process-wide bound on kept large blocks, ruling #13044) follows in the same files.
 
 ## Not to redo
