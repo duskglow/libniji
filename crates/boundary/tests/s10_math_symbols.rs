@@ -393,6 +393,48 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
     fpu::clear(&CSys, Flags::ALL);
 }
 
+/// The `long double` head's one check (D-10.140): a caller with the inexact trap unmasked in both
+/// units (as `feenableexcept (FE_INEXACT)` leaves them) takes the switched path, which delivers
+/// the trap, so `expl`, `logl` and `sinl` of 1.5 (inexact results) end the calling process with
+/// SIGFPE in every rounding direction. A head that ran its kernel without the check would only
+/// set the inexact flag and return.
+// ARCH(x86_64): MXCSR and the x87 control word in a forked child; no x87 on aarch64 (A-9)
+#[test]
+fn math_long_double_head_delivers_an_unmasked_inexact_trap_in_every_mode() {
+    // Clauses: s10_0_f_0.
+    use core::sync::atomic::{AtomicU32, Ordering};
+    use niji_boundary::selftest::{self, ChildEnd};
+    use niji_kernel::machine::Machine;
+    // The case a child runs (entry * 4 + rounding direction): set before each fork, so the
+    // child body is a plain `fn` that allocates nothing.
+    static CASE: AtomicU32 = AtomicU32::new(0);
+    fn body(sys: &CSys) -> i32 {
+        let case = CASE.load(Ordering::Relaxed);
+        let rc = case % 4;
+        let f: extern "C" fn(LdBits) -> LdBits = match case / 4 {
+            0 => m::niji_expl_bits,
+            1 => m::niji_logl_bits,
+            _ => m::niji_sinl_bits,
+        };
+        // Inexact unmasked: x87 PM (bit 5) and MXCSR PM (bit 12) clear; the direction in both.
+        let cw = (0x37f & !0x20 & !0xc00) | u16::try_from(rc << 10).unwrap_or(0);
+        // ARCH(x86_64): MXCSR and the x87 control word in a forked child; no x87 on aarch64 (A-9)
+        sys.set_x87_control(cw);
+        // ARCH(x86_64): MXCSR and the x87 control word in a forked child; no x87 on aarch64 (A-9)
+        sys.set_mxcsr((0x1f80 & !0x1000) | (rc << 13));
+        let _ = core::hint::black_box(f(LdBits::from_bits((0x3fff << 64) | (0xc << 60))));
+        0
+    }
+    let mut ends = Vec::new();
+    for case in 0..12 {
+        CASE.store(case, Ordering::Relaxed);
+        ends.push((case, selftest::in_child_quiet(body).expect("fork the trap child")));
+    }
+    let sigfpe = 8;
+    let bad: Vec<_> = ends.iter().filter(|(_, e)| *e != ChildEnd::Signaled(sigfpe)).collect();
+    assert!(bad.is_empty(), "children not ended by SIGFPE (case = entry * 4 + direction): {bad:?}");
+}
+
 /// Every argument of `args` through each double fast entry ([`math_double_fast_entry_matches_the_envelope_in_every_mode`]):
 /// the number checked and one line per mismatch.
 fn double_fast_entry_mismatches(args: &[(f64, f64)]) -> (usize, Vec<String>) {
