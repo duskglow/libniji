@@ -559,6 +559,7 @@ pub(crate) fn note_prctl(option: i64, arg2: i64) {
     if option == PR_SET_TSC && arg2 != PR_TSC_ENABLE {
         TSC_OFF.store(1, Ordering::Relaxed);
     }
+    // ARCH(x86_64): rdtsc and its PR_SET_TSC record (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
     #[cfg(not(target_arch = "x86_64"))]
     let _ = (option, arg2);
 }
