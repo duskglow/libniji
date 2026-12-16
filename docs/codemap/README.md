@@ -50,7 +50,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/dev/` | crates/legacy/src/accounting.rs:476 |
 | `/dev/console` | crates/boundary/src/fmtmsg.rs:302, crates/core/src/log.rs:66, crates/core/src/term.rs:506 |
 | `/dev/log` | crates/core/src/log.rs:64 |
-| `/dev/null` | crates/boundary/src/ld/trusted.rs:134, crates/boundary/src/selftest.rs:555, crates/boundary/src/spawn.rs:775, crates/boundary/src/spawn.rs:843, crates/rt/src/start.rs:274 |
+| `/dev/null` | crates/boundary/src/ld/trusted.rs:136, crates/boundary/src/selftest.rs:555, crates/boundary/src/spawn.rs:775, crates/boundary/src/spawn.rs:843, crates/rt/src/start.rs:274 |
 | `/dev/ptmx` | crates/core/src/term.rs:335, crates/core/src/term.rs:507 |
 | `/dev/pts/` | crates/core/src/term.rs:391, crates/core/src/term.rs:502 |
 | `/dev/shm` | crates/core/src/trust_report.rs:43, crates/core/src/trust_report.rs:389 |
@@ -74,7 +74,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/etc/ld.so.conf` | crates/ld/src/ldconfig/mod.rs:190 |
 | `/etc/locale.conf` | crates/locale/src/cmds.rs:17 |
 | `/etc/locale.gen` | crates/locale/src/cmds.rs:15 |
-| `/etc/localtime` | crates/core/src/time.rs:44 |
+| `/etc/localtime` | crates/core/src/time.rs:46 |
 | `/etc/netgroup` | crates/legacy/src/nss.rs:93 |
 | `/etc/networks` | crates/legacy/src/nss.rs:88 |
 | `/etc/niji/execstack.d` | crates/ld/src/exec_list.rs:14 |
@@ -91,10 +91,10 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/a` | crates/kernel/src/path.rs:22 |
 | `/proc/ab` | crates/kernel/src/path.rs:15, crates/kernel/src/path.rs:15 |
 | `/proc/loadavg` | crates/core/src/system.rs:191, crates/kernel/src/path.rs:10 |
-| `/proc/self` | crates/boundary/src/ld/trusted.rs:111 |
+| `/proc/self` | crates/boundary/src/ld/trusted.rs:113 |
 | `/proc/self/auxv` | crates/boundary/src/sys.rs:384 |
 | `/proc/self/environ` | crates/boundary/src/ld/exec_stack.rs:373, crates/core/src/trust_report.rs:280 |
-| `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/link.rs:714, crates/boundary/src/ld/trusted.rs:30 |
+| `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/link.rs:714, crates/boundary/src/ld/trusted.rs:32 |
 | `/proc/self/fd` | crates/core/src/process.rs:451, crates/legacy/src/io_compat.rs:39 |
 | `/proc/self/fd/` | crates/boundary/src/ld/exec_stack.rs:396, crates/core/src/term.rs:462, crates/legacy/src/fs_compat.rs:66 |
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:453 |
@@ -109,10 +109,10 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/self/task` | crates/boundary/src/selftest.rs:47 |
 | `/proc/self/task/` | crates/legacy/src/pthread_compat.rs:352 |
 | `/proc/self/task/4321/comm` | crates/legacy/src/pthread_compat.rs:443 |
-| `/proc/self/uid_map` | crates/core/src/time.rs:157 |
+| `/proc/self/uid_map` | crates/core/src/time.rs:212 |
 | `/proc/stat` | crates/core/src/system.rs:331 |
 | `/proc/sys/kernel/ngroups_max` | crates/core/src/system.rs:502 |
-| `/proc/sys/kernel/overflowuid` | crates/core/src/time.rs:150 |
+| `/proc/sys/kernel/overflowuid` | crates/core/src/time.rs:191 |
 | `/proc/sys/kernel/random/boot_id` | crates/legacy/src/nscache.rs:352 |
 | `/proc/sys/vm/mmap_min_addr` | crates/boundary/src/dispatch.rs:359 |
 | `/proc/thread-self` | crates/boundary/src/selftest.rs:44, crates/spectest/src/elapsed.rs:172 |
@@ -136,7 +136,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/usr/share/locale` | crates/legacy/src/intl.rs:61 |
 | `/usr/share/locale-langpack` | crates/legacy/src/intl.rs:65 |
 | `/usr/share/locale/locale.alias` | crates/core/src/locale/mod.rs:644 |
-| `/usr/share/zoneinfo` | crates/core/src/time.rs:46 |
+| `/usr/share/zoneinfo` | crates/core/src/time.rs:48 |
 | `/var/log/wtmp` | crates/legacy/src/accounting.rs:39 |
 | `/var/run/utmp` | crates/legacy/src/accounting.rs:37 |
 
