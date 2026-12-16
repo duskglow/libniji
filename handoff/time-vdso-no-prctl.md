@@ -25,7 +25,15 @@ allowed (libtest names its threads with it). `enosys_fallbacks`: `time_reads_mak
 `vdso_clocks_make_no_system_call`. `appendix_a_primitives` `k_clock_gettime`: settable clocks, `time`,
 `gettimeofday` agree with the system call. Plants: `handoff/TIME-VDSO-NO-PRCTL-plants.txt`.
 
+## Counts (instructions:u per call, probe loop included, (2M - 1M calls) / 1M, kvm-clock build host, not booked)
+glibc vs libniji: clock_gettime(MONOTONIC) 337 / 349, (REALTIME) 340 / 349, (MONOTONIC_COARSE) 291 / 303,
+time() 47 / 82, gettimeofday() 152 / 213, localtime(time()) with a file zone 1036 / 928.
+prctl per process with a file zone: 1 -> 0 (strace). The clock paths are unchanged by this branch.
+
 ## Not done / next
-- Timing on the booked Skylake-SP was not run: the clock rows' code is unchanged (counts in the report).
+- Timing on the booked Skylake-SP was not run (the clock rows' code is unchanged).
+- Next (not this branch): `time()` (+35) and `gettimeofday()` (+61) are above glibc. `gettimeofday` goes
+  through `clock_gettime(REALTIME)` and a division in `clock_compat`, not the vDSO's own entry
+  (`Sys::gettimeofday` exists); `time` pays `vdso_fn`'s out-of-line call. A follow-up story, with bench rows.
 - Item 3: rerun `probe.c`-style strace on the kanon VM when it arrives; if glibc shows 0 and libniji
   not, compare `AT_SYSINFO_EHDR` handling under that start path (PT_INTERP vs explicit loader).
