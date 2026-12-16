@@ -53,6 +53,10 @@
 set -eu
 umask 022
 export LC_ALL=C TZ=UTC
+# The RELRO ratchets of D-X.1002 are exact for the pinned toolchain only: a package build reports them and
+# builds on. A value the caller set (enforce, or empty) is kept.
+: "${NIJI_LAYOUT_RATCHETS=report}"
+export NIJI_LAYOUT_RATCHETS
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)

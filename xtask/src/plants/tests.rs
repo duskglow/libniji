@@ -950,6 +950,18 @@ fn plants_lines_parse() {
     assert_eq!((l[1].cmd.as_str(), &l[1].expect, l[1].layout), ("c3", &Expect::RcOnly, true));
     assert!(!l[2].layout);
     assert!(parse_plants("a | f | lit:x ==> y | c | msg:X | layout:yes").unwrap_err().contains("layout:traced"));
+    // XTASK-GATE-HONEST: a malformed row is refused when the file is read, naming the line and the field: a
+    // misspelt expectation (else a pipe stage of the command, the expectation lost) and a regex grep -E refuses
+    // (else it never matches: WARN-NO-MSG after the whole run).
+    for (row, field) in [("q | f | lit:x ==> y | c | msq:FAILED", "field 5 (expectation) `msq:FAILED`"), ("q | f | lit:x ==> y | c | msg FAILED", "field 5 (expectation)"), ("q | f | lit:x ==> y | c1 | c2 | Equivalent: same", "field 6 (expectation)"), ("q | f | lit:x ==> y | c | msg:a(b", "field 5 (msg): `a(b`")] {
+        let e = parse_plants(&format!("# head
+{row}
+")).unwrap_err();
+        assert!(e.starts_with("line 2: ") && e.contains(field), "{row}: {e}");
+    }
+    // A command that pipes keeps parsing, and an ERE with alternation and classes is accepted.
+    assert_eq!(parse_line("q | f | lit:x ==> y | c | grep -q x").unwrap().cmd, "c | grep -q x");
+    assert!(parse_line("q | f | lit:x ==> y | c | msg:(FAILED|panicked)[[:space:]]+at").is_ok());
 }
 
 // no spec clause: the default per-plant limit is 600 s (the project rule), and --timeout overrides it

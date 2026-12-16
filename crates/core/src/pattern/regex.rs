@@ -263,6 +263,8 @@ pub fn regcomp_code(e: ReError) -> i32 {
     if e == ReError::ERParen { ReError::EParen.code() } else { e.code() }
 }
 
+/// `regerror`'s messages by code, NUL-terminated; read at build time only, as the pool [`Messages`]
+/// (D-X.1001; docs/plans/RELRO-TABLES.md T8).
 const MESSAGES: [&[u8]; 17] = [
     b"Success\0",
     b"No match\0",
@@ -283,13 +285,19 @@ const MESSAGES: [&[u8]; 17] = [
     b"Unmatched ) or \\)\0",
 ];
 
+const MESSAGE_SRC: [&str; MESSAGES.len()] = niji_kernel::const_column!(MESSAGES, |m| niji_kernel::strpool::c_text(m));
+niji_kernel::str_pool!(
+    /// [`MESSAGES`], row for row.
+    Messages = MESSAGE_SRC
+);
+
 /// The text of an error code that no message names (`regerror` for a code outside 0-16), with
 /// its terminator.
 const UNKNOWN_MESSAGE: &[u8] = b"Unknown error\0";
 
 /// The message for `code` (`regerror`, `re_compile_pattern`) followed by a NUL byte.
 pub fn message_z(code: i32) -> &'static [u8] {
-    usize::try_from(code).ok().and_then(|i| MESSAGES.get(i)).copied().unwrap_or(UNKNOWN_MESSAGE)
+    usize::try_from(code).ok().and_then(<Messages as niji_kernel::strpool::Pool>::get_c).unwrap_or(UNKNOWN_MESSAGE)
 }
 
 /// The message for `code`, without the terminator.
@@ -1020,6 +1028,16 @@ mod plain_tests {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::type_complexity)]
 mod block_tests {
     use super::*;
+
+    // §14 regerror: every pooled message reads back as its source (D-X.1001); other codes are unknown.
+    #[test]
+    fn pooled_messages_equal_their_source() {
+        assert_eq!(niji_kernel::strpool::mismatch::<Messages>(&MESSAGE_SRC), None);
+        for (code, m) in (0i32..).zip(MESSAGES) {
+            assert_eq!(message_z(code), m, "{code}");
+        }
+        assert_eq!((message(16), message(17), message(-1)), (&b"Unmatched ) or \\)"[..], &b"Unknown error"[..], &b"Unknown error"[..]));
+    }
 
     extern crate std;
     use std::vec::Vec;

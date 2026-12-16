@@ -1,0 +1,3 @@
+# GETATTR-AFFINITY-OPTIONAL (D-22.40): pthread_getattr_np returns 0 with an unset affinity when sched_getaffinity
+# answers ENOSYS. affinity_sandbox.h (s22_getattr_affinity static, s22_getattr_affinity_dyn on both) must catch it.
+enosys-fails-again | crates/boundary/src/pthread.rs | lit:        Err(Errno::ENOSYS) => {} ==>        Err(Errno::ENOSYS) => return Err(Errno::ENOSYS), | cargo test -p niji --test s22_threads_clauses s22_2_c_4 | msg:FAIL s22_getattr_affinity

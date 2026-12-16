@@ -973,6 +973,51 @@ pub fn names_products(text: &str) -> bool {
         || text.contains("conformance")
 }
 
+/// XTASK-GATE-HONEST item 1: the text of every file `files` compile through a literal `#[path = "..."]` or
+/// `include!("...")` (each resolved against the including file's directory, as rustc resolves an outline module's
+/// path attribute), followed transitively, wherever it lives (another crate's `tests/support/`). The products
+/// classification reads it beside the target's own text: `corpus.rs`, reached from niji-products' corpus modules,
+/// names `target/niji/libc.a` and its own text does not. A file that cannot be read adds nothing.
+pub fn path_included_text(files: &[PathBuf]) -> String {
+    let mut seen: BTreeSet<PathBuf> = files.iter().cloned().collect();
+    let mut stack: Vec<PathBuf> = files.to_vec();
+    let mut out = String::new();
+    while let Some(f) = stack.pop() {
+        let text = read(&f);
+        if !files.contains(&f) {
+            out.push('\n');
+            out.push_str(&text);
+        }
+        let dir = f.parent().map(Path::to_path_buf).unwrap_or_default();
+        for l in text.lines().map(str::trim).filter(|l| !l.starts_with("//")) {
+            if !(l.starts_with("#[path") || l.contains("include!(")) {
+                continue;
+            }
+            let Some(lit) = l.split('"').nth(1).filter(|s| s.ends_with(".rs")) else { continue };
+            let next = normalize(&dir.join(lit));
+            if seen.insert(next.clone()) {
+                stack.push(next);
+            }
+        }
+    }
+    out
+}
+
+/// `a/b/../c` as `a/c` (lexically; the files followed are in the tree, no symlinks are resolved).
+fn normalize(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::ParentDir if out.file_name().is_some() => {
+                out.pop();
+            }
+            std::path::Component::CurDir => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 impl Repo {
     /// XTASK-AFFECTED-LAYOUT: can a change to `f` change what a static program links from `libc.a`? A source,
     /// data file or build script of a crate the libc product links (not a module compiled only for tests or only
@@ -1105,7 +1150,7 @@ impl Repo {
                     for f in sorted_dir(p) {
                         let Some(name) = f.file_name().and_then(|s| s.to_str()).and_then(|n| n.strip_suffix(".rs")).filter(|n| *n != "main").map(str::to_string) else { continue };
                         let text = read(&f);
-                        let products = names_products(&text);
+                        let products = names_products(&text) || names_products(&path_included_text(std::slice::from_ref(&f)));
                         targets.push(Target { krate: c.name.clone(), sections: sections_of(&name, &text), refs: refs_of(&text, &aliases), name, support: BTreeSet::new(), products, own: text.len(), text, uses: None, idents: Default::default() });
                     }
                 }
@@ -1123,10 +1168,12 @@ impl Repo {
                     continue;
                 };
                 let mut text = read(&file);
+                let mut own_files = vec![file.clone()];
                 if p.is_dir() {
                     let mut all = Vec::new();
                     files_under(p, &["rs", "c", "h"], &mut all);
                     text = all.iter().map(|f| read(f)).collect::<Vec<_>>().join("\n");
+                    own_files = all.into_iter().filter(|f| f.extension().is_some_and(|e| e == "rs")).collect();
                 }
                 let own = text.len();
                 // The support directories the target names: as before, by the text read so far (its own, then the files
@@ -1195,7 +1242,7 @@ impl Repo {
                 if !closed {
                     refs = refs_of(&text, &aliases);
                 }
-                let products = names_products(&text);
+                let products = names_products(&text) || names_products(&path_included_text(&own_files));
                 targets.push(Target { krate: c.name.clone(), sections: sections_of(&name, &text), refs, name, support, products, text, own, uses, idents: Default::default() });
             }
             support_rust.extend(support_files.values().flatten().map(|(rel, ..)| rel).filter(|r| r.ends_with(".rs")).cloned());

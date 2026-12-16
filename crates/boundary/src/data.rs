@@ -160,13 +160,18 @@ data_word!(
 // signal descriptions and abbreviations (`niji_legacy::signal_compat`), NULL for 0 and for
 // the numbers without one, as glibc's `GLIBC_2.3.3` objects.
 
-// A `const fn` loop over fixed sizes: `i` stays below 32 and both arrays are larger.
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
-const fn sig_table(t: &'static [&'static [u8]; 32]) -> [AtomicPtr<u8>; 65] {
+// A `const fn` loop over fixed sizes: `i` stays below 32, the pool's rows and both arrays are larger,
+// and each row's offset lies in its pool's text (its build checks it). The pointers are the pool's
+// strings, as `sigdescr_np` and `sigabbrev_np` give them.
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions)]
+const fn sig_table<P: niji_kernel::strpool::Pool>() -> [AtomicPtr<u8>; 65] {
     let mut out = [const { AtomicPtr::new(core::ptr::null_mut()) }; 65];
     let mut i = 1;
     while i < 32 {
-        out[i] = AtomicPtr::new(t[i].as_ptr().cast_mut());
+        let (at, n) = P::ROWS[i];
+        if n != 0 {
+            out[i] = AtomicPtr::new(P::TEXT.as_ptr().wrapping_add(at as usize).cast_mut());
+        }
         i += 1;
     }
     out
@@ -175,15 +180,15 @@ const fn sig_table(t: &'static [&'static [u8]; 32]) -> [AtomicPtr<u8>; 65] {
 // Not exported from here, as the malloc hooks above (LG-6: `compat_aliases.S`).
 compat_word!(
     /// `sys_siglist` (compat).
-    sys_siglist: [AtomicPtr<u8>; 65] = sig_table(&niji_legacy::signal_compat::DESCRIPTIONS)
+    sys_siglist: [AtomicPtr<u8>; 65] = sig_table::<niji_legacy::signal_compat::Descriptions>()
 );
 compat_word!(
     /// `_sys_siglist` (compat).
-    _sys_siglist: [AtomicPtr<u8>; 65] = sig_table(&niji_legacy::signal_compat::DESCRIPTIONS)
+    _sys_siglist: [AtomicPtr<u8>; 65] = sig_table::<niji_legacy::signal_compat::Descriptions>()
 );
 compat_word!(
     /// `sys_sigabbrev` (compat).
-    sys_sigabbrev: [AtomicPtr<u8>; 65] = sig_table(&niji_legacy::signal_compat::ABBREVIATIONS)
+    sys_sigabbrev: [AtomicPtr<u8>; 65] = sig_table::<niji_legacy::signal_compat::Abbreviations>()
 );
 
 // ------------------------------------------------------------------------------ threads (§22)

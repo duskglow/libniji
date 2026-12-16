@@ -1057,7 +1057,7 @@ pub fn elem_fast<const HW: u8, A: Denorm + Pin, R: CVal<C = R> + Denorm>(
 }
 
 /// [`elem_fast`] for a function whose quick phase is also proved in the directed rounding
-/// directions (D-10.94; `double` exp): under a caller's word that is the default one but for its
+/// directions (D-10.94, D-10.143; `double` exp, log): under a caller's word that is the default one but for its
 /// rounding field, `dir` runs in place in the caller's direction, on the MXCSR value read once on
 /// entry, under the same contract as `fast` (it answers only where its arithmetic raises exactly
 /// inexact); a refusal, and every other word, takes the switched path as before.

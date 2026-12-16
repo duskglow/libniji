@@ -56,12 +56,17 @@ pub(super) fn parse_line(line: &str) -> Result<Plant, String> {
     let (id, path, pattern) = (fields[0], fields[1], fields[2]);
     // The last field (from the fifth on) is the expectation; a `cmd` may itself contain ` | `.
     let last = if fields.len() >= 5 { fields[fields.len() - 1] } else { "" };
+    let field = fields.len();
     let expect = if let Some(re) = last.strip_prefix("msg:") {
-        if re.is_empty() { return Err("msg: needs a regex".into()) }
+        if re.is_empty() { return Err(format!("field {field} (msg): msg: needs a regex")) }
+        ere_valid(re).map_err(|e| format!("field {field} (msg): `{re}` is no extended regular expression the judge's grep -E reads: {e}"))?;
         Expect::Msg(re.to_string())
     } else if let Some(why) = last.strip_prefix("equivalent:") {
         if why.trim().is_empty() { return Err("equivalent: needs a reason".into()) }
         Expect::Equivalent(why.trim().to_string())
+    } else if fields.len() >= 5 && looks_like_expectation(last) {
+        // Read as one more ` | ` part of the command it would run as a shell pipe stage, its expectation lost.
+        return Err(format!("field {field} (expectation) `{last}`: an expectation is `msg:<regex>` or `equivalent:<reason>` (a trailing mark is `layout:traced` or `skips:<set>,...`)"));
     } else {
         Expect::RcOnly
     };
@@ -103,6 +108,24 @@ pub(super) fn parse_line(line: &str) -> Result<Plant, String> {
         }
     }
     Ok(Plant { id: id.to_string(), path: path.to_string(), pattern, cmd, expect, layout, skips: skips.unwrap_or_default() })
+}
+
+/// A last field that reads as a misspelt expectation or mark (`msq:x`, `Msg:x`, `msg x`, `equivalent same`) rather
+/// than a pipe stage of the command: a word of letters, `-` and `_` followed by `:`, or `msg`/`equivalent` and a space.
+pub(super) fn looks_like_expectation(last: &str) -> bool {
+    let word = last.split(':').next().unwrap_or("");
+    (last.contains(':') && !word.is_empty() && word.chars().all(|c| c.is_ascii_alphabetic() || "-_".contains(c)))
+        || ["msg ", "equivalent "].iter().any(|k| last.to_ascii_lowercase().starts_with(k))
+}
+
+/// `Err` with grep's complaint when `re` is no extended regular expression `grep -E` accepts (status 2), as the
+/// judge reads it (`exec::log_matches`): a bad one would never match and read as WARN-NO-MSG.
+pub(super) fn ere_valid(re: &str) -> Result<(), String> {
+    let out = Command::new("grep").args(["-q", "-E", "-e", re]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output().map_err(|e| format!("cannot run grep: {e}"))?;
+    if out.status.code() == Some(2) {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    Ok(())
 }
 
 /// A `perl:` pattern is one `s` substitution changing one site: no `g` (every site) and no `r`
