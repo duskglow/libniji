@@ -1,6 +1,6 @@
 # PRODUCT-CACHE-KEY-XTASK: handoff (complete)
 
-Branch `task/product-cache-key-xtask`. The code head is c62de49d8: gated by xtask-test-4 and plants-4. The measurement ran on 14ef34c5d, and the commits
+Branch `task/product-cache-key-xtask`. The code head is c62de49d8: gated by xtask-test-5 and plants-5. The measurement ran on 14ef34c5d, and the commits
 after it only rewrap lines.
 
 ## What is in place
