@@ -78,3 +78,18 @@ Heap design, tests, plants (7/7), base/head counts, the §9 layout and signature
   This DOES NOT MATCH leg 5 (head 592-768 kB, base ~950 kB on the pre-merge head). Unexplained; base on current next not measured.
 - Next: (1) list affected targets, flake-check the xtask test with --repeat 10; (2) measure burst and gui `8 0` on the merge base
   73f10066a built on the same role (same harness) to learn whether the change still gains on current next; (3) gate, handback-check.
+
+## Leg 10 (HEAP-PARK-RELEASE-4, refresh 3, last of the run): ended INCOMPLETE on context
+- origin/next moved to 5ef914bd9 (review docs only; merges clean); not merged.
+- xtask red, likely cause (not proven by a repeat): every_build_of_a_run_gets_one_build_tag runs in its own temp dir (pid-keyed), so
+  plants2 sharing the role's warm pool is not it. take_warm(.., 1) returns None only when copy-2.lock is still flock-held. Likely an
+  open-file-description race: another test thread's spawned child (between fork/clone and exec) still holds the lock fd after the
+  run drops it. That is an xtask test defect, not this change (no xtask file differs from next). Flake check still not run:
+  `--only` rejects both `xtask tests that run no products` and `xtask unit tests (cargo test -p xtask)`; find the exact name
+  (affected --help/--list output format) before --repeat 10.
+- Job heap-park-release-4-headshape (plain jobrun) never started (empty log); headshape2 (jobrun --script) ran, but
+  shape.sh reached mei empty (ssh `< file </dev/null`: the last redirect wins), so it measured nothing. ~/work/HEAP-PARK-RELEASE-4/
+  shape.sh must be copied again before use. The base worktree is at .scratch/HEAP-PARK-RELEASE-4/base (73f10066a).
+- Next (in order): (1) copy shape.sh again; on the role synced from the base worktree (--base), run it as `baseline` with tag base; resync
+  head, run it with tag head: this tells whether burst/gui still gain over next (leg 9: head 3.9-4.6 MB burst vs leg 5's 0.6-0.8 MB);
+  (2) find the --only name, run --repeat 10 on the xtask test; (3) gate3 (gate.sh) on the synced final head, handback-check.
