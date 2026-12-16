@@ -1,0 +1,35 @@
+{
+ "task": "RELEASE-SNAPSHOT-1216B",
+ "result": "snapshot 2026-12-16.2 of 73f10066a SNAPSHOT-READY (114 pass, 0 fail, 0 new, 45 recorded); the source package builds with the pinned rustc (1k(a): 262 words = bound 262, rc 0) and in Yohane's stage 4 root with rustc 1.95.0+dfsg1 (1k(b): sbuild rc 0, guard reported 274 > 262 and the build went on; libniji#43); debs 9/9 identical, rustc-web 1.96 9/9, six builds + web pair identical on 54 layout lines; steps 0/1/1b-1l pass (1l libniji#44 item 1: 5 rows = stock, 12-16.1 debs 3/5 differ); staging 12/12",
+ "branch": "task/release-snapshot-1216b",
+ "head": "0795ee7a9",
+ "jobs": [
+  {"host": "shiki", "label": "snap-20261216-2-debs-1"},
+  {"host": "shiki", "label": "snap-20261216-2-gate-1"},
+  {"host": "shiki", "label": "snap-20261216-2-plants-1"},
+  {"host": "shiki", "label": "snap-20261216-2-heapnode-1"},
+  {"host": "keke", "label": "snap-20261216-2-hc-1"},
+  {"host": "keke", "label": "snap-20261216-2-gaimass-1"},
+  {"host": "mei", "label": "snap-20261216-2-cdiff-1"},
+  {"host": "keke", "label": "release-snapshot-1216b-ybuild"},
+  {"host": "shiki", "label": "release-snapshot-1216b-gate-b1"}
+ ],
+ "rulings": [],
+ "informational": [
+  "libniji start-up: -1776 user instructions and -2 user page faults on every libniji row on both CPU classes, res0 -5563 and -3 (syscalls unchanged; 12-16.1 products and the reference exact): A-108/A-111, team #168. The res0 extra is not attributed (not bisected)",
+  "1k(b) used Yohane's archive as the build-deps source for the proof only (ruling #13154): the stage 4 root's only apt source is Yohane's archive and rustc 1.95.0+dfsg1 exists nowhere else on the LAN; output deleted, never staged or compared",
+  "Under Yohane's rustc 1.95.0+dfsg1 the RELRO string tables hold 274 relocated words vs the bound 262 (pinned 1.95.0: 262): the package build reports it (2 WARNING lines) and goes on, as RELRO-GUARD-PACKAGE-BUILD-2 intends; story gates and CI still enforce the bound with the pinned toolchain",
+  "no release-note fragment for RELRO-GUARD-PACKAGE-BUILD-2 (the libniji#43 fix), RELRO-STRPOOL-CORE-2 or RELRO-STRPOOL-LEGACY",
+  "1j(c) not run: firefox-esr is not in the Yohane stage 4 root (0 entries in the tarball) and not on the build hosts; 1d(b) not run: bindgen not installed (aux-info table, 0 blocking, is the bar)",
+  "HEAP-PARK-RELEASE-2 is not in this snapshot (not landed at the cut)",
+  "~/src/liella-ops/tools/sync_role.sh has no exec bit; ran it with bash"
+ ],
+ "refused": [
+  "shift 1: a python3 heredoc edit of role STATE.md (auto-mode classifier); used the Edit tool instead"
+ ],
+ "impact": [
+  {"kind": "unblock", "what": "snapshot 2026-12-16.2 builds from source in Yohane's stage 4 root (libniji#43), carrying #41, #44 item 1 and #42 P1 to alpha 4", "before": null, "after": null, "unit": null, "measured": true},
+  {"kind": "perf", "what": "libniji dynamic start-up, pie0 user instructions, Zen 1 (startup min)", "before": 110396, "after": 108620, "unit": "instr", "measured": true},
+  {"kind": "faults", "what": "libniji dynamic start-up, pie0 user page faults, Zen 1", "before": 41, "after": 39, "unit": "faults", "measured": true}
+ ]
+}

@@ -1,4 +1,4 @@
-# RELEASE-SNAPSHOT-1216B: snapshot 2026-12-16.2 of 73f10066a (package builds with Yohane's rustc 1.95, libniji#43): IN PROGRESS (shift 2: cdiff pending)
+# RELEASE-SNAPSHOT-1216B: snapshot 2026-12-16.2 of 73f10066a (package builds with Yohane's rustc 1.95, libniji#43): COMPLETE (snapshot-ready 73f10066a)
 
 Branch `task/release-snapshot-1216b`. Snapshot head `73f10066a62cbb814667f542f66ece2d5dcbd8aa` (origin/next at start, commit date
 12-16 17:01Z). Serial **2026-12-16.2**, prev 2026-12-16.1 (`~/w/.scratch/RELEASE-SNAPSHOT-1216A/st161`). HEAP-PARK-RELEASE-2 NOT in.
@@ -55,11 +55,13 @@ vmid.sh aside_step.py restore-tree.sh waitgai.sh waitstep1.sh layout6.py libsha.
   0795ee7a9 reference kstart pie0 median spread on Skylake-SP. Next free A-113. Team post #168 (start-up finding to coordinator).
 - Staging keke ~/release-staging/snapshot-20261216.2: sha256sum -c 12/12 OK, = role kit 12/12 (niji6 '.' vs '~', same sha).
 - Gate b1: shiki sh3 synced at 0795ee7a9 (--base origin/next; sync_role.sh lacks the exec bit, run with bash), job
-  release-snapshot-1216b-gate-b1 started 19:47Z.
+  release-snapshot-1216b-gate-b1 started 19:47Z: rc 0, 1 suite, 14 passed, 0 SKIPPED.
+- Driver ended 20:32Z (17:25 -> 20:32Z = 3 h 07 min; 1216A 3 h 17 min). cdiff rc 0 5956 s: 437 packages, 85 differing (all recorded),
+  rerun kept 11, no NODATA. g14b / g14bstock rc 1 (standing).
+- FINAL verdict: `SNAPSHOT-READY 73f10066a62cbb814667f542f66ece2d5dcbd8aa`; 114 pass, 0 fail, 0 not run; 0 new, 45 recorded.
+  report.txt: 0 FAIL, 0 NEW lines. Gated head 0795ee7a9 (A-112); records commits on top touch handoff/ only.
 
-## Next steps
-1. Wait for gate b1 (scratch waitjob.sh shiki release-snapshot-1216b-gate-b1) and cdiff on mei (driver; started ~19:45Z, 440 pkgs).
-2. When the driver ends: validate.py verdict; classify any cdiff NEW (A-113 next; compare diff.tsv libniji column first). If an A-entry
-   is added, gate b2 at the new head.
-3. Records commit (this handoff COMPLETE + handoff/reports/RELEASE-SNAPSHOT-1216B.json), push, ops handback-check with
-   --jobs "snap-20261216-2-debs-1, keke:snap-20261216-2-hc-1, mei:snap-20261216-2-cdiff-1, release-snapshot-1216b-gate-b1" --head.
+## Decisions in force / not to redo
+- Next free A-id: A-113. 1k(b) evidence: agent scratch evidence-1k/. Release notes d04298642 (4 fragments kept for this snapshot).
+- Nothing left in this run. The coordinator publishes the tag and tells Yohane.
+
