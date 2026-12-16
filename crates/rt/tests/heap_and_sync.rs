@@ -38,6 +38,8 @@ struct FakePages {
     /// Every `wipe` (address, length), in order, and every range kept out of core dumps.
     wiped: RefCell<Vec<(usize, usize)>>,
     undumped: RefCell<Vec<(usize, usize)>>,
+    /// Every range advised against transparent huge pages (D-3.36), in order.
+    no_huge: RefCell<Vec<(usize, usize)>>,
     /// The shard the "calling thread" is on.
     shard: Cell<usize>,
     /// How often the heap read the calling thread's node (`Pages::shard`).
@@ -99,6 +101,7 @@ impl FakePages {
             discarded: RefCell::new(0),
             wiped: RefCell::new(Vec::new()),
             undumped: RefCell::new(Vec::new()),
+            no_huge: RefCell::new(Vec::new()),
             shard: Cell::new(0),
             shard_reads: Cell::new(0),
             nodes: Cell::new(2),
@@ -193,6 +196,11 @@ impl Pages for FakePages {
     fn exclude_from_dumps(&self, addr: usize, len: usize) {
         assert_eq!(self.maps.borrow().get(&addr).map(|m| m.len), Some(len), "exactly a mapping");
         self.undumped.borrow_mut().push((addr, len));
+    }
+    fn no_huge(&self, addr: usize, len: usize) {
+        let (base, m) = self.mapping_of(addr);
+        assert!(len > 0 && addr + len <= base + m.len, "advice inside one mapping");
+        self.no_huge.borrow_mut().push((addr, len));
     }
     fn words(&self, addr: usize, n: usize) -> &[AtomicU64] {
         let (base, m) = self.mapping_of(addr);
@@ -477,6 +485,137 @@ fn a_raised_address_space_limit_lets_the_heap_grow() {
         heap.free(&CSys, &pages, b).unwrap();
     }
     assert_eq!(heap.stats(&CSys, &pages).in_use, 0);
+}
+
+#[test]
+fn every_segment_byte_is_advised_against_huge_pages() {
+    // Trace: D-3.36 (no spec clause: footprint). The first reservation (tables, first cache chunk
+    // and first segment, one mapping), each growth in place and a later segment are advised
+    // against transparent huge pages, all of each, when they are made: 20 MiB of 1 KiB blocks
+    // grows the first segment past its 16 slabs and maps a second one. Large blocks are not
+    // segments and are not advised.
+    let pages = FakePages::new();
+    pages.nodes.set(1);
+    let heap = Heap::new();
+    let first = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 24, ALIGN).unwrap().addr;
+    let (base, m) = pages.mapping_of(first);
+    assert_eq!(*pages.no_huge.borrow(), [(base, m.len)], "the first reservation, whole, at once");
+    let mut blocks = vec![first];
+    for _ in 0..20 * 1024 {
+        blocks.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 1024, ALIGN).unwrap().addr);
+    }
+    let big = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 4 << 20, ALIGN).unwrap().addr;
+    let advised = pages.no_huge.borrow().clone();
+    let segments: std::collections::BTreeSet<usize> = blocks.iter().map(|&b| pages.mapping_of(b).0).collect();
+    assert!(segments.len() >= 2, "a later segment was mapped: {segments:x?}");
+    assert!(advised.len() > segments.len(), "growth in place was advised too: {advised:x?}");
+    for &s in &segments {
+        let len = pages.maps.borrow()[&s].len;
+        let mut covered: Vec<(usize, usize)> = advised.iter().copied().filter(|&(a, _)| a >= s && a < s + len).collect();
+        covered.sort_unstable();
+        let end = covered.iter().fold(s, |at, &(a, l)| {
+            assert_eq!(a, at, "segment {s:#x}: advised ranges are contiguous, no gap at {at:#x}");
+            a + l
+        });
+        assert_eq!(end, s + len, "segment {s:#x}: advised to its end");
+    }
+    assert!(!advised.iter().any(|&(a, _)| pages.mapping_of(a).0 == pages.mapping_of(big).0), "a large block is not advised");
+    for b in blocks.into_iter().chain([big]) {
+        heap.free(&CSys, &pages, b).unwrap();
+    }
+}
+
+/// The real page source with a cache word of its own: the heap's segments in this (host C
+/// library) process, mapped and advised as libniji's are.
+struct RealPages;
+
+static REAL_SLOT: AtomicUsize = AtomicUsize::new(0);
+
+impl Pages for RealPages {
+    type General = Self;
+    fn general(&self) -> &Self {
+        self
+    }
+    fn map(&self, len: usize, align: usize, node: Option<u32>) -> Option<usize> {
+        niji_boundary::heap::KernelPages.map(len, align, node)
+    }
+    fn unmap(&self, addr: usize, len: usize) {
+        niji_boundary::heap::KernelPages.unmap(addr, len);
+    }
+    fn discard(&self, addr: usize, len: usize) {
+        niji_boundary::heap::KernelPages.discard(addr, len);
+    }
+    fn remap(&self, addr: usize, old_len: usize, new_len: usize) -> Option<usize> {
+        niji_boundary::heap::KernelPages.remap(addr, old_len, new_len)
+    }
+    fn map_room(&self, head: usize, len: usize, room: usize, align: usize, node: Option<u32>) -> Option<usize> {
+        niji_boundary::heap::KernelPages.map_room(head, len, room, align, node)
+    }
+    fn grow(&self, addr: usize, len: usize, node: Option<u32>) -> bool {
+        niji_boundary::heap::KernelPages.grow(addr, len, node)
+    }
+    fn wipe(&self, addr: usize, len: usize) {
+        niji_boundary::heap::KernelPages.wipe(addr, len);
+    }
+    fn no_huge(&self, addr: usize, len: usize) {
+        niji_boundary::heap::KernelPages.no_huge(addr, len);
+    }
+    fn words(&self, addr: usize, n: usize) -> &[AtomicU64] {
+        niji_boundary::heap::KernelPages.words(addr, n)
+    }
+    fn allowed_nodes(&self) -> usize {
+        1
+    }
+    fn cache_slot(&self) -> Option<&AtomicUsize> {
+        Some(&REAL_SLOT)
+    }
+}
+
+/// The `VmFlags` of the mapping holding `addr`, from `/proc/self/smaps`.
+fn vm_flags_at(addr: usize) -> Option<String> {
+    let smaps = std::fs::read_to_string("/proc/self/smaps").unwrap();
+    let mut inside = false;
+    for line in smaps.lines() {
+        // A mapping's header line starts with its range, `lo-hi` in hex; its field lines with a name.
+        let range = line.split_whitespace().next().and_then(|r| r.split_once('-'));
+        if let Some((Ok(lo), Ok(hi))) = range.map(|(lo, hi)| (usize::from_str_radix(lo, 16), usize::from_str_radix(hi, 16))) {
+            inside = (lo..hi).contains(&addr);
+            continue;
+        }
+        if inside {
+            if let Some(flags) = line.strip_prefix("VmFlags:") {
+                return Some(flags.trim().to_owned());
+            }
+        }
+    }
+    None
+}
+
+#[test]
+fn a_new_segment_carries_no_huge_pages_in_its_vm_flags() {
+    // Trace: D-3.36 (no spec clause: footprint). The kernel's own record, on any host whatever its
+    // transparent huge page setting: every segment mapping, the first reservation's, its growth
+    // in place and a later segment, shows `nh` in `VmFlags` (MEM-FOOTPRINT row R1). Under THP
+    // `always` an unadvised segment backs its first touched page with a 2 MiB huge page.
+    if !std::path::Path::new("/sys/kernel/mm/transparent_hugepage").exists() {
+        eprintln!("skipped: this kernel has no transparent huge pages, so MADV_NOHUGEPAGE is refused and no mapping shows nh");
+        return;
+    }
+    let heap = Heap::new();
+    let mut blocks = Vec::new();
+    for _ in 0..20 * 1024 {
+        blocks.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &RealPages, 1024, ALIGN).unwrap().addr);
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for &b in blocks.iter().step_by(256) {
+        let flags = vm_flags_at(b).unwrap_or_else(|| panic!("block {b:#x} is in a mapping"));
+        assert!(flags.split_whitespace().any(|f| f == "nh"), "block {b:#x}: segment mapping without nh: VmFlags {flags}");
+        seen.insert(b >> SEG.trailing_zeros());
+    }
+    assert!(seen.len() >= 2, "a later segment was checked too: {seen:x?}");
+    for b in blocks {
+        heap.free(&CSys, &RealPages, b).unwrap();
+    }
 }
 
 #[test]
