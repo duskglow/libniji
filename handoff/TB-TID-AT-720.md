@@ -1,6 +1,7 @@
 # TB-TID-AT-720: the thread block's TID at offset 720 (libniji#41)
 
-Branch `task/tb-tid-at-720`, one commit on `origin/next` 284aa4aa6 (head: see the report json).
+Branch `task/tb-tid-at-720` on `origin/next` 284aa4aa6: the code change, its handoff and report, and the
+round 1 review fix (head: the branch tip).
 
 ## What changed
 
@@ -26,11 +27,10 @@ Branch `task/tb-tid-at-720`, one commit on `origin/next` 284aa4aa6 (head: see th
 
 ## Open / not redone
 
-- `records/decisions/D-X/D-X.60.toml` still says "The tid word (0x84) is unchanged" (a statement
-  about that story; outside this brief's Touches). `crates/boundary/tests/tb_foreign_low_words.rs`
-  still includes `tid` in its "0x80-0x9b low words" set: it now writes garbage briefly at 0x2d0
-  (the host library's own TID word in that test process) and restores it. Both are follow-up
-  wording/test-scope items, not correctness issues for libniji processes.
+- Done after review round 1 (CR-TB-TID-AT-720-R1): `records/decisions/D-X/D-X.60.toml` and
+  `crates/boundary/tests/tb_foreign_low_words.rs` now name the TID word separately at 0x2d0 (in a block
+  another library made it is that library's own TID; the test plants garbage there too and restores it).
+  Not open; do not redo.
 - Start-up rows: the TID store at start now lands on the block's 0x2c0 cache line instead of the
   0x80 one; the block is one 0x300 region already written at start (self pointer, flags), so no
   new page. See the report for what was measured.
