@@ -197,9 +197,11 @@ DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	13182/12093	user in
 # before it (both trees hold 59fe1c9e2; why the pinned harness reads one fewer is not shown). Release: 50, from the Zen 1 and Haswell-EP hosts' logs with that earlier
 # harness (an upper value: this head's release build stops at WINDOW-BIN-BYTES, so it was not measured here); the
 # test prints `lower the bound to <n>` when it reads under.
-# D-X.1001, D-X.1002: fast 47, release 45 (Zen 1, both read under the test's `lower the bound to`; Skylake-SP not
-# measured); they include libc.so.6's RELRO pages, at most LIBC_RELRO_PAGES.
-DYN_TRUE_BOUND	=47/45	page faults of the dynamic probe in mode true, absolute, blocking (init_dynamic_startup_only_program_stays_within_its_page_fault_bound)
+# D-X.1004 (amends D-X.264, D-X.1001, D-X.1002): fast 48, release 45, measured with this harness. The owner ruled
+# 12-16 that HEAP-PARK-RELEASE (#42 P2) lands with +1 start-up fault from layout jitter (getenv outlined into bin 0,
+# unrelated text growth; the change's own code is cold); LAYOUT-JITTER-PLAN owns bringing it back to 47/45 or lower.
+# Both include libc.so.6's RELRO pages, at most LIBC_RELRO_PAGES.
+DYN_TRUE_BOUND	=48/45	page faults of the dynamic probe in mode true, absolute, blocking (init_dynamic_startup_only_program_stays_within_its_page_fault_bound)
 
 # [`init_dynamic_start_system_calls_stay_within_their_bounds`]: the empty main's calls besides `openat`
 # (DYN-START-RING, measured on the Zen 1 host). Each of the three bounds rose by 1 for D-3.27
