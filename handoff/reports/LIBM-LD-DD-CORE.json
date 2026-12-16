@@ -1,0 +1,28 @@
+{
+  "task": "LIBM-LD-DD-CORE",
+  "result": "INCOMPLETE: stage 1 done and stopped by the brief's stage-1 rule. The timed dd expl beats today's integer tier in the FMA build (Skylake-SP 186.6 vs 301.0 cycles, Zen 1 199.0 vs 370.6) but not in the SSE2 baseline (Skylake-SP 331.4 vs 301.0; Ivy Bridge 312.5 vs 329.9). Ruling #12979 recorded as D-10.139: dd core for FMA only, LIBM-LD-HEAD-SLIM first",
+  "branch": "task/libm-ld-dd-core",
+  "head": "397f0d4b3",
+  "jobs": [
+    {"host": "keke", "label": "libm-ld-dd-core-counts-2"},
+    {"host": "keke", "label": "libm-ld-dd-core-rates-2"},
+    {"host": "mei", "label": "libm-ld-dd-core-timing1"},
+    {"host": "kotori", "label": "libm-ld-dd-core-timing1"},
+    {"host": "mei", "label": "libm-ld-dd-core-timing2"},
+    {"host": "keke", "label": "libm-ld-dd-core-gate"}
+  ],
+  "rulings": [
+    {"item": "M3 per build (#12979): dd E/L core for FMA only, integer kernel for SSE2 behind the same head", "recommendation": "(a); ruled (a), recorded as D-10.139"},
+    {"item": "In-place x87 head and envelope as its own first story", "recommendation": "yes; ruled: LIBM-LD-HEAD-SLIM"}
+  ],
+  "informational": [
+    "Zen 1 cannot be booked for timing (keke is not timing-capable in ops); the Zen 1 rows ran unbooked at load about 1 of 80 threads",
+    "Today's x87 envelope is about 28% of expl's cycles on Zen 1 (sampling estimate, about 105 of 370); in RU its mode switch doubles logl's time (Skylake-SP 469.4 vs 236.3 cycles) for +10% instructions",
+    "x87 precision control: a head that rounds with one fadd under the caller's control word follows PC as well; probe the reference under PC = 53 in LIBM-LD-HEAD-SLIM"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "M3 substrate decided per build from a timed row (D-10.139); LIBM-LD-HEAD-SLIM identified as the larger first lever", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "expl, FMA build, Skylake-SP, prototype dd core (with the all-masked check) against today's product; not landed, estimate for the continuation", "before": 301.0, "after": 187.8, "unit": "cycles", "measured": true}
+  ]
+}

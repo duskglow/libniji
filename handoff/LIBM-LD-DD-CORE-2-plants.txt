@@ -1,0 +1,12 @@
+# LIBM-LD-DD-CORE-2 plants (job keke:libm-ld-dd-core-2-ldddc2-plants2, head 335176b72; plants file keke:~/work/LIBM-LD-DD-CORE-2/plants.md)
+core-bound-loosened | crates/math/src/wide_dd_core.rs | lit:let p = step(rh, rl, (t, 0.0), (f(T::WD_E4[0]), f(T::WD_E4[1]))); ==> let p = step(rh, rl, (t, 0.0), (f(T::WD_E4[0]), 0.0)); | cargo test -p niji-math --lib wide_dd_core | msg:above the proved
+core-reduction-sign-dropped | crates/math/src/wide_dd_core.rs | lit:if neg { (-rh, -rl) } else { (rh, rl) } ==> (rh, rl) | cargo test -p niji-math --lib wide_dd_core | msg:above the proved
+rounding-test-margin-dropped | crates/math/src/wide_dd_core.rs | lit:pub(crate) const ERR: u64 = (1 << 32) + 4; ==> pub(crate) const ERR: u64 = 0; | cargo test -p niji-math --lib wide_dd_core | msg:decided inside the bound
+head-reads-nearest | crates/math/src/wide.rs | lit:wide_int::round_within::<F>(false, mm, ee, mode, wide_dd_core::ERR) ==> wide_int::round_within::<F>(false, mm, ee, Rounding::Nearest, wide_dd_core::ERR) | cargo test -p niji-boundary --test s10_math_symbols math_long_double_head | msg:mismatches
+head-skips-kind-filter | crates/math/src/wide.rs | lit:if F::PREC == 64 && F::EXPLICIT && n.kind == Kind::Finite && n.sig >> 64 == 0 && n.sig != 0 { ==> if F::PREC == 64 && F::EXPLICIT && n.sig >> 64 == 0 && n.sig != 0 { | cargo test -p niji-boundary --test s10_math_symbols math_long_double_head | equivalent:exp_special settles NaN, the infinities and zero before this guard, so only finite nonzero operands reach it
+plants: core-bound-loosened: CAUGHT
+plants: core-reduction-sign-dropped: CAUGHT
+plants: rounding-test-margin-dropped: CAUGHT
+plants: head-reads-nearest: CAUGHT
+plants: head-skips-kind-filter: EQUIVALENT
+plants: 5 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 1 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT
