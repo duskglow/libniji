@@ -7,7 +7,8 @@
  * Method (the MATH-M6-PLAN harness): throughput, not latency. N independent operands drawn uniformly
  * from the row's range by a fixed xorshift sequence (the same on both sides), the results summed into
  * a volatile sink. Each row doubles its repeat count until one pass takes >= 1 ms, then times 7 passes
- * and prints the best. Rounding to nearest unless the row name ends in `_upward`.
+ * and prints the best. Rounding to nearest unless the row name ends in `_upward`, `_downward` or
+ * `_towardzero`.
  * Ranges: exp family, trig, atan, hyperbolic, tgamma/lgamma [-10, 10]; logs [0.01, 100]; log1p [-0.9, 10];
  * asin/acos [-1, 1]; atanh [-0.99, 0.99]; acosh [1, 100]; erf/erfc [-5, 5]; j [-20, 20]; y [0.01, 20];
  * jn/yn order 3; pow x [0.01, 10], y [-10, 10]; hypot [-100, 100]^2; atan2 [-10, 10]^2; cbrt [-100, 100];
@@ -333,6 +334,17 @@ int main(void)
     RUM("expf_upward", expf, float, af, sf, -10.0, 10.0, FE_UPWARD);
     RUM("sinf_upward", sinf, float, af, sf, -10.0, 10.0, FE_UPWARD);
     RB("pow_upward", pow, double, ad, bd, sd, 0.01, 10.0, -10.0, 10.0, FE_UPWARD);
+    RUM("cos_upward", cos, double, ad, sd, -10.0, 10.0, FE_UPWARD);
+    RUM("exp_downward", exp, double, ad, sd, -10.0, 10.0, FE_DOWNWARD);
+    RUM("log_downward", log, double, ad, sd, 0.01, 100.0, FE_DOWNWARD);
+    RUM("sin_downward", sin, double, ad, sd, -10.0, 10.0, FE_DOWNWARD);
+    RUM("cos_downward", cos, double, ad, sd, -10.0, 10.0, FE_DOWNWARD);
+    RB("pow_downward", pow, double, ad, bd, sd, 0.01, 10.0, -10.0, 10.0, FE_DOWNWARD);
+    RUM("exp_towardzero", exp, double, ad, sd, -10.0, 10.0, FE_TOWARDZERO);
+    RUM("log_towardzero", log, double, ad, sd, 0.01, 100.0, FE_TOWARDZERO);
+    RUM("sin_towardzero", sin, double, ad, sd, -10.0, 10.0, FE_TOWARDZERO);
+    RUM("cos_towardzero", cos, double, ad, sd, -10.0, 10.0, FE_TOWARDZERO);
+    RB("pow_towardzero", pow, double, ad, bd, sd, 0.01, 10.0, -10.0, 10.0, FE_TOWARDZERO);
     RUM("expl_upward", expl, long double, al, sl, -10.0, 10.0, FE_UPWARD);
     RUM("logl_upward", logl, long double, al, sl, 0.01, 100.0, FE_UPWARD);
     RUM("sinl_upward", sinl, long double, al, sl, -10.0, 10.0, FE_UPWARD);
