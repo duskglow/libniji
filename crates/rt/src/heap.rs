@@ -997,8 +997,8 @@ impl Heap {
     /// as far as [`SEG_MIN`], with room to grow).
     /// Separately they were five mappings (and their pages three more faults). Does nothing once
     /// any of them exists, without segments, or when the mapping fails (each part is then
-    /// mapped on its own as before). Inlined into its two cold callers: out of line it took a
-    /// text page fault of its own on the first allocation.
+    /// mapped on its own as before). The test is inlined into its two cold callers; the mapping,
+    /// run once per process, is one out-of-line copy (start-up text stays in its window bins).
     #[inline(always)]
     fn first_reservation<P: Pages>(&self, pages: &P, shard: usize) {
         if self.no_segments.load(Relaxed)
@@ -1009,6 +1009,13 @@ impl Heap {
         {
             return;
         }
+        self.map_first_reservation(pages, shard);
+    }
+
+    /// The mapping and table set-up of [`Heap::first_reservation`], once its test has passed.
+    #[cold]
+    #[inline(never)]
+    fn map_first_reservation<P: Pages>(&self, pages: &P, shard: usize) {
         let (caches, segs) = (self.caches.load(Relaxed), self.seg.cap.load(Relaxed));
         let tables = ((caches + 3 * segs) * 8).next_multiple_of(PAGE);
         let Some(base) = pages.map_room(tables + CACHE_CHUNK, SEG_MIN, SEG, SEG, self.node_for(shard)) else { return };
