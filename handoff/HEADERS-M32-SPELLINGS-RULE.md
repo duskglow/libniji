@@ -1,7 +1,7 @@
 # HEADERS-M32-SPELLINGS-RULE handoff
 
-Branch `task/headers-m32-spellings-rule` (stacks on task/headers-m32-data-model-2). Code head b009c5b84. Role
-keke:~/w/n1 (sync: liella-ops tools/sync_role.sh --base origin/task/headers-m32-data-model-2).
+Branch `task/headers-m32-spellings-rule`, on next: its parent task/headers-m32-data-model-2 is in next (merge
+c4adcdb8a). Code head b009c5b84. Role keke:~/w/n1 (sync: liella-ops tools/sync_role.sh --base origin/next).
 
 ## Done
 - emit.rs: `Gen::ilp32_rule` (the D-X.290 data-model rule) runs at the top of `macro_def`, before both the
@@ -28,4 +28,4 @@ keke:~/w/n1 (sync: liella-ops tools/sync_role.sh --base origin/task/headers-m32-
 
 ## Next step
 If either job is red, read ~/logs/headers-m32-spellings-rule-{gate,plants}.log on keke. If both are green, run
-precheck with both labels on b009c5b84, then land with the parent.
+precheck with both labels on b009c5b84, then land it on its own (the parent is already in next).
