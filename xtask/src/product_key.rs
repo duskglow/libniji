@@ -1,0 +1,470 @@
+//! The part of xtask that decides what the products are, for the product cache's key (PRODUCT-CACHE-KEY-XTASK).
+//!
+//! The key took the whole xtask binary by content, so an edit to any xtask module (a test, a static check, a report)
+//! rebuilt every product. It takes instead the sources of the modules `cargo xtask so` can run, found from the
+//! source itself: `build.rs` runs [`closure`] and [`key_lines`] on the files it compiles into this binary and bakes
+//! the lines in (`so_cache` takes them), so the lines are always those of the code that runs, never of a tree edited
+//! since the binary was built.
+//!
+//! [`closure`] starts from the `so` arm of `main.rs`'s dispatch and the crate-root functions of [`ROOT_FNS`], and
+//! follows every path to another module: `crate::<m>` (`use crate::{a, b::c}` too), a `super::` chain that leaves
+//! the module's family (`src/<m>.rs` and every file below `src/<m>/`), a bare `<m>::` in `main.rs`, and the
+//! crate-root items those name (`crate::run`). A module is taken whole, every file of its family but the ones
+//! declared only under `#[cfg(test)]`, and so is a module that implements something for a type of a taken module it
+//! names (an `impl` elsewhere changes what the taken code does). Test-only items (`#[cfg(test)]` on a `mod`, `fn`,
+//! `use`, `impl`, `const`, `static`, `struct`, `enum`, `trait` or `type`) are no path. A file a taken file includes
+//! by literal path (`include_str!("x.tsv")`) is taken too; the generated includes (`$OUT_DIR`) are written by
+//! `build.rs`, which is taken. Whatever the scan cannot follow (a glob of the crate root, an unknown crate-root
+//! name, an unlexable file, no `so` arm) is an error and the build fails: never a silent skip.
+//!
+//! [`MODULES`] is the reviewed copy of the closure: a test fails when they differ, so a new path from the product
+//! build into a module shows in review, and a dropped one too.
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+use crate::rustlex::{self, Kind, Tok};
+
+/// The modules the product build runs (the closure [`closure`] finds), reviewed.
+pub(crate) const MODULES: &[&str] = &[];
+/// The crate-root functions the product build runs besides the dispatch: `root` resolves the tree.
+pub(crate) const ROOT_FNS: &[&str] = &["root"];
+/// The first line of the `so` arm of `main.rs`'s dispatch; the arm runs to the next arm or the dispatch's end.
+const SO_ARM: &str = "        \"so\" =>";
+const ARM_INDENT: &str = "        ";
+const DISPATCH_CLOSE: &str = "    };";
+/// The item keywords a `#[cfg(test)]` drops (with what follows up to its `;` or its body).
+const TEST_ITEMS: &[&str] = &["mod", "fn", "use", "impl", "const", "static", "struct", "enum", "trait", "type"];
+/// The keywords that open a crate-root item [`closure`] can take by name.
+const ROOT_ITEMS: &[&str] = &["fn", "const", "static", "struct", "enum", "trait", "type"];
+
+/// What the product build runs: the modules, the files (relative to `xtask/`, `/`-separated, taken whole) and the
+/// parts of `main.rs` (name, text).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Closure {
+    pub(crate) modules: BTreeSet<String>,
+    pub(crate) files: BTreeSet<String>,
+    pub(crate) root_parts: BTreeMap<String, String>,
+    /// For each module and crate-root part: what named it first (a module, a `main.rs:` part, or `impl` for a join).
+    pub(crate) why: BTreeMap<String, String>,
+}
+
+/// One lexed file: its comment-blanked text and its tokens outside test-only items.
+struct Lexed {
+    text: String,
+    toks: Vec<Tok>,
+}
+
+impl Lexed {
+    fn of(name: &str, src: &str) -> Result<Lexed, String> {
+        let (text, toks) = rustlex::lex(src).ok_or_else(|| format!("{name}: does not lex"))?;
+        let drop = test_items(&text, &toks);
+        let toks = toks.into_iter().filter(|t| !drop.iter().any(|(a, b)| t.start >= *a && t.start < *b)).collect();
+        Ok(Lexed { text, toks })
+    }
+    fn s(&self, i: usize) -> &str {
+        self.toks.get(i).map_or("", |t| &self.text[t.start..t.end])
+    }
+    fn is_path_sep(&self, i: usize) -> bool {
+        self.s(i) == ":" && self.s(i + 1) == ":"
+    }
+}
+
+fn tok_str<'a>(text: &'a str, toks: &[Tok], i: usize) -> &'a str {
+    toks.get(i).map_or("", |t| &text[t.start..t.end])
+}
+
+/// The index past the `#[cfg(test)]` at `i`, if one starts there.
+fn cfg_test_at(text: &str, toks: &[Tok], i: usize) -> Option<usize> {
+    let want = ["#", "[", "cfg", "(", "test", ")", "]"];
+    want.iter().enumerate().all(|(k, w)| tok_str(text, toks, i + k) == *w).then_some(i + want.len())
+}
+
+/// The index past the item whose keyword is at `k`: its `;` or the group of its first `{` (a `(` or `[` group on
+/// the way is passed whole).
+fn item_end(text: &str, toks: &[Tok], mut k: usize) -> usize {
+    while k < toks.len() {
+        match tok_str(text, toks, k) {
+            ";" => return k + 1,
+            "{" => return rustlex::close_of(toks, k).unwrap_or(toks.len()),
+            "(" | "[" => k = rustlex::close_of(toks, k).unwrap_or(toks.len()),
+            _ => k += 1,
+        }
+    }
+    k
+}
+
+/// After the attributes and visibility that follow `j`: the index of the item keyword, and a `#[path = "..."]` value.
+fn after_attrs(text: &str, toks: &[Tok], mut j: usize) -> (usize, Option<String>) {
+    let mut path = None;
+    while tok_str(text, toks, j) == "#" && tok_str(text, toks, j + 1) == "[" {
+        if tok_str(text, toks, j + 2) == "path" && tok_str(text, toks, j + 3) == "=" {
+            path = Some(tok_str(text, toks, j + 4).trim_matches('"').to_string());
+        }
+        j = rustlex::close_of(toks, j + 1).unwrap_or(toks.len());
+    }
+    if tok_str(text, toks, j) == "pub" {
+        j += 1;
+        if tok_str(text, toks, j) == "(" {
+            j = rustlex::close_of(toks, j).unwrap_or(toks.len());
+        }
+    }
+    (j, path)
+}
+
+/// The byte ranges of the test-only items of a file.
+fn test_items(text: &str, toks: &[Tok]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < toks.len() {
+        if let Some(j) = cfg_test_at(text, toks, i) {
+            let (k, _) = after_attrs(text, toks, j);
+            if TEST_ITEMS.contains(&tok_str(text, toks, k)) {
+                let end = item_end(text, toks, k);
+                out.push((toks[i].start, toks.get(end).map_or(text.len(), |t| t.start)));
+                i = end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The files (relative to `src`) that `mod <name>;` declarations under `#[cfg(test)]` in `file` name, each with the
+/// directory its own children would live in.
+fn test_files(file: &str, src: &str) -> Result<Vec<(String, String)>, String> {
+    let (text, toks) = rustlex::lex(src).ok_or_else(|| format!("{file}: does not lex"))?;
+    let dir = file.rsplit_once('/').map_or("", |(d, _)| d);
+    let children = if file.ends_with("/mod.rs") { dir.to_string() } else { file.trim_end_matches(".rs").to_string() };
+    let join = |a: &str, b: &str| if a.is_empty() { b.to_string() } else { format!("{a}/{b}") };
+    let mut out = Vec::new();
+    for i in 0..toks.len() {
+        let Some(j) = cfg_test_at(&text, &toks, i) else { continue };
+        let (k, path) = after_attrs(&text, &toks, j);
+        if tok_str(&text, &toks, k) != "mod" || tok_str(&text, &toks, k + 2) != ";" {
+            continue;
+        }
+        let name = tok_str(&text, &toks, k + 1);
+        let f = match path {
+            Some(p) => normal(&join(dir, &p)),
+            None => join(&children, &format!("{name}.rs")),
+        };
+        out.push((f.clone(), f.trim_end_matches(".rs").trim_end_matches("/mod").to_string()));
+        out.push((join(&children, &format!("{name}/mod.rs")), join(&children, name)));
+    }
+    Ok(out)
+}
+
+/// `a/b/../c` as `a/c`; a `..` past the start is kept (`src/../../crates/x.rs` is `../crates/x.rs`).
+fn normal(p: &str) -> String {
+    let mut v: Vec<&str> = Vec::new();
+    for c in p.split('/') {
+        match c {
+            "." | "" => {}
+            ".." if v.last().is_some_and(|l| *l != "..") => {
+                v.pop();
+            }
+            c => v.push(c),
+        }
+    }
+    v.join("/")
+}
+
+fn walk(dir: &Path, rel: &str, out: &mut Vec<String>) -> Result<(), String> {
+    let mut names: Vec<String> = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    for n in names {
+        let p = dir.join(&n);
+        let r = if rel.is_empty() { n.clone() } else { format!("{rel}/{n}") };
+        if p.is_dir() {
+            walk(&p, &r, out)?;
+        } else {
+            out.push(r);
+        }
+    }
+    Ok(())
+}
+
+/// Every module's family (files relative to `src`), the test-only files left out.
+fn families(src: &Path) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let mut all = Vec::new();
+    walk(src, "", &mut all)?;
+    let mut fams: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for f in &all {
+        let m = f.split('/').next().unwrap_or("").trim_end_matches(".rs");
+        if f == "main.rs" || (!f.contains('/') && !f.ends_with(".rs")) {
+            continue;
+        }
+        fams.entry(m.to_string()).or_default().push(f.clone());
+    }
+    let mut tests = Vec::new();
+    for f in all.iter().filter(|f| f.ends_with(".rs")) {
+        let t = fs::read_to_string(src.join(f)).map_err(|e| format!("src/{f}: {e}"))?;
+        tests.extend(test_files(f, &t)?);
+    }
+    for files in fams.values_mut() {
+        files.retain(|f| !tests.iter().any(|(file, dir)| f == file || f.starts_with(&format!("{dir}/"))));
+    }
+    Ok(fams)
+}
+
+/// The module depth of a file of a family by its place: `m.rs` and `m/mod.rs` 1, `m/c.rs` 2.
+fn depth(file: &str) -> usize {
+    let n = file.split('/').count();
+    if file.ends_with("/mod.rs") { n - 1 } else { n }
+}
+
+/// What one token stream names: modules and crate-root names (`*` for a glob), and literal includes.
+#[derive(Default)]
+struct Names {
+    mods: BTreeSet<String>,
+    root: BTreeSet<String>,
+    includes: BTreeSet<String>,
+}
+
+/// The first names of the paths at `i`: `x` or the top-level entries of a `{ ... }` group.
+fn heads(l: &Lexed, i: usize) -> Vec<String> {
+    if l.s(i) != "{" {
+        return vec![l.s(i).to_string()];
+    }
+    let end = rustlex::close_of(&l.toks, i).unwrap_or(l.toks.len());
+    let mut out = Vec::new();
+    let mut k = i + 1;
+    while k < end {
+        out.push(l.s(k).to_string());
+        while k < end && l.s(k) != "," {
+            k = if matches!(l.s(k), "{" | "(" | "[") { rustlex::close_of(&l.toks, k).unwrap_or(end) } else { k + 1 };
+        }
+        k += 1;
+    }
+    out
+}
+
+/// The names `l` reaches. `file_depth`: the module depth (`super::` chains this long or longer leave the family);
+/// `root`: `main.rs`, where a bare `<m>::` and a bare crate-root item name are paths too.
+fn names(l: &Lexed, file_depth: usize, root: Option<&BTreeMap<String, (usize, usize)>>, mods: &BTreeMap<String, Vec<String>>) -> Names {
+    let mut n = Names::default();
+    let put = |n: &mut Names, x: String| {
+        if mods.contains_key(&x) {
+            n.mods.insert(x);
+        } else if !x.is_empty() {
+            n.root.insert(x);
+        }
+    };
+    for i in 0..l.toks.len() {
+        let prev_sep = i >= 2 && l.is_path_sep(i - 2);
+        if l.toks[i].kind != Kind::Ident || prev_sep {
+            continue;
+        }
+        match l.s(i) {
+            "crate" if l.is_path_sep(i + 1) && l.s(i.wrapping_sub(1)) != "$" => heads(l, i + 3).into_iter().for_each(|x| put(&mut n, x)),
+            "super" if l.is_path_sep(i + 1) => {
+                let mut k = i;
+                let mut c = 0;
+                while l.s(k) == "super" && l.is_path_sep(k + 1) {
+                    c += 1;
+                    k += 3;
+                }
+                if c >= file_depth {
+                    heads(l, k).into_iter().for_each(|x| put(&mut n, x));
+                }
+            }
+            "include_str" | "include_bytes" | "include" if l.s(i + 1) == "!" && l.s(i + 2) == "(" && l.toks.get(i + 3).is_some_and(|t| t.kind == Kind::Lit) && l.s(i + 4) == ")" => {
+                n.includes.insert(l.s(i + 3).trim_matches('"').to_string());
+            }
+            x => {
+                if let Some(items) = root {
+                    if mods.contains_key(x) && l.is_path_sep(i + 1) {
+                        n.mods.insert(x.to_string());
+                    } else if items.contains_key(x) {
+                        n.root.insert(x.to_string());
+                    }
+                }
+            }
+        }
+    }
+    n
+}
+
+/// The top-level items of `main.rs` by name: the byte range of each.
+fn root_items(l: &Lexed) -> BTreeMap<String, (usize, usize)> {
+    let mut out = BTreeMap::new();
+    let mut i = 0;
+    while i < l.toks.len() {
+        if ROOT_ITEMS.contains(&l.s(i)) && l.toks.get(i + 1).is_some_and(|t| t.kind == Kind::Ident) {
+            let end = item_end(&l.text, &l.toks, i);
+            let start = l.text[..l.toks[i].start].rfind('\n').map_or(0, |p| p + 1);
+            out.insert(l.s(i + 1).to_string(), (start, l.toks.get(end - 1).map_or(l.text.len(), |t| t.end)));
+            i = end;
+        } else if matches!(l.s(i), "{" | "(" | "[") {
+            i = rustlex::close_of(&l.toks, i).unwrap_or(l.toks.len());
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The `so` arm of the dispatch in `main.rs`.
+fn so_arm(main: &str) -> Result<String, String> {
+    let lines: Vec<&str> = main.lines().collect();
+    let at = lines.iter().position(|l| l.starts_with(SO_ARM)).ok_or_else(|| format!("src/main.rs: no `so` arm (a line starting `{SO_ARM}`)"))?;
+    let end = (at + 1..lines.len()).find(|&k| lines[k] == DISPATCH_CLOSE || (lines[k].starts_with(ARM_INDENT) && lines[k][ARM_INDENT.len()..].starts_with('"'))).ok_or("src/main.rs: the `so` arm does not end")?;
+    Ok(lines[at..end].join("\n") + "\n")
+}
+
+/// The type, trait and alias names a lexed file defines.
+fn defined_types(l: &Lexed) -> BTreeSet<String> {
+    (0..l.toks.len()).filter(|&i| matches!(l.s(i), "struct" | "enum" | "trait" | "type" | "union")).map(|i| l.s(i + 1).to_string()).collect()
+}
+
+/// The identifiers of the headers of a lexed file's `impl` blocks.
+fn impl_names(l: &Lexed) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for i in (0..l.toks.len()).filter(|&i| l.s(i) == "impl") {
+        let mut k = i + 1;
+        while k < l.toks.len() && !matches!(l.s(k), "{" | ";") {
+            if l.toks[k].kind == Kind::Ident {
+                out.insert(l.s(k).to_string());
+            }
+            k += 1;
+        }
+    }
+    out
+}
+
+/// The identifiers a lexed file's `use crate::<m>...;` items bring in (every identifier of the item).
+fn uses_of(l: &Lexed, m: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for i in (0..l.toks.len()).filter(|&i| l.s(i) == "use" && l.s(i + 1) == "crate" && l.is_path_sep(i + 2) && l.s(i + 4) == m) {
+        let mut k = i + 5;
+        while k < l.toks.len() && l.s(k) != ";" {
+            if l.toks[k].kind == Kind::Ident {
+                out.insert(l.s(k).to_string());
+            }
+            k += 1;
+        }
+    }
+    out
+}
+
+/// Whether module `m` (its lexed files) implements something for a type of taken module `c` (`types`: the types
+/// `c` defines): an `impl` header names one that `m` imports from `c`, or names `c` itself (`c::T`).
+fn implements_for(files: &[(String, Lexed)], c: &str, types: &BTreeSet<String>) -> bool {
+    let imps: BTreeSet<String> = files.iter().flat_map(|(_, l)| impl_names(l)).collect();
+    let used: BTreeSet<String> = files.iter().flat_map(|(_, l)| uses_of(l, c)).collect();
+    imps.iter().any(|t| types.contains(t) && (used.contains(t) || imps.contains(c)))
+}
+
+/// What `cargo xtask so` runs, from the sources under `xtask` (its `src/` and `build.rs`).
+pub(crate) fn closure(xtask: &Path) -> Result<Closure, String> {
+    let src = xtask.join("src");
+    let fams = families(&src)?;
+    let main_src = fs::read_to_string(src.join("main.rs")).map_err(|e| format!("src/main.rs: {e}"))?;
+    let main = Lexed::of("src/main.rs", &main_src)?;
+    let items = root_items(&main);
+    // Each family's lexed files, once.
+    let mut lexed: BTreeMap<String, Vec<(String, Lexed)>> = BTreeMap::new();
+    for (m, files) in &fams {
+        let mut v = Vec::new();
+        for f in files.iter().filter(|f| f.ends_with(".rs")) {
+            let t = fs::read_to_string(src.join(f)).map_err(|e| format!("src/{f}: {e}"))?;
+            v.push((f.clone(), Lexed::of(&format!("src/{f}"), &t)?));
+        }
+        lexed.insert(m.clone(), v);
+    }
+    let mut fam_names: BTreeMap<String, Names> = BTreeMap::new();
+    for (m, files) in &lexed {
+        let mut all = Names::default();
+        for (f, l) in files {
+            let n = names(l, depth(f), None, &fams);
+            all.mods.extend(n.mods);
+            all.root.extend(n.root);
+            let dir = f.rsplit_once('/').map_or("", |(d, _)| d);
+            all.includes.extend(n.includes.into_iter().map(|p| normal(&format!("src/{dir}/{p}"))));
+        }
+        all.mods.remove(m);
+        fam_names.insert(m.clone(), all);
+    }
+    let mut out = Closure { modules: BTreeSet::new(), files: BTreeSet::from(["build.rs".to_string()]), root_parts: BTreeMap::new(), why: BTreeMap::new() };
+    let mut mods_todo: Vec<(String, String)> = Vec::new();
+    let mut root_todo: Vec<(String, String)> = ROOT_FNS.iter().map(|s| (s.to_string(), "main.rs:main".to_string())).collect();
+    let arm = so_arm(&main_src)?;
+    let arm_l = Lexed::of("src/main.rs (so arm)", &arm)?;
+    let n = names(&arm_l, 1, Some(&items), &fams);
+    mods_todo.extend(n.mods.into_iter().map(|m| (m, "main.rs:so-arm".to_string())));
+    root_todo.extend(n.root.into_iter().map(|m| (m, "main.rs:so-arm".to_string())));
+    out.root_parts.insert("main.rs:so-arm".into(), arm);
+    loop {
+        if let Some((r, from)) = root_todo.pop() {
+            if r == "*" {
+                return Err("a glob import of the crate root: name the items".into());
+            }
+            if out.root_parts.contains_key(&format!("main.rs:{r}")) {
+                continue;
+            }
+            let (a, b) = *items.get(&r).ok_or_else(|| format!("`crate::{r}`: no item of src/main.rs the scan can take by name"))?;
+            let text = main_src[a..b].to_string();
+            let l = Lexed::of(&format!("src/main.rs ({r})"), &text)?;
+            let n = names(&l, 1, Some(&items), &fams);
+            let me = format!("main.rs:{r}");
+            mods_todo.extend(n.mods.into_iter().map(|m| (m, me.clone())));
+            root_todo.extend(n.root.into_iter().map(|m| (m, me.clone())));
+            out.why.insert(me.clone(), from);
+            out.root_parts.insert(me, text);
+            continue;
+        }
+        if let Some((m, from)) = mods_todo.pop() {
+            if !out.modules.insert(m.clone()) {
+                continue;
+            }
+            out.why.insert(m.clone(), from);
+            let n = &fam_names[&m];
+            mods_todo.extend(n.mods.iter().map(|x| (x.clone(), m.clone())));
+            root_todo.extend(n.root.iter().map(|x| (x.clone(), m.clone())));
+            out.files.extend(fams[&m].iter().map(|f| format!("src/{f}")));
+            out.files.extend(n.includes.iter().cloned());
+            continue;
+        }
+        // A module outside that names a taken module and implements something for one of its types joins.
+        let taken_types: BTreeMap<&String, BTreeSet<String>> = out.modules.iter().map(|m| (m, lexed[m].iter().flat_map(|(_, l)| defined_types(l)).collect())).collect();
+        let joins: Vec<(String, String)> = fam_names
+            .iter()
+            .filter(|(m, _)| !out.modules.contains(*m))
+            .filter(|(m, n)| n.mods.iter().any(|c| taken_types.get(c).is_some_and(|types| implements_for(&lexed[*m], c, types))))
+            .map(|(m, _)| (m.clone(), "impl".to_string()))
+            .collect();
+        if joins.is_empty() {
+            return Ok(out);
+        }
+        mods_todo.extend(joins);
+    }
+}
+
+/// The key lines of [`closure`] under `xtask`: `xtask <file> <sha256>` per file and `xtask <main.rs part> <sha256>`
+/// per part of `main.rs` (its text written under `scratch` to be summed), sorted.
+pub(crate) fn key_lines(xtask: &Path, scratch: &Path) -> Result<(Closure, Vec<String>), String> {
+    let c = closure(xtask)?;
+    let mut paths: Vec<(String, std::path::PathBuf)> = c.files.iter().map(|f| (f.clone(), xtask.join(f))).collect();
+    fs::create_dir_all(scratch).map_err(|e| format!("{}: {e}", scratch.display()))?;
+    for (name, text) in &c.root_parts {
+        let p = scratch.join(format!("product-key.{}.txt", name.replace([':', '/'], "-")));
+        fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
+        paths.push((name.clone(), p));
+    }
+    let o = std::process::Command::new("sha256sum").arg("--").args(paths.iter().map(|(_, p)| p)).output().map_err(|e| format!("sha256sum: {e}"))?;
+    if !o.status.success() {
+        return Err(format!("sha256sum: {}", String::from_utf8_lossy(&o.stderr).trim()));
+    }
+    let sums: Vec<String> = String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split_whitespace().next().map(String::from)).collect();
+    if sums.len() != paths.len() {
+        return Err(format!("sha256sum: {} sums for {} files", sums.len(), paths.len()));
+    }
+    let mut lines: Vec<String> = paths.iter().zip(sums).map(|((name, _), s)| format!("xtask {name} {s}")).collect();
+    lines.sort();
+    Ok((c, lines))
+}
+
+#[cfg(test)]
+mod tests;

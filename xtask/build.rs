@@ -15,6 +15,14 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+// The product cache key's scan (PRODUCT-CACHE-KEY-XTASK), shared with the binary: `crate::rustlex` resolves here too.
+#[allow(dead_code)]
+#[path = "src/rustlex.rs"]
+mod rustlex;
+#[allow(dead_code)]
+#[path = "src/product_key.rs"]
+mod product_key;
+
 /// The one form of a module's check list, at the start of a line of `src/<m>.rs` or `src/<m>/mod.rs`.
 const CHECKS_DECL: &str = "pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[";
 
@@ -25,6 +33,28 @@ fn main() {
     header_slices(&manifest.join("src/headers/slices"), &out);
     modules(&manifest.join("src"), &out);
     commands(&manifest.join("src/main.rs"), &out);
+    product_key_lines(&manifest, &out);
+}
+
+/// `product_key.rs`, for `so_cache.rs`: `KEY_LINES`, the product cache key's lines of the sources `cargo xtask so`
+/// runs (`src/product_key.rs`), and `BUILT_MODULES`, the modules they cover. Taken from the files this build
+/// compiles, so the key always matches the code that runs. A source the scan cannot follow fails the build.
+fn product_key_lines(manifest: &Path, out: &Path) {
+    let (c, lines) = product_key::key_lines(manifest, out).unwrap_or_else(|e| panic!("the product cache key (src/product_key.rs): {e}"));
+    let mut text = String::from("// Written by xtask/build.rs from the sources `cargo xtask so` runs (src/product_key.rs).\n");
+    text.push_str("/// The product cache key's lines of the product-build sources of xtask.\npub(crate) const KEY_LINES: &[&str] = &[\n");
+    for l in &lines {
+        text.push_str(&format!("    {l:?},\n"));
+    }
+    text.push_str("];\n/// The modules `KEY_LINES` covers.\npub(crate) const BUILT_MODULES: &[&str] = &[\n");
+    for m in &c.modules {
+        text.push_str(&format!("    {m:?},\n"));
+    }
+    text.push_str("];\n");
+    for (m, from) in &c.why {
+        text.push_str(&format!("// {m} <- {from}\n"));
+    }
+    write_if_changed(&out.join("product_key.rs"), &text);
 }
 
 /// The line that opens `main.rs`'s dispatch, and the one that closes it; its arms start one level in (8 spaces).
