@@ -1,6 +1,6 @@
 //! What a bounded run knows about memory: each step's measured peak (sampled from its process tree, recorded in
 //! [`STEP_PEAKS`]), the memory a step is planned at ([`step_estimate`]), whether one more step fits the run's room
-//! ([`admits`]), a step stopped by the memory cap ([`cap_stop`]: a tooling red, never the change's), and the marker
+//! ([`admits`]), a step stopped by the memory cap ([`cap_stop`]: named as tooling, its failing tests still shown), and the marker
 //! that makes the next run distrust what a stopped run was building ([`BUILD_MARKER`]).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,9 +23,6 @@ const SAMPLE: Duration = Duration::from_millis(200);
 
 /// The peaks measured in this process, by step label ([`run_watched`] adds them, the run records them).
 static MEASURED: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
-
-/// Set when a step of this run was stopped by a signal or the memory cap: what it was building is not trusted.
-static STOPPED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// `<bytes>\t<key>` lines; a malformed line is left out (a damaged file plans with the fallback, never fails a run).
 pub(crate) fn parse_peaks(text: &str) -> BTreeMap<String, u64> {
@@ -88,21 +85,17 @@ pub(crate) fn tree_anon(pid: u32) -> u64 {
     sum
 }
 
-/// The `oom_kill` count of `memory.events` summed over this process's cgroup (v2) and those above it, read through
-/// `read`: it rises when a memory limit on the path killed a process.
+/// The `oom_kill` count of this process's own cgroup (v2) `memory.events`, read through `read`: the processes of
+/// that cgroup and those below it (this run's steps) killed by an OOM killer. An ancestor's count is never read: it is
+/// hierarchical, so it holds its other children's kills (another gate on the host). Unreadable: 0, so a failure
+/// stays the change's.
 pub(crate) fn oom_kills(proc_self_cgroup: &str, read: &dyn Fn(&str) -> Option<String>) -> u64 {
-    const ROOT: &str = "/sys/fs/cgroup";
     let Some(path) = proc_self_cgroup.lines().find_map(|l| l.strip_prefix("0::")).map(|p| p.trim().trim_end_matches('/')) else { return 0 };
-    let mut dir = format!("{ROOT}{path}");
-    let mut sum = 0;
-    loop {
-        let events = read(&format!("{dir}/memory.events")).unwrap_or_default();
-        sum += events.lines().find_map(|l| l.strip_prefix("oom_kill ")).and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
-        if dir.len() <= ROOT.len() {
-            return sum;
-        }
-        dir.truncate(dir.rfind('/').unwrap_or(0));
+    if !path.is_empty() && !path.starts_with('/') {
+        return 0;
     }
+    let events = read(&format!("/sys/fs/cgroup{path}/memory.events")).unwrap_or_default();
+    events.lines().find_map(|l| l.strip_prefix("oom_kill ")).and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0)
 }
 
 fn own_oom_kills() -> u64 {
@@ -113,7 +106,12 @@ fn own_oom_kills() -> u64 {
 /// Run `cmd` to its end, sampling its process tree's anonymous memory ([`tree_anon`]): its status, its peak (also
 /// kept for the run's record under `label`) and how many processes the memory cap killed while it ran.
 pub(crate) fn run_watched(label: &str, cmd: &mut Command) -> std::io::Result<(ExitStatus, u64, u64)> {
-    let before = own_oom_kills();
+    run_watched_with(label, cmd, &own_oom_kills)
+}
+
+/// [`run_watched`] with the OOM kill count read through `kills` (before and after the step).
+pub(crate) fn run_watched_with(label: &str, cmd: &mut Command, kills: &dyn Fn() -> u64) -> std::io::Result<(ExitStatus, u64, u64)> {
+    let before = kills();
     let mut child = cmd.spawn()?;
     let mut peak = 0;
     let status = loop {
@@ -123,7 +121,7 @@ pub(crate) fn run_watched(label: &str, cmd: &mut Command) -> std::io::Result<(Ex
         peak = peak.max(tree_anon(child.id()));
         std::thread::sleep(SAMPLE);
     };
-    let killed = own_oom_kills().saturating_sub(before);
+    let killed = kills().saturating_sub(before);
     let mut m = MEASURED.lock().unwrap_or_else(|e| e.into_inner());
     let e = m.entry(label.to_string()).or_insert(0);
     *e = (*e).max(peak);
@@ -143,10 +141,18 @@ pub(crate) fn cap_stop(success: bool, signal: Option<i32>, killed: u64, room: Op
     Some(format!("TOOLING, not the change: {how}; the step's measured peak was {} (recorded: the next run plans it so)", gib(peak)))
 }
 
-/// Mark this run's build untrusted: a step of it was stopped mid-way ([`BUILD_MARKER`] stays for the next run).
-pub(crate) fn mark_stopped(label: &str) {
-    STOPPED.lock().unwrap_or_else(|e| e.into_inner()).push(label.to_string());
+/// Mark the build of the run under `root` untrusted: its step `label` was stopped mid-way. The run's own
+/// [`BUILD_MARKER`] records it (a `stopped\t<label>` line), so the marker stays for the next run; with no marker
+/// (a step run outside [`distrust_stopped_build`]) there is no run build to distrust.
+pub(crate) fn mark_stopped(root: &Path, label: &str) {
+    use std::io::Write;
+    if let Ok(mut f) = fs::OpenOptions::new().append(true).open(root.join("target").join(BUILD_MARKER)) {
+        let _ = writeln!(f, "{STOPPED}{label}");
+    }
 }
+
+/// The marker line prefix of a stopped step ([`mark_stopped`]).
+const STOPPED: &str = "stopped\t";
 
 /// The marker (under `target/`) a run writes before it builds and removes when it ended with nothing stopped. Found at
 /// the start of a run (its writer was killed, or one of its steps was stopped), the artifacts written since it was
@@ -191,24 +197,30 @@ pub(crate) fn distrust_stopped_build(root: &Path, cargo: &str, names: &[String])
     fs::write(&marker, format!("{now}\trun {} did not end", std::process::id())).map_err(|e| format!("cannot write {}: {e}", marker.display()))
 }
 
-/// The marker's text: when its run started (`<unix seconds>\t<why>`; unreadable: the epoch, so every artifact is
-/// suspect) and why it is distrusted.
+/// The marker's text: when its run started (first line `<unix seconds>\t<why>`; unreadable: the epoch, so every
+/// artifact is suspect) and why it is distrusted (its stopped steps, else the first line's reason).
 pub(crate) fn marker_read(text: &str) -> (SystemTime, String) {
-    let (secs, why) = text.trim().split_once('\t').unwrap_or(("", text.trim()));
+    let first = text.lines().next().unwrap_or("").trim();
+    let (secs, why) = first.split_once('\t').unwrap_or(("", first));
     let since = secs.parse::<u64>().map_or(SystemTime::UNIX_EPOCH, |s| SystemTime::UNIX_EPOCH + Duration::from_secs(s));
-    (since, why.to_string())
+    let stopped = marker_stopped(text);
+    (since, if stopped.is_empty() { why.to_string() } else { format!("stopped steps: {}", stopped.join(", ")) })
 }
 
-/// At the end of a run: remove [`BUILD_MARKER`] unless a step was stopped ([`mark_stopped`]); then it stays, and the
-/// next run cleans what this one built.
+/// The steps [`mark_stopped`] recorded in the marker's text.
+fn marker_stopped(text: &str) -> Vec<&str> {
+    text.lines().filter_map(|l| l.strip_prefix(STOPPED)).collect()
+}
+
+/// At the end of a run: remove [`BUILD_MARKER`] unless a step of this run was stopped ([`mark_stopped`]); then it
+/// stays, and the next run cleans what this one built.
 pub(crate) fn end_build(root: &Path) {
-    let stopped = STOPPED.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let marker: PathBuf = root.join("target").join(BUILD_MARKER);
+    let text = fs::read_to_string(&marker).unwrap_or_default();
+    let stopped = marker_stopped(&text);
     if stopped.is_empty() {
         let _ = fs::remove_file(marker);
     } else {
-        let since = fs::read_to_string(&marker).ok().and_then(|t| t.split_once('\t').map(|(s, _)| s.to_string())).unwrap_or_default();
-        let _ = fs::write(&marker, format!("{since}\tstopped steps: {}", stopped.join(", ")));
         println!("note: {} stopped mid-way: the next run cleans what this run built", stopped.join(", "));
     }
 }

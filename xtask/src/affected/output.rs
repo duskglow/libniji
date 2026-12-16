@@ -219,14 +219,9 @@ pub(super) fn step_out(root: &Path, log: &Path, label: &str, cmd: &mut Command, 
             (false, true)
         }
     };
-    if let Some(why) = stopped {
-        // Stopped by the run's own memory cap or a signal: a tooling red naming the cap and the peak, never read as
-        // the change's test failures; what it was building is distrusted by the next run.
-        super::memory::mark_stopped(label);
-        log_step_failed(log, label, &why);
-        let _ = writeln!(out, "{:>6.1}s  FAIL  {label}: {why}", started.elapsed().as_secs_f64());
-        let _ = out.flush();
-        return Outcome::Failed;
+    if stopped.is_some() {
+        // Stopped by this run's memory cap or a signal: what it was building is distrusted by the next run.
+        super::memory::mark_stopped(root, label);
     }
     let own = if failed_to_start || success || !allow_skip {
         String::new()
@@ -234,7 +229,7 @@ pub(super) fn step_out(root: &Path, log: &Path, label: &str, cmd: &mut Command, 
         let bytes = fs::read(log).unwrap_or_default();
         String::from_utf8_lossy(&bytes[(from as usize).min(bytes.len())..]).into_owned()
     };
-    let outcome = classify_step(success, &own, allow_skip);
+    let outcome = if stopped.is_some() { Outcome::Failed } else { classify_step(success, &own, allow_skip) };
     if outcome == Outcome::Skipped {
         // Relabel this step's slice of the log so no later reader (summary, ~/bin/test-summary) counts a failed suite.
         let bytes = fs::read(log).unwrap_or_default();
@@ -248,9 +243,16 @@ pub(super) fn step_out(root: &Path, log: &Path, label: &str, cmd: &mut Command, 
         Outcome::Failed => "FAIL",
     };
     if outcome == Outcome::Failed {
-        log_step_failed(log, label, "");
+        log_step_failed(log, label, stopped.as_deref().unwrap_or(""));
     }
-    let _ = writeln!(out, "{:>6.1}s  {shown}  {label}{}", started.elapsed().as_secs_f64(), if outcome == Outcome::Skipped { "  (no test matched the selection: skipped, not failed)" } else { "" });
+    // A stop's FAIL line says it is tooling (the cap, the peak); the failing tests below it are still named, since a
+    // kill need not be the step's only failure.
+    let note = match (&stopped, outcome) {
+        (Some(why), _) => format!(": {why}"),
+        (None, Outcome::Skipped) => "  (no test matched the selection: skipped, not failed)".to_string(),
+        _ => String::new(),
+    };
+    let _ = writeln!(out, "{:>6.1}s  {shown}  {label}{note}", started.elapsed().as_secs_f64());
     if let (Outcome::Failed, Some(c)) = (outcome, test_crate) {
         let bytes = fs::read(log).unwrap_or_default();
         let first_line = bytes[..(from as usize).min(bytes.len())].iter().filter(|&&b| b == b'\n').count() + 1;

@@ -692,6 +692,18 @@ fn a_failed_test_step_names_its_failures_under_its_fail_line() {
         "ok    test -p niji-z".to_string(),
     ];
     assert_eq!(lines, want, "the console was {got:?}");
+    // A step a signal stops (XTASK-GATE-HONEST item 2): its FAIL line says tooling, its failing tests are still named,
+    // and this run's marker records it, so the marker stays for the next run.
+    let marker = root.join("target").join(super::memory::BUILD_MARKER);
+    fs::write(&marker, "1\trun 1 did not end\n").unwrap();
+    let mut out: Vec<u8> = Vec::new();
+    assert_eq!(step_out(&root, &log, "test -p niji-v", &mut sh("cat fails.txt; kill -KILL $$"), Some("niji-v"), &mut out), Outcome::Failed);
+    let got = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = got.lines().collect();
+    assert!(lines[0].contains("FAIL  test -p niji-v: TOOLING, not the change: signal 9 ended it"), "{got:?}");
+    assert_eq!(lines[1], "        failing tests (2):", "{got:?}");
+    super::memory::end_build(&root);
+    assert_eq!(super::memory::marker_read(&fs::read_to_string(&marker).unwrap()).1, "stopped steps: test -p niji-v");
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -3530,13 +3542,27 @@ fn a_cap_stop_is_reported_as_tooling() {
     assert!(why.contains("signal 15") && why.contains("1.00 GiB"), "{why}");
     assert_eq!(cap_stop(false, None, 0, Some(16 * G), G), None, "an ordinary failure stays the change's");
     assert_eq!(cap_stop(true, None, 3, Some(16 * G), G), None, "a step that passed is not stopped");
-    // The oom_kill counters of the cgroup path are summed (the limit may be set on an ancestor).
+    // cgroup v2 counts are hierarchical: a kill in /a/b raises /a/b and /a; a sibling's (/a/c) raises /a only. Only
+    // this process's own cgroup (/a/b) is read. A sibling's OOM kill while a step fails (another gate under the same
+    // slice) leaves the failure the change's; a kill of the step's own process counts once.
+    let (own, parent) = (std::cell::Cell::new(2u64), std::cell::Cell::new(5u64));
     let events = |p: &str| match p {
-        "/sys/fs/cgroup/a/b/memory.events" => Some("low 0\noom 2\noom_kill 2\n".to_string()),
-        "/sys/fs/cgroup/a/memory.events" => Some("oom_kill 1\n".to_string()),
+        "/sys/fs/cgroup/a/b/memory.events" => Some(format!("low 0\noom 2\noom_kill {}\n", own.get())),
+        "/sys/fs/cgroup/a/memory.events" => Some(format!("oom_kill {}\n", parent.get())),
         _ => None,
     };
-    assert_eq!(super::memory::oom_kills("0::/a/b\n", &events), 3);
+    assert_eq!(super::memory::oom_kills("0::/a/b\n", &events), 2);
+    for (ours, want) in [(false, None), (true, Some(1))] {
+        // Each count read is followed by a kill (one lands while the step runs): the sibling's, or ours.
+        let kills = || {
+            let k = super::memory::oom_kills("0::/a/b\n", &events);
+            parent.set(parent.get() + 1);
+            own.set(own.get() + u64::from(ours));
+            k
+        };
+        let (status, peak, killed) = super::memory::run_watched_with("xtask-gate-honest kills", Command::new("false").arg("x"), &kills).unwrap();
+        assert_eq!(cap_stop(status.success(), None, killed, Some(16 * G), peak).map(|_| killed), want, "our kill: {ours}");
+    }
     // A step whose own process a signal ends: run through the watcher, the status carries the signal.
     let mut cmd = Command::new("sh");
     cmd.args(["-c", "kill -TERM $$"]);
@@ -3593,7 +3619,8 @@ fn a_manifest_change_selects_the_rust_dylib_and_the_layout_gate() {
     // An ld.so-only crate's manifest: the dylib build, no layout step (`image_changes_select_the_start_up_layout_tests`).
     let s = tier(&["crates/ld-so/Cargo.toml"], Tier::Direct);
     assert!(s.xtask_cmds.contains("rust-dylib") && !s.xtask_cmds.contains("layout-check"), "{:?}", s.xtask_cmds);
-    for f in ["Cargo.toml", "crates/kernel/Cargo.toml"] {
+    // crates/Cargo.toml is the product workspace root: its profiles build libc.a.
+    for f in ["Cargo.toml", "crates/Cargo.toml", "crates/kernel/Cargo.toml"] {
         for t in [Tier::Direct, Tier::Wide] {
             let s = tier(&[f], t);
             assert!(s.xtask_cmds.contains("rust-dylib") && s.xtask_cmds.contains("layout-check") && s.example_steps, "{f} ({t:?}): {:?}", s.xtask_cmds);
