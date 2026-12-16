@@ -5,7 +5,7 @@ use super::*;
 // The git runner and the changed-file list live in `crate::changed`, a leaf the product build can name
 // without reaching `affected` (D-X.1006).
 pub(super) use crate::changed::git;
-pub(crate) use crate::changed::changed_files;
+pub(super) use crate::changed::changed_files;
 
 /// D-X.41: `git diff -U0` of `xtask/` (the working tree against the merge base with `base`, as `changed_files`).
 /// `None` without git history or base (a VM tree: the caller keeps the sync's `.changed.xtask`, if any). An untracked
@@ -22,7 +22,6 @@ pub(super) fn git_base_diff(root: &Path, base: &str, dir: &str) -> Option<String
     let mb = git(root, &["merge-base", "HEAD", base]).ok()?;
     git(root, &["diff", "-U0", "--no-color", "--no-ext-diff", mb.trim(), "--", dir]).ok()
 }
-
 
 /// GATE-DEV-NO-FULL: the plan's lines for the escalations left to the train, where the FULL line was; the hand-back
 /// quotes them (`precheck` and `handback-check` accept a gate log that carries them).

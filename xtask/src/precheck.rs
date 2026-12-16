@@ -790,7 +790,7 @@ fn train_owned_verdict(root: &Path, c: &Changes) -> Verdict {
 
 // --- jobs -------------------------------------------------------------------------------------------------------------
 
-pub(crate) use crate::changed::read_kv;
+use crate::changed::read_kv;
 
 /// A job's label: only a name (the one given to `~/bin/jobrun`), the key of its `jobs.tsv` row, its log and its tested
 /// record. It has no text methods: what a job is comes from what jobrun recorded (its kind, rc, tested record), never

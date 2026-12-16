@@ -3,7 +3,9 @@
 //! The key takes the sources of the modules `cargo xtask so` can run, not the whole binary, so an edit to a test, a
 //! static check or a report keeps it. The modules are found from the source itself: `build.rs` runs [`closure`] and
 //! [`key_lines`] on the files it compiles into this binary and bakes the lines in (`so_cache` takes them), so the
-//! lines are always those of the code that runs, never of a tree edited since the binary was built.
+//! lines are always those of the code that runs, never of a tree edited since the binary was built. [`deps`] adds
+//! the crates the binary links, and [`Key::watch`] is what `build.rs` declares to cargo so that it reruns on any
+//! edit to a file of the key.
 //!
 //! [`closure`] starts from the `so` arm of `main.rs`'s dispatch and the crate-root functions of [`ROOT_FNS`], and
 //! follows every path to another module: `crate::<m>` (`use crate::{a, b::c}` too), a `super::` chain that leaves
@@ -120,6 +122,10 @@ impl Lexed {
     }
     fn is_path_sep(&self, i: usize) -> bool {
         self.s(i) == ":" && self.s(i + 1) == ":"
+    }
+    /// The 1-based line of token `i`.
+    fn line_of(&self, i: usize) -> usize {
+        self.text[..self.toks[i].start].matches('\n').count() + 1
     }
 }
 
@@ -278,6 +284,40 @@ struct Names {
     mods: BTreeSet<String>,
     root: BTreeSet<String>,
     includes: BTreeSet<String>,
+    /// Where (`<file>:<line>`, the file named by the caller) the includes the scan cannot follow ([`Include::Other`]).
+    unfollowed: Vec<String>,
+}
+
+/// The argument of an `include!`, `include_str!` or `include_bytes!`.
+#[derive(Debug, PartialEq, Eq)]
+enum Include {
+    /// A literal path, relative to the including file's directory.
+    Path(String),
+    /// `concat!(env!("OUT_DIR"), "<literal>")`: a file the crate's own build script writes.
+    OutDir,
+    /// Any other form: the key cannot tell which file it reads.
+    Other,
+}
+
+/// The include whose macro name is token `i`, or `None` when no include starts there.
+fn include_at(l: &Lexed, i: usize) -> Option<Include> {
+    let is_macro = matches!(l.s(i), "include_str" | "include_bytes" | "include")
+        && l.toks[i].kind == Kind::Ident
+        && !(i >= 2 && l.is_path_sep(i - 2))
+        && l.s(i + 1) == "!"
+        && l.s(i + 2) == "(";
+    if !is_macro {
+        return None;
+    }
+    let lit = |k: usize| l.toks.get(k).is_some_and(|t| t.kind == Kind::Lit) && l.s(k).starts_with('"');
+    if lit(i + 3) && l.s(i + 4) == ")" {
+        return Some(Include::Path(l.s(i + 3).trim_matches('"').to_string()));
+    }
+    let out_dir = ["concat", "!", "(", "env", "!", "(", "\"OUT_DIR\"", ")", ","];
+    if out_dir.iter().enumerate().all(|(j, s)| l.s(i + 3 + j) == *s) && lit(i + 12) && l.s(i + 13) == ")" && l.s(i + 14) == ")" {
+        return Some(Include::OutDir);
+    }
+    Some(Include::Other)
 }
 
 /// The first names of the paths at `i`: `x` or the top-level entries of a `{ ... }` group.
@@ -319,6 +359,18 @@ fn names(
         if l.toks[i].kind != Kind::Ident || prev_sep {
             continue;
         }
+        match include_at(l, i) {
+            Some(Include::Path(p)) => {
+                n.includes.insert(p);
+                continue;
+            }
+            Some(Include::OutDir) => continue,
+            Some(Include::Other) => {
+                n.unfollowed.push(format!(":{}", l.line_of(i)));
+                continue;
+            }
+            None => {}
+        }
         match l.s(i) {
             "crate" if l.is_path_sep(i + 1) && l.s(i.wrapping_sub(1)) != "$" => {
                 heads(l, i + 3).into_iter().for_each(|x| put(&mut n, x))
@@ -333,14 +385,6 @@ fn names(
                 if c >= file_depth {
                     heads(l, k).into_iter().for_each(|x| put(&mut n, x));
                 }
-            }
-            "include_str" | "include_bytes" | "include"
-                if l.s(i + 1) == "!"
-                    && l.s(i + 2) == "("
-                    && l.toks.get(i + 3).is_some_and(|t| t.kind == Kind::Lit)
-                    && l.s(i + 4) == ")" =>
-            {
-                n.includes.insert(l.s(i + 3).trim_matches('"').to_string());
             }
             x => {
                 if let Some(items) = root {
@@ -439,6 +483,19 @@ fn implements_for(files: &[(String, Lexed)], c: &str, types: &BTreeSet<String>) 
     imps.iter().any(|t| types.contains(t) && (used.contains(t) || imps.contains(c)))
 }
 
+/// Why the scan fails on an include it cannot follow.
+const UNFOLLOWED: &str = "an include of no literal path (nor `concat!(env!(\"OUT_DIR\"), \"<file>\")`): the product key cannot \
+     tell which file it reads";
+
+/// Takes the literal includes of a `main.rs` part (`part`); an include it cannot follow is an error.
+fn take_root_includes(out: &mut Closure, n: &Names, part: &str) -> Result<(), String> {
+    if let Some(u) = n.unfollowed.first() {
+        return Err(format!("src/main.rs ({part}){u}: {UNFOLLOWED}"));
+    }
+    out.files.extend(n.includes.iter().map(|p| normal(&format!("src/{p}"))));
+    Ok(())
+}
+
 /// What `cargo xtask so` runs, from the sources under `xtask` (its `src/` and `build.rs`).
 pub(crate) fn closure(xtask: &Path) -> Result<Closure, String> {
     let src = xtask.join("src");
@@ -465,6 +522,7 @@ pub(crate) fn closure(xtask: &Path) -> Result<Closure, String> {
             all.root.extend(n.root);
             let dir = f.rsplit_once('/').map_or("", |(d, _)| d);
             all.includes.extend(n.includes.into_iter().map(|p| normal(&format!("src/{dir}/{p}"))));
+            all.unfollowed.extend(n.unfollowed.into_iter().map(|u| format!("src/{f}{u}")));
         }
         all.mods.remove(m);
         fam_names.insert(m.clone(), all);
@@ -481,6 +539,7 @@ pub(crate) fn closure(xtask: &Path) -> Result<Closure, String> {
     let arm = so_arm(&main_src)?;
     let arm_l = Lexed::of("src/main.rs (so arm)", &arm)?;
     let n = names(&arm_l, 1, Some(&items), &fams);
+    take_root_includes(&mut out, &n, "so arm")?;
     mods_todo.extend(n.mods.into_iter().map(|m| (m, "main.rs:so-arm".to_string())));
     root_todo.extend(n.root.into_iter().map(|m| (m, "main.rs:so-arm".to_string())));
     out.root_parts.insert("main.rs:so-arm".into(), arm);
@@ -498,6 +557,7 @@ pub(crate) fn closure(xtask: &Path) -> Result<Closure, String> {
             let text = main_src[a..b].to_string();
             let l = Lexed::of(&format!("src/main.rs ({r})"), &text)?;
             let n = names(&l, 1, Some(&items), &fams);
+            take_root_includes(&mut out, &n, &r)?;
             let me = format!("main.rs:{r}");
             mods_todo.extend(n.mods.into_iter().map(|m| (m, me.clone())));
             root_todo.extend(n.root.into_iter().map(|m| (m, me.clone())));
@@ -511,6 +571,9 @@ pub(crate) fn closure(xtask: &Path) -> Result<Closure, String> {
             }
             out.why.insert(m.clone(), from);
             let n = &fam_names[&m];
+            if let Some(u) = n.unfollowed.first() {
+                return Err(format!("{u}: {UNFOLLOWED}"));
+            }
             mods_todo.extend(n.mods.iter().map(|x| (x.clone(), m.clone())));
             root_todo.extend(n.root.iter().map(|x| (x.clone(), m.clone())));
             out.files.extend(fams[&m].iter().map(|f| format!("src/{f}")));
@@ -535,11 +598,155 @@ pub(crate) fn closure(xtask: &Path) -> Result<Closure, String> {
     }
 }
 
-/// The key lines of [`closure`] under `xtask`: `xtask <file> <sha256>` per file and `xtask <main.rs part> <sha256>`
-/// per part of `main.rs` (its text written under `scratch` to be summed), sorted.
-pub(crate) fn key_lines(xtask: &Path, scratch: &Path) -> Result<(Closure, Vec<String>), String> {
+/// The dependency tables of a manifest the key reads; `[dev-dependencies]` are not linked into the binary.
+const DEP_TABLES: &[&str] = &["dependencies", "build-dependencies"];
+
+/// The crates this binary links (its path dependencies and theirs, every one a crate of the workspace) and the key's
+/// inputs from them.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Deps {
+    /// Each crate's directory, relative to `xtask` (`../crates/ld`).
+    pub(crate) crates: BTreeSet<String>,
+    /// The workspace's entries of the dependencies named `workspace = true`: `<name> <entry>`.
+    pub(crate) entries: BTreeSet<String>,
+    /// Each crate's `Cargo.toml`, every file below its `src/`, and the files those include from outside it.
+    pub(crate) files: BTreeSet<String>,
+}
+
+/// The value of `key` in an inline table `{ a = 1, key = "v", c = [x, y] }`, quotes trimmed.
+fn inline_field(table: &str, key: &str) -> Option<String> {
+    let body = table.strip_prefix('{')?.strip_suffix('}')?;
+    let mut depth = 0;
+    let mut start = 0;
+    let mut parts = Vec::new();
+    for (i, c) in body.char_indices() {
+        match c {
+            '[' | '{' => depth += 1,
+            ']' | '}' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(&body[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&body[start..]);
+    parts.iter().filter_map(|p| p.split_once('=')).find(|(k, _)| k.trim() == key).map(|(_, v)| v.trim().trim_matches('"').to_string())
+}
+
+/// The lines `[table]`, `key`, `value` of a manifest, comments and blank lines left out.
+fn manifest_lines(text: &str) -> Vec<(String, String, String)> {
+    let mut table = String::new();
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let l = line.split(" #").next().unwrap_or("").trim();
+        if l.is_empty() || l.starts_with('#') {
+            continue;
+        }
+        if let Some(h) = l.strip_prefix('[') {
+            table = h.trim_end_matches(']').trim().to_string();
+            continue;
+        }
+        let (k, v) = l.split_once('=').unwrap_or((l, ""));
+        out.push((table.clone(), k.trim().to_string(), v.trim().to_string()));
+    }
+    out
+}
+
+/// The crates `xtask/Cargo.toml` links, resolved through the workspace's manifest (`../Cargo.toml`), and their files.
+/// A form the key cannot follow fails: a dependency that is not a path, a dependency table it does not read, a
+/// library at another path than `src/lib.rs`, a build script of a dependency, an include of no literal path.
+pub(crate) fn deps(xtask: &Path) -> Result<Deps, String> {
+    let read = |rel: &str| fs::read_to_string(xtask.join(rel)).map_err(|e| format!("{rel}: {e}"));
+    let workspace: BTreeMap<String, String> = manifest_lines(&read("../Cargo.toml")?)
+        .into_iter()
+        .filter(|(t, _, _)| t == "workspace.dependencies")
+        .map(|(_, k, v)| (k, v))
+        .collect();
+    let mut out = Deps::default();
+    let mut todo = vec![String::new()];
+    while let Some(dir) = todo.pop() {
+        let manifest = normal(&format!("{dir}/Cargo.toml"));
+        for (table, k, v) in manifest_lines(&read(&manifest)?) {
+            let at = format!("{manifest}: [{table}] {k}");
+            let dep_table = |t: &str| DEP_TABLES.iter().any(|d| t == *d || t.starts_with(&format!("{d}.")) || t.ends_with(&format!(".{d}")));
+            if table.starts_with("target.") && dep_table(&table) || DEP_TABLES.iter().any(|d| table.starts_with(&format!("{d}."))) {
+                return Err(format!("{at}: the product key reads dependencies only from [dependencies] and [build-dependencies]"));
+            }
+            if (table == "lib" && k == "path") || (table == "package" && k == "build") {
+                return Err(format!("{at}: the product key takes a crate's library from src/ and no build script"));
+            }
+            if !DEP_TABLES.contains(&table.as_str()) {
+                continue;
+            }
+            let (name, from_workspace) = match k.strip_suffix(".workspace") {
+                Some(n) => (n.to_string(), v == "true"),
+                None => (k.clone(), inline_field(&v, "workspace").as_deref() == Some("true")),
+            };
+            let path = if from_workspace {
+                let entry = workspace.get(&name).ok_or_else(|| format!("{at}: no [workspace.dependencies] entry {name}"))?;
+                out.entries.insert(format!("{name} {entry}"));
+                inline_field(entry, "path").map(|p| normal(&format!("../{p}")))
+            } else {
+                inline_field(&v, "path").map(|p| normal(&format!("{dir}/{p}")))
+            };
+            let path = path.ok_or_else(|| format!("{at}: not a path dependency: the product key cannot cover it"))?;
+            if out.crates.insert(path.clone()) {
+                todo.push(path);
+            }
+        }
+    }
+    for d in &out.crates {
+        if xtask.join(d).join("build.rs").exists() {
+            return Err(format!("{d}/build.rs: the product key cannot follow what a dependency's build script reads"));
+        }
+        out.files.insert(format!("{d}/Cargo.toml"));
+        let mut files = Vec::new();
+        walk(&xtask.join(d).join("src"), "", &mut files)?;
+        for f in files {
+            let rel = format!("{d}/src/{f}");
+            let text = if f.ends_with(".rs") { fs::read_to_string(xtask.join(&rel)).map_err(|e| format!("{rel}: {e}"))? } else { String::new() };
+            if text.contains("include") {
+                let l = Lexed::of(&rel, &text)?;
+                let dir = rel.rsplit_once('/').map_or("", |(d, _)| d);
+                for i in 0..l.toks.len() {
+                    match include_at(&l, i) {
+                        Some(Include::Path(p)) => {
+                            out.files.insert(normal(&format!("{dir}/{p}")));
+                        }
+                        Some(_) => return Err(format!("{rel}:{}: {UNFOLLOWED}", l.line_of(i))),
+                        None => {}
+                    }
+                }
+            }
+            out.files.insert(rel);
+        }
+    }
+    Ok(out)
+}
+
+/// The product key of xtask's product build ([`key_lines`]).
+pub(crate) struct Key {
+    pub(crate) closure: Closure,
+    /// `xtask <file> <sha256>` per file (relative to `xtask`) and per part of `main.rs`, and `xtask workspace-dep
+    /// <name> <entry>` per workspace dependency entry, sorted.
+    pub(crate) lines: Vec<String>,
+    /// What cargo must watch to rerun `build.rs` when a line would change (relative to `xtask`): `src`, each
+    /// dependency's `src`, every other file of the key, and the manifests the dependencies are read from.
+    pub(crate) watch: BTreeSet<String>,
+}
+
+/// The key of [`closure`] and [`deps`] under `xtask` (the text of each `main.rs` part written under `scratch` to be
+/// summed), with `Cargo.toml`, which names the dependencies.
+pub(crate) fn key_lines(xtask: &Path, scratch: &Path) -> Result<Key, String> {
     let c = closure(xtask)?;
-    let mut paths: Vec<(String, std::path::PathBuf)> = c.files.iter().map(|f| (f.clone(), xtask.join(f))).collect();
+    let d = deps(xtask)?;
+    let mut files: BTreeSet<String> = c.files.iter().chain(&d.files).cloned().collect();
+    files.insert("Cargo.toml".into());
+    let mut watch: BTreeSet<String> = ["src".to_string(), "../Cargo.toml".to_string()].into();
+    watch.extend(d.crates.iter().map(|c| format!("{c}/src")));
+    watch.extend(files.iter().filter(|f| !watch.iter().any(|w| f.starts_with(&format!("{w}/")))).cloned().collect::<Vec<_>>());
+    let mut paths: Vec<(String, std::path::PathBuf)> = files.iter().map(|f| (f.clone(), xtask.join(f))).collect();
     fs::create_dir_all(scratch).map_err(|e| format!("{}: {e}", scratch.display()))?;
     for (name, text) in &c.root_parts {
         let p = scratch.join(format!("product-key.{}.txt", name.replace([':', '/'], "-")));
@@ -562,8 +769,9 @@ pub(crate) fn key_lines(xtask: &Path, scratch: &Path) -> Result<(Closure, Vec<St
         return Err(format!("sha256sum: {} sums for {} files", sums.len(), paths.len()));
     }
     let mut lines: Vec<String> = paths.iter().zip(sums).map(|((name, _), s)| format!("xtask {name} {s}")).collect();
+    lines.extend(d.entries.iter().map(|e| format!("xtask workspace-dep {e}")));
     lines.sort();
-    Ok((c, lines))
+    Ok(Key { closure: c, lines, watch })
 }
 
 #[cfg(test)]

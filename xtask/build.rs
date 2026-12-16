@@ -37,20 +37,25 @@ fn main() {
 
 /// `product_key.rs`, for `so_cache.rs`: `KEY_LINES`, the product cache key's lines of the sources `cargo xtask so`
 /// runs (`src/product_key.rs`), and `BUILT_MODULES`, the modules they cover. Taken from the files this build
-/// compiles, so the key always matches the code that runs. A source the scan cannot follow fails the build.
+/// compiles, so the key always matches the code that runs: every file of the key is declared to cargo (`watch`), so
+/// an edit to any of them reruns this script. A source the scan cannot follow fails the build.
 fn product_key_lines(manifest: &Path, out: &Path) {
-    let (c, lines) = product_key::key_lines(manifest, out).unwrap_or_else(|e| panic!("the product cache key (src/product_key.rs): {e}"));
+    let key = product_key::key_lines(manifest, out).unwrap_or_else(|e| panic!("the product cache key (src/product_key.rs): {e}"));
+    for w in &key.watch {
+        println!("cargo:rerun-if-changed={}", manifest.join(w).display());
+    }
     let mut text = String::from("// Written by xtask/build.rs from the sources `cargo xtask so` runs (src/product_key.rs).\n");
-    text.push_str("/// The product cache key's lines of the product-build sources of xtask.\npub(crate) const KEY_LINES: &[&str] = &[\n");
-    for l in &lines {
+    text.push_str("/// The product cache key's lines of the product-build sources of xtask and the crates it links.\n");
+    text.push_str("pub(crate) const KEY_LINES: &[&str] = &[\n");
+    for l in &key.lines {
         text.push_str(&format!("    {l:?},\n"));
     }
     text.push_str("];\n/// The modules `KEY_LINES` covers.\npub(crate) const BUILT_MODULES: &[&str] = &[\n");
-    for m in &c.modules {
+    for m in &key.closure.modules {
         text.push_str(&format!("    {m:?},\n"));
     }
     text.push_str("];\n");
-    for (m, from) in &c.why {
+    for (m, from) in &key.closure.why {
         text.push_str(&format!("// {m} <- {from}\n"));
     }
     write_if_changed(&out.join("product_key.rs"), &text);

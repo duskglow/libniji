@@ -5,8 +5,8 @@
 //! that did not change, the verdict cannot change either, so a PASS is stored under a key that covers everything the
 //! check reads, and a later check with the same key prints the stored lines and skips the work:
 //!
-//! * the checker: the sources of the xtask modules the product build runs, these checks among them, and the files
-//!   they include such as `jcc_pad.rs` (`so_cache::built::KEY_LINES`, D-X.1006);
+//! * the checker: the sources of the xtask modules the product build runs, these checks among them, the files
+//!   they include such as `jcc_pad.rs`, and the crates xtask links (`so_cache::built::KEY_LINES`, D-X.1006);
 //! * the products: name and sha256 of every entry of the products directory, and the profile checked;
 //! * the tree inputs: `layout/contracts.tsv`, every file a contract's rule names (`keys=`, `text-keys=`, ...), the
 //!   padded assembly files whose sections the JCC check reads, and the start-up probe `page_faults.c` preprocessed

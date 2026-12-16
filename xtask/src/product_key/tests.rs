@@ -48,7 +48,37 @@ fn baked_key_covers_every_module() {
     }
 }
 
-/// A copy of what the key reads: `xtask/{src,build.rs}` and the files outside `xtask/` the closure takes.
+// PRODUCT-CACHE-KEY-XTASK: no spec clause (tooling). Every file of the key this binary carries, and every path the key
+// asks to be watched, is declared to cargo by build.rs (read back from cargo's record of the script's output): an edit
+// to any of them alone reruns the script, so the baked lines are never those of an older tree.
+#[test]
+fn baked_key_files_are_declared_to_cargo() {
+    let record = Path::new(env!("OUT_DIR")).parent().unwrap().join("output");
+    let text = fs::read_to_string(&record).unwrap_or_else(|e| panic!("{}: {e} (cargo's record of build.rs)", record.display()));
+    let declared: Vec<String> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("cargo:rerun-if-changed=").or_else(|| l.strip_prefix("cargo::rerun-if-changed=")))
+        .map(normal)
+        .collect();
+    let covered = |p: &str| {
+        let p = normal(&format!("{}/{p}", xtask().display()));
+        declared.iter().any(|d| p == *d || p.starts_with(&format!("{d}/")))
+    };
+    let k = key_lines(&xtask(), &scratch("declared")).unwrap();
+    assert_eq!(k.closure.modules, set(crate::so_cache::built::BUILT_MODULES), "the baked key is of another tree");
+    for w in &k.watch {
+        assert!(covered(w), "build.rs does not declare {w} to cargo");
+    }
+    for l in crate::so_cache::built::KEY_LINES {
+        let name = l.split(' ').nth(1).unwrap();
+        if !name.starts_with("main.rs:") && name != "workspace-dep" {
+            assert!(covered(name), "key file {name} is not declared to cargo: an edit to it alone leaves the baked key stale");
+        }
+    }
+}
+
+/// A copy of what the key reads: `xtask/{src,build.rs,Cargo.toml}`, the workspace manifest, and the files outside
+/// `xtask/` the key takes.
 fn copy_tree(tag: &str) -> PathBuf {
     let base = scratch(tag);
     let dst = base.join("xtask");
@@ -57,11 +87,14 @@ fn copy_tree(tag: &str) -> PathBuf {
         .arg("-r")
         .arg(xtask().join("src"))
         .arg(xtask().join("build.rs"))
+        .arg(xtask().join("Cargo.toml"))
         .arg(&dst)
         .status()
         .unwrap();
     assert!(st.success());
-    for f in closure(&xtask()).unwrap().files.iter().filter(|f| f.starts_with("../")) {
+    let k = key_lines(&xtask(), &scratch(&format!("{tag}-real"))).unwrap();
+    let names: Vec<String> = k.lines.iter().map(|l| l.split(' ').nth(1).unwrap().to_string()).collect();
+    for f in names.iter().map(String::as_str).chain(["../Cargo.toml"]).filter(|f| f.starts_with("../")) {
         let to = normal_under(&dst, f);
         fs::create_dir_all(to.parent().unwrap()).unwrap();
         fs::copy(xtask().join(f), &to).unwrap();
@@ -82,7 +115,7 @@ fn normal_under(xtask: &Path, rel: &str) -> PathBuf {
 }
 
 fn key(x: &Path, tag: &str) -> Vec<String> {
-    key_lines(x, &x.join(format!("../scratch-{tag}"))).unwrap().1
+    key_lines(x, &x.join(format!("../scratch-{tag}"))).unwrap().lines
 }
 
 fn append(p: &Path, text: &str) -> String {
@@ -92,16 +125,24 @@ fn append(p: &Path, text: &str) -> String {
 }
 
 // PRODUCT-CACHE-KEY-XTASK: no spec clause (tooling). An edit to a module the product build never runs (a static
-// check, the affected-test report, the `so` tests, another dispatch arm) keeps the key; an edit to a product-build
-// module, to the `so` arm or to build.rs changes it.
+// check, the affected-test report, the `so` tests, another dispatch arm) or to the workspace manifest keeps the key;
+// an edit to a product-build module, to the `so` arm, to build.rs, to a file it includes from outside `src/`, to
+// xtask's manifest or to a crate xtask links (a file of its `src/` or its manifest, or a file added) changes it.
 #[test]
 fn key_moves_only_with_the_product_build() {
     let x = copy_tree("edits");
     let base = key(&x, "base");
-    let keeps =
-        ["src/policy.rs", "src/affected/output.rs", "src/so/tests.rs", "src/precheck.rs", "src/bench/counts.rs"];
+    let edit = |f: &str| if f.ends_with(".toml") { "\n# edited\n" } else { "\nconst EDITED: u8 = 1;\n" };
+    let keeps = [
+        "src/policy.rs",
+        "src/affected/output.rs",
+        "src/so/tests.rs",
+        "src/precheck.rs",
+        "src/bench/counts.rs",
+        "../Cargo.toml",
+    ];
     for f in keeps {
-        let old = append(&x.join(f), "\nconst EDITED: u8 = 1;\n");
+        let old = append(&x.join(f), edit(f));
         assert_eq!(key(&x, "keep"), base, "an edit to {f} changed the product key");
         fs::write(x.join(f), old).unwrap();
     }
@@ -112,11 +153,27 @@ fn key_moves_only_with_the_product_build() {
     fs::write(&main, other_arm).unwrap();
     assert_eq!(key(&x, "keep"), base, "an edit to another dispatch arm changed the product key");
     fs::write(&main, &old_main).unwrap();
-    for f in ["src/so_cache.rs", "src/so/ld.rs", "src/layout.rs", "src/changed.rs", "build.rs"] {
-        let old = append(&x.join(f), "\nconst EDITED: u8 = 1;\n");
+    let moves = [
+        "src/so_cache.rs",
+        "src/so/ld.rs",
+        "src/layout.rs",
+        "src/changed.rs",
+        "build.rs",
+        "Cargo.toml",
+        "../crates/boundary/jcc_pad.rs",
+        "../crates/ld/src/arch.rs",
+        "../crates/spectest/src/lib.rs",
+        "../crates/kernel/Cargo.toml",
+    ];
+    for f in moves {
+        let old = append(&x.join(f), edit(f));
         assert_ne!(key(&x, "moves"), base, "an edit to {f} kept the product key");
         fs::write(x.join(f), old).unwrap();
     }
+    let added = x.join("../crates/trust/src/added.rs");
+    fs::write(&added, "").unwrap();
+    assert_ne!(key(&x, "moves"), base, "a file added to a linked crate's src kept the product key");
+    fs::remove_file(&added).unwrap();
     let so_arm = old_main.replacen(
         "            (None, _, _) => so::run_so(&root),",
         "            (None, _, _) => so::run_so(&root).map(|v| v),",
@@ -170,4 +227,77 @@ fn impl_joins_and_test_only_paths() {
     assert_eq!(c.why.get("b").map(String::as_str), Some("impl"));
     assert!(!c.files.contains("src/a/tests.rs"), "files: {:?}", c.files);
     assert_eq!(c.files, set(&["build.rs", "src/a.rs", "src/b.rs"]));
+}
+
+// PRODUCT-CACHE-KEY-XTASK: no spec clause (tooling). The crates the key covers are xtask's path dependencies and
+// theirs (a `workspace = true` entry resolved through the workspace manifest, dev-dependencies left out), with the
+// files they include from outside `src/`; what the scan cannot follow fails: a dependency that is not a path, a
+// target-specific dependency table, a dependency's build script, an include of no literal path in a dependency, in a
+// taken module or in a `main.rs` part. A literal include of a `main.rs` part is taken.
+#[test]
+fn dependencies_and_includes() {
+    let real = deps(&xtask()).unwrap();
+    let linked = ["../crates/kernel", "../crates/ld", "../crates/rt", "../crates/spectest", "../crates/trust"];
+    assert_eq!(real.crates, set(&linked), "the crates xtask links changed: review what the product key covers");
+    let manifest = "[package]\nname = \"xtask\"\n\n[dev-dependencies]\nt = \"1\"\n\n[dependencies]\nw = { workspace = true }\np = { path = \"../crates/p\" }\n";
+    let lib = "pub const X: &str = include_str!(\"../data/x.txt\");\n";
+    let x = tree(
+        "deps",
+        &[
+            ("../Cargo.toml", "[workspace.dependencies]\nw = { path = \"crates/w\", features = [\"a\", \"b\"] }\n"),
+            ("Cargo.toml", manifest),
+            ("../crates/w/Cargo.toml", "[lib]\nname = \"w\"\n\n[dependencies]\nq.workspace = true\n"),
+            ("../crates/w/src/lib.rs", lib),
+            ("../crates/w/data/x.txt", "x\n"),
+            ("../crates/p/Cargo.toml", "[dependencies]\n"),
+            ("../crates/p/src/lib.rs", ""),
+        ],
+    );
+    let err = deps(&x).unwrap_err();
+    assert!(err.contains("no [workspace.dependencies] entry q"), "{err}");
+    append(&x.join("../Cargo.toml"), "q = { path = \"crates/p\" }\n");
+    let d = deps(&x).unwrap();
+    assert_eq!(d.crates, set(&["../crates/p", "../crates/w"]));
+    assert_eq!(d.entries, set(&["q { path = \"crates/p\" }", "w { path = \"crates/w\", features = [\"a\", \"b\"] }"]));
+    let files = ["../crates/p/Cargo.toml", "../crates/p/src/lib.rs", "../crates/w/Cargo.toml", "../crates/w/data/x.txt", "../crates/w/src/lib.rs"];
+    assert_eq!(d.files, set(&files), "the files of the linked crates");
+    let fails = [
+        ("Cargo.toml", "r = \"1\"\n", "not a path dependency"),
+        ("Cargo.toml", "[target.'cfg(unix)'.dependencies]\np = { path = \"../crates/p\" }\n", "reads dependencies only from"),
+        ("../crates/w/src/lib.rs", "pub const Y: &str = include_str!(concat!(\"a\", \"b\"));\n", "an include of no literal path"),
+    ];
+    for (f, text, want) in fails {
+        let old = append(&x.join(f), text);
+        let err = deps(&x).unwrap_err();
+        assert!(err.contains(want), "{f} + {text:?}: {err}");
+        fs::write(x.join(f), old).unwrap();
+    }
+    fs::write(x.join("../crates/p/build.rs"), "fn main() {}\n").unwrap();
+    let err = deps(&x).unwrap_err();
+    assert!(err.contains("build script"), "{err}");
+    fs::remove_file(x.join("../crates/p/build.rs")).unwrap();
+    assert_eq!(deps(&x).unwrap(), d);
+
+    let main = MAIN.replace("    0\n", "    include_str!(\"root.txt\").len() as u8\n");
+    let unfollowed = "pub(crate) fn run() {}\nconst X: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/x\"));\n";
+    let x = tree(
+        "includes",
+        &[
+            ("build.rs", "fn main() {}\n"),
+            ("src/main.rs", &main),
+            ("src/a.rs", "pub(crate) fn run() {}\n"),
+            ("src/b.rs", ""),
+            ("src/c.rs", ""),
+            ("src/d.rs", unfollowed),
+            ("src/e.rs", ""),
+        ],
+    );
+    assert_eq!(closure(&x).unwrap().files, set(&["build.rs", "src/a.rs", "src/root.txt"]), "a module the build never runs may include anything");
+    fs::write(x.join("src/a.rs"), unfollowed).unwrap();
+    let err = closure(&x).unwrap_err();
+    assert!(err.starts_with("src/a.rs:2: an include of no literal path"), "{err}");
+    fs::write(x.join("src/a.rs"), "pub(crate) fn run() {}\n").unwrap();
+    fs::write(x.join("src/main.rs"), MAIN.replace("    0\n", "    include_str!(concat!(\"r\", \"t\")).len() as u8\n")).unwrap();
+    let err = closure(&x).unwrap_err();
+    assert!(err.contains("(root):2: an include of no literal path"), "{err}");
 }

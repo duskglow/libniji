@@ -100,7 +100,8 @@ pub(crate) fn mode(env: &dyn Fn(&str) -> Option<String>) -> Mode {
 /// What a key is taken from, besides the tree: the build's own process, or a test's stand-ins.
 pub(crate) struct Ctx<'a> {
     pub root: &'a Path,
-    /// The key lines of the xtask sources the product build runs ([`built::KEY_LINES`]; D-X.1006).
+    /// The key lines of the xtask sources the product build runs and of the crates it links ([`built::KEY_LINES`];
+    /// D-X.1006).
     pub xtask: Vec<String>,
     pub env: &'a dyn Fn(&str) -> Option<String>,
     pub env_names: Vec<String>,
@@ -1029,7 +1030,7 @@ mod tests {
         root: PathBuf,
         release: PathBuf,
         product: PathBuf,
-        exe: PathBuf,
+        key_lines: PathBuf,
         tool: PathBuf,
         outside: PathBuf,
     }
@@ -1051,12 +1052,12 @@ mod tests {
         put(&release.join("include/stdio.h"), "/* staged */\n");
         let product = root.join("target/product");
         put(&product.join("fast/hot-text.pre-group.a"), "!<arch>\n1\n");
-        put(&d.join("bin/xtask"), "xtask 1\n");
+        put(&d.join("bin/xtask-key-lines"), "xtask 1\n");
         put(&d.join("bin/ld"), "ld 1\n");
         put(&d.join("outside/h.h"), "#define H 1\n");
         // A trace probe including a header outside the tree (as the system headers are).
         put(&root.join(PROBES_DIR).join("p_true.c"), &format!("#include \"{}\"\nint v = H;\n", d.join("outside/h.h").display()));
-        Fx { exe: d.join("bin/xtask"), tool: d.join("bin/ld"), outside: d.join("outside/h.h"), root, release, product }
+        Fx { key_lines: d.join("bin/xtask-key-lines"), tool: d.join("bin/ld"), outside: d.join("outside/h.h"), root, release, product }
     }
 
     fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
@@ -1065,7 +1066,7 @@ mod tests {
     }
 
     fn ctx<'a>(f: &'a Fx, env: &'a dyn Fn(&str) -> Option<String>, names: &[&str], flags: &str) -> Ctx<'a> {
-        Ctx { root: &f.root, xtask: vec![fs::read_to_string(&f.exe).unwrap().trim_end().to_string()], env, env_names: names.iter().map(|s| s.to_string()).collect(), tools: vec![("ld".into(), Some(f.tool.clone()))], versions: vec!["rustc 1.0".into()], flags: flags.into(), cc: "cc".into() }
+        Ctx { root: &f.root, xtask: vec![fs::read_to_string(&f.key_lines).unwrap().trim_end().to_string()], env, env_names: names.iter().map(|s| s.to_string()).collect(), tools: vec![("ld".into(), Some(f.tool.clone()))], versions: vec!["rustc 1.0".into()], flags: flags.into(), cc: "cc".into() }
     }
 
     fn set_key_of(f: &Fx, pairs: &[(&str, &str)], flags: &str) -> String {
@@ -1147,7 +1148,7 @@ mod tests {
         // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE, PRODUCT-CACHE-KEY-XTASK): the steps, their constants and
         // flags live in the product-build sources of xtask, whose key lines stand in here.
         assert_rebuilds("checker", |f| {
-            put(&f.exe, "xtask 2\n");
+            put(&f.key_lines, "xtask 2\n");
             (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "fast ungrouped")
         });
     }
@@ -1544,7 +1545,7 @@ mod tests {
         assert_ne!(a, b, "another archive is another trace");
         put(&f.root.join("tools/hottext/regen.sh"), "#!/bin/sh\n");
         assert_ne!(b, k(&f), "a trace script is a trace input");
-        put(&f.exe, "xtask 3\n");
+        put(&f.key_lines, "xtask 3\n");
         assert_ne!(b, k(&f));
         let lists = f.product.join("fast");
         put(&lists.join("hot-text.list"), "f1\n");

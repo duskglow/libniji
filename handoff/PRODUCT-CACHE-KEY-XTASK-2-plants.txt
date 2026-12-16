@@ -1,0 +1,4 @@
+# PRODUCT-CACHE-KEY-XTASK-2 plants: build.rs declares every key file to cargo; the key covers the linked crates; an include the scan cannot follow fails
+watch-undeclared | xtask/build.rs | lit:        println!("cargo:rerun-if-changed={}", manifest.join(w).display()); ==> | cargo test -p xtask --bin xtask product_key::tests::baked_key_files_are_declared_to_cargo | msg:does not declare|is not declared to cargo
+dep-src-unkeyed | xtask/src/product_key.rs | lit:            out.files.insert(rel); ==> | cargo test -p xtask --bin xtask product_key::tests::dependencies_and_includes | msg:the files of the linked crates
+include-unfollowed-ignored | xtask/src/product_key.rs | lit:                n.unfollowed.push(format!(":{}", l.line_of(i))); ==> | cargo test -p xtask --bin xtask product_key::tests::dependencies_and_includes | msg:unwrap_err
