@@ -12,6 +12,7 @@ use core::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 
 use niji::error::{Errno, Result};
 use niji_abi::layout::sigset_t;
+use niji_kernel::strpool::{c_text, Pool};
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{KSigAction, SigInfo, SigSet, StackT, Timespec};
 
@@ -538,7 +539,7 @@ pub fn strsignal(sig: i32, slot: Option<&crate::result_slots::Buf<32>>) -> usize
     }
 }
 
-/// glibc's signal descriptions (`sigdescr_np`, `sys_siglist`), NUL-terminated.
+/// glibc's signal descriptions (`sigdescr_np`, `sys_siglist`), NUL-terminated: the source of [`Descriptions`].
 pub const DESCRIPTIONS: [&[u8]; 32] = [
     b"\0", b"Hangup\0", b"Interrupt\0", b"Quit\0", b"Illegal instruction\0", b"Trace/breakpoint trap\0", b"Aborted\0", b"Bus error\0",
     b"Floating point exception\0", b"Killed\0", b"User defined signal 1\0", b"Segmentation fault\0", b"User defined signal 2\0",
@@ -548,25 +549,40 @@ pub const DESCRIPTIONS: [&[u8]; 32] = [
     b"Power failure\0", b"Bad system call\0",
 ];
 
-/// glibc's abbreviations (`sigabbrev_np`, `sys_sigabbrev`): the names without `SIG`.
+/// glibc's abbreviations (`sigabbrev_np`, `sys_sigabbrev`): the names without `SIG`; the source of [`Abbreviations`].
 pub const ABBREVIATIONS: [&[u8]; 32] = [
     b"\0", b"HUP\0", b"INT\0", b"QUIT\0", b"ILL\0", b"TRAP\0", b"ABRT\0", b"BUS\0", b"FPE\0", b"KILL\0", b"USR1\0", b"SEGV\0", b"USR2\0",
     b"PIPE\0", b"ALRM\0", b"TERM\0", b"STKFLT\0", b"CHLD\0", b"CONT\0", b"STOP\0", b"TSTP\0", b"TTIN\0", b"TTOU\0", b"URG\0", b"XCPU\0",
     b"XFSZ\0", b"VTALRM\0", b"PROF\0", b"WINCH\0", b"IO\0", b"PWR\0", b"SYS\0",
 ];
 
-fn table(t: &'static [&'static [u8]; 32], sig: i32) -> Option<&'static [u8]> {
-    usize::try_from(sig).ok().filter(|&s| s >= 1).and_then(|s| t.get(s)).copied()
+// The two tables above are read at build time only: the functions and the exported `sys_siglist` and
+// `sys_sigabbrev` (crates/boundary/src/data.rs) read them as string pools, so no row is relocated
+// (D-X.1001; docs/plans/RELRO-TABLES.md T7). Row 0 (`"\0"`) is an absent row.
+const DESCRIPTION_SRC: [&str; 32] = niji_kernel::const_column!(DESCRIPTIONS, |d| c_text(d));
+const ABBREVIATION_SRC: [&str; 32] = niji_kernel::const_column!(ABBREVIATIONS, |a| c_text(a));
+niji_kernel::str_pool!(
+    /// [`DESCRIPTIONS`], row for row.
+    pub Descriptions = DESCRIPTION_SRC
+);
+niji_kernel::str_pool!(
+    /// [`ABBREVIATIONS`], row for row.
+    pub Abbreviations = ABBREVIATION_SRC
+);
+
+/// Row `sig` of pool `P` with its NUL; `None` for 0, a negative number or one past the table.
+fn table<P: Pool>(sig: i32) -> Option<&'static [u8]> {
+    usize::try_from(sig).ok().and_then(P::get_c)
 }
 
 /// `sigdescr_np(sig)` (§20.8, 2.32): the untranslated description, `None` for other numbers.
 pub fn sigdescr(sig: i32) -> Option<&'static [u8]> {
-    table(&DESCRIPTIONS, sig)
+    table::<Descriptions>(sig)
 }
 
 /// `sigabbrev_np(sig)` (§20.8, 2.32).
 pub fn sigabbrev(sig: i32) -> Option<&'static [u8]> {
-    table(&ABBREVIATIONS, sig)
+    table::<Abbreviations>(sig)
 }
 
 /// Appends `n` in decimal.
@@ -622,19 +638,40 @@ pub fn psignal(sig: i32, prefix: Option<&[u8]>, mut out: impl FnMut(&[u8])) {
     }
 }
 
-const ILL: [&[u8]; 8] = [b"Illegal opcode", b"Illegal operand", b"Illegal addressing mode", b"Illegal trap", b"Privileged opcode", b"Privileged register", b"Coprocessor error", b"Internal stack error"];
-const FPE: [&[u8]; 8] = [
-    b"Integer divide by zero", b"Integer overflow", b"Floating-point divide by zero", b"Floating-point overflow", b"Floating-point underflow",
-    b"Floating-poing inexact result", b"Invalid floating-point operation", b"Subscript out of range",
+/// `psiginfo`'s texts of the positive `si_code` values, per signal in [`CODE_RANGES`]' order (code 1 first).
+/// Read at build time only, as the pool [`Codes`] (D-X.1001).
+const CODE_SRC: [&str; 35] = [
+    // SIGILL
+    "Illegal opcode", "Illegal operand", "Illegal addressing mode", "Illegal trap", "Privileged opcode", "Privileged register", "Coprocessor error",
+    "Internal stack error",
+    // SIGFPE
+    "Integer divide by zero", "Integer overflow", "Floating-point divide by zero", "Floating-point overflow", "Floating-point underflow",
+    "Floating-poing inexact result", "Invalid floating-point operation", "Subscript out of range",
+    // SIGSEGV
+    "Address not mapped to object", "Invalid permissions for mapped object",
+    // SIGBUS
+    "Invalid address alignment", "Nonexisting physical address", "Object-specific hardware error",
+    // SIGTRAP
+    "Process breakpoint", "Process trace trap",
+    // SIGCHLD
+    "Child has exited", "Child has terminated abnormally and did not create a core file", "Child has terminated abnormally and created a core file",
+    "Traced child has trapped", "Child has stopped", "Stopped child has continued",
+    // SIGPOLL
+    "Data input available", "Output buffers available", "Input message available", "I/O error", "High priority input available", "Device disconnected",
 ];
-const SEGV: [&[u8]; 2] = [b"Address not mapped to object", b"Invalid permissions for mapped object"];
-const BUS: [&[u8]; 3] = [b"Invalid address alignment", b"Nonexisting physical address", b"Object-specific hardware error"];
-const TRAP: [&[u8]; 2] = [b"Process breakpoint", b"Process trace trap"];
-const CLD: [&[u8]; 6] = [
-    b"Child has exited", b"Child has terminated abnormally and did not create a core file", b"Child has terminated abnormally and created a core file",
-    b"Traced child has trapped", b"Child has stopped", b"Stopped child has continued",
-];
-const POLL: [&[u8]; 6] = [b"Data input available", b"Output buffers available", b"Input message available", b"I/O error", b"High priority input available", b"Device disconnected"];
+niji_kernel::str_pool!(
+    /// [`CODE_SRC`], row for row.
+    Codes = CODE_SRC
+);
+/// Per signal with code texts: the signal, its first row in [`Codes`] and its number of codes.
+const CODE_RANGES: [(i32, u8, u8); 7] = [(4, 0, 8), (8, 8, 8), (11, 16, 2), (7, 18, 3), (5, 21, 2), (17, 23, 6), (29, 29, 6)];
+
+/// The text of `si_code` `code` (1 and up) of signal `sig`, if it has one.
+fn code_text(sig: i32, code: i32) -> Option<&'static [u8]> {
+    let &(_, first, n) = CODE_RANGES.iter().find(|r| r.0 == sig)?;
+    let k = usize::try_from(code).ok()?.checked_sub(1).filter(|&k| k < usize::from(n))?;
+    Codes::get(usize::from(first).saturating_add(k)).map(str::as_bytes)
+}
 
 /// Appends `v` as `%p` does: `0x` and lowercase hex, or `(nil)` for 0.
 fn pointer(out: &mut impl FnMut(&[u8]), v: u64) {
@@ -695,16 +732,6 @@ pub fn psiginfo(info: &SigInfo, prefix: Option<&[u8]>, mut out: impl FnMut(&[u8]
         }
     }
     out(b" (");
-    let codes: &[&[u8]] = match sig {
-        4 => &ILL,
-        8 => &FPE,
-        11 => &SEGV,
-        7 => &BUS,
-        5 => &TRAP,
-        17 => &CLD,
-        29 => &POLL,
-        _ => &[],
-    };
     let code = info.code;
     let text: Option<&[u8]> = match code {
         0 => Some(b"Signal sent by kill()"),
@@ -716,7 +743,7 @@ pub fn psiginfo(info: &SigInfo, prefix: Option<&[u8]>, mut out: impl FnMut(&[u8]
         -60 => Some(b"Signal generated by the completion of an asynchronous name lookup request"),
         -5 => Some(b"Signal generated by the completion of an I/O request"),
         0x80 => Some(b"Signal sent by the kernel"),
-        c if c >= 1 => usize::try_from(c.saturating_sub(1)).ok().and_then(|i| codes.get(i)).copied(),
+        c if c >= 1 => code_text(sig, c),
         _ => None,
     };
     match text {
@@ -756,5 +783,46 @@ pub fn psiginfo(info: &SigInfo, prefix: Option<&[u8]>, mut out: impl FnMut(&[u8]
             decimal(&mut out, hi32(word(0)));
             out(b")\n");
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::indexing_slicing)]
+mod pool_tests {
+    use super::*;
+
+    // no spec clause: every pooled row reads back as its source (D-X.1001), through the functions too.
+    #[test]
+    fn pooled_signal_texts_equal_their_source() {
+        assert_eq!(niji_kernel::strpool::mismatch::<Descriptions>(&DESCRIPTION_SRC), None);
+        assert_eq!(niji_kernel::strpool::mismatch::<Abbreviations>(&ABBREVIATION_SRC), None);
+        assert_eq!(niji_kernel::strpool::mismatch::<Codes>(&CODE_SRC), None);
+        for sig in 1..32 {
+            assert_eq!(sigdescr(sig), Some(DESCRIPTIONS[sig as usize]), "{sig}");
+            assert_eq!(sigabbrev(sig), Some(ABBREVIATIONS[sig as usize]), "{sig}");
+        }
+        for sig in [-1, 0, 32, 64, i32::MIN, i32::MAX] {
+            assert_eq!((sigdescr(sig), sigabbrev(sig)), (None, None), "{sig}");
+        }
+        assert_eq!((sigdescr(31), sigabbrev(1)), (Some(&b"Bad system call\0"[..]), Some(&b"HUP\0"[..])));
+    }
+
+    // §20.8 psiginfo: each signal's code texts, its first and last, and none past either end.
+    #[test]
+    fn si_code_texts_by_signal() {
+        let want: [(i32, &[u8], &[u8], i32); 7] = [
+            (4, b"Illegal opcode", b"Internal stack error", 8),
+            (8, b"Integer divide by zero", b"Subscript out of range", 8),
+            (11, b"Address not mapped to object", b"Invalid permissions for mapped object", 2),
+            (7, b"Invalid address alignment", b"Object-specific hardware error", 3),
+            (5, b"Process breakpoint", b"Process trace trap", 2),
+            (17, b"Child has exited", b"Stopped child has continued", 6),
+            (29, b"Data input available", b"Device disconnected", 6),
+        ];
+        for (sig, first, last, n) in want {
+            assert_eq!((code_text(sig, 1), code_text(sig, n)), (Some(first), Some(last)), "{sig}");
+            assert_eq!((code_text(sig, 0), code_text(sig, n + 1), code_text(sig, -1)), (None, None, None), "{sig}");
+        }
+        assert_eq!((code_text(1, 1), code_text(8, 6)), (None, Some(&b"Floating-poing inexact result"[..])));
     }
 }
