@@ -339,9 +339,8 @@ fn zone_installed() -> bool {
 
 #[test]
 fn time_reads_make_no_prctl() {
-    // Trace: D-7.14 (the TSC gate learns the counter's state without a system call), §23.1; no
-    // spec clause for the sandbox itself: a policy that kills on `prctl` (libniji#44) must not
-    // stop the time functions, the zone's file check or its TSC gate.
+    // Trace: s23_1_c_1, s23_1_c_3 (the clocks, time and gettimeofday read under a policy that kills
+    // on `prctl`, as allowlist sandboxes do), D-7.14 (the zone's TSC gate asks the kernel nothing).
     let calls = "prctl:kill";
     if child(calls).is_some() {
         let _ = CSys.tsc();
@@ -376,8 +375,8 @@ fn vdso_reads_precise_clocks() -> bool {
 
 #[test]
 fn vdso_clocks_make_no_system_call() {
-    // Trace: §23.1 and spec Appendix A.2 vDSO: the clocks the vDSO serves are read through it,
-    // with no system call; a clock it does not serve falls back to the call (here refused).
+    // Trace: s23_1_c_1, s23_1_c_3 (spec Appendix A.2 vDSO: the clocks the vDSO serves are read
+    // through it, with no system call; a clock it does not serve falls back to the call, here refused).
     let calls = "clock_gettime,gettimeofday,time";
     if child(calls).is_some() {
         let mut ts = Timespec::default();
