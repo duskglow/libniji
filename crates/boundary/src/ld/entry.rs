@@ -631,6 +631,7 @@ impl List<'_> {
             platform: self.platform,
             hwcaps: self.hwcaps,
             cache,
+            libs_log: super::io::libs_log(self.secure, self.ld.debug),
         }
     }
 }

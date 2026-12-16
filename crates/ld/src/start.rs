@@ -137,6 +137,8 @@ pub struct LdEnv<'a> {
     /// [`REPORT_NONSHARED_ENV`] set to a non-empty string: report each loaded object that carries
     /// the libc_nonshared.a notice ([`uses_nonshared_stubs`]); the loader ignores it in secure mode.
     pub report_nonshared: bool,
+    /// `LD_DEBUG` (ld.so(8)): the categories asked for; the loader ignores it in secure mode.
+    pub debug: Option<&'a [u8]>,
 }
 
 /// The libniji-only setting that asks the loader for the libc_nonshared.a report (D-27.29, owner
@@ -190,6 +192,7 @@ pub fn ld_env<'a>(env: impl IntoIterator<Item = &'a [u8]>) -> LdEnv<'a> {
         first(&mut bind_now, b"LD_BIND_NOW");
         first(&mut out.origin_path, b"LD_ORIGIN_PATH");
         first(&mut report, REPORT_NONSHARED_ENV);
+        first(&mut out.debug, b"LD_DEBUG");
         out.trace |= value_of(e, b"LD_TRACE_LOADED_OBJECTS").is_some();
     }
     out.bind_now = bind_now.is_some_and(|v| !v.is_empty());

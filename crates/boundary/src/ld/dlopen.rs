@@ -2329,6 +2329,8 @@ struct Env {
     origin_path: Option<&'static [u8]>,
     features: niji_rt::cpu::Features,
     cache: Option<(&'static [u8], Cache<'static>)>,
+    /// The `LD_DEBUG=libs` writer, when asked for ([`super::io::libs_log`]).
+    libs_log: Option<niji_ld::search::LibsLog>,
 }
 
 impl Env {
@@ -2347,7 +2349,7 @@ impl Env {
         let words = if auxv == 0 { 0 } else { read_auxv(auxv, &mut copy).unwrap_or(0) };
         let aux = Auxv::from_words(copy.get(..words).unwrap_or(&[]));
         let secure = start::secure(&aux);
-        // Only the `LD_` entries: the settings read here (`LD_LIBRARY_PATH`, `LD_ORIGIN_PATH`) are
+        // Only the `LD_` entries: the settings read here (`LD_LIBRARY_PATH`, `LD_ORIGIN_PATH`, `LD_DEBUG`) are
         // among them, and the others are never measured.
         let ld = start::ld_env(ld_entries(envp));
         let features = Native::features(&aux, &crate::sys::CSys);
@@ -2355,7 +2357,7 @@ impl Env {
         // (`read_cache` reads none after `--inhibit-cache`.)
         let (option_path, _) = super::state::program_options();
         let cache = if with_cache { read_cache() } else { None };
-        Env { secure, library_path: option_path.or(ld.library_path), origin_path: ld.origin_path, features, cache }
+        Env { secure, library_path: option_path.or(ld.library_path), origin_path: ld.origin_path, features, cache, libs_log: super::io::libs_log(secure, ld.debug) }
     }
 
     fn ctx(&self) -> Ctx<'_> {
@@ -2366,6 +2368,7 @@ impl Env {
             platform: PlatformRef::Of(&self.features, super::state::intel),
             hwcaps: super::state::program_hwcaps().unwrap_or_else(|| Native::hwcaps(&self.features)),
             cache: self.cache.as_ref().map(|(_, c)| c).into(),
+            libs_log: self.libs_log,
         }
     }
 }
