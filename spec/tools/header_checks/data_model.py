@@ -14,7 +14,9 @@ clang++ (`-Wall -Wextra -Wsystem-headers -Werror`, `-D_GNU_SOURCE`):
 * formats every `PRI*`/`SCN*` macro of <inttypes.h> is the conversion of its type under `-Wformat` (C11 7.8.1).
 * models  every spec/abi/macro-models.tsv row (D-X.290), C only: a `long` row has its type and its x86-64 value
           moved to the word (LONG_MIN, LONG_MAX, ULONG_MAX or the sign-extended 32-bit mask); a `64` row keeps its
-          64-bit value and is 8 bytes (LSMT_ROOT fills a `__u64`). C11 6.4.4.1, 5.2.4.2.1; kernel UAPI.
+          64-bit value and is 8 bytes (LSMT_ROOT fills a `__u64`); every row has the size of its `type`. The same
+          holds for the header's own definition for the model, which a kernel header defining the macro first
+          (<linux/mount.h>'s LSMT_ROOT) hides. C11 6.4.4.1, 5.2.4.2.1; kernel UAPI.
 * alone   every installed header (the slice tables less the ones shipped to fail) compiles alone under -m32 (x86-64:
           P5 already).
 
@@ -97,26 +99,38 @@ def width_lines(limits_h):
         [f"{sa}(LONG_WIDTH == sizeof (long) * 8 && ULONG_WIDTH == LONG_WIDTH && LONG_BIT == LONG_WIDTH, \"LONG_WIDTH\");"][:int(limits_h)]
 
 
-def model_units(root):
-    """[(header, C text)] asserting each macro-models.tsv row's ILP32-or-LP64 value and type."""
+def model_units(root, inc, ilp32):
+    """[(header, C text)] asserting each macro-models.tsv row's ILP32-or-LP64 value, type and size: the macro the
+    header exposes, and the header's own definition for the model (a kernel header may define the macro first)."""
     def rows(rel):
         with open(os.path.join(root, rel)) as f:
             lines = [ln for ln in f.read().splitlines() if ln and not ln.startswith("#")]
         return [dict(zip(lines[0].split("\t"), ln.split("\t"))) for ln in lines[1:]]
     macros = {r["name"]: r for r in rows("spec/abi/macros.tsv")}
+    texts = []
+    for d, _, files in os.walk(inc):
+        for fn in sorted(files):
+            with open(os.path.join(d, fn), errors="replace") as f:
+                texts.append(f.read())
     by_header = {}
     for r in rows("spec/abi/macro-models.tsv"):
         n, m = r["name"], macros[r["name"]]
         ty, v = m["type"], int(m["value"])
-        if r["width"] == "64":
-            lines = [f"_Static_assert({n} == {v % 2**64}ULL && sizeof ({n}) == 8, \"{n}: 64 bits\");"]
-        else:
-            want = {2**63 - 1: "__LONG_MAX__", -2**63: "(-__LONG_MAX__ - 1L)", 2**64 - 1: "(__LONG_MAX__ * 2UL + 1UL)"}.get(
-                v, f"(({ty}) {v % 2**64}ULL)")
-            lines = [f"_Static_assert({n} == {want}, \"{n}: the word's value\");",
-                     f"_Static_assert(__builtin_types_compatible_p(__typeof__({n}), {ty}), \"{n}: type\");"]
+        split = re.compile(rf"^#\s*if defined __ILP32__\n#\s*define {n} (.+)\n#\s*else\n#\s*define {n} (.+)$", re.M)
+        own = [g.group(1 if ilp32 else 2) for t in texts for g in split.finditer(t)]
+        lines = [f"#error \"{n}: {len(own)} ILP32/LP64 definitions in the headers, not 1\""] if len(own) != 1 else []
+        for e, what in [(n, n)] + [(f"({x})", f"{n}'s own definition") for x in own[:1]]:
+            lines.append(f"_Static_assert(sizeof ({e}) == sizeof ({r['type']}), \"{what}: the size of {r['type']}\");")
+            if r["width"] == "64":
+                lines.append(f"_Static_assert({e} == {v % 2**64}ULL && sizeof ({e}) == 8, \"{what}: 64 bits\");")
+            else:
+                want = {2**63 - 1: "__LONG_MAX__", -2**63: "(-__LONG_MAX__ - 1L)",
+                        2**64 - 1: "(__LONG_MAX__ * 2UL + 1UL)"}.get(v, f"(({ty}) {v % 2**64}ULL)")
+                lines += [f"_Static_assert({e} == {want}, \"{what}: the word's value\");",
+                          f"_Static_assert(__builtin_types_compatible_p(__typeof__({e}), {ty}), \"{what}: type\");"]
         by_header.setdefault(m["header"], []).extend(lines)
-    return [(h, f"#include <{h}>\n" + "\n".join(t) + "\n") for h, t in sorted(by_header.items())]
+    pre = "#include <stdint.h>\n#include <sys/types.h>\n"
+    return [(h, pre + f"#include <{h}>\n" + "\n".join(t) + "\n") for h, t in sorted(by_header.items())]
 
 
 def format_lines(inc):
@@ -169,7 +183,7 @@ def problems(ctx):
                      ("widths", (heads if "clang" not in cc else heads.replace("#include <limits.h>\n", "")) + "\n".join(width_lines("clang" not in cc)) + "\n", ("-std=gnu2x" if not cxx else "-std=gnu++20",)),
                      ("formats", heads + "\n".join(format_lines(ctx.inc)) + "\n", ())]
             if not cxx:
-                units += [(f"models {h}", text, ()) for h, text in model_units(ctx.root)]
+                units += [(f"models {h}", text, ()) for h, text in model_units(ctx.root, ctx.inc, mname == "m32")]
             if mname == "m32":
                 units += [(f"alone {r['header']}", f"#include <{r['header']}>\nint niji_check_tu;\n", ()) for r in ctx.slice_rows
                           if r["header"] not in ctx.must_fail and r["header"] not in I386_REJECTS]
