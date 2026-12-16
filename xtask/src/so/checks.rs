@@ -654,13 +654,64 @@ pub fn executable_segment_errors(phdrs: &str) -> Result<(), String> {
     }
 }
 
+/// A section header of `readelf -SW`: name, type, address, file offset and size.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Section {
+    pub name: String,
+    pub kind: String,
+    pub addr: u64,
+    pub off: usize,
+    pub size: usize,
+}
+
+impl Section {
+    /// Whether `a` lies in the section's address range (an unallocated section holds none).
+    pub fn holds(&self, a: u64) -> bool {
+        self.addr != 0 && (self.addr..self.addr + self.size as u64).contains(&a)
+    }
+}
+
+/// The section headers of `readelf -SW` text (`[Nr] Name Type Address Off Size ...`).
+pub fn sections(readelf_sw: &str) -> Vec<Section> {
+    readelf_sw
+        .lines()
+        .filter_map(|l| {
+            let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
+            let hex = |i: usize| u64::from_str_radix(g.get(i)?, 16).ok();
+            Some(Section { name: g.first()?.to_string(), kind: g.get(1)?.to_string(), addr: hex(2)?, off: usize::try_from(hex(3)?).ok()?, size: usize::try_from(hex(4)?).ok()? })
+        })
+        .collect()
+}
+
+/// The addresses the dynamic relocations of an object write: the targets of its `RELR` and `RELA` sections
+/// in `secs`, read from the object's `bytes`.
+pub fn dynamic_targets(secs: &[Section], bytes: &[u8]) -> Result<Vec<u64>, String> {
+    let word = |w: &[u8], at: usize| w.get(at..at + 8)?.try_into().ok().map(u64::from_le_bytes);
+    let mut targets = Vec::new();
+    for s in secs {
+        let words = || bytes.get(s.off..s.off.saturating_add(s.size)).ok_or_else(|| format!("{}: outside the file", s.name));
+        match s.kind.as_str() {
+            "RELR" => targets.extend({ let w = words()?; relr_targets((0..w.len() / 8).filter_map(|i| word(w, 8 * i))) }),
+            "RELA" => { let w = words()?; targets.extend((0..w.len() / 24).filter_map(|i| word(w, 24 * i))) },
+            _ => {}
+        }
+    }
+    Ok(targets)
+}
+
 /// LIBC-DATA-STARTUP-PAGES (D-X.224): no dynamic relocation of `so` writes into `.data`, `.data1` (the
 /// written start-up cluster, which holds the relocated writable objects) starts a page, and the relocations
 /// into RELRO write no more pages than its relocated sections need together. Each error names its fix site.
-pub(super) fn check_relocated_data(so: &Path) -> Result<(), String> {
-    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+/// Returns `so`'s RELRO map ([`relro_map`]) from the same read, for the bound of D-X.1002.
+pub(super) fn check_relocated_data(so: &Path) -> Result<RelroMap, String> {
+    let out = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("{}: readelf -SW failed: {}", so.display(), String::from_utf8_lossy(&out.stderr).trim()));
+    }
     let bytes = fs::read(so).map_err(|e| format!("{}: {e}", so.display()))?;
-    relocated_data_errors(&String::from_utf8_lossy(&secs.stdout), &bytes).map_err(|e| format!("{}: {e}", so.display()))
+    let secs = sections(&String::from_utf8_lossy(&out.stdout));
+    let checked = dynamic_targets(&secs, &bytes).and_then(|t| relocated_data_errors(&secs, &t).and_then(|()| relro_map(&secs, &t)));
+    checked.map_err(|e| format!("{}: {e}", so.display()))
 }
 
 /// The addresses the words of a `DT_RELR` table relocate (ELF gABI: an even word is an address, an odd word
@@ -679,50 +730,256 @@ pub fn relr_targets(words: impl IntoIterator<Item = u64>) -> Vec<u64> {
     out
 }
 
-/// The check of [`check_relocated_data`] on `readelf -SW` text and the object's bytes: no target of its
-/// `RELR` or `RELA` sections (the dynamic relocations) inside `.data`, `.data1` page-aligned, and the RELRO
-/// pages written no more than the sections with targets need when they lie together.
-pub fn relocated_data_errors(sections: &str, bytes: &[u8]) -> Result<(), String> {
-    // `[Nr] Name Type Address Off Size ...`
-    let secs: Vec<(String, String, u64, usize, usize)> = sections
-        .lines()
-        .filter_map(|l| {
-            let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
-            let hex = |i: usize| u64::from_str_radix(g.get(i)?, 16).ok();
-            Some((g.first()?.to_string(), g.get(1)?.to_string(), hex(2)?, usize::try_from(hex(3)?).ok()?, usize::try_from(hex(4)?).ok()?))
-        })
-        .collect();
-    let find = |n: &str| secs.iter().find(|s| s.0 == n);
-    let (_, _, data1, _, _) = find(".data1").ok_or("no .data1 section (the written start-up cluster)")?;
+/// The check of [`check_relocated_data`] on an object's sections and dynamic relocation `targets`
+/// ([`dynamic_targets`]): none inside `.data`, `.data1` page-aligned, and the RELRO pages written no more
+/// than the sections with targets need when they lie together.
+pub fn relocated_data_errors(secs: &[Section], targets: &[u64]) -> Result<(), String> {
+    let find = |n: &str| secs.iter().find(|s| s.name == n);
+    let data1 = find(".data1").ok_or("no .data1 section (the written start-up cluster)")?.addr;
     if data1 % 4096 != 0 {
         return Err(format!(".data1 at {data1:#x}, not on a page: its anchor (entry.S with NIJI_LIBC_SO) is missing (fix: entry.S)"));
     }
-    let Some((_, _, d0, _, dsize)) = find(".data") else { return Ok(()) };
-    let mut targets = Vec::new();
-    for (name, kind, _, off, size) in &secs {
-        let words = || bytes.get(*off..off.saturating_add(*size)).ok_or_else(|| format!("{name}: outside the file"));
-        match kind.as_str() {
-            "RELR" => targets.extend({ let w = words()?; relr_targets((0..w.len() / 8).filter_map(|i| w.get(8 * i..8 * i + 8)?.try_into().ok().map(u64::from_le_bytes))) }),
-            "RELA" => { let w = words()?; targets.extend((0..w.len() / 24).filter_map(|i| w.get(24 * i..24 * i + 8)?.try_into().ok().map(u64::from_le_bytes))) },
-            _ => {}
-        }
-    }
-    let inside: Vec<String> = targets.iter().filter(|a| (*d0..d0 + *dsize as u64).contains(a)).map(|a| format!("{a:#x}")).collect();
+    let Some(data) = find(".data") else { return Ok(()) };
+    let inside: Vec<String> = targets.iter().filter(|a| data.holds(**a)).map(|a| format!("{a:#x}")).collect();
     if !inside.is_empty() {
         return Err(format!("{} dynamic relocations write into .data ({}): each such page is written at every start (fix: xtask/src/coldbss.rs move_relocated_data)", inside.len(), inside.join(", ")));
     }
     // RELRO (the sections below `.data`) written on the fewest pages: those holding a target, against what
     // the sections with targets take when they lie together ([`RELRO_DYNAMIC_LAST`]).
-    let below: Vec<&(String, String, u64, usize, usize)> = secs.iter().filter(|s| s.2 != 0 && s.2 < *d0 && targets.iter().any(|a| (s.2..s.2 + s.4 as u64).contains(a))).collect();
-    let Some(lo) = below.iter().map(|s| s.2).min() else { return Ok(()) };
-    let bytes: u64 = below.iter().map(|s| s.4 as u64).sum();
+    let below: Vec<&Section> = secs.iter().filter(|s| s.addr != 0 && s.addr < data.addr && targets.iter().any(|a| s.holds(*a))).collect();
+    let Some(lo) = below.iter().map(|s| s.addr).min() else { return Ok(()) };
+    let bytes: u64 = below.iter().map(|s| s.size as u64).sum();
     let least = ((lo & 0xfff) + bytes).div_ceil(4096);
-    let pages: BTreeSet<u64> = targets.iter().filter(|a| below.iter().any(|s| (s.2..s.2 + s.4 as u64).contains(a))).map(|a| a & !0xfff).collect();
+    let pages: BTreeSet<u64> = targets.iter().filter(|a| below.iter().any(|s| s.holds(**a))).map(|a| a & !0xfff).collect();
     if pages.len() as u64 > least {
-        let names: Vec<&str> = below.iter().map(|s| s.0.as_str()).collect();
+        let names: Vec<&str> = below.iter().map(|s| s.name.as_str()).collect();
         return Err(format!("relocations write {} RELRO pages where {} hold {} ({bytes:#x} bytes): a section without targets lies between them (fix: the RELRO_DYNAMIC_LAST link order, xtask/src/so/checks.rs and xtask/src/so.rs)", pages.len(), least, names.join(", ")));
     }
     Ok(())
+}
+
+/// D-X.1002: the most pages libc.so.6's RELRO span (from its first relocated page to the
+/// end of `.dynamic`) may take. Each is faulted at every dynamic start (written by the relocation pass, or read
+/// for `.dynamic`). A ratchet: a story that shrinks RELRO lowers it (docs/plans/RELRO-TABLES.md).
+pub const LIBC_RELRO_PAGES: u64 = 5;
+
+/// D-X.1002: the relocated words into `.rodata` that libc.so.6's link input holds in string tables
+/// ([`string_table_words`]) outside [`STRING_TABLE_ABI`]; the count must equal it. The tables still counted
+/// are those docs/plans/RELRO-TABLES.md converts in later stories; each lowers it. A ratchet.
+pub const LIBC_RELRO_STRING_WORDS: usize = 262;
+
+/// A `.data.rel.ro` input section with at least this many relocations into `.rodata` is a string table.
+pub const STRING_TABLE_MIN: usize = 8;
+
+/// The string tables that must stay pointers (docs/plans/RELRO-TABLES.md section 2): exported objects of type
+/// `const char *const []` that programs index directly (input sections `.data.rel.ro.<symbol>`).
+pub const STRING_TABLE_ABI: [&str; 3] = ["sys_errlist", "sys_siglist", "sys_sigabbrev"];
+
+/// libc.so.6's RELRO as the loader writes it: the span's bytes and pages, the pages written and the words.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RelroMap {
+    pub span: u64,
+    pub pages: u64,
+    pub written: usize,
+    pub words: usize,
+}
+
+/// The RELRO span of an object's sections and dynamic relocation `targets`: from the first page a target
+/// below the end of `.dynamic` lies on, to the end of `.dynamic`.
+pub fn relro_map(secs: &[Section], targets: &[u64]) -> Result<RelroMap, String> {
+    let dynamic = secs.iter().find(|s| s.name == ".dynamic").ok_or("no .dynamic section")?;
+    let dyn_end = dynamic.addr + dynamic.size as u64;
+    let relro: BTreeSet<u64> = targets.iter().copied().filter(|a| *a < dyn_end && secs.iter().any(|s| s.addr <= dynamic.addr && s.holds(*a))).collect();
+    let lo = relro.first().map_or(dynamic.addr, |a| a & !0xfff);
+    let written = relro.iter().map(|a| a & !0xfff).collect::<BTreeSet<u64>>().len();
+    Ok(RelroMap { span: dyn_end - lo, pages: dyn_end.div_ceil(4096) - lo / 4096, written, words: relro.len() })
+}
+
+/// D-X.1002: the variable that selects how `cargo xtask so` applies the RELRO ratchets ([`RatchetMode`]).
+/// `debian/rules` sets it to `report`.
+pub const LAYOUT_RATCHETS_ENV: &str = "NIJI_LAYOUT_RATCHETS";
+
+/// The prefix of a RELRO ratchet's finding in a build that reports it ([`RatchetMode::Report`]), for a build
+/// log reader to find.
+pub const RATCHET_WARNING: &str = "WARNING: layout ratchet not enforced (NIJI_LAYOUT_RATCHETS=report, D-X.1002):";
+
+/// D-X.1002: how the RELRO ratchets ([`relro_pages_errors`], [`string_table_errors`]) treat a finding. They are
+/// development ratchets, exact for the pinned toolchain (docs/toolchain.md): story gates and CI enforce them.
+/// A distribution's package build, with its own supported rustc, lays out anonymous tables differently, so it
+/// reports them and builds on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RatchetMode {
+    /// The finding is the build's error (the variable unset or empty).
+    Enforce,
+    /// The finding is a warning line ([`RATCHET_WARNING`]) and the build goes on (`report`).
+    Report,
+}
+
+impl RatchetMode {
+    /// The mode for the value of [`LAYOUT_RATCHETS_ENV`]: unset, empty or `enforce` enforces, `report` reports, any other
+    /// value is an error (a misspelt value must not silently enforce or report).
+    pub fn parse(value: Option<&str>) -> Result<Self, String> {
+        match value {
+            None | Some("") => Ok(Self::Enforce),
+            Some("enforce") => Ok(Self::Enforce),
+            Some("report") => Ok(Self::Report),
+            Some(v) => Err(format!("{LAYOUT_RATCHETS_ENV}={v}: want unset, empty, enforce or report (D-X.1002)")),
+        }
+    }
+
+    /// The mode this process's environment selects ([`Self::parse`]).
+    pub fn from_env() -> Result<Self, String> {
+        match std::env::var(LAYOUT_RATCHETS_ENV) {
+            Ok(v) => Self::parse(Some(&v)),
+            Err(std::env::VarError::NotPresent) => Self::parse(None),
+            Err(std::env::VarError::NotUnicode(v)) => Self::parse(Some(&v.to_string_lossy())),
+        }
+    }
+
+    /// A ratchet's `finding`: the error when enforced, the warning line to print when reported.
+    fn finding(self, finding: String) -> Result<String, String> {
+        match self {
+            Self::Enforce => Err(finding),
+            Self::Report => Ok(format!("{RATCHET_WARNING} {finding}")),
+        }
+    }
+}
+
+/// D-X.1002: the string-table ratchet on libc.so.6's link input `input`, enforced or reported as `mode`
+/// ([`RatchetMode::from_env`]; reported in a package build: tools/deb/build.sh). Prints the count, then any warning.
+/// The page ratchet is [`check_libc_so`]'s, on every link.
+pub(super) fn check_string_ratchet(input: &Path, mode: RatchetMode) -> Result<(), String> {
+    let (words, warning) = check_string_tables(input, mode)?;
+    println!("so: string tables in RELRO hold {words} relocated words, bound {LIBC_RELRO_STRING_WORDS} (D-X.1002)");
+    if let Some(w) = warning {
+        eprintln!("so: {w}");
+    }
+    Ok(())
+}
+
+/// D-X.1002: libc.so.6's RELRO span ([`check_relocated_data`]'s map) takes at most `bound` pages
+/// ([`LIBC_RELRO_PAGES`]). Under `mode` [`RatchetMode::Report`], a span over it is the warning returned.
+pub fn relro_pages_errors(map: &RelroMap, bound: u64, mode: RatchetMode) -> Result<Option<String>, String> {
+    let pages = map.pages;
+    if pages > bound {
+        return mode
+            .finding(format!(
+                "RELRO spans {pages} pages ({:#x} bytes, {} written, {} relocated words), over the bound {bound} (LIBC_RELRO_PAGES): every page is faulted at each dynamic start. A new table of `&str` or `&[u8]`? Pool its strings (niji_kernel::strpool, D-X.1001)",
+                map.span, map.written, map.words
+            ))
+            .map(Some);
+    }
+    Ok(None)
+}
+
+/// D-X.1002: the string tables of libc.so.6's link input `archive` ([`string_table_words`]) hold exactly
+/// [`LIBC_RELRO_STRING_WORDS`] relocated words. Returns their words and, under `mode` [`RatchetMode::Report`],
+/// the warning for a count off the bound.
+pub(super) fn check_string_tables(archive: &Path, mode: RatchetMode) -> Result<(usize, Option<String>), String> {
+    let out = Command::new("readelf").arg("-SsrW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("{}: readelf -SsrW failed: {}", archive.display(), String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    string_table_errors(&String::from_utf8_lossy(&out.stdout), LIBC_RELRO_STRING_WORDS, mode).map_err(|e| format!("{}: {e}", archive.display()))
+}
+
+/// The symbols defined in one member of `readelf -SsrW` text, by name: their section's name. With `global`,
+/// only `GLOBAL` and `WEAK` ones (the names another member can reach).
+fn defined_symbols<'a>(block: &'a str, secs: &BTreeMap<usize, &'a str>, global: bool) -> BTreeMap<&'a str, &'a str> {
+    let mut syms = BTreeMap::new();
+    // `Num: Value Size Type Bind Vis Ndx Name`.
+    for l in block.lines() {
+        let g: Vec<&str> = l.split_whitespace().collect();
+        if let (Some(n), Some(bind), Some(ndx), Some(name)) = (g.first(), g.get(4), g.get(6), g.get(7))
+            && n.ends_with(':')
+            && n.trim_end_matches(':').parse::<usize>().is_ok()
+            && (!global || *bind == "GLOBAL" || *bind == "WEAK")
+            && let Some(sec) = ndx.parse::<usize>().ok().and_then(|i| secs.get(&i))
+        {
+            syms.entry(*name).or_insert(*sec);
+        }
+    }
+    syms
+}
+
+/// Per `.data.rel.ro` input section of `readelf -SsrW` text (an archive's or an object's) with at least
+/// [`STRING_TABLE_MIN`] relocations into a `.rodata` section, and not one of [`STRING_TABLE_ABI`]: its member,
+/// its name and that count. A relocation names a section, a symbol of its member, or a global symbol another
+/// member defines. `None` when the text holds no member.
+pub fn string_table_words(text: &str) -> Option<Vec<(String, String, usize)>> {
+    let blocks: Vec<&str> = text.split("\nFile: ").map(|b| b.strip_prefix("File: ").unwrap_or(b)).filter(|b| b.contains("Section Headers:")).collect();
+    if blocks.is_empty() {
+        return None;
+    }
+    // `[Nr] Name ...`
+    let members: Vec<(&str, BTreeMap<usize, &str>)> = blocks
+        .iter()
+        .map(|block| {
+            let secs = block
+                .lines()
+                .filter_map(|l| {
+                    let (n, rest) = l.trim_start().strip_prefix('[')?.split_once(']')?;
+                    Some((n.trim().parse().ok()?, rest.split_whitespace().next()?))
+                })
+                .collect();
+            (*block, secs)
+        })
+        .collect();
+    let mut global: BTreeMap<&str, &str> = BTreeMap::new();
+    for (block, secs) in &members {
+        for (name, sec) in defined_symbols(block, secs, true) {
+            global.entry(name).or_insert(sec);
+        }
+    }
+    let mut out = Vec::new();
+    for (block, secs) in &members {
+        let member = block.lines().next().unwrap_or("").to_string();
+        let syms = defined_symbols(block, secs, false);
+        let mut cur: Option<(String, usize)> = None;
+        for l in block.lines().chain(std::iter::once("")) {
+            if let Some(rest) = l.strip_prefix("Relocation section '") {
+                cur = rest.split_once('\'').and_then(|(s, _)| s.strip_prefix(".rela")).filter(|s| s.starts_with(".data.rel.ro")).map(|s| (s.to_string(), 0));
+            } else if l.trim().is_empty() || l.starts_with("Relocation section") {
+                if let Some((name, n)) = cur.take() {
+                    let abi = STRING_TABLE_ABI.iter().any(|a| name == format!(".data.rel.ro.{a}"));
+                    if n >= STRING_TABLE_MIN && !abi {
+                        out.push((member.clone(), name, n));
+                    }
+                }
+            } else if let Some((_, n)) = cur.as_mut() {
+                let target = l.split_whitespace().nth(4).unwrap_or("");
+                let sec = if target.starts_with('.') { target } else { syms.get(target).or_else(|| global.get(target)).copied().unwrap_or("") };
+                if sec.starts_with(".rodata") {
+                    *n += 1;
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
+/// The check of [`check_string_tables`] on `readelf -SsrW` text, against `bound`; the words counted, and the
+/// warning for a count off the bound under `mode` [`RatchetMode::Report`]. Fails closed: on a count under the
+/// bound (lower it, so the slack admits no new table), and in either mode on text with no member (nothing counted).
+pub fn string_table_errors(text: &str, bound: usize, mode: RatchetMode) -> Result<(usize, Option<String>), String> {
+    let mut tables = string_table_words(text).ok_or("readelf printed no archive member: the string tables were not counted")?;
+    let words: usize = tables.iter().map(|t| t.2).sum();
+    if words > bound {
+        tables.sort_by_key(|t| std::cmp::Reverse(t.2));
+        let list: Vec<String> = tables.iter().take(12).map(|t| format!("{} ({})", t.1, t.2)).collect();
+        return mode
+            .finding(format!(
+                "string tables in RELRO hold {words} relocated words, over the bound {bound} (LIBC_RELRO_STRING_WORDS): a new table of `&str` or `&[u8]`? Each row costs every process a relocation. Pool its strings (niji_kernel::strpool, D-X.1001). Largest: {}",
+                list.join(", ")
+            ))
+            .map(|w| (words, Some(w)));
+    }
+    if words < bound {
+        return mode
+            .finding(format!("string tables in RELRO hold {words} relocated words, under the bound {bound}: lower LIBC_RELRO_STRING_WORDS in xtask/src/so/checks.rs to {words} (the count may only fall)"))
+            .map(|w| (words, Some(w)));
+    }
+    Ok((words, None))
 }
 
 /// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, whose zero lead ([`RO_LEAD`]) is followed by the start-up group.

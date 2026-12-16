@@ -195,7 +195,23 @@ pub struct Ctx<'a> {
     pub hwcaps: &'a [&'a [u8]],
     /// The cache: none, one already read, or one read when a search first reaches it.
     pub cache: CacheRef<'a>,
+    /// Where the `LD_DEBUG=libs` lines go ([`LibsLog`]); `None` (the usual case) writes nothing.
+    pub libs_log: Option<LibsLog>,
 }
+
+/// The writer of one `LD_DEBUG=libs` line: the parts in order, which the writer puts after
+/// [`LIBS_PREFIX`] and ends with a newline. Set only outside secure mode (ld.so(8)).
+pub type LibsLog = fn(&[&[u8]]);
+
+/// Whether the searches log ([`LibsLog`]): `debug`, the `LD_DEBUG` value, asks for `libs` or
+/// `all`, and the process is not secure (ld.so(8): `LD_DEBUG` is ignored in secure mode).
+#[must_use]
+pub fn libs_asked(secure: bool, debug: Option<&[u8]>) -> bool {
+    !secure && debug.is_some_and(|v| niji_trust::env::debug_asks_for(v, b"libs"))
+}
+
+/// The start of every `LD_DEBUG=libs` line (as the `execstack` and `trust` categories start theirs).
+pub const LIBS_PREFIX: &[u8] = b"ld.so: libs: ";
 
 /// The cache a search consults ([`Ctx::cache`]). [`CacheRef::Lazy`] lets a caller that may never
 /// need it (program start, where every `DT_NEEDED` entry can be a path) open it only when a search
@@ -446,6 +462,43 @@ pub fn dirs<A: Arch>(chain: &[Scope<'_>], ctx: &Ctx<'_>, each: &mut dyn FnMut(&[
 /// whether an object was found. A name with `/` is tried as given (after token expansion); the
 /// loader's own name ([`Arch::INTERP`]) is the caller's (the loader is already loaded).
 pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open: &mut dyn FnMut(&mut PathBuf, Via) -> bool) -> bool {
+    match ctx.libs_log {
+        None => search_in::<A>(name, chain, ctx, try_open),
+        Some(log) => logged::<A>(log, name, chain, ctx, try_open),
+    }
+}
+
+/// [`search`] with `LD_DEBUG=libs`: the name, each list and candidate as it is tried, and the result.
+#[cold]
+#[inline(never)]
+fn logged<A: Arch>(log: LibsLog, name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open: &mut dyn FnMut(&mut PathBuf, Via) -> bool) -> bool {
+    log(&[b"find ", name]);
+    let found = search_in::<A>(name, chain, ctx, &mut |p: &mut PathBuf, via: Via| {
+        log(&[b"  trying ", p.as_bytes()]);
+        try_open(p, via)
+    });
+    log(&[b"  ", name, if found { b": found" } else { b": not found" }]);
+    found
+}
+
+/// Log, when `LD_DEBUG=libs` asks, that the search tries the list `what` = `list`.
+fn log_list(ctx: &Ctx<'_>, what: &[u8], list: &[u8]) {
+    if let Some(log) = ctx.libs_log {
+        log(&[b"  search ", what, if list.is_empty() { b"" } else { b"=" }, list]);
+    }
+}
+
+/// Log, when `LD_DEBUG=libs` asks, why a pinned name has its own search (D-27.16).
+#[cold]
+#[inline(never)]
+fn log_pinned(log: LibsLog, name: &[u8]) {
+    let mut own = PathBuf::default();
+    let dir = if own_lib(b"", &mut own) { own.as_bytes() } else { &b"<prefix>/<libdir>"[..] };
+    log(&[b"  ", name, b" is one of libniji's own libraries: only LD_LIBRARY_PATH (outside secure mode), then ", dir, b"; DT_RPATH, DT_RUNPATH, the cache and the default directories are not searched for it"]);
+}
+
+/// [`search`]'s order, each candidate handed to `try_open`.
+fn search_in<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open: &mut dyn FnMut(&mut PathBuf, Via) -> bool) -> bool {
     let me = chain.first().copied().unwrap_or_default();
     let program_origin = chain.last().and_then(|s| s.origin);
     let env_path = if ctx.secure { None } else { ctx.library_path };
@@ -457,9 +510,15 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
         return false;
     }
     if pinned(name) {
+        if let Some(log) = ctx.libs_log {
+            log_pinned(log, name);
+        }
         // R14-3 (a): LD_LIBRARY_PATH may override outside secure mode (testing a libc build); then
         // `<prefix>/<libdir>` only, never the cache, RPATH/RUNPATH or another default directory.
-        if env_path.is_some_and(|p| in_list::<A>(p, b":;", program_origin, name, ctx, try_open)) {
+        if env_path.is_some_and(|p| {
+            log_list(ctx, b"LD_LIBRARY_PATH", p);
+            in_list::<A>(p, b":;", program_origin, name, ctx, try_open)
+        }) {
             return true;
         }
         let mut path = PathBuf::default();
@@ -467,18 +526,28 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
     }
     if me.runpath.is_none() {
         for s in chain.iter().filter(|s| s.runpath.is_none()) {
-            if s.rpath.is_some_and(|r| in_list::<A>(r, b":", s.origin, name, ctx, try_open)) {
+            if s.rpath.is_some_and(|r| {
+                log_list(ctx, b"DT_RPATH", r);
+                in_list::<A>(r, b":", s.origin, name, ctx, try_open)
+            }) {
                 return true;
             }
         }
     }
-    if env_path.is_some_and(|p| in_list::<A>(p, b":;", program_origin, name, ctx, try_open)) {
+    if env_path.is_some_and(|p| {
+        log_list(ctx, b"LD_LIBRARY_PATH", p);
+        in_list::<A>(p, b":;", program_origin, name, ctx, try_open)
+    }) {
         return true;
     }
-    if me.runpath.is_some_and(|r| in_list::<A>(r, b":", me.origin, name, ctx, try_open)) {
+    if me.runpath.is_some_and(|r| {
+        log_list(ctx, b"DT_RUNPATH", r);
+        in_list::<A>(r, b":", me.origin, name, ctx, try_open)
+    }) {
         return true;
     }
     let mut path = PathBuf::default();
+    log_list(ctx, b"the cache", b"");
     if let Some(found) = ctx.cache.get().and_then(|c| c.lookup(name, A::CACHE_FLAGS, ctx.hwcaps)) {
         path.clear();
         if path.push(found) && try_open(&mut path, Via::Cache) {
@@ -487,6 +556,7 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
     }
     // The default directories: the system's when the prefix is `/` (they include `/lib`), else
     // `<prefix>/<libdir>` only (R14-3 (a)).
+    log_list(ctx, b"the default directories", b"");
     if PREFIX == "/" {
         return A::SYSTEM_DIRS.iter().any(|d| in_dir(d.as_bytes(), name, ctx, &mut path, Via::Default, try_open));
     }

@@ -210,10 +210,10 @@ fn math_double_fast_entry_matches_the_envelope_in_every_mode() {
 fn math_double_fast_entry_stays_out_of_place_in_a_non_default_mode() {
     // Clauses: s10_0_f_0.
     // The fast path may run in place only under the default control word; under any other word
-    // the entry switches to the default one before computing (D-10.13). The one exception is exp
-    // under a word that differs from the default only in its rounding field: its quick phase runs
-    // in place in the caller's direction (D-10.94), so the directed rows below check that path's
-    // results and flags too, while under the FTZ/DAZ words exp still switches. Every rounding direction,
+    // the entry switches to the default one before computing (D-10.13). The exceptions are exp and
+    // log under a word that differs from the default only in its rounding field: their quick phases
+    // run in place in the caller's direction (D-10.94, D-10.143), so the directed rows below check
+    // that path's results and flags too, while under the FTZ/DAZ words they still switch. Every rounding direction,
     // with and without FTZ and DAZ: the result is niji-math's accurate one in that direction and
     // MXCSR after the call is the caller's word with exactly the reference flags added, nothing
     // else. Values alone cannot show which path ran (the kernels' rounding tests also hold in the
@@ -322,6 +322,130 @@ fn math_double_fast_entry_stays_out_of_place_under_an_unmasked_trap() {
     assert!(bad.is_empty(), "{} mismatches:\n{}", bad.len(), bad.join("\n"));
     assert!(checked > 500, "{checked}");
     fpu::clear(&CSys, Flags::ALL);
+}
+
+/// The slim `long double` head of `expl`, `exp2l`, `exp10l`, `logl` and `sinl` (D-10.140) runs in
+/// the caller's MXCSR
+/// and x87 control word: in every rounding direction (both units alike, as `fesetround` sets
+/// them), with every exception masked (the head; inexact already set or not) or one unmasked
+/// that these results never raise
+/// (the switched path), and under FTZ and DAZ (x87 arithmetic ignores both), the result is
+/// niji-math's for that direction, MXCSR comes back as the caller's word with exactly the
+/// result's flags added, and the x87 control word is unchanged. The precision control does not
+/// move the result (the contract: always 64 bits): the integer tiers round in software and the head
+/// neither reads nor writes it, so a caller at 53 bits gets the same 64-bit result.
+// ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
+#[test]
+fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
+    // Clauses: s10_0_f_0.
+    use niji_kernel::machine::Machine;
+    use niji_math::float::Float;
+    use niji_math::real::Real;
+    use niji_math::{Rounding, F80};
+    type Entry = (&'static str, extern "C" fn(LdBits) -> LdBits, fn(F80, Rounding) -> (F80, niji_math::Status));
+    let entries: [Entry; 5] = [
+        ("expl", m::niji_expl_bits, |x, r| Real::exp(x, r)),
+        ("exp2l", m::niji_exp2l_bits, |x, r| Real::exp2(x, r)),
+        ("exp10l", m::niji_exp10l_bits, |x, r| Real::exp10(x, r)),
+        ("logl", m::niji_logl_bits, |x, r| Real::log(x, r)),
+        ("sinl", m::niji_sinl_bits, |x, r| Real::sin(x, r)),
+    ];
+    // 0.75, 1.5, 3.7 (rounded to 64 bits), 10.5, 2^-20·1.25, 0.5 and 4900.5: normal operands,
+    // normal inexact results; plus 1.0, 2.0 and 3.0 (logl exact zero, exp2l and exp10l exact
+    // without inexact, the others inexact).
+    let args: [u128; 10] = [
+        (0x3ffe << 64) | (0xc << 60),
+        (0x3fff << 64) | (0xc << 60),
+        (0x4000 << 64) | 0xeccc_cccc_cccc_cccd,
+        (0x4002 << 64) | (0xa8 << 56),
+        (0x3feb << 64) | (0xa << 60),
+        (0x3ffe << 64) | (1 << 63),
+        (0x400b << 64) | (0x2649 << 50),
+        (0x3fff << 64) | (1 << 63),
+        (0x4000 << 64) | (1 << 63),
+        (0x4000 << 64) | (0xc << 60),
+    ];
+    let modes = [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::Zero];
+    // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
+    let (saved_mx, saved_cw) = (CSys.mxcsr(), CSys.x87_control());
+    let (mut checked, mut bad) = (0usize, Vec::new());
+    for (name, f, reference) in entries {
+        for &b in &args {
+            for (rc, &mode) in (0u32..).zip(modes.iter()) {
+                let (want, st) = reference(F80::from_bits(b), mode);
+                // Precision control 64 bits (0x300, the default) and 53 bits (0x200).
+                for (cw, word) in [0x37f_u16, 0x27f].into_iter().flat_map(|pc| {
+                    let cw = (pc & !0xc00) | u16::try_from(rc << 10).unwrap_or(0);
+                    [0x1f80, 0x1fa0, 0x1f80 & !0x100, 0x1f80 & !0x200, 0x1f80 & !0x400, 0x1f80 & !0x800, 0x9fc0].map(|w| (cw, w))
+                }) {
+                    let word = word | (rc << 13);
+                    // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
+                    CSys.set_x87_control(cw);
+                    let mut v = 0u128;
+                    let (_, mx) = around(word, || {
+                        v = f(LdBits::from_bits(b)).to_bits();
+                        0
+                    });
+                    // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
+                    let after_cw = CSys.x87_control();
+                    let need = (want.to_bits(), word | u32::from(st.flags.0), cw);
+                    if (v, mx, after_cw) != need {
+                        bad.push(format!("{name}({b:x}) {mode:?} word {word:x}: {:x?} vs {need:x?}", (v, mx, after_cw)));
+                    }
+                    checked = checked.saturating_add(1);
+                }
+            }
+        }
+    }
+    // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
+    CSys.set_x87_control(saved_cw);
+    // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
+    CSys.set_mxcsr(saved_mx);
+    assert!(bad.is_empty(), "{} mismatches:\n{}", bad.len(), bad.join("\n"));
+    assert_eq!(checked, entries.len() * args.len() * 4 * 2 * 7);
+    fpu::clear(&CSys, Flags::ALL);
+}
+
+/// The `long double` head's one check (D-10.140): a caller with the inexact trap unmasked in both
+/// units (as `feenableexcept (FE_INEXACT)` leaves them) takes the switched path, which delivers
+/// the trap, so `expl`, `logl` and `sinl` of 1.5 (inexact results) end the calling process with
+/// SIGFPE in every rounding direction. A head that ran its kernel without the check would only
+/// set the inexact flag and return.
+// ARCH(x86_64): MXCSR and the x87 control word in a forked child; no x87 on aarch64 (A-9)
+#[test]
+fn math_long_double_head_delivers_an_unmasked_inexact_trap_in_every_mode() {
+    // Clauses: s10_0_f_0.
+    use core::sync::atomic::{AtomicU32, Ordering};
+    use niji_boundary::selftest::{self, ChildEnd};
+    use niji_kernel::machine::Machine;
+    // The case a child runs (entry * 4 + rounding direction): set before each fork, so the
+    // child body is a plain `fn` that allocates nothing.
+    static CASE: AtomicU32 = AtomicU32::new(0);
+    fn body(sys: &CSys) -> i32 {
+        let case = CASE.load(Ordering::Relaxed);
+        let rc = case % 4;
+        let f: extern "C" fn(LdBits) -> LdBits = match case / 4 {
+            0 => m::niji_expl_bits,
+            1 => m::niji_logl_bits,
+            _ => m::niji_sinl_bits,
+        };
+        // Inexact unmasked: x87 PM (bit 5) and MXCSR PM (bit 12) clear; the direction in both.
+        let cw = (0x37f & !0x20 & !0xc00) | u16::try_from(rc << 10).unwrap_or(0);
+        // ARCH(x86_64): MXCSR and the x87 control word in a forked child; no x87 on aarch64 (A-9)
+        sys.set_x87_control(cw);
+        // ARCH(x86_64): MXCSR and the x87 control word in a forked child; no x87 on aarch64 (A-9)
+        sys.set_mxcsr((0x1f80 & !0x1000) | (rc << 13));
+        let _ = core::hint::black_box(f(LdBits::from_bits((0x3fff << 64) | (0xc << 60))));
+        0
+    }
+    let mut ends = Vec::new();
+    for case in 0..12 {
+        CASE.store(case, Ordering::Relaxed);
+        ends.push((case, selftest::in_child_quiet(body)));
+    }
+    let sigfpe = 8;
+    let bad: Vec<_> = ends.iter().filter(|(_, e)| !matches!(e, Ok(ChildEnd::Signaled(s)) if *s == sigfpe)).collect();
+    assert!(bad.is_empty(), "children not ended by SIGFPE (case = entry * 4 + direction): {bad:?}");
 }
 
 /// Every argument of `args` through each double fast entry ([`math_double_fast_entry_matches_the_envelope_in_every_mode`]):

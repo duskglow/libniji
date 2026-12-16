@@ -131,7 +131,11 @@ struct user_regs_struct {
 # endif
 # define PAGE_SHIFT 12
 # define PAGE_SIZE 4096UL
-# define PAGE_MASK 18446744073709547520UL
+# if defined __ILP32__
+#  define PAGE_MASK 4294963200UL
+# else
+#  define PAGE_MASK 18446744073709547520UL
+# endif
 # define NBPG PAGE_SIZE
 # define UPAGES 1
 #endif

@@ -1,0 +1,10 @@
+# LIBM-LD-DD-CORE-3 plants (job mei:libm-ld-dd-core-3-ldddc3-plants3, head e406db4d9; plants file mei:~/work/LIBM-LD-DD-CORE-3/plants3.md)
+exp2-integer-not-settled | crates/math/src/wide.rs | lit:wide_dd::Kernel::Exp2 => integer(&n).0 || linear_tiny::<F>(&n), ==> wide_dd::Kernel::Exp2 => linear_tiny::<F>(&n), | cargo test -p niji-boundary --test s10_math_symbols math_long_double_head | equivalent:early reject only; wide_int::round_within refuses any result within its bound of a representable value in every mode (distance must lie in [err, 2^63 - err]), so an exact 2^n or 10^n reaches the envelope either way
+exp10-integer-not-settled | crates/math/src/wide.rs | lit:wide_dd::Kernel::Exp10 => integer(&n).0 || n.top() ==> wide_dd::Kernel::Exp10 => n.top() | cargo test -p niji-boundary --test s10_math_symbols math_long_double_head | equivalent:early reject only; wide_int::round_within refuses any result within its bound of a representable value in every mode (distance must lie in [err, 2^63 - err]), so an exact 2^n or 10^n reaches the envelope either way
+exp2-entry-on-exp-kernel | crates/math/src/wide.rs | lit:exp_family_any(wide_dd::Kernel::Exp2, x, mode) ==> exp_family_any(wide_dd::Kernel::Exp, x, mode) | cargo test -p niji-boundary --test s10_math_symbols math_long_double_head | msg:mismatches
+exp10-entry-on-exp2-kernel | crates/math/src/wide.rs | lit:exp_family_any(wide_dd::Kernel::Exp10, x, mode) ==> exp_family_any(wide_dd::Kernel::Exp2, x, mode) | cargo test -p niji-boundary --test s10_math_symbols math_long_double_head | msg:mismatches
+# cargo xtask plants results (4 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 2 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# exp2-integer-not-settled: EQUIVALENT
+# exp10-integer-not-settled: EQUIVALENT
+# exp2-entry-on-exp-kernel: CAUGHT, caught by s10_math_symbols math_long_double_head_keeps_the_callers_words_in_every_mode
+# exp10-entry-on-exp2-kernel: CAUGHT, caught by s10_math_symbols math_long_double_head_keeps_the_callers_words_in_every_mode

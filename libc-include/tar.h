@@ -12,7 +12,7 @@ __NIJI_BEGIN_C
 # define TSUID 2048
 # define TSGID 1024
 #endif
-#if __NIJI_POSIX < 200112 || __NIJI_XSI >= 400
+#if !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define TSVTX 512
 #endif
 #if 1

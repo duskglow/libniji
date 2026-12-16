@@ -78,8 +78,8 @@ fn put_cut(text: &[u8], buf: &mut [u8]) -> bool {
 /// constant `Unknown error` and `errno` `ENOMEM` (POSIX: no return value is reserved for an
 /// error), never a buffer another thread writes (D-C0.2). The address.
 pub fn strerror(e: i32) -> usize {
-    if let Some(d) = diag::description_c(e) {
-        return text_addr(Some(d));
+    if let d @ 1.. = diag::description_addr(e) {
+        return d;
     }
     let mut b = [0u8; 32];
     let n = unknown(e, &mut b);
@@ -96,12 +96,12 @@ const UNKNOWN_ERROR: &[u8] = b"Unknown error\0";
 
 /// `strerrorname_np(e)`, `strerrordesc_np(e)`: static texts, 0 for an unknown number.
 pub fn strerrorname(e: i32) -> usize {
-    text_addr(diag::name_c(e))
+    diag::name_addr(e)
 }
 
 /// `strerrordesc_np(e)`.
 pub fn strerrordesc(e: i32) -> usize {
-    text_addr(diag::description_c(e))
+    diag::description_addr(e)
 }
 
 /// GNU `strerror_r(e, buf, n)` (`buf` is the caller's buffer, at `addr`): the address of the
@@ -109,8 +109,8 @@ pub fn strerrordesc(e: i32) -> usize {
 /// gives `Unknown error N`, cut to fit, in the buffer (untouched when empty). Without a usable
 /// buffer (NULL with a non-zero size), the unknown text goes to `strerror`'s buffer instead.
 pub fn strerror_r(e: i32, buf: KResult<&mut [u8]>, addr: usize) -> usize {
-    if let Some(d) = diag::description_c(e) {
-        return text_addr(Some(d));
+    if let d @ 1.. = diag::description_addr(e) {
+        return d;
     }
     let Ok(buf) = buf else { return strerror(e) };
     let mut b = [0u8; 32];

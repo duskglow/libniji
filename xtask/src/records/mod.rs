@@ -346,7 +346,7 @@ pub fn cmd(root: &Path, args: &[String]) -> Result<(), String> {
         Some("check") => check(root),
         Some("fmt") => fmt(root, args.iter().any(|a| a == "--check")),
         Some("new") => new(root, &args[1..]),
-        _ => Err("usage: cargo xtask records <check | fmt [--check] | new <decision|compat|saturation> <id> [--section S] [--series S] [--story S]>".into()),
+        _ => Err(format!("usage: cargo xtask records <check | fmt [--check] | new {NEW_USAGE}>")),
     }
 }
 
@@ -392,12 +392,90 @@ fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
 }
 
-/// `records new <kind> <id> [--section S] [--series S] [--story S]`: a canonical skeleton whose empty values must be
-/// filled before `records check` passes. Placeholder ids (`D-NEW`, ...) go to `records/pending/<story>-<k>.toml`.
+const NEW_USAGE: &str = "<decision|compat|saturation> <id issued to your story | D-NEW | COMPAT-NEW | SR-NEW> [--series D-<s>|D-X] [--section S] [--story S]";
+
+/// The file in the role (`~/w/<role>/.issued`, the root of the synced tree) where `ops reserve --story <story>
+/// <series>` on the ops host appends each number it issues, one `<id> <story>` line each; syncs keep it and a new
+/// owner of the role starts without it (IDS-ISSUED-ONCE-4).
+const ISSUED_FILE: &str = ".issued";
+/// Read no more of `.issued` than this: a role holds a handful of lines; a larger file is not one `ops` wrote.
+const ISSUED_MAX: u64 = 64 * 1024;
+
+/// How a number is issued: the same text as liella-ops `reserve.HOW_TO_ISSUE` (hand-back check, CI and restore
+/// messages name it), so an agent reads one instruction wherever it is refused.
+fn how_to_issue(story: &str) -> String {
+    format!(
+        "`ops reserve --story {story} <series>` issues it (printed, and written to your role's .issued), then \
+         `cargo xtask records new <kind> <id>` with that id; the service unreachable: \
+         records/pending/{story}-<k>.toml with id = \"D-NEW\" (COMPAT-NEW, SR-NEW) and its series"
+    )
+}
+
+/// The ids the role's `.issued` lists for `story`; every other line (another story's, malformed) is ignored, and a
+/// missing, unreadable or oversized file lists none.
+fn issued_to(root: &Path, story: &str) -> Vec<String> {
+    use std::io::Read;
+    let mut text = String::new();
+    let Ok(f) = std::fs::File::open(root.join(ISSUED_FILE)) else { return Vec::new() };
+    if f.take(ISSUED_MAX + 1).read_to_string(&mut text).is_err() || text.len() as u64 > ISSUED_MAX {
+        return Vec::new();
+    }
+    text.lines()
+        .filter_map(|l| {
+            let mut w = l.split_whitespace();
+            match (w.next(), w.next(), w.next()) {
+                (Some(id), Some(s), None) if s == story => Some(id.to_string()),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// The story a new record's number was issued to: `--story`, else `NIJI_STORY` (when not empty), else the branch
+/// `task/<story>` (upper-cased, as the dispatcher names branches).
+fn story_from(flag: Option<&str>, env: Option<&str>, branch: Option<&str>) -> Option<String> {
+    flag.or(env.filter(|s| !s.is_empty()))
+        .map(str::to_string)
+        .or_else(|| branch.and_then(|b| b.strip_prefix("task/")).filter(|s| !s.is_empty()).map(str::to_ascii_uppercase))
+}
+
+/// The branch of the tree at `root`: the checked-out one in a git tree, else the `branch=` line of `.synced` that
+/// sync_role.sh writes in a role (a synced role has no `.git`, and it is where `records new` runs); None: neither.
+fn branch_of(root: &Path) -> Option<String> {
+    let git = std::process::Command::new("git").args(["symbolic-ref", "--short", "-q", "HEAD"]).current_dir(root).output().ok();
+    if let Some(out) = git.filter(|o| o.status.success()) {
+        return Some(String::from_utf8_lossy(&out.stdout).trim().to_string());
+    }
+    let synced = std::fs::read_to_string(root.join(".synced")).ok()?;
+    synced.lines().find_map(|l| l.strip_prefix("branch=")).map(|b| b.trim().to_string())
+}
+
+fn story_of(root: &Path, args: &[String]) -> Option<String> {
+    let env = std::env::var("NIJI_STORY").ok();
+    story_from(opt(args, "--story"), env.as_deref(), branch_of(root).as_deref())
+}
+
+/// `records new <kind> <id> [--series S] [--section S] [--story S]`: a canonical skeleton whose empty values must be
+/// filled before `records check` passes. IDS-ISSUED-ONCE (owner 12-15: a number is issued once by the service and
+/// never reused; no one else can use it): `<id>` is accepted only when the role's `.issued` lists it for this story;
+/// any other number is refused with how to get one. The kind's placeholder (`D-NEW`, `COMPAT-NEW`, `SR-NEW`: the
+/// service is unreachable) writes `records/pending/<story>-<k>.toml`; CI assigns its number.
 fn new(root: &Path, args: &[String]) -> Result<(), String> {
-    let (Some(kind), Some(id)) = (args.first().and_then(|k| Kind::from_name(k)), args.get(1)) else {
-        return Err("usage: records new <decision|compat|saturation> <id> [--section S] [--series S] [--story S]".into());
+    let Some(kind) = args.first().and_then(|k| Kind::from_name(k)) else {
+        return Err(format!("usage: records new {NEW_USAGE}"));
     };
+    let story = story_of(root, args);
+    let Some(id) = args.get(1).filter(|a| !a.starts_with("--")) else {
+        return Err(format!("records new needs the id issued to your story: {}", how_to_issue(story.as_deref().unwrap_or("<your story>"))));
+    };
+    if id != kind.placeholder() {
+        let Some(story) = story.as_deref() else {
+            return Err(format!("no story: give --story (or set NIJI_STORY, or work on task/<story>); {}", how_to_issue("<your story>")));
+        };
+        if !issued_to(root, story).iter().any(|i| i == id) {
+            return Err(format!("{id} was not issued to {story} (this role's {ISSUED_FILE} does not list it for {story}): {}", how_to_issue(story)));
+        }
+    }
     let views = load_views(root)?;
     let (records, _) = load_records(root);
     if !id.ends_with("-NEW") && records.iter().any(|r| r.id().eq_ignore_ascii_case(id)) {
@@ -435,12 +513,12 @@ fn new(root: &Path, args: &[String]) -> Result<(), String> {
     if kind == Kind::Compat {
         e.push(("decisions".into(), Value::List(vec![String::new()])));
     }
-    e.push(("story".into(), s(opt(args, "--story").unwrap_or(""))));
+    e.push(("story".into(), s(story.as_deref().unwrap_or(""))));
     e.push(("date".into(), s("")));
     e.push(("body".into(), Value::Body(String::new())));
     let text = toml::write(&canonical(kind, e.into_iter().map(|(key, value)| toml::Entry { key, value, line: 0 }).collect()));
     let path = if pending {
-        let stem = opt(args, "--story").unwrap_or("new").to_string();
+        let stem = story.clone().unwrap_or_else(|| "new".to_string());
         let k = (1..).find(|k| !root.join(format!("{DIR}/pending/{stem}-{k}.toml")).exists()).unwrap_or(1);
         format!("{DIR}/pending/{stem}-{k}.toml")
     } else if kind == Kind::Decision {
@@ -456,7 +534,7 @@ fn new(root: &Path, args: &[String]) -> Result<(), String> {
         std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
     }
     std::fs::write(&p, text).map_err(|e| format!("{path}: {e}"))?;
-    println!("records new: wrote {path}; fill every empty value (story, date, the view's columns, body), then `cargo xtask records check`");
+    println!("records new: wrote {path} ({id}); fill every empty value (story, date, the view's columns, body), then `cargo xtask records check`");
     Ok(())
 }
 
@@ -594,14 +672,60 @@ mod tests {
 
     #[test]
     fn new_writes_a_skeleton_that_check_rejects_until_filled() {
-        let root = root_with(&[]);
-        new(&root, &["decision".into(), "D-4.11".into()]).expect("new");
+        // no spec clause: IDS-ISSUED-ONCE (owner 12-15), a number is valid only for the story it was issued to
+        let issued = "D-4.11 S-1\nD-4.12 OTHER\nD-4.13 S-1 extra\n\nD-4.14\n";
+        let root = root_with(&[(".issued", Some(issued.into()))]);
+        let a = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<String>>();
+        new(&root, &a(&["decision", "D-4.11", "--story", "S-1"])).expect("an issued number is accepted");
         let t = std::fs::read_to_string(root.join("records/decisions/D-4/D-4.11.toml")).expect("skeleton");
-        assert_eq!(t, "id = \"D-4.11\"\nsection = \"s04\"\nstatus = \"active\"\nstory = \"\"\ndate = \"\"\nbody = '''\n'''\n");
+        assert_eq!(t, "id = \"D-4.11\"\nsection = \"s04\"\nstatus = \"active\"\nstory = \"S-1\"\ndate = \"\"\nbody = '''\n'''\n");
         assert!(check(&root).is_err(), "empty story/date/body");
-        assert!(new(&root, &["decision".into(), "d-4.11".into()]).is_err(), "an existing id (any case) is refused");
-        new(&root, &["decision".into(), "D-NEW".into(), "--series".into(), "D-4".into(), "--story".into(), "S-1".into()]).expect("pending");
+        let e = new(&root, &a(&["decision", "D-4.11", "--story", "S-1"])).expect_err("an existing id is refused");
+        assert!(e.contains("exists already"), "{e}");
+        for (typed, why) in [("D-4.15", "a typed number never issued"), ("D-4.13", "a malformed line"), ("D-4.14", "a line without a story")] {
+            let e = new(&root, &a(&["decision", typed, "--story", "S-1"])).expect_err(why);
+            assert!(e.contains(&format!("{typed} was not issued to S-1")) && e.contains(&how_to_issue("S-1")), "{why}: {e}");
+        }
+        let e = new(&root, &a(&["decision", "D-4.12", "--story", "S-1"])).expect_err("another story's number is refused");
+        assert!(e.contains("D-4.12 was not issued to S-1"), "{e}");
+        assert!(!root.join("records/decisions/D-4/D-4.12.toml").exists(), "nothing written on a refusal");
+        new(&root, &a(&["decision", "D-4.12", "--story", "OTHER"])).expect("the holder may write it");
+        let e = new(&root, &a(&["decision", "--story", "S-1"])).expect_err("no id");
+        assert!(e.contains(&how_to_issue("S-1")), "{e}");
+        new(&root, &a(&["decision", "D-NEW", "--series", "D-4", "--story", "S-1"])).expect("pending: the service unreachable");
         assert!(root.join("records/pending/S-1-1.toml").exists());
+        let bare = root_with(&[]);
+        assert!(new(&bare, &a(&["decision", "D-4.11", "--story", "S-1"])).is_err(), "no .issued: nothing issued");
+    }
+
+    #[test]
+    fn issued_lists_only_the_story_and_nothing_from_an_oversized_file() {
+        // no spec clause: IDS-ISSUED-ONCE-4, the role's .issued (`<id> <story>` lines) written by `ops reserve`
+        let root = root_with(&[(".issued", Some("COMPAT-7 S-1\nSR-3 S-2\nCOMPAT-8 S-1\n".into()))]);
+        assert_eq!(issued_to(&root, "S-1"), ["COMPAT-7", "COMPAT-8"]);
+        assert_eq!(issued_to(&root, "S-2"), ["SR-3"]);
+        assert!(issued_to(&root, "S-").is_empty(), "no prefix match");
+        let big = "COMPAT-7 S-1\n".repeat(ISSUED_MAX as usize / 13 + 1);
+        assert!(issued_to(&root_with(&[(".issued", Some(big))]), "S-1").is_empty());
+    }
+
+    #[test]
+    fn story_comes_from_the_flag_then_the_environment_then_the_task_branch() {
+        // no spec clause: IDS-ISSUED-ONCE, records new names the story its number was issued to
+        assert_eq!(story_from(Some("A-1"), Some("B-2"), Some("task/c-3")).as_deref(), Some("A-1"));
+        assert_eq!(story_from(None, Some("B-2"), Some("task/c-3")).as_deref(), Some("B-2"));
+        assert_eq!(story_from(None, Some(""), Some("task/ids-issued-once-3")).as_deref(), Some("IDS-ISSUED-ONCE-3"));
+        assert_eq!(story_from(None, None, Some("next")), None);
+        assert_eq!(story_from(None, None, Some("task/")), None);
+        assert_eq!(story_from(None, None, None), None);
+        let role = tree(&[(".synced", "tree=abc\nbranch=task/ids-issued-once-3\nstory=IDS-ISSUED-ONCE-3\n")]);
+        assert_eq!(branch_of(&role).as_deref(), Some("task/ids-issued-once-3"), "a synced role has no .git: its .synced");
+        assert_eq!(branch_of(&tree(&[("f", "x")])), None);
+        let root = tree(&[("f", "x")]);
+        let git = |args: &[&str]| std::process::Command::new("git").args(args).current_dir(&root).status().expect("git").success();
+        assert!(git(&["init", "-q"]) && git(&["checkout", "-q", "-b", "task/ids-issued-once-3"]), "git init");
+        assert_eq!(branch_of(&root).as_deref(), Some("task/ids-issued-once-3"));
+        assert_eq!(story_from(None, None, branch_of(&root).as_deref()).as_deref(), Some("IDS-ISSUED-ONCE-3"));
     }
 
     #[test]

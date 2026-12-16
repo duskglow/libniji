@@ -225,75 +225,82 @@ fn unescape_name(s: &[u8], esc: u8) -> Option<TryVec<u8>> {
 /// The names of the portable character set (POSIX.1-2017 XBD 6.1, Table 6-1) and their code
 /// points, sorted by name. The single letters `A`-`Z` and `a`-`z` name themselves and are not
 /// listed.
-const PORTABLE: &[(&[u8], u8)] = &[
-    (b"NUL", 0x00),
-    (b"alert", 0x07),
-    (b"ampersand", 0x26),
-    (b"apostrophe", 0x27),
-    (b"asterisk", 0x2a),
-    (b"backslash", 0x5c),
-    (b"backspace", 0x08),
-    (b"carriage-return", 0x0d),
-    (b"circumflex", 0x5e),
-    (b"circumflex-accent", 0x5e),
-    (b"colon", 0x3a),
-    (b"comma", 0x2c),
-    (b"commercial-at", 0x40),
-    (b"dollar-sign", 0x24),
-    (b"eight", 0x38),
-    (b"equals-sign", 0x3d),
-    (b"exclamation-mark", 0x21),
-    (b"five", 0x35),
-    (b"form-feed", 0x0c),
-    (b"four", 0x34),
-    (b"full-stop", 0x2e),
-    (b"grave-accent", 0x60),
-    (b"greater-than-sign", 0x3e),
-    (b"hyphen", 0x2d),
-    (b"hyphen-minus", 0x2d),
-    (b"left-brace", 0x7b),
-    (b"left-curly-bracket", 0x7b),
-    (b"left-parenthesis", 0x28),
-    (b"left-square-bracket", 0x5b),
-    (b"less-than-sign", 0x3c),
-    (b"low-line", 0x5f),
-    (b"newline", 0x0a),
-    (b"nine", 0x39),
-    (b"number-sign", 0x23),
-    (b"one", 0x31),
-    (b"percent-sign", 0x25),
-    (b"period", 0x2e),
-    (b"plus-sign", 0x2b),
-    (b"question-mark", 0x3f),
-    (b"quotation-mark", 0x22),
-    (b"reverse-solidus", 0x5c),
-    (b"right-brace", 0x7d),
-    (b"right-curly-bracket", 0x7d),
-    (b"right-parenthesis", 0x29),
-    (b"right-square-bracket", 0x5d),
-    (b"semicolon", 0x3b),
-    (b"seven", 0x37),
-    (b"six", 0x36),
-    (b"slash", 0x2f),
-    (b"solidus", 0x2f),
-    (b"space", 0x20),
-    (b"tab", 0x09),
-    (b"three", 0x33),
-    (b"tilde", 0x7e),
-    (b"two", 0x32),
-    (b"underscore", 0x5f),
-    (b"vertical-line", 0x7c),
-    (b"vertical-tab", 0x0b),
-    (b"zero", 0x30),
+const PORTABLE: [(&str, u8); 59] = [
+    ("NUL", 0x00),
+    ("alert", 0x07),
+    ("ampersand", 0x26),
+    ("apostrophe", 0x27),
+    ("asterisk", 0x2a),
+    ("backslash", 0x5c),
+    ("backspace", 0x08),
+    ("carriage-return", 0x0d),
+    ("circumflex", 0x5e),
+    ("circumflex-accent", 0x5e),
+    ("colon", 0x3a),
+    ("comma", 0x2c),
+    ("commercial-at", 0x40),
+    ("dollar-sign", 0x24),
+    ("eight", 0x38),
+    ("equals-sign", 0x3d),
+    ("exclamation-mark", 0x21),
+    ("five", 0x35),
+    ("form-feed", 0x0c),
+    ("four", 0x34),
+    ("full-stop", 0x2e),
+    ("grave-accent", 0x60),
+    ("greater-than-sign", 0x3e),
+    ("hyphen", 0x2d),
+    ("hyphen-minus", 0x2d),
+    ("left-brace", 0x7b),
+    ("left-curly-bracket", 0x7b),
+    ("left-parenthesis", 0x28),
+    ("left-square-bracket", 0x5b),
+    ("less-than-sign", 0x3c),
+    ("low-line", 0x5f),
+    ("newline", 0x0a),
+    ("nine", 0x39),
+    ("number-sign", 0x23),
+    ("one", 0x31),
+    ("percent-sign", 0x25),
+    ("period", 0x2e),
+    ("plus-sign", 0x2b),
+    ("question-mark", 0x3f),
+    ("quotation-mark", 0x22),
+    ("reverse-solidus", 0x5c),
+    ("right-brace", 0x7d),
+    ("right-curly-bracket", 0x7d),
+    ("right-parenthesis", 0x29),
+    ("right-square-bracket", 0x5d),
+    ("semicolon", 0x3b),
+    ("seven", 0x37),
+    ("six", 0x36),
+    ("slash", 0x2f),
+    ("solidus", 0x2f),
+    ("space", 0x20),
+    ("tab", 0x09),
+    ("three", 0x33),
+    ("tilde", 0x7e),
+    ("two", 0x32),
+    ("underscore", 0x5f),
+    ("vertical-line", 0x7c),
+    ("vertical-tab", 0x0b),
+    ("zero", 0x30),
 ];
+const PORTABLE_NAME_SRC: [&str; PORTABLE.len()] = niji_kernel::const_column!(PORTABLE, |r| r.0);
+const PORTABLE_CODES: [u8; PORTABLE.len()] = niji_kernel::const_column!(PORTABLE, |r| r.1);
+niji_kernel::str_pool!(
+    /// The names of [`PORTABLE`], row for row (sorted), as a string pool: [`PORTABLE`] is read at build time
+    /// only, so the program holds no pointer table (D-X.1001; docs/plans/RELRO-TABLES.md T5).
+    PortableNames = PORTABLE_NAME_SRC
+);
 
 /// The code point of a portable character set name (XBD 6.1): `space`, `zero`, `A`, `a`, …
 pub fn portable(name: &[u8]) -> Option<u32> {
     if let [c] = name {
         return c.is_ascii_alphabetic().then_some(u32::from(*c));
     }
-    let i = PORTABLE.binary_search_by(|(n, _)| (*n).cmp(name)).ok()?;
-    PORTABLE.get(i).map(|&(_, cp)| u32::from(cp))
+    use niji_kernel::strpool::Pool;
+    PORTABLE_CODES.get(PortableNames::search_sorted(name)?).map(|&cp| u32::from(cp))
 }
 
 /// The names a charmap's header gives (`<code_set_name>` and the `alias` comment lines),
@@ -654,5 +661,27 @@ impl Charmap {
         let len = usize::from(len);
         out.get_mut(..len)?.copy_from_slice(bytes.get(..len)?);
         Some(len)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{portable, PortableNames, PORTABLE, PORTABLE_NAME_SRC};
+    use niji_kernel::strpool::{mismatch, Pool};
+
+    // no spec clause: the portable names' string pool (D-X.1001); POSIX.1-2017 XBD 6.1 for the names.
+    // Every row reads back as its source, and the binary search finds each (the source is sorted).
+    #[test]
+    fn portable_pool_reads_back_as_its_source() {
+        assert_eq!(mismatch::<PortableNames>(&PORTABLE_NAME_SRC), None);
+        assert!(PORTABLE.windows(2).all(|w| matches!(w, [a, b] if a.0 < b.0)), "sorted, no repeats");
+        for (i, &(name, cp)) in PORTABLE.iter().enumerate() {
+            assert_eq!(PortableNames::get(i), Some(name), "row {i}");
+            assert_eq!(portable(name.as_bytes()), Some(u32::from(cp)), "{name}");
+        }
+        for absent in [&b""[..], b"AA", b"Zero", b"zeros", b"a-", b"\xff", b"NUM", b"vertical-tabs"] {
+            assert_eq!(portable(absent), None, "{absent:?}");
+        }
+        assert_eq!((portable(b"A"), portable(b"z"), portable(b"0")), (Some(0x41), Some(0x7a), None));
     }
 }

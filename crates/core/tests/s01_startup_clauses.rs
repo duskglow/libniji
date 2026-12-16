@@ -422,6 +422,7 @@ impl Pages for NoPages {
         false
     }
     fn wipe(&self, _: usize, _: usize) {}
+    fn no_huge(&self, _: usize, _: usize) {}
     fn words(&self, _: usize, _: usize) -> &[std::sync::atomic::AtomicU64] {
         &[]
     }
@@ -724,6 +725,7 @@ impl Pages for CountingPages {
         false
     }
     fn wipe(&self, _: usize, _: usize) {}
+    fn no_huge(&self, _: usize, _: usize) {}
     fn words(&self, addr: usize, n: usize) -> &[std::sync::atomic::AtomicU64] {
         KernelPages.words(addr, n)
     }

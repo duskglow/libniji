@@ -1,0 +1,21 @@
+{
+  "task": "HEADERS-M32-DATA-MODEL",
+  "result": "Under -m32 the installed headers follow one ILP32 data model (twins, __WORDSIZE, 64-bit file types, stdint/limits values, PRI/SCN 64-bit formats) from one switch in the generator; x86-64 output unchanged; D-X.290 records it",
+  "branch": "task/headers-m32-data-model",
+  "head": "7d5206f32",
+  "jobs": [
+    {"host": "keke", "label": "headers-m32-data-model-gate"},
+    {"host": "keke", "label": "headers-m32-data-model-plants"},
+    {"host": "keke", "label": "headers-m32-data-model-hc"}
+  ],
+  "rulings": [],
+  "informational": [
+    "clang -std=gnu2x with clang's <limits.h> included first: libniji's <limits.h> redefines BOOL_WIDTH (-Wmacro-redefined) in both models; pre-existing, not this story",
+    "affected --list marks the generated headers FULL: the train's (generated table or its input); the direct gate selected the xtask unit tests, static and checks; the full header_check (0 failed of 30710) ran as job headers-m32-data-model-hc"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "-m32 compiles against libniji headers: PRId64 printf under -Wformat -Werror, SIZE_MAX == __SIZE_MAX__, sizeof twin == sizeof __twin, every header alone under -m32 -Wall -Werror (gcc, g++, clang-19, clang++-19)", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "coverage", "what": "header_checks/data_model.py units (amd64 and m32) and xtask unit test; 8 plants caught", "before": 0, "after": 8, "unit": "plants caught", "measured": true}
+  ]
+}

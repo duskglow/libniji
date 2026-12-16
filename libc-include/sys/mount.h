@@ -57,7 +57,11 @@ __NIJI_BEGIN_C
 #if 1
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
+#  ifdef __SIZE_TYPE__
+typedef __SIZE_TYPE__ size_t;
+#  else
 typedef unsigned long size_t;
+#  endif
 # endif
 #endif
 #if __NIJI_CXX < 1
@@ -488,14 +492,18 @@ enum {
 # endif
 # define OPEN_TREE_CLONE 1
 # ifndef OPEN_TREE_CLOEXEC
-#  if __NIJI_POSIX >= 200809
+#  if defined __USE_XOPEN2K8
 #   define OPEN_TREE_CLOEXEC O_CLOEXEC
 #  else
 #   define OPEN_TREE_CLOEXEC 524288
 #  endif
 # endif
 # ifndef LSMT_ROOT
-#  define LSMT_ROOT 18446744073709551615UL
+#  if defined __ILP32__
+#   define LSMT_ROOT 18446744073709551615ULL
+#  else
+#   define LSMT_ROOT 18446744073709551615UL
+#  endif
 # endif
 # define MNT_ID_REQ_SIZE_VER0 24
 # ifndef MOVE_MOUNT__MASK

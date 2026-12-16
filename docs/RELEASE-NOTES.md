@@ -3,10 +3,137 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-15.1` below.
+snapshot's list is in `snapshot-2026-12-15.3` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: sixty-third pre-release, 2026-12-15 (`snapshot-2026-12-15.3`)
+
+This is the sixty-third public pre-release. `main` is promoted to commit `9999e41c`, tagged `snapshot-2026-12-15.3`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-15.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-15.2).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries the fix for
+[#39](https://github.com/duskglow/libniji/issues/39): the kernel's own tools (perf, bpftool, and others built with
+libbpf) need it.
+
+### Summary
+
+- **Kernel header copies ([#39](https://github.com/duskglow/libniji/issues/39)).** `<sys/stat.h>`, `<sys/rseq.h>`
+  and `<netinet/in.h>` no longer redefine `struct statx`, the rseq structures and enumerations, or `struct in6_addr`
+  and its companions after a copy of the kernel's `<linux/stat.h>`, `<linux/rseq.h>` or `<linux/in6.h>` that uses
+  another include guard. The kernel source tree's `tools/include/uapi` is such a copy, and libbpf, bpftool and perf
+  put it on the include path. `<sys/stat.h>` now checks for `STATX_TYPE`, `<sys/rseq.h>` uses the result of its own
+  `__has_include` include, and `<netinet/in.h>` checks for `s6_addr`. A kernel `<linux/stat.h>` without
+  `struct statx` (before Linux 4.11) now gets libniji's definition.
+
+Start-up cost is unchanged from `snapshot-2026-12-15.2`.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261215.3+9999e41c5d6f`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261215.3-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261215.3-1.dsc`, with `niji_2.39+niji20261215.3.orig.tar.xz` and
+  `niji_2.39+niji20261215.3-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-15.2, run on the attached packages | 114 steps pass, no new difference |
+| The configure comparison against stock (cdiff) | no new difference; 85 packages differ (437 compared) |
+| The #39 table (the owner's probe with the system `linux/stat.h` and with a copy under another guard, in 5 compiler modes each) | matches stock in every row and prints `ok 1`; on 12-15.2's packages, every copy row fails |
+| The #38, #37, #36, #35, #34, #33 and #32 rows | match stock |
+| Six product builds, and packages from the `.dsc` against `build.sh` | identical |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, the text smoke against stock | pass on these packages |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-15.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-15.2).
+
+## libniji: sixty-second pre-release, 2026-12-15 (`snapshot-2026-12-15.2`)
+
+This is the sixty-second public pre-release. `main` is promoted to commit `39c94d11`, tagged `snapshot-2026-12-15.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-15.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-15.1).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries the fix for
+[#38](https://github.com/duskglow/libniji/issues/38): a C library header included inside a C++ namespace no longer
+hides a structure already defined at global scope. firefox-esr needs this.
+
+### Summary
+
+- **C++: a C library header included inside a namespace
+  ([#38](https://github.com/duskglow/libniji/issues/38)).** A header included inside a C++ namespace no longer
+  declares an incomplete structure there that hides the global one, for example `#include <time.h>` inside a
+  namespace after `struct timespec` was defined, as firefox-esr does. C sees the headers unchanged.
+- **Faster program start.** A dynamic program starts with 329 to 550 fewer instructions and 1 to 2 fewer page faults
+  than on `snapshot-2026-12-15.1` (Zen 1 and Skylake-SP). Three changes contribute:
+  - The C library and the dynamic loader are laid out with no unmapped page between their segments, so a program
+    starts with up to two memory mappings fewer, and the count no longer depends on the size of the library's code.
+  - The loader's start-up state shares the pages it already writes, and the C library's relocations write one
+    read-only-after-relocation page fewer.
+  - Two avoidable costs in the loader's start-up were removed.
+- **The loader cache binds only the library it names.** A shared object the loader cache names for a library must
+  now be that library: a cache entry whose object has another `DT_SONAME` is skipped, and the search goes on with the
+  default directories. This also applies under `dlopen`, even when the object is already loaded under another name.
+  A secure (set-user-ID or set-group-ID) program refuses a library that group or others can write when it comes from
+  the cache or a default directory, libniji's own libraries included. `LD_DEBUG=trust` shows each skip.
+- **Locale files are checked before use.** The locale archive and per-locale category files (including those found
+  through `LOCPATH`) must be regular files that group and others cannot write, owned by one of:
+  - root;
+  - the real user, in a process that is not in secure mode (`AT_SECURE`: not setuid, setgid or given file
+    capabilities);
+  - the overflow user ID that no `uid_map` range covers, also only outside secure mode.
+  A file that fails is treated as absent, so `setlocale` returns NULL for a locale only that file provided. A FIFO at
+  such a path is refused by its type and never waited for. An archive or category file with a bad magic number,
+  header offsets out of range or a bad category image is likewise ignored. Each refusal is reported once per file
+  version to syslog (`LOG_AUTHPRIV|LOG_CRIT`, ident `niji-trust`). Outside secure mode, `LD_DEBUG=trust` also
+  prints one line on standard error naming the file and the reason. The alias table (`locale.alias`) and the `iconv`
+  charmaps are not checked. The check adds no system call for a root-owned file; a file owned by the real user costs
+  one `getuid`.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261215.2+39c94d11738d`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261215.2-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261215.2-1.dsc`, with `niji_2.39+niji20261215.2.orig.tar.xz` and
+  `niji_2.39+niji20261215.2-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-15.1, run on the attached packages | 114 steps pass, no new difference |
+| The configure comparison against stock (cdiff) | no new difference; 85 packages differ (437 compared) |
+| The #38 table (the owner's probe in 6 C++ standards, 9 structures inside a namespace in 3 standards each) | matches stock in every row; 6 rows compile with libniji where stock fails |
+| Every installed header compiled alone in C with `-Wall -Werror` | 243 pass; 3 fail on both sides by design (`#error`) |
+| The #37, #36, #35, #34, #33 and #32 rows | match stock |
+| Six product builds, and packages from the `.dsc` against `build.sh` | identical |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, the text smoke against stock | pass on these packages |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-15.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-15.1).
 
 ## libniji: sixty-first pre-release, 2026-12-15 (`snapshot-2026-12-15.1`)
 

@@ -15,10 +15,24 @@
 
 __NIJI_BEGIN_C
 
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
+# ifndef __NIJI_D_double_t
+#  define __NIJI_D_double_t 1
+typedef double double_t;
+# endif
+# ifndef __NIJI_D_float_t
+#  define __NIJI_D_float_t 1
+typedef float float_t;
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __blkcnt64_t;
+#  else
 typedef long __blkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___blkcnt_t
 #  define __NIJI_D___blkcnt_t 1
@@ -50,7 +64,11 @@ typedef unsigned long __dev_t;
 # endif
 # ifndef __NIJI_D___fsblkcnt64_t
 #  define __NIJI_D___fsblkcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __fsblkcnt64_t;
+#  else
 typedef unsigned long __fsblkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___fsblkcnt_t
 #  define __NIJI_D___fsblkcnt_t 1
@@ -58,7 +76,11 @@ typedef unsigned long __fsblkcnt_t;
 # endif
 # ifndef __NIJI_D___fsfilcnt64_t
 #  define __NIJI_D___fsfilcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __fsfilcnt64_t;
+#  else
 typedef unsigned long __fsfilcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___fsfilcnt_t
 #  define __NIJI_D___fsfilcnt_t 1
@@ -84,7 +106,11 @@ typedef unsigned int __id_t;
 # endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __ino64_t;
+#  else
 typedef unsigned long __ino64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___ino_t
 #  define __NIJI_D___ino_t 1
@@ -92,43 +118,83 @@ typedef unsigned long __ino_t;
 # endif
 # ifndef __NIJI_D___int16_t
 #  define __NIJI_D___int16_t 1
+#  ifdef __INT16_TYPE__
+typedef __INT16_TYPE__ __int16_t;
+#  else
 typedef short __int16_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int32_t
 #  define __NIJI_D___int32_t 1
+#  ifdef __INT32_TYPE__
+typedef __INT32_TYPE__ __int32_t;
+#  else
 typedef int __int32_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int64_t
 #  define __NIJI_D___int64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __int64_t;
+#  else
 typedef long __int64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int8_t
 #  define __NIJI_D___int8_t 1
+#  ifdef __INT8_TYPE__
+typedef __INT8_TYPE__ __int8_t;
+#  else
 typedef signed char __int8_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int_least16_t
 #  define __NIJI_D___int_least16_t 1
+#  ifdef __INT_LEAST16_TYPE__
+typedef __INT_LEAST16_TYPE__ __int_least16_t;
+#  else
 typedef short __int_least16_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int_least32_t
 #  define __NIJI_D___int_least32_t 1
+#  ifdef __INT_LEAST32_TYPE__
+typedef __INT_LEAST32_TYPE__ __int_least32_t;
+#  else
 typedef int __int_least32_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int_least64_t
 #  define __NIJI_D___int_least64_t 1
+#  ifdef __INT_LEAST64_TYPE__
+typedef __INT_LEAST64_TYPE__ __int_least64_t;
+#  else
 typedef long __int_least64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int_least8_t
 #  define __NIJI_D___int_least8_t 1
+#  ifdef __INT_LEAST8_TYPE__
+typedef __INT_LEAST8_TYPE__ __int_least8_t;
+#  else
 typedef signed char __int_least8_t;
+#  endif
 # endif
 # ifndef __NIJI_D___intmax_t
 #  define __NIJI_D___intmax_t 1
+#  ifdef __INTMAX_TYPE__
+typedef __INTMAX_TYPE__ __intmax_t;
+#  else
 typedef long __intmax_t;
+#  endif
 # endif
 # ifndef __NIJI_D___intptr_t
 #  define __NIJI_D___intptr_t 1
+#  ifdef __INTPTR_TYPE__
+typedef __INTPTR_TYPE__ __intptr_t;
+#  else
 typedef long __intptr_t;
+#  endif
 # endif
 # ifndef __NIJI_D___key_t
 #  define __NIJI_D___key_t 1
@@ -136,7 +202,11 @@ typedef int __key_t;
 # endif
 # ifndef __NIJI_D___loff_t
 #  define __NIJI_D___loff_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __loff_t;
+#  else
 typedef long __loff_t;
+#  endif
 # endif
 # ifndef __NIJI_D___mode_t
 #  define __NIJI_D___mode_t 1
@@ -148,7 +218,11 @@ typedef unsigned long __nlink_t;
 # endif
 # ifndef __NIJI_D___off64_t
 #  define __NIJI_D___off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __off64_t;
+#  else
 typedef long __off64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -160,11 +234,19 @@ typedef int __pid_t;
 # endif
 # ifndef __NIJI_D___quad_t
 #  define __NIJI_D___quad_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __quad_t;
+#  else
 typedef long __quad_t;
+#  endif
 # endif
 # ifndef __NIJI_D___rlim64_t
 #  define __NIJI_D___rlim64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __rlim64_t;
+#  else
 typedef unsigned long __rlim64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___rlim_t
 #  define __NIJI_D___rlim_t 1
@@ -180,11 +262,19 @@ typedef unsigned int __socklen_t;
 # endif
 # ifndef __NIJI_D___ssize_t
 #  define __NIJI_D___ssize_t 1
+#  ifdef __PTRDIFF_TYPE__
+typedef __PTRDIFF_TYPE__ __ssize_t;
+#  else
 typedef long __ssize_t;
+#  endif
 # endif
 # ifndef __NIJI_D___suseconds64_t
 #  define __NIJI_D___suseconds64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __suseconds64_t;
+#  else
 typedef long __suseconds64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___suseconds_t
 #  define __NIJI_D___suseconds_t 1
@@ -220,7 +310,11 @@ typedef unsigned long __u_long;
 # endif
 # ifndef __NIJI_D___u_quad_t
 #  define __NIJI_D___u_quad_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __u_quad_t;
+#  else
 typedef unsigned long __u_quad_t;
+#  endif
 # endif
 # ifndef __NIJI_D___u_short
 #  define __NIJI_D___u_short 1
@@ -232,158 +326,88 @@ typedef unsigned int __uid_t;
 # endif
 # ifndef __NIJI_D___uint16_t
 #  define __NIJI_D___uint16_t 1
+#  ifdef __UINT16_TYPE__
+typedef __UINT16_TYPE__ __uint16_t;
+#  else
 typedef unsigned short __uint16_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint32_t
 #  define __NIJI_D___uint32_t 1
+#  ifdef __UINT32_TYPE__
+typedef __UINT32_TYPE__ __uint32_t;
+#  else
 typedef unsigned int __uint32_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint64_t
 #  define __NIJI_D___uint64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __uint64_t;
+#  else
 typedef unsigned long __uint64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint8_t
 #  define __NIJI_D___uint8_t 1
+#  ifdef __UINT8_TYPE__
+typedef __UINT8_TYPE__ __uint8_t;
+#  else
 typedef unsigned char __uint8_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint_least16_t
 #  define __NIJI_D___uint_least16_t 1
+#  ifdef __UINT_LEAST16_TYPE__
+typedef __UINT_LEAST16_TYPE__ __uint_least16_t;
+#  else
 typedef unsigned short __uint_least16_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint_least32_t
 #  define __NIJI_D___uint_least32_t 1
+#  ifdef __UINT_LEAST32_TYPE__
+typedef __UINT_LEAST32_TYPE__ __uint_least32_t;
+#  else
 typedef unsigned int __uint_least32_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint_least64_t
 #  define __NIJI_D___uint_least64_t 1
+#  ifdef __UINT_LEAST64_TYPE__
+typedef __UINT_LEAST64_TYPE__ __uint_least64_t;
+#  else
 typedef unsigned long __uint_least64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint_least8_t
 #  define __NIJI_D___uint_least8_t 1
+#  ifdef __UINT_LEAST8_TYPE__
+typedef __UINT_LEAST8_TYPE__ __uint_least8_t;
+#  else
 typedef unsigned char __uint_least8_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uintmax_t
 #  define __NIJI_D___uintmax_t 1
+#  ifdef __UINTMAX_TYPE__
+typedef __UINTMAX_TYPE__ __uintmax_t;
+#  else
 typedef unsigned long __uintmax_t;
+#  endif
 # endif
 # ifndef __NIJI_D___useconds_t
 #  define __NIJI_D___useconds_t 1
 typedef unsigned int __useconds_t;
 # endif
 #endif
-#if __NIJI_ISOC >= 1999
-# ifndef __NIJI_D_double_t
-#  define __NIJI_D_double_t 1
-typedef double double_t;
-# endif
-# ifndef __NIJI_D_float_t
-#  define __NIJI_D_float_t 1
-typedef float float_t;
-# endif
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_signgam
 #  define __NIJI_D_signgam 1
 extern int signgam;
 # endif
 #endif
-#if (defined __USE_MISC && __NIJI_CXX < 2) || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)
-# ifndef __NIJI_D_isnan
-#  define __NIJI_D_isnan 1
-extern int isnan (double) __attribute__ ((__const__));
-# endif
-#endif
-#if 1
-# ifndef __NIJI_D_acos
-#  define __NIJI_D_acos 1
-extern double acos (double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_asin
-#  define __NIJI_D_asin 1
-extern double asin (double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_atan
-#  define __NIJI_D_atan 1
-extern double atan (double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_atan2
-#  define __NIJI_D_atan2 1
-extern double atan2 (double, double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_ceil
-#  define __NIJI_D_ceil 1
-extern double ceil (double) __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_cos
-#  define __NIJI_D_cos 1
-extern double cos (double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_cosh
-#  define __NIJI_D_cosh 1
-extern double cosh (double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_exp
-#  define __NIJI_D_exp 1
-extern double exp (double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_fabs
-#  define __NIJI_D_fabs 1
-extern double fabs (double) __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_floor
-#  define __NIJI_D_floor 1
-extern double floor (double) __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_fmod
-#  define __NIJI_D_fmod 1
-extern double fmod (double, double);
-# endif
-# ifndef __NIJI_D_frexp
-#  define __NIJI_D_frexp 1
-extern double frexp (double, int *);
-# endif
-# ifndef __NIJI_D_ldexp
-#  define __NIJI_D_ldexp 1
-extern double ldexp (double, int);
-# endif
-# ifndef __NIJI_D_log
-#  define __NIJI_D_log 1
-extern double log (double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_log10
-#  define __NIJI_D_log10 1
-extern double log10 (double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_modf
-#  define __NIJI_D_modf 1
-extern double modf (double, double *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_pow
-#  define __NIJI_D_pow 1
-extern double pow (double, double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_sin
-#  define __NIJI_D_sin 1
-extern double sin (double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_sinh
-#  define __NIJI_D_sinh 1
-extern double sinh (double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_sqrt
-#  define __NIJI_D_sqrt 1
-extern double sqrt (double);
-# endif
-# ifndef __NIJI_D_tan
-#  define __NIJI_D_tan 1
-extern double tan (double) __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_tanh
-#  define __NIJI_D_tanh 1
-extern double tanh (double) __NIJI_SIMD;
-# endif
-#endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # ifndef __NIJI_D_acosf
 #  define __NIJI_D_acosf 1
 extern float acosf (float) __NIJI_NOTHROW __NIJI_SIMD;
@@ -979,6 +1003,102 @@ extern float truncf (float) __NIJI_NOTHROW __attribute__ ((__const__));
 # ifndef __NIJI_D_truncl
 #  define __NIJI_D_truncl 1
 extern long double truncl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+#endif
+#if (defined __USE_MISC && __NIJI_CXX < 2) || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
+# ifndef __NIJI_D_isnan
+#  define __NIJI_D_isnan 1
+extern int isnan (double) __attribute__ ((__const__));
+# endif
+#endif
+#if 1
+# ifndef __NIJI_D_acos
+#  define __NIJI_D_acos 1
+extern double acos (double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_asin
+#  define __NIJI_D_asin 1
+extern double asin (double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_atan
+#  define __NIJI_D_atan 1
+extern double atan (double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_atan2
+#  define __NIJI_D_atan2 1
+extern double atan2 (double, double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_ceil
+#  define __NIJI_D_ceil 1
+extern double ceil (double) __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_cos
+#  define __NIJI_D_cos 1
+extern double cos (double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_cosh
+#  define __NIJI_D_cosh 1
+extern double cosh (double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_exp
+#  define __NIJI_D_exp 1
+extern double exp (double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_fabs
+#  define __NIJI_D_fabs 1
+extern double fabs (double) __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_floor
+#  define __NIJI_D_floor 1
+extern double floor (double) __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_fmod
+#  define __NIJI_D_fmod 1
+extern double fmod (double, double);
+# endif
+# ifndef __NIJI_D_frexp
+#  define __NIJI_D_frexp 1
+extern double frexp (double, int *);
+# endif
+# ifndef __NIJI_D_ldexp
+#  define __NIJI_D_ldexp 1
+extern double ldexp (double, int);
+# endif
+# ifndef __NIJI_D_log
+#  define __NIJI_D_log 1
+extern double log (double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_log10
+#  define __NIJI_D_log10 1
+extern double log10 (double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_modf
+#  define __NIJI_D_modf 1
+extern double modf (double, double *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_pow
+#  define __NIJI_D_pow 1
+extern double pow (double, double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_sin
+#  define __NIJI_D_sin 1
+extern double sin (double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_sinh
+#  define __NIJI_D_sinh 1
+extern double sinh (double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_sqrt
+#  define __NIJI_D_sqrt 1
+extern double sqrt (double);
+# endif
+# ifndef __NIJI_D_tan
+#  define __NIJI_D_tan 1
+extern double tan (double) __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_tanh
+#  define __NIJI_D_tanh 1
+extern double tanh (double) __NIJI_SIMD;
 # endif
 #endif
 #if __NIJI_ISOC >= 2023
@@ -5357,7 +5477,7 @@ extern long double ynl (int, long double) __NIJI_NOTHROW;
 extern int isinf (double) __attribute__ ((__const__));
 # endif
 #endif
-#if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)
+#if defined __USE_MISC || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # ifndef __NIJI_D_gamma
 #  define __NIJI_D_gamma 1
 extern double gamma (double) __NIJI_NOTHROW;
@@ -5379,13 +5499,13 @@ extern int isnanf (float) __NIJI_NOTHROW __attribute__ ((__const__));
 extern int isnanl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 #endif
-#if defined __USE_MISC || (__NIJI_POSIX < 200809 && __NIJI_XSI >= 450)
+#if defined __USE_MISC || (!defined __USE_XOPEN2K8 && (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # ifndef __NIJI_D_scalb
 #  define __NIJI_D_scalb 1
 extern double scalb (double, double) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_j0
 #  define __NIJI_D_j0 1
 extern double j0 (double) __NIJI_NOTHROW;
@@ -5411,7 +5531,7 @@ extern double y1 (double) __NIJI_NOTHROW;
 extern double yn (int, double) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # ifndef __NIJI_D_enum_FP_INFINITE
 #  define __NIJI_D_enum_FP_INFINITE 1
 #  ifndef FP_INFINITE
@@ -5479,7 +5599,7 @@ enum { FP_INT_UPWARD = 0 };
 # define __FD_SETSIZE 1024
 # define HUGE_VAL (__builtin_inf ())
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define HUGE_VALF (__builtin_inff ())
 # define HUGE_VALL (__builtin_infl ())
 #endif
@@ -5508,7 +5628,7 @@ enum { FP_INT_UPWARD = 0 };
 # define HUGE_VAL_F64X (__builtin_infl ())
 # endif
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define INFINITY (__builtin_inff ())
 # define NAN (__builtin_nanf (""))
 #endif
@@ -5540,20 +5660,28 @@ enum { FP_INT_UPWARD = 0 };
 # define SNANF64X (__builtin_nansl (""))
 # endif
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define FP_ILOGB0 (-2147483647-1)
 # define FP_ILOGBNAN (-2147483647-1)
 #endif
 #if __NIJI_ISOC >= 2023
-# define FP_LLOGB0 (-9223372036854775807L-1)
-# define FP_LLOGBNAN (-9223372036854775807L-1)
+# if defined __ILP32__
+#  define FP_LLOGB0 (-__LONG_MAX__ - 1L)
+# else
+#  define FP_LLOGB0 (-9223372036854775807L-1)
+# endif
+# if defined __ILP32__
+#  define FP_LLOGBNAN (-__LONG_MAX__ - 1L)
+# else
+#  define FP_LLOGBNAN (-9223372036854775807L-1)
+# endif
 # define FP_INT_UPWARD 0
 # define FP_INT_DOWNWARD 1
 # define FP_INT_TOWARDZERO 2
 # define FP_INT_TONEARESTFROMZERO 3
 # define FP_INT_TONEAREST 4
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define FP_NAN 0
 # define FP_INFINITE 1
 # define FP_ZERO 2
@@ -5563,10 +5691,10 @@ enum { FP_INT_UPWARD = 0 };
 # define MATH_ERREXCEPT 2
 # define math_errhandling 3
 #endif
-#if __NIJI_XSI >= 400
+#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define MAXFLOAT (3.40282347e+38f)
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define M_E (2.7182818284590451e+0)
 # define M_LOG2E (1.4426950408889634e+0)
 # define M_LOG10E (4.3429448190325182e-1)
@@ -5909,25 +6037,25 @@ enum { FP_INT_UPWARD = 0 };
 # endif
 #endif
 
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define fpclassify(x) __builtin_fpclassify (FP_NAN, FP_INFINITE, FP_NORMAL, FP_SUBNORMAL, FP_ZERO, x)
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define isfinite(x) __builtin_isfinite (x)
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define isnormal(x) __builtin_isnormal (x)
 #endif
 /* isnan and isinf are also the functions of their own name (BSD), declared by @@emit above where
    visibility.tsv has them, before the macros: `&isinf` and `(isinf) (x)` reach the function. */
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define isnan(x) __builtin_isnan (x)
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 /* C 7.12.3.3 asks for non-zero; the sign (-1 for -inf, +1 for +inf) is the documented extension of the builtin. */
 # define isinf(x) __builtin_isinf_sign (x)
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define signbit(x) __builtin_signbit (x)
 #endif
 #if __NIJI_ISOC >= 2023 && __NIJI_CXX < 1
@@ -5953,22 +6081,22 @@ enum { FP_INT_UPWARD = 0 };
 /* C2X 7.12.17.7: the relational operators raise "invalid" for a quiet NaN too, as the signaling comparison needs. */
 # define iseqsig(x, y) (((x) <= (y)) && ((x) >= (y)))
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define isgreater(x, y) __builtin_isgreater (x, y)
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define isgreaterequal(x, y) __builtin_isgreaterequal (x, y)
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define isless(x, y) __builtin_isless (x, y)
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define islessequal(x, y) __builtin_islessequal (x, y)
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define islessgreater(x, y) __builtin_islessgreater (x, y)
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define isunordered(x, y) __builtin_isunordered (x, y)
 #endif
 /* C++: issignaling, iszero, iscanonical and iseqsig are functions, not macros (ISO/IEC TS 18661-1 macros; the C++

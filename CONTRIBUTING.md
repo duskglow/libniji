@@ -154,8 +154,9 @@ the hot-text grouping to the tests that reach it. The CI FULL gate stays the exh
   clause of its spec entry has an active test. Add a regression test for each bug; it must
   fail without your fix.
 * Decisions go in the decision register as records, one file per decision:
-  `records/decisions/D-<section>/D-<section>.<n>.toml` (`cargo xtask records new decision D-12.19`
-  writes the skeleton; fill it, then `cargo xtask records check`). Compat flags are
+  `records/decisions/D-<section>/D-<section>.<n>.toml` (`ops reserve --story <story> D-12` issues a
+  number to your story, then `cargo xtask records new decision <that id>` writes the skeleton; a number
+  is valid only for the story it was issued to; fill it, then `cargo xtask records check`). Compat flags are
   `records/compat/COMPAT-<n>.toml` and the classified saturation rows `records/saturation/SR-<n>.toml`.
   The tables `plan/07-decisions/*.md`, `docs/compat-flags.md`, `docs/saturation-register.md`,
   `docs/saturation/01..07-*.md` and `spec/abi/PROVENANCE` (a story that changes a `spec/abi` table adds a

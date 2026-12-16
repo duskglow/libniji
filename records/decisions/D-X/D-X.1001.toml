@@ -1,0 +1,9 @@
+id = "D-X.1001"
+section = "x"
+status = "active"
+story = "RELRO-STRPOOL-ERRNO"
+date = "2026-12-16"
+tests = ["crates/kernel/src/strpool.rs::rows_read_back_as_their_source", "crates/kernel/src/errno.rs::names_read_back_as_their_source", "crates/core/src/diag.rs::descriptions_read_back_and_pair_with_names"]
+body = '''
+**Tables of short strings are string pools, in `niji_kernel::strpool`** (RELRO-STRPOOL-ERRNO; docs/plans/RELRO-TABLES.md S1; no symbol, ABI or behaviour change). A table of `&str` holds a pointer per row: in libc.so.6 each is relocated at every start, so the table lives in RELRO and costs every dynamic start its pages. A pool holds the strings back to back in one text (each followed by a NUL, so C callers get them as they are) and per row `(offset, length)` as `u16`s: plain `.rodata`, read only when used. The `[&str; N]` source is a `const` only the build reads (`str_pool!`, const fns; a NUL inside a string, a text past a `u16` offset or one not UTF-8 fails the build). It lives in niji-kernel, the lowest crate every libc crate depends on, because the kernel's errno names are a pool; a new crate would add a workspace member for one module. Generalises the iconv name table's idiom (NAME_BYTES/NAME_ROWS). Lookup: a bounds check, the row, a slice (+1 to +2 instructions against a pointer load, cold paths). Tests: each pool's rows read back at run time equal their source, for all rows (`strpool::mismatch`). A C caller that takes only the address reads `Pool::addr` (the row's offset added to the text's start, no bounds check; `mismatch` compares it with `get_c` for every row): strerror costs 25 instructions per call against 23 with the pointer table (Zen 1, static, counted loop; the host C library 698), strerrorname_np 23.9 both.
+'''

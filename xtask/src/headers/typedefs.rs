@@ -37,7 +37,7 @@ impl Gen<'_> {
             let aligned = if r["align"] != r["size"] { format!(", __aligned__ ({})", r["align"]) } else { String::new() };
             vec![format!("typedef {elem} {name} __attribute__ ((__vector_size__ ({}){aligned}));", r["size"])]
         } else if scalar(&cxx) || scalar(cxx.replace("volatile", "").replace("const", "").trim()) {
-            vec![format!("typedef {} {name};", cxx.replace('*', " *"))]
+            scalar_typedef(name, &cxx)
         } else if cxx.ends_with(']') && !cxx.contains('(') {
             // An array type (`elf_gregset_t` is `unsigned long long [27]`; `jmp_buf` an array of one structure).
             let i = cxx.find('[').unwrap_or(0);
@@ -185,3 +185,16 @@ impl Gen<'_> {
 /// `gnu_types` fix tests for a typedef of one of the three (fixincludes/inclhack.def, gcc 14; the libniji headers of
 /// that name). Elsewhere the typedef stays.
 const COMPILER_STDDEF_HEADERS: &[&str] = &["stdlib.h", "unistd.h", "sys/types.h", "sys/stdtypes.h", "memory.h", "stddef.h"];
+
+/// A scalar typedef: the compiler's own type where it predefines one (`compiler_type`), so a program built for another
+/// data model (`-m32`) sees the type its compiler's <stddef.h> and <stdint.h> use; typedefs.tsv's spelling, the same
+/// type on x86-64, where it does not (D-X.290, xtask/src/headers/datamodel.rs).
+fn scalar_typedef(name: &str, cxx: &str) -> Vec<String> {
+    let spelled = format!("typedef {} {name};", cxx.replace('*', " *"));
+    match super::datamodel::compiler_type(name) {
+        Some(m) => {
+            vec![format!("#  ifdef {m}"), format!("typedef {m} {name};"), "#  else".into(), spelled, "#  endif".into()]
+        }
+        None => vec![spelled],
+    }
+}

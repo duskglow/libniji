@@ -55,15 +55,31 @@ struct res_sym {
   char * humanname;
 };
 # endif
+#endif
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
+# endif
+#endif
+#if 1
 # ifndef __NIJI_D_res_state
 #  define __NIJI_D_res_state 1
 typedef struct __res_state * res_state;
 # endif
 #endif
-#if __NIJI_LFS64 || __NIJI_FOB64
+#if defined __USE_LARGEFILE64 || __NIJI_FOB64
 # ifndef __NIJI_D_blkcnt64_t
 #  define __NIJI_D_blkcnt64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ blkcnt64_t;
+#  else
 typedef long blkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___mbstate_t
 #  define __NIJI_D___mbstate_t 1
@@ -85,29 +101,35 @@ typedef struct _G_fpos64_t fpos64_t;
 # endif
 # ifndef __NIJI_D_fsblkcnt64_t
 #  define __NIJI_D_fsblkcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ fsblkcnt64_t;
+#  else
 typedef unsigned long fsblkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_fsfilcnt64_t
 #  define __NIJI_D_fsfilcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ fsfilcnt64_t;
+#  else
 typedef unsigned long fsfilcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_ino64_t
 #  define __NIJI_D_ino64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ ino64_t;
+#  else
 typedef unsigned long ino64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_off64_t
 #  define __NIJI_D_off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ off64_t;
+#  else
 typedef long off64_t;
-# endif
-#endif
-#if __NIJI_POSIX >= 199309
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
+#  endif
 # endif
 #endif
 #if 1
@@ -331,7 +353,7 @@ extern int res_search (const char *, int, int, unsigned char *, int) __NIJI_NOTH
 extern int res_send (const unsigned char *, int, unsigned char *, int) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_LFS64 || __NIJI_FOB64
+#if defined __USE_LARGEFILE64 || __NIJI_FOB64
 # ifndef __NIJI_D_fgetpos64
 #  define __NIJI_D_fgetpos64 1
 extern int fgetpos64 (FILE *, fpos64_t *) __attribute__ ((__nonnull__ (1)));

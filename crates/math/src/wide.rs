@@ -175,6 +175,44 @@ pub fn exp<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     exp_of(value(&n), mode)
 }
 
+/// [`exp`], [`exp2`] or [`exp10`] (kernel `k`) where it needs no SSE arithmetic: the special
+/// operands and the integer tier ([`wide_int_el`]), so it runs in any MXCSR and gives the same
+/// result and flags in all of them (the slim `long double` head, D-10.140, D-10.142). `None`
+/// where the full function settles the operand itself (exact results at integers, tiny
+/// arguments) or goes on to another tier (overflow and underflow are refused by the tier's
+/// rounding).
+#[inline(always)]
+fn exp_family_any<F: Float>(k: wide_dd::Kernel, x: F, mode: Rounding) -> Option<(F, Status)> {
+    let n = match exp_special(x, false, false) {
+        Ok(n) => n,
+        Err(r) => return Some(r),
+    };
+    let settled = match k {
+        wide_dd::Kernel::Exp10 => integer(&n).0 || n.top() < -(F::PREC as i32 + 4),
+        wide_dd::Kernel::Exp2 => integer(&n).0 || linear_tiny::<F>(&n),
+        _ => linear_tiny::<F>(&n),
+    };
+    if settled {
+        return None;
+    }
+    wide_int_el::eval::<F>(k, &n, mode)
+}
+
+/// [`exp`] in any MXCSR ([`exp_family_any`]).
+pub fn exp_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
+    exp_family_any(wide_dd::Kernel::Exp, x, mode)
+}
+
+/// [`exp2`] in any MXCSR ([`exp_family_any`]).
+pub fn exp2_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
+    exp_family_any(wide_dd::Kernel::Exp2, x, mode)
+}
+
+/// [`exp10`] in any MXCSR ([`exp_family_any`]).
+pub fn exp10_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
+    exp_family_any(wide_dd::Kernel::Exp10, x, mode)
+}
+
 /// `exp2(x)` = 2^x; exact for integral `x`.
 pub fn exp2<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     let n = match exp_special(x, false, false) {
@@ -287,6 +325,18 @@ pub fn log<F: Float>(x: F, mode: Rounding) -> (F, Status) {
         return r;
     }
     approx(mp::ln_atanh(value(&n)), mode)
+}
+
+/// [`log`] where it needs no SSE arithmetic, as [`exp_any_mxcsr`].
+pub fn log_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
+    let n = match log_special(x, F::EXPLICIT) {
+        Ok(n) => n,
+        Err(r) => return Some(r),
+    };
+    if odd_part(&n) == (1, 0) {
+        return Some((float::zero(false), Status::OK));
+    }
+    wide_int_el::eval::<F>(wide_dd::Kernel::Log, &n, mode)
 }
 
 /// `log2(x)`; exact for powers of two. Its domain NaN is positive (glibc's `log2l`, D-10.19).
@@ -615,6 +665,22 @@ pub fn sin<F: Float>(x: F, mode: Rounding) -> (F, Status) {
         return r;
     }
     approx(sin_cos_of(&n).0, mode)
+}
+
+/// [`sin`] where it needs no SSE arithmetic (the integer tier of [`wide_int`]), as
+/// [`exp_any_mxcsr`]. x87 `long double` only: `None` for any other format.
+pub fn sin_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
+    if !F::EXPLICIT {
+        return None; // `_Float128`'s tier is not part of this check
+    }
+    let n = match trig_special(x, false) {
+        Ok(n) => n,
+        Err(r) => return Some(r),
+    };
+    if cubic_tiny::<F>(&n) {
+        return None;
+    }
+    wide_int::sin_cos::<F>(&n, false, mode)
 }
 
 /// `cos(x)`.

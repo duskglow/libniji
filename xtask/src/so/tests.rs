@@ -865,12 +865,16 @@ fn relocated_data_errors_names_relocations_into_data() {
         }
         b
     };
-    assert_eq!(relocated_data_errors(&secs(0x8000), &file([0x5000, 0x8008], [0x5008, 0b111])), Ok(()));
-    let e = relocated_data_errors(&secs(0x8000), &file([0x5000, 0x6ff8], [0x8000, 1]));
+    let check = |text: String, b: Vec<u8>| {
+        let secs = sections(&text);
+        relocated_data_errors(&secs, &dynamic_targets(&secs, &b)?)
+    };
+    assert_eq!(check(secs(0x8000), file([0x5000, 0x8008], [0x5008, 0b111])), Ok(()));
+    let e = check(secs(0x8000), file([0x5000, 0x6ff8], [0x8000, 1]));
     assert!(e.as_ref().is_err_and(|e| e.starts_with("1 dynamic relocations write into .data (0x6ff8)")), "{e:?}");
-    let e = relocated_data_errors(&secs(0x8000), &file([0x5000, 0x8000], [0x5ff0, 0b101]));
+    let e = check(secs(0x8000), file([0x5000, 0x8000], [0x5ff0, 0b101]));
     assert!(e.as_ref().is_err_and(|e| e.starts_with("1 dynamic relocations write into .data (0x6000)")), "{e:?}");
-    assert!(relocated_data_errors(&secs(0x8040), &file([0; 2], [0; 2])).is_err_and(|e| e.contains("not on a page")));
+    assert!(check(secs(0x8040), file([0; 2], [0; 2])).is_err_and(|e| e.contains("not on a page")));
     // RELRO: `.got` (0x80 bytes) after `.dynamic` crosses into a page of its own; with `.dynamic` last the
     // relocated sections take one page (no spec clause: libniji's layout).
     let relro = |got: u64, dynamic: u64| {
@@ -878,10 +882,10 @@ fn relocated_data_errors_names_relocations_into_data() {
             "  [ 8] .rela.dyn RELA 0000000000000400 000400 000030 18 A 4 0 8\n  [ 9] .relr.dyn RELR 0000000000000430 000430 000010 08 A 0 0 8\n  [18] .data.rel.ro PROGBITS 0000000000005000 005000 000f80 00 WA 0 0 4096\n  [19] .dynamic DYNAMIC {dynamic:016x} 005f80 000040 10 WA 0 0 8\n  [20] .got PROGBITS {got:016x} 005fc0 000080 08 WA 0 0 8\n  [21] .data PROGBITS 0000000000007000 007000 001000 00 WA 0 0 8\n  [22] .data1 PROGBITS 0000000000008000 008000 000100 00 WA 0 0 4096\n"
         )
     };
-    let e = relocated_data_errors(&relro(0x5fc0, 0x5f80), &file([0x5000, 0x6038], [0x5fc0, 1]));
+    let e = check(relro(0x5fc0, 0x5f80), file([0x5000, 0x6038], [0x5fc0, 1]));
     assert!(e.as_ref().is_err_and(|e| e.starts_with("relocations write 2 RELRO pages where 1 hold .data.rel.ro, .got")), "{e:?}");
     assert!(e.is_err_and(|e| e.contains("RELRO_DYNAMIC_LAST") && !e.contains("move_relocated_data")), "the RELRO error names its own fix");
-    assert_eq!(relocated_data_errors(&relro(0x5f80, 0x6000), &file([0x5000, 0x5ff8], [0x5f80, 1])), Ok(()));
+    assert_eq!(check(relro(0x5f80, 0x6000), file([0x5000, 0x5ff8], [0x5f80, 1])), Ok(()));
     // `.lbss` on the page `.bss` ends on, unless `.bss` ends on a page.
     let bss = |end: u64, lbss: u64| format!("  [23] .bss NOBITS 0000000000009000 009000 {:06x} 00 WA 0 0 64\n  [24] .lbss NOBITS {lbss:016x} 009000 008000 00 WA 0 0 64\n", end - 0x9000);
     assert!(lbss_head_errors(&bss(0x9e98, 0xa000)).is_err_and(|e| e.starts_with(".lbss at 0xa000, past the page .bss ends on (0x9e98)")));
@@ -1442,4 +1446,151 @@ fn builtins_c_constructor_no_member_needs_leaves_the_archive() {
     let err = drop_unneeded_builtins_c("ar", &n, &c_members).unwrap_err();
     assert!(err.contains("x86.c.o") && err.contains(".init_array"), "{err}");
     assert!(listing(&n).contains("x86.c.o"), "a failed check leaves the archive as it was");
+}
+
+// no spec clause: libniji's RELRO page bound (D-X.1002), on a crafted RELR table.
+#[test]
+fn relro_pages_count_the_span_to_the_end_of_dynamic() {
+    let secs = |dynamic: u64| {
+        format!(
+            "  [ 9] .relr.dyn RELR 0000000000000430 000430 000018 08 A 0 0 8\n  [18] .data.rel.ro PROGBITS 0000000000005000 005000 002000 00 WA 0 0 4096\n  [19] .got PROGBITS 0000000000007000 007000 000040 08 WA 0 0 8\n  [20] .dynamic DYNAMIC {dynamic:016x} 007040 000100 10 WA 0 0 8\n  [21] .data PROGBITS 0000000000009000 009000 001000 00 WA 0 0 8\n"
+        )
+    };
+    let mut b = vec![0u8; 0x448];
+    // 0x5000, a bitmap naming the 1st and 63rd words after it (0x5008, 0x51f8), then 0x7000.
+    for (i, w) in [0x5000u64, 1 | 1 << 1 | 1 << 63, 0x7000].iter().enumerate() {
+        b[0x430 + 8 * i..0x438 + 8 * i].copy_from_slice(&w.to_le_bytes());
+    }
+    // The map from the same sections and targets the relocated-data check reads, against `bound`.
+    let pages = |text: String, bound: u64| {
+        let secs = sections(&text);
+        let map = relro_map(&secs, &dynamic_targets(&secs, &b)?)?;
+        relro_pages_errors(&map, bound, RatchetMode::Enforce).map(|w| (map, w))
+    };
+    let pages = |text: String, bound: u64| pages(text, bound).map(|(map, w)| {
+        assert_eq!(w, None, "enforced: no warning");
+        map
+    });
+    assert_eq!(pages(secs(0x7040), 3), Ok(RelroMap { span: 0x2140, pages: 3, written: 2, words: 4 }));
+    let e = pages(secs(0x7040), 2);
+    assert!(e.as_ref().is_err_and(|e| e.starts_with("RELRO spans 3 pages (0x2140 bytes, 2 written, 4 relocated words), over the bound 2") && e.contains("niji_kernel::strpool")), "{e:?}");
+    // `.dynamic` crossing into a page of its own costs that page.
+    assert!(pages(secs(0x7f80), 3).is_err_and(|e| e.starts_with("RELRO spans 4 pages")));
+    assert_eq!(pages(secs(0x7f80), 4).map(|m| m.pages), Ok(4));
+    // Reported (a package build, D-X.1002): the same finding is a warning and the build goes on.
+    let secs7 = secs(0x7040);
+    let s = sections(&secs7);
+    let map = relro_map(&s, &dynamic_targets(&s, &b).unwrap()).unwrap();
+    let w = relro_pages_errors(&map, 2, RatchetMode::Report);
+    assert!(
+        w.as_ref().is_ok_and(|w| w.as_deref().is_some_and(|w| w.starts_with(RATCHET_WARNING) && w.contains("RELRO spans 3 pages (0x2140 bytes, 2 written, 4 relocated words), over the bound 2"))),
+        "{w:?}"
+    );
+    assert_eq!(relro_pages_errors(&map, 3, RatchetMode::Report), Ok(None), "within the bound: no warning");
+}
+
+// no spec clause: the RELRO ratchets are enforced unless NIJI_LAYOUT_RATCHETS=report, which the package build
+// sets (D-X.1002).
+#[test]
+fn layout_ratchets_report_only_when_asked() {
+    assert_eq!(RatchetMode::parse(None), Ok(RatchetMode::Enforce));
+    assert_eq!(RatchetMode::parse(Some("")), Ok(RatchetMode::Enforce));
+    assert_eq!(RatchetMode::parse(Some("enforce")), Ok(RatchetMode::Enforce));
+    assert_eq!(RatchetMode::parse(Some("report")), Ok(RatchetMode::Report));
+    for bad in ["Report", "skip", "Enforce", "report "] {
+        assert!(RatchetMode::parse(Some(bad)).is_err_and(|e| e.contains("NIJI_LAYOUT_RATCHETS") && e.contains("want unset, empty, enforce or report")), "{bad}");
+    }
+    // Every package build reports them: tools/deb/build.sh, which both debian/rules and the snapshot's debs step
+    // run, defaults the variable to report (keeping a caller's value) and exports it to `cargo xtask so`.
+    let build = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/deb/build.sh")).unwrap();
+    let lines: Vec<&str> = build.lines().map(str::trim).collect();
+    let default = format!(": \"${{{LAYOUT_RATCHETS_ENV}=report}}\"");
+    let (Some(set), Some(export), Some(so)) = (
+        lines.iter().position(|l| *l == default),
+        lines.iter().position(|l| *l == format!("export {LAYOUT_RATCHETS_ENV}")),
+        lines.iter().position(|l| l.contains("cargo xtask so") && !l.starts_with('#')),
+    ) else {
+        panic!("tools/deb/build.sh does not default and export {LAYOUT_RATCHETS_ENV}=report: a distribution's rustc would fail the package build on a RELRO ratchet")
+    };
+    assert!(set < so && export < so, "tools/deb/build.sh sets {LAYOUT_RATCHETS_ENV} after it runs `cargo xtask so`");
+}
+
+// no spec clause: libniji's RELRO page bound holds for every link of the shipped libc.so.6 (D-X.1002,
+// CR-RELRO-STRPOOL-ERRNO-3-R2): the bound travels in the checks both links run, not beside one of them.
+#[test]
+fn relro_bound_holds_for_the_shipped_profile_on_every_link() {
+    assert_eq!(relro_bound(Profile::Release), Some(LIBC_RELRO_PAGES));
+    assert_eq!(relro_bound(Profile::Fast), None);
+    let checks = |profile, ratchets| LibcSoChecks {
+        rodata1_align: 0,
+        compat: Vec::new(),
+        have: BTreeSet::new(),
+        relro_pages: relro_bound(profile),
+        ratchets,
+    };
+    let map = |pages| RelroMap { span: pages * 4096, pages, written: 1, words: 1 };
+    for mode in [RatchetMode::Enforce, RatchetMode::Report] {
+        assert_eq!(relro_bound_errors(&map(LIBC_RELRO_PAGES), &checks(Profile::Release, mode)), Ok(None), "{mode:?}");
+        assert_eq!(relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Fast, mode)), Ok(None), "{mode:?}");
+    }
+    let e = relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Release, RatchetMode::Enforce));
+    assert!(e.as_ref().is_err_and(|e| e.contains(&format!("over the bound {LIBC_RELRO_PAGES} (LIBC_RELRO_PAGES)"))), "{e:?}");
+    // A package build (NIJI_LAYOUT_RATCHETS=report): the same finding, as a warning, and the build goes on.
+    let w = relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Release, RatchetMode::Report));
+    assert!(
+        w.as_ref().is_ok_and(|w| w.as_deref().is_some_and(|w| w.starts_with(RATCHET_WARNING) && w.contains(&format!("over the bound {LIBC_RELRO_PAGES} (LIBC_RELRO_PAGES)")))),
+        "{w:?}"
+    );
+}
+
+// no spec clause: libniji's string-table bound and its ABI allowlist (D-X.1002).
+#[test]
+fn string_tables_count_relocations_into_rodata() {
+    // One member: table `name` with `via_section` relocations naming `.rodata.str`, `via_symbol` naming a
+    // symbol defined there, and one naming a function (not counted).
+    let obj = |member: &str, name: &str, via_section: usize, via_symbol: usize| {
+        let mut t = format!(
+            "File: in.a({member})\n\nSection Headers:\n  [Nr] Name Type Address Off Size ES Flg Lk Inf Al\n  [ 1] .rodata.str PROGBITS 0000000000000000 000040 000100 00 A 0 0 1\n  [ 2] {name} PROGBITS 0000000000000000 000140 000100 00 WA 0 0 8\n  [ 3] .text.f PROGBITS 0000000000000000 000240 000010 00 AX 0 0 16\n\nRelocation section '.rela{name}' at offset 0x400 contains {} entries:\n    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend\n",
+            via_section + via_symbol + 1
+        );
+        for i in 0..via_section + via_symbol + 1 {
+            let target = if i < via_section { ".rodata.str" } else if i < via_section + via_symbol { "anon.x.0" } else { "f" };
+            t.push_str(&format!("{:016x}  0000000100000001 R_X86_64_64            0000000000000000 {target} + {i}\n", 8 * i));
+        }
+        t.push_str("\nSymbol table '.symtab' contains 3 entries:\n   Num:    Value          Size Type    Bind   Vis      Ndx Name\n     1: 0000000000000000    13 OBJECT  LOCAL  DEFAULT    1 anon.x.0\n     2: 0000000000000000    16 FUNC    LOCAL  DEFAULT    3 f\n\n");
+        t
+    };
+    let text = [obj("a.o", ".data.rel.ro..Lanon.1", 5, 3), obj("b.o", ".data.rel.ro..Lanon.2", 4, 3), obj("c.o", ".data.rel.ro.sys_errlist", 9, 0)].concat();
+    assert_eq!(string_table_words(&text), Some(vec![("in.a(a.o)".to_string(), ".data.rel.ro..Lanon.1".to_string(), 8)]), "7 is no table; sys_errlist is ABI");
+    // Fails closed: a count under the bound names the bound to lower to; no member counted is an error.
+    let e = string_table_errors(&text, 9, RatchetMode::Enforce);
+    assert!(e.as_ref().is_err_and(|e| e.starts_with("string tables in RELRO hold 8 relocated words, under the bound 9") && e.contains("LIBC_RELRO_STRING_WORDS in xtask/src/so/checks.rs to 8")), "{e:?}");
+    for mode in [RatchetMode::Enforce, RatchetMode::Report] {
+        assert!(string_table_errors("readelf: Error: 'libc.a': No such file\n", 0, mode).is_err_and(|e| e.contains("no archive member")), "{mode:?}");
+    }
+    // A table in d.o whose strings another member (e.o) defines as a global symbol counts; a local one there does not.
+    let mut user = "File: in.a(d.o)\n\nSection Headers:\n  [Nr] Name Type Address Off Size ES Flg Lk Inf Al\n  [ 1] .data.rel.ro.t PROGBITS 0000000000000000 000040 000100 00 WA 0 0 8\n\nRelocation section '.rela.data.rel.ro.t' at offset 0x400 contains 8 entries:\n".to_string();
+    for i in 0..8 {
+        user.push_str(&format!("{:016x}  0000000100000001 R_X86_64_64            0000000000000000 shared.str + {i}\n", 8 * i));
+    }
+    user.push_str("\nSymbol table '.symtab' contains 2 entries:\n     1: 0000000000000000     0 NOTYPE  GLOBAL DEFAULT  UND shared.str\n\n");
+    let owner = "File: in.a(e.o)\n\nSection Headers:\n  [Nr] Name Type Address Off Size ES Flg Lk Inf Al\n  [ 1] .rodata.str PROGBITS 0000000000000000 000040 000100 00 A 0 0 1\n\nSymbol table '.symtab' contains 2 entries:\n     1: 0000000000000000    13 OBJECT  GLOBAL DEFAULT    1 shared.str\n\n";
+    assert_eq!(string_table_words(&[user.as_str(), owner].concat()), Some(vec![("in.a(d.o)".to_string(), ".data.rel.ro.t".to_string(), 8)]));
+    assert_eq!(string_table_words(&[user.as_str(), &owner.replace("GLOBAL", "LOCAL")].concat()), Some(vec![]));
+    for mode in [RatchetMode::Enforce, RatchetMode::Report] {
+        assert_eq!(string_table_errors(&text, 8, mode), Ok((8, None)), "{mode:?}");
+    }
+    let e = string_table_errors(&text, 7, RatchetMode::Enforce);
+    assert!(e.as_ref().is_err_and(|e| e.starts_with("string tables in RELRO hold 8 relocated words, over the bound 7") && e.contains("niji_kernel::strpool") && e.ends_with(".data.rel.ro..Lanon.1 (8)")), "{e:?}");
+    // Reported (a package build, D-X.1002): over and under the bound, the count and a warning, and the build goes on.
+    let w = string_table_errors(&text, 7, RatchetMode::Report);
+    assert!(
+        w.as_ref().is_ok_and(|(n, w)| *n == 8 && w.as_deref().is_some_and(|w| w.starts_with(RATCHET_WARNING) && w.contains("string tables in RELRO hold 8 relocated words, over the bound 7"))),
+        "{w:?}"
+    );
+    let w = string_table_errors(&text, 9, RatchetMode::Report);
+    assert!(
+        w.as_ref().is_ok_and(|(n, w)| *n == 8 && w.as_deref().is_some_and(|w| w.starts_with(RATCHET_WARNING) && w.contains("string tables in RELRO hold 8 relocated words, under the bound 9"))),
+        "{w:?}"
+    );
 }

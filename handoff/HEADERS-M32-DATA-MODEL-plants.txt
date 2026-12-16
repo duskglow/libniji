@@ -1,0 +1,19 @@
+# HEADERS-M32-DATA-MODEL plants: each breaks one ILP32 rule of D-X.290 in the generator (or the one hand-kept header)
+# and must be caught by the data-model header check under -m32 (or, for the generator's own refusal, its unit test).
+pri64-format-lp64 | xtask/src/headers/datamodel.rs | perl:s/("FAST64" \| "MAX" => )"ll",/$1"l",/ | cargo xtask headers-gen && python3 -I spec/tools/header_check.py --only "data model" | msg:data model m32 \S+ formats
+size-max-hardcoded | xtask/src/headers/datamodel.rs | lit:("SIZE_MAX", "__SIZE_MAX__"), ==> ("SIZE_MAX", "18446744073709551615UL"), | cargo xtask headers-gen && python3 -I spec/tools/header_check.py --only "data model" | msg:data model m32 \S+ limits
+int64-c-long | xtask/src/headers/datamodel.rs | perl:s/("INTMAX_C" => Some\("c ## )LL"/$1L"/ | cargo xtask headers-gen && python3 -I spec/tools/header_check.py --only "data model" | msg:data model m32 \S+ limits
+bsd-twin-lp64 | xtask/src/headers/datamodel.rs | lit:match core.strip_prefix("u_").or_else(|| core.strip_prefix('u')) { ==> match core.strip_prefix('u') { | cargo xtask headers-gen && python3 -I spec/tools/header_check.py --only "data model" | msg:data model m32 \S+ twins
+off64-lp64 | xtask/src/headers/datamodel.rs | perl:s/ "off64_t" \|// | cargo xtask headers-gen && python3 -I spec/tools/header_check.py --only "data model" | msg:data model m32 \S+ twins
+switch-never | xtask/src/headers/datamodel.rs | lit:pub(crate) const ILP32: &str = "defined __ILP32__"; ==> pub(crate) const ILP32: &str = "0"; | cargo xtask headers-gen && python3 -I spec/tools/header_check.py --only "data model" | msg:data model m32 \S+ (limits|formats|twins)
+sysmacros-shift-long | headers/sys/sysmacros.h.in | lit:(((unsigned long long int) __dev >> 32) & ~0xfffUL) ==> (((unsigned long int) __dev >> 32) & ~0xfffUL) | cargo xtask headers-gen && python3 -I spec/tools/header_check.py --only "data model" | msg:data model m32 \S+ alone sys/sysmacros\.h
+wide-value-accepted | xtask/src/headers/datamodel.rs | perl:s/(Ok\(v\) if i32::try_from\(v as i64\)\.is_ok\(\) => Ok\(Some\(format!\("\{\}UL", v as u32\)\)\),\n\s*)_ => bad\(\),/${1}_ => Ok(None),/ | cargo test -p xtask --bin xtask -- headers::tests::ilp32_values_follow_the_compiler_model | msg:ilp32_values_follow_the_compiler_model.*(FAILED|panicked)
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# pri64-format-lp64: CAUGHT, caught by no test the log names
+# size-max-hardcoded: CAUGHT, caught by no test the log names
+# int64-c-long: CAUGHT, caught by no test the log names
+# bsd-twin-lp64: CAUGHT, caught by no test the log names
+# off64-lp64: CAUGHT, caught by no test the log names
+# switch-never: CAUGHT, caught by no test the log names
+# sysmacros-shift-long: CAUGHT, caught by no test the log names
+# wide-value-accepted: CAUGHT, caught by xtask modules::headers::tests::ilp32_values_follow_the_compiler_model

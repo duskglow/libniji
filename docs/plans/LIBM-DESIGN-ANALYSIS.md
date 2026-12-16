@@ -290,6 +290,67 @@ RD and RZ were not swept (about 8 minutes of 4 cores each). They must be before 
 * **The test needs a normalised double-double** (|zl| ≤ ulp(zh)). Otherwise the inner sums of the test round at the
   size of the bound itself in directed modes.
 
+### 4.5 Timing row for M3: the long double double-double core against the integer tier
+
+The timing row the substrate ruling asked for before M3 lands: section 4.1's x87 `fadd` final rounding and double
+division, timed and not only counted. Harness and scripts: `handoff/libm-ld-dd-core/` (`ldtime.c` on the
+prototype sources of section 4). 256 operands per row in `bench/c/cbench_libm.c`'s ranges, called through one
+function pointer. 15 passes interleave the rows; per row, the median over passes of `cycles:u` and `instructions:u`
+(one perf group) and of `CLOCK_MONOTONIC` time. The tables give the lower of two rounds. Skylake-SP and Ivy Bridge
+ran in booked quiet windows. No Zen 1 host can be booked, so Zen 1 ran unbooked on the build host (load about 1 of
+80 threads). Builds: **FMA** (as section 4.1); **FMA + check** (ruling 3's "every exception masked" test, one
+`stmxcsr`); **SSE2** (the baseline: Veltkamp/Dekker products in place of FMA, the shift trick for `k`, and the
+round-to-nearest check, so directed modes fall back as item 6 of design (d) says). Fallback rate 0 on every
+prototype row in round to nearest.
+
+Cycles per call in round to nearest, loop and call included; instructions in brackets. "today" = libniji at the
+merge base (integer tier behind today's envelope).
+
+| row | CPU class | stock | today | dd FMA | dd FMA + check | dd SSE2 |
+|---|---|---:|---:|---:|---:|---:|
+| expl | Zen 1 | 102.5 [80] | 370.6 [596] | 199.0 [176] | 200.9 [181] | 290.5 [383] |
+| expl | Skylake-SP | 183.8 [80] | 301.0 [596] | 186.6 [176] | 187.8 [181] | **331.4** [383] |
+| expl | Ivy Bridge (no FMA) | 178.8 [80] | 329.9 [596] | - | - | 312.5 [383] |
+| sinhl | Zen 1 | 150.8 [124] | 553.2 [876] | 253.3 [209] | 250.9 [213] | 356.5 [453] |
+| sinhl | Skylake-SP | 224.6 [124] | 458.2 [876] | 242.7 [209] | 236.6 [213] | 403.0 [453] |
+| sinhl | Ivy Bridge (no FMA) | 229.1 [124] | 510.4 [876] | - | - | 383.8 [453] |
+
+Today's E/L family, cycles per call RN / RU (stock in round to nearest; stock's RU is within 6%), and the
+counted instructions (Zen 1, cbench_libm `--compare --counters`):
+
+| row | Skylake-SP today | Skylake-SP stock | Ivy Bridge today | Ivy Bridge stock | instr today / stock |
+|---|---:|---:|---:|---:|---:|
+| expl | 301.0 / 500.5 | 183.8 | 329.9 / 506.2 | 178.8 | 597.9 / 82.5 |
+| exp2l | 352.4 / 375.0 | 122.1 | 408.9 / 427.2 | 129.8 | 758.0 / 63.4 |
+| exp10l | 351.6 / 371.9 | 181.8 | 407.3 / 423.4 | 176.8 | 757.8 / 82.5 |
+| expm1l | 354.6 / 384.5 | 175.6 | 400.3 / 430.0 | 173.6 | 762.8 / 70.6 |
+| logl | 236.3 / 469.4 | 84.6 | 278.2 / 472.3 | 83.3 | 541.7 / 47.6 |
+| log2l | 260.8 / 491.4 | 83.4 | 307.9 / 491.1 | 84.2 | 586.2 / 44.5 |
+| log10l | 261.2 / 493.6 | 83.6 | 306.2 / 498.2 | 83.9 | 585.7 / 44.6 |
+| log1pl | 354.6 / 569.8 | 87.4 | 391.4 / 577.6 | 89.2 | 833.5 / 46.6 |
+
+Fallback to `mp` today: none on the bench ranges. The integer tier decides every random operand (about 3,200 per
+function, `wide_int_el::tests::tier_agrees_with_the_wide_route`). Only the hard-case sets leave it (log1pl 232 of
+740, expl 180 of 908), and they take the double-double tier before `mp`.
+
+**Readings.**
+* **FMA build: the double-double prototype wins on every timed row** (the bare prototype against today's full product, before the slim head; the proved product did not: item 9, D-10.139 amended), by 1.6-2.2x in cycles over today (expl 186.6 against
+  301.0 on Skylake-SP, 199.0 against 370.6 on Zen 1). With ruling 3's check, expl on Skylake-SP is 1.02x stock
+  in time (187.8 against 183.8), though 2.3x in instructions.
+* **SSE2 baseline: the stage-1 rule stops M3 here.** Without FMA, the products double the instruction count (383
+  against 176) and raise cycles 1.4-1.8x. expl is slower than today on Skylake-SP (331.4 against 301.0). On Ivy
+  Bridge, the class that runs the baseline, it is 5% faster (312.5 against 329.9), and that is the bare prototype
+  against today's whole product. Today's envelope is about 28% of expl's cycles: a Zen 1 `cycles:u` profile puts
+  it in the MXCSR read and write, the wrapper and the x87 control-word read, an estimate from sampling. Taking that
+  out, today's integer kernel (estimated near 240 cycles on Ivy Bridge) is about 1.3x faster than the SSE2
+  double-double kernel.
+* **The envelope is a separate, larger lever.** The all-masked check costs 1-2 cycles (5 instructions) beside the
+  double-double chain. Today's envelope costs an estimated 105 of 370 cycles on Zen 1. In directed modes its mode
+  switch doubles the logarithms' time for about 10% more instructions (logl RU 469.4 against RN 236.3 on
+  Skylake-SP). A head that runs in place (design (d), item 3) gains this whichever kernel is under it.
+* **Instructions mislead both ways here.** Today's integer tier runs at 1.6-2 instructions per cycle (596
+  instructions, 301-371 cycles). Stock's x87 logarithms run near 0.5 (45 instructions, 83-103 cycles).
+
 ## 5. Recommended design
 
 Candidate **(d)**, with **(a)** as its float special case. Why:
@@ -318,8 +379,8 @@ labelled as such.
 |---|---|---|---|---|
 | M1 | long double `sinhl`, `coshl`, `tanhl` onto the existing `expm1l`/`expl` tier; `asinhl`, `acoshl`, `atanhl` onto `log1pl`/`logl` | 6 `mp` common paths (`wide.rs:776-866`) | 42-87k → ~1-2k with today's tiers (est.), ~209 with the dd core | S per family, uses today's tiers |
 | M2 | `powl` = L(dd out) → E(dd in), with the bound of section 4.4 | `mp` pow path (`wide.rs:366`) | 100,795 → ~250 (est. from P_pow + P_expl) | M |
-| M3 | one double-double E/L core for long double, shared with double | `wide_int_el.rs` integer E/L tier and `wide_dd.rs` | expl 582 → 176 (measured) | M; proof once |
-| M4 | mode-agnostic test + roundsd reductions in the double quick phases (FMA build) | `elem_fast_dir`, `elem_switched` for those entries; directed-mode exits | pow_upward 829 → ~150, sin_upward 426 → ~83, log_upward 282 → ~70 | M; one proof per core |
+| M3 | one double-double E/L core for long double, shared with double | `wide_int_el.rs` integer E/L tier and `wide_dd.rs` | expl 582 → 176 (measured); timed in section 4.5: the prototype led in the FMA build, but the proved product behind the slim head was no faster than the integer kernel (item 9, D-10.139 amended), so the integer kernel stays in both builds | M; proof once |
+| M4 | mode-agnostic test + roundsd reductions in the double quick phases (FMA build) | `elem_fast_dir`, `elem_switched` for those entries; directed-mode exits | pow_upward 829 → ~150, sin_upward 426 → ~83, log_upward 282 → ~70; **log done** (D-10.143: log_upward 282 → 110 instructions, 222 → 42 cycles, Skylake-SP unbooked; exp was already in place, D-10.94) | M; one proof per core |
 | M5 | collapse double tiers to quick → `mp`, if the measured fallback × `mp` cost stays under 1 instr/call | `*_nearest` and accurate dd paths (D-10.60's three logs → one) | none per call; code and proof size | M per family, needs measurement first |
 | M6 | long double `cbrtl`, `hypotl` on S + one Newton step in dd | `mp` paths | 36k/4.5k → ~100-200 (est.) | S |
 | M7 | long double complex from real cores (as `complex_fast` does for float/double) | `complex_body.rs` common paths | clogl 73.6k, cexpl 118k → ~1k (est.) | M |
@@ -353,6 +414,21 @@ consolidation.
    path is measured no slower on every row (the ratchet). **Recommend yes**, one family per story.
 8. **Close #1915** (FMA dispatch) as resolved by #2214 and D-10.25/D-10.50; it is still open on paper
    (review pack STRUCTURE.md section 4). **Recommend close.**
+
+9. **M3 per build (section 4.5).** The double-double core wins on time in the FMA build and loses to today's
+   integer kernel in the SSE2 baseline. Options: (a) the double-double core in the FMA build only, the integer
+   E/L kernel kept for the baseline behind the same design-(d) head (one D-10.50 byte), retiring `wide_dd.rs`;
+   (b) one core everywhere, accepting slower baseline rows (against the ratchet); (c) a cheaper non-FMA
+   double-double (constants and table split ahead of time), timed on Ivy Bridge before choosing. **Recommend
+   (a)**, with the in-place head (the envelope) as its own first step, since it pays on either kernel.
+   **Ruled (a), with the in-place head first as its own step (ruling #12979; D-10.139).**
+   **Product timed (ruling #13021; D-10.139 amended):** the proved double-double `expl` behind the slim head
+   (420 instructions against the integer kernel's 511) took 78.4-78.5 ns against 77.9 ns on Skylake-SP
+   (booked, five runs; `expl_upward` 87.7-88.3 against 88.5): no faster in time, so the integer kernel stays in
+   both builds and the core did not land. Open design question for a next attempt: Skylake-SP decides by
+   latency, not instruction count; the core's critical path (integer reduction, conversion to double,
+   Horner and four double-double steps, the table product, conversion back, the integer rounding test) needs a
+   shorter dependency chain than the integer kernel's, not fewer instructions.
 
 ## 8. Method, limits and reproduction
 

@@ -35,15 +35,7 @@ enum nss_status {
 };
 # endif
 #endif
-#if __NIJI_CXX < 1
-# ifndef __NIJI_D_wchar_t
-#  define __NIJI_D_wchar_t 1
-#  ifndef __cplusplus
-typedef __WCHAR_TYPE__ wchar_t;
-#  endif
-# endif
-#endif
-#if __NIJI_POSIX >= 199506
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -51,6 +43,14 @@ union pthread_attr_t {
   long __align;
 };
 typedef union pthread_attr_t pthread_attr_t;
+# endif
+#endif
+#if __NIJI_CXX < 1
+# ifndef __NIJI_D_wchar_t
+#  define __NIJI_D_wchar_t 1
+#  ifndef __cplusplus
+typedef __WCHAR_TYPE__ wchar_t;
+#  endif
 # endif
 #endif
 #if 1

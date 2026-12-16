@@ -17,8 +17,10 @@ __NIJI_BEGIN_C
    __UAPI_DEF_* markers selected, and the markers keep the rest for the kernel (linux/ipv6.h defines struct in6_pktinfo
    and struct ip6_mtuinfo when included later): this header skips each of them, the kernel's definition is the one in
    force (members in6_u and ipv6mr_ifindex), and s6_addr, s6_addr16 and s6_addr32 are the kernel's. libc-compat.h alone
-   (linux/if.h) defines no structure, so the test is on linux/in6.h's guard. */
-#if defined _LINUX_IN6_H && defined __UAPI_DEF_IN6_ADDR
+   (linux/if.h) defines no structure, so the test is on s6_addr, which linux/in6.h defines with its struct in6_addr in
+   every copy, whatever its include guard (the kernel tree's own copy uses another). */
+#if defined s6_addr && defined __UAPI_DEF_IN6_ADDR
+# define __NIJI_UAPI_IN6 1
 # if __UAPI_DEF_IN6_ADDR
 #  define __NIJI_D_struct_in6_addr 1
 #  define __NIJI_UAPI_IN6_ADDR 1
@@ -286,6 +288,16 @@ struct ip_opts {
 };
 # endif
 #endif
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D_in_addr_t
 #  define __NIJI_D_in_addr_t 1
@@ -297,32 +309,36 @@ typedef unsigned short in_port_t;
 # endif
 # ifndef __NIJI_D_uint16_t
 #  define __NIJI_D_uint16_t 1
+#  ifdef __UINT16_TYPE__
+typedef __UINT16_TYPE__ uint16_t;
+#  else
 typedef unsigned short uint16_t;
+#  endif
 # endif
 # ifndef __NIJI_D_uint32_t
 #  define __NIJI_D_uint32_t 1
+#  ifdef __UINT32_TYPE__
+typedef __UINT32_TYPE__ uint32_t;
+#  else
 typedef unsigned int uint32_t;
+#  endif
 # endif
 # ifndef __NIJI_D_uint64_t
 #  define __NIJI_D_uint64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ uint64_t;
+#  else
 typedef unsigned long uint64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_uint8_t
 #  define __NIJI_D_uint8_t 1
+#  ifdef __UINT8_TYPE__
+typedef __UINT8_TYPE__ uint8_t;
+#  else
 typedef unsigned char uint8_t;
+#  endif
 # endif
-#endif
-#if __NIJI_POSIX >= 199506
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
-# endif
-#endif
-#if 1
 # ifndef __cplusplus
 struct in6_addr;
 # endif
@@ -937,13 +953,13 @@ enum {
 # define IPV6_FREEBIND 78
 # ifndef __NIJI_D_m_IPV6_ADD_MEMBERSHIP
 #  define __NIJI_D_m_IPV6_ADD_MEMBERSHIP 1
-# if !(defined _LINUX_IN6_H && __UAPI_DEF_IPV6_OPTIONS)
+# if !(defined __NIJI_UAPI_IN6 && __UAPI_DEF_IPV6_OPTIONS)
 #  define IPV6_ADD_MEMBERSHIP IPV6_JOIN_GROUP
 # endif
 # endif
 # ifndef __NIJI_D_m_IPV6_DROP_MEMBERSHIP
 #  define __NIJI_D_m_IPV6_DROP_MEMBERSHIP 1
-# if !(defined _LINUX_IN6_H && __UAPI_DEF_IPV6_OPTIONS)
+# if !(defined __NIJI_UAPI_IN6 && __UAPI_DEF_IPV6_OPTIONS)
 #  define IPV6_DROP_MEMBERSHIP IPV6_LEAVE_GROUP
 # endif
 # endif

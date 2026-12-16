@@ -44,6 +44,7 @@ headers/slices/s15.tsv	header	-	row
 headers/slices/s16.tsv	header	-	row
 headers/slices/s17.tsv	header	-	row
 headers/typedef-spelling-listed.tsv	name,position,niji	key	row
+headers/use-macro-known.tsv	macro,base,header,name,kind	-	row
 spec/abi/callsites.tsv	name,header,mode,configs	-	row
 spec/abi/chk-prototypes.tsv	name	key	row
 spec/abi/compat-missing-libm.tsv	symbol	key	row
@@ -71,6 +72,7 @@ spec/abi/layouts-additions.tsv	type	-	block
 spec/abi/libm-ulps.tsv	function,type	-	row
 spec/abi/macro-aliases.tsv	header,name	key	row
 spec/abi/macro-forms.tsv	header,name	key	row
+spec/abi/macro-models.tsv	name	key	row
 spec/abi/macro-order.tsv	header,name	key	row
 spec/abi/macro-casts.tsv	name	key	row
 spec/abi/macro-spellings.tsv	name	key	row
@@ -87,6 +89,7 @@ spec/abi/syscalls.tsv	name	-	row
 spec/abi/sysconf.tsv	kind,name	-	row
 spec/abi/typedefs.tsv	kind,name	-	row
 spec/abi/typegeneric.tsv	header,config,expr	-	row
+spec/abi/use-macro-effects.tsv	macro,base,header,name,kind	key	row
 spec/abi/use-macros.tsv	config,name	-	row
 spec/abi/versions-aarch64.tsv	library,symbol,version	-	row
 spec/abi/versions-additions.tsv	arch,library,symbol,version	-	row

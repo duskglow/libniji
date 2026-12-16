@@ -57,11 +57,19 @@ typedef int pid_t;
 # endif
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
+#  ifdef __SIZE_TYPE__
+typedef __SIZE_TYPE__ size_t;
+#  else
 typedef unsigned long size_t;
+#  endif
 # endif
 # ifndef __NIJI_D_ssize_t
 #  define __NIJI_D_ssize_t 1
+#  ifdef __PTRDIFF_TYPE__
+typedef __PTRDIFF_TYPE__ ssize_t;
+#  else
 typedef long ssize_t;
+#  endif
 # endif
 # ifndef __NIJI_D_time_t
 #  define __NIJI_D_time_t 1

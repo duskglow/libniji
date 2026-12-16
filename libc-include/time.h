@@ -10,37 +10,7 @@
 
 __NIJI_BEGIN_C
 
-#if 1
-# ifndef __NIJI_D_struct_tm
-#  define __NIJI_D_struct_tm 1
-struct tm {
-  int tm_sec;
-  int tm_min;
-  int tm_hour;
-  int tm_mday;
-  int tm_mon;
-  int tm_year;
-  int tm_wday;
-  int tm_yday;
-  int tm_isdst;
-  long tm_gmtoff;
-  const char * tm_zone;
-};
-# endif
-#endif
-#if __NIJI_ISOC >= 2011
-# ifndef __NIJI_D_struct_timespec
-#  define __NIJI_D_struct_timespec 1
-#  ifndef _STRUCT_TIMESPEC
-#   define _STRUCT_TIMESPEC 1
-struct timespec {
-  long tv_sec;
-  long tv_nsec;
-};
-#  endif
-# endif
-#endif
-#if __NIJI_POSIX >= 199309
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -69,15 +39,21 @@ struct itimerspec {
 };
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
-# ifndef __NIJI_D_struct___locale_struct
-#  define __NIJI_D_struct___locale_struct 1
-struct __locale_struct {
-  struct __locale_data * __locales[13];
-  const unsigned short * __ctype_b;
-  const int * __ctype_tolower;
-  const int * __ctype_toupper;
-  const char * __names[13];
+#if 1
+# ifndef __NIJI_D_struct_tm
+#  define __NIJI_D_struct_tm 1
+struct tm {
+  int tm_sec;
+  int tm_min;
+  int tm_hour;
+  int tm_mday;
+  int tm_mon;
+  int tm_year;
+  int tm_wday;
+  int tm_yday;
+  int tm_isdst;
+  long tm_gmtoff;
+  const char * tm_zone;
 };
 # endif
 #endif
@@ -133,10 +109,54 @@ struct timex {
 };
 # endif
 #endif
+#if defined __USE_ISOC11
+# ifndef __NIJI_D_struct_timespec
+#  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
+struct timespec {
+  long tv_sec;
+  long tv_nsec;
+};
+#  endif
+# endif
+#endif
+#if defined __USE_XOPEN2K8
+# ifndef __NIJI_D_struct___locale_struct
+#  define __NIJI_D_struct___locale_struct 1
+struct __locale_struct {
+  struct __locale_data * __locales[13];
+  const unsigned short * __ctype_b;
+  const int * __ctype_tolower;
+  const int * __ctype_toupper;
+  const char * __names[13];
+};
+# endif
+#endif
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_clockid_t
+#  define __NIJI_D_clockid_t 1
+typedef int clockid_t;
+# endif
+# ifndef __NIJI_D_timer_t
+#  define __NIJI_D_timer_t 1
+typedef void * timer_t;
+# endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_pid_t
+#  define __NIJI_D_pid_t 1
+typedef int pid_t;
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __blkcnt64_t;
+#  else
 typedef long __blkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___blkcnt_t
 #  define __NIJI_D___blkcnt_t 1
@@ -168,7 +188,11 @@ typedef unsigned long __dev_t;
 # endif
 # ifndef __NIJI_D___fsblkcnt64_t
 #  define __NIJI_D___fsblkcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __fsblkcnt64_t;
+#  else
 typedef unsigned long __fsblkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___fsblkcnt_t
 #  define __NIJI_D___fsblkcnt_t 1
@@ -176,7 +200,11 @@ typedef unsigned long __fsblkcnt_t;
 # endif
 # ifndef __NIJI_D___fsfilcnt64_t
 #  define __NIJI_D___fsfilcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __fsfilcnt64_t;
+#  else
 typedef unsigned long __fsfilcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___fsfilcnt_t
 #  define __NIJI_D___fsfilcnt_t 1
@@ -202,7 +230,11 @@ typedef unsigned int __id_t;
 # endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __ino64_t;
+#  else
 typedef unsigned long __ino64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___ino_t
 #  define __NIJI_D___ino_t 1
@@ -210,43 +242,83 @@ typedef unsigned long __ino_t;
 # endif
 # ifndef __NIJI_D___int16_t
 #  define __NIJI_D___int16_t 1
+#  ifdef __INT16_TYPE__
+typedef __INT16_TYPE__ __int16_t;
+#  else
 typedef short __int16_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int32_t
 #  define __NIJI_D___int32_t 1
+#  ifdef __INT32_TYPE__
+typedef __INT32_TYPE__ __int32_t;
+#  else
 typedef int __int32_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int64_t
 #  define __NIJI_D___int64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __int64_t;
+#  else
 typedef long __int64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int8_t
 #  define __NIJI_D___int8_t 1
+#  ifdef __INT8_TYPE__
+typedef __INT8_TYPE__ __int8_t;
+#  else
 typedef signed char __int8_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int_least16_t
 #  define __NIJI_D___int_least16_t 1
+#  ifdef __INT_LEAST16_TYPE__
+typedef __INT_LEAST16_TYPE__ __int_least16_t;
+#  else
 typedef short __int_least16_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int_least32_t
 #  define __NIJI_D___int_least32_t 1
+#  ifdef __INT_LEAST32_TYPE__
+typedef __INT_LEAST32_TYPE__ __int_least32_t;
+#  else
 typedef int __int_least32_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int_least64_t
 #  define __NIJI_D___int_least64_t 1
+#  ifdef __INT_LEAST64_TYPE__
+typedef __INT_LEAST64_TYPE__ __int_least64_t;
+#  else
 typedef long __int_least64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int_least8_t
 #  define __NIJI_D___int_least8_t 1
+#  ifdef __INT_LEAST8_TYPE__
+typedef __INT_LEAST8_TYPE__ __int_least8_t;
+#  else
 typedef signed char __int_least8_t;
+#  endif
 # endif
 # ifndef __NIJI_D___intmax_t
 #  define __NIJI_D___intmax_t 1
+#  ifdef __INTMAX_TYPE__
+typedef __INTMAX_TYPE__ __intmax_t;
+#  else
 typedef long __intmax_t;
+#  endif
 # endif
 # ifndef __NIJI_D___intptr_t
 #  define __NIJI_D___intptr_t 1
+#  ifdef __INTPTR_TYPE__
+typedef __INTPTR_TYPE__ __intptr_t;
+#  else
 typedef long __intptr_t;
+#  endif
 # endif
 # ifndef __NIJI_D___key_t
 #  define __NIJI_D___key_t 1
@@ -254,7 +326,11 @@ typedef int __key_t;
 # endif
 # ifndef __NIJI_D___loff_t
 #  define __NIJI_D___loff_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __loff_t;
+#  else
 typedef long __loff_t;
+#  endif
 # endif
 # ifndef __NIJI_D___mode_t
 #  define __NIJI_D___mode_t 1
@@ -266,7 +342,11 @@ typedef unsigned long __nlink_t;
 # endif
 # ifndef __NIJI_D___off64_t
 #  define __NIJI_D___off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __off64_t;
+#  else
 typedef long __off64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -278,11 +358,19 @@ typedef int __pid_t;
 # endif
 # ifndef __NIJI_D___quad_t
 #  define __NIJI_D___quad_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __quad_t;
+#  else
 typedef long __quad_t;
+#  endif
 # endif
 # ifndef __NIJI_D___rlim64_t
 #  define __NIJI_D___rlim64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __rlim64_t;
+#  else
 typedef unsigned long __rlim64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___rlim_t
 #  define __NIJI_D___rlim_t 1
@@ -298,11 +386,19 @@ typedef unsigned int __socklen_t;
 # endif
 # ifndef __NIJI_D___ssize_t
 #  define __NIJI_D___ssize_t 1
+#  ifdef __PTRDIFF_TYPE__
+typedef __PTRDIFF_TYPE__ __ssize_t;
+#  else
 typedef long __ssize_t;
+#  endif
 # endif
 # ifndef __NIJI_D___suseconds64_t
 #  define __NIJI_D___suseconds64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __suseconds64_t;
+#  else
 typedef long __suseconds64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___suseconds_t
 #  define __NIJI_D___suseconds_t 1
@@ -338,7 +434,11 @@ typedef unsigned long __u_long;
 # endif
 # ifndef __NIJI_D___u_quad_t
 #  define __NIJI_D___u_quad_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __u_quad_t;
+#  else
 typedef unsigned long __u_quad_t;
+#  endif
 # endif
 # ifndef __NIJI_D___u_short
 #  define __NIJI_D___u_short 1
@@ -350,39 +450,75 @@ typedef unsigned int __uid_t;
 # endif
 # ifndef __NIJI_D___uint16_t
 #  define __NIJI_D___uint16_t 1
+#  ifdef __UINT16_TYPE__
+typedef __UINT16_TYPE__ __uint16_t;
+#  else
 typedef unsigned short __uint16_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint32_t
 #  define __NIJI_D___uint32_t 1
+#  ifdef __UINT32_TYPE__
+typedef __UINT32_TYPE__ __uint32_t;
+#  else
 typedef unsigned int __uint32_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint64_t
 #  define __NIJI_D___uint64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __uint64_t;
+#  else
 typedef unsigned long __uint64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint8_t
 #  define __NIJI_D___uint8_t 1
+#  ifdef __UINT8_TYPE__
+typedef __UINT8_TYPE__ __uint8_t;
+#  else
 typedef unsigned char __uint8_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint_least16_t
 #  define __NIJI_D___uint_least16_t 1
+#  ifdef __UINT_LEAST16_TYPE__
+typedef __UINT_LEAST16_TYPE__ __uint_least16_t;
+#  else
 typedef unsigned short __uint_least16_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint_least32_t
 #  define __NIJI_D___uint_least32_t 1
+#  ifdef __UINT_LEAST32_TYPE__
+typedef __UINT_LEAST32_TYPE__ __uint_least32_t;
+#  else
 typedef unsigned int __uint_least32_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint_least64_t
 #  define __NIJI_D___uint_least64_t 1
+#  ifdef __UINT_LEAST64_TYPE__
+typedef __UINT_LEAST64_TYPE__ __uint_least64_t;
+#  else
 typedef unsigned long __uint_least64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint_least8_t
 #  define __NIJI_D___uint_least8_t 1
+#  ifdef __UINT_LEAST8_TYPE__
+typedef __UINT_LEAST8_TYPE__ __uint_least8_t;
+#  else
 typedef unsigned char __uint_least8_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uintmax_t
 #  define __NIJI_D___uintmax_t 1
+#  ifdef __UINTMAX_TYPE__
+typedef __UINTMAX_TYPE__ __uintmax_t;
+#  else
 typedef unsigned long __uintmax_t;
+#  endif
 # endif
 # ifndef __NIJI_D___useconds_t
 #  define __NIJI_D___useconds_t 1
@@ -394,30 +530,18 @@ typedef long clock_t;
 # endif
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
+#  ifdef __SIZE_TYPE__
+typedef __SIZE_TYPE__ size_t;
+#  else
 typedef unsigned long size_t;
+#  endif
 # endif
 # ifndef __NIJI_D_time_t
 #  define __NIJI_D_time_t 1
 typedef long time_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 199309
-# ifndef __NIJI_D_clockid_t
-#  define __NIJI_D_clockid_t 1
-typedef int clockid_t;
-# endif
-# ifndef __NIJI_D_timer_t
-#  define __NIJI_D_timer_t 1
-typedef void * timer_t;
-# endif
-#endif
-#if __NIJI_POSIX >= 200112
-# ifndef __NIJI_D_pid_t
-#  define __NIJI_D_pid_t 1
-typedef int pid_t;
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D___locale_t
 #  define __NIJI_D___locale_t 1
 typedef struct __locale_struct * __locale_t;
@@ -425,6 +549,18 @@ typedef struct __locale_struct * __locale_t;
 # ifndef __NIJI_D_locale_t
 #  define __NIJI_D_locale_t 1
 typedef struct __locale_struct * locale_t;
+# endif
+#endif
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_tzname
+#  define __NIJI_D_tzname 1
+extern char * tzname[2];
+# endif
+#endif
+#if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_getdate_err
+#  define __NIJI_D_getdate_err 1
+extern int getdate_err;
 # endif
 #endif
 #if 1
@@ -441,19 +577,7 @@ extern long __timezone;
 extern char * __tzname[2];
 # endif
 #endif
-#if __NIJI_POSIX >= 1
-# ifndef __NIJI_D_tzname
-#  define __NIJI_D_tzname 1
-extern char * tzname[2];
-# endif
-#endif
-#if __NIJI_XSI >= 450
-# ifndef __NIJI_D_getdate_err
-#  define __NIJI_D_getdate_err 1
-extern int getdate_err;
-# endif
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_daylight
 #  define __NIJI_D_daylight 1
 extern int daylight;
@@ -463,78 +587,7 @@ extern int daylight;
 extern long timezone;
 # endif
 #endif
-#if 1
-# ifndef __cplusplus
-struct tm;
-# endif
-# ifndef __NIJI_D_asctime
-#  define __NIJI_D_asctime 1
-extern char *asctime (const struct tm *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_clock
-#  define __NIJI_D_clock 1
-extern clock_t clock (void) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_ctime
-#  define __NIJI_D_ctime 1
-extern char *ctime (const time_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_difftime
-#  define __NIJI_D_difftime 1
-extern double difftime (time_t, time_t) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __cplusplus
-struct tm;
-# endif
-# ifndef __NIJI_D_gmtime
-#  define __NIJI_D_gmtime 1
-extern struct tm *gmtime (const time_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __cplusplus
-struct tm;
-# endif
-# ifndef __NIJI_D_localtime
-#  define __NIJI_D_localtime 1
-extern struct tm *localtime (const time_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __cplusplus
-struct tm;
-# endif
-# ifndef __NIJI_D_mktime
-#  define __NIJI_D_mktime 1
-extern time_t mktime (struct tm *) __NIJI_NOTHROW;
-# endif
-# ifndef __cplusplus
-struct tm;
-# endif
-# ifndef __NIJI_D_strftime
-#  define __NIJI_D_strftime 1
-extern size_t strftime (char *, size_t, const char *, const struct tm *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3, 4)));
-# endif
-# ifndef __NIJI_D_time
-#  define __NIJI_D_time 1
-extern time_t time (time_t *) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_ISOC >= 2011
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_timespec_get
-#  define __NIJI_D_timespec_get 1
-extern int timespec_get (struct timespec *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if __NIJI_ISOC >= 2023
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_timespec_getres
-#  define __NIJI_D_timespec_getres 1
-extern int timespec_getres (struct timespec *, int) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_POSIX >= 1
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __cplusplus
 struct tm;
 # endif
@@ -551,13 +604,13 @@ extern char *ctime_r (const time_t *, char *) __NIJI_NOTHROW;
 extern void tzset (void) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_POSIX >= 1 && __NIJI_POSIX < 200112
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D___sysconf
 #  define __NIJI_D___sysconf 1
 extern long int __sysconf (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_POSIX >= 1 || __NIJI_ISOC >= 2023
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || __NIJI_ISOC >= 2023
 # ifndef __cplusplus
 struct tm;
 # endif
@@ -573,7 +626,7 @@ struct tm;
 extern struct tm *localtime_r (const time_t *, struct tm *) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_POSIX >= 199309
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __cplusplus
 struct timespec;
 # endif
@@ -632,7 +685,16 @@ struct itimerspec;
 extern int timer_settime (timer_t, int, const struct itimerspec *, struct itimerspec *) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_POSIX >= 200112
+#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __cplusplus
+struct tm;
+# endif
+# ifndef __NIJI_D_strptime
+#  define __NIJI_D_strptime 1
+extern char *strptime (const char *, const char *, struct tm *) __NIJI_NOTHROW;
+# endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_clock_getcpuclockid
 #  define __NIJI_D_clock_getcpuclockid 1
 extern int clock_getcpuclockid (pid_t, clockid_t *) __NIJI_NOTHROW;
@@ -645,31 +707,75 @@ struct timespec;
 extern int clock_nanosleep (clockid_t, int, const struct timespec *, struct timespec *);
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
-# ifndef __cplusplus
-struct tm;
-# endif
-# ifndef __NIJI_D_strftime_l
-#  define __NIJI_D_strftime_l 1
-extern size_t strftime_l (char *, size_t, const char *, const struct tm *, locale_t) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_XSI >= 400
-# ifndef __cplusplus
-struct tm;
-# endif
-# ifndef __NIJI_D_strptime
-#  define __NIJI_D_strptime 1
-extern char *strptime (const char *, const char *, struct tm *) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_XSI >= 450
+#if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __cplusplus
 struct tm;
 # endif
 # ifndef __NIJI_D_getdate
 #  define __NIJI_D_getdate 1
 extern struct tm *getdate (const char *);
+# endif
+#endif
+#if 1
+# ifndef __cplusplus
+struct tm;
+# endif
+# ifndef __NIJI_D_asctime
+#  define __NIJI_D_asctime 1
+extern char *asctime (const struct tm *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_clock
+#  define __NIJI_D_clock 1
+extern clock_t clock (void) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_ctime
+#  define __NIJI_D_ctime 1
+extern char *ctime (const time_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_difftime
+#  define __NIJI_D_difftime 1
+extern double difftime (time_t, time_t) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __cplusplus
+struct tm;
+# endif
+# ifndef __NIJI_D_gmtime
+#  define __NIJI_D_gmtime 1
+extern struct tm *gmtime (const time_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __cplusplus
+struct tm;
+# endif
+# ifndef __NIJI_D_localtime
+#  define __NIJI_D_localtime 1
+extern struct tm *localtime (const time_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __cplusplus
+struct tm;
+# endif
+# ifndef __NIJI_D_mktime
+#  define __NIJI_D_mktime 1
+extern time_t mktime (struct tm *) __NIJI_NOTHROW;
+# endif
+# ifndef __cplusplus
+struct tm;
+# endif
+# ifndef __NIJI_D_strftime
+#  define __NIJI_D_strftime 1
+extern size_t strftime (char *, size_t, const char *, const struct tm *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3, 4)));
+# endif
+# ifndef __NIJI_D_time
+#  define __NIJI_D_time 1
+extern time_t time (time_t *) __NIJI_NOTHROW;
+# endif
+#endif
+#if __NIJI_ISOC >= 2023
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_timespec_getres
+#  define __NIJI_D_timespec_getres 1
+extern int timespec_getres (struct timespec *, int) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_GNU
@@ -695,6 +801,15 @@ struct tm;
 extern char *strptime_l (const char *, const char *, struct tm *, locale_t) __NIJI_NOTHROW;
 # endif
 #endif
+#if defined __USE_ISOC11
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_timespec_get
+#  define __NIJI_D_timespec_get 1
+extern int timespec_get (struct timespec *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
 #if defined __USE_MISC
 # ifndef __NIJI_D_dysize
 #  define __NIJI_D_dysize 1
@@ -717,11 +832,20 @@ struct tm;
 extern time_t timegm (struct tm *) __NIJI_NOTHROW;
 # endif
 #endif
+#if defined __USE_XOPEN2K8
+# ifndef __cplusplus
+struct tm;
+# endif
+# ifndef __NIJI_D_strftime_l
+#  define __NIJI_D_strftime_l 1
+extern size_t strftime_l (char *, size_t, const char *, const struct tm *, locale_t) __NIJI_NOTHROW;
+# endif
+#endif
 #if 1
 # define __FD_SETSIZE 1024
 # define CLOCKS_PER_SEC ((long) 1000000L)
 #endif
-#if __NIJI_POSIX >= 199309
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # define CLOCK_REALTIME 0
 # define CLOCK_MONOTONIC 1
 # define CLOCK_PROCESS_CPUTIME_ID 2
@@ -851,7 +975,7 @@ extern time_t timegm (struct tm *) __NIJI_NOTHROW;
 #  define STA_RONLY 65280
 # endif
 #endif
-#if __NIJI_ISOC >= 2011
+#if defined __USE_ISOC11
 # ifndef __NIJI_D_m___LITTLE_ENDIAN
 #  define __NIJI_D_m___LITTLE_ENDIAN 1
 # define __LITTLE_ENDIAN 1234

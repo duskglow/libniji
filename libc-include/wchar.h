@@ -11,7 +11,7 @@
 
 __NIJI_BEGIN_C
 
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_struct___locale_struct
 #  define __NIJI_D_struct___locale_struct 1
 struct __locale_struct {
@@ -21,6 +21,15 @@ struct __locale_struct {
   const int * __ctype_toupper;
   const char * __names[13];
 };
+# endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_FILE
+#  define __NIJI_D_FILE 1
+#  ifndef __cplusplus
+struct _IO_FILE;
+#  endif
+typedef struct _IO_FILE FILE;
 # endif
 #endif
 #if 1
@@ -37,11 +46,19 @@ typedef __mbstate_t mbstate_t;
 # endif
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
+#  ifdef __SIZE_TYPE__
+typedef __SIZE_TYPE__ size_t;
+#  else
 typedef unsigned long size_t;
+#  endif
 # endif
 # ifndef __NIJI_D_wint_t
 #  define __NIJI_D_wint_t 1
+#  ifdef __WINT_TYPE__
+typedef __WINT_TYPE__ wint_t;
+#  else
 typedef unsigned int wint_t;
+#  endif
 # endif
 #endif
 #if __NIJI_CXX < 1
@@ -52,10 +69,14 @@ typedef __WCHAR_TYPE__ wchar_t;
 #  endif
 # endif
 #endif
-#if __NIJI_ISOC < 2023 && __NIJI_XSI >= 400
+#if __NIJI_ISOC < 2023 && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __blkcnt64_t;
+#  else
 typedef long __blkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___blkcnt_t
 #  define __NIJI_D___blkcnt_t 1
@@ -87,7 +108,11 @@ typedef unsigned long __dev_t;
 # endif
 # ifndef __NIJI_D___fsblkcnt64_t
 #  define __NIJI_D___fsblkcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __fsblkcnt64_t;
+#  else
 typedef unsigned long __fsblkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___fsblkcnt_t
 #  define __NIJI_D___fsblkcnt_t 1
@@ -95,7 +120,11 @@ typedef unsigned long __fsblkcnt_t;
 # endif
 # ifndef __NIJI_D___fsfilcnt64_t
 #  define __NIJI_D___fsfilcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __fsfilcnt64_t;
+#  else
 typedef unsigned long __fsfilcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___fsfilcnt_t
 #  define __NIJI_D___fsfilcnt_t 1
@@ -121,7 +150,11 @@ typedef unsigned int __id_t;
 # endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __ino64_t;
+#  else
 typedef unsigned long __ino64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___ino_t
 #  define __NIJI_D___ino_t 1
@@ -129,43 +162,83 @@ typedef unsigned long __ino_t;
 # endif
 # ifndef __NIJI_D___int16_t
 #  define __NIJI_D___int16_t 1
+#  ifdef __INT16_TYPE__
+typedef __INT16_TYPE__ __int16_t;
+#  else
 typedef short __int16_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int32_t
 #  define __NIJI_D___int32_t 1
+#  ifdef __INT32_TYPE__
+typedef __INT32_TYPE__ __int32_t;
+#  else
 typedef int __int32_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int64_t
 #  define __NIJI_D___int64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __int64_t;
+#  else
 typedef long __int64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int8_t
 #  define __NIJI_D___int8_t 1
+#  ifdef __INT8_TYPE__
+typedef __INT8_TYPE__ __int8_t;
+#  else
 typedef signed char __int8_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int_least16_t
 #  define __NIJI_D___int_least16_t 1
+#  ifdef __INT_LEAST16_TYPE__
+typedef __INT_LEAST16_TYPE__ __int_least16_t;
+#  else
 typedef short __int_least16_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int_least32_t
 #  define __NIJI_D___int_least32_t 1
+#  ifdef __INT_LEAST32_TYPE__
+typedef __INT_LEAST32_TYPE__ __int_least32_t;
+#  else
 typedef int __int_least32_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int_least64_t
 #  define __NIJI_D___int_least64_t 1
+#  ifdef __INT_LEAST64_TYPE__
+typedef __INT_LEAST64_TYPE__ __int_least64_t;
+#  else
 typedef long __int_least64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___int_least8_t
 #  define __NIJI_D___int_least8_t 1
+#  ifdef __INT_LEAST8_TYPE__
+typedef __INT_LEAST8_TYPE__ __int_least8_t;
+#  else
 typedef signed char __int_least8_t;
+#  endif
 # endif
 # ifndef __NIJI_D___intmax_t
 #  define __NIJI_D___intmax_t 1
+#  ifdef __INTMAX_TYPE__
+typedef __INTMAX_TYPE__ __intmax_t;
+#  else
 typedef long __intmax_t;
+#  endif
 # endif
 # ifndef __NIJI_D___intptr_t
 #  define __NIJI_D___intptr_t 1
+#  ifdef __INTPTR_TYPE__
+typedef __INTPTR_TYPE__ __intptr_t;
+#  else
 typedef long __intptr_t;
+#  endif
 # endif
 # ifndef __NIJI_D___key_t
 #  define __NIJI_D___key_t 1
@@ -173,7 +246,11 @@ typedef int __key_t;
 # endif
 # ifndef __NIJI_D___loff_t
 #  define __NIJI_D___loff_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __loff_t;
+#  else
 typedef long __loff_t;
+#  endif
 # endif
 # ifndef __NIJI_D___mode_t
 #  define __NIJI_D___mode_t 1
@@ -185,7 +262,11 @@ typedef unsigned long __nlink_t;
 # endif
 # ifndef __NIJI_D___off64_t
 #  define __NIJI_D___off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __off64_t;
+#  else
 typedef long __off64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -197,11 +278,19 @@ typedef int __pid_t;
 # endif
 # ifndef __NIJI_D___quad_t
 #  define __NIJI_D___quad_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __quad_t;
+#  else
 typedef long __quad_t;
+#  endif
 # endif
 # ifndef __NIJI_D___rlim64_t
 #  define __NIJI_D___rlim64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __rlim64_t;
+#  else
 typedef unsigned long __rlim64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___rlim_t
 #  define __NIJI_D___rlim_t 1
@@ -217,11 +306,19 @@ typedef unsigned int __socklen_t;
 # endif
 # ifndef __NIJI_D___ssize_t
 #  define __NIJI_D___ssize_t 1
+#  ifdef __PTRDIFF_TYPE__
+typedef __PTRDIFF_TYPE__ __ssize_t;
+#  else
 typedef long __ssize_t;
+#  endif
 # endif
 # ifndef __NIJI_D___suseconds64_t
 #  define __NIJI_D___suseconds64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __suseconds64_t;
+#  else
 typedef long __suseconds64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___suseconds_t
 #  define __NIJI_D___suseconds_t 1
@@ -257,7 +354,11 @@ typedef unsigned long __u_long;
 # endif
 # ifndef __NIJI_D___u_quad_t
 #  define __NIJI_D___u_quad_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __u_quad_t;
+#  else
 typedef unsigned long __u_quad_t;
+#  endif
 # endif
 # ifndef __NIJI_D___u_short
 #  define __NIJI_D___u_short 1
@@ -269,39 +370,75 @@ typedef unsigned int __uid_t;
 # endif
 # ifndef __NIJI_D___uint16_t
 #  define __NIJI_D___uint16_t 1
+#  ifdef __UINT16_TYPE__
+typedef __UINT16_TYPE__ __uint16_t;
+#  else
 typedef unsigned short __uint16_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint32_t
 #  define __NIJI_D___uint32_t 1
+#  ifdef __UINT32_TYPE__
+typedef __UINT32_TYPE__ __uint32_t;
+#  else
 typedef unsigned int __uint32_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint64_t
 #  define __NIJI_D___uint64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __uint64_t;
+#  else
 typedef unsigned long __uint64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint8_t
 #  define __NIJI_D___uint8_t 1
+#  ifdef __UINT8_TYPE__
+typedef __UINT8_TYPE__ __uint8_t;
+#  else
 typedef unsigned char __uint8_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint_least16_t
 #  define __NIJI_D___uint_least16_t 1
+#  ifdef __UINT_LEAST16_TYPE__
+typedef __UINT_LEAST16_TYPE__ __uint_least16_t;
+#  else
 typedef unsigned short __uint_least16_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint_least32_t
 #  define __NIJI_D___uint_least32_t 1
+#  ifdef __UINT_LEAST32_TYPE__
+typedef __UINT_LEAST32_TYPE__ __uint_least32_t;
+#  else
 typedef unsigned int __uint_least32_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint_least64_t
 #  define __NIJI_D___uint_least64_t 1
+#  ifdef __UINT_LEAST64_TYPE__
+typedef __UINT_LEAST64_TYPE__ __uint_least64_t;
+#  else
 typedef unsigned long __uint_least64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uint_least8_t
 #  define __NIJI_D___uint_least8_t 1
+#  ifdef __UINT_LEAST8_TYPE__
+typedef __UINT_LEAST8_TYPE__ __uint_least8_t;
+#  else
 typedef unsigned char __uint_least8_t;
+#  endif
 # endif
 # ifndef __NIJI_D___uintmax_t
 #  define __NIJI_D___uintmax_t 1
+#  ifdef __UINTMAX_TYPE__
+typedef __UINTMAX_TYPE__ __uintmax_t;
+#  else
 typedef unsigned long __uintmax_t;
+#  endif
 # endif
 # ifndef __NIJI_D___useconds_t
 #  define __NIJI_D___useconds_t 1
@@ -312,16 +449,7 @@ typedef unsigned int __useconds_t;
 typedef unsigned long wctype_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
-# ifndef __NIJI_D_FILE
-#  define __NIJI_D_FILE 1
-#  ifndef __cplusplus
-struct _IO_FILE;
-#  endif
-typedef struct _IO_FILE FILE;
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D___locale_t
 #  define __NIJI_D___locale_t 1
 typedef struct __locale_struct * __locale_t;
@@ -329,6 +457,165 @@ typedef struct __locale_struct * __locale_t;
 # ifndef __NIJI_D_locale_t
 #  define __NIJI_D_locale_t 1
 typedef struct __locale_struct * locale_t;
+# endif
+#endif
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
+# ifndef __NIJI_D___FILE
+#  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
+struct _IO_FILE;
+#  endif
+typedef struct _IO_FILE __FILE;
+# endif
+# ifndef __NIJI_D_fwide
+#  define __NIJI_D_fwide 1
+extern int fwide (__FILE *, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___FILE
+#  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
+struct _IO_FILE;
+#  endif
+typedef struct _IO_FILE __FILE;
+# endif
+# ifndef __NIJI_D_fwprintf
+#  define __NIJI_D_fwprintf 1
+extern int fwprintf (__FILE *, const wchar_t *, ...);
+# endif
+# ifndef __NIJI_D___FILE
+#  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
+struct _IO_FILE;
+#  endif
+typedef struct _IO_FILE __FILE;
+# endif
+# ifndef __NIJI_D_fwscanf
+#  define __NIJI_D_fwscanf 1
+#  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
+extern int fwscanf (__FILE *, const wchar_t *, ...) __asm__ ("__isoc23_fwscanf");
+#  elif (defined __USE_ISOC99 || defined __USE_ISOC11) && __NIJI_ISOC < 2023
+extern int fwscanf (__FILE *, const wchar_t *, ...) __asm__ ("__isoc99_fwscanf");
+#  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
+extern int fwscanf (__FILE *, const wchar_t *, ...);
+#  endif
+# endif
+# ifndef __NIJI_D_swprintf
+#  define __NIJI_D_swprintf 1
+extern int swprintf (wchar_t *, size_t, const wchar_t *, ...) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_swscanf
+#  define __NIJI_D_swscanf 1
+#  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
+extern int swscanf (const wchar_t *, const wchar_t *, ...) __NIJI_NOTHROW __asm__ ("__isoc23_swscanf");
+#  elif (defined __USE_ISOC99 || defined __USE_ISOC11) && __NIJI_ISOC < 2023
+extern int swscanf (const wchar_t *, const wchar_t *, ...) __NIJI_NOTHROW __asm__ ("__isoc99_swscanf");
+#  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
+extern int swscanf (const wchar_t *, const wchar_t *, ...) __NIJI_NOTHROW;
+#  endif
+# endif
+# ifndef __NIJI_D___FILE
+#  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
+struct _IO_FILE;
+#  endif
+typedef struct _IO_FILE __FILE;
+# endif
+# ifndef __NIJI_D_vfwprintf
+#  define __NIJI_D_vfwprintf 1
+extern int vfwprintf (__FILE *, const wchar_t *, __builtin_va_list);
+# endif
+# ifndef __NIJI_D___FILE
+#  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
+struct _IO_FILE;
+#  endif
+typedef struct _IO_FILE __FILE;
+# endif
+# ifndef __NIJI_D_vfwscanf
+#  define __NIJI_D_vfwscanf 1
+#  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
+extern int vfwscanf (__FILE *, const wchar_t *, __builtin_va_list) __asm__ ("__isoc23_vfwscanf");
+#  elif (defined __USE_ISOC99 || defined __USE_ISOC11) && __NIJI_ISOC < 2023
+extern int vfwscanf (__FILE *, const wchar_t *, __builtin_va_list) __asm__ ("__isoc99_vfwscanf");
+#  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
+extern int vfwscanf (__FILE *, const wchar_t *, __builtin_va_list);
+#  endif
+# endif
+# ifndef __NIJI_D_vswprintf
+#  define __NIJI_D_vswprintf 1
+extern int vswprintf (wchar_t *, size_t, const wchar_t *, __builtin_va_list) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_vswscanf
+#  define __NIJI_D_vswscanf 1
+#  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
+extern int vswscanf (const wchar_t *, const wchar_t *, __builtin_va_list) __NIJI_NOTHROW __asm__ ("__isoc23_vswscanf");
+#  elif (defined __USE_ISOC99 || defined __USE_ISOC11) && __NIJI_ISOC < 2023
+extern int vswscanf (const wchar_t *, const wchar_t *, __builtin_va_list) __NIJI_NOTHROW __asm__ ("__isoc99_vswscanf");
+#  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
+extern int vswscanf (const wchar_t *, const wchar_t *, __builtin_va_list) __NIJI_NOTHROW;
+#  endif
+# endif
+# ifndef __NIJI_D_vwprintf
+#  define __NIJI_D_vwprintf 1
+extern int vwprintf (const wchar_t *, __builtin_va_list);
+# endif
+# ifndef __NIJI_D_vwscanf
+#  define __NIJI_D_vwscanf 1
+#  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
+extern int vwscanf (const wchar_t *, __builtin_va_list) __asm__ ("__isoc23_vwscanf");
+#  elif (defined __USE_ISOC99 || defined __USE_ISOC11) && __NIJI_ISOC < 2023
+extern int vwscanf (const wchar_t *, __builtin_va_list) __asm__ ("__isoc99_vwscanf");
+#  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
+extern int vwscanf (const wchar_t *, __builtin_va_list);
+#  endif
+# endif
+# ifndef __NIJI_D_wcstof
+#  define __NIJI_D_wcstof 1
+extern float wcstof (const wchar_t *, wchar_t **) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wcstold
+#  define __NIJI_D_wcstold 1
+extern long double wcstold (const wchar_t *, wchar_t **) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wcstoll
+#  define __NIJI_D_wcstoll 1
+#  if __NIJI_ISOC >= 2023
+extern long long int wcstoll (const wchar_t *, wchar_t **, int) __NIJI_NOTHROW __asm__ ("__isoc23_wcstoll");
+#  elif (defined __USE_ISOC99 || defined __USE_ISOC11) && __NIJI_ISOC < 2023
+extern long long int wcstoll (const wchar_t *, wchar_t **, int) __NIJI_NOTHROW;
+#  endif
+# endif
+# ifndef __NIJI_D_wcstoull
+#  define __NIJI_D_wcstoull 1
+#  if __NIJI_ISOC >= 2023
+extern long long unsigned int wcstoull (const wchar_t *, wchar_t **, int) __NIJI_NOTHROW __asm__ ("__isoc23_wcstoull");
+#  elif (defined __USE_ISOC99 || defined __USE_ISOC11) && __NIJI_ISOC < 2023
+extern long long unsigned int wcstoull (const wchar_t *, wchar_t **, int) __NIJI_NOTHROW;
+#  endif
+# endif
+# ifndef __NIJI_D_wprintf
+#  define __NIJI_D_wprintf 1
+extern int wprintf (const wchar_t *, ...);
+# endif
+# ifndef __NIJI_D_wscanf
+#  define __NIJI_D_wscanf 1
+#  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
+extern int wscanf (const wchar_t *, ...) __asm__ ("__isoc23_wscanf");
+#  elif (defined __USE_ISOC99 || defined __USE_ISOC11) && __NIJI_ISOC < 2023
+extern int wscanf (const wchar_t *, ...) __asm__ ("__isoc99_wscanf");
+#  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
+extern int wscanf (const wchar_t *, ...);
+#  endif
+# endif
+#endif
+#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_wcswidth
+#  define __NIJI_D_wcswidth 1
+extern int wcswidth (const wchar_t *, size_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wcwidth
+#  define __NIJI_D_wcwidth 1
+extern int wcwidth (wchar_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
@@ -545,7 +832,7 @@ extern wchar_t *wmemmove (wchar_t *, const wchar_t *, size_t) __NIJI_NOTHROW;
 extern wchar_t *wmemset (wchar_t *, wchar_t, size_t) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_ISOC < 2023 && __NIJI_XSI >= 400
+#if __NIJI_ISOC < 2023 && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_iswalnum
 #  define __NIJI_D_iswalnum 1
 extern int iswalnum (wint_t) __NIJI_NOTHROW;
@@ -609,226 +896,6 @@ extern wint_t towupper (wint_t) __NIJI_NOTHROW;
 # ifndef __NIJI_D_wctype
 #  define __NIJI_D_wctype 1
 extern wctype_t wctype (const char *) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_ISOC >= 1999
-# ifndef __NIJI_D___FILE
-#  define __NIJI_D___FILE 1
-#  ifndef __cplusplus
-struct _IO_FILE;
-#  endif
-typedef struct _IO_FILE __FILE;
-# endif
-# ifndef __NIJI_D_fwide
-#  define __NIJI_D_fwide 1
-extern int fwide (__FILE *, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D___FILE
-#  define __NIJI_D___FILE 1
-#  ifndef __cplusplus
-struct _IO_FILE;
-#  endif
-typedef struct _IO_FILE __FILE;
-# endif
-# ifndef __NIJI_D_fwprintf
-#  define __NIJI_D_fwprintf 1
-extern int fwprintf (__FILE *, const wchar_t *, ...);
-# endif
-# ifndef __NIJI_D___FILE
-#  define __NIJI_D___FILE 1
-#  ifndef __cplusplus
-struct _IO_FILE;
-#  endif
-typedef struct _IO_FILE __FILE;
-# endif
-# ifndef __NIJI_D_fwscanf
-#  define __NIJI_D_fwscanf 1
-#  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
-extern int fwscanf (__FILE *, const wchar_t *, ...) __asm__ ("__isoc23_fwscanf");
-#  elif __NIJI_ISOC >= 1999 && __NIJI_ISOC < 2023
-extern int fwscanf (__FILE *, const wchar_t *, ...) __asm__ ("__isoc99_fwscanf");
-#  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
-extern int fwscanf (__FILE *, const wchar_t *, ...);
-#  endif
-# endif
-# ifndef __NIJI_D_swprintf
-#  define __NIJI_D_swprintf 1
-extern int swprintf (wchar_t *, size_t, const wchar_t *, ...) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_swscanf
-#  define __NIJI_D_swscanf 1
-#  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
-extern int swscanf (const wchar_t *, const wchar_t *, ...) __NIJI_NOTHROW __asm__ ("__isoc23_swscanf");
-#  elif __NIJI_ISOC >= 1999 && __NIJI_ISOC < 2023
-extern int swscanf (const wchar_t *, const wchar_t *, ...) __NIJI_NOTHROW __asm__ ("__isoc99_swscanf");
-#  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
-extern int swscanf (const wchar_t *, const wchar_t *, ...) __NIJI_NOTHROW;
-#  endif
-# endif
-# ifndef __NIJI_D___FILE
-#  define __NIJI_D___FILE 1
-#  ifndef __cplusplus
-struct _IO_FILE;
-#  endif
-typedef struct _IO_FILE __FILE;
-# endif
-# ifndef __NIJI_D_vfwprintf
-#  define __NIJI_D_vfwprintf 1
-extern int vfwprintf (__FILE *, const wchar_t *, __builtin_va_list);
-# endif
-# ifndef __NIJI_D___FILE
-#  define __NIJI_D___FILE 1
-#  ifndef __cplusplus
-struct _IO_FILE;
-#  endif
-typedef struct _IO_FILE __FILE;
-# endif
-# ifndef __NIJI_D_vfwscanf
-#  define __NIJI_D_vfwscanf 1
-#  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
-extern int vfwscanf (__FILE *, const wchar_t *, __builtin_va_list) __asm__ ("__isoc23_vfwscanf");
-#  elif __NIJI_ISOC >= 1999 && __NIJI_ISOC < 2023
-extern int vfwscanf (__FILE *, const wchar_t *, __builtin_va_list) __asm__ ("__isoc99_vfwscanf");
-#  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
-extern int vfwscanf (__FILE *, const wchar_t *, __builtin_va_list);
-#  endif
-# endif
-# ifndef __NIJI_D_vswprintf
-#  define __NIJI_D_vswprintf 1
-extern int vswprintf (wchar_t *, size_t, const wchar_t *, __builtin_va_list) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_vswscanf
-#  define __NIJI_D_vswscanf 1
-#  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
-extern int vswscanf (const wchar_t *, const wchar_t *, __builtin_va_list) __NIJI_NOTHROW __asm__ ("__isoc23_vswscanf");
-#  elif __NIJI_ISOC >= 1999 && __NIJI_ISOC < 2023
-extern int vswscanf (const wchar_t *, const wchar_t *, __builtin_va_list) __NIJI_NOTHROW __asm__ ("__isoc99_vswscanf");
-#  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
-extern int vswscanf (const wchar_t *, const wchar_t *, __builtin_va_list) __NIJI_NOTHROW;
-#  endif
-# endif
-# ifndef __NIJI_D_vwprintf
-#  define __NIJI_D_vwprintf 1
-extern int vwprintf (const wchar_t *, __builtin_va_list);
-# endif
-# ifndef __NIJI_D_vwscanf
-#  define __NIJI_D_vwscanf 1
-#  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
-extern int vwscanf (const wchar_t *, __builtin_va_list) __asm__ ("__isoc23_vwscanf");
-#  elif __NIJI_ISOC >= 1999 && __NIJI_ISOC < 2023
-extern int vwscanf (const wchar_t *, __builtin_va_list) __asm__ ("__isoc99_vwscanf");
-#  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
-extern int vwscanf (const wchar_t *, __builtin_va_list);
-#  endif
-# endif
-# ifndef __NIJI_D_wcstof
-#  define __NIJI_D_wcstof 1
-extern float wcstof (const wchar_t *, wchar_t **) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wcstold
-#  define __NIJI_D_wcstold 1
-extern long double wcstold (const wchar_t *, wchar_t **) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wcstoll
-#  define __NIJI_D_wcstoll 1
-#  if __NIJI_ISOC >= 2023
-extern long long int wcstoll (const wchar_t *, wchar_t **, int) __NIJI_NOTHROW __asm__ ("__isoc23_wcstoll");
-#  elif __NIJI_ISOC >= 1999 && __NIJI_ISOC < 2023
-extern long long int wcstoll (const wchar_t *, wchar_t **, int) __NIJI_NOTHROW;
-#  endif
-# endif
-# ifndef __NIJI_D_wcstoull
-#  define __NIJI_D_wcstoull 1
-#  if __NIJI_ISOC >= 2023
-extern long long unsigned int wcstoull (const wchar_t *, wchar_t **, int) __NIJI_NOTHROW __asm__ ("__isoc23_wcstoull");
-#  elif __NIJI_ISOC >= 1999 && __NIJI_ISOC < 2023
-extern long long unsigned int wcstoull (const wchar_t *, wchar_t **, int) __NIJI_NOTHROW;
-#  endif
-# endif
-# ifndef __NIJI_D_wprintf
-#  define __NIJI_D_wprintf 1
-extern int wprintf (const wchar_t *, ...);
-# endif
-# ifndef __NIJI_D_wscanf
-#  define __NIJI_D_wscanf 1
-#  if __NIJI_CXX >= 2 || (__NIJI_ISOC >= 2023 && __NIJI_CXX < 1)
-extern int wscanf (const wchar_t *, ...) __asm__ ("__isoc23_wscanf");
-#  elif __NIJI_ISOC >= 1999 && __NIJI_ISOC < 2023
-extern int wscanf (const wchar_t *, ...) __asm__ ("__isoc99_wscanf");
-#  elif __NIJI_CXX >= 1 && __NIJI_CXX < 2
-extern int wscanf (const wchar_t *, ...);
-#  endif
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
-# ifndef __NIJI_D_mbsnrtowcs
-#  define __NIJI_D_mbsnrtowcs 1
-extern size_t mbsnrtowcs (wchar_t *, const char **, size_t, size_t, mbstate_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D___FILE
-#  define __NIJI_D___FILE 1
-#  ifndef __cplusplus
-struct _IO_FILE;
-#  endif
-typedef struct _IO_FILE __FILE;
-# endif
-# ifndef __NIJI_D_open_wmemstream
-#  define __NIJI_D_open_wmemstream 1
-extern __FILE *open_wmemstream (wchar_t **, size_t *) __NIJI_NOTHROW __attribute__ ((__malloc__));
-# endif
-# ifndef __NIJI_D_wcpcpy
-#  define __NIJI_D_wcpcpy 1
-extern wchar_t *wcpcpy (wchar_t *, const wchar_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wcpncpy
-#  define __NIJI_D_wcpncpy 1
-extern wchar_t *wcpncpy (wchar_t *, const wchar_t *, size_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wcscasecmp
-#  define __NIJI_D_wcscasecmp 1
-extern int wcscasecmp (const wchar_t *, const wchar_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wcscasecmp_l
-#  define __NIJI_D_wcscasecmp_l 1
-extern int wcscasecmp_l (const wchar_t *, const wchar_t *, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wcscoll_l
-#  define __NIJI_D_wcscoll_l 1
-extern int wcscoll_l (const wchar_t *, const wchar_t *, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wcsdup
-#  define __NIJI_D_wcsdup 1
-extern wchar_t *wcsdup (const wchar_t *) __NIJI_NOTHROW __attribute__ ((__malloc__));
-# endif
-# ifndef __NIJI_D_wcsncasecmp
-#  define __NIJI_D_wcsncasecmp 1
-extern int wcsncasecmp (const wchar_t *, const wchar_t *, size_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wcsncasecmp_l
-#  define __NIJI_D_wcsncasecmp_l 1
-extern int wcsncasecmp_l (const wchar_t *, const wchar_t *, size_t, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wcsnlen
-#  define __NIJI_D_wcsnlen 1
-extern size_t wcsnlen (const wchar_t *, size_t) __NIJI_NOTHROW __attribute__ ((__pure__));
-# endif
-# ifndef __NIJI_D_wcsnrtombs
-#  define __NIJI_D_wcsnrtombs 1
-extern size_t wcsnrtombs (char *, const wchar_t **, size_t, size_t, mbstate_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wcsxfrm_l
-#  define __NIJI_D_wcsxfrm_l 1
-extern size_t wcsxfrm_l (wchar_t *, const wchar_t *, size_t, locale_t) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_XSI >= 400
-# ifndef __NIJI_D_wcswidth
-#  define __NIJI_D_wcswidth 1
-extern int wcswidth (const wchar_t *, size_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wcwidth
-#  define __NIJI_D_wcwidth 1
-extern int wcwidth (wchar_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_GNU
@@ -1044,19 +1111,88 @@ extern size_t wcslcat (wchar_t *, const wchar_t *, size_t) __NIJI_NOTHROW __attr
 extern size_t wcslcpy (wchar_t *, const wchar_t *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 #endif
+#if defined __USE_XOPEN2K8
+# ifndef __NIJI_D_mbsnrtowcs
+#  define __NIJI_D_mbsnrtowcs 1
+extern size_t mbsnrtowcs (wchar_t *, const char **, size_t, size_t, mbstate_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___FILE
+#  define __NIJI_D___FILE 1
+#  ifndef __cplusplus
+struct _IO_FILE;
+#  endif
+typedef struct _IO_FILE __FILE;
+# endif
+# ifndef __NIJI_D_open_wmemstream
+#  define __NIJI_D_open_wmemstream 1
+extern __FILE *open_wmemstream (wchar_t **, size_t *) __NIJI_NOTHROW __attribute__ ((__malloc__));
+# endif
+# ifndef __NIJI_D_wcpcpy
+#  define __NIJI_D_wcpcpy 1
+extern wchar_t *wcpcpy (wchar_t *, const wchar_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wcpncpy
+#  define __NIJI_D_wcpncpy 1
+extern wchar_t *wcpncpy (wchar_t *, const wchar_t *, size_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wcscasecmp
+#  define __NIJI_D_wcscasecmp 1
+extern int wcscasecmp (const wchar_t *, const wchar_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wcscasecmp_l
+#  define __NIJI_D_wcscasecmp_l 1
+extern int wcscasecmp_l (const wchar_t *, const wchar_t *, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wcscoll_l
+#  define __NIJI_D_wcscoll_l 1
+extern int wcscoll_l (const wchar_t *, const wchar_t *, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wcsdup
+#  define __NIJI_D_wcsdup 1
+extern wchar_t *wcsdup (const wchar_t *) __NIJI_NOTHROW __attribute__ ((__malloc__));
+# endif
+# ifndef __NIJI_D_wcsncasecmp
+#  define __NIJI_D_wcsncasecmp 1
+extern int wcsncasecmp (const wchar_t *, const wchar_t *, size_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wcsncasecmp_l
+#  define __NIJI_D_wcsncasecmp_l 1
+extern int wcsncasecmp_l (const wchar_t *, const wchar_t *, size_t, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wcsnlen
+#  define __NIJI_D_wcsnlen 1
+extern size_t wcsnlen (const wchar_t *, size_t) __NIJI_NOTHROW __attribute__ ((__pure__));
+# endif
+# ifndef __NIJI_D_wcsnrtombs
+#  define __NIJI_D_wcsnrtombs 1
+extern size_t wcsnrtombs (char *, const wchar_t **, size_t, size_t, mbstate_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wcsxfrm_l
+#  define __NIJI_D_wcsxfrm_l 1
+extern size_t wcsxfrm_l (wchar_t *, const wchar_t *, size_t, locale_t) __NIJI_NOTHROW;
+# endif
+#endif
 #if 1
 # ifndef _WINT_T
 #  define _WINT_T 1
 # endif
 # ifndef WCHAR_MIN
-#  define WCHAR_MIN (-2147483647-1)
+#  if defined __ILP32__
+#   define WCHAR_MIN (-__WCHAR_MAX__ - 1)
+#  else
+#   define WCHAR_MIN (-2147483647-1)
+#  endif
 # endif
-# define WCHAR_MAX 2147483647
+# if defined __ILP32__
+#  define WCHAR_MAX __WCHAR_MAX__
+# else
+#  define WCHAR_MAX 2147483647
+# endif
 # ifndef WEOF
 #  define WEOF 4294967295U
 # endif
 #endif
-#if __NIJI_ISOC < 2023 && __NIJI_XSI >= 400
+#if __NIJI_ISOC < 2023 && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __FD_SETSIZE
 #  define __FD_SETSIZE 1024
 # endif
@@ -1187,7 +1323,7 @@ struct _IO_FILE;
 #  endif
 typedef struct _IO_FILE __FILE;
 # endif
-#if (__NIJI_ISOC >= 1999) && __NIJI_FORTIFY >= 2
+#if ((defined __USE_ISOC99 || defined __USE_ISOC11)) && __NIJI_FORTIFY >= 2
 # ifndef __NIJI_F_fwprintf
 #  define __NIJI_F_fwprintf 1
 #  if !defined __clang__
@@ -1208,7 +1344,7 @@ extern int __fwprintf_chk (__FILE *, int, const wchar_t *, ...);
 #  endif
 # endif
 #endif
-#if (__NIJI_POSIX >= 200809) && __NIJI_FORTIFY >= 1
+#if (defined __USE_XOPEN2K8) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_mbsnrtowcs
 #  define __NIJI_F_mbsnrtowcs 1
 #  ifndef __NIJI_D___mbsnrtowcs_chk
@@ -1240,7 +1376,7 @@ __NIJI_FORTIFY_FN size_t mbsrtowcs (wchar_t *__p0, const char **__p1, size_t __p
 }
 # endif
 #endif
-#if (__NIJI_ISOC >= 1999) && __NIJI_FORTIFY >= 1
+#if ((defined __USE_ISOC99 || defined __USE_ISOC11)) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_swprintf
 #  define __NIJI_F_swprintf 1
 #  if !defined __clang__
@@ -1278,7 +1414,7 @@ struct _IO_FILE;
 #  endif
 typedef struct _IO_FILE __FILE;
 # endif
-#if (__NIJI_ISOC >= 1999) && __NIJI_FORTIFY >= 2
+#if ((defined __USE_ISOC99 || defined __USE_ISOC11)) && __NIJI_FORTIFY >= 2
 # ifndef __NIJI_F_vfwprintf
 #  define __NIJI_F_vfwprintf 1
 #  ifndef __NIJI_D___vfwprintf_chk
@@ -1291,7 +1427,7 @@ __NIJI_FORTIFY_FN int vfwprintf (__FILE *__p0, const wchar_t *__p1, __builtin_va
 }
 # endif
 #endif
-#if (__NIJI_ISOC >= 1999) && __NIJI_FORTIFY >= 1
+#if ((defined __USE_ISOC99 || defined __USE_ISOC11)) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_vswprintf
 #  define __NIJI_F_vswprintf 1
 #  ifndef __NIJI_D___vswprintf_chk
@@ -1307,7 +1443,7 @@ __NIJI_FORTIFY_FN int vswprintf (wchar_t *__p0, size_t __p1, const wchar_t *__p2
 }
 # endif
 #endif
-#if (__NIJI_ISOC >= 1999) && __NIJI_FORTIFY >= 2
+#if ((defined __USE_ISOC99 || defined __USE_ISOC11)) && __NIJI_FORTIFY >= 2
 # ifndef __NIJI_F_vwprintf
 #  define __NIJI_F_vwprintf 1
 #  ifndef __NIJI_D___vwprintf_chk
@@ -1320,7 +1456,7 @@ __NIJI_FORTIFY_FN int vwprintf (const wchar_t *__p0, __builtin_va_list __p1)
 }
 # endif
 #endif
-#if (__NIJI_POSIX >= 200809) && __NIJI_FORTIFY >= 1
+#if (defined __USE_XOPEN2K8) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_wcpcpy
 #  define __NIJI_F_wcpcpy 1
 #  ifndef __NIJI_D___wcpcpy_chk
@@ -1336,7 +1472,7 @@ __NIJI_FORTIFY_FN wchar_t *wcpcpy (wchar_t *__p0, const wchar_t *__p1) __NIJI_NO
 }
 # endif
 #endif
-#if (__NIJI_POSIX >= 200809) && __NIJI_FORTIFY >= 1
+#if (defined __USE_XOPEN2K8) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_wcpncpy
 #  define __NIJI_F_wcpncpy 1
 #  ifndef __NIJI_D___wcpncpy_chk
@@ -1464,7 +1600,7 @@ __NIJI_FORTIFY_FN wchar_t *wcsncpy (wchar_t *__p0, const wchar_t *__p1, size_t _
 }
 # endif
 #endif
-#if (__NIJI_POSIX >= 200809) && __NIJI_FORTIFY >= 1
+#if (defined __USE_XOPEN2K8) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_wcsnrtombs
 #  define __NIJI_F_wcsnrtombs 1
 #  ifndef __NIJI_D___wcsnrtombs_chk
@@ -1560,7 +1696,7 @@ __NIJI_FORTIFY_FN wchar_t *wmemset (wchar_t *__p0, wchar_t __p1, size_t __p2) __
 }
 # endif
 #endif
-#if (__NIJI_ISOC >= 1999) && __NIJI_FORTIFY >= 2
+#if ((defined __USE_ISOC99 || defined __USE_ISOC11)) && __NIJI_FORTIFY >= 2
 # ifndef __NIJI_F_wprintf
 #  define __NIJI_F_wprintf 1
 #  if !defined __clang__
@@ -1592,7 +1728,7 @@ extern int __wprintf_chk (int, const wchar_t *, ...);
 # endif
 #endif
 
-#if __NIJI_POSIX >= 200112
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef _VA_LIST_DEFINED
 #  define __need___va_list
 #  include <stdarg.h>
@@ -1626,7 +1762,7 @@ extern wchar_t *wmemchr (const wchar_t *, wchar_t, size_t) __NIJI_NOTHROW __attr
 # endif
 #endif
 
-#if __NIJI_XSI >= 400
+#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 /* The XSI alias of wcsstr takes the same two overloads in C++. */
 # ifdef __cplusplus
 extern "C++" {

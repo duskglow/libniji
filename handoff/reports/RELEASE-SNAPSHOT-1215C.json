@@ -1,0 +1,70 @@
+{
+ "task": "RELEASE-SNAPSHOT-1215C",
+ "result": "snapshot 2026-12-15.3 of 9999e41c5 SNAPSHOT-READY (114 pass, 0 fail, 0 new, 10 recorded); debs 9/9 identical, rustc-web 1.96 9/9, six builds identical on 54 layout lines; steps 0/1/1b-1h pass (libniji#39 statx probe: 0 of 10 rows differ from stock, ok 1 in all; 12-15.2 debs 5 of 10); staging 12/12",
+ "branch": "task/release-snapshot-1215c",
+ "head": "b25417f6f",
+ "jobs": [
+  {
+   "host": "shiki",
+   "label": "snap-20261215-3-debs-1"
+  },
+  {
+   "host": "shiki",
+   "label": "snap-20261215-3-gate-1"
+  },
+  {
+   "host": "shiki",
+   "label": "snap-20261215-3-plants-1"
+  },
+  {
+   "host": "shiki",
+   "label": "snap-20261215-3-heapnode-1"
+  },
+  {
+   "host": "keke",
+   "label": "snap-20261215-3-hc-1"
+  },
+  {
+   "host": "keke",
+   "label": "snap-20261215-3-gaimass-2"
+  },
+  {
+   "host": "mei",
+   "label": "snap-20261215-3-cdiff-1"
+  },
+  {
+   "host": "shiki",
+   "label": "release-snapshot-1215c-gate-b1"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "gaimass attempt 1 rc 1: dns_products::resolv_equals_the_reference, scenario par.test (parallel A/AAAA) differed in all 3 runs and failed on both sides (reference timeout in one run, libniji AAAA-only in another) while the load rose from 1 to 35 on 8 cpus; attempt 2 (same products and binary) passed p235 and p234. No library change in the range reaches the resolver (seccomp_mode: aio engine choice and trust_report only). Team #163; the keeper recorded it as flaky known-red #164 (1 of 26 snapshot runs, 0 of 238 gates; not red on next) with an optional fix request #165.",
+  "libniji start-up did not move between 12-15.2 and 12-15.3 on either CPU class (minimums and faults equal; only +-1 medians, A-102)",
+  "SECCOMP-MODE-SCAN has nothing user-visible: no release note",
+  "window bin 2 headroom 61 bytes (WARN near the edge) in all six builds, as 12-15.2",
+  "team #159 known red (empty-main bound) was not hit: the snapshot gate step and branch gate b1 passed",
+  "bindgen is not installed on any build host: step 1d(b) not run; the aux-info table (blocking 0) is the bar",
+  "standing done-fail steps, rc 1 at 12-15.1/12-15.2 as well: hp4 yb9 yb10 gn ystage2cmp fp dlcd drp drp-ref yhc y14 g14b g14bstock",
+  "the 1h probe covers <sys/stat.h> as the brief asks; the same commit (dc90950ce) also changed <sys/rseq.h> and <netinet/in.h> the same way (in the pending release note), which no snapshot probe exercises with a guard-renamed kernel copy"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "unblock",
+   "what": "libniji#39 (Yohane kernel tools: linux-perf, bpftool, cpupower, usbip, rtla; kanon perf) in a validated snapshot",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  },
+  {
+   "kind": "correctness",
+   "what": "statx probe rows differing from stock trixie (system and _UAPI_LINUX_STAT_H-guarded linux/stat.h copy, gcc/g++)",
+   "before": 5,
+   "after": 0,
+   "unit": "rows of 10",
+   "measured": true
+  }
+ ]
+}

@@ -1792,12 +1792,12 @@ pub extern "C" fn exp10f64(x: f64) -> f64 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_exp10f64x_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::exp10)
+    mret::elem87(mret::f80(x), math::wide::exp10_any_mxcsr, math::real::Real::exp10)
 }}
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_exp10l_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::exp10)
+    mret::elem87(mret::f80(x), math::wide::exp10_any_mxcsr, math::real::Real::exp10)
 }}
 
 export! { libm "GLIBC_2.29";
@@ -1832,12 +1832,12 @@ pub extern "C" fn exp2f64(x: f64) -> f64 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_exp2f64x_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::exp2)
+    mret::elem87(mret::f80(x), math::wide::exp2_any_mxcsr, math::real::Real::exp2)
 }}
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_exp2l_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::exp2)
+    mret::elem87(mret::f80(x), math::wide::exp2_any_mxcsr, math::real::Real::exp2)
 }}
 
 export! { libm "GLIBC_2.27";
@@ -1867,12 +1867,12 @@ pub extern "C" fn expf64(x: f64) -> f64 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_expf64x_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::exp)
+    mret::elem87(mret::f80(x), math::wide::exp_any_mxcsr, math::real::Real::exp)
 }}
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_expl_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::exp)
+    mret::elem87(mret::f80(x), math::wide::exp_any_mxcsr, math::real::Real::exp)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -3803,7 +3803,7 @@ pub extern "C" fn niji_llroundl_bits(x: LdBits) -> c_longlong {
 
 export! { libm "GLIBC_2.29";
 pub extern "C" fn log(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, math::real::Real::log)
+    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, crate::hot::log_directed, math::real::Real::log)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -3988,22 +3988,22 @@ pub extern "C" fn logf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn logf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, math::real::Real::log)
+    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, crate::hot::log_directed, math::real::Real::log)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn logf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, math::real::Real::log)
+    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, crate::hot::log_directed, math::real::Real::log)
 }}
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_logf64x_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::log)
+    mret::elem87(mret::f80(x), math::wide::log_any_mxcsr, math::real::Real::log)
 }}
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_logl_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::log)
+    mret::elem87(mret::f80(x), math::wide::log_any_mxcsr, math::real::Real::log)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -4927,7 +4927,7 @@ pub extern "C" fn sinf64(x: f64) -> f64 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_sinf64x_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::sin)
+    mret::elem87(mret::f80(x), math::wide::sin_any_mxcsr, math::real::Real::sin)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -4972,7 +4972,7 @@ pub extern "C" fn niji_sinhl_bits(x: LdBits) -> LdBits {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_sinl_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::sin)
+    mret::elem87(mret::f80(x), math::wide::sin_any_mxcsr, math::real::Real::sin)
 }}
 
 export! { libm "GLIBC_2.2.5";

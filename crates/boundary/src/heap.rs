@@ -126,6 +126,10 @@ impl Pages for KernelPages {
     fn exclude_from_dumps(&self, addr: usize, len: usize) {
         let _ = raw::madvise_dontdump(addr, len);
     }
+    fn no_huge(&self, addr: usize, len: usize) {
+        // D-3.36: advice; `EINVAL` without transparent huge pages leaves the range as it was.
+        let _ = raw::madvise(addr, len, i32::try_from(niji_kernel::uapi::MADV_NOHUGEPAGE).unwrap_or(0));
+    }
     // TRACE-NUMA-PIN: out of line, the one entry every node read of the heap passes (`OwnPages`
     // calls it too); the hot-text tracer answers it from its virtual topology
     // (tools/hottext/trace_gdb.py), since the rseq area's `node_id` has no entry of its own.
@@ -1604,6 +1608,9 @@ impl Pages for OwnPages {
     fn exclude_from_dumps(&self, addr: usize, len: usize) {
         KernelPages.exclude_from_dumps(addr, len);
     }
+    fn no_huge(&self, addr: usize, len: usize) {
+        KernelPages.no_huge(addr, len);
+    }
     #[inline(always)]
     fn shard(&self) -> usize {
         KernelPages.shard()
@@ -1683,6 +1690,9 @@ mod foreign {
         #[inline(always)]
         fn exclude_from_dumps(&self, addr: usize, len: usize) {
             KernelPages.exclude_from_dumps(addr, len);
+        }
+        fn no_huge(&self, addr: usize, len: usize) {
+            KernelPages.no_huge(addr, len);
         }
         #[inline(always)]
         fn shard(&self) -> usize {

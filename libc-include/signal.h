@@ -10,12 +10,12 @@
 
 __NIJI_BEGIN_C
 
-#if __NIJI_POSIX >= 1
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D___sighandler_t
 #  define __NIJI_D___sighandler_t 1
 typedef void (*__sighandler_t)(int);
 # endif
-# if __NIJI_POSIX >= 199309
+# if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -26,7 +26,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if __NIJI_POSIX >= 199309
+#  if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -35,7 +35,7 @@ typedef union {
 } __sigval_t;
 #  endif
 # endif
-# if __NIJI_POSIX >= 199309
+# if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -46,7 +46,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if __NIJI_POSIX >= 199309
+#  if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -97,8 +97,8 @@ struct sigaction {
 };
 # endif
 #endif
-#if __NIJI_POSIX >= 199309
-# if __NIJI_POSIX >= 199309
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -109,7 +109,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if __NIJI_POSIX >= 199309
+#  if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -155,128 +155,6 @@ struct timespec {
   long tv_nsec;
 };
 #  endif
-# endif
-#endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
-# ifndef __NIJI_D_struct__libc_fpxreg
-#  define __NIJI_D_struct__libc_fpxreg 1
-struct _libc_fpxreg {
-  unsigned short significand[4];
-  unsigned short exponent;
-  unsigned short __glibc_reserved1[3];
-};
-# endif
-# ifndef __NIJI_D_struct__libc_xmmreg
-#  define __NIJI_D_struct__libc_xmmreg 1
-struct _libc_xmmreg {
-  unsigned int element[4];
-};
-# endif
-# ifndef __NIJI_D_struct__libc_fpstate
-#  define __NIJI_D_struct__libc_fpstate 1
-struct _libc_fpstate {
-  unsigned short cwd;
-  unsigned short swd;
-  unsigned short ftw;
-  unsigned short fop;
-  unsigned long rip;
-  unsigned long rdp;
-  unsigned int mxcsr;
-  unsigned int mxcr_mask;
-  struct _libc_fpxreg _st[8];
-  struct _libc_xmmreg _xmm[16];
-  unsigned int __glibc_reserved1[24];
-};
-# endif
-# ifndef __NIJI_D_struct__libc_fpxreg
-#  define __NIJI_D_struct__libc_fpxreg 1
-struct _libc_fpxreg {
-  unsigned short significand[4];
-  unsigned short exponent;
-  unsigned short __glibc_reserved1[3];
-};
-# endif
-# ifndef __NIJI_D_struct__libc_xmmreg
-#  define __NIJI_D_struct__libc_xmmreg 1
-struct _libc_xmmreg {
-  unsigned int element[4];
-};
-# endif
-# ifndef __NIJI_D_stack_t
-#  define __NIJI_D_stack_t 1
-typedef struct {
-  void * ss_sp;
-  int ss_flags;
-  unsigned long ss_size;
-} stack_t;
-# endif
-# ifndef __NIJI_D_gregset_t
-#  define __NIJI_D_gregset_t 1
-typedef long long gregset_t[23];
-# endif
-# ifndef __NIJI_D_fpregset_t
-#  define __NIJI_D_fpregset_t 1
-typedef struct _libc_fpstate * fpregset_t;
-# endif
-# ifndef __NIJI_D_mcontext_t
-#  define __NIJI_D_mcontext_t 1
-typedef struct {
-  gregset_t gregs;
-  fpregset_t fpregs;
-  unsigned long long __reserved1[8];
-} mcontext_t;
-# endif
-# ifndef __NIJI_D___sigset_t
-#  define __NIJI_D___sigset_t 1
-typedef struct {
-  unsigned long __val[16];
-} __sigset_t;
-# endif
-# ifndef __NIJI_D_sigset_t
-#  define __NIJI_D_sigset_t 1
-typedef __sigset_t sigset_t;
-# endif
-# ifndef __NIJI_D_struct__libc_fpxreg
-#  define __NIJI_D_struct__libc_fpxreg 1
-struct _libc_fpxreg {
-  unsigned short significand[4];
-  unsigned short exponent;
-  unsigned short __glibc_reserved1[3];
-};
-# endif
-# ifndef __NIJI_D_struct__libc_xmmreg
-#  define __NIJI_D_struct__libc_xmmreg 1
-struct _libc_xmmreg {
-  unsigned int element[4];
-};
-# endif
-# ifndef __NIJI_D_struct__libc_fpstate
-#  define __NIJI_D_struct__libc_fpstate 1
-struct _libc_fpstate {
-  unsigned short cwd;
-  unsigned short swd;
-  unsigned short ftw;
-  unsigned short fop;
-  unsigned long rip;
-  unsigned long rdp;
-  unsigned int mxcsr;
-  unsigned int mxcr_mask;
-  struct _libc_fpxreg _st[8];
-  struct _libc_xmmreg _xmm[16];
-  unsigned int __glibc_reserved1[24];
-};
-# endif
-# ifndef __NIJI_D_struct_ucontext_t
-#  define __NIJI_D_struct_ucontext_t 1
-struct ucontext_t {
-  unsigned long uc_flags;
-  struct ucontext_t * uc_link;
-  stack_t uc_stack;
-  mcontext_t uc_mcontext;
-  sigset_t uc_sigmask;
-  struct _libc_fpstate __fpregs_mem;
-  unsigned long long __ssp[4];
-};
 # endif
 #endif
 #if defined __USE_MISC
@@ -361,7 +239,7 @@ struct sigcontext {
 };
 # endif
 #endif
-#if defined __USE_MISC || (__NIJI_POSIX < 200809 && __NIJI_XSI >= 450)
+#if defined __USE_MISC || (!defined __USE_XOPEN2K8 && (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # ifndef __NIJI_D_struct_sigstack
 #  define __NIJI_D_struct_sigstack 1
 struct sigstack {
@@ -371,16 +249,51 @@ struct sigstack {
 };
 # endif
 #endif
-#if __NIJI_POSIX >= 199309
-# ifndef __NIJI_D_union_sigval
-#  define __NIJI_D_union_sigval 1
-union sigval {
-  int sival_int;
-  void * sival_ptr;
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_struct__libc_fpxreg
+#  define __NIJI_D_struct__libc_fpxreg 1
+struct _libc_fpxreg {
+  unsigned short significand[4];
+  unsigned short exponent;
+  unsigned short __glibc_reserved1[3];
 };
 # endif
-#endif
-#if (__NIJI_POSIX >= 200809 && __NIJI_CXX < 1) || (__NIJI_ISOC < 2023 && __NIJI_XSI >= 450)
+# ifndef __NIJI_D_struct__libc_xmmreg
+#  define __NIJI_D_struct__libc_xmmreg 1
+struct _libc_xmmreg {
+  unsigned int element[4];
+};
+# endif
+# ifndef __NIJI_D_struct__libc_fpstate
+#  define __NIJI_D_struct__libc_fpstate 1
+struct _libc_fpstate {
+  unsigned short cwd;
+  unsigned short swd;
+  unsigned short ftw;
+  unsigned short fop;
+  unsigned long rip;
+  unsigned long rdp;
+  unsigned int mxcsr;
+  unsigned int mxcr_mask;
+  struct _libc_fpxreg _st[8];
+  struct _libc_xmmreg _xmm[16];
+  unsigned int __glibc_reserved1[24];
+};
+# endif
+# ifndef __NIJI_D_struct__libc_fpxreg
+#  define __NIJI_D_struct__libc_fpxreg 1
+struct _libc_fpxreg {
+  unsigned short significand[4];
+  unsigned short exponent;
+  unsigned short __glibc_reserved1[3];
+};
+# endif
+# ifndef __NIJI_D_struct__libc_xmmreg
+#  define __NIJI_D_struct__libc_xmmreg 1
+struct _libc_xmmreg {
+  unsigned int element[4];
+};
+# endif
 # ifndef __NIJI_D_stack_t
 #  define __NIJI_D_stack_t 1
 typedef struct {
@@ -457,302 +370,17 @@ struct ucontext_t {
   unsigned long long __ssp[4];
 };
 # endif
-# ifndef __NIJI_D_ucontext_t
-#  define __NIJI_D_ucontext_t 1
-typedef struct ucontext_t ucontext_t;
+#endif
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_union_sigval
+#  define __NIJI_D_union_sigval 1
+union sigval {
+  int sival_int;
+  void * sival_ptr;
+};
 # endif
 #endif
-#if 1
-# ifndef __NIJI_D___blkcnt64_t
-#  define __NIJI_D___blkcnt64_t 1
-typedef long __blkcnt64_t;
-# endif
-# ifndef __NIJI_D___blkcnt_t
-#  define __NIJI_D___blkcnt_t 1
-typedef long __blkcnt_t;
-# endif
-# ifndef __NIJI_D___blksize_t
-#  define __NIJI_D___blksize_t 1
-typedef long __blksize_t;
-# endif
-# ifndef __NIJI_D___caddr_t
-#  define __NIJI_D___caddr_t 1
-typedef char * __caddr_t;
-# endif
-# ifndef __NIJI_D___clock_t
-#  define __NIJI_D___clock_t 1
-typedef long __clock_t;
-# endif
-# ifndef __NIJI_D___clockid_t
-#  define __NIJI_D___clockid_t 1
-typedef int __clockid_t;
-# endif
-# ifndef __NIJI_D___daddr_t
-#  define __NIJI_D___daddr_t 1
-typedef int __daddr_t;
-# endif
-# ifndef __NIJI_D___dev_t
-#  define __NIJI_D___dev_t 1
-typedef unsigned long __dev_t;
-# endif
-# ifndef __NIJI_D___fsblkcnt64_t
-#  define __NIJI_D___fsblkcnt64_t 1
-typedef unsigned long __fsblkcnt64_t;
-# endif
-# ifndef __NIJI_D___fsblkcnt_t
-#  define __NIJI_D___fsblkcnt_t 1
-typedef unsigned long __fsblkcnt_t;
-# endif
-# ifndef __NIJI_D___fsfilcnt64_t
-#  define __NIJI_D___fsfilcnt64_t 1
-typedef unsigned long __fsfilcnt64_t;
-# endif
-# ifndef __NIJI_D___fsfilcnt_t
-#  define __NIJI_D___fsfilcnt_t 1
-typedef unsigned long __fsfilcnt_t;
-# endif
-# ifndef __NIJI_D___fsid_t
-#  define __NIJI_D___fsid_t 1
-typedef struct {
-  int __val[2];
-} __fsid_t;
-# endif
-# ifndef __NIJI_D___fsword_t
-#  define __NIJI_D___fsword_t 1
-typedef long __fsword_t;
-# endif
-# ifndef __NIJI_D___gid_t
-#  define __NIJI_D___gid_t 1
-typedef unsigned int __gid_t;
-# endif
-# ifndef __NIJI_D___id_t
-#  define __NIJI_D___id_t 1
-typedef unsigned int __id_t;
-# endif
-# ifndef __NIJI_D___ino64_t
-#  define __NIJI_D___ino64_t 1
-typedef unsigned long __ino64_t;
-# endif
-# ifndef __NIJI_D___ino_t
-#  define __NIJI_D___ino_t 1
-typedef unsigned long __ino_t;
-# endif
-# ifndef __NIJI_D___int16_t
-#  define __NIJI_D___int16_t 1
-typedef short __int16_t;
-# endif
-# ifndef __NIJI_D___int32_t
-#  define __NIJI_D___int32_t 1
-typedef int __int32_t;
-# endif
-# ifndef __NIJI_D___int64_t
-#  define __NIJI_D___int64_t 1
-typedef long __int64_t;
-# endif
-# ifndef __NIJI_D___int8_t
-#  define __NIJI_D___int8_t 1
-typedef signed char __int8_t;
-# endif
-# ifndef __NIJI_D___int_least16_t
-#  define __NIJI_D___int_least16_t 1
-typedef short __int_least16_t;
-# endif
-# ifndef __NIJI_D___int_least32_t
-#  define __NIJI_D___int_least32_t 1
-typedef int __int_least32_t;
-# endif
-# ifndef __NIJI_D___int_least64_t
-#  define __NIJI_D___int_least64_t 1
-typedef long __int_least64_t;
-# endif
-# ifndef __NIJI_D___int_least8_t
-#  define __NIJI_D___int_least8_t 1
-typedef signed char __int_least8_t;
-# endif
-# ifndef __NIJI_D___intmax_t
-#  define __NIJI_D___intmax_t 1
-typedef long __intmax_t;
-# endif
-# ifndef __NIJI_D___intptr_t
-#  define __NIJI_D___intptr_t 1
-typedef long __intptr_t;
-# endif
-# ifndef __NIJI_D___key_t
-#  define __NIJI_D___key_t 1
-typedef int __key_t;
-# endif
-# ifndef __NIJI_D___loff_t
-#  define __NIJI_D___loff_t 1
-typedef long __loff_t;
-# endif
-# ifndef __NIJI_D___mode_t
-#  define __NIJI_D___mode_t 1
-typedef unsigned int __mode_t;
-# endif
-# ifndef __NIJI_D___nlink_t
-#  define __NIJI_D___nlink_t 1
-typedef unsigned long __nlink_t;
-# endif
-# ifndef __NIJI_D___off64_t
-#  define __NIJI_D___off64_t 1
-typedef long __off64_t;
-# endif
-# ifndef __NIJI_D___off_t
-#  define __NIJI_D___off_t 1
-typedef long __off_t;
-# endif
-# ifndef __NIJI_D___pid_t
-#  define __NIJI_D___pid_t 1
-typedef int __pid_t;
-# endif
-# ifndef __NIJI_D___quad_t
-#  define __NIJI_D___quad_t 1
-typedef long __quad_t;
-# endif
-# ifndef __NIJI_D___rlim64_t
-#  define __NIJI_D___rlim64_t 1
-typedef unsigned long __rlim64_t;
-# endif
-# ifndef __NIJI_D___rlim_t
-#  define __NIJI_D___rlim_t 1
-typedef unsigned long __rlim_t;
-# endif
-# ifndef __NIJI_D___sig_atomic_t
-#  define __NIJI_D___sig_atomic_t 1
-typedef int __sig_atomic_t;
-# endif
-# ifndef __NIJI_D___sighandler_t
-#  define __NIJI_D___sighandler_t 1
-typedef void (*__sighandler_t)(int);
-# endif
-# ifndef __NIJI_D___socklen_t
-#  define __NIJI_D___socklen_t 1
-typedef unsigned int __socklen_t;
-# endif
-# ifndef __NIJI_D___ssize_t
-#  define __NIJI_D___ssize_t 1
-typedef long __ssize_t;
-# endif
-# ifndef __NIJI_D___suseconds64_t
-#  define __NIJI_D___suseconds64_t 1
-typedef long __suseconds64_t;
-# endif
-# ifndef __NIJI_D___suseconds_t
-#  define __NIJI_D___suseconds_t 1
-typedef long __suseconds_t;
-# endif
-# ifndef __NIJI_D___syscall_slong_t
-#  define __NIJI_D___syscall_slong_t 1
-typedef long __syscall_slong_t;
-# endif
-# ifndef __NIJI_D___syscall_ulong_t
-#  define __NIJI_D___syscall_ulong_t 1
-typedef unsigned long __syscall_ulong_t;
-# endif
-# ifndef __NIJI_D___time_t
-#  define __NIJI_D___time_t 1
-typedef long __time_t;
-# endif
-# ifndef __NIJI_D___timer_t
-#  define __NIJI_D___timer_t 1
-typedef void * __timer_t;
-# endif
-# ifndef __NIJI_D___u_char
-#  define __NIJI_D___u_char 1
-typedef unsigned char __u_char;
-# endif
-# ifndef __NIJI_D___u_int
-#  define __NIJI_D___u_int 1
-typedef unsigned int __u_int;
-# endif
-# ifndef __NIJI_D___u_long
-#  define __NIJI_D___u_long 1
-typedef unsigned long __u_long;
-# endif
-# ifndef __NIJI_D___u_quad_t
-#  define __NIJI_D___u_quad_t 1
-typedef unsigned long __u_quad_t;
-# endif
-# ifndef __NIJI_D___u_short
-#  define __NIJI_D___u_short 1
-typedef unsigned short __u_short;
-# endif
-# ifndef __NIJI_D___uid_t
-#  define __NIJI_D___uid_t 1
-typedef unsigned int __uid_t;
-# endif
-# ifndef __NIJI_D___uint16_t
-#  define __NIJI_D___uint16_t 1
-typedef unsigned short __uint16_t;
-# endif
-# ifndef __NIJI_D___uint32_t
-#  define __NIJI_D___uint32_t 1
-typedef unsigned int __uint32_t;
-# endif
-# ifndef __NIJI_D___uint64_t
-#  define __NIJI_D___uint64_t 1
-typedef unsigned long __uint64_t;
-# endif
-# ifndef __NIJI_D___uint8_t
-#  define __NIJI_D___uint8_t 1
-typedef unsigned char __uint8_t;
-# endif
-# ifndef __NIJI_D___uint_least16_t
-#  define __NIJI_D___uint_least16_t 1
-typedef unsigned short __uint_least16_t;
-# endif
-# ifndef __NIJI_D___uint_least32_t
-#  define __NIJI_D___uint_least32_t 1
-typedef unsigned int __uint_least32_t;
-# endif
-# ifndef __NIJI_D___uint_least64_t
-#  define __NIJI_D___uint_least64_t 1
-typedef unsigned long __uint_least64_t;
-# endif
-# ifndef __NIJI_D___uint_least8_t
-#  define __NIJI_D___uint_least8_t 1
-typedef unsigned char __uint_least8_t;
-# endif
-# ifndef __NIJI_D___uintmax_t
-#  define __NIJI_D___uintmax_t 1
-typedef unsigned long __uintmax_t;
-# endif
-# ifndef __NIJI_D___useconds_t
-#  define __NIJI_D___useconds_t 1
-typedef unsigned int __useconds_t;
-# endif
-# ifndef __NIJI_D_sig_atomic_t
-#  define __NIJI_D_sig_atomic_t 1
-typedef int sig_atomic_t;
-# endif
-#endif
-#if __NIJI_DYNSTACK
-# ifndef __NIJI_D_gid_t
-#  define __NIJI_D_gid_t 1
-typedef unsigned int gid_t;
-# endif
-# ifndef __NIJI_D_intptr_t
-#  define __NIJI_D_intptr_t 1
-typedef long intptr_t;
-# endif
-# ifndef __NIJI_D_off_t
-#  define __NIJI_D_off_t 1
-typedef long off_t;
-# endif
-# ifndef __NIJI_D_socklen_t
-#  define __NIJI_D_socklen_t 1
-typedef unsigned int socklen_t;
-# endif
-# ifndef __NIJI_D_ssize_t
-#  define __NIJI_D_ssize_t 1
-typedef long ssize_t;
-# endif
-# ifndef __NIJI_D_useconds_t
-#  define __NIJI_D_useconds_t 1
-typedef unsigned int useconds_t;
-# endif
-#endif
-#if __NIJI_POSIX >= 1
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D___sigset_t
 #  define __NIJI_D___sigset_t 1
 typedef struct {
@@ -764,7 +392,7 @@ typedef struct {
 typedef __sigset_t sigset_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 199309
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -773,7 +401,7 @@ union pthread_attr_t {
 };
 typedef union pthread_attr_t pthread_attr_t;
 # endif
-# if __NIJI_POSIX >= 199309
+# if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -784,7 +412,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if __NIJI_POSIX >= 199309
+#  if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -830,8 +458,8 @@ typedef struct sigevent sigevent_t;
 typedef long time_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
-# if __NIJI_POSIX >= 199309
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -842,7 +470,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if __NIJI_POSIX >= 199309
+#  if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -851,7 +479,7 @@ typedef union {
 } __sigval_t;
 #  endif
 # endif
-# if __NIJI_POSIX >= 199309
+# if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -862,7 +490,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if __NIJI_POSIX >= 199309
+#  if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -898,7 +526,7 @@ typedef struct {
 } siginfo_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 199506
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D___atomic_wide_counter
 #  define __NIJI_D___atomic_wide_counter 1
 typedef union {
@@ -992,7 +620,7 @@ typedef int pthread_once_t;
 typedef unsigned long pthread_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 200112
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_pthread_barrier_t
 #  define __NIJI_D_pthread_barrier_t 1
 typedef union {
@@ -1012,17 +640,7 @@ typedef union {
 typedef int volatile pthread_spinlock_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 400
-# ifndef __NIJI_D_pid_t
-#  define __NIJI_D_pid_t 1
-typedef int pid_t;
-# endif
-# ifndef __NIJI_D_uid_t
-#  define __NIJI_D_uid_t 1
-typedef unsigned int uid_t;
-# endif
-#endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct___pthread_rwlock_arch_t
 #  define __NIJI_D_struct___pthread_rwlock_arch_t 1
 struct __pthread_rwlock_arch_t {
@@ -1057,7 +675,548 @@ typedef union {
 } pthread_rwlockattr_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_pid_t
+#  define __NIJI_D_pid_t 1
+typedef int pid_t;
+# endif
+# ifndef __NIJI_D_uid_t
+#  define __NIJI_D_uid_t 1
+typedef unsigned int uid_t;
+# endif
+#endif
+#if (defined __USE_XOPEN2K8 && __NIJI_CXX < 1) || (__NIJI_ISOC < 2023 && (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
+# ifndef __NIJI_D_stack_t
+#  define __NIJI_D_stack_t 1
+typedef struct {
+  void * ss_sp;
+  int ss_flags;
+  unsigned long ss_size;
+} stack_t;
+# endif
+# ifndef __NIJI_D_gregset_t
+#  define __NIJI_D_gregset_t 1
+typedef long long gregset_t[23];
+# endif
+# ifndef __NIJI_D_fpregset_t
+#  define __NIJI_D_fpregset_t 1
+typedef struct _libc_fpstate * fpregset_t;
+# endif
+# ifndef __NIJI_D_mcontext_t
+#  define __NIJI_D_mcontext_t 1
+typedef struct {
+  gregset_t gregs;
+  fpregset_t fpregs;
+  unsigned long long __reserved1[8];
+} mcontext_t;
+# endif
+# ifndef __NIJI_D___sigset_t
+#  define __NIJI_D___sigset_t 1
+typedef struct {
+  unsigned long __val[16];
+} __sigset_t;
+# endif
+# ifndef __NIJI_D_sigset_t
+#  define __NIJI_D_sigset_t 1
+typedef __sigset_t sigset_t;
+# endif
+# ifndef __NIJI_D_struct__libc_fpxreg
+#  define __NIJI_D_struct__libc_fpxreg 1
+struct _libc_fpxreg {
+  unsigned short significand[4];
+  unsigned short exponent;
+  unsigned short __glibc_reserved1[3];
+};
+# endif
+# ifndef __NIJI_D_struct__libc_xmmreg
+#  define __NIJI_D_struct__libc_xmmreg 1
+struct _libc_xmmreg {
+  unsigned int element[4];
+};
+# endif
+# ifndef __NIJI_D_struct__libc_fpstate
+#  define __NIJI_D_struct__libc_fpstate 1
+struct _libc_fpstate {
+  unsigned short cwd;
+  unsigned short swd;
+  unsigned short ftw;
+  unsigned short fop;
+  unsigned long rip;
+  unsigned long rdp;
+  unsigned int mxcsr;
+  unsigned int mxcr_mask;
+  struct _libc_fpxreg _st[8];
+  struct _libc_xmmreg _xmm[16];
+  unsigned int __glibc_reserved1[24];
+};
+# endif
+# ifndef __NIJI_D_struct_ucontext_t
+#  define __NIJI_D_struct_ucontext_t 1
+struct ucontext_t {
+  unsigned long uc_flags;
+  struct ucontext_t * uc_link;
+  stack_t uc_stack;
+  mcontext_t uc_mcontext;
+  sigset_t uc_sigmask;
+  struct _libc_fpstate __fpregs_mem;
+  unsigned long long __ssp[4];
+};
+# endif
+# ifndef __NIJI_D_ucontext_t
+#  define __NIJI_D_ucontext_t 1
+typedef struct ucontext_t ucontext_t;
+# endif
+#endif
+#if 1
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __blkcnt64_t;
+#  else
+typedef long __blkcnt64_t;
+#  endif
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __fsblkcnt64_t;
+#  else
+typedef unsigned long __fsblkcnt64_t;
+#  endif
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __fsfilcnt64_t;
+#  else
+typedef unsigned long __fsfilcnt64_t;
+#  endif
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
+# ifndef __NIJI_D___ino64_t
+#  define __NIJI_D___ino64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __ino64_t;
+#  else
+typedef unsigned long __ino64_t;
+#  endif
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+#  ifdef __INT16_TYPE__
+typedef __INT16_TYPE__ __int16_t;
+#  else
+typedef short __int16_t;
+#  endif
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+#  ifdef __INT32_TYPE__
+typedef __INT32_TYPE__ __int32_t;
+#  else
+typedef int __int32_t;
+#  endif
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __int64_t;
+#  else
+typedef long __int64_t;
+#  endif
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+#  ifdef __INT8_TYPE__
+typedef __INT8_TYPE__ __int8_t;
+#  else
+typedef signed char __int8_t;
+#  endif
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+#  ifdef __INT_LEAST16_TYPE__
+typedef __INT_LEAST16_TYPE__ __int_least16_t;
+#  else
+typedef short __int_least16_t;
+#  endif
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+#  ifdef __INT_LEAST32_TYPE__
+typedef __INT_LEAST32_TYPE__ __int_least32_t;
+#  else
+typedef int __int_least32_t;
+#  endif
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+#  ifdef __INT_LEAST64_TYPE__
+typedef __INT_LEAST64_TYPE__ __int_least64_t;
+#  else
+typedef long __int_least64_t;
+#  endif
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+#  ifdef __INT_LEAST8_TYPE__
+typedef __INT_LEAST8_TYPE__ __int_least8_t;
+#  else
+typedef signed char __int_least8_t;
+#  endif
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+#  ifdef __INTMAX_TYPE__
+typedef __INTMAX_TYPE__ __intmax_t;
+#  else
+typedef long __intmax_t;
+#  endif
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+#  ifdef __INTPTR_TYPE__
+typedef __INTPTR_TYPE__ __intptr_t;
+#  else
+typedef long __intptr_t;
+#  endif
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __loff_t;
+#  else
+typedef long __loff_t;
+#  endif
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __off64_t;
+#  else
+typedef long __off64_t;
+#  endif
+# endif
+# ifndef __NIJI_D___off_t
+#  define __NIJI_D___off_t 1
+typedef long __off_t;
+# endif
+# ifndef __NIJI_D___pid_t
+#  define __NIJI_D___pid_t 1
+typedef int __pid_t;
+# endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __quad_t;
+#  else
+typedef long __quad_t;
+#  endif
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __rlim64_t;
+#  else
+typedef unsigned long __rlim64_t;
+#  endif
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___sighandler_t
+#  define __NIJI_D___sighandler_t 1
+typedef void (*__sighandler_t)(int);
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+#  ifdef __PTRDIFF_TYPE__
+typedef __PTRDIFF_TYPE__ __ssize_t;
+#  else
+typedef long __ssize_t;
+#  endif
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __suseconds64_t;
+#  else
+typedef long __suseconds64_t;
+#  endif
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __u_quad_t;
+#  else
+typedef unsigned long __u_quad_t;
+#  endif
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+#  ifdef __UINT16_TYPE__
+typedef __UINT16_TYPE__ __uint16_t;
+#  else
+typedef unsigned short __uint16_t;
+#  endif
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+#  ifdef __UINT32_TYPE__
+typedef __UINT32_TYPE__ __uint32_t;
+#  else
+typedef unsigned int __uint32_t;
+#  endif
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __uint64_t;
+#  else
+typedef unsigned long __uint64_t;
+#  endif
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+#  ifdef __UINT8_TYPE__
+typedef __UINT8_TYPE__ __uint8_t;
+#  else
+typedef unsigned char __uint8_t;
+#  endif
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+#  ifdef __UINT_LEAST16_TYPE__
+typedef __UINT_LEAST16_TYPE__ __uint_least16_t;
+#  else
+typedef unsigned short __uint_least16_t;
+#  endif
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+#  ifdef __UINT_LEAST32_TYPE__
+typedef __UINT_LEAST32_TYPE__ __uint_least32_t;
+#  else
+typedef unsigned int __uint_least32_t;
+#  endif
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+#  ifdef __UINT_LEAST64_TYPE__
+typedef __UINT_LEAST64_TYPE__ __uint_least64_t;
+#  else
+typedef unsigned long __uint_least64_t;
+#  endif
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+#  ifdef __UINT_LEAST8_TYPE__
+typedef __UINT_LEAST8_TYPE__ __uint_least8_t;
+#  else
+typedef unsigned char __uint_least8_t;
+#  endif
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+#  ifdef __UINTMAX_TYPE__
+typedef __UINTMAX_TYPE__ __uintmax_t;
+#  else
+typedef unsigned long __uintmax_t;
+#  endif
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
+# endif
+# ifndef __NIJI_D_sig_atomic_t
+#  define __NIJI_D_sig_atomic_t 1
+typedef int sig_atomic_t;
+# endif
+#endif
+#if __NIJI_DYNSTACK
+# ifndef __NIJI_D_gid_t
+#  define __NIJI_D_gid_t 1
+typedef unsigned int gid_t;
+# endif
+# ifndef __NIJI_D_intptr_t
+#  define __NIJI_D_intptr_t 1
+#  ifdef __INTPTR_TYPE__
+typedef __INTPTR_TYPE__ intptr_t;
+#  else
+typedef long intptr_t;
+#  endif
+# endif
+# ifndef __NIJI_D_off_t
+#  define __NIJI_D_off_t 1
+typedef long off_t;
+# endif
+# ifndef __NIJI_D_socklen_t
+#  define __NIJI_D_socklen_t 1
+typedef unsigned int socklen_t;
+# endif
+# ifndef __NIJI_D_ssize_t
+#  define __NIJI_D_ssize_t 1
+#  ifdef __PTRDIFF_TYPE__
+typedef __PTRDIFF_TYPE__ ssize_t;
+#  else
+typedef long ssize_t;
+#  endif
+# endif
+# ifndef __NIJI_D_useconds_t
+#  define __NIJI_D_useconds_t 1
+typedef unsigned int useconds_t;
+# endif
+#endif
+#if defined __USE_GNU
+# ifndef __NIJI_D_off64_t
+#  define __NIJI_D_off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ off64_t;
+#  else
+typedef long off64_t;
+#  endif
+# endif
+# ifndef __NIJI_D_sighandler_t
+#  define __NIJI_D_sighandler_t 1
+typedef void (*sighandler_t)(int);
+# endif
+#endif
+#if defined __USE_MISC
+# ifndef __NIJI_D_sig_t
+#  define __NIJI_D_sig_t 1
+typedef void (*sig_t)(int);
+# endif
+# ifndef __NIJI_D_union_sigval
+#  define __NIJI_D_union_sigval 1
+union sigval {
+  int sival_int;
+  void * sival_ptr;
+};
+# endif
+# ifndef __NIJI_D_sigval_t
+#  define __NIJI_D_sigval_t 1
+typedef union sigval sigval_t;
+# endif
+#endif
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_fpregset_t
 #  define __NIJI_D_fpregset_t 1
 typedef struct _libc_fpstate * fpregset_t;
@@ -1088,7 +1247,11 @@ typedef struct {
 # endif
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
+#  ifdef __SIZE_TYPE__
+typedef __SIZE_TYPE__ size_t;
+#  else
 typedef unsigned long size_t;
+#  endif
 # endif
 # ifndef __NIJI_D_stack_t
 #  define __NIJI_D_stack_t 1
@@ -1097,33 +1260,6 @@ typedef struct {
   int ss_flags;
   unsigned long ss_size;
 } stack_t;
-# endif
-#endif
-#if defined __USE_GNU
-# ifndef __NIJI_D_off64_t
-#  define __NIJI_D_off64_t 1
-typedef long off64_t;
-# endif
-# ifndef __NIJI_D_sighandler_t
-#  define __NIJI_D_sighandler_t 1
-typedef void (*sighandler_t)(int);
-# endif
-#endif
-#if defined __USE_MISC
-# ifndef __NIJI_D_sig_t
-#  define __NIJI_D_sig_t 1
-typedef void (*sig_t)(int);
-# endif
-# ifndef __NIJI_D_union_sigval
-#  define __NIJI_D_union_sigval 1
-union sigval {
-  int sival_int;
-  void * sival_ptr;
-};
-# endif
-# ifndef __NIJI_D_sigval_t
-#  define __NIJI_D_sigval_t 1
-typedef union sigval sigval_t;
 # endif
 #endif
 #if __NIJI_DYNSTACK
@@ -1152,6 +1288,113 @@ extern int optopt;
 # ifndef __NIJI_D_environ
 #  define __NIJI_D_environ 1
 extern char * * environ;
+# endif
+#endif
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_kill
+#  define __NIJI_D_kill 1
+extern int kill (__pid_t, int) __NIJI_NOTHROW;
+# endif
+# ifndef __cplusplus
+struct sigaction;
+# endif
+# ifndef __NIJI_D_sigaction
+#  define __NIJI_D_sigaction 1
+extern int sigaction (int, const struct sigaction *, struct sigaction *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_sigaddset
+#  define __NIJI_D_sigaddset 1
+extern int sigaddset (sigset_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_sigdelset
+#  define __NIJI_D_sigdelset 1
+extern int sigdelset (sigset_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_sigemptyset
+#  define __NIJI_D_sigemptyset 1
+extern int sigemptyset (sigset_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_sigfillset
+#  define __NIJI_D_sigfillset 1
+extern int sigfillset (sigset_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_sigismember
+#  define __NIJI_D_sigismember 1
+extern int sigismember (const sigset_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_sigpending
+#  define __NIJI_D_sigpending 1
+extern int sigpending (sigset_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_sigprocmask
+#  define __NIJI_D_sigprocmask 1
+extern int sigprocmask (int, const sigset_t *, sigset_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_sigsuspend
+#  define __NIJI_D_sigsuspend 1
+extern int sigsuspend (const sigset_t *) __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __cplusplus
+union sigval;
+# endif
+# ifndef __NIJI_D_sigqueue
+#  define __NIJI_D_sigqueue 1
+extern int sigqueue (__pid_t, int, const union sigval ) __NIJI_NOTHROW;
+# endif
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_sigtimedwait
+#  define __NIJI_D_sigtimedwait 1
+extern int sigtimedwait (const sigset_t *, siginfo_t *, const struct timespec *) __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_sigwaitinfo
+#  define __NIJI_D_sigwaitinfo 1
+extern int sigwaitinfo (const sigset_t *, siginfo_t *) __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_pthread_kill
+#  define __NIJI_D_pthread_kill 1
+extern int pthread_kill (pthread_t, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___sigset_t
+#  define __NIJI_D___sigset_t 1
+typedef struct {
+  unsigned long __val[16];
+} __sigset_t;
+# endif
+# ifndef __NIJI_D_pthread_sigmask
+#  define __NIJI_D_pthread_sigmask 1
+extern int pthread_sigmask (int, const __sigset_t *, __sigset_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_sigwait
+#  define __NIJI_D_sigwait 1
+extern int sigwait (const sigset_t *, int *) __attribute__ ((__nonnull__ (1, 2)));
+# endif
+#endif
+#if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_sighold
+#  define __NIJI_D_sighold 1
+extern int sighold (int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
+# endif
+# ifndef __NIJI_D_sigignore
+#  define __NIJI_D_sigignore 1
+extern int sigignore (int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
+# endif
+# ifndef __NIJI_D_sigpause
+#  define __NIJI_D_sigpause 1
+extern int sigpause (int) __asm__ ("__xpg_sigpause") __attribute__ ((__deprecated__));
+# endif
+# ifndef __NIJI_D_sigrelse
+#  define __NIJI_D_sigrelse 1
+extern int sigrelse (int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
+# endif
+# ifndef __NIJI_D_sigset
+#  define __NIJI_D_sigset 1
+extern __sighandler_t sigset (int, __sighandler_t) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 #endif
 #if 1
@@ -1303,7 +1546,7 @@ extern int fsync (int);
 # endif
 # ifndef __NIJI_D_ftruncate
 #  define __NIJI_D_ftruncate 1
-#  if (__NIJI_POSIX >= 199309 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
+#  if ((defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !__NIJI_FOB64) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
 #   if __NIJI_FOB64
 extern int ftruncate (int, __off64_t) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
 #   else
@@ -1423,7 +1666,7 @@ extern int linkat (int, const char *, int, const char *, int) __NIJI_NOTHROW __a
 # endif
 # ifndef __NIJI_D_lockf
 #  define __NIJI_D_lockf 1
-#  if (defined __USE_MISC && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#  if (defined __USE_MISC && !__NIJI_FOB64) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 #   if __NIJI_FOB64
 extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #   else
@@ -1459,7 +1702,7 @@ extern int pipe (int [2]) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_pread
 #  define __NIJI_D_pread 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
+#  if (defined __USE_XOPEN2K8 && !__NIJI_FOB64) || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
 extern ssize_t pread (int, void *, size_t, __off_t) __NIJI_FWUR;
 #  elif __NIJI_FOB64
 extern ssize_t pread (int, void *, size_t, __off64_t) __asm__ ("pread64") __NIJI_FWUR;
@@ -1471,7 +1714,7 @@ extern int profil (short unsigned int *, size_t, size_t, unsigned int) __NIJI_NO
 # endif
 # ifndef __NIJI_D_pwrite
 #  define __NIJI_D_pwrite 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_LFS || __NIJI_LFS64
+#  if (defined __USE_XOPEN2K8 && !__NIJI_FOB64) || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
 #   if __NIJI_FOB64
 extern ssize_t pwrite (int, const void *, size_t, __off64_t) __asm__ ("pwrite64") __NIJI_FWUR;
 #   else
@@ -1595,7 +1838,7 @@ extern int tcsetpgrp (int, __pid_t) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_truncate
 #  define __NIJI_D_truncate 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
+#  if (defined __USE_XOPEN2K8 && !__NIJI_FOB64) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
 #   if __NIJI_FOB64
 extern int truncate (const char *, __off64_t) __NIJI_NOTHROW __asm__ ("truncate64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #   else
@@ -1644,123 +1887,6 @@ extern int vhangup (void) __NIJI_NOTHROW;
 # ifndef __NIJI_D_write
 #  define __NIJI_D_write 1
 extern ssize_t write (int, const void *, size_t) __NIJI_FWUR;
-# endif
-#endif
-#if __NIJI_POSIX >= 1
-# ifndef __NIJI_D_kill
-#  define __NIJI_D_kill 1
-extern int kill (__pid_t, int) __NIJI_NOTHROW;
-# endif
-# ifndef __cplusplus
-struct sigaction;
-# endif
-# ifndef __NIJI_D_sigaction
-#  define __NIJI_D_sigaction 1
-extern int sigaction (int, const struct sigaction *, struct sigaction *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_sigaddset
-#  define __NIJI_D_sigaddset 1
-extern int sigaddset (sigset_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_sigdelset
-#  define __NIJI_D_sigdelset 1
-extern int sigdelset (sigset_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_sigemptyset
-#  define __NIJI_D_sigemptyset 1
-extern int sigemptyset (sigset_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_sigfillset
-#  define __NIJI_D_sigfillset 1
-extern int sigfillset (sigset_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_sigismember
-#  define __NIJI_D_sigismember 1
-extern int sigismember (const sigset_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_sigpending
-#  define __NIJI_D_sigpending 1
-extern int sigpending (sigset_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_sigprocmask
-#  define __NIJI_D_sigprocmask 1
-extern int sigprocmask (int, const sigset_t *, sigset_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_sigsuspend
-#  define __NIJI_D_sigsuspend 1
-extern int sigsuspend (const sigset_t *) __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if __NIJI_POSIX >= 199309
-# ifndef __cplusplus
-union sigval;
-# endif
-# ifndef __NIJI_D_sigqueue
-#  define __NIJI_D_sigqueue 1
-extern int sigqueue (__pid_t, int, const union sigval ) __NIJI_NOTHROW;
-# endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_sigtimedwait
-#  define __NIJI_D_sigtimedwait 1
-extern int sigtimedwait (const sigset_t *, siginfo_t *, const struct timespec *) __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_sigwaitinfo
-#  define __NIJI_D_sigwaitinfo 1
-extern int sigwaitinfo (const sigset_t *, siginfo_t *) __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if __NIJI_POSIX >= 199506
-# ifndef __NIJI_D_pthread_kill
-#  define __NIJI_D_pthread_kill 1
-extern int pthread_kill (pthread_t, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D___sigset_t
-#  define __NIJI_D___sigset_t 1
-typedef struct {
-  unsigned long __val[16];
-} __sigset_t;
-# endif
-# ifndef __NIJI_D_pthread_sigmask
-#  define __NIJI_D_pthread_sigmask 1
-extern int pthread_sigmask (int, const __sigset_t *, __sigset_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_sigwait
-#  define __NIJI_D_sigwait 1
-extern int sigwait (const sigset_t *, int *) __attribute__ ((__nonnull__ (1, 2)));
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
-# ifndef __NIJI_D_psiginfo
-#  define __NIJI_D_psiginfo 1
-extern void psiginfo (const siginfo_t *, const char *);
-# endif
-# ifndef __NIJI_D_psignal
-#  define __NIJI_D_psignal 1
-extern void psignal (int, const char *);
-# endif
-#endif
-#if __NIJI_XSI >= 450
-# ifndef __NIJI_D_sighold
-#  define __NIJI_D_sighold 1
-extern int sighold (int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
-# endif
-# ifndef __NIJI_D_sigignore
-#  define __NIJI_D_sigignore 1
-extern int sigignore (int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
-# endif
-# ifndef __NIJI_D_sigpause
-#  define __NIJI_D_sigpause 1
-extern int sigpause (int) __asm__ ("__xpg_sigpause") __attribute__ ((__deprecated__));
-# endif
-# ifndef __NIJI_D_sigrelse
-#  define __NIJI_D_sigrelse 1
-extern int sigrelse (int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
-# endif
-# ifndef __NIJI_D_sigset
-#  define __NIJI_D_sigset 1
-extern __sighandler_t sigset (int, __sighandler_t) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 #endif
 #if defined __USE_GNU
@@ -1917,7 +2043,7 @@ extern int sigsetmask (int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 extern __sighandler_t ssignal (int, __sighandler_t) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 450)
+#if defined __USE_MISC || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # ifndef __cplusplus
 struct sigstack;
 # endif
@@ -1926,7 +2052,7 @@ struct sigstack;
 extern int sigstack (struct sigstack *, struct sigstack *) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 450
+#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_killpg
 #  define __NIJI_D_killpg 1
 extern int killpg (__pid_t, int) __NIJI_NOTHROW;
@@ -1938,6 +2064,126 @@ extern int sigaltstack (const stack_t *, stack_t *) __NIJI_NOTHROW;
 # ifndef __NIJI_D_siginterrupt
 #  define __NIJI_D_siginterrupt 1
 extern int siginterrupt (int, int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
+# endif
+#endif
+#if defined __USE_XOPEN2K8
+# ifndef __NIJI_D_psiginfo
+#  define __NIJI_D_psiginfo 1
+extern void psiginfo (const siginfo_t *, const char *);
+# endif
+# ifndef __NIJI_D_psignal
+#  define __NIJI_D_psignal 1
+extern void psignal (int, const char *);
+# endif
+#endif
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_anon_SIGEV_NONE
+#  define __NIJI_D_anon_SIGEV_NONE 1
+#  if !defined SIGEV_SIGNAL || !defined SIGEV_NONE || !defined SIGEV_THREAD || !defined SIGEV_THREAD_ID
+enum {
+#  ifndef SIGEV_SIGNAL
+  SIGEV_SIGNAL = 0,
+#  endif
+#  ifndef SIGEV_NONE
+  SIGEV_NONE = 1,
+#  endif
+#  ifndef SIGEV_THREAD
+  SIGEV_THREAD = 2,
+#  endif
+#  ifndef SIGEV_THREAD_ID
+  SIGEV_THREAD_ID = 4,
+#  endif
+};
+#  ifndef __LINE__
+#   define SIGEV_SIGNAL 0
+#   define SIGEV_NONE 1
+#   define SIGEV_THREAD 2
+#   define SIGEV_THREAD_ID 4
+#  endif
+#  endif
+# endif
+#endif
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_anon_SI_ASYNCIO
+#  define __NIJI_D_anon_SI_ASYNCIO 1
+#  if !defined SI_ASYNCNL || !defined SI_DETHREAD || !defined SI_TKILL || !defined SI_SIGIO || !defined SI_ASYNCIO || !defined SI_MESGQ \
+    || !defined SI_TIMER || !defined SI_QUEUE || !defined SI_USER || !defined SI_KERNEL
+enum {
+#  ifndef SI_ASYNCNL
+  SI_ASYNCNL = -60,
+#  endif
+#  ifndef SI_DETHREAD
+  SI_DETHREAD = -7,
+#  endif
+#  ifndef SI_TKILL
+  SI_TKILL = -6,
+#  endif
+#  ifndef SI_SIGIO
+  SI_SIGIO = -5,
+#  endif
+#  ifndef SI_ASYNCIO
+  SI_ASYNCIO = -4,
+#  endif
+#  ifndef SI_MESGQ
+  SI_MESGQ = -3,
+#  endif
+#  ifndef SI_TIMER
+  SI_TIMER = -2,
+#  endif
+#  ifndef SI_QUEUE
+  SI_QUEUE = -1,
+#  endif
+#  ifndef SI_USER
+  SI_USER = 0,
+#  endif
+#  ifndef SI_KERNEL
+  SI_KERNEL = 128,
+#  endif
+};
+#  ifndef __LINE__
+#   define SI_ASYNCNL -60
+#   define SI_DETHREAD -7
+#   define SI_TKILL -6
+#   define SI_SIGIO -5
+#   define SI_ASYNCIO -4
+#   define SI_MESGQ -3
+#   define SI_TIMER -2
+#   define SI_QUEUE -1
+#   define SI_USER 0
+#   define SI_KERNEL 128
+#  endif
+#  endif
+# endif
+#endif
+#if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_anon_TRAP_BRANCH
+#  define __NIJI_D_anon_TRAP_BRANCH 1
+#  if !defined TRAP_BRKPT || !defined TRAP_TRACE || !defined TRAP_BRANCH || !defined TRAP_HWBKPT || !defined TRAP_UNK
+enum {
+#  ifndef TRAP_BRKPT
+  TRAP_BRKPT = 1,
+#  endif
+#  ifndef TRAP_TRACE
+  TRAP_TRACE = 2,
+#  endif
+#  ifndef TRAP_BRANCH
+  TRAP_BRANCH = 3,
+#  endif
+#  ifndef TRAP_HWBKPT
+  TRAP_HWBKPT = 4,
+#  endif
+#  ifndef TRAP_UNK
+  TRAP_UNK = 5,
+#  endif
+};
+#  ifndef __LINE__
+#   define TRAP_BRKPT 1
+#   define TRAP_TRACE 2
+#   define TRAP_BRANCH 3
+#   define TRAP_HWBKPT 4
+#   define TRAP_UNK 5
+#  endif
+#  endif
 # endif
 #endif
 #if __NIJI_DYNSTACK
@@ -3226,86 +3472,132 @@ enum {
 #  endif
 # endif
 #endif
-#if __NIJI_POSIX >= 199309
-# ifndef __NIJI_D_anon_SIGEV_NONE
-#  define __NIJI_D_anon_SIGEV_NONE 1
-#  if !defined SIGEV_SIGNAL || !defined SIGEV_NONE || !defined SIGEV_THREAD || !defined SIGEV_THREAD_ID
+#if defined __USE_GNU
+# ifndef __NIJI_D_anon_REG_CR2
+#  define __NIJI_D_anon_REG_CR2 1
+#  if !defined REG_R8 || !defined REG_R9 || !defined REG_R10 || !defined REG_R11 || !defined REG_R12 || !defined REG_R13 \
+    || !defined REG_R14 || !defined REG_R15 || !defined REG_RDI || !defined REG_RSI || !defined REG_RBP || !defined REG_RBX \
+    || !defined REG_RDX || !defined REG_RAX || !defined REG_RCX || !defined REG_RSP || !defined REG_RIP || !defined REG_EFL \
+    || !defined REG_CSGSFS || !defined REG_ERR || !defined REG_TRAPNO || !defined REG_OLDMASK || !defined REG_CR2
 enum {
-#  ifndef SIGEV_SIGNAL
-  SIGEV_SIGNAL = 0,
+#  ifndef REG_R8
+  REG_R8 = 0,
 #  endif
-#  ifndef SIGEV_NONE
-  SIGEV_NONE = 1,
+#  ifndef REG_R9
+  REG_R9 = 1,
 #  endif
-#  ifndef SIGEV_THREAD
-  SIGEV_THREAD = 2,
+#  ifndef REG_R10
+  REG_R10 = 2,
 #  endif
-#  ifndef SIGEV_THREAD_ID
-  SIGEV_THREAD_ID = 4,
+#  ifndef REG_R11
+  REG_R11 = 3,
+#  endif
+#  ifndef REG_R12
+  REG_R12 = 4,
+#  endif
+#  ifndef REG_R13
+  REG_R13 = 5,
+#  endif
+#  ifndef REG_R14
+  REG_R14 = 6,
+#  endif
+#  ifndef REG_R15
+  REG_R15 = 7,
+#  endif
+#  ifndef REG_RDI
+  REG_RDI = 8,
+#  endif
+#  ifndef REG_RSI
+  REG_RSI = 9,
+#  endif
+#  ifndef REG_RBP
+  REG_RBP = 10,
+#  endif
+#  ifndef REG_RBX
+  REG_RBX = 11,
+#  endif
+#  ifndef REG_RDX
+  REG_RDX = 12,
+#  endif
+#  ifndef REG_RAX
+  REG_RAX = 13,
+#  endif
+#  ifndef REG_RCX
+  REG_RCX = 14,
+#  endif
+#  ifndef REG_RSP
+  REG_RSP = 15,
+#  endif
+#  ifndef REG_RIP
+  REG_RIP = 16,
+#  endif
+#  ifndef REG_EFL
+  REG_EFL = 17,
+#  endif
+#  ifndef REG_CSGSFS
+  REG_CSGSFS = 18,
+#  endif
+#  ifndef REG_ERR
+  REG_ERR = 19,
+#  endif
+#  ifndef REG_TRAPNO
+  REG_TRAPNO = 20,
+#  endif
+#  ifndef REG_OLDMASK
+  REG_OLDMASK = 21,
+#  endif
+#  ifndef REG_CR2
+  REG_CR2 = 22,
 #  endif
 };
 #  ifndef __LINE__
-#   define SIGEV_SIGNAL 0
-#   define SIGEV_NONE 1
-#   define SIGEV_THREAD 2
-#   define SIGEV_THREAD_ID 4
+#   define REG_R8 0
+#   define REG_R9 1
+#   define REG_R10 2
+#   define REG_R11 3
+#   define REG_R12 4
+#   define REG_R13 5
+#   define REG_R14 6
+#   define REG_R15 7
+#   define REG_RDI 8
+#   define REG_RSI 9
+#   define REG_RBP 10
+#   define REG_RBX 11
+#   define REG_RDX 12
+#   define REG_RAX 13
+#   define REG_RCX 14
+#   define REG_RSP 15
+#   define REG_RIP 16
+#   define REG_EFL 17
+#   define REG_CSGSFS 18
+#   define REG_ERR 19
+#   define REG_TRAPNO 20
+#   define REG_OLDMASK 21
+#   define REG_CR2 22
 #  endif
 #  endif
 # endif
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
-# ifndef __NIJI_D_anon_SI_ASYNCIO
-#  define __NIJI_D_anon_SI_ASYNCIO 1
-#  if !defined SI_ASYNCNL || !defined SI_DETHREAD || !defined SI_TKILL || !defined SI_SIGIO || !defined SI_ASYNCIO || !defined SI_MESGQ \
-    || !defined SI_TIMER || !defined SI_QUEUE || !defined SI_USER || !defined SI_KERNEL
+#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_anon_SS_DISABLE
+#  define __NIJI_D_anon_SS_DISABLE 1
+#  if !defined SS_ONSTACK || !defined SS_DISABLE
 enum {
-#  ifndef SI_ASYNCNL
-  SI_ASYNCNL = -60,
+#  ifndef SS_ONSTACK
+  SS_ONSTACK = 1,
 #  endif
-#  ifndef SI_DETHREAD
-  SI_DETHREAD = -7,
-#  endif
-#  ifndef SI_TKILL
-  SI_TKILL = -6,
-#  endif
-#  ifndef SI_SIGIO
-  SI_SIGIO = -5,
-#  endif
-#  ifndef SI_ASYNCIO
-  SI_ASYNCIO = -4,
-#  endif
-#  ifndef SI_MESGQ
-  SI_MESGQ = -3,
-#  endif
-#  ifndef SI_TIMER
-  SI_TIMER = -2,
-#  endif
-#  ifndef SI_QUEUE
-  SI_QUEUE = -1,
-#  endif
-#  ifndef SI_USER
-  SI_USER = 0,
-#  endif
-#  ifndef SI_KERNEL
-  SI_KERNEL = 128,
+#  ifndef SS_DISABLE
+  SS_DISABLE = 2,
 #  endif
 };
 #  ifndef __LINE__
-#   define SI_ASYNCNL -60
-#   define SI_DETHREAD -7
-#   define SI_TKILL -6
-#   define SI_SIGIO -5
-#   define SI_ASYNCIO -4
-#   define SI_MESGQ -3
-#   define SI_TIMER -2
-#   define SI_QUEUE -1
-#   define SI_USER 0
-#   define SI_KERNEL 128
+#   define SS_ONSTACK 1
+#   define SS_DISABLE 2
 #  endif
 #  endif
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_anon_BUS_ADRALN
 #  define __NIJI_D_anon_BUS_ADRALN 1
 #  if !defined BUS_ADRALN || !defined BUS_ADRERR || !defined BUS_OBJERR || !defined BUS_MCEERR_AR || !defined BUS_MCEERR_AO
@@ -3548,162 +3840,6 @@ enum {
 #  endif
 # endif
 #endif
-#if __NIJI_XSI >= 450
-# ifndef __NIJI_D_anon_TRAP_BRANCH
-#  define __NIJI_D_anon_TRAP_BRANCH 1
-#  if !defined TRAP_BRKPT || !defined TRAP_TRACE || !defined TRAP_BRANCH || !defined TRAP_HWBKPT || !defined TRAP_UNK
-enum {
-#  ifndef TRAP_BRKPT
-  TRAP_BRKPT = 1,
-#  endif
-#  ifndef TRAP_TRACE
-  TRAP_TRACE = 2,
-#  endif
-#  ifndef TRAP_BRANCH
-  TRAP_BRANCH = 3,
-#  endif
-#  ifndef TRAP_HWBKPT
-  TRAP_HWBKPT = 4,
-#  endif
-#  ifndef TRAP_UNK
-  TRAP_UNK = 5,
-#  endif
-};
-#  ifndef __LINE__
-#   define TRAP_BRKPT 1
-#   define TRAP_TRACE 2
-#   define TRAP_BRANCH 3
-#   define TRAP_HWBKPT 4
-#   define TRAP_UNK 5
-#  endif
-#  endif
-# endif
-#endif
-#if defined __USE_GNU
-# ifndef __NIJI_D_anon_REG_CR2
-#  define __NIJI_D_anon_REG_CR2 1
-#  if !defined REG_R8 || !defined REG_R9 || !defined REG_R10 || !defined REG_R11 || !defined REG_R12 || !defined REG_R13 \
-    || !defined REG_R14 || !defined REG_R15 || !defined REG_RDI || !defined REG_RSI || !defined REG_RBP || !defined REG_RBX \
-    || !defined REG_RDX || !defined REG_RAX || !defined REG_RCX || !defined REG_RSP || !defined REG_RIP || !defined REG_EFL \
-    || !defined REG_CSGSFS || !defined REG_ERR || !defined REG_TRAPNO || !defined REG_OLDMASK || !defined REG_CR2
-enum {
-#  ifndef REG_R8
-  REG_R8 = 0,
-#  endif
-#  ifndef REG_R9
-  REG_R9 = 1,
-#  endif
-#  ifndef REG_R10
-  REG_R10 = 2,
-#  endif
-#  ifndef REG_R11
-  REG_R11 = 3,
-#  endif
-#  ifndef REG_R12
-  REG_R12 = 4,
-#  endif
-#  ifndef REG_R13
-  REG_R13 = 5,
-#  endif
-#  ifndef REG_R14
-  REG_R14 = 6,
-#  endif
-#  ifndef REG_R15
-  REG_R15 = 7,
-#  endif
-#  ifndef REG_RDI
-  REG_RDI = 8,
-#  endif
-#  ifndef REG_RSI
-  REG_RSI = 9,
-#  endif
-#  ifndef REG_RBP
-  REG_RBP = 10,
-#  endif
-#  ifndef REG_RBX
-  REG_RBX = 11,
-#  endif
-#  ifndef REG_RDX
-  REG_RDX = 12,
-#  endif
-#  ifndef REG_RAX
-  REG_RAX = 13,
-#  endif
-#  ifndef REG_RCX
-  REG_RCX = 14,
-#  endif
-#  ifndef REG_RSP
-  REG_RSP = 15,
-#  endif
-#  ifndef REG_RIP
-  REG_RIP = 16,
-#  endif
-#  ifndef REG_EFL
-  REG_EFL = 17,
-#  endif
-#  ifndef REG_CSGSFS
-  REG_CSGSFS = 18,
-#  endif
-#  ifndef REG_ERR
-  REG_ERR = 19,
-#  endif
-#  ifndef REG_TRAPNO
-  REG_TRAPNO = 20,
-#  endif
-#  ifndef REG_OLDMASK
-  REG_OLDMASK = 21,
-#  endif
-#  ifndef REG_CR2
-  REG_CR2 = 22,
-#  endif
-};
-#  ifndef __LINE__
-#   define REG_R8 0
-#   define REG_R9 1
-#   define REG_R10 2
-#   define REG_R11 3
-#   define REG_R12 4
-#   define REG_R13 5
-#   define REG_R14 6
-#   define REG_R15 7
-#   define REG_RDI 8
-#   define REG_RSI 9
-#   define REG_RBP 10
-#   define REG_RBX 11
-#   define REG_RDX 12
-#   define REG_RAX 13
-#   define REG_RCX 14
-#   define REG_RSP 15
-#   define REG_RIP 16
-#   define REG_EFL 17
-#   define REG_CSGSFS 18
-#   define REG_ERR 19
-#   define REG_TRAPNO 20
-#   define REG_OLDMASK 21
-#   define REG_CR2 22
-#  endif
-#  endif
-# endif
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 450
-# ifndef __NIJI_D_anon_SS_DISABLE
-#  define __NIJI_D_anon_SS_DISABLE 1
-#  if !defined SS_ONSTACK || !defined SS_DISABLE
-enum {
-#  ifndef SS_ONSTACK
-  SS_ONSTACK = 1,
-#  endif
-#  ifndef SS_DISABLE
-  SS_DISABLE = 2,
-#  endif
-};
-#  ifndef __LINE__
-#   define SS_ONSTACK 1
-#   define SS_DISABLE 2
-#  endif
-#  endif
-# endif
-#endif
 #if 1
 # define __FD_SETSIZE 1024
 #endif
@@ -3716,7 +3852,7 @@ enum {
 #define SIG_IGN ((__sighandler_t) ((void ( *)(int)) 1L))
 #if 1
 #endif
-#if __NIJI_XSI >= 400
+#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define SIG_HOLD ((__sighandler_t) ((void ( *)(int)) 2L))
 #endif
 #if 1
@@ -3774,7 +3910,7 @@ enum {
 # define _NSIG (64 + 1)
 # endif
 #endif
-#if __NIJI_POSIX >= 199309
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_m___LITTLE_ENDIAN
 #  define __NIJI_D_m___LITTLE_ENDIAN 1
 # define __LITTLE_ENDIAN 1234
@@ -3798,31 +3934,31 @@ enum {
 # endif
 # endif
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define si_status _sifields._sigchld.si_status
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define si_value _sifields._rt.si_sigval
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define si_lower _sifields._sigfault._bounds._addr_bnd._lower
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define si_upper _sifields._sigfault._bounds._addr_bnd._upper
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define si_pkey _sifields._sigfault._bounds._pkey
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define si_call_addr _sifields._sigsys._call_addr
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define si_syscall _sifields._sigsys._syscall
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define si_arch _sifields._sigsys._arch
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef SI_ASYNCNL
 #  define SI_ASYNCNL SI_ASYNCNL
 # endif
@@ -3854,7 +3990,7 @@ enum {
 #  define SI_KERNEL SI_KERNEL
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef ILL_ILLOPC
 #  define ILL_ILLOPC ILL_ILLOPC
 # endif
@@ -3958,7 +4094,7 @@ enum {
 #  define BUS_MCEERR_AO BUS_MCEERR_AO
 # endif
 #endif
-#if __NIJI_XSI >= 450
+#if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef TRAP_BRKPT
 #  define TRAP_BRKPT TRAP_BRKPT
 # endif
@@ -3975,7 +4111,7 @@ enum {
 #  define TRAP_UNK TRAP_UNK
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef CLD_EXITED
 #  define CLD_EXITED CLD_EXITED
 # endif
@@ -4013,7 +4149,7 @@ enum {
 #  define POLL_HUP POLL_HUP
 # endif
 #endif
-#if __NIJI_POSIX >= 199309
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef SIGEV_SIGNAL
 #  define SIGEV_SIGNAL SIGEV_SIGNAL
 # endif
@@ -4033,7 +4169,7 @@ enum {
 # define NSIG _NSIG
 # endif
 #endif
-#if __NIJI_POSIX >= 1
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef SA_NOCLDSTOP
 #  define SA_NOCLDSTOP 1
 # endif
@@ -4044,13 +4180,13 @@ enum {
 #  define SA_SIGINFO 4
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 450
+#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_m_SA_ONSTACK
 #  define __NIJI_D_m_SA_ONSTACK 1
 # define SA_ONSTACK 0x08000000
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef SA_RESTART
 #  define SA_RESTART 268435456
 # endif
@@ -4069,7 +4205,7 @@ enum {
 # define SA_ONESHOT SA_RESETHAND
 # define SA_STACK SA_ONSTACK
 #endif
-#if __NIJI_POSIX >= 1
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # define SIG_BLOCK 0
 # define SIG_UNBLOCK 1
 # define SIG_SETMASK 2
@@ -4111,7 +4247,7 @@ enum {
 # define REG_OLDMASK REG_OLDMASK
 # define REG_CR2 REG_CR2
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 450
+#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # if __NIJI_DYNSTACK
 /* The expansion calls __sysconf, so it is declared here (reserved.tsv: emit): C++ needs a declaration in view. */
 #  ifndef __NIJI_D___sysconf
@@ -4544,7 +4680,7 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define F_TLOCK 2
 # define F_TEST 3
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 450
+#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef SS_ONSTACK
 #  define SS_ONSTACK SS_ONSTACK
 # endif
@@ -4580,11 +4716,11 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 
 /* The members of the anonymous unions of struct sigaction and siginfo_t (POSIX XSH <signal.h>: sa_handler, sa_sigaction
    and the si_* names are members there; the macros name the members the layout table records). */
-#if __NIJI_POSIX >= 1
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # define sa_handler __sigaction_handler.sa_handler
 # define sa_sigaction __sigaction_handler.sa_sigaction
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define si_pid _sifields._kill.si_pid
 # define si_uid _sifields._kill.si_uid
 # define si_timerid _sifields._timer.si_tid
@@ -4601,7 +4737,7 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 /* sigaction(2): the bounds and protection key of a SEGV_BNDERR or SEGV_PKUERR fault, and the system call a seccomp
    filter trapped (SIGSYS): its address, number and audit architecture. */
 /* sigevent(3type): the thread-notification members are named at the top level of struct sigevent. */
-#if __NIJI_POSIX >= 199309
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # define sigev_notify_function _sigev_un._sigev_thread._function
 # define sigev_notify_attributes _sigev_un._sigev_thread._attribute
 #endif

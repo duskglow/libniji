@@ -88,7 +88,11 @@ typedef void printf_va_arg_function(void *, __builtin_va_list *);
 # endif
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
+#  ifdef __SIZE_TYPE__
+typedef __SIZE_TYPE__ size_t;
+#  else
 typedef unsigned long size_t;
+#  endif
 # endif
 #endif
 #if __NIJI_CXX < 1

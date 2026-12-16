@@ -90,6 +90,57 @@ fn the_first_allocation_touches_few_pages() {
 }
 
 #[test]
+fn a_bare_program_starts_without_huge_heap_pages() {
+    // Trace: D-3.36 (no spec clause: footprint; docs/plans/MEM-FOOTPRINT.md rows R1 and R2). R1, on any host: the
+    // heap's mapping holds `nh` in `VmFlags`, and no anonymous mapping that holds a whole 2 MiB-aligned range lacks
+    // it (under THP `always` the first touch there faults in 2 MiB). R2: the process's Private_Dirty at the end of
+    // start stays within the bound kept in `crates/core/tests/data/start_private_dirty.kb`.
+    let r = root();
+    assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
+    let dir = r.join("target/test-oracles");
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("heap_start_footprint_niji");
+    build("heap_start_footprint.c", &exe);
+    let bound: u64 = std::fs::read_to_string(r.join("crates/core/tests/data/start_private_dirty.kb")).unwrap().lines().find(|l| !l.starts_with('#')).unwrap().trim().parse().unwrap();
+    let mut child = Command::new(&exe).env_clear().stdin(Stdio::null()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(child.stdout.take().unwrap()), &mut line).unwrap();
+    let pid = i32::try_from(child.id()).unwrap();
+    let (_, status) = CSys.wait4(pid, niji_kernel::uapi::WUNTRACED, None).unwrap();
+    let (smaps, rollup) = (std::fs::read_to_string(format!("/proc/{pid}/smaps")), std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")));
+    let _ = CSys.kill(pid, niji_kernel::uapi::SIGKILL);
+    let _ = child.wait();
+    assert_eq!(status & 0xff, 0x7f, "the probe stopped itself (status {status:#x})");
+    let block = usize::from_str_radix(line.trim().trim_start_matches("0x"), 16).unwrap();
+    // (range, name, VmFlags) per mapping.
+    let mut maps: Vec<((usize, usize), String, String)> = Vec::new();
+    for l in smaps.unwrap().lines() {
+        let mut f = l.split_whitespace();
+        let range = f.next().and_then(|r| r.split_once('-')).and_then(|(a, b)| Some((usize::from_str_radix(a, 16).ok()?, usize::from_str_radix(b, 16).ok()?)));
+        if let Some(range) = range {
+            maps.push((range, f.nth(4).unwrap_or("").to_owned(), String::new()));
+        } else if let (Some(flags), Some(last)) = (l.strip_prefix("VmFlags:"), maps.last_mut()) {
+            last.2 = flags.trim().to_owned();
+        }
+    }
+    let nh = |flags: &str| flags.split_whitespace().any(|f| f == "nh");
+    if std::path::Path::new("/sys/kernel/mm/transparent_hugepage").exists() {
+        let heap = maps.iter().find(|((lo, hi), _, _)| (*lo..*hi).contains(&block)).expect("the block is mapped");
+        assert!(nh(&heap.2), "the heap's mapping {:x?} is THP-eligible: VmFlags {}", heap.0, heap.2);
+        const HUGE: usize = 2 << 20;
+        for ((lo, hi), name, flags) in &maps {
+            let holds_huge = lo.next_multiple_of(HUGE) + HUGE <= *hi;
+            assert!(!(name.is_empty() && holds_huge && !nh(flags)), "anonymous {lo:#x}-{hi:#x} can take a huge page: VmFlags {flags}");
+        }
+    } else {
+        eprintln!("R1 skipped: this kernel has no transparent huge pages, so no mapping can show nh");
+    }
+    let dirty: u64 = rollup.unwrap().lines().find_map(|l| l.strip_prefix("Private_Dirty:")).and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok()).unwrap();
+    eprintln!("Private_Dirty at the end of start: {dirty} kB (bound {bound})");
+    assert!(dirty <= bound, "the start dirtied {dirty} kB > {bound} kB");
+}
+
+#[test]
 fn the_vdso_lookup_takes_no_folding_decision() {
     // Trace: D-3.20 (no spec clause: system calls of an internal lookup). The vDSO lookup runs on
     // the heap's first slow path when several nodes are allowed (D-3.20) and at the first clock

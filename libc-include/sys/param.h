@@ -15,7 +15,7 @@
 
 __NIJI_BEGIN_C
 
-#if __NIJI_POSIX >= 199309
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -43,11 +43,25 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define MAXPATHLEN PATH_MAX
 # endif
 # ifndef NODEV
-#  define NODEV 18446744073709551615UL
+#  if defined __ILP32__
+#   define NODEV (__LONG_MAX__ * 2UL + 1UL)
+#  else
+#   define NODEV 18446744073709551615UL
+#  endif
 # endif
 # ifndef DEV_BSIZE
 #  define DEV_BSIZE 512
 # endif
+#endif
+#if !(defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef LINK_MAX
+#  define LINK_MAX 127
+# endif
+# ifndef NR_OPEN
+#  define NR_OPEN 1024
+# endif
+#endif
+#if 1
 # ifndef EXEC_PAGESIZE
 #  define EXEC_PAGESIZE 4096
 # endif
@@ -65,14 +79,6 @@ typedef union pthread_attr_t pthread_attr_t;
 # define XATTR_LIST_MAX 65536
 # define XATTR_NAME_MAX 255
 # define XATTR_SIZE_MAX 65536
-#endif
-#if __NIJI_POSIX < 1
-# ifndef LINK_MAX
-#  define LINK_MAX 127
-# endif
-# ifndef NR_OPEN
-#  define NR_OPEN 1024
-# endif
 #endif
 
 #if 1

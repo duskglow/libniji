@@ -379,6 +379,27 @@ impl Gen<'_> {
         self.out.extend(body);
     }
 
+    /// The data-model rule (D-X.290) for macro `name`: its ILP32 definition, or None where it is the same in both
+    /// models. A macro spelled as another name (`named`) has its own ILP32 value only by name; else its macros.tsv
+    /// row goes through [`super::datamodel::ilp32_value`] with its macro-models.tsv width, and a wide value without
+    /// a row is a generator error. Every [`Gen::macro_def`] path takes its ILP32 form from here.
+    pub(super) fn ilp32_rule(&mut self, name: &str, named: bool) -> Option<String> {
+        match (named, self.macro_row(name).cloned()) {
+            (false, Some((ty, val))) => {
+                let width = self.t.models.get(name).map(String::as_str);
+                if width == Some("64") && self.t.casts.contains(name) {
+                    self.errors.push(format!("{}: {name}: a 64-bit value cast to {ty}", self.header));
+                }
+                super::datamodel::ilp32_value(name, &ty, &val, width).unwrap_or_else(|e| {
+                    self.errors.push(format!("{}: {e}", self.header));
+                    None
+                })
+            }
+            // A macro the reference spells as another (SSIZE_MAX as LONG_MAX): its own ILP32 value where it has one.
+            _ => super::datamodel::compiler_value(name).map(String::from),
+        }
+    }
+
     /// The definition of macro `name` in this header's form ([`Gen::item`]).
     pub(super) fn macro_def(&mut self, name: &str) {
         // A macro the reference spells as another name (macro-aliases.tsv: the one-step form, `MSG_TRYHARD` as
@@ -387,45 +408,63 @@ impl Gen<'_> {
         // An alias the header shows in only some of the macro's configurations names it there only.
         // A macro-spellings.tsv row is the text everywhere (the kernel header's, token for token), in the header's form.
         // With a `kernel_defined` condition, the definition is skipped where that kernel header already made its own.
-        if let Some(s) = self.t.spellings.get(name) {
+        // The data-model rule (D-X.290) runs first, for every path below: a wide `long` value has its ILP32
+        // definition whichever form the header spells it in.
+        let named = self.macro_alias(name).map(|(a, _)| a).or_else(|| self.enum_macro(name));
+        let ilp32 = self.ilp32_rule(name, named.is_some());
+        if let Some(s) = self.t.spellings.get(name).cloned() {
             let open = match (self.t.spelling_kernel.get(name), self.t.redefined(&self.header, name)) {
                 (None, true) => None,
                 (None, false) => Some(format!("# ifndef {name}")),
                 (Some(c), true) => Some(format!("# if !({c})")),
                 (Some(c), false) => Some(format!("# if !({c}) && !defined {name}")),
             };
+            let def = super::datamodel::define(name, name, &s, ilp32.as_deref(), true);
             match open {
-                None => self.out.push(format!("# define {name} {s}")),
-                Some(o) => self.out.extend([o, format!("#  define {name} {s}"), "# endif".into()]),
+                None => self.out.extend(def),
+                Some(o) => {
+                    self.out.push(o);
+                    self.out.extend(def.into_iter().map(|l| l.replacen("# ", "#  ", 1)));
+                    self.out.push("# endif".into());
+                }
             }
             return;
         }
         if let Some((a, Some(c))) = self.macro_alias(name) {
-            let v = self.enum_macro(name).unwrap_or_else(|| self.value(name));
+            // The other configurations' value: the rule as for an unnamed macro, unless it is an enumerator.
+            let e = self.enum_macro(name);
+            let ilp32 = self.ilp32_rule(name, e.is_some());
+            let v = e.unwrap_or_else(|| self.value(name));
+            let mut other = super::datamodel::define(name, name, &v, ilp32.as_deref(), true);
             if self.t.redefined(&self.header, name) {
                 // As below: the reference's definition replaces a program's earlier one.
-                self.out.extend([format!("# if {c}"), format!("#  define {name} {a}"), "# else".into(), format!("#  define {name} {v}"), "# endif".into()]);
+                other = other.into_iter().map(|l| l.replacen("# ", "#  ", 1)).collect();
+                self.out.extend([format!("# if {c}"), format!("#  define {name} {a}"), "# else".into()]);
+                self.out.extend(other);
+                self.out.push("# endif".into());
             } else {
-                self.out.extend([format!("# ifndef {name}"), format!("#  if {c}"), format!("#   define {name} {a}"), "#  else".into(), format!("#   define {name} {v}"), "#  endif".into(), "# endif".into()]);
+                other = other.into_iter().map(|l| l.replacen("# ", "#   ", 1)).collect();
+                self.out.extend([format!("# ifndef {name}"), format!("#  if {c}"), format!("#   define {name} {a}"), "#  else".into()]);
+                self.out.extend(other);
+                self.out.extend(["#  endif".into(), "# endif".into()]);
             }
             return;
         }
-        let v = match self.macro_alias(name).map(|(a, _)| a).or_else(|| self.enum_macro(name)) {
-            Some(e) => e,
-            // macro-casts.tsv (D-X.204): a cast of the literal to the macro's type, which `#if` rejects.
-            None if self.t.casts.contains(name) => match self.macro_row(name).cloned() {
-                Some((ty, _)) => format!("(({ty}) {})", self.value(name)),
-                None => self.value(name),
-            },
-            None => self.value(name),
+        // macro-casts.tsv (D-X.204): a cast of the literal to the macro's type, which `#if` rejects.
+        let cast_to = self.macro_row(name).filter(|_| self.t.casts.contains(name)).map(|(ty, _)| ty.clone());
+        let cast = |v: String| match &cast_to {
+            Some(ty) => format!("(({ty}) {v})"),
+            None => v,
         };
+        let v = match named {
+            Some(e) => e,
+            None => cast(self.value(name)),
+        };
+        let ilp32 = ilp32.map(cast);
         // The reference's form (macro-forms.tsv): a definition that replaces a program's earlier one is emitted
         // unconditionally, so the program's spelling (flex's `SIZE_MAX (~(size_t)0)`) is not the one in force.
-        if self.t.redefined(&self.header, name) {
-            self.out.push(format!("# define {name} {v}"));
-        } else {
-            self.out.extend([format!("# ifndef {name}"), format!("#  define {name} {v}"), "# endif".into()]);
-        }
+        let redefined = self.t.redefined(&self.header, name);
+        self.out.extend(super::datamodel::define(name, name, &v, ilp32.as_deref(), redefined));
     }
 
     /// The declaration of one table name of a visibility.tsv kind: every placement (`@@emit`, the rows test of

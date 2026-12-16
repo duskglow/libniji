@@ -16,7 +16,7 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 #if 1
 # define MB_LEN_MAX 16
 #endif
-#if __NIJI_ISOC >= 1999
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # define LLONG_MIN (-9223372036854775807LL-1)
 # define LLONG_MAX 9223372036854775807LL
 # define ULLONG_MAX 18446744073709551615ULL
@@ -44,10 +44,18 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 #  define UINT_WIDTH 32
 # endif
 # ifndef LONG_WIDTH
-#  define LONG_WIDTH 64
+#  if defined __ILP32__
+#   define LONG_WIDTH (__SIZEOF_LONG__ * __CHAR_BIT__)
+#  else
+#   define LONG_WIDTH 64
+#  endif
 # endif
 # ifndef ULONG_WIDTH
-#  define ULONG_WIDTH 64
+#  if defined __ILP32__
+#   define ULONG_WIDTH (__SIZEOF_LONG__ * __CHAR_BIT__)
+#  else
+#   define ULONG_WIDTH 64
+#  endif
 # endif
 # ifndef LLONG_WIDTH
 #  define LLONG_WIDTH 64
@@ -62,7 +70,7 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 #  define BOOL_WIDTH 1
 # endif
 #endif
-#if __NIJI_POSIX >= 1
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # define _POSIX_AIO_LISTIO_MAX 2
 # define _POSIX_AIO_MAX 1
 # define _POSIX_ARG_MAX 4096
@@ -79,10 +87,10 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define _POSIX_NGROUPS_MAX 8
 # define _POSIX_OPEN_MAX 20
 #endif
-#if defined __USE_GNU || (__NIJI_POSIX >= 1 && __NIJI_POSIX < 200112)
+#if defined __USE_GNU || ((defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8))
 # define _POSIX_FD_SETSIZE _POSIX_OPEN_MAX
 #endif
-#if __NIJI_POSIX >= 1
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # define _POSIX_PATH_MAX 256
 # define _POSIX_PIPE_BUF 512
 # define _POSIX_RE_DUP_MAX 255
@@ -98,12 +106,12 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define _POSIX_TTY_NAME_MAX 9
 # define _POSIX_TZNAME_MAX 6
 #endif
-#if defined __USE_GNU || (__NIJI_POSIX >= 1 && __NIJI_POSIX < 200112)
+#if defined __USE_GNU || ((defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8))
 # define _POSIX_QLIMIT 1
 # define _POSIX_HIWAT _POSIX_PIPE_BUF
 # define _POSIX_UIO_MAXIOV 16
 #endif
-#if __NIJI_POSIX >= 1
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # define _POSIX_CLOCKRES_MIN 20000000
 # define _POSIX_THREAD_KEYS_MAX 128
 # define PTHREAD_KEYS_MAX 1024
@@ -119,14 +127,22 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define SEM_VALUE_MAX 2147483647
 #endif
 #if 1
-# define LONG_MAX 9223372036854775807L
-#endif
-#if __NIJI_POSIX >= 1
-# ifndef SSIZE_MAX
-#  define SSIZE_MAX LONG_MAX
+# if defined __ILP32__
+#  define LONG_MAX __LONG_MAX__
+# else
+#  define LONG_MAX 9223372036854775807L
 # endif
 #endif
-#if __NIJI_POSIX >= 2
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef SSIZE_MAX
+#  if defined __ILP32__
+#   define SSIZE_MAX __PTRDIFF_MAX__
+#  else
+#   define SSIZE_MAX LONG_MAX
+#  endif
+# endif
+#endif
+#if (defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # define _POSIX2_BC_BASE_MAX 99
 # define _POSIX2_BC_DIM_MAX 2048
 # define _POSIX2_BC_SCALE_MAX 99
@@ -162,8 +178,8 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # endif
 # define RE_DUP_MAX 32767
 #endif
-#if __NIJI_XSI >= 400
-# if __NIJI_ISOC >= 2023 || __NIJI_POSIX < 200112
+#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# if __NIJI_ISOC >= 2023 || !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 #  define _XOPEN_IOV_MAX _POSIX_UIO_MAXIOV
 # else
 #  define _XOPEN_IOV_MAX 16
@@ -175,35 +191,24 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 #if 1
 # define INT_MAX 2147483647
 #endif
-#if __NIJI_XSI >= 400
+#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define NL_MSGMAX INT_MAX
 #endif
-#if defined __USE_GNU || (__NIJI_POSIX < 200809 && __NIJI_XSI >= 400)
+#if defined __USE_GNU || (!defined __USE_XOPEN2K8 && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # define NL_NMAX INT_MAX
 #endif
-#if __NIJI_XSI >= 400
+#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define NL_SETMAX INT_MAX
 # define NL_TEXTMAX INT_MAX
 # define NZERO 20
 # define WORD_BIT 32
-# define LONG_BIT 64
+# if defined __ILP32__
+#  define LONG_BIT (__SIZEOF_LONG__ * __CHAR_BIT__)
+# else
+#  define LONG_BIT 64
+# endif
 #endif
-#if 1
-# define CHAR_BIT 8
-# define SCHAR_MAX 127
-# define CHAR_MAX SCHAR_MAX
-# define SCHAR_MIN (-128)
-# define CHAR_MIN SCHAR_MIN
-# define INT_MIN (-2147483647-1)
-# define LONG_MIN (-9223372036854775807L-1)
-# define SHRT_MAX 32767
-# define SHRT_MIN (-32768)
-# define UCHAR_MAX 255
-# define UINT_MAX 4294967295U
-# define ULONG_MAX 18446744073709551615UL
-# define USHRT_MAX 65535
-#endif
-#if __NIJI_POSIX >= 1
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # define MAX_CANON 255
 # define MAX_INPUT 255
 # define NAME_MAX 255
@@ -215,6 +220,29 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define XATTR_NAME_MAX 255
 # define XATTR_SIZE_MAX 65536
 #endif
+#if 1
+# define CHAR_BIT 8
+# define SCHAR_MAX 127
+# define CHAR_MAX SCHAR_MAX
+# define SCHAR_MIN (-128)
+# define CHAR_MIN SCHAR_MIN
+# define INT_MIN (-2147483647-1)
+# if defined __ILP32__
+#  define LONG_MIN (-__LONG_MAX__ - 1L)
+# else
+#  define LONG_MIN (-9223372036854775807L-1)
+# endif
+# define SHRT_MAX 32767
+# define SHRT_MIN (-32768)
+# define UCHAR_MAX 255
+# define UINT_MAX 4294967295U
+# if defined __ILP32__
+#  define ULONG_MAX (__LONG_MAX__ * 2UL + 1UL)
+# else
+#  define ULONG_MAX 18446744073709551615UL
+# endif
+# define USHRT_MAX 65535
+#endif
 #if defined __USE_GNU
 # define LONG_LONG_MAX 9223372036854775807LL
 # define LONG_LONG_MIN (-9223372036854775807LL-1)
@@ -223,7 +251,7 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 
 /* Under _DYNAMIC_STACK_SIZE_SOURCE the minimum stack size is the run-time value of sysconf(3); otherwise
    the constant (macros.tsv: probed without _GNU_SOURCE, which implies _DYNAMIC_STACK_SIZE_SOURCE). */
-#if __NIJI_POSIX >= 1
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # if __NIJI_DYNSTACK
 #  define PTHREAD_STACK_MIN __sysconf (75)
 # else
