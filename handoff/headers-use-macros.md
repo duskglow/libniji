@@ -28,13 +28,12 @@ D-X.1003 (per-name list there). `__USE_FILE_OFFSET64` stays a level; `__USE_EXTE
 - To recompute: on the reference host run use_macro_probe.py (about 19 min, 40 jobs) and again with
   `--include libc-include`, then compare (rows in the reference not in libniji, by EVIDENCE name).
 
-## Gate state (exact next step)
-- headers-use-macros-gate (mei, on d9aee5534) was red: (1) the check's `+` lines named deprecated functions
-  (-Werror=deprecated-declarations; also the cause of the s12 shard failures, which run every header_check unit):
-  fixed in the next commit with a pragma; (2) `cargo xtask static` FAIL, reason not yet read: run
-  `cargo xtask static` on the role and fix what it names (likely the new spec/abi table or tool needs a provenance
-  or traceability row). Then rerun the direct gate and the plant (plants file: handoff/HEADERS-USE-MACROS-plants.txt).
-- headers-use-macros-plants (mei): plant CAUGHT, baseline ok.
+## Gate state
+- Done. Final head: see handoff/reports/HEADERS-USE-MACROS.json. headers-use-macros-gate2 (mei) green: 10 suites, 1025
+  tests, the s12 header_check shards (every header_check unit, the new check among them) and `cargo xtask static`.
+  headers-use-macros-plants2 (mei): time-strptime-xopen CAUGHT, baseline ok. Precheck GREEN.
+- The static fix: a record body is one table cell (no newlines); both new tables are keyed in spec/tools/table_keys.tsv.
+- Next step: none for this story; the open items above are a follow-up story.
 
 ## Do not redo
 - Running the probe from the role directory blocks `sync_role.sh` (rc 4); run it from a copy under ~/work/<story>.

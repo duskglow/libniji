@@ -1,0 +1,22 @@
+{
+  "task": "HEADERS-USE-MACROS",
+  "result": "A program's own __USE_* define after <features.h> now gates libniji's headers as in the reference (generator-wide, D-X.1003); the libniji#40 ipmitool probe builds with -Werror=implicit-function-declaration and prints ok 2026",
+  "branch": "task/headers-use-macros",
+  "head": "7a9b65ae4",
+  "jobs": [
+    {"host": "mei", "label": "headers-use-macros-gate2"},
+    {"host": "mei", "label": "headers-use-macros-plants2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Follow-up: 4,023 measured (macro, mode, header, name) rows still differ from the reference (headers/use-macro-known.tsv): mostly a program __USE_GNU or __USE_MISC under -std=c17 (e.g. the *_WIDTH macros, timeradd in lastlog.h), pthread typedefs under __USE_UNIX98 (missing) and __USE_XOPEN2K (extra); 28 headers stop compiling in libniji under a program __USE_GNU/__USE_MISC in -std=c17 where the reference's compile (signal.h, resolv.h, arpa/nameser.h, ...), already so before this change",
+    "Not probed: a program __USE_FORTIFY_LEVEL with -O2 -D_FORTIFY_SOURCE (libniji keeps the checking wrappers under __NIJI_FORTIFY)",
+    "Outside this story: the #40 probe linked with -Wl,--dynamic-linker=<libniji ld.so> -Wl,-rpath,<target/niji> (DT_RUNPATH set, not AT_SECURE) fails at start with 'libc.so.6: cannot open shared object file' when run directly on mei; through the loader with --library-path it runs and prints ok 2026. Not investigated"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "rows where a program-defined __USE_* name (those consumer source defines) gives the same declarations as the reference, over 246 headers in -std=c17 and -std=gnu17 (spec/tools/use_macro_probe.py)", "before": 14257, "after": 17557, "unit": "agreeing rows (of 21,966 before, 21,552 after)", "measured": true},
+    {"kind": "unblock", "what": "Yohane's ipmitool 1.8.19-9 build (libniji#40: strptime after #define __USE_XOPEN)", "before": null, "after": null, "unit": null, "measured": false},
+    {"kind": "coverage", "what": "table-driven header check units, one per (macro, mode, header), holding every agreeing row, plus the ipmitool include order", "before": 0, "after": null, "unit": "units", "measured": false}
+  ]
+}
