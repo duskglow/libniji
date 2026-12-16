@@ -1507,6 +1507,34 @@ fn layout_ratchets_report_only_when_asked() {
     );
 }
 
+// no spec clause: libniji's RELRO page bound holds for every link of the shipped libc.so.6 (D-X.1002,
+// CR-RELRO-STRPOOL-ERRNO-3-R2): the bound travels in the checks both links run, not beside one of them.
+#[test]
+fn relro_bound_holds_for_the_shipped_profile_on_every_link() {
+    assert_eq!(relro_bound(Profile::Release), Some(LIBC_RELRO_PAGES));
+    assert_eq!(relro_bound(Profile::Fast), None);
+    let checks = |profile, ratchets| LibcSoChecks {
+        rodata1_align: 0,
+        compat: Vec::new(),
+        have: BTreeSet::new(),
+        relro_pages: relro_bound(profile),
+        ratchets,
+    };
+    let map = |pages| RelroMap { span: pages * 4096, pages, written: 1, words: 1 };
+    for mode in [RatchetMode::Enforce, RatchetMode::Report] {
+        assert_eq!(relro_bound_errors(&map(LIBC_RELRO_PAGES), &checks(Profile::Release, mode)), Ok(None), "{mode:?}");
+        assert_eq!(relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Fast, mode)), Ok(None), "{mode:?}");
+    }
+    let e = relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Release, RatchetMode::Enforce));
+    assert!(e.as_ref().is_err_and(|e| e.contains(&format!("over the bound {LIBC_RELRO_PAGES} (LIBC_RELRO_PAGES)"))), "{e:?}");
+    // A package build (NIJI_LAYOUT_RATCHETS=report): the same finding, as a warning, and the build goes on.
+    let w = relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Release, RatchetMode::Report));
+    assert!(
+        w.as_ref().is_ok_and(|w| w.as_deref().is_some_and(|w| w.starts_with(RATCHET_WARNING) && w.contains(&format!("over the bound {LIBC_RELRO_PAGES} (LIBC_RELRO_PAGES)")))),
+        "{w:?}"
+    );
+}
+
 // no spec clause: libniji's string-table bound and its ABI allowlist (D-X.1002).
 #[test]
 fn string_tables_count_relocations_into_rodata() {

@@ -761,12 +761,12 @@ pub fn relocated_data_errors(secs: &[Section], targets: &[u64]) -> Result<(), St
 /// D-X.1002: the most pages libc.so.6's RELRO span (from its first relocated page to the
 /// end of `.dynamic`) may take. Each is faulted at every dynamic start (written by the relocation pass, or read
 /// for `.dynamic`). A ratchet: a story that shrinks RELRO lowers it (docs/plans/RELRO-TABLES.md).
-pub const LIBC_RELRO_PAGES: u64 = 6;
+pub const LIBC_RELRO_PAGES: u64 = 5;
 
 /// D-X.1002: the relocated words into `.rodata` that libc.so.6's link input holds in string tables
 /// ([`string_table_words`]) outside [`STRING_TABLE_ABI`]; the count must equal it. The tables still counted
 /// are those docs/plans/RELRO-TABLES.md converts in later stories; each lowers it. A ratchet.
-pub const LIBC_RELRO_STRING_WORDS: usize = 598;
+pub const LIBC_RELRO_STRING_WORDS: usize = 327;
 
 /// A `.data.rel.ro` input section with at least this many relocations into `.rodata` is a string table.
 pub const STRING_TABLE_MIN: usize = 8;
@@ -844,20 +844,13 @@ impl RatchetMode {
     }
 }
 
-/// D-X.1002: the RELRO ratchets of a release libc.so.6 `so` (its RELRO map `relro`) and its link input `input`,
-/// enforced or reported as [`RatchetMode::from_env`] selects (reported in a package build: debian/rules). Prints
-/// the counts, then each warning.
-pub(super) fn check_relro_ratchets(so: &Path, input: &Path, relro: &RelroMap) -> Result<(), String> {
-    let mode = RatchetMode::from_env()?;
-    let pages = relro_pages_errors(relro, LIBC_RELRO_PAGES, mode).map_err(|e| format!("{}: {e}", so.display()))?;
-    println!(
-        "so: libc.so.6 RELRO spans {} pages ({:#x} bytes; {} written, \
-         {} relocated words), bound {LIBC_RELRO_PAGES} (D-X.1002)",
-        relro.pages, relro.span, relro.written, relro.words
-    );
-    let (words, strings) = check_string_tables(input, mode)?;
+/// D-X.1002: the string-table ratchet on libc.so.6's link input `input`, enforced or reported as `mode`
+/// ([`RatchetMode::from_env`]; reported in a package build: debian/rules). Prints the count, then any warning.
+/// The page ratchet is [`check_libc_so`]'s, on every link.
+pub(super) fn check_string_ratchet(input: &Path, mode: RatchetMode) -> Result<(), String> {
+    let (words, warning) = check_string_tables(input, mode)?;
     println!("so: string tables in RELRO hold {words} relocated words, bound {LIBC_RELRO_STRING_WORDS} (D-X.1002)");
-    for w in pages.iter().chain(&strings) {
+    if let Some(w) = warning {
         eprintln!("so: {w}");
     }
     Ok(())

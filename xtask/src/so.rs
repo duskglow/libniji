@@ -684,13 +684,13 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
             Ok(args)
         };
         let args = link_libc(&owner_obj, &so, &[])?;
-        let checks = LibcSoChecks { rodata1_align, compat, have };
-        let (native, relro) = check_libc_so(root, &so, &checks)?;
+        let checks = LibcSoChecks { rodata1_align, compat, have, relro_pages: relro_bound(profile), ratchets: RatchetMode::from_env()? };
+        let native = check_libc_so(root, &so, &checks)?;
         // D-X.244: the release library reads its own Rust statics directly (the fast profile cannot).
         if profile == Profile::Release {
             let got = crate::gotdata::check(&so_input, &so)?;
-            // D-X.1002: the RELRO ratchets (docs/plans/RELRO-TABLES.md).
-            check_relro_ratchets(&so, &so_input, &relro)?;
+            // D-X.1002: the string-table ratchet (the page bound is check_libc_so's, on both links).
+            check_string_ratchet(&so_input, checks.ratchets)?;
             println!("so: no Rust static reached through the GOT; GOT loads kept: {} of exported data, {} of named C, assembly and linker objects (D-X.244)", got.exported, got.allowed);
         }
         // LAYOUT-DYN-TRACE: the link again after the interpreter's trace, from libc.so.6's own layout ([`relayout_libc_so`]).

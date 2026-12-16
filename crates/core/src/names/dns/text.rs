@@ -25,6 +25,8 @@ use alloc::vec::Vec;
 
 use crate::error::{Errno, Result};
 use crate::mem::TryVec;
+use niji_kernel::const_column;
+use niji_kernel::strpool::{c_text, Pool};
 use crate::net::addr;
 
 use super::msg::{self, Header, Parsed, OP_UPDATE};
@@ -371,9 +373,44 @@ const OPTIONS: [(u64, &[u8]); 18] = [
     (0x800_0000, b"no-aaaa\0"),
 ];
 
-/// The entry of `syms` for `number` (the terminator excluded).
-pub fn sym_of(syms: &'static [Sym], number: i32) -> Option<&'static Sym> {
-    syms.iter().take_while(|s| s.name != b"\0").find(|s| s.number == number)
+// The tables above are read at build time only (the exported `__p_type_syms`, `__p_class_syms` and
+// `_res_opcodes` are built from them, crates/boundary/src/data.rs). The printers read their names as
+// string pools and their numbers as plain arrays: no pointer, so nothing of them is relocated or in
+// RELRO (D-X.1001; docs/plans/RELRO-TABLES.md T4). A name `"\0"` is an absent pool row.
+const TYPE_NAME_SRC: [&str; TYPE_SYMS.len()] = const_column!(TYPE_SYMS, |s| c_text(s.name));
+const TYPE_NUMBERS: [i32; TYPE_SYMS.len()] = const_column!(TYPE_SYMS, |s| s.number);
+const CLASS_NAME_SRC: [&str; CLASS_SYMS.len()] = const_column!(CLASS_SYMS, |s| c_text(s.name));
+const CLASS_NUMBERS: [i32; CLASS_SYMS.len()] = const_column!(CLASS_SYMS, |s| s.number);
+const RCODE_NAME_SRC: [&str; RCODES.len()] = const_column!(RCODES, |r| c_text(r.1));
+const RCODE_NUMBERS: [i32; RCODES.len()] = const_column!(RCODES, |r| r.0);
+const OPCODE_NAME_SRC: [&str; OPCODES.len()] = const_column!(OPCODES, |o| c_text(o));
+const OPTION_NAME_SRC: [&str; OPTIONS.len()] = const_column!(OPTIONS, |o| c_text(o.1));
+const OPTION_BITS: [u64; OPTIONS.len()] = const_column!(OPTIONS, |o| o.0);
+niji_kernel::str_pool!(
+    /// The names of [`TYPE_SYMS`], row for row.
+    TypeNames = TYPE_NAME_SRC
+);
+niji_kernel::str_pool!(
+    /// The names of [`CLASS_SYMS`], row for row.
+    ClassNames = CLASS_NAME_SRC
+);
+niji_kernel::str_pool!(
+    /// The names of [`RCODES`], row for row (11's empty name is an absent row).
+    RcodeNames = RCODE_NAME_SRC
+);
+niji_kernel::str_pool!(
+    /// [`OPCODES`], row for row.
+    OpcodeNames = OPCODE_NAME_SRC
+);
+niji_kernel::str_pool!(
+    /// The names of [`OPTIONS`], row for row.
+    OptionNames = OPTION_NAME_SRC
+);
+
+/// The name (NUL-terminated) of `number` in a symbol table: its numbers and its names' pool `P`. The first row
+/// with the number and a name; the terminator (no name) is never one.
+fn sym_name<P: Pool>(numbers: &[i32], number: i32) -> Option<&'static [u8]> {
+    numbers.iter().enumerate().find_map(|(i, &n)| if n == number { P::get_c(i) } else { None })
 }
 
 /// A static text, or a number to print.
@@ -411,27 +448,28 @@ impl Name {
 
 /// `p_type(type)`.
 pub fn p_type(t: i32) -> Name {
-    sym_of(&TYPE_SYMS, t).map_or(Name::Number(i64::from(t)), |s| Name::Static(s.name))
+    sym_name::<TypeNames>(&TYPE_NUMBERS, t).map_or(Name::Number(i64::from(t)), Name::Static)
 }
 
 /// `p_class(class)`.
 pub fn p_class(c: i32) -> Name {
-    sym_of(&CLASS_SYMS, c).map_or(Name::Number(i64::from(c)), |s| Name::Static(s.name))
+    sym_name::<ClassNames>(&CLASS_NUMBERS, c).map_or(Name::Number(i64::from(c)), Name::Static)
 }
 
 /// `p_rcode(rcode)`.
 pub fn p_rcode(r: i32) -> Name {
-    RCODES.iter().find(|(n, _)| *n == r).map_or(Name::Number(i64::from(r)), |(_, s)| Name::Static(s))
+    // A row without a name (11) is the empty text.
+    RCODE_NUMBERS.iter().position(|&n| n == r).map_or(Name::Number(i64::from(r)), |i| Name::Static(RcodeNames::get_c(i).unwrap_or(b"\0")))
 }
 
 /// `p_option(option)`.
 pub fn p_option(o: u64) -> Name {
-    OPTIONS.iter().find(|(v, _)| *v == o).map_or(Name::Hex(o), |(_, s)| Name::Static(s))
+    OPTION_BITS.iter().position(|&v| v == o).and_then(OptionNames::get_c).map_or(Name::Hex(o), Name::Static)
 }
 
 fn type_name(t: u16, out: &mut TryVec<u8>) -> Result<()> {
-    match sym_of(&TYPE_SYMS, i32::from(t)) {
-        Some(s) => Name::Static(s.name).push_to(out),
+    match sym_name::<TypeNames>(&TYPE_NUMBERS, i32::from(t)) {
+        Some(s) => Name::Static(s).push_to(out),
         None if t == 38 => out.extend_from_slice(b"A6"),
         None => {
             out.extend_from_slice(b"TYPE")?;
@@ -441,8 +479,8 @@ fn type_name(t: u16, out: &mut TryVec<u8>) -> Result<()> {
 }
 
 fn class_name(c: u16, out: &mut TryVec<u8>) -> Result<()> {
-    match sym_of(&CLASS_SYMS, i32::from(c)) {
-        Some(s) => Name::Static(s.name).push_to(out),
+    match sym_name::<ClassNames>(&CLASS_NUMBERS, i32::from(c)) {
+        Some(s) => Name::Static(s).push_to(out),
         None => {
             out.extend_from_slice(b"CLASS")?;
             push_dec(out, u64::from(c))
@@ -940,7 +978,7 @@ pub fn nquery(msg: &[u8], pfcode: u64, out: &mut TryVec<u8>) -> Result<()> {
     let on = |bit: u64| all || pfcode & bit != 0;
     if on(prf::HEADX) {
         out.extend_from_slice(b";; ->>HEADER<<- opcode: ")?;
-        Name::Static(OPCODES.get(usize::from(h.opcode())).copied().unwrap_or(b"?\0")).push_to(out)?;
+        Name::Static(OpcodeNames::get_c(usize::from(h.opcode())).unwrap_or(b"?\0")).push_to(out)?;
         out.extend_from_slice(b", status: ")?;
         p_rcode(i32::from(h.rcode())).push_to(out)?;
         out.extend_from_slice(b", id: ")?;
@@ -1164,6 +1202,43 @@ pub fn loc_aton(text: &[u8]) -> Option<[u8; 16]> {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
+
+    // no spec clause: the resolver text tables' string pools (D-X.1001): every row reads back as its
+    // source, and each printer gives the source's name for each number.
+    #[test]
+    fn text_pools_read_back_as_their_sources() {
+        use niji_kernel::strpool::mismatch;
+        let c = |b: &'static [u8]| (b != b"\0").then_some(b);
+        assert_eq!(
+            [mismatch::<TypeNames>(&TYPE_NAME_SRC), mismatch::<ClassNames>(&CLASS_NAME_SRC), mismatch::<RcodeNames>(&RCODE_NAME_SRC), mismatch::<OpcodeNames>(&OPCODE_NAME_SRC), mismatch::<OptionNames>(&OPTION_NAME_SRC)],
+            [None; 5]
+        );
+        type Names = fn(usize) -> Option<&'static [u8]>;
+        let tables: [(Names, &[Sym], &[i32]); 2] = [(TypeNames::get_c, &TYPE_SYMS, &TYPE_NUMBERS), (ClassNames::get_c, &CLASS_SYMS, &CLASS_NUMBERS)];
+        for (pool, src, numbers) in tables {
+            assert_eq!(src.len(), numbers.len());
+            for (i, sym) in src.iter().enumerate() {
+                assert_eq!((pool(i), numbers[i]), (c(sym.name), sym.number), "row {i}");
+            }
+        }
+        // The printers: the first named row of each number (CLASS 4 is HS), else the number.
+        for sym in &TYPE_SYMS[..44] {
+            assert_eq!(p_type(sym.number), Name::Static(TYPE_SYMS.iter().find(|s| s.number == sym.number).unwrap().name));
+        }
+        assert_eq!((p_type(0), p_type(38), p_class(4), p_class(0)), (Name::Number(0), Name::Number(38), Name::Static(b"HS\0"), Name::Number(0)));
+        for (i, &(n, name)) in RCODES.iter().enumerate() {
+            assert_eq!((RcodeNames::get_c(i), RCODE_NUMBERS[i], p_rcode(n)), (c(name), n, Name::Static(name)), "rcode {n}");
+        }
+        assert_eq!(p_rcode(12), Name::Number(12));
+        for (i, name) in OPCODES.iter().enumerate() {
+            assert_eq!(OpcodeNames::get_c(i), Some(*name), "opcode {i}");
+        }
+        assert_eq!(OpcodeNames::get_c(16), None);
+        for (i, &(bit, name)) in OPTIONS.iter().enumerate() {
+            assert_eq!((OptionNames::get_c(i), OPTION_BITS[i], p_option(bit)), (Some(name), bit, Name::Static(name)), "option {bit:#x}");
+        }
+        assert_eq!(p_option(0x4), Name::Hex(0x4));
+    }
 
     fn s(f: impl FnOnce(&mut TryVec<u8>) -> Result<()>) -> alloc::string::String {
         let mut t = TryVec::new();
