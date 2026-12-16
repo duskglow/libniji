@@ -144,7 +144,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 
 * crates/boundary/src/errno.rs: `set` :17, `get` :24, `set_raw` :33
 * crates/core/src/system.rs: `read_file` :99, `find_line` :119, `hostname` :173, `domainname` :181, `loadavg` :189, `seccomp_mode` :229, `new` :260, `feed` :267, `count_cpu_list` :304, `nprocs` :340, `nprocs_conf` :359, `pages` :396, `min_sigstksz` :407, `sigstksz` :429, `cache` :479, `sysconf` :488, `link_max` :562, `filesize_bits` :581, `has_symlinks` :591
-* crates/kernel/src/errno.rs: `name` :47
+* crates/kernel/src/errno.rs: `name` :49, `name_c` :54, `name_addr` :59
 
 ## Moving an export into assembly (checklist, COPY-FILL 2026-10-10)
 
