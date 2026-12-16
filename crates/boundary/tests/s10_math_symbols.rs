@@ -433,10 +433,10 @@ fn math_long_double_head_delivers_an_unmasked_inexact_trap_in_every_mode() {
     let mut ends = Vec::new();
     for case in 0..12 {
         CASE.store(case, Ordering::Relaxed);
-        ends.push((case, selftest::in_child_quiet(body).expect("fork the trap child")));
+        ends.push((case, selftest::in_child_quiet(body)));
     }
     let sigfpe = 8;
-    let bad: Vec<_> = ends.iter().filter(|(_, e)| *e != ChildEnd::Signaled(sigfpe)).collect();
+    let bad: Vec<_> = ends.iter().filter(|(_, e)| !matches!(e, Ok(ChildEnd::Signaled(s)) if *s == sigfpe)).collect();
     assert!(bad.is_empty(), "children not ended by SIGFPE (case = entry * 4 + direction): {bad:?}");
 }
 
