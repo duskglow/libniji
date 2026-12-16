@@ -63,7 +63,7 @@ const SHM: &[(i32, CtlShape)] = &[(0, No), (1, Ds), (2, Ds), (3, Info(72)), (11,
 
 fn shape(table: &[(i32, CtlShape)], cmd: i32) -> Option<CtlShape> {
     let cmd = cmd & !IPC_64;
-    table.iter().find(|(c, _)| *c == cmd).map(|&(_, s)| s)
+    niji_kernel::strpool::value_of(table, cmd)
 }
 
 /// `semctl`'s argument per command; `None` for an unknown command (`EINVAL`).

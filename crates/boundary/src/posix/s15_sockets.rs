@@ -521,7 +521,7 @@ export! { "GLIBC_2.2.5";
 /// `__libc_sa_len`: the size of the socket address of family `af` (`sockaddr_un` 110, `sockaddr_in`
 /// 16, `sockaddr_in6` 28, ...); `0` for a family it does not know. No installed header declares it.
 pub extern "C" fn __libc_sa_len(af: c_ushort) -> c_int {
-    SA_LEN.iter().find(|&&(f, _)| f == af).map_or(0, |&(_, n)| n)
+    niji_kernel::strpool::value_of(&SA_LEN, af).unwrap_or(0)
 }}
 
 // The rcmd family is a set of stubs (D-15.7, owner rulings R10/R11 2026-11-04): the

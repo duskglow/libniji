@@ -761,12 +761,12 @@ pub fn relocated_data_errors(secs: &[Section], targets: &[u64]) -> Result<(), St
 /// D-X.1002: the most pages libc.so.6's RELRO span (from its first relocated page to the
 /// end of `.dynamic`) may take. Each is faulted at every dynamic start (written by the relocation pass, or read
 /// for `.dynamic`). A ratchet: a story that shrinks RELRO lowers it (docs/plans/RELRO-TABLES.md).
-pub const LIBC_RELRO_PAGES: u64 = 5;
+pub const LIBC_RELRO_PAGES: u64 = 4;
 
 /// D-X.1002: the relocated words into `.rodata` that libc.so.6's link input holds in string tables
 /// ([`string_table_words`]) outside [`STRING_TABLE_ABI`]; the count must equal it. The tables still counted
 /// are those docs/plans/RELRO-TABLES.md converts in later stories; each lowers it. A ratchet.
-pub const LIBC_RELRO_STRING_WORDS: usize = 262;
+pub const LIBC_RELRO_STRING_WORDS: usize = 206;
 
 /// A `.data.rel.ro` input section with at least this many relocations into `.rodata` is a string table.
 pub const STRING_TABLE_MIN: usize = 8;
@@ -796,20 +796,21 @@ pub fn relro_map(secs: &[Section], targets: &[u64]) -> Result<RelroMap, String> 
 }
 
 /// D-X.1002: the variable that selects how `cargo xtask so` applies the RELRO ratchets ([`RatchetMode`]).
-/// `debian/rules` sets it to `report`.
+/// tools/deb/build.sh defaults it to `report`.
 pub const LAYOUT_RATCHETS_ENV: &str = "NIJI_LAYOUT_RATCHETS";
 
 /// The prefix of a RELRO ratchet's finding in a build that reports it ([`RatchetMode::Report`]), for a build
 /// log reader to find.
 pub const RATCHET_WARNING: &str = "WARNING: layout ratchet not enforced (NIJI_LAYOUT_RATCHETS=report, D-X.1002):";
 
-/// D-X.1002: how the RELRO ratchets ([`relro_pages_errors`], [`string_table_errors`]) treat a finding. They are
-/// development ratchets, exact for the pinned toolchain (docs/toolchain.md): story gates and CI enforce them.
+/// D-X.1002: how the RELRO ratchets ([`relro_pages_errors`], [`string_table_errors`], [`switch_table_errors`]) treat a
+/// finding. They are development ratchets, exact for the pinned toolchain (docs/toolchain.md): story gates and CI
+/// enforce them.
 /// A distribution's package build, with its own supported rustc, lays out anonymous tables differently, so it
 /// reports them and builds on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RatchetMode {
-    /// The finding is the build's error (the variable unset or empty).
+    /// The finding is the build's error (the variable unset, empty or `enforce`).
     Enforce,
     /// The finding is a warning line ([`RATCHET_WARNING`]) and the build goes on (`report`).
     Report,
@@ -845,13 +846,13 @@ impl RatchetMode {
     }
 }
 
-/// D-X.1002: the string-table ratchet on libc.so.6's link input `input`, enforced or reported as `mode`
-/// ([`RatchetMode::from_env`]; reported in a package build: tools/deb/build.sh). Prints the count, then any warning.
+/// D-X.1002: the string-table and switch-table ratchets on libc.so.6's link input `input`, enforced or reported as `mode`
+/// ([`RatchetMode::from_env`]; reported in a package build: tools/deb/build.sh). Prints the word count, then any warnings.
 /// The page ratchet is [`check_libc_so`]'s, on every link.
 pub(super) fn check_string_ratchet(input: &Path, mode: RatchetMode) -> Result<(), String> {
-    let (words, warning) = check_string_tables(input, mode)?;
+    let (words, warnings) = check_string_tables(input, mode)?;
     println!("so: string tables in RELRO hold {words} relocated words, bound {LIBC_RELRO_STRING_WORDS} (D-X.1002)");
-    if let Some(w) = warning {
+    for w in warnings {
         eprintln!("so: {w}");
     }
     Ok(())
@@ -873,14 +874,53 @@ pub fn relro_pages_errors(map: &RelroMap, bound: u64, mode: RatchetMode) -> Resu
 }
 
 /// D-X.1002: the string tables of libc.so.6's link input `archive` ([`string_table_words`]) hold exactly
-/// [`LIBC_RELRO_STRING_WORDS`] relocated words. Returns their words and, under `mode` [`RatchetMode::Report`],
-/// the warning for a count off the bound.
-pub(super) fn check_string_tables(archive: &Path, mode: RatchetMode) -> Result<(usize, Option<String>), String> {
+/// [`LIBC_RELRO_STRING_WORDS`] relocated words, and its absolute switch tables number [`LIBC_RELRO_SWITCH_TABLES`]
+/// ([`switch_table_errors`]). Returns the words and, under `mode` [`RatchetMode::Report`], a warning per count off
+/// its bound.
+pub(super) fn check_string_tables(archive: &Path, mode: RatchetMode) -> Result<(usize, Vec<String>), String> {
     let out = Command::new("readelf").arg("-SsrW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("{}: readelf -SsrW failed: {}", archive.display(), String::from_utf8_lossy(&out.stderr).trim()));
     }
-    string_table_errors(&String::from_utf8_lossy(&out.stdout), LIBC_RELRO_STRING_WORDS, mode).map_err(|e| format!("{}: {e}", archive.display()))
+    let text = String::from_utf8_lossy(&out.stdout);
+    let at = |e: String| format!("{}: {e}", archive.display());
+    let switch = switch_table_errors(&text, LIBC_RELRO_SWITCH_TABLES, mode).map_err(at)?;
+    let (words, string) = string_table_errors(&text, LIBC_RELRO_STRING_WORDS, mode).map_err(at)?;
+    Ok((words, switch.into_iter().chain(string).collect()))
+}
+
+/// The prefix of the relocation section of a compiler switch table that holds absolute addresses (in RELRO). Its
+/// position-relative form lies in `.rodata` and is not matched.
+const SWITCH_TABLE_RELA: &str = ".rela.data.rel.ro..Lswitch.table.";
+
+/// D-X.1002: the switch tables (built by the compiler from a `match` or an inlined lookup) in libc.so.6's link
+/// input that hold absolute addresses; the count must equal it. A ratchet down to none: the ones left are named in
+/// handoff/RELRO-SWITCH-TABLES.md.
+pub const LIBC_RELRO_SWITCH_TABLES: usize = 5;
+
+/// D-X.1002: the switch tables holding absolute addresses in `readelf -SsrW` text number exactly `bound`. LLVM makes
+/// such a table position-relative unless an entry is null or the table is read more than once, as a `find` over keyed
+/// rows that hands back the row does. Under `mode` [`RatchetMode::Report`], a count off the bound is the warning returned.
+pub fn switch_table_errors(text: &str, bound: usize, mode: RatchetMode) -> Result<Option<String>, String> {
+    let tables: BTreeSet<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("Relocation section '")?.split_once('\'')?.0.strip_prefix(SWITCH_TABLE_RELA))
+        .collect();
+    let n = tables.len();
+    if n < bound {
+        return mode
+            .finding(format!("{n} switch tables in RELRO hold absolute addresses, under the bound {bound}: lower LIBC_RELRO_SWITCH_TABLES in xtask/src/so/checks.rs to {n} (the count may only fall)"))
+            .map(Some);
+    }
+    if n == bound {
+        return Ok(None);
+    }
+    let list: Vec<&str> = tables.iter().take(8).copied().collect();
+    mode.finding(format!(
+        "{n} switch tables in RELRO hold absolute addresses, over the bound {bound} (LIBC_RELRO_SWITCH_TABLES), relocated at every start: a lookup over keyed rows? Copy the value out (niji_kernel::strpool::value_of); strings: a pool (D-X.1001). Tables: {}",
+        list.join(", ")
+    ))
+    .map(Some)
 }
 
 /// The symbols defined in one member of `readelf -SsrW` text, by name: their section's name. With `global`,

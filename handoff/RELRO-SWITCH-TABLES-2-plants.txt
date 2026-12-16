@@ -1,0 +1,4 @@
+# RELRO-SWITCH-TABLES-2: the switch-table ratchet under the report mode (D-X.1002).
+switch-report-enforces | xtask/src/so/checks.rs | lit:    mode.finding(format!( ==>     RatchetMode::Enforce.finding(format!( | cargo test -p xtask -- string_tables | msg:string_tables_count_relocations_into_rodata.*FAILED|panicked
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# switch-report-enforces: CAUGHT, caught by xtask modules::so::tests::string_tables_count_relocations_into_rodata

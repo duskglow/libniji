@@ -28,8 +28,9 @@ pub fn gai(code: i32) -> &'static [u8] {
     }
 }
 
-/// The texts of `h_errno` 0 to 4 (`h_errlist`).
-pub const H_ERRLIST: [&[u8]; 5] = [
+/// The texts of `h_errno` 0 to 4 (`h_errlist`). Read at build time only, as the pool [`HErrors`]
+/// (D-X.1001).
+const H_ERRLIST: [&[u8]; 5] = [
     b"Resolver Error 0 (no error)\0",
     b"Unknown host\0",
     b"Host name lookup failure\0",
@@ -37,17 +38,32 @@ pub const H_ERRLIST: [&[u8]; 5] = [
     b"No address associated with name\0",
 ];
 
+const H_ERRLIST_SRC: [&str; H_ERRLIST.len()] = niji_kernel::const_column!(H_ERRLIST, |m| niji_kernel::strpool::c_text(m));
+niji_kernel::str_pool!(
+    /// [`H_ERRLIST`], row for row: `hstrerror`'s texts and the exported `h_errlist`'s.
+    pub HErrors = H_ERRLIST_SRC
+);
+
 /// `hstrerror(code)`: the text of an `h_errno` value (`NETDB_INTERNAL`, -1, and every other
 /// negative value is the internal error; values beyond the list the unknown one).
 pub fn h_error(code: i32) -> &'static [u8] {
     if code < 0 {
         return b"Resolver internal error\0";
     }
-    usize::try_from(code).ok().and_then(|i| H_ERRLIST.get(i)).copied().unwrap_or(b"Unknown resolver error\0")
+    usize::try_from(code).ok().and_then(<HErrors as niji_kernel::strpool::Pool>::get_c).unwrap_or(b"Unknown resolver error\0")
 }
 
 #[cfg(test)]
 mod tests {
+    // no spec clause: the pool equals its build-time source, row for row (D-X.1001).
+    #[test]
+    fn h_errors_pool_equals_its_source() {
+        assert_eq!(niji_kernel::strpool::mismatch::<super::HErrors>(&super::H_ERRLIST_SRC), None);
+        for (i, s) in super::H_ERRLIST.iter().enumerate() {
+            assert_eq!(super::h_error(i32::try_from(i).unwrap_or(0)), *s, "{i}");
+        }
+    }
+
     #[test]
     fn texts() {
         assert_eq!(super::gai(-8), b"Servname not supported for ai_socktype\0");

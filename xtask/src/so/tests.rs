@@ -1593,4 +1593,22 @@ fn string_tables_count_relocations_into_rodata() {
         w.as_ref().is_ok_and(|(n, w)| *n == 8 && w.as_deref().is_some_and(|w| w.starts_with(RATCHET_WARNING) && w.contains("string tables in RELRO hold 8 relocated words, under the bound 9"))),
         "{w:?}"
     );
+    // Switch tables: any absolute one fails, whatever its count; a position-relative one (in `.rodata`) passes.
+    assert_eq!(switch_table_errors(&text, 0, RatchetMode::Enforce), Ok(None));
+    let relative = obj("f.o", ".rodata..Lswitch.table.f.rel", 9, 0);
+    assert_eq!(switch_table_errors(&relative, 0, RatchetMode::Enforce), Ok(None));
+    let absolute = [text.as_str(), &obj("g.o", ".data.rel.ro..Lswitch.table.g", 1, 0), &relative].concat();
+    assert_eq!(switch_table_errors(&absolute, 1, RatchetMode::Enforce), Ok(None));
+    let e = switch_table_errors(&absolute, 0, RatchetMode::Enforce);
+    assert!(e.as_ref().is_err_and(|e| e.starts_with("1 switch tables in RELRO hold absolute addresses, over the bound 0") && e.contains("strpool::value_of") && e.ends_with("Tables: g")), "{e:?}");
+    let e = switch_table_errors(&absolute, 2, RatchetMode::Enforce);
+    assert!(e.as_ref().is_err_and(|e| e.contains("under the bound 2: lower LIBC_RELRO_SWITCH_TABLES") && e.ends_with("to 1 (the count may only fall)")), "{e:?}");
+    // Reported: the switch-table count off the bound, either way, is a warning and the build goes on.
+    for (bound, word) in [(0, "over"), (2, "under")] {
+        let w = switch_table_errors(&absolute, bound, RatchetMode::Report);
+        assert!(
+            w.as_ref().is_ok_and(|w| w.as_deref().is_some_and(|w| w.starts_with(RATCHET_WARNING) && w.contains(&format!("1 switch tables in RELRO hold absolute addresses, {word} the bound {bound}")))),
+            "{w:?}"
+        );
+    }
 }

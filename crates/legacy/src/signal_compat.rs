@@ -664,11 +664,11 @@ niji_kernel::str_pool!(
     Codes = CODE_SRC
 );
 /// Per signal with code texts: the signal, its first row in [`Codes`] and its number of codes.
-const CODE_RANGES: [(i32, u8, u8); 7] = [(4, 0, 8), (8, 8, 8), (11, 16, 2), (7, 18, 3), (5, 21, 2), (17, 23, 6), (29, 29, 6)];
+const CODE_RANGES: [(i32, (u8, u8)); 7] = [(4, (0, 8)), (8, (8, 8)), (11, (16, 2)), (7, (18, 3)), (5, (21, 2)), (17, (23, 6)), (29, (29, 6))];
 
 /// The text of `si_code` `code` (1 and up) of signal `sig`, if it has one.
 fn code_text(sig: i32, code: i32) -> Option<&'static [u8]> {
-    let &(_, first, n) = CODE_RANGES.iter().find(|r| r.0 == sig)?;
+    let (first, n) = niji_kernel::strpool::value_of(&CODE_RANGES, sig)?;
     let k = usize::try_from(code).ok()?.checked_sub(1).filter(|&k| k < usize::from(n))?;
     Codes::get(usize::from(first).saturating_add(k)).map(str::as_bytes)
 }
