@@ -16,7 +16,7 @@ story, and #4347's no-waiver rule applies to a change's own windows again).
 * `xtask/src/affected/repo.rs`: traced-set reason fragments are kept out of the csys reference scan.
 * Release note `docs/release-notes.d/LAYOUT-TRACE-MEASURED-2.md`.
 
-## Measured (shiki sh3, Haswell-EP; base 73f10066a clean, then head; jobs ltm2-base-counts, ltm2-head-counts)
+## Measured (shiki sh3, Haswell-EP; base 73f10066a clean, then head; jobs ltm2-base-counts2, ltm2-head-counts2)
 
 | | base | head |
 |---|---|---|
