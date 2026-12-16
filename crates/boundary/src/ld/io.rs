@@ -20,7 +20,8 @@ pub(crate) fn write_all(fd: i64, mut bytes: &[u8]) {
 /// The search's `LD_DEBUG=libs` writer ([`niji_ld::search::LibsLog`]) when `debug` (the
 /// `LD_DEBUG` value) asks for `libs` or `all` outside secure mode, else none.
 pub(super) fn libs_log(secure: bool, debug: Option<&[u8]>) -> Option<niji_ld::search::LibsLog> {
-    niji_ld::search::libs_asked(secure, debug).then_some(write_libs_line as niji_ld::search::LibsLog)
+    let log: niji_ld::search::LibsLog = write_libs_line;
+    niji_ld::search::libs_asked(secure, debug).then_some(log)
 }
 
 /// One `LD_DEBUG=libs` line on standard error.
