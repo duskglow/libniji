@@ -803,8 +803,8 @@ fn sym_sys_sigabbrev() {
 fn sym__sys_siglist() {
     let table = &niji_boundary::data::_sys_siglist;
     assert_eq!(table.len(), 65, "the 2.3.3 objects: 65 entries");
-    for sig in 1..32 {
-        assert_eq!(unsafe_cstr(table[sig].load(Ordering::Relaxed).cast()), unsafe_cstr(s::strsignal(sig as i32)), "entry {sig}: strsignal's text");
+    for (sig, entry) in (1i32..32).zip(&table[1..32]) {
+        assert_eq!(unsafe_cstr(entry.load(Ordering::Relaxed).cast()), unsafe_cstr(s::strsignal(sig)), "entry {sig}: strsignal's text");
     }
     assert_eq!(unsafe_cstr(table[15].load(Ordering::Relaxed).cast()), "Terminated");
     assert!(table[0].load(Ordering::Relaxed).is_null() && table[40].load(Ordering::Relaxed).is_null(), "NULL where there is no text");
@@ -814,8 +814,8 @@ fn sym__sys_siglist() {
 fn sym_sys_siglist() {
     let table = &niji_boundary::data::sys_siglist;
     assert_eq!(table.len(), 65, "the 2.3.3 objects: 65 entries");
-    for sig in 1..32 {
-        assert_eq!(unsafe_cstr(table[sig].load(Ordering::Relaxed).cast()), unsafe_cstr(s::strsignal(sig as i32)), "entry {sig}: strsignal's text");
+    for (sig, entry) in (1i32..32).zip(&table[1..32]) {
+        assert_eq!(unsafe_cstr(entry.load(Ordering::Relaxed).cast()), unsafe_cstr(s::strsignal(sig)), "entry {sig}: strsignal's text");
     }
     assert_eq!(unsafe_cstr(table[2].load(Ordering::Relaxed).cast()), "Interrupt");
     assert!(table[0].load(Ordering::Relaxed).is_null() && table[40].load(Ordering::Relaxed).is_null(), "NULL where there is no text");

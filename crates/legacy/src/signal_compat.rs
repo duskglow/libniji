@@ -797,9 +797,8 @@ mod pool_tests {
         assert_eq!(niji_kernel::strpool::mismatch::<Descriptions>(&DESCRIPTION_SRC), None);
         assert_eq!(niji_kernel::strpool::mismatch::<Abbreviations>(&ABBREVIATION_SRC), None);
         assert_eq!(niji_kernel::strpool::mismatch::<Codes>(&CODE_SRC), None);
-        for sig in 1..32 {
-            assert_eq!(sigdescr(sig), Some(DESCRIPTIONS[sig as usize]), "{sig}");
-            assert_eq!(sigabbrev(sig), Some(ABBREVIATIONS[sig as usize]), "{sig}");
+        for (sig, (d, a)) in (0i32..).zip(DESCRIPTIONS.iter().zip(ABBREVIATIONS)).skip(1) {
+            assert_eq!((sigdescr(sig), sigabbrev(sig)), (Some(*d), Some(a)), "{sig}");
         }
         for sig in [-1, 0, 32, 64, i32::MIN, i32::MAX] {
             assert_eq!((sigdescr(sig), sigabbrev(sig)), (None, None), "{sig}");
