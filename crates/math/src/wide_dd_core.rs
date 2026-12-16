@@ -1,5 +1,5 @@
 //! The double-double exponential core of the x87 `long double` heads, FMA build (spec §10.3,
-//! D-10.139, D-10.141): `e^x` within `2^-96` relative as a 128-bit fixed-point result, rounded by
+//! D-10.139, D-10.141): `e^x`, `2^x` and `10^x` within `2^-96` relative as a 128-bit fixed-point result, rounded by
 //! the integer rounding test of [`crate::wide_int`]. It runs in the caller's MXCSR: no step reads
 //! or depends on the rounding direction, and FTZ and DAZ change nothing because no operand or
 //! result is subnormal. The SSE2 baseline keeps the integer kernel ([`crate::wide_int_el`]).
@@ -36,6 +36,10 @@
 //!     relative), normalised to `[2^127, 2^128)`: [`ERR`] holds `2^-96` with room.
 //! Range: every value above is zero or of magnitude `2^-400` or more (`|r| >= 2^-136` when not
 //! zero), so no step is subnormal.
+//! `2^x` and `10^x` are `e^y`, `y = x·ln 2` or `x·ln 10`: E1 reduces `y` from `x` with their
+//! constants ([`crate::wide_int_el::exp_scale`]) within the same `2^-114.4` wherever the result
+//! is normal (`|x| < 2^12.3` for `10^x`; `128` is exact), and D2-D6 do not depend on the
+//! constant. Results outside the normal range are refused by the rounding test.
 
 #![allow(
     clippy::arithmetic_side_effects,
@@ -103,8 +107,8 @@ macro_rules! core {
             (s, se + (m.lo + $fma(rh, pl, $fma(rl, ph, cl))))
         }
 
-        /// `e^x` for `x = ±m·2^e` (`2^-70 <= |x| < 2^14`; `c` = `128/ln 2` in units `2^-cs`, or
-        /// the integer tier's other constants) as `(M, E)`: `M·2^E` within the bound of `M`'s
+        /// `e^x`, `2^x` or `10^x` for `x = ±m·2^e` (`2^-70 <= |x| < 2^14`; `(c, cs)` from
+        /// `exp_scale`) as `(M, E)`: `M·2^E` within the bound of `M`'s
         /// last place (`super::ERR`), `M` in `[2^127, 2^128)`; `None` outside that range.
         $(#[$a])*
         #[inline]
@@ -169,19 +173,39 @@ mod soft {
 
 #[cfg(test)]
 mod tests {
-    // Spec clause: §10.3 (x87 expl correctly rounded in the four directions, D-10.19); the core's
-    // bound (D-10.141).
+    // Spec clause: §10.3 (x87 expl, exp2l and exp10l correctly rounded in the four directions,
+    // D-10.19); the core's bound (D-10.141).
     use super::*;
-    use crate::coeffs::tables::WI_C_E;
     use crate::float::{Float, F80};
     use crate::mp::{self, Mp};
     use crate::status::Rounding;
+    use crate::wide_dd::Kernel;
+    use crate::wide_int_el::exp_scale;
 
-    /// `|approx − e^x|` relative, as a power of two, for `x = ±m·2^e`.
-    fn err_log2(neg: bool, m: u64, e: i32) -> Option<f64> {
-        let (mm, ee) = soft::exp(neg, m, e, WI_C_E, 120)?;
+    /// The kernels on the core, the largest binade of `|x|` each is checked to (normal results;
+    /// the edges of step E1 reach `2^13`) and its 384-bit route.
+    type Route = fn(F80, Rounding) -> (F80, crate::status::Status);
+    const KERNELS: [(Kernel, i32, Route); 3] = [
+        (Kernel::Exp, 13, crate::wide::exp),
+        (Kernel::Exp2, 13, crate::wide::exp2),
+        (Kernel::Exp10, 11, crate::wide::exp10),
+    ];
+
+    /// `y = x·ln 2` (`2^x`) or `x·ln 10` (`10^x`): the function is `e^y`.
+    fn arg(k: Kernel, x: Mp) -> Mp {
+        match k {
+            Kernel::Exp2 => x.mul(mp::ln2()),
+            Kernel::Exp10 => x.mul(mp::ln10()),
+            _ => x,
+        }
+    }
+
+    /// `|approx − f(x)|` relative, as a power of two, for `x = ±m·2^e`.
+    fn err_log2(k: Kernel, neg: bool, m: u64, e: i32) -> Option<f64> {
+        let (c, cs) = exp_scale(k);
+        let (mm, ee) = soft::exp(neg, m, e, c, cs)?;
         let x = Mp::from_u128(neg, u128::from(m), i64::from(e));
-        let want = mp::exp(x);
+        let want = mp::exp(arg(k, x));
         let got = Mp::from_u128(false, mm, i64::from(ee));
         let d = got.sub(want).abs().div(want);
         Some(if d.is_zero() { -400.0 } else { d.to_f64().log2() })
@@ -197,74 +221,82 @@ mod tests {
         }
     }
 
-    /// The bound of step D5 holds on random operands of every binade and on the reduction's
-    /// edges: `|r|` at its largest (`x` near `(k + 1/2)·ln2/128`), `r` near zero (`x` near a
-    /// multiple of `ln2/128`) and each table index.
+    /// The bound of step D5 holds for each kernel on random operands of every binade and on the
+    /// reduction's edges: `|r|` at its largest (`y` near `(k + 1/2)·ln2/128`), `r` near zero (`y`
+    /// near a multiple of `ln2/128`) and each table index.
     #[test]
     fn core_bound_holds_on_the_reduction_edges() {
-        let mut g = Rng(0x9e37_79b9_7f4a_7c15);
-        let mut worst = f64::NEG_INFINITY;
-        let mut check = |neg: bool, m: u64, e: i32| {
-            if let Some(b) = err_log2(neg, m | 1 << 63, e) {
-                worst = worst.max(b);
-            }
-        };
-        for _ in 0..4000 {
-            let e = (g.next() % 83) as i32 - 133; // |x| from 2^-70 to 2^13
-            check(g.next() & 1 != 0, g.next(), e);
-        }
-        // x = (j + h)·ln2/128 for h near 0 and 1/2, every j of the first and a far period.
-        for j in (0..256i64).chain(1_000_000..1_000_256) {
-            for h in [0i64, 1, -1, 64, 63, 65] {
-                // x = (j + h/128)·ln2/128, its 64 leading bits, one unit either way.
-                let x = Mp::from_i64(128 * j + h).abs().mul(mp::ln2()).div_u64(16384);
-                if x.is_zero() {
-                    continue;
+        for (k, top, _) in KERNELS {
+            let mut g = Rng(0x9e37_79b9_7f4a_7c15);
+            let mut worst = f64::NEG_INFINITY;
+            let mut check = |neg: bool, m: u64, e: i32| {
+                if let Some(b) = err_log2(k, neg, m | 1 << 63, e) {
+                    worst = worst.max(b);
                 }
-                let ex = x.to_exact();
-                let (m, e) = ((ex.sig >> 64) as u64, ex.exp + 64);
-                let m = m.wrapping_add(g.next() % 3).wrapping_sub(1) | 1 << 63;
-                check(false, m, e);
-                check(true, m, e);
+            };
+            for _ in 0..4000 {
+                let e = (g.next() % (top + 70) as u64) as i32 - 133; // |x| from 2^-70 to 2^top
+                check(g.next() & 1 != 0, g.next(), e);
             }
+            // y = (j + h/128)·ln2/128 for h near 0 and 1/2, every j of the first and a far period:
+            // x = y/s (s = 1, ln 2, ln 10), its 64 leading bits, one unit either way.
+            for j in (0..256i64).chain(1_000_000..1_000_256) {
+                for h in [0i64, 1, -1, 64, 63, 65] {
+                    let y = Mp::from_i64(128 * j + h).abs().mul(mp::ln2()).div_u64(16384);
+                    let x = y.div(arg(k, Mp::from_i64(1)));
+                    if x.is_zero() {
+                        continue;
+                    }
+                    let ex = x.to_exact();
+                    let (m, e) = ((ex.sig >> 64) as u64, ex.exp + 64);
+                    let m = m.wrapping_add(g.next() % 3).wrapping_sub(1) | 1 << 63;
+                    check(false, m, e);
+                    check(true, m, e);
+                }
+            }
+            assert!(worst < -99.0, "{k:?}: core error 2^{worst:.2} above the proved 2^-99.5");
         }
-        assert!(worst < -99.0, "core error 2^{worst:.2} above the proved 2^-99.5");
     }
 
-    /// `expl` through the core and the integer rounding test agrees with the 384-bit route in all
-    /// four directions, or refuses.
+    /// `expl`, `exp2l` and `exp10l` through the core and the integer rounding test agree with the
+    /// 384-bit route in all four directions, or refuse.
     #[test]
     fn exp_through_the_core_is_correctly_rounded_in_every_direction() {
         const MODES: [Rounding; 4] = [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::Zero];
-        let mut g = Rng(0x2545_f491_4f6c_dd1d);
-        let (mut done, mut refused) = (0u32, 0u32);
-        let mut xs: Vec<(bool, u64, i32)> = (0..3000).map(|_| (g.next() & 1 != 0, g.next() | 1 << 63, (g.next() % 83) as i32 - 133)).collect();
-        // ±2^-j and ±(1 + 2^-40)·2^-j, j = 48..69: e^x within 2^-97 of 1 + x (refuse or round right).
-        for j in 48..70 {
-            for neg in [false, true] {
-                xs.extend([(neg, 1 << 63, -63 - j), (neg, 1 << 63 | 1 << 23, -63 - j)]);
-            }
-        }
-        for (neg, m, e) in xs {
-            let x = F80::from_bits((u128::from(neg) << 79) | ((e + 63 + 16383) as u128) << 64 | u128::from(m));
-            let Some((mm, ee)) = soft::exp(neg, m, e, WI_C_E, 120) else { continue };
-            for mode in MODES {
-                let want = crate::wide::exp(x, mode);
-                match crate::wide_int::round_within::<F80>(false, mm, ee, mode, ERR) {
-                    Some((v, _)) => {
-                        assert_eq!(v.to_bits(), want.0.to_bits(), "expl({x:?}) {mode:?}");
-                        done += 1;
-                    }
-                    None => refused += 1,
+        for (k, top, route) in KERNELS {
+            let (c, cs) = exp_scale(k);
+            let mut g = Rng(0x2545_f491_4f6c_dd1d);
+            let (mut done, mut refused) = (0u32, 0u32);
+            let mut xs: Vec<(bool, u64, i32)> =
+                (0..3000).map(|_| (g.next() & 1 != 0, g.next() | 1 << 63, (g.next() % (top + 70) as u64) as i32 - 133)).collect();
+            // ±2^-j and ±(1 + 2^-40)·2^-j, j = 48..69: e^x within 2^-97 of 1 + x (refuse or round right).
+            for j in 48..70 {
+                for neg in [false, true] {
+                    xs.extend([(neg, 1 << 63, -63 - j), (neg, 1 << 63 | 1 << 23, -63 - j)]);
                 }
             }
+            for (neg, m, e) in xs {
+                let x = F80::from_bits((u128::from(neg) << 79) | ((e + 63 + 16383) as u128) << 64 | u128::from(m));
+                let Some((mm, ee)) = soft::exp(neg, m, e, c, cs) else { continue };
+                for mode in MODES {
+                    let want = route(x, mode);
+                    match crate::wide_int::round_within::<F80>(false, mm, ee, mode, ERR) {
+                        Some((v, _)) => {
+                            assert_eq!(v.to_bits(), want.0.to_bits(), "{k:?}({x:?}) {mode:?}");
+                            done += 1;
+                        }
+                        None => refused += 1,
+                    }
+                }
+            }
+            assert!(done > 10_000 && refused < 400, "{k:?}: {done} decided, {refused} refused");
         }
-        assert!(done > 10_000 && refused < 400, "{done} decided, {refused} refused");
         // ±2^-j, j = 52..63: e^x lies within 2^-105 relative of the representable 1 ± 2^-j,
         // inside the bound, so the test must refuse it in every direction.
+        let (c, cs) = exp_scale(Kernel::Exp);
         for j in 52..64 {
             for neg in [false, true] {
-                let (mm, ee) = soft::exp(neg, 1 << 63, -63 - j, WI_C_E, 120).unwrap_or((0, 0));
+                let (mm, ee) = soft::exp(neg, 1 << 63, -63 - j, c, cs).unwrap_or((0, 0));
                 for mode in MODES {
                     let r = crate::wide_int::round_within::<F80>(false, mm, ee, mode, ERR);
                     assert!(r.is_none(), "e^(±2^-{j}) {mode:?} decided inside the bound");

@@ -1792,12 +1792,12 @@ pub extern "C" fn exp10f64(x: f64) -> f64 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_exp10f64x_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::exp10)
+    mret::elem87(mret::f80(x), crate::hot::exp10l_any, math::real::Real::exp10)
 }}
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_exp10l_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::exp10)
+    mret::elem87(mret::f80(x), crate::hot::exp10l_any, math::real::Real::exp10)
 }}
 
 export! { libm "GLIBC_2.29";
@@ -1832,12 +1832,12 @@ pub extern "C" fn exp2f64(x: f64) -> f64 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_exp2f64x_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::exp2)
+    mret::elem87(mret::f80(x), crate::hot::exp2l_any, math::real::Real::exp2)
 }}
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_exp2l_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::exp2)
+    mret::elem87(mret::f80(x), crate::hot::exp2l_any, math::real::Real::exp2)
 }}
 
 export! { libm "GLIBC_2.27";

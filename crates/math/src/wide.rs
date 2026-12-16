@@ -175,18 +175,46 @@ pub fn exp<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     exp_of(value(&n), mode)
 }
 
-/// [`exp`] where it needs no SSE arithmetic: the special operands and the integer tier
-/// ([`wide_int_el`]), so it runs in any MXCSR and gives the same result and flags in all of them
-/// (the slim `long double` head, D-10.140). `None` where [`exp`] goes on to another tier.
-pub fn exp_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
-    let n = match exp_special(x, false, false) {
-        Ok(n) => n,
-        Err(r) => return Some(r),
+/// The operand checks of [`exp`], [`exp2`] and [`exp10`] (kernel `k`) that need no SSE
+/// arithmetic: `Ok` with an operand for the in-place tiers, `Err(Some)` with a special operand's
+/// result, `Err(None)` where the full function settles the operand itself (exact results at
+/// integers, tiny arguments; overflow and underflow are refused by the tiers' rounding).
+#[inline(always)]
+fn exp_any_operand<F: Float>(k: wide_dd::Kernel, x: F) -> Result<Num, Option<(F, Status)>> {
+    let n = exp_special(x, false, false).map_err(Some)?;
+    let settled = match k {
+        wide_dd::Kernel::Exp10 => integer(&n).0 || n.top() < -(F::PREC as i32 + 4),
+        wide_dd::Kernel::Exp2 => integer(&n).0 || linear_tiny::<F>(&n),
+        _ => linear_tiny::<F>(&n),
     };
-    if linear_tiny::<F>(&n) {
-        return None;
+    if settled { Err(None) } else { Ok(n) }
+}
+
+/// [`exp`], [`exp2`] or [`exp10`] (kernel `k`) where it needs no SSE arithmetic: the special
+/// operands and the integer tier ([`wide_int_el`]), so it runs in any MXCSR and gives the same
+/// result and flags in all of them (the slim `long double` head, D-10.140). `None` where the
+/// full function goes on to another tier.
+#[inline(always)]
+fn exp_family_any<F: Float>(k: wide_dd::Kernel, x: F, mode: Rounding) -> Option<(F, Status)> {
+    match exp_any_operand(k, x) {
+        Ok(n) => wide_int_el::eval::<F>(k, &n, mode),
+        Err(r) => r,
     }
-    wide_int_el::eval::<F>(wide_dd::Kernel::Exp, &n, mode)
+}
+
+/// [`exp`] in any MXCSR ([`exp_family_any`]).
+pub fn exp_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
+    exp_family_any(wide_dd::Kernel::Exp, x, mode)
+}
+
+/// [`exp2`] in any MXCSR ([`exp_family_any`]).
+pub fn exp2_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
+    exp_family_any(wide_dd::Kernel::Exp2, x, mode)
+}
+
+/// [`exp10`] in any MXCSR ([`exp_family_any`]).
+pub fn exp10_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
+    exp_family_any(wide_dd::Kernel::Exp10, x, mode)
 }
 
 /// The FMA build of the in-place `long double` entries (D-10.139, D-10.141). Callable only on a
@@ -194,36 +222,62 @@ pub fn exp_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
 // ARCH(x86_64): the run-time FMA build (D-10.50); FMA is base ISA on aarch64, so one build there
 #[cfg(target_arch = "x86_64")]
 pub mod fma_build {
-    use super::{exp_special, linear_tiny};
+    use super::exp_any_operand;
     use crate::float::{Float, Kind};
     use crate::status::{Rounding, Status};
-    use crate::{wide_dd, wide_dd_core, wide_int, wide_int_el};
+    use crate::wide_dd::Kernel;
+    use crate::{wide_dd_core, wide_int, wide_int_el};
 
-    /// [`super::exp_any_mxcsr`] on the double-double core ([`wide_dd_core`]); an operand the
+    /// [`super::exp_family_any`] on the double-double core ([`wide_dd_core`]); an operand the
     /// core leaves undecided goes on to the integer tier.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn family<F: Float>(k: Kernel, x: F, mode: Rounding) -> Option<(F, Status)> {
+        let n = match exp_any_operand(k, x) {
+            Ok(n) => n,
+            Err(r) => return r,
+        };
+        if F::PREC == 64 && F::EXPLICIT && n.kind == Kind::Finite && n.sig >> 64 == 0 && n.sig != 0 {
+            let lz = (n.sig as u64).leading_zeros();
+            let (m, e) = ((n.sig as u64) << lz, n.exp - lz as i32); // |x| = m·2^e
+            let (c, cs) = wide_int_el::exp_scale(k);
+            if let Some((mm, ee)) = wide_dd_core::fused::exp(n.neg, m, e, c, cs)
+                && let Some(r) = wide_int::round_within::<F>(false, mm, ee, mode, wide_dd_core::ERR)
+            {
+                return Some(r);
+            }
+        }
+        wide_int_el::eval::<F>(k, &n, mode)
+    }
+
+    /// [`super::exp_any_mxcsr`] on the double-double core.
     ///
     /// # Safety
     ///
     /// The CPU must support FMA and the OS must save the AVX state (the `#[target_feature]` contract).
     #[target_feature(enable = "fma")]
     pub fn exp_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
-        let n = match exp_special(x, false, false) {
-            Ok(n) => n,
-            Err(r) => return Some(r),
-        };
-        if linear_tiny::<F>(&n) {
-            return None;
-        }
-        if F::PREC == 64 && F::EXPLICIT && n.kind == Kind::Finite && n.sig >> 64 == 0 && n.sig != 0 {
-            let lz = (n.sig as u64).leading_zeros();
-            let (m, e) = ((n.sig as u64) << lz, n.exp - lz as i32); // |x| = m·2^e
-            if let Some((mm, ee)) = wide_dd_core::fused::exp(n.neg, m, e, crate::coeffs::tables::WI_C_E, 120)
-                && let Some(r) = wide_int::round_within::<F>(false, mm, ee, mode, wide_dd_core::ERR)
-            {
-                return Some(r);
-            }
-        }
-        wide_int_el::eval::<F>(wide_dd::Kernel::Exp, &n, mode)
+        family(Kernel::Exp, x, mode)
+    }
+
+    /// [`super::exp2_any_mxcsr`] on the double-double core.
+    ///
+    /// # Safety
+    ///
+    /// As [`exp_any_mxcsr`].
+    #[target_feature(enable = "fma")]
+    pub fn exp2_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
+        family(Kernel::Exp2, x, mode)
+    }
+
+    /// [`super::exp10_any_mxcsr`] on the double-double core.
+    ///
+    /// # Safety
+    ///
+    /// As [`exp_any_mxcsr`].
+    #[target_feature(enable = "fma")]
+    pub fn exp10_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
+        family(Kernel::Exp10, x, mode)
     }
 }
 

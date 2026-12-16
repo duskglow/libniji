@@ -117,14 +117,27 @@ fn kernel(k: Kernel, n: &Num) -> Option<Fix> {
     let m = (n.sig as u64) << lz;
     let e = n.exp - lz as i32; // |x| = m·2^e
     match k {
-        Kernel::Exp => exp_fix(n.neg, m, e, C_E, 120, false),
-        Kernel::Exp2 => exp_fix(n.neg, m, e, 1 << 127, 120, false),
-        Kernel::Exp10 => exp_fix(n.neg, m, e, C_10, 119, false),
-        Kernel::Expm1 => exp_fix(n.neg, m, e, C_E, 120, true),
+        Kernel::Exp | Kernel::Exp2 | Kernel::Exp10 | Kernel::Expm1 => {
+            let (c, cs) = exp_scale(k);
+            exp_fix(n.neg, m, e, c, cs, k == Kernel::Expm1)
+        }
         Kernel::Log => (!n.neg).then(|| ln_fix(u128::from(m), e)),
         Kernel::Log2 => (!n.neg).then(|| times(ln_fix(u128::from(m), e), LOG2E, 127)),
         Kernel::Log10 => (!n.neg).then(|| times(ln_fix(u128::from(m), e), LOG10E, 129)),
         Kernel::Log1p => log1p_fix(n.neg, m, e),
+    }
+}
+
+/// Step E1's constant of an exponential kernel: `(C, cs)`, `c` (`128/ln 2`, `128` or
+/// `128·log2 10`) in units `2^-cs`; the logarithms have none (`(0, 0)`). Shared with the
+/// double-double core ([`crate::wide_dd_core`]).
+#[inline(always)]
+pub(crate) const fn exp_scale(k: Kernel) -> (u128, i32) {
+    match k {
+        Kernel::Exp | Kernel::Expm1 => (C_E, 120),
+        Kernel::Exp2 => (1 << 127, 120),
+        Kernel::Exp10 => (C_10, 119),
+        Kernel::Log | Kernel::Log2 | Kernel::Log10 | Kernel::Log1p => (0, 0),
     }
 }
 

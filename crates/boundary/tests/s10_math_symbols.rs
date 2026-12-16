@@ -324,7 +324,7 @@ fn math_double_fast_entry_stays_out_of_place_under_an_unmasked_trap() {
     fpu::clear(&CSys, Flags::ALL);
 }
 
-/// The slim `long double` head of `expl`, `logl` and `sinl` (D-10.140) runs in the caller's MXCSR
+/// The slim `long double` head of `expl`, `exp2l`, `exp10l`, `logl` and `sinl` (D-10.140) runs in the caller's MXCSR
 /// and x87 control word: in every rounding direction (both units alike, as `fesetround` sets
 /// them), with every exception masked (the head; inexact already set or not) or one unmasked
 /// that these results never raise
@@ -342,20 +342,27 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
     use niji_math::real::Real;
     use niji_math::{Rounding, F80};
     type Entry = (&'static str, extern "C" fn(LdBits) -> LdBits, fn(F80, Rounding) -> (F80, niji_math::Status));
-    let entries: [Entry; 3] = [
+    let entries: [Entry; 5] = [
         ("expl", m::niji_expl_bits, |x, r| Real::exp(x, r)),
+        ("exp2l", m::niji_exp2l_bits, |x, r| Real::exp2(x, r)),
+        ("exp10l", m::niji_exp10l_bits, |x, r| Real::exp10(x, r)),
         ("logl", m::niji_logl_bits, |x, r| Real::log(x, r)),
         ("sinl", m::niji_sinl_bits, |x, r| Real::sin(x, r)),
     ];
-    // 0.75, 1.5, 3.7 (rounded to 64 bits), 10.5 and 2^-20·1.25: normal operands, normal inexact
-    // results; plus 1.0 (logl exact zero, expl and sinl inexact).
+    // 0.75, 1.5, 3.7 (rounded to 64 bits), 10.5, 2^-20·1.25, 0.5 and 4900.5: normal operands,
+    // normal inexact results; plus 1.0, 2.0 and 3.0 (logl exact zero, exp2l and exp10l exact
+    // without inexact, the others inexact).
     let mut args: Vec<u128> = vec![
         (0x3ffe << 64) | (0xc << 60),
         (0x3fff << 64) | (0xc << 60),
         (0x4000 << 64) | 0xeccc_cccc_cccc_cccd,
         (0x4002 << 64) | (0xa8 << 56),
         (0x3feb << 64) | (0xa << 60),
+        (0x3ffe << 64) | (1 << 63),
+        (0x400b << 64) | (0x2649 << 50),
         (0x3fff << 64) | (1 << 63),
+        (0x4000 << 64) | (1 << 63),
+        (0x4000 << 64) | (0xc << 60),
     ];
     // ±2^-j, j = 48..69: e^x lies within 2^-97 of a representable value (1 + x), which
     // the in-place tiers must refuse or round right; ±(1 + 2^-40)·2^-j as well.
@@ -409,7 +416,7 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
     assert!(bad.is_empty(), "{} mismatches:\n{}", bad.len(), bad.join("\n"));
     let builds = if niji_boundary::selftest::set_math_fma(true) { 2 } else { 1 };
     assert!(niji_boundary::selftest::set_math_fma(fma_was));
-    assert_eq!(checked, builds * 3 * args.len() * 4 * 2 * 7);
+    assert_eq!(checked, builds * entries.len() * args.len() * 4 * 2 * 7);
     fpu::clear(&CSys, Flags::ALL);
 }
 
