@@ -21,7 +21,7 @@
   "impact": [
     {"kind": "faults", "what": "libc.so.6 RELRO pages faulted per dynamic start (guard page map, release)", "before": 8, "after": 6, "unit": "pages", "measured": true},
     {"kind": "faults", "what": "libc writable-mapping pages faulted, ls/sed/gawk --version en and C, Zen 1 and Skylake-SP, every run", "before": 11, "after": 9, "unit": "pages", "measured": true},
-    {"kind": "faults", "what": "dynamic probe mode true, release, Zen 1 (DYN_TRUE_BOUND; 2 of the 5 attributed)", "before": 50, "after": 45, "unit": "faults", "measured": true},
+    {"kind": "faults", "what": "dynamic probe mode true, release, Zen 1 (before: the exact ratchet DYN_TRUE_BOUND 50, not re-measured on the base; 2 of the 5 attributed)", "before": null, "after": 45, "unit": "faults", "measured": true},
     {"kind": "size", "what": "libc.so.6 RELRO span", "before": 28888, "after": 21456, "unit": "bytes", "measured": true},
     {"kind": "cost", "what": "strerror(2) instructions per call, static, Zen 1 (host C library 698); accepted by the brief, cold path", "before": 23, "after": 25, "unit": "instr", "measured": true},
     {"kind": "perf", "what": "strerrorname_np instructions per call over 0..133, static, Zen 1 (host C library 27.0)", "before": 23.9, "after": 23.9, "unit": "instr", "measured": true}
