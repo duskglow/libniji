@@ -14,8 +14,10 @@ Branch: task/relro-switch-tables (run 1); task/relro-switch-tables-2 (run 2, mer
   the converter skips them. Not measured further: the guards are release-only.
 
 ## Done
-- `niji_kernel::strpool::c_ptr` (const): the one row-to-address decode. `Pool::addr` and data.rs's `c_table` (used
-  by `sys_siglist`, `_sys_siglist`, `sys_sigabbrev`, `h_errlist`) go through it, so data.rs has no decode copy left.
+- `niji_kernel::strpool::c_ptr` (const): the const row-to-address decode. data.rs's `c_table` (used by `sys_siglist`,
+  `_sys_siglist`, `sys_sigabbrev`, `h_errlist`) goes through it, so data.rs has no decode copy left. `Pool::addr` does
+  not: it stays on `Self::TEXT`, since a generic instance may hold its own copy of the text and `addr` must give
+  `get_c`'s address.
   The data.rs comment now says equal text, not always the same address, and that the tests compare texts.
 - `niji_kernel::strpool::value_of(rows, key)`: a keyed lookup that copies the value out, so the compiler builds
   value tables. `__libc_sa_len`, ipc `shape` (semctl/msgctl/shmctl) and psiginfo's `code_text` use it.
