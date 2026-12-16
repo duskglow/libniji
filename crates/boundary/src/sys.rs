@@ -539,30 +539,6 @@ fn statx_of_stat(st: &Stat) -> Statx {
 
 // ---------------------------------------------------------------------------- Sys
 
-niji_kernel::phase! { first_use(localtime), zeroed;
-    /// Whether `rdtsc` may be executed (D-7.14): 0 (the kernel's default) until a `PR_SET_TSC` made
-    /// through this library ([`note_prctl`]) turns the counter off, then off for good, since the
-    /// setting is per thread. No system call asks: a seccomp policy may kill on `prctl`.
-    // ARCH(x86_64): rdtsc and its PR_SET_TSC record (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-    #[cfg(target_arch = "x86_64")]
-    static TSC_OFF: AtomicU8 = AtomicU8::new(0);
-}
-/// `PR_SET_TSC` and its `PR_TSC_ENABLE`.
-const PR_SET_TSC: i64 = 26;
-const PR_TSC_ENABLE: i64 = 1;
-
-/// After a successful `prctl(option, arg2, ...)` made through this library: a `PR_SET_TSC` other
-/// than `PR_TSC_ENABLE` turns the counter off for [`Sys::tsc`] (D-7.14).
-pub(crate) fn note_prctl(option: i64, arg2: i64) {
-    // ARCH(x86_64): rdtsc and its PR_SET_TSC record (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-    #[cfg(target_arch = "x86_64")]
-    if option == PR_SET_TSC && arg2 != PR_TSC_ENABLE {
-        TSC_OFF.store(1, Ordering::Relaxed);
-    }
-    // ARCH(x86_64): rdtsc and its PR_SET_TSC record (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-    #[cfg(not(target_arch = "x86_64"))]
-    let _ = (option, arg2);
-}
 
 impl<const CP: bool> Sys for CSysImpl<CP> {
     // ------------------------------------------------------------ process lifecycle
@@ -1329,11 +1305,8 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
 
     // ------------------------------------------------------------ time
     fn tsc(&self) -> u64 {
-        // ARCH(x86_64): rdtsc and its PR_SET_TSC record (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-        #[cfg(target_arch = "x86_64")]
-        return if TSC_OFF.load(Ordering::Relaxed) == 0 { ffi::niji_machine_rdtsc() } else { 0 };
-        // ARCH(x86_64): rdtsc and its PR_SET_TSC record (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-        #[cfg(not(target_arch = "x86_64"))]
+        // No counter: the library cannot know whether `rdtsc` may run (a PR_SET_TSC it never saw, or
+        // one inherited across exec, makes it fault), so the gates read the coarse vDSO clock (D-7.14).
         0
     }
 
@@ -1638,9 +1611,7 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
         r(niji_sys_personality(u(persona))).map(|v| v as u32)
     }
     fn prctl_int(&self, opt: PrctlInt, a2: u64, a3: u64) -> KResult<i64> {
-        let v = r(niji_sys_prctl(u(opt.code()), a2 as i64, a3 as i64, 0, 0))?;
-        note_prctl(u(opt.code()), a2 as i64);
-        Ok(v as i64)
+        r(niji_sys_prctl(u(opt.code()), a2 as i64, a3 as i64, 0, 0)).map(|v| v as i64)
     }
     fn prctl_get_int(&self, opt: PrctlIntOut) -> KResult<i32> {
         let mut v = 0i32;

@@ -1,0 +1,1 @@
+rdtsc | crates/boundary/src/sys.rs | perl:s/(fn tsc\(&self\) -> u64 \{.*?\n)        0\n/$1        unsafe { core::arch::x86_64::_rdtsc() }\n/s | cargo test -p niji --test s07_locale_clauses -- s7_7_c_0 | msg:s7_7_c_0.*(FAILED|signal|SIGSEGV)|panicked
