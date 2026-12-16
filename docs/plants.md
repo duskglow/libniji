@@ -295,6 +295,9 @@ id | path | pattern | cmd
     failure, not just the test, because a passing run prints the test's name too (for example `msg:my_test.*FAILED|panicked`).
   - `equivalent:<reason>`: the mutant behaves like the original by design. If its command passes, it is EQUIVALENT.
   - none: the plant is judged by exit status alone.
+  - Checked when the file is read, before anything is built: a `msg:` regex `grep -E` refuses, and a last field that
+    reads as a misspelt expectation (`msq:x`, `Msg:x`, `msg x`; otherwise it would become a pipe stage of the
+    command), refuse the run, naming the line and the field.
 - An optional field after all of them, `skips:<set>[,<set>...]`: the test sets (the word after `SKIPPED` in a skip
   line, no white space) whose skip under the mutant is expected on some hosts, say a CPU feature the host lacks; a
   plant not caught whose skipped sets are all listed is WARN-SKIP, not SURVIVED. Listed in the hand-back WARN list.

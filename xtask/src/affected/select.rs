@@ -896,6 +896,15 @@ pub(super) const XTASK_TRAIN: &[XtaskRow] = &[
     row("math", &[], &["math-gen-check", "remez-check", "tables-check"], false, false),
 ];
 
+/// A workspace manifest: the top `Cargo.toml`, the product workspace's root [`PRODUCT_MANIFEST`] or a member's
+/// `crates/<c>/Cargo.toml`, where the crate graph's edges are written. `fuzz/` is its own workspace.
+pub(super) fn crate_graph_manifest(f: &str) -> bool {
+    f == "Cargo.toml" || f == PRODUCT_MANIFEST || (f.starts_with("crates/") && f.ends_with("/Cargo.toml") && f.matches('/').count() == 2)
+}
+
+/// The product workspace's root manifest: its profiles (`fast`, `release`) build libc.a, libc.so.6 and ld.so.
+pub(super) const PRODUCT_MANIFEST: &str = "crates/Cargo.toml";
+
 /// The [`XTASK_TRAIN`] row of the xtask module `path` belongs to.
 pub(super) fn xtask_row(path: &str) -> Option<&'static XtaskRow> {
     let m = xtask_module(path)?;
@@ -998,6 +1007,19 @@ impl Selection {
                 }
             }
             TrainClass::Config | TrainClass::Unknown => {
+                if crate_graph_manifest(f) {
+                    // The crate graph's edges live in the manifests (what the Rust dylib compiles). libc.a's layout
+                    // moves with the product workspace's profiles and with a manifest of a crate it links; the top
+                    // manifest selects the layout too (its workspace tables reach the members).
+                    self.xtask_cmds.insert("rust-dylib".to_string());
+                    self.example_steps = true;
+                    what.push("`cargo xtask rust-dylib` (a manifest: the crate graph)".into());
+                    if f == "Cargo.toml" || f == PRODUCT_MANIFEST || repo.reaches_image(f) {
+                        self.xtask_cmds.insert(LAYOUT_CHECK.to_string());
+                        self.layout_tests(repo, f);
+                        what.push("`cargo xtask layout-check` and the start-up layout tests (libc.a's profiles and crates)".into());
+                    }
+                }
                 let c = repo.crate_of(f).map(|c| c.name.clone());
                 add(&mut self.clippy, c.clone().unwrap_or_else(|| "workspace".to_string()), &why);
                 what.push("clippy".into());
