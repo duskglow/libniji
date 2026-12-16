@@ -66,3 +66,15 @@ Heap design, tests, plants (7/7), base/head counts, the §9 layout and signature
 - Next: jobwait gate2 plants2 gui; read the gui pdirty_kB lines (coordinator note #13180: report gui shape and the burst shape
   on the final head; burst = .scratch/HEAP-PARK-RELEASE/gui.c `burst`, see its run.sh); write the report json (jobs gate2, plants2,
   measure2, gui), handback-check, hand back COMPLETE. superseded: heap-park-release-4-gate, -plants (pre-merge head).
+
+## Leg 9 (HEAP-PARK-RELEASE-4, refresh 2)
+- plants2: 7/7 CAUGHT (handoff/HEAP-PARK-RELEASE-4-plants.txt). gate2 rc 1: affected=1, full hot_text_products=0 (green). The one red:
+  xtask modules::plants::tests::every_build_of_a_run_gets_one_build_tag panicked "copy 2 is free" (xtask/src/plants/tests.rs:254;
+  take_warm(warm, 1) returned None). No xtask file differs from origin/next. Not classified: the repeat job heap-park-release-4-xtrepeat
+  was refused by affected ("--only: no test target `xtask tests that run no products`"); find the target name with `affected --list`.
+- Shape on the final head (mei, role products after gate2 = NIJI_FULL_PROFILE build, ld.so + libc.so.6):
+  gui.c `8 0` threads exited pdirty_kB niji 6664 / 7368 / 8080, glibc 1268 / 1272 / 1268.
+  burst (.scratch gui.c `burst`) after_exit niji 4592 / 3892 / 3900 kB, glibc 1260 / 1264 / 1268 kB.
+  This DOES NOT MATCH leg 5 (head 592-768 kB, base ~950 kB on the pre-merge head). Unexplained; base on current next not measured.
+- Next: (1) list affected targets, flake-check the xtask test with --repeat 10; (2) measure burst and gui `8 0` on the merge base
+  73f10066a built on the same role (same harness) to learn whether the change still gains on current next; (3) gate, handback-check.
