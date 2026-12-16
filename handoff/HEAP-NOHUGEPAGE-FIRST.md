@@ -23,8 +23,11 @@ Branch `task/heap-nohugepage-first`, code head fe77b0e86 (on next 284aa4aa6). Bu
 ## Decisions in force / deviations from the plan
 
 * R2 measures at a self-stop after the first allocation, not at `exit_group` by ptrace (no `unsafe`/pre_exec in a
-  test crate); for a bare program the exit path adds no mapping. Static program only; the dynamic row (through the
-  products' loader) is not written yet.
+  test crate); for a bare program the exit path adds no mapping. Static program only, for R1 and R2 alike; the
+  dynamic program (through the products' loader) the plan names for both rows is not written yet.
+* R2 bounds the whole process's `Private_Dirty` (`smaps_rollup`: 416 kB measured, bound 432 kB), not the plan's sum
+  over anonymous and writable private mappings (§4.1: 52 kB anonymous for static `hello`), so its bound is looser
+  than the plan's.
 * THP `always` before/after was not re-measured here: no `always` host (#13047) and no budget for the scratch
   `MADV_HUGEPAGE` build. Before = the plan's 2056 kB; after = kernel docs (admin-guide/mm/transhuge: `always`
   excludes VM_NOHUGEPAGE regions), so the 40 kB `madvise`-host value; marked unmeasured in the report.
@@ -33,7 +36,7 @@ Branch `task/heap-nohugepage-first`, code head fe77b0e86 (on next 284aa4aa6). Bu
 
 * Coordinator: please request a Yohane desktop run of the staged products (per-process `AnonHugePages` from
   smaps_rollup should fall by 2048 kB per libniji process; plan §4.2).
-* Next steps: dynamic R2 row; P2 (park releases) on top of this; P4 needs `no_huge`'s inverse (`MADV_HUGEPAGE`).
+* Next steps: dynamic R1 and R2 rows; P2 (park releases) on top of this; P4 needs `no_huge`'s inverse (`MADV_HUGEPAGE`).
 
 ## Do not redo
 
@@ -66,5 +69,5 @@ lives in rt and the boundary only executes it.
 
 ## Exact next step
 
-Land as is. Follow-ups (not this story): the dynamic R2 row; a THP `always` measurement or the Yohane desktop run;
+Land as is. Follow-ups (not this story): the dynamic R1 and R2 rows; a THP `always` measurement or the Yohane desktop run;
 P2 on top; P4 needs `no_huge`'s inverse.
