@@ -1,39 +1,40 @@
-# PRODUCT-CACHE-KEY-XTASK: handoff (complete)
+# PRODUCT-CACHE-KEY-XTASK: handoff (review round 1 addressed, in PRODUCT-CACHE-KEY-XTASK-2)
 
-Branch `task/product-cache-key-xtask`. The code head is c62de49d8: gated by xtask-test-6 and plants-6. The measurement ran on 14ef34c5d, and the commits
-after it only rewrap lines.
+Branch `task/product-cache-key-xtask-2`, stacked on `task/product-cache-key-xtask`. The code head is 6ad0b81dc: gated by
+shiki:product-cache-key-xtask-2-gate and plants (shiki:product-cache-key-xtask-2-plants, 3/3 CAUGHT).
 
 ## What is in place
 - `xtask/src/product_key.rs`: `closure` finds the modules `cargo xtask so` can run, starting from the so arm and
-  `root`. `key_lines` gives the sha256 lines. `xtask/build.rs` writes them into the binary
-  (`so_cache::built::{KEY_LINES, BUILT_MODULES}`). `MODULES` is the reviewed closure (50 modules).
-- `so_cache::host_lines` and `layout_verdict::host_inputs` (its "checker") take those lines instead of the xtask
-  binary's hash. The layout_verdict part was found by the measurement: its `tool checker <binary>` line also went into
-  the product key, so the cache still missed after a non-product edit.
-- Edges cut to keep tooling out: `read_kv` and `changed_files` moved to the leaf `changed.rs` (precheck and
-  affected/output re-export them). The bench output names moved into `benchstage.rs`.
-- Tests: `product_key/tests.rs` (closure == MODULES; the key written into the binary covers every module; a scratch
-  copy shows edits to policy, affected/output, so/tests, precheck, bench/counts or another arm keep the key, and edits
-  to so_cache, so/ld, layout, changed, build.rs or the so arm change it; impl join and cfg(test) on a synthetic tree).
-  Also the so_cache and layout_verdict tests.
-- Plants: `handoff/PRODUCT-CACHE-KEY-XTASK-plants.txt`, 3/3 CAUGHT.
-- Decision D-X.1006.
+  `root`. `deps` finds the crates xtask links (its path dependencies and theirs, read from the manifests: today ld,
+  kernel, rt, trust, spectest). `key_lines` returns `Key { closure, lines, watch }`. `xtask/build.rs` writes the lines
+  into the binary (`so_cache::built::{KEY_LINES, BUILT_MODULES}`) and declares every `watch` path to cargo. `MODULES`
+  is the reviewed closure (50 modules).
+- Fixed from review CR-...-R1. Blocking: key files outside `src/` (jcc_pad.rs, and csys_deps.rs, which the scan
+  found) are now declared to cargo. The test `baked_key_files_are_declared_to_cargo` reads cargo's record of the
+  script's output (`$OUT_DIR/../output`). On shiki, an edit to jcc_pad.rs alone changed the baked line on an
+  incremental build, and restoring the file restored it. Note 2: the linked crates are keyed whole (Cargo.toml and
+  every file below src/), with their `[workspace.dependencies]` entries and xtask/Cargo.toml.
+- Also closed, the same class of hole: an `include*!` of no literal path (other than build.rs's OUT_DIR files) in a
+  taken module, a main.rs part or a linked crate now fails the build. A literal include in a main.rs part is now
+  keyed. The build also fails on a non-path dependency, a target-specific dependency table, or a linked crate with a
+  build script or a library outside src/.
+- Note 1 (build-script time on an xtask/src edit; shiki, running build-script-build directly, median of 3): before,
+  158 ms and 736M instructions; after, 215 ms and 833M. Far under "a few seconds", so no lex-once change and no
+  build-override opt-level.
+- Note 3 tidied: precheck imports read_kv privately, benchrows calls `crate::changed::changed_files`, output.rs's
+  `changed_files` re-export is `pub(super)`, the so_cache fixture field is `key_lines`, and the double blank line is
+  gone. Left as is: output.rs still re-exports `git` to the `affected` siblings (`pub(super)`, used through the glob).
+- Decision D-X.1006 is updated (linked crates, cargo declaration, the failure list).
 
-## Measurement (keke, `cargo xtask so` after an edit to xtask/src/policy.rs; one run each, wall seconds)
-- After: product cache hit, 2 s.
-- Before: the old key held the binary, so the edit was a miss and every product was rebuilt. Stand-in: the same tree
-  with `NIJI_SO_CACHE=0`, 261 s (250 s in measure-1). Before the layout_verdict fix (measure-1), the edit still missed
-  (253 s).
+## Measurement carried from the first run (keke, one run each; not re-measured)
+A non-product edit (xtask/src/policy.rs): `so` hit the cache in 2 s; a forced rebuild took 261 s. The gate above
+rebuilt every product (509 s on shiki), as expected: this change alters the key.
 
 ## Open / informational
-- In measure-2, the first `so` missed (264 s). It was compared with measure-1's entry, which had the old key format.
-  test-3 had just run `so` under `~/bin/gate`, but measure-2 did not hit that set. The likely cause is an environment
-  difference under the gate wrapper. Not investigated.
-- The closure still includes `math`, `records`, `spec` and `trace` (through `so`, `abi` and `headers`), plus `main.rs:run` and
-  `StaticCheck`. These are real call paths. Cutting them is further work, if edits there turn out to be frequent.
-- Touches outside the brief's line: changed.rs, affected/output.rs, layout.rs, precheck.rs, tracedset.rs,
-  benchstage.rs, bench/counts.rs, layout_verdict.rs. Each change is small and keeps tooling out of the key.
+- A linked crate's unit tests under src/ are keyed too, so an edit there misses the trace and layout verdict keys
+  (the set key already took crates/**/*.rs). It is rare; splitting it off is further work.
+- The closure still includes `math`, `records`, `spec` and `trace` (real call paths). Cutting them is further work.
 
 ## Not to redo
-Writing the lines into the binary at build time is settled: run-time tree hashing could store a stale binary under a
-new key.
+Baking the lines at build time is settled: hashing the tree at run time could store a stale binary under a new key.
+Declaring the watch list is the rule that keeps the baked lines current: any new kind of key input goes into `watch`.

@@ -2,3 +2,7 @@
 watch-undeclared | xtask/build.rs | lit:        println!("cargo:rerun-if-changed={}", manifest.join(w).display()); ==> | cargo test -p xtask --bin xtask product_key::tests::baked_key_files_are_declared_to_cargo | msg:does not declare|is not declared to cargo
 dep-src-unkeyed | xtask/src/product_key.rs | lit:        files.insert(rel.clone()); ==> | cargo test -p xtask --bin xtask product_key::tests::dependencies_and_includes | msg:the files of the linked crates
 include-unfollowed-ignored | xtask/src/product_key.rs | lit:                n.unfollowed.push(format!(":{}", l.line_of(i))); ==> | cargo test -p xtask --bin xtask product_key::tests::dependencies_and_includes | msg:unwrap_err
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# watch-undeclared: CAUGHT, caught by xtask modules::product_key::tests::baked_key_files_are_declared_to_cargo
+# dep-src-unkeyed: CAUGHT, caught by xtask modules::product_key::tests::dependencies_and_includes
+# include-unfollowed-ignored: CAUGHT, caught by xtask modules::product_key::tests::dependencies_and_includes
