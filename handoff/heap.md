@@ -36,9 +36,11 @@ Harness fix: a libc.so.6 copied seconds before a run still has dirty page-cache 
 void). shape.sh now `sync`s the libraries before measuring.
 
 ## Next step
-1. Land (gate heap-park-release-6-gate-2 and plants heap-park-release-6-plants-2 on the final content).
+1. Land (gate heap-park-release-6-gate-5 and plants heap-park-release-6-plants-2 on the final content).
 2. P3 (process-wide bound on kept large blocks, ruling #13044) follows in the same files.
 
 ## Not to redo
 - The start-up fault investigation (#13159/#13160 settled it). The xtask build-tag flake is owned elsewhere.
 - The shape re-measure (refresh leg 2 above); the scripts are in mei ~/work/HEAP-PARK-RELEASE-6/.
+- After building another commit in a role, gate with `NIJI_SO_CACHE=0 cargo xtask so` first: a product cache hit does not
+  restore target/niji-test (gate-2..4 went red on stale or missing iconv/gencat test links).
