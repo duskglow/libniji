@@ -896,6 +896,12 @@ pub(super) const XTASK_TRAIN: &[XtaskRow] = &[
     row("math", &[], &["math-gen-check", "remez-check", "tables-check"], false, false),
 ];
 
+/// A manifest of the workspace (`Cargo.toml` at the top or of a member under `crates/`): where the crate graph's
+/// edges and the hot crates' profiles are written. `fuzz/` is its own workspace.
+pub(super) fn crate_graph_manifest(f: &str) -> bool {
+    f == "Cargo.toml" || (f.starts_with("crates/") && f.ends_with("/Cargo.toml") && f.matches('/').count() == 2)
+}
+
 /// The [`XTASK_TRAIN`] row of the xtask module `path` belongs to.
 pub(super) fn xtask_row(path: &str) -> Option<&'static XtaskRow> {
     let m = xtask_module(path)?;
@@ -998,6 +1004,16 @@ impl Selection {
                 }
             }
             TrainClass::Config | TrainClass::Unknown => {
+                if crate_graph_manifest(f) {
+                    // The crate graph (dependency edges) and the hot crates' profiles live in the manifests: they
+                    // change what the Rust dylib compiles and how the products are laid out.
+                    for c in ["rust-dylib", LAYOUT_CHECK] {
+                        self.xtask_cmds.insert(c.to_string());
+                    }
+                    self.example_steps = true;
+                    self.layout_tests(repo, f);
+                    what.push("`cargo xtask rust-dylib`, `cargo xtask layout-check` and the start-up layout tests (a manifest: the crate graph and the hot crates' profiles)".into());
+                }
                 let c = repo.crate_of(f).map(|c| c.name.clone());
                 add(&mut self.clippy, c.clone().unwrap_or_else(|| "workspace".to_string()), &why);
                 what.push("clippy".into());

@@ -792,6 +792,195 @@ pub fn run_rust_dylib(root: &Path, which: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("rust-abi-crates", rust_abi_crates),
+];
+
+/// The crate graph the current version's `crates` table builds against Cargo's: each crate's root is the library
+/// root of a workspace member whose library name is the key, and the crates it is given with `--extern` are exactly
+/// that member's normal path dependencies (an optional one when a feature the version enables names it), by library
+/// name; every such dependency is itself in `order`, before it. A defined version is never changed, so the older
+/// ones are not held to today's manifests.
+fn rust_abi_crates(root: &Path) -> Result<(), String> {
+    let text = fs::read_to_string(root.join(DEFINITION)).map_err(|e| format!("{DEFINITION}: {e}"))?;
+    let defs = parse(&text, DEFINITION)?;
+    let def = defs.iter().find(|d| d.string("status").is_ok_and(|s| s == "current")).ok_or(format!("{DEFINITION}: no current version"))?;
+    let order = def.strings("crates.order")?;
+    let mut table = Vec::new();
+    for c in &order {
+        let mut v = def.strings(&format!("crates.{c}"))?;
+        if v.is_empty() {
+            return Err(format!("{DEFINITION}: {}.crates.{c} is empty (expected the crate root first)", def.id));
+        }
+        let rootfile = v.remove(0);
+        table.push((c.clone(), rootfile, v));
+    }
+    let last = order.last().cloned().unwrap_or_default();
+    let features = def.strings(&format!("crates.{last}_features")).unwrap_or_default();
+    let workspace = fs::read_to_string(root.join("Cargo.toml")).unwrap_or_default();
+    let manifest = |dir: &str| fs::read_to_string(root.join(dir).join("Cargo.toml")).unwrap_or_default();
+    let errors = crates_agree(&def.id, &table, &last, &features, &workspace, &manifest);
+    if errors.is_empty() {
+        println!("rust-abi-crates: ok ({} crates of {} agree with their Cargo path dependencies)", table.len(), def.id);
+        Ok(())
+    } else {
+        Err(format!("rust-abi-crates: {DEFINITION} and the Cargo manifests disagree ({} problem(s)):\n{}", errors.len(), errors.join("\n")))
+    }
+}
+
+/// A member manifest as the check reads it: its library name and its normal dependencies (`[dependencies]`, one
+/// line each), each as (name, path relative to the root, optional), path dependencies only (direct `path`, or
+/// `workspace = true` naming a `[workspace.dependencies]` path); and its features as name -> what each enables.
+pub(crate) struct Manifest {
+    pub lib: String,
+    pub deps: Vec<(String, String, bool)>,
+    pub features: BTreeMap<String, Vec<String>>,
+}
+
+/// Read `text`, the manifest of the member in `dir`, with the workspace's `workspace` (for `workspace = true`).
+pub(crate) fn read_manifest(dir: &str, text: &str, workspace: &str) -> Manifest {
+    let field = |v: &str, k: &str| v.split(',').find_map(|p| p.trim().trim_start_matches('{').trim().strip_prefix(k).map(str::trim).and_then(|r| r.strip_prefix('=')).map(|r| r.trim().trim_end_matches('}').trim().trim_matches('"').to_string()));
+    let section = |t: &str, want: &str| -> Vec<(String, String)> {
+        let mut cur = String::new();
+        let mut out = Vec::new();
+        for l in t.lines().map(|l| uncomment(l)) {
+            if let Some(h) = l.strip_prefix('[') {
+                cur = h.trim_end_matches(']').to_string();
+            } else if cur == want && let Some((k, v)) = l.split_once('=') {
+                out.push((k.trim().to_string(), v.trim().to_string()));
+            }
+        }
+        out
+    };
+    let ws: BTreeMap<String, String> = section(workspace, "workspace.dependencies").into_iter().filter_map(|(k, v)| Some((k, field(&v, "path")?))).collect();
+    let package = section(text, "package").into_iter().find(|(k, _)| k == "name").map(|(_, v)| v.trim_matches('"').to_string()).unwrap_or_default();
+    let lib = section(text, "lib").into_iter().find(|(k, _)| k == "name").map(|(_, v)| v.trim_matches('"').to_string()).unwrap_or_else(|| package.replace('-', "_"));
+    let mut deps = Vec::new();
+    for (k, v) in section(text, "dependencies") {
+        let optional = field(&v, "optional").as_deref() == Some("true");
+        let path = match field(&v, "path") {
+            Some(p) => Some(normal_path(&format!("{dir}/{p}"))),
+            None if field(&v, "workspace").as_deref() == Some("true") => ws.get(&k).cloned(),
+            None => None,
+        };
+        if let Some(p) = path {
+            deps.push((k, p, optional));
+        }
+    }
+    let features = section(text, "features").into_iter().map(|(k, v)| (k, array_value(&v).unwrap_or_default())).collect();
+    Manifest { lib, deps, features }
+}
+
+/// `a/b/../c` as `a/c`.
+fn normal_path(p: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    for part in p.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                out.pop();
+            }
+            x => out.push(x),
+        }
+    }
+    out.join("/")
+}
+
+/// The disagreements between the `table` of version `id` (each crate: name, root file, `--extern` names) and the
+/// manifests (`manifest(<member dir>)`): `features` are enabled on `last` (the dylib's root crate), none elsewhere.
+pub(crate) fn crates_agree(id: &str, table: &[(String, String, Vec<String>)], last: &str, features: &[String], workspace: &str, manifest: &dyn Fn(&str) -> String) -> Vec<String> {
+    let mut errors = Vec::new();
+    let dir_of = |rootfile: &str| rootfile.strip_suffix("/src/lib.rs").map(str::to_string);
+    let mut lib_of_dir: BTreeMap<String, String> = BTreeMap::new();
+    for (name, rootfile, _) in table {
+        if let Some(d) = dir_of(rootfile) {
+            lib_of_dir.insert(d, name.clone());
+        }
+    }
+    for (i, (name, rootfile, externs)) in table.iter().enumerate() {
+        let Some(dir) = dir_of(rootfile) else {
+            errors.push(format!("{id}.crates.{name}: root `{rootfile}` is no member's `<dir>/src/lib.rs`"));
+            continue;
+        };
+        let text = manifest(&dir);
+        if text.is_empty() {
+            errors.push(format!("{id}.crates.{name}: {dir}/Cargo.toml cannot be read"));
+            continue;
+        }
+        let m = read_manifest(&dir, &text, workspace);
+        if m.lib != *name {
+            errors.push(format!("{id}.crates.{name}: {dir}/Cargo.toml builds library `{}`", m.lib));
+        }
+        // The optional dependencies the enabled features reach (`dep:x`, or a feature naming another).
+        let mut on: BTreeSet<String> = BTreeSet::new();
+        let mut stack: Vec<String> = if name == last { features.to_vec() } else { Vec::new() };
+        while let Some(f) = stack.pop() {
+            if on.insert(f.clone()) {
+                stack.extend(m.features.get(&f).into_iter().flatten().map(|x| x.strip_prefix("dep:").unwrap_or(x).split('/').next().unwrap_or(x).to_string()));
+            }
+        }
+        let mut cargo: BTreeSet<String> = BTreeSet::new();
+        for (dep, path, optional) in &m.deps {
+            if *optional && !on.contains(dep) {
+                continue;
+            }
+            match lib_of_dir.get(path) {
+                Some(lib) => {
+                    cargo.insert(lib.clone());
+                }
+                None => errors.push(format!("{id}.crates.{name}: {dir}/Cargo.toml depends on `{dep}` ({path}), which the table does not build")),
+            }
+        }
+        let listed: BTreeSet<String> = externs.iter().cloned().collect();
+        for x in listed.difference(&cargo) {
+            errors.push(format!("{id}.crates.{name}: --extern {x} is no Cargo path dependency of {dir}"));
+        }
+        for x in cargo.difference(&listed) {
+            errors.push(format!("{id}.crates.{name}: the Cargo path dependency {x} of {dir} is not given with --extern"));
+        }
+        for x in &listed {
+            if !table[..i].iter().any(|(n, ..)| n == x) {
+                errors.push(format!("{id}.crates.{name}: --extern {x} is not built before it in `order`"));
+            }
+        }
+    }
+    errors
+}
+
+#[cfg(test)]
+mod crate_graph_tests {
+    use super::*;
+
+    // XTASK-GATE-HONEST item 5, no spec clause: rust-abi.toml's crate table and the Cargo path dependencies agree,
+    // both ways, in the tree and in a synthetic pair that differs each way.
+    #[test]
+    fn the_rust_abi_crates_match_cargo_path_dependencies() {
+        rust_abi_crates(&crate::root().unwrap()).unwrap();
+        let ws = "[workspace.dependencies]\na = { path = \"c/a\" }\nb = { path = \"c/b\" }\nz = \"1\"\n";
+        let man = |d: &str| match d {
+            "c/a" => "[package]\nname = \"a\"\n[dependencies]\nz = { workspace = true }\n".to_string(),
+            "c/b" => "[package]\nname = \"b-x\"\n[lib]\nname = \"b_x\"\n[dependencies]\na = { workspace = true }\nq = { path = \"../q\", optional = true }\n[features]\nall = [\"more\"]\nmore = [\"dep:q\"]\n".to_string(),
+            "c/q" => "[package]\nname = \"q\"\n".to_string(),
+            _ => String::new(),
+        };
+        let row = |n: &str, d: &str, x: &[&str]| (n.to_string(), format!("{d}/src/lib.rs"), x.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        let good = [row("a", "c/a", &[]), row("q", "c/q", &[]), row("b_x", "c/b", &["a", "q"])];
+        assert_eq!(crates_agree("v", &good, "b_x", &["all".into()], ws, &man), Vec::<String>::new());
+        // The optional dependency is off without the feature: then listing it is a disagreement.
+        let off = crates_agree("v", &good, "b_x", &[], ws, &man);
+        assert!(off.len() == 1 && off[0].contains("--extern q is no Cargo path dependency"), "{off:?}");
+        // A dependency Cargo has and the table omits.
+        let missing = crates_agree("v", &[row("a", "c/a", &[]), row("q", "c/q", &[]), row("b_x", "c/b", &["q"])], "b_x", &["all".into()], ws, &man);
+        assert!(missing.iter().any(|e| e.contains("dependency a of c/b is not given")), "{missing:?}");
+        // A crate the table lists out of order, and a library name that is not the key.
+        let order = crates_agree("v", &[row("b_x", "c/b", &["a", "q"]), row("a", "c/a", &[]), row("q", "c/q", &[])], "b_x", &["all".into()], ws, &man);
+        assert!(order.iter().any(|e| e.contains("--extern a is not built before it")), "{order:?}");
+        let named = crates_agree("v", &[row("aa", "c/a", &[])], "aa", &[], ws, &man);
+        assert!(named.iter().any(|e| e.contains("builds library `a`")), "{named:?}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

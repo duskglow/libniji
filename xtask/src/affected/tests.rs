@@ -3584,3 +3584,22 @@ fn a_stopped_build_is_cleaned_before_the_next_run_builds() {
     assert_eq!(fs::read_to_string(d.join("asked")).unwrap(), "clean -p niji-boundary\n", "no second clean");
     let _ = fs::remove_dir_all(&d);
 }
+
+// XTASK-GATE-HONEST item 6: a change to a workspace manifest (the crate graph's edges, the hot crates' profiles)
+// selects the Rust dylib build and the start-up layout gate in the per-fix tiers; another file does not.
+#[test]
+fn a_manifest_change_selects_the_rust_dylib_and_the_layout_gate() {
+    // no spec clause: test tooling (XTASK-GATE-HONEST).
+    for f in ["Cargo.toml", "crates/kernel/Cargo.toml", "crates/native/Cargo.toml"] {
+        for t in [Tier::Direct, Tier::Wide] {
+            let s = tier(&[f], t);
+            assert!(s.xtask_cmds.contains("rust-dylib") && s.xtask_cmds.contains("layout-check") && s.example_steps, "{f} ({t:?}): {:?}", s.xtask_cmds);
+            for (k, n) in LAYOUT_TESTS {
+                assert!(s.tests.contains_key(&(k.to_string(), n.to_string())), "{f} ({t:?}): {k}::{n} not selected");
+            }
+        }
+    }
+    for f in ["fuzz/Cargo.toml", "crates/kernel/src/lib.rs", "Cargo.lock"] {
+        assert!(!tier(&[f], Tier::Direct).xtask_cmds.contains("rust-dylib"), "{f} selects no dylib build");
+    }
+}
