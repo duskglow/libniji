@@ -334,7 +334,7 @@ function, `wide_int_el::tests::tier_agrees_with_the_wide_route`). Only the hard-
 740, expl 180 of 908), and they take the double-double tier before `mp`.
 
 **Readings.**
-* **FMA build: the double-double path wins on every timed row**, by 1.6-2.2x in cycles over today (expl 186.6 against
+* **FMA build: the double-double prototype wins on every timed row** (the bare prototype against today's full product, before the slim head; the proved product did not: item 9, D-10.139 amended), by 1.6-2.2x in cycles over today (expl 186.6 against
   301.0 on Skylake-SP, 199.0 against 370.6 on Zen 1). With ruling 3's check, expl on Skylake-SP is 1.02x stock
   in time (187.8 against 183.8), though 2.3x in instructions.
 * **SSE2 baseline: the stage-1 rule stops M3 here.** Without FMA, the products double the instruction count (383
@@ -379,7 +379,7 @@ labelled as such.
 |---|---|---|---|---|
 | M1 | long double `sinhl`, `coshl`, `tanhl` onto the existing `expm1l`/`expl` tier; `asinhl`, `acoshl`, `atanhl` onto `log1pl`/`logl` | 6 `mp` common paths (`wide.rs:776-866`) | 42-87k → ~1-2k with today's tiers (est.), ~209 with the dd core | S per family, uses today's tiers |
 | M2 | `powl` = L(dd out) → E(dd in), with the bound of section 4.4 | `mp` pow path (`wide.rs:366`) | 100,795 → ~250 (est. from P_pow + P_expl) | M |
-| M3 | one double-double E/L core for long double, shared with double | `wide_int_el.rs` integer E/L tier and `wide_dd.rs` | expl 582 → 176 (measured); timed in section 4.5: FMA build faster, SSE2 baseline not | M; proof once |
+| M3 | one double-double E/L core for long double, shared with double | `wide_int_el.rs` integer E/L tier and `wide_dd.rs` | expl 582 → 176 (measured); timed in section 4.5: the prototype led in the FMA build, but the proved product behind the slim head was no faster than the integer kernel (item 9, D-10.139 amended), so the integer kernel stays in both builds | M; proof once |
 | M4 | mode-agnostic test + roundsd reductions in the double quick phases (FMA build) | `elem_fast_dir`, `elem_switched` for those entries; directed-mode exits | pow_upward 829 → ~150, sin_upward 426 → ~83, log_upward 282 → ~70 | M; one proof per core |
 | M5 | collapse double tiers to quick → `mp`, if the measured fallback × `mp` cost stays under 1 instr/call | `*_nearest` and accurate dd paths (D-10.60's three logs → one) | none per call; code and proof size | M per family, needs measurement first |
 | M6 | long double `cbrtl`, `hypotl` on S + one Newton step in dd | `mp` paths | 36k/4.5k → ~100-200 (est.) | S |
