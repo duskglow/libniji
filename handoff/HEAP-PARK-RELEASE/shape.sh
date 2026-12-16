@@ -27,6 +27,9 @@ measure)
     n=${2:-5}
     gcc -O2 -pthread "$T/handoff/MEM-FOOTPRINT-PLAN/gui.c" -o "$W/gui"
     gcc -O2 -pthread "$T/handoff/HEAP-PARK-RELEASE/threads.c" -o "$W/threads"
+    # Write the copied libraries back first: page-cache pages not yet written back count as Private_Dirty
+    # in the process that maps them (+1.2 MB before the threads, +2.3 MB after, seen on a fresh copy).
+    sync "$W"/base/* "$W"/head/*
     cat /sys/kernel/mm/transparent_hugepage/enabled
     for v in base head; do echo "$v: $(tr '\n' ' ' <"$W/$v/synced")"; done
     : >"$W/raw.tsv"
