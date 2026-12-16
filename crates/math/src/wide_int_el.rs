@@ -138,23 +138,8 @@ fn times((neg, m, e): Fix, c: u128, cs: i32) -> Fix {
 /// Steps E1-E4: `e^(±m·2^e·c·ln2/128)` (`expm1`: minus 1) for `c` in units `2^-cs` (`cs` 119 or
 /// 120), `2^-70 <= |x| < 2^14`.
 pub(crate) fn exp_fix(neg: bool, m: u64, e: i32, c: u128, cs: i32, minus_one: bool) -> Option<Fix> {
-    if !(-70..14).contains(&(e + 63)) {
-        return None;
-    }
-    // E1: m·C in 192 bits (p2: top word), then the integer and the 128-bit fraction.
-    let s = (cs - 128 - e) as u32; // 41..=125
+    let (k, rneg, a) = exp_reduce(neg, m, e, c, cs)?;
     let mm = u128::from(m);
-    let lo = mm * (c & M64);
-    let hi = mm * (c >> 64);
-    let mid = (lo >> 64) + (hi & M64);
-    let p2 = (hi >> 64) + (mid >> 64);
-    let p01 = (mid << 64) | (lo & M64);
-    let frac = (p01 >> s) | (p2 << (128 - s));
-    let up = frac >> 127 != 0; // f >= 1/2: k rounds up, r < 0
-    let k = (p2 >> s) as i64 + i64::from(up); // below 2^23
-    let f = if up { frac.wrapping_neg() } else { frac }; // |f| <= 2^127
-    let a = mulhi(f, L) << 1; // |r|, units 2^-136
-    let (k, rneg) = if neg { (-k, !up) } else { (k, up) };
     let h1 = exp_poly(a, rneg);
     if minus_one && k == 0 {
         // E4, |x| < ln2/256: x·h_1 with the exact x.
@@ -174,6 +159,31 @@ pub(crate) fn exp_fix(neg: bool, m: u64, e: i32, c: u128, cs: i32, minus_one: bo
     };
     let l = d.leading_zeros(); // d >= 2^118 (step E4)
     Some((dneg, d << l, de - l as i32))
+}
+
+/// Step E1: `(k, r < 0, |r|)` with `x·c = k + f`, `r = f·ln2/128` and `|r|` in units `2^-136`
+/// (`x = k·ln2/128 + r` within `2^-114.4`), for `x = ±m·2^e`, `2^-70 <= |x| < 2^14`, or `None`
+/// outside that range. Shared with the double-double core ([`crate::wide_dd_core`]).
+#[inline]
+pub(crate) fn exp_reduce(neg: bool, m: u64, e: i32, c: u128, cs: i32) -> Option<(i64, bool, u128)> {
+    if !(-70..14).contains(&(e + 63)) {
+        return None;
+    }
+    // E1: m·C in 192 bits (p2: top word), then the integer and the 128-bit fraction.
+    let s = (cs - 128 - e) as u32; // 41..=125
+    let mm = u128::from(m);
+    let lo = mm * (c & M64);
+    let hi = mm * (c >> 64);
+    let mid = (lo >> 64) + (hi & M64);
+    let p2 = (hi >> 64) + (mid >> 64);
+    let p01 = (mid << 64) | (lo & M64);
+    let frac = (p01 >> s) | (p2 << (128 - s));
+    let up = frac >> 127 != 0; // f >= 1/2: k rounds up, r < 0
+    let k = (p2 >> s) as i64 + i64::from(up); // below 2^23
+    let f = if up { frac.wrapping_neg() } else { frac }; // |f| <= 2^127
+    let a = mulhi(f, L) << 1; // |r|, units 2^-136
+    let (k, rneg) = if neg { (-k, !up) } else { (k, up) };
+    Some((k, rneg, a))
 }
 
 /// Step E3: `(R, K)` with `R·2^(K − 127) = 2^(k/128)·(1 ± P)`, `P` = `|e^r − 1|` in units

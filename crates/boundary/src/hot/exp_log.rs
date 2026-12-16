@@ -310,3 +310,17 @@ pub(crate) fn cbrt_nearest(x: f64) -> Option<f64> {
     niji_math::fast64::cbrt_nearest(x)
 }
 
+
+/// `expl`'s in-place tier in its build chosen at load (D-10.139, D-10.141): the double-double core
+/// in the FMA build (an operand it leaves undecided goes on to the integer kernel), the integer
+/// kernel in the baseline; both answer in any MXCSR.
+#[inline(always)]
+pub(crate) fn expl_any<F: niji_math::float::Float>(x: F, mode: niji_math::Rounding) -> Option<(F, niji_math::Status)> {
+    if crate::dispatch::fma() {
+        // UNSAFE(hot-kernel) SAFETY: a call to the FMA build; the flag is set only on a CPU with
+        // FMA whose AVX state the OS saves (`dispatch::select_fma`'s callers).
+        #[allow(unsafe_code)]
+        return unsafe { niji_math::wide::fma_build::exp_any_mxcsr(x, mode) };
+    }
+    niji_math::wide::exp_any_mxcsr(x, mode)
+}

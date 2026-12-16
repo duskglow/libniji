@@ -214,4 +214,20 @@ pub(crate) fn emit(src: &mut String) {
         w(format!("    {},\n", shex64(third(&l, 133))));
     }
     w("];\n".into());
+
+    w("\n// The double-double exponential core of the FMA build (`niji_math::wide_dd_core`, D-10.141).\n".into());
+    w("\n/// `2^(j/128)` for j = 0..127 as double-doubles (`f64` bits, high then low part).\npub(crate) static WD_EXP2T: [[u64; 2]; 128] = [\n".into());
+    for j in 0..128 {
+        let (h, l) = crate::tables::dd(&mp::exp2(&Big::from_i64(j).mul_pow2(-7), P).value);
+        w(format!("    [{h:#018x}, {l:#018x}],\n"));
+    }
+    w("];\n".into());
+    for k in [3, 4] {
+        let (h, l) = crate::tables::dd(&inv_fact(k));
+        w(format!("\n/// `1/{k}!` as a double-double.\npub(crate) const WD_E{k}: [u64; 2] = [{h:#018x}, {l:#018x}];\n"));
+    }
+    for k in 5..=9 {
+        let v = crate::tables::f64_of(&inv_fact(k)).to_bits();
+        w(format!("\n/// `1/{k}!` as the nearest `f64`.\npub(crate) const WD_E{k}: u64 = {v:#018x};\n"));
+    }
 }

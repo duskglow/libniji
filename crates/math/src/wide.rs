@@ -189,6 +189,44 @@ pub fn exp_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
     wide_int_el::eval::<F>(wide_dd::Kernel::Exp, &n, mode)
 }
 
+/// The FMA build of the in-place `long double` entries (D-10.139, D-10.141). Callable only on a
+/// CPU with FMA whose AVX state the OS saves (the boundary selects it once at load, D-10.50).
+// ARCH(x86_64): the run-time FMA build (D-10.50); FMA is base ISA on aarch64, so one build there
+#[cfg(target_arch = "x86_64")]
+pub mod fma_build {
+    use super::{exp_special, linear_tiny};
+    use crate::float::{Float, Kind};
+    use crate::status::{Rounding, Status};
+    use crate::{wide_dd, wide_dd_core, wide_int, wide_int_el};
+
+    /// [`super::exp_any_mxcsr`] on the double-double core ([`wide_dd_core`]); an operand the
+    /// core leaves undecided goes on to the integer tier.
+    ///
+    /// # Safety
+    ///
+    /// The CPU must support FMA and the OS must save the AVX state (the `#[target_feature]` contract).
+    #[target_feature(enable = "fma")]
+    pub fn exp_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
+        let n = match exp_special(x, false, false) {
+            Ok(n) => n,
+            Err(r) => return Some(r),
+        };
+        if linear_tiny::<F>(&n) {
+            return None;
+        }
+        if F::PREC == 64 && F::EXPLICIT && n.kind == Kind::Finite && n.sig >> 64 == 0 && n.sig != 0 {
+            let lz = (n.sig as u64).leading_zeros();
+            let (m, e) = ((n.sig as u64) << lz, n.exp - lz as i32); // |x| = m·2^e
+            if let Some((mm, ee)) = wide_dd_core::fused::exp(n.neg, m, e, crate::coeffs::tables::WI_C_E, 120)
+                && let Some(r) = wide_int::round_within::<F>(false, mm, ee, mode, wide_dd_core::ERR)
+            {
+                return Some(r);
+            }
+        }
+        wide_int_el::eval::<F>(wide_dd::Kernel::Exp, &n, mode)
+    }
+}
+
 /// `exp2(x)` = 2^x; exact for integral `x`.
 pub fn exp2<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     let n = match exp_special(x, false, false) {

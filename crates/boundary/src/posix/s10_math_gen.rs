@@ -1867,12 +1867,12 @@ pub extern "C" fn expf64(x: f64) -> f64 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_expf64x_bits(x: LdBits) -> LdBits {
-    mret::elem87(mret::f80(x), math::wide::exp_any_mxcsr, math::real::Real::exp)
+    mret::elem87(mret::f80(x), crate::hot::expl_any, math::real::Real::exp)
 }}
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_expl_bits(x: LdBits) -> LdBits {
-    mret::elem87(mret::f80(x), math::wide::exp_any_mxcsr, math::real::Real::exp)
+    mret::elem87(mret::f80(x), crate::hot::expl_any, math::real::Real::exp)
 }}
 
 export! { libm "GLIBC_2.2.5";

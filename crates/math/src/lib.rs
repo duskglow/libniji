@@ -52,6 +52,7 @@ pub mod special;
 pub mod wide;
 mod wide_core;
 mod wide_dd;
+mod wide_dd_core;
 mod wide_int;
 mod wide_int_el;
 pub mod real;
