@@ -4,3 +4,6 @@
 # Run: cargo xtask plants handoff/XTASK-GATE-HONEST-3-plants.txt --dir <new-directory>
 xgh3-marker-unterminated | xtask/src/affected/memory.rs | lit:did not end\n", std::process::id()) ==> did not end", std::process::id()) | cargo test -p xtask --bin xtask a_stopped_build_is_cleaned | msg:a_stopped_build_is_cleaned_before_the_next_run_builds \.\.\. FAILED
 xgh2-stop-not-recorded | xtask/src/affected/memory.rs | lit:fs::OpenOptions::new().append(true).open(root.join("target").join(BUILD_MARKER)) ==> fs::OpenOptions::new().append(true).open(root.join("target").join("x")) | cargo test -p xtask --bin xtask a_stopped_build_is_cleaned | msg:a_stopped_build_is_cleaned_before_the_next_run_builds \.\.\. FAILED
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# xgh3-marker-unterminated: CAUGHT, caught by xtask modules::affected::tests::a_stopped_build_is_cleaned_before_the_next_run_builds
+# xgh2-stop-not-recorded: CAUGHT, caught by xtask modules::affected::tests::a_stopped_build_is_cleaned_before_the_next_run_builds

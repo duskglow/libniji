@@ -80,8 +80,17 @@ Review notes not addressed (not blocking, left for a follow-up):
 Also left: a stop in one step can still be attributed to another step of the same run that failed at the same time,
 since the cgroup is shared by the run's steps. That step's failing tests are listed regardless.
 
+## Review round 2 (XTASK-GATE-HONEST-3)
+
+The R2 blocking point is fixed. `distrust_stopped_build` now ends the marker's first line with a newline, so
+`mark_stopped`'s records start on their own lines and `end_build` sees every stop. The stop tests create the marker with
+`distrust_stopped_build` (no hand-seeded marker) and drive `mark_stopped` once and twice, then `end_build`. They assert
+that each stop is seen, that the marker stays, and that the next run cleans what the stopped run built. Plants:
+`handoff/XTASK-GATE-HONEST-3-plants.txt` (the unterminated line, and xgh2-stop-not-recorded re-pointed at that sequence).
+The R2 follow-up note (concurrent steps share one cgroup, so a kill can be attributed to a sibling step; the run_watched
+doc wording) is still open. It is listed above.
+
 ## Next step
 
-Nothing remains if the gate and plants are green. Otherwise read the logs on the role:
-`~/logs/xtask-gate-honest-2-gate2.log` and `~/logs/xtask-gate-honest-2-plants2.log` (gate, plants: superseded, run before the handoff commit). Then the follow-up notes above,
-starting with the shared manifest reader.
+Nothing remains if the gate and plants are green (`~/logs/xtask-gate-honest-3-gate.log`, `~/logs/xtask-gate-honest-3-plants.log`).
+Then the follow-up notes above, starting with the shared manifest reader.
