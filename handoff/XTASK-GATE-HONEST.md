@@ -12,7 +12,7 @@ items 2 and 4 each change two behaviours).
    niji-products area modules and ordinary targets. `regex_corpus_products` and `printf_corpus_products` are now
    classified as products tests.
 2. Memory plan (`affected/memory.rs`, `run.rs`, `output.rs`):
-   * Measuring: each command step's process tree is sampled every 200 ms (RssAnon summed over
+   * Measuring: each command step's process tree is sampled every 200 ms (Pss_Anon, else RssAnon, summed over
      `/proc/<pid>/task/*/children`). Peaks are recorded per step key in `target/affected-step-peaks.tsv`.
    * Planning: a step is planned at its measured peak plus 1/4, or at 3 GiB (the old `STEP_BYTES`) when it was never
      measured. It starts only if it fits `memory_room()` beside the steps already running. A step with nothing else
@@ -35,8 +35,10 @@ items 2 and 4 each change two behaviours).
    * normal path dependencies, including `workspace = true`;
    * optional dependencies, counted only when the dylib's features enable them;
    * build order.
-6. A workspace manifest change (`Cargo.toml` at the top or `crates/<c>/Cargo.toml`) selects `rust-dylib`,
-   `layout-check` (with `example_steps`) and the start-up layout tests in the per-fix bounded set.
+6. A workspace manifest change (`Cargo.toml` at the top or `crates/<c>/Cargo.toml`) selects `rust-dylib` (with
+   `example_steps`) in the per-fix bounded set. The top manifest, or the manifest of a crate `libc.a` links
+   (`reaches_image`), also selects `layout-check` and the start-up layout tests. The ld.so-only manifest keeps its
+   rule of no layout test.
 
 ## Decisions in force / open questions
 

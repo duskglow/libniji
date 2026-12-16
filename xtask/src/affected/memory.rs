@@ -68,16 +68,18 @@ pub(crate) fn measured(label: &str) -> Option<u64> {
     MEASURED.lock().unwrap_or_else(|e| e.into_inner()).get(label).copied()
 }
 
-/// The anonymous memory (bytes) of process `pid` and every descendant (proc(5): `status` `RssAnon`,
-/// `task/<tid>/children`). A process that ends while it is read counts nothing.
+/// The anonymous memory (bytes) of process `pid` and every descendant (proc(5): `task/<tid>/children`), each
+/// process's `Pss_Anon` (`smaps_rollup`: a page shared after `fork` counts once over its sharers, where `RssAnon`
+/// would count it in each), `RssAnon` where the kernel has no `Pss_Anon`. A process that ends while it is read counts
+/// nothing.
 pub(crate) fn tree_anon(pid: u32) -> u64 {
     let (mut stack, mut seen, mut sum) = (vec![pid], BTreeSet::new(), 0u64);
     while let Some(p) = stack.pop() {
         if !seen.insert(p) {
             continue;
         }
-        let status = fs::read_to_string(format!("/proc/{p}/status")).unwrap_or_default();
-        sum += status.lines().find_map(|l| l.strip_prefix("RssAnon:")).and_then(|v| v.trim().strip_suffix("kB")).and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0) * 1024;
+        let kb = |file: &str, key: &str| fs::read_to_string(format!("/proc/{p}/{file}")).ok()?.lines().find_map(|l| l.strip_prefix(key)).and_then(|v| v.trim().strip_suffix("kB")).and_then(|v| v.trim().parse::<u64>().ok());
+        sum += kb("smaps_rollup", "Pss_Anon:").or_else(|| kb("status", "RssAnon:")).unwrap_or(0) * 1024;
         for t in fs::read_dir(format!("/proc/{p}/task")).into_iter().flatten().flatten() {
             let kids = fs::read_to_string(t.path().join("children")).unwrap_or_default();
             stack.extend(kids.split_whitespace().filter_map(|k| k.parse::<u32>().ok()));

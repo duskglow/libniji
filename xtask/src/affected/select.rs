@@ -1005,14 +1005,16 @@ impl Selection {
             }
             TrainClass::Config | TrainClass::Unknown => {
                 if crate_graph_manifest(f) {
-                    // The crate graph (dependency edges) and the hot crates' profiles live in the manifests: they
-                    // change what the Rust dylib compiles and how the products are laid out.
-                    for c in ["rust-dylib", LAYOUT_CHECK] {
-                        self.xtask_cmds.insert(c.to_string());
-                    }
+                    // The crate graph's edges live in the manifests (what the Rust dylib compiles); the hot crates'
+                    // profiles in the top one, and a manifest of a crate libc.a links changes its image: the layout.
+                    self.xtask_cmds.insert("rust-dylib".to_string());
                     self.example_steps = true;
-                    self.layout_tests(repo, f);
-                    what.push("`cargo xtask rust-dylib`, `cargo xtask layout-check` and the start-up layout tests (a manifest: the crate graph and the hot crates' profiles)".into());
+                    what.push("`cargo xtask rust-dylib` (a manifest: the crate graph)".into());
+                    if f == "Cargo.toml" || repo.reaches_image(f) {
+                        self.xtask_cmds.insert(LAYOUT_CHECK.to_string());
+                        self.layout_tests(repo, f);
+                        what.push("`cargo xtask layout-check` and the start-up layout tests (the hot crates' profiles, libc.a's crates)".into());
+                    }
                 }
                 let c = repo.crate_of(f).map(|c| c.name.clone());
                 add(&mut self.clippy, c.clone().unwrap_or_else(|| "workspace".to_string()), &why);

@@ -3590,7 +3590,10 @@ fn a_stopped_build_is_cleaned_before_the_next_run_builds() {
 #[test]
 fn a_manifest_change_selects_the_rust_dylib_and_the_layout_gate() {
     // no spec clause: test tooling (XTASK-GATE-HONEST).
-    for f in ["Cargo.toml", "crates/kernel/Cargo.toml", "crates/native/Cargo.toml"] {
+    // An ld.so-only crate's manifest: the dylib build, no layout step (`image_changes_select_the_start_up_layout_tests`).
+    let s = tier(&["crates/ld-so/Cargo.toml"], Tier::Direct);
+    assert!(s.xtask_cmds.contains("rust-dylib") && !s.xtask_cmds.contains("layout-check"), "{:?}", s.xtask_cmds);
+    for f in ["Cargo.toml", "crates/kernel/Cargo.toml"] {
         for t in [Tier::Direct, Tier::Wide] {
             let s = tier(&[f], t);
             assert!(s.xtask_cmds.contains("rust-dylib") && s.xtask_cmds.contains("layout-check") && s.example_steps, "{f} ({t:?}): {:?}", s.xtask_cmds);
