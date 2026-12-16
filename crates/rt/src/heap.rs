@@ -1577,7 +1577,7 @@ impl Heap {
             let head = self.shards[uz(k.get(C_SHARD)) % SHARDS].pool.load(Relaxed) == id;
             let allowed = if head && k.get(C_PARKED) == PARKED_WARM { self.keep_empty() * SLAB } else { 0 };
             let empty: usize = (0..NCLASSES)
-                .filter(|&c| k.class(c, K_CUR).checked_sub(1).is_some_and(|s| Self::live_bits(self.record(pages, s), c) == 0))
+                .filter(|&c| k.class(c, K_CUR).checked_sub(1).is_some_and(|s| Self::live_bits(&k, self.record(pages, s), c) == 0))
                 .map(|c| Self::touched(&k, c))
                 .sum();
             if empty > allowed || k.get(C_LARGE_N) != 0 {
@@ -1748,7 +1748,7 @@ impl Heap {
     fn retire_current<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize) {
         if k.class(c, K_CUR) != 0 {
             let r = self.record(pages, k.class(c, K_CUR) - 1);
-            r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
+            r.head[R_USED].store(w64(Self::live_bits(k, r, c)), Relaxed);
         }
         for h in C_SLABS..C_SLABS + SLAB_HINTS {
             if k.get(h) != 0 && k.get(h) & (SLAB64 - 1) == w64(c) {
@@ -1768,7 +1768,7 @@ impl Heap {
         let (mut left, mut warm) = (budget, false);
         for c in 0..NCLASSES {
             let Some(s) = k.class(c, K_CUR).checked_sub(1) else { continue };
-            if Self::live_bits(self.record(pages, s), c) == 0 && Self::touched(k, c) <= left {
+            if Self::live_bits(k, self.record(pages, s), c) == 0 && Self::touched(k, c) <= left {
                 left -= Self::touched(k, c);
                 warm = true;
                 continue;
@@ -1852,7 +1852,7 @@ impl Heap {
         // `s` stops being current with its use count, as in `refill`, and is listed: it still
         // has free blocks above its frontier.
         let r = self.record(pages, s);
-        r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
+        r.head[R_USED].store(w64(Self::live_bits(k, r, c)), Relaxed);
         for h in C_SLABS..C_SLABS + SLAB_HINTS {
             if k.get(h) != 0 && k.get(h) & (SLAB64 - 1) == w64(c) {
                 k.set(h, 0);
@@ -2420,15 +2420,16 @@ impl Heap {
         Ok(Some((slab, class, uz(q), i)))
     }
 
-    /// Blocks of a class-`c` slab marked allocated in its local bitmap (in use, or freed
-    /// remotely and not yet collected).
-    fn live_bits(r: Rec<'_>, c: usize) -> usize {
-        // Bits past the last block are always set (`adopt`), so only the words holding blocks
-        // are counted: a large class's slab has a word or two of its 256.
+    /// Blocks of `k`'s current class-`c` slab, whose record is `r`, marked allocated in its
+    /// local bitmap (in use, or freed remotely and not yet collected).
+    fn live_bits(k: &Cache<'_>, r: Rec<'_>, c: usize) -> usize {
+        // Only the searched words (`K_END`) can hold a live block. Bits past the last block are
+        // always set (`adopt`): they count only when the last word is among those words.
         let n = blocks(c);
         let words = n.div_ceil(64).min(BITMAP_WORDS);
-        let set: usize = r.local[..words].iter().map(|w| uz(u64::from(w.load(Relaxed).count_ones()))).sum();
-        set.saturating_sub(words * 64 - n)
+        let end = uz(k.class(c, K_END)).min(words);
+        let set: usize = r.local.iter().take(end).map(|w| uz(u64::from(w.load(Relaxed).count_ones()))).sum();
+        if end == words { set.saturating_sub(words * 64 - n) } else { set }
     }
 
     fn is_live(r: Rec<'_>, i: usize) -> bool {
