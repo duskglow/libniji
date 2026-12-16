@@ -976,28 +976,7 @@ fn dyn_startup_program(lib: &Path) -> PathBuf {
         stage(&p.join(f), &lib.join(f));
     }
     let exe = lib.join("page_faults_dyn");
-    // The compiler's own start and end files of a position-independent program (`__dso_handle`, which
-    // `atexit` in libc_nonshared.a names).
-    let gcc_file = |f: &str| {
-        let o = Command::new("cc").arg(format!("-print-file-name={f}")).output().expect("cc -print-file-name");
-        PathBuf::from(String::from_utf8_lossy(&o.stdout).trim())
-    };
-    let st = Command::new("cc")
-        .args(["-std=gnu17", "-O1", "-nostdlib", "-fno-builtin", "-fPIE", "-pie"])
-        .arg(format!("-Wl,--dynamic-linker={}", lib.join("ld-linux-x86-64.so.2").display()))
-        .arg(p.join("niji-crt1.o"))
-        .arg(gcc_file("crtbeginS.o"))
-        .arg(r.join("crates/core/tests/oracle/page_faults.c"))
-        .arg(p.join("libc_nonshared.a"))
-        .arg(lib.join("libc.so.6"))
-        .arg(lib.join("ld-linux-x86-64.so.2"))
-        .arg("-lgcc")
-        .arg(gcc_file("crtendS.o"))
-        .arg("-o")
-        .arg(&exe)
-        .status()
-        .expect("cc");
-    assert!(st.success(), "page_faults.c does not link as a dynamic program of the products");
+    dyn_link(&lib, &r.join("crates/core/tests/oracle/page_faults.c"), &exe);
     exe
 }
 
@@ -1034,30 +1013,20 @@ fn dyn_link(lib: &Path, src: &Path, exe: &Path) {
 }
 
 /// [`dyn_link`] with the shared objects `objs` linked in after `src` (each a `DT_NEEDED` of the program).
+/// The link is `tools/hottext/dyn_link.sh`, the one `tools/hottext/ldso_trace.sh` links its traced program with
+/// (D-X.1005): the trace runs the program these tests count.
 fn dyn_link_with(lib: &Path, src: &Path, exe: &Path, objs: &[PathBuf]) {
-    let p = root().join("target/niji");
-    // The compiler's own start and end files of a position-independent program (`__dso_handle`, which
-    // `atexit` in libc_nonshared.a names).
-    let gcc_file = |f: &str| {
-        let o = Command::new("cc").arg(format!("-print-file-name={f}")).output().expect("cc -print-file-name");
-        PathBuf::from(String::from_utf8_lossy(&o.stdout).trim())
-    };
-    let st = Command::new("cc")
-        .args(["-std=gnu17", "-O1", "-nostdlib", "-fno-builtin", "-fPIE", "-pie"])
-        .arg(format!("-Wl,--dynamic-linker={}", lib.join("ld-linux-x86-64.so.2").display()))
-        .arg(p.join("niji-crt1.o"))
-        .arg(gcc_file("crtbeginS.o"))
+    let r = root();
+    let st = Command::new("sh")
+        .arg(r.join("tools/hottext/dyn_link.sh"))
+        .arg(r.join("target/niji"))
+        .arg(lib.join("ld-linux-x86-64.so.2"))
+        .arg(lib.join("libc.so.6"))
+        .arg(exe)
         .arg(src)
         .args(objs)
-        .arg(p.join("libc_nonshared.a"))
-        .arg(lib.join("libc.so.6"))
-        .arg(lib.join("ld-linux-x86-64.so.2"))
-        .arg("-lgcc")
-        .arg(gcc_file("crtendS.o"))
-        .arg("-o")
-        .arg(exe)
         .status()
-        .expect("cc");
+        .expect("sh tools/hottext/dyn_link.sh");
     assert!(st.success(), "{} does not link as a dynamic program of the products", src.display());
 }
 
