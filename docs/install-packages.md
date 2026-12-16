@@ -213,7 +213,10 @@ library; `locales`, whose en_US source and UTF-8 charmap that trace compiles wit
 Rust 1.85 cannot build the tree. `tools/deb/manifest.py lint` keeps `Build-Depends` at `rust-version`,
 and `cargo xtask precheck` builds the tree with that release. The start-up data list is declared by rule.
 Its proof traces page faults with `perf`, which a build root cannot run, so `debian/rules` skips that
-trace (`NIJI_STARTUP_DATA_TRACE=skip`). The gate still runs it.
+trace (`NIJI_STARTUP_DATA_TRACE=skip`). The gate still runs it. The two RELRO layout ratchets
+(D-X.1002) count what the pinned rustc lays out, and another supported rustc counts differently, so
+`debian/rules` sets `NIJI_LAYOUT_RATCHETS=report`: a finding is printed as a line starting
+`so: WARNING: layout ratchet not enforced` and the build goes on. The gate and CI still enforce them.
 
 What a Debian binary can expect of these packages (from `snapshot-2026-11-17`; the
 [release notes](RELEASE-NOTES.md) give the details):

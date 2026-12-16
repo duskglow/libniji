@@ -1,0 +1,7 @@
+# RELRO-GUARD-PACKAGE-BUILD plants (cargo xtask plants): the package build reports the D-X.1002 ratchets.
+# The variable ignored by xtask: `report` parsed as enforce, so a package build fails on a ratchet again.
+report-parsed-as-enforce | xtask/src/so/checks.rs | lit:Some("report") => Ok(Self::Report), ==> Some("report") => Ok(Self::Enforce), | cargo test -p xtask --bin xtask -- so::tests | msg:layout_ratchets_report_only_when_asked \.\.\. FAILED
+# The variable not set by the package build: debian/rules no longer exports it.
+rules-export-dropped | debian/rules | lit:export NIJI_LAYOUT_RATCHETS := report ==> | cargo test -p xtask --bin xtask -- so::tests | msg:debian/rules does not export NIJI_LAYOUT_RATCHETS
+# Report mode still fails: a finding is the error in both modes.
+report-mode-fails | xtask/src/so/checks.rs | lit:Self::Report => Ok(format!("{RATCHET_WARNING} {finding}")), ==> Self::Report => Err(finding), | cargo test -p xtask --bin xtask -- so::tests | msg:(relro_pages_count_the_span_to_the_end_of_dynamic|string_tables_count_relocations_into_rodata) \.\.\. FAILED
