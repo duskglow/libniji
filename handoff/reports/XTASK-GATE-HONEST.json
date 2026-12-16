@@ -1,0 +1,62 @@
+{
+  "task": "XTASK-GATE-HONEST",
+  "result": "All six gate-tooling defects fixed in xtask: #[path] products classification, a memory plan from measured step peaks with cap stops reported as TOOLING, stopped-build distrust, plants rows refused at read, a rust-abi.toml vs Cargo static check, and the dylib/layout steps selected on a manifest change",
+  "branch": "task/xtask-gate-honest",
+  "head": "66f085ada141",
+  "jobs": [
+    {
+      "host": "shiki",
+      "label": "xtask-gate-honest-gate2"
+    },
+    {
+      "host": "shiki",
+      "label": "xtask-gate-honest-plants3"
+    }
+  ],
+  "rulings": [
+    {
+      "item": "Item 6: affected cannot select a release-profile (NIJI_FULL_PROFILE) layout-check step, so a manifest change selects layout-check on the gate's profile plus the layout tests, and the train's FULL gate covers the release profile",
+      "recommendation": "Accept as is. Add a release-profile layout step only if a manifest change ever moves the shipped layout and not the gate profile's"
+    }
+  ],
+  "informational": [
+    "Step peaks are recorded per gate step (one crate's binaries), not per test binary: the step is what the scheduler admits",
+    "If systemd stops the whole gate scope on OOM, xtask cannot print its TOOLING line; the gate wrapper's oom_kill line reports it, and the marker left behind makes the next run clean",
+    "On gate2 the summed Pss_Anon sample of the step \"xtask tests that run no products\" was 6.03 GB, against the gate cgroup peak of 5.1 GB (page cache included). The sampler overestimates there by about 18%, which plans steps larger, never smaller. The cause is not established."
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "correctness",
+      "what": "regex_corpus_products and printf_corpus_products run after the products build (no more 'the products are missing' reds in the plain step)",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": false
+    },
+    {
+      "kind": "tooling",
+      "what": "affected --run admits steps by measured Pss_Anon peaks against the memory room; cap and signal stops are TOOLING reds naming the cap and the peak",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": false
+    },
+    {
+      "kind": "tooling",
+      "what": "a stopped run's half-built crates are cleaned before the next build",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": false
+    },
+    {
+      "kind": "tooling",
+      "what": "malformed plants rows (misspelt expectation, bad ERE) refused at read; rust-abi-crates static check; manifest changes select rust-dylib and the layout steps",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": false
+    }
+  ]
+}
