@@ -39,9 +39,6 @@ export CARGO_NET_OFFLINE := true
 # The start-up data list is declared by rule; its proof traces page faults with perf, which a build root
 # cannot run (tools/hottext/startup_data.py). The gate runs that proof; the list is the same without it.
 export NIJI_STARTUP_DATA_TRACE := skip
-# The RELRO ratchets of D-X.1002 are exact for the pinned toolchain only (how rustc lays out anonymous tables):
-# story gates and CI enforce them; a package build, with the distribution's own rustc, reports them and builds on.
-export NIJI_LAYOUT_RATCHETS := report
 ifneq (,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
 export CARGO_BUILD_JOBS := $(patsubst parallel=%,%,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
 endif

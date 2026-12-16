@@ -1495,16 +1495,24 @@ fn relro_pages_count_the_span_to_the_end_of_dynamic() {
 fn layout_ratchets_report_only_when_asked() {
     assert_eq!(RatchetMode::parse(None), Ok(RatchetMode::Enforce));
     assert_eq!(RatchetMode::parse(Some("")), Ok(RatchetMode::Enforce));
+    assert_eq!(RatchetMode::parse(Some("enforce")), Ok(RatchetMode::Enforce));
     assert_eq!(RatchetMode::parse(Some("report")), Ok(RatchetMode::Report));
-    for bad in ["Report", "skip", "enforce", "report "] {
-        assert!(RatchetMode::parse(Some(bad)).is_err_and(|e| e.contains("NIJI_LAYOUT_RATCHETS") && e.contains("want unset, empty or report")), "{bad}");
+    for bad in ["Report", "skip", "Enforce", "report "] {
+        assert!(RatchetMode::parse(Some(bad)).is_err_and(|e| e.contains("NIJI_LAYOUT_RATCHETS") && e.contains("want unset, empty, enforce or report")), "{bad}");
     }
-    // The package build reports them: debian/rules exports the variable to every recipe (tools/deb/build.sh runs `cargo xtask so`).
-    let rules = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../debian/rules")).unwrap();
-    assert!(
-        rules.lines().any(|l| l.split_whitespace().collect::<Vec<_>>() == ["export", LAYOUT_RATCHETS_ENV, ":=", "report"]),
-        "debian/rules does not export {LAYOUT_RATCHETS_ENV} := report: a distribution's rustc would fail the package build on a RELRO ratchet"
-    );
+    // Every package build reports them: tools/deb/build.sh, which both debian/rules and the snapshot's debs step
+    // run, defaults the variable to report (keeping a caller's value) and exports it to `cargo xtask so`.
+    let build = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/deb/build.sh")).unwrap();
+    let lines: Vec<&str> = build.lines().map(str::trim).collect();
+    let default = format!(": \"${{{LAYOUT_RATCHETS_ENV}=report}}\"");
+    let (Some(set), Some(export), Some(so)) = (
+        lines.iter().position(|l| *l == default),
+        lines.iter().position(|l| *l == format!("export {LAYOUT_RATCHETS_ENV}")),
+        lines.iter().position(|l| l.contains("cargo xtask so") && !l.starts_with('#')),
+    ) else {
+        panic!("tools/deb/build.sh does not default and export {LAYOUT_RATCHETS_ENV}=report: a distribution's rustc would fail the package build on a RELRO ratchet")
+    };
+    assert!(set < so && export < so, "tools/deb/build.sh sets {LAYOUT_RATCHETS_ENV} after it runs `cargo xtask so`");
 }
 
 // no spec clause: libniji's RELRO page bound holds for every link of the shipped libc.so.6 (D-X.1002,

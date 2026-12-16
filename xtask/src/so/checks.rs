@@ -816,13 +816,14 @@ pub enum RatchetMode {
 }
 
 impl RatchetMode {
-    /// The mode for the value of [`LAYOUT_RATCHETS_ENV`]: unset or empty enforces, `report` reports, any other
+    /// The mode for the value of [`LAYOUT_RATCHETS_ENV`]: unset, empty or `enforce` enforces, `report` reports, any other
     /// value is an error (a misspelt value must not silently enforce or report).
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         match value {
             None | Some("") => Ok(Self::Enforce),
+            Some("enforce") => Ok(Self::Enforce),
             Some("report") => Ok(Self::Report),
-            Some(v) => Err(format!("{LAYOUT_RATCHETS_ENV}={v}: want unset, empty or report (D-X.1002)")),
+            Some(v) => Err(format!("{LAYOUT_RATCHETS_ENV}={v}: want unset, empty, enforce or report (D-X.1002)")),
         }
     }
 
@@ -845,7 +846,7 @@ impl RatchetMode {
 }
 
 /// D-X.1002: the string-table ratchet on libc.so.6's link input `input`, enforced or reported as `mode`
-/// ([`RatchetMode::from_env`]; reported in a package build: debian/rules). Prints the count, then any warning.
+/// ([`RatchetMode::from_env`]; reported in a package build: tools/deb/build.sh). Prints the count, then any warning.
 /// The page ratchet is [`check_libc_so`]'s, on every link.
 pub(super) fn check_string_ratchet(input: &Path, mode: RatchetMode) -> Result<(), String> {
     let (words, warning) = check_string_tables(input, mode)?;
