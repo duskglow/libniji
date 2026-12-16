@@ -1,172 +1,177 @@
 //! Error texts (spec §2.2; D-2.2): the name and description of each error number, as the
 //! reference library gives them in the C locale (recorded in `spec/abi/errmsgs.tsv`).
 
-/// The names and descriptions of the error numbers 0..=133, `None` where the number has none;
-/// each NUL-terminated, so that C callers can be given them.
-const ERRORS: [Option<(&str, &str)>; 134] = [
-    Some(("0\0", "Success\0")),
-    Some(("EPERM\0", "Operation not permitted\0")),
-    Some(("ENOENT\0", "No such file or directory\0")),
-    Some(("ESRCH\0", "No such process\0")),
-    Some(("EINTR\0", "Interrupted system call\0")),
-    Some(("EIO\0", "Input/output error\0")),
-    Some(("ENXIO\0", "No such device or address\0")),
-    Some(("E2BIG\0", "Argument list too long\0")),
-    Some(("ENOEXEC\0", "Exec format error\0")),
-    Some(("EBADF\0", "Bad file descriptor\0")),
-    Some(("ECHILD\0", "No child processes\0")),
-    Some(("EAGAIN\0", "Resource temporarily unavailable\0")),
-    Some(("ENOMEM\0", "Cannot allocate memory\0")),
-    Some(("EACCES\0", "Permission denied\0")),
-    Some(("EFAULT\0", "Bad address\0")),
-    Some(("ENOTBLK\0", "Block device required\0")),
-    Some(("EBUSY\0", "Device or resource busy\0")),
-    Some(("EEXIST\0", "File exists\0")),
-    Some(("EXDEV\0", "Invalid cross-device link\0")),
-    Some(("ENODEV\0", "No such device\0")),
-    Some(("ENOTDIR\0", "Not a directory\0")),
-    Some(("EISDIR\0", "Is a directory\0")),
-    Some(("EINVAL\0", "Invalid argument\0")),
-    Some(("ENFILE\0", "Too many open files in system\0")),
-    Some(("EMFILE\0", "Too many open files\0")),
-    Some(("ENOTTY\0", "Inappropriate ioctl for device\0")),
-    Some(("ETXTBSY\0", "Text file busy\0")),
-    Some(("EFBIG\0", "File too large\0")),
-    Some(("ENOSPC\0", "No space left on device\0")),
-    Some(("ESPIPE\0", "Illegal seek\0")),
-    Some(("EROFS\0", "Read-only file system\0")),
-    Some(("EMLINK\0", "Too many links\0")),
-    Some(("EPIPE\0", "Broken pipe\0")),
-    Some(("EDOM\0", "Numerical argument out of domain\0")),
-    Some(("ERANGE\0", "Numerical result out of range\0")),
-    Some(("EDEADLK\0", "Resource deadlock avoided\0")),
-    Some(("ENAMETOOLONG\0", "File name too long\0")),
-    Some(("ENOLCK\0", "No locks available\0")),
-    Some(("ENOSYS\0", "Function not implemented\0")),
-    Some(("ENOTEMPTY\0", "Directory not empty\0")),
-    Some(("ELOOP\0", "Too many levels of symbolic links\0")),
-    None,
-    Some(("ENOMSG\0", "No message of desired type\0")),
-    Some(("EIDRM\0", "Identifier removed\0")),
-    Some(("ECHRNG\0", "Channel number out of range\0")),
-    Some(("EL2NSYNC\0", "Level 2 not synchronized\0")),
-    Some(("EL3HLT\0", "Level 3 halted\0")),
-    Some(("EL3RST\0", "Level 3 reset\0")),
-    Some(("ELNRNG\0", "Link number out of range\0")),
-    Some(("EUNATCH\0", "Protocol driver not attached\0")),
-    Some(("ENOCSI\0", "No CSI structure available\0")),
-    Some(("EL2HLT\0", "Level 2 halted\0")),
-    Some(("EBADE\0", "Invalid exchange\0")),
-    Some(("EBADR\0", "Invalid request descriptor\0")),
-    Some(("EXFULL\0", "Exchange full\0")),
-    Some(("ENOANO\0", "No anode\0")),
-    Some(("EBADRQC\0", "Invalid request code\0")),
-    Some(("EBADSLT\0", "Invalid slot\0")),
-    None,
-    Some(("EBFONT\0", "Bad font file format\0")),
-    Some(("ENOSTR\0", "Device not a stream\0")),
-    Some(("ENODATA\0", "No data available\0")),
-    Some(("ETIME\0", "Timer expired\0")),
-    Some(("ENOSR\0", "Out of streams resources\0")),
-    Some(("ENONET\0", "Machine is not on the network\0")),
-    Some(("ENOPKG\0", "Package not installed\0")),
-    Some(("EREMOTE\0", "Object is remote\0")),
-    Some(("ENOLINK\0", "Link has been severed\0")),
-    Some(("EADV\0", "Advertise error\0")),
-    Some(("ESRMNT\0", "Srmount error\0")),
-    Some(("ECOMM\0", "Communication error on send\0")),
-    Some(("EPROTO\0", "Protocol error\0")),
-    Some(("EMULTIHOP\0", "Multihop attempted\0")),
-    Some(("EDOTDOT\0", "RFS specific error\0")),
-    Some(("EBADMSG\0", "Bad message\0")),
-    Some(("EOVERFLOW\0", "Value too large for defined data type\0")),
-    Some(("ENOTUNIQ\0", "Name not unique on network\0")),
-    Some(("EBADFD\0", "File descriptor in bad state\0")),
-    Some(("EREMCHG\0", "Remote address changed\0")),
-    Some(("ELIBACC\0", "Can not access a needed shared library\0")),
-    Some(("ELIBBAD\0", "Accessing a corrupted shared library\0")),
-    Some(("ELIBSCN\0", ".lib section in a.out corrupted\0")),
-    Some(("ELIBMAX\0", "Attempting to link in too many shared libraries\0")),
-    Some(("ELIBEXEC\0", "Cannot exec a shared library directly\0")),
-    Some(("EILSEQ\0", "Invalid or incomplete multibyte or wide character\0")),
-    Some(("ERESTART\0", "Interrupted system call should be restarted\0")),
-    Some(("ESTRPIPE\0", "Streams pipe error\0")),
-    Some(("EUSERS\0", "Too many users\0")),
-    Some(("ENOTSOCK\0", "Socket operation on non-socket\0")),
-    Some(("EDESTADDRREQ\0", "Destination address required\0")),
-    Some(("EMSGSIZE\0", "Message too long\0")),
-    Some(("EPROTOTYPE\0", "Protocol wrong type for socket\0")),
-    Some(("ENOPROTOOPT\0", "Protocol not available\0")),
-    Some(("EPROTONOSUPPORT\0", "Protocol not supported\0")),
-    Some(("ESOCKTNOSUPPORT\0", "Socket type not supported\0")),
-    Some(("EOPNOTSUPP\0", "Operation not supported\0")),
-    Some(("EPFNOSUPPORT\0", "Protocol family not supported\0")),
-    Some(("EAFNOSUPPORT\0", "Address family not supported by protocol\0")),
-    Some(("EADDRINUSE\0", "Address already in use\0")),
-    Some(("EADDRNOTAVAIL\0", "Cannot assign requested address\0")),
-    Some(("ENETDOWN\0", "Network is down\0")),
-    Some(("ENETUNREACH\0", "Network is unreachable\0")),
-    Some(("ENETRESET\0", "Network dropped connection on reset\0")),
-    Some(("ECONNABORTED\0", "Software caused connection abort\0")),
-    Some(("ECONNRESET\0", "Connection reset by peer\0")),
-    Some(("ENOBUFS\0", "No buffer space available\0")),
-    Some(("EISCONN\0", "Transport endpoint is already connected\0")),
-    Some(("ENOTCONN\0", "Transport endpoint is not connected\0")),
-    Some(("ESHUTDOWN\0", "Cannot send after transport endpoint shutdown\0")),
-    Some(("ETOOMANYREFS\0", "Too many references: cannot splice\0")),
-    Some(("ETIMEDOUT\0", "Connection timed out\0")),
-    Some(("ECONNREFUSED\0", "Connection refused\0")),
-    Some(("EHOSTDOWN\0", "Host is down\0")),
-    Some(("EHOSTUNREACH\0", "No route to host\0")),
-    Some(("EALREADY\0", "Operation already in progress\0")),
-    Some(("EINPROGRESS\0", "Operation now in progress\0")),
-    Some(("ESTALE\0", "Stale file handle\0")),
-    Some(("EUCLEAN\0", "Structure needs cleaning\0")),
-    Some(("ENOTNAM\0", "Not a XENIX named type file\0")),
-    Some(("ENAVAIL\0", "No XENIX semaphores available\0")),
-    Some(("EISNAM\0", "Is a named type file\0")),
-    Some(("EREMOTEIO\0", "Remote I/O error\0")),
-    Some(("EDQUOT\0", "Disk quota exceeded\0")),
-    Some(("ENOMEDIUM\0", "No medium found\0")),
-    Some(("EMEDIUMTYPE\0", "Wrong medium type\0")),
-    Some(("ECANCELED\0", "Operation canceled\0")),
-    Some(("ENOKEY\0", "Required key not available\0")),
-    Some(("EKEYEXPIRED\0", "Key has expired\0")),
-    Some(("EKEYREVOKED\0", "Key has been revoked\0")),
-    Some(("EKEYREJECTED\0", "Key was rejected by service\0")),
-    Some(("EOWNERDEAD\0", "Owner died\0")),
-    Some(("ENOTRECOVERABLE\0", "State not recoverable\0")),
-    Some(("ERFKILL\0", "Operation not possible due to RF-kill\0")),
-    Some(("EHWPOISON\0", "Memory page has hardware error\0")),
+use niji_kernel::Errno;
+use niji_kernel::strpool::Pool;
+
+/// The description of each error number 0..=133, `""` where the number has none; read only at build
+/// time, the program holds [`Descriptions`] (D-X.1001). The names are the kernel's (D-2.16).
+const DESCRIPTION_SRC: [&str; 134] = [
+    "Success",
+    "Operation not permitted",
+    "No such file or directory",
+    "No such process",
+    "Interrupted system call",
+    "Input/output error",
+    "No such device or address",
+    "Argument list too long",
+    "Exec format error",
+    "Bad file descriptor",
+    "No child processes",
+    "Resource temporarily unavailable",
+    "Cannot allocate memory",
+    "Permission denied",
+    "Bad address",
+    "Block device required",
+    "Device or resource busy",
+    "File exists",
+    "Invalid cross-device link",
+    "No such device",
+    "Not a directory",
+    "Is a directory",
+    "Invalid argument",
+    "Too many open files in system",
+    "Too many open files",
+    "Inappropriate ioctl for device",
+    "Text file busy",
+    "File too large",
+    "No space left on device",
+    "Illegal seek",
+    "Read-only file system",
+    "Too many links",
+    "Broken pipe",
+    "Numerical argument out of domain",
+    "Numerical result out of range",
+    "Resource deadlock avoided",
+    "File name too long",
+    "No locks available",
+    "Function not implemented",
+    "Directory not empty",
+    "Too many levels of symbolic links",
+    "",
+    "No message of desired type",
+    "Identifier removed",
+    "Channel number out of range",
+    "Level 2 not synchronized",
+    "Level 3 halted",
+    "Level 3 reset",
+    "Link number out of range",
+    "Protocol driver not attached",
+    "No CSI structure available",
+    "Level 2 halted",
+    "Invalid exchange",
+    "Invalid request descriptor",
+    "Exchange full",
+    "No anode",
+    "Invalid request code",
+    "Invalid slot",
+    "",
+    "Bad font file format",
+    "Device not a stream",
+    "No data available",
+    "Timer expired",
+    "Out of streams resources",
+    "Machine is not on the network",
+    "Package not installed",
+    "Object is remote",
+    "Link has been severed",
+    "Advertise error",
+    "Srmount error",
+    "Communication error on send",
+    "Protocol error",
+    "Multihop attempted",
+    "RFS specific error",
+    "Bad message",
+    "Value too large for defined data type",
+    "Name not unique on network",
+    "File descriptor in bad state",
+    "Remote address changed",
+    "Can not access a needed shared library",
+    "Accessing a corrupted shared library",
+    ".lib section in a.out corrupted",
+    "Attempting to link in too many shared libraries",
+    "Cannot exec a shared library directly",
+    "Invalid or incomplete multibyte or wide character",
+    "Interrupted system call should be restarted",
+    "Streams pipe error",
+    "Too many users",
+    "Socket operation on non-socket",
+    "Destination address required",
+    "Message too long",
+    "Protocol wrong type for socket",
+    "Protocol not available",
+    "Protocol not supported",
+    "Socket type not supported",
+    "Operation not supported",
+    "Protocol family not supported",
+    "Address family not supported by protocol",
+    "Address already in use",
+    "Cannot assign requested address",
+    "Network is down",
+    "Network is unreachable",
+    "Network dropped connection on reset",
+    "Software caused connection abort",
+    "Connection reset by peer",
+    "No buffer space available",
+    "Transport endpoint is already connected",
+    "Transport endpoint is not connected",
+    "Cannot send after transport endpoint shutdown",
+    "Too many references: cannot splice",
+    "Connection timed out",
+    "Connection refused",
+    "Host is down",
+    "No route to host",
+    "Operation already in progress",
+    "Operation now in progress",
+    "Stale file handle",
+    "Structure needs cleaning",
+    "Not a XENIX named type file",
+    "No XENIX semaphores available",
+    "Is a named type file",
+    "Remote I/O error",
+    "Disk quota exceeded",
+    "No medium found",
+    "Wrong medium type",
+    "Operation canceled",
+    "Required key not available",
+    "Key has expired",
+    "Key has been revoked",
+    "Key was rejected by service",
+    "Owner died",
+    "State not recoverable",
+    "Operation not possible due to RF-kill",
+    "Memory page has hardware error",
 ];
 
-fn entry(e: i32) -> Option<(&'static str, &'static str)> {
-    usize::try_from(e).ok().and_then(|i| ERRORS.get(i)).copied().flatten()
-}
+niji_kernel::str_pool!(
+    /// The descriptions of [`DESCRIPTION_SRC`] by error number, as a string pool.
+    Descriptions = DESCRIPTION_SRC
+);
 
-fn text(t: &'static str) -> &'static str {
-    t.strip_suffix('\0').unwrap_or(t)
+/// Error number `e` as a row of [`Descriptions`].
+fn row(e: i32) -> Option<usize> {
+    usize::try_from(e).ok()
 }
 
 /// The description of error number `e` (`strerror` in the C locale), `None` for a number
 /// without one (the caller writes `Unknown error N`).
 pub fn description(e: i32) -> Option<&'static str> {
-    entry(e).map(|(_, d)| text(d))
+    Descriptions::get(row(e)?)
 }
 
 /// The symbolic name of error number `e` (`strerrorname_np`): `"0"` for 0.
 pub fn name(e: i32) -> Option<&'static str> {
-    entry(e).map(|(n, _)| text(n))
+    if e == 0 { Some("0") } else { Errno::new(e)?.name() }
 }
 
 /// [`description`] with its terminating NUL (for a C caller).
 pub fn description_c(e: i32) -> Option<&'static [u8]> {
-    entry(e).map(|(_, d)| d.as_bytes())
+    Descriptions::get_c(row(e)?)
 }
 
 /// [`name`] with its terminating NUL (for a C caller).
 pub fn name_c(e: i32) -> Option<&'static [u8]> {
-    entry(e).map(|(n, _)| n.as_bytes())
+    if e == 0 { Some(b"0\0") } else { Errno::new(e)?.name_c() }
 }
 
 /// The text for an error number without a description: `Unknown error N`, into `buf`; the
@@ -292,5 +297,26 @@ mod frame_tests {
         assert_eq!(whole(&FrameText::new(0, None, false)), b"[0x0]");
         assert_eq!(whole(&FrameText::new(usize::MAX, None, true)), b"[0xffffffffffffffff]\n");
         assert_eq!(FrameText::new(1, Some((b"", 0)), false).len(), b"(+0x0) [0x1]".len());
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+mod pool_tests {
+    use super::{description, description_c, name, name_c, Descriptions, DESCRIPTION_SRC};
+    use niji_kernel::strpool::mismatch;
+
+    // no spec clause: every pooled description reads back as its build-time source, for all 134 rows, and a
+    // number has a name (the kernel's, D-2.16) exactly when it has a description.
+    #[test]
+    fn descriptions_read_back_and_pair_with_names() {
+        assert_eq!(mismatch::<Descriptions>(&DESCRIPTION_SRC), None);
+        for e in -1..=135 {
+            assert_eq!(name(e).is_some(), description(e).is_some(), "{e}");
+            assert_eq!(name_c(e).map(|c| &c[..c.len() - 1]), name(e).map(str::as_bytes), "{e}");
+            assert_eq!(description_c(e).map(|c| c.last()), description(e).map(|_| Some(&0)), "{e}");
+        }
+        assert_eq!((name(0), name_c(0), description(0)), (Some("0"), Some(&b"0\0"[..]), Some("Success")));
+        assert_eq!((name(133), description(133)), (Some("EHWPOISON"), Some("Memory page has hardware error")));
     }
 }

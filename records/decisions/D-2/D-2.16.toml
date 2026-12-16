@@ -1,0 +1,10 @@
+id = "D-2.16"
+section = "s02"
+spec = "§2.2"
+status = "active"
+story = "RELRO-STRPOOL-ERRNO"
+date = "2026-12-16"
+tests = ["crates/core/src/diag.rs::descriptions_read_back_and_pair_with_names", "crates/kernel/src/errno.rs::names_read_back_as_their_source"]
+body = '''
+**The error names of strerrorname_np, `%m` and perror come from the kernel's errno name pool; diag keeps only the descriptions** (RELRO-STRPOOL-ERRNO; no behaviour change). The names in `diag.rs` (132, numbers 0..=133 without 41 and 58) were the same strings as the kernel's generated `Errno` names: one copy now, `Errno::name`/`name_c` (a direct index), with `"0"` for 0 in `diag::name`. A number has a name exactly when it has a description (tested for -1..=135). Saves 1.1 KiB of names and 131 relocated words.
+'''

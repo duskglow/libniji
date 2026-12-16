@@ -725,6 +725,144 @@ pub fn relocated_data_errors(sections: &str, bytes: &[u8]) -> Result<(), String>
     Ok(())
 }
 
+/// RELRO-STRPOOL-ERRNO (D-X.1002): the most pages libc.so.6's RELRO span (from its first relocated page to the
+/// end of `.dynamic`) may take. Each is faulted at every dynamic start (written by the relocation pass, or read
+/// for `.dynamic`). A ratchet: a story that shrinks RELRO lowers it (docs/plans/RELRO-TABLES.md).
+pub const LIBC_RELRO_PAGES: u64 = 6;
+
+/// RELRO-STRPOOL-ERRNO (D-X.1002): the most relocated words into `.rodata` that libc.so.6's link input may hold
+/// in string tables ([`string_table_words`]) outside [`STRING_TABLE_ABI`]. The tables still counted are those
+/// docs/plans/RELRO-TABLES.md converts in later stories; each lowers it. A ratchet.
+pub const LIBC_RELRO_STRING_WORDS: usize = 631;
+
+/// A `.data.rel.ro` input section with at least this many relocations into `.rodata` is a string table.
+pub const STRING_TABLE_MIN: usize = 8;
+
+/// The string tables that must stay pointers (docs/plans/RELRO-TABLES.md section 2): exported objects of type
+/// `const char *const []` that programs index directly (input sections `.data.rel.ro.<symbol>`).
+pub const STRING_TABLE_ABI: [&str; 3] = ["sys_errlist", "sys_siglist", "sys_sigabbrev"];
+
+/// libc.so.6's RELRO as the loader writes it: the span's bytes and pages, the pages written and the words.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RelroMap {
+    pub span: u64,
+    pub pages: u64,
+    pub written: usize,
+    pub words: usize,
+}
+
+/// D-X.1002: libc.so.6's RELRO span takes at most [`LIBC_RELRO_PAGES`] pages.
+pub(super) fn check_relro_pages(so: &Path) -> Result<RelroMap, String> {
+    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let bytes = fs::read(so).map_err(|e| format!("{}: {e}", so.display()))?;
+    relro_pages_errors(&String::from_utf8_lossy(&secs.stdout), &bytes, LIBC_RELRO_PAGES).map_err(|e| format!("{}: {e}", so.display()))
+}
+
+/// The check of [`check_relro_pages`] on `readelf -SW` text and the object's bytes, against `bound`.
+pub fn relro_pages_errors(sections: &str, bytes: &[u8], bound: u64) -> Result<RelroMap, String> {
+    let secs: Vec<(String, String, u64, usize, usize)> = sections
+        .lines()
+        .filter_map(|l| {
+            let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
+            let hex = |i: usize| u64::from_str_radix(g.get(i)?, 16).ok();
+            Some((g.first()?.to_string(), g.get(1)?.to_string(), hex(2)?, usize::try_from(hex(3)?).ok()?, usize::try_from(hex(4)?).ok()?))
+        })
+        .collect();
+    let mut targets = Vec::new();
+    for (name, kind, _, off, size) in &secs {
+        let w = || bytes.get(*off..off.saturating_add(*size)).ok_or_else(|| format!("{name}: outside the file"));
+        match kind.as_str() {
+            "RELR" => targets.extend({ let w = w()?; relr_targets((0..w.len() / 8).filter_map(|i| w.get(8 * i..8 * i + 8)?.try_into().ok().map(u64::from_le_bytes))) }),
+            "RELA" => { let w = w()?; targets.extend((0..w.len() / 24).filter_map(|i| w.get(24 * i..24 * i + 8)?.try_into().ok().map(u64::from_le_bytes))) },
+            _ => {}
+        }
+    }
+    let (_, _, dyn_at, _, dyn_size) = secs.iter().find(|s| s.0 == ".dynamic").ok_or("no .dynamic section")?;
+    let dyn_end = dyn_at + *dyn_size as u64;
+    let relro: BTreeSet<u64> = targets.into_iter().filter(|a| *a < dyn_end && secs.iter().any(|s| s.2 != 0 && s.2 <= *a && *a < s.2 + s.4 as u64 && s.2 <= *dyn_at)).collect();
+    let lo = relro.first().map_or(*dyn_at, |a| a & !0xfff);
+    let pages = dyn_end.div_ceil(4096) - lo / 4096;
+    let map = RelroMap { span: dyn_end - lo, pages, written: relro.iter().map(|a| a & !0xfff).collect::<BTreeSet<u64>>().len(), words: relro.len() };
+    if pages > bound {
+        return Err(format!(
+            "RELRO spans {pages} pages ({:#x} bytes, {} written, {} relocated words), over the bound {bound} (LIBC_RELRO_PAGES): every page is faulted at each dynamic start. A new table of `&str` or `&[u8]`? Pool its strings (niji_kernel::strpool, D-X.1001)",
+            map.span, map.written, map.words
+        ));
+    }
+    Ok(map)
+}
+
+/// D-X.1002: the string tables of libc.so.6's link input `archive` ([`string_table_words`]) hold at most
+/// [`LIBC_RELRO_STRING_WORDS`] relocated words. Returns their words.
+pub(super) fn check_string_tables(archive: &Path) -> Result<usize, String> {
+    let out = Command::new("readelf").arg("-SsrW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    string_table_errors(&String::from_utf8_lossy(&out.stdout), LIBC_RELRO_STRING_WORDS).map_err(|e| format!("{}: {e}", archive.display()))
+}
+
+/// Per `.data.rel.ro` input section of `readelf -SsrW` text (an archive's or an object's) with at least
+/// [`STRING_TABLE_MIN`] relocations into a `.rodata` section, and not one of [`STRING_TABLE_ABI`]: its member,
+/// its name and that count.
+pub fn string_table_words(text: &str) -> Vec<(String, String, usize)> {
+    let mut out = Vec::new();
+    for block in text.split("\nFile: ").map(|b| b.strip_prefix("File: ").unwrap_or(b)) {
+        let member = block.lines().next().unwrap_or("").to_string();
+        // `[Nr] Name ...` and `Num: Value Size Type Bind Vis Ndx Name`.
+        let secs: BTreeMap<usize, &str> = block
+            .lines()
+            .filter_map(|l| {
+                let (n, rest) = l.trim_start().strip_prefix('[')?.split_once(']')?;
+                Some((n.trim().parse().ok()?, rest.split_whitespace().next()?))
+            })
+            .collect();
+        let mut syms: BTreeMap<&str, &str> = BTreeMap::new();
+        for l in block.lines() {
+            let g: Vec<&str> = l.split_whitespace().collect();
+            if let (Some(n), Some(ndx), Some(name)) = (g.first(), g.get(6), g.get(7)) {
+                if n.ends_with(':') && n.trim_end_matches(':').parse::<usize>().is_ok() {
+                    if let Some(sec) = ndx.parse::<usize>().ok().and_then(|i| secs.get(&i)) {
+                        syms.entry(name).or_insert(sec);
+                    }
+                }
+            }
+        }
+        let mut cur: Option<(String, usize)> = None;
+        for l in block.lines().chain(std::iter::once("")) {
+            if let Some(rest) = l.strip_prefix("Relocation section '") {
+                cur = rest.split_once('\'').and_then(|(s, _)| s.strip_prefix(".rela")).filter(|s| s.starts_with(".data.rel.ro")).map(|s| (s.to_string(), 0));
+            } else if l.trim().is_empty() || l.starts_with("Relocation section") {
+                if let Some((name, n)) = cur.take() {
+                    let abi = STRING_TABLE_ABI.iter().any(|a| name == format!(".data.rel.ro.{a}"));
+                    if n >= STRING_TABLE_MIN && !abi {
+                        out.push((member.clone(), name, n));
+                    }
+                }
+            } else if let Some((_, n)) = cur.as_mut() {
+                let target = l.split_whitespace().nth(4).unwrap_or("");
+                let sec = if target.starts_with('.') { target } else { syms.get(target).copied().unwrap_or("") };
+                if sec.starts_with(".rodata") {
+                    *n += 1;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The check of [`check_string_tables`] on `readelf -SsrW` text, against `bound`; the words counted.
+pub fn string_table_errors(text: &str, bound: usize) -> Result<usize, String> {
+    let mut tables = string_table_words(text);
+    let words: usize = tables.iter().map(|t| t.2).sum();
+    if words > bound {
+        tables.sort_by(|a, b| b.2.cmp(&a.2));
+        let list: Vec<String> = tables.iter().take(12).map(|t| format!("{} ({})", t.1, t.2)).collect();
+        return Err(format!(
+            "string tables in RELRO hold {words} relocated words, over the bound {bound} (LIBC_RELRO_STRING_WORDS): a new table of `&str` or `&[u8]`? Each row costs every process a relocation. Pool its strings (niji_kernel::strpool, D-X.1001). Largest: {}",
+            list.join(", ")
+        ));
+    }
+    Ok(words)
+}
+
 /// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, whose zero lead ([`RO_LEAD`]) is followed by the start-up group.
 pub(super) fn check_read_only_segment(so: &Path) -> Result<(), String> {
     let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;

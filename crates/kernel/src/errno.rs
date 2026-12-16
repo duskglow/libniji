@@ -1,10 +1,12 @@
 //! Kernel error numbers (spec C0.1: the numbering is kernel ABI, ⚑ KERN).
 //!
 //! The constants in `errno_list.rs` are generated from the Linux UAPI headers
-//! `asm-generic/errno-base.h` and `asm-generic/errno.h`, a normative reference (OD-2).
-//! They are not typed by hand.
+//! `asm-generic/errno-base.h` and `asm-generic/errno.h`, a normative reference (OD-2), by
+//! `cargo xtask errno-gen`. They are not typed by hand; the names are a string pool (D-X.1001).
 
 use core::num::NonZeroU16;
+
+use crate::strpool::Pool;
 
 #[path = "errno_list.rs"]
 mod list;
@@ -45,7 +47,12 @@ impl Errno {
 
     /// The symbolic name (`"ENOENT"`), or `None` for a number the kernel does not define.
     pub fn name(self) -> Option<&'static str> {
-        list::NAMES.iter().find(|(v, _)| *v == self.0.get()).map(|(_, n)| *n)
+        list::Names::get(usize::from(self.0.get()))
+    }
+
+    /// [`Errno::name`] with its terminating NUL (for a C caller).
+    pub fn name_c(self) -> Option<&'static [u8]> {
+        list::Names::get_c(usize::from(self.0.get()))
     }
 
     /// Decode a raw kernel system-call result (rule X3). Values in [-4095, -1] are `-errno`
@@ -81,3 +88,18 @@ impl core::fmt::Display for Errno {
 
 /// Result of a kernel operation.
 pub type KResult<T> = Result<T, Errno>;
+
+#[cfg(test)]
+mod tests {
+    use super::{list, Errno, MAX_ERRNO};
+    use crate::strpool::{mismatch, Pool};
+
+    // no spec clause: every pooled name reads back as its generated source, with and without its NUL (D-X.1001).
+    #[test]
+    fn names_read_back_as_their_source() {
+        assert_eq!(list::Names::rows(), usize::from(MAX_ERRNO) + 1);
+        assert_eq!(mismatch::<list::Names>(&list::NAME_SRC), None);
+        assert_eq!((Errno::EPERM.name(), Errno::EHWPOISON.name_c()), (Some("EPERM"), Some(&b"EHWPOISON\0"[..])));
+        assert_eq!((Errno::new(41).and_then(Errno::name), Errno::new(58).and_then(Errno::name_c)), (None, None));
+    }
+}

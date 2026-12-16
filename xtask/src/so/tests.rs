@@ -1443,3 +1443,48 @@ fn builtins_c_constructor_no_member_needs_leaves_the_archive() {
     assert!(err.contains("x86.c.o") && err.contains(".init_array"), "{err}");
     assert!(listing(&n).contains("x86.c.o"), "a failed check leaves the archive as it was");
 }
+
+// no spec clause: libniji's RELRO page bound (D-X.1002), on a crafted RELR table.
+#[test]
+fn relro_pages_count_the_span_to_the_end_of_dynamic() {
+    let secs = |dynamic: u64| {
+        format!(
+            "  [ 9] .relr.dyn RELR 0000000000000430 000430 000018 08 A 0 0 8\n  [18] .data.rel.ro PROGBITS 0000000000005000 005000 002000 00 WA 0 0 4096\n  [19] .got PROGBITS 0000000000007000 007000 000040 08 WA 0 0 8\n  [20] .dynamic DYNAMIC {dynamic:016x} 007040 000100 10 WA 0 0 8\n  [21] .data PROGBITS 0000000000009000 009000 001000 00 WA 0 0 8\n"
+        )
+    };
+    let mut b = vec![0u8; 0x448];
+    // 0x5000, a bitmap naming the 1st and 63rd words after it (0x5008, 0x51f8), then 0x7000.
+    for (i, w) in [0x5000u64, 1 | 1 << 1 | 1 << 63, 0x7000].iter().enumerate() {
+        b[0x430 + 8 * i..0x438 + 8 * i].copy_from_slice(&w.to_le_bytes());
+    }
+    assert_eq!(relro_pages_errors(&secs(0x7040), &b, 3), Ok(RelroMap { span: 0x2140, pages: 3, written: 2, words: 4 }));
+    let e = relro_pages_errors(&secs(0x7040), &b, 2);
+    assert!(e.as_ref().is_err_and(|e| e.starts_with("RELRO spans 3 pages (0x2140 bytes, 2 written, 4 relocated words), over the bound 2") && e.contains("niji_kernel::strpool")), "{e:?}");
+    // `.dynamic` crossing into a page of its own costs that page.
+    assert!(relro_pages_errors(&secs(0x7f80), &b, 3).is_err_and(|e| e.starts_with("RELRO spans 4 pages")));
+    assert_eq!(relro_pages_errors(&secs(0x7f80), &b, 4).map(|m| m.pages), Ok(4));
+}
+
+// no spec clause: libniji's string-table bound and its ABI allowlist (D-X.1002).
+#[test]
+fn string_tables_count_relocations_into_rodata() {
+    // One member: table `name` with `via_section` relocations naming `.rodata.str`, `via_symbol` naming a
+    // symbol defined there, and one naming a function (not counted).
+    let obj = |member: &str, name: &str, via_section: usize, via_symbol: usize| {
+        let mut t = format!(
+            "File: in.a({member})\n\nSection Headers:\n  [Nr] Name Type Address Off Size ES Flg Lk Inf Al\n  [ 1] .rodata.str PROGBITS 0000000000000000 000040 000100 00 A 0 0 1\n  [ 2] {name} PROGBITS 0000000000000000 000140 000100 00 WA 0 0 8\n  [ 3] .text.f PROGBITS 0000000000000000 000240 000010 00 AX 0 0 16\n\nRelocation section '.rela{name}' at offset 0x400 contains {} entries:\n    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend\n",
+            via_section + via_symbol + 1
+        );
+        for i in 0..via_section + via_symbol + 1 {
+            let target = if i < via_section { ".rodata.str" } else if i < via_section + via_symbol { "anon.x.0" } else { "f" };
+            t.push_str(&format!("{:016x}  0000000100000001 R_X86_64_64            0000000000000000 {target} + {i}\n", 8 * i));
+        }
+        t.push_str("\nSymbol table '.symtab' contains 3 entries:\n   Num:    Value          Size Type    Bind   Vis      Ndx Name\n     1: 0000000000000000    13 OBJECT  LOCAL  DEFAULT    1 anon.x.0\n     2: 0000000000000000    16 FUNC    LOCAL  DEFAULT    3 f\n\n");
+        t
+    };
+    let text = [obj("a.o", ".data.rel.ro..Lanon.1", 5, 3), obj("b.o", ".data.rel.ro..Lanon.2", 4, 3), obj("c.o", ".data.rel.ro.sys_errlist", 9, 0)].concat();
+    assert_eq!(string_table_words(&text), [("in.a(a.o)".to_string(), ".data.rel.ro..Lanon.1".to_string(), 8)], "7 is no table; sys_errlist is ABI");
+    assert_eq!(string_table_errors(&text, 8), Ok(8));
+    let e = string_table_errors(&text, 7);
+    assert!(e.as_ref().is_err_and(|e| e.starts_with("string tables in RELRO hold 8 relocated words, over the bound 7") && e.contains("niji_kernel::strpool") && e.ends_with(".data.rel.ro..Lanon.1 (8)")), "{e:?}");
+}
