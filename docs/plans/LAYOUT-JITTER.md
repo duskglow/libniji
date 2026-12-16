@@ -30,7 +30,7 @@ Method: section 5. Two variants were built on the same role and host, back to ba
 - B: next plus HEAP-PARK-RELEASE-3's code change (`crates/rt/src/heap.rs`, 08de4d432..6cc2363dc), which
   applies cleanly to next.
 
-Jobs: `ljp-measure`, `ljp-measure2` (mei).
+Jobs: `ljp-measure`, `ljp-measure2` (Skylake-SP build host).
 
 | | A (next) | B (next + heap) |
 |---|---|---|
