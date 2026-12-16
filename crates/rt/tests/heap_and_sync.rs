@@ -1980,6 +1980,7 @@ fn blocks_of_an_exited_thread_are_freed_by_another_and_reused() {
     assert_eq!(heap.own_cache_id(&pages), gone, "the parked cache is taken over");
     assert!(made.contains(&again), "a block freed into the parked cache is reused");
     heap.free(&CSys, &pages, again).unwrap();
+    heap.free(&CSys, &pages, own).unwrap();
     heap.park(&CSys, &pages);
     let mut ids = [0u64; 1];
     assert_eq!(heap.parked_holding(&pages, &mut ids), 0);
