@@ -990,3 +990,12 @@ text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug 
 serial = '^2026-12-16\.2$'
 reason = "the loader's debug file grew from 641552 to 644904 bytes (26 debug files installed, unchanged) because ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 3e2fb95064fe91cd... at 2026-12-16.1, 4a9e376154956715... at 2026-12-16.2): crates/ld (LD-RUNPATH-IGNORED: the LD_DEBUG=libs search log, LD_DEBUG read at no start-up cost) and crates/rt/src/heap.rs (HEAP-NOHUGEPAGE-FIRST), linked into ld.so, changed, as A-17, A-21, A-40, A-86, A-92, A-96, A-100, A-101 and A-106"
 ref = "RELEASE-SNAPSHOT-1216B"
+
+[[allow]]
+id = "A-111"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|110582|170810|118509|169909|108806|169034|116733|164346) +instr_min +(110620|170885|118547|108844|169109|116771|110582|170810|118509|169909|108806|169034|116733|164346) +instr_max +N +faults_median +(39|41|42|43|45|54|56) '
+serial = '^2026-12-16\.2$'
+reason = "libniji start-up on Skylake-SP: 1776 user instructions and two user page faults fewer on every libniji row, and on the resolving row (res0) 5563 instructions and three faults fewer, with the system calls unchanged: startup min pie0 110620 -> 108844 (faults 41 -> 39), pie3 170885 -> 169109 (faults 56 -> 54), time 118547 -> 116771 (faults 43 -> 41); kstart pie0 110582 -> 108806 (faults 41 -> 39), pie3 170810 -> 169034 (faults 56 -> 54), time 118509 -> 116733 (faults 43 -> 41); rstart pie0 110582 -> 108806 (faults 41 -> 39), res0 169909 -> 164346 (faults 45 -> 42); system calls 30, 60, 30 and 43 as before. The same runs measured 2026-12-16.1's products (p234) and the reference at exactly their 2026-12-16.1 values, so the change comes from the libraries, not the host. Same move as on Zen 1 (A-108): RELRO-STRPOOL-CORE-2, RELRO-STRPOOL-LEGACY, LD-RUNPATH-IGNORED and HEAP-NOHUGEPAGE-FIRST; not bisected"
+ref = "RELEASE-SNAPSHOT-1216B"
