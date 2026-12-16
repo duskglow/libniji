@@ -1259,7 +1259,8 @@ mod tests {
             [mismatch::<TypeNames>(&TYPE_NAME_SRC), mismatch::<ClassNames>(&CLASS_NAME_SRC), mismatch::<RcodeNames>(&RCODE_NAME_SRC), mismatch::<OpcodeNames>(&OPCODE_NAME_SRC), mismatch::<OptionNames>(&OPTION_NAME_SRC)],
             [None; 5]
         );
-        for (pool, src, numbers) in [(TypeNames::get_c as fn(usize) -> _, &TYPE_SYMS[..], &TYPE_NUMBERS[..]), (ClassNames::get_c, &CLASS_SYMS[..], &CLASS_NUMBERS[..])] {
+        let tables: [(fn(usize) -> Option<&'static [u8]>, &[Sym], &[i32]); 2] = [(TypeNames::get_c, &TYPE_SYMS, &TYPE_NUMBERS), (ClassNames::get_c, &CLASS_SYMS, &CLASS_NUMBERS)];
+        for (pool, src, numbers) in tables {
             assert_eq!(src.len(), numbers.len());
             for (i, sym) in src.iter().enumerate() {
                 assert_eq!((pool(i), numbers[i]), (c(sym.name), sym.number), "row {i}");
