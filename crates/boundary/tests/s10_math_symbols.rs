@@ -356,6 +356,7 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
         (0x3fff << 64) | (1 << 63),
     ];
     let modes = [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::Zero];
+    // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
     let (saved_mx, saved_cw) = (CSys.mxcsr(), CSys.x87_control());
     let (mut checked, mut bad) = (0usize, Vec::new());
     for (name, f, reference) in entries {
@@ -365,12 +366,14 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
                 let cw = (0x37f & !0xc00) | u16::try_from(rc << 10).unwrap_or(0);
                 for word in [0x1f80, 0x1fa0, 0x1f80 & !0x100, 0x1f80 & !0x200, 0x1f80 & !0x400, 0x1f80 & !0x800, 0x9fc0] {
                     let word = word | (rc << 13);
+                    // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
                     CSys.set_x87_control(cw);
                     let mut v = 0u128;
                     let (_, mx) = around(word, || {
                         v = f(LdBits::from_bits(b)).to_bits();
                         0
                     });
+                    // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
                     let after_cw = CSys.x87_control();
                     let need = (want.to_bits(), word | u32::from(st.flags.0), cw);
                     if (v, mx, after_cw) != need {
@@ -381,7 +384,9 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
             }
         }
     }
+    // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
     CSys.set_x87_control(saved_cw);
+    // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
     CSys.set_mxcsr(saved_mx);
     assert!(bad.is_empty(), "{} mismatches:\n{}", bad.len(), bad.join("\n"));
     assert_eq!(checked, 3 * 6 * 4 * 7);
