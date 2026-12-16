@@ -1524,4 +1524,14 @@ fn string_tables_count_relocations_into_rodata() {
     assert_eq!(string_table_errors(&text, 8), Ok(8));
     let e = string_table_errors(&text, 7);
     assert!(e.as_ref().is_err_and(|e| e.starts_with("string tables in RELRO hold 8 relocated words, over the bound 7") && e.contains("niji_kernel::strpool") && e.ends_with(".data.rel.ro..Lanon.1 (8)")), "{e:?}");
+    // Switch tables: any absolute one fails, whatever its count; a position-relative one (in `.rodata`) passes.
+    assert_eq!(switch_table_errors(&text, 0), Ok(()));
+    let relative = obj("f.o", ".rodata..Lswitch.table.f.rel", 9, 0);
+    assert_eq!(switch_table_errors(&relative, 0), Ok(()));
+    let absolute = [text.as_str(), &obj("g.o", ".data.rel.ro..Lswitch.table.g", 1, 0), &relative].concat();
+    assert_eq!(switch_table_errors(&absolute, 1), Ok(()));
+    let e = switch_table_errors(&absolute, 0);
+    assert!(e.as_ref().is_err_and(|e| e.starts_with("1 switch tables in RELRO hold absolute addresses, over the bound 0") && e.contains("strpool::value_of") && e.ends_with("Tables: g")), "{e:?}");
+    let e = switch_table_errors(&absolute, 2);
+    assert!(e.as_ref().is_err_and(|e| e.contains("under the bound 2: lower LIBC_RELRO_SWITCH_TABLES") && e.ends_with("to 1 (the count may only fall)")), "{e:?}");
 }

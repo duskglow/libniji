@@ -41,12 +41,10 @@ pub trait Pool {
     }
 
     /// The address of row `i`'s NUL-terminated string (for a C caller that takes only the address):
-    /// [`Pool::get_c`]'s start without its bounds check on the text, which the build's rows and
-    /// [`mismatch`] already prove.
+    /// [`c_ptr`]'s.
     #[inline]
     fn addr(i: usize) -> Option<usize> {
-        let &(at, n) = Self::ROWS.get(i)?;
-        if n == 0 { None } else { Some(Self::TEXT.as_ptr().wrapping_add(usize::from(at)).expose_provenance()) }
+        c_ptr::<Self>(i).map(<*const u8>::expose_provenance)
     }
 
     /// The number of rows.
@@ -74,6 +72,28 @@ pub trait Pool {
         }
         None
     }
+}
+
+/// Row `i`'s NUL-terminated string in pool `P` as a pointer, `None` for an absent row or one past the end:
+/// the one decode of a row into an address, const so that an exported table of C pointers (`sys_siglist`,
+/// `h_errlist`) is built from a pool at compile time. No bounds check on the text: the build's rows put
+/// each string inside it, and [`mismatch`] checks the result.
+#[allow(clippy::indexing_slicing, clippy::as_conversions, reason = "a const fn: `i` is checked against the rows")]
+pub const fn c_ptr<P: Pool + ?Sized>(i: usize) -> Option<*const u8> {
+    if i >= P::ROWS.len() {
+        return None;
+    }
+    let (at, n) = P::ROWS[i];
+    if n == 0 { None } else { Some(P::TEXT.as_ptr().wrapping_add(at as usize)) }
+}
+
+/// The value of the first row of `rows` keyed `key`, copied out. A lookup over a `const` table of keyed
+/// rows goes through this, not `iter().find()`: inlined, a `find` that hands back the row becomes a
+/// switch table of row addresses (absolute, so in RELRO and relocated at every start), while a copied-out
+/// value becomes a table of values in `.rodata`. The release build rejects the first (D-X.1002).
+#[inline]
+pub fn value_of<K: PartialEq + Copy, V: Copy>(rows: &[(K, V)], key: K) -> Option<V> {
+    rows.iter().find_map(|&(k, v)| (k == key).then_some(v))
 }
 
 /// The first row of `src` that pool `P` gives back differently (its string with and without the NUL, its address),
@@ -269,6 +289,29 @@ mod tests {
         for absent in [&b""[..], b"on", b"fives", b"aa", b"0", b"d", b"\xff"] {
             assert_eq!((Small::find(absent), Sorted::search_sorted(absent)), (None, None), "{absent:?}");
         }
+        // Keyed rows: the first row with the key, none for a missing key.
+        let keyed = [(3, 'a'), (1, 'b'), (3, 'c'), (7, 'd')];
+        let got: Vec<_> = [3, 1, 7, 0, 2, 8].iter().map(|&k| super::value_of(&keyed, k)).collect();
+        assert_eq!(got, [Some('a'), Some('b'), Some('d'), None, None, None]);
+    }
+
+    // no spec clause: the const decode of a row into its string's address (D-X.1001), as an exported
+    // table of C pointers is built.
+    #[test]
+    fn c_ptr_points_at_each_row_and_nowhere_else() {
+        const PTRS: [Option<*const u8>; 6] = {
+            let mut t = [None; 6];
+            let mut i = 0;
+            while i < 6 {
+                t[i] = super::c_ptr::<Small>(i);
+                i += 1;
+            }
+            t
+        };
+        for (i, p) in PTRS.iter().enumerate() {
+            assert_eq!(p.map(|p| p.addr()), Small::get_c(i).map(|c| c.as_ptr().addr()), "row {i}");
+        }
+        assert_eq!((PTRS[1], PTRS[5]), (None, None));
     }
 
     // no spec clause: a keyed table split into a pool source and its key column (D-X.1001).

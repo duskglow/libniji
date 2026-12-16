@@ -160,17 +160,18 @@ data_word!(
 // signal descriptions and abbreviations (`niji_legacy::signal_compat`), NULL for 0 and for
 // the numbers without one, as glibc's `GLIBC_2.3.3` objects.
 
-// A `const fn` loop over fixed sizes: `i` stays below 32, the pool's rows and both arrays are larger,
-// and each row's offset lies in its pool's text (its build checks it). The pointers are the pool's
-// strings, as `sigdescr_np` and `sigabbrev_np` give them.
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions)]
-const fn sig_table<P: niji_kernel::strpool::Pool>() -> [AtomicPtr<u8>; 65] {
-    let mut out = [const { AtomicPtr::new(core::ptr::null_mut()) }; 65];
-    let mut i = 1;
-    while i < 32 {
-        let (at, n) = P::ROWS[i];
-        if n != 0 {
-            out[i] = AtomicPtr::new(P::TEXT.as_ptr().wrapping_add(at as usize).cast_mut());
+// Entry `i` of an exported table of C pointers: row `i` of pool `P` (`niji_kernel::strpool::c_ptr`), NULL for an
+// absent row and past the pool's rows. The text equals what the pool's readers (`sigdescr_np`, `hstrerror`)
+// return, though not always at the same address: each crate that reads a pool may hold its own copy of
+// its text. The pool's build places each row inside its text; the tests compare the texts.
+// A `const fn` loop: `i` stays below `N`.
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+const fn c_table<P: niji_kernel::strpool::Pool, const N: usize>() -> [AtomicPtr<u8>; N] {
+    let mut out = [const { AtomicPtr::new(core::ptr::null_mut()) }; N];
+    let mut i = 0;
+    while i < N {
+        if let Some(p) = niji_kernel::strpool::c_ptr::<P>(i) {
+            out[i] = AtomicPtr::new(p.cast_mut());
         }
         i += 1;
     }
@@ -180,15 +181,15 @@ const fn sig_table<P: niji_kernel::strpool::Pool>() -> [AtomicPtr<u8>; 65] {
 // Not exported from here, as the malloc hooks above (LG-6: `compat_aliases.S`).
 compat_word!(
     /// `sys_siglist` (compat).
-    sys_siglist: [AtomicPtr<u8>; 65] = sig_table::<niji_legacy::signal_compat::Descriptions>()
+    sys_siglist: [AtomicPtr<u8>; 65] = c_table::<niji_legacy::signal_compat::Descriptions, 65>()
 );
 compat_word!(
     /// `_sys_siglist` (compat).
-    _sys_siglist: [AtomicPtr<u8>; 65] = sig_table::<niji_legacy::signal_compat::Descriptions>()
+    _sys_siglist: [AtomicPtr<u8>; 65] = c_table::<niji_legacy::signal_compat::Descriptions, 65>()
 );
 compat_word!(
     /// `sys_sigabbrev` (compat).
-    sys_sigabbrev: [AtomicPtr<u8>; 65] = sig_table::<niji_legacy::signal_compat::Abbreviations>()
+    sys_sigabbrev: [AtomicPtr<u8>; 65] = c_table::<niji_legacy::signal_compat::Abbreviations, 65>()
 );
 
 // ------------------------------------------------------------------------------ threads (§22)
@@ -462,21 +463,9 @@ product_data!(
 // as `hstrerror` gives them, and their count. Products only, as the other objects the host C
 // library's own code may read.
 
-// A `const fn` loop over a fixed size: `i` stays below 5.
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
-const fn h_table() -> [AtomicPtr<u8>; 5] {
-    let mut out = [const { AtomicPtr::new(core::ptr::null_mut()) }; 5];
-    let mut i = 0;
-    while i < 5 {
-        out[i] = AtomicPtr::new(niji::names::msg::H_ERRLIST[i].as_ptr().cast_mut());
-        i += 1;
-    }
-    out
-}
-
 product_data!(
     /// `h_errlist` (§16.3): five pointers to the `h_errno` texts.
-    h_errlist: [AtomicPtr<u8>; 5] = h_table()
+    h_errlist: [AtomicPtr<u8>; 5] = c_table::<niji::names::msg::HErrors, 5>()
 );
 product_data!(
     /// `h_nerr` (§16.3): the entries of `h_errlist`.

@@ -211,16 +211,23 @@ pub fn find_option(opts: &[u8], query: &[u8]) -> Option<usize> {
         .map(|(at, _)| at)
 }
 
+/// The BSD access types [`fs_type`] knows. Read at build time only, as the pool [`Types`] (D-X.1001).
+const TYPES: [&str; 5] = ["rw", "rq", "ro", "sw", "xx"];
+niji_kernel::str_pool!(
+    /// [`TYPES`], row for row.
+    Types = TYPES
+);
+
 /// The BSD access type of an `fstab` entry (`fs_type`, getfsent(3)): the last of the options
 /// `rw`, `rq`, `ro`, `sw`, `xx` in `opts` (by name, so `ro=1` counts as `ro`), since a later
 /// option overrides an earlier one (mount(8)); `??` when there is none.
 pub fn fs_type(opts: &[u8]) -> &'static [u8] {
-    const TYPES: [&[u8]; 5] = [b"rw", b"rq", b"ro", b"sw", b"xx"];
+    use niji_kernel::strpool::Pool;
     let mut found: &'static [u8] = b"??";
     for (_, o) in options(opts) {
         let name = o.split(|&c| c == b'=').next().unwrap_or(o);
-        if let Some(t) = TYPES.iter().find(|t| **t == name) {
-            found = t;
+        if let Some(t) = Types::find(name).and_then(Types::get) {
+            found = t.as_bytes();
         }
     }
     found
@@ -230,6 +237,12 @@ pub fn fs_type(opts: &[u8]) -> &'static [u8] {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
+
+    // no spec clause: the pool equals its build-time source, row for row (D-X.1001).
+    #[test]
+    fn types_pool_equals_its_source() {
+        assert_eq!(niji_kernel::strpool::mismatch::<Types>(&TYPES), None);
+    }
 
     fn ent(line: &[u8]) -> Option<(Vec<Vec<u8>>, i32, i32)> {
         parse(line).unwrap().map(|e| ((0..4).map(|i| e.field(i).to_vec()).collect(), e.freq, e.passno))

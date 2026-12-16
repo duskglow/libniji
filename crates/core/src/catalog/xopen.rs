@@ -24,7 +24,11 @@ pub const HEADER: usize = 12;
 pub const PATH_MAX: usize = 4096;
 
 /// The default templates, tried after `NLSPATH`'s.
-const DEFAULTS: [&[u8]; 4] = [b"/usr/share/locale/%L/%N", b"/usr/share/locale/%L/LC_MESSAGES/%N", b"/usr/share/locale/%l/%N", b"/usr/share/locale/%l/LC_MESSAGES/%N"];
+const DEFAULTS: [&str; 4] = ["/usr/share/locale/%L/%N", "/usr/share/locale/%L/LC_MESSAGES/%N", "/usr/share/locale/%l/%N", "/usr/share/locale/%l/LC_MESSAGES/%N"];
+niji_kernel::str_pool!(
+    /// [`DEFAULTS`], row for row (D-X.1001).
+    Defaults = DEFAULTS
+);
 
 /// A validated catalog image.
 #[derive(Clone, Copy, Debug)]
@@ -161,7 +165,7 @@ fn expand(template: &[u8], name: &[u8], locale: &[u8], out: &mut [u8; PATH_MAX])
 pub fn each_path<T>(nlspath: Option<&[u8]>, name: &[u8], locale: &[u8], mut f: impl FnMut(&[u8]) -> Option<T>) -> Option<T> {
     let mut buf = [0u8; PATH_MAX];
     let from_env = nlspath.filter(|p| !p.is_empty()).into_iter().flat_map(|p| p.split(|&b| b == b':'));
-    for template in from_env.chain(DEFAULTS.iter().copied()) {
+    for template in from_env.chain((0..<Defaults as niji_kernel::strpool::Pool>::rows()).filter_map(<Defaults as niji_kernel::strpool::Pool>::get).map(|s| -> &[u8] { s.as_bytes() })) {
         if let Some(n) = expand(template, name, locale, &mut buf)
             && let Some(r) = f(buf.get(..n).unwrap_or(&[])) {
                 return Some(r);
@@ -174,6 +178,12 @@ pub fn each_path<T>(nlspath: Option<&[u8]>, name: &[u8], locale: &[u8], mut f: i
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
+
+    // no spec clause: the pool equals its build-time source, row for row (D-X.1001).
+    #[test]
+    fn defaults_pool_equals_its_source() {
+        assert_eq!(niji_kernel::strpool::mismatch::<Defaults>(&DEFAULTS), None);
+    }
 
     fn paths(nlspath: Option<&str>, name: &str, locale: &str) -> Vec<String> {
         let mut v = Vec::new();

@@ -1,0 +1,6 @@
+# RELRO-SWITCH-TABLES: plants on the pool decode, the keyed lookup, the new pools and the switch-table guard.
+c-ptr-off-by-one | crates/kernel/src/strpool.rs | lit:Some(P::TEXT.as_ptr().wrapping_add(at as usize)) ==> Some(P::TEXT.as_ptr().wrapping_add(at as usize + 1)) | cargo test -p niji-kernel --lib strpool | msg:c_ptr_points_at_each_row_and_nowhere_else|rows_read_back_as_their_source
+value-of-inverted | crates/kernel/src/strpool.rs | lit:(k == key).then_some(v) ==> (k != key).then_some(v) | cargo test -p niji-kernel --lib strpool | msg:lookups_find_each_row
+herrors-drop-row | crates/core/src/names/msg.rs | lit:usize::try_from(code).ok().and_then(<HErrors ==> usize::try_from(code).ok().filter(|&i| i < 4).and_then(<HErrors | cargo test -p niji --lib h_errors_pool | msg:h_errors_pool_equals_its_source
+standard-drop-row | crates/boundary/src/fmtmsg.rs | lit:.map(|s| Some(s.as_bytes())) ==> .filter(|s| *s != "INFO").map(|s| Some(s.as_bytes())) | cargo test -p niji-boundary --lib standard_pool | msg:standard_pool_equals_its_source
+switch-guard-loose | xtask/src/so/checks.rs | lit:    if n < bound { ==>     if n + 1 < bound { | cargo test -p xtask -- string_tables | msg:string_tables_count_relocations_into_rodata.*FAILED|panicked

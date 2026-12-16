@@ -66,7 +66,11 @@ const LAYOUT: [(u32, &[u8], &[u8]); 5] = [(LABEL, b"", b": "), (SEVERITY, b"", b
 const KEYWORDS: [(&[u8], u32); 5] = [(b"label", LABEL), (b"severity", SEVERITY), (b"text", TEXT), (b"action", ACTION), (b"tag", TAG)];
 
 /// The standard severities by level (`MM_HALT` = 1 to `MM_INFO` = 4; 0 is `MM_NOSEV`).
-const STANDARD: [&[u8]; 5] = [b"", b"HALT", b"ERROR", b"WARNING", b"INFO"];
+const STANDARD: [&str; 5] = ["", "HALT", "ERROR", "WARNING", "INFO"];
+niji_kernel::str_pool!(
+    /// [`STANDARD`], row for row (D-X.1001).
+    Standard = STANDARD
+);
 
 /// The highest standard level: added severities are above it.
 const LAST_STANDARD: i32 = 4;
@@ -211,7 +215,7 @@ fn read_environment() {
 fn severity_text(severity: i32) -> Option<Option<&'static [u8]>> {
     match severity {
         0 => Some(None),
-        1..=LAST_STANDARD => STANDARD.get(usize::try_from(severity).ok()?).map(|s| Some(*s)),
+        1..=LAST_STANDARD => <Standard as niji_kernel::strpool::Pool>::get(usize::try_from(severity).ok()?).map(|s| Some(s.as_bytes())),
         _ if severity > LAST_STANDARD => {
             let _g = LOCK.lock(&CSys);
             entry(severity).map(|a| Some(print_string(a)))
@@ -342,6 +346,15 @@ pub fn addseverity(severity: i32, text: Option<&[u8]>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // no spec clause: the pool equals its build-time source, row for row (D-X.1001); MM_NOSEV and an unknown
+    // level have no standard text.
+    #[test]
+    fn standard_pool_equals_its_source() {
+        assert_eq!(niji_kernel::strpool::mismatch::<Standard>(&STANDARD), None);
+        let got: Vec<_> = (0..=5).map(severity_text).collect();
+        assert_eq!(got, [Some(None), Some(Some(&b"HALT"[..])), Some(Some(b"ERROR")), Some(Some(b"WARNING")), Some(Some(b"INFO")), None]);
+    }
 
     #[test]
     fn msgverb_forms() {

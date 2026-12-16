@@ -761,12 +761,12 @@ pub fn relocated_data_errors(secs: &[Section], targets: &[u64]) -> Result<(), St
 /// D-X.1002: the most pages libc.so.6's RELRO span (from its first relocated page to the
 /// end of `.dynamic`) may take. Each is faulted at every dynamic start (written by the relocation pass, or read
 /// for `.dynamic`). A ratchet: a story that shrinks RELRO lowers it (docs/plans/RELRO-TABLES.md).
-pub const LIBC_RELRO_PAGES: u64 = 5;
+pub const LIBC_RELRO_PAGES: u64 = 4;
 
 /// D-X.1002: the relocated words into `.rodata` that libc.so.6's link input holds in string tables
 /// ([`string_table_words`]) outside [`STRING_TABLE_ABI`]; the count must equal it. The tables still counted
 /// are those docs/plans/RELRO-TABLES.md converts in later stories; each lowers it. A ratchet.
-pub const LIBC_RELRO_STRING_WORDS: usize = 262;
+pub const LIBC_RELRO_STRING_WORDS: usize = 206;
 
 /// A `.data.rel.ro` input section with at least this many relocations into `.rodata` is a string table.
 pub const STRING_TABLE_MIN: usize = 8;
@@ -815,7 +815,40 @@ pub(super) fn check_string_tables(archive: &Path) -> Result<usize, String> {
     if !out.status.success() {
         return Err(format!("{}: readelf -SsrW failed: {}", archive.display(), String::from_utf8_lossy(&out.stderr).trim()));
     }
-    string_table_errors(&String::from_utf8_lossy(&out.stdout), LIBC_RELRO_STRING_WORDS).map_err(|e| format!("{}: {e}", archive.display()))
+    let text = String::from_utf8_lossy(&out.stdout);
+    switch_table_errors(&text, LIBC_RELRO_SWITCH_TABLES).map_err(|e| format!("{}: {e}", archive.display()))?;
+    string_table_errors(&text, LIBC_RELRO_STRING_WORDS).map_err(|e| format!("{}: {e}", archive.display()))
+}
+
+/// The prefix of the relocation section of a compiler switch table that holds absolute addresses (in RELRO). Its
+/// position-relative form lies in `.rodata` and is not matched.
+const SWITCH_TABLE_RELA: &str = ".rela.data.rel.ro..Lswitch.table.";
+
+/// D-X.1002: the switch tables (built by the compiler from a `match` or an inlined lookup) in libc.so.6's link
+/// input that hold absolute addresses; the count must equal it. A ratchet down to none: the ones left are named in
+/// handoff/RELRO-SWITCH-TABLES.md.
+pub const LIBC_RELRO_SWITCH_TABLES: usize = 5;
+
+/// D-X.1002: the switch tables holding absolute addresses in `readelf -SsrW` text number exactly `bound`. LLVM makes
+/// such a table position-relative unless an entry is null or the table is read more than once, as a `find` over keyed
+/// rows that hands back the row does.
+pub fn switch_table_errors(text: &str, bound: usize) -> Result<(), String> {
+    let tables: BTreeSet<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("Relocation section '")?.split_once('\'')?.0.strip_prefix(SWITCH_TABLE_RELA))
+        .collect();
+    let n = tables.len();
+    if n < bound {
+        return Err(format!("{n} switch tables in RELRO hold absolute addresses, under the bound {bound}: lower LIBC_RELRO_SWITCH_TABLES in xtask/src/so/checks.rs to {n} (the count may only fall)"));
+    }
+    if n == bound {
+        return Ok(());
+    }
+    let list: Vec<&str> = tables.iter().take(8).copied().collect();
+    Err(format!(
+        "{n} switch tables in RELRO hold absolute addresses, over the bound {bound} (LIBC_RELRO_SWITCH_TABLES), relocated at every start: a lookup over keyed rows? Copy the value out (niji_kernel::strpool::value_of); strings: a pool (D-X.1001). Tables: {}",
+        list.join(", ")
+    ))
 }
 
 /// The symbols defined in one member of `readelf -SsrW` text, by name: their section's name. With `global`,
