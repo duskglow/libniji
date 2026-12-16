@@ -29,6 +29,169 @@ struct timeval {
 };
 # endif
 #endif
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
+# endif
+# ifndef __NIJI_D___atomic_wide_counter
+#  define __NIJI_D___atomic_wide_counter 1
+typedef union {
+  unsigned long long __value64;
+  struct { unsigned int __low; unsigned int __high; } __value32;
+} __atomic_wide_counter;
+# endif
+# ifndef __NIJI_D___atomic_wide_counter
+#  define __NIJI_D___atomic_wide_counter 1
+typedef union {
+  unsigned long long __value64;
+  struct { unsigned int __low; unsigned int __high; } __value32;
+} __atomic_wide_counter;
+# endif
+# ifndef __NIJI_D_struct___pthread_cond_s
+#  define __NIJI_D_struct___pthread_cond_s 1
+struct __pthread_cond_s {
+  __atomic_wide_counter __wseq;
+  __atomic_wide_counter __g1_start;
+  unsigned int __g_refs[2];
+  unsigned int __g_size[2];
+  unsigned int __g1_orig_size;
+  unsigned int __wrefs;
+  unsigned int __g_signals[2];
+};
+# endif
+# ifndef __NIJI_D_pthread_cond_t
+#  define __NIJI_D_pthread_cond_t 1
+typedef union {
+  struct __pthread_cond_s __data;
+  char __size[48];
+  long long __align;
+} pthread_cond_t;
+# endif
+# ifndef __NIJI_D_pthread_condattr_t
+#  define __NIJI_D_pthread_condattr_t 1
+typedef union {
+  char __size[4];
+  int __align;
+} pthread_condattr_t;
+# endif
+# ifndef __NIJI_D_pthread_key_t
+#  define __NIJI_D_pthread_key_t 1
+typedef unsigned int pthread_key_t;
+# endif
+# ifndef __NIJI_D_struct___pthread_internal_list
+#  define __NIJI_D_struct___pthread_internal_list 1
+struct __pthread_internal_list {
+  struct __pthread_internal_list * __prev;
+  struct __pthread_internal_list * __next;
+};
+# endif
+# ifndef __NIJI_D___pthread_list_t
+#  define __NIJI_D___pthread_list_t 1
+typedef struct __pthread_internal_list __pthread_list_t;
+# endif
+# ifndef __NIJI_D_struct___pthread_mutex_s
+#  define __NIJI_D_struct___pthread_mutex_s 1
+struct __pthread_mutex_s {
+  int __lock;
+  unsigned int __count;
+  int __owner;
+  unsigned int __nusers;
+  int __kind;
+  short __spins;
+  short __elision;
+  __pthread_list_t __list;
+};
+# endif
+# ifndef __NIJI_D_pthread_mutex_t
+#  define __NIJI_D_pthread_mutex_t 1
+typedef union {
+  struct __pthread_mutex_s __data;
+  char __size[40];
+  long __align;
+} pthread_mutex_t;
+# endif
+# ifndef __NIJI_D_pthread_mutexattr_t
+#  define __NIJI_D_pthread_mutexattr_t 1
+typedef union {
+  char __size[4];
+  int __align;
+} pthread_mutexattr_t;
+# endif
+# ifndef __NIJI_D_pthread_once_t
+#  define __NIJI_D_pthread_once_t 1
+typedef int pthread_once_t;
+# endif
+# ifndef __NIJI_D_pthread_t
+#  define __NIJI_D_pthread_t 1
+typedef unsigned long pthread_t;
+# endif
+#endif
+#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_useconds_t
+#  define __NIJI_D_useconds_t 1
+typedef unsigned int useconds_t;
+# endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_pthread_barrier_t
+#  define __NIJI_D_pthread_barrier_t 1
+typedef union {
+  char __size[32];
+  long __align;
+} pthread_barrier_t;
+# endif
+# ifndef __NIJI_D_pthread_barrierattr_t
+#  define __NIJI_D_pthread_barrierattr_t 1
+typedef union {
+  char __size[4];
+  int __align;
+} pthread_barrierattr_t;
+# endif
+# ifndef __NIJI_D_pthread_spinlock_t
+#  define __NIJI_D_pthread_spinlock_t 1
+typedef int volatile pthread_spinlock_t;
+# endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_struct___pthread_rwlock_arch_t
+#  define __NIJI_D_struct___pthread_rwlock_arch_t 1
+struct __pthread_rwlock_arch_t {
+  unsigned int __readers;
+  unsigned int __writers;
+  unsigned int __wrphase_futex;
+  unsigned int __writers_futex;
+  unsigned int __pad3;
+  unsigned int __pad4;
+  int __cur_writer;
+  int __shared;
+  signed char __rwelision;
+  unsigned char __pad1[7];
+  unsigned long __pad2;
+  unsigned int __flags;
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_pthread_rwlock_t
+#  define __NIJI_D_pthread_rwlock_t 1
+typedef union {
+  struct __pthread_rwlock_arch_t __data;
+  char __size[56];
+  long __align;
+} pthread_rwlock_t;
+# endif
+# ifndef __NIJI_D_pthread_rwlockattr_t
+#  define __NIJI_D_pthread_rwlockattr_t 1
+typedef union {
+  char __size[8];
+  long __align;
+} pthread_rwlockattr_t;
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
@@ -544,7 +707,7 @@ typedef unsigned char u_int8_t;
 typedef unsigned int uid_t;
 # endif
 #endif
-#if __NIJI_LFS64
+#if defined __USE_LARGEFILE64
 # ifndef __NIJI_D_blkcnt64_t
 #  define __NIJI_D_blkcnt64_t 1
 #  ifdef __INT64_TYPE__
@@ -584,185 +747,6 @@ typedef __INT64_TYPE__ off64_t;
 #  else
 typedef long off64_t;
 #  endif
-# endif
-#endif
-#if __NIJI_POSIX >= 199506
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
-# endif
-# ifndef __NIJI_D___atomic_wide_counter
-#  define __NIJI_D___atomic_wide_counter 1
-typedef union {
-  unsigned long long __value64;
-  struct { unsigned int __low; unsigned int __high; } __value32;
-} __atomic_wide_counter;
-# endif
-# ifndef __NIJI_D___atomic_wide_counter
-#  define __NIJI_D___atomic_wide_counter 1
-typedef union {
-  unsigned long long __value64;
-  struct { unsigned int __low; unsigned int __high; } __value32;
-} __atomic_wide_counter;
-# endif
-# ifndef __NIJI_D_struct___pthread_cond_s
-#  define __NIJI_D_struct___pthread_cond_s 1
-struct __pthread_cond_s {
-  __atomic_wide_counter __wseq;
-  __atomic_wide_counter __g1_start;
-  unsigned int __g_refs[2];
-  unsigned int __g_size[2];
-  unsigned int __g1_orig_size;
-  unsigned int __wrefs;
-  unsigned int __g_signals[2];
-};
-# endif
-# ifndef __NIJI_D_pthread_cond_t
-#  define __NIJI_D_pthread_cond_t 1
-typedef union {
-  struct __pthread_cond_s __data;
-  char __size[48];
-  long long __align;
-} pthread_cond_t;
-# endif
-# ifndef __NIJI_D_pthread_condattr_t
-#  define __NIJI_D_pthread_condattr_t 1
-typedef union {
-  char __size[4];
-  int __align;
-} pthread_condattr_t;
-# endif
-# ifndef __NIJI_D_pthread_key_t
-#  define __NIJI_D_pthread_key_t 1
-typedef unsigned int pthread_key_t;
-# endif
-# ifndef __NIJI_D_struct___pthread_internal_list
-#  define __NIJI_D_struct___pthread_internal_list 1
-struct __pthread_internal_list {
-  struct __pthread_internal_list * __prev;
-  struct __pthread_internal_list * __next;
-};
-# endif
-# ifndef __NIJI_D___pthread_list_t
-#  define __NIJI_D___pthread_list_t 1
-typedef struct __pthread_internal_list __pthread_list_t;
-# endif
-# ifndef __NIJI_D_struct___pthread_mutex_s
-#  define __NIJI_D_struct___pthread_mutex_s 1
-struct __pthread_mutex_s {
-  int __lock;
-  unsigned int __count;
-  int __owner;
-  unsigned int __nusers;
-  int __kind;
-  short __spins;
-  short __elision;
-  __pthread_list_t __list;
-};
-# endif
-# ifndef __NIJI_D_pthread_mutex_t
-#  define __NIJI_D_pthread_mutex_t 1
-typedef union {
-  struct __pthread_mutex_s __data;
-  char __size[40];
-  long __align;
-} pthread_mutex_t;
-# endif
-# ifndef __NIJI_D_pthread_mutexattr_t
-#  define __NIJI_D_pthread_mutexattr_t 1
-typedef union {
-  char __size[4];
-  int __align;
-} pthread_mutexattr_t;
-# endif
-# ifndef __NIJI_D_pthread_once_t
-#  define __NIJI_D_pthread_once_t 1
-typedef int pthread_once_t;
-# endif
-# ifndef __NIJI_D_pthread_t
-#  define __NIJI_D_pthread_t 1
-typedef unsigned long pthread_t;
-# endif
-#endif
-#if __NIJI_POSIX >= 200112
-# ifndef __NIJI_D_pthread_barrier_t
-#  define __NIJI_D_pthread_barrier_t 1
-typedef union {
-  char __size[32];
-  long __align;
-} pthread_barrier_t;
-# endif
-# ifndef __NIJI_D_pthread_barrierattr_t
-#  define __NIJI_D_pthread_barrierattr_t 1
-typedef union {
-  char __size[4];
-  int __align;
-} pthread_barrierattr_t;
-# endif
-# ifndef __NIJI_D_pthread_spinlock_t
-#  define __NIJI_D_pthread_spinlock_t 1
-typedef int volatile pthread_spinlock_t;
-# endif
-#endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
-# ifndef __NIJI_D_struct___pthread_rwlock_arch_t
-#  define __NIJI_D_struct___pthread_rwlock_arch_t 1
-struct __pthread_rwlock_arch_t {
-  unsigned int __readers;
-  unsigned int __writers;
-  unsigned int __wrphase_futex;
-  unsigned int __writers_futex;
-  unsigned int __pad3;
-  unsigned int __pad4;
-  int __cur_writer;
-  int __shared;
-  signed char __rwelision;
-  unsigned char __pad1[7];
-  unsigned long __pad2;
-  unsigned int __flags;
-  int : 32;
-};
-# endif
-# ifndef __NIJI_D_pthread_rwlock_t
-#  define __NIJI_D_pthread_rwlock_t 1
-typedef union {
-  struct __pthread_rwlock_arch_t __data;
-  char __size[56];
-  long __align;
-} pthread_rwlock_t;
-# endif
-# ifndef __NIJI_D_pthread_rwlockattr_t
-#  define __NIJI_D_pthread_rwlockattr_t 1
-typedef union {
-  char __size[8];
-  long __align;
-} pthread_rwlockattr_t;
-# endif
-#endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
-# ifndef __NIJI_D_clock_t
-#  define __NIJI_D_clock_t 1
-typedef long clock_t;
-# endif
-# ifndef __NIJI_D_id_t
-#  define __NIJI_D_id_t 1
-typedef unsigned int id_t;
-# endif
-#endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
-# ifndef __NIJI_D_blksize_t
-#  define __NIJI_D_blksize_t 1
-typedef long blksize_t;
-# endif
-#endif
-#if __NIJI_XSI >= 400
-# ifndef __NIJI_D_useconds_t
-#  define __NIJI_D_useconds_t 1
-typedef unsigned int useconds_t;
 # endif
 #endif
 #if defined __USE_MISC
@@ -861,7 +845,7 @@ typedef unsigned long ulong;
 typedef unsigned short ushort;
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_key_t
 #  define __NIJI_D_key_t 1
 typedef int key_t;
@@ -869,6 +853,22 @@ typedef int key_t;
 # ifndef __NIJI_D_suseconds_t
 #  define __NIJI_D_suseconds_t 1
 typedef long suseconds_t;
+# endif
+#endif
+#if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_blksize_t
+#  define __NIJI_D_blksize_t 1
+typedef long blksize_t;
+# endif
+#endif
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_clock_t
+#  define __NIJI_D_clock_t 1
+typedef long clock_t;
+# endif
+# ifndef __NIJI_D_id_t
+#  define __NIJI_D_id_t 1
+typedef unsigned int id_t;
 # endif
 #endif
 #if defined __USE_MISC

@@ -19,6 +19,18 @@ struct osockaddr {
   unsigned char sa_data[14];
 };
 # endif
+#endif
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
+# endif
+#endif
+#if 1
 # ifndef __NIJI_D_struct_osockaddr
 #  define __NIJI_D_struct_osockaddr 1
 struct osockaddr {
@@ -67,18 +79,6 @@ typedef struct {
   struct osockaddr addr;
 } CTL_RESPONSE;
 # endif
-#endif
-#if __NIJI_POSIX >= 199506
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
-# endif
-#endif
-#if 1
 # define NAME_SIZE 12
 # define TTY_SIZE 16
 # define TALK_VERSION 1

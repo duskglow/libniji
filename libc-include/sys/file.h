@@ -10,33 +10,7 @@
 
 __NIJI_BEGIN_C
 
-#if 1
-# ifndef __NIJI_D_struct_flock
-#  define __NIJI_D_struct_flock 1
-struct flock {
-  short l_type;
-  short l_whence;
-  long l_start;
-  long l_len;
-  int l_pid;
-  int : 32;
-};
-# endif
-#endif
-#if __NIJI_LFS64
-# ifndef __NIJI_D_struct_flock64
-#  define __NIJI_D_struct_flock64 1
-struct flock64 {
-  short l_type;
-  short l_whence;
-  long l_start;
-  long l_len;
-  int l_pid;
-  int : 32;
-};
-# endif
-#endif
-#if __NIJI_POSIX >= 1 && __NIJI_LFS64
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && defined __USE_LARGEFILE64
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -88,88 +62,16 @@ struct stat64 {
 };
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
-# ifndef __NIJI_D_struct_timespec
-#  define __NIJI_D_struct_timespec 1
-#  ifndef _STRUCT_TIMESPEC
-#   define _STRUCT_TIMESPEC 1
-struct timespec {
-  long tv_sec;
-  long tv_nsec;
-};
-#  endif
-# endif
-#endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
-# if __NIJI_POSIX >= 200809
-# ifndef __NIJI_D_struct_timespec
-#  define __NIJI_D_struct_timespec 1
-#  ifndef _STRUCT_TIMESPEC
-#   define _STRUCT_TIMESPEC 1
-struct timespec {
-  long tv_sec;
-  long tv_nsec;
-};
-#  endif
-# endif
-# endif
-# if __NIJI_POSIX >= 200809
-# ifndef __NIJI_D_struct_timespec
-#  define __NIJI_D_struct_timespec 1
-#  ifndef _STRUCT_TIMESPEC
-#   define _STRUCT_TIMESPEC 1
-struct timespec {
-  long tv_sec;
-  long tv_nsec;
-};
-#  endif
-# endif
-# endif
-# if __NIJI_POSIX >= 200809
-# ifndef __NIJI_D_struct_timespec
-#  define __NIJI_D_struct_timespec 1
-#  ifndef _STRUCT_TIMESPEC
-#   define _STRUCT_TIMESPEC 1
-struct timespec {
-  long tv_sec;
-  long tv_nsec;
-};
-#  endif
-# endif
-# endif
-# ifndef __NIJI_D_struct_stat
-#  define __NIJI_D_struct_stat 1
-struct stat {
-  unsigned long st_dev;
-  unsigned long st_ino;
-  unsigned long st_nlink;
-  unsigned int st_mode;
-  unsigned int st_uid;
-  unsigned int st_gid;
-  int __pad0;
-  unsigned long st_rdev;
-  long st_size;
-  long st_blksize;
-  long st_blocks;
-#if __NIJI_POSIX >= 200809
-  struct timespec st_atim;
-#else
-  long st_atime;
-  long st_atimensec;
-#endif
-#if __NIJI_POSIX >= 200809
-  struct timespec st_mtim;
-#else
-  long st_mtime;
-  long st_mtimensec;
-#endif
-#if __NIJI_POSIX >= 200809
-  struct timespec st_ctim;
-#else
-  long st_ctime;
-  long st_ctimensec;
-#endif
-  long __glibc_reserved[3];
+#if 1
+# ifndef __NIJI_D_struct_flock
+#  define __NIJI_D_struct_flock 1
+struct flock {
+  short l_type;
+  short l_whence;
+  long l_start;
+  long l_len;
+  int l_pid;
+  int : 32;
 };
 # endif
 #endif
@@ -196,6 +98,106 @@ struct iovec {
   unsigned long iov_len;
 };
 # endif
+#endif
+#if defined __USE_LARGEFILE64
+# ifndef __NIJI_D_struct_flock64
+#  define __NIJI_D_struct_flock64 1
+struct flock64 {
+  short l_type;
+  short l_whence;
+  long l_start;
+  long l_len;
+  int l_pid;
+  int : 32;
+};
+# endif
+#endif
+#if defined __USE_XOPEN2K8
+# ifndef __NIJI_D_struct_timespec
+#  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
+struct timespec {
+  long tv_sec;
+  long tv_nsec;
+};
+#  endif
+# endif
+#endif
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# if defined __USE_XOPEN2K8
+# ifndef __NIJI_D_struct_timespec
+#  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
+struct timespec {
+  long tv_sec;
+  long tv_nsec;
+};
+#  endif
+# endif
+# endif
+# if defined __USE_XOPEN2K8
+# ifndef __NIJI_D_struct_timespec
+#  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
+struct timespec {
+  long tv_sec;
+  long tv_nsec;
+};
+#  endif
+# endif
+# endif
+# if defined __USE_XOPEN2K8
+# ifndef __NIJI_D_struct_timespec
+#  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
+struct timespec {
+  long tv_sec;
+  long tv_nsec;
+};
+#  endif
+# endif
+# endif
+# ifndef __NIJI_D_struct_stat
+#  define __NIJI_D_struct_stat 1
+struct stat {
+  unsigned long st_dev;
+  unsigned long st_ino;
+  unsigned long st_nlink;
+  unsigned int st_mode;
+  unsigned int st_uid;
+  unsigned int st_gid;
+  int __pad0;
+  unsigned long st_rdev;
+  long st_size;
+  long st_blksize;
+  long st_blocks;
+#if defined __USE_XOPEN2K8
+  struct timespec st_atim;
+#else
+  long st_atime;
+  long st_atimensec;
+#endif
+#if defined __USE_XOPEN2K8
+  struct timespec st_mtim;
+#else
+  long st_mtime;
+  long st_mtimensec;
+#endif
+#if defined __USE_XOPEN2K8
+  struct timespec st_ctim;
+#else
+  long st_ctime;
+  long st_ctimensec;
+#endif
+  long __glibc_reserved[3];
+};
+# endif
+#endif
+#if defined __USE_GNU
 # ifndef __NIJI_D_enum___pid_type
 #  define __NIJI_D_enum___pid_type 1
 enum __pid_type {
@@ -594,7 +596,17 @@ typedef long off_t;
 typedef int pid_t;
 # endif
 #endif
-#if __NIJI_LFS64
+#if defined __USE_GNU
+# ifndef __NIJI_D_size_t
+#  define __NIJI_D_size_t 1
+#  ifdef __SIZE_TYPE__
+typedef __SIZE_TYPE__ size_t;
+#  else
+typedef unsigned long size_t;
+#  endif
+# endif
+#endif
+#if defined __USE_LARGEFILE64
 # ifndef __NIJI_D_off64_t
 #  define __NIJI_D_off64_t 1
 #  ifdef __INT64_TYPE__
@@ -604,19 +616,69 @@ typedef long off64_t;
 #  endif
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_time_t
 #  define __NIJI_D_time_t 1
 typedef long time_t;
 # endif
 #endif
-#if defined __USE_GNU
-# ifndef __NIJI_D_size_t
-#  define __NIJI_D_size_t 1
-#  ifdef __SIZE_TYPE__
-typedef __SIZE_TYPE__ size_t;
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && defined __USE_LARGEFILE64
+# ifndef __NIJI_D_lockf64
+#  define __NIJI_D_lockf64 1
+extern int lockf64 (int, int, __off64_t) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_openat64
+#  define __NIJI_D_openat64 1
+extern int openat64 (int, const char *, int, ...) __attribute__ ((__nonnull__ (2)));
+# endif
+# ifndef __NIJI_D_posix_fadvise64
+#  define __NIJI_D_posix_fadvise64 1
+extern int posix_fadvise64 (int, off64_t, off64_t, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_posix_fallocate64
+#  define __NIJI_D_posix_fallocate64 1
+extern int posix_fallocate64 (int, off64_t, off64_t);
+# endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __off64_t;
 #  else
-typedef unsigned long size_t;
+typedef long __off64_t;
+#  endif
+# endif
+# ifndef __NIJI_D_posix_fadvise
+#  define __NIJI_D_posix_fadvise 1
+#  if ((defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !__NIJI_FOB64) || defined __USE_LARGEFILE64 || (!(defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && defined __USE_LARGEFILE)
+#   if __NIJI_FOB64
+extern int posix_fadvise (int, __off64_t, __off64_t, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
+#   else
+extern int posix_fadvise (int, off_t, off_t, int) __NIJI_NOTHROW;
+#   endif
+#  elif __NIJI_FOB64
+extern int posix_fadvise (int, __off64_t, __off64_t, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
+#  endif
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __off64_t;
+#  else
+typedef long __off64_t;
+#  endif
+# endif
+# ifndef __NIJI_D_posix_fallocate
+#  define __NIJI_D_posix_fallocate 1
+#  if ((defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !__NIJI_FOB64) || defined __USE_LARGEFILE64 || (!(defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && defined __USE_LARGEFILE)
+#   if __NIJI_FOB64
+extern int posix_fallocate (int, __off64_t, __off64_t) __asm__ ("posix_fallocate64");
+#   else
+extern int posix_fallocate (int, off_t, off_t);
+#   endif
+#  elif __NIJI_FOB64
+extern int posix_fallocate (int, __off64_t, __off64_t) __asm__ ("posix_fallocate64");
 #  endif
 # endif
 #endif
@@ -647,90 +709,6 @@ extern int flock (int, int) __NIJI_NOTHROW;
 extern int open (const char *, int, ...) __attribute__ ((__nonnull__ (1)));
 #  elif __NIJI_FOB64
 extern int open (const char *, int, ...) __asm__ ("open64") __attribute__ ((__nonnull__ (1)));
-#  endif
-# endif
-#endif
-#if __NIJI_LFS64
-# ifndef __NIJI_D_creat64
-#  define __NIJI_D_creat64 1
-extern int creat64 (const char *, mode_t) __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_fcntl64
-#  define __NIJI_D_fcntl64 1
-extern int fcntl64 (int, int, ...);
-# endif
-# ifndef __NIJI_D_open64
-#  define __NIJI_D_open64 1
-extern int open64 (const char *, int, ...) __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if __NIJI_POSIX >= 1 && __NIJI_LFS64
-# ifndef __NIJI_D_lockf64
-#  define __NIJI_D_lockf64 1
-extern int lockf64 (int, int, __off64_t) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_openat64
-#  define __NIJI_D_openat64 1
-extern int openat64 (int, const char *, int, ...) __attribute__ ((__nonnull__ (2)));
-# endif
-# ifndef __NIJI_D_posix_fadvise64
-#  define __NIJI_D_posix_fadvise64 1
-extern int posix_fadvise64 (int, off64_t, off64_t, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_posix_fallocate64
-#  define __NIJI_D_posix_fallocate64 1
-extern int posix_fallocate64 (int, off64_t, off64_t);
-# endif
-#endif
-#if __NIJI_POSIX >= 200112
-# ifndef __NIJI_D___off64_t
-#  define __NIJI_D___off64_t 1
-#  ifdef __INT64_TYPE__
-typedef __INT64_TYPE__ __off64_t;
-#  else
-typedef long __off64_t;
-#  endif
-# endif
-# ifndef __NIJI_D_posix_fadvise
-#  define __NIJI_D_posix_fadvise 1
-#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_LFS64 || (__NIJI_POSIX < 1 && __NIJI_LFS)
-#   if __NIJI_FOB64
-extern int posix_fadvise (int, __off64_t, __off64_t, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
-#   else
-extern int posix_fadvise (int, off_t, off_t, int) __NIJI_NOTHROW;
-#   endif
-#  elif __NIJI_FOB64
-extern int posix_fadvise (int, __off64_t, __off64_t, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
-#  endif
-# endif
-# ifndef __NIJI_D___off64_t
-#  define __NIJI_D___off64_t 1
-#  ifdef __INT64_TYPE__
-typedef __INT64_TYPE__ __off64_t;
-#  else
-typedef long __off64_t;
-#  endif
-# endif
-# ifndef __NIJI_D_posix_fallocate
-#  define __NIJI_D_posix_fallocate 1
-#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_LFS64 || (__NIJI_POSIX < 1 && __NIJI_LFS)
-#   if __NIJI_FOB64
-extern int posix_fallocate (int, __off64_t, __off64_t) __asm__ ("posix_fallocate64");
-#   else
-extern int posix_fallocate (int, off_t, off_t);
-#   endif
-#  elif __NIJI_FOB64
-extern int posix_fallocate (int, __off64_t, __off64_t) __asm__ ("posix_fallocate64");
-#  endif
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
-# ifndef __NIJI_D_openat
-#  define __NIJI_D_openat 1
-#  if __NIJI_POSIX >= 200809 && !__NIJI_FOB64
-extern int openat (int, const char *, int, ...) __attribute__ ((__nonnull__ (2)));
-#  elif __NIJI_FOB64
-extern int openat (int, const char *, int, ...) __asm__ ("openat64") __attribute__ ((__nonnull__ (2)));
 #  endif
 # endif
 #endif
@@ -785,10 +763,24 @@ struct iovec;
 extern __ssize_t vmsplice (int, const struct iovec *, size_t, unsigned int);
 # endif
 #endif
+#if defined __USE_LARGEFILE64
+# ifndef __NIJI_D_creat64
+#  define __NIJI_D_creat64 1
+extern int creat64 (const char *, mode_t) __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_fcntl64
+#  define __NIJI_D_fcntl64 1
+extern int fcntl64 (int, int, ...);
+# endif
+# ifndef __NIJI_D_open64
+#  define __NIJI_D_open64 1
+extern int open64 (const char *, int, ...) __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
 #if defined __USE_MISC
 # ifndef __NIJI_D_lockf
 #  define __NIJI_D_lockf 1
-#  if (defined __USE_MISC && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#  if (defined __USE_MISC && !__NIJI_FOB64) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 #   if __NIJI_FOB64
 extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #   else
@@ -796,6 +788,16 @@ extern int lockf (int, int, __off_t) __NIJI_FWUR;
 #   endif
 #  elif __NIJI_FOB64
 extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
+#  endif
+# endif
+#endif
+#if defined __USE_XOPEN2K8
+# ifndef __NIJI_D_openat
+#  define __NIJI_D_openat 1
+#  if defined __USE_XOPEN2K8 && !__NIJI_FOB64
+extern int openat (int, const char *, int, ...) __attribute__ ((__nonnull__ (2)));
+#  elif __NIJI_FOB64
+extern int openat (int, const char *, int, ...) __asm__ ("openat64") __attribute__ ((__nonnull__ (2)));
 #  endif
 # endif
 #endif
@@ -864,12 +866,12 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 # define F_OFD_SETLK 37
 # define F_OFD_SETLKW 38
 #endif
-#if __NIJI_LFS64
+#if defined __USE_LARGEFILE64
 # ifndef O_LARGEFILE
 #  define O_LARGEFILE 0
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef O_DIRECTORY
 #  define O_DIRECTORY 65536
 # endif
@@ -895,7 +897,7 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #  define O_TMPFILE 4259840
 # endif
 #endif
-#if __NIJI_POSIX >= 199309
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef O_DSYNC
 #  define O_DSYNC 4096
 # endif
@@ -908,7 +910,7 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 # define F_GETFL 3
 # define F_SETFL 4
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+#if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define F_SETOWN 8
 # define F_GETOWN 9
 #endif
@@ -951,7 +953,7 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #  define F_SET_FILE_RW_HINT 1038
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef F_DUPFD_CLOEXEC
 #  define F_DUPFD_CLOEXEC 1030
 # endif
@@ -1036,7 +1038,7 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 # define FNONBLOCK O_NONBLOCK
 # define FNDELAY O_NDELAY
 #endif
-#if __NIJI_POSIX >= 200112
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # define POSIX_FADV_NORMAL 0
 # define POSIX_FADV_RANDOM 1
 # define POSIX_FADV_SEQUENTIAL 2
@@ -1058,7 +1060,7 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 # define SPLICE_F_GIFT 8
 # define MAX_HANDLE_SZ 128
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_m___LITTLE_ENDIAN
 #  define __NIJI_D_m___LITTLE_ENDIAN 1
 # define __LITTLE_ENDIAN 1234
@@ -1084,7 +1086,7 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 # define UTIME_NOW 1073741823L
 # define UTIME_OMIT 1073741822L
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef S_IFMT
 #  define S_IFMT 61440
 # endif
@@ -1107,12 +1109,12 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #  define S_IFLNK 40960
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+#if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef S_IFSOCK
 #  define S_IFSOCK 49152
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef S_ISUID
 #  define S_ISUID 2048
 # endif
@@ -1120,12 +1122,12 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #  define S_ISGID 1024
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef S_ISVTX
 #  define S_ISVTX 512
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_m_S_IRUSR
 #  define __NIJI_D_m_S_IRUSR 1
 # define S_IRUSR 0400
@@ -1174,12 +1176,12 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 # define X_OK 1
 # define F_OK 0
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define SEEK_SET 0
 # define SEEK_CUR 1
 # define SEEK_END 2
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef AT_FDCWD
 #  define AT_FDCWD (-100)
 # endif
@@ -1196,7 +1198,7 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #  define AT_HANDLE_FID AT_REMOVEDIR
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef AT_SYMLINK_FOLLOW
 #  define AT_SYMLINK_FOLLOW 1024
 # endif
@@ -1224,7 +1226,7 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #  define AT_RECURSIVE 32768
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef AT_EACCESS
 #  define AT_EACCESS 512
 # endif
@@ -1272,7 +1274,7 @@ extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #endif
 
 /* struct stat's times (POSIX XSH <sys/stat.h>), named as there: st_atime is the seconds of st_atim. */
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # define st_atime st_atim.tv_sec
 # define st_mtime st_mtim.tv_sec
 # define st_ctime st_ctim.tv_sec
