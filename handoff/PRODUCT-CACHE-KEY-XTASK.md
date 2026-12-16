@@ -1,7 +1,8 @@
 # PRODUCT-CACHE-KEY-XTASK: handoff (review round 1 addressed, in PRODUCT-CACHE-KEY-XTASK-2)
 
 Branch `task/product-cache-key-xtask-2`, stacked on `task/product-cache-key-xtask`. The code head is 6ad0b81dc: gated by
-shiki:product-cache-key-xtask-2-gate and plants (shiki:product-cache-key-xtask-2-plants, 3/3 CAUGHT).
+shiki:product-cache-key-xtask-2-gate and plants (shiki:product-cache-key-xtask-2-plants, 3/3 CAUGHT); both rerun on the
+final head as -gate-2 and -plants-2.
 
 ## What is in place
 - `xtask/src/product_key.rs`: `closure` finds the modules `cargo xtask so` can run, starting from the so arm and
