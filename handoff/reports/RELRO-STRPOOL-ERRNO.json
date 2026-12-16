@@ -1,0 +1,43 @@
+{
+ "task": "RELRO-STRPOOL-ERRNO",
+ "result": "in progress (refresh): error tables pooled, RELRO guard in; RELRO 8 -> 6 pages measured; bounds, program faults and strerror counts remain",
+ "branch": "task/relro-strpool-errno",
+ "head": null,
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "relro-strpool-errno-gate"
+  },
+  {
+   "host": "keke",
+   "label": "relro-strpool-errno-plants"
+  },
+  {
+   "host": "keke",
+   "label": "relro-strpool-errno-startup"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "crates/kernel/src/errno_list.rs had no generator in the tree (its header pointed at errno.rs); cargo xtask errno-gen added"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "faults",
+   "what": "libc.so.6 RELRO pages per dynamic start (span to end of .dynamic)",
+   "before": 8,
+   "after": 6,
+   "unit": "pages",
+   "measured": true
+  },
+  {
+   "kind": "size",
+   "what": "libc.so.6 RELRO span",
+   "before": 28888,
+   "after": 21456,
+   "unit": "bytes",
+   "measured": true
+  }
+ ]
+}
