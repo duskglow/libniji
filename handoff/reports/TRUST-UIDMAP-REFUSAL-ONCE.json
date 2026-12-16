@@ -1,0 +1,19 @@
+{
+  "task": "TRUST-UIDMAP-REFUSAL-ONCE",
+  "result": "A refused /proc/self/uid_map open (EACCES/EPERM) is kept in the per-image OverflowUid word and not repeated; other failures and successful reads stay per query; loader comment corrected; D-X.1007 updated",
+  "branch": "task/trust-uidmap-refusal-once",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "trust-uidmap-refusal-once-gate-3"},
+    {"host": "keke", "label": "trust-uidmap-refusal-once-plants"}
+  ],
+  "rulings": [],
+  "informational": [
+    "gate (16G) ended at SIGTERM, peak 17.2G, no test failed (same cap as TRUST-OVERFLOWUID-LAZY's gate-2/3/4); gate-2 (20G) had all tests green and failed only static: release-notes front matter, fixed",
+    "gate-2 WARN: hot_text_products page-fault bounds at or over the edge (init_first_localtime_r 1355 of 1259); reported as WARN, not failed, and untouched by this change (uid_map is opened only for an overflow-owned file)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "refused /proc/self/uid_map opens after the first, per image, in a sandbox that refuses it (Faulty-counted test: 3 overflow-owned queries)", "before": 3, "after": 1, "unit": "refused opens", "measured": true}
+  ]
+}
