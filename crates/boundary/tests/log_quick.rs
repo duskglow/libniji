@@ -3,6 +3,8 @@
 //! here; the SSE2 build's own tests are in `niji-math`'s `fast64/quick_log/tests.rs`), and the
 //! `log` entry over the tiers. Clause: s10_0_f_0 (§10.2 log, D-10.3): every value the quick phase
 //! returns is the correctly rounded `ln x`, so its two builds are bit-identical wherever both answer.
+//! Its directed phase (D-10.143) is checked in each directed direction with MXCSR set around the
+//! calls: error within `RHO_DIR`, every answer and the entry correctly rounded in that direction.
 
 // Sample generation is bit-level arithmetic on bounded values.
 #![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing, clippy::as_conversions)]
@@ -11,10 +13,12 @@
 
 use niji_boundary::posix::s10_math_gen as m;
 use niji_boundary::selftest;
-use niji_math::fast64::quick_log::RHO;
+use niji_boundary::sys::CSys;
+use niji_math::fast64::quick_log::{RHO, RHO_DIR};
 use niji_math::mp::{self, Mp};
 use niji_math::real::Real;
 use niji_math::status::Rounding;
+use niji_rt::fpu;
 
 /// Serialises the tests that switch the process-wide build.
 static BUILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -225,4 +229,89 @@ fn log_family_both_builds_round_correctly() {
             assert!(miss * 1000 <= n * 3, "FMA fallback {miss} of {n} above 0.3%");
         }
     }
+}
+
+/// The directed rounding directions with the MXCSR word that selects each: the default word but for
+/// its rounding field, under which the `log` entry runs its directed phase in place (D-10.143).
+const DIRECTED: [(Rounding, u32); 3] = [(Rounding::Down, 0x3f80), (Rounding::Up, 0x5f80), (Rounding::Zero, 0x7f80)];
+
+/// Run `f` with this thread's MXCSR set to `mxcsr`, then restore the word it had. `f` must do no
+/// floating-point arithmetic of its own (the operands are computed before, the checks after).
+// ARCH(x86_64): sets the caller's MXCSR around the calls; FPCR on aarch64 (A-9)
+fn in_word<T>(mxcsr: u32, f: impl FnOnce() -> T) -> T {
+    let saved = fpu::enter_default(&CSys);
+    fpu::leave(&CSys, mxcsr);
+    let v = f();
+    fpu::leave(&CSys, saved);
+    v
+}
+
+// s10_0_f_0 (§10.2 log, D-10.3: correctly rounded in the current rounding direction): the FMA
+// kernel run in each directed direction keeps `(zh, zl)` within the stated `RHO_DIR·|zh|` of `ln x`
+// (exact in Mp), the bound the directed phase's two-ended test relies on.
+#[test]
+fn log_directed_fma_error_within_bound() {
+    let worst = with_fma(|| {
+        let xs: Vec<f64> = operands(8_000).collect();
+        let mut worst = 0.0f64;
+        for (mode, word) in DIRECTED {
+            let parts: Vec<Option<(f64, f64)>> = in_word(word, || xs.iter().map(|&x| selftest::log_quick_parts(x)).collect());
+            for (&x, p) in xs.iter().zip(parts) {
+                let (zh, zl) = p.unwrap_or_else(|| panic!("FMA quick log declined {x:e} {mode:?}"));
+                let err = mp::ln(Mp::from_f64(x)).sub(Mp::from_f64(zh)).sub(Mp::from_f64(zl));
+                assert!(err.cmp_abs(Mp::from_f64(RHO_DIR * zh.abs())).is_le(), "FMA quick log({x:e}) {mode:?}: error {:e} above the directed bound", err.to_f64() / zh);
+                worst = worst.max((err.to_f64() / zh).abs());
+            }
+        }
+        worst
+    });
+    if let Some(w) = worst {
+        eprintln!("directed quick log FMA: largest relative error 2^{:.3} (bound 2^{:.3})", w.log2(), RHO_DIR.log2());
+    }
+}
+
+/// Every answer of the directed phase and of the entry, in each directed direction, against
+/// niji-math's accurate `log` in that direction; returns the phase's declines per direction.
+fn check_directed(build: &str, xs: &[f64]) -> [usize; 3] {
+    let mut miss = [0usize; 3];
+    for (i, (mode, word)) in DIRECTED.into_iter().enumerate() {
+        let got: Vec<(Option<f64>, f64)> = in_word(word, || xs.iter().map(|&x| (selftest::log_directed(x, mode), m::log(x))).collect());
+        for (&x, (quick, entry)) in xs.iter().zip(got) {
+            let want = Real::log(x, mode).0;
+            match quick {
+                Some(v) => assert_eq!(v.to_bits(), want.to_bits(), "{build} directed quick log({x:e} = {:#x}) {mode:?}: {v:e}, correctly rounded {want:e}", x.to_bits()),
+                None => miss[i] += 1,
+            }
+            assert_eq!(entry.to_bits(), want.to_bits(), "{build} entry log({x:e} = {:#x}) {mode:?}: {entry:e}, correctly rounded {want:e}", x.to_bits());
+        }
+    }
+    miss
+}
+
+// s10_0_f_0: in each directed direction, the FMA build's directed phase returns only the correctly
+// rounded value in that direction and answers all but its expected fallback (below 0.5%; `RHO_DIR
+// = 2^-63`), declining `log 1` (`+0` in every direction, from the switched path); the SSE2 build
+// has no directed phase. The entry is correctly rounded in both builds.
+#[test]
+fn log_directed_rounds_correctly_in_both_builds() {
+    let _held = BUILD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let xs: Vec<f64> = operands(4_000).chain([1.0, 2.0, 0.5, f64::MIN_POSITIVE, f64::MAX]).collect();
+    let fma = selftest::set_math_fma(true);
+    for build in if fma { ["FMA", "SSE2"].as_slice() } else { ["SSE2"].as_slice() } {
+        assert!(selftest::set_math_fma(*build == "FMA"));
+        let miss = check_directed(build, &xs);
+        for (i, (mode, word)) in DIRECTED.into_iter().enumerate() {
+            if *build == "SSE2" {
+                assert_eq!(miss[i], xs.len(), "SSE2 directed quick log {mode:?} answered: that build has no directed phase");
+                continue;
+            }
+            assert!(miss[i] * 200 <= xs.len(), "FMA directed quick log {mode:?} declined {} of {} (above 0.5%)", miss[i], xs.len());
+            let one = in_word(word, || (selftest::log_directed(1.0, mode), m::log(1.0)));
+            assert_eq!((one.0, one.1.to_bits()), (None, 0), "FMA log(1) {mode:?}: the directed phase must decline and the entry return +0");
+        }
+    }
+    if !fma {
+        eprintln!("SKIP: this CPU (or its OS) has no FMA; only the SSE2 build's declines were checked");
+    }
+    assert!(selftest::set_math_fma(false));
 }

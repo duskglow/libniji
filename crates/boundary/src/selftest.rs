@@ -884,6 +884,14 @@ pub fn exp_directed(x: f64, mode: niji_math::Rounding) -> Option<f64> {
     crate::hot::exp_directed(core::hint::black_box(x), mode)
 }
 
+/// The `double` `log` quick phase in a directed rounding direction (D-10.143), as
+/// [`exp_directed`]: `ln x` rounded in the caller's direction (`mode` names it; the phase reads
+/// nothing), or `None` (always in the SSE2 build).
+#[inline(never)]
+pub fn log_directed(x: f64, mode: niji_math::Rounding) -> Option<f64> {
+    crate::hot::log_directed(core::hint::black_box(x), mode)
+}
+
 /// `exp`'s in-place tiers (D-10.51: the quick phase, tier 2 on a miss) in the build
 /// [`set_math_fma`] chose, as the `exp` entry calls them: `None` sends the entry to the accurate
 /// path. Lets a test see which tier answered, which the entry's result cannot show (every path

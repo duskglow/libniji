@@ -3803,7 +3803,7 @@ pub extern "C" fn niji_llroundl_bits(x: LdBits) -> c_longlong {
 
 export! { libm "GLIBC_2.29";
 pub extern "C" fn log(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, math::real::Real::log)
+    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, crate::hot::log_directed, math::real::Real::log)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -3988,12 +3988,12 @@ pub extern "C" fn logf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn logf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, math::real::Real::log)
+    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, crate::hot::log_directed, math::real::Real::log)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn logf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, math::real::Real::log)
+    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, crate::hot::log_directed, math::real::Real::log)
 }}
 
 export! { libm "NIJI_PRIVATE";
