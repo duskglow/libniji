@@ -54,10 +54,11 @@ fn baked_key_covers_every_module() {
 #[test]
 fn baked_key_files_are_declared_to_cargo() {
     let record = Path::new(env!("OUT_DIR")).parent().unwrap().join("output");
-    let text = fs::read_to_string(&record).unwrap_or_else(|e| panic!("{}: {e} (cargo's record of build.rs)", record.display()));
+    let text =
+        fs::read_to_string(&record).unwrap_or_else(|e| panic!("{}: {e} (build.rs's record)", record.display()));
     let declared: Vec<String> = text
         .lines()
-        .filter_map(|l| l.strip_prefix("cargo:rerun-if-changed=").or_else(|| l.strip_prefix("cargo::rerun-if-changed=")))
+        .filter_map(|l| ["cargo:", "cargo::"].iter().find_map(|p| l.strip_prefix(&format!("{p}rerun-if-changed="))))
         .map(normal)
         .collect();
     let covered = |p: &str| {
@@ -72,7 +73,8 @@ fn baked_key_files_are_declared_to_cargo() {
     for l in crate::so_cache::built::KEY_LINES {
         let name = l.split(' ').nth(1).unwrap();
         if !name.starts_with("main.rs:") && name != "workspace-dep" {
-            assert!(covered(name), "key file {name} is not declared to cargo: an edit to it alone leaves the baked key stale");
+            let why = "an edit to it alone leaves the baked key stale";
+            assert!(covered(name), "key file {name} is not declared to cargo: {why}");
         }
     }
 }
@@ -239,7 +241,8 @@ fn dependencies_and_includes() {
     let real = deps(&xtask()).unwrap();
     let linked = ["../crates/kernel", "../crates/ld", "../crates/rt", "../crates/spectest", "../crates/trust"];
     assert_eq!(real.crates, set(&linked), "the crates xtask links changed: review what the product key covers");
-    let manifest = "[package]\nname = \"xtask\"\n\n[dev-dependencies]\nt = \"1\"\n\n[dependencies]\nw = { workspace = true }\np = { path = \"../crates/p\" }\n";
+    let manifest = "[package]\nname = \"xtask\"\n\n[dev-dependencies]\nt = \"1\"\n\n\
+                    [dependencies]\nw = { workspace = true }\np = { path = \"../crates/p\" }\n";
     let lib = "pub const X: &str = include_str!(\"../data/x.txt\");\n";
     let x = tree(
         "deps",
@@ -259,12 +262,18 @@ fn dependencies_and_includes() {
     let d = deps(&x).unwrap();
     assert_eq!(d.crates, set(&["../crates/p", "../crates/w"]));
     assert_eq!(d.entries, set(&["q { path = \"crates/p\" }", "w { path = \"crates/w\", features = [\"a\", \"b\"] }"]));
-    let files = ["../crates/p/Cargo.toml", "../crates/p/src/lib.rs", "../crates/w/Cargo.toml", "../crates/w/data/x.txt", "../crates/w/src/lib.rs"];
+    let files = [
+        "../crates/p/Cargo.toml",
+        "../crates/p/src/lib.rs",
+        "../crates/w/Cargo.toml",
+        "../crates/w/data/x.txt",
+        "../crates/w/src/lib.rs",
+    ];
     assert_eq!(d.files, set(&files), "the files of the linked crates");
     let fails = [
         ("Cargo.toml", "r = \"1\"\n", "not a path dependency"),
-        ("Cargo.toml", "[target.'cfg(unix)'.dependencies]\np = { path = \"../crates/p\" }\n", "reads dependencies only from"),
-        ("../crates/w/src/lib.rs", "pub const Y: &str = include_str!(concat!(\"a\", \"b\"));\n", "an include of no literal path"),
+        ("Cargo.toml", "[target.'cfg(unix)'.dependencies]\np = { path = \"../crates/p\" }\n", "dependencies only from"),
+        ("../crates/w/src/lib.rs", "pub const Y: &str = include_str!(concat!(\"a\", \"b\"));\n", "of no literal path"),
     ];
     for (f, text, want) in fails {
         let old = append(&x.join(f), text);
@@ -279,7 +288,8 @@ fn dependencies_and_includes() {
     assert_eq!(deps(&x).unwrap(), d);
 
     let main = MAIN.replace("    0\n", "    include_str!(\"root.txt\").len() as u8\n");
-    let unfollowed = "pub(crate) fn run() {}\nconst X: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/x\"));\n";
+    let unfollowed =
+        "pub(crate) fn run() {}\nconst X: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/x\"));\n";
     let x = tree(
         "includes",
         &[
@@ -292,12 +302,14 @@ fn dependencies_and_includes() {
             ("src/e.rs", ""),
         ],
     );
-    assert_eq!(closure(&x).unwrap().files, set(&["build.rs", "src/a.rs", "src/root.txt"]), "a module the build never runs may include anything");
+    let want = set(&["build.rs", "src/a.rs", "src/root.txt"]);
+    assert_eq!(closure(&x).unwrap().files, want, "a module the build never runs may include anything");
     fs::write(x.join("src/a.rs"), unfollowed).unwrap();
     let err = closure(&x).unwrap_err();
     assert!(err.starts_with("src/a.rs:2: an include of no literal path"), "{err}");
     fs::write(x.join("src/a.rs"), "pub(crate) fn run() {}\n").unwrap();
-    fs::write(x.join("src/main.rs"), MAIN.replace("    0\n", "    include_str!(concat!(\"r\", \"t\")).len() as u8\n")).unwrap();
+    let main = MAIN.replace("    0\n", "    include_str!(concat!(\"r\", \"t\")).len() as u8\n");
+    fs::write(x.join("src/main.rs"), main).unwrap();
     let err = closure(&x).unwrap_err();
     assert!(err.contains("(root):2: an include of no literal path"), "{err}");
 }
