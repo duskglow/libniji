@@ -33,6 +33,8 @@ pub use zone::{Globals, Local, Name, Period, Zone};
 
 use crate::error::{Errno, Result};
 use crate::mem::TryVec;
+use core::sync::atomic::AtomicU64;
+use core::sync::atomic::Ordering::Relaxed;
 use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
@@ -140,18 +142,71 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
     }
 }
 
-/// `uid` when it is the overflow user ID (what an owner the user namespace does not map appears
-/// as) and no range of `/proc/self/uid_map` covers it ([`UidMapScan`]); else `None`. Reads
-/// the two /proc files only on this rare path; a read that fails gives `None`.
+/// The overflow user ID (`/proc/sys/kernel/overflowuid`) as read at most once by this image,
+/// a failed read included (D-X.1007): the first [`OverflowUid::get`] reads the file, every later
+/// one returns that answer. Two threads that ask first together may each read it once; they
+/// store the same answer.
+pub struct OverflowUid(AtomicU64);
+
+/// [`OverflowUid`]'s word: the ID was read (it is the low 32 bits).
+const OVERFLOW_KNOWN: u64 = 1 << 32;
+/// [`OverflowUid`]'s word: the read failed (refused, absent, malformed); not tried again.
+const OVERFLOW_FAILED: u64 = 1 << 33;
+
+impl OverflowUid {
+    /// Not read yet.
+    pub const fn new() -> Self {
+        Self(AtomicU64::new(0))
+    }
+
+    /// The overflow user ID, `None` when the read failed (a sandbox that refuses the open, no
+    /// /proc). The read is silent: no report, no retry. A word that is not yet set reads the file.
+    pub fn get<S: Sys>(&self, sys: &S) -> Option<u32> {
+        let mut word = self.0.load(Relaxed);
+        if word == 0 {
+            word = read_overflow_uid(sys).map_or(OVERFLOW_FAILED, |id| OVERFLOW_KNOWN | u64::from(id));
+            self.0.store(word, Relaxed);
+        }
+        if word & OVERFLOW_KNOWN == 0 {
+            return None;
+        }
+        u32::try_from(word & u64::from(u32::MAX)).ok()
+    }
+}
+
+impl Default for OverflowUid {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// This image's [`OverflowUid`] ([`unmapped_owner`]).
+static OVERFLOW_UID: OverflowUid = OverflowUid::new();
+
+/// The overflow user ID read from /proc; `None` on any failure.
 #[cold]
 #[inline(never)]
-pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<Unmapped> {
+fn read_overflow_uid<S: Sys>(sys: &S) -> Option<u32> {
     let mut buf = [0u8; 64];
     let n = read_proc_text(sys, b"/proc/sys/kernel/overflowuid\0", &mut buf)?;
-    let text = buf.get(..n)?;
-    let digits = text.trim_ascii();
-    let overflow = core::str::from_utf8(digits).ok()?.parse::<u32>().ok()?;
-    if overflow != uid {
+    let digits = buf.get(..n)?.trim_ascii();
+    core::str::from_utf8(digits).ok()?.parse::<u32>().ok()
+}
+
+/// `uid` when it is the overflow user ID (what an owner the user namespace does not map appears
+/// as) and no range of `/proc/self/uid_map` covers it ([`UidMapScan`]); else `None`. Callers ask
+/// only for an owner that is neither root nor the real user; the overflow ID is read once per
+/// image ([`OverflowUid`]) and a failed read gives `None` (the owner is not admitted on this
+/// ground) with no report. `uid_map` is read only when `uid` is the overflow ID.
+pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<Unmapped> {
+    unmapped_owner_in(&OVERFLOW_UID, sys, uid)
+}
+
+/// [`unmapped_owner`] with the overflow ID taken from `overflow` (a test's own cache).
+#[cold]
+#[inline(never)]
+pub fn unmapped_owner_in<S: Sys>(overflow: &OverflowUid, sys: &S, uid: u32) -> Option<Unmapped> {
+    if overflow.get(sys)? != uid {
         return None;
     }
     let fd = sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/uid_map"), O_RDONLY | O_CLOEXEC, 0).ok()?;
