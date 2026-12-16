@@ -28,24 +28,28 @@ record calls) is answered by removal: the calls no longer exist. Its test reques
 off, then do 4 gettext lookups and a file-zone localtime x3 + mktime. Case (b) cannot run as a test child: test
 binaries start under the host loader, which faults before main with the counter off (probe above).
 
-## Jobs on head ee59b373a (keke)
-- `tvnp2-gate` (direct tier), `tvnp2-plants-2` (plants file `handoff/TIME-VDSO-NO-PRCTL-2-plants.txt`, dir
-  /dev/shm/claude/TIME-VDSO-NO-PRCTL-2/plants-2), `tvnp2-counts-after`: started, not yet read.
-- SUPERSEDED: `tvnp2-plants` (wrong RAM dir /mnt/zram; keke is Zen 1), `tvnp2-counts-before`, `-before-2`
-  (wrong bench arguments).
-- Baseline `tvnp2-counts-before-3` (inherited head 08401c5, instructions per call, libniji column): localtime_r_new_york
-  393.7, mktime_new_york 766.9, gettext_found 654.2, gettext_language_steady 637.8 (log
-  ~/logs/time-vdso-no-prctl-2-tvnp2-counts-before-3.log; same column in the after log).
+## Jobs (keke)
+- `tvnp2-gate` (direct tier, code head ee59b373a): rc 0. Later commits change only handoff/ files and the
+  D-7.14 body text (a cost sentence), no code.
+- `tvnp2-plants-3` (plants file `handoff/TIME-VDSO-NO-PRCTL-2-plants.txt`, dir
+  /dev/shm/claude/TIME-VDSO-NO-PRCTL-2/plants-3): 1 plant, CAUGHT by `s7_7_c_0` (restoring `rdtsc` in `Sys::tsc`).
+- `tvnp2-counts-after` (ee59b373a): rc 0, compared below.
+- SUPERSEDED: `tvnp2-plants` (wrong RAM dir, refused), `tvnp2-plants-2` (mutant did not compile: boundary
+  denies `unsafe_code`; the plant now allows it on the mutant statement), `tvnp2-counts-before`, `-before-2`
+  (wrong bench arguments). Baseline `tvnp2-counts-before-3` on inherited head 08401c5.
+
+## Counts (instructions per call, libniji; baseline 08401c5 -> ee59b373a; glibc in brackets)
+- localtime_r_new_york 393.7 -> 393.9 [6553]; gettext_found 654.2 -> 641.8 [453]
+- mktime_new_york 766.9 -> 855.7 (+88.8, +11.6%) [1513]
+- gettext_language_steady 637.8 -> 766.1 (+128.3, +20.1%) [453]; ratio to glibc 1.41 -> 1.69
+- Cause: one coarse vDSO clock read per gate use now that `Sys::tsc` is 0. Accepted as the cost of not
+  faulting (coordinator rule for review question 2); RULING NEEDED in the hand-back (recommend accept, with a
+  follow-up for a cheaper safe time source).
 
 ## Exact next step
-1. `~/bin/jobwait tvnp2-gate tvnp2-plants-2 tvnp2-counts-after` on keke; fix what the gate or plants find.
-   If `tvnp2-plants` is still running, kill it by PID (it is superseded).
-2. Compare the after counts with the baseline above. A row that got slower is an accepted cost of correctness
-   (a crash where the reference completes): put it in the report's impact as kind `cost` with the numbers, and
-   RULING NEEDED if it is large (D-7.14 was an owner-approved PERF gain).
-3. `cargo xtask precheck --jobs tvnp2-gate,tvnp2-plants-2,tvnp2-counts-after --head <sha>` on keke (also checks
-   static/clippy for this commit; if decisions are rendered into plan/07-decisions, regenerate with the named xtask).
-4. Report `handoff/reports/TIME-VDSO-NO-PRCTL-2.json`, `ops handback-check`, hand back.
+Nothing left on this branch except the review round. If the ruling asks for the cost back: candidates are a
+cheaper read of the coarse clock (the vDSO call path), or a seconds-granular source; the second changes the
+owner-ruled recheck clock (D-7.12), so it needs its own ruling.
 
 ## Follow-ups (not this branch)
 - Remove the now-inert gate (`recheck::TscGate`, `tsc_allow`/`tsc_holds`, intl `memo_tsc`, `Sys::tsc`, csys

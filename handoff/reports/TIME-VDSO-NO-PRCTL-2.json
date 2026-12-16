@@ -1,0 +1,66 @@
+{
+ "task": "TIME-VDSO-NO-PRCTL-2",
+ "result": "No prctl and no rdtsc in the time and gettext gates (coarse vDSO clock instead); review blocking 1 answered by removing the recording; mktime +89 and LANGUAGE-change gettext +128 instructions per call as the cost",
+ "branch": "task/time-vdso-no-prctl-2",
+ "head": null,
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "tvnp2-gate"
+  },
+  {
+   "host": "keke",
+   "label": "tvnp2-plants-3"
+  },
+  {
+   "host": "keke",
+   "label": "tvnp2-counts-after"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "Cost of not reading the TSC in the gates: mktime_new_york 766.9 -> 855.7 instr/call, gettext_language_steady 637.8 -> 766.1 (1.41x -> 1.69x glibc); localtime_r and gettext_found unchanged",
+   "recommendation": "accept as the cost of not faulting where the reference completes; follow-up story for a cheaper safe time source in the gates"
+  }
+ ],
+ "informational": [
+  "Item 3 (clock syscalls) not reproduced on a kvm-clock build host: 0 clock system calls under strace, same as glibc",
+  "Review follow-up notes 1 (vdso_reads_precise_clocks guesses from the clocksource name) and 2 (raw syscall option width, moot now) remain open",
+  "With the TSC off, precise vDSO clocks fault on both libcs on kvm-clock (not a difference)"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "correctness",
+   "what": "no prctl(PR_GET_TSC) in time/gettext paths; no SIGSEGV in localtime/mktime/gettext when the TSC was turned off unseen",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  },
+  {
+   "kind": "cost",
+   "what": "mktime_new_york",
+   "before": 766.9,
+   "after": 855.7,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "cost",
+   "what": "gettext_language_steady",
+   "before": 637.8,
+   "after": 766.1,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "gettext_found",
+   "before": 654.2,
+   "after": 641.8,
+   "unit": "instr",
+   "measured": true
+  }
+ ]
+}
