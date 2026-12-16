@@ -146,10 +146,12 @@ fn condition_is_exact() {
     let care = 0b011111;
     assert_eq!(condition(&l, 0b011111, care).unwrap(), "1");
     // gnu and cxx17 only: several single literals select them; one of them is chosen.
+    // A single literal: no `&&`, and a `||` only inside the one group a `__USE_*` family renders as.
+    let single = |s: &str| !s.contains("&&") && (!s.contains("||") || (s.trim_start_matches('!').starts_with('(') && s.ends_with(')') && s.matches('(').count() == 1));
     let one = condition(&l, 0b011000, care).unwrap();
-    assert!(!one.contains("&&") && !one.contains("||"), "{one}");
+    assert!(single(&one), "{one}");
     let one = condition(&l, 0b011110, care).unwrap();
-    assert!(!one.contains("&&") && !one.contains("||"), "{one}");
+    assert!(single(&one), "{one}");
     // Nothing over the levels separates two configurations with equal levels: no condition.
     let same = Levels { ids: vec!["a".into(), "b".into()], values: vec![vec![0; LEVEL_COLS.len()]; 2], reject: 0 };
     assert!(condition(&same, 0b01, 0b11).is_none());
