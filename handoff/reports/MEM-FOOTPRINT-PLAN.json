@@ -1,0 +1,31 @@
+{
+  "task": "MEM-FOOTPRINT-PLAN",
+  "result": "COMPLETE: plan docs/plans/MEM-FOOTPRINT.md; the start 2 MiB is THP on the first heap segment (2056 kB reproduced, 40 kB without THP); kept memory = khugepaged refill, parked caches, large keep; ranked P1 (NOHUGEPAGE first segment, ships first) to P4 (density THP)",
+  "branch": "task/mem-footprint-plan",
+  "head": "8b3f10e2d",
+  "jobs": [
+    {"host": "mei", "label": "mem-footprint-plan-so"},
+    {"host": "mei", "label": "mem-footprint-plan-start"},
+    {"host": "mei", "label": "mem-footprint-plan-burst"},
+    {"host": "mei", "label": "mem-footprint-plan-thpbuild"},
+    {"host": "mei", "label": "mem-footprint-plan-thp"},
+    {"host": "mei", "label": "mem-footprint-plan-gui"},
+    {"host": "mei", "label": "mem-footprint-plan-owners"},
+    {"host": "mei", "label": "mem-footprint-plan-cost"}
+  ],
+  "rulings": [
+    {"item": "P3 process-wide bound on kept large blocks (D-3.13 amendment)", "recommendation": "max(16 MiB, 4 MiB x live threads), blocks unused for 64 large-block operations dropped, MADV_DONTNEED/munmap, never MADV_FREE"},
+    {"item": "P4 density threshold for promoting a 2 MiB slab group to THP", "recommendation": "8 of 8 slabs owned and touched frontier >= 50%; demote before any discard in the group"}
+  ],
+  "informational": [
+    "Random-free churn in a large live set: libniji runs 25.1 G user instructions against glibc's 6.35 G (512 MiB set, 20 M rounds) and 17.2 G vs 5.9 G (64 MiB); cycles are close only because the run is TLB-bound. Worth a heap per-call story (P2 goal)",
+    "No THP always host in the lab: THP effects were measured by a scratch build that advises the heap's mappings; a THP always VM would make P1/P4 acceptance direct"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "faults", "what": "sleep start private dirty in the first heap segment with THP-backed heap (P1 target)", "before": 2056, "after": 40, "unit": "kB", "measured": true},
+    {"kind": "size", "what": "8-thread GUI-shaped probe private dirty after threads exit (P2 target; glibc 1272)", "before": 26200, "after": null, "unit": "kB", "measured": true},
+    {"kind": "size", "what": "8-thread GUI-shaped probe private dirty after free, idle 90 s, THP-backed (P4 target; glibc 38084)", "before": 154520, "after": null, "unit": "kB", "measured": true},
+    {"kind": "perf", "what": "512 MiB churn user cycles, 4 KiB pages vs THP-backed heap (cost of disabling THP everywhere)", "before": 49164130027, "after": 76387579370, "unit": "cycles", "measured": true}
+  ]
+}

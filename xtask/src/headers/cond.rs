@@ -36,6 +36,30 @@ pub(crate) const LEVEL_COLS: &[(&str, &str, &[i64])] = &[
     ("cxx", "__NIJI_CXX", &[1, 2, 3]),
 ];
 
+/// The reference's `__USE_*` name of a level threshold (column, threshold; 0 for a flag). features.h defines each
+/// exactly when the level reaches the threshold (a unit test checks its text), so a condition tests the name instead
+/// of the level: the same in every configuration, and a program that defines the name itself after a first libc
+/// header gets what it gates in later headers, as with the reference (black-box probe, spec/abi/use-macro-effects.tsv;
+/// records/decisions/D-X). ISO C 2023 has no such name; `fob64` stays a level (it selects redirections, which the
+/// probe does not see).
+pub(crate) const USE_NAMES: &[(&str, i64, &str)] = &[
+    ("isoc", 1999, "__USE_ISOC99"),
+    ("isoc", 2011, "__USE_ISOC11"),
+    ("posix", 1, "__USE_POSIX"),
+    ("posix", 2, "__USE_POSIX2"),
+    ("posix", 199309, "__USE_POSIX199309"),
+    ("posix", 199506, "__USE_POSIX199506"),
+    ("posix", 200112, "__USE_XOPEN2K"),
+    ("posix", 200809, "__USE_XOPEN2K8"),
+    ("xsi", 400, "__USE_XOPEN"),
+    ("xsi", 450, "__USE_XOPEN_EXTENDED"),
+    ("xsi", 500, "__USE_UNIX98"),
+    ("xsi", 600, "__USE_XOPEN2KXSI"),
+    ("xsi", 700, "__USE_XOPEN2K8XSI"),
+    ("lfs", 0, "__USE_LARGEFILE"),
+    ("lfs64", 0, "__USE_LARGEFILE64"),
+];
+
 pub(crate) struct Levels {
     pub ids: Vec<String>,
     pub values: Vec<Vec<i64>>,
@@ -71,10 +95,10 @@ pub(crate) fn levels(root: &Path) -> Result<Levels, String> {
 
 /// A literal: level column `col` compared with `thr` (flags: `thr` 0 means "is set"), maybe negated.
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct Lit {
-    col: usize,
-    thr: i64,
-    neg: bool,
+pub(crate) struct Lit {
+    pub(crate) col: usize,
+    pub(crate) thr: i64,
+    pub(crate) neg: bool,
 }
 
 impl Lit {
@@ -83,7 +107,15 @@ impl Lit {
         let m = lv.values.iter().enumerate().filter(|(_, v)| if self.thr == 0 { v[self.col] != 0 } else { v[self.col] >= self.thr }).fold(0u64, |m, (i, _)| m | 1 << i);
         if self.neg { !m & all } else { m }
     }
-    fn render(&self) -> String {
+    pub(crate) fn render(&self) -> String {
+        let col = LEVEL_COLS[self.col].0;
+        if USE_NAMES.iter().any(|(c, t, _)| *c == col && *t == self.thr) {
+            // The levels of a column nest, and the condition search relies on it: a name stands for its threshold or
+            // any higher one, so a program's own higher name (`__USE_XOPEN2K`) also brings what the lower ones gate.
+            let names: Vec<String> = USE_NAMES.iter().filter(|(c, t, _)| *c == col && *t >= self.thr).map(|(_, _, u)| format!("defined {u}")).collect();
+            let any = if names.len() == 1 { names[0].clone() } else { format!("({})", names.join(" || ")) };
+            return format!("{}{any}", if self.neg { "!" } else { "" });
+        }
         let name = LEVEL_COLS[self.col].1;
         match (self.thr, self.neg) {
             (0, false) => name.to_string(),

@@ -20,6 +20,14 @@ struct group {
   char * * gr_mem;
 };
 # endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_gid_t
+#  define __NIJI_D_gid_t 1
+typedef unsigned int gid_t;
+# endif
+#endif
+#if 1
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
 #  ifdef __INT64_TYPE__
@@ -403,12 +411,6 @@ typedef unsigned long size_t;
 #  endif
 # endif
 #endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 400
-# ifndef __NIJI_D_gid_t
-#  define __NIJI_D_gid_t 1
-typedef unsigned int gid_t;
-# endif
-#endif
 #if defined __USE_MISC
 # ifndef __NIJI_D_FILE
 #  define __NIJI_D_FILE 1
@@ -416,6 +418,22 @@ typedef unsigned int gid_t;
 struct _IO_FILE;
 #  endif
 typedef struct _IO_FILE FILE;
+# endif
+#endif
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __cplusplus
+struct group;
+# endif
+# ifndef __NIJI_D_getgrgid_r
+#  define __NIJI_D_getgrgid_r 1
+extern int getgrgid_r (__gid_t, struct group *, char *, size_t, struct group **);
+# endif
+# ifndef __cplusplus
+struct group;
+# endif
+# ifndef __NIJI_D_getgrnam_r
+#  define __NIJI_D_getgrnam_r 1
+extern int getgrnam_r (const char *, struct group *, char *, size_t, struct group **);
 # endif
 #endif
 #if 1
@@ -432,22 +450,6 @@ struct group;
 # ifndef __NIJI_D_getgrnam
 #  define __NIJI_D_getgrnam 1
 extern struct group *getgrnam (const char *);
-# endif
-#endif
-#if __NIJI_POSIX >= 1
-# ifndef __cplusplus
-struct group;
-# endif
-# ifndef __NIJI_D_getgrgid_r
-#  define __NIJI_D_getgrgid_r 1
-extern int getgrgid_r (__gid_t, struct group *, char *, size_t, struct group **);
-# endif
-# ifndef __cplusplus
-struct group;
-# endif
-# ifndef __NIJI_D_getgrnam_r
-#  define __NIJI_D_getgrnam_r 1
-extern int getgrnam_r (const char *, struct group *, char *, size_t, struct group **);
 # endif
 #endif
 #if defined __USE_GNU
@@ -494,7 +496,7 @@ extern int initgroups (const char *, __gid_t);
 extern int setgroups (size_t, const __gid_t *) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 450
+#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_endgrent
 #  define __NIJI_D_endgrent 1
 extern void endgrent (void);

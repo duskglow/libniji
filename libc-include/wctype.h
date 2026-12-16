@@ -10,7 +10,7 @@
 
 __NIJI_BEGIN_C
 
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_struct___locale_struct
 #  define __NIJI_D_struct___locale_struct 1
 struct __locale_struct {
@@ -414,7 +414,7 @@ typedef unsigned int wint_t;
 #  endif
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D___locale_t
 #  define __NIJI_D___locale_t 1
 typedef struct __locale_struct * __locale_t;
@@ -422,6 +422,12 @@ typedef struct __locale_struct * __locale_t;
 # ifndef __NIJI_D_locale_t
 #  define __NIJI_D_locale_t 1
 typedef struct __locale_struct * locale_t;
+# endif
+#endif
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
+# ifndef __NIJI_D_iswblank
+#  define __NIJI_D_iswblank 1
+extern int iswblank (wint_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
@@ -494,13 +500,7 @@ extern wctrans_t wctrans (const char *) __NIJI_NOTHROW;
 extern wctype_t wctype (const char *) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_ISOC >= 1999
-# ifndef __NIJI_D_iswblank
-#  define __NIJI_D_iswblank 1
-extern int iswblank (wint_t) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_iswalnum_l
 #  define __NIJI_D_iswalnum_l 1
 extern int iswalnum_l (wint_t, locale_t) __NIJI_NOTHROW;
