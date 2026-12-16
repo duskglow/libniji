@@ -981,3 +981,12 @@ text = '^KCOUNT time glibc user\[instr_median 10299[67] instr_min 102996 instr_m
 serial = '^2026-12-16\.2$'
 reason = "instr_median of the reference's kstart time row moved back by 1 instruction (102997 -> 102996) with its minimum (102996) and faults (50) at their 2026-12-16.1 values; the reference did not change between the runs: run-to-run spread on the zen1 host, the reverse of A-104, as A-16, A-19, A-36, A-38, A-43, A-85, A-90, A-94, A-98 and A-102"
 ref = "RELEASE-SNAPSHOT-1216B"
+
+[[allow]]
+id = "A-110"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((641552|644904) bytes\); debug files installed: 26$'
+serial = '^2026-12-16\.2$'
+reason = "the loader's debug file grew from 641552 to 644904 bytes (26 debug files installed, unchanged) because ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 3e2fb95064fe91cd... at 2026-12-16.1, 4a9e376154956715... at 2026-12-16.2): crates/ld (LD-RUNPATH-IGNORED: the LD_DEBUG=libs search log, LD_DEBUG read at no start-up cost) and crates/rt/src/heap.rs (HEAP-NOHUGEPAGE-FIRST), linked into ld.so, changed, as A-17, A-21, A-40, A-86, A-92, A-96, A-100, A-101 and A-106"
+ref = "RELEASE-SNAPSHOT-1216B"
