@@ -11,10 +11,10 @@
 
 ## Jobs on the final code (`ee9332f5f`; later commits change handoff files only)
 
-* `locale-lazy-ctype-3-gate`: static, clippy, the direct tier (7021 passed, 0 failed),
+* `locale-lazy-ctype-3-gate-2` (rerun of `-gate`, which had no tested-content record): static, clippy, the direct tier (7021 passed, 0 failed),
   `NIJI_FULL_PROFILE=1 cargo xtask so` (layout contracts), and `hot_text_products` (47 passed). Green. The full
   `cargo xtask test` is the train's.
-* `locale-lazy-ctype-3-plants`: 2 of 2 caught (`handoff/LOCALE-LAZY-CTYPE-3-plants.txt`).
+* `locale-lazy-ctype-3-plants-2` (rerun of `-plants`): `-plants` caught 2 of 2 caught (`handoff/LOCALE-LAZY-CTYPE-3-plants.txt`).
 * `locale-lazy-ctype-3-counts` (base built on the same role right after the head) and `locale-lazy-ctype-3-counts-2`.
 
 ## Fault map (section 5 method: exact perf fault maps of libc.so.6 text, 64 KiB windows; fast products, explicit loader, `--version`)
