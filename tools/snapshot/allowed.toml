@@ -972,3 +972,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-16\.2$'
 reason = "libniji start-up on Zen 1: 1776 user instructions and two user page faults fewer on every libniji row, and on the resolving row (res0) 5563 instructions and three faults fewer, with the system calls unchanged: startup min pie0 110396 -> 108620 (faults 41 -> 39), pie3 170624 -> 168848 (faults 56 -> 54), time 118352 -> 116576 (faults 44 -> 42); kstart pie0 110364 -> 108588 (faults 41 -> 39), pie3 170577 -> 168801 (faults 56 -> 54), time 118320 -> 116544 (faults 44 -> 42); rstart pie0 110364 -> 108588 (faults 41 -> 39), res0 169475 -> 163912 (faults 45 -> 42); system calls 29, 59, 29 and 41 as before. The same runs measured 2026-12-16.1's products (p234) at exactly their 2026-12-16.1 values (startup pie0 110396, kstart pie3 170577, rstart res0 169475, faults included), and the reference's minimums did not move, so the change comes from the libraries, not the host. The start-up-reachable changes between the heads are RELRO-STRPOOL-CORE-2 and RELRO-STRPOOL-LEGACY (pooled string tables: libc.so.6's RELRO 6 -> 4 pages per dynamic start), LD-RUNPATH-IGNORED (LD_DEBUG read at no start-up cost; LD_ prefix tested once per environment entry) and HEAP-NOHUGEPAGE-FIRST (the heap's first reservation); not bisected"
 ref = "RELEASE-SNAPSHOT-1216B"
+
+[[allow]]
+id = "A-109"
+steps = '^kstart-zen1$'
+change = "added|removed"
+text = '^KCOUNT time glibc user\[instr_median 10299[67] instr_min 102996 instr_max N faults_median 50 '
+serial = '^2026-12-16\.2$'
+reason = "instr_median of the reference's kstart time row moved back by 1 instruction (102997 -> 102996) with its minimum (102996) and faults (50) at their 2026-12-16.1 values; the reference did not change between the runs: run-to-run spread on the zen1 host, the reverse of A-104, as A-16, A-19, A-36, A-38, A-43, A-85, A-90, A-94, A-98 and A-102"
+ref = "RELEASE-SNAPSHOT-1216B"
