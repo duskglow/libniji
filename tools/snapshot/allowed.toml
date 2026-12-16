@@ -918,3 +918,48 @@ text = '^KCOUNT (pie3 glibc user\[instr_median 13609[34] instr_min 136093|res0 g
 serial = '^2026-12-15\.3$'
 reason = "instr_median moved by 1 instruction on four Zen 1 rows with each minimum and the faults at their 2026-12-15.2 values: the reference's kstart pie3 (136094 -> 136093, min 136093) and rstart res0 (162645 -> 162644, min 162644), and libniji's rstart pie0 (114372 -> 114373, min 114372, faults 44) and res0 (173484 -> 173483, min 173483, faults 48). libniji's start-up did not change between the two heads (2026-12-15.2's products, p234 in this run, measure the same minimums): run-to-run spread on the zen1 host, as A-16, A-19, A-36, A-38, A-43, A-85, A-90, A-94 and A-98"
 ref = "RELEASE-SNAPSHOT-1215C"
+
+[[allow]]
+id = "A-103"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|110364|170577|118320|169475|114372|114373|174586|122328|173483) +instr_min +(110396|170624|118352|110364|170577|118320|169475|114404|174632|122360|114372|174585|122328|173483) +instr_max +N +faults_median +(41|44|45|47|48|56|59) '
+serial = '^2026-12-16\.1$'
+reason = "libniji start-up on Zen 1: 4008 user instructions and three user page faults fewer on every libniji row, with the system calls unchanged: startup min pie0 114404 -> 110396 (faults 44 -> 41), pie3 174632 -> 170624 (faults 59 -> 56), time 122360 -> 118352 (faults 47 -> 44); kstart pie0 114372 -> 110364 (faults 44 -> 41), pie3 174585 -> 170577 (faults 59 -> 56), time 122328 -> 118320 (faults 47 -> 44); rstart pie0 114372 -> 110364 (faults 44 -> 41), res0 173483 -> 169475 (faults 48 -> 45); system calls 29, 59, 29 and 41 as before. The same runs measured 2026-12-15.3's products (p234) at their own 2026-12-15.3 values (startup pie0 114404, kstart pie3 174585, rstart res0 173483, faults included), and the reference's minimums did not move, so the change comes from the libraries, not the host. The same amount on every program points to a per-process cost in libc.so.6, not a per-relocation one. The start-up-reachable changes between the heads are RELRO-STRPOOL-ERRNO (pooled error-text tables: libc.so.6's RELRO 8 -> 6 pages per dynamic start), LOCALE-START-FOOTPRINT-2 (an unterminated catalog file read straight into its copy) and TB-TID-AT-720 (the thread block's TID at offset 720); not bisected"
+ref = "RELEASE-SNAPSHOT-1216A"
+
+[[allow]]
+id = "A-104"
+steps = '^kstart-zen1$'
+change = "added|removed"
+text = '^KCOUNT time glibc user\[instr_median 10299[67] instr_min 102996 instr_max N faults_median 50 '
+serial = '^2026-12-16\.1$'
+reason = "instr_median of the reference's kstart time row moved by 1 instruction (102996 -> 102997) with its minimum (102996) and faults (50) at their 2026-12-15.3 values; the reference did not change between the runs: run-to-run spread on the zen1 host, as A-16, A-19, A-36, A-38, A-43, A-85, A-90, A-94, A-98 and A-102"
+ref = "RELEASE-SNAPSHOT-1216A"
+
+[[allow]]
+id = "A-105"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|110582|170810|118509|169909|114590|174818|122517|173917) +instr_min +(110620|170885|118547|110582|170810|118509|169909|114628|174893|122555|114590|174818|122517|173917) +instr_max +N +faults_median +(41|43|44|45|46|48|56|59) '
+serial = '^2026-12-16\.1$'
+reason = "libniji start-up on Skylake-SP: 4008 user instructions and three user page faults fewer on every libniji row, with the system calls unchanged: startup min pie0 114628 -> 110620 (faults 44 -> 41), pie3 174893 -> 170885 (faults 59 -> 56), time 122555 -> 118547 (faults 46 -> 43); kstart pie0 114590 -> 110582 (faults 44 -> 41), pie3 174818 -> 170810 (faults 59 -> 56), time 122517 -> 118509 (faults 46 -> 43); rstart pie0 114590 -> 110582 (faults 44 -> 41), res0 173917 -> 169909 (faults 48 -> 45); system calls 30, 60, 30 and 43 as before. The same runs measured 2026-12-15.3's products (p234) and the reference at exactly their 2026-12-15.3 values, so the change comes from the libraries, not the host. Same move as on Zen 1 (A-103): RELRO-STRPOOL-ERRNO, LOCALE-START-FOOTPRINT-2 and TB-TID-AT-720; not bisected"
+ref = "RELEASE-SNAPSHOT-1216A"
+
+[[allow]]
+id = "A-106"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((641512|641552) bytes\); debug files installed: 26$'
+serial = '^2026-12-16\.1$'
+reason = "the loader's debug file grew from 641512 to 641552 bytes (26 debug files installed, unchanged) because ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 08d0c5b79effe449... at 2026-12-15.3, 3e2fb95064fe91cd... at 2026-12-16.1); crates/rt, linked into both libc.so.6 and ld.so, changed in crates/rt/src/tls.rs (TB-TID-AT-720, the thread block's TID at offset 720) and crates/rt/src/fpu.rs (LIBM-LD-HEAD-SLIM), as A-17, A-21, A-40, A-86, A-92, A-96, A-100 and A-101"
+ref = "RELEASE-SNAPSHOT-1216A"
+
+[[allow]]
+id = "A-107"
+steps = '^cdiff$'
+change = "row-removed"
+text = '^readline\tac:build32:ac_cv_header_stdio_h\tlibniji-vs-both$'
+serial = '^2026-12-16\.1$'
+reason = "readline's 32-bit configure (build32, gcc -m32) now finds stdio.h with libniji as with both references (all four sides yes; at 2026-12-15.3 libniji gave no). A-87 left this row because stdio.h's own size_t typedef failed to compile under -m32; HEADERS-SIZE-TYPE-M32, HEADERS-M32-DATA-MODEL-2 and HEADERS-M32-SPELLINGS-RULE make the headers describe one ILP32 model under -m32, so stdio.h compiles there. A libc change, toward the references. readline's other build32 rows (chown, file offset bits, large files, sighandlers) stay, as recorded"
+ref = "RELEASE-SNAPSHOT-1216A"
