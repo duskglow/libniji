@@ -1,40 +1,45 @@
 # HEADERS-USE-MACROS handoff (libniji#40)
 
-Branch `task/headers-use-macros`; head: see the report json. Role mei:~/w/s1.
+Branch `task/headers-use-macros-2` (continues `task/headers-use-macros`); head: see handoff/reports/HEADERS-USE-MACROS-2.json.
+Role shiki:~/w/sh3.
 
 ## Done
-- `xtask/src/headers/cond.rs`: `USE_NAMES` maps each level threshold that has a reference `__USE_*` name to that name;
-  `Lit::render` tests the name (`defined __USE_XOPEN`) instead of the level. features.h defines each name exactly when
-  its level holds (unit test `use_names_follow_features_levels`), so headers without a program define are unchanged in
-  meaning. libc-include regenerated (104 headers, gates only).
-- `spec/tools/use_macro_probe.py`: black-box probe (exit status and error lines only) of what a program's own
-  `#define __USE_X` after <features.h> adds or removes per header, modes -std=c17 and -std=gnu17.
-  Reference output: `spec/abi/use-macro-effects.tsv` (30,432 rows).
-- `spec/tools/header_checks/features.d/10-program-use.py`: one unit per (macro, mode, header) for the names consumer
-  source defines, plus the #40 ipmitool order. Skips `headers/use-macro-known.tsv` (4,023 measured differences, 28
-  whole headers).
-- D-X.1003, release note `docs/release-notes.d/HEADERS-USE-MACROS.md`.
+- `xtask/src/headers/cond.rs`: `USE_NAMES` maps each level threshold that has a reference `__USE_*` name to that name.
+  `Lit::render` tests that name **or any higher name of the same column** (the levels nest, and the condition search
+  relies on it). Example: the POSIX 199309 gate is
+  `(defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)`.
+  features.h defines each name exactly when its level holds (unit test `use_names_follow_features_levels`, which now
+  also checks that an extra disjunct is implied by an earlier level raise and that the governing directive is an `#if`).
+  libc-include regenerated.
+- Hand-written gates: sched.h.in (its <time.h>) and sys/stat.h.in (`st_atime` etc.) test the names.
+- `spec/tools/use_macro_probe.py`: black-box probe, modes -std=c17 and -std=gnu17; reference output in
+  `spec/abi/use-macro-effects.tsv`. `features.d/10-program-use.py`: one unit per (macro, mode, header), plus the #40
+  ipmitool order. Known differences: `headers/use-macro-known.tsv`.
+- D-X.1003 and the release note `docs/release-notes.d/HEADERS-USE-MACROS.md` (one note for both legs) are updated.
 
-## Decisions in force
-D-X.1003 (per-name list there). `__USE_FILE_OFFSET64` stays a level; `__USE_EXTERN_INLINES` is not followed (`ARGP_EI`).
+## Review CR-HEADERS-USE-MACROS-R1 (blocking 1): fixed
+- The first leg's handoff got this wrong. Of the 28 include-error groups, 12 were **new**: rendering a name alone broke
+  them (`__USE_XOPEN2K` c17: pthread.h, sched.h, spawn.h, sys/timerfd.h, thread_db.h, threads.h, time.h;
+  `__USE_POSIX199309` c17: arpa/nameser.h, resolv.h, signal.h, sys/param.h, sys/signal.h). The family rendering fixes
+  all 12, and they are no longer on the known list, so the check now holds them. The other 16 (`__USE_GNU`/`__USE_MISC`)
+  predate this story.
+- Regression check (one-off, script outside the tree): compile status of every (probed name or none, -std=c89/c99/c11/
+  c17/gnu89/gnu17, public header) on origin/next's libc-include against this branch's: 39,852 units per tree. 0 that
+  compiled on next fail now (776 failed on both).
+- Review notes: 1 (test does not check the implication) fixed; 2 (hand-written gates) fixed for sched.h and sys/stat.h,
+  and assert.h is left as is (ISO C levels, `__USE_ISOC11` is not in EVIDENCE); 3 (other modes not probed against the
+  reference) is open, see below.
 
 ## Open (follow-up story)
-- Known differences: `__USE_GNU` and `__USE_MISC` under -std=c17 (e.g. `CHAR_WIDTH` and the other `*_WIDTH` names,
-  `timeradd` in lastlog.h), pthread typedefs under `__USE_UNIX98` (missing) and `__USE_XOPEN2K` (extra), and the
-  libniji-only extras (not in the check: the table lists what the reference changes). 28 headers stop compiling in
-  libniji under a program `__USE_GNU`/`__USE_MISC` in -std=c17 where the reference's compile (signal.h, resolv.h,
-  arpa/nameser.h, ...); these predate this change (seen with the old headers too).
+- 4,005 known rows (headers/use-macro-known.tsv), mostly `__USE_GNU`/`__USE_MISC` under -std=c17 (`*_WIDTH`, `timeradd`
+  in lastlog.h), pthread typedefs under `__USE_UNIX98`/`__USE_XOPEN2K`. 16 whole headers do not compile under a
+  program `__USE_GNU`/`__USE_MISC` in c17 (they did not compile on next either).
+- Review note 3: the reference was probed only in c17/gnu17. Under -std=c89/c99 or a `_POSIX_C_SOURCE` level, a
+  program's `__USE_ISOC99`/`__USE_ISOC11`/`__USE_POSIX*` changes libniji's headers, and nobody has compared that with
+  the reference. Cross-column nesting (features.h raises ISO C to 1999 at POSIX 2001) is not rendered.
 - `__USE_FORTIFY_LEVEL 0` under -O2 -D_FORTIFY_SOURCE: not probed.
-- To recompute: on the reference host run use_macro_probe.py (about 19 min, 40 jobs) and again with
-  `--include libc-include`, then compare (rows in the reference not in libniji, by EVIDENCE name).
-
-## Gate state
-- Done. Final head: see handoff/reports/HEADERS-USE-MACROS.json. headers-use-macros-gate2 (mei) green: 10 suites, 1025
-  tests, the s12 header_check shards (every header_check unit, the new check among them) and `cargo xtask static`.
-  headers-use-macros-plants2 (mei): time-strptime-xopen CAUGHT, baseline ok. Precheck GREEN.
-- The static fix: a record body is one table cell (no newlines); both new tables are keyed in spec/tools/table_keys.tsv.
-- Next step: none for this story; the open items above are a follow-up story.
 
 ## Do not redo
-- Running the probe from the role directory blocks `sync_role.sh` (rc 4); run it from a copy under ~/work/<story>.
-- A sync overwrites the role's regenerated libc-include with the worktree's: copy the generated tree back first.
+- Run the probe and the regression script from ~/work/<story>. A job that names the role directory blocks
+  `sync_role.sh` (rc 4).
+- Run long tests through jobrun, never in the foreground over ssh.
