@@ -954,3 +954,12 @@ text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug 
 serial = '^2026-12-16\.1$'
 reason = "the loader's debug file grew from 641512 to 641552 bytes (26 debug files installed, unchanged) because ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 08d0c5b79effe449... at 2026-12-15.3, 3e2fb95064fe91cd... at 2026-12-16.1); crates/rt, linked into both libc.so.6 and ld.so, changed in crates/rt/src/tls.rs (TB-TID-AT-720, the thread block's TID at offset 720) and crates/rt/src/fpu.rs (LIBM-LD-HEAD-SLIM), as A-17, A-21, A-40, A-86, A-92, A-96, A-100 and A-101"
 ref = "RELEASE-SNAPSHOT-1216A"
+
+[[allow]]
+id = "A-107"
+steps = '^cdiff$'
+change = "row-removed"
+text = '^readline\tac:build32:ac_cv_header_stdio_h\tlibniji-vs-both$'
+serial = '^2026-12-16\.1$'
+reason = "readline's 32-bit configure (build32, gcc -m32) now finds stdio.h with libniji as with both references (all four sides yes; at 2026-12-15.3 libniji gave no). A-87 left this row because stdio.h's own size_t typedef failed to compile under -m32; HEADERS-SIZE-TYPE-M32, HEADERS-M32-DATA-MODEL-2 and HEADERS-M32-SPELLINGS-RULE make the headers describe one ILP32 model under -m32, so stdio.h compiles there. A libc change, toward the references. readline's other build32 rows (chown, file offset bits, large files, sighandlers) stay, as recorded"
+ref = "RELEASE-SNAPSHOT-1216A"
