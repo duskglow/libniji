@@ -635,16 +635,23 @@ libm_data!(
 
 #[cfg(test)]
 mod sys_siglist_tests {
-    use core::sync::atomic::Ordering;
-    use niji_legacy::signal_compat::{sigabbrev, sigdescr, text_addr};
+    use core::sync::atomic::{AtomicPtr, Ordering};
+    use niji_legacy::signal_compat::{sigabbrev, sigdescr};
 
-    // §20.8 sys_siglist, sys_sigabbrev: each entry is the string sigdescr_np and sigabbrev_np give, NULL for 0
+    /// The NUL-terminated string at entry `p` (with its NUL), `None` for NULL.
+    fn text(p: &AtomicPtr<u8>) -> Option<&'static [u8]> {
+        let p = p.load(Ordering::Relaxed);
+        // UNSAFE(slice) SAFETY: a non-null entry points into a string pool's static text, NUL-terminated.
+        #[allow(unsafe_code)]
+        (!p.is_null()).then(|| unsafe { core::ffi::CStr::from_ptr(p.cast_const().cast()) }.to_bytes_with_nul())
+    }
+
+    // §20.8 sys_siglist, sys_sigabbrev: each entry is the text sigdescr_np and sigabbrev_np give, NULL for 0
     // and for the numbers without one.
     #[test]
     fn sys_siglist_entries_are_the_pooled_strings() {
         for (sig, ((d, d2), a)) in (0i32..).zip(super::sys_siglist.iter().zip(&super::_sys_siglist).zip(&super::sys_sigabbrev)) {
-            let (d, d2, a) = (d.load(Ordering::Relaxed).expose_provenance(), d2.load(Ordering::Relaxed).expose_provenance(), a.load(Ordering::Relaxed).expose_provenance());
-            assert_eq!((d, d2, a), (text_addr(sigdescr(sig)), text_addr(sigdescr(sig)), text_addr(sigabbrev(sig))), "{sig}");
+            assert_eq!((text(d), text(d2), text(a)), (sigdescr(sig), sigdescr(sig), sigabbrev(sig)), "{sig}");
         }
     }
 }
