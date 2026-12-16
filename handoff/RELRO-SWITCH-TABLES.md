@@ -1,6 +1,6 @@
 # RELRO-SWITCH-TABLES (RELRO plan S3)
 
-Branch: task/relro-switch-tables. Head: see the hand-back.
+Branch: task/relro-switch-tables (run 1); task/relro-switch-tables-2 (run 2, merged with next). Head: see the hand-back.
 
 ## Probe (step 1): no build flag
 - A 20-line crate (`match` returning `&str`, `&[u8]`, a C pointer), built as libc is (pic staticlib, fat LTO, cgu 1,
@@ -38,3 +38,18 @@ Branch: task/relro-switch-tables. Head: see the hand-back.
   arm, reached through intl `resolve`/`translate_unresolved` and locale `in_dir`). Next: give those matches a value
   for every arm (or a pool index), then lower `LIBC_RELRO_SWITCH_TABLES` to 0.
 - A static check against a second row decode outside strpool was not added (not cheap in this run's budget).
+
+## Run 2 (RELRO-SWITCH-TABLES-2): merge with next
+- Merged origin/next (RELRO-GUARD-PACKAGE-BUILD-2 had landed `RatchetMode` / `NIJI_LAYOUT_RATCHETS` in the same files).
+  Kept both. The switch-table count is exact for the pinned toolchain like the string-table count, so
+  `switch_table_errors(text, bound, mode)` returns `Ok(Some(warning))` under `report` and the error under `enforce`;
+  `check_string_tables` returns the words and one warning per ratchet off its bound; `check_string_ratchet` prints each.
+  D-X.1002: (c) kept; the report-mode paragraph covers (a), (b) and (c).
+- Doc comments fixed: tools/deb/build.sh (not debian/rules) defaults the variable to `report`; `Enforce` = unset,
+  empty or `enforce`.
+- Test: `string_tables_count_relocations_into_rodata` checks the switch-table count under both modes (over and under).
+  Plant: handoff/RELRO-SWITCH-TABLES-2-plants.txt. The combined warnings list in `check_string_tables` (readelf on the
+  real archive) has no unit test; the release `cargo xtask so` (counts job) runs it under `enforce`.
+- Do not redo: the merge and the resolution. Next step is unchanged (the section above): give the matches in
+  `trust_report::report_refused` and `catalog::variants::each` a value for every arm, then lower
+  `LIBC_RELRO_SWITCH_TABLES` to 0.
