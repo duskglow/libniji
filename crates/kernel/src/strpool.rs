@@ -41,10 +41,13 @@ pub trait Pool {
     }
 
     /// The address of row `i`'s NUL-terminated string (for a C caller that takes only the address):
-    /// [`c_ptr`]'s.
+    /// [`Pool::get_c`]'s start without its bounds check on the text, which the build's rows and
+    /// [`mismatch`] already prove. Read through `Self::TEXT` here, not [`c_ptr`]: each instance of a
+    /// generic function may hold its own copy of the text, and `get_c` must give the same address.
     #[inline]
     fn addr(i: usize) -> Option<usize> {
-        c_ptr::<Self>(i).map(<*const u8>::expose_provenance)
+        let &(at, n) = Self::ROWS.get(i)?;
+        if n == 0 { None } else { Some(Self::TEXT.as_ptr().wrapping_add(usize::from(at)).expose_provenance()) }
     }
 
     /// The number of rows.
@@ -308,10 +311,11 @@ mod tests {
             }
             t
         };
+        // Present exactly where a row is; the address is not compared (the const's copy of the text may be
+        // another than `get_c`'s); the exported tables' tests compare the texts.
         for (i, p) in PTRS.iter().enumerate() {
-            assert_eq!(p.map(|p| p.addr()), Small::get_c(i).map(|c| c.as_ptr().addr()), "row {i}");
+            assert_eq!(p.is_some(), Small::get_c(i).is_some(), "row {i}");
         }
-        assert_eq!((PTRS[1], PTRS[5]), (None, None));
     }
 
     // no spec clause: a keyed table split into a pool source and its key column (D-X.1001).
