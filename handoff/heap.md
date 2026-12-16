@@ -50,7 +50,7 @@ Harness fix: a libc.so.6 copied seconds before a run still has dirty page-cache 
 void). shape.sh now `sync`s the libraries before measuring.
 
 ## Next step
-1. Land (gate heap-park-release-7-gate, plants heap-park-release-7-plants, shape heap-park-release-7-shape on keke).
+1. Land (gate heap-park-release-7-gate, plants heap-park-release-7-plants, shape heap-park-release-7-shape-2 on keke; -shape has no tested record, same medians).
 2. P3 (process-wide bound on kept large blocks, ruling #13044) follows in the same files.
 
 ## Not to redo
