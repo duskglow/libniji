@@ -1,4 +1,4 @@
-# RELEASE-SNAPSHOT-1216A: snapshot 2026-12-16.1 of 9238849f6 (TID at offset 720, libniji#41; program __USE_* macros, libniji#40): SNAPSHOT-READY (final records pending gate b2 + nodata rerun)
+# RELEASE-SNAPSHOT-1216A: snapshot 2026-12-16.1 of 9238849f6 (TID at offset 720, libniji#41; program __USE_* macros, libniji#40): DONE (SNAPSHOT-READY)
 
 Branch `task/release-snapshot-1216a`. Snapshot head `9238849f61518f15645431f3035e1f1f19f7d571` (origin/next at start, commit
 date 12-16 09:11Z; has TB-TID-AT-720, HEADERS-USE-MACROS-2, LIBM-LD-HEAD-SLIM, LIBM-LD-DD-CORE-3, the -m32 header stories,
@@ -31,16 +31,16 @@ No FAIL or NEW lines in report.txt. Driver 09:39 -> 12:56Z (3 h 17 min; 12-15.3 
   -m32 stdio.h row removed: libniji = both references). Team post #167 (start-up finding). Next free A-108.
 - Staging keke ~/release-staging/snapshot-20261216.1: SHA256SUMS 12/12 OK = role kit by sha256 (niji6 names use '.' for '~').
 - plants rc 0 4109 s, gate rc 0 206 s, heapnode rc 0 134 s, hc rc 0 2245 s. Branch gate b1 at a5f9f880a rc 0 (1 suite, 14 passed,
-  0 SKIPPED); gate b2 at 520f89964 (after A-107): GATEB2.
+  0 SKIPPED); gate b2 at 520f89964 (after A-107) rc 0 (1 suite, 14 passed, 0 SKIPPED).
 - Standing done-fail (rc 1 at 12-15.3 too): hp4 yb9 yb10 gn g14b g14bstock ystage2cmp fp dlcd drp drp-ref yhc y14.
 - cdiff rc 0 6568 s (mei): 433 packages, 182322 probes, differing 82 (12-15.3: 437, 85), rerun kept 7 dropped 0, subset 3.
   4 packages NODATA (binutils, botan, ding-libs, rtmpdump): `chroot: failed to run command 'sh': Permission denied` in the
   customize hook on both tries, before any libniji deb is installed (13 other packages hit it once and passed on try 2).
-  Rerun of the 4 on mei (release-snapshot-1216a-cdiff-nodata, /mnt/zram/claude/snap-20261216.1/cdiff-nodata): NODATARESULT.
+  Rerun of the 4 on mei (release-snapshot-1216a-cdiff-nodata, /mnt/zram/claude/snap-20261216.1/cdiff-nodata): rc 0, packages=4, probes 707, differing 0, libniji-vs-both 0.
 
 ## Not to redo
 Everything above. The coordinator publishes the tag and tells Yohane.
 
 ## Next step
-IF THIS IS READ BY A NEW SHIFT: wait for keke ~/logs/release-snapshot-1216a-gate-b2.log (rc line) and mei ~/logs/release-snapshot-1216a-cdiff-nodata.log (diff.py tail: TWO-SIDE line), fill GATEB2 and NODATARESULT above, write handoff/reports/RELEASE-SNAPSHOT-1216A.json (template: 1215C's on origin/next), ops handback-check, hand back COMPLETE. Otherwise: none in this story: handed back COMPLETE. The coordinator publishes snapshot-2026-12-16.1 (staging keke
+None in this story: handed back COMPLETE. The coordinator publishes snapshot-2026-12-16.1 (staging keke
 ~/release-staging/snapshot-20261216.1) and lands this branch (A-103..A-107; next free A-108).

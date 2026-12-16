@@ -1,0 +1,37 @@
+{
+ "task": "RELEASE-SNAPSHOT-1216A",
+ "result": "snapshot 2026-12-16.1 of 9238849f6 SNAPSHOT-READY (114 pass, 0 fail, 0 new, 43 recorded); debs 9/9 identical, rustc-web 1.96 9/9, six builds identical on 54 layout lines; steps 0/1/1b-1j pass (libniji#41 TID at +720: 3 rows = stock, 12-15.3 debs 3/3 differ; libniji#40 __USE_*: 7 rows = stock, 12-15.3 7/7; 1h widened rseq/in6 20 rows 0 differ); staging 12/12",
+ "branch": "task/release-snapshot-1216a",
+ "head": "520f89964",
+ "jobs": [
+  {"host": "keke", "label": "snap-20261216-1-debs-1"},
+  {"host": "keke", "label": "snap-20261216-1-gate-1"},
+  {"host": "keke", "label": "snap-20261216-1-plants-1"},
+  {"host": "keke", "label": "snap-20261216-1-heapnode-1"},
+  {"host": "keke", "label": "snap-20261216-1-hc-1"},
+  {"host": "keke", "label": "snap-20261216-1-gaimass-1"},
+  {"host": "mei", "label": "snap-20261216-1-cdiff-1"},
+  {"host": "mei", "label": "release-snapshot-1216a-cdiff-nodata"},
+  {"host": "keke", "label": "release-snapshot-1216a-gate-b1"},
+  {"host": "keke", "label": "release-snapshot-1216a-gate-b2"}
+ ],
+ "rulings": [],
+ "informational": [
+  "libniji start-up: -4008 user instructions and -3 user page faults on every libniji row on both CPU classes (syscalls unchanged; 12-15.3 products and the reference exact): libniji now takes fewer faults than the reference on every row; A-103/A-105, team #167",
+  "cdiff: 4 packages (binutils, botan, ding-libs, rtmpdump) gave NODATA: the customize hook's `chroot ... sh` failed with Permission denied on both tries before any libniji deb was installed (13 others hit it once, passed on try 2; mei load 60-87). A rerun of the 4 alone at low load: 707 probes, 0 differing. The cdiff harness has no NODATA rule and the verdict does not count packages; a fix-forward (fail or retry NODATA) is optional",
+  "rustc-web pair differs from the six builds on 2 layout lines: rustc 1.96 puts 182 B less start-up read-only data in .rodata1 (window bin 512 B smaller); same-compiler builds identical",
+  "no release-note fragment for LIBM-LD-HEAD-SLIM, RELRO-STRPOOL-ERRNO, LOCALE-START-FOOTPRINT-2, HEADERS-M32-SPELLINGS-RULE",
+  "1j(c) not run: no Yohane root and no firefox-esr on the build hosts; 1d(b) not run: bindgen not installed (aux-info table blocking 0 is the bar)",
+  "smoke-zen1 attempt 1 failed on the known gaimass shared-tree race (libm.a missing); attempt 2 rc 0",
+  "branch gate rerun as b2 after A-107 changed allowed.toml past b1",
+  "standing done-fail steps, rc 1 at 12-15.3 as well: hp4 yb9 yb10 gn g14b g14bstock ystage2cmp fp dlcd drp drp-ref yhc y14"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "unblock", "what": "libniji#41 (Firefox/Chromium sandbox TID at descriptor offset 720; Yohane alpha 4) and libniji#40 (ipmitool __USE_* macros) in a validated snapshot", "before": null, "after": null, "unit": null, "measured": true},
+  {"kind": "correctness", "what": "TID-at-720 probe rows differing from stock trixie (main thread, second thread, raw clone repair; -O0, -O2, g++)", "before": 3, "after": 0, "unit": "rows of 3", "measured": true},
+  {"kind": "correctness", "what": "program-defined __USE_* macro probe rows differing from stock trixie", "before": 7, "after": 0, "unit": "rows of 7", "measured": true},
+  {"kind": "perf", "what": "libniji dynamic start-up, pie0 user instructions, Zen 1 (same on every program and on Skylake-SP)", "before": 114404, "after": 110396, "unit": "instr", "measured": true},
+  {"kind": "faults", "what": "libniji dynamic start-up user page faults, pie0, both CPU classes (every program -3)", "before": 44, "after": 41, "unit": "faults", "measured": true}
+ ]
+}
