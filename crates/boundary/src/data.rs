@@ -632,3 +632,19 @@ libm_data!(
     /// `__signgam` (§10.3, 2.23): the same sign under the reserved name.
     __signgam: AtomicI32 = AtomicI32::new(0)
 );
+
+#[cfg(test)]
+mod sys_siglist_tests {
+    use core::sync::atomic::Ordering;
+    use niji_legacy::signal_compat::{sigabbrev, sigdescr, text_addr};
+
+    // §20.8 sys_siglist, sys_sigabbrev: each entry is the string sigdescr_np and sigabbrev_np give, NULL for 0
+    // and for the numbers without one.
+    #[test]
+    fn sys_siglist_entries_are_the_pooled_strings() {
+        for (sig, ((d, d2), a)) in (0i32..).zip(super::sys_siglist.iter().zip(&super::_sys_siglist).zip(&super::sys_sigabbrev)) {
+            let (d, d2, a) = (d.load(Ordering::Relaxed).expose_provenance(), d2.load(Ordering::Relaxed).expose_provenance(), a.load(Ordering::Relaxed).expose_provenance());
+            assert_eq!((d, d2, a), (text_addr(sigdescr(sig)), text_addr(sigdescr(sig)), text_addr(sigabbrev(sig))), "{sig}");
+        }
+    }
+}

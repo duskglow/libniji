@@ -1,0 +1,6 @@
+# RELRO-STRPOOL-LEGACY: plants on the pooled signal texts and regerror's messages.
+drop-last-desc | crates/legacy/src/signal_compat.rs | lit:usize::try_from(sig).ok().and_then(P::get_c) ==> usize::try_from(sig).ok().filter(|&s| s < 31).and_then(P::get_c) | cargo test -p niji-legacy --lib pool_tests | msg:pool_tests::pooled_signal_texts_equal_their_source
+code-offset-off-by-one | crates/legacy/src/signal_compat.rs | lit:(17, 23, 6), (29, 29, 6)] ==> (17, 24, 6), (29, 29, 6)] | cargo test -p niji-legacy --lib pool_tests | msg:pool_tests::si_code_texts_by_signal
+code-past-end | crates/legacy/src/signal_compat.rs | lit:filter(|&k| k < usize::from(n)) ==> filter(|&k| k <= usize::from(n)) | cargo test -p niji-legacy --lib pool_tests | msg:pool_tests::si_code_texts_by_signal
+regex-drop-row | crates/core/src/pattern/regex.rs | lit:and_then(<Messages as niji_kernel::strpool::Pool>::get_c) ==> filter(|&i| i < 16).and_then(<Messages as niji_kernel::strpool::Pool>::get_c) | cargo test -p niji --lib pooled_messages | msg:pooled_messages_equal_their_source
+siglist-offset | crates/boundary/src/data.rs | lit:P::TEXT.as_ptr().wrapping_add(at as usize) ==> P::TEXT.as_ptr().wrapping_add(at as usize + 1) | cargo test -p niji-boundary --lib sys_siglist | msg:sys_siglist

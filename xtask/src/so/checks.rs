@@ -766,7 +766,7 @@ pub const LIBC_RELRO_PAGES: u64 = 5;
 /// D-X.1002: the relocated words into `.rodata` that libc.so.6's link input holds in string tables
 /// ([`string_table_words`]) outside [`STRING_TABLE_ABI`]; the count must equal it. The tables still counted
 /// are those docs/plans/RELRO-TABLES.md converts in later stories; each lowers it. A ratchet.
-pub const LIBC_RELRO_STRING_WORDS: usize = 327;
+pub const LIBC_RELRO_STRING_WORDS: usize = 262;
 
 /// A `.data.rel.ro` input section with at least this many relocations into `.rodata` is a string table.
 pub const STRING_TABLE_MIN: usize = 8;
