@@ -1,7 +1,7 @@
 # GETATTR-AFFINITY-OPTIONAL (libniji#44 item 1)
 
-Branch `task/getattr-affinity-optional`, role n3 on keke. Code head 5b31b142f (gate and plants ran on it); the
-hand-back head adds only this note and the report.
+Branch `task/getattr-affinity-optional`, role n3 on keke. Gate and plants (labels -gate-2, -plants-2) run on the
+hand-back head; the first runs on 5b31b142f were green but precede the report commit (superseded).
 
 ## What changed
 - `crates/boundary/src/pthread.rs` `getattr_np`: `sched_getaffinity` answering `ENOSYS` leaves the attribute's
