@@ -1876,3 +1876,39 @@ fn child_report(o: &std::process::Output) -> String {
     };
     format!("exit {:?}\n--- stdout ---\n{}\n--- stderr ---\n{}", o.status, tail(&o.stdout), tail(&o.stderr))
 }
+
+/// Clauses: no spec clause (D-7.5 catalog images). The alias file is read once into its
+/// terminated copy and never mapped (the UTF-8 start pays one page for it, not a mapped page plus a
+/// copied one); a compiled catalog that ends in a NUL is mapped and checked through the mapping,
+/// with no read call; one that does not end in a NUL is still loaded, terminated, through a copy.
+#[test]
+fn catalog_images_touch_each_file_page_once() {
+    let dir = fixtures("img", |d| {
+        std::fs::write(d.join("alias"), b"de de_DE.UTF-8\n").unwrap();
+        std::fs::write(d.join("term.mo"), b"catalog\0").unwrap();
+        std::fs::write(d.join("open.mo"), b"catalog").unwrap();
+    });
+    in_child("catalog_images_touch_each_file_page_once", "img", &dir, &[], || {
+        use core::sync::atomic::Ordering::Relaxed;
+        use niji_boundary::catalog::{Catalogs, FILE_MAPS, READS};
+        use niji_legacy::intl::{Host, Load};
+        let at = |n: &str| std::path::Path::new(&*dir).join(n).into_os_string().into_encoded_bytes();
+        let counted = |load: &dyn Fn() -> Load| {
+            let (m, r) = (FILE_MAPS.load(Relaxed), READS.load(Relaxed));
+            let image = match load() {
+                Load::Image(i) => Some(Catalogs.bytes_at(i.addr, i.len).to_vec()),
+                _ => None,
+            };
+            (image, FILE_MAPS.load(Relaxed) - m, READS.load(Relaxed) - r)
+        };
+        let (image, maps, reads) = counted(&|| Catalogs.load_text(&at("alias")));
+        assert_eq!((maps, reads), (0, 1), "alias file: read once into its copy, never mapped");
+        assert_eq!(image.as_deref(), Some(&b"de de_DE.UTF-8\n\0"[..]), "alias file: the text and a NUL");
+        let (image, maps, reads) = counted(&|| Catalogs.load(&at("term.mo")));
+        assert_eq!((maps, reads), (1, 0), "terminated catalog: mapped, no read call");
+        assert_eq!(image.as_deref(), Some(&b"catalog\0"[..]), "terminated catalog: the file itself");
+        let (image, maps, reads) = counted(&|| Catalogs.load(&at("open.mo")));
+        assert_eq!((maps, reads), (1, 1), "unterminated catalog: mapped, then read into its copy");
+        assert_eq!(image.as_deref(), Some(&b"catalog\0"[..]), "unterminated catalog: the file and a NUL");
+    });
+}
