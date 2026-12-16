@@ -1,0 +1,2 @@
+# TB-TID-AT-720: the TID word moved back to 0x84 with its const assert removed; the +720 checks must catch it.
+tid-back-to-0x84 | crates/rt/src/tls.rs | perl:s/pad84(: AtomicU32,.*?)pub tid(: AtomicU32,.*?)\n\s*assert!\(offset_of!\(ThreadBlock, tid\) == 0x2d0\);/pub tid$1pad84$2/s | cargo xtask affected --only conformance:s22_tid_offset --with-exports --run | msg:s22_tid_offset.*status [0-9]+, expected 0
