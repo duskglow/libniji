@@ -421,6 +421,7 @@ consolidation.
    (b) one core everywhere, accepting slower baseline rows (against the ratchet); (c) a cheaper non-FMA
    double-double (constants and table split ahead of time), timed on Ivy Bridge before choosing. **Recommend
    (a)**, with the in-place head (the envelope) as its own first step, since it pays on either kernel.
+   **Ruled (a), with the in-place head first as its own step (ruling #12979; D-10.139).**
 
 ## 8. Method, limits and reproduction
 
