@@ -945,3 +945,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-16\.1$'
 reason = "libniji start-up on Skylake-SP: 4008 user instructions and three user page faults fewer on every libniji row, with the system calls unchanged: startup min pie0 114628 -> 110620 (faults 44 -> 41), pie3 174893 -> 170885 (faults 59 -> 56), time 122555 -> 118547 (faults 46 -> 43); kstart pie0 114590 -> 110582 (faults 44 -> 41), pie3 174818 -> 170810 (faults 59 -> 56), time 122517 -> 118509 (faults 46 -> 43); rstart pie0 114590 -> 110582 (faults 44 -> 41), res0 173917 -> 169909 (faults 48 -> 45); system calls 30, 60, 30 and 43 as before. The same runs measured 2026-12-15.3's products (p234) and the reference at exactly their 2026-12-15.3 values, so the change comes from the libraries, not the host. Same move as on Zen 1 (A-103): RELRO-STRPOOL-ERRNO, LOCALE-START-FOOTPRINT-2 and TB-TID-AT-720; not bisected"
 ref = "RELEASE-SNAPSHOT-1216A"
+
+[[allow]]
+id = "A-106"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((641512|641552) bytes\); debug files installed: 26$'
+serial = '^2026-12-16\.1$'
+reason = "the loader's debug file grew from 641512 to 641552 bytes (26 debug files installed, unchanged) because ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 08d0c5b79effe449... at 2026-12-15.3, 3e2fb95064fe91cd... at 2026-12-16.1); crates/rt, linked into both libc.so.6 and ld.so, changed in crates/rt/src/tls.rs (TB-TID-AT-720, the thread block's TID at offset 720) and crates/rt/src/fpu.rs (LIBM-LD-HEAD-SLIM), as A-17, A-21, A-40, A-86, A-92, A-96, A-100 and A-101"
+ref = "RELEASE-SNAPSHOT-1216A"
