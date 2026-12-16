@@ -2,10 +2,16 @@
   "task": "LAYOUT-TRACE-MEASURED-3",
   "result": "CR-LAYOUT-TRACE-MEASURED-2-R1 fixed (option a): the dynamic trace coverage check records what each layout trace runs and requires every traced row of tools/hottext/dyn_rows.txt (the modes hot_text_products.rs counts); locale/tool named untraced with the reason; 4 plants caught; direct gate green",
   "branch": "task/layout-trace-measured-3",
-  "head": "645567d31",
+  "head": null,
   "jobs": [
-    {"host": "mei", "label": "layout-trace-measured-3-ltm3-gate2"},
-    {"host": "mei", "label": "layout-trace-measured-3-ltm3-plants3"}
+    {
+      "host": "mei",
+      "label": "layout-trace-measured-3-ltm3-gate3"
+    },
+    {
+      "host": "mei",
+      "label": "layout-trace-measured-3-ltm3-plants4"
+    }
   ],
   "rulings": [],
   "informational": [
@@ -15,8 +21,29 @@
   ],
   "refused": [],
   "impact": [
-    {"kind": "coverage", "what": "dynamic start-up rows whose missing or swapped layout trace fails the build by name (was 0: the old check could not fail)", "before": 0, "after": 1, "unit": "rows", "measured": true},
-    {"kind": "tooling", "what": "Repo::load symbol-scan filters merged into reads_symbols (code-health growth removed)", "before": null, "after": null, "unit": null, "measured": false},
-    {"kind": "perf", "what": "dynamic true page faults (fast, Skylake-SP gate on this head; no layout change in this run)", "before": 45, "after": 45, "unit": "faults", "measured": true}
+    {
+      "kind": "coverage",
+      "what": "dynamic start-up rows whose missing or swapped layout trace fails the build by name (was 0: the old check could not fail)",
+      "before": 0,
+      "after": 1,
+      "unit": "rows",
+      "measured": true
+    },
+    {
+      "kind": "tooling",
+      "what": "Repo::load symbol-scan filters merged into reads_symbols (code-health growth removed)",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": false
+    },
+    {
+      "kind": "perf",
+      "what": "dynamic true page faults (fast, Skylake-SP gate on this head; no layout change in this run)",
+      "before": 45,
+      "after": 45,
+      "unit": "faults",
+      "measured": true
+    }
   ]
 }

@@ -53,8 +53,11 @@ above is level or lower.
   traced-keys fragment is no path the selection knows). The same trace set as -2, so no layout moved: dynamic true 45
   (exact bound), locale 67, tool 72 on this Skylake-SP host.
 * `layout-trace-measured-3-ltm3-plants3`: 4 plants, 4 CAUGHT (handoff/LAYOUT-TRACE-MEASURED-3-plants.txt).
+* Final head (this handoff commit, synced once): the same gate and plants rerun as `layout-trace-measured-3-ltm3-gate3`
+  and `layout-trace-measured-3-ltm3-plants4` (precheck judges a job by the synced content; gate2/plants3 ran before the
+  handoff commit).
 * Superseded: `ltm3-plants` (3 plants caught, before the rows file), `ltm3-gate` (red: the products build read
-  hot_text_products.rs outside the product cache key, the reason dyn_rows.txt exists), `ltm3-plants2` (same tree).
+  hot_text_products.rs outside the product cache key, the reason dyn_rows.txt exists), `ltm3-plants2` (same tree), `ltm3-gate2` and `ltm3-plants3` (green, on 645567d31, before the handoff commit).
 
 ## Open / next
 
