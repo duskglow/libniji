@@ -1,42 +1,41 @@
 # RELRO-STRPOOL-CORE (docs/plans/RELRO-TABLES.md S2): handoff
 
-Branch `task/relro-strpool-core`; code head dcc49d433 (later commits: handoff only). Role: keke:~/w/n1 (Zen 1, EPYC 7551).
-Commit 748e34c9b is the change; e80bdb5fb restores next's files that 748e34c9b's tree had reverted (a soft
-reset onto a freshly fetched origin/next). The branch's diff against next is the story's 15 files only.
+Branch `task/relro-strpool-core-2` (continues `task/relro-strpool-core`); code head ab9422618 (later commits:
+handoff only). Role: keke:~/w/n1 (Zen 1, EPYC 7551). The branch's diff against next is the story's files only
+(checked against origin/next e44b1489c: 19 files, crates/core, crates/kernel strpool, xtask so/errno, spec/errno, handoff).
 
-## Done
+## Second leg (review CR-RELRO-STRPOOL-CORE-R1, both blocking findings fixed)
 
-* **CR-RELRO-STRPOOL-ERRNO-3-R2 (blocking).** The page bound travels in `LibcSoChecks::relro_pages`
-  (`relro_bound(profile)`: `LIBC_RELRO_PAGES` for the shipped profile) and `check_libc_so`, which both links run,
-  applies it (`relro_bound_errors`). The relinked library the traced build publishes is held to it; so.rs no longer
-  applies it beside the first link only. Test: `relro_bound_holds_for_the_shipped_profile_on_every_link`.
-* **S2.** T3 tunable names, T4 resolver printer names (type, class, rcode, opcode, option), T5 portable names,
-  T6 ASCII equivalents are `str_pool!` pools; each source stays a `const` read at build time (column `const fn`s
-  next to each table), keys/numbers/types are plain arrays. `__p_type_syms`, `__p_class_syms`, `_res_opcodes`
-  (exported, ABI) keep pointers and are still const-built from `TYPE_SYMS`/`CLASS_SYMS`/`OPCODES`.
-  `sym_of` is replaced by `sym_name` (pool lookup); rcode 11's empty name is an absent row read back as `"\0"`.
-* **Measured (Zen 1, keke).** Guard page map: RELRO 6 -> **5** pages, span 0x4238 (16,952) bytes, 5 written,
-  974 relocated words; string-table words 598 -> **327** (= T3 41 + T4 138 + T5 59 + T6 33). Start rows,
-  `hot_text_products`: mode true release 45 -> 44, fast 47 -> 46 faults (exact); ratios fast 959/1031/1107,
-  release 917/1000/1076 (true/locale/tool). Bounds: `LIBC_RELRO_PAGES` 5, `LIBC_RELRO_STRING_WORDS` 327,
-  `DYN_TRUE_BOUND` =46/44, DYN_RATIO true/locale/tool 1292/1365/1395 (one reference page lower each).
-* **S1 note 2.** UAPI `asm-generic/errno-base.h`, `errno.h` pinned in `spec/errno/` (linux-libc-dev 6.8.0-151);
-  `errno-gen` reads them by default; `errno-gen-check` is a static check (`errno_gen::STATIC_CHECKS`).
-* **S1 note 4.** Plants: dropped pool row, allowlist removed (handoff/RELRO-STRPOOL-CORE-plants.txt, 8 plants: 8 CAUGHT in relro-strpool-core-plants-3; gate-3 green; both reran as -4 on the final head). The start rows were measured by relro-strpool-core-counts on a WIP head with the same library code.
+* **One column helper (blocking 1).** `niji_kernel::const_column!(TABLE, |row| expr)` takes a column of a const
+  table at build time as an array sized by the table; all six split sites (tunables, ASCII equivalents, portable
+  names, resolver type/class/rcode/opcode/option) use it and every size is `TABLE.len()`. The six private const
+  fns are gone. A macro, not a const fn: a const fn cannot take the per-table projection (no const closures).
+* **c_text exact (blocking 2).** `niji_kernel::strpool::c_text` (moved from dns/text.rs): the build fails unless
+  the last byte is the only NUL (`b"A"`, `b""`, inner NULs). Proven by a `compile_fail` doctest (`b"A"`) and
+  `c_text_takes_exactly_one_nul_at_the_end`; plants c-text-no-nul (the reviewed defect) and c-text-inner-nul.
+* **Lookups (review note, taken cheaply).** `Pool::find` (first row equal) and `Pool::search_sorted` (binary
+  search) replace the tunable name scan and the portable-name binary search. The key-column lookups
+  (`keys.iter().position` + `get`/`get_c`: sym_name, p_rcode, p_option, derived_translit) stay as they are: one
+  line each, no shared helper gains anything yet; revisit in S4.
+* Plants: handoff/RELRO-STRPOOL-CORE-2-plants.txt (7: the 5 new or moved ones, and two unchanged-code ones rerun).
 
-## Short of target / not done
+## Measured (first leg, Zen 1; this leg changes no emitted data: the pools' text and rows are the same consts)
 
-* **4 pages expected, 5 reached:** the span is 568 bytes over the 4-page line. Left in RELRO input (14,272 bytes):
-  `.data.rel.ro.local.niji_startup` 5,600 (T10, S5), one merged anonymous block of 4,112 (vtables and string
-  slices of the fat-LTO unit, not attributed further), switch tables about 1,500 (T9, S3). S3 alone would cross
-  the line.
-* **Not measured:** ls/sed/gawk `--version` fault maps (en and C) on Zen 1 and Skylake-SP; Skylake-SP at all.
-  Read-path counters: no bench row reaches a converted lookup (resolver printers, tunables parse, charmap names,
-  translit). Cost by construction: one row load and a base add per read, the linear scans now walk dense key arrays.
-* `affected` rows for `spec/errno/` -> `errno-gen-check` (xtask/src/affected/select.rs) and `CHEAP_STEPS`
-  (precheck.rs) are outside this story's Touches; static runs the check.
-* INFORMATIONAL: `init_first_localtime_r*` read 1323/1291 of 1259 (non-blocking warn on this host).
+RELRO 6 -> **5** pages (span 16,952 bytes, 568 over the 4-page line); string-table words 598 -> 327; start
+faults fast 47 -> 46, release 45 -> 44. Bounds: `LIBC_RELRO_PAGES` 5, `LIBC_RELRO_STRING_WORDS` 327.
+Skylake-SP not measured. The RELRO bound applies on every libc.so.6 link (`LibcSoChecks::relro_pages`).
+
+## Open (non-blocking review notes, not done in this leg)
+
+* docs/plans/RELRO-TABLES.md section 3 still gives the S2 forecast (6 -> 4, S1+S2+S3 16,328 bytes); add the
+  measured 6 -> 5 / 16,952 bytes to the S2 row.
+* crates/core/tests/data/hot_text_bounds.tsv: the DYN_TRUE_BOUND comment should name the measuring host (Zen 1)
+  and that Skylake-SP was not measured.
+* spec/errno/: the pinned UAPI headers name GPL-2.0 WITH Linux-syscall-note; the tree carries neither text
+  (spec/cldr and spec/unicode ship theirs). Needs the licence texts from a non-libc source.
+* `affected` rows for `spec/errno/` -> `errno-gen-check`: outside the Touches; static runs the check.
 
 ## Next step
 
-Land S2 once gate and plants are green. Then S3 (switch tables) for the 4th page.
+Land S2 once this leg's gate and plants are green. Then S3 (switch tables) for the 4th page; S4 (T7, T8 in
+crates/legacy and crates/boundary) uses `const_column!` and `c_text`.

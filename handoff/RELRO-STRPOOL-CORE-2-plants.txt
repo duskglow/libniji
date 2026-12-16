@@ -9,3 +9,11 @@ search-skips | crates/kernel/src/strpool.rs | lit:Greater => hi = mid, ==> Great
 # Unchanged from the first leg, rerun on this head: a dropped pool row, the absent rcode row.
 pool-drops-last-row | crates/kernel/src/strpool.rs | lit:    while i < N { ==>     while i + 1 < N { | cargo test -p niji --lib -- text_pools_read_back | msg:text_pools_read_back_as_their_sources.*FAILED|panicked
 rcode-empty-name-lost | crates/core/src/names/dns/text.rs | lit:Name::Static(RcodeNames::get_c(i).unwrap_or(b"\0")) ==> Name::Static(RcodeNames::get_c(i).unwrap_or(b"?\0")) | cargo test -p niji --lib -- names::dns::text::tests | msg:text_pools_read_back_as_their_sources.*FAILED|panicked
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# c-text-no-nul: CAUGHT, caught by niji_kernel strpool::tests::c_text_takes_exactly_one_nul_at_the_end
+# c-text-inner-nul: CAUGHT, caught by niji_kernel strpool::tests::c_text_takes_exactly_one_nul_at_the_end
+# column-skips-row: CAUGHT, caught by niji_kernel strpool::tests::columns_split_a_keyed_table
+# find-skips-first: CAUGHT, caught by niji config::tests::tunable_pool_reads_back_as_its_source
+# search-skips: CAUGHT, caught by niji charmap::tests::portable_pool_reads_back_as_its_source
+# pool-drops-last-row: CAUGHT, caught by niji names::dns::text::tests::text_pools_read_back_as_their_sources
+# rcode-empty-name-lost: CAUGHT, caught by niji names::dns::text::tests::text_pools_read_back_as_their_sources
