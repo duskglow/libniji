@@ -11,8 +11,13 @@ Branch `task/trust-uidmap-refusal-once`, stacked on `task/trust-overflowuid-lazy
   user namespace).
 - Review note 2: the `unmapped_owner` comment now says the owner clause asks after root (and, outside a secure
   process, the real user) were refused, and that the loader clause asks for any non-root loader owner, which may be
-  the real user. No code change was needed there: that query only reads the cached overflow ID. When the owner is
-  not the overflow ID, it returns `None` before uid_map is touched.
+  the real user. The code is unchanged there. For a loader owner that is not the overflow ID, the query only reads the
+  cached overflow ID and returns `None` before uid_map is touched. For a loader the namespace shows as owned by the
+  overflow ID (e.g. root's ld.so under `unshare -r`), a refused or failed read also gives `None`. `loader_owner_of`
+  reads that as "mapped" and so takes the overflow ID as the loader's owner. The loader-owner clause is not gated on
+  secure, so a secure process then admits overflow-owned files on that ground, where a successful read showing the
+  ID unmapped would not. This predates this story, and the refusal memory does not change it. It is open; see the
+  CR-TRUST-UIDMAP-REFUSAL-ONCE-R1 review.
 - D-X.1007 records the refusal memory and lists the two new tests.
 
 ## Decisions in force
@@ -30,7 +35,10 @@ Branch `task/trust-uidmap-refusal-once`, stacked on `task/trust-overflowuid-lazy
 - Plant `uidmap-refusal-forgotten` (handoff/TRUST-UIDMAP-REFUSAL-ONCE-plants.txt).
 
 ## Open questions
-- None new. Whether Firefox's content-process broker refuses uid_map is still unprobed (review note 1). This change
+- The loader-owner clause under a refused or failed /proc read (What changed, review note 2). `unmapped_owner`'s
+  `None` means both "mapped" and "could not tell". For a loader owned by the overflow ID, that admits the overflow ID
+  in a secure process. Pre-existing; a trust-boundary choice for the coordinator (CR-TRUST-UIDMAP-REFUSAL-ONCE-R1).
+- Whether Firefox's content-process broker refuses uid_map is still unprobed (review note 1). This change
   bounds the cost either way.
 
 ## Next step
