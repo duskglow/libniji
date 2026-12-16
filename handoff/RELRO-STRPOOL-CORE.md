@@ -1,6 +1,6 @@
 # RELRO-STRPOOL-CORE (docs/plans/RELRO-TABLES.md S2): handoff
 
-Branch `task/relro-strpool-core`; code head e80bdb5fb (later commits: handoff only). Role: keke:~/w/n1 (Zen 1, EPYC 7551).
+Branch `task/relro-strpool-core`; code head dcc49d433 (later commits: handoff only). Role: keke:~/w/n1 (Zen 1, EPYC 7551).
 Commit 748e34c9b is the change; e80bdb5fb restores next's files that 748e34c9b's tree had reverted (a soft
 reset onto a freshly fetched origin/next). The branch's diff against next is the story's 15 files only.
 
@@ -22,7 +22,7 @@ reset onto a freshly fetched origin/next). The branch's diff against next is the
   `DYN_TRUE_BOUND` =46/44, DYN_RATIO true/locale/tool 1292/1365/1395 (one reference page lower each).
 * **S1 note 2.** UAPI `asm-generic/errno-base.h`, `errno.h` pinned in `spec/errno/` (linux-libc-dev 6.8.0-151);
   `errno-gen` reads them by default; `errno-gen-check` is a static check (`errno_gen::STATIC_CHECKS`).
-* **S1 note 4.** Plants: dropped pool row, allowlist removed (handoff/RELRO-STRPOOL-CORE-plants.txt, 8 plants).
+* **S1 note 4.** Plants: dropped pool row, allowlist removed (handoff/RELRO-STRPOOL-CORE-plants.txt, 8 plants: 8 CAUGHT, relro-strpool-core-plants-3). Gate relro-strpool-core-gate-3 green on dcc49d433. The start rows were measured by relro-strpool-core-counts on a WIP head with the same library code.
 
 ## Short of target / not done
 
