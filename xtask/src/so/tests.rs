@@ -1465,14 +1465,54 @@ fn relro_pages_count_the_span_to_the_end_of_dynamic() {
     let pages = |text: String, bound: u64| {
         let secs = sections(&text);
         let map = relro_map(&secs, &dynamic_targets(&secs, &b)?)?;
-        relro_pages_errors(&map, bound).map(|()| map)
+        relro_pages_errors(&map, bound, RatchetMode::Enforce).map(|w| (map, w))
     };
+    let pages = |text: String, bound: u64| pages(text, bound).map(|(map, w)| {
+        assert_eq!(w, None, "enforced: no warning");
+        map
+    });
     assert_eq!(pages(secs(0x7040), 3), Ok(RelroMap { span: 0x2140, pages: 3, written: 2, words: 4 }));
     let e = pages(secs(0x7040), 2);
     assert!(e.as_ref().is_err_and(|e| e.starts_with("RELRO spans 3 pages (0x2140 bytes, 2 written, 4 relocated words), over the bound 2") && e.contains("niji_kernel::strpool")), "{e:?}");
     // `.dynamic` crossing into a page of its own costs that page.
     assert!(pages(secs(0x7f80), 3).is_err_and(|e| e.starts_with("RELRO spans 4 pages")));
     assert_eq!(pages(secs(0x7f80), 4).map(|m| m.pages), Ok(4));
+    // Reported (a package build, D-X.1002): the same finding is a warning and the build goes on.
+    let secs7 = secs(0x7040);
+    let s = sections(&secs7);
+    let map = relro_map(&s, &dynamic_targets(&s, &b).unwrap()).unwrap();
+    let w = relro_pages_errors(&map, 2, RatchetMode::Report);
+    assert!(
+        w.as_ref().is_ok_and(|w| w.as_deref().is_some_and(|w| w.starts_with(RATCHET_WARNING) && w.contains("RELRO spans 3 pages (0x2140 bytes, 2 written, 4 relocated words), over the bound 2"))),
+        "{w:?}"
+    );
+    assert_eq!(relro_pages_errors(&map, 3, RatchetMode::Report), Ok(None), "within the bound: no warning");
+}
+
+// no spec clause: the RELRO ratchets are enforced unless NIJI_LAYOUT_RATCHETS=report, which the package build
+// sets (D-X.1002).
+#[test]
+fn layout_ratchets_report_only_when_asked() {
+    assert_eq!(RatchetMode::parse(None), Ok(RatchetMode::Enforce));
+    assert_eq!(RatchetMode::parse(Some("")), Ok(RatchetMode::Enforce));
+    assert_eq!(RatchetMode::parse(Some("enforce")), Ok(RatchetMode::Enforce));
+    assert_eq!(RatchetMode::parse(Some("report")), Ok(RatchetMode::Report));
+    for bad in ["Report", "skip", "Enforce", "report "] {
+        assert!(RatchetMode::parse(Some(bad)).is_err_and(|e| e.contains("NIJI_LAYOUT_RATCHETS") && e.contains("want unset, empty, enforce or report")), "{bad}");
+    }
+    // Every package build reports them: tools/deb/build.sh, which both debian/rules and the snapshot's debs step
+    // run, defaults the variable to report (keeping a caller's value) and exports it to `cargo xtask so`.
+    let build = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/deb/build.sh")).unwrap();
+    let lines: Vec<&str> = build.lines().map(str::trim).collect();
+    let default = format!(": \"${{{LAYOUT_RATCHETS_ENV}=report}}\"");
+    let (Some(set), Some(export), Some(so)) = (
+        lines.iter().position(|l| *l == default),
+        lines.iter().position(|l| *l == format!("export {LAYOUT_RATCHETS_ENV}")),
+        lines.iter().position(|l| l.contains("cargo xtask so") && !l.starts_with('#')),
+    ) else {
+        panic!("tools/deb/build.sh does not default and export {LAYOUT_RATCHETS_ENV}=report: a distribution's rustc would fail the package build on a RELRO ratchet")
+    };
+    assert!(set < so && export < so, "tools/deb/build.sh sets {LAYOUT_RATCHETS_ENV} after it runs `cargo xtask so`");
 }
 
 // no spec clause: libniji's RELRO page bound holds for every link of the shipped libc.so.6 (D-X.1002,
@@ -1481,12 +1521,26 @@ fn relro_pages_count_the_span_to_the_end_of_dynamic() {
 fn relro_bound_holds_for_the_shipped_profile_on_every_link() {
     assert_eq!(relro_bound(Profile::Release), Some(LIBC_RELRO_PAGES));
     assert_eq!(relro_bound(Profile::Fast), None);
-    let checks = |profile| LibcSoChecks { rodata1_align: 0, compat: Vec::new(), have: BTreeSet::new(), relro_pages: relro_bound(profile) };
+    let checks = |profile, ratchets| LibcSoChecks {
+        rodata1_align: 0,
+        compat: Vec::new(),
+        have: BTreeSet::new(),
+        relro_pages: relro_bound(profile),
+        ratchets,
+    };
     let map = |pages| RelroMap { span: pages * 4096, pages, written: 1, words: 1 };
-    assert_eq!(relro_bound_errors(&map(LIBC_RELRO_PAGES), &checks(Profile::Release)), Ok(()));
-    let e = relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Release));
+    for mode in [RatchetMode::Enforce, RatchetMode::Report] {
+        assert_eq!(relro_bound_errors(&map(LIBC_RELRO_PAGES), &checks(Profile::Release, mode)), Ok(None), "{mode:?}");
+        assert_eq!(relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Fast, mode)), Ok(None), "{mode:?}");
+    }
+    let e = relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Release, RatchetMode::Enforce));
     assert!(e.as_ref().is_err_and(|e| e.contains(&format!("over the bound {LIBC_RELRO_PAGES} (LIBC_RELRO_PAGES)"))), "{e:?}");
-    assert_eq!(relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Fast)), Ok(()));
+    // A package build (NIJI_LAYOUT_RATCHETS=report): the same finding, as a warning, and the build goes on.
+    let w = relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Release, RatchetMode::Report));
+    assert!(
+        w.as_ref().is_ok_and(|w| w.as_deref().is_some_and(|w| w.starts_with(RATCHET_WARNING) && w.contains(&format!("over the bound {LIBC_RELRO_PAGES} (LIBC_RELRO_PAGES)")))),
+        "{w:?}"
+    );
 }
 
 // no spec clause: libniji's string-table bound and its ABI allowlist (D-X.1002).
@@ -1509,9 +1563,11 @@ fn string_tables_count_relocations_into_rodata() {
     let text = [obj("a.o", ".data.rel.ro..Lanon.1", 5, 3), obj("b.o", ".data.rel.ro..Lanon.2", 4, 3), obj("c.o", ".data.rel.ro.sys_errlist", 9, 0)].concat();
     assert_eq!(string_table_words(&text), Some(vec![("in.a(a.o)".to_string(), ".data.rel.ro..Lanon.1".to_string(), 8)]), "7 is no table; sys_errlist is ABI");
     // Fails closed: a count under the bound names the bound to lower to; no member counted is an error.
-    let e = string_table_errors(&text, 9);
+    let e = string_table_errors(&text, 9, RatchetMode::Enforce);
     assert!(e.as_ref().is_err_and(|e| e.starts_with("string tables in RELRO hold 8 relocated words, under the bound 9") && e.contains("LIBC_RELRO_STRING_WORDS in xtask/src/so/checks.rs to 8")), "{e:?}");
-    assert!(string_table_errors("readelf: Error: 'libc.a': No such file\n", 0).is_err_and(|e| e.contains("no archive member")));
+    for mode in [RatchetMode::Enforce, RatchetMode::Report] {
+        assert!(string_table_errors("readelf: Error: 'libc.a': No such file\n", 0, mode).is_err_and(|e| e.contains("no archive member")), "{mode:?}");
+    }
     // A table in d.o whose strings another member (e.o) defines as a global symbol counts; a local one there does not.
     let mut user = "File: in.a(d.o)\n\nSection Headers:\n  [Nr] Name Type Address Off Size ES Flg Lk Inf Al\n  [ 1] .data.rel.ro.t PROGBITS 0000000000000000 000040 000100 00 WA 0 0 8\n\nRelocation section '.rela.data.rel.ro.t' at offset 0x400 contains 8 entries:\n".to_string();
     for i in 0..8 {
@@ -1521,17 +1577,38 @@ fn string_tables_count_relocations_into_rodata() {
     let owner = "File: in.a(e.o)\n\nSection Headers:\n  [Nr] Name Type Address Off Size ES Flg Lk Inf Al\n  [ 1] .rodata.str PROGBITS 0000000000000000 000040 000100 00 A 0 0 1\n\nSymbol table '.symtab' contains 2 entries:\n     1: 0000000000000000    13 OBJECT  GLOBAL DEFAULT    1 shared.str\n\n";
     assert_eq!(string_table_words(&[user.as_str(), owner].concat()), Some(vec![("in.a(d.o)".to_string(), ".data.rel.ro.t".to_string(), 8)]));
     assert_eq!(string_table_words(&[user.as_str(), &owner.replace("GLOBAL", "LOCAL")].concat()), Some(vec![]));
-    assert_eq!(string_table_errors(&text, 8), Ok(8));
-    let e = string_table_errors(&text, 7);
+    for mode in [RatchetMode::Enforce, RatchetMode::Report] {
+        assert_eq!(string_table_errors(&text, 8, mode), Ok((8, None)), "{mode:?}");
+    }
+    let e = string_table_errors(&text, 7, RatchetMode::Enforce);
     assert!(e.as_ref().is_err_and(|e| e.starts_with("string tables in RELRO hold 8 relocated words, over the bound 7") && e.contains("niji_kernel::strpool") && e.ends_with(".data.rel.ro..Lanon.1 (8)")), "{e:?}");
+    // Reported (a package build, D-X.1002): over and under the bound, the count and a warning, and the build goes on.
+    let w = string_table_errors(&text, 7, RatchetMode::Report);
+    assert!(
+        w.as_ref().is_ok_and(|(n, w)| *n == 8 && w.as_deref().is_some_and(|w| w.starts_with(RATCHET_WARNING) && w.contains("string tables in RELRO hold 8 relocated words, over the bound 7"))),
+        "{w:?}"
+    );
+    let w = string_table_errors(&text, 9, RatchetMode::Report);
+    assert!(
+        w.as_ref().is_ok_and(|(n, w)| *n == 8 && w.as_deref().is_some_and(|w| w.starts_with(RATCHET_WARNING) && w.contains("string tables in RELRO hold 8 relocated words, under the bound 9"))),
+        "{w:?}"
+    );
     // Switch tables: any absolute one fails, whatever its count; a position-relative one (in `.rodata`) passes.
-    assert_eq!(switch_table_errors(&text, 0), Ok(()));
+    assert_eq!(switch_table_errors(&text, 0, RatchetMode::Enforce), Ok(None));
     let relative = obj("f.o", ".rodata..Lswitch.table.f.rel", 9, 0);
-    assert_eq!(switch_table_errors(&relative, 0), Ok(()));
+    assert_eq!(switch_table_errors(&relative, 0, RatchetMode::Enforce), Ok(None));
     let absolute = [text.as_str(), &obj("g.o", ".data.rel.ro..Lswitch.table.g", 1, 0), &relative].concat();
-    assert_eq!(switch_table_errors(&absolute, 1), Ok(()));
-    let e = switch_table_errors(&absolute, 0);
+    assert_eq!(switch_table_errors(&absolute, 1, RatchetMode::Enforce), Ok(None));
+    let e = switch_table_errors(&absolute, 0, RatchetMode::Enforce);
     assert!(e.as_ref().is_err_and(|e| e.starts_with("1 switch tables in RELRO hold absolute addresses, over the bound 0") && e.contains("strpool::value_of") && e.ends_with("Tables: g")), "{e:?}");
-    let e = switch_table_errors(&absolute, 2);
+    let e = switch_table_errors(&absolute, 2, RatchetMode::Enforce);
     assert!(e.as_ref().is_err_and(|e| e.contains("under the bound 2: lower LIBC_RELRO_SWITCH_TABLES") && e.ends_with("to 1 (the count may only fall)")), "{e:?}");
+    // Reported: the switch-table count off the bound, either way, is a warning and the build goes on.
+    for (bound, word) in [(0, "over"), (2, "under")] {
+        let w = switch_table_errors(&absolute, bound, RatchetMode::Report);
+        assert!(
+            w.as_ref().is_ok_and(|w| w.as_deref().is_some_and(|w| w.starts_with(RATCHET_WARNING) && w.contains(&format!("1 switch tables in RELRO hold absolute addresses, {word} the bound {bound}")))),
+            "{w:?}"
+        );
+    }
 }
