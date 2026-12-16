@@ -15,6 +15,10 @@ Branch `task/libm-f64-directed-inplace`. Run 1 parks at the log family boundary 
   as before. After: log_upward/downward/towardzero 110 instructions, 41-44 cycles (from 282-291, 206-222).
 - Bench rows added: cos_upward and RD/RZ rows for exp, log, sin, cos, pow (cbench_libm, budgets.tsv).
 
+- Timing (Skylake-SP, whole host via ~/bin/timing, 3 interleaved rounds, ns base -> head): log_upward 59.6 -> 12.1,
+  log_downward 59.8 -> 12.1, log_towardzero 60.6 -> 12.1; RN log 9.49 -> 9.49, exp 9.12 -> 9.10, pow 25.48 -> 25.51.
+  Booking #208 still pending at hand-back (not cancelled, per the coordinator note).
+
 ## Decisions in force
 - D-10.143 (this run), D-10.94 (exp), D-10.50 (SSE2 baseline keeps switching).
 - Not retired: `elem_fast_dir`/`elem_switched`. The RN phase keeps its cheaper one-sided test (RULING NEEDED in
