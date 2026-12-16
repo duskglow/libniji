@@ -83,5 +83,5 @@ since the cgroup is shared by the run's steps. That step's failing tests are lis
 ## Next step
 
 Nothing remains if the gate and plants are green. Otherwise read the logs on the role:
-`~/logs/xtask-gate-honest-2-gate.log` and `~/logs/xtask-gate-honest-2-plants.log`. Then the follow-up notes above,
+`~/logs/xtask-gate-honest-2-gate2.log` and `~/logs/xtask-gate-honest-2-plants2.log` (gate, plants: superseded, run before the handoff commit). Then the follow-up notes above,
 starting with the shared manifest reader.
