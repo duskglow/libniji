@@ -181,19 +181,27 @@ pub fn ld_env<'a>(env: impl IntoIterator<Item = &'a [u8]>) -> LdEnv<'a> {
     let mut bind_now = None;
     let mut report = None;
     for e in env {
+        // The `LD_` names are compared after one test of their common prefix.
+        let (key, ld) = match e.strip_prefix(b"LD_") {
+            Some(rest) => (rest, true),
+            None => (e, false),
+        };
         let first = |slot: &mut Option<&'a [u8]>, name: &[u8]| {
             if slot.is_none() {
-                *slot = value_of(e, name);
+                *slot = value_of(key, name);
             }
         };
-        first(&mut out.preload, b"LD_PRELOAD");
-        first(&mut out.library_path, b"LD_LIBRARY_PATH");
-        first(&mut out.tunables, b"GLIBC_TUNABLES");
-        first(&mut bind_now, b"LD_BIND_NOW");
-        first(&mut out.origin_path, b"LD_ORIGIN_PATH");
-        first(&mut report, REPORT_NONSHARED_ENV);
-        first(&mut out.debug, b"LD_DEBUG");
-        out.trace |= value_of(e, b"LD_TRACE_LOADED_OBJECTS").is_some();
+        if ld {
+            first(&mut out.preload, b"PRELOAD");
+            first(&mut out.library_path, b"LIBRARY_PATH");
+            first(&mut bind_now, b"BIND_NOW");
+            first(&mut out.origin_path, b"ORIGIN_PATH");
+            first(&mut out.debug, b"DEBUG");
+            out.trace |= value_of(key, b"TRACE_LOADED_OBJECTS").is_some();
+        } else {
+            first(&mut out.tunables, b"GLIBC_TUNABLES");
+            first(&mut report, REPORT_NONSHARED_ENV);
+        }
     }
     out.bind_now = bind_now.is_some_and(|v| !v.is_empty());
     out.report_nonshared = report.is_some_and(|v| !v.is_empty());
