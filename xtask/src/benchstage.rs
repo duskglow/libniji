@@ -28,11 +28,14 @@ pub(crate) const MANIFEST: &str = "bench-stage.manifest";
 pub(crate) const STAGED_OUT: &str = "bench-out";
 /// The tables a bench run writes (besides `counters-<bench>.tsv` and `<bench>.compare.tsv`): outputs, never
 /// products, so `bench --stage` leaves them out of the tarball.
-const OUTPUT_FILES: [&str; 6] = ["counters.tsv", "ratio_host.tsv", "rounds.tsv", "bench_times.tsv", "decision.tsv", "measure.tsv"];
+const OUTPUT_FILES: [&str; 6] =
+    ["counters.tsv", "ratio_host.tsv", "rounds.tsv", "bench_times.tsv", "decision.tsv", "measure.tsv"];
 
 /// Whether the file `name` in `target/niji/bench` is a bench run's output (see `OUTPUT_FILES`).
 pub(crate) fn is_output(name: &str) -> bool {
-    OUTPUT_FILES.contains(&name) || (name.starts_with("counters-") && name.ends_with(".tsv")) || name.ends_with(".compare.tsv")
+    OUTPUT_FILES.contains(&name)
+        || (name.starts_with("counters-") && name.ends_with(".tsv"))
+        || name.ends_with(".compare.tsv")
 }
 
 /// The xtask binary's name in the staged tree.

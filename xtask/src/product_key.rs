@@ -29,12 +29,56 @@ use crate::rustlex::{self, Kind, Tok};
 
 /// The modules the product build runs (the closure [`closure`] finds), reviewed.
 pub(crate) const MODULES: &[&str] = &[
-    "abi", "align", "arsplit", "benchstage", "binbudget", "bins", "cetnote", "changed", "charmaps", "classed",
-    "coldbss", "compat", "compat_objects", "copies", "differences", "empty_versions", "gotdata", "gotrelax",
-    "headers", "hotlists", "hottext", "import", "jcc", "kernel_index", "labnames", "layout", "layout_verdict",
-    "libmvec", "locale_probe", "locales", "math", "native", "native_examples", "partial_write", "placeholders",
-    "product_modes", "provenance", "records", "remap", "safe_statics", "sha256", "skip_line", "so", "so_cache",
-    "spec", "startup_ro", "steptime", "trace", "tracedset", "unicode",
+    "abi",
+    "align",
+    "arsplit",
+    "benchstage",
+    "binbudget",
+    "bins",
+    "cetnote",
+    "changed",
+    "charmaps",
+    "classed",
+    "coldbss",
+    "compat",
+    "compat_objects",
+    "copies",
+    "differences",
+    "empty_versions",
+    "gotdata",
+    "gotrelax",
+    "headers",
+    "hotlists",
+    "hottext",
+    "import",
+    "jcc",
+    "kernel_index",
+    "labnames",
+    "layout",
+    "layout_verdict",
+    "libmvec",
+    "locale_probe",
+    "locales",
+    "math",
+    "native",
+    "native_examples",
+    "partial_write",
+    "placeholders",
+    "product_modes",
+    "provenance",
+    "records",
+    "remap",
+    "safe_statics",
+    "sha256",
+    "skip_line",
+    "so",
+    "so_cache",
+    "spec",
+    "startup_ro",
+    "steptime",
+    "trace",
+    "tracedset",
+    "unicode",
 ];
 /// The crate-root functions the product build runs besides the dispatch: `root` resolves the tree.
 pub(crate) const ROOT_FNS: &[&str] = &["root"];
@@ -181,7 +225,11 @@ fn normal(p: &str) -> String {
 }
 
 fn walk(dir: &Path, rel: &str, out: &mut Vec<String>) -> Result<(), String> {
-    let mut names: Vec<String> = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
     names.sort();
     for n in names {
         let p = dir.join(&n);
@@ -252,7 +300,12 @@ fn heads(l: &Lexed, i: usize) -> Vec<String> {
 
 /// The names `l` reaches. `file_depth`: the module depth (`super::` chains this long or longer leave the family);
 /// `root`: `main.rs`, where a bare `<m>::` and a bare crate-root item name are paths too.
-fn names(l: &Lexed, file_depth: usize, root: Option<&BTreeMap<String, (usize, usize)>>, mods: &BTreeMap<String, Vec<String>>) -> Names {
+fn names(
+    l: &Lexed,
+    file_depth: usize,
+    root: Option<&BTreeMap<String, (usize, usize)>>,
+    mods: &BTreeMap<String, Vec<String>>,
+) -> Names {
     let mut n = Names::default();
     let put = |n: &mut Names, x: String| {
         if mods.contains_key(&x) {
@@ -267,7 +320,9 @@ fn names(l: &Lexed, file_depth: usize, root: Option<&BTreeMap<String, (usize, us
             continue;
         }
         match l.s(i) {
-            "crate" if l.is_path_sep(i + 1) && l.s(i.wrapping_sub(1)) != "$" => heads(l, i + 3).into_iter().for_each(|x| put(&mut n, x)),
+            "crate" if l.is_path_sep(i + 1) && l.s(i.wrapping_sub(1)) != "$" => {
+                heads(l, i + 3).into_iter().for_each(|x| put(&mut n, x))
+            }
             "super" if l.is_path_sep(i + 1) => {
                 let mut k = i;
                 let mut c = 0;
@@ -279,7 +334,12 @@ fn names(l: &Lexed, file_depth: usize, root: Option<&BTreeMap<String, (usize, us
                     heads(l, k).into_iter().for_each(|x| put(&mut n, x));
                 }
             }
-            "include_str" | "include_bytes" | "include" if l.s(i + 1) == "!" && l.s(i + 2) == "(" && l.toks.get(i + 3).is_some_and(|t| t.kind == Kind::Lit) && l.s(i + 4) == ")" => {
+            "include_str" | "include_bytes" | "include"
+                if l.s(i + 1) == "!"
+                    && l.s(i + 2) == "("
+                    && l.toks.get(i + 3).is_some_and(|t| t.kind == Kind::Lit)
+                    && l.s(i + 4) == ")" =>
+            {
                 n.includes.insert(l.s(i + 3).trim_matches('"').to_string());
             }
             x => {
@@ -318,14 +378,25 @@ fn root_items(l: &Lexed) -> BTreeMap<String, (usize, usize)> {
 /// The `so` arm of the dispatch in `main.rs`.
 fn so_arm(main: &str) -> Result<String, String> {
     let lines: Vec<&str> = main.lines().collect();
-    let at = lines.iter().position(|l| l.starts_with(SO_ARM)).ok_or_else(|| format!("src/main.rs: no `so` arm (a line starting `{SO_ARM}`)"))?;
-    let end = (at + 1..lines.len()).find(|&k| lines[k] == DISPATCH_CLOSE || (lines[k].starts_with(ARM_INDENT) && lines[k][ARM_INDENT.len()..].starts_with('"'))).ok_or("src/main.rs: the `so` arm does not end")?;
+    let at = lines
+        .iter()
+        .position(|l| l.starts_with(SO_ARM))
+        .ok_or_else(|| format!("src/main.rs: no `so` arm (a line starting `{SO_ARM}`)"))?;
+    let end = (at + 1..lines.len())
+        .find(|&k| {
+            lines[k] == DISPATCH_CLOSE
+                || (lines[k].starts_with(ARM_INDENT) && lines[k][ARM_INDENT.len()..].starts_with('"'))
+        })
+        .ok_or("src/main.rs: the `so` arm does not end")?;
     Ok(lines[at..end].join("\n") + "\n")
 }
 
 /// The type, trait and alias names a lexed file defines.
 fn defined_types(l: &Lexed) -> BTreeSet<String> {
-    (0..l.toks.len()).filter(|&i| matches!(l.s(i), "struct" | "enum" | "trait" | "type" | "union")).map(|i| l.s(i + 1).to_string()).collect()
+    (0..l.toks.len())
+        .filter(|&i| matches!(l.s(i), "struct" | "enum" | "trait" | "type" | "union"))
+        .map(|i| l.s(i + 1).to_string())
+        .collect()
 }
 
 /// The identifiers of the headers of a lexed file's `impl` blocks.
@@ -346,7 +417,9 @@ fn impl_names(l: &Lexed) -> BTreeSet<String> {
 /// The identifiers a lexed file's `use crate::<m>...;` items bring in (every identifier of the item).
 fn uses_of(l: &Lexed, m: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    for i in (0..l.toks.len()).filter(|&i| l.s(i) == "use" && l.s(i + 1) == "crate" && l.is_path_sep(i + 2) && l.s(i + 4) == m) {
+    for i in (0..l.toks.len())
+        .filter(|&i| l.s(i) == "use" && l.s(i + 1) == "crate" && l.is_path_sep(i + 2) && l.s(i + 4) == m)
+    {
         let mut k = i + 5;
         while k < l.toks.len() && l.s(k) != ";" {
             if l.toks[k].kind == Kind::Ident {
@@ -396,9 +469,15 @@ pub(crate) fn closure(xtask: &Path) -> Result<Closure, String> {
         all.mods.remove(m);
         fam_names.insert(m.clone(), all);
     }
-    let mut out = Closure { modules: BTreeSet::new(), files: BTreeSet::from(["build.rs".to_string()]), root_parts: BTreeMap::new(), why: BTreeMap::new() };
+    let mut out = Closure {
+        modules: BTreeSet::new(),
+        files: BTreeSet::from(["build.rs".to_string()]),
+        root_parts: BTreeMap::new(),
+        why: BTreeMap::new(),
+    };
     let mut mods_todo: Vec<(String, String)> = Vec::new();
-    let mut root_todo: Vec<(String, String)> = ROOT_FNS.iter().map(|s| (s.to_string(), "main.rs:main".to_string())).collect();
+    let mut root_todo: Vec<(String, String)> =
+        ROOT_FNS.iter().map(|s| (s.to_string(), "main.rs:main".to_string())).collect();
     let arm = so_arm(&main_src)?;
     let arm_l = Lexed::of("src/main.rs (so arm)", &arm)?;
     let n = names(&arm_l, 1, Some(&items), &fams);
@@ -413,7 +492,9 @@ pub(crate) fn closure(xtask: &Path) -> Result<Closure, String> {
             if out.root_parts.contains_key(&format!("main.rs:{r}")) {
                 continue;
             }
-            let (a, b) = *items.get(&r).ok_or_else(|| format!("`crate::{r}`: no item of src/main.rs the scan can take by name"))?;
+            let (a, b) = *items
+                .get(&r)
+                .ok_or_else(|| format!("`crate::{r}`: no item of src/main.rs the scan can take by name"))?;
             let text = main_src[a..b].to_string();
             let l = Lexed::of(&format!("src/main.rs ({r})"), &text)?;
             let n = names(&l, 1, Some(&items), &fams);
@@ -437,11 +518,14 @@ pub(crate) fn closure(xtask: &Path) -> Result<Closure, String> {
             continue;
         }
         // A module outside that names a taken module and implements something for one of its types joins.
-        let taken_types: BTreeMap<&String, BTreeSet<String>> = out.modules.iter().map(|m| (m, lexed[m].iter().flat_map(|(_, l)| defined_types(l)).collect())).collect();
+        let taken_types: BTreeMap<&String, BTreeSet<String>> =
+            out.modules.iter().map(|m| (m, lexed[m].iter().flat_map(|(_, l)| defined_types(l)).collect())).collect();
         let joins: Vec<(String, String)> = fam_names
             .iter()
             .filter(|(m, _)| !out.modules.contains(*m))
-            .filter(|(m, n)| n.mods.iter().any(|c| taken_types.get(c).is_some_and(|types| implements_for(&lexed[*m], c, types))))
+            .filter(|(m, n)| {
+                n.mods.iter().any(|c| taken_types.get(c).is_some_and(|types| implements_for(&lexed[*m], c, types)))
+            })
             .map(|(m, _)| (m.clone(), "impl".to_string()))
             .collect();
         if joins.is_empty() {
@@ -462,11 +546,18 @@ pub(crate) fn key_lines(xtask: &Path, scratch: &Path) -> Result<(Closure, Vec<St
         fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
         paths.push((name.clone(), p));
     }
-    let o = std::process::Command::new("sha256sum").arg("--").args(paths.iter().map(|(_, p)| p)).output().map_err(|e| format!("sha256sum: {e}"))?;
+    let o = std::process::Command::new("sha256sum")
+        .arg("--")
+        .args(paths.iter().map(|(_, p)| p))
+        .output()
+        .map_err(|e| format!("sha256sum: {e}"))?;
     if !o.status.success() {
         return Err(format!("sha256sum: {}", String::from_utf8_lossy(&o.stderr).trim()));
     }
-    let sums: Vec<String> = String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split_whitespace().next().map(String::from)).collect();
+    let sums: Vec<String> = String::from_utf8_lossy(&o.stdout)
+        .lines()
+        .filter_map(|l| l.split_whitespace().next().map(String::from))
+        .collect();
     if sums.len() != paths.len() {
         return Err(format!("sha256sum: {} sums for {} files", sums.len(), paths.len()));
     }

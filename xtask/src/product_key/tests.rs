@@ -23,9 +23,13 @@ fn set(v: &[&str]) -> BTreeSet<String> {
 fn closure_is_the_reviewed_module_list() {
     let c = closure(&xtask()).unwrap();
     let want = set(MODULES);
-    let added: Vec<_> = c.modules.difference(&want).map(|m| format!("{m} <- {}", c.why.get(m).map_or("?", String::as_str))).collect();
+    let added: Vec<_> =
+        c.modules.difference(&want).map(|m| format!("{m} <- {}", c.why.get(m).map_or("?", String::as_str))).collect();
     let dropped: Vec<_> = want.difference(&c.modules).collect();
-    assert!(added.is_empty() && dropped.is_empty(), "product-build modules not in MODULES: {added:?}; in MODULES, not reached: {dropped:?}");
+    assert!(
+        added.is_empty() && dropped.is_empty(),
+        "product-build modules not in MODULES: {added:?}; in MODULES, not reached: {dropped:?}"
+    );
 }
 
 // PRODUCT-CACHE-KEY-XTASK: no spec clause (tooling). The key this binary carries covers exactly `MODULES`, each with a
@@ -49,7 +53,13 @@ fn copy_tree(tag: &str) -> PathBuf {
     let base = scratch(tag);
     let dst = base.join("xtask");
     fs::create_dir_all(&dst).unwrap();
-    let st = std::process::Command::new("cp").arg("-r").arg(xtask().join("src")).arg(xtask().join("build.rs")).arg(&dst).status().unwrap();
+    let st = std::process::Command::new("cp")
+        .arg("-r")
+        .arg(xtask().join("src"))
+        .arg(xtask().join("build.rs"))
+        .arg(&dst)
+        .status()
+        .unwrap();
     assert!(st.success());
     for f in closure(&xtask()).unwrap().files.iter().filter(|f| f.starts_with("../")) {
         let to = normal_under(&dst, f);
@@ -88,7 +98,8 @@ fn append(p: &Path, text: &str) -> String {
 fn key_moves_only_with_the_product_build() {
     let x = copy_tree("edits");
     let base = key(&x, "base");
-    let keeps = ["src/policy.rs", "src/affected/output.rs", "src/so/tests.rs", "src/precheck.rs", "src/bench/counts.rs"];
+    let keeps =
+        ["src/policy.rs", "src/affected/output.rs", "src/so/tests.rs", "src/precheck.rs", "src/bench/counts.rs"];
     for f in keeps {
         let old = append(&x.join(f), "\nconst EDITED: u8 = 1;\n");
         assert_eq!(key(&x, "keep"), base, "an edit to {f} changed the product key");
@@ -106,7 +117,11 @@ fn key_moves_only_with_the_product_build() {
         assert_ne!(key(&x, "moves"), base, "an edit to {f} kept the product key");
         fs::write(x.join(f), old).unwrap();
     }
-    let so_arm = old_main.replacen("            (None, _, _) => so::run_so(&root),", "            (None, _, _) => so::run_so(&root).map(|v| v),", 1);
+    let so_arm = old_main.replacen(
+        "            (None, _, _) => so::run_so(&root),",
+        "            (None, _, _) => so::run_so(&root).map(|v| v),",
+        1,
+    );
     assert_ne!(so_arm, old_main);
     fs::write(&main, so_arm).unwrap();
     assert_ne!(key(&x, "moves"), base, "an edit to the so arm kept the product key");
@@ -136,9 +151,15 @@ fn impl_joins_and_test_only_paths() {
         &[
             ("build.rs", "fn main() {}\n"),
             ("src/main.rs", MAIN),
-            ("src/a.rs", "pub(crate) struct T;\npub(crate) fn run() {}\n#[cfg(test)]\nfn helper() {\n    crate::e::f();\n}\n#[cfg(test)]\nmod tests;\n"),
+            (
+                "src/a.rs",
+                "pub(crate) struct T;\npub(crate) fn run() {}\n#[cfg(test)]\nfn helper() {\n    crate::e::f();\n}\n#[cfg(test)]\nmod tests;\n",
+            ),
             ("src/a/tests.rs", "use crate::c::x;\n"),
-            ("src/b.rs", "use crate::a::T;\nimpl std::fmt::Display for T {\n    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n        write!(f, \"t\")\n    }\n}\n"),
+            (
+                "src/b.rs",
+                "use crate::a::T;\nimpl std::fmt::Display for T {\n    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n        write!(f, \"t\")\n    }\n}\n",
+            ),
             ("src/c.rs", "pub(crate) fn x() {}\n"),
             ("src/d.rs", "pub(crate) fn run() {}\n"),
             ("src/e.rs", "pub(crate) fn f() {}\n"),
