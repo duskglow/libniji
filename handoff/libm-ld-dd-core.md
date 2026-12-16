@@ -27,7 +27,20 @@ next runs for `expl`). No merge-base run was taken.
 | sinl (control) | 570.7 / 166.45 | 570.6 / 166.14 | 1084.9 |
 Zen 1 ns are unbooked and noisy (ranges in the log overlap); they are not a verdict.
 The dd path is 420 instructions against the prototype's ~176 for the kernel: about 200 are the head, `exp_special`,
-the `Num` conversion and the rounding test, shared with the integer path. Profile it before the next family.
+the `Num` conversion and the rounding test, shared with the integer path.
+
+Per-phase split of one FMA `expl` call (leg 2; callgrind on keke of the release `cbench_libm`, `CBENCH_ROWS=expl`,
+2048 calls; per call, by source file of the inlined code; job libm-ld-dd-core-2-ldddc2-prof):
+| phase | instr/call |
+|---|---|
+| dd core (`wide_dd_core.rs`, `fma.rs` intrinsics, `dd.rs`) | ~144 |
+| E1 reduction, integer (`wide_int_el::exp_reduce`) | ~51 |
+| rounding test (`wide_int::round_within`) | ~41 |
+| `exp_special` and decode (`wide.rs`, `float.rs`) | ~40 |
+| head and envelope (`mathret`, `hint`, `fpu`, `fpregs`, `hot`, export, `expl` symbol) | ~97 |
+| integer bit helpers (`uint_macros`, spread over the above) | ~23 |
+glibc's whole call is ~83. Only the head (D-10.140, not ours to touch) and the core's own phases are left to cut:
+a dd-native E1 reduction (no `u128` round trip) and a rounding test on the dd value are the next targets.
 
 ## Jobs (final head 335176b72)
 keke:libm-ld-dd-core-2-ldddc2-gate2 (rc 0), keke:libm-ld-dd-core-2-ldddc2-plants2 (4 CAUGHT, 1 EQUIVALENT),
@@ -35,9 +48,10 @@ keke:libm-ld-dd-core-2-ldddc2-counts (rc 0). Superseded: ldddc2-gate (static red
 ldddc2-plants (margin plant survived; fixed with the refusal test, `--release` dropped from plant commands).
 
 ## Not done / open
-* **Timing on Skylake-SP (booked)**: not taken. Booking 204 ended unused. `cargo xtask bench --stage` on keke:~/w/r5
-  failed (rc 1; log keke:~/work/ddc2-stage.txt, not yet read). Script ready: mei:~/work/LIBM-LD-DD-CORE-2/time.sh
-  `<tar>` (FMA, SSE2, FMA builds of one staged tree, rows expl, expl_upward, logl, sinl, `--runs 5`).
+* **Timing on Skylake-SP (booked)**: staging fixed in leg 2 (the first try lacked the tarball argument; `bench
+  --stage` takes `--only <bench>`, `bench --compare` takes the bench name as a positional and no `--staged`).
+  Staged tar of c0d3d393a: keke and mei `~/work/LIBM-LD-DD-CORE-2/stage.tar` (job ldddc2-stage2). time.sh on mei uses
+  `--tunables glibc.cpu.hwcaps=-FMA` for the SSE2 build (dry-run on keke rc 0, expl 511.9 instr). Booking 205.
 * Not retired: `wide_dd.rs` and the integer tier's FMA-build use for `expl` stay until the Skylake-SP timing shows
   no slower row (D-10.139).
 * Not moved yet: exp2l, exp10l, expm1l (the core takes `c, cs` already; they need `*_any_mxcsr` heads first), the
