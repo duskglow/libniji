@@ -17,12 +17,16 @@ items 2 and 4 each change two behaviours).
    * Planning: a step is planned at its measured peak plus 1/4, or at 3 GiB (the old `STEP_BYTES`) when it was never
      measured. It starts only if it fits `memory_room()` beside the steps already running. A step with nothing else
      running always starts.
-   * Cap stops: the step fails, the cgroup path's `oom_kill` count rose while it ran, or a signal ended the step
-     process. That is reported as `FAIL <step>: TOOLING, not the change: ... the 16.00 GiB memory cap ... measured
-     peak ...`, with no failing-test list.
+   * Cap stops: the step fails, and either the `oom_kill` count of xtask's own cgroup rose while it ran or a signal
+     ended the step process. Only the own cgroup's `memory.events` is read. Under `~/bin/gate` that is the
+     `MemoryMax` scope. On cgroup v2 the count is hierarchical, so it covers this run's steps and nothing else. An
+     ancestor's count includes sibling gates and is never read; an unreadable count is 0. The FAIL line says
+     `TOOLING, not the change: ... the 16.00 GiB memory cap ... measured peak ...`, and the step's failing tests are
+     still listed under it, since a kill need not be the step's only failure.
 3. Stopped build (`memory.rs`):
-   * `run_steps` writes `target/affected-build-in-progress` (`<unix start>\t<why>`) and removes it only when no step
-     was stopped.
+   * `run_steps` writes `target/affected-build-in-progress` (`<unix start>\t<why>`). A stopped step appends
+     `stopped\t<label>` to that run's marker; nothing is kept in process-global state. The run removes the marker
+     only when it holds no stopped line.
    * A run that finds the marker runs `cargo clean -p` on each workspace crate whose `deps/lib<name>-*.rlib` was
      written since the marker's start.
 4. Plants rows (`plants/parse.rs`): two kinds of row are now refused at read, naming the line and the field:
@@ -35,10 +39,15 @@ items 2 and 4 each change two behaviours).
    * normal path dependencies, including `workspace = true`;
    * optional dependencies, counted only when the dylib's features enable them;
    * build order.
-6. A workspace manifest change (`Cargo.toml` at the top or `crates/<c>/Cargo.toml`) selects `rust-dylib` (with
-   `example_steps`) in the per-fix bounded set. The top manifest, or the manifest of a crate `libc.a` links
-   (`reaches_image`), also selects `layout-check` and the start-up layout tests. The ld.so-only manifest keeps its
-   rule of no layout test.
+6. A workspace manifest change selects `rust-dylib` (with `example_steps`) in the per-fix bounded set. That covers
+   the top `Cargo.toml`, `crates/Cargo.toml` and `crates/<c>/Cargo.toml`. `layout-check` and the start-up layout
+   tests are also selected by:
+   * `crates/Cargo.toml` (`PRODUCT_MANIFEST`): the product workspace root, whose `[profile.fast]` and
+     `[profile.release]` build libc.a, libc.so.6 and ld.so;
+   * the top manifest: its `[workspace.dependencies]` and lints reach the core crates, which that workspace
+     owns. Its `[profile.*]` tables do not reach the image;
+   * the manifest of a crate `libc.a` links (`reaches_image`).
+   The ld.so-only manifest keeps its rule of no layout test.
 
 ## Decisions in force / open questions
 
@@ -50,13 +59,29 @@ items 2 and 4 each change two behaviours).
   clean (item 3). Measured planning should keep the cap from being reached at all.
 - Item 3 test: a unit-level rerun (the marker plus a recorded fake cargo), not a real killed `cargo build`. A real
   kill does not reliably reproduce the stale rlib.
-- Item 6: "the hot crates" was read as their `[profile.*.package.<crate>]` entries in the root manifest, so any
-  workspace manifest change selects the steps. The release-profile (NIJI_FULL_PROFILE) variant of `layout-check` is
-  not a selectable step in `affected`, so `layout-check` runs on the gate's profile and the train's FULL gate covers
-  the release profile. RULING NEEDED if a separate release-profile layout step is wanted.
+- Item 6 (ruling #13097): a manifest change selects the gate-profile `layout-check` plus the layout tests, and the
+  train's FULL gate covers the release profile. Add a release-profile step only if a manifest change ever moves the
+  shipped layout and not the gate profile's.
 - The admission arithmetic inside `run_steps` (reserve and release) has no plant of its own. `admits` is planted.
+
+## Review round 1 (XTASK-GATE-HONEST-2)
+
+Both blocking findings of CR-XTASK-GATE-HONEST-R1 are fixed: the own-cgroup kill count (item 2), the per-run stop
+record (item 3), and `crates/Cargo.toml` selecting the layout (item 6). Plants: `handoff/XTASK-GATE-HONEST-2-plants.txt`.
+
+Review notes not addressed (not blocking, left for a follow-up):
+* the cost of the 200 ms `smaps_rollup` sampling is unmeasured;
+* peaks and the marker live under a hard-coded `<root>/target`, so `CARGO_TARGET_DIR` is ignored. A fresh `target/`
+  plans every step at the 3 GiB fallback;
+* the marker's pid is not checked for liveness;
+* `rust_dylib::read_manifest` misses `[dependencies.<name>]`, `[target.*]` and multi-line arrays, so it fails
+  open. It duplicates `repo.rs` `parse_manifest`, and `run.rs` `workspace_names` duplicates the members parse.
+
+Also left: a stop in one step can still be attributed to another step of the same run that failed at the same time,
+since the cgroup is shared by the run's steps. That step's failing tests are listed regardless.
 
 ## Next step
 
-Nothing remains if the gate and plants are green. Otherwise read `~/logs/xtask-gate-honest-{gate,plants}.log` on
-the role (labels gate3, plants4 prove the final head; gate, gate2, plants, plants2, plants3 are superseded).
+Nothing remains if the gate and plants are green. Otherwise read the logs on the role:
+`~/logs/xtask-gate-honest-2-gate.log` and `~/logs/xtask-gate-honest-2-plants.log`. Then the follow-up notes above,
+starting with the shared manifest reader.
