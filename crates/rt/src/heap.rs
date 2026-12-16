@@ -1519,7 +1519,8 @@ impl Heap {
     }
 
     /// Park the calling thread's cache (its thread is exiting): its large blocks are unmapped,
-    /// its slabs stay with it, and the next new thread on its shard takes it over (D-3.11).
+    /// its empty slabs go to their shards, its slabs with live blocks stay with it, and the
+    /// next new thread on its shard takes it over (D-3.11, D-3.33).
     pub fn park<S: Sys, P: Pages>(&self, sys: &S, pages: &P) {
         if let (Some(c), Some(slot)) = (Self::own_cache(pages), pages.cache_slot()) {
             slot.store(0, Relaxed);
@@ -1562,9 +1563,30 @@ impl Heap {
         }
     }
 
+    /// The identifiers of the parked caches still holding an empty slab or a kept large block,
+    /// written into `out`; returns how many were found, counting those that did not fit.
+    /// Self-test only: a parked cache keeps nothing that only reuse would need (D-3.33).
+    pub fn parked_holding<P: Pages>(&self, pages: &P, out: &mut [u64]) -> usize {
+        let mut n = 0;
+        for id in 1..=w64(self.ncaches.load(Acquire)) {
+            let Some(k) = self.cache_at(pages, id).filter(|k| k.get(C_PARKED) != 0) else { continue };
+            let empty_slab = (0..NCLASSES).any(|c| {
+                k.class(c, K_CUR).checked_sub(1).is_some_and(|s| Self::live_bits(self.record(pages, s), c) == 0)
+            });
+            if empty_slab || k.get(C_LARGE_N) != 0 {
+                if let Some(slot) = out.get_mut(n) {
+                    *slot = id;
+                }
+                n += 1;
+            }
+        }
+        n
+    }
+
     fn park_cache<S: Sys, P: Pages>(&self, sys: &S, pages: &P, c: &Cache<'_>) {
         self.drop_large(Shared, sys, pages, c, 0);
         self.collect(sys, pages, c);
+        self.retire_all(sys, pages, c);
         let sh = &self.shards[uz(c.get(C_SHARD)) % SHARDS];
         let _g = sh.lock.lock(sys);
         c.set(C_POOL, sh.pool.load(Relaxed));
@@ -1702,6 +1724,21 @@ impl Heap {
             }
         }
         k.set_class(c, K_CUR, 0);
+    }
+
+    /// Every current slab of cache `k` (its thread is exiting) stops being current: an empty one
+    /// goes back to its shard, which discards those past its kept count; one with live blocks
+    /// is listed for the cache's next thread (D-3.33).
+    #[cold]
+    #[inline(never)]
+    fn retire_all<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>) {
+        for c in 0..NCLASSES {
+            if let Some(s) = k.class(c, K_CUR).checked_sub(1) {
+                self.retire_current(pages, k, c);
+                let used = self.record(pages, s).head[R_USED].load(Relaxed);
+                self.after_free(sys, pages, k, c, s, used);
+            }
+        }
     }
 
     /// [`Heap::refill`] of class `c` found no slab of the class with a free block and would take

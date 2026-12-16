@@ -1902,6 +1902,90 @@ fn emptied_slabs_past_the_kept_count_give_their_pages_back() {
 }
 
 #[test]
+fn exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches() {
+    // Trace: no spec clause (footprint: a parked cache holds no empty slab and no kept large
+    // block, D-3.13, D-3.33; docs/plans/MEM-FOOTPRINT.md P2).
+    let _wd = Watchdog::new("exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches", 60);
+    const SLAB: usize = 1 << 18;
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let alloc = |n| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap().addr;
+    // The main thread's live set, before any worker starts.
+    let main: Vec<usize> = (0..64).map(|_| alloc(48)).collect();
+    // A GUI-shaped pool, all alive at once: each worker allocates blocks of every class and
+    // image-sized large blocks, frees them all, and exits.
+    const WORKERS: usize = 6;
+    let sets: Vec<Vec<usize>> = (1..=WORKERS)
+        .map(|t| {
+            pages.thread.set(t);
+            let mut live: Vec<usize> = CLASSES.iter().flat_map(|&size| [alloc(size), alloc(size), alloc(size)]).collect();
+            live.extend((0..3000).map(|i| alloc(16 + (i * 40) % 1024)));
+            live.extend((0..4).map(|_| alloc(1 << 20)));
+            live
+        })
+        .collect();
+    for (t, live) in sets.into_iter().enumerate() {
+        pages.thread.set(t + 1);
+        for p in live {
+            heap.free(&CSys, &pages, p).unwrap();
+        }
+        heap.park(&CSys, &pages);
+    }
+    pages.thread.set(0);
+    let mut ids = [0u64; 8];
+    assert_eq!(heap.parked_ids(&pages, &mut ids), WORKERS, "every worker's cache is parked");
+    assert_eq!(heap.parked_holding(&pages, &mut ids), 0, "a parked cache holds an empty slab or a large block: {ids:?}");
+    let s = heap.stats(&CSys, &pages);
+    assert_eq!((s.large_blocks, s.large_mapped), (0, 0), "the kept large blocks were unmapped at exit");
+    assert!(s.empty_slabs >= CLASSES.len(), "every class's slab went back: {} empty", s.empty_slabs);
+    // Back near the pre-thread level: of the emptied slabs, only the shard's kept count stays
+    // resident (what a trim still finds to discard).
+    let before = *pages.discarded.borrow();
+    heap.trim(&CSys, &pages);
+    let resident = (*pages.discarded.borrow() - before) / SLAB;
+    assert!(resident <= KEEP_EMPTY, "{resident} emptied slabs still resident");
+    assert_eq!(s.in_use, main.len() * 48, "the main thread's set is untouched");
+    for p in main {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+}
+
+#[test]
+fn blocks_of_an_exited_thread_are_freed_by_another_and_reused() {
+    // Clauses: s3_1_f_3 (D-3.11, D-3.33: remote frees into a parked cache, whose slabs with
+    // live blocks stay listed with it).
+    let _wd = Watchdog::new("blocks_of_an_exited_thread_are_freed_by_another_and_reused", 60);
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let alloc = |n| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap().addr;
+    // Thread 2 is running (it has a cache of its own). Worker 1 makes blocks (a full slab, a
+    // current one, a large one), hands them over and exits.
+    pages.thread.set(2);
+    let own = alloc(48);
+    pages.thread.set(1);
+    let made: Vec<usize> = (0..7000).map(|_| alloc(48)).collect();
+    let big = alloc(1 << 20);
+    let gone = heap.own_cache_id(&pages);
+    heap.park(&CSys, &pages);
+    // Thread 2 frees them all: remote frees into the parked cache, every one checked.
+    pages.thread.set(2);
+    for &p in made.iter().chain([&big]) {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    assert_eq!(heap.free(&CSys, &pages, made[6999]), Err(Misuse::DoubleFree), "detected in a parked cache's slab");
+    assert_eq!(heap.stats(&CSys, &pages).in_use, 48, "only thread 2's own block is live");
+    // The next new thread takes the parked cache over and reuses the freed blocks.
+    pages.thread.set(3);
+    let again = alloc(48);
+    assert_eq!(heap.own_cache_id(&pages), gone, "the parked cache is taken over");
+    assert!(made.contains(&again), "a block freed into the parked cache is reused");
+    heap.free(&CSys, &pages, again).unwrap();
+    heap.park(&CSys, &pages);
+    let mut ids = [0u64; 1];
+    assert_eq!(heap.parked_holding(&pages, &mut ids), 0);
+}
+
+#[test]
 fn a_pointer_past_a_slabs_last_block_is_invalid() {
     // Clauses: s3_1_f_3 (D-3.11, D-3.13: an address that is not a block's start is misuse).
     const SLAB: usize = 1 << 18;
