@@ -47,6 +47,15 @@ of an address) leaves the counts above. Per-object probe faults under perf: base
 current next are identical in that file; its three 12-16 commits only lowered rows). Nothing to pay back; every row
 above is level or lower.
 
+## This run (-3): jobs on 645567d31 (mei s1)
+
+* `layout-trace-measured-3-ltm3-gate2`: direct gate green (15 suites, 3388 passed; FULL is the train's: the
+  traced-keys fragment is no path the selection knows). The same trace set as -2, so no layout moved: dynamic true 45
+  (exact bound), locale 67, tool 72 on this Skylake-SP host.
+* `layout-trace-measured-3-ltm3-plants3`: 4 plants, 4 CAUGHT (handoff/LAYOUT-TRACE-MEASURED-3-plants.txt).
+* Superseded: `ltm3-plants` (3 plants caught, before the rows file), `ltm3-gate` (red: the products build read
+  hot_text_products.rs outside the product cache key, the reason dyn_rows.txt exists), `ltm3-plants2` (same tree).
+
 ## Open / next
 
 * Known gap: the dynamic `locale` and `tool` rows (DYN_RATIO/locale, DYN_RATIO/tool) are not traced as dynamic

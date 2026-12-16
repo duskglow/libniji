@@ -3,3 +3,8 @@ trace-swap | tools/hottext/ldso_trace.sh | lit:trace_set "$work/libc.true.names"
 rows-derived | tools/hottext/dyn_rows.txt | lit:locale untraced libc.so.6 lays its text past start-up out from the dyn-tool probe and the static traces, so other size changes can still move its pages ==> locale traced | cargo xtask so | msg:ldso_trace: coverage: the ld.so trace set misses page_faults locale | layout:traced
 exit-path | tools/hottext/dyn_link.sh | lit:"$P/niji-crt1.o" "$begin" "$src" ==> "$P/niji-crt1.o" -Wl,--defsym=__dso_handle=0 "$src" | cargo xtask so | msg:ldso_trace: coverage: the libc.so.6 page_faults true trace never ran __cxa_finalize | layout:traced
 reasons-scan | xtask/src/affected/repo.rs | lit:        && !rel.strip_prefix(crate::tracedset::REASONS_DIR).is_some_and(|r| r.starts_with('/')) ==>         && true | cargo test -p xtask --bin xtask -- affected::tests::layout_manifest_names_select_the_layout_check | msg:a layout-manifest name must not escalate
+# cargo xtask plants results (job layout-trace-measured-3-ltm3-plants3 on 645567d31: 4 plants: 4 CAUGHT, 0 SURVIVED, 0 WARN):
+# trace-swap: CAUGHT (ldso_trace: coverage: the libc.so.6 trace set misses page_faults true)
+# rows-derived: CAUGHT (ldso_trace: coverage: the ld.so trace set misses page_faults locale)
+# exit-path: CAUGHT (ldso_trace: coverage: the libc.so.6 page_faults true trace never ran __cxa_finalize)
+# reasons-scan: CAUGHT (affected::tests::layout_manifest_names_select_the_layout_check)
