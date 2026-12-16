@@ -410,6 +410,12 @@ typedef struct __locale_struct * __locale_t;
 typedef struct __locale_struct * locale_t;
 # endif
 #endif
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
+# ifndef __NIJI_D_isblank
+#  define __NIJI_D_isblank 1
+extern int isblank (int) __NIJI_NOTHROW;
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D___ctype_b_loc
 #  define __NIJI_D___ctype_b_loc 1
@@ -482,13 +488,7 @@ extern int toupper (int) __NIJI_NOTHROW;
 extern int isctype (int, int) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_ISOC99
-# ifndef __NIJI_D_isblank
-#  define __NIJI_D_isblank 1
-extern int isblank (int) __NIJI_NOTHROW;
-# endif
-#endif
-#if defined __USE_MISC || defined __USE_XOPEN
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D__tolower
 #  define __NIJI_D__tolower 1
 extern int _tolower (int) __NIJI_NOTHROW;
@@ -697,7 +697,7 @@ __NIJI_END_C
 # define isspace(c) __isctype ((c), _ISspace)
 # define isupper(c) __isctype ((c), _ISupper)
 # define isxdigit(c) __isctype ((c), _ISxdigit)
-#if defined __USE_ISOC99 && __NIJI_CXX < 1
+#if (defined __USE_ISOC99 || defined __USE_ISOC11) && __NIJI_CXX < 1
 #  define isblank(c) __isctype ((c), _ISblank)
 #endif
 /* tolower and toupper are macros in C when the compiler optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE),
@@ -710,11 +710,11 @@ __NIJI_END_C
 
 /* The macros below are macros in C and in C++ (visibility.tsv), except under __NO_CTYPE (above). */
 #ifndef __NO_CTYPE
-#if defined __USE_MISC || defined __USE_XOPEN
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define _tolower(c) ((int) (*__ctype_tolower_loc ())[(int) (c)])
 # define _toupper(c) ((int) (*__ctype_toupper_loc ())[(int) (c)])
 #endif
-#if defined __USE_MISC || defined __USE_XOPEN
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define isascii(c) ((((c) & ~0x7f)) == 0)
 # define toascii(c) ((c) & 0x7f)
 #endif

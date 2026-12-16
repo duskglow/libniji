@@ -109,8 +109,12 @@ impl Lit {
     }
     pub(crate) fn render(&self) -> String {
         let col = LEVEL_COLS[self.col].0;
-        if let Some((_, _, u)) = USE_NAMES.iter().find(|(c, t, _)| *c == col && *t == self.thr) {
-            return format!("{}defined {u}", if self.neg { "!" } else { "" });
+        if USE_NAMES.iter().any(|(c, t, _)| *c == col && *t == self.thr) {
+            // The levels of a column nest, and the condition search relies on it: a name stands for its threshold or
+            // any higher one, so a program's own higher name (`__USE_XOPEN2K`) also brings what the lower ones gate.
+            let names: Vec<String> = USE_NAMES.iter().filter(|(c, t, _)| *c == col && *t >= self.thr).map(|(_, _, u)| format!("defined {u}")).collect();
+            let any = if names.len() == 1 { names[0].clone() } else { format!("({})", names.join(" || ")) };
+            return format!("{}{any}", if self.neg { "!" } else { "" });
         }
         let name = LEVEL_COLS[self.col].1;
         match (self.thr, self.neg) {

@@ -112,15 +112,30 @@ fn use_names_follow_features_levels() {
         let level = LEVEL_COLS.iter().find(|c| c.0 == *col).unwrap().1;
         let want = if *thr == 0 { format!("#if {level}") } else { format!("#if {level} >= {thr}") };
         let at = lines.iter().position(|l| *l == format!("# define {name} 1")).unwrap_or_else(|| panic!("features.h.in defines no {name}"));
-        let gate = lines[..at].iter().rev().find(|l| l.starts_with("#if")).unwrap();
+        // The directive governing the define: an `#if` right above it, not an `#elif`/`#else` branch or a nested one.
+        let gate = lines[..at].iter().rev().find(|l| l.starts_with('#') && !l.starts_with("# ")).unwrap();
         let rest = gate.strip_prefix(want.as_str()).unwrap_or_else(|| panic!("{name}: governed by {gate:?}, not {want}"));
-        assert!(rest.is_empty() || rest.starts_with(" ||"), "{name}: {gate:?} is not {want} (or a disjunction it implies)");
+        let Some(extra) = rest.strip_prefix(" || ") else {
+            assert!(rest.is_empty(), "{name}: {gate:?} is not {want}");
+            continue;
+        };
+        // Any further disjunct must imply the level: an earlier raise `#if ...<extra>... <level> < R`, then
+        // `# define <level> R'` with R' >= the threshold (features.h's _REENTRANT and MISC raises).
+        let raised = (0..at).any(|i| {
+            let l = lines[i];
+            l.starts_with("#if") && l.contains(extra) && l.contains(&format!("{level} < "))
+                && lines[i + 1..(i + 4).min(at)].iter().any(|d| d.strip_prefix(&format!("# define {level} ")).and_then(|v| v.parse::<i64>().ok()).is_some_and(|v| v >= *thr))
+        });
+        assert!(raised, "{name}: {gate:?}: no earlier raise makes {extra:?} imply {want}");
     }
     // Rendering: a mapped literal tests the name, an unmapped one the level.
     let xsi = LEVEL_COLS.iter().position(|c| c.0 == "xsi").unwrap();
     let isoc = LEVEL_COLS.iter().position(|c| c.0 == "isoc").unwrap();
-    assert_eq!(Lit { col: xsi, thr: 400, neg: false }.render(), "defined __USE_XOPEN");
-    assert_eq!(Lit { col: xsi, thr: 500, neg: true }.render(), "!defined __USE_UNIX98");
+    // A name also accepts the higher names of its column (the levels nest).
+    assert_eq!(Lit { col: xsi, thr: 700, neg: false }.render(), "defined __USE_XOPEN2K8XSI");
+    assert_eq!(Lit { col: xsi, thr: 500, neg: true }.render(), "!(defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)");
+    let posix = LEVEL_COLS.iter().position(|c| c.0 == "posix").unwrap();
+    assert_eq!(Lit { col: posix, thr: 199309, neg: false }.render(), "(defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)");
     assert_eq!(Lit { col: isoc, thr: 2023, neg: false }.render(), "__NIJI_ISOC >= 2023");
 }
 

@@ -37,7 +37,7 @@ typedef unsigned int speed_t;
 typedef unsigned int tcflag_t;
 # endif
 #endif
-#if defined __USE_XOPEN2K8 || defined __USE_XOPEN_EXTENDED
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
 #  ifdef __INT64_TYPE__
@@ -493,7 +493,7 @@ struct termios;
 extern int cfsetspeed (struct termios *, speed_t) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_XOPEN2K8 || defined __USE_XOPEN_EXTENDED
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_tcgetsid
 #  define __NIJI_D_tcgetsid 1
 extern __pid_t tcgetsid (int) __NIJI_NOTHROW;
@@ -593,7 +593,7 @@ extern __pid_t tcgetsid (int) __NIJI_NOTHROW;
 #  define OFDEL 128
 # endif
 #endif
-#if defined __USE_MISC || defined __USE_XOPEN
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef NLDLY
 #  define NLDLY 256
 # endif
@@ -833,7 +833,7 @@ extern __pid_t tcgetsid (int) __NIJI_NOTHROW;
 #  define ICANON 2
 # endif
 #endif
-#if defined __USE_MISC || (!defined __USE_XOPEN2K && defined __USE_XOPEN)
+#if defined __USE_MISC || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # ifndef XCASE
 #  define XCASE 4
 # endif

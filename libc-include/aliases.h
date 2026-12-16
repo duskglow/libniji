@@ -24,7 +24,7 @@ struct aliasent {
 };
 # endif
 #endif
-#if defined __USE_POSIX199506
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {

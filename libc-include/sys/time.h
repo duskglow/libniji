@@ -10,6 +10,18 @@
 
 __NIJI_BEGIN_C
 
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_struct_timespec
+#  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
+struct timespec {
+  long tv_sec;
+  long tv_nsec;
+};
+#  endif
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D_struct_timeval
 #  define __NIJI_D_struct_timeval 1
@@ -47,18 +59,6 @@ struct timezone {
   int tz_minuteswest;
   int tz_dsttime;
 };
-# endif
-#endif
-#if defined __USE_XOPEN2K
-# ifndef __NIJI_D_struct_timespec
-#  define __NIJI_D_struct_timespec 1
-#  ifndef _STRUCT_TIMESPEC
-#   define _STRUCT_TIMESPEC 1
-struct timespec {
-  long tv_sec;
-  long tv_nsec;
-};
-#  endif
 # endif
 #endif
 #if 1
@@ -479,6 +479,21 @@ typedef long time_t;
 typedef long fd_mask;
 # endif
 #endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D___sigset_t
+#  define __NIJI_D___sigset_t 1
+typedef struct {
+  unsigned long __val[16];
+} __sigset_t;
+# endif
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_pselect
+#  define __NIJI_D_pselect 1
+extern int pselect (int, fd_set *, fd_set *, fd_set *, const struct timespec *, const __sigset_t *);
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D___itimer_which_t
 #  define __NIJI_D___itimer_which_t 1
@@ -564,25 +579,10 @@ struct timezone;
 extern int settimeofday (const struct timeval *, const struct timezone *) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_XOPEN2K
-# ifndef __NIJI_D___sigset_t
-#  define __NIJI_D___sigset_t 1
-typedef struct {
-  unsigned long __val[16];
-} __sigset_t;
-# endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_pselect
-#  define __NIJI_D_pselect 1
-extern int pselect (int, fd_set *, fd_set *, fd_set *, const struct timespec *, const __sigset_t *);
-# endif
-#endif
 #if 1
 # define __FD_SETSIZE 1024
 #endif
-#if defined __USE_XOPEN2K
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_m___LITTLE_ENDIAN
 #  define __NIJI_D_m___LITTLE_ENDIAN 1
 # define __LITTLE_ENDIAN 1234

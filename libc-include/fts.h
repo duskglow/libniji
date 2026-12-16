@@ -65,6 +65,16 @@ struct _ftsent64 {
 };
 # endif
 #endif
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D_FTS
 #  define __NIJI_D_FTS 1
@@ -157,16 +167,6 @@ struct _ftsent64 {
 # ifndef __NIJI_D_FTSENT64
 #  define __NIJI_D_FTSENT64 1
 typedef struct _ftsent64 FTSENT64;
-# endif
-#endif
-#if defined __USE_POSIX199506
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1

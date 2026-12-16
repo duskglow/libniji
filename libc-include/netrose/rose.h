@@ -169,14 +169,8 @@ struct sockaddr_rose {
   ax25_address srose_digi;
 };
 # endif
-# ifndef __NIJI_D_rose_address
-#  define __NIJI_D_rose_address 1
-typedef struct {
-  char rose_addr[5];
-} rose_address;
-# endif
 #endif
-#if defined __USE_POSIX199506
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -187,6 +181,12 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D_rose_address
+#  define __NIJI_D_rose_address 1
+typedef struct {
+  char rose_addr[5];
+} rose_address;
+# endif
 # define SOL_ROSE 260
 # define ROSE_MTU 251
 # define ROSE_MAX_DIGIS 6

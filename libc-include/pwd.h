@@ -23,6 +23,18 @@ struct passwd {
   char * pw_shell;
 };
 # endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_gid_t
+#  define __NIJI_D_gid_t 1
+typedef unsigned int gid_t;
+# endif
+# ifndef __NIJI_D_uid_t
+#  define __NIJI_D_uid_t 1
+typedef unsigned int uid_t;
+# endif
+#endif
+#if 1
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
 #  ifdef __INT64_TYPE__
@@ -415,14 +427,20 @@ struct _IO_FILE;
 typedef struct _IO_FILE FILE;
 # endif
 #endif
-#if defined __USE_XOPEN2K || defined __USE_XOPEN
-# ifndef __NIJI_D_gid_t
-#  define __NIJI_D_gid_t 1
-typedef unsigned int gid_t;
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __cplusplus
+struct passwd;
 # endif
-# ifndef __NIJI_D_uid_t
-#  define __NIJI_D_uid_t 1
-typedef unsigned int uid_t;
+# ifndef __NIJI_D_getpwnam_r
+#  define __NIJI_D_getpwnam_r 1
+extern int getpwnam_r (const char *, struct passwd *, char *, size_t, struct passwd **) __attribute__ ((__nonnull__ (1, 2, 3, 5)));
+# endif
+# ifndef __cplusplus
+struct passwd;
+# endif
+# ifndef __NIJI_D_getpwuid_r
+#  define __NIJI_D_getpwuid_r 1
+extern int getpwuid_r (__uid_t, struct passwd *, char *, size_t, struct passwd **) __attribute__ ((__nonnull__ (2, 3, 5)));
 # endif
 #endif
 #if 1
@@ -477,7 +495,7 @@ struct passwd;
 extern int putpwent (const struct passwd *, FILE *);
 # endif
 #endif
-#if defined __USE_MISC || defined __USE_XOPEN_EXTENDED
+#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_endpwent
 #  define __NIJI_D_endpwent 1
 extern void endpwent (void);
@@ -492,22 +510,6 @@ extern struct passwd *getpwent (void);
 # ifndef __NIJI_D_setpwent
 #  define __NIJI_D_setpwent 1
 extern void setpwent (void);
-# endif
-#endif
-#if defined __USE_POSIX
-# ifndef __cplusplus
-struct passwd;
-# endif
-# ifndef __NIJI_D_getpwnam_r
-#  define __NIJI_D_getpwnam_r 1
-extern int getpwnam_r (const char *, struct passwd *, char *, size_t, struct passwd **) __attribute__ ((__nonnull__ (1, 2, 3, 5)));
-# endif
-# ifndef __cplusplus
-struct passwd;
-# endif
-# ifndef __NIJI_D_getpwuid_r
-#  define __NIJI_D_getpwuid_r 1
-extern int getpwuid_r (__uid_t, struct passwd *, char *, size_t, struct passwd **) __attribute__ ((__nonnull__ (2, 3, 5)));
 # endif
 #endif
 #if 1

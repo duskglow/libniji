@@ -34,6 +34,12 @@ struct dirent64 {
 };
 # endif
 #endif
+#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_ino_t
+#  define __NIJI_D_ino_t 1
+typedef unsigned long ino_t;
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D_struct___dirstream
 #  define __NIJI_D_struct___dirstream 1
@@ -428,12 +434,6 @@ typedef unsigned long ino64_t;
 #  endif
 # endif
 #endif
-#if defined __USE_XOPEN
-# ifndef __NIJI_D_ino_t
-#  define __NIJI_D_ino_t 1
-typedef unsigned long ino_t;
-# endif
-#endif
 #if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
@@ -442,6 +442,36 @@ typedef __SIZE_TYPE__ size_t;
 #  else
 typedef unsigned long size_t;
 #  endif
+# endif
+#endif
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __cplusplus
+struct dirent;
+# endif
+# ifndef __NIJI_D_readdir_r
+#  define __NIJI_D_readdir_r 1
+#  if __NIJI_FOB64
+extern int readdir_r (DIR *, struct dirent *, struct dirent **) __asm__ ("readdir64_r") __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
+#  elif ((defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !__NIJI_FOB64) || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
+#   if __NIJI_FOB64
+extern int readdir_r (DIR *, struct dirent *, struct dirent **) __asm__ ("readdir64_r") __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
+#   else
+extern int readdir_r (DIR *, struct dirent *, struct dirent **) __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
+#   endif
+#  endif
+# endif
+#endif
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && defined __USE_LARGEFILE64
+# ifndef __NIJI_D_getdirentries64
+#  define __NIJI_D_getdirentries64 1
+extern __ssize_t getdirentries64 (int, char *, size_t, __off64_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
+# endif
+# ifndef __cplusplus
+struct dirent64;
+# endif
+# ifndef __NIJI_D_readdir64_r
+#  define __NIJI_D_readdir64_r 1
+extern int readdir64_r (DIR *, struct dirent64 *, struct dirent64 **) __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
 # endif
 #endif
 #if 1
@@ -550,7 +580,7 @@ extern __ssize_t getdirentries (int, char *, size_t, __off64_t *) __NIJI_NOTHROW
 #  endif
 # endif
 #endif
-#if defined __USE_MISC || defined __USE_XOPEN
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_seekdir
 #  define __NIJI_D_seekdir 1
 extern void seekdir (DIR *, long int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
@@ -558,36 +588,6 @@ extern void seekdir (DIR *, long int) __NIJI_NOTHROW __attribute__ ((__nonnull__
 # ifndef __NIJI_D_telldir
 #  define __NIJI_D_telldir 1
 extern long int telldir (DIR *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if defined __USE_POSIX
-# ifndef __cplusplus
-struct dirent;
-# endif
-# ifndef __NIJI_D_readdir_r
-#  define __NIJI_D_readdir_r 1
-#  if __NIJI_FOB64
-extern int readdir_r (DIR *, struct dirent *, struct dirent **) __asm__ ("readdir64_r") __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
-#  elif (defined __USE_POSIX && !__NIJI_FOB64) || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
-#   if __NIJI_FOB64
-extern int readdir_r (DIR *, struct dirent *, struct dirent **) __asm__ ("readdir64_r") __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
-#   else
-extern int readdir_r (DIR *, struct dirent *, struct dirent **) __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
-#   endif
-#  endif
-# endif
-#endif
-#if defined __USE_POSIX && defined __USE_LARGEFILE64
-# ifndef __NIJI_D_getdirentries64
-#  define __NIJI_D_getdirentries64 1
-extern __ssize_t getdirentries64 (int, char *, size_t, __off64_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
-# endif
-# ifndef __cplusplus
-struct dirent64;
-# endif
-# ifndef __NIJI_D_readdir64_r
-#  define __NIJI_D_readdir64_r 1
-extern int readdir64_r (DIR *, struct dirent64 *, struct dirent64 **) __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
 # endif
 #endif
 #if defined __USE_XOPEN2K8

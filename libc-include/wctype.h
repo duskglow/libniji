@@ -424,6 +424,12 @@ typedef struct __locale_struct * __locale_t;
 typedef struct __locale_struct * locale_t;
 # endif
 #endif
+#if (defined __USE_ISOC99 || defined __USE_ISOC11)
+# ifndef __NIJI_D_iswblank
+#  define __NIJI_D_iswblank 1
+extern int iswblank (wint_t) __NIJI_NOTHROW;
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D_iswalnum
 #  define __NIJI_D_iswalnum 1
@@ -492,12 +498,6 @@ extern wctrans_t wctrans (const char *) __NIJI_NOTHROW;
 # ifndef __NIJI_D_wctype
 #  define __NIJI_D_wctype 1
 extern wctype_t wctype (const char *) __NIJI_NOTHROW;
-# endif
-#endif
-#if defined __USE_ISOC99
-# ifndef __NIJI_D_iswblank
-#  define __NIJI_D_iswblank 1
-extern int iswblank (wint_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_XOPEN2K8

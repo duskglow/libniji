@@ -1647,7 +1647,7 @@ enum {
 # define YESEXPR __YESEXPR
 # define NOEXPR __NOEXPR
 #endif
-#if defined __USE_GNU || (!defined __USE_XOPEN2K && defined __USE_XOPEN)
+#if defined __USE_GNU || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # define YESSTR __YESSTR
 # define NOSTR __NOSTR
 #endif

@@ -10,6 +10,48 @@
 
 __NIJI_BEGIN_C
 
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && defined __USE_LARGEFILE64
+# ifndef __NIJI_D_off64_t
+#  define __NIJI_D_off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ off64_t;
+#  else
+typedef long off64_t;
+#  endif
+# endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_gid_t
+#  define __NIJI_D_gid_t 1
+typedef unsigned int gid_t;
+# endif
+# ifndef __NIJI_D_off_t
+#  define __NIJI_D_off_t 1
+typedef long off_t;
+# endif
+# ifndef __NIJI_D_pid_t
+#  define __NIJI_D_pid_t 1
+typedef int pid_t;
+# endif
+# ifndef __NIJI_D_uid_t
+#  define __NIJI_D_uid_t 1
+typedef unsigned int uid_t;
+# endif
+# ifndef __NIJI_D_useconds_t
+#  define __NIJI_D_useconds_t 1
+typedef unsigned int useconds_t;
+# endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_intptr_t
+#  define __NIJI_D_intptr_t 1
+#  ifdef __INTPTR_TYPE__
+typedef __INTPTR_TYPE__ intptr_t;
+#  else
+typedef long intptr_t;
+#  endif
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
@@ -401,67 +443,13 @@ typedef long ssize_t;
 #  endif
 # endif
 #endif
-#if defined __USE_MISC || defined __USE_XOPEN
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_socklen_t
 #  define __NIJI_D_socklen_t 1
 typedef unsigned int socklen_t;
 # endif
 #endif
-#if defined __USE_POSIX && defined __USE_LARGEFILE64
-# ifndef __NIJI_D_off64_t
-#  define __NIJI_D_off64_t 1
-#  ifdef __INT64_TYPE__
-typedef __INT64_TYPE__ off64_t;
-#  else
-typedef long off64_t;
-#  endif
-# endif
-#endif
-#if defined __USE_XOPEN2K || defined __USE_XOPEN
-# ifndef __NIJI_D_gid_t
-#  define __NIJI_D_gid_t 1
-typedef unsigned int gid_t;
-# endif
-# ifndef __NIJI_D_off_t
-#  define __NIJI_D_off_t 1
-typedef long off_t;
-# endif
-# ifndef __NIJI_D_pid_t
-#  define __NIJI_D_pid_t 1
-typedef int pid_t;
-# endif
-# ifndef __NIJI_D_uid_t
-#  define __NIJI_D_uid_t 1
-typedef unsigned int uid_t;
-# endif
-# ifndef __NIJI_D_useconds_t
-#  define __NIJI_D_useconds_t 1
-typedef unsigned int useconds_t;
-# endif
-#endif
-#if defined __USE_XOPEN2K || defined __USE_XOPEN_EXTENDED
-# ifndef __NIJI_D_intptr_t
-#  define __NIJI_D_intptr_t 1
-#  ifdef __INTPTR_TYPE__
-typedef __INTPTR_TYPE__ intptr_t;
-#  else
-typedef long intptr_t;
-#  endif
-# endif
-#endif
-#if 1
-# ifndef __NIJI_D___environ
-#  define __NIJI_D___environ 1
-extern char * * __environ;
-# endif
-#endif
-#if defined __USE_GNU
-# ifndef __NIJI_D_environ
-#  define __NIJI_D_environ 1
-extern char * * environ;
-# endif
-#endif
-#if defined __USE_POSIX2
+#if (defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_optarg
 #  define __NIJI_D_optarg 1
 extern char * optarg;
@@ -479,13 +467,25 @@ extern int optind;
 extern int optopt;
 # endif
 #endif
-#if !defined __USE_XOPEN2K && defined __USE_UNIX98
+#if 1
+# ifndef __NIJI_D___environ
+#  define __NIJI_D___environ 1
+extern char * * __environ;
+# endif
+#endif
+#if defined __USE_GNU
+# ifndef __NIJI_D_environ
+#  define __NIJI_D_environ 1
+extern char * * environ;
+# endif
+#endif
+#if !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_pthread_atfork
 #  define __NIJI_D_pthread_atfork 1
 extern int pthread_atfork (void (*) (void), void (*) (void), void (*) (void)) __NIJI_NOTHROW;
 # endif
 #endif
-#if !defined __USE_XOPEN2K && defined __USE_XOPEN
+#if !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_ctermid
 #  define __NIJI_D_ctermid 1
 extern char *ctermid (char *) __NIJI_NOTHROW;
@@ -493,6 +493,94 @@ extern char *ctermid (char *) __NIJI_NOTHROW;
 # ifndef __NIJI_D_cuserid
 #  define __NIJI_D_cuserid 1
 extern char *cuserid (char *);
+# endif
+#endif
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && defined __USE_LARGEFILE64
+# ifndef __NIJI_D_ftruncate64
+#  define __NIJI_D_ftruncate64 1
+extern int ftruncate64 (int, __off64_t) __NIJI_NOTHROW __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_lockf64
+#  define __NIJI_D_lockf64 1
+extern int lockf64 (int, int, __off64_t) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_pread64
+#  define __NIJI_D_pread64 1
+extern ssize_t pread64 (int, void *, size_t, __off64_t) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_pwrite64
+#  define __NIJI_D_pwrite64 1
+extern ssize_t pwrite64 (int, const void *, size_t, __off64_t) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_truncate64
+#  define __NIJI_D_truncate64 1
+extern int truncate64 (const char *, __off64_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+# endif
+#endif
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_fdatasync
+#  define __NIJI_D_fdatasync 1
+extern int fdatasync (int);
+# endif
+#endif
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_ftruncate
+#  define __NIJI_D_ftruncate 1
+#  if ((defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !__NIJI_FOB64) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
+#   if __NIJI_FOB64
+extern int ftruncate (int, __off64_t) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
+#   else
+extern int ftruncate (int, __off_t) __NIJI_NOTHROW __NIJI_FWUR;
+#   endif
+#  elif __NIJI_FOB64
+extern int ftruncate (int, __off64_t) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
+#  endif
+# endif
+#endif
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_getlogin_r
+#  define __NIJI_D_getlogin_r 1
+extern int getlogin_r (char *, size_t) __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if (defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_confstr
+#  define __NIJI_D_confstr 1
+extern size_t confstr (int, char *, size_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_getopt
+#  define __NIJI_D_getopt 1
+extern int getopt (int, char *const *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
+# endif
+#endif
+#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_swab
+#  define __NIJI_D_swab 1
+extern void swab (const void *, void *, ssize_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_setegid
+#  define __NIJI_D_setegid 1
+extern int setegid (__gid_t) __NIJI_NOTHROW __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_seteuid
+#  define __NIJI_D_seteuid 1
+extern int seteuid (__uid_t) __NIJI_NOTHROW __NIJI_FWUR;
+# endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_gethostname
+#  define __NIJI_D_gethostname 1
+extern int gethostname (char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_readlink
+#  define __NIJI_D_readlink 1
+extern ssize_t readlink (const char *, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_symlink
+#  define __NIJI_D_symlink 1
+extern int symlink (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2))) __NIJI_FWUR;
 # endif
 #endif
 #if 1
@@ -839,7 +927,7 @@ extern int ttyslot (void) __NIJI_NOTHROW;
 extern int vhangup (void) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || (!defined __USE_XOPEN2K && defined __USE_XOPEN)
+#if defined __USE_MISC || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # ifndef __NIJI_D_chroot
 #  define __NIJI_D_chroot 1
 extern int chroot (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
@@ -849,7 +937,7 @@ extern int chroot (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))
 extern char *getpass (const char *) __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
-#if defined __USE_MISC || (!defined __USE_XOPEN2K && defined __USE_XOPEN_EXTENDED)
+#if defined __USE_MISC || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # ifndef __NIJI_D_brk
 #  define __NIJI_D_brk 1
 extern int brk (void *) __NIJI_NOTHROW __NIJI_FWUR;
@@ -867,7 +955,7 @@ extern int getpagesize (void) __NIJI_NOTHROW __attribute__ ((__const__));
 extern void *sbrk (intptr_t) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || (!defined __USE_XOPEN2K8 && defined __USE_XOPEN_EXTENDED)
+#if defined __USE_MISC || (!defined __USE_XOPEN2K8 && (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # ifndef __NIJI_D_getwd
 #  define __NIJI_D_getwd 1
 extern char *getwd (char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __deprecated__)) __NIJI_FWUR;
@@ -885,20 +973,20 @@ extern int usleep (__useconds_t);
 extern __pid_t vfork (void) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || defined __USE_XOPEN
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_nice
 #  define __NIJI_D_nice 1
 extern int nice (int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 #endif
-#if defined __USE_MISC || defined __USE_XOPEN_EXTENDED
+#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_gethostid
 #  define __NIJI_D_gethostid 1
 extern long int gethostid (void);
 # endif
 # ifndef __NIJI_D_lockf
 #  define __NIJI_D_lockf 1
-#  if (defined __USE_MISC && !__NIJI_FOB64) || defined __USE_XOPEN_EXTENDED
+#  if (defined __USE_MISC && !__NIJI_FOB64) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 #   if __NIJI_FOB64
 extern int lockf (int, int, __off64_t) __asm__ ("lockf64") __NIJI_FWUR;
 #   else
@@ -923,94 +1011,6 @@ extern int setreuid (__uid_t, __uid_t) __NIJI_NOTHROW __NIJI_FWUR;
 # ifndef __NIJI_D_sync
 #  define __NIJI_D_sync 1
 extern void sync (void) __NIJI_NOTHROW;
-# endif
-#endif
-#if defined __USE_POSIX && defined __USE_LARGEFILE64
-# ifndef __NIJI_D_ftruncate64
-#  define __NIJI_D_ftruncate64 1
-extern int ftruncate64 (int, __off64_t) __NIJI_NOTHROW __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_lockf64
-#  define __NIJI_D_lockf64 1
-extern int lockf64 (int, int, __off64_t) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_pread64
-#  define __NIJI_D_pread64 1
-extern ssize_t pread64 (int, void *, size_t, __off64_t) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_pwrite64
-#  define __NIJI_D_pwrite64 1
-extern ssize_t pwrite64 (int, const void *, size_t, __off64_t) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_truncate64
-#  define __NIJI_D_truncate64 1
-extern int truncate64 (const char *, __off64_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
-# endif
-#endif
-#if defined __USE_POSIX199309
-# ifndef __NIJI_D_fdatasync
-#  define __NIJI_D_fdatasync 1
-extern int fdatasync (int);
-# endif
-#endif
-#if defined __USE_POSIX199309 || defined __USE_XOPEN_EXTENDED
-# ifndef __NIJI_D_ftruncate
-#  define __NIJI_D_ftruncate 1
-#  if (defined __USE_POSIX199309 && !__NIJI_FOB64) || defined __USE_XOPEN_EXTENDED || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
-#   if __NIJI_FOB64
-extern int ftruncate (int, __off64_t) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
-#   else
-extern int ftruncate (int, __off_t) __NIJI_NOTHROW __NIJI_FWUR;
-#   endif
-#  elif __NIJI_FOB64
-extern int ftruncate (int, __off64_t) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
-#  endif
-# endif
-#endif
-#if defined __USE_POSIX199506
-# ifndef __NIJI_D_getlogin_r
-#  define __NIJI_D_getlogin_r 1
-extern int getlogin_r (char *, size_t) __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if defined __USE_POSIX2
-# ifndef __NIJI_D_confstr
-#  define __NIJI_D_confstr 1
-extern size_t confstr (int, char *, size_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_getopt
-#  define __NIJI_D_getopt 1
-extern int getopt (int, char *const *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
-# endif
-#endif
-#if defined __USE_XOPEN
-# ifndef __NIJI_D_swab
-#  define __NIJI_D_swab 1
-extern void swab (const void *, void *, ssize_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-#endif
-#if defined __USE_XOPEN2K
-# ifndef __NIJI_D_setegid
-#  define __NIJI_D_setegid 1
-extern int setegid (__gid_t) __NIJI_NOTHROW __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_seteuid
-#  define __NIJI_D_seteuid 1
-extern int seteuid (__uid_t) __NIJI_NOTHROW __NIJI_FWUR;
-# endif
-#endif
-#if defined __USE_XOPEN2K || defined __USE_XOPEN_EXTENDED
-# ifndef __NIJI_D_gethostname
-#  define __NIJI_D_gethostname 1
-extern int gethostname (char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_readlink
-#  define __NIJI_D_readlink 1
-extern ssize_t readlink (const char *, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2))) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_symlink
-#  define __NIJI_D_symlink 1
-extern int symlink (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2))) __NIJI_FWUR;
 # endif
 #endif
 #if defined __USE_XOPEN2K8
@@ -1043,7 +1043,7 @@ extern int symlinkat (const char *, int, const char *) __NIJI_NOTHROW __attribut
 extern int unlinkat (int, const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
-#if defined __USE_XOPEN2K8 || defined __USE_UNIX98
+#if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_pread
 #  define __NIJI_D_pread 1
 #  if (defined __USE_XOPEN2K8 && !__NIJI_FOB64) || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
@@ -1065,7 +1065,7 @@ extern ssize_t pwrite (int, const void *, size_t, __off64_t) __asm__ ("pwrite64"
 #  endif
 # endif
 #endif
-#if defined __USE_XOPEN2K8 || defined __USE_XOPEN_EXTENDED
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_fchdir
 #  define __NIJI_D_fchdir 1
 extern int fchdir (int) __NIJI_NOTHROW __NIJI_FWUR;
@@ -1088,7 +1088,7 @@ extern int lchown (const char *, __uid_t, __gid_t) __NIJI_NOTHROW __attribute__ 
 # endif
 # ifndef __NIJI_D_truncate
 #  define __NIJI_D_truncate 1
-#  if (defined __USE_XOPEN2K8 && !__NIJI_FOB64) || defined __USE_XOPEN_EXTENDED || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
+#  if (defined __USE_XOPEN2K8 && !__NIJI_FOB64) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
 #   if __NIJI_FOB64
 extern int truncate (const char *, __off64_t) __NIJI_NOTHROW __asm__ ("truncate64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 #   else
@@ -2465,7 +2465,7 @@ enum {
 # define _POSIX_TRACE_LOG (-1)
 # define _POSIX_TYPED_MEMORY_OBJECTS (-1)
 #endif
-#if defined __USE_XOPEN2K || defined __USE_UNIX98
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define _POSIX_V7_LPBIG_OFFBIG (-1)
 # define _POSIX_V6_LPBIG_OFFBIG (-1)
 # define _XBS5_LPBIG_OFFBIG (-1)
@@ -2805,7 +2805,7 @@ enum {
 # define _CS_V6_ENV _CS_V6_ENV
 # define _CS_V7_ENV _CS_V7_ENV
 #endif
-#if defined __USE_MISC || defined __USE_XOPEN_EXTENDED
+#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define F_ULOCK 0
 # ifndef F_LOCK
 #  define F_LOCK 1
@@ -2836,7 +2836,7 @@ enum {
 # endif
 #endif
 #endif
-#if (defined __USE_POSIX2) && __NIJI_FORTIFY >= 1
+#if ((defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_confstr
 #  define __NIJI_F_confstr 1
 #  ifndef __NIJI_D___confstr_chk
@@ -2900,7 +2900,7 @@ __NIJI_FORTIFY_FN int getgroups (int __p0, __gid_t *__p1) __NIJI_NOTHROW
 }
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN_EXTENDED) && __NIJI_FORTIFY >= 1
+#if ((defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_gethostname
 #  define __NIJI_F_gethostname 1
 #  ifndef __NIJI_D___gethostname_chk
@@ -2916,7 +2916,7 @@ __NIJI_FORTIFY_FN int gethostname (char *__p0, size_t __p1) __NIJI_NOTHROW
 }
 # endif
 #endif
-#if (defined __USE_POSIX199506) && __NIJI_FORTIFY >= 1
+#if ((defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_getlogin_r
 #  define __NIJI_F_getlogin_r 1
 #  ifndef __NIJI_D___getlogin_r_chk
@@ -2932,7 +2932,7 @@ __NIJI_FORTIFY_FN int getlogin_r (char *__p0, size_t __p1)
 }
 # endif
 #endif
-#if (defined __USE_MISC || (!defined __USE_XOPEN2K8 && defined __USE_XOPEN_EXTENDED)) && __NIJI_FORTIFY >= 1
+#if (defined __USE_MISC || (!defined __USE_XOPEN2K8 && (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_getwd
 #  define __NIJI_F_getwd 1
 #  ifndef __NIJI_D___getwd_chk
@@ -2948,7 +2948,7 @@ __NIJI_FORTIFY_FN char *getwd (char *__p0) __NIJI_NOTHROW
 }
 # endif
 #endif
-#if (defined __USE_XOPEN2K8 || defined __USE_UNIX98) && __NIJI_FORTIFY >= 1
+#if (defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_pread
 #  define __NIJI_F_pread 1
 #  if __NIJI_FOB64
@@ -2978,7 +2978,7 @@ __NIJI_FORTIFY_FN ssize_t pread (int __p0, void *__p1, size_t __p2, __off_t __p3
 #  endif
 # endif
 #endif
-#if (defined __USE_POSIX && defined __USE_LARGEFILE64) && __NIJI_GNU && __NIJI_FORTIFY >= 1
+#if ((defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && defined __USE_LARGEFILE64) && __NIJI_GNU && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_pread64
 #  define __NIJI_F_pread64 1
 #  ifndef __NIJI_D___pread64_chk
@@ -3010,7 +3010,7 @@ __NIJI_FORTIFY_FN ssize_t read (int __p0, void *__p1, size_t __p2)
 }
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN_EXTENDED) && __NIJI_FORTIFY >= 1
+#if ((defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_readlink
 #  define __NIJI_F_readlink 1
 #  ifndef __NIJI_D___readlink_chk

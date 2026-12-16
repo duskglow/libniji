@@ -77,7 +77,7 @@ extern void bcopy (const void *, void *, size_t) __NIJI_NOTHROW __attribute__ ((
 extern void bzero (void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
-#if defined __USE_MISC || !defined __USE_XOPEN2K8 || defined __USE_XOPEN
+#if defined __USE_MISC || !defined __USE_XOPEN2K8 || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_ffs
 #  define __NIJI_D_ffs 1
 extern int ffs (int) __NIJI_NOTHROW __attribute__ ((__const__));

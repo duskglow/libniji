@@ -43,6 +43,22 @@ typedef struct __locale_struct * __locale_t;
 typedef struct __locale_struct * locale_t;
 # endif
 #endif
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_strtok_r
+#  define __NIJI_D_strtok_r 1
+extern char *strtok_r (char *, const char *, char **) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
+# endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_strerror_r
+#  define __NIJI_D_strerror_r 1
+#  if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !defined __USE_GNU
+extern int strerror_r (int, char *, size_t) __NIJI_NOTHROW __asm__ ("__xpg_strerror_r") __attribute__ ((__nonnull__ (2)));
+#  elif defined __USE_GNU
+extern char *strerror_r (int, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
+#  endif
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D_memcmp
 #  define __NIJI_D_memcmp 1
@@ -209,26 +225,10 @@ extern int strncasecmp_l (const char *, const char *, size_t, locale_t) __NIJI_N
 extern char *strsep (char **, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 #endif
-#if defined __USE_MISC || defined __USE_XOPEN || __NIJI_ISOC >= 2023
+#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || __NIJI_ISOC >= 2023
 # ifndef __NIJI_D_memccpy
 #  define __NIJI_D_memccpy 1
 extern void *memccpy (void *, const void *, int, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-#endif
-#if defined __USE_POSIX
-# ifndef __NIJI_D_strtok_r
-#  define __NIJI_D_strtok_r 1
-extern char *strtok_r (char *, const char *, char **) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
-# endif
-#endif
-#if defined __USE_XOPEN2K
-# ifndef __NIJI_D_strerror_r
-#  define __NIJI_D_strerror_r 1
-#  if defined __USE_XOPEN2K && !defined __USE_GNU
-extern int strerror_r (int, char *, size_t) __NIJI_NOTHROW __asm__ ("__xpg_strerror_r") __attribute__ ((__nonnull__ (2)));
-#  elif defined __USE_GNU
-extern char *strerror_r (int, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
-#  endif
 # endif
 #endif
 #if defined __USE_XOPEN2K8
@@ -261,16 +261,16 @@ extern char *strsignal (int) __NIJI_NOTHROW;
 extern size_t strxfrm_l (char *, const char *, size_t, locale_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
 # endif
 #endif
+#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || __NIJI_ISOC >= 2023
+# ifndef __NIJI_D_strdup
+#  define __NIJI_D_strdup 1
+extern char *strdup (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __malloc__));
+# endif
+#endif
 #if defined __USE_XOPEN2K8 || __NIJI_ISOC >= 2023
 # ifndef __NIJI_D_strndup
 #  define __NIJI_D_strndup 1
 extern char *strndup (const char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __malloc__));
-# endif
-#endif
-#if defined __USE_XOPEN2K8 || defined __USE_XOPEN_EXTENDED || __NIJI_ISOC >= 2023
-# ifndef __NIJI_D_strdup
-#  define __NIJI_D_strdup 1
-extern char *strdup (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __malloc__));
 # endif
 #endif
 #if __NIJI_FORTIFY > 0

@@ -224,6 +224,18 @@ enum __ns_update_operation {
   ns_uop_max = 2,
 };
 # endif
+#endif
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
+# endif
+#endif
+#if 1
 # ifndef __NIJI_D_enum___ns_class
 #  define __NIJI_D_enum___ns_class 1
 enum __ns_class {
@@ -433,16 +445,6 @@ struct ns_tsig_key {
 # ifndef __NIJI_D_ns_tsig_key
 #  define __NIJI_D_ns_tsig_key 1
 typedef struct ns_tsig_key ns_tsig_key;
-# endif
-#endif
-#if defined __USE_POSIX199309
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1

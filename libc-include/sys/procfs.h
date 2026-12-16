@@ -72,6 +72,18 @@ struct elf_siginfo {
   int si_errno;
 };
 # endif
+#endif
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
+# endif
+#endif
+#if 1
 # ifndef __NIJI_D_struct_user_fpregs_struct
 #  define __NIJI_D_struct_user_fpregs_struct 1
 struct user_fpregs_struct {
@@ -190,18 +202,6 @@ typedef struct elf_prstatus prstatus_t;
 #  define __NIJI_D_psaddr_t 1
 typedef void * psaddr_t;
 # endif
-#endif
-#if defined __USE_POSIX199506
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
-# endif
-#endif
-#if 1
 # define ELF_NGREG ((unsigned long) 27UL)
 # define ELF_PRARGSZ 80
 #endif

@@ -15,7 +15,7 @@
 
 __NIJI_BEGIN_C
 
-#if defined __USE_POSIX199309
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -53,7 +53,7 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define DEV_BSIZE 512
 # endif
 #endif
-#if !defined __USE_POSIX
+#if !(defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # ifndef LINK_MAX
 #  define LINK_MAX 127
 # endif
