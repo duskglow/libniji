@@ -1,6 +1,6 @@
 # LIBM-LD-HEAD-SLIM handoff
 
-Branch `task/libm-ld-head-slim`, role mei:~/w/s1 (Skylake-SP). Decision D-10.140. Code head 90646ca2b; gate-7 on the final head;
+Branch `task/libm-ld-head-slim`, role mei:~/w/s1 (Skylake-SP). Decision D-10.140. Final code head c153dc0cb (gate-7, plants-4, counts-2 on it);
 later commits are handoff/ only.
 
 ## What is in force
@@ -48,4 +48,4 @@ Skylake DSB set index). RULING asked: land with it as placement, or not (the bri
 - Inline `fnstcw` would save the call per x87 head; fpregs.rs permits only D-X.44's templates (ruling).
 
 ## Exact next step
-Coordinator: the powl ruling. If yes, the branch is ready (gate libm-ld-head-slim-gate-7 on the final head; gate-6 on 90646ca2b passed every test, red only on static private-paths in the report json, fixed; plants-3 on 38dbaaeb1, mathret.rs unchanged since; gate-5 on 38dbaaeb1 passed every test, red only on clippy expect() in the new test, fixed in 90646ca2b).
+Coordinator: the powl ruling. If yes, the branch is ready (JOBS: gate-7, plants-4, counts-2, time-head-2; base evidence counts-base, time-base-2; gate-6 on 90646ca2b passed every test, red only on static private-paths in the report json, fixed; plants-3 on 38dbaaeb1, mathret.rs unchanged since; gate-5 on 38dbaaeb1 passed every test, red only on clippy expect() in the new test, fixed in 90646ca2b).

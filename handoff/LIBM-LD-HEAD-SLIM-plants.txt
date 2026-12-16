@@ -1,4 +1,4 @@
-# LIBM-LD-HEAD-SLIM plants (job mei:libm-ld-head-slim-plants-3, head 38dbaaeb1; plants file mei:~/work/LIBM-LD-HEAD-SLIM/plants.md)
+# LIBM-LD-HEAD-SLIM plants (job mei:libm-ld-head-slim-plants-4, head c153dc0cb (same result as plants-3); plants file mei:~/work/LIBM-LD-HEAD-SLIM/plants.md)
 plants: head-writes-mode: caught by s10_math_symbols math_long_double_head_keeps_the_callers_words_in_every_mode
 plants: head-skips-masked-check: caught by s10_math_symbols math_long_double_head_delivers_an_unmasked_inexact_trap_in_every_mode
 plants: head-writes-mode: CAUGHT
