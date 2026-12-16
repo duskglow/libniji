@@ -1,4 +1,4 @@
-# RELEASE-SNAPSHOT-1216B: snapshot 2026-12-16.2 of 73f10066a (package builds with Yohane's rustc 1.95, libniji#43): IN PROGRESS (shift 1 -> 2)
+# RELEASE-SNAPSHOT-1216B: snapshot 2026-12-16.2 of 73f10066a (package builds with Yohane's rustc 1.95, libniji#43): IN PROGRESS (shift 2: cdiff pending)
 
 Branch `task/release-snapshot-1216b`. Snapshot head `73f10066a62cbb814667f542f66ece2d5dcbd8aa` (origin/next at start, commit date
 12-16 17:01Z). Serial **2026-12-16.2**, prev 2026-12-16.1 (`~/w/.scratch/RELEASE-SNAPSHOT-1216A/st161`). HEAP-PARK-RELEASE-2 NOT in.
@@ -31,13 +31,35 @@ vmid.sh aside_step.py restore-tree.sh waitgai.sh waitstep1.sh layout6.py libsha.
   all-cpus 1) = catches #44 item 1; none + eperm SAME (stock EPERM too).
 - Refused (report it): a python3 heredoc edit of role STATE.md (auto-mode classifier); used the Edit tool instead (KNOWLEDGE 1216A).
 
-## Next steps (shift 2)
-1. Step 00: layout6.py over role kit debs/root/{dpkg-buildpackage.log,dpkg-buildpackage-nmu.log,ref-system.log,ref-coexist.log}
-   (+ debs/web/dpkg-buildpackage.log, fetched into a DIFFERENT dir) and libsha.sh: six builds identical, libc.so.6/libc.a equal.
-2. Step 0/1/1b-1l: copy the 3 system debs (role kit debs/system: libc6, libc6-dev, libc-bin) to keke
-   ~/work/RELEASE-SNAPSHOT-1216B/debs162-system (NOT h/debs-new), then on keke `cd ~/work/RELEASE-SNAPSHOT-1216B/h; setsid nohup sh step1.sh
-   ~/work/RELEASE-SNAPSHOT-1216B/debs162-system new > step1-new.log 2>&1 < /dev/null &` (Go already in /dev/shm/claude/rs1216b-go; check it
-   still exists). Compare with 1216A's outputs (~/work/RELEASE-SNAPSHOT-1216A/h/*-new.txt); gattr-new.txt must be 0 differ.
-   Run truth.py/ulp.py on hyper; aomcmp.py locally (1212B scratch). 1j(c): firefox-esr not on build hosts (say so).
-3. Watch the driver (waitsteps.sh); smoke-zen1/gaimass race: restore-tree.sh on keke. Classify NEW lines (A-108 is next free), one commit each.
-4. Staging check (stagecmp.py), branch gate b1 on shiki sh3 after role steps end, records commit, handback-check, hand back.
+## Done (shift 2, 18:52Z-)
+- Step 00 PASS: layout6 (scratch debs-logs/layout6.txt): dsc, nmu, build.sh x system, coexist, and the rustc-web pair: 54/54 layout
+  lines identical in all eight. libsha (shiki ~/work/RELEASE-SNAPSHOT-1216B-libsha.txt): libc.so.6 11b5845a4ca746ec and libc.a
+  7b2ecaa087c2000e in every .dsc and binNMU deb, system and coexist (build.sh = .dsc: debs identical=9).
+- Step 0/1/1b-1l PASS: step1.sh on keke 18:53-19:06Z over debs162-system (libc6 abdb27bc, -dev a55b788e, libc-bin d3a0e334), tag new;
+  outputs in scratch s1/new, compared with 1216A's (s1/prev). Every output equals 12-16.1's except deb names, times and header sha;
+  kcopy/usem/tid src sha lines differ only by the story-id comment in the probe sources plus the new getattr.c.
+  h2ph 2234 .ph, 0 perl -c failures; Debian check 9/9. mesa rc 0, 0 errors, 0 warnings; m33 146 cells, 0 blocking. aomcmp: 22 rows,
+  0 differ from trixie. Rows that differ from stock: lazy 0/8, nameser 0/7, nsx 0/33 (6 BETTER), statx 0/10, kcopy 0/20, usem 0/7,
+  tid 0/3. hyper: truth max 0.42 ulp niji dyn+static (stock 1.58). p1-p6 dyn = static = stock. ISO-2022-JP / UTF-7 round trips =
+  stock. Text/float/scipy/mtable = trixie. Go TLS (cgoc dyn/static) 5/5.
+  1l gattr 5/5 SAME (full .out cmp, main thread + second thread): with ENOSYS from a seccomp filter, rc 0, stack fields right,
+  attr_getaffinity_np all-cpus 1; with EPERM, rc EPERM; control row without a filter SAME. (12-16.1 baseline: 3/5 differ.)
+  1j(c) not run: firefox-esr is not in the Yohane stage 4 root (0 entries in stage4-niji-20261216.1.tar.zst) and not on the build hosts.
+- Driver: smoke-zen1 rc 0 (it waited for a keke slot and ran during gaimass's p235 pass: no race). gaimass rc 0 1505 s (p235 2/2,
+  p234 2/2 at load ~110). keke tree restored 19:18Z (products-so.sha 2/2). plants rc 0 2831 s, gate rc 0 155 s, heapnode rc 0 91 s,
+  hc rc 0 2916 s, ybuild rc 0 2331 s. 11 done-fail steps = 1216A's standing set (hp4 yb9 yb10 gn ystage2cmp fp dlcd drp drp-ref
+  yhc y14; newfails.py none). g14b/g14bstock: standing rc 1.
+- NEW classified (one commit each, pushed): A-108 cf59adcfb Zen 1 start-up -1776 instr / -2 faults per program (res0 -5563 / -3),
+  12-16.1 products and reference unchanged, syscalls unchanged; A-109 153d47ba2 reference kstart time median spread; A-110 75341258d
+  y13 loader debug file 641552 -> 644904 (ld.so 3e2fb950 -> 4a9e3761); A-111 fbb4208b1 Skylake-SP start-up, same move; A-112
+  0795ee7a9 reference kstart pie0 median spread on Skylake-SP. Next free A-113. Team post #168 (start-up finding to coordinator).
+- Staging keke ~/release-staging/snapshot-20261216.2: sha256sum -c 12/12 OK, = role kit 12/12 (niji6 '.' vs '~', same sha).
+- Gate b1: shiki sh3 synced at 0795ee7a9 (--base origin/next; sync_role.sh lacks the exec bit, run with bash), job
+  release-snapshot-1216b-gate-b1 started 19:47Z.
+
+## Next steps
+1. Wait for gate b1 (scratch waitjob.sh shiki release-snapshot-1216b-gate-b1) and cdiff on mei (driver; started ~19:45Z, 440 pkgs).
+2. When the driver ends: validate.py verdict; classify any cdiff NEW (A-113 next; compare diff.tsv libniji column first). If an A-entry
+   is added, gate b2 at the new head.
+3. Records commit (this handoff COMPLETE + handoff/reports/RELEASE-SNAPSHOT-1216B.json), push, ops handback-check with
+   --jobs "snap-20261216-2-debs-1, keke:snap-20261216-2-hc-1, mei:snap-20261216-2-cdiff-1, release-snapshot-1216b-gate-b1" --head.
