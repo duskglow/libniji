@@ -144,6 +144,10 @@ pub enum RacePoint {
     RemotePinned,
     /// A remote free has found its block's local bit set and not yet pinned its slab.
     RemoteChecked,
+    /// A parking cache has cooled its slabs and is not yet in its shard's pool.
+    Parking,
+    /// A trim has taken a shard's pool out and not yet put its caches back.
+    PoolDetached,
 }
 
 /// The fundamental alignment (`alignof(max_align_t)`).
@@ -1567,24 +1571,29 @@ impl Heap {
         }
     }
 
-    /// The identifiers of the parked caches holding a kept large block, or empty slabs past what
-    /// the most recently parked cache of a shard keeps warm (D-3.33), written into `out`;
-    /// returns how many were found, counting those that did not fit. Self-test only.
-    pub fn parked_holding<P: Pages>(&self, pages: &P, out: &mut [u64]) -> usize {
+    /// The identifiers of the parked caches holding a kept large block, warm below the head of
+    /// their shard's pool, or holding empty slabs past what the head keeps warm (D-3.33), written
+    /// into `out`; returns how many were found, counting those that did not fit. Each pool is
+    /// read under its lock. Self-test only.
+    pub fn parked_holding<S: Sys, P: Pages>(&self, sys: &S, pages: &P, out: &mut [u64]) -> usize {
         let mut n = 0;
-        for id in 1..=w64(self.ncaches.load(Acquire)) {
-            let Some(k) = self.cache_at(pages, id).filter(|k| k.get(C_PARKED) != 0) else { continue };
-            let head = self.shards[uz(k.get(C_SHARD)) % SHARDS].pool.load(Relaxed) == id;
-            let allowed = if head && k.get(C_PARKED) == PARKED_WARM { self.keep_empty() * SLAB } else { 0 };
-            let empty: usize = (0..NCLASSES)
-                .filter(|&c| k.class(c, K_CUR).checked_sub(1).is_some_and(|s| Self::live_bits(&k, self.record(pages, s), c) == 0))
-                .map(|c| Self::touched(&k, c))
-                .sum();
-            if empty > allowed || k.get(C_LARGE_N) != 0 {
-                if let Some(slot) = out.get_mut(n) {
-                    *slot = id;
+        for sh in &self.shards {
+            let _g = sh.lock.lock(sys);
+            let (mut id, mut head) = (sh.pool.load(Relaxed), true);
+            while let Some(k) = self.cache_at(pages, id) {
+                let warm = k.get(C_PARKED) == PARKED_WARM;
+                let allowed = if head && warm { self.keep_empty() * SLAB } else { 0 };
+                let empty: usize = (0..NCLASSES)
+                    .filter(|&c| k.class(c, K_CUR).checked_sub(1).is_some_and(|s| Self::live_bits(&k, self.record(pages, s), c) == 0))
+                    .map(|c| Self::touched(&k, c))
+                    .sum();
+                if (warm && !head) || empty > allowed || k.get(C_LARGE_N) != 0 {
+                    if let Some(slot) = out.get_mut(n) {
+                        *slot = id;
+                    }
+                    n += 1;
                 }
-                n += 1;
+                (id, head) = (k.get(C_POOL), false);
             }
         }
         n
@@ -1598,32 +1607,39 @@ impl Heap {
         self.drop_large(Shared, sys, pages, c, 0);
         self.collect(sys, pages, c);
         let sh = &self.shards[uz(c.get(C_SHARD)) % SHARDS];
-        // Only a shard's most recently parked cache keeps warm slabs: the one parked before is
-        // taken out of the pool, as a new thread would take it, and gives its empty ones back.
-        if let Some(w) = self.take_warm(sys, pages, sh) {
-            self.cool(sys, pages, &w, 0);
-            Self::push_parked(sys, sh, &w, PARKED);
-        }
         let warm = self.cool(sys, pages, c, self.keep_empty() * SLAB);
-        Self::push_parked(sys, sh, c, if warm { PARKED_WARM } else { PARKED });
+        pages.race_point(RacePoint::Parking);
+        // The warm cache it displaces gives its empty slabs back and stays parked, cold.
+        if let Some(w) = self.push_parked(sys, pages, sh, c, if warm { PARKED_WARM } else { PARKED }) {
+            self.cool(sys, pages, &w, 0);
+            self.push_parked(sys, pages, sh, &w, PARKED);
+        }
     }
 
-    /// Put cache `c` at the head of `sh`'s pool, parked as `how`.
-    fn push_parked<S: Sys>(sys: &S, sh: &Shard, c: &Cache<'_>, how: u64) {
+    /// Put cache `c` in `sh`'s pool, parked as `how`. Warmth is settled under the pool's lock,
+    /// so only the head can be warm (D-3.33): a warm `c` takes the head and returns a warm head
+    /// it displaces, taken out of the pool for cooling; a cold `c` goes below a warm head.
+    fn push_parked<'p, S: Sys, P: Pages>(&self, sys: &S, pages: &'p P, sh: &Shard, c: &Cache<'_>, how: u64) -> Option<Cache<'p>> {
         let _g = sh.lock.lock(sys);
-        c.set(C_POOL, sh.pool.load(Relaxed));
         c.set(C_PARKED, how);
-        sh.pool.store(c.id(), Relaxed);
-    }
-
-    /// The cache at the head of `sh`'s pool, taken out of it, if it keeps warm slabs.
-    fn take_warm<'p, S: Sys, P: Pages>(&self, sys: &S, pages: &'p P, sh: &Shard) -> Option<Cache<'p>> {
-        let _g = sh.lock.lock(sys);
-        let w = self.cache_at(pages, sh.pool.load(Relaxed)).filter(|w| w.get(C_PARKED) == PARKED_WARM)?;
-        sh.pool.store(w.get(C_POOL), Relaxed);
-        w.set(C_POOL, 0);
-        w.set(C_PARKED, 0);
-        Some(w)
+        let head = self.cache_at(pages, sh.pool.load(Relaxed)).filter(|h| h.get(C_PARKED) == PARKED_WARM);
+        match head {
+            Some(h) if how != PARKED_WARM => {
+                c.set(C_POOL, h.get(C_POOL));
+                h.set(C_POOL, c.id());
+                None
+            }
+            _ => {
+                let displaced = head.inspect(|h| {
+                    sh.pool.store(h.get(C_POOL), Relaxed);
+                    h.set(C_POOL, 0);
+                    h.set(C_PARKED, 0);
+                });
+                c.set(C_POOL, sh.pool.load(Relaxed));
+                sh.pool.store(c.id(), Relaxed);
+                displaced
+            }
+        }
     }
 
     // ------------------------------------------------------------------------- small blocks
@@ -2846,16 +2862,15 @@ impl Heap {
                 let _g = sh.lock.lock(sys);
                 sh.pool.swap(0, Relaxed)
             };
+            pages.race_point(RacePoint::PoolDetached);
+            // Each goes back cold: below a cache parked warm meanwhile, which stays the head.
             while let Some(k) = self.cache_at(pages, id) {
                 id = k.get(C_POOL);
                 self.collect(sys, pages, &k);
                 if k.get(C_PARKED) == PARKED_WARM {
                     self.cool(sys, pages, &k, 0);
-                    k.set(C_PARKED, PARKED);
                 }
-                let _g = sh.lock.lock(sys);
-                k.set(C_POOL, sh.pool.load(Relaxed));
-                sh.pool.store(k.id(), Relaxed);
+                self.push_parked(sys, pages, sh, &k, PARKED);
             }
         }
         for shard in 0..SHARDS {

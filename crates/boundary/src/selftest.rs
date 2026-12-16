@@ -1329,6 +1329,13 @@ pub fn parked_heap_cache_ids(out: &mut [u64]) -> usize {
     crate::heap::HEAP.parked_ids(&crate::heap::KernelPages, out)
 }
 
+/// Write the identifiers of the parked heap caches that hold more than D-3.33 allows (a large
+/// block, warm below their pool's head, empty slabs past the head's warm budget) into `out`;
+/// returns how many there are.
+pub fn parked_heap_caches_holding(out: &mut [u64]) -> usize {
+    crate::heap::HEAP.parked_holding(&CSys, &crate::heap::KernelPages, out)
+}
+
 /// `fork` (the library's, with its lock handling, D-18.6) while another thread holds `popen`'s
 /// and `system`'s locks: the holder releases them once the fork waits for them (or after 3 s).
 /// The child gets 10 s (an alarm) to run `child`, whose result is its exit status. Returns how

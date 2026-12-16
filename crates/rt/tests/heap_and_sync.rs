@@ -1935,7 +1935,7 @@ fn exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches() {
     pages.thread.set(0);
     let mut ids = [0u64; 8];
     assert_eq!(heap.parked_ids(&pages, &mut ids), WORKERS, "every worker's cache is parked");
-    assert_eq!(heap.parked_holding(&pages, &mut ids), 0, "a parked cache holds an empty slab or a large block: {ids:?}");
+    assert_eq!(heap.parked_holding(&CSys, &pages, &mut ids), 0, "a parked cache holds an empty slab or a large block: {ids:?}");
     let s = heap.stats(&CSys, &pages);
     assert_eq!((s.large_blocks, s.large_mapped), (0, 0), "the kept large blocks were unmapped at exit");
     assert!(s.empty_slabs >= CLASSES.len(), "every class's slab went back: {} empty", s.empty_slabs);
@@ -1952,6 +1952,52 @@ fn exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches() {
     for p in main {
         heap.free(&CSys, &pages, p).unwrap();
     }
+}
+
+#[test]
+fn caches_parked_together_or_during_a_trim_leave_only_the_head_warm() {
+    // Trace: no spec clause (footprint: warmth is settled under the pool's lock, so only the
+    // head of a shard's pool keeps warm slabs however parks and trims interleave: D-3.33).
+    let _wd = Watchdog::new("caches_parked_together_or_during_a_trim_leave_only_the_head_warm", 60);
+    let heap = Rc::new(Heap::new());
+    let pages = FakePages::new();
+    // Thread `t` empties a slab of every class: its cache would park warm on its own.
+    let empty_all = |t: usize| {
+        pages.thread.set(t);
+        let live: Vec<usize> = CLASSES.iter().map(|&n| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap().addr).collect();
+        for b in live {
+            heap.free(&CSys, &pages, b).unwrap();
+        }
+    };
+    // At race point `at`, thread `t` parks its cache, then the interrupted call goes on.
+    let park_at = |at: RacePoint, t: usize| {
+        let h = Rc::clone(&heap);
+        pages.hook_at.set(at);
+        *pages.hook.borrow_mut() = Some(Box::new(move |p: &FakePages| {
+            let was = p.thread.get();
+            p.thread.set(t);
+            h.park(&CSys, p);
+            p.thread.set(was);
+        }));
+    };
+    let mut ids = [0u64; 8];
+    // Thread 2 parks after thread 1 has cooled its cache and before thread 1's push.
+    empty_all(1);
+    empty_all(2);
+    park_at(RacePoint::Parking, 2);
+    pages.thread.set(1);
+    heap.park(&CSys, &pages);
+    assert!(pages.hook.borrow().is_none(), "the park race point was reached");
+    assert_eq!(heap.parked_ids(&pages, &mut ids), 2);
+    assert_eq!(heap.parked_holding(&CSys, &pages, &mut ids), 0, "two parks at once left more than the head warm: {ids:?}");
+    // Thread 3 parks while a trim has the pool out: the trim's caches go back below it.
+    empty_all(3);
+    park_at(RacePoint::PoolDetached, 3);
+    pages.thread.set(0);
+    heap.trim(&CSys, &pages);
+    assert!(pages.hook.borrow().is_none(), "the trim race point was reached");
+    assert_eq!(heap.parked_ids(&pages, &mut ids), 2);
+    assert_eq!(heap.parked_holding(&CSys, &pages, &mut ids), 0, "a park during a trim was buried warm: {ids:?}");
 }
 
 #[test]
@@ -1987,7 +2033,7 @@ fn blocks_of_an_exited_thread_are_freed_by_another_and_reused() {
     heap.free(&CSys, &pages, own).unwrap();
     heap.park(&CSys, &pages);
     let mut ids = [0u64; 1];
-    assert_eq!(heap.parked_holding(&pages, &mut ids), 0);
+    assert_eq!(heap.parked_holding(&CSys, &pages, &mut ids), 0);
 }
 
 #[test]

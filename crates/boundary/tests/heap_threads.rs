@@ -242,6 +242,40 @@ fn a_new_thread_takes_over_a_parked_cache() {
 }
 
 #[test]
+fn threads_exiting_together_leave_only_their_pools_head_warm() {
+    // Trace: no spec clause (footprint: threads of a pool that exit together park at once; only
+    // the head of a shard's pool keeps warm slabs, within the kept budget: D-3.33).
+    let _g = serial();
+    assert_eq!(m::mallopt(-6, 0), 1, "M_PERTURB off");
+    const WORKERS: usize = 8;
+    for round in 0..20 {
+        // All on CPU 0 (one node, so one shard's pool): each empties a slab of every class and
+        // waits; the barrier releases them to park at once.
+        let go = Arc::new(Barrier::new(WORKERS));
+        let workers: Vec<_> = (0..WORKERS)
+            .map(|_| {
+                let go = Arc::clone(&go);
+                std::thread::spawn(move || {
+                    pin_to_cpu0();
+                    let live: Vec<usize> = CLASSES.iter().flat_map(|&n| [m::malloc(n) as usize, m::malloc(n) as usize]).collect();
+                    for p in live {
+                        m::free(p as *mut c_void);
+                    }
+                    go.wait();
+                    selftest::park_heap_cache();
+                })
+            })
+            .collect();
+        for w in workers {
+            w.join().unwrap();
+        }
+        let mut ids = [0u64; 64];
+        let n = selftest::parked_heap_caches_holding(&mut ids);
+        assert_eq!(n, 0, "round {round}: parked caches hold more than the head's warm slabs: {:?}", &ids[..n.min(ids.len())]);
+    }
+}
+
+#[test]
 fn large_blocks_are_reused_within_a_thread() {
     // Clauses: s3_1_c_2, s3_1_g_2 (D-3.13).
     let _g = serial();
