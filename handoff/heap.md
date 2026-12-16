@@ -49,3 +49,8 @@ Heap design, tests, plants (7/7), base/head counts, the §9 layout and signature
   heap-park-release-4-plants (handoff/HEAP-PARK-RELEASE-2-plants.txt). heap-park-release-4-measure was the measurement.
 - Next: land. Then P3 (block-precise touched frontier, process-wide bound on kept large blocks, #13044);
   LAYOUT-JITTER-PLAN brings the row back to 47/45.
+- RED at handback-check on 8d933c8de (gate and plants green on c01068687): (1) branch conflicts with next in
+  crates/core/tests/data/hot_text_bounds.tsv: git fetch origin; git merge origin/next; resolve keeping DYN_TRUE_BOUND
+  =48/45 unless next moved it (then remeasure); (2) plan/07-decisions/x-implementation-decisions.md is train-generated:
+  move the D-X.1004 row into its source (see the handback-check NOTE), revert the generated file. Then resync, rerun
+  gate (affected --run + NIJI_FULL_PROFILE hot_text_products) and plants, handback-check.
