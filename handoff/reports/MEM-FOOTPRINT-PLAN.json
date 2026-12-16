@@ -2,7 +2,7 @@
   "task": "MEM-FOOTPRINT-PLAN",
   "result": "COMPLETE: plan docs/plans/MEM-FOOTPRINT.md; the start 2 MiB is THP on the first heap segment (2056 kB reproduced, 40 kB without THP); kept memory = khugepaged refill, parked caches, large keep; ranked P1 (NOHUGEPAGE first segment, ships first) to P4 (density THP)",
   "branch": "task/mem-footprint-plan",
-  "head": null,
+  "head": "8b3f10e2d",
   "jobs": [
     {"host": "mei", "label": "mem-footprint-plan-so"},
     {"host": "mei", "label": "mem-footprint-plan-start"},
