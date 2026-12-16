@@ -1,0 +1,17 @@
+{"task": "TB-TID-AT-720",
+ "result": "ThreadBlock::tid moved to 0x2d0 (720), const-asserted; new conformance s22_tid_offset (main + second thread +720 == gettid, Firefox's raw-clone repair sequence) passes static, under libniji's ld.so and on the reference glibc; plant 1/1 CAUGHT",
+ "branch": "task/tb-tid-at-720", "head": null,
+ "jobs": [{"host": "mei", "label": "tb-tid-at-720-gate"}, {"host": "mei", "label": "tb-tid-at-720-plants"}, {"host": "mei", "label": "tb-tid-at-720-startup"}],
+ "gate": {"affected": "10551 passed / 0 failed; conformance 31 passed / 0 failed", "peak": null},
+ "rulings": [],
+ "informational": [
+   "s22_mutex_clone.c could not take the new checks: its existing CLONE_VM contention part fails on the reference library, so the dynamic runner (which also runs the reference) cannot run it; the checks went into a new program s22_tid_offset.c (TESTS: line in the commit).",
+   "records/decisions/D-X/D-X.60.toml still says 'The tid word (0x84) is unchanged', and crates/boundary/tests/tb_foreign_low_words.rs still counts tid among the 0x80-0x9b words (it now briefly writes garbage at 0x2d0 and restores it). Both are outside this brief's Touches; wording/test-scope follow-ups.",
+   "Start-up: the traced start-up job (NIJI_FULL_PROFILE so + hot_text_products) passed 47/47; four page-fault rows print 'near the edge' (headroom 0 or below), not compared against origin/next in this run. The full `cargo xtask test` from §9 was left to the train (never a FULL gate, owner 11-19).",
+   "The brief's 'D-22.10 layout table' is in docs/architecture.md (D-22.10 has prose only): D-22.10 got a paragraph, architecture.md the table rows."],
+ "refused": [],
+ "impact": [
+   {"kind": "unblock", "what": "Firefox/Chromium/Electron sandboxed children: the int at pthread_self()+720 is the TID and their raw-clone repair sequence holds (libniji#41)", "before": null, "after": null, "unit": null, "measured": true},
+   {"kind": "coverage", "what": "new conformance program s22_tid_offset (static + dynamic + reference)", "before": 0, "after": 1, "unit": "programs", "measured": true}],
+ "improvement": "The brief could name where the layout table lives (docs/architecture.md); D-22.10 has no table.",
+ "next_step": "land with its own snapshot (blocker rule)", "report_file": "handoff/TB-TID-AT-720.md"}
