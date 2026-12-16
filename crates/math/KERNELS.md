@@ -263,38 +263,39 @@ Each line: `file:line`, signature, the doc comment's tagged lines (`bound:`, `do
 
 ## fast64/quick_log.rs (f64 quick_log)
 
-- `fast64/quick_log.rs:191` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in two roundings (the SSE2 build).
-- `fast64/quick_log.rs:214` `fn scale(zh: f64, zl: f64, k: &[f64; 4]) -> (f64, f64)` — bound: undocumented — doc: `zh·k + zl·k` as a pair within `2^-74·|p|` (SSE2 build; module doc, `log2`, `log10`).
-- `fast64/quick_log.rs:231` `fn split(iy: u64) -> (f64, f64, f64, u64)` — bound: undocumented — doc: `(r, th, tl, bits(c_j·2^-e))` of positive normal finite `y` (bits `iy`): `ln y = th + tl + log1p(r)` (module doc); the last is `log1p`'s correction scale.
-- `fast64/quick_log.rs:247` `fn series(r: f64) -> (f64, f64, f64, f64)` — bound: undocumented — doc: `(vh, vl, r³, q)` with `log1p(r) ≈ (vh + vl) + r³·q` (module doc).
-- `fast64/quick_log.rs:263` `fn join<const X: bool>(r: f64, th: f64, tl: f64, extra: f64) -> (f64, f64)` — bound: undocumented — doc: `ln y = zh + zl` from [`split`]'s parts; with `X`, `extra` (`log1p`'s correction) joins the low sum.
-- `fast64/quick_log.rs:279` `pub fn log_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `ln x = zh + zl` within `RHO·|zh|` for positive normal finite `x`, else `None` (module doc).
-- `fast64/quick_log.rs:293` `pub fn log_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `ln x` (round to nearest) when the quick phase's test decides it, else `None` (the caller runs [`super::log_nearest`]).
-- `fast64/quick_log.rs:304` `pub fn log_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log`'s in-place fast path (D-10.51): the quick phase, then on a miss or outside its domain tier 2 (`fast64::log_nearest` in the same build, out of line).
-- `fast64/quick_log.rs:317` `fn pair_tail(r: f64, d: f64, th: f64, tl: f64) -> (f64, f64)` — bound: undocumented — doc: `log1p(r + d)` plus `th + tl` as `(zh, zl)`: [`join`] with the low part `d` of the reduced argument folded in as `d·(1 − r + r²)` (module doc, "Pair arguments")…
-- `fast64/quick_log.rs:328` `pub fn log_pair_parts(xh: f64, xl: f64) -> (f64, f64)` — bound: undocumented — doc: `ln(xh + xl) = zh + zl` within `RHO_PAIR·|zh|` for `xh` in `[2^-1000, 2^1001]` and `|xl| <= 2^-51·xh`, `xh + xl >= 2.4` (the inverse hyperbolic kernels' range; …
-- `fast64/quick_log.rs:340` `pub fn log1p_pair_parts(yh: f64, yl: f64) -> (f64, f64)` — bound: undocumented — doc: `log1p(yh + yl) = zh + zl` within `RHO_PAIR·|zh|` for `yh` in `[2^-200, 2^1000]` and `|yl| <= 2^-51·yh` (module doc).
-- `fast64/quick_log.rs:358` `pub fn log2_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `log2 x = zh + zl` within `RHO·|zh|` for positive normal finite `x`, else `None` (module doc, `log2`).
-- `fast64/quick_log.rs:367` `pub fn log2_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `log2 x` when the quick phase's test decides it, else `None`.
-- `fast64/quick_log.rs:377` `pub fn log2_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log2`'s in-place fast path (D-10.66): the quick phase, then tier 2 (`fast64::log2_nearest` in the same build, out of line); `None` when tier 2 declines too.
-- `fast64/quick_log.rs:398` `pub fn log10_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `log10 x = zh + zl` within `RHO·|zh|` for positive normal finite `x`, else `None` (module doc, `log10`).
-- `fast64/quick_log.rs:407` `pub fn log10_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `log10 x` when the quick phase's test decides it, else `None`.
-- `fast64/quick_log.rs:417` `pub fn log10_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log10`'s in-place fast path (D-10.66): the quick phase, then tier 2 (`fast64::log10_nearest` in the same build, out of line); `None` when tier 2 declines too.
-- `fast64/quick_log.rs:441` `pub fn log1p_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `ln(1 + x) = zh + zl` within `RHO·|zh|` for `2^-60 <= |x|`, `−1 < x < 2^960`, else `None` (module doc, `log1p`).
-- `fast64/quick_log.rs:468` `pub fn log1p_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `log1p x` when the quick phase's test decides it, else `None`.
-- `fast64/quick_log.rs:478` `pub fn log1p_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log1p`'s in-place fast path (D-10.66): the quick phase, then tier 2 (`fast64::log1p_nearest` in the same build, out of line); `None` when tier 2 declines too.
-- `fast64/quick_log.rs:503` `fn tier2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log_tiered`] (the SSE2 build of [`super::log_nearest`]), out of line and cold so the quick phase keeps its registers: about 0.1% of calls reach it.
-- `fast64/quick_log.rs:510` `fn tier2_log2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log2_tiered`] (SSE2 build), out of line and cold.
-- `fast64/quick_log.rs:517` `fn tier2_log10(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log10_tiered`] (SSE2 build), out of line and cold.
-- `fast64/quick_log.rs:524` `fn tier2_log1p(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log1p_tiered`] (SSE2 build), out of line and cold.
-- `fast64/quick_log.rs:528` `quick!(; ; #[inline(always)]; ma; reduce; half_square; scale);`
-- `fast64/quick_log.rs:542` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in one rounding.
-- `fast64/quick_log.rs:570` `fn tier2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log_tiered`] in the FMA build (`fast64::fused::log_nearest`), out of line and cold.
-- `fast64/quick_log.rs:577` `fn scale(zh: f64, zl: f64, k: &[f64; 4]) -> (f64, f64)` — bound: undocumented — doc: `zh·k + zl·k` as a pair within `2^-100·|p|` (module doc, `log2`, `log10`): 2MultFMA.
-- `fast64/quick_log.rs:589` `fn tier2_log2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log2_tiered`] in the FMA build, out of line and cold.
-- `fast64/quick_log.rs:597` `fn tier2_log10(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log10_tiered`] in the FMA build, out of line and cold.
-- `fast64/quick_log.rs:605` `fn tier2_log1p(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log1p_tiered`] in the FMA build, out of line and cold.
-- `fast64/quick_log.rs:609` `quick!` entries: 
+- `fast64/quick_log.rs:222` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in two roundings (the SSE2 build).
+- `fast64/quick_log.rs:245` `fn scale(zh: f64, zl: f64, k: &[f64; 4]) -> (f64, f64)` — bound: undocumented — doc: `zh·k + zl·k` as a pair within `2^-74·|p|` (SSE2 build; module doc, `log2`, `log10`).
+- `fast64/quick_log.rs:262` `fn split(iy: u64) -> (f64, f64, f64, u64)` — bound: undocumented — doc: `(r, th, tl, bits(c_j·2^-e))` of positive normal finite `y` (bits `iy`): `ln y = th + tl + log1p(r)` (module doc); the last is `log1p`'s correction scale.
+- `fast64/quick_log.rs:278` `fn series(r: f64) -> (f64, f64, f64, f64)` — bound: undocumented — doc: `(vh, vl, r³, q)` with `log1p(r) ≈ (vh + vl) + r³·q` (module doc).
+- `fast64/quick_log.rs:294` `fn join<const X: bool>(r: f64, th: f64, tl: f64, extra: f64) -> (f64, f64)` — bound: undocumented — doc: `ln y = zh + zl` from [`split`]'s parts; with `X`, `extra` (`log1p`'s correction) joins the low sum.
+- `fast64/quick_log.rs:310` `pub fn log_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `ln x = zh + zl` within `RHO·|zh|` for positive normal finite `x`, else `None` (module doc).
+- `fast64/quick_log.rs:324` `pub fn log_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `ln x` (round to nearest) when the quick phase's test decides it, else `None` (the caller runs [`super::log_nearest`]).
+- `fast64/quick_log.rs:335` `pub fn log_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log`'s in-place fast path (D-10.51): the quick phase, then on a miss or outside its domain tier 2 (`fast64::log_nearest` in the same build, out of line).
+- `fast64/quick_log.rs:348` `fn pair_tail(r: f64, d: f64, th: f64, tl: f64) -> (f64, f64)` — bound: undocumented — doc: `log1p(r + d)` plus `th + tl` as `(zh, zl)`: [`join`] with the low part `d` of the reduced argument folded in as `d·(1 − r + r²)` (module doc, "Pair arguments")…
+- `fast64/quick_log.rs:359` `pub fn log_pair_parts(xh: f64, xl: f64) -> (f64, f64)` — bound: undocumented — doc: `ln(xh + xl) = zh + zl` within `RHO_PAIR·|zh|` for `xh` in `[2^-1000, 2^1001]` and `|xl| <= 2^-51·xh`, `xh + xl >= 2.4` (the inverse hyperbolic kernels' range; …
+- `fast64/quick_log.rs:371` `pub fn log1p_pair_parts(yh: f64, yl: f64) -> (f64, f64)` — bound: undocumented — doc: `log1p(yh + yl) = zh + zl` within `RHO_PAIR·|zh|` for `yh` in `[2^-200, 2^1000]` and `|yl| <= 2^-51·yh` (module doc).
+- `fast64/quick_log.rs:389` `pub fn log2_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `log2 x = zh + zl` within `RHO·|zh|` for positive normal finite `x`, else `None` (module doc, `log2`).
+- `fast64/quick_log.rs:398` `pub fn log2_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `log2 x` when the quick phase's test decides it, else `None`.
+- `fast64/quick_log.rs:408` `pub fn log2_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log2`'s in-place fast path (D-10.66): the quick phase, then tier 2 (`fast64::log2_nearest` in the same build, out of line); `None` when tier 2 declines too.
+- `fast64/quick_log.rs:429` `pub fn log10_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `log10 x = zh + zl` within `RHO·|zh|` for positive normal finite `x`, else `None` (module doc, `log10`).
+- `fast64/quick_log.rs:438` `pub fn log10_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `log10 x` when the quick phase's test decides it, else `None`.
+- `fast64/quick_log.rs:448` `pub fn log10_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log10`'s in-place fast path (D-10.66): the quick phase, then tier 2 (`fast64::log10_nearest` in the same build, out of line); `None` when tier 2 declines too.
+- `fast64/quick_log.rs:472` `pub fn log1p_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `ln(1 + x) = zh + zl` within `RHO·|zh|` for `2^-60 <= |x|`, `−1 < x < 2^960`, else `None` (module doc, `log1p`).
+- `fast64/quick_log.rs:499` `pub fn log1p_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `log1p x` when the quick phase's test decides it, else `None`.
+- `fast64/quick_log.rs:509` `pub fn log1p_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log1p`'s in-place fast path (D-10.66): the quick phase, then tier 2 (`fast64::log1p_nearest` in the same build, out of line); `None` when tier 2 declines too.
+- `fast64/quick_log.rs:534` `fn tier2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log_tiered`] (the SSE2 build of [`super::log_nearest`]), out of line and cold so the quick phase keeps its registers: about 0.1% of calls reach it.
+- `fast64/quick_log.rs:541` `fn tier2_log2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log2_tiered`] (SSE2 build), out of line and cold.
+- `fast64/quick_log.rs:548` `fn tier2_log10(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log10_tiered`] (SSE2 build), out of line and cold.
+- `fast64/quick_log.rs:555` `fn tier2_log1p(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log1p_tiered`] (SSE2 build), out of line and cold.
+- `fast64/quick_log.rs:559` `quick!(; ; #[inline(always)]; ma; reduce; half_square; scale);`
+- `fast64/quick_log.rs:573` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in one rounding.
+- `fast64/quick_log.rs:601` `fn tier2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log_tiered`] in the FMA build (`fast64::fused::log_nearest`), out of line and cold.
+- `fast64/quick_log.rs:608` `fn scale(zh: f64, zl: f64, k: &[f64; 4]) -> (f64, f64)` — bound: undocumented — doc: `zh·k + zl·k` as a pair within `2^-100·|p|` (module doc, `log2`, `log10`): 2MultFMA.
+- `fast64/quick_log.rs:620` `fn tier2_log2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log2_tiered`] in the FMA build, out of line and cold.
+- `fast64/quick_log.rs:628` `fn tier2_log10(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log10_tiered`] in the FMA build, out of line and cold.
+- `fast64/quick_log.rs:636` `fn tier2_log1p(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log1p_tiered`] in the FMA build, out of line and cold.
+- `fast64/quick_log.rs:640` `quick!` entries: 
+- `fast64/quick_log.rs:658` `pub fn log_directed(x: f64) -> Option<f64>` — bound: undocumented — doc: `ln x` rounded in the caller's direction, whichever it is (nothing reads it: the arithmetic runs in it), when the two-ended test decides it, else `None`; `x = 1…
 
 ## fast64/quick_pow.rs (f64 quick_pow)
 

@@ -1936,10 +1936,10 @@ lockf	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:706	ret::zero
 lockf64	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:711	ret::zero
 locs	GLIBC_2.2.5	csys/src/machine/compat_aliases.S:3969	
 log	(math-gen)	crates/boundary/src/posix/s10_math.tsv:107	mret::elem32_onepass
-log	(math-gen)	crates/boundary/src/posix/s10_math.tsv:108	mret::elem_fast
+log	(math-gen)	crates/boundary/src/posix/s10_math.tsv:108	mret::elem_fast_dir
 log	(math-gen)	crates/boundary/src/posix/s10_math.tsv:109	mret::elem87
 log	(math-gen)	crates/boundary/src/posix/s10_math.tsv:110	mret::elem
-log	GLIBC_2.29	crates/boundary/src/posix/s10_math_gen.rs:3805	mret::elem_fast
+log	GLIBC_2.29	crates/boundary/src/posix/s10_math_gen.rs:3805	mret::elem_fast_dir
 log10	(math-gen)	crates/boundary/src/posix/s10_math.tsv:114	mret::elem32_onepass
 log10	(math-gen)	crates/boundary/src/posix/s10_math.tsv:115	mret::elem_fast
 log10	(math-gen)	crates/boundary/src/posix/s10_math.tsv:116	mret::elem
@@ -1972,8 +1972,8 @@ logbf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3953	mret::Soft::e
 logbf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3959	mret::Soft::enter
 logf	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3975	mret::elem32_onepass
 logf32	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3985	mret::elem32_onepass
-logf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3990	mret::elem_fast
-logf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3995	mret::elem_fast
+logf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3990	mret::elem_fast_dir
+logf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3995	mret::elem_fast_dir
 login	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:578	ret::unit
 login	GLIBC_2.34	crates/boundary/src/posix/s17_users.rs:578	ret::unit
 login_tty	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:599	ret::zero
