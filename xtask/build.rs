@@ -15,11 +15,10 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-// The product cache key's scan (PRODUCT-CACHE-KEY-XTASK), shared with the binary: `crate::rustlex` resolves here too.
+// The product cache key's scan (D-X.1006), shared with the binary: `crate::rustlex` resolves here too.
 #[allow(dead_code)]
 #[path = "src/rustlex.rs"]
 mod rustlex;
-#[allow(dead_code)]
 #[path = "src/product_key.rs"]
 mod product_key;
 

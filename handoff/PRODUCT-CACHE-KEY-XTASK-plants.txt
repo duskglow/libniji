@@ -1,0 +1,3 @@
+# PRODUCT-CACHE-KEY-XTASK plants: the product cache key covers the product-build xtask sources, checked against MODULES
+key-drops-a-module | xtask/src/product_key.rs | lit:if !out.modules.insert(m.clone()) { ==> if m == "changed" || !out.modules.insert(m.clone()) { | cargo test -p xtask --bin xtask product_key | msg:in MODULES, not reached|covers other modules than MODULES
+key-ignores-xtask | xtask/src/so_cache.rs | lit:let mut out = ctx.xtask.clone(); ==> let mut out: Vec<String> = Vec::new(); | cargo test -p xtask --bin xtask so_cache::tests::a_change_of | msg:the change must change the key

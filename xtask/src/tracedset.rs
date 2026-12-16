@@ -127,7 +127,7 @@ fn parse_id(text: &str) -> (Option<&str>, Option<&str>) {
 
 /// The tree's merge base: the role's `.synced`, else git's with `origin/next`.
 fn merge_base(root: &Path) -> Option<String> {
-    if let Some(mb) = crate::precheck::read_kv(&root.join(".synced")).remove("merge_base").filter(|s| !s.is_empty()) {
+    if let Some(mb) = crate::changed::read_kv(&root.join(".synced")).remove("merge_base").filter(|s| !s.is_empty()) {
         return Some(mb);
     }
     if !root.join(".git").exists() {

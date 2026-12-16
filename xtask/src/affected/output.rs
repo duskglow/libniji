@@ -3,7 +3,7 @@
 use super::*;
 
 // The git runner and the changed-file list live in `crate::changed`, a leaf the product build can name
-// without reaching `affected` (PRODUCT-CACHE-KEY-XTASK).
+// without reaching `affected` (D-X.1006).
 pub(super) use crate::changed::git;
 pub(crate) use crate::changed::changed_files;
 

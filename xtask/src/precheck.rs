@@ -790,13 +790,7 @@ fn train_owned_verdict(root: &Path, c: &Changes) -> Verdict {
 
 // --- jobs -------------------------------------------------------------------------------------------------------------
 
-pub(crate) fn read_kv(p: &Path) -> BTreeMap<String, String> {
-    fs::read_to_string(p)
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| l.split_once('=').map(|(k, v)| (k.trim().to_string(), v.trim().to_string())))
-        .collect()
-}
+pub(crate) use crate::changed::read_kv;
 
 /// A job's label: only a name (the one given to `~/bin/jobrun`), the key of its `jobs.tsv` row, its log and its tested
 /// record. It has no text methods: what a job is comes from what jobrun recorded (its kind, rc, tested record), never

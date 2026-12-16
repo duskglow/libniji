@@ -2,22 +2,11 @@
 
 use super::*;
 
-/// XTASK-BENCH-OUTPUTS: where a staged tree's runs write their outputs (relative to the staged root).
-pub(crate) const STAGED_OUT: &str = "bench-out";
-/// The tables a bench run writes (besides `counters-<bench>.tsv` and `<bench>.compare.tsv`): outputs, never
-/// products, so `bench --stage` leaves them out of the tarball.
-pub(super) const OUTPUT_FILES: [&str; 6] = ["counters.tsv", "ratio_host.tsv", "rounds.tsv", "bench_times.tsv", "decision.tsv", "measure.tsv"];
-
-/// Whether the file `name` in `target/niji/bench` is a bench run's output (see `OUTPUT_FILES`).
-pub(crate) fn is_output(name: &str) -> bool {
-    OUTPUT_FILES.contains(&name) || (name.starts_with("counters-") && name.ends_with(".tsv")) || name.ends_with(".compare.tsv")
-}
-
 /// The directory a run writes its tables to: `target/niji/bench`, or `bench-out/` at the root of a staged tree
 /// (one holding `bench-stage.manifest`), so a run never writes into the staged products and the same unpacked
 /// tree can be run any number of times (XTASK-BENCH-OUTPUTS).
 pub(crate) fn out_dir(root: &Path) -> Result<std::path::PathBuf, String> {
-    let dir = if root.join(crate::benchstage::MANIFEST).is_file() { root.join(STAGED_OUT) } else { root.join("target/niji/bench") };
+    let dir = if root.join(crate::benchstage::MANIFEST).is_file() { root.join(crate::benchstage::STAGED_OUT) } else { root.join("target/niji/bench") };
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     Ok(dir)
 }

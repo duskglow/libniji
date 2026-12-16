@@ -1,10 +1,9 @@
-//! The part of xtask that decides what the products are, for the product cache's key (PRODUCT-CACHE-KEY-XTASK).
+//! The part of xtask that decides what the products are, for the product cache's key (D-X.1006).
 //!
-//! The key took the whole xtask binary by content, so an edit to any xtask module (a test, a static check, a report)
-//! rebuilt every product. It takes instead the sources of the modules `cargo xtask so` can run, found from the
-//! source itself: `build.rs` runs [`closure`] and [`key_lines`] on the files it compiles into this binary and bakes
-//! the lines in (`so_cache` takes them), so the lines are always those of the code that runs, never of a tree edited
-//! since the binary was built.
+//! The key takes the sources of the modules `cargo xtask so` can run, not the whole binary, so an edit to a test, a
+//! static check or a report keeps it. The modules are found from the source itself: `build.rs` runs [`closure`] and
+//! [`key_lines`] on the files it compiles into this binary and bakes the lines in (`so_cache` takes them), so the
+//! lines are always those of the code that runs, never of a tree edited since the binary was built.
 //!
 //! [`closure`] starts from the `so` arm of `main.rs`'s dispatch and the crate-root functions of [`ROOT_FNS`], and
 //! follows every path to another module: `crate::<m>` (`use crate::{a, b::c}` too), a `super::` chain that leaves
@@ -19,6 +18,9 @@
 //!
 //! [`MODULES`] is the reviewed copy of the closure: a test fails when they differ, so a new path from the product
 //! build into a module shows in review, and a dropped one too.
+// The binary only bakes in what build.rs computes with this module; the tests run it.
+#![cfg_attr(not(test), allow(dead_code))]
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -26,7 +28,14 @@ use std::path::Path;
 use crate::rustlex::{self, Kind, Tok};
 
 /// The modules the product build runs (the closure [`closure`] finds), reviewed.
-pub(crate) const MODULES: &[&str] = &[];
+pub(crate) const MODULES: &[&str] = &[
+    "abi", "align", "arsplit", "benchstage", "binbudget", "bins", "cetnote", "changed", "charmaps", "classed",
+    "coldbss", "compat", "compat_objects", "copies", "differences", "empty_versions", "gotdata", "gotrelax",
+    "headers", "hotlists", "hottext", "import", "jcc", "kernel_index", "labnames", "layout", "layout_verdict",
+    "libmvec", "locale_probe", "locales", "math", "native", "native_examples", "partial_write", "placeholders",
+    "product_modes", "provenance", "records", "remap", "safe_statics", "sha256", "skip_line", "so", "so_cache",
+    "spec", "startup_ro", "steptime", "trace", "tracedset", "unicode",
+];
 /// The crate-root functions the product build runs besides the dispatch: `root` resolves the tree.
 pub(crate) const ROOT_FNS: &[&str] = &["root"];
 /// The first line of the `so` arm of `main.rs`'s dispatch; the arm runs to the next arm or the dispatch's end.

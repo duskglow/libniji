@@ -11,7 +11,7 @@
 //!   headers, scripts and data `cargo xtask so` opens; no test, document or other tool, PRODUCT-CACHE-KEY-INPUTS),
 //!   the headers the build staged from the host before the key is taken
 //!   (the kernel UAPI copies, [`staged_lines`]), the system headers the trace's probes include ([`probe_lines`]),
-//!   the xtask sources the product build runs (not the whole binary: [`crate::product_key`], PRODUCT-CACHE-KEY-XTASK),
+//!   the xtask sources the product build runs (not the whole binary: [`crate::product_key`], D-X.1006),
 //!   the tools by content and by version, the environment ([`env_lines`]) and the profile and
 //!   layout. Every cargo output is a function of those (the sources, `Cargo.lock`, the toolchain and the flags), so
 //!   the set key does not need them. A hit copies the set back, checks every copy against the stored sha256 and
@@ -44,6 +44,8 @@ use std::path::{Path, PathBuf};
 use crate::import::Entry;
 
 /// The key lines `build.rs` wrote from the sources this binary was built from ([`crate::product_key`]).
+/// `BUILT_MODULES` is for the tests, which check it against `product_key::MODULES`.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) mod built {
     include!(concat!(env!("OUT_DIR"), "/product_key.rs"));
 }
@@ -98,7 +100,7 @@ pub(crate) fn mode(env: &dyn Fn(&str) -> Option<String>) -> Mode {
 /// What a key is taken from, besides the tree: the build's own process, or a test's stand-ins.
 pub(crate) struct Ctx<'a> {
     pub root: &'a Path,
-    /// The key lines of the xtask sources the product build runs ([`built::KEY_LINES`]; PRODUCT-CACHE-KEY-XTASK).
+    /// The key lines of the xtask sources the product build runs ([`built::KEY_LINES`]; D-X.1006).
     pub xtask: Vec<String>,
     pub env: &'a dyn Fn(&str) -> Option<String>,
     pub env_names: Vec<String>,
@@ -1063,7 +1065,7 @@ mod tests {
     }
 
     fn ctx<'a>(f: &'a Fx, env: &'a dyn Fn(&str) -> Option<String>, names: &[&str], flags: &str) -> Ctx<'a> {
-        Ctx { root: &f.root, xtask: vec![fs::read_to_string(&f.exe).unwrap()], env, env_names: names.iter().map(|s| s.to_string()).collect(), tools: vec![("ld".into(), Some(f.tool.clone()))], versions: vec!["rustc 1.0".into()], flags: flags.into(), cc: "cc".into() }
+        Ctx { root: &f.root, xtask: vec![fs::read_to_string(&f.exe).unwrap().trim_end().to_string()], env, env_names: names.iter().map(|s| s.to_string()).collect(), tools: vec![("ld".into(), Some(f.tool.clone()))], versions: vec!["rustc 1.0".into()], flags: flags.into(), cc: "cc".into() }
     }
 
     fn set_key_of(f: &Fx, pairs: &[(&str, &str)], flags: &str) -> String {
