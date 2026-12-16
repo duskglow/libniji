@@ -1,6 +1,20 @@
-# HEAP-PARK-RELEASE handoff (plan item P2; current through HEAP-PARK-RELEASE-6 refresh leg 2)
+# HEAP-PARK-RELEASE handoff (plan item P2; current through HEAP-PARK-RELEASE-7)
 
-Branch `task/heap-park-release-6` (continues `task/heap-park-release-5`). Role mei:~/w/s1.
+Branch `task/heap-park-release-7` (continues `task/heap-park-release-6`; code unchanged since -6). Role keke:~/w/n2.
+
+## HEAP-PARK-RELEASE-7 (rerun on the fixed sync, no code change)
+- One sync of the final head against origin/next (23:01:56Z): record content_tree 631e294ea = the head's tree; `.issued`
+  is not in it. Every job below ran on that sync; no sync after it (coordinator note: precheck's role_skip still
+  counts `.issued`, #13262, story XTASK-ROLE-SKIP-ISSUED).
+- precheck GREEN (static, clippy, msrv). Health notes on crates/rt/src/heap.rs: long_lines 30 -> 33, huge_files 2007
+  code lines (bound 2000). Not fixed here (no code change in this leg): wrap the lines or split heap.rs in P3, which
+  edits the same file.
+- Plants heap-park-release-7-plants: 2/2 CAUGHT (handoff/HEAP-PARK-RELEASE-7-plants.txt).
+- Shape heap-park-release-7-shape (`shape.sh head 5`, keke EPYC 7551, measure pinned to CPUs 0-7 = NUMA node 0,
+  NIJI_SO_CACHE=0; base from baseline job heap-park-release-7-shape-base at 5ef914bd9). Medians, kB Private_Dirty:
+  gui `8 0` after exit base 26180, head 1340 (1224-1364), glibc 1268; burst after exit base 16516, head 1520
+  (1508-1524), glibc 1264; burst delta base 16360, head 1364, glibc 1156. Matches -6's mei numbers below.
+- Gate heap-park-release-7-gate (NIJI_SO_CACHE=0 cargo xtask so, then affected --run).
 Earlier legs (1-11) are in this file's git history; what still holds is summarised here.
 
 ## Decisions in force
@@ -36,7 +50,7 @@ Harness fix: a libc.so.6 copied seconds before a run still has dirty page-cache 
 void). shape.sh now `sync`s the libraries before measuring.
 
 ## Next step
-1. Land (gate heap-park-release-6-gate-5 and plants heap-park-release-6-plants-3 on the final content).
+1. Land (gate heap-park-release-7-gate, plants heap-park-release-7-plants, shape heap-park-release-7-shape on keke).
 2. P3 (process-wide bound on kept large blocks, ruling #13044) follows in the same files.
 
 ## Not to redo
