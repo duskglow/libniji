@@ -326,7 +326,8 @@ fn math_double_fast_entry_stays_out_of_place_under_an_unmasked_trap() {
 
 /// The slim `long double` head of `expl`, `logl` and `sinl` (D-10.140) runs in the caller's MXCSR
 /// and x87 control word: in every rounding direction (both units alike, as `fesetround` sets
-/// them), with every exception masked (the head) or one unmasked that these results never raise
+/// them), with every exception masked (the head; inexact already set or not) or one unmasked
+/// that these results never raise
 /// (the switched path), and under FTZ and DAZ (x87 arithmetic ignores both), the result is
 /// niji-math's for that direction, MXCSR comes back as the caller's word with exactly the
 /// result's flags added, and the x87 control word is unchanged.
@@ -362,7 +363,7 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
             for (rc, &mode) in (0u32..).zip(modes.iter()) {
                 let (want, st) = reference(F80::from_bits(b), mode);
                 let cw = (0x37f & !0xc00) | u16::try_from(rc << 10).unwrap_or(0);
-                for word in [0x1f80, 0x1f80 & !0x100, 0x1f80 & !0x200, 0x1f80 & !0x400, 0x1f80 & !0x800, 0x9fc0] {
+                for word in [0x1f80, 0x1fa0, 0x1f80 & !0x100, 0x1f80 & !0x200, 0x1f80 & !0x400, 0x1f80 & !0x800, 0x9fc0] {
                     let word = word | (rc << 13);
                     CSys.set_x87_control(cw);
                     let mut v = 0u128;
@@ -383,7 +384,7 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
     CSys.set_x87_control(saved_cw);
     CSys.set_mxcsr(saved_mx);
     assert!(bad.is_empty(), "{} mismatches:\n{}", bad.len(), bad.join("\n"));
-    assert_eq!(checked, 3 * 6 * 4 * 6);
+    assert_eq!(checked, 3 * 6 * 4 * 7);
     fpu::clear(&CSys, Flags::ALL);
 }
 
