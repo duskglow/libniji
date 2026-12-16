@@ -182,7 +182,7 @@ pub fn description_addr(e: i32) -> usize {
 
 /// The address of [`name_c`]'s text, 0 for none (for a C caller).
 pub fn name_addr(e: i32) -> usize {
-    if e == 0 { b"0\0".as_ptr().expose_provenance() } else { Errno::new(e).and_then(Errno::name_addr).unwrap_or(0) }
+    if e == 0 { c"0".as_ptr().expose_provenance() } else { Errno::new(e).and_then(Errno::name_addr).unwrap_or(0) }
 }
 
 /// The text for an error number without a description: `Unknown error N`, into `buf`; the

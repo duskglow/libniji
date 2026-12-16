@@ -1,49 +1,52 @@
 # RELRO-STRPOOL-ERRNO (docs/plans/RELRO-TABLES.md S1): handoff
 
-Branch `task/relro-strpool-errno`, head: see the latest commit on the branch. Role: keke:~/w/n1 (Zen 1).
+Branch `task/relro-strpool-errno`, code head ef3d4fc54 (later commits: handoff only). Role: keke:~/w/n1 (Zen 1).
 
 ## Done
 
-* `niji_kernel::strpool` (D-X.1001): `str_pool!(Name = SRC)` over a `const [&str; N]` (read only at build time; `""`
-  is an absent row) gives `Pool::TEXT` (one `&str`, each string NUL-terminated, `.rodata`) and `Pool::ROWS`
-  (`(u16 offset, u16 len)`); `get`/`get_c` read a row; `strpool::mismatch` is the run-time readback check.
-* T2: `cargo xtask errno-gen [--check] [--uapi <dir>]` (new; the tree had no generator) writes errno_list.rs from the
-  UAPI headers (keke has them in /usr/include). Constants unchanged byte for byte; the names are now `NAME_SRC` plus
-  the `Names` pool; `Errno::name` is a direct index; new `Errno::name_c`.
-  Bootstrap note: xtask links niji-kernel, so a generator change that breaks errno.rs needs the old errno.rs to build
-  xtask once (done in this run; not needed again).
-* T1: diag.rs keeps only `DESCRIPTION_SRC` (the `Descriptions` pool); names come from the kernel's pool, `"0"` for 0
-  (D-2.16). Callers unchanged.
-* Guard (D-X.1002, amends D-X.224) in xtask/src/so/checks.rs, called from so.rs in the release branch beside the GOT
-  check: (a) `check_relro_pages`: RELRO span from the first relocated page to the end of `.dynamic` <=
-  `LIBC_RELRO_PAGES` (6); (b) `check_string_tables`: `.data.rel.ro` input sections with >= 8 relocations into
-  `.rodata*` (via section or symbol), outside `STRING_TABLE_ABI`, hold <= `LIBC_RELRO_STRING_WORDS` (629) words.
-  Deviation from the brief, recorded in D-X.1002: the pending S2-S5 tables are rustc-anonymous with build-hashed
-  section names, so they are held by a word-count ratchet, not a list by name; the named ABI objects are allowlisted
-  by name.
-* Tests: strpool/errno/diag readback for all rows; xtask `relro_pages_count_the_span_to_the_end_of_dynamic` (crafted
-  RELR) and `string_tables_count_relocations_into_rodata` (the allowlist, symbol-resolved targets); errno_gen parse.
-  Plants: ~/work/RELRO-STRPOOL-ERRNO/plants.txt on keke (6 plants).
+* `niji_kernel::strpool` (D-X.1001): `str_pool!(Name = SRC)` over a `const [&str; N]` (build-time only; `""` is an
+  absent row) gives `Pool::TEXT` (NUL-terminated strings back to back, `.rodata`) and `Pool::ROWS` (`(u16 offset,
+  u16 len)`); `get` / `get_c` / `addr` read a row; `strpool::mismatch` is the run-time readback (string, C string,
+  address) for every row.
+* `Pool::addr` (this leg): C callers that return only the address (strerror, strerror_r, strerrordesc_np,
+  strerrorname_np) take the row's offset without the text bounds check; diag's `row()` rejects negatives with the
+  same compare. strerror was +7 instructions per call through `get_c`, now +2.
+* T2: `cargo xtask errno-gen [--check] [--uapi <dir>]` writes errno_list.rs from the UAPI headers; names are the
+  `Names` pool; `Errno::name` is a direct index; `Errno::name_c`, `Errno::name_addr`.
+* T1: diag.rs holds only `DESCRIPTION_SRC` (the `Descriptions` pool); names come from the kernel's pool (D-2.16).
+* Guard (D-X.1002, amends D-X.224), release `cargo xtask so`: RELRO span <= `LIBC_RELRO_PAGES` (6) and string-table
+  words <= `LIBC_RELRO_STRING_WORDS` (598, lowered this leg from 629 to the measured count). The so lines print:
+  `RELRO spans 6 pages (0x53d0 bytes; 6 written, 1143 relocated words)`, `string tables ... 598`.
+* Bounds (crates/core/tests/data/hot_text_bounds.tsv): `DYN_TRUE_BOUND` =52/50 -> =47/45 (measured, Zen 1, both
+  profiles; 2 attributed to this change, 3 not attributed); `DYN_RATIO` true/locale/tool lowered by 2 faults each
+  against the reference count (1355 -> 1313, 1410 -> 1380, 1440 -> 1410).
+* Plants: handoff/RELRO-STRPOOL-ERRNO-plants.txt (7).
 
-## Measured (full profile, keke, Zen 1)
+## Measured
 
 | | before (next 6818c6cea) | after |
 |---|---|---|
-| RELRO span (`.data.rel.ro` start to `.dynamic` end) | 0x543000-0x54a0d8, 28,888 B | 0x542000-0x5473d0, 21,456 B |
-| RELRO pages (faults per dynamic start) | 8 | 6 |
-| string-table sections / words (>= 8 relocs into .rodata) | 33 / 1,026 | 31 / 629 |
+| RELRO span / pages (guard) | 28,888 B / 8 | 21,456 B / 6 |
+| string-table words (guard count) | n/a | 598 |
+| libc writable pages faulted, ls/sed/gawk --version, en and C, Zen 1 and Skylake-SP | 11 every run | 9 every run |
+| strerror(2), instr/call (static, Zen 1; host C library 698) | 23.0 | 25.0 |
+| strerror over 0..133 | 27.4 | 29.4 |
+| strerrorname_np over 0..133 (host C library 27.0) | 23.9 | 23.9 |
 
-Before/after products: keke ~/work/RELRO-STRPOOL-ERRNO/{before,after}/.
+Whole-process fault medians (5 runs; run-to-run spread is about 10) Zen 1 before -> after: ls en 135 -> 136, ls C
+117 -> 106, sed en 133 -> 135, sed C 122 -> 114, gawk en 200 -> 194, gawk C 175 -> 170. Skylake-SP: ls en 132 ->
+130, ls C 117 -> 112, sed en 139 -> 135, sed C 121 -> 114, gawk en 201 -> 194, gawk C 177 -> 171. The fault maps
+were taken with the def42821c products (Pool::addr does not change the data layout).
+Scripts and outputs: keke and mei ~/work/RELRO-STRPOOL-ERRNO/ (faults.sh, libcmap.py, strerr.sh, *-zen1.txt,
+faults-skx.txt).
 
-## Open / next step (exact)
+## Open
 
-1. Read keke jobs `relro-strpool-errno-gate`, `-plants`, `-startup`. In `-startup`'s log check that `so:` printed the
-   two D-X.1002 lines (`RELRO spans 6 pages`, `string tables ... 629`); the dev run's grep showed neither, so confirm
-   the release branch of so.rs reaches them (if the product cache served the build, rerun with the cache off).
-2. `DYN_TRUE_BOUND` (crates/core/tests/data/hot_text_bounds.tsv, `=52/50`): lower by the pages saved per the
-   measured count of hot_text_products in both profiles; tighten `DYN_RATIO/{true,locale,tool}` to the measurement.
-3. ls, sed, gawk `--version` (en and C), 5 runs median, `perf stat -e page-faults`, and libc's writable-mapping fault
-   map, on Zen 1 and Skylake-SP (expected 11 -> 9 libc pages).
-4. strerror read path: instructions per call before/after/glibc (no bench row exists; a counted loop of
-   `strerror(2)` static-linked to before/after libc.a, or a cbench row). Plan expects +1 to +2.
-5. Not redo: the survey (counts above); the generator bootstrap.
+* The dynamic probe's DYN_TRUE drop of 5 was measured on Zen 1 only; the merge base was not measured with the probe.
+* hot_text_products also prints `lower the bound to` for the dynamic start system-call rows (24 of 25, 51 of 52);
+  not this story's.
+
+## Next step
+
+None for S1 after the final jobs (gate2, plants2) are green. S2-S5 are their own stories; each lowers
+`LIBC_RELRO_PAGES` / `LIBC_RELRO_STRING_WORDS`.
