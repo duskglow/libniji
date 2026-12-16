@@ -1,48 +1,43 @@
-# HEAP-PARK-RELEASE handoff (leg 5: churn cost cut, waits for the layout fix; HEAP-PARK-RELEASE-2)
+# HEAP-PARK-RELEASE handoff (leg 6: layout analysis; HEAP-PARK-RELEASE-3)
 
-Branch `task/heap-park-release-2` (continues `task/heap-park-release`). Role mei:~/w/s1.
-Code head 6cc2363dc (`live_bits` bounded by `K_END`); later commits: this note, the report, the plants results.
+Branch `task/heap-park-release-3` (continues `task/heap-park-release-2`). Role mei:~/w/s1.
+Code head 6cc2363dc (unchanged in this leg); later commits: handoff, reports, plants results.
 
 ## Decisions in force
-- Rulings #13082, #13117, #13121 (option a) and the coordinator note: the fix-forward is done in this story.
+- Rulings #13082, #13117, #13121 (option a), #13155 (land after the layout fix; the all-instructions excess
+  and the block-precise frontier go to P3). Challenge #13159 (this leg) waits for its answer.
 - Design (D-3.33): at park, after `drop_large` and `collect`, `Heap::cool(k, keep_empty * SLAB)` keeps each
   empty current slab current, in class order, while the bytes below the touched frontiers fit in the budget;
   other empty ones go to the shard; one with live blocks is retired and listed. Only a shard's pool head is
   `PARKED_WARM`; `trim` cools every warm cache. `park_cache` and `cool` are `#[cold] #[inline(never)]`.
-- `live_bits` (every caller asks about a cache's current slab) counts only the searched words, `K_END`:
-  the words past it hold no live block. That removed the 256-word software popcount per small class per exit.
+- `live_bits` counts only the searched words, `K_END`.
 
-## Numbers (mei; cbench_malloc thread_churn, static niji row, per create+join pair)
-| | user instr | all instr | minor faults |
-|---|---|---|---|
-| merge base 08de4d432 | 5,277 | 83,972 | 1.0 |
-| head before this leg (9b9981554) | 29,046 | 107,473 | 1.0 |
-| head 6cc2363dc | 13,895 | 92,528 | 1.0 |
-| glibc (host-static) | 15,597 | 80,348 | 0.001 |
-Probe churn.c (dynamic, perf stat, n=3000-1000): default 14.1k user/pair; keep_empty_slabs=16: 9.0k.
-8-thread burst Private_Dirty delta after exit: base ~950 kB, head 592-768 kB (3 runs), glibc 292 kB.
-Profile before the fix (default keep): refill 43%, cool 23.5%, free 21%; with keep 16: cool 45%.
+## Start-up fault red: §9 numbers (mei, fast products, merge base 08de4d432 and head built on the same role)
+| | base | head 6cc2363dc |
+|---|---|---|
+| `.text`+`.plt` end | 0x3eef60 | 0x3efd20 (+3,520 B) |
+| `.niji_ro_lead` | 0x3ef000, 0x1000 | 0x3f0000, 0 |
+| `.startup_ro` | 0x3f0000 | 0x3f0000 (does not move) |
+| dynamic `true` faults (bound 47) | 47 | 48 (reproduced this leg) |
+- Of the +3,520 B, the heap's new code is ~2.2 kB (`Heap::cool` 1,675, `park_cache` 534), both already cold
+  and absent from layout-bins.tsv. The rest is rustc inlining churn in code this story does not touch
+  (locale `candidates` +3,653 / `find_named` -3,227, cursors, stdio `fopen`).
+- hot-text.signatures differ in modes this change does not touch: `process::getenv` from never run (inlined;
+  base bin 7) to run in every mode incl. `true` (outlined; head bin 0, 265 B); `spawn::fork_locks`,
+  `after_fork_child`, `iconv::codec_named` also moved. No heap symbol in the signature diff.
+- The base has 160 B of slack below the ro_lead page; 2.2 kB of cold code cannot fit there, and nothing placed
+  inside `.text` holds it. Per ruling #4347 this is LAYOUT-JITTER; no bound change, no section moves.
 
-## Remaining cost (next)
-- Default keep (4 slabs = 1 MiB budget): `touched()` charges K_END*64 blocks, so the 4096..32768 classes each
-  charge a whole SLAB and are retired; the next thread refills them (~5k user). A block-precise frontier
-  would keep them warm (keep=16 shows the gain: 9.0k). All instructions +8.5k over base: not profiled
-  (kernel side; faults unchanged).
-- The thread_churn `flt` line is not in xtask's compare table (tooling follow-up).
+## Numbers carried (leg 5, mei; cbench_malloc thread_churn, per create+join pair)
+User instr: base 5,277; head 13,895; glibc 15,597. All instr: 83,972 / 92,528 / 80,348.
+8-thread burst Private_Dirty after exit: base ~950 kB, head 592-768 kB, glibc 292 kB.
 
-## Start-up page-fault red (dynamic `true` 48 > 47): layout jitter (§9, ruling #4347)
-Base `.text`+`.plt` ends 128 bytes short of the page the `.niji_ro_lead` fills; the cold heap code crosses
-it. No new code runs at start-up. Still red on 6cc2363dc; the story waits for the layout fix.
-
-## Jobs on code head 6cc2363dc (mei)
-- heap-park-release-2-final2: clippy 0, static 0, gate (affected: only the hot_text red above;
-  tests-interposed rc 0), counts and probe above.
-- heap-park-release-2-plants-4: 7/7 CAUGHT (handoff/HEAP-PARK-RELEASE-2-plants.txt).
-- Superseded: gate2 (gencat/iconv reds: stale target/niji-test after the base/head role switch; gate3 on
-  67942f5f9 passed them), gate3, counts2, final (rc 126: script not executable).
+## Jobs (code head 6cc2363dc, mei)
+heap-park-release-2-final2 (clippy 0, static 0, gate: only the hot_text red), heap-park-release-2-plants-4
+(7/7 CAUGHT). This leg: clippy 0 and static 0 on the inherited head (foreground), the bound test reproduced.
 
 ## Next step
-Land after the layout fix (§9). Then P3: a block-precise touched frontier for the warm budget, the
-process-wide bound on kept large blocks (#13044).
+Wait for the answer to #13159 / the layout fix (trace-at-build). Then rerun the direct gate on the synced
+head; land. Then P3: block-precise touched frontier, process-wide bound on kept large blocks (#13044).
 ## Not to redo
-Heap design, tests, plants (7/7), the base and head measurements above.
+Heap design, tests, plants (7/7), base/head counts, the §9 layout and signature diff above.
