@@ -21,6 +21,23 @@ Branch `task/libm-ld-head-slim`, role mei:~/w/s1 (Skylake-SP). Decision D-10.140
 | powl / _upward | 645.8 / 875.2 | 972.7 / 969.7 | 1439.8 / 1495.4 | 664.9 / 664.8 |
 | atan2l / _upward | 415.9 / 445.4 | 175.9 / 177.6 | 736.2 / 792.4 | 44.6 / 44.6 |
 
+## Jobs (mei)
+- libm-ld-head-slim-counts-base: baseline above (head a60fbf43e = merge base + bench rows only). Done.
+- libm-ld-head-slim-plants: 2 plants, both CAUGHT (head-writes-mode, head-drops-flag); results in
+  handoff/LIBM-LD-HEAD-SLIM-plants.txt. Plants file: mei:~/work/LIBM-LD-HEAD-SLIM/plants.md.
+- libm-ld-head-slim-gate: SUPERSEDED (static red: untagged ARCH seams in the new test, newline in the D-10.140 body;
+  both fixed in 177c80812). Every test in that run passed; only `cargo xtask static` failed.
+- libm-ld-head-slim-gate-2 (head 177c80812) and libm-ld-head-slim-counts (queued behind it; same rows as the
+  baseline): started, not yet read.
+
+## Exact next step
+1. `~/bin/jobwait libm-ld-head-slim-gate-2 libm-ld-head-slim-counts` on mei; read the counts rows (column header
+   at the `bench	row	ns_ratio` line of the log) against the baseline table. Land only if no row is above base.
+2. Timing on Zen 1 and Skylake-SP (`ops timing-book`, staged with `cargo xtask bench --stage`; rows expl, logl,
+   sinl and their `_upward`, plus powl/atan2l and their `_upward` as unchanged controls). x87 rows are in §5's
+   "time it in your story" list.
+3. `cargo xtask precheck --jobs <labels> --head <sha>`, the report json, `ops handback-check`.
+
 ## Not done / open
 - powl and atan2l keep the switched envelope in directed modes (D-10.140 names why). Next: prove `wide_int::arc`'s
   f64 seeds for directed rounding (atan2l), and split pow's exact-power head from `Mp` (powl).
