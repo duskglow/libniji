@@ -44,3 +44,9 @@ Branch `task/relro-guard-package-build`; head: the hand-back's.
 - Follow-up (not this story): make the counts toolchain-robust, so the ratchet holds on any supported rustc.
 - Not reproduced here: rustc 1.95's 642 words (no Yohane stage-4 root at hand). The proof forces the
   count over the bound instead, as the brief asks.
+
+## Exact next step (refresh, 2026-12-16 ~15:05Z)
+- Head ba295d008 is pushed; jobs rgpb2-gate and rgpb2-plants (keke) were started on it. They go stale after the merge below.
+- `ops handback-check` is red at step merge: the branch conflicts with next in xtask/src/so.rs. Fix: git fetch origin; git merge origin/next.
+  Resolve so.rs by keeping next's side and replacing the RELRO ratchet block in build_so_locked (relro_pages_errors .. string-table println) with `check_relro_ratchets(&so, &so_input, &relro)?;`.
+- Then sync, rerun gate and plants under new labels (rgpb3-gate, rgpb3-plants; plants file handoff/RELRO-GUARD-PACKAGE-BUILD-plants.txt), update jobs in handoff/reports/RELRO-GUARD-PACKAGE-BUILD.json, run precheck and handback-check, and hand back COMPLETE.
