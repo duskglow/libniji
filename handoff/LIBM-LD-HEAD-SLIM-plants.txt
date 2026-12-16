@@ -1,0 +1,7 @@
+# LIBM-LD-HEAD-SLIM plants (job mei:libm-ld-head-slim-plants-4, head c153dc0cb (same result as plants-3); plants file mei:~/work/LIBM-LD-HEAD-SLIM/plants.md)
+plants: head-writes-mode: caught by s10_math_symbols math_long_double_head_keeps_the_callers_words_in_every_mode
+plants: head-skips-masked-check: caught by s10_math_symbols math_long_double_head_delivers_an_unmasked_inexact_trap_in_every_mode
+plants: head-writes-mode: CAUGHT
+plants: head-drops-flag: CAUGHT
+plants: head-skips-masked-check: CAUGHT
+plants: 3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT
