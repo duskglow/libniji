@@ -9,6 +9,8 @@ pub(super) struct LibcSoChecks {
     pub(super) have: BTreeSet<String>,
     /// D-X.1002: the most pages the RELRO span may take ([`relro_bound`]); `None` where no bound holds.
     pub(super) relro_pages: Option<u64>,
+    /// D-X.1002: whether the RELRO ratchets fail the build or are reported ([`RatchetMode::from_env`]).
+    pub(super) ratchets: RatchetMode,
 }
 
 /// D-X.1002: the RELRO page bound a `profile`'s libc.so.6 is held to: [`LIBC_RELRO_PAGES`] for the shipped
@@ -19,9 +21,11 @@ pub(super) fn relro_bound(profile: Profile) -> Option<u64> {
     (profile == Profile::Release).then_some(LIBC_RELRO_PAGES)
 }
 
-/// D-X.1002: `map` ([`check_relocated_data`]) within the bound of `c` ([`LibcSoChecks::relro_pages`]).
-pub(super) fn relro_bound_errors(map: &RelroMap, c: &LibcSoChecks) -> Result<(), String> {
-    c.relro_pages.map_or(Ok(()), |bound| relro_pages_errors(map, bound))
+/// D-X.1002: `map` ([`check_relocated_data`]) within the bound of `c` ([`LibcSoChecks::relro_pages`]), enforced
+/// or reported as `c` says ([`LibcSoChecks::ratchets`]); under [`RatchetMode::Report`] a span over it is the
+/// warning returned.
+pub(super) fn relro_bound_errors(map: &RelroMap, c: &LibcSoChecks) -> Result<Option<String>, String> {
+    c.relro_pages.map_or(Ok(None), |bound| relro_pages_errors(map, bound, c.ratchets))
 }
 
 /// Every check of a linked libc.so.6, and the `.symtab` names it gains ([`name_versioned_defaults`]): one sequence
@@ -37,9 +41,12 @@ pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<
     check_rw_file_page_end(so)?;
     let relro = check_relocated_data(so)?;
     // D-X.1002: the RELRO ratchet (docs/plans/RELRO-TABLES.md), on every link (the relink is the one published).
-    relro_bound_errors(&relro, c).map_err(|e| format!("{}: {e}", so.display()))?;
+    let warning = relro_bound_errors(&relro, c).map_err(|e| format!("{}: {e}", so.display()))?;
     if let Some(bound) = c.relro_pages {
         println!("so: {} RELRO spans {} pages ({:#x} bytes; {} written, {} relocated words), bound {bound} (D-X.1002)", so.display(), relro.pages, relro.span, relro.written, relro.words);
+    }
+    if let Some(w) = warning {
+        eprintln!("so: {w} ({})", so.display());
     }
     check_no_link_edge(so)?;
     check_no_static_unwinder(so)?;

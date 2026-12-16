@@ -795,27 +795,92 @@ pub fn relro_map(secs: &[Section], targets: &[u64]) -> Result<RelroMap, String> 
     Ok(RelroMap { span: dyn_end - lo, pages: dyn_end.div_ceil(4096) - lo / 4096, written, words: relro.len() })
 }
 
-/// D-X.1002: libc.so.6's RELRO span ([`check_relocated_data`]'s map) takes at most `bound` pages
-/// ([`LIBC_RELRO_PAGES`]).
-pub fn relro_pages_errors(map: &RelroMap, bound: u64) -> Result<(), String> {
-    let pages = map.pages;
-    if pages > bound {
-        return Err(format!(
-            "RELRO spans {pages} pages ({:#x} bytes, {} written, {} relocated words), over the bound {bound} (LIBC_RELRO_PAGES): every page is faulted at each dynamic start. A new table of `&str` or `&[u8]`? Pool its strings (niji_kernel::strpool, D-X.1001)",
-            map.span, map.written, map.words
-        ));
+/// D-X.1002: the variable that selects how `cargo xtask so` applies the RELRO ratchets ([`RatchetMode`]).
+/// `debian/rules` sets it to `report`.
+pub const LAYOUT_RATCHETS_ENV: &str = "NIJI_LAYOUT_RATCHETS";
+
+/// The prefix of a RELRO ratchet's finding in a build that reports it ([`RatchetMode::Report`]), for a build
+/// log reader to find.
+pub const RATCHET_WARNING: &str = "WARNING: layout ratchet not enforced (NIJI_LAYOUT_RATCHETS=report, D-X.1002):";
+
+/// D-X.1002: how the RELRO ratchets ([`relro_pages_errors`], [`string_table_errors`]) treat a finding. They are
+/// development ratchets, exact for the pinned toolchain (docs/toolchain.md): story gates and CI enforce them.
+/// A distribution's package build, with its own supported rustc, lays out anonymous tables differently, so it
+/// reports them and builds on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RatchetMode {
+    /// The finding is the build's error (the variable unset or empty).
+    Enforce,
+    /// The finding is a warning line ([`RATCHET_WARNING`]) and the build goes on (`report`).
+    Report,
+}
+
+impl RatchetMode {
+    /// The mode for the value of [`LAYOUT_RATCHETS_ENV`]: unset, empty or `enforce` enforces, `report` reports, any other
+    /// value is an error (a misspelt value must not silently enforce or report).
+    pub fn parse(value: Option<&str>) -> Result<Self, String> {
+        match value {
+            None | Some("") => Ok(Self::Enforce),
+            Some("enforce") => Ok(Self::Enforce),
+            Some("report") => Ok(Self::Report),
+            Some(v) => Err(format!("{LAYOUT_RATCHETS_ENV}={v}: want unset, empty, enforce or report (D-X.1002)")),
+        }
+    }
+
+    /// The mode this process's environment selects ([`Self::parse`]).
+    pub fn from_env() -> Result<Self, String> {
+        match std::env::var(LAYOUT_RATCHETS_ENV) {
+            Ok(v) => Self::parse(Some(&v)),
+            Err(std::env::VarError::NotPresent) => Self::parse(None),
+            Err(std::env::VarError::NotUnicode(v)) => Self::parse(Some(&v.to_string_lossy())),
+        }
+    }
+
+    /// A ratchet's `finding`: the error when enforced, the warning line to print when reported.
+    fn finding(self, finding: String) -> Result<String, String> {
+        match self {
+            Self::Enforce => Err(finding),
+            Self::Report => Ok(format!("{RATCHET_WARNING} {finding}")),
+        }
+    }
+}
+
+/// D-X.1002: the string-table ratchet on libc.so.6's link input `input`, enforced or reported as `mode`
+/// ([`RatchetMode::from_env`]; reported in a package build: tools/deb/build.sh). Prints the count, then any warning.
+/// The page ratchet is [`check_libc_so`]'s, on every link.
+pub(super) fn check_string_ratchet(input: &Path, mode: RatchetMode) -> Result<(), String> {
+    let (words, warning) = check_string_tables(input, mode)?;
+    println!("so: string tables in RELRO hold {words} relocated words, bound {LIBC_RELRO_STRING_WORDS} (D-X.1002)");
+    if let Some(w) = warning {
+        eprintln!("so: {w}");
     }
     Ok(())
 }
 
+/// D-X.1002: libc.so.6's RELRO span ([`check_relocated_data`]'s map) takes at most `bound` pages
+/// ([`LIBC_RELRO_PAGES`]). Under `mode` [`RatchetMode::Report`], a span over it is the warning returned.
+pub fn relro_pages_errors(map: &RelroMap, bound: u64, mode: RatchetMode) -> Result<Option<String>, String> {
+    let pages = map.pages;
+    if pages > bound {
+        return mode
+            .finding(format!(
+                "RELRO spans {pages} pages ({:#x} bytes, {} written, {} relocated words), over the bound {bound} (LIBC_RELRO_PAGES): every page is faulted at each dynamic start. A new table of `&str` or `&[u8]`? Pool its strings (niji_kernel::strpool, D-X.1001)",
+                map.span, map.written, map.words
+            ))
+            .map(Some);
+    }
+    Ok(None)
+}
+
 /// D-X.1002: the string tables of libc.so.6's link input `archive` ([`string_table_words`]) hold exactly
-/// [`LIBC_RELRO_STRING_WORDS`] relocated words. Returns their words.
-pub(super) fn check_string_tables(archive: &Path) -> Result<usize, String> {
+/// [`LIBC_RELRO_STRING_WORDS`] relocated words. Returns their words and, under `mode` [`RatchetMode::Report`],
+/// the warning for a count off the bound.
+pub(super) fn check_string_tables(archive: &Path, mode: RatchetMode) -> Result<(usize, Option<String>), String> {
     let out = Command::new("readelf").arg("-SsrW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("{}: readelf -SsrW failed: {}", archive.display(), String::from_utf8_lossy(&out.stderr).trim()));
     }
-    string_table_errors(&String::from_utf8_lossy(&out.stdout), LIBC_RELRO_STRING_WORDS).map_err(|e| format!("{}: {e}", archive.display()))
+    string_table_errors(&String::from_utf8_lossy(&out.stdout), LIBC_RELRO_STRING_WORDS, mode).map_err(|e| format!("{}: {e}", archive.display()))
 }
 
 /// The symbols defined in one member of `readelf -SsrW` text, by name: their section's name. With `global`,
@@ -893,23 +958,28 @@ pub fn string_table_words(text: &str) -> Option<Vec<(String, String, usize)>> {
     Some(out)
 }
 
-/// The check of [`check_string_tables`] on `readelf -SsrW` text, against `bound`; the words counted. Fails
-/// closed: on text with no member, and on a count under the bound (lower it, so the slack admits no new table).
-pub fn string_table_errors(text: &str, bound: usize) -> Result<usize, String> {
+/// The check of [`check_string_tables`] on `readelf -SsrW` text, against `bound`; the words counted, and the
+/// warning for a count off the bound under `mode` [`RatchetMode::Report`]. Fails closed: on a count under the
+/// bound (lower it, so the slack admits no new table), and in either mode on text with no member (nothing counted).
+pub fn string_table_errors(text: &str, bound: usize, mode: RatchetMode) -> Result<(usize, Option<String>), String> {
     let mut tables = string_table_words(text).ok_or("readelf printed no archive member: the string tables were not counted")?;
     let words: usize = tables.iter().map(|t| t.2).sum();
     if words > bound {
         tables.sort_by_key(|t| std::cmp::Reverse(t.2));
         let list: Vec<String> = tables.iter().take(12).map(|t| format!("{} ({})", t.1, t.2)).collect();
-        return Err(format!(
-            "string tables in RELRO hold {words} relocated words, over the bound {bound} (LIBC_RELRO_STRING_WORDS): a new table of `&str` or `&[u8]`? Each row costs every process a relocation. Pool its strings (niji_kernel::strpool, D-X.1001). Largest: {}",
-            list.join(", ")
-        ));
+        return mode
+            .finding(format!(
+                "string tables in RELRO hold {words} relocated words, over the bound {bound} (LIBC_RELRO_STRING_WORDS): a new table of `&str` or `&[u8]`? Each row costs every process a relocation. Pool its strings (niji_kernel::strpool, D-X.1001). Largest: {}",
+                list.join(", ")
+            ))
+            .map(|w| (words, Some(w)));
     }
     if words < bound {
-        return Err(format!("string tables in RELRO hold {words} relocated words, under the bound {bound}: lower LIBC_RELRO_STRING_WORDS in xtask/src/so/checks.rs to {words} (the count may only fall)"));
+        return mode
+            .finding(format!("string tables in RELRO hold {words} relocated words, under the bound {bound}: lower LIBC_RELRO_STRING_WORDS in xtask/src/so/checks.rs to {words} (the count may only fall)"))
+            .map(|w| (words, Some(w)));
     }
-    Ok(words)
+    Ok((words, None))
 }
 
 /// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, whose zero lead ([`RO_LEAD`]) is followed by the start-up group.
