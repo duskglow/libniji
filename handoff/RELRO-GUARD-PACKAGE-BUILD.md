@@ -47,7 +47,7 @@ Branch `task/relro-guard-package-build`; head: the hand-back's.
   to 100 words and 1 page; log `keke:~/scratch/rgpb3-pkg/dpkg-buildpackage.log`): all 9 packages built; the
   page warning is printed on the first link and on the relink, in both flavours, and the string-table one reads
   `string tables in RELRO hold 327 relocated words, over the bound 100`. Same caveat (`-d`, pinned rustc).
-- Gate `relro-guard-package-build-rgpb4-gate`: affected ok, rc 0 (direct tier; FULL: the train's, for
+- Gate `relro-guard-package-build-rgpb4-gate` (on c399bbf7d; rerun on the final head as rgpb5-gate, rgpb5-plants): affected ok, rc 0 (direct tier; FULL: the train's, for
   debian/rules and xtask/src/so*). Plants `relro-guard-package-build-rgpb4-plants`: 4 of 4 CAUGHT.
 
 ## Open / next
