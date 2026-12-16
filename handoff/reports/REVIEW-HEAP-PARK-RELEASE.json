@@ -1,0 +1,25 @@
+{
+  "task": "REVIEW-HEAP-PARK-RELEASE",
+  "result": "Not a rabbit hole: the heap code converged in leg 5; legs 6-8 were a fast-profile-only start-up fault bound (release unchanged at 45), a merge conflict and a generated-file edit. Continue: land -4, measure the final head's GUI-shape gain, no further P2 legs",
+  "branch": "task/review-heap-park-release",
+  "head": "07027eee2",
+  "jobs": [],
+  "rulings": [
+    {
+      "item": "Fast-profile-only start-up fault jitter keeps blocking stories (HEAP-ADDRESS-SPACE-9, TRUST-REPORT-6/7, HEAP-PARK-RELEASE-2/-3, locale catalog). Here release stayed at 45 and only fast went 47 -> 48",
+      "recommendation": "Until LAYOUT-JITTER-PLAN lands, amend #4347: a fast-only +1 with the release row unchanged and the story's code cold is recorded and routed to the plan, not a story hold"
+    }
+  ],
+  "informational": [
+    "Tripwire premise partly false (#13164, coordinator agreed): the gains are measured in the member reports but not landed; only 1 of 3 reds is a work defect",
+    "The GUI-shape gain (16,508 -> 1,116 kB after 8 threads exit) was measured on leg 1's design only; the final code head 6cc2363dc is unmeasured on that shape; the measured burst shape there is 950 -> 592-768 kB (glibc 292)",
+    "The thread_churn budget row counts user instructions only; all instructions are 92,528 vs glibc 80,348 (+15%) and base 83,972 (+10%)",
+    "Owe #780 and the DYN_TRUE_BOUND comment say +1 start-up fault; it is fast profile only, release unchanged",
+    "A 'hand back now INCOMPLETE' note conflicts with the JOBS rule (-3 went red for naming no jobs)",
+    "Tripwire: read the latest member's report impact (measured, not landed) and leave out reds from coordinator-requested INCOMPLETE hand-backs"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "planning review; no code", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
