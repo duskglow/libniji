@@ -261,7 +261,7 @@ __libc_mallopt	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:155	malloc_co
 __libc_memalign	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:107	ret::null
 __libc_pvalloc	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:132	ret::null
 __libc_realloc	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:83	heap::c_realloc_fit
-__libc_sa_len	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:523	
+__libc_sa_len	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:523	niji_kernel::strpool::value_of
 __libc_start_main	GLIBC_2.2.5	crates/boundary/src/posix/s01_startup.rs:71	crate::runtime::start
 __libc_start_main	GLIBC_2.34	crates/boundary/src/posix/s01_startup.rs:71	crate::runtime::start
 __libc_valloc	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:122	ret::null
