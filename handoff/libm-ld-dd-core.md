@@ -41,7 +41,7 @@ cost lies in the MXCSR write and restore and the mode switch. In RU that switch 
 (logl on Skylake-SP 469.4 vs 236.3).
 
 ## Jobs
-`keke:libm-ld-dd-core-counts-before` (cbench_libm `--compare --counters`), `keke:libm-ld-dd-core-rates`
+`keke:libm-ld-dd-core-counts-2` (cbench_libm `--compare --counters`; it repeats `-counts-before` within 0.5 instructions), `keke:libm-ld-dd-core-rates-2`
 (integer-tier decision rates), `mei:libm-ld-dd-core-timing1`, `kotori:libm-ld-dd-core-timing1`,
 `mei:libm-ld-dd-core-timing2`, `keke:libm-ld-dd-core-gate`. Harness: `handoff/libm-ld-dd-core/` (`build.sh` makes
 the FMA, FMA + check and SSE2 variants of `ldtime`; `trun.sh` runs stock and libniji, two rounds; `summ.py` turns

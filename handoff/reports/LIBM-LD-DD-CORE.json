@@ -4,8 +4,8 @@
   "branch": "task/libm-ld-dd-core",
   "head": "397f0d4b3",
   "jobs": [
-    {"host": "keke", "label": "libm-ld-dd-core-counts-before"},
-    {"host": "keke", "label": "libm-ld-dd-core-rates"},
+    {"host": "keke", "label": "libm-ld-dd-core-counts-2"},
+    {"host": "keke", "label": "libm-ld-dd-core-rates-2"},
     {"host": "mei", "label": "libm-ld-dd-core-timing1"},
     {"host": "kotori", "label": "libm-ld-dd-core-timing1"},
     {"host": "mei", "label": "libm-ld-dd-core-timing2"},
