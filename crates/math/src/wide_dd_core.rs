@@ -260,5 +260,16 @@ mod tests {
             }
         }
         assert!(done > 10_000 && refused < 400, "{done} decided, {refused} refused");
+        // ±2^-j, j = 52..63: e^x lies within 2^-105 relative of the representable 1 ± 2^-j,
+        // inside the bound, so the test must refuse it in every direction.
+        for j in 52..64 {
+            for neg in [false, true] {
+                let (mm, ee) = soft::exp(neg, 1 << 63, -63 - j, WI_C_E, 120).unwrap_or((0, 0));
+                for mode in MODES {
+                    let r = crate::wide_int::round_within::<F80>(false, mm, ee, mode, ERR);
+                    assert!(r.is_none(), "e^(±2^-{j}) {mode:?} decided inside the bound");
+                }
+            }
+        }
     }
 }

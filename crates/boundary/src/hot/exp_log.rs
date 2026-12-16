@@ -320,7 +320,9 @@ pub(crate) fn expl_any<F: niji_math::float::Float>(x: F, mode: niji_math::Roundi
         // UNSAFE(hot-kernel) SAFETY: a call to the FMA build; the flag is set only on a CPU with
         // FMA whose AVX state the OS saves (`dispatch::select_fma`'s callers).
         #[allow(unsafe_code)]
+        // ARCH(x86_64): the x87 long double head's tier, in any MXCSR; no x87 on aarch64 (A-9)
         return unsafe { niji_math::wide::fma_build::exp_any_mxcsr(x, mode) };
     }
+    // ARCH(x86_64): the x87 long double head's tier, in any MXCSR; no x87 on aarch64 (A-9)
     niji_math::wide::exp_any_mxcsr(x, mode)
 }
