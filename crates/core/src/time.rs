@@ -145,13 +145,17 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
 /// The overflow user ID (`/proc/sys/kernel/overflowuid`) as read at most once by this image,
 /// a failed read included (D-X.1007): the first [`OverflowUid::get`] reads the file, every later
 /// one returns that answer. Two threads that ask first together may each read it once; they
-/// store the same answer.
+/// store the same answer. The word also remembers that an open of `/proc/self/uid_map` was
+/// refused ([`unmapped_owner_in`]), so that a refusing sandbox costs one refused open per image.
 pub struct OverflowUid(AtomicU64);
 
 /// [`OverflowUid`]'s word: the ID was read (it is the low 32 bits).
 const OVERFLOW_KNOWN: u64 = 1 << 32;
 /// [`OverflowUid`]'s word: the read failed (refused, absent, malformed); not tried again.
 const OVERFLOW_FAILED: u64 = 1 << 33;
+/// [`OverflowUid`]'s word: an open of `/proc/self/uid_map` was refused (`EACCES`, `EPERM`: a
+/// sandbox broker or an LSM); it is not opened again. Set only after the ID was read.
+const UID_MAP_REFUSED: u64 = 1 << 34;
 
 impl OverflowUid {
     /// Not read yet.
@@ -171,6 +175,17 @@ impl OverflowUid {
             return None;
         }
         u32::try_from(word & u64::from(u32::MAX)).ok()
+    }
+
+    /// Whether an open of `/proc/self/uid_map` was refused before.
+    fn uid_map_refused(&self) -> bool {
+        self.0.load(Relaxed) & UID_MAP_REFUSED != 0
+    }
+
+    /// Remember that an open of `/proc/self/uid_map` was refused. A first [`OverflowUid::get`]
+    /// racing in another thread may store over it; that costs one more refused open, no more.
+    fn refuse_uid_map(&self) {
+        self.0.fetch_or(UID_MAP_REFUSED, Relaxed);
     }
 }
 
@@ -194,10 +209,14 @@ fn read_overflow_uid<S: Sys>(sys: &S) -> Option<u32> {
 }
 
 /// `uid` when it is the overflow user ID (what an owner the user namespace does not map appears
-/// as) and no range of `/proc/self/uid_map` covers it ([`UidMapScan`]); else `None`. Callers ask
-/// only for an owner that is neither root nor the real user; the overflow ID is read once per
-/// image ([`OverflowUid`]) and a failed read gives `None` (the owner is not admitted on this
-/// ground) with no report. `uid_map` is read only when `uid` is the overflow ID.
+/// as) and no range of `/proc/self/uid_map` covers it ([`UidMapScan`]); else `None`. The owner
+/// clause asks after root (and, outside a secure process, the real user) were refused; the
+/// loader's owner clause (`trust::loader_owner_of`) asks for any non-root loader owner, which may
+/// be the real user. The overflow ID is read once per image ([`OverflowUid`]) and a failed read
+/// gives `None` (the owner is not admitted on this ground) with no report. `uid_map` is read per
+/// query (a process may enter another user namespace), only when `uid` is the overflow ID; once
+/// its open is refused (`EACCES`, `EPERM`) it is not opened again in this image and every later
+/// query gives `None`, as the refused query did (D-X.1007). Other open failures are not kept.
 pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<Unmapped> {
     unmapped_owner_in(&OVERFLOW_UID, sys, uid)
 }
@@ -209,7 +228,18 @@ pub fn unmapped_owner_in<S: Sys>(overflow: &OverflowUid, sys: &S, uid: u32) -> O
     if overflow.get(sys)? != uid {
         return None;
     }
-    let fd = sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/uid_map"), O_RDONLY | O_CLOEXEC, 0).ok()?;
+    if overflow.uid_map_refused() {
+        return None;
+    }
+    let fd = match sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/uid_map"), O_RDONLY | O_CLOEXEC, 0) {
+        Ok(fd) => fd,
+        Err(e) => {
+            if e == Errno::EACCES || e == Errno::EPERM {
+                overflow.refuse_uid_map();
+            }
+            return None;
+        }
+    };
     let mut scan = UidMapScan::new(uid);
     let mut chunk = [0u8; 256];
     // Stops as soon as the answer is fixed (a covering range, or a map past the kernel's size).

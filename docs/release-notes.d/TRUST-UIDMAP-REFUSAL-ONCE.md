@@ -1,0 +1,1 @@
+`/proc/self/uid_map` is opened at most once per image when that open is refused (`EACCES` or `EPERM`, e.g. a sandbox broker): later checks of files shown as owned by the overflow user ID make no further open and no further broker log line. Such files are still not trusted on that ground. A successful read is still made per check.

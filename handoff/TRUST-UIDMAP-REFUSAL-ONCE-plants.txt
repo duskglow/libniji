@@ -1,0 +1,1 @@
+uidmap-refusal-forgotten | crates/core/src/time.rs | lit:        self.0.fetch_or(UID_MAP_REFUSED, Relaxed); ==>         let _ = UID_MAP_REFUSED; | cargo test -p niji --test overflow_uid | msg:refused_uid_map_is_opened_once.*FAILED|opened again

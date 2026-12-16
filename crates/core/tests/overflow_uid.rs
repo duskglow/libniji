@@ -1,6 +1,7 @@
 //! The overflow user ID (`/proc/sys/kernel/overflowuid`) behind the unmapped-owner clause
 //! (D-X.281) is read only for a file whose owner is neither root nor the real user, at most once
-//! per process, and a refused read is silent and admits nothing (D-X.1007). Each case runs in a
+//! per process, and a refused read is silent and admits nothing; a refused open of
+//! `/proc/self/uid_map` is made once per image (D-X.1007). Each case runs in a
 //! child of its own (this binary again, `NIJI_TEST_OU_CASE`), whose process-wide cache no other
 //! test has touched; opens are counted with `Faulty` plans on `openat`. no spec clause
 //! (user_namespaces(7) for the overflow ID and `uid_map`).
@@ -44,6 +45,8 @@ fn children() {
         "owners" => owners(),
         "once" => once(),
         "refused" => refused(),
+        "uid_map_refused" => uid_map_refused(),
+        "uid_map_absent" => uid_map_absent(),
         other => panic!("unknown case {other}"),
     }
 }
@@ -108,6 +111,38 @@ fn refused() {
     }
 }
 
+/// After the overflow ID was read, a refused open of `/proc/self/uid_map` (a sandbox broker's
+/// `EACCES`) is made once: a later overflow-owned query opens nothing and admits nothing.
+fn uid_map_refused() {
+    let ov = overflow();
+    let sys = Faulty::new(CSys);
+    // The overflowuid open passes; every open after it is refused and counted.
+    assert!(sys.fail("openat", Errno::EACCES, 1, 8));
+    assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
+    assert!(unmapped_owner(&sys, ov).is_none(), "refused uid_map");
+    assert_eq!(sys.injected(), 1, "control: the first overflow-owned query opens uid_map");
+    assert!(unmapped_owner(&sys, ov).is_none(), "after a refused uid_map");
+    assert!(unmapped_owner(&sys, ov).is_none(), "after a refused uid_map, again");
+    assert_eq!(sys.injected(), 1, "a refused uid_map was opened again");
+    let quiet = Faulty::new(CSys);
+    assert!(quiet.fail("sendto", Errno::EAGAIN, 0, 8));
+    assert_eq!(judge_file(&quiet, Kind::Zone, &zone(ov, 6), false, ZONE), Verdict::Ignored(Reason::Owner));
+    println!("\nok:uid_map_refused");
+}
+
+/// An absent `/proc/self/uid_map` (`ENOENT`, not a refusal) is not remembered: each
+/// overflow-owned query tries the open again.
+fn uid_map_absent() {
+    let ov = overflow();
+    let sys = Faulty::new(CSys);
+    assert!(sys.fail("openat", Errno::ENOENT, 1, 8));
+    assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
+    assert!(unmapped_owner(&sys, ov).is_none());
+    assert!(unmapped_owner(&sys, ov).is_none());
+    assert_eq!(sys.injected(), 2, "an absent uid_map was taken for a refusal");
+    println!("\nok:uid_map_absent");
+}
+
 /// Runs `case` in a child (under a contained `unshare -r` when `userns`); its stdout.
 fn spawn(case: &str, userns: bool) -> Option<String> {
     let me = std::env::current_exe().unwrap();
@@ -156,4 +191,16 @@ fn overflow_owned_file_passes_with_one_read() {
 #[test]
 fn refused_overflow_read_is_silent_and_trusts_nothing() {
     expect("refused", true);
+}
+
+/// no spec clause (D-X.1007: a refused uid_map open is made once per image; nothing is admitted).
+#[test]
+fn refused_uid_map_is_opened_once() {
+    expect("uid_map_refused", false);
+}
+
+/// no spec clause (D-X.1007: only a refusal of the uid_map open is remembered, not its absence).
+#[test]
+fn absent_uid_map_is_tried_per_query() {
+    expect("uid_map_absent", false);
 }
