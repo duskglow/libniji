@@ -3466,3 +3466,121 @@ fn unit_tests_may_read_products_follows_the_unit_rule() {
     assert!(may(Some("unknown"), &[], false) && may(None, &[], false));
     let _ = fs::remove_dir_all(&t);
 }
+
+// XTASK-GATE-HONEST item 1: a target that reaches a product-needing file only through `#[path]` (niji-products' corpus
+// modules include core's `support/corpus.rs`, which links `target/niji/libc.a`) needs the products.
+#[test]
+fn a_target_reaching_products_through_a_path_attribute_needs_them() {
+    // no spec clause: test tooling (XTASK-GATE-HONEST), not libc behaviour.
+    let d = std::env::temp_dir().join(format!("xtask-path-products-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("a/tests/text")).unwrap();
+    std::fs::create_dir_all(d.join("b/tests/support")).unwrap();
+    std::fs::write(d.join("a/tests/text/x_products.rs"), "#[path = \"../../../b/tests/support/corpus.rs\"]\nmod corpus;\n").unwrap();
+    std::fs::write(d.join("b/tests/support/corpus.rs"), "#[path = \"inner.rs\"]\nmod inner;\nfn f() {}\n").unwrap();
+    std::fs::write(d.join("b/tests/support/inner.rs"), "const L: &str = \"target/niji/libc.a\";\n").unwrap();
+    let own = d.join("a/tests/text/x_products.rs");
+    assert!(!names_products(&std::fs::read_to_string(&own).unwrap()), "its own text names no product");
+    let got = super::repo::path_included_text(std::slice::from_ref(&own));
+    assert!(names_products(&got), "followed transitively through two #[path] files: {got:?}");
+    let _ = std::fs::remove_dir_all(&d);
+    // In the tree: the corpus modules are classified as products tests (the gate's products step builds before them).
+    for t in ["regex_corpus_products", "printf_corpus_products"] {
+        assert_eq!(repo().test_uses_products(Some(crate::products_area::PACKAGE), t), Some(true), "{t} reaches corpus.rs by #[path]");
+    }
+}
+
+// XTASK-GATE-HONEST item 2: a run's steps are planned at their measured peaks; steps whose peaks together exceed the
+// cap never run side by side, an unmeasured step is planned at the conservative fallback.
+#[test]
+fn a_plan_whose_peaks_exceed_the_cap_is_split() {
+    // no spec clause: test tooling (XTASK-GATE-HONEST), not libc behaviour.
+    use super::memory::{admits, parse_peaks, step_estimate, UNMEASURED_BYTES};
+    const G: u64 = 1 << 30;
+    let peaks = parse_peaks("8589934592\tniji-kernel tests\n7516192768\tniji-boundary tests\nnot a line\n-1\tbad\n1073741824\tniji tests\n");
+    assert_eq!(peaks.len(), 3, "the malformed lines are left out: {peaks:?}");
+    let keys = ["niji-kernel tests", "niji-boundary tests", "niji tests", "never measured"];
+    let est: Vec<u64> = keys.iter().map(|k| step_estimate(&peaks, k)).collect();
+    assert_eq!(est, [10 * G, 35 * G / 4, 5 * G / 4, UNMEASURED_BYTES]);
+    // Greedy admission as `run_steps` does it, four slots, a 16 GiB room: which steps ever run together.
+    let room = Some(16 * G);
+    let (mut running, mut reserved, mut together) = (Vec::new(), 0u64, Vec::new());
+    for (i, e) in est.iter().enumerate() {
+        if admits(reserved, *e, room, running.len()) {
+            running.push(i);
+            reserved += e;
+        }
+        together.push(running.clone());
+    }
+    assert_eq!(running, [0, 2, 3], "kernel (10 GiB) and boundary (8.75 GiB) exceed 16 GiB together: split");
+    assert!(reserved <= 16 * G);
+    // Alone, a step larger than the room still runs (it cannot be split further); unknown room: the slots decide.
+    assert!(admits(0, 20 * G, room, 0) && !admits(G, 20 * G, room, 1) && admits(40 * G, 20 * G, None, 3));
+}
+
+// XTASK-GATE-HONEST item 2: a step stopped by the memory cap or a signal is a tooling red naming the cap and the peak.
+#[test]
+fn a_cap_stop_is_reported_as_tooling() {
+    // no spec clause: test tooling (XTASK-GATE-HONEST).
+    use super::memory::cap_stop;
+    const G: u64 = 1 << 30;
+    let why = cap_stop(false, None, 1, Some(16 * G), 17 * G + G / 5).expect("an OOM kill during the step is a cap stop");
+    assert!(why.starts_with("TOOLING, not the change") && why.contains("16.00 GiB memory cap") && why.contains("17.20 GiB"), "{why}");
+    let why = cap_stop(false, Some(15), 0, Some(16 * G), G).expect("a signal ending the step is a stop");
+    assert!(why.contains("signal 15") && why.contains("1.00 GiB"), "{why}");
+    assert_eq!(cap_stop(false, None, 0, Some(16 * G), G), None, "an ordinary failure stays the change's");
+    assert_eq!(cap_stop(true, None, 3, Some(16 * G), G), None, "a step that passed is not stopped");
+    // The oom_kill counters of the cgroup path are summed (the limit may be set on an ancestor).
+    let events = |p: &str| match p {
+        "/sys/fs/cgroup/a/b/memory.events" => Some("low 0\noom 2\noom_kill 2\n".to_string()),
+        "/sys/fs/cgroup/a/memory.events" => Some("oom_kill 1\n".to_string()),
+        _ => None,
+    };
+    assert_eq!(super::memory::oom_kills("0::/a/b\n", &events), 3);
+    // A step whose own process a signal ends: run through the watcher, the status carries the signal.
+    let mut cmd = Command::new("sh");
+    cmd.args(["-c", "kill -TERM $$"]);
+    let (status, _, killed) = super::memory::run_watched("xtask-gate-honest self-test", &mut cmd).unwrap();
+    use std::os::unix::process::ExitStatusExt;
+    assert_eq!((status.signal(), killed), (Some(15), 0));
+    assert!(super::memory::measured("xtask-gate-honest self-test").is_some(), "its peak is kept for the record");
+}
+
+// XTASK-GATE-HONEST item 3: a run stopped mid-build leaves its marker; the next run cleans each workspace crate whose
+// rlib was written since, and only those, before it builds.
+#[test]
+fn a_stopped_build_is_cleaned_before_the_next_run_builds() {
+    // no spec clause: test tooling (XTASK-GATE-HONEST).
+    use super::memory::{distrust_stopped_build, marker_read, written_since, BUILD_MARKER};
+    use std::time::{Duration, SystemTime};
+    let d = std::env::temp_dir().join(format!("xtask-stopped-build-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    let deps = d.join("target/debug/deps");
+    fs::create_dir_all(&deps).unwrap();
+    let start = SystemTime::now() - Duration::from_secs(600);
+    let stamp = |f: &str, t: SystemTime| {
+        let file = fs::File::create(deps.join(f)).unwrap();
+        file.set_modified(t).unwrap();
+    };
+    stamp("libniji_boundary-0123abcd.rlib", start + Duration::from_secs(60));
+    stamp("libniji_kernel-4567ef01.rlib", start - Duration::from_secs(60));
+    stamp("libserde-89ab.rlib", start + Duration::from_secs(60));
+    let names = vec!["niji-boundary".to_string(), "niji-kernel".to_string()];
+    assert_eq!(written_since(&d.join("target"), &names, start), ["niji-boundary"]);
+    // The killed run's marker, then a rerun with a cargo that records what it is asked.
+    let secs = start.duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs();
+    fs::write(d.join("target").join(BUILD_MARKER), format!("{secs}\trun 1 did not end")).unwrap();
+    assert_eq!(marker_read(&format!("{secs}\tx")).0, SystemTime::UNIX_EPOCH + Duration::from_secs(secs));
+    let cargo = d.join("cargo");
+    fs::write(&cargo, format!("#!/bin/sh\necho \"$@\" >> {}\n", d.join("asked").display())).unwrap();
+    fs::set_permissions(&cargo, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    distrust_stopped_build(&d, cargo.to_str().unwrap(), &names).unwrap();
+    assert_eq!(fs::read_to_string(d.join("asked")).unwrap(), "clean -p niji-boundary\n");
+    // A fresh marker for this run; a run that ends with nothing stopped removes it, and the next run cleans nothing.
+    assert!(fs::read_to_string(d.join("target").join(BUILD_MARKER)).unwrap().contains("did not end"));
+    super::memory::end_build(&d);
+    assert!(!d.join("target").join(BUILD_MARKER).exists());
+    distrust_stopped_build(&d, cargo.to_str().unwrap(), &names).unwrap();
+    assert_eq!(fs::read_to_string(d.join("asked")).unwrap(), "clean -p niji-boundary\n", "no second clean");
+    let _ = fs::remove_dir_all(&d);
+}

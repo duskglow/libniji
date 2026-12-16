@@ -198,16 +198,36 @@ pub(super) fn step_out(root: &Path, log: &Path, label: &str, cmd: &mut Command, 
     // This step's own output starts where the log ends now (the classification never reads earlier steps).
     let from = fs::metadata(log).map_or(0, |m| m.len());
     let file = fs::OpenOptions::new().create(true).append(true).open(log);
+    let mut stopped = None;
     let (success, failed_to_start) = match file.and_then(|f| f.try_clone().map(|g| (f, g))) {
         Ok((out, err)) => {
             let _ = writeln!(&out, "== {label}");
-            (cmd.current_dir(root).stdout(Stdio::from(out)).stderr(Stdio::from(err)).status().is_ok_and(|s| s.success()), false)
+            match super::memory::run_watched(label, cmd.current_dir(root).stdout(Stdio::from(out)).stderr(Stdio::from(err))) {
+                Ok((status, peak, killed)) => {
+                    use std::os::unix::process::ExitStatusExt;
+                    stopped = super::memory::cap_stop(status.success(), status.signal(), killed, memory_room(), peak);
+                    (status.success(), false)
+                }
+                Err(e) => {
+                    eprintln!("cannot run step {label}: {e}");
+                    (false, true)
+                }
+            }
         }
         Err(e) => {
             eprintln!("cannot open {}: {e}", log.display());
             (false, true)
         }
     };
+    if let Some(why) = stopped {
+        // Stopped by the run's own memory cap or a signal: a tooling red naming the cap and the peak, never read as
+        // the change's test failures; what it was building is distrusted by the next run.
+        super::memory::mark_stopped(label);
+        log_step_failed(log, label, &why);
+        let _ = writeln!(out, "{:>6.1}s  FAIL  {label}: {why}", started.elapsed().as_secs_f64());
+        let _ = out.flush();
+        return Outcome::Failed;
+    }
     let own = if failed_to_start || success || !allow_skip {
         String::new()
     } else {

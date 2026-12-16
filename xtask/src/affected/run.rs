@@ -997,6 +997,18 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
     let mut outcomes = vec![Outcome::Failed; n];
     let order = recorded_order(root, &steps);
     let mut took: Vec<Option<f64>> = vec![None; n];
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    if let Err(e) = super::memory::distrust_stopped_build(root, &cargo, &workspace_names(root)) {
+        println!("  FAIL  {e}");
+        log_step_failed(log, "distrust the stopped run's build", &e);
+        return meta.into_iter().map(|(label, skip_ok)| (label, Outcome::Failed, skip_ok)).collect();
+    }
+    // Each step's memory: its measured peak with headroom, or the fallback (`memory::step_estimate`); a step starts
+    // only when it fits the room beside the steps running (`memory::admits`).
+    let room = memory_room();
+    let peaks = super::memory::parse_peaks(&read(&root.join("target").join(super::memory::STEP_PEAKS)));
+    let est: Vec<u64> = meta.iter().map(|(l, _)| super::memory::step_estimate(&peaks, &step_time_key(l))).collect();
+    let mut reserved = 0u64;
     if slots <= 1 {
         for (i, mut s) in steps.into_iter().enumerate() {
             (outcomes[i], took[i]) = match failed_need(&s, &outcomes[..i], &meta) {
@@ -1020,7 +1032,7 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
                     if running >= slots {
                         break;
                     }
-                    if !may_start(&waiting, &ended, group_running, i) {
+                    if !may_start(&waiting, &ended, group_running, i) || !super::memory::admits(reserved, est[i], room, running) {
                         continue;
                     }
                     let ready = order[k..].iter().filter(|&&j| may_start(&waiting, &ended, group_running, j));
@@ -1035,6 +1047,7 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
                         share_test_threads(&mut s.cmd, cpus, slots.min(now));
                     }
                     running += 1;
+                    reserved += est[i];
                     group_running |= s.group;
                     let (tx, own) = (tx.clone(), side(i));
                     sc.spawn(move || {
@@ -1054,6 +1067,7 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
                     }
                 } else if let Ok((i, o, console, g, secs)) = rx.recv() {
                     running -= 1;
+                    reserved -= est[i];
                     group_running &= !g;
                     ended[i] = true;
                     outcomes[i] = o;
@@ -1074,7 +1088,16 @@ pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots:
         });
     }
     record_step_times(root, meta.iter().map(|(l, _)| l.as_str()), took);
+    super::memory::record_peaks(root, step_time_key);
+    super::memory::end_build(root);
     meta.into_iter().zip(outcomes).map(|((label, skip_ok), o)| (label, o, skip_ok)).collect()
+}
+
+/// The package names of the workspace's members (`Cargo.toml` `members`, each member's `name`).
+fn workspace_names(root: &Path) -> Vec<String> {
+    let top = read(&root.join("Cargo.toml"));
+    let Some(list) = top.split_once("members").and_then(|(_, r)| r.split_once('[')).and_then(|(_, r)| r.split_once(']')).map(|(l, _)| l) else { return Vec::new() };
+    list.split('"').skip(1).step_by(2).filter_map(|d| parse_manifest(&read(&root.join(d).join("Cargo.toml"))).0.into()).filter(|n: &String| !n.is_empty()).collect()
 }
 
 /// [`run_one`] and the seconds it took.
