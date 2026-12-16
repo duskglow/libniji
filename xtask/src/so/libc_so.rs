@@ -46,7 +46,7 @@ pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<
         println!("so: {} RELRO spans {} pages ({:#x} bytes; {} written, {} relocated words), bound {bound} (D-X.1002)", so.display(), relro.pages, relro.span, relro.written, relro.words);
     }
     if let Some(w) = warning {
-        eprintln!("so: {}: {w}", so.display());
+        eprintln!("so: {w} ({})", so.display());
     }
     check_no_link_edge(so)?;
     check_no_static_unwinder(so)?;
