@@ -1,67 +1,46 @@
 # LAYOUT-TRACE-MEASURED handoff (docs/plans/LAYOUT-JITTER.md design B)
 
-Branch `task/layout-trace-measured` from next 73f10066a. Role keke n4 (Zen 1 build host), fast products unless named.
-Decision D-X.1005. The plan document itself is on `task/layout-jitter-plan` (not on next yet), so it is not edited here.
+Branch `task/layout-trace-measured-2` (= `task/layout-trace-measured` + prose), from next 73f10066a; it merges into
+current next without conflicts (next has since gained the plan document and a one-line change in
+hot_text_products.rs). Decision D-X.1005 (in force; ruling #13225 accepted: the LAYOUT-JITTER allowance ends with this
+story, and #4347's no-waiver rule applies to a change's own windows again).
 
-## What changed
+## What changed (code unchanged since f831cf8d8)
 
-* `tools/hottext/dyn_link.sh`: the one link of a dynamic probe program (crtbeginS.o/crtendS.o included).
-  hot_text_products.rs (`dyn_link_with`, `dyn_startup_program`) and `ldso_trace.sh` both use it, so the traced
-  program cannot drift from the measured one (the shared cause: two hand-kept copies of the link).
-* `ldso_trace.sh`: the interpreter and libc.so.6 `true` traces (and their slow / 1-node checks) run `page_faults
-  true` linked by that script, with the test's environment (LANG=en_US.UTF-8, LD_LIBRARY_PATH). The tracer
-  already ran to process exit; the old probe was a bare main without crtbeginS, so `__cxa_finalize` never ran.
-* Coverage check (in every `cargo xtask so`): fails by name when the dynamic start-up row's program is missing
-  from either trace set, or the libc.so.6 trace never ran `__cxa_finalize`. LT-1's static check is unchanged.
-* `tools/hottext/probes/p_shell.c` (from LOCALE-LAZY-CTYPE-2's, extended with getopt_long, heap growth past
-  the first region, fopen/fileno/getc/fclose, statfs): tier `tool`, traced right after p_loc (ahead of p_cold, the
-  extra tier). Guarded by regen.sh's existing check_calls (each named function must run).
-* `DYN_TRUE_BOUND` =46/44 -> =45/41 (fast from the head-counts job, release from the gate's full-profile
-  hot_text_products: "41 of 44, lower the bound to 41"). `layout/traced-keys.d/LAYOUT-TRACE-MEASURED.tsv`: the 60
-  keys new to dyn-true (no other mode's set changed).
-* `xtask/src/affected/repo.rs` (outside the brief's Touches, needed for a green gate): the csys reference scan read
-  every `layout/**/*.tsv`, so this story's reason fragment (it names `niji_machine_*` keys) made two affected tests
-  red (`csys_falls_back_to_full_when_unsure`, `layout_manifest_names_select_the_layout_check`: escalation). The
-  fragments are read only by the traced-set check: now skipped in that scan. Any later fragment naming a csys key
-  would have hit the same.
-* Plants (handoff/LAYOUT-TRACE-MEASURED-plants.txt): 2 of 2 caught (exit-path, marked `layout:traced` since the
-  plants tool builds ungrouped otherwise; reasons-scan).
-* No `LAYOUT-JITTER` allowance line was recorded in hot_text_bounds.tsv since 12-16: nothing to pay back.
+* `tools/hottext/dyn_link.sh`: the one link of a dynamic probe program (crtbeginS.o/crtendS.o). hot_text_products.rs
+  and `ldso_trace.sh` both use it, so the traced program is the measured one, run through its exit.
+* Coverage check in every `cargo xtask so`: fails by name when the dynamic start-up row's program is missing from a
+  trace set, or the libc.so.6 trace never ran `__cxa_finalize`.
+* `tools/hottext/probes/p_shell.c` (getopt_long, heap growth, fopen/fileno/getc/fclose, statfs, ...), tier `tool`.
+* `DYN_TRUE_BOUND` =46/44 -> =45/41; `layout/traced-keys.d/LAYOUT-TRACE-MEASURED.tsv` (60 keys new to dyn-true).
+* `xtask/src/affected/repo.rs`: traced-set reason fragments are kept out of the csys reference scan.
+* Release note `docs/release-notes.d/LAYOUT-TRACE-MEASURED-2.md`.
 
-## Measured (base 73f10066a vs head, same role and host, back to back)
+## Measured (shiki sh3, Haswell-EP; base 73f10066a clean, then head; jobs ltm2-base-counts, ltm2-head-counts)
 
 | | base | head |
 |---|---|---|
-| hot_text_products DYN_TRUE (fast) | 46 | 45 |
-| hot_text_products TRUE (fast) | 10 | 10 |
-| hot_text_products, fast | 47 passed | 47 passed |
-| libc.so.6 plan windows/bound: dyn-true, dyn-tool, true, tool, locale | 2/1, 4/2, 1/1, 4/2, 3/2 | 2/2, 3/2, 1/1, 3/2, 3/2 |
-| static plan windows/bound: true, tool, locale | 1/1, 3/2, 3/2 | 1/1, 3/2, 3/2 |
-| perf map, dynamic true, libc.so.6 windows (3 runs, identical) | 19 | 16 |
-| cold-tail windows of the exit path | 0x270000 exit_handlers::finalize, 0x2a0000 __cxa_finalize, 0x3b0000 fork::forget_dso | none |
+| hot_text_products, fast: DYN_TRUE / TRUE / locale / tool / localtime / fork child | 46 / 10 / 68 / 73 / 41 / 5 | 45 / 10 / 67 / 72 / 41 / 5 |
+| DYN_TRUE release (gate7 on keke, full profile) | 44 (the exact row) | 41 |
+| dynamic `true`, libc.so.6 executable windows (3 runs, identical) | 7: 3 bins, exit path 0x270000 0x2a0000 0x3b0000, .plt.got | 3: 2 bins, .plt.got |
+| ls / sed / bash `--version`, C and en (3 runs each, identical) | 25,25 / 25,24 / 21,21 | 23,23 / 23,23 / 14,14 |
 | exit functions in libc-so/layout-bins.tsv | absent | bin 0, signature dyn-true |
+| libc.so.6 plan windows/bound changed | dyn-tool 4/2, dyn-true 2/1, forkmt(-parent) 3/1, localtime 2/2, mktime 1/0, strings 0/0, tool 4/2 | 3/2, 2/2, 2/1, 3/2, 0/0, 1/0, 3/2 |
 
-The perf map (scratch fmap.py, file offset -> window) also shows 13 windows at 0x80000-0x180000 in BOTH builds,
-which the plan's map did not list; their nearest symbols are not start-up code (they differ between builds), so
-they are probably not instruction fetches. Not chased (same count base and head): INFORMATIONAL.
+The plan's localtime and strings estimates rose by 1 window each; no measured row moved (localtime 41 both). The
+static plan line is identical. Pad sweep (earlier run, scratch patch): every start-up row unchanged at three sizes.
 
-## Pad sweep (job ltm-pad-sweep, scratch patch, never committed)
+**#13227 attributed (by address range):** the 13 libc.so.6 windows at 0x80000-0x180000 were the fault map's own error.
+It ran `env` under perf and took any path ending in `libc.so.6` from env's exec on, so the host C library's faults
+while `env` ran were read as libniji offsets. Matching the products' libc.so.6 path exactly (and the latest mapping
+of an address) leaves the counts above. Per-object probe faults under perf: base 56 (libc.so.6 20, ld.so 10), head 51
+(16, 9). The harness reads 46 -> 45: a different environment (no setarch, relay); not chased.
 
-Injection point: a safe-Rust function in `crates/legacy` (libc only; no `unsafe`, so no unsafe_code lint), a run of
-`black_box` statements, reached from `getttyent` (niji-boundary) under a never-true `black_box(0) == 1` branch. The
-pad is absent from ld.so (nm). Three builds on the head, fast:
-
-| pad bytes | DYN_TRUE | TRUE | short programs | libc.so.6 windows (perf map, 3 runs) | hot_text_products |
-|---|---|---|---|---|---|
-| 0x13fb8 | 44 | 10 | 358 / 358 | 16, identical | 47 passed |
-| 0x153b9 (+5,121) | 44 | 10 | 358 / 358 | 16, identical | 47 passed |
-| 0x1dfac (+40,948) | 44 | 10 | 358 / 358 | 16, identical | 47 passed |
-
-Every start-up row is unchanged across the sweep. The hook itself (a branch added to getttyent in niji-boundary)
-reads 44 against the head's 45 at every pad size: its own codegen effect, constant across d. The pads came out at
-about 25 bytes per statement, not the 20 aimed for, so the sizes are 0x13fb8 + d' rather than 0x10000 + d.
+**Allowance pay-back:** no `LAYOUT-JITTER` allowance line was ever recorded in hot_text_bounds.tsv (merge base and
+current next are identical in that file; its three 12-16 commits only lowered rows). Nothing to pay back; every row
+above is level or lower.
 
 ## Open / next
 
-* Release DYN_TRUE: the gate's full-profile hot_text_products reads it (row 44 kept unless it reads lower).
-* The 0x80000-0x180000 windows: attribute them (perf `-F ip,addr` per fault) in a follow-up.
+* Follow-up (not this branch): give `tools/hottext/faultmap.py` the dynamic mode of plan section 5 with exact
+  object-path matching, so stories stop hand-writing fault maps (this run's tool: scratch `fmap2.py`).
