@@ -54,7 +54,8 @@ pub(crate) fn render(nums: &[(String, u16, String)], aliases: &[(String, String)
     for (alias, target) in aliases {
         s.push_str(&format!("    /// Alias of [`Errno::{target}`].\n    pub const {alias}: Errno = Errno::{target};\n"));
     }
-    s.push_str("}\n\n/// The symbolic name of every number 0..=[`MAX_ERRNO`], `\"\"` where the kernel defines none; read only\n/// at build time, the program holds [`Names`] (D-X.1001).\npub(super) const NAME_SRC: [&str; MAX_ERRNO as usize + 1] = [\n");
+    s.push_str("}\n\n/// The symbolic name of every number 0..=[`MAX_ERRNO`], `\"\"` where the kernel defines none; read only\n/// at build time, the program holds [`Names`] (D-X.1001).\n");
+    s.push_str(&format!("pub(super) const NAME_SRC: [&str; {}] = [\n", usize::from(max) + 1));
     for i in 0..=max {
         let name = nums.iter().find(|e| e.1 == i).map_or("", |e| e.0.as_str());
         s.push_str(&format!("    \"{name}\",\n"));
@@ -97,7 +98,7 @@ mod tests {
         assert_eq!(nums, [("EPERM".into(), 1, "Operation not permitted".into()), ("EAGAIN".into(), 3, "Try again".into())]);
         assert_eq!(aliases, [("EWOULDBLOCK".to_string(), "EAGAIN".to_string())]);
         let out = render(&nums, &aliases);
-        assert!(out.contains("pub(super) const NAME_SRC: [&str; MAX_ERRNO as usize + 1] = [\n    \"\",\n    \"EPERM\",\n    \"\",\n    \"EAGAIN\",\n];"), "{out}");
+        assert!(out.contains("pub(super) const NAME_SRC: [&str; 4] = [\n    \"\",\n    \"EPERM\",\n    \"\",\n    \"EAGAIN\",\n];"), "{out}");
         assert!(out.ends_with("pub const MAX_ERRNO: u16 = 3;\n"));
         assert!(parse("#define EX EY\n").is_err(), "an alias of an undefined name");
     }

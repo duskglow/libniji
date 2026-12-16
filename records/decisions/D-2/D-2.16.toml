@@ -1,6 +1,7 @@
 id = "D-2.16"
 section = "s02"
 spec = "§2.2"
+ann = "ARB"
 status = "active"
 story = "RELRO-STRPOOL-ERRNO"
 date = "2026-12-16"

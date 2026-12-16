@@ -116,9 +116,11 @@ pub const fn rows<const N: usize>(src: &[&str; N]) -> [Row; N] {
 
 /// `bytes` as text; the build fails unless it is UTF-8.
 pub const fn as_str(bytes: &[u8]) -> &str {
-    match core::str::from_utf8(bytes) {
+    let r = core::str::from_utf8(bytes);
+    assert!(r.is_ok(), "a pool's text is not UTF-8");
+    match r {
         Ok(s) => s,
-        Err(_) => panic!("a pool's text is not UTF-8"),
+        Err(_) => "",
     }
 }
 

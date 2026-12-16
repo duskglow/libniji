@@ -733,7 +733,7 @@ pub const LIBC_RELRO_PAGES: u64 = 6;
 /// RELRO-STRPOOL-ERRNO (D-X.1002): the most relocated words into `.rodata` that libc.so.6's link input may hold
 /// in string tables ([`string_table_words`]) outside [`STRING_TABLE_ABI`]. The tables still counted are those
 /// docs/plans/RELRO-TABLES.md converts in later stories; each lowers it. A ratchet.
-pub const LIBC_RELRO_STRING_WORDS: usize = 631;
+pub const LIBC_RELRO_STRING_WORDS: usize = 629;
 
 /// A `.data.rel.ro` input section with at least this many relocations into `.rodata` is a string table.
 pub const STRING_TABLE_MIN: usize = 8;
@@ -817,12 +817,12 @@ pub fn string_table_words(text: &str) -> Vec<(String, String, usize)> {
         let mut syms: BTreeMap<&str, &str> = BTreeMap::new();
         for l in block.lines() {
             let g: Vec<&str> = l.split_whitespace().collect();
-            if let (Some(n), Some(ndx), Some(name)) = (g.first(), g.get(6), g.get(7)) {
-                if n.ends_with(':') && n.trim_end_matches(':').parse::<usize>().is_ok() {
-                    if let Some(sec) = ndx.parse::<usize>().ok().and_then(|i| secs.get(&i)) {
-                        syms.entry(name).or_insert(sec);
-                    }
-                }
+            if let (Some(n), Some(ndx), Some(name)) = (g.first(), g.get(6), g.get(7))
+                && n.ends_with(':')
+                && n.trim_end_matches(':').parse::<usize>().is_ok()
+                && let Some(sec) = ndx.parse::<usize>().ok().and_then(|i| secs.get(&i))
+            {
+                syms.entry(name).or_insert(sec);
             }
         }
         let mut cur: Option<(String, usize)> = None;
@@ -853,7 +853,7 @@ pub fn string_table_errors(text: &str, bound: usize) -> Result<usize, String> {
     let mut tables = string_table_words(text);
     let words: usize = tables.iter().map(|t| t.2).sum();
     if words > bound {
-        tables.sort_by(|a, b| b.2.cmp(&a.2));
+        tables.sort_by_key(|t| std::cmp::Reverse(t.2));
         let list: Vec<String> = tables.iter().take(12).map(|t| format!("{} ({})", t.1, t.2)).collect();
         return Err(format!(
             "string tables in RELRO hold {words} relocated words, over the bound {bound} (LIBC_RELRO_STRING_WORDS): a new table of `&str` or `&[u8]`? Each row costs every process a relocation. Pool its strings (niji_kernel::strpool, D-X.1001). Largest: {}",
