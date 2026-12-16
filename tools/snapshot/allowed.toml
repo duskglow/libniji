@@ -963,3 +963,12 @@ text = '^readline\tac:build32:ac_cv_header_stdio_h\tlibniji-vs-both$'
 serial = '^2026-12-16\.1$'
 reason = "readline's 32-bit configure (build32, gcc -m32) now finds stdio.h with libniji as with both references (all four sides yes; at 2026-12-15.3 libniji gave no). A-87 left this row because stdio.h's own size_t typedef failed to compile under -m32; HEADERS-SIZE-TYPE-M32, HEADERS-M32-DATA-MODEL-2 and HEADERS-M32-SPELLINGS-RULE make the headers describe one ILP32 model under -m32, so stdio.h compiles there. A libc change, toward the references. readline's other build32 rows (chown, file offset bits, large files, sighandlers) stay, as recorded"
 ref = "RELEASE-SNAPSHOT-1216A"
+
+[[allow]]
+id = "A-108"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|110364|170577|118320|169475|108588|168801|116544|163912) +instr_min +(110396|170624|118352|108620|168848|116576|110364|170577|118320|169475|108588|168801|116544|163912) +instr_max +N +faults_median +(39|41|42|44|45|54|56) '
+serial = '^2026-12-16\.2$'
+reason = "libniji start-up on Zen 1: 1776 user instructions and two user page faults fewer on every libniji row, and on the resolving row (res0) 5563 instructions and three faults fewer, with the system calls unchanged: startup min pie0 110396 -> 108620 (faults 41 -> 39), pie3 170624 -> 168848 (faults 56 -> 54), time 118352 -> 116576 (faults 44 -> 42); kstart pie0 110364 -> 108588 (faults 41 -> 39), pie3 170577 -> 168801 (faults 56 -> 54), time 118320 -> 116544 (faults 44 -> 42); rstart pie0 110364 -> 108588 (faults 41 -> 39), res0 169475 -> 163912 (faults 45 -> 42); system calls 29, 59, 29 and 41 as before. The same runs measured 2026-12-16.1's products (p234) at exactly their 2026-12-16.1 values (startup pie0 110396, kstart pie3 170577, rstart res0 169475, faults included), and the reference's minimums did not move, so the change comes from the libraries, not the host. The start-up-reachable changes between the heads are RELRO-STRPOOL-CORE-2 and RELRO-STRPOOL-LEGACY (pooled string tables: libc.so.6's RELRO 6 -> 4 pages per dynamic start), LD-RUNPATH-IGNORED (LD_DEBUG read at no start-up cost; LD_ prefix tested once per environment entry) and HEAP-NOHUGEPAGE-FIRST (the heap's first reservation); not bisected"
+ref = "RELEASE-SNAPSHOT-1216B"
