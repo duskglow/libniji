@@ -927,3 +927,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-16\.1$'
 reason = "libniji start-up on Zen 1: 4008 user instructions and three user page faults fewer on every libniji row, with the system calls unchanged: startup min pie0 114404 -> 110396 (faults 44 -> 41), pie3 174632 -> 170624 (faults 59 -> 56), time 122360 -> 118352 (faults 47 -> 44); kstart pie0 114372 -> 110364 (faults 44 -> 41), pie3 174585 -> 170577 (faults 59 -> 56), time 122328 -> 118320 (faults 47 -> 44); rstart pie0 114372 -> 110364 (faults 44 -> 41), res0 173483 -> 169475 (faults 48 -> 45); system calls 29, 59, 29 and 41 as before. The same runs measured 2026-12-15.3's products (p234) at their own 2026-12-15.3 values (startup pie0 114404, kstart pie3 174585, rstart res0 173483, faults included), and the reference's minimums did not move, so the change comes from the libraries, not the host. The same amount on every program points to a per-process cost in libc.so.6, not a per-relocation one. The start-up-reachable changes between the heads are RELRO-STRPOOL-ERRNO (pooled error-text tables: libc.so.6's RELRO 8 -> 6 pages per dynamic start), LOCALE-START-FOOTPRINT-2 (an unterminated catalog file read straight into its copy) and TB-TID-AT-720 (the thread block's TID at offset 720); not bisected"
 ref = "RELEASE-SNAPSHOT-1216A"
+
+[[allow]]
+id = "A-104"
+steps = '^kstart-zen1$'
+change = "added|removed"
+text = '^KCOUNT time glibc user\[instr_median 10299[67] instr_min 102996 instr_max N faults_median 50 '
+serial = '^2026-12-16\.1$'
+reason = "instr_median of the reference's kstart time row moved by 1 instruction (102996 -> 102997) with its minimum (102996) and faults (50) at their 2026-12-15.3 values; the reference did not change between the runs: run-to-run spread on the zen1 host, as A-16, A-19, A-36, A-38, A-43, A-85, A-90, A-94, A-98 and A-102"
+ref = "RELEASE-SNAPSHOT-1216A"
