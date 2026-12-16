@@ -29,7 +29,13 @@ Branch `task/ld-runpath-ignored`, head: see the report json (`handoff/reports/LD
   kernel start, LD_DEBUG=libs and all, other category silent).
 - `runpath_search.rs::pinned_soname_search_explains_itself` (RUNPATH/RPATH naming the loader's own
   directory and `$ORIGIN`; never searched for libc.so.6; LD_LIBRARY_PATH serves it).
-- Plants: `handoff/LD-RUNPATH-IGNORED-plants.txt`, 7/7 caught.
+- Plants: `handoff/LD-RUNPATH-IGNORED-plants.txt`, 8 plants (keke-plants7 on the final head).
+
+## Start-up cost (Zen 1, keke; dynamic empty main, user instructions, hot_text_products)
+- base 284aa4aa6: 128867. First version: 128919/128920 (+52). Attribution (variants job): LD_DEBUG
+  compare +31, libs writer decided per ctx() +28, search log hook -7. Final: ld_env compares the
+  LD_ names only for entries starting with L; the start decides the writer once: 128868 (+1, within
+  the +/-1 run-to-run spread seen on identical code).
 
 ## Open / next
 - None required. If the owner wants the reference's LD_DEBUG line format instead of libniji's, that

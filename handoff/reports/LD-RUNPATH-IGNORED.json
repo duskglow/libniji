@@ -1,0 +1,13 @@
+{"task": "LD-RUNPATH-IGNORED",
+ "result": "Private libraries resolve through DT_RUNPATH/DT_RPATH ($ORIGIN and absolute, kernel start) as on the reference; libc.so.6 pin is the ruled difference (#7280, #13020); LD_DEBUG=libs now logs every search incl. the pinned resolution; no start-up cost",
+ "branch": "task/ld-runpath-ignored",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "ld-runpath-ignored-gate7"}, {"host": "keke", "label": "ld-runpath-ignored-plants7"}, {"host": "keke", "label": "ld-runpath-ignored-base-counts2"}, {"host": "keke", "label": "ld-runpath-ignored-variants"}],
+ "rulings": [{"item": "LD_DEBUG=libs line text is libniji's own (ld.so: libs: find/search/trying/found), not the reference's format", "recommendation": "keep (diagnostic, D-27.123); match the reference's text only if a tool is found that parses it"}],
+ "informational": ["Shapes (b) snapshot-2026-12-15.3 system root and (c) niji6 not run: no such root on the role host within budget; same search code, flavour changes only PREFIX/LIBDIR (pinned and default steps)", "LD-RUNPATH-OWN-DIR/DL-RUNPATH corpus links libc by path (DT_SONAME stripped), so no test needed libc.so.6 by soname under a RUNPATH"],
+ "refused": [],
+ "impact": [
+  {"kind": "tooling", "what": "LD_DEBUG=libs/all logs each library search (start, dlopen, --list), incl. why a pinned soname skips RPATH/RUNPATH", "before": null, "after": null, "unit": null, "measured": true},
+  {"kind": "coverage", "what": "kernel-start RUNPATH/RPATH tests ($ORIGIN, absolute, private lib; pinned libc.so.6 with RUNPATH naming the loader's dir)", "before": null, "after": 3, "unit": "tests", "measured": true},
+  {"kind": "perf", "what": "dynamic empty main user instructions, Zen 1 (hot_text_products)", "before": 128867, "after": 128868, "unit": "instr", "measured": true}
+ ]}
