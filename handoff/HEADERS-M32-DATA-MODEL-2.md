@@ -25,7 +25,11 @@ libc-include/ back, commit.
 ## Next step
 None beyond landing. Jobs HEADERS-M32-DATA-MODEL-2-gate and -plants on mei prove the head.
 
-## Leg state (refresh)
-- Gate HEADERS-M32-DATA-MODEL-2-gate was started on mei on head 8573562e5 (code head; later commits touch handoff/ only).
-- Plants runs -plants and -plants2 were REFUSED: the plants file's line 2 held " | " (fixed in the next commit), and the second sync was BUSY (rc 4). Both are SUPERSEDED.
-- Next: jobwait the gate; sync (sync_role.sh --base origin/next); start plants into a NEW dir plants-3; jobwait; write handoff/reports/HEADERS-M32-DATA-MODEL-2.json; run ops handback-check.
+## Leg 2 (plants fix)
+- Plants run plants3 (head d2aafea tree) had 2 SURVIVED. fixed64-cut-to-word: <linux/mount.h> (6.8 UAPI)
+  defines LSMT_ROOT before sys/mount.h's #ifndef fallback, so the check never compiled libniji's definition.
+  word-row-kept-lp64: the check read the mutated table itself. Fix (73c48adc4): macro-models.tsv gains a
+  `type` column (the C type each value fills); data_model.py asserts sizeof(macro) == sizeof(type) and the
+  header's own ILP32/LP64 definition, taken from the generated text (exactly one split definition per row).
+- Jobs on the final code head: mei HEADERS-M32-DATA-MODEL-2-gate2, HEADERS-M32-DATA-MODEL-2-plants4.
+- SUPERSEDED: -gate (older head, rc 0), -plants/-plants2 (refused/BUSY), -plants3 (2 SURVIVED, fixed).
