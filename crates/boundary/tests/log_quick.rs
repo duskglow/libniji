@@ -257,7 +257,8 @@ fn log_directed_fma_error_within_bound() {
         for (mode, word) in DIRECTED {
             let parts: Vec<Option<(f64, f64)>> = in_word(word, || xs.iter().map(|&x| selftest::log_quick_parts(x)).collect());
             for (&x, p) in xs.iter().zip(parts) {
-                let (zh, zl) = p.unwrap_or_else(|| panic!("FMA quick log declined {x:e} {mode:?}"));
+                assert!(p.is_some(), "FMA quick log declined {x:e} {mode:?}");
+                let (zh, zl) = p.unwrap_or_default();
                 let err = mp::ln(Mp::from_f64(x)).sub(Mp::from_f64(zh)).sub(Mp::from_f64(zl));
                 assert!(err.cmp_abs(Mp::from_f64(RHO_DIR * zh.abs())).is_le(), "FMA quick log({x:e}) {mode:?}: error {:e} above the directed bound", err.to_f64() / zh);
                 worst = worst.max((err.to_f64() / zh).abs());
