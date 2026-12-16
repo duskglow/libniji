@@ -2,15 +2,15 @@
   "task": "XTASK-GATE-HONEST",
   "result": "All six gate-tooling defects fixed in xtask: #[path] products classification, a memory plan from measured step peaks with cap stops reported as TOOLING, stopped-build distrust, plants rows refused at read, a rust-abi.toml vs Cargo static check, and the dylib/layout steps selected on a manifest change",
   "branch": "task/xtask-gate-honest",
-  "head": "66f085ada141",
+  "head": null,
   "jobs": [
     {
       "host": "shiki",
-      "label": "xtask-gate-honest-gate2"
+      "label": "xtask-gate-honest-gate3"
     },
     {
       "host": "shiki",
-      "label": "xtask-gate-honest-plants3"
+      "label": "xtask-gate-honest-plants4"
     }
   ],
   "rulings": [

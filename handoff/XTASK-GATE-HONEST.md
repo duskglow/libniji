@@ -1,6 +1,6 @@
 # XTASK-GATE-HONEST: handoff
 
-Branch `task/xtask-gate-honest`. All six items implemented, one commit for items 1-3 and one for 4-6. The head and jobs
+Branch `task/xtask-gate-honest`. All six items implemented (items 1-3, then 4-6, then gate fixes). The jobs
 are in `handoff/reports/XTASK-GATE-HONEST.json`. Plants: `handoff/XTASK-GATE-HONEST-plants.txt` (8 plants for 6 items:
 items 2 and 4 each change two behaviours).
 
@@ -59,4 +59,4 @@ items 2 and 4 each change two behaviours).
 ## Next step
 
 Nothing remains if the gate and plants are green. Otherwise read `~/logs/xtask-gate-honest-{gate,plants}.log` on
-the role.
+the role (labels gate3, plants4 prove the final head; gate, gate2, plants, plants2, plants3 are superseded).
