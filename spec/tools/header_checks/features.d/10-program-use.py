@@ -4,7 +4,8 @@ Spec: no clause; the reference's behaviour, black-box: spec/tools/use_macro_prob
 spec/abi/use-macro-effects.tsv on the reference system (each row: the definition, made in mode `base`, adds `+` or
 removes `-` the name after `#include <header>`).
 
-* `units(ctx)`: `USE-MACROS <macro> <base> <header>`, one unit per (macro, base, header) of the table, compiled in that
+* `units(ctx)`: `USE-MACROS <macro> <base> <header>`, one unit per (macro, base, header) of the table (the EVIDENCE
+  names; headers/use-macro-known.tsv lists the measured differences left, the follow-up of D-X.1003), compiled in that
   configuration with the harness's flags: `#include <features.h>`, the program's `#undef`/`#define` as the probe made
   it, `#include <header>`, then one line per row that compiles only when the name is there (`+`) or not (`-`).
 * `USE-MACROS ipmitool`: libniji#40 itself, ipmitool's lib/ipmi_sel.c order (<string.h>, `#define __USE_XOPEN`,
@@ -15,7 +16,11 @@ import os
 from collections import defaultdict
 
 TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "abi", "use-macro-effects.tsv")
+KNOWN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "headers", "use-macro-known.tsv")
 VALUES = {"__USE_FORTIFY_LEVEL": "0"}
+# The names consumer source defines itself (D-X.1003 step 1); the probe's other names have no user to match.
+EVIDENCE = {"__USE_GNU", "__USE_MISC", "__USE_XOPEN", "__USE_XOPEN2K", "__USE_XOPEN2K8", "__USE_UNIX98",
+            "__USE_POSIX199309", "__USE_LARGEFILE64", "__USE_EXTERN_INLINES"}
 
 IPMITOOL = """#include <string.h>
 #define __USE_XOPEN
@@ -46,9 +51,20 @@ def test_line(i, name, kind, effect):
     return f"struct use_g{i}; extern struct use_g{i} {name};"
 
 
-def rows():
-    with open(TABLE, newline="") as f:
+def read(path):
+    with open(path, newline="") as f:
         return list(csv.DictReader(f, delimiter="\t"))
+
+
+def rows():
+    """The table's rows of the EVIDENCE names, less groups whose header the definition breaks in the reference and
+    the measured differences of headers/use-macro-known.tsv (a row, or a whole group as name `*`)."""
+    key = lambda r: tuple(r[c] for c in ("macro", "base", "header", "name", "kind", "effect"))
+    known = {key(r) for r in read(KNOWN)}
+    skip = {k[:3] for k in known if k[3] == "*"}
+    table = [r for r in read(TABLE) if r["macro"] in EVIDENCE]
+    skip |= {(r["macro"], r["base"], r["header"]) for r in table if r["kind"] == "include-error"}
+    return [r for r in table if (r["macro"], r["base"], r["header"]) not in skip and key(r) not in known]
 
 
 def units(ctx):

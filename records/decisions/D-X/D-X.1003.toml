@@ -1,0 +1,16 @@
+id = "D-X.1003"
+section = "x"
+status = "active"
+story = "HEADERS-USE-MACROS"
+date = "2026-12-16"
+body = '''
+**A program's own `__USE_*` definition after <features.h> gates what the reference's does** (libniji#40, coordinator ruling: honour it). ipmitool's lib/ipmi_sel.c includes <string.h>, then `#define __USE_XOPEN`, then <time.h> for `strptime`; the reference declares it, libniji did not (its gate tested `__NIJI_XSI >= 400`, settled by <features.h> before the program's definition).
+
+*Rule.* The header generator renders every level threshold that has a reference `__USE_*` name as a test of that name (`xtask/src/headers/cond.rs`, `USE_NAMES`): ISO C 1999 and 2011, the POSIX levels 1, 2, 199309, 199506, 200112 (`__USE_XOPEN2K`) and 200809 (`__USE_XOPEN2K8`), the X/Open levels 400 to 700 (`__USE_XOPEN` to `__USE_XOPEN2K8XSI`), `__USE_LARGEFILE` and `__USE_LARGEFILE64`; `__USE_MISC` and `__USE_GNU` were already tested by name. features.h defines each name exactly when its level holds (unit test `use_names_follow_features_levels`), so a program that defines none of them sees the same declarations as before. features.h itself is unchanged. ISO C 2023 has no `__USE_` name and stays a level test.
+
+*Evidence (step 1).* Names programs define: Yohane's scan of its 2,753 release sources (111 package and name pairs: `__USE_GNU` 52, `__USE_LARGEFILE64` 13, `__USE_FILE_OFFSET64` 11, `__USE_UNIX98` 9, `__USE_EXTERN_INLINES` 7, `__USE_ISOC99` 6, `__USE_ISOC9X` 4, `__USE_XOPEN` 3, `__USE_MISC` 3, `__USE_STRING_INLINES` 2, `__USE_FORTIFY_LEVEL` 2, `__USE_BSD` 2, `__USE_XOPEN2K` 1, `__USE_POSIX199309` 1), ipmitool's `__USE_XOPEN`, and results/headers-corpus-2026-11-15.tsv. `spec/tools/use_macro_probe.py` (black-box, exit status and error line numbers only) probed the reference 2.39 for these and the rest of the family, each defined after <features.h> in -std=c17 and -std=gnu17, over the 246 public headers: spec/abi/use-macro-effects.tsv, 30,432 rows.
+
+*Per name.* Honoured: `__USE_XOPEN`, `__USE_XOPEN2K`, `__USE_XOPEN2K8`, `__USE_UNIX98`, `__USE_POSIX199309`, `__USE_LARGEFILE64`, `__USE_GNU`, `__USE_MISC` (and the other level names above). No effect in the reference in these modes, none in libniji: `__USE_ISOC99`, `__USE_ISOC9X`, `__USE_BSD`, `__USE_SVID`, `__USE_STRING_INLINES`, `__USE_FILE_OFFSET64` (it selects the 64-bit redirections, which are the same functions on x86-64; libniji keeps it a level), `__USE_FORTIFY_LEVEL` defined to 0 (no declaration changes in these modes; its effect on the checking wrappers under -O2 -D_FORTIFY_SOURCE was not probed: libniji keeps them under `__NIJI_FORTIFY`, follow-up). `__USE_EXTERN_INLINES`: the reference's <argp.h> then defines `ARGP_EI`; the programs that define it are copies of a replacement argp built only where the C library lacks one, so libniji does not follow (listed in headers/use-macro-known.tsv).
+
+*Measured.* For the names programs define, libniji agrees with the reference on 17,557 of 21,552 rows (was 14,257 before this change with the same probe). The 4,023 left (headers/use-macro-known.tsv, 28 whole headers among them) are mostly `__USE_GNU` and `__USE_MISC` under -std=c17 and pthread typedefs under `__USE_UNIX98`: follow-up. The table-driven check (spec/tools/header_checks/features.d/10-program-use.py) holds every agreeing row.
+'''
