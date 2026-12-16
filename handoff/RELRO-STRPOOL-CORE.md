@@ -1,6 +1,7 @@
 # RELRO-STRPOOL-CORE (docs/plans/RELRO-TABLES.md S2): handoff
 
-Branch `task/relro-strpool-core-2` (continues `task/relro-strpool-core`); code head ab9422618 (later commits:
+Branch `task/relro-strpool-core-2` (continues `task/relro-strpool-core`); head: the commit carrying this note; jobs
+relro-strpool-core-2-gate2 and -plants2 on it (gate and plants on ab9422618 green: 10,613 tests, 7/7 CAUGHT; later commits:
 handoff only). Role: keke:~/w/n1 (Zen 1, EPYC 7551). The branch's diff against next is the story's files only
 (checked against origin/next e44b1489c: 19 files, crates/core, crates/kernel strpool, xtask so/errno, spec/errno, handoff).
 

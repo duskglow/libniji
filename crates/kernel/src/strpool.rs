@@ -196,7 +196,11 @@ macro_rules! const_column {
             $e
         }; $t.len()];
         let mut i = 1;
-        #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, reason = "a const item: an error fails the build")]
+        #[allow(
+            clippy::indexing_slicing,
+            clippy::arithmetic_side_effects,
+            reason = "a const item: an error fails the build"
+        )]
         while i < t.len() {
             out[i] = {
                 let $r = &t[i];

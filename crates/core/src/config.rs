@@ -240,7 +240,8 @@ pub const GLIBC_TUNABLE_TYPES: [(&[u8], TunableType); 41] = [
 // (D-X.1001; docs/plans/RELRO-TABLES.md T3).
 const TUNABLE_NAME_SRC: [&str; GLIBC_TUNABLE_TYPES.len()] =
     niji_kernel::const_column!(GLIBC_TUNABLE_TYPES, |t| niji_kernel::strpool::as_str(t.0));
-const TUNABLE_TYPES: [TunableType; GLIBC_TUNABLE_TYPES.len()] = niji_kernel::const_column!(GLIBC_TUNABLE_TYPES, |t| t.1);
+const TUNABLE_TYPES: [TunableType; GLIBC_TUNABLE_TYPES.len()] =
+    niji_kernel::const_column!(GLIBC_TUNABLE_TYPES, |t| t.1);
 niji_kernel::str_pool!(
     /// The names of [`GLIBC_TUNABLE_TYPES`], row for row, as a string pool.
     TunableNames = TUNABLE_NAME_SRC
