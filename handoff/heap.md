@@ -22,19 +22,21 @@ Earlier legs (1-11) are in this file's git history; what still holds is summaris
 - Plants `handoff/HEAP-PARK-RELEASE-6.plants`: park-decision-split (decide before the push, push trusts it) and
   trim-push-on-top (trim's old push-back): 2/2 CAUGHT by the deterministic test (job heap-park-release-6-plants-2 on the final head).
 
-## Numbers (refresh leg 2, mei, one build profile "fast", base = merge base 5ef914bd9, head built from 259c19602)
-Job heap-park-release-6-shape (`shape.sh measure 5` on role s1, placed on CPUs 0-7, one NUMA node: job heap-park-release-6-nodes), medians of 5, kB Private_Dirty:
-gui `8 0` after exit: base 28528, head 1344 (1320-1364), glibc 1268. Burst after exit: base 19320, head 1512 (1508-1544), glibc 1260;
-burst delta: base 17964, head 1356 (1352-1384), glibc 1156.
-Probe (taskset, 3 runs each; head gui / burst after): one node (0-7 or 12-19) 1312-1348 / 1496-1508; both nodes
-(0-7,12-19 or 0-47) 2084-2168 / 2488-2504 (base 27156-27176 / 17524-17544). Head keeps one warm cache per shard, and a shard is a
-NUMA node: threads on two nodes leave two warm caches (+1 MiB, the D-3.33 budget). That is the bound, not a race.
-Spread: leg 11 (before the fix, shiki) head gui 6384-8484, burst 6608-7384; now under 100 kB per CPU set. The race was the spread,
-and most of the level (gui 7704 -> 1344): the review's hypothesis holds.
-Unexplained, base only: in the job base read burst "before" 1360 and gui 28528 kB; probe runs on the same CPUs 0-7: 140-148 and 26164. Not chased (next's code).
+## Numbers (refresh leg 2, mei, profile "fast", base = merge base 5ef914bd9, medians of 5, kB Private_Dirty)
+Job heap-park-release-6-shape-3 (`shape.sh head 5` on s1 at d291c3c5a, CPUs 16-23 = one NUMA node; base from baseline job
+heap-park-release-6-shape-base-2): gui `8 0` after exit: base 26180, head 1328 (1256-1340), glibc 1264. Burst after exit:
+base 16516, head 1512 (1500-1528), glibc 1264; burst delta: base 16360, head 1356 (1348-1376), glibc 1156.
+Probe (taskset, 3 runs each; head gui / burst after): one node 1312-1348 / 1496-1508; both nodes (0-7,12-19 or 0-47)
+2084-2168 / 2488-2504 (base 27156-27176 / 17524-17544). One warm cache per shard, and a shard is a NUMA node: threads on
+two nodes leave two (+1 MiB, the D-3.33 budget). That is the bound, not a race.
+Spread: leg 11 (before the fix) head gui 6384-8484, burst 6608-7384; now under 100 kB. The race was the spread and most of
+the level (gui 7704 -> 1328): the review's hypothesis holds.
+Harness fix: a libc.so.6 copied seconds before a run still has dirty page-cache pages, counted as the process's Private_Dirty
+(+1.2 MB before threads, +2.3 MB after, on whichever build was copied last: jobs heap-park-release-6-shape and -shape-2 are
+void). shape.sh now `sync`s the libraries before measuring.
 
 ## Next step
-1. Land (gate and plants green on 259c19602; a19c5b685 and later commits change only handoff/).
+1. Land (gate heap-park-release-6-gate-2 and plants heap-park-release-6-plants-2 on the final content).
 2. P3 (process-wide bound on kept large blocks, ruling #13044) follows in the same files.
 
 ## Not to redo
