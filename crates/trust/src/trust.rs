@@ -278,6 +278,17 @@ fn number(f: &[u8]) -> Option<u32> {
     core::str::from_utf8(f).ok()?.parse().ok()
 }
 
+/// The loader owner clause's owner for a loader file owned by `uid`: `uid`, or `None` when it is
+/// the overflow ID shown for an unmapped owner (`unmapped`, D-X.281). Root's loader asks
+/// `unmapped` nothing: the clause is reached only for a file root does not own, so whether root is
+/// also the overflow ID cannot change a verdict, and no /proc file is read for it (D-X.1007).
+pub fn loader_owner_of(uid: u32, unmapped: impl FnOnce(u32) -> Option<Unmapped>) -> Option<u32> {
+    if uid == 0 {
+        return Some(0);
+    }
+    unmapped(uid).is_none().then_some(uid)
+}
+
 /// Whether `uid` is a trusted owner for `who`: root; outside a secure process the real user,
 /// then the unmapped overflow owner; the loader's owner. Each probe runs only if those before it
 /// refused.
@@ -525,6 +536,24 @@ mod tests {
             over.extend_from_slice(b"0 1000 1");
             assert!(scan(&over, step).is_none(), "more lines than the kernel allows");
         }
+    }
+
+    /// no spec clause (D-X.1007: root's loader asks nothing of the overflow owner; any other
+    /// owner is asked once and is no loader owner when it is the unmapped overflow ID).
+    #[test]
+    fn loader_owner_of_root_reads_nothing() {
+        let asked = core::cell::Cell::new(0u32);
+        let probe = |u: u32| {
+            asked.set(asked.get().saturating_add(1));
+            scan(b"0 1000 1\n", 64).filter(|s| s.uid() == u)
+        };
+        assert_eq!((loader_owner_of(0, probe), asked.get()), (Some(0), 0));
+        let probe = |u: u32| {
+            asked.set(asked.get().saturating_add(1));
+            (u == 65_534).then(|| scan(b"0 1000 1\n", 64)).flatten()
+        };
+        assert_eq!((loader_owner_of(65_534, probe), asked.get()), (None, 1));
+        assert_eq!((loader_owner_of(LOADER, |_| None), asked.get()), (Some(LOADER), 1));
     }
 
     /// no spec clause (D-X.254: the loader-owner query is lazy).

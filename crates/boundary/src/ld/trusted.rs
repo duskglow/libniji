@@ -25,14 +25,16 @@ pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32,
 /// as written (`path_addr`), or `/proc/self/exe` when the loader was run as a command (0); never
 /// `AT_EXECFN` or `argv[0]`. `None` on any failure, and when that owner is the overflow user ID
 /// the user namespace shows for an unmapped one (the overflow rule admits it, in a process that
-/// is not secure, and only when no `uid_map` range covers it).
+/// is not secure, and only when no `uid_map` range covers it). A loader root owns reads no /proc
+/// file ([`trust::loader_owner_of`]); the overflow ID is read at most once by the loader
+/// (`niji::time::OverflowUid`, D-X.1007).
 fn loader_owner(path_addr: usize) -> Option<u32> {
     let path: *const c_void = if path_addr == 0 { c"/proc/self/exe".as_ptr().cast() } else { core::ptr::with_exposed_provenance(path_addr) };
     let mut st = Stat::default();
     if crate::ffi_sys::niji_sys_newfstatat(AT_FDCWD, path, core::ptr::from_mut(&mut st).cast::<c_void>(), 0) != 0 {
         return None;
     }
-    unmapped_owner(st.uid).is_none().then_some(st.uid)
+    trust::loader_owner_of(st.uid, unmapped_owner)
 }
 
 fn unmapped_owner(uid: u32) -> Option<Unmapped> {
