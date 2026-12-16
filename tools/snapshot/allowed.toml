@@ -936,3 +936,12 @@ text = '^KCOUNT time glibc user\[instr_median 10299[67] instr_min 102996 instr_m
 serial = '^2026-12-16\.1$'
 reason = "instr_median of the reference's kstart time row moved by 1 instruction (102996 -> 102997) with its minimum (102996) and faults (50) at their 2026-12-15.3 values; the reference did not change between the runs: run-to-run spread on the zen1 host, as A-16, A-19, A-36, A-38, A-43, A-85, A-90, A-94, A-98 and A-102"
 ref = "RELEASE-SNAPSHOT-1216A"
+
+[[allow]]
+id = "A-105"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|110582|170810|118509|169909|114590|174818|122517|173917) +instr_min +(110620|170885|118547|110582|170810|118509|169909|114628|174893|122555|114590|174818|122517|173917) +instr_max +N +faults_median +(41|43|44|45|46|48|56|59) '
+serial = '^2026-12-16\.1$'
+reason = "libniji start-up on Skylake-SP: 4008 user instructions and three user page faults fewer on every libniji row, with the system calls unchanged: startup min pie0 114628 -> 110620 (faults 44 -> 41), pie3 174893 -> 170885 (faults 59 -> 56), time 122555 -> 118547 (faults 46 -> 43); kstart pie0 114590 -> 110582 (faults 44 -> 41), pie3 174818 -> 170810 (faults 59 -> 56), time 122517 -> 118509 (faults 46 -> 43); rstart pie0 114590 -> 110582 (faults 44 -> 41), res0 173917 -> 169909 (faults 48 -> 45); system calls 30, 60, 30 and 43 as before. The same runs measured 2026-12-15.3's products (p234) and the reference at exactly their 2026-12-15.3 values, so the change comes from the libraries, not the host. Same move as on Zen 1 (A-103): RELRO-STRPOOL-ERRNO, LOCALE-START-FOOTPRINT-2 and TB-TID-AT-720; not bisected"
+ref = "RELEASE-SNAPSHOT-1216A"
