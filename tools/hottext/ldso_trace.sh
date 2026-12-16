@@ -79,8 +79,29 @@ probe libs3 3
 # D-X.1005: the measured start-up program, by the test's own link (dyn_link.sh), named as the test runs it.
 sh "$here/dyn_link.sh" "$P" "$work/ld.so" "$work/libc.so.6" page_faults "$T/crates/core/tests/oracle/page_faults.c"
 true_env=(LANG=en_US.UTF-8 LD_LIBRARY_PATH="$work")
+# D-X.1005: the dynamic start-up rows are the modes of DYN_PROBE_MODES, the page_faults.c modes the products'
+# test counts as a dynamic program; each one is traced in both images below, unless it is named here with its reason.
+#   locale, tool: not traced as a dynamic program yet; libc.so.6 lays their text out from the dyn-tool probe and
+#   the static traces (regen.sh), so a size change elsewhere can still move their pages.
+dyn_untraced="locale tool"
+src_rows=$T/crates/products/tests/image/hot_text_products.rs
+dyn_rows=$(grep -E '^const DYN_PROBE_MODES:' "$src_rows" | grep -oE '"[A-Za-z0-9_]+"' | tr -d '"' | paste -sd' ' || true)
+case " $dyn_rows " in *" true "*) ;; *)
+    echo "ldso_trace: coverage: found '$dyn_rows' as the dynamic start-up rows (const DYN_PROBE_MODES in $src_rows, holding \"true\"): the parse no longer matches the source" >&2; exit 1;; esac
+for m in $dyn_untraced; do
+    case " $dyn_rows " in *" $m "*) ;; *)
+        echo "ldso_trace: coverage: dyn_untraced names $m, which is no dynamic start-up row (DYN_PROBE_MODES): drop it" >&2; exit 1;; esac
+done
 : > "$work/traced"
-traced() { printf '%s\n' "$*" >> "$work/traced"; } # <image> <program> <args>: the coverage check below reads it
+trace_set() { # run_traced's arguments, for a trace whose names lay an image out: records "<image> <program> <args>"
+    local a img= seen=
+    for a in "$@"; do
+        if [ -n "$seen" ]; then img="$img $a"; continue; fi
+        case $a in HOT_TEXT_LDSO=*|HOT_TEXT_LIB=*) img=${a#*=}; img=${img##*/};; --) seen=1;; esac
+    done
+    printf '%s\n' "$img" >> "$work/traced"
+    run_traced "$@"
+}
 # LAYOUT-DYN-TRACE: the tool probe (dyn_tool.c, `ls <dir>`-shaped), over a directory of fixed names made here
 # before any trace runs (the work directory itself gains the traces' logs while they run).
 "$cc" -O2 -fno-stack-protector -fcf-protection=none -nostdlib -fPIE -pie -Wl,--dynamic-linker="$work/ld.so" \
@@ -88,26 +109,31 @@ traced() { printf '%s\n' "$*" >> "$work/traced"; } # <image> <program> <args>: t
 mkdir "$work/dir"
 for f in alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu; do echo "$f" > "$work/dir/$f"; done
 mkdir "$work/dir/sub"
-traced ld.so page_faults true
-run_traced "$work/true.names" "$work/gdb.true.log" HOT_TEXT_LDSO="$work/ld.so" "${true_env[@]}" -- ./page_faults true
-run_traced "$work/libs3.names" "$work/gdb.libs3.log" HOT_TEXT_LDSO="$work/ld.so" LANG=C -- ./libs3
+trace_set "$work/true.names" "$work/gdb.true.log" HOT_TEXT_LDSO="$work/ld.so" "${true_env[@]}" -- ./page_faults true
+trace_set "$work/libs3.names" "$work/gdb.libs3.log" HOT_TEXT_LDSO="$work/ld.so" LANG=C -- ./libs3
 run_traced "$work/slow.names" "$work/gdb.slow.log" HOT_TEXT_LDSO="$work/ld.so" HOT_TEXT_SLOW=2 "${true_env[@]}" -- ./page_faults true
 run_traced "$work/numa1.names" "$work/gdb.numa1.log" HOT_TEXT_LDSO="$work/ld.so" HOT_TEXT_HOST_NODES=1 "${true_env[@]}" -- ./page_faults true
 # LAYOUT-DYN-TRACE: libc.so.6's functions in the same dynamic start (HOT_TEXT_LIB) and in the tool probe, the
 # start again under the time and topology checks; `cargo xtask so` lays libc.so.6 (not libc.a) out from them.
 # `page_faults true` chooses no code by CPU class (HOT_TEXT_CLASS_FREE: its class runs may be the same).
-traced libc.so.6 page_faults true
-run_traced "$work/libc.true.names" "$work/gdb.libc.true.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 "${true_env[@]}" -- ./page_faults true
-run_traced "$work/libc.tool.names" "$work/gdb.libc.tool.log" HOT_TEXT_LIB="$work/libc.so.6" LANG=C -- ./tool "$work/dir"
+trace_set "$work/libc.true.names" "$work/gdb.libc.true.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 "${true_env[@]}" -- ./page_faults true
+trace_set "$work/libc.tool.names" "$work/gdb.libc.tool.log" HOT_TEXT_LIB="$work/libc.so.6" LANG=C -- ./tool "$work/dir"
 run_traced "$work/libc.slow.names" "$work/gdb.libc.slow.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 HOT_TEXT_SLOW=2 "${true_env[@]}" -- ./page_faults true
 run_traced "$work/libc.numa1.names" "$work/gdb.libc.numa1.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 HOT_TEXT_HOST_NODES=1 "${true_env[@]}" -- ./page_faults true
 traces_wait
-# D-X.1005: the coverage check. The dynamic start-up row's program is traced in both images, and the libc.so.6 trace
-# reached its exit: crtbeginS.o's destructor, which every program dyn_link.sh links runs at exit, calls
-# __cxa_finalize. A row whose program is not traced, or a trace that ends before exit, fails the build by name.
-for img in ld.so libc.so.6; do
-    grep -qxF "$img page_faults true" "$work/traced" ||
-        { echo "ldso_trace: coverage: the $img trace set misses page_faults true, the program DYN_TRUE_BOUND measures (trace it here)" >&2; exit 1; }
+# D-X.1005: the coverage check. Each dynamic start-up row not in dyn_untraced was run by a trace_set trace of each
+# image (as ./page_faults <mode>), and the libc.so.6 trace reached its exit: crtbeginS.o's destructor, which every
+# program dyn_link.sh links runs at exit, calls __cxa_finalize. Either missing fails the build by name.
+for m in $dyn_rows; do
+    case " $dyn_untraced " in *" $m "*)
+        if grep -qE " \./page_faults $m\$" "$work/traced"; then
+            echo "ldso_trace: coverage: dynamic row $m is traced now: drop it from dyn_untraced" >&2; exit 1
+        fi
+        continue;; esac
+    for img in ld.so libc.so.6; do
+        grep -qxF "$img ./page_faults $m" "$work/traced" ||
+            { echo "ldso_trace: coverage: the $img trace set misses page_faults $m, a dynamic start-up row (DYN_PROBE_MODES): trace it here, or name it in dyn_untraced with its reason" >&2; exit 1; }
+    done
 done
 grep -qx __cxa_finalize "$work/libc.true.names" ||
     { echo "ldso_trace: coverage: the libc.so.6 page_faults true trace never ran __cxa_finalize: not the program DYN_TRUE_BOUND measures (dyn_link.sh), or not traced through its exit" >&2; exit 1; }

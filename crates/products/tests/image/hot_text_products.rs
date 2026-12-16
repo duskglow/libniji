@@ -911,7 +911,8 @@ fn init_dynamic_startup_only_program_stays_within_its_page_fault_bound() {
 /// GATE-HONEST-METRICS (#8136): the dynamic probe's modes, how users run libniji (D-X.141): start-up only,
 /// then the setlocale + printf and the coreutils-shaped programs, whose faults are the largest gap to the
 /// reference users pay (+27 to +29, TEST-BOUNDS-AUDIT). Each against the same mode of the reference's dynamic
-/// probe on the same host ([`check_ratio`]).
+/// probe on the same host ([`check_ratio`]). `tools/hottext/ldso_trace.sh` reads this line: it traces each mode
+/// as a dynamic program or names it as untraced, with the reason (D-X.1005).
 const DYN_PROBE_MODES: [&str; 3] = ["true", "locale", "tool"];
 
 /// DYN-START-SPEED-2; no spec clause (cost of the products). The start-up count of the program above does

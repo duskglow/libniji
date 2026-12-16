@@ -4,9 +4,8 @@
 #   <products dir> holds niji-crt1.o and libc_nonshared.a; <interpreter> is both the program's PT_INTERP and a
 #   link input. The compiler's own start and end files of a position-independent program are linked
 #   (crtbeginS.o, crtendS.o: `__dso_handle`, which atexit in libc_nonshared.a names, and the destructor that calls
-#   __cxa_finalize at exit). crates/products/tests/image/hot_text_products.rs links every dynamic program it
-#   counts with it, and tools/hottext/ldso_trace.sh links the program it traces for libc.so.6 with it, so the
-#   trace runs exactly the program the start-up rows measure, through its exit.
+#   __cxa_finalize at exit). The start-up rows and the layout trace link with it, so the trace runs the measured
+#   program through its exit (D-X.1005).
 #   The extra arguments follow <source> (shared objects the program needs, a run path).
 set -eu
 [ $# -ge 5 ] || { echo "dyn_link.sh: usage: dyn_link.sh <products dir> <interpreter> <libc.so.6> <out> <source> [<arg>...]" >&2; exit 2; }
