@@ -29,7 +29,7 @@
  "impact": [
   {
    "kind": "correctness",
-   "what": "overflowuid opens per sandboxed start (Firefox content process, broker refuses each)",
+   "what": "refused overflowuid opens per sandboxed start (Firefox content process broker; the loader's own read normally precedes the sandbox)",
    "before": 8,
    "after": 1,
    "unit": "opens",
