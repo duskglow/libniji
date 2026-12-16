@@ -199,6 +199,8 @@ pub(super) struct Tables {
     pub(super) spelling_kernel: BTreeMap<String, String>,
     /// macro-casts.tsv (D-X.204): the integer macros spelled `((TYPE) LITERAL)`, not usable in `#if`.
     pub(super) casts: BTreeSet<String>,
+    /// macro-models.tsv (D-X.290): name -> `long` (the word's value under ILP32) or `64` (64 bits in every model).
+    pub(super) models: BTreeMap<String, String>,
     /// headers/macro-groups.tsv (HEADERS-LSEEK-AND-SYSCALL-NAMES): the key macro -> the group's members, the key
     /// first. Every header that shows the key defines the members it shows under one `# ifndef KEY`, each in that
     /// header's own text: the first such header included defines the group, a later one none of it (no redefinition
@@ -431,6 +433,7 @@ pub(super) fn load(root: &Path) -> Result<Tables, String> {
     let macro_groups = tsv(root, MACRO_GROUPS)?.into_iter().map(|r| (r["key"].clone(), r["members"].split(',').map(String::from).collect())).collect();
     let (spellings, spelling_kernel) = spelling_tables(root)?;
     let casts = tsv(root, MACRO_CASTS)?.into_iter().map(|r| r["name"].clone()).collect();
+    let models = tsv(root, MACRO_MODELS)?.into_iter().map(|r| (r["name"].clone(), r["width"].clone())).collect();
     let mut nested_tags = BTreeMap::new();
     for r in tsv(root, NESTED_TAGS)? {
         if !layouts.contains_key(&r["outer"]) || !layouts.contains_key(&r["tag"]) {
@@ -452,7 +455,7 @@ pub(super) fn load(root: &Path) -> Result<Tables, String> {
     }
     let providers = load_providers(root, &vis, &protos, &typedefs, &exported)?;
     let vis_index = VisIndex::new(&lv, &vis);
-    Ok(Tables { lv, vis, macros, typedefs, protos, layouts, addr, calls, lfs, nothrow, attrs, nonzero_noreturn, simd, exported, reserved, linked_elsewhere, providers, inits, fnmembers, arrayparams, enums, enum_of, enum_macros, macro_aliases, header_values, spellings, spelling_kernel, casts, macro_groups, nested_tags, kernel_guards, macro_order, guarded, kernel_spelled, vis_index })
+    Ok(Tables { lv, vis, macros, typedefs, protos, layouts, addr, calls, lfs, nothrow, attrs, nonzero_noreturn, simd, exported, reserved, linked_elsewhere, providers, inits, fnmembers, arrayparams, enums, enum_of, enum_macros, macro_aliases, header_values, spellings, spelling_kernel, casts, models, macro_groups, nested_tags, kernel_guards, macro_order, guarded, kernel_spelled, vis_index })
 }
 
 /// The scalar functions of the `libmvec.so.1` rows of versions.tsv (D-X.170). GCC's `simd ("notinbranch")` attribute

@@ -333,6 +333,11 @@ int main(void)
     RUM("expf_upward", expf, float, af, sf, -10.0, 10.0, FE_UPWARD);
     RUM("sinf_upward", sinf, float, af, sf, -10.0, 10.0, FE_UPWARD);
     RB("pow_upward", pow, double, ad, bd, sd, 0.01, 10.0, -10.0, 10.0, FE_UPWARD);
+    RUM("expl_upward", expl, long double, al, sl, -10.0, 10.0, FE_UPWARD);
+    RUM("logl_upward", logl, long double, al, sl, 0.01, 100.0, FE_UPWARD);
+    RUM("sinl_upward", sinl, long double, al, sl, -10.0, 10.0, FE_UPWARD);
+    RB("powl_upward", powl, long double, al, bl, sl, 0.01, 10.0, -10.0, 10.0, FE_UPWARD);
+    RB("atan2l_upward", atan2l, long double, al, bl, sl, -10.0, 10.0, -10.0, 10.0, FE_UPWARD);
     /* Every family in float, double, long double and _Float128. */
     RU("expf", expf, float, af, sf, -10.0, 10.0);
     RU("exp", exp, double, ad, sd, -10.0, 10.0);

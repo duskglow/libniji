@@ -901,6 +901,29 @@ pub fn elem<A: Denorm, R: CVal + Denorm>(x: A, unit: Unit, f: impl FnOnce(A, Rou
     v.c()
 }
 
+/// The slim `long double` head (D-10.140): run `any` in the caller's MXCSR and x87 control word,
+/// with no switch and no restore. `any` must give the same result and flags in every MXCSR (no
+/// SSE arithmetic, or none whose result depends on MXCSR) and may raise at most inexact in
+/// hardware; it reads the x87 rounding direction it is given. The one test: every exception
+/// masked in MXCSR, so the result's flags are raised by setting their bits ([`fpu::settle`]). An
+/// unmasked trap, or `None` from `any`, runs [`elem`] as before.
+#[inline]
+pub fn elem87<A: Copy + Denorm, R: CVal + Denorm>(
+    x: A,
+    any: impl FnOnce(A, Rounding) -> Option<(R, Status)>,
+    f: impl FnOnce(A, Rounding) -> (R, Status),
+) -> R::C {
+    let saved = fpregs::mxcsr();
+    if fpu::is_all_masked(saved)
+        && let Some((v, st)) = core::hint::black_box(any(x, mode87()))
+    {
+        fpu::settle(&CSys, saved, st.flags, fpu::Flags::INEXACT);
+        store_error(st.error);
+        return v.c();
+    }
+    elem(x, Unit::X87, f)
+}
+
 /// An envelope `float` function with a round-to-nearest fast path (MATH-M6-ENVELOPE-COST
 /// prototype): one MXCSR read; when the caller's control word is the default one (round to
 /// nearest, every trap masked, no FTZ/DAZ), `fast` runs in place and its answer is returned with

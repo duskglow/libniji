@@ -48,6 +48,7 @@ use std::path::Path;
 
 mod aggregates;
 mod cond;
+mod datamodel;
 mod enums;
 mod functions;
 mod objects;
@@ -92,6 +93,8 @@ pub(crate) const MACRO_VALUES: &str = "spec/abi/macro-values.tsv";
 const MACRO_SPELLINGS: &str = "spec/abi/macro-spellings.tsv";
 /// Integer macros spelled as a cast of their literal, which `#if` rejects as the reference's (D-X.204).
 const MACRO_CASTS: &str = "spec/abi/macro-casts.tsv";
+/// The ILP32 width of each `long` macro whose x86-64 value is wider than 32 bits (D-X.290).
+const MACRO_MODELS: &str = "spec/abi/macro-models.tsv";
 /// Macros a header defines together under one `#ifndef` of the first (HEADERS-LSEEK-AND-SYSCALL-NAMES).
 const MACRO_GROUPS: &str = "headers/macro-groups.tsv";
 /// Structure tags the reference defines inside another aggregate's definition.

@@ -1,0 +1,4 @@
+# HEADERS-M32-SPELLINGS-RULE plants: the macro-spellings.tsv path skips the data-model rule again (RLIM_INFINITY keeps
+# its LP64 text under -m32); the generator test and the -m32 data-model check must catch it.
+spellings-bypass-rule | xtask/src/headers/emit.rs | lit:let def = super::datamodel::define(name, name, &s, ilp32.as_deref(), true); ==> let def = super::datamodel::define(name, name, &s, None, true); | cargo test -p xtask --bin xtask -- headers::tests::no_macro_path_bypasses_the_data_model_rule | msg:no_macro_path_bypasses_the_data_model_rule.*(FAILED|panicked)
+spellings-bypass-m32-check | xtask/src/headers/emit.rs | lit:let def = super::datamodel::define(name, name, &s, ilp32.as_deref(), true); ==> let def = super::datamodel::define(name, name, &s, None, true); | cargo xtask headers-gen && python3 -I spec/tools/header_check.py --only "data model" | msg:data model m32 \S+ models sys/resource\.h

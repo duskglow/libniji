@@ -43,7 +43,11 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define MAXPATHLEN PATH_MAX
 # endif
 # ifndef NODEV
-#  define NODEV 18446744073709551615UL
+#  if defined __ILP32__
+#   define NODEV (__LONG_MAX__ * 2UL + 1UL)
+#  else
+#   define NODEV 18446744073709551615UL
+#  endif
 # endif
 # ifndef DEV_BSIZE
 #  define DEV_BSIZE 512

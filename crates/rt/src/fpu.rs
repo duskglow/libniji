@@ -162,6 +162,13 @@ pub const fn is_default_control(mxcsr: u32) -> bool {
     mxcsr & !MX_FLAGS == MX_DEFAULT
 }
 
+/// Whether an MXCSR value masks every exception, whatever its rounding, FTZ, DAZ and flags: then
+/// raising a flag is setting its bit, and no operation traps (D-10.140).
+pub const fn is_all_masked(mxcsr: u32) -> bool {
+    let masks = MX_FLAGS << MX_MASK_SHIFT;
+    mxcsr & masks == masks
+}
+
 /// MXCSR flush-to-zero (results).
 const MX_FTZ: u32 = 1 << 15;
 
