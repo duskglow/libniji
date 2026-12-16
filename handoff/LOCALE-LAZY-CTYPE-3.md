@@ -11,10 +11,15 @@
 
 ## Jobs on the final code (`ee9332f5f`; later commits change handoff files only)
 
-* `locale-lazy-ctype-3-gate-2` (rerun of `-gate`, which had no tested-content record): static, clippy, the direct tier (7021 passed, 0 failed),
-  `NIJI_FULL_PROFILE=1 cargo xtask so` (layout contracts), and `hot_text_products` (47 passed). Green. The full
-  `cargo xtask test` is the train's.
-* `locale-lazy-ctype-3-plants-2` (rerun of `-plants`): `-plants` caught 2 of 2 caught (`handoff/LOCALE-LAZY-CTYPE-3-plants.txt`).
+* `locale-lazy-ctype-3-gate-3`: static, clippy, the direct tier, `NIJI_FULL_PROFILE=1 cargo xtask so` (layout
+  contracts), and `hot_text_products`. The full `cargo xtask test` is the train's.
+  * `-gate` was green on this code (7021 passed, 0 failed; `hot_text_products` 47 passed), but has no tested-content
+    record because the `cd` into the role was inside the script.
+  * `-gate-2` failed one test, `catalogs_from_both_gencats_are_interchangeable`: `ld.so: libc-by-path.so:
+    NIJI_PRIVATE build tag differs`. The role's `target/niji-test/libc-by-path.so` and `gencat` were left by the base
+    build in `-counts` (20:13), and the head build did not refresh them. I removed `target/niji-test` and ran
+    `-gate-3`. Tooling gap: niji-test products are not rebuilt when the build tag changes under them.
+* `locale-lazy-ctype-3-plants-2`: 2 of 2 caught (`handoff/LOCALE-LAZY-CTYPE-3-plants.txt`).
 * `locale-lazy-ctype-3-counts` (base built on the same role right after the head) and `locale-lazy-ctype-3-counts-2`.
 
 ## Fault map (section 5 method: exact perf fault maps of libc.so.6 text, 64 KiB windows; fast products, explicit loader, `--version`)
