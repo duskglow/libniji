@@ -690,15 +690,7 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         if profile == Profile::Release {
             let got = crate::gotdata::check(&so_input, &so)?;
             // D-X.1002: the RELRO ratchets (docs/plans/RELRO-TABLES.md).
-            // Enforced in development, reported in a package build (NIJI_LAYOUT_RATCHETS=report, debian/rules).
-            let mode = RatchetMode::from_env()?;
-            let pages = relro_pages_errors(&relro, LIBC_RELRO_PAGES, mode).map_err(|e| format!("{}: {e}", so.display()))?;
-            println!("so: libc.so.6 RELRO spans {} pages ({:#x} bytes; {} written, {} relocated words), bound {LIBC_RELRO_PAGES} (D-X.1002)", relro.pages, relro.span, relro.written, relro.words);
-            let (words, strings) = check_string_tables(&so_input, mode)?;
-            println!("so: string tables in RELRO hold {words} relocated words, bound {LIBC_RELRO_STRING_WORDS} (D-X.1002)");
-            for w in pages.iter().chain(&strings) {
-                eprintln!("so: {w}");
-            }
+            check_relro_ratchets(&so, &so_input, &relro)?;
             println!("so: no Rust static reached through the GOT; GOT loads kept: {} of exported data, {} of named C, assembly and linker objects (D-X.244)", got.exported, got.allowed);
         }
         // LAYOUT-DYN-TRACE: the link again after the interpreter's trace, from libc.so.6's own layout ([`relayout_libc_so`]).

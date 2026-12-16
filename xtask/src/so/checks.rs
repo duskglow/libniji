@@ -831,7 +831,7 @@ impl RatchetMode {
         match std::env::var(LAYOUT_RATCHETS_ENV) {
             Ok(v) => Self::parse(Some(&v)),
             Err(std::env::VarError::NotPresent) => Self::parse(None),
-            Err(std::env::VarError::NotUnicode(v)) => Err(format!("{LAYOUT_RATCHETS_ENV}={}: want unset, empty or report (D-X.1002)", v.to_string_lossy())),
+            Err(std::env::VarError::NotUnicode(v)) => Self::parse(Some(&v.to_string_lossy())),
         }
     }
 
@@ -842,6 +842,25 @@ impl RatchetMode {
             Self::Report => Ok(format!("{RATCHET_WARNING} {finding}")),
         }
     }
+}
+
+/// D-X.1002: the RELRO ratchets of a release libc.so.6 `so` (its RELRO map `relro`) and its link input `input`,
+/// enforced or reported as [`RatchetMode::from_env`] selects (reported in a package build: debian/rules). Prints
+/// the counts, then each warning.
+pub(super) fn check_relro_ratchets(so: &Path, input: &Path, relro: &RelroMap) -> Result<(), String> {
+    let mode = RatchetMode::from_env()?;
+    let pages = relro_pages_errors(relro, LIBC_RELRO_PAGES, mode).map_err(|e| format!("{}: {e}", so.display()))?;
+    println!(
+        "so: libc.so.6 RELRO spans {} pages ({:#x} bytes; {} written, \
+         {} relocated words), bound {LIBC_RELRO_PAGES} (D-X.1002)",
+        relro.pages, relro.span, relro.written, relro.words
+    );
+    let (words, strings) = check_string_tables(input, mode)?;
+    println!("so: string tables in RELRO hold {words} relocated words, bound {LIBC_RELRO_STRING_WORDS} (D-X.1002)");
+    for w in pages.iter().chain(&strings) {
+        eprintln!("so: {w}");
+    }
+    Ok(())
 }
 
 /// D-X.1002: libc.so.6's RELRO span ([`check_relocated_data`]'s map) takes at most `bound` pages
