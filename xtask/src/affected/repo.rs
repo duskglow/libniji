@@ -1319,6 +1319,9 @@ impl Repo {
         }
         // This command's own source names symbols in its unit tests.
         scan.retain(|p| xtask_module(&rel(p)) != Some("affected"));
+        // The traced-set reason fragments name traced keys (csys entries among them) for the traced-set check alone
+        // (D-X.276), which links and runs nothing: not readers of those symbols (D-X.1005).
+        scan.retain(|p| !rel(p).starts_with(&format!("{}/", crate::tracedset::REASONS_DIR)));
         for p in &scan {
             sym_refs(&rel(p), &read(p), &symbols, &mut csys_refs);
         }
