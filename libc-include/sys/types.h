@@ -544,7 +544,7 @@ typedef unsigned char u_int8_t;
 typedef unsigned int uid_t;
 # endif
 #endif
-#if __NIJI_LFS64
+#if defined __USE_LARGEFILE64
 # ifndef __NIJI_D_blkcnt64_t
 #  define __NIJI_D_blkcnt64_t 1
 #  ifdef __INT64_TYPE__
@@ -586,7 +586,113 @@ typedef long off64_t;
 #  endif
 # endif
 #endif
-#if __NIJI_POSIX >= 199506
+#if defined __USE_MISC
+# ifndef __NIJI_D___fd_mask
+#  define __NIJI_D___fd_mask 1
+typedef long __fd_mask;
+# endif
+# ifndef __NIJI_D_caddr_t
+#  define __NIJI_D_caddr_t 1
+typedef char * caddr_t;
+# endif
+# ifndef __NIJI_D_daddr_t
+#  define __NIJI_D_daddr_t 1
+typedef int daddr_t;
+# endif
+# ifndef __NIJI_D_fd_mask
+#  define __NIJI_D_fd_mask 1
+typedef long fd_mask;
+# endif
+# ifndef __NIJI_D_fd_set
+#  define __NIJI_D_fd_set 1
+typedef struct {
+  long fds_bits[16];
+} fd_set;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D_fsid_t
+#  define __NIJI_D_fsid_t 1
+typedef __fsid_t fsid_t;
+# endif
+# ifndef __NIJI_D_loff_t
+#  define __NIJI_D_loff_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ loff_t;
+#  else
+typedef long loff_t;
+#  endif
+# endif
+# ifndef __NIJI_D_quad_t
+#  define __NIJI_D_quad_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ quad_t;
+#  else
+typedef long quad_t;
+#  endif
+# endif
+# ifndef __NIJI_D___sigset_t
+#  define __NIJI_D___sigset_t 1
+typedef struct {
+  unsigned long __val[16];
+} __sigset_t;
+# endif
+# ifndef __NIJI_D_sigset_t
+#  define __NIJI_D_sigset_t 1
+typedef __sigset_t sigset_t;
+# endif
+# ifndef __NIJI_D_u_char
+#  define __NIJI_D_u_char 1
+typedef unsigned char u_char;
+# endif
+# ifndef __NIJI_D_u_int
+#  define __NIJI_D_u_int 1
+typedef unsigned int u_int;
+# endif
+# ifndef __NIJI_D_u_long
+#  define __NIJI_D_u_long 1
+typedef unsigned long u_long;
+# endif
+# ifndef __NIJI_D_u_quad_t
+#  define __NIJI_D_u_quad_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ u_quad_t;
+#  else
+typedef unsigned long u_quad_t;
+#  endif
+# endif
+# ifndef __NIJI_D_u_short
+#  define __NIJI_D_u_short 1
+typedef unsigned short u_short;
+# endif
+# ifndef __NIJI_D_uint
+#  define __NIJI_D_uint 1
+typedef unsigned int uint;
+# endif
+# ifndef __NIJI_D_ulong
+#  define __NIJI_D_ulong 1
+typedef unsigned long ulong;
+# endif
+# ifndef __NIJI_D_ushort
+#  define __NIJI_D_ushort 1
+typedef unsigned short ushort;
+# endif
+#endif
+#if defined __USE_MISC || defined __USE_XOPEN
+# ifndef __NIJI_D_key_t
+#  define __NIJI_D_key_t 1
+typedef int key_t;
+# endif
+# ifndef __NIJI_D_suseconds_t
+#  define __NIJI_D_suseconds_t 1
+typedef long suseconds_t;
+# endif
+#endif
+#if defined __USE_POSIX199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -688,7 +794,13 @@ typedef int pthread_once_t;
 typedef unsigned long pthread_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 200112
+#if defined __USE_XOPEN
+# ifndef __NIJI_D_useconds_t
+#  define __NIJI_D_useconds_t 1
+typedef unsigned int useconds_t;
+# endif
+#endif
+#if defined __USE_XOPEN2K
 # ifndef __NIJI_D_pthread_barrier_t
 #  define __NIJI_D_pthread_barrier_t 1
 typedef union {
@@ -708,7 +820,7 @@ typedef union {
 typedef int volatile pthread_spinlock_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
+#if defined __USE_XOPEN2K || defined __USE_UNIX98
 # ifndef __NIJI_D_struct___pthread_rwlock_arch_t
 #  define __NIJI_D_struct___pthread_rwlock_arch_t 1
 struct __pthread_rwlock_arch_t {
@@ -743,7 +855,13 @@ typedef union {
 } pthread_rwlockattr_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+#if defined __USE_XOPEN2K8 || defined __USE_UNIX98
+# ifndef __NIJI_D_blksize_t
+#  define __NIJI_D_blksize_t 1
+typedef long blksize_t;
+# endif
+#endif
+#if defined __USE_XOPEN2K8 || defined __USE_XOPEN
 # ifndef __NIJI_D_clock_t
 #  define __NIJI_D_clock_t 1
 typedef long clock_t;
@@ -751,124 +869,6 @@ typedef long clock_t;
 # ifndef __NIJI_D_id_t
 #  define __NIJI_D_id_t 1
 typedef unsigned int id_t;
-# endif
-#endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
-# ifndef __NIJI_D_blksize_t
-#  define __NIJI_D_blksize_t 1
-typedef long blksize_t;
-# endif
-#endif
-#if __NIJI_XSI >= 400
-# ifndef __NIJI_D_useconds_t
-#  define __NIJI_D_useconds_t 1
-typedef unsigned int useconds_t;
-# endif
-#endif
-#if defined __USE_MISC
-# ifndef __NIJI_D___fd_mask
-#  define __NIJI_D___fd_mask 1
-typedef long __fd_mask;
-# endif
-# ifndef __NIJI_D_caddr_t
-#  define __NIJI_D_caddr_t 1
-typedef char * caddr_t;
-# endif
-# ifndef __NIJI_D_daddr_t
-#  define __NIJI_D_daddr_t 1
-typedef int daddr_t;
-# endif
-# ifndef __NIJI_D_fd_mask
-#  define __NIJI_D_fd_mask 1
-typedef long fd_mask;
-# endif
-# ifndef __NIJI_D_fd_set
-#  define __NIJI_D_fd_set 1
-typedef struct {
-  long fds_bits[16];
-} fd_set;
-# endif
-# ifndef __NIJI_D___fsid_t
-#  define __NIJI_D___fsid_t 1
-typedef struct {
-  int __val[2];
-} __fsid_t;
-# endif
-# ifndef __NIJI_D_fsid_t
-#  define __NIJI_D_fsid_t 1
-typedef __fsid_t fsid_t;
-# endif
-# ifndef __NIJI_D_loff_t
-#  define __NIJI_D_loff_t 1
-#  ifdef __INT64_TYPE__
-typedef __INT64_TYPE__ loff_t;
-#  else
-typedef long loff_t;
-#  endif
-# endif
-# ifndef __NIJI_D_quad_t
-#  define __NIJI_D_quad_t 1
-#  ifdef __INT64_TYPE__
-typedef __INT64_TYPE__ quad_t;
-#  else
-typedef long quad_t;
-#  endif
-# endif
-# ifndef __NIJI_D___sigset_t
-#  define __NIJI_D___sigset_t 1
-typedef struct {
-  unsigned long __val[16];
-} __sigset_t;
-# endif
-# ifndef __NIJI_D_sigset_t
-#  define __NIJI_D_sigset_t 1
-typedef __sigset_t sigset_t;
-# endif
-# ifndef __NIJI_D_u_char
-#  define __NIJI_D_u_char 1
-typedef unsigned char u_char;
-# endif
-# ifndef __NIJI_D_u_int
-#  define __NIJI_D_u_int 1
-typedef unsigned int u_int;
-# endif
-# ifndef __NIJI_D_u_long
-#  define __NIJI_D_u_long 1
-typedef unsigned long u_long;
-# endif
-# ifndef __NIJI_D_u_quad_t
-#  define __NIJI_D_u_quad_t 1
-#  ifdef __UINT64_TYPE__
-typedef __UINT64_TYPE__ u_quad_t;
-#  else
-typedef unsigned long u_quad_t;
-#  endif
-# endif
-# ifndef __NIJI_D_u_short
-#  define __NIJI_D_u_short 1
-typedef unsigned short u_short;
-# endif
-# ifndef __NIJI_D_uint
-#  define __NIJI_D_uint 1
-typedef unsigned int uint;
-# endif
-# ifndef __NIJI_D_ulong
-#  define __NIJI_D_ulong 1
-typedef unsigned long ulong;
-# endif
-# ifndef __NIJI_D_ushort
-#  define __NIJI_D_ushort 1
-typedef unsigned short ushort;
-# endif
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
-# ifndef __NIJI_D_key_t
-#  define __NIJI_D_key_t 1
-typedef int key_t;
-# endif
-# ifndef __NIJI_D_suseconds_t
-#  define __NIJI_D_suseconds_t 1
-typedef long suseconds_t;
 # endif
 #endif
 #if defined __USE_MISC

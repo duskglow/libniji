@@ -29,7 +29,7 @@ struct __attribute__ ((__packed__)) ether_header {
 };
 # endif
 #endif
-#if __NIJI_POSIX >= 199506
+#if defined __USE_POSIX199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {

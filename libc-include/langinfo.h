@@ -28,7 +28,7 @@ __NIJI_BEGIN_C
 # define _NL_LOCALE_NAME(category) _NL_ITEM ((category), _NL_ITEM_INDEX (-1))
 #endif
 
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_struct___locale_struct
 #  define __NIJI_D_struct___locale_struct 1
 struct __locale_struct {
@@ -50,7 +50,7 @@ typedef void * nl_catd;
 typedef int nl_item;
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D___locale_t
 #  define __NIJI_D___locale_t 1
 typedef struct __locale_struct * __locale_t;
@@ -78,7 +78,7 @@ extern nl_catd catopen (const char *, int) __attribute__ ((__nonnull__ (1)));
 extern char *nl_langinfo (nl_item) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_nl_langinfo_l
 #  define __NIJI_D_nl_langinfo_l 1
 extern char *nl_langinfo_l (nl_item, locale_t);
@@ -1647,7 +1647,7 @@ enum {
 # define YESEXPR __YESEXPR
 # define NOEXPR __NOEXPR
 #endif
-#if defined __USE_GNU || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)
+#if defined __USE_GNU || (!defined __USE_XOPEN2K && defined __USE_XOPEN)
 # define YESSTR __YESSTR
 # define NOSTR __NOSTR
 #endif

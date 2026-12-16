@@ -446,18 +446,6 @@ extern int shm_open (const char *, int, mode_t);
 extern int shm_unlink (const char *);
 # endif
 #endif
-#if __NIJI_LFS64
-# ifndef __NIJI_D_mmap64
-#  define __NIJI_D_mmap64 1
-extern void *mmap64 (void *, size_t, int, int, int, __off64_t) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_POSIX >= 200112
-# ifndef __NIJI_D_posix_madvise
-#  define __NIJI_D_posix_madvise 1
-extern int posix_madvise (void *, size_t, int) __NIJI_NOTHROW;
-# endif
-#endif
 #if defined __USE_GNU
 # ifndef __NIJI_D_memfd_create
 #  define __NIJI_D_memfd_create 1
@@ -507,6 +495,12 @@ extern int process_mrelease (int, unsigned int) __NIJI_NOTHROW;
 extern int remap_file_pages (void *, size_t, int, size_t, int) __NIJI_NOTHROW;
 # endif
 #endif
+#if defined __USE_LARGEFILE64
+# ifndef __NIJI_D_mmap64
+#  define __NIJI_D_mmap64 1
+extern void *mmap64 (void *, size_t, int, int, int, __off64_t) __NIJI_NOTHROW;
+# endif
+#endif
 #if defined __USE_MISC
 # ifndef __NIJI_D_madvise
 #  define __NIJI_D_madvise 1
@@ -515,6 +509,12 @@ extern int madvise (void *, size_t, int) __NIJI_NOTHROW;
 # ifndef __NIJI_D_mincore
 #  define __NIJI_D_mincore 1
 extern int mincore (void *, size_t, unsigned char *) __NIJI_NOTHROW;
+# endif
+#endif
+#if defined __USE_XOPEN2K
+# ifndef __NIJI_D_posix_madvise
+#  define __NIJI_D_posix_madvise 1
+extern int posix_madvise (void *, size_t, int) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
@@ -669,7 +669,7 @@ extern int mincore (void *, size_t, unsigned char *) __NIJI_NOTHROW;
 # define MADV_COLLAPSE 25
 # define MADV_HWPOISON 100
 #endif
-#if __NIJI_POSIX >= 200112
+#if defined __USE_XOPEN2K
 # define POSIX_MADV_NORMAL 0
 # define POSIX_MADV_RANDOM 1
 # define POSIX_MADV_SEQUENTIAL 2

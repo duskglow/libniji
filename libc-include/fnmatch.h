@@ -47,7 +47,7 @@ extern int fnmatch (const char *, const char *, int);
 # define FNM_NOESCAPE 2
 # define FNM_PERIOD 4
 #endif
-#if defined __USE_MISC || __NIJI_POSIX < 2 || __NIJI_XSI >= 400
+#if defined __USE_MISC || !defined __USE_POSIX2 || defined __USE_XOPEN
 # define FNM_FILE_NAME FNM_PATHNAME
 # define FNM_LEADING_DIR 8
 # define FNM_CASEFOLD 16
@@ -57,7 +57,7 @@ extern int fnmatch (const char *, const char *, int);
 # define FNM_NOMATCH 1
 #endif
 
-#if __NIJI_ISOC < 2023 && __NIJI_XSI >= 400
+#if __NIJI_ISOC < 2023 && defined __USE_XOPEN
 /* XSI: the value of the "not supported" return. */
 # define FNM_NOSYS ((-1))
 #endif

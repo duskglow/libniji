@@ -107,7 +107,7 @@ typedef struct {
 typedef int regoff_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 199506
+#if defined __USE_POSIX199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -253,7 +253,7 @@ extern reg_syntax_t re_set_syntax (reg_syntax_t);
 # define REG_NOTEOL 2
 # define REG_STARTEND 4
 #endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 400
+#if defined __USE_XOPEN2K || defined __USE_XOPEN
 # define REG_ENOSYS _REG_ENOSYS
 #endif
 #if 1

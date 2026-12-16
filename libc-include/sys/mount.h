@@ -492,7 +492,7 @@ enum {
 # endif
 # define OPEN_TREE_CLONE 1
 # ifndef OPEN_TREE_CLOEXEC
-#  if __NIJI_POSIX >= 200809
+#  if defined __USE_XOPEN2K8
 #   define OPEN_TREE_CLOEXEC O_CLOEXEC
 #  else
 #   define OPEN_TREE_CLOEXEC 524288

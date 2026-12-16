@@ -23,7 +23,7 @@ struct mq_attr {
   long __pad[4];
 };
 # endif
-# if __NIJI_POSIX >= 199309
+# if defined __USE_POSIX199309
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -34,7 +34,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if __NIJI_POSIX >= 199309
+#  if defined __USE_POSIX199309
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -82,7 +82,7 @@ struct timespec {
 #  endif
 # endif
 #endif
-#if __NIJI_POSIX >= 199309
+#if defined __USE_POSIX199309
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -104,7 +104,7 @@ union pthread_attr_t {
 };
 typedef union pthread_attr_t pthread_attr_t;
 # endif
-# if __NIJI_POSIX >= 199309
+# if defined __USE_POSIX199309
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -115,7 +115,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if __NIJI_POSIX >= 199309
+#  if defined __USE_POSIX199309
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -198,7 +198,7 @@ extern int mq_setattr (mqd_t, const struct mq_attr *, struct mq_attr *) __NIJI_N
 extern int mq_unlink (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
-#if __NIJI_POSIX >= 200112
+#if defined __USE_XOPEN2K
 # ifndef __cplusplus
 struct timespec;
 # endif

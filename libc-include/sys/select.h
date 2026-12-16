@@ -19,7 +19,7 @@ struct timeval {
 };
 # endif
 #endif
-#if __NIJI_POSIX >= 200112
+#if defined __USE_XOPEN2K
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -450,7 +450,7 @@ struct timeval;
 extern int select (int, fd_set *, fd_set *, fd_set *, struct timeval *);
 # endif
 #endif
-#if __NIJI_POSIX >= 200112
+#if defined __USE_XOPEN2K
 # ifndef __NIJI_D___sigset_t
 #  define __NIJI_D___sigset_t 1
 typedef struct {
@@ -468,7 +468,7 @@ extern int pselect (int, fd_set *, fd_set *, fd_set *, const struct timespec *, 
 #if 1
 # define __FD_SETSIZE 1024
 #endif
-#if __NIJI_POSIX >= 200112
+#if defined __USE_XOPEN2K
 # ifndef __NIJI_D_m___LITTLE_ENDIAN
 #  define __NIJI_D_m___LITTLE_ENDIAN 1
 # define __LITTLE_ENDIAN 1234

@@ -62,7 +62,7 @@ struct statx {
 
 
 #if 1
-# if __NIJI_POSIX >= 200809
+# if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -74,7 +74,7 @@ struct timespec {
 #  endif
 # endif
 # endif
-# if __NIJI_POSIX >= 200809
+# if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -86,7 +86,7 @@ struct timespec {
 #  endif
 # endif
 # endif
-# if __NIJI_POSIX >= 200809
+# if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -112,19 +112,19 @@ struct stat {
   long st_size;
   long st_blksize;
   long st_blocks;
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
   struct timespec st_atim;
 #else
   long st_atime;
   long st_atimensec;
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
   struct timespec st_mtim;
 #else
   long st_mtime;
   long st_mtimensec;
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
   struct timespec st_ctim;
 #else
   long st_ctime;
@@ -134,8 +134,8 @@ struct stat {
 };
 # endif
 #endif
-#if __NIJI_LFS64
-# if __NIJI_POSIX >= 200809
+#if defined __USE_LARGEFILE64
+# if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -147,7 +147,7 @@ struct timespec {
 #  endif
 # endif
 # endif
-# if __NIJI_POSIX >= 200809
+# if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -159,7 +159,7 @@ struct timespec {
 #  endif
 # endif
 # endif
-# if __NIJI_POSIX >= 200809
+# if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -185,19 +185,19 @@ struct stat64 {
   long st_size;
   long st_blksize;
   long st_blocks;
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
   struct timespec st_atim;
 #else
   long st_atime;
   long st_atimensec;
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
   struct timespec st_mtim;
 #else
   long st_mtime;
   long st_mtimensec;
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
   struct timespec st_ctim;
 #else
   long st_ctime;
@@ -207,7 +207,7 @@ struct stat64 {
 };
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -595,7 +595,17 @@ typedef unsigned long __uintmax_t;
 typedef unsigned int __useconds_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 400
+#if defined __USE_UNIX98
+# ifndef __NIJI_D_blkcnt_t
+#  define __NIJI_D_blkcnt_t 1
+typedef long blkcnt_t;
+# endif
+# ifndef __NIJI_D_blksize_t
+#  define __NIJI_D_blksize_t 1
+typedef long blksize_t;
+# endif
+#endif
+#if defined __USE_XOPEN2K || defined __USE_XOPEN
 # ifndef __NIJI_D_dev_t
 #  define __NIJI_D_dev_t 1
 typedef unsigned long dev_t;
@@ -627,16 +637,6 @@ typedef long time_t;
 # ifndef __NIJI_D_uid_t
 #  define __NIJI_D_uid_t 1
 typedef unsigned int uid_t;
-# endif
-#endif
-#if __NIJI_XSI >= 500
-# ifndef __NIJI_D_blkcnt_t
-#  define __NIJI_D_blkcnt_t 1
-typedef long blkcnt_t;
-# endif
-# ifndef __NIJI_D_blksize_t
-#  define __NIJI_D_blksize_t 1
-typedef long blksize_t;
 # endif
 #endif
 #if 1
@@ -679,7 +679,16 @@ extern int stat (const char *, struct stat *) __NIJI_NOTHROW __asm__ ("stat64") 
 extern __mode_t umask (__mode_t) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_LFS64
+#if defined __USE_GNU
+# ifndef __cplusplus
+struct statx;
+# endif
+# ifndef __NIJI_D_statx
+#  define __NIJI_D_statx 1
+extern int statx (int, const char *, int, unsigned int, struct statx *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 5)));
+# endif
+#endif
+#if defined __USE_LARGEFILE64
 # ifndef __cplusplus
 struct stat64;
 # endif
@@ -695,7 +704,25 @@ struct stat64;
 extern int stat64 (const char *, struct stat64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 #endif
-#if __NIJI_POSIX >= 1 && __NIJI_LFS64
+#if defined __USE_MISC
+# ifndef __NIJI_D_lchmod
+#  define __NIJI_D_lchmod 1
+extern int lchmod (const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if defined __USE_MISC || defined __USE_XOPEN2K8XSI
+# ifndef __NIJI_D_mknodat
+#  define __NIJI_D_mknodat 1
+extern int mknodat (int, const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+#endif
+#if defined __USE_MISC || defined __USE_XOPEN_EXTENDED
+# ifndef __NIJI_D_mknod
+#  define __NIJI_D_mknod 1
+extern int mknod (const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if defined __USE_POSIX && defined __USE_LARGEFILE64
 # ifndef __cplusplus
 struct stat64;
 # endif
@@ -711,19 +738,19 @@ struct stat64;
 extern int lstat64 (const char *, struct stat64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 #endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
+#if defined __USE_POSIX199309 || defined __USE_XOPEN_EXTENDED
 # ifndef __NIJI_D_fchmod
 #  define __NIJI_D_fchmod 1
 extern int fchmod (int, __mode_t) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 450
+#if defined __USE_XOPEN2K || defined __USE_XOPEN_EXTENDED
 # ifndef __cplusplus
 struct stat;
 # endif
 # ifndef __NIJI_D_lstat
 #  define __NIJI_D_lstat 1
-#  if (__NIJI_POSIX >= 200112 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
+#  if (defined __USE_XOPEN2K && !__NIJI_FOB64) || defined __USE_XOPEN_EXTENDED || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
 #   if __NIJI_FOB64
 extern int lstat (const char *, struct stat *) __NIJI_NOTHROW __asm__ ("lstat64") __attribute__ ((__nonnull__ (1, 2)));
 #   else
@@ -734,7 +761,7 @@ extern int lstat (const char *, struct stat *) __NIJI_NOTHROW __asm__ ("lstat64"
 #  endif
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_fchmodat
 #  define __NIJI_D_fchmodat 1
 extern int fchmodat (int, const char *, __mode_t, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
@@ -744,7 +771,7 @@ struct stat;
 # endif
 # ifndef __NIJI_D_fstatat
 #  define __NIJI_D_fstatat 1
-#  if __NIJI_POSIX >= 200809 && !__NIJI_FOB64
+#  if defined __USE_XOPEN2K8 && !__NIJI_FOB64
 extern int fstatat (int, const char *, struct stat *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
 #  elif __NIJI_FOB64
 extern int fstatat (int, const char *, struct stat *, int) __NIJI_NOTHROW __asm__ ("fstatat64") __attribute__ ((__nonnull__ (2, 3)));
@@ -773,37 +800,10 @@ struct timespec;
 extern int utimensat (int, const char *, const struct timespec [2], int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
-#if defined __USE_GNU
-# ifndef __cplusplus
-struct statx;
-# endif
-# ifndef __NIJI_D_statx
-#  define __NIJI_D_statx 1
-extern int statx (int, const char *, int, unsigned int, struct statx *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 5)));
-# endif
-#endif
-#if defined __USE_MISC
-# ifndef __NIJI_D_lchmod
-#  define __NIJI_D_lchmod 1
-extern int lchmod (const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 450
-# ifndef __NIJI_D_mknod
-#  define __NIJI_D_mknod 1
-extern int mknod (const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 700
-# ifndef __NIJI_D_mknodat
-#  define __NIJI_D_mknodat 1
-extern int mknodat (int, const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
-# endif
-#endif
 #if 1
 # define __FD_SETSIZE 1024
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_m___LITTLE_ENDIAN
 #  define __NIJI_D_m___LITTLE_ENDIAN 1
 # define __LITTLE_ENDIAN 1234
@@ -829,7 +829,7 @@ extern int mknodat (int, const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attri
 # define UTIME_NOW 1073741823L
 # define UTIME_OMIT 1073741822L
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || defined __USE_XOPEN
 # ifndef S_IFMT
 #  define S_IFMT 61440
 # endif
@@ -852,7 +852,7 @@ extern int mknodat (int, const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attri
 #  define S_IFLNK 40960
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 450
+#if defined __USE_MISC || defined __USE_XOPEN_EXTENDED
 # ifndef S_IFSOCK
 #  define S_IFSOCK 49152
 # endif
@@ -865,7 +865,7 @@ extern int mknodat (int, const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attri
 #  define S_ISGID 1024
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || defined __USE_XOPEN
 # ifndef S_ISVTX
 #  define S_ISVTX 512
 # endif
@@ -1013,12 +1013,12 @@ extern int mknodat (int, const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attri
 # define S_ISFIFO(m) (((m) & 61440) == 4096)
 # define S_ISREG(m) (((m) & 61440) == 32768)
 # define S_ISLNK(m) (((m) & 61440) == 40960)
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 450
+#if defined __USE_XOPEN2K || defined __USE_XOPEN_EXTENDED
 # define S_ISSOCK(m) (((m) & 61440) == 49152)
 #endif
 /* XSH <sys/stat.h>: the typed objects are not distinct files on Linux. S_TYPEISTMO (the typed memory objects option)
    is not defined, as in the reference (visibility.tsv has no row for it). */
-#if __NIJI_POSIX >= 199309
+#if defined __USE_POSIX199309
 # define S_TYPEISMQ(buf) ((void) (buf), 0)
 # define S_TYPEISSEM(buf) ((void) (buf), 0)
 # define S_TYPEISSHM(buf) ((void) (buf), 0)

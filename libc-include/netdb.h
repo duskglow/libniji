@@ -50,21 +50,6 @@ struct servent {
 };
 # endif
 #endif
-#if __NIJI_POSIX >= 200112
-# ifndef __NIJI_D_struct_addrinfo
-#  define __NIJI_D_struct_addrinfo 1
-struct addrinfo {
-  int ai_flags;
-  int ai_family;
-  int ai_socktype;
-  int ai_protocol;
-  unsigned int ai_addrlen;
-  struct sockaddr * ai_addr;
-  char * ai_canonname;
-  struct addrinfo * ai_next;
-};
-# endif
-#endif
 #if defined __USE_GNU
 # ifndef __NIJI_D_struct_gaicb
 #  define __NIJI_D_struct_gaicb 1
@@ -128,6 +113,21 @@ struct rpcent {
 };
 # endif
 #endif
+#if defined __USE_XOPEN2K
+# ifndef __NIJI_D_struct_addrinfo
+#  define __NIJI_D_struct_addrinfo 1
+struct addrinfo {
+  int ai_flags;
+  int ai_family;
+  int ai_socktype;
+  int ai_protocol;
+  unsigned int ai_addrlen;
+  struct sockaddr * ai_addr;
+  char * ai_canonname;
+  struct addrinfo * ai_next;
+};
+# endif
+#endif
 #if defined __USE_GNU
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
@@ -136,18 +136,6 @@ union sigval {
   void * sival_ptr;
 };
 # endif
-#endif
-#if __NIJI_POSIX >= 199506
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
-# endif
-#endif
-#if defined __USE_GNU
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -190,6 +178,16 @@ struct sigevent {
 # ifndef __NIJI_D_sigevent_t
 #  define __NIJI_D_sigevent_t 1
 typedef struct sigevent sigevent_t;
+# endif
+#endif
+#if defined __USE_POSIX199506
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
@@ -308,33 +306,6 @@ extern void setprotoent (int);
 # ifndef __NIJI_D_setservent
 #  define __NIJI_D_setservent 1
 extern void setservent (int);
-# endif
-#endif
-#if __NIJI_POSIX >= 200112
-# ifndef __cplusplus
-struct addrinfo;
-# endif
-# ifndef __NIJI_D_freeaddrinfo
-#  define __NIJI_D_freeaddrinfo 1
-extern void freeaddrinfo (struct addrinfo *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_gai_strerror
-#  define __NIJI_D_gai_strerror 1
-extern const char *gai_strerror (int) __NIJI_NOTHROW;
-# endif
-# ifndef __cplusplus
-struct addrinfo;
-# endif
-# ifndef __NIJI_D_getaddrinfo
-#  define __NIJI_D_getaddrinfo 1
-extern int getaddrinfo (const char *, const char *, const struct addrinfo *, struct addrinfo **);
-# endif
-# ifndef __cplusplus
-struct sockaddr;
-# endif
-# ifndef __NIJI_D_getnameinfo
-#  define __NIJI_D_getnameinfo 1
-extern int getnameinfo (const struct sockaddr *, socklen_t, char *, socklen_t, char *, socklen_t, int);
 # endif
 #endif
 #if defined __USE_GNU
@@ -587,10 +558,37 @@ extern int setnetgrent (const char *);
 extern void setrpcent (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_POSIX < 200809
+#if defined __USE_MISC || !defined __USE_XOPEN2K8
 # ifndef __NIJI_D___h_errno_location
 #  define __NIJI_D___h_errno_location 1
 extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+#endif
+#if defined __USE_XOPEN2K
+# ifndef __cplusplus
+struct addrinfo;
+# endif
+# ifndef __NIJI_D_freeaddrinfo
+#  define __NIJI_D_freeaddrinfo 1
+extern void freeaddrinfo (struct addrinfo *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_gai_strerror
+#  define __NIJI_D_gai_strerror 1
+extern const char *gai_strerror (int) __NIJI_NOTHROW;
+# endif
+# ifndef __cplusplus
+struct addrinfo;
+# endif
+# ifndef __NIJI_D_getaddrinfo
+#  define __NIJI_D_getaddrinfo 1
+extern int getaddrinfo (const char *, const char *, const struct addrinfo *, struct addrinfo **);
+# endif
+# ifndef __cplusplus
+struct sockaddr;
+# endif
+# ifndef __NIJI_D_getnameinfo
+#  define __NIJI_D_getnameinfo 1
+extern int getnameinfo (const struct sockaddr *, socklen_t, char *, socklen_t, char *, socklen_t, int);
 # endif
 #endif
 #if 1
@@ -600,10 +598,10 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 # define _PATH_PROTOCOLS "/etc/protocols"
 # define _PATH_SERVICES "/etc/services"
 #endif
-#if defined __USE_MISC || __NIJI_POSIX < 200809
+#if defined __USE_MISC || !defined __USE_XOPEN2K8
 # define h_errno (*__h_errno_location ())
 #endif
-#if defined __USE_MISC || __NIJI_POSIX < 200809
+#if defined __USE_MISC || !defined __USE_XOPEN2K8
 # define HOST_NOT_FOUND 1
 # define TRY_AGAIN 2
 # define NO_RECOVERY 3
@@ -614,7 +612,7 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 # define NETDB_SUCCESS 0
 # define NO_ADDRESS NO_DATA
 #endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 450
+#if defined __USE_XOPEN2K || defined __USE_XOPEN_EXTENDED
 # define IPPORT_RESERVED 1024
 #endif
 #if defined __USE_GNU
@@ -627,7 +625,7 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 # define GAI_WAIT 0
 # define GAI_NOWAIT 1
 #endif
-#if __NIJI_POSIX >= 200112
+#if defined __USE_XOPEN2K
 # define AI_PASSIVE 1
 # define AI_CANONNAME 2
 # define AI_NUMERICHOST 4
@@ -641,7 +639,7 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 # define AI_IDN_ALLOW_UNASSIGNED ((int) 256)
 # define AI_IDN_USE_STD3_ASCII_RULES ((int) 512)
 #endif
-#if __NIJI_POSIX >= 200112
+#if defined __USE_XOPEN2K
 # define AI_NUMERICSERV 1024
 # define EAI_BADFLAGS (-1)
 # define EAI_NONAME (-2)
@@ -668,7 +666,7 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 # define NI_MAXHOST 1025
 # define NI_MAXSERV 32
 #endif
-#if __NIJI_POSIX >= 200112
+#if defined __USE_XOPEN2K
 # define NI_NUMERICHOST 1
 # define NI_NUMERICSERV 2
 # define NI_NOFQDN 4

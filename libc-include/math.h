@@ -391,7 +391,7 @@ typedef unsigned long __uintmax_t;
 typedef unsigned int __useconds_t;
 # endif
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # ifndef __NIJI_D_double_t
 #  define __NIJI_D_double_t 1
 typedef double double_t;
@@ -401,13 +401,13 @@ typedef double double_t;
 typedef float float_t;
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || defined __USE_XOPEN
 # ifndef __NIJI_D_signgam
 #  define __NIJI_D_signgam 1
 extern int signgam;
 # endif
 #endif
-#if (defined __USE_MISC && __NIJI_CXX < 2) || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)
+#if (defined __USE_MISC && __NIJI_CXX < 2) || (!defined __USE_XOPEN2K && defined __USE_XOPEN)
 # ifndef __NIJI_D_isnan
 #  define __NIJI_D_isnan 1
 extern int isnan (double) __attribute__ ((__const__));
@@ -501,604 +501,6 @@ extern double tan (double) __NIJI_SIMD;
 # ifndef __NIJI_D_tanh
 #  define __NIJI_D_tanh 1
 extern double tanh (double) __NIJI_SIMD;
-# endif
-#endif
-#if __NIJI_ISOC >= 1999
-# ifndef __NIJI_D_acosf
-#  define __NIJI_D_acosf 1
-extern float acosf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_acosh
-#  define __NIJI_D_acosh 1
-extern double acosh (double) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_acoshf
-#  define __NIJI_D_acoshf 1
-extern float acoshf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_acoshl
-#  define __NIJI_D_acoshl 1
-extern long double acoshl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_acosl
-#  define __NIJI_D_acosl 1
-extern long double acosl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_asinf
-#  define __NIJI_D_asinf 1
-extern float asinf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_asinh
-#  define __NIJI_D_asinh 1
-extern double asinh (double) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_asinhf
-#  define __NIJI_D_asinhf 1
-extern float asinhf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_asinhl
-#  define __NIJI_D_asinhl 1
-extern long double asinhl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_asinl
-#  define __NIJI_D_asinl 1
-extern long double asinl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_atan2f
-#  define __NIJI_D_atan2f 1
-extern float atan2f (float, float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_atan2l
-#  define __NIJI_D_atan2l 1
-extern long double atan2l (long double, long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_atanf
-#  define __NIJI_D_atanf 1
-extern float atanf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_atanh
-#  define __NIJI_D_atanh 1
-extern double atanh (double) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_atanhf
-#  define __NIJI_D_atanhf 1
-extern float atanhf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_atanhl
-#  define __NIJI_D_atanhl 1
-extern long double atanhl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_atanl
-#  define __NIJI_D_atanl 1
-extern long double atanl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_cbrt
-#  define __NIJI_D_cbrt 1
-extern double cbrt (double) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_cbrtf
-#  define __NIJI_D_cbrtf 1
-extern float cbrtf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_cbrtl
-#  define __NIJI_D_cbrtl 1
-extern long double cbrtl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_ceilf
-#  define __NIJI_D_ceilf 1
-extern float ceilf (float) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_ceill
-#  define __NIJI_D_ceill 1
-extern long double ceill (long double) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_copysign
-#  define __NIJI_D_copysign 1
-extern double copysign (double, double) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_copysignf
-#  define __NIJI_D_copysignf 1
-extern float copysignf (float, float) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_copysignl
-#  define __NIJI_D_copysignl 1
-extern long double copysignl (long double, long double) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_cosf
-#  define __NIJI_D_cosf 1
-extern float cosf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_coshf
-#  define __NIJI_D_coshf 1
-extern float coshf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_coshl
-#  define __NIJI_D_coshl 1
-extern long double coshl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_cosl
-#  define __NIJI_D_cosl 1
-extern long double cosl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_erf
-#  define __NIJI_D_erf 1
-extern double erf (double) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_erfc
-#  define __NIJI_D_erfc 1
-extern double erfc (double) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_erfcf
-#  define __NIJI_D_erfcf 1
-extern float erfcf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_erfcl
-#  define __NIJI_D_erfcl 1
-extern long double erfcl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_erff
-#  define __NIJI_D_erff 1
-extern float erff (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_erfl
-#  define __NIJI_D_erfl 1
-extern long double erfl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_exp2
-#  define __NIJI_D_exp2 1
-extern double exp2 (double) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_exp2f
-#  define __NIJI_D_exp2f 1
-extern float exp2f (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_exp2l
-#  define __NIJI_D_exp2l 1
-extern long double exp2l (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_expf
-#  define __NIJI_D_expf 1
-extern float expf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_expl
-#  define __NIJI_D_expl 1
-extern long double expl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_expm1
-#  define __NIJI_D_expm1 1
-extern double expm1 (double) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_expm1f
-#  define __NIJI_D_expm1f 1
-extern float expm1f (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_expm1l
-#  define __NIJI_D_expm1l 1
-extern long double expm1l (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_fabsf
-#  define __NIJI_D_fabsf 1
-extern float fabsf (float) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_fabsl
-#  define __NIJI_D_fabsl 1
-extern long double fabsl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_fdim
-#  define __NIJI_D_fdim 1
-extern double fdim (double, double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_fdimf
-#  define __NIJI_D_fdimf 1
-extern float fdimf (float, float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_fdiml
-#  define __NIJI_D_fdiml 1
-extern long double fdiml (long double, long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_floorf
-#  define __NIJI_D_floorf 1
-extern float floorf (float) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_floorl
-#  define __NIJI_D_floorl 1
-extern long double floorl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_fma
-#  define __NIJI_D_fma 1
-extern double fma (double, double, double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_fmaf
-#  define __NIJI_D_fmaf 1
-extern float fmaf (float, float, float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_fmal
-#  define __NIJI_D_fmal 1
-extern long double fmal (long double, long double, long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_fmax
-#  define __NIJI_D_fmax 1
-extern double fmax (double, double) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_fmaxf
-#  define __NIJI_D_fmaxf 1
-extern float fmaxf (float, float) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_fmaxl
-#  define __NIJI_D_fmaxl 1
-extern long double fmaxl (long double, long double) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_fmin
-#  define __NIJI_D_fmin 1
-extern double fmin (double, double) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_fminf
-#  define __NIJI_D_fminf 1
-extern float fminf (float, float) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_fminl
-#  define __NIJI_D_fminl 1
-extern long double fminl (long double, long double) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_fmodf
-#  define __NIJI_D_fmodf 1
-extern float fmodf (float, float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_fmodl
-#  define __NIJI_D_fmodl 1
-extern long double fmodl (long double, long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_frexpf
-#  define __NIJI_D_frexpf 1
-extern float frexpf (float, int *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_frexpl
-#  define __NIJI_D_frexpl 1
-extern long double frexpl (long double, int *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_hypot
-#  define __NIJI_D_hypot 1
-extern double hypot (double, double) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_hypotf
-#  define __NIJI_D_hypotf 1
-extern float hypotf (float, float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_hypotl
-#  define __NIJI_D_hypotl 1
-extern long double hypotl (long double, long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_ilogb
-#  define __NIJI_D_ilogb 1
-extern int ilogb (double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_ilogbf
-#  define __NIJI_D_ilogbf 1
-extern int ilogbf (float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_ilogbl
-#  define __NIJI_D_ilogbl 1
-extern int ilogbl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_ldexpf
-#  define __NIJI_D_ldexpf 1
-extern float ldexpf (float, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_ldexpl
-#  define __NIJI_D_ldexpl 1
-extern long double ldexpl (long double, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_lgamma
-#  define __NIJI_D_lgamma 1
-extern double lgamma (double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_lgammaf
-#  define __NIJI_D_lgammaf 1
-extern float lgammaf (float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_lgammal
-#  define __NIJI_D_lgammal 1
-extern long double lgammal (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_llrint
-#  define __NIJI_D_llrint 1
-extern long long int llrint (double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_llrintf
-#  define __NIJI_D_llrintf 1
-extern long long int llrintf (float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_llrintl
-#  define __NIJI_D_llrintl 1
-extern long long int llrintl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_llround
-#  define __NIJI_D_llround 1
-extern long long int llround (double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_llroundf
-#  define __NIJI_D_llroundf 1
-extern long long int llroundf (float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_llroundl
-#  define __NIJI_D_llroundl 1
-extern long long int llroundl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_log10f
-#  define __NIJI_D_log10f 1
-extern float log10f (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_log10l
-#  define __NIJI_D_log10l 1
-extern long double log10l (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_log1p
-#  define __NIJI_D_log1p 1
-extern double log1p (double) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_log1pf
-#  define __NIJI_D_log1pf 1
-extern float log1pf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_log1pl
-#  define __NIJI_D_log1pl 1
-extern long double log1pl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_log2
-#  define __NIJI_D_log2 1
-extern double log2 (double) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_log2f
-#  define __NIJI_D_log2f 1
-extern float log2f (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_log2l
-#  define __NIJI_D_log2l 1
-extern long double log2l (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_logb
-#  define __NIJI_D_logb 1
-extern double logb (double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_logbf
-#  define __NIJI_D_logbf 1
-extern float logbf (float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_logbl
-#  define __NIJI_D_logbl 1
-extern long double logbl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_logf
-#  define __NIJI_D_logf 1
-extern float logf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_logl
-#  define __NIJI_D_logl 1
-extern long double logl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_lrint
-#  define __NIJI_D_lrint 1
-extern long int lrint (double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_lrintf
-#  define __NIJI_D_lrintf 1
-extern long int lrintf (float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_lrintl
-#  define __NIJI_D_lrintl 1
-extern long int lrintl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_lround
-#  define __NIJI_D_lround 1
-extern long int lround (double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_lroundf
-#  define __NIJI_D_lroundf 1
-extern long int lroundf (float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_lroundl
-#  define __NIJI_D_lroundl 1
-extern long int lroundl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_modff
-#  define __NIJI_D_modff 1
-extern float modff (float, float *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_modfl
-#  define __NIJI_D_modfl 1
-extern long double modfl (long double, long double *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_nan
-#  define __NIJI_D_nan 1
-extern double nan (const char *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_nanf
-#  define __NIJI_D_nanf 1
-extern float nanf (const char *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_nanl
-#  define __NIJI_D_nanl 1
-extern long double nanl (const char *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_nearbyint
-#  define __NIJI_D_nearbyint 1
-extern double nearbyint (double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_nearbyintf
-#  define __NIJI_D_nearbyintf 1
-extern float nearbyintf (float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_nearbyintl
-#  define __NIJI_D_nearbyintl 1
-extern long double nearbyintl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_nextafter
-#  define __NIJI_D_nextafter 1
-extern double nextafter (double, double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_nextafterf
-#  define __NIJI_D_nextafterf 1
-extern float nextafterf (float, float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_nextafterl
-#  define __NIJI_D_nextafterl 1
-extern long double nextafterl (long double, long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_nexttoward
-#  define __NIJI_D_nexttoward 1
-extern double nexttoward (double, long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_nexttowardf
-#  define __NIJI_D_nexttowardf 1
-extern float nexttowardf (float, long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_nexttowardl
-#  define __NIJI_D_nexttowardl 1
-extern long double nexttowardl (long double, long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_powf
-#  define __NIJI_D_powf 1
-extern float powf (float, float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_powl
-#  define __NIJI_D_powl 1
-extern long double powl (long double, long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_remainder
-#  define __NIJI_D_remainder 1
-extern double remainder (double, double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_remainderf
-#  define __NIJI_D_remainderf 1
-extern float remainderf (float, float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_remainderl
-#  define __NIJI_D_remainderl 1
-extern long double remainderl (long double, long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_remquo
-#  define __NIJI_D_remquo 1
-extern double remquo (double, double, int *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_remquof
-#  define __NIJI_D_remquof 1
-extern float remquof (float, float, int *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_remquol
-#  define __NIJI_D_remquol 1
-extern long double remquol (long double, long double, int *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_rint
-#  define __NIJI_D_rint 1
-extern double rint (double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_rintf
-#  define __NIJI_D_rintf 1
-extern float rintf (float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_rintl
-#  define __NIJI_D_rintl 1
-extern long double rintl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_round
-#  define __NIJI_D_round 1
-extern double round (double) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_roundf
-#  define __NIJI_D_roundf 1
-extern float roundf (float) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_roundl
-#  define __NIJI_D_roundl 1
-extern long double roundl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_scalbln
-#  define __NIJI_D_scalbln 1
-extern double scalbln (double, long int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_scalblnf
-#  define __NIJI_D_scalblnf 1
-extern float scalblnf (float, long int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_scalblnl
-#  define __NIJI_D_scalblnl 1
-extern long double scalblnl (long double, long int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_scalbn
-#  define __NIJI_D_scalbn 1
-extern double scalbn (double, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_scalbnf
-#  define __NIJI_D_scalbnf 1
-extern float scalbnf (float, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_scalbnl
-#  define __NIJI_D_scalbnl 1
-extern long double scalbnl (long double, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_sinf
-#  define __NIJI_D_sinf 1
-extern float sinf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_sinhf
-#  define __NIJI_D_sinhf 1
-extern float sinhf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_sinhl
-#  define __NIJI_D_sinhl 1
-extern long double sinhl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_sinl
-#  define __NIJI_D_sinl 1
-extern long double sinl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_sqrtf
-#  define __NIJI_D_sqrtf 1
-extern float sqrtf (float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_sqrtl
-#  define __NIJI_D_sqrtl 1
-extern long double sqrtl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_tanf
-#  define __NIJI_D_tanf 1
-extern float tanf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_tanhf
-#  define __NIJI_D_tanhf 1
-extern float tanhf (float) __NIJI_NOTHROW __NIJI_SIMD;
-# endif
-# ifndef __NIJI_D_tanhl
-#  define __NIJI_D_tanhl 1
-extern long double tanhl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_tanl
-#  define __NIJI_D_tanl 1
-extern long double tanl (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_tgamma
-#  define __NIJI_D_tgamma 1
-extern double tgamma (double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_tgammaf
-#  define __NIJI_D_tgammaf 1
-extern float tgammaf (float) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_tgammal
-#  define __NIJI_D_tgammal 1
-extern long double tgammal (long double) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_trunc
-#  define __NIJI_D_trunc 1
-extern double trunc (double) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_truncf
-#  define __NIJI_D_truncf 1
-extern float truncf (float) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_truncl
-#  define __NIJI_D_truncl 1
-extern long double truncl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 #endif
 #if __NIJI_ISOC >= 2023
@@ -5357,6 +4759,604 @@ extern long double ynf64x (int, long double) __NIJI_NOTHROW;
 #  endif
 # endif
 #endif
+#if defined __USE_ISOC99
+# ifndef __NIJI_D_acosf
+#  define __NIJI_D_acosf 1
+extern float acosf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_acosh
+#  define __NIJI_D_acosh 1
+extern double acosh (double) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_acoshf
+#  define __NIJI_D_acoshf 1
+extern float acoshf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_acoshl
+#  define __NIJI_D_acoshl 1
+extern long double acoshl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_acosl
+#  define __NIJI_D_acosl 1
+extern long double acosl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_asinf
+#  define __NIJI_D_asinf 1
+extern float asinf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_asinh
+#  define __NIJI_D_asinh 1
+extern double asinh (double) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_asinhf
+#  define __NIJI_D_asinhf 1
+extern float asinhf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_asinhl
+#  define __NIJI_D_asinhl 1
+extern long double asinhl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_asinl
+#  define __NIJI_D_asinl 1
+extern long double asinl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_atan2f
+#  define __NIJI_D_atan2f 1
+extern float atan2f (float, float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_atan2l
+#  define __NIJI_D_atan2l 1
+extern long double atan2l (long double, long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_atanf
+#  define __NIJI_D_atanf 1
+extern float atanf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_atanh
+#  define __NIJI_D_atanh 1
+extern double atanh (double) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_atanhf
+#  define __NIJI_D_atanhf 1
+extern float atanhf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_atanhl
+#  define __NIJI_D_atanhl 1
+extern long double atanhl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_atanl
+#  define __NIJI_D_atanl 1
+extern long double atanl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_cbrt
+#  define __NIJI_D_cbrt 1
+extern double cbrt (double) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_cbrtf
+#  define __NIJI_D_cbrtf 1
+extern float cbrtf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_cbrtl
+#  define __NIJI_D_cbrtl 1
+extern long double cbrtl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_ceilf
+#  define __NIJI_D_ceilf 1
+extern float ceilf (float) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_ceill
+#  define __NIJI_D_ceill 1
+extern long double ceill (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_copysign
+#  define __NIJI_D_copysign 1
+extern double copysign (double, double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_copysignf
+#  define __NIJI_D_copysignf 1
+extern float copysignf (float, float) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_copysignl
+#  define __NIJI_D_copysignl 1
+extern long double copysignl (long double, long double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_cosf
+#  define __NIJI_D_cosf 1
+extern float cosf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_coshf
+#  define __NIJI_D_coshf 1
+extern float coshf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_coshl
+#  define __NIJI_D_coshl 1
+extern long double coshl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_cosl
+#  define __NIJI_D_cosl 1
+extern long double cosl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_erf
+#  define __NIJI_D_erf 1
+extern double erf (double) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_erfc
+#  define __NIJI_D_erfc 1
+extern double erfc (double) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_erfcf
+#  define __NIJI_D_erfcf 1
+extern float erfcf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_erfcl
+#  define __NIJI_D_erfcl 1
+extern long double erfcl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_erff
+#  define __NIJI_D_erff 1
+extern float erff (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_erfl
+#  define __NIJI_D_erfl 1
+extern long double erfl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_exp2
+#  define __NIJI_D_exp2 1
+extern double exp2 (double) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_exp2f
+#  define __NIJI_D_exp2f 1
+extern float exp2f (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_exp2l
+#  define __NIJI_D_exp2l 1
+extern long double exp2l (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_expf
+#  define __NIJI_D_expf 1
+extern float expf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_expl
+#  define __NIJI_D_expl 1
+extern long double expl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_expm1
+#  define __NIJI_D_expm1 1
+extern double expm1 (double) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_expm1f
+#  define __NIJI_D_expm1f 1
+extern float expm1f (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_expm1l
+#  define __NIJI_D_expm1l 1
+extern long double expm1l (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_fabsf
+#  define __NIJI_D_fabsf 1
+extern float fabsf (float) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_fabsl
+#  define __NIJI_D_fabsl 1
+extern long double fabsl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_fdim
+#  define __NIJI_D_fdim 1
+extern double fdim (double, double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_fdimf
+#  define __NIJI_D_fdimf 1
+extern float fdimf (float, float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_fdiml
+#  define __NIJI_D_fdiml 1
+extern long double fdiml (long double, long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_floorf
+#  define __NIJI_D_floorf 1
+extern float floorf (float) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_floorl
+#  define __NIJI_D_floorl 1
+extern long double floorl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_fma
+#  define __NIJI_D_fma 1
+extern double fma (double, double, double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_fmaf
+#  define __NIJI_D_fmaf 1
+extern float fmaf (float, float, float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_fmal
+#  define __NIJI_D_fmal 1
+extern long double fmal (long double, long double, long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_fmax
+#  define __NIJI_D_fmax 1
+extern double fmax (double, double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_fmaxf
+#  define __NIJI_D_fmaxf 1
+extern float fmaxf (float, float) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_fmaxl
+#  define __NIJI_D_fmaxl 1
+extern long double fmaxl (long double, long double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_fmin
+#  define __NIJI_D_fmin 1
+extern double fmin (double, double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_fminf
+#  define __NIJI_D_fminf 1
+extern float fminf (float, float) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_fminl
+#  define __NIJI_D_fminl 1
+extern long double fminl (long double, long double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_fmodf
+#  define __NIJI_D_fmodf 1
+extern float fmodf (float, float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_fmodl
+#  define __NIJI_D_fmodl 1
+extern long double fmodl (long double, long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_frexpf
+#  define __NIJI_D_frexpf 1
+extern float frexpf (float, int *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_frexpl
+#  define __NIJI_D_frexpl 1
+extern long double frexpl (long double, int *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_hypot
+#  define __NIJI_D_hypot 1
+extern double hypot (double, double) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_hypotf
+#  define __NIJI_D_hypotf 1
+extern float hypotf (float, float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_hypotl
+#  define __NIJI_D_hypotl 1
+extern long double hypotl (long double, long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_ilogb
+#  define __NIJI_D_ilogb 1
+extern int ilogb (double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_ilogbf
+#  define __NIJI_D_ilogbf 1
+extern int ilogbf (float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_ilogbl
+#  define __NIJI_D_ilogbl 1
+extern int ilogbl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_ldexpf
+#  define __NIJI_D_ldexpf 1
+extern float ldexpf (float, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_ldexpl
+#  define __NIJI_D_ldexpl 1
+extern long double ldexpl (long double, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_lgamma
+#  define __NIJI_D_lgamma 1
+extern double lgamma (double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_lgammaf
+#  define __NIJI_D_lgammaf 1
+extern float lgammaf (float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_lgammal
+#  define __NIJI_D_lgammal 1
+extern long double lgammal (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_llrint
+#  define __NIJI_D_llrint 1
+extern long long int llrint (double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_llrintf
+#  define __NIJI_D_llrintf 1
+extern long long int llrintf (float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_llrintl
+#  define __NIJI_D_llrintl 1
+extern long long int llrintl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_llround
+#  define __NIJI_D_llround 1
+extern long long int llround (double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_llroundf
+#  define __NIJI_D_llroundf 1
+extern long long int llroundf (float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_llroundl
+#  define __NIJI_D_llroundl 1
+extern long long int llroundl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_log10f
+#  define __NIJI_D_log10f 1
+extern float log10f (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_log10l
+#  define __NIJI_D_log10l 1
+extern long double log10l (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_log1p
+#  define __NIJI_D_log1p 1
+extern double log1p (double) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_log1pf
+#  define __NIJI_D_log1pf 1
+extern float log1pf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_log1pl
+#  define __NIJI_D_log1pl 1
+extern long double log1pl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_log2
+#  define __NIJI_D_log2 1
+extern double log2 (double) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_log2f
+#  define __NIJI_D_log2f 1
+extern float log2f (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_log2l
+#  define __NIJI_D_log2l 1
+extern long double log2l (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_logb
+#  define __NIJI_D_logb 1
+extern double logb (double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_logbf
+#  define __NIJI_D_logbf 1
+extern float logbf (float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_logbl
+#  define __NIJI_D_logbl 1
+extern long double logbl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_logf
+#  define __NIJI_D_logf 1
+extern float logf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_logl
+#  define __NIJI_D_logl 1
+extern long double logl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_lrint
+#  define __NIJI_D_lrint 1
+extern long int lrint (double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_lrintf
+#  define __NIJI_D_lrintf 1
+extern long int lrintf (float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_lrintl
+#  define __NIJI_D_lrintl 1
+extern long int lrintl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_lround
+#  define __NIJI_D_lround 1
+extern long int lround (double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_lroundf
+#  define __NIJI_D_lroundf 1
+extern long int lroundf (float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_lroundl
+#  define __NIJI_D_lroundl 1
+extern long int lroundl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_modff
+#  define __NIJI_D_modff 1
+extern float modff (float, float *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_modfl
+#  define __NIJI_D_modfl 1
+extern long double modfl (long double, long double *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_nan
+#  define __NIJI_D_nan 1
+extern double nan (const char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_nanf
+#  define __NIJI_D_nanf 1
+extern float nanf (const char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_nanl
+#  define __NIJI_D_nanl 1
+extern long double nanl (const char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_nearbyint
+#  define __NIJI_D_nearbyint 1
+extern double nearbyint (double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_nearbyintf
+#  define __NIJI_D_nearbyintf 1
+extern float nearbyintf (float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_nearbyintl
+#  define __NIJI_D_nearbyintl 1
+extern long double nearbyintl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_nextafter
+#  define __NIJI_D_nextafter 1
+extern double nextafter (double, double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_nextafterf
+#  define __NIJI_D_nextafterf 1
+extern float nextafterf (float, float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_nextafterl
+#  define __NIJI_D_nextafterl 1
+extern long double nextafterl (long double, long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_nexttoward
+#  define __NIJI_D_nexttoward 1
+extern double nexttoward (double, long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_nexttowardf
+#  define __NIJI_D_nexttowardf 1
+extern float nexttowardf (float, long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_nexttowardl
+#  define __NIJI_D_nexttowardl 1
+extern long double nexttowardl (long double, long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_powf
+#  define __NIJI_D_powf 1
+extern float powf (float, float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_powl
+#  define __NIJI_D_powl 1
+extern long double powl (long double, long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_remainder
+#  define __NIJI_D_remainder 1
+extern double remainder (double, double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_remainderf
+#  define __NIJI_D_remainderf 1
+extern float remainderf (float, float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_remainderl
+#  define __NIJI_D_remainderl 1
+extern long double remainderl (long double, long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_remquo
+#  define __NIJI_D_remquo 1
+extern double remquo (double, double, int *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_remquof
+#  define __NIJI_D_remquof 1
+extern float remquof (float, float, int *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_remquol
+#  define __NIJI_D_remquol 1
+extern long double remquol (long double, long double, int *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_rint
+#  define __NIJI_D_rint 1
+extern double rint (double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_rintf
+#  define __NIJI_D_rintf 1
+extern float rintf (float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_rintl
+#  define __NIJI_D_rintl 1
+extern long double rintl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_round
+#  define __NIJI_D_round 1
+extern double round (double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_roundf
+#  define __NIJI_D_roundf 1
+extern float roundf (float) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_roundl
+#  define __NIJI_D_roundl 1
+extern long double roundl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_scalbln
+#  define __NIJI_D_scalbln 1
+extern double scalbln (double, long int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_scalblnf
+#  define __NIJI_D_scalblnf 1
+extern float scalblnf (float, long int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_scalblnl
+#  define __NIJI_D_scalblnl 1
+extern long double scalblnl (long double, long int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_scalbn
+#  define __NIJI_D_scalbn 1
+extern double scalbn (double, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_scalbnf
+#  define __NIJI_D_scalbnf 1
+extern float scalbnf (float, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_scalbnl
+#  define __NIJI_D_scalbnl 1
+extern long double scalbnl (long double, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_sinf
+#  define __NIJI_D_sinf 1
+extern float sinf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_sinhf
+#  define __NIJI_D_sinhf 1
+extern float sinhf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_sinhl
+#  define __NIJI_D_sinhl 1
+extern long double sinhl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_sinl
+#  define __NIJI_D_sinl 1
+extern long double sinl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_sqrtf
+#  define __NIJI_D_sqrtf 1
+extern float sqrtf (float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_sqrtl
+#  define __NIJI_D_sqrtl 1
+extern long double sqrtl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_tanf
+#  define __NIJI_D_tanf 1
+extern float tanf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_tanhf
+#  define __NIJI_D_tanhf 1
+extern float tanhf (float) __NIJI_NOTHROW __NIJI_SIMD;
+# endif
+# ifndef __NIJI_D_tanhl
+#  define __NIJI_D_tanhl 1
+extern long double tanhl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_tanl
+#  define __NIJI_D_tanl 1
+extern long double tanl (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_tgamma
+#  define __NIJI_D_tgamma 1
+extern double tgamma (double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_tgammaf
+#  define __NIJI_D_tgammaf 1
+extern float tgammaf (float) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_tgammal
+#  define __NIJI_D_tgammal 1
+extern long double tgammal (long double) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_trunc
+#  define __NIJI_D_trunc 1
+extern double trunc (double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_truncf
+#  define __NIJI_D_truncf 1
+extern float truncf (float) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+# ifndef __NIJI_D_truncl
+#  define __NIJI_D_truncl 1
+extern long double truncl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+#endif
 #if defined __USE_MISC
 # ifndef __NIJI_D_drem
 #  define __NIJI_D_drem 1
@@ -5477,7 +5477,7 @@ extern long double ynl (int, long double) __NIJI_NOTHROW;
 extern int isinf (double) __attribute__ ((__const__));
 # endif
 #endif
-#if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)
+#if defined __USE_MISC || (!defined __USE_XOPEN2K && defined __USE_XOPEN)
 # ifndef __NIJI_D_gamma
 #  define __NIJI_D_gamma 1
 extern double gamma (double) __NIJI_NOTHROW;
@@ -5499,13 +5499,13 @@ extern int isnanf (float) __NIJI_NOTHROW __attribute__ ((__const__));
 extern int isnanl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 #endif
-#if defined __USE_MISC || (__NIJI_POSIX < 200809 && __NIJI_XSI >= 450)
+#if defined __USE_MISC || (!defined __USE_XOPEN2K8 && defined __USE_XOPEN_EXTENDED)
 # ifndef __NIJI_D_scalb
 #  define __NIJI_D_scalb 1
 extern double scalb (double, double) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || defined __USE_XOPEN
 # ifndef __NIJI_D_j0
 #  define __NIJI_D_j0 1
 extern double j0 (double) __NIJI_NOTHROW;
@@ -5529,38 +5529,6 @@ extern double y1 (double) __NIJI_NOTHROW;
 # ifndef __NIJI_D_yn
 #  define __NIJI_D_yn 1
 extern double yn (int, double) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_ISOC >= 1999
-# ifndef __NIJI_D_enum_FP_INFINITE
-#  define __NIJI_D_enum_FP_INFINITE 1
-#  ifndef FP_INFINITE
-enum { FP_INFINITE = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_FP_NAN
-#  define __NIJI_D_enum_FP_NAN 1
-#  ifndef FP_NAN
-enum { FP_NAN = 0 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_FP_NORMAL
-#  define __NIJI_D_enum_FP_NORMAL 1
-#  ifndef FP_NORMAL
-enum { FP_NORMAL = 4 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_FP_SUBNORMAL
-#  define __NIJI_D_enum_FP_SUBNORMAL 1
-#  ifndef FP_SUBNORMAL
-enum { FP_SUBNORMAL = 3 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_FP_ZERO
-#  define __NIJI_D_enum_FP_ZERO 1
-#  ifndef FP_ZERO
-enum { FP_ZERO = 2 };
-#  endif
 # endif
 #endif
 #if __NIJI_ISOC >= 2023
@@ -5595,11 +5563,43 @@ enum { FP_INT_UPWARD = 0 };
 #  endif
 # endif
 #endif
+#if defined __USE_ISOC99
+# ifndef __NIJI_D_enum_FP_INFINITE
+#  define __NIJI_D_enum_FP_INFINITE 1
+#  ifndef FP_INFINITE
+enum { FP_INFINITE = 1 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_FP_NAN
+#  define __NIJI_D_enum_FP_NAN 1
+#  ifndef FP_NAN
+enum { FP_NAN = 0 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_FP_NORMAL
+#  define __NIJI_D_enum_FP_NORMAL 1
+#  ifndef FP_NORMAL
+enum { FP_NORMAL = 4 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_FP_SUBNORMAL
+#  define __NIJI_D_enum_FP_SUBNORMAL 1
+#  ifndef FP_SUBNORMAL
+enum { FP_SUBNORMAL = 3 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_FP_ZERO
+#  define __NIJI_D_enum_FP_ZERO 1
+#  ifndef FP_ZERO
+enum { FP_ZERO = 2 };
+#  endif
+# endif
+#endif
 #if 1
 # define __FD_SETSIZE 1024
 # define HUGE_VAL (__builtin_inf ())
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define HUGE_VALF (__builtin_inff ())
 # define HUGE_VALL (__builtin_infl ())
 #endif
@@ -5628,7 +5628,7 @@ enum { FP_INT_UPWARD = 0 };
 # define HUGE_VAL_F64X (__builtin_infl ())
 # endif
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define INFINITY (__builtin_inff ())
 # define NAN (__builtin_nanf (""))
 #endif
@@ -5660,7 +5660,7 @@ enum { FP_INT_UPWARD = 0 };
 # define SNANF64X (__builtin_nansl (""))
 # endif
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define FP_ILOGB0 (-2147483647-1)
 # define FP_ILOGBNAN (-2147483647-1)
 #endif
@@ -5681,7 +5681,7 @@ enum { FP_INT_UPWARD = 0 };
 # define FP_INT_TONEARESTFROMZERO 3
 # define FP_INT_TONEAREST 4
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define FP_NAN 0
 # define FP_INFINITE 1
 # define FP_ZERO 2
@@ -5691,10 +5691,10 @@ enum { FP_INT_UPWARD = 0 };
 # define MATH_ERREXCEPT 2
 # define math_errhandling 3
 #endif
-#if __NIJI_XSI >= 400
+#if defined __USE_XOPEN
 # define MAXFLOAT (3.40282347e+38f)
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || defined __USE_XOPEN
 # define M_E (2.7182818284590451e+0)
 # define M_LOG2E (1.4426950408889634e+0)
 # define M_LOG10E (4.3429448190325182e-1)
@@ -6037,25 +6037,25 @@ enum { FP_INT_UPWARD = 0 };
 # endif
 #endif
 
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define fpclassify(x) __builtin_fpclassify (FP_NAN, FP_INFINITE, FP_NORMAL, FP_SUBNORMAL, FP_ZERO, x)
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define isfinite(x) __builtin_isfinite (x)
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define isnormal(x) __builtin_isnormal (x)
 #endif
 /* isnan and isinf are also the functions of their own name (BSD), declared by @@emit above where
    visibility.tsv has them, before the macros: `&isinf` and `(isinf) (x)` reach the function. */
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define isnan(x) __builtin_isnan (x)
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 /* C 7.12.3.3 asks for non-zero; the sign (-1 for -inf, +1 for +inf) is the documented extension of the builtin. */
 # define isinf(x) __builtin_isinf_sign (x)
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define signbit(x) __builtin_signbit (x)
 #endif
 #if __NIJI_ISOC >= 2023 && __NIJI_CXX < 1
@@ -6081,22 +6081,22 @@ enum { FP_INT_UPWARD = 0 };
 /* C2X 7.12.17.7: the relational operators raise "invalid" for a quiet NaN too, as the signaling comparison needs. */
 # define iseqsig(x, y) (((x) <= (y)) && ((x) >= (y)))
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define isgreater(x, y) __builtin_isgreater (x, y)
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define isgreaterequal(x, y) __builtin_isgreaterequal (x, y)
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define isless(x, y) __builtin_isless (x, y)
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define islessequal(x, y) __builtin_islessequal (x, y)
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define islessgreater(x, y) __builtin_islessgreater (x, y)
 #endif
-#if __NIJI_ISOC >= 1999
+#if defined __USE_ISOC99
 # define isunordered(x, y) __builtin_isunordered (x, y)
 #endif
 /* C++: issignaling, iszero, iscanonical and iseqsig are functions, not macros (ISO/IEC TS 18661-1 macros; the C++

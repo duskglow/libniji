@@ -102,6 +102,28 @@ fn lv() -> Levels {
     Levels { ids: ["c89", "gnu17", "posix200809", "gnu", "cxx17", "time64only"].map(String::from).to_vec(), values: rows.iter().map(|r| r.to_vec()).collect(), reject: 1 << 5 }
 }
 
+// no spec clause: feature_test_macros(7) levels; records/decisions/D-X (a condition tests the `__USE_*` name of a level
+// threshold, so features.h must define that name under that level: the `#if` that governs its `# define` tests it).
+#[test]
+fn use_names_follow_features_levels() {
+    let text = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../headers/features.h.in")).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    for (col, thr, name) in USE_NAMES {
+        let level = LEVEL_COLS.iter().find(|c| c.0 == *col).unwrap().1;
+        let want = if *thr == 0 { format!("#if {level}") } else { format!("#if {level} >= {thr}") };
+        let at = lines.iter().position(|l| *l == format!("# define {name} 1")).unwrap_or_else(|| panic!("features.h.in defines no {name}"));
+        let gate = lines[..at].iter().rev().find(|l| l.starts_with("#if")).unwrap();
+        let rest = gate.strip_prefix(want.as_str()).unwrap_or_else(|| panic!("{name}: governed by {gate:?}, not {want}"));
+        assert!(rest.is_empty() || rest.starts_with(" ||"), "{name}: {gate:?} is not {want} (or a disjunction it implies)");
+    }
+    // Rendering: a mapped literal tests the name, an unmapped one the level.
+    let xsi = LEVEL_COLS.iter().position(|c| c.0 == "xsi").unwrap();
+    let isoc = LEVEL_COLS.iter().position(|c| c.0 == "isoc").unwrap();
+    assert_eq!(Lit { col: xsi, thr: 400, neg: false }.render(), "defined __USE_XOPEN");
+    assert_eq!(Lit { col: xsi, thr: 500, neg: true }.render(), "!defined __USE_UNIX98");
+    assert_eq!(Lit { col: isoc, thr: 2023, neg: false }.render(), "__NIJI_ISOC >= 2023");
+}
+
 // no spec clause: plan/headers.md 2.3 (conditions are exact over the probed configurations).
 #[test]
 fn condition_is_exact() {

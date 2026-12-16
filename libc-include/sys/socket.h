@@ -143,7 +143,7 @@ typedef unsigned short sa_family_t;
 typedef unsigned int socklen_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 199506
+#if defined __USE_POSIX199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -391,12 +391,6 @@ extern int socket (int, int, int) __NIJI_NOTHROW;
 extern int socketpair (int, int, int, int [2]) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_POSIX >= 200112
-# ifndef __NIJI_D_sockatmark
-#  define __NIJI_D_sockatmark 1
-extern int sockatmark (int) __NIJI_NOTHROW;
-# endif
-#endif
 #if defined __USE_GNU
 # ifndef __NIJI_D___SOCKADDR_ARG
 #  define __NIJI_D___SOCKADDR_ARG 1
@@ -444,6 +438,12 @@ extern int sendmmsg (int, struct mmsghdr *, unsigned int, int);
 # ifndef __NIJI_D_isfdtype
 #  define __NIJI_D_isfdtype 1
 extern int isfdtype (int, int) __NIJI_NOTHROW;
+# endif
+#endif
+#if defined __USE_XOPEN2K
+# ifndef __NIJI_D_sockatmark
+#  define __NIJI_D_sockatmark 1
+extern int sockatmark (int) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1

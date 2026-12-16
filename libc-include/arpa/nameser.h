@@ -435,7 +435,7 @@ struct ns_tsig_key {
 typedef struct ns_tsig_key ns_tsig_key;
 # endif
 #endif
-#if __NIJI_POSIX >= 199309
+#if defined __USE_POSIX199309
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {

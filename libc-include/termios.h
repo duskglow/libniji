@@ -37,7 +37,7 @@ typedef unsigned int speed_t;
 typedef unsigned int tcflag_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+#if defined __USE_XOPEN2K8 || defined __USE_XOPEN_EXTENDED
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
 #  ifdef __INT64_TYPE__
@@ -477,12 +477,6 @@ struct termios;
 extern int tcsetattr (int, int, const struct termios *) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
-# ifndef __NIJI_D_tcgetsid
-#  define __NIJI_D_tcgetsid 1
-extern __pid_t tcgetsid (int) __NIJI_NOTHROW;
-# endif
-#endif
 #if defined __USE_MISC
 # ifndef __cplusplus
 struct termios;
@@ -499,7 +493,11 @@ struct termios;
 extern int cfsetspeed (struct termios *, speed_t) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+#if defined __USE_XOPEN2K8 || defined __USE_XOPEN_EXTENDED
+# ifndef __NIJI_D_tcgetsid
+#  define __NIJI_D_tcgetsid 1
+extern __pid_t tcgetsid (int) __NIJI_NOTHROW;
+# endif
 # define __FD_SETSIZE 1024
 #endif
 #if 1
@@ -595,7 +593,7 @@ extern int cfsetspeed (struct termios *, speed_t) __NIJI_NOTHROW;
 #  define OFDEL 128
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || defined __USE_XOPEN
 # ifndef NLDLY
 #  define NLDLY 256
 # endif
@@ -835,7 +833,7 @@ extern int cfsetspeed (struct termios *, speed_t) __NIJI_NOTHROW;
 #  define ICANON 2
 # endif
 #endif
-#if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)
+#if defined __USE_MISC || (!defined __USE_XOPEN2K && defined __USE_XOPEN)
 # ifndef XCASE
 #  define XCASE 4
 # endif

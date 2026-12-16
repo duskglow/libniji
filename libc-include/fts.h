@@ -38,7 +38,7 @@ struct _ftsent {
 };
 # endif
 #endif
-#if __NIJI_LFS64
+#if defined __USE_LARGEFILE64
 # ifndef __NIJI_D_struct__ftsent64
 #  define __NIJI_D_struct__ftsent64 1
 struct _ftsent64 {
@@ -112,7 +112,7 @@ struct _ftsent {
 typedef struct _ftsent FTSENT;
 # endif
 #endif
-#if __NIJI_LFS64
+#if defined __USE_LARGEFILE64
 # ifndef __NIJI_D_FTS64
 #  define __NIJI_D_FTS64 1
 typedef struct {
@@ -159,7 +159,7 @@ struct _ftsent64 {
 typedef struct _ftsent64 FTSENT64;
 # endif
 #endif
-#if __NIJI_POSIX >= 199506
+#if defined __USE_POSIX199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -211,7 +211,7 @@ extern int fts_set (FTS *, FTSENT *, int) __NIJI_NOTHROW;
 #  endif
 # endif
 #endif
-#if __NIJI_LFS64
+#if defined __USE_LARGEFILE64
 # ifndef __NIJI_D_fts64_children
 #  define __NIJI_D_fts64_children 1
 extern FTSENT64 *fts64_children (FTS64 *, int);

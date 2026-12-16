@@ -50,7 +50,7 @@ typedef struct {
 } glob_t;
 # endif
 #endif
-#if __NIJI_LFS64 || __NIJI_FOB64
+#if defined __USE_LARGEFILE64 || __NIJI_FOB64
 # ifndef __NIJI_D_glob64_t
 #  define __NIJI_D_glob64_t 1
 typedef struct {
@@ -78,7 +78,7 @@ typedef struct {
 } glob64_t;
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+#if defined __USE_XOPEN2K8 || defined __USE_XOPEN
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
 #  ifdef __SIZE_TYPE__
@@ -106,7 +106,13 @@ extern void globfree (glob_t *) __NIJI_NOTHROW __asm__ ("globfree64");
 #  endif
 # endif
 #endif
-#if __NIJI_LFS64 || __NIJI_FOB64
+#if defined __USE_GNU
+# ifndef __NIJI_D_glob_pattern_p
+#  define __NIJI_D_glob_pattern_p 1
+extern int glob_pattern_p (const char *, int) __NIJI_NOTHROW;
+# endif
+#endif
+#if defined __USE_LARGEFILE64 || __NIJI_FOB64
 # ifndef __NIJI_D_glob64
 #  define __NIJI_D_glob64 1
 extern int glob64 (const char *, int, int (*) (const char *, int), glob64_t *) __NIJI_NOTHROW;
@@ -114,12 +120,6 @@ extern int glob64 (const char *, int, int (*) (const char *, int), glob64_t *) _
 # ifndef __NIJI_D_globfree64
 #  define __NIJI_D_globfree64 1
 extern void globfree64 (glob64_t *) __NIJI_NOTHROW;
-# endif
-#endif
-#if defined __USE_GNU
-# ifndef __NIJI_D_glob_pattern_p
-#  define __NIJI_D_glob_pattern_p 1
-extern int glob_pattern_p (const char *, int) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
@@ -132,7 +132,7 @@ extern int glob_pattern_p (const char *, int) __NIJI_NOTHROW;
 # define GLOB_NOESCAPE 64
 # define GLOB_PERIOD 128
 #endif
-#if defined __USE_MISC || __NIJI_POSIX < 2
+#if defined __USE_MISC || !defined __USE_POSIX2
 # define GLOB_MAGCHAR 256
 # define GLOB_ALTDIRFUNC 512
 # define GLOB_BRACE 1024

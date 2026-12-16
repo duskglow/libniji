@@ -73,7 +73,7 @@ typedef unsigned long size_t;
 typedef long time_t;
 # endif
 #endif
-#if __NIJI_XSI >= 400
+#if defined __USE_XOPEN
 # ifndef __NIJI_D_pid_t
 #  define __NIJI_D_pid_t 1
 typedef int pid_t;

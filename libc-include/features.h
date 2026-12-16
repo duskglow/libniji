@@ -393,7 +393,7 @@ typedef long double _Float64x;
 #  define _DEFAULT_SOURCE 1
 # endif
 #endif
-#if __NIJI_POSIX >= 200809
+#if defined __USE_XOPEN2K8
 # ifndef _ATFILE_SOURCE
 #  define _ATFILE_SOURCE 1
 # endif
@@ -418,12 +418,12 @@ typedef long double _Float64x;
 #  define _ISOC2X_SOURCE 1
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_XSI >= 500
+#if defined __USE_MISC || defined __USE_UNIX98
 # ifndef _POSIX_SOURCE
 #  define _POSIX_SOURCE 1
 # endif
 #endif
-#if __NIJI_POSIX >= 199309
+#if defined __USE_POSIX199309
 # ifndef _POSIX_C_SOURCE
 #  define _POSIX_C_SOURCE __NIJI_POSIX_C
 # endif
@@ -446,7 +446,7 @@ typedef long double _Float64x;
 #  define _ATFILE_SOURCE 1
 # endif
 #endif
-#if __NIJI_XSI >= 400
+#if defined __USE_XOPEN
 # ifndef _XOPEN_SOURCE
 #  define _XOPEN_SOURCE 700
 # endif
@@ -456,7 +456,7 @@ typedef long double _Float64x;
 #  define _XOPEN_SOURCE_EXTENDED 1
 # endif
 #endif
-#if __NIJI_XSI >= 500
+#if defined __USE_UNIX98
 # ifndef _LARGEFILE_SOURCE
 #  define _LARGEFILE_SOURCE 1
 # endif

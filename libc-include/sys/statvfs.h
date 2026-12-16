@@ -30,7 +30,7 @@ struct statvfs {
 };
 # endif
 #endif
-#if __NIJI_LFS64
+#if defined __USE_LARGEFILE64
 # ifndef __NIJI_D_struct_statvfs64
 #  define __NIJI_D_struct_statvfs64 1
 struct statvfs64 {
@@ -456,7 +456,7 @@ extern int statvfs (const char *, struct statvfs *) __NIJI_NOTHROW __asm__ ("sta
 #  endif
 # endif
 #endif
-#if __NIJI_LFS64
+#if defined __USE_LARGEFILE64
 # ifndef __cplusplus
 struct statvfs64;
 # endif

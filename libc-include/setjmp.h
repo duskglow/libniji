@@ -54,7 +54,7 @@ struct __jmp_buf_tag {
 typedef struct __jmp_buf_tag jmp_buf[1];
 # endif
 #endif
-#if __NIJI_POSIX >= 1
+#if defined __USE_POSIX
 # ifndef __NIJI_D___jmp_buf
 #  define __NIJI_D___jmp_buf 1
 typedef long __jmp_buf[8];
@@ -108,22 +108,22 @@ struct __jmp_buf_tag;
 extern int setjmp (struct __jmp_buf_tag [1]) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_POSIX >= 1
-# ifndef __cplusplus
-struct __jmp_buf_tag;
-# endif
-# ifndef __NIJI_D_siglongjmp
-#  define __NIJI_D_siglongjmp 1
-extern void siglongjmp (struct __jmp_buf_tag [1], int) __NIJI_NOTHROW __attribute__ ((__noreturn__));
-# endif
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || defined __USE_XOPEN
 # ifndef __cplusplus
 struct __jmp_buf_tag;
 # endif
 # ifndef __NIJI_D__longjmp
 #  define __NIJI_D__longjmp 1
 extern void _longjmp (struct __jmp_buf_tag [1], int) __NIJI_NOTHROW __attribute__ ((__noreturn__));
+# endif
+#endif
+#if defined __USE_POSIX
+# ifndef __cplusplus
+struct __jmp_buf_tag;
+# endif
+# ifndef __NIJI_D_siglongjmp
+#  define __NIJI_D_siglongjmp 1
+extern void siglongjmp (struct __jmp_buf_tag [1], int) __NIJI_NOTHROW __attribute__ ((__noreturn__));
 # endif
 #endif
 #if __NIJI_FORTIFY > 0
@@ -144,7 +144,7 @@ extern void _longjmp (struct __jmp_buf_tag [1], int) __NIJI_NOTHROW __attribute_
 #ifndef __cplusplus
 struct __jmp_buf_tag;
 #endif
-#if (defined __USE_MISC || __NIJI_XSI >= 400) && __NIJI_FORTIFY >= 1
+#if (defined __USE_MISC || defined __USE_XOPEN) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F__longjmp
 #  define __NIJI_F__longjmp 1
 extern void _longjmp (struct __jmp_buf_tag [1], int) __NIJI_NOTHROW __asm__ ("__longjmp_chk") __attribute__ ((__noreturn__));
@@ -162,7 +162,7 @@ extern void longjmp (struct __jmp_buf_tag [1], int) __NIJI_NOTHROW __asm__ ("__l
 #ifndef __cplusplus
 struct __jmp_buf_tag;
 #endif
-#if (__NIJI_POSIX >= 1) && __NIJI_FORTIFY >= 1
+#if (defined __USE_POSIX) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_siglongjmp
 #  define __NIJI_F_siglongjmp 1
 extern void siglongjmp (struct __jmp_buf_tag [1], int) __NIJI_NOTHROW __asm__ ("__longjmp_chk") __attribute__ ((__noreturn__));
@@ -173,7 +173,7 @@ extern void siglongjmp (struct __jmp_buf_tag [1], int) __NIJI_NOTHROW __asm__ ("
    address of; the macro is what a call reaches. */
 #define setjmp(env) _setjmp (env)
 
-#if __NIJI_POSIX >= 1
+#if defined __USE_POSIX
 # define sigsetjmp(env, savemask) __sigsetjmp (env, savemask)
 #endif
 

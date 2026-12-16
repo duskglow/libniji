@@ -451,7 +451,7 @@ extern int ppoll (struct pollfd *, nfds_t, const struct timespec *, const __sigs
 #  define POLLOUT 4
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+#if defined __USE_XOPEN2K8 || defined __USE_XOPEN
 # ifndef POLLRDNORM
 #  define POLLRDNORM 64
 # endif
