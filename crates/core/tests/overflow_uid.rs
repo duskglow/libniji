@@ -15,6 +15,9 @@ use niji_kernel::testing::Faulty;
 use niji_trust::trust::{Facts, Identity, Kind, Reason, Verdict};
 use std::process::Command;
 
+#[path = "support/contain.rs"]
+mod contain;
+
 const CASE: &str = "NIJI_TEST_OU_CASE";
 const ZONE: &[u8] = b"/nonexistent/overflow-uid-test-zone\0";
 
@@ -105,15 +108,15 @@ fn refused() {
     }
 }
 
-/// Runs `case` in a child (under `unshare -r` when `userns`); its stdout.
+/// Runs `case` in a child (under a contained `unshare -r` when `userns`); its stdout.
 fn spawn(case: &str, userns: bool) -> Option<String> {
     let me = std::env::current_exe().unwrap();
     let mut c = if userns {
-        if !Command::new("unshare").args(["-r", "true"]).status().is_ok_and(|s| s.success()) {
+        if !contain::user("unshare").args(["-r", "true"]).status().is_ok_and(|s| s.success()) {
             eprintln!("skip: {case} needs `unshare -r` (an unprivileged user namespace), which is not available here");
             return None;
         }
-        let mut c = Command::new("unshare");
+        let mut c = contain::user("unshare");
         c.arg("-r").arg(&me);
         c
     } else {
