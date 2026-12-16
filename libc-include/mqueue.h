@@ -23,7 +23,7 @@ struct mq_attr {
   long __pad[4];
 };
 # endif
-# if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# if __NIJI_POSIX >= 199309
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -34,7 +34,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#  if __NIJI_POSIX >= 199309
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -82,7 +82,7 @@ struct timespec {
 #  endif
 # endif
 #endif
-#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if __NIJI_POSIX >= 199309
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -104,7 +104,7 @@ union pthread_attr_t {
 };
 typedef union pthread_attr_t pthread_attr_t;
 # endif
-# if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# if __NIJI_POSIX >= 199309
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -115,7 +115,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#  if __NIJI_POSIX >= 199309
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -156,24 +156,6 @@ struct sigevent {
 #  define __NIJI_D_sigevent_t 1
 typedef struct sigevent sigevent_t;
 # endif
-#endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_mq_timedreceive
-#  define __NIJI_D_mq_timedreceive 1
-extern ssize_t mq_timedreceive (mqd_t, char *, size_t, unsigned int *, const struct timespec *) __attribute__ ((__nonnull__ (2, 5)));
-# endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_mq_timedsend
-#  define __NIJI_D_mq_timedsend 1
-extern int mq_timedsend (mqd_t, const char *, size_t, unsigned int, const struct timespec *) __attribute__ ((__nonnull__ (2, 5)));
-# endif
-#endif
-#if 1
 # ifndef __NIJI_D_mq_close
 #  define __NIJI_D_mq_close 1
 extern int mq_close (mqd_t) __NIJI_NOTHROW;
@@ -215,6 +197,24 @@ extern int mq_setattr (mqd_t, const struct mq_attr *, struct mq_attr *) __NIJI_N
 #  define __NIJI_D_mq_unlink 1
 extern int mq_unlink (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
+#endif
+#if __NIJI_POSIX >= 200112
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_mq_timedreceive
+#  define __NIJI_D_mq_timedreceive 1
+extern ssize_t mq_timedreceive (mqd_t, char *, size_t, unsigned int *, const struct timespec *) __attribute__ ((__nonnull__ (2, 5)));
+# endif
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_mq_timedsend
+#  define __NIJI_D_mq_timedsend 1
+extern int mq_timedsend (mqd_t, const char *, size_t, unsigned int, const struct timespec *) __attribute__ ((__nonnull__ (2, 5)));
+# endif
+#endif
+#if 1
 # ifndef __NIJI_D_m___LITTLE_ENDIAN
 #  define __NIJI_D_m___LITTLE_ENDIAN 1
 # define __LITTLE_ENDIAN 1234

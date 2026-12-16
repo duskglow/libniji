@@ -11,7 +11,7 @@
 
 __NIJI_BEGIN_C
 
-#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -31,7 +31,7 @@ extern ssize_t sendfile (int, int, __off64_t *, size_t) __NIJI_NOTHROW __asm__ (
 #  endif
 # endif
 #endif
-#if defined __USE_LARGEFILE64
+#if __NIJI_LFS64
 # ifndef __NIJI_D_sendfile64
 #  define __NIJI_D_sendfile64 1
 extern ssize_t sendfile64 (int, int, __off64_t *, size_t) __NIJI_NOTHROW;

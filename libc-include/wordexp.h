@@ -70,9 +70,9 @@ enum {
 # endif
 # ifndef __NIJI_D_anon_WRDE_BADCHAR
 #  define __NIJI_D_anon_WRDE_BADCHAR 1
-#  if (((defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined WRDE_NOSYS) || !defined WRDE_NOSPACE || !defined WRDE_BADCHAR || !defined WRDE_BADVAL || !defined WRDE_CMDSUB || !defined WRDE_SYNTAX
+#  if ((__NIJI_XSI >= 400) && !defined WRDE_NOSYS) || !defined WRDE_NOSPACE || !defined WRDE_BADCHAR || !defined WRDE_BADVAL || !defined WRDE_CMDSUB || !defined WRDE_SYNTAX
 enum {
-#  if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if __NIJI_XSI >= 400
 #  ifndef WRDE_NOSYS
   WRDE_NOSYS = -1,
 #  endif
@@ -94,7 +94,7 @@ enum {
 #  endif
 };
 #  ifndef __LINE__
-#   if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if __NIJI_XSI >= 400
 #   define WRDE_NOSYS -1
 #   endif
 #   define WRDE_NOSPACE 1

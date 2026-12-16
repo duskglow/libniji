@@ -1,7 +1,7 @@
 //! Translation for spec §18: processes. §18.1 (identity) is phase 5; `fork`, `clone` and
 //! `atfork` (§18.2) phase 6; the rest phase 11 (`crate::spawn`, `niji::process`).
 //!
-//! The identity calls cannot fail. `gettid` is a load from the thread block (0x2d0, D-22.9, D-22.10) in a
+//! The identity calls cannot fail. `gettid` is a load from the thread block (0x84, D-22.9) in a
 //! thread libniji runs, and the system call elsewhere (D-22.10).
 //!
 //! The exec forms return only on failure (-1 and `errno`). The variadic forms (`execl`,

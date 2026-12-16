@@ -25,17 +25,7 @@ struct igmp {
 };
 # endif
 #endif
-#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
-# endif
-#endif
-#if defined __USE_LARGEFILE64 || __NIJI_FOB64
+#if __NIJI_LFS64 || __NIJI_FOB64
 # ifndef __NIJI_D_blkcnt64_t
 #  define __NIJI_D_blkcnt64_t 1
 #  ifdef __INT64_TYPE__
@@ -75,6 +65,16 @@ typedef __INT64_TYPE__ off64_t;
 #  else
 typedef long off64_t;
 #  endif
+# endif
+#endif
+#if __NIJI_POSIX >= 199506
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if defined __USE_MISC

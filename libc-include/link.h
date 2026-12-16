@@ -87,16 +87,6 @@ struct dl_phdr_info {
 };
 # endif
 #endif
-#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
-# endif
-#endif
 #if 1
 # ifndef __NIJI_D_La_x86_64_xmm
 #  define __NIJI_D_La_x86_64_xmm 1
@@ -233,6 +223,18 @@ typedef float La_x86_64_ymm __attribute__ ((__vector_size__ (32), __aligned__ (1
 #  define __NIJI_D_La_x86_64_zmm 1
 typedef double La_x86_64_zmm __attribute__ ((__vector_size__ (64), __aligned__ (16)));
 # endif
+#endif
+#if __NIJI_POSIX >= 199506
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
+# endif
+#endif
+#if 1
 # ifndef __cplusplus
 struct r_debug;
 # endif

@@ -20,7 +20,7 @@ struct iovec {
 };
 # endif
 #endif
-#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -28,22 +28,6 @@ union pthread_attr_t {
   long __align;
 };
 typedef union pthread_attr_t pthread_attr_t;
-# endif
-#endif
-#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && defined __USE_LARGEFILE64
-# ifndef __cplusplus
-struct iovec;
-# endif
-# ifndef __NIJI_D_preadv64
-#  define __NIJI_D_preadv64 1
-extern ssize_t preadv64 (int, const struct iovec *, int, __off64_t) __NIJI_FWUR;
-# endif
-# ifndef __cplusplus
-struct iovec;
-# endif
-# ifndef __NIJI_D_pwritev64
-#  define __NIJI_D_pwritev64 1
-extern ssize_t pwritev64 (int, const struct iovec *, int, __off64_t) __NIJI_FWUR;
 # endif
 #endif
 #if 1
@@ -60,6 +44,22 @@ struct iovec;
 # ifndef __NIJI_D_writev
 #  define __NIJI_D_writev 1
 extern ssize_t writev (int, const struct iovec *, int) __NIJI_FWUR;
+# endif
+#endif
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
+# ifndef __cplusplus
+struct iovec;
+# endif
+# ifndef __NIJI_D_preadv64
+#  define __NIJI_D_preadv64 1
+extern ssize_t preadv64 (int, const struct iovec *, int, __off64_t) __NIJI_FWUR;
+# endif
+# ifndef __cplusplus
+struct iovec;
+# endif
+# ifndef __NIJI_D_pwritev64
+#  define __NIJI_D_pwritev64 1
+extern ssize_t pwritev64 (int, const struct iovec *, int, __off64_t) __NIJI_FWUR;
 # endif
 #endif
 #if defined __USE_GNU

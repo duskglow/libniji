@@ -41,7 +41,7 @@ struct lconv {
 };
 # endif
 #endif
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct___locale_struct
 #  define __NIJI_D_struct___locale_struct 1
 struct __locale_struct {
@@ -74,7 +74,7 @@ extern struct lconv *localeconv (void) __NIJI_NOTHROW;
 extern char *setlocale (int, const char *) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_duplocale
 #  define __NIJI_D_duplocale 1
 extern locale_t duplocale (locale_t) __NIJI_NOTHROW;
@@ -107,7 +107,7 @@ extern locale_t uselocale (locale_t) __NIJI_NOTHROW;
 # define LC_MEASUREMENT 11
 # define LC_IDENTIFICATION 12
 #endif
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 # define LC_CTYPE_MASK 1
 # define LC_NUMERIC_MASK 2
 # define LC_TIME_MASK 4
@@ -133,7 +133,7 @@ extern locale_t uselocale (locale_t) __NIJI_NOTHROW;
 # endif
 #endif
 
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 /* The handle of the global locale: (locale_t) -1 (uselocale returns it when no per-thread locale is set). */
 # define LC_GLOBAL_LOCALE ((locale_t) -1)
 #endif

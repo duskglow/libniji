@@ -167,7 +167,7 @@ pub trait Field32: sealed::Sealed {
     const SHIFT: u32;
 }
 
-/// The 8 bytes at `ThreadBlock::tid` (0x2d0; the low 4 are [`Tid`]).
+/// The 8 bytes at `ThreadBlock::tid` (0x84; the low 4 are [`Tid`]).
 pub enum TidWord {}
 impl sealed::Sealed for TidWord {}
 impl Field for TidWord {

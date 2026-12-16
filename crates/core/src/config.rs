@@ -235,17 +235,40 @@ pub const GLIBC_TUNABLE_TYPES: [(&[u8], TunableType); 41] = [
     (b"glibc.rtld.optional_static_tls", size(0)),
 ];
 
+// [`GLIBC_TUNABLE_TYPES`] is read at build time only. The program holds its names as a string
+// pool and its types as plain values: no pointer, so nothing of it is relocated or in RELRO
+// (D-X.1001; docs/plans/RELRO-TABLES.md T3).
+const TUNABLE_NAME_SRC: [&str; 41] = tunable_columns().0;
+const TUNABLE_TYPES: [TunableType; 41] = tunable_columns().1;
+niji_kernel::str_pool!(
+    /// The names of [`GLIBC_TUNABLE_TYPES`], row for row, as a string pool.
+    TunableNames = TUNABLE_NAME_SRC
+);
+
+/// [`GLIBC_TUNABLE_TYPES`] as its two columns (at build time; a name that is not UTF-8 fails the build).
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, reason = "a const fn: an error fails the build")]
+const fn tunable_columns() -> ([&'static str; 41], [TunableType; 41]) {
+    let mut out = ([""; 41], [TunableType::Str; 41]);
+    let mut i = 0;
+    while i < 41 {
+        out.0[i] = niji_kernel::strpool::as_str(GLIBC_TUNABLE_TYPES[i].0);
+        out.1[i] = GLIBC_TUNABLE_TYPES[i].1;
+        i += 1;
+    }
+    out
+}
+
 /// The type of the glibc tunable `name` (exact bytes), or `None` for a name glibc does not know.
-// Out of line: the one function whose code addresses `GLIBC_TUNABLE_TYPES` (1640 bytes of
-// `.data.rel.ro`). Inlined into a start-up function, the table would join the start-up relro
-// cluster (xtask/src/startup_ro.rs) and push it over a page (STARTUP-DATA-WINDOWS), although
-// start-up reads it only when `GLIBC_TUNABLES` is set (TB-FOREIGN-WORDS-LOW-12).
+// Out of line: start-up calls it only when `GLIBC_TUNABLES` is set (TB-FOREIGN-WORDS-LOW-12), so
+// its code and the tables it reads stay off the start-up path (STARTUP-DATA-WINDOWS).
 #[inline(never)]
 pub fn glibc_tunable_type(name: &[u8]) -> Option<TunableType> {
+    use niji_kernel::strpool::Pool;
     if !name.starts_with(b"glibc.") {
         return None; // most names: rejected without a table walk
     }
-    GLIBC_TUNABLE_TYPES.iter().find(|(n, _)| *n == name).map(|&(_, t)| t)
+    let i = (0..TunableNames::rows()).find(|&i| TunableNames::get(i).is_some_and(|n| n.as_bytes() == name))?;
+    TUNABLE_TYPES.get(i).copied()
 }
 
 /// Whether a `GLIBC_TUNABLES` string is well formed (module docs, "Syntax"): the text after the
@@ -410,6 +433,19 @@ pub fn fields(line: &[u8]) -> impl Iterator<Item = &[u8]> {
 #[cfg(test)]
 mod tests {
     use super::{ShstkMode, Tunables};
+
+    // no spec clause: the tunable table's string pool (D-X.1001): every row reads back as its source.
+    #[test]
+    fn tunable_pool_reads_back_as_its_source() {
+        use super::{glibc_tunable_type, TunableNames, GLIBC_TUNABLE_TYPES, TUNABLE_NAME_SRC};
+        use niji_kernel::strpool::{mismatch, Pool};
+        assert_eq!(mismatch::<TunableNames>(&TUNABLE_NAME_SRC), None);
+        assert_eq!(TunableNames::rows(), GLIBC_TUNABLE_TYPES.len());
+        for (i, (name, ty)) in GLIBC_TUNABLE_TYPES.iter().enumerate() {
+            assert_eq!(TunableNames::get(i).map(str::as_bytes), Some(*name), "row {i}");
+            assert_eq!(glibc_tunable_type(name), Some(*ty), "row {i}");
+        }
+    }
 
     #[test]
     fn no_classed_swap() {

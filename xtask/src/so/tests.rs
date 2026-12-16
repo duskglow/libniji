@@ -1475,6 +1475,20 @@ fn relro_pages_count_the_span_to_the_end_of_dynamic() {
     assert_eq!(pages(secs(0x7f80), 4).map(|m| m.pages), Ok(4));
 }
 
+// no spec clause: libniji's RELRO page bound holds for every link of the shipped libc.so.6 (D-X.1002,
+// CR-RELRO-STRPOOL-ERRNO-3-R2): the bound travels in the checks both links run, not beside one of them.
+#[test]
+fn relro_bound_holds_for_the_shipped_profile_on_every_link() {
+    assert_eq!(relro_bound(Profile::Release), Some(LIBC_RELRO_PAGES));
+    assert_eq!(relro_bound(Profile::Fast), None);
+    let checks = |profile| LibcSoChecks { rodata1_align: 0, compat: Vec::new(), have: BTreeSet::new(), relro_pages: relro_bound(profile) };
+    let map = |pages| RelroMap { span: pages * 4096, pages, written: 1, words: 1 };
+    assert_eq!(relro_bound_errors(&map(LIBC_RELRO_PAGES), &checks(Profile::Release)), Ok(()));
+    let e = relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Release));
+    assert!(e.as_ref().is_err_and(|e| e.contains(&format!("over the bound {LIBC_RELRO_PAGES} (LIBC_RELRO_PAGES)"))), "{e:?}");
+    assert_eq!(relro_bound_errors(&map(LIBC_RELRO_PAGES + 1), &checks(Profile::Fast)), Ok(()));
+}
+
 // no spec clause: libniji's string-table bound and its ABI allowlist (D-X.1002).
 #[test]
 fn string_tables_count_relocations_into_rodata() {

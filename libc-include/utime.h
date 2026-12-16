@@ -16,14 +16,6 @@ struct utimbuf {
   long modtime;
 };
 # endif
-#endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_time_t
-#  define __NIJI_D_time_t 1
-typedef long time_t;
-# endif
-#endif
-#if 1
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
 #  ifdef __INT64_TYPE__
@@ -398,6 +390,14 @@ typedef unsigned long __uintmax_t;
 #  define __NIJI_D___useconds_t 1
 typedef unsigned int __useconds_t;
 # endif
+#endif
+#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 400
+# ifndef __NIJI_D_time_t
+#  define __NIJI_D_time_t 1
+typedef long time_t;
+# endif
+#endif
+#if 1
 # ifndef __cplusplus
 struct utimbuf;
 # endif

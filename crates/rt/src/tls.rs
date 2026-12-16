@@ -7,10 +7,7 @@
 //! up to 0x80 so that these, the pointer guard (0x30), the CET word (0x48) and the split-stack
 //! word (0x70) are where code expects them. libniji's own fields sit in what glibc reserves as
 //! `__glibc_unused2` (0x80–0x280): a block glibc's own `ld.so` laid out is then also a valid
-//! libniji block (D-22.10). One field sits beyond that prefix at glibc's own offset: the kernel
-//! thread ID at 0x2d0 (720), which Chromium's sandbox code (in Firefox, Chromium and Electron)
-//! reads and rewrites through `pthread_self()` after a raw `clone` (libniji#41); 0x2c0–0x2d0
-//! before it is kept free of libniji's writes.
+//! libniji block (D-22.10).
 //!
 //! **Static TLS** (variant II): the executable's TLS block ends at the thread pointer,
 //! `round_up(p_memsz, p_align)` bytes below it, as the linker assumes for local-exec accesses.
@@ -45,8 +42,8 @@ pub struct ThreadBlock {
     reserved: [AtomicUsize; 9],
     /// 0x80: this thread's `errno` (spec §2.1, D-2.1).
     pub errno: AtomicI32,
-    /// 0x84: unused (the TID is at 0x2d0).
-    pad84: AtomicU32,
+    /// 0x84: the kernel thread ID (`set_tid_address` clears it at exit).
+    pub tid: AtomicU32,
     /// 0x88: the head of the C++ `thread_local` destructor list (`__cxa_thread_atexit_impl`).
     pub tls_dtors: AtomicUsize,
     /// 0x90: the thread's allocator cache (phase 6, D-3.10).
@@ -98,21 +95,8 @@ pub struct ThreadBlock {
     /// `dlopen` or `dlclose` it makes from inside one never waits for the readers to drain (it
     /// could wait on itself), and a `fork` child rebuilds the reader counts from them.
     pub dl_reading: [AtomicUsize; 2],
-    /// 0x298–0x2c0: room for later phases.
-    tail_rest: [AtomicUsize; 5],
-    /// 0x2c0–0x2d0: kept free of anything libniji writes (D-22.10: a list head in a block
-    /// glibc's `ld.so` laid out).
-    keep_2c0: [AtomicUsize; 2],
-    /// 0x2d0: the kernel thread ID: the kernel writes it at creation (`CLONE_PARENT_SETTID`)
-    /// and clears it at exit (`CLONE_CHILD_CLEARTID`, `set_tid_address`); `gettid` and the
-    /// mutex owners read it. At glibc's offset because code reads and repairs it there after a
-    /// raw `clone` (Chromium's namespace sandbox in Firefox, Chromium and Electron; libniji#41,
-    /// D-22.10).
-    pub tid: AtomicU32,
-    /// 0x2d4: unused.
-    pad2d4: AtomicU32,
-    /// 0x2d8–0x300: room for later phases.
-    tail_end: [AtomicUsize; 5],
+    /// 0x298–0x300: room for later phases.
+    tail_rest: [AtomicUsize; 13],
 }
 
 /// The number of [`ThreadBlock::cache`] words.
@@ -158,11 +142,6 @@ const _: () = {
     assert!(offset_of!(ThreadBlock, dlerror) == 0x280);
     assert!(offset_of!(ThreadBlock, dl_reading) == 0x288);
     assert!(offset_of!(ThreadBlock, tail_rest) == 0x298);
-    assert!(offset_of!(ThreadBlock, keep_2c0) == 0x2c0);
-    // The TID where Chromium's sandbox (Firefox, Chromium, Electron) reads and rewrites it as
-    // `(char *)pthread_self() + 720` after a raw `clone` (libniji#41, D-22.10).
-    assert!(offset_of!(ThreadBlock, tid) == 0x2d0);
-    assert!(offset_of!(ThreadBlock, tail_end) == 0x2d8);
     assert!(size_of::<ThreadBlock>() == 0x300);
 };
 

@@ -1182,13 +1182,13 @@ __NIJI_END_C
 # define I _Complex_I
 #endif
 
-#if defined __USE_ISOC11
+#if __NIJI_ISOC >= 2011
 # define CMPLX(x, y) __builtin_complex ((double) (x), (double) (y))
 #endif
-#if defined __USE_ISOC11
+#if __NIJI_ISOC >= 2011
 # define CMPLXF(x, y) __builtin_complex ((float) (x), (float) (y))
 #endif
-#if defined __USE_ISOC11
+#if __NIJI_ISOC >= 2011
 # define CMPLXL(x, y) __builtin_complex ((long double) (x), (long double) (y))
 #endif
 #if defined __USE_GNU

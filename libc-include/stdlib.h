@@ -64,7 +64,39 @@ struct timeval {
 };
 # endif
 #endif
-#if (defined __USE_ISOC99 || defined __USE_ISOC11)
+#if 1
+# ifndef __NIJI_D_div_t
+#  define __NIJI_D_div_t 1
+typedef struct {
+  int quot;
+  int rem;
+} div_t;
+# endif
+# ifndef __NIJI_D_ldiv_t
+#  define __NIJI_D_ldiv_t 1
+typedef struct {
+  long quot;
+  long rem;
+} ldiv_t;
+# endif
+# ifndef __NIJI_D_size_t
+#  define __NIJI_D_size_t 1
+#  if !defined __STDC_VERSION_STDDEF_H__
+#   define __need_size_t
+#   include <stddef.h>
+#  endif
+# endif
+#endif
+#if __NIJI_CXX < 1
+# ifndef __NIJI_D_wchar_t
+#  define __NIJI_D_wchar_t 1
+#  if !defined __cplusplus && !defined __STDC_VERSION_STDDEF_H__
+#   define __need_wchar_t
+#   include <stddef.h>
+#  endif
+# endif
+#endif
+#if __NIJI_ISOC >= 1999
 # ifndef __NIJI_D_lldiv_t
 #  define __NIJI_D_lldiv_t 1
 typedef struct {
@@ -73,7 +105,7 @@ typedef struct {
 } lldiv_t;
 # endif
 #endif
-#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && defined __USE_LARGEFILE64
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_blkcnt64_t
 #  define __NIJI_D_blkcnt64_t 1
 #  ifdef __INT64_TYPE__
@@ -115,42 +147,10 @@ typedef long off64_t;
 #  endif
 # endif
 #endif
-#if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_XSI >= 450
 # ifndef __NIJI_D_useconds_t
 #  define __NIJI_D_useconds_t 1
 typedef unsigned int useconds_t;
-# endif
-#endif
-#if 1
-# ifndef __NIJI_D_div_t
-#  define __NIJI_D_div_t 1
-typedef struct {
-  int quot;
-  int rem;
-} div_t;
-# endif
-# ifndef __NIJI_D_ldiv_t
-#  define __NIJI_D_ldiv_t 1
-typedef struct {
-  long quot;
-  long rem;
-} ldiv_t;
-# endif
-# ifndef __NIJI_D_size_t
-#  define __NIJI_D_size_t 1
-#  if !defined __STDC_VERSION_STDDEF_H__
-#   define __need_size_t
-#   include <stddef.h>
-#  endif
-# endif
-#endif
-#if __NIJI_CXX < 1
-# ifndef __NIJI_D_wchar_t
-#  define __NIJI_D_wchar_t 1
-#  if !defined __cplusplus && !defined __STDC_VERSION_STDDEF_H__
-#   define __need_wchar_t
-#   include <stddef.h>
-#  endif
 # endif
 #endif
 #if defined __USE_GNU
@@ -263,166 +263,7 @@ typedef unsigned long ulong;
 typedef unsigned short ushort;
 # endif
 #endif
-#if defined __USE_MISC || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_blksize_t
-#  define __NIJI_D_blksize_t 1
-typedef long blksize_t;
-# endif
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
-# endif
-# ifndef __NIJI_D___atomic_wide_counter
-#  define __NIJI_D___atomic_wide_counter 1
-typedef union {
-  unsigned long long __value64;
-  struct { unsigned int __low; unsigned int __high; } __value32;
-} __atomic_wide_counter;
-# endif
-# ifndef __NIJI_D___atomic_wide_counter
-#  define __NIJI_D___atomic_wide_counter 1
-typedef union {
-  unsigned long long __value64;
-  struct { unsigned int __low; unsigned int __high; } __value32;
-} __atomic_wide_counter;
-# endif
-# ifndef __NIJI_D_struct___pthread_cond_s
-#  define __NIJI_D_struct___pthread_cond_s 1
-struct __pthread_cond_s {
-  __atomic_wide_counter __wseq;
-  __atomic_wide_counter __g1_start;
-  unsigned int __g_refs[2];
-  unsigned int __g_size[2];
-  unsigned int __g1_orig_size;
-  unsigned int __wrefs;
-  unsigned int __g_signals[2];
-};
-# endif
-# ifndef __NIJI_D_pthread_cond_t
-#  define __NIJI_D_pthread_cond_t 1
-typedef union {
-  struct __pthread_cond_s __data;
-  char __size[48];
-  long long __align;
-} pthread_cond_t;
-# endif
-# ifndef __NIJI_D_pthread_condattr_t
-#  define __NIJI_D_pthread_condattr_t 1
-typedef union {
-  char __size[4];
-  int __align;
-} pthread_condattr_t;
-# endif
-# ifndef __NIJI_D_pthread_key_t
-#  define __NIJI_D_pthread_key_t 1
-typedef unsigned int pthread_key_t;
-# endif
-# ifndef __NIJI_D_struct___pthread_internal_list
-#  define __NIJI_D_struct___pthread_internal_list 1
-struct __pthread_internal_list {
-  struct __pthread_internal_list * __prev;
-  struct __pthread_internal_list * __next;
-};
-# endif
-# ifndef __NIJI_D___pthread_list_t
-#  define __NIJI_D___pthread_list_t 1
-typedef struct __pthread_internal_list __pthread_list_t;
-# endif
-# ifndef __NIJI_D_struct___pthread_mutex_s
-#  define __NIJI_D_struct___pthread_mutex_s 1
-struct __pthread_mutex_s {
-  int __lock;
-  unsigned int __count;
-  int __owner;
-  unsigned int __nusers;
-  int __kind;
-  short __spins;
-  short __elision;
-  __pthread_list_t __list;
-};
-# endif
-# ifndef __NIJI_D_pthread_mutex_t
-#  define __NIJI_D_pthread_mutex_t 1
-typedef union {
-  struct __pthread_mutex_s __data;
-  char __size[40];
-  long __align;
-} pthread_mutex_t;
-# endif
-# ifndef __NIJI_D_pthread_mutexattr_t
-#  define __NIJI_D_pthread_mutexattr_t 1
-typedef union {
-  char __size[4];
-  int __align;
-} pthread_mutexattr_t;
-# endif
-# ifndef __NIJI_D_pthread_once_t
-#  define __NIJI_D_pthread_once_t 1
-typedef int pthread_once_t;
-# endif
-# ifndef __NIJI_D_struct___pthread_rwlock_arch_t
-#  define __NIJI_D_struct___pthread_rwlock_arch_t 1
-struct __pthread_rwlock_arch_t {
-  unsigned int __readers;
-  unsigned int __writers;
-  unsigned int __wrphase_futex;
-  unsigned int __writers_futex;
-  unsigned int __pad3;
-  unsigned int __pad4;
-  int __cur_writer;
-  int __shared;
-  signed char __rwelision;
-  unsigned char __pad1[7];
-  unsigned long __pad2;
-  unsigned int __flags;
-  int : 32;
-};
-# endif
-# ifndef __NIJI_D_pthread_rwlock_t
-#  define __NIJI_D_pthread_rwlock_t 1
-typedef union {
-  struct __pthread_rwlock_arch_t __data;
-  char __size[56];
-  long __align;
-} pthread_rwlock_t;
-# endif
-# ifndef __NIJI_D_pthread_rwlockattr_t
-#  define __NIJI_D_pthread_rwlockattr_t 1
-typedef union {
-  char __size[8];
-  long __align;
-} pthread_rwlockattr_t;
-# endif
-# ifndef __NIJI_D_pthread_t
-#  define __NIJI_D_pthread_t 1
-typedef unsigned long pthread_t;
-# endif
-#endif
-#if defined __USE_MISC || (defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_pthread_barrier_t
-#  define __NIJI_D_pthread_barrier_t 1
-typedef union {
-  char __size[32];
-  long __align;
-} pthread_barrier_t;
-# endif
-# ifndef __NIJI_D_pthread_barrierattr_t
-#  define __NIJI_D_pthread_barrierattr_t 1
-typedef union {
-  char __size[4];
-  int __align;
-} pthread_barrierattr_t;
-# endif
-# ifndef __NIJI_D_pthread_spinlock_t
-#  define __NIJI_D_pthread_spinlock_t 1
-typedef int volatile pthread_spinlock_t;
-# endif
-#endif
-#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if defined __USE_MISC || __NIJI_XSI >= 450
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
 #  ifdef __INT64_TYPE__
@@ -946,102 +787,163 @@ typedef unsigned char u_int8_t;
 typedef unsigned int uid_t;
 # endif
 #endif
-#if !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_ttyslot
-#  define __NIJI_D_ttyslot 1
-extern int ttyslot (void) __NIJI_NOTHROW;
+#if defined __USE_MISC || __NIJI_XSI >= 500
+# ifndef __NIJI_D_blksize_t
+#  define __NIJI_D_blksize_t 1
+typedef long blksize_t;
+# endif
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
+# endif
+# ifndef __NIJI_D___atomic_wide_counter
+#  define __NIJI_D___atomic_wide_counter 1
+typedef union {
+  unsigned long long __value64;
+  struct { unsigned int __low; unsigned int __high; } __value32;
+} __atomic_wide_counter;
+# endif
+# ifndef __NIJI_D___atomic_wide_counter
+#  define __NIJI_D___atomic_wide_counter 1
+typedef union {
+  unsigned long long __value64;
+  struct { unsigned int __low; unsigned int __high; } __value32;
+} __atomic_wide_counter;
+# endif
+# ifndef __NIJI_D_struct___pthread_cond_s
+#  define __NIJI_D_struct___pthread_cond_s 1
+struct __pthread_cond_s {
+  __atomic_wide_counter __wseq;
+  __atomic_wide_counter __g1_start;
+  unsigned int __g_refs[2];
+  unsigned int __g_size[2];
+  unsigned int __g1_orig_size;
+  unsigned int __wrefs;
+  unsigned int __g_signals[2];
+};
+# endif
+# ifndef __NIJI_D_pthread_cond_t
+#  define __NIJI_D_pthread_cond_t 1
+typedef union {
+  struct __pthread_cond_s __data;
+  char __size[48];
+  long long __align;
+} pthread_cond_t;
+# endif
+# ifndef __NIJI_D_pthread_condattr_t
+#  define __NIJI_D_pthread_condattr_t 1
+typedef union {
+  char __size[4];
+  int __align;
+} pthread_condattr_t;
+# endif
+# ifndef __NIJI_D_pthread_key_t
+#  define __NIJI_D_pthread_key_t 1
+typedef unsigned int pthread_key_t;
+# endif
+# ifndef __NIJI_D_struct___pthread_internal_list
+#  define __NIJI_D_struct___pthread_internal_list 1
+struct __pthread_internal_list {
+  struct __pthread_internal_list * __prev;
+  struct __pthread_internal_list * __next;
+};
+# endif
+# ifndef __NIJI_D___pthread_list_t
+#  define __NIJI_D___pthread_list_t 1
+typedef struct __pthread_internal_list __pthread_list_t;
+# endif
+# ifndef __NIJI_D_struct___pthread_mutex_s
+#  define __NIJI_D_struct___pthread_mutex_s 1
+struct __pthread_mutex_s {
+  int __lock;
+  unsigned int __count;
+  int __owner;
+  unsigned int __nusers;
+  int __kind;
+  short __spins;
+  short __elision;
+  __pthread_list_t __list;
+};
+# endif
+# ifndef __NIJI_D_pthread_mutex_t
+#  define __NIJI_D_pthread_mutex_t 1
+typedef union {
+  struct __pthread_mutex_s __data;
+  char __size[40];
+  long __align;
+} pthread_mutex_t;
+# endif
+# ifndef __NIJI_D_pthread_mutexattr_t
+#  define __NIJI_D_pthread_mutexattr_t 1
+typedef union {
+  char __size[4];
+  int __align;
+} pthread_mutexattr_t;
+# endif
+# ifndef __NIJI_D_pthread_once_t
+#  define __NIJI_D_pthread_once_t 1
+typedef int pthread_once_t;
+# endif
+# ifndef __NIJI_D_struct___pthread_rwlock_arch_t
+#  define __NIJI_D_struct___pthread_rwlock_arch_t 1
+struct __pthread_rwlock_arch_t {
+  unsigned int __readers;
+  unsigned int __writers;
+  unsigned int __wrphase_futex;
+  unsigned int __writers_futex;
+  unsigned int __pad3;
+  unsigned int __pad4;
+  int __cur_writer;
+  int __shared;
+  signed char __rwelision;
+  unsigned char __pad1[7];
+  unsigned long __pad2;
+  unsigned int __flags;
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_pthread_rwlock_t
+#  define __NIJI_D_pthread_rwlock_t 1
+typedef union {
+  struct __pthread_rwlock_arch_t __data;
+  char __size[56];
+  long __align;
+} pthread_rwlock_t;
+# endif
+# ifndef __NIJI_D_pthread_rwlockattr_t
+#  define __NIJI_D_pthread_rwlockattr_t 1
+typedef union {
+  char __size[8];
+  long __align;
+} pthread_rwlockattr_t;
+# endif
+# ifndef __NIJI_D_pthread_t
+#  define __NIJI_D_pthread_t 1
+typedef unsigned long pthread_t;
 # endif
 #endif
-#if (defined __USE_ISOC99 || defined __USE_ISOC11)
-# ifndef __NIJI_D__Exit
-#  define __NIJI_D__Exit 1
-extern void _Exit (int) __NIJI_NOTHROW __attribute__ ((__noreturn__));
+#if defined __USE_MISC || __NIJI_XSI >= 600
+# ifndef __NIJI_D_pthread_barrier_t
+#  define __NIJI_D_pthread_barrier_t 1
+typedef union {
+  char __size[32];
+  long __align;
+} pthread_barrier_t;
 # endif
-# ifndef __NIJI_D_atoll
-#  define __NIJI_D_atoll 1
-extern long long int atoll (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+# ifndef __NIJI_D_pthread_barrierattr_t
+#  define __NIJI_D_pthread_barrierattr_t 1
+typedef union {
+  char __size[4];
+  int __align;
+} pthread_barrierattr_t;
 # endif
-# ifndef __NIJI_D_llabs
-#  define __NIJI_D_llabs 1
-extern long long int llabs (long long int) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_lldiv
-#  define __NIJI_D_lldiv 1
-extern lldiv_t lldiv (long long int, long long int) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_strtof
-#  define __NIJI_D_strtof 1
-extern float strtof (const char *, char **) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_strtold
-#  define __NIJI_D_strtold 1
-extern long double strtold (const char *, char **) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_strtoll
-#  define __NIJI_D_strtoll 1
-#  if __NIJI_ISOC >= 2023
-extern long long int strtoll (const char *, char **, int) __NIJI_NOTHROW __asm__ ("__isoc23_strtoll") __attribute__ ((__nonnull__ (1)));
-#  elif (defined __USE_ISOC99 || defined __USE_ISOC11) && __NIJI_ISOC < 2023
-extern long long int strtoll (const char *, char **, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-#  endif
-# endif
-# ifndef __NIJI_D_strtoull
-#  define __NIJI_D_strtoull 1
-#  if __NIJI_ISOC >= 2023
-extern long long unsigned int strtoull (const char *, char **, int) __NIJI_NOTHROW __asm__ ("__isoc23_strtoull") __attribute__ ((__nonnull__ (1)));
-#  elif (defined __USE_ISOC99 || defined __USE_ISOC11) && __NIJI_ISOC < 2023
-extern long long unsigned int strtoull (const char *, char **, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-#  endif
-# endif
-#endif
-#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && defined __USE_LARGEFILE64
-# ifndef __NIJI_D_mkstemp64
-#  define __NIJI_D_mkstemp64 1
-extern int mkstemp64 (char *) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_mkstemps64
-#  define __NIJI_D_mkstemps64 1
-extern int mkstemps64 (char *, int) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
-# endif
-#endif
-#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __NIJI_D_rand_r
-#  define __NIJI_D_rand_r 1
-extern int rand_r (unsigned int *) __NIJI_NOTHROW;
-# endif
-#endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __NIJI_D_posix_memalign
-#  define __NIJI_D_posix_memalign 1
-extern int posix_memalign (void **, size_t, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_setenv
-#  define __NIJI_D_setenv 1
-extern int setenv (const char *, const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
-# endif
-# ifndef __NIJI_D_unsetenv
-#  define __NIJI_D_unsetenv 1
-extern int unsetenv (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if (defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_posix_openpt
-#  define __NIJI_D_posix_openpt 1
-extern int posix_openpt (int) __NIJI_FWUR;
-# endif
-#endif
-#if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_grantpt
-#  define __NIJI_D_grantpt 1
-extern int grantpt (int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_ptsname
-#  define __NIJI_D_ptsname 1
-extern char *ptsname (int) __NIJI_NOTHROW __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_unlockpt
-#  define __NIJI_D_unlockpt 1
-extern int unlockpt (int) __NIJI_NOTHROW;
+# ifndef __NIJI_D_pthread_spinlock_t
+#  define __NIJI_D_pthread_spinlock_t 1
+typedef int volatile pthread_spinlock_t;
 # endif
 #endif
 #if 1
@@ -1178,6 +1080,62 @@ extern size_t wcstombs (char *, const wchar_t *, size_t) __NIJI_NOTHROW;
 extern int wctomb (char *, wchar_t) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 #endif
+#if __NIJI_ISOC >= 1999
+# ifndef __NIJI_D__Exit
+#  define __NIJI_D__Exit 1
+extern void _Exit (int) __NIJI_NOTHROW __attribute__ ((__noreturn__));
+# endif
+# ifndef __NIJI_D_atoll
+#  define __NIJI_D_atoll 1
+extern long long int atoll (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_llabs
+#  define __NIJI_D_llabs 1
+extern long long int llabs (long long int) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_lldiv
+#  define __NIJI_D_lldiv 1
+extern lldiv_t lldiv (long long int, long long int) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_strtof
+#  define __NIJI_D_strtof 1
+extern float strtof (const char *, char **) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_strtold
+#  define __NIJI_D_strtold 1
+extern long double strtold (const char *, char **) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_strtoll
+#  define __NIJI_D_strtoll 1
+#  if __NIJI_ISOC >= 2023
+extern long long int strtoll (const char *, char **, int) __NIJI_NOTHROW __asm__ ("__isoc23_strtoll") __attribute__ ((__nonnull__ (1)));
+#  elif __NIJI_ISOC >= 1999 && __NIJI_ISOC < 2023
+extern long long int strtoll (const char *, char **, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+#  endif
+# endif
+# ifndef __NIJI_D_strtoull
+#  define __NIJI_D_strtoull 1
+#  if __NIJI_ISOC >= 2023
+extern long long unsigned int strtoull (const char *, char **, int) __NIJI_NOTHROW __asm__ ("__isoc23_strtoull") __attribute__ ((__nonnull__ (1)));
+#  elif __NIJI_ISOC >= 1999 && __NIJI_ISOC < 2023
+extern long long unsigned int strtoull (const char *, char **, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+#  endif
+# endif
+#endif
+#if __NIJI_ISOC >= 2011
+# ifndef __NIJI_D_aligned_alloc
+#  define __NIJI_D_aligned_alloc 1
+extern void *aligned_alloc (size_t, size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (2))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_at_quick_exit
+#  define __NIJI_D_at_quick_exit 1
+extern int at_quick_exit (void (*) (void)) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_quick_exit
+#  define __NIJI_D_quick_exit 1
+extern void quick_exit (int) __NIJI_NOTHROW __attribute__ ((__noreturn__));
+# endif
+#endif
 #if __NIJI_ISOC >= 2023
 # ifndef __NIJI_D_strfromd
 #  define __NIJI_D_strfromd 1
@@ -1190,6 +1148,86 @@ extern int strfromf (char *, size_t, const char *, float) __NIJI_NOTHROW __attri
 # ifndef __NIJI_D_strfroml
 #  define __NIJI_D_strfroml 1
 extern int strfroml (char *, size_t, const char *, long double) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+# endif
+#endif
+#if __NIJI_POSIX < 200112 && __NIJI_XSI >= 450
+# ifndef __NIJI_D_ttyslot
+#  define __NIJI_D_ttyslot 1
+extern int ttyslot (void) __NIJI_NOTHROW;
+# endif
+#endif
+#if __NIJI_POSIX >= 1 && __NIJI_LFS64
+# ifndef __NIJI_D_mkstemp64
+#  define __NIJI_D_mkstemp64 1
+extern int mkstemp64 (char *) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_mkstemps64
+#  define __NIJI_D_mkstemps64 1
+extern int mkstemps64 (char *, int) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+# endif
+#endif
+#if __NIJI_POSIX >= 199506
+# ifndef __NIJI_D_rand_r
+#  define __NIJI_D_rand_r 1
+extern int rand_r (unsigned int *) __NIJI_NOTHROW;
+# endif
+#endif
+#if __NIJI_POSIX >= 200112
+# ifndef __NIJI_D_posix_memalign
+#  define __NIJI_D_posix_memalign 1
+extern int posix_memalign (void **, size_t, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_setenv
+#  define __NIJI_D_setenv 1
+extern int setenv (const char *, const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+# ifndef __NIJI_D_unsetenv
+#  define __NIJI_D_unsetenv 1
+extern int unsetenv (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D_mkdtemp
+#  define __NIJI_D_mkdtemp 1
+extern char *mkdtemp (char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+# endif
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+# ifndef __NIJI_D_getsubopt
+#  define __NIJI_D_getsubopt 1
+extern int getsubopt (char **, char *const *, char **) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 3))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_mkstemp
+#  define __NIJI_D_mkstemp 1
+#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450 || __NIJI_LFS || __NIJI_LFS64
+#   if __NIJI_FOB64
+extern int mkstemp (char *) __asm__ ("mkstemp64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+#   else
+extern int mkstemp (char *) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+#   endif
+#  elif __NIJI_FOB64
+extern int mkstemp (char *) __asm__ ("mkstemp64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+#  endif
+# endif
+#endif
+#if __NIJI_XSI >= 450
+# ifndef __NIJI_D_grantpt
+#  define __NIJI_D_grantpt 1
+extern int grantpt (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_ptsname
+#  define __NIJI_D_ptsname 1
+extern char *ptsname (int) __NIJI_NOTHROW __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_unlockpt
+#  define __NIJI_D_unlockpt 1
+extern int unlockpt (int) __NIJI_NOTHROW;
+# endif
+#endif
+#if __NIJI_XSI >= 600
+# ifndef __NIJI_D_posix_openpt
+#  define __NIJI_D_posix_openpt 1
+extern int posix_openpt (int) __NIJI_FWUR;
 # endif
 #endif
 #if defined __USE_GNU
@@ -1386,20 +1424,6 @@ extern long long unsigned int strtoull_l (const char *, char **, int, locale_t) 
 extern int ptsname_r (int, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
-#if defined __USE_ISOC11
-# ifndef __NIJI_D_aligned_alloc
-#  define __NIJI_D_aligned_alloc 1
-extern void *aligned_alloc (size_t, size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (2))) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_at_quick_exit
-#  define __NIJI_D_at_quick_exit 1
-extern int at_quick_exit (void (*) (void)) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_quick_exit
-#  define __NIJI_D_quick_exit 1
-extern void quick_exit (int) __NIJI_NOTHROW __attribute__ ((__noreturn__));
-# endif
-#endif
 #if defined __USE_MISC
 # ifndef __NIJI_D_alloca
 #  define __NIJI_D_alloca 1
@@ -1586,7 +1610,7 @@ extern int srandom_r (unsigned int, struct random_data *) __NIJI_NOTHROW __attri
 # endif
 # ifndef __NIJI_D_strtoq
 #  define __NIJI_D_strtoq 1
-#  if __NIJI_ISOC >= 2023 && (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#  if __NIJI_ISOC >= 2023 && __NIJI_POSIX >= 1
 extern long long int strtoq (const char *, char **, int) __NIJI_NOTHROW __asm__ ("__isoc23_strtoll") __attribute__ ((__nonnull__ (1)));
 #  elif __NIJI_ISOC < 2023 && defined __USE_MISC
 extern long long int strtoq (const char *, char **, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
@@ -1594,20 +1618,20 @@ extern long long int strtoq (const char *, char **, int) __NIJI_NOTHROW __attrib
 # endif
 # ifndef __NIJI_D_strtouq
 #  define __NIJI_D_strtouq 1
-#  if __NIJI_ISOC >= 2023 && (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#  if __NIJI_ISOC >= 2023 && __NIJI_POSIX >= 1
 extern long long unsigned int strtouq (const char *, char **, int) __NIJI_NOTHROW __asm__ ("__isoc23_strtoull") __attribute__ ((__nonnull__ (1)));
 #  elif __NIJI_ISOC < 2023 && defined __USE_MISC
 extern long long unsigned int strtouq (const char *, char **, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 #  endif
 # endif
 #endif
-#if defined __USE_MISC || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
+#if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 450)
 # ifndef __NIJI_D_valloc
 #  define __NIJI_D_valloc 1
 extern void *valloc (size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1))) __NIJI_FWUR;
 # endif
 #endif
-#if defined __USE_MISC || (!defined __USE_XOPEN2K8 && (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
+#if defined __USE_MISC || (__NIJI_POSIX < 200809 && __NIJI_XSI >= 450)
 # ifndef __NIJI_D_ecvt
 #  define __NIJI_D_ecvt 1
 extern char *ecvt (double, int, int *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3, 4))) __NIJI_FWUR;
@@ -1625,7 +1649,7 @@ extern char *gcvt (double, int, char *) __NIJI_NOTHROW __attribute__ ((__nonnull
 extern char *mktemp (char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
-#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if defined __USE_MISC || __NIJI_XSI >= 400
 # ifndef __NIJI_D_drand48
 #  define __NIJI_D_drand48 1
 extern double drand48 (void) __NIJI_NOTHROW;
@@ -1667,7 +1691,7 @@ extern short unsigned int *seed48 (short unsigned int [3]) __NIJI_NOTHROW __attr
 extern void srand48 (long int) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if defined __USE_MISC || __NIJI_XSI >= 450
 # ifndef __NIJI_D_a64l
 #  define __NIJI_D_a64l 1
 extern long int a64l (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __pure__)) __NIJI_FWUR;
@@ -1697,31 +1721,7 @@ extern char *setstate (char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 extern void srandom (unsigned int) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D_mkdtemp
-#  define __NIJI_D_mkdtemp 1
-extern char *mkdtemp (char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
-# endif
-#endif
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_getsubopt
-#  define __NIJI_D_getsubopt 1
-extern int getsubopt (char **, char *const *, char **) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 3))) __NIJI_FWUR;
-# endif
-# ifndef __NIJI_D_mkstemp
-#  define __NIJI_D_mkstemp 1
-#  if (defined __USE_XOPEN2K8 && !__NIJI_FOB64) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
-#   if __NIJI_FOB64
-extern int mkstemp (char *) __asm__ ("mkstemp64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
-#   else
-extern int mkstemp (char *) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
-#   endif
-#  elif __NIJI_FOB64
-extern int mkstemp (char *) __asm__ ("mkstemp64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
-#  endif
-# endif
-#endif
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
 # ifndef WNOHANG
 #  define WNOHANG 1
 # endif
@@ -1729,7 +1729,7 @@ extern int mkstemp (char *) __asm__ ("mkstemp64") __attribute__ ((__nonnull__ (1
 #  define WUNTRACED 2
 # endif
 #endif
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
 # ifndef WSTOPPED
 #  define WSTOPPED 2
 # endif
@@ -1743,7 +1743,7 @@ extern int mkstemp (char *) __asm__ ("mkstemp64") __attribute__ ((__nonnull__ (1
 #  define WNOWAIT 16777216
 # endif
 #endif
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
 # ifndef __WNOTHREAD
 #  define __WNOTHREAD 536870912
 # endif
@@ -1759,7 +1759,7 @@ extern int mkstemp (char *) __asm__ ("mkstemp64") __attribute__ ((__nonnull__ (1
 # define EXIT_FAILURE 1
 # define EXIT_SUCCESS 0
 #endif
-#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if defined __USE_MISC || __NIJI_XSI >= 450
 # define __FD_SETSIZE 1024
 #endif
 #if defined __USE_MISC
@@ -1867,7 +1867,7 @@ __NIJI_FORTIFY_FN int ptsname_r (int __p0, char *__p1, size_t __p2) __NIJI_NOTHR
 }
 # endif
 #endif
-#if (defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && __NIJI_FORTIFY >= 1
+#if (defined __USE_MISC || __NIJI_XSI >= 450) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_realpath
 #  define __NIJI_F_realpath 1
 #  ifndef __NIJI_D___realpath_chk
@@ -1938,20 +1938,20 @@ __NIJI_FORTIFY_FN int wctomb (char *__p0, wchar_t __p1) __NIJI_NOTHROW
 # define MB_CUR_MAX (__ctype_get_mb_cur_max ())
 #endif
 
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
 # define WEXITSTATUS(status) (((status) & 0xff00) >> 8)
 # define WTERMSIG(status) ((status) & 0x7f)
 # define WSTOPSIG(status) WEXITSTATUS (status)
 # define WIFEXITED(status) (WTERMSIG (status) == 0)
 #endif
 
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
 # define WIFSIGNALED(status) ((unsigned int) (WTERMSIG (status) - 1) < 0x7eu)
 # define WIFSTOPPED(status) (((status) & 0xff) == 0x7f)
 #endif
 
 /* WIFCONTINUED has its own condition: _XOPEN_SOURCE defined empty shows the four above but not it. */
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
 # define WIFCONTINUED(status) ((status) == 0xffff)
 #endif
 
@@ -1987,7 +1987,7 @@ __NIJI_INLINE_FN long int atol (const char *__nptr) __NIJI_NOTHROW
   return strtol (__nptr, (char **) 0, 10);
 }
 #endif
-#if (defined __USE_ISOC99 || defined __USE_ISOC11)
+#if __NIJI_ISOC >= 1999
 __NIJI_INLINE_FN long long int atoll (const char *__nptr) __NIJI_NOTHROW
 {
   return strtoll (__nptr, (char **) 0, 10);

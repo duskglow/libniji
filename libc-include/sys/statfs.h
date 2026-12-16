@@ -35,7 +35,7 @@ struct statfs {
 };
 # endif
 #endif
-#if defined __USE_LARGEFILE64
+#if __NIJI_LFS64
 # ifndef __NIJI_D___fsid_t
 #  define __NIJI_D___fsid_t 1
 typedef struct {
@@ -458,7 +458,7 @@ extern int statfs (const char *, struct statfs *) __NIJI_NOTHROW __asm__ ("statf
 #  endif
 # endif
 #endif
-#if defined __USE_LARGEFILE64
+#if __NIJI_LFS64
 # ifndef __cplusplus
 struct statfs64;
 # endif

@@ -134,18 +134,6 @@ enum __socket_type {
   SOCK_NONBLOCK = 2048,
 };
 # endif
-#endif
-#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
-# endif
-#endif
-#if 1
 # ifndef __NIJI_D_sa_family_t
 #  define __NIJI_D_sa_family_t 1
 typedef unsigned short sa_family_t;
@@ -155,10 +143,14 @@ typedef unsigned short sa_family_t;
 typedef unsigned int socklen_t;
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __NIJI_D_sockatmark
-#  define __NIJI_D_sockatmark 1
-extern int sockatmark (int) __NIJI_NOTHROW;
+#if __NIJI_POSIX >= 199506
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
@@ -397,6 +389,12 @@ extern int socket (int, int, int) __NIJI_NOTHROW;
 # ifndef __NIJI_D_socketpair
 #  define __NIJI_D_socketpair 1
 extern int socketpair (int, int, int, int [2]) __NIJI_NOTHROW;
+# endif
+#endif
+#if __NIJI_POSIX >= 200112
+# ifndef __NIJI_D_sockatmark
+#  define __NIJI_D_sockatmark 1
+extern int sockatmark (int) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_GNU

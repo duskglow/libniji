@@ -1292,10 +1292,7 @@ fn sym_pthread_rwlockattr_setpshared() {
 #[test]
 fn sym_pthread_self() {
     exported("pthread_self");
-    // s22_tid_offset: the TID at `pthread_self() + 720` (no spec clause; libniji#41, D-22.10),
-    // static and under libniji's ld.so (the dynamic runner also checks the reference library).
-    conformance(&["s22_cancel_points", "s22_lifecycle", "s22_more", "s22_tid_offset"]);
-    products::conformance_dynamic(&["s22_tid_offset"]);
+    conformance(&["s22_cancel_points", "s22_lifecycle", "s22_more"]);
 }
 #[test]
 fn sym_pthread_setaffinity_np() {

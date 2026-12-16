@@ -11,7 +11,7 @@
 
 __NIJI_BEGIN_C
 
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if __NIJI_POSIX >= 200112
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -23,16 +23,6 @@ struct timespec {
 #  endif
 # endif
 #endif
-#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
-# endif
-#endif
 #if 1
 # ifndef __NIJI_D_sem_t
 #  define __NIJI_D_sem_t 1
@@ -42,13 +32,14 @@ typedef union {
 } sem_t;
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_sem_timedwait
-#  define __NIJI_D_sem_timedwait 1
-extern int sem_timedwait (sem_t *, const struct timespec *) __attribute__ ((__nonnull__ (1, 2)));
+#if __NIJI_POSIX >= 199506
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
@@ -89,6 +80,15 @@ extern int sem_unlink (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ 
 extern int sem_wait (sem_t *) __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
+#if __NIJI_POSIX >= 200112
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_sem_timedwait
+#  define __NIJI_D_sem_timedwait 1
+extern int sem_timedwait (sem_t *, const struct timespec *) __attribute__ ((__nonnull__ (1, 2)));
+# endif
+#endif
 #if defined __USE_GNU
 # ifndef __cplusplus
 struct timespec;
@@ -98,7 +98,7 @@ struct timespec;
 extern int sem_clockwait (sem_t *, clockid_t, const struct timespec *) __attribute__ ((__nonnull__ (1, 3)));
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if __NIJI_POSIX >= 200112
 # ifndef __NIJI_D_m___LITTLE_ENDIAN
 #  define __NIJI_D_m___LITTLE_ENDIAN 1
 # define __LITTLE_ENDIAN 1234

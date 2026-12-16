@@ -12,7 +12,7 @@
 
 __NIJI_BEGIN_C
 
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct___locale_struct
 #  define __NIJI_D_struct___locale_struct 1
 struct __locale_struct {
@@ -400,7 +400,7 @@ typedef unsigned long __uintmax_t;
 typedef unsigned int __useconds_t;
 # endif
 #endif
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D___locale_t
 #  define __NIJI_D___locale_t 1
 typedef struct __locale_struct * __locale_t;
@@ -408,12 +408,6 @@ typedef struct __locale_struct * __locale_t;
 # ifndef __NIJI_D_locale_t
 #  define __NIJI_D_locale_t 1
 typedef struct __locale_struct * locale_t;
-# endif
-#endif
-#if (defined __USE_ISOC99 || defined __USE_ISOC11)
-# ifndef __NIJI_D_isblank
-#  define __NIJI_D_isblank 1
-extern int isblank (int) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
@@ -482,31 +476,13 @@ extern int tolower (int) __NIJI_NOTHROW;
 extern int toupper (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_GNU
-# ifndef __NIJI_D_isctype
-#  define __NIJI_D_isctype 1
-extern int isctype (int, int) __NIJI_NOTHROW;
+#if __NIJI_ISOC >= 1999
+# ifndef __NIJI_D_isblank
+#  define __NIJI_D_isblank 1
+extern int isblank (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D__tolower
-#  define __NIJI_D__tolower 1
-extern int _tolower (int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D__toupper
-#  define __NIJI_D__toupper 1
-extern int _toupper (int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_isascii
-#  define __NIJI_D_isascii 1
-extern int isascii (int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_toascii
-#  define __NIJI_D_toascii 1
-extern int toascii (int) __NIJI_NOTHROW;
-# endif
-#endif
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D___tolower_l
 #  define __NIJI_D___tolower_l 1
 extern int __tolower_l (int, locale_t) __NIJI_NOTHROW;
@@ -572,6 +548,30 @@ extern int tolower_l (int, locale_t) __NIJI_NOTHROW;
 extern int toupper_l (int, locale_t) __NIJI_NOTHROW;
 # endif
 #endif
+#if defined __USE_GNU
+# ifndef __NIJI_D_isctype
+#  define __NIJI_D_isctype 1
+extern int isctype (int, int) __NIJI_NOTHROW;
+# endif
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 400
+# ifndef __NIJI_D__tolower
+#  define __NIJI_D__tolower 1
+extern int _tolower (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D__toupper
+#  define __NIJI_D__toupper 1
+extern int _toupper (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_isascii
+#  define __NIJI_D_isascii 1
+extern int isascii (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_toascii
+#  define __NIJI_D_toascii 1
+extern int toascii (int) __NIJI_NOTHROW;
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D_anon__ISalnum
 #  define __NIJI_D_anon__ISalnum 1
@@ -618,7 +618,7 @@ enum {
 /* __tolower_l and __toupper_l: declared functions (the exports tolower_l and toupper_l call when the compiler
    optimizes; R-H7: postgresql-17), and in C when it optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE) also
    macros that call them, as the reference's header shows them (black-box probe, -O0 and -O2, C and C++). */
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 # if defined __OPTIMIZE__ && !defined __cplusplus
 #  define __tolower_l(c, l) __tolower_l ((c), (l))
 #  define __toupper_l(c, l) __toupper_l ((c), (l))
@@ -697,7 +697,7 @@ __NIJI_END_C
 # define isspace(c) __isctype ((c), _ISspace)
 # define isupper(c) __isctype ((c), _ISupper)
 # define isxdigit(c) __isctype ((c), _ISxdigit)
-#if (defined __USE_ISOC99 || defined __USE_ISOC11) && __NIJI_CXX < 1
+#if __NIJI_ISOC >= 1999 && __NIJI_CXX < 1
 #  define isblank(c) __isctype ((c), _ISblank)
 #endif
 /* tolower and toupper are macros in C when the compiler optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE),
@@ -710,11 +710,11 @@ __NIJI_END_C
 
 /* The macros below are macros in C and in C++ (visibility.tsv), except under __NO_CTYPE (above). */
 #ifndef __NO_CTYPE
-#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if defined __USE_MISC || __NIJI_XSI >= 400
 # define _tolower(c) ((int) (*__ctype_tolower_loc ())[(int) (c)])
 # define _toupper(c) ((int) (*__ctype_toupper_loc ())[(int) (c)])
 #endif
-#if defined __USE_MISC || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if defined __USE_MISC || __NIJI_XSI >= 400
 # define isascii(c) ((((c) & ~0x7f)) == 0)
 # define toascii(c) ((c) & 0x7f)
 #endif
@@ -726,7 +726,7 @@ __NIJI_END_C
 # endif
 /* The locale_t forms (POSIX.1-2008) are macros that call the exported functions of the same name (a macro does not
    expand inside its own replacement), so a call behaves exactly as the function does for every locale argument. */
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 # define isalnum_l(c, l) isalnum_l ((c), (l))
 # define isalpha_l(c, l) isalpha_l ((c), (l))
 # define isblank_l(c, l) isblank_l ((c), (l))
@@ -744,7 +744,7 @@ __NIJI_END_C
 /* In C when the compiler optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE; also under __NO_CTYPE), a call to
    tolower_l or toupper_l references __tolower_l or __toupper_l (callsites.tsv; black-box probe of the reference's
    macros and of the symbol an -O2 call references). Not in C++. */
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 # if defined __OPTIMIZE__ && !defined __cplusplus
 #  define tolower_l(c, l) __tolower_l ((c), (l))
 #  define toupper_l(c, l) __toupper_l ((c), (l))

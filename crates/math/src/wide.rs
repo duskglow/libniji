@@ -175,42 +175,18 @@ pub fn exp<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     exp_of(value(&n), mode)
 }
 
-/// [`exp`], [`exp2`] or [`exp10`] (kernel `k`) where it needs no SSE arithmetic: the special
-/// operands and the integer tier ([`wide_int_el`]), so it runs in any MXCSR and gives the same
-/// result and flags in all of them (the slim `long double` head, D-10.140, D-10.142). `None`
-/// where the full function settles the operand itself (exact results at integers, tiny
-/// arguments) or goes on to another tier (overflow and underflow are refused by the tier's
-/// rounding).
-#[inline(always)]
-fn exp_family_any<F: Float>(k: wide_dd::Kernel, x: F, mode: Rounding) -> Option<(F, Status)> {
+/// [`exp`] where it needs no SSE arithmetic: the special operands and the integer tier
+/// ([`wide_int_el`]), so it runs in any MXCSR and gives the same result and flags in all of them
+/// (the slim `long double` head, D-10.140). `None` where [`exp`] goes on to another tier.
+pub fn exp_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
     let n = match exp_special(x, false, false) {
         Ok(n) => n,
         Err(r) => return Some(r),
     };
-    let settled = match k {
-        wide_dd::Kernel::Exp10 => integer(&n).0 || n.top() < -(F::PREC as i32 + 4),
-        wide_dd::Kernel::Exp2 => integer(&n).0 || linear_tiny::<F>(&n),
-        _ => linear_tiny::<F>(&n),
-    };
-    if settled {
+    if linear_tiny::<F>(&n) {
         return None;
     }
-    wide_int_el::eval::<F>(k, &n, mode)
-}
-
-/// [`exp`] in any MXCSR ([`exp_family_any`]).
-pub fn exp_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
-    exp_family_any(wide_dd::Kernel::Exp, x, mode)
-}
-
-/// [`exp2`] in any MXCSR ([`exp_family_any`]).
-pub fn exp2_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
-    exp_family_any(wide_dd::Kernel::Exp2, x, mode)
-}
-
-/// [`exp10`] in any MXCSR ([`exp_family_any`]).
-pub fn exp10_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
-    exp_family_any(wide_dd::Kernel::Exp10, x, mode)
+    wide_int_el::eval::<F>(wide_dd::Kernel::Exp, &n, mode)
 }
 
 /// `exp2(x)` = 2^x; exact for integral `x`.

@@ -13,7 +13,7 @@
 
 __NIJI_BEGIN_C
 
-#if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_XSI >= 450
 # ifndef __NIJI_D_struct_FTW
 #  define __NIJI_D_struct_FTW 1
 struct FTW {
@@ -22,7 +22,7 @@ struct FTW {
 };
 # endif
 #endif
-#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -49,6 +49,19 @@ extern int ftw (const char *, __ftw_func_t, int) __asm__ ("ftw64") __attribute__
 #  endif
 # endif
 #endif
+#if __NIJI_LFS64
+# ifndef __cplusplus
+struct stat64;
+# endif
+# ifndef __NIJI_D___ftw64_func_t
+#  define __NIJI_D___ftw64_func_t 1
+typedef int (*__ftw64_func_t)(char const *, struct stat64 const *, int);
+# endif
+# ifndef __NIJI_D_ftw64
+#  define __NIJI_D_ftw64 1
+extern int ftw64 (const char *, __ftw64_func_t, int) __attribute__ ((__nonnull__ (1, 2)));
+# endif
+#endif
 #if defined __USE_GNU
 # ifndef __cplusplus
 struct stat64;
@@ -65,40 +78,27 @@ typedef int (*__nftw64_func_t)(char const *, struct stat64 const *, int, struct 
 extern int nftw64 (const char *, __nftw64_func_t, int, int) __attribute__ ((__nonnull__ (1, 2)));
 # endif
 #endif
-#if defined __USE_LARGEFILE64
-# ifndef __cplusplus
-struct stat64;
-# endif
-# ifndef __NIJI_D___ftw64_func_t
-#  define __NIJI_D___ftw64_func_t 1
-typedef int (*__ftw64_func_t)(char const *, struct stat64 const *, int);
-# endif
-# ifndef __NIJI_D_ftw64
-#  define __NIJI_D_ftw64 1
-extern int ftw64 (const char *, __ftw64_func_t, int) __attribute__ ((__nonnull__ (1, 2)));
-# endif
-#endif
-#if ((defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) || (defined __USE_GNU)
+#if (__NIJI_XSI >= 450) || (defined __USE_GNU)
 # ifndef __NIJI_D_anon_FTW_ACTIONRETVAL
 #  define __NIJI_D_anon_FTW_ACTIONRETVAL 1
-#  if (((defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined FTW_PHYS) || (((defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined FTW_MOUNT) || (((defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined FTW_CHDIR) || (((defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined FTW_DEPTH) || ((defined __USE_GNU) && !defined FTW_ACTIONRETVAL)
+#  if ((__NIJI_XSI >= 450) && !defined FTW_PHYS) || ((__NIJI_XSI >= 450) && !defined FTW_MOUNT) || ((__NIJI_XSI >= 450) && !defined FTW_CHDIR) || ((__NIJI_XSI >= 450) && !defined FTW_DEPTH) || ((defined __USE_GNU) && !defined FTW_ACTIONRETVAL)
 enum {
-#  if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if __NIJI_XSI >= 450
 #  ifndef FTW_PHYS
   FTW_PHYS = 1,
 #  endif
 #  endif
-#  if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if __NIJI_XSI >= 450
 #  ifndef FTW_MOUNT
   FTW_MOUNT = 2,
 #  endif
 #  endif
-#  if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if __NIJI_XSI >= 450
 #  ifndef FTW_CHDIR
   FTW_CHDIR = 4,
 #  endif
 #  endif
-#  if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if __NIJI_XSI >= 450
 #  ifndef FTW_DEPTH
   FTW_DEPTH = 8,
 #  endif
@@ -110,16 +110,16 @@ enum {
 #  endif
 };
 #  ifndef __LINE__
-#   if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if __NIJI_XSI >= 450
 #   define FTW_PHYS 1
 #   endif
-#   if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if __NIJI_XSI >= 450
 #   define FTW_MOUNT 2
 #   endif
-#   if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if __NIJI_XSI >= 450
 #   define FTW_CHDIR 4
 #   endif
-#   if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if __NIJI_XSI >= 450
 #   define FTW_DEPTH 8
 #   endif
 #   if defined __USE_GNU
@@ -132,8 +132,8 @@ enum {
 #if 1
 # ifndef __NIJI_D_anon_FTW_D
 #  define __NIJI_D_anon_FTW_D 1
-#  if !defined FTW_F || !defined FTW_D || !defined FTW_DNR || !defined FTW_NS || ((defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined FTW_SL) || (((defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined FTW_DP) \
-    || (((defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined FTW_SLN)
+#  if !defined FTW_F || !defined FTW_D || !defined FTW_DNR || !defined FTW_NS || ((defined __USE_MISC || __NIJI_XSI >= 450) && !defined FTW_SL) || ((__NIJI_XSI >= 450) && !defined FTW_DP) \
+    || ((__NIJI_XSI >= 450) && !defined FTW_SLN)
 enum {
 #  ifndef FTW_F
   FTW_F = 0,
@@ -147,17 +147,17 @@ enum {
 #  ifndef FTW_NS
   FTW_NS = 3,
 #  endif
-#  if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if defined __USE_MISC || __NIJI_XSI >= 450
 #  ifndef FTW_SL
   FTW_SL = 4,
 #  endif
 #  endif
-#  if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if __NIJI_XSI >= 450
 #  ifndef FTW_DP
   FTW_DP = 5,
 #  endif
 #  endif
-#  if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if __NIJI_XSI >= 450
 #  ifndef FTW_SLN
   FTW_SLN = 6,
 #  endif
@@ -168,13 +168,13 @@ enum {
 #   define FTW_D 1
 #   define FTW_DNR 2
 #   define FTW_NS 3
-#   if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if defined __USE_MISC || __NIJI_XSI >= 450
 #   define FTW_SL 4
 #   endif
-#   if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if __NIJI_XSI >= 450
 #   define FTW_DP 5
 #   endif
-#   if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if __NIJI_XSI >= 450
 #   define FTW_SLN 6
 #   endif
 #  endif
@@ -214,10 +214,10 @@ enum {
 # define FTW_DNR FTW_DNR
 # define FTW_NS FTW_NS
 #endif
-#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if defined __USE_MISC || __NIJI_XSI >= 450
 # define FTW_SL FTW_SL
 #endif
-#if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_XSI >= 450
 # define FTW_DP FTW_DP
 # define FTW_SLN FTW_SLN
 # define FTW_PHYS FTW_PHYS
@@ -233,7 +233,7 @@ enum {
 # define FTW_SKIP_SIBLINGS FTW_SKIP_SIBLINGS
 #endif
 
-#if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_XSI >= 450
 # ifndef __NIJI_D___nftw_func_t
 #  define __NIJI_D___nftw_func_t 1
 typedef int (*__nftw_func_t)(char const *, struct stat const *, int, struct FTW *);

@@ -1,7 +1,6 @@
 //! D-X.60: in a process the runtime did not start (this test process: another C library's
-//! loader made every thread block), the words at 0x80-0x9b of a thread block (`errno`,
-//! `thread_local` destructor list, heap cache, NUMA hint) and the TID word at 0x2d0 (D-22.10; the
-//! other library's own TID word there) are that library's data. libniji reads
+//! loader made every thread block), the words at 0x80-0x9b of a thread block (`errno`, TID,
+//! `thread_local` destructor list, heap cache, NUMA hint) are that library's data. libniji reads
 //! none of them as a pointer or a decision and writes none: with garbage in all of them (the
 //! heap cache word aimed at page zero, so a use of it as a pointer faults) `errno` still
 //! round-trips through one per-thread address outside the block, the heap allocates and frees
@@ -20,7 +19,7 @@ use niji_boundary::posix::s03_memory as mem;
 use niji_boundary::{process, tb};
 use niji_rt::tls::{ThreadBlock, BLOCK_SIZE};
 
-/// The block's words at 0x80-0x9b (errno, destructor list, heap cache, node) and the TID word at 0x2d0.
+/// The block's words at 0x80-0x9b: errno, TID, destructor list, heap cache, node.
 fn low(b: &ThreadBlock) -> (i32, u32, usize, usize, u32) {
     (b.errno.load(Relaxed), b.tid.load(Relaxed), b.tls_dtors.load(Relaxed), b.heap_cache.load(Relaxed), b.node.load(Relaxed))
 }
@@ -70,8 +69,8 @@ fn foreign_block_low_words_neither_trusted_nor_written() {
         let first = ask();
         let expect = [1, 1, 4242, 1, 1, 1];
         assert_eq!(first, expect, "the answers with the block as the other library left it");
-        assert_eq!(during, expect, "the answers with garbage in the block's words 0x80-0x9b and its TID word at 0x2d0");
-        assert_eq!(after, planted, "no word at 0x80-0x9b, nor the TID word at 0x2d0, of the other library's block was written");
+        assert_eq!(during, expect, "the answers with garbage in the block's words 0x80-0x9b");
+        assert_eq!(after, planted, "no word at 0x80-0x9b of the other library's block was written");
         assert_ne!(word, planted.3, "the heap's general paths read the cache word at 0x90 of the other library's block");
     })
     .join()

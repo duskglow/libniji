@@ -833,6 +833,25 @@ const ASCII_EQUIVALENTS: [(u32, &str); 33] = [
     (0x2215, "/"),
     (0x3000, " "),
 ];
+const ASCII_EQUIVALENT_SRC: [&str; 33] = ascii_columns().0;
+const ASCII_KEYS: [u32; 33] = ascii_columns().1;
+niji_kernel::str_pool!(
+    /// The replacements of [`ASCII_EQUIVALENTS`], row for row, as a string pool: [`ASCII_EQUIVALENTS`] is read at
+    /// build time only, so the program holds no pointer table (D-X.1001; docs/plans/RELRO-TABLES.md T6).
+    AsciiEquivalents = ASCII_EQUIVALENT_SRC
+);
+
+/// [`ASCII_EQUIVALENTS`] as its two columns (at build time).
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, reason = "a const fn: an error fails the build")]
+const fn ascii_columns() -> ([&'static str; 33], [u32; 33]) {
+    let mut out = ([""; 33], [0u32; 33]);
+    let mut i = 0;
+    while i < 33 {
+        (out.1[i], out.0[i]) = ASCII_EQUIVALENTS[i];
+        i += 1;
+    }
+    out
+}
 
 /// The built-in locales' transliteration of `c` (D-6.9), with [`ASCII_EQUIVALENTS`] applied:
 /// in `C.UTF-8` (`full`), its full decomposition without combining marks; in `C` and `POSIX`,
@@ -862,8 +881,8 @@ pub fn derived_translit(c: u32, full: bool, out: &mut [u32; 32]) -> Option<usize
         if full && (crate::unicode::combining_class(d) != 0 || crate::unicode::is_combining(d)) {
             continue;
         }
-        match ASCII_EQUIVALENTS.iter().find(|(k, _)| *k == d) {
-            Some((_, s)) => s.bytes().try_for_each(|b| push(u32::from(b), &mut len))?,
+        match ASCII_KEYS.iter().position(|&k| k == d) {
+            Some(i) => <AsciiEquivalents as niji_kernel::strpool::Pool>::get(i)?.bytes().try_for_each(|b| push(u32::from(b), &mut len))?,
             None => push(d, &mut len)?,
         }
     }
@@ -1270,6 +1289,22 @@ fn untag(t: usize, addr: usize, charmap_at: &dyn Fn(usize) -> &'static Charmap) 
 mod tests {
     use super::*;
     use crate::text::{Decoded, MbState};
+
+    // no spec clause: the transliteration replacements' string pool (D-X.1001, D-6.9): every row reads
+    // back as its source, and each key transliterates to its replacement.
+    #[test]
+    fn ascii_equivalents_pool_reads_back_as_its_source() {
+        use niji_kernel::strpool::{mismatch, Pool};
+        assert_eq!(mismatch::<AsciiEquivalents>(&ASCII_EQUIVALENT_SRC), None);
+        for (i, &(k, rep)) in ASCII_EQUIVALENTS.iter().enumerate() {
+            assert_eq!((ASCII_KEYS[i], AsciiEquivalents::get(i)), (k, Some(rep)), "row {i}");
+            let mut out = [0u32; 32];
+            let n = derived_translit(k, true, &mut out).unwrap();
+            // U+2044 itself is a fraction's slash, set off by spaces.
+            let want = if k == 0x2044 { alloc::format!(" {rep} ") } else { rep.into() };
+            assert_eq!(out[..n].iter().map(|&c| char::from_u32(c).unwrap()).collect::<alloc::string::String>(), want, "U+{k:04X}");
+        }
+    }
 
     /// The UTF-8 decoder agrees with `text::decode` on every sequence of up to four bytes drawn
     /// from the bytes that matter at each position (leads, every continuation boundary, ASCII

@@ -55,12 +55,6 @@ struct shminfo {
 };
 # endif
 #endif
-#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_pid_t
-#  define __NIJI_D_pid_t 1
-typedef int pid_t;
-# endif
-#endif
 #if 1
 # ifndef __NIJI_D_shmatt_t
 #  define __NIJI_D_shmatt_t 1
@@ -78,6 +72,14 @@ typedef unsigned long size_t;
 #  define __NIJI_D_time_t 1
 typedef long time_t;
 # endif
+#endif
+#if __NIJI_XSI >= 400
+# ifndef __NIJI_D_pid_t
+#  define __NIJI_D_pid_t 1
+typedef int pid_t;
+# endif
+#endif
+#if 1
 # ifndef __NIJI_D_shmat
 #  define __NIJI_D_shmat 1
 extern void *shmat (int, const void *, int) __NIJI_NOTHROW;

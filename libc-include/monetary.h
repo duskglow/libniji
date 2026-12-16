@@ -10,7 +10,7 @@
 
 __NIJI_BEGIN_C
 
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_struct___locale_struct
 #  define __NIJI_D_struct___locale_struct 1
 struct __locale_struct {
@@ -414,7 +414,7 @@ typedef long ssize_t;
 #  endif
 # endif
 #endif
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D___locale_t
 #  define __NIJI_D___locale_t 1
 typedef struct __locale_struct * __locale_t;
@@ -430,7 +430,7 @@ typedef struct __locale_struct * locale_t;
 extern ssize_t strfmon (char *, size_t, const char *, ...) __NIJI_NOTHROW __attribute__ ((__format__ (__strfmon__, 3, 4)));
 # endif
 #endif
-#if defined __USE_XOPEN2K8
+#if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_strfmon_l
 #  define __NIJI_D_strfmon_l 1
 extern ssize_t strfmon_l (char *, size_t, locale_t, const char *, ...) __NIJI_NOTHROW __attribute__ ((__format__ (__strfmon__, 4, 5)));

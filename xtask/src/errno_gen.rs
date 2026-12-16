@@ -11,6 +11,19 @@ pub(crate) const OUT: &str = "crates/kernel/src/errno_list.rs";
 /// The headers read, in order, relative to the UAPI include directory.
 const HEADERS: [&str; 2] = ["asm-generic/errno-base.h", "asm-generic/errno.h"];
 
+/// The headers' pinned copies (from linux-libc-dev 6.8.0, spec/errno/README.md): the default `--uapi`, so
+/// [`OUT`] is generated from the tree alone and `errno-gen-check` reproduces it on any host.
+const PINNED: &str = "spec/errno";
+
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("errno-gen-check", check),
+];
+
+/// `errno-gen-check`: [`OUT`] is what the pinned headers give.
+fn check(root: &Path) -> Result<(), String> {
+    run(root, &["--check".to_string()])
+}
+
 /// The errors of the headers' text: `(name, number, comment)` per number in ascending order, and
 /// `(alias, name)` per alias in name order.
 #[allow(clippy::type_complexity)]
@@ -68,11 +81,12 @@ pub(crate) fn render(nums: &[(String, u16, String)], aliases: &[(String, String)
 /// Generate [`OUT`] (or, with `check`, fail if it differs from what the headers give).
 pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let check = args.iter().any(|a| a == "--check");
-    let uapi = args.iter().position(|a| a == "--uapi").and_then(|i| args.get(i + 1)).map_or("/usr/include", String::as_str);
+    let pinned = root.join(PINNED);
+    let uapi = args.iter().position(|a| a == "--uapi").and_then(|i| args.get(i + 1)).map_or(pinned.as_path(), Path::new);
     let mut text = String::new();
     for h in HEADERS {
-        let p = Path::new(uapi).join(h);
-        text.push_str(&fs::read_to_string(&p).map_err(|e| format!("{}: {e} (install the Linux UAPI headers or pass --uapi <dir>)", p.display()))?);
+        let p = uapi.join(h);
+        text.push_str(&fs::read_to_string(&p).map_err(|e| format!("{}: {e} (the pinned copies under spec/errno, or pass --uapi <dir>)", p.display()))?);
     }
     let (nums, aliases) = parse(&text)?;
     let out = render(&nums, &aliases);

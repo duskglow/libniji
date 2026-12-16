@@ -8,13 +8,13 @@
 #endif
 
 #include <features.h>
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
 # include <signal.h>
 #endif
 
 __NIJI_BEGIN_C
 
-#if !defined __USE_XOPEN2K8 && (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_POSIX < 200809 && __NIJI_XSI >= 450
 # ifndef __NIJI_D_struct_timeval
 #  define __NIJI_D_struct_timeval 1
 struct timeval {
@@ -480,17 +480,7 @@ typedef unsigned int __useconds_t;
 typedef int pid_t;
 # endif
 #endif
-#if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_pthread_attr_t
-#  define __NIJI_D_pthread_attr_t 1
-union pthread_attr_t {
-  char __size[56];
-  long __align;
-};
-typedef union pthread_attr_t pthread_attr_t;
-# endif
-#endif
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
 # ifndef __NIJI_D_id_t
 #  define __NIJI_D_id_t 1
 typedef unsigned int id_t;
@@ -505,6 +495,16 @@ typedef enum {
 } idtype_t;
 # endif
 #endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+# ifndef __NIJI_D_pthread_attr_t
+#  define __NIJI_D_pthread_attr_t 1
+union pthread_attr_t {
+  char __size[56];
+  long __align;
+};
+typedef union pthread_attr_t pthread_attr_t;
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D_wait
 #  define __NIJI_D_wait 1
@@ -513,6 +513,12 @@ extern __pid_t wait (int *);
 # ifndef __NIJI_D_waitpid
 #  define __NIJI_D_waitpid 1
 extern __pid_t waitpid (__pid_t, int *, int);
+# endif
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+# ifndef __NIJI_D_waitid
+#  define __NIJI_D_waitid 1
+extern int waitid (idtype_t, __id_t, siginfo_t *, int);
 # endif
 #endif
 #if defined __USE_MISC
@@ -524,19 +530,13 @@ struct rusage;
 extern __pid_t wait4 (__pid_t, int *, int, struct rusage *) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
+#if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 450)
 # ifndef __cplusplus
 struct rusage;
 # endif
 # ifndef __NIJI_D_wait3
 #  define __NIJI_D_wait3 1
 extern __pid_t wait3 (int *, int, struct rusage *) __NIJI_NOTHROW;
-# endif
-#endif
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_waitid
-#  define __NIJI_D_waitid 1
-extern int waitid (idtype_t, __id_t, siginfo_t *, int);
 # endif
 #endif
 #if 1
@@ -548,7 +548,7 @@ extern int waitid (idtype_t, __id_t, siginfo_t *, int);
 #  define WUNTRACED 2
 # endif
 #endif
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
 # ifndef WSTOPPED
 #  define WSTOPPED 2
 # endif
@@ -602,7 +602,7 @@ extern int waitid (idtype_t, __id_t, siginfo_t *, int);
 # define WIFSTOPPED(status) (((status) & 0xff) == 0x7f)
 #endif
 
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
 # define WIFCONTINUED(status) ((status) == 0xffff)
 #endif
 

@@ -12,7 +12,7 @@
 __NIJI_BEGIN_C
 
 #if 1
-# if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# if __NIJI_POSIX >= 199309
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -23,7 +23,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#  if __NIJI_POSIX >= 199309
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -79,7 +79,7 @@ struct aiocb {
   char __glibc_reserved[32];
 };
 # endif
-# if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# if __NIJI_POSIX >= 199309
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -90,7 +90,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#  if __NIJI_POSIX >= 199309
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -138,23 +138,8 @@ struct timespec {
 #  endif
 # endif
 #endif
-#if defined __USE_GNU
-# ifndef __NIJI_D_struct_aioinit
-#  define __NIJI_D_struct_aioinit 1
-struct aioinit {
-  int aio_threads;
-  int aio_num;
-  int aio_locks;
-  int aio_usedba;
-  int aio_debug;
-  int aio_numusers;
-  int aio_idle_time;
-  int aio_reserved;
-};
-# endif
-#endif
-#if defined __USE_LARGEFILE64
-# if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if __NIJI_LFS64
+# if __NIJI_POSIX >= 199309
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -165,7 +150,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#  if __NIJI_POSIX >= 199309
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -221,7 +206,22 @@ struct aiocb64 {
 };
 # endif
 #endif
-#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if defined __USE_GNU
+# ifndef __NIJI_D_struct_aioinit
+#  define __NIJI_D_struct_aioinit 1
+struct aioinit {
+  int aio_threads;
+  int aio_num;
+  int aio_locks;
+  int aio_usedba;
+  int aio_debug;
+  int aio_numusers;
+  int aio_idle_time;
+  int aio_reserved;
+};
+# endif
+#endif
+#if __NIJI_POSIX >= 199309
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -239,7 +239,7 @@ union pthread_attr_t {
 };
 typedef union pthread_attr_t pthread_attr_t;
 # endif
-# if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+# if __NIJI_POSIX >= 199309
 # ifndef __NIJI_D_union_sigval
 #  define __NIJI_D_union_sigval 1
 union sigval {
@@ -250,7 +250,7 @@ union sigval {
 # endif
 # ifndef __NIJI_D___sigval_t
 #  define __NIJI_D___sigval_t 1
-#  if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#  if __NIJI_POSIX >= 199309
 typedef union sigval __sigval_t;
 #  else
 typedef union {
@@ -382,16 +382,7 @@ extern int lio_listio (int, struct aiocb *const *, int, struct sigevent *) __NIJ
 #  endif
 # endif
 #endif
-#if defined __USE_GNU
-# ifndef __cplusplus
-struct aioinit;
-# endif
-# ifndef __NIJI_D_aio_init
-#  define __NIJI_D_aio_init 1
-extern void aio_init (const struct aioinit *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if defined __USE_LARGEFILE64
+#if __NIJI_LFS64
 # ifndef __cplusplus
 struct aiocb64;
 # endif
@@ -449,6 +440,15 @@ struct sigevent;
 # ifndef __NIJI_D_lio_listio64
 #  define __NIJI_D_lio_listio64 1
 extern int lio_listio64 (int, struct aiocb64 *const *, int, struct sigevent *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+#endif
+#if defined __USE_GNU
+# ifndef __cplusplus
+struct aioinit;
+# endif
+# ifndef __NIJI_D_aio_init
+#  define __NIJI_D_aio_init 1
+extern void aio_init (const struct aioinit *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
 #if 1

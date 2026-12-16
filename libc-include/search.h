@@ -177,7 +177,7 @@ extern void tdestroy (void *, __free_fn_t);
 extern void twalk_r (const void *, void (*) (const void *, VISIT, void *), void *);
 # endif
 #endif
-#if defined __USE_MISC || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if defined __USE_MISC || __NIJI_XSI >= 450
 # ifndef __NIJI_D_insque
 #  define __NIJI_D_insque 1
 extern void insque (void *, void *) __NIJI_NOTHROW;

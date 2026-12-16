@@ -1,0 +1,13 @@
+# RELRO-STRPOOL-CORE plants (docs/plans/RELRO-TABLES.md S2; D-X.1001 pools, D-X.1002 guard)
+# The RELRO bound on every link of libc.so.6 (CR-RELRO-STRPOOL-ERRNO-3-R2): the bound comes from the profile and is applied in the checks both links run.
+bound-not-shipped | xtask/src/so/libc_so.rs | lit:(profile == Profile::Release).then_some(LIBC_RELRO_PAGES) ==> (profile == Profile::Fast).then_some(LIBC_RELRO_PAGES) | cargo test -p xtask -- relro_bound | msg:relro_bound_holds_for_the_shipped_profile_on_every_link.*FAILED|panicked
+bound-not-applied | xtask/src/so/libc_so.rs | lit:c.relro_pages.map_or(Ok(()), |bound| relro_pages_errors(map, bound)) ==> c.relro_pages.map_or(Ok(()), |bound| relro_pages_errors(map, bound + 1)) | cargo test -p xtask -- relro_bound | msg:relro_bound_holds_for_the_shipped_profile_on_every_link.*FAILED|panicked
+# S1 review note 4: a dropped pool row, and the string-table allowlist removed.
+pool-drops-last-row | crates/kernel/src/strpool.rs | lit:    while i < N { ==>     while i + 1 < N { | cargo test -p niji --lib -- pool_reads_back text_pools_read_back | msg:pool_reads_back_as_its_source.*FAILED|text_pools_read_back_as_their_sources.*FAILED|panicked
+allowlist-removed | xtask/src/so/checks.rs | lit:let abi = STRING_TABLE_ABI.iter().any(|a| name == format!(".data.rel.ro.{a}")); ==> let abi = false; | cargo test -p xtask -- string_tables | msg:string_tables_count_relocations_into_rodata.*FAILED|panicked
+# S2: the converted tables read back as their sources.
+tunable-type-wrong-row | crates/core/src/config.rs | lit:out.1[i] = GLIBC_TUNABLE_TYPES[i].1; ==> out.1[i] = GLIBC_TUNABLE_TYPES[(i + 1) % 41].1; | cargo test -p niji --lib -- config::tests | msg:tunable_pool_reads_back_as_its_source.*FAILED|panicked
+portable-search-skips | crates/core/src/charmap/mod.rs | lit:Greater => hi = mid, ==> Greater => hi = mid.saturating_sub(1), | cargo test -p niji --lib -- charmap::tests | msg:portable_pool_reads_back_as_its_source.*FAILED|panicked
+rcode-empty-name-lost | crates/core/src/names/dns/text.rs | lit:Name::Static(RcodeNames::get_c(i).unwrap_or(b"\0")) ==> Name::Static(RcodeNames::get_c(i).unwrap_or(b"?\0")) | cargo test -p niji --lib -- names::dns::text::tests | msg:text_pools_read_back_as_their_sources.*FAILED|panicked
+# S1 review note 2: errno_list.rs is generated from the pinned headers, and the check reads them.
+pinned-header-changed | spec/errno/asm-generic/errno.h | perl:s/(#define\tEBADMSG\t\t)74/${1}75/ | cargo xtask errno-gen --check | msg:errno_list.rs is stale

@@ -286,6 +286,7 @@ range glibc reserves as unused, so a block glibc's `ld.so` laid out is also a va
 | Offset | Field | Purpose |
 |---|---|---|
 | 0x80 | `errno` | this thread's `errno`; `__errno_location` returns its address (D-2.1) |
+| 0x84 | `tid` | kernel thread ID, cleared by the kernel at exit |
 | 0x88 | `tls_dtors` | C++ `thread_local` destructor list |
 | 0x90, 0x98 | `heap_cache`, `node` | the thread's allocator cache and NUMA node (D-3.10, D-3.11) |
 | 0xa0 | `thread` | the thread descriptor (D-22.9) |
@@ -296,9 +297,7 @@ range glibc reserves as unused, so a block glibc's `ld.so` laid out is also a va
 | 0x130 | `res` | the thread's resolver state (`__res_state()`) |
 | 0x138 | `view` | the thread's current pre-decoded locale view (D-7.13) |
 | 0x140 | `cache[..]` | one cache line of per-thread cache words; each owner validates what it reads (first owner: the time-zone period cache) |
-| 0x180-0x2d0 | | reserved for later phases (0x2c0-0x2d0 kept free, D-22.10) |
-| 0x2d0 | `tid` | kernel thread ID, cleared by the kernel at exit; at glibc's offset, which Chromium's sandbox code reads through `pthread_self()` (D-22.10) |
-| 0x2d8-0x300 | | reserved for later phases |
+| 0x180-0x300 | | reserved for later phases |
 
 Hot paths read these words with **one `%fs`-relative load** through `tb::read`
 ([crates/boundary/src/tb.rs](../crates/boundary/src/tb.rs), category *tb-field*). Callers name

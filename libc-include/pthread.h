@@ -67,63 +67,6 @@ struct _pthread_cleanup_buffer {
   struct _pthread_cleanup_buffer * __prev;
 };
 # endif
-#endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __NIJI_D_pthread_barrier_t
-#  define __NIJI_D_pthread_barrier_t 1
-typedef union {
-  char __size[32];
-  long __align;
-} pthread_barrier_t;
-# endif
-# ifndef __NIJI_D_pthread_barrierattr_t
-#  define __NIJI_D_pthread_barrierattr_t 1
-typedef union {
-  char __size[4];
-  int __align;
-} pthread_barrierattr_t;
-# endif
-# ifndef __NIJI_D_pthread_spinlock_t
-#  define __NIJI_D_pthread_spinlock_t 1
-typedef int volatile pthread_spinlock_t;
-# endif
-#endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_struct___pthread_rwlock_arch_t
-#  define __NIJI_D_struct___pthread_rwlock_arch_t 1
-struct __pthread_rwlock_arch_t {
-  unsigned int __readers;
-  unsigned int __writers;
-  unsigned int __wrphase_futex;
-  unsigned int __writers_futex;
-  unsigned int __pad3;
-  unsigned int __pad4;
-  int __cur_writer;
-  int __shared;
-  signed char __rwelision;
-  unsigned char __pad1[7];
-  unsigned long __pad2;
-  unsigned int __flags;
-  int : 32;
-};
-# endif
-# ifndef __NIJI_D_pthread_rwlock_t
-#  define __NIJI_D_pthread_rwlock_t 1
-typedef union {
-  struct __pthread_rwlock_arch_t __data;
-  char __size[56];
-  long __align;
-} pthread_rwlock_t;
-# endif
-# ifndef __NIJI_D_pthread_rwlockattr_t
-#  define __NIJI_D_pthread_rwlockattr_t 1
-typedef union {
-  char __size[8];
-  long __align;
-} pthread_rwlockattr_t;
-# endif
-#endif
-#if 1
 # ifndef __NIJI_D___jmp_buf
 #  define __NIJI_D___jmp_buf 1
 typedef long __jmp_buf[8];
@@ -244,167 +187,59 @@ typedef int pthread_once_t;
 typedef unsigned long pthread_t;
 # endif
 #endif
-#if (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_pthread_getconcurrency
-#  define __NIJI_D_pthread_getconcurrency 1
-extern int pthread_getconcurrency (void) __NIJI_NOTHROW;
+#if __NIJI_POSIX >= 200112
+# ifndef __NIJI_D_pthread_barrier_t
+#  define __NIJI_D_pthread_barrier_t 1
+typedef union {
+  char __size[32];
+  long __align;
+} pthread_barrier_t;
 # endif
-# ifndef __NIJI_D_pthread_setconcurrency
-#  define __NIJI_D_pthread_setconcurrency 1
-extern int pthread_setconcurrency (int) __NIJI_NOTHROW;
+# ifndef __NIJI_D_pthread_barrierattr_t
+#  define __NIJI_D_pthread_barrierattr_t 1
+typedef union {
+  char __size[4];
+  int __align;
+} pthread_barrierattr_t;
 # endif
-#endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __NIJI_D_pthread_attr_getstack
-#  define __NIJI_D_pthread_attr_getstack 1
-extern int pthread_attr_getstack (const pthread_attr_t *, void **, size_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 3)));
-# endif
-# ifndef __NIJI_D_pthread_attr_setstack
-#  define __NIJI_D_pthread_attr_setstack 1
-extern int pthread_attr_setstack (pthread_attr_t *, void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_barrier_destroy
-#  define __NIJI_D_pthread_barrier_destroy 1
-extern int pthread_barrier_destroy (pthread_barrier_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_barrier_init
-#  define __NIJI_D_pthread_barrier_init 1
-extern int pthread_barrier_init (pthread_barrier_t *, const pthread_barrierattr_t *, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_barrier_wait
-#  define __NIJI_D_pthread_barrier_wait 1
-extern int pthread_barrier_wait (pthread_barrier_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_barrierattr_destroy
-#  define __NIJI_D_pthread_barrierattr_destroy 1
-extern int pthread_barrierattr_destroy (pthread_barrierattr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_barrierattr_getpshared
-#  define __NIJI_D_pthread_barrierattr_getpshared 1
-extern int pthread_barrierattr_getpshared (const pthread_barrierattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-# ifndef __NIJI_D_pthread_barrierattr_init
-#  define __NIJI_D_pthread_barrierattr_init 1
-extern int pthread_barrierattr_init (pthread_barrierattr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_barrierattr_setpshared
-#  define __NIJI_D_pthread_barrierattr_setpshared 1
-extern int pthread_barrierattr_setpshared (pthread_barrierattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_condattr_getclock
-#  define __NIJI_D_pthread_condattr_getclock 1
-extern int pthread_condattr_getclock (const pthread_condattr_t *, __clockid_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-# ifndef __NIJI_D_pthread_condattr_setclock
-#  define __NIJI_D_pthread_condattr_setclock 1
-extern int pthread_condattr_setclock (pthread_condattr_t *, __clockid_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_getcpuclockid
-#  define __NIJI_D_pthread_getcpuclockid 1
-extern int pthread_getcpuclockid (pthread_t, __clockid_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
-# endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_pthread_mutex_timedlock
-#  define __NIJI_D_pthread_mutex_timedlock 1
-extern int pthread_mutex_timedlock (pthread_mutex_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-# ifndef __NIJI_D_pthread_mutexattr_getrobust
-#  define __NIJI_D_pthread_mutexattr_getrobust 1
-extern int pthread_mutexattr_getrobust (const pthread_mutexattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-# ifndef __NIJI_D_pthread_mutexattr_setrobust
-#  define __NIJI_D_pthread_mutexattr_setrobust 1
-extern int pthread_mutexattr_setrobust (pthread_mutexattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_pthread_rwlock_timedrdlock
-#  define __NIJI_D_pthread_rwlock_timedrdlock 1
-extern int pthread_rwlock_timedrdlock (pthread_rwlock_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_pthread_rwlock_timedwrlock
-#  define __NIJI_D_pthread_rwlock_timedwrlock 1
-extern int pthread_rwlock_timedwrlock (pthread_rwlock_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-# ifndef __NIJI_D_pthread_spin_destroy
-#  define __NIJI_D_pthread_spin_destroy 1
-extern int pthread_spin_destroy (volatile pthread_spinlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_spin_init
-#  define __NIJI_D_pthread_spin_init 1
-extern int pthread_spin_init (volatile pthread_spinlock_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_spin_lock
-#  define __NIJI_D_pthread_spin_lock 1
-extern int pthread_spin_lock (volatile pthread_spinlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_spin_trylock
-#  define __NIJI_D_pthread_spin_trylock 1
-extern int pthread_spin_trylock (volatile pthread_spinlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_spin_unlock
-#  define __NIJI_D_pthread_spin_unlock 1
-extern int pthread_spin_unlock (volatile pthread_spinlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# ifndef __NIJI_D_pthread_spinlock_t
+#  define __NIJI_D_pthread_spinlock_t 1
+typedef int volatile pthread_spinlock_t;
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_pthread_rwlock_destroy
-#  define __NIJI_D_pthread_rwlock_destroy 1
-extern int pthread_rwlock_destroy (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
+# ifndef __NIJI_D_struct___pthread_rwlock_arch_t
+#  define __NIJI_D_struct___pthread_rwlock_arch_t 1
+struct __pthread_rwlock_arch_t {
+  unsigned int __readers;
+  unsigned int __writers;
+  unsigned int __wrphase_futex;
+  unsigned int __writers_futex;
+  unsigned int __pad3;
+  unsigned int __pad4;
+  int __cur_writer;
+  int __shared;
+  signed char __rwelision;
+  unsigned char __pad1[7];
+  unsigned long __pad2;
+  unsigned int __flags;
+  int : 32;
+};
 # endif
-# ifndef __NIJI_D_pthread_rwlock_init
-#  define __NIJI_D_pthread_rwlock_init 1
-extern int pthread_rwlock_init (pthread_rwlock_t *, const pthread_rwlockattr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# ifndef __NIJI_D_pthread_rwlock_t
+#  define __NIJI_D_pthread_rwlock_t 1
+typedef union {
+  struct __pthread_rwlock_arch_t __data;
+  char __size[56];
+  long __align;
+} pthread_rwlock_t;
 # endif
-# ifndef __NIJI_D_pthread_rwlock_rdlock
-#  define __NIJI_D_pthread_rwlock_rdlock 1
-extern int pthread_rwlock_rdlock (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_rwlock_tryrdlock
-#  define __NIJI_D_pthread_rwlock_tryrdlock 1
-extern int pthread_rwlock_tryrdlock (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_rwlock_trywrlock
-#  define __NIJI_D_pthread_rwlock_trywrlock 1
-extern int pthread_rwlock_trywrlock (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_rwlock_unlock
-#  define __NIJI_D_pthread_rwlock_unlock 1
-extern int pthread_rwlock_unlock (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_rwlock_wrlock
-#  define __NIJI_D_pthread_rwlock_wrlock 1
-extern int pthread_rwlock_wrlock (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_rwlockattr_destroy
-#  define __NIJI_D_pthread_rwlockattr_destroy 1
-extern int pthread_rwlockattr_destroy (pthread_rwlockattr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_rwlockattr_getkind_np
-#  define __NIJI_D_pthread_rwlockattr_getkind_np 1
-extern int pthread_rwlockattr_getkind_np (const pthread_rwlockattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-# ifndef __NIJI_D_pthread_rwlockattr_getpshared
-#  define __NIJI_D_pthread_rwlockattr_getpshared 1
-extern int pthread_rwlockattr_getpshared (const pthread_rwlockattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-# ifndef __NIJI_D_pthread_rwlockattr_init
-#  define __NIJI_D_pthread_rwlockattr_init 1
-extern int pthread_rwlockattr_init (pthread_rwlockattr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_rwlockattr_setkind_np
-#  define __NIJI_D_pthread_rwlockattr_setkind_np 1
-extern int pthread_rwlockattr_setkind_np (pthread_rwlockattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_rwlockattr_setpshared
-#  define __NIJI_D_pthread_rwlockattr_setpshared 1
-extern int pthread_rwlockattr_setpshared (pthread_rwlockattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# ifndef __NIJI_D_pthread_rwlockattr_t
+#  define __NIJI_D_pthread_rwlockattr_t 1
+typedef union {
+  char __size[8];
+  long __align;
+} pthread_rwlockattr_t;
 # endif
 #endif
 #if 1
@@ -693,10 +528,189 @@ extern void __pthread_unregister_cancel (__pthread_unwind_buf_t *);
 extern void __pthread_unwind_next (__pthread_unwind_buf_t *) __attribute__ ((__noreturn__));
 # endif
 #endif
-#if __NIJI_DYNSTACK || ((defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8))
+#if __NIJI_DYNSTACK || (__NIJI_POSIX >= 1 && __NIJI_POSIX < 200112)
 # ifndef __NIJI_D___sysconf
 #  define __NIJI_D___sysconf 1
 extern long int __sysconf (int) __NIJI_NOTHROW;
+# endif
+#endif
+#if __NIJI_POSIX >= 200112
+# ifndef __NIJI_D_pthread_attr_getstack
+#  define __NIJI_D_pthread_attr_getstack 1
+extern int pthread_attr_getstack (const pthread_attr_t *, void **, size_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 3)));
+# endif
+# ifndef __NIJI_D_pthread_attr_setstack
+#  define __NIJI_D_pthread_attr_setstack 1
+extern int pthread_attr_setstack (pthread_attr_t *, void *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_barrier_destroy
+#  define __NIJI_D_pthread_barrier_destroy 1
+extern int pthread_barrier_destroy (pthread_barrier_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_barrier_init
+#  define __NIJI_D_pthread_barrier_init 1
+extern int pthread_barrier_init (pthread_barrier_t *, const pthread_barrierattr_t *, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_barrier_wait
+#  define __NIJI_D_pthread_barrier_wait 1
+extern int pthread_barrier_wait (pthread_barrier_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_barrierattr_destroy
+#  define __NIJI_D_pthread_barrierattr_destroy 1
+extern int pthread_barrierattr_destroy (pthread_barrierattr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_barrierattr_getpshared
+#  define __NIJI_D_pthread_barrierattr_getpshared 1
+extern int pthread_barrierattr_getpshared (const pthread_barrierattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+# ifndef __NIJI_D_pthread_barrierattr_init
+#  define __NIJI_D_pthread_barrierattr_init 1
+extern int pthread_barrierattr_init (pthread_barrierattr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_barrierattr_setpshared
+#  define __NIJI_D_pthread_barrierattr_setpshared 1
+extern int pthread_barrierattr_setpshared (pthread_barrierattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_condattr_getclock
+#  define __NIJI_D_pthread_condattr_getclock 1
+extern int pthread_condattr_getclock (const pthread_condattr_t *, __clockid_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+# ifndef __NIJI_D_pthread_condattr_setclock
+#  define __NIJI_D_pthread_condattr_setclock 1
+extern int pthread_condattr_setclock (pthread_condattr_t *, __clockid_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_getcpuclockid
+#  define __NIJI_D_pthread_getcpuclockid 1
+extern int pthread_getcpuclockid (pthread_t, __clockid_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_pthread_mutex_timedlock
+#  define __NIJI_D_pthread_mutex_timedlock 1
+extern int pthread_mutex_timedlock (pthread_mutex_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+# ifndef __NIJI_D_pthread_mutexattr_getrobust
+#  define __NIJI_D_pthread_mutexattr_getrobust 1
+extern int pthread_mutexattr_getrobust (const pthread_mutexattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+# ifndef __NIJI_D_pthread_mutexattr_setrobust
+#  define __NIJI_D_pthread_mutexattr_setrobust 1
+extern int pthread_mutexattr_setrobust (pthread_mutexattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_pthread_rwlock_timedrdlock
+#  define __NIJI_D_pthread_rwlock_timedrdlock 1
+extern int pthread_rwlock_timedrdlock (pthread_rwlock_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_pthread_rwlock_timedwrlock
+#  define __NIJI_D_pthread_rwlock_timedwrlock 1
+extern int pthread_rwlock_timedwrlock (pthread_rwlock_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+# ifndef __NIJI_D_pthread_spin_destroy
+#  define __NIJI_D_pthread_spin_destroy 1
+extern int pthread_spin_destroy (volatile pthread_spinlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_spin_init
+#  define __NIJI_D_pthread_spin_init 1
+extern int pthread_spin_init (volatile pthread_spinlock_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_spin_lock
+#  define __NIJI_D_pthread_spin_lock 1
+extern int pthread_spin_lock (volatile pthread_spinlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_spin_trylock
+#  define __NIJI_D_pthread_spin_trylock 1
+extern int pthread_spin_trylock (volatile pthread_spinlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_spin_unlock
+#  define __NIJI_D_pthread_spin_unlock 1
+extern int pthread_spin_unlock (volatile pthread_spinlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
+# ifndef __NIJI_D_pthread_rwlock_destroy
+#  define __NIJI_D_pthread_rwlock_destroy 1
+extern int pthread_rwlock_destroy (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_rwlock_init
+#  define __NIJI_D_pthread_rwlock_init 1
+extern int pthread_rwlock_init (pthread_rwlock_t *, const pthread_rwlockattr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_rwlock_rdlock
+#  define __NIJI_D_pthread_rwlock_rdlock 1
+extern int pthread_rwlock_rdlock (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_rwlock_tryrdlock
+#  define __NIJI_D_pthread_rwlock_tryrdlock 1
+extern int pthread_rwlock_tryrdlock (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_rwlock_trywrlock
+#  define __NIJI_D_pthread_rwlock_trywrlock 1
+extern int pthread_rwlock_trywrlock (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_rwlock_unlock
+#  define __NIJI_D_pthread_rwlock_unlock 1
+extern int pthread_rwlock_unlock (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_rwlock_wrlock
+#  define __NIJI_D_pthread_rwlock_wrlock 1
+extern int pthread_rwlock_wrlock (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_rwlockattr_destroy
+#  define __NIJI_D_pthread_rwlockattr_destroy 1
+extern int pthread_rwlockattr_destroy (pthread_rwlockattr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_rwlockattr_getkind_np
+#  define __NIJI_D_pthread_rwlockattr_getkind_np 1
+extern int pthread_rwlockattr_getkind_np (const pthread_rwlockattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+# ifndef __NIJI_D_pthread_rwlockattr_getpshared
+#  define __NIJI_D_pthread_rwlockattr_getpshared 1
+extern int pthread_rwlockattr_getpshared (const pthread_rwlockattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+# ifndef __NIJI_D_pthread_rwlockattr_init
+#  define __NIJI_D_pthread_rwlockattr_init 1
+extern int pthread_rwlockattr_init (pthread_rwlockattr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_rwlockattr_setkind_np
+#  define __NIJI_D_pthread_rwlockattr_setkind_np 1
+extern int pthread_rwlockattr_setkind_np (pthread_rwlockattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_rwlockattr_setpshared
+#  define __NIJI_D_pthread_rwlockattr_setpshared 1
+extern int pthread_rwlockattr_setpshared (pthread_rwlockattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D_pthread_mutex_consistent
+#  define __NIJI_D_pthread_mutex_consistent 1
+extern int pthread_mutex_consistent (pthread_mutex_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+# ifndef __NIJI_D_pthread_mutexattr_gettype
+#  define __NIJI_D_pthread_mutexattr_gettype 1
+extern int pthread_mutexattr_gettype (const pthread_mutexattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+# ifndef __NIJI_D_pthread_mutexattr_settype
+#  define __NIJI_D_pthread_mutexattr_settype 1
+extern int pthread_mutexattr_settype (pthread_mutexattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if __NIJI_XSI >= 500
+# ifndef __NIJI_D_pthread_getconcurrency
+#  define __NIJI_D_pthread_getconcurrency 1
+extern int pthread_getconcurrency (void) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_pthread_setconcurrency
+#  define __NIJI_D_pthread_setconcurrency 1
+extern int pthread_setconcurrency (int) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_GNU
@@ -829,99 +843,6 @@ extern void __pthread_register_cancel_defer (__pthread_unwind_buf_t *);
 extern void __pthread_unregister_cancel_restore (__pthread_unwind_buf_t *);
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D_pthread_mutex_consistent
-#  define __NIJI_D_pthread_mutex_consistent 1
-extern int pthread_mutex_consistent (pthread_mutex_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_pthread_mutexattr_gettype
-#  define __NIJI_D_pthread_mutexattr_gettype 1
-extern int pthread_mutexattr_gettype (const pthread_mutexattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-# ifndef __NIJI_D_pthread_mutexattr_settype
-#  define __NIJI_D_pthread_mutexattr_settype 1
-extern int pthread_mutexattr_settype (pthread_mutexattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __NIJI_D_anon_PTHREAD_PRIO_INHERIT
-#  define __NIJI_D_anon_PTHREAD_PRIO_INHERIT 1
-#  if !defined PTHREAD_PRIO_NONE || !defined PTHREAD_PRIO_INHERIT || !defined PTHREAD_PRIO_PROTECT
-enum {
-#  ifndef PTHREAD_PRIO_NONE
-  PTHREAD_PRIO_NONE = 0,
-#  endif
-#  ifndef PTHREAD_PRIO_INHERIT
-  PTHREAD_PRIO_INHERIT = 1,
-#  endif
-#  ifndef PTHREAD_PRIO_PROTECT
-  PTHREAD_PRIO_PROTECT = 2,
-#  endif
-};
-#  ifndef __LINE__
-#   define PTHREAD_PRIO_NONE 0
-#   define PTHREAD_PRIO_INHERIT 1
-#   define PTHREAD_PRIO_PROTECT 2
-#  endif
-#  endif
-# endif
-#endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
-# ifndef __NIJI_D_anon_PTHREAD_MUTEX_ROBUST
-#  define __NIJI_D_anon_PTHREAD_MUTEX_ROBUST 1
-#  if !defined PTHREAD_MUTEX_STALLED || !defined PTHREAD_MUTEX_STALLED_NP || !defined PTHREAD_MUTEX_ROBUST || !defined PTHREAD_MUTEX_ROBUST_NP
-enum {
-#  ifndef PTHREAD_MUTEX_STALLED
-  PTHREAD_MUTEX_STALLED = 0,
-#  endif
-#  ifndef PTHREAD_MUTEX_STALLED_NP
-  PTHREAD_MUTEX_STALLED_NP = 0,
-#  endif
-#  ifndef PTHREAD_MUTEX_ROBUST
-  PTHREAD_MUTEX_ROBUST = 1,
-#  endif
-#  ifndef PTHREAD_MUTEX_ROBUST_NP
-  PTHREAD_MUTEX_ROBUST_NP = 1,
-#  endif
-};
-#  ifndef __LINE__
-#   define PTHREAD_MUTEX_STALLED 0
-#   define PTHREAD_MUTEX_STALLED_NP 0
-#   define PTHREAD_MUTEX_ROBUST 1
-#   define PTHREAD_MUTEX_ROBUST_NP 1
-#  endif
-#  endif
-# endif
-#endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_anon_PTHREAD_RWLOCK_DEFAULT_NP
-#  define __NIJI_D_anon_PTHREAD_RWLOCK_DEFAULT_NP 1
-#  if !defined PTHREAD_RWLOCK_DEFAULT_NP || !defined PTHREAD_RWLOCK_PREFER_READER_NP || !defined PTHREAD_RWLOCK_PREFER_WRITER_NP || !defined PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP
-enum {
-#  ifndef PTHREAD_RWLOCK_DEFAULT_NP
-  PTHREAD_RWLOCK_DEFAULT_NP = 0,
-#  endif
-#  ifndef PTHREAD_RWLOCK_PREFER_READER_NP
-  PTHREAD_RWLOCK_PREFER_READER_NP = 0,
-#  endif
-#  ifndef PTHREAD_RWLOCK_PREFER_WRITER_NP
-  PTHREAD_RWLOCK_PREFER_WRITER_NP = 1,
-#  endif
-#  ifndef PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP
-  PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP = 2,
-#  endif
-};
-#  ifndef __LINE__
-#   define PTHREAD_RWLOCK_DEFAULT_NP 0
-#   define PTHREAD_RWLOCK_PREFER_READER_NP 0
-#   define PTHREAD_RWLOCK_PREFER_WRITER_NP 1
-#   define PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP 2
-#  endif
-#  endif
-# endif
-#endif
 #if 1
 # ifndef __NIJI_D_anon_PTHREAD_CANCEL_ASYNCHRONOUS
 #  define __NIJI_D_anon_PTHREAD_CANCEL_ASYNCHRONOUS 1
@@ -993,15 +914,15 @@ enum {
 # endif
 # ifndef __NIJI_D_anon_PTHREAD_MUTEX_ADAPTIVE_NP
 #  define __NIJI_D_anon_PTHREAD_MUTEX_ADAPTIVE_NP 1
-#  if ((defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined PTHREAD_MUTEX_DEFAULT) || ((defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined PTHREAD_MUTEX_NORMAL) || !defined PTHREAD_MUTEX_TIMED_NP || ((defined __USE_GNU) && !defined PTHREAD_MUTEX_FAST_NP) || ((defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined PTHREAD_MUTEX_RECURSIVE) || !defined PTHREAD_MUTEX_RECURSIVE_NP \
-    || ((defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined PTHREAD_MUTEX_ERRORCHECK) || !defined PTHREAD_MUTEX_ERRORCHECK_NP || !defined PTHREAD_MUTEX_ADAPTIVE_NP
+#  if ((__NIJI_POSIX >= 200809 || __NIJI_XSI >= 500) && !defined PTHREAD_MUTEX_DEFAULT) || ((__NIJI_POSIX >= 200809 || __NIJI_XSI >= 500) && !defined PTHREAD_MUTEX_NORMAL) || !defined PTHREAD_MUTEX_TIMED_NP || ((defined __USE_GNU) && !defined PTHREAD_MUTEX_FAST_NP) || ((__NIJI_POSIX >= 200809 || __NIJI_XSI >= 500) && !defined PTHREAD_MUTEX_RECURSIVE) || !defined PTHREAD_MUTEX_RECURSIVE_NP \
+    || ((__NIJI_POSIX >= 200809 || __NIJI_XSI >= 500) && !defined PTHREAD_MUTEX_ERRORCHECK) || !defined PTHREAD_MUTEX_ERRORCHECK_NP || !defined PTHREAD_MUTEX_ADAPTIVE_NP
 enum {
-#  if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
 #  ifndef PTHREAD_MUTEX_DEFAULT
   PTHREAD_MUTEX_DEFAULT = 0,
 #  endif
 #  endif
-#  if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
 #  ifndef PTHREAD_MUTEX_NORMAL
   PTHREAD_MUTEX_NORMAL = 0,
 #  endif
@@ -1014,7 +935,7 @@ enum {
   PTHREAD_MUTEX_FAST_NP = 0,
 #  endif
 #  endif
-#  if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
 #  ifndef PTHREAD_MUTEX_RECURSIVE
   PTHREAD_MUTEX_RECURSIVE = 1,
 #  endif
@@ -1022,7 +943,7 @@ enum {
 #  ifndef PTHREAD_MUTEX_RECURSIVE_NP
   PTHREAD_MUTEX_RECURSIVE_NP = 1,
 #  endif
-#  if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
 #  ifndef PTHREAD_MUTEX_ERRORCHECK
   PTHREAD_MUTEX_ERRORCHECK = 2,
 #  endif
@@ -1035,21 +956,21 @@ enum {
 #  endif
 };
 #  ifndef __LINE__
-#   if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
 #   define PTHREAD_MUTEX_DEFAULT 0
 #   endif
-#   if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
 #   define PTHREAD_MUTEX_NORMAL 0
 #   endif
 #   define PTHREAD_MUTEX_TIMED_NP 0
 #   if defined __USE_GNU
 #   define PTHREAD_MUTEX_FAST_NP 0
 #   endif
-#   if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
 #   define PTHREAD_MUTEX_RECURSIVE 1
 #   endif
 #   define PTHREAD_MUTEX_RECURSIVE_NP 1
-#   if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
 #   define PTHREAD_MUTEX_ERRORCHECK 2
 #   endif
 #   define PTHREAD_MUTEX_ERRORCHECK_NP 2
@@ -1092,6 +1013,83 @@ enum {
 #  endif
 # endif
 #endif
+#if __NIJI_POSIX >= 199506
+# ifndef __NIJI_D_anon_PTHREAD_PRIO_INHERIT
+#  define __NIJI_D_anon_PTHREAD_PRIO_INHERIT 1
+#  if !defined PTHREAD_PRIO_NONE || !defined PTHREAD_PRIO_INHERIT || !defined PTHREAD_PRIO_PROTECT
+enum {
+#  ifndef PTHREAD_PRIO_NONE
+  PTHREAD_PRIO_NONE = 0,
+#  endif
+#  ifndef PTHREAD_PRIO_INHERIT
+  PTHREAD_PRIO_INHERIT = 1,
+#  endif
+#  ifndef PTHREAD_PRIO_PROTECT
+  PTHREAD_PRIO_PROTECT = 2,
+#  endif
+};
+#  ifndef __LINE__
+#   define PTHREAD_PRIO_NONE 0
+#   define PTHREAD_PRIO_INHERIT 1
+#   define PTHREAD_PRIO_PROTECT 2
+#  endif
+#  endif
+# endif
+#endif
+#if __NIJI_POSIX >= 200112
+# ifndef __NIJI_D_anon_PTHREAD_MUTEX_ROBUST
+#  define __NIJI_D_anon_PTHREAD_MUTEX_ROBUST 1
+#  if !defined PTHREAD_MUTEX_STALLED || !defined PTHREAD_MUTEX_STALLED_NP || !defined PTHREAD_MUTEX_ROBUST || !defined PTHREAD_MUTEX_ROBUST_NP
+enum {
+#  ifndef PTHREAD_MUTEX_STALLED
+  PTHREAD_MUTEX_STALLED = 0,
+#  endif
+#  ifndef PTHREAD_MUTEX_STALLED_NP
+  PTHREAD_MUTEX_STALLED_NP = 0,
+#  endif
+#  ifndef PTHREAD_MUTEX_ROBUST
+  PTHREAD_MUTEX_ROBUST = 1,
+#  endif
+#  ifndef PTHREAD_MUTEX_ROBUST_NP
+  PTHREAD_MUTEX_ROBUST_NP = 1,
+#  endif
+};
+#  ifndef __LINE__
+#   define PTHREAD_MUTEX_STALLED 0
+#   define PTHREAD_MUTEX_STALLED_NP 0
+#   define PTHREAD_MUTEX_ROBUST 1
+#   define PTHREAD_MUTEX_ROBUST_NP 1
+#  endif
+#  endif
+# endif
+#endif
+#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
+# ifndef __NIJI_D_anon_PTHREAD_RWLOCK_DEFAULT_NP
+#  define __NIJI_D_anon_PTHREAD_RWLOCK_DEFAULT_NP 1
+#  if !defined PTHREAD_RWLOCK_DEFAULT_NP || !defined PTHREAD_RWLOCK_PREFER_READER_NP || !defined PTHREAD_RWLOCK_PREFER_WRITER_NP || !defined PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP
+enum {
+#  ifndef PTHREAD_RWLOCK_DEFAULT_NP
+  PTHREAD_RWLOCK_DEFAULT_NP = 0,
+#  endif
+#  ifndef PTHREAD_RWLOCK_PREFER_READER_NP
+  PTHREAD_RWLOCK_PREFER_READER_NP = 0,
+#  endif
+#  ifndef PTHREAD_RWLOCK_PREFER_WRITER_NP
+  PTHREAD_RWLOCK_PREFER_WRITER_NP = 1,
+#  endif
+#  ifndef PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP
+  PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP = 2,
+#  endif
+};
+#  ifndef __LINE__
+#   define PTHREAD_RWLOCK_DEFAULT_NP 0
+#   define PTHREAD_RWLOCK_PREFER_READER_NP 0
+#   define PTHREAD_RWLOCK_PREFER_WRITER_NP 1
+#   define PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP 2
+#  endif
+#  endif
+# endif
+#endif
 #if defined __USE_MISC
 # if __NIJI_DYNSTACK
 #  define PTHREAD_STACK_MIN __sysconf (75)
@@ -1115,7 +1113,7 @@ enum {
 #endif
 #if 1
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
 # define PTHREAD_RWLOCK_INITIALIZER { { 0, 0, 0, 0, 0, 0, 0, 0, 0, { 0, 0, 0, 0, 0, 0, 0 }, 0, 0 } }
 #endif
 #if 1
@@ -1146,7 +1144,7 @@ enum {
 #if 1
 # define PTHREAD_ONCE_INIT 0
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if __NIJI_POSIX >= 200112
 # define PTHREAD_BARRIER_SERIAL_THREAD (-1)
 #endif
 #if defined __USE_GNU
