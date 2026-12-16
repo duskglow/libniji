@@ -1055,7 +1055,7 @@ pub fn changed(root: &Path, base: &str, range: Option<&str>, files: Option<Vec<S
         }
         return Ok(String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).filter(|l| !l.is_empty()).collect());
     }
-    affected::changed_files(root, base)
+    crate::changed::changed_files(root, base)
 }
 
 /// The rows file for a targeted bench: `(rows or None = every row, rendered text)`.

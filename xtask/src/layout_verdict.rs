@@ -5,7 +5,8 @@
 //! that did not change, the verdict cannot change either, so a PASS is stored under a key that covers everything the
 //! check reads, and a later check with the same key prints the stored lines and skips the work:
 //!
-//! * the checker: the bytes of the running `xtask` binary (every check, its constants and `jcc_pad.rs`);
+//! * the checker: the sources of the xtask modules the product build runs, these checks among them, the files
+//!   they include such as `jcc_pad.rs`, and the crates xtask links (`so_cache::built::KEY_LINES`, D-X.1006);
 //! * the products: name and sha256 of every entry of the products directory, and the profile checked;
 //! * the tree inputs: `layout/contracts.tsv`, every file a contract's rule names (`keys=`, `text-keys=`, ...), the
 //!   padded assembly files whose sections the JCC check reads, and the start-up probe `page_faults.c` preprocessed
@@ -231,7 +232,7 @@ fn shared_libs(exe: &Path, env_path: &str) -> Result<Vec<PathBuf>, String> {
 /// The key lines of what does not depend on the tree: the checker, the environment and the tools.
 pub(crate) fn host_inputs(env: &dyn Fn(&str) -> Option<String>, env_names: &[String]) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
-    let exe = std::env::current_exe().map_err(|e| format!("the checker's path: {e}"))?;
+    out.extend(crate::so_cache::built::KEY_LINES.iter().map(|l| format!("checker {l}")));
     let path = env("PATH").unwrap_or_default();
     let mut names: Vec<String> = ENV.iter().map(|s| s.to_string()).chain(env_names.iter().filter(|k| k.starts_with("NIJI_")).cloned()).collect();
     names.sort();
@@ -240,7 +241,7 @@ pub(crate) fn host_inputs(env: &dyn Fn(&str) -> Option<String>, env_names: &[Str
         out.push(format!("env {k}={:?}", env(k)));
     }
     let cc = which("cc", &path)?;
-    let mut tools: Vec<(String, PathBuf)> = vec![("checker".into(), exe), ("cc".into(), cc.clone())];
+    let mut tools: Vec<(String, PathBuf)> = vec![("cc".into(), cc.clone())];
     for t in ["readelf", "objdump", "nm"] {
         tools.push((t.into(), which(t, &path)?));
     }
@@ -252,7 +253,7 @@ pub(crate) fn host_inputs(env: &dyn Fn(&str) -> Option<String>, env_names: &[Str
     tools.push(("libgcc".into(), PathBuf::from(libgcc.trim())));
     let mut libs = Vec::new();
     for (name, p) in &tools {
-        if !matches!(name.as_str(), "checker" | "libgcc") {
+        if name != "libgcc" {
             libs.extend(shared_libs(p, &path)?);
         }
     }
@@ -459,9 +460,10 @@ mod tests {
         let k0 = k(Some("fast"));
         assert_eq!(k(Some("fast")), k0, "the same inputs, the same key");
         assert_ne!(k(Some("release")), k0, "profile");
-        let exe = std::env::current_exe().unwrap().canonicalize().unwrap();
-        let exe_hash = sha256_files(Path::new("/"), &[exe.display().to_string()]).unwrap().remove(0);
-        assert!(host.iter().any(|l| l.starts_with("tool checker ") && l.ends_with(&exe_hash)), "the checker's bytes: {host:?}");
+        // The checker is the product-build sources of xtask (D-X.1006), not the binary, so a tooling edit keeps it.
+        let checker: Vec<String> = crate::so_cache::built::KEY_LINES.iter().map(|l| format!("checker {l}")).collect();
+        assert!(!checker.is_empty() && checker.iter().all(|c| host.contains(c)), "the checker's sources: {host:?}");
+        assert!(!host.iter().any(|l| l.starts_with("tool checker ")), "the checker is keyed on its sources, not its binary: {host:?}");
         for t in ["cc", "readelf", "objdump", "nm", "cc1", "as", "ld", "collect2", "libgcc"] {
             assert!(host.iter().any(|l| l.starts_with(&format!("tool {t} "))), "tool {t}: {host:?}");
         }

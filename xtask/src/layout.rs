@@ -1286,7 +1286,7 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
 /// does not count).
 fn rule_d_inputs(root: &Path) -> Result<(Vec<String>, Option<Vec<Contract>>), String> {
     let base = if git(root, &["rev-parse", "--verify", "--quiet", "origin/next"]).is_some() { "origin/next" } else { "origin/main" };
-    let changed = keep_pending_decisions(crate::affected::changed_files(root, base)?, |f| std::fs::read_to_string(root.join(f)).ok());
+    let changed = keep_pending_decisions(crate::changed::changed_files(root, base)?, |f| std::fs::read_to_string(root.join(f)).ok());
     if !changed.iter().any(|f| f == MANIFEST) {
         return Ok((changed, Some(Vec::new())));
     }
