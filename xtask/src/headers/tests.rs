@@ -563,3 +563,47 @@ fn ilp32_values_follow_the_compiler_model() {
     assert_eq!(compiler_type("register_t"), None);
     assert_eq!(compiler_type("int_fast32_t"), None);
 }
+
+/// D-X.290 (4) (no spec clause beyond it): every `long` or `unsigned long` macro whose x86-64 value is outside 32 bits
+/// has an ILP32 definition in the header, whichever macro_def path emits it (a macro-spellings.tsv text, a
+/// conditional alias's other branch, a value), unless the header spells it as another name everywhere (that name
+/// carries the ILP32 form). Defect: a path that returns before the data-model rule runs (RLIM_INFINITY left
+/// `18446744073709551615UL`, `unsigned long long` under -m32 while rlim_t is a 32-bit `unsigned long`).
+#[test]
+fn no_macro_path_bypasses_the_data_model_rule() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let t = load(&root).unwrap();
+    let mk = |h: &str| Gen { root: &root, t: &t, header: h.into(), out: Vec::new(), errors: Vec::new(), emitted: BTreeSet::new(), covered: BTreeMap::new(), owned_macros: BTreeSet::new(), hidden_members: BTreeMap::new(), renamed: BTreeSet::new(), marks: Vec::new(), blocks: Vec::new() };
+    let wide = |ty: &str, v: &str| match ty {
+        "long" => v.parse::<i64>().is_ok_and(|v| i32::try_from(v).is_err()),
+        "unsigned long" => v.parse::<u64>().is_ok_and(|v| u32::try_from(v).is_err()),
+        _ => false,
+    };
+    let ident = |s: &str| !s.starts_with(|c: char| c.is_ascii_digit()) && s.chars().all(|c| c == '_' || c.is_ascii_alphanumeric());
+    let (mut checked, mut spelled, mut bad) = (0, 0, Vec::new());
+    for r in t.vis.iter().filter(|r| r["kind"] == "macro") {
+        let (h, n) = (r["header"].as_str(), r["name"].as_str());
+        let mut g = mk(h);
+        let Some((ty, v)) = g.macro_row(n).cloned() else { continue };
+        if !wide(&ty, &v) {
+            continue;
+        }
+        let spelling = t.spellings.get(n);
+        let elsewhere = match spelling {
+            Some(s) => ident(s),
+            None => g.enum_macro(n).is_some() || matches!(g.macro_alias(n), Some((_, None))),
+        };
+        if elsewhere {
+            continue;
+        }
+        g.macro_def(n);
+        checked += 1;
+        spelled += usize::from(spelling.is_some());
+        if !g.out.iter().any(|l| l.contains("defined __ILP32__")) || !g.errors.is_empty() {
+            bad.push(format!("{h} {n}: {:?} {:?}", g.out, g.errors));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+    // The tables reach both paths: the value path and a macro-spellings.tsv text (RLIM_INFINITY).
+    assert!(checked > spelled && spelled > 0, "{checked} wide macros, {spelled} spelled");
+}
