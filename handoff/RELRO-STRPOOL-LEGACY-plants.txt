@@ -4,3 +4,9 @@ code-offset-off-by-one | crates/legacy/src/signal_compat.rs | lit:(17, 23, 6), (
 code-past-end | crates/legacy/src/signal_compat.rs | lit:filter(|&k| k < usize::from(n)) ==> filter(|&k| k <= usize::from(n)) | cargo test -p niji-legacy --lib pool_tests | msg:pool_tests::si_code_texts_by_signal
 regex-drop-row | crates/core/src/pattern/regex.rs | lit:and_then(<Messages as niji_kernel::strpool::Pool>::get_c) ==> filter(|&i| i < 16).and_then(<Messages as niji_kernel::strpool::Pool>::get_c) | cargo test -p niji --lib pooled_messages | msg:pooled_messages_equal_their_source
 siglist-offset | crates/boundary/src/data.rs | lit:P::TEXT.as_ptr().wrapping_add(at as usize) ==> P::TEXT.as_ptr().wrapping_add(at as usize + 1) | cargo test -p niji-boundary --test s20_signals_symbols sys_siglist | msg:entry 1: strsignal
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# drop-last-desc: CAUGHT, caught by niji_legacy signal_compat::pool_tests::pooled_signal_texts_equal_their_source
+# code-offset-off-by-one: CAUGHT, caught by niji_legacy signal_compat::pool_tests::si_code_texts_by_signal
+# code-past-end: CAUGHT, caught by niji_legacy signal_compat::pool_tests::si_code_texts_by_signal
+# regex-drop-row: CAUGHT, caught by niji pattern::regex::block_tests::pooled_messages_equal_their_source
+# siglist-offset: CAUGHT, caught by s20_signals_symbols sym_sys_siglist
