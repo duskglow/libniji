@@ -1,71 +1,61 @@
-# LIBM-LD-DD-CORE(-2): handoff (stage 2 for `expl` done in the FMA build; booked Skylake-SP timing left)
+# LIBM-LD-DD-CORE(-3): handoff (dd core timed and not landed; exp2l/exp10l on the slim head)
 
-Branch `task/libm-ld-dd-core-2` (role keke:~/w/r5). Code head 335176b72, with origin/next merged (LIBM-LD-HEAD-SLIM
-included). Report: `handoff/reports/LIBM-LD-DD-CORE-2.json`. Stage-1 record: `handoff/reports/LIBM-LD-DD-CORE.json`
-and `docs/plans/LIBM-DESIGN-ANALYSIS.md` section 4.5.
+Branch `task/libm-ld-dd-core-3` (role mei:~/w/s2), code head e406db4d9 on merge base 284aa4aa6 (origin/next).
+Report: `handoff/reports/LIBM-LD-DD-CORE-3.json`. Earlier records: `handoff/reports/LIBM-LD-DD-CORE.json`,
+`-2.json`, `docs/plans/LIBM-DESIGN-ANALYSIS.md` section 4.5 and item 9.
 
 ## Decisions in force
-* D-10.139 (ruling #12979): the double-double E/L core is for the FMA build only; SSE2 keeps `wide_int_el`.
-* D-10.140: the slim head (`mathret::elem87`) is used unchanged; the envelope is not touched.
-* **D-10.141 (this run):** `expl`'s in-place tier in the FMA build is `niji_math::wide_dd_core` (entry
-  `wide::fma_build::exp_any_mxcsr`, chosen by `hot::expl_any` on D-10.50's byte). It reuses the integer tier's E1
-  reduction (`wide_int_el::exp_reduce`, split out of `exp_fix`, same code) and its rounding test
-  (`wide_int::round_within`, `ERR = 2^32 + 4`, bound `2^-96`, proved `2^-99.5` for ANY rounding direction, proof
-  D0-D6 in the module doc). Final rounding is the integer test, not an x87 `fadd`: independent of x87 precision
-  control (an `fadd` under the caller's word rounds to 53 bits at PC 53) and needs no asm. Undecided operands go on
-  to the integer kernel, then the switched envelope.
-* Table `WD_EXP2T` (128 double-doubles) and `WD_E3..WD_E9` come from `cargo xtask tables` (ld_explog_tables.rs).
+* **D-10.139, amended (ruling #13021):** the integer E/L kernel (`wide_int_el`) stays in both builds until a
+  double-double core measures faster IN TIME. No FMA dispatch for the x87 exponentials.
+* D-10.140: the slim head (`mathret::elem87`), unchanged.
+* **D-10.142 (this run):** `exp2l`, `exp10l` run on the slim head with the integer kernel, like `expl`
+  (`wide::exp2_any_mxcsr`, `wide::exp10_any_mxcsr`, one shared check `exp_family_any`; integers, tiny
+  arguments and refused results go to the envelope).
+* D-10.141 (dd core for expl) is withdrawn: the record left the tree with the core.
 
-## Measured (keke, Zen 1, `cargo xtask bench --compare --counters`, unbooked; job libm-ld-dd-core-2-ldddc2-counts)
-Before = the same head with `GLIBC_TUNABLES=glibc.cpu.hwcaps=-FMA` (the SSE2 build runs the integer kernel, the code
-next runs for `expl`). No merge-base run was taken.
-| row | FMA build (dd core) instr / ns | SSE2 build (integer) instr / ns | glibc instr / ns |
+## The dd core is kept in the branch history, not in the tree (ruling #13021: no unrouted code lands)
+Commit **35638d00f** (`Run exp2l and exp10l on the double-double core as well`) holds the whole core: `crates/math/
+src/wide_dd_core.rs` (proof D0-D6, now also for `2^x`/`10^x` via E1), `wide::fma_build` (expl/exp2/exp10 entries),
+`hot::exp_family_any!` FMA selection, `wide_int_el::exp_scale`/`exp_reduce`, the `WD_*` tables
+(`ld_explog_tables.rs`), the tests (`core_bound_holds_on_the_reduction_edges`,
+`exp_through_the_core_is_correctly_rounded_in_every_direction`, head test over both builds) and D-10.141.
+Restore with `git checkout 35638d00f -- <paths>`.
+
+## Measured (mei, Skylake-SP)
+Timing 1 (booked 206, job mei:ldddc3-time, staged d96ee19d4, 5 runs; FMA build = dd core, SSE2 build = next's code):
+| row | dd core ns (instr) | integer kernel ns (instr) | glibc ns |
 |---|---|---|---|
-| expl | 420.6 / 151.44 | 511.5 / 160.46 | 82.8 / 50.6 |
-| expl_upward | 419.8 / 165.28 | 512.9 / 158.34 | 83.5 / 78.6 |
-| logl (control) | 439.5 / 141.12 | 439.3 / 141.85 | 47.8 |
-| sinl (control) | 570.7 / 166.45 | 570.6 / 166.14 | 1084.9 |
-Zen 1 ns are unbooked and noisy (ranges in the log overlap); they are not a verdict.
-The dd path is 420 instructions against the prototype's ~176 for the kernel: about 200 are the head, `exp_special`,
-the `Num` conversion and the rounding test, shared with the integer path.
+| expl | 78.42, 78.50 (420) | 77.93 (511) | 55-58 |
+| expl_upward | 88.31, 87.70 (419) | 88.51 (512) | 54-64 |
+Verdict: dd slower on the RN row (ranges disjoint) -> not landed (D-10.139).
 
-Per-phase split of one FMA `expl` call (leg 2; callgrind on keke of the release `cbench_libm`, `CBENCH_ROWS=expl`,
-2048 calls; per call, by source file of the inlined code; job libm-ld-dd-core-2-ldddc2-prof):
-| phase | instr/call |
-|---|---|
-| dd core (`wide_dd_core.rs`, `fma.rs` intrinsics, `dd.rs`) | ~144 |
-| E1 reduction, integer (`wide_int_el::exp_reduce`) | ~51 |
-| rounding test (`wide_int::round_within`) | ~41 |
-| `exp_special` and decode (`wide.rs`, `float.rs`) | ~40 |
-| head and envelope (`mathret`, `hint`, `fpu`, `fpregs`, `hot`, export, `expl` symbol) | ~97 |
-| integer bit helpers (`uint_macros`, spread over the above) | ~23 |
-glibc's whole call is ~83. Only the head (D-10.140, not ours to touch) and the core's own phases are left to cut:
-a dd-native E1 reduction (no `u128` round trip) and a rounding test on the dd value are the next targets.
+Timing 2 (booked 207, job mei:ldddc3-time2, staged code = e406db4d9, 5 runs, interleaved new/old/new, then both
+without FMA; old = d96ee19d4, whose exp2l/exp10l/logl/sinl and SSE2-build expl are next's code):
+| row | new ns (instr) | next ns (instr) | glibc ns (instr) |
+|---|---|---|---|
+| exp2l | 76.93, 76.92, 76.84 (508.7) | 103.65, 103.76 (758.4) | 35.8 (63.4) |
+| exp10l | 77.03, 77.05, 77.01 (508.8) | 103.64, 103.66 (757.4) | 54.0 (82.5) |
+| expl | 75.93, 75.98, 75.90 (494.8) | 77.94 (510.8) | 57.9 (82.6) |
+| expl_upward | 86.06, 86.09, 86.06 (495.8) | 88.21 (511.8) | 64.0 (82.7) |
+| logl | 58.73, 58.68, 58.65 (438.5) | 58.36, 58.66 (438.5) | 25.1 (47.3) |
+| sinl | 68.67, 68.69, 68.70 (569.6) | 68.66, 68.49 (569.7) | 158.4 (1081.8) |
+logl's code is unchanged; its spread equals the same binary's run-to-run spread (58.36 vs 58.66, old tree).
+expl's -16 instructions come from the shared `exp_family_any` (same logic, different inlining).
 
-## Jobs (final head 335176b72)
-keke:libm-ld-dd-core-2-ldddc2-gate2 (rc 0), keke:libm-ld-dd-core-2-ldddc2-plants2 (4 CAUGHT, 1 EQUIVALENT),
-keke:libm-ld-dd-core-2-ldddc2-counts (rc 0). Superseded: ldddc2-gate (static red: arch tags, record paths),
-ldddc2-plants (margin plant survived; fixed with the refusal test, `--release` dropped from plant commands).
-Leg 2 (head c0d3d393a, code as 335176b72): keke:libm-ld-dd-core-2-ldddc2-stage2 (rc 0, staged tar),
-keke:libm-ld-dd-core-2-ldddc2-prof (rc 0, callgrind). Superseded: ldddc2-stage (rc 1, bench takes `--only`).
+## Design question the timing raised (for the next attempt)
+Skylake-SP decides by latency, not instruction count: 420 dd instructions ran no faster than 511 integer ones.
+The core's critical path (integer E1 reduction, u128 -> double, Horner, four dependent dd steps, table product,
+double -> u128, integer rounding test) must be shorter than the integer kernel's; candidates: a larger table to
+shorten the series, dd-native reduction (no u128 round trip), a rounding test on the dd value. Time it on
+Skylake-SP before anything else.
 
-## Not done / open
-* **Timing on Skylake-SP (booked)**: staging fixed in leg 2 (the first try lacked the tarball argument; `bench
-  --stage` takes `--only <bench>`, `bench --compare` takes the bench name as a positional and no `--staged`).
-  Staged tar of c0d3d393a: keke and mei `~/work/LIBM-LD-DD-CORE-2/stage.tar` (job ldddc2-stage2). time.sh on mei uses
-  `--tunables glibc.cpu.hwcaps=-FMA` for the SSE2 build (dry-run on keke rc 0, expl 511.9 instr). Booking 205 waited
-  06:06-06:57Z behind a priority-82 story on mei and was cancelled unused: no drain plus run fitted the deadline.
-* Not retired: `wide_dd.rs` and the integer tier's FMA-build use for `expl` stay until the Skylake-SP timing shows
-  no slower row (D-10.139).
-* Not moved yet: exp2l, exp10l, expm1l (the core takes `c, cs` already; they need `*_any_mxcsr` heads first), the
-  logs (an L core), M1's hyperbolics.
+## Jobs (final head e406db4d9; see report json)
+mei:ldddc3-gate3, mei:ldddc3-plants3 (2 CAUGHT, 2 EQUIVALENT: the integer check is an early reject; the rounding test refuses exact results anyway), mei:ldddc3-counts2, mei:ldddc3-time2 and mei:ldddc3-time (timing).
+Superseded: ldddc3-gate, ldddc3-plants (killed: role synced before the commit); ldddc3-gate2 (red: links failed on a niji-boundary rlib the killed build left referencing undefined anon symbols; `cargo clean -p niji-boundary` fixed it); ldddc3-plants2 (2 SURVIVED, reclassified EQUIVALENT); ldddc3-counts1 and ldddc3-t1
+(dd-routed tree), ldddc3-stage (argument order).
 
-## Exact next step
-1. Book early (mei drains 30-60 min behind higher-priority work): `ops timing-book mei 40 --story <id>`. The code
-   is unchanged since c0d3d393a, so the staged tar (keke and mei `~/work/LIBM-LD-DD-CORE-2/stage.tar`) still
-   applies if the next story's role is keke:~/w/r5 or the tar is copied with tools/lab_copy.sh under the new story
-   id. Then: `ssh mei 'setsid nohup ~/bin/timing <label> bash ~/work/LIBM-LD-DD-CORE-2/time.sh
-   ~/work/LIBM-LD-DD-CORE-2/stage.tar >/dev/null 2>&1 &'`. Land only if expl and expl_upward are no slower on
-   Skylake-SP; otherwise revert the FMA routing in `hot::expl_any` and record the negative row.
-2. The profile is done (table above): cut the dd path's own phases (dd-native E1 reduction, rounding test on the dd
-   value), then the next family (exp2l, exp10l, expm1l need `*_any_mxcsr` heads first).
+## Open / next
+* expm1l next (ruling #13013 order): it needs its own head check (`exp_special(x, true, true)`, the -1 limit,
+  `near_x`) and the integer kernel's E4 path; same slim-head move, then a booked timing.
+* Then the logs not yet on the head (log2l, log10l, log1pl), M1's hyperbolics.
+* #13010: the head and envelope are about 97 instructions of an `expl` call (not chased here).
