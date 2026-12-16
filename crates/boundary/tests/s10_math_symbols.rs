@@ -330,7 +330,9 @@ fn math_double_fast_entry_stays_out_of_place_under_an_unmasked_trap() {
 /// that these results never raise
 /// (the switched path), and under FTZ and DAZ (x87 arithmetic ignores both), the result is
 /// niji-math's for that direction, MXCSR comes back as the caller's word with exactly the
-/// result's flags added, and the x87 control word is unchanged.
+/// result's flags added, and the x87 control word is unchanged. The precision control does not
+/// move the result (the contract: always 64 bits): the integer tiers round in software and the head
+/// neither reads nor writes it, so a caller at 53 bits gets the same 64-bit result.
 // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
 #[test]
 fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
@@ -363,8 +365,11 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
         for &b in &args {
             for (rc, &mode) in (0u32..).zip(modes.iter()) {
                 let (want, st) = reference(F80::from_bits(b), mode);
-                let cw = (0x37f & !0xc00) | u16::try_from(rc << 10).unwrap_or(0);
-                for word in [0x1f80, 0x1fa0, 0x1f80 & !0x100, 0x1f80 & !0x200, 0x1f80 & !0x400, 0x1f80 & !0x800, 0x9fc0] {
+                // Precision control 64 bits (0x300, the default) and 53 bits (0x200).
+                for (cw, word) in [0x37f_u16, 0x27f].into_iter().flat_map(|pc| {
+                    let cw = (pc & !0xc00) | u16::try_from(rc << 10).unwrap_or(0);
+                    [0x1f80, 0x1fa0, 0x1f80 & !0x100, 0x1f80 & !0x200, 0x1f80 & !0x400, 0x1f80 & !0x800, 0x9fc0].map(|w| (cw, w))
+                }) {
                     let word = word | (rc << 13);
                     // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
                     CSys.set_x87_control(cw);
@@ -389,7 +394,7 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
     // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
     CSys.set_mxcsr(saved_mx);
     assert!(bad.is_empty(), "{} mismatches:\n{}", bad.len(), bad.join("\n"));
-    assert_eq!(checked, 3 * 6 * 4 * 7);
+    assert_eq!(checked, 3 * 6 * 4 * 2 * 7);
     fpu::clear(&CSys, Flags::ALL);
 }
 
