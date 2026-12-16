@@ -1,0 +1,10 @@
+# LD-RUNPATH-IGNORED: plants on the LD_DEBUG=libs search log and the kernel-start RUNPATH tests.
+# Run: cargo xtask plants handoff/LD-RUNPATH-IGNORED-plants.txt --dir <new-directory>
+secure-logs | crates/ld/src/search.rs | lit:    !secure && debug.is_some_and(|v| niji_trust::env::debug_asks_for(v, b"libs")) ==>     debug.is_some_and(|v| niji_trust::env::debug_asks_for(v, b"libs")) | cargo test -p niji-ld --test search_cache libs_debug | msg:libs_debug_names_lists_and_candidates.*FAILED|panicked
+no-pinned-line | crates/ld/src/search.rs | lit:            log_pinned(log, name); ==>             let _ = log; | cargo test -p niji-ld --test search_cache --test runpath_search -- libs_debug pinned_soname | msg:FAILED|panicked
+no-trying-line | crates/ld/src/search.rs | lit:        log(&[b"  trying ", p.as_bytes()]); ==> | cargo test -p niji-ld --test search_cache libs_debug | msg:libs_debug_names_lists_and_candidates.*FAILED|panicked
+runpath-label | crates/ld/src/search.rs | lit:log_list(ctx, b"DT_RUNPATH", r); ==> log_list(ctx, b"DT_RPATH", r); | cargo test -p niji-ld --test search_cache libs_debug | msg:libs_debug_names_lists_and_candidates.*FAILED|panicked
+runpath-ignored | crates/ld/src/search.rs | lit:in_list::<A>(r, b":", me.origin, name, ctx, try_open) ==> false | cargo test -p niji-ld --test runpath_search kernel_start | msg:kernel_start_lists_serve_private_libraries.*FAILED|panicked
+start-not-wired | crates/boundary/src/ld/entry.rs | lit:libs_log: super::io::libs_log(secure, ld.debug), ==> libs_log: None, | cargo test -p niji-ld --test runpath_search kernel_start | msg:kernel_start_lists_serve_private_libraries.*FAILED|panicked
+env-not-read | crates/ld/src/start.rs | lit:            first(&mut out.debug, b"LD_DEBUG"); ==> | cargo test -p niji-ld --test runpath_search kernel_start | msg:kernel_start_lists_serve_private_libraries.*FAILED|panicked
+ld-first-byte | crates/ld/src/start.rs | lit:        if e.first() == Some(&b'L') { ==>         if e.first() == Some(&b'D') { | cargo test -p niji-ld --test runpath_search pinned_soname | msg:pinned_soname_search_explains_itself.*FAILED|panicked

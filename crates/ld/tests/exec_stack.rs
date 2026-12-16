@@ -447,7 +447,10 @@ fn exec_stack_allowlist_accepts() {
     assert_eq!(ns_dlopen(&c, &p, "", &[], &x), refused(&p, &x), "not listed");
     assert_eq!(ns_dlopen(&c, &p, &vendor, &[], &x), opened(""), "vendor");
     assert_eq!(ns_dlopen(&c, &p, &vendor, &["LD_DEBUG=execstack"], &x), opened(&logged(&x, &format!("{VENDOR}/x.conf"))), "vendor, logged");
-    assert_eq!(ns_dlopen(&c, &p, &admin, &["LD_DEBUG=files,all"], &x), opened(&logged(&x, &format!("{ADMIN}/x.conf"))), "admin, logged under all");
+    // `all` also asks for the `libs` category: its search lines are left aside.
+    let (rc, out, err) = ns_dlopen(&c, &p, &admin, &["LD_DEBUG=files,all"], &x);
+    let err: String = err.lines().filter(|l| !l.starts_with("ld.so: libs: ")).map(|l| format!("{l}\n")).collect();
+    assert_eq!((rc, out, err), opened(&logged(&x, &format!("{ADMIN}/x.conf"))), "admin, logged under all");
     assert_eq!(ns_dlopen(&c, &p, &admin, &["LD_DEBUG=files"], &x), opened(""), "admin, another category");
     let among = fragment(ADMIN, "y.conf", &format!("/nothing/libx.so\n{x}x\n\n{x}"));
     assert_eq!(ns_dlopen(&c, &p, &among, &[], &x), opened(""), "among other lines, no final newline");

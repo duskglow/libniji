@@ -65,7 +65,7 @@ fn cache_file(entries: &[(u32, &str, &str, Option<u32>)], names: &[&str]) -> Vec
 }
 
 fn ctx<'a>(secure: bool, library_path: Option<&'a [u8]>, cache: Option<&'a Cache<'a>>) -> Ctx<'a> {
-    Ctx { secure, library_path, origin_path: None, platform: "haswell".into(), hwcaps: &[], cache: cache.into() }
+    Ctx { secure, library_path, origin_path: None, platform: "haswell".into(), hwcaps: &[], cache: cache.into(), libs_log: None }
 }
 
 /// Every candidate path the search tries for `name`, in order (nothing is found).
@@ -963,4 +963,51 @@ mod files_trust {
         }
         let _ = std::fs::remove_dir_all(&c.d);
     }
+}
+
+thread_local! {
+    static LOGGED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn record_line(parts: &[&[u8]]) {
+    LOGGED.with(|l| l.borrow_mut().push(parts.iter().map(|p| String::from_utf8_lossy(p)).collect()));
+}
+
+/// The `LD_DEBUG=libs` lines one search writes (and whether it found the name at `hit`).
+fn logged(name: &str, chain: &[Scope<'_>], c: &Ctx<'_>, hit: &str) -> Vec<String> {
+    LOGGED.with(|l| l.borrow_mut().clear());
+    search::search::<Native>(name.as_bytes(), chain, &Ctx { libs_log: Some(record_line), ..*c }, &mut |p, _| p.as_bytes() == hit.as_bytes());
+    LOGGED.with(|l| l.take())
+}
+
+/// (s27_1_c_1_1 order; ld.so(8) `LD_DEBUG`; D-27.16 pinned sonames) `LD_DEBUG=libs`: each list is
+/// named with its raw value before its candidates, every candidate is logged as it is tried, then
+/// the result; a pinned soname says that DT_RPATH, DT_RUNPATH and the cache are not searched for it
+/// and names the one path tried. Secure mode or another category: no log.
+#[test]
+fn libs_debug_names_lists_and_candidates() {
+    let prog = Scope { rpath: None, runpath: Some(b"/rp:$ORIGIN/x"), origin: Some(b"/o") };
+    let c = ctx(false, Some(b"/env"), None);
+    let lines = logged("libq.so", &[prog], &c, "/o/x/libq.so");
+    let want = ["find libq.so", "  search LD_LIBRARY_PATH=/env", "  trying /env/libq.so", "  search DT_RUNPATH=/rp:$ORIGIN/x", "  trying /rp/libq.so", "  trying /o/x/libq.so", "  libq.so: found"];
+    assert_eq!(lines, want);
+    let rprog = Scope { rpath: Some(b"/r"), runpath: None, origin: Some(b"/o") };
+    let lines = logged("libq.so", &[rprog], &ctx(false, None, None), "");
+    assert_eq!(lines[..3], ["find libq.so", "  search DT_RPATH=/r", "  trying /r/libq.so"]);
+    assert_eq!(lines[3], "  search the cache");
+    assert!(lines.contains(&"  search the default directories".to_owned()), "{lines:?}");
+    assert_eq!(lines.last().unwrap(), "  libq.so: not found");
+    let mut own = search::PathBuf::default();
+    assert!(search::own_lib(b"libc.so.6", &mut own));
+    let own = String::from_utf8(own.as_bytes().to_vec()).unwrap();
+    let lines = logged("libc.so.6", &[prog], &ctx(false, None, None), "");
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert!(lines[1].starts_with("  libc.so.6 is one of libniji's own libraries: only LD_LIBRARY_PATH") && lines[1].contains("DT_RPATH, DT_RUNPATH, the cache"), "{lines:?}");
+    assert_eq!(lines[2], format!("  trying {own}"));
+    assert_eq!(lines[3], "  libc.so.6: not found");
+    assert!(search::libs_asked(false, Some(b"files,libs")) && search::libs_asked(false, Some(b"all")));
+    assert!(!search::libs_asked(true, Some(b"libs")) && !search::libs_asked(false, Some(b"execstack")) && !search::libs_asked(false, None));
+    LOGGED.with(|l| l.borrow_mut().clear());
+    assert!(!search::search::<Native>(b"libq.so", &[prog], &c, &mut |_, _| false));
+    assert!(LOGGED.with(|l| l.borrow().is_empty()));
 }

@@ -148,11 +148,25 @@ fn setup(tag: &str) -> Option<Corpus> {
     let crt1 = lib.join("niji-crt1.o");
     let rpl = format!("-Wl,-rpath-link,{cd}");
     let src = format!("#define WHO \"prog\"\n#define OPFN prog_op\n{OPEN}{PROG}");
-    for (prog, tags) in [("runpath", &["-Wl,--enable-new-dtags", "-Wl,-rpath,$ORIGIN/lib:$ORIGIN/sub"][..]), ("rpath", &["-Wl,--disable-new-dtags", "-Wl,-rpath,$ORIGIN/lib:$ORIGIN/sub"][..]), ("plain", &[][..])] {
+    let abs = format!("-Wl,-rpath,{l}:{s}");
+    for (prog, tags) in [
+        ("runpath", &["-Wl,--enable-new-dtags", "-Wl,-rpath,$ORIGIN/lib:$ORIGIN/sub"][..]),
+        ("rpath", &["-Wl,--disable-new-dtags", "-Wl,-rpath,$ORIGIN/lib:$ORIGIN/sub"][..]),
+        ("runpath_abs", &["-Wl,--enable-new-dtags", &abs][..]),
+        ("rpath_abs", &["-Wl,--disable-new-dtags", &abs][..]),
+        ("plain", &[][..]),
+    ] {
         let mut flags = vec!["-pie", &interp, crt1.to_str().unwrap(), "-L", l, &rpl, "-lA", "-lcall", "-lplain"];
         flags.extend_from_slice(tags);
         flags.extend_from_slice(&[&libc, "-lgcc"]);
         cc(&format!("bin/{prog}"), &src, &flags);
+    }
+    // libc.so.6 needed by its soname, with the loader's own directory and then `$ORIGIN` as the
+    // DT_RUNPATH or DT_RPATH: the pinned soname's search.
+    let own = format!("-Wl,-rpath,{}:$ORIGIN", lib.display());
+    let libc6 = lib.join("libc.so.6");
+    for (prog, tag) in [("pinned_runpath", "-Wl,--enable-new-dtags"), ("pinned_rpath", "-Wl,--disable-new-dtags")] {
+        cc(&format!("bin/{prog}"), "int main(void) { return 0; }\n", &["-pie", &interp, crt1.to_str().unwrap(), tag, &own, libc6.to_str().unwrap(), "-lgcc"]);
     }
     Some(Corpus { dir: d, ld })
 }
@@ -452,4 +466,68 @@ fn handle_scopes_hold_start_objects_without_soname_and_the_vdso() {
         "hsym /nonexistent/linux-vdso.so.1 __vdso_time: no handle",
     ];
     c.expect("runpath", &args, &want);
+}
+
+/// Run `./bin/<prog>` from the corpus directory with `LD_DEBUG` = `debug` and `LD_LIBRARY_PATH` =
+/// `path` (else unset): its exit code and standard error, the corpus directory as `P`.
+fn run_debug(c: &Corpus, prog: &str, debug: &str, path: Option<&Path>) -> (Option<i32>, String) {
+    let mut cmd = Command::new(format!("./bin/{prog}"));
+    cmd.current_dir(&c.dir).env("LD_DEBUG", debug);
+    match path {
+        Some(p) => cmd.env("LD_LIBRARY_PATH", p),
+        None => cmd.env_remove("LD_LIBRARY_PATH"),
+    };
+    let o = cmd.output().unwrap();
+    (o.status.code(), String::from_utf8_lossy(&o.stderr).replace(c.dir.to_str().unwrap(), "P"))
+}
+
+/// Whether each of `want` is a line of `text`, in this order.
+fn lines_in_order(text: &str, want: &[&str]) -> bool {
+    let mut lines = text.lines();
+    want.iter().all(|w| lines.any(|l| l == *w))
+}
+
+// Spec s27_1_c_1_1 (search order; ld.so(8) LD_DEBUG): a program the kernel starts finds its
+// private library through its DT_RUNPATH or DT_RPATH, by `$ORIGIN` and by absolute path, and
+// LD_DEBUG=libs (or all) names the list and each path tried; another category prints none of it.
+#[test]
+fn kernel_start_lists_serve_private_libraries() {
+    let Some(c) = setup("kstart") else { return };
+    for (prog, tag, list) in [
+        ("runpath", "DT_RUNPATH", "$ORIGIN/lib:$ORIGIN/sub"),
+        ("rpath", "DT_RPATH", "$ORIGIN/lib:$ORIGIN/sub"),
+        ("runpath_abs", "DT_RUNPATH", "P/bin/lib:P/bin/sub"),
+        ("rpath_abs", "DT_RPATH", "P/bin/lib:P/bin/sub"),
+    ] {
+        c.expect(prog, &["o:libB.so"], &["prog libB.so: P/bin/sub/libB.so"]);
+        for debug in ["libs", "files,all"] {
+            let (rc, err) = run_debug(&c, prog, debug, None);
+            assert_eq!(rc, Some(0), "{prog}:\n{err}");
+            let search = format!("ld.so: libs:   search {tag}={list}");
+            let want = ["ld.so: libs: find libA.so", &search, "ld.so: libs:   trying P/bin/lib/libA.so", "ld.so: libs:   libA.so: found"];
+            assert!(lines_in_order(&err, &want), "{prog} LD_DEBUG={debug}:\n{err}");
+        }
+    }
+    let (rc, err) = run_debug(&c, "runpath", "execstack", None);
+    assert!(rc == Some(0) && !err.contains("ld.so: libs:"), "{err}");
+}
+
+// Spec s27_1_c_1_1 with D-27.16 (docs/differences-from-glibc.md, COMPAT-37): libc.so.6 needed by
+// soname is not searched in a DT_RUNPATH or DT_RPATH, even one naming the loader's own directory;
+// LD_DEBUG=libs says so and names the one path tried. LD_LIBRARY_PATH still serves it.
+#[test]
+fn pinned_soname_search_explains_itself() {
+    let Some(c) = setup("pinned") else { return };
+    let own = c.ld.parent().unwrap();
+    for prog in ["pinned_runpath", "pinned_rpath"] {
+        let (_, err) = run_debug(&c, prog, "libs", None);
+        assert!(lines_in_order(&err, &["ld.so: libs: find libc.so.6"]), "{prog}:\n{err}");
+        assert!(err.contains("ld.so: libs:   libc.so.6 is one of libniji's own libraries: only LD_LIBRARY_PATH (outside secure mode), then "), "{prog}:\n{err}");
+        let tried: Vec<&str> = err.lines().filter(|l| l.starts_with("ld.so: libs:   trying ")).collect();
+        assert_eq!(tried.len(), 1, "{prog}: one pinned path:\n{err}");
+        assert!(!err.contains("search DT_R") && !tried[0].ends_with(&format!("{}/libc.so.6", own.display())) && !tried[0].contains("P/bin/"), "{prog}:\n{err}");
+        let (rc, err) = run_debug(&c, prog, "libs", Some(own));
+        assert_eq!(rc, Some(0), "{prog} with LD_LIBRARY_PATH:\n{err}");
+        assert!(err.contains(&format!("ld.so: libs:   trying {}/libc.so.6", own.display())), "{prog}:\n{err}");
+    }
 }
