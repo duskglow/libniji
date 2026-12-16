@@ -20,7 +20,7 @@ Earlier legs (1-11) are in this file's git history; what still holds is summaris
 - `heap_threads.rs::threads_exiting_together_leave_only_their_pools_head_warm`: 8 real threads on CPU 0 released from one
   barrier to park at once, 20 rounds; `selftest::parked_heap_caches_holding` must be 0.
 - Plants `handoff/HEAP-PARK-RELEASE-6.plants`: park-decision-split (decide before the push, push trusts it) and
-  trim-push-on-top (trim's old push-back): 2/2 CAUGHT by the deterministic test (job heap-park-release-6-plants).
+  trim-push-on-top (trim's old push-back): 2/2 CAUGHT by the deterministic test (job heap-park-release-6-plants-2 on the final head).
 
 ## Numbers (refresh leg 2, mei, one build profile "fast", base = merge base 5ef914bd9, head built from 259c19602)
 Job heap-park-release-6-shape (`shape.sh measure 5` on role s1, placed on CPUs 0-7, one NUMA node: job heap-park-release-6-nodes), medians of 5, kB Private_Dirty:
