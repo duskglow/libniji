@@ -1,5 +1,7 @@
-head-writes-mode | crates/boundary/src/mathret.rs | lit:        && let Some((v, st)) = core::hint::black_box(any(x, mode87())) ==>         && let Some((v, st)) = { fpu::switch_default(&CSys); core::hint::black_box(any(x, mode87())) } | cargo test -p niji-boundary --test s10_math_symbols math_long_double_head | msg:math_long_double_head_keeps_the_callers_words.*(FAILED|panicked)|mismatches
-head-drops-flag | crates/boundary/src/mathret.rs | lit:        fpu::settle(&CSys, saved, st.flags, fpu::Flags::INEXACT); ==>         fpu::settle(&CSys, saved, st.flags.and(fpu::Flags::DIVBYZERO), fpu::Flags::INEXACT); | cargo test -p niji-boundary --test s10_math_symbols math_long_double_head | msg:math_long_double_head_keeps_the_callers_words.*(FAILED|panicked)|mismatches
-# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
-# head-writes-mode: CAUGHT, caught by s10_math_symbols math_long_double_head_keeps_the_callers_words_in_every_mode
-# head-drops-flag: CAUGHT, caught by s10_math_symbols math_long_double_head_keeps_the_callers_words_in_every_mode
+# LIBM-LD-HEAD-SLIM plants (job mei:libm-ld-head-slim-plants-3, head 38dbaaeb1; plants file mei:~/work/LIBM-LD-HEAD-SLIM/plants.md)
+plants: head-writes-mode: caught by s10_math_symbols math_long_double_head_keeps_the_callers_words_in_every_mode
+plants: head-skips-masked-check: caught by s10_math_symbols math_long_double_head_delivers_an_unmasked_inexact_trap_in_every_mode
+plants: head-writes-mode: CAUGHT
+plants: head-drops-flag: CAUGHT
+plants: head-skips-masked-check: CAUGHT
+plants: 3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT

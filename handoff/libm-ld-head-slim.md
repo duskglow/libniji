@@ -1,48 +1,51 @@
 # LIBM-LD-HEAD-SLIM handoff
 
-Branch `task/libm-ld-head-slim`, role mei:~/w/s1 (Skylake-SP). Decision D-10.140.
+Branch `task/libm-ld-head-slim`, role mei:~/w/s1 (Skylake-SP). Decision D-10.140. Code head 38dbaaeb1 (gated);
+later commits are handoff/ only.
 
 ## What is in force
 - `mathret::elem87` (crates/boundary/src/mathret.rs): one inline MXCSR read, one test (every exception masked),
   the x87 rounding direction (out-of-line `niji_machine_x87_cw_get`), the tier's `*_any_mxcsr` entry in the caller's
-  MXCSR and x87 word, flags set through `fpu::settle` (hw = inexact). Unmasked trap or `None`: `mathret::elem`, unchanged.
-- `niji_math::wide::{exp,log,sin}_any_mxcsr`: specials + the integer tiers only (`wide_int_el`, `wide_int::sin_cos`),
-  no SSE arithmetic. Rows `exp l`, `log l`, `sin l` of s10_math.tsv use it; `q` rows unchanged.
-- `fpu::is_all_masked` (crates/rt, outside the brief's Touches: the predicate belongs next to `is_default_control`).
-- New bench rows `expl_upward`, `logl_upward`, `sinl_upward`, `powl_upward`, `atan2l_upward` (bench/, outside Touches;
-  the brief's RU measurements need them).
+  MXCSR and x87 word, flags through `fpu::settle` (hw = inexact). Unmasked trap or `None`: `mathret::elem`, unchanged.
+- `niji_math::wide::{exp,log,sin}_any_mxcsr`: specials + integer tiers only (no SSE, no x87 arithmetic). Rows `exp l`,
+  `log l`, `sin l` of s10_math.tsv use it; `q` rows, powl and atan2l unchanged (switched envelope).
+- x87 precision control (owner ruling 12-16, coordinator note 02:45Z): NOT followed, the contract stays 64 bits. The
+  integer tiers round in software, so the head neither reads nor writes PC and 64 bits costs 0 instructions; following
+  PC would add a read, a branch and a second rounding (more cost, so the ruling's condition fails). Tested at PC 53 in
+  `math_long_double_head_keeps_the_callers_words_in_every_mode`; no differences row (no difference).
+- Tests: the words test (4 directions x 7 MXCSR words x PC 64/53) and
+  `math_long_double_head_delivers_an_unmasked_inexact_trap_in_every_mode` (forked child, SIGFPE per direction).
+- Touched outside the brief's list: crates/rt/src/fpu.rs (`is_all_masked`), bench/ (five `_upward` rows).
 
-## Baseline counts (merge base + bench rows, job libm-ld-head-slim-counts-base, Skylake-SP, per call)
-| row | niji cycles | glibc cycles | niji instr | glibc instr |
+## Measured (Skylake-SP; Zen 1 timing refused: keke is not timing-capable)
+Counts (mei, per call, cycles / instr): base libm-ld-head-slim-counts-base, head libm-ld-head-slim-counts.
+| row | base cyc | head cyc | base instr | head instr |
 |---|---|---|---|---|
-| expl / _upward | 302.6 / 503.0 | 186.0 / 185.9 | 596.9 / 653.7 | 82.6 / 82.7 |
-| logl / _upward | 241.5 / 470.6 | 85.6 / 84.6 | 540.8 / 597.4 | 47.3 / 47.3 |
-| sinl / _upward | 278.7 / 493.5 | 540.4 / 540.6 | 623.8 / 680.4 | 1082.0 / 1081.7 |
-| powl / _upward | 645.8 / 875.2 | 972.7 / 969.7 | 1439.8 / 1495.4 | 664.9 / 664.8 |
-| atan2l / _upward | 415.9 / 445.4 | 175.9 / 177.6 | 736.2 / 792.4 | 44.6 / 44.6 |
+| expl / _upward | 302.6 / 503.0 | 258.8 / 260.2 | 596.9 / 653.7 | 494.8 / 495.9 |
+| logl / _upward | 241.5 / 470.6 | 202.6 / 203.2 | 540.8 / 597.4 | 438.5 / 439.5 |
+| sinl / _upward | 278.7 / 493.5 | 234.5 / 234.5 | 623.8 / 680.4 | 569.7 / 570.7 |
+| powl / _upward | 645.8 / 875.2 | 649.1 / 880.3 | 1439.8 / 1495.4 | 1439.7 / 1495.5 |
+| atan2l / _upward | 415.9 / 445.4 | 415.8 / 444.8 | 736.2 / 792.4 | 736.2 / 792.3 |
 
-## Jobs (mei)
-- libm-ld-head-slim-counts-base: baseline above (head a60fbf43e = merge base + bench rows only). Done.
-- libm-ld-head-slim-plants: 2 plants, both CAUGHT (head-writes-mode, head-drops-flag); results in
-  handoff/LIBM-LD-HEAD-SLIM-plants.txt. Plants file: mei:~/work/LIBM-LD-HEAD-SLIM/plants.md.
-- libm-ld-head-slim-gate: SUPERSEDED (static red: untagged ARCH seams in the new test, newline in the D-10.140 body;
-  both fixed in 177c80812). Every test in that run passed; only `cargo xtask static` failed.
-- libm-ld-head-slim-gate-2 (head 177c80812) and libm-ld-head-slim-counts (queued behind it; same rows as the
-  baseline): started, not yet read.
+Timing (mei booked #203, staged base a60fbf43e vs head 177c80812, `--compare --runs 5`, ns per call, median):
+| row | base | head | glibc |
+|---|---|---|---|
+| expl / _upward | 88.70 / 167.28 | 75.92 / 86.28 | 54.5 / 54.7 |
+| logl / _upward | 69.78 / 138.33 | 58.91 / 59.33 | 25.1 / 24.8 |
+| sinl / _upward | 81.65 / 144.40 | 68.66 / 68.68 | 158.7 / 158.6 |
+| powl / _upward | 189.30 / 256.65 | 190.19 / 258.27 | 285.0 / 284.2 |
+| atan2l / _upward | 121.96 / 130.50 | 122.00 / 130.40 | 51.5 / 51.6 |
 
-## Exact next step
-1. `~/bin/jobwait libm-ld-head-slim-gate-2 libm-ld-head-slim-counts` on mei; read the counts rows (column header
-   at the `bench	row	ns_ratio` line of the log) against the baseline table. Land only if no row is above base.
-2. Timing on Zen 1 and Skylake-SP (`ops timing-book`, staged with `cargo xtask bench --stage`; rows expl, logl,
-   sinl and their `_upward`, plus powl/atan2l and their `_upward` as unchanged controls). x87 rows are in §5's
-   "time it in your story" list.
-3. `cargo xtask precheck --jobs <labels> --head <sha>`, the report json, `ops handback-check`.
+powl +0.5% / +0.6% (both counts cycles and time, non-overlapping ranges) with identical instructions and uops
+(1654.9 vs 1654.2) for code this branch does not touch: the text moved by 0x940 bytes (64-byte alignment and sizes of
+every common function unchanged, data and rodata at the same addresses), which changes address bits 5-9 (the
+Skylake DSB set index). RULING asked: land with it as placement, or not (the brief says land only at or under base).
 
 ## Not done / open
+- Zen 1 timing: `ops timing-book keke 40 --story LIBM-LD-HEAD-SLIM ...` refused ("keke is not timing-capable").
 - powl and atan2l keep the switched envelope in directed modes (D-10.140 names why). Next: prove `wide_int::arc`'s
-  f64 seeds for directed rounding (atan2l), and split pow's exact-power head from `Mp` (powl).
-- No test delivers SIGFPE (no fork-based trap helper in s10_math_symbols.rs), so the "missing all-masked check" plant
-  is not written: without a trap delivered, a head without the check is indistinguishable on the words the test uses.
-  Next: an `in_child` helper (as appendix_a_primitives.rs has) asserting SIGFPE for expl under unmasked inexact.
-- Inline `fnstcw` would save the call per x87 head; fpregs.rs permits only D-X.44's templates (ruling needed).
-- Timing (Zen 1, Skylake-SP via `ops timing-book`) not run in this leg.
+  f64 seeds for directed rounding (atan2l), split pow's exact-power head from `Mp` (powl).
+- Inline `fnstcw` would save the call per x87 head; fpregs.rs permits only D-X.44's templates (ruling).
+
+## Exact next step
+Coordinator: the powl ruling. If yes, the branch is ready (gate libm-ld-head-slim-gate-5, plants-3 on 38dbaaeb1).
