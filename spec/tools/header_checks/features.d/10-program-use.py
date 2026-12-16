@@ -74,7 +74,9 @@ def units(ctx):
     out = []
     for (macro, base, header), rs in sorted(groups.items()):
         lines = ["#include <features.h>", f"#undef {macro}", f"#define {macro} {VALUES.get(macro, '')}".rstrip(),
-                 f"#include <{header}>"]
+                 f"#include <{header}>",
+                 # A row may name a deprecated function (inet6_option_alloc): its presence is the test, not its use.
+                 '#pragma GCC diagnostic ignored "-Wdeprecated-declarations"']
         lines += [t for i, r in enumerate(rs) if (t := test_line(i, r["name"], r["kind"], r["effect"]))]
         out.append((base, f"USE-MACROS {macro} {base} {header}", "\n".join(lines) + "\n"))
     out.append(("gnu17", "USE-MACROS ipmitool", IPMITOOL))

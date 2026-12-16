@@ -1,0 +1,3 @@
+# HEADERS-USE-MACROS plants
+time-strptime-xopen | libc-include/time.h | perl:s/#if defined __USE_XOPEN\n(# ifndef __cplusplus\nstruct tm;\n# endif\n# ifndef __NIJI_D_strptime\n)/#if __NIJI_XSI >= 400\n$1/ | python3 spec/tools/header_check.py --only 'USE-MACROS (__USE_XOPEN gnu17 time\.h|ipmitool)' | msg:USE-MACROS
+# result (mei, headers-use-macros-plants): time-strptime-xopen CAUGHT (rc 1, /USE-MACROS/ in the log); baseline-1 ok
