@@ -46,10 +46,21 @@ binaries start under the host loader, which faults before main with the counter 
   faulting (coordinator rule for review question 2); RULING NEEDED in the hand-back (recommend accept, with a
   follow-up for a cheaper safe time source).
 
-## Exact next step
-Nothing left on this branch except the review round. If the ruling asks for the cost back: candidates are a
-cheaper read of the coarse clock (the vDSO call path), or a seconds-granular source; the second changes the
-owner-ruled recheck clock (D-7.12), so it needs its own ruling.
+## Exact next step (leg 3)
+Role keke:~/w/n2 holds a7bbf586d (clean). Do NOT sync again before precheck: sync rewrote the role's `.issued`
+at 18:34Z, after the first jobs started, and precheck's mtime scan (role has no .git) then calls every job
+stale (`tested other content ... (.issued)`); that is why gate/plants/counts are being rerun. Commits after
+a7bbf586d are prose only (handoff/), which precheck does not judge.
+1. Running since 18:48Z on a7bbf586d: `time-vdso-no-prctl-2-tvnp2-gate-2`, `time-vdso-no-prctl-2-tvnp2-plants-4`
+   (dir /dev/shm/claude/TIME-VDSO-NO-PRCTL-2/plants-4). `~/bin/jobwait` them (full labels).
+2. Start the counts rerun as `time-vdso-no-prctl-2-tvnp2-counts-after-2` (kind counts) with the same bench as
+   `tvnp2-counts-after` (its command was not recorded: rows localtime_r_new_york, mktime_new_york (cbench_time,
+   CBENCH_ROWS), gettext_found, gettext_language_steady; `cargo xtask bench --compare --counters <bench>`, see
+   docs/benchmarks.md). It waits for the gate's products lock. Numbers should match the table above.
+3. `cargo xtask precheck --jobs <the three full labels> --head a7bbf586d` on the role (precheck labels are the
+   full `time-vdso-no-prctl-2-...` form). Then set the report's head and jobs, commit (prose), push, no sync,
+   `ops handback-check`, hand back with the RULING NEEDED on the cost (recommend accept + follow-up).
+4. Deadline 20:41:50Z: at about 19:56Z with only jobs left, hand back PENDING JOBS naming them.
 
 ## Follow-ups (not this branch)
 - Remove the now-inert gate (`recheck::TscGate`, `tsc_allow`/`tsc_holds`, intl `memo_tsc`, `Sys::tsc`, csys
