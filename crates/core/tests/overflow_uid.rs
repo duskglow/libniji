@@ -33,6 +33,7 @@ fn unmapped_here() -> bool {
 }
 
 /// The child's work for its case; `ok:<case>` or `skip:<why>` goes to stdout.
+/// no spec clause (the entry of the children the tests below start).
 #[test]
 fn children() {
     let Ok(case) = std::env::var(CASE) else { return };
