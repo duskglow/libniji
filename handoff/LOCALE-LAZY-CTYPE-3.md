@@ -11,14 +11,16 @@
 
 ## Jobs on the final code (`ee9332f5f`; later commits change handoff files only)
 
-* `locale-lazy-ctype-3-gate-3`: static, clippy, the direct tier, `NIJI_FULL_PROFILE=1 cargo xtask so` (layout
+* `locale-lazy-ctype-3-gate-4`: static, clippy, `cargo xtask so`, the direct tier, `NIJI_FULL_PROFILE=1 cargo xtask so` (layout
   contracts), and `hot_text_products`. The full `cargo xtask test` is the train's.
   * `-gate` was green on this code (7021 passed, 0 failed; `hot_text_products` 47 passed), but has no tested-content
     record because the `cd` into the role was inside the script.
   * `-gate-2` failed one test, `catalogs_from_both_gencats_are_interchangeable`: `ld.so: libc-by-path.so:
     NIJI_PRIVATE build tag differs`. The role's `target/niji-test/libc-by-path.so` and `gencat` were left by the base
     build in `-counts` (20:13), and the head build did not refresh them. I removed `target/niji-test` and ran
-    `-gate-3`. Tooling gap: niji-test products are not rebuilt when the build tag changes under them.
+    `-gate-3`, which then failed because the direct tier does not build niji-test products. `-gate-4` runs
+    `cargo xtask so` before the direct tier. Tooling gap: the direct tier uses niji-test products as it finds them
+    (stale or missing) instead of building the ones this tree needs.
 * `locale-lazy-ctype-3-plants-2`: 2 of 2 caught (`handoff/LOCALE-LAZY-CTYPE-3-plants.txt`).
 * `locale-lazy-ctype-3-counts` (base built on the same role right after the head) and `locale-lazy-ctype-3-counts-2`.
 
