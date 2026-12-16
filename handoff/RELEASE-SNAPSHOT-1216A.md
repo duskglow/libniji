@@ -1,55 +1,46 @@
-# RELEASE-SNAPSHOT-1216A: snapshot 2026-12-16.1 of 9238849f6 (TID at offset 720, libniji#41; program __USE_* macros, libniji#40): IN PROGRESS (shift 1 -> 2)
+# RELEASE-SNAPSHOT-1216A: snapshot 2026-12-16.1 of 9238849f6 (TID at offset 720, libniji#41; program __USE_* macros, libniji#40): SNAPSHOT-READY (final records pending gate b2 + nodata rerun)
 
 Branch `task/release-snapshot-1216a`. Snapshot head `9238849f61518f15645431f3035e1f1f19f7d571` (origin/next at start, commit
 date 12-16 09:11Z; has TB-TID-AT-720, HEADERS-USE-MACROS-2, LIBM-LD-HEAD-SLIM, LIBM-LD-DD-CORE-3, the -m32 header stories,
 RELRO-STRPOOL-ERRNO, LOCALE-START-FOOTPRINT-2). Serial **2026-12-16.1**, prev 2026-12-15.3 (`~/w/.scratch/RELEASE-SNAPSHOT-1215C/st153`).
-State `~/w/.scratch/RELEASE-SNAPSHOT-1216A/st161`; scripts in that scratch dir (1215C's, repointed). Build role **keke ~/w/n3**
-(synced at 9238849f6 with --base origin/next; keep it there until plants, gate and heapnode have ended). Next free A-id: **A-103**.
+State `~/w/.scratch/RELEASE-SNAPSHOT-1216A/st161`; scripts in that scratch dir. Build role keke ~/w/n3. Gated branch head 520f89964
+(A-103..A-107 on top of the notes commit 1a6d6c258).
 
-## Done (shift 1, 09:35-11:10Z)
-- Kits: role keke ~/work/snap-20261216.1-role (moved shiki -> scratch rk/ -> keke), mei/keke ~/work/snap-20261216.1:
-  mismatches 0, lint 0 (forbid 9999e41c5 39c94d117), NO hc overlay. cdiff list mei 440 lines sha 605ac13c. Driver started 09:39Z (run-1.log).
-- Release notes 1a6d6c258 (pushed): 12-15.3 published notes inserted; HEADERS-STATX-KERNEL-COPY dropped (shipped, described);
-  5 newer fragments kept. ~/work/release-notes-pending/ empty (used file in scratch notes-used/). INFO for the report: LIBM-LD-HEAD-SLIM,
-  RELRO-STRPOOL-ERRNO, LOCALE-START-FOOTPRINT-2 and HEADERS-M32-SPELLINGS-RULE have no fragment in docs/release-notes.d/.
-- smoke rc 0 981 s, source rc 0 292 s, debs rc 0 3796 s: ROOT identical=9; SRC 18/18; NMU suffixed 7 + plain 2; REPREPRO dsc
+## Verdict
+`SNAPSHOT-READY 9238849f61518f15645431f3035e1f1f19f7d571`: 114 pass, 0 fail, 0 not run; 0 new, 43 recorded (A-103..A-107).
+No FAIL or NEW lines in report.txt. Driver 09:39 -> 12:56Z (3 h 17 min; 12-15.3 2 h 58 min; cdiff 6568 s at mei load 60-87).
+
+## Done
+- Kits: role keke ~/work/snap-20261216.1-role, mei/keke ~/work/snap-20261216.1: mismatches 0, lint 0, NO hc overlay.
+- Release notes 1a6d6c258: 12-15.3's published notes inserted; HEADERS-STATX-KERNEL-COPY dropped (shipped); 5 newer fragments kept.
+  ~/work/release-notes-pending/ empty. No fragment: LIBM-LD-HEAD-SLIM, RELRO-STRPOOL-ERRNO, LOCALE-START-FOOTPRINT-2, HEADERS-M32-SPELLINGS-RULE.
+- debs rc 0 3796 s (keke role): 9/9 byte-identical to build.sh; SRC 18/18; NMU 7 suffixed +0yohane1 + 2 plain (_all); reprepro dsc
   (unstable) + nmu (excalibur) rc 0, 9 entries each; DBG 25/25; rustc-web 1.96.0+dfsg1-1~deb13u1+b1 checkbuilddeps rc 0,
-  dpkg-buildpackage rc 0, 9/9 product check. Sources: orig b84633057365ab366a0131adb0f803ec1be2042434bac51e08f76a3260c83d6f,
-  debian.tar a5f386262481c2f2878c699b2e4e01ac378c037fd42c3e2f344c65090d5889eb, dsc 0f247aa6cfbad77e3e02dd24830de288fd3aa71901f032c88d8e265874945168.
-- Step 00 (scratch debs-logs/layout6.txt): the six builds identical on 54/54 layout lines. NEW, INFO (not one of the six):
-  the rustc-web pair differs on 2 lines: rustc 1.96 puts 182 B less start-up read-only data in the same 189 .rodata1
-  sections (37276 vs 37458), so the .rodata1 bin is 512 B smaller (headroom 32232 vs 31720). 12-15.3's web pair was identical.
-  Same-compiler builds agree, so this is a compiler-version difference, not reproducibility. libsha (keke ~/work/RELEASE-SNAPSHOT-1216A/libsha.txt):
-  libc.so.6 18d82e48e2e395a0, libc.a eae9030617625859 in .dsc + nmu, system + coexist.
-- Harness keke ~/work/RELEASE-SNAPSHOT-1216A/h (1215C h + mesa-dl). NEW h/rows/ (scratch h-new/rows/): rows.sh (generic
-  niji-vs-stock-trixie compile+run rows; SAME/BETTER/DIFFER), new3.sh (in step1.sh after statx), tables kcopy-rows.txt
-  (1h widened: rseq.c, in6.c x sys/copy x 5 modes = 20 rows; copies copy/linux/{rseq,in6}.h generated from the repo's
-  41-kernel-copy-guard.py stand-ins), usem-rows.txt (1i: use_xopen.c x4 modes, use_xopen2k.c x3), tid-rows.txt (1j a+b:
-  tid720.c -O0, -O2, g++). Baselines: base152 kcopy 10/20 differ (every copy row), usem 7/7, tid 3/3; base153 kcopy 0/20,
-  usem 7/7, tid 3/3 (niji: +720 != gettid, child exit 2). in6.c avoids IN6_IS_ADDR_* (stock's do not compile after the kernel struct).
-  1j(c): no Yohane root and no firefox-esr on the build hosts: report "not available" (information only).
-- Step 1: step1.sh started ~11:07Z on keke debs161-system (libc6 03513d45, -dev 3ae882a6, libc-bin 742b3bc7), tag new,
-  log ~/work/RELEASE-SNAPSHOT-1216A/step1-new.log. Go for gotls was extracted to /dev/shm/claude/rs1216a-go only AFTER
-  run-probes had started: check gotls-new.txt; if it failed for a missing Go, rerun just that row (see run-probes.sh line 26).
+  dpkg-buildpackage rc 0, 9/9. Sources: orig b84633057365ab366a0131adb0f803ec1be2042434bac51e08f76a3260c83d6f, debian.tar
+  a5f386262481c2f2878c699b2e4e01ac378c037fd42c3e2f344c65090d5889eb, dsc 0f247aa6cfbad77e3e02dd24830de288fd3aa71901f032c88d8e265874945168.
+- Step 00: six builds identical on 54/54 layout lines; libc.so.6 18d82e48e2e395a0 and libc.a eae9030617625859 in .dsc, nmu and
+  build.sh, system and coexist. INFO: the rustc-web pair differs on 2 lines (rustc 1.96: .rodata1 window bin 512 B smaller).
+- Step 0/1/1b-1j (keke, debs161-system, tag new): every output = 12-15.3's but deb names, times and header shas (gotls static TLS
+  offset 0x330000 -> 0x340000: bigger libc.a). New rows: kcopy 20 (1h widened: rseq, in6) 0 differ; usem 7 (1i) 0 differ; tid 3
+  (1j a+b) 0 differ (12-15.3 debs: tid 3/3, usem 7/7 differ). hyper niji 0.42 ulp max (stock 1.58); aom 22 rows 0 differ; h2ph
+  2234 .ph 0 fail, DEB 9/9; mesa rc 0; lazy 0/8; nameser 0/7; nsx 33 rows 0 differ (6 BETTER), C 243/0/3; statx 10/0.
+  1j(c): no Yohane root and no firefox-esr on the build hosts (not run). 1d(b): bindgen not installed (aux-info table is the bar).
+- gaimass rc 0 694 s; smoke-zen1 attempt 1 = gaimass shared-tree race (libm.a missing), tree restored, attempt 2 rc 0 37 s.
+- A-103 c58fcd333 / A-105 1869429ac (zen1 / skl start-up -4008 instr and -3 faults per start, syscalls same, p234 and reference exact),
+  A-104 74f419a5a (zen1 reference median +1), A-106 a5f9f880a (y13 641512 -> 641552, ld.so 08d0c5b7 -> 3e2fb950), A-107 520f89964 (readline
+  -m32 stdio.h row removed: libniji = both references). Team post #167 (start-up finding). Next free A-108.
+- Staging keke ~/release-staging/snapshot-20261216.1: SHA256SUMS 12/12 OK = role kit by sha256 (niji6 names use '.' for '~').
+- plants rc 0 4109 s, gate rc 0 206 s, heapnode rc 0 134 s, hc rc 0 2245 s. Branch gate b1 at a5f9f880a rc 0 (1 suite, 14 passed,
+  0 SKIPPED); gate b2 at 520f89964 (after A-107): GATEB2.
+- Standing done-fail (rc 1 at 12-15.3 too): hp4 yb9 yb10 gn g14b g14bstock ystage2cmp fp dlcd drp drp-ref yhc y14.
+- cdiff rc 0 6568 s (mei): 433 packages, 182322 probes, differing 82 (12-15.3: 437, 85), rerun kept 7 dropped 0, subset 3.
+  4 packages NODATA (binutils, botan, ding-libs, rtmpdump): `chroot: failed to run command 'sh': Permission denied` in the
+  customize hook on both tries, before any libniji deb is installed (13 other packages hit it once and passed on try 2).
+  Rerun of the 4 on mei (release-snapshot-1216a-cdiff-nodata, /mnt/zram/claude/snap-20261216.1/cdiff-nodata): NODATARESULT.
 
-## Running at shift change (~11:10Z)
-- Driver (status.sh). zen1: gaimass, smoke-zen1, kstart-zen1, rstart-zen1 started together: the gaimass shared-tree race
-  (KNOWLEDGE 1215B). A background waiter (waitgai.sh -> wait-gai.txt) restores the zen1 kit tree after gaimass
-  (keke ~/work/RELEASE-SNAPSHOT-1216A/restore-tree.sh; expect `target/niji/libc.so.6: OK`, `ld-linux...: OK`). If the waiter
-  died with the shift, run restore-tree.sh by hand once gaimass has ended. If smoke-zen1 failed ('selftest failed' / loader missing):
-  stop the driver, `python3 aside_step.py smoke-zen1 race-rerun`, restart (start.sh). gaimass rc 1 with par.test = known-red #164: rerun.
-- Step 1 on keke (waitstep1.sh -> wait-step1.txt).
+## Not to redo
+Everything above. The coordinator publishes the tag and tells Yohane.
 
-## Next steps (shift 2)
-1. Step 1 results: compare every h/*-new.txt with 1215C's (keke ~/work/RELEASE-SNAPSHOT-1215C/h/*-new.txt; scratch 1215C s1/).
-   New rows: `grep ^TOTAL h/{kcopy,usem,tid}-new.txt` must be differ 0 (kcopy may show BETTER = info). Also float/ulp.py and
-   truth.py on the hyper outputs (niji <= 0.5 ulp), aomcmp.py (agent scratch 1212B harness/aom), m33/mesa-new.txt rc 0,
-   h2ph/new/out/summary.txt (9 DEB PASS), nsx/statx/nameser/lazy/auxinfo = 0 differ.
-2. Mid verdict (vmid.sh) once the start-up rows are in. Expected NEW: start-up moves (TB-TID-AT-720 rt tls.rs and RELRO-STRPOOL-ERRNO
-   (RELRO 8 -> 6 pages: fault counts) reach ld.so and libc), y13 loader debug size (ld.so sha changes). Classify as before (p234 =
-   its own 12-15.3 values, reference mins exact, syscalls same); one allowed.toml commit per entry from A-103; post the start-up
-   finding (faults) to the coordinator.
-3. Staging (stage step / keke ~/release-staging/snapshot-20261216.1): stagecmp.py vs the role kit by sha256.
-4. After plants/gate/heapnode end: branch gate b1 on keke n3 (`bash ~/src/liella-ops/tools/sync_role.sh --story RELEASE-SNAPSHOT-1216A
-   --base origin/next <wt> keke n3`, then setsid nohup `~/bin/jobrun release-snapshot-1216a-gate-b1 gate -- ~/bin/gate 16G cargo xtask affected --run`).
-5. cdiff (mei, ~1.7 h) ends last: then the final verdict, handoff, report json, handback-check, hand-back.
+## Next step
+IF THIS IS READ BY A NEW SHIFT: wait for keke ~/logs/release-snapshot-1216a-gate-b2.log (rc line) and mei ~/logs/release-snapshot-1216a-cdiff-nodata.log (diff.py tail: TWO-SIDE line), fill GATEB2 and NODATARESULT above, write handoff/reports/RELEASE-SNAPSHOT-1216A.json (template: 1215C's on origin/next), ops handback-check, hand back COMPLETE. Otherwise: none in this story: handed back COMPLETE. The coordinator publishes snapshot-2026-12-16.1 (staging keke
+~/release-staging/snapshot-20261216.1) and lands this branch (A-103..A-107; next free A-108).
