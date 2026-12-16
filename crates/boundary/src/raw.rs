@@ -153,7 +153,9 @@ pub(crate) fn execveat(dirfd: i32, path: niji_kernel::path::KStr<'_>, argv: usiz
 /// the caller's addresses, as the option says, and pass as given.
 pub(crate) fn prctl(option: i32, args: [u64; 4]) -> KResult<i64> {
     let [a, b, c, d] = args.map(|v| v as i64);
-    Errno::decode(niji_sys_prctl(i64::from(option), a, b, c, d)).map(|v| v as i64)
+    let v = Errno::decode(niji_sys_prctl(i64::from(option), a, b, c, d))?;
+    crate::sys::note_prctl(i64::from(option), a);
+    Ok(v as i64)
 }
 
 /// `ptrace(request, pid, addr, data)` for a C caller (spec §18.9): passes as given (the
@@ -469,7 +471,11 @@ pub(crate) fn sockatmark(fd: i32) -> KResult<i64> {
 /// register-sized arguments as given (addresses included), as glibc's `syscall` does.
 pub(crate) fn syscall(nr: i64, args: [i64; 6]) -> KResult<i64> {
     let [a, b, c, d, e, f] = args;
-    Errno::decode(niji_sys_syscall(nr, a, b, c, d, e, f)).map(|v| v as i64)
+    let v = Errno::decode(niji_sys_syscall(nr, a, b, c, d, e, f))?;
+    if nr == crate::nr::PRCTL {
+        crate::sys::note_prctl(a, b);
+    }
+    Ok(v as i64)
 }
 
 /// `rt_sigaction(sig, new, &old)` for a C caller's action (§20.2): `new` names the caller's

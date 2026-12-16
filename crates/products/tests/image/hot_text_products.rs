@@ -2609,7 +2609,7 @@ fn init_startup_data_accesses_are_in_the_data1_cluster() {
     // LAYOUT-STARTUP-STATE-TIME (#4901): `localtime_mktime` runs start-up, setenv("TZ"), the first
     // localtime_r (zone load) and the first mktime; a static those first calls touch outside `.data1`
     // sits on a `.bss` page whose place follows emission order, and its fault moved into the first
-    // localtime_r with unrelated code growth (time_compat::GENERATION, sys::TSC_STATE, process::TABLE_ON
+    // localtime_r with unrelated code growth (time_compat::GENERATION, sys::TSC_OFF, process::TABLE_ON
     // and ENV_OWNED). Each mode's trace is checked the same way. LAYOUT-STARTUP-STATE-LOCALE (#4915):
     // every start-up probe mode, so setlocale's statics (the `locale` and `tool` probes read 50/51 and
     // 54/55/56 by `.bss` pad) and those of the other first calls are named too.

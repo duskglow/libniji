@@ -218,10 +218,9 @@ pub fn select<S: Sys>(sys: &S, objs: &impl ZoneObjects, env: Env<'_>, g: &Global
 fn add<S: Sys>(sys: &S, tz: Option<&[u8]>, tzdir: Option<&[u8]>, default: &[u8], secure: bool) -> KResult<&'static Entry> {
     let generation = AtomicUsize::new(GENERATION.load(Acquire));
     let loaded = time::load(sys, tz, tzdir, default, secure)?;
-    // A file zone starts its TSC gate here (PERF-FIRSTCALL-MKTIME-SNPRINTF): the load already
-    // makes its system calls, so the counter's one-time `PR_GET_TSC` query (D-7.14) is made on
-    // this path, and the first implicit `tzset` after it (`mktime` after `localtime_r`) takes the
-    // gate without the query or a clock read. A rule zone has no file check and no gate.
+    // A file zone starts its TSC gate here (D-23.6), so the first implicit `tzset` after the load
+    // (`mktime` after `localtime_r`) takes the gate without a clock read. A rule zone has no file
+    // check and no gate.
     let tsc = if loaded.file.is_some() { sys.tsc() } else { 0 };
     let now = recheck::now(sys);
     let checked = LastCheck::new();
