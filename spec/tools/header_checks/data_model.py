@@ -9,8 +9,12 @@ clang++ (`-Wall -Wextra -Wsystem-headers -Werror`, `-D_GNU_SOURCE`):
           for int_fast64_t.
 * limits  every <stdint.h> and <limits.h> limit is its type's limit, has its type's promoted type (C11 7.20.2,
           5.2.4.2.1), is usable in `#if`, and equals the compiler's macro where one exists (`SIZE_MAX == __SIZE_MAX__`,
-          ...); the C2x widths are the type's width; `INTn_C` has the promoted type of `int_leastn_t` (C11 7.20.4).
+          ...); the C2x widths are the type's width, under -m32 also without the compiler's `*_WIDTH__` macros (as
+          a compiler older than them); `INTn_C` has the promoted type of `int_leastn_t` (C11 7.20.4).
 * formats every `PRI*`/`SCN*` macro of <inttypes.h> is the conversion of its type under `-Wformat` (C11 7.8.1).
+* models  every spec/abi/macro-models.tsv row (D-X.290), C only: a `long` row has its type and its x86-64 value
+          moved to the word (LONG_MIN, LONG_MAX, ULONG_MAX or the sign-extended 32-bit mask); a `64` row keeps its
+          64-bit value and is 8 bytes (LSMT_ROOT fills a `__u64`). C11 6.4.4.1, 5.2.4.2.1; kernel UAPI.
 * alone   every installed header (the slice tables less the ones shipped to fail) compiles alone under -m32 (x86-64:
           P5 already).
 
@@ -38,6 +42,7 @@ COMPILER = {"SIZE_MAX": "__SIZE_MAX__", "INTPTR_MAX": "__INTPTR_MAX__", "UINTPTR
             "LONG_MAX": "__LONG_MAX__", "WCHAR_MAX": "__WCHAR_MAX__", "WINT_MAX": "__WINT_MAX__", "SSIZE_MAX": "__PTRDIFF_MAX__"}
 # Headers that i386 rejects on purpose (D-X.290): link.h's x86-64 audit types (La_x86_64_regs) hold `__int128`.
 I386_REJECTS = {"link.h"}
+NO_WIDTH_MACROS = [f"-U__{t}_WIDTH__" for t in ("LONG", "INTPTR", "PTRDIFF", "SIZE")]
 FORMAT = re.compile(r"^#\s*define ((PRI|SCN)([diouxX])(8|16|32|64|LEAST\d+|FAST\d+|MAX|PTR)) ", re.M)
 
 
@@ -92,6 +97,28 @@ def width_lines(limits_h):
         [f"{sa}(LONG_WIDTH == sizeof (long) * 8 && ULONG_WIDTH == LONG_WIDTH && LONG_BIT == LONG_WIDTH, \"LONG_WIDTH\");"][:int(limits_h)]
 
 
+def model_units(root):
+    """[(header, C text)] asserting each macro-models.tsv row's ILP32-or-LP64 value and type."""
+    def rows(rel):
+        with open(os.path.join(root, rel)) as f:
+            lines = [ln for ln in f.read().splitlines() if ln and not ln.startswith("#")]
+        return [dict(zip(lines[0].split("\t"), ln.split("\t"))) for ln in lines[1:]]
+    macros = {r["name"]: r for r in rows("spec/abi/macros.tsv")}
+    by_header = {}
+    for r in rows("spec/abi/macro-models.tsv"):
+        n, m = r["name"], macros[r["name"]]
+        ty, v = m["type"], int(m["value"])
+        if r["width"] == "64":
+            lines = [f"_Static_assert({n} == {v % 2**64}ULL && sizeof ({n}) == 8, \"{n}: 64 bits\");"]
+        else:
+            want = {2**63 - 1: "__LONG_MAX__", -2**63: "(-__LONG_MAX__ - 1L)", 2**64 - 1: "(__LONG_MAX__ * 2UL + 1UL)"}.get(
+                v, f"(({ty}) {v % 2**64}ULL)")
+            lines = [f"_Static_assert({n} == {want}, \"{n}: the word's value\");",
+                     f"_Static_assert(__builtin_types_compatible_p(__typeof__({n}), {ty}), \"{n}: type\");"]
+        by_header.setdefault(m["header"], []).extend(lines)
+    return [(h, f"#include <{h}>\n" + "\n".join(t) + "\n") for h, t in sorted(by_header.items())]
+
+
 def format_lines(inc):
     with open(os.path.join(inc, "inttypes.h")) as f:
         names = sorted({m.group(1, 2, 3, 4) for m in FORMAT.finditer(f.read())})
@@ -141,12 +168,19 @@ def problems(ctx):
             units = [("twins", twin_heads + "\n".join(tw) + "\n", ()), ("limits", heads + "\n".join(limit_lines(cxx)) + "\n", ()),
                      ("widths", (heads if "clang" not in cc else heads.replace("#include <limits.h>\n", "")) + "\n".join(width_lines("clang" not in cc)) + "\n", ("-std=gnu2x" if not cxx else "-std=gnu++20",)),
                      ("formats", heads + "\n".join(format_lines(ctx.inc)) + "\n", ())]
+            if not cxx:
+                units += [(f"models {h}", text, ()) for h, text in model_units(ctx.root)]
             if mname == "m32":
                 units += [(f"alone {r['header']}", f"#include <{r['header']}>\nint niji_check_tu;\n", ()) for r in ctx.slice_rows
                           if r["header"] not in ctx.must_fail and r["header"] not in I386_REJECTS]
             for what, text, std in units:
                 if cxx and what == "widths":
                     continue  # the C2x width macros are C's (C23 7.22.2); C++ has numeric_limits
+                if what == "widths" and mname == "m32":
+                    # Without the compiler's width macros its own <limits.h> LONG_WIDTH is undefined: libniji's LONG_BIT.
+                    old = text.replace(width_lines(True)[-1], "_Static_assert(LONG_BIT == sizeof (long) * 8, \"LONG_BIT\");")
+                    jobs.append((f"data model {mname} {os.path.basename(cc)} widths-old", cc, lang, incf, model, old,
+                                 (*std, *NO_WIDTH_MACROS)))
                 jobs.append((f"data model {mname} {os.path.basename(cc)} {what}", cc, lang, incf, model, text, std))
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(os.sched_getaffinity(0)))) as ex:
         errs = list(ex.map(lambda j: run(*j[1:]), jobs))

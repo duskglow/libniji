@@ -413,10 +413,16 @@ impl Gen<'_> {
         let named = self.macro_alias(name).map(|(a, _)| a).or_else(|| self.enum_macro(name));
         // A data-model value (D-X.290): its ILP32 definition beside the tables' (x86-64) one.
         let ilp32 = match (&named, self.macro_row(name).cloned()) {
-            (None, Some((ty, val))) => super::datamodel::ilp32_value(name, &ty, &val).unwrap_or_else(|e| {
-                self.errors.push(format!("{}: {e}", self.header));
-                None
-            }),
+            (None, Some((ty, val))) => {
+                let width = self.t.models.get(name).map(String::as_str);
+                if width == Some("64") && self.t.casts.contains(name) {
+                    self.errors.push(format!("{}: {name}: a 64-bit value cast to {ty}", self.header));
+                }
+                super::datamodel::ilp32_value(name, &ty, &val, width).unwrap_or_else(|e| {
+                    self.errors.push(format!("{}: {e}", self.header));
+                    None
+                })
+            }
             // A macro the reference spells as another (SSIZE_MAX as LONG_MAX): its own ILP32 value where it has one.
             _ => super::datamodel::compiler_value(name).map(String::from),
         };

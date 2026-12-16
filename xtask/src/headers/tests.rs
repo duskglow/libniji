@@ -527,11 +527,12 @@ fn a_vector_typedef_is_emitted_as_a_vector() {
 
 /// C11 7.20.2 and 7.8.1 (the limits and formats match their type), GCC manual "Common Predefined Macros": the ILP32
 /// definition of a data-model macro (D-X.290). Defects: a 64-bit format left "l", a pointer format given a modifier, an
-/// LP64 limit kept under ILP32, an unsigned long mask truncated to the wrong value, an unknown wide value let through.
+/// LP64 limit kept under ILP32, an unsigned long mask truncated to the wrong value, a 64-bit constant (macro-models.tsv
+/// `64`) cut to the word, a wide value without a macro-models.tsv row let through.
 #[test]
 fn ilp32_values_follow_the_compiler_model() {
     use super::datamodel::{compiler_type, ilp32_intc, ilp32_value};
-    let v = |n: &str, t: &str, x: &str| ilp32_value(n, t, x);
+    let v = |n: &str, t: &str, x: &str| ilp32_value(n, t, x, Some("long"));
     assert_eq!(v("PRId64", "", "\"ld\""), Ok(Some("\"lld\"".into())));
     assert_eq!(v("SCNuMAX", "", "\"lu\""), Ok(Some("\"llu\"".into())));
     assert_eq!(v("PRIxPTR", "", "\"lx\""), Ok(Some("\"x\"".into())));
@@ -545,6 +546,14 @@ fn ilp32_values_follow_the_compiler_model() {
     assert_eq!(v("X_SMALL", "long", "4096"), Ok(None));
     assert!(v("X_WIDE", "long", "4294967296").is_err());
     assert!(v("X_WIDE", "unsigned long", "4294967296").is_err());
+    let w = |t: &str, x: &str, width| ilp32_value("X", t, x, width);
+    assert_eq!(w("unsigned long", "18446744073709551615", Some("64")), Ok(Some("18446744073709551615ULL".into())));
+    assert_eq!(w("long", "-9223372036854775808", Some("64")), Ok(Some("(-9223372036854775807LL - 1)".into())));
+    assert_eq!(w("long", "4294967296", Some("64")), Ok(Some("4294967296LL".into())));
+    assert!(w("unsigned long", "18446744073709551615", None).is_err());
+    assert!(w("long", "9223372036854775807", None).is_err());
+    assert!(w("unsigned long", "18446744073709551615", Some("32")).is_err());
+    assert_eq!(w("unsigned long", "4096", None), Ok(None));
     assert_eq!(ilp32_intc("INT64_C"), Some("c ## LL"));
     assert_eq!(ilp32_intc("INT32_C"), None);
     assert_eq!(compiler_type("u_int64_t").as_deref(), Some("__UINT64_TYPE__"));

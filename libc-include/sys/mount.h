@@ -500,7 +500,7 @@ enum {
 # endif
 # ifndef LSMT_ROOT
 #  if defined __ILP32__
-#   define LSMT_ROOT (__LONG_MAX__ * 2UL + 1UL)
+#   define LSMT_ROOT 18446744073709551615ULL
 #  else
 #   define LSMT_ROOT 18446744073709551615UL
 #  endif

@@ -19,8 +19,8 @@ pub(crate) const ILP32: &str = "defined __ILP32__";
 /// definition (the large-file `64` types, `loff_t`, at least 64 bits for `int_fast64_t` (C11 7.20.1.3), and ELF's
 /// Xword, Sxword and 64-bit Addr, Off, Relr (gABI)). On x86-64 each macro is the typedefs.tsv type (header_checks/
 /// compiler_types.py). `ssize_t` is the signed type of size_t's width, ptrdiff_t's on every x86 data model (LP64,
-/// ILP32, x32). A `__` twin maps as its public name. Not here: the libc ABI's types (module comment; clang and gcc
-/// disagree on int_fast16_t for x86-64) and `off_t` and its kin, which `long` keeps the ABI's width in both models.
+/// ILP32, x32). A `__` twin maps as its public name. Not here: the libc ABI's `long` types (module comment; clang and
+/// gcc disagree on int_fast16_t for x86-64), 4 bytes under ILP32 as on i386.
 pub(super) fn compiler_type(name: &str) -> Option<String> {
     let n = name.strip_prefix("__").unwrap_or(name);
     let m = match n {
@@ -53,7 +53,7 @@ pub(super) fn compiler_type(name: &str) -> Option<String> {
 }
 
 /// The ILP32 value of a macro that the compiler's predefined macros give (the types that change width or type
-/// with the model), by name.
+/// with the model), by name. Widths are `sizeof * __CHAR_BIT__`: the `*_WIDTH__` macros are newer than those.
 const COMPILER_VALUES: &[(&str, &str)] = &[
     ("INT64_MIN", "(-__INT64_MAX__ - 1)"),
     ("INT64_MAX", "__INT64_MAX__"),
@@ -77,19 +77,19 @@ const COMPILER_VALUES: &[(&str, &str)] = &[
     // wchar_t is the compiler's (`long` under gcc -m32, `int` under clang -m32); clang has no __WCHAR_MIN__.
     ("WCHAR_MIN", "(-__WCHAR_MAX__ - 1)"),
     ("WCHAR_MAX", "__WCHAR_MAX__"),
-    ("INTPTR_WIDTH", "__INTPTR_WIDTH__"),
-    ("UINTPTR_WIDTH", "__INTPTR_WIDTH__"),
-    ("PTRDIFF_WIDTH", "__PTRDIFF_WIDTH__"),
-    ("SIZE_WIDTH", "__SIZE_WIDTH__"),
-    ("INT_FAST16_WIDTH", "__LONG_WIDTH__"),
-    ("UINT_FAST16_WIDTH", "__LONG_WIDTH__"),
-    ("INT_FAST32_WIDTH", "__LONG_WIDTH__"),
-    ("UINT_FAST32_WIDTH", "__LONG_WIDTH__"),
-    ("LONG_BIT", "__LONG_WIDTH__"),
-    ("LONG_WIDTH", "__LONG_WIDTH__"),
-    ("ULONG_WIDTH", "__LONG_WIDTH__"),
-    ("LONGBITS", "(__LONG_WIDTH__ * 1UL)"),
-    ("PTRBITS", "(__INTPTR_WIDTH__ * 1UL)"),
+    ("INTPTR_WIDTH", "(__SIZEOF_POINTER__ * __CHAR_BIT__)"),
+    ("UINTPTR_WIDTH", "(__SIZEOF_POINTER__ * __CHAR_BIT__)"),
+    ("PTRDIFF_WIDTH", "(__SIZEOF_PTRDIFF_T__ * __CHAR_BIT__)"),
+    ("SIZE_WIDTH", "(__SIZEOF_SIZE_T__ * __CHAR_BIT__)"),
+    ("INT_FAST16_WIDTH", "(__SIZEOF_LONG__ * __CHAR_BIT__)"),
+    ("UINT_FAST16_WIDTH", "(__SIZEOF_LONG__ * __CHAR_BIT__)"),
+    ("INT_FAST32_WIDTH", "(__SIZEOF_LONG__ * __CHAR_BIT__)"),
+    ("UINT_FAST32_WIDTH", "(__SIZEOF_LONG__ * __CHAR_BIT__)"),
+    ("LONG_BIT", "(__SIZEOF_LONG__ * __CHAR_BIT__)"),
+    ("LONG_WIDTH", "(__SIZEOF_LONG__ * __CHAR_BIT__)"),
+    ("ULONG_WIDTH", "(__SIZEOF_LONG__ * __CHAR_BIT__)"),
+    ("LONGBITS", "(__SIZEOF_LONG__ * __CHAR_BIT__)"),
+    ("PTRBITS", "(__SIZEOF_POINTER__ * __CHAR_BIT__)"),
 ];
 
 /// The ILP32 value of `name` from the compiler's predefined macros, where [`COMPILER_VALUES`] names one.
@@ -99,10 +99,10 @@ pub(super) fn compiler_value(name: &str) -> Option<&'static str> {
 
 /// The ILP32 definition of a macro whose macros.tsv value (type `ty`, x86-64's) is LP64's, or None where the value
 /// is the same in both models. By name ([`COMPILER_VALUES`]); a `PRI`/`SCN` format of a type that is `long long`
-/// (64-bit, greatest-width) or `int` (pointer-wide) under ILP32; else by type: a `long` or `unsigned long` value
-/// outside the 32-bit type is LONG_MIN, LONG_MAX or a sign-extended 32-bit value (ULONG_MAX, `~4095UL`), any other is
-/// an error.
-pub(super) fn ilp32_value(name: &str, ty: &str, value: &str) -> Result<Option<String>, String> {
+/// (64-bit, greatest-width) or `int` (pointer-wide) under ILP32; else a `long` or `unsigned long` value outside the
+/// 32-bit type by its macro-models.tsv `width`: `long` is LONG_MIN, LONG_MAX or the sign-extended 32-bit value
+/// (ULONG_MAX, `~4095UL`), `64` keeps the value as `long long`; a wide value without a row is an error.
+pub(super) fn ilp32_value(name: &str, ty: &str, value: &str, width: Option<&str>) -> Result<Option<String>, String> {
     if let Some(v) = compiler_value(name) {
         return Ok(Some(v.to_string()));
     }
@@ -119,20 +119,28 @@ pub(super) fn ilp32_value(name: &str, ty: &str, value: &str) -> Result<Option<St
         }
         return Ok(Some(format!("\"{modifier}{c}\"")));
     }
-    let bad = || Err(format!("{name}: no ILP32 form for the {ty} value {value}"));
-    match ty {
-        "long" => match value.parse::<i64>() {
-            Ok(v) if i32::try_from(v).is_ok() => Ok(None),
+    let bad = || Err(format!("{name}: no ILP32 form for the {ty} value {value} (macro-models.tsv width {width:?})"));
+    match (ty, width) {
+        ("long", _) if value.parse::<i64>().is_ok_and(|v| i32::try_from(v).is_ok()) => Ok(None),
+        ("unsigned long", _) if value.parse::<u64>().is_ok_and(|v| u32::try_from(v).is_ok()) => Ok(None),
+        ("long" | "unsigned long", None) => bad(),
+        ("long", Some("64")) => match value.parse::<i64>() {
+            Ok(i64::MIN) => Ok(Some("(-9223372036854775807LL - 1)".into())),
+            Ok(v) => Ok(Some(format!("{v}LL"))),
+            _ => bad(),
+        },
+        ("unsigned long", Some("64")) => value.parse::<u64>().map_or_else(|_| bad(), |v| Ok(Some(format!("{v}ULL")))),
+        ("long", Some("long")) => match value.parse::<i64>() {
             Ok(i64::MAX) => Ok(Some("__LONG_MAX__".into())),
             Ok(i64::MIN) => Ok(Some("(-__LONG_MAX__ - 1L)".into())),
             _ => bad(),
         },
-        "unsigned long" => match value.parse::<u64>() {
-            Ok(v) if u32::try_from(v).is_ok() => Ok(None),
+        ("unsigned long", Some("long")) => match value.parse::<u64>() {
             Ok(u64::MAX) => Ok(Some("(__LONG_MAX__ * 2UL + 1UL)".into())),
             Ok(v) if i32::try_from(v as i64).is_ok() => Ok(Some(format!("{}UL", v as u32))),
             _ => bad(),
         },
+        ("long" | "unsigned long", _) => bad(),
         _ => Ok(None),
     }
 }

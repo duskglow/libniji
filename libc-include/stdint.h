@@ -764,47 +764,47 @@ typedef unsigned long uintptr_t;
 # define INT_FAST8_WIDTH 8
 # define UINT_FAST8_WIDTH 8
 # if defined __ILP32__
-#  define INT_FAST16_WIDTH __LONG_WIDTH__
+#  define INT_FAST16_WIDTH (__SIZEOF_LONG__ * __CHAR_BIT__)
 # else
 #  define INT_FAST16_WIDTH 64
 # endif
 # if defined __ILP32__
-#  define UINT_FAST16_WIDTH __LONG_WIDTH__
+#  define UINT_FAST16_WIDTH (__SIZEOF_LONG__ * __CHAR_BIT__)
 # else
 #  define UINT_FAST16_WIDTH 64
 # endif
 # if defined __ILP32__
-#  define INT_FAST32_WIDTH __LONG_WIDTH__
+#  define INT_FAST32_WIDTH (__SIZEOF_LONG__ * __CHAR_BIT__)
 # else
 #  define INT_FAST32_WIDTH 64
 # endif
 # if defined __ILP32__
-#  define UINT_FAST32_WIDTH __LONG_WIDTH__
+#  define UINT_FAST32_WIDTH (__SIZEOF_LONG__ * __CHAR_BIT__)
 # else
 #  define UINT_FAST32_WIDTH 64
 # endif
 # define INT_FAST64_WIDTH 64
 # define UINT_FAST64_WIDTH 64
 # if defined __ILP32__
-#  define INTPTR_WIDTH __INTPTR_WIDTH__
+#  define INTPTR_WIDTH (__SIZEOF_POINTER__ * __CHAR_BIT__)
 # else
 #  define INTPTR_WIDTH 64
 # endif
 # if defined __ILP32__
-#  define UINTPTR_WIDTH __INTPTR_WIDTH__
+#  define UINTPTR_WIDTH (__SIZEOF_POINTER__ * __CHAR_BIT__)
 # else
 #  define UINTPTR_WIDTH 64
 # endif
 # define INTMAX_WIDTH 64
 # define UINTMAX_WIDTH 64
 # if defined __ILP32__
-#  define PTRDIFF_WIDTH __PTRDIFF_WIDTH__
+#  define PTRDIFF_WIDTH (__SIZEOF_PTRDIFF_T__ * __CHAR_BIT__)
 # else
 #  define PTRDIFF_WIDTH 64
 # endif
 # define SIG_ATOMIC_WIDTH 32
 # if defined __ILP32__
-#  define SIZE_WIDTH __SIZE_WIDTH__
+#  define SIZE_WIDTH (__SIZEOF_SIZE_T__ * __CHAR_BIT__)
 # else
 #  define SIZE_WIDTH 64
 # endif

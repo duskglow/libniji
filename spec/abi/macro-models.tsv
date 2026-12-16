@@ -1,0 +1,21 @@
+# The ILP32 width of each `long` or `unsigned long` macro whose macros.tsv value (x86-64's) is outside 32 bits and
+# that no data-model rule names (D-X.290; xtask/src/headers/datamodel.rs `ilp32_value`). `long`: the value is the
+# word's (LONG_MIN, LONG_MAX, ULONG_MAX or the sign-extended 32-bit mask) under ILP32; `64`: the value is 64 bits
+# in every model and keeps it as `long long`. The generator fails on a wide value without a row; header_checks/
+# data_model.py checks every row's value and type under -m32.
+name	width	why
+FP_LLOGB0	long	llogb's long result (C11 7.12)
+FP_LLOGBNAN	long	llogb's long result (C11 7.12)
+INT_FAST16_MAX	long	int_fast16_t is the ABI's long (D-X.290)
+INT_FAST16_MIN	long	int_fast16_t is the ABI's long (D-X.290)
+INT_FAST32_MAX	long	int_fast32_t is the ABI's long (D-X.290)
+INT_FAST32_MIN	long	int_fast32_t is the ABI's long (D-X.290)
+LONG_MAX	long	the limit of long (C11 5.2.4.2.1)
+LONG_MIN	long	the limit of long (C11 5.2.4.2.1)
+LSMT_ROOT	64	fills struct mnt_id_req's __u64 mnt_id (kernel UAPI linux/mount.h)
+NODEV	long	dev_t is the ABI's unsigned long (D-X.290)
+PAGE_MASK	long	an address mask, pointer-wide
+PR_SET_PTRACER_ANY	long	prctl's unsigned long argument (kernel UAPI linux/prctl.h)
+UINT_FAST16_MAX	long	uint_fast16_t is the ABI's unsigned long (D-X.290)
+UINT_FAST32_MAX	long	uint_fast32_t is the ABI's unsigned long (D-X.290)
+ULONG_MAX	long	the limit of unsigned long (C11 5.2.4.2.1)

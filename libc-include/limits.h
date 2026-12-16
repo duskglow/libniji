@@ -45,14 +45,14 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # endif
 # ifndef LONG_WIDTH
 #  if defined __ILP32__
-#   define LONG_WIDTH __LONG_WIDTH__
+#   define LONG_WIDTH (__SIZEOF_LONG__ * __CHAR_BIT__)
 #  else
 #   define LONG_WIDTH 64
 #  endif
 # endif
 # ifndef ULONG_WIDTH
 #  if defined __ILP32__
-#   define ULONG_WIDTH __LONG_WIDTH__
+#   define ULONG_WIDTH (__SIZEOF_LONG__ * __CHAR_BIT__)
 #  else
 #   define ULONG_WIDTH 64
 #  endif
@@ -203,7 +203,7 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define NZERO 20
 # define WORD_BIT 32
 # if defined __ILP32__
-#  define LONG_BIT __LONG_WIDTH__
+#  define LONG_BIT (__SIZEOF_LONG__ * __CHAR_BIT__)
 # else
 #  define LONG_BIT 64
 # endif
