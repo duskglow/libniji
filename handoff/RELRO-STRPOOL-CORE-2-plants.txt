@@ -1,0 +1,11 @@
+# RELRO-STRPOOL-CORE-2 plants (docs/plans/RELRO-TABLES.md S2, review CR-RELRO-STRPOOL-CORE-R1; D-X.1001 pools)
+# Blocking 2: a C text converts only with its one NUL at the end (b"A" and an inner NUL fail).
+c-text-no-nul | crates/kernel/src/strpool.rs | lit:assert!(last == 0, "a C text without its NUL"); ==> assert!(last == 0 || s.is_empty(), "a C text without its NUL"); | cargo test -p niji-kernel -- c_text | msg:c_text_takes_exactly_one_nul_at_the_end.*FAILED|compile fail.*FAILED|panicked
+c-text-inner-nul | crates/kernel/src/strpool.rs | lit:assert!(s[i] != 0, "a C text with a NUL before its end"); ==> assert!(s[i] != 0 || i + 1 == s.len(), "a C text with a NUL before its end"); | cargo test -p niji-kernel --lib -- c_text | msg:c_text_takes_exactly_one_nul_at_the_end.*FAILED|panicked
+# Blocking 1: the one column helper and the pool lookups the tables share.
+column-skips-row | crates/kernel/src/strpool.rs | lit:let mut i = 1; ==> let mut i = 2; | cargo test -p niji-kernel --lib -- columns_split | msg:columns_split_a_keyed_table.*FAILED|panicked
+find-skips-first | crates/kernel/src/strpool.rs | lit:(0..Self::rows()).find( ==> (1..Self::rows()).find( | cargo test -p niji --lib -- config::tests | msg:tunable_pool_reads_back_as_its_source.*FAILED|panicked
+search-skips | crates/kernel/src/strpool.rs | lit:Greater => hi = mid, ==> Greater => hi = mid.saturating_sub(1), | cargo test -p niji --lib -- charmap::tests | msg:portable_pool_reads_back_as_its_source.*FAILED|panicked
+# Unchanged from the first leg, rerun on this head: a dropped pool row, the absent rcode row.
+pool-drops-last-row | crates/kernel/src/strpool.rs | lit:    while i < N { ==>     while i + 1 < N { | cargo test -p niji --lib -- text_pools_read_back | msg:text_pools_read_back_as_their_sources.*FAILED|panicked
+rcode-empty-name-lost | crates/core/src/names/dns/text.rs | lit:Name::Static(RcodeNames::get_c(i).unwrap_or(b"\0")) ==> Name::Static(RcodeNames::get_c(i).unwrap_or(b"?\0")) | cargo test -p niji --lib -- names::dns::text::tests | msg:text_pools_read_back_as_their_sources.*FAILED|panicked

@@ -286,25 +286,13 @@ const PORTABLE: [(&str, u8); 59] = [
     ("vertical-tab", 0x0b),
     ("zero", 0x30),
 ];
-const PORTABLE_NAME_SRC: [&str; 59] = portable_columns().0;
-const PORTABLE_CODES: [u8; 59] = portable_columns().1;
+const PORTABLE_NAME_SRC: [&str; PORTABLE.len()] = niji_kernel::const_column!(PORTABLE, |r| r.0);
+const PORTABLE_CODES: [u8; PORTABLE.len()] = niji_kernel::const_column!(PORTABLE, |r| r.1);
 niji_kernel::str_pool!(
     /// The names of [`PORTABLE`], row for row (sorted), as a string pool: [`PORTABLE`] is read at build time
     /// only, so the program holds no pointer table (D-X.1001; docs/plans/RELRO-TABLES.md T5).
     PortableNames = PORTABLE_NAME_SRC
 );
-
-/// [`PORTABLE`] as its two columns (at build time).
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, reason = "a const fn: an error fails the build")]
-const fn portable_columns() -> ([&'static str; 59], [u8; 59]) {
-    let mut out = ([""; 59], [0u8; 59]);
-    let mut i = 0;
-    while i < 59 {
-        (out.0[i], out.1[i]) = PORTABLE[i];
-        i += 1;
-    }
-    out
-}
 
 /// The code point of a portable character set name (XBD 6.1): `space`, `zero`, `A`, `a`, …
 pub fn portable(name: &[u8]) -> Option<u32> {
@@ -312,17 +300,7 @@ pub fn portable(name: &[u8]) -> Option<u32> {
         return c.is_ascii_alphabetic().then_some(u32::from(*c));
     }
     use niji_kernel::strpool::Pool;
-    // A binary search over the sorted names: `lo..hi` holds the row if any.
-    let (mut lo, mut hi) = (0, PortableNames::rows());
-    while lo < hi {
-        let mid = lo.midpoint(hi);
-        match PortableNames::get(mid)?.as_bytes().cmp(name) {
-            core::cmp::Ordering::Less => lo = mid.saturating_add(1),
-            core::cmp::Ordering::Greater => hi = mid,
-            core::cmp::Ordering::Equal => return PORTABLE_CODES.get(mid).map(|&cp| u32::from(cp)),
-        }
-    }
-    None
+    PORTABLE_CODES.get(PortableNames::search_sorted(name)?).map(|&cp| u32::from(cp))
 }
 
 /// The names a charmap's header gives (`<code_set_name>` and the `alias` comment lines),

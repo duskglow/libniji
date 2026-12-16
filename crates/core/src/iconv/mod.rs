@@ -833,25 +833,13 @@ const ASCII_EQUIVALENTS: [(u32, &str); 33] = [
     (0x2215, "/"),
     (0x3000, " "),
 ];
-const ASCII_EQUIVALENT_SRC: [&str; 33] = ascii_columns().0;
-const ASCII_KEYS: [u32; 33] = ascii_columns().1;
+const ASCII_EQUIVALENT_SRC: [&str; ASCII_EQUIVALENTS.len()] = niji_kernel::const_column!(ASCII_EQUIVALENTS, |r| r.1);
+const ASCII_KEYS: [u32; ASCII_EQUIVALENTS.len()] = niji_kernel::const_column!(ASCII_EQUIVALENTS, |r| r.0);
 niji_kernel::str_pool!(
     /// The replacements of [`ASCII_EQUIVALENTS`], row for row, as a string pool: [`ASCII_EQUIVALENTS`] is read at
     /// build time only, so the program holds no pointer table (D-X.1001; docs/plans/RELRO-TABLES.md T6).
     AsciiEquivalents = ASCII_EQUIVALENT_SRC
 );
-
-/// [`ASCII_EQUIVALENTS`] as its two columns (at build time).
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, reason = "a const fn: an error fails the build")]
-const fn ascii_columns() -> ([&'static str; 33], [u32; 33]) {
-    let mut out = ([""; 33], [0u32; 33]);
-    let mut i = 0;
-    while i < 33 {
-        (out.1[i], out.0[i]) = ASCII_EQUIVALENTS[i];
-        i += 1;
-    }
-    out
-}
 
 /// The built-in locales' transliteration of `c` (D-6.9), with [`ASCII_EQUIVALENTS`] applied:
 /// in `C.UTF-8` (`full`), its full decomposition without combining marks; in `C` and `POSIX`,

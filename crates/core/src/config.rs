@@ -238,25 +238,13 @@ pub const GLIBC_TUNABLE_TYPES: [(&[u8], TunableType); 41] = [
 // [`GLIBC_TUNABLE_TYPES`] is read at build time only. The program holds its names as a string
 // pool and its types as plain values: no pointer, so nothing of it is relocated or in RELRO
 // (D-X.1001; docs/plans/RELRO-TABLES.md T3).
-const TUNABLE_NAME_SRC: [&str; 41] = tunable_columns().0;
-const TUNABLE_TYPES: [TunableType; 41] = tunable_columns().1;
+const TUNABLE_NAME_SRC: [&str; GLIBC_TUNABLE_TYPES.len()] =
+    niji_kernel::const_column!(GLIBC_TUNABLE_TYPES, |t| niji_kernel::strpool::as_str(t.0));
+const TUNABLE_TYPES: [TunableType; GLIBC_TUNABLE_TYPES.len()] = niji_kernel::const_column!(GLIBC_TUNABLE_TYPES, |t| t.1);
 niji_kernel::str_pool!(
     /// The names of [`GLIBC_TUNABLE_TYPES`], row for row, as a string pool.
     TunableNames = TUNABLE_NAME_SRC
 );
-
-/// [`GLIBC_TUNABLE_TYPES`] as its two columns (at build time; a name that is not UTF-8 fails the build).
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, reason = "a const fn: an error fails the build")]
-const fn tunable_columns() -> ([&'static str; 41], [TunableType; 41]) {
-    let mut out = ([""; 41], [TunableType::Str; 41]);
-    let mut i = 0;
-    while i < 41 {
-        out.0[i] = niji_kernel::strpool::as_str(GLIBC_TUNABLE_TYPES[i].0);
-        out.1[i] = GLIBC_TUNABLE_TYPES[i].1;
-        i += 1;
-    }
-    out
-}
 
 /// The type of the glibc tunable `name` (exact bytes), or `None` for a name glibc does not know.
 // Out of line: start-up calls it only when `GLIBC_TUNABLES` is set (TB-FOREIGN-WORDS-LOW-12), so
@@ -267,8 +255,7 @@ pub fn glibc_tunable_type(name: &[u8]) -> Option<TunableType> {
     if !name.starts_with(b"glibc.") {
         return None; // most names: rejected without a table walk
     }
-    let i = (0..TunableNames::rows()).find(|&i| TunableNames::get(i).is_some_and(|n| n.as_bytes() == name))?;
-    TUNABLE_TYPES.get(i).copied()
+    TUNABLE_TYPES.get(TunableNames::find(name)?).copied()
 }
 
 /// Whether a `GLIBC_TUNABLES` string is well formed (module docs, "Syntax"): the text after the

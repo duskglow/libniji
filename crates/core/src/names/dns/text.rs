@@ -25,7 +25,8 @@ use alloc::vec::Vec;
 
 use crate::error::{Errno, Result};
 use crate::mem::TryVec;
-use niji_kernel::strpool::Pool;
+use niji_kernel::const_column;
+use niji_kernel::strpool::{c_text, Pool};
 use crate::net::addr;
 
 use super::msg::{self, Header, Parsed, OP_UPDATE};
@@ -376,15 +377,15 @@ const OPTIONS: [(u64, &[u8]); 18] = [
 // `_res_opcodes` are built from them, crates/boundary/src/data.rs). The printers read their names as
 // string pools and their numbers as plain arrays: no pointer, so nothing of them is relocated or in
 // RELRO (D-X.1001; docs/plans/RELRO-TABLES.md T4). A name `"\0"` is an absent pool row.
-const TYPE_NAME_SRC: [&str; 45] = sym_columns(&TYPE_SYMS).0;
-const TYPE_NUMBERS: [i32; 45] = sym_columns(&TYPE_SYMS).1;
-const CLASS_NAME_SRC: [&str; 7] = sym_columns(&CLASS_SYMS).0;
-const CLASS_NUMBERS: [i32; 7] = sym_columns(&CLASS_SYMS).1;
-const RCODE_NAME_SRC: [&str; 15] = keyed_columns(&RCODES).0;
-const RCODE_NUMBERS: [i32; 15] = keyed_columns(&RCODES).1;
-const OPCODE_NAME_SRC: [&str; 16] = text_column(&OPCODES);
-const OPTION_NAME_SRC: [&str; 18] = keyed_columns(&OPTIONS).0;
-const OPTION_BITS: [u64; 18] = keyed_columns(&OPTIONS).1;
+const TYPE_NAME_SRC: [&str; TYPE_SYMS.len()] = const_column!(TYPE_SYMS, |s| c_text(s.name));
+const TYPE_NUMBERS: [i32; TYPE_SYMS.len()] = const_column!(TYPE_SYMS, |s| s.number);
+const CLASS_NAME_SRC: [&str; CLASS_SYMS.len()] = const_column!(CLASS_SYMS, |s| c_text(s.name));
+const CLASS_NUMBERS: [i32; CLASS_SYMS.len()] = const_column!(CLASS_SYMS, |s| s.number);
+const RCODE_NAME_SRC: [&str; RCODES.len()] = const_column!(RCODES, |r| c_text(r.1));
+const RCODE_NUMBERS: [i32; RCODES.len()] = const_column!(RCODES, |r| r.0);
+const OPCODE_NAME_SRC: [&str; OPCODES.len()] = const_column!(OPCODES, |o| c_text(o));
+const OPTION_NAME_SRC: [&str; OPTIONS.len()] = const_column!(OPTIONS, |o| c_text(o.1));
+const OPTION_BITS: [u64; OPTIONS.len()] = const_column!(OPTIONS, |o| o.0);
 niji_kernel::str_pool!(
     /// The names of [`TYPE_SYMS`], row for row.
     TypeNames = TYPE_NAME_SRC
@@ -405,53 +406,6 @@ niji_kernel::str_pool!(
     /// The names of [`OPTIONS`], row for row.
     OptionNames = OPTION_NAME_SRC
 );
-
-/// The NUL-terminated `b` without its NUL (at build time: a text without one, or not UTF-8, fails the build).
-#[allow(clippy::arithmetic_side_effects, reason = "a const fn: an error fails the build")]
-const fn c_text(b: &'static [u8]) -> &'static str {
-    let s: &[u8] = match b.split_last() {
-        Some((&0, s)) => s,
-        _ => &[],
-    };
-    assert!(s.len() + 1 == b.len(), "a table text without its NUL");
-    niji_kernel::strpool::as_str(s)
-}
-
-/// The names and numbers of a [`Sym`] table (at build time).
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, reason = "a const fn: an error fails the build")]
-const fn sym_columns<const N: usize>(t: &[Sym; N]) -> ([&'static str; N], [i32; N]) {
-    let mut out = ([""; N], [0; N]);
-    let mut i = 0;
-    while i < N {
-        (out.0[i], out.1[i]) = (c_text(t[i].name), t[i].number);
-        i += 1;
-    }
-    out
-}
-
-/// The names and keys of a table of `(key, name)` (at build time).
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, reason = "a const fn: an error fails the build")]
-const fn keyed_columns<K: Copy, const N: usize>(t: &[(K, &'static [u8]); N]) -> ([&'static str; N], [K; N]) {
-    let mut out = ([""; N], [t[0].0; N]);
-    let mut i = 0;
-    while i < N {
-        (out.0[i], out.1[i]) = (c_text(t[i].1), t[i].0);
-        i += 1;
-    }
-    out
-}
-
-/// The names of a table of names (at build time).
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, reason = "a const fn: an error fails the build")]
-const fn text_column<const N: usize>(t: &[&'static [u8]; N]) -> [&'static str; N] {
-    let mut out = [""; N];
-    let mut i = 0;
-    while i < N {
-        out[i] = c_text(t[i]);
-        i += 1;
-    }
-    out
-}
 
 /// The name (NUL-terminated) of `number` in a symbol table: its numbers and its names' pool `P`. The first row
 /// with the number and a name; the terminator (no name) is never one.
