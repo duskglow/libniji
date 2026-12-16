@@ -6,4 +6,4 @@ test-one-end | crates/math/src/fast64/quick_log.rs | lit:if lo == zh + (zl + e) 
 # A mode read on the directed path: the phase runs only when the caller rounds up.
 mode-read | crates/boundary/src/hot/exp_log.rs | perl:s/(fn log_directed\(x: f64, _mode: niji_math::Rounding\) -> Option<f64> \{\n    if crate::dispatch::fma\(\))/$1 \&\& matches!(_mode, niji_math::Rounding::Up)/s | cargo xtask affected --run --only log_quick | msg:directed quick log .* declined
 # The exact case not filtered: log 1 decided in place (-0 or a decided +0 instead of the switched path).
-one-not-declined | crates/math/src/fast64/quick_log.rs | lit:if x.to_bits() == ONE_BITS { ==> if x.to_bits() == 0 { | cargo xtask affected --run --only log_quick | msg:log\(1\).*must decline
+one-not-declined | crates/math/src/fast64/quick_log.rs | lit:if x.to_bits() == ONE_BITS { ==> if x.to_bits() == 0 { | cargo xtask affected --run --only log_quick | msg:quick log\(1e0 .*correctly rounded|log\(1\).*must decline
