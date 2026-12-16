@@ -1,33 +1,37 @@
-# HEAP-PARK-RELEASE handoff (leg 1 → refresh)
+# HEAP-PARK-RELEASE handoff (leg 2, final)
 
-Branch `task/heap-park-release`, head 5ceab3a58 (pushed). Role keke:~/w/n2.
+Branch `task/heap-park-release`. Role keke:~/w/n2. Code head proven by the jobs: 2ac138644 (later commits: handoff only).
 
 ## Decisions in force
-- Ruling #13082 (coordinator, 12-16): large-block drop at park already exists (D-3.13), test-only. P2 = retire each
-  class's current slab at park: empty → `release_slab` (D-3.33 discards past 4), partial → listed with the parked cache.
-- Code: `Heap::retire_all` (cold) called from `park_cache` after `drop_large` and `collect`; self-test accessor
-  `Heap::parked_holding`. D-3.11, D-3.13, D-3.33 amended (D-3.33 records retire-at-park and the new tests).
-- Counts can't come from `cbench_counters.h`: it counts the calling thread only (no inherit), so a create/join row
-  misses the child's park. Counts use a scratch program with an inherited user-instructions counter:
-  keke `~/work/HEAP-PARK-RELEASE/{gui.c,run.sh}` (before = same tree minus the `retire_all` line, built in a
-  private copy `~/work/HEAP-PARK-RELEASE/tree`, not in ~/w/n2).
+- Ruling #13082: the large-block drop at park already existed (D-3.13). P2 = retire each class's current slab at
+  park: empty → `release_slab` (D-3.33 discards past 4), partial → listed with the parked cache.
+  Code: `Heap::retire_all` (cold), called from `park_cache` after `drop_large` and `collect`. D-3.11, D-3.13 and
+  D-3.33 amended.
+- Visible effect: a block an exited thread allocated, freed later by another thread, empties a slab the shard
+  holds, so `malloc_trim(0)` returns it and gives 1 (glibc 0). This is the spec's answer (§3.2, malloc_trim(3)). It is
+  recorded in `mallocdbg_products.rs` (`PARKED`), in `docs/differences.d/behaviour/malloc-trim-after-an-exited-thread-s-block-is-freed.md`
+  (no compat option, reason in the row) and in D-3.33. Release note `docs/release-notes.d/HEAP-PARK-RELEASE.md`.
+  Those three files are outside the brief's Touches; they were needed to fix the direct gate.
 
-## Jobs (keke)
-- `heap-park-release-plants`: 3/3 CAUGHT (park-skip-release, park-skip-large, park-releases-live-slab), on head
-  f18939bdd. The tests only changed since then by freeing one more block: rerun plants on the final head.
-- `heap-park-release-gate` on f18939bdd: RED, two items:
-  1. clippy: unused `own` in the new test → fixed in 5ceab3a58.
-  2. `niji-products::image mallocdbg_products::mallocdbg_equals_the_reference`: 1 line differs from glibc. NOT YET
-     DIAGNOSED. Full output: keke `~/w/n2/target/affected-steps/015.log` (grep `glibc ` / `niji ` around the
-     `line N (` header; my grep for `^line` found nothing, so the header is indented). Likely cause: mallocdbg's output
-     (statistics after threads exit?) now differs because exited threads' empty slabs moved to the shard. Check
-     whether the test also fails on origin/next (run that single test on a base-synced role) before changing anything.
-- `heap-park-release-counts` (started 13:05Z): still running at hand-off; read `~/logs/heap-park-release-counts.log`:
-  `before/after/glibc burst` lines (Private_Dirty kB before threads / after exit; acceptance number), `pairs` lines
-  (user instructions per create+exit pair), and two `cbench_malloc --compare --counters` tables (after first, then
-  before): the malloc/free rows must match.
+## Numbers (keke, job heap-park-release-counts; scratch program keke ~/work/HEAP-PARK-RELEASE/gui.c, inherited
+user-instruction counter; before = same tree without the `retire_all` call)
+- Private_Dirty after 8 threads burst and exit: before 16500-16512 kB, after 1116-1128 kB, glibc 1252-1256 kB
+  (before threads: 144-152 / 148-152 / 96-100 kB).
+- User instructions per thread create+exit pair (thread touches 25 classes and does a 1 MiB malloc/free):
+  before 15899, after 53559, glibc 58020. **+37.7k per pair**: the next thread takes and sets up fresh slabs
+  instead of adopting the parked cache's warm ones (refill/alloc_slow and memset show up in an `instructions:u`
+  profile; sampled, not exact). The plan's cost column ("thread exit only") left this out. Raised as RULING NEEDED.
+- cbench_malloc instr/op: every row the same before and after (within 0.01%).
 
-## Exact next step
-1. Diagnose the mallocdbg diff (above), fix or report it as INFORMATIONAL if next fails the same way.
-2. Sync, then rerun gate + plants (`--dir /dev/shm/claude/HEAP-PARK-RELEASE/plants-2`) on the final head.
-3. Fill `handoff/reports/HEAP-PARK-RELEASE.json` from the counts log, hand back with JOBS: gate, plants, counts.
+## Open
+- RULING NEEDED: accept the +37.7k instructions per churned thread (still below glibc) for −15.4 MB after 8 exits,
+  or fix it forward: keep the slabs of the most recently parked cache warm, up to the D-3.33 budget, so a pool
+  that recreates a thread reuses them.
+- Gate WARN (not from this change, start-up only): hot_text_products page-fault bounds at 0 headroom.
+
+## Not to redo
+Plants (3/3 CAUGHT on head 2ac138644, /dev/shm/claude/HEAP-PARK-RELEASE/plants-3), gate (heap-park-release-gate-2
+green on 2ac138644), counts (heap-park-release-counts).
+
+## Next step
+Landing, or the fix-forward above if the ruling asks for it.
