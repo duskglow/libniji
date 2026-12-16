@@ -54,3 +54,15 @@ Heap design, tests, plants (7/7), base/head counts, the §9 layout and signature
   =48/45 unless next moved it (then remeasure); (2) plan/07-decisions/x-implementation-decisions.md is train-generated:
   move the D-X.1004 row into its source (see the handback-check NOTE), revert the generated file. Then resync, rerun
   gate (affected --run + NIJI_FULL_PROFILE hot_text_products) and plants, handback-check.
+
+## Leg 8 (HEAP-PARK-RELEASE-4, refresh 1)
+- Merged origin/next 73f10066a (merge 6b0b4442f): hot_text_bounds.tsv taken from next (DYN_TRUE_BOUND =46/44), the
+  generated x-implementation-decisions.md reverted to next. D-X.1004 DROPPED: coordinator note 18:47Z says this change moves
+  no start-up count, do not change the bound. Measured on the merged head (mei, heap-park-release-4-measure2): dynamic true
+  fast 46 of 46, release 43 of 44 (test says lower to 43: INFORMATIONAL, row left alone per the note); hot_text_products green both.
+- Jobs started on mei: heap-park-release-4-gate2 (affected --run + NIJI_FULL_PROFILE hot_text_products, ~/work/HEAP-PARK-RELEASE-4/gate.sh),
+  heap-park-release-4-plants2 (handoff/HEAP-PARK-RELEASE-2-plants.txt, dir /mnt/zram/claude/HEAP-PARK-RELEASE-4/plants-2),
+  heap-park-release-4-gui (waits for gate2, then MEM-FOOTPRINT-PLAN gui.c `8 0` x3 via the role products (release) and x3 on glibc).
+- Next: jobwait gate2 plants2 gui; read the gui pdirty_kB lines (coordinator note #13180: report gui shape and the burst shape
+  on the final head; burst = .scratch/HEAP-PARK-RELEASE/gui.c `burst`, see its run.sh); write the report json (jobs gate2, plants2,
+  measure2, gui), handback-check, hand back COMPLETE. superseded: heap-park-release-4-gate, -plants (pre-merge head).
