@@ -24,3 +24,8 @@ libc-include/ back, commit.
 
 ## Next step
 None beyond landing. Jobs HEADERS-M32-DATA-MODEL-2-gate and -plants on mei prove the head.
+
+## Leg state (refresh)
+- Gate HEADERS-M32-DATA-MODEL-2-gate was started on mei on head 8573562e5 (code head; later commits touch handoff/ only).
+- Plants runs -plants and -plants2 were REFUSED: the plants file's line 2 held " | " (fixed in the next commit), and the second sync was BUSY (rc 4). Both are SUPERSEDED.
+- Next: jobwait the gate; sync (sync_role.sh --base origin/next); start plants into a NEW dir plants-3; jobwait; write handoff/reports/HEADERS-M32-DATA-MODEL-2.json; run ops handback-check.
