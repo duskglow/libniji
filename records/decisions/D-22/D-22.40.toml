@@ -1,0 +1,11 @@
+id = "D-22.40"
+section = "s22"
+spec = "§22.2"
+ann = "KERN"
+status = "active"
+story = "GETATTR-AFFINITY-OPTIONAL"
+date = "2026-12-16"
+tests = ["crates/core/tests/s22_threads_clauses.rs::s22_2_c_4"]
+body = '''
+**`pthread_getattr_np` returns 0 when `sched_getaffinity` answers `ENOSYS`, leaving the attribute's affinity unset** (GETATTR-AFFINITY-OPTIONAL; libniji#44 item 1: a browser's base seccomp policy answers `sched_getaffinity` with `ENOSYS` on purpose and asserts that `pthread_getattr_np(pthread_self(), ...)` returns 0, so its child process stopped at start-up). With `ENOSYS` the call fills every other field as usual and `pthread_attr_getaffinity_np` on the result reports what it reports on a fresh attribute object (every CPU). Every other error of the affinity read is returned to the caller, as before. Black-box probe of the reference (glibc 2.39, static and dynamic, a `SECCOMP_RET_ERRNO` filter on `sched_getaffinity`, the main thread and a new thread): `ENOSYS` gives 0 with an unset affinity; `EPERM`, `EINVAL`, `EACCES`, `EFAULT`, `ESRCH` and `ENOMEM` are each returned; libniji now does the same, so there is no difference from the reference. Widening the rule to `EPERM` or `EINVAL` would be a difference from the reference; coordinator ruling #13114: match the reference, widen only in its own story if a real sandbox needs it. Errors that still fail the call: `ESRCH` for a thread libniji does not know, `EINVAL` for an unusable attribute object; for the main thread (or a thread the host C library made) the error of opening or reading `/proc/self/maps` (`ENOENT` without `/proc`, OD-5) and `ENOENT` when no mapping holds the stack (a failed `prlimit64(RLIMIT_STACK)` is read as no limit and does not fail it); `ENOMEM` when the affinity mask that was read cannot be copied. Test: `conformance/c/affinity_sandbox.h` in `s22_getattr_affinity` (static) and `s22_getattr_affinity_dyn` (dynamic, on the reference too), a forked child per error (`ENOSYS`, `EPERM`) checking the return, the main thread's stack against the unfiltered call, a new thread's stack size and guard against an unfiltered thread, and the affinity.
+'''

@@ -1,0 +1,9 @@
+{"task": "GETATTR-AFFINITY-OPTIONAL",
+ "result": "pthread_getattr_np returns 0 with the stack filled and the affinity unset when sched_getaffinity answers ENOSYS; other errors returned, exactly as the reference (probe); fixes the Firefox child under its seccomp policy",
+ "branch": "task/getattr-affinity-optional",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "getattr-affinity-optional-gate-2"}, {"host": "keke", "label": "getattr-affinity-optional-plants-2"}],
+ "rulings": [{"item": "#13114 widen the tolerated errors to EPERM/EINVAL (the brief asked for any error)", "recommendation": "ruled: match the reference (ENOSYS only); widen in its own story only if a real sandbox needs it"}],
+ "informational": ["Brief premise partly false: glibc 2.39 (black-box, static and dynamic, main and new thread) returns 0 only for ENOSYS; EPERM, EINVAL, EACCES, EFAULT, ESRCH, ENOMEM are returned. Brief step 1 and the EPERM-returns-0 test were replaced per ruling #13114: the EPERM test now expects EPERM on both C libraries."],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "pthread_getattr_np under a filter answering sched_getaffinity with ENOSYS (main and new thread)", "before": "ENOSYS", "after": 0, "unit": "return value", "measured": true}, {"kind": "coverage", "what": "conformance checks of getattr_np under an errno filter, on the reference and libniji", "before": 0, "after": 2, "unit": "programs", "measured": true}]}
