@@ -1,6 +1,6 @@
 # HEAP-PARK-RELEASE handoff (leg 7: bound set by owner ruling; HEAP-PARK-RELEASE-4)
 
-Branch `task/heap-park-release-4` (continues -3). Role mei:~/w/s1. Head c01068687.
+Branch `task/heap-park-release-5` (continues -4). Role shiki:~/w/sh4. See "Leg 11" at the end for the current state.
 Code head 6cc2363dc (unchanged in this leg); later commits: handoff, reports, plants results.
 
 ## Decisions in force
@@ -93,3 +93,32 @@ Heap design, tests, plants (7/7), base/head counts, the §9 layout and signature
 - Next (in order): (1) copy shape.sh again; on the role synced from the base worktree (--base), run it as `baseline` with tag base; resync
   head, run it with tag head: this tells whether burst/gui still gain over next (leg 9: head 3.9-4.6 MB burst vs leg 5's 0.6-0.8 MB);
   (2) find the --only name, run --repeat 10 on the xtask test; (3) gate3 (gate.sh) on the synced final head, handback-check.
+
+## Leg 11 (HEAP-PARK-RELEASE-5): base against head, one harness, one host
+- Merged origin/next 5ef914bd9 (docs only). clippy and static clean on the merged head (shiki:~/w/sh4).
+- Harness checked in: `handoff/HEAP-PARK-RELEASE/shape.sh` (`build <tag>`, `measure [n]`, `head [n]`) with
+  `handoff/HEAP-PARK-RELEASE/threads.c` (burst shape) and `handoff/MEM-FOOTPRINT-PLAN/gui.c` (`8 0`). Both trees were built with
+  default-profile `cargo xtask so` on the same role. Each round runs base, head and glibc back to back. THP `madvise`.
+  Jobs: heap-park-release-5-shapebase (base = origin/next 5ef914bd9), heap-park-release-5-shape (head e5c8f5639 + measure).
+- Medians of 5, kB Private_Dirty (shiki, Haswell, 26 CPUs):
+
+  | shape | base (next) | head | glibc |
+  |---|---|---|---|
+  | gui `8 0`, after the threads exit | 26180 | 7704 (6384-8484) | 1272 |
+  | burst, after exit | 16520 | 6688 (6608-7384) | 1268 |
+  | burst, after exit - before threads | 16360 | 5320 (5308-6016) | 1156 |
+
+  Head is clearly below base on both shapes (-71% gui, -67% burst delta). Base is steady to +-10 kB; head varies from run to run
+  (which parked cache a later thread adopts depends on how the threads interleave).
+- Explaining the earlier numbers. Leg 5's "head 592-768 kB, base ~950 kB" were burst *deltas* measured on mei against a "base" that was
+  the branch with only the park-time `retire_all` line removed (.scratch run.sh), not next, so they cannot be compared with next. Leg 9's
+  3.9-4.6 MB was the *absolute* after_exit. Run alone (no job running), the head reproduces it here: after_exit 3900/4596, before 144/148.
+  Inside the measure job (gate build running at the same time), head before_threads read 1296-1368 vs base 140-160. A process start is
+  the same in both (gui `start` 144/148 kB), so the extra 1.2 MB seen in the job is not explained yet: the before value is taken before any
+  thread exists. Whether the merge with next (P1) lost part of leg 5's gain was NOT measured. To find out, build pre-merge code 6cc2363dc
+  as tag `pre` and measure base/head/pre with no other load.
+- xtask red (every_build_of_a_run_gets_one_build_tag): rerun once inside heap-park-release-5-gate (selected as `xtask unit tests
+  (cargo test -p xtask)`): passed (gate log: "ok xtask unit tests on the fresh products"); did not repeat. A separate story owns the fix.
+- Plants: heap-park-release-5-plants 7/7 CAUGHT (handoff/HEAP-PARK-RELEASE-5-plants.txt).
+- heap-park-release-5-gate (affected --run, direct) green on e5c8f5639. Next: land (the gain over next is measured). Follow-ups for P3: the run-to-run spread of head and the 1.2 MB in
+  `before` under load; the gap to glibc (head 5.3 MB vs glibc 1.2 MB for 8 exited threads).
