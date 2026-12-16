@@ -22,7 +22,7 @@ reset onto a freshly fetched origin/next). The branch's diff against next is the
   `DYN_TRUE_BOUND` =46/44, DYN_RATIO true/locale/tool 1292/1365/1395 (one reference page lower each).
 * **S1 note 2.** UAPI `asm-generic/errno-base.h`, `errno.h` pinned in `spec/errno/` (linux-libc-dev 6.8.0-151);
   `errno-gen` reads them by default; `errno-gen-check` is a static check (`errno_gen::STATIC_CHECKS`).
-* **S1 note 4.** Plants: dropped pool row, allowlist removed (handoff/RELRO-STRPOOL-CORE-plants.txt, 8 plants: 8 CAUGHT, relro-strpool-core-plants-3). Gate relro-strpool-core-gate-3 green on dcc49d433. The start rows were measured by relro-strpool-core-counts on a WIP head with the same library code.
+* **S1 note 4.** Plants: dropped pool row, allowlist removed (handoff/RELRO-STRPOOL-CORE-plants.txt, 8 plants: 8 CAUGHT in relro-strpool-core-plants-3; gate-3 green; both reran as -4 on the final head). The start rows were measured by relro-strpool-core-counts on a WIP head with the same library code.
 
 ## Short of target / not done
 
