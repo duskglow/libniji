@@ -110,6 +110,31 @@
 //!   `2^-44` of relative to `ln(1 + x)`): `2^-64.34` at worst, below `RHO`; same `C`.
 //!   `ln(1 + x)` is transcendental for every double `x != 0` (Lindemann–Weierstrass), so the
 //!   rounding test's proof holds.
+//!
+//! **Directed rounding** (FMA build, D-10.143): [`fused::log_directed`] runs the same reduction and
+//! kernel in the caller's direction, whichever it is (the arithmetic runs in it; nothing reads it),
+//! so every rounding may err by one ulp (`2u` relative) instead of half of one:
+//! * The reduction needs no rounding: the bit split, `r = fma(m, c_j, −1)` and `th` are exact
+//!   values, exact in any direction; `tl` is one rounding (`< 2^-94` doubled).
+//! * 2MultFMA's `s'` is exact in any direction (a product's error is representable). Fast2Sum
+//!   (`vh`, `sh`, `zh` steps, the heads' exponents ordered as above) keeps its first difference
+//!   exact, and its error term is the exact error rounded once, `<= 2u·ulp(head) <= 2^-103·|head|`
+//!   each (Boldo, Graillat & Muller, "On the robustness of the 2Sum and Fast2Sum algorithms",
+//!   ACM TOMS 44(1), 2017).
+//! * Every other bound term but the truncation (`2^-66.31`, not a rounding) and the coefficients'
+//!   own errors is a sum of roundings, linear in `u`: doubling all of case A's other terms (the
+//!   series' `2.3u·|r|³`, coefficients included, and `lo`'s rounding) gives `2^-64.79` and
+//!   `2^-67.56`, total with the truncation and the Fast2Sum terms `2^-64.21`; cases B and C
+//!   double to `2^-66.64` and `2^-71.4 + |e|·2^-94`.
+//! * Stated `RHO_DIR = 2^-63`, a power of two so the test's `e = zh·RHO_DIR` is exact. Test: accept
+//!   iff `∘(zh + ∘(zl − e)) == ∘(zh + ∘(zl + e))` in the caller's direction `∘` (either sign of
+//!   `e`); the inner roundings (`<= 2^-103·|zh|`) fit in the margin `2^-63 − 2^-64.21`, so the two
+//!   sums bracket `ln x`, and rounding is monotone in every direction: equal ends are `∘(ln x)`.
+//!   `x = 1` (`ln x = +0` exactly, which a directed `r = m − 1` could give as `−0`) is declined.
+//!   Expected fallback about twice the nearest test's.
+//!
+//! The SSE2 build's split of `r` rounds in the caller's direction; that build has no directed
+//! phase (its entry switches, D-10.50's baseline).
 
 #![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)] // bit arithmetic on bounded values (above), indices masked to 0..127
 
@@ -185,6 +210,12 @@ const POW10_BY_BINADE: [(u64, f64); 71] = {
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub const RHO: f64 = f64::from_bits(0x3bf0_0000_0000_0000);
 pub(crate) const C: f64 = f64::from_bits(0x3ff0_0401_0040_1005);
+/// The FMA build's stated bound in a directed rounding direction, `2^-63` (module doc, "Directed
+/// rounding"; the boundary's `log_directed` tests check the error against it).
+#[doc(hidden)] // public for the boundary's FMA-build tests only
+pub const RHO_DIR: f64 = f64::from_bits(0x3c00_0000_0000_0000);
+/// `bits(1)`: `ln 1 = +0` exactly, left to the entry's switched path in a directed direction.
+const ONE_BITS: u64 = 0x3ff0_0000_0000_0000;
 
 /// `a·b + c` in two roundings (the SSE2 build).
 #[inline(always)]
@@ -532,7 +563,7 @@ quick!(; ; #[inline(always)]; ma; reduce; half_square; scale);
 // ARCH(x86_64): the run-time FMA build; FMA is base ISA on aarch64, so one build there
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
-    use super::{t, C, C3, C4, C5, C6, C7, C8, C9, INV_LN10, INV_LN2, KH, KL, L1P_MAX, L1P_SMALL, L1P_TINY, MIN_NORMAL, OFF, POW10_BY_BINADE, SIGN, SMALL, SPAN};
+    use super::{t, C, C3, C4, C5, C6, C7, C8, C9, INV_LN10, INV_LN2, KH, KL, L1P_MAX, L1P_SMALL, L1P_TINY, MIN_NORMAL, OFF, ONE_BITS, POW10_BY_BINADE, RHO_DIR, SIGN, SMALL, SPAN};
     // ARCH(x86_64): the scalar FMA intrinsics
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};
 
@@ -613,6 +644,26 @@ pub mod fused {
         #[doc = "The CPU must support FMA and the OS must save the AVX state (the `#[target_feature]` contract)."];
         #[target_feature(enable = "fma")]; #[inline]; ma; reduce; half_square; scale
     );
+
+    /// `ln x` rounded in the caller's direction, whichever it is (nothing reads it: the arithmetic
+    /// runs in it), when the two-ended test decides it, else `None`; `x = 1` and `x` outside
+    /// [`log_quick_parts`]'s domain decline (module doc, "Directed rounding", D-10.143).
+    ///
+    /// # Safety
+    ///
+    /// The CPU must support FMA and the OS must save the AVX state (the `#[target_feature]` contract).
+    #[target_feature(enable = "fma")]
+    #[inline]
+    #[doc(hidden)] // public for the boundary only
+    pub fn log_directed(x: f64) -> Option<f64> {
+        if x.to_bits() == ONE_BITS {
+            return None;
+        }
+        let (zh, zl) = log_quick_parts(x)?;
+        let e = zh * RHO_DIR;
+        let lo = zh + (zl - e);
+        if lo == zh + (zl + e) { Some(lo) } else { None }
+    }
 }
 
 #[cfg(test)]

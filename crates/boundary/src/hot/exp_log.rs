@@ -129,6 +129,19 @@ pub(crate) fn log_nearest(x: f64) -> Option<f64> {
     niji_math::fast64::quick_log::log_tiered(x)
 }
 
+/// The `double` `log` quick phase in the caller's directed rounding direction (D-10.143): the FMA
+/// build's two-ended test decides in whatever direction the arithmetic runs, so `mode` is not
+/// read; the SSE2 baseline has no directed phase and declines (the entry then switches).
+#[inline(always)]
+pub(crate) fn log_directed(x: f64, _mode: niji_math::Rounding) -> Option<f64> {
+    if crate::dispatch::fma() {
+        // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
+        #[allow(unsafe_code)]
+        return unsafe { niji_math::fast64::quick_log::fused::log_directed(x) };
+    }
+    None
+}
+
 /// The `double` `log` quick phase alone (D-10.60) in its build chosen at startup (as
 /// [`exp_nearest`]): the correctly rounded result, or `None` when the rounding test fails.
 #[cfg(feature = "selftest")]
