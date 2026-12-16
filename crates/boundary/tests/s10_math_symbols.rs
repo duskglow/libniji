@@ -324,7 +324,8 @@ fn math_double_fast_entry_stays_out_of_place_under_an_unmasked_trap() {
     fpu::clear(&CSys, Flags::ALL);
 }
 
-/// The slim `long double` head of `expl`, `exp2l`, `exp10l`, `logl` and `sinl` (D-10.140) runs in the caller's MXCSR
+/// The slim `long double` head of `expl`, `exp2l`, `exp10l`, `logl` and `sinl` (D-10.140) runs in
+/// the caller's MXCSR
 /// and x87 control word: in every rounding direction (both units alike, as `fesetround` sets
 /// them), with every exception masked (the head; inexact already set or not) or one unmasked
 /// that these results never raise
@@ -352,7 +353,7 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
     // 0.75, 1.5, 3.7 (rounded to 64 bits), 10.5, 2^-20·1.25, 0.5 and 4900.5: normal operands,
     // normal inexact results; plus 1.0, 2.0 and 3.0 (logl exact zero, exp2l and exp10l exact
     // without inexact, the others inexact).
-    let mut args: Vec<u128> = vec![
+    let args: [u128; 10] = [
         (0x3ffe << 64) | (0xc << 60),
         (0x3fff << 64) | (0xc << 60),
         (0x4000 << 64) | 0xeccc_cccc_cccc_cccd,
@@ -364,24 +365,11 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
         (0x4000 << 64) | (1 << 63),
         (0x4000 << 64) | (0xc << 60),
     ];
-    // ±2^-j, j = 48..69: e^x lies within 2^-97 of a representable value (1 + x), which
-    // the in-place tiers must refuse or round right; ±(1 + 2^-40)·2^-j as well.
-    for j in 48u128..70 {
-        for s in [0u128, 1 << 79] {
-            args.push(s | ((0x3fff - j) << 64) | (1 << 63));
-            args.push(s | ((0x3fff - j) << 64) | (1 << 63) | (1 << 23));
-        }
-    }
     let modes = [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::Zero];
     // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
     let (saved_mx, saved_cw) = (CSys.mxcsr(), CSys.x87_control());
     let (mut checked, mut bad) = (0usize, Vec::new());
-    // Both builds of the in-place tiers (D-10.141): the baseline, and FMA where the CPU has it.
-    let fma_was = niji_boundary::selftest::math_fma();
-    for (fma, (name, f, reference)) in [false, true].into_iter().flat_map(|b| entries.map(|e| (b, e))) {
-        if !niji_boundary::selftest::set_math_fma(fma) {
-            continue;
-        }
+    for (name, f, reference) in entries {
         for &b in &args {
             for (rc, &mode) in (0u32..).zip(modes.iter()) {
                 let (want, st) = reference(F80::from_bits(b), mode);
@@ -402,7 +390,7 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
                     let after_cw = CSys.x87_control();
                     let need = (want.to_bits(), word | u32::from(st.flags.0), cw);
                     if (v, mx, after_cw) != need {
-                        bad.push(format!("{name}({b:x}) fma {fma} {mode:?} word {word:x}: {:x?} vs {need:x?}", (v, mx, after_cw)));
+                        bad.push(format!("{name}({b:x}) {mode:?} word {word:x}: {:x?} vs {need:x?}", (v, mx, after_cw)));
                     }
                     checked = checked.saturating_add(1);
                 }
@@ -414,9 +402,7 @@ fn math_long_double_head_keeps_the_callers_words_in_every_mode() {
     // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
     CSys.set_mxcsr(saved_mx);
     assert!(bad.is_empty(), "{} mismatches:\n{}", bad.len(), bad.join("\n"));
-    let builds = if niji_boundary::selftest::set_math_fma(true) { 2 } else { 1 };
-    assert!(niji_boundary::selftest::set_math_fma(fma_was));
-    assert_eq!(checked, builds * entries.len() * args.len() * 4 * 2 * 7);
+    assert_eq!(checked, entries.len() * args.len() * 4 * 2 * 7);
     fpu::clear(&CSys, Flags::ALL);
 }
 

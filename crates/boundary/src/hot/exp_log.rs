@@ -310,33 +310,3 @@ pub(crate) fn cbrt_nearest(x: f64) -> Option<f64> {
     niji_math::fast64::cbrt_nearest(x)
 }
 
-
-/// The in-place tier of an x87 exponential in its build chosen at load (D-10.139, D-10.141): the
-/// double-double core in the FMA build (an operand it leaves undecided goes on to the integer
-/// kernel), the integer kernel in the baseline; both answer in any MXCSR.
-macro_rules! exp_family_any {
-    ($($(#[$doc:meta])* $name:ident => $entry:ident;)*) => {$(
-        $(#[$doc])*
-        #[inline(always)]
-        pub(crate) fn $name<F: niji_math::float::Float>(x: F, mode: niji_math::Rounding) -> Option<(F, niji_math::Status)> {
-            if crate::dispatch::fma() {
-                // UNSAFE(hot-kernel) SAFETY: a call to the FMA build; the flag is set only on a CPU
-                // with FMA whose AVX state the OS saves (`dispatch::select_fma`'s callers).
-                #[allow(unsafe_code)]
-                // ARCH(x86_64): the x87 long double head's tier, in any MXCSR; no x87 on aarch64 (A-9)
-                return unsafe { niji_math::wide::fma_build::$entry(x, mode) };
-            }
-            // ARCH(x86_64): the x87 long double head's tier, in any MXCSR; no x87 on aarch64 (A-9)
-            niji_math::wide::$entry(x, mode)
-        }
-    )*};
-}
-
-exp_family_any! {
-    /// `expl`'s in-place tier (the family's selection above).
-    expl_any => exp_any_mxcsr;
-    /// `exp2l`'s in-place tier.
-    exp2l_any => exp2_any_mxcsr;
-    /// `exp10l`'s in-place tier.
-    exp10l_any => exp10_any_mxcsr;
-}

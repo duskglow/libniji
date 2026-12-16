@@ -422,6 +422,13 @@ consolidation.
    double-double (constants and table split ahead of time), timed on Ivy Bridge before choosing. **Recommend
    (a)**, with the in-place head (the envelope) as its own first step, since it pays on either kernel.
    **Ruled (a), with the in-place head first as its own step (ruling #12979; D-10.139).**
+   **Product timed (ruling #13021; D-10.139 amended):** the proved double-double `expl` behind the slim head
+   (420 instructions against the integer kernel's 511) took 78.4-78.5 ns against 77.9 ns on Skylake-SP
+   (booked, five runs; `expl_upward` 87.7-88.3 against 88.5): no faster in time, so the integer kernel stays in
+   both builds and the core did not land. Open design question for a next attempt: Skylake-SP decides by
+   latency, not instruction count; the core's critical path (integer reduction, conversion to double,
+   Horner and four double-double steps, the table product, conversion back, the integer rounding test) needs a
+   shorter dependency chain than the integer kernel's, not fewer instructions.
 
 ## 8. Method, limits and reproduction
 

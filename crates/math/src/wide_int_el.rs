@@ -117,27 +117,14 @@ fn kernel(k: Kernel, n: &Num) -> Option<Fix> {
     let m = (n.sig as u64) << lz;
     let e = n.exp - lz as i32; // |x| = m·2^e
     match k {
-        Kernel::Exp | Kernel::Exp2 | Kernel::Exp10 | Kernel::Expm1 => {
-            let (c, cs) = exp_scale(k);
-            exp_fix(n.neg, m, e, c, cs, k == Kernel::Expm1)
-        }
+        Kernel::Exp => exp_fix(n.neg, m, e, C_E, 120, false),
+        Kernel::Exp2 => exp_fix(n.neg, m, e, 1 << 127, 120, false),
+        Kernel::Exp10 => exp_fix(n.neg, m, e, C_10, 119, false),
+        Kernel::Expm1 => exp_fix(n.neg, m, e, C_E, 120, true),
         Kernel::Log => (!n.neg).then(|| ln_fix(u128::from(m), e)),
         Kernel::Log2 => (!n.neg).then(|| times(ln_fix(u128::from(m), e), LOG2E, 127)),
         Kernel::Log10 => (!n.neg).then(|| times(ln_fix(u128::from(m), e), LOG10E, 129)),
         Kernel::Log1p => log1p_fix(n.neg, m, e),
-    }
-}
-
-/// Step E1's constant of an exponential kernel: `(C, cs)`, `c` (`128/ln 2`, `128` or
-/// `128·log2 10`) in units `2^-cs`; the logarithms have none (`(0, 0)`). Shared with the
-/// double-double core ([`crate::wide_dd_core`]).
-#[inline(always)]
-pub(crate) const fn exp_scale(k: Kernel) -> (u128, i32) {
-    match k {
-        Kernel::Exp | Kernel::Expm1 => (C_E, 120),
-        Kernel::Exp2 => (1 << 127, 120),
-        Kernel::Exp10 => (C_10, 119),
-        Kernel::Log | Kernel::Log2 | Kernel::Log10 | Kernel::Log1p => (0, 0),
     }
 }
 
@@ -151,8 +138,23 @@ fn times((neg, m, e): Fix, c: u128, cs: i32) -> Fix {
 /// Steps E1-E4: `e^(±m·2^e·c·ln2/128)` (`expm1`: minus 1) for `c` in units `2^-cs` (`cs` 119 or
 /// 120), `2^-70 <= |x| < 2^14`.
 pub(crate) fn exp_fix(neg: bool, m: u64, e: i32, c: u128, cs: i32, minus_one: bool) -> Option<Fix> {
-    let (k, rneg, a) = exp_reduce(neg, m, e, c, cs)?;
+    if !(-70..14).contains(&(e + 63)) {
+        return None;
+    }
+    // E1: m·C in 192 bits (p2: top word), then the integer and the 128-bit fraction.
+    let s = (cs - 128 - e) as u32; // 41..=125
     let mm = u128::from(m);
+    let lo = mm * (c & M64);
+    let hi = mm * (c >> 64);
+    let mid = (lo >> 64) + (hi & M64);
+    let p2 = (hi >> 64) + (mid >> 64);
+    let p01 = (mid << 64) | (lo & M64);
+    let frac = (p01 >> s) | (p2 << (128 - s));
+    let up = frac >> 127 != 0; // f >= 1/2: k rounds up, r < 0
+    let k = (p2 >> s) as i64 + i64::from(up); // below 2^23
+    let f = if up { frac.wrapping_neg() } else { frac }; // |f| <= 2^127
+    let a = mulhi(f, L) << 1; // |r|, units 2^-136
+    let (k, rneg) = if neg { (-k, !up) } else { (k, up) };
     let h1 = exp_poly(a, rneg);
     if minus_one && k == 0 {
         // E4, |x| < ln2/256: x·h_1 with the exact x.
@@ -172,31 +174,6 @@ pub(crate) fn exp_fix(neg: bool, m: u64, e: i32, c: u128, cs: i32, minus_one: bo
     };
     let l = d.leading_zeros(); // d >= 2^118 (step E4)
     Some((dneg, d << l, de - l as i32))
-}
-
-/// Step E1: `(k, r < 0, |r|)` with `x·c = k + f`, `r = f·ln2/128` and `|r|` in units `2^-136`
-/// (`x = k·ln2/128 + r` within `2^-114.4`), for `x = ±m·2^e`, `2^-70 <= |x| < 2^14`, or `None`
-/// outside that range. Shared with the double-double core ([`crate::wide_dd_core`]).
-#[inline]
-pub(crate) fn exp_reduce(neg: bool, m: u64, e: i32, c: u128, cs: i32) -> Option<(i64, bool, u128)> {
-    if !(-70..14).contains(&(e + 63)) {
-        return None;
-    }
-    // E1: m·C in 192 bits (p2: top word), then the integer and the 128-bit fraction.
-    let s = (cs - 128 - e) as u32; // 41..=125
-    let mm = u128::from(m);
-    let lo = mm * (c & M64);
-    let hi = mm * (c >> 64);
-    let mid = (lo >> 64) + (hi & M64);
-    let p2 = (hi >> 64) + (mid >> 64);
-    let p01 = (mid << 64) | (lo & M64);
-    let frac = (p01 >> s) | (p2 << (128 - s));
-    let up = frac >> 127 != 0; // f >= 1/2: k rounds up, r < 0
-    let k = (p2 >> s) as i64 + i64::from(up); // below 2^23
-    let f = if up { frac.wrapping_neg() } else { frac }; // |f| <= 2^127
-    let a = mulhi(f, L) << 1; // |r|, units 2^-136
-    let (k, rneg) = if neg { (-k, !up) } else { (k, up) };
-    Some((k, rneg, a))
 }
 
 /// Step E3: `(R, K)` with `R·2^(K − 127) = 2^(k/128)·(1 ± P)`, `P` = `|e^r − 1|` in units
