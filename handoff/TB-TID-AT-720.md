@@ -19,8 +19,8 @@ Branch `task/tb-tid-at-720`, one commit on `origin/next` 284aa4aa6 (head: see th
   in the main and a created thread, and the sandbox sequence in a fork-like raw `SYS_clone` child
   (stale recursive-mutex owner == +720, write real TID, new recursive mutex reports it), once
   single-threaded and once after a thread exists. Passes on the host glibc 2.39 (probed on the
-  build host with gcc). Not added to `s22_mutex_clone.c`: its CLONE_VM part cannot run under the
-  dynamic runner's reference run.
+  build host with gcc). Not added to `s22_mutex_clone.c`: that program tests libniji's own CLONE_VM
+  mutex mode (MUTEX-3) and runs statically only.
 - Plant: `handoff/TB-TID-AT-720-plants.txt` (field back at 0x84, its assert removed).
 - Release note: `docs/release-notes.d/TB-TID-AT-720.md`.
 
