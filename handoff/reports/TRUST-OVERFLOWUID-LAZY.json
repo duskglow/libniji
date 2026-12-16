@@ -1,0 +1,47 @@
+{
+ "task": "TRUST-OVERFLOWUID-LAZY",
+ "result": "/proc/sys/kernel/overflowuid is read only for an owner neither root nor the real user, at most once per image (failure kept, silent, trusts nothing); the loader's owner clause asks nothing for a root-owned loader; trust rule unchanged (D-X.1007)",
+ "branch": "task/trust-overflowuid-lazy",
+ "head": "fe08dac44",
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "trust-overflowuid-lazy-gate-6"
+  },
+  {
+   "host": "keke",
+   "label": "trust-overflowuid-lazy-plants-3"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "One overflowuid read per process instead of one per image (libc and ld.so each read at most once) would need a loader-to-libc hand-over, a new interface",
+   "recommendation": "not needed: the loader's read normally happens before a sandbox is installed; revisit only if a sandbox shows two refusals"
+  }
+ ],
+ "informational": [
+  "Not probed: in a sandbox whose user namespace leaves root unmapped and whose broker refuses overflowuid, host root's files (e.g. /etc/localtime) show as the overflow ID and are not trusted (D-X.281 unchanged, before and after this change), so such a process may use UTC; worth a probe in Firefox's content process",
+  "Gate WARN (not failures, present on the first gate too): hot_text_products localtime page-fault bounds at 1355 of 1259 (-7.62% headroom) and two bounds at 0 headroom; not caused by this change (one static word and no added system call on any path), not investigated",
+  "uid_map is still read per query when the owner is the overflow ID (not cached: a process may enter another user namespace)",
+  "Gates -2, -3 and -4 under `gate 16G` were ended by SIGTERM (rc 143) in pass2, each with cgroup peak at the 16 GiB cap and no failing test; the same tree under `gate 20G` completed (gate-5 peak 16.5e9, gate-6 14.7e9). The story gate's memory need sits at the 16G edge"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "correctness",
+   "what": "overflowuid opens per sandboxed start (Firefox content process, broker refuses each)",
+   "before": 8,
+   "after": 1,
+   "unit": "opens",
+   "measured": false
+  },
+  {
+   "kind": "coverage",
+   "what": "new tests: overflow_uid.rs (3 cases in children) and trust loader_owner_of; plants 4/4 caught",
+   "before": null,
+   "after": 4,
+   "unit": "plants",
+   "measured": true
+  }
+ ]
+}

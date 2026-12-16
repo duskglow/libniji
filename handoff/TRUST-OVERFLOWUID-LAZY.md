@@ -31,5 +31,10 @@ Branch `task/trust-overflowuid-lazy`, on origin/next 9bb29eb6f. Decision D-X.100
   root's files (e.g. /etc/localtime) show as the overflow ID and are still not trusted (D-X.281 unchanged), so
   such a process may get UTC. Worth a probe in Firefox's content process.
 
+## Jobs
+Final head fe08dac44 (code; this report commit on top): gate-6 green (`gate 20G`), plants-3 4/4 CAUGHT.
+Superseded: gate (static: trace tag), gate-2/3/4 (SIGTERM at the 16G cap), gate-5 (static: harness-contain),
+plants, plants-2 (older heads).
+
 ## Next step
 None if the gate is green: land.
