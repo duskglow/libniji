@@ -180,6 +180,9 @@ fn s22_2_c_4() {
     conformance(&["s22_lifecycle", "s22_more", "s22_stack_bounds", "s22_stack_bounds_a128", "s22_stack_bounds_dyn"]);
     // Its policy and priority: the record kept per thread, no system call (D-22.35).
     conformance(&["s22_sched_record", "s22_sched_record_dyn"]);
+    // A sched_getaffinity answering ENOSYS still gives 0, the stack and an unset affinity;
+    // EPERM is returned (D-22.40).
+    conformance(&["s22_getattr_affinity", "s22_getattr_affinity_dyn"]);
 }
 /// §22.2 Guarantees: The `RLIMIT_STACK` soft limit at startup (8 MiB typically), or 2 MiB if that is unlimited.
 #[test]

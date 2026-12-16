@@ -316,9 +316,16 @@ pub fn getattr_np(al: Alloc<'_>, t: pthread_t, w: KResult<&[AtomicUsize]>) -> KR
     if d.has(DESC_SCHED_EXPLICIT) {
         a.set_inherit(pc::EXPLICIT_SCHED)?;
     }
+    // No such call (a seccomp filter answering ENOSYS): the affinity stays unset, as on a fresh
+    // attribute object; any other error is the caller's (D-22.40).
     let mut mask = [0u8; 128];
-    let n = CSys.sched_getaffinity(tid, &mut mask)?;
-    a.swap_affinity(copy_mask(al, mask.get(..n).unwrap_or(&mask))?);
+    match CSys.sched_getaffinity(tid, &mut mask) {
+        Ok(n) => {
+            a.swap_affinity(copy_mask(al, mask.get(..n).unwrap_or(&mask))?);
+        }
+        Err(Errno::ENOSYS) => {}
+        Err(e) => return Err(e),
+    }
     Ok(())
 }
 
