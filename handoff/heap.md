@@ -1,4 +1,4 @@
-# HEAP-PARK-RELEASE handoff (plan item P2; current through HEAP-PARK-RELEASE-6)
+# HEAP-PARK-RELEASE handoff (plan item P2; current through HEAP-PARK-RELEASE-6 refresh leg 2)
 
 Branch `task/heap-park-release-6` (continues `task/heap-park-release-5`). Role mei:~/w/s1.
 Earlier legs (1-11) are in this file's git history; what still holds is summarised here.
@@ -22,14 +22,21 @@ Earlier legs (1-11) are in this file's git history; what still holds is summaris
 - Plants `handoff/HEAP-PARK-RELEASE-6.plants`: park-decision-split (decide before the push, push trusts it) and
   trim-push-on-top (trim's old push-back): 2/2 CAUGHT by the deterministic test (job heap-park-release-6-plants).
 
-## Numbers carried (leg 11, shiki, base = next 5ef914bd9, medians of 5, kB Private_Dirty)
-gui `8 0` after exit: base 26180, head 7704 (6384-8484), glibc 1272. Burst after exit: base 16520, head 6688 (6608-7384), glibc 1268.
-Head numbers predate the race fix; the review thinks the race causes head's spread.
+## Numbers (refresh leg 2, mei, one build profile "fast", base = merge base 5ef914bd9, head built from 259c19602)
+Job heap-park-release-6-shape (`shape.sh measure 5` on role s1, placed on CPUs 0-7, one NUMA node: job heap-park-release-6-nodes), medians of 5, kB Private_Dirty:
+gui `8 0` after exit: base 28528, head 1344 (1320-1364), glibc 1268. Burst after exit: base 19320, head 1512 (1508-1544), glibc 1260;
+burst delta: base 17964, head 1356 (1352-1384), glibc 1156.
+Probe (taskset, 3 runs each; head gui / burst after): one node (0-7 or 12-19) 1312-1348 / 1496-1508; both nodes
+(0-7,12-19 or 0-47) 2084-2168 / 2488-2504 (base 27156-27176 / 17524-17544). Head keeps one warm cache per shard, and a shard is a
+NUMA node: threads on two nodes leave two warm caches (+1 MiB, the D-3.33 budget). That is the bound, not a race.
+Spread: leg 11 (before the fix, shiki) head gui 6384-8484, burst 6608-7384; now under 100 kB per CPU set. The race was the spread,
+and most of the level (gui 7704 -> 1344): the review's hypothesis holds.
+Unexplained, base only: in the job base read burst "before" 1360 and gui 28528 kB; probe runs on the same CPUs 0-7: 140-148 and 26164. Not chased (next's code).
 
 ## Next step
-1. Re-measure with `handoff/HEAP-PARK-RELEASE/shape.sh` (base = next vs this head, one host with no other load, medians of 5,
-   gui `8 0` and burst) and report head's spread against leg 11's. Not done in HEAP-PARK-RELEASE-6 (call budget).
-2. Then land. P3 (process-wide bound on kept large blocks, ruling #13044) follows in the same files.
+1. Land (gate and plants green on 259c19602; a19c5b685 and later commits change only handoff/).
+2. P3 (process-wide bound on kept large blocks, ruling #13044) follows in the same files.
 
 ## Not to redo
 - The start-up fault investigation (#13159/#13160 settled it). The xtask build-tag flake is owned elsewhere.
+- The shape re-measure (refresh leg 2 above); the scripts are in mei ~/work/HEAP-PARK-RELEASE-6/.
