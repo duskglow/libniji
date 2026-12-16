@@ -1,6 +1,6 @@
 # RELRO-STRPOOL-ERRNO (docs/plans/RELRO-TABLES.md S1): handoff
 
-Branch `task/relro-strpool-errno`, code head ef3d4fc54 (later commits: handoff only). Role: keke:~/w/n1 (Zen 1).
+Branch `task/relro-strpool-errno`, code head 2f0d1d081 (later commits: handoff only). Role: keke:~/w/n1 (Zen 1).
 
 ## Done
 
@@ -48,5 +48,5 @@ faults-skx.txt).
 
 ## Next step
 
-None for S1 after the final jobs (gate2, plants2) are green. S2-S5 are their own stories; each lowers
+None for S1 after the final jobs (keke relro-strpool-errno-gate4 under `~/bin/gate 24G`: the 16G gate was stopped at its memory limit twice, peak 17.19 GB; -plants3: 7 of 7 caught; both on 2f0d1d081) are green. S2-S5 are their own stories; each lowers
 `LIBC_RELRO_PAGES` / `LIBC_RELRO_STRING_WORDS`.

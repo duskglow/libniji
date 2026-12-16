@@ -1,43 +1,29 @@
 {
- "task": "RELRO-STRPOOL-ERRNO",
- "result": "in progress (refresh): error tables pooled, RELRO guard in; RELRO 8 -> 6 pages measured; bounds, program faults and strerror counts remain",
- "branch": "task/relro-strpool-errno",
- "head": null,
- "jobs": [
-  {
-   "host": "keke",
-   "label": "relro-strpool-errno-gate"
-  },
-  {
-   "host": "keke",
-   "label": "relro-strpool-errno-plants"
-  },
-  {
-   "host": "keke",
-   "label": "relro-strpool-errno-startup"
-  }
- ],
- "rulings": [],
- "informational": [
-  "crates/kernel/src/errno_list.rs had no generator in the tree (its header pointed at errno.rs); cargo xtask errno-gen added"
- ],
- "refused": [],
- "impact": [
-  {
-   "kind": "faults",
-   "what": "libc.so.6 RELRO pages per dynamic start (span to end of .dynamic)",
-   "before": 8,
-   "after": 6,
-   "unit": "pages",
-   "measured": true
-  },
-  {
-   "kind": "size",
-   "what": "libc.so.6 RELRO span",
-   "before": 28888,
-   "after": 21456,
-   "unit": "bytes",
-   "measured": true
-  }
- ]
+  "task": "RELRO-STRPOOL-ERRNO",
+  "result": "Error descriptions and errno names are compile-time string pools (offsets, not pointers); libc.so.6 RELRO 8 -> 6 pages, guarded at build (D-X.1002); strerror +2 instr/call",
+  "branch": "task/relro-strpool-errno",
+  "head": "2f0d1d081",
+  "jobs": [
+    {"host": "keke", "label": "relro-strpool-errno-gate4"},
+    {"host": "keke", "label": "relro-strpool-errno-plants3"},
+    {"host": "keke", "label": "relro-strpool-errno-measure"},
+    {"host": "keke", "label": "relro-strpool-errno-faults"},
+    {"host": "mei", "label": "relro-strpool-errno-faults-skx"},
+    {"host": "keke", "label": "relro-strpool-errno-strerror"}
+  ],
+  "rulings": [],
+  "informational": [
+    "DYN_TRUE_BOUND read 5 under its ratchet in both profiles on Zen 1 (fast 47 of 52, release 45 of 50); 2 are this change's RELRO pages, 3 not attributed (merge base not measured with the probe); Skylake-SP not run with this probe",
+    "hot_text_products prints 'lower the bound to' for the dynamic start system-call rows (24 of 25, 51 of 52); not this story's",
+    "The direct-tier gate of this change (niji-kernel crate root: wide) under ~/bin/gate 16G was stopped mid-test twice (relro-strpool-errno-gate, -gate3: rc 143, peak memory 17.19 GB = the 16 GiB MemoryMax, no test failed); the final gate4 runs under 24G. affected --run sized itself to 16 GiB (2 steps of 3 GiB) and still reached the limit"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "faults", "what": "libc.so.6 RELRO pages faulted per dynamic start (guard page map, release)", "before": 8, "after": 6, "unit": "pages", "measured": true},
+    {"kind": "faults", "what": "libc writable-mapping pages faulted, ls/sed/gawk --version en and C, Zen 1 and Skylake-SP, every run", "before": 11, "after": 9, "unit": "pages", "measured": true},
+    {"kind": "faults", "what": "dynamic probe mode true, release, Zen 1 (DYN_TRUE_BOUND; 2 of the 5 attributed)", "before": 50, "after": 45, "unit": "faults", "measured": true},
+    {"kind": "size", "what": "libc.so.6 RELRO span", "before": 28888, "after": 21456, "unit": "bytes", "measured": true},
+    {"kind": "cost", "what": "strerror(2) instructions per call, static, Zen 1 (host C library 698); accepted by the brief, cold path", "before": 23, "after": 25, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "strerrorname_np instructions per call over 0..133, static, Zen 1 (host C library 27.0)", "before": 23.9, "after": 23.9, "unit": "instr", "measured": true}
+  ]
 }
