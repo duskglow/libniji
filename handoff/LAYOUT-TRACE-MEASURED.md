@@ -1,16 +1,23 @@
 # LAYOUT-TRACE-MEASURED handoff (docs/plans/LAYOUT-JITTER.md design B)
 
-Branch `task/layout-trace-measured-2` (= `task/layout-trace-measured` + prose), from next 73f10066a; it merges into
-current next without conflicts (next has since gained the plan document and a one-line change in
-hot_text_products.rs). Decision D-X.1005 (in force; ruling #13225 accepted: the LAYOUT-JITTER allowance ends with this
+Branch `task/layout-trace-measured-3` (= `-2` + the review fix CR-LAYOUT-TRACE-MEASURED-2-R1), from next 73f10066a, not
+merged with next (no merge was briefed; -2 found it merges without conflicts). Decision D-X.1005 (in force; ruling #13225 accepted: the LAYOUT-JITTER allowance ends with this
 story, and #4347's no-waiver rule applies to a change's own windows again).
 
-## What changed (code unchanged since f831cf8d8)
+## What changed
 
 * `tools/hottext/dyn_link.sh`: the one link of a dynamic probe program (crtbeginS.o/crtendS.o). hot_text_products.rs
   and `ldso_trace.sh` both use it, so the traced program is the measured one, run through its exit.
-* Coverage check in every `cargo xtask so`: fails by name when the dynamic start-up row's program is missing from a
-  trace set, or the libc.so.6 trace never ran `__cxa_finalize`.
+* Coverage check in every `cargo xtask so` (ldso_trace.sh, rewritten in -3 for the review): `trace_set` wraps
+  run_traced for the four traces whose names lay an image out and records `<image> <program> <args>` from the
+  arguments it runs; the required rows are `tools/hottext/dyn_rows.txt`, which hot_text_products.rs also reads for the modes it
+  counts (it replaced the `DYN_PROBE_MODES` const: the build reading the test's source broke the product cache key,
+  gate ltm3-gate, and that source is not keyed on purpose). Each `traced` row must be run as `./page_faults <mode>`
+  in ld.so and libc.so.6; an `untraced` row needs a reason (today `locale`, `tool`; finding #13228) and fails once
+  traced; no row `true` fails. The `__cxa_finalize` guard is unchanged. Plants (handoff/LAYOUT-TRACE-MEASURED-3-plants.txt):
+  a trace pointed at libs3, `locale` marked traced, a probe linked without crtbeginS.o, the reasons-scan filter.
+* -3 also: the DYN_TRUE_BOUND comment states the bound and its evidence once; dyn_link.sh's header no longer lists
+  callers; repo.rs's two scan filters are one function `reads_symbols` (Repo::load no longer grows; review note 3).
 * `tools/hottext/probes/p_shell.c` (getopt_long, heap growth, fopen/fileno/getc/fclose, statfs, ...), tier `tool`.
 * `DYN_TRUE_BOUND` =46/44 -> =45/41; `layout/traced-keys.d/LAYOUT-TRACE-MEASURED.tsv` (60 keys new to dyn-true).
 * `xtask/src/affected/repo.rs`: traced-set reason fragments are kept out of the csys reference scan.
@@ -42,5 +49,13 @@ above is level or lower.
 
 ## Open / next
 
-* Follow-up (not this branch): give `tools/hottext/faultmap.py` the dynamic mode of plan section 5 with exact
+* Known gap: the dynamic `locale` and `tool` rows (DYN_RATIO/locale, DYN_RATIO/tool) are not traced as dynamic
+  programs (`untraced` in dyn_rows.txt, #13228): other changes can still move their pages. Tracing them changes libc.so.6's
+  layout, so it needs its own base/head counts.
+* Follow-up (review note 1, not done): the PIE-against-the-products link still has copies (xtask bench build.rs,
+  tools/deb niji-gcc and check scripts, crates/ld dlclose/dlopen_concurrent tests); and dyn_link.sh reads `${CC:-cc}`
+  in two processes (`cargo xtask so`, `cargo test`), so a CC set in only one gives the trace and the test different
+  links. A product-link primitive with an explicit compiler would fix both.
+* Out of scope, owed separately: localtime ratio rows over their bound in base and head (#13258).
+* Follow-up (not this branch, #13261): give `tools/hottext/faultmap.py` the dynamic mode of plan section 5 with exact
   object-path matching, so stories stop hand-writing fault maps (this run's tool: scratch `fmap2.py`).

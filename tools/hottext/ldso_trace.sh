@@ -79,19 +79,21 @@ probe libs3 3
 # D-X.1005: the measured start-up program, by the test's own link (dyn_link.sh), named as the test runs it.
 sh "$here/dyn_link.sh" "$P" "$work/ld.so" "$work/libc.so.6" page_faults "$T/crates/core/tests/oracle/page_faults.c"
 true_env=(LANG=en_US.UTF-8 LD_LIBRARY_PATH="$work")
-# D-X.1005: the dynamic start-up rows are the modes of DYN_PROBE_MODES, the page_faults.c modes the products'
-# test counts as a dynamic program; each one is traced in both images below, unless it is named here with its reason.
-#   locale, tool: not traced as a dynamic program yet; libc.so.6 lays their text out from the dyn-tool probe and
-#   the static traces (regen.sh), so a size change elsewhere can still move their pages.
-dyn_untraced="locale tool"
-src_rows=$T/crates/products/tests/image/hot_text_products.rs
-dyn_rows=$(grep -E '^const DYN_PROBE_MODES:' "$src_rows" | grep -oE '"[A-Za-z0-9_]+"' | tr -d '"' | paste -sd' ' || true)
+# D-X.1005: the dynamic start-up rows are the rows of dyn_rows.txt, the modes the products' test counts as a dynamic
+# program: each traced row is traced in both images below; an untraced row gives its reason there.
+dyn_rows= dyn_untraced=
+while read -r m state reason; do
+    case $m in ""|"#"*) continue;; esac
+    case $state in
+        traced) [ -z "$reason" ] || { echo "ldso_trace: coverage: dyn_rows.txt: row $m: a traced row takes no reason" >&2; exit 1; };;
+        untraced) [ -n "$reason" ] || { echo "ldso_trace: coverage: dyn_rows.txt: row $m: an untraced row gives its reason" >&2; exit 1; }
+                  dyn_untraced="$dyn_untraced $m";;
+        *) echo "ldso_trace: coverage: dyn_rows.txt: row $m: '$state' is neither traced nor untraced" >&2; exit 1;;
+    esac
+    dyn_rows="$dyn_rows $m"
+done < "$here/dyn_rows.txt"
 case " $dyn_rows " in *" true "*) ;; *)
-    echo "ldso_trace: coverage: found '$dyn_rows' as the dynamic start-up rows (const DYN_PROBE_MODES in $src_rows, holding \"true\"): the parse no longer matches the source" >&2; exit 1;; esac
-for m in $dyn_untraced; do
-    case " $dyn_rows " in *" $m "*) ;; *)
-        echo "ldso_trace: coverage: dyn_untraced names $m, which is no dynamic start-up row (DYN_PROBE_MODES): drop it" >&2; exit 1;; esac
-done
+    echo "ldso_trace: coverage: dyn_rows.txt has no row true, the mode DYN_TRUE_BOUND counts" >&2; exit 1;; esac
 : > "$work/traced"
 trace_set() { # run_traced's arguments, for a trace whose names lay an image out: records "<image> <program> <args>"
     local a img= seen=
@@ -121,18 +123,18 @@ trace_set "$work/libc.tool.names" "$work/gdb.libc.tool.log" HOT_TEXT_LIB="$work/
 run_traced "$work/libc.slow.names" "$work/gdb.libc.slow.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 HOT_TEXT_SLOW=2 "${true_env[@]}" -- ./page_faults true
 run_traced "$work/libc.numa1.names" "$work/gdb.libc.numa1.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 HOT_TEXT_HOST_NODES=1 "${true_env[@]}" -- ./page_faults true
 traces_wait
-# D-X.1005: the coverage check. Each dynamic start-up row not in dyn_untraced was run by a trace_set trace of each
+# D-X.1005: the coverage check. Each traced row of dyn_rows.txt was run by a trace_set trace of each
 # image (as ./page_faults <mode>), and the libc.so.6 trace reached its exit: crtbeginS.o's destructor, which every
 # program dyn_link.sh links runs at exit, calls __cxa_finalize. Either missing fails the build by name.
 for m in $dyn_rows; do
     case " $dyn_untraced " in *" $m "*)
         if grep -qE " \./page_faults $m\$" "$work/traced"; then
-            echo "ldso_trace: coverage: dynamic row $m is traced now: drop it from dyn_untraced" >&2; exit 1
+            echo "ldso_trace: coverage: dynamic row $m is traced now: mark it traced in dyn_rows.txt" >&2; exit 1
         fi
         continue;; esac
     for img in ld.so libc.so.6; do
         grep -qxF "$img ./page_faults $m" "$work/traced" ||
-            { echo "ldso_trace: coverage: the $img trace set misses page_faults $m, a dynamic start-up row (DYN_PROBE_MODES): trace it here, or name it in dyn_untraced with its reason" >&2; exit 1; }
+            { echo "ldso_trace: coverage: the $img trace set misses page_faults $m, a dynamic start-up row (dyn_rows.txt): trace it here, or mark it untraced there with its reason" >&2; exit 1; }
     done
 done
 grep -qx __cxa_finalize "$work/libc.true.names" ||
