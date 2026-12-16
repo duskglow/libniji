@@ -201,9 +201,9 @@ DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	13182/12093	user in
 # test prints `lower the bound to <n>` when it reads under.
 # D-X.1001, D-X.1002: fast 46, release 44 (both read exactly, with libc.so.6's RELRO at 5 pages); they include
 # libc.so.6's RELRO pages, at most LIBC_RELRO_PAGES.
-# D-X.1005: fast 46 -> 45: the exit path the probe runs (__cxa_finalize, the exit handlers, fork::forget_dso) is traced
+# D-X.1005: fast 46 -> 45, release 44 -> 41: the exit path the probe runs (__cxa_finalize, the exit handlers, fork::forget_dso) is traced
 # and grouped in bin 0 (dyn-true), no longer three cold-tail windows (Zen 1 build host, base and head back to back).
-DYN_TRUE_BOUND	=45/44	page faults of the dynamic probe in mode true, absolute, blocking (init_dynamic_startup_only_program_stays_within_its_page_fault_bound)
+DYN_TRUE_BOUND	=45/41	page faults of the dynamic probe in mode true, absolute, blocking (init_dynamic_startup_only_program_stays_within_its_page_fault_bound)
 
 # [`init_dynamic_start_system_calls_stay_within_their_bounds`]: the empty main's calls besides `openat`
 # (DYN-START-RING, measured on the Zen 1 host). Each of the three bounds rose by 1 for D-3.27

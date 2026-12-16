@@ -1,3 +1,6 @@
 # LAYOUT-TRACE-MEASURED plants (D-X.1005): run with `cargo xtask plants handoff/LAYOUT-TRACE-MEASURED-plants.txt --dir <RAM dir>`.
 exit-path | tools/hottext/ldso_trace.sh | lit:"$work/gdb.libc.true.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 "${true_env[@]}" -- ./page_faults true ==> "$work/gdb.libc.true.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 LANG=C -- ./libs3 | cargo xtask so | msg:ldso_trace: coverage: the libc.so.6 page_faults true trace never ran __cxa_finalize | layout:traced
 reasons-scan | xtask/src/affected/repo.rs | lit:        scan.retain(|p| !rel(p).starts_with(&format!("{}/", crate::tracedset::REASONS_DIR))); ==>         scan.retain(|_| true); | cargo test -p xtask --bin xtask -- affected::tests::layout_manifest_names_select_the_layout_check | msg:a layout-manifest name must not escalate
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# exit-path: CAUGHT, caught by no test the log names
+# reasons-scan: CAUGHT, caught by xtask modules::affected::tests::layout_manifest_names_select_the_layout_check
