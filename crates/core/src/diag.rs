@@ -149,8 +149,9 @@ niji_kernel::str_pool!(
 );
 
 /// Error number `e` as a row of [`Descriptions`].
+/// A negative `e` becomes a row past the end, so one compare rejects both.
 fn row(e: i32) -> Option<usize> {
-    usize::try_from(e).ok()
+    usize::try_from(e.cast_unsigned()).ok()
 }
 
 /// The description of error number `e` (`strerror` in the C locale), `None` for a number
@@ -172,6 +173,16 @@ pub fn description_c(e: i32) -> Option<&'static [u8]> {
 /// [`name`] with its terminating NUL (for a C caller).
 pub fn name_c(e: i32) -> Option<&'static [u8]> {
     if e == 0 { Some(b"0\0") } else { Errno::new(e)?.name_c() }
+}
+
+/// The address of [`description_c`]'s text, 0 for none (for a C caller).
+pub fn description_addr(e: i32) -> usize {
+    row(e).and_then(Descriptions::addr).unwrap_or(0)
+}
+
+/// The address of [`name_c`]'s text, 0 for none (for a C caller).
+pub fn name_addr(e: i32) -> usize {
+    if e == 0 { b"0\0".as_ptr().expose_provenance() } else { Errno::new(e).and_then(Errno::name_addr).unwrap_or(0) }
 }
 
 /// The text for an error number without a description: `Unknown error N`, into `buf`; the
@@ -303,7 +314,7 @@ mod frame_tests {
 #[cfg(test)]
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 mod pool_tests {
-    use super::{description, description_c, name, name_c, Descriptions, DESCRIPTION_SRC};
+    use super::{description, description_addr, description_c, name, name_addr, name_c, Descriptions, DESCRIPTION_SRC};
     use niji_kernel::strpool::mismatch;
 
     // no spec clause: every pooled description reads back as its build-time source, for all 134 rows, and a
@@ -315,8 +326,13 @@ mod pool_tests {
             assert_eq!(name(e).is_some(), description(e).is_some(), "{e}");
             assert_eq!(name_c(e).map(|c| &c[..c.len() - 1]), name(e).map(str::as_bytes), "{e}");
             assert_eq!(description_c(e).map(|c| c.last()), description(e).map(|_| Some(&0)), "{e}");
+            assert_eq!(description_addr(e), description_c(e).map_or(0, |c| c.as_ptr().expose_provenance()), "{e}");
+            if e != 0 {
+                assert_eq!(name_addr(e), name_c(e).map_or(0, |c| c.as_ptr().expose_provenance()), "{e}");
+            }
         }
         assert_eq!((name(0), name_c(0), description(0)), (Some("0"), Some(&b"0\0"[..]), Some("Success")));
+        assert_ne!(name_addr(0), 0);
         assert_eq!((name(133), description(133)), (Some("EHWPOISON"), Some("Memory page has hardware error")));
     }
 }

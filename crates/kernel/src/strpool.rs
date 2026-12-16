@@ -36,13 +36,22 @@ pub trait Pool {
         if n == 0 { None } else { Self::TEXT.as_bytes().get(at..=at.saturating_add(usize::from(n))) }
     }
 
+    /// The address of row `i`'s NUL-terminated string (for a C caller that takes only the address):
+    /// [`Pool::get_c`]'s start without its bounds check on the text, which the build's rows and
+    /// [`mismatch`] already prove.
+    #[inline]
+    fn addr(i: usize) -> Option<usize> {
+        let &(at, n) = Self::ROWS.get(i)?;
+        if n == 0 { None } else { Some(Self::TEXT.as_ptr().wrapping_add(usize::from(at)).expose_provenance()) }
+    }
+
     /// The number of rows.
     fn rows() -> usize {
         Self::ROWS.len()
     }
 }
 
-/// The first row of `src` that pool `P` gives back differently (its string, with and without the NUL),
+/// The first row of `src` that pool `P` gives back differently (its string with and without the NUL, its address),
 /// or `None`: the run-time check that a pool equals its build-time source.
 pub fn mismatch<P: Pool>(src: &[&str]) -> Option<usize> {
     if P::rows() != src.len() {
@@ -51,7 +60,9 @@ pub fn mismatch<P: Pool>(src: &[&str]) -> Option<usize> {
     src.iter().enumerate().position(|(i, s)| {
         let want = if s.is_empty() { None } else { Some(*s) };
         let c = P::get_c(i);
-        P::get(i) != want || c.map(|c| c.split_last()) != want.map(|w| Some((&0u8, w.as_bytes())))
+        P::get(i) != want
+            || c.map(|c| c.split_last()) != want.map(|w| Some((&0u8, w.as_bytes())))
+            || P::addr(i) != c.map(|c| c.as_ptr().expose_provenance())
     })
 }
 

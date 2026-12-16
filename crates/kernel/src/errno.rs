@@ -55,6 +55,11 @@ impl Errno {
         list::Names::get_c(usize::from(self.0.get()))
     }
 
+    /// The address of [`Errno::name_c`]'s text.
+    pub fn name_addr(self) -> Option<usize> {
+        list::Names::addr(usize::from(self.0.get()))
+    }
+
     /// Decode a raw kernel system-call result (rule X3). Values in [-4095, -1] are `-errno`
     /// (⚑ KERN); everything else is a successful result, returned as the unsigned register
     /// value. An error number above `MAX_ERRNO` (a future kernel's) still decodes as an error,
