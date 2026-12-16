@@ -127,6 +127,7 @@ def model_units(root, inc, ilp32):
                 want = {2**63 - 1: "__LONG_MAX__", -2**63: "(-__LONG_MAX__ - 1L)",
                         2**64 - 1: "(__LONG_MAX__ * 2UL + 1UL)"}.get(v, f"(({ty}) {v % 2**64}ULL)")
                 lines += [f"_Static_assert({e} == {want}, \"{what}: the word's value\");",
+                          f"_Static_assert(({r['type']}) {e} == {e}, \"{what}: unchanged as {r['type']}\");",
                           f"_Static_assert(__builtin_types_compatible_p(__typeof__({e}), {ty}), \"{what}: type\");"]
         by_header.setdefault(m["header"], []).extend(lines)
     pre = "#include <stdint.h>\n#include <sys/types.h>\n"

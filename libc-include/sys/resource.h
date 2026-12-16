@@ -744,7 +744,11 @@ extern int prlimit64 (__pid_t, enum __rlimit_resource, const struct rlimit64 *, 
 # endif
 # ifndef __NIJI_D_m_RLIM_INFINITY
 #  define __NIJI_D_m_RLIM_INFINITY 1
-# define RLIM_INFINITY 18446744073709551615UL
+# if defined __ILP32__
+#  define RLIM_INFINITY (__LONG_MAX__ * 2UL + 1UL)
+# else
+#  define RLIM_INFINITY 18446744073709551615UL
+# endif
 # endif
 #endif
 #if __NIJI_LFS64
