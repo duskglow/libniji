@@ -4100,8 +4100,16 @@ fn k_clock_gettime() {
         assert!((0..1_000_000_000).contains(&a.nsec));
         if clock != CLOCK_REALTIME && clock != CLOCK_REALTIME_COARSE && clock != CLOCK_TAI {
             assert!(ts_ns(a) <= ts_ns(b) && ts_ns(b) <= ts_ns(c), "clock {clock}");
+        } else {
+            // A settable clock may be stepped between the reads: the same clock, within a second.
+            assert!((ts_ns(a) - ts_ns(b)).abs() < 1_000_000_000, "clock {clock}: vDSO {a:?}, system call {b:?}");
         }
     }
+    // time and gettimeofday: the vDSO's and the system call's CLOCK_REALTIME agree.
+    let (t, ts) = (K.time().unwrap(), K.time_syscall().unwrap());
+    assert!((t - ts).abs() <= 1, "time: vDSO {t}, system call {ts}");
+    let ((tv, _), (tvs, _)) = (K.gettimeofday().unwrap(), K.gettimeofday_syscall().unwrap());
+    assert!((0..1_000_000).contains(&tv.usec) && (tv.sec - tvs.sec).abs() <= 1, "gettimeofday: vDSO {tv:?}, system call {tvs:?}");
     assert_eq!(err(K.clock_gettime(99)), Errno::EINVAL);
     assert_eq!(err(K.clock_gettime_syscall(99)), Errno::EINVAL);
     // CPU-time clock of another process (encoded clock ID ~pid << 3 | 2): ours via pid 0 form.

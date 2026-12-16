@@ -70,10 +70,6 @@ unsafe extern "C" {
     /// `__errno_location` (machine/tp.S, D-X.60): the calling thread's `errno` address; reads
     /// `niji_machine_owned` and `%fs`, writes nothing.
     pub(crate) safe fn niji_machine_errno_location() -> *mut core::ffi::c_int;
-    /// `rdtsc` (x86_64 only; D-7.12, GETTEXT-6): no arguments, no memory access. Faults (SIGSEGV) only in a process
-    /// that disabled the counter with `prctl(PR_SET_TSC)` (a debugger or replay tool; the kernel default allows it).
-    #[cfg(target_arch = "x86_64")]
-    pub(crate) safe fn niji_machine_rdtsc() -> u64;
     /// The addresses of `_Unwind_ForcedUnwind` and `_Unwind_GetCFA` a static program links
     /// (machine/unwinder.S, D-22.21), or 0 (always 0 outside libc.a). No arguments, no memory access.
     pub(crate) safe fn niji_machine_unwind_force() -> usize;

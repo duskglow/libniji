@@ -1051,6 +1051,38 @@ fn s7_7_c_0() {
         std::thread::sleep(std::time::Duration::from_millis(1100));
         assert_eq!(dc("tsc", "where", LC_MESSAGES), "new", "a replaced file is seen after a second");
     });
+    // The counter turned off through the exported prctl and syscall(SYS_prctl), which the library does not
+    // watch (nor an inline syscall or a setting inherited across exec): lookups and the file zone's check
+    // never execute `rdtsc` (D-7.14).
+    for route in ["prctl", "syscall"] {
+        in_child("s7_7_c_0", &format!("tsc_off_{route}"), &dir, &[("LOCPATH", &locales), ("TZ", "America/New_York")], || {
+            const PR_SET_TSC: i32 = 26;
+            const PR_TSC_SIGSEGV: i32 = 2;
+            let rc = if route == "prctl" {
+                i64::from(niji_boundary::posix::s18_processes::niji_prctl5(PR_SET_TSC, PR_TSC_SIGSEGV as u64, 0, 0, 0))
+            } else {
+                niji_boundary::posix::s24_system::niji_syscall7(157, PR_SET_TSC.into(), PR_TSC_SIGSEGV.into(), 0, 0, 0, 0)
+            };
+            assert_eq!(rc, 0, "PR_SET_TSC through {route}");
+            let domain = format!("tsc_{route}");
+            put(&format!("de_DE.UTF-8/LC_MESSAGES/{domain}.mo"), &[(b"where", b"old")]);
+            bind_dir(&domain, &dir);
+            need(LC_ALL, "de_DE.UTF-8");
+            for k in 0..4 {
+                assert_eq!(dc(&domain, "where", LC_MESSAGES), "old", "lookup {k} with the counter off");
+            }
+            if std::path::Path::new("/usr/share/zoneinfo/America/New_York").exists() {
+                let t = 1_700_000_000i64;
+                for k in 0..3 {
+                    assert!(!niji_boundary::posix::s23_time::localtime(Some(&t)).is_null(), "localtime {k}");
+                }
+                let mut when = niji_abi::layout::struct_tm { tm_sec: 0, tm_min: 0, tm_hour: 0, tm_mday: 1, tm_mon: 0, tm_year: 124, tm_wday: 0, tm_yday: 0, tm_isdst: -1, tm_gmtoff: 0, tm_zone: 0 };
+                assert_ne!(niji_boundary::posix::s23_time::mktime(Some(&mut when)), -1, "mktime");
+            } else {
+                println!("note: America/New_York not installed: the zone part of tsc_off_{route} skipped");
+            }
+        });
+    }
     in_child("s7_7_c_0", "lc_messages", &dir, &[("LOCPATH", &locales)], || {
         bind_dir("t", &dir);
         assert_eq!(dc("t", "where", LC_MESSAGES), "where", "the C locale translates nothing");

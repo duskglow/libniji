@@ -716,8 +716,8 @@ fallible {
     fn ptrace_peek(&self, op: PtracePeek, pid: i32, addr: u64) -> KResult<u64>;
 }
 infallible {
-    /// The CPU time-stamp counter, or 0 where there is none (not x86_64, or a test double): a coarse
-    /// elapsed-time gate only (D-7.12, GETTEXT-6).
+    /// A cycle counter for an elapsed-time gate, or 0 for none (D-7.12): the library's is always 0
+    /// (D-7.14: `rdtsc` faults after a `PR_SET_TSC` it cannot see), test doubles may supply one.
     fn tsc(&self) -> u64;
     /// `getpid`.
     fn getpid(&self) -> i32;

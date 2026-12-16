@@ -539,39 +539,6 @@ fn statx_of_stat(st: &Stat) -> Statx {
 
 // ---------------------------------------------------------------------------- Sys
 
-niji_kernel::phase! { first_use(localtime), zeroed;
-    /// Whether `rdtsc` may be executed (D-7.14): read once per process, at the first gate use, from
-    /// `prctl(PR_GET_TSC)`. A process that set `PR_TSC_SIGSEGV` (replay tools, sandboxes) would take a
-    /// SIGSEGV from the instruction; it, and a failed query, keep the clock read. fork inherits the
-    /// setting and the cache; exec starts a new image.
-    // ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-    #[cfg(target_arch = "x86_64")]
-    static TSC_STATE: AtomicU8 = AtomicU8::new(TSC_UNKNOWN);
-}
-// ARCH(x86_64): rdtsc's PR_GET_TSC state values (D-7.14)
-#[cfg(target_arch = "x86_64")]
-const TSC_UNKNOWN: u8 = 0;
-// ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-#[cfg(target_arch = "x86_64")]
-const TSC_OK: u8 = 1;
-#[cfg(target_arch = "x86_64")]
-const TSC_DISABLED: u8 = 2;
-/// `PR_TSC_ENABLE`.
-// ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-#[cfg(target_arch = "x86_64")]
-const PR_TSC_ENABLE: i32 = 1;
-
-impl<const CP: bool> CSysImpl<CP> {
-    /// The first use of the counter: ask the kernel whether it may be read, remember the answer.
-    // ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-    #[cfg(target_arch = "x86_64")]
-    #[cold]
-    fn tsc_probe(&self) -> u64 {
-        let ok = matches!(self.prctl_get_int(PrctlIntOut::GetTsc), Ok(PR_TSC_ENABLE));
-        TSC_STATE.store(if ok { TSC_OK } else { TSC_DISABLED }, Ordering::Relaxed);
-        if ok { ffi::niji_machine_rdtsc() } else { 0 }
-    }
-}
 
 impl<const CP: bool> Sys for CSysImpl<CP> {
     // ------------------------------------------------------------ process lifecycle
@@ -1338,15 +1305,8 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
 
     // ------------------------------------------------------------ time
     fn tsc(&self) -> u64 {
-        // ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-        #[cfg(target_arch = "x86_64")]
-        return match TSC_STATE.load(core::sync::atomic::Ordering::Relaxed) {
-            TSC_OK => ffi::niji_machine_rdtsc(),
-            TSC_UNKNOWN => self.tsc_probe(),
-            _ => 0,
-        };
-        // ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-        #[cfg(not(target_arch = "x86_64"))]
+        // No counter: the library cannot know whether `rdtsc` may run (a PR_SET_TSC it never saw, or
+        // one inherited across exec, makes it fault), so the gates read the coarse vDSO clock (D-7.14).
         0
     }
 

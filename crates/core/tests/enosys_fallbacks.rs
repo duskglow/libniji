@@ -26,11 +26,13 @@ use niji_boundary::posix::s09_random as rnd;
 use niji_boundary::posix::s11_lowio as lowio;
 use niji_boundary::posix::s13_filesystem as fs;
 use niji_boundary::posix::s18_processes as x;
+use niji_boundary::posix::s23_time as tm;
 use niji_boundary::sys::CSys;
 use niji_kernel::errno::Errno;
 use niji_kernel::fd::Fd;
 use niji_kernel::ops::FcntlInt;
 use niji_kernel::path::KStr;
+use niji_kernel::uapi::{Timespec, Timeval, CLOCK_BOOTTIME, CLOCK_MONOTONIC, CLOCK_MONOTONIC_COARSE, CLOCK_MONOTONIC_RAW, CLOCK_PROCESS_CPUTIME_ID, CLOCK_REALTIME, CLOCK_REALTIME_COARSE, CLOCK_TAI};
 use niji_kernel::sys::Sys;
 use niji_legacy::spawn_compat::CFileActions;
 
@@ -62,6 +64,11 @@ fn child(calls: &str) -> Option<PathBuf> {
 
 /// Run `test` again under the trap for `calls`; it must pass and reach its end.
 fn under_trap(test: &str, calls: &str) {
+    under_trap_env(test, calls, &[]);
+}
+
+/// [`under_trap`] with `env` added to the child's environment.
+fn under_trap_env(test: &str, calls: &str, env: &[(&str, &str)]) {
     let dir = Scratch::dir("enosys");
     let trap = dir.join("enosys_trap");
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/oracle/enosys_trap.c");
@@ -74,7 +81,7 @@ fn under_trap(test: &str, calls: &str) {
         }
     }
     let me = std::env::current_exe().unwrap();
-    let o = Command::new(&trap).arg(calls).arg(me).args([test, "--exact", "--test-threads=1", "--nocapture"]).env(CASE, calls).env(DIR, &*dir).output().unwrap();
+    let o = Command::new(&trap).arg(calls).arg(me).args([test, "--exact", "--test-threads=1", "--nocapture"]).env(CASE, calls).env(DIR, &*dir).envs(env.iter().copied()).output().unwrap();
     let out = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
     for note in out.lines().filter(|l| l.starts_with("note:")) {
         eprintln!("{note}");
@@ -321,4 +328,73 @@ fn pidfd_open_enosys_reported() {
         return done(calls);
     }
     under_trap("pidfd_open_enosys_reported", calls);
+}
+
+/// The zone file the time tests select (a file zone starts the TSC gate, D-23.6), if installed.
+const ZONE: &str = "America/New_York";
+
+fn zone_installed() -> bool {
+    Path::new("/usr/share/zoneinfo").join(ZONE).is_file()
+}
+
+#[test]
+fn time_reads_make_no_prctl() {
+    // Trace: s23_1_c_1, s23_1_c_3 (the clocks, time and gettimeofday read under a policy that kills
+    // on `prctl`, as allowlist sandboxes do), D-7.14 (the zone's TSC gate asks the kernel nothing).
+    let calls = "prctl:kill";
+    if child(calls).is_some() {
+        let _ = CSys.tsc();
+        let mut ts = Timespec::default();
+        for clock in [CLOCK_REALTIME, CLOCK_MONOTONIC, CLOCK_MONOTONIC_COARSE, CLOCK_BOOTTIME, CLOCK_PROCESS_CPUTIME_ID] {
+            assert_eq!(tm::clock_gettime(clock, Some(&mut ts)), 0, "clock {clock}");
+        }
+        assert!(tm::time(None) > 0, "time");
+        let mut tv = Timeval::default();
+        assert_eq!(tm::gettimeofday(Some(&mut tv), None), 0, "gettimeofday");
+        if zone_installed() {
+            // The zone load starts the gate, mktime takes it.
+            let t = 1_700_000_000i64;
+            assert!(!tm::localtime(Some(&t)).is_null(), "localtime");
+            let mut when = niji_abi::layout::struct_tm { tm_sec: 0, tm_min: 0, tm_hour: 0, tm_mday: 1, tm_mon: 0, tm_year: 124, tm_wday: 0, tm_yday: 0, tm_isdst: -1, tm_gmtoff: 0, tm_zone: 0 };
+            assert_ne!(tm::mktime(Some(&mut when)), -1, "mktime");
+            assert!(!tm::localtime(Some(&t)).is_null(), "localtime again");
+        } else {
+            println!("note: {ZONE} not installed: the zone part of time_reads_make_no_prctl skipped");
+        }
+        return done(calls);
+    }
+    under_trap_env("time_reads_make_no_prctl", calls, &[("TZ", ZONE)]);
+}
+
+/// Whether the clock source lets the vDSO read the precise clocks without a system call (the
+/// coarse clocks and `time` never need one).
+fn vdso_reads_precise_clocks() -> bool {
+    let source = std::fs::read_to_string("/sys/devices/system/clocksource/clocksource0/current_clocksource").unwrap_or_default();
+    matches!(source.trim(), "tsc" | "kvm-clock")
+}
+
+#[test]
+fn vdso_clocks_make_no_system_call() {
+    // Trace: s23_1_c_1, s23_1_c_3 (spec Appendix A.2 vDSO: the clocks the vDSO serves are read
+    // through it, with no system call; a clock it does not serve falls back to the call, here refused).
+    let calls = "clock_gettime,gettimeofday,time";
+    if child(calls).is_some() {
+        let mut ts = Timespec::default();
+        for clock in [CLOCK_REALTIME_COARSE, CLOCK_MONOTONIC_COARSE] {
+            assert_eq!(tm::clock_gettime(clock, Some(&mut ts)), 0, "clock {clock} through the vDSO");
+        }
+        assert!(tm::time(None) > 0, "time through the vDSO");
+        if vdso_reads_precise_clocks() {
+            for clock in [CLOCK_REALTIME, CLOCK_MONOTONIC, CLOCK_MONOTONIC_RAW, CLOCK_BOOTTIME, CLOCK_TAI] {
+                assert_eq!(tm::clock_gettime(clock, Some(&mut ts)), 0, "clock {clock} through the vDSO");
+            }
+            let mut tv = Timeval::default();
+            assert_eq!(tm::gettimeofday(Some(&mut tv), None), 0, "gettimeofday through the vDSO");
+        } else {
+            println!("note: the clock source is neither tsc nor kvm-clock: the precise clocks may need the system call; not checked");
+        }
+        assert_eq!((tm::clock_gettime(CLOCK_PROCESS_CPUTIME_ID, Some(&mut ts)), errno::get()), (-1, ENOSYS), "a CPU-time clock takes the system call");
+        return done(calls);
+    }
+    under_trap("vdso_clocks_make_no_system_call", calls);
 }
