@@ -1,2 +1,0 @@
-# LAYOUT-TRACE-MEASURED-3 plants, xtask (reads_symbols): run with `cargo xtask plants handoff/LAYOUT-TRACE-MEASURED-3-plants-2.txt --dir <RAM dir>`.
-reasons-scan | xtask/src/affected/repo.rs | lit:        && !rel.strip_prefix(crate::tracedset::REASONS_DIR).is_some_and(|r| r.starts_with('/')) ==>         && true | cargo test -p xtask --bin xtask -- affected::tests::layout_manifest_names_select_the_layout_check | msg:a layout-manifest name must not escalate
