@@ -1,0 +1,10 @@
+id = "D-X.1002"
+section = "x"
+status = "active"
+amends = ["D-X.224"]
+story = "RELRO-STRPOOL-ERRNO"
+date = "2026-12-16"
+tests = ["xtask/src/so/tests.rs::relro_pages_count_the_span_to_the_end_of_dynamic", "xtask/src/so/tests.rs::string_tables_count_relocations_into_rodata"]
+body = '''
+**Two ratchets on libc.so.6's RELRO, checked by every release `cargo xtask so`** (RELRO-STRPOOL-ERRNO; docs/plans/RELRO-TABLES.md section 3). (a) The RELRO span, from the first page a dynamic relocation writes to the end of `.dynamic`, takes at most `LIBC_RELRO_PAGES` pages (each faulted at every dynamic start). (b) The `.data.rel.ro` input sections of the link input with 8 or more relocations into `.rodata` (string tables) hold at most `LIBC_RELRO_STRING_WORDS` relocated words, outside the ABI objects programs index (`sys_errlist`, `sys_siglist`, `sys_sigabbrev`). A bound and not a list by name for the tables later stories convert: rustc names them by a build hash. Either error names the fix, `niji_kernel::strpool` (D-X.1001). Each story that shrinks RELRO lowers the bounds; raising one is a ruling. Values and the page map: handoff/RELRO-STRPOOL-ERRNO.md.
+'''

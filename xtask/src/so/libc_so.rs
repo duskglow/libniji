@@ -11,8 +11,8 @@ pub(super) struct LibcSoChecks {
 
 /// Every check of a linked libc.so.6, and the `.symtab` names it gains ([`name_versioned_defaults`]): one sequence
 /// for both links of the library ([`relayout_libc_so`]), so a check added for one holds the other. Returns the
-/// number of native exports.
-pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<usize, String> {
+/// number of native exports and the RELRO map ([`check_relocated_data`]).
+pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<(usize, RelroMap), String> {
     check_debug_reader_rodata(so)?;
     check_valgrind_string_names(so)?;
     check_rodata1_anchor(so, c.rodata1_align)?;
@@ -20,7 +20,7 @@ pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<
     check_segment_gaps(so)?;
     check_executable_segment(so)?;
     check_rw_file_page_end(so)?;
-    check_relocated_data(so)?;
+    let relro = check_relocated_data(so)?;
     check_no_link_edge(so)?;
     check_no_static_unwinder(so)?;
     let symbolic = check_self_binding(so)?;
@@ -42,7 +42,7 @@ pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<
     println!("so: version set and default version of {versioned} libc.so.6 names checked against spec/abi/versions.tsv");
     let named = name_versioned_defaults(so)?;
     println!("so: {named} defaults with a compat version beside them also named name@@VERSION in .symtab (VALGRIND-LOADER-VIEW)");
-    Ok(native)
+    Ok((native, relro))
 }
 
 /// LAYOUT-DYN-TRACE: what [`relayout_libc_so`] needs of libc.so.6's link: the compiler, the link's arguments, the

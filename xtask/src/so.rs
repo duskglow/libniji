@@ -685,10 +685,15 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         };
         let args = link_libc(&owner_obj, &so, &[])?;
         let checks = LibcSoChecks { rodata1_align, compat, have };
-        let native = check_libc_so(root, &so, &checks)?;
+        let (native, relro) = check_libc_so(root, &so, &checks)?;
         // D-X.244: the release library reads its own Rust statics directly (the fast profile cannot).
         if profile == Profile::Release {
             let got = crate::gotdata::check(&so_input, &so)?;
+            // D-X.1002: the RELRO ratchets (docs/plans/RELRO-TABLES.md).
+            relro_pages_errors(&relro, LIBC_RELRO_PAGES).map_err(|e| format!("{}: {e}", so.display()))?;
+            println!("so: libc.so.6 RELRO spans {} pages ({:#x} bytes; {} written, {} relocated words), bound {LIBC_RELRO_PAGES} (D-X.1002)", relro.pages, relro.span, relro.written, relro.words);
+            let words = check_string_tables(&so_input)?;
+            println!("so: string tables in RELRO hold {words} relocated words, bound {LIBC_RELRO_STRING_WORDS} (D-X.1002)");
             println!("so: no Rust static reached through the GOT; GOT loads kept: {} of exported data, {} of named C, assembly and linker objects (D-X.244)", got.exported, got.allowed);
         }
         // LAYOUT-DYN-TRACE: the link again after the interpreter's trace, from libc.so.6's own layout ([`relayout_libc_so`]).

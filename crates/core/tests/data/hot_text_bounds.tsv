@@ -67,13 +67,15 @@ CLOCK_CALLS	=25	system calls besides openat of a dynamic main calling clock_gett
 # ratio to the reference's dynamic probe on the same host, and the probe's `locale` and `tool` modes joined it.
 # The ratio bounds of [`DYN_PROBE_MODES`], in thousandths, per profile (see [`TRUE_RATIO`]).
 # Mode locale.
-DYN_RATIO/locale	1410/1410	page faults of the dynamic probe in mode locale against the reference dynamic probe, thousandths
+# D-X.1001, D-X.1002: these rows count libc.so.6's RELRO at most LIBC_RELRO_PAGES (6) pages per dynamic start, against the
+# reference's count in each mode (48 true, 66 locale and tool, Zen 1), with headroom.
+DYN_RATIO/locale	1380/1380	page faults of the dynamic probe in mode locale against the reference dynamic probe, thousandths
 
 # Mode tool (history: the DYN_RATIO/locale block).
-DYN_RATIO/tool	1440/1440	page faults of the dynamic probe in mode tool against the reference dynamic probe, thousandths
+DYN_RATIO/tool	1410/1410	page faults of the dynamic probe in mode tool against the reference dynamic probe, thousandths
 
 # Mode true, the first row (history: the DYN_RATIO/locale block).
-DYN_RATIO/true	1355/1355	page faults of the dynamic probe in mode true against the reference dynamic probe, thousandths
+DYN_RATIO/true	1313/1313	page faults of the dynamic probe in mode true against the reference dynamic probe, thousandths
 
 # init_dynamic_empty_main_stays_within_its_instruction_bound: one row per CPU model (the `model name` of /proc/cpuinfo
 # exactly, after DYN_START_RATIO/), and this row for a CPU model with no row. The history of the rows:
@@ -195,7 +197,9 @@ DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	13182/12093	user in
 # before it (both trees hold 59fe1c9e2; why the pinned harness reads one fewer is not shown). Release: 50, from the Zen 1 and Haswell-EP hosts' logs with that earlier
 # harness (an upper value: this head's release build stops at WINDOW-BIN-BYTES, so it was not measured here); the
 # test prints `lower the bound to <n>` when it reads under.
-DYN_TRUE_BOUND	=52/50	page faults of the dynamic probe in mode true, absolute, blocking (init_dynamic_startup_only_program_stays_within_its_page_fault_bound)
+# D-X.1001, D-X.1002: fast 47, release 45 (Zen 1, both read under the test's `lower the bound to`; Skylake-SP not
+# measured); they include libc.so.6's RELRO pages, at most LIBC_RELRO_PAGES.
+DYN_TRUE_BOUND	=47/45	page faults of the dynamic probe in mode true, absolute, blocking (init_dynamic_startup_only_program_stays_within_its_page_fault_bound)
 
 # [`init_dynamic_start_system_calls_stay_within_their_bounds`]: the empty main's calls besides `openat`
 # (DYN-START-RING, measured on the Zen 1 host). Each of the three bounds rose by 1 for D-3.27

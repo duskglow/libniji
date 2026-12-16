@@ -1,0 +1,26 @@
+{
+  "task": "RELRO-STRPOOL-ERRNO-2",
+  "result": "S1 code unchanged and gated: direct gate 14739 passed, the only 2 reds are corpus tests run before the products build (harness classification); both pass alone with products present",
+  "branch": "task/relro-strpool-errno-2",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "relro-strpool-errno-2-gate"},
+    {"host": "keke", "label": "relro-strpool-errno-2-printf_corpus_products"},
+    {"host": "keke", "label": "relro-strpool-errno-2-regex_corpus_products"},
+    {"host": "keke", "label": "relro-strpool-errno-plants3"}
+  ],
+  "rulings": [],
+  "informational": [
+    "affected: niji-products' area binary `text` is classed as needing no products (names_products reads the target's own files; printf/regex corpus reach target/niji/libc.a through #[path] core/tests/support/corpus.rs), so its corpus tests run in the pre-products step and fail 'the products are missing' on a role without stale products; trust-mseal-3-gate shows the same two failures. Flagged #13019; needs its own xtask fix",
+    "#13004: 3 unattributed DYN_TRUE_BOUND pages noted, not chased here",
+    "gate under 24G peaked at 20G (the 16G cap stopped gate and gate3 of the previous run)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "faults", "what": "libc.so.6 RELRO pages faulted per dynamic start (guard page map, release)", "before": 8, "after": 6, "unit": "pages", "measured": true},
+    {"kind": "faults", "what": "libc writable-mapping pages faulted, ls/sed/gawk --version en and C, Zen 1 and Skylake-SP, every run", "before": 11, "after": 9, "unit": "pages", "measured": true},
+    {"kind": "size", "what": "libc.so.6 RELRO span", "before": 28888, "after": 21456, "unit": "bytes", "measured": true},
+    {"kind": "cost", "what": "strerror(2) instructions per call, static, Zen 1; cold path", "before": 23, "after": 25, "unit": "instr", "measured": true},
+    {"kind": "tooling", "what": "harness defect found: corpus tests misplaced in the pre-products step", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
