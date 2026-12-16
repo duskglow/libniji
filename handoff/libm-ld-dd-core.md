@@ -1,4 +1,4 @@
-# LIBM-LD-DD-CORE(-2): handoff (stage 2 for `expl` done in the FMA build; timing on Skylake-SP left)
+# LIBM-LD-DD-CORE(-2): handoff (stage 2 for `expl` done in the FMA build; booked Skylake-SP timing left)
 
 Branch `task/libm-ld-dd-core-2` (role keke:~/w/r5). Code head 335176b72, with origin/next merged (LIBM-LD-HEAD-SLIM
 included). Report: `handoff/reports/LIBM-LD-DD-CORE-2.json`. Stage-1 record: `handoff/reports/LIBM-LD-DD-CORE.json`
@@ -46,18 +46,26 @@ a dd-native E1 reduction (no `u128` round trip) and a rounding test on the dd va
 keke:libm-ld-dd-core-2-ldddc2-gate2 (rc 0), keke:libm-ld-dd-core-2-ldddc2-plants2 (4 CAUGHT, 1 EQUIVALENT),
 keke:libm-ld-dd-core-2-ldddc2-counts (rc 0). Superseded: ldddc2-gate (static red: arch tags, record paths),
 ldddc2-plants (margin plant survived; fixed with the refusal test, `--release` dropped from plant commands).
+Leg 2 (head c0d3d393a, code as 335176b72): keke:libm-ld-dd-core-2-ldddc2-stage2 (rc 0, staged tar),
+keke:libm-ld-dd-core-2-ldddc2-prof (rc 0, callgrind). Superseded: ldddc2-stage (rc 1, bench takes `--only`).
 
 ## Not done / open
 * **Timing on Skylake-SP (booked)**: staging fixed in leg 2 (the first try lacked the tarball argument; `bench
   --stage` takes `--only <bench>`, `bench --compare` takes the bench name as a positional and no `--staged`).
   Staged tar of c0d3d393a: keke and mei `~/work/LIBM-LD-DD-CORE-2/stage.tar` (job ldddc2-stage2). time.sh on mei uses
-  `--tunables glibc.cpu.hwcaps=-FMA` for the SSE2 build (dry-run on keke rc 0, expl 511.9 instr). Booking 205.
+  `--tunables glibc.cpu.hwcaps=-FMA` for the SSE2 build (dry-run on keke rc 0, expl 511.9 instr). Booking 205 waited
+  06:06-06:57Z behind a priority-82 story on mei and was cancelled unused: no drain plus run fitted the deadline.
 * Not retired: `wide_dd.rs` and the integer tier's FMA-build use for `expl` stay until the Skylake-SP timing shows
   no slower row (D-10.139).
 * Not moved yet: exp2l, exp10l, expm1l (the core takes `c, cs` already; they need `*_any_mxcsr` heads first), the
   logs (an L core), M1's hyperbolics.
 
 ## Exact next step
-1. Read keke:~/work/ddc2-stage.txt, fix the staging, `ops timing-book mei 40 --story <id>`, copy the tar with
-   tools/lab_copy.sh, run time.sh under `~/bin/timing`. Land only if expl and expl_upward are no slower on Skylake-SP.
-2. Profile the FMA `expl` (perf on keke) to cut the ~200 shared instructions, then the next family.
+1. Book early (mei drains 30-60 min behind higher-priority work): `ops timing-book mei 40 --story <id>`. The code
+   is unchanged since c0d3d393a, so the staged tar (keke and mei `~/work/LIBM-LD-DD-CORE-2/stage.tar`) still
+   applies if the next story's role is keke:~/w/r5 or the tar is copied with tools/lab_copy.sh under the new story
+   id. Then: `ssh mei 'setsid nohup ~/bin/timing <label> bash ~/work/LIBM-LD-DD-CORE-2/time.sh
+   ~/work/LIBM-LD-DD-CORE-2/stage.tar >/dev/null 2>&1 &'`. Land only if expl and expl_upward are no slower on
+   Skylake-SP; otherwise revert the FMA routing in `hot::expl_any` and record the negative row.
+2. The profile is done (table above): cut the dd path's own phases (dd-native E1 reduction, rounding test on the dd
+   value), then the next family (exp2l, exp10l, expm1l need `*_any_mxcsr` heads first).
