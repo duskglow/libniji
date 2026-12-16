@@ -4,8 +4,8 @@
   "branch": "task/trust-uidmap-refusal-once",
   "head": null,
   "jobs": [
-    {"host": "keke", "label": "trust-uidmap-refusal-once-gate-3"},
-    {"host": "keke", "label": "trust-uidmap-refusal-once-plants-2"}
+    {"host": "keke", "label": "trust-uidmap-refusal-once-gate-4"},
+    {"host": "keke", "label": "trust-uidmap-refusal-once-plants-3"}
   ],
   "rulings": [],
   "informational": [

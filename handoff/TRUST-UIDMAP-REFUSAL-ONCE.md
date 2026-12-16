@@ -37,6 +37,6 @@ Branch `task/trust-uidmap-refusal-once`, stacked on `task/trust-overflowuid-lazy
 If the gate and plants are green, land after TRUST-OVERFLOWUID-LAZY.
 
 ## Jobs (keke:~/w/n1)
-Final: trust-uidmap-refusal-once-gate-3 (gate 20G, direct tier, rc 0) and trust-uidmap-refusal-once-plants-2
-(1/1 CAUGHT). Superseded: -gate (16G cap SIGTERM, no failure), -gate-2 (static: release-note front matter),
+Final head: trust-uidmap-refusal-once-gate-4 (gate 20G, direct tier) and trust-uidmap-refusal-once-plants-3;
+same code green as gate-3 (rc 0) and plants-2 (1/1 CAUGHT). Superseded: -gate (16G cap SIGTERM, no failure), -gate-2 (static: release-note front matter),
 -plants (earlier sync).
