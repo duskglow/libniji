@@ -1,0 +1,17 @@
+# The role-local names: entries at a role's root (a build host's ~/w/<role>) that belong to the role, never to the
+# tested source. One name per line; `#` starts a comment line. Read by:
+#   - xtask precheck (`role_skip`, compiled in with include_str!): a file here never makes a finished job read as
+#     having tested other content than the head;
+#   - liella-ops tools/sync_role.sh: the rsync and tar-path excludes, and the names `content_tree` leaves out of the
+#     content tree.
+# Add a name here, never in either reader: the two copies drifted apart before (.changed.abi #8697, .issued
+# HEAP-PARK-RELEASE-5).
+target
+.git
+.synced
+.released
+.issued
+.changed
+.changed.hdr
+.changed.xtask
+.changed.abi
