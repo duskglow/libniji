@@ -318,7 +318,7 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // LD_TRACE_LOADED_OBJECTS lists the dependencies instead of running (ldd); never in secure mode
     // (threat model rule 11).
     let preload = if secure { secure_preload } else { ld.preload };
-    let list_env = List { ld: &ld, secure, preload, platform: PlatformRef::Of(&features, super::state::intel), hwcaps: Native::hwcaps(&features), page, vdso: aux.get(AT_SYSINFO_EHDR), base: ehdr };
+    let list_env = List { ld: &ld, secure, libs_log: super::io::libs_log(secure, ld.debug), preload, platform: PlatformRef::Of(&features, super::state::intel), hwcaps: Native::hwcaps(&features), page, vdso: aux.get(AT_SYSINFO_EHDR), base: ehdr };
     if aux.get(AT_ENTRY).and_then(|e| usize::try_from(e).ok()) != Some(own_entry) {
         if ld.trace && !secure {
             let execfn = aux.get(AT_EXECFN).and_then(|a| usize::try_from(a).ok()).unwrap_or(0);
@@ -611,6 +611,8 @@ pub static __libc_stack_end: AtomicUsize = AtomicUsize::new(0);
 pub(super) struct List<'a> {
     pub(super) ld: &'a start::LdEnv<'static>,
     pub(super) secure: bool,
+    /// The `LD_DEBUG=libs` writer, decided once per start ([`super::io::libs_log`]).
+    pub(super) libs_log: Option<niji_ld::search::LibsLog>,
     /// The `LD_PRELOAD` value program start uses (in secure mode the one read before the clear).
     preload: Option<&'static [u8]>,
     /// `$PLATFORM` and the `glibc-hwcaps` subdirectories searched (program mode's options may change these).
@@ -631,7 +633,7 @@ impl List<'_> {
             platform: self.platform,
             hwcaps: self.hwcaps,
             cache,
-            libs_log: super::io::libs_log(self.secure, self.ld.debug),
+            libs_log: self.libs_log,
         }
     }
 }
