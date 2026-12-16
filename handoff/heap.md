@@ -1,6 +1,6 @@
-# HEAP-PARK-RELEASE handoff (leg 6: layout analysis; HEAP-PARK-RELEASE-3)
+# HEAP-PARK-RELEASE handoff (leg 7: bound set by owner ruling; HEAP-PARK-RELEASE-4)
 
-Branch `task/heap-park-release-3` (continues `task/heap-park-release-2`). Role mei:~/w/s1.
+Branch `task/heap-park-release-4` (continues -3). Role mei:~/w/s1. Head c01068687.
 Code head 6cc2363dc (unchanged in this leg); later commits: handoff, reports, plants results.
 
 ## Decisions in force
@@ -41,3 +41,11 @@ Wait for the answer to #13159 / the layout fix (trace-at-build). Then rerun the 
 head; land. Then P3: block-precise touched frontier, process-wide bound on kept large blocks (#13044).
 ## Not to redo
 Heap design, tests, plants (7/7), base/head counts, the §9 layout and signature diff above.
+
+## Leg 7 (HEAP-PARK-RELEASE-4)
+- Owner ruling 12-16 on #13159/#13160: land with the bound moved by the measured jitter. Measured on c01068687's code
+  (mei, shipped harness): dynamic true fast 48, release 45. DYN_TRUE_BOUND =48/45, recorded as D-X.1004.
+- Jobs: heap-park-release-4-gate (affected --run + hot_text_products under NIJI_FULL_PROFILE),
+  heap-park-release-4-plants (handoff/HEAP-PARK-RELEASE-2-plants.txt). heap-park-release-4-measure was the measurement.
+- Next: land. Then P3 (block-precise touched frontier, process-wide bound on kept large blocks, #13044);
+  LAYOUT-JITTER-PLAN brings the row back to 47/45.
