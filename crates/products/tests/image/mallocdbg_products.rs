@@ -75,7 +75,7 @@ const ENV: &str = "#### env";
 /// Lines that differ from the reference by decision: the scope (a prefix of `run\nsection\n`),
 /// the text the reference's line starts with, and why. A recorded line that no longer differs
 /// fails the test.
-const KNOWN: [(&str, &str, &str); 51] = [
+const KNOWN: [(&str, &str, &str); 52] = [
     (MAIN_EFFECTS, "  mallopt(M_MMAP_THRESHOLD, 64 MiB)", NO_THRESHOLD),
     (MAIN_EFFECTS, "malloc(1 MiB) by default", NO_THRESHOLD),
     (MAIN_EFFECTS, "  stderr: [free(): double free detected in tcache 2]", MESSAGE),
