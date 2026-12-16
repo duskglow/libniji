@@ -750,7 +750,7 @@ pub(crate) fn train_owned_source(views: Option<&[View]>, f: &str) -> String {
         _ => {}
     }
     let Some(v) = views.and_then(|vs| vs.iter().find(|v| v.path == f)) else {
-        return "its records under records/ (a new one: `cargo xtask records new <kind> <reserved id>`)".into();
+        return "its records under records/ (a new one: `ops reserve --story <story> <series>`, then `cargo xtask records new <kind> <id>`)".into();
     };
     let dir = v.dir.as_deref().unwrap_or("?");
     let mut what = match v.kind {
@@ -1401,7 +1401,7 @@ mod tests {
         assert!(v.lines[0].contains(&format!("`git checkout $(git merge-base HEAD origin/next) -- {h}`")), "{:?}", v.lines);
         fs::write(tmp.join("records/views.toml"), format!("{views}\n[[view]]\nbogus = 1\npath = \"x.md\"\n")).unwrap();
         let v = train_owned_verdict(&tmp, &changes(&[h], &[]));
-        assert!(v.lines[0].ends_with("edit its records under records/ (a new one: `cargo xtask records new <kind> <reserved id>`)"), "a views.toml that does not load: {:?}", v.lines);
+        assert!(v.lines[0].ends_with("edit its records under records/ (a new one: `ops reserve --story <story> <series>`, then `cargo xtask records new <kind> <id>`)"), "a views.toml that does not load: {:?}", v.lines);
 
         // The merge base as precheck finds it: from git, and from a role's .synced.
         let g = tmp.join("g");
