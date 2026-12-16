@@ -86,6 +86,12 @@ pub trait Pages {
     /// Keep the pages of `[addr, addr + len)` (a new secure block's mapping) out of core dumps
     /// (`MADV_DONTDUMP`); best effort, nothing changes if the kernel refuses.
     fn exclude_from_dumps(&self, _addr: usize, _len: usize) {}
+    /// Keep transparent huge pages out of `[addr, addr + len)` (`MADV_NOHUGEPAGE`): a whole
+    /// mapping the heap has just made for a segment, or the part a segment just grew by
+    /// (D-3.36: slab ranges are touched a page at a time, so a huge page there is mostly
+    /// zeros). Advice, best effort: a kernel without transparent huge pages refuses it and
+    /// nothing changes. Required, so a wrapping source cannot drop it silently.
+    fn no_huge(&self, addr: usize, len: usize);
     /// The metadata words at `addr` (inside a mapping the heap made and never hands out).
     fn words(&self, addr: usize, n: usize) -> &[AtomicU64];
     /// The shard serving the calling thread: its NUMA node when that is known cheaply (D-3.12).
@@ -991,8 +997,8 @@ impl Heap {
     /// as far as [`SEG_MIN`], with room to grow).
     /// Separately they were five mappings (and their pages three more faults). Does nothing once
     /// any of them exists, without segments, or when the mapping fails (each part is then
-    /// mapped on its own as before). Inlined into its two cold callers: out of line it took a
-    /// text page fault of its own on the first allocation.
+    /// mapped on its own as before). The test is inlined into its two cold callers; the mapping,
+    /// run once per process, is one out-of-line copy (start-up text stays in its window bins).
     #[inline(always)]
     fn first_reservation<P: Pages>(&self, pages: &P, shard: usize) {
         if self.no_segments.load(Relaxed)
@@ -1003,10 +1009,20 @@ impl Heap {
         {
             return;
         }
+        self.map_first_reservation(pages, shard);
+    }
+
+    /// The mapping and table set-up of [`Heap::first_reservation`], once its test has passed.
+    #[cold]
+    #[inline(never)]
+    fn map_first_reservation<P: Pages>(&self, pages: &P, shard: usize) {
         let (caches, segs) = (self.caches.load(Relaxed), self.seg.cap.load(Relaxed));
         let tables = ((caches + 3 * segs) * 8).next_multiple_of(PAGE);
         let Some(base) = pages.map_room(tables + CACHE_CHUNK, SEG_MIN, SEG, SEG, self.node_for(shard)) else { return };
         let tab = base - tables - CACHE_CHUNK;
+        // The whole mapping (one VMA): its first 2 MiB-aligned range holds the slabs start-up
+        // touches (D-3.36).
+        pages.no_huge(tab, tables + CACHE_CHUNK + SEG_MIN);
         self.cache_tab[0].store(tab, Release);
         self.cache_ngens.store(1, Release);
         self.seg.bases[0].store(tab + caches * 8, Release);
@@ -1205,7 +1221,9 @@ impl Heap {
         if self.held_elsewhere(pages, shard) {
             return None;
         }
-        pages.map_room(0, META + SEG_STEP * SLAB, SEG, SEG, self.node_for(shard))
+        let base = pages.map_room(0, META + SEG_STEP * SLAB, SEG, SEG, self.node_for(shard))?;
+        pages.no_huge(base, META + SEG_STEP * SLAB);
+        Some(base)
     }
 
     /// Whether `shard`'s new segment should wait (HEAP-SPILL-COLD-2, ruling #7441): under an
@@ -1290,6 +1308,8 @@ impl Heap {
         let at = self.seg_base(pages, idx) + META + mapped * SLAB;
         let node = self.node_for(shard);
         let more = (1..=step).rev().find(|&k| pages.grow(at, k * SLAB, node))?;
+        // Advised as its segment is (D-3.36), so the two merge into one VMA again.
+        pages.no_huge(at, more * SLAB);
         self.seg_mapped.fetch_add(more * SLAB, Relaxed);
         self.peak_mapped.fetch_max(self.seg_mapped.load(Relaxed) + self.large_mapped.load(Relaxed), Relaxed);
         sh.mapped.store(mapped + more, Relaxed);
