@@ -582,10 +582,8 @@ fn vm_flags_at(addr: usize) -> Option<String> {
             inside = (lo..hi).contains(&addr);
             continue;
         }
-        if inside {
-            if let Some(flags) = line.strip_prefix("VmFlags:") {
-                return Some(flags.trim().to_owned());
-            }
+        if let Some(flags) = line.strip_prefix("VmFlags:").filter(|_| inside) {
+            return Some(flags.trim().to_owned());
         }
     }
     None
@@ -608,7 +606,9 @@ fn a_new_segment_carries_no_huge_pages_in_its_vm_flags() {
     }
     let mut seen = std::collections::BTreeSet::new();
     for &b in blocks.iter().step_by(256) {
-        let flags = vm_flags_at(b).unwrap_or_else(|| panic!("block {b:#x} is in a mapping"));
+        let flags = vm_flags_at(b);
+        assert!(flags.is_some(), "block {b:#x} is in a mapping");
+        let flags = flags.unwrap();
         assert!(flags.split_whitespace().any(|f| f == "nh"), "block {b:#x}: segment mapping without nh: VmFlags {flags}");
         seen.insert(b >> SEG.trailing_zeros());
     }
