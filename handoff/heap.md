@@ -1,56 +1,48 @@
-# HEAP-PARK-RELEASE handoff (leg 4: start-up red analysed, counts; HEAP-PARK-RELEASE-2)
+# HEAP-PARK-RELEASE handoff (leg 5: churn cost cut, waits for the layout fix; HEAP-PARK-RELEASE-2)
 
 Branch `task/heap-park-release-2` (continues `task/heap-park-release`). Role mei:~/w/s1.
-Code head 9b9981554 (`park_cache` `#[cold] #[inline(never)]`); later commits: this note and the report only.
+Code head 6cc2363dc (`live_bits` bounded by `K_END`); later commits: this note, the report, the plants results.
 
 ## Decisions in force
 - Rulings #13082, #13117, #13121 (option a) and the coordinator note: the fix-forward is done in this story.
-- Design (D-3.33 rewritten): at park, after `drop_large` and `collect`, `Heap::cool(k, keep_empty * SLAB)`
-  keeps each empty current slab current, in class order, while the bytes below the touched frontiers fit
-  in the budget; other empty ones go to the shard; one with live blocks is retired and listed. The cache
-  parks as `PARKED_WARM`; only a shard's pool head may be warm (`take_warm` cools the previous head);
-  `trim` cools every warm cache.
-- `park_cache` is out of line and cold: it was inlined into `Heap::park` and `park_others` (fork child).
-- Bench row `cbench_malloc thread_churn` (budgets.tsv): `ctr` line = all instructions (col 3) and user
-  instructions (col 7) per create+join pair; `flt` line = minor faults per pair (stderr of the bench binary;
-  xtask's table does not show `flt` yet: tooling follow-up).
+- Design (D-3.33): at park, after `drop_large` and `collect`, `Heap::cool(k, keep_empty * SLAB)` keeps each
+  empty current slab current, in class order, while the bytes below the touched frontiers fit in the budget;
+  other empty ones go to the shard; one with live blocks is retired and listed. Only a shard's pool head is
+  `PARKED_WARM`; `trim` cools every warm cache. `park_cache` and `cool` are `#[cold] #[inline(never)]`.
+- `live_bits` (every caller asks about a cache's current slab) counts only the searched words, `K_END`:
+  the words past it hold no live block. That removed the 256-word software popcount per small class per exit.
 
-## Start-up page-fault red (dynamic `true` 48 > 47): layout jitter, not start-up code
-- Merge base 08de4d432 on mei: true / locale / tool = 47 / 69 / 74. This head: 48 / 70 / 75 (every run identical).
-  Moving `park_cache` out of line did not change it.
-- Cause (libc.so.6 `size -A`, base vs head): `.text` 3993417 -> 3996745 (+3328, cold heap code). At the base,
-  `.text`+`.plt` ends at 0x3EEF80, 128 bytes before the page `.niji_ro_lead` (4096) fills ahead of
-  `.startup_ro` (64 KiB aligned, 0x3F0000). The growth crosses into that page; the lead becomes 0 and every
-  mode reads one page more. Any >128-byte libc text growth on the base does the same (§9 START-UP LAYOUT
-  JITTER, ruling #4347): no new code runs at start-up (`cool`, `park_cache` run at thread exit only).
-  Bounds unchanged; the story waits for the layout fix as §9 says.
+## Numbers (mei; cbench_malloc thread_churn, static niji row, per create+join pair)
+| | user instr | all instr | minor faults |
+|---|---|---|---|
+| merge base 08de4d432 | 5,277 | 83,972 | 1.0 |
+| head before this leg (9b9981554) | 29,046 | 107,473 | 1.0 |
+| head 6cc2363dc | 13,895 | 92,528 | 1.0 |
+| glibc (host-static) | 15,597 | 80,348 | 0.001 |
+Probe churn.c (dynamic, perf stat, n=3000-1000): default 14.1k user/pair; keep_empty_slabs=16: 9.0k.
+8-thread burst Private_Dirty delta after exit: base ~950 kB, head 592-768 kB (3 runs), glibc 292 kB.
+Profile before the fix (default keep): refill 43%, cool 23.5%, free 21%; with keep 16: cool 45%.
 
-## Results (mei)
-- Burst probe (8 concurrent threads like `churn_body`, joined; smaps_rollup Private_Dirty delta):
-  base libniji +948..960 kB, head +596 kB (direct run), glibc +292 kB. The head job run showed
-  before-threads 1.3 MB (not seen in a direct run nor at the base; unexplained, recheck).
-- thread_churn per pair, static: see the report (`impact`); base libniji user 5277 / all 83972 / 1.0 fault,
-  glibc user 15611 / all 81644 / 0.001 faults.
+## Remaining cost (next)
+- Default keep (4 slabs = 1 MiB budget): `touched()` charges K_END*64 blocks, so the 4096..32768 classes each
+  charge a whole SLAB and are retired; the next thread refills them (~5k user). A block-precise frontier
+  would keep them warm (keep=16 shows the gain: 9.0k). All instructions +8.5k over base: not profiled
+  (kernel side; faults unchanged).
+- The thread_churn `flt` line is not in xtask's compare table (tooling follow-up).
 
-## Jobs on code head 9b9981554 (mei)
-- heap-park-release-2-plants-3: 6/6 CAUGHT (/mnt/zram/claude/HEAP-PARK-RELEASE-2/plants-3/results.txt;
-  copy it over handoff/HEAP-PARK-RELEASE-2-plants.txt if it differs).
-- heap-park-release-2-gate2 (gate.sh: affected --run, then test-step tests-interposed, both always run):
-  tests-interposed rc 0 (heap_threads 137/137, incl. a_new_thread_takes_over_a_parked_cache). affected rc 1:
-  hot_text dynamic true 48 > 47 (above), and gencat/iconv transcripts + catalogs_from_both_gencats: exit 127,
-  "libc-by-path.so: NIJI_PRIVATE build tag differs from the dynamic loader's". Likely a stale
-  target/niji-test after the role switched base -> head trees (base jobs heap-park-release-2-base,
-  -basecounts ran there); not verified.
-- heap-park-release-2-counts2 (counts.sh head, queued after the gate): thread_churn compare + direct
-  ctr/flt lines + burst; log ~/logs/heap-park-release-2-counts2.log. Base: ~/logs/heap-park-release-2-basecounts.log.
-- Scripts: mei ~/work/HEAP-PARK-RELEASE-2/{measure,counts,gate}.sh, burst.c, base-prod/ (base libc/ld.so).
+## Start-up page-fault red (dynamic `true` 48 > 47): layout jitter (§9, ruling #4347)
+Base `.text`+`.plt` ends 128 bytes short of the page the `.niji_ro_lead` fills; the cold heap code crosses
+it. No new code runs at start-up. Still red on 6cc2363dc; the story waits for the layout fix.
 
-## Next steps, in order
-1. Read counts2 (head) next to basecounts; put before/after/glibc (user, all, faults per pair, burst) in the
-   report's `impact`.
-2. Confirm the gencat/iconv reds are the stale niji-test: resync head, `rm -rf target/niji-test` on the role
-   is NOT needed if `cargo xtask affected --run --only <those tests>` rebuilds; rerun just them (job
-   heap-park-release-2-gate3 via gate.sh or `affected --run --only`). If they pass, they are SUPERSEDED.
-3. Hand back `INCOMPLETE: LAYOUT-JITTER` (§9) with the numbers above, report json, handback-check.
+## Jobs on code head 6cc2363dc (mei)
+- heap-park-release-2-final2: clippy 0, static 0, gate (affected: only the hot_text red above;
+  tests-interposed rc 0), counts and probe above.
+- heap-park-release-2-plants-4: 7/7 CAUGHT (handoff/HEAP-PARK-RELEASE-2-plants.txt).
+- Superseded: gate2 (gencat/iconv reds: stale target/niji-test after the base/head role switch; gate3 on
+  67942f5f9 passed them), gate3, counts2, final (rc 126: script not executable).
+
+## Next step
+Land after the layout fix (§9). Then P3: a block-precise touched frontier for the warm budget, the
+process-wide bound on kept large blocks (#13044).
 ## Not to redo
-Heap design, tests, plants (6/6), the base measurements above.
+Heap design, tests, plants (7/7), the base and head measurements above.

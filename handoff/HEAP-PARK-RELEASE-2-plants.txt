@@ -4,3 +4,12 @@ park-no-warm | crates/rt/src/heap.rs | lit:self.cool(sys, pages, c, self.keep_em
 trim-no-cool | crates/rt/src/heap.rs | lit:                    self.cool(sys, pages, &k, 0); ==> | cargo test -p niji-rt --test heap_and_sync exited_threads_leave_no_empty_slab | msg:gave the last parked cache's warm slabs back
 park-skip-large | crates/rt/src/heap.rs | lit:        self.drop_large(Shared, sys, pages, c, 0); ==> | cargo test -p niji-rt --test heap_and_sync exited_threads_leave_no_empty_slab | msg:holds an empty slab or a large block
 park-releases-live-slab | crates/rt/src/heap.rs | perl:s/(self\.retire_current\(pages, k, c\);\n[^\n]*\n\s*self\.after_free\(sys, pages, k, c, s, )used\)/${1}0)/ | cargo test -p niji-rt --test heap_and_sync blocks_of_an_exited_thread_are_freed_by_another | msg:panicked
+live-bits-short-scan | crates/rt/src/heap.rs | lit:let end = uz(k.class(c, K_END)).min(words); ==> let end = uz(k.class(c, K_END)).saturating_sub(1).min(words); | cargo test -p niji-rt --test heap_and_sync | msg:panicked|FAILED
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# park-no-cool-previous: CAUGHT, caught by heap_and_sync exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches
+# park-warm-unbounded: CAUGHT, caught by heap_and_sync exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches
+# park-no-warm: CAUGHT, caught by heap_and_sync exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches
+# trim-no-cool: CAUGHT, caught by heap_and_sync exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches
+# park-skip-large: CAUGHT, caught by heap_and_sync exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches
+# park-releases-live-slab: CAUGHT, caught by heap_and_sync blocks_of_an_exited_thread_are_freed_by_another_and_reused
+# live-bits-short-scan: CAUGHT, caught by heap_and_sync a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent
