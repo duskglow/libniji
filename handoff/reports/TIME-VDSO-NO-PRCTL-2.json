@@ -1,25 +1,25 @@
 {
  "task": "TIME-VDSO-NO-PRCTL-2",
- "result": "No prctl and no rdtsc in the time and gettext gates (coarse vDSO clock instead); review blocking 1 answered by removing the recording; mktime +89 and LANGUAGE-change gettext +128 instructions per call as the cost",
+ "result": "No prctl and no rdtsc in the time and gettext gates (coarse vDSO clock instead); review blocking 1 answered by removing the recording; mktime +89 and LANGUAGE-change gettext +129 instructions per call as the cost",
  "branch": "task/time-vdso-no-prctl-2",
- "head": null,
+ "head": "a7bbf586d",
  "jobs": [
   {
    "host": "keke",
-   "label": "tvnp2-gate"
+   "label": "time-vdso-no-prctl-2-tvnp2-gate-2"
   },
   {
    "host": "keke",
-   "label": "tvnp2-plants-3"
+   "label": "time-vdso-no-prctl-2-tvnp2-plants-4"
   },
   {
    "host": "keke",
-   "label": "tvnp2-counts-after"
+   "label": "time-vdso-no-prctl-2-tvnp2-counts-after-2"
   }
  ],
  "rulings": [
   {
-   "item": "Cost of not reading the TSC in the gates: mktime_new_york 766.9 -> 855.7 instr/call, gettext_language_steady 637.8 -> 766.1 (1.41x -> 1.69x glibc); localtime_r and gettext_found unchanged",
+   "item": "Cost of not reading the TSC in the gates: mktime_new_york 766.9 -> 855.7 instr/call, gettext_language_steady 637.8 -> 766.5 (1.41x -> 1.69x glibc); localtime_r and gettext_found unchanged",
    "recommendation": "accept as the cost of not faulting where the reference completes; follow-up story for a cheaper safe time source in the gates"
   }
  ],
@@ -50,7 +50,7 @@
    "kind": "cost",
    "what": "gettext_language_steady",
    "before": 637.8,
-   "after": 766.1,
+   "after": 766.5,
    "unit": "instr",
    "measured": true
   },

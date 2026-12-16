@@ -28,39 +28,29 @@ record calls) is answered by removal: the calls no longer exist. Its test reques
 off, then do 4 gettext lookups and a file-zone localtime x3 + mktime. Case (b) cannot run as a test child: test
 binaries start under the host loader, which faults before main with the counter off (probe above).
 
-## Jobs (keke)
-- `tvnp2-gate` (direct tier, code head ee59b373a): rc 0. Later commits change only handoff/ files and the
-  D-7.14 body text (a cost sentence), no code.
-- `tvnp2-plants-3` (plants file `handoff/TIME-VDSO-NO-PRCTL-2-plants.txt`, dir
-  /dev/shm/claude/TIME-VDSO-NO-PRCTL-2/plants-3): 1 plant, CAUGHT by `s7_7_c_0` (restoring `rdtsc` in `Sys::tsc`).
-- `tvnp2-counts-after` (ee59b373a): rc 0, compared below.
-- SUPERSEDED: `tvnp2-plants` (wrong RAM dir, refused), `tvnp2-plants-2` (mutant did not compile: boundary
-  denies `unsafe_code`; the plant now allows it on the mutant statement), `tvnp2-counts-before`, `-before-2`
-  (wrong bench arguments). Baseline `tvnp2-counts-before-3` on inherited head 08401c5.
+## Jobs (keke; all on code head a7bbf586d; later commits are prose in handoff/ only)
+- `time-vdso-no-prctl-2-tvnp2-gate-2` (direct tier): rc 0; 24 suites, 11971 passed, 0 failed; conformance 93 passed.
+- `time-vdso-no-prctl-2-tvnp2-plants-4` (plants file `handoff/TIME-VDSO-NO-PRCTL-2-plants.txt`, dir
+  /dev/shm/claude/TIME-VDSO-NO-PRCTL-2/plants-4): 1 plant, CAUGHT by `s7_7_c_0` (restoring `rdtsc` in `Sys::tsc`).
+- `time-vdso-no-prctl-2-tvnp2-counts-after-2`: rc 0, compared below. Command:
+  `cargo xtask bench --compare --counters --runs 5 cbench_time cbench_opt --rows cbench_time/localtime_r_new_york,cbench_time/mktime_new_york,cbench_opt/gettext_found,cbench_opt/gettext_language_steady`
+- `cargo xtask precheck --jobs <the three> --head a7bbf586d`: GREEN (38 checks).
+- SUPERSEDED: `tvnp2-gate`, `tvnp2-plants-3`, `tvnp2-counts-after` (rc 0 on ee59b373a, but stale to precheck
+  after a role sync rewrote `.issued`), `tvnp2-plants` (wrong RAM dir, refused), `tvnp2-plants-2` (mutant did
+  not compile under deny(unsafe_code)), `tvnp2-counts-before`, `-before-2` (wrong bench arguments). Baseline
+  `tvnp2-counts-before-3` on inherited head 08401c5.
 
-## Counts (instructions per call, libniji; baseline 08401c5 -> ee59b373a; glibc in brackets)
-- localtime_r_new_york 393.7 -> 393.9 [6553]; gettext_found 654.2 -> 641.8 [453]
+## Counts (instructions per call, libniji; baseline 08401c5 -> a7bbf586d; glibc in brackets)
+- localtime_r_new_york 393.7 -> 393.8 [6552]; gettext_found 654.2 -> 641.8 [453]
 - mktime_new_york 766.9 -> 855.7 (+88.8, +11.6%) [1513]
-- gettext_language_steady 637.8 -> 766.1 (+128.3, +20.1%) [453]; ratio to glibc 1.41 -> 1.69
+- gettext_language_steady 637.8 -> 766.5 (+128.7, +20.2%) [453]; ratio to glibc 1.41 -> 1.69
 - Cause: one coarse vDSO clock read per gate use now that `Sys::tsc` is 0. Accepted as the cost of not
   faulting (coordinator rule for review question 2); RULING NEEDED in the hand-back (recommend accept, with a
   follow-up for a cheaper safe time source).
 
-## Exact next step (leg 3)
-Role keke:~/w/n2 holds a7bbf586d (clean). Do NOT sync again before precheck: sync rewrote the role's `.issued`
-at 18:34Z, after the first jobs started, and precheck's mtime scan (role has no .git) then calls every job
-stale (`tested other content ... (.issued)`); that is why gate/plants/counts are being rerun. Commits after
-a7bbf586d are prose only (handoff/), which precheck does not judge.
-1. Running since 18:48Z on a7bbf586d: `time-vdso-no-prctl-2-tvnp2-gate-2`, `time-vdso-no-prctl-2-tvnp2-plants-4`
-   (dir /dev/shm/claude/TIME-VDSO-NO-PRCTL-2/plants-4). `~/bin/jobwait` them (full labels).
-2. Start the counts rerun as `time-vdso-no-prctl-2-tvnp2-counts-after-2` (kind counts) with the same bench as
-   `tvnp2-counts-after` (its command was not recorded: rows localtime_r_new_york, mktime_new_york (cbench_time,
-   CBENCH_ROWS), gettext_found, gettext_language_steady; `cargo xtask bench --compare --counters <bench>`, see
-   docs/benchmarks.md). It waits for the gate's products lock. Numbers should match the table above.
-3. `cargo xtask precheck --jobs <the three full labels> --head a7bbf586d` on the role (precheck labels are the
-   full `time-vdso-no-prctl-2-...` form). Then set the report's head and jobs, commit (prose), push, no sync,
-   `ops handback-check`, hand back with the RULING NEEDED on the cost (recommend accept + follow-up).
-4. Deadline 20:41:50Z: at about 19:56Z with only jobs left, hand back PENDING JOBS naming them.
+## State and next step
+Leg 3 done: jobs rerun and green, precheck GREEN, handed back COMPLETE with RULING NEEDED on the gate cost.
+Next (coordinator): the ruling on the cost; then review round 2.
 
 ## Follow-ups (not this branch)
 - Remove the now-inert gate (`recheck::TscGate`, `tsc_allow`/`tsc_holds`, intl `memo_tsc`, `Sys::tsc`, csys
