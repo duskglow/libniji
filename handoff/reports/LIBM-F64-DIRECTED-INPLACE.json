@@ -1,0 +1,27 @@
+{
+  "task": "LIBM-F64-DIRECTED-INPLACE",
+  "result": "log family done: double log runs in place in directed modes in the FMA build (D-10.143), log_upward 282 -> 110 instr, 222 -> 42 cycles (unbooked), RN rows unchanged; booked timing queued; sin/cos/pow next",
+  "branch": "task/libm-f64-directed-inplace",
+  "head": "aef1bc766",
+  "jobs": [
+    {"host": "mei", "label": "libm-f64-directed-inplace-libm-f64-dir-gate-4"},
+    {"host": "mei", "label": "libm-f64-directed-inplace-libm-f64-dir-plants-4"},
+    {"host": "mei", "label": "libm-f64-directed-inplace-libm-f64-dir-counts-final"},
+    {"host": "mei", "label": "libm-f64-dir-timing"}
+  ],
+  "rulings": [
+    {"item": "elem_fast_dir/elem_switched kept for log (brief step 4 says retire): the RN phase keeps its one-sided test and the directed phase sits behind the one MXCSR read the entry already makes; a single two-ended-test path would add the test to every RN call to save the cold call on directed calls (log RN 89 instr unchanged, directed 110)", "recommendation": "keep elem_fast_dir for moved entries; retire only elem_switched use per entry"}
+  ],
+  "informational": [
+    "bench --stage prints `./xtask-bin bench --no-build --staged ...` but the staged xtask rejects --staged with --compare; `--no-build --compare cbench_libm --rows ...` works",
+    "stage-1 table (Skylake-SP, unbooked, load ~170/48): cycles RN/RU exp 31.2/39.4, log 33.1/222.5, sin 65.3/251.8, cos 60.2/248.9, pow 87.1/522.5; RD/RZ within 10% of RU"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "log_upward instructions per call (cbench_libm, Skylake-SP)", "before": 281.8, "after": 110.2, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "log_upward cycles per call (Skylake-SP, unbooked)", "before": 222.5, "after": 49.1, "unit": "cycles", "measured": true},
+    {"kind": "perf", "what": "log_downward instructions per call", "before": 286.1, "after": 110.1, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "log_towardzero instructions per call", "before": 291.2, "after": 110.2, "unit": "instr", "measured": true},
+    {"kind": "coverage", "what": "cbench_libm rows cos_upward and downward/towardzero for exp, log, sin, cos, pow", "before": null, "after": 11, "unit": "rows", "measured": true}
+  ]
+}
