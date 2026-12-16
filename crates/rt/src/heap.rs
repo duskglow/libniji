@@ -321,6 +321,9 @@ const C_SHARD: usize = 3;
 const C_POOL: usize = 4;
 const C_LARGE_N: usize = 5;
 const C_PARKED: usize = 6;
+/// [`C_PARKED`] values: parked, and parked keeping warm empty slabs (D-3.33).
+const PARKED: u64 = 1;
+const PARKED_WARM: u64 = 2;
 /// The segment of the cache's latest slab: base | (registry index + 1). A free into it skips
 /// the registry lookup.
 const C_SEG: usize = 7;
@@ -1519,8 +1522,9 @@ impl Heap {
     }
 
     /// Park the calling thread's cache (its thread is exiting): its large blocks are unmapped,
-    /// its empty slabs go to their shards, its slabs with live blocks stay with it, and the
-    /// next new thread on its shard takes it over (D-3.11, D-3.33).
+    /// its empty slabs stay warm within the shard's kept budget and go to the shard past it,
+    /// its slabs with live blocks stay with it, and the next new thread on its shard takes it
+    /// over (D-3.11, D-3.33).
     pub fn park<S: Sys, P: Pages>(&self, sys: &S, pages: &P) {
         if let (Some(c), Some(slot)) = (Self::own_cache(pages), pages.cache_slot()) {
             slot.store(0, Relaxed);
@@ -1563,17 +1567,20 @@ impl Heap {
         }
     }
 
-    /// The identifiers of the parked caches still holding an empty slab or a kept large block,
-    /// written into `out`; returns how many were found, counting those that did not fit.
-    /// Self-test only: a parked cache keeps nothing that only reuse would need (D-3.33).
+    /// The identifiers of the parked caches holding a kept large block, or empty slabs past what
+    /// the most recently parked cache of a shard keeps warm (D-3.33), written into `out`;
+    /// returns how many were found, counting those that did not fit. Self-test only.
     pub fn parked_holding<P: Pages>(&self, pages: &P, out: &mut [u64]) -> usize {
         let mut n = 0;
         for id in 1..=w64(self.ncaches.load(Acquire)) {
             let Some(k) = self.cache_at(pages, id).filter(|k| k.get(C_PARKED) != 0) else { continue };
-            let empty_slab = (0..NCLASSES).any(|c| {
-                k.class(c, K_CUR).checked_sub(1).is_some_and(|s| Self::live_bits(self.record(pages, s), c) == 0)
-            });
-            if empty_slab || k.get(C_LARGE_N) != 0 {
+            let head = self.shards[uz(k.get(C_SHARD)) % SHARDS].pool.load(Relaxed) == id;
+            let allowed = if head && k.get(C_PARKED) == PARKED_WARM { self.keep_empty() * SLAB } else { 0 };
+            let empty: usize = (0..NCLASSES)
+                .filter(|&c| k.class(c, K_CUR).checked_sub(1).is_some_and(|s| Self::live_bits(self.record(pages, s), c) == 0))
+                .map(|c| Self::touched(&k, c))
+                .sum();
+            if empty > allowed || k.get(C_LARGE_N) != 0 {
                 if let Some(slot) = out.get_mut(n) {
                     *slot = id;
                 }
@@ -1586,12 +1593,33 @@ impl Heap {
     fn park_cache<S: Sys, P: Pages>(&self, sys: &S, pages: &P, c: &Cache<'_>) {
         self.drop_large(Shared, sys, pages, c, 0);
         self.collect(sys, pages, c);
-        self.retire_all(sys, pages, c);
         let sh = &self.shards[uz(c.get(C_SHARD)) % SHARDS];
+        // Only a shard's most recently parked cache keeps warm slabs: the one parked before is
+        // taken out of the pool, as a new thread would take it, and gives its empty ones back.
+        if let Some(w) = self.take_warm(sys, pages, sh) {
+            self.cool(sys, pages, &w, 0);
+            Self::push_parked(sys, sh, &w, PARKED);
+        }
+        let warm = self.cool(sys, pages, c, self.keep_empty() * SLAB);
+        Self::push_parked(sys, sh, c, if warm { PARKED_WARM } else { PARKED });
+    }
+
+    /// Put cache `c` at the head of `sh`'s pool, parked as `how`.
+    fn push_parked<S: Sys>(sys: &S, sh: &Shard, c: &Cache<'_>, how: u64) {
         let _g = sh.lock.lock(sys);
         c.set(C_POOL, sh.pool.load(Relaxed));
-        c.set(C_PARKED, 1);
+        c.set(C_PARKED, how);
         sh.pool.store(c.id(), Relaxed);
+    }
+
+    /// The cache at the head of `sh`'s pool, taken out of it, if it keeps warm slabs.
+    fn take_warm<'p, S: Sys, P: Pages>(&self, sys: &S, pages: &'p P, sh: &Shard) -> Option<Cache<'p>> {
+        let _g = sh.lock.lock(sys);
+        let w = self.cache_at(pages, sh.pool.load(Relaxed)).filter(|w| w.get(C_PARKED) == PARKED_WARM)?;
+        sh.pool.store(w.get(C_POOL), Relaxed);
+        w.set(C_POOL, 0);
+        w.set(C_PARKED, 0);
+        Some(w)
     }
 
     // ------------------------------------------------------------------------- small blocks
@@ -1726,19 +1754,31 @@ impl Heap {
         k.set_class(c, K_CUR, 0);
     }
 
-    /// Every current slab of cache `k` (its thread is exiting) stops being current: an empty one
-    /// goes back to its shard, which discards those past its kept count; one with live blocks
-    /// is listed for the cache's next thread (D-3.33).
+    /// The empty current slabs of parked cache `k` stay current, in class order, while their
+    /// touched bytes fit in `budget`, so its next thread adopts them warm; every other one goes
+    /// back to its shard, which discards those past its kept count. A current slab with live
+    /// blocks is listed for the cache's next thread, which collects it first. Returns whether an empty slab stayed (D-3.33).
     #[cold]
     #[inline(never)]
-    fn retire_all<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>) {
+    fn cool<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, budget: usize) -> bool {
+        let (mut left, mut warm) = (budget, false);
         for c in 0..NCLASSES {
-            if let Some(s) = k.class(c, K_CUR).checked_sub(1) {
-                self.retire_current(pages, k, c);
-                let used = self.record(pages, s).head[R_USED].load(Relaxed);
-                self.after_free(sys, pages, k, c, s, used);
+            let Some(s) = k.class(c, K_CUR).checked_sub(1) else { continue };
+            if Self::live_bits(self.record(pages, s), c) == 0 && Self::touched(k, c) <= left {
+                left -= Self::touched(k, c);
+                warm = true;
+                continue;
             }
+            self.retire_current(pages, k, c);
+            let used = self.record(pages, s).head[R_USED].load(Relaxed);
+            self.after_free(sys, pages, k, c, s, used);
         }
+        warm
+    }
+
+    /// Bytes of blocks below the touched frontier of the current slab of class `c` in `k`.
+    fn touched(k: &Cache<'_>, c: usize) -> usize {
+        (uz(k.class(c, K_END)) * 64 * CLASSES[c]).min(SLAB)
     }
 
     /// [`Heap::refill`] of class `c` found no slab of the class with a free block and would take
@@ -2804,6 +2844,10 @@ impl Heap {
             while let Some(k) = self.cache_at(pages, id) {
                 id = k.get(C_POOL);
                 self.collect(sys, pages, &k);
+                if k.get(C_PARKED) == PARKED_WARM {
+                    self.cool(sys, pages, &k, 0);
+                    k.set(C_PARKED, PARKED);
+                }
                 let _g = sh.lock.lock(sys);
                 k.set(C_POOL, sh.pool.load(Relaxed));
                 sh.pool.store(k.id(), Relaxed);

@@ -1903,8 +1903,9 @@ fn emptied_slabs_past_the_kept_count_give_their_pages_back() {
 
 #[test]
 fn exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches() {
-    // Trace: no spec clause (footprint: a parked cache holds no empty slab and no kept large
-    // block, D-3.13, D-3.33; docs/plans/MEM-FOOTPRINT.md P2).
+    // Trace: no spec clause (footprint: a parked cache holds no kept large block, and only the
+    // most recently parked one keeps empty slabs, within the kept budget: D-3.13, D-3.33;
+    // docs/plans/MEM-FOOTPRINT.md P2).
     let _wd = Watchdog::new("exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches", 60);
     const SLAB: usize = 1 << 18;
     let heap = Heap::new();
@@ -1938,12 +1939,15 @@ fn exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches() {
     let s = heap.stats(&CSys, &pages);
     assert_eq!((s.large_blocks, s.large_mapped), (0, 0), "the kept large blocks were unmapped at exit");
     assert!(s.empty_slabs >= CLASSES.len(), "every class's slab went back: {} empty", s.empty_slabs);
-    // Back near the pre-thread level: of the emptied slabs, only the shard's kept count stays
-    // resident (what a trim still finds to discard).
+    // Back near the pre-thread level: of the emptied slabs, only the shard's kept count and the
+    // last parked cache's warm ones (at most one per class) stay resident: what a trim still
+    // finds to discard, warm ones included.
     let before = *pages.discarded.borrow();
     heap.trim(&CSys, &pages);
     let resident = (*pages.discarded.borrow() - before) / SLAB;
-    assert!(resident <= KEEP_EMPTY, "{resident} emptied slabs still resident");
+    assert!(resident <= KEEP_EMPTY + CLASSES.len(), "{resident} emptied slabs still resident");
+    let after = heap.stats(&CSys, &pages).empty_slabs;
+    assert!(after > s.empty_slabs, "the trim gave the last parked cache's warm slabs back: {} -> {after} empty", s.empty_slabs);
     assert_eq!(s.in_use, main.len() * 48, "the main thread's set is untouched");
     for p in main {
         heap.free(&CSys, &pages, p).unwrap();

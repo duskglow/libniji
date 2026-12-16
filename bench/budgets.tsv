@@ -468,6 +468,7 @@ cbench_malloc	realloc_moving	ratio_host	1.00	BENCH-HOT (owner 2026-10-09): glibc
 cbench_malloc	realloc_null_24	ratio_host	1.00	BENCH-HOT (owner 2026-10-09): glibc parity is the upper bound for this HOT function; informational target, no host_limits entry yet (not gated until calibrated on Haswell-EP host)
 cbench_malloc	heap_mix_real	ratio_host	1.00	BENCH-HOT (owner 2026-10-09): glibc parity is the upper bound for this HOT function; informational target, no host_limits entry yet (not gated until calibrated on Haswell-EP host)
 cbench_malloc	heap_mix_real_2t	ratio_host	1.00	BENCH-HOT (owner 2026-10-09): glibc parity is the upper bound for this HOT function; informational target, no host_limits entry yet (not gated until calibrated on Haswell-EP host)
+cbench_malloc	thread_churn	ratio_host	1.00	glibc parity is the upper bound: one thread create+exit pair whose thread uses 25 size classes and a 1 MiB block (user instructions and minor faults per pair, D-3.33); informational, no host_limits entry
 cbench_startup	exec_true_static	max_ns	5000000	STARTUP-COST: posix_spawn of this program (child returns 0 from main) + waitpid; sanity, kernel-dominated; compare libniji static with glibc static/dynamic
 cbench_startup	exec_true_echo	max_ns	5000000	STARTUP-COST: as exec_true_static, the child writes one line with puts to /dev/null; sanity
 cbench_startup	exec_hello_locale	max_ns	8000000	STARTUP-COST: child does setlocale(LC_ALL, "") + printf under LC_ALL=en_US.UTF-8; sanity (locale loading)

@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <time.h>
 #include <unistd.h>
 #include "cbench_counters.h"
@@ -371,6 +372,105 @@ static void *mix2_helper(void *arg)
     return NULL;
 }
 
+/* thread_churn: one pthread_create + join of a thread that allocates and frees a block of 25 sizes
+ * and a 1 MiB block, the shape of a GUI thread pool's short-lived workers. The work runs in the
+ * created threads, so the counted run uses its own inherited counters (user instructions, all
+ * instructions) and the process's minor faults (getrusage), per pair: a `ctr` line and a
+ * `flt<TAB>name<TAB>faults` line. */
+static const unsigned churn_sizes[25] = {16, 24, 32, 48, 64, 80, 96, 128, 160, 192, 256, 320, 384,
+                                         512, 640, 768, 1024, 1280, 1536, 2048, 3072, 4096, 8192, 16384, 32768};
+
+static void *churn_body(void *arg)
+{
+    (void)arg;
+    void *p[25];
+    for (int i = 0; i < 25; i++) {
+        p[i] = malloc_fn(churn_sizes[i]);
+        if (p[i])
+            *(volatile char *)p[i] = 1;
+    }
+    void *big = malloc_fn(1 << 20);
+    if (big)
+        *(volatile char *)big = 1;
+    free_fn(big);
+    for (int i = 0; i < 25; i++)
+        free_fn(p[i]);
+    return NULL;
+}
+
+static long churn(void)
+{
+    pthread_t t;
+    if (pthread_create(&t, NULL, churn_body, NULL) != 0)
+        return -1;
+    pthread_join(t, NULL);
+    return 1;
+}
+
+static int churn_counter(int user_only)
+{
+    struct perf_event_attr a;
+    memset(&a, 0, sizeof a);
+    a.size = sizeof a;
+    a.type = PERF_TYPE_HARDWARE;
+    a.config = PERF_COUNT_HW_INSTRUCTIONS;
+    a.disabled = 1;
+    a.inherit = 1;
+    a.exclude_hv = 1;
+    a.exclude_kernel = (unsigned)user_only;
+    a.read_format = PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING;
+    return (int)syscall(SYS_perf_event_open, &a, 0, -1, -1, 0UL);
+}
+
+static double churn_read(int fd, double ops)
+{
+    unsigned long long r[3] = {0, 0, 0};
+    if (fd < 0 || read(fd, r, sizeof r) != (ssize_t)sizeof r || r[2] == 0)
+        return -1.0;
+    return (double)r[0] * ((double)r[1] / (double)r[2]) / ops;
+}
+
+static void measure_churn(void)
+{
+    const char *name = "thread_churn";
+    if (cb_skip(name))
+        return;
+    const long iters = 2000;
+    const int rounds = ctr_rounds(5);
+    churn(); /* the first thread's one-time set-up stays out of the row */
+    int fd[2] = {-1, -1};
+    if (ctr_on)
+        for (int i = 0; i < 2; i++)
+            if ((fd[i] = churn_counter(i)) >= 0)
+                ioctl(fd[i], PERF_EVENT_IOC_ENABLE, 0);
+    struct rusage r0, r1;
+    getrusage(RUSAGE_SELF, &r0);
+    double best = 1e300;
+    for (int round = 0; round < rounds; round++) {
+        double t0 = now();
+        long acc = 0;
+        for (long i = 0; i < iters; i++)
+            acc += churn();
+        sink = acc;
+        double per = (now() - t0) / (double)iters;
+        if (per < best)
+            best = per;
+    }
+    getrusage(RUSAGE_SELF, &r1);
+    if (ctr_on) {
+        double ops = (double)rounds * (double)iters;
+        for (int i = 0; i < 2; i++)
+            if (fd[i] >= 0)
+                ioctl(fd[i], PERF_EVENT_IOC_DISABLE, 0);
+        char buf[192];
+        int n = snprintf(buf, sizeof buf, "ctr\t%s\t%.3f\t-1\t-1\t-1\t%.3f\t-1\nflt\t%s\t%.3f\n", name, churn_read(fd[0], ops),
+                         churn_read(fd[1], ops), name, (double)(r1.ru_minflt - r0.ru_minflt) / ops);
+        if (n > 0)
+            (void)!write(2, buf, (size_t)n < sizeof buf ? (size_t)n : sizeof buf - 1);
+    }
+    put(name, best);
+}
+
 int main(void)
 {
     MEASURE("malloc_free_16", 10000000L, pair(16));
@@ -390,6 +490,7 @@ int main(void)
     MEASURE("realloc_null_24", 10000000L, realloc_null24());
     MEASURE("heap_mix_real", 20000000L, mix_step(&mix1));
     mix_drain(&mix1);
+    measure_churn();
 
     pthread_t t;
     if (pthread_create(&t, NULL, helper, NULL) != 0)

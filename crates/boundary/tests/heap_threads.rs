@@ -181,7 +181,8 @@ fn pin_to_cpu0() {
 
 #[test]
 fn a_new_thread_takes_over_a_parked_cache() {
-    // Trace: no spec clause (taking over a parked thread cache is internal); D-3.11, D-3.12.
+    // Trace: no spec clause (taking over a parked thread cache is internal); D-3.11, D-3.12,
+    // D-3.33 (the most recently parked cache keeps its empty slabs warm within the kept budget).
     let _g = serial();
     // The blocks must go back to the thread's cache at once: perturbation (the test runner's
     // poison) would hold them in its quarantine and free them later from another thread.
@@ -195,7 +196,8 @@ fn a_new_thread_takes_over_a_parked_cache() {
     // cache between the two, so the check does not compare addresses alone: right before the
     // second thread starts the test lists the caches parked at that moment, and the second
     // thread must have taken over one of them (it did not make a new cache). When it took the
-    // first thread's own cache, its block must also be the first thread's (same slab).
+    // first thread's own cache, its block must also be the first thread's: that cache was the
+    // last parked, so its emptied slab of the class stayed current (warm) for the next thread.
     let first = || {
         std::thread::spawn(|| {
             pin_to_cpu0();
