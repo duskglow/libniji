@@ -685,12 +685,12 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         };
         let args = link_libc(&owner_obj, &so, &[])?;
         let checks = LibcSoChecks { rodata1_align, compat, have };
-        let native = check_libc_so(root, &so, &checks)?;
+        let (native, relro) = check_libc_so(root, &so, &checks)?;
         // D-X.244: the release library reads its own Rust statics directly (the fast profile cannot).
         if profile == Profile::Release {
             let got = crate::gotdata::check(&so_input, &so)?;
             // D-X.1002: the RELRO ratchets (docs/plans/RELRO-TABLES.md).
-            let relro = check_relro_pages(&so)?;
+            relro_pages_errors(&relro, LIBC_RELRO_PAGES).map_err(|e| format!("{}: {e}", so.display()))?;
             println!("so: libc.so.6 RELRO spans {} pages ({:#x} bytes; {} written, {} relocated words), bound {LIBC_RELRO_PAGES} (D-X.1002)", relro.pages, relro.span, relro.written, relro.words);
             let words = check_string_tables(&so_input)?;
             println!("so: string tables in RELRO hold {words} relocated words, bound {LIBC_RELRO_STRING_WORDS} (D-X.1002)");

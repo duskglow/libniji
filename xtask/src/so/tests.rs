@@ -865,12 +865,16 @@ fn relocated_data_errors_names_relocations_into_data() {
         }
         b
     };
-    assert_eq!(relocated_data_errors(&secs(0x8000), &file([0x5000, 0x8008], [0x5008, 0b111])), Ok(()));
-    let e = relocated_data_errors(&secs(0x8000), &file([0x5000, 0x6ff8], [0x8000, 1]));
+    let check = |text: String, b: Vec<u8>| {
+        let secs = sections(&text);
+        relocated_data_errors(&secs, &dynamic_targets(&secs, &b)?)
+    };
+    assert_eq!(check(secs(0x8000), file([0x5000, 0x8008], [0x5008, 0b111])), Ok(()));
+    let e = check(secs(0x8000), file([0x5000, 0x6ff8], [0x8000, 1]));
     assert!(e.as_ref().is_err_and(|e| e.starts_with("1 dynamic relocations write into .data (0x6ff8)")), "{e:?}");
-    let e = relocated_data_errors(&secs(0x8000), &file([0x5000, 0x8000], [0x5ff0, 0b101]));
+    let e = check(secs(0x8000), file([0x5000, 0x8000], [0x5ff0, 0b101]));
     assert!(e.as_ref().is_err_and(|e| e.starts_with("1 dynamic relocations write into .data (0x6000)")), "{e:?}");
-    assert!(relocated_data_errors(&secs(0x8040), &file([0; 2], [0; 2])).is_err_and(|e| e.contains("not on a page")));
+    assert!(check(secs(0x8040), file([0; 2], [0; 2])).is_err_and(|e| e.contains("not on a page")));
     // RELRO: `.got` (0x80 bytes) after `.dynamic` crosses into a page of its own; with `.dynamic` last the
     // relocated sections take one page (no spec clause: libniji's layout).
     let relro = |got: u64, dynamic: u64| {
@@ -878,10 +882,10 @@ fn relocated_data_errors_names_relocations_into_data() {
             "  [ 8] .rela.dyn RELA 0000000000000400 000400 000030 18 A 4 0 8\n  [ 9] .relr.dyn RELR 0000000000000430 000430 000010 08 A 0 0 8\n  [18] .data.rel.ro PROGBITS 0000000000005000 005000 000f80 00 WA 0 0 4096\n  [19] .dynamic DYNAMIC {dynamic:016x} 005f80 000040 10 WA 0 0 8\n  [20] .got PROGBITS {got:016x} 005fc0 000080 08 WA 0 0 8\n  [21] .data PROGBITS 0000000000007000 007000 001000 00 WA 0 0 8\n  [22] .data1 PROGBITS 0000000000008000 008000 000100 00 WA 0 0 4096\n"
         )
     };
-    let e = relocated_data_errors(&relro(0x5fc0, 0x5f80), &file([0x5000, 0x6038], [0x5fc0, 1]));
+    let e = check(relro(0x5fc0, 0x5f80), file([0x5000, 0x6038], [0x5fc0, 1]));
     assert!(e.as_ref().is_err_and(|e| e.starts_with("relocations write 2 RELRO pages where 1 hold .data.rel.ro, .got")), "{e:?}");
     assert!(e.is_err_and(|e| e.contains("RELRO_DYNAMIC_LAST") && !e.contains("move_relocated_data")), "the RELRO error names its own fix");
-    assert_eq!(relocated_data_errors(&relro(0x5f80, 0x6000), &file([0x5000, 0x5ff8], [0x5f80, 1])), Ok(()));
+    assert_eq!(check(relro(0x5f80, 0x6000), file([0x5000, 0x5ff8], [0x5f80, 1])), Ok(()));
     // `.lbss` on the page `.bss` ends on, unless `.bss` ends on a page.
     let bss = |end: u64, lbss: u64| format!("  [23] .bss NOBITS 0000000000009000 009000 {:06x} 00 WA 0 0 64\n  [24] .lbss NOBITS {lbss:016x} 009000 008000 00 WA 0 0 64\n", end - 0x9000);
     assert!(lbss_head_errors(&bss(0x9e98, 0xa000)).is_err_and(|e| e.starts_with(".lbss at 0xa000, past the page .bss ends on (0x9e98)")));
@@ -1457,12 +1461,18 @@ fn relro_pages_count_the_span_to_the_end_of_dynamic() {
     for (i, w) in [0x5000u64, 1 | 1 << 1 | 1 << 63, 0x7000].iter().enumerate() {
         b[0x430 + 8 * i..0x438 + 8 * i].copy_from_slice(&w.to_le_bytes());
     }
-    assert_eq!(relro_pages_errors(&secs(0x7040), &b, 3), Ok(RelroMap { span: 0x2140, pages: 3, written: 2, words: 4 }));
-    let e = relro_pages_errors(&secs(0x7040), &b, 2);
+    // The map from the same sections and targets the relocated-data check reads, against `bound`.
+    let pages = |text: String, bound: u64| {
+        let secs = sections(&text);
+        let map = relro_map(&secs, &dynamic_targets(&secs, &b)?)?;
+        relro_pages_errors(&map, bound).map(|()| map)
+    };
+    assert_eq!(pages(secs(0x7040), 3), Ok(RelroMap { span: 0x2140, pages: 3, written: 2, words: 4 }));
+    let e = pages(secs(0x7040), 2);
     assert!(e.as_ref().is_err_and(|e| e.starts_with("RELRO spans 3 pages (0x2140 bytes, 2 written, 4 relocated words), over the bound 2") && e.contains("niji_kernel::strpool")), "{e:?}");
     // `.dynamic` crossing into a page of its own costs that page.
-    assert!(relro_pages_errors(&secs(0x7f80), &b, 3).is_err_and(|e| e.starts_with("RELRO spans 4 pages")));
-    assert_eq!(relro_pages_errors(&secs(0x7f80), &b, 4).map(|m| m.pages), Ok(4));
+    assert!(pages(secs(0x7f80), 3).is_err_and(|e| e.starts_with("RELRO spans 4 pages")));
+    assert_eq!(pages(secs(0x7f80), 4).map(|m| m.pages), Ok(4));
 }
 
 // no spec clause: libniji's string-table bound and its ABI allowlist (D-X.1002).
@@ -1483,7 +1493,20 @@ fn string_tables_count_relocations_into_rodata() {
         t
     };
     let text = [obj("a.o", ".data.rel.ro..Lanon.1", 5, 3), obj("b.o", ".data.rel.ro..Lanon.2", 4, 3), obj("c.o", ".data.rel.ro.sys_errlist", 9, 0)].concat();
-    assert_eq!(string_table_words(&text), [("in.a(a.o)".to_string(), ".data.rel.ro..Lanon.1".to_string(), 8)], "7 is no table; sys_errlist is ABI");
+    assert_eq!(string_table_words(&text), Some(vec![("in.a(a.o)".to_string(), ".data.rel.ro..Lanon.1".to_string(), 8)]), "7 is no table; sys_errlist is ABI");
+    // Fails closed: a count under the bound names the bound to lower to; no member counted is an error.
+    let e = string_table_errors(&text, 9);
+    assert!(e.as_ref().is_err_and(|e| e.starts_with("string tables in RELRO hold 8 relocated words, under the bound 9") && e.contains("LIBC_RELRO_STRING_WORDS in xtask/src/so/checks.rs to 8")), "{e:?}");
+    assert!(string_table_errors("readelf: Error: 'libc.a': No such file\n", 0).is_err_and(|e| e.contains("no archive member")));
+    // A table in d.o whose strings another member (e.o) defines as a global symbol counts; a local one there does not.
+    let mut user = "File: in.a(d.o)\n\nSection Headers:\n  [Nr] Name Type Address Off Size ES Flg Lk Inf Al\n  [ 1] .data.rel.ro.t PROGBITS 0000000000000000 000040 000100 00 WA 0 0 8\n\nRelocation section '.rela.data.rel.ro.t' at offset 0x400 contains 8 entries:\n".to_string();
+    for i in 0..8 {
+        user.push_str(&format!("{:016x}  0000000100000001 R_X86_64_64            0000000000000000 shared.str + {i}\n", 8 * i));
+    }
+    user.push_str("\nSymbol table '.symtab' contains 2 entries:\n     1: 0000000000000000     0 NOTYPE  GLOBAL DEFAULT  UND shared.str\n\n");
+    let owner = "File: in.a(e.o)\n\nSection Headers:\n  [Nr] Name Type Address Off Size ES Flg Lk Inf Al\n  [ 1] .rodata.str PROGBITS 0000000000000000 000040 000100 00 A 0 0 1\n\nSymbol table '.symtab' contains 2 entries:\n     1: 0000000000000000    13 OBJECT  GLOBAL DEFAULT    1 shared.str\n\n";
+    assert_eq!(string_table_words(&[user.as_str(), owner].concat()), Some(vec![("in.a(d.o)".to_string(), ".data.rel.ro.t".to_string(), 8)]));
+    assert_eq!(string_table_words(&[user.as_str(), &owner.replace("GLOBAL", "LOCAL")].concat()), Some(vec![]));
     assert_eq!(string_table_errors(&text, 8), Ok(8));
     let e = string_table_errors(&text, 7);
     assert!(e.as_ref().is_err_and(|e| e.starts_with("string tables in RELRO hold 8 relocated words, over the bound 7") && e.contains("niji_kernel::strpool") && e.ends_with(".data.rel.ro..Lanon.1 (8)")), "{e:?}");
