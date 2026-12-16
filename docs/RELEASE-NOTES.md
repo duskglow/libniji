@@ -3,10 +3,85 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-15.3` below.
+snapshot's list is in `snapshot-2026-12-16.1` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: sixty-fourth pre-release, 2026-12-16 (`snapshot-2026-12-16.1`)
+
+This is the sixty-fourth public pre-release. `main` is promoted to commit `9238849f`, tagged `snapshot-2026-12-16.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-15.3`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-15.3).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries the fixes for
+[#41](https://github.com/duskglow/libniji/issues/41), which Firefox needs to render a page, and
+[#40](https://github.com/duskglow/libniji/issues/40) (ipmitool).
+
+### Summary
+
+- **Firefox, Chromium and Electron sandboxes ([#41](https://github.com/duskglow/libniji/issues/41)).** The thread's
+  kernel ID now sits at offset 720 from `pthread_self()` on x86-64. Chromium's namespace sandbox, also used by Firefox
+  and Electron, reads and rewrites it there after starting a child with a raw `clone()`, and the sandbox's check now
+  holds. Before, the check failed and every Firefox content process aborted at start.
+- **A program's own `__USE_*` definitions are honoured ([#40](https://github.com/duskglow/libniji/issues/40)).** A
+  program that defines one of the `__USE_*` feature names itself after its first libc header, such as ipmitool's
+  `#define __USE_XOPEN` before `<time.h>` to get `strptime`, now gets the declarations that name gates in the headers
+  it includes next. A name also brings what the lower levels of its family gate (`__USE_XOPEN2K` brings the POSIX 1993
+  and 1995 declarations), as the levels nest. Programs that do not define these names see the same declarations as
+  before.
+- **Faster program start.** A dynamic program starts with about 4,000 fewer user instructions and 3 fewer page faults
+  than on `snapshot-2026-12-15.3` (Zen 1 and Skylake-SP), and now takes fewer page faults at start than glibc on
+  every row measured. The C library's pointer tables of error texts and errno names are now offsets into one
+  read-only string pool. So a start writes two fewer of its pages, and a build check keeps new pointer tables out.
+  The locale alias file is read once instead of mapped and then copied.
+- **Long double math in the caller's mode.** The `long double` functions run in the caller's x87 and SSE
+  environment behind one check, instead of saving and restoring the control words around every call. They are
+  13-16% faster in the default rounding mode and about twice as fast in the directed modes (`expl` upward 167 to
+  86 ns on Skylake-SP). `exp2l` and `exp10l` moved onto the integer kernel `expl` uses: about a third fewer
+  instructions (758 to 509 per call). Results, flags and `errno` are unchanged: still correctly rounded in every
+  rounding direction.
+- **32-bit compiles against libniji's headers.** libniji still ships x86-64 only, and the x86-64 headers are
+  unchanged. A `gcc -m32` or `clang -m32` compile that reaches libniji's headers now sees one consistent ILP32 model:
+  - `size_t` and the other integer typedefs come from the compiler's predefined type macros;
+  - `__WORDSIZE` is 32;
+  - the `<stdint.h>` and `<limits.h>` limits are the compiler's;
+  - `PRId64` and the other 64-bit formats are `"lld"`;
+  - `RLIM_INFINITY` matches `rlim_t`;
+  - the 64-bit file types are 8 bytes.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261216.1+9238849f6151`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261216.1-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261216.1-1.dsc`, with `niji_2.39+niji20261216.1.orig.tar.xz` and
+  `niji_2.39+niji20261216.1-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-15.3, run on the attached packages | 114 steps pass, no new difference |
+| The configure comparison against stock (cdiff) | no new difference; 82 packages differ (433 compared) |
+| The #41 rows (the TID at `pthread_self() + 720` in two threads, and the sandbox's raw-clone repair sequence) | match stock; on 12-15.3's packages, every row differs |
+| The #40 rows (ipmitool's probe and a program-defined `__USE_XOPEN2K` alone) | match stock; on 12-15.3's packages, every row differs |
+| The #39 rows, widened to copies of `<linux/rseq.h>` and `<linux/in6.h>` | match stock |
+| The #38, #37, #36, #35, #34, #33 and #32 rows | match stock |
+| Six product builds, and packages from the `.dsc` against `build.sh` | identical |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, the text smoke against stock | pass on these packages |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-15.3`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-15.3).
 
 ## libniji: sixty-third pre-release, 2026-12-15 (`snapshot-2026-12-15.3`)
 
