@@ -5,3 +5,7 @@ report-parsed-as-enforce | xtask/src/so/checks.rs | lit:Some("report") => Ok(Sel
 rules-export-dropped | debian/rules | lit:export NIJI_LAYOUT_RATCHETS := report ==> | cargo test -p xtask --bin xtask -- so::tests | msg:debian/rules does not export NIJI_LAYOUT_RATCHETS
 # Report mode still fails: a finding is the error in both modes.
 report-mode-fails | xtask/src/so/checks.rs | lit:Self::Report => Ok(format!("{RATCHET_WARNING} {finding}")), ==> Self::Report => Err(finding), | cargo test -p xtask --bin xtask -- so::tests | msg:(relro_pages_count_the_span_to_the_end_of_dynamic|string_tables_count_relocations_into_rodata) \.\.\. FAILED
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# report-parsed-as-enforce: CAUGHT, caught by xtask modules::so::tests::layout_ratchets_report_only_when_asked
+# rules-export-dropped: CAUGHT, caught by xtask modules::so::tests::layout_ratchets_report_only_when_asked
+# report-mode-fails: CAUGHT, caught by xtask modules::so::tests::relro_pages_count_the_span_to_the_end_of_dynamic
