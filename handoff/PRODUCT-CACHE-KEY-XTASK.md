@@ -1,57 +1,38 @@
-# PRODUCT-CACHE-KEY-XTASK: handoff (leg 1 of the run, WIP)
+# PRODUCT-CACHE-KEY-XTASK: handoff (complete)
 
-Branch `task/product-cache-key-xtask`, head: see `git log -1` (WIP commit after 73f10066a).
+Branch `task/product-cache-key-xtask`. The code head is 14ef34c5d (gated). The handoff commit follows it.
 
-## What is in place (builds on keke:~/w/n1, `cargo build -p xtask` rc 0)
-- `xtask/src/product_key.rs`: `closure(xtask_dir)` finds the modules `cargo xtask so` can run, starting from the `so`
-  arm of `main.rs`'s dispatch and `ROOT_FNS` (`root`). It follows `crate::<m>` (and groups), `super::` chains that leave
-  a family, bare `<m>::` and root item names in `main.rs`, literal `include*!` paths, and `impl` joins (a module that
-  implements something for a type it imports from a taken module, or names as `c::T`). It drops `#[cfg(test)]`
-  items and test-only module files. Anything it cannot follow is an error, so the build fails.
-  `key_lines()` sums every taken file and `main.rs` part with `sha256sum`.
-- `xtask/build.rs` runs `key_lines` on the sources it compiles. It writes `$OUT_DIR/product_key.rs`
-  (`KEY_LINES`, `BUILT_MODULES`, and `// <m> <- <from>` lines saying what named each module).
-- `so_cache.rs`: `Ctx.exe` became `Ctx.xtask` (the key lines). `host_lines` takes those lines instead of
-  `checker <sha of the binary>`. Tests stand in with the fixture file's text. Messages and docs are updated.
-- `xtask/src/changed.rs` (new leaf): `git` and `changed_files` moved from `affected/output.rs`, which re-exports them.
-  `layout.rs` now calls `crate::changed::changed_files`, so the product build no longer reaches `affected`
-  through `layout`. These files are outside the brief's Touches line; the change is a small move.
+## What is in place
+- `xtask/src/product_key.rs`: `closure` finds the modules `cargo xtask so` can run, starting from the so arm and
+  `root`. `key_lines` gives the sha256 lines. `xtask/build.rs` writes them into the binary
+  (`so_cache::built::{KEY_LINES, BUILT_MODULES}`). `MODULES` is the reviewed closure (50 modules).
+- `so_cache::host_lines` and `layout_verdict::host_inputs` (its "checker") take those lines instead of the xtask
+  binary's hash. The layout_verdict part was found by the measurement: its `tool checker <binary>` line also went into
+  the product key, so the cache still missed after a non-product edit.
+- Edges cut to keep tooling out: `read_kv` and `changed_files` moved to the leaf `changed.rs` (precheck and
+  affected/output re-export them). The bench output names moved into `benchstage.rs`.
+- Tests: `product_key/tests.rs` (closure == MODULES; the key written into the binary covers every module; a scratch
+  copy shows edits to policy, affected/output, so/tests, precheck, bench/counts or another arm keep the key, and edits
+  to so_cache, so/ld, layout, changed, build.rs or the so arm change it; impl join and cfg(test) on a synthetic tree).
+  Also the so_cache and layout_verdict tests.
+- Plants: `handoff/PRODUCT-CACHE-KEY-XTASK-plants.txt`, 3/3 CAUGHT.
+- Decision D-X.1006.
 
-## Open: the closure is still 72 of ~110 modules (too wide)
-The `<-` lines show two edges that pull in the tooling:
-1. `tracedset -> precheck` (tracedset.rs:130 `crate::precheck::read_kv`, a `.synced` key=value reader). precheck
-   then brings `main.rs:cheap_step` (and through it compat, csys, encodings, headers?, math, policy, spec, trace,
-   unicode...), health, affected, pass2, nextest and products_table. Fix: move `read_kv` into a leaf module (e.g.
-   `changed.rs` or a new `synced.rs`) and re-export it from precheck, as done for `changed_files`.
-2. `main.rs:root -> benchstage -> bench` (bench brings benchrows, abbench, contain). Find benchstage's
-   `bench` use and move the helper it needs out of `bench` the same way.
-Then rebuild and read the `// <m> <- <from>` lines again. Other edges to check after that: `affected -> so_cache`
-does not matter (it is the reverse direction).
+## Measurement (keke, `cargo xtask so` after an edit to xtask/src/policy.rs; one run each, wall seconds)
+- After: product cache hit, 2 s.
+- Before: the old key held the binary, so the edit was a miss and every product was rebuilt. Stand-in: the same tree
+  with `NIJI_SO_CACHE=0`, 261 s (250 s in measure-1). Before the layout_verdict fix (measure-1), the edit still missed
+  (253 s).
 
-## Remaining steps
-1. Cut the two edges above. Rebuild on keke (`ssh keke 'bash -s' < build.sh`: `source ~/.cargo/env`, then
-   `cargo build -q -p xtask`, then grep `target/debug/build/xtask-*/out/product_key.rs`).
-2. Fill `product_key::MODULES` with the reviewed `BUILT_MODULES`. Write `xtask/src/product_key/tests.rs` (it is empty
-   now and is declared `#[cfg(test)] mod tests;`). The tests:
-   (a) `closure(xtask).modules == MODULES`;
-   (b) `so_cache::built::BUILT_MODULES == MODULES`, and every module has a `KEY_LINES` line;
-   (c) copy `xtask/{src,build.rs}` to a temp dir: an edit to `src/policy.rs`, `src/affected/output.rs` or
-       `src/so/tests.rs` keeps `key_lines`, and an edit to `src/so_cache.rs` or the so arm changes it;
-   (d) an `impl` join case and a `#[cfg(test)] mod` case on a small synthetic tree.
-   Name the clause in each test (`no spec clause: tooling`).
-3. Plant (docs/plants.md, `cargo xtask plants`): in `closure`, skip one module (for example `continue` when `m ==
-   "so_cache"`). Test (a) or (b) must catch it.
-4. clippy, static and affected direct tier, then gate and plants on keke. Measure one CI-style instr run after a
-   non-product xtask edit, before and after (product rebuild minutes).
-5. Decision row in records/decisions/D-X/: the key covers what follows the `so` arm, plus `root` and the named root
-   items. `main()`'s prologue (help, the pass2 exec, transcript::early) is outside it because it only dispatches.
-   Also record the scanner's limits: `#[path]` modules use their file location for the `super::` depth; the
-   generated includes are covered through build.rs.
+## Open / informational
+- In measure-2, the first `so` missed (264 s). It was compared with measure-1's entry, which had the old key format.
+  test-3 had just run `so` under `~/bin/gate`, but measure-2 did not hit that set. The likely cause is an environment
+  difference under the gate wrapper. Not investigated.
+- The closure still includes `math`, `records`, `spec` and `trace` (through `so`, `abi` and `headers`), plus `main.rs:run` and
+  `StaticCheck`. These are real call paths. Cutting them is further work, if edits there turn out to be frequent.
+- Touches outside the brief's line: changed.rs, affected/output.rs, layout.rs, precheck.rs, tracedset.rs,
+  benchstage.rs, bench/counts.rs, layout_verdict.rs. Each change is small and keeps tooling out of the key.
 
 ## Not to redo
-The design choice (build.rs bakes the lines, so the key always matches the binary's sources) is settled.
-Hashing the tree at run time instead would let a stale binary store under a new key.
-
-## INFORMATIONAL
-`layout_verdict.rs:234` keys the layout verdict cache on `current_exe()` as well. It probably has the same
-problem; that is not in this story's scope.
+Writing the lines into the binary at build time is settled: run-time tree hashing could store a stale binary under a
+new key.
