@@ -70,205 +70,485 @@ extern uintmax_t wcstoumax (const __gwchar_t *, __gwchar_t **, int) __NIJI_NOTHR
 # define PRId8 "d"
 # define PRId16 "d"
 # define PRId32 "d"
-# define PRId64 "ld"
+# if defined __ILP32__
+#  define PRId64 "lld"
+# else
+#  define PRId64 "ld"
+# endif
 # define PRIdLEAST8 "d"
 # define PRIdLEAST16 "d"
 # define PRIdLEAST32 "d"
-# define PRIdLEAST64 "ld"
+# if defined __ILP32__
+#  define PRIdLEAST64 "lld"
+# else
+#  define PRIdLEAST64 "ld"
+# endif
 # define PRIdFAST8 "d"
 # define PRIdFAST16 "ld"
 # define PRIdFAST32 "ld"
-# define PRIdFAST64 "ld"
+# if defined __ILP32__
+#  define PRIdFAST64 "lld"
+# else
+#  define PRIdFAST64 "ld"
+# endif
 # define PRIi8 "i"
 # define PRIi16 "i"
 # define PRIi32 "i"
-# define PRIi64 "li"
+# if defined __ILP32__
+#  define PRIi64 "lli"
+# else
+#  define PRIi64 "li"
+# endif
 # define PRIiLEAST8 "i"
 # define PRIiLEAST16 "i"
 # define PRIiLEAST32 "i"
-# define PRIiLEAST64 "li"
+# if defined __ILP32__
+#  define PRIiLEAST64 "lli"
+# else
+#  define PRIiLEAST64 "li"
+# endif
 # define PRIiFAST8 "i"
 # define PRIiFAST16 "li"
 # define PRIiFAST32 "li"
-# define PRIiFAST64 "li"
+# if defined __ILP32__
+#  define PRIiFAST64 "lli"
+# else
+#  define PRIiFAST64 "li"
+# endif
 # define PRIo8 "o"
 # define PRIo16 "o"
 # define PRIo32 "o"
-# define PRIo64 "lo"
+# if defined __ILP32__
+#  define PRIo64 "llo"
+# else
+#  define PRIo64 "lo"
+# endif
 # define PRIoLEAST8 "o"
 # define PRIoLEAST16 "o"
 # define PRIoLEAST32 "o"
-# define PRIoLEAST64 "lo"
+# if defined __ILP32__
+#  define PRIoLEAST64 "llo"
+# else
+#  define PRIoLEAST64 "lo"
+# endif
 # define PRIoFAST8 "o"
 # define PRIoFAST16 "lo"
 # define PRIoFAST32 "lo"
-# define PRIoFAST64 "lo"
+# if defined __ILP32__
+#  define PRIoFAST64 "llo"
+# else
+#  define PRIoFAST64 "lo"
+# endif
 # define PRIu8 "u"
 # define PRIu16 "u"
 # define PRIu32 "u"
-# define PRIu64 "lu"
+# if defined __ILP32__
+#  define PRIu64 "llu"
+# else
+#  define PRIu64 "lu"
+# endif
 # define PRIuLEAST8 "u"
 # define PRIuLEAST16 "u"
 # define PRIuLEAST32 "u"
-# define PRIuLEAST64 "lu"
+# if defined __ILP32__
+#  define PRIuLEAST64 "llu"
+# else
+#  define PRIuLEAST64 "lu"
+# endif
 # define PRIuFAST8 "u"
 # define PRIuFAST16 "lu"
 # define PRIuFAST32 "lu"
-# define PRIuFAST64 "lu"
+# if defined __ILP32__
+#  define PRIuFAST64 "llu"
+# else
+#  define PRIuFAST64 "lu"
+# endif
 # define PRIx8 "x"
 # define PRIx16 "x"
 # define PRIx32 "x"
-# define PRIx64 "lx"
+# if defined __ILP32__
+#  define PRIx64 "llx"
+# else
+#  define PRIx64 "lx"
+# endif
 # define PRIxLEAST8 "x"
 # define PRIxLEAST16 "x"
 # define PRIxLEAST32 "x"
-# define PRIxLEAST64 "lx"
+# if defined __ILP32__
+#  define PRIxLEAST64 "llx"
+# else
+#  define PRIxLEAST64 "lx"
+# endif
 # define PRIxFAST8 "x"
 # define PRIxFAST16 "lx"
 # define PRIxFAST32 "lx"
-# define PRIxFAST64 "lx"
+# if defined __ILP32__
+#  define PRIxFAST64 "llx"
+# else
+#  define PRIxFAST64 "lx"
+# endif
 # define PRIX8 "X"
 # define PRIX16 "X"
 # define PRIX32 "X"
-# define PRIX64 "lX"
+# if defined __ILP32__
+#  define PRIX64 "llX"
+# else
+#  define PRIX64 "lX"
+# endif
 # define PRIXLEAST8 "X"
 # define PRIXLEAST16 "X"
 # define PRIXLEAST32 "X"
-# define PRIXLEAST64 "lX"
+# if defined __ILP32__
+#  define PRIXLEAST64 "llX"
+# else
+#  define PRIXLEAST64 "lX"
+# endif
 # define PRIXFAST8 "X"
 # define PRIXFAST16 "lX"
 # define PRIXFAST32 "lX"
-# define PRIXFAST64 "lX"
-# define PRIdMAX "ld"
-# define PRIiMAX "li"
-# define PRIoMAX "lo"
-# define PRIuMAX "lu"
-# define PRIxMAX "lx"
-# define PRIXMAX "lX"
-# define PRIdPTR "ld"
-# define PRIiPTR "li"
-# define PRIoPTR "lo"
-# define PRIuPTR "lu"
-# define PRIxPTR "lx"
-# define PRIXPTR "lX"
+# if defined __ILP32__
+#  define PRIXFAST64 "llX"
+# else
+#  define PRIXFAST64 "lX"
+# endif
+# if defined __ILP32__
+#  define PRIdMAX "lld"
+# else
+#  define PRIdMAX "ld"
+# endif
+# if defined __ILP32__
+#  define PRIiMAX "lli"
+# else
+#  define PRIiMAX "li"
+# endif
+# if defined __ILP32__
+#  define PRIoMAX "llo"
+# else
+#  define PRIoMAX "lo"
+# endif
+# if defined __ILP32__
+#  define PRIuMAX "llu"
+# else
+#  define PRIuMAX "lu"
+# endif
+# if defined __ILP32__
+#  define PRIxMAX "llx"
+# else
+#  define PRIxMAX "lx"
+# endif
+# if defined __ILP32__
+#  define PRIXMAX "llX"
+# else
+#  define PRIXMAX "lX"
+# endif
+# if defined __ILP32__
+#  define PRIdPTR "d"
+# else
+#  define PRIdPTR "ld"
+# endif
+# if defined __ILP32__
+#  define PRIiPTR "i"
+# else
+#  define PRIiPTR "li"
+# endif
+# if defined __ILP32__
+#  define PRIoPTR "o"
+# else
+#  define PRIoPTR "lo"
+# endif
+# if defined __ILP32__
+#  define PRIuPTR "u"
+# else
+#  define PRIuPTR "lu"
+# endif
+# if defined __ILP32__
+#  define PRIxPTR "x"
+# else
+#  define PRIxPTR "lx"
+# endif
+# if defined __ILP32__
+#  define PRIXPTR "X"
+# else
+#  define PRIXPTR "lX"
+# endif
 #endif
 #if __NIJI_ISOC >= 2023
 # define PRIb8 "b"
 # define PRIb16 "b"
 # define PRIb32 "b"
-# define PRIb64 "lb"
+# if defined __ILP32__
+#  define PRIb64 "llb"
+# else
+#  define PRIb64 "lb"
+# endif
 # define PRIbLEAST8 "b"
 # define PRIbLEAST16 "b"
 # define PRIbLEAST32 "b"
-# define PRIbLEAST64 "lb"
+# if defined __ILP32__
+#  define PRIbLEAST64 "llb"
+# else
+#  define PRIbLEAST64 "lb"
+# endif
 # define PRIbFAST8 "b"
 # define PRIbFAST16 "lb"
 # define PRIbFAST32 "lb"
-# define PRIbFAST64 "lb"
-# define PRIbMAX "lb"
-# define PRIbPTR "lb"
+# if defined __ILP32__
+#  define PRIbFAST64 "llb"
+# else
+#  define PRIbFAST64 "lb"
+# endif
+# if defined __ILP32__
+#  define PRIbMAX "llb"
+# else
+#  define PRIbMAX "lb"
+# endif
+# if defined __ILP32__
+#  define PRIbPTR "b"
+# else
+#  define PRIbPTR "lb"
+# endif
 # define PRIB8 "B"
 # define PRIB16 "B"
 # define PRIB32 "B"
-# define PRIB64 "lB"
+# if defined __ILP32__
+#  define PRIB64 "llB"
+# else
+#  define PRIB64 "lB"
+# endif
 # define PRIBLEAST8 "B"
 # define PRIBLEAST16 "B"
 # define PRIBLEAST32 "B"
-# define PRIBLEAST64 "lB"
+# if defined __ILP32__
+#  define PRIBLEAST64 "llB"
+# else
+#  define PRIBLEAST64 "lB"
+# endif
 # define PRIBFAST8 "B"
 # define PRIBFAST16 "lB"
 # define PRIBFAST32 "lB"
-# define PRIBFAST64 "lB"
-# define PRIBMAX "lB"
-# define PRIBPTR "lB"
+# if defined __ILP32__
+#  define PRIBFAST64 "llB"
+# else
+#  define PRIBFAST64 "lB"
+# endif
+# if defined __ILP32__
+#  define PRIBMAX "llB"
+# else
+#  define PRIBMAX "lB"
+# endif
+# if defined __ILP32__
+#  define PRIBPTR "B"
+# else
+#  define PRIBPTR "lB"
+# endif
 #endif
 #if 1
 # define SCNd8 "hhd"
 # define SCNd16 "hd"
 # define SCNd32 "d"
-# define SCNd64 "ld"
+# if defined __ILP32__
+#  define SCNd64 "lld"
+# else
+#  define SCNd64 "ld"
+# endif
 # define SCNdLEAST8 "hhd"
 # define SCNdLEAST16 "hd"
 # define SCNdLEAST32 "d"
-# define SCNdLEAST64 "ld"
+# if defined __ILP32__
+#  define SCNdLEAST64 "lld"
+# else
+#  define SCNdLEAST64 "ld"
+# endif
 # define SCNdFAST8 "hhd"
 # define SCNdFAST16 "ld"
 # define SCNdFAST32 "ld"
-# define SCNdFAST64 "ld"
+# if defined __ILP32__
+#  define SCNdFAST64 "lld"
+# else
+#  define SCNdFAST64 "ld"
+# endif
 # define SCNi8 "hhi"
 # define SCNi16 "hi"
 # define SCNi32 "i"
-# define SCNi64 "li"
+# if defined __ILP32__
+#  define SCNi64 "lli"
+# else
+#  define SCNi64 "li"
+# endif
 # define SCNiLEAST8 "hhi"
 # define SCNiLEAST16 "hi"
 # define SCNiLEAST32 "i"
-# define SCNiLEAST64 "li"
+# if defined __ILP32__
+#  define SCNiLEAST64 "lli"
+# else
+#  define SCNiLEAST64 "li"
+# endif
 # define SCNiFAST8 "hhi"
 # define SCNiFAST16 "li"
 # define SCNiFAST32 "li"
-# define SCNiFAST64 "li"
+# if defined __ILP32__
+#  define SCNiFAST64 "lli"
+# else
+#  define SCNiFAST64 "li"
+# endif
 # define SCNu8 "hhu"
 # define SCNu16 "hu"
 # define SCNu32 "u"
-# define SCNu64 "lu"
+# if defined __ILP32__
+#  define SCNu64 "llu"
+# else
+#  define SCNu64 "lu"
+# endif
 # define SCNuLEAST8 "hhu"
 # define SCNuLEAST16 "hu"
 # define SCNuLEAST32 "u"
-# define SCNuLEAST64 "lu"
+# if defined __ILP32__
+#  define SCNuLEAST64 "llu"
+# else
+#  define SCNuLEAST64 "lu"
+# endif
 # define SCNuFAST8 "hhu"
 # define SCNuFAST16 "lu"
 # define SCNuFAST32 "lu"
-# define SCNuFAST64 "lu"
+# if defined __ILP32__
+#  define SCNuFAST64 "llu"
+# else
+#  define SCNuFAST64 "lu"
+# endif
 # define SCNo8 "hho"
 # define SCNo16 "ho"
 # define SCNo32 "o"
-# define SCNo64 "lo"
+# if defined __ILP32__
+#  define SCNo64 "llo"
+# else
+#  define SCNo64 "lo"
+# endif
 # define SCNoLEAST8 "hho"
 # define SCNoLEAST16 "ho"
 # define SCNoLEAST32 "o"
-# define SCNoLEAST64 "lo"
+# if defined __ILP32__
+#  define SCNoLEAST64 "llo"
+# else
+#  define SCNoLEAST64 "lo"
+# endif
 # define SCNoFAST8 "hho"
 # define SCNoFAST16 "lo"
 # define SCNoFAST32 "lo"
-# define SCNoFAST64 "lo"
+# if defined __ILP32__
+#  define SCNoFAST64 "llo"
+# else
+#  define SCNoFAST64 "lo"
+# endif
 # define SCNx8 "hhx"
 # define SCNx16 "hx"
 # define SCNx32 "x"
-# define SCNx64 "lx"
+# if defined __ILP32__
+#  define SCNx64 "llx"
+# else
+#  define SCNx64 "lx"
+# endif
 # define SCNxLEAST8 "hhx"
 # define SCNxLEAST16 "hx"
 # define SCNxLEAST32 "x"
-# define SCNxLEAST64 "lx"
+# if defined __ILP32__
+#  define SCNxLEAST64 "llx"
+# else
+#  define SCNxLEAST64 "lx"
+# endif
 # define SCNxFAST8 "hhx"
 # define SCNxFAST16 "lx"
 # define SCNxFAST32 "lx"
-# define SCNxFAST64 "lx"
-# define SCNdMAX "ld"
-# define SCNiMAX "li"
-# define SCNoMAX "lo"
-# define SCNuMAX "lu"
-# define SCNxMAX "lx"
-# define SCNdPTR "ld"
-# define SCNiPTR "li"
-# define SCNoPTR "lo"
-# define SCNuPTR "lu"
-# define SCNxPTR "lx"
+# if defined __ILP32__
+#  define SCNxFAST64 "llx"
+# else
+#  define SCNxFAST64 "lx"
+# endif
+# if defined __ILP32__
+#  define SCNdMAX "lld"
+# else
+#  define SCNdMAX "ld"
+# endif
+# if defined __ILP32__
+#  define SCNiMAX "lli"
+# else
+#  define SCNiMAX "li"
+# endif
+# if defined __ILP32__
+#  define SCNoMAX "llo"
+# else
+#  define SCNoMAX "lo"
+# endif
+# if defined __ILP32__
+#  define SCNuMAX "llu"
+# else
+#  define SCNuMAX "lu"
+# endif
+# if defined __ILP32__
+#  define SCNxMAX "llx"
+# else
+#  define SCNxMAX "lx"
+# endif
+# if defined __ILP32__
+#  define SCNdPTR "d"
+# else
+#  define SCNdPTR "ld"
+# endif
+# if defined __ILP32__
+#  define SCNiPTR "i"
+# else
+#  define SCNiPTR "li"
+# endif
+# if defined __ILP32__
+#  define SCNoPTR "o"
+# else
+#  define SCNoPTR "lo"
+# endif
+# if defined __ILP32__
+#  define SCNuPTR "u"
+# else
+#  define SCNuPTR "lu"
+# endif
+# if defined __ILP32__
+#  define SCNxPTR "x"
+# else
+#  define SCNxPTR "lx"
+# endif
 #endif
 #if __NIJI_ISOC >= 2023
 # define SCNb8 "hhb"
 # define SCNb16 "hb"
 # define SCNb32 "b"
-# define SCNb64 "lb"
+# if defined __ILP32__
+#  define SCNb64 "llb"
+# else
+#  define SCNb64 "lb"
+# endif
 # define SCNbLEAST8 "hhb"
 # define SCNbLEAST16 "hb"
 # define SCNbLEAST32 "b"
-# define SCNbLEAST64 "lb"
+# if defined __ILP32__
+#  define SCNbLEAST64 "llb"
+# else
+#  define SCNbLEAST64 "lb"
+# endif
 # define SCNbFAST8 "hhb"
 # define SCNbFAST16 "lb"
 # define SCNbFAST32 "lb"
-# define SCNbFAST64 "lb"
-# define SCNbMAX "lb"
-# define SCNbPTR "lb"
+# if defined __ILP32__
+#  define SCNbFAST64 "llb"
+# else
+#  define SCNbFAST64 "lb"
+# endif
+# if defined __ILP32__
+#  define SCNbMAX "llb"
+# else
+#  define SCNbMAX "lb"
+# endif
+# if defined __ILP32__
+#  define SCNbPTR "b"
+# else
+#  define SCNbPTR "lb"
+# endif
 #endif
 
 __NIJI_END_C

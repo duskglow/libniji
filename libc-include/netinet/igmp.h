@@ -28,23 +28,43 @@ struct igmp {
 #if __NIJI_LFS64 || __NIJI_FOB64
 # ifndef __NIJI_D_blkcnt64_t
 #  define __NIJI_D_blkcnt64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ blkcnt64_t;
+#  else
 typedef long blkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_fsblkcnt64_t
 #  define __NIJI_D_fsblkcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ fsblkcnt64_t;
+#  else
 typedef unsigned long fsblkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_fsfilcnt64_t
 #  define __NIJI_D_fsfilcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ fsfilcnt64_t;
+#  else
 typedef unsigned long fsfilcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_ino64_t
 #  define __NIJI_D_ino64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ ino64_t;
+#  else
 typedef unsigned long ino64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_off64_t
 #  define __NIJI_D_off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ off64_t;
+#  else
 typedef long off64_t;
+#  endif
 # endif
 #endif
 #if __NIJI_POSIX >= 199506

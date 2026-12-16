@@ -108,23 +108,43 @@ typedef struct {
 #if __NIJI_POSIX >= 1 && __NIJI_LFS64
 # ifndef __NIJI_D_blkcnt64_t
 #  define __NIJI_D_blkcnt64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ blkcnt64_t;
+#  else
 typedef long blkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_fsblkcnt64_t
 #  define __NIJI_D_fsblkcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ fsblkcnt64_t;
+#  else
 typedef unsigned long fsblkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_fsfilcnt64_t
 #  define __NIJI_D_fsfilcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ fsfilcnt64_t;
+#  else
 typedef unsigned long fsfilcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_ino64_t
 #  define __NIJI_D_ino64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ ino64_t;
+#  else
 typedef unsigned long ino64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_off64_t
 #  define __NIJI_D_off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ off64_t;
+#  else
 typedef long off64_t;
+#  endif
 # endif
 #endif
 #if __NIJI_XSI >= 450
@@ -182,11 +202,19 @@ typedef __fsid_t fsid_t;
 # endif
 # ifndef __NIJI_D_loff_t
 #  define __NIJI_D_loff_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ loff_t;
+#  else
 typedef long loff_t;
+#  endif
 # endif
 # ifndef __NIJI_D_quad_t
 #  define __NIJI_D_quad_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ quad_t;
+#  else
 typedef long quad_t;
+#  endif
 # endif
 # ifndef __NIJI_D___sigset_t
 #  define __NIJI_D___sigset_t 1
@@ -212,7 +240,11 @@ typedef unsigned long u_long;
 # endif
 # ifndef __NIJI_D_u_quad_t
 #  define __NIJI_D_u_quad_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ u_quad_t;
+#  else
 typedef unsigned long u_quad_t;
+#  endif
 # endif
 # ifndef __NIJI_D_u_short
 #  define __NIJI_D_u_short 1
@@ -234,7 +266,11 @@ typedef unsigned short ushort;
 #if defined __USE_MISC || __NIJI_XSI >= 450
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __blkcnt64_t;
+#  else
 typedef long __blkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___blkcnt_t
 #  define __NIJI_D___blkcnt_t 1
@@ -266,7 +302,11 @@ typedef unsigned long __dev_t;
 # endif
 # ifndef __NIJI_D___fsblkcnt64_t
 #  define __NIJI_D___fsblkcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __fsblkcnt64_t;
+#  else
 typedef unsigned long __fsblkcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___fsblkcnt_t
 #  define __NIJI_D___fsblkcnt_t 1
@@ -274,7 +314,11 @@ typedef unsigned long __fsblkcnt_t;
 # endif
 # ifndef __NIJI_D___fsfilcnt64_t
 #  define __NIJI_D___fsfilcnt64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __fsfilcnt64_t;
+#  else
 typedef unsigned long __fsfilcnt64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___fsfilcnt_t
 #  define __NIJI_D___fsfilcnt_t 1
@@ -300,7 +344,11 @@ typedef unsigned int __id_t;
 # endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __ino64_t;
+#  else
 typedef unsigned long __ino64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___ino_t
 #  define __NIJI_D___ino_t 1
@@ -392,7 +440,11 @@ typedef int __key_t;
 # endif
 # ifndef __NIJI_D___loff_t
 #  define __NIJI_D___loff_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __loff_t;
+#  else
 typedef long __loff_t;
+#  endif
 # endif
 # ifndef __NIJI_D___mode_t
 #  define __NIJI_D___mode_t 1
@@ -404,7 +456,11 @@ typedef unsigned long __nlink_t;
 # endif
 # ifndef __NIJI_D___off64_t
 #  define __NIJI_D___off64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __off64_t;
+#  else
 typedef long __off64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -424,7 +480,11 @@ typedef long __quad_t;
 # endif
 # ifndef __NIJI_D___rlim64_t
 #  define __NIJI_D___rlim64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ __rlim64_t;
+#  else
 typedef unsigned long __rlim64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___rlim_t
 #  define __NIJI_D___rlim_t 1
@@ -448,7 +508,11 @@ typedef long __ssize_t;
 # endif
 # ifndef __NIJI_D___suseconds64_t
 #  define __NIJI_D___suseconds64_t 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ __suseconds64_t;
+#  else
 typedef long __suseconds64_t;
+#  endif
 # endif
 # ifndef __NIJI_D___suseconds_t
 #  define __NIJI_D___suseconds_t 1
@@ -688,19 +752,35 @@ typedef void * timer_t;
 # endif
 # ifndef __NIJI_D_u_int16_t
 #  define __NIJI_D_u_int16_t 1
+#  ifdef __UINT16_TYPE__
+typedef __UINT16_TYPE__ u_int16_t;
+#  else
 typedef unsigned short u_int16_t;
+#  endif
 # endif
 # ifndef __NIJI_D_u_int32_t
 #  define __NIJI_D_u_int32_t 1
+#  ifdef __UINT32_TYPE__
+typedef __UINT32_TYPE__ u_int32_t;
+#  else
 typedef unsigned int u_int32_t;
+#  endif
 # endif
 # ifndef __NIJI_D_u_int64_t
 #  define __NIJI_D_u_int64_t 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ u_int64_t;
+#  else
 typedef unsigned long u_int64_t;
+#  endif
 # endif
 # ifndef __NIJI_D_u_int8_t
 #  define __NIJI_D_u_int8_t 1
+#  ifdef __UINT8_TYPE__
+typedef __UINT8_TYPE__ u_int8_t;
+#  else
 typedef unsigned char u_int8_t;
+#  endif
 # endif
 # ifndef __NIJI_D_uid_t
 #  define __NIJI_D_uid_t 1

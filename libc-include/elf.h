@@ -182,7 +182,11 @@ typedef int Elf32_Sword;
 # endif
 # ifndef __NIJI_D_Elf32_Sxword
 #  define __NIJI_D_Elf32_Sxword 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ Elf32_Sxword;
+#  else
 typedef long Elf32_Sxword;
+#  endif
 # endif
 # ifndef __NIJI_D_Elf32_Sym
 #  define __NIJI_D_Elf32_Sym 1
@@ -251,7 +255,11 @@ typedef unsigned int Elf32_Word;
 # endif
 # ifndef __NIJI_D_Elf32_Xword
 #  define __NIJI_D_Elf32_Xword 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ Elf32_Xword;
+#  else
 typedef unsigned long Elf32_Xword;
+#  endif
 # endif
 # ifndef __NIJI_D_Elf32_auxv_t
 #  define __NIJI_D_Elf32_auxv_t 1
@@ -269,7 +277,11 @@ typedef union {
 # endif
 # ifndef __NIJI_D_Elf64_Addr
 #  define __NIJI_D_Elf64_Addr 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ Elf64_Addr;
+#  else
 typedef unsigned long Elf64_Addr;
+#  endif
 # endif
 # ifndef __NIJI_D_Elf64_Chdr
 #  define __NIJI_D_Elf64_Chdr 1
@@ -341,7 +353,11 @@ typedef struct {
 # endif
 # ifndef __NIJI_D_Elf64_Off
 #  define __NIJI_D_Elf64_Off 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ Elf64_Off;
+#  else
 typedef unsigned long Elf64_Off;
+#  endif
 # endif
 # ifndef __NIJI_D_Elf64_Phdr
 #  define __NIJI_D_Elf64_Phdr 1
@@ -373,7 +389,11 @@ typedef struct {
 # endif
 # ifndef __NIJI_D_Elf64_Relr
 #  define __NIJI_D_Elf64_Relr 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ Elf64_Relr;
+#  else
 typedef unsigned long Elf64_Relr;
+#  endif
 # endif
 # ifndef __NIJI_D_Elf64_Section
 #  define __NIJI_D_Elf64_Section 1
@@ -400,7 +420,11 @@ typedef int Elf64_Sword;
 # endif
 # ifndef __NIJI_D_Elf64_Sxword
 #  define __NIJI_D_Elf64_Sxword 1
+#  ifdef __INT64_TYPE__
+typedef __INT64_TYPE__ Elf64_Sxword;
+#  else
 typedef long Elf64_Sxword;
+#  endif
 # endif
 # ifndef __NIJI_D_Elf64_Sym
 #  define __NIJI_D_Elf64_Sym 1
@@ -469,7 +493,11 @@ typedef unsigned int Elf64_Word;
 # endif
 # ifndef __NIJI_D_Elf64_Xword
 #  define __NIJI_D_Elf64_Xword 1
+#  ifdef __UINT64_TYPE__
+typedef __UINT64_TYPE__ Elf64_Xword;
+#  else
 typedef unsigned long Elf64_Xword;
+#  endif
 # endif
 # ifndef __NIJI_D_Elf64_auxv_t
 #  define __NIJI_D_Elf64_auxv_t 1

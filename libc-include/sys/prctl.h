@@ -200,7 +200,11 @@ extern int prctl (int, ...) __NIJI_NOTHROW;
 #  define PR_SET_PTRACER 1499557217
 # endif
 # ifndef PR_SET_PTRACER_ANY
-#  define PR_SET_PTRACER_ANY 18446744073709551615UL
+#  if defined __ILP32__
+#   define PR_SET_PTRACER_ANY (__LONG_MAX__ * 2UL + 1UL)
+#  else
+#   define PR_SET_PTRACER_ANY 18446744073709551615UL
+#  endif
 # endif
 # define PR_SET_SECCOMP 22
 # define PR_SET_SECUREBITS 28
