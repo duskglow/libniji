@@ -101,6 +101,9 @@ static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
 static DEAD: AtomicUsize = AtomicUsize::new(0);
 /// The stack cache's limit (glibc's figure, D-22.9).
 const CACHE_MAX: usize = 40 << 20;
+/// The top of a cached stack that keeps its pages: the next thread on the mapping touches it at
+/// once, so giving it back would cost a fault per create (D-22.9).
+const STACK_KEEP: usize = PAGE;
 
 const CLONE_FLAGS: u64 =
     CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM | CLONE_SETTLS | CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID;
@@ -1054,12 +1057,13 @@ fn release_mapping(d: &Thread) {
     let _ = raw::munmap(base, len);
 }
 
-/// Give back the pages a cached mapping's stack used (D-22.9): from the guard's top to the stack's
-/// top, never the TLS block, descriptor or key area above it, so a cache of exited threads keeps
-/// no dirty stack pages. One `madvise` per cached thread; reuse needs no stack contents.
+/// Give back the pages a cached mapping's stack used (D-22.9): from the guard's top to
+/// [`STACK_KEEP`] below the stack's top, never the TLS block, descriptor or key area above it, so
+/// a cache of exited threads keeps at most a page of each stack dirty. One `madvise` per cached
+/// thread; reuse needs no stack contents.
 fn drop_stack_pages(d: &Thread) {
     let lo = d.map_base.load(Relaxed) + d.guard.load(Relaxed);
-    let top = d.stack_lo.load(Relaxed) + d.stack_size.load(Relaxed);
+    let top = (d.stack_lo.load(Relaxed) + d.stack_size.load(Relaxed)).saturating_sub(STACK_KEEP);
     if top > lo {
         let _ = raw::madvise_dontneed(lo, top - lo);
     }
