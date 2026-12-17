@@ -195,7 +195,6 @@ tier_fns_untagged	crates/legacy/src/global_locale.rs::index_add_cold	baseline 1f
 tier_fns_untagged	crates/legacy/src/global_locale.rs::query_cached	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
 tier_fns_untagged	crates/legacy/src/global_locale.rs::query_cached_for	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
 tier_fns_untagged	crates/legacy/src/intl.rs::Resolution::memo	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
-tier_fns_untagged	crates/legacy/src/intl.rs::Resolution::memo_gated	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
 tier_fns_untagged	crates/legacy/src/intl.rs::bindings_head	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
 tier_fns_untagged	crates/legacy/src/intl.rs::cached_codec	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
 tier_fns_untagged	crates/legacy/src/malloc_debug.rs::Debug::is_held_slow	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
