@@ -1292,7 +1292,7 @@ fn init_first_mktime_after_localtime_r_takes_no_fault() {
     let exe = private_oracle("page_faults_niji_mktime");
     build(&exe);
     let s = faults(&exe, "mktime");
-    assert!(s == 0, "first mktime after localtime_r: {s} page faults (counter query back on the first implicit tzset?)");
+    assert!(s == 0, "first mktime after localtime_r: {s} page faults (more text on the first implicit tzset than its one clock read?)");
 }
 
 /// [`check_whole_count`]'s hint for the two localtime modes.

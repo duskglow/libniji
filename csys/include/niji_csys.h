@@ -28,7 +28,6 @@ void niji_csys_compat_ctype_store(const uintptr_t at[6], const uintptr_t words[6
 uintptr_t niji_machine_tp(void);
 /* `__errno_location` (machine/tp.S, D-X.60). */
 int *niji_machine_errno_location(void);
-uint64_t niji_machine_rdtsc(void);
 /* The unwinder a static program links (machine/unwinder.S, D-22.21): its entries' addresses, or 0. */
 uintptr_t niji_machine_unwind_force(void);
 uintptr_t niji_machine_unwind_get_cfa(void);
