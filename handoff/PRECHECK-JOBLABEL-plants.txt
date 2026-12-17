@@ -1,0 +1,4 @@
+# PRECHECK-JOBLABEL plants
+literal-lookup | xtask/src/precheck.rs | lit:let stored = JobLabel::stored(&story, l); ==> let stored = JobLabel::new(l); | cargo test -p xtask --bin xtask -- precheck::tests::a_short_label | msg:a_short_label_finds_the_job_jobrun_stored_under_the_story_prefix.*(FAILED|panicked)|panicked.*a_short_label
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# literal-lookup: CAUGHT, caught by xtask modules::precheck::tests::a_short_label_finds_the_job_jobrun_stored_under_the_story_prefix
