@@ -83,7 +83,7 @@ fn emptied_child(_: &CSys) -> i32 {
     // Untouched, the fixture is a catalog that maps and gives its message.
     let maps = FILE_MAPS.load(Relaxed);
     let cd = s::catopen(name, 0);
-    if cd as usize == usize::MAX || FILE_MAPS.load(Relaxed) == maps {
+    if cd.addr() == usize::MAX || FILE_MAPS.load(Relaxed) == maps {
         return 1;
     }
     let got = s::catgets(cd, 1, 1, core::ptr::null()).expose_provenance();
@@ -96,7 +96,7 @@ fn emptied_child(_: &CSys) -> i32 {
     let maps = FILE_MAPS.load(Relaxed);
     errno::set_raw(0);
     let cd = s::catopen(name, 0);
-    if cd as usize != usize::MAX || errno::get() != 22 {
+    if cd.addr() != usize::MAX || errno::get() != 22 {
         return 3;
     }
     if FILE_MAPS.load(Relaxed) != maps { 4 } else { 0 }
