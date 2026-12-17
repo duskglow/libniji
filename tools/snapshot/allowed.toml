@@ -1035,3 +1035,12 @@ text = '^KCOUNT pie0 glibc user\[instr_median 10688[78] instr_min 106887 instr_m
 serial = '^2026-12-17\.1$'
 reason = "instr_median of the reference's kstart pie0 row moved back by 1 instruction (106888 -> 106887) with its minimum (106887) and faults (49) at their 2026-12-16.2 values; the reference did not change between the runs: run-to-run spread on the Skylake-SP host, the reverse of A-112, as A-16, A-19, A-36, A-38, A-43, A-85, A-90, A-94, A-98, A-102, A-104 and A-109"
 ref = "RELEASE-SNAPSHOT-1217A"
+
+[[allow]]
+id = "A-116"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((644904|647080) bytes\); debug files installed: 26$'
+serial = '^2026-12-17\.1$'
+reason = "the loader's debug file grew from 644904 to 647080 bytes (26 debug files installed, unchanged) because ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 4a9e376154956715... at 2026-12-16.2, bf13d96dbea431f6... at 2026-12-17.1): files under the loader's crates changed (crates/rt/src/heap.rs HEAP-PARK-RELEASE-7; crates/kernel/src/strpool.rs and sys.rs; crates/boundary/src/ld/trusted.rs and crates/trust/src/trust.rs TRUST-OVERFLOWUID-LAZY, TRUST-UIDMAP-REFUSAL-ONCE, TRUST-LOADER-OWNER-UNKNOWN-2), as A-17, A-21, A-40, A-86, A-92, A-96, A-100, A-101, A-106 and A-110"
+ref = "RELEASE-SNAPSHOT-1217A"
