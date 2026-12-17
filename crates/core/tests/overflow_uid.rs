@@ -3,7 +3,7 @@
 //! per process, and a refused read is silent and admits nothing; a refused open of
 //! `/proc/self/uid_map` is made once per image (D-X.1007); a failed read is its own answer
 //! (unknown), which admits nothing, not even as the loader owner's (D-X.1008); when only the
-//! overflow ID cannot be read, `uid_map` alone gives a successful read's answer (D-X.1009). Each case runs in a
+//! overflow ID cannot be read, `uid_map` alone gives a successful read's answer (D-X.1010). Each case runs in a
 //! child of its own (this binary again, `NIJI_TEST_OU_CASE`), whose process-wide cache no other
 //! test has touched; opens are counted with `Faulty` plans on `openat`. no spec clause
 //! (user_namespaces(7) for the overflow ID and `uid_map`).
@@ -105,7 +105,7 @@ fn refused() {
     assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
     assert_eq!(owner_map(&sys, ov), OwnerMap::Unknown, "refused read");
     assert_eq!(owner_map(&sys, ov), OwnerMap::Unknown, "after a refused read");
-    // Two opens refused (overflowuid, then uid_map, D-X.1009), then nothing: no retry, and no
+    // Two opens refused (overflowuid, then uid_map, D-X.1010), then nothing: no retry, and no
     // report (a report is a `sendto`, counted).
     assert_eq!(sys.injected(), 2, "the refused reads were retried or reported");
     let quiet = Faulty::new(CSys);
@@ -189,7 +189,7 @@ fn loader() {
     assert_eq!(secure_with_overflow_loader(Some(1)), Verdict::Ignored(Reason::Owner), "uid_map refused");
     let unmapped = unmapped_here();
     let read = secure_with_overflow_loader(None);
-    // Only overflowuid refused: uid_map alone gives the successful read's verdict (D-X.1009).
+    // Only overflowuid refused: uid_map alone gives the successful read's verdict (D-X.1010).
     let ov = overflow();
     let cache = OverflowUid::new();
     let sys = Faulty::new(CSys);
@@ -345,7 +345,7 @@ fn absent_uid_map_is_tried_per_query() {
     expect("uid_map_absent", false);
 }
 
-/// no spec clause (D-X.1009: with overflowuid refused and uid_map readable, a root-owned zone
+/// no spec clause (D-X.1010: with overflowuid refused and uid_map readable, a root-owned zone
 /// file seen from a user namespace is trusted outside secure mode, as a successful read makes it;
 /// secure mode still refuses it).
 #[test]

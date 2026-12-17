@@ -173,7 +173,7 @@ pub struct Who<R: FnOnce() -> u32, F: FnOnce() -> Option<u32>, U: FnOnce(u32) ->
     /// Given a file's owner: what the user namespace shows it to be ([`OwnerMap`]). Only
     /// [`OwnerMap::Unmapped`] admits (an ID outside every range of the process's `uid_map`, shown
     /// for an owner the namespace does not have, so no one inside can write the file); asked only
-    /// when not secure (D-X.281, D-X.1009).
+    /// when not secure (D-X.281, D-X.1010).
     pub owner_map: U,
 }
 

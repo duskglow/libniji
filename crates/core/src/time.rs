@@ -119,7 +119,7 @@ fn read_zone<S: Sys>(sys: &S, path: &[u8], secure: bool) -> Result<(Option<Zone>
 /// the one of the file opened, so a file replaced while it is read is noticed at the next check.
 /// The open file must pass the shared verdict (D-X.254, kind zone: regular, owned by root or, in a
 /// process that is not secure, the real user or an owner no uid_map range covers (shown as the
-/// overflow ID), never when secure (D-X.281, D-X.1009); not writable by group or others). One that fails is no zone; an
+/// overflow ID), never when secure (D-X.281, D-X.1010); not writable by group or others). One that fails is no zone; an
 /// owner or mode refusal is also reported once per version (D-X.271). The common path adds no
 /// system call: the `fstat` is the one this read made already.
 fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Option<Zone>, Option<FileId>)> {
@@ -213,7 +213,7 @@ fn read_overflow_uid<S: Sys>(sys: &S) -> Option<u32> {
 /// user it has ([`OwnerMap::Mapped`]: not the overflow ID, or covered by a range), or not known
 /// ([`OwnerMap::Unknown`]). The overflow ID is read once per image ([`OverflowUid`]); `uid_map` is
 /// read per query (a process may enter another user namespace), only when `uid` is the overflow ID
-/// or the overflow ID could not be read. Without the overflow ID, `uid_map` alone decides (D-X.1009):
+/// or the overflow ID could not be read. Without the overflow ID, `uid_map` alone decides (D-X.1010):
 /// a stat in a user namespace shows an owner the namespace does not map only as the overflow ID
 /// (user_namespaces(7)), so an owner no range covers can only be that ID, unmapped, and a covered
 /// one is mapped, the answers a successful read gives. Once the `uid_map` open is refused (`EACCES`,
@@ -233,7 +233,7 @@ pub fn owner_map<S: Sys>(sys: &S, uid: u32) -> OwnerMap {
 #[cold]
 #[inline(never)]
 pub fn owner_map_in<S: Sys>(overflow: &OverflowUid, sys: &S, uid: u32) -> OwnerMap {
-    // An unread overflow ID (`None`) leaves the answer to the map (D-X.1009).
+    // An unread overflow ID (`None`) leaves the answer to the map (D-X.1010).
     if overflow.get(sys).is_some_and(|id| id != uid) {
         return OwnerMap::Mapped;
     }

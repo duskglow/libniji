@@ -17,7 +17,7 @@ report). Role shiki:~/w/sh3. Jobs: `trust-uidmap-fallback-gate` (direct tier), `
   refused: UTC). `loader`: overflowuid refused alone gives the successful read's verdict. Open counts in `owners` and
   `refused` are now 2 (overflowuid, then uid_map). Both new cases skip visibly without a user namespace or without a
   host-owned 0644 `Asia/Tokyo`.
-- D-X.1009 (records/decisions/D-X/), release-note fragment, and the differences fragment (zone row: when the map is
+- D-X.1010 (records/decisions/D-X/), release-note fragment, and the differences fragment (zone row: when the map is
   read). The generated views (`plan/07-decisions`, `docs/differences-from-glibc.md`) are train-owned, so not regenerated here.
 
 ## Probe (step 1, stop line not hit)
