@@ -33,8 +33,13 @@ Branch `task/heap-large-keep-bound`, role keke:~/w/n2 (AMD EPYC 7551, Zen 1). Ba
 - Cause of the +39 (callgrind, `large hot 20000`, per pair): `Kept::take` (24) and `Kept::push` (19) were out-of-line
   calls. The Kept methods are now `#[inline]`, and `reuse_large`'s search returns the entry it matched, so `remove`
   (was `take`) does not re-read and re-mask it. Callgrind per pair over base: +39 before, +5.2 after (8,715,659 vs
-  8,611,996 over 20,000 pairs). Commit 2736d2fdb. Final counts: job hlkb-counts-4 (table in the report json).
-- New plant `empty-keeper-unbounded` (the empty-keeper path's bound check, added after plants-2 ran): 9 plants.
+  8,611,996 over 20,000 pairs). Commit 2736d2fdb. Final counts, job hlkb-counts-4 (keke node 0, medians of 5
+  [min-max], per pair): hot user instr base 422.5, head 427.5 [427.5-427.5] (1.012x; target 1.02x met), glibc 369.5;
+  faults 0/0/0. Churn user instr 14,265.6 / 14,302.6 / 15,918.2; all instr 114,307 [111,874-114,874] / 114,373
+  [114,232-114,818] / 95,813 [95,383-95,912]; faults 1/1/0. Burst kB kept 36,872 / 12,296 / 0.
+- Gate hlkb-gate-3 green (precheck, then `NIJI_SO_CACHE=0 cargo xtask so`, then affected --run). Plants hlkb-plants-3:
+  9/9 CAUGHT. New plant `empty-keeper-unbounded` (the empty-keeper path's bound check, added after plants-2 ran); it
+  failed on "nothing is kept with the bound at 0", while its `msg:` names only the test: sharpen it if it is rerun.
 - Part 2 (thread churn), probes on keke node 0, `large churn`: per pair, user instructions head 14.4k vs glibc 16.0k
   (ours is already lower); kernel instructions head 111.3k vs glibc 90.4k (+20.9k); faults 1.05 vs 0.04. strace -c over
   1000 pairs: libniji mmap 1020 and munmap 1005 (a new stack mapped and unmapped per thread) where glibc makes 11 mmaps

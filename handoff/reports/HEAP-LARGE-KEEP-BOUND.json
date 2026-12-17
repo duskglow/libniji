@@ -1,0 +1,26 @@
+{
+  "task": "HEAP-LARGE-KEEP-BOUND",
+  "result": "Kept large blocks bounded process-wide (max(16 MiB, 4 MiB x live threads)) and aged out after 64 large operations; hot 1 MiB pair 1.012x base (target 1.02x); thread churn excess traced to per-thread stack map/unmap; GTK start gap ranked (loader per-object pages first)",
+  "branch": "task/heap-large-keep-bound",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "hlkb-gate-3"},
+    {"host": "keke", "label": "hlkb-plants-3"},
+    {"host": "keke", "label": "hlkb-counts-4"}
+  ],
+  "rulings": [
+    {"item": "Thread churn kernel excess (+20.9k kernel instr and 1 fault per create+exit vs glibc): libniji maps and unmaps a new stack per thread (1020 mmap, 1005 munmap per 1000 pairs; glibc 11 mmap and 1 madvise per thread). The cut is a stack cache in crates/boundary/src/thread.rs, outside this story's Touches.", "recommendation": "a follow-up story for a bounded thread stack cache, measured on the cbench_malloc thread_churn row and the same counts harness"},
+    {"item": "GTK-like start gap (glibc 1320 kB, libniji 2144 kB private dirty): the loader's per-object records take a page each (138 mappings, 552 kB), two thirds of the gap; heap work (P4) does not touch it.", "recommendation": "a loader story packing per-object records into one arena (about 400 kB per GTK process), ranked ahead of P4 for start footprint"}
+  ],
+  "informational": [
+    "Gate hlkb-gate-3 printed a near-edge WARN (0% headroom) on init_short_programs_stay_within_their_page_fault_bounds hot_text_products: 358 of 358; not touched by this change (start-up layout row).",
+    "The touched-frontier probe (keep=16, 9.0k user instr per pair) named in brief part 2 was not re-measured.",
+    "Plant empty-keeper-unbounded's msg names only the test; it failed on the assertion 'nothing is kept with the bound at 0'."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "size", "what": "burst 3 x 12 MiB written then freed: kB Private_Dirty kept (keke node 0)", "before": 36872, "after": 12296, "unit": "kB", "measured": true},
+    {"kind": "cost", "what": "hot 1 MiB malloc/free pair, user instructions (cost of the bound; within the 1.02x acceptance)", "before": 422.5, "after": 427.5, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "thread create+exit pair, user instructions (unchanged)", "before": 14265.6, "after": 14302.6, "unit": "instr", "measured": true}
+  ]
+}
