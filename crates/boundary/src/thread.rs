@@ -101,6 +101,9 @@ static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
 static DEAD: AtomicUsize = AtomicUsize::new(0);
 /// The stack cache's limit (glibc's figure, D-22.9).
 const CACHE_MAX: usize = 40 << 20;
+/// The top of a cached stack that keeps its pages: the next thread on the mapping touches it at
+/// once, so giving it back would cost a fault per create (D-22.9).
+const STACK_KEEP: usize = PAGE;
 
 const CLONE_FLAGS: u64 =
     CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM | CLONE_SETTLS | CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID;
@@ -1044,6 +1047,9 @@ fn release_mapping(d: &Thread) {
         return;
     }
     if !d.has(DESC_USER_STACK) && CACHE_BYTES.load(Relaxed) + len <= CACHE_MAX {
+        if CACHE.load(Relaxed) != 0 {
+            drop_stack_pages(d);
+        }
         let _g = RECYCLE.lock(&CSys);
         d.next.store(CACHE.load(Relaxed), Relaxed);
         CACHE.store(addr_of(d), Relaxed);
@@ -1051,6 +1057,19 @@ fn release_mapping(d: &Thread) {
         return;
     }
     let _ = raw::munmap(base, len);
+}
+
+/// Give back the pages a cached mapping's stack used (D-22.9): from the guard's top to
+/// [`STACK_KEEP`] below the stack's top, never the TLS block, descriptor or key area above it.
+/// Called for a mapping that joins a non-empty cache: the cache's first mapping keeps its pages,
+/// so a create+exit loop (which reuses that one at once) makes no call, and after a burst all
+/// but one stack keep at most a page dirty. Reuse needs no stack contents.
+fn drop_stack_pages(d: &Thread) {
+    let lo = d.map_base.load(Relaxed) + d.guard.load(Relaxed);
+    let top = (d.stack_lo.load(Relaxed) + d.stack_size.load(Relaxed)).saturating_sub(STACK_KEEP);
+    if top > lo {
+        let _ = raw::madvise_dontneed(lo, top - lo);
+    }
 }
 
 /// Reclaim the exited detached threads whose TID word the kernel has cleared (RECYCLE held).
@@ -1067,6 +1086,9 @@ fn sweep_locked() {
             }
             let (base, len) = (d.map_base.load(Relaxed), d.map_len.load(Relaxed));
             if !d.has(DESC_USER_STACK) && CACHE_BYTES.load(Relaxed) + len <= CACHE_MAX {
+                if CACHE.load(Relaxed) != 0 {
+                    drop_stack_pages(d);
+                }
                 d.next.store(CACHE.load(Relaxed), Relaxed);
                 CACHE.store(a, Relaxed);
                 CACHE_BYTES.fetch_add(len, Relaxed);

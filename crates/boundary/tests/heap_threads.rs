@@ -261,6 +261,8 @@ fn threads_exiting_together_leave_only_their_pools_head_warm() {
                     for p in live {
                         m::free(p as *mut c_void);
                     }
+                    // A kept large block: it goes to the hand-over pool, never stays parked (D-3.13).
+                    m::free(m::malloc(1 << 20));
                     go.wait();
                     selftest::park_heap_cache();
                 })
@@ -295,6 +297,38 @@ fn large_blocks_are_reused_within_a_thread() {
     })
     .join()
     .unwrap();
+}
+
+#[test]
+fn an_exited_threads_large_block_serves_the_next_thread() {
+    // Trace: no spec clause (D-3.13: an exiting thread hands its kept large blocks over, within the
+    // hand-over allowance, to the next large allocation of any thread, so thread create+exit with
+    // a large block costs no new mapping; parked caches keep none).
+    let _g = serial();
+    assert_eq!(m::mallopt(-6, 0), 1, "M_PERTURB off");
+    // An empty pool: an earlier test's exited threads may have left blocks in it.
+    m::malloc_trim(0);
+    let run = |touch: bool| {
+        std::thread::spawn(move || {
+            let p = m::malloc(1 << 20) as usize;
+            // A new mapping reads zero; the handed-over block still holds the first thread's bytes.
+            let was = get(p, 1)[0];
+            if touch {
+                s::memset(p as *mut c_void, 0x5A, 1 << 20);
+            }
+            m::free(p as *mut c_void);
+            selftest::park_heap_cache();
+            (p, was)
+        })
+        .join()
+        .unwrap()
+    };
+    let (p, _) = run(true);
+    let (q, was) = run(false);
+    assert_eq!((q, was), (p, 0x5A), "the next thread mapped a new large block");
+    let mut ids = [0u64; 64];
+    let n = selftest::parked_heap_caches_holding(&mut ids);
+    assert_eq!(n, 0, "a parked cache keeps large blocks: {:?}", &ids[..n.min(ids.len())]);
 }
 
 // ------------------------------------------------------------------ Rust's `realloc` (HEAP-CUTS C2)

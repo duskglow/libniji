@@ -2,7 +2,10 @@
  * Threads start with fresh TLS (the executable's image) and errno, get distinct TIDs and
  * thread pointers, return results through join, keep key values per thread and run key
  * destructors at exit, detach, report their actual attributes, carry names, and C11 threads
- * return int results. Each check exits with its own status on failure. */
+ * return int results. A joined thread's cached mapping gives its deep stack pages back, and
+ * the next thread on it starts with fresh TLS (D-22.9; the cache holds the workers' mappings by
+ * then, so a joined one is not the first). Each check exits with its own status on
+ * failure. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <pthread.h>
@@ -10,6 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/syscall.h>
 #include <threads.h>
 #include <time.h>
@@ -23,6 +27,42 @@ static _Thread_local int tls_counter = 41;
 static _Thread_local char tls_zero[64];
 
 static pthread_key_t key;
+
+/* Dirties 96 KiB of its stack; reports the lowest byte's address and its fresh TLS value. */
+static void *deep_writer(void *arg)
+{
+    volatile unsigned char buf[96 << 10];
+    for (size_t i = 0; i < sizeof buf; i += 512)
+        buf[i] = 0xA5;
+    *(uintptr_t *)arg = (uintptr_t)&buf[0];
+    return (void *)(intptr_t)tls_counter;
+}
+
+/* 0, or the failing check's status: a cached stack's pages below its top page are given back. */
+static int cached_stack_check(void)
+{
+    pthread_attr_t a;
+    if (pthread_attr_init(&a) != 0 || pthread_attr_setstacksize(&a, 256 << 10) != 0)
+        return 44;
+    uintptr_t low[2] = {0, 0};
+    for (int k = 0; k < 2; k++) {
+        pthread_t t;
+        void *r;
+        if (pthread_create(&t, &a, deep_writer, &low[k]) != 0 || pthread_join(t, &r) != 0)
+            return 44;
+        if ((intptr_t)r != 41)
+            return 45; /* a reused mapping starts with the image's TLS */
+        uintptr_t page = (low[k] + 4095) & ~(uintptr_t)4095;
+        if (madvise((void *)page, 4096, MADV_NORMAL) != 0)
+            return 46; /* the mapping went to the cache, still mapped */
+        const volatile unsigned char *b = (const volatile unsigned char *)page;
+        for (size_t i = 0; i < 4096; i++)
+            if (b[i] != 0)
+                return 47; /* its stack page kept the thread's bytes */
+    }
+    pthread_attr_destroy(&a);
+    return 0;
+}
 static int destroyed;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -202,5 +242,5 @@ int main(void)
     if (__rseq_size != 0 && __rseq_offset == 0)
         return 43;
     (void)lock;
-    return 0;
+    return cached_stack_check();
 }

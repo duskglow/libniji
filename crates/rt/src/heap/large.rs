@@ -1,5 +1,5 @@
 //! Large blocks (D-3.13): a mapping each, recorded in the large table, and the thread
-//! caches' keepers of freed ones.
+//! caches' keepers of freed ones, and the hand-over pool of exited threads' ones.
 
 use super::*;
 
@@ -70,6 +70,11 @@ impl Heap {
         &self, m: M, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize,
     ) -> Option<Block> {
         let len = size.max(1).checked_next_multiple_of(PAGE)?;
+        if self.handover_bytes.load(Relaxed) != 0
+            && let Some(b) = self.reuse_handover(m, sys, pages, len, align)
+        {
+            return Some(b);
+        }
         if let Some(k) = k {
             if let Some(b) = self.reuse_large(m, pages, k, len, align) {
                 return Some(b);
@@ -127,10 +132,8 @@ impl Heap {
         &self, m: M, pages: &P, k: &Cache<'_>, len: usize, align: usize,
     ) -> Option<Block> {
         let kept = Kept(k);
-        let (fit, addr, l) = (0..kept.n()).map(|e| (e, kept.entry(e))).find_map(|(e, (a, l))| {
-            let ok = l >= len && l <= len.saturating_mul(2).saturating_add(1 << 20) && a % align.max(PAGE) == 0;
-            ok.then_some((e, a, l))
-        })?;
+        let (fit, addr, l) =
+            (0..kept.n()).map(|e| (e, kept.entry(e))).find_map(|(e, (a, l))| serves(a, l, len, align).then_some((e, a, l)))?;
         kept.remove(fit, TICK);
         m.sub(&self.large_kept, l, Relaxed);
         let (t, i, _) = self.large_find(pages, addr).ok()?;
@@ -179,8 +182,15 @@ impl Heap {
         }
         // Nothing kept, as in a hot loop of one size: nothing to age or make room in.
         kept.tick();
-        if len > LARGE_KEEP_BYTES || self.large_kept.load(Relaxed) + len > self.large_bound.load(Relaxed) {
+        if len > LARGE_KEEP_BYTES {
             return false;
+        }
+        if self.large_kept.load(Relaxed) + len > self.large_bound.load(Relaxed) {
+            // Over the bound: the hand-over pool's blocks go before this one.
+            self.shed_handover(m, sys, pages, len);
+            if self.large_kept.load(Relaxed) + len > self.large_bound.load(Relaxed) {
+                return false;
+            }
         }
         kept.push(addr, len);
         m.add(&self.large_kept, len, Relaxed);
@@ -198,6 +208,10 @@ impl Heap {
         let bound = self.large_bound.load(Relaxed);
         let fits = len <= bound.min(LARGE_KEEP_BYTES);
         let (add, mut bytes) = (if fits { len } else { 0 }, kept.bytes());
+        // Over the bound: the hand-over pool's blocks go before this cache's own.
+        if self.large_kept.load(Relaxed) + add > bound {
+            self.shed_handover(m, sys, pages, add);
+        }
         while let Some(age) = kept.oldest_age() {
             let over = self.large_kept.load(Relaxed) + add > bound;
             let full = over || fits && (kept.n() >= LARGE_KEEP || bytes + len > LARGE_KEEP_BYTES);
@@ -242,10 +256,137 @@ impl Heap {
             self.unmap_large(m, sys, pages, addr, len);
             return Ok(());
         }
+        if self.handover_bytes.load(Relaxed) != 0 {
+            self.age_handover(m, sys, pages);
+        }
         if !self.cache(sys, pages).is_some_and(|k| self.keep_freed(m, sys, pages, &k, addr, len)) {
             self.unmap_large(m, sys, pages, addr, len);
         }
         Ok(())
+    }
+
+    /// The hand-over pool's allowance in bytes.
+    fn handover_allowance(&self) -> usize {
+        self.handover_large.load(Relaxed).checked_sub(1).unwrap_or(HANDOVER_LARGE_BYTES)
+    }
+
+    /// Hand-over pool entry `e`: (address, length, stamp). The large lock held.
+    fn handover_entry(&self, e: usize) -> (usize, usize, usize) {
+        let h = &self.handover;
+        (h[3 * e].load(Relaxed), h[3 * e + 1].load(Relaxed), h[3 * e + 2].load(Relaxed))
+    }
+
+    /// Take the oldest hand-over pool entry for which `pick(address, length, age)` holds out of
+    /// the pool: its address and length. The age counts process-wide large operations.
+    fn handover_take<M: Mode, S: Sys>(
+        &self, m: M, sys: &S, pick: impl Fn(usize, usize, usize) -> bool,
+    ) -> Option<(usize, usize)> {
+        let _g = self.large.lock(m, sys);
+        let (n, now) = (self.handover_n.load(Relaxed), self.handover_clock.load(Relaxed));
+        let e = (0..n).find(|&e| {
+            let (a, l, s) = self.handover_entry(e);
+            pick(a, l, now.wrapping_sub(s))
+        })?;
+        let (addr, len, _) = self.handover_entry(e);
+        for j in 3 * e..3 * (n - 1) {
+            self.handover[j].store(self.handover[j + 3].load(Relaxed), Relaxed);
+        }
+        self.handover_n.store(n - 1, Relaxed);
+        m.sub(&self.handover_bytes, len, Relaxed);
+        Some((addr, len))
+    }
+
+    /// Unmap a kept block taken out of the hand-over pool.
+    fn drop_handed<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, (addr, len): (usize, usize)) {
+        m.sub(&self.large_kept, len, Relaxed);
+        self.unmap_large(m, sys, pages, addr, len);
+    }
+
+    /// A process-wide large operation while the hand-over pool holds a block: its blocks unused
+    /// for [`LARGE_AGE`] of them are unmapped, so an idle pool empties.
+    #[cold]
+    #[inline(never)]
+    fn age_handover<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P) {
+        m.add(&self.handover_clock, 1, Relaxed);
+        while let Some(e) = self.handover_take(m, sys, |_, _, age| age >= uz(LARGE_AGE)) {
+            self.drop_handed(m, sys, pages, e);
+        }
+    }
+
+    /// A block for a large allocation of `len` bytes at `align` out of the hand-over pool, which
+    /// holds one (D-3.13): it takes the pool's blocks before the thread's own.
+    #[cold]
+    #[inline(never)]
+    fn reuse_handover<M: Mode, S: Sys, P: Pages>(
+        &self, m: M, sys: &S, pages: &P, len: usize, align: usize,
+    ) -> Option<Block> {
+        self.age_handover(m, sys, pages);
+        let (addr, l) = self.handover_take(m, sys, |a, l, _| serves(a, l, len, align))?;
+        m.sub(&self.large_kept, l, Relaxed);
+        let (t, i, _) = self.large_find(pages, addr).ok()?;
+        m.and(&t[2 * i + 1], !CACHED, AcqRel);
+        Some(Block { addr, usable: l, zeroed: false })
+    }
+
+    /// Unmap the hand-over pool's blocks, oldest first, while the process would keep more than
+    /// its large bound with `need` more bytes (`usize::MAX`: all of them). Whether any went.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn shed_handover<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, need: usize) -> bool {
+        let mut shed = false;
+        while self.handover_bytes.load(Relaxed) != 0
+            && self.large_kept.load(Relaxed).saturating_add(need) > self.large_bound.load(Relaxed)
+        {
+            let Some(e) = self.handover_take(m, sys, |_, _, _| true) else { break };
+            self.drop_handed(m, sys, pages, e);
+            shed = true;
+        }
+        shed
+    }
+
+    /// Cache `c`'s thread is exiting (the large bound already lowered for it): its newest kept
+    /// large blocks within the hand-over allowance and [`HANDOVER_SLOTS`] go to the hand-over
+    /// pool, displacing the pool's oldest, and the rest are unmapped; then the pool's oldest go
+    /// while the process keeps more than its bound (D-3.13).
+    pub(super) fn hand_over<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, c: &Cache<'_>) {
+        let kept = Kept(c);
+        let (allow, n) = (self.handover_allowance(), kept.n());
+        let (mut from, mut bytes) = (n, 0);
+        while from > 0 && n - from < HANDOVER_SLOTS && bytes + kept.entry(from - 1).1 <= allow {
+            from -= 1;
+            bytes += kept.entry(from).1;
+        }
+        self.drop_large(m, sys, pages, c, n - from);
+        while kept.n() != 0 {
+            let (addr, len) = kept.entry(0);
+            kept.remove(0, 0);
+            self.handover_push(m, sys, pages, addr, len, allow);
+        }
+        self.shed_handover(m, sys, pages, 0);
+    }
+
+    /// Put kept block `addr` (`len` bytes) in the hand-over pool, its oldest unmapped while it
+    /// would hold more than [`HANDOVER_SLOTS`] blocks or `allow` bytes.
+    fn handover_push<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, addr: usize, len: usize, allow: usize) {
+        loop {
+            {
+                let _g = self.large.lock(m, sys);
+                let n = self.handover_n.load(Relaxed);
+                if n < HANDOVER_SLOTS && self.handover_bytes.load(Relaxed) + len <= allow {
+                    let h = &self.handover;
+                    h[3 * n].store(addr, Relaxed);
+                    h[3 * n + 1].store(len, Relaxed);
+                    h[3 * n + 2].store(self.handover_clock.load(Relaxed), Relaxed);
+                    self.handover_n.store(n + 1, Relaxed);
+                    m.add(&self.handover_bytes, len, Relaxed);
+                    return;
+                }
+            }
+            match self.handover_take(m, sys, |_, _, _| true) {
+                Some(e) => self.drop_handed(m, sys, pages, e),
+                None => return self.drop_handed(m, sys, pages, (addr, len)),
+            }
+        }
     }
 
     /// The process-wide bound on kept large blocks: the kept bytes ([`Heap::set_keep_large`])
@@ -292,6 +433,12 @@ impl Heap {
         self.note_peaks(m);
         Some(Block { addr: nb, usable: new_len, zeroed: false })
     }
+}
+
+/// Whether a kept large block at `addr` (`l` bytes) serves a request of `len` bytes at `align`: it
+/// is at least that long, at most twice that plus 1 MiB, and aligned (D-3.13).
+fn serves(addr: usize, l: usize, len: usize, align: usize) -> bool {
+    l >= len && l <= len.saturating_mul(2).saturating_add(1 << 20) && addr.is_multiple_of(align.max(PAGE))
 }
 
 /// A kept large block unused for this many of its cache's large operations (allocations and

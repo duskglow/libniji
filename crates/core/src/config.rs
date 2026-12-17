@@ -21,6 +21,7 @@
 //! | `niji.malloc.perturb` | `glibc.malloc.perturb` | 0 to 255: `M_PERTURB` for the C `malloc` family (§3.2); overrides `MALLOC_PERTURB_` ([`Tunables::malloc_perturb`]) |
 //! | `niji.malloc.keep_empty_slabs` | (none) | 0 to 256: empty slabs a heap shard keeps resident, default 4 (D-3.33; [`Tunables::malloc_keep_empty_slabs`]) |
 //! | `niji.malloc.keep_large_bytes` | (none) | 0 to 2^40: kept large bytes, default 16 MiB (D-3.13) |
+//! | `niji.malloc.handover_large_bytes` | (none) | 0 to 2^40: exited threads' large bytes handed over to the next large allocation, default 2 MiB (D-3.13) |
 //!
 //! **Syntax** (black-box probes of glibc 2.39, LEGACY-TUNABLES-POLICY, 2026-10-23):
 //! * entries are `:`-separated, and a value runs from the first `=` to the next `:`. An entry
@@ -112,6 +113,7 @@ enum Key {
     Perturb,
     KeepEmptySlabs,
     KeepLargeBytes,
+    HandoverLargeBytes,
     NoClassedSwap,
     ExecStack,
     OptionalStaticTls,
@@ -128,6 +130,7 @@ fn key_of(name: &[u8]) -> Option<Key> {
         b"niji.malloc.perturb" | b"glibc.malloc.perturb" => Key::Perturb,
         b"niji.malloc.keep_empty_slabs" => Key::KeepEmptySlabs,
         b"niji.malloc.keep_large_bytes" => Key::KeepLargeBytes,
+        b"niji.malloc.handover_large_bytes" => Key::HandoverLargeBytes,
         b"niji.compat.no_classed_swap" => Key::NoClassedSwap,
         b"niji.compat.execstack" => Key::ExecStack,
         b"glibc.rtld.optional_static_tls" => Key::OptionalStaticTls,
@@ -351,7 +354,7 @@ impl Tunables {
                 Key::MovsbThreshold => t.rep_movsb_threshold = threshold(value, 0x100).or(t.rep_movsb_threshold),
                 Key::StosbThreshold => t.rep_stosb_threshold = threshold(value, 1).or(t.rep_stosb_threshold),
                 Key::Rseq => t.rseq = ranged(value, 0, 1).map(|n| n != 0).or(t.rseq),
-                Key::Perturb | Key::KeepEmptySlabs | Key::KeepLargeBytes => {} // read on their own (`malloc_*`)
+                Key::Perturb | Key::KeepEmptySlabs | Key::KeepLargeBytes | Key::HandoverLargeBytes => {} // read on their own (`malloc_*`)
                 Key::NoClassedSwap => t.no_classed_swap = ranged(value, 0, 1).map(|n| n != 0).or(t.no_classed_swap),
                 Key::ExecStack => t.exec_stack = ranged(value, 0, 1).map(|n| n != 0).or(t.exec_stack),
                 Key::Shstk => {
@@ -399,15 +402,28 @@ impl Tunables {
     #[cold]
     #[inline(never)]
     pub fn malloc_keep_large_bytes(text: &[u8], secure: bool) -> Option<usize> {
-        if secure {
-            return None;
-        }
-        let max = u64::try_from(KEEP_LARGE_MAX).unwrap_or(u64::MAX);
-        entries(text)
-            .filter(|(k, _)| matches!(k, Key::KeepLargeBytes))
-            .filter_map(|(_, v)| usize::try_from(ranged(v, 0, max)?).ok())
-            .last()
+        large_bytes(text, secure, |k| matches!(k, Key::KeepLargeBytes))
     }
+
+    /// The tunable `niji.malloc.handover_large_bytes` in `GLIBC_TUNABLES` (no `glibc.*` alias):
+    /// the bytes of an exiting thread's kept large blocks handed over to the next large
+    /// allocation of any thread (D-3.13), 0 to [`KEEP_LARGE_MAX`]; other values are ignored, the
+    /// last valid setting counts. In secure mode nothing is honoured.
+    #[cold]
+    #[inline(never)]
+    pub fn malloc_handover_large_bytes(text: &[u8], secure: bool) -> Option<usize> {
+        large_bytes(text, secure, |k| matches!(k, Key::HandoverLargeBytes))
+    }
+}
+
+/// The last valid setting, 0 to [`KEEP_LARGE_MAX`], of the byte-count tunable `is` names; none in
+/// secure mode.
+fn large_bytes(text: &[u8], secure: bool, is: impl Fn(&Key) -> bool) -> Option<usize> {
+    if secure {
+        return None;
+    }
+    let max = u64::try_from(KEEP_LARGE_MAX).unwrap_or(u64::MAX);
+    entries(text).filter(|(k, _)| is(k)).filter_map(|(_, v)| usize::try_from(ranged(v, 0, max)?).ok()).last()
 }
 
 /// A byte-count threshold of at least `min` (glibc's listed minimum for the tunable).
@@ -491,6 +507,15 @@ mod tests {
         assert_eq!(k(b"niji.malloc.keep_empty_slabs=8:niji.malloc.keep_large_bytes=2"), Some(2));
         assert_eq!(k(b"glibc.malloc.keep_large_bytes=8"), None);
         assert_eq!(Tunables::malloc_keep_large_bytes(b"niji.malloc.keep_large_bytes=8", true), None);
+        // The hand-over allowance reads the same way, each from its own name only.
+        let h = |s: &[u8]| Tunables::malloc_handover_large_bytes(s, false);
+        assert_eq!(h(b"niji.malloc.handover_large_bytes=0"), Some(0));
+        assert_eq!(h(b"niji.malloc.handover_large_bytes=0x10000000000"), Some(1 << 40));
+        assert_eq!(h(b"niji.malloc.handover_large_bytes=1099511627777"), None);
+        assert_eq!(h(b"niji.malloc.keep_large_bytes=8:niji.malloc.handover_large_bytes=3"), Some(3));
+        assert_eq!(h(b"niji.malloc.keep_large_bytes=8"), None);
+        assert_eq!(k(b"niji.malloc.handover_large_bytes=8"), None);
+        assert_eq!(Tunables::malloc_handover_large_bytes(b"niji.malloc.handover_large_bytes=8", true), None);
     }
 
     // D-21.6 (no spec clause: the reference's tunables, probe-settled on the N100 class): which

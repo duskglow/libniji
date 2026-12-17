@@ -14,7 +14,7 @@ use std::sync::{Arc, OnceLock};
 use niji_boundary::sys::CSys;
 use niji_rt::futex::Scope;
 use niji_rt::heap::{
-    class_for, Heap, Misuse, Pages, RacePoint, ALIGN, CLASSES, KEEP_EMPTY, LARGE_AGE, MAX_SMALL, MID_GROWTH, PAGE, SEG,
+    class_for, Heap, HANDOVER_LARGE_BYTES, Misuse, Pages, RacePoint, ALIGN, CLASSES, KEEP_EMPTY, LARGE_AGE, MAX_SMALL, MID_GROWTH, PAGE, SEG,
 };
 use niji_rt::sync::{RawCondvar, RawMutex, RawOnce, RawRwLock};
 
@@ -1966,7 +1966,8 @@ fn emptied_slabs_past_the_kept_count_give_their_pages_back() {
 
 #[test]
 fn exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches() {
-    // Trace: no spec clause (footprint: a parked cache holds no kept large block, and only the
+    // Trace: no spec clause (footprint: a parked cache holds no kept large block, the hand-over pool
+    // holds its allowance until aged, and only the
     // most recently parked one keeps empty slabs, within the kept budget: D-3.13, D-3.33;
     // docs/plans/MEM-FOOTPRINT.md P2).
     let _wd = Watchdog::new("exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches", 60);
@@ -2000,7 +2001,16 @@ fn exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches() {
     assert_eq!(heap.parked_ids(&pages, &mut ids), WORKERS, "every worker's cache is parked");
     assert_eq!(heap.parked_holding(&CSys, &pages, &mut ids), 0, "a parked cache holds an empty slab or a large block: {ids:?}");
     let s = heap.stats(&CSys, &pages);
-    assert_eq!((s.large_blocks, s.large_mapped), (0, 0), "the kept large blocks were unmapped at exit");
+    // The last exits' newest blocks wait in the hand-over pool, within its allowance.
+    assert_eq!((s.large_blocks, s.large_mapped), (2, HANDOVER_LARGE_BYTES), "the hand-over pool holds its allowance");
+    // Unused for LARGE_AGE large operations of the process (here the main thread's, of a size
+    // they cannot serve), they go: only the main thread's own kept block stays.
+    for _ in 0..LARGE_AGE {
+        let b = alloc(8 << 20);
+        heap.free(&CSys, &pages, b).unwrap();
+    }
+    let aged = heap.stats(&CSys, &pages);
+    assert_eq!((aged.large_blocks, aged.large_mapped), (1, 8 << 20), "the exited threads' large blocks were unmapped once aged");
     assert!(s.empty_slabs >= CLASSES.len(), "every class's slab went back: {} empty", s.empty_slabs);
     // Back near the pre-thread level: of the emptied slabs, only the shard's kept count and the
     // last parked cache's warm ones (at most one per class) stay resident: what a trim still
@@ -2014,6 +2024,41 @@ fn exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches() {
     assert_eq!(s.in_use, main.len() * 48, "the main thread's set is untouched");
     for p in main {
         heap.free(&CSys, &pages, p).unwrap();
+    }
+}
+
+#[test]
+fn a_live_thread_keeps_reusing_its_large_block_after_workers_exit() {
+    // Trace: no spec clause (D-3.13: exited threads' large blocks go to the hand-over pool within
+    // its allowance, inside the process-wide bound, and a live cache over the bound drops the
+    // pool's blocks before its own, so its malloc/free loop maps nothing per iteration).
+    let _wd = Watchdog::new("a_live_thread_keeps_reusing_its_large_block_after_workers_exit", 60);
+    // The default allowance (4 MiB blocks are not handed over) and one that holds all four.
+    for allowance in [HANDOVER_LARGE_BYTES, 16 << 20] {
+        let heap = Heap::new();
+        heap.set_handover_large(allowance);
+        let pages = FakePages::new();
+        let alloc = |n| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap().addr;
+        heap.free(&CSys, &pages, alloc(48)).unwrap();
+        pages.thread.set(1);
+        let live: Vec<usize> = (0..4).map(|_| alloc(4 << 20)).collect();
+        pages.thread.set(0);
+        heap.free(&CSys, &pages, alloc(48)).unwrap();
+        pages.thread.set(1);
+        for p in live {
+            heap.free(&CSys, &pages, p).unwrap();
+        }
+        heap.park(&CSys, &pages);
+        pages.thread.set(0);
+        let first = alloc(1 << 20);
+        heap.free(&CSys, &pages, first).unwrap();
+        let calls = *pages.calls.borrow();
+        for i in 0..200 {
+            let b = alloc(1 << 20);
+            assert_eq!(b, first, "iteration {i} (allowance {allowance}): the main thread's large block was not reused");
+            heap.free(&CSys, &pages, b).unwrap();
+        }
+        assert_eq!(*pages.calls.borrow(), calls, "allowance {allowance}: the main thread's loop made new mappings");
     }
 }
 

@@ -136,7 +136,7 @@ figures are expectations from the mechanism, labelled as such; each story proves
 | Rank | Item | Saves (measured here) | Expected on the desktop | Hot-path cost | Ships |
 |---|---|---|---|---|---|
 | **P1** | `MADV_NOHUGEPAGE` on the first segment's reservation (`SEG_MIN`) | 2016 kB per process at start (2056 → 40) | ~2 MiB × every process ≈ 100 MiB of the 461 MiB idle gap | one `madvise` at the first `malloc` (+1 syscall per process); no change to `malloc`/`free` | **first, alone** |
-| **P2** | Park releases: at thread exit, hand the cache's empty slabs to the shard (D-3.33 then discards past 4) and drop its kept large blocks | 26 MiB of 26–28 MiB after 8 threads exit (3.3 MiB per thread) | GUI thread pools (GThreadPool, gio, dconf workers) come and go: several MiB per GUI process | thread exit only (one walk of the cache's partial lists); none on `malloc`/`free` | after P1, alone |
+| **P2** | Park releases: at thread exit, hand the cache's empty slabs to the shard (D-3.33 then discards past 4) and drop its kept large blocks (all but the newest within a 2 MiB hand-over allowance, shared process-wide and aged by large operations, D-3.13) | 26 MiB of 26–28 MiB after 8 threads exit (3.3 MiB per thread) | GUI thread pools (GThreadPool, gio, dconf workers) come and go: several MiB per GUI process | thread exit only (one walk of the cache's partial lists); none on `malloc`/`free` | after P1, alone |
 | **P3** | Large keep: a process-wide bound and aging, returned with `MADV_DONTNEED` | 27 MiB of the 8-thread gap after free; 100% kept blocks above the bound | panel/desktop pixbufs and surfaces (1–32 MiB): most of the per-process growth that is not THP | free path +1 compare against the existing process-wide `large_kept` counter; aging = a counter per cache read on the large path only; return = 1 `madvise` per dropped block | after P2 (same file) |
 | **P4** | Density-based THP for later segments: map with `MADV_NOHUGEPAGE`; when a 2 MiB-aligned group of 8 slabs is in use and dense, clear it with `MADV_HUGEPAGE`; when a slab in a promoted group is discarded, demote the group first | K1: the +73 MiB idle refill; keeps the −36% cycles of §2.4 on dense heaps | the "keeps what it grew to" growth of long-running processes (issue: +31 MiB xfce4-panel, +15 MiB xfdesktop) | one `madvise` per segment growth step and per promotion/demotion (slab adoption and release paths, never per block) | last; needs P1's `Pages` method |
 
@@ -150,7 +150,7 @@ Details per item:
   red); apply it to the wrong range (the ratchet red). Decision record: D-3.<next> ("small-block segments are not
   THP-eligible until P4 promotes them"). Not a difference from glibc (no interface changes). Its large-heap cost is
   nil until a heap outgrows its first 4.25 MiB, which is why P1 can ship before P4.
-* **P2.** Files: `crates/rt/src/heap.rs` (`park_cache`, `drop_large(…, 0)` at park). Tests: `gui`-shaped test in
+* **P2.** Files: `crates/rt/src/heap.rs` (`park_cache`, `hand_over` at park, `heap/large.rs`). Tests: `gui`-shaped test in
   `heap_and_sync.rs` (threads exit, the parked cache holds no empty slab and no large block). Plants: skip the release
   (test red). Counts: thread create/exit bench rows (instructions per pair) before/after.
 * **P3.** (In: D-3.13 as amended; the large keeper is `crates/rt/src/heap/large.rs`.) Bound: return kept large blocks past `max(16 MiB, 4 MiB × live threads)` process-wide. Aging: a block not
