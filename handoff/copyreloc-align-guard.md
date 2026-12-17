@@ -26,8 +26,8 @@ Decision row D-X.1012 (with numbers).
 
 ## Jobs on the final head
 - copyreloc-align-guard-gate4 (precheck, affected --run, xtask test, full-profile so + hot_text_products).
-- copyreloc-align-guard-plants4 (4 plants, dir plants-3 in the story RAM dir).
+- copyreloc-align-guard-plants5 (4 plants, dir plants-5 in the story RAM dir, run from a copy of the plants file in the job dir).
 
 ## Next step
-Read the results of gate4 and plants4. Copy plants-3/results.txt over handoff/plants/COPYRELOC-ALIGN-GUARD-plants.txt
+Read the results of gate4 and plants5. Copy plants-5/results.txt over handoff/plants/COPYRELOC-ALIGN-GUARD-plants.txt
 if the tool asks for it. Then the report json, `ops handback-check`, hand-back.
