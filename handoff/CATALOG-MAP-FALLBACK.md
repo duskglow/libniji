@@ -1,6 +1,6 @@
 # CATALOG-MAP-FALLBACK handoff
 
-Branch `task/catalog-map-fallback`; code commit `15d6cef2e` (later commits change handoff files only). Role keke n1.
+Branch `task/catalog-map-fallback`; code head `5142a8f93` (later commits change handoff files only). Role keke n1. Jobs on that head: keke catalog-map-fallback-gate-4 (green), -plants-4 (3 plants), -counts-3 (strace start-up rows + NIJI_FULL_PROFILE hot_text_products). Counts on 15107fbe6 (same library code): en_US `ls --version` 8 pread64 = 7 ELF + 1 alias, no catalog probe; C 7. keke has no de_DE catalogs, so no start-up row reaches the .mo path; the tests and plants cover it.
 
 ## What changed (crates/boundary/src/catalog.rs `image_of`)
 
