@@ -1,0 +1,4 @@
+time-vdso-drops-store | crates/boundary/src/sys.rs | lit:ffi::niji_machine_vcall3(func, om(t), ptr::null_mut(), ptr::null_mut()) ==> ffi::niji_machine_vcall3(func, ptr::null_mut(), ptr::null_mut(), ptr::null_mut()) | cargo test -p niji-boundary --test s23_time_symbols sym_time | msg:returned and stored
+gtod-vdso-drops-tv | crates/boundary/src/sys.rs | lit:unit(ffi::niji_machine_vcall3(func, om(tv), ==> unit(ffi::niji_machine_vcall3(func, ptr::null_mut(), | cargo test -p niji-boundary --test s23_time_symbols sym_gettimeofday | msg:microseconds without a zone
+gtod-vdso-with-zone | crates/boundary/src/posix/s23_time.rs | lit:    if tz.is_none() { ==>     if true { | cargo test -p niji-boundary --test s23_time_symbols sym_gettimeofday | msg:zero-filled
+vdso-slot-out-of-line | crates/boundary/src/sys.rs | lit:        a => Some(a), ==>         _ => vdso_resolve(which), | cargo xtask bench --counters cbench_time

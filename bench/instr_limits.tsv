@@ -177,3 +177,6 @@ AMD EPYC 7551 32-Core Processor	cbench_locale	setlocale_en_us_repeat	135	LOCALE-
 Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	cbench_locale	setlocale_all_c	119	LOCALE-SLOTS-GROWTH-7 (ruling #6981), next's level: libniji 117.1 vs glibc 154.2 (Skylake-SP host); wl_percall setlocale_all_c next 121.6, branch 119.6
 Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	cbench_locale	setlocale_query_en_us	70	ABOVE glibc: libniji 69.0 vs glibc 42.0 (Skylake-SP host); LOCALE-SLOTS-GROWTH-7 (ruling #6981), next's level (wl_percall setlocale_query next 71 = branch 71) + 1 for the 69.0-69.1 spread across CPU classes
 Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	cbench_locale	setlocale_en_us_repeat	135	LOCALE-SLOTS-GROWTH-7 (ruling #6981), next's level: libniji 133.1 vs glibc 154.2 (Skylake-SP host); wl_percall warm_setlocale_enUS next 137, branch 135
+Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	cbench_time	time	33	libniji 31.0 vs glibc 16.0 (kernel 6.8 vDSO included); headroom 2 instr or 2%; TIME-GETTIMEOFDAY-COST new row
+Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	cbench_time	time_store	34	libniji 32.0 vs glibc 17.0 (kernel 6.8 vDSO included); headroom 2 instr or 2%; TIME-GETTIMEOFDAY-COST new row
+Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	cbench_time	gettimeofday	123	libniji 120.3 vs glibc 93.3 (kernel 6.8 vDSO included); headroom 2 instr or 2%; TIME-GETTIMEOFDAY-COST new row
