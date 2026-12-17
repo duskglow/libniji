@@ -1,0 +1,9 @@
+id = "D-X.1011"
+section = "x"
+status = "active"
+story = "PLANTS-LOCK-FLAKE"
+date = "2026-12-17"
+tests = ["xtask/src/plants/tests.rs::a_busy_warm_copy_gives_a_cold_copy", "xtask/src/pass2.rs::a_second_native_pass_in_one_tree_waits_for_the_first"]
+body = '''
+**Every file lock xtask takes is a `so::FileLock`, which unlocks (`LOCK_UN`) when dropped, before its file closes** (XTASK-FILE-LOCK; `so::lock_exclusive`, `so::lock_file_exclusive`, `so::try_lock_exclusive`; the warm copies' locks, the product, native-pass and trace locks, the clock tests' CPU lock). Why: a `flock` belongs to the open file description, and a child another thread of the process is spawning holds a duplicate of it from its fork until its exec (close-on-exec closes it only then), so a lock released only by closing outlived its holder by that window: the next take in the same moment found it busy (`every_build_of_a_run_gets_one_build_tag`, "take_warm: copy 2 is free", in four gates beside spawning test threads). An explicit unlock releases the lock for every duplicate at once. Proof: `a_busy_warm_copy_gives_a_cold_copy` takes and releases a warm copy 200 times beside a thread spawning children, then with a duplicate of the lock's file kept open; it replaces that test's retry-and-sleep loop. Cost: one `flock` call per release.
+'''

@@ -117,7 +117,6 @@ impl FileLock {
 }
 
 impl Drop for FileLock {
-    #[allow(clippy::incompatible_msrv)]
     fn drop(&mut self) {
         // An unlock that fails leaves the release to the close that follows.
         let _ = self.0.unlock();
@@ -125,7 +124,6 @@ impl Drop for FileLock {
 }
 
 /// XTASK-FILE-LOCK: the exclusive `flock` of the open `file` when no other holder has it; `Ok(None)` when one does.
-#[allow(clippy::incompatible_msrv)]
 pub(crate) fn try_lock_exclusive(file: fs::File) -> std::io::Result<Option<FileLock>> {
     match file.try_lock() {
         Ok(()) => Ok(Some(FileLock(file))),
@@ -137,9 +135,6 @@ pub(crate) fn try_lock_exclusive(file: fs::File) -> std::io::Result<Option<FileL
 /// Take the exclusive `flock` of `<product>/.lock`, saying so when it has to wait. Two product builds in one tree
 /// used to post-process the same archive at once and left `libc.a` with zeroed members (XTASK-SO-ATOMIC); the
 /// second now waits for the first.
-// xtask is host tooling built with the pinned stable toolchain (rust-toolchain.toml), not the
-// MSRV of the library crates; `File::lock` needs 1.89.
-#[allow(clippy::incompatible_msrv)]
 pub(crate) fn lock_product_dir(product: &Path) -> Result<FileLock, String> {
     fs::create_dir_all(product).map_err(|e| format!("{}: {e}", product.display()))?;
     lock_exclusive(&product.join(".lock"), "so: another product build")
@@ -147,7 +142,6 @@ pub(crate) fn lock_product_dir(product: &Path) -> Result<FileLock, String> {
 
 /// Take the exclusive `flock` of the file `path` (made if absent), held until the returned lock is
 /// dropped; when another holder has it, print `<who> holds <path>; waiting for it to finish` and wait.
-#[allow(clippy::incompatible_msrv)]
 pub(crate) fn lock_exclusive(path: &Path, who: &str) -> Result<FileLock, String> {
     let file = fs::OpenOptions::new().create(true).truncate(false).write(true).open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     lock_file_exclusive(file, || eprintln!("{who} holds {}; waiting for it to finish", path.display())).map_err(|e| format!("{}: {e}", path.display()))
@@ -155,7 +149,6 @@ pub(crate) fn lock_exclusive(path: &Path, who: &str) -> Result<FileLock, String>
 
 /// XTASK-FILE-LOCK: the exclusive `flock` of the open `file`, waiting for another holder (`waiting` is called first
 /// when one holds it).
-#[allow(clippy::incompatible_msrv)]
 pub(crate) fn lock_file_exclusive(file: fs::File, waiting: impl FnOnce()) -> std::io::Result<FileLock> {
     match file.try_lock() {
         Ok(()) => return Ok(FileLock(file)),
