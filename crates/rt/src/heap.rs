@@ -183,6 +183,12 @@ pub const LARGE_KEEP_BYTES: usize = 64 << 20;
 pub const KEEP_LARGE_BYTES: usize = 16 << 20;
 /// The most [`Heap::set_keep_large`] accepts.
 pub const KEEP_LARGE_MAX: usize = 1 << 40;
+/// Bytes of an exiting thread's kept large blocks handed over to the next large allocation of
+/// any thread (D-3.13), within the bound above. [`Heap::set_handover_large`] changes it (the
+/// tunable `niji.malloc.handover_large_bytes`, at most [`KEEP_LARGE_MAX`]).
+pub const HANDOVER_LARGE_BYTES: usize = 2 << 20;
+/// Blocks the hand-over pool holds at most.
+const HANDOVER_SLOTS: usize = 4;
 /// Empty slabs a shard keeps resident (D-3.33): past this many, releasing a slab gives the
 /// pages of the oldest resident one back to the kernel. [`Heap::set_keep_empty`] changes it
 /// (the tunable `niji.malloc.keep_empty_slabs`).
@@ -628,6 +634,17 @@ pub struct Heap {
     large_bound: AtomicUsize,
     /// The bytes setting of that bound, plus one; 0 is [`KEEP_LARGE_BYTES`].
     keep_large: AtomicUsize,
+    /// The hand-over pool (D-3.13): exited threads' kept large blocks for any thread's next large
+    /// allocation, entries (address, length, stamp), oldest first, under the large lock. Its
+    /// bytes count in `large_kept`.
+    handover: [AtomicUsize; 3 * HANDOVER_SLOTS],
+    handover_n: AtomicUsize,
+    /// Bytes in the hand-over pool: nonzero exactly while it holds a block, read without a lock.
+    handover_bytes: AtomicUsize,
+    /// Process-wide large operations made while the pool holds a block: the clock its stamps read.
+    handover_clock: AtomicUsize,
+    /// The pool's allowance, plus one; 0 is [`HANDOVER_LARGE_BYTES`].
+    handover_large: AtomicUsize,
     /// Caches in use by a thread (not parked).
     live_caches: AtomicUsize,
     /// Empty slabs a shard keeps resident, plus one; 0 is [`KEEP_EMPTY`] (the heap stays all
@@ -914,6 +931,11 @@ impl Heap {
             large_kept: AtomicUsize::new(0),
             large_bound: AtomicUsize::new(0),
             keep_large: AtomicUsize::new(0),
+            handover: [const { AtomicUsize::new(0) }; 3 * HANDOVER_SLOTS],
+            handover_n: AtomicUsize::new(0),
+            handover_bytes: AtomicUsize::new(0),
+            handover_clock: AtomicUsize::new(0),
+            handover_large: AtomicUsize::new(0),
             live_caches: AtomicUsize::new(0),
             keep_empty: AtomicUsize::new(0),
             peak_mapped: AtomicUsize::new(0),
@@ -964,6 +986,14 @@ impl Heap {
     pub fn set_keep_large(&self, bytes: usize) {
         self.keep_large.store(bytes.min(KEEP_LARGE_MAX) + 1, Relaxed);
         self.reset_large_bound();
+    }
+
+    /// Hand at most `bytes` of an exiting thread's kept large blocks over to the next large
+    /// allocations of any thread (D-3.13; default [`HANDOVER_LARGE_BYTES`]; above
+    /// [`KEEP_LARGE_MAX`] is that; 0 hands none over). Meant for start-up; a later call applies
+    /// from the next thread exit.
+    pub fn set_handover_large(&self, bytes: usize) {
+        self.handover_large.store(bytes.min(KEEP_LARGE_MAX) + 1, Relaxed);
     }
 
     /// Empty slabs a shard keeps resident (D-3.33).
@@ -1555,8 +1585,8 @@ impl Heap {
         Some(id)
     }
 
-    /// Park the calling thread's cache (its thread is exiting): its kept large blocks stay with
-    /// it within the large bound,
+    /// Park the calling thread's cache (its thread is exiting): its newest large blocks go to the
+    /// hand-over pool within its allowance and the rest are unmapped,
     /// its empty slabs stay warm within the shard's kept budget and go to the shard past it,
     /// its slabs with live blocks stay with it, and the next new thread on its shard takes it
     /// over (D-3.11, D-3.33).
@@ -1602,7 +1632,7 @@ impl Heap {
         }
     }
 
-    /// The identifiers of the parked caches holding a kept large block but the warm head, warm below the head of
+    /// The identifiers of the parked caches holding a kept large block, warm below the head of
     /// their shard's pool, or holding empty slabs past what the head keeps warm (D-3.33), written
     /// into `out`; returns how many were found, counting those that did not fit. Each pool is
     /// read under its lock. Self-test only.
@@ -1618,7 +1648,7 @@ impl Heap {
                     .filter(|&c| k.class(c, K_CUR).checked_sub(1).is_some_and(|s| Self::live_bits(&k, self.record(pages, s), c) == 0))
                     .map(|c| Self::touched(&k, c))
                     .sum();
-                if (warm && !head) || empty > allowed || (!(head && warm) && Self::kept_large(&k) != 0) {
+                if (warm && !head) || empty > allowed || Self::kept_large(&k) != 0 {
                     if let Some(slot) = out.get_mut(n) {
                         *slot = id;
                     }
@@ -1637,35 +1667,16 @@ impl Heap {
     fn park_cache<S: Sys, P: Pages>(&self, sys: &S, pages: &P, c: &Cache<'_>) {
         self.live_caches.fetch_sub(1, AcqRel);
         self.reset_large_bound();
+        self.hand_over(Shared, sys, pages, c);
         self.collect(sys, pages, c);
         let sh = &self.shards[uz(c.get(C_SHARD)) % SHARDS];
-        let slabs = self.cool(sys, pages, c, self.keep_empty() * SLAB);
-        // Its kept large blocks stay with it, for its next thread, within the process-wide bound.
-        let warm = self.keep_parked_large(sys, pages, c) || slabs;
+        let warm = self.cool(sys, pages, c, self.keep_empty() * SLAB);
         pages.race_point(RacePoint::Parking);
-        // The warm cache it displaces gives its empty slabs and large blocks back and stays parked, cold.
+        // The warm cache it displaces gives its empty slabs back and stays parked, cold.
         if let Some(w) = self.push_parked(sys, pages, sh, c, if warm { PARKED_WARM } else { PARKED }) {
-            self.chill(sys, pages, &w);
+            self.cool(sys, pages, &w, 0);
             self.push_parked(sys, pages, sh, &w, PARKED);
         }
-    }
-
-    /// Parking cache `c`: its oldest kept large blocks go while the process keeps more than its
-    /// large bound (just lowered for the exiting thread). Whether any stay (D-3.13).
-    fn keep_parked_large<S: Sys, P: Pages>(&self, sys: &S, pages: &P, c: &Cache<'_>) -> bool {
-        while Self::kept_large(c) != 0 && self.large_kept.load(Relaxed) > self.large_bound.load(Relaxed) {
-            self.drop_large(Shared, sys, pages, c, Self::kept_large(c) - 1);
-        }
-        Self::kept_large(c) != 0
-    }
-
-    /// Make parked cache `k` cold: its empty slabs back to their shards and its kept large
-    /// blocks unmapped (D-3.33). Whether it held a large block.
-    fn chill<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>) -> bool {
-        self.cool(sys, pages, k, 0);
-        let large = Self::kept_large(k) != 0;
-        self.drop_large(Shared, sys, pages, k, 0);
-        large
     }
 
     /// Put cache `c` in `sh`'s pool, parked as `how`. Warmth is settled under the pool's lock,
@@ -2672,7 +2683,7 @@ impl Heap {
     }
 
     /// Release memory to the kernel (`malloc_trim`): the calling thread's kept large blocks and
-    /// pending slabs, every parked cache's warm empty slabs (back to their shards) and kept large blocks, then the
+    /// pending slabs, the hand-over pool's large blocks, every parked cache's warm empty slabs (back to their shards), then the
     /// pages of every empty slab the shards hold that an earlier trim did not discard already.
     /// True if any memory was released.
     pub fn trim<S: Sys, P: Pages>(&self, sys: &S, pages: &P) -> bool {
@@ -2682,6 +2693,7 @@ impl Heap {
             crate::with_mode!(m => self.drop_large(m, sys, pages, &k, 0));
             self.collect(sys, pages, &k);
         }
+        released |= crate::with_mode!(m => self.shed_handover(m, sys, pages, usize::MAX));
         // Parked caches have no thread to collect their remote frees: take each pool out,
         // collect as their owner, give back its warm empty slabs, and put it back cold.
         for sh in &self.shards {
@@ -2695,7 +2707,7 @@ impl Heap {
                 id = k.get(C_POOL);
                 self.collect(sys, pages, &k);
                 if k.get(C_PARKED) == PARKED_WARM {
-                    released |= self.chill(sys, pages, &k);
+                    self.cool(sys, pages, &k, 0);
                 }
                 self.push_parked(sys, pages, sh, &k, PARKED);
             }

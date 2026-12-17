@@ -1,0 +1,4 @@
+no-hand-over | crates/rt/src/heap.rs | lit:        self.hand_over(Shared, sys, pages, c); ==>         self.drop_large(Shared, sys, pages, c, 0); | cargo test -p niji-boundary --features selftest --test heap_threads an_exited_threads_large_block | msg:mapped a new large block
+pool-not-shed-first | crates/rt/src/heap/large.rs | lit:            self.shed_handover(m, sys, pages, len); ==>  | cargo test -p niji-rt --test heap_and_sync a_live_thread_keeps_reusing | msg:was not reused|made new mappings
+pool-never-ages | crates/rt/src/heap/large.rs | lit:|_, _, age| age >= uz(LARGE_AGE) ==> |_, _, age| age == usize::MAX | cargo test -p niji-rt --test heap_and_sync exited_threads_leave_no_empty_slab | msg:unmapped once aged
+tunable-unread | crates/core/src/config.rs | lit:        b"niji.malloc.handover_large_bytes" => Key::HandoverLargeBytes, ==>  | cargo test -p niji --lib keep_large_bytes | msg:assertion

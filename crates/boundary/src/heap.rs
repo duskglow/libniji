@@ -1477,7 +1477,8 @@ pub fn perturb_from_start(tunable: Option<u8>) {
 /// The C heap's tunables at start-up, from the value of `GLIBC_TUNABLES` at `value` (an
 /// environment entry's value address): sets the kept empty slabs per shard from
 /// `niji.malloc.keep_empty_slabs` (D-3.33) and the kept large bytes from
-/// `niji.malloc.keep_large_bytes` (D-3.13; a secure process keeps the defaults) and answers
+/// `niji.malloc.keep_large_bytes` and `niji.malloc.handover_large_bytes` (D-3.13; a secure
+/// process keeps the defaults) and answers
 /// `glibc.malloc.perturb` for [`perturb_from_start`]. Cold and out of line, so a process
 /// without `GLIBC_TUNABLES` pays one test for both: a second reader inlined into
 /// `runtime::start` cost every start an out-of-line environment scan (HEAP-RELEASE-EMPTY-3).
@@ -1487,6 +1488,9 @@ pub fn tunables_from_start(value: usize, secure: bool) -> Option<u8> {
     let text = crate::strz::env_value(value);
     if let Some(n) = niji::config::Tunables::malloc_keep_empty_slabs(text, secure) {
         HEAP.set_keep_empty(n);
+    }
+    if let Some(n) = niji::config::Tunables::malloc_handover_large_bytes(text, secure) {
+        HEAP.set_handover_large(n);
     }
     if let Some(n) = niji::config::Tunables::malloc_keep_large_bytes(text, secure) {
         HEAP.set_keep_large(n);

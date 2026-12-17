@@ -86,6 +86,8 @@ pub(super) fn tunables(text: Option<&[u8]>, secure: bool) -> ! {
     let keep_empty = text.and_then(|t| Tunables::malloc_keep_empty_slabs(t, secure)).unwrap_or(niji_rt::heap::KEEP_EMPTY);
     let keep_large = text.and_then(|t| Tunables::malloc_keep_large_bytes(t, secure));
     let keep_large = keep_large.unwrap_or(niji_rt::heap::KEEP_LARGE_BYTES);
+    let handover = text.and_then(|t| Tunables::malloc_handover_large_bytes(t, secure));
+    let handover = handover.unwrap_or(niji_rt::heap::HANDOVER_LARGE_BYTES);
     let flag = |v: Option<bool>, default: bool| u64::from(v.unwrap_or(default));
     let size = |v: Option<usize>| v.and_then(|v| u64::try_from(v).ok()).unwrap_or(0);
     let mut o = Out::new();
@@ -108,6 +110,7 @@ pub(super) fn tunables(text: Option<&[u8]>, secure: bool) -> ! {
     o.put(b"\n");
     tunable(&mut o, b"niji.cpu.rep_movsb_threshold", size(t.rep_movsb_threshold), (0x100, u64::MAX), true);
     tunable(&mut o, b"niji.cpu.rep_stosb_threshold", size(t.rep_stosb_threshold), (1, u64::MAX), true);
+    tunable(&mut o, b"niji.malloc.handover_large_bytes", size(Some(handover)), (0, size(Some(niji_rt::heap::KEEP_LARGE_MAX))), false);
     tunable(&mut o, b"niji.malloc.keep_empty_slabs", size(Some(keep_empty)), (0, size(Some(niji_rt::heap::KEEP_EMPTY_MAX))), false);
     let large_max = size(Some(niji_rt::heap::KEEP_LARGE_MAX));
     tunable(&mut o, b"niji.malloc.keep_large_bytes", size(Some(keep_large)), (0, large_max), false);

@@ -261,7 +261,7 @@ fn threads_exiting_together_leave_only_their_pools_head_warm() {
                     for p in live {
                         m::free(p as *mut c_void);
                     }
-                    // A kept large block, which only the pool's warm head may keep (D-3.13).
+                    // A kept large block: it goes to the hand-over pool, never stays parked (D-3.13).
                     m::free(m::malloc(1 << 20));
                     go.wait();
                     selftest::park_heap_cache();
@@ -300,46 +300,35 @@ fn large_blocks_are_reused_within_a_thread() {
 }
 
 #[test]
-fn a_parked_caches_large_block_serves_the_thread_that_takes_it_over() {
-    // Trace: no spec clause (D-3.13, D-3.33: a parked warm cache keeps its large blocks within
-    // the process-wide bound, so thread create+exit with a large block costs no new mapping).
+fn an_exited_threads_large_block_serves_the_next_thread() {
+    // Trace: no spec clause (D-3.13: an exiting thread hands its kept large blocks over, within the
+    // hand-over allowance, to the next large allocation of any thread, so thread create+exit with
+    // a large block costs no new mapping; parked caches keep none).
     let _g = serial();
     assert_eq!(m::mallopt(-6, 0), 1, "M_PERTURB off");
-    // As in `a_new_thread_takes_over_a_parked_cache`: both threads on CPU 0; another thread may
-    // take the first one's cache in between, so only a round where the second thread took over
-    // the first one's cache decides, and it must get the first one's block back.
+    // An empty pool: an earlier test's exited threads may have left blocks in it.
+    m::malloc_trim(0);
     let run = |touch: bool| {
         std::thread::spawn(move || {
-            pin_to_cpu0();
             let p = m::malloc(1 << 20) as usize;
-            // A new mapping reads zero; the kept block still holds the first thread's bytes.
+            // A new mapping reads zero; the handed-over block still holds the first thread's bytes.
             let was = get(p, 1)[0];
             if touch {
                 s::memset(p as *mut c_void, 0x5A, 1 << 20);
             }
-            let id = selftest::heap_cache_id();
             m::free(p as *mut c_void);
             selftest::park_heap_cache();
-            (p, id, was)
+            (p, was)
         })
         .join()
         .unwrap()
     };
-    let (mut seen, mut took) = (Vec::new(), false);
-    for _ in 0..5 {
-        let (p, id, _) = run(true);
-        let (q, id2, was) = run(false);
-        if id2 == id {
-            assert_eq!((q, was), (p, 0x5A), "the thread that took over the parked cache mapped a new large block");
-            let mut ids = [0u64; 64];
-            let n = selftest::parked_heap_caches_holding(&mut ids);
-            assert_eq!(n, 0, "a parked cache other than its pool's warm head keeps large blocks: {:?}", &ids[..n.min(ids.len())]);
-            took = true;
-            break;
-        }
-        seen.push((p, id, q, id2));
-    }
-    assert!(took, "the second thread never took over the first one's cache: {seen:x?}");
+    let (p, _) = run(true);
+    let (q, was) = run(false);
+    assert_eq!((q, was), (p, 0x5A), "the next thread mapped a new large block");
+    let mut ids = [0u64; 64];
+    let n = selftest::parked_heap_caches_holding(&mut ids);
+    assert_eq!(n, 0, "a parked cache keeps large blocks: {:?}", &ids[..n.min(ids.len())]);
 }
 
 // ------------------------------------------------------------------ Rust's `realloc` (HEAP-CUTS C2)
