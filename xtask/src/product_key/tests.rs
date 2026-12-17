@@ -313,3 +313,70 @@ fn dependencies_and_includes() {
     let err = closure(&x).unwrap_err();
     assert!(err.contains("(root):2: an include of no literal path"), "{err}");
 }
+
+/// The include `src` starts with at its first `include*` token, if any.
+fn first_include(src: &str) -> Option<Include> {
+    let l = Lexed::of("t.rs", src).unwrap();
+    (0..l.toks.len()).find_map(|i| include_at(&l, i))
+}
+
+// PRODUCT-KEY-QUALIFIED-INCLUDE: no spec clause (tooling). An include macro reads the same file whether it is named
+// plain or by `std::`, `core::`, `::std::` or `::core::` (each of the three macros); any other path to a macro of that
+// name is a form the scan cannot follow, never a silent skip; a name that is no macro call is no include.
+#[test]
+fn qualified_include_forms() {
+    let path = |p: &str| Some(Include::Path(p.to_string()));
+    for prefix in ["", "std::", "core::", "::std::", "::core::"] {
+        for mac in ["include", "include_str", "include_bytes"] {
+            let src = format!("const X: &[u8] = {prefix}{mac}!(\"d/x.bin\");\n");
+            assert_eq!(first_include(&src), path("d/x.bin"), "{src}");
+            let out = format!("const X: &str = {prefix}{mac}!(concat!(env!(\"OUT_DIR\"), \"/g.rs\"));\n");
+            assert_eq!(first_include(&out), Some(Include::OutDir), "{out}");
+        }
+    }
+    for src in [
+        "const X: &str = crate::include_str!(\"x\");\n",
+        "const X: &str = m::include_str!(\"x\");\n",
+        "const X: &str = a::std::include_str!(\"x\");\n",
+        "const X: &str = ::include_str!(\"x\");\n",
+        "const X: &str = std::include_str!(concat!(\"a\", \"b\"));\n",
+    ] {
+        assert_eq!(first_include(src), Some(Include::Other), "{src}");
+    }
+    for src in ["fn include() {}\n", "let x = m.include_str;\n", "use std::include_str;\n"] {
+        assert_eq!(first_include(src), None, "{src}");
+    }
+
+    // A taken module, a dependency crate and a `main.rs` part each take the file a path-qualified include names.
+    let main = MAIN.replace("    0\n", "    ::core::include_bytes!(\"root.bin\").len() as u8\n");
+    let x = tree(
+        "qualified",
+        &[
+            ("build.rs", "fn main() {}\n"),
+            ("src/main.rs", &main),
+            ("src/a.rs", "pub(crate) fn run() {}\nconst Q: &str = std::include_str!(\"a/q.tsv\");\n"),
+            ("src/b.rs", ""),
+            ("src/c.rs", ""),
+            ("src/d.rs", ""),
+            ("src/e.rs", ""),
+        ],
+    );
+    let want = set(&["build.rs", "src/a.rs", "src/a/q.tsv", "src/root.bin"]);
+    assert_eq!(closure(&x).unwrap().files, want);
+    fs::write(x.join("src/a.rs"), "pub(crate) fn run() {}\nconst Q: &str = crate::include_str!(\"a/q.tsv\");\n")
+        .unwrap();
+    let err = closure(&x).unwrap_err();
+    assert!(err.starts_with("src/a.rs:2: an include of no literal path"), "{err}");
+    let x = tree(
+        "qualified-dep",
+        &[
+            ("Cargo.toml", "[package]\nname = \"xtask\"\n\n[dependencies]\np = { path = \"../crates/p\" }\n"),
+            ("../Cargo.toml", "[workspace]\n"),
+            ("../crates/p/Cargo.toml", "[dependencies]\n"),
+            ("../crates/p/src/lib.rs", "pub const X: &str = ::std::include_str!(\"../data/x.txt\");\n"),
+            ("../crates/p/data/x.txt", "x\n"),
+        ],
+    );
+    let files = ["../crates/p/Cargo.toml", "../crates/p/data/x.txt", "../crates/p/src/lib.rs"];
+    assert_eq!(deps(&x).unwrap().files, set(&files));
+}

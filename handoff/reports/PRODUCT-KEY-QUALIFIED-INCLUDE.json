@@ -1,0 +1,42 @@
+{
+ "task": "PRODUCT-KEY-QUALIFIED-INCLUDE",
+ "result": "product key follows std::/core::/::std::/::core:: include macros; other qualified paths fail closed",
+ "branch": "task/product-key-qualified-include",
+ "head": "344120da6",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "pkqi-gate"
+  },
+  {
+   "host": "mei",
+   "label": "pkqi-plants"
+  },
+  {
+   "host": "mei",
+   "label": "pkqi-xtask"
+  },
+  {
+   "host": "mei",
+   "label": "pkqi-precheck"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "affected escalates xtask/src/product_key.rs to FULL (train); ran cargo test -p xtask and precheck instead",
+  "no include in xtask or its linked crates used a qualified form before this change"
+ ],
+ "refused": [
+  "ssh mei with a heredoc in the same Bash call as cat >> (hook: heredoc in ssh/remote command); redone via Write + cat, no ssh"
+ ],
+ "impact": [
+  {
+   "kind": "correctness",
+   "what": "product cache key covers files named by path-qualified include macros (no stale hit)",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  }
+ ]
+}
