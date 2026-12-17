@@ -45,7 +45,7 @@ would mean the page-sized emptied case also faults.
 
 ## Gate
 
-Gate catalog-map-fallback-2-gate on 00b6dc784: one red, `hot_text_products::init_dynamic_empty_main_stays_within_its_instruction_bound`
+Gate catalog-map-fallback-2-gate on 00b6dc784 (listed as SUPERSEDED in the hand-back, with this reason): one red, `hot_text_products::init_dynamic_empty_main_stays_within_its_instruction_bound`
 (fast profile, Haswell-EP row `DYN_START_RATIO` 13655: measured 12233, more than 10% under, "tighten"). An
 empty main never loads a catalog. The same test fails identically (12233) at the merge base (job catalog-map-fallback-2-products-base-2), so it predates this branch; flagged #13315 (any Haswell gate selecting niji-products hits it). Not tightened here.
 
