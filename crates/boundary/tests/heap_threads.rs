@@ -261,6 +261,8 @@ fn threads_exiting_together_leave_only_their_pools_head_warm() {
                     for p in live {
                         m::free(p as *mut c_void);
                     }
+                    // A kept large block, which only the pool's warm head may keep (D-3.13).
+                    m::free(m::malloc(1 << 20));
                     go.wait();
                     selftest::park_heap_cache();
                 })
@@ -295,6 +297,46 @@ fn large_blocks_are_reused_within_a_thread() {
     })
     .join()
     .unwrap();
+}
+
+#[test]
+fn a_parked_caches_large_block_serves_the_thread_that_takes_it_over() {
+    // Trace: no spec clause (D-3.13, D-3.33: a parked warm cache keeps its large blocks within
+    // the process-wide bound, so thread create+exit with a large block costs no new mapping).
+    let _g = serial();
+    assert_eq!(m::mallopt(-6, 0), 1, "M_PERTURB off");
+    // As in `a_new_thread_takes_over_a_parked_cache`: both threads on CPU 0; another thread may
+    // take the first one's cache in between, so only a round where the second thread took over
+    // the first one's cache decides, and it must get the first one's block back.
+    let run = |touch: bool| {
+        std::thread::spawn(move || {
+            pin_to_cpu0();
+            let p = m::malloc(1 << 20) as usize;
+            if touch {
+                s::memset(p as *mut c_void, 0x5A, 1 << 20);
+            }
+            let id = selftest::heap_cache_id();
+            m::free(p as *mut c_void);
+            selftest::park_heap_cache();
+            (p, id)
+        })
+        .join()
+        .unwrap()
+    };
+    let mut seen = Vec::new();
+    for _ in 0..5 {
+        let (p, id) = run(true);
+        let (q, id2) = run(false);
+        if id2 == id {
+            assert_eq!(q, p, "the thread that took over the parked cache mapped a new large block");
+            let mut ids = [0u64; 64];
+            let n = selftest::parked_heap_caches_holding(&mut ids);
+            assert_eq!(n, 0, "a parked cache other than its pool's warm head keeps large blocks: {:?}", &ids[..n.min(ids.len())]);
+            return;
+        }
+        seen.push((p, id, q, id2));
+    }
+    panic!("the second thread never took over the first one's cache: {seen:x?}");
 }
 
 // ------------------------------------------------------------------ Rust's `realloc` (HEAP-CUTS C2)

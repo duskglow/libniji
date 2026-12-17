@@ -1,0 +1,2 @@
+no-hand-over | crates/rt/src/heap.rs | lit:        let warm = self.keep_parked_large(sys, pages, c) || slabs; ==>         let warm = { self.drop_large(Shared, sys, pages, c, 0); slabs }; | cargo test -p niji-boundary --features selftest --test heap_threads a_parked_caches_large_block | msg:mapped a new large block
+displaced-keeps-large | crates/rt/src/heap.rs | lit:        self.drop_large(Shared, sys, pages, k, 0); ==> | cargo test -p niji-boundary --features selftest --test heap_threads threads_exiting_together | msg:parked caches hold more than the head

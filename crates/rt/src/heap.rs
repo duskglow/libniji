@@ -1555,7 +1555,7 @@ impl Heap {
         Some(id)
     }
 
-    /// Park the calling thread's cache (its thread is exiting): its large blocks are unmapped,
+    /// Park the calling thread's cache (its thread is exiting): its kept large blocks stay with it within the large bound,
     /// its empty slabs stay warm within the shard's kept budget and go to the shard past it,
     /// its slabs with live blocks stay with it, and the next new thread on its shard takes it
     /// over (D-3.11, D-3.33).
@@ -1601,7 +1601,7 @@ impl Heap {
         }
     }
 
-    /// The identifiers of the parked caches holding a kept large block, warm below the head of
+    /// The identifiers of the parked caches holding a kept large block but the warm head, warm below the head of
     /// their shard's pool, or holding empty slabs past what the head keeps warm (D-3.33), written
     /// into `out`; returns how many were found, counting those that did not fit. Each pool is
     /// read under its lock. Self-test only.
@@ -1617,7 +1617,7 @@ impl Heap {
                     .filter(|&c| k.class(c, K_CUR).checked_sub(1).is_some_and(|s| Self::live_bits(&k, self.record(pages, s), c) == 0))
                     .map(|c| Self::touched(&k, c))
                     .sum();
-                if (warm && !head) || empty > allowed || Self::kept_large(&k) != 0 {
+                if (warm && !head) || empty > allowed || (!(head && warm) && Self::kept_large(&k) != 0) {
                     if let Some(slot) = out.get_mut(n) {
                         *slot = id;
                     }
@@ -1634,18 +1634,37 @@ impl Heap {
     #[cold]
     #[inline(never)]
     fn park_cache<S: Sys, P: Pages>(&self, sys: &S, pages: &P, c: &Cache<'_>) {
-        self.drop_large(Shared, sys, pages, c, 0);
         self.live_caches.fetch_sub(1, AcqRel);
         self.reset_large_bound();
         self.collect(sys, pages, c);
         let sh = &self.shards[uz(c.get(C_SHARD)) % SHARDS];
-        let warm = self.cool(sys, pages, c, self.keep_empty() * SLAB);
+        let slabs = self.cool(sys, pages, c, self.keep_empty() * SLAB);
+        // Its kept large blocks stay with it, for its next thread, within the process-wide bound.
+        let warm = self.keep_parked_large(sys, pages, c) || slabs;
         pages.race_point(RacePoint::Parking);
-        // The warm cache it displaces gives its empty slabs back and stays parked, cold.
+        // The warm cache it displaces gives its empty slabs and large blocks back and stays parked, cold.
         if let Some(w) = self.push_parked(sys, pages, sh, c, if warm { PARKED_WARM } else { PARKED }) {
-            self.cool(sys, pages, &w, 0);
+            self.chill(sys, pages, &w);
             self.push_parked(sys, pages, sh, &w, PARKED);
         }
+    }
+
+    /// Parking cache `c`: its oldest kept large blocks go while the process keeps more than its
+    /// large bound (just lowered for the exiting thread). Whether any stay (D-3.13).
+    fn keep_parked_large<S: Sys, P: Pages>(&self, sys: &S, pages: &P, c: &Cache<'_>) -> bool {
+        while Self::kept_large(c) != 0 && self.large_kept.load(Relaxed) > self.large_bound.load(Relaxed) {
+            self.drop_large(Shared, sys, pages, c, Self::kept_large(c) - 1);
+        }
+        Self::kept_large(c) != 0
+    }
+
+    /// Make parked cache `k` cold: its empty slabs back to their shards and its kept large
+    /// blocks unmapped (D-3.33). Whether it held a large block.
+    fn chill<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>) -> bool {
+        self.cool(sys, pages, k, 0);
+        let large = Self::kept_large(k) != 0;
+        self.drop_large(Shared, sys, pages, k, 0);
+        large
     }
 
     /// Put cache `c` in `sh`'s pool, parked as `how`. Warmth is settled under the pool's lock,
@@ -2652,7 +2671,7 @@ impl Heap {
     }
 
     /// Release memory to the kernel (`malloc_trim`): the calling thread's kept large blocks and
-    /// pending slabs, every parked cache's warm empty slabs (back to their shards), then the
+    /// pending slabs, every parked cache's warm empty slabs (back to their shards) and kept large blocks, then the
     /// pages of every empty slab the shards hold that an earlier trim did not discard already.
     /// True if any memory was released.
     pub fn trim<S: Sys, P: Pages>(&self, sys: &S, pages: &P) -> bool {
@@ -2675,7 +2694,7 @@ impl Heap {
                 id = k.get(C_POOL);
                 self.collect(sys, pages, &k);
                 if k.get(C_PARKED) == PARKED_WARM {
-                    self.cool(sys, pages, &k, 0);
+                    released |= self.chill(sys, pages, &k);
                 }
                 self.push_parked(sys, pages, sh, &k, PARKED);
             }
