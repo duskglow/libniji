@@ -806,6 +806,18 @@ mod job_label {
         pub(super) fn new(s: &str) -> Self {
             JobLabel(s.to_string())
         }
+        /// The label `~/bin/jobrun` stores a job typed as `typed` under in a role whose `.synced` names `story`: the
+        /// rule of `~/bin/joblabel --story` (lower case; for a story id with a capital letter, `<story-id>-` in front
+        /// unless the label already starts with the id followed by `-`, `.`, `_` or nothing). A label given in full
+        /// stays as it is (case aside).
+        pub(super) fn stored(story: &str, typed: &str) -> Self {
+            let (l, want) = (typed.to_ascii_lowercase(), story.to_ascii_lowercase());
+            let full = l.strip_prefix(want.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', '.', '_']));
+            if story.bytes().any(|c| c.is_ascii_uppercase()) && !full {
+                return JobLabel(format!("{want}-{l}"));
+            }
+            JobLabel(l)
+        }
         /// `dir/<label><suffix>`.
         pub(super) fn file_in(&self, dir: &Path, suffix: &str) -> PathBuf {
             dir.join(format!("{}{suffix}", self.0))
@@ -1077,19 +1089,32 @@ fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
     }
     let synced = read_kv(&root.join(".synced"));
     let (mut red, mut wait, mut notes) = (Vec::new(), Vec::new(), Vec::new());
-    let mut mine = BTreeSet::new();
+    // Each typed label with the labels it may be stored under: first the one jobrun gives it in this role (the story
+    // prefix of `~/bin/joblabel`), then the label exactly as typed (a job run outside a role keeps it).
+    let story = opts.story.clone().or_else(|| synced.get("story").cloned()).unwrap_or_default();
+    let mut typed = Vec::new();
     for lab in &opts.jobs {
         match lab.rsplit_once(':') {
             Some((h, l)) if h != opts.host => notes.push(format!("{l} on {h}: another host; `ops handback-check` judges it (or run precheck there)")),
-            Some((_, l)) => {
-                mine.insert(JobLabel::new(l));
-            }
-            None => {
-                mine.insert(JobLabel::new(lab));
-            }
+            Some((_, l)) => typed.push(l),
+            None => typed.push(lab.as_str()),
         }
     }
-    let rows = jobs_rows(&opts.logs, &mine);
+    let candidates = |l: &str| {
+        let stored = JobLabel::stored(&story, l);
+        let given = JobLabel::new(l);
+        if stored == given { vec![stored] } else { vec![stored, given] }
+    };
+    let all: BTreeSet<JobLabel> = typed.iter().flat_map(|l| candidates(l)).collect();
+    let rows = jobs_rows(&opts.logs, &all);
+    let mine: BTreeSet<JobLabel> = typed
+        .iter()
+        .map(|l| {
+            let c = candidates(l);
+            let found = c.iter().find(|j| rows.contains_key(*j) || j.file_in(&opts.logs, ".log").exists()).cloned();
+            found.unwrap_or_else(|| c[0].clone())
+        })
+        .collect();
     for lab in &mine {
         let log_path = lab.file_in(&opts.logs, ".log");
         let log = fs::read(&log_path).map(|b| String::from_utf8_lossy(&b).into_owned());
@@ -1097,7 +1122,7 @@ fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
             if log.is_ok() {
                 wait.push(format!("{lab}: queued or running (a log, no jobs.tsv row): `~/bin/jobwait {lab}`; handing back now is PENDING JOBS"));
             } else {
-                red.push(format!("{lab}: no job (no log, no jobs.tsv row in {}): a label is exactly the one given to ~/bin/jobrun", opts.logs.display()));
+                red.push(format!("{lab}: no job (no log, no jobs.tsv row in {}): a label is the one given to ~/bin/jobrun, stored with the story prefix of ~/bin/joblabel", opts.logs.display()));
             }
             continue;
         };
@@ -1512,6 +1537,12 @@ mod tests {
     /// role's `.synced` holds content tree `c..c` on merge base `b..b`, and its `src/a.rs` was written after the jobs
     /// started, so a job that tested other content is stale.
     fn jobs_case(story: &str, jobs: &[(&str, &str, &str, String)]) -> Verdict {
+        let typed: Vec<String> = jobs.iter().map(|j| j.0.to_string()).collect();
+        jobs_case_typed(story, jobs, &typed)
+    }
+
+    /// [`jobs_case`] with the labels precheck is given (`--jobs`) apart from the labels the jobs are stored under.
+    fn jobs_case_typed(story: &str, jobs: &[(&str, &str, &str, String)], typed: &[String]) -> Verdict {
         let tmp = std::env::temp_dir().join(format!("xtask-precheck-jobs-{}-{:?}", std::process::id(), std::thread::current().id()));
         let _ = fs::remove_dir_all(&tmp);
         let (role, logs) = (tmp.join("role"), tmp.join("logs"));
@@ -1532,7 +1563,7 @@ mod tests {
         set_all(&logs.join(".tested"), now - Duration::from_secs(2 * 3600));
         fs::File::open(role.join("src/a.rs")).unwrap().set_modified(now - Duration::from_secs(3600)).unwrap();
         let opts = Opts {
-            jobs: jobs.iter().map(|j| j.0.to_string()).collect(),
+            jobs: typed.to_vec(),
             logs,
             host: "fixturehost".into(),
             story: Some(story.into()),
@@ -1585,6 +1616,53 @@ mod tests {
         for (bad, why) in [("plants-timeout-pressure-2-base-dirty", "dirty worktree"), ("plants-timeout-pressure-2-base-head", "the merge base is bbbbbbbbb"), ("plants-timeout-pressure-2-base-nobase", "synced without --base")] {
             let l = named(bad);
             assert!(l.len() == 1 && l[0].contains("a baseline that did not run on the merge base") && l[0].contains(why) && l[0].contains("sync it with `--base`"), "{bad} is a baseline off the merge base ({why}): {l:?}");
+        }
+    }
+
+    #[test]
+    fn a_short_label_finds_the_job_jobrun_stored_under_the_story_prefix() {
+        // no spec clause: precheck jobs check (PRECHECK-JOBLABEL). jobrun stores `tgc-cost3-gate-2` run in a role of
+        // story TIME-GETTIMEOFDAY-COST as `time-gettimeofday-cost-tgc-cost3-gate-2` (~/bin/joblabel); the short label,
+        // the full one and a host-qualified one all find that green job; a label with no job anywhere stays red.
+        let c = "c".repeat(40);
+        let rec = format!("tree={h}-clean\nhead={h}\nmerge_base={b}\ncontent_tree={c}\n", h = "2".repeat(40), b = "b".repeat(40));
+        let jobs = [("time-gettimeofday-cost-tgc-cost3-gate-2", "gate", "affected: ok (1 suites, 3 passed)\n", rec)];
+        for typed in ["tgc-cost3-gate-2", "TGC-cost3-gate-2", "time-gettimeofday-cost-tgc-cost3-gate-2", "fixturehost:tgc-cost3-gate-2"] {
+            let v = jobs_case_typed("TIME-GETTIMEOFDAY-COST", &jobs, &[typed.to_string()]);
+            assert_eq!(v.level, Level::Ok, "{typed} finds the stored job: {:?}", v.lines);
+        }
+        let v = jobs_case_typed("TIME-GETTIMEOFDAY-COST", &jobs, &["tgc-cost3-gate-3".to_string()]);
+        assert_eq!(v.level, Level::Red, "{:?}", v.lines);
+        assert!(v.lines.iter().any(|l| l.contains("time-gettimeofday-cost-tgc-cost3-gate-3: no job (no log, no jobs.tsv row in ")), "{:?}", v.lines);
+    }
+
+    #[test]
+    fn the_stored_label_is_joblabels_rule() {
+        // no spec clause: PRECHECK-JOBLABEL. JobLabel::stored is ~/bin/joblabel --story's rule: pinned to fixed cases,
+        // and to the installed helper's output when it is installed beside jobrun.
+        let cases = [
+            ("TIME-GETTIMEOFDAY-COST", "tgc-cost3-gate-2", "time-gettimeofday-cost-tgc-cost3-gate-2"),
+            ("TIME-GETTIMEOFDAY-COST", "time-gettimeofday-cost-gate", "time-gettimeofday-cost-gate"),
+            ("TIME-GETTIMEOFDAY-COST", "TIME-GETTIMEOFDAY-COST", "time-gettimeofday-cost"),
+            ("TIME-GETTIMEOFDAY-COST", "time-gettimeofday-cost.plants", "time-gettimeofday-cost.plants"),
+            ("TIME-GETTIMEOFDAY-COST", "time-gettimeofday-cost_x", "time-gettimeofday-cost_x"),
+            ("TIME-GETTIMEOFDAY-COST", "time-gettimeofday-costly", "time-gettimeofday-cost-time-gettimeofday-costly"),
+            ("PLANTS-TIMEOUT-PRESSURE-2", "plants-timeout-pressure-gate3", "plants-timeout-pressure-2-plants-timeout-pressure-gate3"),
+            ("ci", "Instr-Gate", "instr-gate"),
+            ("", "a-gate", "a-gate"),
+        ];
+        for (story, typed, want) in cases {
+            assert_eq!(JobLabel::stored(story, typed).to_string(), want, "{story} {typed}");
+        }
+        let helper = std::env::var_os("HOME").map(|h| Path::new(&h).join("bin/joblabel")).filter(|p| p.is_file());
+        let Some(helper) = helper else {
+            println!("SKIPPED joblabel-pin: no ~/bin/joblabel on this host (the fixed cases above still ran)");
+            return;
+        };
+        for (story, typed, want) in cases.iter().filter(|c| !c.0.is_empty()) {
+            let o = Command::new(&helper).args(["--story", story, typed]).output().expect("run ~/bin/joblabel");
+            assert!(o.status.success(), "{story} {typed}: {o:?}");
+            assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), *want, "the installed joblabel: {story} {typed}");
         }
     }
 
