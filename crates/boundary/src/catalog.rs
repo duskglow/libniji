@@ -176,9 +176,7 @@ fn open_image(path: &[u8], text: bool) -> Load {
     let st = CSys.fstat(fd);
     #[cfg(feature = "selftest")]
     if EMPTY_AFTER_FSTAT.load(Relaxed) {
-        if let Ok(w) = with_path(path, |p| CSys.openat(Fd::CWD, p, O_WRONLY | O_TRUNC | O_CLOEXEC, 0)) {
-            let _ = CSys.close(w);
-        }
+        let _ = with_path(path, |p| CSys.openat(Fd::CWD, p, O_WRONLY | O_TRUNC | O_CLOEXEC, 0)).map(|w| CSys.close(w));
     }
     let r = match st {
         Ok(st) if st.mode & S_IFMT == S_IFREG => match usize::try_from(st.size) {
