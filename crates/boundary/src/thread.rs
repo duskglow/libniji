@@ -1044,6 +1044,7 @@ fn release_mapping(d: &Thread) {
         return;
     }
     if !d.has(DESC_USER_STACK) && CACHE_BYTES.load(Relaxed) + len <= CACHE_MAX {
+        drop_stack_pages(d);
         let _g = RECYCLE.lock(&CSys);
         d.next.store(CACHE.load(Relaxed), Relaxed);
         CACHE.store(addr_of(d), Relaxed);
@@ -1051,6 +1052,17 @@ fn release_mapping(d: &Thread) {
         return;
     }
     let _ = raw::munmap(base, len);
+}
+
+/// Give back the pages a cached mapping's stack used (D-22.9): from the guard's top to the stack's
+/// top, never the TLS block, descriptor or key area above it, so a cache of exited threads keeps
+/// no dirty stack pages. One `madvise` per cached thread; reuse needs no stack contents.
+fn drop_stack_pages(d: &Thread) {
+    let lo = d.map_base.load(Relaxed) + d.guard.load(Relaxed);
+    let top = d.stack_lo.load(Relaxed) + d.stack_size.load(Relaxed);
+    if top > lo {
+        let _ = raw::madvise_dontneed(lo, top - lo);
+    }
 }
 
 /// Reclaim the exited detached threads whose TID word the kernel has cleared (RECYCLE held).
@@ -1067,6 +1079,7 @@ fn sweep_locked() {
             }
             let (base, len) = (d.map_base.load(Relaxed), d.map_len.load(Relaxed));
             if !d.has(DESC_USER_STACK) && CACHE_BYTES.load(Relaxed) + len <= CACHE_MAX {
+                drop_stack_pages(d);
                 d.next.store(CACHE.load(Relaxed), Relaxed);
                 CACHE.store(a, Relaxed);
                 CACHE_BYTES.fetch_add(len, Relaxed);
