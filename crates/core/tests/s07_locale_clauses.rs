@@ -1879,8 +1879,8 @@ fn child_report(o: &std::process::Output) -> String {
 
 /// Clauses: no spec clause (D-7.5 catalog images). The alias file is read once into its
 /// terminated copy and never mapped (the UTF-8 start pays one page for it, not a mapped page plus a
-/// copied one); a compiled catalog that ends in a NUL is mapped and checked through the mapping,
-/// with no read call; one that does not end in a NUL is still loaded, terminated, through a copy.
+/// copied one); a compiled catalog whose size is not a multiple of the page is mapped with no read
+/// call, terminated by the zeros after the file in its last page, whether or not it ends in a NUL.
 #[test]
 fn catalog_images_touch_each_file_page_once() {
     let dir = fixtures("img", |d| {
@@ -1906,9 +1906,9 @@ fn catalog_images_touch_each_file_page_once() {
         assert_eq!(image.as_deref(), Some(&b"de de_DE.UTF-8\n\0"[..]), "alias file: the text and a NUL");
         let (image, maps, reads) = counted(&|| Catalogs.load(&at("term.mo")));
         assert_eq!((maps, reads), (1, 0), "terminated catalog: mapped, no read call");
-        assert_eq!(image.as_deref(), Some(&b"catalog\0"[..]), "terminated catalog: the file itself");
+        assert_eq!(image.as_deref(), Some(&b"catalog\0\0"[..]), "terminated catalog: the file and its page's zero");
         let (image, maps, reads) = counted(&|| Catalogs.load(&at("open.mo")));
-        assert_eq!((maps, reads), (1, 1), "unterminated catalog: mapped, then read into its copy");
-        assert_eq!(image.as_deref(), Some(&b"catalog\0"[..]), "unterminated catalog: the file and a NUL");
+        assert_eq!((maps, reads), (1, 0), "unterminated catalog off a page boundary: mapped, no read call");
+        assert_eq!(image.as_deref(), Some(&b"catalog\0"[..]), "unterminated catalog: the file and its page's zero");
     });
 }

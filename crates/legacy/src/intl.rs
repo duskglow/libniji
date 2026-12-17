@@ -73,14 +73,15 @@ pub const PATH_MAX: usize = 4096;
 /// A file's identity: device, inode, size and modification time (nanoseconds).
 pub type Identity = [u64; 4];
 
-/// A file loaded read-only: `len` bytes at `addr` ending with a NUL (the file itself, or a copy of
-/// it with a NUL appended when its last byte is not one), the file's own length, the length to
-/// unmap (0: nothing), and its identity.
+/// A file loaded read-only: `len` bytes at `addr` ending with a NUL (the file itself, the file
+/// mapped with the zero after it in its last page, or a copy with a NUL appended), the file's own
+/// length, the length to unmap (0: nothing), and its identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Image {
     /// Address of the bytes.
     pub addr: usize,
-    /// Length of the bytes (with the final NUL).
+    /// Length of the bytes (with the final NUL). It may exceed `map_len` by one: the NUL is then
+    /// the first byte of the rest of the mapping's last page.
     pub len: usize,
     /// The file's length.
     pub file_len: usize,
