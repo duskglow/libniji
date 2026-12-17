@@ -22,6 +22,8 @@ use niji_boundary::posix::s04_strings as st;
 use niji_boundary::posix::s07_locale as loc;
 use niji_boundary::posix::s23_time as tm;
 
+#[path = "../../core/tests/support/recheck_tick.rs"]
+mod recheck_tick;
 #[path = "../../core/tests/support/scratch.rs"]
 mod scratch;
 
@@ -111,21 +113,21 @@ fn tz_invalidate_reloads_a_changed_zone_file() {
         let (berlin, abbr) = local();
         assert_eq!(berlin, 7200);
         // Nothing changed: the same zone, the same abbreviation pointer (no new copy).
-        let checked = std::time::Instant::now();
         assert_eq!(niji_tz_invalidate(), 0);
         assert_eq!(local(), (7200, abbr), "an unchanged file is reused");
-        // Replaced: an implicit selection re-checks the file of the current zone at most once a second (D-23.6), so it
-        // is pinned until an invalidation only while less than that has passed since the last check. How long the
-        // steps take is the machine's business (a loaded host took 1.4 s here): the pin is asserted only when the
-        // elapsed time proves no check was due (half the interval, for the coarse clock the check reads), and a
-        // later implicit selection may already see the new file.
-        replace(Path::new("/usr/share/zoneinfo/Asia/Tokyo"), &zone);
-        let seen = implicit();
-        if checked.elapsed() < std::time::Duration::from_millis(500) {
-            assert_eq!(seen, 7200, "still the pinned zone (under the recheck interval since the last check)");
-        } else {
-            assert!(seen == 7200 || seen == 32400, "the pinned or the replaced zone, not a third: {seen}");
-        }
+        // Replaced: an implicit selection re-checks the file of the current zone at most once a clock second
+        // (D-23.6), so it is pinned until an invalidation while the second of the last check lasts. The pin is
+        // asserted only for an attempt that the recheck clock shows stayed in one second.
+        let seen = recheck_tick::in_one_second("tz_invalidate", |_, w| {
+            replace(Path::new("/usr/share/zoneinfo/Europe/Berlin"), &zone);
+            w.open();
+            assert_eq!(niji_tz_invalidate(), 0);
+            assert_eq!(local().0, 7200, "read again after the invalidation");
+            replace(Path::new("/usr/share/zoneinfo/Asia/Tokyo"), &zone);
+            w.inside();
+            implicit()
+        });
+        assert_eq!(seen, 7200, "still the pinned zone (within the second of the last check)");
         assert_eq!(niji_tz_invalidate(), 0);
         assert_eq!(local().0, 32400, "read again after the invalidation");
         assert_eq!(implicit(), 32400);
