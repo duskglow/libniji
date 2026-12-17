@@ -118,4 +118,5 @@ If any job is red, read its log on the role and fix it. Otherwise nothing is lef
   rc 143 by design). gate8p/8r/8t are covered by gate12.
 
 ## Next step
-None. Hand back COMPLETE with JOBS gate12, plants4, precheck4.
+None. Hand back COMPLETE with JOBS gate12, plants5 (1/1 CAUGHT), precheck5 (GREEN), all on the synced final head.
+Superseded too: plants4 and precheck4 (they tested older role content).  
