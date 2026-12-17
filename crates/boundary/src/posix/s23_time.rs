@@ -48,18 +48,35 @@ pub extern "C" fn clock_getcpuclockid(pid: c_int, id: Option<&mut c_int>) -> c_i
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn time(t: Option<&mut i64>) -> i64 {
+    let mut t = t;
+    // The vDSO stores into `t` itself: the call is a tail call into it.
+    if let Some(v) = CSys.vdso_time(t.as_deref_mut()) {
+        return v;
+    }
     ret::time_result(t, clock_compat::time(&CSys))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn gettimeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
-    ret::store_both(tv, tz, clock_compat::gettimeofday(&CSys))
+    read_timeofday(tv, tz)
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __gettimeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
-    ret::store_both(tv, tz, clock_compat::gettimeofday(&CSys))
+    read_timeofday(tv, tz)
 }}
+
+/// `gettimeofday`: without a zone the vDSO stores the time itself; with one, the zone is
+/// zero-filled (D-23.1).
+#[inline(always)]
+fn read_timeofday(mut tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
+    if tz.is_none() {
+        if let Some(r) = CSys.vdso_gettimeofday(tv.as_deref_mut()) {
+            return ret::zero(r);
+        }
+    }
+    ret::store_both(tv, tz, clock_compat::gettimeofday(&CSys))
+}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn ftime(tb: Option<&mut struct_timeb>) -> c_int {

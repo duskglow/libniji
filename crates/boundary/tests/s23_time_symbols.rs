@@ -458,6 +458,13 @@ fn sym_gettimeofday() {
     assert!((tv.sec as f64 - now()).abs() < 2.0 && (0..1_000_000).contains(&tv.usec), "microseconds");
     assert_eq!((tz.minuteswest, tz.dsttime), (0, 0), "the obsolete zone is zero-filled");
     assert_eq!(s::gettimeofday(None, None), 0);
+    // Without a zone (§23.1): the microseconds are stored all the same.
+    let mut tv = Timeval { sec: 0, usec: -1 };
+    assert_eq!(s::gettimeofday(Some(&mut tv), None), 0);
+    assert!((tv.sec as f64 - now()).abs() < 2.0 && (0..1_000_000).contains(&tv.usec), "microseconds without a zone");
+    let mut tz = Timezone { minuteswest: 7, dsttime: 7 };
+    assert_eq!(s::gettimeofday(None, Some(&mut tz)), 0);
+    assert_eq!((tz.minuteswest, tz.dsttime), (0, 0), "a zone alone is zero-filled");
 }
 
 #[test]

@@ -412,9 +412,21 @@ fn resolve_vdso(base: usize) -> [usize; 5] {
     out
 }
 
+/// A vDSO function's address, or `None` when the kernel has none. A resolved slot is read inline
+/// (one load per call on the clock paths); the first call and an absent function go through
+/// [`vdso_resolve`].
+#[inline(always)]
+fn vdso_fn(which: usize) -> Option<usize> {
+    match VDSO_FNS.get(which).map_or(0, |a| a.load(Ordering::Relaxed)) {
+        0 => vdso_resolve(which),
+        a => Some(a),
+    }
+}
+
 // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
-fn vdso_fn(which: usize) -> Option<usize> {
+#[cold]
+fn vdso_resolve(which: usize) -> Option<usize> {
     if VDSO_STATE.load(Ordering::Acquire) == 0 {
         let fns = resolve_vdso(sysinfo_ehdr());
         for (slot, v) in VDSO_FNS.iter().zip(fns) {
@@ -435,6 +447,20 @@ impl<const CP: bool> CSysImpl<CP> {
     pub fn clock_gettime_syscall(&self, clock: i32) -> KResult<Timespec> {
         let mut ts = Timespec::default();
         unit(niji_sys_clock_gettime(i64::from(clock), m(&mut ts))).map(|()| ts)
+    }
+
+    /// `time(t)` straight through the vDSO, which stores into `t` itself and cannot fail; `None`
+    /// when the kernel has no vDSO `time`.
+    #[inline(always)]
+    pub fn vdso_time(&self, t: Option<&mut i64>) -> Option<i64> {
+        vdso_fn(V_TIME).map(|func| ffi::niji_machine_vcall3(func, om(t), ptr::null_mut(), ptr::null_mut()))
+    }
+
+    /// `gettimeofday(tv, NULL)` straight through the vDSO, which stores into `tv` itself; `None`
+    /// when the kernel has no vDSO `gettimeofday`. The zone is never asked of it (D-23.1).
+    #[inline(always)]
+    pub fn vdso_gettimeofday(&self, tv: Option<&mut Timeval>) -> Option<KResult<()>> {
+        vdso_fn(V_GETTIMEOFDAY).map(|func| unit(ffi::niji_machine_vcall3(func, om(tv), ptr::null_mut(), ptr::null_mut())))
     }
 
     /// `gettimeofday` through the system call.
