@@ -31,10 +31,10 @@ Branch `task/time-gate-coarse-2` (continues `task/time-gate-coarse`); head: see
   (tgc2-repeat4, dca3ffbd5) alone. Each round runs the three whole binaries (`--only` has no
   test-name filter). Every round's first attempt crosses a forced second, so the retry path runs
   every time.
-- Gate tgc2-gate4 (dca3ffbd5): 29/30 suites ok; the one red is
+- Gate tgc2-gate4 (dca3ffbd5): 29/30 suites ok; the one red was
   `hot_text_products::init_dynamic_empty_main_stays_within_its_instruction_bound` (Haswell-EP
-  DYN_START_RATIO "tighten": 12261 measured vs this base's row 13655). Next already has the row at
-  12262 (264ebc110), so the train's merge clears it. Nothing here touches start-up.
+  DYN_START_RATIO "tighten": 12261 measured vs this base's row 13655). d829c93b6 takes next's
+  tightened row (12262, 264ebc110) unchanged; gate tgc2-gate5 is the final head's gate.
 - Do not run a repeat and the gate in one tree at once: both use `target/affected-steps/`; the
   repeat removed the gate's step log and gate3 marked products FAIL with 27/27 suites ok.
 
