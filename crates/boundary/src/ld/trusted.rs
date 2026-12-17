@@ -103,7 +103,7 @@ pub(super) fn discard(file: &'static [u8]) {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
     use super::{Opened, open_trusted};
-    use niji_ld::trust::{Kind, Reason};
+    use niji_ld::trust::{Kind, OwnerMap, Reason};
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::path::Path;
 
