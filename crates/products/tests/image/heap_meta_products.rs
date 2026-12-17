@@ -93,15 +93,17 @@ fn the_first_allocation_touches_few_pages() {
 fn a_bare_program_starts_without_huge_heap_pages() {
     // Trace: D-3.36 (no spec clause: footprint; docs/plans/MEM-FOOTPRINT.md rows R1 and R2). R1, on any host: the
     // heap's mapping holds `nh` in `VmFlags`, and no anonymous mapping that holds a whole 2 MiB-aligned range lacks
-    // it (under THP `always` the first touch there faults in 2 MiB). R2: the process's Private_Dirty at the end of
-    // start stays within the bound kept in `crates/core/tests/data/start_private_dirty.kb`.
+    // it (under THP `always` the first touch there faults in 2 MiB). R2: the process's anonymous memory (smaps_rollup
+    // `Anonymous`: heap, stack, copied .data) at the end of start stays within the bound kept in
+    // `crates/core/tests/data/start_anonymous.kb`. Not `Private_Dirty`: that also counts the probe's own file pages
+    // while they are dirty in the page cache (a tmpfs target, or before writeback), which the start does not dirty.
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     let dir = r.join("target/test-oracles");
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join("heap_start_footprint_niji");
     build("heap_start_footprint.c", &exe);
-    let bound: u64 = std::fs::read_to_string(r.join("crates/core/tests/data/start_private_dirty.kb")).unwrap().lines().find(|l| !l.starts_with('#')).unwrap().trim().parse().unwrap();
+    let bound: u64 = std::fs::read_to_string(r.join("crates/core/tests/data/start_anonymous.kb")).unwrap().lines().find(|l| !l.starts_with('#')).unwrap().trim().parse().unwrap();
     let mut child = Command::new(&exe).env_clear().stdin(Stdio::null()).stdout(Stdio::piped()).spawn().unwrap();
     let mut line = String::new();
     std::io::BufRead::read_line(&mut std::io::BufReader::new(child.stdout.take().unwrap()), &mut line).unwrap();
@@ -135,8 +137,8 @@ fn a_bare_program_starts_without_huge_heap_pages() {
     } else {
         eprintln!("R1 skipped: this kernel has no transparent huge pages, so no mapping can show nh");
     }
-    let dirty: u64 = rollup.unwrap().lines().find_map(|l| l.strip_prefix("Private_Dirty:")).and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok()).unwrap();
-    eprintln!("Private_Dirty at the end of start: {dirty} kB (bound {bound})");
+    let dirty: u64 = rollup.unwrap().lines().find_map(|l| l.strip_prefix("Anonymous:")).and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok()).unwrap();
+    eprintln!("Anonymous at the end of start: {dirty} kB (bound {bound})");
     assert!(dirty <= bound, "the start dirtied {dirty} kB > {bound} kB");
 }
 

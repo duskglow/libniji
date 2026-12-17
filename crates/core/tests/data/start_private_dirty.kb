@@ -1,4 +1,0 @@
-# kB of Private_Dirty (smaps_rollup) of crates/core/tests/oracle/heap_start_footprint.c, linked statically against
-# the products, at the end of its start (D-3.36; docs/plans/MEM-FOOTPRINT.md row R2): 416 kB measured (Skylake-SP build host) rounded
-# up by one 16 kB step for host differences. Lowered only; raised only with a ruling.
-432
