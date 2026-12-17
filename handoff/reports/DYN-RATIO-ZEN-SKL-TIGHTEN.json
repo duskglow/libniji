@@ -1,0 +1,10 @@
+{"task": "DYN-RATIO-ZEN-SKL-TIGHTEN",
+ "result": "Zen 1 DYN_START_RATIO row measured within 10% (fast 12570/13467, release 11578/12278): unchanged; Skylake-SP not measured (mei job refused)",
+ "branch": "task/dyn-ratio-zen-skl-tighten",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "dyn-ratio-zen-skl-tighten-counts-zen"}, {"host": "keke", "label": "dyn-ratio-zen-skl-tighten-ratio-zen"}],
+ "rulings": [],
+ "informational": ["Skylake-SP row 13182/12093 still unchecked on current next: the coordinator approved mei:~/w/s2 (#13400) but the sync + jobrun command was refused",
+                   "Zen 1 near-edge lines show negative headroom on init_first_localtime_r* page-fault rows (1452 of 1259 fast, 1355 of 1259 release) and the tests still pass; not investigated"],
+ "refused": ["bash ~/src/liella-ops/tools/sync_role.sh --story DYN-RATIO-ZEN-SKL-TIGHTEN --base origin/next <worktree> mei s2; ssh mei 'mkdir -p ~/work/dyn-ratio-zen-skl-tighten && ~/bin/jobrun --script ~/work/dyn-ratio-zen-skl-tighten/counts.sh dyn-ratio-zen-skl-tighten-counts-skl counts s2' < counts.sh"],
+ "impact": [{"kind": "none", "what": "Zen 1 DYN_START_RATIO row verified within 10% on next fecc8bb95 (fast 12570 of 13467, release 11578 of 12278)", "before": null, "after": null, "unit": "1/10000", "measured": true}]}
