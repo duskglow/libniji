@@ -1,0 +1,11 @@
+{"task": "DYN-RATIO-ZEN-SKL-TIGHTEN-2",
+ "result": "Skylake-SP DYN_START_RATIO row measured within 10% on next fecc8bb95 (fast 11885/13182, release 10949/12093): unchanged; with run 1's Zen 1 result, no row needs tightening",
+ "branch": "task/dyn-ratio-zen-skl-tighten-2",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "dyn-ratio-zen-skl-tighten-2-ratio-skl"}],
+ "rulings": [],
+ "informational": ["Review #13339's 'Skylake-SP more than 10% under' does not hold on current next: fast 9.84%, release 9.46% under",
+                   "Zen 1 init_first_localtime_r* page-fault rows over their bound but passing (1452 of 1259 fast, 1355 of 1259 release; run 1, keke): owe #800 (#13410), not chased",
+                   "Used the released role mei:~/w/s2 as approved by #13400"],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "Skylake-SP DYN_START_RATIO row verified within 10% on next fecc8bb95 (fast 11885 of 13182, release 10949 of 12093; host C library 101,501 user instructions)", "before": null, "after": null, "unit": "1/10000", "measured": true}]}
