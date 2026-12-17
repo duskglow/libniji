@@ -6,7 +6,7 @@
 use core::ffi::c_void;
 use niji_kernel::uapi::Stat;
 pub(super) use niji_ld::trust::Reason;
-use niji_ld::trust::{self, Identity, Kind, Unmapped, Who};
+use niji_ld::trust::{self, Identity, Kind, OwnerMap, Who};
 use super::image::{AT_FDCWD, map_view, unmap_view};
 pub(crate) use crate::trusted::{Opened, report_ignored};
 
@@ -16,18 +16,19 @@ pub(crate) use crate::trusted::{Opened, report_ignored};
 ///
 /// The owner clause asks `unmapped` (D-X.281: the overflow ID, proven outside every `uid_map`
 /// range) and `loader_owner` only when root and the real user did not match, each at most once.
-pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32, loader_owner: impl FnOnce() -> Option<u32>, unmapped: impl FnOnce(u32) -> Option<Unmapped>) -> Opened {
+pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32, loader_owner: impl FnOnce() -> Option<u32>, unmapped: impl FnOnce(u32) -> OwnerMap) -> Opened {
     let who = Who { secure, real_uid: || real_uid, loader_owner, unmapped_owner: unmapped };
     crate::trusted::open_judged(path, |facts| trust::verdict(kind, facts, who), |fd, len| map_view(fd, len).ok())
 }
 
 /// The owner of the file the kernel ran as the loader (M2): the `PT_INTERP` path of the program
 /// as written (`path_addr`), or `/proc/self/exe` when the loader was run as a command (0); never
-/// `AT_EXECFN` or `argv[0]`. `None` on any failure, and when that owner is the overflow user ID
-/// the user namespace shows for an unmapped one (the overflow rule admits it, in a process that
-/// is not secure, and only when no `uid_map` range covers it). A loader root owns reads no /proc
-/// file ([`trust::loader_owner_of`]); the overflow ID is read at most once by the loader
-/// (`niji::time::OverflowUid`, D-X.1007).
+/// `AT_EXECFN` or `argv[0]`.
+///
+/// `None` on any failure, when that owner is the overflow user ID shown for an unmapped owner
+/// (the overflow rule covers it, outside secure mode only), and when whether it is mapped cannot
+/// be told (D-X.1008). A root-owned loader reads no /proc file ([`trust::loader_owner_of`]);
+/// otherwise the loader reads the overflow ID at most once (`niji::time::OverflowUid`, D-X.1007).
 fn loader_owner(path_addr: usize) -> Option<u32> {
     let path: *const c_void = if path_addr == 0 { c"/proc/self/exe".as_ptr().cast() } else { core::ptr::with_exposed_provenance(path_addr) };
     let mut st = Stat::default();
@@ -37,7 +38,7 @@ fn loader_owner(path_addr: usize) -> Option<u32> {
     trust::loader_owner_of(st.uid, unmapped_owner)
 }
 
-fn unmapped_owner(uid: u32) -> Option<Unmapped> {
+fn unmapped_owner(uid: u32) -> OwnerMap {
     niji::time::unmapped_owner(&crate::sys::CSys, uid)
 }
 
@@ -102,7 +103,7 @@ pub(super) fn discard(file: &'static [u8]) {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
     use super::{Opened, open_trusted};
-    use niji_ld::trust::{Kind, Reason};
+    use niji_ld::trust::{Kind, OwnerMap, Reason};
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::path::Path;
 
@@ -111,7 +112,7 @@ mod tests {
         let mut z = p.as_os_str().as_encoded_bytes().to_vec();
         z.push(0);
         let uid = std::fs::metadata("/proc/self").unwrap().uid();
-        open_trusted(kind, &z, false, uid, || None, |_| None)
+        open_trusted(kind, &z, false, uid, || None, |_| OwnerMap::Unknown)
     }
 
     fn refused(o: &Opened) -> Option<Reason> {
