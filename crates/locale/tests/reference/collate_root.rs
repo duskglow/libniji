@@ -42,6 +42,10 @@ fn generated_root_collation_is_the_references_en_us_shard_2() {
 /// The parts the adjacent pairs of the reference's order are cut into, one test each; part 0 also compares the corpus.
 const ROOT_SHARDS: usize = 3;
 
+/// The most bytes the packed sort keys of [`root_collation_against_en_us`] may take: every shard
+/// holds them and the gate runs the shards at once.
+const ORDER_KEY_BYTES: usize = 64 << 20;
+
 /// No spec clause (generated locale data by probe: owner ruling #7791, decision #7958). The
 /// generated root collation (`niji_collate_root`: the DUCET and spec/locale/collate-root.txt)
 /// compiled by libniji's localedef orders as the reference's en_US.UTF-8 does (the root order: 206
@@ -57,26 +61,33 @@ fn root_collation_against_en_us(shard: usize) {
     use niji::locale::collate::{compare, key_bytes, Collate, Collation};
     use std::cmp::Ordering;
     let Some(dir) = reference("en_US", "UTF-8") else { return };
-    let theirs = std::fs::read(dir.join("out").join("LC_COLLATE")).expect("the reference's LC_COLLATE");
+    let theirs = leak(std::fs::read(dir.join("out").join("LC_COLLATE")).expect("the reference's LC_COLLATE"));
     let _ = std::fs::remove_dir_all(&dir);
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let src = niji_collate_root::source(&repo).expect("the root source");
     let out = niji_locale::compile_output(b"root", b"UTF-8", &mut Root(src.into_bytes())).expect("compiling the root");
     assert!(out.errors.is_empty(), "the root source: {:?}", out.errors.first());
-    let ours = out.files[3].as_ref().expect("the root's LC_COLLATE").as_slice().to_vec();
-    let cat = |b: &Vec<u8>| Category::parse(leak(b.clone())).expect("a category header");
-    let (Some(Collation::Rules(t)), Some(Collation::Rules(o))) = (Collate::parse(cat(&theirs)), Collate::parse(cat(&ours))) else {
+    let ours = leak(out.files[3].as_ref().expect("the root's LC_COLLATE").as_slice().to_vec());
+    drop(out);
+    let cat = |b: &'static [u8]| Category::parse(b).expect("a category header");
+    let (Some(Collation::Rules(t)), Some(Collation::Rules(o))) = (Collate::parse(cat(theirs)), Collate::parse(cat(ours))) else {
         panic!("both collations have rules");
     };
-    let key = |s: &[u8]| {
-        let mut k = vec![0u8; 4096];
-        let n = key_bytes(&t, s, &mut k).unwrap_or(0);
-        k.truncate(n);
-        k
-    };
-    let strs: Vec<Vec<u8>> = (1u32..0x11_0000).filter_map(char::from_u32).map(|c| c.to_string().into_bytes()).collect();
-    let mut sorted: Vec<(Vec<u8>, usize)> = strs.iter().enumerate().map(|(i, s)| (key(s), i)).collect();
-    sorted.sort();
+    // The reference's sort key of every code point, packed at its length in one buffer (`ends[i]`:
+    // the end of code point `i`'s key); ORDER_KEY_BYTES bounds it.
+    let cps: Vec<char> = (1u32..0x11_0000).filter_map(char::from_u32).collect();
+    let (mut keys, mut ends) = (Vec::new(), Vec::with_capacity(cps.len()));
+    let (mut k, mut utf8) = ([0u8; 4096], [0u8; 4]);
+    for c in &cps {
+        let n = key_bytes(&t, c.encode_utf8(&mut utf8).as_bytes(), &mut k).unwrap_or(0);
+        keys.extend_from_slice(&k[..n]);
+        assert!(keys.len() <= ORDER_KEY_BYTES, "the sort keys pass {ORDER_KEY_BYTES} bytes at {c:?}");
+        ends.push(keys.len() as u32);
+    }
+    let key = |i: u32| &keys[if i == 0 { 0 } else { ends[i as usize - 1] as usize }..ends[i as usize] as usize];
+    // Code point indexes in key order, equal keys in code point order.
+    let mut sorted: Vec<u32> = (0..cps.len() as u32).collect();
+    sorted.sort_by(|&a, &b| key(a).cmp(key(b)));
     // 0: equal; 1-3: the first level the fillers show; 4: beyond level 3; 9: the other way round.
     let level = |c: &Collate, a: &[u8], b: &[u8]| -> u8 {
         match compare(c, a, b) {
@@ -96,7 +107,8 @@ fn root_collation_against_en_us(shard: usize) {
     let pairs = sorted.len() - 1;
     let part = pairs * shard / ROOT_SHARDS..pairs * (shard + 1) / ROOT_SHARDS;
     for w in sorted[part.start..part.end + 1].windows(2) {
-        let (a, b) = (&strs[w[0].1], &strs[w[1].1]);
+        let (mut ua, mut ub) = ([0u8; 4], [0u8; 4]);
+        let (a, b) = (cps[w[0] as usize].encode_utf8(&mut ua).as_bytes(), cps[w[1] as usize].encode_utf8(&mut ub).as_bytes());
         let (lt, lo) = (level(&t, a, b), level(&o, a, b));
         if lt != lo {
             count += 1;
@@ -105,10 +117,10 @@ fn root_collation_against_en_us(shard: usize) {
             }
         }
     }
-    println!("{} code points ordered, adjacent pairs {part:?} of {pairs} compared, {count} differ", strs.len());
+    println!("{} code points ordered ({} key bytes), adjacent pairs {part:?} of {pairs} compared, {count} differ", cps.len(), keys.len());
     let mut corpus = Vec::new();
     if shard == 0 {
-        diff_collate(cat(&theirs), cat(&ours), true, &mut corpus);
+        diff_collate(cat(theirs), cat(ours), true, &mut corpus);
     }
     // Bracket-range order (collation sequence numbers) is not part of the probed order: the
     // reference's differs from its strcoll order (U+03B1 before U+0041). Open, not asserted here
