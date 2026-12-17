@@ -206,8 +206,10 @@ heap item left. Heap work (P4) matters for long-lived, growing processes (§2.3)
 * **Row R2, dirty bound.** The same programs, stopped at `exit_group` by ptrace (as `snap.py` does). The process's
   `Anonymous` memory (`/proc/<pid>/smaps_rollup`: heap, stack and copied writable data; not `Private_Dirty`, which also
   counts the program's own file pages while they are dirty in the page cache, on a tmpfs target or before writeback)
-  must stay ≤ a recorded bound: today 148 kB for dynamic `true`, 184 kB for `hello`, 52 kB for static `hello`. Bound = today's value rounded up to the next 16 kB;
-  lowered only, never raised without a ruling. Deterministic: page counts, no time. Name the spec clause as `no spec
+  must stay ≤ a recorded bound: 48-52 kB measured for the static bare start (bound 64 kB). The dynamic figures in
+  this plan, 148 kB for `true` and 184 kB for `hello`, were measured as `Private_Dirty` and are re-measured as
+  `Anonymous` when their tests are written. Bound = the measured value rounded up to the next 16 kB; lowered only,
+  never raised without a ruling. Deterministic: page counts, no time. Name the spec clause as `no spec
   clause` (footprint).
 * **Row R3, return after free.** `burst.c` and `gui.c` shapes as tests on page counts: after free ≤ the bound recorded
   per shape, after thread exit ≤ 2 MiB above the start.
