@@ -1,0 +1,22 @@
+{"task": "REVIEW-20261217-1",
+ "result": "Periodic review: continue with five named changes; governor and gate work paid off (spend/landing $11.5 -> ~$9.6, red trains 14% -> 7%), but records, alerts and review severity lag reality (LOG stale 3 days, two stale trend alerts, a SIGBUS regression approved as a note)",
+ "branch": "task/review-20261217-1",
+ "head": null,
+ "jobs": [],
+ "rulings": [
+  {"item": "Retire the pooled ci-instr alert now and replace the story-gate anchor (12.7 min, n=0, origin unstated) with the owner's per-host 12-12 E1 baseline", "recommendation": "yes"},
+  {"item": "Code review: a regression against the base, or any crash/hang/fault on input, is blocking by definition; an APPROVE that notes one becomes a RULING", "recommendation": "yes"},
+  {"item": "Trust stories name the threat-model row they close; a leg closing none needs the owner's frame check", "recommendation": "yes"},
+  {"item": "E1 gate-halving accepted only after a fixed-heads replay at normal load, CPU-min beside wall time", "recommendation": "yes"}
+ ],
+ "informational": [
+  "LOG.md, COORDINATOR-STATE.md and FRICTION.md not written since 12-14; owner rulings 12-15..12-17 exist only in owes/holds; the context page shows 3-day-old owner words (repeat of REVIEW-20261214-1 R-6)",
+  "CR-LOCALE-LAZY-CTYPE-3-R1 APPROVE carried two regressions (one SIGBUS) as notes; landed; CATALOG-MAP-FALLBACK fix-forward and snapshot hold (owe #815) followed; risk was on file as owe #726 since 12-15",
+  "31 of 41 budget extensions in the window were only to wait for gate/plants; Park: 1 appears in 1 of 3748 briefs; waiting cost unmeasured",
+  "8 of 108 real reds were single Bash permission refusals; the red reason does not record the command",
+  "Ops-kind stories: ~30 runs, $54-64 (8-9%), 22 reds; verdict-line and conflict-continuation causes on record (#810, #728)",
+  "Pipeline at 3 of 14 allowed runs; all 3 ready stories held by one-writer-per-area; spend 25% under plan; host load 0.15-5.7",
+  "Reviewer process slip: two heredocs ran in this run's shell calls (one empty python3 stdin, one empty cat redirect) without the hook stopping them; neither wrote anything to the tree"
+ ],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "planning review; no code", "before": null, "after": null, "unit": null, "measured": false}]}
