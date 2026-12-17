@@ -1,0 +1,4 @@
+# CATALOG-MAP-FALLBACK-2 plants (run with `cargo xtask plants handoff/CATALOG-MAP-FALLBACK-2-plants.txt --dir <RAM dir> --timeout 600`)
+refused-map-missing | crates/boundary/src/catalog.rs | lit:flags, Some(fd), 0) else { ==> flags, Some(fd), 0) else { if true { return Load::Missing(Errno::ENOMEM); } | cargo test -p niji-boundary --test catalog_map_fallback -- --exact catalog_refused_mapping_loads_the_copy | msg:(FAILED|panicked)
+page-sized-unprobed | crates/boundary/src/catalog.rs | lit:if !ends_in_nul(fd, size) { ==> if false && !ends_in_nul(fd, size) { | cargo test -p niji-boundary --test catalog_map_fallback -- --exact catalog_emptied_after_fstat_gives_a_short_copy | msg:(FAILED|panicked)
+short-read-as-nul | crates/boundary/src/catalog.rs | lit:            _ => return false, ==>             _ => return true, | cargo test -p niji-boundary --test catalog_map_fallback -- --exact catalog_emptied_after_fstat_gives_a_short_copy | msg:(FAILED|panicked)

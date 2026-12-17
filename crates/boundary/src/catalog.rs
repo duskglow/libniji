@@ -23,6 +23,7 @@ use niji::iconv::Codec;
 use niji::locale::file::Cat;
 use niji::locale::Locale;
 use niji_kernel::fd::Fd;
+use niji_kernel::mem::PAGE_SIZE;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{Stat, MAP_ANONYMOUS, MAP_PRIVATE, O_CLOEXEC, O_NONBLOCK, O_RDONLY, PROT_READ, PROT_WRITE, S_IFMT, S_IFREG};
@@ -59,9 +60,6 @@ pub static FAIL_FILE_MAP: AtomicBool = AtomicBool::new(false);
 #[cfg(feature = "selftest")]
 pub static EMPTY_AFTER_FSTAT: AtomicBool = AtomicBool::new(false);
 
-/// The mapping granularity: the rest of a file's last page reads as zeros.
-const PAGE: usize = 4096;
-
 /// The POSIX layer's side of the catalog state.
 pub struct Catalogs;
 
@@ -88,16 +86,16 @@ fn terminated<T>(buf: &mut [u8], path: &[u8], f: impl FnOnce(KStr<'_>) -> KResul
 }
 
 /// The image of the open regular file `fd` of `size` (non-zero) bytes, a compiled catalog (see the
-/// module documentation). Nothing is read through the mapping here, so a file that shrinks after
-/// `fstat` cannot fault the load (D-7.5):
+/// module documentation; D-7.5):
 /// * `size` not a multiple of the page: mapped; the kernel fills the rest of the file's last page
 ///   with zeros (POSIX `mmap`), so the byte after the file is the image's NUL. No read call.
-/// * `size` a multiple of the page: the last byte read with `pread`; a NUL: mapped; otherwise (or
-///   the file is shorter now) read into its copy.
+/// * `size` a multiple of the page: the last byte, read with `pread`, decides: a NUL: mapped;
+///   otherwise, or the file is shorter now, read into its copy.
 ///
-/// A mapping the kernel refuses falls back to the copy.
+/// A mapping the kernel refuses falls back to the copy. A mapped file truncated in place faults
+/// (SIGBUS) when its image is read, as any mapped file does; catalogs are replaced by rename.
 fn image_of(fd: Fd, size: usize, id: Identity) -> Load {
-    let len = if size.is_multiple_of(PAGE) {
+    let len = if size.is_multiple_of(PAGE_SIZE) {
         if !ends_in_nul(fd, size) {
             return copy_of(fd, size, id);
         }
