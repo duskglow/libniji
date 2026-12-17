@@ -3,14 +3,19 @@
 //! `_nl_msg_cat_cntr`, and the `nl_catd` descriptors of `catopen`.
 //!
 //! Catalog files are opened with `O_NONBLOCK` and used only when `fstat` shows a regular file, so a
-//! FIFO never blocks. A compiled catalog is mapped read-only, or read into an anonymous mapping
-//! with a NUL appended when its last byte is not one (so every string in it is terminated); the
-//! alias file is always read into such a copy and never mapped. An `nl_catd`
+//! FIFO never blocks. A compiled catalog is mapped read-only, its image ending in a NUL (the
+//! zeros after the file in its last page, or its own last byte), or else read into an anonymous
+//! mapping with a NUL appended (so every string in it is terminated); the alias file is always
+//! read into such a copy and never mapped. An `nl_catd`
 //! is a heap block of [`CAT_WORDS`] words: a tag, then the image's address, length, file length and
 //! mapping length.
 
 use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
+#[cfg(feature = "selftest")]
+use core::sync::atomic::AtomicBool;
+#[cfg(feature = "selftest")]
+use niji_kernel::uapi::{O_TRUNC, O_WRONLY};
 
 use niji::catalog::xopen;
 use niji::error::{Errno, KResult};
@@ -46,6 +51,16 @@ pub static FILE_MAPS: AtomicUsize = AtomicUsize::new(0);
 /// Test hook (`selftest` builds only): the reads (`pread`) of catalog and alias files.
 #[cfg(feature = "selftest")]
 pub static READS: AtomicUsize = AtomicUsize::new(0);
+/// Test hook (`selftest` builds only): a catalog file's mapping fails as if the kernel refused it.
+#[cfg(feature = "selftest")]
+pub static FAIL_FILE_MAP: AtomicBool = AtomicBool::new(false);
+/// Test hook (`selftest` builds only): a load empties the file (opened again, `O_TRUNC`) right
+/// after its `fstat`, as another process might.
+#[cfg(feature = "selftest")]
+pub static EMPTY_AFTER_FSTAT: AtomicBool = AtomicBool::new(false);
+
+/// The mapping granularity: the rest of a file's last page reads as zeros.
+const PAGE: usize = 4096;
 
 /// The POSIX layer's side of the catalog state.
 pub struct Catalogs;
@@ -73,19 +88,49 @@ fn terminated<T>(buf: &mut [u8], path: &[u8], f: impl FnOnce(KStr<'_>) -> KResul
 }
 
 /// The image of the open regular file `fd` of `size` (non-zero) bytes, a compiled catalog (see the
-/// module documentation): mapped, its last byte read through the mapping; a file that does not end
-/// in a NUL (rare for a catalog) is unmapped and read into its copy instead.
+/// module documentation). Nothing is read through the mapping here, so a file that shrinks after
+/// `fstat` cannot fault the load (D-7.5):
+/// * `size` not a multiple of the page: mapped; the kernel fills the rest of the file's last page
+///   with zeros (POSIX `mmap`), so the byte after the file is the image's NUL. No read call.
+/// * `size` a multiple of the page: the last byte read with `pread`; a NUL: mapped; otherwise (or
+///   the file is shorter now) read into its copy.
+///
+/// A mapping the kernel refuses falls back to the copy.
 fn image_of(fd: Fd, size: usize, id: Identity) -> Load {
-    let Ok(region) = CSys.mmap(0, size, PROT_READ, MAP_PRIVATE, Some(fd), 0) else {
-        return Load::Missing(Errno::ENOMEM);
+    let len = if size.is_multiple_of(PAGE) {
+        if !ends_in_nul(fd, size) {
+            return copy_of(fd, size, id);
+        }
+        size
+    } else {
+        size.saturating_add(1)
+    };
+    // The hook asks for neither a private nor a shared mapping, which the kernel refuses (EINVAL).
+    #[cfg(feature = "selftest")]
+    let flags = if FAIL_FILE_MAP.load(Relaxed) { 0 } else { MAP_PRIVATE };
+    #[cfg(not(feature = "selftest"))]
+    let flags = MAP_PRIVATE;
+    let Ok(region) = CSys.mmap(0, size, PROT_READ, flags, Some(fd), 0) else {
+        return copy_of(fd, size, id);
     };
     #[cfg(feature = "selftest")]
     FILE_MAPS.fetch_add(1, Relaxed);
-    if conv::mapped_bytes(region.addr(), size).last() == Some(&0) {
-        return Load::Image(Image { addr: region.addr(), len: size, file_len: size, map_len: size, id });
+    Load::Image(Image { addr: region.addr(), len, file_len: size, map_len: size, id })
+}
+
+/// Whether byte `size - 1` of `fd` is a NUL, read with `pread` (an error, or a file shorter now: no).
+fn ends_in_nul(fd: Fd, size: usize) -> bool {
+    let Ok(at) = i64::try_from(size.wrapping_sub(1)) else { return false };
+    let mut last = [1u8];
+    loop {
+        #[cfg(feature = "selftest")]
+        READS.fetch_add(1, Relaxed);
+        match CSys.pread(fd, &mut last, at) {
+            Err(Errno::EINTR) => {}
+            Ok(1) => return last == [0],
+            _ => return false,
+        }
     }
-    let _ = raw::munmap(region.addr(), size);
-    copy_of(fd, size, id)
 }
 
 /// The file `fd`'s first `size` bytes (fewer if it is shorter now) in an anonymous mapping, a NUL
@@ -128,7 +173,14 @@ fn open_image(path: &[u8], text: bool) -> Load {
         Ok(fd) => fd,
         Err(e) => return Load::Missing(e),
     };
-    let r = match CSys.fstat(fd) {
+    let st = CSys.fstat(fd);
+    #[cfg(feature = "selftest")]
+    if EMPTY_AFTER_FSTAT.load(Relaxed) {
+        if let Ok(w) = with_path(path, |p| CSys.openat(Fd::CWD, p, O_WRONLY | O_TRUNC | O_CLOEXEC, 0)) {
+            let _ = CSys.close(w);
+        }
+    }
+    let r = match st {
         Ok(st) if st.mode & S_IFMT == S_IFREG => match usize::try_from(st.size) {
             Ok(0) => Load::Image(Image {
                 addr: EMPTY.as_ptr().expose_provenance(),
