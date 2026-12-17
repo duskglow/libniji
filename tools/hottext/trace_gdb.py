@@ -21,11 +21,10 @@
 #
 # TRACE-TIME-PIN: the trace is a function of the program, not of how fast it ran. Under gdb a program
 # runs far slower than live, and the library times its once-a-second file checks (crates/legacy/src/
-# recheck.rs: `now`, `due`, and the TSC gate in front of them): a real clock let a slow trace run a
-# check the live program never runs (mktime's zone-file stat). So every time source the library
+# recheck.rs: `now`, `due`): a real clock let a slow trace run a check the live program never runs
+# (mktime's zone-file stat). So every time source the library
 # reads is answered from one virtual clock (VCLOCK below), in every class (`host` too), and its own
 # code never runs:
-#  * `niji_machine_rdtsc` (the TSC gate's counter): a virtual counter, TSC_STEP ticks per read;
 #  * the vDSO's clock_gettime, gettimeofday and time, at the library's vDSO call entries
 #    (`niji_machine_vcall2` / `niji_machine_vcall3`, when their target is one of these: the other
 #    vDSO calls, getcpu and clock_getres, run as they are);
@@ -190,12 +189,11 @@ if virtual:
             fail("%s: no %s: the virtual CPU cannot answer for it" % (binp, n))
         emul[by_name[n]] = kind
 # TRACE-TIME-PIN: the library's time entries (header). A program that never reads the time links none.
-TIME_ENTRIES = {"niji_machine_rdtsc": "rdtsc", "niji_machine_vcall2": "vcall", "niji_machine_vcall3": "vcall",
+TIME_ENTRIES = {"niji_machine_vcall2": "vcall", "niji_machine_vcall3": "vcall",
                 "niji_sys_clock_gettime": "clock_gettime", "niji_sys_gettimeofday": "gettimeofday", "niji_sys_time": "time"}
 clocks = {by_name[n]: kind for n, kind in TIME_ENTRIES.items() if n in by_name}
 slow = float(os.environ.get("HOT_TEXT_SLOW", "0") or 0)
 CLOCK_STEP_NS = 1000
-TSC_STEP = 1000
 MONO0 = 1000 * 10**9  # the monotonic clocks' start (any value above 0: 0 is the library's "never checked")
 REALTIME0 = 1759579200 * 10**9  # the wall clock's start (the probes' own date, 2025-10-04)
 REALTIME_IDS = (0, 5, 8, 11)  # CLOCK_REALTIME, _COARSE, _ALARM, CLOCK_TAI
@@ -377,10 +375,7 @@ def virtual_ns(clock):
 def answer_time(kind, args):
     """Return from a time entry with the virtual clock's answer (header)."""
     inf = gdb.selected_inferior()
-    if kind == "rdtsc":
-        VCLOCK["tsc"] += TSC_STEP
-        gdb.execute("set $rax = %d" % VCLOCK["tsc"])
-    elif kind == "clock_gettime":
+    if kind == "clock_gettime":
         ns = virtual_ns(args[0])
         if ns is None:
             return  # an id the virtual clock has not: the call runs (EINVAL)
@@ -606,7 +601,7 @@ def run_one(cls):
     elif lib:
         rebase(lib_base())
     VCLOCK.clear()
-    VCLOCK.update(ns=0, tsc=1 << 32)
+    VCLOCK.update(ns=0)
     every = set(clocks) | set(topo) | (set(emul) if cls != "host" else set())  # entries answered at every call
     made, bp_once = [], {}
     for addr in sorted(every):

@@ -23,6 +23,8 @@
 #[path = "support/skip_note.rs"]
 mod skip_note;
 
+#[path = "support/recheck_tick.rs"]
+mod recheck_tick;
 #[path = "support/oracle.rs"]
 mod oracle;
 
@@ -1031,9 +1033,9 @@ fn s7_7_c_0() {
         assert_eq!(dc("pf", "where", LC_MESSAGES), "new", "a replaced file is seen after a second");
     });
     assert!(stale.is_empty(), "a stale answer after: {stale:?}");
-    // The TSC gate (GETTEXT-6; D-7.14): a process that turned the counter off (PR_TSC_SIGSEGV, as replay tools
-    // and sandboxes do) before its first lookup must not execute `rdtsc` (SIGSEGV kills the child) and must
-    // still see a replaced file after a second.
+    // The recheck clock (D-7.12, D-7.27): a process that turned the counter off (PR_TSC_SIGSEGV, as replay tools
+    // and sandboxes do) before its first lookup takes no fault (SIGSEGV kills the child: the precise vDSO
+    // clocks fault) and must still see a replaced file after a second.
     in_child("s7_7_c_0", "tsc_off", &dir, &[("LOCPATH", &locales)], || {
         const PR_TSC_SIGSEGV: u64 = 2;
         assert_eq!(CSys.prctl_int(niji_kernel::ops::PrctlInt::SetTsc, PR_TSC_SIGSEGV, 0), Ok(0), "PR_SET_TSC");
@@ -1053,7 +1055,7 @@ fn s7_7_c_0() {
     });
     // The counter turned off through the exported prctl and syscall(SYS_prctl), which the library does not
     // watch (nor an inline syscall or a setting inherited across exec): lookups and the file zone's check
-    // never execute `rdtsc` (D-7.14).
+    // take no fault (D-7.27).
     for route in ["prctl", "syscall"] {
         in_child("s7_7_c_0", &format!("tsc_off_{route}"), &dir, &[("LOCPATH", &locales), ("TZ", "America/New_York")], || {
             const PR_SET_TSC: i32 = 26;
@@ -1191,32 +1193,28 @@ fn s7_7_c_0() {
         };
         need(LC_ALL, "de_DE.UTF-8");
         let values = ["nl:de_DE.UTF-8", "de_DE.UTF-8"];
-        let mut within = false;
-        // A slow machine may take a second over one round: it is tried again (never passed).
-        for _ in 0..5 {
+        let got = recheck_tick::in_one_second("language_flips", |attempt, w| {
             let _ = std::fs::remove_file(&added);
             put(&path, "old");
-            bind_dir("f", &dir);
-            let start = std::time::Instant::now();
+            // A new spelling each attempt: the same directory again is no change, so no check.
+            bind_dir("f", &format!("{dir}{}", "/.".repeat(attempt)));
+            w.open();
             setenv("LANGUAGE", values[0]);
             assert_eq!(dc("f", "where", LC_MESSAGES), "old", "checked at once after bindtextdomain");
             put(&path, "new");
             put(&added, "nl");
-            let mut got = Vec::new();
-            for round in 0..20 {
-                let v = values[round % 2];
-                setenv("LANGUAGE", v);
-                got.push((v, dc("f", "where", LC_MESSAGES)));
-            }
-            if start.elapsed() < std::time::Duration::from_millis(800) {
-                for (v, text) in &got {
-                    assert_eq!(text, "old", "LANGUAGE={v} within the second: no check, no retry");
-                }
-                within = true;
-                break;
-            }
+            w.inside();
+            (0..20)
+                .map(|round| {
+                    let v = values[round % 2];
+                    setenv("LANGUAGE", v);
+                    (v, dc("f", "where", LC_MESSAGES))
+                })
+                .collect::<Vec<_>>()
+        });
+        for (v, text) in &got {
+            assert_eq!(text, "old", "LANGUAGE={v} within the second: no check, no retry");
         }
-        assert!(within, "no round finished within 0.8 s");
         std::thread::sleep(std::time::Duration::from_millis(1100));
         setenv("LANGUAGE", values[0]);
         assert_eq!(dc("f", "where", LC_MESSAGES), "nl", "a missing path is tried again after a second");
@@ -1465,8 +1463,8 @@ fn s7_7_c_3_bound_later() {
     });
 }
 
-/// For the test clock: the TSC gate off (it trusts the counter, not the skewed clock). Before the
-/// child's first lookup, which decides whether the counter is used.
+/// The counter off (`PR_TSC_SIGSEGV`) before the child's first lookup: the lookups that follow
+/// must take no fault.
 fn tsc_off() {
     const PR_TSC_SIGSEGV: u64 = 2;
     assert_eq!(CSys.prctl_int(niji_kernel::ops::PrctlInt::SetTsc, PR_TSC_SIGSEGV, 0), Ok(0), "PR_SET_TSC");
@@ -1505,28 +1503,21 @@ fn s7_7_c_3_rebind_unchanged() {
         assert!(!x::bind_textdomain_codeset(c("u").as_ptr(), c("UTF-8").as_ptr()).is_null());
         assert!(!x::textdomain(c("u").as_ptr()).is_null());
         assert_eq!(dc("u", "where", LC_MESSAGES), "where", "no catalog yet");
-        // Within the interval (a run delayed past it is retried: it would see the file legitimately).
-        let mut counted = None;
-        for _ in 0..5 {
+        // Within the interval (an attempt that spans a second is retried: it would see the file legitimately).
+        let (calls, got) = recheck_tick::in_one_second("rebind", |_, w| {
             let _ = std::fs::remove_file(&path);
             skip_interval();
+            w.open();
             assert_eq!(dc("u", "where", LC_MESSAGES), "where", "no catalog: the path is checked, still missing");
-            // The coarse clock: with the counter off, `Instant` (the vDSO's precise clock) would fault.
-            let t = niji_legacy::recheck::now(&CSys);
             let before = FS_CALLS.load(Relaxed);
             put("one");
+            w.inside();
             bind_dir("u", &dir);
             assert!(!x::bind_textdomain_codeset(c("u").as_ptr(), c("UTF-8").as_ptr()).is_null());
             assert!(!x::textdomain(c("u").as_ptr()).is_null());
             let got = dc("u", "where", LC_MESSAGES);
-            let calls = FS_CALLS.load(Relaxed) - before;
-            if niji_legacy::recheck::now(&CSys) - t < 500_000_000 {
-                counted = Some((calls, got));
-                break;
-            }
-        }
-        assert!(counted.is_some(), "five runs each took over half a second");
-        let (calls, got) = counted.unwrap();
+            (FS_CALLS.load(Relaxed) - before, got)
+        });
         assert_eq!(calls, 0, "unchanged rebinding and lookup: no file-system work");
         assert_eq!(got, "where", "unchanged rebinding: the miss is kept until the clock says");
         skip_interval();

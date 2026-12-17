@@ -23,6 +23,8 @@ mod skip_note;
 mod scratch;
 #[path = "support/timeout.rs"]
 mod timeout;
+#[path = "support/recheck_tick.rs"]
+mod recheck_tick;
 #[path = "support/oracle.rs"]
 mod oracle;
 
@@ -1488,19 +1490,22 @@ fn s23_6_g_0() {
         // implicit one at most once per second (D-23.6; owner ruling 2026-10-05).
         let dir = private_dir("g_0");
         let file = dir.join("zone");
-        install_zone("Asia/Tokyo", &file);
-        setenv_var("TZ", Some(file.to_str().unwrap()));
-        let loaded = std::time::Instant::now();
-        let a = tm_at(x::localtime(Some(&t)));
+        let (a, again, kept, within) = recheck_tick::in_one_second("s23_6_g_0", |attempt, w| {
+            install_zone("Asia/Tokyo", &file);
+            // A new spelling of the path each attempt: a changed TZ checks at once.
+            let named = format!("{}/{}zone", dir.display(), "./".repeat(attempt));
+            setenv_var("TZ", Some(&named));
+            w.open();
+            let a = tm_at(x::localtime(Some(&t)));
+            let again = tm_at(x::localtime(Some(&t)));
+            install_zone("Europe/Berlin", &file);
+            w.inside();
+            (a, again, local(t).tm_gmtoff, tm_at(x::localtime(Some(&t))).tm_gmtoff)
+        });
         assert_eq!((a.tm_gmtoff, text_at(a.tm_zone)), (32_400, "JST".to_string()));
-        let again = tm_at(x::localtime(Some(&t)));
         assert_eq!(again.tm_zone, a.tm_zone, "unchanged: the same zone");
-        install_zone("Europe/Berlin", &file);
-        assert_eq!(local(t).tm_gmtoff, 32_400, "localtime_r does not check");
-        let within = tm_at(x::localtime(Some(&t))).tm_gmtoff;
-        if loaded.elapsed() < std::time::Duration::from_millis(900) {
-            assert_eq!(within, 32_400, "an implicit tzset checks the file at most once per second");
-        }
+        assert_eq!(kept, 32_400, "localtime_r does not check");
+        assert_eq!(within, 32_400, "an implicit tzset checks the file at most once per second");
         std::thread::sleep(std::time::Duration::from_millis(1100));
         assert_eq!(tm_at(x::localtime(Some(&t))).tm_gmtoff, 7200, "a second later an implicit tzset sees the new file");
         install_zone("Asia/Tokyo", &file);

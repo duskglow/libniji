@@ -528,17 +528,15 @@ fn unchanged<S: Sys, H: Host>(sys: &S, h: &H, rec: &[AtomicUsize], path: &[u8], 
     same
 }
 
-/// The monotonic time of one lookup, read at its first use: one clock read per lookup, however
+/// The time ([`recheck::now`]) of one lookup, read at its first use: one clock read per lookup, however
 /// many candidates it checks.
 struct Clock {
     at: core::cell::Cell<u64>,
-    /// The counter read before the lookup (GETTEXT-6), before any clock read: later than the clock's time.
-    tsc: u64,
 }
 
 impl Clock {
-    const fn new(tsc: u64) -> Self {
-        Clock { at: core::cell::Cell::new(0), tsc }
+    const fn new() -> Self {
+        Clock { at: core::cell::Cell::new(0) }
     }
 
     fn now<S: Sys>(&self, sys: &S) -> u64 {
@@ -550,11 +548,6 @@ impl Clock {
             }
             t => t,
         }
-    }
-
-    /// The counter and the time of this lookup's clock read, if it made one.
-    fn read(&self) -> Option<(u64, u64)> {
-        Some(self.at.get()).filter(|&t| t != 0).map(|t| (self.tsc, t))
     }
 }
 
@@ -898,11 +891,6 @@ struct Resolution {
     memo_good: AtomicUsize,
     memo_first: AtomicU64,
     memo_last: AtomicU64,
-    /// The TSC gate (GETTEXT-6, [`recheck::tsc_holds`]): the counter read just before the clock read the memo
-    /// was last confirmed at (0: none), and the ticks the memo then had left. While the counter is within them
-    /// the memo holds without reading the clock.
-    memo_tsc: AtomicU64,
-    memo_allow: AtomicU64,
     /// The hit plan ([`P_AT`] and on): valid only while the memo covers its candidate as usable.
     plan: [AtomicUsize; P_WORDS],
     /// Entry numbers plus one (0: none) that [`Resolution::hit`] found for keys of the plan's catalog, by
@@ -973,8 +961,6 @@ impl Resolution {
             memo_good: AtomicUsize::new(0),
             memo_first: AtomicU64::new(0),
             memo_last: AtomicU64::new(0),
-            memo_tsc: AtomicU64::new(0),
-            memo_allow: AtomicU64::new(0),
             plan: [const { AtomicUsize::new(0) }; P_WORDS],
             hints: [const { AtomicUsize::new(0) }; HINTS],
         }
@@ -1057,25 +1043,11 @@ impl Resolution {
         Memo { upto: self.memo_upto.load(Relaxed), good: self.memo_good.load(Relaxed), first, last }
     }
 
-    /// The slot's memo if the TSC gate holds at counter `tsc` (no clock read), else `None`.
-    fn memo_gated(&self, generation: usize, tsc: u64) -> Option<Memo> {
-        if !recheck::tsc_holds(self.memo_tsc.load(Relaxed), self.memo_allow.load(Relaxed), tsc) || self.memo_generation.load(Relaxed) != generation {
-            return None;
-        }
-        Some(Memo { upto: self.memo_upto.load(Relaxed), good: self.memo_good.load(Relaxed), first: self.memo_first.load(Relaxed), last: self.memo_last.load(Relaxed) })
-    }
-
-    /// Keep `memo` (made in record generation `generation`) for the next search. `read` is the counter
-    /// and the clock value of this search's clock read, if it made one: the gate restarts from it.
-    fn keep(&self, generation: usize, memo: &Memo, read: Option<(u64, u64)>) {
+    /// Keep `memo` (made in record generation `generation`) for the next search.
+    fn keep(&self, generation: usize, memo: &Memo) {
         if memo.upto == 0 {
             self.memo_generation.store(0, Relaxed);
-            self.memo_tsc.store(0, Relaxed);
             return;
-        }
-        if let Some((tsc, at)) = read {
-            self.memo_allow.store(recheck::tsc_allow(memo.first.min(memo.last), at), Relaxed);
-            self.memo_tsc.store(tsc, Relaxed);
         }
         self.memo_upto.store(memo.upto, Relaxed);
         self.memo_good.store(memo.good, Relaxed);
@@ -1311,7 +1283,7 @@ pub fn translate<S: Sys, H: Host>(sys: &S, h: &H, domain: Option<&[u8]>, msgid: 
     // A changed `LANGUAGE` selects the cached resolution for its value and is not a setting
     // change: catalogs keep their one-second clock (owner ruling 2026-10-07, P4; D-7.12).
     let language = h.language();
-    let clock = Clock::new(sys.tsc());
+    let clock = Clock::new();
     // A locale name holds no `:`, so it is a list of one.
     let language = language.filter(|l| !l.is_empty());
     let list = language.unwrap_or(locale_name);
@@ -1342,7 +1314,7 @@ pub fn translate<S: Sys, H: Host>(sys: &S, h: &H, domain: Option<&[u8]>, msgid: 
             let codeset = binding.filter(|r| get(r, B_CODESET) != 0).map(|r| text(h, r, B_CODESET));
             let count = s.len.load(Relaxed);
             let records = GENERATION.load(Acquire);
-            let mut memo = s.memo_gated(records, clock.tsc).unwrap_or_else(|| s.memo(records, clock.now(sys)));
+            let mut memo = s.memo(records, clock.now(sys));
             // The hit plan (GETTEXT-4): the first usable candidate, unchecked (the memo covers
             // it), searched without its record's fields. A miss there goes on with the next one.
             let mut start = 0;
@@ -1389,7 +1361,7 @@ pub fn translate<S: Sys, H: Host>(sys: &S, h: &H, domain: Option<&[u8]>, msgid: 
                     }
                 }
             }
-            s.keep(records, &memo, clock.read());
+            s.keep(records, &memo);
             if start == 0 {
                 s.set_plan(plan.as_ref());
             }
@@ -1485,40 +1457,6 @@ pub fn catopen<H: Host>(h: &H, nlspath: Option<&[u8]>, name: &[u8], locale: &[u8
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
-
-    /// The slot's TSC gate with an injected counter (GETTEXT-6): the memo is served without the clock
-    /// only while the counter is within the allowance of the read it was confirmed at; a counter that
-    /// went backwards, wrapped, jumped far, or a slot never read all say "read the clock".
-    #[test]
-    fn memo_tsc_gate() {
-        let s = Resolution::new();
-        let memo = Memo { upto: 2, good: 0b01, first: 1_000, last: 1_500 };
-        assert!(s.memo_gated(7, 100).is_none(), "never confirmed");
-        s.keep(7, &memo, Some((100, 1_600)));
-        let allow = s.memo_allow.load(Relaxed);
-        assert!(allow > 1 << 27 && allow <= recheck::TSC_SPAN, "nearly the whole interval is left: {allow}");
-        let got = s.memo_gated(7, 100 + 5).unwrap();
-        assert_eq!((got.upto, got.good, got.first, got.last), (2, 0b01, 1_000, 1_500));
-        assert!(s.memo_gated(8, 105).is_none(), "another record generation");
-        assert!(s.memo_gated(7, 99).is_none(), "backwards");
-        assert!(s.memo_gated(7, 100 + allow).is_none(), "the allowance is used up");
-        assert!(s.memo_gated(7, 100 + recheck::TSC_SPAN * 8).is_none(), "a huge jump");
-        assert!(s.memo_gated(7, 0).is_none(), "no counter");
-        let wrap = Resolution::new();
-        wrap.keep(7, &memo, Some((u64::MAX - 3, 1_600)));
-        assert!(wrap.memo_gated(7, 4).is_none(), "wrapped");
-        // A memo whose oldest check is nearly due has little left; one already due has none.
-        let late = Resolution::new();
-        late.keep(7, &memo, Some((100, 1_000 + recheck::INTERVAL_NS - 10)));
-        assert!(late.memo_allow.load(Relaxed) <= 3);
-        late.keep(7, &memo, Some((100, 1_000 + recheck::INTERVAL_NS)));
-        assert!(late.memo_gated(7, 100).is_none(), "already due");
-        // A search without a clock read leaves the gate as it was; an empty memo clears it.
-        s.keep(7, &memo, None);
-        assert!(s.memo_gated(7, 105).is_some());
-        s.keep(7, &Memo::EMPTY, None);
-        assert!(s.memo_gated(7, 105).is_none());
-    }
 
     /// A slot accepts a part by address only when both the slot and the key took it from a fixed
     /// text (GETTEXT-HIT): a caller's domain text rewritten in place at the same address, or a

@@ -1,5 +1,5 @@
 /* localtime_r / mktime per-call counts on a loaded zone: the zone selection's lock-free path (time_compat::select,
- * the TSC gate) runs once per call (HOTTEXT-TIME-CLUSTER-STABLE). Run: validation/wl_percall.sh --spec
+ * one vDSO `time` read) runs once per call (HOTTEXT-TIME-CLUSTER-STABLE). Run: validation/wl_percall.sh --spec
  * validation/percall/time_zone.c <wt> */
 #include "percall.h"
 #include <stdlib.h>

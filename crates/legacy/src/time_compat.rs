@@ -36,7 +36,7 @@ use niji::time::{self, FileId, Zone};
 use niji_kernel::sys::Sys;
 use niji_rt::sync::RawMutex;
 
-use crate::recheck::{self, LastCheck, TscGate};
+use crate::recheck::{self, LastCheck};
 
 /// A selected zone and what it was selected under.
 #[derive(Debug)]
@@ -47,15 +47,13 @@ pub struct Entry {
     next: AtomicUsize,
     /// The last check of the zone's file (`recheck`).
     checked: LastCheck,
-    /// The TSC gate in front of `checked` on the hot path (D-7.14's rule, COLDSTART-SECOND-LATENCY-3).
-    gate: TscGate,
     /// The generation ([`invalidate`]) in which the file's identity was last checked.
     generation: AtomicUsize,
 }
 
 impl Entry {
     /// The zone. Always inlined: [`select`]'s lock-free path returns it, and an out-of-line copy
-    /// would have no hot-text key (HOTTEXT-TIME-CLUSTER-STABLE, as `recheck::TscGate::fresh`).
+    /// would have no hot-text key (HOTTEXT-TIME-CLUSTER-STABLE).
     #[inline(always)]
     pub fn zone(&self) -> &Zone {
         self.loaded.zone.as_ref().unwrap_or(self.loaded.fixed)
@@ -150,10 +148,10 @@ pub fn publish(z: &'static Zone, g: &Globals<'_>) {
 pub fn select<S: Sys>(sys: &S, objs: &impl ZoneObjects, env: Env<'_>, g: &Globals<'_>, always: bool) -> &'static Zone {
     let cur = CURRENT.load(Acquire);
     // The hot path, without the lock: the current zone, the same `TZ`, no check due. `TZ` and the
-    // generation are compared first; only the once-a-second file check is behind the TSC gate.
+    // generation are compared first; only a file zone reads the clock.
     if !always && cur != 0 {
         let e = objs.entry_at(cur);
-        if e.tz.as_deref() == env.tz && (e.loaded.file.is_none() || (e.generation.load(Acquire) == GENERATION.load(Acquire) && e.gate.fresh(&e.checked, sys.tsc(), || recheck::now(sys)))) {
+        if e.tz.as_deref() == env.tz && (e.loaded.file.is_none() || (e.generation.load(Acquire) == GENERATION.load(Acquire) && !e.checked.due(recheck::now(sys)))) {
             return e.zone();
         }
     }
@@ -218,16 +216,10 @@ pub fn select<S: Sys>(sys: &S, objs: &impl ZoneObjects, env: Env<'_>, g: &Global
 fn add<S: Sys>(sys: &S, tz: Option<&[u8]>, tzdir: Option<&[u8]>, default: &[u8], secure: bool) -> KResult<&'static Entry> {
     let generation = AtomicUsize::new(GENERATION.load(Acquire));
     let loaded = time::load(sys, tz, tzdir, default, secure)?;
-    // A file zone starts its TSC gate here (D-23.6), so the first implicit `tzset` after the load
-    // (`mktime` after `localtime_r`) takes the gate without a clock read. A rule zone has no file
-    // check and no gate.
-    let tsc = if loaded.file.is_some() { sys.tsc() } else { 0 };
-    let now = recheck::now(sys);
+    // The load is the file's first check (D-23.6).
     let checked = LastCheck::new();
-    checked.checked(now);
-    let gate = TscGate::new();
-    gate.start(tsc, now);
-    let e = Entry { loaded, tz: copy(tz)?, dir: copy(tzdir)?, next: AtomicUsize::new(HEAD.load(Acquire)), checked, gate, generation };
+    checked.checked(recheck::now(sys));
+    let e = Entry { loaded, tz: copy(tz)?, dir: copy(tzdir)?, next: AtomicUsize::new(HEAD.load(Acquire)), checked, generation };
     let e: &'static Entry = TryBox::new(e)?.leak();
     HEAD.store(addr_of(e), Release);
     Ok(e)

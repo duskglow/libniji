@@ -1304,12 +1304,6 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
     }
 
     // ------------------------------------------------------------ time
-    fn tsc(&self) -> u64 {
-        // No counter: the library cannot know whether `rdtsc` may run (a PR_SET_TSC it never saw, or
-        // one inherited across exec, makes it fault), so the gates read the coarse vDSO clock (D-7.14).
-        0
-    }
-
     fn clock_gettime(&self, clock: i32) -> KResult<Timespec> {
         match vdso_fn(V_CLOCK_GETTIME) {
             Some(func) => {
