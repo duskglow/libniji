@@ -1,6 +1,6 @@
 # LOCALE-CTYPE-INSTR-ISOLATE-2 handoff (owe #793, review CR-LOCALE-CTYPE-INSTR-ISOLATE-R1)
 
-Branch `task/locale-ctype-instr-isolate-2`, on `task/locale-ctype-instr-isolate` (2c2f1c46e). No code change:
+Branch `task/locale-ctype-instr-isolate-2` (record commit 0120dc1dd; gate locale-ctype-instr-isolate-2-gate green on it), on `task/locale-ctype-instr-isolate` (2c2f1c46e). No code change:
 D-7.28 (`records/decisions/D-7/D-7.28.toml`) rewritten so its numbers add up. Role shiki sh3. Scratch
 `shiki:~/work/LOCALE-CTYPE-INSTR-ISOLATE-2/` (`reps.py`, `full.py`, `same.sh`, `base2.sh`, their outputs), using the
 previous run's `stepper` and products in `shiki:~/work/LOCALE-CTYPE-INSTR-ISOLATE/`.
