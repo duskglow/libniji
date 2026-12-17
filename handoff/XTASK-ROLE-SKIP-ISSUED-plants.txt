@@ -1,0 +1,2 @@
+issued-dropped | tools/role-local-files | perl:s/^\.issued\n//m | cargo test -p xtask -- precheck::tests | msg:(the_sync_files_are_not_role_content|a_sync_rewriting_only_role_local_files_leaves_no_stale_files).*FAILED
+list-unread | xtask/src/precheck.rs | lit:if role_local_names().any(|n| n == first) { ==> if false && role_local_names().any(|n| n == first) { | cargo test -p xtask -- precheck::tests | msg:(the_sync_files_are_not_role_content|a_sync_rewriting_only_role_local_files_leaves_no_stale_files).*FAILED

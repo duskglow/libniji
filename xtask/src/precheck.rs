@@ -902,11 +902,20 @@ fn read_ignores(root: &Path, dir: &str, into: &mut Ignores) {
     into.push((if dir.is_empty() { String::new() } else { format!("{dir}/") }, pats));
 }
 
-/// The role-root entries the sync never copies (sync_role.sh's excludes) or the tree ignores (each `.gitignore` for
+/// The role-local names (`tools/role-local-files`): the role-root entries the sync never copies and leaves out of the
+/// content tree. liella-ops' sync_role.sh reads the same file, so the two cannot drift apart.
+const ROLE_LOCAL_FILES: &str = include_str!("../../tools/role-local-files");
+
+/// The names of [`ROLE_LOCAL_FILES`]: its lines, trimmed, without blank lines and `#` comments.
+fn role_local_names() -> impl Iterator<Item = &'static str> {
+    ROLE_LOCAL_FILES.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'))
+}
+
+/// The role-root entries the sync never copies ([`role_local_names`]) or the tree ignores (each `.gitignore` for
 /// the paths below its own directory, as git reads them: `fuzz/.gitignore`'s `target/` is `fuzz/**/target`).
 fn role_skip(rel: &str, ignores: &Ignores) -> bool {
     let first = rel.split('/').next().unwrap_or("");
-    if matches!(first, "target" | ".git" | ".synced" | ".released" | ".changed" | ".changed.hdr" | ".changed.xtask" | ".changed.abi") {
+    if role_local_names().any(|n| n == first) {
         return true;
     }
     ignores.iter().any(|(dir, pats)| {
@@ -1348,10 +1357,11 @@ mod tests {
     fn the_sync_files_are_not_role_content() {
         // no spec clause: AFFECTED-LAYOUT-ROWS-2. Every sync writes `.changed.abi` (#8697) beside `.changed.xtask`;
         // read as content, it made every job look like it tested an older tree once the next sync rewrote it.
-        for f in [".synced", ".released", ".changed", ".changed.hdr", ".changed.xtask", ".changed.abi", "target/debug/x"] {
+        // XTASK-ROLE-SKIP-ISSUED: `.issued` too, rewritten by every sync (HEAP-PARK-RELEASE-5 and -6 read red).
+        for f in [".synced", ".released", ".issued", ".changed", ".changed.hdr", ".changed.xtask", ".changed.abi", "target/debug/x"] {
             assert!(role_skip(f, &Vec::new()), "{f}");
         }
-        for f in ["crates/abi/src/layout.rs", ".changed.abi.rs", "xtask/.changed.abi"] {
+        for f in ["crates/abi/src/layout.rs", ".changed.abi.rs", "xtask/.changed.abi", ".issued.new", "src/.issued"] {
             assert!(!role_skip(f, &Vec::new()), "{f}");
         }
     }
@@ -1770,6 +1780,31 @@ mod tests {
         let v = jobs(fixture_run_with(&fx, &|root| edit_once(root, "logs/fixture-story-gate.log", "affected: ok", train), &[]));
         assert!(plain.level < Level::Wait, "the fixture is green: {:?}", plain.lines);
         assert_eq!((v.level, &v.lines), (plain.level, &plain.lines));
+    }
+
+    #[test]
+    fn a_sync_rewriting_only_role_local_files_leaves_no_stale_files() {
+        // no spec clause: XTASK-ROLE-SKIP-ISSUED. A later sync rewrites every role-local file of
+        // tools/role-local-files (`.issued` among them) and nothing else: the job still tested this head's content.
+        let tmp = std::env::temp_dir().join(format!("xtask-precheck-role-local-{}", std::process::id()));
+        let none = BTreeSet::new();
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("src")).unwrap();
+        fs::write(tmp.join("src/a.rs"), "x").unwrap();
+        let names: Vec<&str> = role_local_names().collect();
+        assert!(names.contains(&".issued"), "{names:?}");
+        for n in &names {
+            fs::write(tmp.join(n), "x").unwrap();
+        }
+        let since = SystemTime::now() - Duration::from_secs(3600);
+        set_all(&tmp, SystemTime::now() - Duration::from_secs(7200));
+        for n in &names {
+            fs::File::open(tmp.join(n)).unwrap().set_modified(SystemTime::now()).unwrap();
+        }
+        assert_eq!(stale_files(&tmp, since, None, &none), Vec::<String>::new(), "only role-local files are newer");
+        fs::File::open(tmp.join("src/a.rs")).unwrap().set_modified(SystemTime::now()).unwrap();
+        assert_eq!(stale_files(&tmp, since, None, &none), ["src/a.rs"], "a newer source file still counts");
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]
