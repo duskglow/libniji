@@ -1,5 +1,5 @@
 {"task": "TRUST-LOADER-OWNER-UNKNOWN",
- "result": "overflow-owner probe answers Mapped/Unmapped/Unknown; Unknown admits nothing, the loader-owner clause included (D-X.1008); direct tier green (gate6 up to niji-locale, the rest in three pieces after gate6 hit its 16G guard)",
+ "result": "WIP: tri-state overflow-owner answer done (D-X.1008); direct gate still red: the step after niji-locale exceeds the 16G guard on every run (4 of 4), so the change itself is a suspect",
  "branch": "task/trust-loader-owner-unknown",
  "head": "b2b75964a",
  "jobs": [{"host": "keke", "label": "trust-loader-owner-unknown-tlou-gate6"},

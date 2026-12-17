@@ -60,5 +60,23 @@ If any job is red, read its log on the role and fix it. Otherwise nothing is lef
 - Between gate6 (up to niji-locale) and the two pieces, every target in `affected --list` is green. The xtask tests,
   fuzz-check and static ran green in gate6 and precheck4.
 
-## Exact next step
-None for the code. Hand-back.
+- handback-check on be27a9b01 is red: gate6 rc 143 counts. It must go on the SUPERSEDED: line, not in JOBS:, so the
+  targets it reached need a green job of their own.
+- `trust-loader-owner-unknown-tlou-gate8f` (~/work/TRUST-LOADER-OWNER-UNKNOWN/first.sh on keke: `--only` with the 103
+  niji/niji-abi/niji-boundary/niji-ld/niji-legacy/niji-locale targets, then `cargo test --lib` for those crates):
+  **rc 143 after 300 s, again right after `47.5s ok test -p niji-locale`**, peak at the 16 GiB limit, anon sampled
+  at up to 16.45e9 B. No niji-products targets were selected. So the memory blow-up is in the step after
+  niji-locale for these crates, not in niji-products. It reproduces on every run (4 of 4). A runaway allocation
+  caused by this change (for example a retry or loop in a locale or loader path that now gets Unknown) is a REAL
+  SUSPECT. Rule it out before calling it a pipeline issue.
+
+## Exact next step (leg 3)
+1. Find the step after `test -p niji-locale` in the gate for these crates (xtask/src/affected run order: a
+   niji-locale native or products pass, or the `cargo test --lib` part). Run that step alone under `~/bin/gate 16G`
+   and watch which process grows (ps rss inside the job, or the log).
+2. If it is a test, run it on origin/next (69722140d, a baseline role) to see whether next blows up too. Blows up
+   only on this branch: fix it in the code (overflow-owner Unknown path) and add a plant. Blows up on next too:
+   INFORMATIONAL with the test name and numbers, and flag it with `ops flag`.
+3. Then get one green job covering gate6's targets (or the whole `affected --run`), and put gate6 and gate8f on
+   SUPERSEDED: with the reason. Then handback-check with JOBS gate8p, gate8r, gate8t, the new job, plants4,
+   precheck4 (re-run precheck and plants if the code changes).
