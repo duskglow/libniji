@@ -21,6 +21,23 @@ Branch `task/time-gate-coarse-2` (continues `task/time-gate-coarse`); head: see
   `docs/arch-seams.md` row for the vDSO `time` (vdso(7): the aarch64 vDSO has no `time`).
 - D-7.27 names the guard and the leg-2 plants file.
 
+## Proof
+- Plants `handoff/TIME-GATE-COARSE-2-plants.txt`: 6/6 CAUGHT by their messages (job tgc2-plants3,
+  head dca3ffbd5). The four `guard-elapsed-*` put an elapsed-time guard (500 ms, coarse clock)
+  back into the helper; the forced second makes each test's stale assertion fail.
+- Flake check: `cargo xtask affected --run --repeat 200 --only s07_locale_clauses,s23_time_clauses,reload`
+  200 rounds, 0 failures: 25 (tgc2-repeat2, head a26f5cb9f, the same test code but a lint
+  attribute) and 38 (tgc2-repeat3, dca3ffbd5) under the gate's and plants' load, then 137
+  (tgc2-repeat4, dca3ffbd5) alone. Each round runs the three whole binaries (`--only` has no
+  test-name filter). Every round's first attempt crosses a forced second, so the retry path runs
+  every time.
+- Gate tgc2-gate4 (dca3ffbd5): 29/30 suites ok; the one red is
+  `hot_text_products::init_dynamic_empty_main_stays_within_its_instruction_bound` (Haswell-EP
+  DYN_START_RATIO "tighten": 12261 measured vs this base's row 13655). Next already has the row at
+  12262 (264ebc110), so the train's merge clears it. Nothing here touches start-up.
+- Do not run a repeat and the gate in one tree at once: both use `target/affected-steps/`; the
+  repeat removed the gate's step log and gate3 marked products FAIL with 27/27 suites ok.
+
 ## Not done (coordinator ruling on #13353)
 - TRUST-LOADER-OWNER-UNKNOWN review note: rename `unmapped_owner` to `owner_map` (three-way
   `OwnerMap`) and the read-loop comment at `time.rs:250` (a malformed or too-long line also settles
