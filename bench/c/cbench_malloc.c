@@ -89,6 +89,20 @@ static __attribute__((noinline)) long pair(size_t n)
     return 1;
 }
 
+/* large_burst_3x12m: three 12 MiB blocks, each written once, then all freed: with kept large blocks
+ * bounded process-wide (D-3.13), the blocks past the bound are mapped afresh each burst. */
+static __attribute__((noinline)) long burst3(void)
+{
+    char *b[3];
+    long acc = 0;
+    for (int i = 0; i < 3; i++)
+        if ((b[i] = malloc_fn((size_t)12 << 20)))
+            acc += *(volatile char *)b[i] = 1;
+    for (int i = 0; i < 3; i++)
+        free_fn(b[i]);
+    return acc;
+}
+
 static __attribute__((noinline)) long calloc_pair(size_t n)
 {
     char *p = calloc_fn(1, n);
@@ -479,6 +493,8 @@ int main(void)
     MEASURE("malloc_free_128", 10000000L, pair(128));
     MEASURE("malloc_free_256", 10000000L, pair(256));
     MEASURE("malloc_free_1024", 10000000L, pair(1024));
+    MEASURE("malloc_free_1m", 1000000L, pair((size_t)1 << 20));
+    MEASURE("large_burst_3x12m", 20000L, burst3());
     MEASURE("lifo_batch64", 300000L, lifo64());
     MEASURE("realloc_grow_x2", 1000000L, grow_x2());
     MEASURE("realloc_grow_16step", 200000L, grow_16step());

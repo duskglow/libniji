@@ -20,6 +20,7 @@
 //! | `niji.compat.execstack` | (none) | 0 or 1; `1` lets the dynamic loader accept an object whose `PT_GNU_STACK` asks for an executable stack and make the stacks executable (COMPAT-19); unset or `0`: refused |
 //! | `niji.malloc.perturb` | `glibc.malloc.perturb` | 0 to 255: `M_PERTURB` for the C `malloc` family (§3.2); overrides `MALLOC_PERTURB_` ([`Tunables::malloc_perturb`]) |
 //! | `niji.malloc.keep_empty_slabs` | (none) | 0 to 256: empty slabs a heap shard keeps resident, default 4 (D-3.33; [`Tunables::malloc_keep_empty_slabs`]) |
+//! | `niji.malloc.keep_large_bytes` | (none) | 0 to 2^40: kept large bytes, default 16 MiB (D-3.13) |
 //!
 //! **Syntax** (black-box probes of glibc 2.39, LEGACY-TUNABLES-POLICY, 2026-10-23):
 //! * entries are `:`-separated, and a value runs from the first `=` to the next `:`. An entry
@@ -40,7 +41,7 @@
 
 #![allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // slices are cut at positions found in the same slice
 
-use niji_rt::heap::KEEP_EMPTY_MAX;
+use niji_rt::heap::{KEEP_EMPTY_MAX, KEEP_LARGE_MAX};
 
 /// The parsed tunables. `None` means "not set": the built-in choice applies.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -110,6 +111,7 @@ enum Key {
     Rseq,
     Perturb,
     KeepEmptySlabs,
+    KeepLargeBytes,
     NoClassedSwap,
     ExecStack,
     OptionalStaticTls,
@@ -125,6 +127,7 @@ fn key_of(name: &[u8]) -> Option<Key> {
         b"niji.pthread.rseq" | b"glibc.pthread.rseq" => Key::Rseq,
         b"niji.malloc.perturb" | b"glibc.malloc.perturb" => Key::Perturb,
         b"niji.malloc.keep_empty_slabs" => Key::KeepEmptySlabs,
+        b"niji.malloc.keep_large_bytes" => Key::KeepLargeBytes,
         b"niji.compat.no_classed_swap" => Key::NoClassedSwap,
         b"niji.compat.execstack" => Key::ExecStack,
         b"glibc.rtld.optional_static_tls" => Key::OptionalStaticTls,
@@ -348,7 +351,7 @@ impl Tunables {
                 Key::MovsbThreshold => t.rep_movsb_threshold = threshold(value, 0x100).or(t.rep_movsb_threshold),
                 Key::StosbThreshold => t.rep_stosb_threshold = threshold(value, 1).or(t.rep_stosb_threshold),
                 Key::Rseq => t.rseq = ranged(value, 0, 1).map(|n| n != 0).or(t.rseq),
-                Key::Perturb | Key::KeepEmptySlabs => {} // read on their own (`malloc_perturb`, `malloc_keep_empty_slabs`)
+                Key::Perturb | Key::KeepEmptySlabs | Key::KeepLargeBytes => {} // read on their own (`malloc_*`)
                 Key::NoClassedSwap => t.no_classed_swap = ranged(value, 0, 1).map(|n| n != 0).or(t.no_classed_swap),
                 Key::ExecStack => t.exec_stack = ranged(value, 0, 1).map(|n| n != 0).or(t.exec_stack),
                 Key::Shstk => {
@@ -387,6 +390,23 @@ impl Tunables {
         }
         let max = u64::try_from(KEEP_EMPTY_MAX).unwrap_or(u64::MAX);
         entries(text).filter(|(k, _)| matches!(k, Key::KeepEmptySlabs)).filter_map(|(_, v)| usize::try_from(ranged(v, 0, max)?).ok()).last()
+    }
+
+    /// The tunable `niji.malloc.keep_large_bytes` in `GLIBC_TUNABLES` (no `glibc.*` alias): the
+    /// bytes of freed large blocks the process keeps for reuse (D-3.13), 0 to
+    /// [`KEEP_LARGE_MAX`]; other values are ignored, the last valid setting counts. In secure
+    /// mode nothing is honoured.
+    #[cold]
+    #[inline(never)]
+    pub fn malloc_keep_large_bytes(text: &[u8], secure: bool) -> Option<usize> {
+        if secure {
+            return None;
+        }
+        let max = u64::try_from(KEEP_LARGE_MAX).unwrap_or(u64::MAX);
+        entries(text)
+            .filter(|(k, _)| matches!(k, Key::KeepLargeBytes))
+            .filter_map(|(_, v)| usize::try_from(ranged(v, 0, max)?).ok())
+            .last()
     }
 }
 
@@ -457,6 +477,20 @@ mod tests {
         assert_eq!(k(b"glibc.malloc.keep_empty_slabs=8"), None);
         assert_eq!(k(b""), None);
         assert_eq!(Tunables::malloc_keep_empty_slabs(b"niji.malloc.keep_empty_slabs=8", true), None);
+    }
+
+    #[test]
+    fn keep_large_bytes() {
+        // D-3.13: no spec clause (a libniji tunable). 0 to 2^40, the last valid entry counts; no
+        // glibc alias; nothing in secure mode.
+        let k = |s: &[u8]| Tunables::malloc_keep_large_bytes(s, false);
+        assert_eq!(k(b"niji.malloc.keep_large_bytes=0"), Some(0));
+        assert_eq!(k(b"niji.malloc.keep_large_bytes=0x10000000000"), Some(1 << 40));
+        assert_eq!(k(b"niji.malloc.keep_large_bytes=1099511627777"), None);
+        assert_eq!(k(b"niji.malloc.keep_large_bytes=8:niji.malloc.keep_large_bytes=x"), Some(8));
+        assert_eq!(k(b"niji.malloc.keep_empty_slabs=8:niji.malloc.keep_large_bytes=2"), Some(2));
+        assert_eq!(k(b"glibc.malloc.keep_large_bytes=8"), None);
+        assert_eq!(Tunables::malloc_keep_large_bytes(b"niji.malloc.keep_large_bytes=8", true), None);
     }
 
     // D-21.6 (no spec clause: the reference's tunables, probe-settled on the N100 class): which

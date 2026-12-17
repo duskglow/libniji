@@ -576,11 +576,12 @@ fn s3_2_c_1_perturb() {
     conformance(&["s03_perturb", "s03_perturb_tunable"]);
 }
 
-/// `niji.malloc.keep_empty_slabs` read at start: with 0 kept, a program's freed slabs give their
-/// pages back (a C program, so that the environment is read at start; D-3.33).
+/// `niji.malloc.keep_empty_slabs` and `niji.malloc.keep_large_bytes` read at start: with 0 kept,
+/// a program's freed slabs give their pages back and a freed large block is unmapped (a C program,
+/// so that the environment is read at start; D-3.33, D-3.13).
 #[test]
 fn d3_33_keep_empty_tunable_at_start() {
-    // no spec clause (a libniji tunable, D-3.33)
+    // no spec clause (libniji tunables, D-3.33, D-3.13)
     conformance(&["s03_keep_empty_tunable"]);
 }
 

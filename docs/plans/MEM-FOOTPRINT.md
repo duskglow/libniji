@@ -153,7 +153,7 @@ Details per item:
 * **P2.** Files: `crates/rt/src/heap.rs` (`park_cache`, `drop_large(…, 0)` at park). Tests: `gui`-shaped test in
   `heap_and_sync.rs` (threads exit, the parked cache holds no empty slab and no large block). Plants: skip the release
   (test red). Counts: thread create/exit bench rows (instructions per pair) before/after.
-* **P3.** Bound: return kept large blocks past `max(16 MiB, 4 MiB × live threads)` process-wide. Aging: a block not
+* **P3.** (In: D-3.13 as amended; the large keeper is `crates/rt/src/heap/large.rs`.) Bound: return kept large blocks past `max(16 MiB, 4 MiB × live threads)` process-wide. Aging: a block not
   reused within the next 64 large-block operations of its cache is dropped at the next large operation. glibc's
   observed behaviour is close: blocks of one hot size are served without syscalls, and everything comes back when idle
   or at thread exit. Return with `MADV_DONTNEED` (or `munmap`, as D-3.13 does today). **Not `MADV_FREE`**: its pages
@@ -172,6 +172,28 @@ Which ship alone: P1 (largest per-process win, smallest change, no hot path) fir
 heap and independently measurable. Same writer area means one after the other. P4 last, on P1's method. The parked
 HEAP-START-FOOTPRINT-2 (start faults, not footprint) does not block any of these. Its packing area touches pages inside
 the first segment, so rebase it after P1 or keep it parked.
+
+### 3.1 With P1–P3 in: where a GTK-like start's private dirty goes (input to P4 and any P5)
+
+`gtk-query-settings` with no display (it loads libgtk-3 and the GLib, Pango, cairo and X stacks, ~70 objects, runs
+GTK's initialisation until the display check, then exits), stopped at `exit_group` by `snap.py`. Owners by `strace -k`
+on libniji's own code (`owners.sh`). glibc 1320 kB, libniji 2144 kB (1.62×, the issue's "GTK clients ~1.5×"). The
+objects' own data and RELRO pages are the same on both systems.
+
+| Rank | Item (libniji) | libniji kB | glibc kB | Owner |
+|---|---|---|---|---|
+| 1 | Loader per-object records: two page-sized mappings per loaded object (138 maps of 0.9–4 KiB), merged into one 560 KiB area | 552 | inside its 144 kB `[heap]` | `ld::image::image_view`, `image_spans` (from `ld::dlopen::start_object` and `ld::link`) |
+| 2 | First heap segment (GLib type system, GTK init) | 224 | 144 `[heap]`, loader records included | `heap` first reservation |
+| 3 | Loader's dlopen area (496 KiB) | 68 | — | `ld::dlopen::loader` |
+| 4 | `[stack]` at exit | 64 (8 zero pages) | 12 | start-up and loader frames |
+| 5 | Loader `.bss` (440 KiB) | 52 | — | loader |
+| 6 | libc `.bss` (640 KiB) | 32 | — | libc |
+| 7 | libc RELRO and data | 40 | 24 | relocated data |
+| — | Other small anonymous areas (thread record, TLS, memo table, locale) | ~136 | ~168 | |
+
+Kept large blocks hold nothing here: this start frees no large block. Item 1 alone is two thirds of the gap: packing the
+loader's per-object records into one arena (about 0.9 KiB each) would save about 400 kB per GTK process, more than any
+heap item left. Heap work (P4) matters for long-lived, growing processes (§2.3), not this start.
 
 ## 4. Measurement method for the code stories
 

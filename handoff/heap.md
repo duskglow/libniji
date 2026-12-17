@@ -1,3 +1,67 @@
+# HEAP-LARGE-KEEP-BOUND handoff (plan item P3, libniji#42; leg 1 of a refreshed run)
+
+Branch `task/heap-large-keep-bound`, role keke:~/w/n2 (AMD EPYC 7551, Zen 1). Base = merge base f21d64706.
+
+## Done (leg 1)
+- The large keeper moved to `crates/rt/src/heap/large.rs` (heap.rs 2,989 -> ~2,770 lines). The two comments flagged
+  by CR-HEAP-PARK-RELEASE-7-R2 note 1 are fixed: `cool` ("if ... fit in what is left") and `trim` (gives the warm slabs back).
+- Bound (ruling #13044, D-3.13 amended): process keeps at most max(B, B/4 x live caches), B = 16 MiB
+  (`niji.malloc.keep_large_bytes`, config.rs, boundary `tunables_from_start`, `ld.so --list-tunables`, docs/tunables.md).
+  The live count is changed at `first_cache` and `park_cache`; `reset_large_bound` caches the bound in `large_bound`.
+  Aging: the cache's large word (`C_LARGE_N`) holds the count below bit 8 and a clock of large operations above it.
+  Each entry's length word holds a 12-bit stamp below PAGE. Aged blocks go at a free (`keep_beside`) or a miss
+  (`large_miss`). Dropping uses munmap, never MADV_FREE.
+- Tests: heap_and_sync `kept_large_blocks_stay_within_the_process_bound_and_age_out` (new fn in an existing file);
+  config unit `keep_large_bytes`; conformance `s03_keep_empty_tunable.c` extended (keep_large_bytes=0: the freed 1 MiB
+  block is unmapped); ld `--list-tunables` test extended. Plants: handoff/HEAP-LARGE-KEEP-BOUND-plants.txt (8; plants-2
+  caught 8/8 on 8c9fed811). Gate-2 green on 8c9fed811.
+- Bench rows: cbench_malloc `malloc_free_1m` and `large_burst_3x12m` (budgets.tsv, informational ratio_host).
+- Counts harness: handoff/HEAP-PARK-RELEASE/counts.sh + large.c + summary.py (base libs in
+  ~/work/HEAP-LARGE-KEEP-BOUND/shape/base on keke, built by job hlkb-base-libs, kind baseline).
+
+## Numbers (keke, NUMA node 0, medians of 5 [min-max], per pair; job hlkb-counts-3 on the fast-path head)
+| row | base | head | glibc |
+|---|---|---|---|
+| hot 1 MiB pair, user instr | 422.5 [422.5-422.5] | 461.5 [461.5-461.5] (first try 477.5) | 369.5 |
+| hot 1 MiB pair, faults | 0 | 0 | 0 |
+| thread churn, user instr | 14,265.7 | 14,294.7 | 15,919.8 |
+| thread churn, all instr | 115,726 [115,285-116,524] | 115,361 [113,242-116,460] | 98,168 [97,767-98,804] |
+| thread churn, faults | 1.0 | 1.0 | 0.0 |
+| burst 3 x 12 MiB written then freed, kB Private_Dirty kept | 36,872 | 12,296 | 0 |
+
+## Leg 2: hot loop fixed (part 1 acceptance), parts 2 and 3 measured
+- Cause of the +39 (callgrind, `large hot 20000`, per pair): `Kept::take` (24) and `Kept::push` (19) were out-of-line
+  calls. The Kept methods are now `#[inline]`, and `reuse_large`'s search returns the entry it matched, so `remove`
+  (was `take`) does not re-read and re-mask it. Callgrind per pair over base: +39 before, +5.2 after (8,715,659 vs
+  8,611,996 over 20,000 pairs). Commit 2736d2fdb. Final counts, job hlkb-counts-4 (keke node 0, medians of 5
+  [min-max], per pair): hot user instr base 422.5, head 427.5 [427.5-427.5] (1.012x; target 1.02x met), glibc 369.5;
+  faults 0/0/0. Churn user instr 14,265.6 / 14,302.6 / 15,918.2; all instr 114,307 [111,874-114,874] / 114,373
+  [114,232-114,818] / 95,813 [95,383-95,912]; faults 1/1/0. Burst kB kept 36,872 / 12,296 / 0.
+- Gate hlkb-gate-3 green (precheck, then `NIJI_SO_CACHE=0 cargo xtask so`, then affected --run). Plants hlkb-plants-3:
+  9/9 CAUGHT. New plant `empty-keeper-unbounded` (the empty-keeper path's bound check, added after plants-2 ran); it
+  failed on "nothing is kept with the bound at 0", while its `msg:` names only the test: sharpen it if it is rerun.
+- Part 2 (thread churn), probes on keke node 0, `large churn`: per pair, user instructions head 14.4k vs glibc 16.0k
+  (ours is already lower); kernel instructions head 111.3k vs glibc 90.4k (+20.9k); faults 1.05 vs 0.04. strace -c over
+  1000 pairs: libniji mmap 1020 and munmap 1005 (a new stack mapped and unmapped per thread) where glibc makes 11 mmaps
+  and one madvise per thread (it reuses stacks). The kernel excess and the fault are the stack's map, first touch and
+  unmap. The cut is a stack cache in the thread code (`crates/boundary/src/thread.rs`), outside this story's Touches:
+  recommended as its own story (RULING NEEDED in the hand-back). The touched-frontier probe (keep=16) was not re-measured.
+- Part 3 (GTK-like start; `gtk-query-settings`, no display, stopped at exit by snap.py; owners by strace -k): glibc
+  1320 kB, libniji 2144 kB. Ranked in docs/plans/MEM-FOOTPRINT.md section 3.1. Top: the loader's per-object records,
+  two page-sized mappings per object (`image_view` 68 x 4 KiB, `image_spans` 70 x 4 KiB) = 552 kB, two thirds of the
+  gap; then the heap segment 224 kB (glibc's whole [heap] 144), the dlopen area 68, stack 64 (glibc 12), loader .bss 52,
+  libc .bss 32. Scripts and outputs: keke ~/work/HEAP-LARGE-KEEP-BOUND/p3 (snap.py copy, attr.py, own.txt).
+
+## Next step
+Land (gate hlkb-gate-3, plants hlkb-plants-3, counts hlkb-counts-4). Follow-ups for the coordinator: a thread stack
+cache (part 2's kernel excess) and packing the loader's per-object records (part 3's rank 1, ~400 kB per GTK process).
+
+## Not to redo
+- `bench_heap` is not a C bench: `--compare` takes the bench/c names (cbench_malloc).
+- Plants: no `|` anywhere in a plant line (it is the field separator).
+
+---
+
 # HEAP-PARK-RELEASE handoff (plan item P2; current through HEAP-PARK-RELEASE-7)
 
 Branch `task/heap-park-release-7` (continues `task/heap-park-release-6`; code unchanged since -6). Role keke:~/w/n2.
