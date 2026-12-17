@@ -17,7 +17,8 @@
 //! by literal path (`include_str!("x.tsv")`, the macro named plain or by `std::`, `core::`, `::std::` or
 //! `::core::`) is taken too; the generated includes (`$OUT_DIR`) are written by `build.rs`, which is taken.
 //! Whatever the scan cannot follow (a glob of the crate root, an unknown crate-root name, an unlexable file, no `so`
-//! arm, an include macro named by any other path) is an error and the build fails: never a silent skip.
+//! arm, an include macro named by any other path, a `use` that imports an include macro, renamed or not) is an error
+//! and the build fails: never a silent skip.
 //!
 //! [`MODULES`] is the reviewed copy of the closure: a test fails when they differ, so a new path from the product
 //! build into a module shows in review, and a dropped one too.
@@ -303,9 +304,15 @@ enum Include {
 /// The include whose macro name is token `i`, or `None` when no include starts there. The macro may be named by path:
 /// `std::`, `core::`, `::std::` and `::core::` read the same file as the plain name; any other path to a macro of
 /// that name is [`Include::Other`] (the scan cannot tell what it reads, so the build fails rather than skip it).
+/// A `use` that imports one of the macros (any path, with or without `as`) is [`Include::Other`] too: under another
+/// name the calls are no include name the scan knows, so the import itself fails the build.
 fn include_at(l: &Lexed, i: usize) -> Option<Include> {
-    let is_macro = matches!(l.s(i), "include_str" | "include_bytes" | "include")
-        && l.toks.get(i).is_some_and(|t| t.kind == Kind::Ident)
+    let named = l.toks.get(i).is_some_and(|t| t.kind == Kind::Ident)
+        && matches!(l.s(i).trim_start_matches("r#"), "include_str" | "include_bytes" | "include");
+    if named && in_use(l, i) {
+        return Some(Include::Other);
+    }
+    let is_macro = named
         && l.s(i + 1) == "!"
         && l.s(i + 2) == "(";
     if !is_macro {
@@ -340,6 +347,22 @@ fn include_at(l: &Lexed, i: usize) -> Option<Include> {
         return Some(Include::OutDir);
     }
     Some(Include::Other)
+}
+
+/// Whether token `i` is in the tree of a `use` item: walking back over what a use tree holds (names, `as`, `::`,
+/// `{`, `}`, `,`, `*`) reaches `use`. Two adjacent names stop the walk unless one is `as` (`struct S { include: u8 }`).
+fn in_use(l: &Lexed, i: usize) -> bool {
+    let mut k = i;
+    while k > 0 {
+        k -= 1;
+        match l.toks[k].kind {
+            Kind::Ident if l.s(k) == "use" => return true,
+            Kind::Ident if l.toks[k + 1].kind != Kind::Ident || l.s(k) == "as" || l.s(k + 1) == "as" => {}
+            Kind::Punct(b':' | b'{' | b'}' | b',' | b'*') => {}
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// The first names of the paths at `i`: `x` or the top-level entries of a `{ ... }` group.
@@ -525,8 +548,8 @@ fn impl_joins(
 }
 
 /// Why the scan fails on an include it cannot follow.
-const UNFOLLOWED: &str = "an include of no literal path (nor `concat!(env!(\"OUT_DIR\"), \"<file>\")`): \
-     the product key cannot tell which file it reads";
+const UNFOLLOWED: &str = "an include of no literal path (nor `concat!(env!(\"OUT_DIR\"), \"<file>\")`), or a `use` \
+     of an include macro (call it by its own name instead): the product key cannot tell which file it reads";
 
 /// Takes the literal includes of a `main.rs` part (`part`); an include it cannot follow is an error.
 fn take_root_includes(out: &mut Closure, n: &Names, part: &str) -> Result<(), String> {
