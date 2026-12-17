@@ -1555,7 +1555,8 @@ impl Heap {
         Some(id)
     }
 
-    /// Park the calling thread's cache (its thread is exiting): its kept large blocks stay with it within the large bound,
+    /// Park the calling thread's cache (its thread is exiting): its kept large blocks stay with
+    /// it within the large bound,
     /// its empty slabs stay warm within the shard's kept budget and go to the shard past it,
     /// its slabs with live blocks stay with it, and the next new thread on its shard takes it
     /// over (D-3.11, D-3.33).
