@@ -32,9 +32,13 @@ Stacks on `task/thread-stack-cache` (sync with `--base origin/task/thread-stack-
   +28 kB in 20 of 20 runs (burstrep job), 3 of 3 in another job and over ssh. Not reproduced since.
 * The first cached mapping keeps its dirty stack (one stack's worth after a burst) by design.
 
+* Gate5 green (17 suites, 10992 tests, 116 conformance) and plants4 5/5 CAUGHT, both on 8da756795.
+  Gate3 had failed: the test's `mincore` is outside the systemd-system-service sandbox profile's system
+  call filter (SIGSYS); the check now uses `madvise(MADV_NORMAL)` and reads the page.
+
 ## Exact next step
 
-Read gate3 and plants2 (mei) on the final head; fix any red; handback-check.
+None in this story: hand back (review).
 
 ## Do not redo
 

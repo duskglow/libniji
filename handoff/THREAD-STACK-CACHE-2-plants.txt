@@ -3,3 +3,9 @@ pool-not-shed-first | crates/rt/src/heap/large.rs | lit:            self.shed_ha
 pool-never-ages | crates/rt/src/heap/large.rs | lit:|_, _, age| age >= uz(LARGE_AGE) ==> |_, _, age| age == usize::MAX | cargo test -p niji-rt --test heap_and_sync exited_threads_leave_no_empty_slab | msg:unmapped once aged
 tunable-unread | crates/core/src/config.rs | lit:        b"niji.malloc.handover_large_bytes" => Key::HandoverLargeBytes, ==>  | cargo test -p niji --lib keep_large_bytes | msg:assertion
 stack-pages-kept | crates/boundary/src/thread.rs | lit:        let _ = raw::madvise_dontneed(lo, top - lo); ==>         let _ = (lo, top); | cargo xtask so && cargo test -p niji-boundary --test s22_threads_symbols sym___libc_single_threaded | msg:s22_lifecycle
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT), plants4 on 8da756795:
+# no-hand-over: CAUGHT
+# pool-not-shed-first: CAUGHT
+# pool-never-ages: CAUGHT
+# tunable-unread: CAUGHT
+# stack-pages-kept: CAUGHT
