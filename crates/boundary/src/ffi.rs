@@ -115,6 +115,10 @@ unsafe extern "C" {
     pub(crate) safe fn niji_machine_vcall2(f: usize, a: i64, b: *mut c_void) -> i64;
     /// Calls `f(a, b, c)`. Same obligation as `niji_machine_vcall2`.
     pub(crate) safe fn niji_machine_vcall3(f: usize, a: *mut c_void, b: *mut c_void, c: *mut c_void) -> i64;
+    /// Calls `f(a)`, `f` last so the entry is a lone jump. Same obligation as `niji_machine_vcall2`.
+    pub(crate) safe fn niji_machine_vtail1(a: *mut c_void, f: usize) -> i64;
+    /// Calls `f(a, b)`, `f` last so the entry is a lone jump. Same obligation as `niji_machine_vcall2`.
+    pub(crate) safe fn niji_machine_vtail2(a: *mut c_void, b: *mut c_void, f: usize) -> i64;
     /// Calls the C function at `f` with no arguments. Proof obligation: `f` is the address of a
     /// C function the C caller supplied for exactly this use (an `obstack` failure handler),
     /// callable as `void (*)(void)` or with ignored arguments.

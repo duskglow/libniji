@@ -48,13 +48,20 @@ pub extern "C" fn clock_getcpuclockid(pid: c_int, id: Option<&mut c_int>) -> c_i
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn time(t: Option<&mut i64>) -> i64 {
-    let mut t = t;
-    // The vDSO stores into `t` itself: the call is a tail call into it.
+    // A resolved vDSO `time` stores into `t` itself: the call is a tail jump into it, no frame.
+    CSys.vdso_time_ready(t).unwrap_or_else(time_slow)
+}}
+
+/// `time` before its vDSO slot is resolved (the first call), or on a kernel without a vDSO `time`:
+/// out of line, so the per-call path above needs no frame.
+#[cold]
+#[inline(never)]
+fn time_slow(mut t: Option<&mut i64>) -> i64 {
     if let Some(v) = CSys.vdso_time(t.as_deref_mut()) {
         return v;
     }
     ret::time_result(t, clock_compat::time(&CSys))
-}}
+}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn gettimeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
@@ -66,10 +73,25 @@ pub extern "C" fn __gettimeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timez
     read_timeofday(tv, tz)
 }}
 
-/// `gettimeofday`: without a zone the vDSO stores the time itself; with one, the zone is
-/// zero-filled (D-23.1).
+/// `gettimeofday` per call: without a zone and with the vDSO slot resolved, the vDSO stores the
+/// time itself; everything else is [`timeofday_slow`], out of line.
 #[inline(always)]
-fn read_timeofday(mut tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
+fn read_timeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
+    let tv = match tz {
+        None => match CSys.vdso_gettimeofday_ready(tv) {
+            Ok(r) => return ret::zero(r),
+            Err(tv) => tv,
+        },
+        Some(_) => tv,
+    };
+    timeofday_slow(tv, tz)
+}
+
+/// `gettimeofday` with a zone (zero-filled, D-23.1), before the vDSO slot is resolved, or on a
+/// kernel without a vDSO `gettimeofday`.
+#[cold]
+#[inline(never)]
+fn timeofday_slow(mut tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
     if tz.is_none()
         && let Some(r) = CSys.vdso_gettimeofday(tv.as_deref_mut())
     {

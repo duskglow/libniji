@@ -417,10 +417,17 @@ fn resolve_vdso(base: usize) -> [usize; 5] {
 /// [`vdso_resolve`].
 #[inline(always)]
 fn vdso_fn(which: usize) -> Option<usize> {
-    match VDSO_FNS.get(which).map_or(0, |a| a.load(Ordering::Relaxed)) {
+    match vdso_ready(which) {
         0 => vdso_resolve(which),
         a => Some(a),
     }
+}
+
+/// A vDSO function's address once its slot is resolved, else 0: one relaxed load and no call, for
+/// the per-call paths that leave for a cold function when it is 0.
+#[inline(always)]
+fn vdso_ready(which: usize) -> usize {
+    VDSO_FNS.get(which).map_or(0, |a| a.load(Ordering::Relaxed))
 }
 
 // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
@@ -449,18 +456,40 @@ impl<const CP: bool> CSysImpl<CP> {
         unit(niji_sys_clock_gettime(i64::from(clock), m(&mut ts))).map(|()| ts)
     }
 
+    /// `time(t)` through the vDSO when its slot is already resolved: one load, a test and a tail
+    /// jump, no frame. `Err(t)` gives `t` back when the slot is not resolved yet (or the kernel has no
+    /// vDSO `time`), for [`Self::vdso_time`] and the fallback, kept out of line by the caller.
+    #[inline(always)]
+    pub fn vdso_time_ready<'a>(&self, t: Option<&'a mut i64>) -> Result<i64, Option<&'a mut i64>> {
+        match vdso_ready(V_TIME) {
+            0 => Err(t),
+            func => Ok(ffi::niji_machine_vtail1(om(t), func)),
+        }
+    }
+
     /// `time(t)` straight through the vDSO, which stores into `t` itself and cannot fail; `None`
-    /// when the kernel has no vDSO `time`.
+    /// when the kernel has no vDSO `time`. Resolves the slot on the first call.
     #[inline(always)]
     pub fn vdso_time(&self, t: Option<&mut i64>) -> Option<i64> {
-        vdso_fn(V_TIME).map(|func| ffi::niji_machine_vcall3(func, om(t), ptr::null_mut(), ptr::null_mut()))
+        vdso_fn(V_TIME).map(|func| ffi::niji_machine_vtail1(om(t), func))
+    }
+
+    /// `gettimeofday(tv, NULL)` through the vDSO when its slot is already resolved; `Err(tv)` gives
+    /// `tv` back otherwise (as [`Self::vdso_time_ready`]). The zone is never asked of it (D-23.1).
+    #[inline(always)]
+    pub fn vdso_gettimeofday_ready<'a>(&self, tv: Option<&'a mut Timeval>) -> Result<KResult<()>, Option<&'a mut Timeval>> {
+        match vdso_ready(V_GETTIMEOFDAY) {
+            0 => Err(tv),
+            func => Ok(unit(ffi::niji_machine_vtail2(om(tv), ptr::null_mut(), func))),
+        }
     }
 
     /// `gettimeofday(tv, NULL)` straight through the vDSO, which stores into `tv` itself; `None`
-    /// when the kernel has no vDSO `gettimeofday`. The zone is never asked of it (D-23.1).
+    /// when the kernel has no vDSO `gettimeofday`. Resolves the slot on the first call. The zone
+    /// is never asked of it (D-23.1).
     #[inline(always)]
     pub fn vdso_gettimeofday(&self, tv: Option<&mut Timeval>) -> Option<KResult<()>> {
-        vdso_fn(V_GETTIMEOFDAY).map(|func| unit(ffi::niji_machine_vcall3(func, om(tv), ptr::null_mut(), ptr::null_mut())))
+        vdso_fn(V_GETTIMEOFDAY).map(|func| unit(ffi::niji_machine_vtail2(om(tv), ptr::null_mut(), func)))
     }
 
     /// `gettimeofday` through the system call.

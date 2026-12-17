@@ -26,7 +26,8 @@
 # reads is answered from one virtual clock (VCLOCK below), in every class (`host` too), and its own
 # code never runs:
 #  * the vDSO's clock_gettime, gettimeofday and time, at the library's vDSO call entries
-#    (`niji_machine_vcall2` / `niji_machine_vcall3`, when their target is one of these: the other
+#    (`niji_machine_vcall2` / `niji_machine_vcall3`, target first, and `niji_machine_vtail1` /
+#    `niji_machine_vtail2`, target last, when their target is one of these: the other
 #    vDSO calls, getcpu and clock_getres, run as they are);
 #  * the system call fallbacks `niji_sys_clock_gettime`, `niji_sys_gettimeofday`, `niji_sys_time`.
 #  Every clock read advances the virtual clock by CLOCK_STEP_NS (1 us): two reads always differ, and
@@ -190,6 +191,7 @@ if virtual:
         emul[by_name[n]] = kind
 # TRACE-TIME-PIN: the library's time entries (header). A program that never reads the time links none.
 TIME_ENTRIES = {"niji_machine_vcall2": "vcall", "niji_machine_vcall3": "vcall",
+                "niji_machine_vtail1": "vtail1", "niji_machine_vtail2": "vtail2",
                 "niji_sys_clock_gettime": "clock_gettime", "niji_sys_gettimeofday": "gettimeofday", "niji_sys_time": "time"}
 clocks = {by_name[n]: kind for n, kind in TIME_ENTRIES.items() if n in by_name}
 slow = float(os.environ.get("HOT_TEXT_SLOW", "0") or 0)
@@ -360,6 +362,12 @@ def time_read(kind):
     if kind == "vcall":
         kind = vdso_time_fns().get(reg("rdi"))
         return None if kind is None else (kind, (reg("rsi"), reg("rdx")))
+    if kind == "vtail1":  # f(a): the target is the last argument
+        kind = vdso_time_fns().get(reg("rsi"))
+        return None if kind is None else (kind, (reg("rdi"), 0))
+    if kind == "vtail2":  # f(a, b)
+        kind = vdso_time_fns().get(reg("rdx"))
+        return None if kind is None else (kind, (reg("rdi"), reg("rsi")))
     return kind, (reg("rdi"), reg("rsi"))
 
 
