@@ -1,4 +1,4 @@
-# COPYRELOC-ALIGN-GUARD handoff (end of leg 3)
+# COPYRELOC-ALIGN-GUARD handoff (end of leg 3: complete)
 
 Branch `task/copyreloc-align-guard` (pushed). Role mei:~/w/s1, synced with
 `bash ~/src/liella-ops/tools/sync_role.sh --story COPYRELOC-ALIGN-GUARD --base origin/next <worktree> mei s1`.
@@ -26,8 +26,7 @@ Decision row D-X.1012 (with numbers).
 
 ## Jobs on the final head
 - copyreloc-align-guard-gate4 (precheck, affected --run, xtask test, full-profile so + hot_text_products).
-- copyreloc-align-guard-plants5 (4 plants, dir plants-5 in the story RAM dir, run from a copy of the plants file in the job dir).
+- copyreloc-align-guard-plants5 (4 plants, --cold: 3 CAUGHT, copy-lead-kept WARN-NO-MSG: caught by the build check, its regex pinned "aligned to 256", now any) and copyreloc-align-guard-plants6 (that plant alone, regex loosened: CAUGHT). gate4 green.
 
 ## Next step
-Read the results of gate4 and plants5. Copy plants-5/results.txt over handoff/plants/COPYRELOC-ALIGN-GUARD-plants.txt
-if the tool asks for it. Then the report json, `ops handback-check`, hand-back.
+Done: gate4 green, plants5 + plants6 all caught. Next: landing (nothing left for this story).
