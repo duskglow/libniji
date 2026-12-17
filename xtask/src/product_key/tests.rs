@@ -429,6 +429,6 @@ fn imported_include_fails_closed() {
             ("../crates/p/data/x.txt", "x\n"),
         ],
     );
-    let err = deps(&x).err().expect("a renamed include in a dependency fails");
+    let Err(err) = deps(&x) else { panic!("a renamed include in a dependency fails") };
     assert!(err.starts_with("../crates/p/src/lib.rs:1: an include of no literal path"), "{err}");
 }
