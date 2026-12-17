@@ -1,7 +1,7 @@
 {"task": "TIME-GETTIMEOFDAY-COST",
  "result": "time() and gettimeofday(&tv,NULL) take a resolved vDSO slot with no frame (target-last vtail entries, cold slow paths): gap over glibc time +15 -> +5 (21.0 vs 16.0), gettimeofday +27 -> +15 (80.2 vs 65.2) on Skylake-SP; remaining gap named in D-23.16 per ruling #13447",
  "branch": "task/time-gettimeofday-cost",
- "head": "24934b3f9",
+ "head": "0af38f3d0",
  "jobs": [{"host": "mei", "label": "tgc-cost3-gate-2"}, {"host": "mei", "label": "tgc-cost3-plants-2"}, {"host": "mei", "label": "tgc-cost3-counts-2"}],
  "rulings": [],
  "informational": ["Haswell-EP rows (33/34/123, run 1) not re-measured in run 2; they still hold as upper bounds and could tighten with a shiki counts run",

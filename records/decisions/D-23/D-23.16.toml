@@ -1,0 +1,10 @@
+id = "D-23.16"
+section = "s23"
+spec = "§23.1"
+ann = "ARB"
+status = "active"
+story = "TIME-GETTIMEOFDAY-COST"
+date = "2026-12-17"
+body = '''
+**time and gettimeofday per call** (TIME-GETTIMEOFDAY-COST, ruling #13447). The exported `time` and `gettimeofday` stay libniji functions: they are not resolved to the vDSO functions themselves (an IFUNC-style export), which would charge every process start-up for calls most programs make rarely. A resolved vDSO slot costs one load, a test and a tail jump through `niji_machine_vtail1`/`niji_machine_vtail2` (target last, so the entry is the jump alone); the first call, a kernel without the vDSO function and a zone argument run out of line with the same results. Remaining gap, instructions per call through a function pointer (`cbench_time`, Skylake-SP, kernel 6.8): time 21.0 vs 16.0 and time(&t) 22.0 vs 17.0 (+5: slot load, test, branch and two jumps); gettimeofday(&tv, NULL) 80.2 vs 65.2 (+15: the zone test, the slot test, a call frame and the result check that turns a failed in-vDSO system call fallback into -1 and errno).
+'''
