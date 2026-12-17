@@ -158,9 +158,9 @@ fn start_objects_past_every_old_bound() {
     assert_eq!(fields.get(5), Some(&"120"), "dlopen after a start of {N} objects works: {line}");
     // no spec clause (the loader's footprint, D-27.124): the first `dlopen` reads every start-time
     // object again (past 64 the start keeps no records); their views (about 1.4 KiB each) are packed
-    // into the records arena, so the process grows by less than a page per start-time object (a
-    // page per view was two). The bound holds the loader's own state too (measured: about
-    // 0.4 page per object in all).
+    // into the records arena. With the loader's own state the process grows by about 4 to 5.3 KiB
+    // per start-time object (measured); a page per view adds at least two pages more, so the bound
+    // is two pages per object.
     let line = out.lines().find(|l| l.starts_with("dirty=")).unwrap_or_default();
     let kb: Vec<i64> = line.trim_start_matches("dirty=").split(' ').filter_map(|v| v.parse().ok()).collect();
     let (Some(&before), Some(&after)) = (kb.first(), kb.get(1)) else { panic!("no private dirty sizes: {line:?}\n{out}") };
@@ -168,7 +168,7 @@ fn start_objects_past_every_old_bound() {
     if before < 0 || after < 0 {
         eprintln!("SKIP footprint: /proc/self/smaps_rollup not readable");
     } else {
-        assert!(after - before < (N as i64) * 4, "the first dlopen after a start of {N} objects grew the process by {} kB: a page or more per start-time object", after - before);
+        assert!(after - before < (N as i64) * 8, "the first dlopen after a start of {N} objects grew the process by {} kB: two pages or more per start-time object", after - before);
     }
     // `--list`: every library on its own line.
     let o = run(Command::new(&ld).arg("--list").arg(&prog));

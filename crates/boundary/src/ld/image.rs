@@ -402,10 +402,9 @@ fn scratch(len: usize, name: &[u8], arena: bool) -> &'static mut [u8] {
     let at = at.unwrap_or_else(|| fail_with(&[name, b": out of memory for the program's tables\n"], program::FAILURE));
     // UNSAFE(slice): a range of the scratch arena or the records arena, handed out once.
     #[allow(unsafe_code)]
-    // SAFETY: [at, at + len) lies inside `ARENA` (`arena_take` checked the end; atomic words never read or
-    // written as words) or inside a chunk `chunk_take` mapped read-write; each arena moves its cursor back
-    // only over given-up bytes, so no slice in use covers these; they are zero (never handed out, or zeroed
-    // when given back); they live for the process, or (records arena) until `records_release`, which
+    // SAFETY: [at, at + len) lies in `ARENA` (end checked; atomic words never used as words) or a chunk
+    // `chunk_take` mapped read-write; each arena hands a range out once (cursors move back only over given-up,
+    // zeroed bytes), so it is zero and unshared; it lives for the process, or until `records_release`, which
     // `link` calls only after the last use of its views.
     unsafe { conv::bytes_at_mut(at, len) }
 }
