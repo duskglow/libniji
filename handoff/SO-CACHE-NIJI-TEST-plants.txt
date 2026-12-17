@@ -1,1 +1,1 @@
-no-test-restore | xtask/src/so_cache.rs | perl:s/(The test links become.*?if let Some\(dir\) = test) \{/$1.filter(|_| false) {/s | cargo test -p xtask --bin xtask a_restored_set_is_the_stored_one | msg:a hit restores the test links
+no-test-restore | xtask/src/so_cache.rs | lit:restore_tests(entry, dir, &tests)?; ==> let _ = (entry, dir, &tests); | cargo test -p xtask --bin xtask a_restored_set_is_the_stored_one | msg:a hit restores the test links

@@ -6,8 +6,9 @@
 //!
 //! * **The set** (`target/so-cache/sets/<key>`): every product of `target/niji` and the files later commands read
 //!   from `target/product` ([`side_files`]: the start-up lists the products' marker names, the bin plan, the trace
-//!   logs, the placeholder bodies) and every file of `target/niji-test` (the test links name this tree's loader and
-//!   library by path; the key takes the tree's root). The key ([`set_key`]) covers the tree's product inputs ([`in_key`], by
+//!   logs, the placeholder bodies), and every file of `target/niji-test` (test links that name this tree's loader
+//!   and library by path, served to this tree only: the key takes the tree's root).
+//!   The key ([`set_key`]) covers the tree's product inputs ([`in_key`], by
 //!   [`tree_lines`]: what cargo compiles for a product, the Rust sources the compat scan reads, and the tables,
 //!   headers, scripts and data `cargo xtask so` opens; no test, document or other tool, PRODUCT-CACHE-KEY-INPUTS),
 //!   the headers the build staged from the host before the key is taken
@@ -595,7 +596,8 @@ impl Sets {
     }
 
     /// Restores the stored set into `release` (holding only what the build staged so far), its side files into
-    /// `product` and its test links into `target/niji-test`, each copy checked against its stored sha256, the profile marker last. `Ok(true)`: restored. On a
+    /// `product` and its test links into `target/niji-test`, each copy checked against its stored sha256, the
+    /// profile marker last. `Ok(true)`: restored. On a
     /// miss or an entry that does not verify, `Ok(false)` (the reason printed; `release` may hold partial copies but
     /// no profile marker: the caller clears it).
     pub(crate) fn restore(&self, release: &Path, product: &Path, profile: &str) -> Result<bool, String> {
@@ -752,10 +754,6 @@ fn restore_records(entry: &Path, records: &[String], release: &Path, product: &P
     if let Some(p) = want.iter().map(Entry::path).chain(side.iter().map(|(p, _)| p.as_str())).find(|p| unsafe_path(p)) {
         return Err(format!("record path {p:?} leaves its directory"));
     }
-    // A test link sits directly in its directory.
-    if let Some((p, _)) = tests.iter().find(|(p, _)| unsafe_path(p) || p.contains('/')) {
-        return Err(format!("test record path {p:?} leaves its directory"));
-    }
     // The profile marker last, so a set that did not verify has none.
     want.sort_by_key(|e| e.path() == ".profile");
     for e in &want {
@@ -802,21 +800,8 @@ fn restore_records(entry: &Path, records: &[String], release: &Path, product: &P
             return Err(format!("side file {p}: stored {want}, copied {got}"));
         }
     }
-    // The test links become the entry's exactly, as the side files do: one an earlier build left would run on
-    // another build's library.
     if let Some(dir) = test {
-        for p in test_files(dir).into_iter().filter(|p| !tests.iter().any(|(s, _)| s == p)) {
-            fs::remove_file(dir.join(&p)).map_err(|e| format!("{p}: {e}"))?;
-        }
-        for (p, _) in &tests {
-            copy_into(&entry.join("files/test").join(p), &dir.join(p))?;
-        }
-        let rel: Vec<String> = tests.iter().map(|(p, _)| p.clone()).collect();
-        for ((p, want), got) in tests.iter().zip(sha256_files(dir, &rel)?) {
-            if *want != got {
-                return Err(format!("test file {p}: stored {want}, copied {got}"));
-            }
-        }
+        restore_tests(entry, dir, &tests)?;
     }
     if has_marker {
         let tmp = crate::so::tmp_name(&release.join(".profile"));
@@ -829,6 +814,27 @@ fn restore_records(entry: &Path, records: &[String], release: &Path, product: &P
         crate::so::publish_verbatim(&tmp, &release.join(".profile"))?;
     }
     Ok(want.len())
+}
+
+/// Makes `dir` (`target/niji-test`) hold exactly the entry's test links `tests` (name, sha256), each copy checked:
+/// a link an earlier build left would run on another build's library.
+fn restore_tests(entry: &Path, dir: &Path, tests: &[(String, String)]) -> Result<(), String> {
+    if let Some((p, _)) = tests.iter().find(|(p, _)| p.is_empty() || p == "." || p == ".." || p.contains('/')) {
+        return Err(format!("test record path {p:?} leaves its directory"));
+    }
+    for p in test_files(dir).into_iter().filter(|p| !tests.iter().any(|(s, _)| s == p)) {
+        fs::remove_file(dir.join(&p)).map_err(|e| format!("{p}: {e}"))?;
+    }
+    for (p, _) in tests {
+        copy_into(&entry.join("files/test").join(p), &dir.join(p))?;
+    }
+    let rel: Vec<String> = tests.iter().map(|(p, _)| p.clone()).collect();
+    for ((p, want), got) in tests.iter().zip(sha256_files(dir, &rel)?) {
+        if *want != got {
+            return Err(format!("test file {p}: stored {want}, copied {got}"));
+        }
+    }
+    Ok(())
 }
 
 /// The trace cache: `Ok(Some(lines))` when the stored trace for `key` was put into `lists` (its lists and log, each
@@ -1571,7 +1577,8 @@ mod tests {
         put(&test.join("gencat"), "gencat tag A\n");
         put(&test.join("libc-by-path.so"), "libc tag A\n");
         let a = build_and_store(&f, &[], "fast traced");
-        assert!(fs::read_to_string(a.dir.join(&a.key).join("index")).unwrap().contains(" gencat\n"), "the entry lists the test links");
+        let index = fs::read_to_string(a.dir.join(&a.key).join("index")).unwrap();
+        assert!(index.contains(" gencat\n"), "the entry lists the test links");
         put(&test.join("gencat"), "gencat tag B\n");
         put(&test.join("libc-by-path.so"), "libc tag B\n");
         put(&test.join("iconv"), "iconv tag B\n");
@@ -1586,7 +1593,9 @@ mod tests {
         assert!(!a.restore(&f.release, &f.product, "fast").unwrap());
         let mut records = read_index(&a.dir.join(&a.key), SET_MAGIC, &a.key).unwrap().unwrap();
         records.push("test file 00 ../niji/libc.so.6".into());
-        assert!(restore_records(&a.dir.join(&a.key), &records, &f.release, &f.product, Some(&test), "fast").unwrap_err().contains("leaves its directory"));
+        let entry = a.dir.join(&a.key);
+        let e = restore_records(&entry, &records, &f.release, &f.product, Some(&test), "fast").unwrap_err();
+        assert!(e.contains("leaves its directory"), "{e}");
         // An index whose text no longer matches its sum.
         let s = build_and_store(&f, &[], "fast traced");
         let idx = f.root.join(DIR).join("sets").join(&s.key).join("index");
