@@ -87,26 +87,19 @@ pub fn default_warm(dir: &Path, src: &Path) -> Option<PathBuf> {
 /// ends however it ends).
 pub(crate) struct Warm {
     pub(crate) path: PathBuf,
-    pub(super) _lock: fs::File,
+    pub(super) _lock: crate::so::FileLock,
 }
 
 /// PLANTS-WARM-COPY: take warm copy `k` (from 0) of `root`, `<root>/copy-<k+1>`, by its exclusive `flock`
 /// (`<root>/copy-<k+1>.lock`); `None` when another run holds it.
-// xtask is host tooling built with the pinned stable toolchain; `File::try_lock` needs 1.89 (as in `so::lock_exclusive`).
-#[allow(clippy::incompatible_msrv)]
 pub(super) fn take_warm(root: &Path, k: usize) -> Result<Option<Warm>, String> {
     fs::create_dir_all(root).map_err(|e| format!("{}: {e}", root.display()))?;
     let lock = root.join(format!("copy-{}.lock", k + 1));
     let file = fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock).map_err(|e| format!("{}: {e}", lock.display()))?;
-    match file.try_lock() {
-        Ok(()) => {
-            // The lock file's mtime is the copy's last use, the order of eviction ([`fit_budget`]).
-            file.set_modified(std::time::SystemTime::now()).map_err(|e| format!("{}: {e}", lock.display()))?;
-            Ok(Some(Warm { path: root.join(format!("copy-{}", k + 1)), _lock: file }))
-        }
-        Err(fs::TryLockError::WouldBlock) => Ok(None),
-        Err(fs::TryLockError::Error(e)) => Err(format!("{}: {e}", lock.display())),
-    }
+    let Some(held) = crate::so::try_lock_exclusive(file).map_err(|e| format!("{}: {e}", lock.display()))? else { return Ok(None) };
+    // The lock file's mtime is the copy's last use, the order of eviction ([`fit_budget`]).
+    held.file().set_modified(std::time::SystemTime::now()).map_err(|e| format!("{}: {e}", lock.display()))?;
+    Ok(Some(Warm { path: root.join(format!("copy-{}", k + 1)), _lock: held }))
 }
 
 /// The file in the warm copies' pool (the parent of every role's warm directory) where a host's
@@ -233,13 +226,9 @@ pub(super) fn fit_budget(root: &Path, own: &Warm) -> Result<Fitted, String> {
             break;
         }
         let file = fs::OpenOptions::new().write(true).open(&c.lock).map_err(|e| format!("{}: {e}", c.lock.display()))?;
-        match file.try_lock() {
-            Ok(()) => {
-                freed += c.bytes;
-                free.push((c, file));
-            }
-            Err(fs::TryLockError::WouldBlock) => {}
-            Err(fs::TryLockError::Error(e)) => return Err(format!("{}: {e}", c.lock.display())),
+        if let Some(held) = crate::so::try_lock_exclusive(file).map_err(|e| format!("{}: {e}", c.lock.display()))? {
+            freed += c.bytes;
+            free.push((c, held));
         }
     }
     let fits = need + rest - freed <= budget;

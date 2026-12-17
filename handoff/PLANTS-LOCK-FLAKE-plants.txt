@@ -1,0 +1,1 @@
+lock-unlock | xtask/src/so.rs | lit:let _ = self.0.unlock(); ==> let _ = &self.0; | cargo test -p xtask --bin xtask a_busy_warm_copy_gives_a_cold_copy | msg:the lock outlived its holder

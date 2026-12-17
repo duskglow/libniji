@@ -694,16 +694,26 @@ fn a_busy_warm_copy_gives_a_cold_copy() {
     assert_eq!((out.verdicts, out.code), (vec![("p1".to_string(), Verdict::Caught)], EXIT_OK));
     assert!(dir.join("src/src/value.txt").is_file() && !warm.join("copy-1").exists(), "a cold copy, the busy warm copy untouched");
     drop(held);
-    // A child another test thread is spawning shares the lock's open file description until its exec closes it
-    // (close-on-exec), so the lock may outlive `held` by that moment: try again, a bounded number of times.
-    let free = (0..1000).any(|_| {
-        let got = take_warm(&warm, 0).unwrap().is_some();
-        if !got {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        got
+    // XTASK-FILE-LOCK (D-X.1011): the lock ends with its holder, at once, even while a child another thread is spawning
+    // shares its open file description (until that child's exec closes it). A duplicate kept open stands in for such a
+    // child, after real children spawned without pause beside 200 takes and releases.
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let busy = std::thread::scope(|s| {
+        s.spawn(|| {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = std::process::Command::new("true").status();
+            }
+        });
+        let busy = (0..200).filter(|_| take_warm(&warm, 0).unwrap().is_none()).count();
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        busy
     });
-    assert!(free, "the lock ends with its holder");
+    assert_eq!(busy, 0, "of 200 takes beside a spawning thread, each just after the last release, {busy} found the copy busy: the lock outlived its holder");
+    let again = take_warm(&warm, 0).unwrap().expect("the lock ends with its holder");
+    let child = again._lock.file().try_clone().unwrap();
+    drop(again);
+    assert!(take_warm(&warm, 0).unwrap().is_some(), "a duplicate of the lock's file kept the lock: the lock outlived its holder");
+    drop(child);
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
