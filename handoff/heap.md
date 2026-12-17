@@ -29,18 +29,27 @@ Branch `task/heap-large-keep-bound`, role keke:~/w/n2 (AMD EPYC 7551, Zen 1). Ba
 | thread churn, faults | 1.0 | 1.0 | 0.0 |
 | burst 3 x 12 MiB written then freed, kB Private_Dirty kept | 36,872 | 12,296 | 0 |
 
-## Open: acceptance not met yet
-The hot loop is 1.09x base; the target is 1.02x (<= 431 user instr). Next step: `perf record`/`perf annotate` the head's
-`large hot 200000` under head libs (counts.sh layout), find the +39. Suspects: `reuse_large`'s `Kept::take` (one
-masked load and the tick folded into the count store), `free_large`'s `self.cache()` then `keep_freed`'s two atomic
-loads (`large_kept`, `large_bound`), and the `Kept::push` and `tick` loads and stores of `C_LARGE_N`.
-Then rerun counts, gate and plants on the final head.
+## Leg 2: hot loop fixed (part 1 acceptance), parts 2 and 3 measured
+- Cause of the +39 (callgrind, `large hot 20000`, per pair): `Kept::take` (24) and `Kept::push` (19) were out-of-line
+  calls. The Kept methods are now `#[inline]`, and `reuse_large`'s search returns the entry it matched, so `remove`
+  (was `take`) does not re-read and re-mask it. Callgrind per pair over base: +39 before, +5.2 after (8,715,659 vs
+  8,611,996 over 20,000 pairs). Commit 2736d2fdb. Final counts: job hlkb-counts-4 (table in the report json).
+- New plant `empty-keeper-unbounded` (the empty-keeper path's bound check, added after plants-2 ran): 9 plants.
+- Part 2 (thread churn), probes on keke node 0, `large churn`: per pair, user instructions head 14.4k vs glibc 16.0k
+  (ours is already lower); kernel instructions head 111.3k vs glibc 90.4k (+20.9k); faults 1.05 vs 0.04. strace -c over
+  1000 pairs: libniji mmap 1020 and munmap 1005 (a new stack mapped and unmapped per thread) where glibc makes 11 mmaps
+  and one madvise per thread (it reuses stacks). The kernel excess and the fault are the stack's map, first touch and
+  unmap. The cut is a stack cache in the thread code (`crates/boundary/src/thread.rs`), outside this story's Touches:
+  recommended as its own story (RULING NEEDED in the hand-back). The touched-frontier probe (keep=16) was not re-measured.
+- Part 3 (GTK-like start; `gtk-query-settings`, no display, stopped at exit by snap.py; owners by strace -k): glibc
+  1320 kB, libniji 2144 kB. Ranked in docs/plans/MEM-FOOTPRINT.md section 3.1. Top: the loader's per-object records,
+  two page-sized mappings per object (`image_view` 68 x 4 KiB, `image_spans` 70 x 4 KiB) = 552 kB, two thirds of the
+  gap; then the heap segment 224 kB (glibc's whole [heap] 144), the dlopen area 68, stack 64 (glibc 12), loader .bss 52,
+  libc .bss 32. Scripts and outputs: keke ~/work/HEAP-LARGE-KEEP-BOUND/p3 (snap.py copy, attr.py, own.txt).
 
-## Remaining brief parts (not started)
-- Part 2: cut what is ours in thread churn all-instructions (head 115k vs glibc 98k on this host; 1 fault vs 0); measure
-  the block-precise touched frontier.
-- Part 3: attribute a GTK-like start's private dirty with the bound in (plan section 1 method), ranked MiB per item,
-  as input to P4/P5. Do not implement.
+## Next step
+Land (gate hlkb-gate-3, plants hlkb-plants-3, counts hlkb-counts-4). Follow-ups for the coordinator: a thread stack
+cache (part 2's kernel excess) and packing the loader's per-object records (part 3's rank 1, ~400 kB per GTK process).
 
 ## Not to redo
 - `bench_heap` is not a C bench: `--compare` takes the bench/c names (cbench_malloc).
