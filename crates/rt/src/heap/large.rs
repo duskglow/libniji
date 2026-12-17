@@ -70,10 +70,10 @@ impl Heap {
         &self, m: M, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize,
     ) -> Option<Block> {
         let len = size.max(1).checked_next_multiple_of(PAGE)?;
-        if self.handover_bytes.load(Relaxed) != 0 {
-            if let Some(b) = self.reuse_handover(m, sys, pages, len, align) {
-                return Some(b);
-            }
+        if self.handover_bytes.load(Relaxed) != 0
+            && let Some(b) = self.reuse_handover(m, sys, pages, len, align)
+        {
+            return Some(b);
         }
         if let Some(k) = k {
             if let Some(b) = self.reuse_large(m, pages, k, len, align) {

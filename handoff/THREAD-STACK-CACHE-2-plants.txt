@@ -2,3 +2,8 @@ no-hand-over | crates/rt/src/heap.rs | lit:        self.hand_over(Shared, sys, p
 pool-not-shed-first | crates/rt/src/heap/large.rs | lit:            self.shed_handover(m, sys, pages, len); ==>  | cargo test -p niji-rt --test heap_and_sync a_live_thread_keeps_reusing | msg:was not reused|made new mappings
 pool-never-ages | crates/rt/src/heap/large.rs | lit:|_, _, age| age >= uz(LARGE_AGE) ==> |_, _, age| age == usize::MAX | cargo test -p niji-rt --test heap_and_sync exited_threads_leave_no_empty_slab | msg:unmapped once aged
 tunable-unread | crates/core/src/config.rs | lit:        b"niji.malloc.handover_large_bytes" => Key::HandoverLargeBytes, ==>  | cargo test -p niji --lib keep_large_bytes | msg:assertion
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# no-hand-over: CAUGHT, caught by heap_threads an_exited_threads_large_block_serves_the_next_thread
+# pool-not-shed-first: CAUGHT, caught by heap_and_sync a_live_thread_keeps_reusing_its_large_block_after_workers_exit
+# pool-never-ages: CAUGHT, caught by heap_and_sync exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches
+# tunable-unread: CAUGHT, caught by niji config::tests::keep_large_bytes
