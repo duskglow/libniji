@@ -50,7 +50,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/dev/` | crates/legacy/src/accounting.rs:476 |
 | `/dev/console` | crates/boundary/src/fmtmsg.rs:302, crates/core/src/log.rs:66, crates/core/src/term.rs:506 |
 | `/dev/log` | crates/core/src/log.rs:64 |
-| `/dev/null` | crates/boundary/src/ld/trusted.rs:136, crates/boundary/src/selftest.rs:555, crates/boundary/src/spawn.rs:775, crates/boundary/src/spawn.rs:843, crates/rt/src/start.rs:274 |
+| `/dev/null` | crates/boundary/src/ld/trusted.rs:137, crates/boundary/src/selftest.rs:555, crates/boundary/src/spawn.rs:775, crates/boundary/src/spawn.rs:843, crates/rt/src/start.rs:274 |
 | `/dev/ptmx` | crates/core/src/term.rs:335, crates/core/src/term.rs:507 |
 | `/dev/pts/` | crates/core/src/term.rs:391, crates/core/src/term.rs:502 |
 | `/dev/shm` | crates/core/src/trust_report.rs:43, crates/core/src/trust_report.rs:389 |
@@ -91,10 +91,10 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/a` | crates/kernel/src/path.rs:22 |
 | `/proc/ab` | crates/kernel/src/path.rs:15, crates/kernel/src/path.rs:15 |
 | `/proc/loadavg` | crates/core/src/system.rs:191, crates/kernel/src/path.rs:10 |
-| `/proc/self` | crates/boundary/src/ld/trusted.rs:113 |
+| `/proc/self` | crates/boundary/src/ld/trusted.rs:114 |
 | `/proc/self/auxv` | crates/boundary/src/sys.rs:384 |
 | `/proc/self/environ` | crates/boundary/src/ld/exec_stack.rs:373, crates/core/src/trust_report.rs:280 |
-| `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/link.rs:714, crates/boundary/src/ld/trusted.rs:32 |
+| `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/link.rs:714, crates/boundary/src/ld/trusted.rs:33 |
 | `/proc/self/fd` | crates/core/src/process.rs:451, crates/legacy/src/io_compat.rs:39 |
 | `/proc/self/fd/` | crates/boundary/src/ld/exec_stack.rs:396, crates/core/src/term.rs:462, crates/legacy/src/fs_compat.rs:66 |
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:453 |
@@ -109,7 +109,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/self/task` | crates/boundary/src/selftest.rs:47 |
 | `/proc/self/task/` | crates/legacy/src/pthread_compat.rs:352 |
 | `/proc/self/task/4321/comm` | crates/legacy/src/pthread_compat.rs:443 |
-| `/proc/self/uid_map` | crates/core/src/time.rs:234 |
+| `/proc/self/uid_map` | crates/core/src/time.rs:239 |
 | `/proc/stat` | crates/core/src/system.rs:331 |
 | `/proc/sys/kernel/ngroups_max` | crates/core/src/system.rs:502 |
 | `/proc/sys/kernel/overflowuid` | crates/core/src/time.rs:206 |
