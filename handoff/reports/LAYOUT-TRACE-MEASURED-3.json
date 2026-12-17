@@ -1,0 +1,49 @@
+{
+  "task": "LAYOUT-TRACE-MEASURED-3",
+  "result": "CR-LAYOUT-TRACE-MEASURED-2-R1 fixed (option a): the dynamic trace coverage check records what each layout trace runs and requires every traced row of tools/hottext/dyn_rows.txt (the modes hot_text_products.rs counts); locale/tool named untraced with the reason; 4 plants caught; direct gate green",
+  "branch": "task/layout-trace-measured-3",
+  "head": null,
+  "jobs": [
+    {
+      "host": "mei",
+      "label": "layout-trace-measured-3-ltm3-gate3"
+    },
+    {
+      "host": "mei",
+      "label": "layout-trace-measured-3-ltm3-plants4"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "The first gate (ltm3-gate) was red because cargo xtask so read hot_text_products.rs, which is outside the product cache key on purpose. The modes now live in tools/hottext/dyn_rows.txt (a key directory), so the test source stays out of the key.",
+    "Not done (review note 1): the PIE-against-the-products link is still copied in xtask bench build.rs, tools/deb niji-gcc and check scripts, and the crates/ld dlclose/dlopen_concurrent tests; dyn_link.sh reads ${CC:-cc} in two processes. A product-link primitive with an explicit compiler is the systemic fix.",
+    "Known gap kept by design: dynamic locale and tool rows are untraced (#13228); other size changes can still move their pages."
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "coverage",
+      "what": "dynamic start-up rows whose missing or swapped layout trace fails the build by name (was 0: the old check could not fail)",
+      "before": 0,
+      "after": 1,
+      "unit": "rows",
+      "measured": true
+    },
+    {
+      "kind": "tooling",
+      "what": "Repo::load symbol-scan filters merged into reads_symbols (code-health growth removed)",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": false
+    },
+    {
+      "kind": "perf",
+      "what": "dynamic true page faults (fast, Skylake-SP gate on this head; no layout change in this run)",
+      "before": 45,
+      "after": 45,
+      "unit": "faults",
+      "measured": true
+    }
+  ]
+}

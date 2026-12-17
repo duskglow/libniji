@@ -11,7 +11,7 @@
 #   trace_gdb.py, and keeps the names that are function sections of libc.a. libniji binaries only; never trace a
 #   glibc-linked program.
 #   HOTTEXT-STARTUP-COMPLETE: each line is `<key>\t<tier>\t<profile>`: the tier of the first probe that touched
-#   it (startup p_true, fork p_fork, stdio p_puts/p_cat/p_fmt, strings p_str, locale p_loc, tool p_locuse/p_nss,
+#   it (startup p_true, fork p_fork, stdio p_puts/p_cat/p_fmt, strings p_str, locale p_loc, tool p_locuse/p_nss/p_shell,
 #   extra anything else).
 #   HOT-ORDER: the list is a LAYOUT ORDER, not a set: keys in first-touch order (startup first, then the probes
 #   in the order below); xtask/src/hottext.rs numbers the sections so the link lays the group out in that order.
@@ -54,7 +54,7 @@ echo x > "$work/in.txt"
 tier_of() { # <probe> -> its tier (HOTTEXT-STARTUP-COMPLETE)
     case $1 in
         p_true) echo startup;; p_fork) echo fork;; p_puts|p_cat|p_fmt) echo stdio;; p_str|p_strlazy) echo strings;;
-        p_loc) echo locale;; p_locuse|p_nss) echo tool;; *) echo extra;;
+        p_loc) echo locale;; p_locuse|p_nss|p_shell) echo tool;; *) echo extra;;
     esac
 }
 : > "$work/tagged"
@@ -79,8 +79,8 @@ traces_done() { # wait for every trace, fail on the first that failed, then run 
 # probe not named here goes last (alphabetically). p_strlazy right after p_fmt: the checked string
 # entries a program runs before the lazy folding decision (HEAP-FIRST-USE-4) follow the stream printf
 # path its printf runs; ahead of p_fmt that path moved the snprintf group (HEAP-FIRST-USE-8: fast float 4 > 3).
-probes=$(for p in p_true p_puts p_cat p_str p_fmt p_strlazy p_loc p_cold; do [ -f $p.c ] && echo $p; done
-         for c in *.c; do case " p_true p_puts p_cat p_str p_fmt p_strlazy p_loc p_cold " in *" ${c%.c} "*) ;; *) echo "${c%.c}";; esac; done)
+probes=$(for p in p_true p_puts p_cat p_str p_fmt p_strlazy p_loc p_shell p_cold; do [ -f $p.c ] && echo $p; done
+         for c in *.c; do case " p_true p_puts p_cat p_str p_fmt p_strlazy p_loc p_shell p_cold " in *" ${c%.c} "*) ;; *) echo "${c%.c}";; esac; done)
 # HOT-ORDER-3 guard: every library function a probe's source names must have run in its trace. gcc
 # folds or replaces libc calls with constant arguments (p_cold's strcoll at -O2), and the list then
 # silently misses the function; call it through a volatile pointer instead.

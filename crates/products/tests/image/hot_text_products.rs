@@ -897,11 +897,12 @@ fn init_prefixed_interpreter_trace_reads_no_host_file_and_matches_the_products_t
 #[test]
 fn init_dynamic_startup_only_program_stays_within_its_page_fault_bound() {
     let lib = PathBuf::from(format!("/tmp/niji-hot-ldso-{:010}", std::process::id()));
-    let t = dyn_startup_faults(&lib, &DYN_PROBE_MODES);
-    let start = DYN_PROBE_MODES.iter().position(|m| *m == "true").expect("DYN_PROBE_MODES holds true");
+    let modes = dyn_probe_modes();
+    let t = dyn_startup_faults(&lib, &modes);
+    let start = modes.iter().position(|m| *m == "true").expect("tools/hottext/dyn_rows.txt holds true");
     check_exact("DYN_TRUE_BOUND", "dynamic program, mode true", t[start], "start-up or the interpreter wrote, read or ran a page more?");
     let Some(reference) = reference_probe(true) else { return };
-    for (mode, n) in DYN_PROBE_MODES.iter().zip(t) {
+    for (mode, n) in modes.iter().zip(t) {
         let bounds = ratio_bounds(&format!("DYN_RATIO/{mode}"));
         let what = format!("dynamic program, mode {mode}");
         check_ratio(&what, n, faults(&reference, mode), bounds, "the interpreter's start-up text left its group (ldso-text.list), or start-up grew?");
@@ -911,8 +912,15 @@ fn init_dynamic_startup_only_program_stays_within_its_page_fault_bound() {
 /// GATE-HONEST-METRICS (#8136): the dynamic probe's modes, how users run libniji (D-X.141): start-up only,
 /// then the setlocale + printf and the coreutils-shaped programs, whose faults are the largest gap to the
 /// reference users pay (+27 to +29, TEST-BOUNDS-AUDIT). Each against the same mode of the reference's dynamic
-/// probe on the same host ([`check_ratio`]).
-const DYN_PROBE_MODES: [&str; 3] = ["true", "locale", "tool"];
+/// probe on the same host ([`check_ratio`]). The modes are the rows of `tools/hottext/dyn_rows.txt`, which
+/// `tools/hottext/ldso_trace.sh` reads too: it traces each row or the row names why not (D-X.1005).
+fn dyn_probe_modes() -> Vec<&'static str> {
+    include_str!("../../../../tools/hottext/dyn_rows.txt")
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .filter_map(|l| l.split_whitespace().next())
+        .collect()
+}
 
 /// DYN-START-SPEED-2; no spec clause (cost of the products). The start-up count of the program above does
 /// not depend on the file system that holds ld.so and libc.so.6: the same products staged on the RAM file
@@ -976,28 +984,7 @@ fn dyn_startup_program(lib: &Path) -> PathBuf {
         stage(&p.join(f), &lib.join(f));
     }
     let exe = lib.join("page_faults_dyn");
-    // The compiler's own start and end files of a position-independent program (`__dso_handle`, which
-    // `atexit` in libc_nonshared.a names).
-    let gcc_file = |f: &str| {
-        let o = Command::new("cc").arg(format!("-print-file-name={f}")).output().expect("cc -print-file-name");
-        PathBuf::from(String::from_utf8_lossy(&o.stdout).trim())
-    };
-    let st = Command::new("cc")
-        .args(["-std=gnu17", "-O1", "-nostdlib", "-fno-builtin", "-fPIE", "-pie"])
-        .arg(format!("-Wl,--dynamic-linker={}", lib.join("ld-linux-x86-64.so.2").display()))
-        .arg(p.join("niji-crt1.o"))
-        .arg(gcc_file("crtbeginS.o"))
-        .arg(r.join("crates/core/tests/oracle/page_faults.c"))
-        .arg(p.join("libc_nonshared.a"))
-        .arg(lib.join("libc.so.6"))
-        .arg(lib.join("ld-linux-x86-64.so.2"))
-        .arg("-lgcc")
-        .arg(gcc_file("crtendS.o"))
-        .arg("-o")
-        .arg(&exe)
-        .status()
-        .expect("cc");
-    assert!(st.success(), "page_faults.c does not link as a dynamic program of the products");
+    dyn_link(&lib, &r.join("crates/core/tests/oracle/page_faults.c"), &exe);
     exe
 }
 
@@ -1034,30 +1021,20 @@ fn dyn_link(lib: &Path, src: &Path, exe: &Path) {
 }
 
 /// [`dyn_link`] with the shared objects `objs` linked in after `src` (each a `DT_NEEDED` of the program).
+/// The link is `tools/hottext/dyn_link.sh`, the one `tools/hottext/ldso_trace.sh` links its traced program with
+/// (D-X.1005): the trace runs the program these tests count.
 fn dyn_link_with(lib: &Path, src: &Path, exe: &Path, objs: &[PathBuf]) {
-    let p = root().join("target/niji");
-    // The compiler's own start and end files of a position-independent program (`__dso_handle`, which
-    // `atexit` in libc_nonshared.a names).
-    let gcc_file = |f: &str| {
-        let o = Command::new("cc").arg(format!("-print-file-name={f}")).output().expect("cc -print-file-name");
-        PathBuf::from(String::from_utf8_lossy(&o.stdout).trim())
-    };
-    let st = Command::new("cc")
-        .args(["-std=gnu17", "-O1", "-nostdlib", "-fno-builtin", "-fPIE", "-pie"])
-        .arg(format!("-Wl,--dynamic-linker={}", lib.join("ld-linux-x86-64.so.2").display()))
-        .arg(p.join("niji-crt1.o"))
-        .arg(gcc_file("crtbeginS.o"))
+    let r = root();
+    let st = Command::new("sh")
+        .arg(r.join("tools/hottext/dyn_link.sh"))
+        .arg(r.join("target/niji"))
+        .arg(lib.join("ld-linux-x86-64.so.2"))
+        .arg(lib.join("libc.so.6"))
+        .arg(exe)
         .arg(src)
         .args(objs)
-        .arg(p.join("libc_nonshared.a"))
-        .arg(lib.join("libc.so.6"))
-        .arg(lib.join("ld-linux-x86-64.so.2"))
-        .arg("-lgcc")
-        .arg(gcc_file("crtendS.o"))
-        .arg("-o")
-        .arg(exe)
         .status()
-        .expect("cc");
+        .expect("sh tools/hottext/dyn_link.sh");
     assert!(st.success(), "{} does not link as a dynamic program of the products", src.display());
 }
 

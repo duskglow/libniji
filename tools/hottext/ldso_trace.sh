@@ -6,11 +6,13 @@
 #   with each of niji_ld::search::CONFIG_FILES, as `cargo xtask so` passes them): every trace sees none.
 #   Two dynamic programs of this build, run by that interpreter, are traced with trace_gdb.py
 #   (HOT_TEXT_LDSO: the interpreter's functions, first-touch order, every CPU class merged):
-#     true   main returns at once: libc.so.6 alone (every dynamic program's start-up);
+#     true   the program the dynamic start-up row (DYN_TRUE_BOUND) measures: crates/core/tests/oracle/page_faults.c
+#            mode `true`, linked by dyn_link.sh as hot_text_products.rs links it and run with its environment
+#            (LANG, LD_LIBRARY_PATH), traced through its exit (crtbeginS.o's destructor calls __cxa_finalize);
 #     libs3  main calls one function in each of three trivial libraries (the per-object paths).
 #   Writes <lists dir>/ldso.<mode>.names; `cargo xtask so` makes ldso-text.list and ldso-text.signatures from
 #   them and links the interpreter grouped.
-#   LAYOUT-DYN-TRACE: the same `true` start and `tool` (dyn_tool.c, ls-shaped over a fixed 12-entry directory)
+#   LAYOUT-DYN-TRACE: the same `true` program and `tool` (dyn_tool.c, ls-shaped over a fixed 12-entry directory)
 #   are also traced for libc.so.6's own functions (HOT_TEXT_LIB); <lists dir>/libc.dyn.<mode>.names lay out
 #   libc.so.6 (not libc.a). libc.so.6 is a pinned soname (crates/ld/src/search.rs: no run path serves it), so
 #   the programs name the by-path copy `cargo xtask so` passes (DT_SONAME rewritten, libc_by_path). Run it only through `cargo xtask so`. libniji binaries only.
@@ -73,8 +75,35 @@ probe() { # <name> <libraries>: a program of this build calling one function in 
         -Wl,--dynamic-linker="$work/ld.so" "$P/niji-crt1.o" "$name.c" -L. $libs -Wl,-rpath,"$work" \
         "$work/libc.so.6" "$work/ld.so" -lgcc -o "$name"
 }
-probe true 0
 probe libs3 3
+# D-X.1005: the measured start-up program, by the test's own link (dyn_link.sh), named as the test runs it.
+sh "$here/dyn_link.sh" "$P" "$work/ld.so" "$work/libc.so.6" page_faults "$T/crates/core/tests/oracle/page_faults.c"
+true_env=(LANG=en_US.UTF-8 LD_LIBRARY_PATH="$work")
+# D-X.1005: the dynamic start-up rows are the rows of dyn_rows.txt, the modes the products' test counts as a dynamic
+# program: each traced row is traced in both images below; an untraced row gives its reason there.
+dyn_rows= dyn_untraced=
+while read -r m state reason; do
+    case $m in ""|"#"*) continue;; esac
+    case $state in
+        traced) [ -z "$reason" ] || { echo "ldso_trace: coverage: dyn_rows.txt: row $m: a traced row takes no reason" >&2; exit 1; };;
+        untraced) [ -n "$reason" ] || { echo "ldso_trace: coverage: dyn_rows.txt: row $m: an untraced row gives its reason" >&2; exit 1; }
+                  dyn_untraced="$dyn_untraced $m";;
+        *) echo "ldso_trace: coverage: dyn_rows.txt: row $m: '$state' is neither traced nor untraced" >&2; exit 1;;
+    esac
+    dyn_rows="$dyn_rows $m"
+done < "$here/dyn_rows.txt"
+case " $dyn_rows " in *" true "*) ;; *)
+    echo "ldso_trace: coverage: dyn_rows.txt has no row true, the mode DYN_TRUE_BOUND counts" >&2; exit 1;; esac
+: > "$work/traced"
+trace_set() { # run_traced's arguments, for a trace whose names lay an image out: records "<image> <program> <args>"
+    local a img= seen=
+    for a in "$@"; do
+        if [ -n "$seen" ]; then img="$img $a"; continue; fi
+        case $a in HOT_TEXT_LDSO=*|HOT_TEXT_LIB=*) img=${a#*=}; img=${img##*/};; --) seen=1;; esac
+    done
+    printf '%s\n' "$img" >> "$work/traced"
+    run_traced "$@"
+}
 # LAYOUT-DYN-TRACE: the tool probe (dyn_tool.c, `ls <dir>`-shaped), over a directory of fixed names made here
 # before any trace runs (the work directory itself gains the traces' logs while they run).
 "$cc" -O2 -fno-stack-protector -fcf-protection=none -nostdlib -fPIE -pie -Wl,--dynamic-linker="$work/ld.so" \
@@ -82,17 +111,34 @@ probe libs3 3
 mkdir "$work/dir"
 for f in alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu; do echo "$f" > "$work/dir/$f"; done
 mkdir "$work/dir/sub"
-run_traced "$work/true.names" "$work/gdb.true.log" HOT_TEXT_LDSO="$work/ld.so" LANG=C -- ./true
-run_traced "$work/libs3.names" "$work/gdb.libs3.log" HOT_TEXT_LDSO="$work/ld.so" LANG=C -- ./libs3
-run_traced "$work/slow.names" "$work/gdb.slow.log" HOT_TEXT_LDSO="$work/ld.so" HOT_TEXT_SLOW=2 LANG=C -- ./true
-run_traced "$work/numa1.names" "$work/gdb.numa1.log" HOT_TEXT_LDSO="$work/ld.so" HOT_TEXT_HOST_NODES=1 LANG=C -- ./true
+trace_set "$work/true.names" "$work/gdb.true.log" HOT_TEXT_LDSO="$work/ld.so" "${true_env[@]}" -- ./page_faults true
+trace_set "$work/libs3.names" "$work/gdb.libs3.log" HOT_TEXT_LDSO="$work/ld.so" LANG=C -- ./libs3
+run_traced "$work/slow.names" "$work/gdb.slow.log" HOT_TEXT_LDSO="$work/ld.so" HOT_TEXT_SLOW=2 "${true_env[@]}" -- ./page_faults true
+run_traced "$work/numa1.names" "$work/gdb.numa1.log" HOT_TEXT_LDSO="$work/ld.so" HOT_TEXT_HOST_NODES=1 "${true_env[@]}" -- ./page_faults true
 # LAYOUT-DYN-TRACE: libc.so.6's functions in the same dynamic start (HOT_TEXT_LIB) and in the tool probe, the
 # start again under the time and topology checks; `cargo xtask so` lays libc.so.6 (not libc.a) out from them.
-run_traced "$work/libc.true.names" "$work/gdb.libc.true.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 LANG=C -- ./true
-run_traced "$work/libc.tool.names" "$work/gdb.libc.tool.log" HOT_TEXT_LIB="$work/libc.so.6" LANG=C -- ./tool "$work/dir"
-run_traced "$work/libc.slow.names" "$work/gdb.libc.slow.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 HOT_TEXT_SLOW=2 LANG=C -- ./true
-run_traced "$work/libc.numa1.names" "$work/gdb.libc.numa1.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 HOT_TEXT_HOST_NODES=1 LANG=C -- ./true
+# `page_faults true` chooses no code by CPU class (HOT_TEXT_CLASS_FREE: its class runs may be the same).
+trace_set "$work/libc.true.names" "$work/gdb.libc.true.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 "${true_env[@]}" -- ./page_faults true
+trace_set "$work/libc.tool.names" "$work/gdb.libc.tool.log" HOT_TEXT_LIB="$work/libc.so.6" LANG=C -- ./tool "$work/dir"
+run_traced "$work/libc.slow.names" "$work/gdb.libc.slow.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 HOT_TEXT_SLOW=2 "${true_env[@]}" -- ./page_faults true
+run_traced "$work/libc.numa1.names" "$work/gdb.libc.numa1.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 HOT_TEXT_HOST_NODES=1 "${true_env[@]}" -- ./page_faults true
 traces_wait
+# D-X.1005: the coverage check. Each traced row of dyn_rows.txt was run by a trace_set trace of each
+# image (as ./page_faults <mode>), and the libc.so.6 trace reached its exit: crtbeginS.o's destructor, which every
+# program dyn_link.sh links runs at exit, calls __cxa_finalize. Either missing fails the build by name.
+for m in $dyn_rows; do
+    case " $dyn_untraced " in *" $m "*)
+        if grep -qE " \./page_faults $m\$" "$work/traced"; then
+            echo "ldso_trace: coverage: dynamic row $m is traced now: mark it traced in dyn_rows.txt" >&2; exit 1
+        fi
+        continue;; esac
+    for img in ld.so libc.so.6; do
+        grep -qxF "$img ./page_faults $m" "$work/traced" ||
+            { echo "ldso_trace: coverage: the $img trace set misses page_faults $m, a dynamic start-up row (dyn_rows.txt): trace it here, or mark it untraced there with its reason" >&2; exit 1; }
+    done
+done
+grep -qx __cxa_finalize "$work/libc.true.names" ||
+    { echo "ldso_trace: coverage: the libc.so.6 page_faults true trace never ran __cxa_finalize: not the program DYN_TRUE_BOUND measures (dyn_link.sh), or not traced through its exit" >&2; exit 1; }
 for m in slow numa1; do
     for t in "" libc.; do
         if ! cmp -s "$work/${t}true.names" "$work/$t$m.names"; then

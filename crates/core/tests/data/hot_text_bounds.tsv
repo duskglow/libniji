@@ -17,7 +17,7 @@
 # HOT-TEXT-COUNTS-ON-PASS-2 (ruling #9998): marked exact (`=`), the measured count that may only go down.
 CLOCK_CALLS	=25	system calls besides openat of a dynamic main calling clock_gettime (init_dynamic_start_system_calls_stay_within_their_bounds)
 
-# The dynamic probe, one row per mode of DYN_PROBE_MODES (init_dynamic_startup_only_program_stays_within_its_page_fault_bound).
+# The dynamic probe, one row per mode of tools/hottext/dyn_rows.txt (init_dynamic_startup_only_program_stays_within_its_page_fault_bound).
 # The history of the three rows (first the absolute bound, then the ratio):
 # LAYOUT-LDSO-ORDER: the static probes above never map the interpreter. This one is `page_faults.c`
 # linked as a dynamic program of the products, run in its `true` mode: the whole process's faults, the
@@ -65,7 +65,7 @@ CLOCK_CALLS	=25	system calls besides openat of a dynamic main calling clock_gett
 # read the same count.
 # GATE-HONEST-METRICS (#8135, #8136): the absolute bound (last 73 / 67) became [`DYN_RATIO`]'s first row, a
 # ratio to the reference's dynamic probe on the same host, and the probe's `locale` and `tool` modes joined it.
-# The ratio bounds of [`DYN_PROBE_MODES`], in thousandths, per profile (see [`TRUE_RATIO`]).
+# The ratio bounds of the modes of tools/hottext/dyn_rows.txt, in thousandths, per profile (see [`TRUE_RATIO`]).
 # Mode locale.
 # D-X.1001, D-X.1002: these rows count libc.so.6's RELRO at most LIBC_RELRO_PAGES (5) pages per dynamic start, against the
 # reference's count in each mode (48 true, 66 locale and tool, Zen 1), with headroom; each RELRO page saved lowers
@@ -201,7 +201,9 @@ DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	13182/12093	user in
 # test prints `lower the bound to <n>` when it reads under.
 # D-X.1001, D-X.1002: fast 46, release 44 (both read exactly, with libc.so.6's RELRO at 5 pages); they include
 # libc.so.6's RELRO pages, at most LIBC_RELRO_PAGES.
-DYN_TRUE_BOUND	=46/44	page faults of the dynamic probe in mode true, absolute, blocking (init_dynamic_startup_only_program_stays_within_its_page_fault_bound)
+# D-X.1005 replaces those: fast 45 (Haswell-EP host, its base read 46), release 41 (a gate's release run; its base read 44).
+# The exit path the probe runs (__cxa_finalize, the exit handlers, fork::forget_dso) is traced and grouped in bin 0 (dyn-true).
+DYN_TRUE_BOUND	=45/41	page faults of the dynamic probe in mode true, absolute, blocking (init_dynamic_startup_only_program_stays_within_its_page_fault_bound)
 
 # [`init_dynamic_start_system_calls_stay_within_their_bounds`]: the empty main's calls besides `openat`
 # (DYN-START-RING, measured on the Zen 1 host). Each of the three bounds rose by 1 for D-3.27

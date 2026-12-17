@@ -306,6 +306,14 @@ pub(super) fn sorted_dir(dir: &Path) -> Vec<PathBuf> {
     v
 }
 
+/// Whether the file at `rel` (relative to the root) reads the symbols it names. Two kinds name symbols without
+/// reading them: this command's own source (its unit tests), and the traced-set reason fragments, which name traced
+/// keys (csys entries among them) for the traced-set check alone (D-X.276), which links and runs nothing (D-X.1005).
+fn reads_symbols(rel: &str) -> bool {
+    xtask_module(rel) != Some("affected")
+        && !rel.strip_prefix(crate::tracedset::REASONS_DIR).is_some_and(|r| r.starts_with('/'))
+}
+
 pub(crate) fn files_under(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
     for p in sorted_dir(dir) {
         if p.is_dir() {
@@ -1317,8 +1325,7 @@ impl Repo {
         ] {
             files_under(&root.join(dir), exts, &mut scan);
         }
-        // This command's own source names symbols in its unit tests.
-        scan.retain(|p| xtask_module(&rel(p)) != Some("affected"));
+        scan.retain(|p| reads_symbols(&rel(p)));
         for p in &scan {
             sym_refs(&rel(p), &read(p), &symbols, &mut csys_refs);
         }

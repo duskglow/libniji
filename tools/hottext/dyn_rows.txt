@@ -1,0 +1,7 @@
+# The dynamic start-up rows (D-X.1005): the page_faults.c modes crates/products/tests/image/hot_text_products.rs
+# counts as a dynamic program of the products (DYN_RATIO/<mode>; DYN_TRUE_BOUND for true), in that order.
+# One row per line: `<mode> traced`, or `<mode> untraced <reason>`. tools/hottext/ldso_trace.sh traces each traced
+# row in ld.so and libc.so.6 and fails the build by name when one is not traced, or when an untraced row is.
+true traced
+locale untraced libc.so.6 lays its text past start-up out from the dyn-tool probe and the static traces, so other size changes can still move its pages
+tool untraced as locale
