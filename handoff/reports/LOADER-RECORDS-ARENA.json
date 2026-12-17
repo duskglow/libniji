@@ -2,7 +2,7 @@
   "task": "LOADER-RECORDS-ARENA",
   "result": "Start-time objects' image views are packed into one records arena (64 KiB chunks, pages cost only when written) instead of a page per part; GTK-like start private dirty 2140 -> 1678 kB (glibc 1320)",
   "branch": "task/loader-records-arena",
-  "head": null,
+  "head": "773dd3577",
   "jobs": [
     {"host": "keke", "label": "loader-records-arena-lra-gate-3"},
     {"host": "keke", "label": "loader-records-arena-lra-plants"},

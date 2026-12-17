@@ -38,7 +38,9 @@ Branch `task/loader-records-arena`, role keke:~/w/n1. Decision D-27.124 (amends 
   runs and environments); page-per-view (the plant) 3620 kB. The bound is two pages per object (2400 kB).
 - dlopen/dlclose churn of libz.so.1 under head's ld.so (job lra-churn): 200 kB after 1 cycle, 224 after 100, 1000
   and 3000 (flat). glibc: 108, then 116 flat.
-- Counts (cbench_startup): see the hand-back (job lra-counts).
+- Counts (lra-counts, cbench_startup, every budget held): dynamic instr/start c 137798, setloc 191570, printf 196312,
+  wctype 192058. These rows load two objects, so they never reach the records arena. Start-up exact rows and windows:
+  lra-startup (cargo xtask test, full-profile hot_text_products) green.
 
 ## Open / next
 - The rest of the 300-object growth (about 4 KiB per start-time object across the first dlopen) is the loader's
