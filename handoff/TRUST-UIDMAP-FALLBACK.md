@@ -1,6 +1,6 @@
 # TRUST-UIDMAP-FALLBACK handoff
 
-Branch `task/trust-uidmap-fallback`, code head 273addd83 (the handoff commit on top adds only this file and the
+Branch `task/trust-uidmap-fallback`, code at 273addd83; jobs (gate rc 0, plants 1 CAUGHT) and precheck (rc 0) on a39da5728 (adds only this file and the
 report). Role shiki:~/w/sh3. Jobs: `trust-uidmap-fallback-gate` (direct tier), `trust-uidmap-fallback-plants`.
 
 ## What changed
