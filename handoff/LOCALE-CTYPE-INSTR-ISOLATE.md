@@ -35,3 +35,7 @@ next is below both on every en row.
 ## Not to redo
 
 The attribution above; the fault maps of LOCALE-LAZY-CTYPE-3.
+
+## Exact next step (refresh)
+
+handback-check red: D-7.28 was inserted into the generated view plan/07-decisions/s07-locales-and-message-translation.md. Restore it (`git checkout $(git merge-base HEAD origin/next) -- plan/07-decisions/s07-locales-and-message-translation.md`), then `cargo xtask records new decision D-7.28` (id already issued) with the row text from commit 62f2bcfa1, regenerate the view, commit, push, sync, rerun `ops handback-check LOCALE-CTYPE-INSTR-ISOLATE --head <sha> --jobs "shiki:locale-ctype-instr-isolate-counts"` until 0.
