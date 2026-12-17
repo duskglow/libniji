@@ -1,0 +1,10 @@
+id = "D-7.28"
+section = "s07"
+spec = "§7.7"
+ann = "PERF"
+status = "active"
+story = "LOCALE-CTYPE-INSTR-ISOLATE"
+date = "2026-12-17"
+body = '''
+**Reading the alias file into its copy without first reading its last byte costs no user instructions; the en_US start rows it moved are layout.** Exact per-address single-step counts of the `ls --version` en_US start: the catalog loads (`open_image`, 13 calls) cost 2211 user instructions against the earlier `Host::load`'s 2223 (one `pread` fewer); `catalog_of` +48 (about +4 per lookup, code generation), a trust-path inlining shift −65 and the loader's symbol lookup +18 make up the rest. `perf stat instructions:u` with ASLR off, before against after: en rows ls +30, sed +50, bash +12; C rows, which never reach the catalog code, ls −143, sed +106, bash +54. No work is removable; nothing is owed.
+'''
