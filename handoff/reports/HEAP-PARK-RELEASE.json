@@ -1,0 +1,13 @@
+{"task": "HEAP-PARK-RELEASE",
+ "result": "An exiting thread's current slabs are retired at park: 8-thread burst private dirty after exit 16.5 MB -> 1.1 MB (glibc 1.25 MB); +37.7k user instructions per churned thread create+exit (still below glibc); malloc/free rows unchanged",
+ "branch": "task/heap-park-release",
+ "head": "2ac138644",
+ "jobs": [{"host": "keke", "label": "heap-park-release-gate-2"}, {"host": "keke", "label": "heap-park-release-plants-3"}, {"host": "keke", "label": "heap-park-release-counts"}],
+ "rulings": [{"item": "Thread churn cost: user instructions per create+exit pair 15899 -> 53559 (glibc 58020); the next thread sets up fresh slabs instead of adopting the parked cache's warm ones; the plan priced P2 as thread-exit-only", "recommendation": "land (story goal met, still below glibc) and fix forward: keep the most recently parked cache's slabs warm up to the D-3.33 kept budget"}],
+ "informational": ["malloc_trim(0) after another thread frees an exited thread's last block now returns 1 (glibc 0): recorded difference, differences row, D-3.33 sentence; files outside Touches (mallocdbg_products.rs, docs/differences.d, docs/release-notes.d)", "gate WARN at 0 headroom: hot_text_products start-up page-fault bounds (start-up only, not reached by this change)"],
+ "refused": [],
+ "impact": [
+  {"kind": "size", "what": "private dirty kB after 8 threads burst and exit (gui.c)", "before": 16508, "after": 1116, "unit": "kB", "measured": true},
+  {"kind": "cost", "what": "user instructions per thread create+exit pair touching 25 classes (fix-forward: keep the last parked cache's slabs warm)", "before": 15899, "after": 53559, "unit": "instr", "measured": true},
+  {"kind": "perf", "what": "cbench_malloc malloc_free_* instr/op (unchanged)", "before": 121.2, "after": 121.2, "unit": "instr", "measured": true}
+ ]}

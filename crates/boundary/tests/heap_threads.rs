@@ -181,7 +181,8 @@ fn pin_to_cpu0() {
 
 #[test]
 fn a_new_thread_takes_over_a_parked_cache() {
-    // Trace: no spec clause (taking over a parked thread cache is internal); D-3.11, D-3.12.
+    // Trace: no spec clause (taking over a parked thread cache is internal); D-3.11, D-3.12,
+    // D-3.33 (the most recently parked cache keeps its empty slabs warm within the kept budget).
     let _g = serial();
     // The blocks must go back to the thread's cache at once: perturbation (the test runner's
     // poison) would hold them in its quarantine and free them later from another thread.
@@ -195,7 +196,8 @@ fn a_new_thread_takes_over_a_parked_cache() {
     // cache between the two, so the check does not compare addresses alone: right before the
     // second thread starts the test lists the caches parked at that moment, and the second
     // thread must have taken over one of them (it did not make a new cache). When it took the
-    // first thread's own cache, its block must also be the first thread's (same slab).
+    // first thread's own cache, its block must also be the first thread's: that cache was the
+    // last parked, so its emptied slab of the class stayed current (warm) for the next thread.
     let first = || {
         std::thread::spawn(|| {
             pin_to_cpu0();
@@ -237,6 +239,40 @@ fn a_new_thread_takes_over_a_parked_cache() {
         seen.push((p, id, q, id2, parked.len()));
     }
     assert!(taken, "the second thread never took over a cache parked before it started: (block, cache) pairs {seen:x?}");
+}
+
+#[test]
+fn threads_exiting_together_leave_only_their_pools_head_warm() {
+    // Trace: no spec clause (footprint: threads of a pool that exit together park at once; only
+    // the head of a shard's pool keeps warm slabs, within the kept budget: D-3.33).
+    let _g = serial();
+    assert_eq!(m::mallopt(-6, 0), 1, "M_PERTURB off");
+    const WORKERS: usize = 8;
+    for round in 0..20 {
+        // All on CPU 0 (one node, so one shard's pool): each empties a slab of every class and
+        // waits; the barrier releases them to park at once.
+        let go = Arc::new(Barrier::new(WORKERS));
+        let workers: Vec<_> = (0..WORKERS)
+            .map(|_| {
+                let go = Arc::clone(&go);
+                std::thread::spawn(move || {
+                    pin_to_cpu0();
+                    let live: Vec<usize> = CLASSES.iter().flat_map(|&n| [m::malloc(n) as usize, m::malloc(n) as usize]).collect();
+                    for p in live {
+                        m::free(p as *mut c_void);
+                    }
+                    go.wait();
+                    selftest::park_heap_cache();
+                })
+            })
+            .collect();
+        for w in workers {
+            w.join().unwrap();
+        }
+        let mut ids = [0u64; 64];
+        let n = selftest::parked_heap_caches_holding(&mut ids);
+        assert_eq!(n, 0, "round {round}: parked caches hold more than the head's warm slabs: {:?}", &ids[..n.min(ids.len())]);
+    }
 }
 
 #[test]

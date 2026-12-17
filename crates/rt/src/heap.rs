@@ -144,6 +144,10 @@ pub enum RacePoint {
     RemotePinned,
     /// A remote free has found its block's local bit set and not yet pinned its slab.
     RemoteChecked,
+    /// A parking cache has cooled its slabs and is not yet in its shard's pool.
+    Parking,
+    /// A trim has taken a shard's pool out and not yet put its caches back.
+    PoolDetached,
 }
 
 /// The fundamental alignment (`alignof(max_align_t)`).
@@ -321,6 +325,9 @@ const C_SHARD: usize = 3;
 const C_POOL: usize = 4;
 const C_LARGE_N: usize = 5;
 const C_PARKED: usize = 6;
+/// [`C_PARKED`] values: parked, and parked keeping warm empty slabs (D-3.33).
+const PARKED: u64 = 1;
+const PARKED_WARM: u64 = 2;
 /// The segment of the cache's latest slab: base | (registry index + 1). A free into it skips
 /// the registry lookup.
 const C_SEG: usize = 7;
@@ -1519,7 +1526,9 @@ impl Heap {
     }
 
     /// Park the calling thread's cache (its thread is exiting): its large blocks are unmapped,
-    /// its slabs stay with it, and the next new thread on its shard takes it over (D-3.11).
+    /// its empty slabs stay warm within the shard's kept budget and go to the shard past it,
+    /// its slabs with live blocks stay with it, and the next new thread on its shard takes it
+    /// over (D-3.11, D-3.33).
     pub fn park<S: Sys, P: Pages>(&self, sys: &S, pages: &P) {
         if let (Some(c), Some(slot)) = (Self::own_cache(pages), pages.cache_slot()) {
             slot.store(0, Relaxed);
@@ -1562,14 +1571,75 @@ impl Heap {
         }
     }
 
+    /// The identifiers of the parked caches holding a kept large block, warm below the head of
+    /// their shard's pool, or holding empty slabs past what the head keeps warm (D-3.33), written
+    /// into `out`; returns how many were found, counting those that did not fit. Each pool is
+    /// read under its lock. Self-test only.
+    pub fn parked_holding<S: Sys, P: Pages>(&self, sys: &S, pages: &P, out: &mut [u64]) -> usize {
+        let mut n = 0;
+        for sh in &self.shards {
+            let _g = sh.lock.lock(sys);
+            let (mut id, mut head) = (sh.pool.load(Relaxed), true);
+            while let Some(k) = self.cache_at(pages, id) {
+                let warm = k.get(C_PARKED) == PARKED_WARM;
+                let allowed = if head && warm { self.keep_empty() * SLAB } else { 0 };
+                let empty: usize = (0..NCLASSES)
+                    .filter(|&c| k.class(c, K_CUR).checked_sub(1).is_some_and(|s| Self::live_bits(&k, self.record(pages, s), c) == 0))
+                    .map(|c| Self::touched(&k, c))
+                    .sum();
+                if (warm && !head) || empty > allowed || k.get(C_LARGE_N) != 0 {
+                    if let Some(slot) = out.get_mut(n) {
+                        *slot = id;
+                    }
+                    n += 1;
+                }
+                (id, head) = (k.get(C_POOL), false);
+            }
+        }
+        n
+    }
+
+    /// Out of line: it runs once per thread exit, and its bytes stay out of the start-up text
+    /// that inlines [`Heap::park`].
+    #[cold]
+    #[inline(never)]
     fn park_cache<S: Sys, P: Pages>(&self, sys: &S, pages: &P, c: &Cache<'_>) {
         self.drop_large(Shared, sys, pages, c, 0);
         self.collect(sys, pages, c);
         let sh = &self.shards[uz(c.get(C_SHARD)) % SHARDS];
+        let warm = self.cool(sys, pages, c, self.keep_empty() * SLAB);
+        pages.race_point(RacePoint::Parking);
+        // The warm cache it displaces gives its empty slabs back and stays parked, cold.
+        if let Some(w) = self.push_parked(sys, pages, sh, c, if warm { PARKED_WARM } else { PARKED }) {
+            self.cool(sys, pages, &w, 0);
+            self.push_parked(sys, pages, sh, &w, PARKED);
+        }
+    }
+
+    /// Put cache `c` in `sh`'s pool, parked as `how`. Warmth is settled under the pool's lock,
+    /// so only the head can be warm (D-3.33): a warm `c` takes the head and returns a warm head
+    /// it displaces, taken out of the pool for cooling; a cold `c` goes below a warm head.
+    fn push_parked<'p, S: Sys, P: Pages>(&self, sys: &S, pages: &'p P, sh: &Shard, c: &Cache<'_>, how: u64) -> Option<Cache<'p>> {
         let _g = sh.lock.lock(sys);
-        c.set(C_POOL, sh.pool.load(Relaxed));
-        c.set(C_PARKED, 1);
-        sh.pool.store(c.id(), Relaxed);
+        c.set(C_PARKED, how);
+        let head = self.cache_at(pages, sh.pool.load(Relaxed)).filter(|h| h.get(C_PARKED) == PARKED_WARM);
+        match head {
+            Some(h) if how != PARKED_WARM => {
+                c.set(C_POOL, h.get(C_POOL));
+                h.set(C_POOL, c.id());
+                None
+            }
+            _ => {
+                let displaced = head.inspect(|h| {
+                    sh.pool.store(h.get(C_POOL), Relaxed);
+                    h.set(C_POOL, 0);
+                    h.set(C_PARKED, 0);
+                });
+                c.set(C_POOL, sh.pool.load(Relaxed));
+                sh.pool.store(c.id(), Relaxed);
+                displaced
+            }
+        }
     }
 
     // ------------------------------------------------------------------------- small blocks
@@ -1694,7 +1764,7 @@ impl Heap {
     fn retire_current<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize) {
         if k.class(c, K_CUR) != 0 {
             let r = self.record(pages, k.class(c, K_CUR) - 1);
-            r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
+            r.head[R_USED].store(w64(Self::live_bits(k, r, c)), Relaxed);
         }
         for h in C_SLABS..C_SLABS + SLAB_HINTS {
             if k.get(h) != 0 && k.get(h) & (SLAB64 - 1) == w64(c) {
@@ -1702,6 +1772,33 @@ impl Heap {
             }
         }
         k.set_class(c, K_CUR, 0);
+    }
+
+    /// The empty current slabs of parked cache `k` stay current, in class order, while their
+    /// touched bytes fit in `budget`, so its next thread adopts them warm; every other one goes
+    /// back to its shard, which discards those past its kept count. A current slab with live
+    /// blocks is listed for the cache's next thread, which collects it first. Returns whether an empty slab stayed (D-3.33).
+    #[cold]
+    #[inline(never)]
+    fn cool<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, budget: usize) -> bool {
+        let (mut left, mut warm) = (budget, false);
+        for c in 0..NCLASSES {
+            let Some(s) = k.class(c, K_CUR).checked_sub(1) else { continue };
+            if Self::live_bits(k, self.record(pages, s), c) == 0 && Self::touched(k, c) <= left {
+                left -= Self::touched(k, c);
+                warm = true;
+                continue;
+            }
+            self.retire_current(pages, k, c);
+            let used = self.record(pages, s).head[R_USED].load(Relaxed);
+            self.after_free(sys, pages, k, c, s, used);
+        }
+        warm
+    }
+
+    /// Bytes of blocks below the touched frontier of the current slab of class `c` in `k`.
+    fn touched(k: &Cache<'_>, c: usize) -> usize {
+        (uz(k.class(c, K_END)) * 64 * CLASSES[c]).min(SLAB)
     }
 
     /// [`Heap::refill`] of class `c` found no slab of the class with a free block and would take
@@ -1771,7 +1868,7 @@ impl Heap {
         // `s` stops being current with its use count, as in `refill`, and is listed: it still
         // has free blocks above its frontier.
         let r = self.record(pages, s);
-        r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
+        r.head[R_USED].store(w64(Self::live_bits(k, r, c)), Relaxed);
         for h in C_SLABS..C_SLABS + SLAB_HINTS {
             if k.get(h) != 0 && k.get(h) & (SLAB64 - 1) == w64(c) {
                 k.set(h, 0);
@@ -2339,15 +2436,16 @@ impl Heap {
         Ok(Some((slab, class, uz(q), i)))
     }
 
-    /// Blocks of a class-`c` slab marked allocated in its local bitmap (in use, or freed
-    /// remotely and not yet collected).
-    fn live_bits(r: Rec<'_>, c: usize) -> usize {
-        // Bits past the last block are always set (`adopt`), so only the words holding blocks
-        // are counted: a large class's slab has a word or two of its 256.
+    /// Blocks of `k`'s current class-`c` slab, whose record is `r`, marked allocated in its
+    /// local bitmap (in use, or freed remotely and not yet collected).
+    fn live_bits(k: &Cache<'_>, r: Rec<'_>, c: usize) -> usize {
+        // Only the searched words (`K_END`) can hold a live block. Bits past the last block are
+        // always set (`adopt`): they count only when the last word is among those words.
         let n = blocks(c);
         let words = n.div_ceil(64).min(BITMAP_WORDS);
-        let set: usize = r.local[..words].iter().map(|w| uz(u64::from(w.load(Relaxed).count_ones()))).sum();
-        set.saturating_sub(words * 64 - n)
+        let end = uz(k.class(c, K_END)).min(words);
+        let set: usize = r.local.iter().take(end).map(|w| uz(u64::from(w.load(Relaxed).count_ones()))).sum();
+        if end == words { set.saturating_sub(words * 64 - n) } else { set }
     }
 
     fn is_live(r: Rec<'_>, i: usize) -> bool {
@@ -2764,12 +2862,15 @@ impl Heap {
                 let _g = sh.lock.lock(sys);
                 sh.pool.swap(0, Relaxed)
             };
+            pages.race_point(RacePoint::PoolDetached);
+            // Each goes back cold: below a cache parked warm meanwhile, which stays the head.
             while let Some(k) = self.cache_at(pages, id) {
                 id = k.get(C_POOL);
                 self.collect(sys, pages, &k);
-                let _g = sh.lock.lock(sys);
-                k.set(C_POOL, sh.pool.load(Relaxed));
-                sh.pool.store(k.id(), Relaxed);
+                if k.get(C_PARKED) == PARKED_WARM {
+                    self.cool(sys, pages, &k, 0);
+                }
+                self.push_parked(sys, pages, sh, &k, PARKED);
             }
         }
         for shard in 0..SHARDS {
