@@ -48,6 +48,9 @@ the level (gui 7704 -> 1328): the review's hypothesis holds.
 Harness fix: a libc.so.6 copied seconds before a run still has dirty page-cache pages, counted as the process's Private_Dirty
 (+1.2 MB before threads, +2.3 MB after, on whichever build was copied last: jobs heap-park-release-6-shape and -shape-2 are
 void). shape.sh now `sync`s the libraries before measuring.
+Thread churn (the cost D-3.33 records; row `cbench_malloc thread_churn`): user instructions per thread create+exit pair,
+measured at 6cc2363dc: base 5,277, head 13,895, glibc 15,597 (plan/reviews/REVIEW-HEAP-PARK-RELEASE.md). Not re-measured
+on the final head.
 
 ## Next step
 1. Land (gate heap-park-release-7-gate, plants heap-park-release-7-plants, shape heap-park-release-7-shape-2 on keke; -shape has no tested record, same medians).
