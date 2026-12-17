@@ -1,4 +1,9 @@
 precise-clock | crates/legacy/src/recheck.rs | lit:sys.time().unwrap_or_default() ==> sys.clock_gettime(niji_kernel::uapi::CLOCK_MONOTONIC).map(|t| t.sec).unwrap_or_default() | cargo test -p niji --test s07_locale_clauses s7_7_c_0
 due-two-seconds | crates/legacy/src/recheck.rs | lit:now.saturating_sub(last) >= INTERVAL_NS ==> now.saturating_sub(last) > INTERVAL_NS | cargo test -p niji-boundary --test reload an_implicit_selection_sees_a_replaced_zone_file_after_the_interval | msg:the replaced file is seen by an implicit tzset
 zone-check-skipped | crates/legacy/src/time_compat.rs | lit:&& !e.checked.due(recheck::now(sys)))) ==> )) | cargo test -p niji-boundary --test reload an_implicit_selection_sees_a_replaced_zone_file_after_the_interval | msg:the replaced file is seen by an implicit tzset
-memo-never-due | crates/legacy/src/intl.rs | lit:let mut memo = s.memo(records, clock.now(sys)); ==> let mut memo = s.memo(records, 2); | cargo test -p niji --test s07_locale_clauses s7_7_c_0 | msg:a replaced file is seen after a second
+memo-never-due | crates/legacy/src/intl.rs | lit:let mut memo = s.memo(records, clock.now(sys)); ==> let mut memo = s.memo(records, 2); | cargo test -p niji --test s07_locale_clauses s7_7_c_0 | equivalent:a `now` of 2 is below every recorded check, so every memo is due (`now < last`) and each lookup checks its files: more checks, never a missed one; plants-1 on mei: SURVIVED, the test passed
+# cargo xtask plants results (4 plants: 2 CAUGHT, 0 CAUGHT (timeout), 1 SURVIVED, 0 EQUIVALENT, 1 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# precise-clock: WARN-RC-ONLY, caught by s07_locale_clauses s7_7_c_0
+# due-two-seconds: CAUGHT, caught by reload an_implicit_selection_sees_a_replaced_zone_file_after_the_interval
+# zone-check-skipped: CAUGHT, caught by reload an_implicit_selection_sees_a_replaced_zone_file_after_the_interval
+# memo-never-due: SURVIVED
