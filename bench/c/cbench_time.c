@@ -6,6 +6,7 @@
 #define _GNU_SOURCE
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 #include "cbench_counters.h"
@@ -72,6 +73,8 @@ static time_t (*volatile mktime_fn)(struct tm *) = mktime;
 static time_t (*volatile timegm_fn)(struct tm *) = timegm;
 static size_t (*volatile strftime_fn)(char *, size_t, const char *, const struct tm *) = strftime;
 static char *(*volatile strptime_fn)(const char *, const char *, struct tm *) = strptime;
+static time_t (*volatile time_fn)(time_t *) = time;
+static int (*volatile gettimeofday_fn)(struct timeval *, void *) = gettimeofday;
 
 static long lt(time_t t)
 {
@@ -113,6 +116,12 @@ int main(void)
     memset(tail200 + 10, 'x', 200);
     tail200[210] = 0;
 
+    /* Reading the clock: whole seconds, and microseconds without the obsolete zone. */
+    time_t now_s;
+    struct timeval tv;
+    MEASURE("time", 2000000, time_fn(NULL));
+    MEASURE("time_store", 2000000, (time_fn(&now_s), now_s));
+    MEASURE("gettimeofday", 2000000, (gettimeofday_fn(&tv, NULL), tv.tv_usec));
     MEASURE("gmtime_r", 2000000, (gmtime_r_fn(&(time_t){base + i * 3607}, &r), r.tm_mday));
     MEASURE("timegm", 2000000, tg(i));
     setenv("TZ", "UTC0", 1);

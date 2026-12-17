@@ -1,0 +1,9 @@
+time-ready-drops-store | crates/boundary/src/sys.rs | lit:func => Ok(ffi::niji_machine_vtail1(om(t), func)), ==> func => Ok(ffi::niji_machine_vtail1(ptr::null_mut(), func)), | cargo test -p niji-boundary --test s23_time_symbols sym_time | msg:returned and stored
+gtod-ready-drops-tv | crates/boundary/src/sys.rs | lit:func => Ok(unit(ffi::niji_machine_vtail2(om(tv), ==> func => Ok(unit(ffi::niji_machine_vtail2(ptr::null_mut(), | cargo test -p niji-boundary --test s23_time_symbols sym_gettimeofday | msg:microseconds without a zone
+gtod-ready-ignores-zone | crates/boundary/src/posix/s23_time.rs | lit:    let tv = match tz { ==>     let tv = match None::<&mut Timezone> { | cargo test -p niji-boundary --test s23_time_symbols sym_gettimeofday | msg:zero-filled
+time-fast-path-out-of-line | crates/boundary/src/posix/s23_time.rs | lit:CSys.vdso_time_ready(t).unwrap_or_else(time_slow) ==> time_slow(t) | cargo xtask bench --counters --only cbench_time | layout:traced
+# cargo xtask plants results (4 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 1 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# time-ready-drops-store: CAUGHT, caught by s23_time_symbols sym_time
+# gtod-ready-drops-tv: CAUGHT, caught by s23_time_symbols sym_gettimeofday
+# gtod-ready-ignores-zone: CAUGHT, caught by s23_time_symbols sym_gettimeofday
+# time-fast-path-out-of-line: WARN-RC-ONLY, caught by no test the log names

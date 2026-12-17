@@ -15,6 +15,7 @@
 
 use niji_abi::ctypes::{c_char, c_int, c_long, c_uint, c_void, locale_t, size_t, wchar_t};
 use niji_abi::layout::{struct_ntptimeval, struct_timeb, struct_tm};
+use niji_kernel::errno::KResult;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{Itimerspec, Itimerval, SigEvent, Timespec, Timeval, Timex, Timezone, Tms, CLOCK_REALTIME};
 use niji_legacy::clock_compat;
@@ -48,18 +49,66 @@ pub extern "C" fn clock_getcpuclockid(pid: c_int, id: Option<&mut c_int>) -> c_i
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn time(t: Option<&mut i64>) -> i64 {
-    ret::time_result(t, clock_compat::time(&CSys))
+    // A resolved vDSO `time` stores into `t` itself: the call is a tail jump into it, no frame.
+    CSys.vdso_time_ready(t).unwrap_or_else(time_slow)
 }}
+
+/// `time` before its vDSO slot is resolved (the first call), or on a kernel without a vDSO `time`:
+/// out of line, so the per-call path above needs no frame.
+#[cold]
+#[inline(never)]
+fn time_slow(mut t: Option<&mut i64>) -> i64 {
+    if let Some(v) = CSys.vdso_time(t.as_deref_mut()) {
+        return v;
+    }
+    ret::time_result(t, clock_compat::time(&CSys))
+}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn gettimeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
-    ret::store_both(tv, tz, clock_compat::gettimeofday(&CSys))
+    read_timeofday(tv, tz)
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __gettimeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
-    ret::store_both(tv, tz, clock_compat::gettimeofday(&CSys))
+    read_timeofday(tv, tz)
 }}
+
+/// `gettimeofday` per call: without a zone and with the vDSO slot resolved, the vDSO stores the
+/// time itself; everything else is [`timeofday_slow`], out of line.
+#[inline(always)]
+fn read_timeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
+    let tv = match tz {
+        None => match CSys.vdso_gettimeofday_ready(tv) {
+            Ok(Ok(())) => return 0,
+            Ok(r) => return timeofday_failed(r),
+            Err(tv) => tv,
+        },
+        Some(_) => tv,
+    };
+    timeofday_slow(tv, tz)
+}
+
+/// A vDSO `gettimeofday` that fell back to the system call inside the vDSO and failed: -1 and
+/// errno, out of line so the per-call path keeps no register across the call.
+#[cold]
+#[inline(never)]
+fn timeofday_failed(r: KResult<()>) -> c_int {
+    ret::zero(r)
+}
+
+/// `gettimeofday` with a zone (zero-filled, D-23.1), before the vDSO slot is resolved, or on a
+/// kernel without a vDSO `gettimeofday`.
+#[cold]
+#[inline(never)]
+fn timeofday_slow(mut tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
+    if tz.is_none()
+        && let Some(r) = CSys.vdso_gettimeofday(tv.as_deref_mut())
+    {
+        return ret::zero(r);
+    }
+    ret::store_both(tv, tz, clock_compat::gettimeofday(&CSys))
+}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn ftime(tb: Option<&mut struct_timeb>) -> c_int {

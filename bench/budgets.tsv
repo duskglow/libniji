@@ -52,6 +52,8 @@ cbench_stdio	fprintf_d	max_ns	270	phase 8: printf("%d") into a fully buffered st
 cbench_stdio	fputs_32	max_ns	87	phase 8: a 32-byte fputs into a fully buffered stream; sanity (glibc 14 ns) Tightened at the end of the optimization pass to 3x the final libniji time on Haswell-EP host (29 ns, 2026-10-05).
 cbench_stdio	putc	max_ns	35	phase 8: putc through the exported function; sanity (glibc 4 ns) Tightened at the end of the optimization pass to 3x the final libniji time on Haswell-EP host (11 ns, 2026-10-05).
 cbench_stdio	fwrite_4k	max_ns	1153	phase 8: 4 KiB through an 8 KiB buffer; sanity (glibc 221 ns) Tightened at the end of the optimization pass to 3x the final libniji time on Haswell-EP host (384 ns, 2026-10-05).
+cbench_time	time	ratio_host	1.10	target: within about 10% of glibc, informational; time() through a function pointer, the vDSO reading (the instruction limit carries the claim)
+cbench_time	gettimeofday	ratio_host	1.10	target: within about 10% of glibc, informational; gettimeofday(&tv, NULL) through the vDSO (the instruction limit carries the claim)
 cbench_time	gmtime_r	max_ns	123	phase 9: UTC conversion; sanity (glibc 36 ns; entry 7) Tightened at the end of the optimization pass to 3x the final libniji time on Haswell-EP host (41 ns, 2026-10-05).
 cbench_time	localtime_r_new_york	max_ns	483	phase 9: a TZif zone; sanity (glibc 889 ns) Tightened at the end of the optimization pass to 3x the final libniji time on Haswell-EP host (161 ns, 2026-10-05).
 cbench_time	localtime_r_posix_rule	max_ns	375	phase 9: a POSIX rule; sanity (glibc 67 ns) Tightened at the end of the optimization pass to 3x the final libniji time on Haswell-EP host (125 ns, 2026-10-05).
