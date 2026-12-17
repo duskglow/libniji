@@ -1046,6 +1046,8 @@ fn plt_after_text_keeps_one_executable_segment_at_every_header_size() {
 /// library shaped like libc.so.6 (relro, a page-aligned `.data1`, a `.bss`) ends its writable file part on a page
 /// at every `.data1` size, the page-filling one included (no padding added then), and pads less than a page;
 /// linked without it, the sizes off a page leave a tail the loader would zero, which [`rw_file_tail_errors`] names.
+/// The fragment's library has an 8-byte copy object (`.niji_copy.*`; libc.so.6 has dozens), the other one the same
+/// file bytes in `.data1`; with no copy object the pad is lost and [`rw_file_tail_errors`] names the tail.
 #[test]
 fn rw_page_end_fragment_leaves_the_loader_no_tail_to_zero() {
     let dir = std::env::temp_dir().join(format!("niji-rw-end-{}", std::process::id()));
@@ -1058,19 +1060,24 @@ fn rw_page_end_fragment_leaves_the_loader_no_tail_to_zero() {
         let hex = |s: &str| u64::from_str_radix(s.trim_start_matches("0x"), 16).expect("hex");
         (hex(&w[2]), hex(&w[4]))
     };
-    for size in [1u64, 224, 280, 4095, 4096, 4097] {
-        let src = dir.join(format!("lib{size}.s"));
-        fs::write(&src, format!("\t.section .data.rel.ro,\"aw\"\n\t.quad niji_rw_obj\n\t.section .data1,\"aw\"\n\t.balign 4096\n\t.globl niji_rw_obj\nniji_rw_obj:\n\t.fill {size},1,1\n\t.bss\n\t.zero 64\n\t.section .note.GNU-stack,\"\",@progbits\n")).expect("source");
+    // The writable file part of a library with `data1` bytes of `.data1`, `copy` of a copy object.
+    let link = |data1: u64, copy: u64, fragment: bool| -> String {
+        let tag = format!("{data1}-{copy}-{fragment}");
+        let (src, so) = (dir.join(format!("lib{tag}.s")), dir.join(format!("lib{tag}.so")));
+        let copy = if copy == 0 { String::new() } else { format!("\t.section .niji_copy.niji_c,\"aw\"\n\t.fill {copy},1,2\n") };
+        fs::write(&src, format!("\t.section .data.rel.ro,\"aw\"\n\t.quad niji_rw_obj\n\t.section .data1,\"aw\"\n\t.balign 4096\n\t.globl niji_rw_obj\nniji_rw_obj:\n\t.fill {data1},1,1\n{copy}\t.bss\n\t.zero 64\n\t.section .note.GNU-stack,\"\",@progbits\n")).expect("source");
+        let mut cc = Command::new("cc");
+        cc.args(["-shared", "-nostdlib", "-Wl,-z,relro", "-Wl,-z,now"]);
+        if fragment {
+            cc.arg(format!("-Wl,-T,{}", frag.display()));
+        }
+        assert!(cc.arg(&src).arg("-o").arg(&so).status().expect("cc").success(), "{tag}: link failed");
+        readelf(&so)
+    };
+    for size in [9u64, 232, 288, 4095, 4096, 4097] {
         let mut filesz = [0u64; 2];
         for (i, with) in [true, false].into_iter().enumerate() {
-            let so = dir.join(format!("lib{size}-{with}.so"));
-            let mut cc = Command::new("cc");
-            cc.args(["-shared", "-nostdlib", "-Wl,-z,relro", "-Wl,-z,now"]);
-            if with {
-                cc.arg(format!("-Wl,-T,{}", frag.display()));
-            }
-            assert!(cc.arg(&src).arg("-o").arg(&so).status().expect("cc").success(), "size {size}: link failed");
-            let ph = readelf(&so);
+            let ph = if with { link(size - 8, 8, true) } else { link(size, 0, false) };
             let (vaddr, fsz) = rw(&ph);
             filesz[i] = fsz;
             let aligned = (vaddr + fsz) % 4096 == 0;
@@ -1081,6 +1088,8 @@ fn rw_page_end_fragment_leaves_the_loader_no_tail_to_zero() {
         assert!(filesz[0] - filesz[1] < 4096, "size {size}: padded a page or more");
         assert!(size % 4096 != 0 || filesz[0] == filesz[1], "size {size}: padded a page-filling .data1");
     }
+    let empty = link(1, 0, true);
+    assert!(rw_file_tail_errors(&empty).is_err(), "no copy object, yet the file part ends on a page: {empty}");
     let _ = fs::remove_dir_all(&dir);
     assert!(rw_file_tail_errors("").is_err_and(|e| e == "no PT_LOAD"));
 }
@@ -1090,7 +1099,8 @@ fn rw_page_end_fragment_leaves_the_loader_no_tail_to_zero() {
 /// copy-relocates it a page-aligned `.bss`, and [`copyreloc::copy_object_errors`] names it. Renamed by
 /// [`copyreloc::rename_copy_objects`] (its section only, the alignment of a placed lead lowered to 16) and
 /// laid out by [`RW_FILE_TO_PAGE_END`], it still sits on a page, but the program's copy is aligned to 16 at
-/// most and the check passes.
+/// most and the check passes. Of two zero-initialised exports, the start-up state one (`.data1`) joins the file
+/// bytes (its page is written before a program's copy reads it) and the other the zero part.
 #[test]
 fn copy_objects_keep_program_copies_small_aligned() {
     let dir = std::env::temp_dir().join(format!("niji-copyreloc-{}", std::process::id()));
@@ -1100,12 +1110,14 @@ fn copy_objects_keep_program_copies_small_aligned() {
         fs::write(&p, text).expect("write");
         p
     };
-    let src = file("obj.s", "\t.section .data1,\"aw\",@progbits\n\t.balign 4096\nniji_fill:\n\t.fill 4096,1,1\n\t.section .data1,\"aw\",@progbits,unique,1\n\t.balign 4096\n\t.globl niji_obj\n\t.type niji_obj,@object\n\t.size niji_obj,8\nniji_obj:\n\t.quad 1\n\t.section .note.GNU-stack,\"\",@progbits\n");
-    let (frag, vers) = (file("rw-end.ld", RW_FILE_TO_PAGE_END), file("v.map", "V1 { global: niji_obj; local: *; };\n"));
+    let src = file("obj.s", "\t.section .data1,\"aw\",@progbits\n\t.balign 4096\nniji_fill:\n\t.fill 4096,1,1\n\t.section .data1,\"aw\",@progbits,unique,1\n\t.balign 4096\n\t.globl niji_obj\n\t.type niji_obj,@object\n\t.size niji_obj,8\nniji_obj:\n\t.quad 1\n\t.section .bss.niji_state,\"aw\",@nobits\n\t.balign 8\n\t.globl niji_state\n\t.type niji_state,@object\n\t.size niji_state,8\nniji_state:\n\t.zero 8\n\t.bss\n\t.balign 8\n\t.globl niji_zero\n\t.type niji_zero,@object\n\t.size niji_zero,8\nniji_zero:\n\t.zero 8\n\t.section .note.GNU-stack,\"\",@progbits\n");
+    let (frag, vers) = (file("rw-end.ld", RW_FILE_TO_PAGE_END), file("v.map", "V1 { global: niji_obj; niji_state; niji_zero; local: *; };\n"));
     let main = file("main.c", "extern long niji_obj;\nint main(void) { return (int)niji_obj; }\n");
     let obj = dir.join("obj.o");
     assert!(Command::new("cc").arg("-c").arg(&src).arg("-o").arg(&obj).status().expect("cc").success());
-    let out = |args: &[&str], f: &Path| String::from_utf8_lossy(&Command::new("readelf").args(args).arg(f).output().expect("readelf").stdout).into_owned();
+    let state = format!(".bss.niji_state={}", crate::coldbss::STATE_SECTION);
+    assert!(Command::new("objcopy").arg("--rename-section").arg(&state).arg(&obj).status().expect("objcopy").success());
+    let out =|args: &[&str], f: &Path| String::from_utf8_lossy(&Command::new("readelf").args(args).arg(f).output().expect("readelf").stdout).into_owned();
     // The program's `.bss` alignment and the check's verdict for the library linked from `o`.
     let link = |o: &Path, tag: &str| -> (u64, Result<usize, String>) {
         let so = dir.join(format!("lib{tag}.so"));
@@ -1121,17 +1133,19 @@ fn copy_objects_keep_program_copies_small_aligned() {
     assert_eq!(bss, 4096, "the hazard this guards against is gone from the linker; revisit D-X.1012");
     assert!(verdict.as_ref().is_err_and(|e| e.contains("niji_obj") && e.contains("aligned to 4096")), "{verdict:?}");
     let mut bytes = fs::read(&obj).expect("object");
-    let names = copyreloc::rename_copy_objects(&mut bytes, &BTreeSet::from(["niji_obj".to_string()])).expect("rename");
-    assert_eq!(names, ["niji_obj"]);
+    let mut names = copyreloc::rename_copy_objects(&mut bytes, &["niji_obj", "niji_state", "niji_zero"].map(String::from).into()).expect("rename");
+    names.sort();
+    assert_eq!(names, ["niji_obj", "niji_state", "niji_zero"]);
     let moved = dir.join("moved.o");
     fs::write(&moved, bytes).expect("write");
     let secs = out(&["-SW"], &moved);
     assert!(secs.contains(".niji_copy.niji_obj") && secs.contains(" .data1 "), "only the object's section renamed: {secs}");
+    assert!(secs.contains(".niji_copy.niji_state ") && secs.contains(".niji_copy_bss.niji_zero "), "start-up state with the file bytes, the rest zero: {secs}");
     let (bss, verdict) = link(&moved, "moved");
     let syms = out(&["-W", "--dyn-syms"], &dir.join("libmoved.so"));
     assert!(syms.lines().any(|l| l.contains("niji_obj") && l.split_whitespace().nth(1).is_some_and(|v| v.ends_with("000"))), "the object no longer on a page; the test no longer sees the case: {syms}");
     assert!(bss <= copyreloc::COPY_ALIGN_MAX, "program .bss aligned to {bss}");
-    assert_eq!(verdict, Ok(1));
+    assert_eq!(verdict, Ok(3));
     let _ = fs::remove_dir_all(&dir);
 }
 

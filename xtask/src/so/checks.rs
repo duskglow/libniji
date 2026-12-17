@@ -503,7 +503,9 @@ pub(super) const PLT_AFTER_TEXT: &str = "SECTIONS\n{\n  .plt : { *(.plt) *(.iplt
 /// cost) followed the layout; with no such bytes it zeroes nothing. 4 KiB: the x86-64 page.
 /// D-X.1012: the copy-relocatable objects follow `.data1` in their own output sections, by alignment then name
 /// ([`super::copyreloc`]): those with file bytes end the file part on the page (the `ALIGN` leaves the section's
-/// alignment theirs), the zero-initialised ones start the zero part, before `.bss`.
+/// alignment theirs), the zero-initialised ones start the zero part, before `.bss`. With no copy object holding
+/// file bytes ld gives `.niji_copy` none, so the pad is lost: libc.so.6 always has some, and
+/// [`super::copyreloc::check_copy_objects`] runs before [`check_rw_file_page_end`] to name a move that did not happen.
 pub(super) const RW_FILE_TO_PAGE_END: &str = "SECTIONS\n{\n  .data1 : { *(.data1) }\n  .niji_copy : { *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.niji_copy.*))) . = ALIGN(0x1000); }\n  .niji_copy_bss : { *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.niji_copy_bss.*))) }\n}\nINSERT AFTER .data;\n";
 
 /// The linker-script fragment that ends libc.so.6's RELRO with `.dynamic`, which the loader reads but never

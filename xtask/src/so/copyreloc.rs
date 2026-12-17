@@ -12,10 +12,13 @@
 use super::*;
 
 /// The output section of the copy-relocatable objects with file bytes, and the prefix of their renamed input
-/// sections; the zero-initialised ones go to [`COPY_BSS_SECTION`] (no file bytes, no page more in the file part).
+/// sections; the zero-initialised ones go to [`COPY_BSS_SECTION`] (no file bytes, no page more in the file part)
+/// unless they are start-up state ([`crate::coldbss::STATE_SECTION`]). The file part's last page is written by
+/// libc's own relocations before a program's copy relocations read it; a zero page would be read first, then
+/// written, two faults (D-X.1012).
 pub const COPY_SECTION: &str = ".niji_copy";
 
-/// [`COPY_SECTION`] of the zero-initialised (`SHT_NOBITS`) objects.
+/// [`COPY_SECTION`] of the zero-initialised (`SHT_NOBITS`) objects that are not start-up state.
 pub const COPY_BSS_SECTION: &str = ".niji_copy_bss";
 
 /// The largest alignment of a renamed input section, so of [`COPY_SECTION`]. A page-aligned input smaller
@@ -107,7 +110,8 @@ pub fn rename_copy_objects(obj: &mut Vec<u8>, exported: &BTreeSet<String>) -> Re
         };
         obj[hdr(i) + 48..hdr(i) + 56].copy_from_slice(&align.to_le_bytes());
         let at = u32::try_from(table.len()).map_err(|_| "ELF: section name table too large")?;
-        let prefix = if rd32(obj, hdr(i) + 4)? == SHT_NOBITS { COPY_BSS_SECTION } else { COPY_SECTION };
+        let state = cstr(obj, stroff + us(rd32(obj, hdr(i))?)?)? == crate::coldbss::STATE_SECTION.as_bytes();
+        let prefix = if rd32(obj, hdr(i) + 4)? == SHT_NOBITS && !state { COPY_BSS_SECTION } else { COPY_SECTION };
         table.extend_from_slice(format!("{prefix}.{name}\0").as_bytes());
         obj[hdr(i)..hdr(i) + 4].copy_from_slice(&at.to_le_bytes());
     }
