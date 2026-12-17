@@ -1966,7 +1966,7 @@ fn emptied_slabs_past_the_kept_count_give_their_pages_back() {
 
 #[test]
 fn exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches() {
-    // Trace: no spec clause (footprint: a parked cache holds no kept large block, and only the
+    // Trace: no spec clause (footprint: only the warm head holds kept large blocks, and only the
     // most recently parked one keeps empty slabs, within the kept budget: D-3.13, D-3.33;
     // docs/plans/MEM-FOOTPRINT.md P2).
     let _wd = Watchdog::new("exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches", 60);
@@ -2000,7 +2000,8 @@ fn exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches() {
     assert_eq!(heap.parked_ids(&pages, &mut ids), WORKERS, "every worker's cache is parked");
     assert_eq!(heap.parked_holding(&CSys, &pages, &mut ids), 0, "a parked cache holds an empty slab or a large block: {ids:?}");
     let s = heap.stats(&CSys, &pages);
-    assert_eq!((s.large_blocks, s.large_mapped), (0, 0), "the kept large blocks were unmapped at exit");
+    // Only the last parked cache, its pool's warm head, keeps its large blocks for its next thread.
+    assert_eq!((s.large_blocks, s.large_mapped), (4, 4 << 20), "only the warm head's kept large blocks stay mapped");
     assert!(s.empty_slabs >= CLASSES.len(), "every class's slab went back: {} empty", s.empty_slabs);
     // Back near the pre-thread level: of the emptied slabs, only the shard's kept count and the
     // last parked cache's warm ones (at most one per class) stay resident: what a trim still

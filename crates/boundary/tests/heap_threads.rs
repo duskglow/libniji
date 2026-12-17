@@ -312,23 +312,25 @@ fn a_parked_caches_large_block_serves_the_thread_that_takes_it_over() {
         std::thread::spawn(move || {
             pin_to_cpu0();
             let p = m::malloc(1 << 20) as usize;
+            // A new mapping reads zero; the kept block still holds the first thread's bytes.
+            let was = get(p, 1)[0];
             if touch {
                 s::memset(p as *mut c_void, 0x5A, 1 << 20);
             }
             let id = selftest::heap_cache_id();
             m::free(p as *mut c_void);
             selftest::park_heap_cache();
-            (p, id)
+            (p, id, was)
         })
         .join()
         .unwrap()
     };
     let mut seen = Vec::new();
     for _ in 0..5 {
-        let (p, id) = run(true);
-        let (q, id2) = run(false);
+        let (p, id, _) = run(true);
+        let (q, id2, was) = run(false);
         if id2 == id {
-            assert_eq!(q, p, "the thread that took over the parked cache mapped a new large block");
+            assert_eq!((q, was), (p, 0x5A), "the thread that took over the parked cache mapped a new large block");
             let mut ids = [0u64; 64];
             let n = selftest::parked_heap_caches_holding(&mut ids);
             assert_eq!(n, 0, "a parked cache other than its pool's warm head keeps large blocks: {:?}", &ids[..n.min(ids.len())]);
