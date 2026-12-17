@@ -336,7 +336,7 @@ pub(super) const NATIVE_SETUP_LABEL: &str = "native pass set-up (prefixed loader
 
 /// The native pass's runner of a run ([`native_runner`]) and the native-pass lock it holds.
 pub(super) type Runner = std::sync::Mutex<Option<Result<String, ()>>>;
-pub(super) type NativeLock = std::sync::Mutex<Option<crate::so::ProductLock>>;
+pub(super) type NativeLock = std::sync::Mutex<Option<crate::so::FileLock>>;
 
 /// The native pass set-up, a step of its own that reads the products and makes the runner ([`native_runner`]).
 pub(super) fn native_setup_step<'a>(root: &'a Path, runner: &'a Runner, native_lock: &'a NativeLock) -> RunStep<'a> {

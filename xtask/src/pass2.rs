@@ -55,7 +55,7 @@ const PT_INTERP: u32 = 3;
 /// `test-pass2` beside an `affected` run) waits for the first to end instead of removing the loader
 /// and copies under its running tests (finding #6821). Held from before [`prepare`] to the end of the
 /// pass's test run.
-pub fn lock(tree: &Path) -> Result<crate::so::ProductLock, String> {
+pub fn lock(tree: &Path) -> Result<crate::so::FileLock, String> {
     let target = tree.join("target");
     std::fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
     crate::so::lock_exclusive(&target.join(".niji2.lock"), "pass2: another native pass in this tree")
@@ -419,10 +419,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tree);
         let held = lock(&tree).unwrap();
         // flock is per open file: a second open of the same lock file (another pass) cannot take it now.
-        let other = std::fs::File::options().write(true).open(tree.join("target/.niji2.lock")).unwrap();
-        assert!(matches!(other.try_lock(), Err(std::fs::TryLockError::WouldBlock)), "a second native pass took the tree's lock while the first held it");
+        let other = || std::fs::File::options().write(true).open(tree.join("target/.niji2.lock")).unwrap();
+        assert!(crate::so::try_lock_exclusive(other()).unwrap().is_none(), "a second native pass took the tree's lock while the first held it");
         drop(held);
-        other.try_lock().unwrap();
+        assert!(crate::so::try_lock_exclusive(other()).unwrap().is_some(), "the lock is free once the first pass ends");
         let _ = std::fs::remove_dir_all(&tree);
     }
 }

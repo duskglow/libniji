@@ -349,27 +349,17 @@ mod tests {
     const CPU_LOCK: &str = "/var/tmp/niji-plants-clock-cpus.lock";
 
     /// Hold [`CPU_LOCK`] until dropped, so that no other test's load lands on the CPUs this one loads.
-    fn own_the_cpus() -> fs::File {
+    fn own_the_cpus() -> crate::so::FileLock {
         hold(std::path::Path::new(CPU_LOCK))
     }
 
     /// The exclusive `flock` of `path`, made if absent, waiting for another holder; held until dropped. A lock file
     /// another user made is opened read-only (enough for `flock`).
-    // xtask is host tooling built with the pinned stable toolchain; `File::lock` needs 1.89 (as in `so::lock_exclusive`).
-    #[allow(clippy::incompatible_msrv)]
-    fn hold(path: &std::path::Path) -> fs::File {
+    fn hold(path: &std::path::Path) -> crate::so::FileLock {
         use std::os::unix::fs::OpenOptionsExt;
         let p = path.display();
         let file = fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o666).open(path).or_else(|_| fs::File::open(path)).unwrap_or_else(|e| panic!("{p}: {e}"));
-        match file.try_lock() {
-            Ok(()) => {}
-            Err(fs::TryLockError::WouldBlock) => {
-                println!("another clock test holds {p}; waiting for it");
-                file.lock().unwrap_or_else(|e| panic!("{p}: {e}"));
-            }
-            Err(fs::TryLockError::Error(e)) => panic!("{p}: {e}"),
-        }
-        file
+        crate::so::lock_file_exclusive(file, || println!("another clock test holds {p}; waiting for it")).unwrap_or_else(|e| panic!("{p}: {e}"))
     }
 
     fn have_taskset() -> bool {
