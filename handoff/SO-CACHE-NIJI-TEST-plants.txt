@@ -1,0 +1,1 @@
+no-test-restore | xtask/src/so_cache.rs | lit:restore_tests(entry, dir, &tests)?; ==> let _ = (entry, dir, &tests); | cargo test -p xtask --bin xtask a_restored_set_is_the_stored_one | msg:a hit restores the test links

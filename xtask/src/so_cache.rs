@@ -6,7 +6,9 @@
 //!
 //! * **The set** (`target/so-cache/sets/<key>`): every product of `target/niji` and the files later commands read
 //!   from `target/product` ([`side_files`]: the start-up lists the products' marker names, the bin plan, the trace
-//!   logs, the placeholder bodies). The key ([`set_key`]) covers the tree's product inputs ([`in_key`], by
+//!   logs, the placeholder bodies), and every file of `target/niji-test` (test links that name this tree's loader
+//!   and library by path, served to this tree only: the key takes the tree's root).
+//!   The key ([`set_key`]) covers the tree's product inputs ([`in_key`], by
 //!   [`tree_lines`]: what cargo compiles for a product, the Rust sources the compat scan reads, and the tables,
 //!   headers, scripts and data `cargo xtask so` opens; no test, document or other tool, PRODUCT-CACHE-KEY-INPUTS),
 //!   the headers the build staged from the host before the key is taken
@@ -55,7 +57,7 @@ use crate::sha256::{sha256_files, sha256_text};
 pub(crate) const DIR: &str = "target/so-cache";
 /// `0` turns both caches off.
 pub(crate) const OFF_ENV: &str = "NIJI_SO_CACHE";
-const SET_MAGIC: &str = "niji so set cache 1";
+const SET_MAGIC: &str = "niji so set cache 2";
 const TRACE_MAGIC: &str = "niji so trace cache 1";
 /// Sets kept (about 34 MB each for the test profile), the newest by use.
 const KEEP_SETS: usize = 3;
@@ -427,6 +429,16 @@ pub(crate) fn side_files(product: &Path, profile: &str) -> Vec<String> {
     out
 }
 
+/// The regular files directly in `test` (`target/niji-test`), sorted.
+fn test_files(test: &Path) -> Vec<String> {
+    let mut out: Vec<String> = fs::read_dir(test).into_iter().flatten().flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    out.sort();
+    out
+}
+
 /// An entry's index: magic, key, one line per record, and the sha256 of all that.
 fn index_text(magic: &str, key: &str, records: &[String]) -> Result<String, String> {
     let mut t = format!("{magic}\nkey {key}\n");
@@ -553,6 +565,8 @@ pub(crate) struct Sets {
     dir: PathBuf,
     key: String,
     text: String,
+    /// The tree's `target/niji-test`.
+    test: PathBuf,
 }
 
 impl Sets {
@@ -571,7 +585,7 @@ impl Sets {
             Mode::Use => match set_text(ctx, release).and_then(|t| Ok((sha256_text(&t)?, t))) {
                 Ok((key, text)) => {
                     leave_text(ctx.root, "set", &text);
-                    Some(Sets { dir: cache_root.join(DIR).join("sets"), key, text })
+                    Some(Sets { dir: cache_root.join(DIR).join("sets"), key, text, test: ctx.root.join(crate::so::TEST_DIR) })
                 }
                 Err(e) => {
                     println!("so: product cache not usable ({e}): every product built");
@@ -581,8 +595,9 @@ impl Sets {
         }
     }
 
-    /// Restores the stored set into `release` (holding only what the build staged so far) and its side files into
-    /// `product`, each copy checked against its stored sha256, the profile marker last. `Ok(true)`: restored. On a
+    /// Restores the stored set into `release` (holding only what the build staged so far), its side files into
+    /// `product` and its test links into `target/niji-test`, each copy checked against its stored sha256, the
+    /// profile marker last. `Ok(true)`: restored. On a
     /// miss or an entry that does not verify, `Ok(false)` (the reason printed; `release` may hold partial copies but
     /// no profile marker: the caller clears it).
     pub(crate) fn restore(&self, release: &Path, product: &Path, profile: &str) -> Result<bool, String> {
@@ -598,7 +613,7 @@ impl Sets {
                 return Ok(false);
             }
         };
-        match restore_records(&entry, &records, release, product, profile) {
+        match restore_records(&entry, &records, release, product, Some(&self.test), profile) {
             Ok(n) => {
                 stamp(&entry, &self.dir);
                 println!("so: product cache hit {}: the tree, the staged headers, the tools, the product-build xtask sources, the environment, the profile and the layout are those of a full build; {n} products restored and checked by sha256 ({OFF_ENV}=0 builds them)", self.key);
@@ -626,10 +641,10 @@ impl Sets {
         format!("; against the newest stored entry {id}: {}", key_change(&old, &self.text))
     }
 
-    /// Stores the finished set (its manifest written): the products as the manifest lists them and the side files.
-    /// A failure is printed, never a build error.
+    /// Stores the finished set (its manifest written): the products as the manifest lists them, the side files and
+    /// the test links. A failure is printed, never a build error.
     pub(crate) fn store(&self, release: &Path, product: &Path, profile: &str) {
-        let r = store_set(&self.dir, &self.key, release, product, profile).inspect(|_| {
+        let r = store_set(&self.dir, &self.key, release, product, Some(&self.test), profile).inspect(|_| {
             let _ = fs::write(self.dir.join(&self.key).join(KEY_TEXT), &self.text);
             evict(&self.dir, KEEP_SETS)
         });
@@ -640,9 +655,9 @@ impl Sets {
     }
 }
 
-/// Writes the finished set of `release` (its manifest written) and its side files below `product` as the entry
-/// `kind_dir/key`; the number of products.
-fn store_set(kind_dir: &Path, key: &str, release: &Path, product: &Path, profile: &str) -> Result<usize, String> {
+/// Writes the finished set of `release` (its manifest written), its side files below `product` and, with `test`,
+/// the files of that directory ([`test_files`]) as the entry `kind_dir/key`; the number of products.
+fn store_set(kind_dir: &Path, key: &str, release: &Path, product: &Path, test: Option<&Path>, profile: &str) -> Result<usize, String> {
     let text = fs::read_to_string(release.join(crate::import::MANIFEST)).map_err(|e| format!("manifest: {e}"))?;
     let (_, entries) = crate::import::parse_manifest(&text)?;
     let side = side_files(product, profile);
@@ -662,6 +677,13 @@ fn store_set(kind_dir: &Path, key: &str, release: &Path, product: &Path, profile
         records.push(format!("side file {h} {p}"));
         files.push(("side", product, p.clone()));
     }
+    if let Some(dir) = test {
+        let names = test_files(dir);
+        for (p, h) in names.iter().zip(sha256_files(dir, &names)?) {
+            records.push(format!("test file {h} {p}"));
+            files.push(("test", dir, p.clone()));
+        }
+    }
     write_entry(kind_dir, key, SET_MAGIC, &records, &files)?;
     Ok(entries.len())
 }
@@ -676,7 +698,8 @@ const SNAPSHOT_MANIFEST: &str = "manifest";
 /// trees match. The number of products.
 pub(crate) fn snapshot(dir: &Path, name: &str, root: &Path, profile: &str) -> Result<usize, String> {
     let release = root.join("target/niji");
-    let n = store_set(dir, name, &release, &root.join("target/product"), profile)?;
+    // No test links: they name the tree they were built in, and the snapshot serves another.
+    let n = store_set(dir, name, &release, &root.join("target/product"), None, profile)?;
     let manifest = release.join(crate::import::MANIFEST);
     fs::copy(&manifest, dir.join(name).join(SNAPSHOT_MANIFEST)).map_err(|e| format!("copy {}: {e}", manifest.display()))?;
     Ok(n)
@@ -694,7 +717,7 @@ pub(crate) fn restore_snapshot(dir: &Path, name: &str, root: &Path) -> Result<us
         let (header, _) = crate::import::parse_manifest(&want)?;
         let records = read_index(&entry, SET_MAGIC, name)?.ok_or_else(|| format!("{}: no entry", entry.display()))?;
         let profile = header.profile.split(' ').next().unwrap_or_default();
-        let n = restore_records(&entry, &records, &release, &root.join("target/product"), profile)?;
+        let n = restore_records(&entry, &records, &release, &root.join("target/product"), None, profile)?;
         crate::import::write_manifest(&release, &header)?;
         let got = fs::read_to_string(release.join(crate::import::MANIFEST)).map_err(|e| format!("manifest: {e}"))?;
         if got != want {
@@ -710,15 +733,17 @@ pub(crate) fn restore_snapshot(dir: &Path, name: &str, root: &Path) -> Result<us
 }
 
 /// Copies an entry's records into place and checks every copy; the number of products.
-fn restore_records(entry: &Path, records: &[String], release: &Path, product: &Path, profile: &str) -> Result<usize, String> {
+fn restore_records(entry: &Path, records: &[String], release: &Path, product: &Path, test: Option<&Path>, profile: &str) -> Result<usize, String> {
     let mut want: Vec<Entry> = Vec::new();
     let mut side: Vec<(String, String)> = Vec::new();
+    let mut tests: Vec<(String, String)> = Vec::new();
     for r in records {
         let f: Vec<&str> = r.splitn(4, ' ').collect();
         match f.as_slice() {
             ["product", "file", sha, path] => want.push(Entry::File { path: (*path).to_string(), sha: (*sha).to_string() }),
             ["product", "link", target, path] => want.push(Entry::Link { path: (*path).to_string(), target: (*target).to_string() }),
             ["side", "file", sha, path] => side.push(((*path).to_string(), (*sha).to_string())),
+            ["test", "file", sha, path] if test.is_some() => tests.push(((*path).to_string(), (*sha).to_string())),
             _ => return Err(format!("unreadable record {r:?}")),
         }
     }
@@ -775,6 +800,9 @@ fn restore_records(entry: &Path, records: &[String], release: &Path, product: &P
             return Err(format!("side file {p}: stored {want}, copied {got}"));
         }
     }
+    if let Some(dir) = test {
+        restore_tests(entry, dir, &tests)?;
+    }
     if has_marker {
         let tmp = crate::so::tmp_name(&release.join(".profile"));
         copy_into(&entry.join("files/products/.profile"), &tmp)?;
@@ -786,6 +814,27 @@ fn restore_records(entry: &Path, records: &[String], release: &Path, product: &P
         crate::so::publish_verbatim(&tmp, &release.join(".profile"))?;
     }
     Ok(want.len())
+}
+
+/// Makes `dir` (`target/niji-test`) hold exactly the entry's test links `tests` (name, sha256), each copy checked:
+/// a link an earlier build left would run on another build's library.
+fn restore_tests(entry: &Path, dir: &Path, tests: &[(String, String)]) -> Result<(), String> {
+    if let Some((p, _)) = tests.iter().find(|(p, _)| p.is_empty() || p == "." || p == ".." || p.contains('/')) {
+        return Err(format!("test record path {p:?} leaves its directory"));
+    }
+    for p in test_files(dir).into_iter().filter(|p| !tests.iter().any(|(s, _)| s == p)) {
+        fs::remove_file(dir.join(&p)).map_err(|e| format!("{p}: {e}"))?;
+    }
+    for (p, _) in tests {
+        copy_into(&entry.join("files/test").join(p), &dir.join(p))?;
+    }
+    let rel: Vec<String> = tests.iter().map(|(p, _)| p.clone()).collect();
+    for ((p, want), got) in tests.iter().zip(sha256_files(dir, &rel)?) {
+        if *want != got {
+            return Err(format!("test file {p}: stored {want}, copied {got}"));
+        }
+    }
+    Ok(())
 }
 
 /// The trace cache: `Ok(Some(lines))` when the stored trace for `key` was put into `lists` (its lists and log, each
@@ -1092,7 +1141,7 @@ mod tests {
         put(&f.product.join("placeholders/libnsl.so.1.bodies.c"), "int x;\n");
         let h = crate::import::Header { tag: "src-1".into(), head: "unknown".into(), toolchain: vec![], profile: flags.into() };
         crate::import::write_manifest(&f.release, &h).unwrap();
-        let s = Sets { dir: f.root.join(DIR).join("sets"), key, text: String::new() };
+        let s = Sets { dir: f.root.join(DIR).join("sets"), key, text: String::new(), test: f.root.join(crate::so::TEST_DIR) };
         s.store(&f.release, &f.product, "fast");
         assert!(s.dir.join(&s.key).join(KEY_TEXT).is_file(), "the stored entry keeps its key text");
         s
@@ -1121,7 +1170,7 @@ mod tests {
         assert!(!present_of(&f, &pairs, flags), "{tag}: the probe must see no set for a changed input");
         let key = set_key_of(&f, &pairs, flags);
         assert_ne!(key, stored.key, "{tag}: the change must change the key");
-        let s = Sets { dir: f.root.join(DIR).join("sets"), key, text: String::new() };
+        let s = Sets { dir: f.root.join(DIR).join("sets"), key, text: String::new(), test: f.root.join(crate::so::TEST_DIR) };
         assert!(!s.restore(&f.release, &f.product, "fast").unwrap(), "{tag}: a changed input must rebuild the products");
         assert!(!f.release.join(".profile").exists());
     }
@@ -1290,7 +1339,7 @@ mod tests {
         clear(&f);
         let shell = [("LANG", "en_US.UTF-8"), (JOBS_ENV, "60")];
         assert!(present_of(&f, &shell, "fast traced"), "a plain build must see the gate's set");
-        let plain = Sets { dir: f.root.join(DIR).join("sets"), key: set_key_of(&f, &shell, "fast traced"), text: String::new() };
+        let plain = Sets { dir: f.root.join(DIR).join("sets"), key: set_key_of(&f, &shell, "fast traced"), text: String::new(), test: f.root.join(crate::so::TEST_DIR) };
         assert_eq!(plain.key, stored.key, "a plain build must take the gate's key");
         assert!(plain.restore(&f.release, &f.product, "fast").unwrap(), "a plain build must be served the gate's products");
     }
@@ -1521,6 +1570,32 @@ mod tests {
         clear(&f);
         assert!(!s.restore(&f.release, &f.product, "fast").unwrap());
         assert!(!f.release.join(".profile").exists(), "a set that does not verify has no profile marker");
+        // The test links (target/niji-test) are the set's too: build A, build B, then A again from the cache in one
+        // tree; the links and libc-by-path.so are A's, and a link only B made is gone.
+        let test = f.root.join(crate::so::TEST_DIR);
+        put(&f.release.join("libc.so.6"), "\x7fELF libc\n");
+        put(&test.join("gencat"), "gencat tag A\n");
+        put(&test.join("libc-by-path.so"), "libc tag A\n");
+        let a = build_and_store(&f, &[], "fast traced");
+        let index = fs::read_to_string(a.dir.join(&a.key).join("index")).unwrap();
+        assert!(index.contains(" gencat\n"), "the entry lists the test links");
+        put(&test.join("gencat"), "gencat tag B\n");
+        put(&test.join("libc-by-path.so"), "libc tag B\n");
+        put(&test.join("iconv"), "iconv tag B\n");
+        clear(&f);
+        assert!(a.restore(&f.release, &f.product, "fast").unwrap());
+        assert_eq!(fs::read(test.join("gencat")).unwrap(), b"gencat tag A\n", "a hit restores the test links");
+        assert_eq!(fs::read(test.join("libc-by-path.so")).unwrap(), b"libc tag A\n");
+        assert!(!test.join("iconv").exists(), "a test link the entry lacks never outlives a hit");
+        // A stored test link whose bytes changed, or a record naming a path outside the directory: a miss.
+        put(&a.dir.join(&a.key).join("files/test/gencat"), "gencat other\n");
+        clear(&f);
+        assert!(!a.restore(&f.release, &f.product, "fast").unwrap());
+        let mut records = read_index(&a.dir.join(&a.key), SET_MAGIC, &a.key).unwrap().unwrap();
+        records.push("test file 00 ../niji/libc.so.6".into());
+        let entry = a.dir.join(&a.key);
+        let e = restore_records(&entry, &records, &f.release, &f.product, Some(&test), "fast").unwrap_err();
+        assert!(e.contains("leaves its directory"), "{e}");
         // An index whose text no longer matches its sum.
         let s = build_and_store(&f, &[], "fast traced");
         let idx = f.root.join(DIR).join("sets").join(&s.key).join("index");
@@ -1665,6 +1740,7 @@ mod tests {
             dir: f.root.join(DIR).join("sets"),
             key: sha256_text(text).unwrap(),
             text: text.into(),
+            test: f.root.join(crate::so::TEST_DIR),
         };
         assert_eq!(sets(new).against_newest(), "", "no entry kept a text");
         for (text, n) in [("magic\nhost checker zzz\n", "1"), (old, "2")] {
