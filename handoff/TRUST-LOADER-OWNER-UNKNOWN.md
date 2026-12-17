@@ -118,5 +118,7 @@ If any job is red, read its log on the role and fix it. Otherwise nothing is lef
   rc 143 by design). gate8p/8r/8t are covered by gate12.
 
 ## Next step
-None. Hand back COMPLETE with JOBS gate12, plants5 (1/1 CAUGHT), precheck5 (GREEN), all on the synced final head.
+None. gate12 (green), plants5 (1/1 CAUGHT) and precheck5 (GREEN) went stale only on `.issued` (this branch
+is older than XTASK-ROLE-SKIP-ISSUED). They are rerun unchanged on the head that adds this line, as gate13, plants6
+and precheck6. Their results are in the hand-back.
 Superseded too: plants4 and precheck4 (they tested older role content).  
