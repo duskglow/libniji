@@ -1,0 +1,5 @@
+# LOADER-RECORDS-ARENA plants (cargo xtask plants; docs/plants.md)
+# Page per record again: every view takes a chunk of its own, so each touches a page of its own.
+page-per-record | crates/boundary/src/ld/image.rs | lit:if c.at.load(Relaxed) != 0 && c.end.load(Relaxed).wrapping_sub(next) >= need { ==> if c.at.load(Relaxed) != 0 && c.end.load(Relaxed).wrapping_sub(next) >= need && need == 0 { | cargo xtask affected --only niji-ld::start_objects --run | msg:two pages or more per start-time object
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# page-per-record: CAUGHT, caught by no test the log names

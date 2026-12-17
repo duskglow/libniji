@@ -1,0 +1,12 @@
+id = "D-27.124"
+section = "s26-29"
+spec = "§27.1"
+ann = "—"
+status = "active"
+amends = ["D-27.113"]
+story = "LOADER-RECORDS-ARENA"
+date = "2026-12-17"
+tests = ["crates/ld/tests/start_objects.rs::start_objects_past_every_old_bound"]
+body = '''
+**The image views of the start-time objects are packed into one records arena (amends D-27.113).** An image view is a start-time object's copied program header table, its span list and its dynamic array copy: about 1.4 KiB for a typical object. Before this change, a view that did not fit in the loader's 32 KiB scratch arena got a private anonymous mapping of its own, one page or more for each part. That happened for the start's views once the scratch arena was full, and for every view read after the start: the first `dlopen` or `dlsym` re-reads each start-time object when the start kept no records (more than 64 objects). The records arena is a chain of private read-write anonymous chunks of at least 64 KiB, handed out 16-byte aligned. A chunk costs memory only for the pages that are written, so N objects cost about the sum of their views, not N pages. Lifetime is unchanged. The start-time objects are never unloaded, so their views stay for the process. `link` unmaps the arena whole when the start keeps no records (the views were scratch for the start alone). A view is never unmapped on its own. A candidate the start refuses after reading its view leaves those bytes unused in the arena, as the scratch arena already did. Protection is unchanged too. The views were read-write anonymous memory before and stay so; nothing of them was ever made read-only. `dlopen`ed objects do not use this arena: they keep their own file view, which `dlclose` unmaps.
+'''

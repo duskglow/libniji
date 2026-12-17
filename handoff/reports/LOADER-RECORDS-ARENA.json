@@ -1,0 +1,27 @@
+{
+  "task": "LOADER-RECORDS-ARENA",
+  "result": "Start-time objects' image views are packed into one records arena (64 KiB chunks, pages cost only when written) instead of a page per part; GTK-like start private dirty 2140 -> 1678 kB (glibc 1320)",
+  "branch": "task/loader-records-arena",
+  "head": "773dd3577",
+  "jobs": [
+    {"host": "keke", "label": "loader-records-arena-lra-gate-3"},
+    {"host": "keke", "label": "loader-records-arena-lra-plants"},
+    {"host": "keke", "label": "loader-records-arena-lra-counts"},
+    {"host": "keke", "label": "loader-records-arena-lra-startup"},
+    {"host": "keke", "label": "loader-records-arena-lra-snap-2"},
+    {"host": "keke", "label": "lra-churn"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Past 64 start-time objects the start keeps no records (D-27.113), so the first dlopen or dlsym reads every start-time object image again; lifting that limit would save those instructions (not done here).",
+    "Across the first dlopen after a 300-object start, the loader's other state still grows about 4 KiB per start-time object (1216 to 1592 kB in all, varying between runs); not attributed here.",
+    "gate-2 (loader-records-arena-lra-gate-2) failed only xtask's plants unit test every_build_of_a_run_gets_one_build_tag ('copy 2 is free') while the plants job ran on the same role; gate-3 with nothing else running was green."
+  ],
+  "refused": [
+    "for p in $(pgrep -u \"$(id -u)\" -x cat); do ps -o pid=,args= -p $p; done | head; pgrep -u \"$(id -u)\" -x cat | xargs -r kill; ... (to stop a stray local `cat` of my own; the harness stopped it at its time limit)"
+  ],
+  "impact": [
+    {"kind": "perf", "what": "GTK-like start (gtk-query-settings) private dirty, libniji; glibc 1320", "before": 2140, "after": 1678, "unit": "kB", "measured": true},
+    {"kind": "perf", "what": "private dirty growth across the first dlopen after a 300-object start (head vs page-per-view plant)", "before": 3620, "after": 1592, "unit": "kB", "measured": true}
+  ]
+}

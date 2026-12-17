@@ -1331,17 +1331,16 @@ fn describe(l: &mut Loader, i: usize, o: &Obj<'static>, name: usize, id: (u64, u
 
 /// Start-time object `k` read again from its memory image ([`image_view`], as `link` did): its
 /// reader and its symbol table; `interp` is `ld.so`'s index ([`adopt_start`]). The views are kept
-/// for the process's lifetime: they are the loader's copies. `None` when the image has no
+/// for the process's lifetime, packed in the records arena: they are the loader's copies. `None` when the image has no
 /// readable dynamic array.
 fn start_object(k: usize, interp: usize) -> Option<(Obj<'static>, Object<'static>)> {
-    let mut views = [(0usize, 0usize); 3];
     let o = if k == interp {
-        own_object(Native::INTERP.as_bytes(), &mut views)
+        own_object(Native::INTERP.as_bytes())
     } else {
         let w = super::start_obj(k);
         let at = |v: u64| usize::try_from(v).unwrap_or(0);
         let prog = start::Program { phdr: at(w[0]), phnum: at(w[1]), entry: 0 };
-        let elf = image_view(&prog, at(w[2]), b"", &mut views, true);
+        let elf = image_view(&prog, at(w[2]), b"", true);
         let Ok(Some(dynm)) = elf.dynamic() else { return None };
         // Its static block, so a `dlopen`ed object's TLS relocation against one of its
         // symbols finds the place (DL-16d).

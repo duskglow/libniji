@@ -54,23 +54,18 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     let mut paths: Table<&'static [u8], INLINE> = Table::new(&[]);
     let mut store = PathStore::at_start();
     let cache: search::LazyCache<'_> = core::cell::OnceCell::new();
-    // The mappings released after the start: the dependencies' whole-file views and image views' scratch.
+    // The mappings released after the start: the dependencies' whole-file views. The image views'
+    // buffers are in the scratch and records arenas: kept with the objects' records when those are
+    // kept (LOADER-OBJECT-RECORD), else the records arena is released whole (D-27.124).
     let mut maps: Table<(usize, usize), INLINE> = Table::new((0, 0));
     let mut nm = 0usize;
-    // The image views' own scratch mappings of the dependencies read from their headers: kept with
-    // the objects' records when those are kept (LOADER-OBJECT-RECORD), else released with `maps`.
-    let mut vmaps: Table<(usize, usize), INLINE> = Table::new((0, 0));
-    let mut nv = 0usize;
-    // Bit `k`: object `k`'s views live in memory the start keeps or can keep (the arena, its own
-    // scratch mappings, the mapped image), not in a whole-file view: its record can be kept.
+    // Bit `k`: object `k`'s views live in memory the start keeps or can keep (the arenas, the
+    // mapped image), not in a whole-file view: its record can be kept.
     // The program's is (its image view).
     let mut keepable = 1u64;
     // The objects' whole-file views come from one arena, unmapped whole below (DYN-START-RING).
     views_arm();
-    // The scratch mappings of the two image views: the program's, then the interpreter's own.
-    let mut views = [(0usize, 0usize); 6];
-    let (prog_views, own_views) = views.split_at_mut(3);
-    let image = image_view(prog, bias, name, prog_views, false);
+    let image = image_view(prog, bias, name, false);
     // The program's own file is not known (no file is read): (dev, ino) that no file has.
     let mut ids: Table<FileId, INLINE> = Table::new((u64::MAX, u64::MAX));
     // Each object's run-time program header table (address, count), for `dlopen` (DL-16a).
@@ -238,7 +233,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 continue;
             }
             if is_interp {
-                objs[n] = own_object(name, own_views);
+                objs[n] = own_object(name);
                 keepable |= 1u64.checked_shl(u32::try_from(n).unwrap_or(u32::MAX)).unwrap_or(0);
                 paths[n] = &[];
                 parent[n] = q;
@@ -262,9 +257,6 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             }
             let (loaded, dynm) = match f {
                 Found::Mapped(m) => {
-                    for x in m.maps {
-                        keep_map(&mut vmaps, &mut nv, x, name);
-                    }
                     keepable |= 1u64.checked_shl(u32::try_from(n).unwrap_or(u32::MAX)).unwrap_or(0);
                     // `open_start` gave the image-mode reader with every `Found::Mapped`.
                     let Some(c) = checked else { fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE) };
@@ -302,20 +294,20 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
         }
         q += 1;
     }
-    finish(prog, &mut objs, n, interp, &paths[..n], &ids[..n], &phdrs[..n], &maps[..nm], &edges[..ne], &views, (&vmaps[..nv], keepable), &cache, preloads, env, prog_name, sp, page)
+    finish(prog, &mut objs, n, interp, &paths[..n], &ids[..n], &phdrs[..n], &maps[..nm], &edges[..ne], keepable, &cache, preloads, env, prog_name, sp, page)
 }
 
 /// The start once its objects are loaded: static TLS, versions, symbols, relocation, RELRO, the
 /// initialisers and the program's entry. A frame of its own (START-UP-RESIDUALS, F-04): its tables
 /// are not on the stack while [`link`] searches for and opens the objects, the start's deepest call
-/// chain, and `link`'s frame holds only the tables that loading needs. `kept`: the image views'
-/// own scratch mappings and the bit set of objects whose records can be kept (see [`link`]).
+/// chain, and `link`'s frame holds only the tables that loading needs. `keepable`: the bit set of
+/// objects whose records can be kept (see [`link`]).
 #[inline(never)]
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_arguments, clippy::too_many_lines)]
 fn finish(
     prog: &start::Program, objs: &mut Table<niji_ld::reloc::Obj<'static>, INLINE>, n: usize, interp: Option<usize>, paths: &[&'static [u8]], ids: &[FileId],
-    phdrs: &[(usize, usize)], maps: &[(usize, usize)], edges: &[(usize, usize)], views: &[(usize, usize)],
-    (vmaps, keepable): (&[(usize, usize)], u64), cache: &search::LazyCache<'_>, preloads: &Preloads<'_>,
+    phdrs: &[(usize, usize)], maps: &[(usize, usize)], edges: &[(usize, usize)],
+    keepable: u64, cache: &search::LazyCache<'_>, preloads: &Preloads<'_>,
     env: &List<'_>, prog_name: &'static [u8], sp: usize, page: u64,
 ) -> ! {
     use niji_ld::reloc::{self, Obj, Objects};
@@ -465,17 +457,19 @@ fn finish(
     let cache_map = cache.get().map_or((0, 0), |(f, _)| (f.as_ptr().expose_provenance(), f.len()));
     let preload_map = (preloads.file.as_ptr().expose_provenance(), preloads.file.len());
     // Each object's lookup view is kept with its bias as its record for the first `dlsym` or
-    // `dlopen` (LOADER-OBJECT-RECORD, D-27.113; its reader is the view's own), with their scratch
-    // mappings, which are then not released. An object read from a whole-file view (released
-    // below) keeps none.
+    // `dlopen` (LOADER-OBJECT-RECORD, D-27.113; its reader is the view's own), with the arenas
+    // its view's buffers are in. An object read from a whole-file view (released below) keeps none.
+    // Without records the views were for the start alone: the records arena goes (D-27.124).
     let kept = in_records;
     if kept {
         for k in (0..n).filter(|&k| keepable.checked_shr(u32::try_from(k).unwrap_or(u32::MAX)).unwrap_or(0) & 1 != 0) {
             super::image::record_keep(k, objs[k].bias);
         }
     }
-    let (view_maps, scratch_maps) = if kept { (&[][..], &[][..]) } else { (vmaps, views) };
-    for &(at, len) in maps.iter().chain(view_maps).chain(scratch_maps).chain([&cache_map, &preload_map]).filter(|m| m.1 != 0) {
+    if !kept {
+        super::image::records_release();
+    }
+    for &(at, len) in maps.iter().chain([&cache_map, &preload_map]).filter(|m| m.1 != 0) {
         unmap_view(at, len);
     }
     views_close();
