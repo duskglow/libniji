@@ -130,6 +130,8 @@ pub(super) fn run_freestanding(root: &Path, cc: &str, profile: Profile, build: &
 ///   transcripts (`cargo xtask transcript`) run it on libniji's library on a host whose system C library is
 ///   another one. Kept out of `target/niji`: it names build paths.
 pub(crate) const GETENT_TEST: &str = "target/niji-test/getent";
+/// The directory of the test links: every file in it is a product of the build, kept by the product cache with the set.
+pub(crate) const TEST_DIR: &str = "target/niji-test";
 /// iconv (UTIL-7, spec §31.6): `csys/util/iconv.c`, a thin front end over `iconv(3)`, built as getent is.
 pub(crate) const ICONV_TEST: &str = "target/niji-test/iconv";
 
