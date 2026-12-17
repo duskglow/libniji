@@ -43,6 +43,7 @@ numbers from `csys/syscalls.tsv`, `long double` handled as raw 80-bit words, and
 | AVX2 intrinsics | `boundary/src/hot/` (tagged) | NEON or a portable Rust path | A-8 |
 | `R_X86_64_IRELATIVE` | `boundary/src/runtime.rs` (tagged) | the aarch64 IRELATIVE number (AAELF64) | A-6 |
 | Syscall numbers | `csys/syscalls.tsv` (`asm/unistd_64.h`) | the generic table, arch column | A-3 |
+| One-second recheck clock: the vDSO `time` | `legacy/src/recheck.rs` (`recheck::now`, through `Sys::time`) | the aarch64 vDSO exports no `time` (vdso(7)): `clock_gettime(CLOCK_REALTIME_COARSE)` through the vDSO, not a `time` system call on every `mktime` and catalog lookup | none yet |
 
 ## Which crates build without csys
 

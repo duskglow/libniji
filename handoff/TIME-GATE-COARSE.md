@@ -6,7 +6,7 @@ Branch `task/time-gate-coarse`; head: see the report (`handoff/reports/TIME-GATE
 - D-7.27 (supersedes D-7.14): `recheck::now` is the vDSO `time` in seconds (scaled to ns). The TSC gate
   (`TscGate`, `tsc_holds`, `tsc_allow`, gettext memo `memo_tsc`/`memo_allow`) and `Sys::tsc` are removed.
 - D-23.6 and D-7.14 text corrected (no TSC gate; D-7.14's cost is on every lookup while `LANGUAGE` is set, 766.5).
-- docs/arch-seams.md: the `rdtsc` row is gone (no `rdtsc` left in the library).
+- docs/arch-seams.md: the `rdtsc` row is gone; `csys/src/machine/rdtsc.S` and its tracer hook removed in leg 2.
 
 ## Comparison (Skylake-SP role host, clock source tsc; instructions:u per call net of loop; ns unbooked)
 | option | instr | ns | TSC-off safe | syscall | verdict |
