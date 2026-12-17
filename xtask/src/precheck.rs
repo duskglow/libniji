@@ -812,7 +812,9 @@ mod job_label {
         /// stays as it is (case aside).
         pub(super) fn stored(story: &str, typed: &str) -> Self {
             let (l, want) = (typed.to_ascii_lowercase(), story.to_ascii_lowercase());
-            let full = l.strip_prefix(want.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', '.', '_']));
+            let full = l
+                .strip_prefix(want.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', '.', '_']));
             if story.bytes().any(|c| c.is_ascii_uppercase()) && !full {
                 return JobLabel(format!("{want}-{l}"));
             }
@@ -852,6 +854,27 @@ fn baseline_problem(tested: &BTreeMap<String, String>) -> Option<String> {
         return Some("synced from a dirty worktree".into());
     }
     None
+}
+
+/// The labels the typed `labels` name on this host, with the last `jobs.tsv` row of each: a label is looked up first
+/// as jobrun stores it in a role of `story` ([`JobLabel::stored`]), then exactly as typed (a job run outside a role
+/// keeps that one). With neither a row nor a log, the stored label (its "no job" names it).
+fn stored_jobs(logs: &Path, story: &str, labels: &[&str]) -> (BTreeSet<JobLabel>, BTreeMap<JobLabel, (String, i64)>) {
+    let candidates = |l: &str| {
+        let (stored, given) = (JobLabel::stored(story, l), JobLabel::new(l));
+        if stored == given { vec![stored] } else { vec![stored, given] }
+    };
+    let all: BTreeSet<JobLabel> = labels.iter().flat_map(|l| candidates(l)).collect();
+    let rows = jobs_rows(logs, &all);
+    let known = |j: &&JobLabel| rows.contains_key(*j) || j.file_in(logs, ".log").exists();
+    let mine = labels
+        .iter()
+        .map(|l| {
+            let c = candidates(l);
+            c.iter().find(known).unwrap_or(&c[0]).clone()
+        })
+        .collect();
+    (mine, rows)
 }
 
 /// The last `jobs.tsv` row per label: (kind, rc).
@@ -1089,9 +1112,6 @@ fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
     }
     let synced = read_kv(&root.join(".synced"));
     let (mut red, mut wait, mut notes) = (Vec::new(), Vec::new(), Vec::new());
-    // Each typed label with the labels it may be stored under: first the one jobrun gives it in this role (the story
-    // prefix of `~/bin/joblabel`), then the label exactly as typed (a job run outside a role keeps it).
-    let story = opts.story.clone().or_else(|| synced.get("story").cloned()).unwrap_or_default();
     let mut typed = Vec::new();
     for lab in &opts.jobs {
         match lab.rsplit_once(':') {
@@ -1100,21 +1120,8 @@ fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
             None => typed.push(lab.as_str()),
         }
     }
-    let candidates = |l: &str| {
-        let stored = JobLabel::stored(&story, l);
-        let given = JobLabel::new(l);
-        if stored == given { vec![stored] } else { vec![stored, given] }
-    };
-    let all: BTreeSet<JobLabel> = typed.iter().flat_map(|l| candidates(l)).collect();
-    let rows = jobs_rows(&opts.logs, &all);
-    let mine: BTreeSet<JobLabel> = typed
-        .iter()
-        .map(|l| {
-            let c = candidates(l);
-            let found = c.iter().find(|j| rows.contains_key(*j) || j.file_in(&opts.logs, ".log").exists()).cloned();
-            found.unwrap_or_else(|| c[0].clone())
-        })
-        .collect();
+    let story = opts.story.clone().or_else(|| synced.get("story").cloned()).unwrap_or_default();
+    let (mine, rows) = stored_jobs(&opts.logs, &story, &typed);
     for lab in &mine {
         let log_path = lab.file_in(&opts.logs, ".log");
         let log = fs::read(&log_path).map(|b| String::from_utf8_lossy(&b).into_owned());
@@ -1122,7 +1129,7 @@ fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
             if log.is_ok() {
                 wait.push(format!("{lab}: queued or running (a log, no jobs.tsv row): `~/bin/jobwait {lab}`; handing back now is PENDING JOBS"));
             } else {
-                red.push(format!("{lab}: no job (no log, no jobs.tsv row in {}): a label is the one given to ~/bin/jobrun, stored with the story prefix of ~/bin/joblabel", opts.logs.display()));
+                red.push(format!("{lab}: no job (no log, no jobs.tsv row in {}): a label is exactly the one given to ~/bin/jobrun", opts.logs.display()));
             }
             continue;
         };
@@ -1625,15 +1632,18 @@ mod tests {
         // story TIME-GETTIMEOFDAY-COST as `time-gettimeofday-cost-tgc-cost3-gate-2` (~/bin/joblabel); the short label,
         // the full one and a host-qualified one all find that green job; a label with no job anywhere stays red.
         let c = "c".repeat(40);
-        let rec = format!("tree={h}-clean\nhead={h}\nmerge_base={b}\ncontent_tree={c}\n", h = "2".repeat(40), b = "b".repeat(40));
+        let (h, b) = ("2".repeat(40), "b".repeat(40));
+        let rec = format!("tree={h}-clean\nhead={h}\nmerge_base={b}\ncontent_tree={c}\n");
         let jobs = [("time-gettimeofday-cost-tgc-cost3-gate-2", "gate", "affected: ok (1 suites, 3 passed)\n", rec)];
-        for typed in ["tgc-cost3-gate-2", "TGC-cost3-gate-2", "time-gettimeofday-cost-tgc-cost3-gate-2", "fixturehost:tgc-cost3-gate-2"] {
+        let full = "time-gettimeofday-cost-tgc-cost3-gate-2";
+        for typed in ["tgc-cost3-gate-2", "TGC-cost3-gate-2", full, "fixturehost:tgc-cost3-gate-2"] {
             let v = jobs_case_typed("TIME-GETTIMEOFDAY-COST", &jobs, &[typed.to_string()]);
             assert_eq!(v.level, Level::Ok, "{typed} finds the stored job: {:?}", v.lines);
         }
         let v = jobs_case_typed("TIME-GETTIMEOFDAY-COST", &jobs, &["tgc-cost3-gate-3".to_string()]);
         assert_eq!(v.level, Level::Red, "{:?}", v.lines);
-        assert!(v.lines.iter().any(|l| l.contains("time-gettimeofday-cost-tgc-cost3-gate-3: no job (no log, no jobs.tsv row in ")), "{:?}", v.lines);
+        let none = "time-gettimeofday-cost-tgc-cost3-gate-3: no job (no log, no jobs.tsv row in ";
+        assert!(v.lines.iter().any(|l| l.contains(none)), "{:?}", v.lines);
     }
 
     #[test]
@@ -1647,7 +1657,7 @@ mod tests {
             ("TIME-GETTIMEOFDAY-COST", "time-gettimeofday-cost.plants", "time-gettimeofday-cost.plants"),
             ("TIME-GETTIMEOFDAY-COST", "time-gettimeofday-cost_x", "time-gettimeofday-cost_x"),
             ("TIME-GETTIMEOFDAY-COST", "time-gettimeofday-costly", "time-gettimeofday-cost-time-gettimeofday-costly"),
-            ("PLANTS-TIMEOUT-PRESSURE-2", "plants-timeout-pressure-gate3", "plants-timeout-pressure-2-plants-timeout-pressure-gate3"),
+            ("PLANTS-TIMEOUT-PRESSURE-2", "plants-timeout-gate3", "plants-timeout-pressure-2-plants-timeout-gate3"),
             ("ci", "Instr-Gate", "instr-gate"),
             ("", "a-gate", "a-gate"),
         ];

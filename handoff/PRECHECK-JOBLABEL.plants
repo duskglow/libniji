@@ -1,2 +1,2 @@
 # PRECHECK-JOBLABEL plants
-literal-lookup | xtask/src/precheck.rs | lit:let stored = JobLabel::stored(&story, l); ==> let stored = JobLabel::new(l); | cargo test -p xtask --bin xtask -- precheck::tests::a_short_label | msg:a_short_label_finds_the_job_jobrun_stored_under_the_story_prefix.*(FAILED|panicked)|panicked.*a_short_label
+literal-lookup | xtask/src/precheck.rs | lit:(JobLabel::stored(story, l), JobLabel::new(l)) ==> (JobLabel::new(l), JobLabel::new(l)) | cargo test -p xtask --bin xtask -- precheck::tests::a_short_label | msg:a_short_label_finds_the_job_jobrun_stored_under_the_story_prefix.*(FAILED|panicked)|panicked.*a_short_label
