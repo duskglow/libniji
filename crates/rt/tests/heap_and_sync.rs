@@ -13,7 +13,7 @@ use std::sync::{Arc, OnceLock};
 
 use niji_boundary::sys::CSys;
 use niji_rt::futex::Scope;
-use niji_rt::heap::{class_for, Heap, Misuse, Pages, RacePoint, ALIGN, CLASSES, KEEP_EMPTY, MAX_SMALL, MID_GROWTH, PAGE, SEG};
+use niji_rt::heap::{class_for, Heap, Misuse, Pages, RacePoint, ALIGN, CLASSES, KEEP_EMPTY, LARGE_AGE, MAX_SMALL, MID_GROWTH, PAGE, SEG};
 use niji_rt::sync::{RawCondvar, RawMutex, RawOnce, RawRwLock};
 
 /// A mapping of the fake address space.
@@ -693,6 +693,61 @@ fn large_blocks_map_and_unmap_and_remap() {
     let after = pages.maps.borrow().clone();
     assert!(after.iter().all(|(a, l)| before.get(a) == Some(l) || l.len < 1_000_000), "no large block's mapping survives");
     assert!(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, usize::MAX / 2 + 1, ALIGN).is_none(), "above PTRDIFF_MAX");
+}
+
+#[test]
+fn kept_large_blocks_stay_within_the_process_bound_and_age_out() {
+    // Trace: no spec clause (footprint: kept large blocks are bounded process-wide by
+    // max(16 MiB, 4 MiB per live thread) and dropped once unused for LARGE_AGE large operations
+    // of their cache, while a hot alloc/free loop keeps reusing its block: D-3.13).
+    const MIB: usize = 1 << 20;
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let alloc = |n| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap().addr;
+    let free = |p| heap.free(&CSys, &pages, p).unwrap();
+    let mapped = || heap.stats(&CSys, &pages).large_mapped;
+    // A burst of five 6 MiB blocks, all freed: one live thread keeps 16 MiB at most, two blocks.
+    let burst: Vec<usize> = (0..5).map(|_| alloc(6 * MIB)).collect();
+    burst.into_iter().for_each(free);
+    assert_eq!(mapped(), 12 * MIB, "kept past the bound");
+    // Six more live threads raise the bound to 4 MiB each (28 MiB): the cache's own limit of
+    // four blocks is what stops the next burst.
+    for t in 1..=6 {
+        pages.thread.set(t);
+        free(alloc(48));
+    }
+    pages.thread.set(0);
+    let burst: Vec<usize> = (0..5).map(|_| alloc(6 * MIB)).collect();
+    burst.into_iter().for_each(free);
+    assert_eq!(mapped(), 24 * MIB, "the bound scales with the live threads");
+    // They exit: the bound is 16 MiB again, applied at the next free.
+    for t in 1..=6 {
+        pages.thread.set(t);
+        heap.park(&CSys, &pages);
+    }
+    pages.thread.set(0);
+    free(alloc(20 * MIB));
+    assert_eq!(mapped(), 12 * MIB, "back within the bound once the threads exited");
+    // Aging: an 8 MiB block the hot 1 MiB loop never takes goes after LARGE_AGE operations.
+    assert!(heap.trim(&CSys, &pages));
+    let hot = alloc(MIB);
+    let cold = alloc(8 * MIB);
+    free(cold);
+    let maps = pages.maps.borrow().len();
+    let mut p = hot;
+    for _ in 0..LARGE_AGE / 2 {
+        free(p);
+        assert_eq!(mapped(), 9 * MIB, "the cold block is kept while young");
+        p = alloc(MIB);
+        assert_eq!(p, hot, "the hot block is reused");
+    }
+    free(p);
+    assert_eq!(mapped(), MIB, "the cold block went after {LARGE_AGE} large operations");
+    assert_eq!(pages.maps.borrow().len(), maps - 1, "the hot loop mapped nothing");
+    // With no bytes to keep, a freed block goes back at once.
+    heap.set_keep_large(0);
+    free(alloc(MIB));
+    assert_eq!(mapped(), 0, "nothing is kept with the bound at 0");
 }
 
 // ------------------------------------------------------------------------------ secure blocks (D-X.11)

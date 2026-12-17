@@ -30,7 +30,8 @@
 //! **Large blocks** get a mapping each, recorded in an open-addressing table. Lookup is
 //! lock-free (insert-only probing: a live block's probe chain never holds an empty slot);
 //! inserting and removing take the large lock, and the `mmap`/`munmap` calls happen outside it.
-//! A freed large block is kept in its thread's cache (D-3.13), marked cached in the table.
+//! A freed large block is kept in its thread's cache (D-3.13), marked cached in the table,
+//! within a process-wide bound and until it goes unused for a while (`large`).
 //!
 //! **Secure blocks** ([`Heap::alloc_secure`], D-X.11) are large blocks marked secure in the
 //! large table: each has a mapping of its own, whatever its size. Releasing one (by
@@ -52,6 +53,9 @@ use niji_kernel::sys::Sys;
 use crate::sync::RawMutex;
 use crate::thread::mode::{self, Mode, Shared};
 use crate::cap::Alloc;
+
+mod large;
+pub use large::LARGE_AGE;
 
 /// Memory for the heap: page-granular mappings, never `brk` (D-3.7), and the calling thread's
 /// identity as the heap needs it.
@@ -173,6 +177,12 @@ pub const MAX_CACHES: usize = 1 << 20;
 pub const LARGE_KEEP: usize = 4;
 /// Bytes of large blocks a thread keeps for reuse (D-3.13).
 pub const LARGE_KEEP_BYTES: usize = 64 << 20;
+/// Bytes of large blocks the process keeps for reuse (D-3.13): this, or a quarter of it per live
+/// thread, whichever is more. [`Heap::set_keep_large`] changes it (the tunable
+/// `niji.malloc.keep_large_bytes`).
+pub const KEEP_LARGE_BYTES: usize = 16 << 20;
+/// The most [`Heap::set_keep_large`] accepts.
+pub const KEEP_LARGE_MAX: usize = 1 << 40;
 /// Empty slabs a shard keeps resident (D-3.33): past this many, releasing a slab gives the
 /// pages of the oldest resident one back to the kernel. [`Heap::set_keep_empty`] changes it
 /// (the tunable `niji.malloc.keep_empty_slabs`).
@@ -307,7 +317,8 @@ const LISTED: u64 = 1 << 63;
 /// this class last found none to spill into (D-3.34). Cleared lazily by [`Heap::alloc_small_failed`].
 const SPILL_HINT: u64 = 1 << 63;
 
-// Cache words: identifier, pending-list head (slab id + 1), the remote flag, home shard, pool link (cache identifier), kept large blocks, parked flag; then per class eight words (current
+// Cache words: identifier, pending-list head (slab id + 1), the remote flag, home shard, pool link (cache identifier), kept large blocks and
+// the large-operation clock (`large`), parked flag; then per class eight words (current
 // slab id + 1, its record address, its first block address, the bitmap word to take from,
 // the partial-list head with the spill hint, the bitmap groups that may have a free block, the bitmap length, one
 // unused), then the
@@ -613,6 +624,12 @@ pub struct Heap {
     large_mapped: AtomicUsize,
     /// Bytes of large blocks kept in caches (mapped, not in use).
     large_kept: AtomicUsize,
+    /// The bound on `large_kept` ([`Heap::reset_large_bound`]); 0 until the first cache.
+    large_bound: AtomicUsize,
+    /// The bytes setting of that bound, plus one; 0 is [`KEEP_LARGE_BYTES`].
+    keep_large: AtomicUsize,
+    /// Caches in use by a thread (not parked).
+    live_caches: AtomicUsize,
     /// Empty slabs a shard keeps resident, plus one; 0 is [`KEEP_EMPTY`] (the heap stays all
     /// zero until [`Heap::set_keep_empty`]).
     keep_empty: AtomicUsize,
@@ -895,6 +912,9 @@ impl Heap {
             large_count: AtomicUsize::new(0),
             large_mapped: AtomicUsize::new(0),
             large_kept: AtomicUsize::new(0),
+            large_bound: AtomicUsize::new(0),
+            keep_large: AtomicUsize::new(0),
+            live_caches: AtomicUsize::new(0),
             keep_empty: AtomicUsize::new(0),
             peak_mapped: AtomicUsize::new(0),
             peak_large_blocks: AtomicUsize::new(0),
@@ -936,6 +956,14 @@ impl Heap {
     /// applies from the next slab released.
     pub fn set_keep_empty(&self, n: usize) {
         self.keep_empty.store(n.min(KEEP_EMPTY_MAX) + 1, Relaxed);
+    }
+
+    /// Keep at most `bytes` of freed large blocks for reuse process-wide, or a quarter of that per
+    /// live thread when more (D-3.13; default [`KEEP_LARGE_BYTES`]; above [`KEEP_LARGE_MAX`] is
+    /// that; 0 keeps none). Meant for start-up; a later call applies from the next free.
+    pub fn set_keep_large(&self, bytes: usize) {
+        self.keep_large.store(bytes.min(KEEP_LARGE_MAX) + 1, Relaxed);
+        self.reset_large_bound();
     }
 
     /// Empty slabs a shard keeps resident (D-3.33).
@@ -1467,6 +1495,8 @@ impl Heap {
             .or_else(|| self.unpark_elsewhere(sys, pages, shard))?;
         let k = self.cache_at(pages, id)?;
         slot.store(self.cache_addr(pages, id), Relaxed);
+        self.live_caches.fetch_add(1, AcqRel);
+        self.reset_large_bound();
         Some(k)
     }
 
@@ -1587,7 +1617,7 @@ impl Heap {
                     .filter(|&c| k.class(c, K_CUR).checked_sub(1).is_some_and(|s| Self::live_bits(&k, self.record(pages, s), c) == 0))
                     .map(|c| Self::touched(&k, c))
                     .sum();
-                if (warm && !head) || empty > allowed || k.get(C_LARGE_N) != 0 {
+                if (warm && !head) || empty > allowed || Self::kept_large(&k) != 0 {
                     if let Some(slot) = out.get_mut(n) {
                         *slot = id;
                     }
@@ -1605,6 +1635,8 @@ impl Heap {
     #[inline(never)]
     fn park_cache<S: Sys, P: Pages>(&self, sys: &S, pages: &P, c: &Cache<'_>) {
         self.drop_large(Shared, sys, pages, c, 0);
+        self.live_caches.fetch_sub(1, AcqRel);
+        self.reset_large_bound();
         self.collect(sys, pages, c);
         let sh = &self.shards[uz(c.get(C_SHARD)) % SHARDS];
         let warm = self.cool(sys, pages, c, self.keep_empty() * SLAB);
@@ -1774,10 +1806,11 @@ impl Heap {
         k.set_class(c, K_CUR, 0);
     }
 
-    /// The empty current slabs of parked cache `k` stay current, in class order, while their
-    /// touched bytes fit in `budget`, so its next thread adopts them warm; every other one goes
-    /// back to its shard, which discards those past its kept count. A current slab with live
-    /// blocks is listed for the cache's next thread, which collects it first. Returns whether an empty slab stayed (D-3.33).
+    /// Each empty current slab of parked cache `k`, in class order, stays current if its touched
+    /// bytes fit in what is left of `budget`, so its next thread adopts it warm; every other one
+    /// goes back to its shard, which discards those past its kept count. A current slab with live
+    /// blocks is listed for the cache's next thread, which collects it first. Returns whether an
+    /// empty slab stayed (D-3.33).
     #[cold]
     #[inline(never)]
     fn cool<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, budget: usize) -> bool {
@@ -2035,233 +2068,6 @@ impl Heap {
             nr.head[R_LINKS].store((nl & !(LINK_MASK << 31)) | (prev << 31), Relaxed);
         }
         r.head[R_LINKS].store(0, Relaxed);
-    }
-
-    // ------------------------------------------------------------------------- large blocks
-
-    /// Generation `g` of the large table.
-    fn large_gen<'p, P: Pages>(&self, pages: &'p P, g: usize) -> &'p [AtomicU64] {
-        pages.words(self.large_table[g].load(Acquire), (self.large_cap.load(Relaxed) << g) * 2)
-    }
-
-    /// The generation a new large block is entered in (the large lock held): the newest, or a
-    /// new one when the newest is three quarters full. Its index.
-    fn large_insert_gen<P: Pages>(&self, pages: &P) -> Option<usize> {
-        self.choose_capacities(pages);
-        let cap = self.large_cap.load(Relaxed);
-        let n = self.large_ngens.load(Relaxed);
-        if n > 0 && self.large_used[n - 1].load(Relaxed) < (cap << (n - 1)) / 4 * 3 {
-            return Some(n - 1);
-        }
-        if n >= GENS {
-            return None;
-        }
-        if n > 0 {
-            self.recheck_limit(pages);
-        }
-        let t = pages.map((cap << n) * 2 * 8, PAGE, None)?;
-        self.large_table[n].store(t, Release);
-        self.large_used[n].store(0, Relaxed);
-        self.large_ngens.store(n + 1, Release);
-        Some(n)
-    }
-
-    /// The table slot holding `addr`, or the first free slot for it.
-    fn large_slot(t: &[AtomicU64], addr: usize, insert: bool) -> Option<usize> {
-        let key = w64(addr);
-        let cap = t.len() / 2;
-        let mut i = uz((key >> 12).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 44) & (cap - 1);
-        let mut tomb = None;
-        for _ in 0..cap {
-            let k = t[2 * i].load(Acquire);
-            if k == key {
-                return Some(i);
-            }
-            if k == 0 {
-                return if insert { tomb.or(Some(i)) } else { None };
-            }
-            if k == TOMBSTONE && tomb.is_none() {
-                tomb = Some(i);
-            }
-            i = (i + 1) & (cap - 1);
-        }
-        if insert { tomb } else { None }
-    }
-
-    /// The live (or cached) large block at `addr`: its table slot and length word. Lock-free.
-    fn large_find<'p, P: Pages>(&self, pages: &'p P, addr: usize) -> Result<(&'p [AtomicU64], usize, u64), Misuse> {
-        for g in (0..self.large_ngens.load(Acquire)).rev() {
-            let t = self.large_gen(pages, g);
-            if let Some(i) = Self::large_slot(t, addr, false) {
-                return Ok((t, i, t[2 * i + 1].load(Acquire)));
-            }
-        }
-        Err(Misuse::InvalidPointer)
-    }
-
-    fn alloc_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize) -> Option<Block> {
-        let len = size.max(1).checked_next_multiple_of(PAGE)?;
-        if let Some(b) = k.and_then(|k| self.reuse_large(m, pages, k, len, align)) {
-            return Some(b);
-        }
-        let shard = k.map_or(0, |k| uz(k.get(C_SHARD)));
-        self.map_large(m, sys, pages, len, align, shard, 0)
-    }
-
-    /// A new mapping of `len` bytes (a multiple of [`PAGE`]) at `align` for a large block of
-    /// `shard`, recorded in the large table with the length-word `flags`.
-    #[allow(clippy::too_many_arguments)] // the mode is zero-sized: nothing is passed for it
-    fn map_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, len: usize, align: usize, shard: usize, flags: u64) -> Option<Block> {
-        let addr = pages.map(len, align.max(PAGE), self.node_for(shard))?;
-        if flags & SECURE != 0 {
-            pages.exclude_from_dumps(addr, len);
-        }
-        let recorded = {
-            let _g = self.large.lock(m, sys);
-            self.large_insert_gen(pages).and_then(|g| {
-                let t = self.large_gen(pages, g);
-                let i = Self::large_slot(t, addr, true)?;
-                if t[2 * i].load(Relaxed) == 0 {
-                    m.add(&self.large_used[g], 1, Relaxed);
-                }
-                t[2 * i + 1].store(w64(len) | flags, Relaxed);
-                t[2 * i].store(w64(addr), Release);
-                m.add(&self.large_count, 1, Relaxed);
-                m.add(&self.large_mapped, len, Relaxed);
-                self.note_peaks(m);
-                Some(())
-            })
-        };
-        if recorded.is_none() {
-            pages.unmap(addr, len);
-            return None;
-        }
-        Some(Block { addr, usable: len, zeroed: true })
-    }
-
-    /// Raise the high-water marks to the current large-block counts (the large lock held).
-    fn note_peaks<M: Mode>(&self, m: M) {
-        let (count, mapped) = (self.large_count.load(Relaxed), self.large_mapped.load(Relaxed));
-        m.max(&self.peak_large_blocks, count, Relaxed);
-        m.max(&self.peak_large_mapped, mapped, Relaxed);
-        m.max(&self.peak_mapped, mapped + self.seg_mapped.load(Relaxed), Relaxed);
-    }
-
-    /// A kept large block of at least `len` bytes (and at most twice that plus 1 MiB) at
-    /// `align`, taken out of cache `k`.
-    fn reuse_large<M: Mode, P: Pages>(&self, m: M, pages: &P, k: &Cache<'_>, len: usize, align: usize) -> Option<Block> {
-        let n = uz(k.get(C_LARGE_N));
-        let fit = (0..n).find(|&e| {
-            let (a, l) = (uz(k.get(C_LARGE + 2 * e)), uz(k.get(C_LARGE + 2 * e + 1)));
-            l >= len && l <= len.saturating_mul(2).saturating_add(1 << 20) && a % align.max(PAGE) == 0
-        })?;
-        let (addr, l) = (uz(k.get(C_LARGE + 2 * fit)), uz(k.get(C_LARGE + 2 * fit + 1)));
-        for e in fit..n - 1 {
-            k.set(C_LARGE + 2 * e, k.get(C_LARGE + 2 * e + 2));
-            k.set(C_LARGE + 2 * e + 1, k.get(C_LARGE + 2 * e + 3));
-        }
-        k.set(C_LARGE_N, w64(n - 1));
-        m.sub(&self.large_kept, l, Relaxed);
-        let (t, i, _) = self.large_find(pages, addr).ok()?;
-        m.and(&t[2 * i + 1], !CACHED, AcqRel);
-        Some(Block { addr, usable: l, zeroed: false })
-    }
-
-    /// Unmap kept large blocks of cache `k` until at most `keep` remain.
-    fn drop_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, k: &Cache<'_>, keep: usize) {
-        while uz(k.get(C_LARGE_N)) > keep {
-            let n = uz(k.get(C_LARGE_N));
-            let (addr, len) = (uz(k.get(C_LARGE)), uz(k.get(C_LARGE + 1)));
-            for e in 0..n - 1 {
-                k.set(C_LARGE + 2 * e, k.get(C_LARGE + 2 * e + 2));
-                k.set(C_LARGE + 2 * e + 1, k.get(C_LARGE + 2 * e + 3));
-            }
-            k.set(C_LARGE_N, w64(n - 1));
-            m.sub(&self.large_kept, len, Relaxed);
-            self.unmap_large(m, sys, pages, addr, len);
-        }
-    }
-
-    fn unmap_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, addr: usize, len: usize) {
-        {
-            let _g = self.large.lock(m, sys);
-            if let Ok((t, i, _)) = self.large_find(pages, addr) {
-                t[2 * i].store(TOMBSTONE, Release);
-                m.sub(&self.large_count, 1, Relaxed);
-                m.sub(&self.large_mapped, len, Relaxed);
-            }
-        }
-        pages.unmap(addr, len);
-    }
-
-    fn free_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, addr: usize) -> Result<(), Misuse> {
-        let (t, i, lw) = self.large_find(pages, addr)?;
-        if lw & CACHED != 0 || m.or(&t[2 * i + 1], CACHED, AcqRel) & CACHED != 0 {
-            return Err(Misuse::DoubleFree);
-        }
-        let len = len_of(lw);
-        if lw & SECURE != 0 {
-            // The CACHED bit just set makes this call the block's only owner: zeroed while
-            // still mapped, then unmapped. Never kept, so nothing later releases it again.
-            pages.wipe(addr, len);
-            self.unmap_large(m, sys, pages, addr, len);
-            return Ok(());
-        }
-        let kept: usize = match self.cache(sys, pages) {
-            Some(k) => {
-                let n = uz(k.get(C_LARGE_N));
-                let bytes: usize = (0..n).map(|e| uz(k.get(C_LARGE + 2 * e + 1))).sum();
-                if len <= LARGE_KEEP_BYTES {
-                    // Make room: the oldest go first.
-                    let mut keep = n.min(LARGE_KEEP - 1);
-                    let mut total = bytes;
-                    while keep > 0 && total + len > LARGE_KEEP_BYTES {
-                        total -= uz(k.get(C_LARGE + 1));
-                        keep -= 1;
-                    }
-                    if n > keep {
-                        self.drop_large(m, sys, pages, &k, keep);
-                    }
-                    let n = uz(k.get(C_LARGE_N));
-                    k.set(C_LARGE + 2 * n, w64(addr));
-                    k.set(C_LARGE + 2 * n + 1, w64(len));
-                    k.set(C_LARGE_N, w64(n + 1));
-                    m.add(&self.large_kept, len, Relaxed);
-                    1
-                } else {
-                    0
-                }
-            }
-            None => 0,
-        };
-        if kept == 0 {
-            self.unmap_large(m, sys, pages, addr, len);
-        }
-        Ok(())
-    }
-
-    /// The large block at `addr` (`len` bytes) moved or grown in place to `new_len` bytes by the
-    /// kernel (`mremap`), its table entry moved with it; `None` (nothing changed) if it cannot be.
-    fn remap_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, addr: usize, len: usize, new_len: usize) -> Option<Block> {
-        let _g = self.large.lock(m, sys);
-        let nb = pages.remap(addr, len, new_len)?;
-        if let Ok((t, i, _)) = self.large_find(pages, addr) {
-            t[2 * i].store(TOMBSTONE, Release);
-        }
-        if let Some(g) = self.large_insert_gen(pages) {
-            let t = self.large_gen(pages, g);
-            if let Some(j) = Self::large_slot(t, nb, true) {
-                if t[2 * j].load(Relaxed) == 0 {
-                    m.add(&self.large_used[g], 1, Relaxed);
-                }
-                t[2 * j + 1].store(w64(new_len), Relaxed);
-                t[2 * j].store(w64(nb), Release);
-            }
-        }
-        m.add(&self.large_mapped, new_len, Relaxed);
-        m.sub(&self.large_mapped, len, Relaxed);
-        self.note_peaks(m);
-        Some(Block { addr: nb, usable: new_len, zeroed: false })
     }
 
     // ------------------------------------------------------------------------- the API
@@ -2846,17 +2652,18 @@ impl Heap {
     }
 
     /// Release memory to the kernel (`malloc_trim`): the calling thread's kept large blocks and
-    /// pending slabs, then the pages of every empty slab the shards hold that an earlier trim
-    /// did not discard already. True if any memory was released.
+    /// pending slabs, every parked cache's warm empty slabs (back to their shards), then the
+    /// pages of every empty slab the shards hold that an earlier trim did not discard already.
+    /// True if any memory was released.
     pub fn trim<S: Sys, P: Pages>(&self, sys: &S, pages: &P) -> bool {
         let mut released = false;
         if let Some(k) = Self::own_cache(pages) {
-            released |= k.get(C_LARGE_N) != 0;
+            released |= Self::kept_large(&k) != 0;
             crate::with_mode!(m => self.drop_large(m, sys, pages, &k, 0));
             self.collect(sys, pages, &k);
         }
         // Parked caches have no thread to collect their remote frees: take each pool out,
-        // collect as their owner, and put it back.
+        // collect as their owner, give back its warm empty slabs, and put it back cold.
         for sh in &self.shards {
             let mut id = {
                 let _g = sh.lock.lock(sys);

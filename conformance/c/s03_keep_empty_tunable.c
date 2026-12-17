@@ -2,9 +2,12 @@
  * reaches the heap at process start. With 0 kept, freeing about 8 MiB of small blocks gives
  * their pages back to the kernel, apart from the slab the thread still allocates from (256 KiB,
  * 64 pages). The default (4 kept) would leave at least 4 slabs (256 pages) resident, so the
- * bound of 128 pages tells the two apart. */
-/* RUN-ENV: GLIBC_TUNABLES=niji.malloc.keep_empty_slabs=0 */
+ * bound of 128 pages tells the two apart.
+ * D-3.13: niji.malloc.keep_large_bytes in the same string reaches it too. With 0 kept, a freed
+ * 1 MiB block is unmapped at once (mincore fails with ENOMEM); by default it would be kept. */
+/* RUN-ENV: GLIBC_TUNABLES=niji.malloc.keep_empty_slabs=0:niji.malloc.keep_large_bytes=0 */
 #define _DEFAULT_SOURCE
+#include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,5 +52,12 @@ int main(void)
     }
     CHECK("D-3.33", distinct >= 2000); /* about 8 MiB of pages were written */
     CHECK("D-3.33", resident <= 128);
+    char *big = malloc(1 << 20);
+    CHECK("D-3.13", big != NULL);
+    memset(big, 0x5a, 1 << 20);
+    uintptr_t first = ((uintptr_t)big + page - 1) & ~(page - 1);
+    free(big);
+    unsigned char v = 0;
+    CHECK("D-3.13", mincore((void *)first, page, &v) == -1 && errno == ENOMEM);
     return 0;
 }
