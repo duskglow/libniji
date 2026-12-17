@@ -37,8 +37,7 @@ fn bytes(load: Load) -> Result<Vec<u8>, Load> {
 
 /// The catalogs of both termination routes: page-sized (its last byte read) and not.
 fn fixtures() -> [(&'static str, Vec<u8>); 4] {
-    let mut page_nul = vec![b'a'; 4096];
-    page_nul[4095] = 0;
+    let page_nul = [vec![b'a'; 4095], vec![0]].concat();
     let fixtures = [("small.mo", b"catalog".to_vec()), ("small-nul.mo", b"catalog\0".to_vec()), ("page.mo", vec![b'a'; 4096]), ("page-nul.mo", page_nul)];
     for (name, body) in &fixtures {
         std::fs::write(dir().join(name), body).unwrap();
@@ -96,8 +95,7 @@ fn emptied_child(_: &CSys) -> i32 {
 /// copy, never a signal (SIGBUS from a mapped page past the new end).
 #[test]
 fn catalog_emptied_after_fstat_never_faults() {
-    let mut page = vec![b'a'; 4096];
-    page[4095] = 0;
+    let page = [vec![b'a'; 4095], vec![0]].concat();
     std::fs::write(dir().join("shrink-page.mo"), &page).unwrap();
     std::fs::write(dir().join("shrink-small.mo"), b"catalog\0").unwrap();
     assert_eq!(selftest::in_child_quiet(emptied_child).unwrap(), ChildEnd::Exited(0), "1: page-sized load; 2: small load; a signal: a load read the emptied mapping");
