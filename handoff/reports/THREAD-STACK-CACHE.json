@@ -1,8 +1,8 @@
 {"task": "THREAD-STACK-CACHE",
  "result": "Re-scoped (challenge #13399 accepted): stacks were already cached; a parked warm heap cache now keeps its large blocks within the process-wide bound, so thread create+exit with a 1 MiB block stops costing an mmap+munmap per thread",
  "branch": "task/thread-stack-cache",
- "head": "215469535",
- "jobs": [{"host": "mei", "label": "thread-stack-cache-gate2"}, {"host": "mei", "label": "thread-stack-cache-plants2"}],
+ "head": "f4ed0dd1a",
+ "jobs": [{"host": "mei", "label": "thread-stack-cache-gate3"}, {"host": "mei", "label": "thread-stack-cache-plants3"}],
  "rulings": [],
  "informational": [
    "The story id names the brief's original premise (a new stack mapped per thread), which was false at da2466f37: thread stacks were already cached (D-22.9).",

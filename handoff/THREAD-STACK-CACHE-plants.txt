@@ -1,2 +1,5 @@
 no-hand-over | crates/rt/src/heap.rs | lit:        let warm = self.keep_parked_large(sys, pages, c) || slabs; ==>         let warm = { self.drop_large(Shared, sys, pages, c, 0); slabs }; | cargo test -p niji-boundary --features selftest --test heap_threads a_parked_caches_large_block | msg:mapped a new large block
 displaced-keeps-large | crates/rt/src/heap.rs | lit:        self.drop_large(Shared, sys, pages, k, 0); ==> | cargo test -p niji-boundary --features selftest --test heap_threads threads_exiting_together | msg:parked caches hold more than the head
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 WARN-SKIP, 0 BUILD-TIMEOUT):
+# no-hand-over: CAUGHT, caught by heap_threads a_parked_caches_large_block_serves_the_thread_that_takes_it_over
+# displaced-keeps-large: CAUGHT, caught by heap_threads threads_exiting_together_leave_only_their_pools_head_warm
