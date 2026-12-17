@@ -70,10 +70,10 @@ pub extern "C" fn __gettimeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timez
 /// zero-filled (D-23.1).
 #[inline(always)]
 fn read_timeofday(mut tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
-    if tz.is_none() {
-        if let Some(r) = CSys.vdso_gettimeofday(tv.as_deref_mut()) {
-            return ret::zero(r);
-        }
+    if tz.is_none()
+        && let Some(r) = CSys.vdso_gettimeofday(tv.as_deref_mut())
+    {
+        return ret::zero(r);
     }
     ret::store_both(tv, tz, clock_compat::gettimeofday(&CSys))
 }
