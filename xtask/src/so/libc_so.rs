@@ -38,8 +38,8 @@ pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<
     check_read_only_segment(so)?;
     check_segment_gaps(so)?;
     check_executable_segment(so)?;
-    check_rw_file_page_end(so)?;
     let copies = super::copyreloc::check_copy_objects(so)?;
+    check_rw_file_page_end(so)?;
     println!("so: {copies} linkable exported objects: each program copy aligned to at most twice its own or {}, the writable ones in {} (D-X.1012)", super::copyreloc::COPY_ALIGN_LIMIT, super::copyreloc::COPY_SECTION);
     let relro = check_relocated_data(so)?;
     // D-X.1002: the RELRO ratchet (docs/plans/RELRO-TABLES.md), on every link (the relink is the one published).
