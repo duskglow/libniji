@@ -109,7 +109,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/self/task` | crates/boundary/src/selftest.rs:47 |
 | `/proc/self/task/` | crates/legacy/src/pthread_compat.rs:352 |
 | `/proc/self/task/4321/comm` | crates/legacy/src/pthread_compat.rs:443 |
-| `/proc/self/uid_map` | crates/core/src/time.rs:239 |
+| `/proc/self/uid_map` | crates/core/src/time.rs:243 |
 | `/proc/stat` | crates/core/src/system.rs:331 |
 | `/proc/sys/kernel/ngroups_max` | crates/core/src/system.rs:502 |
 | `/proc/sys/kernel/overflowuid` | crates/core/src/time.rs:206 |
