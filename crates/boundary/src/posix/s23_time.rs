@@ -15,6 +15,7 @@
 
 use niji_abi::ctypes::{c_char, c_int, c_long, c_uint, c_void, locale_t, size_t, wchar_t};
 use niji_abi::layout::{struct_ntptimeval, struct_timeb, struct_tm};
+use niji_kernel::errno::KResult;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{Itimerspec, Itimerval, SigEvent, Timespec, Timeval, Timex, Timezone, Tms, CLOCK_REALTIME};
 use niji_legacy::clock_compat;
@@ -79,12 +80,21 @@ pub extern "C" fn __gettimeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timez
 fn read_timeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
     let tv = match tz {
         None => match CSys.vdso_gettimeofday_ready(tv) {
-            Ok(r) => return ret::zero(r),
+            Ok(Ok(())) => return 0,
+            Ok(r) => return timeofday_failed(r),
             Err(tv) => tv,
         },
         Some(_) => tv,
     };
     timeofday_slow(tv, tz)
+}
+
+/// A vDSO `gettimeofday` that fell back to the system call inside the vDSO and failed: -1 and
+/// errno, out of line so the per-call path keeps no register across the call.
+#[cold]
+#[inline(never)]
+fn timeofday_failed(r: KResult<()>) -> c_int {
+    ret::zero(r)
 }
 
 /// `gettimeofday` with a zone (zero-filled, D-23.1), before the vDSO slot is resolved, or on a

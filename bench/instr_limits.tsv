@@ -180,3 +180,6 @@ Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	cbench_locale	setlocale_en_us_repea
 Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	cbench_time	time	33	libniji 31.0 vs glibc 16.0 (kernel 6.8 vDSO included); headroom 2 instr or 2%; TIME-GETTIMEOFDAY-COST new row
 Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	cbench_time	time_store	34	libniji 32.0 vs glibc 17.0 (kernel 6.8 vDSO included); headroom 2 instr or 2%; TIME-GETTIMEOFDAY-COST new row
 Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	cbench_time	gettimeofday	123	libniji 120.3 vs glibc 93.3 (kernel 6.8 vDSO included); headroom 2 instr or 2%; TIME-GETTIMEOFDAY-COST new row
+Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	cbench_time	time	23	libniji 21.0 vs glibc 16.0 (Skylake-SP host, kernel 6.8 vDSO included); headroom 2 instr or 2%; TIME-GETTIMEOFDAY-COST new row
+Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	cbench_time	time_store	24	libniji 22.0 vs glibc 17.0 (Skylake-SP host, kernel 6.8 vDSO included); headroom 2 instr or 2%; TIME-GETTIMEOFDAY-COST new row
+Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	cbench_time	gettimeofday	83	libniji 80.2 vs glibc 65.2 (Skylake-SP host, kernel 6.8 vDSO included); headroom 2 instr or 2%; TIME-GETTIMEOFDAY-COST new row

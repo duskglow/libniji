@@ -452,16 +452,19 @@ fn sym___gettimeofday() {
 
 #[test]
 fn sym_gettimeofday() {
+    // Without a zone (§23.1), first (may resolve the vDSO slots) and resolved: the microseconds are
+    // stored all the same. The zone calls below then run with the slots resolved.
+    for _ in 0..2 {
+        let mut tv = Timeval { sec: 0, usec: -1 };
+        assert_eq!(s::gettimeofday(Some(&mut tv), None), 0);
+        assert!((tv.sec as f64 - now()).abs() < 2.0 && (0..1_000_000).contains(&tv.usec), "microseconds without a zone");
+    }
     let mut tv = Timeval { sec: 0, usec: -1 };
     let mut tz = Timezone { minuteswest: 7, dsttime: 7 };
     assert_eq!(s::gettimeofday(Some(&mut tv), Some(&mut tz)), 0);
     assert!((tv.sec as f64 - now()).abs() < 2.0 && (0..1_000_000).contains(&tv.usec), "microseconds");
     assert_eq!((tz.minuteswest, tz.dsttime), (0, 0), "the obsolete zone is zero-filled");
     assert_eq!(s::gettimeofday(None, None), 0);
-    // Without a zone (§23.1): the microseconds are stored all the same.
-    let mut tv = Timeval { sec: 0, usec: -1 };
-    assert_eq!(s::gettimeofday(Some(&mut tv), None), 0);
-    assert!((tv.sec as f64 - now()).abs() < 2.0 && (0..1_000_000).contains(&tv.usec), "microseconds without a zone");
     let mut tz = Timezone { minuteswest: 7, dsttime: 7 };
     assert_eq!(s::gettimeofday(None, Some(&mut tz)), 0);
     assert_eq!((tz.minuteswest, tz.dsttime), (0, 0), "a zone alone is zero-filled");
@@ -753,11 +756,14 @@ fn sym_stime() {
 
 #[test]
 fn sym_time() {
-    let mut t = 0i64;
-    let r = s::time(Some(&mut t));
-    assert_eq!(r, t, "returned and stored");
-    assert!((r as f64 - now()).abs() < 2.0);
-    assert!(s::time(None) >= r, "NULL: returned only");
+    // The first call may resolve the vDSO slots (out of line); the second reads the resolved one.
+    for _ in 0..2 {
+        let mut t = 0i64;
+        let r = s::time(Some(&mut t));
+        assert_eq!(r, t, "returned and stored");
+        assert!((r as f64 - now()).abs() < 2.0);
+        assert!(s::time(None) >= r, "NULL: returned only");
+    }
 }
 
 #[test]
