@@ -33,16 +33,22 @@ Static program, catopen+catgets+catclose of one catalog, `strace -f -e trace=pre
 
 | catalog | merge base f4e137897 (LOCALE-LAZY-CTYPE-3) | this head |
 | --- | --- | --- |
-| none (start only) | 0 pread64, 1 mmap | see the counts job |
-| 42 B (off-page) | 0, 3 | see the counts job |
-| 4096 B, NUL-ended | 0, 3 | see the counts job |
+| none (start only) | 0 pread64, 1 mmap | 0, 1 |
+| 42 B (off-page) | 0, 3 | 0, 3 |
+| 4096 B, NUL-ended | 0, 3 | 1, 3 |
+
+Jobs: catalog-map-fallback-2-counts-base (baseline, role synced from a clean merge-base worktree) and
+catalog-map-fallback-2-counts (head). Off-page catalogs (4095 of 4096 sizes): unchanged. A page-multiple
+catalog pays one pread64 (it chooses map or copy, which keeps the short copy the test pins; it gives no fault
+safety, since the parse then reads the same byte through the mapping). Kept under the ruling; dropping it
+would mean the page-sized emptied case also faults.
 
 ## Gate
 
-See the hand-back. The only red in the first gate was `hot_text_products::init_dynamic_empty_main_stays_within_its_instruction_bound`
+Gate catalog-map-fallback-2-gate on 00b6dc784: one red, `hot_text_products::init_dynamic_empty_main_stays_within_its_instruction_bound`
 (fast profile, Haswell-EP row `DYN_START_RATIO` 13655: measured 12233, more than 10% under, "tighten"). An
-empty main never loads a catalog.
+empty main never loads a catalog. The same test fails identically (12233) at the merge base (job catalog-map-fallback-2-products-base-2), so it predates this branch; flagged #13315 (any Haswell gate selecting niji-products hits it). Not tightened here.
 
 ## Next step
 
-None if the jobs are green.
+Nothing in the code. The gate red waits on #13315 (tighten the Haswell-EP DYN_START_RATIO fast row on next, or a ruling); after that no step is left.
