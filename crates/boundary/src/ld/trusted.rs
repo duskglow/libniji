@@ -23,12 +23,12 @@ pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32,
 
 /// The owner of the file the kernel ran as the loader (M2): the `PT_INTERP` path of the program
 /// as written (`path_addr`), or `/proc/self/exe` when the loader was run as a command (0); never
-/// `AT_EXECFN` or `argv[0]`. `None` on any failure, when that owner is the overflow user ID
-/// the user namespace shows for an unmapped one (the overflow rule admits it, in a process that
-/// is not secure, and only when no `uid_map` range covers it), and when whether it is that cannot
-/// be told (D-X.1008). A loader root owns reads no /proc
-/// file ([`trust::loader_owner_of`]); the overflow ID is read at most once by the loader
-/// (`niji::time::OverflowUid`, D-X.1007).
+/// `AT_EXECFN` or `argv[0]`.
+///
+/// `None` on any failure, when that owner is the overflow user ID shown for an unmapped owner
+/// (the overflow rule covers it, outside secure mode only), and when whether it is mapped cannot
+/// be told (D-X.1008). A root-owned loader reads no /proc file ([`trust::loader_owner_of`]);
+/// otherwise the loader reads the overflow ID at most once (`niji::time::OverflowUid`, D-X.1007).
 fn loader_owner(path_addr: usize) -> Option<u32> {
     let path: *const c_void = if path_addr == 0 { c"/proc/self/exe".as_ptr().cast() } else { core::ptr::with_exposed_provenance(path_addr) };
     let mut st = Stat::default();

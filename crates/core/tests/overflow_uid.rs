@@ -185,7 +185,11 @@ fn loader() {
     let unmapped = unmapped_here();
     let read = secure_with_overflow_loader(None);
     assert_eq!(read, if unmapped { Verdict::Ignored(Reason::Owner) } else { Verdict::Use }, "successful read, unmapped {unmapped}");
-    println!("\nok:loader (overflow ID unmapped: {unmapped})");
+    if unmapped {
+        println!("\nok:loader (skip: the overflow ID is unmapped here, so a successful read admits nothing either)");
+    } else {
+        println!("\nok:loader");
+    }
 }
 
 /// Runs `case` in a child (under a contained `unshare -r` when `userns`); its stdout.
