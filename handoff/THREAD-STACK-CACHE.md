@@ -39,6 +39,6 @@ the part of a cached stack below its top pages, or only when the cache holds mor
 
 ## Open / next
 
-* Head numbers (mei, per pair, cbench body): kernel instr 93.8k -> 70.0k (glibc 79.0k), user 14.04k -> 13.81k (glibc 16.02k), faults 1.057 -> 0.059 (glibc 0.075), mmap+munmap per 1000 pairs 2012 -> 8 (glibc 15). Gate3 and plants3 green (2 of 2 caught).
+* Head numbers (mei, per pair, cbench body): kernel instr 93.8k -> 70.0k (glibc 79.0k), user 14.04k -> 13.81k (glibc 16.02k), faults 1.057 -> 0.059 (glibc 0.075), mmap+munmap per 1000 pairs 2012 -> 8 (glibc 15). Gate4 and plants4 green on fd591328a (2 of 2 caught).
 * Not done: a stack cache tunable (`glibc.pthread.stack_cache_size`); the brief's stack items were dropped by the
   coordinator's note.
