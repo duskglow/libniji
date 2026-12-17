@@ -1,1 +1,41 @@
-{"task": "PLANTS-LOCK-FLAKE", "result": "xtask file locks unlock explicitly on drop (D-X.1011): a lock no longer outlives its holder while a sibling thread spawns a child; 75/200 busy takes with the cause put back, 0/200 fixed", "branch": "task/plants-lock-flake", "head": null, "jobs": [{"host": "keke", "label": "plants-lock-flake-gate"}, {"host": "keke", "label": "plants-lock-flake-plants"}], "rulings": [], "informational": ["Premise suspects ruled out: std opens fds O_CLOEXEC; the test copies dir is already per-pid. The cause is flock on a shared open file description, held by a sibling thread child between clone and exec.", "Not lint-enforced: a raw File::lock in xtask still compiles (disallowed_methods is allowed in xtask); a static tripwire is possible follow-up work."], "refused": [], "impact": [{"kind": "correctness", "what": "takes of a just-released warm copy found busy, of 200, beside a spawning thread", "before": 75, "after": 0, "unit": "failures", "measured": true}, {"kind": "tooling", "what": "a_busy_warm_copy_gives_a_cold_copy retry-and-sleep loop removed", "before": null, "after": null, "unit": null, "measured": false}]}
+{
+ "task": "PLANTS-LOCK-FLAKE",
+ "result": "xtask file locks unlock explicitly on drop (D-X.1011): a lock no longer outlives its holder while a sibling thread spawns a child; 75/200 busy takes with the cause put back, 0/200 fixed",
+ "branch": "task/plants-lock-flake",
+ "head": "f1a802aac",
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "plants-lock-flake-gate2"
+  },
+  {
+   "host": "keke",
+   "label": "plants-lock-flake-plants"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "Premise suspects ruled out: std opens fds O_CLOEXEC; the test copies dir is already per-pid. The cause is flock on a shared open file description, held by a sibling thread child between clone and exec.",
+  "Not lint-enforced: a raw File::lock in xtask still compiles (disallowed_methods is allowed in xtask); a static tripwire is possible follow-up work.",
+  "plants-lock-flake-plants ran on f3c21b8da; the code since changed only by removing incompatible_msrv allow attributes and a stale comment in so.rs (the planted line is unchanged). plants-lock-flake-gate (f3c21b8da) superseded by gate2 on f1a802aac."
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "correctness",
+   "what": "takes of a just-released warm copy found busy, of 200, beside a spawning thread",
+   "before": 75,
+   "after": 0,
+   "unit": "failures",
+   "measured": true
+  },
+  {
+   "kind": "tooling",
+   "what": "a_busy_warm_copy_gives_a_cold_copy retry-and-sleep loop removed",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": false
+  }
+ ]
+}
