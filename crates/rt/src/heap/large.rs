@@ -127,11 +127,11 @@ impl Heap {
         &self, m: M, pages: &P, k: &Cache<'_>, len: usize, align: usize,
     ) -> Option<Block> {
         let kept = Kept(k);
-        let fit = (0..kept.n()).find(|&e| {
-            let (a, l) = kept.entry(e);
-            l >= len && l <= len.saturating_mul(2).saturating_add(1 << 20) && a % align.max(PAGE) == 0
+        let (fit, addr, l) = (0..kept.n()).map(|e| (e, kept.entry(e))).find_map(|(e, (a, l))| {
+            let ok = l >= len && l <= len.saturating_mul(2).saturating_add(1 << 20) && a % align.max(PAGE) == 0;
+            ok.then_some((e, a, l))
         })?;
-        let (addr, l) = kept.take(fit, TICK);
+        kept.remove(fit, TICK);
         m.sub(&self.large_kept, l, Relaxed);
         let (t, i, _) = self.large_find(pages, addr).ok()?;
         m.and(&t[2 * i + 1], !CACHED, AcqRel);
@@ -147,7 +147,8 @@ impl Heap {
 
     /// Unmap cache `k`'s oldest kept large block (it has one).
     fn drop_oldest<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, k: &Cache<'_>) {
-        let (addr, len) = Kept(k).take(0, 0);
+        let (addr, len) = Kept(k).entry(0);
+        Kept(k).remove(0, 0);
         m.sub(&self.large_kept, len, Relaxed);
         self.unmap_large(m, sys, pages, addr, len);
     }
@@ -310,41 +311,47 @@ const _: () = assert!(PAGE == 1 << 12 && LARGE_KEEP < (1 << 8) && LARGE_AGE < ST
 struct Kept<'a, 'p>(&'a Cache<'p>);
 
 impl Kept<'_, '_> {
+    #[inline]
     fn n(&self) -> usize {
         uz(self.0.get(C_LARGE_N) & N_MASK)
     }
 
+    #[inline]
     fn tick(&self) {
         self.0.set(C_LARGE_N, self.0.get(C_LARGE_N).wrapping_add(TICK));
     }
 
     /// Entry `e`: (address, length).
+    #[inline]
     fn entry(&self, e: usize) -> (usize, usize) {
         (uz(self.0.get(C_LARGE + 2 * e)), uz(self.0.get(C_LARGE + 2 * e + 1) & !STAMP))
     }
 
+    #[inline]
     fn bytes(&self) -> usize {
         (0..self.n()).map(|e| self.entry(e).1).sum()
     }
 
     /// The large operations since the oldest entry was kept, if there is one.
+    #[inline]
     fn oldest_age(&self) -> Option<u64> {
         let clock = self.0.get(C_LARGE_N) / TICK;
         (self.n() > 0).then(|| clock.wrapping_sub(self.0.get(C_LARGE + 1)) & STAMP)
     }
 
-    /// Entry `e` taken out (the later ones move down), the clock moved on by `tick`.
-    fn take(&self, e: usize, tick: u64) -> (usize, usize) {
-        let (n, r) = (self.n(), self.entry(e));
-        for j in e + 1..n {
+    /// Entry `e` removed (the later ones move down), the clock moved on by `tick`.
+    #[inline]
+    fn remove(&self, e: usize, tick: u64) {
+        let w = self.0.get(C_LARGE_N);
+        for j in e + 1..uz(w & N_MASK) {
             self.0.set(C_LARGE + 2 * j - 2, self.0.get(C_LARGE + 2 * j));
             self.0.set(C_LARGE + 2 * j - 1, self.0.get(C_LARGE + 2 * j + 1));
         }
-        self.0.set(C_LARGE_N, (self.0.get(C_LARGE_N) - 1).wrapping_add(tick));
-        r
+        self.0.set(C_LARGE_N, (w - 1).wrapping_add(tick));
     }
 
     /// A new newest entry (the cache has room).
+    #[inline]
     fn push(&self, addr: usize, len: usize) {
         let w = self.0.get(C_LARGE_N);
         let n = uz(w & N_MASK);

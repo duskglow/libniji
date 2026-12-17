@@ -6,3 +6,4 @@ no-aging-on-free | crates/rt/src/heap/large.rs | lit:            if age < LARGE_
 no-stamp | crates/rt/src/heap/large.rs | perl:s{\(\(w / TICK\) & STAMP\)\)}{((w / TICK) & 0))} | cargo test -p niji-rt --test heap_and_sync kept_large_blocks | msg:kept while young
 no-aging-on-miss | crates/rt/src/heap/large.rs | lit:            self.large_miss(m, sys, pages, k); ==> | cargo test -p niji-rt --test heap_and_sync kept_large_blocks | msg:went after 64 mappings
 tunable-unread | crates/boundary/src/heap.rs | lit:        HEAP.set_keep_large(n); ==>         let _ = n; | cargo test -p niji --test s03_memory_clauses d3_33_keep_empty_tunable_at_start | msg:d3_33_keep_empty_tunable_at_start
+empty-keeper-unbounded | crates/rt/src/heap/large.rs | lit:        if len > LARGE_KEEP_BYTES || self.large_kept.load(Relaxed) + len > self.large_bound.load(Relaxed) { ==>         if len > LARGE_KEEP_BYTES { | cargo test -p niji-rt --test heap_and_sync kept_large_blocks | msg:kept_large_blocks
