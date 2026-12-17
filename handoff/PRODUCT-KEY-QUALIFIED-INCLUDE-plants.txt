@@ -1,0 +1,2 @@
+# PRODUCT-KEY-QUALIFIED-INCLUDE: the old matcher (a path-qualified include is no include) must fail the qualified-form test.
+old-matcher | xtask/src/product_key.rs | lit:        && l.s(i + 1) == "!" ==>         && !(i >= 2 && l.is_path_sep(i - 2)) && l.s(i + 1) == "!" | cargo test -p xtask -- product_key::tests::qualified_include_forms | msg:qualified_include_forms.*FAILED|panicked

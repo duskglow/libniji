@@ -14,9 +14,10 @@
 //! declared only under `#[cfg(test)]`, and so is a module that implements something for a type of a taken module it
 //! names (an `impl` elsewhere changes what the taken code does). Test-only items (`#[cfg(test)]` on a `mod`, `fn`,
 //! `use`, `impl`, `const`, `static`, `struct`, `enum`, `trait` or `type`) are no path. A file a taken file includes
-//! by literal path (`include_str!("x.tsv")`) is taken too; the generated includes (`$OUT_DIR`) are written by
-//! `build.rs`, which is taken. Whatever the scan cannot follow (a glob of the crate root, an unknown crate-root
-//! name, an unlexable file, no `so` arm) is an error and the build fails: never a silent skip.
+//! by literal path (`include_str!("x.tsv")`, the macro named plain or by `std::`, `core::`, `::std::` or
+//! `::core::`) is taken too; the generated includes (`$OUT_DIR`) are written by `build.rs`, which is taken.
+//! Whatever the scan cannot follow (a glob of the crate root, an unknown crate-root name, an unlexable file, no `so`
+//! arm, an include macro named by any other path) is an error and the build fails: never a silent skip.
 //!
 //! [`MODULES`] is the reviewed copy of the closure: a test fails when they differ, so a new path from the product
 //! build into a module shows in review, and a dropped one too.
@@ -299,15 +300,35 @@ enum Include {
     Other,
 }
 
-/// The include whose macro name is token `i`, or `None` when no include starts there.
+/// The include whose macro name is token `i`, or `None` when no include starts there. The macro may be named by path:
+/// `std::`, `core::`, `::std::` and `::core::` read the same file as the plain name; any other path to a macro of
+/// that name is [`Include::Other`] (the scan cannot tell what it reads, so the build fails rather than skip it).
 fn include_at(l: &Lexed, i: usize) -> Option<Include> {
     let is_macro = matches!(l.s(i), "include_str" | "include_bytes" | "include")
-        && l.toks[i].kind == Kind::Ident
-        && !(i >= 2 && l.is_path_sep(i - 2))
+        && l.toks.get(i).is_some_and(|t| t.kind == Kind::Ident)
         && l.s(i + 1) == "!"
         && l.s(i + 2) == "(";
     if !is_macro {
         return None;
+    }
+    // The path before the name: its segments, innermost first, and whether it starts with `::`.
+    let (mut segs, mut leading, mut k) = (Vec::new(), false, i);
+    while k >= 2 && l.is_path_sep(k - 2) {
+        if k >= 3 && l.toks[k - 3].kind == Kind::Ident {
+            segs.push(l.s(k - 3));
+            k -= 3;
+        } else {
+            leading = true;
+            break;
+        }
+    }
+    let std_path = match segs.as_slice() {
+        [] => !leading,
+        [c] => matches!(*c, "std" | "core"),
+        _ => false,
+    };
+    if !std_path {
+        return Some(Include::Other);
     }
     let lit = |k: usize| l.toks.get(k).is_some_and(|t| t.kind == Kind::Lit) && l.s(k).starts_with('"');
     if lit(i + 3) && l.s(i + 4) == ")" {
@@ -356,10 +377,10 @@ fn names(
         }
     };
     for i in 0..l.toks.len() {
-        let prev_sep = i >= 2 && l.is_path_sep(i - 2);
-        if l.toks[i].kind != Kind::Ident || prev_sep {
+        if l.toks[i].kind != Kind::Ident {
             continue;
         }
+        // Before the path-separator skip: an include may be named by path (`std::include_str!`).
         match include_at(l, i) {
             Some(Include::Path(p)) => {
                 n.includes.insert(p);
@@ -371,6 +392,9 @@ fn names(
                 continue;
             }
             None => {}
+        }
+        if i >= 2 && l.is_path_sep(i - 2) {
+            continue;
         }
         match l.s(i) {
             "crate" if l.is_path_sep(i + 1) && l.s(i.wrapping_sub(1)) != "$" => {
