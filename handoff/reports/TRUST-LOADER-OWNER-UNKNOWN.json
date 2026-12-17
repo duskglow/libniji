@@ -1,5 +1,5 @@
 {"task": "TRUST-LOADER-OWNER-UNKNOWN",
- "result": "WIP: tri-state overflow-owner answer done (D-X.1008); direct gate still red: the step after niji-locale exceeds the 16G guard on every run (4 of 4), so the change itself is a suspect",
+ "result": "WIP: tri-state overflow-owner answer done (D-X.1008); the 16G kills reproduce on next (#13314); direct gate under 24G green except one test that needs target/niji-test rebuilt after a product cache hit",
  "branch": "task/trust-loader-owner-unknown",
  "head": "b2b75964a",
  "jobs": [{"host": "keke", "label": "trust-loader-owner-unknown-tlou-gate6"},

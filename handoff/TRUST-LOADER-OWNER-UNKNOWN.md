@@ -80,3 +80,41 @@ If any job is red, read its log on the role and fix it. Otherwise nothing is lef
 3. Then get one green job covering gate6's targets (or the whole `affected --run`), and put gate6 and gate8f on
    SUPERSEDED: with the reason. Then handback-check with JOBS gate8p, gate8r, gate8t, the new job, plants4,
    precheck4 (re-run precheck and plants if the code changes).
+
+## Leg 3: the 16G kills are a next problem, not this change
+- The step after `test -p niji-locale` is `test -p niji-locale (products targets)` (the `reference` binary). Run
+  alone under `~/bin/gate 16G` (scratch script locref.sh; `--only reference`), it is TERMed (rc 143) within about 10 s
+  of its tests starting:
+  - `tlou-locref9` (this branch): anon 17.00e9 B at the kill.
+  - `tlou-locref9b` (kind baseline, merge base 69722140d synced to n2): rc 143 too, anon 16.17e9 B.
+  The growth is the 3 `collate_root::generated_root_collation_is_the_references_en_us_shard_*` tests. GATE-LONG-TESTS
+  starts them first, so they always run together, each at 3 to 4.5 GB RSS and still growing when killed. There is
+  no diff in crates/locale since the merge base, and earlier trust gates passed this step at "peak 16G/17G" (right at
+  the limit). Flagged as #13314 (info).
+- So this story's direct gate ran under `~/bin/gate 24G` (same command, larger guard):
+  - `tlou-gate10`: rc 1. Peak 19G (this step needs more than 16G), oom_kill=0, niji-locale products targets ok
+    (172 s). Its only failure was `catalogs_products::gencat::catalogs_from_both_gencats_are_interchangeable`:
+    "NIJI_PRIVATE build tag differs" for `target/niji-test/libc-by-path.so`. That file was built at 01:47 by the
+    baseline run on the same role, and gate10's `xtask so` step (2.6 s) did not replace it. This is stale products
+    after a tree swap on the role, not this change.
+  - `tlou-gate11`: the same command, after removing the role's target/niji and target/niji-test so the products
+    are rebuilt from this branch. Its result is in the report json and the hand-back.
+- Not to redo: the memory hunt (above). Don't sync a baseline into the role you gate on without a products rebuild.
+  - gate11 result: rc 1, peak 17G under the 24G guard, niji-locale products targets ok (149 s). The same test
+    failed, now with "the products are missing" (`target/niji-test/gencat` absent). Cause: `cargo xtask so` hit
+    its product cache (`so: product cache hit <key>`, 4.5 s). The hit restores target/niji but neither builds nor
+    refreshes target/niji-test (`xtask/src/so/utils.rs` GETENT_TEST/ICONV_TEST/LOCALE_TEST...). That is also why
+    gate10 kept the baseline's niji-test. Tooling bug, INFORMATIONAL (not this story's to fix).
+  - Every other target in gate10/gate11 is green on code b2b75964a (role head a45311698).
+
+## Exact next step (leg 4)
+1. Get target/niji-test rebuilt from this branch on n2. Find how `xtask so` skips its product cache
+   (`grep -n "product cache" xtask/src/so/*.rs`: an env var or flag) and run `cargo xtask so` that way once (jobrun
+   kind `test`), or ask the coordinator. Never delete target/niji-test again (the cache hit does not restore it).
+2. Then run the full direct gate: `~/bin/gate 24G sh -c "cd ~/w/n2 && cargo xtask affected --run --base origin/next"`
+   (label tlou-gate12). 16G can't pass the niji-locale products step on next or here (#13314); say so in the
+   hand-back.
+3. Hand back COMPLETE with JOBS gate12, plants4, precheck4 (plus gate8p/8r/8t if handback-check wants them).
+   SUPERSEDED: gate4 (job collision), gate5/gate6/gate8f (16G OOM, on next too), gate10 (stale niji-test from the
+   baseline swap), gate11 (niji-test missing after the cache hit), locref9/locref9b (memory probes, rc 143 by
+   design). INFORMATIONAL: #13314 memory and the product-cache niji-test gap.
