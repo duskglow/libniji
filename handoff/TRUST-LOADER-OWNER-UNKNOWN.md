@@ -35,3 +35,11 @@ Branch `task/trust-loader-owner-unknown` (from origin/next 69722140d). Head: see
 
 ## Next step
 If any job is red, read its log on the role and fix it. Otherwise nothing is left.
+
+## Gate status (this leg)
+- keke role n2. Green on head b2b75964a: `trust-loader-owner-unknown-tlou-precheck4` (clippy + static) and `trust-loader-owner-unknown-tlou-plants4` (1/1 CAUGHT; baseline overflow_uid green).
+- Direct gate NOT finished. gate4 failed in its native pass set-up: xtask was deleted while the plants job ran at the same time (a job collision). gate5 and gate6 (gate6 with CARGO_BUILD_JOBS=8) were each SIGTERMed (rc 143, around 14-15 min, peak 17.2G/16.3G against the 16G guard) right after `test -p niji-locale`. The wrapper printed no "gate: peak memory" line, so it was killed from outside; the cause was not found. Passed before the kill: niji, niji (products, native), niji-boundary (all four), niji-ld (two), niji-legacy, niji-locale. Not run: niji-products (18), niji-rt (primitives, unwind), xtask (23), test set niji-boundary+ld, conformance s23_timefmt/s23_tzfresh/s23_tz_secure/s23_zones.
+- `--only` takes test target names (for example `primitives,unwind`), not crate names (gate7 rc 1 at once: "no test target niji-rt").
+
+## Exact next step
+Find what SIGTERMs the gate after niji-locale (jobs.tsv, ~/bin/gate, the next target, which is probably the niji-products build). Then run the remaining targets: `cargo xtask affected --run --only <target names from --list>` in pieces under `~/bin/gate 16G`, or run the whole gate again if the cause was transient. Then `ops handback-check TRUST-LOADER-OWNER-UNKNOWN --head <sha> --jobs "<labels>"` and hand back. No code change is expected.
