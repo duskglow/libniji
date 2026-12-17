@@ -2,18 +2,52 @@
  "task": "RELEASE-SNAPSHOT-1217A",
  "result": "snapshot 2026-12-17.1 of f21d64706 SNAPSHOT-READY (113 pass, 1 advisory fail = heapnode explained as a tmpfs page-cache measurement and accepted as not blocking #13355, 0 new, 41 recorded); #44 items 2-4 (1m, 1n), the trust fix (1o) and #42 P2 (1p: 3312-3324 kB vs 12-16.2 5176-5244) pass; builds with the pinned rustc (1k(a)) and in Yohane's stage 4 root (1k(b), rc 0)",
  "branch": "task/release-snapshot-1217a",
- "head": "fe196971d",
+ "head": "d0fd90155",
  "jobs": [
-  {"host": "keke", "label": "snap-20261217-1-debs-1"},
-  {"host": "keke", "label": "snap-20261217-1-gate-1"},
-  {"host": "keke", "label": "snap-20261217-1-plants-1"},
-  {"host": "keke", "label": "snap-20261217-1-heapnode-1"},
-  {"host": "keke", "label": "snap-20261217-1-hc-1"},
-  {"host": "keke", "label": "snap-20261217-1-gaimass-1"},
-  {"host": "mei", "label": "snap-20261217-1-cdiff-1"},
-  {"host": "keke", "label": "release-snapshot-1217a-ybuild"},
-  {"host": "keke", "label": "release-snapshot-1217a-ou"},
-  {"host": "keke", "label": "release-snapshot-1217a-gate-b1"}
+  {
+   "host": "keke",
+   "label": "snap-20261217-1-debs-1"
+  },
+  {
+   "host": "keke",
+   "label": "snap-20261217-1-gate-1"
+  },
+  {
+   "host": "keke",
+   "label": "snap-20261217-1-plants-1"
+  },
+  {
+   "host": "keke",
+   "label": "snap-20261217-1-heapnode-1"
+  },
+  {
+   "host": "keke",
+   "label": "snap-20261217-1-hc-1"
+  },
+  {
+   "host": "keke",
+   "label": "snap-20261217-1-gaimass-1"
+  },
+  {
+   "host": "mei",
+   "label": "snap-20261217-1-cdiff-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1217a-ybuild"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1217a-ou"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1217a-gate-b1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1217a-gate-b2"
+  }
  ],
  "rulings": [],
  "informational": [
@@ -24,13 +58,42 @@
   "1o ran the story's own test at the head (no black-box AT_SECURE without sudo or setuid), not against the staged packages",
   "1n: zones read as UTC when the overflowuid or uid_map open is refused (D-X.1008: unknown admits nothing; stock uses the zone)",
   "1j(c) not run: no firefox-esr in the Yohane stage 4 root or on the build hosts; 1d(b) not run: bindgen not installed (aux-info table, 0 blocking, is the bar)",
-  "smoke-zen1 attempt 1 raced gaimass's tree swap (KNOWLEDGE 1215B); attempt 2 rc 0"
+  "smoke-zen1 attempt 1 raced gaimass's tree swap (KNOWLEDGE 1215B); attempt 2 rc 0",
+  "gate b1 (fe196971d) rc 1: tests 14/14 passed, cargo xtask static lab-names rejected a host name in A-117's reason; reworded (d0fd90155), gate b2 on the final head"
  ],
  "refused": [],
  "impact": [
-  {"kind": "unblock", "what": "snapshot 2026-12-17.1 carries libniji#44 items 2-4 (Firefox sandbox), the trust and catalog fixes and #42 P2 to Yohane's last package cycle", "before": null, "after": null, "unit": null, "measured": true},
-  {"kind": "perf", "what": "libniji dynamic start-up, pie0 user instructions, Zen 1 (startup min)", "before": 108620, "after": 107950, "unit": "instr", "measured": true},
-  {"kind": "faults", "what": "libniji dynamic start-up, pie3 user page faults, Zen 1", "before": 54, "after": 51, "unit": "faults", "measured": true},
-  {"kind": "size", "what": "Private_Dirty after 8 threads allocate, free and join (1p, Zen 1)", "before": 5176, "after": 3312, "unit": "kB", "measured": true}
+  {
+   "kind": "unblock",
+   "what": "snapshot 2026-12-17.1 carries libniji#44 items 2-4 (Firefox sandbox), the trust and catalog fixes and #42 P2 to Yohane's last package cycle",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "libniji dynamic start-up, pie0 user instructions, Zen 1 (startup min)",
+   "before": 108620,
+   "after": 107950,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "libniji dynamic start-up, pie3 user page faults, Zen 1",
+   "before": 54,
+   "after": 51,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "size",
+   "what": "Private_Dirty after 8 threads allocate, free and join (1p, Zen 1)",
+   "before": 5176,
+   "after": 3312,
+   "unit": "kB",
+   "measured": true
+  }
  ]
 }

@@ -40,7 +40,8 @@ The footprint test counts page-cache text of a tmpfs / not-yet-written-back bina
 window); after `sync` both 44-52 kB dirty. Known-red #169 to next-keeper (test fix: sum writable/anon Private_Dirty).
 
 ## Gate
-release-snapshot-1217a-gate-b1 on keke n1 at fe196971d (A-114..A-117 head).
+b1 release-snapshot-1217a-gate-b1 (keke n1, fe196971d): rc 1, 14/14 tests passed but cargo xtask static lab-names failed (A-117 named
+build hosts). Fixed in d0fd90155 (CPU class wording). b2 release-snapshot-1217a-gate-b2 on keke n1 at the records head (this commit).
 
 ## Not done / optional
 None of the NEEDED steps is open. Optional: ybuild.sh should grep the .build file itself (KNOWLEDGE).
