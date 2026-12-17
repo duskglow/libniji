@@ -5,8 +5,8 @@ Branch `task/xtask-role-skip-issued` (from origin/next f4e137897).
 ## What changed
 - `tools/role-local-files`: the one list of role-local names (target, .git, .synced, .released, .issued, .changed,
   .changed.hdr, .changed.xtask, .changed.abi). One name per line, `#` comment lines.
-- `xtask/src/precheck.rs`: `role_skip` reads that file (compiled in with `include_str!`, so the product cache key
-  takes it; no runtime read that can fail) instead of a hard-coded `matches!`; `.issued` is now skipped.
+- `xtask/src/precheck.rs`: `role_skip` reads that file (compiled in with `include_str!`, so cargo rebuilds xtask
+  when the file changes; no runtime read that can fail) instead of a hard-coded `matches!`; `.issued` is now skipped.
 - Tests: `the_sync_files_are_not_role_content` names `.issued` (and `.issued.new`, `src/.issued` stay content);
   new `a_sync_rewriting_only_role_local_files_leaves_no_stale_files` (every listed name newer than the job: no
   stale files; a newer source file still counts).
