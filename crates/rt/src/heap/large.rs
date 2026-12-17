@@ -168,7 +168,28 @@ impl Heap {
     /// cache keeps at most [`LARGE_KEEP`] blocks and [`LARGE_KEEP_BYTES`]. The bound is read
     /// without a lock, so racing frees can pass it by a block each. Only `k`'s own blocks are
     /// dropped: when other caches hold the bound, the block goes.
+    #[inline]
     fn keep_freed<M: Mode, S: Sys, P: Pages>(
+        &self, m: M, sys: &S, pages: &P, k: &Cache<'_>, addr: usize, len: usize,
+    ) -> bool {
+        let kept = Kept(k);
+        if kept.n() != 0 {
+            return self.keep_beside(m, sys, pages, k, addr, len);
+        }
+        // Nothing kept, as in a hot loop of one size: nothing to age or make room in.
+        kept.tick();
+        if len > LARGE_KEEP_BYTES || self.large_kept.load(Relaxed) + len > self.large_bound.load(Relaxed) {
+            return false;
+        }
+        kept.push(addr, len);
+        m.add(&self.large_kept, len, Relaxed);
+        true
+    }
+
+    /// [`Heap::keep_freed`] when cache `k` keeps blocks already: out of line, so the empty case
+    /// stays small.
+    #[inline(never)]
+    fn keep_beside<M: Mode, S: Sys, P: Pages>(
         &self, m: M, sys: &S, pages: &P, k: &Cache<'_>, addr: usize, len: usize,
     ) -> bool {
         let kept = Kept(k);
