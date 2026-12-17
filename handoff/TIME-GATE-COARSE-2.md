@@ -22,14 +22,14 @@ Branch `task/time-gate-coarse-2` (continues `task/time-gate-coarse`); head: see
 - D-7.27 names the guard and the leg-2 plants file.
 
 ## Proof
-- Plants `handoff/TIME-GATE-COARSE-2-plants.txt`: 6/6 CAUGHT by their messages (job tgc2-plants3,
-  head dca3ffbd5). The four `guard-elapsed-*` put an elapsed-time guard (500 ms, coarse clock)
+- Plants `handoff/TIME-GATE-COARSE-2-plants.txt`: 6/6 CAUGHT by their messages (tgc2-plants3 on dca3ffbd5; tgc2-plants4 reruns them on the final head,
+  d829c93b6). The four `guard-elapsed-*` put an elapsed-time guard (500 ms, coarse clock)
   back into the helper; the forced second makes each test's stale assertion fail.
 - Flake check: `cargo xtask affected --run --repeat 200 --only s07_locale_clauses,s23_time_clauses,reload`
   200 rounds, 0 failures: 25 (tgc2-repeat2, head a26f5cb9f, the same test code but a lint
   attribute) and 38 (tgc2-repeat3, dca3ffbd5) under the gate's and plants' load, then 137
   (tgc2-repeat4, dca3ffbd5) alone. Each round runs the three whole binaries (`--only` has no
-  test-name filter). Every round's first attempt crosses a forced second, so the retry path runs
+  test-name filter). tgc2-repeat5 runs all 200 again on the final head. Every round's first attempt crosses a forced second, so the retry path runs
   every time.
 - Gate tgc2-gate4 (dca3ffbd5): 29/30 suites ok; the one red was
   `hot_text_products::init_dynamic_empty_main_stays_within_its_instruction_bound` (Haswell-EP
