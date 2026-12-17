@@ -1047,7 +1047,9 @@ fn release_mapping(d: &Thread) {
         return;
     }
     if !d.has(DESC_USER_STACK) && CACHE_BYTES.load(Relaxed) + len <= CACHE_MAX {
-        drop_stack_pages(d);
+        if CACHE.load(Relaxed) != 0 {
+            drop_stack_pages(d);
+        }
         let _g = RECYCLE.lock(&CSys);
         d.next.store(CACHE.load(Relaxed), Relaxed);
         CACHE.store(addr_of(d), Relaxed);
@@ -1058,9 +1060,10 @@ fn release_mapping(d: &Thread) {
 }
 
 /// Give back the pages a cached mapping's stack used (D-22.9): from the guard's top to
-/// [`STACK_KEEP`] below the stack's top, never the TLS block, descriptor or key area above it, so
-/// a cache of exited threads keeps at most a page of each stack dirty. One `madvise` per cached
-/// thread; reuse needs no stack contents.
+/// [`STACK_KEEP`] below the stack's top, never the TLS block, descriptor or key area above it.
+/// Called for a mapping that joins a non-empty cache: the cache's first mapping keeps its pages,
+/// so a create+exit loop (which reuses that one at once) makes no call, and after a burst all
+/// but one stack keep at most a page dirty. Reuse needs no stack contents.
 fn drop_stack_pages(d: &Thread) {
     let lo = d.map_base.load(Relaxed) + d.guard.load(Relaxed);
     let top = (d.stack_lo.load(Relaxed) + d.stack_size.load(Relaxed)).saturating_sub(STACK_KEEP);
@@ -1083,7 +1086,9 @@ fn sweep_locked() {
             }
             let (base, len) = (d.map_base.load(Relaxed), d.map_len.load(Relaxed));
             if !d.has(DESC_USER_STACK) && CACHE_BYTES.load(Relaxed) + len <= CACHE_MAX {
-                drop_stack_pages(d);
+                if CACHE.load(Relaxed) != 0 {
+                    drop_stack_pages(d);
+                }
                 d.next.store(CACHE.load(Relaxed), Relaxed);
                 CACHE.store(a, Relaxed);
                 CACHE_BYTES.fetch_add(len, Relaxed);
