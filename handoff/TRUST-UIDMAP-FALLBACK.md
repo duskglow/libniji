@@ -1,7 +1,7 @@
 # TRUST-UIDMAP-FALLBACK handoff
 
-Branch `task/trust-uidmap-fallback`, code at 273addd83; jobs (gate rc 0, plants 1 CAUGHT) and precheck (rc 0) on a39da5728 (adds only this file and the
-report). Role shiki:~/w/sh3. Jobs: `trust-uidmap-fallback-gate` (direct tier), `trust-uidmap-fallback-plants`.
+Branch `task/trust-uidmap-fallback`, code at 32f5e8498 (D-X.1010, the issued id; D-X.1009 was never issued). Jobs on the tip (only this
+report on top): `trust-uidmap-fallback-gate-2`, `trust-uidmap-fallback-plants-2` on shiki (role sh3). Superseded: `-gate` and `-plants` (green on the D-X.1009 tree).
 
 ## What changed
 - `crates/core/src/time.rs`: `unmapped_owner[_in]` renamed `owner_map[_in]` (owe #825). When overflowuid cannot be
