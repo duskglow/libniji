@@ -1085,6 +1085,56 @@ fn rw_page_end_fragment_leaves_the_loader_no_tail_to_zero() {
     assert!(rw_file_tail_errors("").is_err_and(|e| e == "no PT_LOAD"));
 }
 
+/// COPYRELOC-ALIGN-GUARD (D-X.1012; no spec clause: layout of the products): an exported 8-byte object placed
+/// on a page in a page-aligned `.data1` (one of two `.data1` sections of its object) gives a program that
+/// copy-relocates it a page-aligned `.bss`, and [`copyreloc::copy_object_errors`] names it. Renamed by
+/// [`copyreloc::rename_copy_objects`] (its section only, the alignment of a placed lead lowered to 16) and
+/// laid out by [`RW_FILE_TO_PAGE_END`], it still sits on a page, but the program's copy is aligned to 16 at
+/// most and the check passes.
+#[test]
+fn copy_objects_keep_program_copies_small_aligned() {
+    let dir = std::env::temp_dir().join(format!("niji-copyreloc-{}", std::process::id()));
+    fs::create_dir_all(&dir).expect("temp dir");
+    let file = |n: &str, text: &str| {
+        let p = dir.join(n);
+        fs::write(&p, text).expect("write");
+        p
+    };
+    let src = file("obj.s", "\t.section .data1,\"aw\",@progbits\n\t.balign 4096\nniji_fill:\n\t.fill 4096,1,1\n\t.section .data1,\"aw\",@progbits,unique,1\n\t.balign 4096\n\t.globl niji_obj\n\t.type niji_obj,@object\n\t.size niji_obj,8\nniji_obj:\n\t.quad 1\n\t.section .note.GNU-stack,\"\",@progbits\n");
+    let (frag, vers) = (file("rw-end.ld", RW_FILE_TO_PAGE_END), file("v.map", "V1 { global: niji_obj; local: *; };\n"));
+    let main = file("main.c", "extern long niji_obj;\nint main(void) { return (int)niji_obj; }\n");
+    let obj = dir.join("obj.o");
+    assert!(Command::new("cc").arg("-c").arg(&src).arg("-o").arg(&obj).status().expect("cc").success());
+    let out = |args: &[&str], f: &Path| String::from_utf8_lossy(&Command::new("readelf").args(args).arg(f).output().expect("readelf").stdout).into_owned();
+    // The program's `.bss` alignment and the check's verdict for the library linked from `o`.
+    let link = |o: &Path, tag: &str| -> (u64, Result<usize, String>) {
+        let so = dir.join(format!("lib{tag}.so"));
+        let ok = Command::new("cc").args(["-shared", "-nostdlib"]).arg(format!("-Wl,-T,{}", frag.display())).arg(format!("-Wl,--version-script={}", vers.display())).arg(o).arg("-o").arg(&so).status().expect("cc");
+        assert!(ok.success(), "{tag}: library link failed");
+        let exe = dir.join(format!("main-{tag}"));
+        assert!(Command::new("cc").arg("-no-pie").arg(&main).arg(&so).arg("-o").arg(&exe).status().expect("cc").success(), "{tag}: program link failed");
+        assert!(out(&["-rW"], &exe).contains("R_X86_64_COPY"), "{tag}: no copy relocation");
+        let bss = out(&["-SW"], &exe).lines().find(|l| l.contains(" .bss ")).and_then(|l| l.split_whitespace().last()?.parse().ok()).expect(".bss");
+        (bss, copyreloc::copy_object_errors(&out(&["-SW"], &so), &out(&["-W", "--dyn-syms"], &so)))
+    };
+    let (bss, verdict) = link(&obj, "plain");
+    assert_eq!(bss, 4096, "the hazard this guards against is gone from the linker; revisit D-X.1012");
+    assert!(verdict.as_ref().is_err_and(|e| e.contains("niji_obj") && e.contains("aligned to 4096")), "{verdict:?}");
+    let mut bytes = fs::read(&obj).expect("object");
+    let names = copyreloc::rename_copy_objects(&mut bytes, &BTreeSet::from(["niji_obj".to_string()])).expect("rename");
+    assert_eq!(names, ["niji_obj"]);
+    let moved = dir.join("moved.o");
+    fs::write(&moved, bytes).expect("write");
+    let secs = out(&["-SW"], &moved);
+    assert!(secs.contains(".niji_copy.niji_obj") && secs.contains(" .data1 "), "only the object's section renamed: {secs}");
+    let (bss, verdict) = link(&moved, "moved");
+    let syms = out(&["-W", "--dyn-syms"], &dir.join("libmoved.so"));
+    assert!(syms.lines().any(|l| l.contains("niji_obj") && l.split_whitespace().nth(1).is_some_and(|v| v.ends_with("000"))), "the object no longer on a page; the test no longer sees the case: {syms}");
+    assert!(bss <= copyreloc::COPY_ALIGN_MAX, "program .bss aligned to {bss}");
+    assert_eq!(verdict, Ok(1));
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// D-27.10 (no spec clause: start-up internals): the static-PIE start object passes with
 /// PC-relative references to `main` and the relocating start, and fails with a GOT-typed
 /// one or when it calls `__libc_start_main` instead.

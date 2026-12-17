@@ -39,6 +39,8 @@ pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<
     check_segment_gaps(so)?;
     check_executable_segment(so)?;
     check_rw_file_page_end(so)?;
+    let copies = super::copyreloc::check_copy_objects(so)?;
+    println!("so: {copies} linkable exported objects: each program copy aligned to at most twice its own or {}, the writable ones in {} (D-X.1012)", super::copyreloc::COPY_ALIGN_LIMIT, super::copyreloc::COPY_SECTION);
     let relro = check_relocated_data(so)?;
     // D-X.1002: the RELRO ratchet (docs/plans/RELRO-TABLES.md), on every link (the relink is the one published).
     let warning = relro_bound_errors(&relro, c).map_err(|e| format!("{}: {e}", so.display()))?;
@@ -95,7 +97,11 @@ pub(super) fn exported_names(scopes: &BTreeMap<(String, String), String>) -> BTr
 /// `so.` phase sections (getopt's state, D-X.226, D-X.243). `tag` keeps each link's work directories apart.
 pub(super) fn prepare_libc_so_input(archive: &Path, product: &Path, tag: &str, input: &Path, scopes: &BTreeMap<(String, String), String>) -> Result<(), String> {
     weaken_names_in_archive(archive, &product.join(format!("weaken-so{tag}")), input, &weak_names(scopes)?)?;
-    crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), input, &product.join(format!("reloc-data-work{tag}")), &exported_names(scopes))?;
+    let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
+    crate::coldbss::move_relocated_data(&ar, input, &product.join(format!("reloc-data-work{tag}")), &exported_names(scopes))?;
+    // D-X.1012: the exported writable objects into their own small-aligned section (RW_FILE_TO_PAGE_END).
+    let moved = super::copyreloc::move_copy_objects(&ar, input, &product.join(format!("copy-objects-work{tag}")), &exported_names(scopes))?;
+    println!("so: {} copy-relocatable objects in {} (D-X.1012): {}", moved.len(), super::copyreloc::COPY_SECTION, moved.join(" "));
     Ok(())
 }
 

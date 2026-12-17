@@ -501,7 +501,10 @@ pub(super) const PLT_AFTER_TEXT: &str = "SECTIONS\n{\n  .plt : { *(.plt) *(.iplt
 /// so the writable PT_LOAD's file part ends on a page and `.bss` starts the next one. A loader zeroes the bytes
 /// from the file part's end to that page's end at every load, a memset whose length (0 to 4095 bytes, so its
 /// cost) followed the layout; with no such bytes it zeroes nothing. 4 KiB: the x86-64 page.
-pub(super) const RW_FILE_TO_PAGE_END: &str = "SECTIONS\n{\n  .data1 : { *(.data1) . = ALIGN(0x1000); }\n}\nINSERT AFTER .data;\n";
+/// D-X.1012: the copy-relocatable objects follow `.data1` in their own output sections, by alignment then name
+/// ([`super::copyreloc`]): those with file bytes end the file part on the page (the `ALIGN` leaves the section's
+/// alignment theirs), the zero-initialised ones start the zero part, before `.bss`.
+pub(super) const RW_FILE_TO_PAGE_END: &str = "SECTIONS\n{\n  .data1 : { *(.data1) }\n  .niji_copy : { *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.niji_copy.*))) . = ALIGN(0x1000); }\n  .niji_copy_bss : { *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.niji_copy_bss.*))) }\n}\nINSERT AFTER .data;\n";
 
 /// The linker-script fragment that ends libc.so.6's RELRO with `.dynamic`, which the loader reads but never
 /// writes: the relocated sections (`.data.rel.ro`, `.got`) come first and take the fewest pages, so a tail of
