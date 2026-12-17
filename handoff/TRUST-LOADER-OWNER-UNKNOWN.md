@@ -41,5 +41,24 @@ If any job is red, read its log on the role and fix it. Otherwise nothing is lef
 - Direct gate NOT finished. gate4 failed in its native pass set-up: xtask was deleted while the plants job ran at the same time (a job collision). gate5 and gate6 (gate6 with CARGO_BUILD_JOBS=8) were each SIGTERMed (rc 143, around 14-15 min, peak 17.2G/16.3G against the 16G guard) right after `test -p niji-locale`. The wrapper printed no "gate: peak memory" line, so it was killed from outside; the cause was not found. Passed before the kill: niji, niji (products, native), niji-boundary (all four), niji-ld (two), niji-legacy, niji-locale. Not run: niji-products (18), niji-rt (primitives, unwind), xtask (23), test set niji-boundary+ld, conformance s23_timefmt/s23_tzfresh/s23_tz_secure/s23_zones.
 - `--only` takes test target names (for example `primitives,unwind`), not crate names (gate7 rc 1 at once: "no test target niji-rt").
 
+## Gate status (leg 2)
+- Likely cause of the rc 143 kills (not confirmed: dmesg and the system journal can't be read without root): the gate
+  scope reached its 16G MemoryMax. In gate4, gate5 and gate6, memory.peak was 17.19e9 B, which is the 16 GiB limit
+  itself, and anon was sampled at up to 16.27e9 B with no swap. niji-locale took 318 s in gate6 against about 50 s
+  before, which fits thrashing. A cgroup OOM kill makes systemd stop the whole scope (TERM), and that ends the
+  wrapper before it prints its peak line. No CAPPED or PREEMPT line was in any log. kill-mine (cwd ~/w/n1) can't
+  reach n2.
+- I ran the targets left after niji-locale in two pieces on the same tree (code b2b75964a), each under `~/bin/gate 16G`:
+  - `trust-loader-owner-unknown-tlou-gate8p`: the 18 niji-products targets. rc 0, 91 passed, 71 ignored, 1 SKIPPED
+    line, peak 3.2G, oom_kill=0.
+  - `trust-loader-owner-unknown-tlou-gate8r`: primitives and unwind, the 4 s23 conformance programs, and
+    `cargo test -p niji-boundary --features ld --lib` (the test set, which `--only` can't name). rc 0, 19 + 4 + 38
+    passed, peak 1.2G.
+  - `trust-loader-owner-unknown-tlou-gate8t`: `cargo test -p niji-trust --lib` (the `lib: niji-trust` row; its crate
+    comes after niji-locale, so gate6 never got to it). rc 0, 17 passed, `unknown_loader_mapping_admits_nothing`
+    included.
+- Between gate6 (up to niji-locale) and the two pieces, every target in `affected --list` is green. The xtask tests,
+  fuzz-check and static ran green in gate6 and precheck4.
+
 ## Exact next step
-Find what SIGTERMs the gate after niji-locale (jobs.tsv, ~/bin/gate, the next target, which is probably the niji-products build). Then run the remaining targets: `cargo xtask affected --run --only <target names from --list>` in pieces under `~/bin/gate 16G`, or run the whole gate again if the cause was transient. Then `ops handback-check TRUST-LOADER-OWNER-UNKNOWN --head <sha> --jobs "<labels>"` and hand back. No code change is expected.
+None for the code. Hand-back.
