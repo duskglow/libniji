@@ -187,7 +187,11 @@ DYN_START_RATIO/AMD EPYC 7551 32-Core Processor	13467/12278	user instructions of
 # START-UP-RESIDUALS: release 16524 -> 16489, the measured gain of the loader's load/finish split on this CPU (kit empty main, release, exact over 3 rounds of 101: 159539 -> 159199 user instructions, -340, against 98324: -35 ten-thousandths); fast not measured, unchanged.
 # LD-START-TABLE-WALKS on top of that (merge of next): both rows lowered by its Haswell-EP 2,254 (fast 17652 -> 15398,
 # release 16489 -> 14235).
-DYN_START_RATIO/Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	13655/12492	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Haswell-EP
+# DYN-RATIO-HASWELL-TIGHTEN: fast was more than 10% under (the test asked for the tightening). Measured on next 5817c19f5
+# (this test, three passes each, every pass identical): fast 12257 (about 120,516 user instructions), release 11297
+# (111,078 user instructions; the host C library 98,325). Tightened to the measured ratio plus 5, as the Zen 1 row
+# (fast 13655 -> 12262, release 12492 -> 11302). The gain landed with next's recent start-up work; not attributed.
+DYN_START_RATIO/Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	12262/11302	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Haswell-EP
 
 # Skylake-SP host (history: the DYN_START_RATIO/* block).
 DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	13182/12093	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Skylake-SP
