@@ -107,14 +107,15 @@ If any job is red, read its log on the role and fix it. Otherwise nothing is lef
     gate10 kept the baseline's niji-test. Tooling bug, INFORMATIONAL (not this story's to fix).
   - Every other target in gate10/gate11 is green on code b2b75964a (role head a45311698).
 
-## Exact next step (leg 4)
-1. Get target/niji-test rebuilt from this branch on n2. Find how `xtask so` skips its product cache
-   (`grep -n "product cache" xtask/src/so/*.rs`: an env var or flag) and run `cargo xtask so` that way once (jobrun
-   kind `test`), or ask the coordinator. Never delete target/niji-test again (the cache hit does not restore it).
-2. Then run the full direct gate: `~/bin/gate 24G sh -c "cd ~/w/n2 && cargo xtask affected --run --base origin/next"`
-   (label tlou-gate12). 16G can't pass the niji-locale products step on next or here (#13314); say so in the
-   hand-back.
-3. Hand back COMPLETE with JOBS gate12, plants4, precheck4 (plus gate8p/8r/8t if handback-check wants them).
-   SUPERSEDED: gate4 (job collision), gate5/gate6/gate8f (16G OOM, on next too), gate10 (stale niji-test from the
-   baseline swap), gate11 (niji-test missing after the cache hit), locref9/locref9b (memory probes, rc 143 by
-   design). INFORMATIONAL: #13314 memory and the product-cache niji-test gap.
+## Leg 4: direct gate green
+- `NIJI_SO_CACHE=0` turns the product cache off (xtask/src/so_cache.rs `OFF_ENV`). With it the full build also
+  rebuilds target/niji-test.
+- `trust-loader-owner-unknown-tlou-gate12` on n2: `~/bin/gate 24G` with `NIJI_SO_CACHE=0 cargo xtask affected --run
+  --base origin/next`. Code b2b75964a, role synced from 1a582d683. rc 0: 19 suites ok, 5583 passed, 0 failed,
+  90 ignored, conformance 4/4, 3 SKIPPED lines, peak 18G, oom_kill=0. niji-locale products targets ok (184 s).
+- Superseded: gate4 (job collision), gate5/gate6/gate8f (16G OOM, on next too, #13314), gate10 (stale niji-test
+  after the baseline swap), gate11 (niji-test missing after the cache hit), locref9/locref9b (memory probes,
+  rc 143 by design). gate8p/8r/8t are covered by gate12.
+
+## Next step
+None. Hand back COMPLETE with JOBS gate12, plants4, precheck4.
