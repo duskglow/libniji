@@ -170,11 +170,11 @@ pub struct Who<R: FnOnce() -> u32, F: FnOnce() -> Option<u32>, U: FnOnce(u32) ->
     pub real_uid: R,
     /// The owner of the loader's file; `None`: unknown (no one is admitted by it).
     pub loader_owner: F,
-    /// Given a file's owner: whether it is the overflow user ID outside every range of the
-    /// process's `uid_map` ([`OwnerMap::Unmapped`]: a file it owns belongs to no user the
-    /// namespace has, so no one inside can write it). Only that answer admits; asked only when
-    /// not secure (D-X.281).
-    pub unmapped_owner: U,
+    /// Given a file's owner: what the user namespace shows it to be ([`OwnerMap`]). Only
+    /// [`OwnerMap::Unmapped`] admits (an ID outside every range of the process's `uid_map`, shown
+    /// for an owner the namespace does not have, so no one inside can write the file); asked only
+    /// when not secure (D-X.281, D-X.1009).
+    pub owner_map: U,
 }
 
 /// The [`Who`] of a probe-free query: secure, root only, no loader owner known.
@@ -183,12 +183,12 @@ pub type RootOnly = Who<fn() -> u32, fn() -> Option<u32>, fn(u32) -> OwnerMap>;
 impl RootOnly {
     /// Only root's files pass.
     pub const fn root_only() -> Self {
-        Who { secure: true, real_uid: || 0, loader_owner: || None, unmapped_owner: |_| OwnerMap::Unknown }
+        Who { secure: true, real_uid: || 0, loader_owner: || None, owner_map: |_| OwnerMap::Unknown }
     }
 }
 
-/// What the user namespace shows a file's owner to be: the answer of the overflow probe
-/// (`niji::time::unmapped_owner`). "Could not tell" is an answer of its own, so no caller can take
+/// What the user namespace shows a file's owner to be: the answer of the owner probe
+/// (`niji::time::owner_map`). "Could not tell" is an answer of its own, so no caller can take
 /// it for either of the others: each takes the answer that admits nothing for it (D-X.1008).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[must_use]
@@ -196,15 +196,17 @@ pub enum OwnerMap {
     /// A user the namespace has: an owner that is not the overflow ID, or the overflow ID inside
     /// a range of `uid_map`.
     Mapped,
-    /// The overflow ID, outside every range of `uid_map`: the owner is a user the namespace does
-    /// not have.
+    /// An ID outside every range of `uid_map`, which a stat shows only as the overflow ID for an
+    /// owner the namespace does not have (user_namespaces(7)): the owner is not one of its users.
     Unmapped(Unmapped),
-    /// Not known: the overflow ID or `uid_map` could not be read (refused, absent, a failed or
-    /// short read), or the map could not be parsed ([`UidMapScan`]).
+    /// Not known: `uid_map` was needed (the owner is the overflow ID, or that ID could not be
+    /// read) and could not be read (refused, absent, a failed or short read), or the map could
+    /// not be parsed ([`UidMapScan`]).
     Unknown,
 }
 
-/// The overflow user ID, proven unmapped: only [`UidMapScan::finish`] makes one.
+/// An owner ID (the overflow ID) proven outside every `uid_map` range: only
+/// [`UidMapScan::finish`] makes one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Unmapped(u32);
 
@@ -222,7 +224,8 @@ const MAP_LINE: usize = 48;
 const MAP_LINES: usize = 340;
 
 /// Scans `/proc/self/uid_map` (user_namespaces(7): lines of "inside outside count") for one user
-/// ID, the overflow ID, fed in pieces of any size. Fails closed: a line that is too long or
+/// ID, a file owner's (the overflow ID, or any owner when that ID could not be read), fed in
+/// pieces of any size. Fails closed: a line that is too long or
 /// malformed, or a map of more lines than the kernel allows, gives [`OwnerMap::Unknown`].
 pub struct UidMapScan {
     uid: u32,
@@ -234,7 +237,7 @@ pub struct UidMapScan {
 }
 
 impl UidMapScan {
-    /// A scan for the overflow ID `uid` (`/proc/sys/kernel/overflowuid`).
+    /// A scan for the owner ID `uid`.
     pub const fn new(uid: u32) -> Self {
         Self { uid, line: [0; MAP_LINE], len: 0, lines: 0, mapped: false, bad: false }
     }
@@ -303,17 +306,17 @@ fn number(f: &[u8]) -> Option<u32> {
     core::str::from_utf8(f).ok()?.parse().ok()
 }
 
-/// The loader owner clause's owner for a loader file owned by `uid`: `uid` only when `unmapped`
+/// The loader owner clause's owner for a loader file owned by `uid`: `uid` only when `owner_map`
 /// shows it is a user the namespace has ([`OwnerMap::Mapped`]); `None` (no one is admitted by the
 /// clause) when it is the overflow ID shown for an unmapped owner (D-X.281) and when that cannot be
-/// told (D-X.1008). Root's loader asks `unmapped` nothing: the clause is reached only for a file
+/// told (D-X.1008). Root's loader asks `owner_map` nothing: the clause is reached only for a file
 /// root does not own, so whether root is also the overflow ID cannot change a verdict, and no
 /// /proc file is read for it (D-X.1007).
-pub fn loader_owner_of(uid: u32, unmapped: impl FnOnce(u32) -> OwnerMap) -> Option<u32> {
+pub fn loader_owner_of(uid: u32, owner_map: impl FnOnce(u32) -> OwnerMap) -> Option<u32> {
     if uid == 0 {
         return Some(0);
     }
-    match unmapped(uid) {
+    match owner_map(uid) {
         OwnerMap::Mapped => Some(uid),
         OwnerMap::Unmapped(_) | OwnerMap::Unknown => None,
     }
@@ -330,7 +333,7 @@ fn owner_ok<R: FnOnce() -> u32,
 ) -> bool {
     uid == 0
         || (!who.secure
-            && (uid == (who.real_uid)() || matches!((who.unmapped_owner)(uid), OwnerMap::Unmapped(u) if u.uid() == uid)))
+            && (uid == (who.real_uid)() || matches!((who.owner_map)(uid), OwnerMap::Unmapped(u) if u.uid() == uid)))
         || (who.loader_owner)() == Some(uid)
 }
 
@@ -457,7 +460,7 @@ mod tests {
                 asked.set(true);
                 loader
             },
-            unmapped_owner: |_| OwnerMap::Unknown,
+            owner_map: |_| OwnerMap::Unknown,
         };
         (verdict(kind, f, who), asked.get())
     }
@@ -510,7 +513,7 @@ mod tests {
                 secure,
                 real_uid: || REAL,
                 loader_owner: || None,
-                unmapped_owner: |u| if u == 65534 { scan(map, 7) } else { OwnerMap::Mapped },
+                owner_map: |u| if u == 65534 { scan(map, 7) } else { OwnerMap::Mapped },
             };
             verdict(Kind::Zone, &f, who)
         };
@@ -528,7 +531,7 @@ mod tests {
             secure: false,
             real_uid: || REAL,
             loader_owner: || None,
-            unmapped_owner: |u| if u == 65534 { scan(rootless, 64) } else { OwnerMap::Mapped },
+            owner_map: |u| if u == 65534 { scan(rootless, 64) } else { OwnerMap::Mapped },
         };
         assert_eq!(verdict(Kind::Zone, &other, who), Verdict::Ignored(Reason::Owner));
     }
@@ -606,7 +609,7 @@ mod tests {
                 secure: true,
                 real_uid: || REAL,
                 loader_owner: || loader_owner_of(65_534, |_| answer),
-                unmapped_owner: |_| answer,
+                owner_map: |_| answer,
             };
             verdict(Kind::Cache, &f, who)
         };

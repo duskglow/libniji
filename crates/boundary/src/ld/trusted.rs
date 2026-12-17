@@ -14,10 +14,10 @@ pub(crate) use crate::trusted::{Opened, report_ignored};
 /// policy trusts it for the process ([`crate::trusted::open_judged`], with the loader's view
 /// mapper).
 ///
-/// The owner clause asks `unmapped` (D-X.281: the overflow ID, proven outside every `uid_map`
+/// The owner clause asks `owner_map` (D-X.281: an owner, the overflow ID, proven outside every `uid_map`
 /// range) and `loader_owner` only when root and the real user did not match, each at most once.
-pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32, loader_owner: impl FnOnce() -> Option<u32>, unmapped: impl FnOnce(u32) -> OwnerMap) -> Opened {
-    let who = Who { secure, real_uid: || real_uid, loader_owner, unmapped_owner: unmapped };
+pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32, loader_owner: impl FnOnce() -> Option<u32>, owner_map: impl FnOnce(u32) -> OwnerMap) -> Opened {
+    let who = Who { secure, real_uid: || real_uid, loader_owner, owner_map };
     crate::trusted::open_judged(path, |facts| trust::verdict(kind, facts, who), |fd, len| map_view(fd, len).ok())
 }
 
@@ -35,11 +35,11 @@ fn loader_owner(path_addr: usize) -> Option<u32> {
     if crate::ffi_sys::niji_sys_newfstatat(AT_FDCWD, path, core::ptr::from_mut(&mut st).cast::<c_void>(), 0) != 0 {
         return None;
     }
-    trust::loader_owner_of(st.uid, unmapped_owner)
+    trust::loader_owner_of(st.uid, owner_map)
 }
 
-fn unmapped_owner(uid: u32) -> OwnerMap {
-    niji::time::unmapped_owner(&crate::sys::CSys, uid)
+fn owner_map(uid: u32) -> OwnerMap {
+    niji::time::owner_map(&crate::sys::CSys, uid)
 }
 
 /// Whether `LD_DEBUG` (the start's environment at `envp`) asks for the `trust` category.
@@ -52,7 +52,7 @@ fn debug_trust(envp: usize) -> bool {
 /// made). The one entry the loader's readers use (D-X.254, M1/M2).
 pub(super) fn system_file(kind: Kind, path: &[u8]) -> Option<(&'static [u8], Identity)> {
     let (secure, real_uid, interp, envp, name) = super::state::trust_facts();
-    match open_trusted(kind, path, secure, real_uid, || loader_owner(interp), unmapped_owner) {
+    match open_trusted(kind, path, secure, real_uid, || loader_owner(interp), owner_map) {
         Opened::Mapped(f, id) => Some((f, id)),
         Opened::Absent | Opened::Unmapped => None,
         Opened::Ignored(why, id) => {

@@ -2,13 +2,15 @@
 //! (D-X.281) is read only for a file whose owner is neither root nor the real user, at most once
 //! per process, and a refused read is silent and admits nothing; a refused open of
 //! `/proc/self/uid_map` is made once per image (D-X.1007); a failed read is its own answer
-//! (unknown), which admits nothing, not even as the loader owner's (D-X.1008). Each case runs in a
+//! (unknown), which admits nothing, not even as the loader owner's (D-X.1008); when only the
+//! overflow ID cannot be read, `uid_map` alone gives a successful read's answer (D-X.1009). Each case runs in a
 //! child of its own (this binary again, `NIJI_TEST_OU_CASE`), whose process-wide cache no other
 //! test has touched; opens are counted with `Faulty` plans on `openat`. no spec clause
 //! (user_namespaces(7) for the overflow ID and `uid_map`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
 
-use niji::time::{OverflowUid, unmapped_owner, unmapped_owner_in};
+use niji::time::{self, OverflowUid, owner_map, owner_map_in};
+use std::os::unix::fs::MetadataExt;
 use niji::trust_report::judge_file;
 use niji_boundary::sys::CSys;
 use niji_kernel::errno::Errno;
@@ -34,7 +36,7 @@ fn zone(uid: u32, ino: u64) -> Facts {
 
 /// Whether a fresh read (a cache of the test's own) finds the overflow ID unmapped here.
 fn unmapped_here() -> bool {
-    matches!(unmapped_owner_in(&OverflowUid::new(), &CSys, overflow()), OwnerMap::Unmapped(_))
+    matches!(owner_map_in(&OverflowUid::new(), &CSys, overflow()), OwnerMap::Unmapped(_))
 }
 
 /// The child's work for its case; `ok:<case>` or `skip:<why>` goes to stdout.
@@ -49,6 +51,8 @@ fn children() {
         "uid_map_refused" => uid_map_refused(),
         "uid_map_absent" => uid_map_absent(),
         "loader" => loader(),
+        "fallback" => fallback(),
+        "both_refused_zone" => both_refused_zone(),
         other => panic!("unknown case {other}"),
     }
 }
@@ -65,8 +69,8 @@ fn owners() {
     }
     assert_eq!(sys.injected(), 0, "root's and the real user's files opened something");
     let other = (4242..).find(|u| *u != me && *u != overflow()).unwrap();
-    assert_eq!(unmapped_owner(&sys, other), OwnerMap::Unknown, "refused overflowuid");
-    assert_eq!(sys.injected(), 1, "control: a third owner reads the overflow ID");
+    assert_eq!(owner_map(&sys, other), OwnerMap::Unknown, "refused overflowuid and uid_map");
+    assert_eq!(sys.injected(), 2, "control: a third owner reads the overflow ID, then uid_map");
     println!("\nok:owners");
 }
 
@@ -84,7 +88,7 @@ fn once() {
     assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
     assert_eq!(judge_file(&sys, Kind::Zone, &zone(ov, 2), false, ZONE), Verdict::Use, "first verdict");
     assert_eq!(judge_file(&sys, Kind::Zone, &zone(ov, 3), false, ZONE), Verdict::Use, "second verdict");
-    assert_eq!(unmapped_owner(&sys, ov.wrapping_add(1)), OwnerMap::Mapped);
+    assert_eq!(owner_map(&sys, ov.wrapping_add(1)), OwnerMap::Mapped);
     assert_eq!(sys.injected(), 0, "the overflow ID was read more than once");
     // A secure process still takes it from no one.
     assert_eq!(judge_file(&sys, Kind::Zone, &zone(ov, 4), true, ZONE), Verdict::Ignored(Reason::Owner));
@@ -99,10 +103,11 @@ fn refused() {
     let sys = Faulty::new(CSys);
     assert!(sys.fail("openat", Errno::EACCES, 0, 8));
     assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
-    assert_eq!(unmapped_owner(&sys, ov), OwnerMap::Unknown, "refused read");
-    assert_eq!(unmapped_owner(&sys, ov), OwnerMap::Unknown, "after a refused read");
-    // One open refused, then nothing: no retry, and no report (a report is a `sendto`, counted).
-    assert_eq!(sys.injected(), 1, "the refused read was retried or reported");
+    assert_eq!(owner_map(&sys, ov), OwnerMap::Unknown, "refused read");
+    assert_eq!(owner_map(&sys, ov), OwnerMap::Unknown, "after a refused read");
+    // Two opens refused (overflowuid, then uid_map, D-X.1009), then nothing: no retry, and no
+    // report (a report is a `sendto`, counted).
+    assert_eq!(sys.injected(), 2, "the refused reads were retried or reported");
     let quiet = Faulty::new(CSys);
     assert!(quiet.fail("sendto", Errno::EAGAIN, 0, 8));
     assert_eq!(judge_file(&quiet, Kind::Zone, &zone(ov, 5), false, ZONE), Verdict::Ignored(Reason::Owner));
@@ -122,10 +127,10 @@ fn uid_map_refused() {
     assert!(sys.fail("openat", Errno::EACCES, 1, 8));
     assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
     let admits = unmapped_here();
-    assert_eq!(unmapped_owner(&sys, ov), OwnerMap::Unknown, "refused uid_map");
+    assert_eq!(owner_map(&sys, ov), OwnerMap::Unknown, "refused uid_map");
     assert_eq!(sys.injected(), 1, "control: the first overflow-owned query opens uid_map");
-    assert_eq!(unmapped_owner(&sys, ov), OwnerMap::Unknown, "after a refused uid_map");
-    assert_eq!(unmapped_owner(&sys, ov), OwnerMap::Unknown, "after a refused uid_map, again");
+    assert_eq!(owner_map(&sys, ov), OwnerMap::Unknown, "after a refused uid_map");
+    assert_eq!(owner_map(&sys, ov), OwnerMap::Unknown, "after a refused uid_map, again");
     assert_eq!(sys.injected(), 1, "a refused uid_map was opened again");
     let quiet = Faulty::new(CSys);
     assert!(quiet.fail("sendto", Errno::EAGAIN, 0, 8));
@@ -146,8 +151,8 @@ fn uid_map_absent() {
     let sys = Faulty::new(CSys);
     assert!(sys.fail("openat", Errno::ENOENT, 1, 8));
     assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
-    assert_eq!(unmapped_owner(&sys, ov), OwnerMap::Unknown);
-    assert_eq!(unmapped_owner(&sys, ov), OwnerMap::Unknown);
+    assert_eq!(owner_map(&sys, ov), OwnerMap::Unknown);
+    assert_eq!(owner_map(&sys, ov), OwnerMap::Unknown);
     assert_eq!(sys.injected(), 2, "an absent uid_map was taken for a refusal");
     println!("\nok:uid_map_absent");
 }
@@ -165,12 +170,12 @@ fn secure_with_overflow_loader(refuse_from: Option<u32>) -> Verdict {
     let who = Who {
         secure: true,
         real_uid: || sys.getuid(),
-        loader_owner: || trust::loader_owner_of(ov, |u| unmapped_owner_in(&cache, &sys, u)),
-        unmapped_owner: |u| unmapped_owner_in(&cache, &sys, u),
+        loader_owner: || trust::loader_owner_of(ov, |u| owner_map_in(&cache, &sys, u)),
+        owner_map: |u| owner_map_in(&cache, &sys, u),
     };
     let v = trust::verdict(Kind::Cache, &zone(ov, 7), who);
     if refuse_from.is_some() {
-        assert_eq!(sys.injected(), 1, "control: the refused open was made");
+        assert!(sys.injected() >= 1, "control: the refused open was made");
     }
     v
 }
@@ -184,12 +189,81 @@ fn loader() {
     assert_eq!(secure_with_overflow_loader(Some(1)), Verdict::Ignored(Reason::Owner), "uid_map refused");
     let unmapped = unmapped_here();
     let read = secure_with_overflow_loader(None);
+    // Only overflowuid refused: uid_map alone gives the successful read's verdict (D-X.1009).
+    let ov = overflow();
+    let cache = OverflowUid::new();
+    let sys = Faulty::new(CSys);
+    assert!(sys.fail("openat", Errno::EACCES, 0, 1));
+    let who = Who {
+        secure: true,
+        real_uid: || sys.getuid(),
+        loader_owner: || trust::loader_owner_of(ov, |u| owner_map_in(&cache, &sys, u)),
+        owner_map: |u| owner_map_in(&cache, &sys, u),
+    };
+    assert_eq!(trust::verdict(Kind::Cache, &zone(ov, 8), who), read, "overflowuid refused, uid_map read");
+    assert_eq!(sys.injected(), 1, "control: the overflowuid open was refused");
     assert_eq!(read, if unmapped { Verdict::Ignored(Reason::Owner) } else { Verdict::Use }, "successful read, unmapped {unmapped}");
     if unmapped {
         println!("\nok:loader (skip: the overflow ID is unmapped here, so a successful read admits nothing either)");
     } else {
         println!("\nok:loader");
     }
+}
+
+/// A root-owned system zone file with a fixed non-zero offset (seen from `unshare -r`: owned by
+/// the overflow ID) and its offset, or why there is none.
+fn host_zone() -> Result<(&'static [u8], i64), String> {
+    let p: &[u8] = b":/usr/share/zoneinfo/Asia/Tokyo";
+    let m = std::fs::metadata("/usr/share/zoneinfo/Asia/Tokyo").map_err(|e| format!("no Asia/Tokyo zone file: {e}"))?;
+    if m.uid() != overflow() || !unmapped_here() || m.mode() & 0o022 != 0 {
+        return Err("needs a user namespace that leaves the overflow ID unmapped and a host-owned 0644 zone file".into());
+    }
+    Ok((p, 32_400))
+}
+
+/// The offset at 0 of the zone `TZ` selects (0 when it is no zone: UTC).
+fn zone_offset(sys: &Faulty<CSys>, tz: &[u8], secure: bool) -> i64 {
+    let l = time::load(sys, Some(tz), None, b"/nonexistent\0", secure).unwrap();
+    l.zone.as_ref().map_or(0, |z| z.at(0).unwrap().offset)
+}
+
+/// overflowuid refused (a sandbox broker's `EACCES`), uid_map readable, inside a user namespace
+/// that maps only this user: a root-owned zone file (shown as the overflow ID, which no range
+/// covers) is trusted outside secure mode, so local time is the zone; a secure process still
+/// takes it from no one (UTC). The real user's own file needs no /proc read.
+fn fallback() {
+    let (tz, off) = match host_zone() {
+        Ok(z) => z,
+        Err(why) => return println!("\nskip:{why}"),
+    };
+    let sys = Faulty::new(CSys);
+    // The zone file's open passes; the next (overflowuid) is refused; uid_map then opens.
+    assert!(sys.fail("openat", Errno::EACCES, 1, 1));
+    assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
+    assert_eq!(zone_offset(&sys, tz, false), off, "not secure: local time is the zone");
+    assert_eq!(sys.injected(), 1, "control: the overflowuid open was refused");
+    assert_eq!(zone_offset(&sys, tz, true), 0, "secure: the overflow-owned zone file is not taken");
+    // A user-owned file is Mapped from uid_map alone (covered); root's file is Unmapped.
+    let me = std::fs::metadata(std::env::current_exe().unwrap()).unwrap().uid();
+    assert_eq!(owner_map(&sys, me), OwnerMap::Mapped, "the real user's file");
+    assert!(matches!(owner_map(&sys, overflow()), OwnerMap::Unmapped(u) if u.uid() == overflow()), "root's file");
+    println!("\nok:fallback");
+}
+
+/// overflowuid and uid_map both refused: a root-owned zone file (overflow-owned here) is not
+/// trusted (UTC), as before the uid_map fallback (D-X.1008).
+fn both_refused_zone() {
+    let (tz, _) = match host_zone() {
+        Ok(z) => z,
+        Err(why) => return println!("\nskip:{why}"),
+    };
+    let sys = Faulty::new(CSys);
+    assert!(sys.fail("openat", Errno::EACCES, 1, 8));
+    assert!(sys.fail("sendto", Errno::EAGAIN, 0, 8));
+    assert_eq!(zone_offset(&sys, tz, false), 0, "not secure, nothing readable: UTC");
+    // Two refused opens (overflowuid, uid_map) and the refusal's report, which is counted too.
+    assert!(sys.injected() >= 2, "control: overflowuid and uid_map were refused");
+    println!("\nok:both_refused_zone");
 }
 
 /// Runs `case` in a child (under a contained `unshare -r` when `userns`); its stdout.
@@ -269,4 +343,18 @@ fn overflow_loader_failed_read_admits_nothing_in_userns() {
 #[test]
 fn absent_uid_map_is_tried_per_query() {
     expect("uid_map_absent", false);
+}
+
+/// no spec clause (D-X.1009: with overflowuid refused and uid_map readable, a root-owned zone
+/// file seen from a user namespace is trusted outside secure mode, as a successful read makes it;
+/// secure mode still refuses it).
+#[test]
+fn refused_overflow_read_falls_back_to_uid_map() {
+    expect("fallback", true);
+}
+
+/// no spec clause (D-X.1008: overflowuid and uid_map both refused admit no overflow-owned zone file).
+#[test]
+fn refused_overflow_and_uid_map_trust_no_zone_file() {
+    expect("both_refused_zone", true);
 }

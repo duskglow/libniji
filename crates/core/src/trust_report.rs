@@ -306,7 +306,7 @@ pub fn report_refused<S: Sys>(sys: &S, kind: TrustKind, id: &trust::Identity, pa
 /// root's file reads no /proc file. A refusal that says something is wrong ([`reportable`]) is
 /// reported ([`report_refused`]).
 pub fn judge_file<S: Sys>(sys: &S, kind: TrustKind, facts: &Facts, secure: bool, path: &[u8]) -> Verdict {
-    let who = Who { secure, real_uid: || sys.getuid(), loader_owner: || None, unmapped_owner: |uid| crate::time::unmapped_owner(sys, uid) };
+    let who = Who { secure, real_uid: || sys.getuid(), loader_owner: || None, owner_map: |uid| crate::time::owner_map(sys, uid) };
     let v = trust::verdict(kind, facts, who);
     if let Verdict::Ignored(why) = v {
         report_if_wrong(sys, kind, &facts.id, path, why, secure);
