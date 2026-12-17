@@ -1280,9 +1280,9 @@ fn init_second_bindtextdomain_gettext_takes_no_text_fault() {
 
 #[test]
 fn init_first_mktime_after_localtime_r_takes_no_fault() {
-    // No spec clause (cost of the products). PERF-FIRSTCALL-MKTIME-SNPRINTF: the zone load starts
-    // the TSC gate, so the first mktime after localtime_r neither queries the counter (a cold
-    // text page and a system call: 1 fault on next before the change) nor reads the clock.
+    // No spec clause (cost of the products). The zone load checks the file and reads the clock, so
+    // the first mktime after localtime_r makes no system call and touches no new page: its
+    // once-a-second check is one vDSO `time` read (D-23.6).
     if !Path::new("/usr/share/zoneinfo/America/New_York").exists() {
         eprintln!("skipped: no /usr/share/zoneinfo/America/New_York on this host");
         return;
@@ -2586,7 +2586,7 @@ fn init_startup_data_accesses_are_in_the_data1_cluster() {
     // LAYOUT-STARTUP-STATE-TIME (#4901): `localtime_mktime` runs start-up, setenv("TZ"), the first
     // localtime_r (zone load) and the first mktime; a static those first calls touch outside `.data1`
     // sits on a `.bss` page whose place follows emission order, and its fault moved into the first
-    // localtime_r with unrelated code growth (time_compat::GENERATION, sys::TSC_OFF, process::TABLE_ON
+    // localtime_r with unrelated code growth (time_compat::GENERATION, process::TABLE_ON
     // and ENV_OWNED). Each mode's trace is checked the same way. LAYOUT-STARTUP-STATE-LOCALE (#4915):
     // every start-up probe mode, so setlocale's statics (the `locale` and `tool` probes read 50/51 and
     // 54/55/56 by `.bss` pad) and those of the other first calls are named too.

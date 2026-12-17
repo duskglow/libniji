@@ -716,9 +716,6 @@ fallible {
     fn ptrace_peek(&self, op: PtracePeek, pid: i32, addr: u64) -> KResult<u64>;
 }
 infallible {
-    /// A cycle counter for an elapsed-time gate, or 0 for none (D-7.12): the library's is always 0
-    /// (D-7.14: `rdtsc` faults after a `PR_SET_TSC` it cannot see), test doubles may supply one.
-    fn tsc(&self) -> u64;
     /// `getpid`.
     fn getpid(&self) -> i32;
     /// `getppid`.

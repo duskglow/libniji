@@ -1031,9 +1031,9 @@ fn s7_7_c_0() {
         assert_eq!(dc("pf", "where", LC_MESSAGES), "new", "a replaced file is seen after a second");
     });
     assert!(stale.is_empty(), "a stale answer after: {stale:?}");
-    // The TSC gate (GETTEXT-6; D-7.14): a process that turned the counter off (PR_TSC_SIGSEGV, as replay tools
-    // and sandboxes do) before its first lookup must not execute `rdtsc` (SIGSEGV kills the child) and must
-    // still see a replaced file after a second.
+    // The recheck clock (D-7.12, D-7.27): a process that turned the counter off (PR_TSC_SIGSEGV, as replay tools
+    // and sandboxes do) before its first lookup takes no fault (SIGSEGV kills the child: the precise vDSO
+    // clocks fault) and must still see a replaced file after a second.
     in_child("s7_7_c_0", "tsc_off", &dir, &[("LOCPATH", &locales)], || {
         const PR_TSC_SIGSEGV: u64 = 2;
         assert_eq!(CSys.prctl_int(niji_kernel::ops::PrctlInt::SetTsc, PR_TSC_SIGSEGV, 0), Ok(0), "PR_SET_TSC");
@@ -1053,7 +1053,7 @@ fn s7_7_c_0() {
     });
     // The counter turned off through the exported prctl and syscall(SYS_prctl), which the library does not
     // watch (nor an inline syscall or a setting inherited across exec): lookups and the file zone's check
-    // never execute `rdtsc` (D-7.14).
+    // take no fault (D-7.27).
     for route in ["prctl", "syscall"] {
         in_child("s7_7_c_0", &format!("tsc_off_{route}"), &dir, &[("LOCPATH", &locales), ("TZ", "America/New_York")], || {
             const PR_SET_TSC: i32 = 26;
@@ -1465,8 +1465,8 @@ fn s7_7_c_3_bound_later() {
     });
 }
 
-/// For the test clock: the TSC gate off (it trusts the counter, not the skewed clock). Before the
-/// child's first lookup, which decides whether the counter is used.
+/// The counter off (`PR_TSC_SIGSEGV`) before the child's first lookup: the lookups that follow
+/// must take no fault.
 fn tsc_off() {
     const PR_TSC_SIGSEGV: u64 = 2;
     assert_eq!(CSys.prctl_int(niji_kernel::ops::PrctlInt::SetTsc, PR_TSC_SIGSEGV, 0), Ok(0), "PR_SET_TSC");

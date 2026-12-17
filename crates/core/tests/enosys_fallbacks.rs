@@ -330,7 +330,7 @@ fn pidfd_open_enosys_reported() {
     under_trap("pidfd_open_enosys_reported", calls);
 }
 
-/// The zone file the time tests select (a file zone starts the TSC gate, D-23.6), if installed.
+/// The zone file the time tests select (a file zone has the once-a-second check, D-23.6), if installed.
 const ZONE: &str = "America/New_York";
 
 fn zone_installed() -> bool {
@@ -340,10 +340,9 @@ fn zone_installed() -> bool {
 #[test]
 fn time_reads_make_no_prctl() {
     // Trace: s23_1_c_1, s23_1_c_3 (the clocks, time and gettimeofday read under a policy that kills
-    // on `prctl`, as allowlist sandboxes do), D-7.14 (the zone's TSC gate asks the kernel nothing).
+    // on `prctl`, as allowlist sandboxes do), D-23.6 (the zone's once-a-second check asks the kernel nothing).
     let calls = "prctl:kill";
     if child(calls).is_some() {
-        let _ = CSys.tsc();
         let mut ts = Timespec::default();
         for clock in [CLOCK_REALTIME, CLOCK_MONOTONIC, CLOCK_MONOTONIC_COARSE, CLOCK_BOOTTIME, CLOCK_PROCESS_CPUTIME_ID] {
             assert_eq!(tm::clock_gettime(clock, Some(&mut ts)), 0, "clock {clock}");
@@ -352,7 +351,7 @@ fn time_reads_make_no_prctl() {
         let mut tv = Timeval::default();
         assert_eq!(tm::gettimeofday(Some(&mut tv), None), 0, "gettimeofday");
         if zone_installed() {
-            // The zone load starts the gate, mktime takes it.
+            // The zone load checks the file; mktime reads the clock for its check.
             let t = 1_700_000_000i64;
             assert!(!tm::localtime(Some(&t)).is_null(), "localtime");
             let mut when = niji_abi::layout::struct_tm { tm_sec: 0, tm_min: 0, tm_hour: 0, tm_mday: 1, tm_mon: 0, tm_year: 124, tm_wday: 0, tm_yday: 0, tm_isdst: -1, tm_gmtoff: 0, tm_zone: 0 };
@@ -366,11 +365,24 @@ fn time_reads_make_no_prctl() {
     under_trap_env("time_reads_make_no_prctl", calls, &[("TZ", ZONE)]);
 }
 
+/// The kernel's current clock source (`/sys/devices/system/clocksource/clocksource0/current_clocksource`,
+/// kernel docs `timers/timekeeping`), read once; `Err` names why it could not be read (absent, or
+/// refused by a sandbox).
+fn current_clocksource() -> &'static Result<String, String> {
+    static SOURCE: std::sync::OnceLock<Result<String, String>> = std::sync::OnceLock::new();
+    SOURCE.get_or_init(|| match std::fs::read_to_string("/sys/devices/system/clocksource/clocksource0/current_clocksource") {
+        Ok(s) => Ok(s.trim().to_owned()),
+        Err(e) => Err(e.to_string()),
+    })
+}
+
 /// Whether the clock source lets the vDSO read the precise clocks without a system call (the
-/// coarse clocks and `time` never need one).
-fn vdso_reads_precise_clocks() -> bool {
-    let source = std::fs::read_to_string("/sys/devices/system/clocksource/clocksource0/current_clocksource").unwrap_or_default();
-    matches!(source.trim(), "tsc" | "kvm-clock")
+/// coarse clocks and `time` never need one): `Err` with the reason when that is not known.
+fn vdso_reads_precise_clocks() -> Result<bool, String> {
+    match current_clocksource() {
+        Ok(s) => Ok(matches!(s.as_str(), "tsc" | "kvm-clock")),
+        Err(e) => Err(format!("current_clocksource unreadable ({e})")),
+    }
 }
 
 #[test]
@@ -384,14 +396,16 @@ fn vdso_clocks_make_no_system_call() {
             assert_eq!(tm::clock_gettime(clock, Some(&mut ts)), 0, "clock {clock} through the vDSO");
         }
         assert!(tm::time(None) > 0, "time through the vDSO");
-        if vdso_reads_precise_clocks() {
+        let precise = vdso_reads_precise_clocks();
+        if precise == Ok(true) {
             for clock in [CLOCK_REALTIME, CLOCK_MONOTONIC, CLOCK_MONOTONIC_RAW, CLOCK_BOOTTIME, CLOCK_TAI] {
                 assert_eq!(tm::clock_gettime(clock, Some(&mut ts)), 0, "clock {clock} through the vDSO");
             }
             let mut tv = Timeval::default();
             assert_eq!(tm::gettimeofday(Some(&mut tv), None), 0, "gettimeofday through the vDSO");
         } else {
-            println!("note: the clock source is neither tsc nor kvm-clock: the precise clocks may need the system call; not checked");
+            let why = precise.err().unwrap_or_else(|| format!("clock source {}, neither tsc nor kvm-clock", current_clocksource().as_deref().unwrap_or("?")));
+            println!("note: {why}: the precise clocks may need the system call; not checked");
         }
         assert_eq!((tm::clock_gettime(CLOCK_PROCESS_CPUTIME_ID, Some(&mut ts)), errno::get()), (-1, ENOSYS), "a CPU-time clock takes the system call");
         return done(calls);
