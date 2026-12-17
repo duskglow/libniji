@@ -325,7 +325,7 @@ fn a_parked_caches_large_block_serves_the_thread_that_takes_it_over() {
         .join()
         .unwrap()
     };
-    let mut seen = Vec::new();
+    let (mut seen, mut took) = (Vec::new(), false);
     for _ in 0..5 {
         let (p, id, _) = run(true);
         let (q, id2, was) = run(false);
@@ -334,11 +334,12 @@ fn a_parked_caches_large_block_serves_the_thread_that_takes_it_over() {
             let mut ids = [0u64; 64];
             let n = selftest::parked_heap_caches_holding(&mut ids);
             assert_eq!(n, 0, "a parked cache other than its pool's warm head keeps large blocks: {:?}", &ids[..n.min(ids.len())]);
-            return;
+            took = true;
+            break;
         }
         seen.push((p, id, q, id2));
     }
-    panic!("the second thread never took over the first one's cache: {seen:x?}");
+    assert!(took, "the second thread never took over the first one's cache: {seen:x?}");
 }
 
 // ------------------------------------------------------------------ Rust's `realloc` (HEAP-CUTS C2)
