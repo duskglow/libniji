@@ -1,0 +1,11 @@
+{"task": "DYN-RATIO-HASWELL-TIGHTEN",
+ "result": "Haswell-EP DYN_START_RATIO row tightened to measured + 5: 13655/12492 -> 12262/11302",
+ "branch": "task/dyn-ratio-haswell-tighten",
+ "head": "264ebc110",
+ "jobs": [{"host": "shiki", "label": "dyn-ratio-haswell-tighten-counts"}, {"host": "shiki", "label": "dyn-ratio-haswell-tighten-gate"}],
+ "rulings": [],
+ "informational": ["Other hosts' DYN_START_RATIO rows (Zen 1, Skylake-SP, *) not checked: no train data found from the agent host; owed", "Premise read fast 12233 at f4e137897; next 5817c19f5 reads 12257 (+24)"],
+ "refused": [],
+ "impact": [{"kind": "coverage", "what": "Haswell-EP fast dynamic-start ratio bound", "before": 13655, "after": 12262, "unit": "1/10000", "measured": true},
+            {"kind": "coverage", "what": "Haswell-EP release dynamic-start ratio bound", "before": 12492, "after": 11302, "unit": "1/10000", "measured": true},
+            {"kind": "unblock", "what": "Haswell gates selecting niji-products no longer red on this test", "before": null, "after": null, "unit": null, "measured": true}]}
