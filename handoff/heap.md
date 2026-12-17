@@ -1,3 +1,53 @@
+# HEAP-LARGE-KEEP-BOUND handoff (plan item P3, libniji#42; leg 1 of a refreshed run)
+
+Branch `task/heap-large-keep-bound`, role keke:~/w/n2 (AMD EPYC 7551, Zen 1). Base = merge base f21d64706.
+
+## Done (leg 1)
+- The large keeper moved to `crates/rt/src/heap/large.rs` (heap.rs 2,989 -> ~2,770 lines). The two comments flagged
+  by CR-HEAP-PARK-RELEASE-7-R2 note 1 are fixed: `cool` ("if ... fit in what is left") and `trim` (gives the warm slabs back).
+- Bound (ruling #13044, D-3.13 amended): process keeps at most max(B, B/4 x live caches), B = 16 MiB
+  (`niji.malloc.keep_large_bytes`, config.rs, boundary `tunables_from_start`, `ld.so --list-tunables`, docs/tunables.md).
+  The live count is changed at `first_cache` and `park_cache`; `reset_large_bound` caches the bound in `large_bound`.
+  Aging: the cache's large word (`C_LARGE_N`) holds the count below bit 8 and a clock of large operations above it.
+  Each entry's length word holds a 12-bit stamp below PAGE. Aged blocks go at a free (`keep_beside`) or a miss
+  (`large_miss`). Dropping uses munmap, never MADV_FREE.
+- Tests: heap_and_sync `kept_large_blocks_stay_within_the_process_bound_and_age_out` (new fn in an existing file);
+  config unit `keep_large_bytes`; conformance `s03_keep_empty_tunable.c` extended (keep_large_bytes=0: the freed 1 MiB
+  block is unmapped); ld `--list-tunables` test extended. Plants: handoff/HEAP-LARGE-KEEP-BOUND-plants.txt (8; plants-2
+  caught 8/8 on 8c9fed811). Gate-2 green on 8c9fed811.
+- Bench rows: cbench_malloc `malloc_free_1m` and `large_burst_3x12m` (budgets.tsv, informational ratio_host).
+- Counts harness: handoff/HEAP-PARK-RELEASE/counts.sh + large.c + summary.py (base libs in
+  ~/work/HEAP-LARGE-KEEP-BOUND/shape/base on keke, built by job hlkb-base-libs, kind baseline).
+
+## Numbers (keke, NUMA node 0, medians of 5 [min-max], per pair; job hlkb-counts-3 on the fast-path head)
+| row | base | head | glibc |
+|---|---|---|---|
+| hot 1 MiB pair, user instr | 422.5 [422.5-422.5] | 461.5 [461.5-461.5] (first try 477.5) | 369.5 |
+| hot 1 MiB pair, faults | 0 | 0 | 0 |
+| thread churn, user instr | 14,265.7 | 14,294.7 | 15,919.8 |
+| thread churn, all instr | 115,726 [115,285-116,524] | 115,361 [113,242-116,460] | 98,168 [97,767-98,804] |
+| thread churn, faults | 1.0 | 1.0 | 0.0 |
+| burst 3 x 12 MiB written then freed, kB Private_Dirty kept | 36,872 | 12,296 | 0 |
+
+## Open: acceptance not met yet
+The hot loop is 1.09x base; the target is 1.02x (<= 431 user instr). Next step: `perf record`/`perf annotate` the head's
+`large hot 200000` under head libs (counts.sh layout), find the +39. Suspects: `reuse_large`'s `Kept::take` (one
+masked load and the tick folded into the count store), `free_large`'s `self.cache()` then `keep_freed`'s two atomic
+loads (`large_kept`, `large_bound`), and the `Kept::push` and `tick` loads and stores of `C_LARGE_N`.
+Then rerun counts, gate and plants on the final head.
+
+## Remaining brief parts (not started)
+- Part 2: cut what is ours in thread churn all-instructions (head 115k vs glibc 98k on this host; 1 fault vs 0); measure
+  the block-precise touched frontier.
+- Part 3: attribute a GTK-like start's private dirty with the bound in (plan section 1 method), ranked MiB per item,
+  as input to P4/P5. Do not implement.
+
+## Not to redo
+- `bench_heap` is not a C bench: `--compare` takes the bench/c names (cbench_malloc).
+- Plants: no `|` anywhere in a plant line (it is the field separator).
+
+---
+
 # HEAP-PARK-RELEASE handoff (plan item P2; current through HEAP-PARK-RELEASE-7)
 
 Branch `task/heap-park-release-7` (continues `task/heap-park-release-6`; code unchanged since -6). Role keke:~/w/n2.
