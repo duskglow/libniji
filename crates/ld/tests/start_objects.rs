@@ -3,7 +3,8 @@
 //! program linked against `N` trivial libraries, `N` past every bound the loader once had (64
 //! objects, 128 inline dependency links, 255 as an 8-bit index, 256 objects in a `--list`), starts,
 //! runs every constructor and destructor once (the exit in the reverse of the start's order), sees
-//! every object through `dl_iterate_phdr`, can `dlopen` more, and is listed whole by `--list`; under
+//! every object through `dl_iterate_phdr`, can `dlopen` more (the loader's records of the start-time
+//! objects then cost less than a page each), and is listed whole by `--list`; under
 //! address-space limits the start either runs or ends with the loader's message and status 127,
 //! never a signal.
 //!
@@ -50,9 +51,11 @@ fn lib_src(k: &str) -> String {
 }
 
 /// The program: the sum of every `f<k>`, the objects `dl_iterate_phdr` reports, and `fx` of
-/// `libx.so` opened with `dlopen` after the start (-1: not opened).
+/// `libx.so` opened with `dlopen` after the start (-1: not opened); then the process's private dirty
+/// kilobytes (`/proc/self/smaps_rollup`, proc(5)) before and after that `dlopen` (-1: unread).
 fn prog_src() -> String {
-    let mut s = String::from("#include <dlfcn.h>\n#include <link.h>\n#include <stdio.h>\n#include <unistd.h>\n");
+    let mut s = String::from("#include <dlfcn.h>\n#include <fcntl.h>\n#include <link.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\n");
+    s.push_str("static long dirty(void) {\n    char b[4096];\n    int fd = open(\"/proc/self/smaps_rollup\", O_RDONLY);\n    if (fd < 0) return -1;\n    long n = read(fd, b, sizeof b - 1);\n    close(fd);\n    if (n <= 0) return -1;\n    b[n] = 0;\n    char *p = strstr(b, \"Private_Dirty:\");\n    return p ? strtol(p + 14, 0, 10) : -1;\n}\n");
     for k in 1..=N {
         writeln!(s, "int f{k}(void);").unwrap();
     }
@@ -60,7 +63,7 @@ fn prog_src() -> String {
     for k in 1..=N {
         writeln!(s, "    sum += f{k}();").unwrap();
     }
-    s.push_str("    int n = 0;\n    dl_iterate_phdr(count, &n);\n    void *h = dlopen(\"libx.so\", RTLD_NOW);\n    int (*fx)(void) = h ? (int (*)(void))dlsym(h, \"fx\") : 0;\n    char b[96];\n    int len = snprintf(b, sizeof b, \"sum=%ld objects=%d x=%d\\n\", sum, n, fx ? fx() : -1);\n    write(1, b, len);\n    return 0;\n}\n");
+    s.push_str("    int n = 0;\n    dl_iterate_phdr(count, &n);\n    long before = dirty();\n    void *h = dlopen(\"libx.so\", RTLD_NOW);\n    int (*fx)(void) = h ? (int (*)(void))dlsym(h, \"fx\") : 0;\n    char b[96];\n    int len = snprintf(b, sizeof b, \"sum=%ld objects=%d x=%d\\n\", sum, n, fx ? fx() : -1);\n    write(1, b, len);\n    long after = dirty();\n    len = snprintf(b, sizeof b, \"dirty=%ld %ld\\n\", before, after);\n    write(1, b, len);\n    return 0;\n}\n");
     s
 }
 
@@ -153,6 +156,20 @@ fn start_objects_past_every_old_bound() {
     let seen: usize = fields.get(3).and_then(|v| v.parse().ok()).unwrap_or(0);
     assert!(seen > N + 2, "dl_iterate_phdr reports the program, its {N} libraries, libc and ld.so: {line}");
     assert_eq!(fields.get(5), Some(&"120"), "dlopen after a start of {N} objects works: {line}");
+    // no spec clause (the loader's footprint, D-27.124): the first `dlopen` reads every start-time
+    // object again (past 64 the start keeps no records); their views (about 1.4 KiB each) are packed
+    // into the records arena, so the process grows by less than a page per start-time object (a
+    // page per view was two). The bound holds the loader's own state too (measured: about
+    // 0.4 page per object in all).
+    let line = out.lines().find(|l| l.starts_with("dirty=")).unwrap_or_default();
+    let kb: Vec<i64> = line.trim_start_matches("dirty=").split(' ').filter_map(|v| v.parse().ok()).collect();
+    let (Some(&before), Some(&after)) = (kb.first(), kb.get(1)) else { panic!("no private dirty sizes: {line:?}\n{out}") };
+    eprintln!("private dirty around the first dlopen: {before} kB -> {after} kB ({N} start-time objects)");
+    if before < 0 || after < 0 {
+        eprintln!("SKIP footprint: /proc/self/smaps_rollup not readable");
+    } else {
+        assert!(after - before < (N as i64) * 4, "the first dlopen after a start of {N} objects grew the process by {} kB: a page or more per start-time object", after - before);
+    }
     // `--list`: every library on its own line.
     let o = run(Command::new(&ld).arg("--list").arg(&prog));
     let out = String::from_utf8_lossy(&o.stdout);

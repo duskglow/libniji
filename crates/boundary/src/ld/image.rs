@@ -74,7 +74,7 @@ pub(super) fn open_file(path: usize) -> Option<(i32, usize, &'static [u8], FileI
 /// headers as read from its file ([`open_start`], about 0.8 KiB), then the start-time objects'
 /// records ([`records_open`], about 0.6 KiB each). Eight pages, untouched (so costing nothing)
 /// past what a start uses: room for the views and records of about a dozen objects before the
-/// views fall back to their own mappings and the lookup views to a table of their own.
+/// views go on in the records arena ([`Chunks`]) and the lookup views to a table of their own.
 const ARENA_LEN: usize = 32768;
 
 /// The scratch arena: zero-filled loader data, page-aligned so it costs at most one page. Atomic
@@ -95,7 +95,12 @@ static ARENA_USED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicU
 fn arena_give_back(tail: &'static mut [u8]) {
     tail.fill(0);
     let base = ARENA.0.as_ptr().expose_provenance();
-    let from = tail.as_ptr().expose_provenance().wrapping_sub(base);
+    let addr = tail.as_ptr().expose_provenance();
+    if !(base..base.wrapping_add(ARENA_LEN)).contains(&addr) {
+        chunk_give_back(addr, tail.len());
+        return;
+    }
+    let from = addr.wrapping_sub(base);
     let end = from.wrapping_add(tail.len());
     // `arena_take` ends every range on a 16-byte boundary; bytes before `from`'s are still in use.
     if let (Some(keep), Some(end)) = (from.checked_next_multiple_of(16), end.checked_next_multiple_of(16))
@@ -278,32 +283,131 @@ pub(super) fn arena_bytes(len: usize) -> Option<&'static mut [u8]> {
     Some(unsafe { conv::bytes_at_mut(at, len) })
 }
 
-/// `len` (> 0) zero-filled read-write bytes, never used before: (address, the length to unmap after
-/// the last use, bytes). With `arena` (only `link`'s views of the program, which end with `link`),
-/// from the loader's scratch arena while it has room (length 0: nothing to unmap; the start's views
-/// then cost no system call, DYN-START-QUICK); otherwise, or when it is full, a new private
-/// anonymous mapping. The views read after the start (`adopt_start`, `own_object`) are always
-/// mapped: taken from the arena, they made `dladdr` report `ld.so` for a `dlopen`ed object's
-/// address and two `dlclose` tests fail, so the arena is kept to the one use that removes start-up
-/// system calls.
-fn scratch(len: usize, name: &[u8], arena: bool) -> (usize, usize, &'static mut [u8]) {
-    if let Some(at) = arena.then(|| arena_take(len)).flatten() {
-        // UNSAFE(slice): a range of the scratch arena, handed out once.
-        #[allow(unsafe_code)]
-        // SAFETY: [at, at + len) lies inside `ARENA` (`arena_take` checked the end), a static of atomic words
-        // (writes through its address allowed) never read or written as words; `ARENA_USED` moves back only
-        // over given-up bytes (`arena_give_back`), so no slice in use covers these; they are zero (never
-        // handed out, or zeroed when given back) and live for the process.
-        return (at, 0, unsafe { conv::bytes_at_mut(at, len) });
+/// The records arena (D-27.124): the image views past [`ARENA`] (the start's, once it is full, and
+/// every view read after the start), packed 16-byte aligned into chunks of private anonymous memory
+/// of at least [`CHUNK`] bytes, whose pages cost memory only once written: `N` objects' views cost
+/// about the sum of their sizes, not a page each. A view is never unmapped alone: the arena lives
+/// for the process, or `link` unmaps it whole when the start keeps no records ([`records_release`]).
+/// Each chunk starts with [`CHUNK_HEAD`] bytes: the previous chunk's address and its own length.
+/// The words are read and written only by the holder of `lock`.
+struct Chunks {
+    lock: core::sync::atomic::AtomicBool,
+    /// The current chunk (0: none).
+    at: core::sync::atomic::AtomicUsize,
+    /// Its first byte not handed out.
+    next: core::sync::atomic::AtomicUsize,
+    /// Its end.
+    end: core::sync::atomic::AtomicUsize,
+}
+
+static CHUNKS: Chunks = Chunks {
+    lock: core::sync::atomic::AtomicBool::new(false),
+    at: core::sync::atomic::AtomicUsize::new(0),
+    next: core::sync::atomic::AtomicUsize::new(0),
+    end: core::sync::atomic::AtomicUsize::new(0),
+};
+
+/// The least chunk: a typical object's views take about 1.4 KiB, so one chunk holds about 45.
+const CHUNK: usize = 64 * 1024;
+/// A chunk's header: two words.
+const CHUNK_HEAD: usize = 16;
+
+/// `f` on [`CHUNKS`] under its lock. Its callers are serialised already (`link` runs before any
+/// other thread; later ones hold the loader's `STATE`), so the lock is never contended.
+fn chunks_locked<R>(f: impl FnOnce(&Chunks) -> R) -> R {
+    use core::sync::atomic::Ordering::{Acquire, Release};
+    while CHUNKS.lock.swap(true, Acquire) {
+        core::hint::spin_loop();
     }
-    let Ok(at) = raw::mmap(0, len, map::PROT_READ | map::PROT_WRITE, MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32, -1, 0) else {
-        fail_with(&[name, b": out of memory for the program's tables\n"], program::FAILURE)
-    };
-    // UNSAFE(slice): a fresh anonymous mapping, owned by the caller.
+    let r = f(&CHUNKS);
+    CHUNKS.lock.store(false, Release);
+    r
+}
+
+/// `len` bytes of the records arena not handed out before (16-byte aligned, zero), in the current
+/// chunk while it has room, else in a new one; `None` when no chunk can be mapped.
+#[inline(never)]
+fn chunk_take(len: usize) -> Option<usize> {
+    let need = len.checked_next_multiple_of(16)?;
+    chunks_locked(|c| {
+        let next = c.next.load(Relaxed);
+        if c.at.load(Relaxed) != 0 && c.end.load(Relaxed).wrapping_sub(next) >= need {
+            c.next.store(next.wrapping_add(need), Relaxed);
+            return Some(next);
+        }
+        let size = need.checked_add(CHUNK_HEAD)?.max(CHUNK).checked_next_multiple_of(4096)?;
+        let at = raw::mmap(0, size, map::PROT_READ | map::PROT_WRITE, MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32, -1, 0).ok()?;
+        // UNSAFE(slice): the header of a chunk just mapped.
+        #[allow(unsafe_code)]
+        // SAFETY: `at` is a fresh private read-write mapping of `size >= CHUNK_HEAD` bytes; nothing else
+        // refers to it yet, and the slice dies at the end of this statement's block.
+        let head = unsafe { conv::bytes_at_mut(at, CHUNK_HEAD) };
+        for (word, v) in head.as_chunks_mut::<8>().0.iter_mut().zip([c.at.load(Relaxed), size]) {
+            *word = v.to_ne_bytes();
+        }
+        let data = at.wrapping_add(CHUNK_HEAD);
+        c.at.store(at, Relaxed);
+        c.end.store(at.wrapping_add(size), Relaxed);
+        c.next.store(data.wrapping_add(need), Relaxed);
+        Some(data)
+    })
+}
+
+/// Give back the `len` (zeroed) bytes at `from`, the end of the range [`chunk_take`] handed out
+/// last, when nothing was taken after it; otherwise they stay handed out, unused.
+fn chunk_give_back(from: usize, len: usize) {
+    chunks_locked(|c| {
+        let at = c.at.load(Relaxed);
+        if let (Some(keep), Some(end)) = (from.checked_next_multiple_of(16), from.checked_add(len).and_then(|e| e.checked_next_multiple_of(16)))
+            && at != 0
+            && keep >= at.wrapping_add(CHUNK_HEAD)
+            && keep <= end
+            && c.next.load(Relaxed) == end
+        {
+            c.next.store(keep, Relaxed);
+        }
+    });
+}
+
+/// Unmap the records arena whole. Only `link` calls it, after the last use of its views, when the
+/// start keeps no records (the views were scratch for the start alone).
+pub(super) fn records_release() {
+    chunks_locked(|c| {
+        let mut at = c.at.load(Relaxed);
+        while at != 0 {
+            // UNSAFE(slice): a chunk's header, read before the chunk is unmapped.
+            #[allow(unsafe_code)]
+            // SAFETY: `at` is a chunk `chunk_take` mapped (the current one, or one a later chunk's header
+            // names) and not yet unmapped; its first CHUNK_HEAD bytes are its header, and the copy below
+            // ends the slice's use before the `munmap`.
+            let head = unsafe { conv::bytes_at(at, CHUNK_HEAD) };
+            let mut w = head.as_chunks::<8>().0.iter().map(|b| usize::from_ne_bytes(*b));
+            let (prev, size) = (w.next().unwrap_or(0), w.next().unwrap_or(0));
+            let _ = raw::munmap(at, size);
+            at = prev;
+        }
+        c.at.store(0, Relaxed);
+        c.next.store(0, Relaxed);
+        c.end.store(0, Relaxed);
+    });
+}
+
+/// `len` zero-filled read-write bytes, never used before. With `arena` (`link`'s views, which end
+/// with `link` or are kept with the start's records), from the loader's scratch arena while it has
+/// room (no system call, DYN-START-QUICK); otherwise, or when it is full, from the records arena
+/// ([`Chunks`]). The views read after the start (`adopt_start`, `own_object`) never take the
+/// scratch arena: there, they made `dladdr` report `ld.so` for a `dlopen`ed object's address.
+fn scratch(len: usize, name: &[u8], arena: bool) -> &'static mut [u8] {
+    let at = arena.then(|| arena_take(len)).flatten().or_else(|| chunk_take(len));
+    let at = at.unwrap_or_else(|| fail_with(&[name, b": out of memory for the program's tables\n"], program::FAILURE));
+    // UNSAFE(slice): a range of the scratch arena or the records arena, handed out once.
     #[allow(unsafe_code)]
-    // SAFETY: `len` bytes from `at` were just mapped private, readable and writable; nothing else
-    // refers to them, and the caller unmaps them only after the last use of the slice.
-    (at, len, unsafe { conv::bytes_at_mut(at, len) })
+    // SAFETY: [at, at + len) lies inside `ARENA` (`arena_take` checked the end; atomic words never read or
+    // written as words) or inside a chunk `chunk_take` mapped read-write; each arena moves its cursor back
+    // only over given-up bytes, so no slice in use covers these; they are zero (never handed out, or zeroed
+    // when given back); they live for the process, or (records arena) until `records_release`, which
+    // `link` calls only after the last use of its views.
+    unsafe { conv::bytes_at_mut(at, len) }
 }
 
 /// Copy `out.len()` bytes of the mapped program at run-time address `at` into `out` (D-27.18).
@@ -338,7 +442,7 @@ fn span_count(table: &[u8], phnum: usize) -> usize {
     loads.saturating_add(1).min(phnum)
 }
 
-/// `n` empty spans laid over `bytes` (the unique borrow of a fresh scratch mapping's tail, consumed
+/// `n` empty spans laid over `bytes` (the unique borrow of a [`scratch`] buffer's tail, consumed
 /// here): the image reader's span list, sized from the table's `PT_LOAD` count ([`span_count`]), since the number of
 /// `PT_LOAD`s has no bound (D-27.15).
 fn span_slots(bytes: &'static mut [u8], n: usize, name: &[u8]) -> &'static mut [niji_ld::elf::Span<'static>] {
@@ -357,21 +461,20 @@ fn span_slots(bytes: &'static mut [u8], n: usize, name: &[u8]) -> &'static mut [
             slot.write(Span { vaddr: 0, bytes: &[] });
         }
     }
-    // UNSAFE(slice): the span list, in a fresh anonymous mapping (D-27.18).
+    // UNSAFE(slice): the span list, in a [`scratch`] buffer (D-27.18).
     #[allow(unsafe_code)]
     // SAFETY: `p` is aligned, `n` spans fit and every one holds a valid empty span (written above); nothing
-    // else refers to the memory, and the mapping is unmapped only at the end of `link`, after the last use.
+    // else refers to the memory, and its arena releases it only after the last use ([`records_release`]).
     unsafe {
         core::slice::from_raw_parts_mut(p, n)
     }
 }
 
 /// The program as the reader sees it, read from its memory image (ruling #4229, D-27.18): its program
-/// header table and `PT_DYNAMIC` copied into one anonymous mapping, each `PT_LOAD` whose bytes cannot
+/// header table and `PT_DYNAMIC` copied into one buffer ([`scratch`]), each `PT_LOAD` whose bytes cannot
 /// change during loading sliced in place, and each that can change and holds a table copied into a
-/// second one, all before the first relocation store. The span list lives in the first mapping, after
-/// the table. Returns the reader of the table (checked once) with the spans; each buffer's (address, length to unmap: 0 when it
-/// is in the scratch arena, [`scratch`]) is stored in `maps`. `published`:
+/// second one, all before the first relocation store. The span list lives in the first buffer, after
+/// the table. Returns the reader of the table (checked once) with the spans. `published`:
 /// the object's dynamic array may already hold run-time addresses (DL-DYNAMIC-RELOC: `ld.so`'s own
 /// from its start, every start-time object's once `link` ended); the copies are turned back into
 /// link-time values, so the reader sees what the file holds.
@@ -381,39 +484,34 @@ pub(super) fn image_view(
     prog: &start::Program,
     bias: usize,
     name: &[u8],
-    maps: &mut [(usize, usize)],
     published: bool,
 ) -> niji_ld::elf::Elf<'static> {
     use niji_ld::elf::{Span, PHDR_SIZE};
     let table = prog.phnum.saturating_mul(PHDR_SIZE);
     // Pass 1: the header table alone, to find PT_DYNAMIC and size the first mapping. One span per
     // PT_LOAD and one for PT_DYNAMIC's copy: at most phnum (PT_DYNAMIC, required below, is a header
-    // that is not a PT_LOAD), in the same mapping after the table (a multiple of 8 bytes from a page
+    // that is not a PT_LOAD), in the same buffer after the table (a multiple of 8 bytes from a 16-byte
     // boundary, so aligned for them). Any number of PT_LOADs (D-27.15).
     let whole = prog.phnum.saturating_mul(size_of::<Span<'static>>()).saturating_add(table);
     // Only `link`'s view of the program (`published` false) takes the scratch arena ([`scratch`]).
-    let (at, unmap, buf) = scratch(whole, name, !published);
+    let buf = scratch(whole, name, !published);
     let (buf, tail) = buf.split_at_mut(table);
     read_image(prog.phdr, buf);
     let head: &'static [u8] = buf;
-    // In the arena, the slots past the ones the table asks for go back (`whole` was the most it can).
+    // The slots past the ones the table asks for go back (`whole` was the most it can).
     let n = span_count(head, prog.phnum);
     let (tail, spare) = tail.split_at_mut(n.saturating_mul(size_of::<Span<'static>>()).min(tail.len()));
-    if unmap == 0 {
-        arena_give_back(spare);
-    }
+    arena_give_back(spare);
     let spans = span_slots(tail, n, name);
-    maps[0] = (at, unmap);
-    let (_, rest) = maps.split_at_mut(1);
     let probe = niji_ld::elf::Elf::from_image::<Native>(head, &[]).unwrap_or_else(|_| fail_with(&[name, b": malformed program headers\n"], program::FAILURE));
-    image_spans(None, probe, spans, bias, name, rest, published).unwrap_or_else(|what| fail_with(&[name, what], program::FAILURE))
+    image_spans(None, probe, spans, bias, name, published).unwrap_or_else(|what| fail_with(&[name, what], program::FAILURE))
 }
 
 /// [`image_view`]'s reading of a mapped object whose program header table has been copied already:
 /// `probe`, the image-mode reader of that table (checked once: by [`niji_ld::elf::Elf::from_image`], or
 /// by the object's file parse, [`niji_ld::elf::Elf::image_of_file`]), over the spans, written to `spans` (one
-/// slot per header), for load bias `bias`; the scratch
-/// mappings of the dynamic array's copy and the segment copies go to `maps[0]` and `maps[1]`.
+/// slot per header), for load bias `bias`; the dynamic array's copy and the segment copies are
+/// [`scratch`] buffers.
 /// `Err` is the message's text after the object's name: the headers do not describe a readable
 /// dynamic array in the mapped image. `file`: the descriptor the object was just mapped from
 /// ([`open_start`]), whose bytes the private mapping still shows; the dynamic array's copy is then
@@ -427,7 +525,6 @@ fn image_spans(
     spans: &'static mut [niji_ld::elf::Span<'static>],
     bias: usize,
     name: &[u8],
-    maps: &mut [(usize, usize)],
     published: bool,
 ) -> Result<niji_ld::elf::Elf<'static>, &'static [u8]> {
     use niji_ld::elf::{pt, ProgramHeader, Span, SpanKind};
@@ -465,7 +562,7 @@ fn image_spans(
     let Some(p) = holder.filter(|_| dlen != 0) else {
         return Err(no_dynamic);
     };
-    let (at, unmap, buf) = scratch(dlen, name, !published);
+    let buf = scratch(dlen, name, !published);
     match file {
         None => read_image(run_at(dynph.vaddr), buf),
         Some(fd) => {
@@ -482,9 +579,8 @@ fn image_spans(
     if unpublish {
         niji_ld::elf::shift_address_entries(buf, link_time);
     }
-    maps[0] = (at, unmap);
     let dynamic: &'static [u8] = buf;
-    // Pass 2: the PT_LOADs that change and hold a table, copied into one mapping.
+    // Pass 2: the PT_LOADs that change and hold a table, copied into one buffer.
     // The entries the segments' kinds read, read once (LD-OBJECT-ONCE).
     let tables = probe.image_tables(dynamic);
     // Each PT_LOAD's kind, worked out once (each asks about every header): two bits per PT_LOAD for
@@ -514,9 +610,7 @@ fn image_spans(
     };
     let mut copies: &'static mut [u8] = &mut [];
     if copy_len != 0 {
-        let (at, unmap, buf) = scratch(copy_len, name, !published);
-        maps[1] = (at, unmap);
-        copies = buf;
+        copies = scratch(copy_len, name, !published);
     }
     let mut k = 0usize;
     for kind in [SpanKind::Copy, SpanKind::Live] {
@@ -569,14 +663,14 @@ pub(super) fn parse<'a>(file: &'static [u8], name: &'a [u8], bias: u64) -> niji_
 /// program ([`image_view`], D-27.23): its ELF header at [`OWN_BASE`] (the first bytes of its first
 /// `PT_LOAD`) gives its program header table; no file is opened. It relocated itself at its start,
 /// so its writable segments already hold their final values and the reader copies those holding a
-/// table before the relocator runs, as for the program. The scratch mappings go to `maps`.
-pub(super) fn own_object(name: &'static [u8], maps: &mut [(usize, usize)]) -> niji_ld::reloc::Obj<'static> {
+/// table before the relocator runs, as for the program.
+pub(super) fn own_object(name: &'static [u8]) -> niji_ld::reloc::Obj<'static> {
     let base = OWN_BASE.load(Relaxed);
     let mut header = [0u8; niji_ld::elf::EHDR_SIZE];
     read_image(base, &mut header);
     let Some((phoff, phnum)) = boot::own_headers(&header) else { fail_with(&[name, b": malformed program headers\n"], program::FAILURE) };
     let me = start::Program { phdr: base.wrapping_add(usize::try_from(phoff).unwrap_or(usize::MAX)), phnum, entry: 0 };
-    let elf = image_view(&me, base, name, maps, true);
+    let elf = image_view(&me, base, name, true);
     let dynm = elf.dynamic().ok().flatten().unwrap_or_else(|| fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE));
     niji_ld::reloc::Obj::new(dynm, u64::try_from(base).unwrap_or(0), name, None)
 }
@@ -1318,8 +1412,6 @@ pub(super) struct Mapped {
     pub(super) fd: i32,
     pub(super) id: FileId,
     pub(super) loaded: map::Loaded,
-    /// The image view's scratch mappings (length 0: in the scratch arena), unmapped after the start.
-    pub(super) maps: [(usize, usize); 3],
 }
 
 impl Found {
@@ -1339,24 +1431,15 @@ impl Found {
         }
     }
 
-    /// The candidate not used after all: its descriptor closed, its view or its mapping and the
-    /// image view's scratch mappings released.
+    /// The candidate not used after all: its descriptor closed, its view or its mapping released
+    /// (its image view's buffers stay in their arena: [`scratch`]).
     pub(super) fn release(self) {
         let _ = crate::ffi_sys::niji_sys_close(i64::from(self.fd()));
         match self {
             Found::View(_, at, file, _) => unmap_view(at, file.len()),
-            Found::Mapped(m) => release_mapped(&m.loaded, m.fd, &m.maps),
+            Found::Mapped(m) => m.loaded.unmap(&mut StartMapper { fd: m.fd }),
             Found::Unmapped(..) => {}
         }
-    }
-}
-
-/// Unmap an object mapped from its headers and its image view's scratch mappings `maps` (the
-/// descriptor `fd` stays open).
-fn release_mapped(loaded: &map::Loaded, fd: i32, maps: &[(usize, usize); 3]) {
-    loaded.unmap(&mut StartMapper { fd });
-    for &(at, len) in maps.iter().filter(|x| x.1 != 0) {
-        let _ = raw::munmap(at, len);
     }
 }
 
@@ -1446,20 +1529,19 @@ pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut O
             return Ok(());
         }
     };
-    let mut maps = [(0usize, 0usize); 3];
-    match image_object(fd32, head, &elf, loaded.bias, path, &mut maps) {
+    match image_object(fd32, head, &elf, loaded.bias, path) {
         Ok((elf, dynm)) => {
             if !bind.binds(|| dyn_string(&dynm, niji_ld::elf::dt::SONAME)) {
                 let _ = crate::ffi_sys::niji_sys_close(fd);
-                release_mapped(&loaded, fd32, &maps);
+                loaded.unmap(&mut StartMapper { fd: fd32 });
                 return Err(unbound(st, path));
             }
             *checked = Some(Checked { elf, plan, dynm });
-            *found = Some(Found::Mapped(Mapped { fd: fd32, id, loaded, maps }));
+            *found = Some(Found::Mapped(Mapped { fd: fd32, id, loaded }));
             Ok(())
         }
         Err(r) => {
-            release_mapped(&loaded, fd32, &maps);
+            loaded.unmap(&mut StartMapper { fd: fd32 });
             Err(refuse(r))
         }
     }
@@ -1523,22 +1605,20 @@ fn start_by_view(fd32: i32, len: usize, id: FileId, page: u64, env: &List<'_>, c
 
 /// The dependency mapped at load bias `bias` by the plan of `elf`, the parse of its first bytes
 /// `head`, read from its image ([`image_spans`]): the object in image mode and its dynamic section,
-/// with [`niji_ld::dlopen::loadable_dynamic`]'s verdict. The scratch mappings go to `maps` (span
-/// list, dynamic array, segment copies), also on a refusal.
-fn image_object(fd: i32, head: &'static [u8], elf: &elf::Elf<'static>, bias: u64, name: &[u8], maps: &mut [(usize, usize); 3]) -> Result<(elf::Elf<'static>, elf::Dynamic<'static>), Refusal> {
+/// with [`niji_ld::dlopen::loadable_dynamic`]'s verdict. Its view's buffers (span list, dynamic
+/// array, segment copies) are [`scratch`]'s, also on a refusal.
+fn image_object(fd: i32, head: &'static [u8], elf: &elf::Elf<'static>, bias: u64, name: &[u8]) -> Result<(elf::Elf<'static>, elf::Dynamic<'static>), Refusal> {
     let h = elf.header();
     let phnum = usize::from(h.phnum);
     let from = usize::try_from(h.phoff).unwrap_or(usize::MAX);
     // `Elf::parse` checked the table lies in `head`.
     let table = head.get(from..from.saturating_add(phnum.saturating_mul(niji_ld::elf::PHDR_SIZE))).ok_or(Refusal::Malformed)?;
     let n = span_count(table, phnum);
-    let (at, unmap, slots) = scratch(n.saturating_mul(size_of::<niji_ld::elf::Span<'static>>()), name, true);
-    maps[0] = (at, unmap);
+    let slots = scratch(n.saturating_mul(size_of::<niji_ld::elf::Span<'static>>()), name, true);
     let spans = span_slots(slots, n, name);
-    let (_, rest) = maps.split_at_mut(1);
     // The reader of the table `Elf::parse` checked, not checked again (LD-ELF-VIEW-ONCE).
     let probe = elf.image_of_file::<Native>().ok_or(Refusal::Malformed)?.map_err(|_| Refusal::Malformed)?;
-    let img = image_spans(Some(fd), probe, spans, usize::try_from(bias).unwrap_or(0), name, rest, false).map_err(|what| if what.starts_with(b": no valid dynamic") { Refusal::NoDynamic } else { Refusal::Malformed })?;
+    let img = image_spans(Some(fd), probe, spans, usize::try_from(bias).unwrap_or(0), name, false).map_err(|what| if what.starts_with(b": no valid dynamic") { Refusal::NoDynamic } else { Refusal::Malformed })?;
     let dynm = niji_ld::dlopen::loadable_dynamic(&img)?;
     Ok((img, dynm))
 }
@@ -1594,12 +1674,13 @@ mod tests {
     /// are never handed out twice, and the given-back bytes come back zeroed.
     #[test]
     fn arena_give_back_keeps_the_bytes_still_in_use() {
-        let (at, unmap, a) = super::scratch(200, b"arena", true);
-        assert_eq!(unmap, 0, "200 bytes come from the arena (nothing else takes from it in the unit tests)");
+        let a = super::scratch(200, b"arena", true);
+        let at = a.as_ptr().expose_provenance();
         a.fill(0xa5);
         let (kept, tail): (&'static mut [u8], &'static mut [u8]) = a.split_at_mut(100);
         super::arena_give_back(tail);
-        let (next, _, b) = super::scratch(64, b"arena", true);
+        let b = super::scratch(64, b"arena", true);
+        let next = b.as_ptr().expose_provenance();
         assert!(next >= at.wrapping_add(112), "the next range starts at {next:#x}, inside the kept bytes [{at:#x}, +100)");
         assert!(b.iter().all(|&x| x == 0), "a given-back byte was handed out again without being zeroed");
         b.fill(0x5a);
