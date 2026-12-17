@@ -40,7 +40,7 @@ use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use crate::trust_report;
 use niji_kernel::uapi::{Stat, O_CLOEXEC, O_RDONLY};
-use niji_trust::trust::{Facts, Identity, Kind as TrustKind, UidMapScan, Unmapped, Verdict};
+use niji_trust::trust::{Facts, Identity, Kind as TrustKind, UidMapScan, OwnerMap, Verdict};
 
 /// The system's default zone, used when `TZ` is unset.
 pub const LOCALTIME: &[u8] = b"/etc/localtime\0";
@@ -208,28 +208,33 @@ fn read_overflow_uid<S: Sys>(sys: &S) -> Option<u32> {
     core::str::from_utf8(digits).ok()?.parse::<u32>().ok()
 }
 
-/// `uid` when it is the overflow user ID (what an owner the user namespace does not map appears
-/// as) and no range of `/proc/self/uid_map` covers it ([`UidMapScan`]); else `None`. The owner
-/// clause asks after root (and, outside a secure process, the real user) were refused; the
-/// loader's owner clause (`trust::loader_owner_of`) asks for any non-root loader owner, which may
-/// be the real user. The overflow ID is read once per image ([`OverflowUid`]) and a failed read
-/// gives `None` (the owner is not admitted on this ground) with no report. `uid_map` is read per
-/// query (a process may enter another user namespace), only when `uid` is the overflow ID; once
-/// its open is refused (`EACCES`, `EPERM`) it is not opened again in this image and every later
-/// query gives `None`, as the refused query did (D-X.1007). Other open failures are not kept.
-pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> Option<Unmapped> {
+/// Whether the owner `uid` is the overflow user ID (what an owner the user namespace does not map
+/// appears as) outside every range of `/proc/self/uid_map` ([`OwnerMap::Unmapped`],
+/// [`UidMapScan`]), a user the namespace has ([`OwnerMap::Mapped`]: not the overflow ID, or covered
+/// by a range), or cannot be told ([`OwnerMap::Unknown`]). The overflow ID is read once per image
+/// ([`OverflowUid`]); `uid_map` is read per query (a process may enter another user namespace),
+/// only when `uid` is the overflow ID; once its open is refused (`EACCES`, `EPERM`) it is not
+/// opened again in this image and every later query gives `Unknown`, as the refused query did
+/// (D-X.1007). Other open failures are not kept. A failed read (overflowuid or `uid_map` refused,
+/// absent, failed, short, or a map that cannot be parsed) gives `Unknown`, with no report, and each
+/// caller takes the answer that admits nothing (D-X.1008): the owner clause (asked after root and,
+/// outside a secure process, the real user were refused) does not admit the owner on this ground;
+/// the loader's owner clause (`trust::loader_owner_of`, asked for any non-root loader owner, which
+/// may be the real user) gives no loader owner, so no file is admitted as the loader owner's.
+pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> OwnerMap {
     unmapped_owner_in(&OVERFLOW_UID, sys, uid)
 }
 
 /// [`unmapped_owner`] with the overflow ID taken from `overflow` (a test's own cache).
 #[cold]
 #[inline(never)]
-pub fn unmapped_owner_in<S: Sys>(overflow: &OverflowUid, sys: &S, uid: u32) -> Option<Unmapped> {
-    if overflow.get(sys)? != uid {
-        return None;
+pub fn unmapped_owner_in<S: Sys>(overflow: &OverflowUid, sys: &S, uid: u32) -> OwnerMap {
+    let Some(id) = overflow.get(sys) else { return OwnerMap::Unknown };
+    if id != uid {
+        return OwnerMap::Mapped;
     }
     if overflow.uid_map_refused() {
-        return None;
+        return OwnerMap::Unknown;
     }
     let fd = match sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/uid_map"), O_RDONLY | O_CLOEXEC, 0) {
         Ok(fd) => fd,
@@ -237,7 +242,7 @@ pub fn unmapped_owner_in<S: Sys>(overflow: &OverflowUid, sys: &S, uid: u32) -> O
             if e == Errno::EACCES || e == Errno::EPERM {
                 overflow.refuse_uid_map();
             }
-            return None;
+            return OwnerMap::Unknown;
         }
     };
     let mut scan = UidMapScan::new(uid);
@@ -255,7 +260,7 @@ pub fn unmapped_owner_in<S: Sys>(overflow: &OverflowUid, sys: &S, uid: u32) -> O
         }
     };
     let _ = sys.close(fd);
-    if complete { scan.finish() } else { None }
+    if complete { scan.finish() } else { OwnerMap::Unknown }
 }
 
 /// Up to `buf.len()` bytes of the file at `path` (NUL-terminated): the count read.

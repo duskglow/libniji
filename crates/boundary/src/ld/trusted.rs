@@ -6,7 +6,7 @@
 use core::ffi::c_void;
 use niji_kernel::uapi::Stat;
 pub(super) use niji_ld::trust::Reason;
-use niji_ld::trust::{self, Identity, Kind, Unmapped, Who};
+use niji_ld::trust::{self, Identity, Kind, OwnerMap, Who};
 use super::image::{AT_FDCWD, map_view, unmap_view};
 pub(crate) use crate::trusted::{Opened, report_ignored};
 
@@ -16,16 +16,17 @@ pub(crate) use crate::trusted::{Opened, report_ignored};
 ///
 /// The owner clause asks `unmapped` (D-X.281: the overflow ID, proven outside every `uid_map`
 /// range) and `loader_owner` only when root and the real user did not match, each at most once.
-pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32, loader_owner: impl FnOnce() -> Option<u32>, unmapped: impl FnOnce(u32) -> Option<Unmapped>) -> Opened {
+pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32, loader_owner: impl FnOnce() -> Option<u32>, unmapped: impl FnOnce(u32) -> OwnerMap) -> Opened {
     let who = Who { secure, real_uid: || real_uid, loader_owner, unmapped_owner: unmapped };
     crate::trusted::open_judged(path, |facts| trust::verdict(kind, facts, who), |fd, len| map_view(fd, len).ok())
 }
 
 /// The owner of the file the kernel ran as the loader (M2): the `PT_INTERP` path of the program
 /// as written (`path_addr`), or `/proc/self/exe` when the loader was run as a command (0); never
-/// `AT_EXECFN` or `argv[0]`. `None` on any failure, and when that owner is the overflow user ID
+/// `AT_EXECFN` or `argv[0]`. `None` on any failure, when that owner is the overflow user ID
 /// the user namespace shows for an unmapped one (the overflow rule admits it, in a process that
-/// is not secure, and only when no `uid_map` range covers it). A loader root owns reads no /proc
+/// is not secure, and only when no `uid_map` range covers it), and when whether it is that cannot
+/// be told (D-X.1008). A loader root owns reads no /proc
 /// file ([`trust::loader_owner_of`]); the overflow ID is read at most once by the loader
 /// (`niji::time::OverflowUid`, D-X.1007).
 fn loader_owner(path_addr: usize) -> Option<u32> {
@@ -37,7 +38,7 @@ fn loader_owner(path_addr: usize) -> Option<u32> {
     trust::loader_owner_of(st.uid, unmapped_owner)
 }
 
-fn unmapped_owner(uid: u32) -> Option<Unmapped> {
+fn unmapped_owner(uid: u32) -> OwnerMap {
     niji::time::unmapped_owner(&crate::sys::CSys, uid)
 }
 
