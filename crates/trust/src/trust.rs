@@ -301,9 +301,18 @@ impl UidMapScan {
     }
 }
 
-/// A decimal `u32` map field.
-fn number(f: &[u8]) -> Option<u32> {
-    core::str::from_utf8(f).ok()?.parse().ok()
+/// A decimal `u32` (a `uid_map` field, the overflow ID): an optional `+`, then one or more
+/// ASCII digits, no overflow. Parsed byte by byte, so the rare /proc path pulls in no UTF-8
+/// check or generic integer parser (each a text window of its own).
+pub fn number(f: &[u8]) -> Option<u32> {
+    let digits = f.strip_prefix(b"+").unwrap_or(f);
+    if digits.is_empty() {
+        return None;
+    }
+    digits.iter().try_fold(0u32, |n, &b| {
+        let d = b.checked_sub(b'0').filter(|d| *d <= 9)?;
+        n.checked_mul(10)?.checked_add(u32::from(d))
+    })
 }
 
 /// The loader owner clause's owner for a loader file owned by `uid`: `uid` only when `owner_map`
@@ -540,6 +549,13 @@ mod tests {
     /// size gives the same answer, and a map it cannot read is unknown, D-X.1008).
     #[test]
     fn uid_map_scan() {
+        // The field parser: digits with an optional `+`, nothing else, no overflow.
+        assert_eq!(number(b"65534"), Some(65_534));
+        assert_eq!(number(b"+7"), Some(7));
+        assert_eq!(number(b"4294967295"), Some(u32::MAX));
+        for bad in [&b""[..], b"+", b"-1", b"4294967296", b"12a", b" 1", b"\xd9\xa1"] {
+            assert_eq!(number(bad), None, "{bad:?}");
+        }
         let mut s = UidMapScan::new(65534);
         s.feed(b"0 1000 1\n");
         assert!(!s.settled(), "a range that does not cover it");
