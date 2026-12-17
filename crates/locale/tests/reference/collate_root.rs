@@ -43,8 +43,8 @@ fn generated_root_collation_is_the_references_en_us_shard_2() {
 const ROOT_SHARDS: usize = 3;
 
 /// The most bytes the packed sort keys of [`root_collation_against_en_us`] may take: every shard
-/// holds them and the gate runs the shards at once.
-const ORDER_KEY_BYTES: usize = 64 << 20;
+/// holds them and the gate runs the shards at once (the reference's: 12047892 bytes).
+const ORDER_KEY_BYTES: usize = 16 << 20;
 
 /// No spec clause (generated locale data by probe: owner ruling #7791, decision #7958). The
 /// generated root collation (`niji_collate_root`: the DUCET and spec/locale/collate-root.txt)
