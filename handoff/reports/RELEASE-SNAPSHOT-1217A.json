@@ -2,7 +2,7 @@
  "task": "RELEASE-SNAPSHOT-1217A",
  "result": "snapshot 2026-12-17.1 of f21d64706 SNAPSHOT-READY (113 pass, 1 advisory fail = heapnode explained as a tmpfs page-cache measurement and accepted as not blocking #13355, 0 new, 41 recorded); #44 items 2-4 (1m, 1n), the trust fix (1o) and #42 P2 (1p: 3312-3324 kB vs 12-16.2 5176-5244) pass; builds with the pinned rustc (1k(a)) and in Yohane's stage 4 root (1k(b), rc 0)",
  "branch": "task/release-snapshot-1217a",
- "head": "d0fd90155",
+ "head": "b31f2170f",
  "jobs": [
   {
    "host": "keke",
@@ -15,10 +15,6 @@
   {
    "host": "keke",
    "label": "snap-20261217-1-plants-1"
-  },
-  {
-   "host": "keke",
-   "label": "snap-20261217-1-heapnode-1"
   },
   {
    "host": "keke",
@@ -42,10 +38,6 @@
   },
   {
    "host": "keke",
-   "label": "release-snapshot-1217a-gate-b1"
-  },
-  {
-   "host": "keke",
    "label": "release-snapshot-1217a-gate-b2"
   }
  ],
@@ -59,7 +51,8 @@
   "1n: zones read as UTC when the overflowuid or uid_map open is refused (D-X.1008: unknown admits nothing; stock uses the zone)",
   "1j(c) not run: no firefox-esr in the Yohane stage 4 root or on the build hosts; 1d(b) not run: bindgen not installed (aux-info table, 0 blocking, is the bar)",
   "smoke-zen1 attempt 1 raced gaimass's tree swap (KNOWLEDGE 1215B); attempt 2 rc 0",
-  "gate b1 (fe196971d) rc 1: tests 14/14 passed, cargo xtask static lab-names rejected a host name in A-117's reason; reworded (d0fd90155), gate b2 on the final head"
+  "gate b1 (fe196971d) rc 1: tests 14/14 passed, cargo xtask static lab-names rejected a host name in A-117's reason; reworded (d0fd90155), gate b2 on the final head",
+  "SUPERSEDED jobs: keke release-snapshot-1217a-gate-b1 (rc 1, static lab-names; superseded by gate-b2 rc 0 at b31f2170f); keke snap-20261217-1-heapnode-1 (rc 101, the footprint test's tmpfs page-cache measurement: A-117, team #169/#171, coordinator #13355 not blocking)"
  ],
  "refused": [],
  "impact": [
