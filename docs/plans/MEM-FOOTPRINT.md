@@ -203,9 +203,10 @@ heap item left. Heap work (P4) matters for long-lived, growing processes (§2.3)
   `malloc(1)` and stop at exit. It asserts that every anonymous mapping libniji's heap created carries `nh` in
   `VmFlags` (until P4, or "not promoted" after it). CI hosts run THP `madvise`, so a dirty-page bound alone would never
   see the 2 MiB. This row does, on any host.
-* **Row R2, dirty bound.** The same programs, stopped at `exit_group` by ptrace (as `snap.py` does). The sum of
-  `Private_Dirty` over anonymous and writable private mappings must stay ≤ a recorded bound: today 148 kB for dynamic
-  `true`, 184 kB for `hello`, 52 kB anonymous for static `hello`. Bound = today's value rounded up to the next 16 kB;
+* **Row R2, dirty bound.** The same programs, stopped at `exit_group` by ptrace (as `snap.py` does). The process's
+  `Anonymous` memory (`/proc/<pid>/smaps_rollup`: heap, stack and copied writable data; not `Private_Dirty`, which also
+  counts the program's own file pages while they are dirty in the page cache, on a tmpfs target or before writeback)
+  must stay ≤ a recorded bound: today 148 kB for dynamic `true`, 184 kB for `hello`, 52 kB for static `hello`. Bound = today's value rounded up to the next 16 kB;
   lowered only, never raised without a ruling. Deterministic: page counts, no time. Name the spec clause as `no spec
   clause` (footprint).
 * **Row R3, return after free.** `burst.c` and `gui.c` shapes as tests on page counts: after free ≤ the bound recorded

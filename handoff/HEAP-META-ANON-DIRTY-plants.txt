@@ -1,0 +1,6 @@
+# HEAP-META-ANON-DIRTY plants (D-3.36, docs/plans/MEM-FOOTPRINT.md row R2): the bare static start's smaps_rollup
+# Anonymous memory stays within crates/core/tests/data/start_anonymous.kb. A start that dirties 32 kB more heap
+# must turn the test red (under the old Private_Dirty measure, 300+ kB of the probe's page-cache text on a tmpfs
+# target hid such a change).
+# Run: cargo xtask plants handoff/HEAP-META-ANON-DIRTY-plants.txt --dir <new-directory>
+hmad-start-dirties-32k-more | crates/core/tests/oracle/heap_start_footprint.c | lit:    void *p = malloc(1); ==>    void *p = malloc(1); { char *extra = malloc(32 << 10); for (int i = 0; extra != NULL && i < (32 << 10); i += 4096) extra[i] = 1; } | cargo test -p niji-products --test image -- --exact heap_meta_products::a_bare_program_starts_without_huge_heap_pages | msg:the start dirtied \d+ kB > \d+ kB

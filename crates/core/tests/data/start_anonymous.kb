@@ -1,0 +1,5 @@
+# kB of Anonymous (smaps_rollup) of crates/core/tests/oracle/heap_start_footprint.c, linked statically against the
+# products, at the end of its start (D-3.36; docs/plans/MEM-FOOTPRINT.md row R2): 48-52 kB measured (Zen 1 build host,
+# probe on tmpfs, and on ext4 before and after sync) rounded up by one 16 kB step for host differences. Lowered only;
+# raised only with a ruling.
+64
