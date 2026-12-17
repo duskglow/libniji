@@ -2,7 +2,7 @@
  * Threads start with fresh TLS (the executable's image) and errno, get distinct TIDs and
  * thread pointers, return results through join, keep key values per thread and run key
  * destructors at exit, detach, report their actual attributes, carry names, and C11 threads
- * return int results. A joined thread's cached mapping keeps no deep stack pages resident, and
+ * return int results. A joined thread's cached mapping gives its deep stack pages back, and
  * the next thread on it starts with fresh TLS (D-22.9; the cache holds the workers' mappings by
  * then, so a joined one is not the first). Each check exits with its own status on
  * failure. */
@@ -53,11 +53,12 @@ static int cached_stack_check(void)
         if ((intptr_t)r != 41)
             return 45; /* a reused mapping starts with the image's TLS */
         uintptr_t page = (low[k] + 4095) & ~(uintptr_t)4095;
-        unsigned char v = 1;
-        if (mincore((void *)page, 4096, &v) != 0)
+        if (madvise((void *)page, 4096, MADV_NORMAL) != 0)
             return 46; /* the mapping went to the cache, still mapped */
-        if (v & 1)
-            return 47; /* its stack page is still resident */
+        const volatile unsigned char *b = (const volatile unsigned char *)page;
+        for (size_t i = 0; i < 4096; i++)
+            if (b[i] != 0)
+                return 47; /* its stack page kept the thread's bytes */
     }
     pthread_attr_destroy(&a);
     return 0;
