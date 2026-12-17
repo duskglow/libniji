@@ -8,6 +8,6 @@
                    "the first plants run's copy 2 failed its baseline on the ungrouped layout (LIBC_RELRO_SWITCH_TABLES 9 > 5 in the ungrouped libc-so-input.a), unrelated to this change; the count plant now carries layout:traced",
                    "a systemic option not taken: an out-of-line error arm in ret::zero would apply to every caller but moves layout everywhere; its own story with size and fault counts"],
  "refused": [],
- "impact": [{"kind": "perf", "what": "cbench_time time instr/call over glibc (Skylake-SP; run 1 gap on Haswell-EP)", "before": 15.0, "after": 5.0, "unit": "instr", "measured": true},
-            {"kind": "perf", "what": "cbench_time time_store instr/call over glibc", "before": 15.0, "after": 5.0, "unit": "instr", "measured": true},
-            {"kind": "perf", "what": "cbench_time gettimeofday instr/call over glibc", "before": 27.0, "after": 15.0, "unit": "instr", "measured": true}]}
+ "impact": [{"kind": "perf", "what": "cbench_time time instr/call over glibc (before: next, 47.1 vs 16.0 on Haswell-EP; after: 21.0 vs 16.0 on Skylake-SP)", "before": 31.1, "after": 5.0, "unit": "instr", "measured": true},
+            {"kind": "perf", "what": "cbench_time time_store instr/call over glibc (before: next, 48.1 vs 17.0 on Haswell-EP; after: 22.0 vs 17.0 on Skylake-SP)", "before": 31.1, "after": 5.0, "unit": "instr", "measured": true},
+            {"kind": "perf", "what": "cbench_time gettimeofday instr/call over glibc (before: next, 149.3 vs 93.3 on Haswell-EP; after: 80.2 vs 65.2 on Skylake-SP)", "before": 56.0, "after": 15.0, "unit": "instr", "measured": true}]}

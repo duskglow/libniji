@@ -12,7 +12,7 @@ glibc's exported symbol resolves to the vDSO function itself, so its count is th
 | time_store (&t) | 48.1 | 32.0 (glibc 17.0) | 22.0 | 17.0 |
 | gettimeofday (&tv, NULL) | 149.3 | 120.3 (glibc 93.3) | 80.2 | 65.2 |
 
-The vDSO code differs by CPU, so compare the gaps over glibc: time +15 -> +5, gettimeofday +27 -> +15.
+The vDSO code differs by CPU, so compare the gaps over glibc: time +31 -> +15 (run 1) -> +5, gettimeofday +56 -> +27 (run 1) -> +15.
 Run 2's jobs: `tgc-cost3-counts` (first change), `tgc-cost3-counts-2` (final code, clippy too). The other
 cbench_time rows are unchanged (gmtime_r 204.0). Not measured on Haswell-EP in run 2: its rows (33/34/123)
 still hold as upper bounds; a shiki counts run would let them tighten to about 23/24/110.
