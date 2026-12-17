@@ -4,9 +4,9 @@
   "branch": "task/heap-large-keep-bound",
   "head": null,
   "jobs": [
-    {"host": "keke", "label": "hlkb-gate-3"},
-    {"host": "keke", "label": "hlkb-plants-3"},
-    {"host": "keke", "label": "hlkb-counts-4"}
+    {"host": "keke", "label": "heap-large-keep-bound-hlkb-gate-3"},
+    {"host": "keke", "label": "heap-large-keep-bound-hlkb-plants-3"},
+    {"host": "keke", "label": "heap-large-keep-bound-hlkb-counts-4"}
   ],
   "rulings": [
     {"item": "Thread churn kernel excess (+20.9k kernel instr and 1 fault per create+exit vs glibc): libniji maps and unmaps a new stack per thread (1020 mmap, 1005 munmap per 1000 pairs; glibc 11 mmap and 1 madvise per thread). The cut is a stack cache in crates/boundary/src/thread.rs, outside this story's Touches.", "recommendation": "a follow-up story for a bounded thread stack cache, measured on the cbench_malloc thread_churn row and the same counts harness"},
