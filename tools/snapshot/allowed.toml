@@ -1008,3 +1008,12 @@ text = '^KCOUNT pie0 glibc user\[instr_median 10688[78] instr_min 106887 instr_m
 serial = '^2026-12-16\.2$'
 reason = "instr_median of the reference's kstart pie0 row moved by 1 instruction (106887 -> 106888) with its minimum (106887) and faults (49) at their 2026-12-16.1 values; the reference did not change between the runs: run-to-run spread on the Skylake-SP host, as A-16, A-19, A-36, A-38, A-43, A-85, A-90, A-94, A-98, A-102, A-104 and A-109"
 ref = "RELEASE-SNAPSHOT-1216B"
+
+[[allow]]
+id = "A-113"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|108588|168801|116544|163912|107918|168129|115875|163242) +instr_min +(108620|168848|116576|107950|168176|115907|108588|168801|116544|163912|107918|168129|115875|163242) +instr_max +N +faults_median +(38|39|41|42|51|54) '
+serial = '^2026-12-17\.1$'
+reason = "libniji start-up on Zen 1: about 670 user instructions fewer on every libniji row (pie0 -670, pie3 -672, time -669, res0 -670) and fewer user page faults on three of the four programs (pie0 -1, pie3 -3, res0 -1, time unchanged), with the system calls unchanged: startup min pie0 108620 -> 107950 (faults 39 -> 38), pie3 168848 -> 168176 (faults 54 -> 51), time 116576 -> 115907 (faults 42); kstart pie0 108588 -> 107918 (faults 39 -> 38), pie3 168801 -> 168129 (faults 54 -> 51), time 116544 -> 115875 (faults 42); rstart pie0 108588 -> 107918 (faults 39 -> 38), res0 163912 -> 163242 (faults 42 -> 41); system calls 29, 59, 29 and 42 as before. The same runs measured 2026-12-16.2's products (p234) at exactly their 2026-12-16.2 values (startup pie0 108620, kstart pie3 168801, rstart res0 163912, faults included), and the reference's minimums did not move, so the change comes from the libraries, not the host. The start-up-reachable changes between the heads are LOCALE-LAZY-CTYPE-3 (ctype data loaded on first use), HEAP-PARK-RELEASE-7 (crates/rt heap), TIME-VDSO-NO-PRCTL-2 (crates/boundary sys.rs) and the string pool (crates/kernel strpool.rs); not bisected"
+ref = "RELEASE-SNAPSHOT-1217A"
