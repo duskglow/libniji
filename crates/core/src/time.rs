@@ -118,8 +118,8 @@ fn read_zone<S: Sys>(sys: &S, path: &[u8], secure: bool) -> Result<(Option<Zone>
 /// [`read_zone`] on the open `fd` (named `path`, NUL-terminated, for the report). The identity is
 /// the one of the file opened, so a file replaced while it is read is noticed at the next check.
 /// The open file must pass the shared verdict (D-X.254, kind zone: regular, owned by root or, in a
-/// process that is not secure, the real user or the overflow ID when no uid_map range covers it,
-/// never when secure (D-X.281); not writable by group or others). One that fails is no zone; an
+/// process that is not secure, the real user or an owner no uid_map range covers (shown as the
+/// overflow ID), never when secure (D-X.281, D-X.1010); not writable by group or others). One that fails is no zone; an
 /// owner or mode refusal is also reported once per version (D-X.271). The common path adds no
 /// system call: the `fstat` is the one this read made already.
 fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Option<Zone>, Option<FileId>)> {
@@ -146,7 +146,7 @@ fn read_open<S: Sys>(sys: &S, fd: Fd, path: &[u8], secure: bool) -> Result<(Opti
 /// a failed read included (D-X.1007): the first [`OverflowUid::get`] reads the file, every later
 /// one returns that answer. Two threads that ask first together may each read it once; they
 /// store the same answer. The word also remembers that an open of `/proc/self/uid_map` was
-/// refused ([`unmapped_owner_in`]), so that a refusing sandbox costs one refused open per image.
+/// refused ([`owner_map_in`]), so that a refusing sandbox costs one refused open per image.
 pub struct OverflowUid(AtomicU64);
 
 /// [`OverflowUid`]'s word: the ID was read (it is the low 32 bits).
@@ -154,7 +154,7 @@ const OVERFLOW_KNOWN: u64 = 1 << 32;
 /// [`OverflowUid`]'s word: the read failed (refused, absent, malformed); not tried again.
 const OVERFLOW_FAILED: u64 = 1 << 33;
 /// [`OverflowUid`]'s word: an open of `/proc/self/uid_map` was refused (`EACCES`, `EPERM`: a
-/// sandbox broker or an LSM); it is not opened again. Set only after the ID was read.
+/// sandbox broker or an LSM); it is not opened again. Set only after the ID's read was tried.
 const UID_MAP_REFUSED: u64 = 1 << 34;
 
 impl OverflowUid {
@@ -195,7 +195,7 @@ impl Default for OverflowUid {
     }
 }
 
-/// This image's [`OverflowUid`] ([`unmapped_owner`]).
+/// This image's [`OverflowUid`] ([`owner_map`]).
 static OVERFLOW_UID: OverflowUid = OverflowUid::new();
 
 /// The overflow user ID read from /proc; `None` on any failure.
@@ -208,29 +208,33 @@ fn read_overflow_uid<S: Sys>(sys: &S) -> Option<u32> {
     core::str::from_utf8(digits).ok()?.parse::<u32>().ok()
 }
 
-/// Whether the owner `uid` is the overflow user ID (what an owner the user namespace does not map
-/// appears as) outside every range of `/proc/self/uid_map` ([`OwnerMap::Unmapped`],
-/// [`UidMapScan`]), a user the namespace has ([`OwnerMap::Mapped`]: not the overflow ID, or covered
-/// by a range), or cannot be told ([`OwnerMap::Unknown`]). The overflow ID is read once per image
-/// ([`OverflowUid`]); `uid_map` is read per query (a process may enter another user namespace),
-/// only when `uid` is the overflow ID; once its open is refused (`EACCES`, `EPERM`) it is not
-/// opened again in this image and every later query gives `Unknown`, as the refused query did
-/// (D-X.1007). Other open failures are not kept. A failed read (overflowuid or `uid_map` refused,
-/// absent, failed, short, or a map that cannot be parsed) gives `Unknown`, with no report, and each
-/// caller takes the answer that admits nothing (D-X.1008): the owner clause (asked after root and,
-/// outside a secure process, the real user were refused) does not admit the owner on this ground;
-/// the loader's owner clause (`trust::loader_owner_of`, asked for any non-root loader owner, which
-/// may be the real user) gives no loader owner, so no file is admitted as the loader owner's.
-pub fn unmapped_owner<S: Sys>(sys: &S, uid: u32) -> OwnerMap {
-    unmapped_owner_in(&OVERFLOW_UID, sys, uid)
+/// What the user namespace shows the owner `uid` to be ([`OwnerMap`]): an owner it does not map
+/// ([`OwnerMap::Unmapped`]: an ID outside every range of `/proc/self/uid_map`, [`UidMapScan`]), a
+/// user it has ([`OwnerMap::Mapped`]: not the overflow ID, or covered by a range), or not known
+/// ([`OwnerMap::Unknown`]). The overflow ID is read once per image ([`OverflowUid`]); `uid_map` is
+/// read per query (a process may enter another user namespace), only when `uid` is the overflow ID
+/// or the overflow ID could not be read. Without the overflow ID, `uid_map` alone decides (D-X.1010):
+/// a stat in a user namespace shows an owner the namespace does not map only as the overflow ID
+/// (user_namespaces(7)), so an owner no range covers can only be that ID, unmapped, and a covered
+/// one is mapped, the answers a successful read gives. Once the `uid_map` open is refused (`EACCES`,
+/// `EPERM`) it is not opened again in this image and every later query that needs it gives
+/// `Unknown`, as the refused query did (D-X.1007). Other open failures are not kept. A failed
+/// `uid_map` read (refused, absent, failed, short, or a map that cannot be parsed) gives `Unknown`,
+/// with no report, and each caller takes the answer that admits nothing (D-X.1008): the owner clause
+/// (asked after root and, outside a secure process, the real user were refused) does not admit the
+/// owner on this ground; the loader's owner clause (`trust::loader_owner_of`, asked for any non-root
+/// loader owner, which may be the real user) gives no loader owner, so no file is admitted as the
+/// loader owner's.
+pub fn owner_map<S: Sys>(sys: &S, uid: u32) -> OwnerMap {
+    owner_map_in(&OVERFLOW_UID, sys, uid)
 }
 
-/// [`unmapped_owner`] with the overflow ID taken from `overflow` (a test's own cache).
+/// [`owner_map`] with the overflow ID taken from `overflow` (a test's own cache).
 #[cold]
 #[inline(never)]
-pub fn unmapped_owner_in<S: Sys>(overflow: &OverflowUid, sys: &S, uid: u32) -> OwnerMap {
-    let Some(id) = overflow.get(sys) else { return OwnerMap::Unknown };
-    if id != uid {
+pub fn owner_map_in<S: Sys>(overflow: &OverflowUid, sys: &S, uid: u32) -> OwnerMap {
+    // An unread overflow ID (`None`) leaves the answer to the map (D-X.1010).
+    if overflow.get(sys).is_some_and(|id| id != uid) {
         return OwnerMap::Mapped;
     }
     if overflow.uid_map_refused() {
@@ -247,7 +251,8 @@ pub fn unmapped_owner_in<S: Sys>(overflow: &OverflowUid, sys: &S, uid: u32) -> O
     };
     let mut scan = UidMapScan::new(uid);
     let mut chunk = [0u8; 256];
-    // Stops as soon as the answer is fixed (a covering range, or a map past the kernel's size).
+    // Stops as soon as the answer is fixed: a covering range, or a map that cannot be read (a
+    // malformed or too-long line, more lines than the kernel allows).
     let complete = loop {
         if scan.settled() {
             break true;

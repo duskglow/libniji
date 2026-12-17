@@ -245,7 +245,7 @@ fn zone_file_takes_the_trust_verdict() {
         .into_iter()
         .find(|p| std::fs::metadata(&p[..p.len() - 1]).is_ok_and(|m| m.uid() == overflow && m.mode() & 0o022 == 0));
     match host_owned {
-        Some(p) if matches!(niji::time::unmapped_owner(&CSys, overflow), OwnerMap::Unmapped(_)) => {
+        Some(p) if matches!(niji::time::owner_map(&CSys, overflow), OwnerMap::Unmapped(_)) => {
             assert_eq!(attempts(None, p.as_bytes(), false).1, 0, "host-owned zone file, not secure");
             assert_eq!(attempts(None, p.as_bytes(), true).1, 1, "host-owned zone file, secure");
         }
@@ -266,13 +266,13 @@ fn unmapped_owner_is_the_overflow_id_only_when_uid_map_leaves_it_unmapped() {
         let f: Vec<u64> = l.split_whitespace().map(|x| x.parse().unwrap()).collect();
         (f[0]..f[0] + f[2]).contains(&u64::from(overflow))
     });
-    let got = match niji::time::unmapped_owner(&CSys, overflow) {
+    let got = match niji::time::owner_map(&CSys, overflow) {
         OwnerMap::Unmapped(u) => Ok(u.uid()),
         other => Err(other),
     };
     assert_eq!(got, if covered { Err(OwnerMap::Mapped) } else { Ok(overflow) }, "uid_map {map:?}");
-    assert_eq!(niji::time::unmapped_owner(&CSys, overflow.wrapping_add(1)), OwnerMap::Mapped);
-    assert_eq!(niji::time::unmapped_owner(&CSys, 0), OwnerMap::Mapped);
+    assert_eq!(niji::time::owner_map(&CSys, overflow.wrapping_add(1)), OwnerMap::Mapped);
+    assert_eq!(niji::time::owner_map(&CSys, 0), OwnerMap::Mapped);
 }
 
 /// A locale file the verdict refuses for owner or mode is reported once (one `sendto` attempt,
