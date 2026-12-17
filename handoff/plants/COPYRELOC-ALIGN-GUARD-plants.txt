@@ -1,0 +1,4 @@
+# COPYRELOC-ALIGN-GUARD plants (D-X.1012): libc.so.6's copy-relocatable objects in small-aligned sections, and their check.
+copy-move-skipped | xtask/src/so/libc_so.rs | lit:let moved = super::copyreloc::move_copy_objects(&ar, input, &product.join(format!("copy-objects-work{tag}")), &exported_names(scopes))?; ==> let moved: Vec<String> = Vec::new(); | cargo xtask so | msg:copy-relocatable objects misplaced.*stdout
+copy-check-blind | xtask/src/so/copyreloc.rs | lit:if copy > limit { ==> if copy > limit && limit == 0 { | cargo test -p xtask -- so::tests::copy_objects_keep | msg:copy_objects_keep_program_copies_small_aligned.*FAILED|panicked
+copy-lead-kept | xtask/src/so/copyreloc.rs | lit:a if a >= 4096 && size < 4096 => COPY_ALIGN_MAX, ==> a if a >= 4096 && size < 4096 => a, | cargo test -p xtask -- so::tests::copy_objects_keep | msg:copy_objects_keep_program_copies_small_aligned.*FAILED|panicked
