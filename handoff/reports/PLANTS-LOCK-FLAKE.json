@@ -17,14 +17,14 @@
  "informational": [
   "Premise suspects ruled out: std opens fds O_CLOEXEC; the test copies dir is already per-pid. The cause is flock on a shared open file description, held by a sibling thread child between clone and exec.",
   "Not lint-enforced: a raw File::lock in xtask still compiles (disallowed_methods is allowed in xtask); a static tripwire is possible follow-up work.",
-  "plants-lock-flake-plants ran on f3c21b8da; the code since changed only by removing incompatible_msrv allow attributes and a stale comment in so.rs (the planted line is unchanged). plants-lock-flake-gate (f3c21b8da) superseded by gate2 on f1a802aac."
+  "plants-lock-flake-plants (f3c21b8da, 75/200 busy) superseded by plants-lock-flake-plants2 on the final code (49/200 busy). plants-lock-flake-gate (f3c21b8da) superseded by gate2 on f1a802aac."
  ],
  "refused": [],
  "impact": [
   {
    "kind": "correctness",
    "what": "takes of a just-released warm copy found busy, of 200, beside a spawning thread",
-   "before": 75,
+   "before": 49,
    "after": 0,
    "unit": "failures",
    "measured": true

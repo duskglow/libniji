@@ -1,6 +1,6 @@
 # PLANTS-LOCK-FLAKE handoff
 
-Branch: task/plants-lock-flake. Code head: f1a802aac (gate plants-lock-flake-gate2; the plant ran on f3c21b8da, and since then only allow attributes changed) (the handoff commit sits on top).
+Branch: task/plants-lock-flake. Code head: f1a802aac (gate plants-lock-flake-gate2, plants plants-lock-flake-plants2: 49 of 200 busy with the cause put back) (the handoff commit sits on top).
 
 ## Cause (evidence)
 - Neither suspect in the premise: std::fs opens every fd O_CLOEXEC already, and the test's copies dir is private (temp_dir/xtask-plants-tag-<pid>/warm).
