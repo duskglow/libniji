@@ -153,7 +153,7 @@ Details per item:
 * **P2.** Files: `crates/rt/src/heap.rs` (`park_cache`, `drop_large(…, 0)` at park). Tests: `gui`-shaped test in
   `heap_and_sync.rs` (threads exit, the parked cache holds no empty slab and no large block). Plants: skip the release
   (test red). Counts: thread create/exit bench rows (instructions per pair) before/after.
-* **P3.** Bound: return kept large blocks past `max(16 MiB, 4 MiB × live threads)` process-wide. Aging: a block not
+* **P3.** (In: D-3.13 as amended; the large keeper is `crates/rt/src/heap/large.rs`.) Bound: return kept large blocks past `max(16 MiB, 4 MiB × live threads)` process-wide. Aging: a block not
   reused within the next 64 large-block operations of its cache is dropped at the next large operation. glibc's
   observed behaviour is close: blocks of one hot size are served without syscalls, and everything comes back when idle
   or at thread exit. Return with `MADV_DONTNEED` (or `munmap`, as D-3.13 does today). **Not `MADV_FREE`**: its pages
