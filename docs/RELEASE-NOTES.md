@@ -3,10 +3,83 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-16.1` below.
+snapshot's list is in `snapshot-2026-12-16.2` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: sixty-fifth pre-release, 2026-12-16 (`snapshot-2026-12-16.2`)
+
+This is the sixty-fifth public pre-release. `main` is promoted to commit `73f10066`, tagged `snapshot-2026-12-16.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-16.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-16.1).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It fixes [#43](https://github.com/duskglow/libniji/issues/43): the
+12-16.1 source package did not build with Yohane's rustc. It also carries
+[#44](https://github.com/duskglow/libniji/issues/44) item 1, for Firefox's sandbox, and the first fix for
+[#42](https://github.com/duskglow/libniji/issues/42), memory.
+
+### Summary
+
+- **The source package builds with any supported rustc ([#43](https://github.com/duskglow/libniji/issues/43)).**
+  The build checks that keep libc's relocated start-up data small (D-X.1002) count words whose number depends on
+  how the compiler lays out its tables. A package build (`debian/rules`, or `tools/deb/build.sh` called directly)
+  now reports a count over its bound as a warning and finishes. libniji's own development gates still enforce the
+  bounds with the pinned toolchain. Checked in Yohane's stage 4 root with its rustc 1.95.0+dfsg1: the build
+  completes, with two warning lines (274 words against 262).
+- **`pthread_getattr_np` in a sandbox ([#44](https://github.com/duskglow/libniji/issues/44) item 1).** When
+  `sched_getaffinity` is answered `ENOSYS` (a seccomp filter), `pthread_getattr_np` returns 0 with the stack,
+  guard and other attributes filled in and the affinity left unset, as on a fresh attribute object. A Firefox child
+  process whose sandbox refuses that call no longer stops at start-up. Other errors are returned as before, as with
+  glibc.
+- **Less memory per process under transparent huge pages ([#42](https://github.com/duskglow/libniji/issues/42)).**
+  On systems that set transparent huge pages to `always`, as Debian and Devuan do, a process no longer starts with
+  a 2 MiB huge page, mostly zeros, in its heap. The heap's slab mappings are advised `MADV_NOHUGEPAGE`, which takes
+  about 2 MiB of private memory off every process. Large blocks keep the system's huge page policy.
+- **Faster program start.** A dynamic program starts with about 1,800 fewer user instructions and 2 fewer page
+  faults than on `snapshot-2026-12-16.1` (Zen 1 and Skylake-SP). More of the C library's tables of strings are
+  offsets into one read-only pool instead of pointers, so a start writes fewer pages of relocated data: libc's
+  RELRO is now 4 pages, down from 6.
+- **`log` in directed rounding modes.** On CPUs with FMA, `log` runs in the caller's rounding direction without
+  switching MXCSR: upward, downward and toward zero now cost about as much as round to nearest (110 against 282
+  instructions per call; about 42 against 220 cycles on Skylake-SP). Results, flags and `errno` are unchanged: still
+  correctly rounded in every rounding direction.
+- **`LD_DEBUG=libs`.** The loader's `LD_DEBUG=libs` (and `all`) now prints each library search: the lists it reads
+  (`DT_RPATH`, `LD_LIBRARY_PATH`, `DT_RUNPATH`, the cache, the default directories), every path it tries, and the
+  result. For `libc.so.6` and libniji's other own libraries it says that only `LD_LIBRARY_PATH` and libniji's own
+  library directory are searched. Ignored in secure mode.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261216.2+73f10066a62c`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261216.2-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261216.2-1.dsc`, with `niji_2.39+niji20261216.2.orig.tar.xz` and
+  `niji_2.39+niji20261216.2-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-16.1, run on the attached packages | 114 steps pass, no new difference |
+| The configure comparison against stock (cdiff) | no new difference; 85 packages differ (437 compared) |
+| The #43 rows: the package build in the trixie root, and the `.dsc` built in Yohane's stage 4 root with its rustc 1.95.0+dfsg1 (a proof build, not shipped) | both build; the second reports the RELRO guard as a warning and finishes |
+| The #44 item 1 rows (`pthread_getattr_np` under a seccomp `ENOSYS` and `EPERM` for `sched_getaffinity`, two threads) | match stock |
+| The #41, #40, #39, #38, #37, #36, #35, #34, #33 and #32 rows | match stock |
+| Six product builds, and packages from the `.dsc` against `build.sh` | identical |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, the text smoke against stock | pass on these packages |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-16.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-16.1).
 
 ## libniji: sixty-fourth pre-release, 2026-12-16 (`snapshot-2026-12-16.1`)
 
