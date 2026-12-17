@@ -1026,3 +1026,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-17\.1$'
 reason = "libniji start-up on Skylake-SP: about 670 user instructions fewer on every libniji row (pie0 -670, pie3 -672, time -669, res0 -670) and fewer user page faults on three of the four programs (pie0 -1, pie3 -3, res0 -1, time unchanged), with the system calls unchanged: startup min pie0 108844 -> 108174 (faults 39 -> 38), pie3 169109 -> 168437 (faults 54 -> 51), time 116771 -> 116102 (faults 41); kstart pie0 108806 -> 108136 (faults 39 -> 38), pie3 169034 -> 168362 (faults 54 -> 51), time 116733 -> 116064 (faults 41); rstart pie0 108806 -> 108136 (faults 39 -> 38), res0 164346 -> 163676 (faults 42 -> 41); system calls 30, 60, 30 and 43 as before. The same runs measured 2026-12-16.2's products (p234) at exactly their 2026-12-16.2 values and the reference's minimums did not move, so the change comes from the libraries, not the host. Same move as on Zen 1 (A-113): LOCALE-LAZY-CTYPE-3, HEAP-PARK-RELEASE-7, TIME-VDSO-NO-PRCTL-2 and the string pool; not bisected"
 ref = "RELEASE-SNAPSHOT-1217A"
+
+[[allow]]
+id = "A-115"
+steps = '^kstart-skl$'
+change = "added|removed"
+text = '^KCOUNT pie0 glibc user\[instr_median 10688[78] instr_min 106887 instr_max N faults_median 49 '
+serial = '^2026-12-17\.1$'
+reason = "instr_median of the reference's kstart pie0 row moved back by 1 instruction (106888 -> 106887) with its minimum (106887) and faults (49) at their 2026-12-16.2 values; the reference did not change between the runs: run-to-run spread on the Skylake-SP host, the reverse of A-112, as A-16, A-19, A-36, A-38, A-43, A-85, A-90, A-94, A-98, A-102, A-104 and A-109"
+ref = "RELEASE-SNAPSHOT-1217A"
