@@ -13,7 +13,9 @@ use std::sync::{Arc, OnceLock};
 
 use niji_boundary::sys::CSys;
 use niji_rt::futex::Scope;
-use niji_rt::heap::{class_for, Heap, Misuse, Pages, RacePoint, ALIGN, CLASSES, KEEP_EMPTY, LARGE_AGE, MAX_SMALL, MID_GROWTH, PAGE, SEG};
+use niji_rt::heap::{
+    class_for, Heap, Misuse, Pages, RacePoint, ALIGN, CLASSES, KEEP_EMPTY, LARGE_AGE, MAX_SMALL, MID_GROWTH, PAGE, SEG,
+};
 use niji_rt::sync::{RawCondvar, RawMutex, RawOnce, RawRwLock};
 
 /// A mapping of the fake address space.
@@ -744,6 +746,12 @@ fn kept_large_blocks_stay_within_the_process_bound_and_age_out() {
     free(p);
     assert_eq!(mapped(), MIB, "the cold block went after {LARGE_AGE} large operations");
     assert_eq!(pages.maps.borrow().len(), maps - 1, "the hot loop mapped nothing");
+    // A new mapping is a large operation too: misses alone age kept blocks out.
+    free(alloc(8 * MIB));
+    let fresh: Vec<usize> = (0..LARGE_AGE).map(|_| alloc(2 * MIB)).collect();
+    assert_eq!(mapped(), fresh.len() * 2 * MIB, "the kept blocks went after {LARGE_AGE} mappings");
+    fresh.into_iter().for_each(free);
+    assert!(heap.trim(&CSys, &pages));
     // With no bytes to keep, a freed block goes back at once.
     heap.set_keep_large(0);
     free(alloc(MIB));

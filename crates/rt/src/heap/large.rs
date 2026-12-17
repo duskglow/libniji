@@ -54,7 +54,9 @@ impl Heap {
     }
 
     /// The live (or cached) large block at `addr`: its table slot and length word. Lock-free.
-    pub(super) fn large_find<'p, P: Pages>(&self, pages: &'p P, addr: usize) -> Result<(&'p [AtomicU64], usize, u64), Misuse> {
+    pub(super) fn large_find<'p, P: Pages>(
+        &self, pages: &'p P, addr: usize,
+    ) -> Result<(&'p [AtomicU64], usize, u64), Misuse> {
         for g in (0..self.large_ngens.load(Acquire)).rev() {
             let t = self.large_gen(pages, g);
             if let Some(i) = Self::large_slot(t, addr, false) {
@@ -64,7 +66,9 @@ impl Heap {
         Err(Misuse::InvalidPointer)
     }
 
-    pub(super) fn alloc_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize) -> Option<Block> {
+    pub(super) fn alloc_large<M: Mode, S: Sys, P: Pages>(
+        &self, m: M, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize,
+    ) -> Option<Block> {
         let len = size.max(1).checked_next_multiple_of(PAGE)?;
         if let Some(k) = k {
             if let Some(b) = self.reuse_large(m, pages, k, len, align) {
@@ -79,7 +83,9 @@ impl Heap {
     /// A new mapping of `len` bytes (a multiple of [`PAGE`]) at `align` for a large block of
     /// `shard`, recorded in the large table with the length-word `flags`.
     #[allow(clippy::too_many_arguments)] // the mode is zero-sized: nothing is passed for it
-    pub(super) fn map_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, len: usize, align: usize, shard: usize, flags: u64) -> Option<Block> {
+    pub(super) fn map_large<M: Mode, S: Sys, P: Pages>(
+        &self, m: M, sys: &S, pages: &P, len: usize, align: usize, shard: usize, flags: u64,
+    ) -> Option<Block> {
         let addr = pages.map(len, align.max(PAGE), self.node_for(shard))?;
         if flags & SECURE != 0 {
             pages.exclude_from_dumps(addr, len);
@@ -117,7 +123,9 @@ impl Heap {
 
     /// A kept large block of at least `len` bytes (and at most twice that plus 1 MiB) at
     /// `align`, taken out of cache `k`. A hit is one of the cache's large operations.
-    pub(super) fn reuse_large<M: Mode, P: Pages>(&self, m: M, pages: &P, k: &Cache<'_>, len: usize, align: usize) -> Option<Block> {
+    pub(super) fn reuse_large<M: Mode, P: Pages>(
+        &self, m: M, pages: &P, k: &Cache<'_>, len: usize, align: usize,
+    ) -> Option<Block> {
         let kept = Kept(k);
         let fit = (0..kept.n()).find(|&e| {
             let (a, l) = kept.entry(e);
@@ -160,14 +168,17 @@ impl Heap {
     /// cache keeps at most [`LARGE_KEEP`] blocks and [`LARGE_KEEP_BYTES`]. The bound is read
     /// without a lock, so racing frees can pass it by a block each. Only `k`'s own blocks are
     /// dropped: when other caches hold the bound, the block goes.
-    fn keep_freed<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, k: &Cache<'_>, addr: usize, len: usize) -> bool {
+    fn keep_freed<M: Mode, S: Sys, P: Pages>(
+        &self, m: M, sys: &S, pages: &P, k: &Cache<'_>, addr: usize, len: usize,
+    ) -> bool {
         let kept = Kept(k);
         kept.tick();
         let bound = self.large_bound.load(Relaxed);
         let fits = len <= bound.min(LARGE_KEEP_BYTES);
         let (add, mut bytes) = (if fits { len } else { 0 }, kept.bytes());
         while let Some(age) = kept.oldest_age() {
-            let full = self.large_kept.load(Relaxed) + add > bound || fits && (kept.n() >= LARGE_KEEP || bytes + len > LARGE_KEEP_BYTES);
+            let over = self.large_kept.load(Relaxed) + add > bound;
+            let full = over || fits && (kept.n() >= LARGE_KEEP || bytes + len > LARGE_KEEP_BYTES);
             if age < LARGE_AGE && !full {
                 break;
             }
@@ -194,7 +205,9 @@ impl Heap {
         pages.unmap(addr, len);
     }
 
-    pub(super) fn free_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, addr: usize) -> Result<(), Misuse> {
+    pub(super) fn free_large<M: Mode, S: Sys, P: Pages>(
+        &self, m: M, sys: &S, pages: &P, addr: usize,
+    ) -> Result<(), Misuse> {
         let (t, i, lw) = self.large_find(pages, addr)?;
         if lw & CACHED != 0 || m.or(&t[2 * i + 1], CACHED, AcqRel) & CACHED != 0 {
             return Err(Misuse::DoubleFree);
@@ -234,7 +247,9 @@ impl Heap {
 
     /// The large block at `addr` (`len` bytes) moved or grown in place to `new_len` bytes by the
     /// kernel (`mremap`), its table entry moved with it; `None` (nothing changed) if it cannot be.
-    pub(super) fn remap_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, addr: usize, len: usize, new_len: usize) -> Option<Block> {
+    pub(super) fn remap_large<M: Mode, S: Sys, P: Pages>(
+        &self, m: M, sys: &S, pages: &P, addr: usize, len: usize, new_len: usize,
+    ) -> Option<Block> {
         let _g = self.large.lock(m, sys);
         let nb = pages.remap(addr, len, new_len)?;
         if let Ok((t, i, _)) = self.large_find(pages, addr) {

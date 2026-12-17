@@ -317,8 +317,8 @@ const LISTED: u64 = 1 << 63;
 /// this class last found none to spill into (D-3.34). Cleared lazily by [`Heap::alloc_small_failed`].
 const SPILL_HINT: u64 = 1 << 63;
 
-// Cache words: identifier, pending-list head (slab id + 1), the remote flag, home shard, pool link (cache identifier), kept large blocks and
-// the large-operation clock (`large`), parked flag; then per class eight words (current
+// Cache words: identifier, pending-list head (slab id + 1), the remote flag, home shard, pool link (cache identifier), kept
+// large blocks and the large-operation clock (`large`), parked flag; then per class eight words (current
 // slab id + 1, its record address, its first block address, the bitmap word to take from,
 // the partial-list head with the spill hint, the bitmap groups that may have a free block, the bitmap length, one
 // unused), then the

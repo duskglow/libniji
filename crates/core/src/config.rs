@@ -20,7 +20,7 @@
 //! | `niji.compat.execstack` | (none) | 0 or 1; `1` lets the dynamic loader accept an object whose `PT_GNU_STACK` asks for an executable stack and make the stacks executable (COMPAT-19); unset or `0`: refused |
 //! | `niji.malloc.perturb` | `glibc.malloc.perturb` | 0 to 255: `M_PERTURB` for the C `malloc` family (§3.2); overrides `MALLOC_PERTURB_` ([`Tunables::malloc_perturb`]) |
 //! | `niji.malloc.keep_empty_slabs` | (none) | 0 to 256: empty slabs a heap shard keeps resident, default 4 (D-3.33; [`Tunables::malloc_keep_empty_slabs`]) |
-//! | `niji.malloc.keep_large_bytes` | (none) | 0 to 2^40: bytes of freed large blocks the process keeps for reuse, or a quarter of that per live thread when more; default 16 MiB (D-3.13; [`Tunables::malloc_keep_large_bytes`]) |
+//! | `niji.malloc.keep_large_bytes` | (none) | 0 to 2^40: kept large bytes, default 16 MiB (D-3.13) |
 //!
 //! **Syntax** (black-box probes of glibc 2.39, LEGACY-TUNABLES-POLICY, 2026-10-23):
 //! * entries are `:`-separated, and a value runs from the first `=` to the next `:`. An entry
@@ -403,7 +403,10 @@ impl Tunables {
             return None;
         }
         let max = u64::try_from(KEEP_LARGE_MAX).unwrap_or(u64::MAX);
-        entries(text).filter(|(k, _)| matches!(k, Key::KeepLargeBytes)).filter_map(|(_, v)| usize::try_from(ranged(v, 0, max)?).ok()).last()
+        entries(text)
+            .filter(|(k, _)| matches!(k, Key::KeepLargeBytes))
+            .filter_map(|(_, v)| usize::try_from(ranged(v, 0, max)?).ok())
+            .last()
     }
 }
 
