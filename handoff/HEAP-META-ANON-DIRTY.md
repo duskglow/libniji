@@ -23,7 +23,7 @@ The same value within 4 kB in every state (the brief asked for within 8).
 
 ## Plants
 handoff/HEAP-META-ANON-DIRTY-plants.txt: the probe dirties 32 kB more heap at start (80-84 > 64), so the test must fail.
-Under the old measure this would have passed (440+ < 432 only by luck; 316 + 32 < 432 on mei).
+Caught: "the start dirtied 80 kB > 64 kB" (plants-2). Under the old measure 316 + 32 < 432 on mei would have passed.
 
 ## Not changed
 - tools/snapshot/allowed.toml A-117 is bound to serial 2026-12-17.1 only. It records that run and does not match
