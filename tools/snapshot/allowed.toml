@@ -1008,3 +1008,48 @@ text = '^KCOUNT pie0 glibc user\[instr_median 10688[78] instr_min 106887 instr_m
 serial = '^2026-12-16\.2$'
 reason = "instr_median of the reference's kstart pie0 row moved by 1 instruction (106887 -> 106888) with its minimum (106887) and faults (49) at their 2026-12-16.1 values; the reference did not change between the runs: run-to-run spread on the Skylake-SP host, as A-16, A-19, A-36, A-38, A-43, A-85, A-90, A-94, A-98, A-102, A-104 and A-109"
 ref = "RELEASE-SNAPSHOT-1216B"
+
+[[allow]]
+id = "A-113"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|108588|168801|116544|163912|107918|168129|115875|163242) +instr_min +(108620|168848|116576|107950|168176|115907|108588|168801|116544|163912|107918|168129|115875|163242) +instr_max +N +faults_median +(38|39|41|42|51|54) '
+serial = '^2026-12-17\.1$'
+reason = "libniji start-up on Zen 1: about 670 user instructions fewer on every libniji row (pie0 -670, pie3 -672, time -669, res0 -670) and fewer user page faults on three of the four programs (pie0 -1, pie3 -3, res0 -1, time unchanged), with the system calls unchanged: startup min pie0 108620 -> 107950 (faults 39 -> 38), pie3 168848 -> 168176 (faults 54 -> 51), time 116576 -> 115907 (faults 42); kstart pie0 108588 -> 107918 (faults 39 -> 38), pie3 168801 -> 168129 (faults 54 -> 51), time 116544 -> 115875 (faults 42); rstart pie0 108588 -> 107918 (faults 39 -> 38), res0 163912 -> 163242 (faults 42 -> 41); system calls 29, 59, 29 and 42 as before. The same runs measured 2026-12-16.2's products (p234) at exactly their 2026-12-16.2 values (startup pie0 108620, kstart pie3 168801, rstart res0 163912, faults included), and the reference's minimums did not move, so the change comes from the libraries, not the host. The start-up-reachable changes between the heads are LOCALE-LAZY-CTYPE-3 (ctype data loaded on first use), HEAP-PARK-RELEASE-7 (crates/rt heap), TIME-VDSO-NO-PRCTL-2 (crates/boundary sys.rs) and the string pool (crates/kernel strpool.rs); not bisected"
+ref = "RELEASE-SNAPSHOT-1217A"
+
+[[allow]]
+id = "A-114"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|108806|169034|116733|164346|108136|168362|116064|163676) +instr_min +(108844|169109|116771|108174|168437|116102|108806|169034|116733|164346|108136|168362|116064|163676) +instr_max +N +faults_median +(38|39|41|42|51|54) '
+serial = '^2026-12-17\.1$'
+reason = "libniji start-up on Skylake-SP: about 670 user instructions fewer on every libniji row (pie0 -670, pie3 -672, time -669, res0 -670) and fewer user page faults on three of the four programs (pie0 -1, pie3 -3, res0 -1, time unchanged), with the system calls unchanged: startup min pie0 108844 -> 108174 (faults 39 -> 38), pie3 169109 -> 168437 (faults 54 -> 51), time 116771 -> 116102 (faults 41); kstart pie0 108806 -> 108136 (faults 39 -> 38), pie3 169034 -> 168362 (faults 54 -> 51), time 116733 -> 116064 (faults 41); rstart pie0 108806 -> 108136 (faults 39 -> 38), res0 164346 -> 163676 (faults 42 -> 41); system calls 30, 60, 30 and 43 as before. The same runs measured 2026-12-16.2's products (p234) at exactly their 2026-12-16.2 values and the reference's minimums did not move, so the change comes from the libraries, not the host. Same move as on Zen 1 (A-113): LOCALE-LAZY-CTYPE-3, HEAP-PARK-RELEASE-7, TIME-VDSO-NO-PRCTL-2 and the string pool; not bisected"
+ref = "RELEASE-SNAPSHOT-1217A"
+
+[[allow]]
+id = "A-115"
+steps = '^kstart-skl$'
+change = "added|removed"
+text = '^KCOUNT pie0 glibc user\[instr_median 10688[78] instr_min 106887 instr_max N faults_median 49 '
+serial = '^2026-12-17\.1$'
+reason = "instr_median of the reference's kstart pie0 row moved back by 1 instruction (106888 -> 106887) with its minimum (106887) and faults (49) at their 2026-12-16.2 values; the reference did not change between the runs: run-to-run spread on the Skylake-SP host, the reverse of A-112, as A-16, A-19, A-36, A-38, A-43, A-85, A-90, A-94, A-98, A-102, A-104 and A-109"
+ref = "RELEASE-SNAPSHOT-1217A"
+
+[[allow]]
+id = "A-116"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((644904|647080) bytes\); debug files installed: 26$'
+serial = '^2026-12-17\.1$'
+reason = "the loader's debug file grew from 644904 to 647080 bytes (26 debug files installed, unchanged) because ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 4a9e376154956715... at 2026-12-16.2, bf13d96dbea431f6... at 2026-12-17.1): files under the loader's crates changed (crates/rt/src/heap.rs HEAP-PARK-RELEASE-7; crates/kernel/src/strpool.rs and sys.rs; crates/boundary/src/ld/trusted.rs and crates/trust/src/trust.rs TRUST-OVERFLOWUID-LAZY, TRUST-UIDMAP-REFUSAL-ONCE, TRUST-LOADER-OWNER-UNKNOWN-2), as A-17, A-21, A-40, A-86, A-92, A-96, A-100, A-101, A-106 and A-110"
+ref = "RELEASE-SNAPSHOT-1217A"
+
+[[allow]]
+id = "A-117"
+steps = '^heapnode$'
+change = "rc"
+text = '^rc 0 -> 101$'
+serial = '^2026-12-17\.1$'
+reason = "heapnode ends rc 101 with one test failing, heap_meta_products::a_bare_program_starts_without_huge_heap_pages (R2: Private_Dirty at the end of a static start 440 kB, bound 432), because on the build role's tree the target directory is tmpfs and the kernel counts the page-cache pages of a tmpfs file, or of a freshly written file before writeback, as Private_Dirty, so the test counts the probe's resident text as dirty memory (team #169). Measured on the same Zen 1 host with the test's own link and stdout pipe, 3 runs each: freshly linked, 2026-12-16.2's products 564-568 kB, 2026-12-17.1's 624-632 kB, the whole +64 kB in the text mapping (384 -> 448 kB resident, one more 64 kB fault-around window; static text 1624 -> 1640 kB) with the writable, anonymous and stack mappings identical; after sync of the same binaries, Private_Dirty is 44-52 kB for both (text then Private_Clean, 516 and 580 kB). What the start dirties did not change; the static start touches 64 kB more clean text. The test passed at 2026-12-16.2 (52 kB, on a build role whose binary was written back) and at 2026-12-16.1 (Zen 1 build role, tmpfs target, text then within the bound). Advisory step; the test fix is the next keeper's (team #169)"
+ref = "RELEASE-SNAPSHOT-1217A"
