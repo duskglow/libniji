@@ -4,3 +4,10 @@ guard-elapsed-zone | crates/core/tests/support/recheck_tick.rs | lit:self.start.
 guard-elapsed-reload | crates/core/tests/support/recheck_tick.rs | lit:self.start.get() == Some(recheck::now(&CSys)) ==> coarse_ns().saturating_sub(self.opened.get()) < 500_000_000 | cargo test -p niji-boundary --test reload tz_invalidate_reloads_a_changed_zone_file | msg:still the pinned zone
 memo-never-expires | crates/legacy/src/intl.rs | lit:!= generation || recheck::due(first, now) || recheck::due(last, now) { ==> != generation { | cargo test -p niji --test s07_locale_clauses s7_7_c_0 | msg:a missing earlier path is tried again after a second
 precise-clock | crates/legacy/src/recheck.rs | lit:sys.time().unwrap_or_default() ==> sys.clock_gettime(niji_kernel::uapi::CLOCK_MONOTONIC).map(|t| t.sec).unwrap_or_default() | cargo test -p niji --test s07_locale_clauses s7_7_c_0 | msg:SIGSEGV|unix_wait_status\((11|139)\)
+# cargo xtask plants results (job tgc2-plants2, head a26f5cb9f; 6 plants: 6 CAUGHT, 0 SURVIVED, 0 WARN-RC-ONLY):
+# guard-elapsed-flips: CAUGHT
+# guard-elapsed-rebind: CAUGHT
+# guard-elapsed-zone: CAUGHT
+# guard-elapsed-reload: CAUGHT
+# memo-never-expires: CAUGHT
+# precise-clock: CAUGHT (SIGSEGV)

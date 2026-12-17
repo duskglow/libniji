@@ -10,7 +10,7 @@
 //!
 //! No `Instant` here: some callers turn the TSC off (`PR_TSC_SIGSEGV`), and the precise vDSO clocks
 //! would fault. Elapsed time is only reported, from the coarse clock.
-#![allow(dead_code)]
+#![allow(clippy::expect_used, clippy::panic, dead_code)]
 
 use core::cell::Cell;
 use core::sync::atomic::Ordering::Relaxed;
