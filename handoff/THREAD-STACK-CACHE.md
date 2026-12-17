@@ -1,5 +1,10 @@
 # THREAD-STACK-CACHE (re-scoped: the heap's large block across thread exit)
 
+**Superseded by [THREAD-STACK-CACHE-2.md](THREAD-STACK-CACHE-2.md).** This page records the first run only. Its
+parked-keep design (`keep_parked_large`, `chill`, below) was reverted after review; exited threads' large blocks now
+go through one process-wide hand-over pool (D-3.13). Cached stacks now give their pages back, which reverses the
+"no change" section below (D-22.9).
+
 The story id names the brief's original premise (a new stack mapped per thread), which was false: thread stacks
 were already cached and reused (`thread.rs` `take_mapping`/`release_mapping`, 40 MiB, D-22.9). Challenge #13399,
 accepted by the coordinator; the story was re-scoped to the real cause in the heap.
