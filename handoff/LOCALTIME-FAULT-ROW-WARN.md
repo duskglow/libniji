@@ -58,7 +58,9 @@ take. Release on next is the gates' 1355 (42), not measured here.
 
 ## 3. Verdict
 
-The cost came from a landing, so no re-base (the brief). The check follows the owner's ruling.
+The cost came from a landing, so no re-base (the brief). The check follows the owner's ruling. Coordinator ruling on #13451:
+accepted. The +5 counts as TRUST-OVERFLOWUID-LAZY's own cost until shown otherwise. The fault map goes to the trust
+area as a follow-up after the downtime. This branch is DO NOT LAND, JOBS: none.
 
 ## Open questions / rulings
 

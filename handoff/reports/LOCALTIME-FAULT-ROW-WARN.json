@@ -1,26 +1,34 @@
 {
   "task": "LOCALTIME-FAULT-ROW-WARN",
-  "result": "Evidence only. The localtime fault ratio rows warn by owner ruling (D-X.136/165/264(4)), so the check is as recorded. Their count rose 38 -> 43 at TRUST-OVERFLOWUID-LAZY (9edf4b5e7), keke Zen 1 fast; its #[cold] placement is ruled out. No re-base.",
+  "result": "DO NOT LAND (evidence only, coordinator ruling on #13451): Evidence only. The localtime fault ratio rows warn by owner ruling (D-X.136/165/264(4)), so the check is as recorded. Their count rose 38 -> 43 at TRUST-OVERFLOWUID-LAZY (9edf4b5e7), keke Zen 1 fast; its #[cold] placement is ruled out. No re-base.",
   "branch": "task/localtime-fault-row-warn",
-  "head": "9fad22b54",
-  "jobs": [
-    {"host": "keke", "label": "localtime-fault-row-warn-ltfr-next-counts"},
-    {"host": "keke", "label": "localtime-fault-row-warn-ltfr-bound-03aa4c21b"},
-    {"host": "keke", "label": "localtime-fault-row-warn-ltfr-bis-884847086"},
-    {"host": "keke", "label": "localtime-fault-row-warn-ltfr-bis-9edf4b5e7"},
-    {"host": "keke", "label": "localtime-fault-row-warn-ltfr-nocold-exp"}
-  ],
+  "head": null,
+  "jobs": [],
   "rulings": [
-    {"item": "Attribute TRUST-OVERFLOWUID-LAZY's +5 faults (own work or layout)", "recommendation": "Fault-map 884847086 against 9edf4b5e7 (LAYOUT-JITTER section 5, design D split), owned by the trust area or LAYOUT-JITTER-JUDGE. No re-base until then."},
-    {"item": "Over-bound localtime ratio rows only warn", "recommendation": "Keep report-only (D-X.264(4)). Once design D can classify windows, add an exact own-window row for localtime, as TRUE_BOUND has."}
+    {
+      "item": "Fault map 884847086 against 9edf4b5e7 to attribute the +5",
+      "recommendation": "Accepted by the coordinator (#13451): a trust-area follow-up after the downtime; the cost counts as TRUST-OVERFLOWUID-LAZY's own until shown otherwise; no re-base."
+    },
+    {
+      "item": "Over-bound localtime ratio rows only warn",
+      "recommendation": "Keep report-only (D-X.264(4)). Once design D can classify windows, add an exact own-window row for localtime, as TRUE_BOUND has."
+    }
   ],
   "informational": [
     "LOCALTIME_RATIO/LOCALTIME_MKTIME_RATIO were set at 1259 for both profiles while Zen 1 fast already read 40 (1291) at 03aa4c21b; release 39 (1259).",
     "Steps of at most 2 between unrelated merges (38-41) match LAYOUT-JITTER; LOCALE-LAZY-CTYPE-3 took the count 40 -> 38.",
-    "The earlier run's release pass on 65e3860bf printed 'fast': its release build did not take, so release on next was not measured here (the gates read 42)."
+    "The earlier run's release pass on 65e3860bf printed 'fast': its release build did not take, so release on next was not measured here (the gates read 42).",
+    "Evidence jobs (keke, not a final-head proof; JOBS: none by ruling): localtime-fault-row-warn-ltfr-next-counts, localtime-fault-row-warn-ltfr-bound-03aa4c21b, localtime-fault-row-warn-ltfr-bis-884847086, localtime-fault-row-warn-ltfr-bis-9edf4b5e7, localtime-fault-row-warn-ltfr-nocold-exp, plus the earlier run's ltfr-bis-e1700dab7, -62b6b0eb2, -73f10066a, -2d5c75336."
   ],
   "refused": [],
   "impact": [
-    {"kind": "faults", "what": "start-up + first localtime_r, Zen 1 fast, at TRUST-OVERFLOWUID-LAZY", "before": 38, "after": 43, "unit": "page faults", "measured": true}
+    {
+      "kind": "faults",
+      "what": "start-up + first localtime_r, Zen 1 fast, at TRUST-OVERFLOWUID-LAZY",
+      "before": 38,
+      "after": 43,
+      "unit": "page faults",
+      "measured": true
+    }
   ]
 }
