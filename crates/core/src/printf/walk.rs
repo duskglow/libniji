@@ -106,13 +106,20 @@ const SK_PASS: u8 = 3;
 const SK_COUNT: u8 = 4;
 /// A floating conversion letter.
 const SK_FLOATING: u8 = 5;
+/// `w`: C23 `wN` / `wfN` length modifier prefix (`f` right after it is part of the modifier).
+const SK_W: u8 = 6;
+/// `%`: literal `%%` at the start of a directive, or a new directive's start later on.
+const SK_PCT: u8 = 7;
 
 /// The class of an ASCII character in a directive, for [`SKIM_CLASS`].
 const fn skim_class(c: u8) -> u8 {
     match c {
         b'0'..=b'9' => SK_DIGIT,
         b'$' => SK_DOLLAR,
-        b'-' | b'+' | b' ' | b'#' | b'\'' | b'I' | b'*' | b'.' | b'h' | b'l' | b'L' | b'q' | b'j' | b'z' | b'Z' | b't' | b'w' => SK_PASS,
+        b'-' | b'+' | b' ' | b'#' | b'\'' | b'I' | b'*' | b'.' | b'h' | b'l' | b'L' | b'q' | b'j' | b'z' | b'Z'
+        | b't' => SK_PASS,
+        b'w' => SK_W,
+        b'%' => SK_PCT,
         b'n' => SK_COUNT,
         b'a' | b'A' | b'e' | b'E' | b'f' | b'F' | b'g' | b'G' => SK_FLOATING,
         _ => SK_LETTER,
@@ -152,30 +159,55 @@ pub fn skim<U: Unit>(fmt: &[U], count_checked: bool) -> Skim {
         let Some(after) = fmt.get(i + 1..) else { break };
         let mut units = after.iter();
         let mut run = 0u32;
+        let mut after_w = false;
+        let mut first = true;
+        let mut back = 0usize;
         // Past the directive's flags, digits, counts and modifiers to its letter (`%` of `%%`
         // included; none at the end of the format).
         loop {
-            match class(units.next().map_or(0, |&u| u.into())) {
+            let Some(&u) = units.next() else { break };
+            let c: u32 = u.into();
+            match class(c) {
                 SK_DIGIT => {
                     run += 1;
                     if run >= 10 {
                         return Skim::Whole;
                     }
+                    after_w = false;
                 }
-                SK_PASS => run = 0,
+                SK_PASS => {
+                    run = 0;
+                    after_w = false;
+                }
+                SK_W => {
+                    run = 0;
+                    after_w = true;
+                }
                 SK_DOLLAR => {
                     positional = true;
                     run = 0;
+                    after_w = false;
                 }
                 SK_COUNT if count_checked => return Skim::Whole,
+                SK_FLOATING if after_w && c == u32::from(b'f') => {
+                    run = 0;
+                    after_w = false;
+                }
                 SK_FLOATING => {
                     floating = true;
                     break;
                 }
+                SK_PCT => {
+                    // `%%` consumes the second `%`; a later `%` may start a new directive when an
+                    // earlier character was not a valid modifier (e.g. `%w%n`, `%5-%n`).
+                    back = usize::from(!first);
+                    break;
+                }
                 _ => break,
             }
+            first = false;
         }
-        i = fmt.len() - units.as_slice().len();
+        i = fmt.len() - units.as_slice().len() - back;
     }
     // A positional format with a floating conversion measured slower through the loop by index
     // (`%1$.2f` 2,030 instructions against 1,912 on the whole-format path; PRINTF-ONE-ENGINE).
@@ -844,5 +876,39 @@ mod tests {
                 assert!(!p.positional && !p.overflow && !(fortified && counts));
             }
         }
+    }
+
+    /// s0_6_c0_5_0, s12_6_c_2: fortified `skim` sends C23 `%wf<N>n`, `%w<N>n` and invalid-prefix
+    /// `%n` formats to the whole-format path so `%n` cannot bypass the read-only check, while
+    /// keeping unfortified `%wf<N>n`, positional `%wf<N>d` and literal `%%n` on their direct paths.
+    #[test]
+    fn skim_fortified_c23_wf_and_invalid_prefix_count() {
+        for fmt in [
+            &b"%wf8n"[..],
+            b"%wf16n",
+            b"%wf32n",
+            b"%wf64n",
+            b"ab%wf32n",
+            b"%w8n",
+            b"%w16n",
+            b"%w32n",
+            b"%w64n",
+            b"%1$wf32n",
+            b"%w%n",
+            b"%wf%n",
+            b"%5-%n",
+            b"%h-%n",
+        ] {
+            let name = std::string::String::from_utf8_lossy(fmt);
+            assert_eq!(skim(fmt, true), Skim::Whole, "fortified {name}");
+            let wide: Vec<u32> = fmt.iter().map(|&b| u32::from(b)).collect();
+            assert_eq!(skim(&wide, true), Skim::Whole, "wide fortified {name}");
+        }
+        assert_eq!(skim(b"%wf32n", false), Skim::InOrder);
+        assert_eq!(skim(b"%%n", true), Skim::InOrder);
+        assert_eq!(skim(b"%1$wf32d", true), Skim::Positional);
+        assert_eq!(skim(b"%1$wf8f", false), Skim::Whole);
+        let wide_pct: Vec<u32> = b"%%n".iter().map(|&b| u32::from(b)).collect();
+        assert_eq!(skim(&wide_pct, true), Skim::InOrder);
     }
 }

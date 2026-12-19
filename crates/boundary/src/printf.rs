@@ -31,26 +31,44 @@ use crate::sys::CSys;
 use crate::va_source::CVa;
 use crate::{caller_alloc, conv, errno, ffi, locale, tb};
 
-/// The library's side of rendering: argument memory, the locale, `errno` at entry.
+/// The library's side of rendering: argument memory, the locale, `errno` at entry, and for
+/// fortified calls (`flag > 0`) the format address to verify before any `%n` store.
 struct Env {
     loc: &'static niji::locale::Locale,
     enc: Encoding,
     errno_at_entry: i32,
     rounding: Rounding,
+    fortify_origin: Option<usize>,
 }
 
 impl Env {
     fn new() -> Env {
+        Self::checked(0, 0)
+    }
+
+    fn checked(origin: usize, flag: i32) -> Env {
         let loc = locale::current();
         // ARCH(x86_64): rounding mode read from MXCSR; FPCR on aarch64 (A-9)
-        Env { loc, enc: Encoding::of(loc), errno_at_entry: errno::get(), rounding: niji_legacy::num_compat::rounding(CSys.mxcsr()) }
+        Env {
+            loc,
+            enc: Encoding::of(loc),
+            errno_at_entry: errno::get(),
+            rounding: niji_legacy::num_compat::rounding(CSys.mxcsr()),
+            fortify_origin: (flag > 0).then_some(origin),
+        }
     }
 
     /// For `pf::render_simple`, which asks only `text`: the thread's locale, `errno` and the
     /// rounding mode are not read (about 7% of a short `snprintf`, measured).
     fn text_only() -> Env {
         static C: niji::locale::Locale = niji::locale::Locale::C;
-        Env { loc: &C, enc: Encoding::of(&C), errno_at_entry: 0, rounding: Rounding::Nearest }
+        Env {
+            loc: &C,
+            enc: Encoding::of(&C),
+            errno_at_entry: 0,
+            rounding: Rounding::Nearest,
+            fortify_origin: None,
+        }
     }
 }
 
@@ -60,16 +78,25 @@ impl Env {
 /// [`Env::text_only`]). Neither can change during the call.
 struct LazyEnv {
     errno_at_entry: i32,
+    fortify_origin: Option<usize>,
     full: core::cell::OnceCell<Env>,
 }
 
 impl LazyEnv {
-    fn new() -> LazyEnv {
-        LazyEnv { errno_at_entry: errno::get(), full: core::cell::OnceCell::new() }
+    fn new(origin: usize, flag: i32) -> LazyEnv {
+        LazyEnv {
+            errno_at_entry: errno::get(),
+            fortify_origin: (flag > 0).then_some(origin),
+            full: core::cell::OnceCell::new(),
+        }
     }
 
     fn full(&self) -> &Env {
-        self.full.get_or_init(|| Env { errno_at_entry: self.errno_at_entry, ..Env::new() })
+        self.full.get_or_init(|| Env {
+            errno_at_entry: self.errno_at_entry,
+            fortify_origin: self.fortify_origin,
+            ..Env::new()
+        })
     }
 
     fn full_mut(&mut self) -> &mut Env {
@@ -148,9 +175,21 @@ fn count_size(len: Len) -> usize {
         Len::Char => 1,
         Len::Short => 2,
         Len::None => 4,
-        Len::Bits(n) | Len::Fast(n) => usize::from(n / 8).clamp(1, 8),
+        Len::Bits(n) => usize::from(n / 8).clamp(1, 8),
+        Len::Fast(n) => if n <= 8 { 1 } else { 8 },
         _ => 8,
     }
+}
+
+/// Verify that a fortified call's format string resides in read-only memory before `%n` writes.
+fn count_origin_allowed(fortify_origin: &mut Option<usize>) -> bool {
+    if let Some(origin) = *fortify_origin {
+        if !crate::process::is_read_only(origin) {
+            return false;
+        }
+        *fortify_origin = None;
+    }
+    true
 }
 
 impl pf::Env for Env {
@@ -163,6 +202,9 @@ impl pf::Env for Env {
     }
 
     fn store_count(&mut self, addr: usize, len: Len, count: usize) {
+        if !count_origin_allowed(&mut self.fortify_origin) {
+            crate::process::fortify_fail(b"%n in writable segment detected");
+        }
         conv::store_int(addr, count_size(len), i64::try_from(count).unwrap_or(i64::MAX));
     }
 
@@ -649,7 +691,13 @@ fn format_at<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize,
 fn route<U: Unit, O: Out<U>, const HERE: bool>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
     if !reg::active() {
         match pf::skim(fmt, flag > 0) {
-            pf::Skim::InOrder => return if HERE { walk_in_order(fmt, ap, out) } else { format_walk(fmt, ap, out) },
+            pf::Skim::InOrder => {
+                return if HERE {
+                    walk_in_order(fmt, origin, flag, ap, out)
+                } else {
+                    format_walk(fmt, origin, flag, ap, out)
+                };
+            }
             pf::Skim::Positional => return format_positional(fmt, origin, flag, ap, out),
             pf::Skim::Whole => {}
         }
@@ -669,10 +717,18 @@ fn format_positional<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap
     if parsed.more.is_some() || parsed.overflow {
         return format_whole(fmt, origin, flag, ap, out);
     }
+    let has_count = parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n')));
+    if flag > 0 && has_count && !crate::process::is_read_only(origin) {
+        crate::process::fortify_fail(b"%n in writable segment detected");
+    }
     let mut args: niji::mem::InlineVec<Arg, { pf::INLINE_PIECES }> = niji::mem::InlineVec::new();
     // No registered types without registered conversions.
     niji_legacy::printf_va::read(&parsed.classes, &mut CVa(ap), &mut |_, _| Ok(Arg::Int(0)), &mut args)?;
-    let n = pf::walk(fmt, &mut pf::ByIndex(&args), &mut Env::new(), out)?;
+    let mut env = Env::checked(origin, flag);
+    if has_count {
+        env.fortify_origin = None;
+    }
+    let n = pf::walk(fmt, &mut pf::ByIndex(&args), &mut env, out)?;
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
         return Err(Errno::EOVERFLOW);
@@ -682,14 +738,14 @@ fn format_positional<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap
 
 /// [`format_at`] through the one-pass loop (D-12.36), in its own frame.
 #[inline(never)]
-fn format_walk<U: Unit, O: Out<U>>(fmt: &[U], ap: usize, out: &mut O) -> KResult<usize> {
-    walk_in_order(fmt, ap, out)
+fn format_walk<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
+    walk_in_order(fmt, origin, flag, ap, out)
 }
 
 /// The one-pass loop over the arguments in order, in the caller's frame.
 #[inline(always)]
-fn walk_in_order<U: Unit, O: Out<U>>(fmt: &[U], ap: usize, out: &mut O) -> KResult<usize> {
-    let n = pf::walk(fmt, &mut pf::InOrder(&mut CVa(ap)), &mut LazyEnv::new(), out)?;
+fn walk_in_order<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
+    let n = pf::walk(fmt, &mut pf::InOrder(&mut CVa(ap)), &mut LazyEnv::new(origin, flag), out)?;
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
         return Err(Errno::EOVERFLOW);
@@ -720,9 +776,13 @@ fn format_whole<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usi
 /// the rendering.
 #[inline]
 fn format_parsed<U: Unit, O: Out<U>, const N: usize>(fmt: &[U], parsed: &Parsed<N>, origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
-    let mut env = Env::new();
-    if flag > 0 && parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n'))) && !crate::process::is_read_only(origin) {
-        crate::process::fortify_fail(b"%n in writable segment detected");
+    let mut env = Env::checked(origin, flag);
+    let has_count = parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n')));
+    if flag > 0 && has_count {
+        if !crate::process::is_read_only(origin) {
+            crate::process::fortify_fail(b"%n in writable segment detected");
+        }
+        env.fortify_origin = None;
     }
     // Registered types are read by their own functions into objects that live until the
     // handlers ran.
@@ -787,13 +847,16 @@ fn format_long<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usiz
         pf::parse_into(fmt, &mut pf::Plain, &mut parsed)?;
         return format_parsed(fmt, &parsed, origin, flag, ap, out);
     }
-    if flag > 0 && count && !crate::process::is_read_only(origin) {
-        crate::process::fortify_fail(b"%n in writable segment detected");
+    let mut env = Env::checked(origin, flag);
+    if flag > 0 && count {
+        if !crate::process::is_read_only(origin) {
+            crate::process::fortify_fail(b"%n in writable segment detected");
+        }
+        env.fortify_origin = None;
     }
     if overflow {
         return Err(Errno::EOVERFLOW);
     }
-    let mut env = Env::new();
     let mut n = 0usize;
     let mut at = 0usize;
     loop {
@@ -1498,4 +1561,42 @@ pub fn size_info(info: Option<&struct_printf_info>, n: usize, argtypes: Option<&
             *t = reg::printf_size_type(&info);
         }
     Ok(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// s12_6_c_2: `%wf<N>n` stores into `int_fast<N>_t` (1 byte for 8, 8 bytes for 16/32/64 on
+    /// LP64) while `%w<N>n` stores into `int<N>_t` (N/8 bytes).
+    #[test]
+    fn count_size_c23_fast_and_exact_widths() {
+        assert_eq!(count_size(Len::Fast(8)), 1);
+        assert_eq!(count_size(Len::Fast(16)), 8);
+        assert_eq!(count_size(Len::Fast(32)), 8);
+        assert_eq!(count_size(Len::Fast(64)), 8);
+        assert_eq!(count_size(Len::Bits(8)), 1);
+        assert_eq!(count_size(Len::Bits(16)), 2);
+        assert_eq!(count_size(Len::Bits(32)), 4);
+        assert_eq!(count_size(Len::Bits(64)), 8);
+    }
+
+    /// s0_6_c0_5_0: fortified `%n` rejects a writable stack format and accepts a read-only
+    /// `.rodata` format, clearing the pending check once verified.
+    #[test]
+    fn count_origin_allowed_rejects_writable_and_accepts_rodata() {
+        let mut writable = [0u8; 9];
+        writable.copy_from_slice(b"ab%wf32n\0");
+        let mut w = Some(core::hint::black_box(writable.as_mut_ptr()).expose_provenance());
+        assert!(!count_origin_allowed(&mut w));
+        assert!(w.is_some());
+
+        static RODATA: &[u8] = b"ab%wf32n\0";
+        let mut ro = Some(RODATA.as_ptr().expose_provenance());
+        assert!(count_origin_allowed(&mut ro));
+        assert!(ro.is_none());
+
+        let mut unchecked = None;
+        assert!(count_origin_allowed(&mut unchecked));
+    }
 }
