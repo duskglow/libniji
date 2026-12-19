@@ -1283,10 +1283,11 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     Ok(tp)
 }
 
-/// Link `d` into the thread list and create the kernel thread while serialized against
-/// `setxid` broadcasts (lock order: `setxid::SERIAL` before `LIST`). Signals are blocked
-/// only after `SERIAL` is held so a concurrent broadcast can still deliver `SIG_INTERNAL`
-/// to the creator before it clones, and cannot skip the child while its TID is still 0.
+/// Link `d` into the thread list, then serialize the kernel `clone` against `setxid` broadcasts
+/// without nesting `setxid::SERIAL` and `LIST` (so concurrent `fork` cannot AB-BA deadlock
+/// regardless of `LIST`/`SERIAL` lock order). Signals are blocked only after `SERIAL` is held so
+/// a concurrent broadcast can still deliver `SIG_INTERNAL` to the creator before it clones, and
+/// once `clone` returns under `SERIAL` the listed child already has its real TID.
 fn clone_listed(
     a: &Attr,
     d: &'static Thread,
@@ -1297,14 +1298,6 @@ fn clone_listed(
 ) -> i64 {
     let tp = d.tp.load(Relaxed);
     let lo = d.stack_lo.load(Relaxed);
-    let _xid = crate::setxid::lock().lock(&CSys);
-    // The new thread starts with every signal blocked and sets its own mask: the creator blocks
-    // them here until the clone is made, and the call's old mask is what the thread inherits
-    // unless the attribute names one.
-    let blocked = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(!0)));
-    let creator_mask = blocked.as_ref().map_or(0, |m| m.0);
-    d.sigmask.store(a.sigmask.unwrap_or(creator_mask), Relaxed);
-    d.setxid.store(crate::setxid::current_generation(), Release);
     {
         let _g = LIST.lock(&CSys);
         // The loader's area (its hook is set when the image address is 0, at start-up): its
@@ -1322,15 +1315,26 @@ fn clone_listed(
         link_locked(d);
     }
     LIVE.fetch_add(1, AcqRel);
-    let r = if ffi::niji_machine_ssp() == 0 {
-        ffi::niji_machine_clone_thread(CLONE_FLAGS, sp, &b.tid, &b.tid, tp)
-    } else {
-        clone3_thread(sp, lo, &b.tid, tp)
+    let r = {
+        let _xid = crate::setxid::lock().lock(&CSys);
+        // The new thread starts with every signal blocked and sets its own mask: the creator
+        // blocks them here until the clone is made, and the call's old mask is what the thread
+        // inherits unless the attribute names one.
+        let blocked = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(!0)));
+        let creator_mask = blocked.as_ref().map_or(0, |m| m.0);
+        d.sigmask.store(a.sigmask.unwrap_or(creator_mask), Relaxed);
+        d.setxid.store(crate::setxid::current_generation(), Release);
+        let r = if ffi::niji_machine_ssp() == 0 {
+            ffi::niji_machine_clone_thread(CLONE_FLAGS, sp, &b.tid, &b.tid, tp)
+        } else {
+            clone3_thread(sp, lo, &b.tid, tp)
+        };
+        // Restore the creator's mask before releasing SERIAL so a subsequent broadcast reaches it.
+        if let Ok(old) = blocked {
+            let _ = CSys.sigprocmask(SIG_SETMASK, Some(&old));
+        }
+        r
     };
-    // Restore the creator's mask before releasing SERIAL so a subsequent broadcast reaches it.
-    if let Ok(old) = blocked {
-        let _ = CSys.sigprocmask(SIG_SETMASK, Some(&old));
-    }
     if r < 0 {
         list_remove(d);
         LIVE.fetch_sub(1, AcqRel);
