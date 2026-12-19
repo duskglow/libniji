@@ -2,7 +2,9 @@
  * Regression tests for setxid broadcast concurrency:
  *   (a) pthread_cancel after setgroups must not replay a stale/dangling REQUEST or underflow PENDING;
  *   (b) concurrent pthread_create + setxid broadcast sees consistent credentials (no privilege retention);
- *   (c) concurrent joinable, detached, cancelled, and failed-start thread exits never hang broadcast.
+ *   (c) concurrent joinable, detached, cancelled, and failed-start thread exits never hang broadcast;
+ *   (d) a thread exiting while claimed by an active broadcast releases its PENDING slot;
+ *   (e) irreversible privilege drop vs concurrent pthread_create leaves no child privileged.
  * Run as root in a user namespace with several IDs mapped. */
 /* RUN-WRAP: unshare -U --map-auto --map-root-user */
 #define _GNU_SOURCE
@@ -370,7 +372,62 @@ static int test_concurrent_exit_during_broadcast(void)
     return 0;
 }
 
-/* ---- (d) irreversible privilege drop vs concurrent pthread_create ---- */
+/* ---- (d) deterministic exit while claimed by an active setxid broadcast (s17_2_g_0, s22_1_c_1) ---- */
+
+static int exit_ack_ready;
+static int exit_ack_saw_pending;
+
+static void *exit_ack_worker(void *arg)
+{
+    (void)arg;
+    /* Block the internal signal (32) via raw syscall so broadcast's tgkill queues it without
+     * running serve(), deterministically reproducing finish()'s window between blocking signals
+     * and marking DESC_EXITED under thread::LIST. */
+    unsigned long bit32 = 1UL << 31;
+    if (syscall(SYS_rt_sigprocmask, SIG_BLOCK, &bit32, NULL, 8) != 0) {
+        __atomic_store_n(&exit_ack_ready, -1, __ATOMIC_RELEASE);
+        return NULL;
+    }
+    __atomic_store_n(&exit_ack_ready, 1, __ATOMIC_RELEASE);
+    for (;;) {
+        unsigned long pend = 0;
+        if (syscall(SYS_rt_sigpending, &pend, 8) != 0)
+            break;
+        if (pend & bit32) {
+            __atomic_store_n(&exit_ack_saw_pending, 1, __ATOMIC_RELEASE);
+            break;
+        }
+        struct timespec nap = {0, 100000};
+        nanosleep(&nap, NULL);
+    }
+    /* Return straight into thread::finish() with signal 32 still blocked and pending. */
+    return NULL;
+}
+
+static int test_exit_with_pending_internal_signal(void)
+{
+    exit_ack_ready = 0;
+    exit_ack_saw_pending = 0;
+    pthread_t w;
+    if (pthread_create(&w, NULL, exit_ack_worker, NULL) != 0)
+        return 50;
+    int rdy;
+    while ((rdy = __atomic_load_n(&exit_ack_ready, __ATOMIC_ACQUIRE)) == 0)
+        sched_yield();
+    if (rdy < 0) {
+        pthread_join(w, NULL);
+        return 51;
+    }
+    if (setresgid(9, 9, 9) != 0)
+        return 52;
+    if (pthread_join(w, NULL) != 0)
+        return 53;
+    if (__atomic_load_n(&exit_ack_saw_pending, __ATOMIC_ACQUIRE) != 1)
+        return 54;
+    return 0;
+}
+
+/* ---- (e) irreversible privilege drop vs concurrent pthread_create ---- */
 
 enum { DROP_BATCH = 16 };
 
@@ -457,6 +514,9 @@ int main(void)
     if (rc != 0)
         return rc;
     rc = test_concurrent_exit_during_broadcast();
+    if (rc != 0)
+        return rc;
+    rc = test_exit_with_pending_internal_signal();
     if (rc != 0)
         return rc;
     rc = test_irreversible_drop_vs_create();
