@@ -144,6 +144,11 @@ impl Watched {
         self.lock.is_locked()
     }
 
+    /// Take the watched file's lock.
+    pub fn lock<'a, S: Sys>(&'a self, sys: &'a S) -> niji_rt::sync::MutexGuard<'a, S> {
+        self.lock.lock(sys)
+    }
+
     /// Make the next [`Watched::with`] load the file again.
     pub fn forget(&self) {
         self.loaded.store(false, Relaxed);

@@ -449,9 +449,9 @@ impl GaiConf {
         self.file.is_locked()
     }
 
-    /// Force the next [`GaiConf::policy`] call to re-read the file.
-    pub fn forget(&self) {
-        self.file.forget();
+    /// Take the configuration lock.
+    pub fn lock<'a, S: Sys>(&'a self, sys: &'a S) -> niji_rt::sync::MutexGuard<'a, S> {
+        self.file.lock(sys)
     }
 
     /// The policy of the file `path`. `pages`: the memory the long tables live in.

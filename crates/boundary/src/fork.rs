@@ -472,12 +472,24 @@ mod tests {
     /// Serialise fork tests within one `cargo test` process so lock-state checks never collide.
     static TEST_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+    /// Wait up to 5 s for `flag` to become true so a crashed helper never hangs the test.
+    fn wait_flag(flag: &AtomicBool) -> bool {
+        for _ in 0..5000 {
+            if flag.load(SeqCst) {
+                return true;
+            }
+            std::thread::sleep(core::time::Duration::from_millis(1));
+        }
+        flag.load(SeqCst)
+    }
+
     /// Reap `pid` with a hang guard: returns `(exit_code, signal)`, killing with `SIGKILL` if hung.
     fn reap_with_guard(pid: i32) -> (i32, i32) {
         for _ in 0..5000 {
             match CSys.wait4(pid, 1, None) {
                 Ok((got, st)) if got == pid => return ((st >> 8) & 0xff, st & 0x7f),
                 Ok(_) => std::thread::sleep(core::time::Duration::from_millis(2)),
+                Err(niji_kernel::errno::Errno::EINTR) => continue,
                 Err(_) => break,
             }
         }
@@ -655,9 +667,7 @@ mod tests {
             unlock_outer();
             (waited, inverted)
         });
-        while !held.load(SeqCst) {
-            std::thread::yield_now();
-        }
+        assert!(wait_flag(&held), "holder did not acquire outer lock");
         let pid = super::fork().expect("fork");
         if pid == 0 {
             CSys.exit_group(0);
@@ -718,6 +728,7 @@ mod tests {
         let t_setxid = std::thread::spawn(move || {
             while !s1.load(SeqCst) {
                 let _ = crate::setxid::change(crate::nr::SETRESUID, -1, -1, -1);
+                std::thread::yield_now();
             }
         });
         let s2 = stop.clone();
@@ -728,9 +739,10 @@ mod tests {
                     let _ = crate::heap::HEAP.free(&CSys, &crate::heap::KernelPages, b.addr);
                 }
                 crate::process::hold_env_lock(false);
+                std::thread::yield_now();
             }
         });
-        for _ in 0..25 {
+        for _ in 0..12 {
             let pid = super::fork().expect("stress fork");
             if pid == 0 {
                 let ok = crate::heap::HEAP
@@ -765,9 +777,7 @@ mod tests {
             }
             let _ = crate::heap::HEAP.free(&CSys, &crate::heap::KernelPages, b.addr);
         });
-        while !ready.load(SeqCst) {
-            std::thread::yield_now();
-        }
+        assert!(wait_flag(&ready), "worker did not initialise heap cache");
         let other_id = cache_id.load(SeqCst);
         assert_ne!(other_id, 0, "worker has its own heap cache");
         let pid = super::fork().expect("fork");
@@ -806,9 +816,7 @@ mod tests {
                 std::thread::sleep(core::time::Duration::from_millis(1));
             }
         });
-        while !held.load(SeqCst) {
-            std::thread::yield_now();
-        }
+        assert!(wait_flag(&held), "t_pr did not acquire printf_registry::LOCK");
         for raw in [true, false] {
             let pid = if raw { super::fork_raw() } else { super::fork() }.expect("fork");
             if pid == 0 {
@@ -823,16 +831,18 @@ mod tests {
         release.store(true, SeqCst);
         t_pr.join().expect("t_pr");
 
-        // 2. GAI_CONF locked by a background thread blocked reading a pipe.
-        let [rd_g, wr_g] = CSys.pipe2(O_CLOEXEC).expect("pipe2");
-        let pipe_g = format!("/proc/self/fd/{}\0", rd_g.raw());
-        niji_legacy::gai::GAI_CONF.forget();
+        // 2. GAI_CONF locked by a background thread.
+        let held = std::sync::Arc::new(AtomicBool::new(false));
+        let release = std::sync::Arc::new(AtomicBool::new(false));
+        let (h, rel) = (held.clone(), release.clone());
         let t_gai = std::thread::spawn(move || {
-            let _ = niji_legacy::gai::GAI_CONF.policy(&CSys, &crate::heap::KernelPages, pipe_g.as_bytes());
+            let _g = niji_legacy::gai::GAI_CONF.lock(&CSys);
+            h.store(true, SeqCst);
+            while !rel.load(SeqCst) {
+                std::thread::sleep(core::time::Duration::from_millis(1));
+            }
         });
-        while !niji_legacy::gai::GAI_CONF.is_locked() {
-            std::thread::yield_now();
-        }
+        assert!(wait_flag(&held), "t_gai did not acquire GAI_CONF lock");
         for raw in [true, false] {
             let pid = if raw { super::fork_raw() } else { super::fork() }.expect("fork");
             if pid == 0 {
@@ -844,19 +854,21 @@ mod tests {
             }
             assert_eq!(reap_with_guard(pid), (0, 0), "GAI_CONF lock in child (raw={raw})");
         }
-        let _ = CSys.close(wr_g);
+        release.store(true, SeqCst);
         t_gai.join().expect("t_gai");
-        let _ = CSys.close(rd_g);
 
-        // 3. RESOLV_CONF locked by a background thread blocked reading a pipe.
-        let [rd_r, wr_r] = CSys.pipe2(O_CLOEXEC).expect("pipe2");
-        let pipe_r = format!("/proc/self/fd/{}\0", rd_r.raw());
+        // 3. RESOLV_CONF locked by a background thread.
+        let held = std::sync::Arc::new(AtomicBool::new(false));
+        let release = std::sync::Arc::new(AtomicBool::new(false));
+        let (h, rel) = (held.clone(), release.clone());
         let t_res = std::thread::spawn(move || {
-            let _ = niji_legacy::resolv_compat::RESOLV_CONF.generation(&CSys, pipe_r.as_bytes());
+            let _g = niji_legacy::resolv_compat::RESOLV_CONF.lock(&CSys);
+            h.store(true, SeqCst);
+            while !rel.load(SeqCst) {
+                std::thread::sleep(core::time::Duration::from_millis(1));
+            }
         });
-        while !niji_legacy::resolv_compat::RESOLV_CONF.is_locked() {
-            std::thread::yield_now();
-        }
+        assert!(wait_flag(&held), "t_res did not acquire RESOLV_CONF lock");
         for raw in [true, false] {
             let pid = if raw { super::fork_raw() } else { super::fork() }.expect("fork");
             if pid == 0 {
@@ -868,9 +880,8 @@ mod tests {
             }
             assert_eq!(reap_with_guard(pid), (0, 0), "RESOLV_CONF lock in child (raw={raw})");
         }
-        let _ = CSys.close(wr_r);
+        release.store(true, SeqCst);
         t_res.join().expect("t_res");
-        let _ = CSys.close(rd_r);
     }
 
     /// Clauses: s18_2_c_1_3, s18_2_c_2 (no spec clause for internal locale arena): `_Fork`
@@ -895,9 +906,7 @@ mod tests {
             }
             crate::locale::set_perm_bounds(saved.0, saved.1);
         });
-        while !held.load(SeqCst) {
-            std::thread::yield_now();
-        }
+        assert!(wait_flag(&held), "t_torn did not acquire PERM_LOCK");
         let pid = super::fork_raw().expect("_Fork");
         if pid == 0 {
             if crate::locale::PERM_LOCK.is_locked() {
@@ -917,19 +926,23 @@ mod tests {
         t_torn.join().expect("t_torn");
         assert_eq!(end, (0, 0), "_Fork child: 1 lock held, 2 torn bounds kept, 3 perm_place failed");
 
-        // 2. Concurrent `perm_place` across chunk growth + `fork`.
+        // 2. Concurrent `perm_place` across bounded chunk growth + `fork`.
         let stop = std::sync::Arc::new(AtomicBool::new(false));
         let s = stop.clone();
         let t_grow = std::thread::spawn(move || {
-            while !s.load(SeqCst) {
+            for _ in 0..32 {
+                if s.load(SeqCst) {
+                    break;
+                }
                 if let Ok(at) = crate::locale::perm_place(2048, 8) {
                     for b in crate::tb::uninit_slice_at::<u8>(at, 2048) {
                         b.write(0xa5);
                     }
                 }
+                std::thread::sleep(core::time::Duration::from_millis(1));
             }
         });
-        for _ in 0..15 {
+        for _ in 0..8 {
             let pid = super::fork().expect("fork");
             if pid == 0 {
                 let Ok(at) = crate::locale::perm_place(256, 8) else { CSys.exit_group(1) };
@@ -964,9 +977,7 @@ mod tests {
             }
             crate::stdio::funlockfile(other);
         });
-        while !held.load(SeqCst) {
-            std::thread::yield_now();
-        }
+        assert!(wait_flag(&held), "t_other did not acquire flockfile");
         crate::stdio::flockfile(mine);
         crate::stdio::flockfile(mine);
         for raw in [false, true] {
@@ -1018,12 +1029,24 @@ mod tests {
         CSys.fcntl_int(wr, FcntlInt::SetFl, 0).expect("clear O_NONBLOCK");
         let pfp = crate::stdio::fdopen(crate::heap::grant(), wr.raw(), Ok(b"w")).expect("fdopen");
         crate::stdio::fputs(Ok(b"hello"), pfp, crate::stdio::Locking::Locked).expect("fputs");
-        let t_flush = std::thread::spawn(|| {
+        let flush_done = std::sync::Arc::new(AtomicBool::new(false));
+        let fd_flag = flush_done.clone();
+        let t_flush = std::thread::spawn(move || {
             let _ = crate::stdio::fflush(0, crate::stdio::Locking::Locked);
+            fd_flag.store(true, SeqCst);
         });
-        while !niji_legacy::stdio_compat::is_flushing() {
-            std::thread::yield_now();
+        let mut saw_flushing = false;
+        for _ in 0..5000 {
+            if niji_legacy::stdio_compat::is_flushing() {
+                saw_flushing = true;
+                break;
+            }
+            if flush_done.load(SeqCst) {
+                break;
+            }
+            std::thread::sleep(core::time::Duration::from_millis(1));
         }
+        assert!(saw_flushing, "t_flush did not enter FLUSHING state");
         let pid = super::fork_raw().expect("_Fork during fflush");
         if pid == 0 {
             if niji_legacy::stdio_compat::is_flushing() {

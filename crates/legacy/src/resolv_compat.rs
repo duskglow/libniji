@@ -322,6 +322,11 @@ impl ConfFile {
         self.file.is_locked()
     }
 
+    /// Take the configuration lock.
+    pub fn lock<'a, S: Sys>(&'a self, sys: &'a S) -> niji_rt::sync::MutexGuard<'a, S> {
+        self.file.lock(sys)
+    }
+
     /// The generation of the file `path` now (checked against its identity).
     pub fn generation<S: Sys>(&self, sys: &S, path: &[u8]) -> u32 {
         self.file.with(
