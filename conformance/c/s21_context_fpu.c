@@ -63,9 +63,11 @@ static void on_sigusr1(int sig, siginfo_t *si, void *ucp)
     (void)si;
     ucontext_t *uc = (ucontext_t *)ucp;
     sig_handled++;
+    /* On x86-64 Linux rt_sigframe, the kernel's struct ucontext ends after its 8-byte
+     * uc_sigmask and is followed on the signal stack by siginfo_t and the 64-byte-aligned
+     * external _fpstate pointed to by fpregs (which overlaps glibc's __fpregs_mem), so never
+     * write to uc->__fpregs_mem on a live kernel signal frame. */
     sig_fpregs_external = (uc->uc_mcontext.fpregs != NULL && uc->uc_mcontext.fpregs != &uc->__fpregs_mem);
-    /* Zero __fpregs_mem so reading 0x1c0(%rdx) instead of 24(%rcx) always loads 0. */
-    memset(&uc->__fpregs_mem, 0, sizeof uc->__fpregs_mem);
     /* In 64-bit FXSAVE _fpstate, rip (offset 8) is the x87 IP, not the legacy 16-bit FTW.
      * Zeroing rip is valid FXSAVE state and ensures fldenv would load FTW = 0 (all valid). */
     if (uc->uc_mcontext.fpregs != NULL)
@@ -140,6 +142,46 @@ static void test_signal_frame_setcontext(void)
     volatile long double lone = 1.0L, ltiny = 1e-300L;
     volatile long double lup = lone + ltiny;
     CHECK("sigframe-x87-upward", lup > 1.0L);
+
+    fesetround(FE_TONEAREST);
+    feclearexcept(FE_ALL_EXCEPT);
+}
+
+/* 1b. Non-overlapping external _libc_fpstate with __fpregs_mem zeroed: proves setcontext reads
+ *     cwd and mxcsr through fpregs (offsets 0 and 24), never from __fpregs_mem (0x1c0(%rdx)). */
+static __attribute__((noinline)) void test_external_fpregs(void)
+{
+    volatile int resumed = 0;
+    ucontext_t uc;
+    struct _libc_fpstate ext_fp;
+
+    CHECK("extfp-setround", fesetround(FE_UPWARD) == 0);
+    feclearexcept(FE_ALL_EXCEPT);
+    unsigned want_mxcsr = get_mxcsr();
+    unsigned short want_fcw = get_fcw();
+
+    CHECK("extfp-get", getcontext(&uc) == 0);
+    if (resumed++ == 0) {
+        memset(&ext_fp, 0, sizeof ext_fp);
+        ext_fp.cwd = want_fcw;
+        ext_fp.mxcsr = want_mxcsr;
+        memset(&uc.__fpregs_mem, 0, sizeof uc.__fpregs_mem);
+        uc.uc_mcontext.fpregs = &ext_fp;
+        fesetround(FE_DOWNWARD);
+        setcontext(&uc);
+    }
+    CHECK("extfp-resumed", resumed == 2);
+    CHECK("extfp-mxcsr", get_mxcsr() == want_mxcsr);
+    CHECK("extfp-fcw", get_fcw() == want_fcw);
+    CHECK("extfp-round", p_fegetround() == FE_UPWARD);
+
+    volatile double da = 1.0, db = 3.0;
+    volatile double dc = da / db;
+    CHECK("extfp-sse-div", dc > 0.3 && dc < 0.4);
+    CHECK("extfp-x87-ftw", get_ftw() == 0xffff);
+    volatile long double la = 1.0L, lb = 2.0L;
+    volatile long double lc = la + lb;
+    CHECK("extfp-x87", lc == 3.0L);
 
     fesetround(FE_TONEAREST);
     feclearexcept(FE_ALL_EXCEPT);
@@ -286,6 +328,7 @@ static void test_swapcontext_fpu_and_alignment(void)
 int main(void)
 {
     test_signal_frame_setcontext();
+    test_external_fpregs();
     test_setcontext_fpregs_null();
     test_getcontext_rax();
     test_swapcontext_fpu_and_alignment();
