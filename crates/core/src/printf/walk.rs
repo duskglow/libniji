@@ -108,7 +108,7 @@ const SK_COUNT: u8 = 4;
 const SK_FLOATING: u8 = 5;
 /// `w`: C23 `wN` / `wfN` length modifier prefix (`f` right after it is part of the modifier).
 const SK_W: u8 = 6;
-/// `%`: literal `%%` at the start of a directive, or a new directive's start later on.
+/// `%`: literal `%%` at the start of a directive, or a `%` inside a directive (whole-format path).
 const SK_PCT: u8 = 7;
 
 /// The class of an ASCII character in a directive, for [`SKIM_CLASS`].
@@ -161,7 +161,6 @@ pub fn skim<U: Unit>(fmt: &[U], count_checked: bool) -> Skim {
         let mut run = 0u32;
         let mut after_w = false;
         let mut first = true;
-        let mut back = 0usize;
         // Past the directive's flags, digits, counts and modifiers to its letter (`%` of `%%`
         // included; none at the end of the format).
         for &u in &mut units {
@@ -196,17 +195,14 @@ pub fn skim<U: Unit>(fmt: &[U], count_checked: bool) -> Skim {
                     floating = true;
                     break;
                 }
-                SK_PCT => {
-                    // `%%` consumes the second `%`; a later `%` may start a new directive when an
-                    // earlier character was not a valid modifier (e.g. `%w%n`, `%5-%n`).
-                    back = usize::from(!first);
-                    break;
-                }
+                // `%%` consumes the second `%`; any `%` later in a directive (e.g. `%5%`, `%w%n`)
+                // may terminate it or start the next, so fall back to the whole-format parser.
+                SK_PCT if !first => return Skim::Whole,
                 _ => break,
             }
             first = false;
         }
-        i = fmt.len() - units.as_slice().len() - back;
+        i = fmt.len() - units.as_slice().len();
     }
     // A positional format with a floating conversion measured slower through the loop by index
     // (`%1$.2f` 2,030 instructions against 1,912 on the whole-format path; PRINTF-ONE-ENGINE).
@@ -798,6 +794,12 @@ mod tests {
             b"text only",
             b"",
             b"%5%%d",
+            b"%5%%1$d",
+            b"%5%%n",
+            b"%5%%1$n",
+            b"%5%%10000000000d",
+            b"%wf32%%n",
+            b"%-%%1$d",
             b"%d%",
             b"ab%-*.*s",
             b"%*.*hhn%d",
@@ -877,9 +879,10 @@ mod tests {
         }
     }
 
-    /// s0_6_c0_5_0, s12_6_c_2: fortified `skim` sends C23 `%wf<N>n`, `%w<N>n` and invalid-prefix
-    /// `%n` formats to the whole-format path so `%n` cannot bypass the read-only check, while
-    /// keeping unfortified `%wf<N>n`, positional `%wf<N>d` and literal `%%n` on their direct paths.
+    /// s0_6_c0_5_0, s12_6_c_2: fortified `skim` sends C23 `%wf<N>n`, `%w<N>n` and directives with
+    /// an internal `%` to the whole-format path so `%n`, positional arguments and overflowing
+    /// counts cannot desync from `parse_from`, while keeping unfortified `%wf<N>n`, positional
+    /// `%wf<N>d` and literal `%%n` on their direct paths.
     #[test]
     fn skim_fortified_c23_wf_and_invalid_prefix_count() {
         for fmt in [
@@ -897,12 +900,41 @@ mod tests {
             b"%wf%n",
             b"%5-%n",
             b"%h-%n",
+            b"%5%%1$d",
+            b"%5%%n",
+            b"abc%5%%n",
+            b"%5%%1$n",
+            b"%5%%10000000000d",
+            b"%wf32%%n",
+            b"%-%%1$d",
         ] {
             let name = std::string::String::from_utf8_lossy(fmt);
             assert_eq!(skim(fmt, true), Skim::Whole, "fortified {name}");
             let wide: Vec<u32> = fmt.iter().map(|&b| u32::from(b)).collect();
             assert_eq!(skim(&wide, true), Skim::Whole, "wide fortified {name}");
         }
+        // Any `%` inside a directive (not leading `%%`) also falls back to `Skim::Whole` when
+        // unfortified so a following positional, `%n`, or overflowing directive matches `parse_from`.
+        for fmt in [
+            &b"%5%%1$d"[..],
+            b"%5%%n",
+            b"%5%%1$n",
+            b"%5%%10000000000d",
+            b"%wf32%%n",
+            b"%-%%1$d",
+        ] {
+            let name = std::string::String::from_utf8_lossy(fmt);
+            assert_eq!(skim(fmt, false), Skim::Whole, "unfortified {name}");
+            let wide: Vec<u32> = fmt.iter().map(|&b| u32::from(b)).collect();
+            assert_eq!(skim(&wide, false), Skim::Whole, "wide unfortified {name}");
+        }
+        let mut out = Vec::new();
+        let mut va = Seq { ints: &[42], dbls: DBLS, lds: LDS, read: [0; 3] };
+        assert_eq!(routed(b"%5%%1$d", &mut va, &mut out), Ok(3));
+        assert_eq!(out, b"%42");
+        let mut over = Vec::new();
+        assert_eq!(routed(b"%5%%10000000000d", &mut va, &mut over), Err(Errno::EOVERFLOW));
+        assert!(over.is_empty());
         assert_eq!(skim(b"%wf32n", false), Skim::InOrder);
         assert_eq!(skim(b"%%n", true), Skim::InOrder);
         assert_eq!(skim(b"%1$wf32d", true), Skim::Positional);
