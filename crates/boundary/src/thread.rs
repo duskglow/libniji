@@ -797,6 +797,11 @@ fn link_locked(d: &'static Thread) {
 
 fn list_remove(d: &Thread) {
     let _g = LIST.lock(&CSys);
+    unlink_locked(d);
+}
+
+/// [`list_remove`]'s body, the thread-list lock held by the caller.
+fn unlink_locked(d: &Thread) {
     let (next, prev) = (d.next.load(Relaxed), d.prev.load(Relaxed));
     if prev == 0 {
         if HEAD.load(Relaxed) == addr_of(d) {
@@ -1234,12 +1239,6 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     d.keys.store(base + lay.keys, Relaxed);
     d.slots.store(base + lay.keys + KEY_AREA, Relaxed);
     d.tp.store(tp, Relaxed);
-    // The new thread starts with every signal blocked and sets its own mask: the creator blocks
-    // them here, until the clone is made, and the call's old mask is the creator's, the one the
-    // thread inherits unless the attribute names one. One call, not a query and a change.
-    let blocked = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(!0)));
-    let creator_mask = blocked.as_ref().map_or(0, |m| m.0);
-    d.sigmask.store(a.sigmask.unwrap_or(creator_mask), Relaxed);
     let handshake = a.sched.is_some() || a.affinity.is_some();
     if let Some((mask, len)) = a.affinity {
         d.affinity.store(mask, Relaxed);
@@ -1257,40 +1256,8 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     // Before the clone: from here on every mutex operation uses atomics (the new thread reads
     // the cleared byte, written before the clone system call).
     niji_rt::thread::mode::leave();
-    {
-        let _g = LIST.lock(&CSys);
-        // The loader's area (its hook is set exactly when the image address is 0, at start-up):
-        // its `tls_init` writes every module's block, the dtv and the block's dtv word (a reused
-        // mapping held an earlier thread's bytes there; no store above touches that word). Under
-        // the list lock, with the listing: a `dlopen` that adds a module walks the list under this
-        // lock (`__niji_thread_walk`), so this thread either reads the loader's table after that
-        // walk or is listed for it, and gets the module's block exactly once (DL-16d,
-        // plan/ph14/dl-16-dlopen.md §5 point 1). The hook word, not the image kept live from the
-        // top: the static path pays one compare here and nothing else.
-        let init = LOADER_INIT.load(Acquire);
-        if init != 0 {
-            let _ = ffi::niji_machine_call3(init, i64::from_ne_bytes(tp.to_ne_bytes()), 0, 0);
-        }
-        // COMPAT-19: checked under the list lock that `stacks_executable` sets the flag under, so
-        // this thread is either listed for its walk or sees the flag (a reused mapping included).
-        if STACKS_EXEC.load(Relaxed) && a.stack.is_none() {
-            exec_stack(base, lay.len, lay.guard);
-        }
-        link_locked(d);
-    }
-    LIVE.fetch_add(1, AcqRel);
-    let r = if ffi::niji_machine_ssp() == 0 {
-        ffi::niji_machine_clone_thread(CLONE_FLAGS, sp, &b.tid, &b.tid, tp)
-    } else {
-        clone3_thread(sp, lo, &b.tid, tp)
-    };
-    // The creator's own mask again (unchanged if blocking failed).
-    if let Ok(old) = blocked {
-        let _ = CSys.sigprocmask(SIG_SETMASK, Some(&old));
-    }
+    let r = clone_listed(a, d, b, &lay, base, sp);
     if r < 0 {
-        list_remove(d);
-        LIVE.fetch_sub(1, AcqRel);
         if a.stack.is_some() {
             let _ = raw::munmap(base, lay.len);
         } else {
@@ -1314,6 +1281,61 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
         }
     }
     Ok(tp)
+}
+
+/// Link `d` into the thread list and create the kernel thread while serialized against
+/// `setxid` broadcasts (lock order: `setxid::SERIAL` before `LIST`). Signals are blocked
+/// only after `SERIAL` is held so a concurrent broadcast can still deliver `SIG_INTERNAL`
+/// to the creator before it clones, and cannot skip the child while its TID is still 0.
+fn clone_listed(
+    a: &Attr,
+    d: &'static Thread,
+    b: &niji_rt::tls::ThreadBlock,
+    lay: &Layout,
+    base: usize,
+    sp: usize,
+) -> i64 {
+    let tp = d.tp.load(Relaxed);
+    let lo = d.stack_lo.load(Relaxed);
+    let _xid = crate::setxid::lock().lock(&CSys);
+    // The new thread starts with every signal blocked and sets its own mask: the creator blocks
+    // them here until the clone is made, and the call's old mask is what the thread inherits
+    // unless the attribute names one.
+    let blocked = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(!0)));
+    let creator_mask = blocked.as_ref().map_or(0, |m| m.0);
+    d.sigmask.store(a.sigmask.unwrap_or(creator_mask), Relaxed);
+    d.setxid.store(crate::setxid::current_generation(), Release);
+    {
+        let _g = LIST.lock(&CSys);
+        // The loader's area (its hook is set when the image address is 0, at start-up): its
+        // `tls_init` writes every module's block, the dtv and the block's dtv word under the list
+        // lock so a concurrent `dlopen` walk sees either the table or this thread.
+        let init = LOADER_INIT.load(Acquire);
+        if init != 0 {
+            let _ = ffi::niji_machine_call3(init, i64::from_ne_bytes(tp.to_ne_bytes()), 0, 0);
+        }
+        // Checked under the list lock that `stacks_executable` sets the flag under, so this thread
+        // is either listed for its walk or sees the flag (a reused mapping included).
+        if STACKS_EXEC.load(Relaxed) && a.stack.is_none() {
+            exec_stack(base, lay.len, lay.guard);
+        }
+        link_locked(d);
+    }
+    LIVE.fetch_add(1, AcqRel);
+    let r = if ffi::niji_machine_ssp() == 0 {
+        ffi::niji_machine_clone_thread(CLONE_FLAGS, sp, &b.tid, &b.tid, tp)
+    } else {
+        clone3_thread(sp, lo, &b.tid, tp)
+    };
+    // Restore the creator's mask before releasing SERIAL so a subsequent broadcast reaches it.
+    if let Ok(old) = blocked {
+        let _ = CSys.sigprocmask(SIG_SETMASK, Some(&old));
+    }
+    if r < 0 {
+        list_remove(d);
+        LIVE.fetch_sub(1, AcqRel);
+    }
+    r
 }
 
 /// The thread's `clone` while the creator's shadow stack is on (D-22.29): `clone3` with the stack
@@ -1358,11 +1380,21 @@ extern "C" fn entry(daddr: usize) -> i32 {
         d.started.store(1, Release);
         let _ = futex::wake(&CSys, &d.started, 1, Scope::Private);
         if verdict != 0 {
+            // Signals are still blocked here; mark exited under LIST and release any in-flight
+            // setxid claim before exit_thread discards pending signals.
+            {
+                let _g = LIST.lock(&CSys);
+                d.flags.fetch_or(DESC_EXITED, AcqRel);
+            }
+            crate::setxid::thread_exiting(d);
             LIVE.fetch_sub(1, AcqRel);
+            release_own();
             raw::exit_thread(0);
         }
     }
-    let _ = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(d.sigmask.load(Relaxed))));
+    // Never leave the internal signal blocked when unmasking for user code.
+    let internal_bit = 1u64 << (crate::cancel::SIG_INTERNAL - 1);
+    let _ = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(d.sigmask.load(Relaxed) & !internal_bit)));
     let f = d.start.load(Relaxed);
     let a = d.arg.load(Relaxed);
     let r = ffi::niji_machine_call3(f, i64::from_ne_bytes(a.to_ne_bytes()), 0, 0);
@@ -1415,9 +1447,21 @@ pub(crate) fn finish(result: usize) -> ! {
         crate::process::exit(0);
     }
     if let Some(d) = d.filter(|d| d.has(DESC_CREATED)) {
-        d.flags.fetch_or(DESC_EXITED, AcqRel);
-        if d.join.load(Acquire) == rt::DETACHED && d.take_reclaim() {
-            list_remove(d);
+        // Block signals before marking exited under LIST so a concurrent setxid broadcast
+        // either skips this thread or has already claimed it for `thread_exiting`.
+        let _ = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(!0)));
+        let detached_reclaim = {
+            let _g = LIST.lock(&CSys);
+            d.flags.fetch_or(DESC_EXITED, AcqRel);
+            if d.join.load(Acquire) == rt::DETACHED && d.take_reclaim() {
+                unlink_locked(d);
+                true
+            } else {
+                false
+            }
+        };
+        crate::setxid::thread_exiting(d);
+        if detached_reclaim {
             let _g = RECYCLE.lock(&CSys);
             d.next.store(DEAD.load(Relaxed), Relaxed);
             DEAD.store(addr_of(d), Relaxed);
