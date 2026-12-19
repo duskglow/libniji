@@ -90,9 +90,9 @@ impl Permanent for Glue {
     }
 }
 
-niji_kernel::phase! { first_use(setlocale), zeroed;
+niji_kernel::phase! { startup(fork), zeroed;
     /// The arena's lock, held across `fork` before the heap and reset on `_Fork`.
-    pub(crate) static PERM_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::LOCALE }> = niji_rt::sync::GroupMutex::new();
+    pub(crate) static PERM_LOCK: niji_rt::sync::RawMutex = niji_rt::sync::RawMutex::new();
 }
 niji_kernel::phase! { first_use(setlocale), zeroed;
     /// The arena's next free byte and the end of its current chunk (0: no chunk yet).
@@ -110,6 +110,8 @@ const PERM_CHUNK_MAX: usize = 1 << 20;
 
 /// In a threaded parent's `fork` or `_Fork` child: free [`PERM_LOCK`] and discard partial chunk
 /// bounds if a vanished thread held the lock.
+#[cold]
+#[inline(never)]
 pub(crate) fn after_fork_child() {
     if PERM_LOCK.is_locked() {
         PERM_END.store(0, Release);

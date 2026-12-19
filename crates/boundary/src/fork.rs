@@ -288,12 +288,17 @@ pub(crate) use set_if_differs;
 #[cold]
 #[inline(never)]
 fn free_gone_holders() {
+    if crate::locale::PERM_LOCK.is_locked() {
+        crate::locale::after_fork_child();
+    }
     for l in [
         &crate::fork::ATFORK_LOCK,
         &crate::thread::LIST,
         &crate::thread::RECYCLE,
         &crate::setxid::SERIAL,
         &crate::process::ENV_LOCK,
+        &crate::sync::NAMED_LOCK,
+        &crate::locale::PERM_LOCK,
         &crate::heap::RESERVE_LOCK,
         &crate::stdio::SLOTS,
         &niji_legacy::global_locale::LOCK,
@@ -320,11 +325,7 @@ fn free_used_groups(used: u32) {
     crate::fmtmsg::LOCK.reset_if_used(used);
     crate::netdb::NETGR_LOCK.reset_if_used(used);
     crate::pthread::SCHED.reset_if_used(used);
-    crate::sync::NAMED_LOCK.reset_if_used(used);
     crate::terminal::TTY_LOCK.reset_if_used(used);
-    if used & niji_rt::sync::group::LOCALE != 0 {
-        crate::locale::after_fork_child();
-    }
     niji_legacy::intl::LOCK.reset_if_used(used);
     niji_legacy::accounting::PWD_LOCK_GUARD.reset_if_used(used);
     niji_legacy::accounting::SHELL_LOCK.reset_if_used(used);
@@ -342,9 +343,6 @@ fn free_used_groups(used: u32) {
     niji_legacy::accounting::UTMP_DB.reset_lock_if_used(used);
     niji_legacy::log_compat::GLOBAL.reset_lock_if_used(used);
     crate::process::QUICK_HANDLERS.reset_lock_if_used(used);
-    if used & niji_rt::sync::group::PRINTF_REGISTRY != 0 {
-        niji_legacy::printf_registry::after_fork_child();
-    }
     if used & niji_rt::sync::group::DIRTREE != 0 {
         crate::dirtree::after_fork_child();
     }
@@ -735,7 +733,7 @@ mod tests {
         let t_env = std::thread::spawn(move || {
             while !s2.load(SeqCst) {
                 crate::process::hold_env_lock(true);
-                if let Some(b) = crate::heap::HEAP.alloc(crate::heap::grant(), &CSys, &crate::heap::KernelPages, 64, niji_rt::heap::ALIGN) {
+                if let Some(b) = crate::heap::HEAP.alloc(crate::heap::test_grant(), &CSys, &crate::heap::KernelPages, 64, niji_rt::heap::ALIGN) {
                     let _ = crate::heap::HEAP.free(&CSys, &crate::heap::KernelPages, b.addr);
                 }
                 crate::process::hold_env_lock(false);
@@ -746,7 +744,7 @@ mod tests {
             let pid = super::fork().expect("stress fork");
             if pid == 0 {
                 let ok = crate::heap::HEAP
-                    .alloc(crate::heap::grant(), &CSys, &crate::heap::KernelPages, 64, niji_rt::heap::ALIGN)
+                    .alloc(crate::heap::test_grant(), &CSys, &crate::heap::KernelPages, 64, niji_rt::heap::ALIGN)
                     .is_some_and(|b| crate::heap::HEAP.free(&CSys, &crate::heap::KernelPages, b.addr).is_ok());
                 CSys.exit_group(if ok { 0 } else { 1 });
             }
@@ -768,7 +766,7 @@ mod tests {
         let cache_id = std::sync::Arc::new(AtomicU64::new(0));
         let (r, d, cid) = (ready.clone(), done.clone(), cache_id.clone());
         let worker = std::thread::spawn(move || {
-            let b = crate::heap::HEAP.alloc(crate::heap::grant(), &CSys, &crate::heap::KernelPages, 48, niji_rt::heap::ALIGN).expect("worker alloc");
+            let b = crate::heap::HEAP.alloc(crate::heap::test_grant(), &CSys, &crate::heap::KernelPages, 48, niji_rt::heap::ALIGN).expect("worker alloc");
             let id = crate::heap::HEAP.own_cache_id(&crate::heap::KernelPages);
             cid.store(id, SeqCst);
             r.store(true, SeqCst);
@@ -789,7 +787,7 @@ mod tests {
                 CSys.exit_group(1);
             }
             let ok = crate::heap::HEAP
-                .alloc(crate::heap::grant(), &CSys, &crate::heap::KernelPages, 48, niji_rt::heap::ALIGN)
+                .alloc(crate::heap::test_grant(), &CSys, &crate::heap::KernelPages, 48, niji_rt::heap::ALIGN)
                 .is_some_and(|b| crate::heap::HEAP.free(&CSys, &crate::heap::KernelPages, b.addr).is_ok());
             CSys.exit_group(if ok { 0 } else { 2 });
         }
@@ -964,8 +962,8 @@ mod tests {
     fn flockfile_held_by_forking_thread_and_flushing_reset() {
         let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         niji_rt::thread::mode::leave();
-        let mine = crate::stdio::fopen(crate::heap::grant(), Ok(niji_kernel::kpath!("/dev/null")), Ok(b"w")).expect("fopen mine");
-        let other = crate::stdio::fopen(crate::heap::grant(), Ok(niji_kernel::kpath!("/dev/null")), Ok(b"w")).expect("fopen other");
+        let mine = crate::stdio::fopen(crate::heap::test_grant(), Ok(niji_kernel::kpath!("/dev/null")), Ok(b"w")).expect("fopen mine");
+        let other = crate::stdio::fopen(crate::heap::test_grant(), Ok(niji_kernel::kpath!("/dev/null")), Ok(b"w")).expect("fopen other");
         let held = std::sync::Arc::new(AtomicBool::new(false));
         let release = std::sync::Arc::new(AtomicBool::new(false));
         let (h, rel) = (held.clone(), release.clone());
@@ -1025,9 +1023,9 @@ mod tests {
         CSys.fcntl_int(wr, FcntlInt::SetFl, i64::from(O_NONBLOCK)).expect("set O_NONBLOCK");
         let fill = [b'x'; 4096];
         while CSys.write(wr, &fill).is_ok() {}
-        while CSys.write(wr, &[b'x']).is_ok() {}
+        while CSys.write(wr, b"x").is_ok() {}
         CSys.fcntl_int(wr, FcntlInt::SetFl, 0).expect("clear O_NONBLOCK");
-        let pfp = crate::stdio::fdopen(crate::heap::grant(), wr.raw(), Ok(b"w")).expect("fdopen");
+        let pfp = crate::stdio::fdopen(crate::heap::test_grant(), wr.raw(), Ok(b"w")).expect("fdopen");
         crate::stdio::fputs(Ok(b"hello"), pfp, crate::stdio::Locking::Locked).expect("fputs");
         let flush_done = std::sync::Arc::new(AtomicBool::new(false));
         let fd_flag = flush_done.clone();
