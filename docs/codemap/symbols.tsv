@@ -1526,7 +1526,7 @@ getc	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:161	stdio::getc_c
 getc_unlocked	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:176	stdio::getc_c
 getchar	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:166	stdio::getc_c
 getchar_unlocked	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:181	stdio::getc_c
-getcontext		csys/src/machine/context.S:290	niji_machine_getcontext
+getcontext		csys/src/machine/context.S:297	niji_machine_getcontext
 getcpu	GLIBC_2.29	crates/boundary/src/posix/s24_system.rs:206	ret::store_both
 getcwd	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:651	ret::null
 getdate	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:416	ret::ptr
@@ -3409,7 +3409,7 @@ sendto	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:148	cancel::point
 setaliasent	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:458	netdb::setaliasent
 setbuf	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:89	ret::unit
 setbuffer	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:94	ret::unit
-setcontext		csys/src/machine/context.S:297	niji_machine_setcontext
+setcontext		csys/src/machine/context.S:304	niji_machine_setcontext
 setdomainname	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:363	ret::zero
 setegid	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:90	ret::zero
 setenv	GLIBC_2.2.5	crates/boundary/src/posix/s01_startup.rs:173	ret::zero
@@ -3751,7 +3751,7 @@ svcudp_enablecache	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_svc.rs:118
 svcunix_create	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_svc.rs:106	
 svcunixfd_create	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_svc.rs:112	
 swab	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:304	ret::unit
-swapcontext		csys/src/machine/context.S:304	niji_machine_swapcontext
+swapcontext		csys/src/machine/context.S:311	niji_machine_swapcontext
 swapoff	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:643	ret::zero
 swapon	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:637	ret::zero
 swprintf		csys/src/adapter/variadic.c:169	niji_vswprintf6
