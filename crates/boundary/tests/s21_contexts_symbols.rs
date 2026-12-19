@@ -16,10 +16,11 @@ mod scratch;
 mod products;
 use products::{conformance, exported};
 
+/// §21.2 Contract (`s21_2_c_1`): `getcontext` saves user context including FPU control state and zeroed `REG_RAX`.
 #[test]
 fn sym_getcontext() {
     exported("getcontext");
-    conformance(&["s21_context"]);
+    conformance(&["s21_context", "s21_context_fpu"]);
 }
 #[test]
 fn sym__longjmp() {
@@ -41,10 +42,11 @@ fn sym_makecontext() {
     exported("makecontext");
     conformance(&["s21_context"]);
 }
+/// §21.2 Contract (`s21_2_c_2`): `setcontext` resumes user and signal-frame contexts, handles NULL `fpregs`, and restores `REG_RAX`.
 #[test]
 fn sym_setcontext() {
     exported("setcontext");
-    conformance(&["s21_context"]);
+    conformance(&["s21_context", "s21_context_fpu"]);
 }
 #[test]
 fn sym__setjmp() {
@@ -56,8 +58,9 @@ fn sym_setjmp() {
     exported("setjmp");
     conformance(&["s22_symbols"]);
 }
+/// §21.2 Contract (`s21_2_c_4`): `swapcontext` preserves FPU control state and MXCSR across context switches.
 #[test]
 fn sym_swapcontext() {
     exported("swapcontext");
-    conformance(&["s21_context"]);
+    conformance(&["s21_context", "s21_context_fpu"]);
 }
