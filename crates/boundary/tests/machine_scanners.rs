@@ -1182,8 +1182,13 @@ fn strcmp_scanner_crosses_page_boundaries_inside_the_strings_on_level() {
     // different offsets in the two buffers, equal or differing just before, at or after it.
     let mut a = vec![b'q'; 3 * PAGE];
     let mut b = a.clone();
-    let ia = PAGE - (a.as_ptr() as usize % PAGE);
-    let ib = PAGE - (b.as_ptr() as usize % PAGE);
+    // Keep a full page before the boundary so subtracting `oa`/`ob` never underflows.
+    let ia = PAGE + (PAGE - (a.as_ptr() as usize % PAGE)) % PAGE;
+    let ib = PAGE + (PAGE - (b.as_ptr() as usize % PAGE)) % PAGE;
+    assert!((a.as_ptr() as usize + ia).is_multiple_of(PAGE));
+    assert!((b.as_ptr() as usize + ib).is_multiple_of(PAGE));
+    assert!(ia >= PAGE && ia + 150 < a.len());
+    assert!(ib >= PAGE && ib + 150 < b.len());
     for oa in 1..80usize {
         for ob in [1usize, 15, 16, 17, 63, 64, 65, 79, oa] {
             let (sa, sb) = (ia - oa, ib - ob);
