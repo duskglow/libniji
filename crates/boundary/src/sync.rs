@@ -4,7 +4,7 @@
 //! cancellation, priority protection, the C11 forms, and named semaphores.
 
 use niji_rt::cap::Alloc;
-use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::{Relaxed, Release}};
+use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::{AcqRel, Acquire, Relaxed, Release}};
 
 use niji_abi::ctypes::c_int;
 use niji_kernel::errno::{Errno, KResult};
@@ -883,13 +883,13 @@ fn named_chunk(at: usize) -> &'static [AtomicUsize] {
 
 /// Under [`NAMED_LOCK`]: every entry, the static area's first, then the chunks', newest first.
 fn named_entries() -> impl Iterator<Item = &'static [AtomicUsize; ENTRY]> {
-    let mut at = NAMED_MORE.load(Relaxed);
+    let mut at = NAMED_MORE.load(Acquire);
     let chunks = core::iter::from_fn(move || {
         if at == 0 {
             return None;
         }
         let c = named_chunk(at);
-        at = c.first().map_or(0, |w| w.load(Relaxed));
+        at = c.first().map_or(0, |w| w.load(Acquire));
         Some(c.get(CHUNK_HEAD..).unwrap_or(&[]))
     });
     NAMED.as_chunks::<ENTRY>().0.iter().chain(chunks.flat_map(|c| c.as_chunks::<ENTRY>().0.iter()))
@@ -898,7 +898,7 @@ fn named_entries() -> impl Iterator<Item = &'static [AtomicUsize; ENTRY]> {
 /// Under [`NAMED_LOCK`], every entry in use: a new chunk, listed; its first entry. `ENOMEM` when
 /// it cannot be allocated (or its size computed).
 fn named_grow() -> KResult<&'static [AtomicUsize]> {
-    let newest = NAMED_MORE.load(Relaxed);
+    let newest = NAMED_MORE.load(Acquire);
     let last = if newest == 0 { NAMED_FIRST } else { named_chunk(newest).get(1).map_or(0, |w| w.load(Relaxed)) };
     let n = last.checked_mul(2).ok_or(Errno::ENOMEM)?;
     let words = n.checked_mul(ENTRY).and_then(|w| w.checked_add(CHUNK_HEAD)).ok_or(Errno::ENOMEM)?;
@@ -909,7 +909,7 @@ fn named_grow() -> KResult<&'static [AtomicUsize]> {
         *count = n;
     }
     let at = v.leak().as_mut_ptr().expose_provenance();
-    NAMED_MORE.store(at, Relaxed);
+    NAMED_MORE.store(at, Release);
     named_chunk(at).get(CHUNK_HEAD..CHUNK_HEAD.saturating_add(ENTRY)).ok_or(Errno::ENOMEM)
 }
 
@@ -1019,12 +1019,14 @@ fn sem_map(fd: Fd) -> KResult<usize> {
     let addr = raw::mmap(0, SEM_SIZE, prot, flags, fd.raw(), 0)?;
     set_word(slot, 0, key);
     set_word(slot, 1, addr);
-    set_word(slot, 2, 1);
+    if let Some(w) = slot.get(2) {
+        w.store(1, Release);
+    }
     Ok(addr)
 }
 
 fn word(e: &[AtomicUsize], i: usize) -> usize {
-    e.get(i).map_or(0, |w| w.load(Relaxed))
+    e.get(i).map_or(0, |w| w.load(Acquire))
 }
 
 fn set_word(e: &[AtomicUsize], i: usize, v: usize) {
@@ -1037,7 +1039,7 @@ fn set_word(e: &[AtomicUsize], i: usize, v: usize) {
 pub fn sem_close(addr: usize) -> KResult<()> {
     let _g = NAMED_LOCK.lock(&CSys);
     let e = named_entries().find(|&e| word(e, 2) != 0 && word(e, 1) == addr).ok_or(Errno::EINVAL)?;
-    if e.get(2).map_or(0, |n| n.fetch_sub(1, Relaxed)) == 1 {
+    if e.get(2).map_or(0, |n| n.fetch_sub(1, AcqRel)) == 1 {
         let _ = raw::munmap(addr, SEM_SIZE);
         set_word(e, 0, 0);
         set_word(e, 1, 0);

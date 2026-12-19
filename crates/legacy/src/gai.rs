@@ -439,6 +439,21 @@ impl GaiConf {
         GaiConf { file: Watched::new(), reload: AtomicBool::new(false), lens: [const { AtomicUsize::new(0) }; 3], default: AtomicBool::new(false), inline: Buf::new(), more: Chunks::new() }
     }
 
+    /// Free the lock whoever held it if the process took a lock of its group (`used`).
+    pub fn reset_lock_if_used(&self, used: u32) {
+        self.file.reset_lock_if_used(used);
+    }
+
+    /// True while some thread holds the configuration lock.
+    pub fn is_locked(&self) -> bool {
+        self.file.is_locked()
+    }
+
+    /// Force the next [`GaiConf::policy`] call to re-read the file.
+    pub fn forget(&self) {
+        self.file.forget();
+    }
+
     /// The policy of the file `path`. `pages`: the memory the long tables live in.
     pub fn policy<S: Sys>(&self, sys: &S, pages: &dyn ChunkPages, path: &[u8]) -> Policy {
         // Whether to look at the file again: only once read with `reload yes`.

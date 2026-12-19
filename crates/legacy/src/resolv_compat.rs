@@ -312,6 +312,16 @@ impl ConfFile {
         ConfFile { file: Watched::new(), generation: AtomicU32::new(0) }
     }
 
+    /// Free the lock whoever held it if the process took a lock of its group (`used`).
+    pub fn reset_lock_if_used(&self, used: u32) {
+        self.file.reset_lock_if_used(used);
+    }
+
+    /// True while some thread holds the configuration lock.
+    pub fn is_locked(&self) -> bool {
+        self.file.is_locked()
+    }
+
     /// The generation of the file `path` now (checked against its identity).
     pub fn generation<S: Sys>(&self, sys: &S, path: &[u8]) -> u32 {
         self.file.with(

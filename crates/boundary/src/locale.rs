@@ -91,8 +91,7 @@ impl Permanent for Glue {
 }
 
 niji_kernel::phase! { first_use(setlocale), zeroed;
-    /// The arena's lock. Taken only inside `global_locale`'s lock (interning), so a `fork` child
-    /// never finds it held unless it also finds that lock held.
+    /// The arena's lock, held across `fork` before the heap and reset on `_Fork`.
     pub(crate) static PERM_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::LOCALE }> = niji_rt::sync::GroupMutex::new();
 }
 niji_kernel::phase! { first_use(setlocale), zeroed;
@@ -109,13 +108,36 @@ niji_kernel::phase! { first_use(setlocale);
 /// The largest chunk the doubling reaches.
 const PERM_CHUNK_MAX: usize = 1 << 20;
 
+/// In a threaded parent's `fork` or `_Fork` child: free [`PERM_LOCK`] and discard partial chunk
+/// bounds if a vanished thread held the lock.
+pub(crate) fn after_fork_child() {
+    if PERM_LOCK.is_locked() {
+        PERM_END.store(0, Release);
+        PERM_NEXT.store(0, Release);
+    }
+    PERM_LOCK.reset();
+}
+
+/// Inspect `(PERM_NEXT, PERM_END)` for fork-reset unit tests.
+#[cfg(test)]
+pub(crate) fn perm_bounds() -> (usize, usize) {
+    (PERM_NEXT.load(Acquire), PERM_END.load(Acquire))
+}
+
+/// Set `(PERM_NEXT, PERM_END)` for fork-reset unit tests (caller holds `PERM_LOCK`).
+#[cfg(test)]
+pub(crate) fn set_perm_bounds(next: usize, end: usize) {
+    PERM_NEXT.store(next, Release);
+    PERM_END.store(end, Release);
+}
+
 /// `size` bytes aligned to `align` (a power of two) from the arena, for the rest of the process.
 /// A request that does not fit the current chunk opens a new one (the old chunk's tail stays
 /// unused); one larger than the next chunk size gets a chunk of its own size. Zero bytes: an
 /// aligned address that needs no memory. Out of line and cold: once per interned locale.
 #[cold]
 #[inline(never)]
-fn perm_place(size: usize, align: usize) -> KResult<usize> {
+pub(crate) fn perm_place(size: usize, align: usize) -> KResult<usize> {
     if size == 0 {
         return Ok(align);
     }
@@ -127,8 +149,8 @@ fn perm_place(size: usize, align: usize) -> KResult<usize> {
     };
     let (next, end) = (PERM_NEXT.load(Relaxed), PERM_END.load(Relaxed));
     // No chunk yet (both 0): nothing fits.
-    let at = match fits(next, end) {
-        Some(at) => at,
+    let (at, new_end) = match fits(next, end) {
+        Some(at) => (at, None),
         None => {
             let chunk = PERM_CHUNK.load(Relaxed);
             let need = size.checked_add(mask).and_then(|n| n.checked_add(4095)).ok_or(Errno::ENOMEM)? & !4095;
@@ -137,11 +159,19 @@ fn perm_place(size: usize, align: usize) -> KResult<usize> {
             PERM_CHUNK.store(chunk.saturating_mul(2).min(PERM_CHUNK_MAX), Relaxed);
             let base = region.addr();
             let end = base.checked_add(len).ok_or(Errno::ENOMEM)?;
-            PERM_END.store(end, Relaxed);
-            fits(base, end).ok_or(Errno::ENOMEM)?
+            let at = fits(base, end).ok_or(Errno::ENOMEM)?;
+            (at, Some(end))
         }
     };
-    PERM_NEXT.store(at.saturating_add(size), Relaxed);
+    if let Some(end) = new_end {
+        // Clear `PERM_END` before switching chunks so an interrupted `_Fork` never pairs an old
+        // `PERM_NEXT` with the new chunk's `PERM_END`.
+        PERM_END.store(0, Release);
+        PERM_NEXT.store(at.saturating_add(size), Release);
+        PERM_END.store(end, Release);
+    } else {
+        PERM_NEXT.store(at.saturating_add(size), Relaxed);
+    }
     Ok(at)
 }
 
