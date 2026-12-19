@@ -172,11 +172,10 @@ impl pf::VaArgs for CVa {
 /// The size in bytes of the object `%n` stores into.
 fn count_size(len: Len) -> usize {
     match len {
-        Len::Char => 1,
+        Len::Char | Len::Fast(0..=8) => 1,
         Len::Short => 2,
         Len::None => 4,
         Len::Bits(n) => usize::from(n / 8).clamp(1, 8),
-        Len::Fast(n) => if n <= 8 { 1 } else { 8 },
         _ => 8,
     }
 }
