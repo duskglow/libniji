@@ -48,11 +48,11 @@ impl Env {
 
     fn checked(origin: usize, flag: i32) -> Env {
         let loc = locale::current();
-        // ARCH(x86_64): rounding mode read from MXCSR; FPCR on aarch64 (A-9)
         Env {
             loc,
             enc: Encoding::of(loc),
             errno_at_entry: errno::get(),
+            // ARCH(x86_64): rounding mode read from MXCSR; FPCR on aarch64 (A-9)
             rounding: niji_legacy::num_compat::rounding(CSys.mxcsr()),
             fortify_origin: (flag > 0).then_some(origin),
         }
