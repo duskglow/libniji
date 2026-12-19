@@ -1585,13 +1585,13 @@ mod tests {
     /// `.rodata` format, clearing the pending check once verified.
     #[test]
     fn count_origin_allowed_rejects_writable_and_accepts_rodata() {
+        static RODATA: &[u8] = b"ab%wf32n\0";
         let mut writable = [0u8; 9];
         writable.copy_from_slice(b"ab%wf32n\0");
         let mut w = Some(core::hint::black_box(writable.as_mut_ptr()).expose_provenance());
         assert!(!count_origin_allowed(&mut w));
         assert!(w.is_some());
 
-        static RODATA: &[u8] = b"ab%wf32n\0";
         let mut ro = Some(RODATA.as_ptr().expose_provenance());
         assert!(count_origin_allowed(&mut ro));
         assert!(ro.is_none());

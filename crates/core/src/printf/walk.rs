@@ -164,8 +164,7 @@ pub fn skim<U: Unit>(fmt: &[U], count_checked: bool) -> Skim {
         let mut back = 0usize;
         // Past the directive's flags, digits, counts and modifiers to its letter (`%` of `%%`
         // included; none at the end of the format).
-        loop {
-            let Some(&u) = units.next() else { break };
+        for &u in &mut units {
             let c: u32 = u.into();
             match class(c) {
                 SK_DIGIT => {
