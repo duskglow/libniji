@@ -14,7 +14,7 @@ use std::sync::{Arc, OnceLock};
 use niji_boundary::sys::CSys;
 use niji_rt::futex::Scope;
 use niji_rt::heap::{
-    class_for, Heap, HANDOVER_LARGE_BYTES, Misuse, Pages, RacePoint, ALIGN, CLASSES, KEEP_EMPTY, LARGE_AGE, MAX_SMALL, MID_GROWTH, PAGE, SEG,
+    class_for, Heap, HANDOVER_LARGE_BYTES, Misuse, Pages, RacePoint, ALIGN, CLASSES, KEEP_EMPTY, LARGE_AGE, LARGE_KEEP_BYTES, MAX_SMALL, MID_GROWTH, PAGE, SEG,
 };
 use niji_rt::sync::{RawCondvar, RawMutex, RawOnce, RawRwLock};
 
@@ -36,6 +36,8 @@ struct FakePages {
     store: Vec<OnceLock<Box<[AtomicU64]>>>,
     calls: RefCell<usize>,
     fail_at: RefCell<Option<usize>>,
+    /// When true, `map` fails while `remap` can still move an existing mapping.
+    fail_map: Cell<bool>,
     discarded: RefCell<usize>,
     /// Every `wipe` (address, length), in order, and every range kept out of core dumps.
     wiped: RefCell<Vec<(usize, usize)>>,
@@ -100,6 +102,7 @@ impl FakePages {
             store: (0..1 << 16).map(|_| OnceLock::new()).collect(),
             calls: RefCell::new(0),
             fail_at: RefCell::new(None),
+            fail_map: Cell::new(false),
             discarded: RefCell::new(0),
             wiped: RefCell::new(Vec::new()),
             undumped: RefCell::new(Vec::new()),
@@ -135,7 +138,7 @@ impl Pages for FakePages {
         assert!(align.is_power_of_two() && align >= PAGE);
         let n = *self.calls.borrow();
         *self.calls.borrow_mut() += 1;
-        if *self.fail_at.borrow() == Some(n) {
+        if self.fail_map.get() || *self.fail_at.borrow() == Some(n) {
             return None;
         }
         // An address-space limit counts every mapping, as RLIMIT_AS does.
@@ -187,7 +190,10 @@ impl Pages for FakePages {
     fn remap(&self, addr: usize, old_len: usize, new_len: usize) -> Option<usize> {
         let m = *self.maps.borrow().get(&addr).unwrap();
         assert_eq!(m.len, old_len);
-        let nb = self.map(new_len, PAGE, m.node)?;
+        let was = self.fail_map.replace(false);
+        let nb = self.map(new_len, PAGE, m.node);
+        self.fail_map.set(was);
+        let nb = nb?;
         self.unmap(addr, old_len);
         Some(nb)
     }
@@ -2159,4 +2165,116 @@ fn a_pointer_past_a_slabs_last_block_is_invalid() {
         assert_eq!(heap.free(&CSys, &pages, tail), Err(Misuse::InvalidPointer), "{size} B: free of the tail");
         heap.free(&CSys, &pages, b.addr).unwrap();
     }
+}
+
+#[test]
+fn large_cache_eviction_accounts_for_each_evicted_block() {
+    // Trace: no spec clause (D-3.13: per-thread large-block cache evicts oldest entries by their
+    // own lengths without underflow or budget drift).
+    const MIB: usize = 1 << 20;
+    let heap = Heap::new();
+    // Keep the process-wide bound above LARGE_KEEP_BYTES so the per-thread byte cap drives eviction.
+    heap.set_keep_large(2 * LARGE_KEEP_BYTES);
+    let pages = FakePages::new();
+    let alloc = |n| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap().addr;
+    let free = |p| heap.free(&CSys, &pages, p).unwrap();
+
+    // Entry 0 (30 MiB) exceeds entries 1 and 2 (10 MiB each): freeing 50 MiB evicts entries 0 and
+    // 1 (40 MiB total) and keeps entry 2 + the new block (60 MiB).
+    let (a, b, c, d) = (alloc(30 * MIB), alloc(10 * MIB), alloc(10 * MIB), alloc(50 * MIB));
+    for p in [a, b, c, d] {
+        free(p);
+    }
+    let s = heap.stats(&CSys, &pages);
+    assert_eq!((s.large_blocks, s.large_mapped, s.in_use), (2, 60 * MIB, 0), "large-first multi-entry eviction");
+    assert!(!pages.maps.borrow().contains_key(&a) && !pages.maps.borrow().contains_key(&b), "entries 0 and 1 unmapped");
+    assert!(pages.maps.borrow().contains_key(&c) && pages.maps.borrow().contains_key(&d), "entry 2 and new block kept");
+    assert!(heap.trim(&CSys, &pages));
+
+    // Entry 0 (1 MiB) is smaller than entry 1 (40 MiB): freeing 50 MiB evicts entries 0 and 1
+    // (41 MiB total) and keeps entry 2 + the new block (60 MiB).
+    let (e, f, g, h) = (alloc(MIB), alloc(40 * MIB), alloc(10 * MIB), alloc(50 * MIB));
+    for p in [e, f, g, h] {
+        free(p);
+    }
+    let s = heap.stats(&CSys, &pages);
+    assert_eq!((s.large_blocks, s.large_mapped, s.in_use), (2, 60 * MIB, 0), "small-first multi-entry eviction");
+    assert!(!pages.maps.borrow().contains_key(&e) && !pages.maps.borrow().contains_key(&f), "entries 0 and 1 unmapped");
+    assert!(pages.maps.borrow().contains_key(&g) && pages.maps.borrow().contains_key(&h), "entry 2 and new block kept");
+    assert!(heap.trim(&CSys, &pages));
+    assert_eq!(heap.stats(&CSys, &pages).large_mapped, 0);
+}
+
+#[test]
+fn remap_large_never_returns_an_untracked_block_when_table_growth_fails() {
+    // Clauses: s3_1_c_7, s3_1_f_1 (D-3.13: realloc failure leaves the original block intact and
+    // tracked, never returning a pointer absent from the large table).
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    // Generation 0 holds 256 slots and grows at 3/4 load (192 entries); keep 192 large blocks
+    // live so the next insertion must map generation 1.
+    let mut blocks: Vec<usize> = (0..192)
+        .map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 2 * MAX_SMALL, ALIGN).unwrap().addr)
+        .collect();
+    let target = blocks[0];
+    let old_usable = heap.usable(&CSys, &pages, target).unwrap();
+
+    // Persistent failure on new table mappings while mremap itself would succeed.
+    pages.fail_map.set(true);
+    let mut copied = false;
+    let res = heap.resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, target, 4 * MAX_SMALL, |_, _, _| copied = true);
+    assert_eq!(res, Ok(None), "realloc fails cleanly when large-table growth fails");
+    assert!(!copied, "nothing was copied on OOM");
+    assert_eq!(heap.usable(&CSys, &pages, target), Ok(old_usable), "original block remains tracked with its old size");
+    assert_eq!(pages.maps.borrow().get(&target).map(|m| m.len), Some(old_usable), "original mapping is intact");
+
+    // Transient failure on the table-growth mapping alone: resize falls back to alloc+copy+free,
+    // and the returned block is tracked and freeable.
+    pages.fail_map.set(false);
+    *pages.fail_at.borrow_mut() = Some(*pages.calls.borrow());
+    let mut moved_copy = None;
+    let grown = heap
+        .resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, target, 4 * MAX_SMALL, |f, t, n| moved_copy = Some((f, t, n)))
+        .unwrap()
+        .unwrap();
+    assert_eq!(moved_copy, Some((target, grown.addr, old_usable)), "fallback copies from the intact original block");
+    assert_eq!(heap.usable(&CSys, &pages, grown.addr), Ok(grown.usable), "returned block is tracked");
+    blocks[0] = grown.addr;
+
+    for p in blocks {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    heap.trim(&CSys, &pages);
+    let s = heap.stats(&CSys, &pages);
+    assert_eq!((s.in_use, s.large_blocks, s.large_mapped), (0, 0, 0), "all large blocks accounted for and released");
+}
+
+#[test]
+fn find_seg_reads_generation_count_before_capacity() {
+    // Trace: no spec clause (D-3.10: lock-free segment lookup acquires `seg.ngens` before reading
+    // `seg.cap`, preventing a racing first segment publication from observing capacity 0 with
+    // ngens 1).
+    let empty_heap = Heap::new();
+    let empty_pages = FakePages::new();
+    assert_eq!(empty_heap.usable(&CSys, &empty_pages, 0x1000), Err(Misuse::InvalidPointer));
+
+    let heap = Rc::new(Heap::new());
+    let pages = FakePages::new();
+    let created = Rc::new(Cell::new(0usize));
+    let created_hook = Rc::clone(&created);
+    let h = Rc::clone(&heap);
+    pages.hook_at.set(RacePoint::FindSeg);
+    *pages.hook.borrow_mut() = Some(Box::new(move |p: &FakePages| {
+        p.thread.set(1);
+        let b = h.alloc(niji_rt::cap::Alloc::assume(), &CSys, p, 48, ALIGN).unwrap();
+        created_hook.set(b.addr);
+        p.thread.set(0);
+    }));
+    assert_eq!(heap.usable(&CSys, &pages, 0x1000), Err(Misuse::InvalidPointer), "lookup racing first segment init does not underflow");
+    assert!(pages.hook.borrow().is_none(), "the FindSeg race point was reached");
+    let block = created.get();
+    assert_ne!(block, 0, "the racing thread allocated a small block");
+    assert_eq!(heap.usable(&CSys, &pages, block), Ok(48), "published segment is found");
+    heap.free(&CSys, &pages, block).unwrap();
+    assert_eq!(heap.stats(&CSys, &pages).in_use, 0);
 }
