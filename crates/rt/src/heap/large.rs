@@ -414,19 +414,20 @@ impl Heap {
         &self, m: M, sys: &S, pages: &P, addr: usize, len: usize, new_len: usize,
     ) -> Option<Block> {
         let _g = self.large.lock(m, sys);
+        // Reserve a generation with a free slot before remapping so insertion cannot fail after
+        // the kernel moves the mapping.
+        let g = self.large_insert_gen(pages)?;
         let nb = pages.remap(addr, len, new_len)?;
         if let Ok((t, i, _)) = self.large_find(pages, addr) {
             t[2 * i].store(TOMBSTONE, Release);
         }
-        if let Some(g) = self.large_insert_gen(pages) {
-            let t = self.large_gen(pages, g);
-            if let Some(j) = Self::large_slot(t, nb, true) {
-                if t[2 * j].load(Relaxed) == 0 {
-                    m.add(&self.large_used[g], 1, Relaxed);
-                }
-                t[2 * j + 1].store(w64(new_len), Relaxed);
-                t[2 * j].store(w64(nb), Release);
+        let t = self.large_gen(pages, g);
+        if let Some(j) = Self::large_slot(t, nb, true) {
+            if t[2 * j].load(Relaxed) == 0 {
+                m.add(&self.large_used[g], 1, Relaxed);
             }
+            t[2 * j + 1].store(w64(new_len), Relaxed);
+            t[2 * j].store(w64(nb), Release);
         }
         m.add(&self.large_mapped, new_len, Relaxed);
         m.sub(&self.large_mapped, len, Relaxed);

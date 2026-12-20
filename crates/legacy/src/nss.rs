@@ -39,7 +39,7 @@ use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_rt::chunks::{ChunkPages, Chunks};
-use niji_rt::sync::RawMutex;
+use niji_rt::sync::GroupMutex;
 
 use crate::nss_files::{self as files, Key};
 use crate::result_slots::Buf;
@@ -108,7 +108,7 @@ pub const SYSTEM: Paths<'static> = Paths {
 /// that an answer it serves and the configuration a lookup uses agree.
 #[derive(Debug)]
 pub struct Watched {
-    lock: RawMutex,
+    lock: GroupMutex<{ niji_rt::sync::group::NSS }>,
     loaded: AtomicBool,
     /// Present (1) or missing (2), device, inode, size, change and modification times.
     stamp: [AtomicU64; 8],
@@ -125,7 +125,28 @@ impl Default for Watched {
 impl Watched {
     /// Never read.
     pub const fn new() -> Watched {
-        Watched { lock: RawMutex::new(), loaded: AtomicBool::new(false), stamp: [const { AtomicU64::new(0) }; 8], epoch: AtomicU64::new(u64::MAX) }
+        Watched { lock: GroupMutex::new(), loaded: AtomicBool::new(false), stamp: [const { AtomicU64::new(0) }; 8], epoch: AtomicU64::new(u64::MAX) }
+    }
+
+    /// Free the lock whoever held it if the process took a lock of its group (`used`).
+    /// If a vanished thread held the lock, clear `loaded` so the next call reloads whole state.
+    pub fn reset_lock_if_used(&self, used: u32) {
+        if used & niji_rt::sync::group::NSS != 0 {
+            if self.lock.is_locked() {
+                self.loaded.store(false, Release);
+            }
+            self.lock.reset();
+        }
+    }
+
+    /// True while some thread holds the watched file's lock.
+    pub fn is_locked(&self) -> bool {
+        self.lock.is_locked()
+    }
+
+    /// Take the watched file's lock.
+    pub fn lock<'a, S: Sys>(&'a self, sys: &'a S) -> niji_rt::sync::MutexGuard<'a, S> {
+        self.lock.lock(sys)
     }
 
     /// Make the next [`Watched::with`] load the file again.
@@ -310,6 +331,7 @@ impl Switch {
     /// `niji_rt::sync::groups_used`): in a `fork` child, for a holder that does not exist there
     /// (`fork::free_gone_holders`, D-22.38).
     pub fn reset_lock_if_used(&self, used: u32) {
+        self.file.reset_lock_if_used(used);
         self.override_lock.reset_if_used(used);
     }
 
@@ -498,6 +520,7 @@ impl HostConf {
     /// `niji_rt::sync::groups_used`): in a `fork` child, for a holder that does not exist there
     /// (`fork::free_gone_holders`, D-22.38).
     pub fn reset_lock_if_used(&self, used: u32) {
+        self.file.reset_lock_if_used(used);
         self.env_lock.reset_if_used(used);
     }
 

@@ -762,9 +762,9 @@ pub(crate) fn release_buffers() {
     sc::release_buffers(&Glue);
 }
 
-/// In a `fork` child: stream locks held by threads that are gone become free.
-pub fn after_fork_in_child() {
-    sc::reset_locks_in_child(&Glue);
+/// In a `fork` child: free vanished threads' stream locks and remap `parent_tid` to the child.
+pub fn after_fork_in_child(parent_tid: u32) {
+    sc::reset_locks_in_child(&Glue, parent_tid);
 }
 
 /// In a threaded parent's `fork` child: the formatting locks a gone thread held, freed (D-22.38).
