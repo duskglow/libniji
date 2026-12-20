@@ -486,12 +486,25 @@ fn segment_name(image: &[u8], off: usize) -> Option<&[u8]> {
     window.get(..nul)
 }
 
+/// Expanded bytes of a known system-dependent segment (at most three bytes, e.g. `b"hhd"`),
+/// returned by value so lookup emits no pointer switch tables in RELRO.
+struct Segment {
+    buf: [u8; 3],
+    len: u8,
+}
+
+impl Segment {
+    fn as_bytes(&self) -> &[u8] {
+        self.buf.get(..usize::from(self.len)).unwrap_or(&[])
+    }
+}
+
 /// The expansion of a system-dependent segment on x86_64: the `<inttypes.h>` format macros
 /// (`PRI` and `SCN` with `d`, `i`, `o`, `u`, `x`, `X`; widths 8, 16, 32, 64, `LEAST*`, `FAST*`,
 /// `MAX`, `PTR`; established from the installed header's values) and the `I` flag.
-fn segment(name: &[u8]) -> Option<&'static [u8]> {
+fn segment(name: &[u8]) -> Option<Segment> {
     if name == b"I" {
-        return Some(b"I");
+        return Some(Segment { buf: [b'I', 0, 0], len: 1 });
     }
     let (scan, rest) = match (name.strip_prefix(b"PRI"), name.strip_prefix(b"SCN")) {
         (Some(r), _) => (false, r),
@@ -499,56 +512,29 @@ fn segment(name: &[u8]) -> Option<&'static [u8]> {
         _ => return None,
     };
     let (&conv, width) = rest.split_first()?;
-    enum Prefix {
-        None,
-        Hh,
-        H,
-        L,
+    if !matches!(conv, b'd' | b'i' | b'o' | b'u' | b'x') && !(conv == b'X' && !scan) {
+        return None;
     }
-    let prefix = match width {
+    let seg = match width {
         b"8" | b"LEAST8" | b"FAST8" => {
             if scan {
-                Prefix::Hh
+                Segment { buf: [b'h', b'h', conv], len: 3 }
             } else {
-                Prefix::None
+                Segment { buf: [conv, 0, 0], len: 1 }
             }
         }
         b"16" | b"LEAST16" => {
             if scan {
-                Prefix::H
+                Segment { buf: [b'h', conv, 0], len: 2 }
             } else {
-                Prefix::None
+                Segment { buf: [conv, 0, 0], len: 1 }
             }
         }
-        b"32" | b"LEAST32" => Prefix::None,
-        b"64" | b"LEAST64" | b"FAST16" | b"FAST32" | b"FAST64" | b"MAX" | b"PTR" => Prefix::L,
+        b"32" | b"LEAST32" => Segment { buf: [conv, 0, 0], len: 1 },
+        b"64" | b"LEAST64" | b"FAST16" | b"FAST32" | b"FAST64" | b"MAX" | b"PTR" => Segment { buf: [b'l', conv, 0], len: 2 },
         _ => return None,
     };
-    match (prefix, conv) {
-        (Prefix::None, b'd') => Some(b"d"),
-        (Prefix::None, b'i') => Some(b"i"),
-        (Prefix::None, b'o') => Some(b"o"),
-        (Prefix::None, b'u') => Some(b"u"),
-        (Prefix::None, b'x') => Some(b"x"),
-        (Prefix::None, b'X') if !scan => Some(b"X"),
-        (Prefix::Hh, b'd') => Some(b"hhd"),
-        (Prefix::Hh, b'i') => Some(b"hhi"),
-        (Prefix::Hh, b'o') => Some(b"hho"),
-        (Prefix::Hh, b'u') => Some(b"hhu"),
-        (Prefix::Hh, b'x') => Some(b"hhx"),
-        (Prefix::H, b'd') => Some(b"hd"),
-        (Prefix::H, b'i') => Some(b"hi"),
-        (Prefix::H, b'o') => Some(b"ho"),
-        (Prefix::H, b'u') => Some(b"hu"),
-        (Prefix::H, b'x') => Some(b"hx"),
-        (Prefix::L, b'd') => Some(b"ld"),
-        (Prefix::L, b'i') => Some(b"li"),
-        (Prefix::L, b'o') => Some(b"lo"),
-        (Prefix::L, b'u') => Some(b"lu"),
-        (Prefix::L, b'x') => Some(b"lx"),
-        (Prefix::L, b'X') if !scan => Some(b"lX"),
-        _ => None,
-    }
+    Some(seg)
 }
 
 /// Expand system-dependent string `j` (from the table at `table`) into `out`, with its final
@@ -576,8 +562,9 @@ fn expand_one(mo: &Mo<'_>, segments: usize, nseg: usize, table: usize, j: usize,
         }
         let Some(name_off) = r.checked_mul(8).and_then(|o| o.checked_add(segments)).and_then(|a| usize_at(image, a.saturating_add(4), be)) else { return Ok(false) };
         let Some(exp) = segment_name(image, name_off).and_then(segment) else { return Ok(false) };
-        budget.take_bytes(exp.len())?;
-        out.extend_from_slice(exp)?;
+        let bytes = exp.as_bytes();
+        budget.take_bytes(bytes.len())?;
+        out.extend_from_slice(bytes)?;
     }
 }
 
@@ -874,13 +861,19 @@ mod tests {
         assert!(Mo::parse(&rev).is_none());
     }
 
+    /// Clauses: no spec clause (GNU MO revision-1 sysdep segment expansions on x86_64; spec §7.7).
     #[test]
     fn sysdep_segments() {
-        assert_eq!(segment(b"PRIu64"), Some(b"lu".as_slice()));
-        assert_eq!(segment(b"PRId32"), Some(b"d".as_slice()));
-        assert_eq!(segment(b"SCNd8"), Some(b"hhd".as_slice()));
-        assert_eq!(segment(b"PRIxMAX"), Some(b"lx".as_slice()));
+        assert_eq!(segment(b"I").as_ref().map(Segment::as_bytes), Some(b"I".as_slice()));
+        assert_eq!(segment(b"PRIu64").as_ref().map(Segment::as_bytes), Some(b"lu".as_slice()));
+        assert_eq!(segment(b"PRId32").as_ref().map(Segment::as_bytes), Some(b"d".as_slice()));
+        assert_eq!(segment(b"PRIX32").as_ref().map(Segment::as_bytes), Some(b"X".as_slice()));
+        assert_eq!(segment(b"PRIX64").as_ref().map(Segment::as_bytes), Some(b"lX".as_slice()));
+        assert_eq!(segment(b"SCNd8").as_ref().map(Segment::as_bytes), Some(b"hhd".as_slice()));
+        assert_eq!(segment(b"SCNu16").as_ref().map(Segment::as_bytes), Some(b"hu".as_slice()));
+        assert_eq!(segment(b"PRIxMAX").as_ref().map(Segment::as_bytes), Some(b"lx".as_slice()));
         assert!(segment(b"SCNX32").is_none());
+        assert!(segment(b"SCNX64").is_none());
         assert!(segment(b"PRIq64").is_none());
     }
 
