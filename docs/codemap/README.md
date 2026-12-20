@@ -100,7 +100,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:453 |
 | `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:430 |
 | `/proc/self/loginuid` | crates/legacy/src/accounting.rs:47 |
-| `/proc/self/maps` | crates/boundary/src/ld/image.rs:1664, crates/boundary/src/ld/image.rs:1714, crates/boundary/src/pthread.rs:300, crates/mathtools/src/check_cache.rs:192 |
+| `/proc/self/maps` | crates/boundary/src/ld/image.rs:1664, crates/boundary/src/ld/image.rs:1714, crates/boundary/src/ld/tls.rs:1301, crates/boundary/src/pthread.rs:300, crates/mathtools/src/check_cache.rs:192 |
 | `/proc/self/mountinfo` | crates/core/src/system.rs:602 |
 | `/proc/self/ns/user` | crates/legacy/src/nscache.rs:324 |
 | `/proc/self/pagemap` | crates/boundary/src/classed.rs:133 |
