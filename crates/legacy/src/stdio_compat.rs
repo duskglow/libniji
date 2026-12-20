@@ -721,6 +721,7 @@ impl<E: Env> Backing for Live<'_, E> {
 /// A write to a fixed buffer (the reference library's observed rules, §12.3): as much as fits;
 /// in the modes that keep a NUL after the data, a write that would run past the end stops one
 /// byte short, and a NUL follows the data whenever it ends before the buffer does.
+#[inline(never)]
 fn mem_write<E: Env>(env: &E, m: &mut MemStream, data: &[u8]) -> KResult<usize> {
     if m.append && !m.old {
         m.pos = m.len;
@@ -808,6 +809,7 @@ fn grow_fill<E: Env>(env: &E, g: &mut GrowStream, at: usize) -> KResult<()> {
 }
 
 /// A write to a growing buffer: grows it and keeps a terminator after the data.
+#[inline(never)]
 fn grow_write<E: Env>(env: &E, g: &mut GrowStream, data: &[u8]) -> KResult<usize> {
     let unit = if g.wide { 4 } else { 1 };
     let end = g.pos.checked_add(data.len()).ok_or(Errno::ENOMEM)?;
@@ -2832,6 +2834,7 @@ fn read_direct<E: Env>(env: &E, ext: &mut Ext, out: &mut [u8]) -> Direct {
 }
 
 /// `fwrite`, `fputs`: bytes from `data`.
+#[inline(never)]
 pub fn write<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8]) -> Transfer {
     if !byte_oriented(file) {
         return Transfer { done: 0, error: Some(Errno::EINVAL) };
@@ -2847,12 +2850,6 @@ fn write_raw<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8]) 
     if let Some(t) = write_direct(env, file, ext, data) {
         return t;
     }
-    write_engine(env, file, ext, data)
-}
-
-/// Engine fallback of [`write_raw`] past the window and direct paths.
-#[inline(never)]
-fn write_engine<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8]) -> Transfer {
     if matches!(ext.kind, Kind::Cookie(_)) {
         return cookie_write(env, file, ext, data);
     }
@@ -3542,12 +3539,19 @@ pub fn flush<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<()
         }
     }
     if let Kind::Grow(g) = &mut ext.kind {
-        // A position past the end of the data (a seek, no write since) extends the data there.
-        if g.pos > g.len {
-            grow_write(env, g, &[])?;
-        }
-        grow_publish(env, g);
+        grow_flush(env, g)?;
     }
+    Ok(())
+}
+
+/// Flush tail for a growing memory stream: zero-extend past a forward seek and publish pointer/size.
+#[cold]
+#[inline(never)]
+fn grow_flush<E: Env>(env: &E, g: &mut GrowStream) -> KResult<()> {
+    if g.pos > g.len {
+        grow_write(env, g, &[])?;
+    }
+    grow_publish(env, g);
     Ok(())
 }
 

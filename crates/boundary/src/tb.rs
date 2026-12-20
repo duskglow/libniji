@@ -605,7 +605,7 @@ pub(crate) fn file_words_trusted<'a>(addr: usize) -> &'a [AtomicUsize] {
 
 /// A stream's lock. Crate-private contract: `addr` is a `_lock` word `crate::stdio` stored in a
 /// live slot (or a standard stream's slot), kept alive for the lifetime of `_scope`.
-pub(crate) fn stream_lock_at<T: ?Sized>(_scope: &T, addr: usize) -> &niji_legacy::stdio_compat::StreamLock {
+pub(crate) fn stream_lock_at(_scope: &crate::stdio::Glue, addr: usize) -> &niji_legacy::stdio_compat::StreamLock {
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
     // SAFETY: a live StreamLock for the lifetime of `_scope`; shared access only.
@@ -616,7 +616,7 @@ pub(crate) fn stream_lock_at<T: ?Sized>(_scope: &T, addr: usize) -> &niji_legacy
 
 /// A stream slot's active-callback use counter. Crate-private contract: `addr` is the 4-aligned
 /// address of `Slot::use_state` in a live stream slot, kept alive for the lifetime of `_scope`.
-pub(crate) fn slot_use_state<T: ?Sized>(_scope: &T, addr: usize) -> Option<&AtomicU32> {
+pub(crate) fn slot_use_state(_scope: &crate::stdio::Glue, addr: usize) -> Option<&AtomicU32> {
     if addr == 0 || !addr.is_multiple_of(4) {
         return None;
     }
@@ -708,7 +708,7 @@ pub(crate) fn leaked_at<T>(addr: usize) -> &'static mut T {
 /// buffer). Crate-private contract: `len` bytes at `addr` stay valid and writable for the
 /// lifetime of `_scope`, with no aliasing reference meanwhile.
 #[allow(clippy::mut_from_ref, reason = "returns exclusive view of stream memory scoped to `_scope`")]
-pub(crate) fn stream_bytes<T: ?Sized>(_scope: &T, addr: usize, len: usize) -> &mut [u8] {
+pub(crate) fn stream_bytes(_scope: &crate::stdio::Glue, addr: usize, len: usize) -> &mut [u8] {
     if len == 0 || addr == 0 {
         return &mut [];
     }

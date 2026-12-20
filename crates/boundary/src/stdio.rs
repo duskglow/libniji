@@ -341,6 +341,8 @@ pub(crate) fn under_slot_lock<R>(f: impl FnOnce() -> R) -> R {
 }
 
 /// Return a standard stream's slot that lost its set-up race (`Source::Library`).
+#[cold]
+#[inline(never)]
 fn recycle(fp: usize) {
     SLOTS.lock_raw(&CSys, Scope::Private);
     if let Some(w) = Glue.file_at(fp).get(word::CHAIN) {
@@ -425,22 +427,41 @@ pub fn with<T>(fp: usize, how: Locking, f: impl FnOnce(&Glue, &'static [AtomicUs
     // The only thread (the mode `Alone`) needs no stream lock: its own `flockfile` is recursive.
     // STDIO-6: the thread id only when the lock is taken.
     let take = how == Locking::Locked && !sc::by_caller(file) && !matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_));
-    let me = if take { Glue.tid() } else { 0 };
-    if take {
-        lock.lock(&CSys, me);
-    }
+    let me = if take { with_lock(lock) } else { 0 };
     let is_cookie = tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_)));
     let mut frame = core::mem::MaybeUninit::<tb::CookieFrame>::uninit();
     if is_cookie {
         cookie_enter_copy(fp, ext, &mut frame);
     }
     let r = tb::with_ext_or_frame(ext, is_cookie, &mut frame, |e| f(&Glue, file, e));
+    if is_cookie || take {
+        with_leave(&frame, lock, is_cookie, take, me);
+    }
+    Ok(r)
+}
+
+/// Acquire a stream lock for the calling thread and return its TID.
+#[inline(never)]
+fn with_lock(lock: &StreamLock) -> u32 {
+    let me = Glue.tid();
+    lock.lock(&CSys, me);
+    me
+}
+
+/// Finish a locked or cookie stream operation: write back and unpin cookie state, unlock if held.
+#[inline(never)]
+fn with_leave(
+    frame: &core::mem::MaybeUninit<tb::CookieFrame>,
+    lock: &StreamLock,
+    is_cookie: bool,
+    take: bool,
+    me: u32,
+) {
     if is_cookie {
-        cookie_leave_copy(&frame, lock, take, me);
+        cookie_leave_copy(frame, lock, take, me);
     } else if take {
         lock.unlock(&CSys, me);
     }
-    Ok(r)
 }
 
 /// Pin a cookie slot and copy `Slot::ext` into `frame` so the operation never borrows `Slot::ext`.
