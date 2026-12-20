@@ -301,8 +301,9 @@ pub extern "C" fn getdtablesize() -> c_int {
 /// argument (the seventh C argument of `syscall(2)`, passed on the caller's stack).
 fn syscall_needs_arg6(nr: c_long, a2: c_long) -> bool {
     if nr == 202 {
-        // futex(uaddr, op, val, timeout/val2, uaddr2, val3): only ops using val3 take arg6.
-        return matches!(a2 & !(128 | 256), 4 | 5 | 9 | 10 | 12);
+        // futex(uaddr, op, val, timeout/val2, uaddr2, val3): kernel narrows op to 32-bit int;
+        // only ops using val3 take arg6.
+        return matches!((a2 & 0xffff_ffff) & !(128 | 256), 4 | 5 | 9 | 10 | 12);
     }
     // mmap, sendto, recvfrom, mbind, pselect6, splice, move_pages, epoll_pwait,
     // process_vm_readv, process_vm_writev, copy_file_range, preadv2, pwritev2,
@@ -556,6 +557,9 @@ mod tests {
         assert!(syscall_needs_arg6(44, 0)); // sendto
         assert!(syscall_needs_arg6(45, 0)); // recvfrom
         assert!(syscall_needs_arg6(202, 9 | 128)); // futex FUTEX_WAIT_BITSET_PRIVATE
+        assert!(syscall_needs_arg6(202, i64::from_ne_bytes(0xdead_beef_0000_0009u64.to_ne_bytes()))); // futex FUTEX_WAIT_BITSET with non-zero upper 32 bits
+        assert!(syscall_needs_arg6(202, i64::from_ne_bytes(0xdead_beef_0000_0089u64.to_ne_bytes()))); // futex FUTEX_WAIT_BITSET_PRIVATE with non-zero upper 32 bits
+        assert!(!syscall_needs_arg6(202, i64::from_ne_bytes(0xdead_beef_0000_0000u64.to_ne_bytes()))); // futex FUTEX_WAIT with non-zero upper 32 bits
         assert!(syscall_needs_arg6(281, 0)); // epoll_pwait
         assert!(syscall_needs_arg6(426, 0)); // io_uring_enter
     }
