@@ -5,7 +5,8 @@
 //! in one order (the loader's state lock in a program `ld.so` started, DL-16c; the handler
 //! registry, `popen`'s list and `system`'s count, the stdio list, the setxid broadcast's, the
 //! thread list, the stack cache's, the time zone's, the environment's, named semaphores', the
-//! locale arena's, and the heap's; none while the caller is the process's only thread, P5); then
+//! locale arena's, default thread attributes', and the heap's; none while the caller is the
+//! process's only thread, P5); then
 //! `clone`. The parent releases them in reverse order and runs the *parent* handlers in
 //! registration order. The child releases them (it is their only thread), resets the thread
 //! runtime to itself, drops the `SIGEV_THREAD` timers (timers are not inherited, §23.4; D-23.3),
@@ -148,6 +149,7 @@ fn lock_all() {
     crate::process::hold_env_lock(true);
     crate::sync::NAMED_LOCK.lock_raw(&CSys, Scope::Private);
     crate::locale::PERM_LOCK.lock_raw(&CSys, Scope::Private);
+    crate::pthread::DEFAULT_ATTR_LOCK.lock_raw(&CSys, Scope::Private);
     heap::DEBUG.lock().lock_raw(&CSys, Scope::Private);
     heap::HEAP.lock_all(&CSys);
 }
@@ -157,6 +159,7 @@ fn lock_all() {
 fn unlock_all(child: bool) {
     heap::HEAP.unlock_all(&CSys);
     heap::DEBUG.lock().unlock(&CSys, Scope::Private);
+    crate::pthread::DEFAULT_ATTR_LOCK.unlock(&CSys, Scope::Private);
     crate::locale::PERM_LOCK.unlock(&CSys, Scope::Private);
     crate::sync::NAMED_LOCK.unlock(&CSys, Scope::Private);
     crate::process::hold_env_lock(false);
@@ -299,6 +302,7 @@ fn free_gone_holders() {
         &crate::process::ENV_LOCK,
         &crate::sync::NAMED_LOCK,
         &crate::locale::PERM_LOCK,
+        &crate::pthread::DEFAULT_ATTR_LOCK,
         &crate::heap::RESERVE_LOCK,
         &crate::stdio::SLOTS,
         &niji_legacy::global_locale::LOCK,
@@ -720,7 +724,16 @@ mod tests {
         );
         assert!(waited, "fork must contend on locale::PERM_LOCK");
         assert!(!inverted, "fork held heap::DEBUG while waiting on locale::PERM_LOCK");
-        // 5. Concurrent setxid + env/heap + fork stress.
+        // 5. pthread::DEFAULT_ATTR_LOCK before heap::DEBUG / HEAP.
+        let (waited, inverted) = check_lock_before(
+            || crate::pthread::DEFAULT_ATTR_LOCK.lock_raw(&CSys, Scope::Private),
+            || crate::pthread::DEFAULT_ATTR_LOCK.unlock(&CSys, Scope::Private),
+            || crate::pthread::DEFAULT_ATTR_LOCK.is_contended(),
+            || crate::heap::DEBUG.lock().is_locked(),
+        );
+        assert!(waited, "fork must contend on pthread::DEFAULT_ATTR_LOCK");
+        assert!(!inverted, "fork held heap::DEBUG while waiting on pthread::DEFAULT_ATTR_LOCK");
+        // 6. Concurrent setxid + env/heap + fork stress.
         let stop = std::sync::Arc::new(AtomicBool::new(false));
         let s1 = stop.clone();
         let t_setxid = std::thread::spawn(move || {
@@ -1037,5 +1050,36 @@ mod tests {
         let _ = crate::stdio::fclose(pfp);
         let _ = CSys.close(rd);
         assert_eq!(end, (0, 0), "_Fork during fflush: 10 FLUSHING not reset, 11 pipe stream still locked");
+    }
+
+    /// Clauses: s18_2_c_1_3, s18_2_c_2 (D-22.38): a `_Fork` child resets
+    /// `pthread::DEFAULT_ATTR_LOCK` when a vanished thread held it.
+    #[test]
+    fn fork_child_resets_default_attr_lock() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        niji_rt::thread::mode::leave();
+        let held = std::sync::Arc::new(AtomicBool::new(false));
+        let release = std::sync::Arc::new(AtomicBool::new(false));
+        let (h, rel) = (held.clone(), release.clone());
+        let holder = std::thread::spawn(move || {
+            let _g = crate::pthread::DEFAULT_ATTR_LOCK.lock(&CSys);
+            h.store(true, SeqCst);
+            while !rel.load(SeqCst) {
+                std::thread::sleep(core::time::Duration::from_millis(1));
+            }
+        });
+        assert!(wait_flag(&held), "holder did not acquire DEFAULT_ATTR_LOCK");
+        let pid = super::fork_raw().expect("_Fork");
+        if pid == 0 {
+            if crate::pthread::DEFAULT_ATTR_LOCK.is_locked() {
+                CSys.exit_group(1);
+            }
+            let _g = crate::pthread::DEFAULT_ATTR_LOCK.lock(&CSys);
+            CSys.exit_group(0);
+        }
+        let end = reap_with_guard(pid);
+        release.store(true, SeqCst);
+        holder.join().expect("holder");
+        assert_eq!(end, (0, 0), "_Fork child: 1 DEFAULT_ATTR_LOCK still locked");
     }
 }

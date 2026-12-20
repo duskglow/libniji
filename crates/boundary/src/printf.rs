@@ -11,7 +11,7 @@
 //! record is in use.
 
 use niji_rt::cap::Alloc;
-use core::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering::Relaxed};
+use core::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering::{Acquire, Relaxed}};
 
 use niji::error::{Errno, KResult};
 use niji::mem::TryVec;
@@ -57,15 +57,21 @@ impl Env {
 /// [`Env`] for the one-pass loop (D-12.36): `errno` is read at entry (what `%m` prints); the
 /// locale and the rounding mode only when a conversion first asks for them (integers and
 /// strings never do; the reading was about 7% of a short `snprintf`, measured for
-/// [`Env::text_only`]). Neither can change during the call.
+/// [`Env::text_only`]). For fortified calls (`flag > 0`), `fortify_origin` holds the format
+/// address to verify before any `%n` store. Neither can change during the call.
 struct LazyEnv {
     errno_at_entry: i32,
+    fortify_origin: Option<usize>,
     full: core::cell::OnceCell<Env>,
 }
 
 impl LazyEnv {
-    fn new() -> LazyEnv {
-        LazyEnv { errno_at_entry: errno::get(), full: core::cell::OnceCell::new() }
+    fn new(origin: usize, flag: i32) -> LazyEnv {
+        LazyEnv {
+            errno_at_entry: errno::get(),
+            fortify_origin: (flag > 0).then_some(origin),
+            full: core::cell::OnceCell::new(),
+        }
     }
 
     fn full(&self) -> &Env {
@@ -88,7 +94,10 @@ impl pf::Env for LazyEnv {
     }
 
     fn store_count(&mut self, addr: usize, len: Len, count: usize) {
-        self.full_mut().store_count(addr, len, count);
+        if !count_origin_allowed(&mut self.fortify_origin) {
+            crate::process::fortify_fail(b"%n in writable segment detected");
+        }
+        conv::store_int(addr, count_size(len), i64::try_from(count).unwrap_or(i64::MAX));
     }
 
     fn error_text(&mut self, out: &mut pf::ErrorText) -> KResult<()> {
@@ -145,12 +154,53 @@ impl pf::VaArgs for CVa {
 /// The size in bytes of the object `%n` stores into.
 fn count_size(len: Len) -> usize {
     match len {
-        Len::Char => 1,
+        Len::Char | Len::Fast(0..=8) => 1,
         Len::Short => 2,
         Len::None => 4,
-        Len::Bits(n) | Len::Fast(n) => usize::from(n / 8).clamp(1, 8),
+        Len::Bits(n) => usize::from(n / 8).clamp(1, 8),
         _ => 8,
     }
+}
+
+/// Whether `addr` lies in a read-only loadable segment of the executable or a loaded DSO (D-12.4).
+#[inline(never)]
+fn format_is_read_only(addr: usize) -> bool {
+    if crate::process::is_read_only(addr) {
+        return true;
+    }
+    let walk = crate::posix::s27_dynlink::LOADER_ITERATE.load(Acquire);
+    if walk == 0 {
+        return false;
+    }
+    #[allow(clippy::as_conversions, reason = "function pointer address has no conversion other than as")]
+    let cb = (dso_read_only as extern "C" fn(&niji_abi::layout::struct_dl_phdr_info, usize, usize) -> core::ffi::c_int
+        as *const ())
+        .expose_provenance();
+    c_int(ffi::niji_machine_call3(walk, word(cb), word(addr), 0)) != 0
+}
+
+/// Loader walk callback for [`format_is_read_only`]: returns 1 (ending the walk) when `addr` lies
+/// in a non-writable `PT_LOAD` segment of the object described by `info`.
+extern "C" fn dso_read_only(
+    info: &niji_abi::layout::struct_dl_phdr_info,
+    _size: usize,
+    addr: usize,
+) -> core::ffi::c_int {
+    let phnum = usize::from(info.dlpi_phnum);
+    let words = conv::image_program_headers(info.dlpi_phdr, phnum.saturating_mul(niji_rt::start::PHDR_WORDS));
+    let bias = usize::try_from(info.dlpi_addr).unwrap_or(0);
+    core::ffi::c_int::from(niji_rt::start::read_only(words, phnum, bias, addr))
+}
+
+/// Verify that a fortified call's format string resides in read-only memory before `%n` writes.
+fn count_origin_allowed(fortify_origin: &mut Option<usize>) -> bool {
+    if let Some(origin) = *fortify_origin {
+        if !format_is_read_only(origin) {
+            return false;
+        }
+        *fortify_origin = None;
+    }
+    true
 }
 
 impl pf::Env for Env {
@@ -649,7 +699,13 @@ fn format_at<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize,
 fn route<U: Unit, O: Out<U>, const HERE: bool>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
     if !reg::active() {
         match pf::skim(fmt, flag > 0) {
-            pf::Skim::InOrder => return if HERE { walk_in_order(fmt, ap, out) } else { format_walk(fmt, ap, out) },
+            pf::Skim::InOrder => {
+                return if HERE {
+                    walk_in_order(fmt, origin, flag, ap, out)
+                } else {
+                    format_walk(fmt, origin, flag, ap, out)
+                };
+            }
             pf::Skim::Positional => return format_positional(fmt, origin, flag, ap, out),
             pf::Skim::Whole => {}
         }
@@ -669,6 +725,12 @@ fn format_positional<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap
     if parsed.more.is_some() || parsed.overflow {
         return format_whole(fmt, origin, flag, ap, out);
     }
+    if flag > 0
+        && parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n')))
+        && !format_is_read_only(origin)
+    {
+        crate::process::fortify_fail(b"%n in writable segment detected");
+    }
     let mut args: niji::mem::InlineVec<Arg, { pf::INLINE_PIECES }> = niji::mem::InlineVec::new();
     // No registered types without registered conversions.
     niji_legacy::printf_va::read(&parsed.classes, &mut CVa(ap), &mut |_, _| Ok(Arg::Int(0)), &mut args)?;
@@ -682,14 +744,14 @@ fn format_positional<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap
 
 /// [`format_at`] through the one-pass loop (D-12.36), in its own frame.
 #[inline(never)]
-fn format_walk<U: Unit, O: Out<U>>(fmt: &[U], ap: usize, out: &mut O) -> KResult<usize> {
-    walk_in_order(fmt, ap, out)
+fn format_walk<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
+    walk_in_order(fmt, origin, flag, ap, out)
 }
 
 /// The one-pass loop over the arguments in order, in the caller's frame.
 #[inline(always)]
-fn walk_in_order<U: Unit, O: Out<U>>(fmt: &[U], ap: usize, out: &mut O) -> KResult<usize> {
-    let n = pf::walk(fmt, &mut pf::InOrder(&mut CVa(ap)), &mut LazyEnv::new(), out)?;
+fn walk_in_order<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
+    let n = pf::walk(fmt, &mut pf::InOrder(&mut CVa(ap)), &mut LazyEnv::new(origin, flag), out)?;
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
         return Err(Errno::EOVERFLOW);
@@ -721,7 +783,7 @@ fn format_whole<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usi
 #[inline]
 fn format_parsed<U: Unit, O: Out<U>, const N: usize>(fmt: &[U], parsed: &Parsed<N>, origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
     let mut env = Env::new();
-    if flag > 0 && parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n'))) && !crate::process::is_read_only(origin) {
+    if flag > 0 && parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n'))) && !format_is_read_only(origin) {
         crate::process::fortify_fail(b"%n in writable segment detected");
     }
     // Registered types are read by their own functions into objects that live until the
@@ -787,7 +849,7 @@ fn format_long<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usiz
         pf::parse_into(fmt, &mut pf::Plain, &mut parsed)?;
         return format_parsed(fmt, &parsed, origin, flag, ap, out);
     }
-    if flag > 0 && count && !crate::process::is_read_only(origin) {
+    if flag > 0 && count && !format_is_read_only(origin) {
         crate::process::fortify_fail(b"%n in writable segment detected");
     }
     if overflow {
@@ -1504,4 +1566,70 @@ pub fn size_info(info: Option<&struct_printf_info>, n: usize, argtypes: Option<&
             *t = reg::printf_size_type(&info);
         }
     Ok(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// s12_6_c_2: `%wf<N>n` stores into `int_fast<N>_t` (1 byte for 8, 8 bytes for 16/32/64 on
+    /// LP64) while `%w<N>n` stores into `int<N>_t` (N/8 bytes).
+    #[test]
+    fn count_size_c23_fast_and_exact_widths() {
+        assert_eq!(count_size(Len::Fast(8)), 1);
+        assert_eq!(count_size(Len::Fast(16)), 8);
+        assert_eq!(count_size(Len::Fast(32)), 8);
+        assert_eq!(count_size(Len::Fast(64)), 8);
+        assert_eq!(count_size(Len::Bits(8)), 1);
+        assert_eq!(count_size(Len::Bits(16)), 2);
+        assert_eq!(count_size(Len::Bits(32)), 4);
+        assert_eq!(count_size(Len::Bits(64)), 8);
+    }
+
+    /// s0_6_c0_5_0: fortified `%n` rejects a writable stack format and accepts a read-only
+    /// `.rodata` format, clearing the pending check once verified.
+    #[test]
+    fn count_origin_allowed_rejects_writable_and_accepts_rodata() {
+        static RODATA: &[u8] = b"ab%wf32n\0";
+        let mut writable = [0u8; 9];
+        writable.copy_from_slice(b"ab%wf32n\0");
+        let mut w = Some(core::hint::black_box(writable.as_mut_ptr()).expose_provenance());
+        assert!(!count_origin_allowed(&mut w));
+        assert!(w.is_some());
+
+        let mut ro = Some(RODATA.as_ptr().expose_provenance());
+        assert!(count_origin_allowed(&mut ro));
+        assert!(ro.is_none());
+
+        let mut unchecked = None;
+        assert!(count_origin_allowed(&mut unchecked));
+    }
+
+    /// s0_6_c0_5_0: `dso_read_only` matches non-writable `PT_LOAD` segments shifted by the
+    /// object's load bias and rejects writable segments and out-of-range addresses.
+    #[test]
+    fn dso_read_only_checks_biased_non_writable_load_segments() {
+        let phdrs: [u64; 14] = [
+            // PT_LOAD PF_R at vaddr 0x1000, memsz 0x1000
+            1 | (4 << 32), 0, 0x1000, 0x1000, 0x1000, 0x1000, 0x1000,
+            // PT_LOAD PF_R | PF_W at vaddr 0x3000, memsz 0x1000
+            1 | (6 << 32), 0, 0x3000, 0x3000, 0x1000, 0x1000, 0x1000,
+        ];
+        let bias: usize = 0x7f00_0000_0000;
+        let info = niji_abi::layout::struct_dl_phdr_info {
+            dlpi_addr: u64::try_from(bias).unwrap_or(0),
+            dlpi_name: 0,
+            dlpi_phdr: phdrs.as_ptr().expose_provenance(),
+            dlpi_phnum: 2,
+            dlpi_adds: 1,
+            dlpi_subs: 0,
+            dlpi_tls_modid: 0,
+            dlpi_tls_data: 0,
+        };
+        assert_eq!(dso_read_only(&info, size_of_val(&info), bias.wrapping_add(0x1010)), 1);
+        assert_eq!(dso_read_only(&info, size_of_val(&info), bias.wrapping_add(0x1fff)), 1);
+        assert_eq!(dso_read_only(&info, size_of_val(&info), bias.wrapping_add(0x2000)), 0);
+        assert_eq!(dso_read_only(&info, size_of_val(&info), bias.wrapping_add(0x3010)), 0);
+        assert_eq!(dso_read_only(&info, size_of_val(&info), 0x1010), 0);
+    }
 }

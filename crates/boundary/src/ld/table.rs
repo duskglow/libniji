@@ -5,6 +5,7 @@
 //! doubling. The loader has no heap (its allocator is `mmap`); the only failure is the mapping's,
 //! reported by the caller as an allocation failure. No count of objects is refused.
 
+use core::cell::{Cell, UnsafeCell};
 use core::marker::PhantomData;
 use core::mem::{align_of, size_of, ManuallyDrop, MaybeUninit};
 use core::ops::{Deref, DerefMut};
@@ -308,11 +309,11 @@ pub(super) struct Arena<T: Plain, const N: usize, const G: usize> {
     /// in it is published. First, so [`Arena::addr_in`] finds it by address.
     gens: [AtomicUsize; G],
     /// The first offset past every span written.
-    top: usize,
+    top: Cell<usize>,
     /// Where the span being written began ([`Arena::open`]): [`Arena::push`] stays in its generation.
-    open_at: usize,
+    open_at: Cell<usize>,
     /// Generation 0, after the words above ([`Arena::INLINE_AT`]).
-    inline: [T; N],
+    inline: UnsafeCell<[T; N]>,
 }
 
 // `INLINE_AT` is the `#[repr(C)]` offset of generation 0 (checked for both entry sizes in use).
@@ -355,23 +356,25 @@ impl<T: Plain, const N: usize, const G: usize> Arena<T, N, G> {
 
     /// The first offset past every span written.
     pub(super) fn top(&self) -> usize {
-        self.top
+        self.top.get()
     }
 
     /// Forget the spans at and past `top` (an attempt unwound, freed slots at the table's end): later
     /// spans write that room again; the generations stay mapped.
-    pub(super) fn set_top(&mut self, top: usize) {
-        (self.top, self.open_at) = (top, top);
+    pub(super) fn set_top(&self, top: usize) {
+        self.top.set(top);
+        self.open_at.set(top);
     }
 
     /// Begin a span of at most `most` entries ([`Arena::push`]): at the top when the rest of its
     /// generation has the room, else at the start of the first later generation that does, mapped
     /// now. Its offset, or `None` (nothing changed) when that mapping cannot be made or the offsets
     /// would pass 32 bits.
-    pub(super) fn open(&mut self, most: usize) -> Option<usize> {
+    pub(super) fn open(&self, most: usize) -> Option<usize> {
         let () = Self::FITS;
-        self.open_at = self.top;
-        let mut s = self.top;
+        let top = self.top.get();
+        self.open_at.set(top);
+        let mut s = top;
         loop {
             let (g, i) = Self::gen_of(s);
             if g > G {
@@ -381,7 +384,8 @@ impl<T: Plain, const N: usize, const G: usize> Arena<T, N, G> {
                 if g > 0 && most > 0 && self.base(g) == 0 {
                     self.map(g)?;
                 }
-                (self.top, self.open_at) = (s, s);
+                self.top.set(s);
+                self.open_at.set(s);
                 return Some(s);
             }
             s = Self::gen_start(g.wrapping_add(1));
@@ -399,14 +403,24 @@ impl<T: Plain, const N: usize, const G: usize> Arena<T, N, G> {
 
     /// Append `v` to the span [`Arena::open`] began; `false` (nothing written) past the room it
     /// found.
-    pub(super) fn push(&mut self, v: T) -> bool {
-        let (g, i) = Self::gen_of(self.top);
-        if g != Self::gen_of(self.open_at).0 {
+    pub(super) fn push(&self, v: T) -> bool {
+        let top = self.top.get();
+        let (g, i) = Self::gen_of(top);
+        if g != Self::gen_of(self.open_at.get()).0 {
             return false;
         }
         if g == 0 {
-            let Some(slot) = self.inline.get_mut(i) else { return false };
-            *slot = v;
+            if i >= N {
+                return false;
+            }
+            let dst = self.inline.get().cast::<T>().wrapping_add(i);
+            // UNSAFE(slice): one unpublished entry of generation 0 at the arena top.
+            #[allow(unsafe_code)]
+            // SAFETY: `i < N`, so `dst` is an aligned entry inside `inline`; it is at the top,
+            // unread by any reader, and only the state-lock holder mutates the arena.
+            unsafe {
+                dst.write(v);
+            }
         } else {
             let at = self.base(g);
             if at == 0 || g > G {
@@ -417,26 +431,42 @@ impl<T: Plain, const N: usize, const G: usize> Arena<T, N, G> {
             #[allow(unsafe_code)]
             // SAFETY: `at` is generation `g`'s private read-write mapping of `gen_len(g)` entries or
             // more (made by `map`, page aligned, never unmapped) and `i < gen_len(g)` (`gen_of`), so
-            // `dst` is an aligned entry inside it. It is at the top, which no reader reads, and
-            // `&mut self` excludes every other writer and every slice `get` handed out.
+            // `dst` is an aligned entry inside it. It is at the top, unread by any reader, and only
+            // the state-lock holder mutates the arena.
             unsafe {
                 dst.write(v);
             }
         }
-        self.top = self.top.wrapping_add(1);
+        self.top.set(top.wrapping_add(1));
         true
     }
 
     /// Write `s` and then `end` as one span: its offset, or `None` (nothing written) when no
     /// generation can hold it.
-    pub(super) fn append(&mut self, s: &[T], end: T) -> Option<usize> {
+    pub(super) fn append(&self, s: &[T], end: T) -> Option<usize> {
         let n = s.len().checked_add(1)?;
         let off = self.open(n)?;
         let (g, i) = Self::gen_of(off);
         if g == 0 {
-            let (body, tail) = self.inline.get_mut(i..i.checked_add(n)?)?.split_at_mut(s.len());
-            body.copy_from_slice(s);
-            tail.fill(end);
+            if i.checked_add(n)? > N {
+                return None;
+            }
+            let dst = self.inline.get().cast::<T>().wrapping_add(i);
+            // UNSAFE(slice): the room `open` found in generation 0, at the top.
+            #[allow(unsafe_code)]
+            // SAFETY: `i + n <= N`, so `dst` and the `n` entries from it are aligned and inside
+            // `inline`; they are at and past the top (unread by any reader); `copy` allows `s`
+            // anywhere, even an earlier span of this arena.
+            unsafe {
+                core::ptr::copy(s.as_ptr(), dst, s.len());
+            }
+            // UNSAFE(slice): the last entry of that room.
+            #[allow(unsafe_code)]
+            // SAFETY: entry `s.len() < n` of the room above: aligned, inside `inline`, unread by
+            // any reader.
+            unsafe {
+                dst.wrapping_add(s.len()).write(end);
+            }
         } else {
             let dst = core::ptr::with_exposed_provenance_mut::<T>(self.base(g)).wrapping_add(i);
             // UNSAFE(slice): the room `open` found in a mapped generation, at the top.
@@ -456,7 +486,7 @@ impl<T: Plain, const N: usize, const G: usize> Arena<T, N, G> {
                 dst.wrapping_add(s.len()).write(end);
             }
         }
-        self.top = off.wrapping_add(n);
+        self.top.set(off.wrapping_add(n));
         Some(off)
     }
 
@@ -465,7 +495,15 @@ impl<T: Plain, const N: usize, const G: usize> Arena<T, N, G> {
     pub(super) fn get(&self, off: usize, len: usize) -> Option<&[T]> {
         let (g, i) = Self::gen_of(off);
         if g == 0 {
-            return self.inline.get(i..i.checked_add(len)?);
+            if i.checked_add(len)? > N {
+                return None;
+            }
+            // UNSAFE(slice): a written span inside generation 0.
+            #[allow(unsafe_code)]
+            // SAFETY: `i + len <= N`, so the `len` entries from `i` lie inside `inline` (aligned,
+            // never unmapped); every bit pattern is a valid `T` (`Plain`); published spans are not
+            // rewritten while any reference lives.
+            return Some(unsafe { core::slice::from_raw_parts(self.inline.get().cast::<T>().wrapping_add(i), len) });
         }
         let at = self.base(g);
         if at == 0 || g > G || i.checked_add(len)? > Self::gen_len(g) {
@@ -475,33 +513,42 @@ impl<T: Plain, const N: usize, const G: usize> Arena<T, N, G> {
         #[allow(unsafe_code)]
         // SAFETY: `at` is generation `g`'s mapping of `gen_len(g)` entries (made by `map`, page
         // aligned, never unmapped) and the `len` entries from `i` lie inside it; every bit pattern is
-        // a valid `T` (`Plain`). The borrow of `self` keeps the only writer (`&mut self`) away while
-        // the slice lives.
+        // a valid `T` (`Plain`). Published spans are not rewritten while any reference lives.
         Some(unsafe { core::slice::from_raw_parts(core::ptr::with_exposed_provenance::<T>(at).wrapping_add(i), len) })
     }
 
     /// Replace each of the `len` entries at `off` by `f` of it: a span the current attempt wrote
     /// and nothing has published (no reader reads it). `false` (nothing changed) when the entries
     /// are not all inside one mapped generation.
-    pub(super) fn rewrite(&mut self, off: usize, len: usize, f: impl Fn(T) -> T) -> bool {
+    pub(super) fn rewrite(&self, off: usize, len: usize, f: impl Fn(T) -> T) -> bool {
         let (g, i) = Self::gen_of(off);
-        if g == 0 {
-            let Some(span) = i.checked_add(len).and_then(|e| self.inline.get_mut(i..e)) else { return false };
-            span.iter_mut().for_each(|v| *v = f(*v));
-            return true;
+        let dst = if g == 0 {
+            if i.checked_add(len).is_none_or(|e| e > N) {
+                return false;
+            }
+            self.inline.get().cast::<T>().wrapping_add(i)
+        } else {
+            let at = self.base(g);
+            if at == 0 || g > G || i.checked_add(len).is_none_or(|e| e > Self::gen_len(g)) {
+                return false;
+            }
+            core::ptr::with_exposed_provenance_mut::<T>(at).wrapping_add(i)
+        };
+        for k in 0..len {
+            let slot = dst.wrapping_add(k);
+            // UNSAFE(slice): read one unpublished entry of a span being rewritten in place.
+            #[allow(unsafe_code)]
+            // SAFETY: `k < len`, inside the validated generation span, aligned for `T` (`Plain`),
+            // and this unpublished span is owned exclusively by the state-lock holder.
+            let v = unsafe { slot.read() };
+            let next = f(v);
+            // UNSAFE(slice): write back the updated unpublished entry.
+            #[allow(unsafe_code)]
+            // SAFETY: as above; no reader or slice aliases this unpublished span.
+            unsafe {
+                slot.write(next);
+            }
         }
-        let at = self.base(g);
-        if at == 0 || g > G || i.checked_add(len).is_none_or(|e| e > Self::gen_len(g)) {
-            return false;
-        }
-        // UNSAFE(slice): a span inside one mapped generation, written in place.
-        #[allow(unsafe_code)]
-        // SAFETY: as in `get`: `at` is generation `g`'s mapping of `gen_len(g)` entries (made by
-        // `map`, page aligned, never unmapped) and the `len` entries from `i` lie inside it; every
-        // bit pattern is a valid `T` (`Plain`). `&mut self` excludes every other writer and every
-        // slice `get` handed out, and the caller's span is read by no reader (not published).
-        let span = unsafe { core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<T>(at).wrapping_add(i), len) };
-        span.iter_mut().for_each(|v| *v = f(*v));
         true
     }
 
@@ -509,13 +556,13 @@ impl<T: Plain, const N: usize, const G: usize> Arena<T, N, G> {
     /// not mapped.
     pub(super) fn addr(&self, off: usize) -> usize {
         let (g, i) = Self::gen_of(off);
-        let at = if g == 0 { self.inline.as_ptr().expose_provenance() } else { self.base(g) };
+        let at = if g == 0 { self.inline.get().expose_provenance() } else { self.base(g) };
         if at == 0 { 0 } else { at.wrapping_add(i.wrapping_mul(size_of::<T>())) }
     }
 
-    /// [`Arena::addr`] of the arena at address `arena`, read without a lock and without a reference
-    /// to it (a reader that may run while the writer holds `&mut`): generation 0's place, else the
-    /// generation's directory word, loaded with Acquire. 0 when that generation is not mapped.
+    /// [`Arena::addr`] of the arena at address `arena`, read without a lock: generation 0's place,
+    /// else the generation's directory word, loaded with Acquire. 0 when that generation is not
+    /// mapped.
     pub(super) fn addr_in(arena: usize, off: usize) -> usize {
         let (g, i) = Self::gen_of(off);
         let at = if g == 0 {
@@ -673,9 +720,8 @@ impl<const N: usize, const G: usize> Gens<N, G> {
         unsafe { (*core::ptr::with_exposed_provenance::<AtomicUsize>(w)).load(Acquire) }
     }
 
-    /// Entry `i`'s address for the directory at address `dir` (a reader that may run while the
-    /// writer holds `&mut` of what holds the directory), entries of `size` bytes, generation 0 at
-    /// `zero`; 0 when not mapped.
+    /// Entry `i`'s address for the directory at address `dir` (read without a lock), entries of
+    /// `size` bytes, generation 0 at `zero`; 0 when not mapped.
     #[inline(always)]
     pub(super) fn at_in(dir: usize, zero: usize, size: usize, i: usize) -> usize {
         // Generation 0 inline: a reader within `N` entries pays one compare (DL-PROCESS-OBJECTS-2).
@@ -748,7 +794,7 @@ impl<const N: usize, const G: usize> Gens<N, G> {
 #[repr(C)]
 pub(super) struct Grown<T: ZeroValid, const N: usize, const G: usize> {
     gens: Gens<N, G>,
-    inline: [T; N],
+    inline: UnsafeCell<[T; N]>,
 }
 
 impl<T: ZeroValid, const N: usize, const G: usize> Grown<T, N, G> {
@@ -757,7 +803,7 @@ impl<T: ZeroValid, const N: usize, const G: usize> Grown<T, N, G> {
     const ALIGNED: () = assert!(align_of::<T>() <= align_of::<usize>() && size_of::<T>() > 0);
 
     fn zero(&self) -> usize {
-        self.inline.as_ptr().expose_provenance()
+        self.inline.get().expose_provenance()
     }
 
     /// Entry `i`'s address (0: its generation is not mapped).
@@ -778,26 +824,37 @@ impl<T: ZeroValid, const N: usize, const G: usize> Grown<T, N, G> {
         len <= N || self.gens.reserve(size_of::<T>(), len)
     }
 
-    pub(super) fn get_mut(&mut self, i: usize) -> Option<&mut T> {
+    /// Write entry `i` without constructing `&mut` over the table; `false` when its generation is
+    /// not mapped. Caller holds the state lock and entry `i` is unpublished (unread by readers).
+    pub(super) fn write(&self, i: usize, v: T) -> bool {
         if i < N {
-            return self.inline.get_mut(i);
+            let dst = self.inline.get().cast::<T>().wrapping_add(i);
+            // UNSAFE(slice): one unpublished entry of generation 0.
+            #[allow(unsafe_code)]
+            // SAFETY: `i < N`, so `dst` is an aligned entry inside `inline`; caller holds the
+            // state lock and entry `i` is unpublished, so no reader accesses this slot.
+            unsafe {
+                dst.write(v);
+            }
+            return true;
         }
         let at = self.addr(i);
         if at == 0 {
-            return None;
+            return false;
         }
-        // UNSAFE(slice): one entry of a mapped generation, for its one writer.
+        // UNSAFE(slice): one unpublished entry of a mapped generation.
         #[allow(unsafe_code)]
         // SAFETY: `at` is entry `i` of a generation `reserve` mapped (read-write, never unmapped),
-        // aligned for `T` (`ALIGNED`); all-zero and every value written are valid (`ZeroValid`);
-        // `&mut self` excludes other references through the table; lock-free readers read only
-        // published entries, unchanged until their slot is reused after a grace period.
-        Some(unsafe { &mut *core::ptr::with_exposed_provenance_mut::<T>(at) })
+        // aligned for `T` (`ALIGNED`); caller holds the state lock and entry `i` is unpublished.
+        unsafe {
+            core::ptr::with_exposed_provenance_mut::<T>(at).write(v);
+        }
+        true
     }
 
-    /// Generation 0 (the fixed array it replaced).
-    pub(super) fn inline(&self) -> &[T; N] {
-        &self.inline
+    /// Pointer to generation 0's first entry (`N` entries).
+    pub(super) fn inline_ptr(&self) -> *const T {
+        self.inline.get().cast::<T>().cast_const()
     }
 }
 
