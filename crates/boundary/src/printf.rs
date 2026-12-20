@@ -964,6 +964,7 @@ impl<'a> ToStream<'a> {
 
 /// `s` to the stream, unless an earlier piece failed. The held window is published first and
 /// opened again after (closed once a write failed: later pieces are not written).
+#[inline(never)]
 fn send(file: &'static [core::sync::atomic::AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut sc::Window, s: &[u8]) {
     if error.is_none() && !s.is_empty() {
         window.publish(file);

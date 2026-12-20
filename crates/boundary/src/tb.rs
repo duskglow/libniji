@@ -627,17 +627,6 @@ pub(crate) fn slot_use_state(_scope: &crate::stdio::Glue, addr: usize) -> Option
     w.first()
 }
 
-/// Stack scratch frame holding a detached `Ext` copy and its slot identity during a cookie
-/// stream operation (`crate::stdio`).
-#[repr(C)]
-pub(crate) struct CookieFrame {
-    pub(crate) ext: niji_legacy::stdio_compat::Ext,
-    pub(crate) fp: usize,
-    pub(crate) slot_ext: usize,
-}
-
-const _: () = assert!(core::mem::offset_of!(CookieFrame, ext) == 0);
-
 /// Run `f` with exclusive access to a stream's record, scoping the `&mut Ext` borrow strictly
 /// to `f` (never `'static`). Crate-private contract: `addr` is an `_codecvt` word `crate::stdio`
 /// stored in a live slot, and the caller holds that stream's lock (or the C caller does for
@@ -650,43 +639,6 @@ pub(crate) fn with_stream_ext<R>(addr: usize, f: impl FnOnce(&mut niji_legacy::s
     // SAFETY: a live stream slot's Ext, accessed exclusively for the duration of `f`.
     let ext = unsafe { &mut *core::ptr::with_exposed_provenance_mut::<niji_legacy::stdio_compat::Ext>(addr) };
     f(ext)
-}
-
-/// Run `f` with exclusive access to either `frame.ext` (when `use_frame` is true, without
-/// borrowing `Slot::ext`) or the live `Slot::ext` at `addr` (when `use_frame` is false).
-/// Crate-private contract: when `use_frame` is true, `frame` was initialised by the caller;
-/// when false, `addr` is a live `Slot::ext` accessed exclusively for the duration of `f`.
-#[inline(always)]
-pub(crate) fn with_ext_or_frame<R>(
-    addr: usize,
-    use_frame: bool,
-    frame: &mut core::mem::MaybeUninit<CookieFrame>,
-    f: impl FnOnce(&mut niji_legacy::stdio_compat::Ext) -> R,
-) -> R {
-    let ptr = if use_frame {
-        frame.as_mut_ptr().cast::<niji_legacy::stdio_compat::Ext>()
-    } else {
-        core::ptr::with_exposed_provenance_mut::<niji_legacy::stdio_compat::Ext>(addr)
-    };
-    // UNSAFE(slice): exclusive access to an initialised stack `Ext` or live `Slot::ext`.
-    #[allow(unsafe_code)]
-    // SAFETY: `CookieFrame` has `ext` at offset 0; `ptr` points to an initialised `Ext` with no
-    // aliasing reference for the duration of `f`.
-    let ext = unsafe { &mut *ptr };
-    f(ext)
-}
-
-/// Read an initialised [`CookieFrame`]. Crate-private contract: the caller initialised `frame`
-/// before calling this function.
-pub(crate) fn with_cookie_frame<R>(
-    frame: &core::mem::MaybeUninit<CookieFrame>,
-    f: impl FnOnce(&CookieFrame) -> R,
-) -> R {
-    // UNSAFE(slice): read back an initialised stack `CookieFrame` after a cookie stream operation.
-    #[allow(unsafe_code)]
-    // SAFETY: the caller initialised `frame` on entry to the cookie stream operation.
-    let r = unsafe { frame.assume_init_ref() };
-    f(r)
 }
 
 /// A value a stream's slot keeps at a leaked address, e.g. its `fprintf` plan cache (D-12.21).

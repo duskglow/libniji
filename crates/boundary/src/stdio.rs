@@ -428,14 +428,12 @@ pub fn with<T>(fp: usize, how: Locking, f: impl FnOnce(&Glue, &'static [AtomicUs
     // STDIO-6: the thread id only when the lock is taken.
     let take = how == Locking::Locked && !sc::by_caller(file) && !matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_));
     let me = if take { acquire_stream_lock(lock) } else { 0 };
-    let is_cookie = tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_)));
-    let mut frame = core::mem::MaybeUninit::<tb::CookieFrame>::uninit();
-    if is_cookie {
-        cookie_enter_copy(fp, ext, &mut frame);
+    if tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_))) {
+        return Ok(with_cookie_call(fp, ext, take, me, f));
     }
-    let r = tb::with_ext_or_frame(ext, is_cookie, &mut frame, |e| f(&Glue, file, e));
-    if is_cookie || take {
-        with_leave(&frame, lock, is_cookie, take, me);
+    let r = tb::with_stream_ext(ext, |e| f(&Glue, file, e));
+    if take {
+        release_stream_lock(lock, me);
     }
     Ok(r)
 }
@@ -448,61 +446,50 @@ fn acquire_stream_lock(lock: &StreamLock) -> u32 {
     me
 }
 
-/// Finish a locked or cookie stream operation: write back and unpin cookie state, unlock if held.
+/// Release a stream lock held by `me`.
 #[inline(never)]
-fn with_leave(
-    frame: &core::mem::MaybeUninit<tb::CookieFrame>,
-    lock: &StreamLock,
-    is_cookie: bool,
-    take: bool,
-    me: u32,
-) {
-    if is_cookie {
-        cookie_leave_copy(frame, lock, take, me);
-    } else if take {
-        lock.unlock(&CSys, me);
-    }
+fn release_stream_lock(lock: &StreamLock, me: u32) {
+    lock.unlock(&CSys, me);
 }
 
-/// Pin a cookie slot and copy `Slot::ext` into `frame` so the operation never borrows `Slot::ext`.
+/// Run `f` on a `Kind::Cookie` stream using a stack-local `Ext` copy and pinning the slot
+/// across callbacks, then write back (unless closed), unlock if `take`, and unpin.
 #[cold]
 #[inline(never)]
-fn cookie_enter_copy(fp: usize, ext: usize, frame: &mut core::mem::MaybeUninit<tb::CookieFrame>) {
+fn with_cookie_call<T>(
+    fp: usize,
+    ext: usize,
+    take: bool,
+    me: u32,
+    f: impl FnOnce(&Glue, &'static [AtomicUsize], &mut Ext) -> T,
+) -> T {
+    let file = tb::file_words_trusted(fp);
+    let mut local = cookie_enter_local(ext);
+    let r = f(&Glue, file, &mut local);
+    cookie_leave_local(fp, ext, &local, take, me);
+    r
+}
+
+/// Pin a cookie slot and copy `Slot::ext` by value so the caller never borrows `Slot::ext`.
+#[cold]
+#[inline(never)]
+fn cookie_enter_local(ext: usize) -> Ext {
     slot_enter(ext);
-    let copy = tb::with_stream_ext(ext, |e| *e);
-    frame.write(tb::CookieFrame { ext: copy, fp, slot_ext: ext });
+    tb::with_stream_ext(ext, |e| *e)
 }
 
 /// Write back a cookie stream's local `Ext` unless closed, unlock if `take`, and unpin the slot.
 #[cold]
 #[inline(never)]
-fn cookie_leave_copy(frame: &core::mem::MaybeUninit<tb::CookieFrame>, lock: &StreamLock, take: bool, me: u32) {
-    let (fp, ext) = tb::with_cookie_frame(frame, |f| {
-        tb::with_stream_ext(f.slot_ext, |slot| {
-            if slot.kind != Kind::Closed {
-                *slot = f.ext;
-            }
-        });
-        (f.fp, f.slot_ext)
+fn cookie_leave_local(fp: usize, ext: usize, local: &Ext, take: bool, me: u32) {
+    tb::with_stream_ext(ext, |slot| {
+        if slot.kind != Kind::Closed {
+            *slot = *local;
+        }
     });
     if take {
-        lock.unlock(&CSys, me);
+        Glue.lock_of(ext).unlock(&CSys, me);
     }
-    slot_leave(fp, ext);
-}
-
-/// Write back a cookie stream's local `Ext` unless closed and unpin the slot (no lock taken).
-#[cold]
-#[inline(never)]
-fn cookie_leave_unlocked(frame: &core::mem::MaybeUninit<tb::CookieFrame>) {
-    let (fp, ext) = tb::with_cookie_frame(frame, |f| {
-        tb::with_stream_ext(f.slot_ext, |slot| {
-            if slot.kind != Kind::Closed {
-                *slot = f.ext;
-            }
-        });
-        (f.fp, f.slot_ext)
-    });
     slot_leave(fp, ext);
 }
 
@@ -1638,16 +1625,10 @@ pub fn fread(out: KResult<&mut [u8]>, fp: usize, how: Locking) -> niji::stream::
 /// none: exactly what [`with`] runs then.
 #[inline(never)]
 fn fread_engine(out: &mut [u8], fp: usize, file: &[AtomicUsize], ext: usize) -> niji::stream::Transfer {
-    let is_cookie = tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_)));
-    let mut frame = core::mem::MaybeUninit::<tb::CookieFrame>::uninit();
-    if is_cookie {
-        cookie_enter_copy(fp, ext, &mut frame);
+    if tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_))) {
+        return with_cookie_call(fp, ext, false, 0, |g, f_words, e| sc::read(g, f_words, e, out));
     }
-    let r = tb::with_ext_or_frame(ext, is_cookie, &mut frame, |e| sc::read(&Glue, file, e, out));
-    if is_cookie {
-        cookie_leave_unlocked(&frame);
-    }
-    r
+    tb::with_stream_ext(ext, |e| sc::read(&Glue, file, e, out))
 }
 
 /// [`fread`] past its front path: as [`fgets_slow`].
@@ -1812,16 +1793,10 @@ fn front_parts<'a>(fp: usize) -> Option<(&'a [AtomicUsize], usize)> {
 #[inline(always)]
 fn with_locked<T>(fp: usize, f: impl FnOnce(&Glue, &[AtomicUsize], &mut Ext) -> T) -> KResult<T> {
     if let Some((file, ext)) = front_parts(fp) {
-        let is_cookie = tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_)));
-        let mut frame = core::mem::MaybeUninit::<tb::CookieFrame>::uninit();
-        if is_cookie {
-            cookie_enter_copy(fp, ext, &mut frame);
+        if tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_))) {
+            return Ok(with_cookie_call(fp, ext, false, 0, |g, file, ext| f(g, file, ext)));
         }
-        let r = tb::with_ext_or_frame(ext, is_cookie, &mut frame, |e| f(&Glue, file, e));
-        if is_cookie {
-            cookie_leave_unlocked(&frame);
-        }
-        return Ok(r);
+        return Ok(tb::with_stream_ext(ext, |e| f(&Glue, file, e)));
     }
     with(fp, Locking::Locked, |g, file, ext| f(g, file, ext))
 }

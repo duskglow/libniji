@@ -194,9 +194,9 @@ DYN_START_RATIO/AMD EPYC 7551 32-Core Processor	13467/12278	user instructions of
 DYN_START_RATIO/Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	12262/11302	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Haswell-EP
 
 # Skylake-SP host (history: the DYN_START_RATIO/* block).
-# Tightened from 13182/12093 to 12400/11500 (~5% headroom): fast measured 11811/10000 (more than 10% under 13182;
+# Tightened from 13182/12093 to 12400/11400 (~4-5% headroom): fast measured 11811/10000 (more than 10% under 13182;
 # next fecc8bb95 measured fast 11885 and release 10949).
-DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	12400/11500	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Skylake-SP
+DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	12400/11400	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Skylake-SP
 
 # STARTUP-FAULT-ROWS-EXACT (D-X.264): the dynamic probe's own count in mode true, absolute and exact, beside
 # DYN_RATIO/true (which has about 20% headroom, so it cannot fail on one fault); blocking on every host, as
