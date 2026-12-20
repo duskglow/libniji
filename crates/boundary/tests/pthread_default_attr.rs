@@ -65,11 +65,8 @@ impl Drop for DefaultRestore {
 fn allowed_cpus() -> (usize, usize) {
     let mut raw = [0u8; 128];
     let n = CSys.sched_getaffinity(0, &mut raw).expect("sched_getaffinity");
-    for (i, chunk) in raw.chunks_exact(8).enumerate() {
-        let v = usize::from_ne_bytes([
-            chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7],
-        ]);
-        ALLOWED_MASK[i].store(v, Release);
+    for (i, chunk) in raw.as_chunks::<8>().0.iter().enumerate() {
+        ALLOWED_MASK[i].store(usize::from_ne_bytes(*chunk), Release);
     }
     let mut first = None;
     let mut second = None;
@@ -174,10 +171,8 @@ extern "C" fn verify_thread_affinity(_: *mut c_void) -> *mut c_void {
         Ok(n) if n > 0 => {
             let mut any = false;
             let mut subset = true;
-            for (i, chunk) in got.chunks_exact(8).enumerate() {
-                let v = usize::from_ne_bytes([
-                    chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7],
-                ]);
+            for (i, chunk) in got.as_chunks::<8>().0.iter().enumerate() {
+                let v = usize::from_ne_bytes(*chunk);
                 let allow = ALLOWED_MASK[i].load(Acquire);
                 if v != 0 {
                     any = true;
@@ -351,7 +346,12 @@ fn concurrent_setattr_with_pthread_create_and_thrd_create() {
         if i % 2 == 0 {
             let mut tid = pthread_t(0);
             assert_eq!(
-                t::pthread_create(Some(&mut tid), core::ptr::null(), verify_thread_affinity as usize, core::ptr::null_mut()),
+                t::pthread_create(
+                    Some(&mut tid),
+                    core::ptr::null(),
+                    verify_thread_affinity as extern "C" fn(*mut c_void) -> *mut c_void as usize,
+                    core::ptr::null_mut(),
+                ),
                 0,
                 "pthread_create(NULL) failed at iteration {i}"
             );
@@ -361,7 +361,11 @@ fn concurrent_setattr_with_pthread_create_and_thrd_create() {
         } else {
             let mut ctid = thrd_t(0);
             assert_eq!(
-                t::thrd_create(Some(&mut ctid), verify_c11_affinity as usize, core::ptr::null_mut()),
+                t::thrd_create(
+                    Some(&mut ctid),
+                    verify_c11_affinity as extern "C" fn(*mut c_void) -> c_int as usize,
+                    core::ptr::null_mut(),
+                ),
                 0,
                 "thrd_create failed at iteration {i}"
             );

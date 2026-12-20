@@ -791,7 +791,7 @@ pub fn sigqueue(t: pthread_t, sig: c_int, value: usize) -> KResult<()> {
     reason = "test assertions"
 )]
 mod tests {
-    use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+    use core::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
     use niji_rt::futex::Scope;
 
@@ -838,11 +838,8 @@ mod tests {
         let mut got = [0u8; 128];
         match CSys.sched_getaffinity(0, &mut got) {
             Ok(n) => {
-                for (i, chunk) in got.chunks_exact(8).enumerate() {
-                    let v = usize::from_ne_bytes([
-                        chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7],
-                    ]);
-                    CHILD_AFFINITY[i].store(v, Release);
+                for (i, chunk) in got.as_chunks::<8>().0.iter().enumerate() {
+                    CHILD_AFFINITY[i].store(usize::from_ne_bytes(*chunk), Release);
                 }
                 CHILD_AFFINITY_LEN.store(n, Release);
                 1
@@ -923,12 +920,12 @@ mod tests {
             attr_release(&dst);
         });
         assert_blocked_by_default_attr_lock("create(Ok(None))", || {
-            let tid = create(Ok(None), noop_start as usize, 0).expect("create");
+            let tid = create(Ok(None), noop_start as extern "C" fn(usize) -> usize as usize, 0).expect("create");
             let _ = join_block(tid).expect("join_block");
         });
         assert_blocked_by_default_attr_lock("thrd_create", || {
             let mut tid = niji_abi::layout::thrd_t(0);
-            assert_eq!(thrd_create(Some(&mut tid), noop_c11 as usize, 0), 0);
+            assert_eq!(thrd_create(Some(&mut tid), noop_c11 as extern "C" fn(usize) -> c_int as usize, 0), 0);
             assert_eq!(thrd_join(tid, None), 0);
         });
     }
@@ -984,7 +981,7 @@ mod tests {
         attr_destroy(Ok(&a_small)).expect("destroy small");
 
         CHILD_AFFINITY_LEN.store(0, SeqCst);
-        let tid = create(Ok(None), record_affinity_start as usize, 0).expect("create small");
+        let tid = create(Ok(None), record_affinity_start as extern "C" fn(usize) -> usize as usize, 0).expect("create small");
         let res = join_block(tid).expect("join small");
         assert_eq!(res.expose_provenance(), 1);
         assert!(CHILD_AFFINITY_LEN.load(Acquire) > 0);
@@ -1000,7 +997,7 @@ mod tests {
 
         CHILD_AFFINITY_LEN.store(0, SeqCst);
         let mut ctid = niji_abi::layout::thrd_t(0);
-        assert_eq!(thrd_create(Some(&mut ctid), record_affinity_c11 as usize, 0), 0);
+        assert_eq!(thrd_create(Some(&mut ctid), record_affinity_c11 as extern "C" fn(usize) -> c_int as usize, 0), 0);
         let mut cres = 0;
         assert_eq!(thrd_join(ctid, Some(&mut cres)), 0);
         assert_eq!(cres, 1);
@@ -1016,7 +1013,9 @@ mod tests {
             setattr_default(heap::test_grant(), Ok(&a_bad)).expect("setattr bad");
             attr_destroy(Ok(&a_bad)).expect("destroy bad");
 
-            let err = create(Ok(None), noop_start as usize, 0).expect_err("disallowed affinity must fail");
+            let Err(err) = create(Ok(None), noop_start as extern "C" fn(usize) -> usize as usize, 0) else {
+                panic!("disallowed affinity must fail");
+            };
             assert_eq!(err, Errno::EINVAL);
 
             // Also verify the >128-byte mmap path rejects a disallowed mask cleanly.
@@ -1027,7 +1026,9 @@ mod tests {
             setattr_default(heap::test_grant(), Ok(&a_bad_large)).expect("setattr bad large");
             attr_destroy(Ok(&a_bad_large)).expect("destroy bad large");
 
-            let err = create(Ok(None), noop_start as usize, 0).expect_err("disallowed large affinity must fail");
+            let Err(err) = create(Ok(None), noop_start as extern "C" fn(usize) -> usize as usize, 0) else {
+                panic!("disallowed large affinity must fail");
+            };
             assert_eq!(err, Errno::EINVAL);
         }
     }
