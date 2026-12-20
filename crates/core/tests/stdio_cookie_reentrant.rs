@@ -22,8 +22,6 @@ use niji_boundary::errno;
 use niji_boundary::posix::s04_strings as st;
 use niji_boundary::posix::s12_stdio as x;
 use niji_boundary::selftest;
-use niji_boundary::sys::CSys;
-use niji_kernel::sys::Sys;
 use niji_rt::thread::mode::{self, Now};
 
 const EOF: c_int = -1;
@@ -343,21 +341,20 @@ fn run_alone(test: &str, name: &str, body: impl FnOnce()) {
             mode::start();
             assert!(matches!(mode::now(), Now::Alone(_)), "expected Now::Alone in single-threaded child");
             body();
-            CSys.exit_group(0);
         }
         Some(_) => {}
         None => {
             let out = std::process::Command::new(std::env::current_exe().unwrap())
-                .args([test, "--exact", "--test-threads=1", "--nocapture"])
+                .args([test, "--exact", "--include-ignored", "--test-threads=1", "--nocapture"])
                 .env(PROBE, name)
                 .output()
                 .unwrap();
-            assert_eq!(
-                out.status.code(),
-                Some(0),
-                "{test}/{name} failed in single-threaded child:\nstdout:\n{}\nstderr:\n{}",
-                String::from_utf8_lossy(&out.stdout),
-                String::from_utf8_lossy(&out.stderr),
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                out.status.success() && stdout.contains("running 1 test"),
+                "{test}/{name} failed in single-threaded child ({:?}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
+                out.status,
             );
         }
     }
