@@ -3397,7 +3397,7 @@ fn sym_wcstouq() {
     assert_eq!(s::wcstouq(t.as_ptr(), None, 10), 77, "a NULL end pointer");
 }
 
-/// s8_4_c_1, s10_8_c_0 (C23 7.12.11.7): `LdBits` values carrying poisoned or uninitialized
+/// s8_4_c_1, s10_2_t_r16 (C23 7.12.11.7): `LdBits` values carrying poisoned or uninitialized
 /// trailing x87 padding bytes round-trip cleanly through `strfroml` and `canonicalizel`.
 #[test]
 fn ldbits_poisoned_and_uninit_padding() {

@@ -220,7 +220,7 @@ int main(void)
     if (c <= 0 || reap(c) != 3 || seen != 7)
         return 6;
 
-    /* Guard-page check (s18_2_c_0): clone() without CLONE_CHILD_SETTID/CLONE_CHILD_CLEARTID must
+    /* Guard-page check (s18_2_c_4): clone() without CLONE_CHILD_SETTID/CLONE_CHILD_CLEARTID must
      * not read the seventh argument from the caller's stack (8(%rsp)). */
     size_t st_sz = 64 * 1024;
     char *st = mmap(NULL, st_sz + 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
