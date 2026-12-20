@@ -3,8 +3,27 @@
 //! These are token-level checks, deliberately strict and simple: they are a tripwire, not a
 //! proof. Code review remains the primary control.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use crate::rustlex::{self, Kind, Tok};
+
+fn line_starts(src: &str) -> Vec<usize> {
+    std::iter::once(0).chain(src.match_indices('\n').map(|(i, _)| i + 1)).collect()
+}
+
+fn byte_line(starts: &[usize], pos: usize) -> usize {
+    starts.partition_point(|&s| s <= pos)
+}
+
+fn tok_str(src: &str, t: Tok) -> &str {
+    &src[t.start..t.end]
+}
+
+fn is_ident(src: &str, t: Tok, name: &str) -> bool {
+    t.kind == Kind::Ident && tok_str(src, t) == name
+}
 
 pub(crate) fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     source_files(dir, &["rs"], out);
@@ -81,10 +100,10 @@ pub(crate) fn strip_marked(src: &str) -> (String, Vec<bool>) {
     (out, marks)
 }
 
-/// `r` at `i` starts a raw string: not the tail of an identifier (a `b` prefix allowed).
+/// `r` at `i` starts a raw string: not the tail of an identifier (`b` or `c` prefix allowed).
 fn raw_string_start(b: &[u8], i: usize) -> bool {
     let word = |k: usize| b[k].is_ascii_alphanumeric() || b[k] == b'_';
-    i == 0 || !word(i - 1) || (b[i - 1] == b'b' && (i < 2 || !word(i - 2)))
+    i == 0 || !word(i - 1) || (matches!(b[i - 1], b'b' | b'c') && (i < 2 || !word(i - 2)))
 }
 
 /// The end of the raw string starting at `b[i] == b'r'` and the newlines it holds; `(i, 0)` when no `"` follows the
@@ -196,6 +215,157 @@ const WIDEN_TEMPLATE: &str = "cvtss2sd xmm0, xmm0";
 /// type, and `float` and `double` differ in size).
 const WIDEN_OPERANDS: [&str; 2] = ["in(\u{22}xmm0\u{22})", "lateout(\u{22}xmm0\u{22})"];
 
+fn asm_macro_name(s: &str) -> Option<&'static str> {
+    match s {
+        "asm" => Some("asm"),
+        "global_asm" => Some("global_asm"),
+        "naked_asm" => Some("naked_asm"),
+        _ => None,
+    }
+}
+
+/// `(1-based line, macro name)` for every inline-assembly macro invocation regardless of delimiter
+/// (`(`, `{`, `[`) or whitespace before `!`.
+fn asm_lines(src: &str) -> Result<Vec<(usize, &'static str)>, String> {
+    let (_, toks) = rustlex::lex(src).ok_or_else(|| "could not lex source".to_string())?;
+    let starts = line_starts(src);
+    let mut out = Vec::new();
+    for i in 0..toks.len().saturating_sub(2) {
+        if toks[i].kind == Kind::Ident
+            && let Some(name) = asm_macro_name(tok_str(src, toks[i]))
+            && toks[i + 1].kind == Kind::Punct(b'!')
+            && matches!(toks[i + 2].kind, Kind::Punct(b'(' | b'{' | b'['))
+        {
+            out.push((byte_line(&starts, toks[i].start), name));
+        }
+    }
+    Ok(out)
+}
+
+fn is_string_lit(s: &str) -> bool {
+    s.starts_with('"')
+        || s.starts_with("r\"")
+        || s.starts_with("r#")
+        || s.starts_with("b\"")
+        || s.starts_with("br\"")
+        || s.starts_with("br#")
+        || s.starts_with("c\"")
+        || s.starts_with("cr\"")
+        || s.starts_with("cr#")
+}
+
+fn reg_operand(src: &str, inner: &[Tok], k: usize) -> Option<&'static str> {
+    if k < 2 || inner[k - 1].kind != Kind::Punct(b'(') || inner[k - 2].kind != Kind::Ident {
+        return None;
+    }
+    match tok_str(src, inner[k - 2]) {
+        "in" => Some("in"),
+        "out" => Some("out"),
+        "lateout" => Some("lateout"),
+        "inout" => Some("inout"),
+        "inlateout" => Some("inlateout"),
+        _ => None,
+    }
+}
+
+fn asm_options<'a>(src: &'a str, inner: &[Tok]) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    let mut k = 0;
+    while k + 1 < inner.len() {
+        if is_ident(src, inner[k], "options")
+            && inner[k + 1].kind == Kind::Punct(b'(')
+            && let Some(pe) = rustlex::close_of(inner, k + 1)
+        {
+            for &t in &inner[k + 2..pe - 1] {
+                if t.kind == Kind::Ident {
+                    out.push(tok_str(src, t));
+                }
+            }
+            k = pe;
+            continue;
+        }
+        k += 1;
+    }
+    out
+}
+
+fn check_machine_register_inv(
+    rel: &str,
+    src: &str,
+    line: usize,
+    name: &str,
+    inner: &[Tok],
+    stores: &mut usize,
+    errors: &mut Vec<String>,
+) {
+    if name != "asm" {
+        errors.push(format!("{rel}:{line}: `{name}!` outside the machine-register list (D-X.44)"));
+        return;
+    }
+    let mut templates = Vec::new();
+    let mut named_regs = Vec::new();
+    let mut bad_template = inner.windows(2).any(|w| w[0].kind == Kind::Ident && w[1].kind == Kind::Punct(b'!'));
+    for (k, &t) in inner.iter().enumerate() {
+        if t.kind != Kind::Lit {
+            continue;
+        }
+        let lit = tok_str(src, t);
+        if !is_string_lit(lit) {
+            continue;
+        }
+        if let Some(op) = reg_operand(src, inner, k) {
+            named_regs.push((op, lit));
+        } else if lit.starts_with('"') && lit.ends_with('"') && lit.len() >= 2 && !lit.contains('\\') {
+            templates.push(&lit[1..lit.len() - 1]);
+        } else {
+            bad_template = true;
+        }
+    }
+    if !named_regs.is_empty() && !templates.contains(&WIDEN_TEMPLATE) {
+        errors.push(format!("{rel}:{line}: machine-register invocation names a register outside the widening"));
+    }
+    if bad_template || templates.is_empty() {
+        errors.push(format!("{rel}:{line}: machine-register template not a plain string literal"));
+    }
+    let opts = asm_options(src, inner);
+    check_machine_register_list(rel, line, &templates, &named_regs, &opts, stores, errors);
+}
+
+fn check_machine_register_list(
+    rel: &str,
+    line: usize,
+    templates: &[&str],
+    named_regs: &[(&str, &str)],
+    opts: &[&str],
+    stores: &mut usize,
+    errors: &mut Vec<String>,
+) {
+    for &t in templates {
+        if t == MXCSR_TEMPLATE {
+            *stores += 1;
+        } else if t == BARRIER_TEMPLATE {
+            if !(opts.contains(&"pure") && opts.contains(&"nomem")) {
+                errors.push(format!("{rel}:{line}: machine-register barrier must be `pure, nomem`"));
+            }
+        } else if t == WIDEN_TEMPLATE {
+            let ok = opts.contains(&"nomem")
+                && named_regs.len() == 2
+                && named_regs.contains(&("in", "\"xmm0\""))
+                && named_regs.contains(&("lateout", "\"xmm0\""));
+            if !ok {
+                errors.push(format!(
+                    "{rel}:{line}: machine-register widening must be `nomem` on exactly `{}`, `{}`",
+                    WIDEN_OPERANDS[0], WIDEN_OPERANDS[1]
+                ));
+            }
+        } else {
+            errors.push(format!(
+                "{rel}:{line}: instruction `{t}` outside the machine-register list (D-X.44: `{MXCSR_TEMPLATE}` once, the barrier `{BARRIER_TEMPLATE}`; D-10.79: `{WIDEN_TEMPLATE}`)"
+            ));
+        }
+    }
+}
+
 /// The *machine-register* file's inline-assembly templates (`src` unstripped): every string
 /// literal of every invocation outside a comment (other than an explicit register's name, the
 /// literal of an `in(`/`out(` operand) must be [`BARRIER_TEMPLATE`], [`WIDEN_TEMPLATE`] or [`MXCSR_TEMPLATE`],
@@ -204,63 +374,29 @@ const WIDEN_OPERANDS: [&str; 2] = ["in(\u{22}xmm0\u{22})", "lateout(\u{22}xmm0\u
 /// One message per violation.
 fn machine_register_templates(rel: &str, src: &str) -> Vec<String> {
     let mut errors = Vec::new();
+    let Some((_, toks)) = rustlex::lex(src) else {
+        errors.push(format!("{rel}: could not lex source for machine-register check"));
+        return errors;
+    };
+    let starts = line_starts(src);
     let mut stores = 0usize;
-    let code: Vec<&str> = src.lines().map(|l| l.split_once("//").map_or(l, |(c, _)| c)).collect();
-    let mut n = 0;
-    while n < code.len() {
-        if !code[n].contains("asm!(") {
-            n += 1;
+    let mut i = 0;
+    while i + 2 < toks.len() {
+        if toks[i].kind == Kind::Ident
+            && let Some(name) = asm_macro_name(tok_str(src, toks[i]))
+            && toks[i + 1].kind == Kind::Punct(b'!')
+            && matches!(toks[i + 2].kind, Kind::Punct(b'(' | b'{' | b'['))
+        {
+            let line = byte_line(&starts, toks[i].start);
+            let Some(end) = rustlex::close_of(&toks, i + 2) else {
+                errors.push(format!("{rel}:{line}: unclosed `{name}!` invocation"));
+                break;
+            };
+            check_machine_register_inv(rel, src, line, name, &toks[i + 3..end - 1], &mut stores, &mut errors);
+            i = end;
             continue;
         }
-        // The invocation: from `asm!(` to its closing parenthesis (templates hold none).
-        let start = n;
-        let mut text = String::new();
-        let mut depth = 0i32;
-        'inv: for (k, l) in code.iter().enumerate().skip(start) {
-            let from = if k == start { l.find("asm!(").map_or(0, |i| i + 4) } else { 0 };
-            for c in l[from..].chars() {
-                text.push(c);
-                depth += match c { '(' => 1, ')' => -1, _ => 0 };
-                if depth == 0 {
-                    n = k + 1;
-                    break 'inv;
-                }
-            }
-            text.push('\n');
-            n = k + 1;
-        }
-        // U+0022 is the quote: a quote character literal would read as a string to `strip`.
-        let parts: Vec<&str> = text.split('\u{22}').collect();
-        // An explicit register is the literal of an `in(`/`out(` operand (also `lateout(`, `inout(`,
-        // `inlateout(`); the template follows `asm!(` and is not one.
-        let named_register = |k: usize| {
-            let before = parts[k - 1].trim_end();
-            before.ends_with("in(") || before.ends_with("out(")
-        };
-        let literals: Vec<&str> = (1..parts.len()).step_by(2).filter(|&k| !named_register(k)).map(|k| parts[k]).collect();
-        let names_register = (1..parts.len()).step_by(2).any(named_register);
-        if names_register && !literals.contains(&WIDEN_TEMPLATE) {
-            errors.push(format!("{rel}:{}: machine-register invocation names a register outside the widening", start + 1));
-        }
-        if text.contains('\\') || literals.is_empty() {
-            errors.push(format!("{rel}:{}: machine-register template not a plain string literal", start + 1));
-        }
-        for t in &literals {
-            if *t == MXCSR_TEMPLATE {
-                stores += 1;
-            } else if *t == BARRIER_TEMPLATE {
-                if !(text.contains("pure") && text.contains("nomem")) {
-                    errors.push(format!("{rel}:{}: machine-register barrier must be `pure, nomem`", start + 1));
-                }
-            } else if *t == WIDEN_TEMPLATE {
-                let named = (1..parts.len()).step_by(2).filter(|&k| named_register(k)).count();
-                if !(text.contains("nomem") && WIDEN_OPERANDS.iter().all(|o| text.contains(o)) && named == 2) {
-                    errors.push(format!("{rel}:{}: machine-register widening must be `nomem` on exactly `{}`, `{}`", start + 1, WIDEN_OPERANDS[0], WIDEN_OPERANDS[1]));
-                }
-            } else {
-                errors.push(format!("{rel}:{}: instruction `{t}` outside the machine-register list (D-X.44: `{MXCSR_TEMPLATE}` once, the barrier `{BARRIER_TEMPLATE}`; D-10.79: `{WIDEN_TEMPLATE}`)", start + 1));
-            }
-        }
+        i += 1;
     }
     if stores != 1 {
         errors.push(format!("{rel}: {stores} MXCSR stores: category machine-register permits exactly one (D-X.44)"));
@@ -268,10 +404,10 @@ fn machine_register_templates(rel: &str, src: &str) -> Vec<String> {
     errors
 }
 
-/// Whether the (stripped) `unsafe {` block at `lines[n]` is an inline-assembly block: the
-/// invocation on that line or within the next two.
-fn is_asm_block(lines: &[&str], n: usize) -> bool {
-    lines.iter().skip(n).take(3).any(|l| l.contains("asm!"))
+/// Whether the `unsafe {` block at 0-based line `n` is an inline-assembly block: an invocation
+/// on that line or within the next two.
+fn is_asm_block(asm: &[(usize, &'static str)], n: usize) -> bool {
+    asm.iter().any(|&(ln, _)| ln > n && ln <= n + 3)
 }
 
 /// The native Rust facade's one category (D-X.10): its declarations of the native C ABI (and
@@ -336,78 +472,403 @@ fn tag_above(src_lines: &[&str], line: usize, window: usize) -> Option<String> {
     None
 }
 
+const PURITY_ACCEPTED: &str = "validation/purity-accepted.tsv";
+const PURITY_KEYWORDS: &[&str] = &[
+    "if", "else", "match", "loop", "while", "for", "let", "return", "break", "continue",
+    "static", "struct", "enum", "impl", "trait", "const", "mut", "as", "unreachable",
+];
+const PURITY_NON_OPERAND_KWS: &[&str] = &[
+    "in", "unsafe", "pub", "ref", "move", "where", "type", "fn", "use", "mod",
+];
+const PURITY_ALWAYS_OPS_2: &[&str] = &["==", "!=", "+=", "-=", "*=", "/=", "<=", ">="];
+const PURITY_BINARY_OPS_2: &[&str] = &["&&", "||"];
+
+#[derive(Debug)]
+struct PurityHit {
+    file: String,
+    func: String,
+    kind: String,
+    line: usize,
+    msg: String,
+}
+
+struct PurityCtx<'a> {
+    rel: &'a str,
+    src: &'a str,
+    src_lines: &'a [&'a str],
+    starts: &'a [usize],
+    toks: &'a [Tok],
+}
+
+fn is_purity_operand(src: &str, t: Tok) -> bool {
+    match t.kind {
+        Kind::Lit => true,
+        Kind::Ident => {
+            let w = tok_str(src, t);
+            !PURITY_KEYWORDS.contains(&w) && !PURITY_NON_OPERAND_KWS.contains(&w)
+        }
+        Kind::Punct(b')' | b']') => true,
+        _ => false,
+    }
+}
+
+fn is_single_conv_or_strz(src: &str, body: &[Tok]) -> bool {
+    if body.is_empty() {
+        return true;
+    }
+    let is_mod = |t: Tok| is_ident(src, t, "conv") || is_ident(src, t, "strz");
+    let is_sep = |a: Tok, b: Tok| a.kind == Kind::Punct(b':') && b.kind == Kind::Punct(b':');
+    let ok_head = (body.len() >= 3 && is_mod(body[0]) && is_sep(body[1], body[2]))
+        || (body.len() >= 6
+            && is_ident(src, body[0], "crate")
+            && is_sep(body[1], body[2])
+            && is_mod(body[3])
+            && is_sep(body[4], body[5]));
+    if !ok_head {
+        return false;
+    }
+    let mut depth = 0usize;
+    for t in body {
+        match t.kind {
+            Kind::Punct(b'(' | b'[' | b'{') => depth += 1,
+            Kind::Punct(b')' | b']' | b'}') => depth = depth.saturating_sub(1),
+            Kind::Punct(b';') if depth == 0 => return false,
+            _ => {}
+        }
+    }
+    true
+}
+
+fn two_char_punct(toks: &[Tok], t: usize, end: usize) -> Option<[u8; 2]> {
+    if t + 1 < end
+        && let Kind::Punct(a) = toks[t].kind
+        && let Kind::Punct(b) = toks[t + 1].kind
+        && toks[t + 1].start == toks[t].end
+    {
+        return Some([a, b]);
+    }
+    None
+}
+
+fn skip_attr(toks: &[Tok], t: usize, end: usize) -> Option<usize> {
+    if toks[t].kind != Kind::Punct(b'#') {
+        return None;
+    }
+    let mut br = t + 1;
+    if br < end && toks[br].kind == Kind::Punct(b'!') {
+        br += 1;
+    }
+    if br < end && toks[br].kind == Kind::Punct(b'[') {
+        return rustlex::close_of(toks, br);
+    }
+    None
+}
+
+fn purity_check_ident(ctx: &PurityCtx<'_>, func: &str, t: usize, end: usize, hits: &mut Vec<PurityHit>) {
+    let w = tok_str(ctx.src, ctx.toks[t]);
+    let line = byte_line(ctx.starts, ctx.toks[t].start);
+    if PURITY_KEYWORDS.contains(&w) {
+        hits.push(PurityHit {
+            file: ctx.rel.into(),
+            func: func.into(),
+            kind: format!("kw:{w}"),
+            line,
+            msg: format!("`{w}` is logic; move it into niji/niji-legacy/niji-abi"),
+        });
+    } else if w == "unsafe" && t + 1 < end && ctx.toks[t + 1].kind == Kind::Punct(b'{') {
+        if let Some(u_end) = rustlex::close_of(ctx.toks, t + 1)
+            && !is_single_conv_or_strz(ctx.src, &ctx.toks[t + 2..u_end - 1])
+        {
+            hits.push(PurityHit {
+                file: ctx.rel.into(),
+                func: func.into(),
+                kind: "unsafe:body".into(),
+                line,
+                msg: "`unsafe` block must wrap a single conv::/strz:: conversion".into(),
+            });
+        }
+        if tag_above(ctx.src_lines, line - 1, 6).as_deref() != Some("slice") {
+            hits.push(PurityHit {
+                file: ctx.rel.into(),
+                func: func.into(),
+                kind: "unsafe:tag".into(),
+                line,
+                msg: "pointer conversion lacks its `// UNSAFE(slice) SAFETY: ...` comment".into(),
+            });
+        }
+    }
+}
+
+fn purity_scan_body(ctx: &PurityCtx<'_>, func: &str, start: usize, end: usize, hits: &mut Vec<PurityHit>) {
+    let push = |hits: &mut Vec<PurityHit>, kind: String, pos: usize, msg: String| {
+        hits.push(PurityHit {
+            file: ctx.rel.into(),
+            func: func.into(),
+            kind,
+            line: byte_line(ctx.starts, pos),
+            msg,
+        });
+    };
+    let mut t = start;
+    while t < end {
+        if let Some(next) = skip_attr(ctx.toks, t, end) {
+            t = next;
+            continue;
+        }
+        if is_ident(ctx.src, ctx.toks[t], "use") {
+            while t < end && ctx.toks[t].kind != Kind::Punct(b';') {
+                t += 1;
+            }
+            t += 1;
+            continue;
+        }
+        if ctx.toks[t].kind == Kind::Ident {
+            purity_check_ident(ctx, func, t, end, hits);
+            t += 1;
+            continue;
+        }
+        if let Some(pair) = two_char_punct(ctx.toks, t, end) {
+            let pair_str = std::str::from_utf8(&pair).unwrap_or("");
+            if PURITY_ALWAYS_OPS_2.contains(&pair_str) {
+                push(hits, format!("op:{pair_str}"), ctx.toks[t].start, format!("operator `{pair_str}` is logic"));
+                t += 2;
+                continue;
+            }
+            if PURITY_BINARY_OPS_2.contains(&pair_str) {
+                if t > start && is_purity_operand(ctx.src, ctx.toks[t - 1]) {
+                    push(hits, format!("op:{pair_str}"), ctx.toks[t].start, format!("operator `{pair_str}` is logic"));
+                }
+                t += 2;
+                continue;
+            }
+            if pair == *b"->" {
+                t += 2;
+                continue;
+            }
+        }
+        match ctx.toks[t].kind {
+            Kind::Punct(b'?') => push(hits, "op:?".into(), ctx.toks[t].start, "operator `?` is logic".into()),
+            Kind::Punct(ch @ (b'+' | b'-' | b'/' | b'%')) if t > start && is_purity_operand(ctx.src, ctx.toks[t - 1]) => {
+                push(hits, format!("op:{}", ch as char), ctx.toks[t].start, format!("operator `{}` is logic", ch as char));
+            }
+            _ => {}
+        }
+        t += 1;
+    }
+}
+
+/// Match `pub [unsafe] extern ["C"|"C-unwind"] fn <ident|$ident>` starting at `toks[i]`, returning
+/// `(func name, token index after name)`.
+fn match_export_head(src: &str, toks: &[Tok], i: usize) -> Option<(String, usize)> {
+    if !is_ident(src, toks[i], "pub") {
+        return None;
+    }
+    let mut j = i + 1;
+    if toks.get(j).is_some_and(|&t| is_ident(src, t, "unsafe")) {
+        j += 1;
+    }
+    if !toks.get(j).is_some_and(|&t| is_ident(src, t, "extern")) {
+        return None;
+    }
+    j += 1;
+    if let Some(&t) = toks.get(j)
+        && t.kind == Kind::Lit
+    {
+        if !matches!(tok_str(src, t), "\"C\"" | "\"C-unwind\"") {
+            return None;
+        }
+        j += 1;
+    }
+    if !toks.get(j).is_some_and(|&t| is_ident(src, t, "fn")) {
+        return None;
+    }
+    let k = j + 1;
+    if toks.get(k).is_some_and(|t| t.kind == Kind::Punct(b'$'))
+        && let Some(&name) = toks.get(k + 1)
+        && name.kind == Kind::Ident
+    {
+        return Some((format!("${}", tok_str(src, name)), k + 2));
+    }
+    let &name = toks.get(k)?;
+    (name.kind == Kind::Ident).then(|| (tok_str(src, name).to_string(), k + 1))
+}
+
+fn find_body_open(toks: &[Tok], mut p: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    while p < toks.len() {
+        match toks[p].kind {
+            Kind::Punct(b'(' | b'[') => depth += 1,
+            Kind::Punct(b')' | b']') => depth = depth.saturating_sub(1),
+            Kind::Punct(b'{') if depth == 0 => return Some(p),
+            Kind::Punct(b';') if depth == 0 => return None,
+            _ => {}
+        }
+        p += 1;
+    }
+    None
+}
+
+/// Scan one boundary source file for purity violations in exported `extern "C"` functions.
+/// Returns `(exports_checked, hits)`.
+fn purity_scan_file(rel: &str, src: &str) -> Result<(usize, Vec<PurityHit>), String> {
+    let (_, toks) = rustlex::lex(src).ok_or_else(|| format!("{rel}: could not lex source for purity check"))?;
+    let src_lines: Vec<&str> = src.lines().collect();
+    let starts = line_starts(src);
+    let ctx = PurityCtx { rel, src, src_lines: &src_lines, starts: &starts, toks: &toks };
+    let mut exports = 0usize;
+    let mut hits = Vec::new();
+    let mut i = 0;
+    while i < toks.len() {
+        if let Some((func, after_name)) = match_export_head(src, &toks, i)
+            && let Some(body_open) = find_body_open(&toks, after_name)
+            && let Some(body_end) = rustlex::close_of(&toks, body_open)
+        {
+            exports += 1;
+            purity_scan_body(&ctx, &func, body_open + 1, body_end - 1, &mut hits);
+            i = body_end;
+            continue;
+        }
+        i += 1;
+    }
+    Ok((exports, hits))
+}
+
+fn parse_purity_accepted(text: &str) -> Result<BTreeMap<(String, String, String), usize>, String> {
+    let mut out = BTreeMap::new();
+    let mut prev: Option<(String, String, String)> = None;
+    for (k, raw) in text.lines().enumerate() {
+        let l = raw.trim();
+        if l.is_empty() || l.starts_with('#') || l.starts_with("file\t") {
+            continue;
+        }
+        let fields: Vec<&str> = l.split('\t').collect();
+        if fields.len() != 4 || fields.iter().any(|x| x.trim().is_empty()) {
+            return Err(format!("{PURITY_ACCEPTED}:{}: want 4 tab-separated fields: file, func, kind, count", k + 1));
+        }
+        let count: usize = fields[3]
+            .parse()
+            .ok()
+            .filter(|&n| n > 0)
+            .ok_or_else(|| format!("{PURITY_ACCEPTED}:{}: count must be a positive integer", k + 1))?;
+        let key = (fields[0].to_string(), fields[1].to_string(), fields[2].to_string());
+        if let Some(p) = &prev
+            && key <= *p
+        {
+            return Err(format!("{PURITY_ACCEPTED}:{}: rows must be strictly sorted and unique by (file, func, kind)", k + 1));
+        }
+        prev = Some(key.clone());
+        out.insert(key, count);
+    }
+    Ok(out)
+}
+
+fn purity_judge(hits: &[PurityHit], accepted: &BTreeMap<(String, String, String), usize>) -> Vec<String> {
+    let mut grouped: BTreeMap<(String, String, String), Vec<&PurityHit>> = BTreeMap::new();
+    for h in hits {
+        grouped.entry((h.file.clone(), h.func.clone(), h.kind.clone())).or_default().push(h);
+    }
+    let mut errors = Vec::new();
+    for (key, group) in &grouped {
+        let allow = accepted.get(key).copied().unwrap_or(0);
+        for h in group.iter().skip(allow) {
+            errors.push(format!("{}:{}: {} (in `{}`)", h.file, h.line, h.msg, h.func));
+        }
+    }
+    for (key, &allow) in accepted {
+        let found = grouped.get(key).map_or(0, Vec::len);
+        if found < allow {
+            if found == 0 {
+                errors.push(format!("{PURITY_ACCEPTED}: stale row `{}\t{}\t{}\t{allow}` (no longer violates; remove it)", key.0, key.1, key.2));
+            } else {
+                errors.push(format!("{PURITY_ACCEPTED}: stale row `{}\t{}\t{}\t{allow}` (only {found} remaining; lower count to {found})", key.0, key.1, key.2));
+            }
+        }
+    }
+    errors
+}
+
 /// Translation-layer purity: conversions and one call only (implementation-plan.md §8.2).
 pub fn purity(root: &Path) -> Result<(), String> {
-    const KEYWORDS: &[&str] = &[
-        "if", "else", "match", "loop", "while", "for", "let", "return", "break", "continue",
-        "static", "struct", "enum", "impl", "trait", "const", "mut", "as", "unreachable",
-    ];
-    const OPERATORS: &[&str] = &["==", "!=", "&&", "||", "+=", "-=", "*=", "/=", "<=", ">=", " + ", " - ", " / ", " % ", "?"];
     let mut files = Vec::new();
     rust_files(&root.join("crates/boundary/src/posix"), &mut files);
     // The native C ABI's exports follow the same discipline (D-X.10); its helpers (`abi.rs`,
     // `types.rs`) hold no exports, so only export bodies are checked there too.
     rust_files(&root.join("crates/boundary/src/native"), &mut files);
-    let mut errors = Vec::new();
+    files.sort();
+    let mut total_exports = 0usize;
+    let mut hits = Vec::new();
     for f in &files {
+        let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
         let src = fs::read_to_string(f).map_err(|e| e.to_string())?;
-        let src_lines: Vec<&str> = src.lines().collect();
-        let code = strip(&src);
-        // Only export bodies are checked: signatures (types such as `*mut c_void`) and the
-        // `export!` framing are not logic. A body runs from the line after the one ending the
-        // signature with `{` to the line holding the closing `}` of the export.
-        let mut in_sig = false;
-        let mut in_body = false;
-        for (n, line) in code.lines().enumerate() {
-            let l = line.trim();
-            if l.starts_with("pub extern \"C\" fn") {
-                in_sig = !l.ends_with('{');
-                in_body = l.ends_with('{');
-                continue;
-            }
-            if in_sig {
-                if l.ends_with('{') {
-                    in_sig = false;
-                    in_body = true;
-                }
-                continue;
-            }
-            if !in_body {
-                continue;
-            }
-            if l == "}" || l == "}}" || l.starts_with("}}") {
-                in_body = false;
-                continue;
-            }
-            if l.starts_with("#[") || l.starts_with("#![") || l.starts_with("use ") || l.starts_with("pub use ") || l.starts_with("mod ") || l.starts_with("pub mod ") {
-                continue;
-            }
-            for w in words(l) {
-                if KEYWORDS.contains(&w) {
-                    errors.push(format!("{}:{}: `{w}` is logic; move it into niji/niji-legacy/niji-abi", f.display(), n + 1));
-                }
-            }
-            for op in OPERATORS {
-                if l.contains(op) {
-                    errors.push(format!("{}:{}: operator `{}` is logic", f.display(), n + 1, op.trim()));
-                }
-            }
-            let mut rest = l;
-            while let Some(i) = rest.find("unsafe {") {
-                let after = rest[i + 8..].trim_start();
-                if !(after.starts_with("conv::") || after.starts_with("strz::") || after.starts_with("crate::conv::") || after.starts_with("crate::strz::") || after.is_empty()) {
-                    errors.push(format!("{}:{}: `unsafe` block must wrap a single conv::/strz:: conversion", f.display(), n + 1));
-                }
-                if tag_above(&src_lines, n, 2).as_deref() != Some("slice") {
-                    errors.push(format!("{}:{}: pointer conversion lacks its `// UNSAFE(slice) SAFETY: ...` comment", f.display(), n + 1));
-                }
-                rest = &rest[i + 8..];
-            }
-        }
+        let (n, file_hits) = purity_scan_file(&rel, &src)?;
+        total_exports += n;
+        hits.extend(file_hits);
     }
+    let mut errors = Vec::new();
+    if total_exports == 0 {
+        errors.push("purity: 0 exported functions scanned".into());
+    }
+    let accepted_text = fs::read_to_string(root.join(PURITY_ACCEPTED))
+        .map_err(|e| format!("{PURITY_ACCEPTED}: {e}"))?;
+    let accepted = parse_purity_accepted(&accepted_text)?;
+    errors.extend(purity_judge(&hits, &accepted));
     // One engine per grammar: no loop over C text in a boundary function, no unlisted tier-named function.
     errors.extend(crate::engine_lint::check(root)?);
-    report("purity", files.len(), errors)
+    if errors.is_empty() {
+        println!("purity: ok ({} files, {total_exports} exports, {} legacy rows)", files.len(), accepted.len());
+        Ok(())
+    } else {
+        report("purity", files.len(), errors)
+    }
+}
+
+fn strip_lint_attrs(mut s: &str) -> &str {
+    loop {
+        let t = s.trim_start();
+        if (t.starts_with("#[allow(") || t.starts_with("#[expect("))
+            && let Some(end) = t.find(']')
+        {
+            s = &t[end + 1..];
+            continue;
+        }
+        return t;
+    }
+}
+
+/// `(1-based line, "allow" | "expect")` for every attribute enabling `unsafe_code`.
+fn unsafe_code_attrs(src: &str) -> Result<Vec<(usize, &'static str)>, String> {
+    let (_, toks) = rustlex::lex(src).ok_or_else(|| "could not lex source".to_string())?;
+    let starts = line_starts(src);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < toks.len() {
+        let Some(end) = skip_attr(&toks, i, toks.len()) else {
+            i += 1;
+            continue;
+        };
+        let mut br = i + 1;
+        if toks.get(br).is_some_and(|t| t.kind == Kind::Punct(b'!')) {
+            br += 1;
+        }
+        let mut k = br + 1;
+        while k + 1 < end - 1 {
+            if toks[k].kind == Kind::Ident
+                && matches!(tok_str(src, toks[k]), "allow" | "expect")
+                && toks[k + 1].kind == Kind::Punct(b'(')
+                && let Some(pe) = rustlex::close_of(&toks, k + 1)
+            {
+                let attr = if tok_str(src, toks[k]) == "expect" { "expect" } else { "allow" };
+                if toks[k + 2..pe - 1].iter().any(|&t| is_ident(src, t, "unsafe_code")) {
+                    out.push((byte_line(&starts, toks[i].start), attr));
+                }
+                k = pe;
+                continue;
+            }
+            k += 1;
+        }
+        i = end;
+    }
+    Ok(out)
 }
 
 /// The unsafe policy (implementation-plan.md §2.1):
@@ -424,7 +885,7 @@ pub fn purity(root: &Path) -> Result<(), String> {
 pub fn unsafe_audit(root: &Path) -> Result<(), String> {
     let mut errors = Vec::new();
     let mut checked = 0;
-    let mut counts = std::collections::BTreeMap::<String, usize>::new();
+    let mut counts = BTreeMap::<String, usize>::new();
     let mut dirs: Vec<PathBuf> = fs::read_dir(root.join("crates")).map_err(|e| e.to_string())?
         .flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
     dirs.push(root.join("xtask"));
@@ -459,12 +920,10 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
             if is_native && rel != "src/lib.rs" && rel != NATIVE_FILE && !code.lines().any(|l| l.trim() == "#![forbid(unsafe_code)]") {
                 errors.push(format!("{}: missing #![forbid(unsafe_code)] (niji-native allows unsafe code only in {NATIVE_FILE})", f.display()));
             }
+            let asm = asm_lines(&src).map_err(|e| format!("{}: {e}", f.display()))?;
             let code_lines: Vec<&str> = code.lines().collect();
             for (n, line) in code.lines().enumerate() {
                 if !words(line).any(|w| w == "unsafe") {
-                    continue;
-                }
-                if line.contains("forbid(unsafe_code)") || line.contains("deny(unsafe_code)") || line.contains("allow(unsafe_code)") {
                     continue;
                 }
                 // D-X.243: a section is named only by phase (`niji_kernel::phase!`), so placement is
@@ -478,10 +937,10 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
                     continue;
                 }
                 if is_native {
-                    let l = line.trim();
+                    let l = strip_lint_attrs(line);
                     // A named section only as NATIVE_SECTION (the stripped line has lost the
                     // section's name, so the source line is compared).
-                    let section = l == "#[unsafe(link_section = \"\")]" && src_lines.get(n).is_some_and(|s| s.trim() == NATIVE_SECTION);
+                    let section = l == "#[unsafe(link_section = \"\")]" && src_lines.get(n).is_some_and(|s| strip_lint_attrs(s) == NATIVE_SECTION);
                     let form = section || ["unsafe extern \"\"", "unsafe impl GlobalAlloc", "unsafe fn ", "unsafe {", "#[unsafe(no_mangle)]"].iter().any(|f| l.starts_with(f));
                     if rel != NATIVE_FILE {
                         errors.push(format!("{}:{}: niji-native permits `unsafe` only in {NATIVE_FILE}", f.display(), n + 1));
@@ -513,10 +972,10 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
                     // ALLOC-FAIL-INJECT-4 (#2101): the test-only `FailAlloc` (`selftest` feature, never
                     // in a product) lives outside every product-compiled file.
                     ("allocator", ALLOCATOR_FILES)
-                } else if l.contains("unsafe {") && is_asm_block(&code_lines, n) && rel == "src/hot/fpregs.rs" {
+                } else if l.contains("unsafe {") && is_asm_block(&asm, n) && rel == "src/hot/fpregs.rs" {
                     // Owner ruling 2026-11-07 (D-X.44): the libm envelope's MXCSR read and xmm barrier.
                     ("machine-register", &["src/hot/fpregs.rs"])
-                } else if l.contains("unsafe {") && is_asm_block(&code_lines, n) {
+                } else if l.contains("unsafe {") && is_asm_block(&asm, n) {
                     // Owner ruling 2026-10-06 (plan S2): the one `%fs`-relative field load.
                     ("tb-field", &["src/tb.rs"])
                 } else if l.contains("unsafe {") && tag_above(&src_lines, n, 6).as_deref() == Some("process-flag") {
@@ -558,26 +1017,24 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
                     None => errors.push(format!("{}:{}: undocumented unsafe site (needs `// UNSAFE(<category>): why`)", f.display(), n + 1)),
                 }
             }
-            // Every `#[allow(unsafe_code)]` must be documented too, with a known category.
-            for (n, raw) in code.lines().enumerate() {
-                if !raw.contains("allow(unsafe_code)") {
-                    continue;
-                }
+            // Every `#[allow(unsafe_code)]` and `#[expect(unsafe_code)]` must be documented too.
+            for (ln, attr) in unsafe_code_attrs(&src).map_err(|e| format!("{}: {e}", f.display()))? {
+                let n = ln - 1;
                 if is_native {
                     if rel != NATIVE_FILE {
-                        errors.push(format!("{}:{}: #[allow(unsafe_code)] outside {NATIVE_FILE}", f.display(), n + 1));
+                        errors.push(format!("{}:{ln}: #[{attr}(unsafe_code)] outside {NATIVE_FILE}", f.display()));
                     } else if tag_above(&src_lines, n, 4).as_deref() != Some(NATIVE_CATEGORY) {
-                        errors.push(format!("{}:{}: #[allow(unsafe_code)] without an UNSAFE({NATIVE_CATEGORY}) comment", f.display(), n + 1));
+                        errors.push(format!("{}:{ln}: #[{attr}(unsafe_code)] without an UNSAFE({NATIVE_CATEGORY}) comment", f.display()));
                     }
                     continue;
                 }
                 if !is_boundary {
-                    errors.push(format!("{}:{}: #[allow(unsafe_code)] outside niji-boundary", f.display(), n + 1));
+                    errors.push(format!("{}:{ln}: #[{attr}(unsafe_code)] outside niji-boundary", f.display()));
                     continue;
                 }
                 match tag_above(&src_lines, n, 4) {
                     Some(t) if CATEGORIES.contains(&t.as_str()) => {}
-                    _ => errors.push(format!("{}:{}: #[allow(unsafe_code)] without an UNSAFE(<category>) comment", f.display(), n + 1)),
+                    _ => errors.push(format!("{}:{ln}: #[{attr}(unsafe_code)] without an UNSAFE(<category>) comment", f.display())),
                 }
             }
         }
@@ -600,17 +1057,15 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
             // the *machine-register* blocks of boundary/src/hot/fpregs.rs (D-X.44, their templates
             // checked below); everything else that needs the machine is in csys/.
             let lines: Vec<&str> = code.lines().collect();
-            for (n, line) in lines.iter().enumerate() {
-                if !line.contains("asm!") {
-                    continue;
-                }
-                let in_unsafe = (n.saturating_sub(2)..=n).any(|k| lines[k].contains("unsafe {"));
-                if rel == "crates/boundary/src/tb.rs" && in_unsafe {
+            for (ln, name) in asm_lines(&raw).map_err(|e| format!("{rel}: {e}"))? {
+                let n = ln - 1;
+                let in_unsafe = (n.saturating_sub(2)..=n).any(|k| lines.get(k).is_some_and(|l| l.contains("unsafe {")));
+                if name == "asm" && rel == "crates/boundary/src/tb.rs" && in_unsafe {
                     asm_sites += 1;
-                } else if rel == MACHINE_REGISTER_FILE && in_unsafe {
+                } else if name == "asm" && rel == MACHINE_REGISTER_FILE && in_unsafe {
                     // Counted by the category audit above; the templates are checked below.
                 } else {
-                    errors.push(format!("{rel}:{}: inline assembly outside the tb-field and machine-register sites (plan S2/S3, D-X.44: machine code belongs in csys/)", n + 1));
+                    errors.push(format!("{rel}:{ln}: inline assembly outside the tb-field and machine-register sites (plan S2/S3, D-X.44: machine code belongs in csys/)"));
                 }
             }
             if rel == MACHINE_REGISTER_FILE {
@@ -986,14 +1441,235 @@ pub fn crash_audit(root: &Path) -> Result<(), String> {
     }
 }
 
-/// GATE-SPEED-5: the allocator family (and the `_chk` copies) of the boundary crate carry their C names behind the
-/// `export` feature, and an optimising build treats a direct call to such a name as the standard function (it deletes
-/// an unused `malloc`, folds `calloc(1 << 33, 1 << 33)`, drops a double `free`, assumes `__memcpy_chk` operands valid).
-/// A test file under `crates/*/tests` therefore calls these through `niji_boundary::selftest::opaque::<name>`, or
-/// carries one `// opaque-ok: <why>` line saying why its direct calls are safe to fold (results used, no UB case).
-/// Not covered (labelled limit): `memcpy`/`memmove`/`memset`/`strdup`, too many benign direct uses to ban.
+const OPAQUE_ALLOC_NAMES: [&str; 8] = [
+    "malloc", "calloc", "realloc", "free", "aligned_alloc", "posix_memalign", "__memcpy_chk", "__memset_chk",
+];
+const OPAQUE_ALLOC_NOT_OURS: [&str; 5] = ["opaque", "libc", "glibc", "sys", "c"];
+const OPAQUE_BUILTIN_NOT_OURS: [&str; 19] = [
+    "opaque", "libc", "glibc", "sys", "c",
+    "f32", "f64", "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize",
+];
+
+/// Whether `src` carries a real `// opaque-ok: <reason>` comment (not inside a string literal and
+/// with a non-empty explanation).
+fn has_opaque_ok(src: &str, blank: &str) -> bool {
+    const MARK: &str = "// opaque-ok:";
+    for (raw, bl) in src.lines().zip(blank.lines()) {
+        let mut from = 0;
+        while let Some(p) = raw[from..].find(MARK) {
+            let at = from + p;
+            let end = at + MARK.len();
+            let is_comment = bl.as_bytes().get(at..end).is_some_and(|b| b.iter().all(|&c| c == b' '));
+            if is_comment && !raw[end..].trim().is_empty() {
+                return true;
+            }
+            from = end;
+        }
+    }
+    false
+}
+
+/// Whether `toks` contains the `#![no_builtins]` inner attribute as real tokens.
+fn has_no_builtins(src: &str, toks: &[Tok]) -> bool {
+    toks.windows(5).any(|w| {
+        w[0].kind == Kind::Punct(b'#')
+            && w[1].kind == Kind::Punct(b'!')
+            && w[2].kind == Kind::Punct(b'[')
+            && is_ident(src, w[3], "no_builtins")
+            && w[4].kind == Kind::Punct(b']')
+    })
+}
+
+struct UseImport {
+    local: String,
+    parent_seg: String,
+    orig: String,
+    full_parent: String,
+}
+
+fn push_use_leaf(segs: &[String], out: &mut Vec<UseImport>) {
+    let Some(last) = segs.last() else { return };
+    if last == "self" {
+        if segs.len() >= 2 {
+            let parent = &segs[..segs.len() - 2];
+            let parent_seg = parent.last().cloned().unwrap_or_default();
+            let name = segs[segs.len() - 2].clone();
+            out.push(UseImport { local: name.clone(), parent_seg, orig: name, full_parent: parent.join("::") });
+        }
+    } else {
+        let parent = &segs[..segs.len() - 1];
+        let parent_seg = parent.last().cloned().unwrap_or_default();
+        out.push(UseImport { local: last.clone(), parent_seg, orig: last.clone(), full_parent: parent.join("::") });
+    }
+}
+
+fn push_use_alias(segs: &[String], alias: String, out: &mut Vec<UseImport>) {
+    if let Some(orig) = segs.last() {
+        let parent = &segs[..segs.len() - 1];
+        let parent_seg = parent.last().cloned().unwrap_or_default();
+        out.push(UseImport { local: alias, parent_seg, orig: orig.clone(), full_parent: parent.join("::") });
+    }
+}
+
+fn parse_use_group(src: &str, toks: &[Tok], open: usize, end: usize, segs: &[String], out: &mut Vec<UseImport>) -> usize {
+    let Some(c) = rustlex::close_of(toks, open) else { return end };
+    let mut inner = open + 1;
+    while inner < c - 1 {
+        inner = parse_use_tree(src, toks, inner, c - 1, segs, out);
+        if inner < c - 1 && toks[inner].kind == Kind::Punct(b',') {
+            inner += 1;
+        }
+    }
+    c
+}
+
+fn parse_use_tree(src: &str, toks: &[Tok], mut i: usize, end: usize, prefix: &[String], out: &mut Vec<UseImport>) -> usize {
+    let mut segs = prefix.to_vec();
+    while i < end {
+        match toks[i].kind {
+            Kind::Punct(b'{') => return parse_use_group(src, toks, i, end, &segs, out),
+            Kind::Punct(b'*') => {
+                let parent_seg = segs.last().cloned().unwrap_or_default();
+                out.push(UseImport { local: "*".into(), parent_seg, orig: "*".into(), full_parent: segs.join("::") });
+                return i + 1;
+            }
+            Kind::Ident if tok_str(src, toks[i]) == "as" => {
+                if i + 1 < end && toks[i + 1].kind == Kind::Ident {
+                    push_use_alias(&segs, tok_str(src, toks[i + 1]).to_string(), out);
+                    return i + 2;
+                }
+                return i + 1;
+            }
+            Kind::Punct(b',' | b';' | b'}') => {
+                push_use_leaf(&segs, out);
+                return i;
+            }
+            Kind::Ident => {
+                segs.push(tok_str(src, toks[i]).to_string());
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    push_use_leaf(&segs, out);
+    i
+}
+
+/// All `use` imports in `toks`.
+fn use_imports(src: &str, toks: &[Tok]) -> Vec<UseImport> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < toks.len() {
+        if is_ident(src, toks[i], "use") && toks.get(i + 1).is_some_and(|t| t.kind != Kind::Punct(b'<')) {
+            let mut j = i + 1;
+            while j < toks.len() && toks[j].kind != Kind::Punct(b';') {
+                j += 1;
+            }
+            parse_use_tree(src, toks, i + 1, j, &[], &mut out);
+            i = j + 1;
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
+struct OpaqueImports {
+    alloc: BTreeMap<String, String>,
+    builtin: BTreeMap<String, String>,
+    glob_posix: bool,
+}
+
+fn collect_opaque_imports(src: &str, toks: &[Tok]) -> OpaqueImports {
+    let mut out = OpaqueImports { alloc: BTreeMap::new(), builtin: BTreeMap::new(), glob_posix: false };
+    for u in use_imports(src, toks) {
+        if u.orig == "*" {
+            if u.full_parent.split("::").any(|s| s == "posix") && !OPAQUE_BUILTIN_NOT_OURS.contains(&u.parent_seg.as_str()) {
+                out.glob_posix = true;
+            }
+            continue;
+        }
+        if OPAQUE_ALLOC_NAMES.contains(&u.orig.as_str()) && !OPAQUE_ALLOC_NOT_OURS.contains(&u.parent_seg.as_str()) {
+            out.alloc.insert(u.local.clone(), u.orig.clone());
+        }
+        if LLVM_BUILTINS.contains(&u.orig.as_str()) && !OPAQUE_BUILTIN_NOT_OURS.contains(&u.parent_seg.as_str()) {
+            out.builtin.insert(u.local, u.orig);
+        }
+    }
+    out
+}
+
+fn check_opaque_unqual(
+    rel: &str,
+    line: usize,
+    name: &str,
+    check_builtins: bool,
+    imp: &OpaqueImports,
+    errors: &mut Vec<String>,
+    builtin_hits: &mut Vec<String>,
+) {
+    let alloc_hit = imp.alloc.get(name).map(String::as_str).or_else(|| (imp.glob_posix && OPAQUE_ALLOC_NAMES.contains(&name)).then_some(name));
+    if let Some(orig) = alloc_hit {
+        errors.push(format!("{rel}:{line}: direct call to imported `{orig}` (use selftest::opaque::{orig}, or `// opaque-ok: <why>` in the file)"));
+    }
+    if check_builtins {
+        let b_hit = imp.builtin.get(name).map(String::as_str).or_else(|| (imp.glob_posix && LLVM_BUILTINS.contains(&name)).then_some(name));
+        if let Some(orig) = b_hit {
+            builtin_hits.push(format!("{line}:{orig}"));
+        }
+    }
+}
+
+/// Direct allocator and LLVM-builtin calls (both qualified and unqualified imported) in one test file.
+fn opaque_findings(rel: &str, src: &str) -> Result<Vec<String>, String> {
+    let (blank, toks) = rustlex::lex(src).ok_or_else(|| format!("{rel}: could not lex source for opaque-audit"))?;
+    if has_opaque_ok(src, &blank) {
+        return Ok(Vec::new());
+    }
+    let check_builtins = toks.iter().any(|&t| is_ident(src, t, "niji_boundary")) && !has_no_builtins(src, &toks);
+    let imp = collect_opaque_imports(src, &toks);
+    let starts = line_starts(src);
+    let mut errors = Vec::new();
+    let mut builtin_hits = Vec::new();
+    for (idx, &t) in toks.iter().enumerate() {
+        if t.kind != Kind::Ident || !toks.get(idx + 1).is_some_and(|n| n.kind == Kind::Punct(b'(')) {
+            continue;
+        }
+        if idx > 0 && (is_ident(src, toks[idx - 1], "fn") || toks[idx - 1].kind == Kind::Punct(b'.')) {
+            continue;
+        }
+        let name = tok_str(src, t);
+        let line = byte_line(&starts, t.start);
+        let is_qual = idx >= 2 && toks[idx - 1].kind == Kind::Punct(b':') && toks[idx - 2].kind == Kind::Punct(b':');
+        if is_qual {
+            let seg = if idx >= 3 && toks[idx - 3].kind == Kind::Ident { tok_str(src, toks[idx - 3]) } else { "" };
+            if OPAQUE_ALLOC_NAMES.contains(&name) && !OPAQUE_ALLOC_NOT_OURS.contains(&seg) {
+                errors.push(format!("{rel}:{line}: direct call to exported `{name}` (use selftest::opaque::{name}, or `// opaque-ok: <why>` in the file)"));
+            }
+            if check_builtins && LLVM_BUILTINS.contains(&name) && !OPAQUE_BUILTIN_NOT_OURS.contains(&seg) {
+                builtin_hits.push(format!("{line}:{name}"));
+            }
+        } else {
+            check_opaque_unqual(rel, line, name, check_builtins, &imp, &mut errors, &mut builtin_hits);
+        }
+    }
+    if !builtin_hits.is_empty() {
+        let shown: Vec<&str> = builtin_hits.iter().take(5).map(String::as_str).collect();
+        errors.push(format!(
+            "{rel}: {} direct call(s) to LLVM-builtin libc names ({}{}) - add `#![no_builtins]` to the file (or call selftest::opaque, or `// opaque-ok: <why>`)",
+            builtin_hits.len(),
+            shown.join(", "),
+            if builtin_hits.len() > 5 { ", ..." } else { "" }
+        ));
+    }
+    Ok(errors)
+}
+
+/// Checks `crates/*/tests` for direct calls (qualified or unqualified imported) to exported
+/// allocator-family functions and LLVM-builtin libc names. Tests must route calls through
+/// `niji_boundary::selftest::opaque`, set `#![no_builtins]`, or carry a real `// opaque-ok: <why>`
+/// comment with a non-empty reason.
 pub fn opaque_audit(root: &Path) -> Result<(), String> {
-    const NAMES: [&str; 8] = ["malloc", "calloc", "realloc", "free", "aligned_alloc", "posix_memalign", "__memcpy_chk", "__memset_chk"];
     let mut files = Vec::new();
     for e in fs::read_dir(root.join("crates")).map_err(|e| e.to_string())?.flatten() {
         rust_files(&e.path().join("tests"), &mut files);
@@ -1002,25 +1678,9 @@ pub fn opaque_audit(root: &Path) -> Result<(), String> {
     let mut errors = Vec::new();
     for f in &files {
         let Ok(src) = fs::read_to_string(f) else { continue };
-        if src.contains("// opaque-ok:") {
-            continue;
-        }
-        for (n, l) in strip(&src).lines().enumerate() {
-            for name in NAMES {
-                let pat = format!("::{name}(");
-                let mut from = 0;
-                while let Some(p) = l[from..].find(&pat) {
-                    let at = from + p;
-                    from = at + pat.len();
-                    let seg: String = l[..at].chars().rev().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect::<Vec<_>>().into_iter().rev().collect();
-                    if !["opaque", "libc", "glibc", "sys", "c"].contains(&seg.as_str()) {
-                        errors.push(format!("{}:{}: direct call to exported `{name}` (use selftest::opaque::{name}, or `// opaque-ok: <why>` in the file)", f.strip_prefix(root).unwrap_or(f).display(), n + 1));
-                    }
-                }
-            }
-        }
+        let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
+        errors.extend(opaque_findings(&rel, &src)?);
     }
-    errors.extend(builtin_calls(root, &files));
     if errors.is_empty() {
         println!("opaque-audit: ok ({} test files)", files.len());
         Ok(())
@@ -1070,43 +1730,6 @@ pub const LLVM_BUILTINS: &[&str] = &[
     "atanhf", "atanhl", "erf", "erff", "erfl", "fdim", "fdimf", "fdiml", "fma", "fmaf", "fmal", "cabs", "cabsf", "cabsl",
 ];
 
-/// TOOLS-10 / OPAQUE-AUDIT: a test file of a crate that links `niji_boundary` and calls an [`LLVM_BUILTINS`] name
-/// directly (`<path>::labs(`) must be compiled `#![no_builtins]` (then LLVM treats every such call as an unknown
-/// function and calls libniji's), call it through `selftest::opaque`, or say `// opaque-ok: <why>`. Calls through
-/// `libc::` / `glibc::` / `sys::` (the reference) and Rust's own numeric methods (`f64::sqrt(`) are not ours.
-/// Labelled limit: unit tests inside `src/` are not scanned (a library crate cannot be `no_builtins` per test).
-fn builtin_calls(root: &Path, files: &[PathBuf]) -> Vec<String> {
-    const NOT_OURS: [&str; 19] = ["opaque", "libc", "glibc", "sys", "c", "f32", "f64", "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize"];
-    let mut errors = Vec::new();
-    for f in files {
-        let Ok(src) = fs::read_to_string(f) else { continue };
-        if src.contains("// opaque-ok:") || src.contains("#![no_builtins]") || !src.contains("niji_boundary") {
-            continue;
-        }
-        let rel = f.strip_prefix(root).unwrap_or(f).display().to_string();
-        let mut hits = Vec::new();
-        for (n, l) in strip(&src).lines().enumerate() {
-            let mut from = 0;
-            while let Some(p) = l[from..].find("::") {
-                let at = from + p;
-                from = at + 2;
-                let name: String = l[from..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-                if !l[from + name.len()..].starts_with('(') || !LLVM_BUILTINS.contains(&name.as_str()) {
-                    continue;
-                }
-                let seg: String = l[..at].chars().rev().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect::<Vec<_>>().into_iter().rev().collect();
-                if !NOT_OURS.contains(&seg.as_str()) {
-                    hits.push(format!("{}:{name}", n + 1));
-                }
-            }
-        }
-        if !hits.is_empty() {
-            let shown: Vec<&str> = hits.iter().take(5).map(String::as_str).collect();
-            errors.push(format!("{rel}: {} direct call(s) to LLVM-builtin libc names ({}{}) - add `#![no_builtins]` to the file (or call selftest::opaque, or `// opaque-ok: <why>`)", hits.len(), shown.join(", "), if hits.len() > 5 { ", ..." } else { "" }));
-        }
-    }
-    errors
-}
 
 /// Findings for one test source: each re-execution of the test binary that names a test
 /// (`current_exe()` with `"--exact"` in the same statement) must (1) pass `--include-ignored` (or
@@ -1236,5 +1859,213 @@ mod machine_register_tests {
         let f = machine_register_templates("f.rs", &src);
         assert_eq!(f.len(), 1, "{f:?}");
         assert!(f[0].contains("widening must be `nomem`"), "{f:?}");
+    }
+}
+
+
+#[cfg(test)]
+mod policy_audit_tests {
+    //! no spec clause: static-audit checks for purity, unsafe-audit, inline assembly, and opaque-audit.
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::{
+        machine_register_templates, opaque_findings, parse_purity_accepted, purity, purity_judge, purity_scan_file,
+        strip, unsafe_audit,
+    };
+
+    fn tmp_tree(tag: &str) -> PathBuf {
+        static SEQ: AtomicUsize = AtomicUsize::new(0);
+        let n = SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("niji-policy-test-{}-{tag}-{n}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_rel(root: &std::path::Path, rel: &str, text: &str) {
+        let p = root.join(rel);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+    }
+
+    // no spec clause: purity scans `pub [unsafe] extern "C" fn` bodies and catches logic and bad unsafe blocks.
+    #[test]
+    fn purity_catches_export_logic_and_ratchets_legacy_rows() {
+        let src = r#"
+pub extern "C" fn clean_fn(p: *const u8, n: usize) -> i32 {
+    // UNSAFE(slice) SAFETY: valid buffer.
+    ret::int(core_fn(unsafe { conv::buf(p, n) }, || helper(-1)))
+}
+pub extern "C" fn bad_logic(x: i32) -> i32 {
+    if x > 0 { x + 1 } else { 0 }
+}
+pub unsafe extern "C" fn bad_unsafe(p: *const u8) -> usize {
+    unsafe { other::read(p) }
+}
+"#;
+        let (exports, hits) = purity_scan_file("crates/boundary/src/posix/t.rs", src).unwrap();
+        assert_eq!(exports, 3);
+        let kinds: Vec<(&str, &str)> = hits.iter().map(|h| (h.func.as_str(), h.kind.as_str())).collect();
+        assert!(kinds.contains(&("bad_logic", "kw:if")), "{kinds:?}");
+        assert!(kinds.contains(&("bad_logic", "kw:else")), "{kinds:?}");
+        assert!(kinds.contains(&("bad_logic", "op:+")), "{kinds:?}");
+        assert!(kinds.contains(&("bad_unsafe", "unsafe:body")), "{kinds:?}");
+        assert!(kinds.contains(&("bad_unsafe", "unsafe:tag")), "{kinds:?}");
+        assert!(!kinds.iter().any(|&(f, _)| f == "clean_fn"), "{kinds:?}");
+
+        let tsv = concat!(
+            "file\tfunc\tkind\tcount\n",
+            "crates/boundary/src/posix/t.rs\tbad_logic\tkw:else\t1\n",
+            "crates/boundary/src/posix/t.rs\tbad_logic\tkw:if\t1\n",
+            "crates/boundary/src/posix/t.rs\tbad_logic\top:+\t1\n",
+            "crates/boundary/src/posix/t.rs\tbad_unsafe\tunsafe:body\t1\n",
+            "crates/boundary/src/posix/t.rs\tbad_unsafe\tunsafe:tag\t1\n",
+        );
+        let accepted = parse_purity_accepted(tsv).unwrap();
+        assert!(purity_judge(&hits, &accepted).is_empty());
+
+        // Stale row (higher count than actual) fails so the baseline can only shrink.
+        let stale = parse_purity_accepted(&tsv.replace("kw:if\t1", "kw:if\t2")).unwrap();
+        let e = purity_judge(&hits, &stale);
+        assert!(e.iter().any(|m| m.contains("stale row")), "{e:?}");
+
+        // Unsorted rows are refused.
+        let unsorted = "file\tfunc\tkind\tcount\nb.rs\tf\tkw:if\t1\na.rs\tf\tkw:if\t1\n";
+        assert!(parse_purity_accepted(unsorted).is_err());
+    }
+
+    // no spec clause: `purity` passes on the real tree and actually scans all boundary exports.
+    #[test]
+    fn purity_passes_on_workspace_tree() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+        purity(&root).unwrap();
+        let mut files = Vec::new();
+        super::rust_files(&root.join("crates/boundary/src/posix"), &mut files);
+        super::rust_files(&root.join("crates/boundary/src/native"), &mut files);
+        let mut total = 0usize;
+        for f in &files {
+            let src = fs::read_to_string(f).unwrap();
+            total += purity_scan_file("f.rs", &src).unwrap().0;
+        }
+        assert!(total >= 3000, "expected >= 3000 boundary exports scanned, got {total}");
+    }
+
+    // no spec clause: Rust 2024 raw C-strings (`cr#"\"#`, `cr"\"`) do not swallow subsequent code.
+    #[test]
+    fn strip_handles_raw_c_strings_without_swallowing_code() {
+        let src = r##"let a = cr#"\"#;
+unsafe { bad(); }
+let b = cr"\";
+asm!("nop");
+"##;
+        let stripped = strip(src);
+        assert!(stripped.contains("unsafe { bad(); }"), "{stripped}");
+        assert!(stripped.contains("asm!(\"\");"), "{stripped}");
+
+        let root = tmp_tree("raw-cstr");
+        write_rel(
+            &root,
+            "crates/core/src/lib.rs",
+            r##"#![forbid(unsafe_code)]
+fn f() {
+    let _ = cr#"\"#;
+    unsafe { let _ = 1; }
+}
+"##,
+        );
+        let err = unsafe_audit(&root).unwrap_err();
+        assert!(err.contains("violations"), "{err}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    // no spec clause: `#[expect(unsafe_code)]` and same-line `#[allow/expect(unsafe_code)] unsafe { ... }` are audited.
+    #[test]
+    fn unsafe_audit_catches_expect_and_sameline_unsafe() {
+        let root = tmp_tree("expect-sameline");
+        write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
+        write_rel(
+            &root,
+            "crates/boundary/src/conv.rs",
+            concat!(
+                "fn a() {\n",
+                "    #[expect(unsafe_code)]\n",
+                "    unsafe { let _ = 1; }\n",
+                "}\n",
+                "fn b() {\n",
+                "    #[allow(unsafe_code)] unsafe { let _ = 2; }\n",
+                "}\n",
+                "fn c() {\n",
+                "    #[expect(unsafe_code, reason = \"test\")] unsafe { let _ = 3; }\n",
+                "}\n",
+            ),
+        );
+        let err = unsafe_audit(&root).unwrap_err();
+        assert!(err.contains("6 violations"), "expected 3 undocumented sites + 3 undocumented attrs, got {err}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    // no spec clause: inline assembly with `{}` / `[]` delimiters or whitespace before `!` is caught everywhere.
+    #[test]
+    fn asm_variants_are_caught_by_unsafe_audit_and_machine_register() {
+        const STORE: &str = "asm!(\"stmxcsr dword ptr [{p}]\", p = in(reg) &raw mut v, options(nostack));\n";
+        for bad in [
+            "asm!{ \"ud2\" };\n",
+            "asm![\"ud2\"];\n",
+            "asm ! (\"ud2\");\n",
+            "global_asm!(\"nop\");\n",
+            "naked_asm!(\"nop\");\n",
+        ] {
+            let f = machine_register_templates("f.rs", &format!("{STORE}{bad}"));
+            assert!(f.iter().any(|e| e.contains("outside the machine-register list")), "{bad}: {f:?}");
+
+            let root = tmp_tree("asm-var");
+            write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
+            write_rel(
+                &root,
+                "crates/boundary/src/conv.rs",
+                &format!("fn f() {{\n    // UNSAFE(slice): test\n    #[allow(unsafe_code)]\n    unsafe {{ {bad} }}\n}}\n"),
+            );
+            assert!(unsafe_audit(&root).is_err(), "{bad} escaped unsafe_audit");
+            let _ = fs::remove_dir_all(&root);
+        }
+    }
+
+    // no spec clause: opaque-audit catches unqualified calls to imported libc/allocator names and rejects fake waivers.
+    #[test]
+    fn opaque_audit_catches_unqualified_imports_and_tightens_waivers() {
+        let imported_memcpy = "use niji_boundary::posix::s04_strings::memcpy;\nfn f() { memcpy(a, b, 1); }\n";
+        let e = opaque_findings("t.rs", imported_memcpy).unwrap();
+        assert_eq!(e.len(), 1, "{e:?}");
+        assert!(e[0].contains("memcpy"), "{e:?}");
+
+        let aliased = "use niji_boundary::posix::s03_memory::{malloc as m};\nfn f() { m(8); }\n";
+        let e = opaque_findings("t.rs", aliased).unwrap();
+        assert_eq!(e.len(), 1, "{e:?}");
+        assert!(e[0].contains("malloc"), "{e:?}");
+
+        let glob = "use niji_boundary::posix::s04_strings::*;\nfn f() { strlen(p); }\n";
+        let e = opaque_findings("t.rs", glob).unwrap();
+        assert_eq!(e.len(), 1, "{e:?}");
+        assert!(e[0].contains("strlen"), "{e:?}");
+
+        // Fake string waiver, empty waiver, and commented `#![no_builtins]` do not bypass.
+        let fake_waiver = concat!(
+            "const S: &str = \"// opaque-ok: fake\";\n",
+            "// opaque-ok:\n",
+            "// #![no_builtins]\n",
+            "use niji_boundary::posix::s04_strings::memcpy;\n",
+            "fn f() { memcpy(a, b, 1); }\n",
+        );
+        assert!(!opaque_findings("t.rs", fake_waiver).unwrap().is_empty());
+
+        // Real opaque wrapper, `#![no_builtins]`, and real `// opaque-ok: <why>` comment pass.
+        let ok_opaque = "use niji_boundary::selftest::opaque;\nfn f() { opaque::memcpy(a, b, 1); }\n";
+        assert!(opaque_findings("t.rs", ok_opaque).unwrap().is_empty());
+        let ok_nb = "#![no_builtins]\nuse niji_boundary::posix::s04_strings::memcpy;\nfn f() { memcpy(a, b, 1); }\n";
+        assert!(opaque_findings("t.rs", ok_nb).unwrap().is_empty());
+        let ok_waiver = "// opaque-ok: direct call needed here\nuse niji_boundary::posix::s03_memory::malloc;\nfn f() { malloc(8); }\n";
+        assert!(opaque_findings("t.rs", ok_waiver).unwrap().is_empty());
     }
 }
