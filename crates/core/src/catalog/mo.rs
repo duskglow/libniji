@@ -884,8 +884,10 @@ mod tests {
         assert!(segment(b"PRIq64").is_none());
     }
 
+    type SysdepDesc<'a> = (&'a [u8], &'a [(u32, u32)]);
+
     /// Build a minimal revision-1 `.mo` image from a segment list, descriptors, and string tables.
-    fn build_sysdep(seg_names: &[&[u8]], orig_descs: &[(Vec<u8>, Vec<(u32, u32)>)], trans_descs: &[(Vec<u8>, Vec<(u32, u32)>)], repeat_m: usize) -> Vec<u8> {
+    fn build_sysdep(seg_names: &[&[u8]], orig_descs: &[SysdepDesc<'_>], trans_descs: &[SysdepDesc<'_>], repeat_m: usize) -> Vec<u8> {
         let w = |out: &mut Vec<u8>, v: u32| out.extend_from_slice(&v.to_le_bytes());
         let mut out = vec![0u8; HEADER_SYSDEP];
         let seg_tab_off = out.len() as u32;
@@ -917,11 +919,11 @@ mod tests {
         };
 
         let mut orig_offs = Vec::new();
-        for (t, p) in orig_descs {
+        for &(t, p) in orig_descs {
             orig_offs.push(emit_desc(t, p));
         }
         let mut trans_offs = Vec::new();
-        for (t, p) in trans_descs {
+        for &(t, p) in trans_descs {
             trans_offs.push(emit_desc(t, p));
         }
         for j in 0..repeat_m {
@@ -962,9 +964,9 @@ mod tests {
     fn sysdep_expand_valid_and_bombs_rejected() {
         // Valid revision-1 catalog with `<PRIu64>`.
         let valid = build_sysdep(
-            &[b"PRIu64"],
-            &[(b"count %\0".to_vec(), vec![(7, 0), (1, u32::MAX)])],
-            &[(b"Anzahl %\0".to_vec(), vec![(8, 0), (1, u32::MAX)])],
+            &[b"PRIu64".as_slice()],
+            &[(b"count %\0".as_slice(), [(7, 0), (1, u32::MAX)].as_slice())],
+            &[(b"Anzahl %\0".as_slice(), [(8, 0), (1, u32::MAX)].as_slice())],
             1,
         );
         let mo = Mo::parse(&valid).unwrap();
@@ -1005,10 +1007,11 @@ mod tests {
         // Byte-amplification bomb: many sysdep entries aliasing one 512-byte descriptor.
         let mut payload = vec![b'A'; 512];
         payload.push(0);
+        let bomb_pairs = [(512u32, 0u32), (1, u32::MAX)];
         let bomb = build_sysdep(
-            &[b"SCNd8"],
-            &[(payload.clone(), vec![(512, 0), (1, u32::MAX)])],
-            &[(payload, vec![(512, 0), (1, u32::MAX)])],
+            &[b"SCNd8".as_slice()],
+            &[(payload.as_slice(), bomb_pairs.as_slice())],
+            &[(payload.as_slice(), bomb_pairs.as_slice())],
             200,
         );
         let mo = Mo::parse(&bomb).unwrap();
@@ -1019,9 +1022,9 @@ mod tests {
         let mut pairs = vec![(0u32, 0u32); 60];
         pairs.push((0, 1));
         let cpu_bomb = build_sysdep(
-            &[b"I", b"UNKNOWN_SEG"],
-            &[(b"\0".to_vec(), pairs.clone())],
-            &[(b"\0".to_vec(), pairs)],
+            &[b"I".as_slice(), b"UNKNOWN_SEG".as_slice()],
+            &[(b"\0".as_slice(), pairs.as_slice())],
+            &[(b"\0".as_slice(), pairs.as_slice())],
             200,
         );
         let mo = Mo::parse(&cpu_bomb).unwrap();

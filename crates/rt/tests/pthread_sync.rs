@@ -432,24 +432,35 @@ fn barriers_multi_wave_and_immediate_destroy_are_safe() {
     assert_eq!(Barrier::new(&b1.w).wait(&T), ps::BARRIER_SERIAL);
     assert_eq!(Barrier::new(&b1.w).destroy(&T), Ok(()));
 
-    // 2. Multi-wave with 2 * count threads hammering the barrier concurrently (with watchdog).
+    // 2. Multi-wave with 2 * count threads colliding concurrently (with watchdog).
+    // Each outer round releases all 2 * count threads together into the count-thread barrier
+    // (forming two colliding back-to-back waves per round without stranding < count threads
+    // at shutdown).
     let count = 4u32;
     let threads = 8usize;
-    let rounds_per_thread = 250u32;
+    let rounds = 300u32;
     let b = Obj::new(8);
     Barrier::new(&b.w).init(count, false).unwrap();
+    let gate = Arc::new(std::sync::Barrier::new(threads));
     let serial = Arc::new(AtomicU32::new(0));
     let (tx, rx) = std::sync::mpsc::channel();
     let hs: Vec<_> = (0..threads)
         .map(|_| {
-            let (b, serial, tx) = (Arc::clone(&b), Arc::clone(&serial), tx.clone());
+            let (b, gate, serial, tx) = (Arc::clone(&b), Arc::clone(&gate), Arc::clone(&serial), tx.clone());
             std::thread::spawn(move || {
-                for _ in 0..rounds_per_thread {
-                    let r = Barrier::new(&b.w).wait(&T);
-                    assert!(r == 0 || r == ps::BARRIER_SERIAL, "unexpected barrier return {r}");
-                    if r == ps::BARRIER_SERIAL {
+                for r in 0..rounds {
+                    gate.wait();
+                    let rc = Barrier::new(&b.w).wait(&T);
+                    assert!(rc == 0 || rc == ps::BARRIER_SERIAL, "unexpected barrier return {rc}");
+                    if rc == ps::BARRIER_SERIAL {
                         serial.fetch_add(1, SeqCst);
                     }
+                    gate.wait();
+                    assert_eq!(
+                        serial.load(SeqCst),
+                        (r + 1) * 2,
+                        "round {r}: expected 2 serial threads across 2 colliding waves"
+                    );
                 }
                 let _ = tx.send(());
             })
@@ -461,11 +472,7 @@ fn barriers_multi_wave_and_immediate_destroy_are_safe() {
     for h in hs {
         h.join().unwrap();
     }
-    assert_eq!(
-        serial.load(SeqCst),
-        (threads as u32 * rounds_per_thread) / count,
-        "exactly one serial thread per completed wave with 2 * count threads"
-    );
+    assert_eq!(serial.load(SeqCst), rounds * 2, "exactly one serial thread per completed wave with 2 * count threads");
     assert_eq!(Barrier::new(&b.w).destroy(&T), Ok(()));
 
     // 3. Immediate destroy + zero-poisoning right after `PTHREAD_BARRIER_SERIAL_THREAD` (no
