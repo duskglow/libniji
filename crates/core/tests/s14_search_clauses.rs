@@ -1724,7 +1724,7 @@ fn s14_8_c_2_1_brace_depth_and_sequential_singles() {
             assert_eq!(g(&mut t, &seq_tail, flags, &c()), Err(3));
 
             // Escaped separators and nested multi-alternative groups keep left-to-right order.
-            assert_eq!(paths(&mut t, "v/{a\,z,a}", flags), v(&["v/a"]));
+            assert_eq!(paths(&mut t, "v/{a\\,z,a}", flags), v(&["v/a"]));
             assert_eq!(paths(&mut t, "v/{{b,a}}", flags), v(&["v/b", "v/a"]));
 
             span.end().assert_within("deep/sequential GLOB_BRACE (stack/quadratic guard)", std::time::Duration::from_secs(5));

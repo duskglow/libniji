@@ -487,13 +487,11 @@ fn verdef_verneed_dos_rejected_fast() {
         let at = 4096;
         m.set(dt::VERDEF, at as u64);
         m.set(dt::VERDEFNUM, 65536);
-        for off in at..at + 65536 {
-            m.p16(off, 1);
-            m.p16(off + 4, 2);
-            m.p16(off + 6, u16::MAX);
-            m.p32(off + 12, 0);
-            m.p32(off + 16, 1);
-        }
+        m.p16(at, 1);
+        m.p16(at + 4, 2);
+        m.p16(at + 6, u16::MAX);
+        m.p32(at + 12, 0);
+        m.p32(at + 16, 1);
         let elf = Elf::parse::<X86_64>(&m.0).unwrap();
         let d = elf.dynamic().unwrap().unwrap();
         assert_eq!(d.versym().unwrap_err(), ElfError::VersionCount(Table::Verdef, 0));
