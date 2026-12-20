@@ -390,10 +390,15 @@ fn close_angle(toks: &[Tok], start: usize, hi: usize) -> usize {
                 i += 1;
             }
             Kind::Punct(b'>') => {
-                depth = depth.saturating_sub(1);
+                let arrow = i > start
+                    && matches!(toks[i - 1].kind, Kind::Punct(b'-' | b'='))
+                    && toks[i - 1].end == toks[i].start;
                 i += 1;
-                if depth == 0 {
-                    return i;
+                if !arrow {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        return i;
+                    }
                 }
             }
             _ => i += 1,
@@ -972,28 +977,30 @@ impl Workspace {
         if j < hi && view.punct(j, b'<') {
             j = close_angle(view.toks, j, hi);
         }
-        while j < hi && !matches!(view.toks[j].kind, Kind::Punct(b'{' | b'(' | b';')) {
-            j = if view.punct(j, b'[') {
-                tok_close(view.toks, j).unwrap_or(hi).min(hi).max(j + 1)
-            } else if view.punct(j, b'<') {
-                close_angle(view.toks, j, hi)
-            } else {
-                j + 1
-            };
-        }
-        if j < hi && matches!(view.toks[j].kind, Kind::Punct(b'{' | b'(')) {
-            let is_tuple = view.punct(j, b'(');
+        if j < hi && view.punct(j, b'(') {
             let end = tok_close(view.toks, j).unwrap_or(hi).min(hi);
             if !cfg_test {
-                let fields = extract_fields(view, j, end, is_tuple);
+                let fields = extract_fields(view, j, end, true);
                 let canon = format!("{}::{sname}", self.scopes[scope].mpath);
                 self.types.insert(canon, TypeDef { scope, fields });
             }
-            return Some(if is_tuple {
-                find_top(view.toks, end, hi, b';').map_or(end, |s| s + 1)
-            } else {
-                end
-            });
+            return Some(find_top(view.toks, end, hi, b';').map_or(end, |s| s + 1));
+        }
+        while j < hi && !matches!(view.toks[j].kind, Kind::Punct(b'{' | b';')) {
+            j = match view.toks[j].kind {
+                Kind::Punct(b'(' | b'[') => tok_close(view.toks, j).unwrap_or(hi).min(hi).max(j + 1),
+                Kind::Punct(b'<') => close_angle(view.toks, j, hi),
+                _ => j + 1,
+            };
+        }
+        if j < hi && view.punct(j, b'{') {
+            let end = tok_close(view.toks, j).unwrap_or(hi).min(hi);
+            if !cfg_test {
+                let fields = extract_fields(view, j, end, false);
+                let canon = format!("{}::{sname}", self.scopes[scope].mpath);
+                self.types.insert(canon, TypeDef { scope, fields });
+            }
+            return Some(end);
         }
         Some((j + 1).min(hi))
     }
@@ -1002,7 +1009,11 @@ impl Workspace {
         let ename = view.ident_str(k + 1)?;
         let mut j = k + 2;
         while j < hi && !view.punct(j, b'{') {
-            j = if view.punct(j, b'<') { close_angle(view.toks, j, hi) } else { j + 1 };
+            j = match view.toks[j].kind {
+                Kind::Punct(b'(' | b'[') => tok_close(view.toks, j).unwrap_or(hi).min(hi).max(j + 1),
+                Kind::Punct(b'<') => close_angle(view.toks, j, hi),
+                _ => j + 1,
+            };
         }
         if j >= hi {
             return Some(hi);
@@ -1509,6 +1520,39 @@ mod tests {
         let (nb, eb) = lock_errors(&broken_files, fork);
         assert_eq!((nb, eb.len()), (3, 1), "{eb:?}");
         assert!(eb[0].contains("printf_registry.rs"), "{eb:?}");
+    }
+
+    // no spec clause: braced structs with Fn(...) -> R generic bounds and where clauses parse without swallowing items
+    #[test]
+    fn braced_struct_with_fn_bounds_and_where_clause_is_parsed() {
+        let fork = "fn free_gone_holders() {}\nfn child_reset() { free_gone_holders(); }\n";
+        let src = "\
+            pub struct Who<R: FnOnce() -> u32, F: FnOnce() -> Option<u32>>\n\
+            where\n\
+                F: Fn(u32),\n\
+            {\n\
+                r: R,\n\
+                f: F,\n\
+            }\n\
+            pub static AFTER: RawMutex = RawMutex::new();\n\
+            pub struct Guarded<F: FnOnce() -> u32>\n\
+            where\n\
+                F: Fn(u32) -> Option<u32>,\n\
+            {\n\
+                lock: RawMutex,\n\
+                cb: F,\n\
+            }\n\
+            pub static GUARDED: Guarded<fn() -> u32> = Guarded::new();\n\
+            pub struct Marker {\n\
+                p: core::marker::PhantomData<fn() -> RawMutex>,\n\
+            }\n\
+            pub static MARKER: Marker = Marker::new();\n";
+        let files = vec![("crates/trust/src/trust.rs".to_string(), src.to_string())];
+        let (n, errs) = lock_errors(&files, fork);
+        assert_eq!((n, errs.len()), (2, 2), "{errs:?}");
+        assert!(errs.iter().any(|e| e.contains("`AFTER`")), "{errs:?}");
+        assert!(errs.iter().any(|e| e.contains("`GUARDED`")), "{errs:?}");
+        assert!(!errs.iter().any(|e| e.contains("`MARKER`")), "{errs:?}");
     }
 
     #[test]
