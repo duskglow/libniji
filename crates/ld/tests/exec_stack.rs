@@ -356,18 +356,79 @@ const ADMIN: &str = "/etc/niji/execstack.d";
 /// The vendor's fragments.
 const VENDOR: &str = "/usr/lib/niji/execstack.d";
 
-/// The namespace's base (`$D` the corpus directory): a tmpfs on `$D/ns` holding the overlays'
-/// upper directories and `$D/ns/obj`, a trusted directory holding a copy of `libx.so`; both
-/// fragment directories made (empty, root-owned, mode 0755).
+/// The namespace's base (`$D` the corpus directory, `$LD` the loader): pivots to a fresh
+/// namespace-root-owned tmpfs root with `/usr` owned by root and writable overlays on `/etc` and
+/// `/usr/lib`, so every ancestor from `/` to `/usr/lib/niji/obj/libx.so` and both fragment
+/// directories are namespace-root-owned (mode 0755).
 const NS_BASE: &str = r#"set -e
+PATH="$PATH:/usr/sbin:/sbin"
 mount -t tmpfs -o mode=0755 t "$D/ns"
-mkdir "$D/ns/ue" "$D/ns/we" "$D/ns/ul" "$D/ns/wl"
-mount -t overlay o -o "lowerdir=/etc,upperdir=$D/ns/ue,workdir=$D/ns/we" /etc
+mkdir -m 0755 "$D/ns/root" "$D/ns/ue" "$D/ns/we" "$D/ns/ul" "$D/ns/wl"
+mount -t tmpfs -o mode=0755 t "$D/ns/root"
+R="$D/ns/root"
+mkdir -m 0755 "$R/old" "$R/etc" "$R/usr" "$R/usr/lib" "$R/proc" "$R/dev" "$R/run" "$R/tmp"
+mount -t overlay o -o "lowerdir=/etc,upperdir=$D/ns/ue,workdir=$D/ns/we" "$R/etc"
 # the host's cache shows an unmapped owner here and would add a record to every case
-rm -f /etc/ld.so.cache
-mount -t overlay o -o "lowerdir=/usr/lib,upperdir=$D/ns/ul,workdir=$D/ns/wl" /usr/lib
+rm -f "$R/etc/ld.so.cache"
+mount -t overlay o -o "lowerdir=/usr/lib,upperdir=$D/ns/ul,workdir=$D/ns/wl" "$R/usr/lib"
+for e in /usr/*; do
+  b=$(basename "$e")
+  [ "$b" = lib ] && continue
+  if [ -L "$e" ]; then
+    ln -s "$(readlink "$e")" "$R/usr/$b"
+  elif [ -d "$e" ]; then
+    mkdir -m 0755 "$R/usr/$b"
+    mount --rbind "$e" "$R/usr/$b"
+  fi
+done
+for b in bin sbin lib lib64 lib32 libx32; do
+  e="/$b"
+  if [ -L "$e" ]; then
+    ln -s "$(readlink "$e")" "$R/$b"
+  elif [ -d "$e" ]; then
+    mkdir -m 0755 "$R/$b"
+    mount --rbind "$e" "$R/$b"
+  fi
+done
+mount -t proc proc "$R/proc"
+case "$D" in
+  /dev/*)
+    mount -t tmpfs -o mode=0755 t "$R/dev"
+    for n in null zero urandom; do
+      [ -e "/dev/$n" ] && touch "$R/dev/$n" && mount --bind "/dev/$n" "$R/dev/$n"
+    done
+    if [ -L /dev/log ]; then
+      ln -s "$(readlink /dev/log)" "$R/dev/log"
+    elif [ -e /dev/log ]; then
+      touch "$R/dev/log" && mount --bind /dev/log "$R/dev/log"
+    fi
+    ;;
+  *)
+    mount --rbind /dev "$R/dev"
+    ;;
+esac
+if [ -e /dev/log ] || [ -L /dev/log ]; then
+  t=$(readlink -f /dev/log || true)
+  case "$t" in
+    /dev/*) ;;
+    /*) mkdir -p "$R$(dirname "$t")" ;;
+  esac
+fi
+T=$(dirname "$D")
+mkdir -p "$R$T"
+mount --bind "$T" "$R$T"
+LDDIR=$(dirname "$LD")
+if [ ! -e "$R$LDDIR" ]; then
+  mkdir -p "$R$LDDIR"
+  mount --bind "$LDDIR" "$R$LDDIR"
+fi
+cd "$R"
+pivot_root . old
+cd /
+umount -l /old
+rmdir /old 2>/dev/null || true
 mkdir -p /etc/niji/execstack.d /usr/lib/niji/execstack.d /usr/lib/niji/obj
-chmod 0755 /etc/niji /etc/niji/execstack.d /usr/lib/niji /usr/lib/niji/execstack.d /usr/lib/niji/obj
+chmod 0755 /etc /etc/niji /etc/niji/execstack.d /usr /usr/lib /usr/lib/niji /usr/lib/niji/execstack.d /usr/lib/niji/obj
 cp "$D/libx.so" /usr/lib/niji/obj/libx.so"#;
 
 /// Whether this system can run the namespace cases; prints the reason when not.
@@ -390,8 +451,8 @@ fn ns_ok(c: &Corpus) -> bool {
 /// Status 98: the base failed; a failing setup panics.
 fn ns(c: &Corpus, setup: &str, argv: &[&str]) -> Output {
     std::fs::create_dir_all(c.d.join("ns")).unwrap();
-    let script = format!("umask 022\n({NS_BASE}\n) || exit 98\n(set -e\n{setup}\n) || exit 99\nexec env -i \"$@\"\n");
-    let o = contain::user_ids("sh").args(["-c", &script, "sh"]).args(argv).env("D", &c.d).output().unwrap();
+    let script = format!("umask 022\n({NS_BASE}\n) || exit 98\ncd /\n(set -e\n{setup}\n) || exit 99\nexec env -i \"$@\"\n");
+    let o = contain::user_ids("sh").args(["-c", &script, "sh"]).args(argv).env("D", &c.d).env("LD", &c.ld).output().unwrap();
     assert_ne!(o.status.code(), Some(99), "setup failed: {setup}: {}", String::from_utf8_lossy(&o.stderr));
     o
 }

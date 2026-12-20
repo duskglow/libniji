@@ -1367,21 +1367,98 @@ pub fn relocate_all<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, img: &mut I, p
     Ok(())
 }
 
-/// Pass 2 of [`relocate_all`] for objects that deferred IFUNC relocations, in reverse load order.
+/// Re-copy bytes of the program's (`objs[0]`) `COPY` relocations that overlap deferred IFUNC
+/// relocations written during pass 2 of their provider (`provider_deferred(d)`). Pass 1 copies
+/// non-IFUNC provider data before dependency IFUNC resolvers run; this updates any `COPY` whose
+/// provider slot was populated by a dependency's IFUNC resolver.
+///
+/// # Errors
+///
+/// The first [`RelocError`] met while inspecting the relocation tables.
+#[cold]
+#[inline(never)]
+pub fn refresh_ifunc_copies<'a, A: Arch, I: Image>(
+    set: &Objects<'_, 'a>,
+    provider_deferred: impl Fn(usize) -> bool,
+    img: &mut I,
+    unique: &mut dyn UniqueRegistry,
+) -> Result<(), RelocError<'a>> {
+    let Some(o) = set.objs.first() else { return Ok(()) };
+    let Some(me) = set.syms.first() else { return Ok(()) };
+    let vmemo = VersionMemo::default();
+    let prefix = usize::try_from(o.dynm.get(dt::RELACOUNT).unwrap_or(0)).unwrap_or(usize::MAX);
+    for (table, skip) in [(o.dynm.rela::<A>(), prefix), (o.dynm.jmprel::<A>(), 0)] {
+        let Some(table) = table.map_err(RelocError::Elf)? else { continue };
+        for r in table.skip(skip) {
+            if r.kind != RelocKind::Copy {
+                continue;
+            }
+            let st = me.symtab().get(r.sym).map_err(RelocError::Elf)?;
+            let t = target(set, 0, r.sym, true, unique, &vmemo)?;
+            let Some(d) = t.obj.filter(|&d| d != 0 && provider_deferred(d)) else { continue };
+            let Some(src) = set.objs.get(d) else { continue };
+            let len = st.size.min(t.size);
+            if len == 0 {
+                continue;
+            }
+            let src_off = t.s.wrapping_sub(src.bias);
+            let Some(src_end) = src_off.checked_add(len) else { continue };
+            let dst_base = o.bias.wrapping_add(r.offset);
+            let src_vmemo = VersionMemo::default();
+            let src_prefix = usize::try_from(src.dynm.get(dt::RELACOUNT).unwrap_or(0)).unwrap_or(usize::MAX);
+            for (src_table, src_skip) in [(src.dynm.rela::<A>(), src_prefix), (src.dynm.jmprel::<A>(), 0)] {
+                let Some(src_table) = src_table.map_err(RelocError::Elf)? else { continue };
+                for sr in src_table.skip(src_skip) {
+                    let width: u64 = match sr.kind {
+                        RelocKind::Irelative | RelocKind::Abs64 | RelocKind::GlobDat | RelocKind::JumpSlot => 8,
+                        RelocKind::TextRel { width, .. } => u64::from(width),
+                        _ => continue,
+                    };
+                    let ov_lo = src_off.max(sr.offset);
+                    let ov_hi = src_end.min(sr.offset.saturating_add(width));
+                    if ov_lo >= ov_hi {
+                        continue;
+                    }
+                    if sr.kind != RelocKind::Irelative {
+                        let st_t = target(set, d, sr.sym, false, unique, &src_vmemo)?;
+                        if !st_t.ifunc {
+                            continue;
+                        }
+                    }
+                    let delta = ov_lo.wrapping_sub(src_off);
+                    img.copy(dst_base.wrapping_add(delta), src.bias.wrapping_add(ov_lo), ov_hi.wrapping_sub(ov_lo));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Pass 2 of [`relocate_all`] for objects that deferred IFUNC relocations, in reverse load order:
+/// dependencies first, then refresh any program `COPY` overlapping a dependency's IFUNC write,
+/// then the program itself.
 #[cold]
 #[inline(never)]
 fn relocate_all_deferred<'a, A: Arch, I: Image>(
     set: &Objects<'_, 'a>, img: &mut I, deferred_mask: u64, deferred_hi: bool,
     unique: &mut dyn UniqueRegistry, memo: &mut SymbolMemo<'_>,
 ) -> Result<(), Failure<'a>> {
-    for i in (0..set.objs.len()).rev() {
-        let needed = match u32::try_from(i).ok().and_then(|s| 1u64.checked_shl(s)) {
-            Some(bit) => deferred_mask & bit != 0,
-            None => deferred_hi,
-        };
-        if needed {
+    let needed = |i: usize| match u32::try_from(i).ok().and_then(|s| 1u64.checked_shl(s)) {
+        Some(bit) => deferred_mask & bit != 0,
+        None => deferred_hi,
+    };
+    let mut dep_deferred = false;
+    for i in (1..set.objs.len()).rev() {
+        if needed(i) {
+            dep_deferred = true;
             relocate_deferred::<A, I>(set, i, img, unique, memo).map_err(|error| Failure { obj: i, error })?;
         }
+    }
+    if dep_deferred {
+        refresh_ifunc_copies::<A, I>(set, needed, img, unique).map_err(|error| Failure { obj: 0, error })?;
+    }
+    if !set.objs.is_empty() && needed(0) {
+        relocate_deferred::<A, I>(set, 0, img, unique, memo).map_err(|error| Failure { obj: 0, error })?;
     }
     Ok(())
 }

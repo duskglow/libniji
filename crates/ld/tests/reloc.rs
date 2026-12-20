@@ -164,6 +164,8 @@ fn reloc_apply_x86_64_arithmetic() {
 enum Ev {
     /// A store into object `.0`; `.1`: it is a resolver's result.
     Store(usize, bool),
+    /// A COPY into object `.0` (pass 1 or post-IFUNC refresh).
+    Copy(usize),
     /// A resolver of object `.0` called.
     Call(usize),
 }
@@ -199,7 +201,9 @@ impl Image for Model {
     }
     fn copy(&mut self, to: u64, from: u64, len: u64) {
         let src = self.bytes(from, len as usize).to_vec();
-        self.store(to, &src);
+        let o = self.obj(to);
+        self.log.push(Ev::Copy(o));
+        self.bytes(to, src.len()).copy_from_slice(&src);
     }
     fn call(&mut self, resolver: u64) -> u64 {
         self.log.push(Ev::Call(self.obj(resolver)));
@@ -277,6 +281,7 @@ fn reloc_model_corpus_one_object_per_type() {
     for (sym, what) in [(&b"a_lifunc_ptr"[..], "IRELATIVE"), (&b"a_ifunc_ptr"[..], "64 bound to an IFUNC")] {
         let ifp = word(&mut m, bias(1) + sym_value(pa, sym));
         assert!(ifp > 0xabc0_0000_0000 && (m.spans[1].0..m.spans[1].1).contains(&(ifp - 0xabc0_0000_0000)), "{what} holds its resolver's result: {ifp:#x}");
+        assert_eq!(word(&mut m, bias(0) + sym_value(&files[0], sym)), ifp, "program COPY of {what} refreshed after pass 2");
     }
     // GLOB_DAT / JUMP_SLOT of every object hold S of the definition the scope finds first. Count
     // the relocations that need a resolver: each IRELATIVE, and each symbol reference bound to an IFUNC.

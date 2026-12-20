@@ -527,7 +527,9 @@ fn finish(
 }
 
 /// Pass 2 of start-time relocation: deferred IFUNC resolvers in reverse load order after every
-/// start-time object has completed pass 1. Cold: skipped when no object defers an IFUNC.
+/// start-time object has completed pass 1. Dependencies run first, then any program `COPY`
+/// overlapping a dependency's IFUNC-initialized slot is refreshed, then the program runs.
+/// Cold: skipped when no object defers an IFUNC.
 #[cold]
 #[inline(never)]
 fn relocate_start_deferred<'a>(
@@ -535,15 +537,25 @@ fn relocate_start_deferred<'a>(
     deferred_mask: u64, deferred_hi: bool,
     unique: &mut dyn niji_ld::symbols::UniqueRegistry, memo: &mut niji_ld::reloc::SymbolMemo<'_>,
 ) -> Result<(), niji_ld::reloc::Failure<'a>> {
-    for k in (0..n).rev().filter(|&k| Some(k) != interp) {
-        let needed = match u32::try_from(k).ok().and_then(|s| 1u64.checked_shl(s)) {
-            Some(bit) => deferred_mask & bit != 0,
-            None => deferred_hi,
-        };
-        if needed {
+    let needed = |k: usize| match u32::try_from(k).ok().and_then(|s| 1u64.checked_shl(s)) {
+        Some(bit) => deferred_mask & bit != 0,
+        None => deferred_hi,
+    };
+    let mut dep_deferred = false;
+    for k in (1..n).rev().filter(|&k| Some(k) != interp) {
+        if needed(k) {
+            dep_deferred = true;
             niji_ld::reloc::relocate_deferred::<Native, _>(set, k, &mut ProcImage, unique, memo)
                 .map_err(|error| niji_ld::reloc::Failure { obj: k, error })?;
         }
+    }
+    if dep_deferred {
+        niji_ld::reloc::refresh_ifunc_copies::<Native, _>(set, |d| Some(d) != interp && needed(d), &mut ProcImage, unique)
+            .map_err(|error| niji_ld::reloc::Failure { obj: 0, error })?;
+    }
+    if n > 0 && Some(0) != interp && needed(0) {
+        niji_ld::reloc::relocate_deferred::<Native, _>(set, 0, &mut ProcImage, unique, memo)
+            .map_err(|error| niji_ld::reloc::Failure { obj: 0, error })?;
     }
     Ok(())
 }

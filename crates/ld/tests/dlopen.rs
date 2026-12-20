@@ -943,7 +943,7 @@ int main(int argc, char **argv) {
         &d,
         "fifoprog",
         prog_src,
-        &["-nostdlib", "-fPIE", "-pie", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc"],
+        &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc"],
     );
     let o = Command::new("timeout").arg("15").arg(&p).arg(&fifo).arg(d.join("libok.so")).output().unwrap();
     assert_eq!(

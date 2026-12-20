@@ -219,21 +219,6 @@ fn listed_in(link: &[u8], st: &Stat, scratch: &mut [u8]) -> bool {
     search(path, rest)
 }
 
-/// Whether an ancestor directory `s` is trusted: a non-group/other-writable directory owned by
-/// root, or by an unmapped overflow UID outside the current user namespace (host root in a
-/// rootless namespace).
-fn ancestor_trusted(s: &Stat) -> bool {
-    if trust::dir_trusted(s.mode, s.uid) {
-        return true;
-    }
-    s.mode & trust::S_IFMT == trust::S_IFDIR
-        && s.mode & trust::GROUP_OTHER_WRITE == 0
-        && matches!(
-            niji::time::owner_map(&crate::sys::CSys, s.uid),
-            trust::OwnerMap::Unmapped(u) if u.uid() == s.uid
-        )
-}
-
 /// Walk every ancestor directory of `buf[..n]` (NUL-terminated at `buf[n]`) from `/` with
 /// `O_DIRECTORY | O_NOFOLLOW`, checking each via `fstat`. Returns the open immediate parent
 /// directory descriptor and the start offset of the final leaf component, or `None` on failure.
@@ -243,14 +228,14 @@ fn open_trusted_parent(buf: &mut [u8], n: usize) -> Option<(i64, usize)> {
     }
     let mut dirfd = crate::ffi_sys::niji_sys_openat(
         AT_FDCWD,
-        b"/\0".as_ptr().cast(),
+        c"/".as_ptr().cast(),
         i64::from(O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC),
         0,
     );
     if dirfd < 0 {
         return None;
     }
-    if !fstat(dirfd).is_some_and(|s| ancestor_trusted(&s)) {
+    if !fstat(dirfd).is_some_and(|s| trust::dir_trusted(s.mode, s.uid)) {
         let _ = crate::ffi_sys::niji_sys_close(dirfd);
         return None;
     }
@@ -283,7 +268,7 @@ fn open_trusted_parent(buf: &mut [u8], n: usize) -> Option<(i64, usize)> {
         if next < 0 {
             return None;
         }
-        if !fstat(next).is_some_and(|s| ancestor_trusted(&s)) {
+        if !fstat(next).is_some_and(|s| trust::dir_trusted(s.mode, s.uid)) {
             let _ = crate::ffi_sys::niji_sys_close(next);
             return None;
         }
