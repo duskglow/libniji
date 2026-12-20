@@ -335,7 +335,7 @@ symbol!(sym_xdrmem_create, "xdrmem_create", "29", "2.2.5", r##""##);
 mod xdr_streams {
     use core::cell::RefCell;
     use core::ffi::{c_char, c_int, c_uint};
-    use niji_boundary::posix::s04_strings::memcpy;
+    use niji_boundary::selftest::opaque;
     use niji_boundary::posix::s12_stdio as io;
     use niji_boundary::posix::s29_legacy::{Xdr, XdrOps};
     use niji_boundary::posix::s29_xdr_streams as xs;
@@ -370,7 +370,7 @@ mod xdr_streams {
             if k == 0 {
                 return -1;
             }
-            memcpy(b.cast(), p.data.get(p.off..).unwrap_or_default().as_ptr().cast(), k);
+            opaque::memcpy(b.cast(), p.data.get(p.off..).unwrap_or_default().as_ptr().cast(), k);
             p.off += k;
             k as c_int
         })
@@ -378,7 +378,7 @@ mod xdr_streams {
 
     extern "C" fn wr(_h: *mut c_char, b: *mut c_char, n: c_int) -> c_int {
         let mut v = vec![0u8; n as usize];
-        memcpy(v.as_mut_ptr().cast(), b.cast_const().cast(), v.len());
+        opaque::memcpy(v.as_mut_ptr().cast(), b.cast_const().cast(), v.len());
         PIPE.with_borrow_mut(|p| {
             p.writes.push(v);
             if p.fail_writes { -1 } else { n }
