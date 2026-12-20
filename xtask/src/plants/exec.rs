@@ -149,7 +149,7 @@ pub fn catcher(log: &str) -> String {
             compile = true;
         }
     }
-    let binary = binary.or(rerun.map(|args| format!("`{args}`")));
+    let binary = binary.or_else(|| rerun.as_ref().map(|args| format!("`{args}`")));
     match panic {
         Some((b, thread)) if thread != "main" && thread != "<unnamed>" => named(&b, &thread),
         Some((b, thread)) => format!("{} (a panic outside a named test, thread '{thread}')", b.or(binary).unwrap_or_else(|| "a binary the log does not name".into())),
