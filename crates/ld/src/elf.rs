@@ -290,7 +290,7 @@ pub enum ElfError {
     /// A version entry's revision is not 1.
     BadVersionRevision(Table, u16),
     /// A version chain ends (next offset 0) before its count (`DT_VERDEFNUM`, `DT_VERNEEDNUM`, `vd_cnt`,
-    /// `vn_cnt`) is reached; the offset of the entry whose chain ended early.
+    /// `vn_cnt`) is reached, or steps overlap or exceed the mapped table; the offset of the entry.
     VersionCount(Table, usize),
     /// A `versym` entry names a version index that no definition or requirement has (symbol, index).
     VersionIndex(u32, u16),
@@ -1834,7 +1834,7 @@ impl<'a> Dynamic<'a> {
     fn check_verdefs(&self, b: &'a [u8], num: u64) -> Result<u16, ElfError> {
         let be = self.be;
         let (h, w) = (|e: &[u8], o: usize| field16(e, o, be), |e: &[u8], o: usize| field32(e, o, be));
-        let (mut at, mut left, mut max) = (0usize, num, 1u16);
+        let (mut at, mut left, mut max, mut budget) = (0usize, num, 1u16, b.len());
         while left != 0 {
             let bad = ElfError::VersionTruncated(Table::Verdef, at);
             let e = b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>).ok_or(bad)?;
@@ -1842,10 +1842,12 @@ impl<'a> Dynamic<'a> {
                 return Err(ElfError::BadVersionRevision(Table::Verdef, h(e, 0)));
             }
             let (ndx, cnt, aux, next) = (h(e, 4), h(e, 6), w(e, 12), w(e, 16));
-            left = left.saturating_sub(1);
             let def = at;
+            let cost = VERDEF_SIZE.saturating_add(usize::from(cnt).saturating_mul(VERDAUX_SIZE));
+            budget = budget.checked_sub(cost).ok_or(ElfError::VersionCount(Table::Verdef, def))?;
+            left = left.saturating_sub(1);
             if left > 0 {
-                if next == 0 {
+                if next < VERDEF_STEP {
                     return Err(ElfError::VersionCount(Table::Verdef, def));
                 }
                 at = advance(def, next).ok_or(bad)?;
@@ -1854,12 +1856,13 @@ impl<'a> Dynamic<'a> {
             for k in (0..cnt).rev() {
                 let n = a.ok_or(ElfError::VersionTruncated(Table::Verdef, def))?;
                 let bad = ElfError::VersionTruncated(Table::Verdef, n);
-                let e = b.get(n..).and_then(<[u8]>::first_chunk::<8>).ok_or(bad)?;
+                let e = b.get(n..).and_then(<[u8]>::first_chunk::<VERDAUX_SIZE>).ok_or(bad)?;
                 if k > 0 {
-                    if w(e, 4) == 0 {
+                    let vda_next = w(e, 4);
+                    if vda_next < VERDAUX_STEP {
                         return Err(ElfError::VersionCount(Table::Verdef, def));
                     }
-                    a = Some(advance(n, w(e, 4)).ok_or(bad)?);
+                    a = Some(advance(n, vda_next).ok_or(bad)?);
                 }
                 self.check_string(u64::from(w(e, 0)))?;
             }
@@ -1873,18 +1876,20 @@ impl<'a> Dynamic<'a> {
     fn check_verneeds(&self, b: &'a [u8], num: u64) -> Result<u16, ElfError> {
         let be = self.be;
         let (h, w) = (|e: &[u8], o: usize| field16(e, o, be), |e: &[u8], o: usize| field32(e, o, be));
-        let (mut at, mut left, mut max) = (0usize, num, 1u16);
+        let (mut at, mut left, mut max, mut budget) = (0usize, num, 1u16, b.len());
         while left != 0 {
             let bad = ElfError::VersionTruncated(Table::Verneed, at);
-            let e = b.get(at..).and_then(<[u8]>::first_chunk::<16>).ok_or(bad)?;
+            let e = b.get(at..).and_then(<[u8]>::first_chunk::<VERNEED_SIZE>).ok_or(bad)?;
             if h(e, 0) != VER_CURRENT {
                 return Err(ElfError::BadVersionRevision(Table::Verneed, h(e, 0)));
             }
             let (cnt, file, aux, next) = (h(e, 2), w(e, 4), w(e, 8), w(e, 12));
-            left = left.saturating_sub(1);
             let need = at;
+            let cost = VERNEED_SIZE.saturating_add(usize::from(cnt).saturating_mul(VERNAUX_SIZE));
+            budget = budget.checked_sub(cost).ok_or(ElfError::VersionCount(Table::Verneed, need))?;
+            left = left.saturating_sub(1);
             if left > 0 {
-                if next == 0 {
+                if next < VERNEED_STEP {
                     return Err(ElfError::VersionCount(Table::Verneed, need));
                 }
                 at = advance(need, next).ok_or(bad)?;
@@ -1894,12 +1899,13 @@ impl<'a> Dynamic<'a> {
             for k in (0..cnt).rev() {
                 let n = a.ok_or(ElfError::VersionTruncated(Table::Verneed, need))?;
                 let bad = ElfError::VersionTruncated(Table::Verneed, n);
-                let e = b.get(n..).and_then(<[u8]>::first_chunk::<16>).ok_or(bad)?;
+                let e = b.get(n..).and_then(<[u8]>::first_chunk::<VERNAUX_SIZE>).ok_or(bad)?;
                 if k > 0 {
-                    if w(e, 12) == 0 {
+                    let vna_next = w(e, 12);
+                    if vna_next < VERNAUX_STEP {
                         return Err(ElfError::VersionCount(Table::Verneed, need));
                     }
-                    a = Some(advance(n, w(e, 12)).ok_or(bad)?);
+                    a = Some(advance(n, vna_next).ok_or(bad)?);
                 }
                 self.check_string(u64::from(w(e, 8)))?;
                 max = max.max(h(e, 6) & !VERSYM_HIDDEN);
@@ -1927,7 +1933,7 @@ impl<'a> Dynamic<'a> {
     pub fn verdef(&self) -> Result<Option<Verdefs<'a>>, ElfError> {
         let Some((addr, num)) = self.pair(dt::VERDEF, dt::VERDEFNUM)? else { return Ok(None) };
         let b = self.elf.bytes_from(addr)?;
-        Ok(Some(Verdefs { dynm: *self, rd: Rd { b, be: self.be }, off: 0, left: num, done: false }))
+        Ok(Some(Verdefs { dynm: *self, rd: Rd { b, be: self.be }, off: 0, left: num, budget: b.len(), done: false }))
     }
 
     /// The version requirements (`DT_VERNEED`, `DT_VERNEEDNUM` entries).
@@ -1938,7 +1944,7 @@ impl<'a> Dynamic<'a> {
     pub fn verneed(&self) -> Result<Option<Verneeds<'a>>, ElfError> {
         let Some((addr, num)) = self.pair(dt::VERNEED, dt::VERNEEDNUM)? else { return Ok(None) };
         let b = self.elf.bytes_from(addr)?;
-        Ok(Some(Verneeds { dynm: *self, rd: Rd { b, be: self.be }, off: 0, left: num, done: false }))
+        Ok(Some(Verneeds { dynm: *self, rd: Rd { b, be: self.be }, off: 0, left: num, budget: b.len(), done: false }))
     }
 
     /// The version tables found once, for an object whose [`Dynamic::versym`] succeeded (that walk
@@ -2018,7 +2024,13 @@ impl<'a> Versions<'a> {
                 return Some(Some(at));
             }
             left = left.saturating_sub(1);
+            if left == 0 {
+                break;
+            }
             let next = if BE { u32::from_be_bytes([e[16], e[17], e[18], e[19]]) } else { u32::from_le_bytes([e[16], e[17], e[18], e[19]]) };
+            if next < VERDEF_STEP {
+                return None;
+            }
             at = advance(at, next)?;
         }
         Some(None)
@@ -2041,7 +2053,11 @@ impl<'a> Versions<'a> {
                 return dynm.string(u64::from(rd.u32(aux).ok_or(bad)?)).map(Some);
             }
             if k.saturating_add(1) < self.ndef {
-                at = advance(at, rd.u32(at.checked_add(16).ok_or(bad)?).ok_or(bad)?).ok_or(bad)?;
+                let next = rd.u32(at.checked_add(16).ok_or(bad)?).ok_or(bad)?;
+                if next < VERDEF_STEP {
+                    return Err(ElfError::VersionCount(Table::Verdef, at));
+                }
+                at = advance(at, next).ok_or(bad)?;
             }
         }
         Ok(None)
@@ -2052,25 +2068,38 @@ impl<'a> Versions<'a> {
     ///
     /// # Errors
     ///
-    /// The string table's errors, or [`ElfError::VersionTruncated`] for an entry past the bytes.
+    /// The string table's errors, [`ElfError::VersionCount`] for a broken or overflowing chain,
+    /// or [`ElfError::VersionTruncated`] for an entry past the bytes.
     pub fn need_name(&self, dynm: &Dynamic<'a>, index: u16) -> Result<Option<&'a [u8]>, ElfError> {
         let rd = Rd { b: self.need, be: dynm.be };
         let mut at = 0usize;
+        let mut budget = self.need.len();
         for k in 0..self.nneed {
             let bad = ElfError::VersionTruncated(Table::Verneed, at);
             let cnt = rd.u16(at.checked_add(2).ok_or(bad)?).ok_or(bad)?;
-            let mut a = advance(at, rd.u32(at.checked_add(8).ok_or(bad)?).ok_or(bad)?).ok_or(bad)?;
+            let aux = rd.u32(at.checked_add(8).ok_or(bad)?).ok_or(bad)?;
+            let vn_next = rd.u32(at.checked_add(12).ok_or(bad)?).ok_or(bad)?;
+            let cost = VERNEED_SIZE.saturating_add(usize::from(cnt).saturating_mul(VERNAUX_SIZE));
+            budget = budget.checked_sub(cost).ok_or(ElfError::VersionCount(Table::Verneed, at))?;
+            let mut a = advance(at, aux).ok_or(bad)?;
             for j in 0..cnt {
                 let bad = ElfError::VersionTruncated(Table::Verneed, a);
                 if rd.u16(a.checked_add(6).ok_or(bad)?).ok_or(bad)? & !VERSYM_HIDDEN == index {
                     return dynm.string(u64::from(rd.u32(a.checked_add(8).ok_or(bad)?).ok_or(bad)?)).map(Some);
                 }
                 if j.saturating_add(1) < cnt {
-                    a = advance(a, rd.u32(a.checked_add(12).ok_or(bad)?).ok_or(bad)?).ok_or(bad)?;
+                    let next = rd.u32(a.checked_add(12).ok_or(bad)?).ok_or(bad)?;
+                    if next < VERNAUX_STEP {
+                        return Err(ElfError::VersionCount(Table::Verneed, at));
+                    }
+                    a = advance(a, next).ok_or(bad)?;
                 }
             }
             if k.saturating_add(1) < self.nneed {
-                at = advance(at, rd.u32(at.checked_add(12).ok_or(bad)?).ok_or(bad)?).ok_or(bad)?;
+                if vn_next < VERNEED_STEP {
+                    return Err(ElfError::VersionCount(Table::Verneed, at));
+                }
+                at = advance(at, vn_next).ok_or(bad)?;
             }
         }
         Ok(None)
@@ -2083,9 +2112,10 @@ impl<'a> Versions<'a> {
     /// is read as one little-endian record (LD-START-TABLE-WALKS: the iterators read field by field,
     /// each read checked, and found every requirement's file name).
     /// `None` (`f` may have seen a prefix) unless that walk meets no error:
-    /// a big-endian object, a record past the bytes, a revision other than 1, a zero or overflowing
-    /// link where another entry follows, or a name or file offset [`Dynamic::check_string`] would
-    /// not accept at once (a string table without a final NUL included); the caller then walks.
+    /// a big-endian object, a record past the bytes, a revision other than 1, a zero, overlapping,
+    /// or overflowing link where another entry follows, or a name or file offset
+    /// [`Dynamic::check_string`] would not accept at once (a string table without a final NUL
+    /// included); the caller then walks.
     pub(crate) fn each_name(&self, dynm: &Dynamic<'a>, mut f: impl FnMut(u16, bool, Option<&'a [u8]>)) -> Option<()> {
         let tab = dynm.strtab.filter(|t| t.last() == Some(&0) && !dynm.be)?;
         // In range of a table ending in a NUL: the string is terminated, as `Dynamic::string` reads it.
@@ -2095,38 +2125,44 @@ impl<'a> Versions<'a> {
         };
         let h = |e: &[u8], o: usize| e.get(o..).and_then(<[u8]>::first_chunk::<2>).map_or(0, |b| u16::from_le_bytes(*b));
         let w = |e: &[u8], o: usize| e.get(o..).and_then(<[u8]>::first_chunk::<4>).map_or(0, |b| u32::from_le_bytes(*b));
-        // The link to the next entry when one follows (`more`): non-zero and in range, as the iterators require.
-        let link = |at: usize, rel: u32, more: bool| if more { advance(at, rel).filter(|_| rel != 0) } else { Some(at) };
+        // The link to the next entry when one follows (`more`): at least `min` and in range, as the iterators require.
+        let link = |at: usize, rel: u32, min: u32, more: bool| if more { advance(at, rel).filter(|_| rel >= min) } else { Some(at) };
         let mut at = 0usize;
+        let mut budget = self.need.len();
         for k in 0..self.nneed {
-            let e = self.need.get(at..)?.first_chunk::<16>()?;
+            let e = self.need.get(at..)?.first_chunk::<VERNEED_SIZE>()?;
             let cnt = h(e, 2);
             if h(e, 0) != VER_CURRENT || string(w(e, 4)).is_none() {
                 return None;
             }
-            let next = link(at, w(e, 12), k.saturating_add(1) < self.nneed)?;
+            let cost = VERNEED_SIZE.checked_add(usize::from(cnt).checked_mul(VERNAUX_SIZE)?)?;
+            budget = budget.checked_sub(cost)?;
+            let next = link(at, w(e, 12), VERNEED_STEP, k.saturating_add(1) < self.nneed)?;
             let mut a = advance(at, w(e, 8));
             for j in 0..cnt {
-                let x = self.need.get(a?..)?.first_chunk::<16>()?;
+                let x = self.need.get(a?..)?.first_chunk::<VERNAUX_SIZE>()?;
                 f(h(x, 6) & !VERSYM_HIDDEN, false, Some(string(w(x, 8))?));
-                a = Some(link(a?, w(x, 12), j.saturating_add(1) < cnt)?);
+                a = Some(link(a?, w(x, 12), VERNAUX_STEP, j.saturating_add(1) < cnt)?);
             }
             at = next;
         }
         at = 0;
+        budget = self.def.len();
         for k in 0..self.ndef {
             let e = self.def.get(at..)?.first_chunk::<VERDEF_SIZE>()?;
             let (ndx, cnt) = (h(e, 4) & !VERSYM_HIDDEN, h(e, 6));
             if h(e, 0) != VER_CURRENT {
                 return None;
             }
-            let next = link(at, w(e, 16), k.saturating_add(1) < self.ndef)?;
+            let cost = VERDEF_SIZE.checked_add(usize::from(cnt).checked_mul(VERDAUX_SIZE)?)?;
+            budget = budget.checked_sub(cost)?;
+            let next = link(at, w(e, 16), VERDEF_STEP, k.saturating_add(1) < self.ndef)?;
             if cnt == 0 {
                 f(ndx, true, None);
             } else {
                 let a = advance(at, w(e, 12))?;
-                let x = self.def.get(a..)?.first_chunk::<8>()?;
-                link(a, w(x, 4), cnt > 1)?;
+                let x = self.def.get(a..)?.first_chunk::<VERDAUX_SIZE>()?;
+                link(a, w(x, 4), VERDAUX_STEP, cnt > 1)?;
                 f(ndx, true, Some(string(w(x, 0))?));
             }
             at = next;
@@ -2851,6 +2887,12 @@ impl Sym {
     }
 }
 
+/// Minimum forward byte step between consecutive non-overlapping version records.
+const VERDEF_STEP: u32 = 20;
+const VERDAUX_STEP: u32 = 8;
+const VERNEED_STEP: u32 = 16;
+const VERNAUX_STEP: u32 = 16;
+
 /// `off + rel` as a new offset in a version table, checked (`None` on overflow).
 fn advance(off: usize, rel: u32) -> Option<usize> {
     off.checked_add(usize::try_from(rel).ok()?)
@@ -2902,6 +2944,7 @@ pub struct Verdefs<'a> {
     rd: Rd<'a>,
     off: usize,
     left: u64,
+    budget: usize,
     done: bool,
 }
 
@@ -2917,9 +2960,11 @@ impl<'a> Verdefs<'a> {
         if version != VER_CURRENT {
             return Err(ElfError::BadVersionRevision(Table::Verdef, version));
         }
+        let cost = VERDEF_SIZE.saturating_add(usize::from(cnt).saturating_mul(VERDAUX_SIZE));
+        self.budget = self.budget.checked_sub(cost).ok_or(ElfError::VersionCount(Table::Verdef, at))?;
         self.left = self.left.saturating_sub(1);
         if self.left > 0 {
-            if next == 0 {
+            if next < VERDEF_STEP {
                 return Err(ElfError::VersionCount(Table::Verdef, at));
             }
             self.off = advance(at, next).ok_or(bad)?;
@@ -2949,7 +2994,7 @@ impl Verdefs<'_> {
             let def = at;
             if left > 0 {
                 let next = field32(e, 16, be);
-                let Some(n) = advance(def, next).filter(|_| next != 0) else { return false };
+                let Some(n) = advance(def, next).filter(|_| next >= VERDEF_STEP) else { return false };
                 at = n;
             }
             if field32(e, 8, be) == hash && field16(e, 6, be) != 0 && self.first_name_is(def, e, name) {
@@ -2975,7 +3020,7 @@ impl Verdefs<'_> {
             let def = at;
             if left > 0 {
                 let next = field32(e, 16, be);
-                let Some(n) = advance(def, next).filter(|_| next != 0) else { return h };
+                let Some(n) = advance(def, next).filter(|_| next >= VERDEF_STEP) else { return h };
                 at = n;
             }
             if field16(e, 6, be) != 0 {
@@ -3016,8 +3061,8 @@ impl Verdefs<'_> {
     fn first_name_is(&self, def: usize, e: &[u8; VERDEF_SIZE], name: &[u8]) -> bool {
         let be = self.rd.be;
         let Some(a) = advance(def, field32(e, 12, be)) else { return false };
-        let Some(x) = self.rd.b.get(a..).and_then(<[u8]>::first_chunk::<8>) else { return false };
-        if field16(e, 6, be) > 1 && (field32(x, 4, be) == 0 || advance(a, field32(x, 4, be)).is_none()) {
+        let Some(x) = self.rd.b.get(a..).and_then(<[u8]>::first_chunk::<VERDAUX_SIZE>) else { return false };
+        if field16(e, 6, be) > 1 && (field32(x, 4, be) < VERDAUX_STEP || advance(a, field32(x, 4, be)).is_none()) {
             return false;
         }
         self.dynm.string(u64::from(field32(x, 0, be))).is_ok_and(|s| s == name)
@@ -3065,7 +3110,7 @@ impl<'a> Verdauxes<'a> {
         let next = self.rd.u32(at.checked_add(4).ok_or(bad)?).ok_or(bad)?;
         self.left = self.left.saturating_sub(1);
         if self.left > 0 {
-            if next == 0 {
+            if next < VERDAUX_STEP {
                 return Err(ElfError::VersionCount(Table::Verdef, self.at));
             }
             self.off = Some(advance(at, next).ok_or(bad)?);
@@ -3115,6 +3160,7 @@ pub struct Verneeds<'a> {
     rd: Rd<'a>,
     off: usize,
     left: u64,
+    budget: usize,
     done: bool,
 }
 
@@ -3129,9 +3175,11 @@ impl<'a> Verneeds<'a> {
         if version != VER_CURRENT {
             return Err(ElfError::BadVersionRevision(Table::Verneed, version));
         }
+        let cost = VERNEED_SIZE.saturating_add(usize::from(cnt).saturating_mul(VERNAUX_SIZE));
+        self.budget = self.budget.checked_sub(cost).ok_or(ElfError::VersionCount(Table::Verneed, at))?;
         self.left = self.left.saturating_sub(1);
         if self.left > 0 {
-            if next == 0 {
+            if next < VERNEED_STEP {
                 return Err(ElfError::VersionCount(Table::Verneed, at));
             }
             self.off = advance(at, next).ok_or(bad)?;
@@ -3189,7 +3237,7 @@ impl<'a> Vernauxes<'a> {
         let (name, next) = (f32(8).ok_or(bad)?, f32(12).ok_or(bad)?);
         self.left = self.left.saturating_sub(1);
         if self.left > 0 {
-            if next == 0 {
+            if next < VERNAUX_STEP {
                 return Err(ElfError::VersionCount(Table::Verneed, self.at));
             }
             self.off = Some(advance(at, next).ok_or(bad)?);

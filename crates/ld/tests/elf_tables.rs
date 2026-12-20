@@ -471,6 +471,169 @@ fn verneed_malformed() {
 }
 
 #[test]
+fn verdef_verneed_dos_rejected_fast() {
+    // no spec clause: threat-model rule 4; overlapping links, excessive aux counts, shared aux
+    // chains exceeding table bytes, and missing next == 0 guards in Versions fail in O(bytes) time.
+    let span = spectest::elapsed::Span::start();
+
+    // 1. Overlapping vd_next = 1, vd_aux = 0, vd_cnt = 65535, vda_next = 1 on a 128 KiB image.
+    {
+        let mut m = image();
+        let big = 128 * 1024;
+        m.0.resize(big, 0);
+        // Extend PT_LOAD filesz and memsz to cover the resized image.
+        m.p64(64 + 32, big as u64);
+        m.p64(64 + 40, big as u64);
+        let at = 4096;
+        m.set(dt::VERDEF, at as u64);
+        m.set(dt::VERDEFNUM, 65536);
+        for off in at..at + 65536 {
+            m.p16(off, 1);
+            m.p16(off + 4, 2);
+            m.p16(off + 6, u16::MAX);
+            m.p32(off + 12, 0);
+            m.p32(off + 16, 1);
+        }
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let d = elf.dynamic().unwrap().unwrap();
+        assert_eq!(d.versym().unwrap_err(), ElfError::VersionCount(Table::Verdef, 0));
+        assert_eq!(d.verdef().unwrap().unwrap().next().unwrap().unwrap_err(), ElfError::VersionCount(Table::Verdef, 0));
+        let defs = d.verdef().unwrap().unwrap();
+        assert!(!defs.has_hashed(0x1234, b"V1"));
+        let _ = defs.hashes();
+    }
+
+    // 2. Overlapping vd_next = 1 with vd_cnt = 1 (catches step < VERDEF_SIZE even within budget).
+    {
+        let mut m = image();
+        m.set(dt::VERDEFNUM, 2);
+        m.p32(VERDEF_AT + 16, 1);
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let d = elf.dynamic().unwrap().unwrap();
+        assert_eq!(d.versym().unwrap_err(), ElfError::VersionCount(Table::Verdef, 0));
+        assert_eq!(d.verdef().unwrap().unwrap().next().unwrap().unwrap_err(), ElfError::VersionCount(Table::Verdef, 0));
+    }
+
+    // 3. Overlapping vda_next = 1 (catches step < VERDAUX_SIZE).
+    {
+        let mut m = image();
+        m.p32(VERDEF_AT + 76 + 4, 1);
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let d = elf.dynamic().unwrap().unwrap();
+        assert_eq!(d.versym().unwrap_err(), ElfError::VersionCount(Table::Verdef, 56));
+        let defs: Vec<_> = d.verdef().unwrap().unwrap().collect::<Result<_, _>>().unwrap();
+        let err = defs[2].names().collect::<Result<Vec<_>, _>>().unwrap_err();
+        assert_eq!(err, ElfError::VersionCount(Table::Verdef, 56));
+    }
+
+    // 4. Shared forward aux chain: non-overlapping vd_next = 20 and vda_next = 8 exceeding table size.
+    {
+        let mut m = image();
+        let sz = 4096usize;
+        m.0.resize(sz, 0);
+        m.p64(64 + 32, sz as u64);
+        m.p64(64 + 40, sz as u64);
+        let base = 1024usize;
+        let ndef = 50usize;
+        let aux_base = base + ndef * 20;
+        let naux = 100usize;
+        m.set(dt::VERDEF, base as u64);
+        m.set(dt::VERDEFNUM, ndef as u64);
+        for i in 0..ndef {
+            let at = base + i * 20;
+            m.p16(at, 1);
+            m.p16(at + 4, 2);
+            m.p16(at + 6, naux as u16);
+            m.p32(at + 12, (aux_base - at) as u32);
+            m.p32(at + 16, if i + 1 < ndef { 20 } else { 0 });
+        }
+        for j in 0..naux {
+            let at = aux_base + j * 8;
+            m.p32(at, 8);
+            m.p32(at + 4, if j + 1 < naux { 8 } else { 0 });
+        }
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let d = elf.dynamic().unwrap().unwrap();
+        assert!(matches!(d.versym().unwrap_err(), ElfError::VersionCount(Table::Verdef, _)));
+        let err = d.verdef().unwrap().unwrap().collect::<Result<Vec<_>, _>>().unwrap_err();
+        assert!(matches!(err, ElfError::VersionCount(Table::Verdef, _)));
+    }
+
+    // 5. Adversarial DT_VERNEED: overlapping vn_next = 1, vn_cnt = 65535, vna_next = 1, and shared auxes.
+    {
+        let mut m = image();
+        m.set(dt::VERNEEDNUM, 65536);
+        m.p16(VERNEED_AT + 2, u16::MAX);
+        m.p32(VERNEED_AT + 8, 0);
+        m.p32(VERNEED_AT + 12, 1);
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let d = elf.dynamic().unwrap().unwrap();
+        assert_eq!(d.versym().unwrap_err(), ElfError::VersionCount(Table::Verneed, 0));
+        assert_eq!(d.verneed().unwrap().unwrap().next().unwrap().unwrap_err(), ElfError::VersionCount(Table::Verneed, 0));
+    }
+    {
+        let mut m = image();
+        m.set(dt::VERNEEDNUM, 2);
+        m.p32(VERNEED_AT + 12, 1);
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let d = elf.dynamic().unwrap().unwrap();
+        assert_eq!(d.versym().unwrap_err(), ElfError::VersionCount(Table::Verneed, 0));
+        assert_eq!(d.verneed().unwrap().unwrap().next().unwrap().unwrap_err(), ElfError::VersionCount(Table::Verneed, 0));
+    }
+    {
+        let mut m = image();
+        m.p16(VERNEED_AT + 2, 2);
+        m.p32(VERNEED_AT + 28, 1);
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let d = elf.dynamic().unwrap().unwrap();
+        assert_eq!(d.versym().unwrap_err(), ElfError::VersionCount(Table::Verneed, 0));
+        let needs: Vec<_> = d.verneed().unwrap().unwrap().collect::<Result<_, _>>().unwrap();
+        let err = needs[0].auxes().collect::<Result<Vec<_>, _>>().unwrap_err();
+        assert_eq!(err, ElfError::VersionCount(Table::Verneed, 0));
+    }
+
+    // 6. Versions::def_name and Versions::need_name guard next == 0 and overlapping links.
+    {
+        let mut m = image();
+        m.set(dt::VERDEFNUM, 10);
+        m.p32(VERDEF_AT + 16, 0);
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let d = elf.dynamic().unwrap().unwrap();
+        let v = d.versions().unwrap().unwrap();
+        assert_eq!(v.def_name(&d, 99), Err(ElfError::VersionCount(Table::Verdef, 0)));
+    }
+    {
+        let mut m = image();
+        m.set(dt::VERDEFNUM, 1_000_000);
+        m.p32(VERDEF_AT + 16, 0);
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let d = elf.dynamic().unwrap().unwrap();
+        let v = d.versions().unwrap().unwrap();
+        assert_eq!(v.def_name(&d, 99), Err(ElfError::VersionCount(Table::Verdef, 0)));
+    }
+    {
+        let mut m = image();
+        m.set(dt::VERNEEDNUM, 10);
+        m.p32(VERNEED_AT + 12, 0);
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let d = elf.dynamic().unwrap().unwrap();
+        let v = d.versions().unwrap().unwrap();
+        assert_eq!(v.need_name(&d, 99), Err(ElfError::VersionCount(Table::Verneed, 0)));
+    }
+    {
+        let mut m = image();
+        m.p16(VERNEED_AT + 2, 2);
+        m.p32(VERNEED_AT + 28, 0);
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let d = elf.dynamic().unwrap().unwrap();
+        let v = d.versions().unwrap().unwrap();
+        assert_eq!(v.need_name(&d, 99), Err(ElfError::VersionCount(Table::Verneed, 0)));
+    }
+
+    span.end().assert_within("adversarial DT_VERDEF/DT_VERNEED DoS guard", std::time::Duration::from_secs(2));
+}
+
+#[test]
 fn version_tags_both_or_neither() {
     // no spec clause: D-27.8, an address tag without its count and the reverse.
     assert_eq!(with(|m| m.drop_tag(dt::VERDEFNUM)), ElfError::MissingDynamic(dt::VERDEFNUM));
