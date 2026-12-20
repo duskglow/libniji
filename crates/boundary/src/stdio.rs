@@ -463,9 +463,11 @@ fn with_cookie_call<T>(
     me: u32,
     f: impl FnOnce(&Glue, &'static [AtomicUsize], &mut Ext) -> T,
 ) -> T {
-    let file = tb::file_words_trusted(fp);
     let mut local = cookie_enter_local(ext);
-    let r = f(&Glue, file, &mut local);
+    let r = {
+        let file = tb::file_words_trusted(fp);
+        f(&Glue, file, &mut local)
+    };
     cookie_leave_local(fp, ext, &local, take, me);
     r
 }
@@ -767,7 +769,7 @@ pub fn fclose(fp: usize) -> KResult<()> {
     // the release: the close may run a cookie function that creates a thread.
     niji_rt::with_mode!(m => lock.lock_in(m, &CSys, me));
     if tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_))) {
-        return fclose_cookie(fp, file, lock, ext, me);
+        return fclose_cookie(fp, ext, me);
     }
     let r = tb::with_stream_ext(ext, |e| sc::close(&Glue, file, e));
     niji_rt::with_mode!(m => lock.unlock_in(m, &CSys, me));
@@ -781,12 +783,16 @@ pub fn fclose(fp: usize) -> KResult<()> {
 /// callbacks neither alias `Slot::ext` nor UAF `Slot` on re-entrant `fclose`.
 #[cold]
 #[inline(never)]
-fn fclose_cookie(fp: usize, file: &[AtomicUsize], lock: &StreamLock, ext: usize, me: u32) -> KResult<()> {
+fn fclose_cookie(fp: usize, ext: usize, me: u32) -> KResult<()> {
     slot_enter(ext);
-    let mut local = tb::with_stream_ext(ext, |e| *e);
-    let r = sc::close(&Glue, file, &mut local);
-    tb::with_stream_ext(ext, |slot| *slot = local);
-    niji_rt::with_mode!(m => lock.unlock_in(m, &CSys, me));
+    let r = {
+        let file = tb::file_words_trusted(fp);
+        let mut local = tb::with_stream_ext(ext, |e| *e);
+        let r = sc::close(&Glue, file, &mut local);
+        tb::with_stream_ext(ext, |slot| *slot = local);
+        niji_rt::with_mode!(m => Glue.lock_of(ext).unlock_in(m, &CSys, me));
+        r
+    };
     if standard_fd(fp).is_none() {
         release_slot(fp, ext);
     }
@@ -815,7 +821,7 @@ pub fn freopen(path: KResult<Option<KStr<'_>>>, mode: KResult<&[u8]>, fp: usize)
     let me = Glue.tid();
     lock.lock(&CSys, me);
     if tb::with_stream_ext(ext_addr, |e| matches!(e.kind, Kind::Cookie(_))) {
-        return freopen_cookie(path, &m, fp, file, (lock, me), ext_addr);
+        return freopen_cookie(path, &m, fp, ext_addr, me);
     }
     let result = tb::with_stream_ext(ext_addr, |ext| freopen_body(path, &m, fp, file, ext));
     lock.unlock(&CSys, me);
@@ -829,19 +835,22 @@ fn freopen_cookie(
     path: Option<KStr<'_>>,
     m: &sc::Mode,
     fp: usize,
-    file: &[AtomicUsize],
-    lock: (&StreamLock, u32),
     ext_addr: usize,
+    me: u32,
 ) -> KResult<usize> {
     slot_enter(ext_addr);
-    let mut local = tb::with_stream_ext(ext_addr, |e| *e);
-    let r = freopen_body(path, m, fp, file, &mut local);
-    tb::with_stream_ext(ext_addr, |slot| {
-        if slot.kind != Kind::Closed {
-            *slot = local;
-        }
-    });
-    lock.0.unlock(&CSys, lock.1);
+    let r = {
+        let file = tb::file_words_trusted(fp);
+        let mut local = tb::with_stream_ext(ext_addr, |e| *e);
+        let r = freopen_body(path, m, fp, file, &mut local);
+        tb::with_stream_ext(ext_addr, |slot| {
+            if slot.kind != Kind::Closed {
+                *slot = local;
+            }
+        });
+        Glue.lock_of(ext_addr).unlock(&CSys, me);
+        r
+    };
     slot_leave(fp, ext_addr);
     r
 }
@@ -1615,19 +1624,20 @@ pub fn fread(out: KResult<&mut [u8]>, fp: usize, how: Locking) -> niji::stream::
     match room {
         Some(p) => match tb::with_stream_ext(ext, |e| sc::read_front(&Glue, file, e, p, out)) {
             Some(n) => niji::stream::Transfer { done: n, error: None },
-            None => fread_engine(out, fp, file, ext),
+            None => fread_engine(out, fp, ext),
         },
-        None => fread_engine(out, fp, file, ext),
+        None => fread_engine(out, fp, ext),
     }
 }
 
-/// [`fread`]'s engine call for a sealed record `ext` of `file` whose lock is held or needed by
+/// [`fread`]'s engine call for a sealed record `ext` of `fp` whose lock is held or needed by
 /// none: exactly what [`with`] runs then.
 #[inline(never)]
-fn fread_engine(out: &mut [u8], fp: usize, file: &[AtomicUsize], ext: usize) -> niji::stream::Transfer {
+fn fread_engine(out: &mut [u8], fp: usize, ext: usize) -> niji::stream::Transfer {
     if tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_))) {
         return with_cookie_call(fp, ext, false, 0, |g, f_words, e| sc::read(g, f_words, e, out));
     }
+    let file = tb::file_words_trusted(fp);
     tb::with_stream_ext(ext, |e| sc::read(&Glue, file, e, out))
 }
 

@@ -16,8 +16,8 @@ use std::ffi::CString;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use niji_abi::ctypes::{c_char, c_int};
-use niji_abi::layout::{cookie_io_functions_t, FILE};
+use niji_abi::ctypes::{c_char, c_int, c_void};
+use niji_abi::layout::{cookie_io_functions_t, va_list, FILE};
 use niji_boundary::errno;
 use niji_boundary::posix::s04_strings as st;
 use niji_boundary::posix::s12_stdio as x;
@@ -29,6 +29,7 @@ const EBADF: i32 = 9;
 const EIO: i32 = 5;
 const SEEK_SET: c_int = 0;
 const SEEK_CUR: c_int = 1;
+const IOLBF: c_int = 1;
 const PROBE: &str = "NIJI_COOKIE_REENTRANT_PROBE";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -37,6 +38,7 @@ enum WriteAction {
     ReentrantOps,
     FailOnce,
     ReentrantFclose,
+    ReentrantFprintf,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -82,6 +84,7 @@ struct CookieState {
     saw_second_fclose: c_int,
     saw_second_fclose_errno: i32,
     saw_blocks_after_inner_fclose: i64,
+    saw_inner_fprintf: [c_int; 3],
 }
 
 impl CookieState {
@@ -109,6 +112,7 @@ impl CookieState {
             saw_second_fclose: -99,
             saw_second_fclose_errno: 0,
             saw_blocks_after_inner_fclose: -99,
+            saw_inner_fprintf: [-99; 3],
         }
     }
 }
@@ -127,6 +131,25 @@ fn with_state<T>(id: usize, f: impl FnOnce(&mut CookieState) -> T) -> T {
 
 fn fp_of(addr: usize) -> *mut FILE {
     with_exposed_provenance_mut(addr)
+}
+
+fn stream_vfprintf_ints(fp: *mut FILE, fmt: &str, args: &[u64]) -> c_int {
+    let mut words = args.to_vec();
+    words.push(0);
+    let area: Vec<u128> = words
+        .chunks(2)
+        .map(|c| u128::from(c[0]) | (u128::from(*c.get(1).unwrap_or(&0)) << 64))
+        .collect();
+    let mut ap = va_list {
+        gp_offset: 48,
+        fp_offset: 304,
+        overflow_arg_area: area.as_ptr().expose_provenance(),
+        reg_save_area: 0,
+    };
+    let f = CString::new(fmt).unwrap();
+    let rc = x::vfprintf(fp, f.as_ptr().cast::<c_char>(), (&raw mut ap).cast::<c_void>());
+    let _ = area;
+    rc
 }
 
 extern "C" fn cb_write(id: usize, buf: *const c_char, n: usize) -> isize {
@@ -180,6 +203,13 @@ extern "C" fn cb_write(id: usize, buf: *const c_char, n: usize) -> isize {
                 s.saw_second_fclose = rc2;
                 s.saw_second_fclose_errno = err2;
             });
+        }
+        WriteAction::ReentrantFprintf => {
+            let fp = fp_of(fp_addr);
+            let r0 = stream_vfprintf_ints(fp, "X=%u|Y=%u|Z=%u", &[1, 2, 3]);
+            let r1 = stream_vfprintf_ints(fp, "P=%o|Q=%o|R=%o", &[4, 5, 6]);
+            let r2 = stream_vfprintf_ints(fp, "M=%u", &[7]);
+            with_state(id, |s| s.saw_inner_fprintf = [r0, r1, r2]);
         }
         WriteAction::None | WriteAction::FailOnce => {}
     }
@@ -620,4 +650,51 @@ fn cookie_fclose_lifecycle_and_slot_reuse() {
     }
     assert!(reused, "allocator should reuse freed FILE slot addresses across 64 open/close cycles");
     let _ = null_mut::<FILE>();
+}
+
+fn check_reentrant_fprintf_past_plan_slot_after() {
+    let b0 = selftest::caller_blocks();
+    let id = new_state(b"");
+    let fp = open_cookie(id, "w");
+    assert_eq!(x::setvbuf(fp, null_mut(), IOLBF, 0), 0);
+
+    // Exceed PlanSlot::AFTER (8) formatted calls on the same format string before triggering
+    // re-entrant vfprintf inside the cookie write callback mid-call.
+    let fmt = "outer=%d\nmid=%d\ntail=%x\n";
+    for i in 0..12u64 {
+        let want = format!("outer={i}\nmid={}\ntail={i:x}\n", i + 100);
+        assert_eq!(stream_vfprintf_ints(fp, fmt, &[i, i + 100, i]), want.len() as c_int);
+    }
+
+    with_state(id, |s| {
+        s.written.clear();
+        s.write_action = WriteAction::ReentrantFprintf;
+    });
+    let rc = stream_vfprintf_ints(fp, fmt, &[12, 34, 0x2a]);
+    assert_eq!(rc, "outer=12\nmid=34\ntail=2a\n".len() as c_int);
+    assert_eq!(x::fclose(fp), 0);
+
+    with_state(id, |s| {
+        assert_eq!(s.saw_inner_fprintf, [11, 11, 3]);
+        assert_eq!(
+            s.written.as_slice(),
+            b"outer=12\nmid=X=1|Y=2|Z=3P=4|Q=5|R=6M=734\ntail=2a\n",
+            "re-entrant fprintf must not alias or corrupt outer format plan"
+        );
+    });
+    assert_eq!(selftest::caller_blocks(), b0);
+}
+
+/// s12_3_c_3, s12_6: re-entrant `vfprintf` inside a `fopencookie` write callback after
+/// `PlanSlot::AFTER` formatted calls must not alias or overwrite the outer call's cached plan.
+#[test]
+fn reentrant_fprintf_past_plan_slot_after() {
+    run_alone(
+        "reentrant_fprintf_past_plan_slot_after",
+        "fprintf_plan_alone",
+        check_reentrant_fprintf_past_plan_slot_after,
+    );
+    if std::env::var(PROBE).is_err() {
+        run_shared(check_reentrant_fprintf_past_plan_slot_after);
+    }
 }

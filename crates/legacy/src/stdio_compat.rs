@@ -2032,9 +2032,8 @@ fn with_cookie_locked<E: Env, R>(
     env: &E,
     fp: usize,
     ext_addr: usize,
-    lock: &StreamLock,
     me: u32,
-    f: impl FnOnce(&mut Ext) -> R,
+    f: impl FnOnce(&[AtomicUsize], &mut Ext) -> R,
 ) -> R {
     struct Pin<'a, E: Env> {
         env: &'a E,
@@ -2048,19 +2047,22 @@ fn with_cookie_locked<E: Env, R>(
     }
     struct Unlock<'a, E: Env> {
         env: &'a E,
-        lock: &'a StreamLock,
+        ext: usize,
         me: u32,
     }
     impl<E: Env> Drop for Unlock<'_, E> {
         fn drop(&mut self) {
-            self.lock.unlock(self.env.sys(), self.me);
+            self.env.lock_of(self.ext).unlock(self.env.sys(), self.me);
         }
     }
     env.cookie_enter(ext_addr);
     let _pin = Pin { env, fp, ext: ext_addr };
-    let _unlock = Unlock { env, lock, me };
+    let _unlock = Unlock { env, ext: ext_addr, me };
     let mut local = env.with_ext(ext_addr, |e| *e);
-    let r = f(&mut local);
+    let r = {
+        let file = env.file_at(fp);
+        f(file, &mut local)
+    };
     env.with_ext(ext_addr, |slot| {
         if slot.kind != Kind::Closed {
             *slot = local;
@@ -2190,7 +2192,7 @@ pub fn flush_all<E: Env>(env: &E) -> KResult<()> {
             let Some((lock, ext_addr)) = parts(env, file) else { return };
             lock.lock(env.sys(), me);
             let r = if env.with_ext(ext_addr, |e| matches!(e.kind, Kind::Cookie(_))) {
-                flush_cookie_in_list(env, fp, file, ext_addr, lock, me)
+                flush_cookie_in_list(env, fp, ext_addr, me)
             } else {
                 let r = env.with_ext(ext_addr, |e| flush_if_writing(env, file, e));
                 lock.unlock(env.sys(), me);
@@ -2218,15 +2220,8 @@ fn flush_if_writing<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KRe
 /// Flush a `Kind::Cookie` stream visited by [`flush_all`], pinning the slot across callbacks.
 #[cold]
 #[inline(never)]
-fn flush_cookie_in_list<E: Env>(
-    env: &E,
-    fp: usize,
-    file: &[AtomicUsize],
-    ext_addr: usize,
-    lock: &StreamLock,
-    me: u32,
-) -> KResult<()> {
-    with_cookie_locked(env, fp, ext_addr, lock, me, |e| {
+fn flush_cookie_in_list<E: Env>(env: &E, fp: usize, ext_addr: usize, me: u32) -> KResult<()> {
+    with_cookie_locked(env, fp, ext_addr, me, |file, e| {
         if e.state.role() == Role::Writing { flush(env, file, e) } else { Ok(()) }
     })
 }
@@ -2248,7 +2243,7 @@ pub fn release_buffers<E: Env>(env: &E) {
                 lock.lock(env.sys(), me);
                 let is_cookie = env.with_ext(ext_addr, |e| matches!(e.kind, Kind::Cookie(_)));
                 if is_cookie {
-                    with_cookie_locked(env, fp, ext_addr, lock, me, |e| release_buffer(env, file, e));
+                    with_cookie_locked(env, fp, ext_addr, me, |file, e| release_buffer(env, file, e));
                 } else {
                     env.with_ext(ext_addr, |e| release_buffer(env, file, e));
                     lock.unlock(env.sys(), me);
@@ -2331,7 +2326,7 @@ fn flush_lbf_one<E: Env>(env: &E, fp: usize, me: u32, try_only: bool) {
         return;
     }
     if is_cookie {
-        with_cookie_locked(env, fp, ext_addr, lock, me, |e| {
+        with_cookie_locked(env, fp, ext_addr, me, |file, e| {
             let _ = cookie_flush(env, file, e);
         });
     } else {
