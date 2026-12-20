@@ -130,13 +130,16 @@ void *dep_tls_addr(void) { return &dep_tls; }
 int inner_val(void) { return 77; }
 __attribute__((constructor)) static void c(void) { ctor_log[n_log++] = 80; }
 #elif KIND == 9
-/* DSO whose Pass 2 IFUNC resolvers re-entrantly call dlopen, dlsym, dladdr, and failing dlopen */
+/* DSO whose Pass 2 IFUNC resolvers re-entrantly call dlopen, dlsym, dladdr, failing dlopen, and self-dlopen */
 extern void *reent_inner_handle;
-extern int reent_inner_rc, reent_self_listed, reent_inner_listed, reent_dladdr_ok, reent_fail_null;
+extern int reent_inner_rc, reent_self_listed, reent_inner_listed, reent_dladdr_ok, reent_fail_null, reent_self_noload_null, reent_self_global_null;
 static int impl1(void) { return 100 + reent_inner_rc; }
 static int impl2(void) { return 200 + reent_inner_rc; }
 static void *resolve1(void) {
     char p[4200];
+    snprintf(p, sizeof p, "%s/libifunc_reent.so", dir);
+    reent_self_noload_null = (dlopen(p, RTLD_NOW | RTLD_NOLOAD) == NULL);
+    reent_self_global_null = (dlopen(p, RTLD_NOW | RTLD_GLOBAL) == NULL);
     snprintf(p, sizeof p, "%s/libinner.so", dir);
     void *h = dlopen(p, RTLD_NOW | RTLD_GLOBAL);
     reent_inner_handle = h;
@@ -167,6 +170,18 @@ __attribute__((constructor)) static void c(void) { ctor_log[n_log++] = 90; }
 __attribute__((constructor)) static void c(void) { ctor_log[n_log++] = 100; }
 __attribute__((destructor)) static void d(void) { ctor_log[n_log++] = 101; }
 int good_arr_fn(void) { return 10; }
+#elif KIND == 11
+/* DSO whose Pass 2 IFUNC resolver pauses on slow_in/slow_out so another thread can fork() mid-Pass-2 */
+static int slow_ifunc_impl(void) { return 111; }
+static void *slow_ifunc_resolve(void) {
+    if (slow_in >= 0) {
+        char b = 1;
+        if (write(slow_in, &b, 1) != 1 || read(slow_out, &b, 1) != 1) abort();
+    }
+    return (void *)slow_ifunc_impl;
+}
+int slow_ifunc_fn(void) __attribute__((ifunc("slow_ifunc_resolve")));
+int (*slow_ifunc_ptr)(void) = slow_ifunc_fn;
 #endif
 "#;
 
@@ -182,7 +197,7 @@ const PROG: &str = r#"#define _GNU_SOURCE
 #include <unistd.h>
 int resolver_saw[16], ctor_saw[16], ctor_log[64], n_log, slow_in, slow_out;
 void *reent_inner_handle;
-int reent_inner_rc, reent_self_listed, reent_inner_listed, reent_dladdr_ok, reent_fail_null;
+int reent_inner_rc, reent_self_listed, reent_inner_listed, reent_dladdr_ok, reent_fail_null, reent_self_noload_null, reent_self_global_null;
 void *tls_addr;
 char dir[4096];
 #define FAIL(n, ...) do { fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); return n; } while (0)
@@ -338,6 +353,9 @@ static int reentrant_ifunc(void) {
     if (reent_inner_rc != 77) FAIL(53, "dlsym(inner_val) inside IFUNC resolver gave %d, want 77", reent_inner_rc);
     if (!reent_dladdr_ok) FAIL(54, "dladdr on nested DSO inside IFUNC resolver failed");
     if (!reent_fail_null) FAIL(55, "nested failing dlopen inside IFUNC resolver did not return NULL");
+    if (!reent_self_noload_null) FAIL(66, "in-flight self dlopen(RTLD_NOLOAD) unexpectedly matched");
+    if (!reent_self_global_null) FAIL(67, "in-flight self dlopen(RTLD_NOW|RTLD_GLOBAL) unexpectedly matched");
+    if (dlsym(RTLD_DEFAULT, "reent_ptr") != NULL) FAIL(68, "in-flight self dlopen(RTLD_GLOBAL) leaked outer DSO into global scope");
     if (reent_self_listed != 0) FAIL(56, "outer DSO was published before its IFUNC resolver finished");
     if (reent_inner_listed == 0) FAIL(57, "nested DSO was not published during outer IFUNC resolver");
     if (n_log != 2 || ctor_log[0] != 80 || ctor_log[1] != 90) FAIL(58, "ctor order: n=%d [%d, %d]", n_log, ctor_log[0], ctor_log[1]);
@@ -364,6 +382,40 @@ static int reentrant_ifunc(void) {
     int (*inner_fn)(void) = (int (*)(void))dlsym(reent_inner_handle, "inner_val");
     if (!inner_fn || inner_fn() != 77) FAIL(63, "inner DSO corrupted after closing outer");
     if (dlclose(reent_inner_handle) != 0) FAIL(64, "dlclose inner: %s", dlerror());
+    return 0;
+}
+
+static void *slow_ifunc_opener(void *a) { (void)a; return dlopen(at("libslow_ifunc.so"), RTLD_NOW); }
+static int fork_ifunc(void) {
+    int in[2], out[2];
+    if (pipe(in) || pipe(out)) FAIL(92, "pipe");
+    slow_in = in[1]; slow_out = out[0];
+    pthread_t t; char b;
+    if (pthread_create(&t, 0, slow_ifunc_opener, 0) != 0) FAIL(93, "pthread_create");
+    if (read(in[0], &b, 1) != 1) FAIL(94, "the slow IFUNC resolver did not start");
+    pid_t pid = fork();
+    if (pid == 0) {
+        alarm(60);
+        slow_in = -1;
+        if (dlopen(at("libslow_ifunc.so"), RTLD_NOW | RTLD_NOLOAD) != NULL) _exit(11);
+        void *h = dlopen(at("libslow_ifunc.so"), RTLD_NOW);
+        if (!h) _exit(12);
+        int (**p)(void) = (int (**)(void))dlsym(h, "slow_ifunc_ptr");
+        if (!p || !*p || (*p)() != 111) _exit(13);
+        if (dlclose(h) != 0) _exit(14);
+        _exit(0);
+    }
+    if (pid < 0) FAIL(95, "fork");
+    int st = 0;
+    if (waitpid(pid, &st, 0) != pid || !WIFEXITED(st) || WEXITSTATUS(st) != 0) FAIL(96, "child failed after fork mid-Pass-2 (status %#x)", st);
+    b = 1;
+    if (write(out[1], &b, 1) != 1) FAIL(97, "release");
+    void *h = 0;
+    pthread_join(t, &h);
+    if (!h) FAIL(98, "parent slow_ifunc dlopen failed");
+    int (**p)(void) = (int (**)(void))dlsym(h, "slow_ifunc_ptr");
+    if (!p || !*p || (*p)() != 111) FAIL(99, "parent slow_ifunc_ptr failed");
+    if (dlclose(h) != 0) FAIL(100, "parent dlclose failed");
     return 0;
 }
 
@@ -400,6 +452,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[2], "concurrent")) return concurrent();
     if (!strcmp(argv[2], "fork")) return forking();
     if (!strcmp(argv[2], "reentrant_ifunc")) return reentrant_ifunc();
+    if (!strcmp(argv[2], "fork_ifunc")) return fork_ifunc();
     if (!strcmp(argv[2], "malformed_arrays")) return malformed_arrays();
     return 3;
 }
@@ -443,6 +496,7 @@ fn corpus(d: &Path, ld: &Path, libc: &Path, crt1: &Path) -> PathBuf {
     kinds.push(("libinner.so".into(), "-DKIND=8".into()));
     kinds.push(("libifunc_reent.so".into(), "-DKIND=9".into()));
     kinds.push(("libgood_arr.so".into(), "-DKIND=10".into()));
+    kinds.push(("libslow_ifunc.so".into(), "-DKIND=11".into()));
     for (out, defs) in &kinds {
         let mut flags: Vec<&str> = shared.to_vec();
         flags.extend(defs.split(' '));
@@ -545,6 +599,7 @@ fn s27_1_c_1_ifunc_resolver_reentrant_dlopen_and_dlsym() {
     let Some((d, ld, libc, crt1)) = setup("reent_ifunc") else { return };
     let prog = corpus(&d, &ld, &libc, &crt1);
     run(&d, &ld, &prog, "reentrant_ifunc");
+    run(&d, &ld, &prog, "fork_ifunc");
     std::fs::remove_dir_all(&d).ok();
 }
 

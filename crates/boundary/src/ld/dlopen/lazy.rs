@@ -141,7 +141,7 @@ fn bind_locked(handle: usize, index: usize) -> (usize, Bound) {
         let start = l.start_global();
         let space = l.nodes[i].ns.get();
         let found = l.with_unique_mut(|table| {
-            let mut uniq = Uniq { table, syms, start, binds: None, space, nodes: &l.nodes };
+            let mut uniq = Uniq { table, syms, start, binds: None, space, nodes: &l.nodes, tag: 0 };
             symbols::lookup(syms, Scope::global(&buf[..len]), &Request::new(name, want), &mut uniq)
         });
         let Ok(Some(f)) = found.map(|f| f.filter(|f| f.def.st.kind() != STT_TLS)) else { undefined(l, i, name, want) };

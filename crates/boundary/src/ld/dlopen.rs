@@ -104,17 +104,119 @@ type Names = Arena<u8, NAMES, NAMES_GENS>;
 const DEPS: usize = 16 * 1024;
 const DEPS_GENS: usize = 18;
 type Deps = Arena<u32, DEPS, DEPS_GENS>;
+/// One `STB_GNU_UNIQUE` binding entry: key offset/lengths in [`Unique::bytes`], bound definition,
+/// pending `load_set` attempt tag (`0` once committed), and `alive` flag (cleared on unwind/unload
+/// so reused object slots can never match stale definitions).
+#[derive(Clone, Copy)]
+struct UniqueRow {
+    hash: u32,
+    at: usize,
+    name_len: usize,
+    version_len: usize,
+    found: SymFound,
+    pending_tag: u64,
+    alive: bool,
+}
+
 /// The unique-symbol table: (name, version) keys and the bytes of their strings, each in its own
 /// mapping that grows as needed (no count of unique names is too many; C++ libraries define
 /// hundreds). Only a failed mapping makes the binding that needed the entry fail, with a text that
-/// says memory ran out.
-type Unique = reloc::GrowTable<MapStack<reloc::UniqueEntry>, MapStack<u8>>;
+/// says memory ran out. All-zero is the empty table.
+#[repr(C)]
+struct Unique {
+    entries: MapStack<UniqueRow>,
+    bytes: MapStack<u8>,
+}
 
-/// A [`reloc::Stack`] in an anonymous private mapping of its own, moved and grown by `mremap` (the
+impl Unique {
+    fn len(&self) -> usize {
+        self.entries.items().len()
+    }
+
+    fn truncate(&mut self, n: usize) {
+        if let Some(e) = self.entries.items().get(n) {
+            let at = e.at;
+            self.entries.truncate(n);
+            self.bytes.truncate(at);
+        }
+    }
+
+    fn find_where(&self, name: &[u8], version: &[u8], my_tag: u64, keep: impl Fn(&SymFound, bool) -> bool) -> Option<SymFound> {
+        let hash = symbols::gnu_hash(name);
+        let bytes = self.bytes.items();
+        let key = |e: &UniqueRow| -> Option<(&[u8], &[u8])> {
+            let mid = e.at.checked_add(e.name_len)?;
+            Some((bytes.get(e.at..mid)?, bytes.get(mid..mid.checked_add(e.version_len)?)?))
+        };
+        self.entries
+            .items()
+            .iter()
+            .find(|e| e.alive && (e.pending_tag == 0 || e.pending_tag == my_tag) && e.hash == hash && e.name_len == name.len() && keep(&e.found, e.pending_tag != 0) && key(e) == Some((name, version)))
+            .map(|e| e.found)
+    }
+
+    fn record(&mut self, name: &[u8], version: &[u8], found: SymFound, pending_tag: u64) -> Result<(), LookupError> {
+        let at = self.bytes.items().len();
+        if !self.bytes.try_extend(name) || !self.bytes.try_extend(version) {
+            self.bytes.truncate(at);
+            return Err(LookupError::NoMemory);
+        }
+        let row = UniqueRow { hash: symbols::gnu_hash(name), at, name_len: name.len(), version_len: version.len(), found, pending_tag, alive: true };
+        if !self.entries.try_extend(&[row]) {
+            self.bytes.truncate(at);
+            return Err(LookupError::NoMemory);
+        }
+        Ok(())
+    }
+
+    /// Committed, alive defining objects recorded from index `from`.
+    fn committed_owners(&self, from: usize) -> impl Iterator<Item = usize> + '_ {
+        self.entries.items().get(from..).unwrap_or(&[]).iter().filter(|e| e.alive && e.pending_tag == 0).map(|e| e.found.obj)
+    }
+
+    /// Commit every alive entry recorded under `tag` and report each defining object.
+    fn commit_tag(&mut self, tag: u64, mut on_owner: impl FnMut(usize)) {
+        for e in self.entries.items_mut() {
+            if e.alive && e.pending_tag == tag {
+                e.pending_tag = 0;
+                on_owner(e.found.obj);
+            }
+        }
+    }
+
+    /// Invalidate entries recorded under `tag` or defined by objects in `base..k`.
+    fn purge_tag(&mut self, tag: u64, base: usize, k: usize) {
+        for e in self.entries.items_mut() {
+            if e.alive && ((tag != 0 && e.pending_tag == tag) || (base..k).contains(&e.found.obj)) {
+                e.alive = false;
+            }
+        }
+    }
+
+    /// Invalidate entries defined by object `obj`.
+    fn purge_obj(&mut self, obj: usize) {
+        for e in self.entries.items_mut() {
+            if e.alive && e.found.obj == obj {
+                e.alive = false;
+            }
+        }
+    }
+
+    /// Invalidate every uncommitted entry (e.g. after `fork` abandons another thread's Pass 2 load).
+    fn purge_pending(&mut self) {
+        for e in self.entries.items_mut() {
+            if e.alive && e.pending_tag != 0 {
+                e.alive = false;
+            }
+        }
+    }
+}
+
+/// A growable stack in an anonymous private mapping of its own, moved and grown by `mremap` (the
 /// loader runs under its lock and calls no allocator). All zero is the empty stack, as the zeroed
 /// `Loader` holds it. The mapping is never released: a namespace's table lives as long as it.
 #[derive(Debug)]
-pub(super) struct MapStack<T> {
+struct MapStack<T> {
     at: usize,
     len: usize,
     cap: usize,
@@ -143,9 +245,19 @@ impl<T: Copy> MapStack<T> {
         self.cap = bytes.checked_div(size).unwrap_or(0);
         true
     }
-}
 
-impl<T: Copy> reloc::Stack<T> for MapStack<T> {
+    fn items_mut(&mut self) -> &mut [T] {
+        if self.at == 0 {
+            return &mut [];
+        }
+        // UNSAFE(slice): the written prefix of the stack's own mapping, borrowed uniquely.
+        #[allow(unsafe_code)]
+        // SAFETY: as for `items`; `&mut self` guarantees exclusive access to the `len <= cap` written items.
+        unsafe {
+            core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<T>(self.at), self.len)
+        }
+    }
+
     fn items(&self) -> &[T] {
         if self.at == 0 {
             return &[];
@@ -300,6 +412,8 @@ struct Uniq<'a> {
     /// definer is in: each namespace has its own table (the entries of one table, filtered).
     space: u16,
     nodes: &'a Nodes,
+    /// Pending `load_set` tag (`0` for committed `dlsym`/`lazy` lookups).
+    tag: u64,
 }
 
 /// The bindings one `dlopen`'s relocations made (DL-17): per new object (index - `base`), a row of
@@ -327,19 +441,19 @@ impl Binds {
 impl UniqueRegistry for Uniq<'_> {
     fn find(&self, name: &[u8], version: &[u8]) -> Option<SymFound> {
         let space = self.space;
-        let mine = |f: &SymFound| self.nodes.get(f.obj).is_some_and(|nd| !nd.gone.get() && !nd.loading.get() && nd.ns.get() == space);
+        let mine = |f: &SymFound, own_pending: bool| self.nodes.get(f.obj).is_some_and(|nd| !nd.gone.get() && (own_pending || !nd.loading.get()) && nd.ns.get() == space);
         if space != 0 {
             // No start-time binding outside the base namespace: a miss is looked up in the scope.
-            return self.table.find_where(name, version, mine);
+            return self.table.find_where(name, version, self.tag, mine);
         }
-        self.table.find_where(name, version, mine).or_else(|| {
+        self.table.find_where(name, version, self.tag, mine).or_else(|| {
             let want = if version.is_empty() { Want::Default } else { Want::Version(version) };
             let f = symbols::lookup(self.syms, symbols::Scope::global(self.start), &Request::new(name, want), &mut symbols::ScopeOrder).ok()??;
             (f.def.st.bind() == STB_GNU_UNIQUE).then_some(f)
         })
     }
     fn record(&mut self, name: &[u8], version: &[u8], found: SymFound) -> Result<(), LookupError> {
-        self.table.record(name, version, found)
+        self.table.record(name, version, found, self.tag)
     }
     fn bound(&mut self, by: usize, found: &SymFound) {
         let Some(b) = self.binds.as_deref_mut() else { return };
@@ -486,6 +600,8 @@ struct Loader {
     reordered: Cell<bool>,
     /// Monotonic counter incremented on every set publication (detects nested Pass 2 publications).
     publish_seq: Cell<u64>,
+    /// Monotonic non-zero tag assigned to each `load_set` attempt's pending `STB_GNU_UNIQUE` rows.
+    unique_tag: Cell<u64>,
     /// The program's `$ORIGIN` (DL-RUNPATH, [`program_origin`]): `origin[..origin_len]`, published
     /// once (`origin_len` 0: not known); `origin_tried` once looked up.
     origin_tried: Cell<bool>,
@@ -1072,12 +1188,57 @@ extern "C" fn fork_step(step: usize) -> usize {
         0 => STATE.lock(),
         1 => STATE.unlock(),
         _ => {
+            super::readers::after_fork_child();
+            if !CALL.held_by_caller() && LOADER.load(Acquire) != 0 {
+                cleanup_abandoned_loading();
+            }
             STATE.unlock();
             CALL.reset_in_child();
-            super::readers::after_fork_child();
         }
     }
     0
+}
+
+/// Unwind any in-flight Pass 2 `loading` slots owned by a thread that vanished across `fork` so
+/// they cannot stay permanently pinned or return unusable handles in the child.
+#[cold]
+#[inline(never)]
+fn cleanup_abandoned_loading() {
+    let Some(l) = loader() else { return };
+    let ln = l.n.get();
+    let mut any = false;
+    for i in l.n_start.get()..ln {
+        if l.nodes.get(i).is_some_and(|nd| !nd.gone.get() && nd.loading.get()) {
+            any = true;
+            unwind_objects(l, i, i.saturating_add(1));
+            l.with_unique_mut(|u| u.purge_obj(i));
+            if let Some(nd) = l.nodes.get(i) {
+                free_slot(nd);
+            }
+            l.holes.set(l.holes.get().saturating_add(1));
+        }
+    }
+    if any {
+        l.with_unique_mut(|u| u.purge_pending());
+        let ng = l.n_global.get();
+        let w = l.with_global_mut(|global| {
+            let mut w = 0usize;
+            for r in 0..ng {
+                let g = global.get(r).copied().unwrap_or(usize::MAX);
+                if !l.gone(g) {
+                    if let Some(slot) = global.get_mut(w) {
+                        *slot = g;
+                    }
+                    w = w.saturating_add(1);
+                }
+            }
+            w
+        });
+        l.n_global.set(w);
+        l.space.set(0);
+        lazy::after_load();
+        reclaim(l);
+    }
 }
 
 /// `dlopen(file, mode)` (`lmid` [`LMID_CALLER`]) or `dlmopen(lmid, file, mode)` called from
@@ -1181,18 +1342,12 @@ impl Loader {
         unsafe { (&*self.unique.get()).len() }
     }
 
-    /// Copy up to `out.len()` owner object indices recorded in `unique` starting at `from`.
-    fn unique_owners(&self, from: usize, out: &mut [u32]) -> usize {
-        // UNSAFE(slice): read owners from the lock-held unique-symbol table.
-        #[allow(unsafe_code)]
-        // SAFETY: caller holds `STATE` exclusively and no mutable borrow of `unique` is live.
-        let table = unsafe { &*self.unique.get() };
-        let mut n = 0usize;
-        for (slot, o) in out.iter_mut().zip(table.owners(from)) {
-            *slot = ix32(o);
-            n = n.saturating_add(1);
-        }
-        n
+    /// Allocate a non-zero tag for one `load_set` attempt's pending `STB_GNU_UNIQUE` rows.
+    fn next_unique_tag(&self) -> u64 {
+        let next = self.unique_tag.get().wrapping_add(1);
+        let tag = if next == 0 { 1 } else { next };
+        self.unique_tag.set(tag);
+        tag
     }
 
     /// Exclusively access the lock-held global scope list.
@@ -1372,17 +1527,28 @@ impl Loader {
         log.slice(self.n_log.load(Relaxed)).unwrap_or(&[])
     }
 
-    /// The object whose `DT_SONAME` is `name`, among the first `k`.
+    /// The object whose `DT_SONAME` is `name`, among the first `k` (excluding in-flight Pass 2 slots).
     fn by_soname(&self, name: &[u8], k: usize) -> Option<usize> {
         let objs = self.objs_upto(k);
-        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone.get()) && o.soname == Some(name) && self.in_space(j))
+        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone.get() && !nd.loading.get()) && o.soname == Some(name) && self.in_space(j))
     }
 
     /// An object without `DT_SONAME` loaded by the bare name `name` (a `DT_NEEDED` entry or a
-    /// `dlopen` name; probed: the reference matches that name too).
+    /// `dlopen` name; probed: the reference matches that name too), excluding in-flight Pass 2 slots.
     fn by_given(&self, name: &[u8], k: usize) -> Option<usize> {
         let objs = self.objs_upto(k);
-        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone.get()) && o.soname.is_none() && o.name == name && self.in_space(j))
+        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone.get() && !nd.loading.get()) && o.soname.is_none() && o.name == name && self.in_space(j))
+    }
+
+    /// Whether an in-flight Pass 2 object (`loading == true`) in the current namespace already claims
+    /// bare name `name` (by `DT_SONAME` or given name).
+    fn in_flight_name(&self, name: &[u8], k: usize) -> bool {
+        let objs = self.objs_upto(k);
+        objs.iter().enumerate().any(|(j, o)| {
+            self.nodes.get(j).is_some_and(|nd| !nd.gone.get() && nd.loading.get())
+                && self.in_space(j)
+                && (o.soname == Some(name) || (o.soname.is_none() && o.name == name))
+        })
     }
 
     /// `objs[..k]` (`k` may pass `n` by the objects of the attempt in progress).
@@ -2325,6 +2491,7 @@ fn unload(l: &Loader, j: usize) -> Option<u64> {
         w
     });
     l.n_log.store(w, Release);
+    l.with_unique_mut(|u| u.purge_obj(j));
     let tls = l.objs_upto(l.n.get()).get(j).and_then(|o| o.tls);
     // The node's own `l_next`, range and path stay as they were until the slot is reused: a
     // `dladdr` reader standing on it ([`View`]) walks on to the live chain. Lookups under the lock
@@ -2678,6 +2845,9 @@ fn candidate(l: &Loader, path: &[u8], bind: super::image::Bind<'static>, k: usiz
             super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
             return None;
         }
+        if l.loading(j) {
+            return Some(if noload { Found::NotLoaded } else { Found::Full(IN_FLIGHT_TEXT) });
+        }
         return Some(Found::Loaded(j));
     }
     let refused = |l: &Loader, r: Refusal| Some(l.keep(shown).map_or(Found::Full(NO_ROOM), |s| Found::Refused(r, s)));
@@ -2818,6 +2988,8 @@ fn candidate(l: &Loader, path: &[u8], bind: super::image::Bind<'static>, k: usiz
     Some(Found::New(k))
 }
 
+const IN_FLIGHT_TEXT: &[u8] = b"cannot load object while its relocation is in progress";
+
 /// Find `name` (needed by object `by`, or by the caller for the root) for the attempt whose next
 /// index is `k`: a bare name first matches a loaded object's `DT_SONAME` (P-2), then the search runs
 /// with `chain` as requesters.
@@ -2826,6 +2998,9 @@ fn find(l: &Loader, name: &'static [u8], chain: &[Scope<'_>], env: &Env, k: usiz
     if bare {
         if let Some(j) = l.by_soname(name, k).or_else(|| l.by_given(name, k)) {
             return Found::Loaded(j);
+        }
+        if l.in_flight_name(name, k) {
+            return if noload { Found::NotLoaded } else { Found::Full(IN_FLIGHT_TEXT) };
         }
     } else if let Some(j) = l.by_soname(Native::INTERP.as_bytes(), k).filter(|&j| l.nodes.get(j).is_some_and(|nd| nd.l_name.get() != 0 && c_string(nd.l_name.get()) == name)) {
         // `ld.so` by the path its link map is named by (its `PT_INTERP` path), RTLD_NOLOAD included
@@ -3017,7 +3192,7 @@ fn make_global(l: &Loader, set: &[u32]) {
         for &i in set {
             let i = ix(i);
             let Some(node) = l.nodes.get(i) else { continue };
-            if node.global.get() {
+            if node.gone.get() || node.loading.get() || node.global.get() {
                 continue;
             }
             node.global.set(true);
@@ -3035,11 +3210,13 @@ fn make_global(l: &Loader, set: &[u32]) {
 /// [`unwind_reserved`]).
 fn unwind_objects(l: &Loader, base: usize, k: usize) {
     // A failed first set of a namespace leaves it empty again (its id free, N-5).
-    let space = l.space.get();
-    if let Some(s) = (space != 0).then(|| super::debug::space(usize::from(space))).flatten()
-        && s.root().is_some_and(|r| (base..k).contains(&r)) {
-            s.set_root(None);
-        }
+    for i in base..k {
+        let space = l.nodes.get(i).map_or(0, |nd| nd.ns.get());
+        if let Some(s) = (space != 0).then(|| super::debug::space(usize::from(space))).flatten()
+            && s.root() == Some(i) {
+                s.set_root(None);
+            }
+    }
     for node in (base..k).filter_map(|i| l.nodes.get(i)) {
         let (res_base, res_span) = node.reserve.get();
         let (file_at, file_len) = node.file.get();
@@ -3081,10 +3258,27 @@ fn unwind(l: &Loader, base: usize, k: usize, names_top: usize, deps_top: usize, 
     }
 }
 
-/// Unmap `base..k` after Pass 2 reserved them and released `STATE`: frees only `base..k` and lets
-/// [`reclaim`] shrink `n` and the arenas without disturbing objects loaded by nested calls.
-fn unwind_reserved(l: &Loader, base: usize, k: usize) {
+/// Unmap `base..k` after Pass 2 reserved them and released `STATE`: invalidates pending/owned
+/// `STB_GNU_UNIQUE` rows, scrubs any global-scope references to `base..k`, frees only `base..k`,
+/// and lets [`reclaim`] shrink `n` and the arenas without disturbing objects loaded by nested calls.
+fn unwind_reserved(l: &Loader, base: usize, k: usize, unique_tag: u64) {
     unwind_objects(l, base, k);
+    l.with_unique_mut(|u| u.purge_tag(unique_tag, base, k));
+    let ng = l.n_global.get();
+    let w = l.with_global_mut(|global| {
+        let mut w = 0usize;
+        for r in 0..ng {
+            let g = global.get(r).copied().unwrap_or(base);
+            if !(base..k).contains(&g) {
+                if let Some(slot) = global.get_mut(w) {
+                    *slot = g;
+                }
+                w = w.saturating_add(1);
+            }
+        }
+        w
+    });
+    l.n_global.set(w);
     for i in base..k {
         if let Some(nd) = l.nodes.get(i) {
             free_slot(nd);
@@ -3258,24 +3452,29 @@ fn link_in_space(l: &Loader, base: usize, k: usize) {
     }
 }
 
-/// Pin the definers of the unique-table entries recorded since mark `from`: an object whose
+/// Pin the definers of committed unique-table entries recorded since mark `from`: an object whose
 /// `STB_GNU_UNIQUE` definition was bound is never unloaded (plan §1, design §5).
 fn pin_unique(l: &Loader, from: usize) {
-    let mut owners = [0u32; 64];
-    let mut from = from;
-    loop {
-        let n = l.unique_owners(from, &mut owners);
-        for &o in owners.get(..n).unwrap_or(&[]) {
-            if let Some(node) = l.nodes.get(ix(o))
+    l.with_unique_mut(|u| {
+        for obj in u.committed_owners(from) {
+            if let Some(node) = l.nodes.get(obj)
                 && !node.gone.get() {
                     node.nodelete.set(true);
                 }
         }
-        if n < owners.len() {
-            return;
-        }
-        from = from.saturating_add(n);
-    }
+    });
+}
+
+/// Commit and pin every alive `STB_GNU_UNIQUE` entry recorded by `load_set` attempt `tag`.
+fn pin_and_commit_unique(l: &Loader, tag: u64) {
+    l.with_unique_mut(|u| {
+        u.commit_tag(tag, |obj| {
+            if let Some(node) = l.nodes.get(obj)
+                && !node.gone.get() {
+                    node.nodelete.set(true);
+                }
+        });
+    });
 }
 
 /// Give each new object (`base..k`) with `PT_TLS` a module ID and a place in the static surplus
@@ -3595,6 +3794,7 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
     let mut base = l.n.get();
     let (names_top, deps_top) = (l.names.top(), l.deps.top());
     let unique_mark = l.unique_len();
+    let unique_tag = l.next_unique_tag();
     let who = dlsym::caller_index(l, caller);
     let env = Env::read();
     // The program's `$ORIGIN` for its own `$ORIGIN` name or an LD_LIBRARY_PATH token (its lists'
@@ -3689,7 +3889,7 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
     };
     // Versions, then pass 1 over the whole set: no foreign code yet.
     // The new set's requirements only (D-27.113): every other object's were checked when it was loaded.
-    if let Err(e) = reloc::check_versions_of(l.objs_upto(end), base..k, |j| !l.gone(j)) {
+    if let Err(e) = reloc::check_versions_of(l.objs_upto(end), base..k, |j| !l.gone(j) && !l.loading(j)) {
         let t = version_text(l, end, e);
         unwind(l, base, k, names_top, deps_top, unique_mark);
         return Err(t);
@@ -3758,7 +3958,7 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
         let mut room_memo = MemoMap::default();
         let mut memo = reloc::SymbolMemo::new(&mut room_memo);
         let pass1 = l.with_unique_mut(|table| {
-            let mut unique = Uniq { table, syms, start, binds: Some(binds), space: cur_space, nodes: &l.nodes };
+            let mut unique = Uniq { table, syms, start, binds: Some(binds), space: cur_space, nodes: &l.nodes, tag: unique_tag };
             for i in (base..k).rev() {
                 match reloc::relocate_first::<Native, _>(&set, i, &mut ProcImage, page, &mut unique, &mut memo) {
                     Ok(d) => deferred[i - base] = d,
@@ -3809,7 +4009,7 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
         let mut active_scope: Table<usize, INLINE> = Table::new(0);
         if active_scope.reserve(scope_saved.len()).is_err() {
             let t = fail_parts(&[given, NO_MEMORY]);
-            unwind_reserved(l, base, k);
+            unwind_reserved(l, base, k, unique_tag);
             return Err(t);
         }
         let mut room_memo = MemoMap::default();
@@ -3831,18 +4031,18 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
                 let (objs, syms) = (objs_of(&l.objs, cur_n), syms_of(&l.syms, cur_n));
                 let set = Objects { objs, syms, global: &active_scope[..asn] };
                 l.with_unique_mut(|table| {
-                    let mut unique = Uniq { table, syms, start, binds: None, space: saved_space, nodes: &l.nodes };
+                    let mut unique = Uniq { table, syms, start, binds: None, space: saved_space, nodes: &l.nodes, tag: unique_tag };
                     reloc::relocate_deferred::<Native, _>(&set, i, &mut collect, &mut unique, &mut memo)
                 })
             };
             if let Err(e) = dry {
                 let t = reloc_text(l, i, e);
-                unwind_reserved(l, base, k);
+                unwind_reserved(l, base, k, unique_tag);
                 return Err(t);
             }
             if collect.oom {
                 let t = fail_parts(&[given, NO_MEMORY]);
-                unwind_reserved(l, base, k);
+                unwind_reserved(l, base, k, unique_tag);
                 return Err(t);
             }
             // All loader borrows ended; clear transient load flags and unlock `STATE` before
@@ -3855,11 +4055,12 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
             let record_all = collect.has_narrow;
             for &(resolver, store_p, zero_val, width) in collect.calls.iter() {
                 let s = u64::from_ne_bytes(crate::ffi::niji_machine_call0(usize::try_from(resolver).unwrap_or(0)).to_ne_bytes());
-                if width == 8 {
+                if record_all {
+                    if all_vals.push(s).is_err() {
+                        vals_oom = true;
+                    }
+                } else if width == 8 {
                     reloc::Image::store(&mut ProcImage, store_p, &zero_val.wrapping_add(s).to_le_bytes());
-                }
-                if record_all && all_vals.push(s).is_err() {
-                    vals_oom = true;
                 }
             }
             STATE.lock();
@@ -3867,7 +4068,7 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
             lazy::restore(saved_lazy);
             if vals_oom {
                 let t = fail_parts(&[given, NO_MEMORY]);
-                unwind_reserved(l, base, k);
+                unwind_reserved(l, base, k, unique_tag);
                 return Err(t);
             }
             if record_all {
@@ -3885,13 +4086,13 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
                     let (objs, syms) = (objs_of(&l.objs, cur_n), syms_of(&l.syms, cur_n));
                     let set = Objects { objs, syms, global: &active_scope[..asn] };
                     l.with_unique_mut(|table| {
-                        let mut unique = Uniq { table, syms, start, binds: None, space: saved_space, nodes: &l.nodes };
+                        let mut unique = Uniq { table, syms, start, binds: None, space: saved_space, nodes: &l.nodes, tag: unique_tag };
                         reloc::relocate_deferred::<Native, _>(&set, i, &mut replay, &mut unique, &mut memo)
                     })
                 };
                 if let Err(e) = rep {
                     let t = reloc_text(l, i, e);
-                    unwind_reserved(l, base, k);
+                    unwind_reserved(l, base, k, unique_tag);
                     return Err(t);
                 }
             }
@@ -3899,8 +4100,9 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
         l.space.set(saved_space);
         lazy::restore(saved_lazy);
     }
-    // Re-fetch `objs` at current `n`: a nested `dlopen` during Pass 2 may have grown `wide`.
-    let cur_n = l.n.get().max(end);
+    // Re-fetch `objs` at current `n`: a nested `dlopen` may have grown `wide`, and a nested
+    // `dlclose` may have reclaimed freed tail slots above `k` (never resurrect `l.n..end`).
+    let cur_n = l.n.get().max(k);
     {
         let objs = objs_of(&l.objs, cur_n);
         // Each new dynamic array's address entries as run-time addresses, before any reader or
@@ -3911,7 +4113,7 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
         if let Err(i) = reloc::protect_relro(&objs[base..k], &mut ProcImage, page) {
             let t = fail_parts(&[l_path_static(l, base + i), b": cannot apply additional memory protection after relocation"]);
             if reserved {
-                unwind_reserved(l, base, k);
+                unwind_reserved(l, base, k, unique_tag);
             } else {
                 unwind(l, base, k, names_top, deps_top, unique_mark);
             }
@@ -3963,7 +4165,7 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
     if pin || m.nodelete {
         l.nodes[base].nodelete.set(true);
     }
-    pin_unique(l, unique_mark);
+    pin_and_commit_unique(l, unique_tag);
     if m.global {
         make_global(l, &local_saved);
     }

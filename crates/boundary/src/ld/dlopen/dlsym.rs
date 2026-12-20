@@ -239,7 +239,7 @@ fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> O
         let syms = syms_of(&l.syms, n_objs);
         let start = l.start_global();
         let found = l.with_unique_mut(|table| {
-            symbols::lookup(syms, Scope::global(&buf[..len]), &req, &mut Uniq { table, syms, start, binds: None, space, nodes: &l.nodes })
+            symbols::lookup(syms, Scope::global(&buf[..len]), &req, &mut Uniq { table, syms, start, binds: None, space, nodes: &l.nodes, tag: 0 })
         });
         let Ok(Some(f)) = found else {
             let mut path = PathBuf::default();
