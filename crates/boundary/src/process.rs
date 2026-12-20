@@ -480,35 +480,10 @@ fn exe_headers() -> (&'static [u64], usize, usize) {
     (conv::program_headers(phdr, phnum.saturating_mul(niji_rt::start::PHDR_WORDS)), phnum, phdr)
 }
 
-/// Whether `addr` lies in a read-only loadable segment of the executable or a loaded DSO (D-12.4).
+/// Whether `addr` lies in a read-only segment of the executable (D-12.4).
 pub fn is_read_only(addr: usize) -> bool {
     let (words, phnum, phdr) = exe_headers();
-    if niji_rt::start::read_only(words, phnum, exe_bias(words, phnum, phdr), addr) {
-        return true;
-    }
-    let walk = crate::posix::s27_dynlink::LOADER_ITERATE.load(Acquire);
-    if walk == 0 {
-        return false;
-    }
-    #[allow(clippy::as_conversions, reason = "function pointer address has no conversion other than as")]
-    let cb = (dso_read_only as extern "C" fn(&niji_abi::layout::struct_dl_phdr_info, usize, usize) -> core::ffi::c_int
-        as *const ())
-        .expose_provenance();
-    let arg = |v: usize| i64::from_ne_bytes(w(v).to_ne_bytes());
-    crate::posix::s27_dynlink::int_result(ffi::niji_machine_call3(walk, arg(cb), arg(addr), 0)) != 0
-}
-
-/// Loader walk callback for [`is_read_only`]: returns 1 (ending the walk) when `addr` lies in a
-/// non-writable `PT_LOAD` segment of the object described by `info`.
-extern "C" fn dso_read_only(
-    info: &niji_abi::layout::struct_dl_phdr_info,
-    _size: usize,
-    addr: usize,
-) -> core::ffi::c_int {
-    let phnum = usize::from(info.dlpi_phnum);
-    let words = conv::image_program_headers(info.dlpi_phdr, phnum.saturating_mul(niji_rt::start::PHDR_WORDS));
-    let bias = usize::try_from(info.dlpi_addr).unwrap_or(0);
-    core::ffi::c_int::from(niji_rt::start::read_only(words, phnum, bias, addr))
+    niji_rt::start::read_only(words, phnum, exe_bias(words, phnum, phdr), addr)
 }
 
 /// The executable's load bias: 0 for a position-dependent program, the load address of a PIE.
@@ -732,38 +707,5 @@ pub fn hold_env_lock(take: bool) {
         ENV_LOCK.lock_raw(&CSys, niji_rt::futex::Scope::Private);
     } else {
         ENV_LOCK.unlock(&CSys, niji_rt::futex::Scope::Private);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// s0_6_c0_5_0: `dso_read_only` matches non-writable `PT_LOAD` segments shifted by the
-    /// object's load bias and rejects writable segments and out-of-range addresses.
-    #[test]
-    fn dso_read_only_checks_biased_non_writable_load_segments() {
-        let phdrs: [u64; 14] = [
-            // PT_LOAD PF_R at vaddr 0x1000, memsz 0x1000
-            1 | (4 << 32), 0, 0x1000, 0x1000, 0x1000, 0x1000, 0x1000,
-            // PT_LOAD PF_R | PF_W at vaddr 0x3000, memsz 0x1000
-            1 | (6 << 32), 0, 0x3000, 0x3000, 0x1000, 0x1000, 0x1000,
-        ];
-        let bias: usize = 0x7f00_0000_0000;
-        let info = niji_abi::layout::struct_dl_phdr_info {
-            dlpi_addr: u64::try_from(bias).unwrap_or(0),
-            dlpi_name: 0,
-            dlpi_phdr: phdrs.as_ptr().expose_provenance(),
-            dlpi_phnum: 2,
-            dlpi_adds: 1,
-            dlpi_subs: 0,
-            dlpi_tls_modid: 0,
-            dlpi_tls_data: 0,
-        };
-        assert_eq!(dso_read_only(&info, size_of_val(&info), bias.wrapping_add(0x1010)), 1);
-        assert_eq!(dso_read_only(&info, size_of_val(&info), bias.wrapping_add(0x1fff)), 1);
-        assert_eq!(dso_read_only(&info, size_of_val(&info), bias.wrapping_add(0x2000)), 0);
-        assert_eq!(dso_read_only(&info, size_of_val(&info), bias.wrapping_add(0x3010)), 0);
-        assert_eq!(dso_read_only(&info, size_of_val(&info), 0x1010), 0);
     }
 }
