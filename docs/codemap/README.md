@@ -50,14 +50,14 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/dev/` | crates/legacy/src/accounting.rs:476 |
 | `/dev/console` | crates/boundary/src/fmtmsg.rs:302, crates/core/src/log.rs:66, crates/core/src/term.rs:506 |
 | `/dev/log` | crates/core/src/log.rs:64 |
-| `/dev/null` | crates/boundary/src/ld/trusted.rs:137, crates/boundary/src/selftest.rs:555, crates/boundary/src/spawn.rs:775, crates/boundary/src/spawn.rs:843, crates/rt/src/start.rs:274 |
+| `/dev/null` | crates/boundary/src/fork.rs:939, crates/boundary/src/fork.rs:940, crates/boundary/src/ld/trusted.rs:137, crates/boundary/src/selftest.rs:555, crates/boundary/src/spawn.rs:775, crates/boundary/src/spawn.rs:843, crates/rt/src/start.rs:274 |
 | `/dev/ptmx` | crates/core/src/term.rs:335, crates/core/src/term.rs:507 |
 | `/dev/pts/` | crates/core/src/term.rs:391, crates/core/src/term.rs:502 |
 | `/dev/shm` | crates/core/src/trust_report.rs:43, crates/core/src/trust_report.rs:389 |
 | `/dev/shm/` | crates/boundary/src/mqueue.rs:372, crates/boundary/src/nscache.rs:59 |
 | `/dev/shm/niji-trust-1000` | crates/core/src/trust_report.rs:390 |
-| `/dev/shm/sem.` | crates/boundary/src/sync.rs:927 |
-| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:979 |
+| `/dev/shm/sem.` | crates/boundary/src/sync.rs:929 |
+| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:981 |
 | `/dev/tty` | crates/boundary/src/stdio.rs:2244, crates/boundary/src/users.rs:917, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
 | `/dev/ttyS` | crates/core/src/term.rs:504 |
 | `/etc/.pwd.lock` | crates/legacy/src/accounting.rs:41 |
