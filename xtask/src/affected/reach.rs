@@ -326,6 +326,61 @@ pub(super) const CSYS_CRATE: &str = "niji-boundary";
 /// file cannot be mapped: new or deleted, generated, a macro or include that can define symbols,
 /// a symbol that may be part of the exported C ABI (not `niji_`), a symbol used by another
 /// csys source, a link list, xtask, or a C header other than as a prototype, or no user at all.
+/// Strip `/* ... */` and `// ...` comments from a C header diff line.
+/// Returns `Some("")` for blank or pure-comment lines, `Some(code)` for code with comments removed,
+/// or `None` when a partial multi-line comment is mixed with code on the same line.
+fn strip_header_comments(line: &str) -> Option<String> {
+    let t = line.trim();
+    if t.is_empty() || t.starts_with("//") {
+        return Some(String::new());
+    }
+    if let Some(after) = t.strip_prefix("*/") {
+        return if after.trim().is_empty() { Some(String::new()) } else { None };
+    }
+    if t.starts_with('*') {
+        return match t.find("*/") {
+            Some(end) if !t[end + 2..].trim().is_empty() => None,
+            _ => Some(String::new()),
+        };
+    }
+    let mut out = String::with_capacity(t.len());
+    let mut rest = t;
+    while !rest.is_empty() {
+        let block = rest.find("/*");
+        let line_c = rest.find("//");
+        match (block, line_c) {
+            (Some(b), Some(l)) if l < b => {
+                out.push_str(&rest[..l]);
+                break;
+            }
+            (None, Some(l)) => {
+                out.push_str(&rest[..l]);
+                break;
+            }
+            (Some(b), _) => {
+                out.push_str(&rest[..b]);
+                let after = &rest[b + 2..];
+                match after.find("*/") {
+                    Some(end) => {
+                        out.push(' ');
+                        rest = &after[end + 2..];
+                    }
+                    None => return if out.trim().is_empty() { Some(String::new()) } else { None },
+                }
+            }
+            (None, None) => {
+                out.push_str(rest);
+                break;
+            }
+        }
+    }
+    let trimmed = out.trim();
+    if trimmed.contains("*/") {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
 /// The `niji_*` function names whose one-line declarations are all that the diff changes in `file`. `None` when
 /// any changed line is something else (a struct, a macro, a multi-line declaration, a type) or nothing is found:
 /// a structural header change cannot be mapped to symbols.
@@ -336,8 +391,9 @@ pub(super) fn header_symbols(diff: &str, file: &str) -> Option<Vec<String>> {
         if l.starts_with("diff --git ") {
             inside = l.ends_with(&format!(" b/{file}"));
         } else if inside && !l.starts_with("+++") && !l.starts_with("---") && (l.starts_with('+') || l.starts_with('-')) {
-            let t = l[1..].trim();
-            if t.is_empty() || t.starts_with("/*") || t.starts_with("//") || t.starts_with('*') || t.ends_with("*/") {
+            let cleaned = strip_header_comments(&l[1..])?;
+            let t = cleaned.as_str();
+            if t.is_empty() {
                 continue;
             }
             let (head, _) = t.split_once('(')?;

@@ -3645,3 +3645,85 @@ fn a_manifest_change_selects_the_rust_dylib_and_the_layout_gate() {
         assert!(!tier(&[f], Tier::Direct).xtask_cmds.contains("rust-dylib"), "{f} selects no dylib build");
     }
 }
+
+// Trace: no spec clause (gate tooling). Edits to `headers/*.h.in` or `libc-include/*.h` must run C/C++ header
+// compilation (`header_check.py`) in the direct and wide tiers, not only string-comparison generator checks.
+#[test]
+fn header_edits_select_header_check_in_direct_tier() {
+    for f in ["headers/stdio.h.in", "libc-include/stdio.h", "headers/sys/socket.h.in", "libc-include/sys/socket.h"] {
+        for t in [Tier::Direct, Tier::Wide] {
+            let s = tier(&[f], t);
+            assert!(s.header_check, "{f} ({t:?}) must select header_check");
+            assert!(s.gen_prechecks.contains("headers-gen-check"), "{f} ({t:?}): {:?}", s.gen_prechecks);
+        }
+    }
+    for f in ["spec/clauses.tsv", "include/niji/native.h", "docs/plants.md"] {
+        assert!(!tier(&[f], Tier::Direct).header_check, "{f} should not select header_check");
+    }
+    let step = header_check_step(&root());
+    assert_eq!(step.products, ProductsUse::None);
+    assert_eq!(step.cmd.get_program(), "python3");
+    let args: Vec<String> = step.cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+    let expected = root().join("spec").join("tools").join("header_check.py").to_string_lossy().into_owned();
+    assert_eq!(args, vec!["-I".to_string(), expected]);
+}
+
+// Trace: no spec clause (gate tooling). Edits to `XTASK_AUDITS` modules that register checks in `STATIC_CHECKS` (or
+// helper modules they call) must select `cargo xtask static` so their own static checks execute.
+#[test]
+fn xtask_audit_edits_select_static_checks() {
+    for f in [
+        "xtask/src/policy.rs",
+        "xtask/src/engine_lint.rs",
+        "xtask/src/forkalloc.rs",
+        "xtask/src/mode_reads.rs",
+        "xtask/src/fs_order.rs",
+        "xtask/src/trust_open.rs",
+    ] {
+        let (_, s) = sel(&[f]);
+        assert!(s.no_escalation(), "{f} must not escalate to FULL: {s:?}");
+        assert!(s.xtask_cmds.contains("static"), "{f} must select `static`: {:?}", s.xtask_cmds);
+    }
+    // Every `XTASK_AUDITS` file that declares `STATIC_CHECKS` must include `"static"` in its commands.
+    let decl = ["pub(crate) const ", "STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &["].concat();
+    for (path, cmds) in XTASK_AUDITS {
+        let text = read(&root().join(path));
+        if text.contains(&decl) {
+            assert!(cmds.contains(&"static"), "{path} declares STATIC_CHECKS but XTASK_AUDITS omits \"static\"");
+        }
+    }
+}
+
+// Trace: no spec clause (gate tooling). `header_symbols` strips trailing and inline `/* ... */` and `// ...` comments
+// instead of dropping lines ending in `*/`, while still escalating structural lines or partial multi-line comments.
+#[test]
+fn header_symbols_strips_trailing_and_inline_comments() {
+    let head = "diff --git a/csys/include/h.h b/csys/include/h.h\n--- a/csys/include/h.h\n+++ a/csys/include/h.h\n@@ -1,0 +2,4 @@\n";
+    let d = |body: &str| format!("{head}{body}");
+    assert_eq!(
+        header_symbols(
+            &d(
+                "+int niji_foo(int x); /* trailing block comment */\n\
+                 -long niji_bar(void); // trailing line comment\n\
+                 +void * /* ret */ niji_baz(void *p) /* attr */; /* c1 */ /* c2 */\n\
+                 +/* leading */ int niji_qux(int a); // /* ok */\n\
+                 +/* opening multi-line comment\n\
+                 + * middle line\n\
+                 + * closing line */\n\
+                 +*/\n"
+            ),
+            "csys/include/h.h",
+        ),
+        Some(vec!["niji_bar".to_string(), "niji_baz".to_string(), "niji_foo".to_string(), "niji_qux".to_string()])
+    );
+    for bad in [
+        "+struct niji_s { int x; }; /* comment */\n",
+        "+#define NIJI_X 1 /* comment */\n",
+        "+int niji_foo(int x); /* unclosed comment\n",
+        "+*/ struct niji_s { int x; };\n",
+        "+ * end */ int niji_foo(int x);\n",
+        "+prose */ int niji_foo(int x);\n",
+    ] {
+        assert_eq!(header_symbols(&d(bad), "csys/include/h.h"), None, "{bad:?}");
+    }
+}

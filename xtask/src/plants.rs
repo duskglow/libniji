@@ -166,6 +166,8 @@ pub enum Verdict {
     Equivalent,
     WarnRcOnly,
     WarnNoMsg,
+    /// The mutant failed to compile, or its products build failed without an expected `msg:` catch.
+    BuildErr,
     /// The product build for the mutant ran into the prepare timeout: the mutant was not tested.
     BuildTimeout,
     /// Not caught, and every test set that skipped under the mutant is one the plants file declares may skip
@@ -181,7 +183,8 @@ impl Verdict {
             Verdict::Survived => "SURVIVED",
             Verdict::Equivalent => "EQUIVALENT",
             Verdict::WarnRcOnly => "WARN-RC-ONLY",
-            Verdict::WarnNoMsg => "WARN-NO-MSG",
+            Verdict::WarnNoMsg => "MISMATCH",
+            Verdict::BuildErr => "BUILD_ERR",
             Verdict::BuildTimeout => "BUILD-TIMEOUT",
             Verdict::WarnSkip => "WARN-SKIP",
         }
@@ -398,16 +401,19 @@ fn merge(cfg: &Config, copies: usize, runs: Vec<CopyRun>) -> Outcome {
     let results: Vec<String> = judged.into_iter().map(|(_, _, line)| line).collect();
     let count = |v: Verdict| verdicts.iter().filter(|(_, x)| *x == v).count();
     let survived = count(Verdict::Survived);
+    let mismatch = count(Verdict::WarnNoMsg);
+    let build_err = count(Verdict::BuildErr);
     let summary = format!(
-        "{} plants: {} CAUGHT, {} CAUGHT (timeout), {} SURVIVED, {} EQUIVALENT, {} WARN-RC-ONLY, {} WARN-NO-MSG, {} WARN-SKIP, {} BUILD-TIMEOUT{}",
+        "{} plants: {} CAUGHT, {} CAUGHT (timeout), {} SURVIVED, {} EQUIVALENT, {} WARN-RC-ONLY, {} MISMATCH, {} WARN-SKIP, {} BUILD_ERR, {} BUILD-TIMEOUT{}",
         cfg.plants.len(),
         count(Verdict::Caught),
         count(Verdict::CaughtTimeout),
         survived,
         count(Verdict::Equivalent),
         count(Verdict::WarnRcOnly),
-        count(Verdict::WarnNoMsg),
+        mismatch,
         count(Verdict::WarnSkip),
+        build_err,
         count(Verdict::BuildTimeout),
         if failed { ", and errors (see above)" } else { "" }
     );
@@ -420,7 +426,7 @@ fn merge(cfg: &Config, copies: usize, runs: Vec<CopyRun>) -> Outcome {
     } else {
         println!("plants: the plants file with these results: {} (commit it as handoff/<STORY>-plants.txt)", record.display());
     }
-    let code = if survived > 0 || count(Verdict::BuildTimeout) > 0 || failed { EXIT_SURVIVED } else { EXIT_OK };
+    let code = if survived > 0 || mismatch > 0 || build_err > 0 || count(Verdict::BuildTimeout) > 0 || failed { EXIT_SURVIVED } else { EXIT_OK };
     Outcome { code, verdicts }
 }
 
@@ -695,6 +701,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         }
         let mut log = logs.join(format!("{}.log", p.id));
         let mut built = Ok(End::Exited(0));
+        let mut products_build_failed = false;
         // SO-MUTANT-PRODUCTS: only the groups the command reads, on the unmutated full set of this layout.
         let only = narrow.get(i).cloned().flatten().filter(|_| products && niji_clean && layout == Layout::Ungrouped);
         if products {
@@ -710,6 +717,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                 // The mutant does not build: judged on the build's log, the command is not run.
                 build = format!("the products build failed on the mutant: {build}");
                 log = so_log;
+                products_build_failed = true;
             }
         }
         let mut build_timed_out = products && matches!(built, Ok(End::Limit));
@@ -730,6 +738,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                 } else {
                     build = format!("the products build failed on the mutant: {build}");
                     log = so_log;
+                    products_build_failed = true;
                     full
                 }
             }
@@ -779,18 +788,9 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                 continue;
             }
         };
-        let (verdict, detail) = match (&p.expect, rc) {
-            _ if build_timed_out => (Verdict::BuildTimeout, format!("the products build timed out after {} s (prepare timeout); the mutant was not tested", cfg.prepare_timeout)),
-            (Expect::Equivalent(why), End::Exited(0)) => (Verdict::Equivalent, why.clone()),
-            (_, End::Exited(0)) => (Verdict::Survived, format!("`{}` passed on the mutant", p.cmd)),
-            (_, End::Limit) => (Verdict::CaughtTimeout, past_limit(&p.cmd, cfg.timeout)),
-            (Expect::Msg(re), End::Exited(rc)) if log_matches(&log, re) => (Verdict::Caught, format!("rc {rc}, /{re}/ in the log")),
-            (Expect::Msg(re), End::Exited(rc)) => (Verdict::WarnNoMsg, format!("rc {rc}, but /{re}/ is not in {}", log.display())),
-            (Expect::Equivalent(_), End::Exited(rc)) => (Verdict::Caught, format!("rc {rc} (declared equivalent, but caught)")),
-            (Expect::RcOnly, End::Exited(rc)) => (Verdict::WarnRcOnly, format!("rc {rc}, no msg: given")),
-        };
         // XTASK-PLANTS-CATCHER: a failed command names what failed, kept beside the plants in results.txt.
         let text = String::from_utf8_lossy(&fs::read(&log).unwrap_or_default()).into_owned();
+        let (verdict, detail) = judge_verdict(p, rc, &log, &text, build_timed_out, products_build_failed, cfg);
         let by = match rc {
             _ if build_timed_out => None,
             End::Exited(0) => None,
@@ -810,7 +810,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         }
         let skip_note = if skipped.is_empty() { String::new() } else { format!("; skipped under the mutant: {}", skips::named(&skipped)) };
         let line = match &by {
-            Some(by) if !matches!(verdict, Verdict::Survived | Verdict::WarnSkip) => {
+            Some(by) if !matches!(verdict, Verdict::Survived | Verdict::WarnSkip | Verdict::BuildErr) => {
                 println!("{pre} {}: caught by {by}", p.id);
                 format!("# {}: {}, caught by {by}{skip_note}", p.id, verdict.label())
             }
@@ -819,6 +819,25 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         out.plants.push((i, Some(verdict), line));
     }
     out
+}
+
+/// Judge a plant's command outcome against its expectation, distinguishing compile/build errors (`BUILD_ERR`) and
+/// `msg:` mismatches (`MISMATCH`) from valid catches.
+fn judge_verdict(p: &Plant, rc: End, log: &Path, text: &str, build_timed_out: bool, products_build_failed: bool, cfg: &Config) -> (Verdict, String) {
+    if build_timed_out {
+        return (Verdict::BuildTimeout, format!("the products build timed out after {} s (prepare timeout); the mutant was not tested", cfg.prepare_timeout));
+    }
+    match (&p.expect, rc) {
+        (Expect::Equivalent(why), End::Exited(0)) => (Verdict::Equivalent, why.clone()),
+        (_, End::Exited(0)) => (Verdict::Survived, format!("`{}` passed on the mutant", p.cmd)),
+        (_, End::Limit) => (Verdict::CaughtTimeout, past_limit(&p.cmd, cfg.timeout)),
+        (_, End::Exited(rc)) if is_compile_error(text) => (Verdict::BuildErr, format!("rc {rc}, mutant failed to compile (see {})", log.display())),
+        (Expect::Msg(re), End::Exited(rc)) if log_matches(log, re) => (Verdict::Caught, format!("rc {rc}, /{re}/ in the log")),
+        (_, End::Exited(rc)) if products_build_failed => (Verdict::BuildErr, format!("rc {rc}, products build failed on the mutant (see {})", log.display())),
+        (Expect::Msg(re), End::Exited(rc)) => (Verdict::WarnNoMsg, format!("rc {rc}, but /{re}/ is not in {}", log.display())),
+        (Expect::Equivalent(_), End::Exited(rc)) => (Verdict::Caught, format!("rc {rc} (declared equivalent, but caught)")),
+        (Expect::RcOnly, End::Exited(rc)) => (Verdict::WarnRcOnly, format!("rc {rc}, no msg: given")),
+    }
 }
 
 /// `Ok(rc)` or the error, for a log line.
