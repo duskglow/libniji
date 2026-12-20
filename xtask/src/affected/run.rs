@@ -259,6 +259,9 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
         });
         let (cmd_steps, tail_cmds) = command_steps(&sel.xtask_cmds, &cargo, overlap);
         steps.extend(cmd_steps);
+        if sel.header_check && !sel.xtask_tests {
+            steps.push(header_check_step(root));
+        }
         wire_products(&mut steps);
         let conf_at = conf_step.map(|i| steps[i].label.clone());
         for (label, outcome, skip_ok) in run_steps(root, &log, steps, slots, cpus) {
@@ -310,6 +313,15 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
     }
     let _ = repo;
     if ok { Ok(()) } else { Err("a selected test or check failed".into()) }
+}
+
+/// C/C++ header compilation check step (`header_check.py`) for changes to `headers/` or `libc-include/`.
+/// Compiles against `libc-include/` with `-nostdinc` and needs no built products.
+pub(super) fn header_check_step<'a>(root: &Path) -> RunStep<'a> {
+    let mut cmd = Command::new("python3");
+    let script = root.join("spec").join("tools").join("header_check.py");
+    cmd.arg("-I").arg(script);
+    RunStep::new("header compilation check (header_check.py)", cmd, None, false)
 }
 
 /// The products step's command. Alone it is `cargo xtask so`. Beside other steps it runs in its own view of the tree

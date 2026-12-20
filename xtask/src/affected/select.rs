@@ -47,6 +47,8 @@ pub struct Selection {
     pub gen_prechecks: BTreeSet<String>,
     /// AFFECTED-COVERAGE: the test sets of `coverage::RUNS` a changed file covers (`coverage::Run::id`) -> reason.
     pub test_sets: BTreeMap<String, String>,
+    /// Run `header_check.py` (C/C++ header compilation) when `headers/` or `libc-include/` changed.
+    pub header_check: bool,
 }
 
 /// HEADERS-ABI-REGEN: a table that feeds more than one generator, and the checks that prove all of their outputs
@@ -997,6 +999,10 @@ impl Selection {
             }
             TrainClass::Generated => {
                 what.push("the generator checks".into());
+                if f.starts_with("headers/") || f.starts_with("libc-include/") {
+                    self.header_check = true;
+                    what.push("C/C++ header compilation (header_check.py)".into());
+                }
                 if f.ends_with(".rs") && repo.crate_of(f).is_some() {
                     ordinary_mapping(repo, f, self);
                     what.push("the file's own mapping".into());
