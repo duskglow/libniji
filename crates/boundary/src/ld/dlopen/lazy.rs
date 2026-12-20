@@ -17,7 +17,7 @@
 //!   (`, version <v>` for a versioned reference) on standard error and status 127, the reference's
 //!   text and status (black-box probe).
 
-use super::{dlsym, ix32, loader, objs_of, pin_unique, room, scratch, syms_of, Loader, Uniq, CALL, CAP, SHN_ABS, STATE};
+use super::{dlsym, ix32, loader, objs_of, pin_unique, room, syms_of, with_scratch_mut, Loader, Uniq, CALL, CAP, SHN_ABS, STATE};
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::Ordering::Relaxed;
 use core::sync::atomic::{AtomicU64, Ordering::Release};
@@ -40,6 +40,16 @@ pub(super) fn during_load(m: niji_ld::dlopen::Mode) {
 /// The set's load has ended.
 pub(super) fn after_load() {
     LAZY_SET.store(false, Relaxed);
+}
+
+/// Whether lazy loading is active for the load in progress.
+pub(super) fn active() -> bool {
+    LAZY_SET.load(Relaxed)
+}
+
+/// Restore the lazy-load flag around a Pass 2 `STATE` release.
+pub(super) fn restore(v: bool) {
+    LAZY_SET.store(v, Relaxed);
 }
 
 /// [`niji_ld::reloc::Image::lazy_words`] for object `i` of the set being relocated: its node (the
@@ -100,8 +110,9 @@ fn bind_locked(handle: usize, index: usize) -> (usize, Bound) {
     let refuse = crate::ld::io::refuse;
     let Some(l) = loader() else { refuse(b"ld.so: lazy binding: cannot set up the dynamic loader's state\n") };
     let Some(i) = dlsym::handle_index(l, handle) else { refuse(b"ld.so: lazy binding: invalid object handle\n") };
-    let o = objs_of(&l.objs, l.n)[i];
-    let me = &syms_of(&l.syms, l.n)[i];
+    let n_objs = l.n.get();
+    let o = objs_of(&l.objs, n_objs)[i];
+    let me = &syms_of(&l.syms, n_objs)[i];
     let at = |v: u64| usize::try_from(v).unwrap_or(0);
     let entry = reloc::lazy_slot::<Native>(&o, u64::try_from(index).unwrap_or(u64::MAX));
     let sym = entry.and_then(|(_, sym)| {
@@ -113,35 +124,40 @@ fn bind_locked(handle: usize, index: usize) -> (usize, Bound) {
         let mut path = PathBuf::default();
         fatal(l, &[dlsym::object_name(l, i, &mut path), b": invalid lazy binding entry"]);
     };
-    let (s_buf, s_local) = match scratch(l) {
-        Some(s) => (Some(&mut s.scope), Some(&mut s.local)),
-        None => (None, None),
-    };
-    let (mut buf0, mut local0) = ([0usize; CAP], [0u32; CAP]);
-    let buf = room(&mut buf0, s_buf, l.n, 0);
-    let local = room(&mut local0, s_local, l.n, 0);
-    let Some(len) = dlsym::caller_scope(l, i, false, buf, local) else {
-        let mut path = PathBuf::default();
-        fatal(l, &[dlsym::object_name(l, i, &mut path), b": cannot allocate memory"]);
-    };
-    let mark = l.unique.len();
-    let syms = syms_of(&l.syms, l.n);
-    let start = l.global.slice(l.n_start_global).unwrap_or(&[]);
-    let mut uniq = Uniq { table: &mut l.unique, syms, start, binds: None, space: l.nodes[i].ns, nodes: &l.nodes };
-    let found = symbols::lookup(syms, Scope::global(&buf[..len]), &Request::new(name, want), &mut uniq);
-    let Ok(Some(f)) = found.map(|f| f.filter(|f| f.def.st.kind() != STT_TLS)) else { undefined(l, i, name, want) };
-    if f.def.st.bind() == STB_GNU_UNIQUE {
-        pin_unique(l, mark);
-    }
-    add_bind(l, i, f.obj);
-    let d = objs_of(&l.objs, l.n)[f.obj];
-    let st = f.def.st;
-    let bound = match st.kind() {
-        STT_GNU_IFUNC => Bound::Resolve(at(d.bias.wrapping_add(st.value))),
-        _ if st.shndx == SHN_ABS => Bound::At(at(st.value)),
-        _ => Bound::At(at(d.bias.wrapping_add(st.value))),
-    };
-    (at(slot), bound)
+    with_scratch_mut(l, |s| {
+        let (s_buf, s_local) = match s {
+            Some(s) => (Some(&mut s.scope), Some(&mut s.local)),
+            None => (None, None),
+        };
+        let (mut buf0, mut local0) = ([0usize; CAP], [0u32; CAP]);
+        let buf = room(&mut buf0, s_buf, n_objs, 0);
+        let local = room(&mut local0, s_local, n_objs, 0);
+        let Some(len) = dlsym::caller_scope(l, i, false, buf, local) else {
+            let mut path = PathBuf::default();
+            fatal(l, &[dlsym::object_name(l, i, &mut path), b": cannot allocate memory"]);
+        };
+        let mark = l.unique_len();
+        let syms = syms_of(&l.syms, n_objs);
+        let start = l.start_global();
+        let space = l.nodes[i].ns.get();
+        let found = l.with_unique_mut(|table| {
+            let mut uniq = Uniq { table, syms, start, binds: None, space, nodes: &l.nodes, tag: 0 };
+            symbols::lookup(syms, Scope::global(&buf[..len]), &Request::new(name, want), &mut uniq)
+        });
+        let Ok(Some(f)) = found.map(|f| f.filter(|f| f.def.st.kind() != STT_TLS)) else { undefined(l, i, name, want) };
+        if f.def.st.bind() == STB_GNU_UNIQUE {
+            pin_unique(l, mark);
+        }
+        add_bind(l, i, f.obj);
+        let d = objs_of(&l.objs, n_objs)[f.obj];
+        let st = f.def.st;
+        let bound = match st.kind() {
+            STT_GNU_IFUNC => Bound::Resolve(at(d.bias.wrapping_add(st.value))),
+            _ if st.shndx == SHN_ABS => Bound::At(at(st.value)),
+            _ => Bound::At(at(d.bias.wrapping_add(st.value))),
+        };
+        (at(slot), bound)
+    })
 }
 
 /// The end of a call whose symbol `name` (wanted as `want`) no object in object `i`'s scope defines.
@@ -174,11 +190,11 @@ fn fatal(l: &Loader, parts: &[&[u8]]) -> ! {
 /// `super::record_binds` records a load's: `dlclose` keeps `j` while `i` stays. A new span of the
 /// old list and `j` (the old span is reclaimed with the arena's top); when it cannot be made, `j` is
 /// never unloaded instead, as there.
-fn add_bind(l: &mut Loader, i: usize, j: usize) {
-    if i == j || j < l.n_start || l.deps_of(i).contains(&ix32(j)) || l.binds_of(i).contains(&ix32(j)) {
+fn add_bind(l: &Loader, i: usize, j: usize) {
+    if i == j || j < l.n_start.get() || l.deps_of(i).contains(&ix32(j)) || l.binds_of(i).contains(&ix32(j)) {
         return;
     }
-    let old = l.nodes.get(i).map_or((0, 0), |nd| nd.binds);
+    let old = l.nodes.get(i).map_or((0, 0), |nd| nd.binds.get());
     let n = usize::try_from(old.1).unwrap_or(0);
     let made = l.deps.open(n.saturating_add(1)).and_then(|start| {
         for k in 0..n {
@@ -187,13 +203,13 @@ fn add_bind(l: &mut Loader, i: usize, j: usize) {
         }
         l.deps.push(ix32(j)).then_some(start)
     });
-    match (made, l.nodes.get_mut(i)) {
+    match (made, l.nodes.get(i)) {
         (Some(start), Some(nd)) => {
-            nd.binds = (u32::try_from(start).unwrap_or(0), u32::try_from(n.saturating_add(1)).unwrap_or(0));
+            nd.binds.set((u32::try_from(start).unwrap_or(0), u32::try_from(n.saturating_add(1)).unwrap_or(0)));
         }
         _ => {
-            if let Some(nd) = l.nodes.get_mut(j) {
-                nd.nodelete = true;
+            if let Some(nd) = l.nodes.get(j) {
+                nd.nodelete.set(true);
             }
         }
     }

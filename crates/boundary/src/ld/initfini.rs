@@ -28,11 +28,15 @@ fn fn_addr(f: extern "C" fn(usize) -> usize) -> usize {
 /// The words of a function array in a mapped, relocated object.
 pub(super) fn array_words(a: init::Array) -> &'static [u64] {
     let (Ok(addr), Ok(len)) = (usize::try_from(a.addr), usize::try_from(a.len)) else { return &[] };
+    let Some(bytes) = len.checked_mul(core::mem::size_of::<u64>()) else { return &[] };
+    if len == 0 || addr == 0 || !addr.is_multiple_of(core::mem::align_of::<u64>()) || bytes > isize::MAX.unsigned_abs() || addr.checked_add(bytes).is_none() {
+        return &[];
+    }
     // UNSAFE(slice): an object's DT_PREINIT_ARRAY, DT_INIT_ARRAY or DT_FINI_ARRAY, read only.
     #[allow(unsafe_code)]
-    // SAFETY: `addr` is bias + the array's link-time address in an object mapped for the process's
-    // lifetime (the loader never unmaps an object at start), `len` its size tag / 8, both from the
-    // object's dynamic array as the static linker wrote them; relocation already ran.
+    // SAFETY: `addr` is 8-byte aligned, `len * 8 <= isize::MAX` with no address wrap, and
+    // `init::checked_hooks` / `init::hooks` verified the range lies inside a loaded `PT_LOAD`
+    // segment of an object that stays mapped across the init/fini call; relocation already ran.
     unsafe {
         conv::words_at(addr, len)
     }
