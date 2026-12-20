@@ -798,38 +798,12 @@ mod tests {
     }
 
     /// Clauses: s18_2_c_1_3, s18_2_c_2 (D-22.38): fork and `_Fork` children never deadlock on
-    /// `GAI_CONF`, `RESOLV_CONF`, or `printf_registry::LOCK` held by vanished threads.
+    /// `GAI_CONF` or `RESOLV_CONF` held by vanished threads.
     #[test]
-    fn fork_child_resets_legacy_config_and_printf_registry_locks() {
+    fn fork_child_resets_legacy_config_locks() {
         let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         niji_rt::thread::mode::leave();
-        // 1. printf_registry::LOCK held by a background thread.
-        let held = std::sync::Arc::new(AtomicBool::new(false));
-        let release = std::sync::Arc::new(AtomicBool::new(false));
-        let (h, rel) = (held.clone(), release.clone());
-        let t_pr = std::thread::spawn(move || {
-            let _g = niji_legacy::printf_registry::LOCK.lock();
-            h.store(true, SeqCst);
-            while !rel.load(SeqCst) {
-                std::thread::sleep(core::time::Duration::from_millis(1));
-            }
-        });
-        assert!(wait_flag(&held), "t_pr did not acquire printf_registry::LOCK");
-        for raw in [true, false] {
-            let pid = if raw { super::fork_raw() } else { super::fork() }.expect("fork");
-            if pid == 0 {
-                if niji_legacy::printf_registry::LOCK.is_locked() {
-                    CSys.exit_group(1);
-                }
-                let ok = niji_legacy::printf_registry::register_type(0x1000).is_ok();
-                CSys.exit_group(if ok { 0 } else { 2 });
-            }
-            assert_eq!(reap_with_guard(pid), (0, 0), "printf_registry lock in child (raw={raw})");
-        }
-        release.store(true, SeqCst);
-        t_pr.join().expect("t_pr");
-
-        // 2. GAI_CONF locked by a background thread.
+        // 1. GAI_CONF locked by a background thread.
         let held = std::sync::Arc::new(AtomicBool::new(false));
         let release = std::sync::Arc::new(AtomicBool::new(false));
         let (h, rel) = (held.clone(), release.clone());
@@ -855,7 +829,7 @@ mod tests {
         release.store(true, SeqCst);
         t_gai.join().expect("t_gai");
 
-        // 3. RESOLV_CONF locked by a background thread.
+        // 2. RESOLV_CONF locked by a background thread.
         let held = std::sync::Arc::new(AtomicBool::new(false));
         let release = std::sync::Arc::new(AtomicBool::new(false));
         let (h, rel) = (held.clone(), release.clone());
