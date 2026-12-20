@@ -542,6 +542,7 @@ fn verdef_verneed_dos_rejected_fast() {
             m.p16(at, 1);
             m.p16(at + 4, 2);
             m.p16(at + 6, naux as u16);
+            m.p32(at + 8, if i + 1 == ndef { 0x1234 } else { 0 });
             m.p32(at + 12, (aux_base - at) as u32);
             m.p32(at + 16, if i + 1 < ndef { 20 } else { 0 });
         }
@@ -555,6 +556,21 @@ fn verdef_verneed_dos_rejected_fast() {
         assert!(matches!(d.versym().unwrap_err(), ElfError::VersionCount(Table::Verdef, _)));
         let err = d.verdef().unwrap().unwrap().collect::<Result<Vec<_>, _>>().unwrap_err();
         assert!(matches!(err, ElfError::VersionCount(Table::Verdef, _)));
+        let defs = d.verdef().unwrap().unwrap();
+        assert!(!defs.has_hashed(0x1234, b"V1"));
+        assert!(!defs.has_hashed_in(&defs.hashes(), 0x1234, b"V1"));
+    }
+    // Single matching verdef whose vd_cnt exceeds the remaining table bytes with valid forward steps.
+    {
+        let mut m = image();
+        m.p16(VERDEF_AT + 6, 200);
+        m.p32(VERDEF_AT + 24, 8);
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let d = elf.dynamic().unwrap().unwrap();
+        assert_eq!(d.verdef().unwrap().unwrap().next().unwrap().unwrap_err(), ElfError::VersionCount(Table::Verdef, 0));
+        let defs = d.verdef().unwrap().unwrap();
+        assert!(!defs.has_hashed(0x1234, b"lib.so"));
+        assert!(!defs.has_hashed_in(&defs.hashes(), 0x1234, b"lib.so"));
     }
 
     // 5. Adversarial DT_VERNEED: overlapping vn_next = 1, vn_cnt = 65535, vna_next = 1, and shared auxes.

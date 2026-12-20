@@ -3070,12 +3070,16 @@ impl Verdefs<'_> {
         let u16_at = |a: [u8; 2]| if BE { u16::from_be_bytes(a) } else { u16::from_le_bytes(a) };
         let u32_at = |a: [u8; 4]| if BE { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) };
         let b = self.rd.b;
-        let (mut at, mut left) = (self.off, self.left);
+        let (mut at, mut left, mut budget) = (self.off, self.left, self.budget);
         while left != 0 {
             let Some(e) = b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>) else { return false };
             if u16_at([e[0], e[1]]) != VER_CURRENT {
                 return false;
             }
+            let cnt = u16_at([e[6], e[7]]);
+            let cost = VERDEF_SIZE.wrapping_add(usize::from(cnt).wrapping_mul(VERDAUX_SIZE));
+            let Some(rem) = budget.checked_sub(cost) else { return false };
+            budget = rem;
             left = left.wrapping_sub(1);
             let def = at;
             if left != 0 {
@@ -3084,7 +3088,7 @@ impl Verdefs<'_> {
                 at = n;
             }
             if u32_at([e[8], e[9], e[10], e[11]]) == hash
-                && u16_at([e[6], e[7]]) != 0
+                && cnt != 0
                 && self.first_name_is_in::<BE>(def, e, name)
             {
                 return true;
@@ -3113,12 +3117,16 @@ impl Verdefs<'_> {
         let u32_at = |a: [u8; 4]| if BE { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) };
         let b = self.rd.b;
         let mut h = DefHashes { n: 0, whole: true, e: [(0, 0); DEF_HASHES] };
-        let (mut at, mut left) = (self.off, self.left);
+        let (mut at, mut left, mut budget) = (self.off, self.left, self.budget);
         while left != 0 {
             let Some(e) = b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>) else { return h };
             if u16_at([e[0], e[1]]) != VER_CURRENT {
                 return h;
             }
+            let cnt = u16_at([e[6], e[7]]);
+            let cost = VERDEF_SIZE.wrapping_add(usize::from(cnt).wrapping_mul(VERDAUX_SIZE));
+            let Some(rem) = budget.checked_sub(cost) else { return h };
+            budget = rem;
             left = left.wrapping_sub(1);
             let def = at;
             if left != 0 {
@@ -3126,7 +3134,7 @@ impl Verdefs<'_> {
                 let Some(n) = advance(def, next).filter(|_| next >= VERDEF_STEP) else { return h };
                 at = n;
             }
-            if u16_at([e[6], e[7]]) != 0 {
+            if cnt != 0 {
                 match (h.e.get_mut(h.n), u32::try_from(def)) {
                     (Some(slot), Ok(off)) => {
                         *slot = (u32_at([e[8], e[9], e[10], e[11]]), off);
