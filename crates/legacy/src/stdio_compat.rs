@@ -232,13 +232,21 @@ impl StreamLock {
         self.raw.wake_one(sys, Scope::Private);
     }
 
-    /// In a `fork` child (only the forking thread `me` survives): a lock another thread held
-    /// becomes free.
-    pub fn reset_in_child(&self, me: u32) {
-        // Only the words that differ from a free lock are written: an unused stream's page
-        // stays shared copy-on-write with the parent (D-18.8).
+    /// In a `fork` child (only the forking thread survives, now with TID `child` where it had
+    /// `parent`): keep a lock the forking thread held (remapped to `child`, vanished sleepers
+    /// cleared) and free any lock another thread held.
+    pub fn reset_in_child(&self, parent: u32, child: u32) {
+        // Only write words that differ so unused stream pages stay copy-on-write (D-18.8).
         let owner = self.owner.load(Relaxed);
-        if owner != me {
+        if owner != 0 && owner == parent {
+            if owner != child {
+                self.owner.store(child, Relaxed);
+            }
+            if self.raw.is_contended() {
+                self.raw.reset();
+                let _ = self.raw.try_lock();
+            }
+        } else {
             if owner != 0 {
                 self.owner.store(0, Relaxed);
             }
@@ -1272,14 +1280,24 @@ pub fn reset_list_lock() {
     LIST.reset();
 }
 
-/// After `fork`, in the child: every stream lock and the list lock are free (D-18.6).
-pub fn reset_locks_in_child<E: Env>(env: &E) {
+/// After `fork`, in the child: free the list lock, flush flag, and vanished threads' stream locks,
+/// and remap locks held by the forking thread (`parent_tid`) to the child's TID (D-18.6).
+pub fn reset_locks_in_child<E: Env>(env: &E, parent_tid: u32) {
     LIST.reset();
+    if FLUSHING.load(Relaxed) {
+        FLUSHING.store(false, Release);
+    }
+    let child_tid = env.tid();
     each_stream(env, |fp| {
         if let Some((lock, _)) = parts(env, env.file_at(fp)) {
-            lock.reset_in_child(env.tid());
+            lock.reset_in_child(parent_tid, child_tid);
         }
     });
+}
+
+/// True while a flush across all streams is in progress.
+pub fn is_flushing() -> bool {
+    FLUSHING.load(Acquire)
 }
 
 // ------------------------------------------------------------------------------ opening
