@@ -38,8 +38,15 @@ int niji_qfcvt_r_bits(struct niji_ld_bits x, int ndigit, int *decpt, int *sign, 
 char *niji_qgcvt_bits(struct niji_ld_bits x, int ndigit, char *buf);
 
 
+static inline struct niji_ld_bits niji_ld_to_bits(long double x)
+{
+    union niji_ld u = { .value = x };
+    struct niji_ld_bits b = { u.bits.mant, u.bits.se, { 0, 0, 0 } };
+    return b;
+}
+
 #define LD(expr) (((union niji_ld){ .bits = (expr) }).value)
-#define LD_BITS(x) (((union niji_ld){ .value = (x) }).bits)
+#define LD_BITS(x) niji_ld_to_bits(x)
 #define F128(expr) (((union niji_f128){ .bits = (expr) }).value)
 #define F128_BITS(x) (((union niji_f128){ .value = (x) }).bits)
 #define UNUSED __attribute__((unused))

@@ -56,11 +56,11 @@ fn ld(x: f64) -> LdBits {
     let (sign, exp, frac) = (b >> 63, ((b >> 52) & 0x7ff) as i64, b & ((1 << 52) - 1));
     assert!(exp != 0 && exp != 0x7ff, "normal doubles only");
     let se = ((sign << 15) | (exp - 1023 + 16383) as u64) as u16;
-    LdBits { mant: (1 << 63) | (frac << 11), se, pad: [0; 3] }
+    LdBits::from_bits((u128::from(se) << 64) | u128::from((1u64 << 63) | (frac << 11)))
 }
 
 fn ld_max() -> LdBits {
-    LdBits { mant: u64::MAX, se: 0x7FFE, pad: [0; 3] }
+    LdBits::from_bits((0x7FFEu128 << 64) | u128::from(u64::MAX))
 }
 
 /// A `double` as binary128 bits.
@@ -3395,4 +3395,34 @@ fn sym_wcstouq() {
     let t = w("077");
     assert_eq!(f(&t, &mut e, 0), 0o77, "a leading 0 is octal");
     assert_eq!(s::wcstouq(t.as_ptr(), None, 10), 77, "a NULL end pointer");
+}
+
+/// s8_4_c_1, s10_8_c_0 (C23 7.12.11.7): `LdBits` values carrying poisoned or uninitialized
+/// trailing x87 padding bytes round-trip cleanly through `strfroml` and `canonicalizel`.
+#[test]
+fn ldbits_poisoned_and_uninit_padding() {
+    use core::mem::MaybeUninit;
+    use niji_boundary::posix::s10_math_gen as m;
+
+    let clean = ld(1.5);
+    let poisoned = LdBits {
+        mant: clean.mant,
+        se: clean.se,
+        pad: [MaybeUninit::new(0xdead), MaybeUninit::new(0xbeef), MaybeUninit::new(0xcafe)],
+    };
+    let uninit = LdBits { mant: clean.mant, se: clean.se, pad: [MaybeUninit::uninit(); 3] };
+
+    for v in [poisoned, uninit] {
+        let mut buf = [0 as c_char; 32];
+        assert_eq!(s::niji_strfroml_bits(buf.as_mut_ptr(), buf.len(), c("%.3f").as_ptr(), v), 5);
+        assert_eq!(txt(&buf), "1.500");
+
+        let mut out = LdBits { mant: 0, se: 0, pad: [MaybeUninit::new(0xa5a5); 3] };
+        assert_eq!(m::canonicalizel(Some(&mut out), Some(&v)), 0);
+        assert_eq!(out.to_bits(), clean.to_bits());
+
+        let mut out2 = LdBits { mant: 0, se: 0, pad: [MaybeUninit::uninit(); 3] };
+        assert_eq!(m::canonicalizef64x(Some(&mut out2), Some(&v)), 0);
+        assert_eq!(out2.to_bits(), clean.to_bits());
+    }
 }

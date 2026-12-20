@@ -12,9 +12,23 @@ use niji_abi::va::VaSource;
 use crate::ffi;
 
 /// A `long double` slot for the accessor (16 bytes, 16-aligned, as the x87 store needs).
+/// Padding bytes 10..16 are `MaybeUninit` so uninitialized x87 padding never violates Rust's
+/// initialization invariant.
 #[repr(C, align(16))]
-#[derive(Default)]
-pub struct LongDouble(pub [u64; 2]);
+pub struct LongDouble {
+    /// Significand.
+    pub mant: u64,
+    /// Sign (bit 15) and biased exponent.
+    pub se: u16,
+    /// Padding to the 16 bytes of x87 `long double`.
+    pub pad: [core::mem::MaybeUninit<u16>; 3],
+}
+
+impl Default for LongDouble {
+    fn default() -> Self {
+        Self { mant: 0, se: 0, pad: [core::mem::MaybeUninit::new(0); 3] }
+    }
+}
 
 /// The arguments of the `va_list` at `ap` (the address of the C caller's `va_list` object).
 pub struct CVa(pub usize);
@@ -31,7 +45,24 @@ impl VaSource for CVa {
     fn long_double(&mut self) -> u128 {
         let mut slot = LongDouble::default();
         ffi::niji_va_ldouble(self.0, &mut slot);
-        let [lo, hi] = slot.0;
-        (u128::from(hi) << 64) | u128::from(lo)
+        (u128::from(slot.se) << 64) | u128::from(slot.mant)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::mem::{align_of, offset_of, size_of};
+
+    use super::LongDouble;
+
+    // no spec clause (x86-64 psABI long double alignment): LongDouble preserves 16-byte size and
+    // alignment for x87 stores while keeping trailing padding MaybeUninit.
+    #[test]
+    fn long_double_slot_layout() {
+        assert_eq!(size_of::<LongDouble>(), 16);
+        assert_eq!(align_of::<LongDouble>(), 16);
+        assert_eq!(offset_of!(LongDouble, mant), 0);
+        assert_eq!(offset_of!(LongDouble, se), 8);
+        assert_eq!(offset_of!(LongDouble, pad), 10);
     }
 }

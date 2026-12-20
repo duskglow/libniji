@@ -1265,7 +1265,7 @@ impl CPart for LdBits {
         if !ops.iter().any(ld_invalid) {
             return false;
         }
-        let dn = LdBits { mant: 0xc000_0000_0000_0000, se: 0xffff, pad: [0; 3] };
+        let dn = LdBits::from_bits((0xffffu128 << 64) | 0xc000_0000_0000_0000);
         for p in [&mut out.re, &mut out.im] {
             if ld_not_number(p) {
                 *p = dn;

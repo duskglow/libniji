@@ -34,6 +34,7 @@
 	.p2align 4
 niji_machine_ld_tlsdesc_static:
 	.cfi_startproc
+	endbr64
 	movq 8(%rax), %rax
 	ret
 	.cfi_endproc
@@ -49,6 +50,7 @@ niji_machine_ld_tlsdesc_static:
 	.p2align 4
 niji_machine_ld_tlsdesc_dynamic:
 	.cfi_startproc
+	endbr64
 	pushq %rbp
 	.cfi_def_cfa_offset 16
 	.cfi_offset %rbp, -16
@@ -100,6 +102,7 @@ niji_machine_ld_tlsdesc_dynamic:
 	.p2align 4
 niji_machine_ld_tlsdesc_ondemand:
 	.cfi_startproc
+	endbr64
 	pushq %rcx
 	.cfi_adjust_cfa_offset 8
 	pushq %rdx
