@@ -56,8 +56,8 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/dev/shm` | crates/core/src/trust_report.rs:43, crates/core/src/trust_report.rs:389 |
 | `/dev/shm/` | crates/boundary/src/mqueue.rs:372, crates/boundary/src/nscache.rs:59 |
 | `/dev/shm/niji-trust-1000` | crates/core/src/trust_report.rs:390 |
-| `/dev/shm/sem.` | crates/boundary/src/sync.rs:929 |
-| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:981 |
+| `/dev/shm/sem.` | crates/boundary/src/sync.rs:934 |
+| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:986 |
 | `/dev/tty` | crates/boundary/src/stdio.rs:2244, crates/boundary/src/users.rs:917, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
 | `/dev/ttyS` | crates/core/src/term.rs:504 |
 | `/etc/.pwd.lock` | crates/legacy/src/accounting.rs:41 |
