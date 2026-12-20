@@ -1291,32 +1291,31 @@ mod tests {
         store_slot_words, thread_mod, write_slot,
     };
     use crate::raw;
+    use crate::sys::CSys;
     use core::sync::atomic::{
-        AtomicBool, AtomicU64,
+        AtomicBool, AtomicU64, AtomicUsize,
         Ordering::{Acquire, Relaxed, Release},
     };
+    use niji_kernel::errno::Errno;
+    use niji_kernel::sys::Sys;
     use niji_ld::tls as ltls;
 
-    fn is_mapped(addr: usize) -> bool {
-        let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
-        maps.lines().any(|l| {
-            let Some((lo, hi)) = l.split_whitespace().next().and_then(|r| r.split_once('-')) else {
-                return false;
-            };
-            let (Ok(lo), Ok(hi)) = (usize::from_str_radix(lo, 16), usize::from_str_radix(hi, 16))
-            else {
-                return false;
-            };
-            lo <= addr && addr < hi
-        })
+    fn page_mapped(addr: usize) -> bool {
+        let mut vec = [0u8; 1];
+        raw::mincore(addr & !4095, 4096, &mut vec).is_ok()
     }
 
-    fn map_pages(pages: usize) -> usize {
+    fn page_unmapped(addr: usize) -> bool {
+        let mut vec = [0u8; 1];
+        raw::mincore(addr & !4095, 4096, &mut vec) == Err(Errno::ENOMEM)
+    }
+
+    fn map_pages(pages: usize) -> Result<usize, Errno> {
         let prot = i32::try_from(niji_kernel::uapi::PROT_READ | niji_kernel::uapi::PROT_WRITE)
-            .unwrap();
+            .map_err(|_| Errno::EINVAL)?;
         let flags = i32::try_from(niji_kernel::uapi::MAP_PRIVATE | niji_kernel::uapi::MAP_ANONYMOUS)
-            .unwrap();
-        raw::mmap(0, pages * 4096, prot, flags, -1, 0).unwrap()
+            .map_err(|_| Errno::EINVAL)?;
+        raw::mmap(0, pages * 4096, prot, flags, -1, 0)
     }
 
     /// no spec clause (internal `THREAD_MODS` seqlock contract): `write_slot` advances the per-slot
@@ -1380,13 +1379,16 @@ mod tests {
         let rec_dyn = [0xaaaa_0000, 0x100, 0x200, sid, ltls::DYNAMIC | 64];
         let rec_zero = [0u64; 5];
         let rec_stat = [0xbbbb_0000, 0x80, 0x100, sid, u64::from_ne_bytes((-64i64).to_ne_bytes())];
+        let ready = std::sync::Arc::new(AtomicUsize::new(0));
         let done = std::sync::Arc::new(AtomicBool::new(false));
         let mut readers = Vec::new();
         for _ in 0..2 {
+            let ready_r = std::sync::Arc::clone(&ready);
             let done_r = std::sync::Arc::clone(&done);
             readers.push(std::thread::spawn(move || {
+                ready_r.fetch_add(1, Release);
                 let mut count = 0usize;
-                while !done_r.load(Acquire) {
+                loop {
                     let (w, sq) = read_slot(sidx).unwrap();
                     assert_eq!(sq & 1, 0, "read_slot returned an odd sequence {sq}");
                     assert!(
@@ -1394,9 +1396,15 @@ mod tests {
                         "torn THREAD_MODS record observed: {w:#x?}"
                     );
                     count += 1;
+                    if done_r.load(Acquire) {
+                        break;
+                    }
                 }
                 count
             }));
+        }
+        while ready.load(Acquire) < 2 {
+            std::thread::yield_now();
         }
         for _ in 0..20_000 {
             write_slot(sidx, rec_dyn);
@@ -1411,41 +1419,86 @@ mod tests {
         write_slot(sidx, rec_zero);
     }
 
-    /// s27_1_c_4, s27_3_c_0 (no spec clause for internal guard): unloading a static-surplus module
-    /// zeroes the thread's dtv slot without unmapping it, `block_free_for`/`block_free_checked`
-    /// never unmaps `tp` or static-surplus addresses, and valid on-demand blocks are unmapped.
-    #[test]
-    fn release_dtv_slot_zeros_static_surplus_without_unmapping() {
-        let base = map_pages(3);
+    /// Runs in a `raw::fork` single-threaded child so no sibling test thread can reuse an
+    /// unmapped VMA address before the mapping probe runs. Uses only raw syscalls and atomics
+    /// (no heap allocation or std locks).
+    fn release_dtv_slot_child() -> i32 {
+        let Ok(base) = map_pages(3) else { return 1 };
         let tp = base + 4096;
-        assert!(is_mapped(base) && is_mapped(tp));
+        if !page_mapped(base) || !page_mapped(tp) {
+            return 2;
+        }
 
         // Static-surplus release must zero the slot and leave the mapping intact.
         let static_off = u64::from_ne_bytes((-64i64).to_ne_bytes());
         let slot = AtomicU64::new((tp - 64) as u64);
         release_dtv_slot(tp, &slot, 64, static_off);
-        assert_eq!(slot.load(Acquire), 0, "static-surplus release left a stale dtv pointer");
-        assert!(is_mapped(base) && is_mapped(tp));
+        if slot.load(Acquire) != 0 {
+            return 3;
+        }
+        if !page_mapped(base) || !page_mapped(tp) {
+            return 4;
+        }
 
         // Even if a dynamic slot somehow held `tp`, releasing it must zero the slot and never unmap `tp`.
         let tcb_slot = AtomicU64::new(tp as u64);
         release_dtv_slot(tp, &tcb_slot, 4096, ltls::DYNAMIC | 64);
-        assert_eq!(tcb_slot.load(Acquire), 0);
-        assert!(is_mapped(tp), "release_dtv_slot unmapped tp");
+        if tcb_slot.load(Acquire) != 0 {
+            return 5;
+        }
+        if !page_mapped(tp) {
+            return 6;
+        }
 
         // A page-aligned static-surplus pointer below `tp` must not be unmapped either.
         block_free_checked(tp, 4096, base as u64, 4096);
-        assert!(is_mapped(base), "block_free_checked unmapped a static-surplus page");
+        if !page_mapped(base) {
+            return 7;
+        }
 
         // A genuine on-demand block outside `[tp - below, tp + INITIAL_TAIL)` is unmapped and zeroed.
-        let blk = map_pages(3);
-        assert!(is_mapped(blk));
+        let Ok(blk) = map_pages(3) else { return 8 };
+        if !page_mapped(blk) || !page_mapped(blk + 4096) || !page_mapped(blk + 2 * 4096) {
+            return 9;
+        }
         let dyn_slot = AtomicU64::new(blk as u64);
         release_dtv_slot(tp, &dyn_slot, 3 * 4096, ltls::DYNAMIC | 64);
-        assert_eq!(dyn_slot.load(Acquire), 0);
-        assert!(!is_mapped(blk), "release_dtv_slot leaked a valid dynamic block");
+        if dyn_slot.load(Acquire) != 0 {
+            return 10;
+        }
+        if !page_unmapped(blk) || !page_unmapped(blk + 4096) || !page_unmapped(blk + 2 * 4096) {
+            return 11;
+        }
 
         let _ = raw::munmap(base, 3 * 4096);
+        0
+    }
+
+    /// s27_1_c_4, s27_3_c_0 (no spec clause for internal guard): unloading a static-surplus module
+    /// zeroes the thread's dtv slot without unmapping it, `block_free_for`/`block_free_checked`
+    /// never unmaps `tp` or static-surplus addresses, and valid on-demand blocks are unmapped.
+    #[test]
+    fn release_dtv_slot_zeros_static_surplus_without_unmapping() {
+        let pid = raw::fork().expect("fork");
+        if pid == 0 {
+            CSys.exit_group(release_dtv_slot_child());
+        }
+        let status = loop {
+            match CSys.wait4(pid, 0, None) {
+                Ok((_, st)) => break st,
+                Err(Errno::EINTR) => continue,
+                Err(e) => panic!("wait4({pid}) failed: {e:?}"),
+            }
+        };
+        let (code, sig) = ((status >> 8) & 0xff, status & 0x7f);
+        assert_eq!(
+            (code, sig),
+            (0, 0),
+            "release_dtv_slot child failed (code={code}, sig={sig}): \
+             1=map base, 2=base unmapped, 3=static slot nonzero, 4=static unmapped, \
+             5=tcb slot nonzero, 6=tp unmapped, 7=surplus page unmapped, \
+             8=map blk, 9=blk unmapped, 10=dyn slot nonzero, 11=dyn blk leaked"
+        );
     }
 
     /// no spec clause: `is_static_area` covers `[tp - below, tp + above)` and excludes outside
