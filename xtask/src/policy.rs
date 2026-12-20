@@ -17,7 +17,7 @@ fn byte_line(starts: &[usize], pos: usize) -> usize {
     starts.partition_point(|&s| s <= pos)
 }
 
-fn tok_str<'a>(src: &'a str, t: Tok) -> &'a str {
+fn tok_str(src: &str, t: Tok) -> &str {
     &src[t.start..t.end]
 }
 
@@ -407,7 +407,7 @@ fn machine_register_templates(rel: &str, src: &str) -> Vec<String> {
 /// Whether the `unsafe {` block at 0-based line `n` is an inline-assembly block: an invocation
 /// on that line or within the next two.
 fn is_asm_block(asm: &[(usize, &'static str)], n: usize) -> bool {
-    asm.iter().any(|&(ln, _)| ln >= n + 1 && ln <= n + 3)
+    asm.iter().any(|&(ln, _)| ln > n && ln <= n + 3)
 }
 
 /// The native Rust facade's one category (D-X.10): its declarations of the native C ABI (and
