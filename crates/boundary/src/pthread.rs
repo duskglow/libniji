@@ -852,21 +852,15 @@ mod tests {
         if record_affinity_start(0) == 1 { 1 } else { 0 }
     }
 
-    fn allowed_and_disallowed_cpu() -> (usize, Option<usize>) {
+    fn allowed_cpu() -> usize {
         let mut allowed = [0u8; 128];
         let n = CSys.sched_getaffinity(0, &mut allowed).expect("sched_getaffinity");
-        let mut first_allowed = None;
-        let mut first_disallowed = None;
         for cpu in 0..(n * 8).min(1024) {
-            let set = (allowed[cpu / 8] & (1u8 << (cpu % 8))) != 0;
-            if set && first_allowed.is_none() {
-                first_allowed = Some(cpu);
-            }
-            if !set && first_disallowed.is_none() {
-                first_disallowed = Some(cpu);
+            if (allowed[cpu / 8] & (1u8 << (cpu % 8))) != 0 {
+                return cpu;
             }
         }
-        (first_allowed.expect("at least one allowed CPU"), first_disallowed)
+        panic!("at least one allowed CPU");
     }
 
     fn assert_blocked_by_default_attr_lock(label: &str, op: impl FnOnce() + Send + 'static) {
@@ -937,7 +931,7 @@ mod tests {
         let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let _restore = DefaultRestore::save();
 
-        let (cpu, _) = allowed_and_disallowed_cpu();
+        let cpu = allowed_cpu();
         let mut mask = [0u8; 128];
         mask[cpu / 8] = 1u8 << (cpu % 8);
         let caller = new_attr();
@@ -971,7 +965,7 @@ mod tests {
         niji_rt::thread::mode::leave();
         let _restore = DefaultRestore::save();
 
-        let (cpu, disallowed) = allowed_and_disallowed_cpu();
+        let cpu = allowed_cpu();
         // 1. Small (128-byte) mask via stack buffer.
         let mut small = [0u8; 128];
         small[cpu / 8] = 1u8 << (cpu % 8);
@@ -1004,30 +998,16 @@ mod tests {
         assert!(CHILD_AFFINITY_LEN.load(Acquire) > 0);
         assert_ne!(CHILD_AFFINITY[cpu / 64].load(Acquire) & (1usize << (cpu % 64)), 0);
 
-        // 3. Disallowed CPU mask must be forwarded to apply_start_attrs and fail with EINVAL.
-        if let Some(bad_cpu) = disallowed {
-            let mut bad = [0u8; 128];
-            bad[bad_cpu / 8] = 1u8 << (bad_cpu % 8);
+        // 3. Empty (all-zero) masks must be forwarded to apply_start_attrs and fail with EINVAL
+        // on both the <= 128 B stack-buffer path and the > 128 B mmap path.
+        for bad in [[0u8; 128].as_slice(), [0u8; 256].as_slice()] {
             let a_bad = new_attr();
-            attr_setaffinity(heap::test_grant(), Ok(&a_bad), Ok(&bad)).expect("setaffinity bad");
-            setattr_default(heap::test_grant(), Ok(&a_bad)).expect("setattr bad");
-            attr_destroy(Ok(&a_bad)).expect("destroy bad");
+            attr_setaffinity(heap::test_grant(), Ok(&a_bad), Ok(bad)).expect("setaffinity empty");
+            setattr_default(heap::test_grant(), Ok(&a_bad)).expect("setattr empty");
+            attr_destroy(Ok(&a_bad)).expect("destroy empty");
 
             let Err(err) = create(Ok(None), noop_start as extern "C" fn(usize) -> usize as usize, 0) else {
-                panic!("disallowed affinity must fail");
-            };
-            assert_eq!(err, Errno::EINVAL);
-
-            // Also verify the >128-byte mmap path rejects a disallowed mask cleanly.
-            let mut bad_large = [0u8; 256];
-            bad_large[bad_cpu / 8] = 1u8 << (bad_cpu % 8);
-            let a_bad_large = new_attr();
-            attr_setaffinity(heap::test_grant(), Ok(&a_bad_large), Ok(&bad_large)).expect("setaffinity bad large");
-            setattr_default(heap::test_grant(), Ok(&a_bad_large)).expect("setattr bad large");
-            attr_destroy(Ok(&a_bad_large)).expect("destroy bad large");
-
-            let Err(err) = create(Ok(None), noop_start as extern "C" fn(usize) -> usize as usize, 0) else {
-                panic!("disallowed large affinity must fail");
+                panic!("empty affinity mask (len {}) must fail with EINVAL", bad.len());
             };
             assert_eq!(err, Errno::EINVAL);
         }
@@ -1041,7 +1021,7 @@ mod tests {
         niji_rt::thread::mode::leave();
         let _restore = DefaultRestore::save();
 
-        let (cpu, _) = allowed_and_disallowed_cpu();
+        let cpu = allowed_cpu();
         let mut mask_a = [0u8; 128];
         mask_a[cpu / 8] = 1u8 << (cpu % 8);
         let mut mask_b = [0u8; 256];
