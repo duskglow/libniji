@@ -414,3 +414,591 @@ fn a_thread_in_a_reused_mapping_starts_in_the_global_locale() {
     let _ = std::fs::remove_dir_all(&host);
     let _ = std::fs::remove_dir_all(&own);
 }
+
+// ------------------------------------------------------------------------------ live-thread release & concurrent reuse
+
+/// Persistent main and worker threads stay alive across `dlopen(static)` -> `dlclose(static)` ->
+/// `dlopen(on-demand)` (and the reverse): unloading the static-surplus module must zero `dtv[id]`
+/// on every live thread, `dlinfo(RTLD_DI_TLS_DATA)` must report NULL before first access to the
+/// reused ID, first access must allocate a fresh on-demand block without touching TCB fields, and
+/// `dlclose` plus thread exit must leave the thread's stack/TCB mapped and intact.
+const PROG_LIVE_REUSE: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <link.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <unistd.h>
+
+static unsigned long fs_word(unsigned long off) {
+  unsigned long v;
+  __asm__ volatile("movq %%fs:(%1), %0" : "=r"(v) : "r"(off));
+  return v;
+}
+
+static pthread_barrier_t b_step;
+static void *cur_handle;
+static long *(*cur_get)(void);
+static size_t cur_id;
+static int worker_err;
+
+static void *worker(void *arg) {
+  (void)arg;
+  unsigned long tp = fs_word(0), canary = fs_word(0x28), guard = fs_word(0x30);
+
+  /* Phase 1: static-surplus module */
+  pthread_barrier_wait(&b_step);
+  long *a = cur_get();
+  for (int i = 0; i < 8; i++) a[i] = 0x11110000L + i;
+  pthread_barrier_wait(&b_step);
+
+  /* Phase 2: after dlclose(static), before dlopen(demand) */
+  pthread_barrier_wait(&b_step);
+#ifdef CHECK_NIJI_DTV
+  {
+    unsigned long *dtv = (unsigned long *)fs_word(8);
+    if (dtv[2 + cur_id - 1] != 0) { worker_err = 101; }
+  }
+#endif
+  pthread_barrier_wait(&b_step);
+
+  /* Phase 3: dynamic module reuses id */
+  pthread_barrier_wait(&b_step);
+  void *pre = (void *)1;
+  if (dlinfo(cur_handle, RTLD_DI_TLS_DATA, &pre) != 0 || pre != NULL) { worker_err = 102; }
+  long *b = cur_get();
+  if (b == a || (unsigned long)b == tp) { worker_err = 103; }
+  for (int i = 0; i < 8; i++) {
+    if (b[i] != 0x4444 + i) { worker_err = 104; break; }
+    b[i] = 0x22220000L + i;
+  }
+  pthread_barrier_wait(&b_step);
+  for (int i = 0; i < 8; i++) {
+    if (b[i] != 0x22220000L + i) { worker_err = 105; break; }
+  }
+  if (fs_word(0) != tp || fs_word(0x28) != canary || fs_word(0x30) != guard) { worker_err = 106; }
+  pthread_barrier_wait(&b_step);
+
+  /* Phase 4: after dlclose(demand), verify TCB intact */
+  pthread_barrier_wait(&b_step);
+  if (fs_word(0) != tp || fs_word(0x28) != canary || fs_word(0x30) != guard) { worker_err = 107; }
+  pthread_barrier_wait(&b_step);
+
+  /* Phase 5: reverse (dynamic -> dlclose -> static reuse) */
+  pthread_barrier_wait(&b_step);
+  long *b2 = cur_get();
+  for (int i = 0; i < 8; i++) {
+    if (b2[i] != 0x4444 + i) { worker_err = 108; break; }
+    b2[i] = 0x33330000L + i;
+  }
+  pthread_barrier_wait(&b_step);
+  pthread_barrier_wait(&b_step);
+  long *a2 = cur_get();
+  for (int i = 0; i < 8; i++) {
+    if (a2[i] != 0) { worker_err = 109; break; }
+    a2[i] = 0x55550000L + i;
+  }
+  if (fs_word(0) != tp || fs_word(0x28) != canary || fs_word(0x30) != guard) { worker_err = 110; }
+  pthread_barrier_wait(&b_step);
+  return 0;
+}
+
+int main(int argc, char **argv) {
+  if (argc != 3) return 2;
+  alarm(60);
+  pthread_barrier_init(&b_step, 0, 2);
+  pthread_t t;
+  if (pthread_create(&t, 0, worker, 0)) return 3;
+
+  unsigned long tp = fs_word(0), canary = fs_word(0x28), guard = fs_word(0x30);
+  void *ha = dlopen(argv[1], RTLD_NOW);
+  if (!ha) { fprintf(stderr, "dlopen static: %s\n", dlerror()); return 4; }
+  size_t ida = 0, idb = 0;
+  if (dlinfo(ha, RTLD_DI_TLS_MODID, &ida) || ida == 0) return 5;
+  cur_handle = ha;
+  cur_id = ida;
+  cur_get = (long *(*)(void))dlsym(ha, "a_get");
+  if (!cur_get) return 6;
+  pthread_barrier_wait(&b_step);
+  long *ma = cur_get();
+  for (int i = 0; i < 8; i++) ma[i] = 0x77770000L + i;
+  pthread_barrier_wait(&b_step);
+
+  if (dlclose(ha)) return 7;
+  pthread_barrier_wait(&b_step);
+#ifdef CHECK_NIJI_DTV
+  {
+    unsigned long *dtv = (unsigned long *)fs_word(8);
+    if (dtv[2 + ida - 1] != 0) { fprintf(stderr, "main dtv[%zu] not zeroed after static dlclose: %#lx\n", ida, dtv[2 + ida - 1]); return 8; }
+  }
+#endif
+  pthread_barrier_wait(&b_step);
+
+  void *hb = dlopen(argv[2], RTLD_NOW);
+  if (!hb) { fprintf(stderr, "dlopen demand: %s\n", dlerror()); return 9; }
+  if (dlinfo(hb, RTLD_DI_TLS_MODID, &idb) || idb == 0) return 10;
+  cur_handle = hb;
+  cur_id = idb;
+  cur_get = (long *(*)(void))dlsym(hb, "b_get");
+  if (!cur_get) return 11;
+  pthread_barrier_wait(&b_step);
+  void *pre = (void *)1;
+  if (dlinfo(hb, RTLD_DI_TLS_DATA, &pre) != 0 || pre != NULL) return 12;
+  long *mb = cur_get();
+  if (mb == ma || (unsigned long)mb == tp) return 13;
+  for (int i = 0; i < 8; i++) {
+    if (mb[i] != 0x4444 + i) return 14;
+    mb[i] = 0x88880000L + i;
+  }
+  pthread_barrier_wait(&b_step);
+  for (int i = 0; i < 8; i++) if (mb[i] != 0x88880000L + i) return 15;
+  pthread_barrier_wait(&b_step);
+
+  if (dlclose(hb)) return 16;
+  pthread_barrier_wait(&b_step);
+  if (fs_word(0) != tp || fs_word(0x28) != canary || fs_word(0x30) != guard) return 17;
+  pthread_barrier_wait(&b_step);
+
+  hb = dlopen(argv[2], RTLD_NOW);
+  if (!hb) return 18;
+  cur_handle = hb;
+  cur_get = (long *(*)(void))dlsym(hb, "b_get");
+  if (!cur_get) return 19;
+  pthread_barrier_wait(&b_step);
+  pthread_barrier_wait(&b_step);
+  if (dlclose(hb)) return 20;
+
+  ha = dlopen(argv[1], RTLD_NOW);
+  if (!ha) return 21;
+  cur_handle = ha;
+  cur_get = (long *(*)(void))dlsym(ha, "a_get");
+  if (!cur_get) return 22;
+  pthread_barrier_wait(&b_step);
+  pthread_barrier_wait(&b_step);
+  if (dlclose(ha)) return 23;
+
+  if (pthread_join(t, 0)) return 24;
+  pthread_barrier_destroy(&b_step);
+  if (worker_err) { fprintf(stderr, "worker failed at check %d\n", worker_err); return worker_err; }
+  printf("live reuse ids: %zu %zu\n", ida, idb);
+  return 0;
+}
+"#;
+
+/// s27_1_c_4, s27_3_c_0, s22_6_c_4: unloading a static-surplus TLS module clears `dtv[id]` on
+/// already-live threads so a dynamic module reusing that ID allocates a fresh on-demand block
+/// (and reports NULL to `dlinfo(RTLD_DI_TLS_DATA)` before first access) without corrupting TCB
+/// fields or unmapping static/TCB memory, and the reverse transition works cleanly too.
+#[test]
+fn static_surplus_release_zeros_dtv_before_dynamic_reuse_in_live_thread() {
+    if skip_note::missing("cc") {
+        skip_note::skipped("skipped: no C compiler; live-thread static-surplus TLS release and reuse not checked");
+        return;
+    }
+    let build = |dir: &Path, lib_link: &[&str], prog_link: &[&str], extra_def: &[&str]| -> PathBuf {
+        for (name, src, model) in [("static", LIB_STATIC, "-ftls-model=initial-exec"), ("demand", LIB_ON_DEMAND, "-ftls-model=global-dynamic")] {
+            std::fs::write(dir.join(format!("{name}.c")), src).unwrap();
+            let (src, so) = (format!("{name}.c"), format!("lib{name}.so"));
+            let mut args = vec!["-O1", "-fPIC", "-shared", model, &src, "-o", &so];
+            args.extend(lib_link);
+            cc(dir, &args);
+        }
+        std::fs::write(dir.join("live_reuse.c"), PROG_LIVE_REUSE).unwrap();
+        let mut args = vec!["-O1", "live_reuse.c", "-o", "live_reuse"];
+        args.extend(extra_def);
+        args.extend(prog_link);
+        cc(dir, &args);
+        dir.join("live_reuse")
+    };
+    let host = Scratch::new("niji-tls-live-reuse-host");
+    let exe = build(&host.0, &[], &["-pthread", "-ldl"], &[]);
+    let o = Command::new(&exe).arg(host.0.join("libstatic.so")).arg(host.0.join("libdemand.so")).output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "on the reference: {} {}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+
+    let own = Scratch::new("niji-tls-live-reuse");
+    let (ld, libc) = products::niji_link_script(&own.0);
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let libc = libc.to_str().unwrap();
+    let exe = build(&own.0, &["-nodefaultlibs", libc, "-lgcc"], &["-nodefaultlibs", &interp, libc, "-lgcc"], &["-DCHECK_NIJI_DTV=1"]);
+    let o = Command::new(&exe).arg(own.0.join("libstatic.so")).arg(own.0.join("libdemand.so")).output().unwrap();
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert_eq!(o.status.code(), Some(0), "on libniji: {out} {}", String::from_utf8_lossy(&o.stderr));
+    let (old, new) = out.lines().find_map(|l| l.strip_prefix("live reuse ids: ")?.split_once(' ')).expect("the ids line");
+    assert_eq!(old, new, "the dynamic module did not reuse the closed static-surplus module's ID");
+}
+
+/// An on-demand TLS module with an 8 MiB `.tdata` image so `block_image` stays inside
+/// `tls_slow` long enough to pause a thread deterministically with `SIGUSR1`.
+const LIB_BIG_TDATA: &str = r#"__thread unsigned char big_data[8 * 1024 * 1024] = {
+  [0] = 0x5a,
+  [8 * 1024 * 1024 - 1] = 0xa5,
+};
+unsigned char *big_get(void) { return big_data; }
+"#;
+
+/// A plain shared library whose mapping lifetime probes whether `readers::read_section` is held.
+const LIB_PROBE: &str = "int probe_fn(void) { return 42; }\n";
+
+/// Pause a worker thread with `SIGUSR1` while it runs `tls_slow` -> `block_alloc` -> `block_image`
+/// for `libbig.so`, close `libprobe.so` while the worker is paused, and verify `libprobe.so` stays
+/// mapped until the worker leaves `tls_slow` (proving `tls_slow` + `.tdata` copy hold
+/// `readers::read_section`) and is unmapped once the worker finishes.
+const PROG_READ_SECTION: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
+
+static int mapped(void *a) {
+  long pg = sysconf(_SC_PAGESIZE);
+  return msync((void *)((unsigned long)a & -(unsigned long)pg), (size_t)pg, MS_ASYNC) == 0 || errno != ENOMEM;
+}
+
+static unsigned char *(*big_get)(void);
+static int ready, start, in_call, paused, go_on;
+
+static void pause_here(int s) {
+  (void)s;
+  __atomic_store_n(&paused, 1, __ATOMIC_SEQ_CST);
+  while (!__atomic_load_n(&go_on, __ATOMIC_SEQ_CST)) __builtin_ia32_pause();
+}
+
+static void *worker(void *arg) {
+  (void)arg;
+  __atomic_store_n(&ready, 1, __ATOMIC_SEQ_CST);
+  while (!__atomic_load_n(&start, __ATOMIC_SEQ_CST)) __builtin_ia32_pause();
+  __atomic_store_n(&in_call, 1, __ATOMIC_SEQ_CST);
+  unsigned char *p = big_get();
+  __atomic_store_n(&in_call, 2, __ATOMIC_SEQ_CST);
+  if (p[0] != 0x5a || p[8 * 1024 * 1024 - 1] != 0xa5) return (void *)1;
+  return 0;
+}
+
+int main(int argc, char **argv) {
+  if (argc != 3) return 2;
+  alarm(60);
+  struct sigaction sa = {0};
+  sa.sa_handler = pause_here;
+  sigemptyset(&sa.sa_mask);
+  if (sigaction(SIGUSR1, &sa, 0) != 0) return 3;
+
+  void *big = dlopen(argv[1], RTLD_NOW);
+  if (!big) { fprintf(stderr, "dlopen big: %s\n", dlerror()); return 4; }
+  big_get = (unsigned char *(*)(void))dlsym(big, "big_get");
+  if (!big_get) return 5;
+
+  long delay_us = 300;
+  int hits = 0;
+  for (int attempt = 0; attempt < 12; attempt++) {
+    void *probe = dlopen(argv[2], RTLD_NOW);
+    if (!probe) { fprintf(stderr, "dlopen probe: %s\n", dlerror()); return 6; }
+    void *pfn = dlsym(probe, "probe_fn");
+    if (!pfn || !mapped(pfn)) return 7;
+
+    __atomic_store_n(&ready, 0, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&start, 0, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&in_call, 0, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&paused, 0, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&go_on, 0, __ATOMIC_SEQ_CST);
+
+    pthread_t w;
+    if (pthread_create(&w, 0, worker, 0) != 0) return 8;
+    while (!__atomic_load_n(&ready, __ATOMIC_SEQ_CST)) __builtin_ia32_pause();
+    __atomic_store_n(&start, 1, __ATOMIC_SEQ_CST);
+    while (__atomic_load_n(&in_call, __ATOMIC_SEQ_CST) == 0) __builtin_ia32_pause();
+
+    struct timespec ts = { 0, delay_us * 1000L };
+    nanosleep(&ts, 0);
+    if (__atomic_load_n(&in_call, __ATOMIC_SEQ_CST) == 1) {
+      pthread_kill(w, SIGUSR1);
+      while (!__atomic_load_n(&paused, __ATOMIC_SEQ_CST) && __atomic_load_n(&in_call, __ATOMIC_SEQ_CST) == 1)
+        __builtin_ia32_pause();
+    }
+    int caught = __atomic_load_n(&paused, __ATOMIC_SEQ_CST) && __atomic_load_n(&in_call, __ATOMIC_SEQ_CST) == 1;
+    int still = 0;
+    if (caught) {
+      if (dlclose(probe) != 0) return 9;
+      still = mapped(pfn);
+    }
+    __atomic_store_n(&go_on, 1, __ATOMIC_SEQ_CST);
+    void *res = 0;
+    if (pthread_join(w, &res) != 0 || res != 0) return 10;
+
+    if (!caught) {
+      if (dlclose(probe) != 0) return 11;
+      if (delay_us > 50) delay_us /= 2;
+      continue;
+    }
+    /* Trigger reclaim now that the worker has exited tls_slow. */
+    (void)dlopen(argv[2], RTLD_NOW | RTLD_NOLOAD);
+    if (still) {
+      if (mapped(pfn)) { fprintf(stderr, "probe stayed mapped after worker left tls_slow (read_section leaked)\n"); return 12; }
+      hits++;
+      break;
+    }
+    if (delay_us < 2000) delay_us += 200;
+  }
+  dlclose(big);
+  if (hits == 0) {
+    fprintf(stderr, "tls_slow did not hold readers::read_section during block_alloc .tdata copy\n");
+    return 13;
+  }
+  puts("read_section held: ok");
+  return 0;
+}
+"#;
+
+/// s27_3_c_0, s27_1_c_4 (no spec clause for internal grace period): `__tls_get_addr`'s slow path
+/// (`tls_slow`) and its `.tdata` copy (`block_alloc`) execute inside `readers::read_section`,
+/// preventing `dlclose` from unmapping `.tdata` until the copy finishes, and release the read
+/// section on return.
+#[test]
+fn tls_slow_holds_read_section_during_tdata_copy() {
+    if skip_note::missing("cc") {
+        skip_note::skipped("skipped: no C compiler; tls_slow read_section protection not checked");
+        return;
+    }
+    let own = Scratch::new("niji-tls-read-section");
+    let (ld, libc) = products::niji_link_script(&own.0);
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let libc = libc.to_str().unwrap();
+    let lib_link = ["-nodefaultlibs", libc, "-lgcc"];
+    let prog_link = ["-nodefaultlibs", &interp, libc, "-lgcc"];
+
+    std::fs::write(own.0.join("big.c"), LIB_BIG_TDATA).unwrap();
+    let mut args = vec!["-O1", "-fPIC", "-shared", "-ftls-model=global-dynamic", "big.c", "-o", "libbig.so"];
+    args.extend(lib_link);
+    cc(&own.0, &args);
+
+    std::fs::write(own.0.join("probe.c"), LIB_PROBE).unwrap();
+    let mut args = vec!["-O1", "-fPIC", "-shared", "probe.c", "-o", "libprobe.so"];
+    args.extend(lib_link);
+    cc(&own.0, &args);
+
+    std::fs::write(own.0.join("read_section_tls.c"), PROG_READ_SECTION).unwrap();
+    let mut args = vec!["-O1", "read_section_tls.c", "-o", "read_section_tls"];
+    args.extend(prog_link);
+    cc(&own.0, &args);
+
+    let o = Command::new(own.0.join("read_section_tls"))
+        .arg(own.0.join("libbig.so"))
+        .arg(own.0.join("libprobe.so"))
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&o.stdout);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(0), "on libniji: stdout={out} stderr={err}");
+    assert!(out.contains("read_section held: ok"), "unexpected stdout: {out}");
+}
+
+/// Long-lived global-dynamic TLS library accessed continuously during concurrent dlopen/dlclose.
+const LIB_KEEP: &str = r#"__thread long keep_v = 0x7777;
+long *keep_get(void) { return &keep_v; }
+"#;
+
+/// Global-dynamic TLS library with 4 KiB `.tdata` + `.tbss`, opened and closed in a tight loop.
+const LIB_DYN_CHURN: &str = r#"__thread unsigned char dyn_data[4096] = { [0] = 0x5a, [4095] = 0xa5 };
+__thread long dyn_bss[16];
+unsigned char *dyn_get(void) { return dyn_data; }
+long *dyn_bss_get(void) { return dyn_bss; }
+"#;
+
+/// Static-surplus TLS library alternated with `LIB_DYN_CHURN` on the same reused module ID.
+const LIB_STAT_CHURN: &str = r#"__attribute__((tls_model("initial-exec"))) __thread long stat_v[8] = { 0x3333, 0x3334 };
+long *stat_get(void) { return stat_v; }
+"#;
+
+/// Concurrent stress: main alternates `dlopen`/`dlclose` of dynamic and static-surplus TLS
+/// libraries across a reused module ID while reader threads continuously invoke `__tls_get_addr`
+/// (hitting `tls_slow` on every generation bump), short-lived threads start and exit (exercising
+/// `thread_tls_init` + `release_blocks`), and a `dl_iterate_phdr` thread walks concurrently.
+const PROG_CONCURRENT_TLS: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <link.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <unistd.h>
+
+static unsigned long fs_word(unsigned long off) {
+  unsigned long v;
+  __asm__ volatile("movq %%fs:(%1), %0" : "=r"(v) : "r"(off));
+  return v;
+}
+
+static long *(*keep_get)(void);
+static int done;
+static int err_code;
+
+static void *tls_reader(void *arg) {
+  long id = (long)(intptr_t)arg;
+  unsigned long tp = fs_word(0), canary = fs_word(0x28), guard = fs_word(0x30);
+  long *p = keep_get();
+  if (*p != 0x7777) { __atomic_store_n(&err_code, 1, __ATOMIC_SEQ_CST); return 0; }
+  *p = 0x10000L + id;
+  while (!__atomic_load_n(&done, __ATOMIC_ACQUIRE)) {
+    long *q = keep_get();
+    if (q != p || *q != 0x10000L + id) { __atomic_store_n(&err_code, 2, __ATOMIC_SEQ_CST); break; }
+    if (fs_word(0) != tp || fs_word(0x28) != canary || fs_word(0x30) != guard) {
+      __atomic_store_n(&err_code, 3, __ATOMIC_SEQ_CST);
+      break;
+    }
+  }
+  return 0;
+}
+
+static void *short_worker(void *arg) {
+  long id = (long)(intptr_t)arg;
+  unsigned long tp = fs_word(0), canary = fs_word(0x28), guard = fs_word(0x30);
+  long *p = keep_get();
+  if (*p != 0x7777) { __atomic_store_n(&err_code, 4, __ATOMIC_SEQ_CST); return 0; }
+  *p = 0x20000L + id;
+  if (*keep_get() != 0x20000L + id) { __atomic_store_n(&err_code, 5, __ATOMIC_SEQ_CST); }
+  if (fs_word(0) != tp || fs_word(0x28) != canary || fs_word(0x30) != guard) {
+    __atomic_store_n(&err_code, 6, __ATOMIC_SEQ_CST);
+  }
+  return 0;
+}
+
+static void *thread_churner(void *arg) {
+  (void)arg;
+  long n = 0;
+  while (!__atomic_load_n(&done, __ATOMIC_ACQUIRE) && n < 200) {
+    pthread_t t;
+    if (pthread_create(&t, 0, short_worker, (void *)(intptr_t)n) != 0) {
+      __atomic_store_n(&err_code, 7, __ATOMIC_SEQ_CST);
+      break;
+    }
+    pthread_join(t, 0);
+    n++;
+  }
+  return 0;
+}
+
+static int phdr_cb(struct dl_phdr_info *info, size_t size, void *data) {
+  (void)size;
+  (*(unsigned long *)data) += (unsigned long)info->dlpi_tls_modid;
+  return 0;
+}
+
+static void *phdr_walker(void *arg) {
+  (void)arg;
+  unsigned long acc = 0;
+  while (!__atomic_load_n(&done, __ATOMIC_ACQUIRE)) {
+    dl_iterate_phdr(phdr_cb, &acc);
+  }
+  return (void *)(uintptr_t)acc;
+}
+
+int main(int argc, char **argv) {
+  if (argc != 4) return 2;
+  alarm(120);
+  void *keep = dlopen(argv[1], RTLD_NOW);
+  if (!keep) { fprintf(stderr, "dlopen keep: %s\n", dlerror()); return 10; }
+  keep_get = (long *(*)(void))dlsym(keep, "keep_get");
+  if (!keep_get || *keep_get() != 0x7777) return 11;
+
+  pthread_t readers[4], churn, walker;
+  for (int i = 0; i < 4; i++) {
+    if (pthread_create(&readers[i], 0, tls_reader, (void *)(intptr_t)(i + 1)) != 0) return 12;
+  }
+  if (pthread_create(&churn, 0, thread_churner, 0) != 0) return 13;
+  if (pthread_create(&walker, 0, phdr_walker, 0) != 0) return 14;
+
+  unsigned long tp = fs_word(0), canary = fs_word(0x28), guard = fs_word(0x30);
+  for (int r = 0; r < 200; r++) {
+    void *hd = dlopen(argv[2], RTLD_NOW);
+    if (!hd) { fprintf(stderr, "round %d dlopen dyn: %s\n", r, dlerror()); return 20; }
+    unsigned char *(*dg)(void) = (unsigned char *(*)(void))dlsym(hd, "dyn_get");
+    long *(*db)(void) = (long *(*)(void))dlsym(hd, "dyn_bss_get");
+    if (!dg || !db) return 21;
+    unsigned char *dp = dg();
+    long *bp = db();
+    if (dp[0] != 0x5a || dp[4095] != 0xa5 || bp[0] != 0 || bp[15] != 0) return 22;
+    dp[1] = (unsigned char)(r & 0xff);
+    bp[0] = r + 1;
+    if (dlclose(hd) != 0) return 23;
+
+    void *hs = dlopen(argv[3], RTLD_NOW);
+    if (!hs) { fprintf(stderr, "round %d dlopen stat: %s\n", r, dlerror()); return 24; }
+    long *(*sg)(void) = (long *(*)(void))dlsym(hs, "stat_get");
+    if (!sg) return 25;
+    long *sp = sg();
+    if (sp[0] != 0x3333 || sp[1] != 0x3334 || sp[7] != 0) return 26;
+    sp[7] = r + 1;
+    if (dlclose(hs) != 0) return 27;
+
+    if (fs_word(0) != tp || fs_word(0x28) != canary || fs_word(0x30) != guard) return 28;
+    if (__atomic_load_n(&err_code, __ATOMIC_ACQUIRE) != 0) break;
+  }
+
+  __atomic_store_n(&done, 1, __ATOMIC_RELEASE);
+  for (int i = 0; i < 4; i++) pthread_join(readers[i], 0);
+  pthread_join(churn, 0);
+  pthread_join(walker, 0);
+  dlclose(keep);
+
+  int e = __atomic_load_n(&err_code, __ATOMIC_ACQUIRE);
+  if (e != 0) { fprintf(stderr, "concurrent worker failed with code %d\n", e); return 40 + e; }
+  puts("concurrent tls reuse: ok");
+  return 0;
+}
+"#;
+
+/// s27_1_c_4, s27_3_c_0, s22_6_c_4: concurrent `dlopen`/`dlclose` alternating dynamic and
+/// static-surplus TLS modules across reused module IDs while worker threads invoke
+/// `__tls_get_addr`, spawn/exit threads, and call `dl_iterate_phdr` never observes torn
+/// `THREAD_MODS` entries, corrupts TCB fields, or unmaps thread/TCB memory.
+#[test]
+fn concurrent_dlopen_dlclose_and_tls_get_addr_across_reused_module_ids() {
+    if skip_note::missing("cc") {
+        skip_note::skipped("skipped: no C compiler; concurrent dlopen/dlclose + __tls_get_addr stress not checked");
+        return;
+    }
+    let build = |dir: &Path, lib_link: &[&str], prog_link: &[&str]| -> PathBuf {
+        for (name, src, model) in [
+            ("keep", LIB_KEEP, "-ftls-model=global-dynamic"),
+            ("dyn", LIB_DYN_CHURN, "-ftls-model=global-dynamic"),
+            ("stat", LIB_STAT_CHURN, "-ftls-model=initial-exec"),
+        ] {
+            std::fs::write(dir.join(format!("{name}.c")), src).unwrap();
+            let (src, so) = (format!("{name}.c"), format!("lib{name}.so"));
+            let mut args = vec!["-O1", "-fPIC", "-shared", model, &src, "-o", &so];
+            args.extend(lib_link);
+            cc(dir, &args);
+        }
+        std::fs::write(dir.join("conc_tls.c"), PROG_CONCURRENT_TLS).unwrap();
+        let mut args = vec!["-O1", "conc_tls.c", "-o", "conc_tls"];
+        args.extend(prog_link);
+        cc(dir, &args);
+        dir.join("conc_tls")
+    };
+    let host = Scratch::new("niji-tls-conc-host");
+    let exe = build(&host.0, &[], &["-pthread", "-ldl"]);
+    let o = Command::new(&exe)
+        .arg(host.0.join("libkeep.so"))
+        .arg(host.0.join("libdyn.so"))
+        .arg(host.0.join("libstat.so"))
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0), "on the reference: {} {}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+
+    let own = Scratch::new("niji-tls-conc");
+    let (ld, libc) = products::niji_link_script(&own.0);
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let libc = libc.to_str().unwrap();
+    let exe = build(&own.0, &["-nodefaultlibs", libc, "-lgcc"], &["-nodefaultlibs", &interp, libc, "-lgcc"]);
+    let o = Command::new(&exe)
+        .arg(own.0.join("libkeep.so"))
+        .arg(own.0.join("libdyn.so"))
+        .arg(own.0.join("libstat.so"))
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert_eq!(o.status.code(), Some(0), "on libniji: {out} {}", String::from_utf8_lossy(&o.stderr));
+    assert!(out.contains("concurrent tls reuse: ok"), "unexpected stdout: {out}");
+}
