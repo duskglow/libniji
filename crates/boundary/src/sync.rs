@@ -739,7 +739,7 @@ pub fn barrier_init(b: KResult<&[AtomicU32]>, attr: KResult<Option<&[AtomicU32]>
 
 /// `pthread_barrier_destroy`.
 pub fn barrier_destroy(b: KResult<&[AtomicU32]>) -> KResult<()> {
-    b.map(drop)
+    Barrier::new(b?).destroy(&ThreadCtx)
 }
 
 /// `pthread_barrier_wait`: `PTHREAD_BARRIER_SERIAL_THREAD`, 0, or an error number.
@@ -1299,5 +1299,83 @@ mod old_cond_tests {
             }
         }
         assert_eq!(LIVE_RACE.load(SeqCst), 0, "every allocated block freed exactly once");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod barrier_tests {
+    use super::*;
+
+    #[test]
+    fn barrier_destroy_drains_exiting_wave_and_reports_ebusy() {
+        // Clauses: s22_5_c_4 (D-22.4).
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        // 1. Live blocked waiter: `barrier_destroy` must report `EBUSY` until the wave completes.
+        let b: Arc<[AtomicU32; 8]> = Arc::new(core::array::from_fn(|_| AtomicU32::new(0)));
+        barrier_init(Ok(b.as_slice()), Ok(None), 2).unwrap();
+        let b2 = Arc::clone(&b);
+        let waiter = std::thread::spawn(move || barrier_wait(Ok(b2.as_slice())));
+
+        let start = Instant::now();
+        while b[1].load(Acquire) != 1 {
+            assert!(start.elapsed() < Duration::from_secs(3), "waiter did not enter barrier");
+            std::thread::yield_now();
+        }
+        let busy = barrier_destroy(Ok(b.as_slice()));
+        let r_main = barrier_wait(Ok(b.as_slice()));
+        let r_waiter = waiter.join().unwrap();
+        assert_eq!(busy, Err(Errno::EBUSY), "destroy while a waiter is blocked must return EBUSY");
+        assert!(
+            (r_main == ps::BARRIER_SERIAL && r_waiter == 0) || (r_main == 0 && r_waiter == ps::BARRIER_SERIAL),
+            "exactly one thread gets SERIAL and the other gets 0 (got {r_main}, {r_waiter})"
+        );
+        assert_eq!(barrier_destroy(Ok(b.as_slice())), Ok(()), "destroy succeeds after wave completes");
+
+        // 2. Draining wave (`B_OUT > 0`): `barrier_destroy` must block until `B_OUT == 0`.
+        barrier_init(Ok(b.as_slice()), Ok(None), 2).unwrap();
+        b[4].store(1, Release);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let b3 = Arc::clone(&b);
+        let destroyer = std::thread::spawn(move || {
+            let r = barrier_destroy(Ok(b3.as_slice()));
+            let _ = tx.send(r);
+        });
+
+        let mut saw_waiter = false;
+        let mut early = None;
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(3) {
+            if b[4].load(Acquire) == (1 | (1 << 31)) {
+                saw_waiter = true;
+                break;
+            }
+            if let Ok(r) = rx.try_recv() {
+                early = Some(r);
+                break;
+            }
+            std::thread::yield_now();
+        }
+        if early.is_none() {
+            early = rx.try_recv().ok();
+        }
+        b[4].store(0, Release);
+        let _ = niji_rt::futex::wake_all(&CSys, &b[4], Scope::Private);
+        let result = early.or_else(|| rx.recv_timeout(Duration::from_secs(3)).ok());
+        destroyer.join().unwrap();
+        assert!(saw_waiter && early.is_none(), "barrier_destroy returned before B_OUT drained");
+        assert_eq!(result, Some(Ok(())), "barrier_destroy must succeed once B_OUT reaches 0");
+
+        // 3. Exported C entry point: NULL -> EINVAL, valid init/wait/destroy -> 0.
+        assert_eq!(
+            crate::posix::s22_threads::pthread_barrier_destroy(core::ptr::null_mut()),
+            Errno::EINVAL.get()
+        );
+        let mut pb = niji_abi::layout::pthread_barrier_t { __size: [0; 32] };
+        assert_eq!(crate::posix::s22_threads::pthread_barrier_init(&mut pb, core::ptr::null(), 1), 0);
+        assert_eq!(crate::posix::s22_threads::pthread_barrier_wait(&mut pb), ps::BARRIER_SERIAL);
+        assert_eq!(crate::posix::s22_threads::pthread_barrier_destroy(&mut pb), 0);
     }
 }
