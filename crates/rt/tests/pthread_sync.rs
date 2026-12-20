@@ -387,6 +387,188 @@ fn barriers_choose_one_serial_thread_per_round() {
         h.join().unwrap();
     }
     assert_eq!(serial.load(SeqCst), 500, "exactly one per round");
+    assert_eq!(Barrier::new(&b.w).destroy(&T), Ok(()));
+}
+
+/// Context that checks the barrier has not been destroyed before each wait and yields right
+/// after returning from a futex wait to expose waking-thread UAF races deterministically.
+struct BarrierSpyCtx {
+    destroyed: Arc<AtomicU32>,
+    delay: Duration,
+}
+
+impl Ctx for BarrierSpyCtx {
+    type S = CSys;
+    fn sys(&self) -> &CSys {
+        &CSys
+    }
+    fn tid(&self) -> u32 {
+        CSys.gettid() as u32
+    }
+    fn robust(&self) -> Option<&[AtomicUsize; 3]> {
+        None
+    }
+    fn links(&self, _: usize) -> Option<&[AtomicUsize]> {
+        None
+    }
+    fn wait(&self, word: &AtomicU32, expected: u32, scope: Scope, deadline: Option<(Clock, &Timespec)>, _: bool) -> KResult<()> {
+        assert_eq!(self.destroyed.load(SeqCst), 0, "waiter touched barrier after destroy");
+        let r = niji_rt::futex::wait_until(&CSys, word, expected, scope, deadline);
+        if self.delay.is_zero() {
+            std::thread::yield_now();
+        } else {
+            std::thread::sleep(self.delay);
+        }
+        r
+    }
+}
+
+#[test]
+fn barriers_multi_wave_and_immediate_destroy_are_safe() {
+    // Clauses: s22_5_c_4 (D-22.4).
+    // 1. Single-thread barrier (`count == 1`).
+    let b1 = Obj::new(8);
+    Barrier::new(&b1.w).init(1, false).unwrap();
+    assert_eq!(Barrier::new(&b1.w).wait(&T), ps::BARRIER_SERIAL);
+    assert_eq!(Barrier::new(&b1.w).destroy(&T), Ok(()));
+
+    // 2. Multi-wave with 2 * count threads hammering the barrier concurrently (with watchdog).
+    let count = 4u32;
+    let threads = 8usize;
+    let rounds_per_thread = 250u32;
+    let b = Obj::new(8);
+    Barrier::new(&b.w).init(count, false).unwrap();
+    let serial = Arc::new(AtomicU32::new(0));
+    let (tx, rx) = std::sync::mpsc::channel();
+    let hs: Vec<_> = (0..threads)
+        .map(|_| {
+            let (b, serial, tx) = (Arc::clone(&b), Arc::clone(&serial), tx.clone());
+            std::thread::spawn(move || {
+                for _ in 0..rounds_per_thread {
+                    let r = Barrier::new(&b.w).wait(&T);
+                    assert!(r == 0 || r == ps::BARRIER_SERIAL, "unexpected barrier return {r}");
+                    if r == ps::BARRIER_SERIAL {
+                        serial.fetch_add(1, SeqCst);
+                    }
+                }
+                let _ = tx.send(());
+            })
+        })
+        .collect();
+    for i in 0..threads {
+        assert!(rx.recv_timeout(Duration::from_secs(10)).is_ok(), "multi-wave worker {i} deadlocked");
+    }
+    for h in hs {
+        h.join().unwrap();
+    }
+    assert_eq!(
+        serial.load(SeqCst),
+        (threads as u32 * rounds_per_thread) / count,
+        "exactly one serial thread per completed wave with 2 * count threads"
+    );
+    assert_eq!(Barrier::new(&b.w).destroy(&T), Ok(()));
+
+    // 3. Immediate destroy + zero-poisoning right after `PTHREAD_BARRIER_SERIAL_THREAD` (no
+    // waking waiter may touch the barrier afterward).
+    for iter in 0..40 {
+        let b = Obj::new(8);
+        Barrier::new(&b.w).init(4, false).unwrap();
+        let destroyed = Arc::new(AtomicU32::new(0));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let hs: Vec<_> = (0..4)
+            .map(|_| {
+                let (b, destroyed, tx) = (Arc::clone(&b), Arc::clone(&destroyed), tx.clone());
+                std::thread::spawn(move || {
+                    let ctx = BarrierSpyCtx { destroyed: Arc::clone(&destroyed), delay: Duration::ZERO };
+                    let r = Barrier::new(&b.w).wait(&ctx);
+                    if r == ps::BARRIER_SERIAL {
+                        assert_eq!(Barrier::new(&b.w).destroy(&T), Ok(()));
+                        destroyed.store(1, SeqCst);
+                        // Overwrite every word with 0 (simulating free + reuse): any waiter
+                        // still looping on `B_ROUND == 0` would re-enter `wait` and fail.
+                        for w in &b.w {
+                            w.store(0, SeqCst);
+                        }
+                    }
+                    let _ = tx.send(r);
+                })
+            })
+            .collect();
+        let mut serials = 0u32;
+        for i in 0..4 {
+            let r = rx.recv_timeout(Duration::from_secs(5));
+            assert!(r.is_ok(), "iter {iter} thread {i} deadlocked after serial destroy");
+            if r.unwrap() == ps::BARRIER_SERIAL {
+                serials += 1;
+            }
+        }
+        for h in hs {
+            h.join().unwrap();
+        }
+        assert_eq!(serials, 1, "iter {iter}: expected one serial thread");
+    }
+
+    // 4. Immediate `Barrier::destroy` from a non-serial thread while waking waiters are delayed
+    // inside `wait`: `destroy` must block until all waiters have finished leaving.
+    for iter in 0..10 {
+        let b = Obj::new(8);
+        Barrier::new(&b.w).init(4, false).unwrap();
+        let destroyed = Arc::new(AtomicU32::new(0));
+        let claimed_destroy = Arc::new(AtomicU32::new(0));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let hs: Vec<_> = (0..4)
+            .map(|_| {
+                let (b, destroyed, claimed, tx) = (Arc::clone(&b), Arc::clone(&destroyed), Arc::clone(&claimed_destroy), tx.clone());
+                std::thread::spawn(move || {
+                    let ctx = BarrierSpyCtx { destroyed: Arc::clone(&destroyed), delay: Duration::from_millis(2) };
+                    let r = Barrier::new(&b.w).wait(&ctx);
+                    if r == 0 && claimed.swap(1, SeqCst) == 0 {
+                        assert_eq!(Barrier::new(&b.w).destroy(&T), Ok(()));
+                        destroyed.store(1, SeqCst);
+                        for w in &b.w {
+                            w.store(0, SeqCst);
+                        }
+                    }
+                    let _ = tx.send(r);
+                })
+            })
+            .collect();
+        let mut serials = 0u32;
+        for i in 0..4 {
+            let r = rx.recv_timeout(Duration::from_secs(5));
+            assert!(r.is_ok(), "non-serial destroy iter {iter} thread {i} deadlocked");
+            if r.unwrap() == ps::BARRIER_SERIAL {
+                serials += 1;
+            }
+        }
+        for h in hs {
+            h.join().unwrap();
+        }
+        assert_eq!(serials, 1, "non-serial destroy iter {iter}: expected one serial thread");
+    }
+
+    // 5. `destroy` while a thread is still waiting for the wave to fill reports `EBUSY`.
+    let b = Obj::new(8);
+    Barrier::new(&b.w).init(2, false).unwrap();
+    let b_w = Arc::clone(&b);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let waiter = std::thread::spawn(move || {
+        let r = Barrier::new(&b_w.w).wait(&T);
+        let _ = tx.send(r);
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while b.w[1].load(SeqCst) == 0 {
+        assert!(Instant::now() < deadline, "waiter did not enter barrier");
+        std::thread::yield_now();
+    }
+    assert_eq!(Barrier::new(&b.w).destroy(&T), Err(Errno::EBUSY));
+    let r_main = Barrier::new(&b.w).wait(&T);
+    let r_other = rx.recv_timeout(Duration::from_secs(5));
+    assert!(r_other.is_ok(), "waiter did not exit after partner arrived");
+    let r_other = r_other.unwrap();
+    waiter.join().unwrap();
+    assert!((r_main == ps::BARRIER_SERIAL) ^ (r_other == ps::BARRIER_SERIAL));
+    assert_eq!(Barrier::new(&b.w).destroy(&T), Ok(()));
 }
 
 #[test]

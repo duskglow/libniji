@@ -444,14 +444,54 @@ pub fn index(m: &Mo<'_>) -> Result<Option<TryVec<u8>>, Errno> {
     Ok(Some(out))
 }
 
+/// Maximum sysdep segment-table entries accepted in a revision-1 catalog.
+const MAX_SYSDEP_SEGMENTS: usize = 1024;
+/// Maximum length of a known sysdep segment name (e.g. `PRIdLEAST64`).
+const MAX_SEG_NAME: usize = 16;
+/// Hard cap on total expanded string bytes produced by [`expand`] (64 MiB).
+const MAX_EXPAND_BYTES: usize = 67_108_864;
+/// Hard cap on total descriptor steps across one [`expand`] call.
+const MAX_EXPAND_STEPS: usize = 1_000_000;
+
+/// Cumulative byte and step limits for [`expand`], keeping work and memory linear in image size.
+struct ExpandBudget {
+    bytes: usize,
+    steps: usize,
+}
+
+impl ExpandBudget {
+    fn for_image(len: usize) -> ExpandBudget {
+        ExpandBudget {
+            bytes: len.saturating_mul(4).saturating_add(4096).min(MAX_EXPAND_BYTES),
+            steps: len.saturating_mul(2).saturating_add(1024).min(MAX_EXPAND_STEPS),
+        }
+    }
+
+    fn take_bytes(&mut self, n: usize) -> Result<(), Errno> {
+        self.bytes = self.bytes.checked_sub(n).ok_or(Errno::EINVAL)?;
+        Ok(())
+    }
+
+    fn take_step(&mut self) -> Result<(), Errno> {
+        self.steps = self.steps.checked_sub(1).ok_or(Errno::EINVAL)?;
+        Ok(())
+    }
+}
+
+/// Read a NUL-terminated sysdep segment name at `off`, scanning at most `MAX_SEG_NAME` bytes.
+fn segment_name(image: &[u8], off: usize) -> Option<&[u8]> {
+    let end = off.saturating_add(MAX_SEG_NAME).min(image.len());
+    let window = image.get(off..end)?;
+    let nul = window.iter().position(|&b| b == 0)?;
+    window.get(..nul)
+}
+
 /// The expansion of a system-dependent segment on x86_64: the `<inttypes.h>` format macros
 /// (`PRI` and `SCN` with `d`, `i`, `o`, `u`, `x`, `X`; widths 8, 16, 32, 64, `LEAST*`, `FAST*`,
 /// `MAX`, `PTR`; established from the installed header's values) and the `I` flag.
-fn segment(name: &[u8]) -> Option<TryVec<u8>> {
-    let mut out = TryVec::new();
+fn segment(name: &[u8]) -> Option<&'static [u8]> {
     if name == b"I" {
-        out.push(b'I').ok()?;
-        return Some(out);
+        return Some(b"I");
     }
     let (scan, rest) = match (name.strip_prefix(b"PRI"), name.strip_prefix(b"SCN")) {
         (Some(r), _) => (false, r),
@@ -459,47 +499,72 @@ fn segment(name: &[u8]) -> Option<TryVec<u8>> {
         _ => return None,
     };
     let (&conv, width) = rest.split_first()?;
-    if !matches!(conv, b'd' | b'i' | b'o' | b'u' | b'x') && !(conv == b'X' && !scan) {
-        return None;
+    enum Prefix {
+        None,
+        Hh,
+        H,
+        L,
     }
-    let prefix: &[u8] = match width {
+    let prefix = match width {
         b"8" | b"LEAST8" | b"FAST8" => {
             if scan {
-                b"hh"
+                Prefix::Hh
             } else {
-                b""
+                Prefix::None
             }
         }
         b"16" | b"LEAST16" => {
             if scan {
-                b"h"
+                Prefix::H
             } else {
-                b""
+                Prefix::None
             }
         }
-        b"32" | b"LEAST32" => b"",
-        b"64" | b"LEAST64" | b"FAST16" | b"FAST32" | b"FAST64" | b"MAX" | b"PTR" => b"l",
+        b"32" | b"LEAST32" => Prefix::None,
+        b"64" | b"LEAST64" | b"FAST16" | b"FAST32" | b"FAST64" | b"MAX" | b"PTR" => Prefix::L,
         _ => return None,
     };
-    out.extend_from_slice(prefix).ok()?;
-    out.push(conv).ok()?;
-    Some(out)
+    match (prefix, conv) {
+        (Prefix::None, b'd') => Some(b"d"),
+        (Prefix::None, b'i') => Some(b"i"),
+        (Prefix::None, b'o') => Some(b"o"),
+        (Prefix::None, b'u') => Some(b"u"),
+        (Prefix::None, b'x') => Some(b"x"),
+        (Prefix::None, b'X') if !scan => Some(b"X"),
+        (Prefix::Hh, b'd') => Some(b"hhd"),
+        (Prefix::Hh, b'i') => Some(b"hhi"),
+        (Prefix::Hh, b'o') => Some(b"hho"),
+        (Prefix::Hh, b'u') => Some(b"hhu"),
+        (Prefix::Hh, b'x') => Some(b"hhx"),
+        (Prefix::H, b'd') => Some(b"hd"),
+        (Prefix::H, b'i') => Some(b"hi"),
+        (Prefix::H, b'o') => Some(b"ho"),
+        (Prefix::H, b'u') => Some(b"hu"),
+        (Prefix::H, b'x') => Some(b"hx"),
+        (Prefix::L, b'd') => Some(b"ld"),
+        (Prefix::L, b'i') => Some(b"li"),
+        (Prefix::L, b'o') => Some(b"lo"),
+        (Prefix::L, b'u') => Some(b"lu"),
+        (Prefix::L, b'x') => Some(b"lx"),
+        (Prefix::L, b'X') if !scan => Some(b"lX"),
+        _ => None,
+    }
 }
 
 /// Expand system-dependent string `j` (from the table at `table`) into `out`, with its final
-/// NUL: `Ok(false)` if a segment is unknown or the descriptor is malformed.
-fn expand_one(mo: &Mo<'_>, table: usize, j: usize, out: &mut TryVec<u8>) -> Result<bool, Errno> {
+/// NUL: `Ok(false)` if a segment is unknown or the descriptor is malformed, `Err(EINVAL)` if
+/// expansion exceeds `budget`.
+fn expand_one(mo: &Mo<'_>, segments: usize, nseg: usize, table: usize, j: usize, out: &mut TryVec<u8>, budget: &mut ExpandBudget) -> Result<bool, Errno> {
     let (image, be) = (mo.image, mo.big_endian);
-    let Some(segments) = usize_at(image, 32, be) else { return Ok(false) };
-    let Some(nseg) = usize_at(image, 28, be) else { return Ok(false) };
     let Some(desc) = j.checked_mul(4).and_then(|o| o.checked_add(table)).and_then(|a| usize_at(image, a, be)) else { return Ok(false) };
     let Some(mut text) = usize_at(image, desc, be) else { return Ok(false) };
     let mut at = desc.saturating_add(4);
-    // At most one pair per byte of the image: a malformed table cannot loop.
-    for _ in 0..image.len() {
+    loop {
+        budget.take_step()?;
         let (Some(size), Some(reference)) = (usize_at(image, at, be), u32_at(image, at.saturating_add(4), be)) else { return Ok(false) };
-        at = at.saturating_add(8);
+        at = at.checked_add(8).ok_or(Errno::EINVAL)?;
         let Some(part) = text.checked_add(size).and_then(|end| image.get(text..end)) else { return Ok(false) };
+        budget.take_bytes(part.len())?;
         out.extend_from_slice(part)?;
         text = text.saturating_add(size);
         if reference == u32::MAX {
@@ -510,10 +575,10 @@ fn expand_one(mo: &Mo<'_>, table: usize, j: usize, out: &mut TryVec<u8>) -> Resu
             return Ok(false);
         }
         let Some(name_off) = r.checked_mul(8).and_then(|o| o.checked_add(segments)).and_then(|a| usize_at(image, a.saturating_add(4), be)) else { return Ok(false) };
-        let Some(exp) = segment(string_at(image, name_off)) else { return Ok(false) };
-        out.extend_from_slice(exp.as_slice())?;
+        let Some(exp) = segment_name(image, name_off).and_then(segment) else { return Ok(false) };
+        budget.take_bytes(exp.len())?;
+        out.extend_from_slice(exp)?;
     }
-    Ok(false)
 }
 
 /// One entry of an expanded image: key, translation bytes (forms and their final NUL), position.
@@ -525,9 +590,31 @@ struct Entry {
 
 /// An ordinary (revision 0, little-endian) image holding `mo`'s strings and its system-dependent
 /// strings expanded for x86_64 (see the module documentation), sorted for [`Mo::find`]. Entries
-/// whose segments are unknown are left out.
+/// whose segments are unknown are left out; oversized or truncated sysdep tables return `EINVAL`.
 pub fn expand(mo: &Mo<'_>) -> Result<TryVec<u8>, Errno> {
     let (image, be) = (mo.image, mo.big_endian);
+    let nseg = if mo.sysdep { usize_at(image, 28, be).ok_or(Errno::EINVAL)? } else { 0 };
+    let segments = if mo.sysdep { usize_at(image, 32, be).ok_or(Errno::EINVAL)? } else { 0 };
+    let m = if mo.sysdep { usize_at(image, 36, be).ok_or(Errno::EINVAL)? } else { 0 };
+    let orig_tab = if mo.sysdep { usize_at(image, 40, be).ok_or(Errno::EINVAL)? } else { 0 };
+    let trans_tab = if mo.sysdep { usize_at(image, 44, be).ok_or(Errno::EINVAL)? } else { 0 };
+    if m > 0 {
+        if nseg > MAX_SYSDEP_SEGMENTS {
+            return Err(Errno::EINVAL);
+        }
+        if nseg > 0 {
+            let seg_end = nseg.checked_mul(8).and_then(|b| b.checked_add(segments)).ok_or(Errno::EINVAL)?;
+            if seg_end > image.len() {
+                return Err(Errno::EINVAL);
+            }
+        }
+        let orig_end = m.checked_mul(4).and_then(|b| b.checked_add(orig_tab)).ok_or(Errno::EINVAL)?;
+        let trans_end = m.checked_mul(4).and_then(|b| b.checked_add(trans_tab)).ok_or(Errno::EINVAL)?;
+        if orig_end > image.len() || trans_end > image.len() {
+            return Err(Errno::EINVAL);
+        }
+    }
+    let mut budget = ExpandBudget::for_image(image.len());
     let mut pool: TryVec<u8> = TryVec::new();
     let mut entries: TryVec<Entry> = TryVec::new();
     let mut add = |pool: &mut TryVec<u8>, key: &[u8], value: &[u8], order: usize| -> Result<(), Errno> {
@@ -538,20 +625,25 @@ pub fn expand(mo: &Mo<'_>) -> Result<TryVec<u8>, Errno> {
         entries.push(Entry { key: k, value: v, order })
     };
     let mut tmp = TryVec::new();
+    let mut val = TryVec::new();
     for i in 0..mo.n {
+        budget.take_step()?;
         let key = mo.original(i);
+        let trans = mo.translation_bytes(i);
+        budget.take_bytes(key.len().saturating_add(1).saturating_add(trans.len()).saturating_add(1))?;
         tmp.clear();
         tmp.extend_from_slice(key)?;
         tmp.push(0)?;
-        let mut val = TryVec::from_slice(mo.translation_bytes(i))?;
+        val.clear();
+        val.extend_from_slice(trans)?;
         val.push(0)?;
         add(&mut pool, tmp.as_slice(), val.as_slice(), i)?;
     }
-    let m = usize_at(image, 36, be).unwrap_or(0);
-    let (orig_tab, trans_tab) = (usize_at(image, 40, be).unwrap_or(0), usize_at(image, 44, be).unwrap_or(0));
-    for j in 0..m.min(image.len()) {
-        let (mut k, mut v) = (TryVec::new(), TryVec::new());
-        if expand_one(mo, orig_tab, j, &mut k)? && expand_one(mo, trans_tab, j, &mut v)? {
+    let (mut k, mut v) = (TryVec::new(), TryVec::new());
+    for j in 0..m {
+        k.clear();
+        v.clear();
+        if expand_one(mo, segments, nseg, orig_tab, j, &mut k, &mut budget)? && expand_one(mo, segments, nseg, trans_tab, j, &mut v, &mut budget)? {
             add(&mut pool, k.as_slice(), v.as_slice(), mo.n.saturating_add(j))?;
         }
     }
@@ -784,12 +876,156 @@ mod tests {
 
     #[test]
     fn sysdep_segments() {
-        assert_eq!(segment(b"PRIu64").unwrap().as_slice(), b"lu");
-        assert_eq!(segment(b"PRId32").unwrap().as_slice(), b"d");
-        assert_eq!(segment(b"SCNd8").unwrap().as_slice(), b"hhd");
-        assert_eq!(segment(b"PRIxMAX").unwrap().as_slice(), b"lx");
+        assert_eq!(segment(b"PRIu64"), Some(b"lu".as_slice()));
+        assert_eq!(segment(b"PRId32"), Some(b"d".as_slice()));
+        assert_eq!(segment(b"SCNd8"), Some(b"hhd".as_slice()));
+        assert_eq!(segment(b"PRIxMAX"), Some(b"lx".as_slice()));
         assert!(segment(b"SCNX32").is_none());
         assert!(segment(b"PRIq64").is_none());
+    }
+
+    /// Build a minimal revision-1 `.mo` image from a segment list, descriptors, and string tables.
+    fn build_sysdep(seg_names: &[&[u8]], orig_descs: &[(Vec<u8>, Vec<(u32, u32)>)], trans_descs: &[(Vec<u8>, Vec<(u32, u32)>)], repeat_m: usize) -> Vec<u8> {
+        let w = |out: &mut Vec<u8>, v: u32| out.extend_from_slice(&v.to_le_bytes());
+        let mut out = vec![0u8; HEADER_SYSDEP];
+        let seg_tab_off = out.len() as u32;
+        out.resize(out.len() + seg_names.len() * 8, 0);
+        let orig_tab_off = out.len() as u32;
+        out.resize(out.len() + repeat_m * 4, 0);
+        let trans_tab_off = out.len() as u32;
+        out.resize(out.len() + repeat_m * 4, 0);
+
+        for (i, &name) in seg_names.iter().enumerate() {
+            let off = out.len() as u32;
+            out.extend_from_slice(name);
+            out.push(0);
+            let slot = seg_tab_off as usize + i * 8;
+            out[slot..slot + 4].copy_from_slice(&(name.len() as u32).to_le_bytes());
+            out[slot + 4..slot + 8].copy_from_slice(&off.to_le_bytes());
+        }
+
+        let mut emit_desc = |text: &[u8], pairs: &[(u32, u32)]| -> u32 {
+            let text_off = out.len() as u32;
+            out.extend_from_slice(text);
+            let desc_off = out.len() as u32;
+            w(&mut out, text_off);
+            for &(sz, r) in pairs {
+                w(&mut out, sz);
+                w(&mut out, r);
+            }
+            desc_off
+        };
+
+        let mut orig_offs = Vec::new();
+        for (t, p) in orig_descs {
+            orig_offs.push(emit_desc(t, p));
+        }
+        let mut trans_offs = Vec::new();
+        for (t, p) in trans_descs {
+            trans_offs.push(emit_desc(t, p));
+        }
+        for j in 0..repeat_m {
+            let o = orig_offs[j % orig_offs.len()];
+            let t = trans_offs[j % trans_offs.len()];
+            let os = orig_tab_off as usize + j * 4;
+            let ts = trans_tab_off as usize + j * 4;
+            out[os..os + 4].copy_from_slice(&o.to_le_bytes());
+            out[ts..ts + 4].copy_from_slice(&t.to_le_bytes());
+        }
+        out.push(0);
+
+        let hdr: [u32; 12] = [
+            MAGIC,
+            1, // major 0, minor 1 (sysdep)
+            0,
+            HEADER_SYSDEP as u32,
+            HEADER_SYSDEP as u32,
+            0,
+            HEADER_SYSDEP as u32,
+            seg_names.len() as u32,
+            seg_tab_off,
+            repeat_m as u32,
+            orig_tab_off,
+            trans_tab_off,
+        ];
+        for (i, v) in hdr.iter().enumerate() {
+            out[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        out
+    }
+
+    /// Clauses: no spec clause (GNU MO revision-1 sysdep format; spec §7.7).
+    /// Valid revision-1 sysdep strings expand properly, while oversized segment tables,
+    /// truncated sysdep tables, byte-amplification bombs, and step-amplification bombs are
+    /// rejected cleanly with `EINVAL` in bounded memory and time.
+    #[test]
+    fn sysdep_expand_valid_and_bombs_rejected() {
+        // Valid revision-1 catalog with `<PRIu64>`.
+        let valid = build_sysdep(
+            &[b"PRIu64"],
+            &[(b"count %\0".to_vec(), vec![(7, 0), (1, u32::MAX)])],
+            &[(b"Anzahl %\0".to_vec(), vec![(8, 0), (1, u32::MAX)])],
+            1,
+        );
+        let mo = Mo::parse(&valid).unwrap();
+        assert!(mo.has_sysdep());
+        let expanded = expand(&mo).unwrap();
+        let em = Mo::parse(&expanded).unwrap();
+        let idx = em.find(b"count %lu").unwrap();
+        assert_eq!(em.text(em.form(idx, 0).unwrap()), b"Anzahl %lu");
+
+        // Oversized nseg (> MAX_SYSDEP_SEGMENTS) rejected before allocating.
+        let mut too_many_segs = vec![0u8; HEADER_SYSDEP + (MAX_SYSDEP_SEGMENTS + 1) * 8 + 16];
+        let hdr: [u32; 12] = [
+            MAGIC,
+            1,
+            0,
+            HEADER_SYSDEP as u32,
+            HEADER_SYSDEP as u32,
+            0,
+            HEADER_SYSDEP as u32,
+            (MAX_SYSDEP_SEGMENTS + 1) as u32,
+            HEADER_SYSDEP as u32,
+            1,
+            HEADER_SYSDEP as u32,
+            HEADER_SYSDEP as u32,
+        ];
+        for (i, v) in hdr.iter().enumerate() {
+            too_many_segs[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        let mo = Mo::parse(&too_many_segs).unwrap();
+        assert_eq!(expand(&mo).unwrap_err(), Errno::EINVAL);
+
+        // Truncated orig_tab rejected before allocating.
+        let mut trunc = valid.clone();
+        trunc[36..40].copy_from_slice(&10_000u32.to_le_bytes());
+        let mo = Mo::parse(&trunc).unwrap();
+        assert_eq!(expand(&mo).unwrap_err(), Errno::EINVAL);
+
+        // Byte-amplification bomb: many sysdep entries aliasing one 512-byte descriptor.
+        let mut payload = vec![b'A'; 512];
+        payload.push(0);
+        let bomb = build_sysdep(
+            &[b"SCNd8"],
+            &[(payload.clone(), vec![(512, 0), (1, u32::MAX)])],
+            &[(payload, vec![(512, 0), (1, u32::MAX)])],
+            200,
+        );
+        let mo = Mo::parse(&bomb).unwrap();
+        assert_eq!(expand(&mo).unwrap_err(), Errno::EINVAL);
+
+        // Step-amplification CPU bomb: 60 1-byte `"I"` pairs ending in an unknown segment so no
+        // entry commits and total bytes stay under byte budget, isolating the step budget check.
+        let mut pairs = vec![(0u32, 0u32); 60];
+        pairs.push((0, 1));
+        let cpu_bomb = build_sysdep(
+            &[b"I", b"UNKNOWN_SEG"],
+            &[(b"\0".to_vec(), pairs.clone())],
+            &[(b"\0".to_vec(), pairs)],
+            200,
+        );
+        let mo = Mo::parse(&cpu_bomb).unwrap();
+        assert_eq!(expand(&mo).unwrap_err(), Errno::EINVAL);
     }
 
     /// A crafted catalog whose keys fill 1000 consecutive slots (each one placed at its home, so

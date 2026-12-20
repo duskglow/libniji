@@ -1128,13 +1128,20 @@ pub fn spin_unlock(word: &AtomicU32) {
 // ------------------------------------------------------------------------------ barrier
 
 const B_COUNT: usize = 0;
-const B_ARRIVED: usize = 1;
+const B_IN: usize = 1;
 const B_ROUND: usize = 2;
 const B_SHARED: usize = 3;
+const B_OUT: usize = 4;
+const B_LOCK: usize = 5;
+/// Bit 31 of `B_OUT`: threads are blocked waiting for the active wave to finish draining.
+const OUT_WAITERS: u32 = 1 << 31;
+const OUT_MASK: u32 = !OUT_WAITERS;
 /// `PTHREAD_BARRIER_SERIAL_THREAD`.
 pub const BARRIER_SERIAL: i32 = -1;
 
-/// A barrier (§22.5): the last of `count` arrivals is the serial thread and releases the rest.
+/// A barrier (§22.5): gates waves on `B_OUT == 0` so concurrent multi-wave arrivals cannot
+/// corrupt accounting, and returns `PTHREAD_BARRIER_SERIAL_THREAD` to the last thread leaving
+/// a wave so destroying the barrier immediately after it cannot race with exiting waiters.
 pub struct Barrier<'a> {
     words: &'a [AtomicU32],
 }
@@ -1143,6 +1150,43 @@ impl<'a> Barrier<'a> {
     /// The barrier over `words` (8).
     pub fn new(words: &'a [AtomicU32]) -> Barrier<'a> {
         Barrier { words }
+    }
+
+    fn scope(&self) -> Scope {
+        if w(self.words, B_SHARED).load(Relaxed) != 0 { Scope::Shared } else { Scope::Private }
+    }
+
+    fn lock<C: Ctx>(&self, c: &C, scope: Scope) {
+        let l = w(self.words, B_LOCK);
+        if l.compare_exchange(0, 1, Acquire, Relaxed).is_ok() {
+            return;
+        }
+        while l.swap(2, Acquire) != 0 {
+            let _ = c.wait(l, 2, scope, None, false);
+        }
+    }
+
+    fn unlock<C: Ctx>(&self, c: &C, scope: Scope) {
+        let l = w(self.words, B_LOCK);
+        if l.swap(0, Release) == 2 {
+            let _ = futex::wake(c.sys(), l, 1, scope);
+        }
+    }
+
+    /// Wait until all threads leaving the previous released wave have finished touching `self`.
+    fn drain<C: Ctx>(&self, c: &C, scope: Scope) {
+        let out_w = w(self.words, B_OUT);
+        loop {
+            let cur = out_w.load(Acquire);
+            if cur == 0 {
+                return;
+            }
+            let wait_val = cur | OUT_WAITERS;
+            if cur & OUT_WAITERS == 0 && out_w.compare_exchange(cur, wait_val, AcqRel, Acquire).is_err() {
+                continue;
+            }
+            let _ = c.wait(out_w, wait_val, scope, None, false);
+        }
     }
 
     /// `pthread_barrier_init`: `EINVAL` for a count of 0.
@@ -1158,22 +1202,74 @@ impl<'a> Barrier<'a> {
         Ok(())
     }
 
-    /// `pthread_barrier_wait`: `PTHREAD_BARRIER_SERIAL_THREAD` for exactly one thread, 0 for
-    /// the others.
+    /// `pthread_barrier_destroy`: wait for any threads still exiting a released wave, and
+    /// report `EBUSY` if threads are currently blocked waiting for a wave to fill.
+    pub fn destroy<C: Ctx>(&self, c: &C) -> KResult<()> {
+        let scope = self.scope();
+        self.drain(c, scope);
+        if w(self.words, B_IN).load(Acquire) != 0 {
+            return Err(Errno::EBUSY);
+        }
+        Ok(())
+    }
+
+    /// `pthread_barrier_wait`: `PTHREAD_BARRIER_SERIAL_THREAD` for exactly one thread per wave,
+    /// 0 for the others.
     pub fn wait<C: Ctx>(&self, c: &C) -> i32 {
-        let scope = if w(self.words, B_SHARED).load(Relaxed) != 0 { Scope::Shared } else { Scope::Private };
-        let round = w(self.words, B_ROUND).load(Acquire);
-        let n = w(self.words, B_ARRIVED).fetch_add(1, AcqRel) + 1;
-        if n >= w(self.words, B_COUNT).load(Relaxed) {
-            w(self.words, B_ARRIVED).store(0, SeqCst);
-            w(self.words, B_ROUND).fetch_add(1, SeqCst);
-            let _ = futex::wake_all(c.sys(), w(self.words, B_ROUND), scope);
+        let count = w(self.words, B_COUNT).load(Relaxed);
+        if count <= 1 {
             return BARRIER_SERIAL;
         }
-        while w(self.words, B_ROUND).load(Acquire) == round {
-            let _ = futex::wait(c.sys(), w(self.words, B_ROUND), round, scope);
+        let scope = self.scope();
+        let round_w = w(self.words, B_ROUND);
+        let out_w = w(self.words, B_OUT);
+
+        // Admit into the active wave only once the previous wave has drained (`B_OUT == 0`).
+        let (is_trigger, my_round) = loop {
+            self.drain(c, scope);
+            self.lock(c, scope);
+            if out_w.load(Acquire) != 0 {
+                self.unlock(c, scope);
+                continue;
+            }
+            let arrived = w(self.words, B_IN).load(Relaxed) + 1;
+            let round = round_w.load(Relaxed);
+            if arrived >= count {
+                w(self.words, B_IN).store(0, Relaxed);
+                // Linux thread limits keep `count < OUT_WAITERS`; publish `B_OUT` before
+                // advancing `B_ROUND` so waking waiters and incoming waves see the active drain.
+                out_w.store(count, Release);
+                round_w.store(round.wrapping_add(1), Release);
+                self.unlock(c, scope);
+                break (true, round);
+            }
+            w(self.words, B_IN).store(arrived, Relaxed);
+            self.unlock(c, scope);
+            break (false, round);
+        };
+
+        if is_trigger {
+            let _ = futex::wake_all(c.sys(), round_w, scope);
+        } else {
+            while round_w.load(Acquire) == my_round {
+                let _ = c.wait(round_w, my_round, scope, None, false);
+            }
         }
-        0
+
+        // Every thread in the wave (including the trigger after `wake_all`) releases its exit
+        // token. Non-last threads never access `self` after this atomic decrement; the last
+        // thread clears `OUT_WAITERS` if any next-wave or destroy waiter is sleeping and gets
+        // `BARRIER_SERIAL`.
+        let prev = out_w.fetch_sub(1, AcqRel);
+        if prev & OUT_MASK == 1 {
+            if prev & OUT_WAITERS != 0 {
+                out_w.store(0, Release);
+                let _ = futex::wake_all(c.sys(), out_w, scope);
+            }
+            BARRIER_SERIAL
+        } else {
+            0
+        }
     }
 }
 

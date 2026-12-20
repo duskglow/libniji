@@ -458,33 +458,44 @@ fn prepare<H: Host>(h: &H, rec: &[AtomicUsize], img: &Image) -> Result<(), Errno
         put(rec, C_ID.saturating_add(k), usize::try_from(*v).unwrap_or(usize::MAX));
     }
     put(rec, C_STATE, BAD);
-    let mut bytes = h.bytes_at(img.addr, img.len);
-    let Some(mut m) = mo::Mo::parse(bytes) else { return Ok(()) };
-    if m.has_sysdep() {
-        let expanded: &'static [u8] = mo::expand(&m)?.leak();
-        bytes = expanded;
-        let Some(e) = mo::Mo::parse(bytes) else { return Ok(()) };
-        m = e;
-    }
-    if let Some(header) = m.header() {
-        if let Some(cs) = mo::charset(header) {
-            put(rec, C_CHARSET.saturating_add(1), addr_of(cs));
-            put(rec, C_CHARSET.saturating_add(2), cs.len());
-            put(rec, C_CHARSET, 1);
-        }
-        if let Some(p) = plural::compile(header)? {
-            let p: &'static [u8] = p.leak();
-            put(rec, C_PLURAL.saturating_add(1), p.len());
-            put(rec, C_PLURAL, addr_of(p));
-        }
-    }
+    let raw = h.bytes_at(img.addr, img.len);
+    let Some(m) = mo::Mo::parse(raw) else { return Ok(()) };
+    // Stage owned allocations before leaking so a failed expansion or parse leaks nothing.
+    let expanded_buf = if m.has_sysdep() { Some(mo::expand(&m)?) } else { None };
+    let parsed = match &expanded_buf {
+        Some(buf) => match mo::Mo::parse(buf.as_slice()) {
+            Some(e) => e,
+            None => return Ok(()),
+        },
+        None => m,
+    };
+    let plural_buf = match parsed.header() {
+        Some(header) => plural::compile(header)?,
+        None => None,
+    };
     // The lookup index (PJ-9): without memory for it the catalog is searched as before.
-    if let Some(ix) = mo::index(&m).ok().flatten() {
+    let index_buf = mo::index(&parsed).ok().flatten();
+    let count = parsed.len();
+    let bytes: &'static [u8] = match expanded_buf {
+        Some(buf) => buf.leak(),
+        None => raw,
+    };
+    if let Some(cs) = mo::Mo::open(bytes).and_then(|e| e.header()).and_then(mo::charset) {
+        put(rec, C_CHARSET.saturating_add(1), addr_of(cs));
+        put(rec, C_CHARSET.saturating_add(2), cs.len());
+        put(rec, C_CHARSET, 1);
+    }
+    if let Some(p) = plural_buf {
+        let p: &'static [u8] = p.leak();
+        put(rec, C_PLURAL.saturating_add(1), p.len());
+        put(rec, C_PLURAL, addr_of(p));
+    }
+    if let Some(ix) = index_buf {
         let ix: &'static [u8] = ix.leak();
         put(rec, C_INDEX.saturating_add(1), ix.len());
         put(rec, C_INDEX, addr_of(ix));
     }
-    put(rec, C_COUNT, m.len());
+    put(rec, C_COUNT, count);
     put(rec, C_IMAGE.saturating_add(1), bytes.len());
     put(rec, C_IMAGE, addr_of(bytes));
     put(rec, C_STATE, GOOD);
@@ -1454,7 +1465,7 @@ pub fn catopen<H: Host>(h: &H, nlspath: Option<&[u8]>, name: &[u8], locale: &[u8
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions)]
 mod tests {
     use super::*;
 
@@ -1517,5 +1528,97 @@ mod tests {
             }
             assert!(!same_part(&stored[..stored.len().saturating_sub(1)], part) || len == 0, "len {len}: too few words");
         }
+    }
+
+    struct PrepareHost(&'static [u8]);
+
+    impl Host for PrepareHost {
+        fn bytes_at(&self, _: usize, _: usize) -> &'static [u8] {
+            self.0
+        }
+        fn words_at(&self, _: usize, _: usize) -> &'static [AtomicUsize] {
+            &[]
+        }
+        fn load(&self, _: &[u8]) -> Load {
+            Load::NotRegular
+        }
+        fn load_text(&self, _: &[u8]) -> Load {
+            Load::NotRegular
+        }
+        fn unload(&self, _: &Image) {}
+        fn identity(&self, _: &[u8]) -> Option<Identity> {
+            None
+        }
+        fn language(&self) -> Option<&'static [u8]> {
+            None
+        }
+        fn locale(&self) -> &'static Locale {
+            unreachable!()
+        }
+        fn codec(&self, _: &[u8]) -> Option<Codec> {
+            None
+        }
+        fn charmap_at(&self, _: usize) -> &'static Charmap {
+            unreachable!()
+        }
+    }
+
+    /// Clauses: no spec clause (spec §7.7 catalog loading).
+    /// An adversarial revision-1 `.mo` sysdep bomb is rejected by `prepare` with `EINVAL`
+    /// without storing or leaking any expanded image or side tables, while a valid revision-1
+    /// catalog prepares cleanly.
+    #[test]
+    fn prepare_rejects_sysdep_bomb_without_leak() {
+        // Revision-1 header with oversized nseg (4096) and m = 1, valid for Mo::parse.
+        let mut bomb = vec![0u8; 48 + 4096 * 8 + 16];
+        let hdr: [u32; 12] = [0x9504_12de, 1, 0, 48, 48, 0, 48, 4096, 48, 1, 48, 48];
+        for (i, v) in hdr.iter().enumerate() {
+            bomb[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        let leaked: &'static [u8] = bomb.leak();
+        let host = PrepareHost(leaked);
+        let rec: [AtomicUsize; C_WORDS] = [const { AtomicUsize::new(0) }; C_WORDS];
+        let img = Image { addr: addr_of(leaked), len: leaked.len(), file_len: leaked.len(), map_len: 0, id: [1, 2, 3, 4] };
+        assert_eq!(prepare(&host, &rec, &img), Err(Errno::EINVAL));
+        assert_eq!(get(&rec, C_STATE), BAD);
+        assert_eq!(get(&rec, C_IMAGE), 0);
+        assert_eq!(get(&rec, C_CHARSET), 0);
+        assert_eq!(get(&rec, C_PLURAL), 0);
+        assert_eq!(get(&rec, C_INDEX), 0);
+
+        // Valid revision-1 catalog with one `<PRIu64>` sysdep entry prepares cleanly.
+        let mut ok = vec![0u8; 48 + 8 + 4 + 4];
+        let seg_name_off = ok.len() as u32;
+        ok.extend_from_slice(b"PRIu64\0");
+        let k_text = ok.len() as u32;
+        ok.extend_from_slice(b"a %\0");
+        let k_desc = ok.len() as u32;
+        for v in [k_text, 3u32, 0u32, 1u32, u32::MAX] {
+            ok.extend_from_slice(&v.to_le_bytes());
+        }
+        let v_text = ok.len() as u32;
+        ok.extend_from_slice(b"b %\0");
+        let v_desc = ok.len() as u32;
+        for v in [v_text, 3u32, 0u32, 1u32, u32::MAX] {
+            ok.extend_from_slice(&v.to_le_bytes());
+        }
+        ok.push(0);
+        let hdr: [u32; 12] = [0x9504_12de, 1, 0, 48, 48, 0, 48, 1, 48, 1, 56, 60];
+        for (i, v) in hdr.iter().enumerate() {
+            ok[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        ok[48..52].copy_from_slice(&6u32.to_le_bytes());
+        ok[52..56].copy_from_slice(&seg_name_off.to_le_bytes());
+        ok[56..60].copy_from_slice(&k_desc.to_le_bytes());
+        ok[60..64].copy_from_slice(&v_desc.to_le_bytes());
+        let ok_leaked: &'static [u8] = ok.leak();
+        let host_ok = PrepareHost(ok_leaked);
+        let rec_ok: [AtomicUsize; C_WORDS] = [const { AtomicUsize::new(0) }; C_WORDS];
+        let img_ok = Image { addr: addr_of(ok_leaked), len: ok_leaked.len(), file_len: ok_leaked.len(), map_len: 0, id: [5, 6, 7, 8] };
+        assert_eq!(prepare(&host_ok, &rec_ok, &img_ok), Ok(()));
+        assert_eq!(get(&rec_ok, C_STATE), GOOD);
+        assert_eq!(get(&rec_ok, C_COUNT), 1);
+        assert_ne!(get(&rec_ok, C_IMAGE), 0);
+        assert_ne!(get(&rec_ok, C_IMAGE), img_ok.addr);
     }
 }
