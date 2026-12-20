@@ -1936,11 +1936,20 @@ pub unsafe extern "C" fn bad_unsafe(p: *const u8) -> usize {
         assert!(parse_purity_accepted(unsorted).is_err());
     }
 
-    // no spec clause: `purity` passes on the real tree and actually scans the boundary exports.
+    // no spec clause: `purity` passes on the real tree and actually scans all boundary exports.
     #[test]
     fn purity_passes_on_workspace_tree() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
         purity(&root).unwrap();
+        let mut files = Vec::new();
+        super::rust_files(&root.join("crates/boundary/src/posix"), &mut files);
+        super::rust_files(&root.join("crates/boundary/src/native"), &mut files);
+        let mut total = 0usize;
+        for f in &files {
+            let src = fs::read_to_string(f).unwrap();
+            total += purity_scan_file("f.rs", &src).unwrap().0;
+        }
+        assert!(total >= 3000, "expected >= 3000 boundary exports scanned, got {total}");
     }
 
     // no spec clause: Rust 2024 raw C-strings (`cr#"\"#`, `cr"\"`) do not swallow subsequent code.
