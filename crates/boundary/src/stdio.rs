@@ -2,13 +2,13 @@
 //! services `niji_legacy::stdio_compat` runs on.
 //!
 //! A stream the library opens lives in a [`Slot`]: its `FILE` words (so the `FILE *` is the
-//! slot's address), its lock and its record. Slots are leaked, never freed: a closed stream's
-//! slot is recycled for the next one, so every address the library ever handed out stays
-//! readable. The standard streams' `FILE` objects are the exported `_IO_2_1_*_` data; their
-//! lock and record live in a slot taken at first use.
+//! slot's address), its lock and its record. Caller-opened slots come from the program's
+//! allocator and are freed on `fclose` (deferred while an active cookie callback pins the slot).
+//! The standard streams' `FILE` objects are the exported `_IO_2_1_*_` data; their lock and
+//! record live in a library slot taken at first use.
 
 use niji_rt::cap::Alloc;
-use core::sync::atomic::{AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
+use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::{AcqRel, Acquire, Relaxed, Release}};
 
 use niji::error::{Errno, KResult};
 use niji::mem::{TryBox, TryVec};
@@ -28,6 +28,9 @@ use crate::{caller_alloc, conv, data, ffi, locale, tb, thread};
 struct Slot {
     file: [AtomicUsize; FILE_WORDS],
     lock: StreamLock,
+    /// Active cookie-operation count (low 31 bits) and deferred-release flag (bit 31).
+    /// Fits in the padding between `lock` (12 bytes) and `seal` (8-aligned), keeping `Slot` size unchanged.
+    use_state: AtomicU32,
     /// The seal: the address of the `FILE` this record serves, xor the pointer guard (D-12.19).
     seal: AtomicUsize,
     ext: Ext,
@@ -43,10 +46,17 @@ const _: () = assert!(core::mem::size_of::<Slot>() <= 768);
 
 /// Where a slot's spare buffer lies relative to its record.
 const SPARE_FROM_EXT: usize = core::mem::offset_of!(Slot, spare) - core::mem::offset_of!(Slot, ext);
-/// Where a slot's seal and lock lie before its record.
+/// Where a slot's seal, use state, and lock lie before its record.
 const SEAL_BEFORE_EXT: usize = core::mem::offset_of!(Slot, ext) - core::mem::offset_of!(Slot, seal);
+const USE_BEFORE_EXT: usize = core::mem::offset_of!(Slot, ext) - core::mem::offset_of!(Slot, use_state);
 const LOCK_BEFORE_EXT: usize = core::mem::offset_of!(Slot, ext) - core::mem::offset_of!(Slot, lock);
-const _: () = assert!(SEAL_BEFORE_EXT == 8 && core::mem::offset_of!(Slot, ext) % 8 == 0);
+const _: () = assert!(SEAL_BEFORE_EXT == 8 && USE_BEFORE_EXT == 12 && core::mem::offset_of!(Slot, ext) % 8 == 0);
+
+/// Bit 31 of `Slot::use_state`: `fclose` deferred freeing this caller slot while a cookie
+/// operation is still active on it.
+const DEFER_RELEASE: u32 = 1 << 31;
+/// Active cookie-operation count mask in `Slot::use_state`.
+const USE_COUNT_MASK: u32 = !DEFER_RELEASE;
 
 /// The seal of a record serving the `FILE` at `fp` (D-12.19): unforgeable without the
 /// process's pointer guard, and different for every `FILE`.
@@ -106,8 +116,8 @@ impl Env for Glue {
         u32::try_from(thread::own_tid()).unwrap_or(0)
     }
 
-    fn bytes(&self, addr: usize, len: usize) -> &'static mut [u8] {
-        tb::stream_bytes(addr, len)
+    fn bytes(&self, addr: usize, len: usize) -> &mut [u8] {
+        tb::stream_bytes(self, addr, len)
     }
 
     fn load_word(&self, addr: usize) -> usize {
@@ -154,7 +164,7 @@ impl Env for Glue {
         &data::_IO_list_all
     }
 
-    fn file_at(&self, addr: usize) -> &'static [AtomicUsize] {
+    fn file_at(&self, addr: usize) -> &[AtomicUsize] {
         tb::file_words(addr).unwrap_or(&[])
     }
 
@@ -169,12 +179,20 @@ impl Env for Glue {
         tb::c_word(ext.wrapping_sub(SEAL_BEFORE_EXT)).is_some_and(|seal| seal.load(Relaxed) == seal_of(fp))
     }
 
-    fn lock_of(&self, ext: usize) -> &'static StreamLock {
-        tb::stream_lock_at(ext.wrapping_sub(LOCK_BEFORE_EXT))
+    fn lock_of(&self, ext: usize) -> &StreamLock {
+        tb::stream_lock_at(self, ext.wrapping_sub(LOCK_BEFORE_EXT))
     }
 
-    fn ext_at(&self, addr: usize) -> &'static mut Ext {
-        tb::stream_ext_at(addr)
+    fn with_ext<R>(&self, addr: usize, f: impl FnOnce(&mut Ext) -> R) -> R {
+        tb::with_stream_ext(addr, f)
+    }
+
+    fn cookie_enter(&self, ext: usize) {
+        slot_enter(ext);
+    }
+
+    fn cookie_leave(&self, fp: usize, ext: usize) {
+        slot_leave(fp, ext);
     }
 }
 
@@ -204,7 +222,7 @@ enum Source {
 /// A new slot, its `FILE` words zero but `_lock` and the record's, pointing at its lock and record.
 #[inline(always)]
 fn fresh_slot() -> Slot {
-    Slot { file: [const { AtomicUsize::new(0) }; FILE_WORDS], lock: StreamLock::new(), seal: AtomicUsize::new(0), ext: Ext::default(), spare: [0; sc::SPARE] }
+    Slot { file: [const { AtomicUsize::new(0) }; FILE_WORDS], lock: StreamLock::new(), use_state: AtomicU32::new(0), seal: AtomicUsize::new(0), ext: Ext::default(), spare: [0; sc::SPARE] }
 }
 
 /// A slot for a new stream from `from`, its `FILE` words zeroed and pointing at its lock and
@@ -212,7 +230,7 @@ fn fresh_slot() -> Slot {
 // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
 fn new_slot(al: Alloc<'_>, from: Source) -> KResult<usize> {
-    let slot: &'static mut Slot = if from == Source::Caller {
+    let slot: &mut Slot = if from == Source::Caller {
         caller_alloc::new_value(fresh_slot())?
     } else {
         if let Some(fp) = reuse_slot() {
@@ -257,15 +275,84 @@ fn reuse_slot() -> Option<usize> {
     Some(fp)
 }
 
-/// Give a closed stream's slot back to the program's allocator (`Source::Caller`). Its `printf`
-/// plan cache goes to the pool for the next stream, and its seal is cleared first, so a stale
-/// `FILE *` to it is refused while its memory is unchanged.
+/// Give a closed stream's slot back to the program's allocator (`Source::Caller`). Its seal is
+/// cleared first so a stale `FILE *` is refused immediately; if an outer cookie operation still
+/// pins the slot, the actual free is deferred until the outermost guard drops.
 fn release_slot(fp: usize, ext: usize) {
-    crate::printf::give_back_plans(core::mem::take(&mut tb::stream_ext_at(ext).printf_plans));
     if let Some(w) = tb::c_word(ext.wrapping_sub(SEAL_BEFORE_EXT)) {
         w.store(0, Release);
     }
+    if let Some(u) = tb::slot_use_state(&Glue, ext.wrapping_sub(USE_BEFORE_EXT)) {
+        let prev = u.fetch_or(DEFER_RELEASE, AcqRel);
+        if prev & USE_COUNT_MASK != 0 {
+            return;
+        }
+    }
+    finish_release_slot(fp, ext);
+}
+
+/// Return a closed slot's `printf` plan cache to the pool and free the slot.
+fn finish_release_slot(fp: usize, ext: usize) {
+    let plans = tb::with_stream_ext(ext, |e| core::mem::take(&mut e.printf_plans));
+    crate::printf::give_back_plans(plans);
     caller_alloc::release(fp);
+}
+
+/// Pin a slot across an active cookie operation.
+#[cold]
+#[inline(never)]
+fn slot_enter(ext: usize) {
+    if let Some(u) = tb::slot_use_state(&Glue, ext.wrapping_sub(USE_BEFORE_EXT)) {
+        u.fetch_add(1, Acquire);
+    }
+}
+
+/// Unpin a slot after a cookie operation, freeing it when `fclose` deferred release.
+#[cold]
+#[inline(never)]
+fn slot_leave(fp: usize, ext: usize) {
+    if let Some(u) = tb::slot_use_state(&Glue, ext.wrapping_sub(USE_BEFORE_EXT)) {
+        let prev = u.fetch_sub(1, AcqRel);
+        if prev == (DEFER_RELEASE | 1) {
+            finish_release_slot(fp, ext);
+        }
+    }
+}
+
+struct SlotGuard {
+    fp: usize,
+    ext: usize,
+}
+
+impl Drop for SlotGuard {
+    fn drop(&mut self) {
+        slot_leave(self.fp, self.ext);
+    }
+}
+
+struct LockGuard<'a> {
+    lock: &'a StreamLock,
+    me: u32,
+    take: bool,
+}
+
+impl Drop for LockGuard<'_> {
+    fn drop(&mut self) {
+        if self.take {
+            self.lock.unlock(&CSys, self.me);
+        }
+    }
+}
+
+struct UnlockInGuard<'a> {
+    lock: &'a StreamLock,
+    me: u32,
+}
+
+impl Drop for UnlockInGuard<'_> {
+    fn drop(&mut self) {
+        niji_rt::with_mode!(m => self.lock.unlock_in(m, &CSys, self.me));
+    }
 }
 
 /// `f` under the slot lock, which the `printf` plan-cache pool shares (D-12.31).
@@ -294,7 +381,7 @@ fn standard_fd(fp: usize) -> Option<i32> {
 /// Set up a standard stream at first use (once, whichever thread comes first). Its slot comes
 /// from the heap, or with the heap exhausted from the library's reserve (`heap`, T22), so a
 /// program out of memory can still report (D-12.17).
-fn set_up_standard(al: Alloc<'_>, fp: usize, file: &'static [AtomicUsize], fd: i32) -> KResult<()> {
+fn set_up_standard(al: Alloc<'_>, fp: usize, file: &[AtomicUsize], fd: i32) -> KResult<()> {
     SLOTS.lock_raw(&CSys, Scope::Private);
     let done = sc::parts(&Glue, file).is_some();
     SLOTS.unlock(&CSys, Scope::Private);
@@ -308,7 +395,7 @@ fn set_up_standard(al: Alloc<'_>, fp: usize, file: &'static [AtomicUsize], fd: i
     let raced = sc::parts(&Glue, file).is_some();
     if !raced {
         seal(ext, fp);
-        sc::setup_standard(&Glue, file, tb::stream_ext_at(ext), fd);
+        tb::with_stream_ext(ext, |e| sc::setup_standard(&Glue, file, e, fd));
         if let (Some(l), Some(e)) = (file.get(word::LOCK), file.get(word::EXT)) {
             l.store(lock, Relaxed);
             e.store(ext, Release);
@@ -327,7 +414,7 @@ fn set_up_standard(al: Alloc<'_>, fp: usize, file: &'static [AtomicUsize], fd: i
 /// Inlined into [`with`] and the open/close paths (STDIO-4: the call was ~10 of its ~44
 /// instructions per operation); a standard stream's first use is out of line.
 #[inline(always)]
-fn parts(fp: usize) -> KResult<(&'static [AtomicUsize], &'static StreamLock, usize)> {
+fn parts<'a>(fp: usize) -> KResult<(&'a [AtomicUsize], &'a StreamLock, usize)> {
     let file = tb::file_words(fp).ok_or(Errno::EINVAL)?;
     if let Some((lock, ext)) = sc::parts(&Glue, file) {
         return Ok((file, lock, ext));
@@ -339,7 +426,7 @@ fn parts(fp: usize) -> KResult<(&'static [AtomicUsize], &'static StreamLock, usi
 /// [`parts`] of a stream not set up: a standard stream is set up now, anything else is `EBADF`.
 #[cold]
 #[inline(never)]
-fn parts_first_use(al: Alloc<'_>, fp: usize, file: &'static [AtomicUsize]) -> KResult<(&'static [AtomicUsize], &'static StreamLock, usize)> {
+fn parts_first_use<'a>(al: Alloc<'_>, fp: usize, file: &'a [AtomicUsize]) -> KResult<(&'a [AtomicUsize], &'a StreamLock, usize)> {
     let fd = standard_fd(fp).ok_or(Errno::EBADF)?;
     set_up_standard(al, fp, file, fd)?;
     sc::parts(&Glue, file).map(|(l, e)| (file, l, e)).ok_or(Errno::EBADF)
@@ -365,11 +452,58 @@ pub fn with<T>(fp: usize, how: Locking, f: impl FnOnce(&Glue, &'static [AtomicUs
     if take {
         lock.lock(&CSys, me);
     }
-    let r = f(&Glue, file, tb::stream_ext_at(ext));
+    if tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_))) {
+        return Ok(with_cookie(fp, file, (lock, take, me), ext, f));
+    }
+    let r = tb::with_stream_ext(ext, |e| f(&Glue, file, e));
     if take {
         lock.unlock(&CSys, me);
     }
     Ok(r)
+}
+
+/// Copy `Slot::ext` onto the stack, run `f` on the copy, and write back unless closed.
+#[inline(always)]
+fn run_local_ext<T>(ext: usize, f: impl FnOnce(&mut Ext) -> T) -> T {
+    let mut local = tb::with_stream_ext(ext, |e| *e);
+    let r = f(&mut local);
+    tb::with_stream_ext(ext, |slot| {
+        if slot.kind != Kind::Closed {
+            *slot = local;
+        }
+    });
+    r
+}
+
+/// Run `f` on a `Kind::Cookie` stream using a stack-local `Ext` copy and a slot pin so callbacks
+/// never alias `Slot::ext` and any re-entrant `fclose` frees the slot only after `lock` unlocks.
+#[cold]
+#[inline(never)]
+fn with_cookie<T>(
+    fp: usize,
+    file: &'static [AtomicUsize],
+    lock: (&StreamLock, bool, u32),
+    ext: usize,
+    f: impl FnOnce(&Glue, &'static [AtomicUsize], &mut Ext) -> T,
+) -> T {
+    slot_enter(ext);
+    let _slot = SlotGuard { fp, ext };
+    let _lock = LockGuard { lock: lock.0, take: lock.1, me: lock.2 };
+    run_local_ext(ext, |e| f(&Glue, file, e))
+}
+
+/// [`with_cookie`] when no stream lock was taken (`with_locked`, `fread_engine`).
+#[cold]
+#[inline(never)]
+fn with_cookie_unlocked<T>(
+    fp: usize,
+    file: &[AtomicUsize],
+    ext: usize,
+    f: impl FnOnce(&Glue, &[AtomicUsize], &mut Ext) -> T,
+) -> T {
+    slot_enter(ext);
+    let _slot = SlotGuard { fp, ext };
+    run_local_ext(ext, |e| f(&Glue, file, e))
 }
 
 /// The front path of byte output (P5, before [`with`]'s general plumbing): a stream already set
@@ -400,7 +534,7 @@ fn put_front_ext(fp: usize, how: Locking, data: &[u8]) -> (Front, usize) {
     }
     // The mode first: in a process with one thread the flags word is not loaded at all.
     if how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file) {
-        let done = sc::put_front(&Glue, file, tb::stream_ext_at(ext), data, p);
+        let done = tb::with_stream_ext(ext, |e| sc::put_front(&Glue, file, e, data, p));
         return (if done { Front::Done } else { Front::General }, ext);
     }
     (Front::Locked, ext)
@@ -520,8 +654,9 @@ fn front_lock_try(fp: usize, ext: usize, data: &[u8]) -> Held {
     }
     // The short form for data within the leaves' bound (inline, no call); longer data as before.
     let put = |p| {
-        let e = tb::stream_ext_at(ext);
-        if front_bounded(data) { sc::put_front_short(&Glue, file, e, data, p) } else { sc::put_front(&Glue, file, e, data, p) }
+        tb::with_stream_ext(ext, |e| {
+            if front_bounded(data) { sc::put_front_short(&Glue, file, e, data, p) } else { sc::put_front(&Glue, file, e, data, p) }
+        })
     };
     let done = sc::window_room(file, data.len()).is_some_and(put);
     if lock.unlock_held() {
@@ -555,7 +690,7 @@ fn front_under_lock(fp: usize, ext: usize, data: &[u8]) -> bool {
     let lock = Glue.lock_of(ext);
     let me = Glue.tid();
     lock.lock(&CSys, me);
-    let done = sc::window_room(file, data.len()).is_some_and(|p| sc::put_front(&Glue, file, tb::stream_ext_at(ext), data, p));
+    let done = sc::window_room(file, data.len()).is_some_and(|p| tb::with_stream_ext(ext, |e| sc::put_front(&Glue, file, e, data, p)));
     lock.unlock(&CSys, me);
     done
 }
@@ -581,7 +716,7 @@ pub fn stderr() -> usize {
 fn open_stream(al: Alloc<'_>, kind: Kind, mode: &sc::Mode, fd: i32) -> KResult<usize> {
     let fp = new_slot(al, Source::Caller)?;
     let (file, _, ext) = parts(fp)?;
-    sc::setup(&Glue, file, tb::stream_ext_at(ext), kind, mode, fd);
+    tb::with_stream_ext(ext, |e| sc::setup(&Glue, file, e, kind, mode, fd));
     sc::link(&Glue, fp, file);
     Ok(fp)
 }
@@ -644,8 +779,29 @@ pub fn fclose(fp: usize) -> KResult<()> {
     // The only thread takes and releases the lock without atomics. The mode is read again for
     // the release: the close may run a cookie function that creates a thread.
     niji_rt::with_mode!(m => lock.lock_in(m, &CSys, me));
-    let r = sc::close(&Glue, file, tb::stream_ext_at(ext));
+    if tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_))) {
+        return fclose_cookie(fp, file, lock, ext, me);
+    }
+    let r = tb::with_stream_ext(ext, |e| sc::close(&Glue, file, e));
     niji_rt::with_mode!(m => lock.unlock_in(m, &CSys, me));
+    if standard_fd(fp).is_none() {
+        release_slot(fp, ext);
+    }
+    r
+}
+
+/// [`fclose`] for a `Kind::Cookie` stream: pin the slot and run on a stack-local `Ext` copy so
+/// callbacks neither alias `Slot::ext` nor UAF `Slot` on re-entrant `fclose`.
+#[cold]
+#[inline(never)]
+fn fclose_cookie(fp: usize, file: &[AtomicUsize], lock: &StreamLock, ext: usize, me: u32) -> KResult<()> {
+    slot_enter(ext);
+    let _slot = SlotGuard { fp, ext };
+    let _lock = UnlockInGuard { lock, me };
+    let mut local = tb::with_stream_ext(ext, |e| *e);
+    let r = sc::close(&Glue, file, &mut local);
+    tb::with_stream_ext(ext, |slot| *slot = local);
+    drop(_lock);
     if standard_fd(fp).is_none() {
         release_slot(fp, ext);
     }
@@ -672,65 +828,97 @@ pub fn freopen(path: KResult<Option<KStr<'_>>>, mode: KResult<&[u8]>, fp: usize)
     let (file, lock, ext_addr) = parts(fp)?;
     let me = Glue.tid();
     lock.lock(&CSys, me);
-    let ext = tb::stream_ext_at(ext_addr);
+    if tb::with_stream_ext(ext_addr, |e| matches!(e.kind, Kind::Cookie(_))) {
+        return freopen_cookie(path, &m, fp, file, (lock, me), ext_addr);
+    }
+    let result = tb::with_stream_ext(ext_addr, |ext| freopen_body(path, &m, fp, file, ext));
+    lock.unlock(&CSys, me);
+    result
+}
+
+/// [`freopen`] on a `Kind::Cookie` stream: pin the slot and flush on a stack-local `Ext` copy.
+#[cold]
+#[inline(never)]
+fn freopen_cookie(
+    path: Option<KStr<'_>>,
+    m: &sc::Mode,
+    fp: usize,
+    file: &[AtomicUsize],
+    lock: (&StreamLock, u32),
+    ext_addr: usize,
+) -> KResult<usize> {
+    slot_enter(ext_addr);
+    let _slot = SlotGuard { fp, ext: ext_addr };
+    let _lock = LockGuard { lock: lock.0, me: lock.1, take: true };
+    run_local_ext(ext_addr, |ext| freopen_body(path, m, fp, file, ext))
+}
+
+/// Core `freopen` work with the stream's lock held.
+fn freopen_body(
+    path: Option<KStr<'_>>,
+    m: &sc::Mode,
+    fp: usize,
+    file: &[AtomicUsize],
+    ext: &mut Ext,
+) -> KResult<usize> {
     let old_fd = match ext.kind {
         Kind::Fd(fd) => Some(fd),
         _ => None,
     };
-    let result = (|| {
-        let fd = match path {
-            Some(p) => {
-                let _ = sc::flush(&Glue, file, ext);
-                let new = CSys.openat(Fd::CWD, p, sc::open_flags(&m), 0o666)?;
-                let fd = match old_fd {
-                    Some(o) if o != new.raw() => {
-                        let cloexec = if m.cloexec { niji_kernel::uapi::O_CLOEXEC } else { 0 };
-                        let r = CSys.dup3(new, Fd::new(o), cloexec);
-                        let _ = CSys.close(new);
-                        r?.raw()
-                    }
-                    _ => new.raw(),
-                };
-                // The old backing is replaced: a descriptor of another number is closed.
-                if let Some(o) = old_fd.filter(|&o| o != fd) {
-                    let _ = CSys.close(Fd::new(o));
-                }
-                fd
-            }
-            None => {
-                // §12.2: a NULL path changes only what `fcntl` can: the access mode must fit
-                // the descriptor's (`EBADF`, as POSIX names it), `O_APPEND` and close-on-exec
-                // follow the mode, and nothing is reopened or truncated.
-                use niji_kernel::ops::FcntlInt;
-                use niji_kernel::uapi::{O_APPEND, O_RDONLY, O_RDWR, O_WRONLY};
-                let o = old_fd.ok_or(Errno::EBADF)?;
-                let flags = CSys.fcntl_int(Fd::new(o), FcntlInt::GetFl, 0)?;
-                let f = u32::try_from(flags).map_err(|_| Errno::EBADF)?;
-                let acc = f & (O_RDONLY | O_WRONLY | O_RDWR);
-                if (m.read && acc == O_WRONLY) || (m.write && acc == O_RDONLY) {
-                    return Err(Errno::EBADF);
-                }
-                let _ = sc::flush(&Glue, file, ext);
-                let want = if m.append { f | O_APPEND } else { f & !O_APPEND };
-                if want != f {
-                    CSys.fcntl_int(Fd::new(o), FcntlInt::SetFl, i64::from(want))?;
-                }
-                if m.cloexec {
-                    CSys.fcntl_int(Fd::new(o), FcntlInt::SetFd, 1)?;
-                }
-                o
-            }
-        };
-        // As if the file were opened again with the new mode (POSIX), with or without a path.
-        start_at_end(Fd::new(fd), &m);
-        if ext.buf_owned && ext.buf != 0 {
-            Glue.free(ext.buf);
+    let fd = match path {
+        Some(p) => freopen_path(p, m, old_fd, file, ext)?,
+        None => freopen_null(m, old_fd, file, ext)?,
+    };
+    start_at_end(Fd::new(fd), m);
+    if ext.buf_owned && ext.buf != 0 {
+        Glue.free(ext.buf);
+    }
+    sc::setup(&Glue, file, ext, Kind::Fd(fd), m, fd);
+    Ok(fp)
+}
+
+/// Reopen on a new path, reusing `old_fd` via `dup3` when present.
+fn freopen_path(p: KStr<'_>, m: &sc::Mode, old_fd: Option<i32>, file: &[AtomicUsize], ext: &mut Ext) -> KResult<i32> {
+    let _ = sc::flush(&Glue, file, ext);
+    if ext.kind == Kind::Closed {
+        return Err(Errno::EBADF);
+    }
+    let new = CSys.openat(Fd::CWD, p, sc::open_flags(m), 0o666)?;
+    let fd = match old_fd {
+        Some(o) if o != new.raw() => {
+            let cloexec = if m.cloexec { niji_kernel::uapi::O_CLOEXEC } else { 0 };
+            let r = CSys.dup3(new, Fd::new(o), cloexec);
+            let _ = CSys.close(new);
+            r?.raw()
         }
-        sc::setup(&Glue, file, ext, Kind::Fd(fd), &m, fd);
-        Ok(fp)
-    })();
-    lock.unlock(&CSys, me);
-    result
+        _ => new.raw(),
+    };
+    if let Some(o) = old_fd.filter(|&o| o != fd) {
+        let _ = CSys.close(Fd::new(o));
+    }
+    Ok(fd)
+}
+
+/// `freopen(NULL, mode, fp)`: update descriptor flags in place.
+fn freopen_null(m: &sc::Mode, old_fd: Option<i32>, file: &[AtomicUsize], ext: &mut Ext) -> KResult<i32> {
+    use niji_kernel::ops::FcntlInt;
+    use niji_kernel::uapi::{O_APPEND, O_RDONLY, O_RDWR, O_WRONLY};
+    let o = old_fd.ok_or(Errno::EBADF)?;
+    let flags = CSys.fcntl_int(Fd::new(o), FcntlInt::GetFl, 0)?;
+    let f = u32::try_from(flags).map_err(|_| Errno::EBADF)?;
+    let acc = f & (O_RDONLY | O_WRONLY | O_RDWR);
+    if (m.read && acc == O_WRONLY) || (m.write && acc == O_RDONLY) {
+        return Err(Errno::EBADF);
+    }
+    let _ = sc::flush(&Glue, file, ext);
+    let want = if m.append { f | O_APPEND } else { f & !O_APPEND };
+    if want != f {
+        CSys.fcntl_int(Fd::new(o), FcntlInt::SetFl, i64::from(want))?;
+    }
+    if m.cloexec {
+        CSys.fcntl_int(Fd::new(o), FcntlInt::SetFd, 1)?;
+    }
+    Ok(o)
 }
 
 /// `fileno(fp)`: the descriptor, or `EBADF` for a stream without one.
@@ -805,7 +993,7 @@ pub fn getc_c(fp: usize, how: Locking) -> core::ffi::c_int {
 /// so the conversion is free): passed to an out-of-line path, the stream need not be checked
 /// again there (FILE-LOCK-3).
 #[inline(always)]
-fn file_array(fp: usize) -> Option<&'static [AtomicUsize; FILE_WORDS]> {
+fn file_array<'a>(fp: usize) -> Option<&'a [AtomicUsize; FILE_WORDS]> {
     tb::file_words(fp).and_then(|w| w.try_into().ok())
 }
 
@@ -816,13 +1004,13 @@ fn file_array(fp: usize) -> Option<&'static [AtomicUsize; FILE_WORDS]> {
 /// [`getc_lock_full`]. FILE-LOCK-3: `file` and `ext` are what [`read_front_ext`] accepted (the
 /// words checked, the record sealed for `fp`), so neither is checked again here.
 #[inline(never)]
-fn getc_lock_c(fp: usize, how: Locking, file: &'static [AtomicUsize; FILE_WORDS], ext: usize) -> core::ffi::c_int {
+fn getc_lock_c(fp: usize, how: Locking, file: &[AtomicUsize; FILE_WORDS], ext: usize) -> core::ffi::c_int {
     let Some(me) = thread::own_tid_fast() else { return getc_lock_full(fp, how, ext) };
     let lock = Glue.lock_of(ext);
     if !lock.lock_fast(me) {
         return getc_lock_full(fp, how, ext);
     }
-    let got = sc::read_room(file).and_then(|p| sc::get_front(&Glue, file, tb::stream_ext_at(ext), p));
+    let got = sc::read_room(file).and_then(|p| tb::with_stream_ext(ext, |e| sc::get_front(&Glue, file, e, p)));
     if lock.unlock_held() {
         return getc_wake(lock, fp, how, got);
     }
@@ -854,7 +1042,7 @@ fn getc_lock_full(fp: usize, how: Locking, ext: usize) -> core::ffi::c_int {
         let lock = Glue.lock_of(ext);
         let me = Glue.tid();
         lock.lock(&CSys, me);
-        let got = sc::read_room(file).and_then(|p| sc::get_front(&Glue, file, tb::stream_ext_at(ext), p));
+        let got = sc::read_room(file).and_then(|p| tb::with_stream_ext(ext, |e| sc::get_front(&Glue, file, e, p)));
         lock.unlock(&CSys, me);
         if let Some(b) = got {
             return core::ffi::c_int::from(b);
@@ -946,7 +1134,7 @@ fn getc_refill(fp: usize, how: Locking) -> KResult<Option<u8>> {
         return getc_general(fp, how);
     }
     if how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file) {
-        if let Some(r) = sc::refill(&Glue, file, tb::stream_ext_at(ext)) {
+        if let Some(r) = tb::with_stream_ext(ext, |e| sc::refill(&Glue, file, e)) {
             return r;
         }
         return getc_general(fp, how);
@@ -964,8 +1152,8 @@ fn getc_locked(fp: usize, how: Locking) -> KResult<Option<u8>> {
         let me = Glue.tid();
         lock.lock(&CSys, me);
         let r = match sc::read_room(file) {
-            Some(p) => sc::get_front(&Glue, file, tb::stream_ext_at(ext), p).map(|b| Ok(Some(b))),
-            None => sc::refill(&Glue, file, tb::stream_ext_at(ext)),
+            Some(p) => tb::with_stream_ext(ext, |e| sc::get_front(&Glue, file, e, p)).map(|b| Ok(Some(b))),
+            None => tb::with_stream_ext(ext, |e| sc::refill(&Glue, file, e)),
         };
         lock.unlock(&CSys, me);
         r
@@ -1047,7 +1235,7 @@ fn putc_lock_c(fp: usize, how: Locking, b: u8, ext: usize) -> core::ffi::c_int {
     if !lock.lock_fast(me) {
         return putc_lock_full(fp, how, b, ext);
     }
-    let done = sc::window_room(file, 1).is_some_and(|p| sc::put_front(&Glue, file, tb::stream_ext_at(ext), &[b], p));
+    let done = sc::window_room(file, 1).is_some_and(|p| tb::with_stream_ext(ext, |e| sc::put_front(&Glue, file, e, &[b], p)));
     if lock.unlock_held() {
         return putc_wake(lock, fp, how, b, done);
     }
@@ -1140,7 +1328,7 @@ fn fgets_slow(buf: &mut [u8], fp: usize, how: Locking, f: Front) -> KResult<Opti
 /// open published read window on a sealed record and the lock held or needed by none; then `f`
 /// (the stream's words, its record, `_IO_read_ptr`) decides, `None` meaning the general path.
 #[inline(always)]
-fn window_front<R>(fp: usize, how: Locking, f: impl FnOnce(&'static [AtomicUsize], &Ext, usize) -> Option<R>) -> Result<R, Front> {
+fn window_front<R>(fp: usize, how: Locking, f: impl FnOnce(&[AtomicUsize], &Ext, usize) -> Option<R>) -> Result<R, Front> {
     let Some(file) = tb::file_words(fp) else { return Err(Front::General) };
     let Some(p) = sc::read_room(file) else { return Err(Front::General) };
     let ext = sc::ext_word(file);
@@ -1148,7 +1336,7 @@ fn window_front<R>(fp: usize, how: Locking, f: impl FnOnce(&'static [AtomicUsize
         return Err(Front::General);
     }
     if how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file) {
-        return f(file, tb::stream_ext_at(ext), p).ok_or(Front::General);
+        return tb::with_stream_ext(ext, |e| f(file, e, p)).ok_or(Front::General);
     }
     Err(Front::Locked)
 }
@@ -1156,12 +1344,12 @@ fn window_front<R>(fp: usize, how: Locking, f: impl FnOnce(&'static [AtomicUsize
 /// [`window_front`] under the stream's lock (another thread may use the stream): everything is
 /// read again under it.
 #[inline(always)]
-fn window_locked<R>(fp: usize, f: impl FnOnce(&'static [AtomicUsize], &Ext, usize) -> Option<R>) -> Option<R> {
+fn window_locked<R>(fp: usize, f: impl FnOnce(&[AtomicUsize], &Ext, usize) -> Option<R>) -> Option<R> {
     let file = tb::file_words(fp)?;
     let (lock, ext) = sc::parts(&Glue, file)?;
     let me = Glue.tid();
     lock.lock(&CSys, me);
-    let r = sc::read_room(file).and_then(|p| f(file, tb::stream_ext_at(ext), p));
+    let r = sc::read_room(file).and_then(|p| tb::with_stream_ext(ext, |e| f(file, e, p)));
     lock.unlock(&CSys, me);
     r
 }
@@ -1304,11 +1492,12 @@ fn puts_front(fp: usize, s: &[u8]) -> u8 {
     if !Glue.record(fp, ext) || !(matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file)) {
         return 0;
     }
-    let x = tb::stream_ext_at(ext);
-    if !sc::put_front(&Glue, file, x, s, p) {
-        return 0;
-    }
-    if sc::put_front(&Glue, file, x, b"\n", p.wrapping_add(s.len())) { 2 } else { 1 }
+    tb::with_stream_ext(ext, |x| {
+        if !sc::put_front(&Glue, file, x, s, p) {
+            return 0;
+        }
+        if sc::put_front(&Glue, file, x, b"\n", p.wrapping_add(s.len())) { 2 } else { 1 }
+    })
 }
 
 /// [`puts`] past its front path: `s` (unless `s_done`) and the newline under the stream's lock.
@@ -1354,7 +1543,8 @@ fn delim_front(fp: usize, line: usize, cap: usize, d: u8) -> Result<usize, Delim
         return Err(DelimMiss::General);
     }
     if matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file) {
-        return sc::getdelim_front(&Glue, file, tb::stream_ext_at(ext), p, (line, cap), d, true).map_err(|m| if m.0 > 0 { DelimMiss::Missed(m.0) } else { DelimMiss::General });
+        return tb::with_stream_ext(ext, |e| sc::getdelim_front(&Glue, file, e, p, (line, cap), d, true))
+            .map_err(|m| if m.0 > 0 { DelimMiss::Missed(m.0) } else { DelimMiss::General });
     }
     Err(DelimMiss::Locked)
 }
@@ -1368,7 +1558,7 @@ fn delim_locked(fp: usize, line: usize, cap: usize, d: u8) -> KResult<Option<usi
         let (lock, ext) = sc::parts(&Glue, file)?;
         let me = Glue.tid();
         lock.lock(&CSys, me);
-        let n = sc::read_room(file).map(|p| sc::getdelim_front(&Glue, file, tb::stream_ext_at(ext), p, (line, cap), d, false));
+        let n = sc::read_room(file).map(|p| tb::with_stream_ext(ext, |e| sc::getdelim_front(&Glue, file, e, p, (line, cap), d, false)));
         lock.unlock(&CSys, me);
         n
     })();
@@ -1391,7 +1581,7 @@ pub fn gets(buf: usize, size: Option<usize>) -> KResult<Option<usize>> {
                     if size.is_some_and(|s| n.saturating_add(1) >= s) {
                         crate::ret::chk_fail();
                     }
-                    if let Some(slot) = tb::stream_bytes(buf.wrapping_add(n), 1).first_mut() {
+                    if let Some(slot) = tb::stream_bytes(&Glue, buf.wrapping_add(n), 1).first_mut() {
                         *slot = c;
                     }
                     n = n.saturating_add(1);
@@ -1401,7 +1591,7 @@ pub fn gets(buf: usize, size: Option<usize>) -> KResult<Option<usize>> {
                 Err(e) => return Err(e),
             }
         }
-        if let Some(slot) = tb::stream_bytes(buf.wrapping_add(n), 1).first_mut() {
+        if let Some(slot) = tb::stream_bytes(&Glue, buf.wrapping_add(n), 1).first_mut() {
             *slot = 0;
         }
         Ok(Some(n))
@@ -1430,19 +1620,22 @@ pub fn fread(out: KResult<&mut [u8]>, fp: usize, how: Locking) -> niji::stream::
         return fread_slow(out, fp, how, if room.is_some() { Front::Locked } else { Front::General });
     }
     match room {
-        Some(p) => match sc::read_front(&Glue, file, tb::stream_ext_at(ext), p, out) {
+        Some(p) => match tb::with_stream_ext(ext, |e| sc::read_front(&Glue, file, e, p, out)) {
             Some(n) => niji::stream::Transfer { done: n, error: None },
-            None => fread_engine(out, file, ext),
+            None => fread_engine(out, fp, file, ext),
         },
-        None => fread_engine(out, file, ext),
+        None => fread_engine(out, fp, file, ext),
     }
 }
 
 /// [`fread`]'s engine call for a sealed record `ext` of `file` whose lock is held or needed by
 /// none: exactly what [`with`] runs then.
 #[inline(never)]
-fn fread_engine(out: &mut [u8], file: &'static [AtomicUsize], ext: usize) -> niji::stream::Transfer {
-    sc::read(&Glue, file, tb::stream_ext_at(ext), out)
+fn fread_engine(out: &mut [u8], fp: usize, file: &[AtomicUsize], ext: usize) -> niji::stream::Transfer {
+    if tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_))) {
+        return with_cookie_unlocked(fp, file, ext, |g, f, e| sc::read(g, f, e, out));
+    }
+    tb::with_stream_ext(ext, |e| sc::read(&Glue, file, e, out))
 }
 
 /// [`fread`] past its front path: as [`fgets_slow`].
@@ -1593,23 +1786,26 @@ fn whence(w: i32) -> KResult<niji::stream::Whence> {
 /// with one thread does not load the flags word). `None`: a standard stream's first use, a
 /// bad `FILE`, or a lock to take; the caller goes [`with`]'s way.
 #[inline(always)]
-fn front_parts(fp: usize) -> Option<(&'static [AtomicUsize], &'static mut Ext)> {
+fn front_parts<'a>(fp: usize) -> Option<(&'a [AtomicUsize], usize)> {
     let file = tb::file_words(fp)?;
     let ext = sc::ext_word(file);
     if !Glue.record(fp, ext) || !(matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file)) {
         return None;
     }
-    Some((file, tb::stream_ext_at(ext)))
+    Some((file, ext))
 }
 
 /// `f` on the stream `fp` under its lock: through [`front_parts`] when no lock is needed, else
 /// [`with`] (the same call, the same answer).
 #[inline(always)]
-fn with_locked<T>(fp: usize, f: impl FnOnce(&Glue, &'static [AtomicUsize], &mut Ext) -> T) -> KResult<T> {
+fn with_locked<T>(fp: usize, f: impl FnOnce(&Glue, &[AtomicUsize], &mut Ext) -> T) -> KResult<T> {
     if let Some((file, ext)) = front_parts(fp) {
-        return Ok(f(&Glue, file, ext));
+        if tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_))) {
+            return Ok(with_cookie_unlocked(fp, file, ext, f));
+        }
+        return Ok(tb::with_stream_ext(ext, |e| f(&Glue, file, e)));
     }
-    with(fp, Locking::Locked, f)
+    with(fp, Locking::Locked, |g, file, ext| f(g, file, ext))
 }
 
 /// The position as an `off_t`.
@@ -1627,7 +1823,7 @@ pub fn fseek(fp: usize, offset: i64, from: i32) -> KResult<()> {
 /// its window inline ([`sc::tell_front`]: a few loads, no call); anything else goes out of line.
 #[inline(always)]
 pub fn ftell(fp: usize) -> KResult<i64> {
-    if let Some(p) = front_parts(fp).and_then(|(file, ext)| sc::tell_front(file, ext))
+    if let Some(p) = front_parts(fp).and_then(|(file, ext)| tb::with_stream_ext(ext, |e| sc::tell_front(file, e)))
         && let Ok(v) = i64::try_from(p) {
             return Ok(v);
         }
@@ -1648,7 +1844,7 @@ pub fn rewind(fp: usize) {
 /// answer inline when it needs no lock and no call).
 #[inline(always)]
 pub fn fgetpos(fp: usize) -> KResult<niji_abi::layout::fpos_t> {
-    if let Some((p, mb)) = front_parts(fp).and_then(|(file, ext)| sc::getpos_front(file, ext))
+    if let Some((p, mb)) = front_parts(fp).and_then(|(file, ext)| tb::with_stream_ext(ext, |e| sc::getpos_front(file, e)))
         && let Ok(pos) = i64::try_from(p) {
             return Ok(fpos(pos, mb));
         }
@@ -1701,7 +1897,7 @@ pub fn fwide(fp: usize, mode: i32) -> KResult<i32> {
 /// `None` sends the caller to its full path ([`parts`]: a standard stream's first use, a TID by
 /// system call, a stream that is not one).
 #[inline(always)]
-fn lock_direct(fp: usize) -> Option<(&'static StreamLock, u32)> {
+fn lock_direct<'a>(fp: usize) -> Option<(&'a StreamLock, u32)> {
     let file = tb::file_words(fp)?;
     let ext = sc::ext_word(file);
     if !Glue.record(fp, ext) {
@@ -1976,7 +2172,7 @@ pub fn getwc_c(fp: usize, how: Locking) -> u32 {
     if let Some(file) = tb::file_words(fp) {
         let ext = sc::ext_word(file);
         if Glue.record(fp, ext) && (how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file))
-            && let Some(c) = sc::getwc_front(&Glue, file, tb::stream_ext_at(ext)) {
+            && let Some(c) = tb::with_stream_ext(ext, |e| sc::getwc_front(&Glue, file, e)) {
                 return c;
             }
     }
