@@ -690,7 +690,7 @@ fn old_pthread_sigmask_binds_and_matches_the_reference() {
 
 #[test]
 fn static_pie_shstk_tunable_uses_exe_bias() {
-    // Spec §21.1 Guarantees and §1.8 (tunables): a GNU-ld static PIE linked without PT_PHDR uses
+    // no spec clause (D-21.6, D-27.12): a GNU-ld static PIE linked without PT_PHDR uses
     // EXE_BIAS when shstk_static_start inspects PT_GNU_PROPERTY, rather than dereferencing an
     // unrelocated near-NULL address.
     if tools_missing() {
