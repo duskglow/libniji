@@ -78,8 +78,17 @@ static void end(void) { fprintf(stderr, "end %s\n", current); }
 /* The fortified forms' flag (as _FORTIFY_SOURCE=2 passes it), and `%n` in writable memory. */
 #define FLAG 1
 static char writable[] = "ab%n";
+static char writable_wf8[] = "ab%wf8n";
+static char writable_wf16[] = "ab%wf16n";
+static char writable_wf32[] = "ab%wf32n";
+static char writable_wf64[] = "ab%wf64n";
+static char writable_wn[] = "%w%n";
+static char writable_wfn[] = "%wf%n";
+static char writable_bad_dash[] = "%5-%n";
 static wchar_t wwritable[] = L"ab%n";
+static wchar_t wwritable_wf32[] = L"ab%wf32n";
 static int stored;
+static int_fast64_t stored_fast;
 
 static int eq(const char *got, const char *want)
 {
@@ -324,6 +333,14 @@ static void n_vdprintf_chk(void) { w___vdprintf_chk(2, FLAG, writable, &stored);
 static void n_sprintf_chk(void) { char b[32]; __sprintf_chk(b, FLAG, sizeof b, writable, &stored); }
 static void n_vsprintf_chk(void) { char b[32]; w___vsprintf_chk(b, FLAG, sizeof b, writable, &stored); }
 static void n_snprintf_chk(void) { char b[32]; __snprintf_chk(b, sizeof b, FLAG, sizeof b, writable, &stored); }
+static void n_snprintf_chk_wf8(void) { char b[32]; __snprintf_chk(b, sizeof b, FLAG, sizeof b, writable_wf8, &stored_fast); }
+static void n_snprintf_chk_wf16(void) { char b[32]; __snprintf_chk(b, sizeof b, FLAG, sizeof b, writable_wf16, &stored_fast); }
+static void n_snprintf_chk_wf32(void) { char b[32]; __snprintf_chk(b, sizeof b, FLAG, sizeof b, writable_wf32, &stored_fast); }
+static void n_snprintf_chk_wf64(void) { char b[32]; __snprintf_chk(b, sizeof b, FLAG, sizeof b, writable_wf64, &stored_fast); }
+static void n_snprintf_chk_wn(void) { char b[32]; __snprintf_chk(b, sizeof b, FLAG, sizeof b, writable_wn, &stored); }
+static void n_snprintf_chk_wfn(void) { char b[32]; __snprintf_chk(b, sizeof b, FLAG, sizeof b, writable_wfn, &stored); }
+static void n_snprintf_chk_bad_dash(void) { char b[32]; __snprintf_chk(b, sizeof b, FLAG, sizeof b, writable_bad_dash, &stored); }
+static void n_swprintf_chk_wf32(void) { wchar_t b[32]; __swprintf_chk(b, 32, FLAG, 32, wwritable_wf32, &stored_fast); }
 static void n_vsnprintf_chk(void) { char b[32]; w___vsnprintf_chk(b, sizeof b, FLAG, sizeof b, writable, &stored); }
 static void n_asprintf_chk(void) { char *p; __asprintf_chk(&p, FLAG, writable, &stored); }
 static void n_vasprintf_chk(void) { char *p; w___vasprintf_chk(&p, FLAG, writable, &stored); }
@@ -580,6 +597,26 @@ int main(void)
     CHECK(aborts(over_snprintf_chk));
     CHECK(aborts(over_snprintf_chk_edge));
     CHECK(aborts(n_snprintf_chk));
+    /* s0_6_c0_5_0, s12_6_c_2: C23 `%wf<N>n` and invalid-prefix `%n` in writable memory abort,
+     * while read-only `%wf<N>n` succeeds and stores the full width of `int_fast<N>_t`. */
+    CHECK(aborts(n_snprintf_chk_wf8));
+    CHECK(aborts(n_snprintf_chk_wf16));
+    CHECK(aborts(n_snprintf_chk_wf32));
+    CHECK(aborts(n_snprintf_chk_wf64));
+    CHECK(aborts(n_snprintf_chk_wn));
+    CHECK(aborts(n_snprintf_chk_wfn));
+    CHECK(aborts(n_snprintf_chk_bad_dash));
+    {
+        char b[16];
+        int_fast8_t f8 = -1;
+        int_fast16_t f16 = -1;
+        int_fast32_t f32 = -1;
+        int_fast64_t f64 = -1;
+        CHECK(__snprintf_chk(b, sizeof b, FLAG, sizeof b, "ab%wf8n", &f8) == 2 && f8 == 2 && eq(b, "ab"));
+        CHECK(__snprintf_chk(b, sizeof b, FLAG, sizeof b, "ab%wf16n", &f16) == 2 && f16 == 2 && eq(b, "ab"));
+        CHECK(__snprintf_chk(b, sizeof b, FLAG, sizeof b, "ab%wf32n", &f32) == 2 && f32 == 2 && eq(b, "ab"));
+        CHECK(__snprintf_chk(b, sizeof b, FLAG, sizeof b, "ab%wf64n", &f64) == 2 && f64 == 2 && eq(b, "ab"));
+    }
     end();
 
     begin("__vsnprintf_chk");
@@ -609,6 +646,12 @@ int main(void)
     }
     CHECK(aborts(over_swprintf_chk));
     CHECK(aborts(n_swprintf_chk));
+    CHECK(aborts(n_swprintf_chk_wf32));
+    {
+        wchar_t b[16];
+        int_fast32_t f32 = -1;
+        CHECK(__swprintf_chk(b, 16, FLAG, 16, L"ab%wf32n", &f32) == 2 && f32 == 2 && weq(b, L"ab"));
+    }
     end();
 
     begin("__vswprintf_chk");
