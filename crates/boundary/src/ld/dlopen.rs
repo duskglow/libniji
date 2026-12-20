@@ -44,7 +44,7 @@ use core::mem::MaybeUninit;
 use core::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 use core::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize};
 use niji_kernel::auxv::Auxv;
-use niji_kernel::uapi::{O_CLOEXEC, O_RDONLY, SEEK_END};
+use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_NONBLOCK, O_RDONLY};
 use niji_ld::arch::{Arch, Native};
 use niji_ld::cache::Cache;
 use niji_ld::dlopen::{self as dl, Mode, Refusal};
@@ -469,6 +469,7 @@ const DT_RPATH: u64 = 15;
 const DT_RUNPATH: u64 = 29;
 const S_IFMT: u32 = 0o170_000;
 const S_IFDIR: u32 = 0o040_000;
+const S_IFREG: u32 = 0o100_000;
 const MAP_NORESERVE_I32: i32 = 0x4000;
 const FUTEX_WAIT_PRIVATE: i64 = 128;
 const FUTEX_WAKE_PRIVATE: i64 = 129;
@@ -1890,7 +1891,7 @@ fn file_id(path: &[u8]) -> Option<(u64, u64)> {
         return None;
     }
     let c = buf.c_str()?;
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(c.as_ptr().expose_provenance()), i64::from(O_RDONLY | O_CLOEXEC), 0);
+    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(c.as_ptr().expose_provenance()), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
     let _ = i32::try_from(fd).ok().filter(|&f| f >= 0)?;
     let mut st = niji_kernel::uapi::Stat::default();
     let ok = crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) == 0;
@@ -2816,7 +2817,7 @@ fn noload_answer(l: &Loader, fault: Option<Refusal>, shown: &[u8], searched: boo
 fn candidate(l: &Loader, path: &[u8], bind: super::image::Bind<'static>, k: usize, searched: bool, noload: bool, page: u64) -> Option<Found> {
     let given = bind.name;
     let cpath = path.as_ptr().expose_provenance();
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(cpath), i64::from(O_RDONLY | O_CLOEXEC), 0);
+    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(cpath), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
     // A name the kernel refuses as too long: passed over like any unopened candidate, with its
     // cause kept for the text ([`find`]).
     if fd.checked_neg() == Some(i64::from(niji_kernel::Errno::ENAMETOOLONG.get())) {
@@ -2851,12 +2852,16 @@ fn candidate(l: &Loader, path: &[u8], bind: super::image::Bind<'static>, k: usiz
         return Some(Found::Loaded(j));
     }
     let refused = |l: &Loader, r: Refusal| Some(l.keep(shown).map_or(Found::Full(NO_ROOM), |s| Found::Refused(r, s)));
-    if st.mode & S_IFMT == S_IFDIR {
+    let kind = st.mode & S_IFMT;
+    if kind == S_IFDIR {
         close();
         return refused(l, Refusal::Directory);
     }
-    let size = crate::ffi_sys::niji_sys_lseek(fd, 0, i64::from(SEEK_END));
-    let Some(len) = usize::try_from(size).ok().filter(|&s| s >= niji_ld::elf::EHDR_SIZE) else {
+    if kind != S_IFREG {
+        close();
+        return Some(Found::Full(b"cannot read file data: not a regular file"));
+    }
+    let Some(len) = usize::try_from(st.size).ok().filter(|&s| s >= niji_ld::elf::EHDR_SIZE) else {
         close();
         return refused(l, Refusal::TooShort);
     };

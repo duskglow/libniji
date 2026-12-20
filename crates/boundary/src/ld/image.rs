@@ -4,7 +4,7 @@
 
 use core::ffi::c_void;
 use core::sync::atomic::Ordering::Relaxed;
-use niji_kernel::uapi::{O_CLOEXEC, O_RDONLY, SEEK_END};
+use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_NONBLOCK, O_RDONLY};
 use niji_ld::arch::{Arch, Native};
 use niji_ld::program;
 use niji_ld::cache::Cache;
@@ -32,29 +32,19 @@ pub(super) fn file_mode(fd: i32) -> u32 {
     st.mode
 }
 
-/// The size of the open file `fd`, whose `fstat` result is `st`: a regular file's `st_size` (no
-/// further system call; DYN-START-QUICK), any other kind's `lseek(fd, 0, SEEK_END)` (a block device
-/// reports its size only there). Negative when unknown.
-fn file_size(fd: i64, st: &niji_kernel::uapi::Stat) -> i64 {
-    if st.mode & niji_kernel::uapi::S_IFMT == niji_kernel::uapi::S_IFREG {
-        st.size
-    } else {
-        crate::ffi_sys::niji_sys_lseek(fd, 0, i64::from(SEEK_END))
-    }
-}
-
-/// Open and map read-only the file at the NUL-terminated path `path`: (descriptor, mapping, bytes,
-/// identity).
+/// Open and map read-only the regular file at the NUL-terminated path `path`: (descriptor,
+/// mapping, bytes, identity). Non-blocking so a FIFO never stalls the loader.
 pub(super) fn open_file(path: usize) -> Option<(i32, usize, &'static [u8], FileId)> {
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(path), i64::from(O_RDONLY | O_CLOEXEC), 0);
+    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(path), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0)?;
     let mut st = niji_kernel::uapi::Stat::default();
-    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
+    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0
+        || st.mode & niji_kernel::uapi::S_IFMT != niji_kernel::uapi::S_IFREG
+    {
         let _ = crate::ffi_sys::niji_sys_close(fd);
         return None;
     }
-    let size = file_size(fd, &st);
-    let Some(len) = usize::try_from(size).ok().filter(|&n| n >= niji_ld::elf::EHDR_SIZE) else {
+    let Some(len) = usize::try_from(st.size).ok().filter(|&n| n >= niji_ld::elf::EHDR_SIZE) else {
         let _ = crate::ffi_sys::niji_sys_close(fd);
         return None;
     };
@@ -898,7 +888,7 @@ pub(super) fn fail_program(path: usize, msg: &[u8]) -> ! {
 #[inline(never)]
 pub(super) fn open_program(path: usize) -> (i32, usize) {
     let fail = |msg: &[u8]| -> ! { fail_program(path, msg) };
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(path), i64::from(O_RDONLY | O_CLOEXEC), 0);
+    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(path), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
     if fd < 0 {
         fail(match fd {
             -2 => niji_ld::dlopen::FILE_MISSING,
@@ -907,11 +897,21 @@ pub(super) fn open_program(path: usize) -> (i32, usize) {
         });
     }
     let fd32 = i32::try_from(fd).unwrap_or(-1);
-    if file_mode(fd32) & niji_kernel::uapi::S_IFMT == niji_kernel::uapi::S_IFDIR {
+    let mut st = niji_kernel::uapi::Stat::default();
+    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
+        let _ = crate::ffi_sys::niji_sys_close(fd);
+        fail(b"cannot read file data");
+    }
+    let kind = st.mode & niji_kernel::uapi::S_IFMT;
+    if kind == niji_kernel::uapi::S_IFDIR {
+        let _ = crate::ffi_sys::niji_sys_close(fd);
         fail(b"cannot read file data: Error 21");
     }
-    let size = crate::ffi_sys::niji_sys_lseek(fd, 0, i64::from(SEEK_END));
-    let len = usize::try_from(size).ok().filter(|&n| n >= niji_ld::elf::EHDR_SIZE).unwrap_or_else(|| fail(b"file too short"));
+    if kind != niji_kernel::uapi::S_IFREG {
+        let _ = crate::ffi_sys::niji_sys_close(fd);
+        fail(b"cannot read file data: not a regular file");
+    }
+    let len = usize::try_from(st.size).ok().filter(|&n| n >= niji_ld::elf::EHDR_SIZE).unwrap_or_else(|| fail(b"file too short"));
     (fd32, len)
 }
 
@@ -1257,11 +1257,15 @@ pub(super) fn views_close() {
 /// Open the NUL-terminated `path` and map the whole file read-only: the file and its descriptor
 /// (list mode; [`open_file`] is the run path's opener, which also gives the file's identity).
 pub(super) fn open_whole(path: &[u8]) -> Option<(&'static [u8], i64)> {
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_CLOEXEC), 0);
+    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
     if fd < 0 {
         return None;
     }
-    let len = usize::try_from(crate::ffi_sys::niji_sys_lseek(fd, 0, i64::from(SEEK_END))).ok().filter(|&n| n > 0);
+    let mut st = niji_kernel::uapi::Stat::default();
+    let len = (crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) == 0
+        && st.mode & niji_kernel::uapi::S_IFMT == niji_kernel::uapi::S_IFREG)
+        .then(|| usize::try_from(st.size).ok().filter(|&n| n > 0))
+        .flatten();
     let at = len.and_then(|len| map_view(i32::try_from(fd).unwrap_or(-1), len).ok());
     let (Some(len), Some(at)) = (len, at) else {
         let _ = crate::ffi_sys::niji_sys_close(fd);
@@ -1342,7 +1346,7 @@ fn unbound(st: &niji_kernel::uapi::Stat, path: &[u8]) -> Unusable {
 
 fn open_candidate_in(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>, st: &mut niji_kernel::uapi::Stat) -> Result<(i32, usize, &'static [u8], FileId), Unusable> {
     *checked = None;
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_CLOEXEC), 0);
+    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0).ok_or(Unusable::Skip)?;
     let refuse = |r: Refusal| {
         let _ = crate::ffi_sys::niji_sys_close(fd);
@@ -1357,11 +1361,14 @@ fn open_candidate_in(path: &[u8], page: u64, env: &List<'_>, checked: &mut Optio
         super::trusted::report_binding(st, path, super::trusted::Reason::Writable);
         return Err(Unusable::Skip);
     }
-    if st.mode & niji_kernel::uapi::S_IFMT == niji_kernel::uapi::S_IFDIR {
+    let kind = st.mode & niji_kernel::uapi::S_IFMT;
+    if kind == niji_kernel::uapi::S_IFDIR {
         return Err(refuse(Refusal::Directory));
     }
-    let size = file_size(fd, st);
-    let Some(len) = usize::try_from(size).ok().filter(|&n| n >= niji_ld::elf::EHDR_SIZE) else { return Err(refuse(Refusal::TooShort)) };
+    if kind != niji_kernel::uapi::S_IFREG {
+        return Err(refuse(Refusal::Truncated));
+    }
+    let Some(len) = usize::try_from(st.size).ok().filter(|&n| n >= niji_ld::elf::EHDR_SIZE) else { return Err(refuse(Refusal::TooShort)) };
     view_candidate(fd32, len, (st.dev, st.ino), page, env, checked)
 }
 
@@ -1482,7 +1489,7 @@ pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut O
     let mut st = niji_kernel::uapi::Stat::default();
     let st = &mut st;
     *checked = None;
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_CLOEXEC), 0);
+    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0).ok_or(Unusable::Skip)?;
     let refuse = |r: Refusal| {
         let _ = crate::ffi_sys::niji_sys_close(fd);
@@ -1497,11 +1504,14 @@ pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut O
         super::trusted::report_binding(st, path, super::trusted::Reason::Writable);
         return Err(Unusable::Skip);
     }
-    if st.mode & niji_kernel::uapi::S_IFMT == niji_kernel::uapi::S_IFDIR {
+    let kind = st.mode & niji_kernel::uapi::S_IFMT;
+    if kind == niji_kernel::uapi::S_IFDIR {
         return Err(refuse(Refusal::Directory));
     }
-    let size = file_size(fd, st);
-    let Some(len) = usize::try_from(size).ok().filter(|&n| n >= niji_ld::elf::EHDR_SIZE) else { return Err(refuse(Refusal::TooShort)) };
+    if kind != niji_kernel::uapi::S_IFREG {
+        return Err(refuse(Refusal::Truncated));
+    }
+    let Some(len) = usize::try_from(st.size).ok().filter(|&n| n >= niji_ld::elf::EHDR_SIZE) else { return Err(refuse(Refusal::TooShort)) };
     let id = (st.dev, st.ino);
     let head: &'static [u8] = match read_headers(fd32, len) {
         Ok(Some(head)) => head,
