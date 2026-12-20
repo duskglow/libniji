@@ -559,8 +559,13 @@ fn shstk_static_start(tunables: &Tunables, aux: &Auxv<'_>) -> Option<u64> {
     let headers = unsafe { crate::conv::bytes_at(phdr, phnum.saturating_mul(PHDR_SIZE)) };
     let word = |h: &[u8], at: usize| h.get(at..at.saturating_add(8)).and_then(|b| b.try_into().ok()).map_or(0, u64::from_le_bytes);
     let entries = || headers.as_chunks::<PHDR_SIZE>().0.iter().map(|h| (word(h, 0) & 0xffff_ffff, word(h, 16), word(h, 32)));
-    // The load bias: PT_PHDR's address against AT_PHDR (a static PIE), else 0.
-    let bias = entries().find(|e| e.0 == u64::from(pt::PHDR)).map_or(0, |e| u64::try_from(phdr).unwrap_or(0).wrapping_sub(e.1));
+    // The load bias: EXE_BIAS when static-PIE startup set it (GNU ld omits PT_PHDR), else PT_PHDR against AT_PHDR, else 0.
+    let exe_bias = process::EXE_BIAS.load(Acquire);
+    let bias = if exe_bias != 0 {
+        u64::try_from(exe_bias).unwrap_or(0)
+    } else {
+        entries().find(|e| e.0 == u64::from(pt::PHDR)).map_or(0, |e| u64::try_from(phdr).unwrap_or(0).wrapping_sub(e.1))
+    };
     let (_, vaddr, filesz) = entries().find(|e| e.0 == u64::from(pt::GNU_PROPERTY))?;
     let at = usize::try_from(bias.wrapping_add(vaddr)).ok()?;
     // UNSAFE(slice): the program's property note, inside its first loaded segment.

@@ -1690,6 +1690,49 @@ fn s14_8_c_2_1_brace_bound() {
     start.end().assert_within("pathological GLOB_BRACE (hang guard)", std::time::Duration::from_secs(10));
 }
 
+/// Spec §14.8 (Contract), clause s14_8_c_2_1 (`GLOB_BRACE`): deeply nested single-alternative
+/// brace groups fail with `GLOB_NOSPACE` past `BRACE_MAX_DEPTH`, and long runs of sequential
+/// single-alternative groups expand iteratively without stack overflow or quadratic blowup.
+#[test]
+fn s14_8_c_2_1_brace_depth_and_sequential_singles() {
+    use pat::*;
+    let handle = std::thread::Builder::new()
+        .name("glob-brace-small-stack".into())
+        .stack_size(128 * 1024)
+        .spawn(|| {
+            let mut t = Tree::sample();
+            let flags = gb::BRACE;
+            let depth = gb::BRACE_MAX_DEPTH;
+            let span = spectest::elapsed::Span::start();
+
+            // Exact nesting limit expands cleanly; one deeper fails with GLOB_NOSPACE.
+            let at_depth = format!("v/{}a{}", "{".repeat(depth), "}".repeat(depth));
+            assert_eq!(paths(&mut t, &at_depth, flags), v(&["v/a"]));
+            let over_depth = format!("v/{}a{}", "{".repeat(depth + 1), "}".repeat(depth + 1));
+            assert_eq!(g(&mut t, &over_depth, flags, &c()), Err(1));
+            assert_eq!(g(&mut t, &over_depth, flags | gb::NOCHECK, &c()), Err(1));
+
+            // Extreme nesting terminates immediately without overflowing the small thread stack.
+            let huge_nested = format!("v/{}a{}", "{".repeat(5000), "}".repeat(5000));
+            assert_eq!(g(&mut t, &huge_nested, flags, &c()), Err(1));
+
+            // Long run of sequential single-alternative groups expands iteratively without
+            // native-stack recursion or quadratic temporary allocations.
+            let seq_match = format!("v/{}a", "{}".repeat(2000));
+            assert_eq!(paths(&mut t, &seq_match, flags), v(&["v/a"]));
+            let seq_tail = format!("v/{}{}", "{a}".repeat(4000), "x".repeat(4000));
+            assert_eq!(g(&mut t, &seq_tail, flags, &c()), Err(3));
+
+            // Escaped separators and nested multi-alternative groups keep left-to-right order.
+            assert_eq!(paths(&mut t, "v/{a\\,z,a}", flags), v(&["v/a"]));
+            assert_eq!(paths(&mut t, "v/{{b,a}}", flags), v(&["v/b", "v/a"]));
+
+            span.end().assert_within("deep/sequential GLOB_BRACE (stack/quadratic guard)", std::time::Duration::from_secs(5));
+        })
+        .unwrap();
+    handle.join().unwrap();
+}
+
 /// Spec §14.8 (Contract): `GLOB_ONLYDIR`;
 #[test]
 fn s14_8_c_2_2() {

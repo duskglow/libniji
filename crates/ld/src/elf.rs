@@ -290,7 +290,7 @@ pub enum ElfError {
     /// A version entry's revision is not 1.
     BadVersionRevision(Table, u16),
     /// A version chain ends (next offset 0) before its count (`DT_VERDEFNUM`, `DT_VERNEEDNUM`, `vd_cnt`,
-    /// `vn_cnt`) is reached; the offset of the entry whose chain ended early.
+    /// `vn_cnt`) is reached, or steps overlap or exceed the mapped table; the offset of the entry.
     VersionCount(Table, usize),
     /// A `versym` entry names a version index that no definition or requirement has (symbol, index).
     VersionIndex(u32, u16),
@@ -1832,36 +1832,65 @@ impl<'a> Dynamic<'a> {
     /// definitions in `b`, in the same order with the same errors, without making the entries; the
     /// highest index (hidden bit cleared) the definitions give, at least 1.
     fn check_verdefs(&self, b: &'a [u8], num: u64) -> Result<u16, ElfError> {
-        let be = self.be;
-        let (h, w) = (|e: &[u8], o: usize| field16(e, o, be), |e: &[u8], o: usize| field32(e, o, be));
-        let (mut at, mut left, mut max) = (0usize, num, 1u16);
+        if self.be { self.check_verdefs_be(b, num) } else { self.check_verdefs_in::<false>(b, num) }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn check_verdefs_be(&self, b: &'a [u8], num: u64) -> Result<u16, ElfError> {
+        self.check_verdefs_in::<true>(b, num)
+    }
+
+    fn check_verdefs_in<const BE: bool>(&self, b: &'a [u8], num: u64) -> Result<u16, ElfError> {
+        let str_len = self.strtab.filter(|t| t.last() == Some(&0)).map_or(0, <[u8]>::len);
+        let u16_at = |a: [u8; 2]| if BE { u16::from_be_bytes(a) } else { u16::from_le_bytes(a) };
+        let u32_at = |a: [u8; 4]| if BE { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) };
+        let (mut at, mut left, mut max, mut budget) = (0usize, num, 1u16, b.len());
         while left != 0 {
             let bad = ElfError::VersionTruncated(Table::Verdef, at);
             let e = b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>).ok_or(bad)?;
-            if h(e, 0) != VER_CURRENT {
-                return Err(ElfError::BadVersionRevision(Table::Verdef, h(e, 0)));
+            let version = u16_at([e[0], e[1]]);
+            if version != VER_CURRENT {
+                return Err(ElfError::BadVersionRevision(Table::Verdef, version));
             }
-            let (ndx, cnt, aux, next) = (h(e, 4), h(e, 6), w(e, 12), w(e, 16));
-            left = left.saturating_sub(1);
+            let (ndx, cnt) = (u16_at([e[4], e[5]]), u16_at([e[6], e[7]]));
             let def = at;
-            if left > 0 {
-                if next == 0 {
+            let cost = VERDEF_SIZE.wrapping_add(usize::from(cnt).wrapping_mul(VERDAUX_SIZE));
+            budget = budget.checked_sub(cost).ok_or(ElfError::VersionCount(Table::Verdef, def))?;
+            left = left.wrapping_sub(1);
+            if left != 0 {
+                let next = u32_at([e[16], e[17], e[18], e[19]]);
+                if next < VERDEF_STEP {
                     return Err(ElfError::VersionCount(Table::Verdef, def));
                 }
                 at = advance(def, next).ok_or(bad)?;
             }
-            let mut a = advance(def, aux);
-            for k in (0..cnt).rev() {
-                let n = a.ok_or(ElfError::VersionTruncated(Table::Verdef, def))?;
-                let bad = ElfError::VersionTruncated(Table::Verdef, n);
-                let e = b.get(n..).and_then(<[u8]>::first_chunk::<8>).ok_or(bad)?;
-                if k > 0 {
-                    if w(e, 4) == 0 {
-                        return Err(ElfError::VersionCount(Table::Verdef, def));
+            let mut k = cnt;
+            if k != 0 {
+                let aux = u32_at([e[12], e[13], e[14], e[15]]);
+                let mut n = advance(def, aux).ok_or(ElfError::VersionTruncated(Table::Verdef, def))?;
+                loop {
+                    let bad = ElfError::VersionTruncated(Table::Verdef, n);
+                    let x = b.get(n..).and_then(<[u8]>::first_chunk::<VERDAUX_SIZE>).ok_or(bad)?;
+                    let name = u32_at([x[0], x[1], x[2], x[3]]);
+                    k = k.wrapping_sub(1);
+                    let next_n = if k != 0 {
+                        let vda_next = u32_at([x[4], x[5], x[6], x[7]]);
+                        if vda_next < VERDAUX_STEP {
+                            return Err(ElfError::VersionCount(Table::Verdef, def));
+                        }
+                        advance(n, vda_next).ok_or(bad)?
+                    } else {
+                        0
+                    };
+                    if !usize::try_from(name).is_ok_and(|o| o < str_len) {
+                        self.check_string(name)?;
                     }
-                    a = Some(advance(n, w(e, 4)).ok_or(bad)?);
+                    if k == 0 {
+                        break;
+                    }
+                    n = next_n;
                 }
-                self.check_string(u64::from(w(e, 0)))?;
             }
             max = max.max(ndx & !VERSYM_HIDDEN);
         }
@@ -1871,51 +1900,82 @@ impl<'a> Dynamic<'a> {
     /// [`Dynamic::check_verdefs`] for [`Verneeds`] and each requirement's [`Verneed::auxes`]: the
     /// highest `vna_other` (hidden bit cleared), at least 1.
     fn check_verneeds(&self, b: &'a [u8], num: u64) -> Result<u16, ElfError> {
-        let be = self.be;
-        let (h, w) = (|e: &[u8], o: usize| field16(e, o, be), |e: &[u8], o: usize| field32(e, o, be));
-        let (mut at, mut left, mut max) = (0usize, num, 1u16);
+        if self.be { self.check_verneeds_be(b, num) } else { self.check_verneeds_in::<false>(b, num) }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn check_verneeds_be(&self, b: &'a [u8], num: u64) -> Result<u16, ElfError> {
+        self.check_verneeds_in::<true>(b, num)
+    }
+
+    fn check_verneeds_in<const BE: bool>(&self, b: &'a [u8], num: u64) -> Result<u16, ElfError> {
+        let str_len = self.strtab.filter(|t| t.last() == Some(&0)).map_or(0, <[u8]>::len);
+        let u16_at = |a: [u8; 2]| if BE { u16::from_be_bytes(a) } else { u16::from_le_bytes(a) };
+        let u32_at = |a: [u8; 4]| if BE { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) };
+        let (mut at, mut left, mut max, mut budget) = (0usize, num, 1u16, b.len());
         while left != 0 {
             let bad = ElfError::VersionTruncated(Table::Verneed, at);
-            let e = b.get(at..).and_then(<[u8]>::first_chunk::<16>).ok_or(bad)?;
-            if h(e, 0) != VER_CURRENT {
-                return Err(ElfError::BadVersionRevision(Table::Verneed, h(e, 0)));
+            let e = b.get(at..).and_then(<[u8]>::first_chunk::<VERNEED_SIZE>).ok_or(bad)?;
+            let version = u16_at([e[0], e[1]]);
+            if version != VER_CURRENT {
+                return Err(ElfError::BadVersionRevision(Table::Verneed, version));
             }
-            let (cnt, file, aux, next) = (h(e, 2), w(e, 4), w(e, 8), w(e, 12));
-            left = left.saturating_sub(1);
+            let cnt = u16_at([e[2], e[3]]);
+            let file = u32_at([e[4], e[5], e[6], e[7]]);
             let need = at;
-            if left > 0 {
-                if next == 0 {
+            let cost = VERNEED_SIZE.wrapping_add(usize::from(cnt).wrapping_mul(VERNAUX_SIZE));
+            budget = budget.checked_sub(cost).ok_or(ElfError::VersionCount(Table::Verneed, need))?;
+            left = left.wrapping_sub(1);
+            if left != 0 {
+                let next = u32_at([e[12], e[13], e[14], e[15]]);
+                if next < VERNEED_STEP {
                     return Err(ElfError::VersionCount(Table::Verneed, need));
                 }
                 at = advance(need, next).ok_or(bad)?;
             }
-            self.check_string(u64::from(file))?;
-            let mut a = advance(need, aux);
-            for k in (0..cnt).rev() {
-                let n = a.ok_or(ElfError::VersionTruncated(Table::Verneed, need))?;
-                let bad = ElfError::VersionTruncated(Table::Verneed, n);
-                let e = b.get(n..).and_then(<[u8]>::first_chunk::<16>).ok_or(bad)?;
-                if k > 0 {
-                    if w(e, 12) == 0 {
-                        return Err(ElfError::VersionCount(Table::Verneed, need));
+            if !usize::try_from(file).is_ok_and(|o| o < str_len) {
+                self.check_string(file)?;
+            }
+            let mut k = cnt;
+            if k != 0 {
+                let aux = u32_at([e[8], e[9], e[10], e[11]]);
+                let mut n = advance(need, aux).ok_or(ElfError::VersionTruncated(Table::Verneed, need))?;
+                loop {
+                    let bad = ElfError::VersionTruncated(Table::Verneed, n);
+                    let x = b.get(n..).and_then(<[u8]>::first_chunk::<VERNAUX_SIZE>).ok_or(bad)?;
+                    let name = u32_at([x[8], x[9], x[10], x[11]]);
+                    let other = u16_at([x[6], x[7]]) & !VERSYM_HIDDEN;
+                    k = k.wrapping_sub(1);
+                    let next_n = if k != 0 {
+                        let vna_next = u32_at([x[12], x[13], x[14], x[15]]);
+                        if vna_next < VERNAUX_STEP {
+                            return Err(ElfError::VersionCount(Table::Verneed, need));
+                        }
+                        advance(n, vna_next).ok_or(bad)?
+                    } else {
+                        0
+                    };
+                    if !usize::try_from(name).is_ok_and(|o| o < str_len) {
+                        self.check_string(name)?;
                     }
-                    a = Some(advance(n, w(e, 12)).ok_or(bad)?);
+                    max = max.max(other);
+                    if k == 0 {
+                        break;
+                    }
+                    n = next_n;
                 }
-                self.check_string(u64::from(w(e, 8)))?;
-                max = max.max(h(e, 6) & !VERSYM_HIDDEN);
             }
         }
         Ok(max)
     }
 
-    /// The checks of [`Dynamic::string`] at `off`, without finding the string's end when the table's
-    /// last byte is a NUL (then every offset in it starts a terminated string).
-    fn check_string(&self, off: u64) -> Result<(), ElfError> {
-        let tab = self.strtab.ok_or(ElfError::MissingStrtab)?;
-        if tab.last() == Some(&0) && usize::try_from(off).is_ok_and(|o| o < tab.len()) {
-            return Ok(());
-        }
-        self.string(off).map(|_| ())
+    /// Out-of-line string check when the string table is absent, lacks a final NUL, or `off` is
+    /// out of range.
+    #[cold]
+    #[inline(never)]
+    fn check_string(&self, off: u32) -> Result<(), ElfError> {
+        self.string(u64::from(off)).map(|_| ())
     }
 
     /// The version definitions (`DT_VERDEF`, `DT_VERDEFNUM` entries).
@@ -1927,7 +1987,7 @@ impl<'a> Dynamic<'a> {
     pub fn verdef(&self) -> Result<Option<Verdefs<'a>>, ElfError> {
         let Some((addr, num)) = self.pair(dt::VERDEF, dt::VERDEFNUM)? else { return Ok(None) };
         let b = self.elf.bytes_from(addr)?;
-        Ok(Some(Verdefs { dynm: *self, rd: Rd { b, be: self.be }, off: 0, left: num, done: false }))
+        Ok(Some(Verdefs { dynm: *self, rd: Rd { b, be: self.be }, off: 0, left: num, budget: b.len(), done: false }))
     }
 
     /// The version requirements (`DT_VERNEED`, `DT_VERNEEDNUM` entries).
@@ -1938,7 +1998,7 @@ impl<'a> Dynamic<'a> {
     pub fn verneed(&self) -> Result<Option<Verneeds<'a>>, ElfError> {
         let Some((addr, num)) = self.pair(dt::VERNEED, dt::VERNEEDNUM)? else { return Ok(None) };
         let b = self.elf.bytes_from(addr)?;
-        Ok(Some(Verneeds { dynm: *self, rd: Rd { b, be: self.be }, off: 0, left: num, done: false }))
+        Ok(Some(Verneeds { dynm: *self, rd: Rd { b, be: self.be }, off: 0, left: num, budget: b.len(), done: false }))
     }
 
     /// The version tables found once, for an object whose [`Dynamic::versym`] succeeded (that walk
@@ -1962,18 +2022,6 @@ impl<'a> Dynamic<'a> {
     }
 }
 
-/// The 16-bit field at `o` of the record `e` (0 past its end), byte order big-endian when `be`.
-fn field16(e: &[u8], o: usize, be: bool) -> u16 {
-    let b = e.get(o..).and_then(<[u8]>::first_chunk::<2>).copied().unwrap_or_default();
-    if be { u16::from_be_bytes(b) } else { u16::from_le_bytes(b) }
-}
-
-/// The 32-bit field at `o` of the record `e` (0 past its end), as [`field16`].
-fn field32(e: &[u8], o: usize, be: bool) -> u32 {
-    let b = e.get(o..).and_then(<[u8]>::first_chunk::<4>).copied().unwrap_or_default();
-    if be { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) }
-}
-
 /// An object's version definitions and requirements ([`Dynamic::versions`]), read by index with the
 /// same answers as walking [`Verdefs`] and [`Verneeds`]: the first entry with the index wins.
 #[derive(Clone, Copy, Debug)]
@@ -1992,43 +2040,62 @@ impl<'a> Versions<'a> {
     ///
     /// The string table's errors, or [`ElfError::VersionTruncated`] for an entry past the bytes.
     pub fn def_name(&self, dynm: &Dynamic<'a>, index: u16) -> Result<Option<&'a [u8]>, ElfError> {
-        let at = if dynm.be { self.def_entry::<true>(index) } else { self.def_entry::<false>(index) };
-        match at {
-            Some(Some(at)) => self.def_name_from(dynm, index, at),
+        let name = if dynm.be { self.def_entry_be(index) } else { self.def_entry::<false>(index) };
+        match name {
+            Some(Some(off)) => dynm.string(u64::from(off)).map(Some),
             Some(None) => Ok(None),
-            None => self.def_name_from(dynm, index, 0),
+            None => self.def_name_from(dynm, index),
         }
     }
 
-    /// Where the first definition with index `index` starts in the definitions' bytes
-    /// (`Some(None)`: no definition has it), each entry read as one 20-byte record in the byte
-    /// order `BE` (DYN-START-SPEED: the field-by-field walk, with its byte-order select and range
-    /// check per field, was a sixth of a start). `None` when an entry is not whole or a link
-    /// leaves the bytes: [`Versions::def_name_from`] then walks from the start and gives the same
-    /// answer, errors included.
+    /// The first name offset of the first definition with index `index` (`Some(None)`: no
+    /// definition has it, or it has no names), each entry read as one 20-byte record in the byte
+    /// order `BE`. `None` when an entry is not whole or a link is invalid: [`Versions::def_name_from`]
+    /// then walks from the start and gives the exact error.
     #[allow(clippy::inline_always)]
     #[inline(always)]
-    fn def_entry<const BE: bool>(&self, index: u16) -> Option<Option<usize>> {
-        let mut at = 0usize;
+    fn def_entry<const BE: bool>(&self, index: u16) -> Option<Option<u32>> {
+        let u16_at = |a: [u8; 2]| if BE { u16::from_be_bytes(a) } else { u16::from_le_bytes(a) };
+        let u32_at = |a: [u8; 4]| if BE { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) };
         let mut left = self.ndef;
-        while left != 0 {
+        if left == 0 {
+            return Some(None);
+        }
+        let mut at = 0usize;
+        loop {
             let e = self.def.get(at..)?.first_chunk::<VERDEF_SIZE>()?;
-            let ndx = if BE { u16::from_be_bytes([e[4], e[5]]) } else { u16::from_le_bytes([e[4], e[5]]) };
-            if ndx & !VERSYM_HIDDEN == index {
-                return Some(Some(at));
+            if u16_at([e[4], e[5]]) & !VERSYM_HIDDEN == index {
+                if u16_at([e[6], e[7]]) == 0 {
+                    return Some(None);
+                }
+                let aux = advance(at, u32_at([e[12], e[13], e[14], e[15]]))?;
+                let x = self.def.get(aux..)?.first_chunk::<4>()?;
+                return Some(Some(u32_at(*x)));
             }
-            left = left.saturating_sub(1);
-            let next = if BE { u32::from_be_bytes([e[16], e[17], e[18], e[19]]) } else { u32::from_le_bytes([e[16], e[17], e[18], e[19]]) };
+            left = left.wrapping_sub(1);
+            if left == 0 {
+                return Some(None);
+            }
+            let next = u32_at([e[16], e[17], e[18], e[19]]);
+            if next < VERDEF_STEP {
+                return None;
+            }
             at = advance(at, next)?;
         }
-        Some(None)
     }
 
-    /// [`Versions::def_name`] walking the definitions from the one at `at`, field by field.
-    fn def_name_from(&self, dynm: &Dynamic<'a>, index: u16, start: usize) -> Result<Option<&'a [u8]>, ElfError> {
+    #[cold]
+    #[inline(never)]
+    fn def_entry_be(&self, index: u16) -> Option<Option<u32>> {
+        self.def_entry::<true>(index)
+    }
+
+    /// [`Versions::def_name`] walking the definitions field by field for error reporting.
+    #[cold]
+    #[inline(never)]
+    fn def_name_from(&self, dynm: &Dynamic<'a>, index: u16) -> Result<Option<&'a [u8]>, ElfError> {
         let rd = Rd { b: self.def, be: dynm.be };
-        // From an entry the scan found: its index matches, so the first round answers.
-        let mut at = start;
+        let mut at = 0usize;
         for k in 0..self.ndef {
             let bad = ElfError::VersionTruncated(Table::Verdef, at);
             let f16 = |o: usize| at.checked_add(o).and_then(|x| rd.u16(x)).ok_or(bad);
@@ -2041,7 +2108,11 @@ impl<'a> Versions<'a> {
                 return dynm.string(u64::from(rd.u32(aux).ok_or(bad)?)).map(Some);
             }
             if k.saturating_add(1) < self.ndef {
-                at = advance(at, rd.u32(at.checked_add(16).ok_or(bad)?).ok_or(bad)?).ok_or(bad)?;
+                let next = rd.u32(at.checked_add(16).ok_or(bad)?).ok_or(bad)?;
+                if next < VERDEF_STEP {
+                    return Err(ElfError::VersionCount(Table::Verdef, at));
+                }
+                at = advance(at, next).ok_or(bad)?;
             }
         }
         Ok(None)
@@ -2052,25 +2123,38 @@ impl<'a> Versions<'a> {
     ///
     /// # Errors
     ///
-    /// The string table's errors, or [`ElfError::VersionTruncated`] for an entry past the bytes.
+    /// The string table's errors, [`ElfError::VersionCount`] for a broken or overflowing chain,
+    /// or [`ElfError::VersionTruncated`] for an entry past the bytes.
     pub fn need_name(&self, dynm: &Dynamic<'a>, index: u16) -> Result<Option<&'a [u8]>, ElfError> {
         let rd = Rd { b: self.need, be: dynm.be };
         let mut at = 0usize;
+        let mut budget = self.need.len();
         for k in 0..self.nneed {
             let bad = ElfError::VersionTruncated(Table::Verneed, at);
             let cnt = rd.u16(at.checked_add(2).ok_or(bad)?).ok_or(bad)?;
-            let mut a = advance(at, rd.u32(at.checked_add(8).ok_or(bad)?).ok_or(bad)?).ok_or(bad)?;
+            let aux = rd.u32(at.checked_add(8).ok_or(bad)?).ok_or(bad)?;
+            let vn_next = rd.u32(at.checked_add(12).ok_or(bad)?).ok_or(bad)?;
+            let cost = VERNEED_SIZE.wrapping_add(usize::from(cnt).wrapping_mul(VERNAUX_SIZE));
+            budget = budget.checked_sub(cost).ok_or(ElfError::VersionCount(Table::Verneed, at))?;
+            let mut a = advance(at, aux).ok_or(bad)?;
             for j in 0..cnt {
                 let bad = ElfError::VersionTruncated(Table::Verneed, a);
                 if rd.u16(a.checked_add(6).ok_or(bad)?).ok_or(bad)? & !VERSYM_HIDDEN == index {
                     return dynm.string(u64::from(rd.u32(a.checked_add(8).ok_or(bad)?).ok_or(bad)?)).map(Some);
                 }
                 if j.saturating_add(1) < cnt {
-                    a = advance(a, rd.u32(a.checked_add(12).ok_or(bad)?).ok_or(bad)?).ok_or(bad)?;
+                    let next = rd.u32(a.checked_add(12).ok_or(bad)?).ok_or(bad)?;
+                    if next < VERNAUX_STEP {
+                        return Err(ElfError::VersionCount(Table::Verneed, at));
+                    }
+                    a = advance(a, next).ok_or(bad)?;
                 }
             }
             if k.saturating_add(1) < self.nneed {
-                at = advance(at, rd.u32(at.checked_add(12).ok_or(bad)?).ok_or(bad)?).ok_or(bad)?;
+                if vn_next < VERNEED_STEP {
+                    return Err(ElfError::VersionCount(Table::Verneed, at));
+                }
+                at = advance(at, vn_next).ok_or(bad)?;
             }
         }
         Ok(None)
@@ -2083,9 +2167,10 @@ impl<'a> Versions<'a> {
     /// is read as one little-endian record (LD-START-TABLE-WALKS: the iterators read field by field,
     /// each read checked, and found every requirement's file name).
     /// `None` (`f` may have seen a prefix) unless that walk meets no error:
-    /// a big-endian object, a record past the bytes, a revision other than 1, a zero or overflowing
-    /// link where another entry follows, or a name or file offset [`Dynamic::check_string`] would
-    /// not accept at once (a string table without a final NUL included); the caller then walks.
+    /// a big-endian object, a record past the bytes, a revision other than 1, a zero, overlapping,
+    /// or overflowing link where another entry follows, or a name or file offset
+    /// [`Dynamic::check_string`] would not accept at once (a string table without a final NUL
+    /// included); the caller then walks.
     pub(crate) fn each_name(&self, dynm: &Dynamic<'a>, mut f: impl FnMut(u16, bool, Option<&'a [u8]>)) -> Option<()> {
         let tab = dynm.strtab.filter(|t| t.last() == Some(&0) && !dynm.be)?;
         // In range of a table ending in a NUL: the string is terminated, as `Dynamic::string` reads it.
@@ -2093,41 +2178,65 @@ impl<'a> Versions<'a> {
             let rest = tab.get(usize::try_from(off).ok()?..).filter(|r| !r.is_empty())?;
             rest.get(..nul_at(rest)?)
         };
-        let h = |e: &[u8], o: usize| e.get(o..).and_then(<[u8]>::first_chunk::<2>).map_or(0, |b| u16::from_le_bytes(*b));
-        let w = |e: &[u8], o: usize| e.get(o..).and_then(<[u8]>::first_chunk::<4>).map_or(0, |b| u32::from_le_bytes(*b));
-        // The link to the next entry when one follows (`more`): non-zero and in range, as the iterators require.
-        let link = |at: usize, rel: u32, more: bool| if more { advance(at, rel).filter(|_| rel != 0) } else { Some(at) };
         let mut at = 0usize;
-        for k in 0..self.nneed {
-            let e = self.need.get(at..)?.first_chunk::<16>()?;
-            let cnt = h(e, 2);
-            if h(e, 0) != VER_CURRENT || string(w(e, 4)).is_none() {
+        let mut left = self.nneed;
+        while left != 0 {
+            let e = self.need.get(at..)?.first_chunk::<VERNEED_SIZE>()?;
+            let cnt = u16::from_le_bytes([e[2], e[3]]);
+            let file = u32::from_le_bytes([e[4], e[5], e[6], e[7]]);
+            if u16::from_le_bytes([e[0], e[1]]) != VER_CURRENT || !usize::try_from(file).is_ok_and(|o| o < tab.len()) {
                 return None;
             }
-            let next = link(at, w(e, 12), k.saturating_add(1) < self.nneed)?;
-            let mut a = advance(at, w(e, 8));
-            for j in 0..cnt {
-                let x = self.need.get(a?..)?.first_chunk::<16>()?;
-                f(h(x, 6) & !VERSYM_HIDDEN, false, Some(string(w(x, 8))?));
-                a = Some(link(a?, w(x, 12), j.saturating_add(1) < cnt)?);
+            left = left.wrapping_sub(1);
+            let next = if left != 0 {
+                let rel = u32::from_le_bytes([e[12], e[13], e[14], e[15]]);
+                advance(at, rel).filter(|_| rel >= VERNEED_STEP)?
+            } else {
+                at
+            };
+            let mut j = cnt;
+            if j != 0 {
+                let mut a = advance(at, u32::from_le_bytes([e[8], e[9], e[10], e[11]]))?;
+                loop {
+                    let x = self.need.get(a..)?.first_chunk::<VERNAUX_SIZE>()?;
+                    let other = u16::from_le_bytes([x[6], x[7]]) & !VERSYM_HIDDEN;
+                    let name = string(u32::from_le_bytes([x[8], x[9], x[10], x[11]]))?;
+                    f(other, false, Some(name));
+                    j = j.wrapping_sub(1);
+                    if j == 0 {
+                        break;
+                    }
+                    let rel = u32::from_le_bytes([x[12], x[13], x[14], x[15]]);
+                    a = advance(a, rel).filter(|_| rel >= VERNAUX_STEP)?;
+                }
             }
             at = next;
         }
         at = 0;
-        for k in 0..self.ndef {
+        let mut left = self.ndef;
+        while left != 0 {
             let e = self.def.get(at..)?.first_chunk::<VERDEF_SIZE>()?;
-            let (ndx, cnt) = (h(e, 4) & !VERSYM_HIDDEN, h(e, 6));
-            if h(e, 0) != VER_CURRENT {
+            let (ndx, cnt) = (u16::from_le_bytes([e[4], e[5]]) & !VERSYM_HIDDEN, u16::from_le_bytes([e[6], e[7]]));
+            if u16::from_le_bytes([e[0], e[1]]) != VER_CURRENT {
                 return None;
             }
-            let next = link(at, w(e, 16), k.saturating_add(1) < self.ndef)?;
+            left = left.wrapping_sub(1);
+            let next = if left != 0 {
+                let rel = u32::from_le_bytes([e[16], e[17], e[18], e[19]]);
+                advance(at, rel).filter(|_| rel >= VERDEF_STEP)?
+            } else {
+                at
+            };
             if cnt == 0 {
                 f(ndx, true, None);
             } else {
-                let a = advance(at, w(e, 12))?;
-                let x = self.def.get(a..)?.first_chunk::<8>()?;
-                link(a, w(x, 4), cnt > 1)?;
-                f(ndx, true, Some(string(w(x, 0))?));
+                let a = advance(at, u32::from_le_bytes([e[12], e[13], e[14], e[15]]))?;
+                let x = self.def.get(a..)?.first_chunk::<VERDAUX_SIZE>()?;
+                if cnt > 1 {
+                    let rel = u32::from_le_bytes([x[4], x[5], x[6], x[7]]);
+                    advance(a, rel).filter(|_| rel >= VERDAUX_STEP)?;
+                }
+                f(ndx, true, Some(string(u32::from_le_bytes([x[0], x[1], x[2], x[3]]))?));
             }
             at = next;
         }
@@ -2141,12 +2250,14 @@ fn nul_at(b: &[u8]) -> Option<usize> {
     let mut done = 0usize;
     while let Some(c) = b.get(done..).and_then(<[u8]>::first_chunk::<8>) {
         let x = u64::from_le_bytes(*c);
-        if x.wrapping_sub(0x0101_0101_0101_0101) & !x & 0x8080_8080_8080_8080 != 0 {
-            break;
+        let zero = x.wrapping_sub(0x0101_0101_0101_0101) & !x & 0x8080_8080_8080_8080;
+        if zero != 0 {
+            let n = usize::try_from(zero.trailing_zeros().wrapping_shr(3)).unwrap_or(0);
+            return Some(done.wrapping_add(n));
         }
         done = done.wrapping_add(8);
     }
-    b.get(done..)?.iter().position(|&c| c == 0).and_then(|n| done.checked_add(n))
+    b.get(done..)?.iter().position(|&c| c == 0).map(|n| done.wrapping_add(n))
 }
 
 impl<'a> Dynamic<'a> {
@@ -2851,6 +2962,12 @@ impl Sym {
     }
 }
 
+/// Minimum forward byte step between consecutive non-overlapping version records.
+const VERDEF_STEP: u32 = 20;
+const VERDAUX_STEP: u32 = 8;
+const VERNEED_STEP: u32 = 16;
+const VERNAUX_STEP: u32 = 16;
+
 /// `off + rel` as a new offset in a version table, checked (`None` on overflow).
 fn advance(off: usize, rel: u32) -> Option<usize> {
     off.checked_add(usize::try_from(rel).ok()?)
@@ -2902,6 +3019,7 @@ pub struct Verdefs<'a> {
     rd: Rd<'a>,
     off: usize,
     left: u64,
+    budget: usize,
     done: bool,
 }
 
@@ -2917,9 +3035,11 @@ impl<'a> Verdefs<'a> {
         if version != VER_CURRENT {
             return Err(ElfError::BadVersionRevision(Table::Verdef, version));
         }
+        let cost = VERDEF_SIZE.wrapping_add(usize::from(cnt).wrapping_mul(VERDAUX_SIZE));
+        self.budget = self.budget.checked_sub(cost).ok_or(ElfError::VersionCount(Table::Verdef, at))?;
         self.left = self.left.saturating_sub(1);
         if self.left > 0 {
-            if next == 0 {
+            if next < VERDEF_STEP {
                 return Err(ElfError::VersionCount(Table::Verdef, at));
             }
             self.off = advance(at, next).ok_or(bad)?;
@@ -2937,22 +3057,40 @@ impl Verdefs<'_> {
     /// (LD-OBJECT-ONCE: the walk read every definition's name up to the one required).
     #[must_use]
     pub fn has_hashed(&self, hash: u32, name: &[u8]) -> bool {
-        let be = self.rd.be;
+        if self.rd.be { self.has_hashed_be(hash, name) } else { self.has_hashed_endian::<false>(hash, name) }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn has_hashed_be(&self, hash: u32, name: &[u8]) -> bool {
+        self.has_hashed_endian::<true>(hash, name)
+    }
+
+    fn has_hashed_endian<const BE: bool>(&self, hash: u32, name: &[u8]) -> bool {
+        let u16_at = |a: [u8; 2]| if BE { u16::from_be_bytes(a) } else { u16::from_le_bytes(a) };
+        let u32_at = |a: [u8; 4]| if BE { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) };
         let b = self.rd.b;
-        let (mut at, mut left) = (self.off, self.left);
+        let (mut at, mut left, mut budget) = (self.off, self.left, self.budget);
         while left != 0 {
             let Some(e) = b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>) else { return false };
-            if field16(e, 0, be) != VER_CURRENT {
+            if u16_at([e[0], e[1]]) != VER_CURRENT {
                 return false;
             }
-            left = left.saturating_sub(1);
+            let cnt = u16_at([e[6], e[7]]);
+            let cost = VERDEF_SIZE.wrapping_add(usize::from(cnt).wrapping_mul(VERDAUX_SIZE));
+            let Some(rem) = budget.checked_sub(cost) else { return false };
+            budget = rem;
+            left = left.wrapping_sub(1);
             let def = at;
-            if left > 0 {
-                let next = field32(e, 16, be);
-                let Some(n) = advance(def, next).filter(|_| next != 0) else { return false };
+            if left != 0 {
+                let next = u32_at([e[16], e[17], e[18], e[19]]);
+                let Some(n) = advance(def, next).filter(|_| next >= VERDEF_STEP) else { return false };
                 at = n;
             }
-            if field32(e, 8, be) == hash && field16(e, 6, be) != 0 && self.first_name_is(def, e, name) {
+            if u32_at([e[8], e[9], e[10], e[11]]) == hash
+                && cnt != 0
+                && self.first_name_is_in::<BE>(def, e, name)
+            {
                 return true;
             }
         }
@@ -2965,23 +3103,41 @@ impl Verdefs<'_> {
     /// [`DEF_HASHES`] of them.
     #[must_use]
     pub fn hashes(&self) -> DefHashes {
-        let be = self.rd.be;
+        if self.rd.be { self.hashes_be() } else { self.hashes_in::<false>() }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn hashes_be(&self) -> DefHashes {
+        self.hashes_in::<true>()
+    }
+
+    fn hashes_in<const BE: bool>(&self) -> DefHashes {
+        let u16_at = |a: [u8; 2]| if BE { u16::from_be_bytes(a) } else { u16::from_le_bytes(a) };
+        let u32_at = |a: [u8; 4]| if BE { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) };
         let b = self.rd.b;
         let mut h = DefHashes { n: 0, whole: true, e: [(0, 0); DEF_HASHES] };
-        let (mut at, mut left) = (self.off, self.left);
+        let (mut at, mut left, mut budget) = (self.off, self.left, self.budget);
         while left != 0 {
-            let Some(e) = b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>).filter(|e| field16(e.as_slice(), 0, be) == VER_CURRENT) else { return h };
-            left = left.saturating_sub(1);
+            let Some(e) = b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>) else { return h };
+            if u16_at([e[0], e[1]]) != VER_CURRENT {
+                return h;
+            }
+            let cnt = u16_at([e[6], e[7]]);
+            let cost = VERDEF_SIZE.wrapping_add(usize::from(cnt).wrapping_mul(VERDAUX_SIZE));
+            let Some(rem) = budget.checked_sub(cost) else { return h };
+            budget = rem;
+            left = left.wrapping_sub(1);
             let def = at;
-            if left > 0 {
-                let next = field32(e, 16, be);
-                let Some(n) = advance(def, next).filter(|_| next != 0) else { return h };
+            if left != 0 {
+                let next = u32_at([e[16], e[17], e[18], e[19]]);
+                let Some(n) = advance(def, next).filter(|_| next >= VERDEF_STEP) else { return h };
                 at = n;
             }
-            if field16(e, 6, be) != 0 {
+            if cnt != 0 {
                 match (h.e.get_mut(h.n), u32::try_from(def)) {
                     (Some(slot), Ok(off)) => {
-                        *slot = (field32(e, 8, be), off);
+                        *slot = (u32_at([e[8], e[9], e[10], e[11]]), off);
                         h.n = h.n.wrapping_add(1);
                     }
                     _ => {
@@ -3014,13 +3170,25 @@ impl Verdefs<'_> {
     /// Whether the first name of the definition at `def` (entry `e`) reads without error and is
     /// `name` ([`Verdauxes`]' first step).
     fn first_name_is(&self, def: usize, e: &[u8; VERDEF_SIZE], name: &[u8]) -> bool {
-        let be = self.rd.be;
-        let Some(a) = advance(def, field32(e, 12, be)) else { return false };
-        let Some(x) = self.rd.b.get(a..).and_then(<[u8]>::first_chunk::<8>) else { return false };
-        if field16(e, 6, be) > 1 && (field32(x, 4, be) == 0 || advance(a, field32(x, 4, be)).is_none()) {
+        if self.rd.be { self.first_name_is_be(def, e, name) } else { self.first_name_is_in::<false>(def, e, name) }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn first_name_is_be(&self, def: usize, e: &[u8; VERDEF_SIZE], name: &[u8]) -> bool {
+        self.first_name_is_in::<true>(def, e, name)
+    }
+
+    fn first_name_is_in<const BE: bool>(&self, def: usize, e: &[u8; VERDEF_SIZE], name: &[u8]) -> bool {
+        let u16_at = |a: [u8; 2]| if BE { u16::from_be_bytes(a) } else { u16::from_le_bytes(a) };
+        let u32_at = |a: [u8; 4]| if BE { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) };
+        let Some(a) = advance(def, u32_at([e[12], e[13], e[14], e[15]])) else { return false };
+        let Some(x) = self.rd.b.get(a..).and_then(<[u8]>::first_chunk::<VERDAUX_SIZE>) else { return false };
+        let vda_next = u32_at([x[4], x[5], x[6], x[7]]);
+        if u16_at([e[6], e[7]]) > 1 && (vda_next < VERDAUX_STEP || advance(a, vda_next).is_none()) {
             return false;
         }
-        self.dynm.string(u64::from(field32(x, 0, be))).is_ok_and(|s| s == name)
+        self.dynm.string(u64::from(u32_at([x[0], x[1], x[2], x[3]]))).is_ok_and(|s| s == name)
     }
 }
 
@@ -3065,7 +3233,7 @@ impl<'a> Verdauxes<'a> {
         let next = self.rd.u32(at.checked_add(4).ok_or(bad)?).ok_or(bad)?;
         self.left = self.left.saturating_sub(1);
         if self.left > 0 {
-            if next == 0 {
+            if next < VERDAUX_STEP {
                 return Err(ElfError::VersionCount(Table::Verdef, self.at));
             }
             self.off = Some(advance(at, next).ok_or(bad)?);
@@ -3115,6 +3283,7 @@ pub struct Verneeds<'a> {
     rd: Rd<'a>,
     off: usize,
     left: u64,
+    budget: usize,
     done: bool,
 }
 
@@ -3129,9 +3298,11 @@ impl<'a> Verneeds<'a> {
         if version != VER_CURRENT {
             return Err(ElfError::BadVersionRevision(Table::Verneed, version));
         }
+        let cost = VERNEED_SIZE.wrapping_add(usize::from(cnt).wrapping_mul(VERNAUX_SIZE));
+        self.budget = self.budget.checked_sub(cost).ok_or(ElfError::VersionCount(Table::Verneed, at))?;
         self.left = self.left.saturating_sub(1);
         if self.left > 0 {
-            if next == 0 {
+            if next < VERNEED_STEP {
                 return Err(ElfError::VersionCount(Table::Verneed, at));
             }
             self.off = advance(at, next).ok_or(bad)?;
@@ -3189,7 +3360,7 @@ impl<'a> Vernauxes<'a> {
         let (name, next) = (f32(8).ok_or(bad)?, f32(12).ok_or(bad)?);
         self.left = self.left.saturating_sub(1);
         if self.left > 0 {
-            if next == 0 {
+            if next < VERNAUX_STEP {
                 return Err(ElfError::VersionCount(Table::Verneed, self.at));
             }
             self.off = Some(advance(at, next).ok_or(bad)?);
