@@ -1,0 +1,15 @@
+# PTHREAD-SYNC-DEADLOCKS-COND-UAF plants (cargo xtask plants).
+# H14: Mutex::lock_pp fails to preserve state 2 after waking under contention.
+pp-contended-state | crates/rt/src/pthread_sync.rs | lit:if contended { 2 } else { 1 } ==> 1 | cargo test -p niji-rt --test pthread_sync -- robust_and_pp_mutexes_wake_all_contended_waiters | msg:stranded \(lost-wakeup deadlock\)|stress worker.*deadlocked
+# H14: Mutex::lock_robust fails to preserve FUTEX_WAITERS after waking under contention.
+robust-contended-waiters | crates/rt/src/pthread_sync.rs | lit:let waiters = if contended { FUTEX_WAITERS } else { 0 }; ==> let waiters = 0; | cargo test -p niji-rt --test pthread_sync -- robust_and_pp_mutexes_wake_all_contended_waiters | msg:stranded \(lost-wakeup deadlock\)|stress worker.*deadlocked
+# H14: Mutex::set_prioceiling clobbers contended state 2 back to 1.
+set-prioceiling-preserve-state | crates/rt/src/pthread_sync.rs | lit:let next = (v & !CEILING_MASK) ==> let next = 1 | cargo test -p niji-rt --test pthread_sync -- set_prioceiling_preserves_waiter_state_under_contention | msg:set_prioceiling must preserve waiter state 2|waiter stranded
+# H15: RwLock::read parks on R_STATE instead of R_WWAIT when blocked by waiting writers.
+rwlock-read-wrong-futex | crates/rt/src/pthread_sync.rs | perl:s/futex::woken\(c\.wait\(wwait, ww \| W_SLEEP, self\.scope\(\), deadline, false\)\)\?;/self.wait_change(c, s, how)?;/ | cargo test -p niji-rt --test pthread_sync -- rwlock_prefer_writer_timed_timeout_does_not_strand_readers | msg:reader stranded forever|incoming reader stayed blocked
+# H15: RwLock::write forgets to wake readers parked on R_WWAIT when the last waiting writer exits.
+rwlock-wwait-wake | crates/rt/src/pthread_sync.rs | perl:s/if wwait\.fetch_sub\(1, AcqRel\) == W_SLEEP \| 1 && wwait\.compare_exchange\(W_SLEEP, 0, Relaxed, Relaxed\)\.is_ok\(\) \{/if wwait.fetch_sub(1, AcqRel) == 0 {/ | cargo test -p niji-rt --test pthread_sync -- rwlock_prefer_writer_timed_timeout_does_not_strand_readers | msg:incoming reader stayed blocked|reader stranded forever|deadlocked
+# H16: old_signal does not pin the heap block across Cond::signal/broadcast.
+old-cond-signal-pin | crates/boundary/src/sync.rs | perl:s/(fn old_signal[^\n]+\n\s+let p = old_block\(al, word, h\)\?;\n\s+let \(refs, cv\) = old_view\(p\)\?;\n)\s+refs\.fetch_add\(1, AcqRel\);(\n\s+let k = Cond::new\(cv\);\n\s+if all \{ k\.broadcast\(&ThreadCtx\) \} else \{ k\.signal\(&ThreadCtx\) \}\n)\s+old_leave\(refs, p, h\);/$1    let _ = (refs, p);$2/ | cargo test -p niji-boundary --lib -- sync::old_cond_tests::old_cond_signal_and_broadcast_pin_block_across_destroy | msg:destroy must not free block while signal/broadcast is inside
+# H16: old_signal forgets to release its pin on exit.
+old-cond-signal-leave | crates/boundary/src/sync.rs | lit:    old_leave(refs, p, h); ==>     let _ = (refs, p, h); | cargo test -p niji-boundary --lib -- sync::old_cond_tests::old_cond_signal_and_broadcast_pin_block_across_destroy | msg:signal/broadcast must free destroyed block on exit
