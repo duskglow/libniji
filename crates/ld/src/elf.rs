@@ -3057,16 +3057,16 @@ impl Verdefs<'_> {
     /// (LD-OBJECT-ONCE: the walk read every definition's name up to the one required).
     #[must_use]
     pub fn has_hashed(&self, hash: u32, name: &[u8]) -> bool {
-        if self.rd.be { self.has_hashed_be(hash, name) } else { self.has_hashed_in::<false>(hash, name) }
+        if self.rd.be { self.has_hashed_be(hash, name) } else { self.has_hashed_endian::<false>(hash, name) }
     }
 
     #[cold]
     #[inline(never)]
     fn has_hashed_be(&self, hash: u32, name: &[u8]) -> bool {
-        self.has_hashed_in::<true>(hash, name)
+        self.has_hashed_endian::<true>(hash, name)
     }
 
-    fn has_hashed_in<const BE: bool>(&self, hash: u32, name: &[u8]) -> bool {
+    fn has_hashed_endian<const BE: bool>(&self, hash: u32, name: &[u8]) -> bool {
         let u16_at = |a: [u8; 2]| if BE { u16::from_be_bytes(a) } else { u16::from_le_bytes(a) };
         let u32_at = |a: [u8; 4]| if BE { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) };
         let b = self.rd.b;
