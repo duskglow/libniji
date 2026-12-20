@@ -17,7 +17,7 @@
 //!   (`, version <v>` for a versioned reference) on standard error and status 127, the reference's
 //!   text and status (black-box probe).
 
-use super::{dlsym, ix32, loader, objs_of, pin_unique, room, scratch, syms_of, Loader, Uniq, CALL, CAP, SHN_ABS, STATE};
+use super::{dlsym, ix32, loader, objs_of, pin_unique, room, syms_of, with_scratch_mut, Loader, Uniq, CALL, CAP, SHN_ABS, STATE};
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::Ordering::Relaxed;
 use core::sync::atomic::{AtomicU64, Ordering::Release};
@@ -124,38 +124,40 @@ fn bind_locked(handle: usize, index: usize) -> (usize, Bound) {
         let mut path = PathBuf::default();
         fatal(l, &[dlsym::object_name(l, i, &mut path), b": invalid lazy binding entry"]);
     };
-    let (s_buf, s_local) = match scratch(l) {
-        Some(s) => (Some(&mut s.scope), Some(&mut s.local)),
-        None => (None, None),
-    };
-    let (mut buf0, mut local0) = ([0usize; CAP], [0u32; CAP]);
-    let buf = room(&mut buf0, s_buf, n_objs, 0);
-    let local = room(&mut local0, s_local, n_objs, 0);
-    let Some(len) = dlsym::caller_scope(l, i, false, buf, local) else {
-        let mut path = PathBuf::default();
-        fatal(l, &[dlsym::object_name(l, i, &mut path), b": cannot allocate memory"]);
-    };
-    let mark = l.unique_len();
-    let syms = syms_of(&l.syms, n_objs);
-    let start = l.start_global();
-    let space = l.nodes[i].ns.get();
-    let found = l.with_unique_mut(|table| {
-        let mut uniq = Uniq { table, syms, start, binds: None, space, nodes: &l.nodes };
-        symbols::lookup(syms, Scope::global(&buf[..len]), &Request::new(name, want), &mut uniq)
-    });
-    let Ok(Some(f)) = found.map(|f| f.filter(|f| f.def.st.kind() != STT_TLS)) else { undefined(l, i, name, want) };
-    if f.def.st.bind() == STB_GNU_UNIQUE {
-        pin_unique(l, mark);
-    }
-    add_bind(l, i, f.obj);
-    let d = objs_of(&l.objs, n_objs)[f.obj];
-    let st = f.def.st;
-    let bound = match st.kind() {
-        STT_GNU_IFUNC => Bound::Resolve(at(d.bias.wrapping_add(st.value))),
-        _ if st.shndx == SHN_ABS => Bound::At(at(st.value)),
-        _ => Bound::At(at(d.bias.wrapping_add(st.value))),
-    };
-    (at(slot), bound)
+    with_scratch_mut(l, |s| {
+        let (s_buf, s_local) = match s {
+            Some(s) => (Some(&mut s.scope), Some(&mut s.local)),
+            None => (None, None),
+        };
+        let (mut buf0, mut local0) = ([0usize; CAP], [0u32; CAP]);
+        let buf = room(&mut buf0, s_buf, n_objs, 0);
+        let local = room(&mut local0, s_local, n_objs, 0);
+        let Some(len) = dlsym::caller_scope(l, i, false, buf, local) else {
+            let mut path = PathBuf::default();
+            fatal(l, &[dlsym::object_name(l, i, &mut path), b": cannot allocate memory"]);
+        };
+        let mark = l.unique_len();
+        let syms = syms_of(&l.syms, n_objs);
+        let start = l.start_global();
+        let space = l.nodes[i].ns.get();
+        let found = l.with_unique_mut(|table| {
+            let mut uniq = Uniq { table, syms, start, binds: None, space, nodes: &l.nodes };
+            symbols::lookup(syms, Scope::global(&buf[..len]), &Request::new(name, want), &mut uniq)
+        });
+        let Ok(Some(f)) = found.map(|f| f.filter(|f| f.def.st.kind() != STT_TLS)) else { undefined(l, i, name, want) };
+        if f.def.st.bind() == STB_GNU_UNIQUE {
+            pin_unique(l, mark);
+        }
+        add_bind(l, i, f.obj);
+        let d = objs_of(&l.objs, n_objs)[f.obj];
+        let st = f.def.st;
+        let bound = match st.kind() {
+            STT_GNU_IFUNC => Bound::Resolve(at(d.bias.wrapping_add(st.value))),
+            _ if st.shndx == SHN_ABS => Bound::At(at(st.value)),
+            _ => Bound::At(at(d.bias.wrapping_add(st.value))),
+        };
+        (at(slot), bound)
+    })
 }
 
 /// The end of a call whose symbol `name` (wanted as `want`) no object in object `i`'s scope defines.

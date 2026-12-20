@@ -507,7 +507,7 @@ impl ZeroValid for Fin {}
 /// exit's order, a new set's scope, `dlsym`'s scope), in a mapping of its own made by the `dlopen`
 /// that first passes [`CAP`] and sized by every `dlopen` that grows the count ([`grow_to`]), so
 /// `dlclose` and the exit never allocate. Within [`CAP`] the stack arrays serve, as before. Taken
-/// only by the lock holder, once per call ([`scratch`]).
+/// only by the lock holder, non-recursively ([`with_scratch_mut`]).
 struct Scratch {
     keep: Wide<bool>,
     stack: Wide<u32>,
@@ -530,20 +530,21 @@ impl Scratch {
     }
 }
 
-/// The loader's [`Scratch`] (`None` while the count never passed [`CAP`]). The caller holds the
-/// lock and takes it once per call, before any foreign code runs and with no other borrow of it
-/// live, as [`loader`] does.
-fn scratch(l: &Loader) -> Option<&mut Scratch> {
+/// Run `f` with the loader's [`Scratch`] (`None` while the count never passed [`CAP`]). The caller
+/// holds `STATE` and calls this non-recursively, before any foreign code runs, so the borrow ends
+/// when `f` returns.
+fn with_scratch_mut<R>(l: &Loader, f: impl FnOnce(Option<&mut Scratch>) -> R) -> R {
     let at = l.scratch.get();
     if at == 0 {
-        return None;
+        return f(None);
     }
     // UNSAFE(slice): the loader's scratch in its own mapping.
     #[allow(unsafe_code)]
     // SAFETY: `at` is a private read-write mapping of `size_of::<Scratch>()` bytes, page
     // aligned, made by `grow_to` and never unmapped; all-zero is a valid `Scratch` (empty buffers).
-    // Only the `STATE` lock holder calls this, once per call with no borrow surviving `STATE.unlock()`.
-    Some(unsafe { &mut *core::ptr::with_exposed_provenance_mut::<Scratch>(at) })
+    // Only the `STATE` lock holder calls this, non-recursively, and the borrow ends when `f` returns.
+    let s = unsafe { &mut *core::ptr::with_exposed_provenance_mut::<Scratch>(at) };
+    f(Some(s))
 }
 
 /// `n` entries of scratch filled with `fill`: `inline` (the stack array within [`CAP`]) when it holds
@@ -1803,80 +1804,81 @@ fn exit_set(l: &Loader, start: &[(usize, [u64; 3])], f: &mut Finis) {
     let as32 = ix32;
     let m = start.len().min(CAP);
     // Within CAP objects the stack arrays, else the scratch the growing `dlopen` reserved.
-    let s = scratch(l);
-    let (s_pos, s_unit, s_rank, s_logged, s_order, s_walk) = match s {
-        Some(s) => (Some(&mut s.pos), Some(&mut s.unit), Some(&mut s.rank), Some(&mut s.logged), Some(&mut s.order), Some(&mut s.walk)),
-        None => (None, None, None, None, None, None),
-    };
-    let ln = l.n.get();
-    let total = ln.max(m);
-    let (mut pos0, mut unit0, mut rank0, mut logged0, mut out0) = ([NONE; CAP], [NONE; CAP], [0u32; CAP], [NONE; CAP], [0u32; CAP]);
-    let mut walk0 = [init::ExitWalk::default(); CAP];
-    // `pos[node]`: its unit; `unit[u]`: a dlopen unit's node; `rank[u]`: higher = initialised later.
-    let pos = room(&mut pos0, s_pos, total, NONE);
-    let unit = room(&mut unit0, s_unit, total, NONE);
-    let rank = room(&mut rank0, s_rank, total, 0);
-    let logged = room(&mut logged0, s_logged, total, NONE);
-    let out = room(&mut out0, s_order, total, 0);
-    let walk = room(&mut walk0, s_walk, total, init::ExitWalk::default());
-    for (u, &(i, _)) in start.iter().take(m).enumerate() {
-        if let (Some(p), Some(r)) = (pos.get_mut(i), rank.get_mut(u)) {
-            *p = as32(u);
-            *r = as32(m.saturating_sub(u));
+    with_scratch_mut(l, |s| {
+        let (s_pos, s_unit, s_rank, s_logged, s_order, s_walk) = match s {
+            Some(s) => (Some(&mut s.pos), Some(&mut s.unit), Some(&mut s.rank), Some(&mut s.logged), Some(&mut s.order), Some(&mut s.walk)),
+            None => (None, None, None, None, None, None),
+        };
+        let ln = l.n.get();
+        let total = ln.max(m);
+        let (mut pos0, mut unit0, mut rank0, mut logged0, mut out0) = ([NONE; CAP], [NONE; CAP], [0u32; CAP], [NONE; CAP], [0u32; CAP]);
+        let mut walk0 = [init::ExitWalk::default(); CAP];
+        // `pos[node]`: its unit; `unit[u]`: a dlopen unit's node; `rank[u]`: higher = initialised later.
+        let pos = room(&mut pos0, s_pos, total, NONE);
+        let unit = room(&mut unit0, s_unit, total, NONE);
+        let rank = room(&mut rank0, s_rank, total, 0);
+        let logged = room(&mut logged0, s_logged, total, NONE);
+        let out = room(&mut out0, s_order, total, 0);
+        let walk = room(&mut walk0, s_walk, total, init::ExitWalk::default());
+        for (u, &(i, _)) in start.iter().take(m).enumerate() {
+            if let (Some(p), Some(r)) = (pos.get_mut(i), rank.get_mut(u)) {
+                *p = as32(u);
+                *r = as32(m.saturating_sub(u));
+            }
         }
-    }
-    let n_log = l.log().len();
-    for (k, &i) in l.log().iter().enumerate() {
-        if let Some(x) = logged.get_mut(ix(i)) {
-            *x = as32(k);
+        let n_log = l.log().len();
+        for (k, &i) in l.log().iter().enumerate() {
+            if let Some(x) = logged.get_mut(ix(i)) {
+                *x = as32(k);
+            }
         }
-    }
-    let mut n = m;
-    // Load order: by index, or along the chain once a set went below the top ([`settle`]).
-    let reordered = l.reordered.get();
-    let mut cur = if reordered { chain_next(l, 0) } else { Some(l.n_start.get()).filter(|&i| i < ln) };
-    for _ in 0..ln {
-        let Some(i) = cur else { break };
-        cur = if reordered { chain_next(l, i) } else { Some(i.wrapping_add(1)).filter(|&j| j < ln) };
-        let k = logged.get(i).copied().unwrap_or(NONE);
-        if k == NONE || l.nodes.get(i).is_none_or(|nd| nd.gone.get() || nd.finalising.get() || nd.loading.get()) {
-            continue;
+        let mut n = m;
+        // Load order: by index, or along the chain once a set went below the top ([`settle`]).
+        let reordered = l.reordered.get();
+        let mut cur = if reordered { chain_next(l, 0) } else { Some(l.n_start.get()).filter(|&i| i < ln) };
+        for _ in 0..ln {
+            let Some(i) = cur else { break };
+            cur = if reordered { chain_next(l, i) } else { Some(i.wrapping_add(1)).filter(|&j| j < ln) };
+            let k = logged.get(i).copied().unwrap_or(NONE);
+            if k == NONE || l.nodes.get(i).is_none_or(|nd| nd.gone.get() || nd.finalising.get() || nd.loading.get()) {
+                continue;
+            }
+            let (Some(p), Some(x), Some(r)) = (pos.get_mut(i), unit.get_mut(n), rank.get_mut(n)) else { break };
+            *p = as32(n);
+            *x = as32(i);
+            *r = as32(m.saturating_add(1).saturating_add(ix(k)));
+            n = n.saturating_add(1);
         }
-        let (Some(p), Some(x), Some(r)) = (pos.get_mut(i), unit.get_mut(n), rank.get_mut(n)) else { break };
-        *p = as32(n);
-        *x = as32(i);
-        *r = as32(m.saturating_add(1).saturating_add(ix(k)));
-        n = n.saturating_add(1);
-    }
-    let lr: &Loader = l;
-    let succ = |v: usize, e: usize| -> Option<usize> {
-        if v < m {
-            let w = v.saturating_add(1);
-            return (e == 0 && w < m).then_some(w);
+        let lr: &Loader = l;
+        let succ = |v: usize, e: usize| -> Option<usize> {
+            if v < m {
+                let w = v.saturating_add(1);
+                return (e == 0 && w < m).then_some(w);
+            }
+            let i = ix(*unit.get(v)?);
+            let targets = lr.deps_of(i).iter().chain(lr.binds_of(i)).map(|&j| pos.get(ix(j)).copied().unwrap_or(NONE));
+            targets.filter(|&p| p != NONE && ix(p) != v).nth(e).map(ix)
+        };
+        let len = init::exit_order(n, succ, rank.get(..n).unwrap_or(&[]), out, walk).unwrap_or(0);
+        let order = out.get(..len).unwrap_or(&[]);
+        if order.is_empty() && n > 0 {
+            // Not reached (the scratch has room for every unit, every edge is a unit): the `dlopen`ed
+            // objects the last initialised first, then the start-time ones.
+            for k in (0..n_log).rev() {
+                let j = l.log().get(k).map_or(usize::MAX, |&i| ix(i));
+                f.add(l, j);
+            }
+            start.iter().take(m).for_each(|&(i, w)| f.push(l, i, w));
+            return;
         }
-        let i = ix(*unit.get(v)?);
-        let targets = lr.deps_of(i).iter().chain(lr.binds_of(i)).map(|&j| pos.get(ix(j)).copied().unwrap_or(NONE));
-        targets.filter(|&p| p != NONE && ix(p) != v).nth(e).map(ix)
-    };
-    let len = init::exit_order(n, succ, rank.get(..n).unwrap_or(&[]), out, walk).unwrap_or(0);
-    let order = out.get(..len).unwrap_or(&[]);
-    if order.is_empty() && n > 0 {
-        // Not reached (the scratch has room for every unit, every edge is a unit): the `dlopen`ed
-        // objects the last initialised first, then the start-time ones.
-        for k in (0..n_log).rev() {
-            let j = l.log().get(k).map_or(usize::MAX, |&i| ix(i));
-            f.add(l, j);
+        for &u in order {
+            let u = ix(u);
+            match start.get(u) {
+                Some(&(i, w)) if u < m => f.push(l, i, w),
+                _ => f.add(l, unit.get(u).map_or(usize::MAX, |&i| ix(i))),
+            }
         }
-        start.iter().take(m).for_each(|&(i, w)| f.push(l, i, w));
-        return;
-    }
-    for &u in order {
-        let u = ix(u);
-        match start.get(u) {
-            Some(&(i, w)) if u < m => f.push(l, i, w),
-            _ => f.add(l, unit.get(u).map_or(usize::MAX, |&i| ix(i))),
-        }
-    }
+    });
 }
 
 /// The finalisers of the objects one `dlclose` (or the exit) unloads, in the order they run.
@@ -2118,31 +2120,32 @@ fn close_begin(handle: usize, f: &mut Finis) -> Result<(), Fail> {
 /// Fill `f` with every object no longer live, in finalisation order (marked finalising).
 fn collect(l: &Loader, f: &mut Finis) {
     let ln = l.n.get();
-    let s = scratch(l);
-    let (s_keep, s_stack) = match s {
-        Some(s) => (Some(&mut s.keep), Some(&mut s.stack)),
-        None => (None, None),
-    };
-    let (mut keep0, mut stack0) = ([false; CAP], [0u32; CAP]);
-    let keep = room(&mut keep0, s_keep, ln, false);
-    let stack = room(&mut stack0, s_stack, ln, 0);
-    live_set(l, &[], keep, stack);
-    let n = l.log().len();
-    for k in (0..n).rev() {
-        let j = l.log().get(k).map_or(usize::MAX, |&j| ix(j));
-        if !keep.get(j).copied().unwrap_or(true) {
-            f.add(l, j);
+    with_scratch_mut(l, |s| {
+        let (s_keep, s_stack) = match s {
+            Some(s) => (Some(&mut s.keep), Some(&mut s.stack)),
+            None => (None, None),
+        };
+        let (mut keep0, mut stack0) = ([false; CAP], [0u32; CAP]);
+        let keep = room(&mut keep0, s_keep, ln, false);
+        let stack = room(&mut stack0, s_stack, ln, 0);
+        live_set(l, &[], keep, stack);
+        let n = l.log().len();
+        for k in (0..n).rev() {
+            let j = l.log().get(k).map_or(usize::MAX, |&j| ix(j));
+            if !keep.get(j).copied().unwrap_or(true) {
+                f.add(l, j);
+            }
         }
-    }
-    // A published object the log could not hold: after the logged ones.
-    for j in (0..ln).rev() {
-        if !keep.get(j).copied().unwrap_or(true) {
-            f.add(l, j);
+        // A published object the log could not hold: after the logged ones.
+        for j in (0..ln).rev() {
+            if !keep.get(j).copied().unwrap_or(true) {
+                f.add(l, j);
+            }
         }
-    }
-    if f.len > 0 {
-        f.owner_unload = owner_unload(l);
-    }
+        if f.len > 0 {
+            f.owner_unload = owner_unload(l);
+        }
+    });
 }
 
 /// Which objects stay (plan §1): every object that is initial, `nodelete`, open, pinned, in-flight
@@ -2186,8 +2189,7 @@ fn close_end(f: &Finis) {
     let Some(l) = loader() else { return };
     f.release(l);
     let ln = l.n.get();
-    let n_out = {
-        let s = scratch(l);
+    let n_out = with_scratch_mut(l, |s| {
         let (s_set, s_keep, s_stack, s_out) = match s {
             Some(s) => (Some(&mut s.set), Some(&mut s.keep), Some(&mut s.stack), Some(&mut s.out)),
             None => (None, None, None, None),
@@ -2233,7 +2235,7 @@ fn close_end(f: &Finis) {
             }
         }
         if n_out == 0 {
-            return;
+            return 0;
         }
         super::debug::change(niji_ld::debug::State::Consistent);
         // A survivor relocated with an unloaded root's scope now searches its own (`dlsym`'s
@@ -2260,7 +2262,7 @@ fn close_end(f: &Finis) {
             l.n_retired.set(n_ret);
         });
         n_out
-    };
+    });
     if n_out > 0 {
         reclaim(l);
     }
@@ -2976,10 +2978,12 @@ fn reopen(l: &Loader, i: usize, m: Mode) {
         }
     }
     if promote {
-        let mut local0 = [0u32; CAP];
-        let local = room(&mut local0, scratch(l).map(|s| &mut s.local), l.n.get(), 0);
-        let len = local_scope(l, i, local);
-        make_global(l, local.get(..len).unwrap_or(&[]));
+        with_scratch_mut(l, |s| {
+            let mut local0 = [0u32; CAP];
+            let local = room(&mut local0, s.map(|s| &mut s.local), l.n.get(), 0);
+            let len = local_scope(l, i, local);
+            make_global(l, local.get(..len).unwrap_or(&[]));
+        });
     }
 }
 
@@ -3377,7 +3381,7 @@ fn grow_cold(l: &Loader, len: usize, written: usize) -> bool {
         let Ok(at) = raw::mmap(0, size_of::<Scratch>(), map::PROT_READ | map::PROT_WRITE, flags, -1, 0) else { return false };
         l.scratch.set(at);
     }
-    if !scratch(l).is_some_and(|s| s.reserve(len)) {
+    if !with_scratch_mut(l, |s| s.is_some_and(|s| s.reserve(len))) {
         return false;
     }
     l.room.set(len);
@@ -3703,8 +3707,8 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
     // Pass 2 releases `STATE` to run user IFUNC resolvers.
     let mut local_saved: Table<u32, INLINE> = Table::new(0);
     let mut scope_saved: Table<usize, INLINE> = Table::new(0);
-    let has_deferred = {
-        let (s_local, s_scope, s_seen) = match scratch(l) {
+    let has_deferred = with_scratch_mut(l, |s| -> Result<bool, Fail> {
+        let (s_local, s_scope, s_seen) = match s {
             Some(s) => (Some(&mut s.local), Some(&mut s.scope), Some(&mut s.seen)),
             None => (None, None, None),
         };
@@ -3785,8 +3789,8 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
             }
             scope_saved[..sn].copy_from_slice(&scope[..sn]);
         }
-        any_deferred
-    };
+        Ok(any_deferred)
+    })?;
     // Record Pass 1 bindings before Pass 2 so any re-entrant `dlclose` inside an IFUNC resolver
     // keeps every definer bound by `base..k` alive.
     record_binds(l, base, k, end, &set_tables.binds);
