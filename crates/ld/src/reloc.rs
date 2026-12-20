@@ -1342,14 +1342,46 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool, const LAZY: bool>(
     Ok(deferred)
 }
 
-/// Relocate every object of `set`, in reverse load order (the program last; L14-8).
+/// Relocate every object of `set`, in reverse load order (the program last; L14-8): pass 1 runs
+/// across every object before pass 2 calls any deferred IFUNC resolver, so a dependency's resolver
+/// sees relocated GOT/PLT/`COPY` entries in earlier objects including the program.
 ///
 /// # Errors
 ///
 /// The first failure, with the object it happened in.
 pub fn relocate_all<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, img: &mut I, page: u64, unique: &mut dyn UniqueRegistry, memo: &mut SymbolMemo<'_>) -> Result<(), Failure<'a>> {
+    let mut deferred_mask = 0u64;
+    let mut deferred_hi = false;
     for i in (0..set.objs.len()).rev() {
-        relocate::<A, I>(set, i, img, page, unique, memo).map_err(|error| Failure { obj: i, error })?;
+        if relocate_first::<A, I>(set, i, img, page, unique, memo).map_err(|error| Failure { obj: i, error })? {
+            if let Some(bit) = u32::try_from(i).ok().and_then(|s| 1u64.checked_shl(s)) {
+                deferred_mask |= bit;
+            } else {
+                deferred_hi = true;
+            }
+        }
+    }
+    if deferred_mask != 0 || deferred_hi {
+        relocate_all_deferred::<A, I>(set, img, deferred_mask, deferred_hi, unique, memo)?;
+    }
+    Ok(())
+}
+
+/// Pass 2 of [`relocate_all`] for objects that deferred IFUNC relocations, in reverse load order.
+#[cold]
+#[inline(never)]
+fn relocate_all_deferred<'a, A: Arch, I: Image>(
+    set: &Objects<'_, 'a>, img: &mut I, deferred_mask: u64, deferred_hi: bool,
+    unique: &mut dyn UniqueRegistry, memo: &mut SymbolMemo<'_>,
+) -> Result<(), Failure<'a>> {
+    for i in (0..set.objs.len()).rev() {
+        let needed = match u32::try_from(i).ok().and_then(|s| 1u64.checked_shl(s)) {
+            Some(bit) => deferred_mask & bit != 0,
+            None => deferred_hi,
+        };
+        if needed {
+            relocate_deferred::<A, I>(set, i, img, unique, memo).map_err(|error| Failure { obj: i, error })?;
+        }
     }
     Ok(())
 }

@@ -7,7 +7,7 @@
 
 use core::ffi::c_void;
 use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_NONBLOCK, O_RDONLY, Stat};
-use niji_trust::trust::{Facts, Identity, Kind, Reason, S_IFMT, S_IFREG, Verdict};
+use niji_trust::trust::{Facts, Identity, Kind, Reason, Verdict};
 use crate::conv;
 
 /// `AT_FDCWD` (kernel UAPI `linux/fcntl.h`): a relative path is taken from the current directory.
@@ -44,6 +44,9 @@ pub(crate) fn identity(st: &Stat) -> Identity {
 /// cannot be mapped, `Unmapped`), as it is for every reader today; the descriptor is closed before
 /// returning, and the mapping outlives it.
 pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, map: impl FnOnce(i32, usize) -> Option<usize>) -> Opened {
+    if path.first().is_none_or(|&b| b == 0) || path.last() != Some(&0) {
+        return Opened::Absent;
+    }
     let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
     if fd < 0 {
         return Opened::Absent;
@@ -54,13 +57,11 @@ pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, ma
         if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
             break 'judged Err(Opened::Absent);
         }
-        if st.size == 0 && st.mode & S_IFMT == S_IFREG {
-            // An empty file is as good as none (never reported).
-            break 'judged Err(Opened::Absent);
-        }
         let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
-        if let Verdict::Ignored(why) = judge(&facts) {
-            break 'judged Err(Opened::Ignored(why, facts.id));
+        match judge(&facts) {
+            Verdict::Ignored(Reason::TooSmall) if st.size == 0 => break 'judged Err(Opened::Absent),
+            Verdict::Ignored(why) => break 'judged Err(Opened::Ignored(why, facts.id)),
+            Verdict::Use => {}
         }
         let len = usize::try_from(st.size).ok().filter(|&n| n > 0);
         match len {
@@ -91,4 +92,87 @@ pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, ma
 pub(crate) fn report_ignored(kind: Kind, id: &Identity, why: Reason, file: &[u8], program: &[u8], secure: bool, debug: bool) {
     let r = niji::trust_report::Report { kind: kind.name().as_bytes(), key: id.key(kind), file, reason: why.name().as_bytes(), program };
     let _ = niji::trust_report::report(&crate::sys::CSys, &r, niji::trust_report::Setting { secure, debug });
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+mod tests {
+    use super::{Opened, open_judged};
+    use niji_trust::trust::{Kind, OwnerMap, Reason, Verdict, Who, verdict};
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    /// no spec clause (trusted-file input validation): empty, NUL-only, and non-NUL-terminated
+    /// paths are rejected cleanly without calling `judge` or `map`.
+    #[test]
+    fn open_judged_rejects_empty_and_unterminated_paths() {
+        let d = std::env::temp_dir().join(format!("niji-trusted-badpath-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("real");
+        std::fs::write(&f, b"x").unwrap();
+        let mut z = f.as_os_str().as_encoded_bytes().to_vec();
+        z.push(0);
+        let no_nul = &z[..z.len() - 1];
+        for bad in [&b""[..], b"\0", no_nul] {
+            let mut judged = false;
+            let mut mapped = false;
+            let res = open_judged(
+                bad,
+                |_| {
+                    judged = true;
+                    Verdict::Use
+                },
+                |_, _| {
+                    mapped = true;
+                    None
+                },
+            );
+            assert!(matches!(res, Opened::Absent), "bad path {bad:?}");
+            assert!(!judged && !mapped, "bad path {bad:?} must not reach judge/map");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// no spec clause (trusted-file policy ordering): a 0-byte untrusted file (group/other
+    /// writable or untrusted owner) is still judged and returned as `Ignored`, never bypassed as
+    /// `Absent`; a trusted 0-byte file returns `Absent` without mapping.
+    #[test]
+    fn open_judged_does_not_bypass_verdict_on_zero_byte_files() {
+        let d = std::env::temp_dir().join(format!("niji-trusted-zero-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("empty");
+        std::fs::write(&f, b"").unwrap();
+        let mut z = f.as_os_str().as_encoded_bytes().to_vec();
+        z.push(0);
+        let uid = std::fs::metadata(&f).unwrap().uid();
+
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o666)).unwrap();
+        let r = open_judged(
+            &z,
+            |facts| verdict(Kind::Cache, facts, Who { secure: false, real_uid: || uid, loader_owner: || None, owner_map: |_| OwnerMap::Unknown }),
+            |_, _| panic!("must not map untrusted 0-byte file"),
+        );
+        assert!(matches!(r, Opened::Ignored(Reason::Writable, _)), "writable 0-byte file must be Ignored");
+
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let r = open_judged(
+            &z,
+            |facts| verdict(Kind::Cache, facts, Who { secure: true, real_uid: || uid, loader_owner: || None, owner_map: |_| OwnerMap::Unknown }),
+            |_, _| panic!("must not map untrusted-owner 0-byte file"),
+        );
+        if uid != 0 {
+            assert!(matches!(r, Opened::Ignored(Reason::Owner, _)), "untrusted-owner 0-byte file must be Ignored");
+        }
+
+        for kind in [Kind::Cache, Kind::Preload] {
+            let r = open_judged(
+                &z,
+                |facts| verdict(kind, facts, Who { secure: false, real_uid: || uid, loader_owner: || None, owner_map: |_| OwnerMap::Unknown }),
+                |_, _| panic!("must not map 0-byte file"),
+            );
+            assert!(matches!(r, Opened::Absent), "trusted 0-byte {kind:?} returns Absent");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

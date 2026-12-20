@@ -361,14 +361,14 @@ const VENDOR: &str = "/usr/lib/niji/execstack.d";
 /// fragment directories made (empty, root-owned, mode 0755).
 const NS_BASE: &str = r#"set -e
 mount -t tmpfs -o mode=0755 t "$D/ns"
-mkdir "$D/ns/ue" "$D/ns/we" "$D/ns/ul" "$D/ns/wl" "$D/ns/obj"
+mkdir "$D/ns/ue" "$D/ns/we" "$D/ns/ul" "$D/ns/wl"
 mount -t overlay o -o "lowerdir=/etc,upperdir=$D/ns/ue,workdir=$D/ns/we" /etc
 # the host's cache shows an unmapped owner here and would add a record to every case
 rm -f /etc/ld.so.cache
 mount -t overlay o -o "lowerdir=/usr/lib,upperdir=$D/ns/ul,workdir=$D/ns/wl" /usr/lib
-mkdir -p /etc/niji/execstack.d /usr/lib/niji/execstack.d
-chmod 0755 /etc/niji /etc/niji/execstack.d /usr/lib/niji /usr/lib/niji/execstack.d
-cp "$D/libx.so" "$D/ns/obj/libx.so""#;
+mkdir -p /etc/niji/execstack.d /usr/lib/niji/execstack.d /usr/lib/niji/obj
+chmod 0755 /etc/niji /etc/niji/execstack.d /usr/lib/niji /usr/lib/niji/execstack.d /usr/lib/niji/obj
+cp "$D/libx.so" /usr/lib/niji/obj/libx.so"#;
 
 /// Whether this system can run the namespace cases; prints the reason when not.
 fn ns_ok(c: &Corpus) -> bool {
@@ -396,9 +396,9 @@ fn ns(c: &Corpus, setup: &str, argv: &[&str]) -> Output {
     o
 }
 
-/// `$D/ns/obj/<name>`: a path in the namespace's trusted object directory.
-fn obj(c: &Corpus, name: &str) -> String {
-    format!("{}/ns/obj/{name}", c.d.display())
+/// `/usr/lib/niji/obj/<name>`: a path whose ancestors from `/` are all trusted in the namespace.
+fn obj(_c: &Corpus, name: &str) -> String {
+    format!("/usr/lib/niji/obj/{name}")
 }
 
 /// The setup writing fragment `dir/name` holding `body` (shell-quoted with single quotes).
@@ -501,7 +501,7 @@ fn exec_stack_allowlist_untrusted() {
     let x = obj(&c, "libx.so");
     let frag = format!("{ADMIN}/x.conf");
     let listed = fragment(ADMIN, "x.conf", &format!("{x}\n"));
-    let dir = format!("{}/ns/obj", c.d.display());
+    let dir = "/usr/lib/niji/obj";
     assert_eq!(ns_dlopen(&c, &p, &format!("{listed}chown 0:0 {frag} {x}\nchmod 0644 {frag}\n"), &[], &x), opened(""), "control");
     for (change, what) in [
         (format!("chown 1 {frag}"), "fragment owned by another user"),
@@ -559,7 +559,7 @@ fn exec_stack_allowlist_literal() {
     }
     let p = c.prog("prog", PROG, &[]);
     let x = obj(&c, "libx.so");
-    let dir = format!("{}/ns/obj", c.d.display());
+    let dir = "/usr/lib/niji/obj";
     for line in [format!("{dir}/*.so"), format!("{dir}/libx.s?"), format!("{dir}/lib[x].so"), format!("{dir}/"), format!("{dir}/*"), format!("{x} "), format!(" {x}"), format!("{x}\r"), "*".to_owned()] {
         assert_eq!(ns_dlopen(&c, &p, &fragment(ADMIN, "x.conf", &format!("{line}\n")), &[], &x), refused(&p, &x), "line {line:?}");
     }
@@ -614,7 +614,7 @@ fn exec_stack_allowlist_start() {
     std::fs::create_dir_all(&ydir).unwrap();
     let libc = &c.flags[c.flags.len() - 3];
     cc(&ydir, "liby.so", "int y_fn(void) { return 1; }\n", &["-nostdlib", "-fPIC", "-shared", "-Wl,-z,execstack", "-Wl,-soname,liby.so", libc]);
-    let objdir = format!("{}/ns/obj", c.d.display());
+    let objdir = "/usr/lib/niji/obj";
     let rpath = format!("-Wl,-rpath,{objdir}");
     let lflag = format!("-L{}", ydir.display());
     let pd = c.prog("prog-dep", PROG, &[&lflag, "-l:liby.so", &rpath]);
@@ -732,6 +732,35 @@ fn exec_stack_allowlist_reports_ignored() {
         assert_eq!(got.len(), 1, "{change}: one record: {got:?}");
         let want = format!("]: ignored {file} ({reason})");
         assert!(got[0].starts_with("<82>niji-trust[") && got[0].contains(&want) && got[0].ends_with(&format!("for {x}")), "{change}: {got:?}");
+    }
+    let _ = std::fs::remove_dir_all(&c.d);
+}
+
+/// no spec clause (COMPAT-19 amendment: every ancestor directory of a listed object must be
+/// trusted and not a symlink). An object in `/usr/lib/niji/anc/sub/libx.so` where `sub` stays
+/// root-owned `0755` is accepted when `anc` is root-owned `0755`, and refused when `anc` is
+/// group-writable, other-writable, or owned by another user.
+#[test]
+fn exec_stack_allowlist_untrusted_ancestor() {
+    let Some(c) = corpus("anc") else { return };
+    if !ns_ok(&c) {
+        return;
+    }
+    let p = c.prog("prog", PROG, &[]);
+    let anc = "/usr/lib/niji/anc";
+    let sub = "/usr/lib/niji/anc/sub";
+    let x = "/usr/lib/niji/anc/sub/libx.so";
+    let base = format!(
+        "mkdir -p {sub}\nchmod 0755 {anc} {sub}\ncp /usr/lib/niji/obj/libx.so {x}\n{}",
+        fragment(ADMIN, "anc.conf", &format!("{x}\n"))
+    );
+    assert_eq!(ns_dlopen(&c, &p, &base, &[], x), opened(""), "control: all ancestors trusted");
+    for (change, what) in [
+        (format!("chmod g+w {anc}"), "ancestor group-writable"),
+        (format!("chmod o+w {anc}"), "ancestor other-writable"),
+        (format!("chown 1 {anc}"), "ancestor owned by another user"),
+    ] {
+        assert_eq!(ns_dlopen(&c, &p, &format!("{base}{change}\n"), &[], x), refused(&p, x), "{what}");
     }
     let _ = std::fs::remove_dir_all(&c.d);
 }

@@ -347,11 +347,18 @@ fn token(rest: &[u8]) -> Option<(&'static [u8], &[u8])> {
     None
 }
 
+/// Whether `path` contains a `..` component.
+#[cold]
+fn has_parent_dir(path: &[u8]) -> bool {
+    path.split(|&b| b == b'/').any(|c| c == b"..")
+}
+
 /// Expand the dynamic string tokens of `elem` (`$ORIGIN`, `$LIB`, `$PLATFORM`, braced or not) into
 /// `out`, for an object whose `$ORIGIN` is `origin`. `false` when the element must be skipped: an
-/// unknown token, `$ORIGIN` unknown, or in secure mode `$ORIGIN` outside a trusted directory (threat
-/// model rule 2) or a result that is empty or relative (rule 3). Outside secure mode an empty
-/// result means the current directory.
+/// unknown token, `$ORIGIN` unknown, or in secure mode `$ORIGIN` non-leading, not at a path
+/// boundary, or outside a trusted directory (threat model rule 2), or a result that is empty,
+/// relative, or contains a `..` component (rule 3). Outside secure mode an empty result means the
+/// current directory.
 pub fn expand<A: Arch>(elem: &[u8], origin: Option<&[u8]>, ctx: &Ctx<'_>, out: &mut PathBuf) -> bool {
     out.clear();
     let mut rest = elem;
@@ -362,7 +369,13 @@ pub fn expand<A: Arch>(elem: &[u8], origin: Option<&[u8]>, ctx: &Ctx<'_>, out: &
         let Some((name, after)) = token(rest.get(at.saturating_add(1)..).unwrap_or(&[])) else { return false };
         let value: &[u8] = match name {
             b"ORIGIN" => match (origin, ctx.secure) {
-                (Some(o), true) if trusted::<A>(o) => o,
+                (Some(o), true)
+                    if out.as_bytes().is_empty()
+                        && (after.is_empty() || after.first() == Some(&b'/'))
+                        && trusted::<A>(o) =>
+                {
+                    o
+                }
                 (_, true) => return false,
                 (Some(o), false) => o,
                 (None, false) => match ctx.origin_path {
@@ -382,7 +395,7 @@ pub fn expand<A: Arch>(elem: &[u8], origin: Option<&[u8]>, ctx: &Ctx<'_>, out: &
         return false;
     }
     match out.as_bytes().first() {
-        Some(b'/') => true,
+        Some(b'/') if !ctx.secure || !has_parent_dir(out.as_bytes()) => true,
         _ if ctx.secure => false,
         None => out.push(b"."),
         Some(_) => true,

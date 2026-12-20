@@ -212,31 +212,102 @@ fn listed_in(link: &[u8], st: &Stat, scratch: &mut [u8]) -> bool {
     let Some(n) = usize::try_from(n).ok().filter(|&n| n > 0 && n < PATH_MAX) else { return false };
     let Some(end) = buf.get_mut(n) else { return false };
     *end = 0;
-    // The path still names the open file, itself (not a symlink to it).
-    let same = buf.get(..=n).and_then(|p| stat_at(AT_FDCWD, p, AT_SYMLINK_NOFOLLOW)).is_some_and(|p| p.dev == st.dev && p.ino == st.ino);
-    let Some(k) = buf.get(..n).and_then(exec_list::dir_of).map(<[u8]>::len) else { return false };
-    if !same || !dir_trusted(buf, k) {
+    if !path_trusted(buf, n, st) {
         return false;
     }
     let path = buf.get(..n).unwrap_or(&[]);
     search(path, rest)
 }
 
-/// Whether the directory `buf[..k]` of the path in `buf` is trusted (`k` is 1 for `/`): its
-/// separator is replaced by a NUL for the call and put back.
-fn dir_trusted(buf: &mut [u8], k: usize) -> bool {
-    let st = if k == 1 {
-        stat_at(AT_FDCWD, b"/\0", 0)
-    } else {
-        let Some(sep) = buf.get_mut(k) else { return false };
+/// Whether an ancestor directory `s` is trusted: a non-group/other-writable directory owned by
+/// root, or by an unmapped overflow UID outside the current user namespace (host root in a
+/// rootless namespace).
+fn ancestor_trusted(s: &Stat) -> bool {
+    if trust::dir_trusted(s.mode, s.uid) {
+        return true;
+    }
+    s.mode & trust::S_IFMT == trust::S_IFDIR
+        && s.mode & trust::GROUP_OTHER_WRITE == 0
+        && matches!(
+            niji::time::owner_map(&crate::sys::CSys, s.uid),
+            trust::OwnerMap::Unmapped(u) if u.uid() == s.uid
+        )
+}
+
+/// Walk every ancestor directory of `buf[..n]` (NUL-terminated at `buf[n]`) from `/` with
+/// `O_DIRECTORY | O_NOFOLLOW`, checking each via `fstat`. Returns the open immediate parent
+/// directory descriptor and the start offset of the final leaf component, or `None` on failure.
+fn open_trusted_parent(buf: &mut [u8], n: usize) -> Option<(i64, usize)> {
+    if n < 2 || buf.first() != Some(&b'/') {
+        return None;
+    }
+    let mut dirfd = crate::ffi_sys::niji_sys_openat(
+        AT_FDCWD,
+        b"/\0".as_ptr().cast(),
+        i64::from(O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC),
+        0,
+    );
+    if dirfd < 0 {
+        return None;
+    }
+    if !fstat(dirfd).is_some_and(|s| ancestor_trusted(&s)) {
+        let _ = crate::ffi_sys::niji_sys_close(dirfd);
+        return None;
+    }
+    let mut start = 1usize;
+    while let Some(rel) = buf.get(start..n).and_then(|s| s.iter().position(|&b| b == b'/')) {
+        let slash = start.saturating_add(rel);
+        let comp = buf.get(start..slash).unwrap_or(&[]);
+        if comp.is_empty() || comp == b"." || comp == b".." {
+            let _ = crate::ffi_sys::niji_sys_close(dirfd);
+            return None;
+        }
+        let Some(sep) = buf.get_mut(slash) else {
+            let _ = crate::ffi_sys::niji_sys_close(dirfd);
+            return None;
+        };
         *sep = 0;
-        let st = buf.get(..=k).and_then(|d| stat_at(AT_FDCWD, d, 0));
-        if let Some(sep) = buf.get_mut(k) {
+        let next = match buf.get(start..=slash) {
+            Some(c) => crate::ffi_sys::niji_sys_openat(
+                dirfd,
+                c.as_ptr().cast(),
+                i64::from(O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC),
+                0,
+            ),
+            None => -1,
+        };
+        if let Some(sep) = buf.get_mut(slash) {
             *sep = b'/';
         }
-        st
-    };
-    st.is_some_and(|s| trust::dir_trusted(s.mode, s.uid))
+        let _ = crate::ffi_sys::niji_sys_close(dirfd);
+        if next < 0 {
+            return None;
+        }
+        if !fstat(next).is_some_and(|s| ancestor_trusted(&s)) {
+            let _ = crate::ffi_sys::niji_sys_close(next);
+            return None;
+        }
+        dirfd = next;
+        start = slash.saturating_add(1);
+    }
+    let leaf = buf.get(start..n).unwrap_or(&[]);
+    if leaf.is_empty() || leaf == b"." || leaf == b".." {
+        let _ = crate::ffi_sys::niji_sys_close(dirfd);
+        return None;
+    }
+    Some((dirfd, start))
+}
+
+/// Walk `buf[..n]` (NUL-terminated at `buf[n]`) from `/` component-by-component with
+/// `O_DIRECTORY | O_NOFOLLOW`, checking every ancestor directory via `fstat` and verifying on the
+/// open parent directory descriptor that the final non-symlink entry still identifies `st`.
+fn path_trusted(buf: &mut [u8], n: usize, st: &Stat) -> bool {
+    let Some((dirfd, start)) = open_trusted_parent(buf, n) else { return false };
+    let ok = buf.get(start..=n).and_then(|p| stat_at(dirfd, p, AT_SYMLINK_NOFOLLOW)).is_some_and(|p| {
+        p.dev == st.dev && p.ino == st.ino && trust::object_trusted(p.mode, p.uid)
+    });
+    let _ = crate::ffi_sys::niji_sys_close(dirfd);
+    ok
 }
 
 /// The fragments: the administrator's directory, then the vendor's, each only when trusted. A
@@ -259,7 +330,7 @@ fn search(path: &[u8], bufs: &mut [u8]) -> bool {
 /// The directory `dir` (NUL-terminated) opened, and whether it is trusted; `None` when it cannot
 /// be opened as a directory.
 fn open_dir(dir: &[u8], program: &[u8]) -> Option<(i64, bool)> {
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, dir.as_ptr().cast(), i64::from(O_RDONLY | O_DIRECTORY | O_CLOEXEC), 0);
+    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, dir.as_ptr().cast(), i64::from(O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC), 0);
     if fd < 0 {
         return None;
     }
@@ -473,5 +544,41 @@ pub(super) fn listed_at_start(objs: &[niji_ld::reloc::Obj<'static>], syms: &[Obj
     let found = objs.iter().zip(syms).find_map(|(o, s)| s.lookup(&req).ok().flatten().map(|d| o.bias.wrapping_add(d.st.value)));
     if let Some(f) = found.and_then(|a| usize::try_from(a).ok()) {
         let _ = crate::ffi::niji_machine_call3(f, 0, 0, 0);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+mod tests {
+    use super::open_trusted_parent;
+
+    fn check_parent(path: &[u8]) -> bool {
+        let mut buf = vec![0u8; path.len().saturating_add(1)];
+        buf[..path.len()].copy_from_slice(path);
+        if let Some((fd, _)) = open_trusted_parent(&mut buf, path.len()) {
+            let _ = crate::ffi_sys::niji_sys_close(fd);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// no spec clause (COMPAT-19 allowlist ancestor validation): malformed, relative, traversal,
+    /// and world-writable-ancestor paths are rejected cleanly without TOCTOU; a path whose
+    /// ancestors are all root-owned and non-writable (`/usr/lib/...`) is accepted.
+    #[test]
+    fn path_trusted_rejects_bad_and_untrusted_ancestors() {
+        for bad in [&b""[..], b"/", b"rel/path", b"//usr/lib/x", b"/usr/../lib/x", b"/usr/./lib/x", b"/usr/lib/"] {
+            assert!(!check_parent(bad), "must reject {:?}", String::from_utf8_lossy(bad));
+        }
+        assert!(check_parent(b"/usr/lib/x"), "trusted system ancestors must be accepted");
+        // A path under /tmp (mode 01777, world-writable ancestor) is rejected at the ancestor check.
+        let d = std::env::temp_dir().join(format!("niji-exec-anc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("obj.so");
+        std::fs::write(&f, b"x").unwrap();
+        assert!(!check_parent(f.as_os_str().as_encoded_bytes()), "path under writable temp dir must be rejected");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
