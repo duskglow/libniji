@@ -481,8 +481,6 @@ fn exe_headers() -> (&'static [u64], usize, usize) {
 }
 
 /// Whether `addr` lies in a read-only loadable segment of the executable or a loaded DSO (D-12.4).
-#[cold]
-#[inline(never)]
 pub fn is_read_only(addr: usize) -> bool {
     let (words, phnum, phdr) = exe_headers();
     if niji_rt::start::read_only(words, phnum, exe_bias(words, phnum, phdr), addr) {
@@ -502,8 +500,6 @@ pub fn is_read_only(addr: usize) -> bool {
 
 /// Loader walk callback for [`is_read_only`]: returns 1 (ending the walk) when `addr` lies in a
 /// non-writable `PT_LOAD` segment of the object described by `info`.
-#[cold]
-#[inline(never)]
 extern "C" fn dso_read_only(
     info: &niji_abi::layout::struct_dl_phdr_info,
     _size: usize,

@@ -54,12 +54,11 @@ impl Env {
     }
 }
 
-/// [`Env`] for the one-pass loop (D-12.36) and the general paths: `errno` is read at entry (what
-/// `%m` prints); the locale and the rounding mode only when a conversion first asks for them
-/// (integers and strings never do; the reading was about 7% of a short `snprintf`, measured for
-/// [`Env::text_only`]), or upfront via [`LazyEnv::eager`] when custom handlers may run. For
-/// fortified calls (`flag > 0`), `fortify_origin` holds the format address to verify before any
-/// `%n` store. Neither the locale nor the rounding mode can change during the call.
+/// [`Env`] for the one-pass loop (D-12.36): `errno` is read at entry (what `%m` prints); the
+/// locale and the rounding mode only when a conversion first asks for them (integers and
+/// strings never do; the reading was about 7% of a short `snprintf`, measured for
+/// [`Env::text_only`]). For fortified calls (`flag > 0`), `fortify_origin` holds the format
+/// address to verify before any `%n` store. Neither can change during the call.
 struct LazyEnv {
     errno_at_entry: i32,
     fortify_origin: Option<usize>,
@@ -73,12 +72,6 @@ impl LazyEnv {
             fortify_origin: (flag > 0).then_some(origin),
             full: core::cell::OnceCell::new(),
         }
-    }
-
-    fn eager(origin: usize, flag: i32) -> LazyEnv {
-        let env = Self::new(origin, flag);
-        let _ = env.full();
-        env
     }
 
     fn full(&self) -> &Env {
@@ -101,8 +94,8 @@ impl pf::Env for LazyEnv {
     }
 
     fn store_count(&mut self, addr: usize, len: Len, count: usize) {
-        if self.fortify_origin.is_some() {
-            verify_count_origin(&mut self.fortify_origin);
+        if !count_origin_allowed(&mut self.fortify_origin) {
+            crate::process::fortify_fail(b"%n in writable segment detected");
         }
         conv::store_int(addr, count_size(len), i64::try_from(count).unwrap_or(i64::MAX));
     }
@@ -138,10 +131,6 @@ impl pf::Env for LazyEnv {
     fn rounding(&self) -> Rounding {
         self.full().rounding()
     }
-
-    fn custom(&mut self, call: &pf::Call<'_>) -> KResult<pf::Custom> {
-        self.full_mut().custom(call)
-    }
 }
 
 /// The C `va_list` as the one-pass loop's argument source (D-12.36).
@@ -174,8 +163,6 @@ fn count_size(len: Len) -> usize {
 }
 
 /// Verify that a fortified call's format string resides in read-only memory before `%n` writes.
-#[cold]
-#[inline(never)]
 fn count_origin_allowed(fortify_origin: &mut Option<usize>) -> bool {
     if let Some(origin) = *fortify_origin {
         if !crate::process::is_read_only(origin) {
@@ -184,15 +171,6 @@ fn count_origin_allowed(fortify_origin: &mut Option<usize>) -> bool {
         *fortify_origin = None;
     }
     true
-}
-
-/// Abort if a fortified call's format string is not in read-only memory.
-#[cold]
-#[inline(never)]
-fn verify_count_origin(fortify_origin: &mut Option<usize>) {
-    if !count_origin_allowed(fortify_origin) {
-        crate::process::fortify_fail(b"%n in writable segment detected");
-    }
 }
 
 impl pf::Env for Env {
@@ -717,15 +695,16 @@ fn format_positional<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap
     if parsed.more.is_some() || parsed.overflow {
         return format_whole(fmt, origin, flag, ap, out);
     }
-    let has_count = parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n')));
-    let mut env = LazyEnv::new(origin, flag);
-    if has_count && env.fortify_origin.is_some() {
-        verify_count_origin(&mut env.fortify_origin);
+    if flag > 0
+        && parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n')))
+        && !crate::process::is_read_only(origin)
+    {
+        crate::process::fortify_fail(b"%n in writable segment detected");
     }
     let mut args: niji::mem::InlineVec<Arg, { pf::INLINE_PIECES }> = niji::mem::InlineVec::new();
     // No registered types without registered conversions.
     niji_legacy::printf_va::read(&parsed.classes, &mut CVa(ap), &mut |_, _| Ok(Arg::Int(0)), &mut args)?;
-    let n = pf::walk(fmt, &mut pf::ByIndex(&args), &mut env, out)?;
+    let n = pf::walk(fmt, &mut pf::ByIndex(&args), &mut Env::new(), out)?;
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
         return Err(Errno::EOVERFLOW);
@@ -773,10 +752,9 @@ fn format_whole<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usi
 /// the rendering.
 #[inline]
 fn format_parsed<U: Unit, O: Out<U>, const N: usize>(fmt: &[U], parsed: &Parsed<N>, origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
-    let mut env = LazyEnv::eager(origin, flag);
-    let has_count = parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n')));
-    if has_count && env.fortify_origin.is_some() {
-        verify_count_origin(&mut env.fortify_origin);
+    let mut env = Env::new();
+    if flag > 0 && parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n'))) && !crate::process::is_read_only(origin) {
+        crate::process::fortify_fail(b"%n in writable segment detected");
     }
     // Registered types are read by their own functions into objects that live until the
     // handlers ran.
@@ -841,13 +819,13 @@ fn format_long<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usiz
         pf::parse_into(fmt, &mut pf::Plain, &mut parsed)?;
         return format_parsed(fmt, &parsed, origin, flag, ap, out);
     }
-    let mut env = LazyEnv::eager(origin, flag);
-    if count && env.fortify_origin.is_some() {
-        verify_count_origin(&mut env.fortify_origin);
+    if flag > 0 && count && !crate::process::is_read_only(origin) {
+        crate::process::fortify_fail(b"%n in writable segment detected");
     }
     if overflow {
         return Err(Errno::EOVERFLOW);
     }
+    let mut env = Env::new();
     let mut n = 0usize;
     let mut at = 0usize;
     loop {
