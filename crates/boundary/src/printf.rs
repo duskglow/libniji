@@ -76,12 +76,9 @@ impl LazyEnv {
     }
 
     fn eager(origin: usize, flag: i32) -> LazyEnv {
-        let env = Env::new();
-        LazyEnv {
-            errno_at_entry: env.errno_at_entry,
-            fortify_origin: (flag > 0).then_some(origin),
-            full: core::cell::OnceCell::from(env),
-        }
+        let env = Self::new(origin, flag);
+        let _ = env.full();
+        env
     }
 
     fn full(&self) -> &Env {
