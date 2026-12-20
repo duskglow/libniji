@@ -983,20 +983,26 @@ fn ensure_buffer<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResul
     let len = data + RESERVE;
     let addr = env.malloc(len);
     if addr == 0 {
-        // No memory (T22): the stream's own spare buffer, so that diagnostics still go out.
-        let slot_ext = ext_word(file);
-        let (spare, room) = env.spare(if slot_ext != 0 { slot_ext } else { core::ptr::from_ref(&*ext).addr() });
-        if spare == 0 || room <= RESERVE {
-            return Err(Errno::ENOMEM);
-        }
-        ext.buf = spare;
-        ext.buf_len = len.min(room);
-        ext.buf_owned = false;
-        return Ok(());
+        return ensure_spare_buffer(env, file, ext, len);
     }
     ext.buf = addr;
     ext.buf_len = len;
     ext.buf_owned = true;
+    Ok(())
+}
+
+/// Out-of-memory fallback of [`ensure_buffer`]: use the slot's built-in spare buffer (T22).
+#[cold]
+#[inline(never)]
+fn ensure_spare_buffer<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, len: usize) -> KResult<()> {
+    let slot_ext = ext_word(file);
+    let (spare, room) = env.spare(if slot_ext != 0 { slot_ext } else { core::ptr::from_ref(&*ext).addr() });
+    if spare == 0 || room <= RESERVE {
+        return Err(Errno::ENOMEM);
+    }
+    ext.buf = spare;
+    ext.buf_len = len.min(room);
+    ext.buf_owned = false;
     Ok(())
 }
 
@@ -2178,7 +2184,17 @@ pub fn flush_all<E: Env>(env: &E) -> KResult<()> {
         FLUSHING.store(true, Release);
         let me = env.tid();
         each_stream(env, |fp| {
-            if let Err(e) = flush_one_in_list(env, fp, me) {
+            let file = env.file_at(fp);
+            let Some((lock, ext_addr)) = parts(env, file) else { return };
+            lock.lock(env.sys(), me);
+            let r = if env.with_ext(ext_addr, |e| matches!(e.kind, Kind::Cookie(_))) {
+                flush_cookie_in_list(env, fp, file, ext_addr, lock, me)
+            } else {
+                let r = env.with_ext(ext_addr, |e| flush_if_writing(env, file, e));
+                lock.unlock(env.sys(), me);
+                r
+            };
+            if let Err(e) = r {
                 result = Err(e);
             }
         });
@@ -2187,26 +2203,30 @@ pub fn flush_all<E: Env>(env: &E) -> KResult<()> {
     result
 }
 
-/// Flush one stream visited by [`flush_all`], guarding cookie streams against aliasing and UAF.
-fn flush_one_in_list<E: Env>(env: &E, fp: usize, me: u32) -> KResult<()> {
-    let file = env.file_at(fp);
-    let Some((lock, ext_addr)) = parts(env, file) else { return Ok(()) };
-    lock.lock(env.sys(), me);
-    let (is_cookie, should_flush) = env.with_ext(ext_addr, |e| {
-        let writing = e.state.role() == Role::Writing || matches!(e.kind, Kind::Grow(_));
-        (matches!(e.kind, Kind::Cookie(_)), writing)
-    });
-    if !should_flush {
-        lock.unlock(env.sys(), me);
-        return Ok(());
-    }
-    if is_cookie {
-        with_cookie_locked(env, fp, ext_addr, lock, me, |e| flush(env, file, e))
+/// Flush `ext` when it is writing or a growing memory stream.
+#[inline(always)]
+fn flush_if_writing<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<()> {
+    if ext.state.role() == Role::Writing || matches!(ext.kind, Kind::Grow(_)) {
+        flush(env, file, ext)
     } else {
-        let r = env.with_ext(ext_addr, |e| flush(env, file, e));
-        lock.unlock(env.sys(), me);
-        r
+        Ok(())
     }
+}
+
+/// Flush a `Kind::Cookie` stream visited by [`flush_all`], pinning the slot across callbacks.
+#[cold]
+#[inline(never)]
+fn flush_cookie_in_list<E: Env>(
+    env: &E,
+    fp: usize,
+    file: &[AtomicUsize],
+    ext_addr: usize,
+    lock: &StreamLock,
+    me: u32,
+) -> KResult<()> {
+    with_cookie_locked(env, fp, ext_addr, lock, me, |e| {
+        if e.state.role() == Role::Writing { flush(env, file, e) } else { Ok(()) }
+    })
 }
 
 /// `__libc_freeres` (§29.4): every stream gives back the buffer the library allocated for it
@@ -2827,6 +2847,12 @@ fn write_raw<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8]) 
     if let Some(t) = write_direct(env, file, ext, data) {
         return t;
     }
+    write_engine(env, file, ext, data)
+}
+
+/// Engine fallback of [`write_raw`] past the window and direct paths.
+#[inline(never)]
+fn write_engine<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8]) -> Transfer {
     if matches!(ext.kind, Kind::Cookie(_)) {
         return cookie_write(env, file, ext, data);
     }
@@ -3494,6 +3520,7 @@ pub fn getdelim<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, lineptr: u
 }
 
 /// `fflush` of one stream. A growing buffer's variables are updated.
+#[inline(never)]
 pub fn flush<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<()> {
     if ext.kind == Kind::Closed {
         return Err(Errno::EBADF);
