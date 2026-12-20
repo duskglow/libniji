@@ -427,7 +427,7 @@ pub fn with<T>(fp: usize, how: Locking, f: impl FnOnce(&Glue, &'static [AtomicUs
     // The only thread (the mode `Alone`) needs no stream lock: its own `flockfile` is recursive.
     // STDIO-6: the thread id only when the lock is taken.
     let take = how == Locking::Locked && !sc::by_caller(file) && !matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_));
-    let me = if take { with_lock(lock) } else { 0 };
+    let me = if take { acquire_stream_lock(lock) } else { 0 };
     let is_cookie = tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_)));
     let mut frame = core::mem::MaybeUninit::<tb::CookieFrame>::uninit();
     if is_cookie {
@@ -442,7 +442,7 @@ pub fn with<T>(fp: usize, how: Locking, f: impl FnOnce(&Glue, &'static [AtomicUs
 
 /// Acquire a stream lock for the calling thread and return its TID.
 #[inline(never)]
-fn with_lock(lock: &StreamLock) -> u32 {
+fn acquire_stream_lock(lock: &StreamLock) -> u32 {
     let me = Glue.tid();
     lock.lock(&CSys, me);
     me
