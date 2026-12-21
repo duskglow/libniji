@@ -322,8 +322,8 @@ mod tests {
             count
         );
         let got = arena.get(start as usize, len as usize).unwrap();
-        for k in 0..count {
-            assert_eq!(got[k as usize], 1000 + k, "binding {k}");
+        for (k, &v) in got.iter().enumerate() {
+            assert_eq!(v, 1000 + k as u32, "binding {k}");
         }
         for (off, val) in anchors {
             assert_eq!(arena.get(off, 1), Some(&[val][..]), "foreign span at {off} must stay stable");
@@ -343,8 +343,8 @@ mod tests {
         assert_eq!(cap2.get(), 64);
         assert_eq!(arena2.top(), 64);
         let got2 = arena2.get(0, 48).unwrap();
-        for k in 0..48u32 {
-            assert_eq!(got2[k as usize], 200 + k);
+        for (k, &v) in got2.iter().enumerate() {
+            assert_eq!(v, 200 + k as u32);
         }
         arena2.release_gens();
 

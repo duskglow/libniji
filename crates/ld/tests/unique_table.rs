@@ -149,11 +149,11 @@ fn s27_1_g_0_unique_table_collisions_find_where_order_and_truncate_chains() {
 
     // Truncating into the middle of the cluster and re-inserting keeps remaining entries reachable.
     t.truncate(4);
-    for i in 0..4 {
-        assert_eq!(t.find(&cluster[i], b""), Some(found(i + 1, i as u64)));
+    for (i, name) in cluster[..4].iter().enumerate() {
+        assert_eq!(t.find(name, b""), Some(found(i + 1, i as u64)));
     }
-    for i in 4..8 {
-        assert_eq!(t.find(&cluster[i], b""), None);
+    for name in &cluster[4..8] {
+        assert_eq!(t.find(name, b""), None);
     }
     t.record(&cluster[7], b"", found(77, 77)).unwrap();
     assert_eq!(t.find(&cluster[7], b""), Some(found(77, 77)));

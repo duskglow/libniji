@@ -820,13 +820,13 @@ fn with_scratch_mut<R>(l: &Loader, f: impl FnOnce(Option<&mut Scratch>) -> R) ->
 }
 
 /// Scope entries kept on the stack for `dlsym` and lazy binding before spilling to [`Scratch`].
-pub(super) const SMALL_SCOPE: usize = 32;
+const SMALL_SCOPE: usize = 32;
 
 /// Ensure [`Scratch::scope`] and [`Scratch::local`] hold at least `n` entries when `n` exceeds
 /// [`SMALL_SCOPE`]. Called under `STATE`.
 #[cold]
 #[inline(never)]
-pub(super) fn ensure_scope_scratch(l: &Loader, n: usize) -> bool {
+fn ensure_scope_scratch(l: &Loader, n: usize) -> bool {
     if n <= SMALL_SCOPE {
         return true;
     }
