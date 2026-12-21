@@ -354,11 +354,13 @@ fn lowio_aliasing_and_efault() {
     let mut tv = Timeval { sec: 0, usec: 0 };
     assert!(io::select(fds[1] + 1, pset, pset, pset, &raw mut tv) >= 1);
 
-    set = fd_set_with(fds[1]);
+    let mut set = fd_set_with(fds[1]);
+    let pset = &raw mut set;
     tv = Timeval { sec: 0, usec: 0 };
     assert!(io::__select(fds[1] + 1, pset, pset, pset, &raw mut tv) >= 1);
 
-    set = fd_set_with(fds[1]);
+    let mut set = fd_set_with(fds[1]);
+    let pset = &raw mut set;
     let ts = Timespec { sec: 0, nsec: 0 };
     assert!(io::pselect(fds[1] + 1, pset, pset, pset, &raw const ts, null()) >= 1);
 
