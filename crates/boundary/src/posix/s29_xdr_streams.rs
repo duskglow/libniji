@@ -9,6 +9,8 @@
 
 use core::ptr;
 
+use niji_rt::cap::Alloc;
+
 use niji_abi::ctypes::{c_char, c_int, c_long, c_uint, c_void};
 use niji_abi::layout::FILE;
 use niji_legacy::sunrpc::{self as rules, XDR_DECODE, XDR_ENCODE};
@@ -311,12 +313,12 @@ extern "C" fn rec_destroy(x: *mut Xdr) {
 
 // UNSAFE(slice): initializes the caller's XDR and heap-allocated RecState after validation.
 #[allow(unsafe_code)]
-fn xdrrec_create_impl(x: *mut Xdr, sendsize: c_uint, recvsize: c_uint, handle: *mut c_char, readit: RecIo, writeit: RecIo) {
+fn xdrrec_create_impl(al: Alloc<'_>, x: *mut Xdr, sendsize: c_uint, recvsize: c_uint, handle: *mut c_char, readit: RecIo, writeit: RecIo) {
     if !valid_mut(x) {
         return;
     }
     let Some(stream) = RecStream::new(sendsize, recvsize) else { return };
-    let p = heap::malloc_entry(heap::grant(), core::mem::size_of::<RecState>()).cast::<RecState>();
+    let p = heap::malloc_entry(al, core::mem::size_of::<RecState>()).cast::<RecState>();
     if p.is_null() {
         return;
     }
@@ -348,7 +350,7 @@ crate::internal_entry! {
 /// `xdrrec_create`: a record stream over the caller's callbacks; `x_op` is the caller's. When
 /// the buffers cannot be had the stream is left as it was.
 pub extern "C" fn niji_compat_xdrrec_create(x: *mut Xdr, sendsize: c_uint, recvsize: c_uint, handle: *mut c_char, readit: RecIo, writeit: RecIo) {
-    xdrrec_create_impl(x, sendsize, recvsize, handle, readit, writeit)
+    xdrrec_create_impl(heap::grant(), x, sendsize, recvsize, handle, readit, writeit)
 }}
 
 crate::internal_entry! {

@@ -474,7 +474,7 @@ pub extern "C" fn niji_compat_xdr_opaque(x: *mut Xdr, cp: *mut c_char, cnt: c_ui
 
 // UNSAFE(slice): reads validated caller pointers `cpp` and `sizep` (§29.1).
 #[allow(unsafe_code)]
-fn xdr_bytes_impl(x: *mut Xdr, cpp: *mut *mut c_char, sizep: *mut c_uint, maxsize: c_uint) -> c_int {
+fn xdr_bytes_impl(al: Alloc<'_>, x: *mut Xdr, cpp: *mut *mut c_char, sizep: *mut c_uint, maxsize: c_uint) -> c_int {
     let Some(o) = op(x) else { return 0 };
     if !valid_mut(cpp) || !valid_mut(sizep) {
         return 0;
@@ -492,7 +492,7 @@ fn xdr_bytes_impl(x: *mut Xdr, cpp: *mut *mut c_char, sizep: *mut c_uint, maxsiz
     match o {
         XDR_DECODE if n == 0 => 1,
         XDR_DECODE => {
-            let Some(sp) = target(crate::heap::grant(), cpp, sp, n) else { return 0 };
+            let Some(sp) = target(al, cpp, sp, n) else { return 0 };
             niji_compat_xdr_opaque(x, sp, n)
         }
         XDR_ENCODE => niji_compat_xdr_opaque(x, sp, n),
@@ -505,7 +505,7 @@ crate::internal_entry! {
 /// `xdr_bytes`: a length word (checked against `maxsize` after it went through the stream), then
 /// opaque data; decode allocates when `*cpp` is NULL; free releases it.
 pub extern "C" fn niji_compat_xdr_bytes(x: *mut Xdr, cpp: *mut *mut c_char, sizep: *mut c_uint, maxsize: c_uint) -> c_int {
-    xdr_bytes_impl(x, cpp, sizep, maxsize)
+    xdr_bytes_impl(heap::grant(), x, cpp, sizep, maxsize)
 }}
 
 /// The decode target: the caller's buffer, or `n` new bytes stored in `*cpp`.
@@ -544,7 +544,7 @@ fn release(cpp: *mut *mut c_char, sp: *mut c_char) -> c_int {
 
 // UNSAFE(slice): reads validated caller pointer `cpp` and writes terminating NUL on decode (§29.1).
 #[allow(unsafe_code)]
-fn xdr_string_impl(x: *mut Xdr, cpp: *mut *mut c_char, maxsize: c_uint) -> c_int {
+fn xdr_string_impl(al: Alloc<'_>, x: *mut Xdr, cpp: *mut *mut c_char, maxsize: c_uint) -> c_int {
     let Some(o) = op(x) else { return 0 };
     if !valid_mut(cpp) {
         return 0;
@@ -569,7 +569,7 @@ fn xdr_string_impl(x: *mut Xdr, cpp: *mut *mut c_char, maxsize: c_uint) -> c_int
     let Some(room) = rules::string_room(size, maxsize) else { return 0 };
     match o {
         XDR_DECODE => {
-            let Some(sp) = target(crate::heap::grant(), cpp, sp, room) else { return 0 };
+            let Some(sp) = target(al, cpp, sp, room) else { return 0 };
             let count = rules::count(size);
             if sp.addr().checked_add(count).is_none() {
                 return 0;
@@ -589,7 +589,7 @@ crate::internal_entry! {
 /// `maxsize` fails after the length word; decode allocates length + 1 when `*cpp` is NULL and
 /// ends the string with a NUL; free releases it.
 pub extern "C" fn niji_compat_xdr_string(x: *mut Xdr, cpp: *mut *mut c_char, maxsize: c_uint) -> c_int {
-    xdr_string_impl(x, cpp, maxsize)
+    xdr_string_impl(heap::grant(), x, cpp, maxsize)
 }}
 
 crate::internal_entry! {

@@ -684,6 +684,10 @@ mod tests {
         let cfg_c = SampleConfig::Regions { regions: 0x30000, nregions: 4, wide: true };
         let cfg_d = SampleConfig::Regions { regions: 0x40000, nregions: 1, wide: false };
         let valid = [cfg_a, cfg_b, cfg_c, cfg_d];
+        {
+            let _g = CONFIG_LOCK.lock(&CSys);
+            publish_config(valid[0]);
+        }
 
         let stop = std::sync::Arc::new(AtomicBool::new(false));
         let stop_w = stop.clone();
